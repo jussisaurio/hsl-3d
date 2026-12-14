@@ -59,8 +59,11 @@ export async function municipal(key, compact) {
       if (key === "9327-4742") openWestHall(vertices);
       parts[i]={ vertices, boxes:surveyBounds(vertices), bitmap, blob, small:!!small, ...prepareMesh(vertices, true) };
     }
-    for(let i=0;i<count;i+=4){
-      const batch=Array.from({length:Math.min(4,count-i)},(_,n)=>readPart(i+n));
+    // Queue all eight small station sheets before the next tile can
+    // saturate the link. Retain the decode cap for larger desktop photos.
+    const limit = compact && files && key === "9327-4742" ? 8 : 4;
+    for(let i=0;i<count;i+=limit){
+      const batch=Array.from({length:Math.min(limit,count-i)},(_,n)=>readPart(i+n));
       if (i===0) batch.push(readMask());
       const failure=(await Promise.allSettled(batch)).find(r=>r.status==="rejected");
       if(failure) throw failure.reason;

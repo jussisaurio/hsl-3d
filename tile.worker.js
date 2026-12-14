@@ -1,3 +1,5 @@
+import files from "./asset-index.js";
+import { unpackTile } from "./tile-package.js";
 import { meshSphere, roadMesh } from "./tile-bounds.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {signalVertices} from "./signal-geometry.js";
@@ -422,24 +424,42 @@ function loadCanopies() {
     .then((r) => r.json())
     .catch(() => ({})));
 }
+// Fetch the ground alongside its survey sheets so it doesn't cost an
+// extra network round trip after the slowest sheet has finished.
+async function groundImage(key) {
+  const response = await fetch("/low/" + key + ".webp", {
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw Error(response.status);
+  return createImageBitmap(await response.blob(), {
+    imageOrientation: "flipY",
+    premultiplyAlpha: "none",
+  });
+}
+
 self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
   try {
-    const [response,city,canopies,trees,crossings,props] = await Promise.all([
+    const packed = local && files?.[url]?.endsWith(".pack");
+    const [response,city,canopies,register,crossings,streetProps,ground] = await Promise.all([
       fetch(url, { signal: AbortSignal.timeout(12000) }),
       local ? municipal(key, compact) : null,
-      loadCanopies(),
-      streetTrees(key),
-      (crossingData ??= fetch("/crossings.json", {
+      packed ? null : loadCanopies(),
+      packed ? null : streetTrees(key),
+      packed ? null : (crossingData ??= fetch("/crossings.json", {
         signal: AbortSignal.timeout(6000),
       }).then(r=>r.json()).catch(()=>({}))),
-      local ? fetch("/props/" + key + ".json").then(r=>r.json()) : null,
+      local && !packed ? fetch("/props/" + key + ".json").then(r=>r.json()) : null,
+      local ? groundImage(key) : null,
     ]);
     if (!response.ok) throw Error(response.status);
-    const layers = new VectorTile(
-      new PbfReader(new Uint8Array(await response.arrayBuffer())),
-    ).layers;
+    const bytes = await response.arrayBuffer();
+    const { vector, props, trees } = packed ? unpackTile(bytes) :
+      { vector: new Uint8Array(bytes), props: streetProps, trees: register };
+    const canopy = packed ? props.canopies : canopies[key];
+    const points = packed ? props.crossings : crossings[key];
+    const layers = new VectorTile(new PbfReader(vector)).layers;
     const geometry = layers.building
-      ? extrude(layers.building, key, grid, city?.mask, canopies[key])
+      ? extrude(layers.building, key, grid, city?.mask, canopy)
       : {};
     const parts = city?.parts || [];
     const landmarks =
@@ -450,7 +470,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
       key === "9327-4742" ? stationTracks(layers.transportation, size) : null;
     let grove = [],
       lamps = [],
-      bitmap;
+      bitmap = ground;
     if (local) {
 
       grove = props.grove;
@@ -482,8 +502,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
     );
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
     let marked = markCrossings(raw, key === "9327-4742"
-      ? crossings[key]?.filter(point => !tracedCrossing(point))
-      : crossings[key]);
+      ? points?.filter(point => !tracedCrossing(point))
+      : points);
     if (key === "9327-4742") {
       const paint = stationPaint();
       const steel = crossingRails(raw);

@@ -107,6 +107,50 @@ try {
       path: "/tmp/mobile-" + run + ".jpg",
       scale: "css",
     });
+    const verbose = process.argv.includes("--waterfall");
+    if (verbose || (!apple && !live && run === "cold")) {
+      const timeline = await Promise.all(
+        [page, ...page.workers()].map(async (target) =>
+          target
+            .evaluate(() =>
+              performance
+                .getEntriesByType("resource")
+                .map((e) => [
+                  e.name,
+                  performance.timeOrigin + e.startTime,
+                  performance.timeOrigin + e.responseEnd,
+                  e.transferSize,
+                  e.encodedBodySize,
+                ]),
+            )
+            .catch(() => []),
+        ),
+      );
+      const start = await page.evaluate(() => performance.timeOrigin);
+      const rows = timeline
+        .flatMap((entries, i) =>
+          entries
+            .filter(([u]) => u.startsWith(url))
+            .map(([u, a, b, bytes, size]) => [
+              Math.round(a - start),
+              Math.round(b - start),
+              i,
+              bytes,
+              size,
+              paths.get(u.slice(url.length)) ||
+                u.slice(url.length).split("?")[0],
+            ]),
+        )
+        .sort((a, b) => a[1] - b[1]);
+      if (verbose) {
+        for (const row of rows) console.log(...row);
+        console.log(
+          "Total transferred",
+          rows.reduce((n, r) => n + r[3], 0),
+        );
+      }
+      if (!apple && !live && run === "cold") checkStationTraffic(rows);
+    }
     const { resources, ...stats } = await page.evaluate(() => ({
       resources: performance
         .getEntriesByType("resource")
@@ -153,7 +197,7 @@ try {
         marks["hsl-skyline"] < (cold ? 2100 : 1100),
         "Slow opening skyline",
       );
-      assert(marks["hsl-station"] < (cold ? 9000 : 4000), "Slow station");
+      assert(marks["hsl-station"] < (cold ? 5200 : 2400), "Slow station");
       assert(stats.status === "Replay");
       assert(
         !resources.some(
@@ -251,4 +295,32 @@ try {
 } finally {
   await browser.close();
   if (server) await server.close();
+}
+
+// Count a fixed set of resources regardless of how many neighbouring
+// tiles have started streaming by the time the screenshot is taken.
+function checkStationTraffic(rows) {
+  const key = "9327-4742";
+  const required = [
+    `/tiles/${key}.pbf`,
+    `/low/${key}.webp`,
+    `/city/${key}.mask`,
+    ...Array.from({ length: 8 }, (_, i) => [
+      `/city/${key}-${i}.bin`,
+      `/city/compact/${key}-${i}.webp`,
+    ]).flat(),
+  ];
+  let bytes = 0;
+  for (const path of required) {
+    const matches = rows.filter((r) => r[5] === path);
+    assert.equal(matches.length, 1, "Missing or duplicate " + path);
+    assert(matches[0][2] && matches[0][4], "Expected worker payload " + path);
+    bytes += matches[0][4];
+  }
+  console.log("Station payload bytes", bytes);
+  assert(bytes < 2020000, "Excessive station payload");
+  assert(
+    !rows.some((r) => ["/canopies.json", "/crossings.json"].includes(r[5])),
+    "Opening workers fetched the entire city register",
+  );
 }

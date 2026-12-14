@@ -930,6 +930,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     if (!step) {
       entry.group = new T.Group();
       groundMesh(entry,data,tex);
+      renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
     } else if (data.landmarks && step <= 4) {
@@ -942,6 +943,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       // Only now are all the survey textures ready. All sheets in a
       // tile share the same program, including the station variant.
       mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+      renderer.initTexture(entry.shadow);
       link(entry.city[0]);
     }
   };
@@ -975,14 +977,12 @@ export function build(root, renderer, camera) {
         if (data.error) throw Error(data.error);
         const stillWanted = () => wanted.has(entry.key);
         if (!stillWanted()) return;
-        tex = entry.local
-          ? new T.Texture(await decodeTexture("/low/" + entry.key + ".webp"))
-          : new T.Texture(data.bitmap);
+        tex = new T.Texture(data.bitmap);
+        tex.needsUpdate = true;
         await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera));
         if (!stillWanted()) return;
         await uploadSlot();
         if (!stillWanted()) return;
-        tex.needsUpdate = true;
         mount(terrainLayer, entry, data, tex);
         // The base tile lives in fixed world coordinates. LOD changes its
         // visibility and instance buffers only. Later detail children still
@@ -1002,7 +1002,6 @@ export function build(root, renderer, camera) {
       } finally {
         if (active.get(entry.key) !== entry) {
           if (entry.group && !entry.group.parent) discardStaged(entry);
-          if (entry.local) tex?.image?.close();
           tex?.dispose();
           data.bitmap?.close();
           data.sun?.close();

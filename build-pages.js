@@ -1,3 +1,4 @@
+import { packTile } from "./pack-tile.js";
 import {packSurvey} from "./survey-codec.js";
 import {replayColumns} from "./replay-columns.js";
 import {centreTerrain, compactPhoto,cityStart} from "./mobile-assets.js";
@@ -26,6 +27,12 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   }
   let bytes = await readFile(name);
   input += bytes.length;
+  if (path.startsWith("/props/")) continue;
+  const tile = path.match(/^\/tiles\/(\d+-\d+)\.pbf$/);
+  if (tile) {
+    bytes = packTile(tile[1], bytes);
+    ext = ".pack";
+  }
   if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
   const survey = /^\/city\/\d+-\d+-\d+\.bin$/.test(path);
   if (survey) {
@@ -41,7 +48,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     }
   }
   const key = "data/" + hash(bytes) + ext;
-  if (survey) generated.set(key,bytes);
+  if (survey || tile) generated.set(key,bytes);
   files[path] = key;
   if (!payloads.has(key)) {
     payloads.add(key);
