@@ -1,4 +1,4 @@
-import bn from"/hsl-3d/assets/data-83c6d5a897035f0d3c33e9b5.js";function Hs(i){return!bn||typeof i!="string"||!i.startsWith("/")||i.startsWith("//")?i:"/hsl-3d/"+(bn[i]??i.slice(1))}async function Ft(i,t){const e=Hs(i),n=await globalThis.fetch(e,t);return!bn||!n.ok||e===i||!e.endsWith(".pack")?n:new Response(n.body.pipeThrough(new DecompressionStream("gzip")))}/**
+import bn from"/hsl-3d/assets/data-6e610895cdd136ac0008b453.js";function Hs(i){return!bn||typeof i!="string"||!i.startsWith("/")||i.startsWith("//")?i:"/hsl-3d/"+(bn[i]??i.slice(1))}async function Ft(i,t){const e=Hs(i),n=await globalThis.fetch(e,t);return!bn||!n.ok||e===i||!e.endsWith(".pack")?n:new Response(n.body.pipeThrough(new DecompressionStream("gzip")))}/**
  * @license
  * Copyright 2010-2026 Three.js Authors
  * SPDX-License-Identifier: MIT

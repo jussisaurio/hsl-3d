@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-DfDah_5x.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-aVJAyRp4.js"></script>
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-ova6ty7_.js">
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/mqtt-Bl5e9DQA.js">
-    <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-qAlbEqJu.css">
+    <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-BiB9JytG.css">
   </head>
   <body>
     <main id="viewport">
@@ -69,6 +69,9 @@
           placeholder="Place, line or destination"
           aria-label="Place, line or destination"
         />
+        <button id="shuffle" hidden aria-keyshortcuts="r">
+          <span>Surprise ride<small>Board a moving service</small></span><kbd>R</kbd>
+        </button>
         <div id="results"></div>
       </section>
       <div id="camera-tools" role="group" aria-label="Map controls">
@@ -107,6 +110,16 @@
         <canvas id="portrait" aria-label="Vehicle model"></canvas>
         <h2></h2>
         <p></p>
+        <div id="telemetry" hidden>
+          <div class="speed-history" title="Reported speed over the last 40 seconds">
+            <svg viewBox="0 0 124 26" aria-hidden="true">
+              <path d="M2 23H122 M32 20v5 M62 20v5 M92 20v5" stroke="currentColor" opacity=".3"/>
+              <path id="speed-path" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <small>Speed · 40 s</small>
+          </div>
+          <div class="timing"><strong></strong><small></small></div>
+        </div>
         <div class="tracking">
           <button id="follow">Follow vehicle</button
           ><button
