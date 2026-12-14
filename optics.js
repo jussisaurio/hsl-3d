@@ -29,23 +29,28 @@ const gather = `
 varying vec2 st;
 uniform sampler2D frame,depths;
 uniform vec2 pixel;
-uniform mat4 unproject;
+uniform vec2 rayScale,depthScale;
+uniform vec3 rayOrigin;
 uniform bool daylight;
-vec3 positionAt(vec2 uv){
- float d=texture2D(depths,uv).r;
- vec4 v=unproject*vec4(uv*2.-1.,d*2.-1.,1.);
- return v.xyz/v.w;
+// The inverse perspective matrix is sparse, even with a shifted
+// principal point. Share its centre ray across all 17 depth reads.
+vec3 positionAt(vec2 uv,vec3 ray){
+ float d=textureLod(depths,uv,0.).r;
+ return ray/(depthScale.x*(d*2.-1.)+depthScale.y);
 }
-vec3 gradient(vec3 p,vec2 origin,vec2 stepUV){
- vec3 l=p-positionAt(origin-stepUV),r=positionAt(origin+stepUV)-p;
+vec3 gradient(vec3 p,vec2 origin,vec3 ray,vec2 stepUV){
+ vec3 delta=vec3(2.*rayScale*stepUV,0.);
+ vec3 l=p-positionAt(origin-stepUV,ray-delta);
+ vec3 r=positionAt(origin+stepUV,ray+delta)-p;
  return abs(l.z)<abs(r.z)?l:r;
 }
 float contact(){
  vec2 uv=(floor(st/pixel)+.5)*pixel;
- vec3 p=positionAt(uv);
+ vec3 ray=rayOrigin+vec3(rayScale*(uv*2.-1.),0.);
+ vec3 p=positionAt(uv,ray);
  if(p.z< -2300.)return 0.;
- vec3 tangent=gradient(p,uv,vec2(pixel.x,0.));
- vec3 bitangent=gradient(p,uv,vec2(0.,pixel.y));
+ vec3 tangent=gradient(p,uv,ray,vec2(pixel.x,0.));
+ vec3 bitangent=gradient(p,uv,ray,vec2(0.,pixel.y));
  vec3 N=normalize(cross(tangent,bitangent));
  // At arm's length a metre-wide kernel projects hundreds of pixels,
  // leaving sharp, displaced silhouettes behind hands and headrests.
@@ -60,7 +65,7 @@ float contact(){
  for(int i=0;i<12;i++){
    float t=(float(i)+1.)/12.;
    vec2 offset=round(direction*(1.+pixels*t*t))*pixel;
-   vec3 v=positionAt(uv+offset)-p;
+   vec3 v=positionAt(uv+offset,ray+vec3(2.*rayScale*offset,0.))-p;
    float d2=max(dot(v,v),.0001);
    float weight=1.-smoothstep(.0,radius*radius,d2);
    ao+=max(dot(N,v)*inversesqrt(d2)-.13,0.)*weight;
@@ -120,7 +125,9 @@ function createPipeline() {
     frame: { value: full.texture },
     depths: { value: depth },
     pixel: { value: new T.Vector2() },
-    unproject: { value: new T.Matrix4() },
+    rayScale: { value: new T.Vector2() },
+    rayOrigin: { value: new T.Vector3() },
+    depthScale: { value: new T.Vector2() },
     glow: { value: half.texture },
     wide: { value: wide.texture },
   };
@@ -152,7 +159,10 @@ function createPipeline() {
     halo.setSize(Math.ceil(w / 6), Math.ceil(h / 6));
     wide.setSize(Math.ceil(w / 12), Math.ceil(h / 12));
     uniforms.pixel.value.set(1 / w, 1 / h);
-    uniforms.unproject.value.copy(view.projectionMatrixInverse);
+    const m = view.projectionMatrixInverse.elements;
+    uniforms.rayScale.value.set(m[0], m[5]);
+    uniforms.rayOrigin.value.set(m[12], m[13], m[14]);
+    uniforms.depthScale.value.set(m[11], m[15]);
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
     renderer.setRenderTarget(full);
