@@ -120,7 +120,17 @@ scene.background = new T.Color("#314b70");
 streetLights(terrainLayer);
 const drawRoute = installRoute(scene);
 installStops(terrainLayer);
-const receiveCrowd = installCrowd(scene, true);
+const installWalkers = installCrowd(scene, true);
+function receiveCrowd(near, far) {
+  const shadow = installWalkers(near, far);
+  // Worker completion can miss the one-time material scan. Resolve the
+  // pedestrian shadow uniforms before the first street-level draw.
+  window.requestIdleCallback?.(() => {
+    if (!document.hidden && !navigating() && !follow && !regional &&
+        renderer.extensions.has("KHR_parallel_shader_compile"))
+      linkStreetMaterial(shadow, cityCompileTarget(renderer, quality), true);
+  });
+}
 const updateTraffic = roadTraffic(scene, skyline, renderer, camera);
 const updateSignals = signals(scene, heightAt);
 build(scene, renderer, camera);
@@ -327,6 +337,21 @@ let stopsPrimed = false, regionPrimed = false;
 // The first terrain pass misses meshes installed later by workers. Link
 // their hidden street materials one at a time while the overview is idle.
 let materialsPrimed = false;
+function linkStreetMaterial(object, target, dispose = false) {
+  const m = object.material;
+  const previous = renderer.getRenderTarget();
+  try {
+    if (target) renderer.setRenderTarget(target);
+    renderer.compileAsync(object, camera, scene).then(() => {
+      // Three defers driver diagnostics and uniform discovery to first use.
+      if (renderer.properties.has(m))
+        renderer.properties.get(m).currentProgram?.getUniforms();
+    }).catch(() => {});
+  } finally {
+    if (target) renderer.setRenderTarget(previous);
+    if (dispose) target?.dispose();
+  }
+}
 function primeStreetMaterials() {
   materialsPrimed = true;
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
@@ -364,17 +389,7 @@ function primeStreetMaterials() {
       pending.delete(m);
       if ((object === panes || (object.parent && scene.getObjectById(object.id) === object)) &&
           object.material === m && !renderer.properties.has(m)) {
-        const previous = renderer.getRenderTarget();
-        try {
-          if (target) renderer.setRenderTarget(target);
-          renderer.compileAsync(object, camera, scene).then(() => {
-            // Three defers driver diagnostics and uniform discovery to first use.
-            if (renderer.properties.has(m))
-              renderer.properties.get(m).currentProgram?.getUniforms();
-          }).catch(() => {});
-        } finally {
-          if (target) renderer.setRenderTarget(previous);
-        }
+        linkStreetMaterial(object, target);
       }
     }
     if (pending.size) requestIdleCallback(next);

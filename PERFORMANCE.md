@@ -289,3 +289,11 @@ Run `node travel-profile.js --long --inspect` after a production build for ten r
 After `npm run build:pages`, run `node travel-profile.js --pages --compact`. Opening station backing storage fell from 90.41 to 84.41 MiB and the last return from 117.30 to 111.30 MiB. The worker path releases 6,290,064 decoded bytes after upload and holds a 683,464-byte compressed Blob for recovery. The fallback loader keeps the pixels. These counters exclude GPU storage and do not establish peak or total process savings.
 
 `node canvas-check.js` checks the compact preview upgrade, full upload and offline recovery after forced WebGL context loss on both renderer profiles. It compares all atlas bytes and rejects a second full download. This covers the texture in isolation.
+
+## First two ride frames
+
+Run `node ride-profile.js --passes --inspect` to build a temporary instrumented app and time the first two frames of each ride. Each seed starts a fresh page and boards twice. The four timing objects are in frame order. The city entry measures CPU time in renderCity, including driver calls. WebGL inspection reports individual calls over 2 ms and adds overhead. Use the normal uninstrumented production build for the release gate.
+
+In the initial trace, bus 611 and tram 1T spent 2.7 and 2.1 ms in pedestrian shadow program diagnostics. Resolve the uniforms in idle time after the worker delivers the crowd meshes. Neither call exceeded 2 ms in two candidate traces. First-frame CPU on the bus was 18.7 → 14.8 and 15.7 ms, on the tram 24.4 → 21.5 and 21.4 ms. Train I went from 11.0 to 12.7 ms in the final pair. The initial trace had no gaps over 25 ms and each candidate had one on the tram. These small samples support reducing a particular shader wait. They do not demonstrate fewer missed frames overall.
+
+Daylight now skips writing the hidden glow buffer and sampling terrain for distant bulbs. The lamp rebuild still took about 3 ms on the bus. Splitting its packing loop by tile did not help and was discarded. Run `node street-irradiance.test.js` to check glow restoration and identical hardware transforms across lighting changes.

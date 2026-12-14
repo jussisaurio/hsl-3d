@@ -1,8 +1,73 @@
 import { chromium } from "playwright";
-import { preview } from "vite";
-import { readFile } from "node:fs/promises";
+import { build, preview } from "vite";
 import assert from "node:assert/strict";
-const site = await preview({ preview: { host: "127.0.0.1", port: 4198 } });
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Time the individual passes on a hard camera cut without shipping instrumentation.
+const passes = process.argv.includes("--passes");
+const outDir = passes ? await mkdtemp(join(tmpdir(), "hsl-rides-")) : "dist";
+if (passes) {
+  assert(
+    !process.argv.includes("--gate"),
+    "Gate requires an unmodified production build",
+  );
+  await build({
+    build: { outDir, emptyOutDir: true },
+    logLevel: "error",
+    plugins: [
+      {
+        name: "ride-passes",
+        enforce: "pre",
+        transform(src, id) {
+          if (!id.endsWith("/main.js")) return;
+          let code = src.replace(
+            "  let cars;\n  if (!regional) {",
+            `  let cars;
+  const timings = rideFrame && !regional ? {} : null;
+    let passStamp = performance.now();
+    function lap(key) {
+      if (!timings) return;
+      const end = performance.now();
+      timings[key] = +(end-passStamp).toFixed(2);
+      passStamp = end;
+    }
+    if(timings) (window.rideTimings ??= []).push(timings);
+  if (!regional) {`,
+          );
+          for (const [key, needle] of Object.entries({
+            stops: "updateSignals(street.",
+            signals: "const mirrorView = planGlazing",
+            glassPlan: "const pedestrians = updateCrowd",
+            crowd: "cars = updateTraffic",
+            traffic: "updateAmbience(now, camera",
+            sound: "if (!regional) updateStreet",
+            lights: "if (!regional) updateSun",
+            sun: "monitor?.mark(6)",
+            fleet: "monitor?.mark(7)",
+            birds: "updateReflection(\n      renderer",
+            water: "renderGlazing(renderer",
+            glass: "forwardCrowd();",
+            tiles: "renderCity(renderer, scene, camera, quality, parked",
+            city: "monitor?.mark(8)",
+          })) {
+            assert.equal(code.split(needle).length, 2, needle);
+            code = code.replace(
+              needle,
+              `lap("${key}"); ` + needle,
+            );
+          }
+          return code;
+        },
+      },
+    ],
+  });
+}
+const site = await preview({
+  build: { outDir },
+  preview: { host: "127.0.0.1", port: 4198 },
+});
 const browser = await chromium.launch({
   channel: "chrome",
   args: ["--ignore-gpu-blocklist"],
@@ -18,7 +83,11 @@ try {
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (message) => {
-      if (/Shader Error|WebGL: INVALID|GL_INVALID|Using base municipal detail/.test(message.text()))
+      if (
+        /Shader Error|WebGL: INVALID|GL_INVALID|Using base municipal detail/.test(
+          message.text(),
+        )
+      )
         errors.push(message.text());
     });
     await page.addInitScript(
@@ -112,6 +181,7 @@ try {
       window.slow,
       window.boarded,
     ]);
+    assert.deepEqual(errors, []);
     assert.equal(starts.length, 2);
     assert.equal(boarded.length, 2);
     const file = page.waitForEvent("download");
@@ -175,6 +245,11 @@ try {
         assert(p95(10) <= 9 && p95(11) <= 10, "Sustained ride budget exceeded");
       }
     }
+    if (passes) {
+      const timings = await page.evaluate(() => window.rideTimings);
+      assert.equal(timings.length, 4);
+      console.log("passes", JSON.stringify(timings));
+    }
     if (inspect) console.log(slow.slice(0, 14));
     assert.deepEqual(errors, []);
     await page.close();
@@ -182,4 +257,5 @@ try {
 } finally {
   await browser.close();
   await site.close();
+  if (passes) await rm(outDir, { recursive: true });
 }

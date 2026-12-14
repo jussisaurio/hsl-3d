@@ -92,7 +92,8 @@ function updateField(eye) {
   fieldPending = false;
 }
 export function updateStreet(x, z, dist, quality, height, eye) {
-  glow.visible = !daylight.value;
+  const night = !daylight.value;
+  glow.visible = night;
   glow.material.uniforms.scale.value = height * 11;
   const radius = quality < 0.78 ? 470 : dist < 820 ? 870 : 1480;
   if (
@@ -140,12 +141,16 @@ export function updateStreet(x, z, dist, quality, height, eye) {
       const a = left + batch[i], b = top + batch[i + 1], r = batch[i + 2] / 100;
       const d = (a - x) ** 2 + (b - z) ** 2;
       if (d > radius * radius || m >= 6000) continue;
+      // Keep the 6000-lamp selection identical across lighting changes.
+      // During the day only solid hardware inside 660 m contributes.
+      m++;
+      if (!night && d > 660 ** 2) continue;
       const dx = Math.cos(r),
         dz = -Math.sin(r);
       const u = a + dx * 0.92,
         v = b + dz * 0.92;
       base = heightAt(a, b);
-      bulbs.setXYZ(m++, u, base + 6.99, v);
+      if (night) bulbs.setXYZ(m - 1, u, base + 6.99, v);
       if (d > 660 ** 2) continue;
       const q = Math.sin(r * 0.5);
       cos = 1 - 2 * q * q;
@@ -159,10 +164,12 @@ export function updateStreet(x, z, dist, quality, height, eye) {
       }
     }
   }
-  lights.setDrawRange(0, m);
+  lights.setDrawRange(0, night ? m : 0);
   fieldPending = false;
-  if (!daylight.value) updateField(eye);
-  updatePrefix(bulbs, m);
+  if (night) {
+    updateField(eye);
+    updatePrefix(bulbs, m);
+  }
   objects.count = n;
   objects.visible = n > 0;
   updatePrefix(objects.instanceMatrix, n);
