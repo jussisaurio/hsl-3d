@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { surveyBounds } from "./survey-view.js";
 import { uploadSlot, gestureWork, deferDetail } from "./uploads.js";
 const frames = [],
   admitted = [];
@@ -141,6 +142,7 @@ for (const limit of [3, 8]) {
     normals: new Int8Array(12),
     min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
   }));
+  for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices);
   const uploaded = [];
   let releases = 0;
   await stageMunicipal(sheets, {
