@@ -81,8 +81,25 @@ export async function loadingPan(page, cdp, duration = 6800) {
   const gaps = frames.slice(1).map(([time], i) => time - frames[i][0]);
   const swap = frames.findIndex(([time]) => time >= station);
   if (trace) {
+    const staged = new Set();
+    const preparation = [];
+    for (let j = 0; j < trace.length; j++) {
+      const [key, t] = trace[j];
+      if (!key.startsWith("photo")) continue;
+      const i = frames.findIndex(([time]) => time > t) - 1;
+      if (i >= 0) staged.add(i);
+      if (t >= station || trace[j + 2]?.[0] !== "prepared") continue;
+      const [, start] = trace[j + 1], [, end] = trace[j + 2];
+      preparation.push({
+        sheet: key.slice(5),
+        upload: +(start - t).toFixed(1),
+        prepare: +(end - start).toFixed(1),
+        gap: i >= 0 ? +gaps[i].toFixed(1) : null,
+      });
+    }
+    console.log("Pre-handoff sheets", JSON.stringify(preparation));
     for (let i = 0; i < gaps.length; i++) {
-      if (Math.abs(i - swap + 1) > 2 && gaps[i] < 30) continue;
+      if (Math.abs(i - swap + 1) > 2 && gaps[i] < 30 && !staged.has(i)) continue;
       const from = frames[i][0], to = frames[i + 1][0];
       const points = trace.filter(([, t]) => t >= from && t <= to);
       points.push(["label", to]);

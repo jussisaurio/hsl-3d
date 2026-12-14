@@ -973,11 +973,16 @@ function prepareTile(entry, data, tex, renderer, camera) {
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
-    } else if (data.landmarks && step <= 4) {
-      link(prepareStationPart(entry, step-1));
+    } else if (data.landmarks) {
+      // Keep façade construction separate from the station interior.
+      if (step <= 4 && !(entry.bindings && step === 3))
+        link(prepareStationPart(entry, step-1));
+      if (entry.bindings && step === 5) link(prepareStationPart(entry, 2));
       if (step === 1) data.graph = prepareRails(entry,data.rails,data.railway);
-      if (step === 2) data.people = prepareWalkers(entry,data.walks);
-      if (step === 3) entry.updateLawn = lawn(entry,data.lawn);
+      // On the eight-sheet station path the early slots are occupied by
+      // building and concourse programs. Use the last two for CPU setup.
+      if (step === (entry.bindings ? 6 : 2)) data.people = prepareWalkers(entry,data.walks);
+      if (step === (entry.bindings ? 7 : 3)) entry.updateLawn = lawn(entry,data.lawn);
     }
     if (data.station && step === (entry.bindings ? 3 : 5)) {
       concourse(entry,data.tracks,data.station,data.extras);

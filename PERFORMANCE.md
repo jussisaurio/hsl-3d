@@ -175,3 +175,11 @@ The street GPU lab (`VIEWS=street node perf-lab.js --draws`) measured 3.06 ms me
 The desktop allocation profile attributed 17.4 MB to roof queries. Label and camera rays now reuse the previous tile key while reading the current active entry at every step. Distant rays skip the island landmark distance calculation. A local comparison matched 150,128 queries across boundaries, replacements, evictions and landmarks. The three-view browser audit found all 624 expected vehicle appearances.
 
 Run `node sustained-profile.js --desktop --profile` for the total sampled bytes including collected objects. A 1,200-tick pair on the development build measured 300.85 → 274.40 MB (250,712 → 228,665 bytes per tick). Mean CPU was 2.225 → 2.236 ms and retained JS growth 0.81 → 0.84 MiB. Both runs had zero gaps over 25 ms. Sampling estimates temporary allocation pressure and adds overhead. A separate crowd function split redistributed allocations among helpers and was discarded.
+
+## Station staging during mobile panning
+
+The local loading lab now reports per-sheet texture upload, synchronous preparation and the enclosing label interval. Run the two loading drag profiles above. The interval includes waiting between callbacks. Other tiles may also start streaming before the station mark.
+
+In paired 4× CPU traces at 10 and 4 Mbps, third-sheet setup took 20.2 and 21.8 ms, and fourth-sheet setup took 17.1 and 17.6 ms. The corresponding photo uploads took 0.7–1.9 ms. On the compact eight-sheet parallel compilation path, move the façade to slot six and prepare walkers and grass in slots seven and eight. The station still appears in one piece. Other paths retain the previous order.
+
+Third-sheet setup then took 11.2 and 10.6 ms and fourth-sheet setup took 8.4 and 8.3 ms. Fourth-sheet label intervals fell from 36.4 and 38.8 ms to 30.0 and 28.6 ms. The first sheet still needed 17–20 ms of setup. In uninstrumented runs against the prior release gate, worst drag gaps moved from 38.3 and 37.3 ms to 30.3 and 31.0 ms. These are individual runs in Chrome emulation. Earlier gaps outside station staging and physical phone performance remain open.
