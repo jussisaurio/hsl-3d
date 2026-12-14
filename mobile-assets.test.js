@@ -109,7 +109,7 @@ for (const name of readdirSync("public/city").filter((f) =>
   newSize += gzipSync(pack, { level: 9 }).length;
   sheets++;
 }
-assert(sheets >= 39 && newSize < oldSize * 0.75);
+assert(sheets >= 39 && newSize < oldSize * 0.64);
 // Alternate signs, signed zero, subnormals, infinities and NaN payloads.
 // The codec operates on words, so even these inputs must survive exactly.
 const special = Buffer.from(
@@ -137,4 +137,25 @@ assert.deepEqual(
   new Uint32Array(unpackSurvey(Uint8Array.from(legacy).buffer)),
   Uint32Array.from([1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5]),
 );
+// HSL2 stores zigzag word deltas in both dictionaries.
+const deltaSheet = Buffer.from(legacy);
+deltaSheet.writeUInt32LE(0x324c5348);
+assert.deepEqual(
+  new Uint32Array(unpackSurvey(Uint8Array.from(deltaSheet).buffer)),
+  Uint32Array.from(Array(3).fill([-1, 1, -2, 2, -3]).flat()),
+);
+// No predictable UV grid. Exercise overflow corrections, partial blocks
+// and arbitrary NaN payloads without converting the input to JS numbers.
+let state = 0x7fffffff;
+const arbitrary = new Uint32Array(5 * 3 * 101);
+for (let i=0; i<arbitrary.length; i++) {
+  state = (Math.imul(state,1664525) + 1013904223) >>> 0;
+  arbitrary[i] = state;
+}
+const noisy = Uint8Array.from(packSurvey(Buffer.from(arbitrary.buffer)));
+assert.deepEqual(new Uint32Array(unpackSurvey(noisy.buffer)), arbitrary);
+assert.throws(() => unpackSurvey(noisy.slice(0,-1).buffer), /atlas correction/);
+const overflow = noisy.slice();
+overflow.fill(255, -5);
+assert.throws(() => unpackSurvey(overflow.buffer), /atlas correction/);
 console.log("Lossless survey", sheets, "sheets", oldSize, "→", newSize);

@@ -1,7 +1,90 @@
 // Rebuild the original triangle order, including duplicated vertices and
 // texture seams. Detail pages reference exact ranges in this triangle soup.
 const legacy = 0x314c5348; // HSL1
-const magic = 0x324c5348; // HSL2
+const delta = 0x324c5348; // HSL2
+const magic = 0x334c5348; // HSL3
+const block = 128;
+
+// Each atlas packs multiple source textures at different scales. Estimate
+// their UV spacing locally from short sorted gaps, then refine the estimate
+// using longer gaps close to an integer multiple. This is only a predictor.
+// A bad fit costs bytes but cannot change a coordinate.
+function atlasStep(samples) {
+  const sorted = [...samples].filter(Number.isFinite).sort((a, b) => a - b);
+  const gaps = [];
+  for (let i = 1; i < sorted.length; i++) {
+    const gap = sorted[i] - sorted[i - 1];
+    if (gap > 1e-6) gaps.push(gap);
+  }
+  if (!gaps.length) return 0;
+  gaps.sort((a, b) => a - b);
+  let step = gaps[Math.floor(gaps.length * 0.04)];
+  for (let limit = 8; limit < 32768; limit *= 4) {
+    let squares = 0,
+      product = 0;
+    const stride = Math.ceil(limit / 100);
+    for (let i = 1; i < sorted.length; i++) {
+      const gap = sorted[i] - sorted[Math.max(0, i - stride)];
+      const units = gap / step,
+        q = Math.round(units);
+      if (q > 0 && q <= limit && Math.abs(q - units) < 0.08) {
+        squares += q * q;
+        product += q * gap;
+      }
+    }
+    if (squares) step = product / squares;
+  }
+  return Number.isFinite(Math.fround(step)) ? Math.fround(step) : 0;
+}
+
+function packAtlas(values, offsets) {
+  const n = offsets.length;
+  const floats = new Float32Array(
+    values.buffer,
+    values.byteOffset,
+    values.length,
+  );
+  const bytes = Buffer.alloc(6 * n + 8 * Math.ceil(n / block));
+  const extra = [];
+  const corrections = new Uint32Array(2 * n);
+  const digits = new Uint32Array(1),
+    prediction = new Float32Array(digits.buffer);
+  for (let d = 0; d < 2; d++) {
+    let previous = 0,
+      step;
+    for (let i = 0; i < n; i++) {
+      if (i % block === 0) {
+        const samples = offsets.slice(i, i + block).map((k) => floats[k + d]);
+        step = atlasStep(samples);
+        bytes.writeFloatLE(step, 6 * n + 8 * (i / block) + 4 * d);
+      }
+      const k = offsets[i] + d;
+      const units = step ? Math.round((floats[k] - previous) / step) : 0;
+      const q = Number.isFinite(units) && Math.abs(units) <= 32767 ? units : 0;
+      prediction[0] = previous + q * step;
+      const diff = (values[k] - digits[0]) | 0;
+      const correction = (diff << 1) ^ (diff >> 31);
+      const distance = (q << 1) ^ (q >> 31);
+      const base = d * 3 * n + i;
+      bytes[base] = distance;
+      bytes[base + n] = distance >>> 8;
+      bytes[base + 2 * n] = Math.min(255, correction >>> 0);
+      corrections[i * 2 + d] = correction;
+      previous = Number.isFinite(floats[k]) ? floats[k] : 0;
+    }
+  }
+  // Most errors fit in one byte. Append larger residuals in decode order.
+  for (let code of corrections) {
+    if (code < 255) continue;
+    while (code >= 128) {
+      extra.push((code & 127) | 128);
+      code >>>= 7;
+    }
+    extra.push(code);
+  }
+  return Buffer.concat([bytes, Buffer.from(extra)]);
+}
+
 export function packSurvey(bytes) {
   const values = new Uint32Array(
     bytes.buffer,
@@ -39,6 +122,10 @@ export function packSurvey(bytes) {
       Buffer.from(new Uint32Array([dict.size, codes.length]).buffer),
       Buffer.from(codes),
     );
+    if (start === 3) {
+      parts.push(packAtlas(values, offsets));
+      continue;
+    }
     // Adjacent literals usually lie on the same roof or wall. Difference
     // the IEEE-754 words modulo 2^32, never the floating-point coordinates.
     // Zigzag folds small negative differences into the same byte lanes.
@@ -68,20 +155,25 @@ export function unpackSurvey(buffer) {
   const view = new DataView(buffer);
   if (data.length < 8) return buffer;
   const version = view.getUint32(0, true);
-  if (version !== magic && version !== legacy) return buffer;
+  if (version !== magic && version !== delta && version !== legacy)
+    return buffer;
   const count = view.getUint32(4, true);
   if (!count || count % 3 || count > data.length / 2)
     throw Error("Invalid survey size");
   const out = new Uint32Array(count * 5);
   const slots = new Uint32Array(count);
+  const floats = new Float32Array(out.buffer);
+  const steps = new Float32Array(2);
+  const last = new Float32Array(2);
   let p = 8;
   for (const start of [0, 3]) {
     const size = start === 0 ? 3 : 2;
     const n = view.getUint32(p, true),
       codes = view.getUint32(p + 4, true);
     p += 8;
-    const base = p + codes,
-      end = base + n * size * 4;
+    const atlas = start === 3 && version === magic;
+    const base = p + codes;
+    let end = base + (atlas ? 6 * n + 8 * Math.ceil(n / block) : n * size * 4);
     if (n > count || end > data.length) throw Error("Truncated survey");
     const previous = new Uint32Array(size);
     let used = 0;
@@ -101,16 +193,45 @@ export function unpackSurvey(buffer) {
         for (let d = 0; d < size; d++) out[i + d] = out[from + d];
       } else {
         if (used >= n) throw Error("Missing survey literal");
-        for (let d = 0, q = base + used; d < size; d++, q += 4 * n) {
-          const word =
-            data[q] |
-            (data[q + n] << 8) |
-            (data[q + 2 * n] << 16) |
-            (data[q + 3 * n] << 24);
-          if (version === legacy) out[i + d] = word;
-          else {
-            const diff = (word >>> 1) ^ -(word & 1);
-            out[i + d] = previous[d] = previous[d] + diff;
+        if (atlas) {
+          if (used % block === 0) {
+            const scale = base + 6 * n + 8 * (used / block);
+            steps[0] = view.getFloat32(scale, true);
+            steps[1] = view.getFloat32(scale + 4, true);
+          }
+          for (let d = 0, q = base + used; d < 2; d++, q += 3 * n) {
+            const distance = data[q] | (data[q + n] << 8);
+            const units = (distance >>> 1) ^ -(distance & 1);
+            let word = data[q + 2 * n];
+            if (word === 255) {
+              word = 0;
+              let bits = 0;
+              do {
+                if (end >= data.length || bits > 28)
+                  throw Error("Invalid atlas correction");
+                byte = data[end++];
+                if (bits === 28 && byte > 15)
+                  throw Error("Invalid atlas correction");
+                word |= (byte & 127) << bits;
+                bits += 7;
+              } while (byte & 128);
+            }
+            // Round once to Float32 before applying the exact word correction.
+            floats[i + d] = last[d] + units * steps[d];
+            out[i + d] += (word >>> 1) ^ -(word & 1);
+            last[d] = Number.isFinite(floats[i + d]) ? floats[i + d] : 0;
+          }
+        } else {
+          for (let d = 0, q = base + used; d < size; d++, q += 4 * n) {
+            const word =
+              data[q] |
+              (data[q + n] << 8) |
+              (data[q + 2 * n] << 16) |
+              (data[q + 3 * n] << 24);
+            if (version === legacy) out[i + d] = word;
+            else
+              out[i + d] = previous[d] =
+                previous[d] + ((word >>> 1) ^ -(word & 1));
           }
         }
         slots[used++] = i;

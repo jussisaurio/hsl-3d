@@ -197,3 +197,18 @@ A 37.2 ms gap near 1.46 seconds included a 24.9 ms task. A separate CPU trace at
 A separate station setup gap sampled computeVertexNormals. The tile worker now accumulates normals in the same order, transferring a 71,148-byte buffer per tile in place of building that buffer on the main thread. The release suite compares all 7,589,120 normals against Three.js across 1,280 map tiles.
 
 Four uninstrumented 10 Mbps local touch runs had p99 label intervals of 22.4, 22.7, 23.3 and 23.0 ms and maxima of 30.0, 27.6, 36.1 and 30.9 ms. The prior release measured 24.0 and 37.9 ms respectively. The 4 Mbps candidate measured 20.4 and 28.5 ms. The release gate now requires p99 below 28 ms alongside its existing limits. These are Chrome simulations. An instrumented run still recorded a 42.8 ms interval around initial touch delivery, including idle samples, so worst-case latency remains open.
+
+## Lossless atlas prediction
+
+HSL3 retains the position dictionary and triangle order. For each block of 128 new texture coordinates the packer estimates a local texture grid separately for U and V. It stores a signed step count and the exact correction to the predicted Float32 word. Large corrections use a separate variable-length stream. The decoder still accepts HSL1, HSL2 and raw sheets. Run `node mobile-assets.test.js` for byte comparisons, malformed payload tests and the compressed-size budget.
+
+| Payload | HSL2 | HSL3 |
+| --- | ---: | ---: |
+| 39 sheets, gzip bytes | 6,322,494 | 5,351,303 |
+| Eight station sheets, gzip bytes | 1,281,544 | 1,109,039 |
+| Eight station sheets, inflated input bytes | 2,212,857 | 2,028,043 |
+| Station request group, browser transfer bytes | 1,924,943 | 1,752,691 |
+
+The first prototype used four bytes per correction and increased inflated station input to 2,628,249 bytes. Storing only exceptional corrections out of line avoided that cost. In 32 alternating Node iterations over the eight already inflated sheets, median decoding took about 3.36 → 3.80 ms. This measures codec work alone on the host. A separate local comparison decoded all 39 prior HSL2 sheets with the updated reader.
+
+Compared with the previous release gate, one local Chrome drag per profile reached station readiness in 3,527 → 3,424 ms at 10 Mbps and 7,476 → 7,342 ms at 4 Mbps. Timing varies with worker scheduling. The byte savings are deterministic. The mobile gate limits station traffic to 1,770,000 bytes and survey compression to 64% of directly gzipped source geometry.

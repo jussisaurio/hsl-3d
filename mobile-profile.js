@@ -448,7 +448,7 @@ function checkStationTraffic(rows) {
     last = Math.max(last, matches[0][1]);
   }
   console.log("Station payload bytes", bytes);
-  assert(bytes < 1940000, "Excessive station payload");
+  assert(bytes < 1770000, "Excessive station payload");
   // Resource timings are relative to each worker. The caller converts
   // them all to the page clock before comparing the two queues.
   const background = rows.filter((r) =>
