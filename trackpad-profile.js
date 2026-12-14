@@ -85,6 +85,10 @@ try {
     let current, previous, firstWheel;
     window.records = [];
     window.uploads = [];
+    window.longTasks = [];
+    new PerformanceObserver(list=>{
+      for (const {startTime,duration} of list.getEntries()) window.longTasks.push([startTime,duration]);
+    }).observe({type:"longtask",buffered:true});
     if (location.search.includes("inspect"))
       for (const k of [
         "texSubImage2D",
@@ -244,10 +248,14 @@ try {
       await heap(),
     );
   }
-  const { rows, uploads } = await page.evaluate(() => ({
+  const { rows, uploads, longTasks } = await page.evaluate(() => ({
     rows: window.records,
     uploads: window.uploads,
+    longTasks: window.longTasks,
   }));
+  const stalled = [];
+  const firstActive = rows.find(row=>row.phase)?.t;
+  for (const [at,duration] of longTasks) if(at >= firstActive) console.log("Long task", Math.round(at),duration);
   let csv;
   if (flags.includes("--hot")) {
     const {profile:cpu} = await cdp("Profiler.stop");
@@ -321,7 +329,7 @@ try {
           phase + " reversed",
         );
       }
-      if (flags.includes("--gate")) assert.equal(held, 0, phase+" stalled during pinch");
+      if (held) stalled.push([phase,held]);
       console.log(phase, "distance", start, end, "held frames", held);
     }
   }
@@ -436,7 +444,7 @@ try {
     "/tmp/trackpad-" +
       (flags.find((s) => !s.startsWith("--")) || "run") +
       ".json",
-    JSON.stringify({ rows, uploads, assets: [...assets], errors, stages, heapStart, heapEnd }),
+    JSON.stringify({ rows, uploads, longTasks, assets: [...assets], errors, stages, heapStart, heapEnd }),
   );
   assert.deepEqual(errors, []);
   if (flags.includes("--gate")) {
@@ -445,6 +453,7 @@ try {
     const metrics = measure({rows,assets,errors,heapStart,heapEnd},csv);
     console.log("performance",preset,JSON.stringify(metrics));
     checkBudget(metrics,preset);
+    assert.deepEqual(stalled, [],"Stopped during pinch");
   }
 } finally {
   await browser.close();

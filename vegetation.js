@@ -261,6 +261,9 @@ const fineMaterial = new T.ShaderMaterial({
 function closeGrove(parent, source, x, z) {
   const limit = Math.min(source.count, radius < 60 ? 64 : 128);
   const details = new T.InstancedMesh(fineTree, fineMaterial, limit);
+  // Allocate before compileAsync so Three declares instanceColor even
+  // while this batch is hidden and has no populated instances.
+  details.setColorAt(0, new T.Color());
   details.frustumCulled = false;
   details.count = 0;
   details.visible = false;

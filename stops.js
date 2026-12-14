@@ -171,6 +171,9 @@ function batch(geometry, count, transparent = false) {
     }`,
   });
   const mesh = new T.InstancedMesh(geometry, mat, count);
+  // Allocate before compileAsync so Three declares instanceColor even
+  // while this batch is hidden and has no populated instances.
+  mesh.setColorAt(0, new T.Color());
   mesh.count = 0;
   mesh.visible = false;
   if (!transparent) mesh.layers.enable(1);

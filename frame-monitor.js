@@ -95,6 +95,11 @@ export function frameMonitor(renderer) {
     return lines.join("\n");
   };
   button.onclick = () => {
+    for (const { program } of renderer.info.programs) {
+      if (program && !gl.getProgramParameter(program, gl.LINK_STATUS))
+        console.error("Shader Error", gl.getProgramInfoLog(program),
+          gl.getAttachedShaders(program)?.map(s => gl.getShaderInfoLog(s)).join("\n"));
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv()], { type: "text/csv" }));
     a.download = "hsl-frames.csv";
