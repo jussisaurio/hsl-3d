@@ -1,3 +1,4 @@
+import { indexVehicle } from "./fleet-buffers.js";
 import { entryGeometry, portals } from "./entry-geometry.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
 import { stationBays } from "./station-bays.js";
@@ -26,7 +27,7 @@ export function stationMeshes(tracks, grid, transfer) {
   }
   function box(x, y, z, w, h, d, color, angle, tilt, glass) {
     part(
-      new T.BoxGeometry(w, h, d).toNonIndexed(),
+      new T.BoxGeometry(w, h, d),
       x,
       y,
       z,
@@ -110,7 +111,7 @@ export function stationMeshes(tracks, grid, transfer) {
   const start = solid.length;
   portal((g, x, y, z, tint) => {
     part(
-      g.index ? g.toNonIndexed() : g,
+      g,
       140.5 + 0.998542 * x + 0.053974 * z,
       y,
       395.5 - 0.053974 * x + 0.998542 * z,
@@ -144,9 +145,26 @@ export function stationMeshes(tracks, grid, transfer) {
     wing(x, 4.37, 0.59, 3.32, 0.31, 0.89, red);
     wing(x, 14.34, 0.51, 3.22, 0.16, 0.68, red);
   }
-  return [solid, panes, entrance].map((parts) =>
-    pack(mergeGeometries(parts), transfer),
-  );
+  return [solid, panes, entrance].map((parts) => {
+    // Preserve seams and provoking vertices. Only generated triangle lists
+    // need welding. The boxes and most curved parts already have indices.
+    for (const part of parts) if (!part.index) indexVehicle(part);
+    // Write directly to the final index array instead of growing a JS
+    // number array for hundreds of thousands of references.
+    const count = parts.reduce((n, g) => n + g.attributes.position.count, 0);
+    const length = parts.reduce((n, g) => n + g.index.count, 0);
+    const index = count <= 65535 ? new Uint16Array(length) : new Uint32Array(length);
+    let offset = 0, cursor = 0;
+    for (const g of parts) {
+      const src = g.index.array;
+      for (let i = 0; i < src.length; i++) index[cursor++] = offset + src[i];
+      offset += g.attributes.position.count;
+      g.setIndex(null);
+    }
+    const merged = mergeGeometries(parts);
+    merged.setIndex(new T.BufferAttribute(index, 1));
+    return pack(merged, transfer);
+  });
 }
 
 export function stationExtras(tracks, grid, transfer) {
@@ -167,5 +185,7 @@ function pack(geometry, transfer) {
     transfer.push(array.buffer);
   }
   const { center, radius } = geometry.boundingSphere;
-  return { attributes, center: center.toArray(), radius };
+  const index = geometry.index?.array;
+  if (index) transfer.push(index.buffer);
+  return { index, attributes, center: center.toArray(), radius };
 }

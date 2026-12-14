@@ -95,8 +95,7 @@ export function platforms(box, solid, tracks, part, heightAt) {
             box(px, y + 4.36, pz, 0.86, 0.86, 0.18, [0.052, 0.101, 0.181]);
             for (const face of [-1, 1]) {
               const g = new T.PlaneGeometry(0.8, 0.8)
-                .rotateY(face < 0 ? Math.PI : 0)
-                .toNonIndexed();
+                .rotateY(face < 0 ? Math.PI : 0);
               part(g, px + face * 0.005, y + 4.36, pz + face * 0.098, [
                 number % 5,
                 Math.floor(number / 5),

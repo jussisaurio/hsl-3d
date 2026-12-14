@@ -53,10 +53,11 @@ function platformSigns() {
   plates.anisotropy = 4;
   return plates;
 }
-function unpackSection({attributes,center,radius}) {
+function unpackSection({index,attributes,center,radius}) {
     const geometry = new T.BufferGeometry();
     for (const [name, {array,itemSize}] of Object.entries(attributes))
       geometry.setAttribute(name,new T.BufferAttribute(array,itemSize));
+    if (index) geometry.setIndex(new T.BufferAttribute(index, 1));
     geometry.boundingSphere = new T.Sphere(new T.Vector3().fromArray(center),radius);
     return geometry;
 }

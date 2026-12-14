@@ -227,7 +227,14 @@ const sections = stationMeshes(
 );
 assert.equal(sections.length, 3);
 const restored = structuredClone(sections, { transfer: transfers });
-for (const { attributes, radius } of restored) {
+assert.deepEqual(restored.map((s) => s.index.length), [151050, 1152, 126939]);
+let sectionBytes = 0;
+for (const { index, attributes, radius } of restored) {
+  const count = attributes.position.array.length / 3;
+  assert.equal(index.BYTES_PER_ELEMENT, count <= 65535 ? 2 : 4);
+  assert(index.every((v) => v < count));
+  sectionBytes += index.byteLength;
+  for (const attr of Object.values(attributes)) sectionBytes += attr.array.byteLength;
   assert.ok(radius > 0 && Number.isFinite(radius));
   for (const { array, itemSize } of Object.values(attributes)) {
     assert.equal(array.length / itemSize, attributes.position.array.length / 3);
@@ -236,8 +243,10 @@ for (const { attributes, radius } of restored) {
 }
 console.log(
   "Central Station mesh sections transferred",
-  restored.map((s) => s.attributes.position.array.length / 9),
+  restored.map((s) => s.index.length / 3),
+  sectionBytes, "bytes",
 );
+assert(sectionBytes < 9900000, "Excessive station geometry");
 
 // Compare the new worker output to the original local constructors after
 // transfer. The worker samples the Float32 tile instead of the NLS doubles.

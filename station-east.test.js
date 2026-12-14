@@ -17,7 +17,7 @@ eastWing(
     g.rotateY(angle).translate(x, y, z);
     g.computeBoundingBox();
     assert.ok(g.boundingBox.min.x > 194.94 && g.boundingBox.max.x > 195.38);
-    tris += position.count / 3;
+    tris += (g.index?.count ?? position.count) / 3;
   },
 );
 assert.ok(tris < 9000);

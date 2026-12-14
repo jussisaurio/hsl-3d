@@ -118,7 +118,7 @@ export function eastWing(box, part) {
   }
   carving.computeVertexNormals();
   part(
-    carving.toNonIndexed(),
+    carving,
     195.024,
     6.629,
     361.569,
