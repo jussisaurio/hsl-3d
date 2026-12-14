@@ -1,3 +1,4 @@
+import { clipSurvey } from "./survey-view.js";
 import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { retireSurplus } from "./visibility.js";
@@ -134,6 +135,7 @@ async function loadPage(entry, state, page, renderer) {
     fragmentShader: source.fragmentShader,
   });
   const mesh = new T.Mesh(g, material);
+  clipSurvey(mesh, prepared.boxes);
   mesh.layers.enable(1);
   mesh.name = page.key;
   if (bookshop)

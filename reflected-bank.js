@@ -32,6 +32,7 @@ const bank = new T.ShaderMaterial({
 export function reflectBank(group, ground, grid) {
   if (!grid.some((h) => h > 0.06)) return;
   const mesh = new T.Mesh(ground.geometry, bank);
+  mesh.onBeforeRender = ground.onBeforeRender;
   mesh.position.copy(ground.position);
   mesh.layers.set(2);
   group.add(mesh);

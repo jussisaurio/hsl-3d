@@ -16,14 +16,25 @@ function trimRows(renderer, scene, camera, geometry) {
 }
 
 export function clipRelief(geometry, heights, steps, span) {
-  const count = steps / 8;
+  return prepareRows(geometry, heights, steps, span, 8, true);
+}
+
+export function clipGround(geometry, heights, steps, span) {
+  return prepareRows(geometry, heights, steps, span, 4, false);
+}
+
+function prepareRows(geometry, heights, steps, span, stride, adaptive) {
+  const count = steps / stride;
   const rows = [], offsets = new Uint32Array(count + 1);
-  const n = reliefIndex(geometry.index.array, heights, steps, offsets);
+  const n = adaptive
+    ? reliefIndex(geometry.index.array, heights, steps, offsets)
+    : geometry.index.count;
   for (let i = 0; i < count; i++) {
     const row = new Box3();
-    const first = i * 8 * (steps + 1);
+    if (!adaptive) offsets[i] = i * stride * steps * 6;
+    const first = i * stride * (steps + 1);
     let low = Infinity, high = -Infinity;
-    for (let j = first; j < first + 9 * (steps + 1); j++) {
+    for (let j = first; j < first + (stride + 1) * (steps + 1); j++) {
       low = Math.min(low, heights[j]);
       high = Math.max(high, heights[j]);
     }

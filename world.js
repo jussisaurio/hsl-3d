@@ -1,5 +1,5 @@
 import { terrainMesh } from "./terrain-mesh.js";
-import { clipRelief } from "./relief-view.js";
+import { clipRelief, clipGround } from "./relief-view.js";
 import {terrainLayer} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -738,6 +738,7 @@ function groundMesh(entry, data, tex) {
  }`,
     }),
   );
+  ground.onBeforeRender = clipGround(ground.geometry, entry.grid, subdivisions, size);
   ground.position.set(x * size, 0, y * size);
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving, orthophotos and water. Road decals still follow at 1.

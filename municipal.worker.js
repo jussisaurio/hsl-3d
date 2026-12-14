@@ -125,5 +125,5 @@ export async function preparePage({ source, key, centre }) {
   const bookshop = key === shopPage && openArcade(vertices);
   if (centre) clearCanopy(vertices);
   if (key === "17-74616-37937") openWestHall(vertices);
-  return { vertices, bookshop, ...prepareMesh(vertices) };
+  return { vertices, boxes: surveyBounds(vertices), bookshop, ...prepareMesh(vertices) };
 }

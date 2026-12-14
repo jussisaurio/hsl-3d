@@ -246,3 +246,32 @@ for (const [span, steps, regional] of [[1216,76,false], [9728,152,true]]) {
     assert.equal(mesh.attributes.position.getZ(i),baseline.attributes.position.getZ(i));
   }
 }
+
+import { clipGround } from "./relief-view.js";
+{
+  const geo = terrainMesh(1216,76);
+  const patch = new Mesh(geo);
+  patch.position.set(1216,0,-1216);
+  patch.updateMatrixWorld();
+  const trim = clipGround(geo,new Float32Array(77*77),76,1216);
+  const view = (z, radius) => {
+    const cam = new OrthographicCamera(-radius,radius,radius,-radius,.1,3000);
+    cam.position.set(1800,1000,z-1216);
+    cam.rotation.x = -Math.PI/2;
+    cam.updateMatrixWorld();
+    trim.call(patch,null,null,cam,geo);
+  };
+  const n = 4*76*6;
+  for(let i=0;i<19;i++) {
+    view(i*64+32,20);
+    assert.deepEqual(geo.drawRange,{start:i*n,count:n});
+    if(i>0) {
+      view(i*64,1);
+      assert.deepEqual(geo.drawRange,{start:(i-1)*n,count:2*n});
+    }
+  }
+  view(-100,30);
+  assert.equal(geo.drawRange.count,0);
+  view(608,700);
+  assert.deepEqual(geo.drawRange,{start:0,count:geo.index.count});
+}
