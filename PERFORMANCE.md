@@ -279,3 +279,5 @@ A browser heap snapshot identified the full elevation grid as the largest retain
 | Station after three trips | 165.61 | 157.77 |
 
 The non-Pages build starts on the full grid. On Pages the saving applies after expanding beyond the initial crop. In a local Node comparison, packing took about 23 ms and briefly held the extra 6.57 MB in the worker. Median times for 250,000 aligned lookups were 2.92 → 3.28 ms and fractional lookups 3.36 → 5.01 ms. These test repeated positions in one tile. No claim of faster height calculation or lower peak worker memory. Station textures went from 105 to 107 across the three desktop returns, so this short run cannot establish a long-term plateau.
+
+The compact Pages build began at 90.41 MiB of backing storage with no regional grid request. Subsequent station returns measured 118.59, 118.65 and 118.65 MiB. The browser received one successful full-grid response over all three trips. The diagnostic resolves hashed paths from the Pages asset manifest and counts successful browser responses including cache hits. It cannot infer network transfer bytes from response counts.

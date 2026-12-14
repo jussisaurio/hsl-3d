@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { readdir } from "node:fs/promises";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const compact = process.argv.includes("--compact");
@@ -21,6 +22,29 @@ try {
   });
   const dev = await page.context().newCDPSession(page);
   const errors = [];
+  // The Pages build replaces original paths with content hashes. Count
+  // responses outside the page so the resource timing buffer cannot fill up.
+  const table =
+    pages &&
+    (await readdir("dist-pages/assets")).find((name) =>
+      /^data-.*\.js$/.test(name),
+    );
+  const files = pages && (await import("./dist-pages/assets/" + table)).default;
+  const regions = new Set(
+    Object.entries(files || {})
+      .filter(([name]) => name.startsWith("/region/"))
+      .map(([, path]) => "/hsl-3d/" + path),
+  );
+  const terrain = pages ? "/hsl-3d/" + files["/terrain.bin"] : "/terrain.bin";
+  let regionRequests = 0,
+    terrainRequests = 0;
+  page.on("response", (response) => {
+    if (!response.ok()) return;
+    const path = new URL(response.url()).pathname;
+    if (path === terrain) terrainRequests++;
+    if (pages ? regions.has(path) : path.startsWith("/region/"))
+      regionRequests++;
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (/WebGL: INVALID|Shader Error|Tile unavailable/.test(m.text()))
@@ -87,9 +111,6 @@ try {
     const extra = await page.evaluate(() => ({
       ...window.resources(),
       nodes: document.getElementsByTagName("*").length,
-      regionRequests: performance
-        .getEntriesByType("resource")
-        .filter((e) => e.name.includes("/region/")).length,
     }));
     if (place === "Station forecourt" && station > 1)
       returns.push({ usedSize, backingStorageSize, ...extra });
@@ -98,6 +119,8 @@ try {
       JSON.stringify({
         heap: +(usedSize / 1048576).toFixed(2),
         backing: +(backingStorageSize / 1048576).toFixed(2),
+        regionRequests,
+        terrainRequests,
         ...extra,
       }),
       errors.length,
@@ -116,6 +139,8 @@ try {
       await snapshot(place);
     }
   assert.deepEqual(errors, []);
+  assert.equal(terrainRequests, 1, "Expected a single regional grid load");
+  assert(regionRequests >= 8, "Missing regional imagery");
   // Compare returns after the first complete trip. Opening assets and
   // shader variants intentionally change the initial retained set.
   assert.equal(returns.length, 3);
