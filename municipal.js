@@ -1,3 +1,4 @@
+import { clipSurvey } from "./survey-view.js";
 import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {streetPhoto} from "./street-photo.js";
@@ -292,7 +293,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
     entry.group.add(entry.church);
   }
   entry.city = parts.map(
-    ({ vertices, bitmap, blob, small, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
+    ({ vertices, boxes, bitmap, blob, small, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
       const geo = new T.BufferGeometry();
       const buffer = new T.InterleavedBuffer(vertices, 5);
       geo.setAttribute(
@@ -326,6 +327,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
       });
       const mesh = new T.Mesh(geo, mat);
       mesh.layers.enable(1);
+      clipSurvey(mesh,boxes);
       mesh.userData.source = blob;
       if(small) mesh.userData.upgrade="/city/base/"+entry.key+"-"+part+".webp";
       mesh.userData.original = "/city/"+entry.key+"-"+part+".webp";

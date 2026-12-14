@@ -1,3 +1,4 @@
+import { surveyBounds } from "./survey-view.js";
 import { unpackSurvey } from "./survey-codec.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -56,7 +57,7 @@ export async function municipal(key, compact) {
       fitWalls(vertices);
       if (key === "9327-4742") clearCanopy(vertices);
       if (key === "9327-4742") openWestHall(vertices);
-      parts[i]={ vertices, bitmap, blob, small:!!small, ...prepareMesh(vertices, true) };
+      parts[i]={ vertices, boxes:surveyBounds(vertices), bitmap, blob, small:!!small, ...prepareMesh(vertices, true) };
     }
     for(let i=0;i<count;i+=4){
       const batch=Array.from({length:Math.min(4,count-i)},(_,n)=>readPart(i+n));

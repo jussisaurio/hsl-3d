@@ -1,0 +1,116 @@
+import {
+  Box3,
+  Vector3,
+  Sphere,
+  Frustum,
+  Matrix4,
+  BufferGeometry,
+  InterleavedBuffer,
+  InterleavedBufferAttribute,
+  Mesh,
+  PerspectiveCamera,
+  BufferAttribute,
+} from "three";
+import { readFileSync, readdirSync } from "node:fs";
+import assert from "node:assert/strict";
+import { surveyBounds, clipSurvey } from "./survey-view.js";
+import { prepareMesh } from "./municipal.worker.js";
+import { fitWalls } from "./wall-height.js";
+import { openWestHall } from "./west-hall.js";
+import { clearCanopy } from "./kiosk-footprint.js";
+
+const views = [];
+for (const distance of [1370, 800, 400, 60, 10]) {
+  for (const ratio of [1.65, 390 / 844]) {
+    const c = new PerspectiveCamera(45, ratio, 1, 90000),
+      x = 185,
+      z = 515,
+      a = 0.55,
+      y = -2.38;
+    c.position.set(
+      x + distance * Math.cos(a) * Math.sin(y),
+      5 + distance * Math.sin(a),
+      z + distance * Math.cos(a) * Math.cos(y),
+    );
+    c.lookAt(x, 5, z);
+    c.updateMatrixWorld();
+    const view = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse),
+    );
+    views.push({ c, view, distance, ratio, total: 0, submitted: 0 });
+  }
+}
+let tested = 0;
+const point = new Vector3(),
+  triangle = new Box3();
+for (const name of readdirSync("public/city").filter((f) =>
+  f.endsWith(".bin"),
+)) {
+  const b = readFileSync("public/city/" + name);
+  const v = new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4);
+  fitWalls(v);
+  if (name.startsWith("9327-4742-")) {
+    clearCanopy(v);
+    openWestHall(v);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute(
+    "position",
+    new InterleavedBufferAttribute(new InterleavedBuffer(v, 5), 3, 0),
+  );
+  const { center, radius } = prepareMesh(v, true);
+  g.boundingSphere = new Sphere(new Vector3(...center), radius);
+  const m = new Mesh(g);
+  clipSurvey(m, surveyBounds(v));
+  for (const indexed of [false, true]) {
+    const indices = new Uint32Array(v.length / 5);
+    let count = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      if (indexed && i % 99 < 30) continue;
+      indices[count++] = i;
+      indices[count++] = i + 1;
+      indices[count++] = i + 2;
+    }
+    if (indexed) {
+      g.setIndex(new BufferAttribute(indices, 1));
+      g.setDrawRange(0, count);
+    }
+    for (const camera of views) {
+      const { view, c } = camera;
+      if (!view.intersectsSphere(g.boundingSphere)) continue;
+      m.onBeforeRender(null, null, c);
+      const { start, count: n } = g.drawRange;
+      assert(
+        start >= 0 &&
+          n >= 0 &&
+          n % 3 === 0 &&
+          start % 3 === 0 &&
+          start + n <= count,
+      );
+      if (!indexed) {
+        camera.total += count / 3;
+        camera.submitted += n / 3;
+      }
+      for (let i = 0; i < count; i += 3) {
+        if (i >= start && i < start + n) continue;
+        triangle.makeEmpty();
+        for (let j = 0; j < 3; j++)
+          triangle.expandByPoint(point.fromArray(v, 5 * indices[i + j]));
+        assert(
+          !view.intersectsBox(triangle),
+          name + " visible triangle dropped",
+        );
+        tested++;
+      }
+      m.onAfterRender();
+      assert.equal(g.drawRange.start, 0);
+      assert.equal(g.drawRange.count, indexed ? count : Infinity);
+    }
+  }
+}
+for (const { total, submitted, distance, ratio } of views) {
+  console.log(distance, ratio.toFixed(2), total, "→", submitted);
+  assert(submitted < total);
+}
+assert(tested > 1000000);
+console.log("Offscreen triangles checked", tested);
