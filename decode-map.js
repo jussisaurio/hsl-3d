@@ -1,3 +1,4 @@
+import { assetFetch } from "./asset-url.js";
 import { preparePage } from "./municipal.worker.js";
 // A Blob can be shared across threads. Return ownership of the decoded
 // pixels to the renderer, keeping all resizing off the animation thread.
@@ -47,4 +48,20 @@ export function decodeMap(source, options = {}, page) {
       fallback();
     }
   });
+}
+
+// Avoid decoding an HTMLImageElement synchronously on the first GL upload.
+// Three cannot flip ImageBitmap during upload, so request flipY at decode.
+export async function decodeTexture(url, signal) {
+  const response = await assetFetch(url, { signal });
+  if (!response.ok) throw Error(url + " HTTP " + response.status);
+  const image = await decodeMap(await response.blob(), {
+    imageOrientation: "flipY",
+    premultiplyAlpha: "none",
+  });
+  if (signal?.aborted) {
+    image.close();
+    signal.throwIfAborted();
+  }
+  return image;
 }

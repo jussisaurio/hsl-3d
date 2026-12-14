@@ -124,7 +124,7 @@ async function loadPage(entry, state, page) {
   // Retain the same uniform objects for lighting, terrain and shadows.
   const source = entry.city[0].material;
   const material = new T.ShaderMaterial({
-    uniforms: { ...source.uniforms, photo: { value: photo } },
+    uniforms: { ...source.uniforms, roofLimit: { value: max[1] }, photo: { value: photo } },
     side: source.side,
     defines: source.defines,
     vertexShader: source.vertexShader,

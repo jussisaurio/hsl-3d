@@ -49,10 +49,21 @@ export function surfaceHeight(read, x, z) {
 
 // Split each road strip along terrain edges, interpolating lane coordinates
 // through the cuts. The original drawing order also defines junction priority.
-export function drape(road, grid) {
+export function drape(road, grid, indices) {
   const output = [];
   const axes = [(p) => p[0], (p) => p[2], (p) => p[0] + p[2]];
   function emit(a) {
+    // Split polygons share their cut points by reference, including both
+    // ends of each fan. These records are local to this strip and never
+    // alias a neighbouring lane with different paint or texture coordinates.
+    if (indices) {
+      if (a.vertex !== undefined) {
+        indices.push(a.vertex);
+        return;
+      }
+      a.vertex = output.length / 6;
+      indices.push(a.vertex);
+    }
     output.push(
       a[0],
       localHeight(grid, a[0], a[2]) + 0.018,

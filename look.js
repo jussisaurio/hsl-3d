@@ -1,3 +1,4 @@
+import { decodeTexture } from "./decode-map.js";
 import { facadeMask } from "./facade-mask.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
@@ -261,16 +262,15 @@ export function installLook(scene) {
   weather.minFilter = T.LinearMipMapLinearFilter;
   weather.needsUpdate = true;
   const compact = compactDevice();
-  new T.TextureLoader().load(
-    compact ? "/sky-2048.webp" : "/sky-4096.webp",
-    (texture) => {
+  decodeTexture(compact ? "/sky-2048.webp" : "/sky-4096.webp")
+    .then(image => {
+      const texture = new T.Texture(image);
       texture.wrapS = T.RepeatWrapping;
+      texture.needsUpdate = true;
       skyUniforms.cloudDome.value = texture;
       skyUniforms.domeReady.value = true;
-    },
-    undefined,
-    () => console.warn("Using procedural cloud cover"),
-  );
+    })
+    .catch(() => console.warn("Using procedural cloud cover"));
   const sky = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({

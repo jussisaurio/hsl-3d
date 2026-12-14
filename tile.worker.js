@@ -1,3 +1,4 @@
+import { meshSphere, roadMesh } from "./tile-bounds.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {signalVertices} from "./signal-geometry.js";
 import { stationMeshes } from "./station-meshes.js";
@@ -16,7 +17,7 @@ import { markCrossings } from "./crossings.js";
 import { footways } from "./footways.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
-import { drape,localHeight } from "./surface.js";
+import { localHeight } from "./surface.js";
 import { stationTracks } from "./station.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
@@ -493,7 +494,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
       combined.set(steel, marked.length + paint.length);
       marked = combined;
     }
-    const road = drape(marked, grid);
+    const {road, index: roadIndex, bounds: roadBounds} = roadMesh(marked, grid);
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied);
     const irradiance = crownLight(grove);
@@ -514,12 +515,14 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
     transfer.push(lawn.buffer);
     for (const part of parts)
       transfer.push(part.vertices.buffer, part.normals.buffer, part.bitmap);
-    transfer.push(road.buffer, sun);
+    transfer.push(road.buffer, roadIndex.buffer, sun);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
         key,
         ...geometry,
+        buildingBounds: meshSphere(geometry.xyz,3),
+        roadIndex, roadBounds,
         tracks,
         station,
         poles,

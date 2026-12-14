@@ -7,7 +7,7 @@ import {updateRoofSurvey} from "./roof-survey.js";
 import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn } from "./meadow.js";
-import { decodeMap } from "./decode-map.js";
+import { decodeMap, decodeTexture } from "./decode-map.js";
 import { cutEntries, entryAt, entryLift } from "./subway-entry.js";
 import {
   requestPaving,
@@ -194,10 +194,10 @@ function regionalRelief(dx,dz) {
   const geo=regionalTemplate.clone();
   const values=regionGrid(dx,dz);
   const position=geo.getAttribute("position");
-  for(let i=0;i<values.length;i++)position.setY(i,values[i]);
+  gridSphere(geo, position, values, size*8);
   return geo;
 }
-const loader = new T.TextureLoader();
+
 
 // A single filtered octave source shared by all tiles. Mipmaps integrate the
 // grain over the pixel footprint so it stays stable during motion.
@@ -217,13 +217,18 @@ const grain = (() => {
   return { value: map };
 })();
 
-function asphalt(entry, vertices) {
+function unpackSphere([x,y,z,radius]) {
+  return new T.Sphere(new T.Vector3(x,y,z),radius);
+}
+function asphalt(entry, vertices, index, bounds) {
   const buffer = new T.InterleavedBuffer(vertices, 6),
     geometry = new T.BufferGeometry();
   geometry.setAttribute(
     "position",
     new T.InterleavedBufferAttribute(buffer, 3, 0),
   );
+  geometry.setIndex(new T.BufferAttribute(index, 1));
+  geometry.boundingSphere = unpackSphere(bounds);
   geometry.setAttribute("lane", new T.InterleavedBufferAttribute(buffer, 3, 3));
   const material = new T.ShaderMaterial({
     defines: entry.key==="9327-4742"?{STATION:1}:{},
@@ -476,10 +481,24 @@ const terrainTemplate = new T.PlaneGeometry(
 )
   .rotateX(-Math.PI / 2)
   .translate(size / 2, 0, size / 2);
+// Enclose the rectangular terrain prism during the height write itself.
+function gridSphere(geometry, position, grid, span) {
+  let min = Infinity, max = -Infinity;
+  for (let i = 0; i < grid.length; i++) {
+    const y = grid[i];
+    position.setY(i, y);
+    min = Math.min(min, y);
+    max = Math.max(max, y);
+  }
+  geometry.boundingSphere = new T.Sphere(
+    new T.Vector3(span/2, (min+max)/2, span/2),
+    Math.hypot(span,span,max-min)/2 + .001,
+  );
+}
 function relief(grid) {
   const geometry = terrainTemplate.clone();
   const position = geometry.getAttribute("position");
-  for (let i = 0; i < grid.length; i++) position.setY(i, grid[i]);
+  gridSphere(geometry, position, grid, size);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -761,7 +780,7 @@ function mount(scene, entry, data, tex) {
   group.add(ground);
   reflectBank(group,ground,entry.grid);
   entry.updateLawn = lawn(entry, data.lawn);
-  if (data.road.length) asphalt(entry, data.road);
+  if (data.road.length) asphalt(entry, data.road, data.roadIndex, data.roadBounds);
   if (!data.horizon) return;
   const map = new T.DataTexture(data.horizon, 608, 608, T.RedFormat);
   map.minFilter = map.magFilter = T.LinearFilter;
@@ -778,6 +797,7 @@ function mount(scene, entry, data, tex) {
   }
   if (!xyz?.length) return;
   const geo = new T.BufferGeometry();
+  geo.boundingSphere = unpackSphere(data.buildingBounds);
   geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
   geo.setAttribute("uv", new T.BufferAttribute(uv, 2));
   geo.setAttribute("style", new T.BufferAttribute(styles, 2));
@@ -854,7 +874,7 @@ export function build(root, renderer) {
         const stillWanted = () => wanted.has(entry.key);
         if (!stillWanted()) return;
         tex = entry.local
-          ? await loader.loadAsync("/low/" + entry.key + ".webp")
+          ? new T.Texture(await decodeTexture("/low/" + entry.key + ".webp"))
           : new T.Texture(data.bitmap);
         await stageMunicipal(data.parts, renderer, stillWanted);
         if (!stillWanted()) return;
@@ -868,6 +888,7 @@ export function build(root, renderer) {
         console.warn("Tile unavailable", entry.key, e);
       } finally {
         if (active.get(entry.key) !== entry) {
+          if (entry.local) tex?.image?.close();
           tex?.dispose();
           data.bitmap?.close();
           data.sun?.close();
@@ -948,7 +969,17 @@ function backdrop(x, z, dist) {
       const region = overview.get(key);
       const range = Math.hypot((dx + 4) * size - x, (dz + 4) * size - z);
       if (range < 9000 + dist * 1.6 && !region) {
-        const map = loader.load("/region/" + key + ".webp");
+        const map = new T.Texture();
+        const controller = new AbortController();
+        const { signal } = controller;
+        decodeTexture("/region/" + key + ".webp", signal).then(async image => {
+          await uploadSlot();
+          if (signal.aborted) return image.close();
+          map.image = image;
+          map.needsUpdate = true;
+        }).catch(error => {
+          if (!signal.aborted) console.warn("Regional photo unavailable", key, error);
+        });
         const ground = new T.Mesh(
           regionalRelief(dx,dz),
           new T.ShaderMaterial({
@@ -985,11 +1016,14 @@ function backdrop(x, z, dist) {
           }),
         );
         ground.position.set(dx * size, 0, dz * size);
+        ground.userData.request = controller;
         ground.renderOrder=2;
         scene.add(ground);
         overview.set(key, ground);
       } else if (range > 12000 + dist * 1.6 && region) {
         scene.remove(region);
+        region.userData.request.abort();
+        region.material.uniforms.base.value.image?.close();
         region.material.uniforms.base.value.dispose();
         region.material.dispose();
         region.geometry.dispose();

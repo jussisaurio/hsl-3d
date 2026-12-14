@@ -31,6 +31,7 @@ void main(){
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 const fragmentShader = `
+uniform float roofLimit;
 uniform sampler2D photo,horizon,facades,aerial,copperRoof,grain;
 uniform vec2 origin;
 uniform bool daylight;
@@ -50,6 +51,9 @@ void main(){
  vec3 eye=cameraPosition-world;
  vec3 n=normalize(faceNormal)*(gl_FrontFacing?1.:-1.);
  vec3 view=normalize(eye);
+ // All triangles in this draw lie below roofLimit. Above this altitude
+ // the pane, grain, microcontrast and roof-detail weights are exactly zero.
+ bool farAtlas=cameraPosition.y>roofLimit+626.;
  vec3 albedo=texture2D(photo,st).rgb;
  float luma=dot(albedo,vec3(.26,.65,.09));
  float vertical=1.-smoothstep(.15,.55,abs(n.y));
@@ -90,12 +94,21 @@ void main(){
  }
  // The city survey contains baked afternoon shadows. Rebalance the
  // darker exposures before the current sun and street lights are applied.
+ float mean=0.,opening=0.,nearWall=0.,paneMask=0.,closeRange=0.;
+ if(farAtlas){
+   if(!placeholder){
+     float lum=dot(textureLod(photo,st,3.8).rgb,vec3(.26,.65,.09));
+     float shade=1.-smoothstep(.162,.44,lum);
+     albedo=max(vec3(.02),albedo*mix(vec3(1.),vec3(1.76,1.57,1.33),shade*vertical));
+   }
+   if(!daylight)mean=dot(texture2D(photo,st,1.5).rgb,vec3(.26,.65,.09));
+ }else{
  vec3 filtered=texture2D(photo,st,1.5).rgb;
  vec3 block=textureLod(photo,st,3.8).rgb;
- float mean=dot(filtered,vec3(.26,.65,.09));
+ mean=dot(filtered,vec3(.26,.65,.09));
  float baseLum=dot(block,vec3(.26,.65,.09));
  float inShade=1.-smoothstep(.162,.44,baseLum);
- float closeRange=1.-smoothstep(230.,540.,length(eye));
+ closeRange=1.-smoothstep(230.,540.,length(eye));
  // Compare the brightness within a pane with a larger neighbourhood
  // in metres. A bias on the pixel footprint collapses to level zero
  // when the camera is close enough to magnify the photograph.
@@ -104,10 +117,10 @@ void main(){
  float texelArea=abs(du.x*dv.y-du.y*dv.x);
  float surfaceArea=max(.0000001,length(cross(dFdx(world),dFdy(world))));
  float metre=.5*log2(max(1.,texelArea/surfaceArea));
- float nearWall=vertical*(1.-smoothstep(80.,225.,length(eye)));
+ nearWall=vertical*(1.-smoothstep(80.,225.,length(eye)));
  float localContrast=(mean-luma)/max(.16,baseLum);
- float opening=smoothstep(.094,.305,localContrast)*smoothstep(.093,.22,baseLum);
- float paneMask=0.;
+ opening=smoothstep(.094,.305,localContrast)*smoothstep(.093,.22,baseLum);
+
  if(nearWall>0.&&!placeholder){
    vec3 channel=vec3(.26,.65,.09);
    float centre=dot(textureLod(photo,st,clamp(metre-2.,.4,3.3)).rgb,channel);
@@ -138,6 +151,7 @@ void main(){
    float relief=(.096+.045*sun)*grit+.046*stucco+.028*weather+.023*runoff;
    albedo*=1.+nearWall*(1.-.86*paneMask)*relief;
  }
+ }
  // Correct cool, overexposed granite and patinated copper at Central Station.
  vec2 station=world.xz-vec2(140.5,395.5);
  station=mat2(.9985,.054,-.054,.9985)*station;
@@ -151,6 +165,7 @@ void main(){
  }
  // Filter standing seams and folded ridges in screen space. At a
  // shallow viewing angle even nearby roofs can be subpixel.
+ if(!farAtlas){
  float roof=smoothstep(.35,.76,n.y);
  albedo=roofFinish(albedo,world,roof*(1.-smoothstep(390.,625.,length(eye))),gx,gy);
  vec2 slope=n.xz/max(.01,length(n.xz));
@@ -171,6 +186,7 @@ void main(){
    float edge=min(min(world.x-110.,194.-world.x),min(across,9.8-across));
    float mask=measured.a*smoothstep(.03,.61,edge)*(1.-smoothstep(220.,470.,length(eye)));
    albedo=mix(albedo,measured.rgb*vec3(1.,1.014,1.042),mask);
+ }
  }
  vec3 c;
  if(daylight){
@@ -292,6 +308,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
         uniforms: {
           daylight,
           ...lampUniforms, ...sunUniforms, ...roofSurveyUniforms,
+          roofLimit: { value: max[1] },
           photo: { value: photo },
           grain: entry.ground.material.uniforms.grain,
           copperRoof: { value: entry.copper ?? null },

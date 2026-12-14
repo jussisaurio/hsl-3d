@@ -1407,7 +1407,7 @@ export function fleet(scene, renderer, card) {
   }
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
-  const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens) => {
+  const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false) => {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < 105) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1417,6 +1417,7 @@ export function fleet(scene, renderer, card) {
     const metro = selected?.mode === "metro";
     card.hidden = metro;
     show(metro ? undefined : selected);
+    if (regional) return;
     signs.begin();
     const railDetail = detailedTrains(vehicles,selected,x,z,dist,seated);
     const eye = lens?.position;

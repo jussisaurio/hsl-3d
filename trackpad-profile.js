@@ -93,6 +93,14 @@ try {
         "bufferData",
         "compileShader",
         "getProgramInfoLog",
+        "getProgramParameter",
+        "getActiveUniform",
+        "getUniformLocation",
+        "texStorage2D",
+        "drawElementsInstanced",
+        "drawArraysInstanced",
+        "drawArrays",
+        "drawElements",
       ]) {
         const gl = WebGL2RenderingContext.prototype,
           orig = gl[k];
@@ -138,6 +146,7 @@ try {
           const end = performance.now();
           window.records.push({
             t,
+            start,
             phase: window.phase,
             ms: end - start,
             delay: firstWheel ? end - firstWheel : 0,
@@ -171,6 +180,14 @@ try {
       includeObjectsCollectedByMajorGC: true,
       includeObjectsCollectedByMinorGC: true,
     });
+  }
+  let origin;
+  if (flags.includes("--hot")) {
+    await cdp("Performance.enable");
+    await cdp("Profiler.enable");
+    await cdp("Profiler.setSamplingInterval", {interval:500});
+    await cdp("Profiler.start");
+    origin = (await cdp("Performance.getMetrics")).metrics.find(m=>m.name==="NavigationStart").value;
   }
   const wheel = (dx, dy, pinch) =>
     cdp("Input.dispatchMouseEvent", {
@@ -232,6 +249,23 @@ try {
     uploads: window.uploads,
   }));
   let csv;
+  if (flags.includes("--hot")) {
+    const {profile:cpu} = await cdp("Profiler.stop");
+    const nodes = new Map(cpu.nodes.map(n=>[n.id,n.callFrame]));
+    const targets = rows.filter(r=>r.phase && r.ms > 16);
+    let stamp = cpu.startTime/1000 - origin*1000;
+    const stacks = targets.map(()=>new Map());
+    cpu.samples.forEach((id,i)=>{
+      stamp += cpu.timeDeltas[i] / 1000;
+      const frame = targets.findIndex(r=>stamp>=r.start && stamp<r.start+r.ms);
+      if(frame<0)return;
+      const f=nodes.get(id);
+      const key=(f.functionName||"anon")+"@"+(f.lineNumber+1);
+      const stack=stacks[frame];
+      stack.set(key,(stack.get(key)||0)+1);
+    });
+    for(const [i,r] of targets.entries())console.log("hot",r.phase,Math.round(r.start),Math.round(r.ms),JSON.stringify([...stacks[i]].sort((a,b)=>b[1]-a[1]).slice(0,6)));
+  }
   if (flags.includes("--monitor")) {
     const pending = page.waitForEvent("download");
     await page.click("#frame-monitor");

@@ -1,4 +1,4 @@
-import { markerArt } from "./markers.js";
+import { markerArt, placeOffset, markerOverlap } from "./markers.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
@@ -1165,11 +1165,16 @@ function draw(activePath, vehicle) {
     visible.push(marker);
     const c = colors[v.mode];
     ctx.globalAlpha = marker.opacity;
-    if (regional || v.mode === "metro") {
-      const radius = regional ? 3.5 : v.id === selected ? 9 : 6;
-      ctx.fillStyle = regional ? regionalColors[v.mode] : c;
+    if (regional) {
+      artwork.regional(ctx, p.x, p.y, regionalColors[v.mode]);
+      addHit(dots,p.x,p.y,6.5,v.id,6.5);
+      continue;
+    }
+    if (v.mode === "metro") {
+      const radius = v.id === selected ? 9 : 6;
+      ctx.fillStyle = c;
       ctx.strokeStyle = "white";
-      ctx.lineWidth = regional ? 1 : 2;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
       ctx.fill();
@@ -1191,27 +1196,7 @@ function draw(activePath, vehicle) {
     ctx.strokeStyle = "#ffffffed";
     ctx.fillStyle = "#233847";
     for (const place of places) {
-      const collisions = (dy) =>
-        dots.reduce(
-          (sum, dot) =>
-            sum +
-            Number(
-              Math.abs(dot.x - place.x) < 55 &&
-                Math.abs(dot.y - place.y - dy) < 12,
-            ),
-          0,
-        );
-      let best = 0,
-        score = collisions(0);
-      for (const dy of [-18, 18, -34, 34]) {
-        if (!score) break;
-        const hits = collisions(dy);
-        if (hits < score) {
-          score = hits;
-          best = dy;
-        }
-      }
-      place.y += best;
+      place.y += placeOffset(place,dots);
       ctx.strokeText(place.name, place.x, place.y);
       ctx.fillText(place.name, place.x, place.y);
     }
@@ -1237,18 +1222,7 @@ function draw(activePath, vehicle) {
             )
           : 37),
       r = badgeRadius(v.line);
-    if (
-      !active &&
-      (places.some(
-        (p) => Math.abs(p.x - x) < r + 52 && Math.abs(p.y - y) < 24,
-      ) ||
-        pins.some(
-          (a) =>
-            Math.abs(a.x - x) < r + a.w + (dist > 5000 ? 62 : 16) &&
-            Math.abs(a.y - y) < (dist > 5000 ? 85 : 51),
-        ))
-    )
-      continue;
+    if (!active && markerOverlap(places,pins,x,y,r,dist>5000)) continue;
     if (
       y < 20 ||
       x < r ||
@@ -1576,7 +1550,7 @@ function frame(now) {
     !!windscreen,
   );
   models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25);
-  models(vehicles, filter, v, x, z, dist, seated, camera);
+  models(vehicles, filter, v, x, z, dist, seated, camera, regional);
   drawRoute(
     !chasing && activePath && useRibbon(v) ? activePath : null,
     v && colors[v.mode],

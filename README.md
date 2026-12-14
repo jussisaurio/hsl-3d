@@ -6,7 +6,7 @@ Explore Helsinki by following live buses, trams, trains and ferries through a 3D
 
 ## Performance
 
-Run `npm run perf:gate` before publishing. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.
+The Pages deploy script runs `npm run perf:gate` before publishing. You can run it separately on the reference Mac with Chrome. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.
 
 ## Development and deployment
 

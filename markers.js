@@ -17,8 +17,19 @@ export function markerArt() {
     return image;
   }
   return {
+    regional(ctx, x, y, color) {
+      const image = sprite("r" + color, 10, 10, (c) => {
+        c.fillStyle = color;
+        c.strokeStyle = "white";
+        c.beginPath();
+        c.arc(0, 0, 3.5, 0, 2 * Math.PI);
+        c.fill();
+        c.stroke();
+      });
+      ctx.drawImage(image, x - 5, y - 5, 10, 10);
+    },
     dot(ctx, x, y, color) {
-      const image = sprite(color, 42, 42, c => {
+      const image = sprite(color, 42, 42, (c) => {
         c.fillStyle = c.shadowColor = color;
         c.shadowBlur = 14;
         c.beginPath();
@@ -33,8 +44,9 @@ export function markerArt() {
       ctx.drawImage(image, x - 21, y - 21, 42, 42);
     },
     badge(ctx, x, y, radius, color, selected, regional) {
-      const key = color + (selected ? "s" : "n") + (regional ? "r" : "l") + radius;
-      const image = sprite(key, 2 * radius + 36, 64, c => {
+      const key =
+        color + (selected ? "s" : "n") + (regional ? "r" : "l") + radius;
+      const image = sprite(key, 2 * radius + 36, 64, (c) => {
         c.shadowColor = "#030819";
         c.shadowBlur = regional ? 4 : 12;
         c.shadowOffsetY = 4;
@@ -48,6 +60,34 @@ export function markerArt() {
         c.stroke();
       });
       ctx.drawImage(image, x - image.width / 4, y - 32, image.width / 2, 64);
-    }
+    },
   };
+}
+
+// Count all five vertical candidates together. Order breaks ties.
+const offsets = [0, -18, 18, -34, 34];
+const scores = new Uint32Array(offsets.length);
+export function placeOffset(place, dots) {
+  scores.fill(0);
+  for (const dot of dots) {
+    if (Math.abs(dot.x - place.x) >= 55) continue;
+    const dy = dot.y - place.y;
+    if (Math.abs(dy) >= 46) continue;
+    for (let i = 0; i < offsets.length; i++)
+      if (Math.abs(dy - offsets[i]) < 12) scores[i]++;
+  }
+  let best = 0;
+  for (let i = 1; i < offsets.length; i++)
+    if (scores[i] < scores[best]) best = i;
+  return offsets[best];
+}
+
+export function markerOverlap(places, pins, x, y, r, wide) {
+  for (const p of places)
+    if (Math.abs(p.x - x) < r + 52 && Math.abs(p.y - y) < 24) return true;
+  const dx = r + (wide ? 62 : 16),
+    dy = wide ? 85 : 51;
+  for (const a of pins)
+    if (Math.abs(a.y - y) < dy && Math.abs(a.x - x) < dx + a.w) return true;
+  return false;
 }
