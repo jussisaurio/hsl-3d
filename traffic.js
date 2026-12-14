@@ -1,3 +1,4 @@
+import {carMatrix} from "./car-matrix.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail } from "./visibility.js";
@@ -377,7 +378,7 @@ export function roadTraffic(scene, skyline) {
   fetch("/traffic.json")
     .then((r) => r.json())
     .then((data) => {
-      cars = makeCars(data);
+      cars = makeCars(data, false);
     })
     .catch((e) => console.warn("Simulated traffic unavailable", e));
   function batch(close) {
@@ -406,8 +407,7 @@ export function roadTraffic(scene, skyline) {
     far = batch(false),
     batches = [near, far];
   const limit = compactDevice() ? 47 : 76;
-  const obj = new T.Object3D(),
-    color = new T.Color();
+  const position = new T.Vector3(), color = new T.Color();
   return (x, z, dist, now, vehicles, eye, people) => {
     const dt = now - last;
     last = now;
@@ -424,19 +424,11 @@ export function roadTraffic(scene, skyline) {
         rear = heightAt(x - 1.4 * car.dx, z - 1.4 * car.dz);
       const left = heightAt(x - 0.88 * car.dz, z + 0.88 * car.dx),
         right = heightAt(x + 0.88 * car.dz, z - 0.88 * car.dx);
-      obj.position.set(x, (front + rear) / 2 + 0.035, z);
-      obj.rotation.set(
-        -Math.atan2(front - rear, 2.8),
-        Math.atan2(car.dx, car.dz),
-        Math.atan2(right - left, 1.76),
-        "YXZ",
-      );
-      obj.scale.set(0.98, 1, 0.91 + 0.17 * car.shape);
-      obj.updateMatrix();
-      car.detailed = withinDetail(obj.position.distanceTo(eye), limit, car.detailed, 14);
+      position.set(x, (front + rear) / 2 + 0.035, z);
+      car.detailed = withinDetail(position.distanceTo(eye), limit, car.detailed, 14);
       const { bodies, style } = car.detailed ? near : far;
       const n = bodies.count++;
-      bodies.setMatrixAt(n, obj.matrix);
+      carMatrix(bodies.instanceMatrix.array, n * 16, position, car, rear-front, right-left);
       bodies.setColorAt(
         n,
         color.setRGB(...colors[Math.floor(car.paint * colors.length)]),

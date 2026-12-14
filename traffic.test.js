@@ -130,3 +130,29 @@ assert.equal(
     .length,
   0,
 );
+
+import { carMatrix } from "./car-matrix.js";
+import { Object3D } from "three";
+const expected = new Object3D(),
+  actual = new Float64Array(32);
+for (let i = 0; i < 1000; i++) {
+  const yaw = i * 0.02,
+    rise = Math.cos(i * 0.13),
+    bank = Math.sin(i * 0.17);
+  const car = { dx: Math.sin(yaw), dz: Math.cos(yaw), shape: i / 1000 };
+  expected.position.set(i, 5, -i);
+  expected.rotation.set(
+    Math.atan2(rise, 2.8),
+    yaw,
+    Math.atan2(bank, 1.76),
+    "YXZ",
+  );
+  expected.scale.set(0.98, 1, 0.91 + 0.17 * car.shape);
+  expected.updateMatrix();
+  carMatrix(actual, 16, expected.position, car, rise, bank);
+  assert(
+    expected.matrix.elements.every(
+      (v, k) => Math.abs(v - actual[16 + k]) < 1e-12,
+    ),
+  );
+}

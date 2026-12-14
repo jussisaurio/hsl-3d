@@ -13,7 +13,9 @@ export function tramTile(tile, data, railway) {
   register(tiles, tile, data);
   register(railwayTiles, tile, railway);
 }
-function register(tiles, { key, x, y }, data) {
+// The mapped area spans 40 columns. Keep lookups numeric in the fleet loop.
+function register(tiles, { x, y }, data) {
+  const key = y * 65536 + x;
   if (!data?.length) {
     tiles.delete(key);
     return;
@@ -103,7 +105,7 @@ const turn = (a, b) =>
   Math.max(-0.49, Math.min(0.49, Math.atan2(Math.sin(a - b), Math.cos(a - b))));
 function match(tiles, v, previous, train) {
   const tile = tiles.get(
-    9327 + Math.floor(v.x / 1216) + "-" + (4742 + Math.floor(v.z / 1216)),
+    Math.floor(v.z / 1216) * 65536 + Math.floor(v.x / 1216),
   );
   if (!tile) return;
   const edges =

@@ -1,7 +1,7 @@
 import { signalLimit, laneCentre } from "./signal-cycle.js";
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.
-export function makeCars(routes) {
+export function makeCars(routes, retainPaths = true) {
   let seed = 38127;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const cars = [];
@@ -49,12 +49,22 @@ export function makeCars(routes) {
       path[i].speed =
         pace * Math.max(0.47, 1 - 1.6 * (1 - a.dx * b.dx - a.dz * b.dz));
     }
+    const samples = new Float64Array(path.length * 5);
+    for (let i = 0; i < path.length; i++) {
+      const p = path[i];
+      samples[i * 5] = p.x;
+      samples[i * 5 + 1] = p.z;
+      samples[i * 5 + 2] = p.speed;
+      samples[i * 5 + 3] = p.dx;
+      samples[i * 5 + 4] = p.dz;
+    }
     const count = Math.max(1, Math.floor(length / (grade >= 3 ? 128 : 172)));
     const gap = length / count,
       phase = rand();
     for (let i = 0; i < count; i++) {
       cars.push({
-        path,
+        path: retainPaths ? path : null,
+        samples,
         grade,
         length,
         t: (gap * (i + phase + rand() * 0.35)) % length,
@@ -70,7 +80,26 @@ export function makeCars(routes) {
   return cars;
 }
 
+// Keep adjacent samples in one cache line where possible. Speed is needed
+// for distant cars too, but headings are only read in the active radius.
+function compactPose(c, x, z, r2) {
+  const i = (c.t * 0.5) | 0,
+    k = i * 5,
+    f = c.t * 0.5 - i,
+    p = c.samples;
+  c.x = p[k] + (p[k + 5] - p[k]) * f;
+  c.z = p[k + 1] + (p[k + 6] - p[k + 1]) * f;
+  c.desired = p[k + 2] + (p[k + 7] - p[k + 2]) * f;
+  if ((x - c.x) ** 2 + (z - c.z) ** 2 > r2) return false;
+  const dx = p[k + 3] + (p[k + 8] - p[k + 3]) * f,
+    dz = p[k + 4] + (p[k + 9] - p[k + 4]) * f;
+  const d = Math.hypot(dx, dz) || 1;
+  c.dx = dx / d;
+  c.dz = dz / d;
+  return true;
+}
 function pose(c, x, z, r2) {
+  if (c.samples) return compactPose(c, x, z, r2);
   const i = Math.floor(c.t / 2),
     a = c.path[i],
     b = c.path[i + 1],
@@ -132,7 +161,9 @@ function yieldTo(a, b) {
 // one cell in each direction. Wrap indices only, never coordinates.
 // Farther vehicles hashing to the same bucket fail the distance tests.
 const cells = new Array(4096);
-const occupied = new Uint16Array(cells.length), transit = [], nearbyCars = [];
+const occupied = new Uint16Array(cells.length),
+  transit = [],
+  nearbyCars = [];
 let occupiedCount = 0;
 const key = (x, z) => (x & 63) | ((z & 63) << 6);
 function insert(c) {
@@ -229,7 +260,7 @@ export function advanceTraffic(
     if (v.mode !== "bus" && v.mode !== "tram") continue;
     if ((x - v.x) ** 2 + (z - v.z) ** 2 > (radius + 55) ** 2) continue;
     const a = (v.angle * Math.PI) / 180;
-    const obstacle = transit[used++] ??= { hsl: true };
+    const obstacle = (transit[used++] ??= { hsl: true });
     obstacle.x = v.x;
     obstacle.z = v.z;
     obstacle.dx = Math.sin(a);
@@ -239,7 +270,8 @@ export function advanceTraffic(
     insert(obstacle);
   }
   for (const c of cars) {
-    c.t = (c.t + c.speed * dt) % c.length;
+    c.t += c.speed * dt;
+    if (c.t >= c.length) c.t %= c.length;
     if (!pose(c, x, z, (radius + 30) ** 2)) {
       c.alpha = 0;
       c.speed = c.desired;
