@@ -278,6 +278,7 @@ connect(replayCrossing, rideId).catch(console.error);
 const canvas = $("#overlay"),
   ctx = canvas.getContext("2d");
 const compact = compactDevice();
+const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact);
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -1694,8 +1695,13 @@ function frame(now) {
     streetFocus(street, x, z, range, camera.position);
     updateStops(street.x, street.z, street.range);
     updateSignals(street.x, street.z, street.range, signalPoles);
-    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position);
-    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, vehicles, camera.position, pedestrians);
+    // Glass can show people outside the forward view. Keep the full
+    // batch whenever the storefront reflection pass can run.
+    const visibleRoad = dist > 155 || camera.position.y > 94
+      ? roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      : null;
+    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, visibleRoad);
+    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, vehicles, camera.position, pedestrians, visibleRoad);
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars);
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height);

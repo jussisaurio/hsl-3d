@@ -408,7 +408,8 @@ export function roadTraffic(scene, skyline) {
     batches = [near, far];
   const limit = compactDevice() ? 47 : 76;
   const position = new T.Vector3(), color = new T.Color();
-  return (x, z, dist, now, vehicles, eye, people) => {
+  const carBounds = new T.Sphere(position, 6);
+  return (x, z, dist, now, vehicles, eye, people, frustum) => {
     const dt = now - last;
     last = now;
     for (const { bodies, shadows } of batches) bodies.count = shadows.count = 0;
@@ -417,14 +418,16 @@ export function roadTraffic(scene, skyline) {
     let total = 0;
     const visible = advanceTraffic(cars, x, z, radius, dt, vehicles, now, people);
     for (const car of visible) {
-      if (total++ >= capacity) break;
+      if (total >= capacity) break;
       const x = car.x,
         z = car.z;
       const front = heightAt(x + 1.4 * car.dx, z + 1.4 * car.dz),
         rear = heightAt(x - 1.4 * car.dx, z - 1.4 * car.dz);
+      position.set(x, (front + rear) / 2 + 0.035, z);
+      if (frustum && !frustum.intersectsSphere(carBounds)) continue;
+      total++;
       const left = heightAt(x - 0.88 * car.dz, z + 0.88 * car.dx),
         right = heightAt(x + 0.88 * car.dz, z - 0.88 * car.dx);
-      position.set(x, (front + rear) / 2 + 0.035, z);
       car.detailed = withinDetail(position.distanceTo(eye), limit, car.detailed, 14);
       const { bodies, style } = car.detailed ? near : far;
       const n = bodies.count++;

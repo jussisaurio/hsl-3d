@@ -754,7 +754,8 @@ export function walkers(entry, lanes) {
   paths.set(entry, people);
 }
 const visible = [];
-export function updateCrowd(x, z, dist, time, eye, level = crowdLevel()) {
+const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
+export function updateCrowd(x, z, dist, time, eye, level = crowdLevel(), frustum) {
   syncSteps(time);
   visible.length = 0;
   let n = 0,
@@ -828,6 +829,11 @@ export function updateCrowd(x, z, dist, time, eye, level = crowdLevel()) {
       if (p.riding) reflectCommuter(p);
       const ground = p.ground ?? 1;
       const base = ground === 1 ? walkingHeight(px, pz) + p.raise : p.y;
+      // Cull only the draw. Keep the complete list for steering and cars.
+      if (frustum) {
+        pedestrianBounds.center.set(px, base + 1, pz);
+        if (!frustum.intersectsSphere(pedestrianBounds)) continue;
+      }
       obj.position.set(px, base + 0.002, pz);
       obj.rotation.y = p.dir + p.lean;
       obj.scale.setScalar(p.size);

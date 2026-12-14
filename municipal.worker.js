@@ -46,7 +46,7 @@ export async function municipal(key, compact) {
       fitWalls(vertices);
       if (key === "9327-4742") clearCanopy(vertices);
       if (key === "9327-4742") openWestHall(vertices);
-      parts[i]={ vertices, bitmap, blob, small:!!small, ...prepareMesh(vertices) };
+      parts[i]={ vertices, bitmap, blob, small:!!small, ...prepareMesh(vertices, true) };
     }
     for(let i=0;i<tile.parts;i+=4){
       const batch=Array.from({length:Math.min(4,tile.parts-i)},(_,n)=>readPart(i+n));
@@ -62,8 +62,11 @@ export async function municipal(key, compact) {
 
 // Triangle soup with interleaved XYZ,UV. Compute flat normals before the
 // renderer starts replacing triangle ranges with high-resolution pages.
-export function prepareMesh(v) {
-  const normals = new Float32Array((v.length / 5) * 3);
+export function prepareMesh(v, packed = false) {
+  // A signed, normalized four-byte attribute keeps the base atlas aligned
+  // on mobile GPUs. Close survey replacements retain full float normals.
+  const normals = packed ? new Int8Array((v.length / 5) * 4) :
+    new Float32Array((v.length / 5) * 3);
   const min = [Infinity, Infinity, Infinity],
     max = [-Infinity, -Infinity, -Infinity];
   for (let i = 0, k = 0; i < v.length; i += 15) {
@@ -77,10 +80,14 @@ export function prepareMesh(v) {
       y = az * bx - ax * bz,
       z = ax * by - ay * bx;
     const length = Math.sqrt(x * x + y * y + z * z) || 1;
+    const nx = packed ? Math.round(127 * x / length) : x / length;
+    const ny = packed ? Math.round(127 * y / length) : y / length;
+    const nz = packed ? Math.round(127 * z / length) : z / length;
     for (let j = i; j < i + 15; j += 5) {
-      normals[k++] = x / length;
-      normals[k++] = y / length;
-      normals[k++] = z / length;
+      normals[k++] = nx;
+      normals[k++] = ny;
+      normals[k++] = nz;
+      if (packed) k++;
       for (let d = 0; d < 3; d++) {
         min[d] = Math.min(min[d], v[j + d]);
         max[d] = Math.max(max[d], v[j + d]);

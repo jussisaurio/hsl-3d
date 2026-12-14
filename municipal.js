@@ -295,7 +295,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
         new T.InterleavedBufferAttribute(buffer, 3, 0),
       );
       geo.setAttribute("uv", new T.InterleavedBufferAttribute(buffer, 2, 3));
-      geo.setAttribute("normal", new T.BufferAttribute(normals, 3));
+      geo.setAttribute("normal", new T.BufferAttribute(normals, 4, true));
       geo.boundingBox = new T.Box3(
         new T.Vector3(...min),
         new T.Vector3(...max),

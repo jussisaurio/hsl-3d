@@ -82,6 +82,9 @@ for (const [key, tile] of Object.entries(city)) {
     assert.deepEqual(center, geo.boundingSphere.center.toArray());
     assert.equal(radius, geo.boundingSphere.radius);
     const reference = geo.attributes.normal.array;
+    const quantized = prepareMesh(v, true).normals;
+    assert.equal(quantized.byteLength, normals.byteLength / 3);
+    assert(normals.every((n,i)=>Math.abs(n-quantized[i+Math.floor(i/3)]/127)<=.5/127+1e-6));
     assert.equal(normals.length, reference.length);
     assert(normals.every((n, i) => Math.abs(n - reference[i]) < 1e-6));
     count += v.length / 15;
