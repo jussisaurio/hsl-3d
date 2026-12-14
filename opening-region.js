@@ -1,3 +1,4 @@
+import { terrainMesh } from "./terrain-mesh.js";
 // Each 1024 px backdrop spans 8 x 8 local tiles. Keep the 3 x 3 town
 // centre at original texel density and shrink only the surrounding strips.
 // Cuts sit on tile boundaries, which are also 64 m relief grid lines.
@@ -5,6 +6,15 @@ export const openingRegions = {
   "1165-592": [-2, -3],
   "1166-592": [1, -3],
 };
+// Before the regional survey arrives every sample is exactly -2 m.
+// Tile boundaries are also the only places where preview UV slopes change.
+export const flatSteps = 8;
+export function flatRegion(span) {
+  const geo = terrainMesh(span, flatSteps);
+  const position = geo.attributes.position;
+  for (let i = 0; i < position.count; i++) position.setY(i, -2);
+  return geo;
+}
 export function regionAxis(native) {
   const full = Math.abs(native) * 128;
   const outer = 1024 - full;

@@ -95,7 +95,7 @@ await build({
   configFile: false, base, publicDir:false,
   plugins:[lookup()],
   worker:{format:"es",plugins:()=>[lookup()]},
-  build:{outDir:out, rollupOptions:{output:{manualChunks:{three:["three"]}}}},
+  build:{outDir:out, rollupOptions:{output:{manualChunks:{three:["three","./renderer.js"]}}}},
 });
 await mkdir(out + "/data", {recursive:true});
 await writeFile(out + "/" + index, table);
@@ -111,7 +111,10 @@ for (const [path, key] of Object.entries(files)) {
   if (!key.includes(hash(bytes))) throw Error("Stale digest " + path);
   await writeFile(out + "/" + key, bytes);
 }
-const shellWorker = (await readdir(out + "/assets")).find(f => f.startsWith("cabin.worker-") && f.endsWith(".js"));
+const chunks = await readdir(out + "/assets");
+const engine = chunks.find(f => f.startsWith("three-") && f.endsWith(".js"));
+if (!engine) throw Error("Missing renderer module");
+const shellWorker = chunks.find(f => f.startsWith("cabin.worker-") && f.endsWith(".js"));
 if (!shellWorker) throw Error("Missing cabin worker");
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
@@ -138,12 +141,19 @@ for (const page of ["index.html","credits.html"]) {
       }).catch(()=>null)
     ]));
     globalThis.__hslShell=new Worker(${JSON.stringify(base+"assets/"+shellWorker)},{type:"module"});
+    globalThis.__hslShell.opening=[];
+    globalThis.__hslShell.onmessage=event=>event.target.opening.push(event.data);
+    globalThis.__hslShell.postMessage("opening");
     globalThis.__hslShell.onerror=()=>{globalThis.__hslShell=null};
     </script>`
   ];
-  await writeFile(out + "/" + page, page === "index.html" ? linked.replace("</head>",hints.join("\n    ")+"\n  </head>") : linked);
+  const renderer = `<script type="module" crossorigin src="${base}assets/${engine}"></script>`;
+  const prepared = page !== "index.html" ? linked : linked
+    .replace('<script type="module"', renderer + '\n    <script type="module"')
+    .replace("</head>", hints.join("\n    ") + "\n  </head>");
+  await writeFile(out + "/" + page, prepared);
 }
-const assets = (await readdir(out + "/assets")).map(name => "assets/" + name);
+const assets = chunks.map(name => "assets/" + name);
 const paths = [...new Set([...assets,...Object.values(files)])].sort();
 await writeFile(out + "/sw.js", "const paths = " + JSON.stringify(paths) + ";\n" + await readFile("pages-sw.js","utf8"));
 console.log(Object.keys(files).length, "files,", paths.length-assets.length, "unique payloads,", input, "→", output, "bytes");

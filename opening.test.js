@@ -5,7 +5,13 @@ import { loadImage } from "@napi-rs/canvas";
 import { readReplay, splitReplay } from "./replay-columns.js";
 import { sample } from "./timeline.js";
 import { openingPhoto } from "./mobile-assets.js";
-import { openingRegions, mapRegion, regionAxis } from "./opening-region.js";
+import {
+  flatRegion,
+  flatSteps,
+  openingRegions,
+  mapRegion,
+  regionAxis,
+} from "./opening-region.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { regionSteps } from "./terrain-grid.js";
 
@@ -73,6 +79,14 @@ for (const [key, axes] of Object.entries(openingRegions)) {
   const [x, z] = axes.map(regionAxis);
   assert.deepEqual([image.width, image.height], [x.size, z.size]);
   const geometry = terrainMesh(9728, regionSteps, true);
+  const flat = flatRegion(9728);
+  assert.equal(flat.attributes.position.count, 81);
+  assert.equal(flat.index.count, 384);
+  for (const y of flat.attributes.position.array.filter((_, i) => i % 3 === 1))
+    assert.equal(y, -2);
+  const flatUV = flat.attributes.uv;
+  const flatOriginal = flatUV.array.slice();
+  mapRegion(flat, flatSteps, key);
   const original = geometry.attributes.uv.array.slice();
   mapRegion(geometry, regionSteps, key);
   const uv = geometry.attributes.uv;
@@ -89,6 +103,25 @@ for (const [key, axes] of Object.entries(openingRegions)) {
       assert(Math.abs(u * axis.size - expected) < 0.0001);
     }
   }
+  // Interpolation across the smaller mesh must reproduce every survey UV.
+  for (let i = 0; i < uv.count; i++) {
+    const u = ((i % (regionSteps + 1)) * flatSteps) / regionSteps;
+    const v = (Math.floor(i / (regionSteps + 1)) * flatSteps) / regionSteps;
+    const col = Math.min(flatSteps - 1, Math.floor(u)),
+      row = Math.min(flatSteps - 1, Math.floor(v));
+    const j = row * (flatSteps + 1) + col;
+    const xValue =
+      flatUV.getX(j) + (flatUV.getX(j + 1) - flatUV.getX(j)) * (u - col);
+    const yValue =
+      flatUV.getY(j) +
+      (flatUV.getY(j + flatSteps + 1) - flatUV.getY(j)) * (v - row);
+    assert(
+      Math.abs(xValue - uv.getX(i)) < 1e-7 &&
+        Math.abs(yValue - uv.getY(i)) < 1e-7,
+    );
+  }
+  mapRegion(flat, flatSteps);
+  assert.deepEqual(flatUV.array, flatOriginal);
   mapRegion(geometry, regionSteps);
   assert.deepEqual(uv.array, original);
 }

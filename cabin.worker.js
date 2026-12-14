@@ -16,16 +16,19 @@ self.onmessage = ({ data: modes }) => {
     self.postMessage(meshes, transfers);
     return;
   }
-  const shells = modes === "shells";
-  for (const mode of shells
-    ? ["train", "tram", "bus", "ferry", "pedestrians"]
-    : modes) {
+  const opening = modes === "opening";
+  const shells = modes === "shells" || opening;
+  for (const mode of opening
+    ? ["bus", "tram", "train", "ferry"]
+    : shells
+      ? ["train", "tram", "bus", "ferry", "pedestrians"]
+      : modes) {
     const transfer = [];
     const pair =
       mode === "pedestrians"
         ? [person(true), person()]
         : shells
-          ? [model(mode, true)]
+          ? [model(mode, !opening)]
           : closeModel(mode);
     const layout = !shells && mode === "train" ? layoutCarriage(pair[0]) : null;
     const parts = pair.map((geometry) => {
@@ -44,6 +47,6 @@ self.onmessage = ({ data: modes }) => {
       }
       return { index, attributes: packed };
     });
-    self.postMessage({ mode, parts, layout }, transfer);
+    self.postMessage({ mode, parts, layout, opening }, transfer);
   }
 };

@@ -223,6 +223,11 @@ try {
         ]),
       firstBadge: window.firstBadge,
       sheets: performance.getEntriesByName("hsl-station").at(-1)?.detail,
+      openingTask: long.reduce(
+        (peak, [at, ms]) =>
+          at <= window.firstBadge ? Math.max(ms, peak) : peak,
+        0,
+      ),
       tasks: long.sort((a, b) => b[1] - a[1]).slice(0, 8),
       marks: performance
         .getEntriesByType("mark")
@@ -258,6 +263,10 @@ try {
     }
     if (!live && !apple) {
       const first = await page.evaluate(() => window.first);
+      assert(
+        stats.openingTask < 120,
+        "Opening task took " + stats.openingTask + " ms",
+      );
       assert(
         stats.tasks.every(([, ms]) => ms < 200),
         "Startup blocked the main thread for 200 ms",

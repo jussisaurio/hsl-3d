@@ -28,7 +28,7 @@ const verify = (expected, actual) => {
 // Exercise the real worker message and transfer contracts in Node.
 globalThis.self = {
   postMessage(message, transfer) {
-    const { mode, parts, layout } = structuredClone(message, { transfer });
+    const { mode, parts, layout, opening } = structuredClone(message, { transfer });
     if (mode === "pedestrians") {
       const near = person(true), copy = unpackVehicle(parts[0]);
       assert.deepEqual(copy.index.array,near.index.array);
@@ -39,13 +39,14 @@ globalThis.self = {
         assert.deepEqual(decoded.getAttribute(name).array,attr.array);
       return;
     }
-    const expected = parts.length === 1 ? [model(mode, true)] : closeModel(mode);
+    const expected = parts.length === 1 ? [model(mode, !opening)] : closeModel(mode);
     if (mode === "train" && parts.length === 2)
       assert.deepEqual(layout, layoutCarriage(expected[0]));
     parts.forEach((part, i) => verify(expected[i], unpackVehicle(part)));
   },
 };
 await import("./cabin.worker.js");
+self.onmessage({ data: "opening" });
 self.onmessage({ data: "shells" });
 self.onmessage({ data: ["bus", "tram", "train"] });
 delete globalThis.self;

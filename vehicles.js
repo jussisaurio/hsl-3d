@@ -1203,12 +1203,21 @@ export function fleet(scene, renderer, card, receiveCrowd) {
     ready = new Set();
   // Build curved body panels in parallel with terrain loading. Draw the
   // low-detail shell until the full model is ready, including on cold pans.
-  const shells = new Map();
+  const shells = new Map(), distant = new Map();
   let preparing = true;
   // Pages starts this fetch before the station survey fills the network queue.
   const worker = globalThis.__hslShell ?? new Worker(new URL("./cabin.worker.js", import.meta.url), {type:"module"});
   globalThis.__hslShell = null;
-  worker.onmessage = ({ data: {mode, parts} }) => {
+  // The worker can finish before this module runs. Use the existing
+  // synchronous builder only if the camera beats a particular mesh.
+  const batchKey = (mode, near, open) => mode + near + open;
+  function receiveOpening({mode,parts}) {
+    if (!batches.has(batchKey(mode,false,false))) distant.set(mode,unpackVehicle(parts[0]));
+  }
+  for(const item of worker.opening ?? []) receiveOpening(item);
+  worker.opening = null;
+  worker.onmessage = ({ data: {mode, parts, opening} }) => {
+    if(opening) return receiveOpening({mode,parts});
     if (mode === "pedestrians") {
       receiveCrowd(...parts.map(unpackVehicle));
       performance.mark("hsl-crowd");
@@ -1259,12 +1268,12 @@ export function fleet(scene, renderer, card, receiveCrowd) {
       for (const ensure of surfaces) ensure();
       surfaces.length = 0;
     }
-    const id = mode + near + open;
+    const id = batchKey(mode, near, open);
     if (!batches.has(id)) {
       if(mode==="ferry" && near)loadTimber();
       const pair = open ? cabins.get(mode) : null;
       const mesh = new T.InstancedMesh(
-        pair ? pair[0] : (near && shells.get(mode)) || indexVehicle(model(mode, near)),
+        pair ? pair[0] : (near ? shells : distant).get(mode) || indexVehicle(model(mode, near)),
         mode === "train"
           ? trainPaint
           : mode === "tram"

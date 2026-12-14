@@ -5,7 +5,13 @@ export function assetURL(path) {
   return import.meta.env.BASE_URL + (files[path] ?? path.slice(1));
 }
 
+// Chromium stalled on the first fetch during module evaluation. Start
+// the initial requests after the current stack, in the same turn.
+// Runtime requests retain their synchronous dispatch and abort semantics.
+let evaluating = true;
+queueMicrotask(() => { evaluating = false; });
 export async function assetFetch(path, options) {
+  if (evaluating) await Promise.resolve();
   const url = assetURL(path);
   const response = await globalThis.fetch(url, options);
   // Raw PBF and binary data use explicit gzip on static hosts. Prepacked

@@ -1,3 +1,4 @@
+import { renderer } from "./renderer.js";
 import { timeText } from "./helsinki-time.js";
 import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
@@ -6,7 +7,7 @@ import { markerArt, placeOffset, markerOverlap } from "./markers.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
-import { compactDevice, checkGraphics } from "./device.js";
+import { compactDevice } from "./device.js";
 import { cadence, pacing, flightClock } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { updateGlazing } from "./glazing.js";
@@ -112,12 +113,6 @@ for (const [id, icon] of Object.entries({
   right: RotateCw,
 }))
   $("#" + id).append(createElement(icon));
-const renderer = new T.WebGLRenderer({
-  canvas: $("#city"),
-  antialias: !compactDevice(),
-  powerPreference: "default",
-});
-checkGraphics(renderer.getContext());
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(45, 1, 1, 90000);
 scene.background = new T.Color("#314b70");

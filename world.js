@@ -1,5 +1,5 @@
 import { openingStream as createOpeningStream } from "./opening-stream.js";
-import { mapRegion } from "./opening-region.js";
+import { flatRegion, flatSteps, mapRegion } from "./opening-region.js";
 import { stageDraw } from "./stage-draw.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { clipRelief, clipGround } from "./relief-view.js";
@@ -1147,7 +1147,8 @@ function backdrop(x, z, dist) {
         const controller = new AbortController();
         const { signal } = controller;
         const path="/region/"+key+".webp";
-        const {geo, trim} = regionalRelief(dx,dz);
+        const partial = terrainPending();
+        const {geo, trim} = partial ? {geo: flatRegion(size*8)} : regionalRelief(dx,dz);
         const preview=takeBoot("/opening/"+key+".webp");
         const boot=preview ?? takeBoot(path);
         function install(image,small) {
@@ -1155,9 +1156,11 @@ function backdrop(x, z, dist) {
           if (map.image) {
             map.dispose();
             map.image.close();
-            mapRegion(geo,regionSteps);
           }
-          if (small) mapRegion(geo,regionSteps,key);
+          if (small || ground.userData.preview) {
+            ground.userData.preview = small ? key : undefined;
+            mapRegion(ground.geometry, ground.userData.partial ? flatSteps : regionSteps, ground.userData.preview);
+          }
           map.image=image;
           map.needsUpdate=true;
         }
@@ -1175,9 +1178,6 @@ function backdrop(x, z, dist) {
           await uploadSlot();
           install(full,false);
         }
-        streamRegion().catch(error => {
-          if (!signal.aborted) console.warn("Regional photo unavailable", key, error);
-        });
         const ground = new T.Mesh(
           geo,
           new T.ShaderMaterial({
@@ -1214,19 +1214,21 @@ function backdrop(x, z, dist) {
           }),
         );
         ground.position.set(dx * size, 0, dz * size);
-        ground.onBeforeRender = trim;
-        ground.userData.partial=terrainPending();
+        if (trim) ground.onBeforeRender = trim;
+        ground.userData.partial=partial;
         ground.userData.request = controller;
         ground.renderOrder=2;
         terrainLayer.add(ground);
         overview.set(key, ground);
+        streamRegion().catch(error => {
+          if (!signal.aborted) console.warn("Regional photo unavailable", key, error);
+        });
       } else if (region?.userData.partial && !terrainPending()) {
-        const pos=region.geometry.getAttribute("position");
-        const geo=region.geometry, values=regionGrid(dx,dz);
-        gridSphere(geo,pos,values,size*8);
-        clipRelief(geo,values,regionSteps,size*8);
-        geo.index.needsUpdate=true;
-        pos.needsUpdate=true;
+        const {geo, trim} = regionalRelief(dx,dz);
+        if (region.userData.preview) mapRegion(geo,regionSteps,region.userData.preview);
+        region.geometry.dispose();
+        region.geometry = geo;
+        region.onBeforeRender = trim;
         region.userData.partial=false;
       } else if (range > 12000 + dist * 1.6 && region) {
         terrainLayer.remove(region);
