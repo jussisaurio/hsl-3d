@@ -1,3 +1,4 @@
+import { primeHours } from "./prime-hours.js";
 import files from "./asset-index.js";
 import { readReplay } from "./replay-columns.js";
 import {idleFleet} from "./idle-fleet.js";
@@ -82,6 +83,7 @@ function subscribe() {
 }
 export async function connect(crossing = false, rideId = null) {
   if (!crossing && !rideId) subscribe();
+  const primeReplay = primeHours();
   const packed = !crossing && files?.["/replay.pack"];
   const rows = await (
     await fetch(crossing ? "/crossing.json" : packed ? "/replay.pack" : "/replay.json")
@@ -108,6 +110,7 @@ export async function connect(crossing = false, rideId = null) {
     start = points.find((p) => p.time >= from).time;
     end = points.at(-1).time;
   }
+  primeReplay?.(start,end);
   origin = performance.now();
 }
 // Render state belongs to each stream. Search handlers retain the vehicle

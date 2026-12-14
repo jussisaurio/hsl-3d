@@ -453,6 +453,7 @@ function createCrowd(near, far) {
   shadows.instanceMatrix.setUsage(T.DynamicDrawUsage);
   walker.frustumCulled = shadows.frustumCulled = false;
   walker.count = shadows.count = 0;
+  walker.visible = closeWalker.visible = shadows.visible = false;
   crowdScene.add(walker, closeWalker, shadows);
 }
 const obj = new T.Object3D(),
@@ -465,11 +466,15 @@ export function installCrowd(scene, background = false) {
     if (!walker) createCrowd(near, far);
   };
 }
-export function walkers(entry, lanes) {
+export function walkers(entry, lanes, prepared) {
   if (!lanes) {
     paths.delete(entry);
     return;
   }
+  paths.set(entry, prepared ?? prepareWalkers(entry, lanes));
+}
+
+export function prepareWalkers(entry, lanes) {
   let seed = 997 + (entry.x + 26) * 263 + (entry.y + 23) * 151;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const people = [];
@@ -543,7 +548,7 @@ export function walkers(entry, lanes) {
       });
     }
   }
-  paths.set(entry, people);
+  return people;
 }
 const visible = [];
 const reflectedOnly = [];
@@ -553,6 +558,9 @@ export function forwardCrowd(){
   closeWalker.count=frontNear;
   walker.count=frontFar;
   shadows.count=frontNear+frontFar;
+  walker.visible = frontFar > 0;
+  closeWalker.visible = frontNear > 0;
+  shadows.visible = shadows.count > 0;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = false) {
@@ -720,7 +728,8 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = fal
   closeWalker.count = near;
   shadows.count = n;
   for (const batch of [walker, closeWalker, shadows]) {
-    if (!batch.count) continue;
+    batch.visible = batch.count > 0;
+    if (!batch.visible) continue;
     for (const a of [
       batch.instanceMatrix,
       batch.instanceColor,

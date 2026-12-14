@@ -1,3 +1,4 @@
+import { timeText } from "./helsinki-time.js";
 import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
@@ -69,6 +70,7 @@ import { landmarks } from "./landmarks.js";
 import { route, trace } from "./path.js";
 import {
   build,
+  bindTile,
   atCentralStation,
   signalPoles,
   project,
@@ -1187,15 +1189,6 @@ window.onkeydown = (e) => {
     choose(null);
   }
 };
-let clock;
-function transitClock() {
-  return clock ??= new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Helsinki",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
   vector.set(x, regional ? 0 : heightAt(x, z) + y, z).project(camera);
@@ -1456,7 +1449,7 @@ function frame(now) {
     stamp = now;
 
     if (feed.time) {
-      const clockText = transitClock().format(feed.time * 1000);
+      const clockText = timeText(feed.time * 1000);
       if ($("time").textContent !== clockText) $("time").textContent = clockText;
       const status = online ? "Live" : "Replay";
       if ($("#status").textContent !== status) $("#status").textContent = status;
@@ -1752,6 +1745,7 @@ function frame(now) {
     updateGlazing(renderer, scene, camera, dist, quality, now);
     forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
+    bindTile(renderer, camera);
     renderCity(renderer, scene, camera, quality, parked ? now : 0);
   }
   monitor?.mark(8);

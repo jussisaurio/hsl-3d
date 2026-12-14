@@ -259,7 +259,7 @@ export async function stageMunicipal(parts, renderer, wanted, prepare) {
   if (!renderer) return;
   let step = 0;
   for (const part of parts) {
-    await uploadSlot();
+    await uploadSlot(prepare && part.small ? 48 : 125);
     if (!wanted()) return;
     part.photo = aerialTexture(part.bitmap);
     renderer.initTexture(part.photo);

@@ -572,6 +572,7 @@ export function vegetation(
   streetMask,
   irradiance,
   lightCells,
+  prime,
 ) {
   prepareCrown();
   prepareLeaves();
@@ -641,6 +642,7 @@ export function vegetation(
   far.boundingSphere.radius += 32;
   near.boundingSphere = far.boundingSphere;
   near.onBeforeRender = far.onBeforeRender = checkSamples;
+  prime?.(far);
   // Vertex rejection still costs every branch vertex on every tree. Use
   // the exact bounds of their anchors to reject entire batches before draw.
   // The cutoffs match the ends of the per-tree fades in the shader.

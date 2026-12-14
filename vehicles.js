@@ -1430,7 +1430,10 @@ export function fleet(scene, renderer, card, receiveCrowd) {
       prepareOnce(() => {
         const mesh = batch(mode, false);
         if (!renderer.properties.has(mesh.material))
-          renderer.compile(mesh, camera, scene);
+          renderer.compileAsync(mesh, camera, scene).then(() => {
+            if (renderer.properties.has(mesh.material))
+              renderer.properties.get(mesh.material).currentProgram?.getUniforms();
+          }).catch(() => {});
       });
   }
   const tiers = new WeakMap();

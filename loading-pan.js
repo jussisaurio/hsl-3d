@@ -79,8 +79,8 @@ export async function loadingPan(page, cdp) {
     samples.length > 110 && frames.length > 200,
     "Insufficient loading pan samples",
   );
-  assert(stats.gap[1] < 25 && stats.gap[3] < 110, "Loading frame stall");
-  assert(stats.oldest[1] < 70 && stats.oldest[3] < 130, "Loading touch stall");
+  assert(stats.gap[1] < 25 && stats.gap[3] < 70, "Loading frame stall");
+  assert(stats.oldest[1] < 70 && stats.oldest[3] < 100, "Loading touch stall");
   const x = frames.map((row) => row[1]);
   assert(Math.max(...x) - Math.min(...x) > 60, "Pan did not move the map");
   assert(

@@ -1,3 +1,4 @@
+import { localHour } from "./helsinki-time.js";
 // Artistic estimates of pedestrian activity, expressed as fractions of the
 // existing peak population. Keep wall time separate from replay and lighting.
 const work = [
@@ -8,18 +9,12 @@ const weekend = [
   0.36, 0.29, 0.22, 0.16, 0.11, 0.09, 0.13, 0.21, 0.33, 0.46, 0.61, 0.72, 0.81,
   0.88, 0.9, 0.88, 0.84, 0.8, 0.75, 0.7, 0.65, 0.59, 0.51, 0.43,
 ];
-let clock, previousHour, start, end;
+let previousHour, start, end;
 export function crowdLevel(ms = Date.now()) {
   const hour = Math.floor(ms / 3600000);
   // Helsinki's UTC offset is a whole number of hours. Cache both endpoints
   // so daylight saving changes and weekend transitions stay continuous.
   if (hour !== previousHour) {
-    clock ??= new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Europe/Helsinki",
-      weekday: "short",
-      hour: "2-digit",
-      hourCycle: "h23",
-    });
     start = localLevel(hour);
     end = localLevel(hour + 1);
     previousHour = hour;
@@ -28,12 +23,8 @@ export function crowdLevel(ms = Date.now()) {
 }
 
 function localLevel(hour) {
-  let day, h;
-  for (const p of clock.formatToParts(hour * 3600000)) {
-    if (p.type === "weekday") day = p.value;
-    if (p.type === "hour") h = Number(p.value);
-  }
-  return (day === "Sat" || day === "Sun" ? weekend : work)[h];
+  const {day, h} = localHour(hour * 3600000);
+  return (day === 6 || day === 0 ? weekend : work)[h];
 }
 
 // Low-discrepancy sequence. Neighbours on the same path or bench arrive at

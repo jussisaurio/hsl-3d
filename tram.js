@@ -9,20 +9,22 @@ const tiles = new Map(),
 const cellSize = 32;
 const stride = 1216 / cellSize;
 const endKey = (x, z) => Math.round(x * 10) + "," + Math.round(z * 10);
-export function tramTile(tile, data, railway) {
-  register(tiles, tile, data);
-  register(railwayTiles, tile, railway);
+export function prepareRails(tile, data, railway) {
+  return [buildIndex(tile,data,6),buildIndex(tile,railway,9)];
 }
-// The mapped area spans 40 columns. Keep lookups numeric in the fleet loop.
-function register(tiles, { x, y }, data) {
-  const key = y * 65536 + x;
-  if (!data?.length) {
-    tiles.delete(key);
-    return;
-  }
+// Only publish the prepared graph when the matching street tile is visible.
+export function tramTile(tile, data, railway, prepared) {
+  const key = tile.y * 65536 + tile.x;
+  const [tram,rail] = prepared ?? prepareRails(tile,data,railway);
+  if (tram) tiles.set(key,tram);
+  else tiles.delete(key);
+  if (rail) railwayTiles.set(key,rail);
+  else railwayTiles.delete(key);
+}
+function buildIndex({x,y}, data, margin) {
+  if (!data?.length) return;
   const cells = new Array(stride * stride);
   const nodes = new Map();
-  const margin = tiles === railwayTiles ? 9 : 6;
   const left = x * 1216,
     top = y * 1216;
   function index(e) {
@@ -86,7 +88,7 @@ function register(tiles, { x, y }, data) {
         }
       }
     }
-  tiles.set(key, { cells, left, top });
+  return { cells, left, top };
 }
 // Only scalar results escape match(). Reuse the four sample locations
 // during each synchronous alignment instead of making arrays per axle.

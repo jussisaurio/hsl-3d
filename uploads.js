@@ -20,19 +20,20 @@ export function deferDetail(now = performance.now()) {
 function admit(now) {
   // Leave the active part of a gesture to camera updates. Still let one
   // producer through every 125 ms so a sustained pan cannot starve the map.
-  if (zooming(now) || (navigating(now) && now - last < 125)) {
+  // Small foreground sheets can overlap program linking every three frames.
+  if (zooming(now) || (navigating(now) && now - last < waiting[0].interval)) {
     requestAnimationFrame(admit);
     return;
   }
   last = now;
 
-  waiting.shift()();
+  waiting.shift().resolve();
   if (waiting.length) requestAnimationFrame(admit);
 }
-export function uploadSlot() {
+export function uploadSlot(interval = 125) {
   if (typeof requestAnimationFrame !== "function") return Promise.resolve();
   return new Promise((resolve) => {
-    waiting.push(resolve);
+    waiting.push({resolve, interval});
     if (waiting.length === 1) requestAnimationFrame(admit);
   });
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
 import { crowdLevel } from "./crowd-hours.js";
-import { installCrowd, updateCrowd, walkers, forwardCrowd } from "./crowd.js";
+import { prepareWalkers, installCrowd, updateCrowd, walkers, forwardCrowd } from "./crowd.js";
 import { placeShelters, collectSeats } from "./shelter-life.js";
 import { footways } from "./footways.js";
 import { daylight } from "./lighting.js";
@@ -33,10 +33,14 @@ installCrowd(scene);
 const [far, near, shadows] = scene.children;
 const tile = { x: 0, y: 0, concourse: [], key: "9327-4742" };
 const lanes = footways(null, tile.key);
-walkers(tile, lanes);
+const prepared = prepareWalkers(tile, lanes);
+assert.equal(updateCrowd(141,405,30,12.25,eye,rush).length,0);
+assert(scene.children.every(mesh => !mesh.visible));
+walkers(tile, lanes, prepared);
 function sample(level) {
   updateCrowd(141, 405, 30, 12.25, eye, level);
   assert.equal(near.count + far.count, shadows.count);
+  for(const mesh of [near, far, shadows]) assert.equal(mesh.visible,mesh.count>0);
   return {
     people: shadows.count,
     riders: tile.riders.filter((r) => r.time === 12.25).length,
@@ -55,6 +59,7 @@ const outside = { intersectsSphere: () => false };
 const people = updateCrowd(141, 405, 30, 12.25, eye, rush, outside, true);
 assert.equal(shadows.count, full.people);
 forwardCrowd();
+assert(scene.children.every(mesh => !mesh.visible));
 assert.equal(near.count + far.count + shadows.count, 0);
 assert.equal(people.length, full.people);
 const now = Date.now;

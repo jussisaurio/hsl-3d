@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { tramTile, alignTram, alignRailway } from "./tram.js";
+import { prepareRails, tramTile, alignTram, alignRailway } from "./tram.js";
 const tile = { key: "9327-4742", x: 0, y: 0 };
 const track = [20, 10, 20, 40, 20, 40, 20, 60, 20, 60, 28, 76, 28, 76, 40, 88];
-tramTile(tile, track);
+const graph = prepareRails(tile, track);
+assert.equal(alignTram({x:22,z:36,angle:5}), undefined);
+tramTile(tile, null, null, graph);
 const v = { x: 22, z: 36, angle: 5 };
 assert.deepEqual(alignTram(v), { x: 20, z: 36 });
 assert.equal(v.angle, 0);

@@ -1,3 +1,4 @@
+import { stageDraw } from "./stage-draw.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { clipRelief, clipGround } from "./relief-view.js";
 import {terrainLayer} from "./aerial-cache.js";
@@ -22,11 +23,11 @@ import {
   forecourtGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
-import { tramTile } from "./tram.js";
+import { tramTile, prepareRails } from "./tram.js";
 import { mountRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { displayMaterial } from "./optics.js";
-import { walkers } from "./crowd.js";
+import { walkers, prepareWalkers } from "./crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { orthoGLSL, orthoSlot, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -762,14 +763,14 @@ function mount(scene, entry, data, tex) {
     invalidateSun();
     invalidateReflection();
   }
-  const { xyz, uv, styles, vents, tracks, grove, lamps } = data;
+  const { tracks, grove, lamps } = data;
   if (tracks) platforms = tracks;
   if (data.poles) signalPoles ??= data.poles;
   const group = entry.group ??= new T.Group();
   scene.add(group);
   setLamps(key, x, y, lamps);
-  walkers(entry, data.walks);
-  tramTile(entry, data.rails, data.railway);
+  walkers(entry, data.walks, data.people);
+  tramTile(entry, data.rails, data.railway, data.graph);
   mountCatenary(entry, data.wires);
   entry.grove = grove;
   // Retain only the footprint of each upright for near-camera clearance.
@@ -780,7 +781,7 @@ function mount(scene, entry, data, tex) {
     if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
       posts.push(wires[i], wires[i + 2]);
   entry.posts = new Float32Array(posts);
-  if (grove.length)
+  if (grove.length && !entry.updateGrove)
     entry.updateGrove = vegetation(
       group,
       key,
@@ -794,7 +795,7 @@ function mount(scene, entry, data, tex) {
   // Lighting can change during the staged uploads.
   ground.material.uniforms.base.value = daylight.value ? entry.sun : tex;
   reflectBank(group,ground,entry.grid);
-  entry.updateLawn = lawn(entry, data.lawn);
+  entry.updateLawn ??= lawn(entry, data.lawn);
   if (!data.horizon) return;
   const map = entry.shadow ?? horizonMap(entry, data);
   entry.heights = data.heights;
@@ -806,6 +807,12 @@ function mount(scene, entry, data, tex) {
       if (tracks && !entry.concourse) concourse(entry, tracks, data.station, data.extras);
     }
   }
+  if (!entry.buildings) prepareBuildings(entry, data, map);
+}
+
+function prepareBuildings(entry, data, map) {
+  const { xyz, uv, styles, vents } = data;
+  const { group, ground } = entry;
   if (!xyz?.length) return;
   const geo = new T.BufferGeometry();
   geo.boundingSphere = unpackSphere(data.buildingBounds);
@@ -920,36 +927,74 @@ function retireOpening(key){
 // Keep the opening mesh until all the incoming tile's pieces are ready.
 // Link the exact production materials between texture uploads. On compact
 // devices Three draws directly to the canvas, so the program keys match.
+let pendingTile;
+export function bindTile(renderer,camera) {
+  if (!pendingTile) return;
+  const { bindings } = pendingTile;
+  const start = performance.now();
+  while (bindings.length) {
+    const mesh = bindings.shift();
+    const program = renderer.properties.get(mesh.material).currentProgram;
+    if (program && !program.isReady()) {
+      bindings.push(mesh);
+      break;
+    }
+    stageDraw(renderer,camera,mesh);
+    if (performance.now()-start>2) break;
+  }
+}
+
 function prepareTile(entry, data, tex, renderer, camera) {
   if (!entry.compact || !data.parts.length) return;
   const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
   function link(object) {
-    if (parallel && object) renderer.compile(object, camera, scene);
+    if (!parallel || !object) return;
+    renderer.compile(object, camera, scene);
+    if (entry.bindings && object.isMesh) entry.bindings.push(object);
   }
   return (step) => {
     if (!step) {
       entry.group = new T.Group();
+      if (parallel && data.landmarks && data.horizon && data.parts.length === 8) {
+        pendingTile = entry;
+        entry.bindings = [];
+      }
       groundMesh(entry,data,tex);
       renderer.initTexture(daylight.value ? entry.sun : tex);
       link(entry.ground);
       link(entry.street);
     } else if (data.landmarks && step <= 4) {
       link(prepareStationPart(entry, step-1));
+      if (step === 1) data.graph = prepareRails(entry,data.rails,data.railway);
+      if (step === 2) data.people = prepareWalkers(entry,data.walks);
+      if (step === 3) entry.updateLawn = lawn(entry,data.lawn);
     } else if (data.station && step === 5) {
       concourse(entry,data.tracks,data.station,data.extras);
       for (const mesh of entry.concourse) link(mesh);
+    } else if (entry.bindings && step === 6) {
+      prepareBuildings(entry,data,horizonMap(entry,data));
+      link(entry.buildings);
+      if (data.grove.length) {
+        entry.updateGrove = vegetation(entry.group,entry.key,data.grove,
+          data.streetMask,data.irradiance,data.lightCells,link);
+      }
     }
     if (step === data.parts.length - 1 && data.horizon) {
       // Only now are all the survey textures ready. All sheets in a
       // tile share the same program, including the station variant.
-      mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data), atlas);
       renderer.initTexture(entry.shadow);
       link(entry.city[0]);
+      if (entry.bindings) entry.bindings.push(...entry.city.slice(1));
     }
   };
 }
 
 function discardStaged(entry) {
+  entry.group.traverse(o=>{ if(o.isInstancedMesh)o.dispose(); });
+  entry.blades?.material.dispose();
+  entry.buildings?.geometry.dispose();
+  entry.buildings?.material.dispose();
   for(const mesh of [entry.ground,entry.street,...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
     mesh?.material.dispose();
@@ -1000,6 +1045,10 @@ export function build(root, renderer, camera) {
         failures.set(entry.key, performance.now() + 30000);
         console.warn("Tile unavailable", entry.key, e);
       } finally {
+        if (pendingTile === entry) {
+          pendingTile = undefined;
+          entry.bindings = undefined;
+        }
         if (active.get(entry.key) !== entry) {
           if (entry.group && !entry.group.parent) discardStaged(entry);
           tex?.dispose();
