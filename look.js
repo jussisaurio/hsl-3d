@@ -1,3 +1,4 @@
+import { facadeMask } from "./facade-mask.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
@@ -13,24 +14,33 @@ export function facadeTexture() {
   atlas.minFilter = T.LinearMipmapLinearFilter;
   atlas.magFilter = T.LinearFilter;
   atlas.needsUpdate = true;
-  new T.ImageLoader().load("/facades.png", (image) => {
-    const { width, height } = image;
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(image, 0, 0);
-    const { data } = ctx.getImageData(0, 0, width, height);
-    for (let i = 0; i < data.length; i += 4) {
-      const red = data[i],
-        blue = data[i + 2];
-      const warmth = Math.min(1, Math.max(0, (red - blue - 20) / 61));
-      data[i + 3] = warmth * Math.max(0, red - 157) * 2.6;
-    }
+  function apply(image) {
     atlas.dispose();
-    atlas.image = { data: new Uint8Array(data.buffer), width, height };
+    atlas.image = image;
     atlas.needsUpdate = true;
-  });
+  }
+  function fallback() {
+    new T.ImageLoader().load("/facades.webp", (image) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      apply(facadeMask(canvas.getContext("2d"), image));
+    });
+  }
+  if (typeof OffscreenCanvas === "undefined") fallback();
+  else fetch("/facades.webp").then(r => r.blob()).then(blob => {
+    const worker = new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data) apply(data);
+      else fallback();
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      fallback();
+    };
+    worker.postMessage(blob);
+  }).catch(fallback);
   return atlas;
 }
 

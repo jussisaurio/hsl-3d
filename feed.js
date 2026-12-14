@@ -120,3 +120,8 @@ export function read(now) {
   }
   return { online, time, vehicles };
 }
+
+// Requested once per feed second, only for the open vehicle card.
+export function history(id, online) {
+  return (online ? live : recorded).get(id);
+}

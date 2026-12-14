@@ -87,8 +87,8 @@ function canopy(close) {
       );
     }
   }
-  // The cheap crown is identical on both sides of the tile LOD switch.
-  // Mark its card angles so each tree can transition independently.
+  // The two draws overlap only across the shader's 181–293 m crossfade.
+  // Negative card angles mark the cheap crown.
   if (close) {
     for (let i = 0; i < 15; i++) {
       const a = 2.39996 * i, t = (i + .5) / 15;
@@ -97,13 +97,14 @@ function canopy(close) {
         .458 + .123 * Math.sin(i * 7.23), a);
     }
     bough(0, 0, 0, .82, .39);
+  } else {
+    for (let i = 0; i < 4; i++) {
+      const a = 2.39996 * i, t = (i + .5) / 4;
+      const r = .44 * Math.sqrt(4 * t * (1 - t));
+      bough(Math.cos(a) * r, (t - .5) * .88, Math.sin(a) * r, .89, -1-a);
+    }
+    bough(0, 0, 0, .82, -1.39);
   }
-  for (let i = 0; i < 4; i++) {
-    const a = 2.39996 * i, t = (i + .5) / 4;
-    const r = .44 * Math.sqrt(4 * t * (1 - t));
-    bough(Math.cos(a) * r, (t - .5) * .88, Math.sin(a) * r, .89, -1-a);
-  }
-  bough(0, 0, 0, .82, -1.39);
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
   g.setAttribute("cluster", new T.Float32BufferAttribute(corners, 4));
@@ -318,6 +319,7 @@ function closeGrove(parent, source, x, z) {
   };
 }
 
+const branchRange = 293;
 const nearTree = canopy(true),
   farTree = canopy(false);
 const material = new T.ShaderMaterial({
@@ -344,7 +346,7 @@ const material = new T.ShaderMaterial({
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
       float keep=instanceColor.r>1.?smoothstep(${radius - 30}.,${radius}.,distance(cameraPosition,center)):1.;
       float rangeToTree=distance(cameraPosition,center);
-      float coarse=smoothstep(181.,293.,rangeToTree);
+      float coarse=smoothstep(181.,${branchRange}.,rangeToTree);
       keep*=cluster.w<0.?coarse:1.-coarse;
       keep*=1.-smoothstep(1240.,1600.,rangeToTree);
       if(keep<.001){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -515,6 +517,48 @@ const rootShade = new T.ShaderMaterial({
  gl_FragColor=vec4(color,shade*farFade);
  }`,
 });
+// Keep a 40 m guard band around the camera. Within it the GPU handles
+// the exact crossfade, without rescanning trees or uploading transforms.
+// Update the fine-tree membership bits independently of the transforms.
+function branchBatch(near, source, origin) {
+  const guard = 40;
+  const previous = new T.Vector3(Infinity, 0, 0);
+  const indices = new Uint32Array(source.count);
+  near.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  near.instanceColor = new T.InstancedBufferAttribute(
+    new Float32Array(source.count * 3), 3,
+  ).setUsage(T.DynamicDrawUsage);
+  let version = -1;
+  return (eye) => {
+    if (eye.distanceToSquared(previous) >= guard * guard) {
+      previous.copy(eye);
+      const m = source.instanceMatrix;
+      const x = eye.x - origin.x, z = eye.z - origin.z;
+      near.count = 0;
+      for (let i = 0; i < source.count; i++) {
+        const k = i * 16;
+        const d2 = (m.array[k + 12] - x) ** 2 +
+          (m.array[k + 13] - eye.y) ** 2 + (m.array[k + 14] - z) ** 2;
+        if (d2 > (branchRange + guard + 1) ** 2) continue;
+        indices[near.count] = i;
+        near.instanceMatrix.copyAt(near.count++, m, i);
+      }
+      near.visible = near.count > 0;
+      near.instanceMatrix.clearUpdateRanges();
+      near.instanceMatrix.addUpdateRange(0, near.count * 16);
+      near.instanceMatrix.needsUpdate = true;
+      version = -1;
+    }
+    if (version === source.instanceColor.version || !near.count) return;
+    version = source.instanceColor.version;
+    for (let i = 0; i < near.count; i++)
+      near.instanceColor.copyAt(i, source.instanceColor, indices[i]);
+    near.instanceColor.clearUpdateRanges();
+    near.instanceColor.addUpdateRange(0, near.count * 3);
+    near.instanceColor.needsUpdate = true;
+  };
+}
+
 export function vegetation(
   scene,
   key,
@@ -563,7 +607,8 @@ export function vegetation(
     );
   }
   const near = new T.InstancedMesh(nearTree, material, far.count);
-  const roots = new T.InstancedMesh(rootGeometry, rootShade, far.count);
+  const roots = new T.InstancedMesh(rootGeometry, rootShade, 0);
+  roots.count = far.count;
   roots.instanceMatrix = far.instanceMatrix;
   // Approximate the terrain tangent under the projected canopy to keep
   // its soft footprint attached even on Helsinki's sloping streets.
@@ -582,8 +627,11 @@ export function vegetation(
   roots.frustumCulled = false;
   const planted = new T.Group();
   planted.add(near, roots);
-  near.instanceMatrix = far.instanceMatrix;
-  near.instanceColor = far.instanceColor;
+  // Bound both passes by the original tile, including expanded crowns.
+  // Computing from a moving subset would leave stale bounds after a pan.
+  far.boundingSphere = centres.getBoundingSphere(new T.Sphere());
+  far.boundingSphere.radius += 32;
+  near.boundingSphere = far.boundingSphere;
   near.onBeforeRender = far.onBeforeRender = checkSamples;
   // Vertex rejection still costs every branch vertex on every tree. Use
   // the exact bounds of their anchors to reject entire batches before draw.
@@ -594,11 +642,16 @@ export function vegetation(
   lod.position.set(x + 608, 0, z + 608);
   scene.add(lod);
   const mirrored=reflectGrove(lod, far);
-  const close=closeGrove(planted, near, x, z);
+  const close=closeGrove(planted, far, x, z);
+  const branches = branchBatch(near, far, lod.position);
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
-    planted.visible = distance < 360;
-    far.visible = !planted.visible && distance < 1720;
+    planted.visible = distance < branchRange + 1;
+    far.visible = distance < 1601;
+    if (planted.visible) {
+      branches(camera.position);
+      roots.visible = distance < 245;
+    }
   };
   return (camera)=>{
     mirrored.visible=camera.position.distanceToSquared(lod.position)<2150*2150;

@@ -754,7 +754,9 @@ function mount(scene, entry, data, tex) {
     }),
   );
   ground.position.set(x * size, 0, y * size);
-
+  // Let opaque roofs and walls fill depth before the terrain shader
+  // samples paving, orthophotos and water. Road decals still follow at 1.
+  ground.renderOrder = 0.5;
   entry.ground = ground;
   group.add(ground);
   reflectBank(group,ground,entry.grid);

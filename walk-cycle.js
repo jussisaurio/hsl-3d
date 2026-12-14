@@ -90,7 +90,12 @@ export function locate(p, time) {
   p.avoidX = p.avoidZ = 0;
 }
 
-const cells = new Map();
+// A 4 m toroidal grid covers 1024 m on each axis. Even the widest
+// simulated crowd spans only 910 m. Reset touched heads without rebuilding
+// a Map every frame. Pair tests still use absolute world coordinates.
+const cells = new Array(256 * 256).fill(null);
+const touched = [];
+const cell = (x, z) => (x & 255) | ((z & 255) << 8);
 function pair(a, b) {
   if (Math.abs(a.raise - b.raise) > 0.38) return;
   const x = a.ax - b.ax,
@@ -147,13 +152,14 @@ function separate(a, b) {
 const left = [],
   right = [];
 export function steer(people) {
-  cells.clear();
+  touched.length = 0;
   left.length = right.length = 0;
   for (const p of people) {
-    const key = Math.floor(p.ax / 4) + 65536 * Math.floor(p.az / 4);
+    const x = Math.floor(p.ax / 4), z = Math.floor(p.az / 4);
+    const key = cell(x,z);
     for (let j = -1; j <= 1; j++)
       for (let i = -1; i <= 1; i++) {
-        for (let q = cells.get(key + i + j * 65536); q; q = q.next) {
+        for (let q = cells[cell(x+i,z+j)]; q; q = q.next) {
           pair(p, q);
           if (Math.abs(p.ax - q.ax) < 2.5 && Math.abs(p.az - q.az) < 2.5) {
             left.push(p);
@@ -161,9 +167,11 @@ export function steer(people) {
           }
         }
       }
-    p.next = cells.get(key);
-    cells.set(key, p);
+    p.next = cells[key];
+    if (!p.next) touched.push(key);
+    cells[key] = p;
   }
+  for (const key of touched) cells[key] = null;
   for (const p of people) {
     const w = p.dt ? 1 - Math.exp(-p.dt * 6.4) : 1;
     const cap = Math.min(1, 0.75 / (Math.hypot(p.avoidX, p.avoidZ) || 1));

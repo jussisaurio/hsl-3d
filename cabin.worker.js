@@ -1,5 +1,6 @@
 import { layoutCarriage } from "./carriage-atlas.js";
 import { closeModel, model } from "./vehicle-model.js";
+import { indexVehicle } from "./fleet-buffers.js";
 
 self.onmessage = ({ data: modes }) => {
   const shells = modes === "shells";
@@ -8,6 +9,8 @@ self.onmessage = ({ data: modes }) => {
     const pair = shells ? [model(mode, true)] : closeModel(mode);
     const layout = !shells && mode === "train" ? layoutCarriage(pair[0]) : null;
     const parts = pair.map((geometry) => {
+      const index = indexVehicle(geometry).index.array;
+      transfer.push(index.buffer);
       const packed = {};
       for (const [name, { array, itemSize }] of Object.entries(
         geometry.attributes,
@@ -15,7 +18,7 @@ self.onmessage = ({ data: modes }) => {
         packed[name] = { array, itemSize };
         transfer.push(array.buffer);
       }
-      return packed;
+      return { index, attributes: packed };
     });
     self.postMessage({ mode, parts, layout }, transfer);
   }

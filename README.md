@@ -42,6 +42,10 @@ The camera selects nearby zoom-14 tiles by distance and visibility. Three web wo
 
 ## Controls
 
+Press **R** or open **Search → Surprise ride** to board a moving service within 5.5 km of the centre. Repeat to try another service. The view switches between street vehicles, trains and ferries as reports allow. Esc returns to free navigation. The Live or Replay badge stays visible.
+
+On taller screens the vehicle card plots up to 40 seconds of HSL speed reports. Gaps longer than five seconds break the line. Schedule offsets come from the HFP `dl` field. Reports over nine seconds behind the displayed timeline are flagged as stale. Simulated gulls fly by day above Kauppatori and the Suomenlinna ferry approaches.
+
 Use the speaker button next to Search to turn on spatial sound. Start at [Central Station](http://localhost:5173/?station=day&view=forecourt), rotate past moving vehicles, or open [the ferry deck](http://localhost:5173/?crossing=day&view=deck) and turn sound on there. Each page starts silent. A worker synthesizes the loops locally on first use. Camera position, direction, terrain, traffic and height control the mix. Riding inside muffles outdoor sounds. The regional overview fades out and hidden tabs suspend audio.
 
 Pedestrian activity follows Helsinki wall time, even in replay or with a lighting override. Weekday morning and afternoon rush hours bring more people than the early hours. Weekends follow a later curve. The density is an artistic estimate, independent of measurements of passenger loads or actual attendance.

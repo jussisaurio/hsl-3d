@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { pickRide, offsetText, speedTrace } from "./ride.js";
+const bus = {mode:"bus",time:50,id:"1",speed:10,x:130,z:40,line:"7",to:"A"};
+const tram = {...bus,mode:"tram",id:"2"};
+const stale = {...bus,time:40};
+assert.equal(pickRide([bus, tram],50,bus),tram);
+assert.equal(pickRide([bus, stale],50,bus),undefined);
+assert.equal(pickRide([{...bus,mode:"metro"}, {...bus,speed:0}, {...bus,x:9000}],50),undefined);
+assert.equal(pickRide([{...bus,x:4000},bus],50),bus);
+assert.equal(offsetText(-102),"1m 42s late");
+assert.equal(offsetText(61),"1m 1s early");
+assert.equal(offsetText(null),"No timing");
+const points = [{...bus,line:"3",time:38},stale,{...bus,time:49},bus,{...bus,time:51,speed:55}];
+const chart = speedTrace(points,4,50);
+assert.equal(chart.scale,40);
+assert.equal(chart.path.match(/M/g).length,2);
+assert.equal(chart.path.match(/L/g).length,1);
+assert.equal(speedTrace(points,4,100).path,"");

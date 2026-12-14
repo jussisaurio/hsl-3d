@@ -681,3 +681,43 @@ body.seated .tracking button { height: 33px; }
 @container (min-width:1320px) and (max-width:1450px) {
   body.seated #clock b { display: none; }
 }
+#shuffle:not([hidden]) {
+  margin-top: 10px;
+  width: 100%;
+  height: 58px;
+  gap: 12px;
+  background: linear-gradient(110deg, #123f5c, #1d304b);
+  border: 1px solid #6addff45;
+  text-align: left;
+}
+#shuffle:not([hidden]):hover { background: #204d6c; }
+#shuffle svg { color: #76e4ff; }
+#shuffle kbd {
+  margin-left: auto;
+  padding: 3px 6px;
+  border: 1px solid #ffffff50;
+  border-radius: 5px;
+}
+#shuffle small, #telemetry small {
+  display: block;
+  margin-top: 2px;
+  color: #afc5d9;
+  font-size: 11px;
+  font-weight: 500;
+}
+#shuffle[hidden], #telemetry[hidden] { display: none; }
+#telemetry {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  padding: 5px 0 11px;
+  margin: 0 0 10px;
+  border-block: 1px dashed #ffffff2a;
+  font-variant-numeric: tabular-nums;
+}
+.speed-history svg { width: 124px; display: block; }
+.timing { text-align: right; }
+.timing strong { line-height: 23px; }
+@media (pointer:coarse) { #shuffle kbd { display:none; } }
+@container (max-height:740px) { #telemetry { display:none; } }
+@container (max-height:530px) { #results { max-height: max(42px, calc(100cqh - 250px)); } }

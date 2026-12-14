@@ -1,3 +1,4 @@
+import { markerArt } from "./markers.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
@@ -14,6 +15,7 @@ import { primeHiddenMesh } from "./prime-mesh.js";
 import { signals } from "./signals.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
+import { installGulls } from "./gulls.js";
 import { harbor } from "./harbor.js";
 import { renderCity } from "./optics.js";
 import { installCrowd, updateCrowd } from "./crowd.js";
@@ -45,6 +47,7 @@ import {
   TrainFrontTunnel,
   Ship,
   Search,
+  Shuffle,
   Plane,
   Pause,
   Sun,
@@ -74,7 +77,8 @@ import {
   nearbyObstacles,
   setDaylight,
 } from "./world.js";
-import { connect, read, modes } from "./feed.js";
+import { pickRide, offsetText, speedTrace } from "./ride.js";
+import { connect, read, modes, history } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 const colors = {
   bus: "#39adff",
@@ -122,6 +126,7 @@ const updateSignals = signals(scene, heightAt);
 build(scene, renderer);
 const updateAmbience = installAmbience();
 installLook(scene);
+const updateGulls = installGulls(scene);
 const switchLight = $("#lighting");
 let bazaar;
 function lighting(day) {
@@ -833,7 +838,7 @@ $("#help").onclick = () =>
     (mac
       ? "Two-finger scroll to pan. Pinch to zoom. Twist to rotate where supported. Hold Option and scroll sideways to rotate or vertically to tilt. "
       : "Drag to pan. Scroll or pinch to zoom. ") +
-      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Counts cover the mapped area. Cars and pedestrians are simulated.",
+      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Counts cover the mapped area. Cars and pedestrians are simulated.",
   );
 $("#status").onclick = () =>
   popup(
@@ -928,12 +933,36 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   el = elevation ?? (angle === undefined ? 0.76 : 0.39);
   lastTiles = -Infinity;
 }
+let feedSecond, lastReport, reportId, reportOnline;
+const shuffle = $("#shuffle");
+shuffle.prepend(createElement(Shuffle));
+function board() {
+  const v = pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
+  if (!v) {
+    if (shuffle.hidden || $("#finder").hidden) popup("No moving services near central Helsinki right now.");
+    else $("#shuffle small").textContent = "No nearby rides yet · Try again";
+    return;
+  }
+  interruptTour();
+  freeEye = false;
+  setFilter("");
+  choose(v.id);
+  $("#finder").hidden = $("#source").hidden = true;
+  $("input").blur();
+  lastTiles = -Infinity;
+  // Ferry deck, train window or the driver's view in a road vehicle.
+  trackCamera(true, v.mode !== "ferry", v.mode === "bus" || v.mode === "tram");
+  dist = targetDist;
+}
+shuffle.onclick = board;
 function results() {
   const q = $("input").value.toLowerCase(),
     list = $("#results");
   list.replaceChildren();
   const exactLines = document.createDocumentFragment();
   const term = q.trim();
+  shuffle.hidden = !!term;
+  if (!term) $("#shuffle small").textContent = "Board a moving service";
   for (const [name, a, b, d = 1200, angle, elevation, aim = 0] of [
     ["Central Station", 153, 337, 203, 0.43],
     ["Helsinki Cathedral", 731, 402, 245, 0.14],
@@ -992,6 +1021,7 @@ function results() {
 }
 window.onkeydown = (e) => {
   if (e.target.tagName !== "INPUT") {
+    if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) board();
     if (e.key === "ArrowLeft") rotate(-1);
     if (e.key === "ArrowRight") rotate(1);
     if (e.key === "ArrowUp") el = orbitPitch(el, 0.08);
@@ -1040,6 +1070,7 @@ const districts = [
 function useRibbon(v) {
   return !regional && dist < 850 && v.mode !== "metro";
 }
+const artwork = markerArt();
 let overlayEmpty = true;
 const visible = [], dots = [], places = [], markerPool = [], hitPool = [];
 const previousLabels = new Set();
@@ -1148,17 +1179,7 @@ function draw(activePath, vehicle) {
     }
     if (!dotOpacity) continue;
     ctx.globalAlpha *= dotOpacity;
-    ctx.fillStyle = c;
-    ctx.shadowColor = c;
-    ctx.shadowBlur = 10;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, 7);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "white";
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 2, 0, 7);
-    ctx.fill();
+    artwork.dot(ctx, p.x, p.y, c);
   }
   ctx.globalAlpha = 1;
   if (regional) {
@@ -1247,16 +1268,7 @@ function draw(activePath, vehicle) {
     ctx.moveTo(x, y);
     ctx.lineTo(x, v.mode === "metro" ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity));
     ctx.stroke();
-    ctx.shadowColor = "#030819";
-    ctx.shadowBlur = regional ? 3 : 9;
-    ctx.shadowOffsetY = 3;
-    ctx.beginPath();
-    ctx.roundRect(x - r, y - 13, r * 2, 26, 9);
-    ctx.fillStyle = active ? c : "#091526";
-    ctx.fill();
-    ctx.shadowBlur = ctx.shadowOffsetY = 0;
-    ctx.strokeStyle = active ? "white" : c;
-    ctx.stroke();
+    artwork.badge(ctx, x, y, r, c, active, regional);
     ctx.fillStyle = active ? "#071221" : "white";
     ctx.fillText(v.line, x, y + 1);
   }
@@ -1295,6 +1307,7 @@ function frame(now) {
   const feed = read(now);
   vehicles = feed.vehicles;
   online = feed.online;
+  feedSecond = Math.floor(feed.time);
   monitor?.mark(3);
   if (startRide && vehicles.length) {
     startRide = false;
@@ -1381,6 +1394,20 @@ function frame(now) {
           : activePath
             ? " · Estimated route"
             : "");
+    }
+    if (lastReport !== feedSecond || reportId !== v.id || reportOnline !== online) {
+      lastReport = feedSecond;
+      reportId = v.id;
+      reportOnline = online;
+      const stream = history(v.id, online);
+      const chart = speedTrace(stream.points, stream.cursor, feedSecond);
+      const age = feedSecond - v.time;
+      $("#telemetry").hidden = !chart.path && !Number.isFinite(v.delay);
+      $(".speed-history").style.color = colors[v.mode];
+      $("#speed-path").setAttribute("d", chart.path);
+      $("#speed-path").setAttribute("transform", "translate(2 23) scale(1 " + (-20/chart.scale) + ")");
+      $(".timing strong").textContent = age > 9 ? "Stale report" : age < 0 ? "Awaiting data" : offsetText(v.delay);
+      $(".timing small").textContent = age > 9 ? age + " s behind" : "vs schedule";
     }
     const prompt = follow ? "Stop following" : "Follow vehicle";
     if ($("#follow").textContent !== prompt) $("#follow").textContent = prompt;
@@ -1558,6 +1585,7 @@ function frame(now) {
   monitor?.mark(7);
   if (!regional) {
     updateWakes(vehicles, filter, x, z);
+    updateGulls(camera, now * 0.001);
     updateReflection(
       renderer,
       scene,

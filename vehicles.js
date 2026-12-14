@@ -23,6 +23,7 @@ import { daylight } from "./lighting.js";
 import * as T from "three";
 import { trainLength } from "./station.js";
 import { specs, model } from "./vehicle-model.js";
+import { indexVehicle, unpackVehicle, uploadInstances } from "./fleet-buffers.js";
 export { dimensions } from "./vehicle-model.js";
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 function surface(width, height, paint) {
@@ -1074,7 +1075,17 @@ function nearbySigns() {
   };
 }
 
-// One transparent draw for contact shadows, dipped beams and rear light spill.
+// Allow an initial empty draw to warm buffers and shaders before a zoom.
+// Afterwards hide empty batches before Three sorts and binds materials.
+function registerBatch(scene, mesh) {
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  mesh.geometry.attributes.position.onUpload(() => {
+    mesh.userData.resident = true;
+  });
+  scene.add(mesh);
+}
+
 function trainAttributes(geometry) {
   for (const key of ["offsets", "grades"])
     geometry.setAttribute(
@@ -1082,6 +1093,7 @@ function trainAttributes(geometry) {
       new T.InstancedBufferAttribute(new Float32Array(4096), 4),
     );
 }
+// One transparent draw for contact shadows, dipped beams and rear light spill.
 function roadLight(scene) {
   const geometry = new T.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2);
   trainAttributes(geometry);
@@ -1144,9 +1156,7 @@ function roadLight(scene) {
   }`,
   });
   const mesh = new T.InstancedMesh(geometry, material, 1024);
-  mesh.frustumCulled = false;
-  mesh.count = 0;
-  scene.add(mesh);
+  registerBatch(scene, mesh);
   return mesh;
 }
 
@@ -1189,10 +1199,7 @@ export function fleet(scene, renderer, card) {
   let preparing = true;
   const worker = new Worker(new URL("./cabin.worker.js", import.meta.url), {type:"module"});
   worker.onmessage = ({ data: {mode, parts} }) => {
-    const geometry = new T.BufferGeometry();
-    for (const [key, {array,itemSize}] of Object.entries(parts[0]))
-      geometry.setAttribute(key, new T.BufferAttribute(array, itemSize));
-    shells.set(mode, geometry);
+    shells.set(mode, unpackVehicle(parts[0]));
     if (shells.size === 4) {
       worker.terminate();
       preparing = false;
@@ -1213,12 +1220,7 @@ export function fleet(scene, renderer, card) {
       type: "module",
     });
     worker.onmessage = ({ data: { mode, parts, layout } }) => {
-      const meshes = parts.map((attributes) => {
-        const geometry = new T.BufferGeometry();
-        for (const [key, { array, itemSize }] of Object.entries(attributes))
-          geometry.setAttribute(key, new T.BufferAttribute(array, itemSize));
-        return geometry;
-      });
+      const meshes = parts.map(unpackVehicle);
       if(layout)meshes[0].userData.layout=layout;
       cabins.set(mode, meshes);
       if (--pending === 0) worker.terminate();
@@ -1245,7 +1247,7 @@ export function fleet(scene, renderer, card) {
       if(mode==="ferry" && near)loadTimber();
       const pair = open ? cabins.get(mode) : null;
       const mesh = new T.InstancedMesh(
-        pair ? pair[0] : (near && shells.get(mode)) || model(mode, near),
+        pair ? pair[0] : (near && shells.get(mode)) || indexVehicle(model(mode, near)),
         mode === "train"
           ? trainPaint
           : mode === "tram"
@@ -1269,7 +1271,7 @@ export function fleet(scene, renderer, card) {
           "lineCode",
           new T.InstancedBufferAttribute(new Uint8Array(4096), 4),
         );
-      if (open) {
+      if (open && mode !== "train") {
         mesh.geometry.setAttribute(
           "motion",
           new T.InstancedBufferAttribute(new Float32Array(4096), 4).setUsage(
@@ -1280,6 +1282,8 @@ export function fleet(scene, renderer, card) {
           "fleetCode",
           new T.InstancedBufferAttribute(new Uint8Array(4096), 4),
         );
+      }
+      if (open) {
         const material = (flag) => {
           const { vertexShader, fragmentShader, uniforms, defines } =
             mesh.material;
@@ -1318,9 +1322,7 @@ export function fleet(scene, renderer, card) {
         mesh.loadLight=lighting.load;
         }
       }
-      mesh.frustumCulled = false;
-      mesh.count = 0;
-      scene.add(mesh);
+      registerBatch(scene, mesh);
       batches.set(id, mesh);
     }
     return batches.get(id);
@@ -1421,10 +1423,10 @@ export function fleet(scene, renderer, card) {
     const lensScale = lens ? Math.tan(lens.fov * Math.PI / 360) / Math.tan(Math.PI / 8) : 1;
     const nearby = selectCoaches(vehicles, filter, selected, x, z, dist, eye);
     effects.count = 0;
+    let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
     for (const mesh of batches.values()) {
       mesh.count = 0;
-      if (mesh.glazing) mesh.glazing.count = 0;
     }
     for (const [id, wheel] of wheels)
       if (waveTime.value - wheel.last > 15) wheels.delete(id);
@@ -1502,7 +1504,10 @@ export function fleet(scene, renderer, card) {
         lightTransform.rotation.copy(obj.rotation);
         lightTransform.scale.set(12, 1, 24 + specs[v.mode][0]);
         lightTransform.updateMatrix();
-        if (v.mode === "train") fit(effects, offsets);
+        if (v.mode === "train") {
+          fit(effects, offsets);
+          trainEffects = effects.count + 1;
+        }
         effects.setMatrixAt(effects.count++, lightTransform.matrix);
       }
       if (mesh.count < 1024) {
@@ -1555,31 +1560,33 @@ export function fleet(scene, renderer, card) {
         mesh.setMatrixAt(mesh.count++, obj.matrix);
       }
     }
-    if (effects.count) {
-      effects.geometry.attributes.offsets.needsUpdate =
-        effects.geometry.attributes.grades.needsUpdate = true;
-      effects.instanceMatrix.addUpdateRange(0, effects.count * 16);
-      effects.instanceMatrix.needsUpdate = true;
+    effects.visible = effects.count > 0 || !effects.userData.resident;
+    if (trainEffects) {
+      uploadInstances(effects.geometry.attributes.offsets, trainEffects);
+      uploadInstances(effects.geometry.attributes.grades, trainEffects);
     }
-    for (const mesh of batches.values())
-      if (mesh.count) {
-        if (mesh.glazing) {
-          mesh.glazing.count = mesh.count;
-          const motion = mesh.geometry.attributes.motion;
-          motion.addUpdateRange(0, mesh.count * 4);
-          motion.needsUpdate = true;
-          mesh.geometry.attributes.fleetCode.needsUpdate = true;
-        }
-        if (mesh.geometry.attributes.lineCode)
-          mesh.geometry.attributes.lineCode.needsUpdate = true;
-        if (mesh.geometry.attributes.offsets)
-          mesh.geometry.attributes.offsets.needsUpdate =
-            mesh.geometry.attributes.grades.needsUpdate = true;
-        if (mesh.geometry.attributes.hinges)
-          mesh.geometry.attributes.hinges.needsUpdate = true;
-        mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
-        mesh.instanceMatrix.needsUpdate = true;
+    if (effects.count) uploadInstances(effects.instanceMatrix, effects.count);
+    for (const mesh of batches.values()) {
+      const { count, glazing } = mesh;
+      mesh.visible = count > 0 || !mesh.userData.resident;
+      if (glazing) {
+        glazing.visible = mesh.visible;
+        glazing.count = count;
       }
+      if (!count) continue;
+      const a = mesh.geometry.attributes;
+      if (a.motion) {
+        uploadInstances(a.motion, count);
+        uploadInstances(a.fleetCode, count);
+      }
+      if (a.lineCode) uploadInstances(a.lineCode, count);
+      if (a.offsets) {
+        uploadInstances(a.offsets, count);
+        uploadInstances(a.grades, count);
+      }
+      if (a.hinges) uploadInstances(a.hinges, count);
+      uploadInstances(mesh.instanceMatrix, count);
+    }
   };
   drawFleet.warmCabins=()=>prepareCabins();
   drawFleet.instruments=dashboard.update;

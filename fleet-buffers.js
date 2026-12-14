@@ -1,0 +1,72 @@
+import { BufferAttribute, BufferGeometry } from "three";
+
+// Keep triangle order (including the provoking vertex for flat varyings).
+// Weld only bit-identical records, including UV islands, normals and finish.
+// Run after baking the train light charts, which need unindexed triangles.
+export function indexVehicle(geometry) {
+  const count = geometry.attributes.position.count;
+  const indices = new Uint32Array(count);
+  const slots = new Uint32Array(2 ** Math.ceil(Math.log2(count * 2)));
+  const mask = slots.length - 1;
+  const streams = Object.values(geometry.attributes).map((attribute) => {
+    const { array, itemSize } = attribute;
+    return {
+      attribute,
+      size: itemSize,
+      words: new Uint32Array(array.buffer, array.byteOffset, array.length),
+    };
+  });
+  let unique = 0;
+  for (let i = 0; i < count; i++) {
+    let hash = 2166136261;
+    for (const { words, size } of streams)
+      for (let j = 0; j < size; j++)
+        hash = Math.imul(hash ^ words[i * size + j], 16777619);
+    let slot = (hash ^ (hash >>> 16)) & mask;
+    probe: while (slots[slot]) {
+      const candidate = slots[slot] - 1;
+      for (const { words, size } of streams)
+        for (let j = 0; j < size; j++)
+          if (words[i * size + j] !== words[candidate * size + j]) {
+            slot = (slot + 1) & mask;
+            continue probe;
+          }
+      break;
+    }
+    if (!slots[slot]) {
+      // The write cursor never passes unread input. Compact in place to
+      // keep peak worker memory bounded for the long Sm5 carriage.
+      if (i !== unique)
+        for (const { words, size } of streams)
+          for (let j = 0; j < size; j++)
+            words[unique * size + j] = words[i * size + j];
+      slots[slot] = ++unique;
+    }
+    indices[i] = slots[slot] - 1;
+  }
+  for (const { attribute, size } of streams) {
+    attribute.array = attribute.array.slice(0, unique * size);
+    attribute.count = unique;
+  }
+  // WebGL2 reserves the all-ones value for primitive restart.
+  geometry.setIndex(new BufferAttribute(
+    unique <= 65535 ? new Uint16Array(indices) : indices, 1,
+  ));
+  return geometry;
+}
+
+export function unpackVehicle({ index, attributes }) {
+  const geometry = new BufferGeometry();
+  geometry.setIndex(new BufferAttribute(index, 1));
+  for (const [name, { array, itemSize }] of Object.entries(attributes))
+    geometry.setAttribute(name, new BufferAttribute(array, itemSize));
+  return geometry;
+}
+
+// All active instances are rewritten contiguously every frame. Replace
+// any pending range from a skipped draw instead of growing the list.
+export function uploadInstances(attribute, count) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
