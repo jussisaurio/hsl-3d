@@ -567,7 +567,7 @@ export function forwardCrowd(){
   shadows.visible = shadows.count > 0;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
-export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = false) {
+export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
   frontNear=frontFar=0;
   reflectedOnly.length=0;
   visible.length = 0;
@@ -659,7 +659,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = fal
       if (front && frustum) {
         pedestrianBounds.center.set(px, base + 1, pz);
         if (!frustum.intersectsSphere(pedestrianBounds)) {
-          if(reflect)reflectedOnly.push(p);
+          if (mirrorView?.intersectsSphere(pedestrianBounds)) reflectedOnly.push(p);
           continue;
         }
       }

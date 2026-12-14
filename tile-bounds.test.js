@@ -1,3 +1,4 @@
+import { surveyBounds } from "./survey-view.js";
 import { strict as assert } from "node:assert";
 import {
   BufferGeometry,
@@ -20,7 +21,8 @@ for (const n of [1, Math.ceil((36 * 17000) / paint.length)]) {
   const strips = new Float32Array(n * paint.length);
   for (let i = 0; i < n; i++) strips.set(paint, i * paint.length);
   const original = drape(strips, grid);
-  const { road, index, bounds } = roadMesh(strips, grid);
+  const { road, index, bounds, boxes } = roadMesh(strips, grid);
+  assert.deepEqual(boxes, surveyBounds(original, 6));
   assert.equal(index.length * 6, original.length);
   assert(index instanceof (n === 1 ? Uint16Array : Uint32Array));
   const recovered = new Float32Array(original.length);
@@ -38,10 +40,10 @@ for (const n of [1, Math.ceil((36 * 17000) / paint.length)]) {
   geo.computeBoundingSphere();
   const { center, radius } = geo.boundingSphere;
   assert.deepEqual(bounds, [center.x, center.y, center.z, radius]);
-  assert(road.byteLength + index.byteLength < 0.91 * original.byteLength);
+  assert(road.byteLength + index.byteLength + boxes.byteLength < 0.91 * original.byteLength);
   console.log(
     "Road bytes",
     original.byteLength,
-    road.byteLength + index.byteLength,
+    road.byteLength + index.byteLength + boxes.byteLength,
   );
 }

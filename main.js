@@ -10,7 +10,7 @@ import { streetFocus } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import { cadence, pacing, flightClock } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
-import { updateGlazing } from "./glazing.js";
+import { planGlazing, renderGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
 import { market } from "./market.js";
 import { cabView, deckView, roofView } from "./cab-view.js";
@@ -1695,12 +1695,11 @@ function frame(now) {
     streetFocus(street, x, z, range, camera.position);
     updateStops(street.x, street.z, street.range);
     updateSignals(street.x, street.z, street.range, signalPoles);
-    // Glass can show people outside the forward view. Keep the full
-    // batch whenever the storefront reflection pass can run.
+    // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const visibleRoad = dist > 155 || camera.position.y > 94 ? roadView : null;
-    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, !visibleRoad);
-    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, visibleRoad);
+    const mirrorView = planGlazing(camera, dist, quality, now);
+    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView);
+    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, roadView, mirrorView);
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars);
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
@@ -1741,7 +1740,7 @@ function frame(now) {
       now,
       chasing && v?.mode === "ferry",
     );
-    updateGlazing(renderer, scene, camera, dist, quality, now);
+    renderGlazing(renderer, scene);
     forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
     bindTile(renderer, camera);

@@ -1,3 +1,4 @@
+import { surveyBounds } from "./survey-view.js";
 import { drape } from "./surface.js";
 
 // The same box-centred sphere Three would calculate at first draw. Walk
@@ -39,5 +40,5 @@ export function roadMesh(strips, grid) {
     road.length / 6 <= 65535
       ? new Uint16Array(indices)
       : new Uint32Array(indices);
-  return { road, index, bounds: meshSphere(road, 6) };
+  return { road, index, bounds: meshSphere(road, 6), boxes: surveyBounds(road, 6, index) };
 }

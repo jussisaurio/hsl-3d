@@ -1,3 +1,4 @@
+import { surveyBounds } from "./survey-view.js";
 import { indexVehicle } from "./fleet-buffers.js";
 import { entryGeometry, portals } from "./entry-geometry.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
@@ -163,7 +164,12 @@ export function stationMeshes(tracks, grid, transfer) {
     }
     const merged = mergeGeometries(parts);
     merged.setIndex(new T.BufferAttribute(index, 1));
-    return pack(merged, transfer);
+    const section = pack(merged, transfer);
+    if (parts !== panes) {
+      section.boxes = surveyBounds(section.attributes.position.array, 3, index);
+      transfer.push(section.boxes.buffer);
+    }
+    return section;
   });
 }
 

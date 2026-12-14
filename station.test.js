@@ -1,3 +1,4 @@
+import { clipSurvey } from "./survey-view.js";
 import { platformSpan, orderedTracks } from "./platform-profile.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -229,11 +230,11 @@ assert.equal(sections.length, 3);
 const restored = structuredClone(sections, { transfer: transfers });
 assert.deepEqual(restored.map((s) => s.index.length), [151050, 1152, 126939]);
 let sectionBytes = 0;
-for (const { index, attributes, radius } of restored) {
+for (const { index, attributes, radius, boxes } of restored) {
   const count = attributes.position.array.length / 3;
   assert.equal(index.BYTES_PER_ELEMENT, count <= 65535 ? 2 : 4);
   assert(index.every((v) => v < count));
-  sectionBytes += index.byteLength;
+  sectionBytes += index.byteLength + (boxes?.byteLength ?? 0);
   for (const attr of Object.values(attributes)) sectionBytes += attr.array.byteLength;
   assert.ok(radius > 0 && Number.isFinite(radius));
   for (const { array, itemSize } of Object.values(attributes)) {
@@ -270,3 +271,44 @@ for(let i=0;i<actual.length;i++)error=Math.max(error,Math.abs(actual[i]-expected
 assert(error<.00001);
 assert.deepEqual(extras.ends.attributes.finish.array,ends.geometry.attributes.finish.array);
 console.log("Track end maximum error (m)",error);
+
+// Check every omitted triangle against an independent forecourt camera.
+{
+  const eye = new T.PerspectiveCamera(45, 1.6, 1, 90000);
+  eye.position.set(111.3, 6.28, 408.6);
+  eye.lookAt(141, 4, 405);
+  eye.updateMatrixWorld();
+  const view = new T.Frustum().setFromProjectionMatrix(
+    new T.Matrix4().multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse)
+  );
+  const box = new T.Box3(), point = new T.Vector3();
+  let skipped = 0;
+  assert.equal(restored[1].boxes, undefined);
+  for (const { index, attributes, boxes } of [restored[0], restored[2]]) {
+    const g = new T.BufferGeometry(), mesh = new T.Mesh(g);
+    const pos = attributes.position.array;
+    g.setAttribute("position", new T.BufferAttribute(pos, 3));
+    g.setIndex(new T.BufferAttribute(index, 1));
+    let calls = 0;
+    clipSurvey(mesh, boxes, () => calls++);
+    mesh.onBeforeRender(null, null, eye);
+    assert.equal(calls, 1);
+    const ranges = [{ ...g.drawRange }];
+    mesh.onAfterRender({ renderBufferDirect() { ranges.push({ ...g.drawRange }); } }, null, eye);
+    assert.deepEqual(g.drawRange, { start: 0, count: Infinity });
+    let cursor = 0;
+    for (const { start, count } of [...ranges, { start: index.length, count: 0 }]) {
+      assert(cursor <= start);
+      for (; cursor < start; cursor += 3) {
+        box.makeEmpty();
+        for (let j = 0; j < 3; j++)
+          box.expandByPoint(point.fromArray(pos, index[cursor + j] * 3));
+        assert(!view.intersectsBox(box));
+        skipped++;
+      }
+      cursor += count;
+    }
+  }
+  console.log("Offscreen station triangles", skipped);
+  assert(skipped > 40000);
+}

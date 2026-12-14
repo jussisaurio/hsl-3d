@@ -10,6 +10,8 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (id.endsWith("/vegetation.js") && process.argv.includes("--groves"))
+      return src.replace("camera === primary", 'camera === primary && window.cut !== "whole"');
     if (id.endsWith("/main.js"))
       return src
         .replace(
@@ -25,7 +27,10 @@ const plugin = {
           material.uniforms?.facades ? "walls" : "rest";
         if (window.cut === kind) return;
         counts.draws++;
-        counts.tri += Math.min(geo.drawRange.count,(geo.index || geo.attributes.position)?.count) / 3 * (object.isInstancedMesh ? object.count : 1);
+        const instances=object.isInstancedMesh ? object.count : geo.isInstancedBufferGeometry ? geo.instanceCount : 1;
+        const vertices=Math.min(geo.drawRange.count,(geo.index || geo.attributes.position)?.count);
+        counts.tri += vertices / 3 * instances;
+        if(window.capture) window.capture.push([Math.round(vertices * instances / 3),kind,instances,vertices,object.name||material.name||material.type,Object.keys(geo.attributes).join(",")]);
         return submit.apply(this,args);
       };
       function frame(now) {
@@ -72,7 +77,9 @@ try {
     args: ["--ignore-gpu-blocklist"],
   });
   const compact = process.argv.includes("--compact");
-  const order = process.argv.includes("--short")
+  const order = process.argv.includes("--groves")
+    ? Array.from({ length: 12 }, (_, i) => i % 2 ? "whole" : "full")
+    : process.argv.includes("--short")
     ? ["full"]
     : [
         "full",
@@ -112,6 +119,18 @@ try {
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
+    if (process.argv.includes("--draws")) {
+      const draws = await page.evaluate(async () => {
+        await new Promise(requestAnimationFrame);
+        window.capture = [];
+        await new Promise(requestAnimationFrame);
+        const result = window.capture;
+        delete window.capture;
+        return result.sort((a,b) => b[0]-a[0]);
+      });
+      console.log(view, "draws", draws.length);
+      for (const row of draws.slice(0,20)) console.log(...row);
+    }
     const summary = await page.evaluate(async (order) => {
       const groups = {};
       const wait = async (n) => {

@@ -1,3 +1,4 @@
+import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
 import {trackEnds} from "./track-ends.js";
 import { glazingUniforms, glazingGLSL } from "./glazing.js";
@@ -359,7 +360,7 @@ ${sunlightGLSL}
     if (index === 2) entry.entrance = mesh;
     if (!translucent) {
       mesh.layers.enable(1);
-      mesh.onBeforeRender = index === 2 ? updateEntrance : updateClock;
+      clipSurvey(mesh, section.boxes, index === 2 ? updateEntrance : updateClock);
     }
     entry.group.add(mesh);
     return mesh;

@@ -94,3 +94,27 @@ The previous release 6c5cde0 with the same focus telemetry and the candidate bot
 | Heap growth during motion | 0.32 MiB | 0.30 MiB |
 
 Preallocating the motion fields retains more memory per person. In separate development profiles with the evening population, sampled allocations attributed to updateCrowd fell from 99.7 to 33.5 MB and steer from 46.8 to 6.8 MB. Run `node sustained-profile.js --profile` for current CPU and allocation samples. Sampling adds overhead and the harness now fixes the crowd at rush hour. Treat single-run timing differences as estimates. The replay has no live batch arrivals. Live updates invalidate the moving fleet cache, so the feed saving depends on report frequency.
+
+## Station and window visibility experiment
+
+Compared with the 84bead2 release run, the same rush-hour pan with indexed road and station clipping and reflection-aware actor updates passed both sustained gates. Run `node sustained-profile.js --gate` and `node sustained-profile.js --desktop --gate` after building.
+
+| Profile | Mean frame CPU | CPU p95 | GPU p95 | Gaps |
+| --- | --- | --- | --- | --- |
+| Desktop | 2.407 → 2.289 ms | 3.0 → 2.8 ms | 5.320 → 4.957 ms | 1 → 1 |
+| Four threads, 4× CPU slowdown | 5.656 → 5.358 ms | 6.9 → 7.0 ms | 3.019 → 2.999 ms | 0 → 1 |
+
+Both profiles use desktop Chrome and the same GPU. Single runs suggest less average CPU work with no clear reduction in stalls. The station transfer grows by 69,528 bytes. The forecourt geometry test checks 58,921 omitted station triangles individually against the camera. Use `VIEWS=street node perf-lab.js --compact --short --draws` for submission counts.
+
+## Tree visibility and buffer reuse
+
+Run `VIEWS=street,overview node perf-lab.js --groves --compact` for twelve samples per path in alternating order. Each sample waits nine frames, measures 34 and drains GPU queries for five. "whole" draws complete distant tiles. "full" uses the shipping renderer. This is a fixed-view test with a compact profile on the host GPU, separate from the throttled motion gate.
+
+The first version added ~1.9 MiB of backing storage at desktop resolution and moved desktop GPU medians by at most 0.04 ms in either direction. Discarded that variant. Only compact devices now filter distant tiles. They reuse the branch buffers when branches are out of range. The full grove stays available for other cameras. Fine tree selection on both profiles caches candidates within a 40 m movement allowance and still checks exact distances.
+
+| Compact view | Whole → filtered triangles | GPU median | GPU p95 | CPU median |
+| --- | --- | --- | --- | --- |
+| Forecourt | 812k → 761k | 1.65 → 1.51 ms | 4.01 → 3.56 ms | 1.9 → 2.0 ms |
+| Overview | 741k → 676k | 1.69 → 1.68 ms | 3.93 → 3.03 ms | 1.5 → 1.6 ms |
+
+Timing differences near 0.1 ms can be noisy. Geometry counts depend on the replay sample. The release suite checks omitted crowns against the register, compares fine tree transforms to a full scan, and tests shared buffer contents across repeated primary and secondary camera switches.

@@ -227,8 +227,8 @@ export function roadTraffic(scene, skyline, renderer, camera) {
       performance.mark("hsl-traffic", { detail: cars.length });
     })
     .catch((e) => console.warn("Simulated traffic unavailable", e));
-  const update = (x,z,dist,now,vehicles,eye,people,frustum) =>
-    draw?.(x,z,dist,now,vehicles,eye,people,frustum);
+  const update = (x,z,dist,now,vehicles,eye,people,frustum,mirrorView) =>
+    draw?.(x,z,dist,now,vehicles,eye,people,frustum,mirrorView);
   update.prepare = (meshes) => {
     if (!prepared) models = meshes;
   };
@@ -294,7 +294,7 @@ function installCars(scene, skyline, models) {
   const limit = compactDevice() ? 47 : 76;
   const position = new T.Vector3(), color = new T.Color();
   const carBounds = new T.Sphere(position, 6);
-  return (cars) => (x, z, dist, now, vehicles, eye, people, frustum) => {
+  return (cars) => (x, z, dist, now, vehicles, eye, people, frustum, mirrorView) => {
     const dt = now - last;
     last = now;
     for (const { bodies, shadows } of batches) bodies.count = shadows.count = 0;
@@ -309,7 +309,8 @@ function installCars(scene, skyline, models) {
       const front = heightAt(x + 1.4 * car.dx, z + 1.4 * car.dz),
         rear = heightAt(x - 1.4 * car.dx, z - 1.4 * car.dz);
       position.set(x, (front + rear) / 2 + 0.035, z);
-      if (frustum && !frustum.intersectsSphere(carBounds)) continue;
+      if (frustum && !frustum.intersectsSphere(carBounds) &&
+          !mirrorView?.intersectsSphere(carBounds)) continue;
       total++;
       const left = heightAt(x - 0.88 * car.dz, z + 0.88 * car.dx),
         right = heightAt(x + 0.88 * car.dz, z - 0.88 * car.dx);

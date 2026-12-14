@@ -1,3 +1,4 @@
+import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
@@ -272,50 +273,65 @@ function closeGrove(parent, source, x, z) {
   details.visible = false;
   const color = new T.Color(),
     matrix = new T.Matrix4();
+  const reach = radius + 23, guard = 40;
+  const anchor = new T.Vector3(Infinity, 0, 0);
+  const candidates = new Uint32Array(source.count);
+  const previous = new Uint32Array(limit);
   const near = [];
-  let previous = [];
+  let candidateCount = 0;
+  const matrices = source.instanceMatrix.array;
+  let dx, dy, dz;
+  function distance2(i) {
+    const k = 16 * i;
+    return (matrices[k + 12] - dx) ** 2 +
+      (matrices[k + 13] - dy) ** 2 + (matrices[k + 14] - dz) ** 2;
+  }
+  function nearest(a, b) { return distance2(a) - distance2(b); }
   parent.add(details);
   return (camera) => {
-    const dx = camera.position.x - x - 608,
-      dz = camera.position.z - z - 608;
+    dx = camera.position.x - x - 608;
+    dy = camera.position.y;
+    dz = camera.position.z - z - 608;
     near.length = 0;
-    const reach = radius + 23;
-    if (
-      camera.position.y < reach + 95 &&
-      Math.abs(dx) < 608 + reach &&
-      Math.abs(dz) < 608 + reach
-    ) {
-      const matrices = source.instanceMatrix.array;
-      for (let i = 0; i < source.count; i++) {
-        const offset = 16 * i;
-        const d =
-          (matrices[offset + 12] - dx) ** 2 +
-          (matrices[offset + 14] - dz) ** 2 +
-          (matrices[offset + 13] - camera.position.y) ** 2;
-        if (d < reach * reach) near.push({ i, d });
+    if (dy < reach + 95 && Math.abs(dx) < 608 + reach && Math.abs(dz) < 608 + reach) {
+      // Reuse a conservative neighbourhood while moving. The exact test
+      // and the nearest-tree cap still follow the eye on every frame.
+      if (anchor.distanceToSquared(camera.position) >= guard * guard) {
+        anchor.copy(camera.position);
+        candidateCount = 0;
+        for (let i = 0; i < source.count; i++)
+          if (distance2(i) < (reach + guard + 1) ** 2) candidates[candidateCount++] = i;
+      }
+      for (let k = 0; k < candidateCount; k++) {
+        const i = candidates[k];
+        if (distance2(i) < reach * reach) near.push(i);
       }
       if (near.length > limit) {
-        near.sort((a, b) => a.d - b.d);
+        near.sort(nearest);
         near.length = limit;
       }
     }
-    if (
-      previous.length === near.length &&
-      near.every(({ i }, k) => previous[k] === i)
-    )
-      return;
+    if (details.count === near.length) {
+      let k = 0;
+      while (k < near.length && near[k] === previous[k]) k++;
+      if (k === near.length) return;
+    }
     const colors = source.instanceColor;
-    for (const i of previous) colors.setX(i, colors.getX(i) - 1);
-    previous = near.map(({ i }) => i);
+    for (let k = 0; k < details.count; k++) {
+      const i = previous[k];
+      colors.setX(i, colors.getX(i) - 1);
+    }
+    previous.set(near);
     details.count = near.length;
     details.visible = details.count > 0;
-    near.forEach(({ i }, k) => {
+    for (let k = 0; k < near.length; k++) {
+      const i = near[k];
       source.getMatrixAt(i, matrix);
       source.getColorAt(i, color);
       details.setMatrixAt(k, matrix);
       details.setColorAt(k, color);
       colors.setX(i, color.r + 1);
-    });
+    }
     colors.needsUpdate = true;
     if (details.count) {
       requestBark();
@@ -534,9 +550,9 @@ function branchBatch(near, source, origin) {
   near.instanceColor = new T.InstancedBufferAttribute(
     new Float32Array(source.count * 3), 3,
   ).setUsage(T.DynamicDrawUsage);
-  let version = -1;
+  let version = -1, revision = -1;
   return (eye) => {
-    if (eye.distanceToSquared(previous) >= guard * guard) {
+    if (revision !== near.instanceMatrix.version || eye.distanceToSquared(previous) >= guard * guard) {
       previous.copy(eye);
       const m = source.instanceMatrix;
       const x = eye.x - origin.x, z = eye.z - origin.z;
@@ -553,6 +569,7 @@ function branchBatch(near, source, origin) {
       near.instanceMatrix.clearUpdateRanges();
       near.instanceMatrix.addUpdateRange(0, near.count * 16);
       near.instanceMatrix.needsUpdate = true;
+      revision = near.instanceMatrix.version;
       version = -1;
     }
     if (version === source.instanceColor.version || !near.count) return;
@@ -652,18 +669,26 @@ export function vegetation(
   lod.position.set(x + 608, 0, z + 608);
   scene.add(lod);
   const mirrored=reflectGrove(lod, far);
-  const close=closeGrove(planted, far, x, z);
   const branches = branchBatch(near, far, lod.position);
+  const canopyView = compactDevice() && groveView(far, lod.position, near);
+  if (canopyView) lod.add(canopyView.partial);
+  let primary;
+  const close=closeGrove(planted, far, x, z);
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
     planted.visible = distance < branchRange + 1;
     far.visible = distance < 1601;
+    if (canopyView) {
+      canopyView.partial.visible = false;
+      if (!planted.visible && far.visible && camera === primary) canopyView.update(camera);
+    }
     if (planted.visible) {
       branches(camera.position);
       roots.visible = distance < 245;
     }
   };
   return (camera)=>{
+    primary = camera;
     mirrored.visible=camera.position.distanceToSquared(lod.position)<2150*2150;
     close(camera);
   };

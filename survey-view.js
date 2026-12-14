@@ -3,17 +3,20 @@ import { Frustum, Matrix4 } from "three";
 // Survey triangles arrive in runs of neighbouring buildings. Retain the
 // source ordering for page replacement, picking and coplanar surfaces.
 const vertices = 3 * 32;
-export function surveyBounds(points) {
-  const block = vertices * 5;
-  const boxes = new Float32Array(Math.ceil(points.length / block) * 6);
-  for (let i = 0, k = 0; i < points.length; i += block) {
+export function surveyBounds(points, stride = 5, index) {
+  // For indexed roads and station sections, follow the original draw
+  // order directly without expanding the shared vertex buffer.
+  const length = index ? index.length : points.length / stride;
+  const boxes = new Float32Array(Math.ceil(length / vertices) * 6);
+  for (let i = 0, k = 0; i < length; i += vertices) {
     let x = Infinity,
       y = Infinity,
       z = Infinity,
       X = -Infinity,
       Y = -Infinity,
       Z = -Infinity;
-    for (let j = i, end = Math.min(i + block, points.length); j < end; j += 5) {
+    for (let t = i, end = Math.min(i + vertices, length); t < end; t++) {
+      const j = (index ? index[t] : t) * stride;
       x = Math.min(x, points[j]);
       X = Math.max(X, points[j]);
       y = Math.min(y, points[j + 1]);
@@ -62,7 +65,7 @@ function offset(hidden, value) {
   return prefix + Math.max(0, value - end);
 }
 
-export function clipSurvey(mesh, boxes) {
+export function clipSurvey(mesh, boxes, before) {
   const g = mesh.geometry;
   // Split only gaps of at least 1,536 triangles. Probe every 48th
   // block and expand rejected probes to both edges of the gap. A visible
@@ -71,6 +74,7 @@ export function clipSurvey(mesh, boxes) {
   const ranges = new Uint32Array(2 * (1 + Math.floor(boxes.length / stride)));
   let previous, used;
   mesh.onBeforeRender = function (renderer, scene, camera) {
+    before?.(renderer, scene, camera);
     used = 0;
     previous = g.drawRange.count;
     const count = Math.min(

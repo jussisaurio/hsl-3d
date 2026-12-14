@@ -518,7 +518,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       combined.set(steel, marked.length + paint.length);
       marked = combined;
     }
-    const {road, index: roadIndex, bounds: roadBounds} = roadMesh(marked, grid);
+    const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid);
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied);
     const irradiance = crownLight(grove);
@@ -549,14 +549,14 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(road.buffer, roadIndex.buffer, sun, lampPoints.buffer, footprints.buffer);
+    transfer.push(road.buffer, roadIndex.buffer, roadBoxes.buffer, sun, lampPoints.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
         key,
         ...geometry,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds,
+        roadIndex, roadBounds, roadBoxes,
         tracks,
         station, extras,
         poles,

@@ -7,7 +7,7 @@ import {
   viewVolume,
   reflectCamera,
   roomPlanes,
-  updateGlazing,
+  planGlazing, renderGlazing,
   glazingUniforms,
 } from "./glazing.js";
 import { daylight } from "./lighting.js";
@@ -93,17 +93,20 @@ const renderer = {
 camera.position.set(202, 5, 349);
 camera.lookAt(191, 8, 348);
 camera.updateMatrixWorld();
-const draw = (now, quality = 1) =>
-  updateGlazing(renderer, scene, camera, 10, quality, now);
-draw(1);
-draw(2);
+const draw = (now, quality = 1) => {
+  const view = planGlazing(camera, 10, quality, now);
+  renderGlazing(renderer, scene);
+  return view;
+};
+assert.equal(draw(1)?.planes.length, 6);
+assert.equal(draw(2), null);
 assert.equal(draws, 1);
 assert.ok(glazingUniforms.panePlane.value.w > 0.9);
 assert.equal(active, previous);
 daylight.value = !daylight.value;
 draw(3);
 assert.equal(draws, 2);
-draw(4, 0.6);
+assert.equal(draw(4, 0.6), undefined);
 assert.equal(glazingUniforms.panePlane.value.w, 0);
 console.log(
   count,

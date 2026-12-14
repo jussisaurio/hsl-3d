@@ -1,3 +1,4 @@
+import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { flatRegion, flatSteps, mapRegion } from "./opening-region.js";
 import { stageDraw } from "./stage-draw.js";
@@ -225,7 +226,7 @@ const grain = (() => {
 function unpackSphere([x,y,z,radius]) {
   return new T.Sphere(new T.Vector3(x,y,z),radius);
 }
-function asphalt(entry, vertices, index, bounds) {
+function asphalt(entry, vertices, index, bounds, boxes) {
   const buffer = new T.InterleavedBuffer(vertices, 6),
     geometry = new T.BufferGeometry();
   geometry.setAttribute(
@@ -475,6 +476,7 @@ function asphalt(entry, vertices, index, bounds) {
   mesh.renderOrder = 1;
   mesh.position.copy(entry.ground.position);
   entry.group.add(mesh);
+  clipSurvey(mesh, boxes);
   entry.street = mesh;
 }
 
@@ -748,7 +750,7 @@ function groundMesh(entry, data, tex) {
   ground.renderOrder = 0.5;
   entry.ground = ground;
   group.add(ground);
-  if (data.road.length) asphalt(entry, data.road, data.roadIndex, data.roadBounds);
+  if (data.road.length) asphalt(entry, data.road, data.roadIndex, data.roadBounds, data.roadBoxes);
 }
 
 function horizonMap(entry, data) {

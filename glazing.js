@@ -228,15 +228,21 @@ let buffer,
   stamp = -Infinity,
   transitionStart = -Infinity,
   lastUpdate = -Infinity;
-export function updateGlazing(renderer, scene, camera, range, quality, now) {
-  const { paneImage, panePlane, paneRect } = glazingUniforms;
+// Decide which actors the mirror needs before packing instance buffers.
+// Keep the previous pane uniforms untouched for the intervening probes.
+const plannedPlane = new T.Vector4(), plannedRect = new T.Vector4();
+const mirrorView = new T.Frustum();
+let redraw = false;
+export function planGlazing(camera, range, quality, now) {
+  redraw = false;
+  const { panePlane } = glazingUniforms;
   const eye = camera.position;
   const compact =
     compactDevice();
   const elapsed = Math.min(60, now - lastUpdate);
   lastUpdate = now;
   const previousWeight = panePlane.value.w;
-  panePlane.value.w = 0;
+  plannedPlane.copy(panePlane.value).w = 0;
   if (range > 155 || eye.y > 94 || quality < 0.69) {
     current = null;
     return;
@@ -272,7 +278,7 @@ export function updateGlazing(renderer, scene, camera, range, quality, now) {
     lit === daylight.value &&
     previousWeight > 0.03
   ) {
-    panePlane.value.w = Math.max(0, previousWeight - elapsed / 92);
+    plannedPlane.w = Math.max(0, previousWeight - elapsed / 92);
     return;
   }
   const f = chosen;
@@ -285,12 +291,31 @@ export function updateGlazing(renderer, scene, camera, range, quality, now) {
     lit = daylight.value;
     stamp = now;
     lastEye.copy(eye);
-    reflectCamera(mirror, eye, f, paneRect.value);
+    reflectCamera(mirror, eye, f, plannedRect);
+    mirrorView.setFromProjectionMatrix(pv.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse));
+    redraw = true;
     buffer ??= new T.WebGLRenderTarget(
       compact ? 320 : 640,
       compact ? 192 : 384,
       { minFilter: T.LinearFilter },
     );
+  }
+  plannedPlane.set(
+    f.nx,
+    f.nz,
+    f.offset,
+    T.MathUtils.smoothstep(best, threshold, threshold * 2.7) *
+      T.MathUtils.smoothstep(now - transitionStart, 0, 136),
+  );
+  return redraw ? mirrorView : null;
+}
+
+export function renderGlazing(renderer, scene) {
+  const { paneImage, panePlane, paneRect } = glazingUniforms;
+  if (redraw) {
+    redraw = false;
+    panePlane.value.w = 0;
+    paneRect.value.copy(plannedRect);
     const previous = renderer.getRenderTarget();
     paneImage.value = null;
     try {
@@ -301,11 +326,5 @@ export function updateGlazing(renderer, scene, camera, range, quality, now) {
       paneImage.value = buffer.texture;
     }
   }
-  panePlane.value.set(
-    f.nx,
-    f.nz,
-    f.offset,
-    T.MathUtils.smoothstep(best, threshold, threshold * 2.7) *
-      T.MathUtils.smoothstep(now - transitionStart, 0, 136),
-  );
+  panePlane.value.copy(plannedPlane);
 }
