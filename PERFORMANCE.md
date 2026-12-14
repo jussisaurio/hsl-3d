@@ -264,3 +264,18 @@ The first canvas release attempt stopped on 7.01 ms desktop GPU p95 against the 
 An initial trace measured 7.231 ms p95 on 1,059 frames with a 640 × 384 pass and 6.195 on 130 without it. A further ten frames included a shadow update. The mirror had been drawing all pedestrians visible in the forward camera. Each of three batches now ends at its last potentially reflected instance. The upload still includes the whole main view. The camera restores the original counts after the mirror pass.
 
 Two instrumented runs measured 505,697 → 396,927 mean indexed instance triangles in reflection-sized passes over 1,069 and 1,070 frames. GPU p95 in reflection-only frames was 5.752 → 5.923 ms, and in frames without extra passes 4.944 → 5.708 ms. The geometry reduction is measurable, with no established GPU timing gain for this change in isolation. The crowd tests cover an empty mirror, a partial view and full overlap, including unchanged buffer versions on restoration.
+
+## Repeated travel and regional terrain storage
+
+Run `node travel-profile.js` after the normal build. Add `--compact` for a 390 × 844 touch viewport at 3× density, or `--pages` to test the Pages build after `npm run build:pages`. This diagnostic needs access to regional map data. It uses the search UI for three trips from the station forecourt through Tapiola and the airport and back. Each return must load all eight central sheets again. After forced collection it reports main-thread heap, backing storage in MiB and live city WebGL object counts via weak references. The counts exclude other contexts, GPU bytes and device memory. Later station returns must stay within 3 MiB of the first return's heap and 6 MiB of backing storage.
+
+A browser heap snapshot identified the full elevation grid as the largest retained buffer. The regional worker now packs 8 × 8 blocks in signed decimetres using just the minimum on flat blocks, byte deltas on moderate slopes and full signed values on steep slopes. The initial Pages crop and worker failure fallback stay dense. No terrain assets change. The release suite compares all 7,398,753 heights, 100,000 interpolated positions including clamped edges, and the 20 regional grids. The packed buffer budget is 6,600,000 bytes. Measured size fell from 14,797,506 to 6,570,190 bytes.
+
+| Normal desktop build, backing storage after GC | Before (MiB) | Packed (MiB) |
+| --- | ---: | ---: |
+| Initial station | 120.19 | 112.34 |
+| First Tapiola | 103.73 | 95.88 |
+| First airport | 106.97 | 99.13 |
+| Station after three trips | 165.61 | 157.77 |
+
+The non-Pages build starts on the full grid. On Pages the saving applies after expanding beyond the initial crop. In a local Node comparison, packing took about 23 ms and briefly held the extra 6.57 MB in the worker. Median times for 250,000 aligned lookups were 2.92 → 3.28 ms and fractional lookups 3.36 → 5.01 ms. These test repeated positions in one tile. No claim of faster height calculation or lower peak worker memory. Station textures went from 105 to 107 across the three desktop returns, so this short run cannot establish a long-term plateau.

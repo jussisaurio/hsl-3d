@@ -32,10 +32,10 @@ export function unpack(bytes) {
 // the entire coarse triangle stays below every fine triangle that covers it,
 // including steep shores and joins between two 9.7 km background patches.
 export const regionSteps = (subdivisions * 8) / 4;
-export function coarse(grid, dx, dz) {
+export function coarse(grid, dx, dz, blocks) {
   const count = regionSteps + 1;
   const result = new Float32Array(count * count);
-  if (!grid) return result.fill(-2);
+  if (!grid && !blocks) return result.fill(-2);
   const startX = (dx + 23) * subdivisions,
     startZ = (dz + 22) * subdivisions;
   // Reuse a row of minima, including one cell outside each edge.
@@ -52,6 +52,11 @@ export function coarse(grid, dx, dz) {
         right = Math.min(columns - 1, x + 4);
       let minimum = 32767;
       for (let r = lo; r <= hi; r++) {
+        if (blocks) {
+          for (let k = left; k <= right; k++)
+            minimum = Math.min(minimum, elevation(blocks, k, r));
+          continue;
+        }
         const end = r * columns + right;
         for (let k = r * columns + left; k <= end; k++)
           minimum = Math.min(minimum, grid[k]);
@@ -64,4 +69,58 @@ export function coarse(grid, dx, dz) {
     }
   }
   return result;
+}
+
+// Heights are signed decimetres. Flat blocks need only a base. Positive
+// addresses point into the byte deltas, negative ones into full samples.
+const across = Math.ceil(columns / 8);
+export function packHeights(heights) {
+  const count = across * Math.ceil(rows / 8);
+  const base = new Int16Array(count),
+    address = new Int32Array(count);
+  let small = 0,
+    wide = 0;
+  for (let y = 0, p = 0; y < rows; y += 8)
+    for (let x = 0; x < columns; x += 8, p++) {
+      let lo = 32767,
+        hi = -32768;
+      for (let j = y; j < Math.min(rows, y + 8); j++)
+        for (let i = x; i < Math.min(columns, x + 8); i++) {
+          const value = heights[j * columns + i];
+          lo = Math.min(lo, value);
+          hi = Math.max(hi, value);
+        }
+      base[p] = lo;
+      if (hi === lo) continue;
+      if (hi - lo <= 255) address[p] = ++small;
+      else {
+        wide++;
+        address[p] = -wide;
+      }
+    }
+  const bytes = new Uint8Array(small * 64),
+    full = new Int16Array(wide * 64);
+  for (let p = 0; p < count; p++) {
+    const id = address[p];
+    if (!id) continue;
+    const x = (p % across) * 8,
+      y = Math.floor(p / across) * 8;
+    const values = id > 0 ? bytes : full;
+    const offset = (Math.abs(id) - 1) * 64;
+    const bias = id > 0 ? base[p] : 0;
+    for (let j = 0; j < Math.min(8, rows - y); j++)
+      for (let i = 0; i < Math.min(8, columns - x); i++)
+        values[offset + j * 8 + i] = heights[(y + j) * columns + x + i] - bias;
+  }
+  return { base, address, bytes, full };
+}
+
+export function elevation(grid, x, y) {
+  const p = (y >> 3) * across + (x >> 3);
+  const id = grid.address[p];
+  if (!id) return grid.base[p];
+  const k = (y & 7) * 8 + (x & 7);
+  return id > 0
+    ? grid.base[p] + grid.bytes[(id - 1) * 64 + k]
+    : grid.full[(-id - 1) * 64 + k];
 }

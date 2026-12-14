@@ -11,7 +11,7 @@ import {
 import files from "./asset-index.js";
 import { step, subdivisions } from "./surface.js";
 
-import { columns, rows, unpack, coarse } from "./terrain-grid.js";
+import { elevation, columns, rows, unpack, coarse } from "./terrain-grid.js";
 export { regionSteps } from "./terrain-grid.js";
 
 // The full regional worker prepares all backdrop patches together.
@@ -38,6 +38,7 @@ async function prepare(bytes) {
 }
 
 let grid,
+  blocks,
   loading,
   width = columns,
   height = rows,
@@ -62,7 +63,7 @@ async function decode(path) {
     grid = decodeCentre(bytes, core);
     partial = coreOnly = true;
   } else {
-    ({ heights: grid, regions } = await prepare(bytes));
+    ({ heights: grid, blocks, regions } = await prepare(bytes));
     partial = coreOnly = false;
   }
   width = partial ? side : columns;
@@ -134,10 +135,13 @@ export function loadTerrain() {
     console.warn("Terrain unavailable", error);
   }));
 }
-// The same two triangles as surfaceHeight, using one grid address for
-// all three corners. At the outer edge duplicate the clamped row/column.
+// The same two triangles as surfaceHeight. At the outer edge duplicate
+// the clamped row or column. Tile construction samples exact vertices.
+function metres(x, y) {
+  return (blocks ? elevation(blocks, x, y) : grid[y * width + x]) * 0.1;
+}
 export function heightAt(x, z) {
-  if (!grid) return 0;
+  if (!grid && !blocks) return 0;
   const gx = x / step,
     gz = z / step;
   const i = Math.floor(gx),
@@ -147,22 +151,24 @@ export function heightAt(x, z) {
   const ix = i + west,
     iz = j + north;
   if (partial && (ix < 0 || iz < 0 || ix >= width || iz >= height)) return 0;
-  const k =
-    Math.max(0, Math.min(height - 1, iz)) * width +
-    Math.max(0, Math.min(width - 1, ix));
-  const a = ix >= 0 && ix < width - 1 ? 1 : 0;
-  const b = iz >= 0 && iz < height - 1 ? width : 0;
-  const right = grid[k + a] * 0.1,
-    down = grid[k + b] * 0.1;
+  const x0 = Math.max(0, Math.min(width - 1, ix));
+  const y0 = Math.max(0, Math.min(height - 1, iz));
+  if (u === 0 && v === 0) return metres(x0, y0);
+  const x1 = ix < 0 || ix >= width - 1 ? x0 : x0 + 1;
+  const y1 = iz < 0 || iz >= height - 1 ? y0 : y0 + 1;
+  const right = metres(x1, y0),
+    down = metres(x0, y1);
   if (u + v <= 1) {
-    const origin = grid[k] * 0.1;
+    const origin = metres(x0, y0);
     return origin + (right - origin) * u + (down - origin) * v;
   }
-  const corner = grid[k + a + b] * 0.1;
+  const corner = metres(x1, y1);
   return corner + (down - corner) * (1 - u) + (right - corner) * (1 - v);
 }
 
 export function regionGrid(dx, dz) {
   if (partial) regions ??= centreRegions(grid);
-  return regions?.get(dx + "," + dz) ?? coarse(partial ? null : grid, dx, dz);
+  return (
+    regions?.get(dx + "," + dz) ?? coarse(partial ? null : grid, dx, dz, blocks)
+  );
 }

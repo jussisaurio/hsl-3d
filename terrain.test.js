@@ -143,7 +143,7 @@ const savedSelf = globalThis.self;
 let packet;
 globalThis.self = {
   postMessage(data, transfer) {
-    assert.equal(transfer.length, 21);
+    assert.equal(transfer.length, 24);
     packet = structuredClone(data, { transfer });
   },
 };
@@ -159,7 +159,54 @@ try {
   for (const [key, patch] of patches)
     assert.deepEqual(packet.regions.get(key), patch);
   assert.equal(packet.regions.size, 20);
-  assert.equal(packet.heights.length, 3041 * 2433);
+  const { columns, rows, unpack, elevation } =
+    await import("./terrain-grid.js");
+  const { heights } = unpack(data);
+  const bytes = Object.values(packet.blocks).reduce(
+    (sum, a) => sum + a.byteLength,
+    0,
+  );
+  assert(bytes <= 6600000, "Excess retained elevation storage");
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < columns; x++)
+      if (elevation(packet.blocks, x, y) !== heights[y * columns + x])
+        assert.fail("Elevation mismatch at " + x + "," + y);
+  console.log(
+    "Exact elevation samples",
+    heights.length,
+    "bytes",
+    heights.byteLength,
+    "→",
+    bytes,
+  );
+  // Exercise the real worker result through the heightAt interpolation path.
+  const worker = globalThis.Worker;
+  const fetch = globalThis.fetch;
+  try {
+    let requests = 0;
+    globalThis.Worker = class {
+      postMessage() {
+        requests++;
+        this.onmessage({ data: packet });
+      }
+      terminate() {}
+    };
+    globalThis.fetch = async () =>
+      new Response(await readFile("public/terrain.bin"));
+    const packed = await import("./terrain.js?blocks");
+    await packed.loadTerrain();
+    assert.equal(requests, 1);
+    assert.equal(packed.regionGrid(-23,-22),packet.regions.get("-23,-22"));
+    assert.deepEqual(packed.regionGrid(0, 0), regionGrid(0, 0));
+    for (let i = 0; i < 100000; i++) {
+      const x = ((i * 1931.375) % 52000) - 30000;
+      const z = ((i * 783.625) % 42000) - 28000;
+      assert.equal(packed.heightAt(x, z), heightAt(x, z));
+    }
+  } finally {
+    globalThis.Worker = worker;
+    globalThis.fetch = fetch;
+  }
 } finally {
   globalThis.self = savedSelf;
 }
