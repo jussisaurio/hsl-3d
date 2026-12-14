@@ -495,12 +495,12 @@ function gridSphere(geometry, position, grid, span) {
     Math.hypot(span,span,max-min)/2 + .001,
   );
 }
-function relief(grid) {
+function relief(grid, normals) {
   terrainTemplate ??= terrainMesh(size, subdivisions);
   const geometry = terrainTemplate.clone();
   const position = geometry.getAttribute("position");
   gridSphere(geometry, position, grid, size);
-  geometry.computeVertexNormals();
+  geometry.setAttribute("normal", new T.BufferAttribute(normals, 3));
   return geometry;
 }
 function groundMesh(entry, data, tex) {
@@ -520,7 +520,7 @@ function groundMesh(entry, data, tex) {
   entry.sun.needsUpdate = true;
   tex.anisotropy = 4;
   const ground = new T.Mesh(
-    relief(entry.grid),
+    relief(entry.grid, data.groundNormals),
     new T.ShaderMaterial({
       defines:
         key === "9327-4742"

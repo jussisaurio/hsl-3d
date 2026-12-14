@@ -148,7 +148,14 @@ try {
     console.log(run, "first draw", await page.evaluate(() => window.first));
     if (pan) {
       const { loadingPan } = await import("./loading-pan.js");
-      await loadingPan(page, cdp, constrained ? 9800 : 6800);
+      const stop = process.argv.includes("--tasks")
+        ? await (await import("./loading-tasks.js")).traceLoadingTasks(page, cdp)
+        : null;
+      try {
+        await loadingPan(page, cdp, constrained ? 9800 : 6800);
+      } finally {
+        await stop?.();
+      }
     } else if (run === "cold")
       await page.screenshot({ path: "/tmp/opening.jpg", scale: "css" });
     await page.waitForFunction(

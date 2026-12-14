@@ -3,7 +3,7 @@ import { roadUniforms, coachGLSL } from "./road-light.js";
 import { pavingUniforms, pavingGLSL } from "./paving.js";
 import { minerals } from "./landmarks.js";
 import * as T from "three";
-import { islandProfile, onIsland } from "./island-profile.js";
+import { platformBuffers, onIsland } from "./island-profile.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -81,34 +81,28 @@ const material = new T.ShaderMaterial({
       gl_FragColor=vec4(airlight(eye,c),1.);
     }`,
 });
-export function installIslands(scene, polygons) {
+export async function installIslands(scene, polygons) {
+  // Terrain decoding just completed. Allow input first, and publish all
+  // meshes together so stopLift and the visible surfaces change in sync.
+  const pending = [];
+  let deadline = 0;
   for (const p of polygons) {
-    const pos = [],
-      profile = [];
-    function vertex([x, z, t, l, r], side) {
-      pos.push(x, heightAt(x, z) + rise - (side === 1 ? 0.46 : 0), z);
-      profile.push(t, l, r, side);
+    if (performance.now() >= deadline) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      deadline = performance.now() + 3;
     }
-    function curb(a, b) {
-      vertex(a, 2);
-      vertex(b, 2);
-      vertex(b, 1);
-      vertex(a, 2);
-      vertex(b, 1);
-      vertex(a, 1);
-    }
-    for (const [a, b, c, d] of islandProfile(p)) {
-      for (const pt of [a, b, c, c, b, d]) vertex(pt, 0);
-      curb(a, c);
-      curb(b, d);
-    }
+    const {position, profile, index} = platformBuffers(p, heightAt, rise);
     const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-    g.setAttribute("profile", new T.Float32BufferAttribute(profile, 4));
+    g.setAttribute("position", new T.BufferAttribute(position, 3));
+    g.setAttribute("profile", new T.BufferAttribute(profile, 4));
+    g.setIndex(new T.BufferAttribute(index, 1));
     const mesh = new T.Mesh(g, material);
     mesh.visible = false;
-    surfaces.push({ mesh, p });
-    scene.add(mesh);
+    pending.push({ mesh, p });
+  }
+  for (const surface of pending) {
+    surfaces.push(surface);
+    scene.add(surface.mesh);
   }
 }
 export function updateIslands(x, z, dist) {

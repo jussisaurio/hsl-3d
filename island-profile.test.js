@@ -31,3 +31,34 @@ for (const [x, z] of [
   assert.ok(polygons.some((p) => onIsland(p, x, z)));
 assert.ok(!polygons.some((p) => onIsland(p, 330, 330)));
 console.log(polygons.length, "mapped tram platforms", n, "deck triangles");
+
+// Re-expand all indexed triangles and compare each original shader input.
+const { platformBuffers } = await import("./island-profile.js");
+const height = (x,z) => Math.sin(x/11) * 2 + Math.cos(z/7);
+let before = 0, after = 0, samples = 0;
+for (const polygon of polygons) {
+  const { position, profile, index } = platformBuffers(polygon, (x,z) => {
+    samples++;
+    return height(x,z);
+  }, 0.18);
+  let cursor = 0;
+  function vertex([x,z,t,l,r], side) {
+    const i = index[cursor++];
+    const y = height(x,z) + 0.18 - (side === 1 ? 0.46 : 0);
+    assert.deepEqual(position.subarray(i*3,i*3+3), new Float32Array([x,y,z]));
+    assert.deepEqual(profile.subarray(i*4,i*4+4), new Float32Array([t,l,r,side]));
+  }
+  for (const [a,b,c,d] of islandProfile(polygon)) {
+    for (const pt of [a,b,c,c,b,d]) vertex(pt, 0);
+    for (const [u,v] of [[a,c],[b,d]]) {
+      vertex(u,2); vertex(v,2); vertex(v,1);
+      vertex(u,2); vertex(v,1); vertex(u,1);
+    }
+  }
+  assert.equal(cursor,index.length);
+  before += cursor * 28;
+  after += position.byteLength + profile.byteLength + index.byteLength;
+}
+console.log("Platform bytes", {before, after, samples, previousSamples:before/28});
+assert(after < before * 0.6);
+assert(samples < before / 28 / 5);

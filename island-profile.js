@@ -61,3 +61,60 @@ export function onIsland(points, x, z) {
   }
   return inside;
 }
+
+// A section has two points at each end. Reuse shared rows across the
+// sweep, retaining distinct top, curb lip and curb base shader attributes.
+export function platformBuffers(polygon, height, rise) {
+  const sections = islandProfile(polygon);
+  let rows = 0,
+    last;
+  for (const section of sections) {
+    rows += last === section[0] ? 1 : 2;
+    last = section[2];
+  }
+  const position = new Float32Array(rows * 18);
+  const profile = new Float32Array(rows * 24);
+  const Index = rows * 6 > 65535 ? Uint32Array : Uint16Array;
+  const index = new Index(sections.length * 18);
+  let count = 0,
+    cursor = 0;
+  function point([x, z, t, l, r]) {
+    const y = height(x, z) + rise;
+    for (let side = 0; side < 3; side++) {
+      const i = count++;
+      position[3 * i] = x;
+      position[3 * i + 1] = y - (side === 1 ? 0.46 : 0);
+      position[3 * i + 2] = z;
+      profile[4 * i] = t;
+      profile[4 * i + 1] = l;
+      profile[4 * i + 2] = r;
+      profile[4 * i + 3] = side;
+    }
+  }
+  function triangles(a, b, c, d, e, f) {
+    index[cursor++] = a;
+    index[cursor++] = b;
+    index[cursor++] = c;
+    index[cursor++] = d;
+    index[cursor++] = e;
+    index[cursor++] = f;
+  }
+  function curb(a, b) {
+    triangles(a + 2, b + 2, b + 1, a + 2, b + 1, a + 1);
+  }
+  last = undefined;
+  for (const [a, b, c, d] of sections) {
+    if (a !== last) {
+      point(a);
+      point(b);
+    }
+    const start = count - 6;
+    point(c);
+    point(d);
+    triangles(start, start + 3, start + 6, start + 6, start + 3, start + 9);
+    curb(start, start + 6);
+    curb(start + 3, start + 9);
+    last = c;
+  }
+  return { position, profile, index };
+}

@@ -136,6 +136,7 @@ export async function loadingPan(page, cdp, duration = 6800) {
   assert(stats.swapBuffers < 24, "Too many survey buffer allocations");
   assert(stats.swapMs < 36, "Survey transition blocked a frame");
   assert(stats.gap[1] < 25 && stats.gap[3] < 70, "Loading frame stall");
+  assert(stats.gap[2] < 28, "Repeated loading frame stalls");
   assert(stats.oldest[1] < 70 && stats.oldest[3] < 100, "Loading touch stall");
   const x = frames.map((row) => row[1]);
   assert(Math.max(...x) - Math.min(...x) > 60, "Pan did not move the map");

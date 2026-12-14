@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { heightAt, loadTerrain, regionGrid, regionSteps } from "./terrain.js";
-import { localHeight, sampleTile, span, step } from "./surface.js";
+import { localHeight, sampleTile, span, step, terrainNormals } from "./surface.js";
 
 const original = globalThis.fetch;
 let loads = 0;
@@ -234,6 +234,22 @@ import { Mesh, PlaneGeometry, OrthographicCamera } from "three";
 }
 
 import { terrainMesh } from "./terrain-mesh.js";
+{
+  const reference = terrainMesh(span, 76);
+  let count = 0;
+  for (let x = -23; x < 17; x++) {
+    for (let z = -22; z < 10; z++) {
+      const grid = sampleTile(x, z, heightAt);
+      grid.forEach((y, i) => reference.attributes.position.setY(i, y));
+      reference.computeVertexNormals();
+      const expected = Buffer.from(reference.attributes.normal.array.buffer);
+      const actual = Buffer.from(terrainNormals(grid).buffer);
+      assert(actual.equals(expected), `Terrain normals changed at ${x},${z}`);
+      count += grid.length;
+    }
+  }
+  console.log(count, "worker terrain normals match Three.js byte for byte");
+}
 for (const [span, steps, regional] of [[1216,76,false], [9728,152,true]]) {
   const baseline = new PlaneGeometry(span,span,steps,steps)
     .rotateX(-Math.PI/2).translate(span/2,0,span/2);

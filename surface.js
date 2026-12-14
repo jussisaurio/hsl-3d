@@ -138,3 +138,36 @@ export function drape(road, grid, indices) {
   }
   return new Float32Array(output);
 }
+
+// Same triangle order and Float32 accumulation as computeVertexNormals.
+// The regular grid makes two components of each edge constant. Run in the
+// tile worker to avoid a second mesh traversal during the first upload.
+export function terrainNormals(grid) {
+  const normals = new Float32Array(grid.length * 3);
+  function add(i, x, z) {
+    normals[3 * i] += x;
+    normals[3 * i + 1] += step * step;
+    normals[3 * i + 2] += z;
+  }
+  for (let row = 0; row < subdivisions; row++) {
+    for (let col = 0; col < subdivisions; col++) {
+      const a = row * stride + col, b = a + stride, c = a + 1, d = b + 1;
+      const x = step * (grid[a] - grid[c]), z = step * (grid[a] - grid[b]);
+      add(a, x, z);
+      add(b, x, z);
+      add(c, x, z);
+      const u = step * (grid[b] - grid[d]), v = step * (grid[c] - grid[d]);
+      add(b, u, v);
+      add(d, u, v);
+      add(c, u, v);
+    }
+  }
+  for (let i = 0; i < normals.length; i += 3) {
+    const x = normals[i], y = normals[i + 1], z = normals[i + 2];
+    const scale = 1 / Math.sqrt(x*x + y*y + z*z);
+    normals[i] *= scale;
+    normals[i + 1] *= scale;
+    normals[i + 2] *= scale;
+  }
+  return normals;
+}

@@ -187,3 +187,13 @@ Third-sheet setup then took 11.2 and 10.6 ms and fourth-sheet setup took 8.4 and
 ## Ride shader readiness
 
 Release 5d836ba stopped before Pages on bus 611 with 30.7 ms first-frame CPU (30 ms limit), including 21.7 ms in rendering. The exact spike did not repeat under inspection. Two instrumented tram 1T runs recorded 13.1 and 10.2 ms of synchronous terminal and port terrain program diagnostics roughly 300 ms after boarding. Link this tile's detached group during survey staging, and use the city pass output colour space during initial shader compilation. The subsequent instrumented tram run had neither port call above 2 ms. It still had one late frame. A separate 3.4 ms pedestrian shadow shader wait on the bus motivated prioritizing shared instanced actors over local detail in the idle queue. These samples do not prove the cause of the original 30.7 ms spike.
+
+## Main-thread task attribution during mobile loading
+
+After a normal Pages build, run `node mobile-profile.js --pan --tasks` for Chrome task and CPU samples. A shared performance mark aligns the main thread with district label draws. For gaps of at least 27 ms the output lists sampled stacks (function, one-based line and zero-based column) and timeline spans (event, name, column, offset and duration in ms). Nested spans overlap. The sampler adds overhead. Use uninstrumented runs for release decisions.
+
+A 37.2 ms gap near 1.46 seconds included a 24.9 ms task. A separate CPU trace at that point sampled surround grid decoding and platform construction. The 47 platform meshes now reuse shared rows and prepare in short tasks after the grid decode. Publication of the geometry and stop elevation masks remains atomic. The platform test re-expands every triangle and compares the original attributes. Buffer size fell from 711,144 to 348,828 bytes and height queries from 25,398 to 3,548.
+
+A separate station setup gap sampled computeVertexNormals. The tile worker now accumulates normals in the same order, transferring a 71,148-byte buffer per tile in place of building that buffer on the main thread. The release suite compares all 7,589,120 normals against Three.js across 1,280 map tiles.
+
+Four uninstrumented 10 Mbps local touch runs had p99 label intervals of 22.4, 22.7, 23.3 and 23.0 ms and maxima of 30.0, 27.6, 36.1 and 30.9 ms. The prior release measured 24.0 and 37.9 ms respectively. The 4 Mbps candidate measured 20.4 and 28.5 ms. The release gate now requires p99 below 28 ms alongside its existing limits. These are Chrome simulations. An instrumented run still recorded a 42.8 ms interval around initial touch delivery, including idle samples, so worst-case latency remains open.

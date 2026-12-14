@@ -201,8 +201,8 @@ export function installStops(scene) {
     true,
   );
   Promise.all([fetch("/islands.json").then((res) => res.json()), loadCentre()])
-    .then(([polygons]) => {
-      installIslands(scene, polygons);
+    .then(async ([polygons]) => {
+      await installIslands(scene, polygons);
       previousX = Infinity;
     })
     .catch((e) => console.warn("Platform detail unavailable", e));
