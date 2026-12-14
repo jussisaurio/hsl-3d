@@ -6,12 +6,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
+const passes = process.argv.includes("--passes");
+const canvasPair = process.argv.includes("--canvas-pair");
+if ((passes || canvasPair) && process.argv.includes("--compact"))
+  throw Error("Canvas comparisons require desktop settings");
+if (passes && canvasPair) throw Error("Run GPU experiments separately");
 const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
     if (id.endsWith("/vegetation.js") && process.argv.includes("--groves"))
       return src.replace("camera === primary", 'camera === primary && window.cut !== "whole"');
+    if ((passes || canvasPair) && id.endsWith("/main.js"))
+      src = src.replace("if (next !== quality && !navigating())", "if (false)");
     if (id.endsWith("/main.js"))
       return src
         .replace(
@@ -52,6 +59,49 @@ const plugin = {
         "  function event(e) {",
         "  window.lab = () => ({n, ring, stride}); function event(e) {",
       );
+    if (id.endsWith("/optics.js") && passes) {
+      // Amplify small passes without interrupting the GPU timer. Read back
+      // only once, outside the measured interval, from identical inputs.
+      const end = "    renderer.render(compose, camera);";
+      if (!src.includes(end)) throw Error("Missing composition pass");
+      return src.replace("  const capture = pass(gather),", `
+        const single = new T.WebGLRenderTarget(1,1,{depthBuffer:false});
+        const multi = new T.WebGLRenderTarget(1,1,{depthBuffer:false,samples:4});
+        const capture = pass(gather),`).replace(end, end + `
+        if (!window.cut) return;
+        single.setSize(w,h);
+        multi.setSize(w,h);
+        if (window.cut==="compare" && !window.comparison) {
+          const a = new Uint8Array(4*w*h), b = new Uint8Array(a.length);
+          for (const [target,buf] of [[single,a],[multi,b]]) {
+            renderer.setRenderTarget(target);
+            renderer.render(compose,camera);
+            renderer.readRenderTargetPixels(target,0,0,w,h,buf);
+          }
+          let changed=0, max=0, bright=0;
+          for(let i=0;i<a.length;i++){
+            if(a[i]!==b[i]) changed++;
+            max=Math.max(max,Math.abs(a[i]-b[i]));
+            if(i%4!==3 && a[i]>80) bright++;
+          }
+          window.comparison={changed,max,bright,w,h};
+        }
+        for(let i=0;i<8;i++){
+          if(window.cut==="single" || window.cut==="multi"){
+            renderer.setRenderTarget(window.cut==="single"?single:multi);
+            renderer.render(compose,camera);
+          } else if(window.cut==="gather"){
+            renderer.setRenderTarget(half);
+            renderer.render(capture,camera);
+          } else if(window.cut==="blur"){
+            renderer.setRenderTarget(halo);
+            renderer.render(blur1,camera);
+            renderer.setRenderTarget(wide);
+            renderer.render(blur2,camera);
+          }
+        }
+        renderer.setRenderTarget(null);`);
+    }
     if (id.endsWith("/optics.js"))
       return src
         .replace(
@@ -77,7 +127,8 @@ try {
     args: ["--ignore-gpu-blocklist"],
   });
   const compact = process.argv.includes("--compact");
-  const order = process.argv.includes("--groves")
+  const order = canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
+    : process.argv.includes("--groves")
     ? Array.from({ length: 12 }, (_, i) => i % 2 ? "whole" : "full")
     : process.argv.includes("--short")
     ? ["full"]
@@ -93,19 +144,32 @@ try {
         "overlay",
         "city",
       ];
-  for (const [view, query] of Object.entries({
+  const views = Object.entries({
     home: "",
     overview: "flyover=day",
     street: "station=day&view=forecourt",
     market: "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
-  })) {
+  });
+  const sequence = canvasPair ? [true, false, false, true] : [null];
+  for (const [view, query, aa] of views.flatMap(([view, query]) =>
+    sequence.map(aa => [view, query, aa]))) {
     if (process.env.VIEWS && !process.env.VIEWS.split(",").includes(view))
       continue;
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 1.5,
     });
+    if (canvasPair) {
+      await page.addInitScript(aa => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type, opts) {
+          if (this.id === "city" && type === "webgl2")
+            return get.call(this, type, {...opts, antialias: aa});
+          return get.apply(this, arguments);
+        };
+      }, aa);
+    }
     if (compact)
       await page.addInitScript(() =>
         Object.defineProperty(navigator, "hardwareConcurrency", { value: 4 }),
@@ -119,6 +183,20 @@ try {
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
+    if ((passes || canvasPair) && view === "street")
+      await page.waitForFunction(() => performance.getEntriesByName("hsl-station")[0]?.detail === 8);
+    if (canvasPair) {
+      const actual = await page.evaluate(() => document.getElementById("city").getContext("webgl2").getContextAttributes().antialias);
+      if (actual !== aa) throw Error("Canvas antialias mismatch");
+      console.log("canvas antialias", actual);
+    }
+    if (passes) {
+      await page.evaluate(() => { window.cut = "compare"; });
+      await page.waitForFunction(() => window.comparison);
+      const comparison = await page.evaluate(() => window.comparison);
+      if (!comparison.bright || comparison.changed) throw Error(JSON.stringify(comparison));
+      console.log(view, comparison);
+    }
     if (process.argv.includes("--draws")) {
       const draws = await page.evaluate(async () => {
         await new Promise(requestAnimationFrame);
@@ -131,7 +209,7 @@ try {
       console.log(view, "draws", draws.length);
       for (const row of draws.slice(0,20)) console.log(...row);
     }
-    const summary = await page.evaluate(async (order) => {
+    const summary = await page.evaluate(async ({order, verify}) => {
       const groups = {};
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -153,6 +231,8 @@ try {
       }
       const result = {};
       for (const [key, rows] of Object.entries(groups)) {
+        if (verify && rows.filter(r => r[11] > 0).length < .9 * rows.length)
+          throw Error("Insufficient GPU coverage for " + key);
         const q = (i, k = 0.5) => {
           const a = rows
             .map((r) => r[i])
@@ -176,7 +256,7 @@ try {
         ];
       }
       return result;
-    }, order);
+    }, {order, verify: passes || canvasPair});
     console.log(
       view,
       "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay",

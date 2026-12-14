@@ -3,11 +3,15 @@ import { compactDevice, checkGraphics } from "./device.js";
 
 // Pages evaluates this module as soon as Three loads, in parallel with
 // downloading the larger application module. ES modules run only once.
+// Only geometry needs multisampling. The final canvas receives a single
+// full-screen triangle, including when adaptive quality skips the effects.
+const desktop = !compactDevice();
 export const renderer = new WebGLRenderer({
   canvas: document.getElementById("city"),
-  antialias: !compactDevice(),
+  antialias: false,
   powerPreference: "default",
 });
+renderer.sceneSamples = desktop ? Math.min(4, renderer.capabilities.maxSamples) : 0;
 checkGraphics(renderer.getContext());
 
 // Map shaders emit display colours themselves, including displayMaterial

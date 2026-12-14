@@ -18,7 +18,7 @@ import { cabPaint } from "./sm5.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { alphabet, routeCode } from "./vehicle-shell.js";
 import { drawEnd } from "./vehicle-ends.js";
-import { displayMaterial } from "./optics.js";
+import { displayMaterial, renderPortrait } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
@@ -1425,7 +1425,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
     camera.updateProjectionMatrix();
     // Capture from the same GPU context once per selection, before drawing the city.
     renderer.setViewport(0, 0, pw / ratio, ph / ratio);
-    renderer.render(preview, camera);
+    renderPortrait(renderer, preview, camera, pw, ph);
     card.width = pw;
     card.height = ph;
     card

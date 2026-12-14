@@ -106,11 +106,19 @@ void main(){
  c+=spill*max(1.-c,0.);
  gl_FragColor=vec4(c,1.);
 }`;
-function createPipeline() {
+// Exact texel copy for the portrait viewport and the adaptive fallback.
+// The input texture is already display-referred.
+const copy = `
+uniform sampler2D frame;
+void main(){
+ gl_FragColor=texelFetch(frame,ivec2(gl_FragCoord.xy),0);
+}`;
+function createPipeline(samples, portrait = false) {
   const depth = new T.DepthTexture(1, 1, T.UnsignedIntType);
   const full = new T.WebGLRenderTarget(1, 1, {
-    depthTexture: depth,
-    samples: 4,
+    depthTexture: portrait ? null : depth,
+    resolveDepthBuffer: !portrait,
+    samples,
   });
   const half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const halo = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
@@ -147,14 +155,22 @@ function createPipeline() {
     return screen;
   }
   const capture = pass(gather),
-    compose = pass(finish);
+    compose = pass(finish),
+    resolve = pass(copy);
   const tap1 = { value: new T.Vector2() },
     tap2 = { value: new T.Vector2() };
   const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
     blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
-  return (renderer, scene, view, idle) => {
-    const { width: w, height: h } = renderer.domElement;
+  return (renderer, scene, view, idle, effects, w, h) => {
     full.setSize(w, h);
+    renderer.setRenderTarget(full);
+    if (idle) renderAerial(renderer, scene, view, idle, full);
+    else renderer.render(scene, view);
+    if (!effects) {
+      renderer.setRenderTarget(null);
+      renderer.render(resolve, camera);
+      return;
+    }
     half.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     halo.setSize(Math.ceil(w / 6), Math.ceil(h / 6));
     wide.setSize(Math.ceil(w / 12), Math.ceil(h / 12));
@@ -165,9 +181,6 @@ function createPipeline() {
     uniforms.depthScale.value.set(m[11], m[15]);
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
-    renderer.setRenderTarget(full);
-    if (idle) renderAerial(renderer, scene, view, idle, full);
-    else renderer.render(scene, view);
     renderer.setRenderTarget(half);
     renderer.render(capture, camera);
     renderer.setRenderTarget(halo);
@@ -178,7 +191,13 @@ function createPipeline() {
     renderer.render(compose, camera);
   };
 }
-let pipeline;
+let pipeline, portraitPipeline;
+export function renderPortrait(renderer, scene, camera, w, h) {
+  if (!renderer.sceneSamples) return renderer.render(scene, camera);
+  portraitPipeline ??= createPipeline(renderer.sceneSamples, true);
+  portraitPipeline(renderer, scene, camera, 0, false, w, h);
+}
+
 function usesPipeline(renderer, quality) {
   return quality >= 0.8 && !compactDevice() && renderer.capabilities.maxSamples >= 4;
 }
@@ -186,7 +205,7 @@ function usesPipeline(renderer, quality) {
 // Match the output colour space of renderCity. Three keys shader programs
 // by the current render target at compile time, including hidden meshes.
 export function cityCompileTarget(renderer, quality) {
-  return usesPipeline(renderer, quality) ? new T.WebGLRenderTarget(1, 1) : null;
+  return renderer.sceneSamples || usesPipeline(renderer, quality) ? new T.WebGLRenderTarget(1, 1) : null;
 }
 export function compileCity(renderer, object, camera, quality, scene) {
   const target = cityCompileTarget(renderer, quality);
@@ -203,11 +222,13 @@ export function compileCity(renderer, object, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0) {
-  if (!usesPipeline(renderer, quality)) {
+  const effects = usesPipeline(renderer, quality);
+  if (!effects && !renderer.sceneSamples) {
     if (idle) renderAerial(renderer, scene, camera, idle);
     else renderer.render(scene, camera);
     return;
   }
-  pipeline ??= createPipeline();
-  pipeline(renderer, scene, camera, idle);
+  pipeline ??= createPipeline(renderer.sceneSamples || 4);
+  const { width, height } = renderer.domElement;
+  pipeline(renderer, scene, camera, idle, effects, width, height);
 }

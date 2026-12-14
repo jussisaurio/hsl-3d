@@ -241,3 +241,18 @@ The monitor now sums delivered Ctrl-wheel deltas in log scale per frame. Across 
 | Four cores, 4× slowdown | 10.007 → 7.013 ms | 0.302 → 0.258 | 55.6 → 55.3 ms |
 
 Both builds had zero held frames during the middle of the sweeps and 16.8 ms maximum frame gaps. The new filter drains older motion faster while preserving the first response. The gate caps smoothing delay at 8.5 ms and variation at 0.44, with separate reversal tests at 60 and 120 Hz. These single runs cover desktop Ctrl-wheel input. Native WebKit gestures and touch pinch use separate paths. No display or hardware sampling delay is measured.
+
+## Desktop canvas multisampling
+
+The desktop renderer rasterizes geometry with four samples into the scene target. Its last draw covers the entire canvas with one triangle. Keep that canvas single-sampled. Vehicle cards and the reduced-quality mode still need coverage at edges, so they now resolve their own geometry before an exact texel copy. Devices initially selected for compact rendering continue to draw directly. A desktop classified as integrated after context creation retains a multisampled scene target and now pays for a copy. That case needs separate hardware measurements.
+
+Run `VIEWS=street,overview node perf-lab.js --passes` on desktop. The lab compares RGBA readbacks from the same composition shader on single-sampled and four-sample targets. All bytes matched at 1766 × 1103 in both scenes. It then repeats one stage eight extra times with the normal scene still running. In the street test, total median GPU time was 3.15 ms without extra work, 3.54 with repeated gather, 4.41 with repeated blur pairs, 7.44 with repeated multisampled composition and 3.77 with repeated single-sample composition. These are offscreen workloads. Driver batching, target changes and resolves make them estimates. Separate timer queries inside a frame produced inconsistent totals and were discarded.
+
+Run `VIEWS=street node perf-lab.js --canvas-pair` to alternate canvas settings on the same build with scene samples fixed. Four Chrome sessions ran in on/off/off/on order. Compare matching scene complexity because the surrounding streamed geometry varied even after the eight central sheets arrived.
+
+| Calls | Approximate triangles | GPU median on → off | GPU p95 on → off |
+| --- | --- | --- | --- |
+| 259 | 1.415 million | 3.51 → 2.85 ms | 5.86 → 4.45 ms |
+| 139 | 875 thousand | 3.54 → 3.20 ms | 5.02 → 7.08 ms |
+
+These runs support lower median GPU cost. Tail latency varied. The production replay with 13 gesture bursts had 2.874 ms median GPU time, 5.359 ms p95 and no gaps above 25 ms. The release suite now runs `node canvas-check.js` to check a diagonal test shape in both portrait and reduced-quality views at two sizes. The compact path must retain its direct draw and the desktop must preserve partially covered edges.

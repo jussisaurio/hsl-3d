@@ -456,7 +456,7 @@ const material = new T.ShaderMaterial({
 export function checkSamples(renderer) {
   if (material.userData.checked) return;
   material.userData.checked = true;
-  if (!renderer.getContext().getContextAttributes()?.antialias) {
+  if (!renderer.sceneSamples && !renderer.getContext().getContextAttributes()?.antialias) {
     fineMaterial.alphaToCoverage = false;
     // Thousands of crossing planes cannot be sorted per leaf. Use a
     // cutout with a stable depth buffer if the canvas has no MSAA.
