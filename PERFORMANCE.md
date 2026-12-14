@@ -75,3 +75,22 @@ After skipping interior gaps, the throttled trackpad run recorded CPU p95 of 8.0
 Run `node build-pages.js --loading-lab`, then `node mobile-profile.js --pan` and `node mobile-profile.js --constrained --pan`. The optional local build records callbacks around the station handover and any label-to-label interval of 30 ms or more. Each number runs from the named probe to the next probe in milliseconds. This includes browser scheduling between callbacks. Use `npm run build:pages` to restore the normal build without the probes. The release gate measures the normal build.
 
 A 4× CPU trace measured 5.8 ms of street lighting at station handover and 11.2 ms on a neighboring tile. Storing flat lamp coordinates, writing shared yaw transforms and deferring an out-of-range lighting field reduced the measured station lighting work to 0.1–1.2 ms. The camera can approach from above without moving the focus, so the deferred field is checked on every frame until refreshed. The station label interval measured 29.3 ms before and 19.4 ms after at 10 Mbps, and 19.8 ms after at 4 Mbps. These individual traces include scheduling noise. A separate 48.1 ms gap during traffic startup still needs investigation. The mobile gate allows less than 36 ms across the station handover.
+
+## Sustained street movement
+
+After `npm run build`, run `node sustained-profile.js --gate` and `node sustained-profile.js --desktop --gate`. Both are part of the release gate. The first uses four reported cores and 4× CPU throttling. The second uses the desktop renderer. The camera pans back and forth at the station forecourt for one warm-up and five measured round trips (1,200 animation ticks, about 20 seconds). The recorded feed stays on the animation clock while a weekday 08:00 Helsinki wall clock drives rush-hour pedestrian density. The checks require real focus travel, the correct resolution, 60 FPS target, GPU timer coverage and bounded frame times and memory growth. They do not measure device temperature or battery drain.
+
+The previous release 6c5cde0 with the same focus telemetry and the candidate both covered 26.07 m on the throttled route. Neither recorded a gap above 25 ms.
+
+| Metric | Previous | Candidate |
+| --- | ---: | ---: |
+| Street simulation mean | 2.772 ms | 1.827 ms |
+| Feed mean | 0.641 ms | 0.355 ms |
+| Render submission mean | 2.423 ms | 2.797 ms |
+| Total frame CPU mean | 6.462 ms | 5.582 ms |
+| CPU p95 | 7.9 ms | 6.7 ms |
+| GPU p95 | 2.588 ms | 2.790 ms |
+| JS heap after collection | 19.89 MiB | 20.76 MiB |
+| Heap growth during motion | 0.32 MiB | 0.30 MiB |
+
+Preallocating the motion fields retains more memory per person. In separate development profiles with the evening population, sampled allocations attributed to updateCrowd fell from 99.7 to 33.5 MB and steer from 46.8 to 6.8 MB. Run `node sustained-profile.js --profile` for current CPU and allocation samples. Sampling adds overhead and the harness now fixes the crowd at rush hour. Treat single-run timing differences as estimates. The replay has no live batch arrivals. Live updates invalidate the moving fleet cache, so the feed saving depends on report frequency.

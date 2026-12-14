@@ -1423,8 +1423,10 @@ function frame(now) {
     dist *= clamp((0.85 * h) / w, 1, 1.85);
     targetDist = dist;
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
-  const idleLocal = targetRate <= 12 && dist < 2000 && !selected && !trips?.active && !startRide;
-  const feed = read(now, x, z, idleLocal ? dist : 0);
+  const localView = dist < 2000 && !regional && !selected && !trips?.active &&
+    !startRide && $("#finder").hidden;
+  const idleLocal = targetRate <= 12 && localView;
+  const feed = read(now, x, z, localView ? dist : 0, !idleLocal);
   const inRange=feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
@@ -1749,7 +1751,7 @@ function frame(now) {
   draw(activePath, v, inRange);
   if (trips?.active) trips.frame(now);
   monitor?.mark(9);
-  monitor?.finish(regional, dist);
+  monitor?.finish(regional, dist, x, z);
   if (now > 2700 && !regional) {
     const next = budget.sample(now, targetRate < 60);
     if (next !== quality && !navigating()) {

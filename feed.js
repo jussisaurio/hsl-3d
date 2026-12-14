@@ -12,7 +12,8 @@ import { alignTrain } from "./station.js";
 import { project, platforms, limits } from "./world.js";
 const live = new Map(),
   recorded = new Map();
-let last = -Infinity,
+let liveBatch = 0,
+  last = -Infinity,
   start,
   end,
   origin;
@@ -63,7 +64,10 @@ function subscribe() {
       let fresh = false;
       for (const row of data)
         if (append(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
-      if (fresh) last = performance.now();
+      if (fresh) {
+        liveBatch++;
+        last = performance.now();
+      }
       if (seconds > prune) {
         for (const [id, v] of live)
           if (seconds - v.points.at(-1).time > 120) live.delete(id);
@@ -147,14 +151,15 @@ export async function connect(crossing = false, rideId = null) {
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
 const vehicles = [], nearby = idleFleet();
-export function read(now, x, z, idleDistance=0) {
+export function read(now, x, z, localDistance=0, moving=false) {
   const online = now - last < 12000 && live.size > 2;
   const time = online
     ? Date.now() / 1000 - 3
     : start + 4 + (((now - origin) / 1000) % (end - start - 5));
   const streams=online?live:recorded;
-  const local=nearby.begin(streams,time,x,z,idleDistance);
-  if(!local) vehicles.length = 0;
+  const local = nearby.begin(streams, time, x, z, localDistance, moving, online ? liveBatch : 0);
+  if (!local) vehicles.length = 0;
+  let active = 0;
   for (const v of local || streams.values()) {
     const vehicle = sample(v, time, online, (v.pose ??= {}));
     if (!vehicle) continue;
@@ -185,12 +190,17 @@ export function read(now, x, z, idleDistance=0) {
           );
       v.lastTime = time;
     }
-    if(!local){
+    if (local) {
+      // A stream can expire during the cache window. Do not retain its
+      // previous pose in the draw list after sample() returns null.
+      nearby.poses[active++] = vehicle;
+    } else {
       vehicles.push(vehicle);
       nearby.add(v,vehicle);
     }
   }
-  return { online, time, vehicles, local: idleDistance ? nearby.poses : vehicles };
+  if (local) nearby.poses.length = active;
+  return { online, time, vehicles, local: localDistance ? nearby.poses : vehicles };
 }
 
 // Requested once per feed second, only for the open vehicle card.

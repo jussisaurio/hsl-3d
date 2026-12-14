@@ -23,6 +23,8 @@ const fields = [
   "targetFPS",
   "gesture",
   "dispatchAge",
+  "focusX",
+  "focusZ",
 ];
 const stride = fields.length;
 export function frameMonitor(renderer) {
@@ -147,7 +149,9 @@ export function frameMonitor(renderer) {
         gl.beginQuery(timer.TIME_ELAPSED_EXT, measuring.q);
       }
     },
-    finish(regional, distance) {
+    finish(regional, distance, x, z) {
+      ring[index + 21] = x;
+      ring[index + 22] = z;
       ring[index + 17] = distance;
       if (measuring) {
         gl.endQuery(timer.TIME_ELAPSED_EXT);

@@ -14,7 +14,7 @@ const phases = {
     ["bind", "bindTile(renderer, camera);"],
     ["render", "renderCity(renderer, scene, camera, quality,"],
     ["overlay", "draw(activePath, v, inRange);"],
-    ["end", "monitor?.finish(regional, dist);"],
+    ["end", "monitor?.finish(regional, dist, x, z);"],
   ],
   "streets.js": [
     ["irradiance", "if (!daylight.value) updateField("],

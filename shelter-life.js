@@ -1,3 +1,4 @@
+import { pedestrian } from "./pedestrian-state.js";
 import { attendance } from "./crowd-hours.js";
 // Fixed geometry in the same local axes as stops.js. Rebuild only with
 // the stop batches. Keep the chosen side independent of gait and camera.
@@ -31,7 +32,7 @@ export function placeShelters(rows, height) {
       : [0.121 + rand() * 0.687]) {
       const px = x + u * c - 0.174 * s,
         pz = z + u * s + 0.174 * c;
-      const person = {
+      const person = pedestrian({
         attendance: attendance(rank + index++),
         seated: true,
         locked: true,
@@ -50,12 +51,11 @@ export function placeShelters(rows, height) {
         y: height(x, z) + 0.074,
         dir: Math.PI - angle,
         phase: rand(),
-        angles: new Float32Array(6),
         size: 0.908 + rand() * 0.13,
         skin: Math.sqrt(rand()),
         hair: rand(),
         choice: rand(),
-      };
+      });
       seats.push(person);
     }
   }
@@ -77,7 +77,10 @@ export function sit(p) {
   for (let leg = 0; leg < 2; leg++) {
     const shin = leg ? -0.268 : 0.096;
     const hip = -Math.acos((pelvis - 0.078 - 0.411 * Math.cos(shin)) / 0.441);
-    p.angles.set([hip, shin - hip, -shin], leg * 3);
+    const i = leg * 3;
+    p.angles[i] = hip;
+    p.angles[i + 1] = shin - hip;
+    p.angles[i + 2] = -shin;
   }
 }
 export function skirtShelter(p) {

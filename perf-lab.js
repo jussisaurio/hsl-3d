@@ -145,8 +145,8 @@ try {
           q(11), q(11, 0.95), q(17),
           q(10),
           q(10, 0.95),
-          q(21),
-          q(22),
+          q(rows[0].length - 2),
+          q(rows[0].length - 1),
           ...Array.from(
             { length: 7 },
             (_, i) =>

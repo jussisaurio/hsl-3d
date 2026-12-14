@@ -1,3 +1,4 @@
+import { pedestrian } from "./pedestrian-state.js";
 import { attendance } from "./crowd-hours.js";
 import { CatmullRomCurve3, Vector3 } from "three";
 import { heightAt } from "./terrain.js";
@@ -68,7 +69,7 @@ const start = new Vector3(),
 export function commuters(coats) {
   return Array.from({ length: period / 12 }, (_, i) => {
     const index = (i * 7) % 18;
-    return {
+    return pedestrian({
       attendance: attendance(i),
       route: i % 2 ? long : short,
       offset: 12 * i + [0, -2, 1, 2, -1, 0][i % 6],
@@ -77,9 +78,8 @@ export function commuters(coats) {
       skin: 0.38 + 0.033 * index,
       hair: (0.37 + i * 0.618) % 1,
       coat: coats[(i * 5 + 7) % coats.length],
-      angles: new Float32Array(6),
       grip: new Float32Array(4),
-    };
+    });
   });
 }
 // Distance for a traveller accelerating out of the landing at belt speed.

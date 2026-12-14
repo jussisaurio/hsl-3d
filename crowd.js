@@ -1,3 +1,4 @@
+import { pedestrian } from "./pedestrian-state.js";
 import { withinDetail } from "./visibility.js";
 import { attendance, crowdLevel } from "./crowd-hours.js";
 import {walkingHeight} from "./island-spans.js";
@@ -494,10 +495,9 @@ export function prepareWalkers(entry, lanes) {
       yaw = Math.atan2(u - x, v - z);
     const n = Math.floor((length * density) / 24 + random());
     for (let j = 0; j < n; j++) {
-      people.push({
+      people.push(pedestrian({
         attendance: attendance(baseRank + people.length),
         market: i >= original,
-        angles: new Float32Array(6),
         x: x + entry.x * 1216,
         z: z + entry.y * 1216,
         dx: (u - x) / length,
@@ -513,14 +513,14 @@ export function prepareWalkers(entry, lanes) {
         skin: Math.sqrt(random()),
         hair: random(),
         coat: coat[Math.floor(random() * coat.length)],
-      });
+      }));
     }
   }
   if (central) {
     for (const p of people) if (!p.market) p.crosses = crossesStalls(p);
     for (const s of stalls) {
       if (random() < 0.18) continue;
-      people.push({
+      people.push(pedestrian({
         attendance: attendance(baseRank + people.length),
         market: true,
         seller: true,
@@ -541,15 +541,18 @@ export function prepareWalkers(entry, lanes) {
         raise: 0,
         yaw: s.yaw + (s.front < 0 ? Math.PI : 0),
         phase: random(),
-        angles: new Float32Array(6),
         size: 0.88 + random() * 0.17,
         skin: Math.sqrt(random()),
         hair: random(),
         coat: coat[Math.floor(random() * coat.length)],
-      });
+      }));
     }
   }
   return people;
+}
+// Return small integers even when distances are fractional.
+function byDistance(a, b) {
+  return a.distance < b.distance ? -1 : a.distance > b.distance ? 1 : 0;
 }
 const visible = [];
 const reflectedOnly = [];
@@ -632,7 +635,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = fal
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
     if (dist < 175 && visible.some(p => p.distance < 72 ** 2)) loadPortraits();
-    visible.sort((a, b) => a.distance - b.distance);
+    visible.sort(byDistance);
     if (visible.length > limit) {
       for (let j = limit; j < visible.length; j++) visible[j].time = undefined;
       visible.length = limit;
