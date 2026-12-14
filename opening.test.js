@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { loadImage } from "@napi-rs/canvas";
+import { readReplay, splitReplay } from "./replay-columns.js";
+import { sample } from "./timeline.js";
+import { openingPhoto } from "./mobile-assets.js";
+import { openingRegions, mapRegion, regionAxis } from "./opening-region.js";
+import { terrainMesh } from "./terrain-mesh.js";
+import { regionSteps } from "./terrain-grid.js";
+
+const rows = JSON.parse(readFileSync("public/replay.json"));
+const [head, tail] = splitReplay(rows).map((part) =>
+  gzipSync(JSON.stringify(part), { level: 9 }),
+);
+assert(head.length < 46000 && head.length + tail.length < 275000);
+const first = JSON.parse(gunzipSync(head));
+const collected = new Map(),
+  expected = new Map();
+const insert =
+  (map) =>
+  (...row) => {
+    if (!map.has(row[2])) map.set(row[2], []);
+    map.get(row[2]).push(row);
+  };
+for (const row of rows) insert(expected)(...row);
+readReplay(first.columns, insert(collected));
+assert.equal(first.start, rows[Math.floor(rows.length * 0.005)][0]);
+assert.equal(first.end, rows.at(-1)[0]);
+function stream(points) {
+  return {
+    mode: points[0][1],
+    id: points[0][2],
+    points: points.map(([time, , , line, to, x, z, angle, speed, delay]) => ({
+      time,
+      line,
+      to,
+      x,
+      z,
+      angle: angle || 0,
+      speed,
+      delay,
+    })),
+  };
+}
+let comparisons = 0;
+for (const [id, points] of expected) {
+  const original = stream(points);
+  const loaded = collected.has(id) && stream(collected.get(id));
+  for (let t = first.start + 4; t < first.cutoff - 1; t += 0.25) {
+    assert.deepEqual(
+      loaded ? sample(loaded, t, false) : null,
+      sample(original, t, false),
+    );
+    comparisons++;
+  }
+}
+readReplay(JSON.parse(gunzipSync(tail)), insert(collected));
+assert.deepEqual([...collected], [...expected]);
+console.log(
+  "Replay opening and total bytes",
+  head.length,
+  head.length + tail.length,
+  "exact samples",
+  comparisons,
+);
+let bytes = 0;
+for (const [key, axes] of Object.entries(openingRegions)) {
+  const source = readFileSync("public/region/" + key + ".webp");
+  const photo = await openingPhoto(key, source);
+  bytes += photo.length;
+  const image = await loadImage(photo);
+  const [x, z] = axes.map(regionAxis);
+  assert.deepEqual([image.width, image.height], [x.size, z.size]);
+  const geometry = terrainMesh(9728, regionSteps, true);
+  const original = geometry.attributes.uv.array.slice();
+  mapRegion(geometry, regionSteps, key);
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    for (const [axis, pos, u] of [
+      [x, geometry.attributes.position.getX(i), uv.getX(i)],
+      [z, geometry.attributes.position.getZ(i), 1 - uv.getY(i)],
+    ]) {
+      const px = (pos * 1024) / 9728;
+      const expected =
+        axis.edge === axis.split
+          ? Math.min(px, axis.edge) + Math.max(px - axis.split, 0) / 8
+          : Math.min(px, axis.split) / 8 + Math.max(px - axis.split, 0);
+      assert(Math.abs(u * axis.size - expected) < 0.0001);
+    }
+  }
+  mapRegion(geometry, regionSteps);
+  assert.deepEqual(uv.array, original);
+}
+assert(bytes < 55000);
+console.log("Opening ground bytes", bytes);

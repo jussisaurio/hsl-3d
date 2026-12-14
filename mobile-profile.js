@@ -62,6 +62,17 @@ try {
       if (text === "KAARTINKAUPUNKI") window.label = x;
       return fill.call(this, text, x, ...args);
     };
+    // Marker sprites have a 64 CSS pixel destination height. The overlay
+    // receives this call after installing the corresponding hit target.
+    const paint = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+      const result = paint.call(this,image,...args);
+      if (this.canvas.id==="overlay" && image.height===128 && args[3]===64) {
+        window.firstBadge = Math.round(performance.now());
+        CanvasRenderingContext2D.prototype.drawImage = paint;
+      }
+      return result;
+    };
     window.long = [];
     if (PerformanceObserver.supportedEntryTypes?.includes("longtask"))
       new PerformanceObserver((l) =>
@@ -160,6 +171,7 @@ try {
           Math.round(e.responseEnd),
           e.transferSize,
         ]),
+      firstBadge: window.firstBadge,
       sheets: performance.getEntriesByName("hsl-station").at(-1)?.detail,
       tasks: long.sort((a, b) => b[1] - a[1]).slice(0, 8),
       marks: performance
@@ -192,11 +204,13 @@ try {
         stats.tasks.every(([, ms]) => ms < 200),
         "Startup blocked the main thread for 200 ms",
       );
-      assert(first < (cold ? 2000 : 1000), "Slow first draw " + first);
+      assert(first < (cold ? 1500 : 1000), "Slow first draw " + first);
+      assert(stats.firstBadge < (cold ? 1500 : 1000), "Slow transit markers " + stats.firstBadge);
       assert(
         marks["hsl-skyline"] < (cold ? 2100 : 1100),
         "Slow opening skyline",
       );
+      assert(marks["hsl-crowd"] < (cold ? 2000 : 1300), "Slow opening vehicle and pedestrian models");
       assert(marks["hsl-station"] < (cold ? 5200 : 2400), "Slow station");
       assert(stats.status === "Replay");
       assert(
@@ -212,6 +226,11 @@ try {
           ...r,
         );
     for (const path of [
+      "/replay-start.pack",
+      "/opening/1165-592.webp",
+      "/opening/1166-592.webp",
+      "/region/1165-593.webp",
+      "/region/1166-593.webp",
       "/replay.pack",
       "/facades-small.webp",
       "/centre.bin",

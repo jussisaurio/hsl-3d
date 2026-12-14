@@ -1,7 +1,9 @@
+import {localHour} from "./helsinki-time.js";
+import {openingRegions} from "./opening-region.js";
 import { packTile } from "./pack-tile.js";
 import {packSurvey} from "./survey-codec.js";
-import {replayColumns} from "./replay-columns.js";
-import {centreTerrain, compactPhoto,cityStart} from "./mobile-assets.js";
+import {splitReplay} from "./replay-columns.js";
+import {centreTerrain, compactPhoto,cityStart,openingPhoto} from "./mobile-assets.js";
 import { build } from "vite";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -65,9 +67,14 @@ function add(path,bytes){
     output+=bytes.length;
   }
 }
+for(const key of Object.keys(openingRegions))
+  add("/opening/"+key+".webp",await openingPhoto(key,await readFile("public/region/"+key+".webp")));
 add("/skyline.bin",cityStart());
 add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));
-add("/replay.pack", gzipSync(JSON.stringify(replayColumns(JSON.parse(await readFile("public/replay.json")))), {level:9}));
+const [opening,remaining] = splitReplay(JSON.parse(await readFile("public/replay.json")));
+opening.hours = [opening.start,opening.end].map(t=>localHour(t*1000));
+add("/replay-start.pack",gzipSync(JSON.stringify(opening),{level:9}));
+add("/replay.pack",gzipSync(JSON.stringify(remaining),{level:9}));
 add("/centre.bin",centreTerrain(await readFile("public/terrain.bin")));
 for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
   add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
@@ -101,6 +108,8 @@ for (const [path, key] of Object.entries(files)) {
   if (!key.includes(hash(bytes))) throw Error("Stale digest " + path);
   await writeFile(out + "/" + key, bytes);
 }
+const shellWorker = (await readdir(out + "/assets")).find(f => f.startsWith("cabin.worker-") && f.endsWith(".js"));
+if (!shellWorker) throw Error("Missing cabin worker");
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
   const linked = html.replace(/href="(\/[^"]*)"/g,(match, path) => {
@@ -112,13 +121,21 @@ for (const page of ["index.html","credits.html"]) {
   const hints = [
     '<link rel="modulepreload" crossorigin href="'+base+index+'">',
     `<script>
-    globalThis.__hslBoot=new Map(${JSON.stringify(["/centre.bin","/skyline.bin","/region/1165-592.webp","/region/1166-592.webp"].map(path=>base+files[path]))}.map(url=>[url,
+    globalThis.__hslBoot=new Map(${JSON.stringify(["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"].map(path=>base+files[path]))}.map(url=>[url,
       fetch(url).then(async response=>{
         if(!response.ok)return;
-        if(url.endsWith(".webp"))return createImageBitmap(await response.blob(),{imageOrientation:"flipY",premultiplyAlpha:"none"});
-        return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+        if(url.endsWith(".webp")){
+          const image=await createImageBitmap(await response.blob(),{imageOrientation:"flipY",premultiplyAlpha:"none"});
+          const task=globalThis.__hslBoot.get(url);
+          if(task)task.image=image;
+          return image;
+        }
+        const decoded=new Response(response.body.pipeThrough(new DecompressionStream("gzip")));
+        return url.endsWith(".pack")?decoded.json():decoded.arrayBuffer();
       }).catch(()=>null)
     ]));
+    globalThis.__hslShell=new Worker(${JSON.stringify(base+"assets/"+shellWorker)},{type:"module"});
+    globalThis.__hslShell.onerror=()=>{globalThis.__hslShell=null};
     </script>`
   ];
   await writeFile(out + "/" + page, page === "index.html" ? linked.replace("</head>",hints.join("\n    ")+"\n  </head>") : linked);

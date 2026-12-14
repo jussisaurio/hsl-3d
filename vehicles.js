@@ -1205,7 +1205,9 @@ export function fleet(scene, renderer, card, receiveCrowd) {
   // low-detail shell until the full model is ready, including on cold pans.
   const shells = new Map();
   let preparing = true;
-  const worker = new Worker(new URL("./cabin.worker.js", import.meta.url), {type:"module"});
+  // Pages starts this fetch before the station survey fills the network queue.
+  const worker = globalThis.__hslShell ?? new Worker(new URL("./cabin.worker.js", import.meta.url), {type:"module"});
+  globalThis.__hslShell = null;
   worker.onmessage = ({ data: {mode, parts} }) => {
     if (mode === "pedestrians") {
       receiveCrowd(...parts.map(unpackVehicle));
@@ -1619,6 +1621,11 @@ export function fleet(scene, renderer, card, receiveCrowd) {
       if (a.hinges) uploadInstances(a.hinges, count);
       uploadInstances(mesh.instanceMatrix, count);
     }
+  };
+  // With the opening reports already in memory, prepare exterior batches
+  // before the scene compile so they are linked alongside the skyline.
+  drawFleet.prepareOpening = () => {
+    for (const mode of ["bus","tram","train"]) batch(mode,false);
   };
   drawFleet.warmCabins=()=>{
     prepareCabins();

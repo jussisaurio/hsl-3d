@@ -83,7 +83,7 @@ import {
   setDaylight,
 } from "./world.js";
 import { pickRide, offsetText, speedTrace } from "./ride.js";
-import { connect, read, modes, history } from "./feed.js";
+import { connect, read, modes, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 const colors = {
   bus: "#39adff",
@@ -1431,6 +1431,7 @@ function frame(now) {
   const feed = read(now, x, z, idleLocal ? dist : 0);
   const inRange=feed.local;
   vehicles = feed.vehicles;
+  if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
   online = feed.online;
   feedTime = feed.time;
   feedSecond = Math.floor(feedTime);
@@ -1795,6 +1796,7 @@ if (
 }
 loadTerrain().then(startMap);
 function startMap() {
+  if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     renderer.compileAsync(scene, camera).catch(() => {});

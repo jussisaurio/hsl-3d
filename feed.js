@@ -1,3 +1,5 @@
+import { seedHours } from "./helsinki-time.js";
+import { takeBoot } from "./boot-assets.js";
 import { primeHours } from "./prime-hours.js";
 import files from "./asset-index.js";
 import { readReplay } from "./replay-columns.js";
@@ -81,21 +83,51 @@ function subscribe() {
   window.addEventListener("pageshow", start);
   start();
 }
+export function hasReports() {
+  return recorded.size>0 || live.size>2;
+}
 export async function connect(crossing = false, rideId = null) {
   if (!crossing && !rideId) subscribe();
   const primeReplay = primeHours();
-  const packed = !crossing && files?.["/replay.pack"];
-  const rows = await (
-    await fetch(crossing ? "/crossing.json" : packed ? "/replay.pack" : "/replay.json")
-  ).json();
-  if (packed) {
-    const times = readReplay(rows, append.bind(null, recorded));
-    start = times[Math.floor(times.length * 0.005)];
-    end = times.at(-1);
+  if (!crossing && files?.["/replay-start.pack"]) {
+    const load = async path => {
+      const response = await fetch(path);
+      if (!response.ok) throw Error(path+" HTTP "+response.status);
+      return response.json();
+    };
+    const path = "/replay-start.pack";
+    const opening = takeBoot(path) ?? load(path);
+    const pending = load("/replay.pack").then(columns=>({columns}),error=>({error}));
+    const first = await opening ?? await load(path);
+    seedHours(first.hours);
+    const add = append.bind(null, recorded);
+    primeReplay?.(first.start,first.end);
+    // Deep links seek beyond the first window. Don't publish the fleet
+    // until their requested departure is available.
+    if (!rideId) {
+      readReplay(first.columns,add);
+      start = first.start;
+      end = first.cutoff;
+      origin = performance.now();
+    }
+    const tail = await pending;
+    if (tail.error) throw tail.error;
+    if (rideId) readReplay(first.columns,add);
+    readReplay(tail.columns,add);
+    if (!rideId) {
+      // Preserve the clock if a slow fetch already looped the short replay.
+      const period = 1000*(end-start-5);
+      origin += Math.floor((performance.now()-origin)/period)*period;
+      end = first.end;
+      return;
+    }
+    end = first.end;
   } else {
+    const rows = await (await fetch(crossing ? "/crossing.json" : "/replay.json")).json();
     rows.forEach((row) => append(recorded, ...row));
     start = rows[Math.floor(rows.length * 0.005)][0];
     end = rows.at(-1)[0];
+    primeReplay?.(start,end);
   }
   // Keep the surrounding fleet on the original timeline for side views.
   if (rideId) {
@@ -110,7 +142,6 @@ export async function connect(crossing = false, rideId = null) {
     start = points.find((p) => p.time >= from).time;
     end = points.at(-1).time;
   }
-  primeReplay?.(start,end);
   origin = performance.now();
 }
 // Render state belongs to each stream. Search handlers retain the vehicle

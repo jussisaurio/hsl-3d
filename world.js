@@ -1,3 +1,4 @@
+import { mapRegion } from "./opening-region.js";
 import { stageDraw } from "./stage-draw.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { clipRelief, clipGround } from "./relief-view.js";
@@ -1135,17 +1136,35 @@ function backdrop(x, z, dist) {
         const controller = new AbortController();
         const { signal } = controller;
         const path="/region/"+key+".webp";
-        const boot=takeBoot(path);
-        const photo=boot?boot.then(image=>image||decodeTexture(path,signal)):decodeTexture(path,signal);
-        photo.then(async image => {
-          if(!boot) await uploadSlot();
+        const {geo, trim} = regionalRelief(dx,dz);
+        const preview=takeBoot("/opening/"+key+".webp");
+        const boot=preview ?? takeBoot(path);
+        function install(image,small) {
           if (signal.aborted) return image.close();
-          map.image = image;
-          map.needsUpdate = true;
-        }).catch(error => {
+          if (map.image) {
+            map.dispose();
+            map.image.close();
+            mapRegion(geo,regionSteps);
+          }
+          if (small) mapRegion(geo,regionSteps,key);
+          map.image=image;
+          map.needsUpdate=true;
+        }
+        // Already decoded boot images must be bound synchronously. A
+        // promise continuation here would leave a blank first frame.
+        async function streamRegion() {
+          const image=boot?.image ?? (boot && await boot);
+          if(image) {
+            install(image,!!preview);
+            if(!preview || signal.aborted) return;
+          }
+          const full=await decodeTexture(path,signal);
+          await uploadSlot();
+          install(full,false);
+        }
+        streamRegion().catch(error => {
           if (!signal.aborted) console.warn("Regional photo unavailable", key, error);
         });
-        const {geo, trim} = regionalRelief(dx,dz);
         const ground = new T.Mesh(
           geo,
           new T.ShaderMaterial({

@@ -1,3 +1,4 @@
+import { openingRegions, regionAxis } from "./opening-region.js";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { columns, unpack } from "./terrain-grid.js";
@@ -130,4 +131,18 @@ export function cityStart() {
     );
   }
   return gzipSync(Buffer.concat(parts), { level: 9 });
+}
+
+export async function openingPhoto(key, bytes) {
+  const image = await loadImage(bytes);
+  if (image.width !== 1024 || image.height !== 1024) throw Error("Unexpected backdrop size");
+  const [x,z] = openingRegions[key].map(regionAxis);
+  const canvas = createCanvas(x.size,z.size);
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  const slices = ({size,split,edge}) => [[0,split,0,edge],[split,1024-split,edge,size-edge]];
+  for(const [u,w,a,b] of slices(x))
+    for(const [v,h,c,d] of slices(z))
+      ctx.drawImage(image,u,v,w,h,a,c,b,d);
+  return canvas.encode("webp",87);
 }

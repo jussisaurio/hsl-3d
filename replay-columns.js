@@ -49,3 +49,25 @@ export function readReplay(
   }
   return times;
 }
+
+// Start the replay with a short time window. Keep one following report for
+// each vehicle to interpolate sparse services exactly through the cutoff.
+// First appearances and the order within each vehicle remain unchanged.
+export function splitReplay(rows) {
+  const start = rows[Math.floor(rows.length * 0.005)][0];
+  const cutoff = start + 12;
+  const seen = new Set(),
+    opening = [],
+    remaining = [];
+  for (const row of rows) {
+    if (row[0] <= cutoff) {
+      seen.add(row[2]);
+      opening.push(row);
+    } else if (seen.delete(row[2])) opening.push(row);
+    else remaining.push(row);
+  }
+  return [
+    { start, cutoff, end: rows.at(-1)[0], columns: replayColumns(opening) },
+    replayColumns(remaining),
+  ];
+}
