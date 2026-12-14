@@ -147,7 +147,7 @@ export function read(now, x, z, idleDistance=0) {
       nearby.add(v,vehicle);
     }
   }
-  return { online, time, vehicles };
+  return { online, time, vehicles, local: idleDistance ? nearby.poses : vehicles };
 }
 
 // Requested once per feed second, only for the open vehicle card.

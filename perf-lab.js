@@ -38,8 +38,8 @@ const plugin = {
           '    if(window.cut!=="city") renderCity(renderer, scene, camera, window.cut==="post"?0:quality);',
         )
         .replace(
-          "  draw(activePath, v);",
-          '  if(window.cut!=="overlay") draw(activePath, v); window.work = [counts.draws,Math.round(counts.tri/1000)];',
+          "  draw(activePath, v, inRange);",
+          '  if(window.cut!=="overlay") draw(activePath, v, inRange); window.work = [counts.draws,Math.round(counts.tri/1000)];',
         );
     if (id.endsWith("/frame-monitor.js"))
       return src.replace(

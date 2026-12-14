@@ -18,7 +18,7 @@ const server = profile
             const marks = [
               "const feed = read(now,",
               "let v = vehicles.find((a) => a.id === selected);",
-              "if (rideFrame !== 1 && now - lastTiles > 180)",
+              "if (rideFrame !== 1 && now - lastTiles > tileInterval)",
               "const bearing = cab",
               "updateStops(street.x, street.z, street.range);",
               "const pedestrians = updateCrowd(street.x",
@@ -27,7 +27,7 @@ const server = profile
               "if (!regional) updateSun",
               "models.instruments(",
               "renderCity(renderer",
-              "draw(activePath, v);",
+              "draw(activePath, v, inRange);",
               "if (now > 2700",
             ];
             const start = src.indexOf("function frame(now) {");

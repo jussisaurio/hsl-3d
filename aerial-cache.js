@@ -1,8 +1,8 @@
 import * as T from "three";
 import { daylight } from "./lighting.js";
 
-// Only terrain tile subtrees belong here. Transit, traffic, HUD, landmarks,
-// lights and sky are rendered normally and tested against the saved depth.
+// Terrain and fixed city scenery share the cache. Transit, traffic, HUD
+// and sky are rendered normally and tested against the saved depth.
 class TerrainLayer extends T.Group {
   updateMatrixWorld(force) {
     // The hidden phase restores a previously rendered image. None of the

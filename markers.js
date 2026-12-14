@@ -1,4 +1,4 @@
-// Reuse the blurred artwork. Keep label text and hit testing in CSS pixels
+// Draw artwork and text at double density. Keep hit testing in CSS pixels
 // so fractional panning and different device scales remain sharp.
 export function markerArt() {
   const cache = new Map();
@@ -11,7 +11,7 @@ export function markerArt() {
       const ctx = image.getContext("2d");
       ctx.setTransform(2, 0, 0, 2, image.width / 2, height);
       paint(ctx);
-      if (cache.size >= 128) cache.clear();
+      if (cache.size >= 80) cache.delete(cache.keys().next().value);
       cache.set(key, image);
     }
     return image;
@@ -43,9 +43,9 @@ export function markerArt() {
       });
       ctx.drawImage(image, x - 21, y - 21, 42, 42);
     },
-    badge(ctx, x, y, radius, color, selected, regional) {
+    badge(ctx, x, y, radius, color, selected, regional, line) {
       const key =
-        color + (selected ? "s" : "n") + (regional ? "r" : "l") + radius;
+        color + (selected ? "s" : "n") + (regional ? "r" : "l") + line;
       const image = sprite(key, 2 * radius + 36, 64, (c) => {
         c.shadowColor = "#030819";
         c.shadowBlur = regional ? 4 : 12;
@@ -58,6 +58,11 @@ export function markerArt() {
         c.strokeStyle = selected ? "white" : color;
         c.lineWidth = 1.6;
         c.stroke();
+        c.fillStyle = selected ? "#071221" : "white";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.font = "bold 14px Arial";
+        c.fillText(line, 0, 1);
       });
       ctx.drawImage(image, x - image.width / 4, y - 32, image.width / 2, 64);
     },

@@ -2,13 +2,14 @@
 // the same 3D horizon as fleet(), plus one camera radius and 300 m guard.
 // Ferries have their own distant horizon and always stay in the set.
 export function idleFleet() {
-  const local = [];
+  const local = [], poses = [];
   let previous,
     until = -Infinity,
     cx,
     cz,
     range;
   return {
+    poses,
     begin(streams, time, x, z, distance) {
       if (
         distance &&
@@ -24,7 +25,7 @@ export function idleFleet() {
       cx = x;
       cz = z;
       range = distance;
-      local.length = 0;
+      poses.length = local.length = 0;
       until = time + 0.5;
       return null;
     },
@@ -34,8 +35,10 @@ export function idleFleet() {
       if (
         vehicle.mode === "ferry" ||
         (vehicle.x - cx) ** 2 + (vehicle.z - cz) ** 2 <= radius * radius
-      )
+      ) {
         local.push(stream);
+        poses.push(vehicle);
+      }
     },
   };
 }

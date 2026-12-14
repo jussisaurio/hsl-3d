@@ -1,3 +1,4 @@
+import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
 import { markerArt, placeOffset, markerOverlap } from "./markers.js";
 import { warmPhotos } from "./pages-client.js";
@@ -118,9 +119,9 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(45, 1, 1, 90000);
 scene.background = new T.Color("#314b70");
 
-streetLights(scene);
+streetLights(terrainLayer);
 const drawRoute = installRoute(scene);
-installStops(scene);
+installStops(terrainLayer);
 installCrowd(scene);
 const updateTraffic = roadTraffic(scene, skyline);
 const updateSignals = signals(scene, heightAt);
@@ -1243,7 +1244,7 @@ function addHit(list, x,y,w,id,h) {
   box.x=x;box.y=y;box.w=w;box.h=h;box.id=id;
   list.push(box);
 }
-function draw(activePath, vehicle) {
+function draw(activePath, vehicle, inRange) {
   if (chasing || trips?.quiet || flight !== null || paused !== null) {
     if (!overlayEmpty) {
       ctx.clearRect(0, 0, w, h);
@@ -1266,7 +1267,7 @@ function draw(activePath, vehicle) {
     ctx.shadowBlur = regional ? 0 : 5;
     for (let [n, a, b] of regional ? cities : districts) {
       let p = screen(a, b, 35);
-      if (p.visible) {
+      if (p.visible && p.x >= -130 && p.x < w+130 && p.y >= -60 && p.y < h+60) {
         if (!regional) ctx.fillText(n, p.x, p.y);
         places.push({ ...p, name: n });
       }
@@ -1288,7 +1289,7 @@ function draw(activePath, vehicle) {
   const labelRadius = Math.max(130, dist * 1.35);
   const radiusSquared = labelRadius ** 2;
   const dotOpacity = T.MathUtils.smoothstep(dist, 215, 285);
-  for (let v of vehicles) {
+  for (let v of inRange) {
     if (filter && v.mode !== filter) continue;
     // Foreshortened streets used to collect hundreds of pins on the skyline.
     const gap2 = (v.x - x) ** 2 + (v.z - z) ** 2;
@@ -1395,9 +1396,7 @@ function draw(activePath, vehicle) {
     ctx.moveTo(x, y);
     ctx.lineTo(x, v.mode === "metro" ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity));
     ctx.stroke();
-    artwork.badge(ctx, x, y, r, c, active, regional);
-    ctx.fillStyle = active ? "#071221" : "white";
-    ctx.fillText(v.line, x, y + 1);
+    artwork.badge(ctx, x, y, r, c, active, regional, v.line);
   }
   ctx.globalAlpha = 1;
   pins.push(...dots);
@@ -1433,6 +1432,7 @@ function frame(now) {
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   const idleLocal = targetRate <= 12 && dist < 2000 && !selected && !trips?.active && !startRide;
   const feed = read(now, x, z, idleLocal ? dist : 0);
+  const inRange=feed.local;
   vehicles = feed.vehicles;
   online = feed.online;
   feedTime = feed.time;
@@ -1666,7 +1666,10 @@ function frame(now) {
   }
   camera.updateMatrixWorld();
   monitor?.mark(4);
-  if (rideFrame !== 1 && now - lastTiles > 180) {
+  // Keep the worker pump responsive during initial streaming. A settled
+  // aerial camera only needs to check asynchronous upgrades periodically.
+  const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
+  if (rideFrame !== 1 && now - lastTiles > tileInterval) {
     detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer);
     lastTiles = now;
   }
@@ -1702,7 +1705,7 @@ function frame(now) {
       ? roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       : null;
     const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, visibleRoad);
-    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, vehicles, camera.position, pedestrians, visibleRoad);
+    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, visibleRoad);
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars);
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height);
@@ -1721,7 +1724,7 @@ function frame(now) {
     !!windscreen,
   );
   models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25);
-  models(vehicles, filter, v, x, z, dist, seated, camera, regional, chasing);
+  models(inRange, filter, v, x, z, dist, seated, camera, regional, chasing);
   drawRoute(
     !chasing && activePath && useRibbon(v) ? activePath : null,
     v && colors[v.mode],
@@ -1732,7 +1735,7 @@ function frame(now) {
   if (rideFrame && ++rideFrame > 2) rideFrame = 0;
   monitor?.mark(7);
   if (!regional) {
-    updateWakes(vehicles, filter, x, z);
+    updateWakes(inRange, filter, x, z);
     updateGulls(camera, now * 0.001);
     updateReflection(
       renderer,
@@ -1748,7 +1751,7 @@ function frame(now) {
     renderCity(renderer, scene, camera, quality, parked ? now : 0);
   }
   monitor?.mark(8);
-  draw(activePath, v);
+  draw(activePath, v, inRange);
   if (trips?.active) trips.frame(now);
   monitor?.mark(9);
   monitor?.finish(regional, dist);
@@ -1797,9 +1800,9 @@ loadTerrain().then(() => {
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     renderer.compileAsync(scene, camera).catch(() => {});
   window.requestIdleCallback?.(() => { if (!document.hidden && !navigating()) models.warmCabins(); });
-  landmarks(scene);
-  harbor(scene);
-  bazaar = market(scene);
-  scene.add(memorial());
+  landmarks(terrainLayer);
+  harbor(terrainLayer);
+  bazaar = market(terrainLayer);
+  terrainLayer.add(memorial());
   requestAnimationFrame(frame);
 });
