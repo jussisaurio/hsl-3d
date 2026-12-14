@@ -15,7 +15,7 @@ import {
   pavingGLSL,
   forecourtGLSL,
 } from "./paving.js";
-import { deferDetail, uploadSlot } from "./uploads.js";
+import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile } from "./tram.js";
 import { mountRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
@@ -893,6 +893,10 @@ function pump() {
         failures.get(entry.key) > performance.now()
       )
         continue;
+      // A reversal often drops the horizon before the worker can finish.
+      // Keep visible resident tiles and complete foreground requests, but
+      // don't start speculative distant city builds until scale settles.
+      if (entry.range > 1800 && settlingZoom()) continue;
       entry.grid = sampleTile(entry.x, entry.y, heightAt);
       worker.entry = entry;
       worker.postMessage(entry);

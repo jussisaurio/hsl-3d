@@ -1,3 +1,4 @@
+import { measure, checkBudget } from "./perf-budget.js";
 import { chromium } from "playwright";
 import { createServer, preview } from "vite";
 import assert from "node:assert/strict";
@@ -160,7 +161,8 @@ try {
     return [usedSize, backingStorageSize].map((n) => Math.round(n / 1048576));
   };
   await cdp("HeapProfiler.collectGarbage");
-  console.log("heap start MB", await heap());
+  const heapStart = await heap();
+  console.log("heap start MB", heapStart);
   if (profile) {
     await cdp("Profiler.enable");
     await cdp("Profiler.start");
@@ -229,12 +231,14 @@ try {
     rows: window.records,
     uploads: window.uploads,
   }));
+  let csv;
   if (flags.includes("--monitor")) {
     const pending = page.waitForEvent("download");
     await page.click("#frame-monitor");
     const file = "/tmp/trackpad-monitor.csv";
     await (await pending).saveAs(file);
-    const [header, ...lines] = readFileSync(file, "utf8").trim().split("\n");
+    csv = readFileSync(file, "utf8");
+    const [header, ...lines] = csv.trim().split("\n");
     const columns = header.split(",");
     const distance = columns.indexOf("distance");
     assert.ok(distance > 0);
@@ -283,6 +287,7 @@ try {
           phase + " reversed",
         );
       }
+      if (flags.includes("--gate")) assert.equal(held, 0, phase+" stalled during pinch");
       console.log(phase, "distance", start, end, "held frames", held);
     }
   }
@@ -376,7 +381,8 @@ try {
   }
   await page.waitForTimeout(2200);
   await cdp("HeapProfiler.collectGarbage");
-  console.log("heap end MB", await heap());
+  const heapEnd = await heap();
+  console.log("heap end MB", heapEnd);
   const groups = {};
   for (const [path, [bytes]] of assets) {
     const k = path
@@ -396,9 +402,16 @@ try {
     "/tmp/trackpad-" +
       (flags.find((s) => !s.startsWith("--")) || "run") +
       ".json",
-    JSON.stringify({ rows, uploads, assets: [...assets], errors, stages }),
+    JSON.stringify({ rows, uploads, assets: [...assets], errors, stages, heapStart, heapEnd }),
   );
   assert.deepEqual(errors, []);
+  if (flags.includes("--gate")) {
+    const preset = slow ? "throttled" : "desktop";
+    writeFileSync("/tmp/trackpad-"+preset+".csv", csv);
+    const metrics = measure({rows,assets,errors,heapStart,heapEnd},csv);
+    console.log("performance",preset,JSON.stringify(metrics));
+    checkBudget(metrics,preset);
+  }
 } finally {
   await browser.close();
   if (profile) await server.close();

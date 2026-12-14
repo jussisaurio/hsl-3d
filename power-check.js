@@ -29,17 +29,15 @@ try {
     const active = await page.evaluate(() => performance.now());
     await page.evaluate(async () => {
       for (let i = 0; i < 100; i++) {
-        document
-          .querySelector("#overlay")
-          .dispatchEvent(
-            new WheelEvent("wheel", {
-              deltaX: i < 50 ? 4 : -4,
-              clientX: 720,
-              clientY: 450,
-              cancelable: true,
-              bubbles: true,
-            }),
-          );
+        document.querySelector("#overlay").dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaX: i < 50 ? 4 : -4,
+            clientX: 720,
+            clientY: 450,
+            cancelable: true,
+            bubbles: true,
+          }),
+        );
         await new Promise(requestAnimationFrame);
       }
     });
@@ -60,11 +58,15 @@ try {
       const sample = rows.filter((r) => r[0] >= from && r[0] < to);
       const median = (i) => {
         const values = sample.map((r) => r[i]).filter(Number.isFinite);
-        return values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? "n/a";
+        return (
+          values.sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? "n/a"
+        );
       };
       const perSecond = (i) =>
         sample.every((r) => Number.isFinite(r[i]))
-          ? Math.round((sample.reduce((s, r) => s + r[i], 0) * 1000) / (to - from))
+          ? Math.round(
+              (sample.reduce((s, r) => s + r[i], 0) * 1000) / (to - from),
+            )
           : "n/a";
       assert(sample.length, `Missing ${phase} samples`);
       const rate = Math.round((sample.length * 1000) / (to - from));
@@ -85,6 +87,31 @@ try {
         "first frame",
         Math.round(sample[0]?.[0] - from),
       );
+      if (process.argv.includes("--gate")) {
+        const compact = mode === "compact";
+        const age = sample[0][0] - from;
+        assert(
+          sample.at(-1)[15] >= (compact ? 1131 : 1766),
+          "Resolution regression",
+        );
+        if (phase === "startup")
+          assert(age < 650, "First frame exceeded 650 ms");
+        if (phase === "idle") {
+          const expected = compact ? 10 : 12;
+          assert(Math.abs(rate - expected) <= 1, "Unexpected idle cadence");
+          assert(
+            perSecond(10) <= 42 && perSecond(11) <= (compact ? 38 : 82),
+            "Idle CPU/GPU budget exceeded or unavailable",
+          );
+        }
+        if (phase === "pan") {
+          assert(rate >= 58 && age < 42, "Delayed wake or missed pan frames");
+          assert(
+            median(10) <= 2 && median(11) <= (compact ? 3 : 5.7),
+            "Pan CPU/GPU budget exceeded or unavailable",
+          );
+        }
+      }
       if (!baseline && phase === "idle") assert(rate <= 18);
       if (!baseline && phase === "pan") assert(sample[0][0] - from < 100);
     }

@@ -1,0 +1,26 @@
+# Performance checks
+
+Run `npm run perf:gate` with desktop Chrome on the reference Mac, hardware acceleration enabled, a quiet machine and a 60 Hz browser animation clock. Allow about two minutes. This builds the production app, checks the budget assertions themselves, drives two off-centre trackpad runs and measures wake-up, idle and sustained panning. A nonzero exit means the run failed. A missing GPU timer, browser error, incomplete trace, frozen pinch or lower resolution fails the run. The script does not reset thresholds automatically. Diagnose the trace before changing a limit.
+
+Use the same display and power settings for comparisons. The throttled preset reports four hardware threads and slows JavaScript 4× on the same GPU. It does not emulate another GPU or measure heat or fan noise. Each browser context starts cold. The tests block the live HSL socket and use the bundled recording. They exercise the regional map, which can still contact OpenFreeMap. The city lighting is fixed during the gestures. Crowd density varies with Helsinki time.
+
+## What fails the run
+
+- The gesture driver sends 13 bursts of 90 wheel events each, with a pause after each burst. It crosses the 3D boundary four times. Each burst needs 78 submitted frames or more, a 60 FPS target, continued motion through pinches and an adequate number of input samples. Frame gaps come from actual submissions matched to the animation clock. The initial idle interval is excluded.
+- [Gesture budgets](perf-budget.js) include maximum frame gap, number of gaps above 25 ms, worst burst p95 input age, p95 time from event handler to submission, p95 and p99 CPU, median and p95 GPU, minimum pixel width, peak texture and geometry counts, retained heap and backing storage after forced GC, total requested bytes and repeated bytes. The browser's event timestamp includes time spent waiting for delivery. Neither metric includes display scanout.
+- [Idle budgets](power-check.js) cover the first rendered frame, idle cadence and CPU/GPU milliseconds per second, plus first-frame latency and throughput on wake. The idle test uses a 1440 × 900 viewport at 1.5×. The gesture test uses 1512 × 945 at 2×.
+- The GPU timer covers the WebGL city context. It excludes the separate MapLibre context, compositor and Canvas overlay. Heap counters exclude GPU allocations. Requested bytes use response Content-Length and can include cache hits or omit responses without a length. They are a reproducible proxy for asset demand on Vite preview, not a network bill.
+
+For a failed run inspect `/tmp/trackpad-desktop.json` and `/tmp/trackpad-desktop.csv` (or `throttled`). Run `node trackpad-profile.js --stress --deep --monitor --inspect --slow debug` after a build for slow uploads and shader events. See [the original protocol](TRACKPAD.md) for the history.
+
+## Finding an expensive pass
+
+Run `node perf-lab.js` to build a temporary instrumented production app. Use `VIEWS=home,street node perf-lab.js --short` for full-scene timing only. Add `--compact` for the smaller renderer. The full lab repeats its omissions in reverse order to reduce drift. The renderer hook adds CPU cost, so use the production gate to confirm a change. Individual omissions alter occlusion and overlap. Their effects cannot be added.
+
+The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with postprocessing bypassed, 3.69 ms with contact shading disabled and 2.31 ms without materials that use the façade atlas. At the station the corresponding times were 4.00, 3.21, 4.07 and 3.82 ms. Removing instanced draws there took the result to 3.14 ms. These are diagnostic experiments. Production keeps the artwork and lighting.
+
+## Repeated zoom experiment
+
+The initial 13-burst trace requested 77.55 MB including 28.47 MB of repeat responses. A short hold on existing nearby photos and roof pages brought demand to 66.18 MB. Keeping all in-flight city builds inside the eviction radius reached 52.88 MB but raised retained backing storage from 171 to 208 MiB, so that variant was discarded. Deferring the start of distant tile builds during brief scale reversals brought demand to 47.26 MB including 1.03 MB of repeats and returned backing storage to 171 MiB. The hold expires after 2.8 seconds. Foreground builds continue and long gestures can still stream.
+
+The fleet transfer test re-expands indexed triangles and checks the original attributes bit for bit. All tiers together use 12.14 MB of geometry instead of 24.00 MB. The tree test counts submitted vertices at eight positions, from 988,384 to 253,654. Those are local resource reductions. Home panning remained at 60 FPS and GPU demand fluctuated across runs. Rebuild the 683 KB façade texture with `node bake-facades.js` from the 3.21 MB original. The window mask is extracted in a short-lived worker where supported.

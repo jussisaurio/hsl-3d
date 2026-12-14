@@ -74,7 +74,7 @@ try {
   delete global.requestAnimationFrame;
 }
 
-const { zoomWork, zooming } = await import("./uploads.js");
+const { zoomWork, zooming, retainZoom, settlingZoom } = await import("./uploads.js");
 zoomWork(2000);
 assert.equal(deferDetail(2001), true);
 assert.equal(zooming(2101), false);
@@ -82,3 +82,13 @@ for (let t = 2500; t <= 3300; t += 50) zoomWork(t);
 assert.equal(zooming(3301), false);
 zoomWork(3500);
 assert.equal(zooming(3501), true);
+
+assert.equal(settlingZoom(4119), true);
+assert.equal(settlingZoom(4120), false);
+assert.equal(retainZoom(6299), true);
+gestureWork(6300);
+assert.equal(retainZoom(6300), false);
+for (let t = 7000; t <= 8600; t += 50) zoomWork(t);
+assert.equal(settlingZoom(8600), false);
+zoomWork(9000);
+assert.equal(settlingZoom(9000), true);

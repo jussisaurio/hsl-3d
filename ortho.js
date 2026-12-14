@@ -1,6 +1,6 @@
 import { assetFetch as fetch } from "./asset-url.js";
 import { decodeMap } from "./decode-map.js";
-import { uploadSlot } from "./uploads.js";
+import { retainZoom, uploadSlot } from "./uploads.js";
 import * as T from "three";
 
 // City of Helsinki 2025 orthophotos. The alpha mask removes captured traffic
@@ -68,6 +68,7 @@ export function updateOrtho(s, x, z, distance, renderer) {
   }
   if (s.compact) width = Math.min(width, 2048);
   if (!current) width = Math.min(width, 1024);
+  if (current > width && distance >= 610 && gap < 340 && retainZoom()) return;
   if (current === width || (width < 1024 && current === 1024 && radius < 1900))
     return;
   const ctl = (s.orthoFetch = new AbortController());

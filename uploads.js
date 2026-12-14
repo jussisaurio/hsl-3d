@@ -49,3 +49,13 @@ export function zoomWork(now) {
 export function zooming(now = performance.now()) {
   return now - zoomLast < 100 && now - zoomStart < 720;
 }
+
+// A pinch often reverses before a full-resolution upload could finish.
+// Keep only existing detail near the same target during that interval.
+// Ordinary panning, regional eviction and tile disposal still take priority.
+export function retainZoom(now = performance.now()) {
+  return now - zoomLast < 2800;
+}
+export function settlingZoom(now = performance.now()) {
+  return now - zoomLast < 620 && now - zoomStart < 1450;
+}

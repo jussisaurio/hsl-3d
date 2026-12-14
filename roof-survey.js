@@ -3,7 +3,7 @@ import { compactDevice } from "./device.js";
 import * as T from "three";
 import pages from "./roof-pages.json" with { type: "json" };
 import { decodeMap } from "./decode-map.js";
-import { uploadSlot } from "./uploads.js";
+import { retainZoom, uploadSlot } from "./uploads.js";
 import { waveTime } from "./look.js";
 
 const span = 304;
@@ -130,6 +130,7 @@ async function request(slot, key, compact) {
 export function updateRoofSurvey(camera, distance) {
   const compact =
     compactDevice();
+  if (distance > 740 && retainZoom()) return;
   const wanted = rankRoofs(
     camera,
     distance,

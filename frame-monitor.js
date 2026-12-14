@@ -22,6 +22,7 @@ const fields = [
   "distance",
   "targetFPS",
   "gesture",
+  "dispatchAge",
 ];
 const stride = fields.length;
 export function frameMonitor(renderer) {
@@ -38,7 +39,7 @@ export function frameMonitor(renderer) {
   button.style.cssText =
     "position:absolute;bottom:40px;left:12px;z-index:3;font:11px monospace;height:32px;max-width:90%;color:white";
   document.querySelector("#viewport").append(button);
-  let first = 0,
+  let received = 0, first = 0,
     kind = 0,
     lastEvent = -Infinity,
     n = 0,
@@ -55,6 +56,7 @@ export function frameMonitor(renderer) {
       !e.type.startsWith("gesture")
     )
       return;
+    if (!first) received = performance.now();
     first ||= e.timeStamp;
     lastEvent = e.timeStamp;
     kind =
@@ -87,7 +89,7 @@ export function frameMonitor(renderer) {
       const values = Array.from(ring.subarray(k, k + stride), (v) =>
         Number.isFinite(v) ? +v.toFixed(3) : "",
       );
-      values[stride - 1] = gestures[values[stride - 1]];
+      values[19] = gestures[values[19]];
       lines.push(values.join(","));
     }
     return lines.join("\n");
@@ -148,6 +150,7 @@ export function frameMonitor(renderer) {
         measuring = null;
       }
       const end = performance.now();
+      ring[index + 20] = first ? end - received : NaN;
       ring[index + 2] = first ? end - first : NaN;
       first = 0;
       ring[index + 10] = end - start;

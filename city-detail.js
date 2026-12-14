@@ -8,7 +8,7 @@ import { updateWindows } from "./rooms.js";
 import { frontage, decodeSections } from "./sightlines.js";
 import { updateWalls, forgetWalls } from "./native-walls.js";
 import { decodeMap } from "./decode-map.js";
-import { uploadSlot } from "./uploads.js";
+import { retainZoom, uploadSlot } from "./uploads.js";
 import { invalidateSun } from "./sunlight.js";
 import * as T from "three";
 
@@ -191,6 +191,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum) {
     Math.max(-dx, dx - 1216, 0),
     Math.max(-dz, dz - 1216, 0),
   );
+  if (distance > extent + 100 && margin < 340 && retainZoom()) return;
   if (distance > extent + 100 || margin > 190) {
     disposeCityDetail(entry);
     return;

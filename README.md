@@ -4,6 +4,10 @@
 
 Explore Helsinki by following live buses, trams, trains and ferries through a 3D reconstruction of the city. This independent visualization combines HSL vehicle reports with municipal building models, orthophotos, elevation data and OpenStreetMap. People and cars are simulated. See the [credits](public/credits.html) for third-party licenses and attribution.
 
+## Performance
+
+Run `npm run perf:gate` before publishing. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.
+
 ## Development and deployment
 
 Use Node 22.12+ and a browser with WebGL 2. Run `npm ci` and `npm run dev` for local development. Run `npm run build` and serve `dist/` at the site root for a static deployment. The runtime needs no API key. A live connection requires access to `wss://mqtt.hsl.fi/`.

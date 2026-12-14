@@ -13,7 +13,7 @@ import { frontage } from "./pohjoisesplanadi.js";
 import { palaceFacade } from "./palace.js";
 import { decodeMap } from "./decode-map.js";
 import { kaivokatu } from "./roofs.js";
-import { uploadSlot } from "./uploads.js";
+import { retainZoom, uploadSlot } from "./uploads.js";
 import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
@@ -386,6 +386,8 @@ export function photoDetail(entry, x, z, distance, camera, frustum) {
     const slot = mesh.material.uniforms.photo;
     const desired =
       range < 440 ? full : range > 690 ? full / 2 : slot.value.image.width;
+    if (desired < slot.value.image.width && distance > 720 &&
+        Math.max(min.x-x,x-max.x,min.z-z,z-max.z) < 440 && retainZoom()) continue;
     const data = mesh.userData;
     if (data.loading || desired === slot.value.image.width || !data.source)
       continue;
