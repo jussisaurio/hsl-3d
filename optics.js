@@ -1,3 +1,4 @@
+import {renderAerial} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -144,7 +145,7 @@ function createPipeline() {
     tap2 = { value: new T.Vector2() };
   const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
     blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
-  return (renderer, scene, view) => {
+  return (renderer, scene, view, idle) => {
     const { width: w, height: h } = renderer.domElement;
     full.setSize(w, h);
     half.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
@@ -155,7 +156,8 @@ function createPipeline() {
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
     renderer.setRenderTarget(full);
-    renderer.render(scene, view);
+    if (idle) renderAerial(renderer, scene, view, idle, full);
+    else renderer.render(scene, view);
     renderer.setRenderTarget(half);
     renderer.render(capture, camera);
     renderer.setRenderTarget(halo);
@@ -167,15 +169,16 @@ function createPipeline() {
   };
 }
 let pipeline;
-export function renderCity(renderer, scene, camera, quality) {
+export function renderCity(renderer, scene, camera, quality, idle = 0) {
   if (
     quality < 0.8 ||
     compactDevice() ||
     renderer.capabilities.maxSamples < 4
   ) {
-    renderer.render(scene, camera);
+    if (idle) renderAerial(renderer, scene, camera, idle);
+    else renderer.render(scene, camera);
     return;
   }
   pipeline ??= createPipeline();
-  pipeline(renderer, scene, camera);
+  pipeline(renderer, scene, camera, idle);
 }

@@ -1737,7 +1737,8 @@ function frame(now) {
       chasing && v?.mode === "ferry",
     );
     updateGlazing(renderer, scene, camera, dist, quality, now);
-    renderCity(renderer, scene, camera, quality);
+    const parked = targetRate <= 12 && dist > 850 && now > 5500;
+    renderCity(renderer, scene, camera, quality, parked ? now : 0);
   }
   monitor?.mark(8);
   draw(activePath, v);

@@ -1,3 +1,4 @@
+import {terrainLayer} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
@@ -911,6 +912,7 @@ function retireOpening(key){
 }
 export function build(root, renderer) {
   scene = root;
+  root.add(terrainLayer);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
   for (let i = 0; i < concurrency; i++) {
@@ -933,7 +935,7 @@ export function build(root, renderer) {
         await uploadSlot();
         if (!stillWanted()) return;
         tex.needsUpdate = true;
-        mount(scene, entry, data, tex);
+        mount(terrainLayer, entry, data, tex);
         // The base tile lives in fixed world coordinates. LOD changes its
         // visibility and instance buffers only. Later detail children still
         // update normally, including on extra shadow and reflection passes.
@@ -989,7 +991,7 @@ function pump() {
 }
 function drop(s) {
   invalidateSun();
-  scene.remove(s.group);
+  terrainLayer.remove(s.group);
   s.group.traverse((o) => {
     if (o.isInstancedMesh) o.dispose();
   });
@@ -1084,7 +1086,7 @@ function backdrop(x, z, dist) {
         ground.userData.partial=terrainPending();
         ground.userData.request = controller;
         ground.renderOrder=2;
-        scene.add(ground);
+        terrainLayer.add(ground);
         overview.set(key, ground);
       } else if (region?.userData.partial && !terrainPending()) {
         const pos=region.geometry.getAttribute("position");
@@ -1092,7 +1094,7 @@ function backdrop(x, z, dist) {
         pos.needsUpdate=true;
         region.userData.partial=false;
       } else if (range > 12000 + dist * 1.6 && region) {
-        scene.remove(region);
+        terrainLayer.remove(region);
         region.userData.request.abort();
         region.material.uniforms.base.value.image?.close();
         region.material.uniforms.base.value.dispose();

@@ -34,7 +34,7 @@ const plugin = {
         .replace("clockRate.rate(now, moving, dist)", "60")
         .replace("if (now > 2700 && !regional)", "if (false)")
         .replace(
-          "    renderCity(renderer, scene, camera, quality);",
+          "    renderCity(renderer, scene, camera, quality, parked ? now : 0);",
           '    if(window.cut!=="city") renderCity(renderer, scene, camera, window.cut==="post"?0:quality);',
         )
         .replace(
