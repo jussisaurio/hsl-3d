@@ -37,6 +37,7 @@ const prepared = prepareWalkers(tile, lanes);
 assert.equal(updateCrowd(141,405,30,12.25,eye,rush).length,0);
 assert(scene.children.every(mesh => !mesh.visible));
 walkers(tile, lanes, prepared);
+assert(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
 function sample(level) {
   updateCrowd(141, 405, 30, 12.25, eye, level);
   assert.equal(near.count + far.count, shadows.count);
@@ -56,7 +57,14 @@ assert(quiet.riders < full.riders);
 assert.equal(sample(sleepy).people, quiet.people);
 // A shop window still sees the entire crowd when every pedestrian is behind the lens.
 const outside = { intersectsSphere: () => false };
-const people = updateCrowd(141, 405, 30, 12.25, eye, rush, outside, true);
+const hidden = updateCrowd(141, 405, 30, 12.25, eye, rush, outside);
+assert.equal(hidden.length, full.people);
+assert.equal(shadows.count, 0);
+for (const p of hidden) p.angles.fill(NaN);
+updateCrowd(141, 405, 30, 12.26, eye, rush, outside);
+assert(hidden.every(p => p.angles.every(Number.isNaN)));
+const people = updateCrowd(141, 405, 30, 12.27, eye, rush, outside, true);
+assert(people.every(p => p.angles.every(Number.isFinite)));
 assert.equal(shadows.count, full.people);
 forwardCrowd();
 assert(scene.children.every(mesh => !mesh.visible));

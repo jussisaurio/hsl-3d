@@ -38,7 +38,7 @@ for (const distance of [1370, 800, 400, 60, 10]) {
     const view = new Frustum().setFromProjectionMatrix(
       new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse),
     );
-    views.push({ c, view, distance, ratio, total: 0, submitted: 0 });
+    views.push({ c, view, distance, ratio, total: 0, submitted: 0, splits: 0 });
   }
 }
 let tested = 0,
@@ -106,20 +106,30 @@ for (const name of readdirSync("public/city").filter((f) =>
       const { view, c } = camera;
       if (!view.intersectsSphere(g.boundingSphere)) continue;
       m.onBeforeRender(null, null, c);
-      const { start, count: n } = g.drawRange;
-      assert(
-        start >= 0 &&
-          n >= 0 &&
-          n % 3 === 0 &&
-          start % 3 === 0 &&
-          start + n <= count,
-      );
+      const ranges = [{ ...g.drawRange }];
+      const pass = {};
+      m.onAfterRender({
+        renderBufferDirect(camera, scene, geometry, material, mesh) {
+          assert.equal(camera, c);
+          assert.equal(geometry, g);
+          assert.equal(material, pass);
+          assert.equal(mesh, m);
+          ranges.push({ ...g.drawRange });
+        },
+      }, null, c, g, pass, null);
+      let end = 0;
       if (!indexed) {
         camera.total += count / 3;
-        camera.submitted += n / 3;
+        camera.splits += ranges.length - 1;
+      }
+      for (const {start, count: n} of ranges) {
+        assert(start >= end && n >= 0 && n % 3 === 0 && start % 3 === 0);
+        end = start + n;
+        assert(end <= count);
+        if (!indexed) camera.submitted += n / 3;
       }
       for (let i = 0; i < count; i += 3) {
-        if (i >= start && i < start + n) continue;
+        if (ranges.some(({start, count}) => i >= start && i < start + count)) continue;
         triangle.makeEmpty();
         for (let j = 0; j < 3; j++)
           triangle.expandByPoint(point.fromArray(v, 5 * indices[i + j]));
@@ -129,15 +139,19 @@ for (const name of readdirSync("public/city").filter((f) =>
         );
         tested++;
       }
-      m.onAfterRender();
       assert.equal(g.drawRange.start, 0);
       assert.equal(g.drawRange.count, indexed ? count : Infinity);
     }
   }
 }
-for (const { total, submitted, distance, ratio } of views) {
-  console.log(distance, ratio.toFixed(2), total, "→", submitted);
+for (const { total, submitted, splits, distance, ratio } of views) {
+  console.log(distance, ratio.toFixed(2), total, "→", submitted, "extra draws", splits);
   assert(submitted < total);
+  assert(splits <= 25, "Excess survey draw calls");
+  // A portrait handset sees a narrow slice of the street. Guard against
+  // coarser batches submitting most of the buildings behind the camera.
+  if (ratio < 1 && distance <= 60)
+    assert(submitted < total * 0.12, "Excess portrait street geometry");
 }
 assert(tested > 1000000);
 console.log("Offscreen triangles checked", tested);

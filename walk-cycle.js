@@ -151,7 +151,12 @@ function separate(a, b) {
 
 const left = [],
   right = [];
-export function steer(people) {
+export function poseWalker(p) {
+  if (p.seated) sit(p);
+  else pose(p);
+}
+
+export function steer(people, animate = true) {
   touched.length = 0;
   left.length = right.length = 0;
   for (const p of people) {
@@ -202,7 +207,6 @@ export function steer(people) {
       );
       p.lean += (correction * p.walk - p.lean) * (1 - Math.exp(-p.dt * 7));
     } else p.lean = 0;
-    if (p.seated) sit(p);
-    else pose(p);
+    if (animate) poseWalker(p);
   }
 }

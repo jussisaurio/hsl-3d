@@ -15,7 +15,7 @@ For a failed run inspect `/tmp/trackpad-desktop.json` and `/tmp/trackpad-desktop
 
 ## Finding an expensive pass
 
-Run `node perf-lab.js` to build a temporary instrumented production app. Use `VIEWS=home,street node perf-lab.js --short` for full-scene timing only. Add `--compact` for the smaller renderer. The full lab repeats its omissions in reverse order to reduce drift. The renderer hook adds CPU cost, so use the production gate to confirm a change. Individual omissions alter occlusion and overlap. Their effects cannot be added.
+Run `node perf-lab.js` to build a temporary instrumented production app. Use `VIEWS=overview,street node perf-lab.js --short` for full-scene timing only. Add `--compact` for the smaller renderer. The full lab repeats its omissions in reverse order to reduce drift. The renderer hook adds CPU cost, so use the production gate to confirm a change. Individual omissions alter occlusion and overlap. Their effects cannot be added.
 
 The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with postprocessing bypassed, 3.69 ms with contact shading disabled and 2.31 ms without materials that use the façade atlas. At the station the corresponding times were 4.00, 3.21, 4.07 and 3.82 ms. Removing instanced draws there took the result to 3.14 ms. These are diagnostic experiments. Production keeps the artwork and lighting.
 
@@ -50,3 +50,22 @@ A short idle sample after the throttled workload measured 43 ms/s of instrumente
 Run `node ride-profile.js --gate` against a production build. Three fresh Chrome contexts board from the overview 3.3 seconds after the monitor appears, then change rides three seconds later. Each uses a different deterministic selection from the replay. The test samples the first 2.8 seconds after **each** key press. It checks the vehicle ID change, attached camera, street distance, full render width, at least 162 frames, GPU coverage and browser errors. The key-to-updated-card check runs on the animation clock and excludes display scanout. Budgets include 30 ms CPU for the boarding frame, 32 ms maximum CPU, two gaps above 25 ms at most, a 34 ms maximum gap and 9/10 ms p95 CPU/GPU. Add `--inspect` separately to attribute WebGL stalls. The wrappers add overhead.
 
 The diagnostic bus run spent 32.5 ms on the fleet and 39.2 ms on drawing during an 81 ms first frame. The tracked ride was rendering and copying a hidden portrait. Other stalls included synchronous first use of street programs and uploads of 2048 and 3072 pixel building atlases. The ride now skips the hidden draw, warms programs for the city output colour space, stages the environment probe after the cut and transfers large building textures in strips while preserving the previous level of detail. Use `node surprise-check.js` for desktop and mobile look-around, recenter, unlock and exit controls.
+
+## Portrait street geometry and pedestrian animation
+
+Run `node survey-view.test.js` on the municipal fixture. The renderer tests padded bounds in 32-triangle blocks. It skips interior gaps of at least 1,536 retained triangles, drawing the visible ranges in source order without rebuilding the index buffer. Bounds cost 24 bytes per block, about 0.56 extra bytes per source triangle on full blocks compared with the original 128-triangle blocks.
+
+| Portrait camera distance | Original triangles | Smaller blocks | Interior gaps skipped | Extra draws |
+| --- | ---: | ---: | ---: | ---: |
+| 1,370 m | 221,121 | 212,288 | 116,064 | 21 |
+| 400 m | 176,013 | 146,087 | 59,559 | 22 |
+| 60 m | 129,637 | 97,983 | 22,111 | 18 |
+| 10 m | 110,210 | 78,559 | 17,983 | 13 |
+
+The test checks each rejected triangle against the camera frustum, including indexed page replacements. Both portrait street views must submit less than 12% of the candidate triangles. Each test camera allows at most 25 extra draws across the fixture. These counts cover the survey alone.
+
+Run `node crowd-hours.test.js` to check that offscreen walkers remain available to traffic, skip leg poses outside both views and receive valid poses when visible in a reflection. The walking and station tests check foot placement and separation.
+
+The throttled production trace before skipping interior gaps recorded 7.4 ms CPU p95 and 4.785 ms GPU p95 with one 33.3 ms interval. A same-session control built from ecdfdc4 recorded 7.9 and 4.562 ms respectively. Both exceeded the 4.5 ms GPU limit. The reduced geometry count is reproducible. These traces do not establish an overall frame-time gain. An experiment to skip more municipal shader samples reached 4.93 ms GPU p95 and was removed. Idle crowd preparation also failed to consistently reduce the first pinch spike and was removed.
+
+After skipping interior gaps, the throttled trackpad run recorded CPU p95 of 8.0 ms and GPU p95 of 4.497 ms. One interval lasted 33.4 ms. This passes the gate narrowly. Extra draw calls have a CPU cost. Geometry savings are most pronounced on narrow portrait screens and do not imply an equivalent gain in frame rate.

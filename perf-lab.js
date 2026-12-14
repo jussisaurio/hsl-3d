@@ -20,6 +20,7 @@ const plugin = {
       renderer.renderBufferDirect = function(...args) {
         const material = args[3], object = args[4], geo = args[2];
         const kind = object.renderOrder === .5 ? "terrain" :
+          (material.uniforms?.foliage || material.uniforms?.bough || material.uniforms?.leaves) ? "trees" :
           object.isInstancedMesh ? "instances" :
           material.uniforms?.facades ? "walls" : "rest";
         if (window.cut === kind) return;
@@ -79,6 +80,7 @@ try {
         "ao",
         "terrain",
         "walls",
+        "trees",
         "instances",
         "rest",
         "overlay",
@@ -86,6 +88,7 @@ try {
       ];
   for (const [view, query] of Object.entries({
     home: "",
+    overview: "flyover=day",
     street: "station=day&view=forecourt",
     market: "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
@@ -107,6 +110,7 @@ try {
     });
     await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
+    if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
     const summary = await page.evaluate(async (order) => {
       const groups = {};
@@ -138,7 +142,7 @@ try {
           return +a[Math.floor(a.length * k)]?.toFixed(2);
         };
         result[key] = [
-          q(11),
+          q(11), q(11, 0.95), q(17),
           q(10),
           q(10, 0.95),
           q(21),
@@ -156,7 +160,7 @@ try {
     }, order);
     console.log(
       view,
-      "GPU CPU CPU95 calls kTri feed camera tiles street fleet draw overlay",
+      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay",
     );
     for (const [name, values] of Object.entries(summary))
       console.log(name, values.join(" "));

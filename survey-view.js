@@ -1,8 +1,8 @@
-import { Box3, Frustum, Matrix4 } from "three";
+import { Frustum, Matrix4 } from "three";
 
 // Survey triangles arrive in runs of neighbouring buildings. Retain the
 // source ordering for page replacement, picking and coplanar surfaces.
-const vertices = 3 * 128;
+const vertices = 3 * 32;
 export function surveyBounds(points) {
   const block = vertices * 5;
   const boxes = new Float32Array(Math.ceil(points.length / block) * 6);
@@ -32,12 +32,18 @@ export function surveyBounds(points) {
 }
 
 const view = new Frustum(),
-  clip = new Matrix4(),
-  box = new Box3();
+  clip = new Matrix4();
+// Test each plane's furthest corner directly in the packed worker buffer.
+// Keep the same outward padding and boundary convention as Frustum.intersectsBox.
 function inView(boxes, i) {
-  box.min.fromArray(boxes, i);
-  box.max.fromArray(boxes, i + 3);
-  return view.intersectsBox(box);
+  const planes = view.planes;
+  for (let j = 0; j < 6; j++) {
+    const p = planes[j], n = p.normal;
+    if (n.x * boxes[i + (n.x > 0 ? 3 : 0)] +
+        n.y * boxes[i + (n.y > 0 ? 4 : 1)] +
+        n.z * boxes[i + (n.z > 0 ? 5 : 2)] + p.constant < 0) return false;
+  }
+  return true;
 }
 
 // A page hides source triangle ranges. Vertex IDs can repeat, so
@@ -58,8 +64,14 @@ function offset(hidden, value) {
 
 export function clipSurvey(mesh, boxes) {
   const g = mesh.geometry;
-  let previous;
+  // Split only gaps of at least 1,536 triangles. Probe every 48th
+  // block and expand rejected probes to both edges of the gap. A visible
+  // probe lets us skip a whole span without testing every box.
+  const stride = 48 * 6;
+  const ranges = new Uint32Array(2 * (1 + Math.floor(boxes.length / stride)));
+  let previous, used;
   mesh.onBeforeRender = function (renderer, scene, camera) {
+    used = 0;
     previous = g.drawRange.count;
     const count = Math.min(
       previous,
@@ -76,15 +88,46 @@ export function clipSurvey(mesh, boxes) {
       return;
     }
     while (end > first + 6 && !inView(boxes, end - 6)) end -= 6;
-    const start = first ? offset(g.userData.hidden, (first / 6) * vertices) : 0;
+    let start = first ? offset(g.userData.hidden, (first / 6) * vertices) : 0;
     const last =
       end === boxes.length
         ? count
         : offset(g.userData.hidden, (end / 6) * vertices);
-    g.setDrawRange(start, last - start);
+    const hidden = g.userData.hidden;
+    for (let probe = first + stride; probe < end - 6; probe += stride) {
+      if (inView(boxes, probe)) continue;
+      let right = probe + 6;
+      while (right < end && !inView(boxes, right)) right += 6;
+      let left = probe;
+      while (left > first && !inView(boxes, left - 6)) left -= 6;
+      probe = right;
+      if (right - left < stride) continue;
+      const from = offset(hidden, (left / 6) * vertices);
+      const to = offset(hidden, (right / 6) * vertices);
+      if (to - from < (stride / 6) * vertices) continue;
+      if (from > start) {
+        ranges[used++] = start;
+        ranges[used++] = from - start;
+      }
+      start = to;
+    }
+    if (!used || last > start) {
+      ranges[used++] = start;
+      ranges[used++] = last - start;
+    }
+    g.setDrawRange(ranges[0], ranges[1]);
   };
-  // Each camera (including mirrors and the sun) has a different range.
-  mesh.onAfterRender = function () {
-    g.setDrawRange(0, previous);
+  // Three has already set up the matrices, program and camera for the
+  // first range. Submit the rest in source order using the same buffers
+  // and pass material (including the sun's depth override).
+  mesh.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
+    try {
+      for (let i = 2; i < used; i += 2) {
+        g.setDrawRange(ranges[i], ranges[i + 1]);
+        renderer.renderBufferDirect(camera, scene, g, material, this, group);
+      }
+    } finally {
+      g.setDrawRange(0, previous);
+    }
   };
 }

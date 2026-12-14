@@ -25,7 +25,7 @@ import {
 import { person } from "./pedestrian-model.js";
 import { headPaint } from "./pedestrian-head.js";
 import { wardrobeGLSL, outerwearGLSL } from "./wardrobe.js";
-import { locate, steer } from "./walk-cycle.js";
+import { locate, poseWalker, steer } from "./walk-cycle.js";
 import * as T from "three";
 
 import { daylight } from "./lighting.js";
@@ -456,7 +456,8 @@ function createCrowd(near, far) {
   walker.visible = closeWalker.visible = shadows.visible = false;
   crowdScene.add(walker, closeWalker, shadows);
 }
-const obj = new T.Object3D(),
+const position = new T.Vector3(),
+  transform = new T.Matrix4(),
   color = new T.Color();
 const paths = new Map();
 export function installCrowd(scene, background = false) {
@@ -636,7 +637,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = fal
       for (let j = limit; j < visible.length; j++) visible[j].time = undefined;
       visible.length = limit;
     }
-    steer(visible);
+    steer(visible, false);
     // Pack the forward view first. The mirror can draw the entire buffer,
     // then the camera draws its prefix without a second buffer upload.
     for(let index=0;index<visible.length+reflectedOnly.length;index++){
@@ -659,18 +660,25 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = fal
           continue;
         }
       }
-      obj.position.set(px, base + 0.002, pz);
-      obj.rotation.y = p.dir + p.lean;
-      obj.scale.setScalar(p.size);
-      obj.updateMatrix();
-      shadows.setMatrixAt(n, obj.matrix);
+      poseWalker(p);
+      position.set(px, base + 0.002, pz);
+      // Yaw and uniform scale only. Reuse the same transform for shadows.
+      const yaw = p.dir + p.lean;
+      const c = Math.cos(yaw) * p.size, s = Math.sin(yaw) * p.size;
+      const e = transform.elements;
+      e[0] = e[10] = c;
+      e[2] = -s;
+      e[8] = s;
+      e[5] = p.size;
+      transform.setPosition(position);
+      shadows.setMatrixAt(n, transform);
       const close =
-        near < closeLimit && withinDetail(eye.distanceTo(obj.position), 52, p.detailed, 7);
+        near < closeLimit && withinDetail(eye.distanceTo(position), 52, p.detailed, 7);
       p.detailed = close;
       const batch = close ? closeWalker : walker,
         i = close ? near++ : far++;
-      batch.setMatrixAt(i, obj.matrix);
-      batch.setColorAt(i, color.setRGB(...p.coat));
+      batch.setMatrixAt(i, transform);
+      batch.setColorAt(i, color.setRGB(p.coat[0], p.coat[1], p.coat[2]));
       (close ? closeGait : gait).setXYZW(
         i,
         p.phase * Math.PI * 2,
@@ -694,8 +702,8 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, reflect = fal
         angles[3],
         angles[4],
       );
-      const gx = walkingHeight(px + 0.5, pz) - walkingHeight(px - 0.5, pz);
-      const gz = walkingHeight(px, pz + 0.5) - walkingHeight(px, pz - 0.5);
+      const gx = ground ? walkingHeight(px + 0.5, pz) - walkingHeight(px - 0.5, pz) : 0;
+      const gz = ground ? walkingHeight(px, pz + 0.5) - walkingHeight(px, pz - 0.5) : 0;
       shadows.geometry.attributes.pavement.setXYZ(
         n,
         gx * ground,
