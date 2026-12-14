@@ -86,9 +86,18 @@ try {
     const { profile: cpu } = await cdp("Profiler.stop");
     const { profile: heap } = await cdp("HeapProfiler.stopSampling");
     const flatten = (node) => [node, ...node.children.flatMap(flatten)];
+    // Include samples below the top-16 cutoff. Splitting a hot function can
+    // redistribute attributed bytes without reducing total allocation.
+    const allocations = flatten(heap.head);
+    const sampledBytes = allocations.reduce((sum, node) => sum + node.selfSize, 0);
+    console.log("Sampled allocation", {
+      sampledBytes,
+      bytesPerTick: Math.round(sampledBytes / 1200),
+      interval: 16384,
+    });
     for (const [nodes, field] of [
       [cpu.nodes, "hitCount"],
-      [flatten(heap.head), "selfSize"],
+      [allocations, "selfSize"],
     ]) {
       const totals = new Map();
       for (const node of nodes) {

@@ -167,3 +167,11 @@ node survey-profile.js ./.survey-original.mjs
 All ordered draw ranges matched across 13,865 mesh visits. Median CPU time for 240 cameras per distance over 24 alternating Node runs fell from 9.79 to 2.63 ms at 30 m, 8.45 to 3.64 ms at 400 m and 6.35 to 3.65 ms at 1,370 m. This isolates visibility and excludes WebGL submission.
 
 Both production sustained gates passed. Against the 24fd480 release run, desktop mean frame CPU moved from 2.334 to 2.286 ms and throttled from 4.181 to 4.099 ms. GPU p95 rose from 4.36 to 6.27 ms and 3.51 to 3.84 ms respectively. Both candidate runs had one gap above 25 ms. These are single runs with unchanged draw ranges. They establish a faster visibility calculation but do not establish smoother animation or a GPU improvement.
+
+## Roof queries and allocation sampling
+
+The street GPU lab (`VIEWS=street node perf-lab.js --draws`) measured 3.06 ms median on desktop, 2.00 ms bypassing postprocessing, 2.51 ms omitting terrain and 2.98 ms omitting instanced draws. Removing terrain changes occlusion and bypassing postprocessing also changes the render target. These are leads for further investigation. All passes remain enabled.
+
+The desktop allocation profile attributed 17.4 MB to roof queries. Label and camera rays now reuse the previous tile key while reading the current active entry at every step. Distant rays skip the island landmark distance calculation. A local comparison matched 150,128 queries across boundaries, replacements, evictions and landmarks. The three-view browser audit found all 624 expected vehicle appearances.
+
+Run `node sustained-profile.js --desktop --profile` for the total sampled bytes including collected objects. A 1,200-tick pair on the development build measured 300.85 → 274.40 MB (250,712 → 228,665 bytes per tick). Mean CPU was 2.225 → 2.236 ms and retained JS growth 0.81 → 0.84 MiB. Both runs had zero gaps over 25 ms. Sampling estimates temporary allocation pressure and adds overhead. A separate crowd function split redistributed allocations among helpers and was discarded.

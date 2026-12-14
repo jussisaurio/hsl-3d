@@ -1278,12 +1278,20 @@ export function freeCameraGround(x, z) {
     heightAt(x, z) + (active.get("9327-4742")?.concourse ? entryLift(x, z) : 0)
   );
 }
+// Camera and label rays advance in small steps within a 1,216 m tile.
+// Reuse only the key so tile replacement and eviction take effect immediately.
+let roofColumn = 0, roofRow = 0, roofKey = "9327-4742";
 export function roofAt(x, z, includeEntries = true) {
   if (includeEntries && entryAt(x, z) && active.get("9327-4742")?.concourse)
     return heightAt(x, z) + 3.94;
   const a = Math.floor(x / size),
     b = Math.floor(z / size);
-  const heights = active.get(9327 + a + "-" + (4742 + b))?.heights;
+  if (a !== roofColumn || b !== roofRow) {
+    roofColumn = a;
+    roofRow = b;
+    roofKey = 9327 + a + "-" + (4742 + b);
+  }
+  const heights = active.get(roofKey)?.heights;
   const church = Math.max(Math.abs(x - 731), Math.abs(z - 437));
   const landmark =
     church < 9
@@ -1297,7 +1305,7 @@ export function roofAt(x, z, includeEntries = true) {
             : 0;
   return Math.max(
     landmark ? heightAt(x, z) + landmark : -Infinity,
-    Math.hypot(x - 2622.58, z - 2941.96) < 1.8 ? 56.15 : -Infinity,
+    Math.abs(x - 2622.58) < 1.8 && Math.hypot(x - 2622.58, z - 2941.96) < 1.8 ? 56.15 : -Infinity,
     heights?.[
       Math.floor((z - b * size) / 2) * 608 + Math.floor((x - a * size) / 2)
     ] || -Infinity,
