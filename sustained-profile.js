@@ -36,6 +36,66 @@ try {
     if (compact)
       Object.defineProperty(navigator, "hardwareConcurrency", { value: 4 });
   }, !desktop);
+  if (process.argv.includes("--passes")) {
+    assert(
+      !process.argv.includes("--gate"),
+      "WebGL wrappers affect the release budget",
+    );
+    await page.addInitScript(() => {
+      // Match the frame monitor's TIME_ELAPSED_EXT queries. No readbacks
+      // or nested queries. Infer auxiliary passes by their target sizes.
+      const proto = WebGL2RenderingContext.prototype;
+      const viewport = proto.viewport,
+        begin = proto.beginQuery,
+        end = proto.endQuery;
+      let active = false,
+        mask = 0,
+        mirror = false,
+        triangles = 0;
+      const elements = proto.drawElementsInstanced;
+      proto.drawElementsInstanced = function (
+        mode,
+        count,
+        type,
+        offset,
+        instances,
+      ) {
+        if (active && mirror && this.canvas.id === "city" && mode === 4)
+          triangles += (count * instances) / 3;
+        return elements.call(this, mode, count, type, offset, instances);
+      };
+      window.gpuPasses = [];
+      proto.beginQuery = function (target, query) {
+        if (this.canvas.id === "city" && target === 0x88bf) {
+          active = true;
+          mask = triangles = 0;
+          mirror = false;
+        }
+        return begin.call(this, target, query);
+      };
+      proto.viewport = function (x, y, w, h) {
+        if (active && this.canvas.id === "city") {
+          mirror = (w === 640 && h === 384) || (w === 320 && h === 192);
+          if (w === 640 && h === 384) mask |= 1;
+          if (w === 2048 && h === 2048) mask |= 2;
+          if (w === 320 && h === 192) mask |= 4;
+          if (w === 1024 && h === 1024) mask |= 8;
+        }
+        return viewport.call(this, x, y, w, h);
+      };
+      proto.endQuery = function (target) {
+        if (active && this.canvas.id === "city" && target === 0x88bf) {
+          window.gpuPasses.push([
+            document.timeline.currentTime,
+            mask,
+            triangles,
+          ]);
+          active = false;
+        }
+        return end.call(this, target);
+      };
+    });
+  }
   const dev = await page.context().newCDPSession(page);
   const cdp = dev.send.bind(dev);
   await page.goto(
@@ -89,7 +149,10 @@ try {
     // Include samples below the top-16 cutoff. Splitting a hot function can
     // redistribute attributed bytes without reducing total allocation.
     const allocations = flatten(heap.head);
-    const sampledBytes = allocations.reduce((sum, node) => sum + node.selfSize, 0);
+    const sampledBytes = allocations.reduce(
+      (sum, node) => sum + node.selfSize,
+      0,
+    );
     console.log("Sampled allocation", {
       sampledBytes,
       bytesPerTick: Math.round(sampledBytes / 1200),
@@ -122,6 +185,48 @@ try {
     .slice(1)
     .map((s) => s.split(","))
     .filter((r) => +r[0] >= start && +r[0] < end);
+  if (process.argv.includes("--passes")) {
+    console.log(
+      "Reflected indexed instance triangles",
+      await page.evaluate(
+        ([start, end]) => {
+          let n = 0,
+            total = 0;
+          for (const [t, mask, triangles] of window.gpuPasses)
+            if (t >= start && t < end && mask & 5) {
+              n++;
+              total += triangles;
+            }
+          return { frames: n, mean: n ? Math.round(total / n) : 0 };
+        },
+        [start, end],
+      ),
+    );
+    const passes = new Map(
+      await page.evaluate(() =>
+        window.gpuPasses.map(([t, m]) => [t.toFixed(2), m]),
+      ),
+    );
+    const groups = new Map();
+    for (const row of rows) {
+      if (!row[11]) continue;
+      const key = passes.get(Number(row[0]).toFixed(2));
+      assert.notEqual(key, undefined, "Unmatched GPU sample");
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(+row[11]);
+    }
+    for (const [mask, values] of groups) {
+      values.sort((a, b) => a - b);
+      console.log(
+        "GPU passes",
+        mask,
+        values.length,
+        [0.5, 0.95, 0.99].map(
+          (q) => values[Math.floor(q * (values.length - 1))],
+        ),
+      );
+    }
+  }
   assert.deepEqual(errors, []);
   const q = (i, p) => {
     const a = rows

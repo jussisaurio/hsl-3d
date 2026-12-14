@@ -76,6 +76,30 @@ forwardCrowd();
 assert(scene.children.every(mesh => !mesh.visible));
 assert.equal(near.count + far.count + shadows.count, 0);
 assert.equal(people.length, full.people);
+// A mirror facing away from the entire main crowd should draw nothing.
+// Restoring the main counts must not force another upload.
+for (const reflected of [outside, partial, mirror]) {
+  updateCrowd(141, 405, 30, 12.29, eye, rush, mirror, reflected);
+  const counts = scene.children.map(mesh => mesh.count);
+  const versions = scene.children.map(mesh => mesh.instanceMatrix.version);
+  if (reflected === outside) assert(counts.every(count => count === 0));
+  forwardCrowd();
+  assert.equal(near.count + far.count, full.people);
+  assert.equal(shadows.count, full.people);
+  for (const [j, mesh] of scene.children.entries()) {
+    assert.equal(mesh.instanceMatrix.version, versions[j]);
+    assert.equal(mesh.visible, mesh.count > 0);
+    if (!mesh.count) continue;
+    assert.equal(mesh.instanceMatrix.updateRanges[0].count, 16 * mesh.count);
+    let required = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      const center = new Vector3().fromArray(mesh.instanceMatrix.array, 16*i+12);
+      center.y += 1;
+      if (reflected.intersectsSphere({center})) required = i+1;
+    }
+    assert.equal(counts[j], required);
+  }
+}
 const now = Date.now;
 try {
   Date.now = () => Date.parse("2026-02-02T06:00Z");

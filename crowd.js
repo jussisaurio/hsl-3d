@@ -652,8 +652,8 @@ function writeCrowd(time, eye, frustum, mirrorView) {
   let n = 0,
     near = 0,
     far = 0;
-  // Pack the forward view first. The mirror can draw the entire buffer,
-  // then the camera draws its prefix without a second buffer upload.
+  // Keep the main view first. Both cameras draw prefixes of the same
+  // instance data, with a single upload covering their union.
   for(let index=0;index<visible.length+reflectedOnly.length;index++){
     const front=index<visible.length;
     const p=front?visible[index]:reflectedOnly[index-visible.length];
@@ -767,4 +767,23 @@ function writeCrowd(time, eye, frustum, mirrorView) {
       a.needsUpdate = true;
     }
   }
+  if (mirrorView) {
+    // Drop trailing instances outside the reflection. The upload ranges
+    // above still cover every walker needed after forwardCrowd restores
+    // the primary counts, including when a mirror prefix is empty.
+    trimMirror(closeWalker, mirrorView);
+    trimMirror(walker, mirrorView);
+    trimMirror(shadows, mirrorView);
+  }
+}
+
+function trimMirror(batch, view) {
+  const data = batch.instanceMatrix.array;
+  while (batch.count) {
+    pedestrianBounds.center.fromArray(data, (batch.count - 1) * 16 + 12);
+    pedestrianBounds.center.y += 1;
+    if (view.intersectsSphere(pedestrianBounds)) break;
+    batch.count--;
+  }
+  batch.visible = batch.count > 0;
 }

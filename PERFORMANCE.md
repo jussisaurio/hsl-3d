@@ -256,3 +256,11 @@ Run `VIEWS=street node perf-lab.js --canvas-pair` to alternate canvas settings o
 | 139 | 875 thousand | 3.54 → 3.20 ms | 5.02 → 7.08 ms |
 
 These runs support lower median GPU cost. Tail latency varied. The production replay with 13 gesture bursts had 2.874 ms median GPU time, 5.359 ms p95 and no gaps above 25 ms. The release suite now runs `node canvas-check.js` to check a diagonal test shape in both portrait and reduced-quality views at two sizes. The compact path must retain its direct draw and the desktop must preserve partially covered edges.
+
+## Forecourt reflections
+
+The first canvas release attempt stopped on 7.01 ms desktop GPU p95 against the 7 ms sustained limit. Run `node sustained-profile.js --desktop --passes` after a production build to group GPU samples by additional viewports. Bits 1 and 4 indicate desktop and compact reflection sizes, 2 and 8 indicate the corresponding sun targets. This identifies target dimensions only. A harbour capture can use the same size as glazing. The diagnostic wraps WebGL calls and runs separately from the gate.
+
+An initial trace measured 7.231 ms p95 on 1,059 frames with a 640 × 384 pass and 6.195 on 130 without it. A further ten frames included a shadow update. The mirror had been drawing all pedestrians visible in the forward camera. Each of three batches now ends at its last potentially reflected instance. The upload still includes the whole main view. The camera restores the original counts after the mirror pass.
+
+Two instrumented runs measured 505,697 → 396,927 mean indexed instance triangles in reflection-sized passes over 1,069 and 1,070 frames. GPU p95 in reflection-only frames was 5.752 → 5.923 ms, and in frames without extra passes 4.944 → 5.708 ms. The geometry reduction is measurable, with no established GPU timing gain for this change in isolation. The crowd tests cover an empty mirror, a partial view and full overlap, including unchanged buffer versions on restoration.
