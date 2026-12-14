@@ -1405,6 +1405,7 @@ function frame(now) {
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
+    if (!document.hidden && !regional) bindTile(renderer, camera, true);
     requestAnimationFrame(frame);
     return;
   }

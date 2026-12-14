@@ -1,4 +1,4 @@
-import { WebGLRenderer } from "three";
+import { WebGLRenderer, LinearSRGBColorSpace } from "three";
 import { compactDevice, checkGraphics } from "./device.js";
 
 // Pages evaluates this module as soon as Three loads, in parallel with
@@ -9,3 +9,8 @@ export const renderer = new WebGLRenderer({
   powerPreference: "default",
 });
 checkGraphics(renderer.getContext());
+
+// Map shaders emit display colours themselves, including displayMaterial
+// and the route stripes. Keep the compact canvas and the idle terrain
+// target on the same Three.js program key. Both use an sRGB drawing buffer.
+if (compactDevice()) renderer.outputColorSpace = LinearSRGBColorSpace;

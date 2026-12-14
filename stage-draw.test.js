@@ -37,10 +37,14 @@ for (fail of [false, true]) {
   assert.equal(renderer.autoClear, true);
   assert.deepEqual(mesh.geometry.drawRange, { start: 3, count: 21 });
 }
+fail = false;
 target = {};
+stageDraw(renderer, camera, mesh, {});
+assert.equal(calls, 2);
+stageDraw(renderer, camera, mesh, target);
 stageDraw(renderer, camera, mesh);
 target = null;
 mesh.add(new Mesh());
 stageDraw(renderer, camera, mesh);
-assert.equal(calls, 2);
+assert.equal(calls, 3);
 console.log("Staging preserved camera, hooks, clear state and draw range");

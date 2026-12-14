@@ -4,7 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 // Start on the first frame and keep the camera moving as survey meshes,
 // shaders and vehicle textures arrive. Measure input to the actual district
 // label draw, not just pointer delivery or a scheduled animation callback.
-export async function loadingPan(page, cdp) {
+export async function loadingPan(page, cdp, duration = 6800) {
   await page.evaluate(() => {
     let oldest, latest, dispatch;
     window.panSamples = [];
@@ -35,7 +35,7 @@ export async function loadingPan(page, cdp) {
   });
   const start = performance.now();
   let sent = 0;
-  while (performance.now() - start < 6800) {
+  while (performance.now() - start < duration) {
     const t = performance.now() - start;
     await cdp.send("Input.dispatchTouchEvent", {
       type: sent++ ? "touchMove" : "touchStart",

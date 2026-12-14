@@ -2,13 +2,13 @@
 // creation until first use. Bind a detached leaf with zero triangles just
 // before the normal canvas pass. Never clear or draw into the opening view.
 function noop() {}
-export function stageDraw(renderer, camera, mesh) {
+export function stageDraw(renderer, camera, mesh, target = null) {
   if (
     !mesh?.isMesh ||
     mesh.children.length ||
     !mesh.visible ||
     !mesh.layers.test(camera.layers) ||
-    renderer.getRenderTarget()
+    renderer.getRenderTarget() !== target
   )
     return;
   const { geometry, frustumCulled, onBeforeRender, onAfterRender } = mesh;

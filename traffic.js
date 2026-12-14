@@ -342,12 +342,32 @@ const shadow = new T.ShaderMaterial({
  }`,
 });
 
+async function sampleRoutes(routes) {
+  try {
+    return await new Promise((resolve, reject) => {
+      const worker = new Worker(new URL("./traffic.worker.js", import.meta.url), {
+        type: "module",
+      });
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = worker.onmessageerror = () => {
+        worker.terminate();
+        reject(Error("Traffic worker unavailable"));
+      };
+      worker.postMessage(routes);
+    });
+  } catch {
+    return makeCars(routes, false);
+  }
+}
+
 export function roadTraffic(scene, skyline) {
   let draw;
   fetch("/traffic.json")
     .then((r) => r.json())
-    .then((data) => {
-      draw = installCars(scene, skyline, makeCars(data, false));
+    .then(sampleRoutes)
+    .then((cars) => {
+      draw = installCars(scene, skyline, cars);
+      performance.mark("hsl-traffic", { detail: cars.length });
     })
     .catch((e) => console.warn("Simulated traffic unavailable", e));
   return (x,z,dist,now,vehicles,eye,people,frustum) =>

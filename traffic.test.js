@@ -1,7 +1,22 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { makeCars, advanceTraffic } from "./traffic-motion.js";
-const cars = makeCars(JSON.parse(await readFile("public/traffic.json")));
+const routes = JSON.parse(await readFile("public/traffic.json"));
+const cars = makeCars(routes);
+let transferred;
+globalThis.self = {
+  postMessage(data, transfer) {
+    transferred = structuredClone(data, { transfer });
+    assert(transfer.every((buffer) => buffer.byteLength === 0));
+  },
+  close() {},
+};
+await import("./traffic.worker.js");
+self.onmessage({ data: routes });
+delete globalThis.self;
+assert.deepEqual(transferred, cars.map((car) => ({ ...car, path: null })));
+assert.equal(new Set(transferred.map((car) => car.samples.buffer)).size, routes.length);
+console.log("Verified traffic worker transfer for", transferred.length, "cars");
 const paths = new Set(cars.map((c) => c.path));
 assert.ok(paths.size > 60);
 for (const path of paths) {

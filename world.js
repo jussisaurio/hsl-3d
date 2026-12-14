@@ -931,8 +931,8 @@ function retireOpening(key){
 // Link the exact production materials between texture uploads. On compact
 // devices Three draws directly to the canvas, so the program keys match.
 let pendingTile;
-export function bindTile(renderer,camera) {
-  if (!pendingTile) return;
+export function bindTile(renderer,camera,betweenFrames = false) {
+  if (!pendingTile || renderer.getRenderTarget()) return;
   const { bindings } = pendingTile;
   const start = performance.now();
   while (bindings.length) {
@@ -942,7 +942,16 @@ export function bindTile(renderer,camera) {
       bindings.push(mesh);
       break;
     }
-    stageDraw(renderer,camera,mesh);
+    if (betweenFrames) {
+      // The visible canvas must remain untouched until the next real draw.
+      const target = pendingTile.staging ??= new T.WebGLRenderTarget(1,1);
+      renderer.setRenderTarget(target);
+      try {
+        stageDraw(renderer,camera,mesh,target);
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+    } else stageDraw(renderer,camera,mesh);
     if (performance.now()-start>2) break;
   }
 }
@@ -1054,6 +1063,8 @@ export function build(root, renderer, camera) {
       } finally {
         if (pendingTile === entry) {
           pendingTile = undefined;
+          entry.staging?.dispose();
+          entry.staging = undefined;
           entry.bindings = undefined;
         }
         if (active.get(entry.key) !== entry) {

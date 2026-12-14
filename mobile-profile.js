@@ -4,8 +4,6 @@ import { readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 const pan = process.argv.includes("--pan");
 const constrained = process.argv.includes("--constrained");
-if (constrained && pan)
-  throw Error("Run the cold bandwidth and gesture tests separately");
 const apple = process.argv.includes("--webkit"),
   live = process.argv.includes("--live");
 const http2 = process.argv.includes("--http2");
@@ -150,7 +148,7 @@ try {
     console.log(run, "first draw", await page.evaluate(() => window.first));
     if (pan) {
       const { loadingPan } = await import("./loading-pan.js");
-      await loadingPan(page, cdp);
+      await loadingPan(page, cdp, constrained ? 9800 : 6800);
     } else if (run === "cold")
       await page.screenshot({ path: "/tmp/opening.jpg", scale: "css" });
     await page.waitForFunction(
@@ -222,6 +220,7 @@ try {
           e.transferSize,
         ]),
       firstBadge: window.firstBadge,
+      cars: performance.getEntriesByName("hsl-traffic").at(-1)?.detail,
       sheets: performance.getEntriesByName("hsl-station").at(-1)?.detail,
       openingTask: long.reduce(
         (peak, [at, ms]) =>
@@ -243,6 +242,7 @@ try {
     const marks = Object.fromEntries(stats.marks);
     const cold = run === "cold";
     if (!live) {
+      assert.equal(stats.cars, 694, "Incomplete simulated traffic");
       assert.equal(stats.sheets, 8, "Missing station survey geometry");
       assert(marks["hsl-crowd"], "Missing background crowd preparation");
       assert(marks["hsl-waves"], "Missing wave texture");
@@ -268,8 +268,8 @@ try {
         "Opening task took " + stats.openingTask + " ms",
       );
       assert(
-        stats.tasks.every(([, ms]) => ms < 200),
-        "Startup blocked the main thread for 200 ms",
+        stats.tasks.every(([, ms]) => ms < 120),
+        "Startup blocked the main thread for 120 ms",
       );
       assert(
         first < (constrained ? 2600 : cold ? 1500 : 1000),
