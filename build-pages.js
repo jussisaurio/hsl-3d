@@ -95,7 +95,7 @@ const lookup = () => ({
 });
 await build({
   configFile: false, base, publicDir:false,
-  plugins:[lookup()],
+  plugins:[lookup(), process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks:{three:["three","./renderer.js"]}}}},
 });

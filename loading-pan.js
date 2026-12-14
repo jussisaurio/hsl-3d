@@ -62,9 +62,10 @@ export async function loadingPan(page, cdp, duration = 6800) {
     type: "touchEnd",
     touchPoints: [],
   });
-  const { frames, samples, station, uploads } = await page.evaluate(() => {
+  const { frames, samples, station, uploads, trace } = await page.evaluate(() => {
     window.restoreUploads();
     return {
+      trace: window.loadTrace,
       uploads: panUploads,
       frames: panFrames,
       samples: panSamples,
@@ -79,6 +80,16 @@ export async function loadingPan(page, cdp, duration = 6800) {
   }
   const gaps = frames.slice(1).map(([time], i) => time - frames[i][0]);
   const swap = frames.findIndex(([time]) => time >= station);
+  if (trace) {
+    for (let i = 0; i < gaps.length; i++) {
+      if (Math.abs(i - swap + 1) > 2 && gaps[i] < 30) continue;
+      const from = frames[i][0], to = frames[i + 1][0];
+      const points = trace.filter(([, t]) => t >= from && t <= to);
+      points.push(["label", to]);
+      console.log("Frame", Math.round(from), gaps[i].toFixed(1), points.map(([key, t], j) =>
+        (j ? points[j - 1][0] : "label") + "=" + (t - (j ? points[j - 1][1] : from)).toFixed(1)).join(" "));
+    }
+  }
   const allocations = uploads.filter(
     ([time]) => time >= station && time <= frames[swap]?.[0],
   );
@@ -106,7 +117,7 @@ export async function loadingPan(page, cdp, duration = 6800) {
   assert(uploads.length > 0, "Missing WebGL buffer samples");
   assert(stats.swapBytes < 2500000, "Survey buffer upload burst");
   assert(stats.swapBuffers < 24, "Too many survey buffer allocations");
-  assert(stats.swapMs < 45, "Survey transition blocked a frame");
+  assert(stats.swapMs < 36, "Survey transition blocked a frame");
   assert(stats.gap[1] < 25 && stats.gap[3] < 70, "Loading frame stall");
   assert(stats.oldest[1] < 70 && stats.oldest[3] < 100, "Loading touch stall");
   const x = frames.map((row) => row[1]);

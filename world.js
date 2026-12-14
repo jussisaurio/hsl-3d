@@ -775,14 +775,7 @@ function mount(scene, entry, data, tex) {
   tramTile(entry, data.rails, data.railway, data.graph);
   mountCatenary(entry, data.wires);
   entry.grove = grove;
-  // Retain only the footprint of each upright for near-camera clearance.
-  const posts = [];
-  for (let i = 0; i < lamps?.length; i += 3) posts.push(lamps[i], lamps[i + 1]);
-  const wires = data.wires;
-  for (let i = 0; i < wires?.length; i += 8)
-    if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
-      posts.push(wires[i], wires[i + 2]);
-  entry.posts = new Float32Array(posts);
+  entry.posts = data.posts;
   if (grove.length && !entry.updateGrove)
     entry.updateGrove = vegetation(
       group,
@@ -935,12 +928,15 @@ export function bindTile(renderer,camera,betweenFrames = false) {
   if (!pendingTile || renderer.getRenderTarget()) return;
   const { bindings } = pendingTile;
   const start = performance.now();
-  while (bindings.length) {
+  // A single shader still linking must not hold up unrelated ready meshes.
+  // Inspect each candidate at most once in this frame.
+  for (let remaining = bindings.length; remaining > 0; remaining--) {
     const mesh = bindings.shift();
     const program = renderer.properties.get(mesh.material).currentProgram;
     if (program && !program.isReady()) {
       bindings.push(mesh);
-      break;
+      if (performance.now() - start > 2) break;
+      continue;
     }
     if (betweenFrames) {
       // The visible canvas must remain untouched until the next real draw.
@@ -1055,6 +1051,10 @@ export function build(root, renderer, camera) {
         await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera));
         if (!stillWanted()) return;
         await uploadSlot();
+        // Keep the opening mesh until the frame loop has staged the last
+        // VAOs. Bound the wait if a browser never reports shader readiness.
+        for (let i = 0; i < 8 && entry.bindings?.length && stillWanted(); i++)
+          await new Promise(requestAnimationFrame);
         if (!stillWanted()) return;
         mount(terrainLayer, entry, data, tex);
         // The base tile lives in fixed world coordinates. LOD changes its

@@ -1701,7 +1701,7 @@ function frame(now) {
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, visibleRoad);
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars);
-  if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height);
+  if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
   monitor?.mark(6);
   const windscreen = driverRide && !seated && !onDeck && !onTrain && cab;

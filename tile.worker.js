@@ -540,7 +540,16 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
     transfer.push(lawn.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer, part.bitmap);
-    transfer.push(road.buffer, roadIndex.buffer, sun);
+    // Transfer the lamp coordinates without cloning JS arrays. Camera
+    // clearance only needs the footprints of upright posts.
+    const lampPoints = new Float64Array(curb);
+    const posts = [];
+    for (let i = 0; i < curb.length; i += 3) posts.push(curb[i], curb[i + 1]);
+    for (let i = 0; i < wires.length; i += 8)
+      if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
+        posts.push(wires[i], wires[i + 2]);
+    const footprints = new Float32Array(posts);
+    transfer.push(road.buffer, roadIndex.buffer, sun, lampPoints.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
@@ -557,7 +566,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
         marketLight,
         lawn,
         streetMask,
-        lamps: curb,
+        lamps: lampPoints,
+        posts: footprints,
         road,
         walks,
         wires,
