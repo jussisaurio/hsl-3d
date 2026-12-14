@@ -882,6 +882,14 @@ export function build(root, renderer) {
         if (!stillWanted()) return;
         tex.needsUpdate = true;
         mount(scene, entry, data, tex);
+        // The base tile lives in fixed world coordinates. LOD changes its
+        // visibility and instance buffers only. Later detail children still
+        // update normally, including on extra shadow and reflection passes.
+        entry.group.updateMatrixWorld(true);
+        entry.group.traverse(object => {
+          object.matrixAutoUpdate = false;
+          object.matrixWorldAutoUpdate = false;
+        });
         active.set(entry.key, entry);
       } catch (e) {
         failures.set(entry.key, performance.now() + 30000);

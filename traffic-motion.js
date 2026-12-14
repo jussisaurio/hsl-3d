@@ -132,9 +132,12 @@ function yieldTo(a, b) {
 // one cell in each direction. Wrap indices only, never coordinates.
 // Farther vehicles hashing to the same bucket fail the distance tests.
 const cells = new Array(4096);
+const occupied = new Uint16Array(cells.length), transit = [], nearbyCars = [];
+let occupiedCount = 0;
 const key = (x, z) => (x & 63) | ((z & 63) << 6);
 function insert(c) {
   const k = key(Math.floor(c.x / 48), Math.floor(c.z / 48));
+  if (!cells[k]) occupied[occupiedCount++] = k;
   c.next = cells[k];
   cells[k] = c;
 }
@@ -217,22 +220,23 @@ export function advanceTraffic(
   people,
 ) {
   const dt = Math.max(0, Math.min(0.1, seconds)),
-    near = [];
-  cells.fill(null);
+    near = nearbyCars;
+  near.length = 0;
+  let used = 0;
+  while (occupiedCount) cells[occupied[--occupiedCount]] = null;
   if (people?.length) indexPeople(people);
   for (const v of vehicles) {
     if (v.mode !== "bus" && v.mode !== "tram") continue;
     if ((x - v.x) ** 2 + (z - v.z) ** 2 > (radius + 55) ** 2) continue;
     const a = (v.angle * Math.PI) / 180;
-    insert({
-      x: v.x,
-      z: v.z,
-      dx: Math.sin(a),
-      dz: -Math.cos(a),
-      speed: v.speed || 0,
-      half: v.mode === "bus" ? 6.9 : 14.5,
-      hsl: true,
-    });
+    const obstacle = transit[used++] ??= { hsl: true };
+    obstacle.x = v.x;
+    obstacle.z = v.z;
+    obstacle.dx = Math.sin(a);
+    obstacle.dz = -Math.cos(a);
+    obstacle.speed = v.speed || 0;
+    obstacle.half = v.mode === "bus" ? 6.9 : 14.5;
+    insert(obstacle);
   }
   for (const c of cars) {
     c.t = (c.t + c.speed * dt) % c.length;

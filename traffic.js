@@ -1,3 +1,4 @@
+import { uploadInstances } from "./fleet-buffers.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail } from "./visibility.js";
 import { compactDevice } from "./device.js";
@@ -451,10 +452,9 @@ export function roadTraffic(scene, skyline) {
     for (const { bodies, shadows, style } of batches) {
       shadows.count = bodies.count;
       if (!bodies.count) continue;
-      style.needsUpdate =
-        bodies.instanceMatrix.needsUpdate =
-        bodies.instanceColor.needsUpdate =
-          true;
+      uploadInstances(style, bodies.count);
+      uploadInstances(bodies.instanceMatrix, bodies.count);
+      uploadInstances(bodies.instanceColor, bodies.count);
     }
     return visible;
   };
