@@ -53,10 +53,7 @@ if (passes) {
             city: "monitor?.mark(8)",
           })) {
             assert.equal(code.split(needle).length, 2, needle);
-            code = code.replace(
-              needle,
-              `lap("${key}"); ` + needle,
-            );
+            code = code.replace(needle, `lap("${key}"); ` + needle);
           }
           return code;
         },
@@ -91,11 +88,34 @@ try {
         errors.push(message.text());
     });
     await page.addInitScript(
-      ({ seed, inspect }) => {
+      ({ seed, inspect, gate }) => {
         globalThis.__HSL_REPLAY__ = true;
         window.starts = [];
         window.boarded = [];
         window.slow = [];
+        if (inspect || gate) {
+          window.stalls = [];
+          new PerformanceObserver((list) => {
+            for (const frame of list.getEntries()) {
+              if (
+                !starts.length ||
+                frame.startTime + frame.duration < starts[0]
+              )
+                continue;
+              const round = Math.round;
+              stalls.push({
+                at: round(frame.startTime - starts[0]),
+                duration: round(frame.duration),
+                blocking: round(frame.blockingDuration),
+                scripts: frame.scripts.map((s) => [
+                  s.invoker,
+                  round(s.duration),
+                  round(s.forcedStyleAndLayoutDuration),
+                ]),
+              });
+            }
+          }).observe({ type: "long-animation-frame" });
+        }
         window.addEventListener(
           "keydown",
           (e) => {
@@ -165,7 +185,7 @@ try {
             };
           }
       },
-      { seed, inspect },
+      { seed, inspect, gate },
     );
     await page.goto(site.resolvedUrls.local[0] + "?perf&light=day");
     await page.waitForSelector("#frame-monitor");
@@ -181,6 +201,11 @@ try {
       window.slow,
       window.boarded,
     ]);
+    if (inspect || gate)
+      console.log(
+        "Long frames",
+        JSON.stringify(await page.evaluate(() => window.stalls)),
+      );
     assert.deepEqual(errors, []);
     assert.equal(starts.length, 2);
     assert.equal(boarded.length, 2);
