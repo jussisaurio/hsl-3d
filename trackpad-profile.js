@@ -75,7 +75,13 @@ try {
     if (/Shader Error|Tile unavailable|WebGL: INVALID/.test(m.text()))
       errors.push(m.text().slice(0, 200));
   });
-  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
+  await page.addInitScript(rush => {
+    globalThis.__HSL_REPLAY__ = true;
+    if (rush) {
+      const morning = Date.parse("2026-02-02T06:00:00Z");
+      Date.now = () => morning + Math.floor(performance.now());
+    }
+  }, flags.includes("--rush"));
   if (slow) {
     await cdp("Emulation.setHardwareConcurrencyOverride", {
       hardwareConcurrency: 4,

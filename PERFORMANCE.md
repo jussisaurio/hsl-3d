@@ -144,3 +144,11 @@ Single before/after Chrome runs used 4× CPU slowdown, 80 ms latency and the sam
 | 10 Mbps warm | 470 → 471 | 499 → 500 | 1442 → 1450 |
 
 The measured benefit is primarily bandwidth. Cold and warm retained JS heap increased by about 0.24 and 0.31 MiB respectively in this pair. Continuation decoding and projection took six to eight slices, peaking at 3.7 ms across these loads and both touch traces. This excludes the initial header parse. Touch movement at 10 Mbps still had a 42.6 ms frame gap around 3340 ms, after the replay was ready at 1449 ms. These are emulated results, with no physical iPhone timing or thermal measurements.
+
+## First street activation
+
+The release of b36215c stopped before Pages on the throttled first pinch. Worst burst input p95 was 95.7 ms (90 ms limit). Street work in the first three frames below 540 m took 22.6, 19.0 and 17.3 ms. This route uses the local JSON fixture and bypasses the Pages replay codec. Chrome stack sampling located the cost in the walker scan.
+
+Separated the scan from pose packing. Initializing fractional motion fields with floating point zeros and keeping optional route coordinates numeric helps avoid object representation changes as the first crowd starts moving. In sampled 4× CPU runs the split alone took 64.3 ms for the three frames, motion field changes took 31.2 ms and the full change took 12.9 ms. All three sampled runs ended with 30 MiB of JS heap after collection. The samples support the timing improvement. The engine's exact internal transitions were not measured.
+
+The trackpad gate now checks the combined street work of those three frames, which can disappear from whole-run p99. Desktop has a 10 ms budget and throttled has 30 ms. To additionally exercise morning traffic, run `node trackpad-profile.js --stress --deep --monitor --slow --rush --gate rush` after building. The uninstrumented rush-hour run (frame monitor only) measured 19 ms across the three frames, 57.3 ms worst burst input p95 and no gaps above 25 ms.

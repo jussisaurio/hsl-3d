@@ -38,7 +38,7 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
     }),
   );
   const active = [];
-  let input95 = 0,
+  let firstStreet, input95 = 0,
     gaps = 0,
     longest = 0;
   for (const phase of phases) {
@@ -65,6 +65,12 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
         0.95,
       ),
     );
+    if (phase === "pinch") {
+      // The first three crowd frames can all fall outside whole-run p99.
+      const start = rendered.findIndex(r => r.distance < 540);
+      assert(start > 0 && start + 3 <= rendered.length, "Missing first crowd activation");
+      firstStreet = +rendered.slice(start, start + 3).reduce((sum, r) => sum + r.street, 0).toFixed(2);
+    }
     if (phase === "street")
       assert(
         rendered.some((r) => r.distance < 90),
@@ -104,6 +110,7 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
     gaps,
     longest: +longest.toFixed(2),
     input95,
+    firstStreet,
     dispatch95: quantile(
       active.filter((r) => r.inputAge !== undefined).map((r) => r.dispatchAge),
       0.95,
@@ -143,6 +150,7 @@ export const limits = {
     gaps: 1,
     longest: 34,
     input95: 57,
+    firstStreet: 10,
     dispatch95: 22,
     cpu95: 4,
     cpu99: 9,
@@ -162,6 +170,7 @@ export const limits = {
     gaps: 6,
     longest: 51,
     input95: 90,
+    firstStreet: 30,
     dispatch95: 30,
     cpu95: 12,
     cpu99: 20,

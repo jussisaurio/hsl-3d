@@ -567,6 +567,32 @@ export function forwardCrowd(){
   shadows.visible = shadows.count > 0;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
+function collectWalkers(people, x, z, radius, time, eye, level) {
+  for (const p of people) {
+    if (p.attendance >= level) continue;
+    if (
+      Math.abs(p.x - x) > radius + p.length ||
+      Math.abs(p.z - z) > radius + p.length
+    )
+      continue;
+    if (daylight.value ? p.crosses : p.market) continue;
+    if (p.seller) {
+      p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
+      p.avoidX = p.avoidZ = 0;
+    } else {
+      locate(p, time);
+      if (!p.market) skirtShelter(p);
+    }
+    const dx = p.ax - x,
+      dz = p.az - z;
+    if (dx * dx + dz * dz > radius * radius) {
+      p.time = undefined;
+      continue;
+    }
+    p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2;
+    visible.push(p);
+  }
+}
 export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
   frontNear=frontFar=0;
   reflectedOnly.length=0;
@@ -580,9 +606,6 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
     level ??= crowdLevel();
     syncSteps(time);
   }
-  let n = 0,
-    near = 0,
-    far = 0;
   if (dist < 540) {
     const radius = Math.min(455, Math.max(245, dist * 1.65 + 60));
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,540));
@@ -606,30 +629,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
           visible.push(p);
         }
       }
-      for (const p of people) {
-        if (p.attendance >= level) continue;
-        if (
-          Math.abs(p.x - x) > radius + p.length ||
-          Math.abs(p.z - z) > radius + p.length
-        )
-          continue;
-        if (daylight.value ? p.crosses : p.market) continue;
-        if (p.seller) {
-          p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
-          p.avoidX = p.avoidZ = 0;
-        } else {
-          locate(p, time);
-          if (!p.market) skirtShelter(p);
-        }
-        const dx = p.ax - x,
-          dz = p.az - z;
-        if (dx * dx + dz * dz > radius * radius) {
-          p.time = undefined;
-          continue;
-        }
-        p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2;
-        visible.push(p);
-      }
+      collectWalkers(people, x, z, radius, time, eye, level);
     }
     collectSeats(visible, coat, eye, x, z, radius, level);
     // The head and clothing sheets only contribute to the 52 m batch.
@@ -641,99 +641,109 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
       visible.length = limit;
     }
     steer(visible, false);
-    // Pack the forward view first. The mirror can draw the entire buffer,
-    // then the camera draws its prefix without a second buffer upload.
-    for(let index=0;index<visible.length+reflectedOnly.length;index++){
-      const front=index<visible.length;
-      const p=front?visible[index]:reflectedOnly[index-visible.length];
-      if (p.market && !p.seller && obstructed(p.px, p.pz)) {
-        p.px = p.ax;
-        p.pz = p.az;
-      }
-      const px = p.px,
-        pz = p.pz;
-      if (front && p.riding) reflectCommuter(p);
-      const ground = p.ground ?? 1;
-      const base = ground === 1 ? walkingHeight(px, pz) + p.raise : p.y;
-      // Cull only the draw. Keep the complete list for steering and cars.
-      if (front && frustum) {
-        pedestrianBounds.center.set(px, base + 1, pz);
-        if (!frustum.intersectsSphere(pedestrianBounds)) {
-          if (mirrorView?.intersectsSphere(pedestrianBounds)) reflectedOnly.push(p);
-          continue;
-        }
-      }
-      poseWalker(p);
-      position.set(px, base + 0.002, pz);
-      // Yaw and uniform scale only. Reuse the same transform for shadows.
-      const yaw = p.dir + p.lean;
-      const c = Math.cos(yaw) * p.size, s = Math.sin(yaw) * p.size;
-      const e = transform.elements;
-      e[0] = e[10] = c;
-      e[2] = -s;
-      e[8] = s;
-      e[5] = p.size;
-      transform.setPosition(position);
-      shadows.setMatrixAt(n, transform);
-      const close =
-        near < closeLimit && withinDetail(eye.distanceTo(position), 52, p.detailed, 7);
-      p.detailed = close;
-      const batch = close ? closeWalker : walker,
-        i = close ? near++ : far++;
-      batch.setMatrixAt(i, transform);
-      batch.setColorAt(i, color.setRGB(p.coat[0], p.coat[1], p.coat[2]));
-      (close ? closeGait : gait).setXYZW(
-        i,
-        p.phase * Math.PI * 2,
-        p.walk,
-        p.skin,
-        p.hair,
-      );
-      const grip = p.grip;
-      batch.geometry.attributes.grip.setXYZW(
-        i,
-        grip?.[0] ?? 0,
-        grip?.[1] ?? 0,
-        grip?.[2] ?? 0,
-        grip?.[3] ?? 0,
-      );
-      const angles = p.angles;
-      shadows.geometry.attributes.legs.setXYZW(
-        n,
-        angles[0],
-        angles[1],
-        angles[3],
-        angles[4],
-      );
-      const gx = ground ? walkingHeight(px + 0.5, pz) - walkingHeight(px - 0.5, pz) : 0;
-      const gz = ground ? walkingHeight(px, pz + 0.5) - walkingHeight(px, pz - 0.5) : 0;
-      shadows.geometry.attributes.pavement.setXYZ(
-        n,
-        gx * ground,
-        gz * ground,
-        p.lift,
-      );
-      batch.geometry.attributes.grade.setXY(i, gx * ground, gz * ground);
-      batch.geometry.attributes.legs.setXYZW(
-        i,
-        angles[0],
-        angles[1],
-        angles[3],
-        angles[4],
-      );
-      batch.geometry.attributes.shoes.setXYZW(
-        i,
-        angles[2],
-        angles[5],
-        p.lift,
-        time * 0.76,
-      );
-      if(front){
-        frontNear=near;
-        frontFar=far;
-      }
-      n++;
+  }
+  writeCrowd(time, eye, frustum, mirrorView);
+  return visible;
+}
+
+// Separate the per-tile scan from per-instance animation and buffer writes.
+// The latter is only hot at street level.
+function writeCrowd(time, eye, frustum, mirrorView) {
+  let n = 0,
+    near = 0,
+    far = 0;
+  // Pack the forward view first. The mirror can draw the entire buffer,
+  // then the camera draws its prefix without a second buffer upload.
+  for(let index=0;index<visible.length+reflectedOnly.length;index++){
+    const front=index<visible.length;
+    const p=front?visible[index]:reflectedOnly[index-visible.length];
+    if (p.market && !p.seller && obstructed(p.px, p.pz)) {
+      p.px = p.ax;
+      p.pz = p.az;
     }
+    const px = p.px,
+      pz = p.pz;
+    if (front && p.riding) reflectCommuter(p);
+    const ground = p.ground ?? 1;
+    const base = ground === 1 ? walkingHeight(px, pz) + p.raise : p.y;
+    // Cull only the draw. Keep the complete list for steering and cars.
+    if (front && frustum) {
+      pedestrianBounds.center.set(px, base + 1, pz);
+      if (!frustum.intersectsSphere(pedestrianBounds)) {
+        if (mirrorView?.intersectsSphere(pedestrianBounds)) reflectedOnly.push(p);
+        continue;
+      }
+    }
+    poseWalker(p);
+    position.set(px, base + 0.002, pz);
+    // Yaw and uniform scale only. Reuse the same transform for shadows.
+    const yaw = p.dir + p.lean;
+    const c = Math.cos(yaw) * p.size, s = Math.sin(yaw) * p.size;
+    const e = transform.elements;
+    e[0] = e[10] = c;
+    e[2] = -s;
+    e[8] = s;
+    e[5] = p.size;
+    transform.setPosition(position);
+    shadows.setMatrixAt(n, transform);
+    const close =
+      near < closeLimit && withinDetail(eye.distanceTo(position), 52, p.detailed, 7);
+    p.detailed = close;
+    const batch = close ? closeWalker : walker,
+      i = close ? near++ : far++;
+    batch.setMatrixAt(i, transform);
+    batch.setColorAt(i, color.setRGB(p.coat[0], p.coat[1], p.coat[2]));
+    (close ? closeGait : gait).setXYZW(
+      i,
+      p.phase * Math.PI * 2,
+      p.walk,
+      p.skin,
+      p.hair,
+    );
+    const grip = p.grip;
+    batch.geometry.attributes.grip.setXYZW(
+      i,
+      grip?.[0] ?? 0,
+      grip?.[1] ?? 0,
+      grip?.[2] ?? 0,
+      grip?.[3] ?? 0,
+    );
+    const angles = p.angles;
+    shadows.geometry.attributes.legs.setXYZW(
+      n,
+      angles[0],
+      angles[1],
+      angles[3],
+      angles[4],
+    );
+    const gx = ground ? walkingHeight(px + 0.5, pz) - walkingHeight(px - 0.5, pz) : 0;
+    const gz = ground ? walkingHeight(px, pz + 0.5) - walkingHeight(px, pz - 0.5) : 0;
+    shadows.geometry.attributes.pavement.setXYZ(
+      n,
+      gx * ground,
+      gz * ground,
+      p.lift,
+    );
+    batch.geometry.attributes.grade.setXY(i, gx * ground, gz * ground);
+    batch.geometry.attributes.legs.setXYZW(
+      i,
+      angles[0],
+      angles[1],
+      angles[3],
+      angles[4],
+    );
+    batch.geometry.attributes.shoes.setXYZW(
+      i,
+      angles[2],
+      angles[5],
+      p.lift,
+      time * 0.76,
+    );
+    if(front){
+      frontNear=near;
+      frontFar=far;
+    }
+    n++;
   }
   walker.count = far;
   closeWalker.count = near;
@@ -757,5 +767,4 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
       a.needsUpdate = true;
     }
   }
-  return visible;
 }
