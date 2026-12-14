@@ -212,3 +212,9 @@ HSL3 retains the position dictionary and triangle order. For each block of 128 n
 The first prototype used four bytes per correction and increased inflated station input to 2,628,249 bytes. Storing only exceptional corrections out of line avoided that cost. In 32 alternating Node iterations over the eight already inflated sheets, median decoding took about 3.36 → 3.80 ms. This measures codec work alone on the host. A separate local comparison decoded all 39 prior HSL2 sheets with the updated reader.
 
 Compared with the previous release gate, one local Chrome drag per profile reached station readiness in 3,527 → 3,424 ms at 10 Mbps and 7,476 → 7,342 ms at 4 Mbps. Timing varies with worker scheduling. The byte savings are deterministic. The mobile gate limits station traffic to 1,770,000 bytes and survey compression to 64% of directly gzipped source geometry.
+
+### Repeat navigation after the compression change
+
+The release run measured 983 ms cold and 506 ms warm. Six local comparisons against the previous Pages artifact 56c6654, alternating which build went first after three pairs, measured warm draws of 401, 399, 395, 399, 388, 398 ms previously and 396, 502, 458, 401, 436, 507 ms now. This is a repeat navigation in the same tab immediately after the touch tests, with Chrome network throttling and the service worker blocked.
+
+The profiler now prints the navigation request, HTML response, DOM and Three.js module times. In a follow-up sequence of new, previous and new, warm HTML requestStart was 114, 22 and 66 ms. The respective first draws were 492, 406 and 445 ms. From first Three.js request to draw took 264, 274 and 267 ms. The delay in these runs occurred before sending the HTML request. This does not isolate its cause or establish what happens on device. Retain the full navigation budget. Check connection contention during repeat navigation separately.

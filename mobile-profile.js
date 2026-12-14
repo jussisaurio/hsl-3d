@@ -218,6 +218,21 @@ try {
       if (!apple && !live && run === "cold") checkStationTraffic(rows);
     }
     const { resources, ...stats } = await page.evaluate(() => ({
+      navigation: (() => {
+        const nav = performance.getEntriesByType("navigation")[0];
+        if (!nav) return;
+        const script = performance.getEntriesByType("resource")
+          .find(e => e.name.includes("/assets/three-"));
+        return {
+          request: Math.round(nav.requestStart),
+          response: Math.round(nav.responseStart),
+          received: Math.round(nav.responseEnd),
+          interactive: Math.round(nav.domInteractive),
+          moduleStart: script && Math.round(script.startTime),
+          moduleEnd: script && Math.round(script.responseEnd),
+          moduleStartToDraw: script && Math.round(window.first - script.startTime),
+        };
+      })(),
       resources: performance
         .getEntriesByType("resource")
         .map((e) => [
