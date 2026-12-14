@@ -437,11 +437,17 @@ async function groundImage(key) {
   });
 }
 
-self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
+self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) => {
   try {
     const packed = local && files?.[url]?.endsWith(".pack");
-    const [response,city,canopies,register,crossings,streetProps,ground] = await Promise.all([
-      fetch(url, { signal: AbortSignal.timeout(12000) }),
+    const [bytes,city,canopies,register,crossings,streetProps,ground] = await Promise.all([
+      fetch(url, { signal: AbortSignal.timeout(12000) }).then(async response => {
+        if (!response.ok) throw Error(response.status);
+        const vector = await response.arrayBuffer();
+        // The survey sheets are in flight. Resume the backdrop.
+        if (opening) self.postMessage({ openingVector: true });
+        return vector;
+      }),
       local ? municipal(key, compact) : null,
       packed ? null : loadCanopies(),
       packed ? null : streetTrees(key),
@@ -451,8 +457,6 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
       local && !packed ? fetch("/props/" + key + ".json").then(r=>r.json()) : null,
       local ? groundImage(key) : null,
     ]);
-    if (!response.ok) throw Error(response.status);
-    const bytes = await response.arrayBuffer();
     const { vector, props, trees } = packed ? unpackTile(bytes) :
       { vector: new Uint8Array(bytes), props: streetProps, trees: register };
     const canopy = packed ? props.canopies : canopies[key];

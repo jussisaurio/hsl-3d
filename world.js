@@ -1,3 +1,4 @@
+import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { mapRegion } from "./opening-region.js";
 import { stageDraw } from "./stage-draw.js";
 import { terrainMesh } from "./terrain-mesh.js";
@@ -878,6 +879,7 @@ export const limits = [
   bounds.south * size,
 ];
 const opening=new Map();
+const openingStream = createOpeningStream();
 async function firstBlocks(){
   if(!files?.["/skyline.bin"])return;
   const bytes=await openingBytes("/skyline.bin");
@@ -1011,6 +1013,8 @@ export function build(root, renderer, camera) {
   root.add(terrainLayer);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
+  openingStream.begin(compactDevice() && files && !location.search);
+  openingStream.ready.then(pump);
   for (let i = 0; i < concurrency; i++) {
     const worker = new Worker(new URL("./tile.worker.js", import.meta.url), {
       type: "module",
@@ -1018,6 +1022,8 @@ export function build(root, renderer, camera) {
     workers.push(worker);
     worker.onmessage = async ({ data }) => {
       const entry = worker.entry;
+      if (data.openingVector) return openingStream.vector();
+      openingStream.release();
       let tex;
       try {
         if (data.error) throw Error(data.error);
@@ -1081,8 +1087,13 @@ function pump() {
       // Keep visible resident tiles and complete foreground requests, but
       // don't start speculative distant city builds until scale settles.
       if (entry.range > 1800 && settlingZoom()) continue;
+      if (!openingStream.allow(entry.key)) {
+        queue.unshift(entry);
+        return;
+      }
       entry.grid = sampleTile(entry.x, entry.y, heightAt);
       worker.entry = entry;
+      entry.opening = openingStream.pending;
       worker.postMessage(entry);
       break;
     }
@@ -1157,6 +1168,8 @@ function backdrop(x, z, dist) {
           if(image) {
             install(image,!!preview);
             if(!preview || signal.aborted) return;
+            await openingStream.imagery;
+            if (signal.aborted) return;
           }
           const full=await decodeTexture(path,signal);
           await uploadSlot();
@@ -1273,6 +1286,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
   // Stop queueing new work immediately. Keep resident blocks for the return
   // gesture, then retire one per update to bound disposal stalls.
   if (dist >= 3900) {
+    openingStream.release();
     if (overviewSince == null) {
       overviewSince = performance.now();
       queue.length = 0;
@@ -1343,6 +1357,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
       }
   }
   queue.sort((a, b) => a.range - b.range);
+  openingStream.focus(queue[0]?.key);
   wanted = new Set(queue.map((s) => s.key));
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);

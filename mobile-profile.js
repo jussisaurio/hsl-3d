@@ -3,15 +3,51 @@ import { chromium, webkit } from "playwright";
 import { readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 const pan = process.argv.includes("--pan");
+const constrained = process.argv.includes("--constrained");
+if (constrained && pan)
+  throw Error("Run the cold bandwidth and gesture tests separately");
 const apple = process.argv.includes("--webkit"),
   live = process.argv.includes("--live");
+const http2 = process.argv.includes("--http2");
+if (http2 && (live || apple || constrained))
+  throw Error("HTTP/2 preview requires local Chrome at 10 Mbps");
+async function temporaryTLS() {
+  // Keep the loopback test certificate and private key in memory only.
+  const { execFileSync } = await import("node:child_process");
+  const pem = execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:prime256v1",
+      "-nodes",
+      "-keyout",
+      "-",
+      "-out",
+      "-",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+    ],
+    { stdio: ["ignore", "pipe", "ignore"] },
+  );
+  return { key: pem, cert: pem };
+}
 const server =
   !live &&
   (await preview({
     configFile: false,
     base: "/hsl-3d/",
     build: { outDir: "dist-pages" },
-    preview: { host: "127.0.0.1", port: 4195 },
+    preview: {
+      host: "127.0.0.1",
+      port: 4195,
+      https: http2 ? await temporaryTLS() : undefined,
+    },
   }));
 const url = live
   ? "https://jussisaurio.github.io/hsl-3d/"
@@ -29,6 +65,7 @@ const browser = await (apple ? webkit : chromium).launch(
 );
 try {
   const page = await browser.newPage({
+    ignoreHTTPSErrors: http2,
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
@@ -50,7 +87,7 @@ try {
     await cdp.send("Network.emulateNetworkConditions", {
       offline: false,
       latency: 80,
-      downloadThroughput: 1250000,
+      downloadThroughput: constrained ? 500000 : 1250000,
       uploadThroughput: 250000,
     });
   }
@@ -66,8 +103,12 @@ try {
     // receives this call after installing the corresponding hit target.
     const paint = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
-      const result = paint.call(this,image,...args);
-      if (this.canvas.id==="overlay" && image.height===128 && args[3]===64) {
+      const result = paint.call(this, image, ...args);
+      if (
+        this.canvas.id === "overlay" &&
+        image.height === 128 &&
+        args[3] === 64
+      ) {
         window.firstBadge = Math.round(performance.now());
         CanvasRenderingContext2D.prototype.drawImage = paint;
       }
@@ -96,8 +137,15 @@ try {
       originals.push([key, orig]);
     }
   }, !live);
-  for (const run of pan ? ["cold"] : ["cold", "warm"]) {
+  for (const run of pan || constrained || http2 ? ["cold"] : ["cold", "warm"]) {
     await page.goto(url, { waitUntil: "domcontentloaded" });
+    if (http2)
+      assert.equal(
+        await page.evaluate(
+          () => performance.getEntriesByType("navigation")[0].nextHopProtocol,
+        ),
+        "h2",
+      );
     await page.waitForFunction(() => window.first, null, { timeout: 60000 });
     console.log(run, "first draw", await page.evaluate(() => window.first));
     if (pan) {
@@ -113,7 +161,9 @@ try {
       null,
       { timeout: 30000 },
     );
-    await page.waitForTimeout(500);
+    // Give the full peripheral imagery its own deadline at 4 Mbps.
+    // The survey, replay and landmarks have independent timing checks.
+    await page.waitForTimeout(constrained ? 2200 : 500);
     await page.screenshot({
       path: "/tmp/mobile-" + run + ".jpg",
       scale: "css",
@@ -193,7 +243,10 @@ try {
       assert(marks["hsl-waves"], "Missing wave texture");
       for (const [request] of resources) {
         const path = paths.get(request.slice(url.length));
-        assert(path !== "/waves.bin" && path !== "/stops.json", "Unexpected full download " + path);
+        assert(
+          path !== "/waves.bin" && path !== "/stops.json",
+          "Unexpected full download " + path,
+        );
       }
       assert(marks["hsl-landmarks"], "Missing landmark meshes");
       const opening = resources.map(([u]) => paths.get(u.slice(url.length)));
@@ -209,14 +262,34 @@ try {
         stats.tasks.every(([, ms]) => ms < 200),
         "Startup blocked the main thread for 200 ms",
       );
-      assert(first < (cold ? 1500 : 1000), "Slow first draw " + first);
-      assert(stats.firstBadge < (cold ? 1500 : 1000), "Slow transit markers " + stats.firstBadge);
       assert(
-        marks["hsl-skyline"] < (cold ? 2100 : 1100),
+        first < (constrained ? 2600 : cold ? 1500 : 1000),
+        "Slow first draw " + first,
+      );
+      assert(
+        stats.firstBadge < (constrained ? 2600 : cold ? 1500 : 1000),
+        "Slow transit markers " + stats.firstBadge,
+      );
+      assert(
+        marks["hsl-skyline"] < (constrained ? 2600 : cold ? 2100 : 1100),
         "Slow opening skyline",
       );
-      assert(marks["hsl-crowd"] < (cold ? 2000 : 1300), "Slow opening vehicle and pedestrian models");
-      assert(marks["hsl-station"] < (cold ? 4750 : 2400), "Slow station");
+      assert(
+        marks["hsl-crowd"] < (constrained ? 2800 : cold ? 2000 : 1300),
+        "Slow opening vehicle and pedestrian models",
+      );
+      assert(
+        marks["hsl-landmarks"] < (constrained ? 4200 : cold ? 2400 : 1500),
+        "Slow opening landmarks",
+      );
+      const replay = resources.find(
+        ([u]) => paths.get(u.slice(url.length)) === "/replay.pack",
+      );
+      assert(replay?.[2] < first + 6000, "Late replay continuation");
+      assert(
+        marks["hsl-station"] < (constrained ? 9300 : cold ? 4750 : 2400),
+        "Slow station",
+      );
       assert(stats.status === "Replay");
       assert(
         !resources.some(
@@ -254,7 +327,7 @@ try {
       await cdp.send("HeapProfiler.collectGarbage");
       console.log("After GC", await cdp.send("Runtime.getHeapUsage"));
     }
-    if (!pan && cdp && run === "cold") {
+    if (!pan && !constrained && cdp && run === "cold") {
       const gesture = async (points, dx, dy, spread = 0) => {
         for (let i = 0; i <= 10; i++)
           await cdp.send("Input.dispatchTouchEvent", {
