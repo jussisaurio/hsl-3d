@@ -19,14 +19,52 @@ export function facadeTexture() {
   const full = "/facades.webp";
   const small = "/facades-small.webp";
   let requested = false, retryAfter = 0;
-  function load(path) {
-    function apply(image) {
-      // A quick dive can complete the full atlas before the preview.
-      if (image.width <= atlas.image.width) return;
-      atlas.dispose();
-      atlas.image = image;
+  let source;
+  const canvas = globalThis.document?.getElementById?.("city");
+  const placeholder = atlas.image;
+  function apply(image, blob) {
+    // A quick dive can complete the full atlas before the preview.
+    if (image.width <= atlas.image.width) return;
+    atlas.dispose();
+    source = blob;
+    atlas.image = image;
+    atlas.source.dataReady = true;
+    atlas.needsUpdate = true;
+  }
+  if (canvas && typeof createImageBitmap === "function") {
+    // The compressed Blob survives context loss. Only the worker path
+    // has this recovery source, so retain pixels on the ImageLoader path.
+    atlas.onUpdate = () => {
+      if (!source || atlas.image === placeholder) return;
+      atlas.image.data = null;
+      atlas.source.dataReady = false;
+    };
+    // Detach Three's old disposal callback before the renderer creates a
+    // fresh context. Deleting the previous context's handle there is invalid.
+    canvas.addEventListener("webglcontextlost", () => atlas.dispose());
+    canvas.addEventListener("webglcontextrestored", async () => {
+      if (atlas.image.data || !source) return;
+      const blob = source;
+      atlas.image = placeholder;
+      atlas.source.dataReady = true;
       atlas.needsUpdate = true;
-    }
+      try {
+        const image = await createImageBitmap(blob);
+        try {
+          const surface = new OffscreenCanvas(image.width, image.height);
+          apply(facadeMask(surface.getContext("2d"), image), blob);
+        } finally {
+          image.close();
+        }
+      } catch {
+        if (source !== blob) return;
+        requested = false;
+        retryAfter = 0;
+        atlas.userData.upgrade();
+      }
+    });
+  }
+  function load(path) {
     function failed() {
       if (path === small) atlas.userData.upgrade();
       else { requested = false; retryAfter = performance.now() + 30000; }
@@ -44,7 +82,7 @@ export function facadeTexture() {
       const worker = new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" });
       worker.onmessage = ({ data }) => {
         worker.terminate();
-        if (data) apply(data);
+        if (data) apply(data, blob);
         else fallback();
       };
       worker.onerror = () => {

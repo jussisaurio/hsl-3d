@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 const compact = process.argv.includes("--compact");
+const rounds = process.argv.includes("--long") ? 10 : 3;
 const pages = process.argv.includes("--pages");
 const site = await preview({
   ...(pages
@@ -50,7 +51,7 @@ try {
     if (/WebGL: INVALID|Shader Error|Tile unavailable/.test(m.text()))
       errors.push(m.text().slice(0, 160));
   });
-  await page.addInitScript(() => {
+  await page.addInitScript((inspect) => {
     window.__HSL_REPLAY__ = true;
     const proto = WebGL2RenderingContext.prototype;
     const live = {};
@@ -80,6 +81,62 @@ try {
         return remove.call(this, obj);
       };
     }
+    if (inspect) {
+      // Retain labels only while the resource is alive. Query bindings
+      // during allocation, never on a draw or per-frame texture bind.
+      const labels = new WeakMap();
+      const storage = proto.texStorage2D;
+      proto.texStorage2D = function (target, levels, format, width, height) {
+        if (this.canvas.id === "city" && target === this.TEXTURE_2D) {
+          const texture = this.getParameter(this.TEXTURE_BINDING_2D);
+          if (texture)
+            labels.set(texture, [width, height, format, levels].join("x"));
+        }
+        return storage.apply(this, arguments);
+      };
+      const shaderSource = proto.shaderSource;
+      proto.shaderSource = function (shader, source) {
+        if (this.canvas.id === "city") {
+          let hash = 0;
+          for (let i = 0; i < source.length; i++)
+            hash = (Math.imul(hash, 31) + source.charCodeAt(i)) | 0;
+          labels.set(shader, (hash >>> 0).toString(16));
+        }
+        return shaderSource.apply(this, arguments);
+      };
+      const attach = proto.attachShader;
+      proto.attachShader = function (program, shader) {
+        if (this.canvas.id === "city")
+          labels.set(
+            program,
+            (labels.get(program) || "") + "-" + labels.get(shader),
+          );
+        return attach.apply(this, arguments);
+      };
+      const previous = new Map();
+      window.diff = (place) => {
+        const counts = {};
+        for (const name of ["Program", "Texture"])
+          for (const ref of live[name]) {
+            const obj = ref.deref();
+            if (!obj) continue;
+            const key = labels.get(obj) || name;
+            counts[key] = (counts[key] || 0) + 1;
+          }
+        const old = previous.get(place);
+        previous.set(place, counts);
+        if (!old) return {};
+        const changes = {};
+        for (const key of new Set([
+          ...Object.keys(counts),
+          ...Object.keys(old),
+        ])) {
+          const delta = (counts[key] || 0) - (old[key] || 0);
+          if (delta) changes[key] = delta;
+        }
+        return changes;
+      };
+    }
     window.resources = () =>
       Object.fromEntries(
         Object.entries(live).map(([name, refs]) => {
@@ -87,7 +144,7 @@ try {
           return [name, refs.size];
         }),
       );
-  });
+  }, process.argv.includes("--inspect"));
   await page.goto(
     site.resolvedUrls.local[0] + "?perf&station=day&view=forecourt",
   );
@@ -108,10 +165,14 @@ try {
     const { usedSize, backingStorageSize } = await dev.send(
       "Runtime.getHeapUsage",
     );
-    const extra = await page.evaluate(() => ({
-      ...window.resources(),
-      nodes: document.getElementsByTagName("*").length,
-    }));
+    const extra = await page.evaluate(
+      (place) => ({
+        changes: window.diff?.(place),
+        ...window.resources(),
+        nodes: document.getElementsByTagName("*").length,
+      }),
+      place,
+    );
     if (place === "Station forecourt" && station > 1)
       returns.push({ usedSize, backingStorageSize, ...extra });
     console.log(
@@ -127,7 +188,7 @@ try {
     );
   };
   await snapshot("Station forecourt");
-  for (let i = 0; i < 3; i++)
+  for (let i = 0; i < rounds; i++)
     for (const place of ["TAPIOLA", "AIRPORT", "Station forecourt"]) {
       await page.click("#search");
       await page.fill("input", place);
@@ -143,7 +204,7 @@ try {
   assert(regionRequests >= 8, "Missing regional imagery");
   // Compare returns after the first complete trip. Opening assets and
   // shader variants intentionally change the initial retained set.
-  assert.equal(returns.length, 3);
+  assert.equal(returns.length, rounds);
   for (const sample of returns) {
     assert(
       sample.Buffer > 200 && sample.Texture > 40 && sample.Program > 25,

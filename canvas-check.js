@@ -1,4 +1,6 @@
 // Confirm geometry keeps its antialiased edges when only the canvas is single-sampled.
+import { readFile } from "node:fs/promises";
+import { compactPhoto } from "./mobile-assets.js";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
@@ -23,6 +25,21 @@ try {
         body: '<canvas id="city"></canvas>',
       }),
     );
+    if (compact) {
+      const preview = await compactPhoto(await readFile("public/facades.webp"));
+      await page.route("**/asset-index.js*", (route) =>
+        route.fulfill({
+          contentType: "application/javascript",
+          body: 'export default {"/facades-small.webp":"facades-small.webp"}',
+        }),
+      );
+      await page.route("**/facades-small.webp", (route) =>
+        route.fulfill({
+          contentType: "image/webp",
+          body: preview,
+        }),
+      );
+    }
     await page.goto(server.resolvedUrls.local[0] + "sample.html");
     const result = await page.evaluate(async (compact) => {
       Object.defineProperty(navigator, "hardwareConcurrency", {
@@ -82,6 +99,114 @@ try {
       assert(frame.white > 3000);
       assert(compact ? frame.edges === 0 : frame.edges > 100);
     }
+    // Exercise the real GPU upload and the worker's packed window mask.
+    let requests = 0;
+    page.on("request", (r) => {
+      if (r.url().endsWith("/facades.webp")) requests++;
+    });
+    await page.evaluate(async () => {
+      const { renderer } = await import("/renderer.js");
+      const { facadeTexture } = await import("/look.js");
+      const atlas = (window.testAtlas = facadeTexture());
+      const gl = renderer.getContext();
+      window.uploadAndRead = () => {
+        renderer.initTexture(atlas);
+        const fb = gl.createFramebuffer();
+        const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        gl.framebufferTexture2D(
+          gl.FRAMEBUFFER,
+          gl.COLOR_ATTACHMENT0,
+          gl.TEXTURE_2D,
+          renderer.properties.get(atlas).__webglTexture,
+          0,
+        );
+        const { width, height } = atlas.image;
+        const pixels = new Uint8Array(width * height * 4);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+        gl.deleteFramebuffer(fb);
+        const error = gl.getError();
+        if (error !== gl.NO_ERROR)
+          throw Error("Atlas readback failed " + error);
+        return pixels;
+      };
+    });
+    const ready = () =>
+      page.waitForFunction(
+        () => window.testAtlas.image.width > 1 && !!window.testAtlas.image.data,
+      );
+    await ready();
+    if (compact) {
+      await page.evaluate(() => {
+        const atlas = window.testAtlas;
+        if (atlas.image.width !== 512) throw Error("Missing compact preview");
+        window.uploadAndRead();
+        if (atlas.image.data !== null) throw Error("Retained preview pixels");
+        atlas.userData.upgrade();
+      });
+      await ready();
+    }
+    await page.evaluate(() => {
+      const atlas = window.testAtlas;
+      const { data, width, height } = atlas.image;
+      const pixels = (window.referencePixels = window.uploadAndRead());
+      if (atlas.image.data !== null) throw Error("Atlas retained CPU pixels");
+      for (let y = 0; y < height; y++)
+        for (let i = 0; i < width * 4; i++)
+          if (
+            pixels[y * width * 4 + i] !== data[(height - y - 1) * width * 4 + i]
+          )
+            throw Error("Atlas upload mismatch");
+    });
+    await page.context().setOffline(true);
+    await page.evaluate(async () => {
+      const canvas = document.getElementById("city");
+      const ext = canvas
+        .getContext("webgl2")
+        .getExtension("WEBGL_lose_context");
+      const once = (name) =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(Error("Timed out waiting for " + name)),
+            10000,
+          );
+          canvas.addEventListener(
+            name,
+            () => {
+              clearTimeout(timer);
+              resolve();
+            },
+            { once: true },
+          );
+        });
+      const lost = once("webglcontextlost");
+      ext.loseContext();
+      await lost;
+      const gl = canvas.getContext("webgl2");
+      if (gl.getError() !== gl.CONTEXT_LOST_WEBGL)
+        throw Error("Expected WebGL context loss");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const restored = once("webglcontextrestored");
+      ext.restoreContext();
+      await restored;
+    });
+    await ready();
+    const length = await page.evaluate(() => {
+      const pixels = window.uploadAndRead();
+      if (
+        window.testAtlas.image.data !== null ||
+        pixels.length !== window.referencePixels.length ||
+        pixels.some((v, i) => v !== window.referencePixels[i])
+      )
+        throw Error("Atlas restoration mismatch");
+      return pixels.length;
+    });
+    await page.context().setOffline(false);
+    assert.equal(length, 1254 * 1254 * 4);
+    assert.equal(requests, 1);
+    assert.deepEqual(errors, []);
+    console.log("Verified offline restored atlas bytes", length);
     await page.close();
   }
 } finally {
