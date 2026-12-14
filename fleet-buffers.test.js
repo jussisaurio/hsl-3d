@@ -1,3 +1,4 @@
+import { carModel } from "./car-model.js";
 import {person} from "./pedestrian-model.js";
 import assert from "node:assert/strict";
 import { InstancedBufferAttribute } from "three";
@@ -29,6 +30,11 @@ const verify = (expected, actual) => {
 globalThis.self = {
   postMessage(message, transfer) {
     const { mode, parts, layout, opening } = structuredClone(message, { transfer });
+    if (mode === "cars") {
+      assert.equal(parts.length, 2);
+      parts.forEach((part, i) => verify(carModel(i === 0), unpackVehicle(part)));
+      return;
+    }
     if (mode === "pedestrians") {
       const near = person(true), copy = unpackVehicle(parts[0]);
       assert.deepEqual(copy.index.array,near.index.array);

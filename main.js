@@ -121,7 +121,7 @@ streetLights(terrainLayer);
 const drawRoute = installRoute(scene);
 installStops(terrainLayer);
 const receiveCrowd = installCrowd(scene, true);
-const updateTraffic = roadTraffic(scene, skyline);
+const updateTraffic = roadTraffic(scene, skyline, renderer, camera);
 const updateSignals = signals(scene, heightAt);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
@@ -1393,7 +1393,7 @@ function draw(activePath, vehicle, inRange) {
   ctx.globalAlpha = 1;
   pins.push(...dots);
 }
-const models = fleet(scene, renderer, $("#portrait"), receiveCrowd);
+const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare);
 const street = {};
 let lastTiles = -Infinity, firstFlightFrame;
 let frames = 0,

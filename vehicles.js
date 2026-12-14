@@ -1168,7 +1168,7 @@ function roadLight(scene) {
   return mesh;
 }
 
-export function fleet(scene, renderer, card, receiveCrowd) {
+export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   // Three defines USE_INSTANCING only in the vertex program. A separate
@@ -1218,6 +1218,10 @@ export function fleet(scene, renderer, card, receiveCrowd) {
   worker.opening = null;
   worker.onmessage = ({ data: {mode, parts, opening} }) => {
     if(opening) return receiveOpening({mode,parts});
+    if (mode === "cars") {
+      receiveCars(parts.map(unpackVehicle));
+      return;
+    }
     if (mode === "pedestrians") {
       receiveCrowd(...parts.map(unpackVehicle));
       performance.mark("hsl-crowd");

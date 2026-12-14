@@ -117,3 +117,16 @@ for (let i = 0; i < 32; i++) {
   for (let y = 44.4; y < 52; y += 0.17)
     assert.ok(cast(y), `uncovered lantern at ${a},${y}`);
 }
+
+// Preparing the real geometry must not reveal it until the tile commits.
+const { prepareSupplements, showFallbacks } = await import("./landmarks.js");
+const staged = [];
+prepareSupplements([40, 50], mesh => staged.push(mesh));
+assert.equal(staged.length, 2);
+assert(staged.every(mesh => !mesh.parent));
+assert(staged.some(mesh => mesh.geometry === tower.geometry && mesh.material === tower.material));
+assert.equal(tower.visible, false);
+showFallbacks([40, 50]);
+assert.equal(tower.visible, true);
+showFallbacks();
+assert.equal(tower.visible, false);

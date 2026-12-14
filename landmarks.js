@@ -1,3 +1,4 @@
+import { uploadSlot } from "./uploads.js";
 import { localHour } from "./helsinki-time.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { orthoSlot } from "./ortho.js";
@@ -230,6 +231,14 @@ export function updateClock() {
 const fallbacks = [],
   supplements = [];
 let survey = [];
+// A detached mesh shares geometry, material and vertex bindings with its
+// hidden counterpart without revealing details over the opening skyline.
+export function prepareSupplements(heights, link) {
+  supplements.forEach((mesh, i) => {
+    if (heights[i] > 25 && !mesh.visible)
+      link(new T.Mesh(mesh.geometry, mesh.material));
+  });
+}
 export function showFallbacks(heights = [], aerial = orthoSlot()) {
   survey = heights;
   material.uniforms.aerial = aerial;
@@ -267,6 +276,7 @@ export async function landmarks(scene) {
     for (let x = 0; x <= subdivisions; x++)
       grid[k++] = heightAt(x * step, z * step);
   const meshes = await generate(grid);
+  await uploadSlot(32);
   for (const part of meshes) {
     const geometry = new T.BufferGeometry();
     for (const [name, { array, itemSize }] of Object.entries(part.attributes))

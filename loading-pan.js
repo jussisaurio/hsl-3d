@@ -9,6 +9,19 @@ export async function loadingPan(page, cdp, duration = 6800) {
     let oldest, latest, dispatch;
     window.panSamples = [];
     window.panFrames = [];
+    // Count initial allocations separately from dynamic instance updates.
+    // The survey mark is emitted after mounting, before the next scene draw.
+    const gl = WebGL2RenderingContext.prototype;
+    const upload = gl.bufferData;
+    window.panUploads = [];
+    gl.bufferData = function (target, data, ...rest) {
+      const bytes = typeof data === "number" ? data : data?.byteLength ?? 0;
+      panUploads.push([performance.now(), bytes]);
+      return upload.call(this, target, data, ...rest);
+    };
+    window.restoreUploads = () => {
+      gl.bufferData = upload;
+    };
     const canvas = document.querySelector("#overlay");
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
@@ -49,11 +62,15 @@ export async function loadingPan(page, cdp, duration = 6800) {
     type: "touchEnd",
     touchPoints: [],
   });
-  const { frames, samples, station } = await page.evaluate(() => ({
-    frames: panFrames,
-    samples: panSamples,
-    station: performance.getEntriesByName("hsl-station")[0]?.startTime,
-  }));
+  const { frames, samples, station, uploads } = await page.evaluate(() => {
+    window.restoreUploads();
+    return {
+      uploads: panUploads,
+      frames: panFrames,
+      samples: panSamples,
+      station: performance.getEntriesByName("hsl-station")[0]?.startTime,
+    };
+  });
   function summary(values) {
     const a = values.slice().sort((a, b) => a - b);
     return [0.5, 0.95, 0.99, 1].map(
@@ -61,7 +78,14 @@ export async function loadingPan(page, cdp, duration = 6800) {
     );
   }
   const gaps = frames.slice(1).map(([time], i) => time - frames[i][0]);
+  const swap = frames.findIndex(([time]) => time >= station);
+  const allocations = uploads.filter(
+    ([time]) => time >= station && time <= frames[swap]?.[0],
+  );
   const stats = {
+    swapMs: Math.round(gaps[swap - 1] * 10) / 10,
+    swapBuffers: allocations.length,
+    swapBytes: allocations.reduce((sum, [, size]) => sum + size, 0),
     sent,
     frames: frames.length,
     samples: samples.length,
@@ -79,6 +103,10 @@ export async function loadingPan(page, cdp, duration = 6800) {
     samples.length > 110 && frames.length > 200,
     "Insufficient loading pan samples",
   );
+  assert(uploads.length > 0, "Missing WebGL buffer samples");
+  assert(stats.swapBytes < 2500000, "Survey buffer upload burst");
+  assert(stats.swapBuffers < 24, "Too many survey buffer allocations");
+  assert(stats.swapMs < 45, "Survey transition blocked a frame");
   assert(stats.gap[1] < 25 && stats.gap[3] < 70, "Loading frame stall");
   assert(stats.oldest[1] < 70 && stats.oldest[3] < 100, "Loading touch stall");
   const x = frames.map((row) => row[1]);

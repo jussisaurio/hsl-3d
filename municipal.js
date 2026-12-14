@@ -270,7 +270,7 @@ export async function stageMunicipal(parts, renderer, wanted, prepare) {
   for (const part of parts) {
     await uploadSlot(prepare && part.small ? 48 : 125);
     if (!wanted()) return;
-    part.photo = aerialTexture(part.bitmap);
+    part.photo ??= aerialTexture(part.bitmap);
     renderer.initTexture(part.photo);
     prepare?.(step++);
   }
@@ -289,7 +289,7 @@ export function prepareStationPart(entry, i) {
 export function mountMunicipal(entry, parts, map, atlas) {
   if (entry.key === "9327-4742") {
     entry.copper = streetPhoto("/roofs/kaivokatu.jpg", false, null, 8);
-    for(let i=0;i<4;i++) prepareStationPart(entry,i);
+    if (!entry.bindings) for(let i=0;i<4;i++) prepareStationPart(entry,i);
   }
   if (entry.key === "9325-4744") {
     entry.terminalFrame = terminalFrame();
@@ -301,8 +301,11 @@ export function mountMunicipal(entry, parts, map, atlas) {
     entry.church = churchCrown();
     entry.group.add(entry.church);
   }
+  // The compact station builds materials before all eight upload slots.
+  // Reserve texture identities here, leaving GPU allocation to stageMunicipal.
+  for (const part of parts) part.photo ??= aerialTexture(part.bitmap);
   entry.city = parts.map(
-    ({ vertices, indices, boxes, bitmap, blob, small, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
+    ({ vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo }, part) => {
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage));
       geo.setDrawRange(0, indices.length);

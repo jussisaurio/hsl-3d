@@ -437,7 +437,7 @@ const material = new T.ShaderMaterial({
 
 // Alpha-to-coverage uses native MSAA samples for fine edges. When a browser
 // declines MSAA, composite soft coverage rather than cutting holes in leaves.
-function checkSamples(renderer) {
+export function checkSamples(renderer) {
   if (material.userData.checked) return;
   material.userData.checked = true;
   if (!renderer.getContext().getContextAttributes()?.antialias) {

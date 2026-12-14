@@ -35,7 +35,7 @@ import { orthoGLSL, orthoSlot, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { prepareStationPart, stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
-import { showFallbacks } from "./landmarks.js";
+import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, regionSteps, regionGrid, terrainReady, terrainPending } from "./terrain.js";
 import { sampleTile, subdivisions } from "./surface.js";
 import { daylight } from "./lighting.js";
@@ -49,7 +49,7 @@ import {
 } from "./look.js";
 export let platforms = [];
 import * as T from "three";
-import { setLamps } from "./streets.js";
+import { setLamps, prepareStreet } from "./streets.js";
 export const size = 1216;
 export const project = (lat, lon) => [
   ((lon / 360) * 16384 + 8192 - 9327) * size,
@@ -851,7 +851,7 @@ function prepareBuildings(entry, data, map) {
     details.layers.enable(1);
   }
 }
-import { vegetation } from "./vegetation.js";
+import { vegetation, checkSamples } from "./vegetation.js";
 
 // Keep the full-detail street texture only around the camera target.
 const ventGeometry = new T.BoxGeometry();
@@ -980,24 +980,35 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (step === 1) data.graph = prepareRails(entry,data.rails,data.railway);
       if (step === 2) data.people = prepareWalkers(entry,data.walks);
       if (step === 3) entry.updateLawn = lawn(entry,data.lawn);
-    } else if (data.station && step === 5) {
+    }
+    if (data.station && step === (entry.bindings ? 3 : 5)) {
       concourse(entry,data.tracks,data.station,data.extras);
       for (const mesh of entry.concourse) link(mesh);
-    } else if (entry.bindings && step === 6) {
-      prepareBuildings(entry,data,horizonMap(entry,data));
-      link(entry.buildings);
-      if (data.grove.length) {
+    }
+    if (entry.bindings) {
+      // Bind only sheets whose matching texture has reached the GPU.
+      if (step === 0) {
+        mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+        renderer.initTexture(entry.shadow);
+      }
+      link(entry.city[step]);
+      if (step === 1) prepareSupplements(data.landmarks, link);
+      if (step === 5 && data.lamps?.length) prepareStreet(link);
+      if (step === 2) {
+        prepareBuildings(entry,data,entry.shadow);
+        link(entry.buildings);
+        link(entry.roofs);
+      }
+      if (step === 4 && data.grove.length) {
+        // Select the real coverage variant before compilation. Staging skips draw hooks.
+        checkSamples(renderer);
         entry.updateGrove = vegetation(entry.group,entry.key,data.grove,
           data.streetMask,data.irradiance,data.lightCells,link);
       }
-    }
-    if (step === data.parts.length - 1 && data.horizon) {
-      // Only now are all the survey textures ready. All sheets in a
-      // tile share the same program, including the station variant.
+    } else if (step === data.parts.length - 1 && data.horizon) {
       mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data), atlas);
       renderer.initTexture(entry.shadow);
       link(entry.city[0]);
-      if (entry.bindings) entry.bindings.push(...entry.city.slice(1));
     }
   };
 }

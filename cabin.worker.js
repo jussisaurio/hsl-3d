@@ -1,3 +1,4 @@
+import { carModel } from "./car-model.js";
 import { person } from "./pedestrian-model.js";
 import { landmarkMeshes } from "./landmark-meshes.js";
 import { layoutCarriage } from "./carriage-atlas.js";
@@ -21,15 +22,17 @@ self.onmessage = ({ data: modes }) => {
   for (const mode of opening
     ? ["bus", "tram", "train", "ferry"]
     : shells
-      ? ["train", "tram", "bus", "ferry", "pedestrians"]
+      ? ["train", "tram", "bus", "ferry", "cars", "pedestrians"]
       : modes) {
     const transfer = [];
     const pair =
-      mode === "pedestrians"
-        ? [person(true), person()]
-        : shells
-          ? [model(mode, !opening)]
-          : closeModel(mode);
+      mode === "cars"
+        ? [carModel(true), carModel(false)]
+        : mode === "pedestrians"
+          ? [person(true), person()]
+          : shells
+            ? [model(mode, !opening)]
+            : closeModel(mode);
     const layout = !shells && mode === "train" ? layoutCarriage(pair[0]) : null;
     const parts = pair.map((geometry) => {
       const index = (

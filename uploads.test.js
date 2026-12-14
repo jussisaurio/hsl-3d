@@ -122,3 +122,39 @@ for (const mode of ["complete", "evict", "abort", "error"]) {
   assert.equal(closes, mode === "complete" ? 0 : 1);
   assert.equal(releases, closes);
 }
+
+// A cancelled survey owns all its bitmaps, including sheets that have not
+// yet reached the GPU. Later uploads must use the texture held by the mesh.
+const { mountMunicipal, disposeMunicipal } = await import("./municipal.js");
+const { Group } = await import("three");
+for (const limit of [3, 8]) {
+  const entry = {
+    key: "test",
+    group: new Group(),
+    ground: { material: { uniforms: {} } },
+    x: 0, y: 0,
+  };
+  const sheets = Array.from({ length: 8 }, () => ({
+    bitmap: { closes: 0, close() { this.closes++; } },
+    vertices: new Float32Array(15),
+    indices: new Uint16Array([0, 1, 2]),
+    normals: new Int8Array(12),
+    min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
+  }));
+  const uploaded = [];
+  let releases = 0;
+  await stageMunicipal(sheets, {
+    initTexture(t) { uploaded.push(t); },
+  }, () => uploaded.length < limit, (step) => {
+    if (!step) {
+      mountMunicipal(entry, sheets, null, null);
+      for (const sheet of sheets)
+        sheet.photo.addEventListener("dispose", () => releases++);
+    }
+    assert.equal(uploaded[step], entry.city[step].material.uniforms.photo.value);
+  });
+  assert.equal(uploaded.length, limit);
+  disposeMunicipal(entry);
+  assert.equal(releases, 8);
+  assert(sheets.every((sheet) => sheet.bitmap.closes === 1));
+}

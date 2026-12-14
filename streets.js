@@ -21,6 +21,7 @@ const objects = new T.InstancedMesh(
 );
 objects.frustumCulled = false;
 objects.count = 0;
+objects.visible = false;
 const lights = new T.BufferGeometry();
 const glow = new T.Points(
   lights,
@@ -48,6 +49,13 @@ glow.frustumCulled = false;
 const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);
+export function prepareStreet(link) {
+  // Avoid compiling a colourless variant for the empty opening scene.
+  if (objects.instanceColor) return;
+  objects.setColorAt(0, color);
+  objects.visible = true;
+  link(objects);
+}
 export function streetLights(scene) {
   scene.add(objects, glow);
 }
@@ -154,6 +162,7 @@ export function updateStreet(x, z, dist, quality, height) {
   lights.setDrawRange(0, m);
   updatePrefix(bulbs, m);
   objects.count = n;
+  objects.visible = n > 0;
   updatePrefix(objects.instanceMatrix, n);
   if (objects.instanceColor) updatePrefix(objects.instanceColor, n);
 }
