@@ -1,0 +1,103 @@
+// The street renderer uses a 540 m radius. Start fetching a neighbouring
+// page more than a kilometre before the first sign can enter that radius.
+const side = 5120,
+  lead = 1600;
+const column = (x) => Math.floor((x - 200) / side + 0.5);
+const row = (z) => Math.floor((z - 450) / side + 0.5);
+const path = (i, j) => "/stops/" + i + "_" + j + ".pack";
+export function stopPages(stops) {
+  const pages = new Map(),
+    previous = new Map();
+  stops.forEach((stop, rank) => {
+    const key = path(column(stop[0]), row(stop[1]));
+    if (!pages.has(key)) pages.set(key, []);
+    // Stable distance ties must be independent of network completion order.
+    const rows = pages.get(key);
+    const last = previous.get(key);
+    const x = Math.round(stop[0] * 100),
+      z = Math.round(stop[1] * 100);
+    const record = [
+      rank - (last?.rank ?? 0),
+      x - (last?.x ?? 0),
+      z - (last?.z ?? 0),
+      Math.round(stop[2] * 10000),
+      ...stop.slice(3, 7),
+    ];
+    if (stop.length === 9)
+      record.push(Math.round(stop[7] * 100) - x, Math.round(stop[8] * 100) - z);
+    rows.push(record);
+    previous.set(key, { x, z, rank });
+  });
+  return pages;
+}
+// Source coordinates use centimetres and angles use 1/10000 radians.
+export function readStops(rows) {
+  let x = 0,
+    z = 0,
+    rank = 0;
+  return rows.map((row) => {
+    rank += row[0];
+    x += row[1];
+    z += row[2];
+    const stop = [x / 100, z / 100, row[3] / 10000, ...row.slice(4, 8)];
+    if (row.length === 10) stop.push((x + row[8]) / 100, (z + row[9]) / 100);
+    stop.rank = rank;
+    return stop;
+  });
+}
+export function stopGrid(load, changed) {
+  const pages = new Map();
+  let west,
+    east,
+    north,
+    south,
+    retryAt = Infinity;
+  function request(key) {
+    if (pages.has(key)) return;
+    pages.set(key, []);
+    load(key)
+      .then((rows) => {
+        if (!rows.length) return;
+        const stops = readStops(rows);
+        pages.set(key, stops);
+        changed(stops.length);
+      })
+      .catch((error) => {
+        console.warn("Stop detail unavailable", key, error);
+        pages.delete(key);
+        retryAt = Math.min(retryAt, performance.now() + 15000);
+      });
+  }
+  return {
+    prepare(x, z) {
+      const w = column(x - lead),
+        e = column(x + lead);
+      const n = row(z - lead),
+        s = row(z + lead);
+      if (
+        w === west &&
+        e === east &&
+        n === north &&
+        s === south &&
+        (retryAt === Infinity || performance.now() < retryAt)
+      )
+        return;
+      west = w;
+      east = e;
+      north = n;
+      south = s;
+      retryAt = Infinity;
+      for (let i = w; i <= e; i++)
+        for (let j = n; j <= s; j++) request(path(i, j));
+    },
+    nearby(x, z) {
+      const result = [];
+      for (let i = column(x - 540); i <= column(x + 540); i++)
+        for (let j = row(z - 540); j <= row(z + 540); j++) {
+          const stops = pages.get(path(i, j));
+          if (stops) result.push(...stops);
+        }
+      return result;
+    },
+  };
+}

@@ -190,6 +190,11 @@ try {
     if (!live) {
       assert.equal(stats.sheets, 8, "Missing station survey geometry");
       assert(marks["hsl-crowd"], "Missing background crowd preparation");
+      assert(marks["hsl-waves"], "Missing wave texture");
+      for (const [request] of resources) {
+        const path = paths.get(request.slice(url.length));
+        assert(path !== "/waves.bin" && path !== "/stops.json", "Unexpected full download " + path);
+      }
       assert(marks["hsl-landmarks"], "Missing landmark meshes");
       const opening = resources.map(([u]) => paths.get(u.slice(url.length)));
       for (const path of ["/facades.webp", "/replay.json"])
@@ -211,7 +216,7 @@ try {
         "Slow opening skyline",
       );
       assert(marks["hsl-crowd"] < (cold ? 2000 : 1300), "Slow opening vehicle and pedestrian models");
-      assert(marks["hsl-station"] < (cold ? 5200 : 2400), "Slow station");
+      assert(marks["hsl-station"] < (cold ? 4750 : 2400), "Slow station");
       assert(stats.status === "Replay");
       assert(
         !resources.some(
@@ -226,6 +231,7 @@ try {
           ...r,
         );
     for (const path of [
+      "/stops/0_0.pack",
       "/replay-start.pack",
       "/opening/1165-592.webp",
       "/opening/1166-592.webp",

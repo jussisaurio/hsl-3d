@@ -1,3 +1,4 @@
+import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
 import {openingRegions} from "./opening-region.js";
 import { packTile } from "./pack-tile.js";
@@ -69,6 +70,8 @@ function add(path,bytes){
 }
 for(const key of Object.keys(openingRegions))
   add("/opening/"+key+".webp",await openingPhoto(key,await readFile("public/region/"+key+".webp")));
+for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.json"))))
+  add(path, gzipSync(JSON.stringify(rows), {level:9}));
 add("/skyline.bin",cityStart());
 add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));
 const [opening,remaining] = splitReplay(JSON.parse(await readFile("public/replay.json")));

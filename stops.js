@@ -1,3 +1,5 @@
+import files from "./asset-index.js";
+import { stopGrid } from "./stop-grid.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail } from "./visibility.js";
 import {primeHiddenMesh} from "./prime-mesh.js";
@@ -23,7 +25,7 @@ export function hasMap(x, z) {
 }
 let nearby = [];
 const labels = new Array(maximum);
-let index = [],
+let grid, loaded = 0, index = [],
   previousX = Infinity,
   previousZ = Infinity,
   group,
@@ -205,6 +207,18 @@ export function installStops(scene) {
       previousX = Infinity;
     })
     .catch((e) => console.warn("Platform detail unavailable", e));
+  if (files) {
+    grid = stopGrid(async path => {
+      if (!files[path]) return [];
+      const response = await fetch(path);
+      if (!response.ok) throw Error(response.status);
+      return response.json();
+    }, count => {
+      loaded += count;
+      previousX = Infinity;
+    });
+    return;
+  }
   fetch("/stops.json")
     .then((res) => res.json())
     .then((data) => {
@@ -364,7 +378,7 @@ function furniture(row, slot) {
 }
 
 export function primeStops(renderer, scene, camera, x, z, dist) {
-  if (!index.length || !group || group.visible) return false;
+  if (!(loaded || index.length) || !group || group.visible) return false;
   updateStops(x,z,dist,true);
   renderer.initTexture(atlas);
   primeHiddenMesh(renderer, scene, camera, group);
@@ -372,6 +386,7 @@ export function primeStops(renderer, scene, camera, x, z, dist) {
 }
 export function updateStops(x, z, dist, warm=false) {
   if (!group) return;
+  grid?.prepare(x, z);
   updateIslands(x, z, dist);
   const visible = withinDetail(dist, 540, group.visible, 55);
   if (group.visible !== visible) invalidateSun();
@@ -387,11 +402,11 @@ export function updateStops(x, z, dist, warm=false) {
   }
   previousX = x;
   previousZ = z;
-  nearby = index
+  nearby = (grid ? grid.nearby(x,z) : index)
     .filter(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 540 ** 2)
     .sort(
       (a, b) =>
-        (a[0] - x) ** 2 + (a[1] - z) ** 2 - (b[0] - x) ** 2 - (b[1] - z) ** 2,
+        (a[0] - x) ** 2 + (a[1] - z) ** 2 - (b[0] - x) ** 2 - (b[1] - z) ** 2 || (a.rank ?? 0) - (b.rank ?? 0),
     )
     .slice(0, maximum);
   // Keep the old cell for every stop still in range. Only paint newcomers.

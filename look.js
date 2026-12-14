@@ -247,6 +247,26 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
 }
 `;
 
+// Keep the baked version as a fallback for blocked module workers.
+async function waterTexture() {
+  try {
+    return await new Promise((resolve, reject) => {
+      const worker = new Worker(new URL("./sea.worker.js", import.meta.url), {
+        type: "module",
+      });
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = worker.onmessageerror = () => {
+        worker.terminate();
+        reject(Error("Sea worker unavailable"));
+      };
+    });
+  } catch {
+    const response = await fetch("/waves.bin");
+    if (!response.ok) throw Error(response.status);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+}
+
 export function installLook(scene) {
   const field = new T.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1);
   field.wrapS = field.wrapT = T.RepeatWrapping;
@@ -256,13 +276,13 @@ export function installLook(scene) {
   field.minFilter = T.LinearMipmapLinearFilter;
   field.needsUpdate = true;
   wakeUniforms.waveField.value = field;
-  fetch("/waves.bin")
-    .then(async (response) => {
-      const data = new Uint8Array(await response.arrayBuffer());
-      if (!response.ok || data.length !== 256 * 256 * 4)
+  waterTexture()
+    .then((data) => {
+      if (data.length !== 256 * 256 * 4)
         throw Error("Invalid wave field");
       field.dispose();
       field.image = { data, width: 256, height: 256 };
+      performance.mark("hsl-waves");
       field.needsUpdate = true;
     })
     .catch((e) => console.warn("Using calm water", e));
