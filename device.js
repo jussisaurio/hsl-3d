@@ -5,5 +5,25 @@ const touchScreen =
   globalThis.matchMedia?.("(pointer: coarse) and (hover: none)")?.matches ===
   true;
 export function compactDevice(device = navigator, touch = touchScreen) {
-  return touch || device.hardwareConcurrency <= 4 || device.deviceMemory <= 4;
+  return (
+    integrated ||
+    touch ||
+    device.hardwareConcurrency <= 4 ||
+    device.deviceMemory <= 4
+  );
+}
+
+// A laptop may report many logical CPUs even with integrated graphics.
+// Use the renderer string locally, only once, without storing identifiers.
+export function modestGPU(name) {
+  return /SwiftShader|llvmpipe|Microsoft Basic Render|Intel.*(?:UHD|HD Graphics|Iris)|AMD Radeon\(TM\) Graphics/i.test(
+    name,
+  );
+}
+
+let integrated = false;
+export function checkGraphics(gl) {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  integrated =
+    !!info && modestGPU(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
 }

@@ -33,3 +33,38 @@ assert.equal(
   compactDevice({ hardwareConcurrency: 8, deviceMemory: 4 }, false),
   true,
 );
+
+import { cadence } from "./pacing.js";
+import { modestGPU } from "./device.js";
+for (const name of [
+  "ANGLE (Intel, Intel(R) UHD Graphics 620)",
+  "Intel Iris Xe",
+  "SwiftShader Device",
+])
+  assert(modestGPU(name));
+assert(!modestGPU("Apple M2"));
+for (const compact of [true, false]) {
+  for (const hz of [60, 90, 120, 144]) {
+    for (const [moving, range, wanted] of [
+      [false, 1400, compact ? 10 : 12],
+      [false, 50, compact ? 30 : 60],
+      [false, 390, 30],
+      [true, 1400, 60],
+      [false, 5000, 8],
+    ]) {
+      const limiter = cadence(compact);
+      let rendered = 0;
+      for (let i = 0; i < 5 * hz; i++) {
+        const now = (i * 1000) / hz;
+        const rate = limiter.rate(now, moving, range);
+        if (limiter.ready(now, rate)) rendered++;
+      }
+      assert(Math.abs(rendered - 5 * wanted) <= 1);
+    }
+  }
+  const limiter = cadence(compact);
+  assert(limiter.ready(0, 10));
+  limiter.wake(1);
+  assert(limiter.ready(2, limiter.rate(2, false, 1400)));
+  assert.equal(limiter.rate(1400, false, 1400), compact ? 10 : 12);
+}

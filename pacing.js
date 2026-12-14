@@ -20,7 +20,8 @@ export function pacing(compact) {
       }
       elapsed += dt;
       count++;
-      if (dt > 22) drops++;
+      // A 60 FPS target on 90 Hz alternates between 11 and 22 ms.
+      if (dt > 25) drops++;
       if (elapsed < 850) return quality;
       if (drops >= Math.max(4, count * 0.09)) {
         quality = Math.max(
@@ -59,5 +60,36 @@ export function flightClock() {
     running += Math.min(dt, 20);
     const t = Math.min(1, running / 650);
     return 0.001 * period * t * t * (3 - 2 * t);
+  };
+}
+
+// Frame skipping happens before feed sampling, scene updates and draws.
+// Keep listening on every animation tick so input can wake the next frame.
+export function cadence(compact) {
+  let awakeUntil = 0,
+    due = 0,
+    prior = 0;
+  return {
+    wake(now) {
+      awakeUntil = now + 1300;
+      if (prior < 30) due = 0;
+    },
+    rate(now, moving, distance) {
+      if (moving || now < awakeUntil) return 60;
+      if (distance > 3900) return 8;
+      if (!compact && distance < 110) return 60;
+      if (distance < 500) return 30;
+      return compact ? 10 : 12;
+    },
+    ready(now, rate) {
+      const interval = 1000 / rate;
+      if (prior !== rate) due = 0;
+      prior = rate;
+      if (now + 1 < due) return false;
+      // Preserve fractional phase on 90/120/144 Hz displays, but never
+      // try to catch up a backlog after a stall or backgrounding.
+      due = (now - due > interval ? now : due) + interval;
+      return true;
+    },
   };
 }

@@ -1408,7 +1408,9 @@ export function fleet(scene, renderer, card) {
   const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens) => {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < 105) loadPortraits();
-    if (dist < 1600 || selected) prepareCabins();
+    // Interiors are only drawn within roughly 100 m. Leave headroom for
+    // an approach without building seats and cab shaders on the opening map.
+    if (dist < 500 || selected || lens?.position.y < 130) prepareCabins();
     if(selected?.mode==="train")prepareCabins(true);
     const metro = selected?.mode === "metro";
     card.hidden = metro;
@@ -1579,6 +1581,7 @@ export function fleet(scene, renderer, card) {
         mesh.instanceMatrix.needsUpdate = true;
       }
   };
+  drawFleet.warmCabins=()=>prepareCabins();
   drawFleet.instruments=dashboard.update;
   drawFleet.ready=(mode)=>ready.has(mode);
   return drawFleet;

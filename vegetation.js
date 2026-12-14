@@ -529,6 +529,7 @@ export function vegetation(
   const obj = new T.Object3D(),
     color = new T.Color();
   const far = new T.InstancedMesh(farTree, material, points.length / 5);
+  const centres = new T.Box3();
   for (let i = 0; i < points.length; i += 5) {
     const u = points[i],
       v = points[i + 1];
@@ -547,6 +548,7 @@ export function vegetation(
     const direct = 0.69 + 0.31 * sky;
     const hue = 0.023 * Math.sin(u * 1.81 + v * 0.45);
     obj.position.set(u - 608, heightAt(x + u, z + v) + scale * 1.143, v - 608);
+    centres.expandByPoint(obj.position);
     obj.scale.set(r, scale, r);
     obj.rotation.y = i;
     obj.updateMatrix();
@@ -583,16 +585,21 @@ export function vegetation(
   near.instanceMatrix = far.instanceMatrix;
   near.instanceColor = far.instanceColor;
   near.onBeforeRender = far.onBeforeRender = checkSamples;
+  // Vertex rejection still costs every branch vertex on every tree. Use
+  // the exact bounds of their anchors to reject entire batches before draw.
+  // The cutoffs match the ends of the per-tree fades in the shader.
   const lod = new T.LOD();
-  lod.addLevel(planted, 0);
-  // A corner can be 860 m closer than the tile centre. All remaining
-  // trees must be on the shared representation before a batch changes.
-  lod.addLevel(far, 1260, 0.06);
-  lod.addLevel(new T.Group(), 2500);
+  lod.add(planted,far);
+  centres.translate(new T.Vector3(x+608,0,z+608));
   lod.position.set(x + 608, 0, z + 608);
   scene.add(lod);
   const mirrored=reflectGrove(lod, far);
   const close=closeGrove(planted, near, x, z);
+  lod.update = camera => {
+    const distance = centres.distanceToPoint(camera.position);
+    planted.visible = distance < 360;
+    far.visible = !planted.visible && distance < 1720;
+  };
   return (camera)=>{
     mirrored.visible=camera.position.distanceToSquared(lod.position)<2150*2150;
     close(camera);

@@ -20,6 +20,7 @@ const fields = [
   "width",
   "regional",
   "distance",
+  "targetFPS",
   "gesture",
 ];
 const stride = fields.length;
@@ -116,14 +117,15 @@ export function frameMonitor(renderer) {
     worst = 0,
     missed = 0;
   return {
-    begin(now) {
+    begin(now, targetRate = 60) {
       start = stamp = performance.now();
       index = (n % count) * stride;
       ring.fill(NaN, index, index + stride);
       ring[index] = now;
       ring[index + 1] = previous ? now - previous : 0;
       previous = now;
-      ring[index + 18] = now - lastEvent < 140 ? kind : 0;
+      ring[index + 18] = targetRate;
+      ring[index + 19] = now - lastEvent < 140 ? kind : 0;
       if (timer) poll();
     },
     mark(field) {
@@ -156,7 +158,8 @@ export function frameMonitor(renderer) {
       ring[index + 16] = +regional;
       n++;
       const gap = ring[index + 1];
-      if (gap > 25) missed++;
+      const prior = ring[(index + ring.length - stride) % ring.length + 18];
+      if (gap > 1000 / Math.min(prior, ring[index + 18]) + 8.33) missed++;
       worst = Math.max(worst, gap);
       if (end - report >= 1000) {
         button.textContent =
@@ -164,7 +167,7 @@ export function frameMonitor(renderer) {
           Math.round(worst) +
           " ms · " +
           missed +
-          " over 25 ms · ↓ CSV";
+          " late · ↓ CSV";
         worst = missed = 0;
         report = end;
       }

@@ -838,7 +838,8 @@ export const limits = [
 ];
 export function build(root, renderer) {
   scene = root;
-  for (let i = 0; i < 3; i++) {
+  const concurrency = compactDevice() ? 2 : 3;
+  for (let i = 0; i < concurrency; i++) {
     const worker = new Worker(new URL("./tile.worker.js", import.meta.url), {
       type: "module",
     });
@@ -1051,7 +1052,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
   if (!moving) updateRoofSurvey(camera,dist);
   requestPaving(dist);
   if (dist < 3900) backdrop(x, z, dist);
-  const radius = quality < 0.8 ? 2600 : 3650;
+  const radius = quality < 0.8 ? 2450 : 3650;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(
       camera.projectionMatrix,

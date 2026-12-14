@@ -1,8 +1,8 @@
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
-import { compactDevice } from "./device.js";
-import { pacing, flightClock } from "./pacing.js";
+import { compactDevice, checkGraphics } from "./device.js";
+import { cadence, pacing, flightClock } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { updateGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
@@ -105,9 +105,10 @@ for (const [id, icon] of Object.entries({
   $("#" + id).append(createElement(icon));
 const renderer = new T.WebGLRenderer({
   canvas: $("#city"),
-  antialias: true,
-  powerPreference: "high-performance",
+  antialias: !compactDevice(),
+  powerPreference: "default",
 });
+checkGraphics(renderer.getContext());
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(45, 1, 1, 90000);
 scene.background = new T.Color("#314b70");
@@ -270,7 +271,13 @@ switchLight.onclick = () => {
 connect(replayCrossing, rideId).catch(console.error);
 const canvas = $("#overlay"),
   ctx = canvas.getContext("2d");
-const budget = pacing(compactDevice());
+const compact = compactDevice();
+const budget = pacing(compact);
+const clockRate = cadence(compact);
+const wake = () => clockRate.wake(performance.now());
+for (const name of ["pointerdown", "wheel", "keydown", "gesturechange", "click", "resize", "visibilitychange"])
+  window.addEventListener(name, wake, {capture:true, passive:true});
+window.addEventListener("pointermove", e => { if (e.buttons) wake(); }, {passive:true});
 const flightStep = flightClock();
 let quality = budget.ceiling;
 let w,
@@ -338,7 +345,10 @@ function primeStreetMaterials() {
 }
 function warmNavigation() {
   if (document.hidden || navigating() || flight !== null || follow) return;
-  if (!materialsPrimed && dist >= 540 && dist < 1600) primeStreetMaterials();
+  if (dist >= 540 && dist < 1600) {
+    if (!materialsPrimed) primeStreetMaterials();
+    models.warmCabins();
+  }
   if (!stopsPrimed && dist >= 540 && dist < 1600) {
     stopsPrimed = primeStops(renderer, scene, camera, x, z, dist);
     if (stopsPrimed && signalPoles && Math.hypot(x - 195, z - 413) < 850) {
@@ -471,7 +481,7 @@ function syncViewport() {
 function resize() {
   pixel = Math.min(devicePixelRatio, 1.6);
   renderer.setPixelRatio(
-    quality * Math.min(pixel, Math.sqrt(2350000 / (w * h))),
+    quality * Math.min(pixel, Math.sqrt((compact ? 1350000 : 1950000) / (w * h))),
   );
   renderer.setSize(w, h);
   if (canvas.width === Math.floor(w * pixel) && canvas.height === Math.floor(h * pixel)) return;
@@ -1261,7 +1271,14 @@ let frames = 0,
 let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
-  monitor?.begin(now);
+  const moving = flight !== null || follow || pointers.size > 0 || gesture !== null ||
+    Math.abs(dist-targetDist) > .001 * dist || navigating(now);
+  const targetRate = clockRate.rate(now, moving, dist);
+  if (document.hidden || !clockRate.ready(now, targetRate)) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  monitor?.begin(now, targetRate);
   magnify.step(now - viewTime);
   // Hold the opening shot while the central tile is constructed. Never
   // block input or the rest of the city if that request fails.
@@ -1558,7 +1575,7 @@ function frame(now) {
   monitor?.mark(9);
   monitor?.finish(regional, dist);
   if (now > 2700 && !regional) {
-    const next = budget.sample(now, document.hidden);
+    const next = budget.sample(now, targetRate < 60);
     if (next !== quality && !navigating()) {
       quality = next;
       resize();
@@ -1566,10 +1583,10 @@ function frame(now) {
   }
   if (++frames && now - last > 1000) {
     const rate = Math.round((frames * 1000) / (now - last));
-    $("#fps").textContent = rate + " FPS";
+    $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
     if (now>2000 && (!stopsPrimed || !regionPrimed || !materialsPrimed) && !regional)
       window.requestIdleCallback?.(warmNavigation);
-    if (now > 5000 && rate >= 50 && dist < 1750 && !regional && !navigating())
+    if (!compact && now > 5000 && rate >= 11 && targetRate === 12 && dist < 1750 && !regional && !navigating())
       warmPhotos(x, z, dist, () => !document.hidden && !navigating() && flight === null && !follow && !regional);
     frames = 0;
     last = now;

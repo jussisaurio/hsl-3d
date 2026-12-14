@@ -1,5 +1,7 @@
 # Mac trackpad performance
 
+The frame monitor records the requested cadence in `targetFPS`. The quiet aerial view deliberately leaves time between draws. Compare the raw `gap` to the current and preceding frame targets when changing between idle and active views. The monitor reports a late frame when the gap exceeds the slower target interval by more than 8.33 ms. The active gesture tests below use the 60 FPS target.
+
 Chrome on macOS, 1512 × 945 CSS pixels at 2× scale, production build, bundled replay. The driver sends nine bursts of 90 pixel wheel events each, including diagonal momentum and Ctrl-wheel pinch, through Chrome's input pipeline. Each burst takes about a second with a 380 ms settling period. The script starts at Home after a five-second warmup. It zooms from the 100 m scale to 5 m and crosses the regional map boundary twice in each direction.
 
 These are synthetic gestures. The slower preset limits Chrome to four reported cores and throttles CPU execution 4× on the same GPU. Frame gaps measure requestAnimationFrame cadence. They exclude hardware touch sampling and display presentation. Each column represents one run and includes settling time.

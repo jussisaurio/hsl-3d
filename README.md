@@ -149,6 +149,10 @@ Simulated cars use the nearby crowd’s positions and walking directions to slow
 
 ## Performance check
 
+The regular map targets 60 FPS during navigation, flyovers and vehicle tracking. After 1.3 seconds without interaction, the aerial map updates at 12 FPS (10 on compact hardware) and the regional view at 8 FPS. Closer views keep 30 FPS or up to 60 FPS near street level. Input restores the active target on the next animation tick. The live feed stays connected.
+
+Run `npm run build` and `node power-check.js` with Chrome installed to measure the opening map, idle updates and a pan using the same replay. The second pass reports four CPU cores to Chrome on the same GPU. Frame timings measure renderer work. They cannot measure the laptop's power consumption or fan speed.
+
 Open [the local frame monitor](http://localhost:5173/?perf) and pan or pinch with a real trackpad. Click the bottom-left timing button to download the last 3,600 frames as CSV. Timing data stays local. The [trackpad report](TRACKPAD.md) explains the columns, measurements and limitations.
 
 Run `npm run test:trackpad` with Chrome on macOS to build and exercise panning, street zoom and regional map transitions on replay. The desktop and throttled runs write `/tmp/trackpad-desktop.json` and `/tmp/trackpad-compact.json`. After building, `node trackpad-profile.js --monitor --slow --deep measured` records the same gestures with the frame monitor and saves `/tmp/trackpad-monitor.csv`. Use `node trackpad-profile.js --profile --slow sample` for CPU and allocation samples on the development server with a shallower pinch. Run `node upload-check.js` to verify the monitor download and compare uploaded texture pixels.
