@@ -1,6 +1,6 @@
 // Let the nearest survey use the link first on a compact opening view.
-// The vector response releases peripheral imagery. The worker's final
-// response opens the second tile slot while the first stages GPU uploads.
+// Background imagery resumes during mesh construction. The second worker
+// can start downloading the next block while the first stages GPU uploads.
 export function openingStream() {
   let resume, photos, timer, first;
   const ready = new Promise((resolve) => {
@@ -9,6 +9,13 @@ export function openingStream() {
   const imagery = new Promise((resolve) => {
     photos = resolve;
   });
+  // A slow survey can take several seconds even with a healthy connection.
+  // Limit inactivity, so each completed sheet keeps the nearest tile first.
+  function progress() {
+    if (!resume) return;
+    clearTimeout(timer);
+    timer = setTimeout(release, 3000);
+  }
   function release() {
     if (!resume) return;
     clearTimeout(timer);
@@ -20,13 +27,14 @@ export function openingStream() {
     ready,
     imagery,
     release,
-    vector: photos,
+    progress,
+    downloaded: photos,
     get pending() {
       return !!resume;
     },
     begin(limit) {
       if (!limit) release();
-      else if (resume) timer = setTimeout(release, 3000);
+      else progress();
     },
     allow(key) {
       if (!resume) return true;

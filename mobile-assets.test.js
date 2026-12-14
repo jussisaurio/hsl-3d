@@ -99,5 +99,32 @@ for (const name of readdirSync("public/city").filter((f) =>
   newSize += gzipSync(pack, { level: 9 }).length;
   sheets++;
 }
-assert(sheets >= 39 && newSize < oldSize * 0.84);
+assert(sheets >= 39 && newSize < oldSize * 0.75);
+// Alternate signs, signed zero, subnormals, infinities and NaN payloads.
+// The codec operates on words, so even these inputs must survive exactly.
+const special = Buffer.from(
+  new Uint32Array([
+    0, 0x80000000, 0xffffffff, 0x7fffffff, 0x7fc00001, 0x80000000, 0,
+    0x00000001, 0x7f800000, 0xff800000, 0, 0x80000000, 0xffffffff, 0x7fffffff,
+    0x7fc00001,
+  ]).buffer,
+);
+assert.deepEqual(
+  Buffer.from(unpackSurvey(Uint8Array.from(packSurvey(special)).buffer)),
+  special,
+);
+// A single repeated vertex in the previous absolute-word format.
+const header = (...words) => Buffer.from(Uint32Array.from(words).buffer);
+const legacy = Buffer.concat([
+  header(0x314c5348, 3, 1, 3),
+  Buffer.from([0, 1, 1]),
+  header(1, 2, 3),
+  header(1, 3),
+  Buffer.from([0, 1, 1]),
+  header(4, 5),
+]);
+assert.deepEqual(
+  new Uint32Array(unpackSurvey(Uint8Array.from(legacy).buffer)),
+  Uint32Array.from([1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 2, 3, 4, 5]),
+);
 console.log("Lossless survey", sheets, "sheets", oldSize, "→", newSize);

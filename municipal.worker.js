@@ -22,7 +22,7 @@ export async function unpackBlock(response) {
   if (head[0] !== 31 || head[1] !== 139 || head[2] !== 8) return blob.arrayBuffer();
   return new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
-export async function municipal(key, compact) {
+export async function municipal(key, compact, progress) {
   const parts = [];
   try {
     // The Pages lookup already enumerates contiguous sheet numbers.
@@ -49,6 +49,7 @@ export async function municipal(key, compact) {
           .then((b) => new Float32Array(unpackSurvey(b))),
         get((small ? "compact/" : "base/") + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
       ]);
+      progress?.();
       if (!vertices.length || vertices.length % 15 !== 0)
         throw Error("Invalid municipal mesh");
       const bitmap = await createImageBitmap(blob, {

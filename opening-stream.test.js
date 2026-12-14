@@ -18,7 +18,7 @@ test("first survey releases imagery before adjacent blocks", async () => {
   assert(!stream.allow("west"));
   await Promise.resolve();
   assert.deepEqual(events, []);
-  stream.vector();
+  stream.downloaded();
   await Promise.resolve();
   assert.deepEqual(events, ["imagery"]);
   assert(!stream.allow("west"));
@@ -36,7 +36,7 @@ test("camera changes, including leaving 3D, release both queues", async () => {
     stream.allow("centre");
     stream.focus(key);
     stream.release();
-    stream.vector();
+    stream.downloaded();
     await Promise.resolve();
     assert.deepEqual(events, ["imagery", "tiles"]);
     assert(stream.allow("other"));
@@ -59,4 +59,24 @@ test("failed, stalled and unrestricted openings cannot strand requests", async (
     assert(!stream.pending);
     assert.deepEqual(events, ["imagery", "tiles"]);
   }
+});
+
+test("a slow active survey keeps priority until progress stops", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const stream = openingStream();
+  const events = track(stream);
+  stream.begin(true);
+  assert(stream.allow("centre"));
+  for (let i = 0; i < 8; i++) {
+    t.mock.timers.tick(1500);
+    stream.progress();
+    assert(!stream.allow("west"));
+  }
+  await Promise.resolve();
+  assert.deepEqual(events, []);
+  t.mock.timers.tick(3000);
+  await Promise.resolve();
+  assert.deepEqual(events, ["imagery", "tiles"]);
+  stream.progress();
+  assert(stream.allow("west"));
 });

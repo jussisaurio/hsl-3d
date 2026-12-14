@@ -440,15 +440,15 @@ async function groundImage(key) {
 self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) => {
   try {
     const packed = local && files?.[url]?.endsWith(".pack");
+    const progress = opening ? () => self.postMessage({ openingProgress: true }) : undefined;
     const [bytes,city,canopies,register,crossings,streetProps,ground] = await Promise.all([
       fetch(url, { signal: AbortSignal.timeout(12000) }).then(async response => {
         if (!response.ok) throw Error(response.status);
         const vector = await response.arrayBuffer();
-        // The survey sheets are in flight. Resume the backdrop.
-        if (opening) self.postMessage({ openingVector: true });
+        progress?.();
         return vector;
       }),
-      local ? municipal(key, compact) : null,
+      local ? municipal(key, compact, progress) : null,
       packed ? null : loadCanopies(),
       packed ? null : streetTrees(key),
       packed ? null : (crossingData ??= fetch("/crossings.json", {
@@ -457,6 +457,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       local && !packed ? fetch("/props/" + key + ".json").then(r=>r.json()) : null,
       local ? groundImage(key) : null,
     ]);
+    if (opening) self.postMessage({ openingDownloaded: true });
     const { vector, props, trees } = packed ? unpackTile(bytes) :
       { vector: new Uint8Array(bytes), props: streetProps, trees: register };
     const canopy = packed ? props.canopies : canopies[key];

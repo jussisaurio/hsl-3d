@@ -1042,7 +1042,8 @@ export function build(root, renderer, camera) {
     workers.push(worker);
     worker.onmessage = async ({ data }) => {
       const entry = worker.entry;
-      if (data.openingVector) return openingStream.vector();
+      if (data.openingProgress) return openingStream.progress();
+      if (data.openingDownloaded) return openingStream.downloaded();
       openingStream.release();
       let tex;
       try {

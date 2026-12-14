@@ -305,7 +305,7 @@ try {
       );
       assert(replay?.[2] < first + 6000, "Late replay continuation");
       assert(
-        marks["hsl-station"] < (constrained ? 9300 : cold ? 4750 : 2400),
+        marks["hsl-station"] < (constrained ? 8400 : cold ? 4400 : 2400),
         "Slow station",
       );
       assert(stats.status === "Replay");
@@ -427,15 +427,38 @@ function checkStationTraffic(rows) {
       `/city/compact/${key}-${i}.webp`,
     ]).flat(),
   ];
-  let bytes = 0;
+  let bytes = 0,
+    last = 0;
   for (const path of required) {
     const matches = rows.filter((r) => r[5] === path);
     assert.equal(matches.length, 1, "Missing or duplicate " + path);
     assert(matches[0][2] && matches[0][4], "Expected worker payload " + path);
     bytes += matches[0][4];
+    last = Math.max(last, matches[0][1]);
   }
   console.log("Station payload bytes", bytes);
-  assert(bytes < 2020000, "Excessive station payload");
+  assert(bytes < 1940000, "Excessive station payload");
+  // Resource timings are relative to each worker. The caller converts
+  // them all to the page clock before comparing the two queues.
+  const background = rows.filter((r) =>
+    ["/region/1165-592.webp", "/region/1166-592.webp"].includes(r[5]),
+  );
+  assert.equal(background.length, 2, "Missing full background imagery");
+  const adjacent = rows.filter(
+    (r) => /^\/(tiles|city|low)\//.test(r[5]) && !r[5].includes(key),
+  );
+  for (const [start, , , , , path] of [...background, ...adjacent])
+    assert(start >= last, "Competing with the station download " + path);
+  assert(
+    background.every((r) => r[1] < (constrained ? 9900 : 4650)),
+    "Full background images arrived late",
+  );
+  console.log(
+    "Station download ended",
+    last,
+    "background ready",
+    Math.max(...background.map((r) => r[1])),
+  );
   assert(
     !rows.some((r) => ["/canopies.json", "/crossings.json"].includes(r[5])),
     "Opening workers fetched the entire city register",
