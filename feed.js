@@ -1,3 +1,5 @@
+import files from "./asset-index.js";
+import { readReplay } from "./replay-columns.js";
 import {idleFleet} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { sample } from "./timeline.js";
@@ -14,7 +16,7 @@ let last = -Infinity,
 export const modes = ["bus", "tram", "train", "metro", "ferry"];
 function append(
   store,
-  [time, mode, id, line, to, lat, lon, angle, speed, delay],
+  time, mode, id, line, to, lat, lon, angle, speed, delay,
 ) {
   if (!modes.includes(mode) || !line || line === "000" || !lat || !lon) return;
   const [x, z] = project(lat, lon);
@@ -57,7 +59,7 @@ function subscribe() {
       const seconds = Date.now() / 1000;
       let fresh = false;
       for (const row of data)
-        if (append(live, row) && Math.abs(seconds - row[0]) < 30) fresh = true;
+        if (append(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
       if (fresh) last = performance.now();
       if (seconds > prune) {
         for (const [id, v] of live)
@@ -80,12 +82,19 @@ function subscribe() {
 }
 export async function connect(crossing = false, rideId = null) {
   if (!crossing && !rideId) subscribe();
+  const packed = !crossing && files?.["/replay.pack"];
   const rows = await (
-    await fetch(crossing ? "/crossing.json" : "/replay.json")
+    await fetch(crossing ? "/crossing.json" : packed ? "/replay.pack" : "/replay.json")
   ).json();
-  rows.forEach((row) => append(recorded, row));
-  start = rows[Math.floor(rows.length * 0.005)][0];
-  end = rows.at(-1)[0];
+  if (packed) {
+    const times = readReplay(rows, append.bind(null, recorded));
+    start = times[Math.floor(times.length * 0.005)];
+    end = times.at(-1);
+  } else {
+    rows.forEach((row) => append(recorded, ...row));
+    start = rows[Math.floor(rows.length * 0.005)][0];
+    end = rows.at(-1)[0];
+  }
   // Keep the surrounding fleet on the original timeline for side views.
   if (rideId) {
     const points = recorded.get(rideId).points;

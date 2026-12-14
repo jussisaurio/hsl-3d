@@ -1,3 +1,4 @@
+import { unpackSurvey } from "./survey-codec.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { shopPage, openArcade } from "./arcade.js";
@@ -22,11 +23,20 @@ export async function unpackBlock(response) {
 export async function municipal(key, compact) {
   const parts = [];
   try {
-    manifest ??= get("index.json").then((r) => r.json());
-    const tile = (await manifest)[key];
-    if (!tile?.parts) return;
-    const mask = new Uint8Array(await unpackBlock(await get(key + ".mask")));
-    if (mask.length !== 608 * 608) throw Error("Invalid coverage mask");
+    // The Pages lookup already enumerates contiguous sheet numbers.
+    // Avoid a manifest round trip and overlap coverage with the first batch.
+    let count = 0, mask;
+    if (files) {
+      while (files["/city/" + key + "-" + count + ".bin"]) count++;
+    } else {
+      manifest ??= get("index.json").then((r) => r.json());
+      count = (await manifest)[key]?.parts;
+    }
+    if (!count) return;
+    async function readMask() {
+      mask = new Uint8Array(await unpackBlock(await get(key + ".mask")));
+      if (mask.length !== 608 * 608) throw Error("Invalid coverage mask");
+    }
     // Keep the sheet order stable for detail-page triangle indices.
     async function readPart(i) {
       const path = key + "-" + i;
@@ -34,7 +44,7 @@ export async function municipal(key, compact) {
       const [vertices, blob] = await Promise.all([
         get(path + ".bin")
           .then(unpackBlock)
-          .then((b) => new Float32Array(b)),
+          .then((b) => new Float32Array(unpackSurvey(b))),
         get((small ? "compact/" : "base/") + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
       ]);
       if (!vertices.length || vertices.length % 15 !== 0)
@@ -48,8 +58,9 @@ export async function municipal(key, compact) {
       if (key === "9327-4742") openWestHall(vertices);
       parts[i]={ vertices, bitmap, blob, small:!!small, ...prepareMesh(vertices, true) };
     }
-    for(let i=0;i<tile.parts;i+=4){
-      const batch=Array.from({length:Math.min(4,tile.parts-i)},(_,n)=>readPart(i+n));
+    for(let i=0;i<count;i+=4){
+      const batch=Array.from({length:Math.min(4,count-i)},(_,n)=>readPart(i+n));
+      if (i===0) batch.push(readMask());
       const failure=(await Promise.allSettled(batch)).find(r=>r.status==="rejected");
       if(failure) throw failure.reason;
     }

@@ -93,7 +93,7 @@ console.log("Central Station entrance checked", triangles, "triangles");
 // Test both elevated and horizontal lines of sight against the supplement
 // alone so baked survey artefacts cannot mask a gap in the new cladding.
 const scene = new T.Scene();
-landmarks(scene);
+await landmarks(scene);
 const tower = scene.children.find(
   (m) => Math.abs(m.position.x - 190.34) < 0.01,
 );

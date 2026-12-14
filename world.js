@@ -947,7 +947,8 @@ export function build(root, renderer) {
         });
         retireOpening(entry.key);
         active.set(entry.key, entry);
-        if(entry.key==="9327-4742") performance.mark("hsl-station");
+        if (entry.key === "9327-4742")
+          performance.mark("hsl-station", { detail: data.parts.length });
       } catch (e) {
         failures.set(entry.key, performance.now() + 30000);
         console.warn("Tile unavailable", entry.key, e);
@@ -1169,6 +1170,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
   overviewSince = undefined;
   const moving = deferDetail();
   if (!moving) updateRoofSurvey(camera,dist);
+  if (dist < 850) atlas.userData.upgrade();
   requestPaving(dist);
   if (dist < 3900) backdrop(x, z, dist);
   const radius = quality < 0.8 ? 2450 : 3650;

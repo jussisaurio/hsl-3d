@@ -1,3 +1,5 @@
+import {packSurvey} from "./survey-codec.js";
+import {replayColumns} from "./replay-columns.js";
 import {centreTerrain, compactPhoto,cityStart} from "./mobile-assets.js";
 import { build } from "vite";
 import { createHash } from "node:crypto";
@@ -9,6 +11,7 @@ const base = "/hsl-3d/";
 const out = "dist-pages";
 const hash = data => createHash("sha256").update(data).digest("hex").slice(0, 24);
 const files = {};
+const generated = new Map();
 const payloads = new Set();
 let input = 0, output = 0;
 const entries = await readdir("public", {recursive:true, withFileTypes:true});
@@ -24,6 +27,11 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   let bytes = await readFile(name);
   input += bytes.length;
   if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
+  const survey = /^\/city\/\d+-\d+-\d+\.bin$/.test(path);
+  if (survey) {
+    bytes = gzipSync(packSurvey(bytes), {level:9});
+    ext = ".pack";
+  }
   if ([".bin",".mask",".pbf"].includes(ext) && !path.startsWith("/vector/") &&
       !(bytes[0] === 31 && bytes[1] === 139)) {
     const packed = gzipSync(bytes, {level: 9});
@@ -33,13 +41,14 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     }
   }
   const key = "data/" + hash(bytes) + ext;
+  if (survey) generated.set(key,bytes);
   files[path] = key;
   if (!payloads.has(key)) {
     payloads.add(key);
     output += bytes.length;
   }
 }
-const generated = new Map();
+
 function add(path,bytes){
   const key="data/"+hash(bytes)+extname(path);
   files[path]=key;
@@ -50,6 +59,8 @@ function add(path,bytes){
   }
 }
 add("/skyline.bin",cityStart());
+add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));
+add("/replay.pack", gzipSync(JSON.stringify(replayColumns(JSON.parse(await readFile("public/replay.json")))), {level:9}));
 add("/centre.bin",centreTerrain(await readFile("public/terrain.bin")));
 for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
   add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));

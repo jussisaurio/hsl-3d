@@ -1,8 +1,20 @@
+import { landmarkMeshes } from "./landmark-meshes.js";
 import { layoutCarriage } from "./carriage-atlas.js";
 import { closeModel, model } from "./vehicle-model.js";
 import { indexVehicle } from "./fleet-buffers.js";
 
 self.onmessage = ({ data: modes }) => {
+  if (modes.landmarks) {
+    const meshes = landmarkMeshes(modes.landmarks);
+    const transfers = [];
+    for (const mesh of meshes) {
+      transfers.push(mesh.index.buffer);
+      for (const attr of Object.values(mesh.attributes))
+        transfers.push(attr.array.buffer);
+    }
+    self.postMessage(meshes, transfers);
+    return;
+  }
   const shells = modes === "shells";
   for (const mode of shells ? ["train", "tram", "bus", "ferry"] : modes) {
     const transfer = [];

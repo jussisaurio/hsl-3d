@@ -112,6 +112,7 @@ try {
           Math.round(e.responseEnd),
           e.transferSize,
         ]),
+      sheets: performance.getEntriesByName("hsl-station").at(-1)?.detail,
       tasks: long.sort((a, b) => b[1] - a[1]).slice(0, 8),
       marks: performance
         .getEntriesByType("mark")
@@ -126,6 +127,16 @@ try {
     );
     const marks = Object.fromEntries(stats.marks);
     const cold = run === "cold";
+    if (!live) {
+      assert.equal(stats.sheets, 8, "Missing station survey geometry");
+      assert(marks["hsl-landmarks"], "Missing landmark meshes");
+      const opening = resources.map(([u]) => paths.get(u.slice(url.length)));
+      for (const path of ["/facades.webp", "/replay.json"])
+        assert(
+          !opening.includes(path),
+          "Unexpected full-size download " + path,
+        );
+    }
     if (!live && !apple) {
       const first = await page.evaluate(() => window.first);
       assert(first < (cold ? 2000 : 1000), "Slow first draw " + first);
@@ -148,6 +159,8 @@ try {
           ...r,
         );
     for (const path of [
+      "/replay.pack",
+      "/facades-small.webp",
       "/centre.bin",
       "/skyline.bin",
       "/region/1165-592.webp",
@@ -157,6 +170,11 @@ try {
         ([urlString]) => paths.get(urlString.slice(url.length)) === path,
       ).length;
       if (!live) assert.equal(n, 1, path);
+    }
+    if (cdp && process.argv.includes("--memory")) {
+      console.log("Before GC", await cdp.send("Runtime.getHeapUsage"));
+      await cdp.send("HeapProfiler.collectGarbage");
+      console.log("After GC", await cdp.send("Runtime.getHeapUsage"));
     }
     if (cdp && run === "cold") {
       const gesture = async (points, dx, dy, spread = 0) => {
@@ -208,7 +226,17 @@ try {
         [0, 0, 1],
       );
     }
-    if (live) console.log("Production feed", stats.status);
+    if (live) {
+      await page.waitForFunction(
+        () => document.querySelector("#status").textContent === "Live",
+        null,
+        { timeout: 30000 },
+      );
+      console.log(
+        "Live feed verified by",
+        await page.evaluate(() => Math.round(performance.now())),
+      );
+    }
     assert.deepEqual(errors, []);
   }
 } finally {

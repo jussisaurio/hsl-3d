@@ -1,5 +1,5 @@
 import { openingBytes } from "./boot-assets.js";
-import { centreGrid } from "./centre-grid.js";
+import { centreGrid, half, side } from "./centre-grid.js";
 import files from "./asset-index.js";
 import { step, subdivisions } from "./surface.js";
 
@@ -29,7 +29,12 @@ async function prepare(bytes) {
   }
 }
 
-let grid, loading;
+let grid,
+  loading,
+  width = columns,
+  height = rows,
+  west = 23 * subdivisions,
+  north = 22 * subdivisions;
 async function readHeights(path = "/terrain.bin") {
   return openingBytes(path);
 }
@@ -42,6 +47,10 @@ async function decode(path) {
   ({ heights: grid, regions } =
     path === "/centre.bin" ? centreGrid(bytes) : await prepare(bytes));
   partial = path === "/centre.bin";
+  width = partial ? side : columns;
+  height = partial ? side : rows;
+  west = partial ? half : 23 * subdivisions;
+  north = partial ? half : 22 * subdivisions;
 }
 // Never build a permanent tile against the temporary flat outskirts.
 export function terrainReady(x, z) {
@@ -83,13 +92,14 @@ export function heightAt(x, z) {
     j = Math.floor(gz);
   const u = gx - i,
     v = gz - j;
-  const ix = i + 23 * subdivisions,
-    iz = j + 22 * subdivisions;
+  const ix = i + west,
+    iz = j + north;
+  if (partial && (ix < 0 || iz < 0 || ix >= width || iz >= height)) return 0;
   const k =
-    Math.max(0, Math.min(rows - 1, iz)) * columns +
-    Math.max(0, Math.min(columns - 1, ix));
-  const a = ix >= 0 && ix < columns - 1 ? 1 : 0;
-  const b = iz >= 0 && iz < rows - 1 ? columns : 0;
+    Math.max(0, Math.min(height - 1, iz)) * width +
+    Math.max(0, Math.min(width - 1, ix));
+  const a = ix >= 0 && ix < width - 1 ? 1 : 0;
+  const b = iz >= 0 && iz < height - 1 ? width : 0;
   const right = grid[k + a] * 0.1,
     down = grid[k + b] * 0.1;
   if (u + v <= 1) {
@@ -101,5 +111,5 @@ export function heightAt(x, z) {
 }
 
 export function regionGrid(dx, dz) {
-  return regions?.get(dx + "," + dz) ?? coarse(grid, dx, dz);
+  return regions?.get(dx + "," + dz) ?? coarse(partial ? null : grid, dx, dz);
 }

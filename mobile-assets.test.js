@@ -10,10 +10,12 @@ const full = unpack(gunzipSync(bytes));
 const packed = centreTerrain(bytes);
 assert(packed.length < 155000);
 const first = centreGrid(gunzipSync(packed));
+assert(first.heights.byteLength < 800000);
+assert.equal(new Set(first.regions.values()).size, 5);
 for (let z = 0; z < side; z++) {
   const i = origin + z * columns;
   assert.deepEqual(
-    first.heights.subarray(i, i + side),
+    first.heights.subarray(z * side, (z + 1) * side),
     full.heights.subarray(i, i + side),
   );
 }
@@ -39,3 +41,43 @@ for (const { positions, indices } of tiles) {
   assert(positions.every((v) => Number.isFinite(v)));
 }
 console.log("Opening skyline", city.length, "bytes");
+
+import { replayColumns, readReplay } from "./replay-columns.js";
+import { gzipSync } from "node:zlib";
+const rows = JSON.parse(readFileSync("public/replay.json"));
+const archive = gzipSync(JSON.stringify(replayColumns(rows)), { level: 9 });
+assert(archive.length < 275000);
+let seen = 0;
+const times = readReplay(JSON.parse(gunzipSync(archive)), (...row) => {
+  assert.deepEqual(row, rows[seen++]);
+});
+assert.equal(seen, rows.length);
+assert.deepEqual(
+  times,
+  rows.map((row) => row[0]),
+);
+console.log("Lossless replay", seen, "reports", archive.length, "bytes");
+
+import { packSurvey, unpackSurvey } from "./survey-codec.js";
+import { readdirSync } from "node:fs";
+let oldSize = 0,
+  newSize = 0,
+  sheets = 0;
+for (const name of readdirSync("public/city").filter((f) =>
+  f.endsWith(".bin"),
+)) {
+  const raw = readFileSync("public/city/" + name);
+  const pack = packSurvey(raw);
+  assert(
+    raw.equals(Buffer.from(unpackSurvey(Uint8Array.from(pack).buffer))),
+    name,
+  );
+  assert.throws(() =>
+    unpackSurvey(Uint8Array.from(pack.subarray(0, -1)).buffer),
+  );
+  oldSize += gzipSync(raw, { level: 9 }).length;
+  newSize += gzipSync(pack, { level: 9 }).length;
+  sheets++;
+}
+assert(sheets >= 39 && newSize < oldSize * 0.84);
+console.log("Lossless survey", sheets, "sheets", oldSize, "→", newSize);

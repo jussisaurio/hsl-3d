@@ -1,6 +1,7 @@
+import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
 import { facadeMask } from "./facade-mask.js";
-import { assetFetch as fetch } from "./asset-url.js";
+import { assetURL, assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -15,33 +16,51 @@ export function facadeTexture() {
   atlas.minFilter = T.LinearMipmapLinearFilter;
   atlas.magFilter = T.LinearFilter;
   atlas.needsUpdate = true;
-  function apply(image) {
-    atlas.dispose();
-    atlas.image = image;
-    atlas.needsUpdate = true;
+  const full = "/facades.webp";
+  const small = "/facades-small.webp";
+  let requested = false, retryAfter = 0;
+  function load(path) {
+    function apply(image) {
+      // A quick dive can complete the full atlas before the preview.
+      if (image.width <= atlas.image.width) return;
+      atlas.dispose();
+      atlas.image = image;
+      atlas.needsUpdate = true;
+    }
+    function failed() {
+      if (path === small) atlas.userData.upgrade();
+      else { requested = false; retryAfter = performance.now() + 30000; }
+    }
+    function fallback() {
+      new T.ImageLoader().load(assetURL(path), (image) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        apply(facadeMask(canvas.getContext("2d"), image));
+      }, undefined, failed);
+    }
+    if (typeof OffscreenCanvas === "undefined") return fallback();
+    fetch(path).then(r => r.blob()).then(blob => {
+      const worker = new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" });
+      worker.onmessage = ({ data }) => {
+        worker.terminate();
+        if (data) apply(data);
+        else fallback();
+      };
+      worker.onerror = () => {
+        worker.terminate();
+        fallback();
+      };
+      worker.postMessage(blob);
+    }).catch(fallback);
   }
-  function fallback() {
-    new T.ImageLoader().load("/facades.webp", (image) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      apply(facadeMask(canvas.getContext("2d"), image));
-    });
-  }
-  if (typeof OffscreenCanvas === "undefined") fallback();
-  else fetch("/facades.webp").then(r => r.blob()).then(blob => {
-    const worker = new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      if (data) apply(data);
-      else fallback();
-    };
-    worker.onerror = () => {
-      worker.terminate();
-      fallback();
-    };
-    worker.postMessage(blob);
-  }).catch(fallback);
+  atlas.userData.upgrade = () => {
+    if (requested || performance.now() < retryAfter) return;
+    requested = true;
+    load(full);
+  };
+  if (files?.[small] && compactDevice()) load(small);
+  else atlas.userData.upgrade();
   return atlas;
 }
 
