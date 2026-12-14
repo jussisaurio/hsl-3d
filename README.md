@@ -4,6 +4,19 @@
 
 Explore Helsinki by following live buses, trams, trains and ferries through a 3D reconstruction of the city. This independent visualization combines HSL vehicle reports with municipal building models, orthophotos, elevation data and OpenStreetMap. People and cars are simulated. See the [credits](public/credits.html) for third-party licenses and attribution.
 
+## Side trips
+
+Press **G** or tap the yellow ticket. The games work with live reports or the labelled replay. **Esc** closes the panel. **R** boards a random moving service. Drag or use a trackpad to look around, tap the compass to centre your view and use Unlock to leave the vehicle.
+
+- **The 15-second derby** measures motion along two sampled paths. Pick a service before the clock starts. A margin of three metres or less is a draw. Stale reports, missing vehicles, clock changes and implausible jumps can void the round.
+- **Lost in Helsinki** offers the same three locations each Helsinki day. Place a pin on the night map with a tap or the arrow keys. The target is the scene’s focal point. Your score decays with distance from that point. Copy the challenge link after the third view to challenge a friend. Only the seed goes in the URL.
+- **Field trip** visits four of fourteen sights at a time. Each answer links to a source. The stamp book prioritises stops you haven’t visited.
+- **Transit FM** arranges a bus, train, tram, metro and ferry as a five-part band. Speeds set the number of notes per bar. Missing modes sit out. Press Play to start, tap a part to mute it or Recast for different services. Closing the studio stops the sound.
+- **Dispatch desk** finds services with small claims to fame using a snapshot of fresh reports. Pick one to follow it.
+- **Ticket machine** prints an illustrated souvenir. Press **T** with a vehicle selected to print it directly. The last 30 tickets, collected stamps and scores stay in local browser storage when available. Download a PNG to keep a permanent copy.
+
+Run `npm run test:trips` for the interactive Chrome checks. Run `node excursions-check.js --live` after deployment to check the published site and feed.
+
 ## Performance
 
 The Pages deploy script runs `npm run perf:gate` before publishing. You can run it separately on the reference Mac with Chrome. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.

@@ -99,13 +99,21 @@
         <button id="tilt" class="glass" title="Toggle overhead view">2D</button>
       </div>
       <nav class="glass"></nav>
+      <button id="trips" aria-controls="excursion" aria-expanded="false" aria-keyshortcuts="g" aria-label="Side trips" title="Side trips · G">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
+          <g transform="rotate(-13 12 12)"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6Z"/><path stroke-dasharray="2 2" d="M16 5v14"/><path fill="currentColor" stroke="none" d="m9 8 1.25 2.6 2.75.4-2 2 .48 2.8L9 14.5l-2.48 1.3L7 13l-2-2 2.75-.4z"/></g>
+        </svg><span>Side trips</span>
+      </button>
+      <aside class="glass" id="excursion" aria-label="Side trips" hidden></aside>
       <section id="info" class="glass" hidden>
         <button id="close" title="Close"></button>
         <div id="line"></div>
         <button id="seat" aria-pressed="false" title="Look ahead from the driver's seat" hidden>Seat</button>
         <button id="cab" aria-pressed="false" title="Look through the windscreen · Simulated driver" hidden>Cab</button>
         <canvas id="portrait" aria-label="Vehicle model"></canvas>
-        <h2></h2>
+        <div class="ride-destination"><h2></h2><button id="punch" title="Print souvenir ticket · T" aria-keyshortcuts="t" aria-label="Print souvenir ticket">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6Z"/><path stroke-dasharray="2 2" d="M15 5v14"/></svg>
+        </button></div>
         <p></p>
         <div id="telemetry" hidden>
           <div class="speed-history" title="Reported speed over the last 40 seconds">

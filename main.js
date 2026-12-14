@@ -893,7 +893,12 @@ function hit(e) {
 }
 canvas.onpointerup = (e) => {
   pointers.delete(e.pointerId);
-  if (!chasing && moved < 6 && !e.button) choose(hit(e)?.id);
+  if (!chasing && moved < 6 && !e.button) {
+    const id = hit(e)?.id;
+    if (trips?.active && !id) return;
+    if (id) trips?.close();
+    choose(id);
+  }
 };
 canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
 function popup(content) {
@@ -906,7 +911,7 @@ $("#help").onclick = () =>
     (mac
       ? "Two-finger scroll to pan. Pinch to zoom. Twist to rotate where supported. Hold Option and scroll sideways to rotate or vertically to tilt. "
       : "Drag to pan. Scroll or pinch to zoom. ") +
-      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Drag or scroll to look around on a ride. Click the compass to centre, Unlock to explore freely or Esc to leave. Counts cover the mapped area. Cars and pedestrians are simulated.",
+      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Drag or scroll to look around on a ride. Click the compass to centre, Unlock to explore freely or Esc to leave. Press G for Side trips or T to print a souvenir ticket. Counts cover the mapped area. Cars and pedestrians are simulated.",
   );
 $("#status").onclick = () =>
   popup(
@@ -1001,12 +1006,13 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   el = elevation ?? (angle === undefined ? 0.76 : 0.39);
   lastTiles = -Infinity;
 }
-let feedSecond, lastReport, reportId, reportOnline;
+let feedSecond, feedTime, lastReport, reportId, reportOnline;
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
-function board() {
-  const v = pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
+function board(service) {
+  trips?.close();
+  const v = service ?? pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
   if (!v) {
     if (shuffle.hidden || $("#finder").hidden) popup("No moving services near central Helsinki right now.");
     else $("#shuffle small").textContent = "No nearby rides yet · Try again";
@@ -1024,7 +1030,7 @@ function board() {
   trackCamera(true, v.mode !== "ferry", v.mode === "bus" || v.mode === "tram");
   dist = targetDist;
 }
-shuffle.onclick = board;
+shuffle.onclick = () => board();
 function results() {
   const q = $("input").value.toLowerCase(),
     list = $("#results");
@@ -1089,8 +1095,64 @@ function results() {
   list.prepend(exactLines);
   if (!list.children.length) list.textContent = "No matching vehicles";
 }
+// Keep games, print artwork and the quiz bank out of the map's startup bundle.
+let trips, opening = false;
+const tripsButton = $("#trips");
+async function openTrips(ticket = false, challenge) {
+  if (trips?.active && !ticket) return trips.close();
+  if (opening) return;
+  opening = true;
+  tripsButton.setAttribute("aria-busy", "true");
+  $("#finder").hidden = $("#source").hidden = true;
+  $("input").blur();
+  interruptTour();
+  try {
+    trips ??= (await import("./excursions.js")).excursions({
+      state: () => ({ vehicles, selected, online, time: feedTime, w, h }),
+      project: (a,b) => screen(a,b,heightAt(a,b)+5),
+      view: (...place) => {
+        goToPlace(...place);
+        dist = targetDist;
+        aimHeight = landmarkAim(subject, x, z, dist);
+        wake();
+      },
+      ride: id => {
+        const v = vehicles.find(a => a.id === id);
+        if (!v) return false;
+        if (v.mode === "metro") {
+          setFilter("");
+          choose(v.id);
+          follow = true;
+          focus(v);
+        } else board(v);
+        return true;
+      },
+      board: () => board(),
+    });
+    trips.open(ticket,challenge);
+  } catch (error) {
+    console.error(error);
+    popup("Side trips could not load. Please reload the map.");
+  } finally {
+    opening = false;
+    tripsButton.removeAttribute("aria-busy");
+  }
+}
+tripsButton.onclick = () => openTrips();
+$("#punch").onclick = () => openTrips(true);
+const challenge = query.get("challenge");
+if (/^[a-z0-9]{1,12}$/i.test(challenge ?? "")) {
+  window.addEventListener("load",()=>openTrips(false,challenge),{once:true});
+}
+document.addEventListener("click", e => {
+  if (trips?.active && e.target.closest?.("#home,#region,#flyover,#search,nav,#status,#help"))
+    trips.close();
+}, true);
 window.onkeydown = (e) => {
+  if (e.key === "Escape" && trips?.active) return trips.close();
   if (e.target.tagName !== "INPUT") {
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && ["g","t"].includes(e.key.toLowerCase()))
+      return openTrips(e.key.toLowerCase() === "t");
     if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) board();
     if (e.key === "ArrowLeft") rotate(-1);
     if (e.key === "ArrowRight") rotate(1);
@@ -1164,7 +1226,7 @@ function addHit(list, x,y,w,id,h) {
   list.push(box);
 }
 function draw(activePath, vehicle) {
-  if (chasing || flight !== null || paused !== null) {
+  if (chasing || trips?.quiet || flight !== null || paused !== null) {
     if (!overlayEmpty) {
       ctx.clearRect(0, 0, w, h);
       pins.length = 0;
@@ -1354,7 +1416,8 @@ function frame(now) {
   const feed = read(now);
   vehicles = feed.vehicles;
   online = feed.online;
-  feedSecond = Math.floor(feed.time);
+  feedTime = feed.time;
+  feedSecond = Math.floor(feedTime);
   monitor?.mark(3);
   if (startRide && vehicles.length) {
     startRide = false;
@@ -1661,6 +1724,7 @@ function frame(now) {
   }
   monitor?.mark(8);
   draw(activePath, v);
+  if (trips?.active) trips.frame(now);
   monitor?.mark(9);
   monitor?.finish(regional, dist);
   if (now > 2700 && !regional) {

@@ -30,7 +30,7 @@ try {
     const covered = await page.evaluate(() => {
       const buttons = [
         ...document.querySelectorAll(
-          "#camera-tools button,#top button,nav button,#status",
+          "#camera-tools button,#top button,nav button,#status,#trips",
         ),
       ];
       const missed = buttons
