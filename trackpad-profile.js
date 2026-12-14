@@ -1,3 +1,4 @@
+import { regionalTimer } from "./regional-timer.js";
 import { measure, checkBudget } from "./perf-budget.js";
 import { chromium } from "playwright";
 import { createServer, preview } from "vite";
@@ -81,7 +82,7 @@ try {
     });
     await cdp("Emulation.setCPUThrottlingRate", { rate: 4 });
   }
-  await page.addInitScript(() => {
+  function monitorInput() {
     let current, previous, firstWheel;
     window.records = [];
     window.uploads = [];
@@ -159,7 +160,12 @@ try {
           current = firstWheel = null;
         }
       });
-  });
+  }
+  // Install the regional timer first so the gesture recorder still sees
+  // the original frame callback. Separate init scripts have no order guarantee.
+  if (flags.includes("--atlas")) {
+    await page.addInitScript({ content: `(${regionalTimer})(); (${monitorInput})();` });
+  } else await page.addInitScript(monitorInput);
   await page.goto(
     server.resolvedUrls.local[0] +
       "?flyover=day" +
@@ -253,6 +259,17 @@ try {
     uploads: window.uploads,
     longTasks: window.longTasks,
   }));
+  if (flags.includes("--atlas")) {
+    const frames = await page.evaluate(() => window.regionalSamples.filter(r => r.gpu > 0));
+    writeFileSync("/tmp/atlas-" + (slow ? "slow" : "desktop") + ".json", JSON.stringify(frames));
+    assert(frames.length > 40, "Insufficient regional GL timings");
+    for (const phase of ["region", "return", "repeat", "reenter"]) {
+      const group = frames.filter(r => r.phase === phase);
+      const q = (k, p) => group.map(r => r[k]).sort((a,b) => a-b)[Math.floor(group.length*p)];
+      console.log("atlas", phase, group.length, "hidden", group.filter(r => !r.visible).length,
+        "GPU median/p95/max", q("gpu", .5), q("gpu", .95), q("gpu", .999), "CPU p95", q("cpu", .95));
+    }
+  }
   const stalled = [];
   const firstActive = rows.find(row=>row.phase)?.t;
   for (const [at,duration] of longTasks) if(at >= firstActive) console.log("Long task", Math.round(at),duration);

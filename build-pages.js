@@ -1,3 +1,4 @@
+import { regionalPack } from "./regional-pack.js";
 import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
 import {openingRegions} from "./opening-region.js";
@@ -31,6 +32,8 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   let bytes = await readFile(name);
   input += bytes.length;
   if (path.startsWith("/props/")) continue;
+  const vector = path.startsWith("/vector/") && ext === ".pbf";
+  if (vector) bytes = regionalPack(bytes);
   const tile = path.match(/^\/tiles\/(\d+-\d+)\.pbf$/);
   if (tile) {
     bytes = packTile(tile[1], bytes);
@@ -51,7 +54,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     }
   }
   const key = "data/" + hash(bytes) + ext;
-  if (survey || tile) generated.set(key,bytes);
+  if (survey || tile || vector) generated.set(key,bytes);
   files[path] = key;
   if (!payloads.has(key)) {
     payloads.add(key);

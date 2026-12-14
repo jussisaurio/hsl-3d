@@ -118,3 +118,13 @@ The first version added ~1.9 MiB of backing storage at desktop resolution and mo
 | Overview | 741k → 676k | 1.69 → 1.68 ms | 3.93 → 3.03 ms | 1.5 → 1.6 ms |
 
 Timing differences near 0.1 ms can be noisy. Geometry counts depend on the replay sample. The release suite checks omitted crowns against the register, compares fine tree transforms to a full scan, and tests shared buffer contents across repeated primary and secondary camera switches.
+
+## Regional map and 3D handoff
+
+The regional style now supplies the layer list for both production builds. Of 2,481,685 source bytes in 26 bundled level 10–11 tiles, 1,555,126 remain (37.3% smaller). The 180-frame regional route requested six unique tiles totalling 588,282 bytes, previously 869,210. These are file sizes before transport compression. The initial city view and remote level 12–13 tiles on the deep trackpad route are unaffected. Run `node regional-pack.test.js --built` after building both variants to check every geometry, ID and property for all 5,843 retained features and compare both outputs including the Pages digests. Run `node pages-check.js --live --region` to check offline tile digests.
+
+Use `node trackpad-profile.js --stress --deep --monitor --atlas atlas` to collect separate MapLibre timings in Chrome. Add `--slow` for the constrained CPU. The opt-in timer measures from the first GL clear through the end of the animation callback in the atlas context. CPU covers the callback. Timing from a different context must not be added to the city timer as if both ran serially.
+
+The final regional draw sometimes shares a display tick with the first city draw. Forcing a synchronous vector redraw removed that overlap, exceeded the camera CPU budget and left first-city GPU spikes of 19.29 and 19.75 ms. Rejected. Removing default canvas MSAA kept four samples on the 3D target and improved median return GPU time from 6.01 to 3.46 ms in an alternating comparison, but city GPU p95 rose from 4.42 to 5.90 ms. Removing default depth too raised median return time from 4.01 to 5.48 ms in a second comparison. Both changes were discarded.
+
+Run `node boundary-profile.js` after a production build for twelve repeated deep pinch returns. With the original rendering path, 1,444 frames included two gaps over 25 ms. Median city GPU time was 2.98 ms, median return 4.09 ms and maximum return 8.14 ms. This synthetic route has shorter regional dwell than the trackpad stress route. Its timings do not rule out larger spikes during normal navigation.

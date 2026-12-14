@@ -1,3 +1,4 @@
+import { regionalPack } from "./regional-pack.js";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -14,6 +15,12 @@ export function cityPack() {
     // Replace only the built copies. The source meshes stay available for
     // offline survey tools and tests, and static hosts need no configuration.
     async generateBundle() {
+      const vector = join(root, "..", "vector");
+      for (const name of await readdir(vector, { recursive: true })) {
+        if (!name.endsWith(".pbf")) continue;
+        const source = regionalPack(await readFile(join(vector, name)));
+        this.emitFile({ type: "asset", fileName: "vector/" + name, source });
+      }
       for (const name of await readdir(root)) {
         if (!pattern.test(name)) continue;
         const source = await compress(await readFile(join(root, name)));

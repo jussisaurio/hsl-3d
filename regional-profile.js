@@ -10,6 +10,11 @@ try {
     deviceScaleFactor: 1.5,
   });
   const errors = [];
+  const tiles = new Set();
+  page.on("response", response => {
+    const path = new URL(response.url()).pathname;
+    if (path.startsWith("/vector/") && response.ok()) tiles.add(path);
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.goto(server.resolvedUrls.local[0] + "?perf");
@@ -45,6 +50,14 @@ try {
     .filter((r) => r[0] >= start && r[0] < end);
   assert(data.length >= 170 && data.every((r) => r[16] === 1));
   assert.deepEqual(errors, []);
+  assert(tiles.size > 0, "No bundled regional vector tiles loaded");
+  let raw = 0, packed = 0;
+  for (const path of tiles) {
+    raw += (await readFile("public" + path)).length;
+    packed += (await readFile("dist" + path)).length;
+  }
+  console.log("Regional vector tile bytes", { tiles: tiles.size, raw, packed });
+  assert(packed < raw, "Regional map shipped unused layers");
   for (const [name, index] of Object.entries({
     gap: 1,
     feed: 3,

@@ -38,6 +38,32 @@ try {
   await page.context().setOffline(false);
   await page.reload();
   await page.waitForTimeout(3000);
+  if (process.argv.includes("--region")) {
+    const vectors = new Set();
+    page.on("response", r => {
+      if (r.ok() && r.url().startsWith(url + "data/") && r.url().endsWith(".pbf"))
+        vectors.add(r.url());
+    });
+    await page.click("#region");
+    await page.waitForSelector("body.regional #atlas canvas");
+    await page.waitForFunction(async () => {
+      const cache = await caches.open("hsl-immutable-v1:" + (await navigator.serviceWorker.ready).scope);
+      return (await cache.keys()).filter(r => r.url.endsWith(".pbf")).length >= 2;
+    });
+    await page.waitForTimeout(1000);
+    assert(vectors.size >= 2, "Missing regional tile responses");
+    await page.context().setOffline(true);
+    const sizes = await page.evaluate(async urls => Promise.all(urls.map(async path => {
+      const response = await fetch(path, { cache: "no-store" });
+      const bytes = await response.arrayBuffer();
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const key = Array.from(digest.subarray(0,12), b => b.toString(16).padStart(2, "0")).join("");
+      if (!response.ok || !path.endsWith("/" + key + ".pbf")) throw Error("Invalid regional payload " + path);
+      return bytes.byteLength;
+    })), [...vectors]);
+    await page.context().setOffline(false);
+    console.log("Verified offline regional tile digests", sizes.length, sizes.reduce((n, size) => n + size, 0));
+  }
   assert.deepEqual(failures, []);
   console.log("Offline texture and repeat load passed");
 } finally {
