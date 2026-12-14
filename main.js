@@ -1,3 +1,4 @@
+import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
 import { markerArt, placeOffset, markerOverlap } from "./markers.js";
@@ -122,10 +123,10 @@ scene.background = new T.Color("#314b70");
 streetLights(terrainLayer);
 const drawRoute = installRoute(scene);
 installStops(terrainLayer);
-installCrowd(scene);
+const receiveCrowd = installCrowd(scene, true);
 const updateTraffic = roadTraffic(scene, skyline);
 const updateSignals = signals(scene, heightAt);
-build(scene, renderer);
+build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 installLook(scene);
 const updateGulls = installGulls(scene);
@@ -1186,12 +1187,15 @@ window.onkeydown = (e) => {
     choose(null);
   }
 };
-const clock = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Helsinki",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
+let clock;
+function transitClock() {
+  return clock ??= new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Helsinki",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
   vector.set(x, regional ? 0 : heightAt(x, z) + y, z).project(camera);
@@ -1401,7 +1405,7 @@ function draw(activePath, vehicle, inRange) {
   ctx.globalAlpha = 1;
   pins.push(...dots);
 }
-const models = fleet(scene, renderer, $("#portrait"));
+const models = fleet(scene, renderer, $("#portrait"), receiveCrowd);
 const street = {};
 let lastTiles = -Infinity, firstFlightFrame;
 let frames = 0,
@@ -1452,7 +1456,7 @@ function frame(now) {
     stamp = now;
 
     if (feed.time) {
-      const clockText = clock.format(feed.time * 1000);
+      const clockText = transitClock().format(feed.time * 1000);
       if ($("time").textContent !== clockText) $("time").textContent = clockText;
       const status = online ? "Live" : "Replay";
       if ($("#status").textContent !== status) $("#status").textContent = status;
@@ -1795,14 +1799,18 @@ if (
   dist = targetDist;
   aimHeight = landmarkAim(subject, x, z, dist);
 }
-loadTerrain().then(() => {
+loadTerrain().then(startMap);
+function startMap() {
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     renderer.compileAsync(scene, camera).catch(() => {});
   window.requestIdleCallback?.(() => { if (!document.hidden && !navigating()) models.warmCabins(); });
   landmarks(terrainLayer);
   harbor(terrainLayer);
-  bazaar = market(terrainLayer);
-  terrainLayer.add(memorial());
-  requestAnimationFrame(frame);
-});
+  requestAnimationFrame(now => {
+    frame(now);
+    prepareAssets();
+    setTimeout(() => { bazaar = market(terrainLayer); }, 0);
+    setTimeout(() => { terrainLayer.add(memorial()); }, 0);
+  });
+}

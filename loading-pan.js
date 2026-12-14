@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
+
+// Start on the first frame and keep the camera moving as survey meshes,
+// shaders and vehicle textures arrive. Measure input to the actual district
+// label draw, not just pointer delivery or a scheduled animation callback.
+export async function loadingPan(page, cdp) {
+  await page.evaluate(() => {
+    let oldest, latest, dispatch;
+    window.panSamples = [];
+    window.panFrames = [];
+    const canvas = document.querySelector("#overlay");
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
+      if (this.canvas === canvas && text === "KAARTINKAUPUNKI") {
+        const now = performance.now();
+        panFrames.push([now, x]);
+        if (oldest !== undefined) {
+          panSamples.push([now, now - oldest, now - latest, dispatch]);
+          oldest = undefined;
+        }
+      }
+      return fill.call(this, text, x, ...args);
+    };
+    canvas.addEventListener(
+      "pointermove",
+      (e) => {
+        if (e.pointerType !== "touch") return;
+        oldest ??= e.timeStamp;
+        latest = e.timeStamp;
+        dispatch = performance.now() - latest;
+      },
+      { passive: true },
+    );
+  });
+  const start = performance.now();
+  let sent = 0;
+  while (performance.now() - start < 6800) {
+    const t = performance.now() - start;
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: sent++ ? "touchMove" : "touchStart",
+      touchPoints: [{ x: 190 + 54 * Math.sin(t * 0.005), y: 420, id: 1 }],
+    });
+    // Avoid flooding the browser with a backlog of synthetic moves.
+    const next = 1000 / 60 - (performance.now() - start - t);
+    if (next >= 1) await wait(next);
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  const { frames, samples, station } = await page.evaluate(() => ({
+    frames: panFrames,
+    samples: panSamples,
+    station: performance.getEntriesByName("hsl-station")[0]?.startTime,
+  }));
+  function summary(values) {
+    const a = values.slice().sort((a, b) => a - b);
+    return [0.5, 0.95, 0.99, 1].map(
+      (q) => Math.round(a[Math.floor((a.length - 1) * q)] * 10) / 10,
+    );
+  }
+  const gaps = frames.slice(1).map(([time], i) => time - frames[i][0]);
+  const stats = {
+    sent,
+    frames: frames.length,
+    samples: samples.length,
+    station,
+    dispatch: summary(samples.map((row) => row[3])),
+    oldest: summary(samples.map((row) => row[1])),
+    latest: summary(samples.map((row) => row[2])),
+    gap: summary(gaps),
+    stalls: gaps.flatMap((gap, i) =>
+      gap >= 40 ? [[Math.round(frames[i][0]), Math.round(gap)]] : [],
+    ),
+  };
+  console.log("Loading pan", JSON.stringify(stats));
+  assert(
+    samples.length > 110 && frames.length > 200,
+    "Insufficient loading pan samples",
+  );
+  assert(stats.gap[1] < 25 && stats.gap[3] < 110, "Loading frame stall");
+  assert(stats.oldest[1] < 70 && stats.oldest[3] < 130, "Loading touch stall");
+  const x = frames.map((row) => row[1]);
+  assert(Math.max(...x) - Math.min(...x) > 60, "Pan did not move the map");
+  assert(
+    station > frames[0][0] && station < frames.at(-1)[0],
+    "Missed survey transition",
+  );
+}

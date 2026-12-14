@@ -1,3 +1,4 @@
+import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
 import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
@@ -128,8 +129,10 @@ float streetLight(vec3 center,vec3 p,vec3 n){
  return angular*cone*(1.-smoothstep(196.,484.,d2))/(1.+.037*d2);
 }
 `;
-const fineTree = crownMesh();
-const leafMap = leafySpray();
+let fineTree;
+const leafMap = {value:null};
+const prepareCrown = prepareOnce(() => { fineTree = crownMesh(); });
+const prepareLeaves = prepareOnce(() => { leafMap.value = leafySpray(); });
 const radius =
   compactDevice() ? 53 : 91;
 const fineMaterial = new T.ShaderMaterial({
@@ -137,7 +140,7 @@ const fineMaterial = new T.ShaderMaterial({
     daylight,
     waveTime,
     ...sunUniforms,
-    leaves: { value: leafMap },
+    leaves: leafMap,
     bark,
     hasBark: { value: false },
   },
@@ -454,7 +457,7 @@ function checkSamples(renderer) {
 // above the draped road layer. Fade before distant shadows become subpixel.
 const rootGeometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 const rootShade = new T.ShaderMaterial({
-  uniforms: { daylight, ...sunUniforms, foliage: { value: leafMap }, waveTime },
+  uniforms: { daylight, ...sunUniforms, foliage: leafMap, waveTime },
   transparent: true,
   depthWrite: false,
   vertexShader: `
@@ -570,6 +573,8 @@ export function vegetation(
   irradiance,
   lightCells,
 ) {
+  prepareCrown();
+  prepareLeaves();
   const [tileX, tileY] = key.split("-").map(Number);
   const x = (tileX - 9327) * 1216,
     z = (tileY - 4742) * 1216;

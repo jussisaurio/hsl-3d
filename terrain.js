@@ -44,6 +44,9 @@ let partial = false,
   retryAfter = 0;
 async function decode(path) {
   const bytes = await readHeights(path);
+  // A preloaded crop resolves in a microtask. Let the browser dispatch
+  // pending input before decoding the elevation residuals.
+  if (path === "/centre.bin") await new Promise(resolve => setTimeout(resolve, 0));
   ({ heights: grid, regions } =
     path === "/centre.bin" ? centreGrid(bytes) : await prepare(bytes));
   partial = path === "/centre.bin";

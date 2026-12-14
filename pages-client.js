@@ -3,9 +3,11 @@ import { assetURL } from "./asset-url.js";
 
 DefaultLoadingManager.setURLModifier(assetURL);
 if (import.meta.env?.BASE_URL && import.meta.env.BASE_URL !== "/" && "serviceWorker" in navigator) {
-  navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js", {
+  // Keep the initial service worker handshake out of module evaluation.
+  // An existing controller still handles the current navigation.
+  setTimeout(() => navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js", {
     updateViaCache: "none",
-  }).catch(error => console.warn("Local asset cache unavailable", error));
+  }).catch(error => console.warn("Local asset cache unavailable", error)), 0);
 }
 
 // A zoom into a block normally needs one 4K orthophoto. Give the worker

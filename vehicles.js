@@ -1,3 +1,5 @@
+import { compactDevice } from "./device.js";
+import { prepareOnce } from "./prepare.js";
 import {carriageLighting} from "./carriage-light.js";
 import {detailedTrains} from "./carriage.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
@@ -26,7 +28,13 @@ import { specs, model } from "./vehicle-model.js";
 import { indexVehicle, unpackVehicle, uploadInstances } from "./fleet-buffers.js";
 export { dimensions } from "./vehicle-model.js";
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
+const surfaces = [];
 function surface(width, height, paint) {
+  const slot = { value: null };
+  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
+  return slot;
+}
+function paintSurface(width, height, paint) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -35,7 +43,7 @@ function surface(width, height, paint) {
   const t = new T.CanvasTexture(canvas);
   t.wrapS = T.RepeatWrapping;
   t.anisotropy = 4;
-  return { value: t };
+  return t;
 }
 function gradient(g, h, ...stops) {
   const ramp = g.createLinearGradient(0, 0, 0, h);
@@ -80,7 +88,7 @@ const interior = surface(1024, 256, (g) => {
   }
 });
 // A low-cost reflection panorama for glass and clear coat.
-export const skyline = surface(1024, 256, (g) => {
+export const skyline = {value: paintSurface(1024, 256, (g) => {
   gradient(g, 256, "#779dd3", "#e9f4f9", "#415066", "#161e2d");
   g.fillRect(0, 0, 1024, 256);
   for (let i = 0; i < 16; i++) {
@@ -96,7 +104,7 @@ export const skyline = surface(1024, 256, (g) => {
         g.fillRect(x + j * 16 + 3, y, 9, 12);
       }
   }
-});
+})};
 const panel = surface(2048, 128, (g) => {
   gradient(g, 128, "#007dc5", "#0093df", "#0068b3", "#005396");
   g.fillRect(0, 0, 2048, 128);
@@ -1160,7 +1168,7 @@ function roadLight(scene) {
   return mesh;
 }
 
-export function fleet(scene, renderer, card) {
+export function fleet(scene, renderer, card, receiveCrowd) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   // Three defines USE_INSTANCING only in the vertex program. A separate
@@ -1199,11 +1207,14 @@ export function fleet(scene, renderer, card) {
   let preparing = true;
   const worker = new Worker(new URL("./cabin.worker.js", import.meta.url), {type:"module"});
   worker.onmessage = ({ data: {mode, parts} }) => {
-    shells.set(mode, unpackVehicle(parts[0]));
-    if (shells.size === 4) {
+    if (mode === "pedestrians") {
+      receiveCrowd(...parts.map(unpackVehicle));
+      performance.mark("hsl-crowd");
       worker.terminate();
-      preparing = false;
+      return;
     }
+    shells.set(mode, unpackVehicle(parts[0]));
+    if (shells.size === 4) preparing = false;
   };
   worker.onerror = () => {
     worker.terminate();
@@ -1242,6 +1253,10 @@ export function fleet(scene, renderer, card) {
     };
   }
   function batch(mode, near, open = false) {
+    if (surfaces.length) {
+      for (const ensure of surfaces) ensure();
+      surfaces.length = 0;
+    }
     const id = mode + near + open;
     if (!batches.has(id)) {
       if(mode==="ferry" && near)loadTimber();
@@ -1407,6 +1422,16 @@ export function fleet(scene, renderer, card) {
   function fit(mesh, offsets) {
     mesh.geometry.attributes.offsets.setXYZW(mesh.count, ...offsets);
     mesh.geometry.attributes.grades.setXYZW(mesh.count, ...grades);
+  }
+  // Link distant fleet variants separately before the first feed batch.
+  // Empty batches upload once, then stay hidden until a vehicle is in view.
+  if (compactDevice() && renderer.extensions.has("KHR_parallel_shader_compile")) {
+    for (const mode of ["bus", "tram", "train"])
+      prepareOnce(() => {
+        const mesh = batch(mode, false);
+        if (!renderer.properties.has(mesh.material))
+          renderer.compile(mesh, camera, scene);
+      });
   }
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();

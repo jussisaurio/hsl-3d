@@ -1,3 +1,5 @@
+import { entryGeometry, portals } from "./entry-geometry.js";
+import { trackEndGeometry } from "./track-end-geometry.js";
 import { stationBays } from "./station-bays.js";
 import { portal } from "./station-portal.js";
 import { platforms } from "./platforms.js";
@@ -142,17 +144,28 @@ export function stationMeshes(tracks, grid, transfer) {
     wing(x, 4.37, 0.59, 3.32, 0.31, 0.89, red);
     wing(x, 14.34, 0.51, 3.22, 0.16, 0.68, red);
   }
-  return [solid, panes, entrance].map((parts) => {
-    const geometry = mergeGeometries(parts);
-    geometry.computeBoundingSphere();
-    const attributes = {};
-    for (const [name, { array, itemSize }] of Object.entries(
-      geometry.attributes,
-    )) {
-      attributes[name] = { array, itemSize };
-      transfer.push(array.buffer);
-    }
-    const { center, radius } = geometry.boundingSphere;
-    return { attributes, center: center.toArray(), radius };
-  });
+  return [solid, panes, entrance].map((parts) =>
+    pack(mergeGeometries(parts), transfer),
+  );
+}
+
+export function stationExtras(tracks, grid, transfer) {
+  const ends = trackEndGeometry(tracks, (x, z) => localHeight(grid, x, z));
+  return {
+    ends: pack(ends, transfer),
+    entries: portals.map((p) => entryGeometry(p).map((g) => pack(g, transfer))),
+  };
+}
+
+function pack(geometry, transfer) {
+  geometry.computeBoundingSphere();
+  const attributes = {};
+  for (const [name, { array, itemSize }] of Object.entries(
+    geometry.attributes,
+  )) {
+    attributes[name] = { array, itemSize };
+    transfer.push(array.buffer);
+  }
+  const { center, radius } = geometry.boundingSphere;
+  return { attributes, center: center.toArray(), radius };
 }

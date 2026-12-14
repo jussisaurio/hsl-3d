@@ -53,13 +53,17 @@ function platformSigns() {
   plates.anisotropy = 4;
   return plates;
 }
-export function concourse(entry, tracks, sections) {
-  entry.concourse = sections.map(({attributes,center,radius}, index) => {
-    const translucent = index === 1;
+function unpackSection({attributes,center,radius}) {
     const geometry = new T.BufferGeometry();
     for (const [name, {array,itemSize}] of Object.entries(attributes))
       geometry.setAttribute(name,new T.BufferAttribute(array,itemSize));
     geometry.boundingSphere = new T.Sphere(new T.Vector3().fromArray(center),radius);
+    return geometry;
+}
+export function concourse(entry, tracks, sections, extras) {
+  entry.concourse = sections.map((section, index) => {
+    const translucent = index === 1;
+    const geometry = unpackSection(section);
     const mat = new T.ShaderMaterial({
       uniforms: {
         daylight,
@@ -359,10 +363,9 @@ ${sunlightGLSL}
     entry.group.add(mesh);
     return mesh;
   });
-  const ends=trackEnds(tracks,entry.ground.material.uniforms.grain);
-  ends.geometry.computeBoundingSphere();
+  const ends=trackEnds(tracks,entry.ground.material.uniforms.grain,unpackSection(extras.ends));
   entry.trackEnds=ends;
   entry.group.add(ends);
   entry.concourse.push(ends);
-  mountEntries(entry, heightAt);
+  mountEntries(entry, heightAt, extras.entries.map(pair => pair.map(unpackSection)));
 }

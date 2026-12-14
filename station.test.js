@@ -238,3 +238,26 @@ console.log(
   "Central Station mesh sections transferred",
   restored.map((s) => s.attributes.position.array.length / 9),
 );
+
+// Compare the new worker output to the original local constructors after
+// transfer. The worker samples the Float32 tile instead of the NLS doubles.
+import { stationExtras } from "./station-meshes.js";
+import { portals as entrancePortals, entryGeometry } from "./entry-geometry.js";
+const extraBuffers = [];
+const extras = structuredClone(stationExtras(tracks, sampleTile(0,0,heightAt), extraBuffers), {transfer:extraBuffers});
+for(const [i,p] of entrancePortals.entries()){
+  for(const [j,g] of entryGeometry(p).entries()){
+    const section = extras.entries[i][j];
+    assert(section.radius>0);
+    for(const [key,attr] of Object.entries(g.attributes))
+      assert.deepEqual(section.attributes[key].array,attr.array);
+  }
+}
+const actual = extras.ends.attributes.position.array;
+const expected = ends.geometry.attributes.position.array;
+assert.equal(actual.length,expected.length);
+let error=0;
+for(let i=0;i<actual.length;i++)error=Math.max(error,Math.abs(actual[i]-expected[i]));
+assert(error<.00001);
+assert.deepEqual(extras.ends.attributes.finish.array,ends.geometry.attributes.finish.array);
+console.log("Track end maximum error (m)",error);

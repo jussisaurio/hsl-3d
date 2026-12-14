@@ -232,3 +232,17 @@ import { Mesh, PlaneGeometry, OrthographicCamera } from "three";
   view(4000,8000);
   assert.deepEqual(geo.drawRange,{start:0,count:full});
 }
+
+import { terrainMesh } from "./terrain-mesh.js";
+for (const [span, steps, regional] of [[1216,76,false], [9728,152,true]]) {
+  const baseline = new PlaneGeometry(span,span,steps,steps)
+    .rotateX(-Math.PI/2).translate(span/2,0,span/2);
+  const mesh = terrainMesh(span,steps,regional);
+  assert.deepEqual(mesh.attributes.uv.array,baseline.attributes.uv.array);
+  if (!regional) assert.deepEqual(mesh.index.array,baseline.index.array);
+  else assert.equal(mesh.index.count,baseline.index.count);
+  for(let i=0;i<mesh.attributes.position.count;i++) {
+    assert.equal(mesh.attributes.position.getX(i),baseline.attributes.position.getX(i));
+    assert.equal(mesh.attributes.position.getZ(i),baseline.attributes.position.getZ(i));
+  }
+}

@@ -343,6 +343,17 @@ const shadow = new T.ShaderMaterial({
 });
 
 export function roadTraffic(scene, skyline) {
+  let draw;
+  fetch("/traffic.json")
+    .then((r) => r.json())
+    .then((data) => {
+      draw = installCars(scene, skyline, makeCars(data, false));
+    })
+    .catch((e) => console.warn("Simulated traffic unavailable", e));
+  return (x,z,dist,now,vehicles,eye,people,frustum) =>
+    draw?.(x,z,dist,now,vehicles,eye,people,frustum);
+}
+function installCars(scene, skyline, cars) {
   paint.uniforms.skyline = skyline;
   // Small fictional registration sheet, shared by every car.
   const sheet = document.createElement("canvas");
@@ -373,14 +384,7 @@ export function roadTraffic(scene, skyline) {
   const numbers = new T.CanvasTexture(sheet);
   numbers.anisotropy = 4;
   paint.uniforms.registration = { value: numbers };
-  let cars = [],
-    last = 0;
-  fetch("/traffic.json")
-    .then((r) => r.json())
-    .then((data) => {
-      cars = makeCars(data, false);
-    })
-    .catch((e) => console.warn("Simulated traffic unavailable", e));
+  let last = 0;
   function batch(close) {
     const bodies = new T.InstancedMesh(carModel(close), paint, capacity);
     const shadows = new T.InstancedMesh(

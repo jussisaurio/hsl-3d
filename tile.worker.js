@@ -1,7 +1,7 @@
 import { meshSphere, roadMesh } from "./tile-bounds.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {signalVertices} from "./signal-geometry.js";
-import { stationMeshes } from "./station-meshes.js";
+import { stationMeshes, stationExtras } from "./station-meshes.js";
 import { bakeMarketLight } from "./market-light.js";
 import { roadClearance } from "./road-clearance.js";
 import { railCurves } from "./rail-curves.js";
@@ -509,6 +509,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
     const poles = tracks ? signalVertices((x,z)=>localHeight(grid,x,z)) : null;
     if(poles)transfer.push(poles.buffer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
+    const extras = station && stationExtras(tracks,grid,transfer);
     const marketLight = key === "9327-4742" ? bakeMarketLight() : null;
     if (marketLight) transfer.push(marketLight.buffer);
     transfer.push(lawn.buffer);
@@ -523,7 +524,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
         buildingBounds: meshSphere(geometry.xyz,3),
         roadIndex, roadBounds,
         tracks,
-        station,
+        station, extras,
         poles,
         grove,
         irradiance,

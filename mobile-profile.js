@@ -2,6 +2,7 @@ import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import { readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
+const pan = process.argv.includes("--pan");
 const apple = process.argv.includes("--webkit"),
   live = process.argv.includes("--live");
 const server =
@@ -84,11 +85,14 @@ try {
       originals.push([key, orig]);
     }
   }, !live);
-  for (const run of ["cold", "warm"]) {
+  for (const run of pan ? ["cold"] : ["cold", "warm"]) {
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.first, null, { timeout: 60000 });
     console.log(run, "first draw", await page.evaluate(() => window.first));
-    if (run === "cold")
+    if (pan) {
+      const { loadingPan } = await import("./loading-pan.js");
+      await loadingPan(page, cdp);
+    } else if (run === "cold")
       await page.screenshot({ path: "/tmp/opening.jpg", scale: "css" });
     await page.waitForFunction(
       () =>
@@ -129,6 +133,7 @@ try {
     const cold = run === "cold";
     if (!live) {
       assert.equal(stats.sheets, 8, "Missing station survey geometry");
+      assert(marks["hsl-crowd"], "Missing background crowd preparation");
       assert(marks["hsl-landmarks"], "Missing landmark meshes");
       const opening = resources.map(([u]) => paths.get(u.slice(url.length)));
       for (const path of ["/facades.webp", "/replay.json"])
@@ -139,6 +144,10 @@ try {
     }
     if (!live && !apple) {
       const first = await page.evaluate(() => window.first);
+      assert(
+        stats.tasks.every(([, ms]) => ms < 200),
+        "Startup blocked the main thread for 200 ms",
+      );
       assert(first < (cold ? 2000 : 1000), "Slow first draw " + first);
       assert(
         marks["hsl-skyline"] < (cold ? 2100 : 1100),
@@ -176,7 +185,7 @@ try {
       await cdp.send("HeapProfiler.collectGarbage");
       console.log("After GC", await cdp.send("Runtime.getHeapUsage"));
     }
-    if (cdp && run === "cold") {
+    if (!pan && cdp && run === "cold") {
       const gesture = async (points, dx, dy, spread = 0) => {
         for (let i = 0; i <= 10; i++)
           await cdp.send("Input.dispatchTouchEvent", {

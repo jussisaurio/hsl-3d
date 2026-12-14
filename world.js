@@ -1,3 +1,4 @@
+import { terrainMesh } from "./terrain-mesh.js";
 import { clipRelief } from "./relief-view.js";
 import {terrainLayer} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
@@ -30,7 +31,7 @@ import { mountCatenary } from "./catenary.js";
 import { orthoGLSL, orthoSlot, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
-import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
+import { prepareStationPart, stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
 import { showFallbacks } from "./landmarks.js";
 import { heightAt, regionSteps, regionGrid, terrainReady, terrainPending } from "./terrain.js";
 import { sampleTile, subdivisions } from "./surface.js";
@@ -191,12 +192,8 @@ void main(){
  gl_FragColor=atmosphere(col);
 }`,
 });
-const regionalTemplate = new T.PlaneGeometry(size*8,size*8,regionSteps,regionSteps)
-  .rotateX(-Math.PI/2)
-  .translate(size*4,0,size*4);
-regionalTemplate.deleteAttribute("normal");
 function regionalRelief(dx,dz) {
-  const geo=regionalTemplate.clone();
+  const geo = terrainMesh(size*8, regionSteps, true);
   const values=regionGrid(dx,dz);
   const position=geo.getAttribute("position");
   gridSphere(geo, position, values, size*8);
@@ -478,14 +475,7 @@ function asphalt(entry, vertices, index, bounds) {
   entry.street = mesh;
 }
 
-const terrainTemplate = new T.PlaneGeometry(
-  size,
-  size,
-  subdivisions,
-  subdivisions,
-)
-  .rotateX(-Math.PI / 2)
-  .translate(size / 2, 0, size / 2);
+let terrainTemplate;
 // Enclose the rectangular terrain prism during the height write itself.
 function gridSphere(geometry, position, grid, span) {
   let min = Infinity, max = -Infinity;
@@ -501,21 +491,16 @@ function gridSphere(geometry, position, grid, span) {
   );
 }
 function relief(grid) {
+  terrainTemplate ??= terrainMesh(size, subdivisions);
   const geometry = terrainTemplate.clone();
   const position = geometry.getAttribute("position");
   gridSphere(geometry, position, grid, size);
   geometry.computeVertexNormals();
   return geometry;
 }
-function mount(scene, entry, data, tex) {
-  const { key, x, y } = entry;
-  if (entry.range < 1600) {
-    invalidateSun();
-    invalidateReflection();
-  }
-  const { xyz, uv, styles, vents, tracks, grove, lamps } = data;
-  if (tracks) platforms = tracks;
-  if (data.poles) signalPoles ??= data.poles;
+function groundMesh(entry, data, tex) {
+  const { key, x, y, group } = entry;
+  const tracks = data.tracks;
   entry.tex = tex;
   if (data.marketLight) {
     const light = new T.DataTexture(data.marketLight, 1280, 512, T.RGFormat);
@@ -528,30 +513,6 @@ function mount(scene, entry, data, tex) {
   entry.sun = new T.Texture(data.sun);
   entry.sun.anisotropy = 4;
   entry.sun.needsUpdate = true;
-  const group = (entry.group = new T.Group());
-  scene.add(group);
-  setLamps(key, x, y, lamps);
-  walkers(entry, data.walks);
-  tramTile(entry, data.rails, data.railway);
-  mountCatenary(entry, data.wires);
-  entry.grove = grove;
-  // Retain only the footprint of each upright for near-camera clearance.
-  const posts = [];
-  for (let i = 0; i < lamps?.length; i += 3) posts.push(lamps[i], lamps[i + 1]);
-  const wires = data.wires;
-  for (let i = 0; i < wires?.length; i += 8)
-    if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
-      posts.push(wires[i], wires[i + 2]);
-  entry.posts = new Float32Array(posts);
-  if (grove.length)
-    entry.updateGrove = vegetation(
-      group,
-      key,
-      grove,
-      data.streetMask,
-      data.irradiance,
-      data.lightCells,
-    );
   tex.anisotropy = 4;
   const ground = new T.Mesh(
     relief(entry.grid),
@@ -783,21 +744,65 @@ function mount(scene, entry, data, tex) {
   ground.renderOrder = 0.5;
   entry.ground = ground;
   group.add(ground);
-  reflectBank(group,ground,entry.grid);
-  entry.updateLawn = lawn(entry, data.lawn);
   if (data.road.length) asphalt(entry, data.road, data.roadIndex, data.roadBounds);
-  if (!data.horizon) return;
+}
+
+function horizonMap(entry, data) {
   const map = new T.DataTexture(data.horizon, 608, 608, T.RedFormat);
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
   entry.shadow = map;
+  return map;
+}
+
+function mount(scene, entry, data, tex) {
+  const { key, x, y } = entry;
+  if (entry.range < 1600) {
+    invalidateSun();
+    invalidateReflection();
+  }
+  const { xyz, uv, styles, vents, tracks, grove, lamps } = data;
+  if (tracks) platforms = tracks;
+  if (data.poles) signalPoles ??= data.poles;
+  const group = entry.group ??= new T.Group();
+  scene.add(group);
+  setLamps(key, x, y, lamps);
+  walkers(entry, data.walks);
+  tramTile(entry, data.rails, data.railway);
+  mountCatenary(entry, data.wires);
+  entry.grove = grove;
+  // Retain only the footprint of each upright for near-camera clearance.
+  const posts = [];
+  for (let i = 0; i < lamps?.length; i += 3) posts.push(lamps[i], lamps[i + 1]);
+  const wires = data.wires;
+  for (let i = 0; i < wires?.length; i += 8)
+    if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
+      posts.push(wires[i], wires[i + 2]);
+  entry.posts = new Float32Array(posts);
+  if (grove.length)
+    entry.updateGrove = vegetation(
+      group,
+      key,
+      grove,
+      data.streetMask,
+      data.irradiance,
+      data.lightCells,
+    );
+  if (!entry.ground) groundMesh(entry,data,tex);
+  const ground = entry.ground;
+  // Lighting can change during the staged uploads.
+  ground.material.uniforms.base.value = daylight.value ? entry.sun : tex;
+  reflectBank(group,ground,entry.grid);
+  entry.updateLawn = lawn(entry, data.lawn);
+  if (!data.horizon) return;
+  const map = entry.shadow ?? horizonMap(entry, data);
   entry.heights = data.heights;
   if (data.parts.length) {
-    mountMunicipal(entry, data.parts, map, atlas);
+    if (!entry.city) mountMunicipal(entry, data.parts, map, atlas);
     mountRoofs(entry);
     if (data.landmarks) {
       showFallbacks(data.landmarks, ground.material.uniforms.aerial);
-      if (tracks) concourse(entry, tracks, data.station);
+      if (tracks && !entry.concourse) concourse(entry, tracks, data.station, data.extras);
     }
   }
   if (!xyz?.length) return;
@@ -911,7 +916,48 @@ function retireOpening(key){
   mesh.geometry.dispose();
   if(!opening.size)mesh.material.dispose();
 }
-export function build(root, renderer) {
+// Keep the opening mesh until all the incoming tile's pieces are ready.
+// Link the exact production materials between texture uploads. On compact
+// devices Three draws directly to the canvas, so the program keys match.
+function prepareTile(entry, data, tex, renderer, camera) {
+  if (!entry.compact || !data.parts.length) return;
+  const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
+  function link(object) {
+    if (parallel && object) renderer.compile(object, camera, scene);
+  }
+  return (step) => {
+    if (!step) {
+      entry.group = new T.Group();
+      groundMesh(entry,data,tex);
+      link(entry.ground);
+      link(entry.street);
+    } else if (data.landmarks && step <= 4) {
+      link(prepareStationPart(entry, step-1));
+    } else if (data.station && step === 5) {
+      concourse(entry,data.tracks,data.station,data.extras);
+      for (const mesh of entry.concourse) link(mesh);
+    }
+    if (step === data.parts.length - 1 && data.horizon) {
+      // Only now are all the survey textures ready. All sheets in a
+      // tile share the same program, including the station variant.
+      mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+      link(entry.city[0]);
+    }
+  };
+}
+
+function discardStaged(entry) {
+  for(const mesh of [entry.ground,entry.street,...(entry.concourse || [])]) {
+    mesh?.geometry.dispose();
+    mesh?.material.dispose();
+  }
+  entry.shadow?.dispose();
+  entry.sun?.dispose();
+  entry.marketLight?.dispose();
+  disposeMunicipal(entry);
+}
+
+export function build(root, renderer, camera) {
   scene = root;
   root.add(terrainLayer);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
@@ -931,7 +977,7 @@ export function build(root, renderer) {
         tex = entry.local
           ? new T.Texture(await decodeTexture("/low/" + entry.key + ".webp"))
           : new T.Texture(data.bitmap);
-        await stageMunicipal(data.parts, renderer, stillWanted);
+        await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera));
         if (!stillWanted()) return;
         await uploadSlot();
         if (!stillWanted()) return;
@@ -954,11 +1000,12 @@ export function build(root, renderer) {
         console.warn("Tile unavailable", entry.key, e);
       } finally {
         if (active.get(entry.key) !== entry) {
+          if (entry.group && !entry.group.parent) discardStaged(entry);
           if (entry.local) tex?.image?.close();
           tex?.dispose();
           data.bitmap?.close();
           data.sun?.close();
-          for (const p of data.parts || []) {
+          if (!entry.city) for (const p of data.parts || []) {
             p.photo?.dispose();
             p.bitmap.close();
           }

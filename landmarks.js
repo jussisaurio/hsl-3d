@@ -209,17 +209,18 @@ ${sunlightGLSL}
 
 export const stationHands = material.uniforms.hands;
 export const minerals = material.uniforms.grain;
-const time = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Helsinki",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
+let time;
 let minute = -1;
 export function updateClock() {
   const now = Date.now();
   if (minute === Math.floor(now / 60000)) return;
   minute = Math.floor(now / 60000);
+  time ??= new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Helsinki",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
   const [h, m] = time.format(now).split(":").map(Number);
   const hour = ((h + m / 60) * Math.PI) / 6,
     min = (m * Math.PI) / 30;

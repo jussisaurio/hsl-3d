@@ -254,27 +254,32 @@ function aerialTexture(bitmap) {
 // A single tile can contain eight 1024² atlases. Warm one mip chain
 // per frame before committing the tile atomically, even for atlases
 // currently outside the frustum. The next camera turn is then cheap.
-export async function stageMunicipal(parts, renderer, wanted) {
+export async function stageMunicipal(parts, renderer, wanted, prepare) {
   if (!renderer) return;
+  let step = 0;
   for (const part of parts) {
     await uploadSlot();
     if (!wanted()) return;
     part.photo = aerialTexture(part.bitmap);
     renderer.initTexture(part.photo);
+    prepare?.(step++);
   }
+}
+
+export function prepareStationPart(entry, i) {
+  const name = ["grill","palace","frontage","lattice"][i];
+  if (entry[name]) return;
+  const grain = entry.ground.material.uniforms.grain;
+  const mesh = [stationGrill,palaceFacade,frontage,kaivokatu][i](grain);
+  entry[name] = mesh;
+  entry.group.add(mesh);
+  return mesh;
 }
 
 export function mountMunicipal(entry, parts, map, atlas) {
   if (entry.key === "9327-4742") {
     entry.copper = streetPhoto("/roofs/kaivokatu.jpg", false, null, 8);
-    entry.grill = stationGrill(entry.ground.material.uniforms.grain);
-    entry.group.add(entry.grill);
-    entry.palace = palaceFacade();
-    entry.group.add(entry.palace);
-    entry.frontage = frontage(entry.ground.material.uniforms.grain);
-    entry.group.add(entry.frontage);
-    entry.lattice = kaivokatu();
-    entry.group.add(entry.lattice);
+    for(let i=0;i<4;i++) prepareStationPart(entry,i);
   }
   if (entry.key === "9325-4744") {
     entry.terminalFrame = terminalFrame();
