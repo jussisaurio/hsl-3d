@@ -128,3 +128,19 @@ Use `node trackpad-profile.js --stress --deep --monitor --atlas atlas` to collec
 The final regional draw sometimes shares a display tick with the first city draw. Forcing a synchronous vector redraw removed that overlap, exceeded the camera CPU budget and left first-city GPU spikes of 19.29 and 19.75 ms. Rejected. Removing default canvas MSAA kept four samples on the 3D target and improved median return GPU time from 6.01 to 3.46 ms in an alternating comparison, but city GPU p95 rose from 4.42 to 5.90 ms. Removing default depth too raised median return time from 4.01 to 5.48 ms in a second comparison. Both changes were discarded.
 
 Run `node boundary-profile.js` after a production build for twelve repeated deep pinch returns. With the original rendering path, 1,444 frames included two gaps over 25 ms. Median city GPU time was 2.98 ms, median return 4.09 ms and maximum return 8.14 ms. This synthetic route has shorter regional dwell than the trackpad stress route. Its timings do not rule out larger spikes during normal navigation.
+
+## Lossless replay and loading input
+
+The two Pages replay assets dropped from 270,489 to 147,628 compressed bytes. The opening went from 44,119 to 27,022 bytes. The continuation went from 226,370 to 120,606 bytes. The build also omits a 1,701,975-byte archival JSON duplicate that was never fetched at startup. The source remains available to local tools.
+
+The decoder reconstructs numeric fields from per-service differences and keeps float64 literals when scaling would change a value. The opening sample test compares 15,288 interpolated states. The Pages ride test compares all 21,146 reports and checks bus, tram and train deep links against the two hashed resources. The continuation publishes atomically, retaining cursor updates made during decode. The release gate requires completion within 6 s of first draw and a peak continuation slice under 16.7 ms.
+
+Single before/after Chrome runs used 4× CPU slowdown, 80 ms latency and the same host GPU. Times in ms are measured from navigation. The continuation column measures network completion.
+
+| Profile | First draw | Continuation | Station ready |
+| --- | --- | --- | --- |
+| 10 Mbps cold | 996 → 994 | 1752 → 1425 | 3508 → 3456 |
+| 4 Mbps cold | 1928 → 1895 | 4452 → 3235 | 7689 → 7430 |
+| 10 Mbps warm | 470 → 471 | 499 → 500 | 1442 → 1450 |
+
+The measured benefit is primarily bandwidth. Cold and warm retained JS heap increased by about 0.24 and 0.31 MiB respectively in this pair. Continuation decoding and projection took six to eight slices, peaking at 3.7 ms across these loads and both touch traces. This excludes the initial header parse. Touch movement at 10 Mbps still had a 42.6 ms frame gap around 3340 ms, after the replay was ready at 1449 ms. These are emulated results, with no physical iPhone timing or thermal measurements.

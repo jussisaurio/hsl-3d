@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { loadImage } from "@napi-rs/canvas";
-import { readReplay, splitReplay } from "./replay-columns.js";
+import { packReplay, openReplay } from "./replay-codec.js";
+import { splitReplay } from "./replay-columns.js";
 import { sample } from "./timeline.js";
 import { openingPhoto } from "./mobile-assets.js";
 import {
@@ -16,11 +17,12 @@ import { terrainMesh } from "./terrain-mesh.js";
 import { regionSteps } from "./terrain-grid.js";
 
 const rows = JSON.parse(readFileSync("public/replay.json"));
-const [head, tail] = splitReplay(rows).map((part) =>
-  gzipSync(JSON.stringify(part), { level: 9 }),
-);
-assert(head.length < 46000 && head.length + tail.length < 275000);
-const first = JSON.parse(gunzipSync(head));
+const [{columns, ...metadata}, remaining] = splitReplay(rows);
+const head = gzipSync(packReplay(columns, metadata), { level: 9 });
+const tail = gzipSync(packReplay(remaining), { level: 9 });
+assert(head.length < 28000 && head.length + tail.length < 150000);
+const firstPart = openReplay(Uint8Array.from(gunzipSync(head)).buffer);
+const first = firstPart.metadata;
 const collected = new Map(),
   expected = new Map();
 const insert =
@@ -30,7 +32,7 @@ const insert =
     map.get(row[2]).push(row);
   };
 for (const row of rows) insert(expected)(...row);
-readReplay(first.columns, insert(collected));
+firstPart.read(insert(collected));
 assert.equal(first.start, rows[Math.floor(rows.length * 0.005)][0]);
 assert.equal(first.end, rows.at(-1)[0]);
 function stream(points) {
@@ -61,7 +63,7 @@ for (const [id, points] of expected) {
     comparisons++;
   }
 }
-readReplay(JSON.parse(gunzipSync(tail)), insert(collected));
+openReplay(Uint8Array.from(gunzipSync(tail)).buffer).read(insert(collected));
 assert.deepEqual([...collected], [...expected]);
 console.log(
   "Replay opening and total bytes",

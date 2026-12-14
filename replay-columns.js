@@ -28,28 +28,6 @@ export function replayColumns(rows) {
   return [services, ...columns];
 }
 
-export function readReplay(
-  [services, times, keys, lat, lon, angles, speeds, delays],
-  append,
-) {
-  for (let i = 0; i < times.length; i++) {
-    const [mode, id, line, to] = services[keys[i]];
-    append(
-      times[i],
-      mode,
-      id,
-      line,
-      to,
-      lat[i],
-      lon[i],
-      angles[i],
-      speeds[i],
-      delays[i],
-    );
-  }
-  return times;
-}
-
 // Start the replay with a short time window. Keep one following report for
 // each vehicle to interpolate sparse services exactly through the cutoff.
 // First appearances and the order within each vehicle remain unchanged.

@@ -1,3 +1,4 @@
+import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
 import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
@@ -31,7 +32,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   }
   let bytes = await readFile(name);
   input += bytes.length;
-  if (path.startsWith("/props/")) continue;
+  if (path.startsWith("/props/") || path === "/replay.json") continue;
   const vector = path.startsWith("/vector/") && ext === ".pbf";
   if (vector) bytes = regionalPack(bytes);
   const tile = path.match(/^\/tiles\/(\d+-\d+)\.pbf$/);
@@ -77,10 +78,10 @@ for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.jso
   add(path, gzipSync(JSON.stringify(rows), {level:9}));
 add("/skyline.bin",cityStart());
 add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));
-const [opening,remaining] = splitReplay(JSON.parse(await readFile("public/replay.json")));
+const [{columns, ...opening},remaining] = splitReplay(JSON.parse(await readFile("public/replay.json")));
 opening.hours = [opening.start,opening.end].map(t=>localHour(t*1000));
-add("/replay-start.pack",gzipSync(JSON.stringify(opening),{level:9}));
-add("/replay.pack",gzipSync(JSON.stringify(remaining),{level:9}));
+add("/replay-start.pack",gzipSync(packReplay(columns, opening),{level:9}));
+add("/replay.pack",gzipSync(packReplay(remaining),{level:9}));
 const [centre,surround] = centreTerrain(await readFile("public/terrain.bin"));
 add("/centre.bin",centre);
 add("/surround.bin",surround);
@@ -144,7 +145,7 @@ for (const page of ["index.html","credits.html"]) {
           return image;
         }
         const decoded=new Response(response.body.pipeThrough(new DecompressionStream("gzip")));
-        return url.endsWith(".pack")?decoded.json():decoded.arrayBuffer();
+        return decoded.arrayBuffer();
       }).catch(()=>null)
     ]));
     globalThis.__hslShell=new Worker(${JSON.stringify(base+"assets/"+shellWorker)},{type:"module"});

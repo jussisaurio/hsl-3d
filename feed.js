@@ -2,7 +2,8 @@ import { seedHours } from "./helsinki-time.js";
 import { takeBoot } from "./boot-assets.js";
 import { primeHours } from "./prime-hours.js";
 import files from "./asset-index.js";
-import { readReplay } from "./replay-columns.js";
+import { extendReplay } from "./replay-stream.js";
+import { openReplay } from "./replay-codec.js";
 import {idleFleet} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { sample } from "./timeline.js";
@@ -97,27 +98,28 @@ export async function connect(crossing = false, rideId = null) {
     const load = async path => {
       const response = await fetch(path);
       if (!response.ok) throw Error(path+" HTTP "+response.status);
-      return response.json();
+      return response.arrayBuffer();
     };
     const path = "/replay-start.pack";
     const opening = takeBoot(path) ?? load(path);
-    const pending = load("/replay.pack").then(columns=>({columns}),error=>({error}));
-    const first = await opening ?? await load(path);
+    const pending = load("/replay.pack").then(bytes=>({bytes}),error=>({error}));
+    const head = openReplay(await opening ?? await load(path));
+    const first = head.metadata;
     seedHours(first.hours);
     const add = append.bind(null, recorded);
     primeReplay?.(first.start,first.end);
     // Deep links seek beyond the first window. Don't publish the fleet
     // until their requested departure is available.
     if (!rideId) {
-      readReplay(first.columns,add);
+      head.read(add);
       start = first.start;
       end = first.cutoff;
       origin = performance.now();
     }
     const tail = await pending;
     if (tail.error) throw tail.error;
-    if (rideId) readReplay(first.columns,add);
-    readReplay(tail.columns,add);
+    const detail = await extendReplay(recorded, rideId ? head : null, openReplay(tail.bytes), append);
+    performance.mark("hsl-replay-ready", { detail });
     if (!rideId) {
       // Preserve the clock if a slow fetch already looped the short replay.
       const period = 1000*(end-start-5);

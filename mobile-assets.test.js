@@ -62,20 +62,30 @@ for (const { positions, indices } of tiles) {
 }
 console.log("Opening skyline", city.length, "bytes");
 
-import { replayColumns, readReplay } from "./replay-columns.js";
+import { packReplay, openReplay } from "./replay-codec.js";
+import { replayColumns } from "./replay-columns.js";
 import { gzipSync } from "node:zlib";
 const rows = JSON.parse(readFileSync("public/replay.json"));
-const archive = gzipSync(JSON.stringify(replayColumns(rows)), { level: 9 });
-assert(archive.length < 275000);
+const packedReplay = packReplay(replayColumns(rows));
+const archive = gzipSync(packedReplay, { level: 9 });
+assert(archive.length < 141000);
 let seen = 0;
-const times = readReplay(JSON.parse(gunzipSync(archive)), (...row) => {
+openReplay(Uint8Array.from(gunzipSync(archive)).buffer).read((...row) => {
   assert.deepEqual(row, rows[seen++]);
 });
 assert.equal(seen, rows.length);
-assert.deepEqual(
-  times,
-  rows.map((row) => row[0]),
-);
+for (const length of [0, 35, packedReplay.length - 1])
+  assert.throws(() => openReplay(Uint8Array.from(packedReplay.subarray(0, length)).buffer));
+const irregular = [
+  [0, "bus", "x", "1", "Helsinki", 60, 25, 0, null, null],
+  [1, "bus", "y", "2", "Espoo", 60.123456789, 25.00000000001, null, -0, -3],
+  [2, "bus", "x", "1", "Helsinki", 60.123456789, 25, null, 2.123, 123],
+  [3, "bus", "x", "1", "Helsinki", 59, 24.7, 359, 0, -16384],
+];
+let checked = 0;
+openReplay(Uint8Array.from(packReplay(replayColumns(irregular))).buffer)
+  .read((...row) => assert.deepEqual(row, irregular[checked++]));
+assert.equal(checked, irregular.length);
 console.log("Lossless replay", seen, "reports", archive.length, "bytes");
 
 import { packSurvey, unpackSurvey } from "./survey-codec.js";

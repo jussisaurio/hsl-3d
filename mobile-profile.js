@@ -219,6 +219,7 @@ try {
           Math.round(e.responseEnd),
           e.transferSize,
         ]),
+      replay: performance.getEntriesByName("hsl-replay-ready").at(-1)?.detail,
       firstBadge: window.firstBadge,
       cars: performance.getEntriesByName("hsl-traffic").at(-1)?.detail,
       sheets: performance.getEntriesByName("hsl-station").at(-1)?.detail,
@@ -304,6 +305,9 @@ try {
         ([u]) => paths.get(u.slice(url.length)) === "/replay.pack",
       );
       assert(replay?.[2] < first + 6000, "Late replay continuation");
+      assert(marks["hsl-replay-ready"] < first + 6000, "Replay still decoding");
+      assert.equal(stats.replay.reports, 18192, "Missing continuation reports");
+      assert(stats.replay.peak < 16.7, "Replay chunk consumed a full frame");
       assert(
         marks["hsl-station"] < (constrained ? 8400 : cold ? 4400 : 2400),
         "Slow station",
