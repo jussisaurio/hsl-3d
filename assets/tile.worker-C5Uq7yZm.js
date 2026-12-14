@@ -1,4 +1,4 @@
-import Nt from"/hsl-3d/assets/data-2f0c66c61b166d9236da6187.js";function wi(i){const t=new DataView(i),e=t.getUint32(0,!0),n=t.getUint32(4,!0),s=8+e;if(n%6||s+n>=i.byteLength)throw Error("Invalid tile package");return{props:JSON.parse(new TextDecoder().decode(new Uint8Array(i,8,e))),trees:n?new DataView(i,s,n):void 0,vector:new Uint8Array(i,s+n)}}/**
+import Nt from"/hsl-3d/assets/data-69e2be09e8e9b0a5519371f9.js";function wi(i){const t=new DataView(i),e=t.getUint32(0,!0),n=t.getUint32(4,!0),s=8+e;if(n%6||s+n>=i.byteLength)throw Error("Invalid tile package");return{props:JSON.parse(new TextDecoder().decode(new Uint8Array(i,8,e))),trees:n?new DataView(i,s,n):void 0,vector:new Uint8Array(i,s+n)}}/**
  * @license
  * Copyright 2010-2026 Three.js Authors
  * SPDX-License-Identifier: MIT
