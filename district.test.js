@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { indexSurvey } from "./survey-index.js";
+import { prepareMesh } from "./municipal.worker.js";
+import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as T from "three";
 import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
@@ -27,15 +29,21 @@ try {
       x = a - 9327,
       y = b - 4742;
     const pages = JSON.parse(await readFile(root + "detail/" + key + ".json"));
-    const city = [],
+    const city = [], originals = [],
       used = [];
     for (let i = 0; i < meta.parts; i++) {
-      const n = (await stat(root + key + "-" + i + ".bin")).size / 20;
+      const bytes = await readFile(root + key + "-" + i + ".bin");
+      const n = bytes.length / 20;
+      const v = new Float32Array(bytes.buffer,bytes.byteOffset,n*5);
+      const packed = indexSurvey(v,prepareMesh(v,true).normals);
+      originals.push(packed.indices);
       used.push(new Uint8Array(n));
       const g = new T.BufferGeometry();
+      g.setIndex(new T.BufferAttribute(packed.indices.slice(),1));
+      g.setDrawRange(0,n);
       g.setAttribute(
         "position",
-        new T.BufferAttribute(new Float32Array(3 * n), 3),
+        new T.InterleavedBufferAttribute(new T.InterleavedBuffer(packed.vertices,5),3,0),
       );
       city.push(new T.Mesh(g, new T.ShaderMaterial()));
     }
@@ -91,6 +99,10 @@ try {
     updateCityDetail(entry, 1216 * (x + 2), 1216 * (y + 2), 80);
     assert.equal(live, 0);
     assert.equal(entry.group.children.length, 0);
+    for (const [i,mesh] of city.entries()) {
+      assert.deepEqual(mesh.geometry.index.array,originals[i]);
+      assert.equal(mesh.geometry.drawRange.count,originals[i].length);
+    }
     disposeCityDetail(entry);
   }
 } finally {

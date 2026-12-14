@@ -293,8 +293,10 @@ export function mountMunicipal(entry, parts, map, atlas) {
     entry.group.add(entry.church);
   }
   entry.city = parts.map(
-    ({ vertices, boxes, bitmap, blob, small, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
+    ({ vertices, indices, boxes, bitmap, blob, small, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
       const geo = new T.BufferGeometry();
+      geo.setIndex(new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage));
+      geo.setDrawRange(0, indices.length);
       const buffer = new T.InterleavedBuffer(vertices, 5);
       geo.setAttribute(
         "position",

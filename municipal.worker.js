@@ -1,3 +1,4 @@
+import { indexSurvey } from "./survey-index.js";
 import { surveyBounds } from "./survey-view.js";
 import { unpackSurvey } from "./survey-codec.js";
 import files from "./asset-index.js";
@@ -57,7 +58,10 @@ export async function municipal(key, compact) {
       fitWalls(vertices);
       if (key === "9327-4742") clearCanopy(vertices);
       if (key === "9327-4742") openWestHall(vertices);
-      parts[i]={ vertices, boxes:surveyBounds(vertices), bitmap, blob, small:!!small, ...prepareMesh(vertices, true) };
+      const { normals, ...bounds } = prepareMesh(vertices, true);
+      const boxes = surveyBounds(vertices);
+      parts[i] = { boxes, bitmap, blob, small: !!small, ...bounds,
+        ...indexSurvey(vertices, normals) };
     }
     // Queue all eight small station sheets before the next tile can
     // saturate the link. Retain the decode cap for larger desktop photos.

@@ -26,21 +26,20 @@ function rebuildIndex(entry, state, dirty) {
   for (let i = 0; i < skip.length; i++) {
     if (dirty && !dirty.has(i)) continue;
     const g = entry.city[i].geometry;
-    const n = g.attributes.position.count;
-    if (!skip[i].length && !g.index) continue;
-    if (!g.index) {
-      const indices = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
-      g.setIndex(
-        new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage),
-      );
-    }
-    let p = 0,
-      k = 0;
-    for (const [start, end] of skip[i].sort((a, b) => a[0] - b[0])) {
-      while (k < start) g.index.array[p++] = k++;
+    if (!skip[i].length && !g.userData.original) continue;
+    const source = g.userData.original ??= g.index.array.slice();
+    const hidden = skip[i].sort((a,b) => a[0]-b[0]);
+    g.userData.hidden = hidden;
+    let p = 0, k = 0;
+    for (const range of hidden) {
+      const [start,end] = range;
+      g.index.array.set(source.subarray(k,start),p);
+      p += start-k;
+      range[2] = p;
       k = end;
     }
-    while (k < n) g.index.array[p++] = k++;
+    g.index.array.set(source.subarray(k),p);
+    p += source.length-k;
     g.index.needsUpdate = true;
     g.setDrawRange(0, p);
   }
@@ -170,7 +169,7 @@ function start(entry) {
             ([i, s, n]) =>
               n > 0 &&
               s >= 0 &&
-              s + n <= entry.city[i]?.geometry.attributes.position.count,
+              s + n <= entry.city[i]?.geometry.index.count,
           ),
         )
       )

@@ -40,18 +40,20 @@ function inView(boxes, i) {
   return view.intersectsBox(box);
 }
 
-// The replacement index only removes complete triangles in ascending
-// order. Project a source boundary into the retained prefix in O(log n).
-function offset(index, count, value) {
-  if (!index) return Math.min(count, value);
+// A page hides source triangle ranges. Vertex IDs can repeat, so
+// translate a source boundary using the retained length at each cut.
+function offset(hidden, value) {
+  if (!hidden?.length) return value;
   let lo = 0,
-    hi = count;
+    hi = hidden.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (index.array[mid] < value) lo = mid + 1;
+    if (hidden[mid][0] < value) lo = mid + 1;
     else hi = mid;
   }
-  return lo;
+  if (!lo) return value;
+  const [, end, prefix] = hidden[lo - 1];
+  return prefix + Math.max(0, value - end);
 }
 
 export function clipSurvey(mesh, boxes) {
@@ -59,7 +61,10 @@ export function clipSurvey(mesh, boxes) {
   let previous;
   mesh.onBeforeRender = function (renderer, scene, camera) {
     previous = g.drawRange.count;
-    const count = Math.min(previous, g.attributes.position.count);
+    const count = Math.min(
+      previous,
+      g.index?.count ?? g.attributes.position.count,
+    );
     if (!count) return;
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     view.setFromProjectionMatrix(clip.multiply(this.matrixWorld));
@@ -71,11 +76,11 @@ export function clipSurvey(mesh, boxes) {
       return;
     }
     while (end > first + 6 && !inView(boxes, end - 6)) end -= 6;
-    const start = first ? offset(g.index, count, (first / 6) * vertices) : 0;
+    const start = first ? offset(g.userData.hidden, (first / 6) * vertices) : 0;
     const last =
       end === boxes.length
         ? count
-        : offset(g.index, count, (end / 6) * vertices);
+        : offset(g.userData.hidden, (end / 6) * vertices);
     g.setDrawRange(start, last - start);
   };
   // Each camera (including mirrors and the sun) has a different range.

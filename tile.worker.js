@@ -534,7 +534,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
     if (marketLight) transfer.push(marketLight.buffer);
     transfer.push(lawn.buffer);
     for (const part of parts)
-      transfer.push(part.vertices.buffer, part.normals.buffer, part.boxes.buffer, part.bitmap);
+      transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer, part.bitmap);
     transfer.push(road.buffer, roadIndex.buffer, sun);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(

@@ -66,7 +66,9 @@ try {
     image,
     mesh.vertices.buffer,
     mesh.normals.buffer,
+    mesh.boxes.buffer,
   ]);
+  assert.equal(mesh.boxes.length,6);
   assert.deepEqual(mesh.center, [2.5, 4, 0]);
   assert(mesh.vertices[3] < 0);
   assert.deepEqual(Array.from(mesh.normals), [0, 0, 1, 0, 0, 1, 0, 0, 1]);

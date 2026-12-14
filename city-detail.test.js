@@ -11,15 +11,19 @@ const key = "9327-4742";
 const base = JSON.parse(await read("/city/index.json"))[key];
 const uniform = { value: true };
 const entry = { key, city: [], group: new T.Group() };
-const touched = [];
+const touched = [], sources = [];
 for (let i = 0; i < base.parts; i++) {
   const bytes = await read("/city/" + key + "-" + i + ".bin");
   const n = bytes.length / 20;
   touched.push(new Uint8Array(n));
   const geometry = new T.BufferGeometry();
+  const ids = Uint32Array.from({length:n}, (_,j) => (j*17) % (n>>1));
+  sources.push(ids);
+  geometry.setIndex(new T.BufferAttribute(ids.slice(),1));
+  geometry.setDrawRange(0,n);
   geometry.setAttribute(
     "position",
-    new T.BufferAttribute(new Float32Array(n * 3), 3),
+    new T.BufferAttribute(new Float32Array((n>>1) * 3), 3),
   );
   const material = new T.ShaderMaterial({ uniforms: { daylight: uniform } });
   entry.city.push(new T.Mesh(geometry, material));
@@ -109,7 +113,7 @@ try {
       }
       let rendered = 0;
       for (let j = 0; j < hidden[index].length; j++)
-        if (!hidden[index][j]) assert.equal(g.index.array[rendered++], j);
+        if (!hidden[index][j]) assert.equal(g.index.array[rendered++], sources[index][j]);
       assert.equal(g.drawRange.count, rendered);
     }
   }
@@ -186,7 +190,7 @@ try {
   assert.equal(entry.group.children.length, 0);
   for (const mesh of entry.city) {
     const g = mesh.geometry;
-    if (g.index) assert.equal(g.drawRange.count, g.attributes.position.count);
+    if (g.index) assert.deepEqual(g.index.array, sources[entry.city.indexOf(mesh)]);
   }
 } finally {
   disposeCityDetail(entry);

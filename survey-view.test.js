@@ -1,3 +1,4 @@
+import { indexSurvey } from "./survey-index.js";
 import {
   Box3,
   Vector3,
@@ -40,7 +41,11 @@ for (const distance of [1370, 800, 400, 60, 10]) {
     views.push({ c, view, distance, ratio, total: 0, submitted: 0 });
   }
 }
-let tested = 0;
+let tested = 0,
+  rawBytes = 0,
+  indexedBytes = 0,
+  totalVertices = 0,
+  uniqueVertices = 0;
 const point = new Vector3(),
   triangle = new Box3();
 for (const name of readdirSync("public/city").filter((f) =>
@@ -58,15 +63,37 @@ for (const name of readdirSync("public/city").filter((f) =>
     "position",
     new InterleavedBufferAttribute(new InterleavedBuffer(v, 5), 3, 0),
   );
-  const { center, radius } = prepareMesh(v, true);
+  const { center, radius, normals } = prepareMesh(v, true);
+  const packed = indexSurvey(v.slice(), normals.slice());
+  rawBytes += v.byteLength + normals.byteLength;
+  indexedBytes +=
+    packed.vertices.byteLength +
+    packed.normals.byteLength +
+    packed.indices.byteLength;
+  totalVertices += v.length / 5;
+  uniqueVertices += packed.vertices.length / 5;
+  const src = new Uint32Array(v.buffer, v.byteOffset, v.length);
+  const result = new Uint32Array(packed.vertices.buffer);
+  assert.equal(packed.indices.length, v.length / 5);
+  for (let i = 0; i < packed.indices.length; i++) {
+    const j = packed.indices[i];
+    for (let d = 0; d < 5; d++) assert.equal(result[j * 5 + d], src[i * 5 + d]);
+    for (let d = 0; d < 4; d++)
+      assert.equal(packed.normals[j * 4 + d], normals[i * 4 + d]);
+  }
   g.boundingSphere = new Sphere(new Vector3(...center), radius);
   const m = new Mesh(g);
   clipSurvey(m, surveyBounds(v));
   for (const indexed of [false, true]) {
     const indices = new Uint32Array(v.length / 5);
     let count = 0;
+    const hidden = (g.userData.hidden = []);
     for (let i = 0; i < indices.length; i += 3) {
-      if (indexed && i % 99 < 30) continue;
+      if (indexed && i % 99 < 30) {
+        if (i % 99 === 0)
+          hidden.push([i, Math.min(i + 30, indices.length), count]);
+        continue;
+      }
       indices[count++] = i;
       indices[count++] = i + 1;
       indices[count++] = i + 2;
@@ -114,3 +141,6 @@ for (const { total, submitted, distance, ratio } of views) {
 }
 assert(tested > 1000000);
 console.log("Offscreen triangles checked", tested);
+console.log({ rawBytes, indexedBytes, totalVertices, uniqueVertices });
+assert(indexedBytes < 0.8 * rawBytes);
+assert(uniqueVertices < 0.7 * totalVertices);
