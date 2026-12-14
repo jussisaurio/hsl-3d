@@ -267,11 +267,12 @@ export function sideAim(delta, radius, aspect, length, width, nose = 0) {
 // short gaps. Do not extrapolate motion after the fingers stop.
 export function trackpadZoom(apply) {
   let residual = 0,
+    carried = 0,
     px,
     py;
   function flush() {
     if (residual) apply(Math.exp(residual), px, py);
-    residual = 0;
+    residual = carried = 0;
   }
   return {
     flush,
@@ -285,11 +286,18 @@ export function trackpadZoom(apply) {
       );
     },
     step(ms) {
-      if (!residual) return;
-      const tail = residual * Math.exp(-Math.max(1, ms) / 17);
+      if (!residual) { carried = 0; return; }
+      // Keep the first response unchanged. Drain older motion faster so
+      // alternating wheel batches blend without a long trail. A reversal
+      // cancels the queued motion first, never sending the camera past it.
+      const dt = Math.max(1, ms);
+      const old = Math.sign(residual) * Math.max(0,
+        Math.min(Math.abs(residual), Math.sign(residual) * carried));
+      const tail = (residual - old) * Math.exp(-dt / 17) +
+        old * Math.exp(-dt / 7.5);
       if (Math.abs(tail) < 0.00015) return flush();
       apply(Math.exp(residual - tail), px, py);
-      residual = tail;
+      residual = carried = tail;
     },
   };
 }

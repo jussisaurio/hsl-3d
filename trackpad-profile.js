@@ -89,7 +89,7 @@ try {
     await cdp("Emulation.setCPUThrottlingRate", { rate: 4 });
   }
   function monitorInput() {
-    let current, previous, firstWheel;
+    let current, previous, firstWheel, pinchDelta = 0;
     window.records = [];
     window.uploads = [];
     window.longTasks = [];
@@ -141,6 +141,7 @@ try {
       "wheel",
       (e) => {
         firstWheel ??= e.timeStamp;
+        if (e.ctrlKey) pinchDelta += e.deltaY * 0.01;
       },
       { capture: true, passive: true },
     );
@@ -161,8 +162,10 @@ try {
             phase: window.phase,
             ms: end - start,
             delay: firstWheel ? end - firstWheel : 0,
+            pinchDelta,
             stages: current,
           });
+          pinchDelta = 0;
           current = firstWheel = null;
         }
       });

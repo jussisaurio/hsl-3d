@@ -228,3 +228,16 @@ The HTTP/2 preview pins its temporary loopback public key in the isolated test b
 The production service worker takes control after the initial modules and data begin loading. On the first controller change the client schedules a single cache-only pass for the deployment's hashed startup assets. The worker skips unsupported modes, misses, redirects and existing entries. This keeps the initial HTML and live traffic network-only. It does not make a full offline launch possible.
 
 The additional release check `node mobile-profile.js --http2 --worker-cache --pages-cache` emulates the observed Pages ten-minute HTTP lifetime and omits Vite's extra Origin cache variation. It verifies one server request per startup asset and offline retrieval before the first reload. This covers the renderer, entry script, stylesheet, asset manifest and seven opening files. Chrome page throttling does not reliably constrain service worker traffic. Use this test for cache coverage and the worker-blocked tests for timing comparisons. Verify the public deep link with `node pages-check.js --live --region --opening`.
+
+## Trackpad camera response
+
+Run the two trackpad commands in `npm run perf:gate`. In the first desktop trace, the median event age at handler entry during the first deep pinch was 21.1 ms. The throttled median was 36.8 ms. These include synthetic input delivery in Chrome. The app must still cancel native Ctrl-wheel page zoom. The camera also smooths scale changes, which event-to-submission timing misses.
+
+The monitor now sums delivered Ctrl-wheel deltas in log scale per frame. Across six deep sweeps it integrates the absolute difference between requested and rendered log scale over the frame intervals, then divides by total requested motion. This estimates the mean added delay from smoothing after delivery. Each sweep must travel 2.85 log units and finish within 0.001 of its target. Variation is the RMS change between successive log steps divided by RMS step size. Lower values mean more even motion on this fixed 60 Hz trace.
+
+| Chrome replay | Smoothing delay | Variation | Worst burst p95 event age through submission |
+| --- | --- | --- | --- |
+| Desktop | 10.008 → 7.013 ms | 0.302 → 0.267 | 36.1 → 36.1 ms |
+| Four cores, 4× slowdown | 10.007 → 7.013 ms | 0.302 → 0.258 | 55.6 → 55.3 ms |
+
+Both builds had zero held frames during the middle of the sweeps and 16.8 ms maximum frame gaps. The new filter drains older motion faster while preserving the first response. The gate caps smoothing delay at 8.5 ms and variation at 0.44, with separate reversal tests at 60 and 120 Hz. These single runs cover desktop Ctrl-wheel input. Native WebKit gestures and touch pinch use separate paths. No display or hardware sampling delay is measured.

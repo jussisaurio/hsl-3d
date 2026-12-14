@@ -37,6 +37,9 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
       return [sample.timestamp.toFixed(2), sample];
     }),
   );
+  // Integrate the unapplied log scale over time. Each of the six deep
+  // sweeps travels 2.85 log units without reaching either camera stop.
+  let backlog = 0, scale = 0, changes = 0, steps = 0;
   const active = [];
   let firstStreet, input95 = 0,
     gaps = 0,
@@ -65,6 +68,25 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
         0.95,
       ),
     );
+    if (["pinch", "reverse", "dive", "reverse2", "dive2", "out"].includes(phase)) {
+      let target = 0, previous = 0, velocity = 0;
+      const start = active.at(-1).distance;
+      for (const row of group) {
+        target += row.pinchDelta;
+        const frame = frames.get(row.t.toFixed(2));
+        if (!frame) continue;
+        const position = Math.log(frame.distance / start);
+        const delta = position - previous;
+        changes += (delta - velocity) ** 2;
+        steps += delta ** 2;
+        backlog += Math.abs(target - position) * frame.gap;
+        velocity = delta;
+        previous = position;
+      }
+      assert(Math.abs(Math.abs(target) - 2.85) < .001, phase + " missing wheel deltas");
+      assert(Math.abs(target - previous) < .001, phase + " lost zoom motion");
+      scale += Math.abs(target);
+    }
     if (phase === "pinch") {
       // The first three crowd frames can all fall outside whole-run p99.
       const start = rendered.findIndex(r => r.distance < 540);
@@ -109,6 +131,8 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
   return {
     gaps,
     longest: +longest.toFixed(2),
+    zoomLag: +(backlog / scale).toFixed(3),
+    zoomVariation: +Math.sqrt(changes / steps).toFixed(3),
     input95,
     firstStreet,
     dispatch95: quantile(
@@ -149,6 +173,8 @@ export const limits = {
   desktop: {
     gaps: 1,
     longest: 34,
+    zoomLag: 8.5,
+    zoomVariation: 0.44,
     input95: 57,
     firstStreet: 10,
     dispatch95: 22,
@@ -169,6 +195,8 @@ export const limits = {
   throttled: {
     gaps: 6,
     longest: 51,
+    zoomLag: 8.5,
+    zoomVariation: 0.44,
     input95: 90,
     firstStreet: 30,
     dispatch95: 30,

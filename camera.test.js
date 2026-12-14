@@ -141,6 +141,29 @@ for (const rate of [60, 120]) {
   assert.ok(Math.abs(distance - 32000) < 1e-8);
 }
 
+// A reversal must consume the pending scale before crossing the target.
+// Check both partial cancellation and a complete change in direction.
+for (const rate of [60, 120]) {
+  const dt = 1000 / rate;
+  for (const reversal of [.5, 1, 1.5]) {
+    let logDistance = 0;
+    const zoom = trackpadZoom(factor => { logDistance += Math.log(factor); });
+    zoom.push(1, 0, 0, 100);
+    zoom.step(dt);
+    const first = logDistance;
+    const reverse = (1 - first) * reversal;
+    zoom.push(-reverse, 0, 0, 100 * Math.exp(first));
+    const end = 1 - reverse;
+    for (let i = 0; i < 10; i++) {
+      const before = logDistance;
+      zoom.step(dt);
+      assert(Math.abs(end - logDistance) <= Math.abs(end - before) + 1e-12);
+      assert((end - before) * (end - logDistance) >= -1e-12);
+    }
+    assert(Math.abs(logDistance - end) < 1e-10);
+  }
+}
+
 const { slideEye } = await import("./camera.js");
 const testFacade = (x, z) => (x >= 5 && x < 7 ? 22 : -Infinity);
 const eye = { x: 0, z: 0, y: 3 };
