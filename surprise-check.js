@@ -28,10 +28,38 @@ try {
       assert(await page.locator("#speed-path").getAttribute("d"));
     }
     await page.screenshot({path:"/tmp/ride-card-"+width+".jpg"});
+    const locked = async (id) => {
+      assert.equal(await page.locator("body.chasing").count(), 1);
+      assert.equal(await page.locator("#follow").innerText(), "Unlock");
+      assert.equal(await page.locator("#line").getAttribute("data-id"), id);
+    };
+    await locked(first);
+    const heading = () => page.locator("#north svg").evaluate(el => el.style.transform);
+    const before = await heading();
+    const [x,y] = await page.evaluate(() => {
+      for (let y=innerHeight*.45; y<innerHeight*.85; y+=20)
+        if (document.elementFromPoint(innerWidth*.5,y)?.id==="overlay") return [innerWidth*.5,y];
+      throw Error("No usable ride viewport");
+    });
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 85, y + 15, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    assert.notEqual(await heading(), before);
+    await locked(first);
+    await page.mouse.wheel(-170, 45);
+    await page.keyboard.press("ArrowRight");
+    await page.click("#north");
+    await locked(first);
     await page.keyboard.press("r");
     await page.waitForFunction(id=>document.querySelector("#line").dataset.id !== id, first);
     await page.waitForTimeout(1700);
     console.log(width,await page.locator("#info").innerText(),errors);
+    await locked(await page.locator("#line").getAttribute("data-id"));
+    await page.click("#follow");
+    await page.waitForFunction(()=>document.querySelector("#follow").textContent === "Follow vehicle");
+    assert.equal(await page.locator("body.chasing").count(), 0);
     await page.keyboard.press("Escape");
     assert(await page.locator("#info").isHidden());
     assert.deepEqual(errors,[]);

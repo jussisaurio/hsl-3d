@@ -1,3 +1,4 @@
+import { windowTemplate } from "./rooms.js";
 import { markerArt, placeOffset, markerOverlap } from "./markers.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
@@ -329,22 +330,52 @@ let materialsPrimed = false;
 function primeStreetMaterials() {
   materialsPrimed = true;
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
-  const pending = new Map();
+  const pending = new Map(), shaders = new Set();
+  const panes = windowTemplate();
+  pending.set(panes.material, panes);
   scene.traverse(object => {
     const m = object.material;
     if (object.isMesh && !object.children.length && m?.isMaterial &&
-        !renderer.properties.has(m)) pending.set(m, object);
+        !renderer.properties.has(m)) {
+      if (m.isShaderMaterial) {
+        const key = m.vertexShader + m.fragmentShader + JSON.stringify(m.defines) +
+          !!object.isInstancedMesh + !!object.instanceColor + m.side;
+        if (shaders.has(key)) return;
+        shaders.add(key);
+      }
+      pending.set(m, object);
+    }
   });
+  // The desktop post-processing pass draws into a linear render target.
+  // Three keys programs by output colour space, even for custom shaders.
+  const target = !compact && quality >= .8 && renderer.capabilities.maxSamples >= 4
+    ? new T.WebGLRenderTarget(1, 1) : null;
   function next(deadline) {
-    if (document.hidden || navigating() || regional || flight !== null || follow) return;
+    if (document.hidden || navigating() || regional || flight !== null || follow) {
+      target?.dispose();
+      materialsPrimed = false;
+      return;
+    }
     if (deadline.timeRemaining() > 2) {
       const [m, object] = pending.entries().next().value;
       pending.delete(m);
-      if (object.parent && scene.getObjectById(object.id) === object &&
-          object.material === m && !renderer.properties.has(m))
-        renderer.compileAsync(object, camera, scene).catch(() => {});
+      if ((object === panes || (object.parent && scene.getObjectById(object.id) === object)) &&
+          object.material === m && !renderer.properties.has(m)) {
+        const previous = renderer.getRenderTarget();
+        try {
+          if (target) renderer.setRenderTarget(target);
+          renderer.compileAsync(object, camera, scene).then(() => {
+            // Three defers driver diagnostics and uniform discovery to first use.
+            if (renderer.properties.has(m))
+              renderer.properties.get(m).currentProgram?.getUniforms();
+          }).catch(() => {});
+        } finally {
+          if (target) renderer.setRenderTarget(previous);
+        }
+      }
     }
     if (pending.size) requestIdleCallback(next);
+    else target?.dispose();
   }
   if (pending.size) requestIdleCallback(next);
 }
@@ -454,12 +485,6 @@ for (const event of [
           ].includes(e.key))
       )
         return;
-      if (
-        chasing &&
-        !e.target.closest?.("#chase,#alongside,#cab,#seat") &&
-        e.type !== "click"
-      )
-        setChase(false);
       interruptTour();
     },
     { capture: true, passive: true },
@@ -510,7 +535,22 @@ document.addEventListener("visibilitychange", () => {
 const ferryOffset = () => (innerWidth < 600 ? 0.225 : 0.41);
 let chasing = false,
   alongside = false;
+// Keep the lens on the vehicle. Apply head movement after the vehicle's
+// pose so a turn in the road carries the current view through the turn.
+let lookYaw = 0, lookPitch = 0, rideZoom = 1;
+const head = new T.Euler(0, 0, 0, "YXZ");
+function centreRide() {
+  lookYaw = lookPitch = 0;
+  rideZoom = 1;
+}
+function look(horizontal, vertical) {
+  lookYaw += horizontal;
+  lookPitch = clamp(lookPitch + vertical, -1.18, 1.18);
+}
 function setChase(enabled, side = false, cab = false, seated = false) {
+  centreRide();
+  $("#north").title = enabled ? "Centre ride view" : "Face north";
+  $("#follow").title = enabled ? "Unlock camera · Esc to leave ride" : "";
   seatRide = enabled && cab && seated;
   const mode = vehicles.find((a) => a.id === selected)?.mode;
   $("#info").classList.toggle("rail",mode==="train");
@@ -653,11 +693,16 @@ $("#home").onclick = () => {
   home();
   setFilter("");
 };
-const rotate = (direction) => (yaw += (direction * Math.PI) / 12);
+function rotate(direction) {
+  const turn = direction * Math.PI / 12;
+  if (chasing) look(-turn, 0);
+  else yaw += turn;
+}
 $("#left").onclick = () => rotate(-1);
 $("#right").onclick = () => rotate(1);
-$("#north").onclick = () => (yaw = 0);
+$("#north").onclick = () => chasing ? centreRide() : (yaw = 0);
 $("#tilt").onclick = () => {
+  if (chasing) { setChase(false); follow = false; }
   if (regional) {
     targetDist = 1800;
     el = 0.76;
@@ -665,6 +710,11 @@ $("#tilt").onclick = () => {
 };
 $("#close").onclick = () => choose(null);
 $("#follow").onclick = () => {
+  if (chasing) {
+    setChase(false);
+    follow = false;
+    return;
+  }
   follow = !follow;
   if (follow) {
     const v = vehicles.find((a) => a.id === selected);
@@ -674,6 +724,7 @@ $("#follow").onclick = () => {
   }
 };
 function zoom(f) {
+  if (chasing) { rideZoom = clamp(rideZoom * f, 0.45, 1.25); return; }
   zoomWork(performance.now());
   targetDist = clamp(targetDist * f, 5.5, 32000);
 }
@@ -690,6 +741,11 @@ function pan(dx, dy) {
   z += k * (-dx * Math.sin(yaw) + dy * Math.cos(yaw));
 }
 function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
+  if (chasing) {
+    zoom(factor);
+    look(rotation + (endX - px) * .004, (endY - py) * .004);
+    return;
+  }
   if (Math.abs(factor - 1) > .001) zoomWork(performance.now());
   else if (Math.abs(rotation) > .004) gestureWork(performance.now());
   px -= viewportX;
@@ -730,6 +786,11 @@ canvas.addEventListener(
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
     const dx = e.deltaX * unit,
       dy = e.deltaY * unit;
+    if (chasing) {
+      if (e.ctrlKey || e.metaKey) zoom(Math.exp(dy * .01));
+      else look(-dx * .004, -dy * .004);
+      return;
+    }
     if (mode === "pinch") {
       magnify.push(dy * 0.01, e.clientX, e.clientY, dist);
       return;
@@ -813,6 +874,8 @@ canvas.onpointermove = (e) => {
       pinch(scale, startX, startY, rotation, endX, endY);
     }
     moved += 10;
+  } else if (chasing) {
+    look(dx * .005, dy * .005);
   } else if (e.buttons === 2 || e.shiftKey) {
     yaw -= dx * 0.006;
     el = orbitPitch(el, dy * 0.005);
@@ -830,7 +893,7 @@ function hit(e) {
 }
 canvas.onpointerup = (e) => {
   pointers.delete(e.pointerId);
-  if (moved < 6 && !e.button) choose(hit(e)?.id);
+  if (!chasing && moved < 6 && !e.button) choose(hit(e)?.id);
 };
 canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
 function popup(content) {
@@ -843,7 +906,7 @@ $("#help").onclick = () =>
     (mac
       ? "Two-finger scroll to pan. Pinch to zoom. Twist to rotate where supported. Hold Option and scroll sideways to rotate or vertically to tilt. "
       : "Drag to pan. Scroll or pinch to zoom. ") +
-      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Counts cover the mapped area. Cars and pedestrians are simulated.",
+      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Drag or scroll to look around on a ride. Click the compass to centre, Unlock to explore freely or Esc to leave. Counts cover the mapped area. Cars and pedestrians are simulated.",
   );
 $("#status").onclick = () =>
   popup(
@@ -941,6 +1004,7 @@ function goToPlace(a, b, d, angle, elevation, aim) {
 let feedSecond, lastReport, reportId, reportOnline;
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
+let rideFrame = 0;
 function board() {
   const v = pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
   if (!v) {
@@ -955,6 +1019,7 @@ function board() {
   $("#finder").hidden = $("#source").hidden = true;
   $("input").blur();
   lastTiles = -Infinity;
+  rideFrame = 1;
   // Ferry deck, train window or the driver's view in a road vehicle.
   trackCamera(true, v.mode !== "ferry", v.mode === "bus" || v.mode === "tram");
   dist = targetDist;
@@ -1029,8 +1094,11 @@ window.onkeydown = (e) => {
     if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) board();
     if (e.key === "ArrowLeft") rotate(-1);
     if (e.key === "ArrowRight") rotate(1);
-    if (e.key === "ArrowUp") el = orbitPitch(el, 0.08);
-    if (e.key === "ArrowDown") el = orbitPitch(el, -0.08);
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const turn = e.key === "ArrowUp" ? .08 : -.08;
+      if (chasing) look(0, turn);
+      else el = orbitPitch(el, turn);
+    }
   }
   if (e.key === "Escape") {
     $("#finder").hidden = $("#source").hidden = true;
@@ -1393,7 +1461,7 @@ function frame(now) {
       $(".timing strong").textContent = age > 9 ? "Stale report" : age < 0 ? "Awaiting data" : offsetText(v.delay);
       $(".timing small").textContent = age > 9 ? age + " s behind" : "vs schedule";
     }
-    const prompt = follow ? "Stop following" : "Follow vehicle";
+    const prompt = chasing ? "Unlock" : follow ? "Stop following" : "Follow vehicle";
     if ($("#follow").textContent !== prompt) $("#follow").textContent = prompt;
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);
@@ -1412,7 +1480,7 @@ function frame(now) {
   const onRoof = onTrain && !driverRide;
   const onDeck = alongside && v?.mode === "ferry";
   const seated = (seatRide || (onTrain && driverRide)) && v && models.ready(v.mode) && dist < 105;
-  const fov = onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45;
+  const fov = (onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45) * rideZoom;
   if (camera.fov !== fov) {
     camera.fov = fov;
     camera.near = seated || onRoof ? 0.169 : 1;
@@ -1508,9 +1576,15 @@ function frame(now) {
             : aimHeight),
       z + Math.cos(heading) * offset,
     );
+  if (chasing && (lookYaw || lookPitch)) {
+    head.setFromQuaternion(camera.quaternion, "YXZ");
+    head.y += lookYaw;
+    head.x = clamp(head.x + lookPitch, -1.52, 1.52);
+    camera.quaternion.setFromEuler(head);
+  }
   camera.updateMatrixWorld();
   monitor?.mark(4);
-  if (now - lastTiles > 180) {
+  if (rideFrame !== 1 && now - lastTiles > 180) {
     detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer);
     lastTiles = now;
   }
@@ -1521,7 +1595,7 @@ function frame(now) {
         camera.position.z - z - cab.aim.z,
       )
     : yaw;
-  $("#north svg").style.transform = "rotate(" + bearing + "rad)";
+  $("#north svg").style.transform = "rotate(" + (bearing + lookYaw) + "rad)";
   const toggle = regional || el > 1.5 ? "3D" : "2D";
   if ($("#tilt").textContent !== toggle) $("#tilt").textContent = toggle;
   let unit = (range * 0.828) / h,
@@ -1545,7 +1619,7 @@ function frame(now) {
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars);
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height);
-  if (!regional) updateSun(renderer, scene, x, z, dist, zooming());
+  if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
   monitor?.mark(6);
   const windscreen = driverRide && !seated && !onDeck && !onTrain && cab;
   updateVehicleEnvironment(
@@ -1556,16 +1630,19 @@ function frame(now) {
     dist,
     quality,
     now,
-    follow && v && !regional && v.mode !== "metro",
+    !rideFrame && follow && v && !regional && v.mode !== "metro",
     !!windscreen,
   );
   models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25);
-  models(vehicles, filter, v, x, z, dist, seated, camera, regional);
+  models(vehicles, filter, v, x, z, dist, seated, camera, regional, chasing);
   drawRoute(
     !chasing && activePath && useRibbon(v) ? activePath : null,
     v && colors[v.mode],
     renderer.domElement.height / h,
   );
+  // Spread a hard camera cut across consecutive draws. Rebuild local
+  // shadows and tile visibility first, then resume environment probes.
+  if (rideFrame && ++rideFrame > 2) rideFrame = 0;
   monitor?.mark(7);
   if (!regional) {
     updateWakes(vehicles, filter, x, z);
@@ -1596,7 +1673,7 @@ function frame(now) {
   if (++frames && now - last > 1000) {
     const rate = Math.round((frames * 1000) / (now - last));
     $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
-    if (now>2000 && (!stopsPrimed || !regionPrimed || !materialsPrimed) && !regional)
+    if (now>1500 && (!stopsPrimed || !regionPrimed || !materialsPrimed) && !regional)
       window.requestIdleCallback?.(warmNavigation);
     if (!compact && now > 5000 && rate >= 11 && targetRate === 12 && dist < 1750 && !regional && !navigating())
       warmPhotos(x, z, dist, () => !document.hidden && !navigating() && flight === null && !follow && !regional);
@@ -1630,6 +1707,7 @@ loadTerrain().then(() => {
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     renderer.compileAsync(scene, camera).catch(() => {});
+  window.requestIdleCallback?.(() => { if (!document.hidden && !navigating()) models.warmCabins(); });
   landmarks(scene);
   harbor(scene);
   bazaar = market(scene);

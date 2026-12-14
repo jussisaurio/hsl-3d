@@ -149,3 +149,19 @@ export async function uploadOrtho(renderer, texture, signal) {
   }
   texture.source.dataReady = true;
 }
+
+// Keep base geometry visible until the replacement's mip chain is complete.
+// A building can leave the working set between any two strips.
+export async function stagePhoto(renderer, texture, signal, wanted) {
+  let complete = false;
+  try {
+    await uploadOrtho(renderer, texture, signal);
+    complete = !signal.aborted && wanted();
+    return complete;
+  } catch (error) {
+    if (!signal.aborted) throw error;
+  } finally {
+    if (!complete) dispose(texture);
+  }
+  return false;
+}

@@ -1158,7 +1158,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     // Continue streaming base tiles. Avoid decoding and throwing away
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {
-      photoDetail(s, x, z, dist, camera, frustum);
+      photoDetail(s, x, z, dist, camera, frustum, renderer);
       updateOrtho(s, x, z, dist, renderer);
     }
     if(s.trackEnds)s.trackEnds.visible = camera.position.distanceToSquared(s.trackEnds.geometry.boundingSphere.center)<900*900;

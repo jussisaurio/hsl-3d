@@ -1332,8 +1332,8 @@ export function fleet(scene, renderer, card) {
   preview.background = new T.Color("#0d192b");
   let shown, display, trainSign;
 
-  function show(v) {
-    const key = String(daylight.value) + v?.id + " " + v?.line + " " + v?.to;
+  function show(v, hidden) {
+    const key = String(hidden) + daylight.value + v?.id + " " + v?.line + " " + v?.to;
     if (key === shown) return;
     shown = key;
     if (display) {
@@ -1345,8 +1345,7 @@ export function fleet(scene, renderer, card) {
     }
     preview.clear();
     if (!v) return;
-    const body = new T.Mesh(batch(v.mode, true).geometry, previewPaint);
-    preview.add(body);
+
     if (v.mode !== "ferry") {
       display = destination(v);
       if (v.mode === "train") {
@@ -1363,6 +1362,10 @@ export function fleet(scene, renderer, card) {
         trainPaint.uniforms.trainDisplay.value = display;
       } else paintShader.uniforms.frontDisplay.value = display;
     }
+    // In a ride the portrait is hidden. Keep the physical destination sign
+    // but avoid rendering and copying an invisible GPU canvas to the HUD.
+    if (hidden) return;
+    preview.add(new T.Mesh(batch(v.mode, true).geometry, previewPaint));
     const [l, w, n] = specs[v.mode];
     const target = l <= 34 ? 0 : -l / 2 + 10;
     const centerY = v.mode === "ferry" ? 4 : 1.75;
@@ -1407,7 +1410,7 @@ export function fleet(scene, renderer, card) {
   }
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
-  const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false) => {
+  const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false, riding=false) => {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < 105) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1416,7 +1419,7 @@ export function fleet(scene, renderer, card) {
     if(selected?.mode==="train")prepareCabins(true);
     const metro = selected?.mode === "metro";
     card.hidden = metro;
-    show(metro ? undefined : selected);
+    show(metro ? undefined : selected, riding);
     if (regional) return;
     signs.begin();
     const railDetail = detailedTrains(vehicles,selected,x,z,dist,seated);
@@ -1589,7 +1592,10 @@ export function fleet(scene, renderer, card) {
       uploadInstances(mesh.instanceMatrix, count);
     }
   };
-  drawFleet.warmCabins=()=>prepareCabins();
+  drawFleet.warmCabins=()=>{
+    prepareCabins();
+    prepareCabins(true);
+  };
   drawFleet.instruments=dashboard.update;
   drawFleet.ready=(mode)=>ready.has(mode);
   return drawFleet;

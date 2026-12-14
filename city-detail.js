@@ -1,3 +1,4 @@
+import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { retireSurplus } from "./visibility.js";
 import { installBookshop } from "./kirjatalo.js";
@@ -91,7 +92,7 @@ function retirePages(state, dirty) {
   });
 }
 
-async function loadPage(entry, state, page) {
+async function loadPage(entry, state, page, renderer) {
   const [data, blob] = await Promise.all([
     get(page.key + ".bin", state).then((r) => r.blob()),
     get(page.key + ".webp", state).then((r) => r.blob()),
@@ -113,6 +114,8 @@ async function loadPage(entry, state, page) {
   photo.flipY = false;
   photo.anisotropy = 4;
   photo.needsUpdate = true;
+  if (renderer && bitmap.width >= 2048 &&
+      !await stagePhoto(renderer, photo, state.controller.signal, () => state.wanted.has(page))) return;
   const g = new T.BufferGeometry();
   const { vertices, bookshop, normals, min, max, center, radius } = prepared;
   const b = new T.InterleavedBuffer(vertices, 5);
@@ -181,7 +184,7 @@ function start(entry) {
 
 const box = new T.Box3(),
   foreground = new T.Vector3();
-export function updateCityDetail(entry, x, z, distance, camera, frustum) {
+export function updateCityDetail(entry, x, z, distance, camera, frustum, renderer) {
   if (!entry.city?.length) return;
   const centre = entry.key === "9327-4742";
   const extent = centre ? 390 : 480;
@@ -343,7 +346,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum) {
   const next = priority.find((p) => !state.active.has(p.page));
   if (!next) return;
   state.loading = true;
-  loadPage(entry, state, next.page)
+  loadPage(entry, state, next.page, renderer)
     .catch((e) => {
       if (!state.controller.signal.aborted) {
         state.failed.add(next.page);

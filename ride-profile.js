@@ -1,0 +1,185 @@
+import { chromium } from "playwright";
+import { preview } from "vite";
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+const site = await preview({ preview: { host: "127.0.0.1", port: 4198 } });
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--ignore-gpu-blocklist"],
+});
+const gate = process.argv.includes("--gate");
+const inspect = process.argv.includes("--inspect");
+try {
+  for (const seed of [0, 0.48, 0.95]) {
+    const page = await browser.newPage({
+      viewport: { width: 1512, height: 945 },
+      deviceScaleFactor: 2,
+    });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (message) => {
+      if (/Shader Error|WebGL: INVALID|GL_INVALID|Using base municipal detail/.test(message.text()))
+        errors.push(message.text());
+    });
+    await page.addInitScript(
+      ({ seed, inspect }) => {
+        globalThis.__HSL_REPLAY__ = true;
+        window.starts = [];
+        window.boarded = [];
+        window.slow = [];
+        window.addEventListener(
+          "keydown",
+          (e) => {
+            if (e.key !== "r") return;
+            starts.push(performance.now());
+            const start = performance.now();
+            const current = document.querySelector("#line").dataset.id;
+            function ready() {
+              const id = document.querySelector("#line").dataset.id;
+              if (
+                id &&
+                id !== current &&
+                document.body.classList.contains("chasing")
+              )
+                window.boarded.push(performance.now() - start);
+              else if (performance.now() - start < 1000)
+                requestAnimationFrame(ready);
+            }
+            requestAnimationFrame(ready);
+            // Seed only the synchronous mode and vehicle draws in board().
+            const orig = Math.random;
+            let remaining = 2;
+            Math.random = () => {
+              if (!--remaining) Math.random = orig;
+              return seed;
+            };
+            setTimeout(() => (Math.random = orig), 0);
+          },
+          true,
+        );
+        if (inspect)
+          for (const k of [
+            "getProgramInfoLog",
+            "getProgramParameter",
+            "texImage2D",
+            "texSubImage2D",
+            "generateMipmap",
+            "bufferData",
+            "drawElements",
+            "drawElementsInstanced",
+            "drawArrays",
+            "drawArraysInstanced",
+          ]) {
+            const p = WebGL2RenderingContext.prototype,
+              orig = p[k];
+            p[k] = function (...a) {
+              const t = performance.now(),
+                r = orig.apply(this, a),
+                dt = performance.now() - t;
+              if (dt > 2 && starts.length)
+                slow.push([
+                  k,
+                  Math.round(t - starts[0]),
+                  dt.toFixed(1),
+                  k === "getProgramInfoLog"
+                    ? this.getAttachedShaders(a[0])
+                        .map((sh) =>
+                          this.getShaderSource(sh)
+                            .split("void main")
+                            .at(-1)
+                            .slice(0, 95),
+                        )
+                        .join("")
+                    : a.at(-1)?.width,
+                ]);
+              return r;
+            };
+          }
+      },
+      { seed, inspect },
+    );
+    await page.goto(site.resolvedUrls.local[0] + "?perf&light=day");
+    await page.waitForSelector("#frame-monitor");
+    await page.waitForTimeout(3300);
+    const names = [];
+    for (let i = 0; i < 2; i++) {
+      await page.keyboard.press("r");
+      await page.waitForTimeout(3000);
+      names.push(await page.locator("#line").innerText());
+    }
+    const [starts, slow, boarded] = await page.evaluate(() => [
+      window.starts,
+      window.slow,
+      window.boarded,
+    ]);
+    assert.equal(starts.length, 2);
+    assert.equal(boarded.length, 2);
+    const file = page.waitForEvent("download");
+    await page.click("#frame-monitor");
+    const csv = await readFile(await (await file).path(), "utf8");
+    const rows = csv
+      .trim()
+      .split("\n")
+      .slice(1)
+      .map((s) => s.split(",").map((v) => (v === "" ? NaN : Number(v))));
+    for (const [i, t] of starts.entries()) {
+      const active = rows.filter(
+        (r) => r[0] >= t - 16 && r[0] < t + 2800 && r[18] === 60,
+      );
+      const gaps = active.slice(1).map((r) => r[1]);
+      const p95 = (j) =>
+        active
+          .map((r) => r[j])
+          .filter(Number.isFinite)
+          .sort((a, b) => a - b)[Math.floor(0.95 * active.length)];
+      const worstCPU = Math.max(...active.map((r) => r[10]));
+      const firstCPU = active[0]?.[10];
+      const late = gaps.filter((g) => g > 25).length;
+      console.log(
+        seed,
+        i,
+        names[i],
+        active.length,
+        "boarded",
+        Math.round(boarded[i]),
+        "late",
+        gaps.filter((g) => g > 25).length,
+        "max",
+        Math.max(...gaps),
+        "cpu/gpu95",
+        p95(10),
+        p95(11),
+        "worst",
+        active
+          .slice()
+          .sort((a, b) => b[10] - a[10])
+          .slice(0, 3)
+          .map((r) => [Math.round(r[0] - t), ...r.slice(3, 12)].join(" ")),
+      );
+      if (gate) {
+        assert(names[i] && names[i] !== names[i - 1], "Ride did not switch");
+        assert(
+          active.length >= 162 &&
+            active.every((r) => r[15] >= 1766 && r[17] < 100),
+          "Incomplete or downscaled ride",
+        );
+        assert(
+          active.filter((r) => r[11] > 0).length >= 0.95 * active.length,
+          "Insufficient GPU coverage",
+        );
+        assert(
+          boarded[i] < 65 && firstCPU <= 30 && worstCPU <= 32,
+          "Slow boarding frame",
+        );
+        assert(late <= 2 && Math.max(...gaps) <= 34, "Ride stalled");
+        assert(p95(10) <= 9 && p95(11) <= 10, "Sustained ride budget exceeded");
+      }
+    }
+    if (inspect) console.log(slow.slice(0, 14));
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  await site.close();
+}

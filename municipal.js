@@ -1,3 +1,4 @@
+import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {streetPhoto} from "./street-photo.js";
 import {westOfficesGLSL} from "./west-hall.js";
@@ -377,7 +378,7 @@ export function disposeMunicipal(entry) {
 // Keep only the compressed source outside the close-up. Limit new mip
 // chains per frame and use separate distance thresholds to avoid thrashing.
 let pending = 0;
-export function photoDetail(entry, x, z, distance, camera, frustum) {
+export function photoDetail(entry, x, z, distance, camera, frustum, renderer) {
   if (!entry.city) return;
   updateNightWindows(entry);
   if(entry.grill && Math.hypot(x-219.56,z-399.54,distance)<390)entry.grill.updatePhoto();
@@ -390,7 +391,7 @@ export function photoDetail(entry, x, z, distance, camera, frustum) {
   if (entry.lattice)
     entry.lattice.visible =
       distance < 590 && Math.hypot(x - 152, z - 463) < 575;
-  updateCityDetail(entry, x, z, distance, camera, frustum);
+  updateCityDetail(entry, x, z, distance, camera, frustum, renderer);
   const full = entry.compact ? 1024 : 2048;
   for (const mesh of entry.city) {
     if (pending >= 2) return;
@@ -428,8 +429,11 @@ export function photoDetail(entry, x, z, distance, camera, frustum) {
           bitmap.close();
           return;
         }
+        const photo = aerialTexture(bitmap);
+        if (renderer && bitmap.width >= 2048 &&
+            !await stagePhoto(renderer, photo, data.fetch.signal, () => !!data.source)) return;
         const old = slot.value;
-        slot.value = aerialTexture(bitmap);
+        slot.value = photo;
         old.image.close();
         old.dispose();
       })

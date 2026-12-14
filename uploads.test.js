@@ -92,3 +92,33 @@ for (let t = 7000; t <= 8600; t += 50) zoomWork(t);
 assert.equal(settlingZoom(8600), false);
 zoomWork(9000);
 assert.equal(settlingZoom(9000), true);
+
+// A second ride may evict a page while its replacement texture is in flight.
+const { stagePhoto } = await import("./ortho.js");
+const { Texture } = await import("three");
+for (const mode of ["complete", "evict", "abort", "error"]) {
+  const controller = new AbortController();
+  let closes = 0, releases = 0, rows = 0;
+  const texture = new Texture({ width: 3072, height: 3072, close() { closes++; } });
+  texture.addEventListener("dispose", () => releases++);
+  const renderer = {
+    initTexture(t) { assert.equal(t.source.dataReady, false); },
+    copyTextureToTexture(source, target, region, offset) {
+      assert.equal(offset.y, rows);
+      assert.equal(region.min.y, rows);
+      rows = region.max.y;
+      assert.equal(target.mipmapsAutoUpdate, rows === 3072);
+      if (mode === "abort") controller.abort();
+      if (mode === "error") throw Error("upload failed");
+    },
+  };
+  const upload = stagePhoto(renderer, texture, controller.signal, () => mode !== "evict");
+  if (mode === "error") await assert.rejects(upload, /upload failed/);
+  else assert.equal(await upload, mode === "complete");
+  if (mode === "complete") {
+    assert.equal(rows, 3072);
+    assert.equal(texture.source.dataReady, true);
+  }
+  assert.equal(closes, mode === "complete" ? 0 : 1);
+  assert.equal(releases, closes);
+}

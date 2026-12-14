@@ -199,6 +199,18 @@ const fragmentShader = `
    gl_FragColor=vec4(airlight(eye,col),opacity*fade);
  }`;
 
+// Retain the program between districts even after the last pane is evicted.
+// The template never enters the scene or owns a district's textures.
+let template;
+export function windowTemplate() {
+  if (!template) {
+    template = new T.InstancedMesh(section, new T.ShaderMaterial({
+      vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    }), 1);
+    template.setColorAt(0, new T.Color());
+  }
+  return template;
+}
 export function windows(data, uniforms, eye) {
   const mat = new T.ShaderMaterial({
     uniforms: {
