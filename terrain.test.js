@@ -199,3 +199,36 @@ for (const dx of [-7, 1])
   }
 console.log("Regional backdrop triangles", visibleTriangles);
 assert(visibleTriangles < 130000);
+
+// A reflection or a re-entry from another direction must restore all rows.
+import { clipRelief } from "./relief-view.js";
+import { Mesh, PlaneGeometry, OrthographicCamera } from "three";
+{
+  const geo = new PlaneGeometry(9728,9728,regionSteps,regionSteps);
+  const patch = new Mesh(geo);
+  patch.position.set(10000,0,-5000);
+  patch.updateMatrixWorld();
+  const trim = clipRelief(geo,regionGrid(0,0),regionSteps,9728);
+  const full = geo.drawRange.count;
+  function view(z, radius) {
+    const cam = new OrthographicCamera(-radius,radius,radius,-radius,.1,3000);
+    cam.position.set(14000,1000,z-5000);
+    cam.rotation.x = -Math.PI/2;
+    cam.updateMatrixWorld();
+    trim.call(patch,null,null,cam,geo);
+  }
+  for (let i=0;i<19;i++) {
+    view(i*512+256,120);
+    const { offsets } = geo.userData;
+    assert.equal(geo.drawRange.start,offsets[i]);
+    assert.equal(geo.drawRange.count,offsets[i+1]-offsets[i]);
+    for(let k=offsets[i];k<offsets[i+1];k++) {
+      const row = Math.floor(geo.index.array[k]/(regionSteps+1));
+      assert(row>=i*8 && row<=i*8+8);
+    }
+  }
+  view(-1000,120);
+  assert.equal(geo.drawRange.count,0);
+  view(4000,8000);
+  assert.deepEqual(geo.drawRange,{start:0,count:full});
+}

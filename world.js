@@ -1,4 +1,4 @@
-import {reliefIndex} from "./relief-index.js";
+import { clipRelief } from "./relief-view.js";
 import {terrainLayer} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -200,8 +200,7 @@ function regionalRelief(dx,dz) {
   const values=regionGrid(dx,dz);
   const position=geo.getAttribute("position");
   gridSphere(geo, position, values, size*8);
-  geo.setDrawRange(0,reliefIndex(geo.index.array,values,regionSteps));
-  return geo;
+  return { geo, trim: clipRelief(geo, values, regionSteps, size * 8) };
 }
 
 
@@ -1049,8 +1048,9 @@ function backdrop(x, z, dist) {
         }).catch(error => {
           if (!signal.aborted) console.warn("Regional photo unavailable", key, error);
         });
+        const {geo, trim} = regionalRelief(dx,dz);
         const ground = new T.Mesh(
-          regionalRelief(dx,dz),
+          geo,
           new T.ShaderMaterial({
             vertexShader,
             uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },
@@ -1085,6 +1085,7 @@ function backdrop(x, z, dist) {
           }),
         );
         ground.position.set(dx * size, 0, dz * size);
+        ground.onBeforeRender = trim;
         ground.userData.partial=terrainPending();
         ground.userData.request = controller;
         ground.renderOrder=2;
@@ -1094,7 +1095,7 @@ function backdrop(x, z, dist) {
         const pos=region.geometry.getAttribute("position");
         const geo=region.geometry, values=regionGrid(dx,dz);
         gridSphere(geo,pos,values,size*8);
-        geo.setDrawRange(0,reliefIndex(geo.index.array,values,regionSteps));
+        clipRelief(geo,values,regionSteps,size*8);
         geo.index.needsUpdate=true;
         pos.needsUpdate=true;
         region.userData.partial=false;

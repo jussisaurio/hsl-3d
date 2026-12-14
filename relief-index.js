@@ -1,10 +1,11 @@
 // Merge only coplanar blocks. Keep every boundary vertex so an adjacent
 // hillside or independently streamed patch never meets a T-junction.
-export function reliefIndex(out, heights, steps) {
+export function reliefIndex(out, heights, steps, offsets) {
   const stride = steps + 1;
   let n = 0;
   for (let y = 0; y < steps; y += 8)
     for (let x = 0; x < steps; x += 8) {
+      if (!x && offsets) offsets[y / 8] = n;
       const first = y * stride + x;
       let flat = true;
       for (let j = 0; flat && j <= 8; j++)
