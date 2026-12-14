@@ -31,6 +31,10 @@ try {
   console.log("Stored",assets.length,"intercepted",cached, "errors", failures.slice(0,8));
   assert(assets.length > 10);
   assert(assets.every(u=>u.startsWith(url+"assets/") || u.startsWith(url+"data/")));
+  if (process.argv.includes("--opening")) {
+    const { checkOpeningCache } = await import("./opening-cache-check.js");
+    await checkOpeningCache(page);
+  }
   const sample = assets.find(u=>u.endsWith(".webp"));
   assert(sample);
   await page.context().setOffline(true);

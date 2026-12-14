@@ -6,6 +6,11 @@ const pan = process.argv.includes("--pan");
 const constrained = process.argv.includes("--constrained");
 const apple = process.argv.includes("--webkit"),
   live = process.argv.includes("--live");
+const workerCache = process.argv.includes("--worker-cache");
+const navigation = process.argv.includes("--navigation") || workerCache;
+const settle = process.argv.includes("--settle");
+if ((navigation || settle) && (pan || constrained || live || apple))
+  throw Error("Repeat navigation requires local Chrome at 10 Mbps");
 const http2 = process.argv.includes("--http2");
 if (http2 && (live || apple || constrained))
   throw Error("HTTP/2 preview requires local Chrome at 10 Mbps");
@@ -35,16 +40,43 @@ async function temporaryTLS() {
   );
   return { key: pem, cert: pem };
 }
+const tls = http2 && (await temporaryTLS());
+const pagesCache = process.argv.includes("--pages-cache");
+const requests = new Map();
+const cachePreview = {
+  name: "pages-cache-preview",
+  configurePreviewServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (/^\/hsl-3d\/(assets|data)\//.test(req.url)) {
+        const path = req.url.slice("/hsl-3d/".length);
+        requests.set(path, (requests.get(path) ?? 0) + 1);
+        // Match the observed Pages lifetime for content-addressed files.
+        const set = res.setHeader;
+        res.setHeader = function (name, value) {
+          return set.call(
+            this,
+            name,
+            name.toLowerCase() === "cache-control" ? "max-age=600" : value,
+          );
+        };
+        res.setHeader("Cache-Control", "max-age=600");
+      }
+      next();
+    });
+  },
+};
 const server =
   !live &&
   (await preview({
     configFile: false,
+    plugins: pagesCache ? [cachePreview] : [],
     base: "/hsl-3d/",
     build: { outDir: "dist-pages" },
     preview: {
+      cors: pagesCache ? false : undefined,
       host: "127.0.0.1",
       port: 4195,
-      https: http2 ? await temporaryTLS() : undefined,
+      https: tls || undefined,
     },
   }));
 const url = live
@@ -58,17 +90,28 @@ const paths = new Map(
     ([k, v]) => [v, k],
   ),
 );
+const chromeArgs = [];
+if (tls) {
+  // Trust only this run's ephemeral loopback key, including worker scripts.
+  const { createHash, createPublicKey } = await import("node:crypto");
+  const key = createPublicKey(tls.key).export({ format: "der", type: "spki" });
+  chromeArgs.push(
+    "--ignore-certificate-errors-spki-list=" +
+      createHash("sha256").update(key).digest("base64"),
+  );
+}
 const browser = await (apple ? webkit : chromium).launch(
-  apple ? { executablePath: process.env.WEBKIT_PATH } : { channel: "chrome" },
+  apple
+    ? { executablePath: process.env.WEBKIT_PATH }
+    : { channel: "chrome", args: chromeArgs },
 );
 try {
   const page = await browser.newPage({
-    ignoreHTTPSErrors: http2,
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
     deviceScaleFactor: 3,
-    serviceWorkers: live ? "allow" : "block",
+    serviceWorkers: live || workerCache ? "allow" : "block",
   });
   const errors = [];
   page.on("console", (m) => {
@@ -135,7 +178,64 @@ try {
       originals.push([key, orig]);
     }
   }, !live);
-  for (const run of pan || constrained || http2 ? ["cold"] : ["cold", "warm"]) {
+  const active = new Map();
+  if (navigation || settle) {
+    page.on("request", (r) => {
+      if (r.url().startsWith(url))
+        active.set(r, paths.get(r.url().slice(url.length)) ?? r.resourceType());
+    });
+    page.on("requestfinished", (r) => active.delete(r));
+    page.on("requestfailed", (r) => active.delete(r));
+    cdp.on("Network.responseReceived", ({ type, response }) => {
+      if (response.url.startsWith(url + "assets/three-")) {
+        const headers = Object.fromEntries(
+          Object.entries(response.headers).map(([k, v]) => [
+            k.toLowerCase(),
+            v,
+          ]),
+        );
+        console.log(
+          "Module cache",
+          headers["cache-control"],
+          headers.etag,
+          response.fromServiceWorker,
+          response.fromDiskCache,
+        );
+      }
+      if (type !== "Document") return;
+      const t = response.timing;
+      console.log("Document", response.protocol, {
+        reused: response.connectionReused,
+        connection: response.connectionId,
+        connect: t?.connectStart,
+        sent: t?.sendStart,
+        headers: t?.receiveHeadersStart,
+      });
+    });
+  }
+  for (const run of pan || constrained || (http2 && !navigation && !settle)
+    ? ["cold"]
+    : ["cold", "warm"]) {
+    if (run === "warm" && (navigation || settle)) {
+      if (settle) await page.waitForLoadState("networkidle");
+      if (workerCache) {
+        await page.waitForFunction(
+          () => !!navigator.serviceWorker.controller,
+          null,
+          { timeout: 5000 },
+        );
+        if (pagesCache) {
+          const { checkOpeningCache } =
+            await import("./opening-cache-check.js");
+          await checkOpeningCache(page, requests);
+        }
+      }
+      console.log(
+        "Outstanding",
+        active.size,
+        JSON.stringify([...active.values()]),
+      );
+    }
     await page.goto(url, { waitUntil: "domcontentloaded" });
     if (http2)
       assert.equal(
@@ -149,7 +249,9 @@ try {
     if (pan) {
       const { loadingPan } = await import("./loading-pan.js");
       const stop = process.argv.includes("--tasks")
-        ? await (await import("./loading-tasks.js")).traceLoadingTasks(page, cdp)
+        ? await (
+            await import("./loading-tasks.js")
+          ).traceLoadingTasks(page, cdp)
         : null;
       try {
         await loadingPan(page, cdp, constrained ? 9800 : 6800);
@@ -173,6 +275,21 @@ try {
       path: "/tmp/mobile-" + run + ".jpg",
       scale: "css",
     });
+    if (http2 && run === "cold") {
+      // Multiplexed downloads can still be active at the screenshot.
+      // Keep the original deadline and check responseEnd independently.
+      const background = [...paths]
+        .filter(([, path]) =>
+          ["/region/1165-592.webp", "/region/1166-592.webp"].includes(path),
+        )
+        .map(([key]) => url + key);
+      await page.waitForFunction(
+        (urls) =>
+          performance.now() >= 4650 ||
+          urls.every((u) => performance.getEntriesByName(u).length),
+        background,
+      );
+    }
     const verbose = process.argv.includes("--waterfall");
     if (verbose || (!apple && !live && run === "cold")) {
       const timeline = await Promise.all(
@@ -221,8 +338,9 @@ try {
       navigation: (() => {
         const nav = performance.getEntriesByType("navigation")[0];
         if (!nav) return;
-        const script = performance.getEntriesByType("resource")
-          .find(e => e.name.includes("/assets/three-"));
+        const script = performance
+          .getEntriesByType("resource")
+          .find((e) => e.name.includes("/assets/three-"));
         return {
           request: Math.round(nav.requestStart),
           response: Math.round(nav.responseStart),
@@ -230,7 +348,8 @@ try {
           interactive: Math.round(nav.domInteractive),
           moduleStart: script && Math.round(script.startTime),
           moduleEnd: script && Math.round(script.responseEnd),
-          moduleStartToDraw: script && Math.round(window.first - script.startTime),
+          moduleStartToDraw:
+            script && Math.round(window.first - script.startTime),
         };
       })(),
       resources: performance

@@ -122,6 +122,7 @@ const engine = chunks.find(f => f.startsWith("three-") && f.endsWith(".js"));
 if (!engine) throw Error("Missing renderer module");
 const shellWorker = chunks.find(f => f.startsWith("cabin.worker-") && f.endsWith(".js"));
 if (!shellWorker) throw Error("Missing cabin worker");
+const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
   const linked = html.replace(/href="(\/[^"]*)"/g,(match, path) => {
@@ -133,7 +134,7 @@ for (const page of ["index.html","credits.html"]) {
   const hints = [
     '<link rel="modulepreload" crossorigin href="'+base+index+'">',
     `<script>
-    const openingFiles=${JSON.stringify(["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"].map(path=>base+files[path]))};
+    const openingFiles=${JSON.stringify(openingPaths.map(path=>base+files[path]))};
     if(location.search) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
     globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
@@ -163,5 +164,11 @@ for (const page of ["index.html","credits.html"]) {
 }
 const assets = chunks.map(name => "assets/" + name);
 const paths = [...new Set([...assets,...Object.values(files)])].sort();
-await writeFile(out + "/sw.js", "const paths = " + JSON.stringify(paths) + ";\n" + await readFile("pages-sw.js","utf8"));
+const bootstrap = [
+  ...assets.filter(path => /^assets\/(index|three|data|cabin\.worker)-/.test(path)),
+  ...openingPaths.map(path => files[path]),
+  files["/surround.bin"],
+];
+await writeFile(out + "/sw.js", "const paths = " + JSON.stringify(paths) +
+  ";\nconst bootstrap = " + JSON.stringify(bootstrap) + ";\n" + await readFile("pages-sw.js","utf8"));
 console.log(Object.keys(files).length, "files,", paths.length-assets.length, "unique payloads,", input, "→", output, "bytes");

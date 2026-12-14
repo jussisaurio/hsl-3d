@@ -12,6 +12,28 @@ self.addEventListener("activate", event => event.waitUntil((async () => {
     if (!eligible.has(request.url)) await cache.delete(request);
   }
 })()));
+self.addEventListener("message", event => {
+  if (event.data?.type !== "retain-opening") return;
+  event.waitUntil(retainOpening());
+});
+async function retainOpening() {
+  const cache = await store;
+  // The initial HTML starts the renderer and opening downloads before this
+  // worker controls the page. Copy only existing HTTP cache hits. A miss or
+  // unsupported cache mode must never trigger a second network download.
+  for (const path of bootstrap) {
+    const url = scope + path;
+    if (!eligible.has(url)) continue;
+    try {
+      if (await cache.match(url)) continue;
+      const request = new Request(url, {mode:"same-origin", cache:"only-if-cached"});
+      if (request.cache !== "only-if-cached") break;
+      const response = await fetch(request);
+      if (response.status === 200 && !response.redirected)
+        await cache.put(url, response);
+    } catch { /* Leave misses to the regular fetch handler. */ }
+  }
+}
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET" || !eligible.has(request.url) || request.headers.has("range")) return;
