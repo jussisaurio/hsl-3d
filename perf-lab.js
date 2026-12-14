@@ -24,7 +24,7 @@ const plugin = {
           material.uniforms?.facades ? "walls" : "rest";
         if (window.cut === kind) return;
         counts.draws++;
-        counts.tri += (geo.index || geo.attributes.position)?.count / 3 * (object.isInstancedMesh ? object.count : 1);
+        counts.tri += Math.min(geo.drawRange.count,(geo.index || geo.attributes.position)?.count) / 3 * (object.isInstancedMesh ? object.count : 1);
         return submit.apply(this,args);
       };
       function frame(now) {

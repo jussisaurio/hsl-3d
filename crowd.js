@@ -754,8 +754,17 @@ export function walkers(entry, lanes) {
   paths.set(entry, people);
 }
 const visible = [];
+const reflectedOnly = [];
+let frontNear=0,frontFar=0;
+export function forwardCrowd(){
+  closeWalker.count=frontNear;
+  walker.count=frontFar;
+  shadows.count=frontNear+frontFar;
+}
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
-export function updateCrowd(x, z, dist, time, eye, level = crowdLevel(), frustum) {
+export function updateCrowd(x, z, dist, time, eye, level = crowdLevel(), frustum, reflect = false) {
+  frontNear=frontFar=0;
+  reflectedOnly.length=0;
   syncSteps(time);
   visible.length = 0;
   let n = 0,
@@ -819,20 +828,27 @@ export function updateCrowd(x, z, dist, time, eye, level = crowdLevel(), frustum
       visible.length = limit;
     }
     steer(visible);
-    for (const p of visible) {
+    // Pack the forward view first. The mirror can draw the entire buffer,
+    // then the camera draws its prefix without a second buffer upload.
+    for(let index=0;index<visible.length+reflectedOnly.length;index++){
+      const front=index<visible.length;
+      const p=front?visible[index]:reflectedOnly[index-visible.length];
       if (p.market && !p.seller && obstructed(p.px, p.pz)) {
         p.px = p.ax;
         p.pz = p.az;
       }
       const px = p.px,
         pz = p.pz;
-      if (p.riding) reflectCommuter(p);
+      if (front && p.riding) reflectCommuter(p);
       const ground = p.ground ?? 1;
       const base = ground === 1 ? walkingHeight(px, pz) + p.raise : p.y;
       // Cull only the draw. Keep the complete list for steering and cars.
-      if (frustum) {
+      if (front && frustum) {
         pedestrianBounds.center.set(px, base + 1, pz);
-        if (!frustum.intersectsSphere(pedestrianBounds)) continue;
+        if (!frustum.intersectsSphere(pedestrianBounds)) {
+          if(reflect)reflectedOnly.push(p);
+          continue;
+        }
       }
       obj.position.set(px, base + 0.002, pz);
       obj.rotation.y = p.dir + p.lean;
@@ -892,6 +908,10 @@ export function updateCrowd(x, z, dist, time, eye, level = crowdLevel(), frustum
         p.lift,
         time * 0.76,
       );
+      if(front){
+        frontNear=near;
+        frontFar=far;
+      }
       n++;
     }
   }

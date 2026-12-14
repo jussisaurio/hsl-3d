@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
 import { crowdLevel } from "./crowd-hours.js";
-import { installCrowd, updateCrowd, walkers } from "./crowd.js";
+import { installCrowd, updateCrowd, walkers, forwardCrowd } from "./crowd.js";
 import { placeShelters, collectSeats } from "./shelter-life.js";
 import { footways } from "./footways.js";
 import { daylight } from "./lighting.js";
@@ -50,6 +50,13 @@ assert(
 );
 assert(quiet.riders < full.riders);
 assert.equal(sample(sleepy).people, quiet.people);
+// A shop window still sees the entire crowd when every pedestrian is behind the lens.
+const outside = { intersectsSphere: () => false };
+const people = updateCrowd(141, 405, 30, 12.25, eye, rush, outside, true);
+assert.equal(shadows.count, full.people);
+forwardCrowd();
+assert.equal(near.count + far.count + shadows.count, 0);
+assert.equal(people.length, full.people);
 const now = Date.now;
 try {
   Date.now = () => Date.parse("2026-02-02T06:00Z");

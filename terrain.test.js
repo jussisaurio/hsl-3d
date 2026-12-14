@@ -163,3 +163,39 @@ try {
 } finally {
   globalThis.self = savedSelf;
 }
+
+import { reliefIndex } from "./relief-index.js";
+assert.equal(regionSteps % 8, 0);
+let visibleTriangles = 0;
+for (const dx of [-7, 1])
+  for (const dz of [-6, 2]) {
+    const grid = regionGrid(dx, dz);
+    const indices = new Uint16Array(regionSteps * regionSteps * 6);
+    const count = reliefIndex(indices, grid, regionSteps);
+    visibleTriangles += count / 3;
+    let area = 0;
+    const edges = new Set();
+    for (let i = 0; i < count; i += 3) {
+      const a = indices[i],
+        b = indices[i + 1],
+        c = indices[i + 2];
+      const x = a % stride,
+        y = Math.floor(a / stride);
+      const cross =
+        (Math.floor(b / stride) - y) * ((c % stride) - x) -
+        ((b % stride) - x) * (Math.floor(c / stride) - y);
+      assert(cross > 0);
+      if (cross > 1) assert(grid[a] === grid[b] && grid[b] === grid[c]);
+      area += cross;
+      for (const [u, v] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ])
+        if (!edges.delete(v * 65536 + u)) edges.add(u * 65536 + v);
+    }
+    assert.equal(area, 2 * regionSteps * regionSteps);
+    assert.equal(edges.size, 4 * regionSteps);
+  }
+console.log("Regional backdrop triangles", visibleTriangles);
+assert(visibleTriangles < 130000);

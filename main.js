@@ -20,7 +20,7 @@ import { updateReflection } from "./reflection.js";
 import { installGulls } from "./gulls.js";
 import { harbor } from "./harbor.js";
 import { renderCity } from "./optics.js";
-import { installCrowd, updateCrowd } from "./crowd.js";
+import { installCrowd, updateCrowd, forwardCrowd } from "./crowd.js";
 import { installStops, updateStops, primeStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { flyover } from "./flyover.js";
@@ -1701,10 +1701,9 @@ function frame(now) {
     updateSignals(street.x, street.z, street.range, signalPoles);
     // Glass can show people outside the forward view. Keep the full
     // batch whenever the storefront reflection pass can run.
-    const visibleRoad = dist > 155 || camera.position.y > 94
-      ? roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-      : null;
-    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, visibleRoad);
+    roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const visibleRoad = dist > 155 || camera.position.y > 94 ? roadView : null;
+    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, !visibleRoad);
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, visibleRoad);
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars);
@@ -1747,6 +1746,7 @@ function frame(now) {
       chasing && v?.mode === "ferry",
     );
     updateGlazing(renderer, scene, camera, dist, quality, now);
+    forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
     renderCity(renderer, scene, camera, quality, parked ? now : 0);
   }

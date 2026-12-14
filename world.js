@@ -1,3 +1,4 @@
+import {reliefIndex} from "./relief-index.js";
 import {terrainLayer} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -199,6 +200,7 @@ function regionalRelief(dx,dz) {
   const values=regionGrid(dx,dz);
   const position=geo.getAttribute("position");
   gridSphere(geo, position, values, size*8);
+  geo.setDrawRange(0,reliefIndex(geo.index.array,values,regionSteps));
   return geo;
 }
 
@@ -1090,7 +1092,10 @@ function backdrop(x, z, dist) {
         overview.set(key, ground);
       } else if (region?.userData.partial && !terrainPending()) {
         const pos=region.geometry.getAttribute("position");
-        gridSphere(region.geometry,pos,regionGrid(dx,dz),size*8);
+        const geo=region.geometry, values=regionGrid(dx,dz);
+        gridSphere(geo,pos,values,size*8);
+        geo.setDrawRange(0,reliefIndex(geo.index.array,values,regionSteps));
+        geo.index.needsUpdate=true;
         pos.needsUpdate=true;
         region.userData.partial=false;
       } else if (range > 12000 + dist * 1.6 && region) {
