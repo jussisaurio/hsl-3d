@@ -62,7 +62,9 @@ void main(){
  vec2 coord=(world.xz-origin+1.6*n.xz)/1216.;
  float blocker=textureLod(horizon,coord,0.).r*255.;
  float openSky=smoothstep(-1.5,2.,world.y+2.-blocker);
- float sun=max(dot(n,sunVector),0.)*(.04+.96*exposureAt(world,n,openSky));
+ // Back-facing surfaces cannot receive direct sun. Skip all four depth taps.
+ float sun=max(dot(n,sunVector),0.);
+ if(sun>0.)sun*=.04+.96*exposureAt(world,n,openSky);
  float ambient=1.-.19*smoothstep(0.,18.,blocker-world.y);
  // Tiles without imagery use a single constant UV for every vertex.
  vec2 footprint=fwidth(st);
@@ -83,13 +85,17 @@ void main(){
  if(placeholder){
    float seed=mod(floor((fitted?-1.-st.x:st.x)*2048.+.5),4.);
    vec2 offset=vec2(mod(seed,2.),1.-floor(seed*.5));
-   vec4 face=textureGrad(facades,(offset+.015+.97*fract(tile))*.5,dx*.485,dy*.485);
+   // The two ends of the wall/roof blend need only one atlas. Explicit
+   // gradients above keep the same filtering at a sloping roof boundary.
+   vec4 face=vec4(0.);
+   if(vertical>0.)face=textureGrad(facades,(offset+.015+.97*fract(tile))*.5,dx*.485,dy*.485);
    lamp=face.a*vertical;
    float warm=smoothstep(.22,.49,face.r-face.b)*smoothstep(.32,.54,face.g);
    vec3 facade=daylight?mix(face.rgb*1.12+.085,vec3(.25,.36,.44),max(face.a,warm*.92)):face.rgb;
    vec3 roofing=mix(vec3(.37,.39,.395),vec3(.32,.425,.416),seed*.25);
    vec2 uv=(world.xz-origin)/1216.;
-   vec4 ortho=textureGrad(aerial,vec2(uv.x,1.-uv.y),gx*vec2(1.,-1.)/1216.,gy*vec2(1.,-1.)/1216.);
+   vec4 ortho=vec4(0.);
+   if(n.y>.15)ortho=textureGrad(aerial,vec2(uv.x,1.-uv.y),gx*vec2(1.,-1.)/1216.,gy*vec2(1.,-1.)/1216.);
    roofing=mix(roofing,ortho.rgb*1.08+.03,ortho.a*.92*smoothstep(.15,.55,n.y));
    albedo=mix(roofing,facade,vertical);
    luma=dot(albedo,vec3(.26,.65,.09));
@@ -99,9 +105,12 @@ void main(){
  float mean=0.,opening=0.,nearWall=0.,paneMask=0.,closeRange=0.;
  if(farAtlas){
    if(!placeholder){
-     float lum=dot(textureLod(photo,st,3.8).rgb,vec3(.26,.65,.09));
-     float shade=1.-smoothstep(.162,.44,lum);
-     albedo=max(vec3(.02),albedo*mix(vec3(1.),vec3(1.76,1.57,1.33),shade*vertical));
+     if(vertical>0.){
+       float lum=dot(textureLod(photo,st,3.8).rgb,vec3(.26,.65,.09));
+       float shade=1.-smoothstep(.162,.44,lum);
+       albedo*=mix(vec3(1.),vec3(1.76,1.57,1.33),shade*vertical);
+     }
+     albedo=max(vec3(.02),albedo);
    }
    if(!daylight)mean=dot(texture2D(photo,st,1.5).rgb,vec3(.26,.65,.09));
  }else{
