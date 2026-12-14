@@ -225,3 +225,11 @@ The [fortress guide](https://suomenlinna.fi/en/sights/) describes the pink gate 
 The [four flashes for H](https://suomenlinna.fi/nahtavyydet/) use a [54 m focal height](https://www.marinetraffic.com/en/ais/details/lights/1000005938/) and the [published sequence](https://www.wojtekzientara.pl/files/523.pdf#page=44). Each 15-second cycle has 0.2-second flashes starting at 0, 2.5, 5 and 7.5 seconds. The animation uses local simulation time and is unsuitable for navigation.
 
 Run `npm run test:islands` with Chrome installed to verify the geometry, rendered light cycle, municipal uploads and frame timings while rotating. Compact mode emulates a phone viewport with four CPU cores and fourfold CPU throttling on the host GPU.
+
+### Mobile loading and gestures
+
+Drag the map with one finger. Pinch to zoom and twist to rotate. Start inside the map, away from system gesture areas. A locked ride uses drag to look around.
+
+Run `npm run test:mobile` to test the hashed Pages build. This release gate uses installed Chrome with touch input, a 390 × 844 viewport at 3× pixel density, 4× CPU throttling, 10 Mbps down and 80 ms latency. It checks cold and warm navigation, duplicate opening requests, first WebGL draw, downtown geometry, station arrival, replay availability, one- and two-finger pan and pinch. Local runs use the deterministic replay and HTTP cache without a service worker. Run `node mobile-profile.js --live` for the deployed feed and service worker, or `node mobile-profile.js --webkit` for local Playwright WebKit without CPU or network emulation. These are desktop browser tests. Native Safari tab gestures, mobile GPU limits and thermal behaviour require a physical device.
+
+The Pages build derives an opening mesh from four OpenStreetMap tiles and a centre crop of the NLS elevation grid. Survey meshes replace each simplified tile as it arrives. The distant backdrop outside the initial terrain crop is flat until a request for an outer 3D tile starts the regional terrain download. The renderer waits for the full elevations before building those tiles. Compact devices use smaller survey textures from the same source and fetch the 1024-pixel sheets when approaching buildings.

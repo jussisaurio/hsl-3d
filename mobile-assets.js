@@ -1,0 +1,133 @@
+import { gzipSync, gunzipSync } from "node:zlib";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { columns, unpack } from "./terrain-grid.js";
+import { side, origin } from "./centre-grid.js";
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
+import earcut from "earcut";
+import { classifyRings } from "@mapbox/vector-tile";
+import { localHeight } from "./surface.js";
+import { subdivisions } from "./surface.js";
+import { readFileSync } from "node:fs";
+
+export function centreTerrain(bytes) {
+  const { heights } = unpack(gunzipSync(bytes));
+  const delta = [];
+  for (let z = 0; z < side; z++) {
+    let left = 0,
+      nw = 0;
+    for (let x = 0; x < side; x++) {
+      const i = origin + z * columns + x;
+      const north = z ? heights[i - columns] : 0;
+      const d = heights[i] - left - north + nw;
+      if (d < -127 || d > 127) delta.push(-128, d & 255, d >> 8);
+      else delta.push(d);
+      left = heights[i];
+      nw = north;
+    }
+  }
+  return gzipSync(Buffer.from(delta), { level: 9 });
+}
+
+export async function compactPhoto(bytes) {
+  const image = await loadImage(bytes);
+  const canvas = createCanvas(512, 512);
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, 512, 512);
+  return canvas.encode("webp", 85);
+}
+
+// A short-lived geometric LOD for downtown. Keep only positions, encoded
+// in quarter metres. All surface attributes are derived by the shader.
+export function cityStart() {
+  const { heights } = unpack(gunzipSync(readFileSync("public/terrain.bin")));
+  const parts = [];
+  for (const [x, z] of [
+    [0, 0],
+    [-1, 0],
+    [0, -1],
+    [-1, -1],
+  ]) {
+    const key = 9327 + x + "-" + (4742 + z);
+    const tile = new VectorTile(
+      new PbfReader(readFileSync("public/tiles/" + key + ".pbf")),
+    );
+    const grid = [];
+    for (let j = 0; j <= subdivisions; j++)
+      for (let i = 0; i <= subdivisions; i++)
+        grid.push(
+          heights[
+            ((22 + z) * subdivisions + j) * columns +
+              (23 + x) * subdivisions +
+              i
+          ] * 0.1,
+        );
+    const layer = tile.layers.building;
+    const records = [];
+    for (let i = 0; i < layer.length; i++) {
+      const f = layer.feature(i),
+        props = f.properties;
+      if (
+        props.hide_3d ||
+        props.render_min_height > 0 ||
+        props.render_height < 5
+      )
+        continue;
+      const scale = 1216 / f.extent;
+      for (const rings of classifyRings(f.loadGeometry())) {
+        const points = [],
+          holes = [];
+        let level = 0,
+          count = 0;
+        for (const ring of rings) {
+          const out = [];
+          for (let j = 0; j < ring.length - 1; j++) {
+            const p = ring[j],
+              a = out.at(-1),
+              b = ring[j + 1];
+            if (a) {
+              const area = Math.abs(
+                (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x),
+              );
+              if (area * scale < 2.3 * Math.hypot(b.x - a.x, b.y - a.y))
+                continue;
+            }
+            out.push(p);
+          }
+          if (out.length < 3) {
+            if (!points.length) break;
+            continue;
+          }
+          if (points.length) holes.push(points.length / 2);
+          for (const p of out) {
+            points.push(
+              Math.round(p.x * scale * 4),
+              Math.round(p.y * scale * 4),
+            );
+            level += localHeight(grid, p.x * scale, p.y * scale);
+            count++;
+          }
+        }
+        if (!count) continue;
+        const tris = earcut(points, holes);
+        if (!tris.length) continue;
+        records.push(
+          count,
+          tris.length,
+          holes.length,
+          Math.round((level / count + (props.render_height || 9)) * 4),
+          ...points,
+          ...holes,
+          ...tris,
+        );
+      }
+    }
+    const data = Int16Array.from(records);
+    parts.push(
+      Buffer.from(new Uint32Array([data.length]).buffer),
+      Buffer.from(data.buffer),
+    );
+  }
+  return gzipSync(Buffer.concat(parts), { level: 9 });
+}

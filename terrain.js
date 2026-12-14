@@ -1,4 +1,6 @@
-import { assetFetch as fetch } from "./asset-url.js";
+import { openingBytes } from "./boot-assets.js";
+import { centreGrid } from "./centre-grid.js";
+import files from "./asset-index.js";
 import { step, subdivisions } from "./surface.js";
 
 import { columns, rows, unpack, coarse } from "./terrain-grid.js";
@@ -28,19 +30,46 @@ async function prepare(bytes) {
 }
 
 let grid, loading;
-async function readHeights() {
-  const response = await fetch("/terrain.bin");
-  if (!response.ok) throw Error("Terrain HTTP " + response.status);
-  return new Response(
-    response.body.pipeThrough(new DecompressionStream("gzip")),
-  ).arrayBuffer();
+async function readHeights(path = "/terrain.bin") {
+  return openingBytes(path);
 }
 
-async function decode() {
-  ({ heights: grid, regions } = await prepare(await readHeights()));
+let partial = false,
+  expanding,
+  retryAfter = 0;
+async function decode(path) {
+  const bytes = await readHeights(path);
+  ({ heights: grid, regions } =
+    path === "/centre.bin" ? centreGrid(bytes) : await prepare(bytes));
+  partial = path === "/centre.bin";
+}
+// Never build a permanent tile against the temporary flat outskirts.
+export function terrainReady(x, z) {
+  if (!partial || (x >= -4 && x < 4 && z >= -4 && z < 4)) return true;
+  if (!expanding && performance.now() >= retryAfter) {
+    expanding = decode().catch((error) => {
+      expanding = null;
+      retryAfter = performance.now() + 5000;
+      console.warn("Regional terrain unavailable", error);
+    });
+  }
+  return false;
+}
+export function terrainPending() {
+  return partial;
+}
+async function initialTerrain() {
+  if (files?.["/centre.bin"]) {
+    try {
+      return await decode("/centre.bin");
+    } catch (error) {
+      console.warn("Loading full terrain", error);
+    }
+  }
+  return decode();
 }
 export function loadTerrain() {
-  return (loading ??= decode().catch((error) => {
+  return (loading ??= initialTerrain().catch((error) => {
     console.warn("Terrain unavailable", error);
   }));
 }

@@ -46,6 +46,7 @@
     "test:front": "npm run build && node ride-check.js --front && node ride-check.js --front --compact",
     "test:entries": "npm run build && node entry-check.js && node entry-check.js --compact",
     "test:portraits": "node portrait-check.js",
+    "test:mobile": "npm run build:pages && node mobile-assets.test.js && node mobile-profile.js",
     "test:startup": "npm run build -- --minify false && node startup-check.js",
     "test:facades": "npm run build && node facade-check.js facades && node facade-check.js compact-facades --compact",
     "test:lanterns": "npm run build && node lantern-check.js lanterns && node lantern-check.js lanterns-compact --compact",

@@ -424,21 +424,20 @@ function loadCanopies() {
 }
 self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!response.ok) throw Error(response.status);
-    const layers = new VectorTile(
-      new PbfReader(new Uint8Array(await response.arrayBuffer())),
-    ).layers;
-    const [city, canopies, trees, crossings] = await Promise.all([
+    const [response,city,canopies,trees,crossings,props] = await Promise.all([
+      fetch(url, { signal: AbortSignal.timeout(12000) }),
       local ? municipal(key, compact) : null,
       loadCanopies(),
       streetTrees(key),
       (crossingData ??= fetch("/crossings.json", {
         signal: AbortSignal.timeout(6000),
-      })
-        .then((r) => r.json())
-        .catch(() => ({}))),
+      }).then(r=>r.json()).catch(()=>({}))),
+      local ? fetch("/props/" + key + ".json").then(r=>r.json()) : null,
     ]);
+    if (!response.ok) throw Error(response.status);
+    const layers = new VectorTile(
+      new PbfReader(new Uint8Array(await response.arrayBuffer())),
+    ).layers;
     const geometry = layers.building
       ? extrude(layers.building, key, grid, city?.mask, canopies[key])
       : {};
@@ -453,7 +452,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact } }) => {
       lamps = [],
       bitmap;
     if (local) {
-      const props = await (await fetch("/props/" + key + ".json")).json();
+
       grove = props.grove;
       lamps = props.lamps;
     } else bitmap = await paint(layers, 768, grove, lamps);

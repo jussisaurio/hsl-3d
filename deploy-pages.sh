@@ -9,7 +9,9 @@ tested=$(git rev-parse HEAD)
 npm run perf:gate
 test "$tested" = "$(git rev-parse HEAD)"
 test -z "$(git status --porcelain)"
-npm run build:pages
+npm run test:mobile
+test "$tested" = "$(git rev-parse HEAD)"
+test -z "$(git status --porcelain)"
 touch dist-pages/.nojekyll
 scratch=$(mktemp -d)
 trap 'rm -f "$scratch/index"; rmdir "$scratch"' EXIT

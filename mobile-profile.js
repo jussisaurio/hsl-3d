@@ -1,0 +1,217 @@
+import { preview } from "vite";
+import { chromium, webkit } from "playwright";
+import { readdir } from "node:fs/promises";
+import assert from "node:assert/strict";
+const apple = process.argv.includes("--webkit"),
+  live = process.argv.includes("--live");
+const server =
+  !live &&
+  (await preview({
+    configFile: false,
+    base: "/hsl-3d/",
+    build: { outDir: "dist-pages" },
+    preview: { host: "127.0.0.1", port: 4195 },
+  }));
+const url = live
+  ? "https://jussisaurio.github.io/hsl-3d/"
+  : server.resolvedUrls.local[0];
+const manifest = (await readdir("dist-pages/assets")).find((f) =>
+  f.startsWith("data-"),
+);
+const paths = new Map(
+  Object.entries((await import("./dist-pages/assets/" + manifest)).default).map(
+    ([k, v]) => [v, k],
+  ),
+);
+const browser = await (apple ? webkit : chromium).launch(
+  apple ? { executablePath: process.env.WEBKIT_PATH } : { channel: "chrome" },
+);
+try {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 3,
+    serviceWorkers: live ? "allow" : "block",
+  });
+  const errors = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") console.log(m.text().slice(0, 350));
+  });
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.log(e.message);
+  });
+  const cdp = !apple && (await page.context().newCDPSession(page));
+  if (cdp) {
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 80,
+      downloadThroughput: 1250000,
+      uploadThroughput: 250000,
+    });
+  }
+  await page.addInitScript((replay) => {
+    window.__HSL_REPLAY__ = replay;
+    performance.setResourceTimingBufferSize(2000);
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
+      if (text === "KAARTINKAUPUNKI") window.label = x;
+      return fill.call(this, text, x, ...args);
+    };
+    window.long = [];
+    if (PerformanceObserver.supportedEntryTypes?.includes("longtask"))
+      new PerformanceObserver((l) =>
+        long.push(
+          ...l
+            .getEntries()
+            .map((e) => [Math.round(e.startTime), Math.round(e.duration)]),
+        ),
+      ).observe({ type: "longtask" });
+    const originals = [],
+      proto = WebGL2RenderingContext.prototype;
+    for (const key of ["drawElements", "drawArrays", "drawElementsInstanced"]) {
+      const orig = proto[key];
+      proto[key] = function (...args) {
+        if (!window.first) {
+          window.first = Math.round(performance.now());
+          for (const [k, v] of originals) proto[k] = v;
+        }
+        return orig.apply(this, args);
+      };
+      originals.push([key, orig]);
+    }
+  }, !live);
+  for (const run of ["cold", "warm"]) {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.first, null, { timeout: 60000 });
+    console.log(run, "first draw", await page.evaluate(() => window.first));
+    if (run === "cold")
+      await page.screenshot({ path: "/tmp/opening.jpg", scale: "css" });
+    await page.waitForFunction(
+      () =>
+        performance.getEntriesByName("hsl-station").length &&
+        window.label &&
+        document.querySelector("#status").textContent !== "Loading",
+      null,
+      { timeout: 30000 },
+    );
+    await page.waitForTimeout(500);
+    await page.screenshot({
+      path: "/tmp/mobile-" + run + ".jpg",
+      scale: "css",
+    });
+    const { resources, ...stats } = await page.evaluate(() => ({
+      resources: performance
+        .getEntriesByType("resource")
+        .map((e) => [
+          e.name,
+          Math.round(e.startTime),
+          Math.round(e.responseEnd),
+          e.transferSize,
+        ]),
+      tasks: long.sort((a, b) => b[1] - a[1]).slice(0, 8),
+      marks: performance
+        .getEntriesByType("mark")
+        .map((e) => [e.name, Math.round(e.startTime)]),
+      status: document.querySelector("#status").textContent,
+      heap: performance.memory?.usedJSHeapSize,
+    }));
+    console.log(
+      stats,
+      resources.length,
+      resources.reduce((s, e) => s + e[3], 0),
+    );
+    const marks = Object.fromEntries(stats.marks);
+    const cold = run === "cold";
+    if (!live && !apple) {
+      const first = await page.evaluate(() => window.first);
+      assert(first < (cold ? 2000 : 1000), "Slow first draw " + first);
+      assert(
+        marks["hsl-skyline"] < (cold ? 2100 : 1100),
+        "Slow opening skyline",
+      );
+      assert(marks["hsl-station"] < (cold ? 9000 : 4000), "Slow station");
+      assert(stats.status === "Replay");
+      assert(
+        !resources.some(
+          ([u]) => paths.get(u.slice(url.length)) === "/terrain.bin",
+        ),
+      );
+    }
+    if (process.argv.includes("--verbose"))
+      for (const [u, ...r] of resources)
+        console.log(
+          paths.get(u.slice(url.length)) || u.slice(url.length),
+          ...r,
+        );
+    for (const path of [
+      "/centre.bin",
+      "/skyline.bin",
+      "/region/1165-592.webp",
+      "/region/1166-592.webp",
+    ]) {
+      const n = resources.filter(
+        ([urlString]) => paths.get(urlString.slice(url.length)) === path,
+      ).length;
+      if (!live) assert.equal(n, 1, path);
+    }
+    if (cdp && run === "cold") {
+      const gesture = async (points, dx, dy, spread = 0) => {
+        for (let i = 0; i <= 10; i++)
+          await cdp.send("Input.dispatchTouchEvent", {
+            type: i ? "touchMove" : "touchStart",
+            touchPoints: points.map(([x, y], id) => ({
+              id: id + 1,
+              x: x + ((dx + (id ? 1 : -1) * spread) * i) / 10,
+              y: y + (dy * i) / 10,
+            })),
+          });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await page.waitForTimeout(300);
+      };
+      const position = () => page.evaluate(() => window.label);
+      const scale = () =>
+        page.locator("#scale").evaluate((e) => e.style.width + e.textContent);
+      const a = await position();
+      await gesture([[162, 428]], 55, 0);
+      const b = await position();
+      await gesture(
+        [
+          [130, 428],
+          [235, 428],
+        ],
+        -55,
+        0,
+      );
+      const c = await position();
+      console.log("One and two finger pans", a, b, c);
+      assert(b > a + 15 && c < b - 15);
+      const before = await scale();
+      await gesture(
+        [
+          [130, 428],
+          [235, 428],
+        ],
+        0,
+        0,
+        35,
+      );
+      assert.notEqual(await scale(), before);
+      assert.deepEqual(
+        await page.evaluate(() => [scrollX, scrollY, visualViewport.scale]),
+        [0, 0, 1],
+      );
+    }
+    if (live) console.log("Production feed", stats.status);
+    assert.deepEqual(errors, []);
+  }
+} finally {
+  await browser.close();
+  if (server) await server.close();
+}

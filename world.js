@@ -1,3 +1,6 @@
+import {takeBoot,openingBytes} from "./boot-assets.js";
+import files from "./asset-index.js";
+import {skylineTiles} from "./skyline-lod.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail, tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
@@ -27,7 +30,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
 import { showFallbacks } from "./landmarks.js";
-import { heightAt, regionSteps, regionGrid } from "./terrain.js";
+import { heightAt, regionSteps, regionGrid, terrainReady, terrainPending } from "./terrain.js";
 import { sampleTile, subdivisions } from "./surface.js";
 import { daylight } from "./lighting.js";
 import {
@@ -858,8 +861,57 @@ export const limits = [
   bounds.north * size,
   bounds.south * size,
 ];
+const opening=new Map();
+async function firstBlocks(){
+  if(!files?.["/skyline.bin"])return;
+  const bytes=await openingBytes("/skyline.bin");
+  const material=new T.ShaderMaterial({
+    uniforms:{daylight},vertexShader,
+    fragmentShader:common+`
+    void main(){
+      if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>1216.)discard;
+      vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+      float roof=step(.7,n.y);
+      float paint=fract(pos.y*.173);
+      vec3 c;
+      if(daylight){
+        vec3 wall=mix(vec3(.65,.55,.44),vec3(.85,.82,.75),paint);
+        c=mix(wall,vec3(.25,.30,.34)+.11*paint,roof);
+        c*=.64+.57*max(0.,dot(n,sunVector));
+      }else{
+        c=mix(vec3(.091,.123,.19),vec3(.14,.18,.243)+paint*.046,roof);
+        vec2 uv=vec2(dot(pos.xz,vec2(n.z,-n.x))*.29,pos.y*.28);
+        vec2 cell=abs(fract(uv)-.5);
+        float lit=step(.81,fract(dot(floor(uv),vec2(.391,.739))));
+        c+=vec3(.55,.35,.15)*lit*(1.-roof)*(1.-smoothstep(.17,.33,max(cell.x,cell.y)));
+      }
+      gl_FragColor=atmosphere(c);
+    }`
+  });
+  for(const {x,z,positions,indices} of skylineTiles(bytes)){
+    const key=(9327+x)+"-"+(4742+z);
+    if(active.has(key))continue;
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute("position",new T.BufferAttribute(positions,3));
+    geometry.setIndex(new T.BufferAttribute(indices,1));
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.set(x*size,0,z*size);
+    scene.add(mesh);
+    opening.set(key,mesh);
+  }
+  performance.mark("hsl-skyline");
+}
+function retireOpening(key){
+  const mesh=opening.get(key);
+  if(!mesh)return;
+  opening.delete(key);
+  scene.remove(mesh);
+  mesh.geometry.dispose();
+  if(!opening.size)mesh.material.dispose();
+}
 export function build(root, renderer) {
   scene = root;
+  firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
   for (let i = 0; i < concurrency; i++) {
     const worker = new Worker(new URL("./tile.worker.js", import.meta.url), {
@@ -890,7 +942,9 @@ export function build(root, renderer) {
           object.matrixAutoUpdate = false;
           object.matrixWorldAutoUpdate = false;
         });
+        retireOpening(entry.key);
         active.set(entry.key, entry);
+        if(entry.key==="9327-4742") performance.mark("hsl-station");
       } catch (e) {
         failures.set(entry.key, performance.now() + 30000);
         console.warn("Tile unavailable", entry.key, e);
@@ -980,8 +1034,11 @@ function backdrop(x, z, dist) {
         const map = new T.Texture();
         const controller = new AbortController();
         const { signal } = controller;
-        decodeTexture("/region/" + key + ".webp", signal).then(async image => {
-          await uploadSlot();
+        const path="/region/"+key+".webp";
+        const boot=takeBoot(path);
+        const photo=boot?boot.then(image=>image||decodeTexture(path,signal)):decodeTexture(path,signal);
+        photo.then(async image => {
+          if(!boot) await uploadSlot();
           if (signal.aborted) return image.close();
           map.image = image;
           map.needsUpdate = true;
@@ -1024,10 +1081,16 @@ function backdrop(x, z, dist) {
           }),
         );
         ground.position.set(dx * size, 0, dz * size);
+        ground.userData.partial=terrainPending();
         ground.userData.request = controller;
         ground.renderOrder=2;
         scene.add(ground);
         overview.set(key, ground);
+      } else if (region?.userData.partial && !terrainPending()) {
+        const pos=region.geometry.getAttribute("position");
+        gridSphere(region.geometry,pos,regionGrid(dx,dz),size*8);
+        pos.needsUpdate=true;
+        region.userData.partial=false;
       } else if (range > 12000 + dist * 1.6 && region) {
         scene.remove(region);
         region.userData.request.abort();
@@ -1133,6 +1196,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
             ))
         )
           continue;
+        if (!terrainReady(a,b)) continue;
         const key = 9327 + a + "-" + (4742 + b);
         const local = a >= -4 && a < 4 && b >= -3 && b < 4;
         queue.push({

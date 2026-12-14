@@ -381,6 +381,7 @@ function primeStreetMaterials() {
 }
 function warmNavigation() {
   if (document.hidden || navigating() || flight !== null || follow) return;
+  if (compact && !atCentralStation() && performance.now() < 9500) return;
   if (dist >= 540 && dist < 1600) {
     if (!materialsPrimed) primeStreetMaterials();
     models.warmCabins();
@@ -816,7 +817,7 @@ window.addEventListener(
     )
       return;
     e.preventDefault();
-    if (pointers.size >= 2) return;
+    if (pointers.size >= 2 || [...pointers.values()].some(p=>p.pointerType==="touch")) return;
     gesture = {
       scale: 1,
       rotation: 0,
@@ -851,15 +852,25 @@ window.addEventListener("blur", () => {
 canvas.oncontextmenu = (e) => e.preventDefault();
 let pointers = new Map(),
   moved = 0;
+// Own only gestures that start on the map. Browser chrome and system
+// edge gestures remain outside the page's control.
+canvas.addEventListener("touchmove", e => {
+  if(e.cancelable) e.preventDefault();
+},{passive:false});
+canvas.addEventListener("touchstart", e => {
+  if(e.touches.length>1 && e.cancelable) e.preventDefault();
+},{passive:false});
 canvas.onpointerdown = (e) => {
+  if(e.pointerType==="touch") gesture=null;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, e);
-  moved = 0;
+  moved = pointers.size>1 ? 10 : 0;
   $("#finder").hidden = $("#source").hidden = true;
 };
 canvas.onpointermove = (e) => {
   const old = pointers.get(e.pointerId);
   if (!old) {
+    if(e.pointerType==="touch") return;
     canvas.style.cursor = hit(e) ? "pointer" : "grab";
     return;
   }
@@ -867,7 +878,9 @@ canvas.onpointermove = (e) => {
     dy = e.clientY - old.clientY;
   moved += Math.abs(dx) + Math.abs(dy);
   if (pointers.size > 1) {
-    const p = [...pointers.values()].find((a) => a !== old);
+    if (pointers.size > 2) { pointers.set(e.pointerId,e); return; }
+    let p;
+    for(const point of pointers.values()) if(point!==old) p=point;
     const motion = twoFingerMotion(old, p, e, p);
     if (motion && !gesture) {
       const { scale, rotation, startX, startY, endX, endY } = motion;
@@ -876,7 +889,7 @@ canvas.onpointermove = (e) => {
     moved += 10;
   } else if (chasing) {
     look(dx * .005, dy * .005);
-  } else if (e.buttons === 2 || e.shiftKey) {
+  } else if (e.pointerType!=="touch" && (e.buttons === 2 || e.shiftKey)) {
     yaw -= dx * 0.006;
     el = orbitPitch(el, dy * 0.005);
   } else {
@@ -892,7 +905,7 @@ function hit(e) {
   );
 }
 canvas.onpointerup = (e) => {
-  pointers.delete(e.pointerId);
+  if(!pointers.delete(e.pointerId)) return;
   if (!chasing && moved < 6 && !e.button) {
     const id = hit(e)?.id;
     if (trips?.active && !id) return;
@@ -900,7 +913,9 @@ canvas.onpointerup = (e) => {
     choose(id);
   }
 };
-canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
+canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+  if(pointers.delete(e.pointerId)) moved=10;
+};
 function popup(content) {
   let s = $("#source");
   s.hidden = !s.hidden && s.textContent === content;
@@ -908,7 +923,9 @@ function popup(content) {
 }
 $("#help").onclick = () =>
   popup(
-    (mac
+    (matchMedia("(pointer: coarse)").matches
+      ? "Drag with one finger to pan. Pinch to zoom. Twist to rotate. Start away from screen edges. "
+      : mac
       ? "Two-finger scroll to pan. Pinch to zoom. Twist to rotate where supported. Hold Option and scroll sideways to rotate or vertically to tilt. "
       : "Drag to pan. Scroll or pinch to zoom. ") +
       "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Drag or scroll to look around on a ride. Click the compass to centre, Unlock to explore freely or Esc to leave. Press G for Side trips or T to print a souvenir ticket. Counts cover the mapped area. Cars and pedestrians are simulated.",

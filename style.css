@@ -26,6 +26,9 @@ canvas {
   touch-action: none;
 }
 #overlay {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
   cursor: grab;
 }
 #overlay:active {

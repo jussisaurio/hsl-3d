@@ -287,7 +287,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
     entry.group.add(entry.church);
   }
   entry.city = parts.map(
-    ({ vertices, bitmap, blob, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
+    ({ vertices, bitmap, blob, small, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
       const geo = new T.BufferGeometry();
       const buffer = new T.InterleavedBuffer(vertices, 5);
       geo.setAttribute(
@@ -322,6 +322,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
       const mesh = new T.Mesh(geo, mat);
       mesh.layers.enable(1);
       mesh.userData.source = blob;
+      if(small) mesh.userData.upgrade="/city/base/"+entry.key+"-"+part+".webp";
       mesh.userData.original = "/city/"+entry.key+"-"+part+".webp";
       entry.group.add(mesh);
       return mesh;
@@ -413,7 +414,15 @@ export function photoDetail(entry, x, z, distance, camera, frustum, renderer) {
     pending++;
     // Compact clients never need the original 2048² survey sheet.
     // Keep an original only while its tile is resident.
-    const source = desired <= 1024 ? data.source : (data.full ??= fetch(data.original, {
+    const source = desired===1024 && data.upgrade ? fetch(data.upgrade,{
+      signal:(data.fetch=new AbortController()).signal
+    }).then(response=>{
+      if(!response.ok) throw Error(response.status);
+      return response.blob();
+    }).then(blob=>{
+      if(data.source){data.source=blob;data.upgrade=null;}
+      return blob;
+    }) : desired <= 1024 ? data.source : (data.full ??= fetch(data.original, {
       signal: (data.fetch = new AbortController()).signal
     }).then(response => {
       if (!response.ok) throw Error(response.status);

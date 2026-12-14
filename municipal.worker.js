@@ -1,3 +1,4 @@
+import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { shopPage, openArcade } from "./arcade.js";
 import { openWestHall } from "./west-hall.js";
@@ -26,13 +27,15 @@ export async function municipal(key, compact) {
     if (!tile?.parts) return;
     const mask = new Uint8Array(await unpackBlock(await get(key + ".mask")));
     if (mask.length !== 608 * 608) throw Error("Invalid coverage mask");
-    for (let i = 0; i < tile.parts; i++) {
+    // Keep the sheet order stable for detail-page triangle indices.
+    async function readPart(i) {
       const path = key + "-" + i;
+      const small = compact && files?.["/city/compact/"+path+".webp"];
       const [vertices, blob] = await Promise.all([
         get(path + ".bin")
           .then(unpackBlock)
           .then((b) => new Float32Array(b)),
-        get("base/" + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
+        get((small ? "compact/" : "base/") + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
       ]);
       if (!vertices.length || vertices.length % 15 !== 0)
         throw Error("Invalid municipal mesh");
@@ -43,11 +46,16 @@ export async function municipal(key, compact) {
       fitWalls(vertices);
       if (key === "9327-4742") clearCanopy(vertices);
       if (key === "9327-4742") openWestHall(vertices);
-      parts.push({ vertices, bitmap, blob, ...prepareMesh(vertices) });
+      parts[i]={ vertices, bitmap, blob, small:!!small, ...prepareMesh(vertices) };
+    }
+    for(let i=0;i<tile.parts;i+=4){
+      const batch=Array.from({length:Math.min(4,tile.parts-i)},(_,n)=>readPart(i+n));
+      const failure=(await Promise.allSettled(batch)).find(r=>r.status==="rejected");
+      if(failure) throw failure.reason;
     }
     return { mask, parts };
   } catch (error) {
-    for (const part of parts) part.bitmap.close();
+    for (const part of parts) part?.bitmap.close();
     console.warn("Using mapped footprint fallback", key, error);
   }
 }

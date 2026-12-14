@@ -1,3 +1,4 @@
+import {centreTerrain, compactPhoto,cityStart} from "./mobile-assets.js";
 import { build } from "vite";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
@@ -38,6 +39,20 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     output += bytes.length;
   }
 }
+const generated = new Map();
+function add(path,bytes){
+  const key="data/"+hash(bytes)+extname(path);
+  files[path]=key;
+  if (!payloads.has(key)) {
+    generated.set(key,bytes);
+    payloads.add(key);
+    output+=bytes.length;
+  }
+}
+add("/skyline.bin",cityStart());
+add("/centre.bin",centreTerrain(await readFile("public/terrain.bin")));
+for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
+  add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
 const table = "export default " + JSON.stringify(files) + ";";
 const index = "assets/data-" + hash(table) + ".js";
 // One external ES module is shared by the page and the tile workers.
@@ -58,6 +73,10 @@ await mkdir(out + "/data", {recursive:true});
 await writeFile(out + "/" + index, table);
 for (const [path, key] of Object.entries(files)) {
   if (!payloads.delete(key)) continue;
+  if (generated.has(key)) {
+    await writeFile(out+"/"+key,generated.get(key));
+    continue;
+  }
   let bytes = await readFile("public" + path);
   if (path.endsWith(".json")) bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
   if (key.endsWith(".pack")) bytes = gzipSync(bytes, {level:9});
@@ -72,7 +91,19 @@ for (const page of ["index.html","credits.html"]) {
     if (dest == null) throw Error("Unknown page link " + path);
     return 'href="' + base + dest + '"';
   });
-  await writeFile(out + "/" + page, linked);
+  const hints = [
+    '<link rel="modulepreload" crossorigin href="'+base+index+'">',
+    `<script>
+    globalThis.__hslBoot=new Map(${JSON.stringify(["/centre.bin","/skyline.bin","/region/1165-592.webp","/region/1166-592.webp"].map(path=>base+files[path]))}.map(url=>[url,
+      fetch(url).then(async response=>{
+        if(!response.ok)return;
+        if(url.endsWith(".webp"))return createImageBitmap(await response.blob(),{imageOrientation:"flipY",premultiplyAlpha:"none"});
+        return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      }).catch(()=>null)
+    ]));
+    </script>`
+  ];
+  await writeFile(out + "/" + page, page === "index.html" ? linked.replace("</head>",hints.join("\n    ")+"\n  </head>") : linked);
 }
 const assets = (await readdir(out + "/assets")).map(name => "assets/" + name);
 const paths = [...new Set([...assets,...Object.values(files)])].sort();
