@@ -1431,7 +1431,8 @@ function frame(now) {
     dist *= clamp((0.85 * h) / w, 1, 1.85);
     targetDist = dist;
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
-  const feed = read(now);
+  const idleLocal = targetRate <= 12 && dist < 2000 && !selected && !trips?.active && !startRide;
+  const feed = read(now, x, z, idleLocal ? dist : 0);
   vehicles = feed.vehicles;
   online = feed.online;
   feedTime = feed.time;

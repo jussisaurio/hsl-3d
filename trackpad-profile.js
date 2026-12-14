@@ -16,9 +16,9 @@ const server = profile
           transform(src, id) {
             if (!id.endsWith("/main.js")) return;
             const marks = [
-              "const feed = read(now)",
+              "const feed = read(now,",
               "let v = vehicles.find((a) => a.id === selected);",
-              "if (now - lastTiles > 180)",
+              "if (rideFrame !== 1 && now - lastTiles > 180)",
               "const bearing = cab",
               "updateStops(street.x, street.z, street.range);",
               "const pedestrians = updateCrowd(street.x",

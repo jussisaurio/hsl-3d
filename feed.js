@@ -1,3 +1,4 @@
+import {idleFleet} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { sample } from "./timeline.js";
 import { sailing, wakeBend } from "./ferry-motion.js";
@@ -102,14 +103,16 @@ export async function connect(crossing = false, rideId = null) {
 }
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
-const vehicles = [];
-export function read(now) {
+const vehicles = [], nearby = idleFleet();
+export function read(now, x, z, idleDistance=0) {
   const online = now - last < 12000 && live.size > 2;
   const time = online
     ? Date.now() / 1000 - 3
     : start + 4 + (((now - origin) / 1000) % (end - start - 5));
-  vehicles.length = 0;
-  for (let v of (online ? live : recorded).values()) {
+  const streams=online?live:recorded;
+  const local=nearby.begin(streams,time,x,z,idleDistance);
+  if(!local) vehicles.length = 0;
+  for (const v of local || streams.values()) {
     const vehicle = sample(v, time, online, (v.pose ??= {}));
     if (!vehicle) continue;
     if (v.mode === "ferry") {
@@ -139,7 +142,10 @@ export function read(now) {
           );
       v.lastTime = time;
     }
-    vehicles.push(vehicle);
+    if(!local){
+      vehicles.push(vehicle);
+      nearby.add(v,vehicle);
+    }
   }
   return { online, time, vehicles };
 }
