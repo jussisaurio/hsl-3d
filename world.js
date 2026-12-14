@@ -29,7 +29,7 @@ import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
 import { mountRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
-import { displayMaterial } from "./optics.js";
+import { displayMaterial, compileCity } from "./optics.js";
 import { walkers, prepareWalkers } from "./crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { orthoGLSL, orthoSlot, updateOrtho, disposeOrtho } from "./ortho.js";
@@ -955,8 +955,20 @@ export function bindTile(renderer,camera,betweenFrames = false) {
 }
 
 function prepareTile(entry, data, tex, renderer, camera) {
-  if (!entry.compact || !data.parts.length) return;
+  if (!data.parts.length) return;
   const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
+  if (!entry.compact) {
+    // The port has its own terrain shader and terminal façade. Link both
+    // while the single survey sheet waits for the next scene upload slot.
+    if (!parallel || entry.key !== "9325-4744" || !data.horizon) return;
+    return (step) => {
+      if (step) return;
+      entry.group = new T.Group();
+      groundMesh(entry, data, tex);
+      mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+      compileCity(renderer, entry.group, camera, entry.quality, scene);
+    };
+  }
   function link(object) {
     if (!parallel || !object) return;
     renderer.compile(object, camera, scene);
@@ -1383,6 +1395,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
           x: a,
           y: b,
           range,
+          quality,
           local,
           compact:
             compactDevice(),

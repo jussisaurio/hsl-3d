@@ -179,12 +179,31 @@ function createPipeline() {
   };
 }
 let pipeline;
+function usesPipeline(renderer, quality) {
+  return quality >= 0.8 && !compactDevice() && renderer.capabilities.maxSamples >= 4;
+}
+
+// Match the output colour space of renderCity. Three keys shader programs
+// by the current render target at compile time, including hidden meshes.
+export function cityCompileTarget(renderer, quality) {
+  return usesPipeline(renderer, quality) ? new T.WebGLRenderTarget(1, 1) : null;
+}
+export function compileCity(renderer, object, camera, quality, scene) {
+  const target = cityCompileTarget(renderer, quality);
+  const previous = renderer.getRenderTarget();
+  try {
+    if (target) renderer.setRenderTarget(target);
+    renderer.compileAsync(object, camera, scene).catch(() => {});
+  } finally {
+    if (target) {
+      renderer.setRenderTarget(previous);
+      target.dispose();
+    }
+  }
+}
+
 export function renderCity(renderer, scene, camera, quality, idle = 0) {
-  if (
-    quality < 0.8 ||
-    compactDevice() ||
-    renderer.capabilities.maxSamples < 4
-  ) {
+  if (!usesPipeline(renderer, quality)) {
     if (idle) renderAerial(renderer, scene, camera, idle);
     else renderer.render(scene, camera);
     return;

@@ -22,7 +22,7 @@ import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
 import { installGulls } from "./gulls.js";
 import { harbor } from "./harbor.js";
-import { renderCity } from "./optics.js";
+import { renderCity, cityCompileTarget, compileCity } from "./optics.js";
 import { installCrowd, updateCrowd, forwardCrowd } from "./crowd.js";
 import { installStops, updateStops, primeStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
@@ -333,7 +333,7 @@ function primeStreetMaterials() {
   const pending = new Map(), shaders = new Set();
   const panes = windowTemplate();
   pending.set(panes.material, panes);
-  scene.traverse(object => {
+  function enqueue(object) {
     const m = object.material;
     if (object.isMesh && !object.children.length && m?.isMaterial &&
         !renderer.properties.has(m)) {
@@ -345,11 +345,14 @@ function primeStreetMaterials() {
       }
       pending.set(m, object);
     }
+  }
+  // Shared traffic and pedestrian batches can appear on any ride. Visit
+  // these before walking the large, location-specific terrain subtree.
+  for (const child of scene.children) if (child.isInstancedMesh) enqueue(child);
+  scene.traverse(object => {
+    if (object.parent !== scene || !object.isInstancedMesh) enqueue(object);
   });
-  // The desktop post-processing pass draws into a linear render target.
-  // Three keys programs by output colour space, even for custom shaders.
-  const target = !compact && quality >= .8 && renderer.capabilities.maxSamples >= 4
-    ? new T.WebGLRenderTarget(1, 1) : null;
+  const target = cityCompileTarget(renderer, quality);
   function next(deadline) {
     if (document.hidden || navigating() || regional || flight !== null || follow) {
       target?.dispose();
@@ -1796,7 +1799,7 @@ function startMap() {
   if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
-    renderer.compileAsync(scene, camera).catch(() => {});
+    compileCity(renderer, scene, camera, quality);
   window.requestIdleCallback?.(() => { if (!document.hidden && !navigating()) models.warmCabins(); });
   landmarks(terrainLayer, models.openingLandmarks);
   harbor(terrainLayer);

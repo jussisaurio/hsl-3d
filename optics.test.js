@@ -58,3 +58,42 @@ for (const [w, h] of [
 }
 assert(worst < 1e-8);
 console.log("Perspective contact samples", count, "worst error (m)", worst);
+
+// Shader warm-up must select the same colour space as the city pass and
+// leave no staging target bound, including on synchronous compiler errors.
+const { compileCity } = await import("./optics.js");
+for (const [cores, quality, maxSamples, offscreen] of [
+  [8, 1, 4, true],
+  [8, 0.8, 4, true],
+  [8, 0.79, 4, false],
+  [8, 1, 2, false],
+  [4, 1, 4, false],
+]) {
+  Object.defineProperty(navigator, "hardwareConcurrency", { value: cores, configurable: true });
+  for (const fail of [true, false]) {
+    const object = {}, camera = {}, scene = {};
+    let bound = null, disposed = 0, calls = 0;
+    const renderer = {
+      capabilities: { maxSamples },
+      getRenderTarget: () => bound,
+      setRenderTarget(target) { bound = target; },
+      compileAsync(o, c, s) {
+        calls++;
+        assert.equal(o, object);
+        assert.equal(c, camera);
+        assert.equal(s, scene);
+        assert.equal(!!bound, offscreen);
+        bound?.addEventListener("dispose", () => disposed++);
+        if (fail) throw Error("compile failed");
+        return Promise.resolve();
+      },
+    };
+    const run = () => compileCity(renderer, object, camera, quality, scene);
+    if (fail) assert.throws(run, /compile failed/);
+    else run();
+    assert.equal(bound, null);
+    assert.equal(calls, 1);
+    assert.equal(disposed, Number(offscreen));
+  }
+}
+delete navigator.hardwareConcurrency;
