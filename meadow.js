@@ -1,0 +1,191 @@
+import * as T from "three";
+import { localHeight, span } from "./surface.js";
+import { waveTime } from "./look.js";
+import { daylight } from "./lighting.js";
+
+// Each two-metre square shares the terrain's triangle diagonal. Only
+// squares within a few metres of the lens are submitted for drawing.
+export function bladePatch() {
+  const pos = [],
+    uv = [],
+    idx = [],
+    shape = [];
+  let seed = 893;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let j = 0; j < 16; j++)
+    for (let i = 0; i < 16; i++) {
+      const x = (i + rand()) / 16,
+        z = (j + rand()) / 16;
+      const length = 0.061 + 0.055 * rand();
+      const angle = rand() * 6.283;
+      for (let k = 0; k < 2; k++) {
+        const h = length * (1 - k * 0.114);
+        const lean = angle + k * 1.57;
+        const width = 0.106 + 0.051 * rand();
+        const tone = 0.79 + 0.36 * rand();
+        const b = pos.length / 3,
+          strip = Math.floor(rand() * 4);
+        for (const [side, tip] of [
+          [-1, 0],
+          [1, 0],
+          [-1, 1],
+          [1, 1],
+        ]) {
+          uv.push((strip + 0.5 + 0.48 * side) * 0.25, tip);
+          pos.push(x, side, z);
+          shape.push(h, lean, width, tone);
+        }
+        idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
+      }
+    }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("blade", new T.Float32BufferAttribute(shape, 4));
+  geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  return geo;
+}
+let shared, tufts;
+function bladeTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  let seed = 217;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 4; k++)
+    for (let i = 0; i < 36; i++) {
+      const x = 128 * k + 20 + 88 * rand(),
+        slope = rand() * 2 - 1;
+      const tip =
+        128 * k + Math.min(119, Math.max(9, x - 128 * k + slope * 24));
+      const y = 5 + 51 * rand(),
+        w = 1 + rand() * 2;
+      ctx.fillStyle = "rgb(" + Math.round(98 + rand() * 157) + ",0,0)";
+      ctx.beginPath();
+      ctx.moveTo(x - w, 96);
+      ctx.quadraticCurveTo(x - w + slope * 8, y + 18, tip, y);
+      ctx.quadraticCurveTo(x + w + slope * 8, y + 18, x + w, 96);
+      ctx.fill();
+    }
+  const tex = new T.CanvasTexture(canvas);
+  tex.premultiplyAlpha = true;
+  return tex;
+}
+export function lawn(entry, mask) {
+  const { ground, grid } = entry;
+  const compact = entry.compact;
+  const reach = compact ? 6 : 10;
+  const side = reach + 6;
+  tufts ??= bladeTexture();
+  const material = new T.ShaderMaterial({
+    uniforms: {
+      daylight,
+      waveTime,
+      turf: { value: tufts },
+      dayMap: { value: entry.sun },
+      aerial: ground.material.uniforms.aerial,
+      base: ground.material.uniforms.base,
+    },
+    side: T.DoubleSide,
+    alphaToCoverage: true,
+    vertexShader: `
+  uniform sampler2D dayMap,aerial,base;
+  uniform bool daylight;
+  uniform float waveTime;
+  attribute vec4 blade;
+  varying vec3 color; varying vec2 bladeUV;
+  void main(){
+   vec2 cell=instanceMatrix[3].xz;
+   vec2 t=fract(position.xz+instanceMatrix[1].xy);
+   vec2 point=cell+2.*t;
+   vec2 st=vec2(point.x,1216.-point.y)/1216.;
+   vec3 field=textureLod(dayMap,st,0.).rgb;
+   float green=field.g-max(field.r,field.b);
+   vec4 h=instanceMatrix[0];
+   float y=t.x+t.y<1.?h.x+dot(t,h.yz-h.xx):h.w+dot(1.-t,h.zy-h.ww);
+   vec3 root=(modelMatrix*vec4(point.x,y,point.y,1.)).xyz;
+   float dist=length(cameraPosition-root);
+   if(green<.039||dist>${reach}.){gl_Position=vec4(2.,2.,2.,1.);return;}
+   vec4 photo=textureLod(aerial,st,0.);
+   float lush=1.-smoothstep(.018,.114,max(photo.r,photo.b)-photo.g);
+   float size=(1.-smoothstep(${reach * 0.54},${reach}.,dist))*smoothstep(.039,.067,green)*mix(1.,lush,photo.a);
+   bladeUV=uv; float tip=uv.y;
+   float phase=dot(root.xz,vec2(.34,.23))-waveTime*1.52;
+   float lengthBlade=blade.x*size*(.91+.12*sin(root.x*3.+root.z*2.7));
+   vec2 axis=vec2(cos(blade.y),sin(blade.y));
+   root.xz+=position.y*blade.z*vec2(axis.y,-axis.x)*size;
+   root.xz+=tip*lengthBlade*(axis*.19+vec2(.21,.105)*sin(phase));
+   vec2 slope=(t.x+t.y<1.?h.yz-h.xx:h.ww-h.zy)*.5;
+   root.y+=dot(slope,position.y*blade.z*vec2(axis.y,-axis.x)*size)+tip*(lengthBlade+.005)-.005;
+   vec3 soil=daylight?field:textureLod(base,st,0.).rgb;
+   vec3 lift=daylight?photo.rgb:photo.rgb*vec3(.21,.30,.43)+vec3(.011,.026,.057);
+   vec3 tint=mix(soil,lift,.88*photo.a);
+   color=tint*blade.w*mix(vec3(.86,.95,.75),vec3(1.59,1.63,1.06),tip);
+   gl_Position=projectionMatrix*viewMatrix*vec4(root,1.);
+  }`,
+    fragmentShader: `
+   varying vec3 color; varying vec2 bladeUV;
+   uniform sampler2D turf;
+   void main(){
+     vec4 m=texture2D(turf,bladeUV);
+     if(m.a<.14)discard;
+     gl_FragColor=vec4(color*(.66+.62*m.r/m.a),smoothstep(.12,.79,m.a));
+   }
+  `,
+  });
+  shared ??= bladePatch();
+  const mesh = new T.InstancedMesh(shared, material, side * side);
+  mesh.position.copy(ground.position);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  mesh.count = 0;
+  entry.group.add(mesh);
+  entry.blades = mesh;
+  let previousX, previousZ;
+  const h = (x, z) => localHeight(grid, x, z);
+  const matrix = new T.Matrix4();
+  return (camera) => {
+    const x = camera.position.x - mesh.position.x,
+      z = camera.position.z - mesh.position.z;
+    if (
+      x < -reach ||
+      x > span + reach ||
+      z < -reach ||
+      z > span + reach ||
+      Math.abs(camera.position.y - h(x, z)) > reach + 3
+    ) {
+      mesh.visible = false;
+      return;
+    }
+    const cx = Math.floor(x / 2),
+      cz = Math.floor(z / 2);
+    if (cx !== previousX || cz !== previousZ) {
+      previousX = cx;
+      previousZ = cz;
+      let n = 0;
+      for (let i = cx - side / 2; i < cx + side / 2; i++)
+        for (let j = cz - side / 2; j < cz + side / 2; j++) {
+          if (i < 0 || j < 0 || i >= 608 || j >= 608) continue;
+          if ((i - cx) ** 2 + (j - cz) ** 2 > (reach / 2 + 2) ** 2) continue;
+          const u = i * 2,
+            v = j * 2;
+          const k =
+            Math.floor(((u + 1) * 768) / span) +
+            768 * Math.floor(((v + 1) * 768) / span);
+          if (!(mask[k >> 3] & (1 << (k & 7)))) continue;
+          matrix.elements[0] = h(u, v);
+          matrix.elements[1] = h(u + 2, v);
+          matrix.elements[2] = h(u, v + 2);
+          matrix.elements[3] = h(u + 2, v + 2);
+          matrix.elements[4] = ((i * 71 + j * 937) % 1021) / 1021;
+          matrix.elements[5] = ((i * 581 + j * 43) % 1031) / 1031;
+          matrix.setPosition(u, 0, v);
+          mesh.setMatrixAt(n++, matrix);
+        }
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    mesh.visible = mesh.count > 0;
+  };
+}

@@ -1,0 +1,47 @@
+# Street-level stop details
+
+The map uses 6,481 bus and tram stops matched between [HSL via Digitransit](https://www.digitransit.fi/en/developers/apis/1-routing-api/stops) and the [OpenStreetMap extract published by HSL](https://www.hsl.fi/hsl/avoin-data). Retrieved 13 December 2026. HSL stop and service metadata are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The derived spatial database in `public/stops.json` is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
+Run `uv run bake-stops.py` with Node 22.12+ and a Digitransit key set in the project's `.env.local`. The script downloads the HSL map extract into temporary storage. To reuse an extract, supply its .osm.pbf path as an argument. Run `node stops.test.js` to validate references, placements and batch capacity.
+
+The builder matches active stop codes and checks location proximity. Orientation follows nearby road or tram segments. Signs can move up to 3.5 m toward the pavement to clear the rendered carriageway. The builder omits uncertain or obstructed stops. Shelters require an explicit OSM shelter tag. Of 3,214 shelters, 45 use the nearest compatible mapped roof centre. The rest use estimated offsets along the platform with clearance checks against nearby roads and rails. Bench, bin and electronic display details follow mapped amenities. The shapes, proportions and materials are illustrative. Panels show up to seven line numbers from the data snapshot and do not display departure predictions.
+
+Rows contain projected x and z in metres, road bearing in radians measured from the x axis toward increasing z, flags, stop code, name, line numbers and optionally the shelter centre x and z. Flag values are 1 for tram, 2 for shelter, 4 for bench, 8 for electronic display and 16 for bin.
+
+## Stop displays and people
+
+The Rautatientori shelter uses [a Helsinki City Museum view of the side glass and mounts](https://www.finna.fi/Record/hkm.bb9759fe-417a-4668-a39d-0653e89b4dfb) and [a view of the bench and canopy](https://www.finna.fi/Record/hkm.26234f67-130b-4b9e-9cb3-e46566451bda) as visual references. Other shelters reuse the proportions. Seating, phone use and foot traffic are simulated. The seat height and leg lengths determine the hip and knee angles. Walkers make a detour around nearby shelter footprints.
+
+Run `npm run bake:boards` after rebuilding the stop and route data. The four nearest shelters within 62 m of the camera target share a single sheet of route panels. Each panel uses a representative route pattern with the same mode, line and stop name within 13 m of the stop position. The snapshot matched 3,030 shelters. The panel lists destinations and as many as eight subsequent stops on the first matched line. Different trips and diversions can have different stop sequences. These are illustrative displays without live departure times.
+
+The reverse face at 128 central shelters shows a shared [street map](public/stop-map.webp) with a red pin at each display location. It uses local OpenFreeMap tiles, © OpenStreetMap contributors, and tram and metro paths from the December 2026 HSL / Digitransit snapshot. The artwork and label selection are original. The actual posters at each stop were not surveyed. The display is for the simulation only.
+
+## Open roofs
+
+Run `uv run bake-canopies.py /path/to/hsl.osm.pbf` with the same HSL extract. The derived OSM database [canopies.json](public/canopies.json) is available under ODbL 1.0, © OpenStreetMap contributors. It stores projected bounding rectangles of mapped roof structures, carports and shelters by tile. A building may share a vector feature with many unrelated buildings. We match individual footprints to those rectangles with a 0.63 m tolerance. Low matches are rendered with a thin canopy and estimated columns. Some roofs may remain enclosed where geometry or coverage differs between the two data sources.
+
+## Tram boarding islands
+
+[islands.json](public/islands.json) contains 47 closed railway platform outlines tagged for trams from the HSL OpenStreetMap extract, © OpenStreetMap contributors, ODbL 1.0. Rebuild with `uv run bake-islands.py /path/to/hsl.osm.pbf`. The renderer divides each polygon into strips at most 2.5 m long along its principal direction and samples terrain along both edges. A test compares the resulting deck area with the source polygon and checks both Rautatientori shelters. The 18 cm rise, paving, granite kerbs and tactile bands are illustrative. Open lines and platforms without an explicit tram tag are excluded.
+
+## Rautatientori entrances K and L
+
+The centres and orientations in [subway-entry.js](subway-entry.js) follow nodes 315285956 and 189440704 and building ways 86361765 and 86361769 from the HSL OpenStreetMap extract, © OpenStreetMap contributors, ODbL 1.0. Ways 28684711, 1266803794, 18379178 and 1266803795 supplied the direction, type and lower endpoints of the stairs and escalators. The City of Helsinki orthophoto supplied roof context. [Kaupunkiliikenne’s photograph of the main entrance](https://kaupunkiliikenne.fi/metroasemat/rautatientorin-metroaseman-paasisaankaynnin-liukuportaat-uusitaan-loppuvuoden-aikana/) informed the station sign colours and metalwork. It shows a different entrance.
+
+The glazing, sign artwork, tread spacing and speed, passage interiors and underground elevations are illustrative. The landing geometry stops just beyond the stairs. This scene does not indicate current access or equipment status. The station flank walls use Helsinki 3D+ mesh alignment with inferred repeated bays and simulated hall lighting.
+
+### People using the escalators
+
+The commuters at K and L are simulated. No live passenger, occupancy or escalator operation data is used. Eighteen commuters share the existing crowd batches. They merge with other walkers on the plaza and follow fixed paths at the landings. The underground paths end behind the passage dividers. Nobody is routed along the fixed stairs at L yet.
+
+Both the vertex shader and pedestrian solver use a common tread phase. The centre of the shoe sole tracks a 38 cm step. A two-segment arm pose reaches for the inner handrail unless the same hand is holding a phone. The polished sides approximate blurred reflections using rider positions and coat colours. No additional scene render is required.
+
+`node station-flow.test.js` covers a full simulated cycle, including mixed pedestrian traffic, step phase, reach targets and unloading. The test checks the animation inputs. Small visual errors such as clothing intersections and foot slip while changing gait still require review in motion.
+
+### Close pedestrian materials
+
+The faces in `public/commuters.webp` are generated fictional portraits. The four fabric samples in `public/outerwear.webp` were generated for this scene. The two sheets together use 610,988 bytes. They load on demand and decode at 640 pixels wide on devices reporting at most four logical cores or at most 4 GB of memory. Either sheet can independently fall back to procedural shading.
+
+Each portrait has measured eye and mouth landmarks in `portrait.js`. The shader maps them onto an animated head and simulates blinking. Glasses and hair are geometry. Fabric follows the torso and sleeves in their rest coordinates. Detailed pedestrians share one indexed instanced draw with a limit of 64 people. Distant figures use simpler geometry.
+
+Run `npm run test:portraits` to capture matching daylight and night poses in Chrome. This review uses a tighter 13° lens and a fixed animation phase in the test browser. Run `node portrait-check.js fallback --fallback` to simulate both requests failing. Use `npm run test:crowd` for moving views through the normal camera. The compact test throttles the CPU on the host GPU, so it only approximates performance on a phone.

@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import * as T from "three";
+import { closeModel, dimensions } from "./vehicle-model.js";
+import { roofView } from "./cab-view.js";
+const [body, glass] = closeModel("train");
+const count = body.attributes.position.count / 3;
+assert.ok(count < 55000);
+const material = new T.MeshBasicMaterial({ side: T.DoubleSide });
+const interior = new T.Mesh(body, material),
+  panes = new T.Mesh(glass, material);
+for (const g of [body, glass]) {
+  for (const a of Object.values(g.attributes))
+    assert.ok(a.array.every(Number.isFinite));
+  g.computeBoundingBox();
+  assert.ok(g.boundingBox.max.x < 1.69 && g.boundingBox.min.x > -1.69);
+}
+const { position, coat } = glass.attributes;
+assert.equal(position.count, 44 * 6);
+for (let i = 0; i < position.count; i += 6) {
+  assert.equal(coat.getW(i), 13);
+  const right = Math.sign(position.getX(i));
+  const z = (position.getZ(i) + position.getZ(i + 2)) / 2;
+  const ray = new T.Raycaster(
+    new T.Vector3(right * 1.41, 2.25, z),
+    new T.Vector3(right, 0, 0),
+    0,
+    0.29,
+  );
+  assert.ok(ray.intersectObject(panes).length);
+  // A full side pane may have an intermediate mullion at its centre.
+  if (ray.intersectObject(interior).length) ray.ray.origin.z += 0.21;
+  assert.ok(ray.intersectObject(panes).length);
+  assert.equal(ray.intersectObject(interior).length, 0, "blocked pane at " + z);
+}
+const aisle = new T.Raycaster(
+  new T.Vector3(0.214, 1.81, 33),
+  new T.Vector3(0, 0, -1),
+  0,
+  66,
+);
+assert.equal(aisle.intersectObject(interior).length, 0, "blocked gangway");
+for (const portrait of [false, true])
+  for (const view of ["seat", "window"]) {
+    const v = roofView(
+      { angle: 0, x: 0, z: 0 },
+      dimensions("train")[0],
+      () => 0,
+      portrait,
+      view,
+    );
+    const eye = new T.Vector3().setFromSphericalCoords(
+      v.distance,
+      Math.PI / 2 - v.pitch,
+      v.yaw,
+    );
+    eye.y -= 0.025;
+    const camera = new T.PerspectiveCamera(
+      portrait ? 86 : 74,
+      portrait ? 390 / 844 : 14 / 9,
+      0.169,
+      250,
+    );
+    camera.position.copy(eye);
+    camera.lookAt(v.aim.x, v.aim.y - 0.025, v.aim.z);
+    camera.updateMatrixWorld();
+    if (view === "seat") {
+      const screen = [];
+      for (let i = 0; i < body.attributes.position.count; i++) {
+        if (body.attributes.coat.getW(i) !== 43) continue;
+        const pt = new T.Vector3().fromBufferAttribute(
+          body.attributes.position,
+          i,
+        );
+        if (pt.z < eye.z && pt.z > eye.z - 10) screen.push(pt.project(camera));
+      }
+      assert.ok(screen.length >= 6);
+      for (const pt of screen)
+        assert.ok(
+          Math.abs(pt.x) < 0.98 && Math.abs(pt.y) < 1,
+          JSON.stringify(pt),
+        );
+    }
+    const ray = new T.Raycaster();
+    for (let i = -5; i <= 5; i++)
+      for (let j = -4; j <= 4; j++) {
+        ray.setFromCamera(new T.Vector2(i / 5, j / 4), camera);
+        const closest = ray.intersectObject(interior)[0];
+        if (closest)
+          assert.ok(
+            closest.point.applyMatrix4(camera.matrixWorldInverse).z < -0.17,
+            view + " clips interior",
+          );
+      }
+    ray.setFromCamera(new T.Vector2(0, 0), camera);
+    if (view === "window") {
+      assert.ok(ray.intersectObject(panes)[0].distance < 1);
+      assert.ok((ray.intersectObject(interior)[0]?.distance ?? Infinity) > 1.5);
+    }
+  }
+console.log(
+  "Verified 44 glass openings, aisle and camera clearance,",
+  count,
+  "opaque triangles",
+);
+// The bottom of a hair mesh must stay open in front of the passenger's
+// face. Trace the aisle camera to both eye markers, ignoring fallback ink.
+const origin = new T.Vector3(0.23, 2.126, -3.67);
+const attr = body.attributes;
+let eyes = 0;
+for (let i = 0; i < attr.position.count; i++) {
+  if (
+    attr.coat.getW(i) !== 23 ||
+    attr.uv.getX(i) !== 140 ||
+    attr.position.getY(i) < 2.08
+  )
+    continue;
+  const target = new T.Vector3().fromBufferAttribute(attr.position, i);
+  const ray = new T.Raycaster(origin, target.sub(origin).normalize());
+  const hit = ray
+    .intersectObject(interior)
+    .find((h) => attr.coat.getW(h.face.a) !== 23);
+  assert.equal(Math.floor(attr.coat.getW(hit.face.a)), 22);
+  eyes++;
+}
+assert.equal(eyes, 12);
+import { detailedTrains } from "./carriage.js";
+const trains = [0, -5, 9, 13, 39].map((x) => ({
+  x,
+  z: 0,
+  angle: 0,
+  mode: "train",
+}));
+assert.deepEqual(detailedTrains(trains, trains[0], 0, 0, 6, true), [
+  trains[0],
+  trains[2],
+]);
+assert.deepEqual(detailedTrains(trains, trains[0], 0, 0, 6, false), [
+  trains[0],
+  trains[1],
+]);
+assert.deepEqual(
+  detailedTrains(trains, null, 0, 46, 16, false),
+  trains.slice(0, 2),
+);
+assert.deepEqual(detailedTrains(trains, null, 0, 0, 95, false), []);
+assert.deepEqual(detailedTrains(trains, trains[2], 0, 0, 95, false), [
+  trains[2],
+]);
+
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { layoutCarriage } from "./carriage-atlas.js";
+import { decodeCarriageLight } from "./carriage-light.js";
+import { nearestRailStop } from "./cab-display.js";
+const mapped = closeModel("train")[0];
+const charts = [];
+const layout = layoutCarriage(mapped, (chart) => charts.push(chart));
+const raw = gunzipSync(readFileSync("public/carriage-light.bin"));
+const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+const map = decodeCarriageLight(buf, layout);
+assert.throws(() =>
+  decodeCarriageLight(buf, { ...layout, signature: layout.signature ^ 1 }),
+);
+assert.throws(() => decodeCarriageLight(buf.slice(0, -1), layout));
+assert.equal(map.generateMipmaps, false);
+assert.equal(map.format, T.RGFormat);
+const occupied = new Uint8Array(layout.width * layout.height);
+let covered = 0,
+  distinct = 0;
+for (const { x, y, w, h, i } of charts) {
+  for (let dy = 0; dy < h; dy++)
+    for (let dx = 0; dx < w; dx++) {
+      const k = x + dx + (y + dy) * layout.width;
+      assert.equal(occupied[k], 0);
+      occupied[k] = 1;
+      const a = map.image.data[2 * k],
+        b = map.image.data[2 * k + 1];
+      if (Math.abs(a - b) > 26) distinct++;
+      assert.ok(a > 0 && b > 0);
+      covered++;
+    }
+  const { uv } = mapped.attributes;
+  for (let j = i; j < i + 6; j++) {
+    const u = uv.getX(j) * layout.width - 0.5,
+      v = uv.getY(j) * layout.height - 0.5;
+    assert.ok(
+      u >= x - 0.001 &&
+        u <= x + w - 1 + 0.001 &&
+        v >= y - 0.001 &&
+        v <= y + h - 1 + 0.001,
+    );
+  }
+}
+console.log(
+  "Lightmap",
+  charts.length,
+  "charts",
+  covered,
+  "texels",
+  distinct,
+  "distinct light samples",
+);
+assert.ok(covered > 0.94 * occupied.length && distinct > covered * 0.15);
+for (const line of ["I", "P"]) {
+  const { stops } = JSON.parse(
+    readFileSync("public/routes/train" + line + ".json"),
+  )[0];
+  const path = { id: "test", stops };
+  const first = stops.findIndex((s) => s[2] === "Pasila"),
+    last = stops.findLastIndex((s) => s[2] === "Pasila");
+  const sample = {
+    x: stops[first][0],
+    z: stops[first][1],
+    id: path.id,
+    to: "Lentoasema",
+  };
+  assert.equal(nearestRailStop(sample, path), first);
+  assert.equal(nearestRailStop({ ...sample, to: "Helsinki" }, path), last);
+  assert.equal(nearestRailStop(sample, null), -1);
+}

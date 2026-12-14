@@ -1,0 +1,82 @@
+import * as T from "three";
+import { daylight } from "./lighting.js";
+import { atmosphereGLSL } from "./look.js";
+
+// The mirror views the scene from *below* the sea. Only slopes facing
+// that camera are banks. Drawing a double-sided heightfield would occlude
+// the entire reflection. Never bind a main-pass water sampler here.
+const bank = new T.ShaderMaterial({
+  uniforms: { daylight },
+  vertexShader: `
+    varying vec3 eye;
+    varying float altitude;
+    void main(){
+      vec4 world=modelMatrix*vec4(position,1.);
+      altitude=world.y;
+      eye=cameraPosition-world.xyz;
+      gl_Position=projectionMatrix*viewMatrix*world;
+    }`,
+  fragmentShader: `
+    uniform bool daylight;
+    varying vec3 eye;
+    varying float altitude;
+    ${atmosphereGLSL}
+    void main(){
+      if(altitude<.06)discard;
+      vec3 rock=daylight?vec3(.385,.371,.342):vec3(.085,.096,.134);
+      vec3 grass=daylight?vec3(.238,.303,.197):vec3(.046,.074,.102);
+      gl_FragColor=vec4(airlight(eye,mix(rock,grass,smoothstep(.35,2.4,altitude))),1.);
+    }`,
+});
+
+export function reflectBank(group, ground, grid) {
+  if (!grid.some((h) => h > 0.06)) return;
+  const mesh = new T.Mesh(ground.geometry, bank);
+  mesh.position.copy(ground.position);
+  mesh.layers.set(2);
+  group.add(mesh);
+  return mesh;
+}
+
+// Share the main view's transforms, including local elevation. The water
+// capture needs silhouettes, not the full leaf, bark and shadow shaders.
+const card = new T.PlaneGeometry(2, 2);
+const grove = new T.ShaderMaterial({
+  uniforms: { daylight },
+  vertexShader: `
+    uniform bool daylight;
+    varying vec2 crown;
+    varying vec3 leaf;
+    ${atmosphereGLSL}
+    void main(){
+      vec3 origin=(modelMatrix*instanceMatrix)[3].xyz;
+      vec3 eye=cameraPosition-origin;
+      vec4 v=viewMatrix*vec4(origin,1.);
+      float radius=length(instanceMatrix[0].xz);
+      v.xy+=position.xy*vec2(radius,instanceMatrix[1].y)*1.13;
+      crown=position.xy;
+      vec3 tint=daylight?fract(instanceColor)*.86:vec3(.05,.095,.126);
+      leaf=airlight(eye,tint);
+      gl_Position=projectionMatrix*v;
+    }`,
+  fragmentShader: `
+    varying vec2 crown;
+    varying vec3 leaf;
+    void main(){
+      if(dot(crown,crown)>1. && (crown.y>0.||abs(crown.x)>.06))discard;
+      gl_FragColor=vec4(leaf*(.84+.16*crown.y),1.);
+    }`,
+});
+
+export function reflectGrove(lod, source) {
+  const mesh = new T.InstancedMesh(card, grove, 0);
+  mesh.count = source.count;
+  mesh.instanceMatrix = source.instanceMatrix;
+  mesh.instanceColor = source.instanceColor;
+  mesh.layers.set(2);
+  // Match the tile-level culling of the visible grove without touching the
+  // main camera's choice of LOD when the mirror pass traverses the scene.
+  mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 40, 0), 880);
+  lod.add(mesh);
+  return mesh;
+}

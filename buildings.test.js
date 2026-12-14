@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { extrude, cells } from "./buildings.js";
+import { clearView } from "./camera.js";
+function box(x, height, min = 0) {
+  return {
+    extent: 1216,
+    properties: { render_height: height, render_min_height: min },
+    loadGeometry: () => [
+      [
+        [x, 20],
+        [x + 10, 20],
+        [x + 10, 30],
+        [x, 30],
+        [x, 20],
+      ].map(([x, y]) => ({ x, y })),
+    ],
+  };
+}
+const build = (...parts) =>
+  extrude({ length: parts.length, feature: (i) => parts[i] }, "test");
+const { xyz, normals, heights, horizon } = build(box(10, 9), box(20, 15));
+assert.equal(heights[12 * cells + 7], 9);
+assert.equal(heights[12 * cells + 12], 15);
+assert.ok(horizon.some((h) => h > 0));
+let spans = 0;
+for (let i = 0; i < xyz.length; i += 9) {
+  if (normals[i + 1]) {
+    const cross =
+      (xyz[i + 5] - xyz[i + 2]) * (xyz[i + 6] - xyz[i]) -
+      (xyz[i + 3] - xyz[i]) * (xyz[i + 8] - xyz[i + 2]);
+    assert.ok(cross > 0);
+  }
+  if ([0, 3, 6].every((j) => xyz[i + j] === 20)) {
+    spans++;
+    assert.ok([1, 4, 7].every((j) => xyz[i + j] >= 9));
+  }
+}
+assert.equal(spans, 2);
+assert.ok(build(box(10, 12, 4)).normals.includes(-127));
+const obstacle = (x, z) => (z >= 12 && z <= 22 ? 25 : 0);
+const initial = { angle: 0.45, lift: 0 };
+const up = clearView(0, 0, 0, 0.45, 53, true, obstacle, initial, 0.016);
+assert.ok(Math.tan(up.angle) * 12 > 25);
+const down = clearView(0, 0, 0, 0.45, 53, true, () => 0, up, 0.016);
+assert.ok(down.angle < up.angle && down.angle > 0.45);
+const inside = clearView(0, 0, 0, 0.45, 30, false, () => 40, initial, 0.016);
+assert.ok(inside.range * Math.sin(inside.angle) >= 44.99);
+const shelter = extrude(
+  { length: 1, feature: () => box(10, 4) },
+  "test",
+  null,
+  null,
+  [[10.1, 20, 20, 30]],
+);
+assert.ok(shelter.normals.includes(-127));
+assert.ok(shelter.uv.every((v, i) => i % 2 === 0 || v === -1));
+assert.ok(shelter.xyz.length > build(box(10, 4)).xyz.length);
+const chase = { angle: 0.19, lift: 0 };
+const slope = clearView(
+  0,
+  0,
+  0,
+  0.19,
+  36,
+  true,
+  () => 0,
+  chase,
+  0.016,
+  (_, z) => z * 0.05,
+);
+assert.ok(
+  Math.abs(slope.angle - 0.19) < 1e-5,
+  "a 5% uphill road should not force an overhead view",
+);
+const hill = clearView(
+  0,
+  0,
+  0,
+  0.19,
+  36,
+  true,
+  () => 0,
+  chase,
+  0.016,
+  (_, z) => z * 0.4,
+);
+assert.ok(
+  hill.range * Math.sin(hill.angle) >
+    hill.range * Math.cos(hill.angle) * 0.4 + 1.39,
+);

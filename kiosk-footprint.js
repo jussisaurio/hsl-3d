@@ -1,0 +1,28 @@
+// The municipal mesh wraps the entire open canopy with four solid
+// photo walls. Collapse just its own triangles in place, keeping vertex
+// ranges stable for streamed replacement and native wall textures.
+export function clearCanopy(data) {
+  let n = 0;
+  for (let i = 0; i < data.length; i += 15) {
+    let match = true;
+    for (let j = i; j < i + 15; j += 5) {
+      const x = data[j] - 219.56,
+        z = data[j + 2] - 399.54;
+      const a = x * 0.99832 - z * 0.05784,
+        b = x * 0.05784 + z * 0.99832;
+      if (
+        Math.abs(Math.abs(a) - 3.98) > 0.05 ||
+        Math.abs(Math.abs(b) - 3.99) > 0.05 ||
+        data[j + 1] > 6.02
+      ) {
+        match = false;
+        break;
+      }
+    }
+    if (!match) continue;
+    n++;
+    for (let j = 0; j < 3; j++)
+      data[i + 5 + j] = data[i + 10 + j] = data[i + j];
+  }
+  return n;
+}

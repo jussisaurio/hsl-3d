@@ -1,0 +1,117 @@
+import outlines from "./central-platforms.json" with { type: "json" };
+import { section } from "./platform-profile.js";
+// Bake walking corridors in tile-local metres. Never generate routes from the
+// live feed. Endpoints stop short of carriageway crossings and building walls.
+export function footways(layer, key, heights) {
+  const lanes = [];
+  function route(x, z, u, v, density = 1, raise = 0, forced = false) {
+    const length = Math.hypot(u - x, v - z);
+    if (length < 11 || Math.min(x, z, u, v) < 0 || Math.max(x, z, u, v) > 1216)
+      return;
+    if (!forced) {
+      // The elevated islands have their own surveyed walking lanes below.
+      if (key === "9327-4741" && Math.min(x, u) < 190 && Math.max(z, v) > 1040)
+        return;
+      if (key === "9327-4742" && Math.min(x, u) < 185 && Math.min(z, v) < 330)
+        return;
+      if (
+        key === "9327-4742" &&
+        ((x > 715 - 55 && x < 805 && z > 396 && z < 552) ||
+          (x > 62 && x < 202 && z < 420))
+      )
+        return;
+      for (let k = 2; k < length - 1; k += 3) {
+        const a = x + ((u - x) * k) / length,
+          b = z + ((v - z) * k) / length;
+        if (heights?.[Math.floor(b / 2) * 608 + Math.floor(a / 2)]) return;
+      }
+    }
+    lanes.push(x, z, u, v, density, raise);
+  }
+  for (let i = 0; i < layer?.length; i++) {
+    const f = layer.feature(i),
+      p = f.properties;
+    if (
+      f.type !== 2 ||
+      p.class !== "path" ||
+      p.brunnel ||
+      !["pedestrian", "footway", "platform"].includes(p.subclass)
+    )
+      continue;
+    const scale = 1216 / f.extent;
+    for (const ring of f.loadGeometry()) {
+      let start = 0;
+      for (let j = 1; j < ring.length; j++) {
+        const a = ring[start],
+          b = ring[j],
+          c = ring[j + 1];
+        if (c && Math.hypot(b.x - a.x, b.y - a.y) * scale < 75) {
+          const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+          if (Math.abs(cross) * scale < 0.62 * Math.hypot(c.x - a.x, c.y - a.y))
+            continue;
+        }
+        route(
+          a.x * scale,
+          a.y * scale,
+          b.x * scale,
+          b.y * scale,
+          p.subclass === "footway" ? 0.59 : 1.55,
+        );
+        start = j;
+      }
+    }
+  }
+  if (key === "9327-4742") {
+    const walk = (x, z, u, v, density = 3, raise = 0) =>
+      route(x, z, u, v, density, raise, true);
+    walk(83, 411, 194, 405, 5);
+    walk(91, 407, 137, 402, 4);
+    walk(151, 404, 194, 400, 4);
+    walk(139, 399, 192, 405, 3);
+    walk(146, 399, 95, 411, 3);
+    walk(201, 381, 202, 405);
+    walk(201, 386, 195, 302);
+    walk(259, 390, 290, 400);
+    walk(264, 366, 306, 380);
+    walk(681, 555, 789, 554, 2.8, 0.19);
+    walk(679, 516, 782, 509, 2.4, 0.19);
+    walk(768, 507, 732, 557, 1.8, 0.19);
+    walk(687, 559, 719, 503, 2.6, 0.19);
+  }
+  if (key === "9327-4741" || key === "9327-4742") {
+    const north = key === "9327-4741";
+    for (const points of Object.values(outlines)) {
+      const zs = points.map((p) => p[1]);
+      const low = north ? Math.min(...zs) + 8 : 3;
+      const high = north ? -3 : Math.max(...zs) - 8;
+      const centre = (z) => {
+        const bounds = section(points, z);
+        return bounds && bounds[1] - bounds[0] > 2.5
+          ? (bounds[0] + bounds[1]) / 2
+          : null;
+      };
+      const offset = north ? 1216 : 0;
+      for (let z = low; z < high; z += 32) {
+        const end = Math.min(z + 32, high);
+        const x = centre(z),
+          u = centre(end);
+        if (x === null || u === null || Math.abs(x - u) > 10) continue;
+        const safe = [0.25, 0.5, 0.75].every((t) => {
+          const m = centre(z + (end - z) * t);
+          return m !== null && Math.abs(m - x - (u - x) * t) < 0.45;
+        });
+        if (safe)
+          route(
+            x,
+            z + offset,
+            u,
+            end + offset,
+            north ? 0.47 : 0.94,
+            0.55,
+            true,
+          );
+      }
+    }
+  }
+  return new Float32Array(lanes);
+}

@@ -1,0 +1,1609 @@
+import { warmPhotos } from "./pages-client.js";
+import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
+import { streetFocus } from "./visibility.js";
+import { compactDevice } from "./device.js";
+import { pacing, flightClock } from "./pacing.js";
+import { installAmbience } from "./ambience.js";
+import { updateGlazing } from "./glazing.js";
+import { memorial } from "./keisarinnankivi.js";
+import { market } from "./market.js";
+import { cabView, deckView, roofView } from "./cab-view.js";
+import { updateVehicleEnvironment } from "./vehicle-reflections.js";
+import { installRoute } from "./route-line.js";
+import { primeHiddenMesh } from "./prime-mesh.js";
+import { signals } from "./signals.js";
+import { roadTraffic } from "./traffic.js";
+import { updateReflection } from "./reflection.js";
+import { harbor } from "./harbor.js";
+import { renderCity } from "./optics.js";
+import { installCrowd, updateCrowd } from "./crowd.js";
+import { installStops, updateStops, primeStops } from "./stops.js";
+import { updateSun } from "./sunlight.js";
+import { flyover } from "./flyover.js";
+import { installLook, updateWakes, waveTime } from "./look.js";
+import { loadTerrain, heightAt } from "./terrain.js";
+import {
+  chaseBearing,
+  sideAim,
+  hiddenByBuilding,
+  landmarkAim,
+  orbitPitch,
+  clearView,
+  slideEye,
+  groundOffset,
+  trackpadZoom,
+  wheelInput,
+  twoFingerMotion,
+} from "./camera.js";
+import { fleet, dimensions, skyline } from "./vehicles.js";
+import * as T from "three";
+import {
+  createElement,
+  BusFront,
+  TrainFront,
+  TramFront,
+  TrainFrontTunnel,
+  Ship,
+  Search,
+  Plane,
+  Pause,
+  Sun,
+  Moon,
+  Plus,
+  Minus,
+  LocateFixed,
+  X,
+  CircleHelp,
+  RotateCcw,
+  RotateCw,
+  Map as MapIcon,
+} from "lucide";
+import { streetLights, updateStreet } from "./streets.js";
+import { landmarks } from "./landmarks.js";
+import { route, trace } from "./path.js";
+import {
+  build,
+  atCentralStation,
+  signalPoles,
+  project,
+  limits,
+  detail,
+  roofAt,
+  freeCameraGround,
+  entranceFloor,
+  nearbyObstacles,
+  setDaylight,
+} from "./world.js";
+import { connect, read, modes } from "./feed.js";
+const $ = (q) => document.querySelector(q);
+const colors = {
+  bus: "#39adff",
+  tram: "#23ed9a",
+  train: "#ca90ff",
+  metro: "#ff8849",
+  ferry: "#5de5f5",
+};
+const names = {
+  bus: "Bus",
+  tram: "Tram",
+  train: "Train",
+  metro: "Metro",
+  ferry: "Ferry",
+};
+const icons = [BusFront, TramFront, TrainFront, TrainFrontTunnel, Ship];
+for (const [id, icon] of Object.entries({
+  search: Search,
+  plus: Plus,
+  minus: Minus,
+  home: LocateFixed,
+  close: X,
+  help: CircleHelp,
+  region: MapIcon,
+  left: RotateCcw,
+  right: RotateCw,
+}))
+  $("#" + id).append(createElement(icon));
+const renderer = new T.WebGLRenderer({
+  canvas: $("#city"),
+  antialias: true,
+  powerPreference: "high-performance",
+});
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(45, 1, 1, 90000);
+scene.background = new T.Color("#314b70");
+
+streetLights(scene);
+const drawRoute = installRoute(scene);
+installStops(scene);
+installCrowd(scene);
+const updateTraffic = roadTraffic(scene, skyline);
+const updateSignals = signals(scene, heightAt);
+build(scene, renderer);
+const updateAmbience = installAmbience();
+installLook(scene);
+const switchLight = $("#lighting");
+let bazaar;
+function lighting(day) {
+  if (bazaar) bazaar.visible = day;
+  setDaylight(day);
+  document.body.classList.toggle("day", day);
+  const label = document.createElement("span");
+  label.textContent = day ? "Night" : "Day";
+  switchLight.replaceChildren(createElement(day ? Moon : Sun), label);
+  switchLight.title = day ? "Switch to night" : "Switch to daylight";
+  switchLight.setAttribute("aria-label", switchLight.title);
+}
+let savedDay = false;
+try {
+  savedDay = localStorage.getItem("hsl3d-light") === "day";
+} catch {}
+const query = new URLSearchParams(location.search);
+let monitor;
+if(query.has("perf"))
+  import("./frame-monitor.js").then(({frameMonitor})=>{ monitor=frameMonitor(renderer); });
+const tourLight = query.get("flyover");
+const crossing = query.get("crossing");
+function harborViews() {
+  const fit = Math.max(1, (1.47 * innerHeight) / innerWidth);
+  return [
+    ["palace", "Eteläranta 10 · Palace", 743, 1003, 76 * fit, 1.63, 0.118, 14],
+    [
+      "market",
+      "Kauppatori · Market",
+      824,
+      752,
+      105 * Math.sqrt(fit),
+      0.28,
+      0.72,
+      1.3,
+    ],
+    [
+      "obelisk",
+      "Kauppatori · Keisarinnankivi",
+      856.37,
+      739.4,
+      22,
+      0.28,
+      0.108,
+      5.9,
+    ],
+    [
+      "frontage",
+      "Kauppatori · Pohjoisesplanadi 7",
+      854,
+      696,
+      35 * Math.sqrt(fit),
+      -0.324,
+      0.116,
+      11,
+    ],
+    ["knits", "Kauppatori · Textiles", 875.5, 744.0, 4.65, -0.62, 0.371, 1.306],
+    ["fruit", "Kauppatori · Stalls", 804, 751.6, 7.8, -1.72, 0.23, 1.4],
+    ["aisle", "Kauppatori · Aisle", 800, 750, 17, -1.525, 0.12, 1.75],
+    ["waterline", "South Harbour · Waterline", 745, 927, 256, 1.074, 0.036, 10],
+    ["windows", "Eteläranta 10 · Windows", 743, 1003, 19, 1.08, 0.54, 14],
+    [
+      "quay",
+      "Eteläranta 10 · Quay",
+      743,
+      1003,
+      105 * Math.sqrt(fit),
+      2.24,
+      0.15,
+      12,
+    ],
+  ];
+}
+const harborLight = query.get("harbor");
+const harborTour = harborLight === "day" || harborLight === "night";
+const districtLight = query.get("district");
+const districtTour = districtLight === "night" || districtLight === "day";
+const streetLight = harborTour ? harborLight : districtTour ? districtLight : query.get("esplanadi");
+const districtViews = [
+  ["north-wing","Rautatientori · North wing",190.71,287.6,20,1.54,.128,9.3],
+  ["ruusulankatu","Töölö · Ruusulankatu",-795.02,-835.05,15,2.64,.134,9.37],
+  ["taivallahti","Töölö · Taivallahti",-1128.59,-139.66,25,-1.15,.095,11.27],
+  ["leppasuo","Leppäsuo · Street",-808.99,604.19,20,.61,.11,10.36],
+  ["jatkasaari","Jätkäsaari · Kanariankatu",-1563.18,2187.93,29,3.38,.13,11.4],
+  ["toolo","Töölö · Naistenklinikka",-1497.13,-1693.19,16,-.88,.135,9.8],
+  ["rooftops","Kaartinkaupunki · Rooftops",542,892,234,-1.08,.296,14],
+  ["solar","Kaartinkaupunki · Solar roofs",453,899,76,-.88,.81,26],
+  ["arrivals","Länsiterminaali 2 · Entrance",-1317.5,2677.8,37,2.43,.064,7.3],
+  ["lounge","Länsiterminaali 2 · Departures",-1366,2770,95,-.22,.14,16],
+  ["terminal","Länsiterminaali 2",-1357,2730,219,.93,.32,13],
+  ["port","Länsisatama",-1337,2707,580,.65,.56,10],
+  ["beacon","Suomenlinnan kirkko · Tower",2622.58,2941.96,56,-2.14,.68,31],
+  ["church","Suomenlinnan kirkko",2622.58,2941.96,103,.08,.29,19],
+  ["gate","Suomenlinna · Rantakasarmi",2558.06,2825.84,34,3.054,.084,3.6],
+  ["berth","Suomenlinna · Ferry berth",2503,2785,62,-2.62,.17,4],
+  ["landing","Suomenlinna · Päälaituri",2490,2785,196,-2.47,.19,11],
+  ["span","Pikku Mustasaaren silta",2384.245,2793.895,52,-.72,.22,2.8],
+  ["coast","Helsinki · Gulf of Finland",1710,1640,2180,-2.62,.29,8],
+  ["islands","Suomenlinna",2270,2915,274,-1.7,.34,9],
+  ["evening","Jätkäsaari · Upper floors",-1372,2224,165,-2.62,.32,23],
+];
+const streetTour = streetLight === "night" || streetLight === "day";
+const stationLight = streetTour ? streetLight : query.get("station");
+const streetViews = [
+  ["west", "Esplanadi · West", 351, 723, 19, -0.06, 0.12, 11],
+  ["south", "Esplanadi · South", 449, 801, 18, 3.2, 0.12, 10],
+  ["north", "Esplanadi · North", 423, 719, 18, 0.05, 0.13, 9],
+  ["east", "Esplanadi · East", 525, 717, 21, 0.06, 0.12, 9],
+  ["oblique", "Esplanadi · Oblique", 419, 720, 19, 0.89, 0.12, 8],
+  ["park", "Esplanadi · Park", 461, 739, 14, 0.18, 0.21, 9],
+  ["bookhouse", "Kirjatalo · Esplanadi", 255, 726.27, 31, .49, .134, 13],
+  ["kirjatalo", "Akateeminen Kirjakauppa · Pohjoisesplanadi 39", 262.8, 725.85, 13, 0.21, 0.13, 2.26],
+  ["books", "Kirjatalo · Display window", 246.8, 726.64, 5.3, -0.57, 0.33, 1.65],
+  ["arcade", "Kirjatalo · Entrance", 261.1, 725.93, 6.7, -0.4, 0.24, 1.65],
+];
+const replayCrossing = crossing === "day" || crossing === "night";
+const ride = replayCrossing ? null : query.get("ride");
+const rideId = ride === "bus" ? "6-1082" : ride === "tram" ? "40-633" : ride === "train" ? "90-1020" : null;
+const coachRide = !!rideId && ride !== "train";
+const trainRide = ride === "train" ? query.get("view") : null;
+const startSeat = !!rideId && query.get("view") === "seat";
+const startDriver = startSeat || trainRide==="window" || (coachRide && query.get("view") === "driver");
+let seatRide = false;
+const frontRide = coachRide && query.get("view") === "front";
+let driverRide = false;
+const frontAngle = 2.99;
+let startRide = replayCrossing || !!rideId;
+const startTour = !startRide && (tourLight === "day" || tourLight === "night");
+lighting(
+  rideId
+    ? query.get("light") !== "night"
+    : replayCrossing
+      ? crossing === "day"
+      : startTour
+        ? tourLight === "day"
+        : stationLight === "night"
+          ? false
+          : stationLight === "day" || savedDay,
+);
+switchLight.onclick = () => {
+  const day = !document.body.classList.contains("day");
+  lighting(day);
+  try {
+    localStorage.setItem("hsl3d-light", day ? "day" : "night");
+  } catch {}
+};
+connect(replayCrossing, rideId).catch(console.error);
+const canvas = $("#overlay"),
+  ctx = canvas.getContext("2d");
+const budget = pacing(compactDevice());
+const flightStep = flightClock();
+let quality = budget.ceiling;
+let w,
+  h,
+  pixel,
+  dist,
+  targetDist,
+  el,
+  yaw,
+  x,
+  z,
+  filter = "",
+  selected,
+  follow = false,
+  vehicles = [],
+  pins = [],
+  online = false,
+  stamp = 0,
+  vehicleTick = -1;
+const regionalStart = 3900;
+let regional = false,
+  overview,
+  overviewLoading = false;
+function prepareOverview() {
+  if (overviewLoading) return;
+  overviewLoading = true;
+  import("./overview.js")
+    .then((m) => m.createOverview($("#atlas")))
+    .then((fn) => {
+      overview = fn;
+      if (dist < regionalStart && !navigating())
+        overview(x, z, regionalStart, yaw, w, h);
+    })
+    .catch(error => {
+      console.warn("Regional map unavailable", error);
+    });
+}
+// At an idle city overview, prepare the stop buffers and first regional view
+// before the gesture crosses the boundary and reveals the map.
+let stopsPrimed = false, regionPrimed = false;
+// The first terrain pass misses meshes installed later by workers. Link
+// their hidden street materials one at a time while the overview is idle.
+let materialsPrimed = false;
+function primeStreetMaterials() {
+  materialsPrimed = true;
+  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  const pending = new Map();
+  scene.traverse(object => {
+    const m = object.material;
+    if (object.isMesh && !object.children.length && m?.isMaterial &&
+        !renderer.properties.has(m)) pending.set(m, object);
+  });
+  function next(deadline) {
+    if (document.hidden || navigating() || regional || flight !== null || follow) return;
+    if (deadline.timeRemaining() > 2) {
+      const [m, object] = pending.entries().next().value;
+      pending.delete(m);
+      if (object.parent && scene.getObjectById(object.id) === object &&
+          object.material === m && !renderer.properties.has(m))
+        renderer.compileAsync(object, camera, scene).catch(() => {});
+    }
+    if (pending.size) requestIdleCallback(next);
+  }
+  if (pending.size) requestIdleCallback(next);
+}
+function warmNavigation() {
+  if (document.hidden || navigating() || flight !== null || follow) return;
+  if (!materialsPrimed && dist >= 540 && dist < 1600) primeStreetMaterials();
+  if (!stopsPrimed && dist >= 540 && dist < 1600) {
+    stopsPrimed = primeStops(renderer, scene, camera, x, z, dist);
+    if (stopsPrimed && signalPoles && Math.hypot(x - 195, z - 413) < 850) {
+      const signalsMesh = updateSignals(x, z, dist, signalPoles, true);
+      primeHiddenMesh(renderer, scene, camera, signalsMesh);
+    }
+    return;
+  }
+  if (!regionPrimed && !overviewLoading && dist > 1000 && !navigator.connection?.saveData) {
+    regionPrimed = true;
+    prepareOverview();
+  }
+}
+function pitch(distance = dist) {
+  const t = clamp((distance - 2300) / (regionalStart - 2300), 0, 1);
+  return el + (Math.PI / 2 - 0.000001 - el) * t * t * (3 - 2 * t);
+}
+function focus(v) {
+  if (v.mode === "metro") {
+    targetDist = 720;
+    el = 1.5707;
+    return;
+  }
+  const fit = (dimensions(v.mode)[0] * h) / (0.69 * w);
+  targetDist = Math.max(v.mode === "bus" ? 53 : 125, fit);
+  el = 0.64;
+  yaw = -2.24 - (v.angle * Math.PI) / 180;
+}
+const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
+let freeEye = false;
+let subject = null,
+  aimHeight = 0;
+function home() {
+  freeEye = false;
+  subject = null;
+  x = 185;
+  z = 515;
+  targetDist = dist = 1370;
+  el = 0.55;
+  yaw = -2.38;
+  follow = false;
+}
+home();
+const tour = $("#flyover");
+
+let flight = null,
+  paused = null;
+function tourState(enabled) {
+  if (enabled) subject = null;
+  flight = enabled ? (paused ?? 0) : null;
+  tour.setAttribute("aria-pressed", String(enabled));
+  tour.title = enabled ? "Pause flyover" : "Fly over Helsinki";
+  tour.setAttribute("aria-label", tour.title);
+  const label = document.createElement("span");
+  label.textContent = enabled
+    ? "Pause"
+    : paused !== null
+      ? "Resume"
+      : "Flyover";
+  tour.replaceChildren(createElement(enabled ? Pause : Plane), label);
+}
+tourState(startTour);
+tour.onclick = () => {
+  if (flight !== null) {
+    paused = flight;
+    tourState(false);
+    return;
+  }
+  setFilter("");
+  $("#finder").hidden = $("#source").hidden = true;
+  tourState(true);
+  lastTiles = -Infinity;
+};
+function interruptTour() {
+  if (flight === null && paused === null) return;
+  paused = null;
+  tourState(false);
+}
+for (const event of [
+  "pointerdown",
+  "wheel",
+  "gesturestart",
+  "keydown",
+  "click",
+]) {
+  document.addEventListener(
+    event,
+    (e) => {
+      if (
+        (e.type !== "keydown" && e.target.closest?.("#flyover,#lighting")) ||
+        (e.type === "keydown" &&
+          ![
+            "Escape",
+            "ArrowLeft",
+            "ArrowRight",
+            "ArrowUp",
+            "ArrowDown",
+          ].includes(e.key))
+      )
+        return;
+      if (
+        chasing &&
+        !e.target.closest?.("#chase,#alongside,#cab,#seat") &&
+        e.type !== "click"
+      )
+        setChase(false);
+      interruptTour();
+    },
+    { capture: true, passive: true },
+  );
+}
+const viewport = $("#viewport");
+let viewportX = 0,
+  viewportY = 0;
+function syncViewport() {
+  const v = window.visualViewport;
+  viewportX = v?.offsetLeft || 0;
+  viewportY = v?.offsetTop || 0;
+  viewport.style.left = viewportX + "px";
+  viewport.style.top = viewportY + "px";
+  const width = Math.round(v?.width || innerWidth),
+    height = Math.round(v?.height || innerHeight);
+  if (width < 1 || height < 1 || (width === w && height === h)) return;
+  w = width;
+  h = height;
+  viewport.style.width = w + "px";
+  viewport.style.height = h + "px";
+  resize();
+}
+function resize() {
+  pixel = Math.min(devicePixelRatio, 1.6);
+  renderer.setPixelRatio(
+    quality * Math.min(pixel, Math.sqrt(2350000 / (w * h))),
+  );
+  renderer.setSize(w, h);
+  if (canvas.width === Math.floor(w * pixel) && canvas.height === Math.floor(h * pixel)) return;
+  canvas.width = w * pixel;
+  canvas.height = h * pixel;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
+  camera.clearViewOffset();
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+syncViewport();
+for (const name of ["resize", "pageshow", "focus"])
+  window.addEventListener(name, syncViewport);
+for (const name of ["resize", "scroll"])
+  window.visualViewport?.addEventListener(name, syncViewport);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) syncViewport();
+});
+const ferryOffset = () => (innerWidth < 600 ? 0.225 : 0.41);
+let chasing = false,
+  alongside = false;
+function setChase(enabled, side = false, cab = false, seated = false) {
+  seatRide = enabled && cab && seated;
+  const mode = vehicles.find((a) => a.id === selected)?.mode;
+  $("#info").classList.toggle("rail",mode==="train");
+  document.body.classList.toggle("seated", seatRide || (mode==="train"&&enabled&&cab));
+  $("#seat").setAttribute("aria-pressed", String(seatRide));
+  $("#seat").textContent = seatRide ? "Orbit" : "Seat";
+  $("#seat").title = seatRide
+    ? "Return to orbit"
+    : "Look ahead from the driver's seat";
+  if (driverRide !== (enabled && cab)) $("#line").dataset.id = "";
+  driverRide = enabled && cab;
+  alongside = enabled && side;
+  const atSide = alongside && !driverRide;
+  if(mode==="train"&&!seatRide)$("#seat").title="Ride in the passenger compartment";
+  const ferry = mode === "ferry";
+  $("#cab").setAttribute("aria-pressed", String(driverRide && !seatRide));
+  $("#cab").textContent = driverRide && !seatRide ? "Orbit" : mode==="train" ? "Window" : "Cab";
+  $("#cab").title =
+    driverRide && !seatRide
+      ? "Return to orbit"
+      : mode==="train"?"Look out of the passenger window":"Look through the windscreen · Simulated driver";
+  $("#alongside").setAttribute("aria-pressed", String(atSide));
+  $("#alongside").textContent = atSide
+    ? "Orbit"
+    : mode === "train" ? "Roof" : ferry
+      ? "Deck"
+      : frontRide
+        ? "Front"
+        : "Side";
+  $("#alongside").title = atSide
+    ? "Return to orbit"
+    : mode === "train" ? "Follow the overhead wire from the train roof" : ferry
+      ? "Look forward from the upper deck"
+      : frontRide
+        ? "Track the cab from ahead"
+        : "Travel alongside at street level";
+  chasing = enabled;
+  document.body.classList.toggle("chasing", enabled);
+  $("#chase").setAttribute("aria-pressed", String(enabled && !alongside));
+  $("#chase").textContent = enabled && !alongside ? "Orbit" : "Chase";
+}
+$("#chase").onclick = () => trackCamera(false);
+$("#alongside").onclick = () => trackCamera(true);
+$("#cab").onclick = () => trackCamera(true, true);
+$("#seat").onclick = () => trackCamera(true, true, true);
+function trackCamera(side, cab = false, seated = false) {
+  const v = vehicles.find((a) => a.id === selected);
+  if (!v || v.mode === "metro") return;
+  follow = true;
+  setChase(
+    !chasing || side !== alongside || cab !== driverRide || seatRide !== seated,
+    side,
+    cab,
+    seated,
+  );
+  if (!chasing) {
+    focus(v);
+    return;
+  }
+  if (alongside) {
+    if (v.mode === "train") {
+      targetDist = 6.2;
+      el = 1.04;
+      return;
+    }
+    if (v.mode === "ferry") {
+      targetDist = 8.35;
+      el = 0.9;
+      yaw = (-v.angle * Math.PI) / 180 + Math.PI;
+      return;
+    }
+    if (frontRide || driverRide) {
+      targetDist =
+        dimensions(v.mode)[0] / 2 +
+        (driverRide ? (w < h ? 2.16 : 1.55) : w / h < 0.8 ? 11 : 6.4);
+      el = Math.asin(2.05 / targetDist);
+      yaw = (-v.angle * Math.PI) / 180 - frontAngle;
+      return;
+    }
+    targetDist = v.mode === "bus" ? 14.9 : 25.5;
+    el = Math.asin(2.73 / targetDist);
+    yaw = (-v.angle * Math.PI) / 180 - 2.13;
+    return;
+  }
+  targetDist = dimensions(v.mode)[0] * 0.5 + (v.mode === "bus" ? 15 : 22);
+  if (v.mode === "train") targetDist -= 24;
+  el = v.mode === "train" ? 0.215 : 0.19;
+  if (v.mode === "ferry") {
+    targetDist = innerWidth < 600 ? 63 : 48;
+    el = 0.255;
+  }
+  yaw =
+    (-v.angle * Math.PI) / 180 + (v.mode === "ferry" ? ferryOffset() : 0.095);
+}
+function choose(id) {
+  if (id) subject = null;
+  selected = id;
+  setChase(false);
+  follow = false;
+  $("#info").hidden = !id;
+}
+function setFilter(m) {
+  filter = m;
+  choose(null);
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
+}
+for (let [i, m] of ["", ...modes].entries()) {
+  let b = document.createElement("button");
+  b.dataset.mode = m;
+  if (m) {
+    b.append(createElement(icons[i - 1]));
+    b.style.setProperty("--color", colors[m]);
+    let label = document.createElement("span");
+    label.textContent = names[m];
+    b.append(label);
+    b.title = names[m];
+  } else b.textContent = "All";
+  b.append(document.createElement("small"));
+  b.onclick = () => setFilter(filter === m ? "" : m);
+  $("nav").append(b);
+}
+setFilter("");
+$("#region").onclick = () => {
+  subject = null;
+  choose(null);
+  yaw = 0;
+  el = 1.5707;
+  x = -2800;
+  z = -7800;
+  targetDist = dist = 30000;
+};
+$("#home").onclick = () => {
+  home();
+  setFilter("");
+};
+const rotate = (direction) => (yaw += (direction * Math.PI) / 12);
+$("#left").onclick = () => rotate(-1);
+$("#right").onclick = () => rotate(1);
+$("#north").onclick = () => (yaw = 0);
+$("#tilt").onclick = () => {
+  if (regional) {
+    targetDist = 1800;
+    el = 0.76;
+  } else el = el > 1.5 ? 0.76 : 1.5707;
+};
+$("#close").onclick = () => choose(null);
+$("#follow").onclick = () => {
+  follow = !follow;
+  if (follow) {
+    const v = vehicles.find((a) => a.id === selected);
+    if (v) {
+      focus(v);
+    }
+  }
+};
+function zoom(f) {
+  zoomWork(performance.now());
+  targetDist = clamp(targetDist * f, 5.5, 32000);
+}
+$("#plus").onclick = () => zoom(0.7);
+$("#minus").onclick = () => zoom(1.43);
+const mac = /Mac/.test(navigator.platform);
+const classify = wheelInput(mac);
+function pan(dx, dy) {
+  if (dx*dx+dy*dy > 16) gestureWork(performance.now());
+  follow = false;
+  const k = (2 * dist * Math.tan((camera.fov * Math.PI) / 360)) / h;
+  dy /= Math.max(0.22, Math.sin(pitch()));
+  x += k * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
+  z += k * (-dx * Math.sin(yaw) + dy * Math.cos(yaw));
+}
+function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
+  if (Math.abs(factor - 1) > .001) zoomWork(performance.now());
+  else if (Math.abs(rotation) > .004) gestureWork(performance.now());
+  px -= viewportX;
+  py -= viewportY;
+  const offset = camera.view?.enabled ? camera.view.offsetY : 0;
+  py += offset;
+  endY += offset;
+  endX -= viewportX;
+  endY -= viewportY;
+  const before = groundOffset(px, py, w, h, yaw, pitch(), camera.fov);
+  yaw += rotation;
+  targetDist = clamp(dist * factor, 5.5, 32000);
+  if (!follow) {
+    const after = groundOffset(
+      endX,
+      endY,
+      w,
+      h,
+      yaw,
+      pitch(targetDist),
+      camera.fov,
+    );
+    x += before[0] * dist - after[0] * targetDist;
+    z += before[1] * dist - after[1] * targetDist;
+  }
+  dist = targetDist;
+}
+const magnify = trackpadZoom(pinch);
+for (const name of ["pointerdown", "keydown", "blur", "gesturestart"])
+  window.addEventListener(name, magnify.flush, true);
+let gesture = null;
+canvas.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    if (gesture) return;
+    const mode = classify(e);
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
+    const dx = e.deltaX * unit,
+      dy = e.deltaY * unit;
+    if (mode === "pinch") {
+      magnify.push(dy * 0.01, e.clientX, e.clientY, dist);
+      return;
+    }
+    magnify.flush();
+    if (mode === "orbit") {
+      yaw += dx * 0.004;
+      el = orbitPitch(el, -dy * 0.003);
+    } else if (mode === "pan") pan(dx, dy);
+    else zoom(Math.exp(dy * 0.0018));
+  },
+  { passive: false },
+);
+// WebKit reports trackpad magnification and rotation as cumulative gestures.
+const captureGesture = { passive: false, capture: true };
+window.addEventListener(
+  "gesturestart",
+  (e) => {
+    if (
+      e.target !== canvas &&
+      e.target !== document &&
+      e.target !== document.body
+    )
+      return;
+    e.preventDefault();
+    if (pointers.size >= 2) return;
+    gesture = {
+      scale: 1,
+      rotation: 0,
+      x: e.clientX ?? w / 2,
+      y: e.clientY ?? h / 2,
+    };
+  },
+  captureGesture,
+);
+window.addEventListener(
+  "gesturechange",
+  (e) => {
+    if (!gesture) return;
+    e.preventDefault();
+    const scale = e.scale > 0 ? e.scale : gesture.scale;
+    const rotation = Number.isFinite(e.rotation)
+      ? e.rotation
+      : gesture.rotation;
+    magnify.push(Math.log(gesture.scale / scale), gesture.x, gesture.y, dist);
+    if (rotation !== gesture.rotation)
+      pinch(1, gesture.x, gesture.y, ((rotation - gesture.rotation) * Math.PI) / 180);
+    gesture.scale = scale;
+    gesture.rotation = rotation;
+  },
+  captureGesture,
+);
+window.addEventListener("gestureend", () => (gesture = null), true);
+window.addEventListener("blur", () => {
+  gesture = null;
+  pointers.clear();
+});
+canvas.oncontextmenu = (e) => e.preventDefault();
+let pointers = new Map(),
+  moved = 0;
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, e);
+  moved = 0;
+  $("#finder").hidden = $("#source").hidden = true;
+};
+canvas.onpointermove = (e) => {
+  const old = pointers.get(e.pointerId);
+  if (!old) {
+    canvas.style.cursor = hit(e) ? "pointer" : "grab";
+    return;
+  }
+  let dx = e.clientX - old.clientX,
+    dy = e.clientY - old.clientY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (pointers.size > 1) {
+    const p = [...pointers.values()].find((a) => a !== old);
+    const motion = twoFingerMotion(old, p, e, p);
+    if (motion && !gesture) {
+      const { scale, rotation, startX, startY, endX, endY } = motion;
+      pinch(scale, startX, startY, rotation, endX, endY);
+    }
+    moved += 10;
+  } else if (e.buttons === 2 || e.shiftKey) {
+    yaw -= dx * 0.006;
+    el = orbitPitch(el, dy * 0.005);
+  } else {
+    pan(-dx, -dy);
+  }
+  pointers.set(e.pointerId, e);
+};
+function hit(e) {
+  return pins.find(
+    (p) =>
+      Math.abs(p.x - e.clientX + viewportX) < p.w &&
+      Math.abs(p.y - e.clientY + viewportY) < (p.h || 20),
+  );
+}
+canvas.onpointerup = (e) => {
+  pointers.delete(e.pointerId);
+  if (moved < 6 && !e.button) choose(hit(e)?.id);
+};
+canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
+function popup(content) {
+  let s = $("#source");
+  s.hidden = !s.hidden && s.textContent === content;
+  s.textContent = content;
+}
+$("#help").onclick = () =>
+  popup(
+    (mac
+      ? "Two-finger scroll to pan. Pinch to zoom. Twist to rotate where supported. Hold Option and scroll sideways to rotate or vertically to tilt. "
+      : "Drag to pan. Scroll or pinch to zoom. ") +
+      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Counts cover the mapped area. Cars and pedestrians are simulated.",
+  );
+$("#status").onclick = () =>
+  popup(
+    rideId
+      ? "Recorded HSL service on 13 December 2026. Passengers are simulated. Open the map without the ride parameter for live service."
+      : replayCrossing
+        ? "Recorded HSL route 19 approach to Kauppatori. Open the map without the crossing parameter to return to live service."
+        : online
+          ? "Live HSL positions via Digitransit HFP. Positions are buffered by three seconds for smooth motion."
+          : "Replaying recorded HSL positions from 13 December 2026 while connecting to the live feed.",
+  );
+$("#search").onclick = () => {
+  $("#finder").hidden = !$("#finder").hidden;
+  $("input").focus();
+  results();
+};
+$("input").oninput = results;
+function stationViews() {
+  return [
+    [
+      "Station entrance",
+      140.5,
+      396,
+      Math.min(56, Math.max(38, (48 * h) / w)),
+      0.12,
+      0.064,
+      8.6,
+    ],
+    [
+      "Railway clock",
+      190.34,
+      361.61,
+      w < h ? 58 : 52,
+      0.415,
+      w < h ? 0.71 : 0.88,
+      38.3,
+    ],
+    ["Station forecourt", 141, 405, 30, w < 660 ? -1.55 : -1.45, 0.076],
+    [
+      "Rautatientori · Entrance K",
+      107.1,
+      399.08,
+      w < h ? 22 : 14,
+      -1.13,
+      0.158,
+      1.52,
+    ],
+    [
+      "Rautatientori · Entrance L",
+      174.44,
+      395.6,
+      w < h ? 24 : 15,
+      1.29,
+      0.155,
+      1.62,
+    ],
+    [
+      "Station lantern bearers",
+      w < h ? 124.65 : 125.76,
+      401.67,
+      w < h ? 11.6 : 10.8,
+      -0.34,
+      w < h ? 0.78 : 0.91,
+      8.52,
+    ],
+    ["Station · Hall windows", 191.45, 348.35, w < h ? 17 : 10.1, 1.98, 0.125, 4.12],
+    ["Rautatientori · Shelter H2044", 212.58, 360.41, w < h ? 9 : 5.7, 1.03, 0.239, 1.36],
+    ["Rautatientori · Waiting", 212.48, 360.03, w < h ? 10.85 : 4.65, -1.375, .246, 1.24],
+    ["Rautatientori · Tram map", 213.22, w < h ? 361.59 : 361.66, w < h ? 3.04 : 2.37, 1.74, .4, 1.52],
+    ["Rautatientori · Line 23", 213.07, w < h ? 361.72 : 361.66, w < h ? 3.03 : 2.51, -1.78, .34, 1.57],
+    ["Station · East wing", 194, 371, w < h ? 36 : 29, 1.36, .088, 8.6],
+    ["Station · Clock base", 194, 361.61, w < h ? 11 : 7.8, 1.31, .057, 2.45],
+    ["Station · East roof", 189, 348, w < h ? 61 : 48, 1.41, 1.19, 13],
+    ["Rautatieaseman grilli", 219.56, 399.54, w < h ? 10.3 : 7.4, 1.18, .046, 1.36],
+    ["Kaivokatu · Ateneum", 245, 420, 22, 1.53, 0.225],
+    ["Kaivokatu · Traffic lights", w < h ? 238.25 : 235, w < h ? 419.45 : 420, w < h ? 17 : 10, 0.97, 0.201, 0.77],
+    ["Rautatientori · Junction", 239, 422, 78, 0.1, 1.45],
+    ["Rautatientori · Escalators", 109.12, 398.97, 5.85, -1.5168, 0.46, -0.5],
+    ["Helsinki Central · Tracks 2–3",165.6,120.3,14,2.68,.207,1.08],
+    ["Helsinki Central · Track 12",90.6,170.8,8.5,-2.61,.156,1.03],
+    ["Helsinki Central · West platforms",67,166,43,3.54,.265,2],
+  ];
+}
+function goToPlace(a, b, d, angle, elevation, aim) {
+  freeEye = false;
+  setFilter("");
+  x = a;
+  z = b;
+  targetDist = d;
+  subject = aim ? { x: a, z: b, height: aim } : null;
+  if (angle !== undefined) yaw = angle;
+  el = elevation ?? (angle === undefined ? 0.76 : 0.39);
+  lastTiles = -Infinity;
+}
+function results() {
+  const q = $("input").value.toLowerCase(),
+    list = $("#results");
+  list.replaceChildren();
+  const exactLines = document.createDocumentFragment();
+  const term = q.trim();
+  for (const [name, a, b, d = 1200, angle, elevation, aim = 0] of [
+    ["Central Station", 153, 337, 203, 0.43],
+    ["Helsinki Cathedral", 731, 402, 245, 0.14],
+    ["Market Square", 783, 760, 435, 1.96],
+    ["South Harbour", 925, 858, 340, 0.42, 0.235],
+    ...stationViews(),
+    ["Station platforms", 105, 118, 120, 3.48, 0.29],
+    ["Olympic Stadium", -683, -1450, 435, 0.6, 0.48],
+    ["Hietalahti Market Hall", -522, 1264, 195, 2.45, 0.41],
+    ["Kaapelitehdas", -1996, 1438, 320, -1.5, 0.4],
+    ["Esplanadi", 460, 740, 368, 1.48],
+    ...harborViews().map(([, ...place]) => place),
+    ...districtViews.map(([, ...place]) => place),
+    ...streetViews.map(([, ...place]) => place),
+    ...cities,
+  ]) {
+    if (!name.toLowerCase().includes(term)) continue;
+    const button = document.createElement("button");
+    button.className = "place";
+    button.textContent = name;
+    button.onclick = () => {
+      goToPlace(a, b, d, angle, elevation, aim);
+      $("#finder").hidden = true;
+    };
+    list.append(button);
+  }
+  for (let v of vehicles
+    .filter((v) =>
+      (v.mode + " " + v.line + " " + v.to).toLowerCase().includes(q),
+    )
+    .sort(
+      (a, b) =>
+        Number(String(b.line).toLowerCase() === term) -
+          Number(String(a.line).toLowerCase() === term) ||
+        a.line.localeCompare(b.line, "fi", { numeric: true }),
+    )
+    .slice(0, 60)) {
+    const b = document.createElement("button"),
+      l = document.createElement("b");
+    l.textContent = v.line;
+    l.style.color = colors[v.mode];
+    b.dataset.mode = v.mode;
+    b.append(l, v.to);
+    b.onclick = () => {
+      setFilter("");
+      choose(v.id);
+      follow = true;
+      focus(v);
+      $("#finder").hidden = true;
+    };
+    if (term && String(v.line).toLowerCase() === term) exactLines.append(b);
+    else list.append(b);
+  }
+  list.prepend(exactLines);
+  if (!list.children.length) list.textContent = "No matching vehicles";
+}
+window.onkeydown = (e) => {
+  if (e.target.tagName !== "INPUT") {
+    if (e.key === "ArrowLeft") rotate(-1);
+    if (e.key === "ArrowRight") rotate(1);
+    if (e.key === "ArrowUp") el = orbitPitch(el, 0.08);
+    if (e.key === "ArrowDown") el = orbitPitch(el, -0.08);
+  }
+  if (e.key === "Escape") {
+    $("#finder").hidden = $("#source").hidden = true;
+    choose(null);
+  }
+};
+const clock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Helsinki",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+const vector = new T.Vector3();
+function screen(x, z, y = 4, out = {}) {
+  vector.set(x, regional ? 0 : heightAt(x, z) + y, z).project(camera);
+  out.x = ((1 + vector.x) * w) / 2;
+  out.y = ((1 - vector.y) * h) / 2;
+  out.visible = vector.z < 1 && vector.z > 0;
+  return out;
+}
+const cities = [
+  ["HELSINKI", 60.17, 24.94],
+  ["ESPOO", 60.205, 24.656],
+  ["VANTAA", 60.293, 25.04],
+  ["TAPIOLA", 60.176, 24.805],
+  ["VUOSAARI", 60.207, 25.144],
+  ["LEPPÄVAARA", 60.22, 24.81],
+  ["AIRPORT", 60.317, 24.969],
+].map(([n, a, b]) => [n, ...project(a, b)]);
+const districts = [
+  ["KAMPPI", 60.1679, 24.9304],
+  ["KLUUVI", 60.1717, 24.9453],
+  ["KAARTINKAUPUNKI", 60.1651, 24.9488],
+  ["KRUUNUNHAKA", 60.1739, 24.956],
+  ["PUNAVUORI", 60.1615, 24.936],
+  ["KATAJANOKKA", 60.1667, 24.9695],
+  ["ETU-TÖÖLÖ", 60.176, 24.924],
+  ["KALLIO", 60.184, 24.95],
+  ["ULLANLINNA", 60.158, 24.951],
+  ["RUOHOLAHTI", 60.163, 24.914],
+].map(([n, a, b]) => [n, ...project(a, b)]);
+function useRibbon(v) {
+  return !regional && dist < 850 && v.mode !== "metro";
+}
+let overlayEmpty = true;
+const visible = [], dots = [], places = [], markerPool = [], hitPool = [];
+const previousLabels = new Set();
+const regionalColors = {bus:"#027ac0",tram:"#008455",metro:"#e75d18",train:"#7342b2",ferry:"#027b93"};
+const lineWidth = new Map();
+function badgeRadius(line) {
+  let r = lineWidth.get(line);
+  if (r === undefined) {
+    r = Math.max(18, ctx.measureText(line).width / 2 + 10);
+    if (lineWidth.size >= 1024) lineWidth.clear();
+    lineWidth.set(line,r);
+  }
+  return r;
+}
+function addHit(list, x,y,w,id,h) {
+  const box = hitPool[pins.length+dots.length] ??= {};
+  box.x=x;box.y=y;box.w=w;box.h=h;box.id=id;
+  list.push(box);
+}
+function draw(activePath, vehicle) {
+  if (chasing || flight !== null || paused !== null) {
+    if (!overlayEmpty) {
+      ctx.clearRect(0, 0, w, h);
+      pins.length = 0;
+      previousLabels.clear();
+      overlayEmpty = true;
+    }
+    return;
+  }
+  overlayEmpty = false;
+  ctx.clearRect(0, 0, w, h);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  places.length = 0;
+  if (dist > 720) {
+    ctx.font = regional ? "bold 13px Arial" : "600 11px Arial";
+    ctx.letterSpacing = "2.6px";
+    ctx.fillStyle = regional ? "#2c4151" : "#f1f7ffcc";
+    ctx.shadowColor = "black";
+    ctx.shadowBlur = regional ? 0 : 5;
+    for (let [n, a, b] of regional ? cities : districts) {
+      let p = screen(a, b, 35);
+      if (p.visible) {
+        if (!regional) ctx.fillText(n, p.x, p.y);
+        places.push({ ...p, name: n });
+      }
+    }
+    ctx.shadowBlur = 0;
+    ctx.letterSpacing = "0px";
+  }
+  if (activePath) {
+    trace(
+      ctx,
+      screen,
+      activePath,
+      colors[vehicle.mode],
+      dist,
+      useRibbon(vehicle),
+    );
+  }
+  pins.length = visible.length = dots.length = 0;
+  const labelRadius = Math.max(130, dist * 1.35);
+  const radiusSquared = labelRadius ** 2;
+  const dotOpacity = T.MathUtils.smoothstep(dist, 215, 285);
+  for (let v of vehicles) {
+    if (filter && v.mode !== filter) continue;
+    // Foreshortened streets used to collect hundreds of pins on the skyline.
+    const gap2 = (v.x - x) ** 2 + (v.z - z) ** 2;
+    if (!regional && v.id !== selected && gap2 > radiusSquared) continue;
+    const marker = markerPool[visible.length] ??= {p:{},v:null};
+    const p = screen(v.x, v.z, 4, marker.p);
+    if (!p.visible || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
+    if (
+      dist < 220 &&
+      v.id !== selected &&
+      v.mode !== "metro" &&
+      hiddenByBuilding(
+        camera.position,
+        v.x,
+        heightAt(v.x, v.z) + 4,
+        v.z,
+        roofAt,
+      )
+    )
+      continue;
+    // Retain a readable badge when two services exchange depth order.
+    marker.priority = v.id === selected ? 2 : Number(previousLabels.has(v.id));
+    marker.opacity = regional || v.id === selected ? 1 :
+      1 - T.MathUtils.smoothstep(gap2 / radiusSquared, .62, 1);
+    if (marker.opacity < .05) continue;
+    marker.v = v;
+    visible.push(marker);
+    const c = colors[v.mode];
+    ctx.globalAlpha = marker.opacity;
+    if (regional || v.mode === "metro") {
+      const radius = regional ? 3.5 : v.id === selected ? 9 : 6;
+      ctx.fillStyle = regional ? regionalColors[v.mode] : c;
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = regional ? 1 : 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      addHit(dots,p.x,p.y,radius+3,v.id,radius+3);
+      continue;
+    }
+    if (!dotOpacity) continue;
+    ctx.globalAlpha *= dotOpacity;
+    ctx.fillStyle = c;
+    ctx.shadowColor = c;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, 7);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2, 0, 7);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (regional) {
+    ctx.save();
+    ctx.font = "bold 13px Arial";
+    ctx.letterSpacing = "2px";
+    ctx.lineWidth = 3.5;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#ffffffed";
+    ctx.fillStyle = "#233847";
+    for (const place of places) {
+      const collisions = (dy) =>
+        dots.reduce(
+          (sum, dot) =>
+            sum +
+            Number(
+              Math.abs(dot.x - place.x) < 55 &&
+                Math.abs(dot.y - place.y - dy) < 12,
+            ),
+          0,
+        );
+      let best = 0,
+        score = collisions(0);
+      for (const dy of [-18, 18, -34, 34]) {
+        if (!score) break;
+        const hits = collisions(dy);
+        if (hits < score) {
+          score = hits;
+          best = dy;
+        }
+      }
+      place.y += best;
+      ctx.strokeText(place.name, place.x, place.y);
+      ctx.fillText(place.name, place.x, place.y);
+    }
+    ctx.restore();
+  }
+  previousLabels.clear();
+  visible.sort(
+    (a, b) =>
+      b.priority - a.priority ||
+      b.p.y - a.p.y,
+  );
+  ctx.font = "bold 14px Arial";
+  for (let { v, p, opacity } of visible) {
+    const c = colors[v.mode],
+      active = v.id === selected;
+    let x = p.x,
+      y =
+        p.y -
+        (active && v.mode !== "metro"
+          ? Math.max(
+              57,
+              Math.min(h * 0.32, (h * dimensions(v.mode)[0] * 0.63) / dist),
+            )
+          : 37),
+      r = badgeRadius(v.line);
+    if (
+      !active &&
+      (places.some(
+        (p) => Math.abs(p.x - x) < r + 52 && Math.abs(p.y - y) < 24,
+      ) ||
+        pins.some(
+          (a) =>
+            Math.abs(a.x - x) < r + a.w + (dist > 5000 ? 62 : 16) &&
+            Math.abs(a.y - y) < (dist > 5000 ? 85 : 51),
+        ))
+    )
+      continue;
+    if (
+      y < 20 ||
+      x < r ||
+      x > w - r ||
+      (!active &&
+        ((y < 100 && (x < 280 || x > w - 285)) ||
+          (y > h - 110 && Math.abs(x - w / 2) < 340) ||
+          (x > w - 96 && Math.abs(y - h / 2) < 238)))
+    )
+      continue;
+    ctx.globalAlpha = opacity;
+    previousLabels.add(v.id);
+    addHit(pins,x,y,r,v.id);
+    ctx.strokeStyle = c;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, v.mode === "metro" ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity));
+    ctx.stroke();
+    ctx.shadowColor = "#030819";
+    ctx.shadowBlur = regional ? 3 : 9;
+    ctx.shadowOffsetY = 3;
+    ctx.beginPath();
+    ctx.roundRect(x - r, y - 13, r * 2, 26, 9);
+    ctx.fillStyle = active ? c : "#091526";
+    ctx.fill();
+    ctx.shadowBlur = ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = active ? "white" : c;
+    ctx.stroke();
+    ctx.fillStyle = active ? "#071221" : "white";
+    ctx.fillText(v.line, x, y + 1);
+  }
+  ctx.globalAlpha = 1;
+  pins.push(...dots);
+}
+const models = fleet(scene, renderer, $("#portrait"));
+const street = {};
+let lastTiles = -Infinity, firstFlightFrame;
+let frames = 0,
+  last = 0;
+let view = { angle: 0, lift: 0 },
+  viewTime = 0;
+function frame(now) {
+  monitor?.begin(now);
+  magnify.step(now - viewTime);
+  // Hold the opening shot while the central tile is constructed. Never
+  // block input or the rest of the city if that request fails.
+  if (flight === null) firstFlightFrame = undefined;
+  else firstFlightFrame ??= now;
+  const flying = flight !== null && (flight > 0 || atCentralStation() || now - firstFlightFrame > 3200);
+  const delta = flightStep(now, flying && !document.hidden);
+  if (flight !== null) {
+    flight += delta;
+    [x, z, dist, el, yaw] = flyover(flight);
+    dist *= clamp((0.85 * h) / w, 1, 1.85);
+    targetDist = dist;
+  } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
+  const feed = read(now);
+  vehicles = feed.vehicles;
+  online = feed.online;
+  monitor?.mark(3);
+  if (startRide && vehicles.length) {
+    startRide = false;
+    choose(rideId || vehicles[0].id);
+    trackCamera(
+      !!rideId || (replayCrossing && query.get("view") === "deck"),
+      startDriver,
+      startSeat,
+    );
+    dist = targetDist;
+  }
+  if (now - stamp > 500 || !stamp) {
+    stamp = now;
+
+    if (feed.time) {
+      $("time").textContent = clock.format(feed.time * 1000);
+      $("#status").textContent = online ? "Live" : "Replay";
+      $("#status").classList.toggle("live", online);
+      for (let b of $("nav").children)
+        b.lastChild.textContent = vehicles.filter(
+          (v) => !b.dataset.mode || v.mode === b.dataset.mode,
+        ).length;
+    }
+  }
+  let v = vehicles.find((a) => a.id === selected);
+  if (selected && !v) choose(null);
+  const activePath = route(v);
+  // Read the HUD and physical instrument screens from the same feed sample.
+  const tick = Math.floor(now / 250);
+  if (v) {
+    $("#chase").hidden = v.mode === "metro";
+    $("#cab").hidden = !["bus", "tram","train"].includes(v.mode);
+    $("#seat").hidden = $("#cab").hidden;
+    $("#alongside").hidden = $("#cab").hidden && v.mode !== "ferry";
+    if (follow) {
+      if (chasing && !driverRide && !(alongside && (v.mode === "ferry" || v.mode === "train"))) {
+        const direction = (-v.angle * Math.PI) / 180;
+        const aim =
+          v.mode === "ferry"
+            ? direction + ferryOffset()
+            : alongside && frontRide
+              ? direction - frontAngle
+              : chaseBearing(
+                  alongside ? direction - 2.225 : direction,
+                  yaw,
+                  targetDist,
+                  nearbyObstacles(v.x, v.z, targetDist, alongside),
+                  alongside
+                    ? (dx, dz) => Number.isFinite(roofAt(v.x + dx, v.z + dz))
+                    : undefined,
+                );
+        const difference = aim - yaw;
+        const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
+        const dt = clamp((now - viewTime) * 0.001, 0, 0.1);
+        yaw += clamp(turn * (1 - Math.exp(-dt * 5)), -1.7 * dt, 1.7 * dt);
+      }
+      x = v.x;
+      z = v.z;
+      // Keep the trailing cab above the control strip. Aim into the last
+      // coach and follow its actual lateral displacement on curves.
+      if (chasing && !alongside && v.mode === "train") {
+        const dir = (-v.angle * Math.PI) / 180;
+        const offset = v.railOffsets?.[2] ?? 0;
+        x += Math.sin(dir) * 24 + Math.cos(dir) * offset;
+        z += Math.cos(dir) * 24 - Math.sin(dir) * offset;
+      }
+    }
+    if (
+      vehicleTick !== tick ||
+      !$("#line").textContent ||
+      $("#line").dataset.id !== v.id
+    ) {
+      vehicleTick = tick;
+      $("#line").dataset.id = v.id;
+      $("#line").textContent = names[v.mode] + "  " + v.line;
+      $("#line").style.color = colors[v.mode];
+      $("h2").textContent = v.to;
+      $("p").textContent =
+        (v.speed == null ? "—" : Math.round(v.speed * 3.6)) +
+        " km/h   ·   Vehicle " +
+        v.id +
+        (driverRide
+          ? (v.mode==="train"?" · Simulated carriage":" · Simulated driver")
+          : activePath
+            ? " · Estimated route"
+            : "");
+    }
+    const prompt = follow ? "Stop following" : "Follow vehicle";
+    if ($("#follow").textContent !== prompt) $("#follow").textContent = prompt;
+  }
+  x = clamp(x, limits[0] + 100, limits[1] - 100);
+  z = clamp(z, limits[2] + 100, limits[3] - 100);
+  if (dist > 2700 || targetDist >= regionalStart) prepareOverview();
+  // Keep the current map through small pinch reversals at the boundary.
+  const enabled = dist >= regionalStart + (regional ? 0 : 100) && !!overview;
+  if (enabled !== regional) {
+    regional = enabled;
+    document.body.classList.toggle("regional", regional);
+    lastTiles = -Infinity;
+  }
+  if (regional) overview(x, z, dist, yaw, w, h);
+  // Compose above the vehicle panel without moving the tracked ground point.
+  const onTrain = alongside && v?.mode === "train";
+  const onRoof = onTrain && !driverRide;
+  const onDeck = alongside && v?.mode === "ferry";
+  const seated = (seatRide || (onTrain && driverRide)) && v && models.ready(v.mode) && dist < 105;
+  const fov = onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45;
+  if (camera.fov !== fov) {
+    camera.fov = fov;
+    camera.near = seated || onRoof ? 0.169 : 1;
+    camera.updateProjectionMatrix();
+  }
+  const shift =
+    !seated && !onRoof && !onDeck && selected && !regional && w < 660 && h > w
+      ? Math.min(h * 0.19, 154)
+      : 0;
+  if (shift && !camera.view?.enabled)
+    camera.setViewOffset(w, h, 0, shift, w, h);
+  else if (!shift && camera.view?.enabled) camera.clearViewOffset();
+  // Slide the eye and its focus together. Only continuous free navigation
+  // has a previous position. Flights, tracking and destination cuts retain
+  // their own sightline and clearance rules.
+  const free = !follow && !chasing && flight === null && dist < 600;
+  if (freeEye && free && dist * Math.sin(el) < 70) {
+    const reach = dist * Math.cos(el);
+    const ex = x + reach * Math.sin(yaw), ez = z + reach * Math.cos(yaw);
+    if (Math.abs(ex - camera.position.x) + Math.abs(ez - camera.position.z) > 1e-5) {
+      const safe = slideEye(camera.position, ex, ez, roofAt, entranceFloor);
+      if (safe) {
+        x += safe.x - ex;
+        z += safe.z - ez;
+      }
+    }
+  }
+  // A search result animates distance for many frames. Avoid sliding its
+  // destination sideways while the approach travels past other buildings.
+  freeEye = free && (freeEye || Math.abs(targetDist - dist) < 0.01);
+  const surface = regional ? 0 : heightAt(x, z);
+  const cab = onTrain ? roofView(v, dimensions(v.mode)[0], heightAt, w < h, seated ? (seatRide?"seat":"window") : trainRide==="side"?"side":"roof") : onDeck
+    ? deckView(v, waveTime.value, surface)
+    : driverRide && v
+      ? cabView(v, dimensions(v.mode)[0], w < h, heightAt, seated)
+      : null;
+  if (cab) yaw = cab.yaw;
+  view =
+    onTrain || onDeck || seated
+      ? { angle: cab.pitch, range: cab.distance, lift: 0 }
+      : clearView(
+          x,
+          z,
+          yaw,
+          cab?.pitch ?? pitch(),
+          cab?.distance ?? dist,
+          follow,
+          (a, b) => Math.max(0, roofAt(a, b, !!follow) - surface),
+          view,
+          (now - viewTime) * 0.001,
+          (a, b) => (follow ? heightAt : freeCameraGround)(a, b) - surface,
+        );
+  const focusBlend = 1 - Math.exp(-.01046 * Math.min(90, now - viewTime));
+  viewTime = now;
+  const { angle: elevation, range } = view;
+  camera.position.set(
+    x + range * Math.cos(elevation) * Math.sin(yaw),
+    surface + range * Math.sin(elevation),
+    z + range * Math.cos(elevation) * Math.cos(yaw),
+  );
+  const subjectHeight = landmarkAim(subject, x, z, range);
+  aimHeight += (subjectHeight - aimHeight) * focusBlend;
+  if (Math.abs(aimHeight - subjectHeight) < 0.001) aimHeight = subjectHeight;
+  // Centre the projected ends of an oblique vehicle. The end nearest
+  // the lens otherwise fills a disproportionate part of the frame.
+  const heading = alongside ? (-v.angle * Math.PI) / 180 : 0;
+  const offset = cab
+    ? 0
+    : alongside && frontRide
+      ? 1.6 - dimensions(v.mode)[0] / 2
+      : alongside
+        ? sideAim(
+            yaw - heading,
+            range * Math.cos(elevation),
+            w / h,
+            dimensions(v.mode)[0],
+            // The mirrors and tram bumper project beyond the nominal body.
+            v.mode === "bus" ? 3.37 : dimensions(v.mode)[1],
+            v.mode === "bus" ? 0.34 : 0.65,
+          )
+        : 0;
+  if (cab) camera.lookAt(x + cab.aim.x, surface + cab.aim.y, z + cab.aim.z);
+  else
+    camera.lookAt(
+      x + Math.sin(heading) * offset,
+      surface +
+        (alongside
+          ? 1.35
+          : chasing
+            ? v.mode === "ferry"
+              ? 4.1
+              : 1.8
+            : aimHeight),
+      z + Math.cos(heading) * offset,
+    );
+  camera.updateMatrixWorld();
+  monitor?.mark(4);
+  if (now - lastTiles > 180) {
+    detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer);
+    lastTiles = now;
+  }
+  monitor?.mark(5);
+  const bearing = cab
+    ? Math.atan2(
+        camera.position.x - x - cab.aim.x,
+        camera.position.z - z - cab.aim.z,
+      )
+    : yaw;
+  $("#north svg").style.transform = "rotate(" + bearing + "rad)";
+  const toggle = regional || el > 1.5 ? "3D" : "2D";
+  if ($("#tilt").textContent !== toggle) $("#tilt").textContent = toggle;
+  let unit = (range * 0.828) / h,
+    meters =
+      [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(
+        (n) => n / unit > 45,
+      ) || 1000;
+  // Quantize subpixel changes so the footer needn't reflow every frame.
+  const scaleWidth = Math.round(meters / unit) + "px";
+  if ($("#scale").style.width !== scaleWidth) $("#scale").style.width = scaleWidth;
+  const legend = meters < 1000 ? meters + " m" : meters / 1000 + " km";
+  if ($("#scale").textContent !== legend) $("#scale").textContent = legend;
+  if (!regional) monitor?.gpu();
+  let cars;
+  if (!regional) {
+    streetFocus(street, x, z, range, camera.position);
+    updateStops(street.x, street.z, street.range);
+    updateSignals(street.x, street.z, street.range, signalPoles);
+    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position);
+    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, vehicles, camera.position, pedestrians);
+  }
+  updateAmbience(now, camera, vehicles, seated, regional, cars);
+  if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height);
+  if (!regional) updateSun(renderer, scene, x, z, dist, zooming());
+  monitor?.mark(6);
+  const windscreen = driverRide && !seated && !onDeck && !onTrain && cab;
+  updateVehicleEnvironment(
+    renderer,
+    scene,
+    windscreen ? x + cab.aim.x : x,
+    windscreen ? z + cab.aim.z : z,
+    dist,
+    quality,
+    now,
+    follow && v && !regional && v.mode !== "metro",
+    !!windscreen,
+  );
+  models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25);
+  models(vehicles, filter, v, x, z, dist, seated, camera);
+  drawRoute(
+    !chasing && activePath && useRibbon(v) ? activePath : null,
+    v && colors[v.mode],
+    renderer.domElement.height / h,
+  );
+  monitor?.mark(7);
+  if (!regional) {
+    updateWakes(vehicles, filter, x, z);
+    updateReflection(
+      renderer,
+      scene,
+      camera,
+      dist,
+      quality,
+      now,
+      chasing && v?.mode === "ferry",
+    );
+    updateGlazing(renderer, scene, camera, dist, quality, now);
+    renderCity(renderer, scene, camera, quality);
+  }
+  monitor?.mark(8);
+  draw(activePath, v);
+  monitor?.mark(9);
+  monitor?.finish(regional, dist);
+  if (now > 2700 && !regional) {
+    const next = budget.sample(now, document.hidden);
+    if (next !== quality && !navigating()) {
+      quality = next;
+      resize();
+    }
+  }
+  if (++frames && now - last > 1000) {
+    const rate = Math.round((frames * 1000) / (now - last));
+    $("#fps").textContent = rate + " FPS";
+    if (now>2000 && (!stopsPrimed || !regionPrimed || !materialsPrimed) && !regional)
+      window.requestIdleCallback?.(warmNavigation);
+    if (now > 5000 && rate >= 50 && dist < 1750 && !regional && !navigating())
+      warmPhotos(x, z, dist, () => !document.hidden && !navigating() && flight === null && !follow && !regional);
+    frames = 0;
+    last = now;
+    if (!$("#finder").hidden && !$("#results").children.length) results();
+  }
+  requestAnimationFrame(frame);
+}
+if (
+  !startTour &&
+  !replayCrossing &&
+  !rideId &&
+  (stationLight === "day" || stationLight === "night")
+) {
+  const viewName = query.get("view");
+  const places = stationViews();
+  const stationKey = [
+    "entrance", "clock", "forecourt", "k", "l", "lanterns",
+    "glass", "shelter", "waiting", "map", "line23", "wing", "base", "east-roof", "grilli", "kaivokatu", "lights", "junction", "stairs", "easttracks", "stop12", "westtracks",
+  ];
+  const tour = harborTour ? harborViews() : districtTour ? districtViews : streetTour ? streetViews : null;
+  const place = tour
+    ? (tour.find(([key]) => key === viewName) ?? tour[0]).slice(1)
+    : (places[stationKey.indexOf(viewName)] ?? places[0]);
+  goToPlace(...place.slice(1));
+  dist = targetDist;
+  aimHeight = landmarkAim(subject, x, z, dist);
+}
+loadTerrain().then(() => {
+  // Submit static shader variants before generating meshes on the CPU.
+  if (renderer.extensions.has("KHR_parallel_shader_compile"))
+    renderer.compileAsync(scene, camera).catch(() => {});
+  landmarks(scene);
+  harbor(scene);
+  bazaar = market(scene);
+  scene.add(memorial());
+  requestAnimationFrame(frame);
+});

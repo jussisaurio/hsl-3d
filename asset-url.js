@@ -1,0 +1,15 @@
+import files from "./asset-index.js";
+
+export function assetURL(path) {
+  if (!files || typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return path;
+  return import.meta.env.BASE_URL + (files[path] ?? path.slice(1));
+}
+
+export async function assetFetch(path, options) {
+  const url = assetURL(path);
+  const response = await globalThis.fetch(url, options);
+  // Raw PBF and binary data use explicit gzip on static hosts. Prepacked
+  // datasets keep their original decoder and never go through this path.
+  if (!files || !response.ok || url === path || !url.endsWith(".pack")) return response;
+  return new Response(response.body.pipeThrough(new DecompressionStream("gzip")));
+}

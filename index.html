@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>HSL 3D · Helsinki transit</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main id="viewport">
+      <canvas id="city"></canvas>
+      <div id="atlas" aria-hidden="true"></div>
+      <canvas id="overlay"></canvas>
+      <header class="glass">
+        <svg
+          width="37"
+          height="37"
+          viewBox="-20 -20 40 40"
+          fill="none"
+          stroke="#fff"
+          stroke-width="2.1"
+        >
+          <ellipse id="petal" rx="7.5" ry="17" />
+          <use href="#petal" transform="rotate(60)" />
+          <use href="#petal" transform="rotate(120)" /></svg
+        ><strong>HSL <span>3D</span></strong
+        ><i></i><button id="status">Loading</button>
+      </header>
+      <div id="top">
+        <div class="glass" id="clock"><b>Helsinki</b><time></time></div>
+        <button
+          id="flyover"
+          class="glass"
+          title="Fly over Helsinki"
+          aria-label="Fly over Helsinki"
+          aria-pressed="false"
+        ></button>
+        <button
+          id="lighting"
+          class="glass"
+          title="Switch to daylight"
+          aria-label="Switch to daylight"
+        ></button>
+        <button
+          id="ambience"
+          class="glass"
+          aria-pressed="false"
+          aria-label="Environmental sound"
+          title="Turn on environmental sound"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 4 5 9H2v6h3l6 5Z" />
+            <path class="muted" d="m16 9 6 6m0-6-6 6" />
+            <path class="audible" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+          </svg>
+        </button>
+        <button
+          id="search"
+          class="glass"
+          title="Find a vehicle or destination"
+        ></button>
+      </div>
+      <section id="finder" class="glass" hidden>
+        <input
+          placeholder="Place, line or destination"
+          aria-label="Place, line or destination"
+        />
+        <div id="results"></div>
+      </section>
+      <div id="camera-tools" role="group" aria-label="Map controls">
+        <button id="north" class="glass" title="Face north">
+          <svg viewBox="0 0 32 32" width="32" height="32">
+            <path fill="#ff655e" d="M16 2L22 16L16 14L10 16Z" />
+            <path fill="white" d="M16 30L22 16L16 18L10 16Z" />
+          </svg>
+        </button>
+        <div class="glass">
+          <button
+            id="left"
+            title="Rotate counterclockwise (←)"
+            aria-label="Rotate counterclockwise"
+          ></button>
+          <button
+            id="right"
+            title="Rotate clockwise (→)"
+            aria-label="Rotate clockwise"
+          ></button>
+        </div>
+        <div class="glass">
+          <button id="plus" title="Zoom in"></button
+          ><button id="minus" title="Zoom out"></button>
+        </div>
+        <button id="region" class="glass" title="Regional overview"></button>
+        <button id="home" class="glass" title="Reset view"></button>
+        <button id="tilt" class="glass" title="Toggle overhead view">2D</button>
+      </div>
+      <nav class="glass"></nav>
+      <section id="info" class="glass" hidden>
+        <button id="close" title="Close"></button>
+        <div id="line"></div>
+        <button id="seat" aria-pressed="false" title="Look ahead from the driver's seat" hidden>Seat</button>
+        <button id="cab" aria-pressed="false" title="Look through the windscreen · Simulated driver" hidden>Cab</button>
+        <canvas id="portrait" aria-label="Vehicle model"></canvas>
+        <h2></h2>
+        <p></p>
+        <div class="tracking">
+          <button id="follow">Follow vehicle</button
+          ><button
+            id="chase"
+            aria-pressed="false"
+            title="Follow from behind at street level"
+          >
+            Chase
+          </button>
+          <button
+            id="alongside"
+            aria-pressed="false"
+            title="Travel alongside at street level"
+            hidden
+          >
+            Side
+          </button>
+        </div>
+      </section>
+      <div id="source" class="glass" hidden></div>
+      <footer>
+        <span id="scale"></span><button id="help" title="Map controls"></button
+        ><span id="fps"></span>
+        <div>
+          <a href="/credits.html" target="_blank">Helsinki 3D · NLS</a> ·
+          <a href="https://www.hsl.fi/en" target="_blank">HSL</a> ·
+          <a href="https://openfreemap.org/" target="_blank">OpenFreeMap</a> ·
+          <a href="https://www.openstreetmap.org/copyright" target="_blank"
+            >© OpenStreetMap</a
+          >
+        </div>
+      </footer>
+    </main>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

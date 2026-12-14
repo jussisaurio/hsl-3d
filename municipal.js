@@ -1,0 +1,425 @@
+import { assetFetch as fetch } from "./asset-url.js";
+import {streetPhoto} from "./street-photo.js";
+import {westOfficesGLSL} from "./west-hall.js";
+import { jettyArch,jettyGLSL } from "./jetty.js";
+import { churchGLSL, churchCrown } from "./island-church.js";
+import { terminalFrame } from "./terminal-frame.js";
+import { westTerminalGLSL } from "./west-terminal.js";
+import {roofSurveyGLSL,roofSurveyUniforms} from "./roof-survey.js";
+import { updateNightWindows, disposeNightWindows } from "./night-windows.js";
+import {lampGLSL,lampUniforms} from "./street-irradiance.js";
+import { stationGrill } from "./grilli.js";
+import { frontage } from "./pohjoisesplanadi.js";
+import { palaceFacade } from "./palace.js";
+import { decodeMap } from "./decode-map.js";
+import { kaivokatu } from "./roofs.js";
+import { uploadSlot } from "./uploads.js";
+import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
+import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import * as T from "three";
+import { daylight } from "./lighting.js";
+import { atmosphereGLSL } from "./look.js";
+
+// Municipal meshes contain daylight photography. Use local contrast against
+// coarser mip levels to locate glazing, keeping actual mullions and openings.
+const vertexShader = `
+varying vec3 world,faceNormal;
+varying vec2 st;
+void main(){
+ world=position;faceNormal=normal;
+ st=uv;
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`;
+const fragmentShader = `
+uniform sampler2D photo,horizon,facades,aerial,copperRoof,grain;
+uniform vec2 origin;
+uniform bool daylight;
+varying vec3 world,faceNormal;
+varying vec2 st;
+${atmosphereGLSL}
+${sunlightGLSL}
+${lampGLSL}
+${roofSurveyGLSL}
+${westTerminalGLSL}
+${churchGLSL}
+${jettyGLSL}
+#ifdef WEST_OFFICES
+${westOfficesGLSL}
+#endif
+void main(){
+ vec3 eye=cameraPosition-world;
+ vec3 n=normalize(faceNormal)*(gl_FrontFacing?1.:-1.);
+ vec3 view=normalize(eye);
+ vec3 albedo=texture2D(photo,st).rgb;
+ float luma=dot(albedo,vec3(.26,.65,.09));
+ float vertical=1.-smoothstep(.15,.55,abs(n.y));
+ vec2 coord=(world.xz-origin+1.6*n.xz)/1216.;
+ float blocker=textureLod(horizon,coord,0.).r*255.;
+ float openSky=smoothstep(-1.5,2.,world.y+2.-blocker);
+ float sun=max(dot(n,sunVector),0.)*(.04+.96*exposureAt(world,n,openSky));
+ float ambient=1.-.19*smoothstep(0.,18.,blocker-world.y);
+ // Tiles without imagery use a single constant UV for every vertex.
+ vec2 footprint=fwidth(st);
+ bool fitted=st.x<-.5;
+ bool placeholder=fitted||max(footprint.x,footprint.y)<.0000005;
+ vec2 plane=vec2(dot(world.xz,normalize(vec2(-n.z,n.x)+.00001)),world.y);
+ vec2 tile=plane/vec2(23.,20.);
+ if(fitted){
+   // Share the street axis across shallow bay projections. Tiny normal
+   // changes otherwise shift the pattern by metres far from the origin.
+   float angle=floor(atan(-n.x,n.z)/.39269908+.5)*.39269908;
+   tile.x=dot(world.xz,vec2(cos(angle),sin(angle)))/23.;
+   tile.y=clamp(st.y,.001,.999);
+ }
+ vec2 dx=dFdx(tile),dy=dFdy(tile);
+ vec2 gx=dFdx(world.xz),gy=dFdy(world.xz);
+ float lamp=0.;
+ if(placeholder){
+   float seed=mod(floor((fitted?-1.-st.x:st.x)*2048.+.5),4.);
+   vec2 offset=vec2(mod(seed,2.),1.-floor(seed*.5));
+   vec4 face=textureGrad(facades,(offset+.015+.97*fract(tile))*.5,dx*.485,dy*.485);
+   lamp=face.a*vertical;
+   float warm=smoothstep(.22,.49,face.r-face.b)*smoothstep(.32,.54,face.g);
+   vec3 facade=daylight?mix(face.rgb*1.12+.085,vec3(.25,.36,.44),max(face.a,warm*.92)):face.rgb;
+   vec3 roofing=mix(vec3(.37,.39,.395),vec3(.32,.425,.416),seed*.25);
+   vec2 uv=(world.xz-origin)/1216.;
+   vec4 ortho=textureGrad(aerial,vec2(uv.x,1.-uv.y),gx*vec2(1.,-1.)/1216.,gy*vec2(1.,-1.)/1216.);
+   roofing=mix(roofing,ortho.rgb*1.08+.03,ortho.a*.92*smoothstep(.15,.55,n.y));
+   albedo=mix(roofing,facade,vertical);
+   luma=dot(albedo,vec3(.26,.65,.09));
+ }
+ // The city survey contains baked afternoon shadows. Rebalance the
+ // darker exposures before the current sun and street lights are applied.
+ vec3 filtered=texture2D(photo,st,1.5).rgb;
+ vec3 block=textureLod(photo,st,3.8).rgb;
+ float mean=dot(filtered,vec3(.26,.65,.09));
+ float baseLum=dot(block,vec3(.26,.65,.09));
+ float inShade=1.-smoothstep(.162,.44,baseLum);
+ float closeRange=1.-smoothstep(230.,540.,length(eye));
+ // Compare the brightness within a pane with a larger neighbourhood
+ // in metres. A bias on the pixel footprint collapses to level zero
+ // when the camera is close enough to magnify the photograph.
+ vec2 texels=vec2(textureSize(photo,0));
+ vec2 du=dFdx(st)*texels,dv=dFdy(st)*texels;
+ float texelArea=abs(du.x*dv.y-du.y*dv.x);
+ float surfaceArea=max(.0000001,length(cross(dFdx(world),dFdy(world))));
+ float metre=.5*log2(max(1.,texelArea/surfaceArea));
+ float nearWall=vertical*(1.-smoothstep(80.,225.,length(eye)));
+ float localContrast=(mean-luma)/max(.16,baseLum);
+ float opening=smoothstep(.094,.305,localContrast)*smoothstep(.093,.22,baseLum);
+ float paneMask=0.;
+ if(nearWall>0.&&!placeholder){
+   vec3 channel=vec3(.26,.65,.09);
+   float centre=dot(textureLod(photo,st,clamp(metre-2.,.4,3.3)).rgb,channel);
+   float frame=dot(textureLod(photo,st,clamp(metre+.93,2.4,5.55)).rgb,channel);
+   float exposure=max(.113,frame);
+   float cavity=smoothstep(.134,.32,(frame-centre)/exposure);
+   float edges=smoothstep(.09,.325,(frame-luma)/exposure);
+   float tinted=smoothstep(-.056,.045,albedo.b-albedo.r);
+   paneMask=edges*cavity*(.49+.51*tinted)*(1.-smoothstep(.37,.59,luma));
+   opening=mix(opening,paneMask,nearWall);
+   float lift=1.-smoothstep(.095,.33,baseLum);
+   albedo+=nearWall*lift*(1.-.72*paneMask)*vec3(.101,.078,.054);
+ }
+ if(!placeholder){
+   vec3 recover=vec3(1.76,1.57,1.33)*inShade+vec3(1.-inShade);
+   vec3 high=clamp(albedo-filtered,vec3(-.12),vec3(.12));
+   albedo=max(vec3(.02),(albedo+high*.51*closeRange)*mix(vec3(1.),recover,vertical));
+ }
+ // Plaster aggregate and vertical rain traces. Use the same metric scale
+ // across atlas seams and mip-filter both directions on oblique walls.
+ vec2 sx=dFdx(plane),sy=dFdy(plane);
+ if(nearWall>0.){
+   vec2 streak=vec2(.068,.0027);
+   float runoff=textureGrad(grain,plane*streak,sx*streak,sy*streak).r-.5;
+   float grit=textureGrad(grain,plane*.235,sx*.235,sy*.235).r-.5;
+   float stucco=textureGrad(grain,plane*.059,sx*.059,sy*.059).r-.5;
+   float weather=textureGrad(grain,plane*.006,sx*.006,sy*.006).r-.5;
+   float relief=(.096+.045*sun)*grit+.046*stucco+.028*weather+.023*runoff;
+   albedo*=1.+nearWall*(1.-.86*paneMask)*relief;
+ }
+ // Correct cool, overexposed granite and patinated copper at Central Station.
+ vec2 station=world.xz-vec2(140.5,395.5);
+ station=mat2(.9985,.054,-.054,.9985)*station;
+ bool terminal=abs(station.x)<60.&&station.y<6.&&station.y> -64.;
+ if(terminal){
+   float copper=smoothstep(.33,.66,n.y)*smoothstep(13.,18.,world.y);
+   if(world.y>34.38&&station.x>46.&&abs(station.y+31.)<5.)copper=1.;
+   if(world.y<14.&&abs(station.x)<10.)copper=0.;
+   float blend=1.-smoothstep(57.5,60.,abs(station.x));
+   albedo*=mix(vec3(1.),mix(vec3(.898,.735,.659),vec3(.368,.515,.491),copper),blend);
+ }
+ // Filter standing seams and folded ridges in screen space. At a
+ // shallow viewing angle even nearby roofs can be subpixel.
+ float roof=smoothstep(.35,.76,n.y);
+ albedo=roofFinish(albedo,world,roof*(1.-smoothstep(390.,625.,length(eye))),gx,gy);
+ vec2 slope=n.xz/max(.01,length(n.xz));
+ vec2 axis=mix(vec2(.99854,-.05397),vec2(slope.y,-slope.x),step(.08,length(n.xz)));
+ float seamU=dot(axis,world.xz)/.597;
+ float fw=max(.0001,fwidth(seamU));
+ float phase=fract(seamU+.5)-.5;
+ float rib=1.-smoothstep(.012-fw*.5,.012+fw*.5,abs(phase));
+ float lip=1.-smoothstep(.012-fw*.5,.012+fw*.5,abs(phase-.03));
+ float strength=roof*(1.-smoothstep(.07,.53,fw))*(1.-smoothstep(100.,310.,length(eye)));
+ albedo*=1.+strength*(.21*lip-.32*rib+.034*sin(3.43*floor(seamU+.5)));
+ // Reproject the higher-resolution survey on the Kaivokatu ridge only.
+ // Keep the original survey on walls and blend at the edges of the roof.
+ float across=world.z-459.96+(world.x-110.)*.0476;
+ if(world.x>110.&&world.x<194.&&across>0.&&across<9.8&&world.y>33.6&&world.y<35.3&&roof>.5){
+   vec2 atlas=(world.xz-vec2(104.,452.))/vec2(96.,24.);
+   vec4 measured=textureGrad(copperRoof,atlas,gx/vec2(96.,24.),gy/vec2(96.,24.));
+   float edge=min(min(world.x-110.,194.-world.x),min(across,9.8-across));
+   float mask=measured.a*smoothstep(.03,.61,edge)*(1.-smoothstep(220.,470.,length(eye)));
+   albedo=mix(albedo,measured.rgb*vec3(1.,1.014,1.042),mask);
+ }
+ vec3 c;
+ if(daylight){
+   vec3 indirect=mix(vec3(.64,.73,.85),vec3(.85,.89,.97),max(n.y,0.));
+   c=pow(albedo,vec3(1.13))*vec3(1.03,1.,.945)*(indirect*ambient+vec3(.39,.335,.245)*sun);
+   float glass=vertical*smoothstep(.0,.11,albedo.b-albedo.r)*(1.-smoothstep(.47,.67,luma));
+   float fresnel=pow(1.-clamp(dot(view,n),0.,1.),4.);
+   c+=glass*vec3(.10,.17,.23)*(.5+fresnel);
+   if(nearWall*paneMask>.001){
+     // Glass sees more sky above the opposite roofline as the observer
+     // moves down the street. Preserve the photographed transoms.
+     vec3 ray=reflect(-view,n);
+     float skyline=textureLod(horizon,(world.xz-origin+ray.xz*32.)/1216.,0.).r*255.;
+     float sky=smoothstep(-3.,8.,world.y+32.*ray.y-skyline);
+     vec3 env=mix(vec3(.185,.218,.243),horizonColor(ray)*vec3(.68,.77,.88),sky);
+     float amount=nearWall*paneMask*(.30+.47*fresnel);
+     c=mix(c,env,amount);
+   }
+   float spec=pow(max(0.,dot(n,normalize(sunVector+view))),34.);
+   c+=vec3(.25,.208,.135)*spec*sun;
+ }else{
+   float pane=placeholder?lamp:mix(smoothstep(.044,.17,mean-luma)*smoothstep(.18,.43,mean),opening,closeRange*.84);
+
+   float lightPool=exp(-.094*max(0.,world.y-4.));
+   vec2 along=abs(n.x)>abs(n.z)?world.zy:world.xy;
+   float occupancy=smoothstep(-.5,.4,sin(along.x*.69+along.y*.41)+.68*sin(along.y*1.53+along.x*.35));
+   c=(albedo+.07)*vec3(.32,.43,.65)*(.86+.24*n.y)*ambient;
+   c+=albedo*vec3(.48,.225,.086)*vertical*lightPool;
+   if(nearWall>0.)c+=nearWall*albedo*localLamp(world,n,view,.08);
+   float aperture=terminal?mix(.15,.55,smoothstep(6.,11.,world.y)):1.;
+   float cool=.5+.5*sin(along.x*1.14+floor(along.y*.27)*16.);
+   vec3 bulb=mix(vec3(1.,.57,.246),vec3(.91,.859,.765),smoothstep(.65,.97,cool));
+   float room=smoothstep(-.32,.68,sin(along.x*.49+sin(along.y*.74)*.69)+.72*sin(along.y*.71+along.x*.22));
+   float ceiling=.83+.17*cos(along.y*1.52+sin(along.x*.32));
+   float glow=mix(.066+1.34*occupancy,(.026+.34*room)*ceiling,nearWall);
+   c+=bulb*vertical*pane*glow*aperture;
+   if(terminal){
+     float wash=.38+.62*pow(abs(cos(station.x*.53)),4.);
+     c+=albedo*vertical*vec3(.95,.567,.264)*wash*exp(-abs(world.y-8.)*.096);
+   }
+ }
+ #ifdef WEST_OFFICES
+ c=westOffices(c,world,n,view);
+ #endif
+ #ifdef SUOMENLINNA
+ c=jettyWall(c,world,n,view,sun);
+ vec2 parish=mat2(.88,-.475,.475,.88)*(world.xz-vec2(2622.58,2941.96));
+ if(placeholder&&dot(parish,parish)<24.*24.&&world.y>11.8)
+   c=churchFinish(parish,world.y,n,view,sun);
+ #endif
+ #ifdef WEST_TERMINAL
+ if(placeholder)c=westFinish(c,world,n,view,sun,openSky);
+ #endif
+ gl_FragColor=vec4(airlight(eye,c),1.);
+}`;
+
+function aerialTexture(bitmap) {
+  const photo = new T.Texture(bitmap);
+  photo.flipY = false;
+  photo.anisotropy = 4;
+  photo.needsUpdate = true;
+  return photo;
+}
+// A single tile can contain eight 1024² atlases. Warm one mip chain
+// per frame before committing the tile atomically, even for atlases
+// currently outside the frustum. The next camera turn is then cheap.
+export async function stageMunicipal(parts, renderer, wanted) {
+  if (!renderer) return;
+  for (const part of parts) {
+    await uploadSlot();
+    if (!wanted()) return;
+    part.photo = aerialTexture(part.bitmap);
+    renderer.initTexture(part.photo);
+  }
+}
+
+export function mountMunicipal(entry, parts, map, atlas) {
+  if (entry.key === "9327-4742") {
+    entry.copper = streetPhoto("/roofs/kaivokatu.jpg", false, null, 8);
+    entry.grill = stationGrill(entry.ground.material.uniforms.grain);
+    entry.group.add(entry.grill);
+    entry.palace = palaceFacade();
+    entry.group.add(entry.palace);
+    entry.frontage = frontage(entry.ground.material.uniforms.grain);
+    entry.group.add(entry.frontage);
+    entry.lattice = kaivokatu();
+    entry.group.add(entry.lattice);
+  }
+  if (entry.key === "9325-4744") {
+    entry.terminalFrame = terminalFrame();
+    entry.group.add(entry.terminalFrame);
+  }
+  if (entry.key === "9329-4744") {
+    entry.jetty = jettyArch();
+    entry.group.add(entry.jetty);
+    entry.church = churchCrown();
+    entry.group.add(entry.church);
+  }
+  entry.city = parts.map(
+    ({ vertices, bitmap, blob, normals, min, max, center, radius, photo = aerialTexture(bitmap) }, part) => {
+      const geo = new T.BufferGeometry();
+      const buffer = new T.InterleavedBuffer(vertices, 5);
+      geo.setAttribute(
+        "position",
+        new T.InterleavedBufferAttribute(buffer, 3, 0),
+      );
+      geo.setAttribute("uv", new T.InterleavedBufferAttribute(buffer, 2, 3));
+      geo.setAttribute("normal", new T.BufferAttribute(normals, 3));
+      geo.boundingBox = new T.Box3(
+        new T.Vector3(...min),
+        new T.Vector3(...max),
+      );
+      geo.boundingSphere = new T.Sphere(new T.Vector3(...center), radius);
+      const mat = new T.ShaderMaterial({
+        defines: entry.key==="9327-4742"?{WEST_OFFICES:1}:entry.church ? { SUOMENLINNA: 1 } : /^932[56]-474[34]$/.test(entry.key) ? { WEST_TERMINAL: 1 } : {},
+        vertexShader,
+        fragmentShader,
+        side: T.DoubleSide,
+        uniforms: {
+          daylight,
+          ...lampUniforms, ...sunUniforms, ...roofSurveyUniforms,
+          photo: { value: photo },
+          grain: entry.ground.material.uniforms.grain,
+          copperRoof: { value: entry.copper ?? null },
+          facades: { value: atlas },
+          aerial: entry.ground.material.uniforms.aerial,
+          horizon: { value: map },
+          origin: { value: new T.Vector2(entry.x * 1216, entry.y * 1216) },
+        },
+      });
+      const mesh = new T.Mesh(geo, mat);
+      mesh.layers.enable(1);
+      mesh.userData.source = blob;
+      mesh.userData.original = "/city/"+entry.key+"-"+part+".webp";
+      entry.group.add(mesh);
+      return mesh;
+    },
+  );
+}
+export function disposeMunicipal(entry) {
+  disposeNightWindows(entry);
+  entry.church?.release();
+  if(entry.jetty){
+    entry.jetty.removeFromParent();
+    entry.jetty.geometry.dispose();
+    entry.jetty.material.dispose();
+  }
+  disposeCityDetail(entry);
+  entry.copper?.dispose();
+  if(entry.grill){
+    entry.grill.removeFromParent();
+    entry.grill.release();
+  }
+  if (entry.terminalFrame) {
+    entry.terminalFrame.removeFromParent();
+    entry.terminalFrame.geometry.dispose();
+    entry.terminalFrame.material.dispose();
+    entry.terminalFrame.dispose();
+  }
+  if (entry.frontage) {
+    entry.frontage.removeFromParent();
+    entry.frontage.geometry.dispose();
+    entry.frontage.material.dispose();
+  }
+  if (entry.palace) {
+    entry.palace.removeFromParent();
+    entry.palace.geometry.dispose();
+    entry.palace.material.dispose();
+  }
+  if (entry.lattice) {
+    entry.lattice.removeFromParent();
+    entry.lattice.geometry.dispose();
+    entry.lattice.dispose();
+  }
+  for (const mesh of entry.city || []) {
+    mesh.userData.fetch?.abort();
+    mesh.userData.source = null;
+    mesh.userData.full = null;
+    const map = mesh.material.uniforms.photo.value;
+    map.image.close();
+    map.dispose();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+}
+
+// Keep only the compressed source outside the close-up. Limit new mip
+// chains per frame and use separate distance thresholds to avoid thrashing.
+let pending = 0;
+export function photoDetail(entry, x, z, distance, camera, frustum) {
+  if (!entry.city) return;
+  updateNightWindows(entry);
+  if(entry.grill && Math.hypot(x-219.56,z-399.54,distance)<390)entry.grill.updatePhoto();
+  if (entry.terminalFrame)
+    entry.terminalFrame.visible = Math.hypot(x + 1357, z - 2730, distance) < 730;
+  if (entry.frontage)
+    entry.frontage.visible = Math.hypot(x - 854, z - 696, distance) < 1200;
+  if (entry.palace)
+    entry.palace.visible = Math.hypot(x - 743, z - 1003, distance) < 1200;
+  if (entry.lattice)
+    entry.lattice.visible =
+      distance < 590 && Math.hypot(x - 152, z - 463) < 575;
+  updateCityDetail(entry, x, z, distance, camera, frustum);
+  const full = entry.compact ? 1024 : 2048;
+  for (const mesh of entry.city) {
+    if (pending >= 2) return;
+    const { min, max } = mesh.geometry.boundingBox;
+    const range = Math.hypot(
+      Math.max(min.x - x, x - max.x, 0),
+      Math.max(min.z - z, z - max.z, 0),
+      distance * 0.6,
+    );
+    const slot = mesh.material.uniforms.photo;
+    const desired =
+      range < 440 ? full : range > 690 ? full / 2 : slot.value.image.width;
+    const data = mesh.userData;
+    if (data.loading || desired === slot.value.image.width || !data.source)
+      continue;
+    data.loading = true;
+    pending++;
+    // Compact clients never need the original 2048² survey sheet.
+    // Keep an original only while its tile is resident.
+    const source = desired <= 1024 ? data.source : (data.full ??= fetch(data.original, {
+      signal: (data.fetch = new AbortController()).signal
+    }).then(response => {
+      if (!response.ok) throw Error(response.status);
+      return response.blob();
+    }));
+    Promise.resolve(source).then(blob=>decodeMap(blob, {
+      resizeWidth: desired,
+      resizeQuality: "high",
+    }))
+      .then(async (bitmap) => {
+        await uploadSlot();
+        if (!data.source) {
+          bitmap.close();
+          return;
+        }
+        const old = slot.value;
+        slot.value = aerialTexture(bitmap);
+        old.image.close();
+        old.dispose();
+      })
+      .catch(() => {
+        data.source = null;
+      })
+      .finally(() => {
+        pending--;
+        data.loading = false;
+      });
+  }
+}

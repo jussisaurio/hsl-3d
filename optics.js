@@ -1,0 +1,181 @@
+import { compactDevice } from "./device.js";
+import * as T from "three";
+import { daylight } from "./lighting.js";
+
+// The map uses display-referred materials everywhere, including when its
+// destination is an offscreen render target. Keep Three's basic props in
+// that same colour space on both paths.
+export function displayMaterial(options) {
+  const mat = new T.MeshBasicMaterial(options);
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <colorspace_fragment>",
+      "gl_FragColor=sRGBTransferOETF(gl_FragColor);",
+    );
+  };
+  return mat;
+}
+const vertexShader = `
+varying vec2 st;
+void main(){
+ st=position.xy*.5+.5;
+ gl_Position=vec4(position.xy,0.,1.);
+}`;
+// Reconstruct view-space positions from the actual camera, including the
+// off-axis mobile composition. Use the smaller of the two depth gradients
+// to keep the horizon from contaminating normals on the edge of a building.
+const gather = `
+varying vec2 st;
+uniform sampler2D frame,depths;
+uniform vec2 pixel;
+uniform mat4 unproject;
+uniform bool daylight;
+vec3 positionAt(vec2 uv){
+ float d=texture2D(depths,uv).r;
+ vec4 v=unproject*vec4(uv*2.-1.,d*2.-1.,1.);
+ return v.xyz/v.w;
+}
+vec3 gradient(vec3 p,vec2 origin,vec2 stepUV){
+ vec3 l=p-positionAt(origin-stepUV),r=positionAt(origin+stepUV)-p;
+ return abs(l.z)<abs(r.z)?l:r;
+}
+float contact(){
+ vec2 uv=(floor(st/pixel)+.5)*pixel;
+ vec3 p=positionAt(uv);
+ if(p.z< -2300.)return 0.;
+ vec3 tangent=gradient(p,uv,vec2(pixel.x,0.));
+ vec3 bitangent=gradient(p,uv,vec2(0.,pixel.y));
+ vec3 N=normalize(cross(tangent,bitangent));
+ // At arm's length a metre-wide kernel projects hundreds of pixels,
+ // leaving sharp, displaced silhouettes behind hands and headrests.
+ float radius=min(10.,max(.085,-p.z*mix(.039,.019,smoothstep(8.,65.,-p.z))));
+ float pixels=clamp(radius/(-p.z*pixel.y*.8284),3.,48.);
+ // Interleave the sample spiral over adjacent half-resolution texels.
+ // The composite gathers all phases and the sequence stays fixed in time.
+ vec2 tile=mod(floor(gl_FragCoord.xy),4.);
+ float phase=6.2831853*fract(dot(tile,vec2(.25,.5625)));
+ vec2 direction=vec2(cos(phase),sin(phase));
+ float ao=0.;
+ for(int i=0;i<12;i++){
+   float t=(float(i)+1.)/12.;
+   vec2 offset=round(direction*(1.+pixels*t*t))*pixel;
+   vec3 v=positionAt(uv+offset)-p;
+   float d2=max(dot(v,v),.0001);
+   float weight=1.-smoothstep(.0,radius*radius,d2);
+   ao+=max(dot(N,v)*inversesqrt(d2)-.13,0.)*weight;
+   direction=mat2(-.73737,.67549,-.67549,-.73737)*direction;
+ }
+ return min(.62,ao*.249);
+}
+void main(){
+ vec3 c=texture2D(frame,st).rgb;
+ float peak=max(c.r,max(c.g,c.b));
+ float energy=daylight?smoothstep(.72,.975,peak):smoothstep(.34,.91,peak);
+ gl_FragColor=vec4(c*energy,contact());
+}`;
+const blur = `
+varying vec2 st;
+uniform vec2 tap;
+uniform sampler2D glow;
+void main(){
+ vec4 sum=vec4(0.);
+ for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)sum+=texture2D(glow,st+vec2(float(x),float(y))*tap);
+ gl_FragColor=sum/9.;
+}`;
+const finish = `
+uniform sampler2D frame,glow,wide;
+uniform bool daylight;
+uniform vec2 pixel;
+varying vec2 st;
+void main(){
+ vec3 c=texture2D(frame,st).rgb;
+ vec2 dx=vec2(1.,1.)*pixel*1.35;
+ vec2 dy=vec2(dx.x,-dx.y);
+ vec4 filtered=.25*(texture2D(glow,st+dx)+texture2D(glow,st-dx)+texture2D(glow,st+dy)+texture2D(glow,st-dy));
+ vec3 scatter=texture2D(wide,st).rgb;
+ vec3 micro=.25*(texture2D(frame,st+dx).rgb+texture2D(frame,st-dx).rgb+texture2D(frame,st+dy).rgb+texture2D(frame,st-dy).rgb);
+ c+=clamp((c-micro)*.15,-.026,.026);
+ c*=vec3(1.)-filtered.a*(daylight?vec3(.84,.80,.72):vec3(.65,.66,.69));
+ vec3 spill=daylight?.045*filtered.rgb+.117*scatter:.21*filtered.rgb+.68*scatter;
+ c+=spill*max(1.-c,0.);
+ gl_FragColor=vec4(c,1.);
+}`;
+function createPipeline() {
+  const depth = new T.DepthTexture(1, 1, T.UnsignedIntType);
+  const full = new T.WebGLRenderTarget(1, 1, {
+    depthTexture: depth,
+    samples: 4,
+  });
+  const half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const halo = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const wide = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const tri = new T.BufferGeometry();
+  tri.setAttribute(
+    "position",
+    new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
+  );
+  const uniforms = {
+    daylight,
+    frame: { value: full.texture },
+    depths: { value: depth },
+    pixel: { value: new T.Vector2() },
+    unproject: { value: new T.Matrix4() },
+    glow: { value: half.texture },
+    wide: { value: wide.texture },
+  };
+  const camera = new T.Camera();
+  function pass(fragmentShader, params = uniforms) {
+    const screen = new T.Mesh(
+      tri,
+      new T.ShaderMaterial({
+        vertexShader,
+        fragmentShader,
+        uniforms: params,
+        depthWrite: false,
+        depthTest: false,
+      }),
+    );
+    screen.frustumCulled = false;
+    return screen;
+  }
+  const capture = pass(gather),
+    compose = pass(finish);
+  const tap1 = { value: new T.Vector2() },
+    tap2 = { value: new T.Vector2() };
+  const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
+    blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
+  return (renderer, scene, view) => {
+    const { width: w, height: h } = renderer.domElement;
+    full.setSize(w, h);
+    half.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+    halo.setSize(Math.ceil(w / 6), Math.ceil(h / 6));
+    wide.setSize(Math.ceil(w / 12), Math.ceil(h / 12));
+    uniforms.pixel.value.set(1 / w, 1 / h);
+    uniforms.unproject.value.copy(view.projectionMatrixInverse);
+    tap1.value.set(2 / w, 2 / h);
+    tap2.value.set(8 / w, 8 / h);
+    renderer.setRenderTarget(full);
+    renderer.render(scene, view);
+    renderer.setRenderTarget(half);
+    renderer.render(capture, camera);
+    renderer.setRenderTarget(halo);
+    renderer.render(blur1, camera);
+    renderer.setRenderTarget(wide);
+    renderer.render(blur2, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(compose, camera);
+  };
+}
+let pipeline;
+export function renderCity(renderer, scene, camera, quality) {
+  if (
+    quality < 0.8 ||
+    compactDevice() ||
+    renderer.capabilities.maxSamples < 4
+  ) {
+    renderer.render(scene, camera);
+    return;
+  }
+  pipeline ??= createPipeline();
+  pipeline(renderer, scene, camera);
+}

@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import {
+  withinDetail,
+  fleetTier,
+  streetFocus,
+  tileDistance,
+  retireSurplus,
+} from "./visibility.js";
+
+let tier = fleetTier(32, 0, true, false);
+assert.equal(tier, 2);
+for (const d of [61, 64, 69, 62, 70, 75]) {
+  tier = fleetTier(d, tier, true, false);
+  assert.equal(tier, 2);
+}
+assert.equal(fleetTier(12, 2, false, false), 1);
+tier = fleetTier(120, 2, true, false);
+for (const d of [287, 310, 299, 320, 350]) {
+  tier = fleetTier(d, tier, true, false);
+  assert.equal(tier, 1);
+}
+assert.equal(fleetTier(450, tier, true, false), 0);
+assert.equal(fleetTier(340, 0, true, false), 0);
+assert.equal(fleetTier(90, 0, true, true), 2);
+const tile = { x: -1, y: 0 };
+const eye = { x: 1, z: 1217 };
+assert.equal(tileDistance(eye, tile, 1216), Math.SQRT2);
+assert.ok(withinDetail(530, 520, true, 90));
+assert.ok(!withinDetail(530, 520, false, 90));
+const low = streetFocus({}, 0, 0, 500, { x: 499.99, z: 0 });
+assert.ok(low.x > 499 && low.range < 45);
+const overhead = streetFocus({}, 10, 30, 500, { x: 10, z: 30 });
+assert.deepEqual(overhead, { x: 10, z: 30, range: 500 });
+
+const resident = new Map([
+  ["a", 1],
+  ["b", 2],
+]);
+const wanted = new Set(["b", "c"]);
+const retire = () =>
+  retireSurplus(resident, wanted, (key) => resident.delete(key));
+retire();
+assert.ok(resident.has("a")); // c is loading
+resident.set("c", 3);
+retire();
+assert.deepEqual([...resident.keys()], ["b", "c"]);
+wanted.clear();
+retire();
+assert.equal(resident.size, 0);
+console.log("Detail retention, foreground and bounded replacement verified");

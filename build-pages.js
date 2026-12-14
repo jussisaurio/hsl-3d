@@ -1,0 +1,80 @@
+import { build } from "vite";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { extname } from "node:path";
+import { gzipSync } from "node:zlib";
+
+const base = "/hsl-3d/";
+const out = "dist-pages";
+const hash = data => createHash("sha256").update(data).digest("hex").slice(0, 24);
+const files = {};
+const payloads = new Set();
+let input = 0, output = 0;
+const entries = await readdir("public", {recursive:true, withFileTypes:true});
+for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
+  (a.parentPath+"/"+a.name).localeCompare(b.parentPath+"/"+b.name,"en"))) {
+  const name = entry.parentPath + "/" + entry.name;
+  const path = name.slice("public".length);
+  let ext = extname(name);
+  if (!/^\.(webp|jpg|png|pbf|bin|mask|json|txt)$/.test(ext)) {
+    if (path === "/credits.html" || entry.name === ".DS_Store") continue;
+    throw Error("Review unrecognized public file " + path);
+  }
+  let bytes = await readFile(name);
+  input += bytes.length;
+  if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
+  if ([".bin",".mask",".pbf"].includes(ext) && !path.startsWith("/vector/") &&
+      !(bytes[0] === 31 && bytes[1] === 139)) {
+    const packed = gzipSync(bytes, {level: 9});
+    if (packed.length < bytes.length * .95) {
+      bytes = packed;
+      ext = ".pack";
+    }
+  }
+  const key = "data/" + hash(bytes) + ext;
+  files[path] = key;
+  if (!payloads.has(key)) {
+    payloads.add(key);
+    output += bytes.length;
+  }
+}
+const table = "export default " + JSON.stringify(files) + ";";
+const index = "assets/data-" + hash(table) + ".js";
+// One external ES module is shared by the page and the tile workers.
+const lookup = () => ({
+  name: "pages-data",
+  enforce: "pre",
+  resolveId(id) {
+    if (id === "./asset-index.js") return { id: base + index, external: "absolute" };
+  },
+});
+await build({
+  configFile: false, base, publicDir:false,
+  plugins:[lookup()],
+  worker:{format:"es",plugins:()=>[lookup()]},
+  build:{outDir:out, rollupOptions:{output:{manualChunks:{three:["three"],mqtt:["mqtt"]}}}},
+});
+await mkdir(out + "/data", {recursive:true});
+await writeFile(out + "/" + index, table);
+for (const [path, key] of Object.entries(files)) {
+  if (!payloads.delete(key)) continue;
+  let bytes = await readFile("public" + path);
+  if (path.endsWith(".json")) bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
+  if (key.endsWith(".pack")) bytes = gzipSync(bytes, {level:9});
+  if (!key.includes(hash(bytes))) throw Error("Stale digest " + path);
+  await writeFile(out + "/" + key, bytes);
+}
+for (const page of ["index.html","credits.html"]) {
+  const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
+  const linked = html.replace(/href="(\/[^"]*)"/g,(match, path) => {
+    if (path.startsWith(base)) return match;
+    const dest = path === "/" ? "" : path === "/credits.html" ? "credits.html" : files[path];
+    if (dest == null) throw Error("Unknown page link " + path);
+    return 'href="' + base + dest + '"';
+  });
+  await writeFile(out + "/" + page, linked);
+}
+const assets = (await readdir(out + "/assets")).map(name => "assets/" + name);
+const paths = [...new Set([...assets,...Object.values(files)])].sort();
+await writeFile(out + "/sw.js", "const paths = " + JSON.stringify(paths) + ";\n" + await readFile("pages-sw.js","utf8"));
+console.log(Object.keys(files).length, "files,", paths.length-assets.length, "unique payloads,", input, "→", output, "bytes");

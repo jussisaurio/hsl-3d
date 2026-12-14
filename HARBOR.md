@@ -1,0 +1,53 @@
+# Port and shoreline geometry
+
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright) supply the mapped ways and point locations under ODbL via [HSL's regional extract](https://karttapalvelu.storage.hsldev.com/hsl.osm/hsl.osm.pbf). The extract used for the bundled geometry was accessed in December 2026.
+
+- The four connected shoreline runs use 14 selected OSM ways around South Harbour, Katajanokka, West Terminal 2 and Suomenlinna, covering 4.86 km. The stone coping follows the directed coast, with the sea on its right.
+- 233 mapped pier and quay features around central Helsinki provide footprints or centre lines. Line-only piers default to 2.1 m wide where a width is unavailable. The 98 life ring symbols use OSM point locations.
+- Quay and deck heights follow the terrain except at the two ferry platforms on Iso Mustasaari. Their flat surfaces sit at an estimated 2.13 m to avoid dips where the 16 m terrain grid averages land and water. The western ramp slopes towards the water. Stonework, planks, iron bollards, fenders, deck pile spacing and object dimensions are illustrative. This layer is unsuitable for navigation or locating emergency equipment.
+
+Use `uv run bake-harbor.py /path/to/hsl.osm.pbf` to regenerate the data from the same regional extract used to bake transit stops. Check the listed shoreline way IDs after updating the data. Run `node harbor.test.js` to verify the four connected runs, dimensions, mesh attributes and representative draw counts.
+
+## Route 19
+
+Open [day](http://localhost:5173/?crossing=day) or [night](http://localhost:5173/?crossing=night) at the local development server for a looping replay of the approach to Kauppatori. These dedicated views use only the recorded ferry and skip the live subscription. Return to [the main map](http://localhost:5173/) to restore the full feed.
+
+The model uses [ILS's dimensions for Suomenlinna II](https://ils.fi/en/portfolio/lautta-alus-suomenlinna-ii/) and [reference photographs from ABB](https://new.abb.com/news/fi/detail/126151/abbn-taajuusmuuttajateknologian-paivitys-pidensi-helsingin-suomenlinna-ii-lautan-kayttoikaa). Deck layout, fittings and lighting are illustrative. The six seated figures are simulated and convey no occupancy data. The Deck camera shares the vessel’s pitch, roll and vertical motion, with the eye 1.66 metres above the promenade. The [operator runs several vessels](https://suomenlinnanliikenne.fi/kalusto/). All ferry reports use this representative model. The projected waterline is at sea level. The submerged hull is simplified.
+
+HSL's HFP feed provided the 36 distinct timestamped positions in public/crossing.json, recorded in December 2026. Duplicate timestamps were removed. The main map estimates movement along the reported heading for up to nine seconds after the last live fix, smoothing small corrections over 1.5 seconds. The estimated position can drift during turns. The recorded crossing interpolates the original samples directly.
+
+The bench shader uses the [Wood Table 001](https://polyhaven.com/a/wood_table_001) diffuse texture from Poly Haven under [CC0](https://polyhaven.com/license). The [1K source](https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table_001/wood_table_001_diff_1k.jpg) is stored as `public/ferry-wood.jpg`. It loads on the first detailed ferry. The shader adds board joints, hardware, grit and contact shading in ship coordinates.
+
+Run python3 bake-waves.py with NumPy to regenerate public/waves.bin. The four channels store two slopes, elevation and crest curvature. Water samples three moving wave bands plus a slower wind field for distant streaks. Wind, wake shape and deck motion are simulated. Compact devices reserve a 224 × 160 shoreline reflection for ferry tracking, refreshed at most once every 180 ms during steady motion. Abrupt camera cuts, projection changes and lighting changes can trigger an immediate refresh. It switches off when adaptive quality falls below 0.75. Close daylight views reuse a depth map rendered in ship coordinates as long as the heading stays within half a degree.
+
+Run `npm run test:deck` to check the direct camera link, sky and timber downloads, procedural fallbacks and frame times. Run npm run test:ferry to capture desktop, compact and moored views. Run node ferry.test.js for geometry, movement and wake checks.
+
+## Kauppatori
+
+Open [Market Square](http://localhost:5173/?harbor=day&view=market), [the stalls](http://localhost:5173/?harbor=day&view=fruit), [textile stands](http://localhost:5173/?harbor=day&view=knits), [the aisle](http://localhost:5173/?harbor=day&view=aisle) or [Keisarinnankivi](http://localhost:5173/?harbor=night&view=obelisk). Search for Kauppatori from the main map for the same cameras with the current lighting.
+
+The 94 canopy locations and colour groups in market-layout.js were traced from the [2025 municipal orthophoto](ORTHO.md), attributed to the City of Helsinki, Urban Environment Division / City Survey Services under CC BY 4.0. The source crop spans local coordinates (750,726) to (910,790) at 10 cm per pixel. Each group uses a regularised grid and an estimated three-metre roof width. Opening the market in day mode and clearing it in night mode is a visual convention. The survey is a single snapshot. Sellers, prices, products, shoppers and foot traffic are fictional. Use node bake-market.js to regenerate the Finnish sign atlas.
+
+The location of [Keisarinnankivi](https://www.openstreetmap.org/node/1376320190) comes from the same regional extract as the quays. [Helsinki Art Museum](https://www.hamhelsinki.fi/veistos/keisarinnankivi/) provided the material and sculpture reference. The dimensions, ornament and lighting are approximations.
+
+Run node market.test.js for geometry and aisle clearance checks. Run npm run test:market to render all six views in desktop and compact Chrome, including day and night transitions.
+
+The central tile worker also generates a 1280 × 512 two-channel light map at eight samples per metre. The first channel estimates ambient occlusion below the canopy, counter, storage bench and pole feet. The second varies the warm reflected light with fabric colour. The daylight shader blends both channels into the terrain before applying the sun's cast shadows. Both effects turn off when the stalls are removed. GPU storage is approximately 1.67 MiB including mipmaps, released with the central tile.
+
+The market has two simulated displays, with berry trays under orange fabric and folded textiles under cream and white. Both share the same draw call. Close-up signs load from the local atlas once the detailed stall mesh is first drawn. The positions of displayed goods are illustrative. No live vendor information is used.
+
+## West Terminal 2
+
+See the [entrance](http://localhost:5173/?district=day&view=arrivals), [departure lounge](http://localhost:5173/?district=night&view=lounge) and [full pier](http://localhost:5173/?district=day&view=port). The southern row from `city_south.py` includes the building and elevated galleries. The mesh contains surfaces with no photo. For those surfaces the viewer uses a local coordinate system aligned with the terminal to shade the glazing, concrete, pine and marine aluminium, informed by [PES-Architects](https://pesark.com/westterminal2.html). The terminal dimensions and changes in roof slope come from the municipal geometry. The entrance layout, signs, structural supports, metalwork, light strips, interiors and paving beneath the overhangs are visual interpretations. The glass uses a view-dependent projection of a second interior wall. The two new quay ways, 653692302 and 1136150350, join beside the end of the pier.
+
+Run `npm run test:port` to verify the supports and front frames against both meshes, exercise the shoreline and render day and night views with camera motion in Chrome.
+
+### Island bridges
+
+[Inspect Pikku Mustasaaren silta](http://localhost:5173/?district=night&view=span). The three timber service bridges follow the endpoints of OSM ways [24448975](https://www.openstreetmap.org/way/24448975), [117390374](https://www.openstreetmap.org/way/117390374) and [117426272](https://www.openstreetmap.org/way/117426272) from the same extract. Their coordinates live in `island-spans.js` separately from the pier bake. Update them using the projection in `bake-harbor.py` when revising the extract. Width, rise, approach length, piles, railings and light spacing are estimates. The two ways tagged as lit have simulated lamp pools. A shared deck profile gives pedestrians their walking height and the ground material restores water beneath the crossings.
+
+### Shoreline reflections
+
+[Compare the bridge view](http://localhost:5173/previews/roofs.html#span) or [rotate the camera above the water](http://localhost:5173/?district=day&view=span). At the previous angle the reflection showed blocks of flats through a wooded island. The water camera now shares the terrain mesh and tree transforms with the main view. Only land slopes facing the reflected eye contribute. A pair of triangles per tree represents each crown. The capture uses a separate shader to avoid sampling the water target during its own render.
+
+The wave footprint sets the amount of filtering on the reflection. The shader blends premultiplied colour and coverage so transparent areas in the capture preserve the sky as the footprint broadens. The reflection still approximates the surface with a single horizontal plane. Trees, rocks, and marine wind patterns in the reflection are estimates. Running `node reflection.test.js` checks resource sharing, pass isolation, the capture cache and in-place turns.

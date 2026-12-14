@@ -1,0 +1,406 @@
+import { chromium } from "playwright";
+import { createServer, preview } from "vite";
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+const flags = process.argv.slice(2),
+  slow = flags.includes("--slow"),
+  profile = flags.includes("--profile");
+const server = profile
+  ? await createServer({
+      server: { port: 4186, hmr: false },
+      plugins: [
+        {
+          name: "measure-map",
+          enforce: "pre",
+          transform(src, id) {
+            if (!id.endsWith("/main.js")) return;
+            const marks = [
+              "const feed = read(now)",
+              "let v = vehicles.find((a) => a.id === selected);",
+              "if (now - lastTiles > 180)",
+              "const bearing = cab",
+              "updateStops(street.x, street.z, street.range);",
+              "const pedestrians = updateCrowd(street.x",
+              "cars = updateTraffic",
+              "if (!regional) updateStreet",
+              "if (!regional) updateSun",
+              "models.instruments(",
+              "renderCity(renderer",
+              "draw(activePath, v);",
+              "if (now > 2700",
+            ];
+            const start = src.indexOf("function frame(now) {");
+            let body = src
+              .slice(start)
+              .replace(
+                "function frame(now) {",
+                "function frame(now) {const point=window.markStage;point(0);",
+              );
+            marks.forEach((s, i) => {
+              assert.ok(body.includes(s), s);
+              body = body.replace(s, "point(" + (i + 1) + ");" + s);
+            });
+            return src.slice(0, start) + body;
+          },
+        },
+      ],
+    })
+  : await preview({ preview: { port: 4186 } });
+if (profile) await server.listen();
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1512, height: 945 },
+    deviceScaleFactor: 2,
+  });
+  const context = page.context(),
+    session = await context.newCDPSession(page),
+    cdp = (key, p) => session.send(key, p);
+  const assets = new Map(),
+    errors = [];
+  context.on("response", (r) => {
+    const url = new URL(r.url()),
+      path = url.pathname;
+    if (!r.ok() || url.protocol === "data:") return;
+    const bytes = Number(r.headers()["content-length"] || 0);
+    let a = assets.get(path) || [0, 0];
+    a[0] += bytes;
+    a[1]++;
+    assets.set(path, a);
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (/Shader Error|Tile unavailable|WebGL: INVALID/.test(m.text()))
+      errors.push(m.text().slice(0, 200));
+  });
+  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  if (slow) {
+    await cdp("Emulation.setHardwareConcurrencyOverride", {
+      hardwareConcurrency: 4,
+    });
+    await cdp("Emulation.setCPUThrottlingRate", { rate: 4 });
+  }
+  await page.addInitScript(() => {
+    let current, previous, firstWheel;
+    window.records = [];
+    window.uploads = [];
+    if (location.search.includes("inspect"))
+      for (const k of [
+        "texSubImage2D",
+        "texImage2D",
+        "generateMipmap",
+        "bufferData",
+        "compileShader",
+        "getProgramInfoLog",
+      ]) {
+        const gl = WebGL2RenderingContext.prototype,
+          orig = gl[k];
+        gl[k] = function (...args) {
+          const s = performance.now(),
+            r = orig.apply(this, args),
+            dt = performance.now() - s;
+          if (dt > 1)
+            window.uploads.push([
+              window.phase,
+              k,
+              Math.round(s),
+              +dt.toFixed(2),
+              args.at(-1)?.width || args.at(-1)?.byteLength || args[4],
+              args.at(-1)?.src?.split("/").pop(),
+            ]);
+          return r;
+        };
+      }
+    window.markStage = (n) => {
+      const t = performance.now();
+      if (!n) current = new Array(14).fill(0);
+      else current[n - 1] = +(t - previous).toFixed(2);
+      previous = t;
+    };
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        firstWheel ??= e.timeStamp;
+      },
+      { capture: true, passive: true },
+    );
+    const raf = requestAnimationFrame;
+    window.requestAnimationFrame = (f) =>
+      raf((t) => {
+        const start = performance.now();
+        f(t);
+        if (
+          current ||
+          (String(f).includes("requestAnimationFrame(") &&
+            String(f).includes("#fps"))
+        ) {
+          const end = performance.now();
+          window.records.push({
+            t,
+            phase: window.phase,
+            ms: end - start,
+            delay: firstWheel ? end - firstWheel : 0,
+            stages: current,
+          });
+          current = firstWheel = null;
+        }
+      });
+  });
+  await page.goto(
+    server.resolvedUrls.local[0] +
+      "?flyover=day" +
+      (flags.includes("--inspect") ? "&inspect" : "") +
+      (flags.includes("--monitor") ? "&perf" : ""),
+  );
+  await page.click("#home");
+  await page.waitForTimeout(5000);
+  assert.match(await page.evaluate(() => navigator.platform), /Mac/);
+  const heap = async () => {
+    const { usedSize, backingStorageSize } = await cdp("Runtime.getHeapUsage");
+    return [usedSize, backingStorageSize].map((n) => Math.round(n / 1048576));
+  };
+  await cdp("HeapProfiler.collectGarbage");
+  console.log("heap start MB", await heap());
+  if (profile) {
+    await cdp("Profiler.enable");
+    await cdp("Profiler.start");
+    await cdp("HeapProfiler.startSampling", {
+      samplingInterval: 32768,
+      includeObjectsCollectedByMajorGC: true,
+      includeObjectsCollectedByMinorGC: true,
+    });
+  }
+  const wheel = (dx, dy, pinch) =>
+    cdp("Input.dispatchMouseEvent", {
+      type: "mouseWheel",
+      x: flags.includes("--stress") ? 946 : 756,
+      y: flags.includes("--stress") ? 525 : 472,
+      deltaX: dx,
+      deltaY: dy,
+      modifiers: pinch ? 2 : 0,
+    });
+  for (const [phase, x, y] of [
+    ["pan", 1300, 360],
+    ["back", -1300, -360],
+    ["pinch", 0, -285],
+    ...(flags.includes("--stress")
+      ? [
+          ["reverse", 0, 285],
+          ["dive", 0, -285],
+          ["reverse2", 0, 285],
+          ["dive2", 0, -285],
+        ]
+      : []),
+    ["street", 340, -60],
+    ["out", 0, 285],
+    ["region", 0, 158],
+    ["return", 0, -158],
+    ["repeat", 0, 158],
+    ["reenter", 0, -158],
+  ]) {
+    await page.evaluate((p) => (window.phase = p), phase);
+    const start = performance.now(),
+      events = [];
+    let prev = 0;
+    for (let i = 1; i <= 90; i++) {
+      const u = i / 90,
+        v = 1 - (1 - u) ** 3 * (1 + 3 * u),
+        d = v - prev;
+      prev = v;
+      events.push(
+        wheel(d * x, d * y * (flags.includes("--deep") && !x ? 2 : 1), !x),
+      );
+      await new Promise((r) =>
+        setTimeout(r, Math.max(0, start + (i * 1000) / 90 - performance.now())),
+      );
+    }
+    await Promise.all(events);
+    await page.waitForTimeout(380);
+    console.log(
+      phase,
+      await page.evaluate(() => [
+        document.querySelector("#scale").innerText,
+        document.body.classList.contains("regional"),
+      ]),
+      await heap(),
+    );
+  }
+  const { rows, uploads } = await page.evaluate(() => ({
+    rows: window.records,
+    uploads: window.uploads,
+  }));
+  if (flags.includes("--monitor")) {
+    const pending = page.waitForEvent("download");
+    await page.click("#frame-monitor");
+    const file = "/tmp/trackpad-monitor.csv";
+    await (await pending).saveAs(file);
+    const [header, ...lines] = readFileSync(file, "utf8").trim().split("\n");
+    const columns = header.split(",");
+    const distance = columns.indexOf("distance");
+    assert.ok(distance > 0);
+    const samples = new Map(
+      lines.map((line) => {
+        const fields = line.split(",");
+        return [Number(fields[0]).toFixed(2), Number(fields[distance])];
+      }),
+    );
+    // A regular rAF cadence can hide a camera stalled between wheel events.
+    // Compare the middle of the scale change, away from either end stop.
+    for (const phase of [
+      "pinch",
+      "reverse",
+      "dive",
+      "reverse2",
+      "dive2",
+      "out",
+    ]) {
+      const values = rows
+        .filter((r) => r.phase === phase)
+        .map((r) => samples.get(r.t.toFixed(2)))
+        .filter(Number.isFinite);
+      if (
+        !values.length &&
+        !flags.includes("--stress") &&
+        phase !== "pinch" &&
+        phase !== "out"
+      )
+        continue;
+      assert.ok(values.length > 10, phase + " missing distance samples");
+      const direction = phase.startsWith("reverse") || phase === "out" ? 1 : -1;
+      const start = values[0],
+        end = values.at(-1);
+      assert.ok(
+        direction * Math.log(end / start) > 1,
+        phase + " insufficient zoom",
+      );
+      let held = 0;
+      for (let i = 1; i < values.length; i++) {
+        const progress = Math.log(values[i] / start) / Math.log(end / start);
+        if (progress < 0.1 || progress > 0.9) continue;
+        if (values[i] === values[i - 1]) held++;
+        assert.ok(
+          direction * (values[i] - values[i - 1]) >= 0,
+          phase + " reversed",
+        );
+      }
+      console.log(phase, "distance", start, end, "held frames", held);
+    }
+  }
+  const stages = [
+    "begin",
+    "feed",
+    "camera",
+    "tiles",
+    "hud",
+    "stops",
+    "crowd",
+    "traffic",
+    "lights",
+    "sun",
+    "fleet",
+    "render",
+    "overlay",
+  ];
+  for (const phase of new Set(rows.map((r) => r.phase))) {
+    if (!phase) continue;
+    const list = rows
+      .slice(1)
+      .map((r, i) => ({ ...r, dt: r.t - rows[i].t }))
+      .filter((r) => r.phase === phase);
+    const q = (k, p) =>
+      Math.round(
+        list.map((r) => r[k]).sort((a, b) => a - b)[
+          Math.floor(list.length * p)
+        ],
+      );
+    console.log(
+      phase,
+      list.length,
+      "gaps",
+      list.filter((r) => r.dt > 25).length,
+      "p95/max",
+      q("dt", 0.95),
+      q("dt", 0.999),
+      "input95",
+      q("delay", 0.95),
+      "cpu95",
+      q("ms", 0.95),
+      profile
+        ? stages
+            .map((s, i) => [
+              s,
+              Math.round(Math.max(...list.map((r) => r.stages?.[i] || 0))),
+            ])
+            .filter((a) => a[1] >= 5)
+        : "",
+    );
+  }
+  assert.ok(rows.length > 150);
+  for (const phase of [
+    "pan",
+    "pinch",
+    "street",
+    "out",
+    "return",
+    "repeat",
+    "reenter",
+  ])
+    assert.ok(
+      rows.some((r) => r.phase === phase && r.delay > 0),
+      phase + " missing input",
+    );
+  if (profile) {
+    const { profile: alloc } = await cdp("HeapProfiler.stopSampling"),
+      { profile: cpu } = await cdp("Profiler.stop");
+    function top(nodes, field) {
+      const totals = new Map();
+      for (const n of nodes) {
+        let f = n.callFrame,
+          k =
+            f.functionName +
+            " " +
+            f.url.split("/").pop().split("?")[0] +
+            ":" +
+            (f.lineNumber + 1);
+        totals.set(k, (totals.get(k) || 0) + n[field]);
+      }
+      return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 18);
+    }
+    const flat = (n) => [n, ...n.children.flatMap(flat)];
+    console.log(
+      "allocation bytes",
+      top(flat(alloc.head), "selfSize"),
+      "cpu samples",
+      top(cpu.nodes, "hitCount"),
+    );
+  }
+  await page.waitForTimeout(2200);
+  await cdp("HeapProfiler.collectGarbage");
+  console.log("heap end MB", await heap());
+  const groups = {};
+  for (const [path, [bytes]] of assets) {
+    const k = path
+      .split("/")
+      .slice(0, path.startsWith("/city/") && path.split("/").length > 3 ? 3 : 2)
+      .join("/");
+    groups[k] = (groups[k] || 0) + bytes;
+  }
+  console.log(
+    "request bytes",
+    Object.values(groups).reduce((a, b) => a + b, 0),
+    Object.entries(groups)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 12),
+  );
+  writeFileSync(
+    "/tmp/trackpad-" +
+      (flags.find((s) => !s.startsWith("--")) || "run") +
+      ".json",
+    JSON.stringify({ rows, uploads, assets: [...assets], errors, stages }),
+  );
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  if (profile) await server.close();
+  else server.httpServer.close();
+}

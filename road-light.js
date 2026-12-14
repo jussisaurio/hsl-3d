@@ -1,0 +1,179 @@
+// Nearest buses and trams illuminate the actual terrain triangles. Bound
+// the number of fragment evaluations regardless of fleet size.
+const limit = 3;
+export const roadUniforms = {
+  coachCount: { value: 0 },
+  coachPose: { value: new Float32Array(limit * 4) },
+  coachGrade: { value: new Float32Array(limit * 4) },
+};
+const near = [],
+  scores = new Float64Array(limit);
+export function selectCoaches(vehicles, filter, selected, x, z, range, eye) {
+  near.length = 0;
+  roadUniforms.coachCount.value = 0;
+  if (range > 140) return near;
+  const radius = (eye ? 75 : Math.min(75, range * 2.7)) ** 2;
+  if (eye) { x = eye.x; z = eye.z; }
+  for (const v of vehicles) {
+    if (
+      (v.mode !== "bus" && v.mode !== "tram") ||
+      (filter && filter !== v.mode)
+    )
+      continue;
+    let d = (v.x - x) ** 2 + (v.z - z) ** 2;
+    if (!(d <= radius)) continue;
+    if (v === selected) d = -1;
+    let i = near.length;
+    while (i > 0 && scores[i - 1] > d) i--;
+    if (i === limit) continue;
+    for (let j = Math.min(near.length, limit - 1); j > i; j--) {
+      near[j] = near[j - 1];
+      scores[j] = scores[j - 1];
+    }
+    near[i] = v;
+    scores[i] = d;
+  }
+  return near;
+}
+export function projectCoach(v, yaw, level, slope, bank, length) {
+  const i = 4 * roadUniforms.coachCount.value++;
+  const p = roadUniforms.coachPose.value,
+    g = roadUniforms.coachGrade.value;
+  p[i] = v.x;
+  p[i + 1] = v.z;
+  p[i + 2] = Math.cos(yaw);
+  p[i + 3] = Math.sin(yaw);
+  g[i] = length * 0.5;
+  g[i + 1] = level;
+  g[i + 2] = Math.tan(slope);
+  g[i + 3] = Math.tan(bank);
+}
+export const coachGLSL = `
+uniform int coachCount;
+uniform vec4 coachPose[3],coachGrade[3];
+float squareFalloff(float x){return 1./(1.+x*x);}
+// View-dependent reflection of a pair of finite lenses. For a rough
+// surface the highlights stretch towards the observer at grazing angles.
+float lampPair(vec3 q, vec3 eye, vec2 slope, float spacing, float polish){
+ vec2 a=vec2(q.x-spacing,q.z);
+ vec2 b=vec2(q.x+spacing,q.z);
+ float f=max(q.z,0.);
+ float width=.33+f*.188;
+ float lobe=squareFalloff(a.x/width)+squareFalloff(b.x/width);
+ float spread=squareFalloff(q.x/(1.56+f*.335));
+ float dip=smoothstep(.03,1.29,f/max(.32,q.y));
+ float diffuse=(.135+.865*dip)*(.51*lobe+.29*spread)*squareFalloff(f*.154);
+ vec3 ray=reflect(-normalize(eye),normalize(vec3(slope.x,1.,slope.y)));
+ vec3 l=normalize(vec3(-a.x,q.y,a.y));
+ vec3 r=normalize(vec3(-b.x,q.y,b.y));
+ float shine=max(dot(l,ray),dot(r,ray));
+ float highlight=pow(clamp(shine,0.,1.),mix(38.,126.,polish));
+ return diffuse+highlight*(.115+.42*polish)*squareFalloff(f*.087);
+}
+vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
+ vec3 p=cameraPosition-eye;
+ for(int i=0;i<3;i++){
+   if(i>=coachCount)break;
+   vec4 pose=coachPose[i],g=coachGrade[i];
+   mat2 frame=mat2(pose.z,pose.w,-pose.w,pose.z);
+   vec2 q=frame*(p.xz-pose.xy);
+   float halfBody=g.x;
+   float x=abs(q.x),z=abs(q.y);
+   if(x>7.||q.y>halfBody+8.||q.y< -halfBody-22.)continue;
+   bool tram=halfBody>10.;
+   float h=g.y-q.y*g.z+q.x*g.w-p.y;
+   float width=tram?1.18:1.266;
+   vec2 d=vec2(x-width,z-halfBody);
+   float clearance=length(max(d+vec2(.19,.28),vec2(0.)));
+   float contact=1.-smoothstep(.0,.92,clearance);
+   float wheel=tram?abs(mod(q.y+halfBody,halfBody/1.5)-halfBody/3.)-(halfBody/3.-1.98):z-(halfBody-2.54);
+   float axleDistance=length(vec2((x-width+.055)*1.5,wheel));
+   float tire=z<halfBody?1.-smoothstep(.12,.57,axleDistance):0.;
+   float nearBody=max(contact*.77,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
+   float shade=0.;
+   if(daylight){
+     vec2 shadowReach=frame*vec2(-.72,-.54)*max(.01,3.27+h);
+     vec2 axis=normalize(vec2(-shadowReach.y,shadowReach.x));
+     vec2 centre=q-shadowReach*.5;
+     vec2 bounds=vec2(width,halfBody);
+     vec2 box=abs(centre)-bounds-abs(shadowReach)*.5;
+     float edge=max(max(box.x,box.y),abs(dot(centre,axis))-dot(abs(axis),bounds));
+     shade=(1.-smoothstep(-.095,.135,edge))*sun;
+   }
+   base*=mix(vec3(1.),vec3(.53,.606,.719),shade)*(1.-nearBody);
+   if(daylight)continue;
+   float front=-q.y-halfBody;
+   float rear=q.y-halfBody;
+   // Light through the cabin bays falls across the platform lip.
+   // Keep the cadence aligned with the glass panels on each segment.
+   if(z<halfBody&&x>width&&x<width+3.4){
+     float segment=2.*halfBody/(tram?3.:1.);
+     float span=segment-(tram?.92:.46);
+     float unit=span/(tram?6.:9.);
+     float along=mod(q.y+halfBody,segment)-segment*.5;
+     float windowU=(along+.5*span)/unit;
+     float spill=smoothstep(.0,.57,x-width)*(1.-smoothstep(.64,3.4,x-width));
+     spill*=1.-smoothstep(.5*span-.31,.5*span+.22,abs(along));
+     spill*=.68+.32*smoothstep(.0,.37,abs(fract(windowU+.5)-.5));
+     base+=vec3(.102,.079,.047)*spill;
+   }
+   if(max(front,rear)<-.25)continue;
+   vec2 localView=frame*eye.xz;
+   vec2 normal=frame*slope;
+   float fade=1.-smoothstep(5.,7.,x);
+   vec3 tint;
+   float amount;
+   if(front>-.25){
+     float height=tram?1.158:.832;
+     amount=lampPair(vec3(q.x,height+h,front),vec3(localView.x,eye.y,localView.y),normal,tram?.606:1.014,polish);
+     amount*=smoothstep(-.25,.25,front)*(1.-smoothstep(14.,22.,front));
+     tint=vec3(.309,.351,.405);
+   }else{
+     amount=lampPair(vec3(q.x,.93+h,rear),vec3(localView.x,eye.y,-localView.y),vec2(normal.x,-normal.y),.99,polish);
+     amount*=smoothstep(-.25,.12,rear)*(1.-smoothstep(.65,7.8,rear));
+     tint=vec3(.248,.028,.011);
+   }
+   float albedo=clamp(dot(base,vec3(.8,2.,.5)),.13,1.06);
+   base+=tint*amount*fade*(.32+.94*albedo);
+ }
+ return base;
+}`;
+
+// Illuminate vertical subjects with the same three coach transforms as the
+// pavement. Keep the low-beam cutoff relative to the road on hills.
+export const passingLightGLSL = `
+uniform int coachCount;
+uniform vec4 coachPose[3],coachGrade[3];
+vec3 passingLight(vec3 p,vec3 n){
+ vec3 lit=vec3(0.);
+ for(int i=0;i<3;i++){
+   if(i>=coachCount)break;
+   vec4 pose=coachPose[i],g=coachGrade[i];
+   mat2 frame=mat2(pose.z,pose.w,-pose.w,pose.z);
+   vec2 q=frame*(p.xz-pose.xy);
+   float side=abs(q.x);
+   float dz=abs(q.y)-g.x;
+   if(side>7.||dz>22.)continue;
+   float h=p.y-(g.y-q.y*g.z+q.x*g.w);
+   vec2 normal=frame*n.xz;
+   if(dz<0.){
+     float reach=1.-smoothstep(1.48,4.6,side);
+     float facing=max(.0,-normal.x*sign(q.x)+.26*n.y);
+     lit+=vec3(.39,.293,.177)*reach*facing*smoothstep(-.2,.95,h)*(1.-smoothstep(2.42,3.8,h));
+   }else{
+     bool front=q.y<0.;
+     bool tram=g.x>10.;
+     float height=front?(tram?1.158:.832):.93;
+     float off=side-(front&&tram?.606:1.014);
+     vec3 toLamp=vec3(-off*sign(q.x),height-h,-sign(q.y)*dz);
+     float face=max(0.,dot(vec3(normal.x,n.y,normal.y),toLamp)/max(.1,length(toLamp)));
+     float lobe=off/(.42+dz*.226);
+     float strength=smoothstep(.0,.48,dz)/(1.+lobe*lobe+.018*dz*dz);
+     float cut=1.-smoothstep(height+.22,height+.72+.024*dz,h);
+     float fade=front?1.-smoothstep(14.,22.,dz):1.-smoothstep(1.8,7.8,dz);
+     lit+=(front?vec3(1.,1.04,1.12):vec3(.42,.046,.017))*face*strength*fade*cut;
+   }
+ }
+ return lit;
+}
+`;

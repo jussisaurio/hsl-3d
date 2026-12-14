@@ -1,0 +1,10 @@
+Orthophotographs of Helsinki (2025), City of Helsinki, Urban Environment Division / City Survey Services.
+Helsingin kaupunkiympäristön toimiala / Kaupunkimittauspalvelut.
+https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The WMS imagery was reprojected, cropped, masked, downsampled and recompressed. Captured details may differ from current conditions.
+Masks use data © OpenStreetMap contributors (ODbL), via OpenFreeMap.
+https://www.openstreetmap.org/copyright
+https://openfreemap.org/

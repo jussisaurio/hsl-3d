@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { Scene, Vector3 } from "three";
+import { crowdLevel } from "./crowd-hours.js";
+import { installCrowd, updateCrowd, walkers } from "./crowd.js";
+import { placeShelters, collectSeats } from "./shelter-life.js";
+import { footways } from "./footways.js";
+import { daylight } from "./lighting.js";
+
+const at = (utc) => crowdLevel(Date.parse(utc));
+const rush = at("2026-02-02T06:00Z");
+const sleepy = at("2026-02-02T01:00Z");
+const saturday = at("2026-02-07T06:00Z");
+assert.equal(rush, 1);
+assert.equal(at("2026-07-06T05:00Z"), rush);
+assert.equal(at("2026-02-02T14:00Z"), rush);
+assert.equal(at("2026-02-02T05:30Z"), 0.9);
+assert(sleepy < saturday && saturday < rush);
+assert(at("2026-02-07T01:00Z") > sleepy);
+for (const transition of [
+  "2026-02-06T22:00Z",
+  "2026-02-08T22:00Z",
+  "2026-03-29T01:00Z",
+  "2026-10-25T01:00Z",
+]) {
+  const ms = Date.parse(transition);
+  assert(Math.abs(crowdLevel(ms - 1) - crowdLevel(ms)) < 1e-6);
+}
+
+const scene = new Scene(),
+  eye = new Vector3(110, 6, 400);
+installCrowd(scene);
+const [far, near, shadows] = scene.children;
+const tile = { x: 0, y: 0, concourse: [], key: "9327-4742" };
+const lanes = footways(null, tile.key);
+walkers(tile, lanes);
+function sample(level) {
+  updateCrowd(141, 405, 30, 12.25, eye, level);
+  assert.equal(near.count + far.count, shadows.count);
+  return {
+    people: shadows.count,
+    riders: tile.riders.filter((r) => r.time === 12.25).length,
+  };
+}
+const quiet = sample(sleepy);
+const mid = sample(saturday);
+const full = sample(rush);
+assert(
+  quiet.people > 0 && quiet.people < mid.people && mid.people < full.people,
+);
+assert(quiet.riders < full.riders);
+assert.equal(sample(sleepy).people, quiet.people);
+const now = Date.now;
+try {
+  Date.now = () => Date.parse("2026-02-02T06:00Z");
+  assert.equal(sample().people, full.people);
+  Date.now = () => Date.parse("2026-02-02T01:00Z");
+  assert.equal(sample().people, quiet.people);
+} finally {
+  Date.now = now;
+}
+walkers(tile);
+walkers(tile, lanes);
+daylight.value = !daylight.value;
+assert.equal(sample(sleepy).people, quiet.people);
+walkers(tile);
+placeShelters(JSON.parse(fs.readFileSync("public/stops.json")), () => 0);
+function seats(level) {
+  const found = [];
+  collectSeats(found, [1], eye, 0, 0, 50000, level);
+  return new Set(found);
+}
+const night = seats(sleepy),
+  peak = seats(rush);
+assert(Math.abs(night.size / peak.size - sleepy) < 0.02);
+for (const p of night) assert(peak.has(p));
+console.log(
+  "Central forecourt",
+  quiet.people,
+  mid.people,
+  full.people,
+  "shelter seats",
+  night.size,
+  peak.size,
+);

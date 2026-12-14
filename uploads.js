@@ -1,0 +1,51 @@
+// A camera jump can finish three tile workers, an orthophoto and several
+// façade decodes in the same frame. Admit one large scene change per
+// animation frame. Keep the producer slot occupied to bound decoded memory.
+const waiting = [];
+let busyUntil = -Infinity,
+  last = -Infinity,
+  nextDetail = -Infinity;
+export function gestureWork(now) {
+  busyUntil = now + 85;
+}
+export function navigating(now = performance.now()) {
+  return now < busyUntil;
+}
+// Even continuous gestures refresh detailed imagery three times a second.
+export function deferDetail(now = performance.now()) {
+  if (zooming(now) || (navigating(now) && now < nextDetail)) return true;
+  nextDetail = now + 330;
+  return false;
+}
+function admit(now) {
+  // Leave the active part of a gesture to camera updates. Still let one
+  // producer through every 125 ms so a sustained pan cannot starve the map.
+  if (zooming(now) || (navigating(now) && now - last < 125)) {
+    requestAnimationFrame(admit);
+    return;
+  }
+  last = now;
+
+  waiting.shift()();
+  if (waiting.length) requestAnimationFrame(admit);
+}
+export function uploadSlot() {
+  if (typeof requestAnimationFrame !== "function") return Promise.resolve();
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    if (waiting.length === 1) requestAnimationFrame(admit);
+  });
+}
+
+// Keep a short, bounded window for a fast scale change. Let streaming
+// catch up even when a user continuously scrubs through zoom levels.
+let zoomStart = -Infinity,
+  zoomLast = -Infinity;
+export function zoomWork(now) {
+  gestureWork(now);
+  if (now - zoomLast > 120) zoomStart = now;
+  zoomLast = now;
+}
+export function zooming(now = performance.now()) {
+  return now - zoomLast < 100 && now - zoomStart < 720;
+}

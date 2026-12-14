@@ -1,0 +1,352 @@
+import { classifyRings } from "@mapbox/vector-tile";
+import { localHeight } from "./surface.js";
+import earcut from "earcut";
+const size = 1216;
+export const cells = size / 2;
+// A compact 2 m roof grid for camera collision. Rasterize the same triangles
+// that are drawn, so courtyards stay open and stacked parts use the highest roof.
+function raster(heights, a, b, c, h) {
+  const edges = [
+    [a, b],
+    [b, c],
+    [c, a],
+  ];
+  for (
+    let j = Math.max(0, Math.ceil((Math.min(a.y, b.y, c.y) - 1) / 2));
+    j < cells && 2 * j + 1 < Math.max(a.y, b.y, c.y);
+    j++
+  ) {
+    const y = 2 * j + 1;
+    let left = Infinity,
+      right = -Infinity;
+    for (const [p, q] of edges) {
+      if (p.y > y === q.y > y) continue;
+      const x = p.x + ((y - p.y) * (q.x - p.x)) / (q.y - p.y);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+    for (
+      let i = Math.max(0, Math.ceil((left - 1) / 2));
+      i < cells && 2 * i + 1 < right;
+      i++
+    ) {
+      const index = j * cells + i;
+      heights[index] = Math.max(heights[index], Math.min(255, Math.ceil(h)));
+    }
+  }
+}
+// Source features often group many disjoint buildings of equal height.
+// Match each polygon independently against the municipal roof coverage.
+function covered(points, triangles, mask) {
+  let total = 0,
+    overlap = 0;
+  for (let i = 0; i < triangles.length; i += 3) {
+    const a = points[triangles[i]],
+      b = points[triangles[i + 1]],
+      c = points[triangles[i + 2]];
+    const area = Math.abs(
+      (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x),
+    );
+    for (const [p, q, r] of [
+      [a, b, c],
+      [b, c, a],
+      [c, a, b],
+    ]) {
+      const x = Math.floor((2 * p.x + q.x + r.x) / 8),
+        z = Math.floor((2 * p.y + q.y + r.y) / 8);
+      if (x < 0 || x >= cells || z < 0 || z >= cells) continue;
+      total += area;
+      if (mask[z * cells + x]) overlap += area;
+    }
+  }
+  return total > 0 && overlap / total > 0.36;
+}
+// Grouped vector features lose individual roof tags. Match the projected
+// footprint against OSM open structures within the vector quantisation error.
+export function openRoof(points, canopies) {
+  if (!canopies?.length) return false;
+  let x = Infinity,
+    z = Infinity,
+    u = -Infinity,
+    v = -Infinity;
+  for (const p of points) {
+    x = Math.min(x, p.x);
+    z = Math.min(z, p.y);
+    u = Math.max(u, p.x);
+    v = Math.max(v, p.y);
+  }
+  return canopies.some(
+    ([a, b, c, d]) =>
+      Math.abs(x - a) < 0.63 &&
+      Math.abs(z - b) < 0.63 &&
+      Math.abs(u - c) < 0.63 &&
+      Math.abs(v - d) < 0.63,
+  );
+}
+export function extrude(l, key, grid, mask, canopies) {
+  const xyz = [],
+    uv = [],
+    styles = [],
+    vents = [];
+  const edges = new Map(),
+    heights = mask ? new Uint8Array(mask) : new Uint8Array(cells * cells),
+    normals = [];
+  let variant,
+    top,
+    nx = 0,
+    ny = 1,
+    nz = 0;
+  function point(p, h, u = 0, v = -1) {
+    xyz.push(p.x, h, p.y);
+    uv.push(u, v);
+    styles.push(variant, top);
+    normals.push(Math.round(nx * 127), ny * 127, Math.round(nz * 127));
+  }
+  for (let i = 0; i < l.length; i++) {
+    const f = l.feature(i),
+      r = f.properties,
+      height = r.render_height || 9,
+      bottom = r.render_min_height || 0;
+    if (r.hide_3d || height <= bottom) continue;
+    if (
+      key === "9327-4742" &&
+      ((String(f.id).startsWith("1542850") &&
+        Math.abs((f.loadGeometry()[0][0].x * size) / f.extent - 731) < 43) ||
+        f.id === 3963733702)
+    )
+      continue;
+    variant = (((f.id || i) * 0.61803398875) % 1) * 3.999;
+    for (let rings of classifyRings(f.loadGeometry())) {
+      let points = [],
+        holes = [],
+        flat = [];
+      for (let ring of rings) {
+        if (points.length) holes.push(points.length);
+        ring.pop();
+        for (let p of ring) {
+          p.x *= size / f.extent;
+          p.y *= size / f.extent;
+          points.push(p);
+          flat.push(p.x, p.y);
+        }
+      }
+      // The short station entrance overhangs are open copper canopies.
+      if (
+        mask &&
+        key === "9327-4742" &&
+        height <= 4 &&
+        points.every((p) => p.x > 102 && p.x < 195 && p.y > 385 && p.y < 403)
+      )
+        continue;
+      const triangles = earcut(flat, holes);
+      if (!triangles.length || (mask && covered(points, triangles, mask)))
+        continue;
+      let level = 0,
+        low = Infinity;
+      if (grid) {
+        for (const p of rings[0]) {
+          const y = localHeight(grid, p.x, p.y);
+          level += y;
+          low = Math.min(low, y);
+        }
+        level = Math.round((level / rings[0].length) * 2) * 0.5;
+      }
+      const open =
+        bottom === 0 &&
+        height >= 2 &&
+        height <= 9 &&
+        openRoof(rings[0], canopies);
+      const h = level + (open && height === 9 ? 3.3 : height),
+        min = open ? h - 0.24 : level + bottom;
+      if (open) {
+        // Inset columns along longer sides keep waiting areas and sight lines open.
+        const ring = rings[0];
+        const centre = ring.reduce(
+          (c, p) => [c[0] + p.x / ring.length, c[1] + p.y / ring.length],
+          [0, 0],
+        );
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i],
+            b = ring[(i + 1) % ring.length];
+          const length = Math.hypot(a.x - b.x, a.y - b.y);
+          if (length < 1.6) continue;
+          const count = Math.ceil(length / 5.5);
+          for (let j = 0; j < count; j++) {
+            const t = (j + 0.5) / count;
+            const x = centre[0] * 0.15 + 0.85 * (a.x + (b.x - a.x) * t),
+              y = centre[1] * 0.15 + 0.85 * (a.y + (b.y - a.y) * t);
+            const pillar = [
+              { x: x - 0.069, y: y - 0.069 },
+              { x: x + 0.069, y: y - 0.069 },
+              { x: x + 0.069, y: y + 0.069 },
+              { x: x - 0.069, y: y + 0.069 },
+            ];
+            ny = 0;
+            top = h;
+            for (let k = 0; k < 4; k++) {
+              const l = pillar[k],
+                r = pillar[(k + 1) % 4];
+              nx = Math.sign(r.y - l.y);
+              nz = Math.sign(l.x - r.x);
+              point(l, level - 1);
+              point(l, min);
+              point(r, min);
+              point(r, min);
+              point(r, level - 1);
+              point(l, level - 1);
+            }
+          }
+        }
+        nx = nz = 0;
+      }
+      top = h;
+      for (const ring of rings) {
+        for (let j = 0; j < ring.length; j++) {
+          let a = ring[j],
+            b = ring[(j + 1) % ring.length],
+            d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (!d) continue;
+          const forward = a.x < b.x || (a.x === b.x && a.y < b.y);
+          const id = forward
+            ? [a.x, a.y, b.x, b.y].join()
+            : [b.x, b.y, a.x, a.y].join();
+          if (!edges.has(id)) edges.set(id, []);
+          edges.get(id).push({
+            a,
+            b,
+            d,
+            forward,
+            min,
+            h,
+            variant,
+            open,
+            foundation:
+              !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
+          });
+        }
+      }
+
+      // Map y becomes world z. Reverse the roof winding and seal overhangs underneath.
+      for (let j = 0; j < triangles.length; j += 3) {
+        const a = points[triangles[j]],
+          b = points[triangles[j + 1]],
+          c = points[triangles[j + 2]];
+        ny = 1;
+        point(a, h);
+        point(c, h);
+        point(b, h);
+        if (bottom > 0 || open) {
+          ny = -1;
+          point(a, min);
+          point(b, min);
+          point(c, min);
+        }
+        raster(heights, a, b, c, h);
+      }
+      if (height > 9 && bottom === 0) {
+        for (let j = 0; j < triangles.length; j += 3) {
+          const a = points[triangles[j]],
+            b = points[triangles[j + 1]],
+            c = points[triangles[j + 2]];
+          const area = Math.abs(
+            (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x),
+          );
+          if (area > 190)
+            vents.push([(a.x + b.x + c.x) / 3, h, (a.y + b.y + c.y) / 3]);
+        }
+      }
+    }
+  }
+
+  // Split party walls at every height transition. Opposing spans are
+  // internal, while duplicate exterior spans need only one owner.
+  for (const walls of edges.values()) {
+    const levels = [...new Set(walls.flatMap((w) => [w.min, w.h]))].sort(
+      (a, b) => a - b,
+    );
+    for (let i = 1; i < levels.length; i++) {
+      const lo = levels[i - 1],
+        hi = levels[i];
+      const owners = walls.filter((w) => w.min <= lo && w.h >= hi);
+      const wall = owners[0];
+      if (!wall || owners.some((w) => w.forward !== wall.forward)) continue;
+      const { a, b, d, h, min } = wall;
+      variant = wall.variant;
+      top = h;
+      ny = 0;
+      nx = (b.y - a.y) / d;
+      nz = (a.x - b.x) / d;
+      if (wall.open) {
+        point(a, lo);
+        point(a, hi);
+        point(b, hi);
+        point(b, hi);
+        point(b, lo);
+        point(a, lo);
+        continue;
+      }
+      const u =
+        d < 14 ? Math.max(1 / 6, Math.round(d / 3.3) / 6) : Math.round(d / 20);
+      if (lo === min && wall.foundation < lo) {
+        const y = wall.foundation;
+        point(a, y, 0, 0);
+        point(a, lo, 0, 0);
+        point(b, lo, u, 0);
+        point(b, lo, u, 0);
+        point(b, y, u, 0);
+        point(a, y, 0, 0);
+      }
+      const floors = Math.max(1, Math.round((h - min) / 3.7)),
+        sections = Math.max(1, Math.round(floors / 4));
+      for (let k = 0; k < sections; k++) {
+        const y = min + (k * (h - min)) / sections,
+          dy = (h - min) / sections;
+        const base = Math.max(lo, y),
+          cap = Math.min(hi, y + dy);
+        if (base >= cap) continue;
+        const start = k === 0 ? 0 : 0.28,
+          end = sections === 1 && floors < 4 ? 0.27 + 0.238 * (floors - 1) : 1;
+        const v0 = start + ((end - start) * (base - y)) / dy,
+          v1 = start + ((end - start) * (cap - y)) / dy;
+        point(a, base, 0, v0);
+        point(a, cap, 0, v1);
+        point(b, cap, u, v1);
+        point(b, cap, u, v1);
+        point(b, base, u, v0);
+        point(a, base, 0, v0);
+      }
+    }
+  }
+  // Project only from shadow-facing roof edges. The stored value is the
+  // altitude below which sunlight is blocked, including lower roofs.
+  const horizon = new Uint8Array(heights.length);
+  for (let j = 0; j < cells; j++)
+    for (let i = 0; i < cells; i++) {
+      const h = heights[j * cells + i];
+      if (
+        !h ||
+        (i &&
+          j &&
+          heights[j * cells + i - 1] >= h &&
+          heights[(j - 1) * cells + i] >= h &&
+          heights[(j - 1) * cells + i - 1] >= h)
+      )
+        continue;
+      for (let k = 1; k <= i && k * 0.75 <= j && (k * 2) / 0.72 < h; k++) {
+        const index = (j - Math.round(k * 0.75)) * cells + i - k;
+        horizon[index] = Math.max(
+          horizon[index],
+          Math.round(h - (k * 2) / 0.72),
+        );
+      }
+    }
+  return {
+    horizon,
+    heights,
+    normals: new Int8Array(normals),
+    xyz: new Float32Array(xyz),
+    uv: new Float32Array(uv),
+    styles: new Float32Array(styles),
+    vents,
+  };
+}

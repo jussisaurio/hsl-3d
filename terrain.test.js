@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { heightAt, loadTerrain, regionGrid, regionSteps } from "./terrain.js";
+import { localHeight, sampleTile, span, step } from "./surface.js";
+
+const original = globalThis.fetch;
+let loads = 0;
+globalThis.fetch = async (path) => {
+  assert.equal(path, "/terrain.bin");
+  loads++;
+  return new Response(
+    await readFile(new URL("./public/terrain.bin", import.meta.url)),
+  );
+};
+try {
+  assert.equal(heightAt(0, 0), 0);
+  await Promise.all([loadTerrain(), loadTerrain()]);
+  assert.equal(loads, 1);
+} finally {
+  globalThis.fetch = original;
+}
+// Independently check N2000 metres near the station, Cathedral, airport and open water.
+for (const [x, z, min, max] of [
+  [190, 362, 1, 6],
+  [731, 437, 9, 16],
+  [1347, -15934, 44, 55],
+  [-369, 4827, 0, 0],
+  [-25360, -24700, 60, 80],
+]) {
+  const h = heightAt(x, z);
+  assert.ok(h >= min && h <= max, `Elevation at ${x},${z} was ${h} m`);
+}
+// Test both triangle halves and exact shared edges between tiles.
+for (const [x, z] of [
+  [-23, -22],
+  [0, 0],
+  [-8, -10],
+  [16, 9],
+]) {
+  const grid = sampleTile(x, z, heightAt);
+  for (const [u, v] of [
+    [0, 0],
+    [span, 0],
+    [0, span],
+    [span, span],
+    [3, 4],
+    [step - 1, step - 1],
+    [span, 257.25],
+  ]) {
+    assert.ok(
+      Math.abs(localHeight(grid, u, v) - heightAt(x * span + u, z * span + v)) <
+        0.00001,
+    );
+  }
+}
+console.log("Elevation grid and rendered terrain triangles match");
+
+// Each edge repeats its outermost sample, including the corner where
+// both axes clamp. The order of interpolation can differ at roundoff.
+for (const [x, z] of [
+  [-23, -22],
+  [17, -22],
+  [-23, 10],
+  [17, 10],
+]) {
+  const corner = heightAt(x * span, z * span);
+  for (const offset of [0.125, 7.75, 16, 92.5]) {
+    assert.ok(
+      Math.abs(
+        heightAt(
+          x * span + offset * Math.sign(x),
+          z * span + offset * Math.sign(z),
+        ) - corner,
+      ) < 1e-10,
+    );
+  }
+}
+
+// At every coarse cell the highest of four corners must be strictly
+// below even the lowest of the 25 corresponding detailed heights.
+// Both surfaces are piecewise linear, so this also bounds their interiors.
+const patches = new Map(),
+  stride = regionSteps + 1;
+let peak = -Infinity,
+  covered = 0,
+  elapsed = 0;
+for (let b = -22; b < 10; b += 8) {
+  for (let a = -23; a < 17; a += 8) {
+    const t0 = performance.now();
+    const patch = regionGrid(a, b);
+    elapsed += performance.now() - t0;
+    assert.equal(
+      regionGrid(a, b),
+      patch,
+      "region regenerated on camera movement",
+    );
+    assert.equal(patch.length, stride * stride);
+    const west = patches.get([a - 8, b].join()),
+      north = patches.get([a, b - 8].join());
+    patches.set([a, b].join(), patch);
+    for (let i = 0; i < stride; i++) {
+      if (west) assert.equal(patch[i * stride], west[i * stride + regionSteps]);
+      if (north) assert.equal(patch[i], north[regionSteps * stride + i]);
+    }
+    for (let j = 0; j < regionSteps; j++)
+      for (let i = 0; i < regionSteps; i++) {
+        const k = j * stride + i;
+        const top = Math.max(
+          patch[k],
+          patch[k + 1],
+          patch[k + stride],
+          patch[k + stride + 1],
+        );
+        peak = Math.max(peak, top);
+        for (let z = 0; z <= 4; z++)
+          for (let x = 0; x <= 4; x++) {
+            const fine = heightAt(
+              a * span + (i * 4 + x) * step,
+              b * span + (j * 4 + z) * step,
+            );
+            if (top > fine - 1.9999)
+              assert.fail([a, b, i, j, x, z, top, fine].join());
+            covered++;
+          }
+      }
+  }
+}
+assert(peak > 50);
+console.log(
+  "Regional relief",
+  patches.size,
+  "patches",
+  covered,
+  "comparisons",
+  peak,
+  "m peak",
+  elapsed.toFixed(1),
+  "ms total camera lookups",
+);
+
+// Validate the worker packet after transfer, not just the local fallback.
+const savedSelf = globalThis.self;
+let packet;
+globalThis.self = {
+  postMessage(data, transfer) {
+    assert.equal(transfer.length, 21);
+    packet = structuredClone(data, { transfer });
+  },
+};
+try {
+  await import("./terrain.worker.js");
+  const response = new Response(
+    await readFile(new URL("./public/terrain.bin", import.meta.url)),
+  );
+  const data = await new Response(
+    response.body.pipeThrough(new DecompressionStream("gzip")),
+  ).arrayBuffer();
+  self.onmessage({ data });
+  for (const [key, patch] of patches)
+    assert.deepEqual(packet.regions.get(key), patch);
+  assert.equal(packet.regions.size, 20);
+  assert.equal(packet.heights.length, 3041 * 2433);
+} finally {
+  globalThis.self = savedSelf;
+}

@@ -1,0 +1,158 @@
+import { stationBays } from "./station-bays.js";
+import { portal } from "./station-portal.js";
+import { platforms } from "./platforms.js";
+import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { eastWing } from "./station-east.js";
+import { localHeight } from "./surface.js";
+// Small structures missing from the survey. Keep platform edges parallel
+// to the actual paired rail centre lines, in the same frame as the trains.
+export function stationMeshes(tracks, grid, transfer) {
+  const heightAt = (x, z) => localHeight(grid, x, z);
+  const solid = [],
+    panes = [];
+  const frame = [0.125, 0.19, 0.175],
+    copper = [0.24, 0.39, 0.33],
+    bronze = [0.33, 0.24, 0.14],
+    lamp = [1, 0.77, 0.39, 1];
+  function part(g, x, y, z, tint, angle = 0.054, tilt = 0, glass = false) {
+    g.rotateZ(tilt).rotateY(angle).translate(x, y, z);
+    const colors = new Float32Array(g.attributes.position.count * 4);
+    for (let i = 0; i < colors.length; i += 4) colors.set(tint, i);
+    g.setAttribute("pigment", new T.BufferAttribute(colors, 4));
+    (glass ? panes : solid).push(g);
+  }
+  function box(x, y, z, w, h, d, color, angle, tilt, glass) {
+    part(
+      new T.BoxGeometry(w, h, d).toNonIndexed(),
+      x,
+      y,
+      z,
+      color,
+      angle,
+      tilt,
+      glass,
+    );
+  }
+  platforms(box, solid, tracks, part, heightAt);
+  // Repeated arch ribs, purlins and translucent roof lights.
+  for (let bay = 0; bay < 4; bay++) {
+    const x = 111.6 + bay * 15.98,
+      z = 324.5 - bay * 0.86;
+    for (let k = 0; k < 8; k++) {
+      const u = (k + 0.5) / 8 - 0.5,
+        dx = u * 16;
+      const y = 11.35 + 2.6 * (1 - 4 * u * u),
+        angle = Math.atan(-1.3 * u);
+      box(
+        x + dx - 3.61,
+        y,
+        z - 67 - dx * 0.054,
+        2.025 / Math.cos(angle),
+        0.065,
+        134,
+        [0.34, 0.53, 0.58],
+        0.054,
+        angle,
+        true,
+      );
+      box(
+        x + dx - 3.61,
+        y + 0.03,
+        z - 67 - dx * 0.054,
+        0.073,
+        0.12,
+        134,
+        frame,
+      );
+      for (let j = 0; j <= 10; j++) {
+        const d = 13.38 * j;
+        box(
+          x + dx - d * 0.054,
+          y - 0.08,
+          z - d - dx * 0.054,
+          2.1 / Math.cos(angle),
+          0.22,
+          0.21,
+          frame,
+          0.054,
+          angle,
+        );
+      }
+    }
+  }
+  // Station portico and paired spherical lamps.
+  for (const [x, z, w, depth] of [[140.6, 398.8, 21, 5.4]]) {
+    const y = heightAt(x, z);
+    box(x, y + 3.99, z, w, 0.3, depth, copper);
+    box(x, y + 3.75, z, w + 0.14, 0.22, depth + 0.07, bronze);
+    for (let d = -w / 2 + 0.6; d < w / 2; d += 1.24) {
+      box(x + d, y + 3.624, z - 0.054 * d, 0.047, 0.09, depth - 0.04, frame);
+      if (Math.abs(d) < w / 2 - 1.6)
+        box(x + d, y + 3.567, z - 0.054 * d, 0.17, 0.035, 1.05, lamp);
+    }
+    for (const side of [-1, 1])
+      box(
+        x + side * (w * 0.5 - 0.4),
+        y + 1.85,
+        z + depth * 0.35 - side * w * 0.027,
+        0.145,
+        3.98,
+        0.145,
+        frame,
+      );
+    for (let d = -w / 2 + 0.24; d < w / 2; d += 0.89)
+      box(x + d, y + 4.16, z - d * 0.054, 0.032, 0.085, depth, frame);
+    box(x + 0.11, y + 3.61, z + depth * 0.45, w - 0.4, 0.09, 0.11, lamp);
+  }
+  const start = solid.length;
+  portal((g, x, y, z, tint) => {
+    part(
+      g.index ? g.toNonIndexed() : g,
+      140.5 + 0.998542 * x + 0.053974 * z,
+      y,
+      395.5 - 0.053974 * x + 0.998542 * z,
+      tint,
+    );
+  });
+  stationBays(box);
+  eastWing(box, part);
+  const entrance = solid.splice(start);
+  // Reconstruct the bays hidden by scaffolding in the captured east wing.
+  const red = [0.59, 0.437, 0.356, 7],
+    band = [0.451, 0.318, 0.261, 7],
+    recess = [0.14, 0.135, 0.13];
+  function wing(x, y, out, w, h, d, color) {
+    box(159 + x + 0.054 * out, y, 383.34 - 0.054 * x + out, w, h, d, color);
+  }
+  wing(18.34, 8.52, 0.04, 36.64, 14.74, 0.44, red);
+  wing(18.34, 15.95, 0.32, 36.81, 0.32, 0.94, band);
+  wing(18.34, 15.68, 0.37, 36.81, 0.14, 0.94, copper);
+  wing(18.34, 3.54, 0.29, 36.81, 1.67, 0.42, band);
+  for (let i = 0; i < 9; i++) {
+    const x = 2.3 + i * 4;
+    wing(x, 9.37, 0.32, 3.23, 9.89, 0.16, recess);
+    wing(x, 9.26, 0.422, 2.77, 9.32, 0.045, [0.27, 0.356, 0.366, 2]);
+    for (const dx of [-1.59, 1.59])
+      wing(x + dx, 9.36, 0.52, 0.19, 10.06, 0.53, band);
+    for (const dx of [-0.69, 0, 0.69])
+      wing(x + dx, 9.36, 0.47, 0.067, 9.62, 0.092, frame);
+    for (let j = 0; j <= 7; j++)
+      wing(x, 4.62 + j * 1.31, 0.48, 2.88, 0.085, 0.113, frame);
+    wing(x, 4.37, 0.59, 3.32, 0.31, 0.89, red);
+    wing(x, 14.34, 0.51, 3.22, 0.16, 0.68, red);
+  }
+  return [solid, panes, entrance].map((parts) => {
+    const geometry = mergeGeometries(parts);
+    geometry.computeBoundingSphere();
+    const attributes = {};
+    for (const [name, { array, itemSize }] of Object.entries(
+      geometry.attributes,
+    )) {
+      attributes[name] = { array, itemSize };
+      transfer.push(array.buffer);
+    }
+    const { center, radius } = geometry.boundingSphere;
+    return { attributes, center: center.toArray(), radius };
+  });
+}

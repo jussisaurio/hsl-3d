@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { makeCars, advanceTraffic } from "./traffic-motion.js";
+const cars = makeCars(JSON.parse(await readFile("public/traffic.json")));
+const paths = new Set(cars.map((c) => c.path));
+assert.ok(paths.size > 60);
+for (const path of paths) {
+  for (let j = 1; j < path.length; j++) {
+    const a = path[j - 1],
+      b = path[j];
+    assert.ok((b.x - a.x) * a.dx + (b.z - a.z) * a.dz > 0, "route reversed");
+  }
+}
+let checked = 0;
+for (const key of ["9327-4742", "9326-4742", "9327-4741", "9326-4741"]) {
+  const mask = await readFile("public/city/" + key + ".mask");
+  const [a, b] = key.split("-");
+  for (const path of paths)
+    for (const p of path) {
+      const x = p.x - (a - 9327) * 1216,
+        z = p.z - (b - 4742) * 1216;
+      if (x < 0 || x >= 1216 || z < 0 || z >= 1216) continue;
+      checked++;
+      assert.equal(
+        mask[Math.floor(x / 2) + 608 * Math.floor(z / 2)],
+        0,
+        "car inside municipal mesh",
+      );
+    }
+}
+const initial = cars.map((c) => c.t);
+for (let i = 0; i < 180; i++) {
+  const current = advanceTraffic(cars, 145, 400, 700, 0.1, [
+    { x: 170, z: 443, mode: "bus", angle: 90, speed: 0 },
+  ]);
+  assert.ok(current.length > 5);
+  for (const c of current) {
+    assert.ok(c.speed >= 0 && Number.isFinite(c.dx + c.dz));
+    assert.ok(Math.hypot(c.x - 170, c.z - 443) > 2.5);
+  }
+}
+assert.ok(cars.every((c, i) => Math.abs(c.t - initial[i]) > 1));
+console.log(
+  "Verified",
+  paths.size,
+  "simulated road paths and",
+  checked,
+  "municipal building clearance samples",
+);
+
+// A coach just across a bucket edge must be equally visible to the
+// clearance pass, including negative coordinates and ring wraparound.
+for (const boundary of [-3072, -48, 0, 48, 3072]) {
+  const localCar = () => ({
+    path: [0, 2, 4, 6].map((dx) => ({
+      x: boundary - 3 + dx,
+      z: boundary - 0.1,
+      dx: 1,
+      dz: 0,
+      speed: 5,
+    })),
+    length: 6,
+    t: 2,
+    speed: 5,
+    alpha: 1,
+    half: 2.45,
+    waiting: 0,
+    grade: 2,
+    paint: 0.7,
+  });
+  const transit = [
+    { mode: "bus", x: boundary + 0.1, z: boundary + 0.1, angle: 90, speed: 0 },
+  ];
+  let car = localCar();
+  assert.equal(
+    advanceTraffic([car], boundary, boundary, 150, 0.05, transit).length,
+    0,
+  );
+  assert.ok(car.braking);
+  transit[0].x += 13;
+  car = localCar();
+  assert.equal(
+    advanceTraffic([car], boundary, boundary, 150, 0.05, transit).length,
+    1,
+  );
+  assert.ok(car.braking);
+  const duplicate = localCar();
+  assert.equal(
+    advanceTraffic([localCar(), duplicate], boundary, boundary, 150, 0.05, [])
+      .length,
+    1,
+  );
+  assert.equal(duplicate.alpha, 0);
+}
+
+// A crossing pedestrian and a long wait must take priority over the
+// anti-gridlock restart. After the path clears the same car moves again.
+const crossingCar = () => ({
+  path: Array.from({ length: 61 }, (_, i) => ({
+    x: i * 2,
+    z: -48,
+    dx: 1,
+    dz: 0,
+    speed: 9,
+  })),
+  length: 120,
+  t: 28,
+  speed: 9,
+  alpha: 1,
+  half: 2.45,
+  waiting: 0,
+  grade: 2,
+  paint: 0.7,
+});
+const driver = crossingCar();
+const pedestrian = { px: 48, pz: -51, vx: 0, vz: 1.6 };
+for (let i = 0; i < 200; i++) {
+  pedestrian.pz = Math.min(-48, pedestrian.pz + 0.08);
+  if (pedestrian.pz === -48) pedestrian.vz = 0;
+  advanceTraffic([driver], 48, -48, 150, 0.05, [], i * 0.05, [pedestrian]);
+  assert.ok(driver.x < 45 && driver.shown);
+}
+assert.ok(driver.speed < 0.01);
+for (let i = 0; i < 100; i++)
+  advanceTraffic([driver], 48, -48, 150, 0.05, [], 10 + i * 0.05, []);
+assert.ok(driver.x > 55);
+const late = crossingCar();
+assert.equal(
+  advanceTraffic([late], 48, -48, 150, 0.05, [], 1, [{ px: 29, pz: -48 }])
+    .length,
+  0,
+);
