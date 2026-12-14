@@ -1,0 +1,96 @@
+// Pass a local copy of the previous survey-view.js for an alternating
+// benchmark. Compare every draw first, including its order within a pass.
+const { clipSurvey: original } = await import(process.argv[2]);
+import { clipSurvey, surveyBounds } from "./survey-view.js";
+import {
+  Sphere,
+  Box3,
+  Vector3,
+  Mesh,
+  PerspectiveCamera,
+  Frustum,
+  Matrix4,
+} from "three";
+import { readFileSync, readdirSync } from "node:fs";
+import assert from "node:assert/strict";
+const meshes = [];
+
+for (const name of readdirSync("public/city").filter((n) =>
+  n.endsWith(".bin"),
+)) {
+  const b = readFileSync("public/city/" + name),
+    v = new Float32Array(b.buffer, b.byteOffset, b.length / 4),
+    boxes = surveyBounds(v);
+
+  const pair = [original, clipSurvey].map((fn) => {
+    const m = new Mesh();
+    m.geometry.setDrawRange(0, v.length / 5);
+    m.geometry.attributes.position = { count: v.length / 5 };
+    fn(m, boxes);
+    return m;
+  });
+  const sphere = new Sphere();
+  const box = new Box3(),
+    pt = new Vector3();
+  for (let i = 0; i < boxes.length; i += 3)
+    box.expandByPoint(pt.fromArray(boxes, i));
+  meshes.push([pair, box.getBoundingSphere(sphere)]);
+}
+
+let result;
+const renderer = {
+  renderBufferDirect(c, s, g) {
+    if (result) result.push(g.drawRange.start, g.drawRange.count);
+  },
+};
+for (const distance of [30, 400, 1370]) {
+  const tasks = [];
+  for (let i = 0; i < 240; i++) {
+    const c = new PerspectiveCamera(45, i % 2 ? 1.65 : 390 / 844, 1, 90000),
+      y = (i * Math.PI) / 120;
+    c.position.set(
+      185 + distance * Math.cos(0.55) * Math.sin(y),
+      5 + distance * Math.sin(0.55),
+      515 + distance * Math.cos(0.55) * Math.cos(y),
+    );
+    c.lookAt(185, 5, 515);
+    c.updateMatrixWorld();
+    const f = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse),
+    );
+    for (const [pair, s] of meshes)
+      if (f.intersectsSphere(s)) tasks.push([pair, c]);
+  }
+  function run(j) {
+    for (const [pair, c] of tasks) {
+      const m = pair[j];
+      m.onBeforeRender(renderer, null, c);
+      if (result)
+        result.push(-1, m.geometry.drawRange.start, m.geometry.drawRange.count);
+      m.onAfterRender(renderer, null, c);
+    }
+  }
+  result = [];
+  run(0);
+  const expected = result;
+  result = [];
+  run(1);
+  assert.deepEqual(result, expected);
+  result = null;
+  const samples = [[], []];
+  for (let i = 0; i < 24; i++)
+    for (let k = 0; k < 2; k++) {
+      const j = (i + k) % 2,
+        t = performance.now();
+      run(j);
+      samples[j].push(performance.now() - t);
+    }
+  console.log({
+    distance,
+    meshVisits: tasks.length,
+    medianMs: samples.map((s) => {
+      s.sort((a, b) => a - b);
+      return (s[11] + s[12]) / 2;
+    }),
+  });
+}

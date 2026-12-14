@@ -152,3 +152,18 @@ The release of b36215c stopped before Pages on the throttled first pinch. Worst 
 Separated the scan from pose packing. Initializing fractional motion fields with floating point zeros and keeping optional route coordinates numeric helps avoid object representation changes as the first crowd starts moving. In sampled 4× CPU runs the split alone took 64.3 ms for the three frames, motion field changes took 31.2 ms and the full change took 12.9 ms. All three sampled runs ended with 30 MiB of JS heap after collection. The samples support the timing improvement. The engine's exact internal transitions were not measured.
 
 The trackpad gate now checks the combined street work of those three frames, which can disappear from whole-run p99. Desktop has a 10 ms budget and throttled has 30 ms. To additionally exercise morning traffic, run `node trackpad-profile.js --stress --deep --monitor --slow --rush --gate rush` after building. The uninstrumented rush-hour run (frame monitor only) measured 19 ms across the three frames, 57.3 ms worst burst input p95 and no gaps above 25 ms.
+
+## Survey visibility during movement
+
+The desktop rush-hour sampling run attributed 162 CPU samples to the survey render callback, the largest application function in that run. Each mesh now keeps a bounding box per 16 complete blocks (512 triangles). A failed group test skips the whole group. Partial groups and boundary cases use the original individual tests. The 39 raw city sheets add 22,200 bytes of typed array data for these bounds. Roads and station sections also use the shared code.
+
+To compare with the previous implementation, export it into the project directory and run the paired benchmark.
+
+```sh
+git show 24fd480:survey-view.js > .survey-original.mjs
+node survey-profile.js ./.survey-original.mjs
+```
+
+All ordered draw ranges matched across 13,865 mesh visits. Median CPU time for 240 cameras per distance over 24 alternating Node runs fell from 9.79 to 2.63 ms at 30 m, 8.45 to 3.64 ms at 400 m and 6.35 to 3.65 ms at 1,370 m. This isolates visibility and excludes WebGL submission.
+
+Both production sustained gates passed. Against the 24fd480 release run, desktop mean frame CPU moved from 2.334 to 2.286 ms and throttled from 4.181 to 4.099 ms. GPU p95 rose from 4.36 to 6.27 ms and 3.51 to 3.84 ms respectively. Both candidate runs had one gap above 25 ms. These are single runs with unchanged draw ranges. They establish a faster visibility calculation but do not establish smoother animation or a GPU improvement.

@@ -65,8 +65,49 @@ function offset(hidden, value) {
   return prefix + Math.max(0, value - end);
 }
 
+// Adjacent runs often fail the same plane. Test their union once when
+// scanning a hidden span, falling back to individual boxes at its edges.
+const groupSize = 16;
+const span = groupSize * 6;
+function groupBounds(boxes) {
+  const groups = new Float32Array(Math.floor(boxes.length / span) * 6);
+  for (let i = 0, j = 0; j < groups.length; i += span, j += 6) {
+    for (let axis = 0; axis < 3; axis++) {
+      let lo = boxes[i + axis], hi = boxes[i + axis + 3];
+      for (let k = i + axis + 6; k < i + span; k += 6) {
+        lo = Math.min(lo, boxes[k]);
+        hi = Math.max(hi, boxes[k + 3]);
+      }
+      groups[j + axis] = lo;
+      groups[j + axis + 3] = hi;
+    }
+  }
+  return groups;
+}
+
+function forward(boxes, groups, i, end) {
+  while (i < end) {
+    if (i % span === 0 && i + span <= end && !inView(groups, i / groupSize)) {
+      i += span;
+    } else if (inView(boxes, i)) break;
+    else i += 6;
+  }
+  return i;
+}
+
+function backward(boxes, groups, i, start) {
+  while (i > start) {
+    if (i % span === 0 && i - span >= start && !inView(groups, i / groupSize - 6)) {
+      i -= span;
+    } else if (inView(boxes, i - 6)) break;
+    else i -= 6;
+  }
+  return i;
+}
+
 export function clipSurvey(mesh, boxes, before) {
   const g = mesh.geometry;
+  const groups = groupBounds(boxes);
   // Split only gaps of at least 1,536 triangles. Probe every 48th
   // block and expand rejected probes to both edges of the gap. A visible
   // probe lets us skip a whole span without testing every box.
@@ -84,14 +125,13 @@ export function clipSurvey(mesh, boxes, before) {
     if (!count) return;
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     view.setFromProjectionMatrix(clip.multiply(this.matrixWorld));
-    let first = 0,
-      end = boxes.length;
-    while (first < end && !inView(boxes, first)) first += 6;
+    const first = forward(boxes, groups, 0, boxes.length);
+    let end = boxes.length;
     if (first === end) {
       g.setDrawRange(0, 0);
       return;
     }
-    while (end > first + 6 && !inView(boxes, end - 6)) end -= 6;
+    end = backward(boxes, groups, end, first + 6);
     let start = first ? offset(g.userData.hidden, (first / 6) * vertices) : 0;
     const last =
       end === boxes.length
@@ -100,10 +140,8 @@ export function clipSurvey(mesh, boxes, before) {
     const hidden = g.userData.hidden;
     for (let probe = first + stride; probe < end - 6; probe += stride) {
       if (inView(boxes, probe)) continue;
-      let right = probe + 6;
-      while (right < end && !inView(boxes, right)) right += 6;
-      let left = probe;
-      while (left > first && !inView(boxes, left - 6)) left -= 6;
+      const right = forward(boxes, groups, probe + 6, end);
+      const left = backward(boxes, groups, probe, first);
       probe = right;
       if (right - left < stride) continue;
       const from = offset(hidden, (left / 6) * vertices);
