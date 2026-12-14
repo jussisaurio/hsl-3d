@@ -2,7 +2,7 @@ import { assetFetch as fetch } from "./asset-url.js";
 import { spans, woodenBridge } from "./island-spans.js";
 import * as T from "three";
 import earcut from "earcut";
-import { heightAt } from "./terrain.js";
+import { heightAt, loadCentre } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -397,7 +397,8 @@ export async function harbor(scene) {
     const response = await fetch("/harbor.json");
     if (!response.ok) throw Error(response.status);
     // Keep the 3D view responsive while the small fittings are batched.
-    const build = buildHarbor(scene, await response.json());
+    const [data] = await Promise.all([response.json(), loadCentre()]);
+    const build = buildHarbor(scene, data);
     let start = performance.now();
     while (!build.next().done) {
       if (performance.now() - start < 3) continue;

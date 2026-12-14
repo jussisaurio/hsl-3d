@@ -5,23 +5,44 @@ export const side = half * 2 + 1;
 export const origin =
   (22 * subdivisions - half) * columns + 23 * subdivisions - half;
 
-// One contiguous rectangle of signed horizontal/vertical residuals.
-// Keep only the rectangle until an outer tile needs regional elevations.
-export function centreGrid(bytes) {
-  const residual = new Int8Array(bytes),
-    heights = new Int16Array(side * side);
+// Independent rectangles let the first 4 × 4 tiles render without the
+// rest of the city. Half-open bounds ensure every sample travels once.
+export const coreTiles = 2;
+const margin = (4 - coreTiles) * subdivisions;
+const edge = side - margin;
+export const core = [[margin, margin, edge, edge]];
+export const surround = [
+  [0, 0, side, margin],
+  [0, margin, margin, edge],
+  [edge, margin, side, edge],
+  [0, edge, side, side],
+];
+
+export function decodeCentre(
+  bytes,
+  rectangles,
+  heights = new Int16Array(side * side),
+) {
+  const residual = new Int8Array(bytes);
   let p = 0;
-  for (let z = 0; z < side; z++) {
-    let left = 0,
-      nw = 0;
-    for (let x = 0, i = z * side; x < side; x++, i++) {
-      const north = z ? heights[i - side] : 0;
-      let d = residual[p++];
-      if (d === -128) d = (residual[p++] & 255) | (residual[p++] << 8);
-      left = heights[i] = d + left + north - nw;
-      nw = north;
+  for (const [x0, z0, x1, z1] of rectangles) {
+    for (let z = z0; z < z1; z++) {
+      let left = 0,
+        nw = 0;
+      for (let i = z * side + x0, end = z * side + x1; i < end; i++) {
+        const north = z > z0 ? heights[i - side] : 0;
+        let d = residual[p++];
+        if (d === -128) d = (residual[p++] & 255) | (residual[p++] << 8);
+        left = heights[i] = d + left + north - nw;
+        nw = north;
+      }
     }
   }
+  if (p !== residual.length) throw Error("Invalid centre grid");
+  return heights;
+}
+
+export function centreRegions(heights) {
   // The photo backdrop may be flat beyond the opening neighbourhood.
   // Inside, all vertices match the 64 m conservative surface exactly.
   const regions = new Map();
@@ -51,6 +72,5 @@ export function centreGrid(bytes) {
         }
       }
     }
-  if (p !== residual.length) throw Error("Invalid centre grid");
-  return { heights, regions };
+  return regions;
 }

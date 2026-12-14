@@ -1216,7 +1216,15 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
   }
   for(const item of worker.opening ?? []) receiveOpening(item);
   worker.opening = null;
-  worker.onmessage = ({ data: {mode, parts, opening} }) => {
+  let shellFailed = false, finishLandmarks;
+  worker.onmessage = ({ data }) => {
+    if (Array.isArray(data)) {
+      worker.terminate();
+      finishLandmarks(data);
+      finishLandmarks = undefined;
+      return;
+    }
+    const {mode, parts, opening} = data;
     if(opening) return receiveOpening({mode,parts});
     if (mode === "cars") {
       receiveCars(parts.map(unpackVehicle));
@@ -1225,14 +1233,16 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
     if (mode === "pedestrians") {
       receiveCrowd(...parts.map(unpackVehicle));
       performance.mark("hsl-crowd");
-      worker.terminate();
       return;
     }
     shells.set(mode, unpackVehicle(parts[0]));
     if (shells.size === 4) preparing = false;
   };
-  worker.onerror = () => {
+  worker.onerror = worker.onmessageerror = () => {
     worker.terminate();
+    shellFailed = true;
+    finishLandmarks?.(null);
+    finishLandmarks = undefined;
     preparing = false;
   };
   worker.postMessage("shells");
@@ -1642,6 +1652,15 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
   // before the scene compile so they are linked alongside the skyline.
   drawFleet.prepareOpening = () => {
     for (const mode of ["bus","tram","train"]) batch(mode,false);
+  };
+  // Queue once behind the startup shells. Ride interiors have separate
+  // workers, so they never have to wait for the station or cathedral.
+  drawFleet.openingLandmarks = (grid) => {
+    if (shellFailed) return null;
+    return new Promise((resolve) => {
+      finishLandmarks = resolve;
+      worker.postMessage({ landmarks: grid });
+    });
   };
   drawFleet.warmCabins=()=>{
     prepareCabins();

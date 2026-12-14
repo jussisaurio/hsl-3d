@@ -78,7 +78,9 @@ const [opening,remaining] = splitReplay(JSON.parse(await readFile("public/replay
 opening.hours = [opening.start,opening.end].map(t=>localHour(t*1000));
 add("/replay-start.pack",gzipSync(JSON.stringify(opening),{level:9}));
 add("/replay.pack",gzipSync(JSON.stringify(remaining),{level:9}));
-add("/centre.bin",centreTerrain(await readFile("public/terrain.bin")));
+const [centre,surround] = centreTerrain(await readFile("public/terrain.bin"));
+add("/centre.bin",centre);
+add("/surround.bin",surround);
 for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
   add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
 const table = "export default " + JSON.stringify(files) + ";";
@@ -127,7 +129,9 @@ for (const page of ["index.html","credits.html"]) {
   const hints = [
     '<link rel="modulepreload" crossorigin href="'+base+index+'">',
     `<script>
-    globalThis.__hslBoot=new Map(${JSON.stringify(["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"].map(path=>base+files[path]))}.map(url=>[url,
+    const openingFiles=${JSON.stringify(["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"].map(path=>base+files[path]))};
+    if(location.search) openingFiles.push(${JSON.stringify(base+files["/surround.bin"])});
+    globalThis.__hslBoot=new Map(openingFiles.map(url=>[url,
       fetch(url).then(async response=>{
         if(!response.ok)return;
         if(url.endsWith(".webp")){

@@ -253,6 +253,7 @@ try {
           "Unexpected full download " + path,
         );
       }
+      assert(marks["hsl-surround"], "Missing surrounding elevations");
       assert(marks["hsl-landmarks"], "Missing landmark meshes");
       const opening = resources.map(([u]) => paths.get(u.slice(url.length)));
       for (const path of ["/facades.webp", "/replay.json"])
@@ -272,15 +273,15 @@ try {
         "Startup blocked the main thread for 120 ms",
       );
       assert(
-        first < (constrained ? 2600 : cold ? 1500 : 1000),
+        first < (constrained ? 2250 : cold ? 1500 : 1000),
         "Slow first draw " + first,
       );
       assert(
-        stats.firstBadge < (constrained ? 2600 : cold ? 1500 : 1000),
+        stats.firstBadge < (constrained ? 2250 : cold ? 1500 : 1000),
         "Slow transit markers " + stats.firstBadge,
       );
       assert(
-        marks["hsl-skyline"] < (constrained ? 2600 : cold ? 2100 : 1100),
+        marks["hsl-skyline"] < (constrained ? 2250 : cold ? 2100 : 1100),
         "Slow opening skyline",
       );
       assert(
@@ -288,8 +289,16 @@ try {
         "Slow opening vehicle and pedestrian models",
       );
       assert(
-        marks["hsl-landmarks"] < (constrained ? 4200 : cold ? 2400 : 1500),
+        marks["hsl-landmarks"] < (constrained ? 2900 : cold ? 2400 : 1500),
         "Slow opening landmarks",
+      );
+      assert(
+        marks["hsl-traffic"] < (constrained ? 3900 : cold ? 2400 : 1500),
+        "Slow traffic preparation",
+      );
+      assert(
+        marks["hsl-surround"] < (constrained ? 4300 : cold ? 2400 : 1500),
+        "Slow surrounding terrain",
       );
       const replay = resources.find(
         ([u]) => paths.get(u.slice(url.length)) === "/replay.pack",
@@ -322,6 +331,7 @@ try {
       "/replay.pack",
       "/facades-small.webp",
       "/centre.bin",
+      "/surround.bin",
       "/skyline.bin",
       "/region/1165-592.webp",
       "/region/1166-592.webp",

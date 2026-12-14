@@ -1797,7 +1797,7 @@ function startMap() {
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     renderer.compileAsync(scene, camera).catch(() => {});
   window.requestIdleCallback?.(() => { if (!document.hidden && !navigating()) models.warmCabins(); });
-  landmarks(terrainLayer);
+  landmarks(terrainLayer, models.openingLandmarks);
   harbor(terrainLayer);
   requestAnimationFrame(now => {
     frame(now);

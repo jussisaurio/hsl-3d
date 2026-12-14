@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -50,6 +51,18 @@ try {
     },
     [flatSteps, regionSteps].map((n) => 3 * (n + 1) ** 2),
   );
+  // Delay the outer crop until the opening view is actually drawn.
+  const table = (await readdir("dist-pages/assets")).find((f) =>
+    /^data-.*\.js$/.test(f),
+  );
+  const files = (await import("./dist-pages/assets/" + table)).default;
+  let release, requests = 0;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route("**/" + files["/surround.bin"], async (route) => {
+    requests++;
+    await gate;
+    await route.continue();
+  });
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.goto(server.resolvedUrls.local[0], {
@@ -57,6 +70,12 @@ try {
   });
   await page.waitForFunction(() => patches.flat > 0);
   assert.equal(await page.evaluate(() => patches.full), 0);
+  assert.equal(await page.evaluate(() =>
+    performance.getEntriesByName("hsl-surround").length), 0);
+  release();
+  await page.waitForFunction(() =>
+    performance.getEntriesByName("hsl-surround").length === 1);
+  assert.equal(requests, 1);
   const touch = async (type, y) =>
     session.send("Input.dispatchTouchEvent", {
       type,

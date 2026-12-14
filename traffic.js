@@ -179,41 +179,48 @@ const shadow = new T.ShaderMaterial({
  }`,
 });
 
-async function sampleRoutes(routes) {
+async function sampleRoutes(request) {
+  await Promise.resolve();
+  let worker;
   try {
     return await new Promise((resolve, reject) => {
-      const worker = new Worker(new URL("./traffic.worker.js", import.meta.url), {
+      worker = new Worker(new URL("./traffic.worker.js", import.meta.url), {
         type: "module",
       });
       worker.onmessage = ({ data }) => resolve(data);
       worker.onerror = worker.onmessageerror = () => {
-        worker.terminate();
         reject(Error("Traffic worker unavailable"));
       };
-      worker.postMessage(routes);
+      request.then((routes) => worker?.postMessage(routes)).catch(reject);
     });
   } catch {
-    return makeCars(routes, false);
+    return makeCars(await request, false);
+  } finally {
+    worker?.terminate();
+    worker = undefined;
   }
 }
 
 export function roadTraffic(scene, skyline, renderer, camera) {
   let draw, models, prepared = false;
-  fetch("/traffic.json")
-    .then((r) => r.json())
-    .then(async (routes) => {
-      // Compile while the worker samples the routes. Landmark geometry can
-      // arrive on the same frame as the cars, so keep setup out of that draw.
-      const sampled = sampleRoutes(routes);
-      await uploadSlot(32);
-      const group = new T.Group();
-      const animate = installCars(group, skyline, models);
-      prepared = true;
-      models = undefined;
-      if (renderer.extensions.has("KHR_parallel_shader_compile"))
-        renderer.compile(group, camera, scene);
-      renderer.initTexture(paint.uniforms.registration.value);
-      const cars = await sampled;
+  // Start the tiny sampler before survey downloads fill the request queue.
+  const routes = fetch("/traffic.json").then((r) => r.json());
+  const sampled = sampleRoutes(routes);
+  const preparedGroup = routes.then(async () => {
+    // Compile while the worker samples the routes. Landmark geometry can
+    // arrive on the same frame as the cars, so keep setup out of that draw.
+    await uploadSlot(32);
+    const group = new T.Group();
+    const animate = installCars(group, skyline, models);
+    prepared = true;
+    models = undefined;
+    if (renderer.extensions.has("KHR_parallel_shader_compile"))
+      renderer.compile(group, camera, scene);
+    renderer.initTexture(paint.uniforms.registration.value);
+    return { group, animate };
+  });
+  Promise.all([preparedGroup, sampled])
+    .then(async ([{ group, animate }, cars]) => {
       await uploadSlot(32);
       scene.add(group);
       draw = animate(cars);

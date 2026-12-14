@@ -2,14 +2,34 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { centreTerrain, cityStart } from "./mobile-assets.js";
-import { centreGrid, origin, side } from "./centre-grid.js";
+import {
+  core,
+  surround,
+  decodeCentre,
+  centreRegions,
+  origin,
+  side,
+} from "./centre-grid.js";
 import { columns, unpack, regionSteps } from "./terrain-grid.js";
 import { subdivisions } from "./surface.js";
 const bytes = readFileSync("public/terrain.bin");
 const full = unpack(gunzipSync(bytes));
-const packed = centreTerrain(bytes);
-assert(packed.length < 155000);
-const first = centreGrid(gunzipSync(packed));
+const [packed, outer] = centreTerrain(bytes);
+console.log("Elevation bytes", packed.length, outer.length);
+assert(packed.length < 46000);
+assert(packed.length + outer.length < 134000);
+assert.throws(() => decodeCentre(new Uint8Array(0), core), /Invalid centre/);
+const heights = decodeCentre(gunzipSync(packed), core);
+const [[x0, z0, x1, z1]] = core;
+for (let z = z0; z < z1; z++) {
+  const i = origin + z * columns;
+  assert.deepEqual(
+    heights.subarray(z * side + x0, z * side + x1),
+    full.heights.subarray(i + x0, i + x1),
+  );
+}
+assert.equal(decodeCentre(gunzipSync(outer), surround, heights), heights);
+const first = { heights, regions: centreRegions(heights) };
 assert(first.heights.byteLength < 800000);
 assert.equal(new Set(first.regions.values()).size, 5);
 for (let z = 0; z < side; z++) {

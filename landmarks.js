@@ -246,36 +246,14 @@ export function showFallbacks(heights = [], aerial = orthoSlot()) {
   supplements.forEach((mesh, i) => (mesh.visible = heights[i] > 25));
 }
 
-// Reuse the vehicle geometry worker bundle and its cached Three primitives.
-// This worker has its own queue so rides never wait for landmark geometry.
-async function generate(grid) {
-  if (typeof Worker !== "undefined") {
-    let worker;
-    try {
-      worker = new Worker(new URL("./cabin.worker.js", import.meta.url), {
-        type: "module",
-      });
-      return await new Promise((resolve, reject) => {
-        worker.onmessage = ({ data }) => resolve(data);
-        worker.onerror = worker.onmessageerror = reject;
-        worker.postMessage({ landmarks: grid });
-      });
-    } catch {
-      console.warn("Building landmarks locally");
-    } finally {
-      worker?.terminate();
-    }
-  }
-  const { landmarkMeshes } = await import("./landmark-meshes.js");
-  return landmarkMeshes(grid);
-}
-export async function landmarks(scene) {
+export async function landmarks(scene, generate) {
   const grid = new Float64Array((subdivisions + 1) ** 2);
   let k = 0;
   for (let z = 0; z <= subdivisions; z++)
     for (let x = 0; x <= subdivisions; x++)
       grid[k++] = heightAt(x * step, z * step);
-  const meshes = await generate(grid);
+  const meshes = (await generate?.(grid)) ??
+    (await import("./landmark-meshes.js")).landmarkMeshes(grid);
   await uploadSlot(32);
   for (const part of meshes) {
     const geometry = new T.BufferGeometry();

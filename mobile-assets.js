@@ -2,7 +2,7 @@ import { openingRegions, regionAxis } from "./opening-region.js";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { columns, unpack } from "./terrain-grid.js";
-import { side, origin } from "./centre-grid.js";
+import { core, surround, origin } from "./centre-grid.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import earcut from "earcut";
@@ -13,21 +13,26 @@ import { readFileSync } from "node:fs";
 
 export function centreTerrain(bytes) {
   const { heights } = unpack(gunzipSync(bytes));
-  const delta = [];
-  for (let z = 0; z < side; z++) {
-    let left = 0,
-      nw = 0;
-    for (let x = 0; x < side; x++) {
-      const i = origin + z * columns + x;
-      const north = z ? heights[i - columns] : 0;
-      const d = heights[i] - left - north + nw;
-      if (d < -127 || d > 127) delta.push(-128, d & 255, d >> 8);
-      else delta.push(d);
-      left = heights[i];
-      nw = north;
+  function encode(rectangles) {
+    const delta = [];
+    for (const [x0, z0, x1, z1] of rectangles) {
+      for (let z = z0; z < z1; z++) {
+        let left = 0,
+          nw = 0;
+        for (let x = x0; x < x1; x++) {
+          const i = origin + z * columns + x;
+          const north = z > z0 ? heights[i - columns] : 0;
+          const d = heights[i] - left - north + nw;
+          if (d < -127 || d > 127) delta.push(-128, d & 255, d >> 8);
+          else delta.push(d);
+          left = heights[i];
+          nw = north;
+        }
+      }
     }
+    return gzipSync(Buffer.from(delta), { level: 9 });
   }
-  return gzipSync(Buffer.from(delta), { level: 9 });
+  return [encode(core), encode(surround)];
 }
 
 export async function compactPhoto(bytes) {

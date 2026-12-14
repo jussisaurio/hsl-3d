@@ -9,10 +9,9 @@ import { boardUniforms, updateGuides } from "./boards.js";
 import { placeShelters } from "./shelter-life.js";
 import { glazingUniforms, glazingGLSL, setGlass, facade } from "./glazing.js";
 import { installIslands, updateIslands, stopLift } from "./islands.js";
-import { loadTerrain } from "./terrain.js";
+import { heightAt, loadCentre } from "./terrain.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
-import { heightAt } from "./terrain.js";
 import { atmosphereGLSL } from "./look.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 
@@ -201,7 +200,7 @@ export function installStops(scene) {
     maximum * 2,
     true,
   );
-  Promise.all([fetch("/islands.json").then((res) => res.json()), loadTerrain()])
+  Promise.all([fetch("/islands.json").then((res) => res.json()), loadCentre()])
     .then(([polygons]) => {
       installIslands(scene, polygons);
       previousX = Infinity;
