@@ -33,7 +33,7 @@ try {
     )
       errors.push(m.text().slice(0, 500));
   });
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.addInitScript(() => {
     const request = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (callback) =>

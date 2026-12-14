@@ -9,7 +9,7 @@ try {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", m => { if (m.text().includes("Shader Error")) errors.push(m.text()); });
-    await page.routeWebSocket(/mqtt.hsl.fi/, s=>s.close());
+    await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
     await page.goto(server.resolvedUrls.local[0] + "?light=day");
     await page.waitForFunction(()=>document.querySelector("#status").textContent === "Replay");
     await page.waitForTimeout(3000);

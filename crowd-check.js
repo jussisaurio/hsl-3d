@@ -65,7 +65,7 @@ try {
     )
       errors.push(m.text().slice(0, 800));
   });
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.goto(server.resolvedUrls.local[0] + "?station=day&view=forecourt");
   const snap = async (label) => {
     await page.screenshot({

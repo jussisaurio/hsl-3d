@@ -619,6 +619,11 @@ function setFilter(m) {
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
 }
+const modeCounts = Object.create(null);
+function setHidden(selector, hidden) {
+  const button = $(selector);
+  if (button.hidden !== hidden) button.hidden = hidden;
+}
 for (let [i, m] of ["", ...modes].entries()) {
   let b = document.createElement("button");
   b.dataset.mode = m;
@@ -1297,13 +1302,17 @@ function frame(now) {
     stamp = now;
 
     if (feed.time) {
-      $("time").textContent = clock.format(feed.time * 1000);
-      $("#status").textContent = online ? "Live" : "Replay";
+      const clockText = clock.format(feed.time * 1000);
+      if ($("time").textContent !== clockText) $("time").textContent = clockText;
+      const status = online ? "Live" : "Replay";
+      if ($("#status").textContent !== status) $("#status").textContent = status;
       $("#status").classList.toggle("live", online);
-      for (let b of $("nav").children)
-        b.lastChild.textContent = vehicles.filter(
-          (v) => !b.dataset.mode || v.mode === b.dataset.mode,
-        ).length;
+      for (const mode of modes) modeCounts[mode] = 0;
+      for (const vehicle of vehicles) modeCounts[vehicle.mode]++;
+      for (const b of $("nav").children) {
+        const count = String(b.dataset.mode ? modeCounts[b.dataset.mode] : vehicles.length);
+        if (b.lastChild.textContent !== count) b.lastChild.textContent = count;
+      }
     }
   }
   let v = vehicles.find((a) => a.id === selected);
@@ -1312,10 +1321,11 @@ function frame(now) {
   // Read the HUD and physical instrument screens from the same feed sample.
   const tick = Math.floor(now / 250);
   if (v) {
-    $("#chase").hidden = v.mode === "metro";
-    $("#cab").hidden = !["bus", "tram","train"].includes(v.mode);
-    $("#seat").hidden = $("#cab").hidden;
-    $("#alongside").hidden = $("#cab").hidden && v.mode !== "ferry";
+    const noCab = v.mode !== "bus" && v.mode !== "tram" && v.mode !== "train";
+    setHidden("#chase", v.mode === "metro");
+    setHidden("#cab", noCab);
+    setHidden("#seat", noCab);
+    setHidden("#alongside", noCab && v.mode !== "ferry");
     if (follow) {
       if (chasing && !driverRide && !(alongside && (v.mode === "ferry" || v.mode === "train"))) {
         const direction = (-v.angle * Math.PI) / 180;

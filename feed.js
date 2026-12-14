@@ -2,7 +2,6 @@ import { assetFetch as fetch } from "./asset-url.js";
 import { sample } from "./timeline.js";
 import { sailing, wakeBend } from "./ferry-motion.js";
 import { alignRailway, alignTram } from "./tram.js";
-import mqtt from "mqtt";
 import { alignTrain } from "./station.js";
 import { project, platforms, limits } from "./world.js";
 const live = new Map(),
@@ -28,31 +27,55 @@ function append(
 
   v.points.push({ line, to, x, z, time, angle: angle || 0, speed, delay });
   if (store === live && v.points.length > 45) v.points.shift();
+  return true;
 }
 function subscribe() {
-  const client = mqtt.connect("wss://mqtt.hsl.fi/", {
-    reconnectPeriod: 10000,
-    connectTimeout: 9000,
+  if (globalThis.__HSL_REPLAY__) return;
+  let worker,
+    timer,
+    prune = 0;
+  function stop() {
+    clearTimeout(timer);
+    worker?.terminate();
+    worker = undefined;
+  }
+  function start() {
+    clearTimeout(timer);
+    if (worker || document.hidden) return;
+    const source = (worker = new Worker(
+      new URL("./hfp.worker.js", import.meta.url),
+      { type: "module" },
+    ));
+    source.onerror = () => {
+      if (worker !== source) return;
+      stop();
+      timer = setTimeout(start, 15000);
+    };
+    source.onmessage = ({ data }) => {
+      if (worker !== source) return;
+      const seconds = Date.now() / 1000;
+      let fresh = false;
+      for (const row of data)
+        if (append(live, row) && Math.abs(seconds - row[0]) < 30) fresh = true;
+      if (fresh) last = performance.now();
+      if (seconds > prune) {
+        for (const [id, v] of live)
+          if (seconds - v.points.at(-1).time > 120) live.delete(id);
+        prune = seconds + 15;
+      }
+    };
+  }
+  // Brief tab switches retain the trajectory. Do not leave a city-wide
+  // subscription and a busy parser running indefinitely behind other tabs.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearTimeout(timer);
+      timer = setTimeout(stop, 20000);
+    } else start();
   });
-  client.on("connect", () => client.subscribe("/hfp/v2/journey/ongoing/vp/#"));
-  client.on("message", (topic, message) => {
-    const v = JSON.parse(message.toString()).VP,
-      t = topic.split("/");
-    if (!v) return;
-    append(live, [
-      v.tsi,
-      t[6],
-      v.oper + "-" + v.veh,
-      v.desi,
-      t[11],
-      v.lat,
-      v.long,
-      v.hdg,
-      v.spd,
-      v.dl,
-    ]);
-    if (Math.abs(Date.now() / 1000 - v.tsi) < 30) last = performance.now();
-  });
+  window.addEventListener("pagehide", stop);
+  window.addEventListener("pageshow", start);
+  start();
 }
 export async function connect(crossing = false, rideId = null) {
   if (!crossing && !rideId) subscribe();

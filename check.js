@@ -218,7 +218,7 @@ try {
   await page.click("#lighting");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click("#home");
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (ws) => ws.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.reload();
   await page.waitForTimeout(3000);
   console.log(await page.locator("body").innerText());

@@ -19,7 +19,7 @@ try {
     )
       errors.push(m.text());
   });
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.goto(
     server.resolvedUrls.local[0] + "?station=day&view=forecourt&perf",
   );

@@ -37,7 +37,7 @@ try {
     )
       errors.push(m.text().slice(0, 800));
   });
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   // Tight lens in the test browser only. Preserve the actual station, light,
   // geometry, crowd solver and skinning while holding the animation phase.
   await page.route("**/main.js*", async (route) => {

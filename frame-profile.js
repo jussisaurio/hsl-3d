@@ -6,7 +6,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 840 },
   });
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   const dev = await page.context().newCDPSession(page);
   await dev.send("Profiler.enable");
   await dev.send("Profiler.setSamplingInterval", { interval: 500 });

@@ -36,3 +36,11 @@ The background texture experiment moved region, low map and sky image decode to 
 ## Release verification
 
 The first road release attempt stopped on a 133 ms display gap. The previous submitted frame used 1.5 ms of JS and 9.8 ms of measured GPU time. The gap did not recur on the diagnostic run, so its specific cause is unresolved. The harness now retains long-task entries and writes both traces before failing a stalled pinch. Turning off driver diagnostics moved blocking time from the shader log to the program status query and was discarded. Inspecting all linked programs exposed three unused shader variants that failed during early warm-up. Initializing instance colours before compilation fixed those errors. Exporting a trace checks every retained linked program, including materials that have yet to draw.
+
+## Live feed and idle cost
+
+Run `node live-profile.js` after building to compare live and recorded playback, exercise page suspension and measure Chrome main-thread task time. This diagnostic needs the public broker. It is separate from the repeatable release gate. The gate instead checks that a synthetic 1,600-report second crosses the worker boundary in 17 ordered batches, that bursts flush at 192 rows and that invalid input produces no messages.
+
+With 1,084 vehicles before and 1,081 after, the live idle page used 105.47 then 43.44 ms of main-thread task time per second. Suppressing draws while leaving the subscription active gave 79.48 then 12.13 ms/s. The original socket delivered about 1,579 frames/s. The worker sent 1,453 accepted rows/s in 16 batches/s. These are separate real-time samples with different traffic. Worker CPU is excluded, so the difference measures renderer headroom, not whole-machine energy savings.
+
+A short idle sample after the throttled workload measured 43 ms/s of instrumented render CPU against the 42 ms/s limit and stopped publication. A standalone sample measured 30. The gate now takes 8.5 seconds of idle samples after ten seconds of settling before running the gesture workloads. The limit is unchanged. The render timer measures less than the entire main thread.

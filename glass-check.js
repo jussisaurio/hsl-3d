@@ -28,7 +28,7 @@ try {
     )
       errors.push(m.text().slice(0, 1200));
   });
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.addInitScript(() => {
     performance.setResourceTimingBufferSize(3000);
     const gl = WebGL2RenderingContext.prototype,

@@ -56,7 +56,7 @@ try {
     if (/Shader Error|WebGL: INVALID|VALIDATE_STATUS/.test(m.text()))
       errors.push(m.text().slice(0, 800));
   });
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   let misses = 0,
     beyond = 0;
   for (const view of ["shelter", "lights", "easttracks"]) {

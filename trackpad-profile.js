@@ -74,7 +74,7 @@ try {
     if (/Shader Error|Tile unavailable|WebGL: INVALID/.test(m.text()))
       errors.push(m.text().slice(0, 200));
   });
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   if (slow) {
     await cdp("Emulation.setHardwareConcurrencyOverride", {
       hardwareConcurrency: 4,

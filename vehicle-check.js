@@ -85,7 +85,7 @@ try {
     )
       errors.push(m.text().slice(0, 800));
   });
-  await page.routeWebSocket(/mqtt.hsl.fi/, () => {});
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.route("**/replay.json", (r) => r.fulfill({ json: rows }));
   const direct = ferry && !berth;
   const skies = [];

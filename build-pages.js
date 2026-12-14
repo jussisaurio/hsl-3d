@@ -52,7 +52,7 @@ await build({
   configFile: false, base, publicDir:false,
   plugins:[lookup()],
   worker:{format:"es",plugins:()=>[lookup()]},
-  build:{outDir:out, rollupOptions:{output:{manualChunks:{three:["three"],mqtt:["mqtt"]}}}},
+  build:{outDir:out, rollupOptions:{output:{manualChunks:{three:["three"]}}}},
 });
 await mkdir(out + "/data", {recursive:true});
 await writeFile(out + "/" + index, table);

@@ -25,7 +25,7 @@ try {
   });
   // Save the actual GPU texture handle the renderer uses, then zero it
   // for one frame. Reapply the same bytes with the camera still in place.
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.addInitScript(() => {
     const request = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (callback) =>

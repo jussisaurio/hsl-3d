@@ -20,7 +20,7 @@ try {
     });
     await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   }
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   // Verify that the GPU actually sees changing views of the distant mesh.
   // Frame callbacks alone would still look smooth if input were ignored.
   await page.addInitScript(

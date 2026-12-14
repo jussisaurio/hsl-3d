@@ -33,7 +33,7 @@ try {
   page.on("console", (m) => {
     if (/Shader Error|WebGL: INVALID/.test(m.text())) errors.push(m.text());
   });
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.addInitScript(() => {
     const real = Date.now,
       delta = Date.parse("2026-02-02T06:00:00Z") - real();

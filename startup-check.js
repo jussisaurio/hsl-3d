@@ -12,7 +12,7 @@ try {
     hardwareConcurrency: 4,
   });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   let indices;
   installCrowd({
     add(far, near) {

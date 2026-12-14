@@ -37,7 +37,7 @@ try {
     )
       errors.push(m.text().slice(0, 1300));
   });
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.goto(server.resolvedUrls.local[0] + "?harbor=day");
   for (const name of ["Palace", "Windows", "Quay"]) {
     if (name !== "Palace") {

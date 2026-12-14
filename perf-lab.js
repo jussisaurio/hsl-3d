@@ -105,7 +105,7 @@ try {
       if (m.text().includes("Shader Error"))
         console.error(m.text().slice(-300));
     });
-    await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+    await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
     const summary = await page.evaluate(async (order) => {

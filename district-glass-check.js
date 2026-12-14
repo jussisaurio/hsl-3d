@@ -34,7 +34,7 @@ try {
     )
       errors.push(m.text().slice(0, 800));
   });
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   if (baseline)
     await page.route("**/city/openings/**", (r) =>
       r.fulfill({ body: Buffer.alloc(0) }),

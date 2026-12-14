@@ -19,7 +19,7 @@ try {
     });
     await c.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   }
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {

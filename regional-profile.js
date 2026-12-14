@@ -11,7 +11,7 @@ try {
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.goto(server.resolvedUrls.local[0] + "?perf");
   await page.waitForSelector("#frame-monitor");
   await page.click("#region");

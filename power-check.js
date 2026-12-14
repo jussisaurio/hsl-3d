@@ -20,12 +20,12 @@ try {
       );
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+    await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
     await page.goto(site.resolvedUrls.local[0] + "?perf");
     await page.waitForSelector("#frame-monitor");
     await page.waitForTimeout(10000);
     const start = await page.evaluate(() => performance.now());
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(8500);
     const active = await page.evaluate(() => performance.now());
     await page.evaluate(async () => {
       for (let i = 0; i < 100; i++) {
@@ -87,6 +87,7 @@ try {
         "first frame",
         Math.round(sample[0]?.[0] - from),
       );
+      if (phase==="idle") console.log("Idle CPU ms/s (feed, camera, tiles, street, fleet, draw, overlay)", [3,4,5,6,7,8,9].map(perSecond).join(" "));
       if (process.argv.includes("--gate")) {
         const compact = mode === "compact";
         const age = sample[0][0] - from;

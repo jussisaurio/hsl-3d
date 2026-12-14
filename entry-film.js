@@ -26,7 +26,7 @@ try {
     )
       errors.push(m.text().slice(0, 350));
   });
-  await page.routeWebSocket("wss://mqtt.hsl.fi/**", (socket) => socket.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.goto(server.resolvedUrls.local[0] + "?station=night&view=stairs");
   await page.waitForTimeout(4600);
   await page.addStyleTag({

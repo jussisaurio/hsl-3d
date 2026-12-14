@@ -5,7 +5,7 @@ const server = await preview({ preview: { port: 4189 } });
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
-  await page.routeWebSocket(/mqtt.hsl.fi/, (s) => s.close());
+  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await page.goto(server.resolvedUrls.local[0] + "?station=day&view=wing");
   await page.waitForTimeout(3000);
   const failures = [];
