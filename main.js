@@ -1932,9 +1932,12 @@ function frame(now) {
       Math.abs(dist - pinchStart) <= .002 * pinchStart;
     const panning = (pinchStart !== undefined ? slowPinch : travel.active || now - lastPan < 55) &&
       !follow && flight === null && dist > 850;
-    const settling = !parked && dist > 850 && now > 5500 &&
+    // Keep near glass and walk views native. A multisample refresh also
+    // needs a separate depth resolve and raised street p95 in both views.
+    const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
+    const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
       !follow && flight === null && !travel.active && !gesture && !pointers.size;
-    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0);
+    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
   }
   pinchStart = undefined;
   monitor?.mark(8);

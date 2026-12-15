@@ -193,7 +193,7 @@ $&
   }
   if (depth || grove || scene || world || !id.endsWith("/optics.js")) return;
   if (raster) {
-    const call = "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);";
+    const call = "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? settleAge : undefined);";
     assert(src.includes(call) && src.includes("else renderer.render(scene, view);"));
     return src.replace(call, `
       const draw = window.optic === 2 ? (window.singleSample ??= createPipeline(0)) : pipeline;

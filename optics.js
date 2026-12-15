@@ -243,7 +243,7 @@ export function compileCity(renderer, object, camera, quality, scene) {
   }
 }
 
-export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0) {
+export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
   const effects = usesPipeline(renderer, quality);
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
@@ -260,9 +260,9 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
           24 * (camera.position.y - 150))
       renderAerial(renderer, scene, camera, pan, null, true);
     else if (idle) renderAerial(renderer, scene, camera, idle);
-    // Keep full-rate dynamic draws after a gesture. Aerial scenery may
-    // refresh at 10 Hz once the camera stops, even while input is awake.
-    else if (still) renderAerial(renderer, scene, camera, settling, null, false, 100);
+    // The dynamic layer keeps drawing on every tick. Nearby scenery
+    // has a shorter lifetime to keep foliage and water moving.
+    else if (still) renderAerial(renderer, scene, camera, settling, null, false, settleAge);
     else renderer.render(scene, camera);
     return;
   }
@@ -275,5 +275,5 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
     !camera.view?.enabled && delta > 0 &&
     delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150);
   if (moving) return pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);
-  pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);
+  pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? settleAge : undefined);
 }

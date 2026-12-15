@@ -1883,3 +1883,32 @@ trace the two opening pans contributed 35 of 88 over-limit observations
 and street movement contributed 33. The trackpad suite uses the local
 Vite build, which serves original imagery on both versions. The compact
 Pages transfer reduction is measured separately.
+
+### Stationary street scenery on single-sample devices
+
+After warmup, a stopped map camera between 22 and 850 m can retain
+terrain colour and depth for less than 46 ms at a target of 30 Hz or
+higher. The renderer still draws vehicles, pedestrians and overlays
+every tick. Nearby scenery such as foliage and water can update at
+20 Hz at a steady 60 FPS or 15 Hz at 30 FPS. Motion, turns, projection
+changes and tile attachment invalidate reuse. Walk, rides, active
+gestures and very close map views stay native.
+
+Run `node perf-lab.js --street-settle --images --portrait` and repeat with
+`--night --short` in place of `--portrait` for landscape image checks.
+On a Mac running Chrome with four reported cores, all 384 comparisons
+passed. Each view and lighting group averaged less than 0.074 levels of
+absolute RGB error on restored frames. Daylight portrait timings include
+both captures and restores at the lab's 60 Hz target.
+
+| View | GPU mean ms, native → cached | GPU p95 ms, native → cached |
+| --- | ---: | ---: |
+| Station forecourt | 1.829 → 0.970 | 2.22 → 2.15 |
+| Junction | 1.236 → 0.596 | 1.36 → 1.73 |
+| West platforms | 1.181 → 0.969 | 2.60 → 2.84 |
+| Market | 1.118 → 0.693 | 1.52 → 1.46 |
+
+The extra resolve for multisampled scenery raised night p95 from 8.13
+to 9.33 ms at the station and 6.97 to 8.09 ms at the market. That
+experiment stays behind `--street-settle --desktop` in the lab. Run
+`node aerial-cache.test.js` for exact capture expiry and movement tests.

@@ -9,7 +9,8 @@ const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const treeMirror = process.argv.includes("--tree-mirror");
 const mirrorPair = treeMirror || process.argv.includes("--mirror-pair");
 const paddingPair = process.argv.includes("--padding-pair");
-const settlePair = paddingPair || process.argv.includes("--settle-pair");
+const streetSettle = process.argv.includes("--street-settle");
+const settlePair = streetSettle || paddingPair || process.argv.includes("--settle-pair");
 if (paddingPair && (process.argv.includes("--desktop") || process.argv.includes("--night")))
   throw Error("Padding comparison requires compact daylight");
 const desktopSettle = settlePair && process.argv.includes("--desktop");
@@ -77,9 +78,15 @@ const plugin = {
     if (atlasPair && !sunPair && id.endsWith("/aerial-atlas.js"))
       return src.replace("entry.compact || entry.groundPending", groundPair ? "entry.groundPending" : "entry.compact || entry.groundPending")
         .replace("const hook = far ?", `const hook = far && (terrain!==${groundPair} || (window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1))) ?`);
+    if (streetSettle && desktopSettle && id.endsWith("/main.js")) {
+      // Keep the rejected desktop experiment reproducible.
+      const gate = "const streetCache = !renderer.sceneSamples &&";
+      if (!src.includes(gate)) throw Error("Missing street cache condition");
+      src = src.replace(gate, "const streetCache =");
+    }
     if (desktopSettle && id.endsWith("/optics.js"))
       return src.replace("const still = settling &&", 'const still = window.cut==="cache" && settling &&')
-        .replace("false, still ? 100 : undefined);", `$&
+        .replace("false, still ? settleAge : undefined);", `$&
           if(still && window.compare){
             window.compare(renderer.getContext(),false);
             pipeline(renderer,scene,camera,0,effects,width,height);
@@ -90,9 +97,9 @@ const plugin = {
     if (settlePair && id.endsWith("/aerial-cache.js"))
       return src.replace("uniforms.fresh.value = !reuse;", "window.age = same && now-cache.stamp < maxAge ? 1 : 0; window.border = border; $&");
     if (settlePair && id.endsWith("/optics.js"))
-      return src.replace("else if (still) renderAerial(renderer, scene, camera, settling, null, false, 100);",
+      return src.replace("else if (still) renderAerial(renderer, scene, camera, settling, null, false, settleAge);",
         `else if (still && (${paddingPair} || window.cut==="cache")) {
-          renderAerial(renderer, scene, camera, settling, null, false, 100);
+          renderAerial(renderer, scene, camera, settling, null, false, settleAge);
           if(window.compare){
             window.compare(renderer.getContext(),false);
             renderer.render(scene,camera);
@@ -213,7 +220,7 @@ const plugin = {
     if ((passes || canvasPair) && id.endsWith("/main.js"))
       src = src.replace("if (next !== quality && !navigating())", "if (false)");
     if (surfacePair && id.endsWith("/main.js")) {
-      const hook = "    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0);";
+      const hook = "    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);";
       if (!src.includes(hook)) throw Error("Missing surface comparison hook");
       src=src.replace(hook, `
         if (window.surfaceCheck) {
@@ -379,6 +386,10 @@ try {
     home: "",
     overview: "flyover=day",
     street: "station=day&view=forecourt",
+    ...(streetSettle ? {
+      junction: "station=day&view=junction",
+      tracks: "station=day&view=westtracks",
+    } : {}),
     market: streetAtlas ? "harbor=night&view=market" : "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
     ...(grovePair || tilePair || borderPair ? {
@@ -392,7 +403,7 @@ try {
     if (!mirrorPair && process.env.VIEWS && !process.env.VIEWS.split(",").includes(view))
       continue;
     if (mirrorPair && view !== "street") continue;
-    if ((panPair || settlePair) && view !== "home") continue;
+    if (streetSettle ? !["street","market","junction","tracks"].includes(view) : (panPair || settlePair) && view !== "home") continue;
     if ((sunPair || groundPair) && view !== "overview") continue;
     if (atlasPair && (streetAtlas ? view !== "street" && view !== "market" : view !== "home" && view !== "overview")) continue;
     const page = await browser.newPage({
@@ -425,13 +436,13 @@ try {
     });
     const light = atlasPair ? (view === "overview" || view === "street" ? "day" : "night") : (settlePair && !process.argv.includes("--night")) || (panPair && process.argv.includes("--day")) ? "day" : "night";
     if (panPair || settlePair || atlasPair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
-    await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
+    await page.goto(server.resolvedUrls.local[0] + "?perf&" + (streetSettle ? query.replace("=day","="+light) : query));
     if (panPair) await page.waitForFunction(() => window.lab && window.lab().n > 1);
     if ((panPair || settlePair || atlasPair) && await page.evaluate(() => document.body.classList.contains("day")) !== (light === "day"))
       throw Error("Unexpected lighting for " + light);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
-    if ((passes || canvasPair || mirrorPair || surfacePair) && view === "street")
+    if ((streetSettle || passes || canvasPair || mirrorPair || surfacePair) && view === "street")
       await page.waitForFunction(() => performance.getEntriesByName("hsl-station")[0]?.detail === 8);
     if (canvasPair) {
       const actual = await page.evaluate(() => document.getElementById("city").getContext("webgl2").getContextAttributes().antialias);
@@ -589,7 +600,12 @@ try {
           throw Error("Aerial image comparison failed");
       }
     }
-    const summary = await page.evaluate(async ({order, paddingPair, verify, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas}) => {
+    if (streetSettle && process.argv.includes("--images") && process.argv.includes("--short")) {
+      console.log("Matched street frames",view);
+      await page.close();
+      continue;
+    }
+    const summary = await page.evaluate(async ({order, paddingPair, settlePair, verify, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas}) => {
       const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -679,7 +695,7 @@ try {
           }
         }
       }
-      if(atlasPair) {
+      if(atlasPair || settlePair) {
         for (const [key, rows] of Object.entries(groups)) {
           const gpu = rows.map(r => r[11]).filter(x => x > 0);
           result[key].push(+(gpu.reduce((a,b)=>a+b,0)/gpu.length).toFixed(3));
@@ -702,10 +718,10 @@ try {
         }
       }
       return result;
-    }, {order, paddingPair, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
+    }, {order, paddingPair, settlePair, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
-      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair ? " GPUmean" : "") + (paddingPair ? " pixels captures captureMean restores restoreMean" : "") + (sunPair ? " sunFrames sunTriangles sunFrameMean" : ""),
+      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair || settlePair ? " GPUmean" : "") + (paddingPair ? " pixels captures captureMean restores restoreMean" : "") + (sunPair ? " sunFrames sunTriangles sunFrameMean" : ""),
     );
     for (const [name, values] of Object.entries(summary))
       console.log(name, values.join(" "));

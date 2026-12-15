@@ -80,7 +80,7 @@ const cuts = {
   ],
   msaa: [
     "optics.js",
-    "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);",
+    "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? settleAge : undefined);",
     `const draw = window.control ? pipeline : (window.singleSample ??= createPipeline(0));
     draw(renderer,scene,camera,0,effects,width,height);`,
   ],
@@ -108,6 +108,12 @@ const plugin = {
   name: "street-cost",
   enforce: "pre",
   transform(src, id) {
+    // Every treatment must draw its own scenery at the stationary probe.
+    if (id.endsWith("/main.js")) {
+      assert(src.includes("settling ? now : 0"));
+      src = src.replace("settling ? now : 0", "0");
+      if (file !== "main.js") return src;
+    }
     if (id.endsWith("/" + file)) {
       assert(src.includes(match));
       if (stage === "adjacent") {

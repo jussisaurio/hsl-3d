@@ -148,10 +148,10 @@ renderer.render = root => {
   if (root === scene && terrainLayer.visible) native++;
   else draw(root);
 };
-function settle(t, expected) {
+function settle(t, expected, maxAge) {
   const prior = [native, captures, draws];
   camera.updateMatrixWorld();
-  renderCity(renderer, scene, camera, renderer.sceneSamples ? 1 : .77, 0, 0, t);
+  renderCity(renderer, scene, camera, renderer.sceneSamples ? 1 : .77, 0, 0, t, maxAge);
   const delta = [native, captures, draws].map((n, i) => n - prior[i]);
   assert.deepEqual(delta, expected);
   assert(terrainLayer.visible && !scene.children[1].visible && !output);
@@ -176,6 +176,16 @@ for (const samples of [0, 4]) {
   camera.updateProjectionMatrix();
   settle(6200, capture);
   settle(6216, cached);
+  camera.position.y = 3;
+  settle(6300, direct, 46);
+  settle(6316, capture, 46);
+  settle(6361, cached, 46);
+  settle(6362, capture, 46);
+  camera.rotateY(.00001);
+  settle(6378, direct, 46);
+  settle(6394, capture, 46);
+  terrainLayer.add(new T.Group());
+  settle(6410, capture, 46);
   settle(0, direct);
 }
 delete navigator.hardwareConcurrency;
