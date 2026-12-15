@@ -1,3 +1,4 @@
+import { tileLayers } from "./tile-layers.js";
 import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
 import { unpackTile } from "./tile-package.js";
@@ -120,12 +121,9 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     stroke(p, 1.15, day ? "#7a786e" : "#1c2835");
     fill(p, day ? "#4786a3" : "#081e38");
   });
-  paths("transportation", (p, s, a, t) => {
-    if (s.class === "pier") stroke(p, 2.1, day ? "#897f70" : "#283143");
-  });
-  c.lineJoin = c.lineCap = "round";
   let roads = [];
   paths("transportation", (p, s, a, t) => {
+    if (s.class === "pier") stroke(p, 2.1, day ? "#897f70" : "#283143");
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     let w = {
       motorway: 14,
@@ -141,6 +139,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     }[s.class];
     if (w) roads.push({ p, w, a });
   });
+  c.lineJoin = c.lineCap = "round";
   if (day) {
     for (const { p, w } of roads) if (w > 5) stroke(p, w + 5, "#dbd7ca");
     for (const { p, w } of roads) {
@@ -351,7 +350,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       { vector: new Uint8Array(bytes), props: streetProps, trees: register };
     const canopy = packed ? props.canopies : canopies[key];
     const points = packed ? props.crossings : crossings[key];
-    const layers = new VectorTile(new PbfReader(vector)).layers;
+    const layers = packed ? tileLayers(vector) : new VectorTile(new PbfReader(vector)).layers;
     const geometry = layers.building
       ? extrude(layers.building, key, grid, city?.mask, canopy)
       : {};

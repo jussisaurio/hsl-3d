@@ -1,5 +1,5 @@
 // Pages tiles contain JSON props and a six-byte tree register followed by
-// unchanged vector layers. Keep all views on the same decompressed buffer.
+// compiled vector layers. Keep all views on the same decompressed buffer.
 export function unpackTile(bytes) {
   const view = new DataView(bytes);
   const propsSize = view.getUint32(0, true);
