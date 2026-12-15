@@ -5,11 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
-    <script type="module" crossorigin src="/hsl-3d/assets/three-D7Z8cDJ1.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-BhPTQRp3.js"></script>
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-D7Z8cDJ1.js">
+    <script type="module" crossorigin src="/hsl-3d/assets/three-Qj-zDkuo.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-BjXlFWM1.js"></script>
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-CpHKVZRI.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-Qj-zDkuo.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-Ctpq25Qk.js">
     <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-3-T37XkF.css">
-  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-f131d741c0e2149eae5f0a25.js">
+  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-fdc7981a11a74a2fc5e44dfe.js">
     <script>
     const openingFiles=["/hsl-3d/data/c616e3477d33d9795ec4c4fe.bin","/hsl-3d/data/40aaacd113a5b6ffa8148092.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/085e8779c763391aa2176b58.webp","/hsl-3d/data/f08a87d160180caca26ecc86.webp","/hsl-3d/data/0a8e59933cedfe4102f44a51.webp","/hsl-3d/data/9edba89047390d1fbbaa01ed.webp"];
     if(location.search) openingFiles.push("/hsl-3d/data/4ce5b7ff7751129d49ef76a1.bin");
@@ -26,7 +28,7 @@
         return decoded.arrayBuffer();
       }).catch(()=>null)
     ]));
-    globalThis.__hslShell=new Worker("/hsl-3d/assets/cabin.worker-BpCmNs4-.js",{type:"module"});
+    globalThis.__hslShell=new Worker("/hsl-3d/assets/cabin.worker-3odVbdBn.js",{type:"module"});
     globalThis.__hslShell.opening=[];
     globalThis.__hslShell.onmessage=event=>event.target.opening.push(event.data);
     globalThis.__hslShell.postMessage("opening");
@@ -184,5 +186,15 @@
         </div>
       </footer>
     </main>
+    <script>
+      // Sample browser cadence while the app downloads, before any city draws.
+      window.__hslTicks = [];
+      requestAnimationFrame(function tick(now) {
+        const times = window.__hslTicks;
+        if (!times || document.hidden) return;
+        times.push(now);
+        if (times.length < 12) requestAnimationFrame(tick);
+      });
+    </script>
   </body>
 </html>
