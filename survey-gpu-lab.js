@@ -34,7 +34,7 @@ struct Vertex {
 
 const w = 1152,
   h = 720;
-export async function check() {
+export async function check(rides) {
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter || adapter.info.isFallbackAdapter)
     throw Error("Hardware WebGPU required");
@@ -200,6 +200,9 @@ export async function check() {
     );
     camera.lookAt(x, 5, z);
     camera.updateMatrixWorld();
+    uploadView();
+  }
+  function uploadView() {
     projection.multiplyMatrices(
       camera.projectionMatrix,
       camera.matrixWorldInverse,
@@ -410,6 +413,63 @@ export async function check() {
     if (failures.length) throw Error(failures[0]);
     return { image, triangles, time, recorded, refresh };
   }
+  async function motion(name, path, move) {
+    let nonempty = 0;
+    const row = { name, frames: path.length, gpu: 0, reuse: 0, cpu: 0 };
+    engine.invalidate();
+    let refreshes = 0;
+    for (const [i, args] of path.entries()) {
+      move(...args);
+      const ref = await frame("all", true);
+      const actual = await frame("reuse", true);
+      if (ref.image.some(Boolean)) nonempty++;
+      if (actual.refresh) refreshes++;
+      if (ref.image.some((pixel, j) => pixel !== actual.image[j]))
+        throw Error("Stale visibility at " + i);
+    }
+    if (name === "synthetic" && (refreshes >= path.length / 2 || refreshes < 2))
+      throw Error("Unexpected visibility reuse " + refreshes);
+    console.log("Moving views", path.length, "refreshes", refreshes);
+    if (!nonempty) throw Error("No survey coverage for " + name);
+    const modes = ["gpu", "reuse", "cpu"];
+    for (let turn = 0; turn < 4; turn++) {
+      if (turn % 2) path.reverse();
+      if (turn === 2) modes.reverse();
+      for (const mode of modes) {
+        engine.invalidate();
+        let ms = 0,
+          rebuilt = 0;
+        for (const args of path) {
+          move(...args);
+          const sample = await frame(mode);
+          ms += sample.time;
+          rebuilt += Number(sample.refresh);
+        }
+        row[mode] += ms / path.length / 4;
+        console.log("Motion", turn, mode, rebuilt, ms / path.length);
+      }
+    }
+
+    if (failures.length) throw Error(failures[0]);
+    return { ...row, refreshes, nonempty };
+  }
+  if (rides) {
+    const rows = [];
+    for (const [name, path] of Object.entries(rides)) {
+      console.log("Captured camera", name);
+      rows.push(
+        await motion(name, path, (projection, inverse) => {
+          camera.projectionMatrix.fromArray(projection);
+          camera.matrixWorldInverse.fromArray(inverse);
+          uploadView();
+        }),
+      );
+    }
+    gpu.destroy();
+    engine.destroy();
+    device.destroy();
+    return rows;
+  }
   const results = [];
   for (const [name, ...args] of [
     ["home", 1370, -2.38, 0.55, 185, 515],
@@ -466,35 +526,7 @@ export async function check() {
     185 + i * 0.09,
     515 - i * 0.18,
   ]);
-  let refreshes = 0;
-  for (const [i, args] of path.entries()) {
-    view(...args);
-    const ref = await frame("all", true);
-    const actual = await frame("reuse", true);
-    if (actual.refresh) refreshes++;
-    if (ref.image.some((pixel, j) => pixel !== actual.image[j]))
-      throw Error("Stale visibility at " + i);
-  }
-  if (refreshes >= path.length / 2 || refreshes < 2)
-    throw Error("Unexpected visibility reuse " + refreshes);
-  console.log("Moving views", path.length, "refreshes", refreshes);
-  const modes = ["gpu", "reuse", "cpu"];
-  for (let turn = 0; turn < 4; turn++) {
-    if (turn % 2) path.reverse();
-    if (turn === 2) modes.reverse();
-    for (const mode of modes) {
-      engine.invalidate();
-      let ms = 0,
-        rebuilt = 0;
-      for (const args of path) {
-        view(...args);
-        const sample = await frame(mode);
-        ms += sample.time;
-        rebuilt += Number(sample.refresh);
-      }
-      console.log("Motion", turn, mode, rebuilt, ms / path.length);
-    }
-  }
+  await motion("synthetic", path, view);
   // Same pose and topology. Even identical-looking refits must invalidate
   // old scratch contents, as must a change to the set of clipped ranges.
   await frame("reuse", true);

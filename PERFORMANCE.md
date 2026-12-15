@@ -1681,3 +1681,51 @@ WebGPU render pipeline. Timings exclude JS encoding. Individual traversals
 varied enough to reverse the ordering. These are small absolute differences
 for a synthetic path using the simple survey shader. Full-scene GPU time
 and sustained energy use still require separate testing.
+
+### Captured ride cameras and visibility costs
+
+Run `npm run profile:survey-rides` with hardware Chrome. For the WebGL
+CPU experiment alone, run `node survey-ride-profile.js`. A temporary Vite
+transform captures the main seat camera and the actual batched survey
+draws (including roads) during replay. It excludes auxiliary cameras and
+meshes with custom callbacks. The three routes run independently. The
+capture starts 4.5 seconds after boarding, so timing can shift the path.
+
+The CPU experiment replays 180 frames synchronously at each margin,
+rotating order across 24 sweeps and discarding the first six. It uses
+the WebGL selection code with a counting multi-draw stub. On a hit it
+credits the previous triangle count and skips the callbacks. This
+estimates potential CPU savings before cached draw submission, driver
+costs, additional GPU work or maintaining separate auxiliary-pass caches.
+A separate untimed replay checks the intervals for overlap, hidden faces
+and coverage of every potentially visible cluster at all four margins.
+
+The WebGPU experiment loads all 39 base sheets in a fresh document and
+uses the captured camera matrices. It checks every image against direct
+rendering and checks command coverage, then repeats the four traversals
+described above. The geometry and shader differ from the live scene.
+Compare timings within each experiment only.
+
+Chrome on Apple Metal 3, median WebGL selection microseconds per frame
+and mean triangles for the captured draws in the validated run
+
+| Ride | Current µs | 6 m cache µs | Current triangles | 6 m triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Bus | 25.56 | 4.44 | 220181 | 222020 |
+| Tram | 25.00 | 1.67 | 229868 | 232002 |
+| Train | 16.11 | 1.67 | 189389 | 191111 |
+
+Mean WebGPU milliseconds per frame, two independent captures per ride.
+All 540 images in each capture contained geometry and matched exactly.
+
+| Ride | Fresh compute | Reuse | CPU selection | Refreshes per 180 forward frames |
+| --- | ---: | ---: | ---: | ---: |
+| Bus | 0.133 / 0.120 | 0.101 / 0.106 | 0.106 / 0.096 | 43 |
+| Tram | 0.122 / 0.124 | 0.113 / 0.103 | 0.106 / 0.108 | 3 |
+| Train | 0.115 / 0.116 | 0.094 / 0.089 | 0.080 / 0.078 | 5 |
+
+Reuse reduced GPU time against fresh compute in all six samples. CPU
+selection still won both train runs and the bus and tram ordering changed
+between captures. The WebGL opportunity was under 0.024 ms per frame
+with about 1% more triangles at six metres. Keep this experiment outside
+the public renderer while investigating larger costs.

@@ -4,6 +4,7 @@
   "description": "",
   "scripts": {
     "profile:ride-stalls": "node ride-stalls.js",
+    "profile:survey-rides": "node survey-ride-profile.js --webgpu",
     "profile:energy": "node energy-profile.js",
     "test:temporal": "node temporal.test.js && node temporal-check.js",
     "test:survey-batch": "node survey-view.test.js && node survey-batch-check.js",
