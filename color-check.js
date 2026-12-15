@@ -1,6 +1,7 @@
 import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+const station = process.argv.includes("--station");
 const server = await preview({
   configFile: false,
   base: "/hsl-3d/",
@@ -21,7 +22,12 @@ try {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
   });
   await page.addInitScript(() => (window.__HSL_REPLAY__ = true));
-  for (const q of [
+  for (const q of station ? [
+    "station=day&view=entrance",
+    "station=night&view=entrance",
+    "station=day&view=westtracks",
+    "station=night&view=westtracks",
+  ] : [
     "station=night&view=shelter",
     "station=day&view=shelter",
     "ride=bus&view=driver",
@@ -36,7 +42,10 @@ try {
       () => performance.getEntriesByName("hsl-skyline").length > 0,
     );
     await page.waitForTimeout(2250);
-    const result = await page.evaluate(async () => {
+    if (station) await page.waitForFunction(
+      () => performance.getEntriesByName("hsl-station")[0]?.detail === 8,
+    );
+    const result = await page.evaluate(async (station) => {
       const engine = document.querySelector('script[src*="/three-"]');
       const api = await import(engine.src);
       const r = Object.values(api).find((v) => v?.isWebGLRenderer);
@@ -79,9 +88,48 @@ try {
             date = clock();
           performance.now = () => t;
           Date.now = () => date;
-          snapshot("srgb");
-          const a = snapshot("srgb"),
-            b = snapshot(colorspace);
+          const space = station ? colorspace : "srgb";
+          snapshot(space);
+          const a = snapshot(space);
+          let draws = 0, visible = 0;
+          if (station) {
+            const parts = [];
+            s.traverse(mesh => {
+              if (mesh.visible && mesh.geometry?.attributes.surfaceId) {
+                parts.push(mesh);
+                mesh.visible = false;
+              }
+            });
+            const without = snapshot(space);
+            for (const mesh of parts) mesh.visible = true;
+            for (let i = 0; i < a.length; i++) if (without[i] !== a[i]) visible++;
+            // Expand the exact original attributes and bypass palette lookup
+            // for the reference draw. The page is discarded after readback.
+            s.traverse(mesh => {
+              const g = mesh.geometry;
+              const ids = g?.attributes.surfaceId;
+              if (!ids) return;
+              const mat = mesh.material;
+              const data = mat.uniforms.finishes.value;
+              const pigment = new Float32Array(ids.count * 4);
+              for (let i = 0; i < ids.count; i++) {
+                const k = ids.array[i] * 4;
+                pigment.set(data.subarray(k, k + 4), i * 4);
+              }
+              g.setAttribute("pigment", new ids.constructor(pigment, 4));
+              g.setAttribute("uv", new ids.constructor(Float32Array.from(g.attributes.uv.array), 2));
+              mat.vertexShader = mat.vertexShader
+                .replace("attribute float surfaceId;", "attribute vec4 pigment;")
+                .replace("vec4 pigment=finishes[int(surfaceId)];", "");
+              mat.needsUpdate = true;
+              const before = mesh.onBeforeRender;
+              mesh.onBeforeRender = function (...args) {
+                draws++;
+                return before.apply(this, args);
+              };
+            });
+          }
+          const b = snapshot(colorspace);
           delete performance.now;
           Date.now = clock;
           let changed = 0,
@@ -93,6 +141,8 @@ try {
             }
           resolve({
             colorspace,
+            draws,
+            visible,
             changed,
             peak,
             total: a.length,
@@ -100,8 +150,9 @@ try {
           });
         };
       });
-    });
+    }, station);
     console.log(q, result);
+    if (station) assert(result.draws > 0 && result.visible > 0, "Missing station geometry");
     assert.equal(result.colorspace, "srgb-linear");
     assert(result.calls > 0 && result.total > 0);
     assert.equal(result.changed, 0);

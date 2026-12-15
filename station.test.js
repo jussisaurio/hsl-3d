@@ -229,8 +229,23 @@ const sections = stationMeshes(
 assert.equal(sections.length, 3);
 const restored = structuredClone(sections, { transfer: transfers });
 assert.deepEqual(restored.map((s) => s.index.length), [151050, 1152, 126939]);
+// Full-precision pigment and UV streams captured before palette packing
+// for the flat station fixture, in platform, canopy and entrance order.
+import { createHash } from "node:crypto";
+const surfaces = createHash("sha256");
 let sectionBytes = 0;
-for (const { index, attributes, radius, boxes } of restored) {
+for (const { index, attributes, radius, boxes, palette } of restored) {
+  assert.equal(palette.length, 64 * 4);
+  const ids = attributes.surfaceId.array;
+  assert(ids instanceof Uint8Array && ids.every(id => id < 64));
+  const expanded = new Float32Array(ids.length * 4);
+  for (let i = 0; i < ids.length; i++) {
+    const k = ids[i] * 4;
+    expanded.set(palette.subarray(k, k + 4), i * 4);
+  }
+  surfaces.update(expanded);
+  surfaces.update(Float32Array.from(attributes.uv.array));
+  sectionBytes += palette.byteLength;
   const count = attributes.position.array.length / 3;
   assert.equal(index.BYTES_PER_ELEMENT, count <= 65535 ? 2 : 4);
   assert(index.every((v) => v < count));
@@ -247,7 +262,8 @@ console.log(
   restored.map((s) => s.index.length / 3),
   sectionBytes, "bytes",
 );
-assert(sectionBytes < 9900000, "Excessive station geometry");
+assert.equal(surfaces.digest("hex"), "2ab6f5cb7c3dea2dc1bd77b7ccfe88af7c92766ed41c1e87d6421fb361084e70");
+assert(sectionBytes < 6550000, "Excessive station geometry");
 
 // Compare the new worker output to the original local constructors after
 // transfer. The worker samples the Float32 tile instead of the NLS doubles.

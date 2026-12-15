@@ -76,12 +76,15 @@ export function concourse(entry, tracks, sections, extras) {
         granitePhoto,
         graniteReady,
         signs: { value: platformSigns() },
+        finishes: { value: section.palette },
       },
       transparent: translucent,
       depthWrite: !translucent,
       vertexShader: `
- varying vec2 plate;attribute vec4 pigment;varying vec4 tint;varying vec3 N,P;
- void main(){plate=pigment.w==6.?uv:pigment.w>10.5?uv*2.-1.:(uv+vec2(pigment.x,3.-pigment.y))/vec2(5.,4.); tint=pigment;P=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ uniform vec4 finishes[64];
+ attribute float surfaceId;
+ varying vec2 plate;varying vec4 tint;varying vec3 N,P;
+ void main(){vec4 pigment=finishes[int(surfaceId)];plate=pigment.w==6.?uv:pigment.w>10.5?uv*2.-1.:(uv+vec2(pigment.x,3.-pigment.y))/vec2(5.,4.); tint=pigment;P=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
  uniform sampler2D signs,minerals,granitePhoto; uniform bool graniteReady; uniform vec4 hands; varying vec2 plate; uniform bool daylight; varying vec4 tint; varying vec3 N,P;
  ${atmosphereGLSL}

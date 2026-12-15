@@ -86,6 +86,36 @@ try {
       // during allocation, never on a draw or per-frame texture bind.
       const labels = new WeakMap();
       const storage = proto.texStorage2D;
+      const allocate = proto.bufferData;
+      proto.bufferData = function(target, data) {
+        if (this.canvas.id === "city") {
+          const key = target === this.ARRAY_BUFFER ? this.ARRAY_BUFFER_BINDING :
+            target === this.ELEMENT_ARRAY_BUFFER ? this.ELEMENT_ARRAY_BUFFER_BINDING : null;
+          const obj = key && this.getParameter(key);
+          if (obj) labels.set(obj, {
+            bytes: data.byteLength ?? data,
+            type: data.constructor.name,
+            cpu: data.buffer && new WeakRef(data.buffer),
+          });
+        }
+        return allocate.apply(this, arguments);
+      };
+      window.bufferSizes = () => {
+        let gpu = 0, cpu = 0;
+        const seen = new Set(), groups = {};
+        for (const ref of live.Buffer) {
+          const item = labels.get(ref.deref());
+          if (!item) continue;
+          gpu += item.bytes;
+          const data = item.cpu?.deref();
+          if (!data || seen.has(data)) continue;
+          cpu += data.byteLength;
+          seen.add(data);
+          const key = item.type + "/" + data.byteLength;
+          groups[key] = (groups[key] || 0) + data.byteLength;
+        }
+        return { gpu, cpu, largest: Object.entries(groups).sort((a,b) => b[1]-a[1]).slice(0,12) };
+      };
       proto.texStorage2D = function (target, levels, format, width, height) {
         if (this.canvas.id === "city" && target === this.TEXTURE_2D) {
           const texture = this.getParameter(this.TEXTURE_BINDING_2D);
@@ -167,6 +197,7 @@ try {
     );
     const extra = await page.evaluate(
       (place) => ({
+        buffers: window.bufferSizes?.(),
         changes: window.diff?.(place),
         ...window.resources(),
         nodes: document.getElementsByTagName("*").length,

@@ -49,6 +49,7 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
     );
   });
   const start = performance.now();
+  const acks = [];
   let sent = 0;
   while (performance.now() - start < duration) {
     const t = performance.now() - start;
@@ -57,7 +58,9 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
       touchPoints: [{ x: 190 + 54 * Math.sin(t * 0.005), y: 420, id: 1 }],
     });
     // Avoid flooding the browser with a backlog of synthetic moves.
-    const next = 1000 / 60 - (performance.now() - start - t);
+    const elapsed = performance.now() - start - t;
+    acks.push(elapsed);
+    const next = 1000 / 60 - elapsed;
     if (next >= 1) await wait(next);
   }
   await cdp.send("Input.dispatchTouchEvent", {
@@ -117,11 +120,14 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
     swapBuffers: allocations.length,
     swapBytes: allocations.reduce((sum, [, size]) => sum + size, 0),
     sent,
+    ack: summary(acks),
     frames: frames.length,
     movedFrames: samples.filter(row => row[4]).length,
     samples: samples.length,
     station,
     dispatch: summary(samples.map((row) => row[3])),
+    beforeStation: samples.filter(([t]) => t < station).length,
+    framesBeforeStation: swap,
     handlerToLabel: summary(samples.map((row) => row[2] - row[3])),
     oldest: summary(samples.map((row) => row[1])),
     latest: summary(samples.map((row) => row[2])),

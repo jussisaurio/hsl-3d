@@ -21,9 +21,8 @@ export function stationMeshes(tracks, grid, transfer) {
     lamp = [1, 0.77, 0.39, 1];
   function part(g, x, y, z, tint, angle = 0.054, tilt = 0, glass = false) {
     g.rotateZ(tilt).rotateY(angle).translate(x, y, z);
-    const colors = new Float32Array(g.attributes.position.count * 4);
-    for (let i = 0; i < colors.length; i += 4) colors.set(tint, i);
-    g.setAttribute("pigment", new T.BufferAttribute(colors, 4));
+    // A uniform part needs only one palette lookup after welding.
+    g.userData.tint = tint;
     (glass ? panes : solid).push(g);
   }
   function box(x, y, z, w, h, d, color, angle, tilt, glass) {
@@ -162,15 +161,59 @@ export function stationMeshes(tracks, grid, transfer) {
       offset += g.attributes.position.count;
       g.setIndex(null);
     }
+    const { ids, palette } = packSurfaces(parts, count);
     const merged = mergeGeometries(parts);
+    merged.setAttribute("surfaceId", new T.BufferAttribute(ids, 1));
+    // Platforms and canopies have exact unit UVs. Keep fractional and
+    // negative coordinates on the entrance at full precision.
+    const uv = merged.attributes.uv.array;
+    if (uv.every(v => Object.is(v, 0) || v === 1))
+      merged.setAttribute("uv", new T.BufferAttribute(new Uint8Array(uv), 2));
     merged.setIndex(new T.BufferAttribute(index, 1));
     const section = pack(merged, transfer);
+    section.palette = palette;
+    transfer.push(palette.buffer);
     if (parts !== panes) {
       section.boxes = surveyBounds(section.attributes.position.array, 3, index);
       transfer.push(section.boxes.buffer);
     }
     return section;
   });
+}
+
+// Keep Float32 colours and sign/clock selectors exact. Only the platform
+// strip has varying pigments within a part, so weld that stream first.
+function packSurfaces(parts, count) {
+  const ids = new Uint8Array(count);
+  const palette = new Float32Array(64 * 4);
+  let used = 0, offset = 0;
+  function lookup(r, g, b, kind = 0) {
+    r = Math.fround(r);
+    g = Math.fround(g);
+    b = Math.fround(b);
+    kind = Math.fround(kind);
+    for (let k = 0; k < used; k += 4)
+      if (palette[k] === r && palette[k + 1] === g &&
+          palette[k + 2] === b && palette[k + 3] === kind) return k / 4;
+    if (used === palette.length) throw Error("Station palette full");
+    palette.set([r, g, b, kind], used);
+    used += 4;
+    return used / 4 - 1;
+  }
+  for (const part of parts) {
+    const tint = part.userData.tint;
+    if (tint) {
+      const end = offset + part.attributes.position.count;
+      ids.fill(lookup(...tint), offset, end);
+      offset = end;
+    } else {
+      const values = part.attributes.pigment.array;
+      for (let i = 0; i < values.length; i += 4)
+        ids[offset++] = lookup(values[i], values[i + 1], values[i + 2], values[i + 3]);
+      part.deleteAttribute("pigment");
+    }
+  }
+  return { ids, palette };
 }
 
 export function stationExtras(tracks, grid, transfer) {

@@ -452,3 +452,22 @@ A preliminary CSS run had only 129 input samples on 206 frames with 104.1 ms p95
 The final check counts a moved frame only when fresh input preceded a change of more than 0.01 CSS pixels in the projected district label. It measures from pointer capture through the label draw. At 10 and 4 Mbps respectively, 201/205 and 292/295 frames moved, with 8.0 and 5.3 ms p95 after delivery. Event creation through draw took 67.3 and 67.4 ms p95. Neither interval includes display presentation.
 
 On a host independently confirmed to deliver 30 Hz, run `node mobile-profile.js --pan-30` and repeat with `--constrained`. These separate probes require movement on over 80% of frames. The release still runs `--pan` at 60 Hz with its original limits, plus 90% movement per input sample and under 16.7 ms p95 from delivery to draw.
+
+## Central Station material and UV storage
+
+Run `node travel-profile.js --pages --compact --inspect` after building Pages. The inspector now tracks allocations for live WebGL vertex and index buffers and uses weak references to count unique CPU source buffers still alive after collection. It reports requested buffer storage, excluding driver overhead, textures and other WebGL allocations. CPU backing storage reported by Chrome includes those source buffers, so these numbers overlap. Inspection queries GL bindings and should stay out of latency tests.
+
+The platform and entrance fixtures contained 39 and 41 distinct pigment records respectively. Each section now keeps up to 64 exact four-float records in a vertex uniform array with a one-byte selector per vertex. Unit-corner UVs use unsigned bytes, with fractional and negative coordinates retained as floats. Single-colour parts keep just their tint until the worker fills their final selector range. CPU copies remain available for context recovery.
+
+| Compact Chrome, three station–Tapiola–airport round trips | Before | Packed |
+| --- | ---: | ---: |
+| Station fixture transfer, bytes including bounds and palettes | 9,797,628 | 6,494,475 |
+| Opening backing storage, MiB | 82.94 | 79.58 |
+| Last station return backing storage, MiB | 111.18 | 107.82 |
+| Last station return live GL buffer allocations, bytes | 57,331,045 | 53,803,703 |
+
+The trip comparison used the packed representation before removing the worker's temporary per-part pigment arrays. An independent comparison on uneven terrain matched the original positions, normals, indices, bounds, colours and UVs exactly. Over 18 alternating Node samples after four warmups the original and final station builders took 56.0 and 54.1 ms median respectively. This is a memory improvement with no established FPS gain.
+
+`node station.test.js` checks the expanded colour and UV digest against the original fixture and caps transferred geometry at 6,550,000 bytes. After a Pages build, `node color-check.js --station` draws the entrance and west tracks in daylight and at night. It first verifies that hiding the station changes pixels, then compares the packed shader against expanded Float32 attributes at the same instant. All four views matched across 778,800 channels each. Both checks run in the mobile release suite.
+
+The separate 30 Hz drag probe remains intermittent. At 10 Mbps, two runs moved on 130/207 and 129/206 frames, below the 80% floor. On the second run, all 129 delivered moves changed the next label, with 7.5 ms p95 after delivery but 103.4 ms p95 including delivery. The driver waited a median 65.9 ms for each input acknowledgement. At 4 Mbps, 291/295 frames moved and acknowledgements took 33.3 ms median. A blank 2D canvas delivered 203 moves over 206 frames twice. Delaying hidden map and shader warmup through slow drag reversals produced one failure and one pass, so that experiment was removed. Similar variability preceded the geometry change. The probe now prints acknowledgement latency and sample counts before station arrival. The cause of the cadence shift remains open.
