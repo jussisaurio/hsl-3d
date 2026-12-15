@@ -2,7 +2,9 @@ import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import { readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
-const pan = process.argv.includes("--pan");
+const capped30 = process.argv.includes("--pan-30");
+if (capped30 && process.argv.includes("--pan")) throw Error("Run 30 Hz probes separately");
+const pan = capped30 || process.argv.includes("--pan");
 const constrained = process.argv.includes("--constrained");
 const apple = process.argv.includes("--webkit"),
   live = process.argv.includes("--live");
@@ -254,7 +256,7 @@ try {
           ).traceLoadingTasks(page, cdp)
         : null;
       try {
-        await loadingPan(page, cdp, constrained ? 9800 : 6800);
+        await loadingPan(page, cdp, constrained ? 9800 : 6800, capped30);
       } finally {
         await stop?.();
       }
@@ -489,6 +491,21 @@ try {
       console.log("Before GC", await cdp.send("Runtime.getHeapUsage"));
       await cdp.send("HeapProfiler.collectGarbage");
       console.log("After GC", await cdp.send("Runtime.getHeapUsage"));
+    }
+    if (!live && !pan && !constrained && run === "cold") {
+      const touch = await page.evaluate(() => {
+        const canvas = document.querySelector("#overlay");
+        const style = getComputedStyle(canvas);
+        function cancelled(type, count) {
+          const event = new Event(type, { bubbles: true, cancelable: true });
+          Object.defineProperty(event, "touches", { value: Array(count) });
+          return !canvas.dispatchEvent(event);
+        }
+        return [style.touchAction, style.overscrollBehaviorX, style.overscrollBehaviorY,
+          cancelled("touchstart", 1), cancelled("touchstart", 2), cancelled("touchmove", 1)];
+      });
+      console.log("Map gesture policy", touch);
+      assert.deepEqual(touch, ["none", "none", "none", false, apple, apple]);
     }
     if (!pan && !constrained && cdp && run === "cold") {
       const gesture = async (points, dx, dy, spread = 0) => {

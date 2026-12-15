@@ -872,14 +872,19 @@ window.addEventListener("blur", () => {
 canvas.oncontextmenu = (e) => e.preventDefault();
 let pointers = new Map(),
   moved = 0;
-// Own only gestures that start on the map. Browser chrome and system
-// edge gestures remain outside the page's control.
-canvas.addEventListener("touchmove", e => {
-  if(e.cancelable) e.preventDefault();
-},{passive:false});
-canvas.addEventListener("touchstart", e => {
-  if(e.touches.length>1 && e.cancelable) e.preventDefault();
-},{passive:false});
+// The map already opts out of browser panning via touch-action. A
+// cancelable touch listener makes Chromium wait for a main-thread reply
+// on every move. Keep explicit cancellation for WebKit gesture handling
+// and browsers without the CSS controls. System edge gestures remain native.
+if ("GestureEvent" in window || !CSS.supports("touch-action", "none") ||
+    !CSS.supports("overscroll-behavior", "none")) {
+  canvas.addEventListener("touchmove", e => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  canvas.addEventListener("touchstart", e => {
+    if (e.touches.length > 1 && e.cancelable) e.preventDefault();
+  }, { passive: false });
+}
 canvas.onpointerdown = (e) => {
   if(e.pointerType==="touch") gesture=null;
   canvas.setPointerCapture(e.pointerId);

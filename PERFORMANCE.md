@@ -434,3 +434,21 @@ HSL4 uses one byte per triangle in each of the position and UV reference streams
 The readiness mark fires when the tile replaces the opening mesh. The browser comparison uses a mobile Chrome viewport at 4× CPU slowdown, 80 ms latency and a 30 Hz host. The timing samples are indicative. The byte counts are deterministic. Dictionary allocation is cumulative and excludes decoded output and other worker buffers. In Node, 52 alternating measured passes after eight warmups over already inflated station sheets took a median 3.66 → 3.60 ms. A simpler digit decoder initially took 4.17 ms.
 
 Run `node mobile-assets.test.js` for all 39 exact comparisons, malformed references, older versions and size budgets. The complete set must fit below 59% of directly gzipped source geometry. Station geometry must stay below 1,040,000 bytes compressed and 1,730,000 inflated. After `npm run build:pages`, run `node mobile-profile.js --constrained --waterfall` for the 1,690,000-byte station group limit and request ordering.
+
+## Touch delivery while loading at 30 Hz
+
+The map uses pointer capture and CSS touch-action and overscroll control. Chromium can now process a map drag without waiting for cancelable touch listeners. WebKit gesture environments and browsers missing those CSS controls retain the explicit touch guards. Synthetic cancellation checks in `mobile-profile.js` cover one- and two-touch starts and moves in both engines. The Chrome mobile profile also exercises actual browser-dispatched pans and pinch and checks the page scroll and viewport scale.
+
+In an alternating local comparison at 10 Mbps and 4× CPU slowdown on a 30 Hz host, the previous cancelable listeners were reattached for the first and fourth runs. The driver awaits each Chrome input acknowledgement before sending the next move. This test measures browser delivery and map response together. It cannot predict physical iPhone latency.
+
+| Drag while loading | With listeners | CSS and pointer events |
+| --- | ---: | ---: |
+| Label position changed, run A | 88/207 | 202/205 |
+| Label position changed, run B | 89/207 | 200/205 |
+| Oldest event to label draw p95, ms | 104.8, 104.4 | 68.2, 69.2 |
+
+A preliminary CSS run had only 129 input samples on 206 frames with 104.1 ms p95. The improvement varied across runs. A separate raw pointer probe got events earlier but reached the same label draw, so the app retains normal pointer events.
+
+The final check counts a moved frame only when fresh input preceded a change of more than 0.01 CSS pixels in the projected district label. It measures from pointer capture through the label draw. At 10 and 4 Mbps respectively, 201/205 and 292/295 frames moved, with 8.0 and 5.3 ms p95 after delivery. Event creation through draw took 67.3 and 67.4 ms p95. Neither interval includes display presentation.
+
+On a host independently confirmed to deliver 30 Hz, run `node mobile-profile.js --pan-30` and repeat with `--constrained`. These separate probes require movement on over 80% of frames. The release still runs `--pan` at 60 Hz with its original limits, plus 90% movement per input sample and under 16.7 ms p95 from delivery to draw.

@@ -4,7 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 // Start on the first frame and keep the camera moving as survey meshes,
 // shaders and vehicle textures arrive. Measure input to the actual district
 // label draw, not just pointer delivery or a scheduled animation callback.
-export async function loadingPan(page, cdp, duration = 6800) {
+export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
   await page.evaluate(() => {
     let oldest, latest, dispatch;
     window.panSamples = [];
@@ -29,7 +29,9 @@ export async function loadingPan(page, cdp, duration = 6800) {
         const now = performance.now();
         panFrames.push([now, x]);
         if (oldest !== undefined) {
-          panSamples.push([now, now - oldest, now - latest, dispatch]);
+          const previous = panFrames.at(-2);
+          const moved = previous && Math.abs(x - previous[1]) > 0.01;
+          panSamples.push([now, now - oldest, now - latest, dispatch, !!moved]);
           oldest = undefined;
         }
       }
@@ -43,7 +45,7 @@ export async function loadingPan(page, cdp, duration = 6800) {
         latest = e.timeStamp;
         dispatch = performance.now() - latest;
       },
-      { passive: true },
+      { capture: true, passive: true },
     );
   });
   const start = performance.now();
@@ -116,9 +118,11 @@ export async function loadingPan(page, cdp, duration = 6800) {
     swapBytes: allocations.reduce((sum, [, size]) => sum + size, 0),
     sent,
     frames: frames.length,
+    movedFrames: samples.filter(row => row[4]).length,
     samples: samples.length,
     station,
     dispatch: summary(samples.map((row) => row[3])),
+    handlerToLabel: summary(samples.map((row) => row[2] - row[3])),
     oldest: summary(samples.map((row) => row[1])),
     latest: summary(samples.map((row) => row[2])),
     gap: summary(gaps),
@@ -134,10 +138,22 @@ export async function loadingPan(page, cdp, duration = 6800) {
   assert(uploads.length > 0, "Missing WebGL buffer samples");
   assert(stats.swapBytes < 2500000, "Survey buffer upload burst");
   assert(stats.swapBuffers < 24, "Too many survey buffer allocations");
-  assert(stats.swapMs < 36, "Survey transition blocked a frame");
-  assert(stats.gap[1] < 25 && stats.gap[3] < 70, "Loading frame stall");
-  assert(stats.gap[2] < 28, "Repeated loading frame stalls");
-  assert(stats.oldest[1] < 70 && stats.oldest[3] < 100, "Loading touch stall");
+  assert(stats.movedFrames >= samples.length * 0.9, "Delivered moves failed to shift the map");
+  assert(stats.handlerToLabel[1] < 16.7, "Pan took over a frame after delivery");
+  if (capped30) {
+    // Separate diagnostic for a genuinely capped host. Never selected by
+    // the release command or inferred from the app's measured throughput.
+    assert(stats.gap[0] > 31 && stats.gap[0] < 35, "Expected 30 Hz display");
+    assert(frames.length >= duration * 0.029, "Missing 30 Hz frames");
+    assert(stats.movedFrames > 0.8 * frames.length, "Too few moving frames at 30 Hz");
+    assert(stats.swapMs < 50 && stats.gap[1] < 42 && stats.gap[3] < 70, "30 Hz frame stall");
+    assert(stats.oldest[1] < 85 && stats.oldest[3] < 115, "30 Hz touch stall");
+  } else {
+    assert(stats.swapMs < 36, "Survey transition blocked a frame");
+    assert(stats.gap[1] < 25 && stats.gap[3] < 70, "Loading frame stall");
+    assert(stats.gap[2] < 28, "Repeated loading frame stalls");
+    assert(stats.oldest[1] < 70 && stats.oldest[3] < 100, "Loading touch stall");
+  }
   const x = frames.map((row) => row[1]);
   assert(Math.max(...x) - Math.min(...x) > 60, "Pan did not move the map");
   assert(
