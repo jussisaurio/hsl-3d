@@ -38,6 +38,7 @@ import {
   orbitPitch,
   clearView,
   slideEye,
+  roofFloor,
   groundOffset,
   trackpadZoom,
   travelKeys,
@@ -769,6 +770,11 @@ function zoom(f) {
   if (walking) { walkZoom = clamp(walkZoom * f, .45, 1.3); return; }
   if (chasing) { rideZoom = clamp(rideZoom * f, 0.45, 1.25); return; }
   zoomWork(performance.now());
+  if (steering) {
+    const ground = freeCameraGround(eye.x,eye.z);
+    eye.y = ground + (eye.y - ground) * f;
+    return;
+  }
   targetDist = clamp(targetDist * f, 5.5, 32000);
 }
 $("#plus").onclick = () => zoom(0.7);
@@ -777,6 +783,10 @@ const mac = /Mac/.test(navigator.platform);
 let classify = wheelInput(mac);
 const travel = travelKeys();
 let steering = false, walking = false, walkPitch = 0, walkZoom = 1;
+// Fly owns a world-space eye. The map focus is derived from it for
+// streaming and picking, never used to steer the camera back to ground.
+const eye = new T.Vector3();
+let altitudeScale = 1;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
 let walkHud;
@@ -798,20 +808,32 @@ function steer(enabled, onFoot = false) {
     dist = targetDist = 5.5;
     lastTiles = -Infinity;
   } else if (walking) {
-    // Keep the eye fixed when returning to the map from street level.
+    // Returning to Pan keeps the walking eye. Fly takes off vertically.
     dist = targetDist = 5.5;
     el = Math.asin(1.7 / dist);
     x -= Math.sin(yaw) * dist * Math.cos(el);
     z -= Math.cos(yaw) * dist * Math.cos(el);
     if (enabled) {
-      // Rise vertically. Putting the focus ahead by exactly the camera's
-      // horizontal reach avoids sliding backwards during the ascent.
       el = .76;
       dist = targetDist = 180;
-      x = camera.position.x - Math.sin(yaw) * dist * Math.cos(el);
-      z = camera.position.z - Math.cos(yaw) * dist * Math.cos(el);
     }
     view = {angle:el, lift:0};
+  }
+  if (enabled && !onFoot) {
+    follow = false;
+    subject = null;
+    aimHeight = 0;
+    eye.copy(camera.position);
+    if (walking) eye.y += dist * Math.sin(el);
+    else el = Math.asin(clamp(camera.matrixWorld.elements[9], -1, 1));
+    altitudeScale = clamp((eye.y - freeCameraGround(eye.x, eye.z)) / dist, .02, 4);
+    targetDist = dist;
+  } else if (!enabled && steering && !walking && !regional) {
+    // Rejoin the ground orbit at the current eye, even after looking up.
+    const rise = Math.max(1.4, eye.y - heightAt(x,z));
+    const reach = dist * Math.cos(el);
+    el = Math.atan2(rise, reach);
+    dist = targetDist = Math.max(5.5, Math.hypot(reach,rise));
   }
   walking = onFoot;
   if (walking && !walkHud) import("./walk-hud.js").then(m => walkHud = m.update).catch(() => {});
@@ -835,14 +857,31 @@ function turnCamera(dx, dy) {
     walkPitch = clamp(walkPitch - dy, -1.45, 1.45);
     return;
   }
-  const reach = dist * Math.cos(pitch());
-  const old = yaw;
   yaw += dx;
-  el = orbitPitch(el, dy);
-  // Fly rotates around the eye, even above the rooftops.
-  const next = dist * Math.cos(pitch());
-  x += reach * Math.sin(old) - next * Math.sin(yaw);
-  z += reach * Math.cos(old) - next * Math.cos(yaw);
+  el = clamp(el + dy, -1.5707, 1.5707);
+}
+function moveFly(right, back) {
+  // Local +Z points backwards. Pitch rotates that axis, but strafing
+  // always uses the level right vector, including during a turn.
+  translateGround(eye, yaw, right, back * Math.cos(el));
+  const rise = back * Math.sin(el);
+  // Only an explicit zoom-out switches a 3D flight to the regional map.
+  eye.y += rise;
+  if (!regional && rise > 0) eye.y = Math.min(eye.y,
+    freeCameraGround(eye.x, eye.z) + (regionalStart - 1) * altitudeScale);
+}
+function positionFly() {
+  eye.x = clamp(eye.x, limits[0] + 100, limits[1] - 100);
+  eye.z = clamp(eye.z, limits[2] + 100, limits[3] - 100);
+  const safe = eye.y < 150 && slideEye(camera.position, eye.x, eye.z, roofAt, entranceFloor);
+  if (safe) { eye.x = safe.x; eye.z = safe.z; }
+  const ground = freeCameraGround(eye.x,eye.z);
+  eye.y = clamp(eye.y, Math.max(ground + 1.4, roofFloor(eye.x, eye.z, roofAt)), 32000);
+  dist = targetDist = clamp((eye.y - ground) / altitudeScale, 5.5, 32000);
+  if (dist >= regionalStart) el = 1.5707;
+  const reach = dist * Math.cos(el);
+  x = eye.x - reach * Math.sin(yaw);
+  z = eye.z - reach * Math.cos(yaw);
 }
 function moveGround(dx, dy) {
   follow = false;
@@ -867,7 +906,7 @@ function pan(dx, dy) {
   moveGround(dx * k, dy * k);
 }
 function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
-  if (walking) { zoom(factor); yaw += rotation; return; }
+  if (steering) { zoom(factor); yaw += rotation; return; }
   if (chasing) {
     zoom(factor);
     look(rotation + (endX - px) * .004, (endY - py) * .004);
@@ -1566,7 +1605,7 @@ function frame(now) {
   magnify.step(now - viewTime);
   if (travel.active) {
     gestureWork(now);
-    travel.step(now - viewTime, dist, moveGround, turnView, walking);
+    travel.step(now - viewTime, dist, walking ? moveGround : moveFly, turnView, walking);
   }
   if (walking) walkHud?.(now, x, z, yaw);
   // Hold the opening shot while the central tile is constructed. Never
@@ -1581,6 +1620,8 @@ function frame(now) {
     dist *= clamp((0.85 * h) / w, 1, 1.85);
     targetDist = dist;
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
+  const flyingFree = steering && !walking;
+  if (flyingFree) positionFly();
   const localView = dist < 2000 && !regional && !selected && !trips?.active &&
     !startRide && $("#finder").hidden;
   const idleLocal = targetRate <= 12 && localView;
@@ -1735,7 +1776,7 @@ function frame(now) {
     camera.updateProjectionMatrix();
   }
   const shift =
-    !seated && !onRoof && !onDeck && selected && !regional && w < 660 && h > w
+    !steering && !seated && !onRoof && !onDeck && selected && !regional && w < 660 && h > w
       ? Math.min(h * 0.19, 154)
       : 0;
   if (shift && !camera.view?.enabled)
@@ -1744,7 +1785,7 @@ function frame(now) {
   // Slide the eye and its focus together. Only continuous free navigation
   // has a previous position. Flights, tracking and destination cuts retain
   // their own sightline and clearance rules.
-  const free = !walking && !follow && !chasing && flight === null && dist < 600;
+  const free = !steering && !follow && !chasing && flight === null && dist < 600;
   if (freeEye && free && dist * Math.sin(el) < 70) {
     const reach = dist * Math.cos(el);
     const ex = x + reach * Math.sin(yaw), ez = z + reach * Math.cos(yaw);
@@ -1777,7 +1818,7 @@ function frame(now) {
       : null;
   if (cab) yaw = cab.yaw;
   view =
-    walking ? {angle: -walkPitch, range: dist, lift: 0} : onTrain || onDeck || seated
+    steering ? {angle: walking ? -walkPitch : el, range: dist, lift: 0} : onTrain || onDeck || seated
       ? { angle: cab.pitch, range: cab.distance, lift: 0 }
       : clearView(
           x,
@@ -1823,6 +1864,9 @@ function frame(now) {
   if (walking) {
     camera.position.set(x, freeCameraGround(x,z) + 1.7, z);
     camera.rotation.set(walkPitch, yaw, 0, "YXZ");
+  } else if (flyingFree) {
+    camera.position.copy(eye);
+    camera.rotation.set(-el, yaw, 0, "YXZ");
   } else if (cab) camera.lookAt(x + cab.aim.x, surface + cab.aim.y, z + cab.aim.z);
   else
     camera.lookAt(

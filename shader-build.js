@@ -5,7 +5,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const shader =
   /\b(?:(?:vec[234]|float)\s*(?:\(|\s+\w+\s*[;=,(])|uniform\s+\w+\s+\w+|gl_Position\s*=|gl_FragColor\s*=)/;
 
-// Restrict edits to complete comment lines inside one literal segment.
+// Strip whole comment lines and indentation within literal segments.
 // Keep newlines for shader diagnostics and preprocessor directives.
 export function shaderBuild() {
   return {
@@ -35,7 +35,8 @@ export function shaderBuild() {
             return;
           for (const q of parts) {
             const raw = code.slice(q.start, q.end);
-            const clean = raw.replace(/\n[ \t]*\/\/[^\r\n]*(?=\r?\n)/g, "\n");
+            const clean = raw.replace(/\n[ \t]*\/\/[^\r\n]*(?=\r?\n)/g, "\n")
+              .replace(/\n[ \t]+(?=\S)/g, "\n");
             if (clean !== raw) edits.push([q.start, q.end, clean]);
           }
           return;

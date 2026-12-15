@@ -62,7 +62,7 @@ export function twoFingerMotion(a, b, c, d) {
 // Use the same footprint for sweeping and final roof clearance. The map
 // stores roof heights in 2 m cells, so a fast drag must test intermediate
 // points as well as the destination.
-function roofFloor(x, z, roof) {
+export function roofFloor(x, z, roof) {
   let floor = -Infinity;
   for (let a = -2; a <= 2; a += 2)
     for (let b = -2; b <= 2; b += 2) {

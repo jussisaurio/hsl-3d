@@ -91,6 +91,7 @@ try {
   const turned = await bearing();
   assert.notEqual(turned, initial, "Horizontal scroll must rotate while holding W");
   assert.equal(await selected("fly"), "true");
+  const turnStart = await mark();
   const radians = async () => parseFloat((await bearing()).split("(")[1]);
   const before = await radians();
   for (const sign of [1,-1]) {
@@ -104,6 +105,7 @@ try {
     assert(change > 2*Math.PI);
   }
   assert(Math.abs((await radians())-before)<.001);
+  const turnEnd = await mark();
   await page.keyboard.press("Escape");
   assert.equal(await selected("pan"), "true");
   await page.mouse.wheel(48, 0);
@@ -135,7 +137,7 @@ try {
     .trim().split("\n").slice(1).map(line => line.split(",").map(Number));
   const at = time => rows.filter(row => row[0] <= time).at(-1);
   if (mac) {
-    assert.equal(at(stop)[17], at(start)[17], "Turning preserves zoom");
+    assert.equal(at(turnEnd)[17], at(turnStart)[17], "Turning preserves zoom");
   }
   assert(at(start)[22] > at(stop)[22], "W moves north");
   assert.equal(at(stop)[22], at(end)[22], "blur stops travel");

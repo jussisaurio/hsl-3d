@@ -17,7 +17,7 @@ const site = await createServer({
         return src.replace(
           hook,
           `window.pose = {
-        x:camera.position.x, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),
+        x:camera.position.x, y:camera.position.y, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),
         right:camera.matrixWorld.elements[0], rz:camera.matrixWorld.elements[2],
         forward:-camera.matrixWorld.elements[8], fz:-camera.matrixWorld.elements[10],
         vertical:-camera.matrixWorld.elements[9], fov:camera.fov, now
@@ -116,7 +116,11 @@ try {
       await page.mouse.wheel(182, 0);
       await page.waitForTimeout(230);
       const before = await position();
-      const drift = Math.hypot(initial.x - before.x, initial.z - before.z);
+      const drift = Math.hypot(
+        initial.x - before.x,
+        initial.y - before.y,
+        initial.z - before.z,
+      );
       assert(drift < 0.04, "Eye moved while turning " + mode + " " + drift);
       assert(
         Math.abs(before.right - initial.right) +
@@ -129,20 +133,21 @@ try {
       const after = await position();
       const dx = after.x - before.x,
         dz = after.z - before.z;
+      const dy = mode === "fly" ? after.y - before.y : 0;
       const along =
-        (dx * before.forward + dz * before.fz) /
-        Math.hypot(before.forward, before.fz);
+        (dx * before.forward + dy * before.vertical + dz * before.fz) /
+        (mode === "fly" ? 1 : Math.hypot(before.forward, before.fz));
       const right = dx * before.right + dz * before.rz;
       const expected =
         (keys.includes("w") - keys.includes("s")) * along +
         (keys.includes("d") - keys.includes("a")) * right;
       const alignment =
-        expected / (Math.sqrt(keys.length) * Math.hypot(dx, dz));
+        expected / (Math.sqrt(keys.length) * Math.hypot(dx, dy, dz));
       console.log(
         mode,
         keys,
         "metres",
-        Math.hypot(dx, dz).toFixed(3),
+        Math.hypot(dx, dy, dz).toFixed(3),
         "alignment",
         alignment.toFixed(5),
       );
@@ -160,9 +165,11 @@ try {
         dz = next.z - previous.z;
       if (i < 3)
         assert(next.forward * previous.right + next.fz * previous.rz < -0.01);
+      const dy = mode === "fly" ? next.y - previous.y : 0;
       const dot =
-        (dx * next.forward + dz * next.fz) /
-        (Math.hypot(next.forward, next.fz) * Math.hypot(dx, dz));
+        (dx * next.forward + dy * next.vertical + dz * next.fz) /
+        ((mode === "fly" ? 1 : Math.hypot(next.forward, next.fz)) *
+          Math.hypot(dx, dy, dz));
       assert(dot > 0.87, "Forward diverged while turning " + dot);
       previous = next;
     }
@@ -177,6 +184,54 @@ try {
       );
     }
   }
+  // Tilt both ways at altitude, then check the complete camera ray.
+  for (const [pitch, key] of [
+    [0.62, "w"],
+    [0.62, "s"],
+    [-0.92, "w"],
+    [-1.56, "s"],
+  ]) {
+    const start = await position();
+    await page.mouse.wheel(4, (pitch - Math.asin(start.vertical)) / 0.003);
+    await page.waitForTimeout(210);
+    const a = await position();
+    assert(Math.abs(a.vertical - Math.sin(pitch)) < 0.01);
+    assert(
+      Math.hypot(a.x - start.x, a.y - start.y, a.z - start.z) < 0.001,
+      "Tilt moved eye",
+    );
+    await page.keyboard.down(key);
+    await page.waitForTimeout(175);
+    await page.keyboard.up(key);
+    const b = await position();
+    const x = b.x - a.x,
+      y = b.y - a.y,
+      z = b.z - a.z;
+    const dot =
+      (x * a.forward + y * a.vertical + z * a.fz) / Math.hypot(x, y, z);
+    console.log("Fly", key, "pitch", pitch, "alignment", dot);
+    assert((key === "w" ? dot : -dot) > 0.99999);
+  }
+  // Automatic entry must preserve the rendered heading, including the
+  // pitch of a Pan camera that was aiming at an elevated landmark.
+  await page.goto(site.resolvedUrls.local[0] + "?station=day&view=wing");
+  await page.waitForFunction(() => window.pose && performance.now() > 4300);
+  const a = await position();
+  await page.keyboard.down("w");
+  await page.waitForTimeout(140);
+  await page.keyboard.up("w");
+  const b = await position();
+  assert.equal(
+    await page.locator("#mode-fly").getAttribute("aria-pressed"),
+    "true",
+  );
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    dz = b.z - a.z;
+  const alignment =
+    (dx * a.forward + dy * a.vertical + dz * a.fz) / Math.hypot(dx, dy, dz);
+  console.log("Automatic Fly alignment", alignment);
+  assert(alignment > 0.99999);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
