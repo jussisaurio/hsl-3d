@@ -2308,3 +2308,20 @@ bytes. The retained workspace grows by powers of two to a maximum of
 1,703,936 bytes in the decode worker. These are cumulative allocation
 counts, not peak memory or total heap sizes. Unindexed and main-thread
 fallbacks keep dedicated output buffers.
+
+### Comparing packaged ride builds
+
+After `npm run build:pages`, run `node release-profile.js day --pages`
+or substitute `night`. This extra diagnostic serves dist-pages and
+the local origin/gh-pages commit on the actual Pages base path from
+separate preview servers in sequence. It forces a five-run comparison
+and retains the normal ride checks. Fetch gh-pages first if the local
+tracking ref is stale. Regular release profiles continue to build both
+source revisions with Vite. Those profiles use raw detail geometry,
+so they cannot directly time the compiled HSD1 path.
+
+The first packaged day comparison of d7037b4 against 80607eb gave
+Bus 69 median GPU p95 7.863 ms vs 6.269 and 9.188 ms, and Train I
+7.874 ms vs 7.362 and 7.935 ms. Both had exceeded the relative
+threshold in an earlier raw-data replay. No repeatable slowdown was
+observed in this packaged comparison.

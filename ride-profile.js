@@ -30,7 +30,10 @@ if (instrumented) {
     "Gate requires an unmodified production build",
   );
 }
-const outDir = instrumented ? await mkdtemp(join(tmpdir(), "hsl-rides-")) : previewDir;
+const packaged = process.argv.includes("--pages");
+assert(!packaged || !instrumented, "Pages needs an unmodified artifact");
+const outDir = instrumented ? await mkdtemp(join(tmpdir(), "hsl-rides-")) :
+  packaged && previewDir === "dist" ? "dist-pages" : previewDir;
 if (instrumented) {
   await build({
     build: { outDir, emptyOutDir: true },
@@ -138,6 +141,7 @@ if (instrumented) {
   });
 }
 const site = await preview({
+  ...(packaged ? { configFile: false, base: "/hsl-3d/" } : {}),
   build: { outDir },
   preview: { host: "127.0.0.1", port: 4198 },
 });

@@ -32,6 +32,11 @@ const profiles = {
 const name = process.argv[2];
 assert(Object.hasOwn(profiles, name));
 const [count, script, ...args] = profiles[name];
+const pages = process.argv.includes("--pages");
+if (pages) {
+  assert(script === "ride-profile.js", "Pages comparison requires a ride profile");
+  args.push("--pages");
+}
 
 function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -49,6 +54,14 @@ function buildControl(dir) {
     !git("diff", "--name-only", revision, "HEAD", "--", "package-lock.json"),
     "Control requires different dependencies",
   );
+  if (pages) {
+    console.log("Comparing packaged Pages artifacts against", parent, revision);
+    const archive = join(dir, "pages.tar");
+    execFileSync("git", ["archive", "-o", archive, parent]);
+    execFileSync("tar", ["-xf", archive, "-C", dir]);
+    rmSync(archive);
+    return dir;
+  }
   console.log("Building deployed source", revision);
   const archive = join(dir, "source.tar");
   execFileSync("git", ["archive", "-o", archive, revision]);
@@ -80,7 +93,8 @@ if (process.argv[3] === "--sample") {
       const child = fork(import.meta.filename, [
         name,
         "--sample",
-        reference ? control : "dist",
+        reference ? control : pages ? "dist-pages" : "dist",
+        ...(pages ? ["--pages"] : []),
       ]);
       let report;
       child.once("message", (data) => {
@@ -99,7 +113,7 @@ if (process.argv[3] === "--sample") {
     });
   }
   try {
-    await qualify(run, count, console.log, process.argv.includes("--compare"));
+    await qualify(run, count, console.log, pages || process.argv.includes("--compare"));
   } finally {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
