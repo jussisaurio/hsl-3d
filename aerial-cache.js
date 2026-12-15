@@ -175,7 +175,9 @@ export function renderAerial(
   // The desktop pipeline reserves a border in its MSAA buffer. The
   // dynamic layer stays at canvas resolution across mode switches.
   const borrowed = !!full && pan;
-  const border = full ? (pan ? desktopPad() : 0) : pad;
+  // Single-sample daylight always draws motion natively. Keep its idle
+  // target pixel-aligned and reserve overscan only for night gestures.
+  const border = full ? (pan ? desktopPad() : 0) : daylight.value ? 0 : pad;
   const w = width + 2 * border,
     h = height + 2 * border;
   const tw = full ? width : w, th = full ? height : h;

@@ -8,7 +8,10 @@ import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const treeMirror = process.argv.includes("--tree-mirror");
 const mirrorPair = treeMirror || process.argv.includes("--mirror-pair");
-const settlePair = process.argv.includes("--settle-pair");
+const paddingPair = process.argv.includes("--padding-pair");
+const settlePair = paddingPair || process.argv.includes("--settle-pair");
+if (paddingPair && (process.argv.includes("--desktop") || process.argv.includes("--night")))
+  throw Error("Padding comparison requires compact daylight");
 const desktopSettle = settlePair && process.argv.includes("--desktop");
 const cadence = process.argv.includes("--cadence-pair");
 const zoomPair = process.argv.includes("--zoom-pair");
@@ -82,11 +85,13 @@ const plugin = {
             pipeline(renderer,scene,camera,0,effects,width,height);
             window.compare(renderer.getContext(),true);
           }`);
+    if (paddingPair && id.endsWith("/aerial-cache.js"))
+      src = src.replace("daylight.value ? 0 : pad", "window.cut==='full' ? pad : 0");
     if (settlePair && id.endsWith("/aerial-cache.js"))
-      return src.replace("uniforms.fresh.value = !reuse;", "window.age = same && now-cache.stamp < maxAge ? 1 : 0; $&");
+      return src.replace("uniforms.fresh.value = !reuse;", "window.age = same && now-cache.stamp < maxAge ? 1 : 0; window.border = border; $&");
     if (settlePair && id.endsWith("/optics.js"))
       return src.replace("else if (still) renderAerial(renderer, scene, camera, settling, null, false, 100);",
-        `else if (still && window.cut==="cache") {
+        `else if (still && (${paddingPair} || window.cut==="cache")) {
           renderAerial(renderer, scene, camera, settling, null, false, 100);
           if(window.compare){
             window.compare(renderer.getContext(),false);
@@ -345,7 +350,7 @@ try {
     args: ["--ignore-gpu-blocklist"],
   });
   const compact = (settlePair && !desktopSettle) || (panPair && !desktopPan) || process.argv.includes("--compact");
-  const order = settlePair ? ["full","cache","full","cache"] : mirrorPair ? Array.from({length: 10}, (_,i) => i%2 ? "wholeFleet" : "full") : canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
+  const order = paddingPair ? ["full","cache","cache","full","cache","full","full","cache"] : settlePair ? ["full","cache","full","cache"] : mirrorPair ? Array.from({length: 10}, (_,i) => i%2 ? "wholeFleet" : "full") : canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
     : process.argv.includes("--groves")
     ? Array.from({ length: 12 }, (_, i) => i % 2 ? "whole" : "full")
     : process.argv.includes("--short")
@@ -584,7 +589,7 @@ try {
           throw Error("Aerial image comparison failed");
       }
     }
-    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas}) => {
+    const summary = await page.evaluate(async ({order, paddingPair, verify, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas}) => {
       const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -617,7 +622,15 @@ try {
         window.cut = key;
         await wait(9);
         const start = window.lab().n;
-        await wait(order.length > 1 ? 34 : 90);
+        const ages = [];
+        if (paddingPair) {
+          for (let i=0; i<34; i++) {
+            await wait(1);
+            if (window.border !== (key==="full" ? 24 : 0)) throw Error("Wrong cache border");
+            ages.push(window.age);
+          }
+          if (window.lab().n !== start+ages.length) throw Error("Missed padding sample");
+        } else await wait(order.length > 1 ? 34 : 90);
         const end = window.lab().n;
         await wait(5);
         const { ring, stride } = window.lab();
@@ -625,7 +638,7 @@ try {
         for (let i = start; i < end; i++)
           rows.push([
             ...ring.slice(i * stride, (i + 1) * stride),
-            ...window.work,
+            ...(paddingPair ? [ages[i-start]] : []), ...window.work,
           ]);
       }
       const result = {};
@@ -654,6 +667,18 @@ try {
           ),
         ];
       }
+      if (paddingPair) {
+        const {width,height} = document.querySelector("#city");
+        for (const [key,rows] of Object.entries(groups)) {
+          const extra = key==="full" ? 48 : 0;
+          result[key].push((width+extra)*(height+extra));
+          for (const age of [0,1]) {
+            const subset = rows.filter(r=>r.at(-4)===age && r[11]>0);
+            if (subset.length<25) throw Error("Too few padding samples");
+            result[key].push(subset.length, +(subset.reduce((s,r)=>s+r[11],0)/subset.length).toFixed(3));
+          }
+        }
+      }
       if(atlasPair) {
         for (const [key, rows] of Object.entries(groups)) {
           const gpu = rows.map(r => r[11]).filter(x => x > 0);
@@ -677,10 +702,10 @@ try {
         }
       }
       return result;
-    }, {order, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
+    }, {order, paddingPair, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
-      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair ? " GPUmean" : "") + (sunPair ? " sunFrames sunTriangles sunFrameMean" : ""),
+      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair ? " GPUmean" : "") + (paddingPair ? " pixels captures captureMean restores restoreMean" : "") + (sunPair ? " sunFrames sunTriangles sunFrameMean" : ""),
     );
     for (const [name, values] of Object.entries(summary))
       console.log(name, values.join(" "));

@@ -46,6 +46,15 @@ terrainLayer.clear();
 frame(640, 6);
 daylight.value = !daylight.value;
 frame(650, 7);
+function checkPadding(pixels) {
+  const u = scene.children[1].material.uniforms;
+  assert.equal(u.border.value, pixels);
+  for (const axis of ["width", "height"]) {
+    const expected = renderer.domElement[axis] + pixels * 2;
+    assert.equal(u.image.value.image[axis], expected);
+  }
+}
+checkPadding(0);
 renderer.domElement.width++;
 frame(660, 8);
 const full = new T.WebGLRenderTarget(1, 1, {
@@ -74,6 +83,7 @@ function slide(reuse, dx = 2, elapsed = 16) {
   assert.equal(output, null);
 }
 slide(false);
+checkPadding(24);
 slide(true);
 const {toOld, toNew} = scene.children[1].material.uniforms;
 const testPoint = new T.Vector3(0.3, -0.5, 0.9);

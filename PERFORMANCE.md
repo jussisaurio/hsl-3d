@@ -1810,3 +1810,28 @@ channels, none by more than 20 levels. On timed pans the mean fell from
 Draw calls increased from 93–94 to 163. Rebatching disjoint ranges within
 a material run still gave handoff p95 of 7.126 vs 6.058 ms on the paired
 trackpad replay. The split implementation was discarded.
+
+### Compact daylight cache dimensions
+
+Daylight gestures on the single-sample path draw natively. The stationary
+colour and depth textures therefore need no overscan. Night retains its
+24-pixel border so starting a pan does not resize the target.
+
+Run `node perf-lab.js --padding-pair --images` with and without
+`--portrait`. The control keeps the old border. The lab checks the actual
+border and separates GPU timers by capture age. The timing run below
+omitted readback (`--images`) and used Chrome on Mac with four reported
+cores. Each treatment covered 272 frames.
+
+| View | Target pixels | Captures | Capture mean ms | Restore mean ms |
+| --- | ---: | ---: | ---: | ---: |
+| Portrait | 508956 → 438300 | 42 → 41 | 1.779 → 1.515 | 0.272 → 0.252 |
+| Landscape | 890145 → 799617 | 42 → 42 | 2.532 → 2.358 | 0.456 → 0.495 |
+
+The nominal eight bytes per colour/depth pair save 552 KiB and 707 KiB
+respectively before driver alignment. Overall timings varied. Portrait
+p95 rose from 1.77 to 1.93 ms in the image run and fell from 2.11 to
+1.69 ms in the timing run. All 96 stationary comparisons passed with
+mean absolute RGB error below 0.03 for each group. A separate experimental
+daylight pinch using five-tap reconstruction failed at first reuse
+(3.14 RGB levels and 0.206% large errors). It remains disabled.
