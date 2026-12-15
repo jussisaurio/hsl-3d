@@ -27,9 +27,13 @@ globalThis.createImageBitmap = async (blob, options) => {
   live.add(image);
   return image;
 };
+let allocations = 0,
+  disposals = 0;
 const renderer = {
   domElement: new EventTarget(),
   initTexture(t) {
+    allocations++;
+    t.addEventListener("dispose", () => disposals++);
     assert.equal(t.image.depth, 4);
   },
   copyTextureToTexture(source, target, region, layer) {
@@ -108,3 +112,12 @@ assert.equal(live.size, 0);
 layers.fill(null);
 renderer.domElement.dispatchEvent(new Event("webglcontextrestored"));
 assert(layers.every((v) => v === null));
+
+assert.equal(allocations, 1);
+assert.equal(disposals, 0);
+for (const t of tiles) {
+  assert.equal(t.uniforms.patches.value, null);
+  assert(t.uniforms.pageTable.value.every((x) => x === 0));
+}
+await new Promise((resolve) => setTimeout(resolve, 1850));
+assert.equal(disposals, 1);

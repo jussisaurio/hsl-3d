@@ -198,6 +198,8 @@ try {
             "getProgramParameter",
             "texImage2D",
             "texSubImage2D",
+            "texSubImage3D",
+            "texStorage3D",
             "generateMipmap",
             "bufferData",
             "bufferSubData",
@@ -214,7 +216,7 @@ try {
                 dt = performance.now() - t;
               if (
                 starts.length &&
-                t - starts.at(-1) < 60 &&
+                (t - starts.at(-1) < 60 || k.endsWith("3D")) &&
                 /^(buffer|tex)/.test(k)
               ) {
                 const data =

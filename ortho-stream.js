@@ -28,9 +28,18 @@ export function pagePath(key, id) {
 // Each physical layer has one owner even while the old tile is still
 // resident. Unpublish the old mapping before overwriting any of its pixels.
 const owners = [null, null, null, null];
-let atlas, worldX, worldZ;
+let atlas, worldX, worldZ, retire;
+function disposeArray() {
+  atlas.dispose();
+  atlas = null;
+  retire = undefined;
+}
 const layer = new Vector3();
 function upload(renderer, i, bitmap) {
+  if (retire !== undefined) {
+    clearTimeout(retire);
+    retire = undefined;
+  }
   if (!atlas) {
     atlas = new DataArrayTexture(null, bitmap.width, bitmap.height, 4);
     atlas.source.dataReady = false;
@@ -73,8 +82,9 @@ export function stream(s, renderer) {
           "webglcontextrestored",
           restore,
         );
-        atlas.dispose();
-        atlas = null;
+        // A ride switch replaces all four mappings together. Keep only the
+        // empty allocation briefly while the new neighbourhood decodes.
+        retire = setTimeout(disposeArray, 1800);
       }
     }
     slots[i] = null;
