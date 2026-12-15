@@ -2574,3 +2574,37 @@ variant per view gave full-frame medians of 5.27 → 3.91, 5.02 → 5.13,
 quality improvement. There is no consistent GPU saving against the
 previous filter. Use `npm run test:temporal` for the separate native
 timing and spatial-only image comparison.
+
+### Buffered ride prediction
+
+Mounted cameras can use position and bearing reports already received
+for the next 0.75–2.5 seconds of playback. Sample through a private
+cursor, keep the current rail alignment offset and rotate the lens around
+the vehicle. Only the speculative ranking sees the transformed frustum.
+The route and velocity fallback stays current when the buffer runs out.
+The single speculative pair, confirmation, network and cooldown rules
+are unchanged.
+
+Run `node page-lookahead.test.js`. Eight central Helsinki bus and tram
+recordings use the portrait seat camera over flat ground with raw
+headings, a 180 ms scan and two resident pages. The live simulation
+withholds fixes beyond playback time plus 2.6 seconds (three seconds
+of playback delay less 400 ms reporting delay). The full replay uses
+the entire recording. Both use a stub decoder and fixed transfer delay.
+At zero delay both match the demand-only active sequences and decode
+counts. A separate rail-offset test checks cursor isolation.
+
+| Buffer | Delay | Missing page samples, demand / route / buffered | Extra source bytes vs demand | Speculative bytes never activated |
+| --- | ---: | ---: | ---: | ---: |
+| Replay | 540 ms | 183 / 106 / 76 | 0 | 0 |
+| Replay | 1080 ms | 348 / 202 / 160 | 811602 | 0 |
+| Live simulation | 540 ms | 183 / 108 / 96 | 23058 | 23058 |
+| Live simulation | 1080 ms | 348 / 207 / 184 | 23058 | 23058 |
+
+Earlier arrivals can expose another wanted page while the camera is
+still nearby. The extra replay page at 1080 ms became resident. Source
+bytes count raw geometry and photographs before caching and transport
+compression. The test caps unactivated speculation at 1% and overall
+extra requests at 2% of demand bytes. The two delayed cases must improve
+on the route baseline by at least 15% for replay and 5% for simulated
+live playback. These counts measure availability at page scans, not FPS.

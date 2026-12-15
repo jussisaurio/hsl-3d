@@ -1,10 +1,14 @@
-// Extrapolate only sustained motion. A ride follows the route through
-// corners when its nearest segment agrees with the measured direction.
+import { sample } from "./timeline.js";
+
+// A vehicle-mounted camera follows reports already in the playback buffer.
+// Otherwise extrapolate sustained motion along a matching route or straight.
 export function motionForecast() {
+  const peek = {},
+    pose = {};
   let prev,
     vx = 0,
     vz = 0;
-  return (now, x, z, ride, path, lead = 0.85) => {
+  return (now, x, z, ride, path, lead = 0.85, stream, time) => {
     const last = prev;
     prev = { now, x, z, id: ride?.id };
     const dt = (now - last?.now) / 1000;
@@ -18,6 +22,32 @@ export function motionForecast() {
       u * vx + v * vz > 0.85 * Math.hypot(u, v) * Math.hypot(vx, vz);
     vx = u;
     vz = v;
+    // Keep velocity current for a smooth return to the route fallback.
+    // Sampling advances a private cursor. Rail alignment has already shifted
+    // the current pose, so translate by the change between raw fixes.
+    if (stream) {
+      const t = Math.min(time + 2.5, stream.points.at(-1).time);
+      peek.points = stream.points;
+      peek.cursor = stream.cursor;
+      if (
+        t - time >= 0.75 &&
+        sample(peek, t, false, pose) &&
+        pose.line === ride.line
+      ) {
+        const raw = stream.railBuffer;
+        const dx = pose.x - (raw?.rawX ?? ride.x),
+          dz = pose.z - (raw?.rawZ ?? ride.z);
+        const d = Math.hypot(dx, dz);
+        if (d >= 5 && d <= 145 && d <= 60 * (t - time))
+          return {
+            x: x + dx,
+            z: z + dz,
+            turn:
+              (((raw?.rawAngle ?? ride.angle) - pose.angle) * Math.PI) / 180,
+          };
+        return;
+      }
+    }
     const speed = Math.hypot(u, v);
     if (!steady || speed < (ride ? 2 : 12) || speed > (ride ? 60 : 450)) return;
     const length = Math.min(145, speed * (ride ? 2.5 : lead));

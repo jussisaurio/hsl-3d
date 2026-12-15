@@ -229,6 +229,9 @@ function start(entry) {
   return state;
 }
 
+const virtual = { matrixWorld: new T.Matrix4() },
+  rotated = new T.Frustum(),
+  work = new T.Matrix4();
 const box = new T.Box3(),
   foreground = new T.Vector3();
 export function updateCityDetail(entry, x, z, distance, camera, frustum, renderer) {
@@ -306,8 +309,21 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   const next = priority.find((p) => !state.active.has(p.page));
   if (!next) {
     if (future && !scan && margin === 0) {
-      const predicted = rankPages(entry,state,future.x,future.z,future.distance ?? distance,camera,frustum,centre,margin,null,
-        future.dx ?? future.x-x,future.dz ?? future.z-z,future.dy ?? 0);
+      // Rotate both the lens offset and the view around the vehicle.
+      // This scratch view is only used below the aerial roof-ranking range.
+      const turn = future.turn && distance < 112 && camera && frustum;
+      if (turn) {
+        const m = virtual.matrixWorld.makeTranslation(future.x, 0, future.z)
+          .multiply(work.makeRotationY(future.turn))
+          .multiply(work.makeTranslation(-x, 0, -z))
+          .multiply(camera.matrixWorld);
+        rotated.setFromProjectionMatrix(work.copy(m).invert().premultiply(camera.projectionMatrix));
+      }
+      const predicted = turn
+        ? rankPages(entry, state, future.x, future.z, distance, virtual, rotated, centre, margin, null)
+        : rankPages(entry, state, future.x, future.z, future.distance ?? distance,
+            camera, frustum, centre, margin, null,
+            future.dx ?? future.x-x, future.dz ?? future.z-z, future.dy ?? 0);
       const incoming = predicted.find(p => !state.active.has(p.page));
       if (incoming) offer = {state,page:incoming.page};
     }
@@ -332,7 +348,7 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
   // Translate the page boxes into the current frustum. During a dive
   // the projected eye height also changes where the near ray hits a roof.
   let roofWeight = 0;
-  const height = camera ? camera.position.y + shiftY : 0;
+  const height = camera && distance > 112 ? camera.position.y + shiftY : 0;
   if (frustum && distance > 112 && height > 38) {
     const eye = camera.position;
     foreground.set(0, -0.93, 0.5).unproject(camera).sub(eye);
@@ -425,7 +441,7 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
 
 const descent = descentForecast(), predict = motionForecast(), ahead = pageLookahead();
 let future, offer, ranked, deferred;
-export function beginPrediction(now,x,z,distance,ride,path,fly) {
+export function beginPrediction(now,x,z,distance,ride,path,fly,stream,time) {
   ranked = false;
   offer = future = null;
   const network = navigator.connection;
@@ -435,7 +451,7 @@ export function beginPrediction(now,x,z,distance,ride,path,fly) {
   // Deferred ranking costs one tile tick before a second confirmation.
   // Recover that lead for free movement. Rides use their route horizon.
   const lead = deferred ? 1.05 : .85;
-  const pan = predict(now,x,z,ride,path,lead);
+  const pan = predict(now,x,z,ride,path,lead,stream,time);
   // Longer descents cross several page boundaries. Keep the lookahead
   // short so releasing W does not fetch a distant block.
   future = descent(now,x,z,distance,fly,.55) ?? pan;

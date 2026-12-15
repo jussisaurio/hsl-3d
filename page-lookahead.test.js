@@ -1,3 +1,5 @@
+import { cabView } from "./cab-view.js";
+import { dimensions } from "./vehicle-model.js";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import * as T from "three";
@@ -30,6 +32,26 @@ assert.deepEqual(predict(400, 4, 0, ride, bend), { x: 10, z: 19 });
 assert(!predict(600, 2, 0, ride, bend));
 assert(!predict(800, 1000, 0, ride, bend));
 assert(!predict(1000, 1002, 0, { id: 2 }, bend));
+
+// A rail snap shifts the current eye. Preserve that offset and use the
+// turn since the raw heading without advancing the feed's own cursor.
+const recorded = Object.freeze({
+  cursor: 0,
+  railBuffer: { rawX: 10, rawZ: 30, rawAngle: 0 },
+  points: [
+    { time: 0, x: 10, z: 30, angle: 0 },
+    { time: 1, x: 10, z: 20, angle: 0 },
+    { time: 2, x: 20, z: 20, angle: 90 },
+  ],
+});
+const bufferedTurn = motionForecast();
+bufferedTurn(0, 12, 33, ride);
+assert.deepEqual(bufferedTurn(180, 12, 33, ride, null, 0.85, recorded, 0), {
+  x: 22,
+  z: 23,
+  turn: -Math.PI / 2,
+});
+assert.equal(recorded.cursor, 0);
 
 const diveForecast = descentForecast(),
   view = new T.PerspectiveCamera();
@@ -120,6 +142,7 @@ const ticks = 180;
 let now = 5000,
   requested,
   early,
+  speculative,
   decoded,
   delay = 0;
 const jobs = [];
@@ -131,11 +154,15 @@ Object.defineProperty(navigator, "onLine", { value: true });
 globalThis.fetch = async (path, options) => {
   if (path === "/city/walls/index.json") return Response.json({});
   if (!path.startsWith("/city/detail/")) return new Response(read(path));
+  if (path.endsWith("sections.bin")) return new Response(read(path));
   if (path.endsWith(".webp")) {
     const id = path.split("/").pop().slice(0, -5);
     requested.push(id);
     if (options.priority !== "low") early.delete(id);
-    if (options.priority === "low") early.set(id, now);
+    if (options.priority === "low") {
+      early.set(id, now);
+      speculative += pairBytes(id);
+    }
   }
   if (path.endsWith(".json")) return Response.json(JSON.parse(read(path)));
   if (delay)
@@ -144,10 +171,17 @@ globalThis.fetch = async (path, options) => {
   return { ok: true, blob: async () => data };
 };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-async function run(id, enabled, flight) {
+function pairBytes(k) {
+  return (
+    statSync("public/city/detail/" + k + ".bin").size +
+    statSync("public/city/detail/" + k + ".webp").size
+  );
+}
+async function run(id, enabled, flight, { buffered, horizon, seat } = {}) {
   now += 20000;
   requested = [];
   early = new Map();
+  speculative = 0;
   decoded = 0;
   let path, stream;
   if (id) {
@@ -166,10 +200,11 @@ async function run(id, enabled, flight) {
       mode,
       points: fixes.map((r) => {
         const [x, z] = project(r.slice(5));
-        return { time: r[0], x, z, angle: r[7] };
+        return { time: r[0], x, z, angle: r[7], line: r[3] };
       }),
     };
   }
+  const fixes = stream?.points;
   const entry = {
     key,
     x: 0,
@@ -203,9 +238,9 @@ async function run(id, enabled, flight) {
         await settle();
       assert(!entry.detailPhotos.loading);
     }
-    const v = id
-      ? sample(stream, stream.points[0].time + (frame * ticks) / 1000, false)
-      : null;
+    const time = id ? fixes[0].time + (frame * ticks) / 1000 : undefined;
+    if (horizon) stream.points = fixes.filter((p) => p.time <= time + horizon);
+    const v = id ? sample(stream, time, false) : null;
     if (id && !v) break;
     const dist = flight?.pitch
       ? 290 *
@@ -231,6 +266,16 @@ async function run(id, enabled, flight) {
     const h = id ? (v.angle * Math.PI) / 180 : Math.PI / 2;
     camera.position.set(x - 20 * Math.sin(h), 12, z + 20 * Math.cos(h));
     camera.lookAt(x, 4, z);
+    if (seat) {
+      const cab = cabView(v, dimensions(v.mode)[0], true, () => 0, true);
+      const reach = cab.distance * Math.cos(cab.pitch);
+      camera.position.set(
+        x + Math.sin(cab.yaw) * reach,
+        cab.distance * Math.sin(cab.pitch),
+        z + Math.cos(cab.yaw) * reach,
+      );
+      camera.lookAt(x + cab.aim.x, cab.aim.y, z + cab.aim.z);
+    }
     if (flight) {
       const reach = dist * Math.cos(flight.pitch || 0);
       camera.position.set(
@@ -250,7 +295,17 @@ async function run(id, enabled, flight) {
     );
     const fastFly =
       (enabled || flight) &&
-      beginPrediction(now, x, z, dist, v, path, flight ? camera : null);
+      beginPrediction(
+        now,
+        x,
+        z,
+        dist,
+        v,
+        path,
+        flight ? camera : null,
+        buffered ? stream : null,
+        time,
+      );
     if (!flight || !deferDetail(now) || fastFly) {
       checks++;
       updateCityDetail(entry, x, z, dist, camera, frustum);
@@ -261,29 +316,30 @@ async function run(id, enabled, flight) {
       await settle();
     await settle();
     assert(s.pages && (!s.loading || jobs.length) && !s.failed.size);
+    if (s.sectionsRequested && !s.sections) {
+      for (let i = 0; i < 200 && !s.sections; i++)
+        await new Promise((resolve) => setTimeout(resolve, 1));
+      assert(s.sections);
+    }
     for (const p of s.wanted) if (!s.active.has(p)) missing++;
     if (frame === 10) cold = missing;
     assert(s.active.size <= 2);
     for (const p of s.active.keys()) {
       if (early.has(p.key)) {
+        speculative -= pairBytes(p.key);
         lead.push(now - early.get(p.key));
         early.delete(p.key);
       }
     }
     sequence.push([...s.active.keys()].map((p) => p.key).join());
   }
-  const bytes = requested.reduce(
-    (n, k) =>
-      n +
-      statSync("public/city/detail/" + k + ".webp").size +
-      statSync("public/city/detail/" + k + ".bin").size,
-    0,
-  );
+  const bytes = requested.reduce((n, k) => n + pairBytes(k), 0);
   disposeCityDetail(entry);
   while (jobs.length) jobs.shift().resolve();
   await settle();
   return {
     sequence,
+    unused: speculative,
     checks,
     cold,
     lead,
@@ -293,6 +349,52 @@ async function run(id, enabled, flight) {
     missing,
   };
 }
+// Live playback is three seconds behind the clock. Simulate a 400 ms
+// report delay by withholding every later fix from both samplers.
+for (const horizon of [undefined, 2.6])
+  for (delay of [0, 540, 1080]) {
+    const totals = {
+      demand: 0,
+      route: 0,
+      buffered: 0,
+      bytes: 0,
+      extra: 0,
+      unused: 0,
+    };
+    for (const id of [
+      "40-419",
+      "6-925",
+      "40-466",
+      "40-416",
+      "22-1196",
+      "6-1082",
+      "40-417",
+      "40-412",
+    ]) {
+      const options = { seat: true, horizon };
+      const demand = await run(id, false, null, options);
+      const route = await run(id, true, null, options);
+      const buffered = await run(id, true, null, {
+        ...options,
+        buffered: true,
+      });
+      if (!delay) {
+        assert.deepEqual(buffered.sequence, demand.sequence);
+        assert.equal(buffered.decoded, demand.decoded);
+      }
+      totals.demand += demand.missing;
+      totals.route += route.missing;
+      totals.buffered += buffered.missing;
+      totals.bytes += demand.bytes;
+      totals.extra += buffered.bytes - demand.bytes;
+      totals.unused += buffered.unused;
+    }
+    console.log("Seat", horizon ?? "replay", delay, JSON.stringify(totals));
+    assert(totals.unused <= totals.bytes * 0.01);
+    assert(totals.extra <= totals.bytes * 0.02);
+    if (delay)
+      assert(totals.buffered <= totals.route * (horizon ? 0.95 : 0.85));
+  }
 // Zero delay isolates page selection. At three ticks of transfer time,
 // count each wanted but absent page once per tick, including cold demand.
 for (delay of [0, 540]) {
