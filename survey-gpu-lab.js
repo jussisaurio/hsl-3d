@@ -214,16 +214,22 @@ export async function check() {
     encode(enc, mode);
     bundles[mode] = [enc.finish()];
   }
-  const querySet = device.createQuerySet({ type: "timestamp", count: 4 });
+  const repeats = 8;
+  const querySet = device.createQuerySet({
+    type: "timestamp",
+    count: 4 * repeats,
+  });
   const resolve = device.createBuffer({
-    size: 32,
+    size: 32 * repeats,
     usage: B.QUERY_RESOLVE | B.COPY_SRC,
   });
   const read = (size) =>
     device.createBuffer({ size, usage: B.MAP_READ | B.COPY_DST });
-  const timer = read(32),
+  const timer = read(32 * repeats),
     pixels = read(w * h * 4);
   const commands = read(gpu.indirect.size);
+  const scratch = read(gpu.scratchBytes);
+  console.log("Scratch bytes", scratch.size);
   const stamps = (i) => ({
     querySet,
     beginningOfPassWriteIndex: i,
@@ -232,38 +238,44 @@ export async function check() {
   async function frame(mode, verify = false) {
     const start = performance.now();
     const enc = device.createCommandEncoder();
-    if (mode === "gpu") {
-      engine.update(frustum);
-      const pass = enc.beginComputePass({ timestampWrites: stamps(0) });
-      gpu.dispatch(pass);
+    const indirect = mode === "gpu" || mode === "interval";
+    const runs = verify ? 1 : repeats;
+    if (indirect) engine.update(frustum);
+    for (let i = 0; i < runs; i++) {
+      if (indirect)
+        gpu.dispatch(enc, { timestampWrites: stamps(4 * i) }, mode === "gpu");
+      const pass = enc.beginRenderPass({
+        ...attachments,
+        timestampWrites: stamps(4 * i + 2),
+      });
+      if (mode === "cpu") encode(pass, mode);
+      else pass.executeBundles(bundles[indirect ? "gpu" : mode]);
       pass.end();
     }
-    const pass = enc.beginRenderPass({
-      ...attachments,
-      timestampWrites: stamps(2),
-    });
-    if (mode === "cpu") encode(pass, mode);
-    else pass.executeBundles(bundles[mode]);
-    pass.end();
-    const recorded = performance.now() - start;
+    const recorded = (performance.now() - start) / runs;
     if (verify) {
       enc.copyTextureToBuffer(
         { texture: color },
         { buffer: pixels, bytesPerRow: w * 4 },
         [w, h],
       );
-      if (mode === "gpu") {
+      if (indirect) {
         enc.copyBufferToBuffer(gpu.indirect, 0, commands, 0, gpu.indirect.size);
+        enc.copyBufferToBuffer(
+          gpu.source,
+          gpu.sourceBytes,
+          scratch,
+          0,
+          scratch.size,
+        );
       }
     }
-    enc.resolveQuerySet(querySet, 0, 4, resolve, 0);
-    enc.copyBufferToBuffer(resolve, 0, timer, 0, 32);
+    enc.resolveQuerySet(querySet, 0, 4 * runs, resolve, 0);
+    enc.copyBufferToBuffer(resolve, 0, timer, 0, 32 * runs);
     device.queue.submit([enc.finish()]);
     await timer.mapAsync(GPUMapMode.READ);
     const t = new BigUint64Array(timer.getMappedRange());
-    const time = Number(t[3] - t[mode === "gpu" ? 0 : 2]) / 1e6;
-    const compute = Number(t[1] - t[0]) / 1e6;
-    const raster = Number(t[3] - t[2]) / 1e6;
+    const time = Number(t[runs * 4 - 1] - t[indirect ? 0 : 2]) / 1e6 / runs;
     timer.unmap();
     let image,
       triangles = total;
@@ -271,8 +283,12 @@ export async function check() {
       await pixels.mapAsync(GPUMapMode.READ);
       image = new Uint32Array(pixels.getMappedRange().slice(0));
       pixels.unmap();
-      if (mode === "gpu") {
-        await commands.mapAsync(GPUMapMode.READ);
+      if (indirect) {
+        await Promise.all([
+          commands.mapAsync(GPUMapMode.READ),
+          scratch.mapAsync(GPUMapMode.READ),
+        ]);
+        const output = new Uint32Array(scratch.getMappedRange());
         const ids = new Uint32Array(commands.getMappedRange());
         triangles = 0;
         // Check every cluster, including occluded triangles and the final
@@ -283,38 +299,49 @@ export async function check() {
           let j = first * 5;
           for (let base = 0; base < length; base += chunk, j += 5) {
             const n = ids[j],
-              start = ids[j + 2] - offset * stride;
+              end = Math.min(base + chunk, length);
+            const compact = ids[j + 2] >= gpu.sourceBytes / 4;
+            const start = compact ? base : ids[j + 2] - offset * stride;
             if (
               n % 3 ||
               start < base ||
-              start + n > Math.min(base + chunk, length) ||
+              start + n > end ||
+              (compact &&
+                (mode === "interval" ||
+                  ids[j + 2] + n > gpu.source.size / 4)) ||
               ids[j + 1] !== 1 ||
               ids[j + 3] ||
               ids[j + 4]
             )
               throw Error("Invalid draw bounds");
             triangles += n / 3;
-            for (
-              let k = base;
-              k < Math.min(base + chunk, length);
-              k += stride
-            ) {
+            let used = 0;
+            for (let k = base; k < end; k += stride) {
               const b = (k / stride) * 6;
               box.min.fromArray(part.boxes, b);
               box.max.fromArray(part.boxes, b + 3);
-              if (
-                frustum.intersectsBox(box) &&
-                (start > k || start + n < Math.min(k + stride, length))
-              )
+              const size = Math.min(stride, end - k);
+              let present;
+              if (compact) {
+                present = used + size <= n;
+                const src = ids[j + 2] - gpu.sourceBytes / 4 + used;
+                for (let l = 0; present && l < size; l++)
+                  present = output[src + l] === part.indices[k + l];
+                if (present) used += size;
+              } else present = start <= k && start + n >= k + size;
+              if (!present && frustum.intersectsBox(box))
                 throw Error("Clipped visible cluster " + page + "/" + k);
             }
+            if (compact && used !== n)
+              throw Error("Invalid compacted index order");
           }
         }
+        scratch.unmap();
         commands.unmap();
       }
     }
     if (failures.length) throw Error(failures[0]);
-    return { image, triangles, time, compute, raster, recorded };
+    return { image, triangles, time, recorded };
   }
   const results = [];
   for (const [name, ...args] of [
@@ -329,30 +356,29 @@ export async function check() {
     if ((name === "empty") === ref.image.some((v) => v !== 0))
       throw Error("Invalid reference " + name);
     const row = { view: name, total };
-    for (const mode of ["cpu", "gpu"]) {
+    for (const mode of ["cpu", "interval", "gpu"]) {
       const test = await frame(mode, true);
       let changed = 0;
       for (let i = 0; i < test.image.length; i++)
         changed += Number(test.image[i] !== ref.image[i]);
       if (changed)
         throw Error(name + " " + mode + " differs at " + changed + " pixels");
+      if (mode === "interval") row.intervalTriangles = test.triangles;
       if (mode === "gpu") row.visible = test.triangles;
     }
     if (name === "empty" && row.visible !== 0) throw Error("Stale draw");
-    const times = { all: [], cpu: [], gpu: [], compute: [], raster: [] };
+    if (row.visible > row.intervalTriangles)
+      throw Error("Compaction increased triangle count");
+    const times = { all: [], cpu: [], interval: [], gpu: [] };
     const submission = { cpu: 0, gpu: 0 };
     for (let i = 0; i < 36; i++) {
       for (const mode of i % 2
-        ? ["all", "cpu", "gpu"]
-        : ["gpu", "cpu", "all"]) {
+        ? ["all", "cpu", "interval", "gpu"]
+        : ["gpu", "interval", "cpu", "all"]) {
         const sample = await frame(mode);
         if (i >= 6) {
           times[mode].push(sample.time);
-          if (mode !== "all") submission[mode] += sample.recorded;
-          if (mode === "gpu") {
-            times.compute.push(sample.compute);
-            times.raster.push(sample.raster);
-          }
+          if (mode in submission) submission[mode] += sample.recorded;
         }
       }
     }
@@ -393,7 +419,10 @@ export async function check() {
       throw Error("Camera sweep mismatch at " + i);
     checked++;
   }
-  if (results[2].visible >= total * 0.5)
+  if (
+    results[2].visible >= results[2].intervalTriangles * 0.8 ||
+    results[2].visible >= total * 0.5
+  )
     throw Error("Street draw failed to reject half the geometry");
   if (failures.length) throw Error(failures[0]);
   console.log(

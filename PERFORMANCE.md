@@ -622,20 +622,20 @@ Run `node native-walls.test.js` to check bounds and draw ranges across 45 pages,
 
 ## WebGPU survey culling
 
-Run `npm run test:survey-gpu` on hardware Chrome with timestamp queries. The laboratory path uploads all 39 municipal sheets and their photographs, binds a shared index buffer, and records the draw commands in a reusable WebGPU render bundle. One compute dispatch uses the existing 32-triangle survey boxes to set 20-byte indexed indirect commands. Each 128-box group conservatively retains the interval between its first and last visible boxes. This preserves triangle order and avoids copying a new index stream every frame. A page refit replaces the corresponding bounds and indices together. Readback is for validation and measurement only.
+Run `npm run test:survey-gpu` on hardware Chrome with timestamp queries. The laboratory path uploads all 39 municipal sheets and their photographs, binds a shared index buffer, and records the draw commands in a reusable WebGPU render bundle. One compute dispatch uses the existing 32-triangle survey boxes to set 20-byte indexed indirect commands. Each workgroup uses a 128-bit visibility mask. Contiguous ranges draw from the original index buffer. Fragmented ranges reserve space in a shared scratch area and copy the retained clusters in source order using bit counts. Scratch offsets can vary by scheduling, but draw order stays fixed. If a reservation exceeds the budget, the command retains the original interval between the first and last visible clusters. A page refit replaces the corresponding bounds and indices together. Production WebGL remains independent.
 
-The check compares 1152 × 720 RGBA pixels with an uncropped reference in five fixed and 36 moving views, including an empty view, index permutation and restoration. It also checks every potentially visible box against the emitted commands. The comparison uses the same simple textured shader for all three WebGPU submissions. The CPU variant runs the existing clipSurvey algorithm. This benchmark excludes full scene shading, live vehicles, streaming, presentation and WebGL interoperability.
+The check compares 1152 × 720 RGBA pixels with an uncropped reference in five fixed and 36 moving views, including an empty view, index permutation and restoration. It also checks submitted ranges, compacted index order and coverage of potentially visible clusters. Binding only the source portion forces every reservation to fall back for the interval control. The default scratch budget adds 1,445,376 bytes to the 5,780,352-byte index store. Readback is for validation and measurement only.
 
-Apple Metal 3 Chrome, 481,127 input triangles, 30 samples after six warmups, alternating order. Times below are median GPU milliseconds. The indirect column includes the interval from start of compute to end of rendering. Timestamp precision was about 0.066 ms. A single tick of difference is weak evidence.
+The following Apple Metal 3 Chrome run used 481,127 input triangles, 30 samples after six warmups and alternating order. Each timed command buffer repeats eight passes to reduce the impact of the roughly 0.066 ms timestamp granularity. Times are median GPU milliseconds per pass, including compute through the last render for the indirect paths. This compares a simple textured shader, excluding full scene shading, live vehicles, streaming, presentation and WebGL interoperability.
 
-| View | Indirect triangles | Full draw | CPU culling | Indirect |
-| --- | ---: | ---: | ---: | ---: |
-| Home | 287,017 | 0.328 | 0.197 | 0.262 |
-| Approach | 174,348 | 0.262 | 0.131 | 0.197 |
-| Street | 153,021 | 0.197 | 0.131 | 0.197 |
-| Reverse | 176,726 | 0.393 | 0.197 | 0.262 |
+| View | Interval triangles | Compacted triangles | Full draw | CPU culling | GPU interval | GPU compact |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Home | 287,017 | 259,657 | 0.238 | 0.164 | 0.180 | 0.172 |
+| Approach | 174,348 | 138,156 | 0.213 | 0.090 | 0.115 | 0.106 |
+| Street | 153,021 | 109,469 | 0.213 | 0.082 | 0.115 | 0.090 |
+| Reverse | 176,726 | 135,926 | 0.279 | 0.106 | 0.147 | 0.131 |
 
-Mean JS command recording in these views measured 27–47 microseconds for CPU culling and 0–3 microseconds for the indirect bundle. Individual calls are shorter than the browser clock resolution. Zero means below measurement precision. All references matched. Keep the existing renderer for production until a complete scene demonstrates a net gain.
+Mean JS command recording in these views measured 27–35 microseconds for CPU culling and 1–2 microseconds for indirect bundles. The batch shares one frustum upload. Single-pass measurements are coarser. Only the street view improved by three timer ticks across the batch. CPU culling still used less GPU time.
 
 ## Sustained energy and thermal measurements
 

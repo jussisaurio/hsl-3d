@@ -13,8 +13,10 @@ struct Draw { count:u32, instances:u32, first:u32, base:i32, instance:u32 }
 @group(0) @binding(1) var<storage,read> boxes:array<Box>;
 @group(0) @binding(2) var<storage,read> ranges:array<vec2u>;
 @group(0) @binding(3) var<storage,read_write> draws:array<Draw>;
-var<workgroup> first:atomic<u32>;
-var<workgroup> end:atomic<u32>;
+@group(0) @binding(4) var<storage,read_write> elements:array<vec4u>;
+@group(0) @binding(5) var<storage,read_write> cursor:atomic<u32>;
+var<workgroup> output:u32;
+var<workgroup> mask:array<atomic<u32>,4>;
 fn inside(b:Box)->bool {
   for(var i=0u;i<6u;i++) {
     let p=planes[i];
@@ -27,19 +29,49 @@ fn inside(b:Box)->bool {
 fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32) {
   let range=ranges[g.x];
   let cluster=range.x+lane;
-  if(lane==0u){atomicStore(&first,${clusters}u);}
+  let stride=${indicesPerCluster}u;
+  let word=lane>>5u;
+  let bit=1u<<(lane&31u);
+  let live=lane*stride<range.y && inside(boxes[cluster]);
+  if(live){atomicOr(&mask[word],bit);}
   workgroupBarrier();
-  if(lane*${indicesPerCluster}u<range.y && inside(boxes[cluster])){
-    atomicMin(&first,lane);
-    atomicMax(&end,lane+1u);
+
+  // Every lane sees the same four words. Rank by ascending source index,
+  // independent of workgroup scheduling. Keep contiguous runs in place.
+  let bits=vec4u(atomicLoad(&mask[0]),atomicLoad(&mask[1]),atomicLoad(&mask[2]),atomicLoad(&mask[3]));
+  let counts=countOneBits(bits);
+  let total=dot(counts,vec4u(1));
+  let base=vec4u(0,32,64,96);
+  let start=select(base+firstTrailingBit(bits),vec4u(128),bits==vec4u(0));
+  let end=select(base+firstLeadingBit(bits)+1u,vec4u(0),bits==vec4u(0));
+  let lo=min(min(start.x,start.y),min(start.z,start.w));
+  let hi=max(max(end.x,end.y),max(end.z,end.w));
+  // Reserve only fragmented spans. Workgroups can allocate in any order
+  // because the indirect commands still execute in source order. On
+  // overflow keep the conservative source interval without losing a face.
+  let original=arrayLength(&boxes)*stride;
+  if(lane==0u){
+    let tail=hi*stride-min(hi*stride,range.y);
+    let extent=hi-min(lo,hi);
+    var offset=(range.x+min(lo,hi))*stride;
+    var count=extent;
+    if(total<extent){
+      let candidate=original+atomicAdd(&cursor,total*stride);
+      if(candidate+total*stride<=arrayLength(&elements)*4u){
+        output=candidate;
+        offset=candidate;
+        count=total;
+      }
+    }
+    draws[g.x]=Draw(count*stride-tail,1u,offset,0,0u);
   }
   workgroupBarrier();
-  if(lane==0u){
-    let hi=atomicLoad(&end);
-    let lo=min(hi,atomicLoad(&first));
-    let offset=lo*${indicesPerCluster}u;
-    let limit=min(hi*${indicesPerCluster}u,range.y);
-    draws[g.x]=Draw(limit-offset,1u,offset+range.x*${indicesPerCluster}u,0,0u);
+  if(output==0u || !live){return;}
+  let dst=output;
+  let prior=select(vec4u(0),counts,vec4u(0,1,2,3)<vec4u(word));
+  let rank=dot(prior,vec4u(1))+countOneBits(bits[word]&(bit-1u));
+  for(var i=0u;i<stride/4u;i++){
+    elements[(dst+rank*stride)/4u+i]=elements[cluster*(stride/4u)+i];
   }
 }`;
 
@@ -68,7 +100,7 @@ export async function surveyGPU(device) {
     },
     // One dispatch covers all resident sheets. Only a change to the set of
     // sheets requires a new batch. A material reorder refits a single page.
-    batch(parts) {
+    batch(parts, scratchFraction = 0.25) {
       let boxCount = 0,
         groups = 0;
       const spans = parts.map(({ indices, boxes }) => {
@@ -86,14 +118,22 @@ export async function surveyGPU(device) {
       });
       if (!groups || groups > device.limits.maxComputeWorkgroupsPerDimension)
         throw Error("Invalid survey batch");
+      if (!(scratchFraction >= 0 && scratchFraction <= 1))
+        throw Error("Invalid scratch budget");
+      const sourceBytes = boxCount * indicesPerCluster * 4;
+      const scratchBytes =
+        Math.ceil(boxCount * scratchFraction) * indicesPerCluster * 4;
+      if (sourceBytes + scratchBytes > device.limits.maxStorageBufferBindingSize)
+        throw Error("Survey index and scratch exceed the device storage binding limit");
       const storage = (size, flags) =>
         device.createBuffer({ size, usage: B.STORAGE | flags });
       const bounds = storage(boxCount * 24, B.COPY_DST);
       const ranges = storage(groups * 8, B.COPY_DST);
       const indirect = storage(groups * 20, B.INDIRECT | B.COPY_SRC);
+      const cursor = storage(4, B.COPY_DST);
       const source = device.createBuffer({
-        size: boxCount * indicesPerCluster * 4,
-        usage: B.INDEX | B.COPY_DST,
+        size: sourceBytes + scratchBytes,
+        usage: B.INDEX | B.COPY_DST | B.COPY_SRC | B.STORAGE,
       });
       const meta = new Uint32Array(2 * groups);
       function refit(page, { boxes, indices }) {
@@ -123,22 +163,35 @@ export async function surveyGPU(device) {
         }
       }
       device.queue.writeBuffer(ranges, 0, meta);
-      const bind = device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: [planes, bounds, ranges, indirect].map((buffer, binding) => ({
-          binding,
-          resource: { buffer },
-        })),
-      });
+      const bindingFor = (size) =>
+        device.createBindGroup({
+          layout: pipeline.getBindGroupLayout(0),
+          entries: [planes, bounds, ranges, indirect, source, cursor].map(
+            (buffer, binding) => ({
+              binding,
+              resource: {
+                buffer,
+                size: buffer === source ? size : buffer.size,
+              },
+            }),
+          ),
+        });
+      const bind = bindingFor(source.size),
+        intervals = bindingFor(sourceBytes);
       return {
         refit,
         source,
         indirect,
         spans,
-        dispatch(pass) {
+        sourceBytes,
+        scratchBytes,
+        dispatch(encoder, descriptor, compact = true) {
+          encoder.clearBuffer(cursor);
+          const pass = encoder.beginComputePass(descriptor);
           pass.setPipeline(pipeline);
-          pass.setBindGroup(0, bind);
+          pass.setBindGroup(0, compact ? bind : intervals);
           pass.dispatchWorkgroups(groups);
+          pass.end();
         },
         draw(pass, page) {
           const { first, length } = spans[page];
@@ -146,7 +199,7 @@ export async function surveyGPU(device) {
             pass.drawIndexedIndirect(indirect, i * 20);
         },
         destroy() {
-          for (const buffer of [bounds, source, ranges, indirect])
+          for (const buffer of [bounds, source, ranges, indirect, cursor])
             buffer.destroy();
         },
       };
