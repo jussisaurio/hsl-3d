@@ -18,7 +18,7 @@ import { cabPaint } from "./sm5.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { alphabet, routeCode } from "./vehicle-shell.js";
 import { drawEnd } from "./vehicle-ends.js";
-import { displayMaterial, renderPortrait } from "./optics.js";
+import { cityCompileTarget, displayMaterial, renderPortrait } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
@@ -1168,7 +1168,7 @@ function roadLight(scene) {
   return mesh;
 }
 
-export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
+export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality = () => 1) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   // Three defines USE_INSTANCING only in the vertex program. A separate
@@ -1263,13 +1263,26 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
       const mesh = batch(mode, true, true);
       // Link both programs before replacing the opaque fallback. This
       // avoids synchronously waiting on the first frame of a tracking shot.
-      Promise.all(
-        [mesh, mesh.glazing].map((layer) =>
-          renderer.compileAsync(layer, camera, scene),
-        ),
-      )
-        .then(() => ready.add(mode))
-        .catch(() => console.warn("Cabin detail unavailable"));
+      // Empty draws also query shader diagnostics. Keep both layers out
+      // of the render list until the city variants finish linking.
+      mesh.userData.linking = true;
+      mesh.visible = mesh.glazing.visible = false;
+      const previous = renderer.getRenderTarget();
+      const target = cityCompileTarget(renderer, quality());
+      try {
+        if (target) renderer.setRenderTarget(target);
+        Promise.all([mesh, mesh.glazing].map(layer =>
+          renderer.compileAsync(layer, camera, scene)
+        )).then(() => {
+          mesh.userData.linking = false;
+          ready.add(mode);
+        }).catch(() => console.warn("Cabin detail unavailable"));
+      } finally {
+        if (target) {
+          renderer.setRenderTarget(previous);
+          target.dispose();
+        }
+      }
     };
     worker.postMessage(modes);
     worker.onerror = () => {
@@ -1628,7 +1641,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars) {
     if (effects.count) uploadInstances(effects.instanceMatrix, effects.count);
     for (const mesh of batches.values()) {
       const { count, glazing } = mesh;
-      mesh.visible = count > 0 || !mesh.userData.resident;
+      mesh.visible = count > 0 || (!mesh.userData.resident && !mesh.userData.linking);
       if (glazing) {
         glazing.visible = mesh.visible;
         glazing.count = count;

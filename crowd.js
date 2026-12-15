@@ -466,7 +466,7 @@ export function installCrowd(scene, background = false) {
   if (!background) createCrowd(person(true), person());
   return (near, far) => {
     if (!walker) createCrowd(near, far);
-    return shadows;
+    return [shadows, walker];
   };
 }
 export function walkers(entry, lanes, prepared) {

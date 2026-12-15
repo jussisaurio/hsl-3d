@@ -96,7 +96,20 @@ try {
     new PerformanceObserver(list=>{
       for (const {startTime,duration} of list.getEntries()) window.longTasks.push([startTime,duration]);
     }).observe({type:"longtask",buffered:true});
-    if (location.search.includes("inspect"))
+    if (location.search.includes("inspect")) {
+      // Identify stalls without extra synchronous GL calls during a gesture.
+      const proto = WebGL2RenderingContext.prototype;
+      const source = proto.shaderSource, attach = proto.attachShader;
+      const snippets = new WeakMap(), programs = new WeakMap();
+      proto.shaderSource = function(shader, code) {
+        const flags = code.match(/^#define (?:CABIN|CARRIAGE|GLAZING|ROUTE_SIGN|EMU|ARTICULATED|VESSEL|PREVIEW|USE_INSTANCING|PORT_APRON|DECK)\b.*/gm) ?? [];
+        snippets.set(shader, flags.join(" ") + " " + code.split("void main").at(-1).replace(/\s+/g," ").slice(0,100));
+        return source.call(this, shader, code);
+      };
+      proto.attachShader = function(program, shader) {
+        programs.set(program, [...(programs.get(program) ?? []), snippets.get(shader)]);
+        return attach.call(this, program, shader);
+      };
       for (const k of [
         "texSubImage2D",
         "texImage2D",
@@ -119,7 +132,7 @@ try {
           const s = performance.now(),
             r = orig.apply(this, args),
             dt = performance.now() - s;
-          if (dt > 1)
+          if (dt > 1 || k === "getProgramInfoLog")
             window.uploads.push([
               window.phase,
               k,
@@ -127,10 +140,12 @@ try {
               +dt.toFixed(2),
               args.at(-1)?.width || args.at(-1)?.byteLength || args[4],
               args.at(-1)?.src?.split("/").pop(),
+              programs.get(args[0]),
             ]);
           return r;
         };
       }
+    }
     window.markStage = (n) => {
       const t = performance.now();
       if (!n) current = new Array(14).fill(0);

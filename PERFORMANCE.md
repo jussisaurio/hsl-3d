@@ -301,3 +301,11 @@ Daylight now skips writing the hidden glow buffer and sampling terrain for dista
 The first release gate for d49843c stopped at a 550 ms gap on bus 611 with consecutive render times of 535.2 and 411.5 ms. A subsequent inspected run had a 516.6 ms gap on tram 1T despite a maximum measured frame CPU of 29.7 ms. The precise cause remains unknown. The ride gate and inspection mode now print Chrome long animation frame events including script and blocking durations before checking budgets.
 
 In a subsequent instrumented comparison of 13d31d8 and d49843c, first-frame CPU was 21.0 → 16.9 ms on bus 611, 23.8 → 18.6 ms on tram 1T and 13.8 → 11.7 ms on train I. Both builds had two late frames in six rides. Three consecutive full ride gates on the candidate then passed with two late frames total in 18 rides, both on tram 1T. No budgets were adjusted. These samples cannot rule out a rare prolonged stall.
+
+## Empty vehicle batches
+
+The 6281ddf gate stopped on a desktop pinch with 74 submitted frames. Two 133 ms gaps occurred during pinch and re-entry. No single cause was established. A subsequent throttled trace spent 16.1 ms in a program check during pinch. Separate traces caught vehicle shader checks during re-entry, though their timing varied.
+
+Run `node trackpad-profile.js --stress --deep --monitor --inspect programs`. In `/tmp/trackpad-programs.json`, uploads records every getProgramInfoLog call. Item 3 is duration in ms and item 6 contains shader snippets and defines from source and attachment calls. The probe uses weak keys and adds no GL queries. Inspection adds CPU overhead.
+
+Six CABIN, CARRIAGE and GLAZING checks at startup took 54.1 ms combined on desktop. Previously the empty batches could draw during asynchronous compilation and compile against a different output colour space. Keep the opaque shells until the cabin and glazing programs link against the city target. Combined diagnostics took 2.6 ms on desktop and 5.2 ms with 4× CPU slowdown after the change. These figures measure synchronous waits, not total driver work or page load. Also warm the shared pedestrian body program with the shadow program. Both instrumented gesture runs had zero late frames on pinch and re-entry. Desktop and compact seat checks and the missing-lightmap driver fallback passed.

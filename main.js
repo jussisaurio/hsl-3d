@@ -122,13 +122,13 @@ const drawRoute = installRoute(scene);
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene, true);
 function receiveCrowd(near, far) {
-  const shadow = installWalkers(near, far);
+  const batches = installWalkers(near, far);
   // Worker completion can miss the one-time material scan. Resolve the
-  // pedestrian shadow uniforms before the first street-level draw.
+  // pedestrian body and shadow uniforms before the first close draw.
   window.requestIdleCallback?.(() => {
     if (!document.hidden && !navigating() && !follow && !regional &&
         renderer.extensions.has("KHR_parallel_shader_compile"))
-      linkStreetMaterial(shadow, cityCompileTarget(renderer, quality), true);
+      for (const batch of batches) linkStreetMaterial(batch, cityCompileTarget(renderer, quality), true);
   });
 }
 const updateTraffic = roadTraffic(scene, skyline, renderer, camera);
@@ -1411,7 +1411,7 @@ function draw(activePath, vehicle, inRange) {
   ctx.globalAlpha = 1;
   pins.push(...dots);
 }
-const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare);
+const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare, () => quality);
 const street = {};
 let lastTiles = -Infinity, firstFlightFrame;
 let frames = 0,
