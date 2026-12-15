@@ -764,3 +764,9 @@ Run `node trackpad-profile.js --stress --deep --monitor --slow --load workload` 
 On a throttled run, 937 matched nonregional samples with GPU timing and utilization gave Pearson correlations with GPU time of 0.79 for triangles, 0.04 for calls and 0.57 for device utilization. The opening pan submitted roughly 650k triangles compared with 405k at street level. This suggests prioritizing aerial geometry in further experiments. Varying screen coverage and shading cost also affect the timings.
 
 A repeat with the timestamp join at microsecond precision matched 937 samples and gave correlations of 0.71 for triangles, 0.14 for calls and 0.57 for device utilization.
+
+### Central Station assembly
+
+The tile worker writes beams, window frames and other rectangular parts into the final section buffers using one box template per section. It preserves the Float32 rounding at each rotation and translation, reuses normals for matching orientations, and merges custom parts in their original order. In alternating Node runs on the real terrain grid, 12 measured builds after two warmups took a median 50 ms with the old constructors and 32 ms with the shared template. This is worker time only. GPU triangle counts are unchanged.
+
+Run `node station.test.js && node station-portal.test.js`. The two transfer stream hashes cover all attributes, indices, palettes and cluster bounds against the original constructors for flat and surveyed ground.

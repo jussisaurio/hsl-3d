@@ -7,7 +7,6 @@ import { stationBays } from "./station-bays.js";
 import { portal } from "./station-portal.js";
 import { platforms } from "./platforms.js";
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { eastWing } from "./station-east.js";
 import { localHeight } from "./surface.js";
 // Small structures missing from the survey. Keep platform edges parallel
@@ -26,17 +25,8 @@ export function stationMeshes(tracks, grid, transfer) {
     g.userData.tint = tint;
     (glass ? panes : solid).push(g);
   }
-  function box(x, y, z, w, h, d, color, angle, tilt, glass) {
-    part(
-      new T.BoxGeometry(w, h, d),
-      x,
-      y,
-      z,
-      color,
-      angle,
-      tilt,
-      glass,
-    );
+  function box(x, y, z, w, h, d, tint, angle = 0.054, tilt = 0, glass = false) {
+    (glass ? panes : solid).push({ x, y, z, w, h, d, tint, angle, tilt });
   }
   platforms(box, solid, tracks, part, heightAt);
   // Repeated arch ribs, purlins and translucent roof lights.
@@ -110,15 +100,12 @@ export function stationMeshes(tracks, grid, transfer) {
     box(x + 0.11, y + 3.61, z + depth * 0.45, w - 0.4, 0.09, 0.11, lamp);
   }
   const start = solid.length;
-  portal((g, x, y, z, tint) => {
-    part(
-      g,
-      140.5 + 0.998542 * x + 0.053974 * z,
-      y,
-      395.5 - 0.053974 * x + 0.998542 * z,
-      tint,
-    );
-  });
+  const east = (x, z) => 140.5 + 0.998542 * x + 0.053974 * z;
+  const south = (x, z) => 395.5 - 0.053974 * x + 0.998542 * z;
+  portal(
+    (g, x, y, z, tint) => part(g, east(x, z), y, south(x, z), tint),
+    (x, y, z, w, h, d, tint) => box(east(x, z), y, south(x, z), w, h, d, tint),
+  );
   stationBays(box);
   eastWing(box, part);
   const entrance = solid.splice(start);
@@ -149,22 +136,7 @@ export function stationMeshes(tracks, grid, transfer) {
   return [solid, panes, entrance].map((parts) => {
     // Preserve seams and provoking vertices. Only generated triangle lists
     // need welding. The boxes and most curved parts already have indices.
-    for (const part of parts) if (!part.index) indexVehicle(part);
-    // Write directly to the final index array instead of growing a JS
-    // number array for hundreds of thousands of references.
-    const count = parts.reduce((n, g) => n + g.attributes.position.count, 0);
-    const length = parts.reduce((n, g) => n + g.index.count, 0);
-    const index = count <= 65535 ? new Uint16Array(length) : new Uint32Array(length);
-    let offset = 0, cursor = 0;
-    for (const g of parts) {
-      const src = g.index.array;
-      for (let i = 0; i < src.length; i++) index[cursor++] = offset + src[i];
-      offset += g.attributes.position.count;
-      g.setIndex(null);
-    }
-    const { ids, palette } = packSurfaces(parts, count);
-    const merged = mergeGeometries(parts);
-    merged.setAttribute("surfaceId", new T.BufferAttribute(ids, 1));
+    const { merged, index, palette } = assemble(parts);
     // Platforms and canopies have exact unit UVs. Keep fractional and
     // negative coordinates on the entrance at full precision.
     const uv = merged.attributes.uv.array;
@@ -182,26 +154,73 @@ export function stationMeshes(tracks, grid, transfer) {
   });
 }
 
-// Keep Float32 colours and sign/clock selectors exact. Only the platform
-// strip has varying pigments within a part, so weld that stream first.
-function packSurfaces(parts, count) {
+// A single box topology serves every beam, post and window frame.
+// Keep the original three Float32 transform boundaries and part order.
+function assemble(parts) {
+  let count = 0, length = 0;
+  for (const g of parts) {
+    if (g.isBufferGeometry && !g.index) indexVehicle(g);
+    count += g.isBufferGeometry ? g.attributes.position.count : 24;
+    length += g.isBufferGeometry ? g.index.count : 36;
+  }
+  const index = count <= 65535 ? new Uint16Array(length) : new Uint32Array(length);
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  const uv = new Float32Array(count * 2);
   const ids = new Uint8Array(count);
   const { palette, lookup } = surfacePalette();
-  let offset = 0;
+  const box = new T.BoxGeometry();
+  const corners = box.attributes.position.array;
+  const rotation = new T.Matrix4(), matrix = new T.Matrix3();
+  const axes = box.attributes.normal.array.slice();
+  let offset = 0, cursor = 0, lastAngle, lastTilt;
   for (const part of parts) {
-    const tint = part.userData.tint;
-    if (tint) {
-      const end = offset + part.attributes.position.count;
-      ids.fill(lookup(...tint), offset, end);
-      offset = end;
-    } else {
-      const values = part.attributes.pigment.array;
-      for (let i = 0; i < values.length; i += 4)
-        ids[offset++] = lookup(values[i], values[i + 1], values[i + 2], values[i + 3]);
-      part.deleteAttribute("pigment");
+    const g = part.isBufferGeometry ? part : box;
+    if (g === box) {
+      const { w, h, d, angle, tilt, x, y, z } = part;
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const u = Math.cos(tilt), v = Math.sin(tilt);
+      const f = Math.fround;
+      for (let i = 0, j = offset * 3; i < corners.length; i += 3, j += 3) {
+        const a = f(corners[i] * w), b = f(corners[i + 1] * h), r = f(corners[i + 2] * d);
+        const t = f(u * a - v * b);
+        position[j] = f(c * t + s * r) + x;
+        position[j + 1] = f(v * a + u * b) + y;
+        position[j + 2] = f(-s * t + c * r) + z;
+      }
+      if (angle !== lastAngle || tilt !== lastTilt) {
+        box.attributes.normal.array.set(axes);
+        // Preserve Three's per-pass normal normalization, including translation.
+        const n = box.attributes.normal;
+        n.applyNormalMatrix(matrix.getNormalMatrix(rotation.makeRotationZ(tilt)));
+        n.applyNormalMatrix(matrix.getNormalMatrix(rotation.makeRotationY(angle)));
+        n.applyNormalMatrix(matrix.identity());
+        lastAngle = angle;
+        lastTilt = tilt;
+      }
     }
+    const attr = g.attributes;
+    const end = offset + attr.position.count;
+    if (g !== box) position.set(attr.position.array, offset * 3);
+    normal.set(attr.normal.array, offset * 3);
+    uv.set(attr.uv.array, offset * 2);
+    const src = g.index.array;
+    for (let i = 0; i < src.length; i++) index[cursor++] = offset + src[i];
+    const tint = g === box ? part.tint : g.userData.tint;
+    if (tint) ids.fill(lookup(...tint), offset, end);
+    else {
+      const values = attr.pigment.array;
+      for (let i = 0; i < values.length; i += 4)
+        ids[offset + i / 4] = lookup(values[i], values[i + 1], values[i + 2], values[i + 3]);
+    }
+    offset = end;
   }
-  return { ids, palette };
+  const merged = new T.BufferGeometry();
+  merged.setAttribute("position", new T.BufferAttribute(position, 3));
+  merged.setAttribute("normal", new T.BufferAttribute(normal, 3));
+  merged.setAttribute("uv", new T.BufferAttribute(uv, 2));
+  merged.setAttribute("surfaceId", new T.BufferAttribute(ids, 1));
+  return { merged, index, palette };
 }
 
 export function stationExtras(tracks, grid, transfer) {

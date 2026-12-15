@@ -55,9 +55,10 @@ function sweep(inner, outer, depth, back) {
   return out;
 }
 
-export function portal(put) {
+export function portal(put, box) {
   const block = (x, y, z, w, h, d, c) =>
-    put(new T.BoxGeometry(w, h, d), centre + x, y, z, c);
+    box ? box(centre + x, y, z, w, h, d, c)
+        : put(new T.BoxGeometry(w, h, d), centre + x, y, z, c);
   const post = (x, low, high, z, w, d, c) =>
     block(x, (low + high) * 0.5, z, w, high - low, d, c);
   const arch = (low, high, front, back, c) => {

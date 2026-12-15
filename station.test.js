@@ -226,6 +226,17 @@ const sections = stationMeshes(
   sampleTile(0, 0, () => 4),
   transfers,
 );
+// Full worker transfer streams from the per-part Three.js constructors.
+// Check both the synthetic fixture and the real terrain under the platforms.
+function streamHash(buffers) {
+  const hash = createHash("sha256");
+  for (const buffer of buffers) hash.update(new Uint8Array(buffer));
+  return hash.digest("hex");
+}
+assert.equal(streamHash(transfers), "42b66575887f5acfecd0735c2173c149627a776915f886d3b5332ccf98b38b1e");
+const terrainTransfers = [];
+stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
+assert.equal(streamHash(terrainTransfers), "9daf5f4d6d0673105fdc4e780dfe3b485408746c81a2182d9583031c34145a40");
 assert.equal(sections.length, 3);
 const restored = structuredClone(sections, { transfer: transfers });
 assert.deepEqual(restored.map((s) => s.index.length), [151050, 1152, 126939]);
