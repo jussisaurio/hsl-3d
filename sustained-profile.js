@@ -10,10 +10,16 @@ const load = process.argv.includes("--load");
 if (load) assert(!profile && !["--gate","--gc","--allocation-budget","--passes"].some(f => process.argv.includes(f)),
   "Run draw counting separately from gates, pass and heap measurements");
 const desktop = process.argv.includes("--desktop");
+const packaged = process.argv.includes("--pages");
+assert(!packaged || !profile, "Pages requires a built artifact");
+const outDir = packaged && previewDir === "dist" ? "dist-pages" : previewDir;
 const port = 4197;
 const site = profile
   ? await createServer({ server: { port, hmr: false } })
-  : await preview({ build: { outDir: previewDir }, preview: { port } });
+  : await preview({
+      ...(packaged ? {configFile:false, base:"/hsl-3d/"} : {}),
+      build: { outDir }, preview: { port },
+    });
 if (profile) await site.listen();
 const browser = await chromium.launch({
   channel: "chrome",
@@ -244,6 +250,19 @@ try {
     .slice(1)
     .map((s) => s.split(","))
     .filter((r) => +r[0] >= start && +r[0] < end);
+  const trace = process.env.HSL_GPU_TRACE_DIR, trial = process.env.HSL_STREET_TRIAL;
+  if (trace && trial) {
+    const { rideStats } = await import("./gpu-residency.js");
+    const [header,...lines] = (await readFile(trace+"/gpu.csv","utf8")).split("\n").slice(0,-1);
+    assert(header.startsWith("fromMs,toMs,gpuNanojoules,OFF,P1"));
+    const samples = lines.map(line => line.split(",").map(Number));
+    const origin = await page.evaluate(() => performance.timeOrigin);
+    const frames = rows.map(r => [origin + Number(r[0]), Number(r[11])]);
+    const energy = rideStats(samples, frames);
+    assert(energy.sampledMs >= end-start-900, "Partial street energy trace");
+    await writeFile(trace+"/"+trial+".json", JSON.stringify({origin,start,end,energy,frames}));
+    console.log("Street energy",trial,JSON.stringify(energy));
+  }
   if (process.argv.includes("--passes")) {
     console.log(
       "Reflected indexed instance triangles",

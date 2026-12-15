@@ -2740,3 +2740,31 @@ frame GPU time, and 0.72 and 0.71 W of system-wide GPU power. The lowest
 two states accounted for 50.25% and 54.59% of active GPU time respectively.
 The initial GPU difference did not reproduce. These short desktop replay
 samples cannot establish a battery improvement or phone thermal behavior.
+
+### Street replay at comparable GPU clock states
+
+After building Pages, run
+`sh gpu-profile.sh --compare desktopStreet --pages` on Apple Silicon.
+Omit `--pages` for the standalone release build. Use
+`node street-residency.js <trace-directory>` on a complete five-run
+capture, including one where the final comparison failed. Timing windows
+use only full meter bins. The phase estimate assumes a 240-frame round
+trip and may drift after stalls. Pair bins within eight frames by smallest
+total variation distance between their active clock-state histograms.
+Use each bin at most once per threshold. GPU timings are excluded from
+the pairing decision. This diagnostic leaves release qualification alone.
+
+With 7978b39 against 89ff23e, the packaged street comparison failed at
+8.416 ms median GPU p95 against controls of 6.901 and 3.176 ms. Every
+run recorded one frame gap. The faster control spent 93.8% of active
+time in P15. No candidate bin spent at least 80% in P15. At a 0.20
+clock distribution tolerance, 32 matched bin pairs covered 498 control
+and 500 candidate frames with p95 of 6.971 and 7.225 ms respectively.
+The stricter 0.10 cutoff retained just seven pairs. This partial overlap
+cannot establish the cause of the original failure.
+
+A separate contact shader experiment replaced 17 normalized depth reads
+with clamped integer texel fetches. Alternating every frame in both
+orders gave mean forecourt GPU times of 3.115 to 3.104 and 2.921 to
+2.927 ms. Night market means changed from 2.935 to 2.942 and 3.924 to
+4.039 ms. The candidate shader was discarded.

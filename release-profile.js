@@ -34,7 +34,7 @@ assert(Object.hasOwn(profiles, name));
 const [count, script, ...args] = profiles[name];
 const pages = process.argv.includes("--pages");
 if (pages) {
-  assert(script === "ride-profile.js" || script === "trackpad-profile.js", "Pages comparison requires a ride or trackpad profile");
+  assert(script !== "power-check.js", "Pages comparison requires a ride, street or trackpad profile");
   args.push("--pages");
 }
 
@@ -84,7 +84,7 @@ if (process.argv[3] === "--sample") {
 } else {
   let scratch, control, trial = 0;
   const energy = process.argv.includes("--energy");
-  if (energy) assert(script === "trackpad-profile.js" && process.argv.includes("--compare") && process.env.HSL_GPU_TRACE_DIR);
+  if (energy) assert((script === "trackpad-profile.js" || script === "sustained-profile.js") && process.argv.includes("--compare") && process.env.HSL_GPU_TRACE_DIR);
   async function run(reference) {
     if (reference && !control) {
       scratch = mkdtempSync(join(tmpdir(), "hsl-control-"));
@@ -97,7 +97,9 @@ if (process.argv[3] === "--sample") {
         "--sample",
         reference ? control : pages ? "dist-pages" : "dist",
         ...(pages ? ["--pages"] : []),
-      ]);
+      ], energy && script === "sustained-profile.js" ? {
+        env: { ...process.env, HSL_STREET_TRIAL: name+"-"+(++trial)+"-"+(reference?"control":"candidate") }
+      } : {});
       let report;
       child.once("message", (data) => {
         report = data;
@@ -113,7 +115,7 @@ if (process.argv[3] === "--sample") {
           );
       });
     });
-    if (energy) {
+    if (energy && script === "trackpad-profile.js") {
       // Read only after Chrome closes, before the next trial replaces the CSV.
       const { trackpadEnergy } = await import("./gpu-residency.js");
       trackpadEnergy(process.env.HSL_GPU_TRACE_DIR, name, ++trial, reference);
