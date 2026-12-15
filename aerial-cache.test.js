@@ -123,26 +123,32 @@ renderer.render = root => {
 function settle(t, expected) {
   const prior = [native, captures, draws];
   camera.updateMatrixWorld();
-  renderCity(renderer, scene, camera, .77, 0, 0, t);
+  renderCity(renderer, scene, camera, renderer.sceneSamples ? 1 : .77, 0, 0, t);
   const delta = [native, captures, draws].map((n, i) => n - prior[i]);
   assert.deepEqual(delta, expected);
   assert(terrainLayer.visible && !scene.children[1].visible && !output);
 }
 const direct = [1, 0, 0], capture = [0, 1, 1], cached = [0, 0, 1];
-camera.position.set(1, 850, 200);
-settle(6000, direct);
-settle(6016, capture);
-settle(6115, cached);
-settle(6116, capture);
-camera.rotateY(.001);
-settle(6133, direct);
-settle(6150, capture);
-camera.position.x += .0001;
-settle(6167, direct);
-settle(6184, capture);
-camera.zoom = 1.1;
-camera.updateProjectionMatrix();
-settle(6200, capture);
-settle(6216, cached);
-settle(0, direct);
+Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
+renderer.capabilities = { maxSamples: 4 };
+for (const samples of [0, 4]) {
+  renderer.sceneSamples = samples;
+  camera.position.set(1 + samples, 850, 200);
+  settle(6000, direct);
+  settle(6016, capture);
+  settle(6115, cached);
+  settle(6116, capture);
+  camera.rotateY(.001);
+  settle(6133, direct);
+  settle(6150, capture);
+  camera.position.x += .0001;
+  settle(6167, direct);
+  settle(6184, capture);
+  camera.zoom += .1;
+  camera.updateProjectionMatrix();
+  settle(6200, capture);
+  settle(6216, cached);
+  settle(0, direct);
+}
+delete navigator.hardwareConcurrency;
 console.log("Settled aerial frames refresh within 100 ms and exit on movement");

@@ -3,12 +3,28 @@ import { beginTrace, finishTrace } from "./gesture-trace.js";
 import { regionalTimer } from "./regional-timer.js";
 import { measure, checkBudget } from "./perf-budget.js";
 import { chromium } from "playwright";
-import { createServer, preview } from "vite";
+import { gpuStages, stageNames } from "./gpu-stages.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { build, createServer, preview } from "vite";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 const flags = process.argv.slice(2),
   slow = flags.includes("--slow"),
   profile = flags.includes("--profile");
+const stageTiming = flags.includes("--gpu-stages");
+let outDir;
+if (stageTiming) {
+  assert(flags.includes("--monitor") && !slow && !profile && !flags.includes("--gate") &&
+    !flags.includes("--temporal"), "Use --gpu-stages --monitor on desktop outside release checks");
+  outDir = await mkdtemp(join(tmpdir(), "hsl-gestures-"));
+  await build({
+    build: {outDir, emptyOutDir: true},
+    logLevel: "error",
+    plugins: [{ name: "gesture-gpu", enforce: "pre", transform: gpuStages }],
+  });
+}
 const server = profile
   ? await createServer({
       server: { port: 4186, hmr: false },
@@ -49,7 +65,7 @@ const server = profile
         },
       ],
     })
-  : await preview({ preview: { port: 4186 } });
+  : await preview({ build: { outDir: outDir ?? "dist" }, preview: { port: 4186 } });
 if (profile) await server.listen();
 const browser = await chromium.launch({ channel: "chrome" });
 try {
@@ -359,6 +375,31 @@ try {
         return [Number(fields[0]).toFixed(2), Number(fields[distance])];
       }),
     );
+    if (stageTiming) {
+      const frameStage = new Map(await page.evaluate(() =>
+        window.stageLog.map(([t,k]) => [t.toFixed(3), k])));
+      const gpuColumn = columns.indexOf("gpu");
+      assert(gpuColumn > 0);
+      const gestures = new Map(rows.filter(r => r.phase).map(r => [r.t.toFixed(3), r.phase]));
+      const groups = new Map();
+      for (const line of lines) {
+        const fields = line.split(",");
+        const t = Number(fields[0]).toFixed(3), gpu = Number(fields[gpuColumn]);
+        const label = gestures.get(t), k = frameStage.get(t);
+        if (!label || k === undefined || !fields[gpuColumn] || !Number.isFinite(gpu)) continue;
+        if (!groups.has(label)) groups.set(label, stageNames.map(() => []));
+        groups.get(label)[k].push(gpu);
+      }
+      assert(groups.has("pan") && groups.has("street"), "Missing stage samples");
+      console.log("GPU ms [n, median, p95]", ...stageNames);
+      for (const [label, group] of groups) {
+        console.log(label, JSON.stringify(group.map(v => {
+          v.sort((a,b) => a-b);
+          assert(v.length >= 4, "Missing " + label + " GPU interval");
+          return [v.length, v[Math.floor(.5*v.length)], v[Math.floor(.95*v.length)]];
+        })));
+      }
+    }
     // A regular rAF cadence can hide a camera stalled between wheel events.
     // Compare the middle of the scale change, away from either end stop.
     for (const phase of [
@@ -529,4 +570,5 @@ try {
   await browser.close();
   if (profile) await server.close();
   else server.httpServer.close();
+  if (outDir) await rm(outDir, { recursive: true, force: true });
 }

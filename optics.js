@@ -161,10 +161,10 @@ function createPipeline(samples, portrait = false) {
     tap2 = { value: new T.Vector2() };
   const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
     blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
-  return (renderer, scene, view, idle, effects, w, h, reconstruct = false) => {
+  return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge) => {
     full.setSize(w, h);
     renderer.setRenderTarget(full);
-    if (idle) renderAerial(renderer, scene, view, idle, full);
+    if (idle) renderAerial(renderer, scene, view, idle, full, false, maxAge);
     else renderer.render(scene, view);
     if (!effects) {
       renderer.setRenderTarget(null);
@@ -229,13 +229,15 @@ export function compileCity(renderer, object, camera, quality, scene) {
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0) {
   const effects = usesPipeline(renderer, quality);
+  // The input clock stays awake after gestures. Only cache this interval
+  // if the eye is stationary. renderAerial also checks the projection,
+  // full view matrix and scene version before restoring a previous frame.
+  const still = settling && lastEye.equals(camera.position) && lastRotation.equals(camera.quaternion);
+  const delta = pan ? lastEye.distanceTo(camera.position) : 0;
+  lastEye.copy(camera.position);
+  lastRotation.copy(camera.quaternion);
   if (!effects && !renderer.sceneSamples) {
-    // Overscan costs more than a native draw on fast swipes. Only pay
-    // for a capture when the current velocity fits inside the margin.
-    const delta = lastEye.distanceTo(camera.position);
-    const still = settling && !delta && lastRotation.equals(camera.quaternion);
-    lastEye.copy(camera.position);
-    lastRotation.copy(camera.quaternion);
+    // Overscan costs more than a native draw on fast swipes.
     if (pan && !nativePan && !daylight.value && camera.position.y >= 500 &&
         !camera.view?.enabled && delta > 0 &&
         delta * renderer.domElement.height * camera.projectionMatrix.elements[5] <
@@ -253,5 +255,5 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   if (temporal && effects && !idle)
     return temporal(pipeline, renderer, scene, camera, width, height);
   temporal?.reset();
-  pipeline(renderer, scene, camera, idle, effects, width, height);
+  pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);
 }

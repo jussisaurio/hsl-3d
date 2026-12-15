@@ -1,3 +1,4 @@
+import { gpuStages, stageNames } from "./gpu-stages.js";
 import { chromium } from "playwright";
 import { build, preview } from "vite";
 import assert from "node:assert/strict";
@@ -24,37 +25,7 @@ if (instrumented) {
         name: "ride-passes",
         enforce: "pre",
         transform(src, id) {
-          if (stages) {
-            // Rotate the existing query instead of nesting timers or
-            // forcing a GPU sync. Each frame times exactly one interval.
-            if (id.endsWith("/frame-monitor.js")) {
-              const start = src.indexOf("      if (measuring) {");
-              const end = src.indexOf("      const end = performance.now();", start);
-              assert(start > 0 && end > start);
-              return src.slice(0, start).replace("    gpu() {", `
-    stop() {
-${src.slice(start, end)}
-    },
-    gpu() {`) + src.slice(end);
-            }
-            if (id.endsWith("/main.js"))
-              return src.replace("if (!regional) monitor?.gpu();", `
-                if (!regional) {
-                  const log = window.stageLog ??= [];
-                  const phase = log.length % 4;
-                  log.push([now, phase]);
-                  window.stage = k => {
-                    if (k === phase + 1) monitor?.stop();
-                    if (k === phase) monitor?.gpu();
-                  };
-                  window.stage(0);
-                }`).replace("    renderCity(renderer, scene, camera, quality,", "    window.stage(1); renderCity(renderer, scene, camera, quality,")
-                  .replace("  monitor?.mark(8);", "  if (!regional) window.stage(4); monitor?.mark(8);");
-            if (id.endsWith("/optics.js"))
-              return src.replace("renderer.setRenderTarget(half);", "window.stage(2); renderer.setRenderTarget(half);")
-                .replace("if (reconstruct) return uniforms;", "window.stage(3); if (reconstruct) return uniforms;");
-            return;
-          }
+          if (stages) return gpuStages(src, id);
           if (id.endsWith("/street-irradiance.js")) {
             return src
               .replace(
@@ -469,7 +440,7 @@ try {
       }
       if (stages) {
         const phases = new Map(await page.evaluate(() => window.stageLog.map(([t,k]) => [t.toFixed(3), k])));
-        for (const [k, label] of ["auxiliary", "scene", "contact+bloom", "compose"].entries()) {
+        for (const [k, label] of stageNames.entries()) {
           const values = active.filter(r => phases.get(r[0].toFixed(3)) === k && r[11] >= 0)
             .map(r => r[11]).sort((a,b) => a-b);
           assert(values.length >= 36, "Missing " + label + " GPU samples");
