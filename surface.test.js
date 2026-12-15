@@ -39,3 +39,18 @@ for (let i = 0; i < result.length; i += 18) {
     ) / 2;
 }
 assert.ok(Math.abs(area - 316 * 12) < 0.001);
+
+// Tile workers send the same backing store back after each job. Fill the
+// whole grid even when the previous tile was on the other side of the city.
+let reusable;
+for (let x = -4; x < 4; x++) {
+  for (let z = -3; z < 4; z++) {
+    const next = sampleTile(x, z, height, reusable);
+    if (reusable) assert.equal(next, reusable);
+    const sent = structuredClone(next, { transfer: [next.buffer] });
+    assert.equal(next.byteLength, 0);
+    reusable = structuredClone(sent, { transfer: [sent.buffer] });
+    assert.equal(sent.byteLength, 0);
+    assert.deepEqual(reusable, sampleTile(x, z, height));
+  }
+}

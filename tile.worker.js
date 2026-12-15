@@ -428,12 +428,13 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       if (wires[i + 7] === 1 && wires[i + 4] - wires[i + 1] > 3)
         posts.push(wires[i], wires[i + 2]);
     const footprints = new Float32Array(posts);
-    transfer.push(road.buffer, roadIndex.buffer, roadBoxes.buffer, sun, lampPoints.buffer, footprints.buffer);
+    transfer.push(grid.buffer, road.buffer, roadIndex.buffer, roadBoxes.buffer, sun, lampPoints.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
         key,
         ...geometry,
+        grid,
         buildingBounds: meshSphere(geometry.xyz,3),
         roadIndex, roadBounds, roadBoxes, terrain,
         tracks,
@@ -460,6 +461,6 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       transfer,
     );
   } catch (error) {
-    self.postMessage({ key, error: String(error) });
+    self.postMessage({ key, grid, error: String(error) }, [grid.buffer]);
   }
 };

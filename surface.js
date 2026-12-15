@@ -4,8 +4,7 @@ export const span = 1216,
   step = 16,
   subdivisions = span / step;
 const stride = subdivisions + 1;
-export function sampleTile(x, z, height) {
-  const grid = new Float32Array(stride * stride);
+export function sampleTile(x, z, height, grid = new Float32Array(stride * stride)) {
   for (let row = 0; row < stride; row++)
     for (let col = 0; col < stride; col++)
       grid[row * stride + col] = height(

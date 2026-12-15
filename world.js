@@ -1053,6 +1053,9 @@ export function build(root, renderer, camera) {
       const entry = worker.entry;
       if (data.openingProgress) return openingStream.progress();
       if (data.openingDownloaded) return openingStream.downloaded();
+      // Each worker owns a single height grid. Keep it through the last
+      // reflection read, including async uploads, then reuse it on dispatch.
+      entry.grid = data.grid;
       openingStream.release();
       let tex;
       try {
@@ -1099,6 +1102,8 @@ export function build(root, renderer, camera) {
             p.bitmap.close();
           }
         }
+        worker.grid = entry.grid;
+        entry.grid = undefined;
         worker.entry = null;
         pump();
       }
@@ -1124,10 +1129,10 @@ function pump() {
         queue.unshift(entry);
         return;
       }
-      entry.grid = sampleTile(entry.x, entry.y, heightAt);
+      entry.grid = sampleTile(entry.x, entry.y, heightAt, worker.grid);
       worker.entry = entry;
       entry.opening = openingStream.pending;
-      worker.postMessage(entry);
+      worker.postMessage(entry, [entry.grid.buffer]);
       break;
     }
   }
