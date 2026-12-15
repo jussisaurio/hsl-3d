@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "test:survey-gpu": "node survey-gpu-check.js",
     "bake:night-windows": "node bake-night-windows.js",
     "test:night-windows": "node night-windows.test.js && npm run build && node night-window-check.js && node night-window-check.js --compact && node night-window-check.js --sea",
     "test:timeline": "node timeline.test.js",

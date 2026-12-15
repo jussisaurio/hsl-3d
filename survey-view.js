@@ -2,7 +2,8 @@ import { Frustum, Matrix4 } from "three";
 
 // Survey triangles arrive in runs of neighbouring buildings. Retain the
 // source ordering for page replacement, picking and coplanar surfaces.
-const vertices = 3 * 32;
+export const surveyClusterIndices = 3 * 32;
+const vertices = surveyClusterIndices;
 export function surveyBounds(points, stride = 5, index, target) {
   // For indexed roads and station sections, follow the original draw
   // order directly without expanding the shared vertex buffer.

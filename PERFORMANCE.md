@@ -619,3 +619,20 @@ Loading facade photos regroups triangles by material. The old visibility boxes s
 In the 67 Torpparinmäki driver replay, compare 13 camera positions from 51 to 52.97 seconds at 1920 × 1080 against the same view with survey culling disabled for photo walls. In the 840 × 330 wall crop starting at (130, 0), 77,904 to 106,069 pixels per sample differed by more than 45 in at least one color channel before the fix. All 13 samples had zero pixels above that threshold after the fix.
 
 Run `node native-walls.test.js` to check bounds and draw ranges across 45 pages, five texture states including restoration, and eight camera angles per state.
+
+## WebGPU survey culling
+
+Run `npm run test:survey-gpu` on hardware Chrome with timestamp queries. The laboratory path uploads all 39 municipal sheets and their photographs, binds a shared index buffer, and records the draw commands in a reusable WebGPU render bundle. One compute dispatch uses the existing 32-triangle survey boxes to set 20-byte indexed indirect commands. Each 128-box group conservatively retains the interval between its first and last visible boxes. This preserves triangle order and avoids copying a new index stream every frame. A page refit replaces the corresponding bounds and indices together. Readback is for validation and measurement only.
+
+The check compares 1152 × 720 RGBA pixels with an uncropped reference in five fixed and 36 moving views, including an empty view, index permutation and restoration. It also checks every potentially visible box against the emitted commands. The comparison uses the same simple textured shader for all three WebGPU submissions. The CPU variant runs the existing clipSurvey algorithm. This benchmark excludes full scene shading, live vehicles, streaming, presentation and WebGL interoperability.
+
+Apple Metal 3 Chrome, 481,127 input triangles, 30 samples after six warmups, alternating order. Times below are median GPU milliseconds. The indirect column includes the interval from start of compute to end of rendering. Timestamp precision was about 0.066 ms. A single tick of difference is weak evidence.
+
+| View | Indirect triangles | Full draw | CPU culling | Indirect |
+| --- | ---: | ---: | ---: | ---: |
+| Home | 287,017 | 0.328 | 0.197 | 0.262 |
+| Approach | 174,348 | 0.262 | 0.131 | 0.197 |
+| Street | 153,021 | 0.197 | 0.131 | 0.197 |
+| Reverse | 176,726 | 0.393 | 0.197 | 0.262 |
+
+Mean JS command recording in these views measured 27–47 microseconds for CPU culling and 0–3 microseconds for the indirect bundle. Individual calls are shorter than the browser clock resolution. Zero means below measurement precision. All references matched. Keep the existing renderer for production until a complete scene demonstrates a net gain.
