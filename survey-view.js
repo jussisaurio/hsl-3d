@@ -43,9 +43,17 @@ function inView(boxes, i) {
   const planes = view.planes;
   for (let j = 0; j < 6; j++) {
     const p = planes[j], n = p.normal;
-    if (n.x * boxes[i + (n.x > 0 ? 3 : 0)] +
-        n.y * boxes[i + (n.y > 0 ? 4 : 1)] +
-        n.z * boxes[i + (n.z > 0 ? 5 : 2)] + p.constant < 0) return false;
+    if (n.x * boxes[i + p.xCorner] +
+        n.y * boxes[i + p.yCorner] +
+        n.z * boxes[i + p.zCorner] + p.constant < 0) {
+      // Neighbouring clusters often miss the same edge. Reorder only
+      // our private scratch planes, never the source triangles.
+      if (j) {
+        planes[j] = planes[0];
+        planes[0] = p;
+      }
+      return false;
+    }
   }
   return true;
 }
@@ -128,6 +136,12 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
     if (!count) return;
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     view.setFromProjectionMatrix(clip.multiply(this.matrixWorld));
+    for (let j = 0; j < 6; j++) {
+      const p = view.planes[j], n = p.normal;
+      p.xCorner = n.x > 0 ? 3 : 0;
+      p.yCorner = n.y > 0 ? 4 : 1;
+      p.zCorner = n.z > 0 ? 5 : 2;
+    }
     const first = forward(boxes, groups, 0, boxes.length);
     let end = boxes.length;
     if (first === end) {

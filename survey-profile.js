@@ -14,6 +14,7 @@ import {
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 const meshes = [];
+const multi = process.argv.includes("--multi");
 
 for (const name of readdirSync("public/city").filter((n) =>
   n.endsWith(".bin"),
@@ -26,7 +27,8 @@ for (const name of readdirSync("public/city").filter((n) =>
     const m = new Mesh();
     m.geometry.setDrawRange(0, v.length / 5);
     m.geometry.attributes.position = { count: v.length / 5 };
-    fn(m, boxes);
+    if (multi) m.geometry.index = { count: v.length / 5, array: new Uint32Array(0) };
+    fn(m, boxes, undefined, multi);
     return m;
   });
   const sphere = new Sphere();
@@ -38,7 +40,17 @@ for (const name of readdirSync("public/city").filter((n) =>
 }
 
 let result;
+const extension = {
+  multiDrawElementsWEBGL(mode, counts, first, type, starts, offset, length) {
+    if (result)
+      for (let i = 0; i < length; i++)
+        result.push(starts[offset + i] / 4, counts[first + i]);
+  },
+};
 const renderer = {
+  extensions: { has: () => multi, get: () => extension },
+  getContext() { return this; },
+  info: { update() {} },
   renderBufferDirect(c, s, g) {
     if (result) result.push(g.drawRange.start, g.drawRange.count);
   },

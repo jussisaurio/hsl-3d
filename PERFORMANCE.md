@@ -965,3 +965,31 @@ matched every output byte over five frames per view. The respective total
 triangle savings were 269,500, 248,940, 356,250, 299,600 and 322,200.
 `node grove-view.test.js` checks 69,666 conservative omissions over 128
 camera poses, source order and buffer reuse after branch uploads.
+
+## Survey plane order during camera motion
+
+Each mesh computes the positive corner offsets once per plane. A rejected
+cluster moves its separating plane to the front of the scratch frustum
+for the next cluster. The next mesh rebuilds all six planes. No visibility
+result survives a camera change, reflection or wall refit.
+
+Compare with a local copy of cb2b39d's survey-view.js using
+`node survey-profile.js ./previous.js` and repeat with `--multi`.
+The benchmark checks the order, offsets and lengths of every submitted
+range before timing 24 alternating pairs. Each distance covers 240 camera
+headings with alternating landscape and portrait projections.
+
+| Distance | Ordinary draws, old → new (ms) | Multi-draw, old → new (ms) |
+| --- | ---: | ---: |
+| 30 m | 2.236 → 1.679 | 2.630 → 2.111 |
+| 400 m | 3.135 → 2.535 | 4.789 → 4.234 |
+| 1,370 m | 3.209 → 2.844 | 6.085 → 5.916 |
+
+These are median **totals across 240 cameras** for the municipal sheets
+alone. The simulated extension measures CPU range preparation only.
+
+`node street-cost.js groves` separately toggles tree filtering during
+the station pan. Across eight alternating windows, the average CPU p95
+was 4.65 ms with full tiles and 4.40 ms filtered. Mean CPU time went from
+2.778 to 2.827 ms and mean GPU time from 2.944 to 3.170 ms. This view
+did not show the consistent GPU benefit measured on Tram 3.

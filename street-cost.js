@@ -9,6 +9,11 @@ import assert from "node:assert/strict";
 // under real camera motion. Never use these reduced scenes for release gates.
 const stage = process.argv[2] ?? "glass";
 const cuts = {
+  groves: [
+    "vegetation.js",
+    "camera === primary",
+    "camera === primary && !window.control",
+  ],
   walkers: [
     "crowd.js",
     "const mid = close && middleWalker && !p.fine;",
@@ -162,6 +167,8 @@ try {
         end,
         gpu: stats("gpu"),
         cpu: stats("cpu"),
+        render: stats("render"),
+        street: stats("street"),
         width: [widths[0], widths.at(-1)],
       };
     });
@@ -190,10 +197,12 @@ try {
           ).toFixed(3),
       );
     console.log(
-      ctrl ? "full" : stage === "walkers" ? "middle LOD" : "without " + stage,
+      ctrl ? "full" : stage === "groves" ? "filtered trees" : stage === "walkers" ? "middle LOD" : "without " + stage,
       {
         gpu: mean("gpu"),
         cpu: mean("cpu"),
+        render: mean("render"),
+        street: mean("street"),
       },
     );
   }
