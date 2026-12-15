@@ -1,3 +1,4 @@
+import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
 import { unpackTile } from "./tile-package.js";
 import { meshSphere, roadMesh } from "./tile-bounds.js";
@@ -16,7 +17,8 @@ import {
 import { footways } from "./footways.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
-import { localHeight, terrainNormals } from "./surface.js";
+import { prepareTerrain } from "./terrain-blocks.js";
+import { localHeight } from "./surface.js";
 import { stationTracks } from "./station.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
@@ -412,8 +414,9 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
     const extras = station && stationExtras(tracks,grid,transfer);
     const marketLight = key === "9327-4742" ? bakeMarketLight() : null;
     if (marketLight) transfer.push(marketLight.buffer);
-    const groundNormals = terrainNormals(grid);
-    transfer.push(lawn.buffer, groundNormals.buffer);
+    const terrain = prepareTerrain(grid,
+      station && geometry.horizon && parts.length ? entrances : null, transfer);
+    transfer.push(lawn.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer, part.bitmap);
     // Transfer the lamp coordinates without cloning JS arrays. Camera
@@ -432,7 +435,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
         key,
         ...geometry,
         buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadBoxes, groundNormals,
+        roadIndex, roadBounds, roadBoxes, terrain,
         tracks,
         station, extras,
         poles,

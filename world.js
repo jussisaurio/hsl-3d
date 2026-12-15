@@ -4,7 +4,7 @@ import { flatRegion, flatSteps, mapRegion } from "./opening-region.js";
 import { stageDraw } from "./stage-draw.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { clipRelief } from "./relief-view.js";
-import { localTerrain, clipTerrain } from "./terrain-blocks.js";
+import { terrainGeometry } from "./terrain-blocks.js";
 import {terrainLayer} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -19,7 +19,7 @@ import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn } from "./meadow.js";
 import { decodeMap, decodeTexture } from "./decode-map.js";
-import { cutEntries, entryAt, entryLift } from "./subway-entry.js";
+import { entryAt, entryLift } from "./subway-entry.js";
 import {
   requestPaving,
   pavingUniforms,
@@ -495,16 +495,8 @@ function gridSphere(geometry, position, grid, span) {
     Math.hypot(span,span,max-min)/2 + .001,
   );
 }
-function relief(grid, normals) {
-  const geometry = localTerrain();
-  const position = geometry.getAttribute("position");
-  gridSphere(geometry, position, grid, size);
-  geometry.setAttribute("normal", new T.BufferAttribute(normals, 3));
-  return geometry;
-}
 function groundMesh(entry, data, tex) {
   const { key, x, y, group } = entry;
-  const tracks = data.tracks;
   entry.tex = tex;
   if (data.marketLight) {
     const light = new T.DataTexture(data.marketLight, 1280, 512, T.RGFormat);
@@ -519,16 +511,9 @@ function groundMesh(entry, data, tex) {
   entry.sun.needsUpdate = true;
   tex.anisotropy = 4;
   const ground = new T.Mesh(
-    relief(entry.grid, data.groundNormals),
+    terrainGeometry(data.terrain),
     new T.ShaderMaterial({
-      defines:
-        key === "9327-4742"
-          ? {
-              STATION: 1,
-              ...(tracks && data.horizon && data.landmarks && data.parts.length
-                ? { ENTRIES: 1 }
-                : {}),
-            }
+      defines: key === "9327-4742" ? { STATION: 1 }
           : key==="9325-4744"?{PORT_APRON:1}:{},
       vertexShader:
         "varying vec3 terrainNormal;\n" +
@@ -714,9 +699,6 @@ function groundMesh(entry, data, tex) {
  vec2 q=pos.xz-vec2(140.5,395.5);
  q=mat2(.9985,.054,-.054,.9985)*q;
  vec2 qdx=dFdx(q),qdy=dFdy(q);
- #ifdef ENTRIES
- ${cutEntries}
- #endif
  if(q.x> -99. && q.x<66. && q.y> -22. && q.y<22.){
    float pattern=smoothstep(.03,.16,abs(fract(q.x*.094)-.5));
    float spill=exp(-abs(q.y-2.)*.16)*(.4+.16*cos(q.x*.34))*(1.-smoothstep(41.,60.,abs(q.x)));
@@ -742,7 +724,7 @@ function groundMesh(entry, data, tex) {
  }`,
     }),
   );
-  clipTerrain(ground, entry.grid);
+  clipSurvey(ground, data.terrain.boxes);
   ground.position.set(x * size, 0, y * size);
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving, orthophotos and water. Road decals still follow at 1.

@@ -7,7 +7,10 @@ const trees = process.argv.includes("--tree-cost");
 const world = trees || process.argv.includes("--world-cost");
 const branch = process.argv.includes("--branch-pair");
 const grove = branch || process.argv.includes("--grove-pair");
-const variants = grove
+const raster = process.argv.includes("--raster-cost");
+const variants = raster
+  ? ["full", "one pixel", "single sample", "copy", "copy without depth resolve"]
+  : grove
   ? ["whole", "culled"]
   : trees
     ? ["full", "no fine crowns", "no boughs", "no ground shade"]
@@ -111,6 +114,25 @@ $&
     );
   }
   if (grove || scene || world || !id.endsWith("/optics.js")) return;
+  if (raster) {
+    const call = "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);";
+    assert(src.includes(call) && src.includes("else renderer.render(scene, view);"));
+    return src.replace(call, `
+      const draw = window.optic === 2 ? (window.singleSample ??= createPipeline(0)) : pipeline;
+      draw(renderer,scene,camera,0,window.optic < 3,width,height);`)
+      .replace("else renderer.render(scene, view);", `else {
+        full.resolveDepthBuffer = window.optic !== 4;
+        if (window.optic === 1) {
+          renderer.setScissorTest(true);
+          renderer.setScissor(0,0,1,1);
+        }
+        renderer.render(scene,view);
+        if (window.optic === 1) {
+          renderer.setScissorTest(false);
+          renderer.setScissor(0,0,w,h);
+        }
+      }`);
+  }
   for (const hook of [
     "c*energy,contact()",
     "texture2D(wide,st).rgb",

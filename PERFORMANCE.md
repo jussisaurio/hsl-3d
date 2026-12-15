@@ -1051,3 +1051,38 @@ runs below each cover 240 frames per treatment per lighting condition.
 The matched views differed in 55 night and 105 day channels out of
 38,957,960 per view. None differed by more than 20 levels. The comparison
 rejects more than 0.01% changed channels or any difference above 20.
+
+## Raster cost and station terrain
+
+Run `node trackpad-profile.js --stress --deep --monitor --raster-cost`.
+The opening pan averaged 4.891 ms GPU at full quality, 1.487 ms with a
+one-pixel scene scissor and 3.166 ms with single-sample rendering. The
+scissor also changes the image entering postprocessing. Single sampling
+changes foliage coverage. Copying scene colour instead of applying the
+effects averaged 4.199 ms with depth resolve and 4.001 without it.
+These are whole-frame diagnostics with 32–34 samples per treatment.
+The release renderer keeps four desktop samples. A separate two-sample
+trial with weaker sharpening on strong edges increased moving-edge error
+from 2.79 to 4.91 levels versus ordinary two-sample shading in daylight.
+
+`node compile-entrances.js --write` intersects the two Rautatientori
+stairwells with the original 16 m terrain grid. Run without the flag to
+check the committed topology. The patch replaces eight triangles, adds
+16 vertices and appends 18 triangles in a separately bounded cluster.
+The station can now use multisample coverage at the openings and skips
+the per-fragment discard tests over the whole tile. Adjacent-frame GPU
+comparisons averaged 5.259 → 5.135 ms at night and 2.895 → 2.889 by
+day. Longer alternating sweeps went the other way. No consistent GPU
+speedup was established for that change.
+
+The tile worker writes terrain coordinates, attribute data and visibility
+bounds into transferable buffers. An ordinary tile transfers 79,812 extra
+bytes (5,929 XYZ positions and 361 boxes) without copying those buffers.
+The UI retains shared UV and element buffers except on the station tile.
+`node entrance-patch.test.js` checks transfer, bounds, winding, cracks,
+rim length, removed area and two-sided rays on sloping terrain.
+
+`node terrain-profile.js` compares the original and new main-thread
+assembly paths in alternating order over 96 ordinary tiles. On the
+reference Mac the median batch took 2.145 → 0.262 ms across 32 measured
+pairs. This excludes the worker, message delivery and GPU uploads.

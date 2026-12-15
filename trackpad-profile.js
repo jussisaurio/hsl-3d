@@ -15,7 +15,7 @@ const flags = process.argv.slice(2),
   slow = flags.includes("--slow"),
   profile = flags.includes("--profile");
 const stageTiming = flags.includes("--gpu-stages");
-const costs = ["--world-cost", "--tree-cost", "--optics"].filter(k => flags.includes(k));
+const costs = ["--world-cost", "--tree-cost", "--optics", "--raster-cost"].filter(k => flags.includes(k));
 assert(costs.length + Number(stageTiming) <= 1, "Choose one GPU experiment");
 let outDir;
 if (stageTiming || costs.length) {

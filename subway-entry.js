@@ -41,18 +41,6 @@ export function entryLift(x, z) {
   const t = Math.max(0, Math.min(1, (2.5 - entryDistance(x, z)) / 1.48));
   return 4.93 * t * t * (3 - 2 * t);
 }
-export const cutEntries = portals
-  .map(({ x, z, yaw, width }) => {
-    const c = Math.cos(yaw),
-      s = Math.sin(yaw);
-    return `{
-  vec2 d=pos.xz-vec2(${x},${z});
-  float along=dot(d,vec2(${-s},${-c}));
-  if(along>1.46&&along<9.19&&abs(dot(d,vec2(${c},${-s})))<${(width / 2 - 0.37).toFixed(3)})discard;
- }`;
-  })
-  .join("\n");
-
 let sheet;
 function signs() {
   if (sheet) return sheet;
