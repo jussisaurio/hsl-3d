@@ -1950,3 +1950,50 @@ disables perspective interpolation of the per-triangle normal. In both
 orders all ten matched frames were identical. Mean GPU ms changed from
 2.325 to 2.684 and 3.117 to 2.603 at night, 2.319 to 2.820 and 1.611
 to 1.654 by day. The experiment stays out of the public renderer.
+
+### WebGPU survey texture filtering
+
+Run `npm run test:survey-gpu` for the exact visibility suite followed by
+`node survey-gpu-check.js --mips`. The latter builds RGBA8 mip chains on
+arrival for the 39 base sheets and five streamed station replacements.
+Each 8×8 workgroup can generate three successive levels in shared memory.
+Odd dimensions use area weights and single-level dispatches to retain
+the last row and column. The smallest dimension can reach one first.
+Synthetic CPU comparisons cover every mip channel on five shapes and
+permit 1.5 levels of rounding error. The largest observed error was one.
+
+Chrome on Apple Metal 3, 48 compute passes per method in ABBA order,
+mean GPU milliseconds excluding image decode, upload and JS encoding
+
+| Size | Dispatches per chain | One level per dispatch | Fused when aligned |
+| --- | ---: | ---: | ---: |
+| 512² | 9 → 3 | 0.0396 | 0.0205 |
+| 1024² | 10 → 4 | 0.0860 | 0.0546 |
+| 1024 × 937 | 10 → 10 | 0.0724 | 0.0765 |
+
+The last shape runs identical kernels. Timer granularity is about 0.066 ms.
+The additional levels on 39 base sheets at 512² cost about 13 MiB before
+driver alignment.
+
+The image check compares the original base-level sampler with trilinear
+filtering and up to 4× anisotropy, using the same indirect draw plan.
+Reference RGB averages 16 jittered base-level renders on a 4×4 grid.
+Motion measures RMS channel change after shifting each axis by 0.125
+pixel. It includes genuine edge motion. Only fully covered samples count.
+Both errors must stay within 1% of baseline, with at least 2% improvement
+in reference error at home. Timing uses 64 samples per mode, eight draws
+per sample, including culling, without readback.
+
+| View | Reference RMS | Motion RMS | Mean GPU ms |
+| --- | ---: | ---: | ---: |
+| Home | 9.03 → 8.41 | 10.55 → 9.81 | 0.193 → 0.181 |
+| Approach | 6.06 → 5.80 | 7.13 → 6.80 | 0.110 → 0.113 |
+| Street | 3.82 → 3.82 | 4.96 → 4.96 | 0.091 → 0.094 |
+| Station with detail | 4.67 → 4.23 | 5.77 → 5.31 | 0.254 → 0.202 |
+| Façade with detail | 0.79 → 0.64 | 0.99 → 0.90 | 0.330 → 0.304 |
+
+Filtered colour was sensitive to draw order and the first repeated draw
+on this GPU. The original level-zero test still requires byte-exact
+output across visibility modes. Filtered comparisons separately validate
+coverage, command contents and reconstruction error. These are survey
+lab results only. The public WebGL renderer already uses mipmaps.

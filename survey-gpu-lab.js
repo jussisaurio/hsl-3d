@@ -1,3 +1,4 @@
+import { surveyMips } from "./survey-mips.js";
 import * as T from "three";
 import { municipal } from "./municipal.worker.js";
 import { preparePage } from "./detail-mesh.js";
@@ -34,7 +35,7 @@ struct Vertex {
 
 const w = 1152,
   h = 720;
-export async function check(rides) {
+export async function check(rides, filter = false) {
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter || adapter.info.isFallbackAdapter)
     throw Error("Hardware WebGPU required");
@@ -83,10 +84,19 @@ export async function check(rides) {
     size: 64,
     usage: B.UNIFORM | B.COPY_DST,
   });
+  const buildMips = filter && (await surveyMips(device));
   const sampler = device.createSampler({
     minFilter: "linear",
     magFilter: "linear",
   });
+  const filtered =
+    filter &&
+    device.createSampler({
+      minFilter: "linear",
+      magFilter: "linear",
+      mipmapFilter: "linear",
+      maxAnisotropy: 4,
+    });
   const pages = [];
   let total = 0;
   function upload(array) {
@@ -102,7 +112,14 @@ export async function check(rides) {
     const photo = device.createTexture({
       size: [bitmap.width, bitmap.height],
       format,
-      usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT,
+      mipLevelCount: filter
+        ? 1 + Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height)))
+        : 1,
+      usage:
+        U.TEXTURE_BINDING |
+        U.COPY_DST |
+        U.RENDER_ATTACHMENT |
+        (filter ? U.STORAGE_BINDING : 0),
     });
     device.queue.copyExternalImageToTexture(
       { source: bitmap },
@@ -110,18 +127,21 @@ export async function check(rides) {
       [bitmap.width, bitmap.height],
     );
     bitmap.close();
-    const bind = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        { binding: 0, resource: { buffer: matrix } },
-        { binding: 1, resource: photo.createView() },
-        { binding: 2, resource: sampler },
-      ],
-    });
+    if (filter) buildMips(photo);
+    const bind = (sampler, count) =>
+      device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [
+          { binding: 0, resource: { buffer: matrix } },
+          { binding: 1, resource: photo.createView({ mipLevelCount: count }) },
+          { binding: 2, resource: sampler },
+        ],
+      });
     const positions = upload(vertices),
       packed = upload(normals);
     return {
-      bind,
+      bind: bind(sampler, 1),
+      filteredBind: filter && bind(filtered, photo.mipLevelCount),
       positions,
       normals: packed,
       destroy() {
@@ -210,6 +230,7 @@ export async function check(rides) {
     frustum.setFromProjectionMatrix(projection);
     device.queue.writeBuffer(matrix, 0, new Float32Array(projection.elements));
   }
+  let useMips = false;
   function encode(pass, mode) {
     pass.setPipeline(pipeline);
     pass.setIndexBuffer(gpu.source, "uint32");
@@ -218,7 +239,7 @@ export async function check(rides) {
       { bind, positions, normals, mesh, part },
     ] of pages.entries()) {
       const first = gpu.spans[i].box * stride;
-      pass.setBindGroup(0, bind);
+      pass.setBindGroup(0, useMips ? pages[i].filteredBind : bind);
       pass.setVertexBuffer(0, positions);
       pass.setVertexBuffer(1, normals);
       if (mode === "gpu") gpu.draw(pass, i);
@@ -470,6 +491,61 @@ export async function check(rides) {
     device.destroy();
     return rows;
   }
+  const manifest = await (await fetch("/city/detail/index.json")).json();
+  const schedule = [
+    "17-74617-37939",
+    "17-74616-37939",
+    "18-149234-75875",
+    "17-74617-37938",
+    "17-74616-37938",
+  ];
+  const pending = pages.map(() => []);
+  for (const key of schedule)
+    for (const [i, s, n] of manifest.find((p) => p.key === key).ranges)
+      pending[station + i].push([s, s + n]);
+  for (const ranges of pending) ranges.sort((a, b) => a[0] - b[0]);
+  const reservation = surveyReservation(gpu.spans, pending);
+  let uploads = 0,
+    rewrites = 0,
+    changedViews = 0,
+    rebuilds = 0;
+  if (filter) {
+    const { compareMips, checkMips, uploadCost } = await import(
+      "./survey-mip-lab.js"
+    );
+    await checkMips(device, buildMips);
+    await uploadCost(device, buildMips);
+    const compare = (detail) =>
+      compareMips(
+        {
+          move(args, x, y) {
+            view(...args);
+            camera.projectionMatrix.elements[8] = (2 * x) / w;
+            camera.projectionMatrix.elements[9] = (2 * y) / h;
+            uploadView();
+          },
+          select(enabled) {
+            useMips = enabled;
+            record("gpu");
+            for (const d of details.values()) d.indirect = d.detailBundle(true);
+          },
+          draw: (verify) => frame("gpu", verify),
+        },
+        detail,
+      );
+    const rows = await compare(false);
+    if (gpu.replace([], reservation)) record("gpu");
+    for (const key of schedule) await toggle(key);
+    rows.push(...(await compare(true)));
+    for (const key of schedule) await toggle(key);
+    if (details.size || failures.length)
+      throw Error(failures[0] || "Leaked detail");
+
+    gpu.destroy();
+    engine.destroy();
+    device.destroy();
+    return rows;
+  }
   const results = [];
   for (const [name, ...args] of [
     ["home", 1370, -2.38, 0.55, 185, 515],
@@ -578,24 +654,6 @@ export async function check(rides) {
     checked,
     "moving views matched including index reorder and restoration",
   );
-  const manifest = await (await fetch("/city/detail/index.json")).json();
-  const schedule = [
-    "17-74617-37939",
-    "17-74616-37939",
-    "18-149234-75875",
-    "17-74617-37938",
-    "17-74616-37938",
-  ];
-  const pending = pages.map(() => []);
-  for (const key of schedule)
-    for (const [i, s, n] of manifest.find((p) => p.key === key).ranges)
-      pending[station + i].push([s, s + n]);
-  for (const ranges of pending) ranges.sort((a, b) => a[0] - b[0]);
-  const reservation = surveyReservation(gpu.spans, pending);
-  let uploads = 0,
-    rewrites = 0,
-    changedViews = 0,
-    rebuilds = 0;
   async function toggle(key) {
     const page = manifest.find((p) => p.key === key);
     if (details.has(key)) {
@@ -635,7 +693,7 @@ export async function check(rides) {
         });
         enc.setPipeline(pipeline);
         enc.setIndexBuffer(batch.source, "uint32");
-        enc.setBindGroup(0, mesh.bind);
+        enc.setBindGroup(0, useMips ? mesh.filteredBind : mesh.bind);
         enc.setVertexBuffer(0, mesh.positions);
         enc.setVertexBuffer(1, mesh.normals);
         if (indirect) batch.draw(enc, 0);
@@ -646,6 +704,7 @@ export async function check(rides) {
         page,
         batch,
         mesh,
+        detailBundle,
         all: detailBundle(false),
         indirect: detailBundle(true),
       });

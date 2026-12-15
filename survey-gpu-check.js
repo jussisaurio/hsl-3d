@@ -27,10 +27,10 @@ try {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
   await page.goto(site.resolvedUrls.local[0] + "gpu-check.html");
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(async (filter) => {
     const { check } = await import("/survey-gpu-lab.js");
-    return check();
-  });
+    return check(undefined, filter);
+  }, process.argv.includes("--mips"));
   assert.deepEqual(errors, []);
   console.table(result);
 } finally {
