@@ -139,7 +139,12 @@ try {
     performance.setResourceTimingBufferSize(2000);
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
-      if (text === "KAARTINKAUPUNKI") window.label = x;
+      if (text === "KAARTINKAUPUNKI") {
+        if (this.canvas.id === "overlay") {
+          window.label = x;
+          window.onDistrictDraw?.(x);
+        } else window.districtSprite = this.canvas;
+      }
       return fill.call(this, text, x, ...args);
     };
     // Marker sprites have a 64 CSS pixel destination height. The overlay
@@ -147,13 +152,19 @@ try {
     const paint = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
       const result = paint.call(this, image, ...args);
+      // Track the actual overlay draw, including cache hits. The text
+      // itself is rasterized at x=0 on the offscreen sprite.
+      if (image === window.districtSprite && this.canvas.id === "overlay") {
+        const x = args[0] + args[2] / 2;
+        window.label = x;
+        window.onDistrictDraw?.(x);
+      }
       if (
         this.canvas.id === "overlay" &&
         image.height === 128 &&
         args[3] === 64
       ) {
-        window.firstBadge = Math.round(performance.now());
-        CanvasRenderingContext2D.prototype.drawImage = paint;
+        window.firstBadge ??= Math.round(performance.now());
       }
       return result;
     };

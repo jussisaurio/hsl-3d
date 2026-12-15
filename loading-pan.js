@@ -24,19 +24,15 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
     };
     const canvas = document.querySelector("#overlay");
     const city = document.querySelector("#city");
-    const fill = CanvasRenderingContext2D.prototype.fillText;
-    CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
-      if (this.canvas === canvas && text === "KAARTINKAUPUNKI") {
-        const now = performance.now();
-        panFrames.push([now, x, city.width]);
-        if (oldest !== undefined) {
-          const previous = panFrames.at(-2);
-          const moved = previous && Math.abs(x - previous[1]) > 0.01;
-          panSamples.push([now, now - oldest, now - latest, dispatch, !!moved]);
-          oldest = undefined;
-        }
+    window.onDistrictDraw = (x) => {
+      const now = performance.now();
+      panFrames.push([now, x, city.width]);
+      if (oldest !== undefined) {
+        const previous = panFrames.at(-2);
+        const moved = previous && Math.abs(x - previous[1]) > 0.01;
+        panSamples.push([now, now - oldest, now - latest, dispatch, !!moved]);
+        oldest = undefined;
       }
-      return fill.call(this, text, x, ...args);
     };
     canvas.addEventListener(
       "pointermove",
@@ -53,6 +49,7 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
   const { sent, peakPending, ack } = await dispatchDrag(cdp, duration, stream);
   const { frames, samples, station, uploads, trace } = await page.evaluate(() => {
     window.restoreUploads();
+    delete window.onDistrictDraw;
     return {
       trace: window.loadTrace,
       uploads: panUploads,
