@@ -42,8 +42,10 @@ function canopy(close) {
       [1, 1],
       [-1, 1],
     ]) {
-      xyz.push(x, y, z);
-      corners.push(u, v, r, angle);
+      // Match the branch fans in crownMesh. The instance origin sits
+      // below the foliage centre, about a third of a tree scale lower.
+      xyz.push(x, .32 + .80 * y, z);
+      corners.push(u, v, r * .86, angle);
     }
     indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
@@ -165,6 +167,14 @@ const fineMaterial = new T.ShaderMaterial({
       vec3 p=position;
       st=uv;
       bool wood=uv.x<0.;
+      // Spread quantized MSAA / cutout thresholds across leaf fans.
+      // Object-space weights stay attached to the tree through wind and pans.
+      if(wood){
+        // The entire woody mesh is clipped below .47 - .30*.56.
+        if(detail<=.30){gl_Position=vec4(2.,2.,2.,1.);return;}
+        detail+=.30*clamp(position.y+.66,-.56,.56);
+      }
+      else detail+=detail*(1.-detail)*1.95*(fract(dot(position,vec3(19.3,37.7,11.1)))-.5);
       float seed=instanceMatrix[0].x+instanceMatrix[2].x;
       float spread=smoothstep(-.86,.34,p.y);
       float genus=floor(instanceColor.b);
@@ -224,8 +234,8 @@ const fineMaterial = new T.ShaderMaterial({
     varying float detail;
     void main(){
       if(st.x<0.){
-        // Switch the trunk as one solid object. Only foliage crossfades.
-        if(detail<=.53)discard;
+        // Retire the trunk from ground to crown as its replacement grows.
+        if(detail<=.47)discard;
         float grain=sin(97.*st.x+2.3*sin(28.*st.x+st.y*6.)+.78*sin(st.y*14.));
         float ridges=sin(192.*st.x+.71*grain+sin(st.y*16.));
         float split=sin(63.*st.x+2.7*sin(11.*st.y+st.x*47.)+.53*sin(st.y*56.));
@@ -298,6 +308,10 @@ function closeGrove(parent, source, x, z) {
     if (!selectedCount || !camera.layers.test(details.layers)) return;
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let count = 0, changed = false;
+    // A fan's maximum alpha is d + .975*d*(1-d), d=smoothstep(0,30,inset).
+    // For the outer 9.1 m this stays below the .4 cutout, and for
+    // the outer 1.98 m below .025 even with MSAA. Wood ends sooner.
+    const visibleRadius = radius - (fineMaterial.alphaToCoverage ? 1.98 : 9.1);
     for (let k = 0; k < selectedCount; k++) {
       const i = previous[k], p = i * 16;
       const cx = matrices[p+12] + x + 608;
@@ -305,7 +319,7 @@ function closeGrove(parent, source, x, z) {
       const cz = matrices[p+14] + z + 608;
       // Beyond the end of the fade every leaf and trunk is discarded.
       const far = (cx - camera.position.x) ** 2 + (cy - camera.position.y) ** 2 +
-        (cz - camera.position.z) ** 2 > (radius + 1) ** 2;
+        (cz - camera.position.z) ** 2 > visibleRadius * visibleRadius;
       if (far) continue;
       const r = extent[k];
       const h = 2 * matrices[p+5] + .1;
@@ -426,7 +440,7 @@ const material = new T.ShaderMaterial({
         anchor.xz*=1.+reach*(.19*sin(phase+4.*position.y)+(genus==7.?.15:0.));
         anchor.y+=reach*(.15*cos(phase)-(genus==3.?.18:genus==13.?.30:.025));
         anchor.xz+=smoothstep(-.86,.34,anchor.y)*vec2(.11*sin(seed+3.*anchor.y),.10*cos(seed+4.*anchor.y));
-        if(conifer)anchor.xz*=.83-.49*anchor.y;
+        if(conifer)anchor.xz*=.96-.49*anchor.y;
       }
       vec4 world=modelMatrix*instanceMatrix*vec4(anchor,1.);
       vec2 d=cameraPosition.xz-world.xz;
@@ -439,19 +453,22 @@ const material = new T.ShaderMaterial({
       vec4 camera=viewMatrix*world;
       wood=step(cluster.z,0.);
       if(wood>.5){
-        if(keep<.47){gl_Position=vec4(2.,2.,2.,1.);return;}
+        if(keep<.30){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec3 n=mat3(instanceMatrix)*vec3(cluster.x,0.,cluster.y);
         float diffuse=max(0.,dot(normalize(n),sunVector));
         tint=daylight ? vec3(.26,.205,.157)*(.68+.73*diffuse) : vec3(.055,.058,.068);
+        if(genus==3.) tint=mix(tint,daylight?vec3(.62,.61,.56):vec3(.21,.22,.26),1.-smoothstep(-.8,.4,position.y));
         growth=vec3(0.);turn=vec2(1.,0.);
         offset=vec4(0.);
+        coverage-=.30*clamp(position.y+.66,-.56,.56);
       }else{
+        coverage+=keep*(1.-keep)*(.47*cluster.x+.31*cluster.y+.21*(fract(cluster.w*3.71)-.5));
         float a=(cluster.w<0.?-1.-cluster.w:cluster.w)+instanceMatrix[0].z;
         float c=cos(a),s=sin(a);
         float radius=length(instanceMatrix[0].xyz);
         turn=vec2(c,s);
         offset=vec4(mat2(c,s,-s,c)*cluster.xy,cluster.xy);
-        float extent=cluster.z*(conifer?.82-.46*anchor.y:1.04);
+        float extent=cluster.z*(conifer?.95-.46*anchor.y:1.04);
         camera.xy+=offset.xy*radius*extent*spread;
         growth=mat3(instanceMatrix)*anchor/radius;
         tint=fract(instanceColor)*(daylight?vec3(1.):vec3(.39,.50,.84));
@@ -477,14 +494,16 @@ const material = new T.ShaderMaterial({
     varying float wood,coverage;
     varying vec2 turn;
     void main(){
-      if(wood>.5){gl_FragColor=vec4(tint,1.);return;}
+      // Both MSAA coverage and the blended fallback respect zero alpha.
+      // Avoid discard here so dense foliage can still use early depth tests.
+      if(wood>.5){gl_FragColor=vec4(tint,step(.47,coverage));return;}
       vec4 leaf=texture2D(bough,offset.zw*.5+.5);
       vec3 decoded=leaf.rgb/max(leaf.a,.01);
       float diffuse=decoded.b;
       vec2 bump=mat2(turn.x,turn.y,-turn.y,turn.x)*(2.*decoded.rg-1.);
       vec3 lobe=vec3(offset.xy,sqrt(max(.01,1.-dot(offset.xy,offset.xy))))*mat3(viewMatrix);
       vec3 n=normalize(growth+.42*lobe+.89*vec3(bump,0.)*mat3(viewMatrix));
-      float light=max(0.,dot(n,vec3(.53517,.743294,.401379)));
+      float light=max(0.,dot(n,${sunGLSL}));
       float occlusion=clamp(.86+.28*growth.y,.57,1.);
       vec3 lit=tint*((.74+light*.65)*occlusion)*(.32+diffuse*1.21);
       if(daylight)lit+=vec3(.047,.031,.003)*light*diffuse*occlusion;

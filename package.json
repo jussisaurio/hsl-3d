@@ -44,7 +44,7 @@
     "test:waterfront": "npm run build && node waterfront-check.js && node waterfront-check.js --compact && node deck-check.js",
     "test:deck": "npm run build && node deck-check.js",
     "test:ferry": "npm run build && node vehicle-check.js --ferry && node vehicle-check.js --ferry --compact && node vehicle-check.js --ferry --berth",
-    "test:grove": "npm run build && node grove-check.js && node grove-check.js --compact",
+    "test:grove": "npm run build && node grove-check.js && node grove-check.js --compact && node grove-transition.js",
     "test:crowd": "npm run build && node crowd-check.js && node crowd-check.js --compact",
     "test:portal": "npm run build && node portal-check.js && node portal-check.js --compact",
     "test:paving": "npm run build && node pavement-check.js && node pavement-check.js --compact",
