@@ -24,6 +24,8 @@ const grovePair = branchPair || process.argv.includes("--grove-pair");
 const streetAtlas = process.argv.includes("--street-atlas");
 const sunSteps = process.argv.includes("--sun-steps");
 const sunPair = sunSteps || process.argv.includes("--sun-pair");
+const compactSun = sunPair && process.argv.includes("--compact");
+const sunRange = compactSun && !process.argv.includes("--near-sun") ? 1300 : 900;
 const groundPair = process.argv.includes("--ground-pair");
 const atlasPair = sunPair || groundPair || streetAtlas || process.argv.includes("--atlas-pair");
 const reverseAtlas = atlasPair && process.argv.includes("--reverse");
@@ -199,9 +201,9 @@ const plugin = {
           const [sx,sy]=[[0,0],[1,0],[1,1],[0,1],[0,0],[-1,0],[-1,-1],[0,-1],[0,0]][window.sunStep++];
           const a=x+128*(sx*.6-sy*.8*Math.sqrt(1.81)), b=z+128*(-sx*.8-sy*.6*Math.sqrt(1.81));
           window.cut="full";
-          updateSun(renderer,scene,a,b,900);
+          updateSun(renderer,scene,a,b,${sunRange});
           reference.invalidateSun();
-          reference.updateSun(renderer,scene,a,b,900);
+          reference.updateSun(renderer,scene,a,b,${sunRange});
           const swap=()=>{
             for(const k in sunUniforms) {
               const u=sunUniforms[k],v=reference.sunUniforms[k];
@@ -490,7 +492,7 @@ try {
       console.log(view, "surface", result);
       if (atlasPair) {
         const uses = await page.evaluate(() => window.uses);
-        if (sunPair && process.argv.includes("--compact")) {
+        if (compactSun && sunRange === 900) {
           if (uses || result.changed) throw Error("Compact shadows should use full redraws");
         } else if (!uses || (sunPair && uses < 6)) throw Error("Insufficient specialized draws");
         console.log(sunPair ? "Scrolled shadows" : "Distant draws", uses);
@@ -498,7 +500,7 @@ try {
       if (borderPair && result.saved !== 0) throw Error("Guard band changed geometry");
       if (result.control || (atlasPair || borderPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!borderPair && !tilePair && !atlasPair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
-      if (borderPair || (sunPair && process.argv.includes("--compact")) || process.argv.includes("--short")) {
+      if (borderPair || (compactSun && sunRange === 900) || process.argv.includes("--short")) {
         await page.close();
         continue;
       }

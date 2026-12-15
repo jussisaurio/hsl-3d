@@ -40,6 +40,7 @@ Object.defineProperty(navigator, "hardwareConcurrency", {
   configurable: true,
 });
 daylight.value = true;
+let size = 2048;
 let target,
   pixels,
   fail = false;
@@ -54,21 +55,22 @@ const renderer = {
     assert.equal(camera.layers.mask, 2);
     const { viewport, scissor, scissorTest } = target;
     assert(viewport.equals(scissor));
-    assert.equal(scissorTest, viewport.z * viewport.w < 2048 ** 2);
+    assert.equal(scissorTest, viewport.z * viewport.w < size ** 2);
     pixels += viewport.z * viewport.w;
     if (fail) throw Error("interrupted");
   },
 };
-function move(x, y, expected, range = 1370) {
+function move(x, y, expected, range = 1370, moving = false) {
   pixels = 0;
-  updateSun(
+  drawSun(
     renderer,
     scene,
     185 + 128 * (x * 0.6 - y * 0.8 * Math.sqrt(1.81)),
     515 + 128 * (-x * 0.8 - y * 0.6 * Math.sqrt(1.81)),
     range,
+    moving,
   );
-  assert.equal(pixels / 2048 ** 2, expected);
+  assert.equal(pixels / size ** 2, expected);
   assert.equal(target, undefined);
   assert.equal(scene.overrideMaterial, null);
 }
@@ -81,6 +83,7 @@ function project() {
   q.y += sunUniforms.sunScroll.value.y;
   return q;
 }
+let drawSun = updateSun;
 move(0, 0, 1);
 assert.equal(sunUniforms.sunDepth.value.wrapS, RepeatWrapping);
 const ref = project();
@@ -116,3 +119,24 @@ move(4, 1, 1 / 8);
 move(4, 1, 1, 849);
 move(3, 0, 1);
 move(3, 0, 0);
+
+// Returning to the anchor still leaves previously scissored strips in
+// the map. A descending pinch must refresh them even during motion.
+Object.defineProperty(navigator, "hardwareConcurrency", {
+  value: 4,
+  configurable: true,
+});
+const compact = await import("./sunlight.js?compact");
+size = 1024;
+drawSun = compact.updateSun;
+move(0, 0, 1);
+move(1, 0, 1 / 8, 1300);
+move(0, 0, 1 / 8);
+assert.equal(compact.sunUniforms.sunScroll.value.length(), 0);
+move(0, 0, 1, 1299, true);
+move(0, 0, 0, 1298, true);
+move(1, 0, 1, 1299);
+move(2, 0, 1, 900);
+move(3, 0, 1 / 8);
+compact.invalidateSun();
+move(4, 0, 1);

@@ -65,6 +65,9 @@ function strips(x, y, w, h, ox, oy, draw) {
 }
 
 let anchorX, anchorY, anchorZ;
+// Single-texel rounding differences matter more at compact resolution.
+// Restrict cached strips to the faint end of the aerial shadow fade.
+let scrollRange = 850, hasStrips = false;
 let cache,
   dirty = true,
   lastX,
@@ -81,12 +84,14 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
   if (!params.z) return;
   // A snapped world-space depth map remains valid through a zoom. The
   // shader fades to baked shadows outside its coverage.
-  if (moving && cache && lastWidth) return;
+  const leaving = hasStrips && range < scrollRange;
+  if (moving && cache && lastWidth && !leaving) return;
   if (!cache) {
     const size =
       compactDevice()
         ? 1024
         : 2048;
+    if (size === 1024) scrollRange = 1300;
     const depthTexture = new T.DepthTexture(size, size, T.UnsignedIntType);
     depthTexture.wrapS = depthTexture.wrapT = T.RepeatWrapping;
     depthTexture.compareFunction = T.LessEqualCompare;
@@ -107,7 +112,6 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
   const a = Math.round(center.x / snap) * snap,
     b = Math.round(center.y / snap) * snap;
   // Once closer detail is visible, retire any strips retained at altitude.
-  const leaving = range < 850 && (anchorX !== lastX || anchorY !== lastY);
   if (!dirty && !leaving && lastX === a && lastY === b && lastWidth === width) return;
   redraw(renderer, scene, a, b, width, range);
 }
@@ -118,9 +122,9 @@ function redraw(renderer, scene, a, b, width, range) {
   const dx = (a-lastX)/snap, dy = (b-lastY)/snap;
   // Only reuse a static wide view. Keep the same depth origin for all
   // its cells, with ample headroom for steep rays and high roofs.
-  const reuse = !dirty && cache.width === 2048 && width === lastWidth && width === 1024 &&
+  const reuse = !dirty && width === lastWidth && width === 1024 &&
     Math.abs(a-anchorX) <= width && Math.abs(b-anchorY) <= width &&
-    range >= 850 && Math.abs(center.z-anchorZ) < 400 &&
+    range >= scrollRange && Math.abs(center.z-anchorZ) < 400 &&
     Math.abs(dx) + Math.abs(dy) === 1;
   if (!reuse) {
     anchorX = a;
@@ -161,6 +165,7 @@ function redraw(renderer, scene, a, b, width, range) {
     sunUniforms.sunScroll.value.set(ox/8,oy/8);
     params.y = (width / cache.width) * 1.35;
     sunUniforms.sunMatrix.value.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
+    hasStrips = reuse;
     lastX = a;
     lastY = b;
     lastWidth = width;

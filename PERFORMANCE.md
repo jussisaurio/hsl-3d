@@ -1360,7 +1360,7 @@ the incoming strip. Split it in two if it straddles the wrap boundary.
 Depth comparison uses repeat wrapping after the logical edge test.
 A change of scale, invalidation, long jump, descent below 850 m or
 excessive drift from the light's anchor triggers a full refresh on the
-next eligible draw. Compact devices retain full refreshes.
+next eligible draw. Compact devices have a separate threshold below.
 
 Run `node sunlight.test.js` for all 256 seam/direction combinations,
 projection stability, invalidation and interrupted updates. Run
@@ -1384,7 +1384,7 @@ from 4.317 to 3.532 ms between these runs.
 Nine final desktop readbacks changed 274 of 70,124,328 channels with
 none above 20 levels. An experimental 1024² scrolling pass exceeded
 that limit on two channels. The final compact comparison
-(`node perf-lab.js --sun-pair --compact --short`) confirmed zero scrolling
+(`node perf-lab.js --sun-pair --compact --short --near-sun`) confirmed zero scrolling
 updates and zero changed channels out of 28,786,212.
 
 ### Night boarding trace
@@ -1439,3 +1439,22 @@ five-frame check, none by more than 20 levels. The full throttled run
 still missed the GPU budgets at 2.861 ms median and 4.726 ms p95 with
 zero frame gaps. That run does not isolate a causal regression. The
 variant and a slower flat-normal experiment were both discarded.
+
+### Compact aerial shadow reuse
+
+The compact 1024² map now scrolls only from 1300 m until dynamic shadows
+fade out at 1550 m. At 1300 m the shadow weight is already below 30%.
+Below this threshold, refresh any partially rendered map once, even on a
+moving pinch or after returning to the original cell. The city, vehicle
+and street passes retain their original resolution and cadence.
+
+Run `node sunlight.test.js` for the threshold and return-to-origin cases.
+Run `node perf-lab.js --sun-steps --compact` and repeat with `--reverse`.
+The nine image comparisons force a shadow range of 1300 m with the eye
+at the home view. Both orders changed 21 of 28,786,212 channels, none by
+more than 20 levels. On a stationary camera with 240 forced light updates
+per treatment at 1370 m, the average shadow triangle count fell from
+266,824 to 77,496. Whole-frame GPU means in ms moved from 4.041 to 3.832
+and 3.797 to 3.258. P95 moved from 5.01 to 4.90 and 4.13 to 3.76.
+This isolates updates. Ordinary gestures also include frames with no
+shadow changes, camera motion and full invalidations.
