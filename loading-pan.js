@@ -49,25 +49,8 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
       { capture: true, passive: true },
     );
   });
-  const start = performance.now();
-  const acks = [];
-  let sent = 0;
-  while (performance.now() - start < duration) {
-    const t = performance.now() - start;
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: sent++ ? "touchMove" : "touchStart",
-      touchPoints: [{ x: 190 + 54 * Math.sin(t * 0.005), y: 420, id: 1 }],
-    });
-    // Avoid flooding the browser with a backlog of synthetic moves.
-    const elapsed = performance.now() - start - t;
-    acks.push(elapsed);
-    const next = 1000 / 60 - elapsed;
-    if (next >= 1) await wait(next);
-  }
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
+  const stream = process.argv.includes("--pan-stream");
+  const { sent, peakPending, ack } = await dispatchDrag(cdp, duration, stream);
   const { frames, samples, station, uploads, trace } = await page.evaluate(() => {
     window.restoreUploads();
     return {
@@ -78,12 +61,6 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
       station: performance.getEntriesByName("hsl-station")[0]?.startTime,
     };
   });
-  function summary(values) {
-    const a = values.slice().sort((a, b) => a - b);
-    return [0.5, 0.95, 0.99, 1].map(
-      (q) => Math.round(a[Math.floor((a.length - 1) * q)] * 10) / 10,
-    );
-  }
   const gaps = frames.slice(1).map(([time], i) => time - frames[i][0]);
   const swap = frames.findIndex(([time]) => time >= station);
   if (trace) {
@@ -139,7 +116,8 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
     swapBuffers: allocations.length,
     swapBytes: allocations.reduce((sum, [, size]) => sum + size, 0),
     sent,
-    ack: summary(acks),
+    stream, peakPending,
+    ack,
     frames: frames.length,
     minWidth: Math.min(...frames.map(row => row[2])),
     maxWidth: Math.max(...frames.map(row => row[2])),
@@ -188,4 +166,45 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
     station > frames[0][0] && station < frames.at(-1)[0],
     "Missed survey transition",
   );
+}
+
+export function summary(values) {
+  const a = values.slice().sort((a, b) => a - b);
+  return [0.5, 0.95, 0.99, 1].map(
+    (q) => Math.round(a[Math.floor((a.length - 1) * q)] * 10) / 10,
+  );
+}
+
+export async function dispatchDrag(cdp, duration, stream) {
+  const start = performance.now();
+  const acks = [];
+  // The serial release probe can stall its own input source when Chrome
+  // acknowledges touch moves on alternate vsyncs. Compare with a bounded
+  // 60 Hz producer while keeping the same draw and latency assertions.
+  const pending = [];
+  let sent = 0, inFlight = 0, peakPending = 0;
+  while (performance.now() - start < duration) {
+    const t = performance.now() - start;
+    peakPending = Math.max(peakPending, ++inFlight);
+    const ack = cdp.send("Input.dispatchTouchEvent", {
+      type: sent++ ? "touchMove" : "touchStart",
+      touchPoints: [{ x: 190 + 54 * Math.sin(t * 0.005), y: 420, id: 1 }],
+    }).then(() => {
+      inFlight--;
+      acks.push(performance.now() - start - t);
+    });
+    if (stream && sent > 1) {
+      pending.push(ack);
+      if (pending.length === 4) await pending.shift();
+    } else await ack;
+    const elapsed = performance.now() - start - t;
+    const next = 1000 / 60 - elapsed;
+    if (next >= 1) await wait(next);
+  }
+  await Promise.all(pending);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  return { sent, peakPending, ack: summary(acks) };
 }

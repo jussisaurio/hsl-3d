@@ -34,11 +34,6 @@ export function meshSphere(points, stride) {
   return [x, y, z, Math.sqrt(radius2)];
 }
 export function roadMesh(strips, grid) {
-  const indices = [];
-  const road = drape(strips, grid, indices);
-  const index =
-    road.length / 6 <= 65535
-      ? new Uint16Array(indices)
-      : new Uint32Array(indices);
+  const { road, index } = drape(strips, grid, true);
   return { road, index, bounds: meshSphere(road, 6), boxes: surveyBounds(road, 6, index) };
 }

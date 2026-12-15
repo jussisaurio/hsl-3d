@@ -5,8 +5,7 @@ import { assetFetch as fetch } from "./asset-url.js";
 import {signalVertices} from "./signal-geometry.js";
 import { stationMeshes, stationExtras } from "./station-meshes.js";
 import { bakeMarketLight } from "./market-light.js";
-import { roadClearance } from "./road-clearance.js";
-import { railCurves } from "./rail-curves.js";
+import { roads, markedStrips } from "./road-strips.js";
 import { approachWires } from "./railway-wires.js";
 import {
   streetTrees,
@@ -14,8 +13,6 @@ import {
   crownLight,
   lampCells,
 } from "./tree-register.js";
-import { stationPaint, tracedCrossing, crossingRails } from "./station-paint.js";
-import { markCrossings } from "./crossings.js";
 import { footways } from "./footways.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
@@ -306,116 +303,6 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
 
   return createImageBitmap(canvas, { imageOrientation: "flipY" });
 }
-// Street-level strips preserve lane markings at zoom levels beyond the base map.
-function roads(layer, lamps) {
-  const rails = [],
-    railway = [];
-  // Render each surface in deterministic order over the depth-tested ground.
-  // Continuous miter joins keep curves watertight, including the outer kerb.
-  const surfaces = Array.from({ length: 10 }, () => []),
-    segments = [];
-  const widths = {
-    motorway: 14,
-    trunk: 13,
-    primary: 12,
-    secondary: 10,
-    tertiary: 9,
-    minor: 7,
-    service: 4,
-  };
-  for (let i = 0; i < layer?.length; i++) {
-    const f = layer.feature(i),
-      p = f.properties;
-    if (f.type !== 2 || p.brunnel === "tunnel") continue;
-    const tram =
-      p.class === "transit" &&
-      (p.subclass === "tram" || p.subclass === "light_rail");
-    const rail = p.class === "rail" || tram;
-    const half = rail ? (tram ? 0.83 : 1.55) : widths[p.class] / 2;
-    if (!half) continue;
-    const k = size / f.extent;
-    for (const ring of f.loadGeometry()) {
-      const line = [];
-      let length = 0;
-      for (let j = 1; j < ring.length; j++) {
-        const a = ring[j - 1],
-          b = ring[j],
-          x = a.x * k,
-          y = a.y * k,
-          dx = (b.x - a.x) * k,
-          dy = (b.y - a.y) * k;
-        const d = Math.hypot(dx, dy);
-        if (d < 0.1) continue;
-        const ux = dx / d,
-          uy = dy / d;
-        if (tram) rails.push(x, y, x + dx, y + dy);
-        if (p.class === "rail" && p.subclass === "rail")
-          railway.push(x, y, x + dx, y + dy);
-        if (!rail) segments.push([x, y, ux, uy, d, half]);
-        line.push({ x, y, ux, uy, d, length });
-        length += d;
-      }
-      const surfaceLine = tram ? railCurves(line) : line;
-      for (let j = 0; j < surfaceLine.length; j++) {
-        const { x, y, ux, uy, d, length } = surfaceLine[j];
-        function join(other) {
-          if (!other) return [-uy, ux];
-          const denom = Math.max(0.55, 1 + other.ux * ux + other.uy * uy);
-          return [-(uy + other.uy) / denom, (ux + other.ux) / denom];
-        }
-        const start = join(surfaceLine[j - 1]),
-          end = join(surfaceLine[j + 1]);
-        function band(buffer, left, right, kind) {
-          function vertex(t, side, m) {
-            buffer.push(
-              x + ux * t + m[0] * side,
-              0.012,
-              y + uy * t + m[1] * side,
-              side,
-              length + t,
-              kind,
-            );
-          }
-          vertex(0, left, start);
-          vertex(d, left, end);
-          vertex(d, right, end);
-          vertex(d, right, end);
-          vertex(0, right, start);
-          vertex(0, left, start);
-        }
-        if (!rail && half >= 3.5 && half <= 6) {
-          band(surfaces[0], -half - 1.95, -half, -half);
-          band(surfaces[0], half, half + 1.95, -half);
-        }
-        band(surfaces[rail ? 9 : Math.ceil(half)], -half, half, half);
-      }
-    }
-  }
-  const road = new Float32Array(surfaces.reduce((n, a) => n + a.length, 0));
-  let offset = 0;
-  for (const a of surfaces) {
-    road.set(a, offset);
-    offset += a.length;
-  }
-  const occupied = roadClearance(segments, rails, railway);
-  const curb = [];
-  // Remove poles within a cross-street or another carriageway.
-  for (let i = 0; i < lamps.length; i += 3) {
-    const a = lamps[i + 2] / 100,
-      x = lamps[i] - Math.cos(a) * 1.25,
-      y = lamps[i + 1] + Math.sin(a) * 1.25;
-    if (occupied(x, y)) continue;
-    curb.push(x, y, a * 100);
-  }
-  return {
-    road,
-    occupied,
-    curb,
-    rails: new Float32Array(rails),
-    railway: new Float32Array(railway),
-  };
-}
-
 let canopyData, crossingData;
 function loadCanopies() {
   return (canopyData ??= fetch("/canopies.json", {
@@ -506,18 +393,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       catenaryData(raw, grid, geometry.heights, curb),
     );
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
-    let marked = markCrossings(raw, key === "9327-4742"
-      ? points?.filter(point => !tracedCrossing(point))
-      : points);
-    if (key === "9327-4742") {
-      const paint = stationPaint();
-      const steel = crossingRails(raw);
-      const combined = new Float32Array(marked.length + paint.length + steel.length);
-      combined.set(marked);
-      combined.set(paint, marked.length);
-      combined.set(steel, marked.length + paint.length);
-      marked = combined;
-    }
+    const marked = markedStrips(raw, key, points);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid);
     const streetMask = new Uint8Array((trees?.byteLength ?? 0) / 6);
     grove = plantTrees(trees, grove, geometry.heights, streetMask, occupied);

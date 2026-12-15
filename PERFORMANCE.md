@@ -502,3 +502,17 @@ The central tile worker counts the parts for 40 mapped poles, allocates the fina
 In 52 alternating local Node runs after eight warmups per version on the same sinusoidal terrain, median mesh generation took 2.26 ms at 85167ab and 0.60 ms with indices. A separate pair measured 1.82 and 0.52 ms. These are isolated builds in one process, excluding transfer and rendering.
 
 `node signals.test.js` checks transfer, mapped locations, braking and the original Float32 stream after expanding the index on sloped terrain. It requires at most 17,000 records and 755,000 bytes. After the Pages build, `node color-check.js --signals` compares the indexed and expanded geometry in the same frozen scene. The compact Kaivokatu day and junction night views matched in every channel. Hiding the signals changed 3,107 and 447 channels respectively.
+
+## Road mesh construction during travel
+
+The tile worker reuses intersection records within each road strip and clipping lists at each recursion depth. It writes into growing typed buffers and compares all six Float32 bit patterns before sharing nearby vertices. The original drawing order, junction priority and terrain interpolation are preserved. The index widens before using the WebGL2 restart value.
+
+`node tile-bounds.test.js` covers both index widths and hashes the expanded road mesh of all 56 bundled tiles on a reproducible uneven grid against 7b03fc8. The central mesh retained 147,702 triangle corners and fell from 62,338 to 52,324 vertex records. All tiles combined went from 1,025,684 to 851,912 records and 29,680,308 to 25,509,780 bytes for vertices and indices. This is cumulative worker output. Only a subset is resident at once. The test caps total bytes at 25.6 million and central records at 52,500.
+
+With the central marked strips and test terrain, 22 alternating local Node calls per version after five warmups measured median draping time of 10.30 vs 3.98 ms. A separate Node comparison included the original index conversion, used eight warmups, forced collection before timing, then ran 40 builds in each fresh process with GC tracing. In original/new/new/original order elapsed times were 524/165/159/474 ms. Minor collection counts were 78/5/5/78 and major counts 9/0/0/8. These are isolated CPU workloads. They exclude vector decoding, culling bounds, GPU upload and rendering.
+
+## Touch input cadence control
+
+Run `node pan-control.js` to compare serial input and a paced stream of up to four outstanding Chrome commands on a blank 2D canvas. Both use the mobile probe's viewport, device scale and 4× CPU slowdown. Add `--pan-stream` to `node mobile-profile.js --pan-30 --pan-trace` for the same alternate input on the loading map. The serial release gates remain unchanged.
+
+On the 30 Hz host, the serial canvas moved on 122/125 frames and the streamed canvas on 123/125. Their p95 handler-to-draw delays were 0.2 and 34.1 ms. The same two input patterns on the 10 Mbps map moved on 130/207 and 169/207 frames, with 7.5 and 32.7 ms p95 handler-to-label delay. The serial map failed the moving-frame floor and streamed input failed the handler budget. The blank canvas reproduces the streamed scheduling delay. It does not explain the map's missing moves. The serial map slowed near 3.1 s, before the station transition at 3.7 s. Both probes are synthetic and neither establishes physical iPhone response.

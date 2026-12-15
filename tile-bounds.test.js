@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
+import { markedStrips, roads } from "./road-strips.js";
 import { surveyBounds } from "./survey-view.js";
 import { strict as assert } from "node:assert";
 import {
@@ -47,3 +52,33 @@ for (const n of [1, Math.ceil((36 * 17000) / paint.length)]) {
     road.byteLength + index.byteLength + boxes.byteLength,
   );
 }
+
+// Reference captured from the pre-pooling worker (7b03fc8). Use an uneven,
+// reproducible grid and check every corner, including crossing and rail paint.
+const terrain = sampleTile(0, 0, (x, z) => ((x * 3 + z * 7) % 211) / 8);
+const crossings = JSON.parse(readFileSync("public/crossings.json"));
+const hash = createHash("sha256");
+let bytes = 0, vertices = 0;
+for (const name of readdirSync("public/tiles").sort()) {
+  if (!name.endsWith(".pbf")) continue;
+  const key = name.slice(0, -4);
+  const tile = new VectorTile(new PbfReader(readFileSync("public/tiles/" + name)));
+  const raw = roads(tile.layers.transportation, []).road;
+  const strips = markedStrips(raw, key, crossings[key]);
+  const { road, index } = roadMesh(strips, terrain);
+  const expanded = new Float32Array(index.length * 6);
+  for (let i = 0; i < index.length; i++) {
+    for (let j = 0; j < 6; j++) expanded[6 * i + j] = road[6 * index[i] + j];
+  }
+  hash.update(expanded);
+  bytes += road.byteLength + index.byteLength;
+  vertices += road.length / 6;
+  if (key === "9327-4742") {
+    assert.equal(index.length, 147702);
+    assert(road.length / 6 <= 52500);
+  }
+}
+assert.equal(hash.digest("hex"),
+  "86c82c14cb7e9fa64fb6300f08f4c40f2919ee6db7fea0e059ed025991059ed3");
+assert(bytes <= 25600000);
+console.log("All bundled road tiles", { vertices, bytes });

@@ -49,94 +49,147 @@ export function surfaceHeight(read, x, z) {
 
 // Split each road strip along terrain edges, interpolating lane coordinates
 // through the cuts. The original drawing order also defines junction priority.
-export function drape(road, grid, indices) {
-  const output = [];
-  const axes = [(p) => p[0], (p) => p[2], (p) => p[0] + p[2]];
-  function emit(a) {
-    // Split polygons share their cut points by reference, including both
-    // ends of each fan. These records are local to this strip and never
-    // alias a neighbouring lane with different paint or texture coordinates.
+export function drape(road, grid, indexed = false) {
+  // Recycle points per strip and partition lists per recursion depth. Keep
+  // intersections in double precision until the final terrain sample.
+  const points = [], partitions = [];
+  let used = 0, end = 0;
+  let output = new Float32Array(Math.ceil(road.length * 1.5));
+  let words = new Uint32Array(output.buffer);
+  const recent = indexed && new Uint32Array(512);
+  let indices = indexed && new Uint16Array(Math.ceil(road.length * 0.75));
+  let corners = 0;
+  function reference(vertex) {
+    // All-ones is reserved for primitive restart in WebGL2.
+    const widen = vertex >= 65535 && indices.BYTES_PER_ELEMENT === 2;
+    if (corners === indices.length || widen) {
+      const Type = widen ? Uint32Array : indices.constructor;
+      const larger = new Type(corners === indices.length ? 2 * corners : indices.length);
+      larger.set(indices);
+      indices = larger;
+    }
+    indices[corners++] = vertex;
+  }
+  function point(x, z, s, t, kind) {
+    const p = points[used] ??= { x, z, s, t, kind, vertex: -1 };
+    used++;
+    p.x = x;
+    p.z = z;
+    p.s = s;
+    p.t = t;
+    p.kind = kind;
+    p.vertex = -1;
+    return p;
+  }
+  function corner(i) {
+    return point(road[i], road[i + 2], road[i + 3], road[i + 4], road[i + 5]);
+  }
+  function emit(p) {
+    if (indices && p.vertex >= 0) {
+      reference(p.vertex);
+      return;
+    }
+    if (end + 6 > output.length) {
+      const larger = new Float32Array(output.length * 2);
+      larger.set(output);
+      output = larger;
+      words = new Uint32Array(output.buffer);
+    }
+    output[end] = p.x;
+    output[end + 1] = localHeight(grid, p.x, p.z) + 0.018;
+    output[end + 2] = p.z;
+    output[end + 3] = p.s;
+    output[end + 4] = p.t;
+    output[end + 5] = p.kind;
     if (indices) {
-      if (a.vertex !== undefined) {
-        indices.push(a.vertex);
+      // Consecutive bands often share both ends of a miter. Hash the map
+      // coordinates, but require identical bits for all six attributes.
+      const hash = Math.imul(words[end], 0x9e3779b1) ^ Math.imul(words[end + 2], 0x85ebca6b);
+      const slot = hash >>> 23;
+      const at = recent[slot] - 1;
+      // Limit reuse to 128 nearby records for GPU vertex cache locality.
+      if (at >= 0 && end - at <= 128 * 6 &&
+          words[at] === words[end] && words[at + 1] === words[end + 1] &&
+          words[at + 2] === words[end + 2] && words[at + 3] === words[end + 3] &&
+          words[at + 4] === words[end + 4] && words[at + 5] === words[end + 5]) {
+        p.vertex = at / 6;
+        reference(p.vertex);
         return;
       }
-      a.vertex = output.length / 6;
-      indices.push(a.vertex);
+      recent[slot] = end + 1;
+      p.vertex = end / 6;
+      reference(p.vertex);
     }
-    output.push(
-      a[0],
-      localHeight(grid, a[0], a[2]) + 0.018,
-      a[2],
-      a[3],
-      a[4],
-      a[5],
-    );
+    end += 6;
   }
-  function split(poly, axis) {
+  function value(p, axis) {
+    return axis === 0 ? p.x : axis === 1 ? p.z : p.x + p.z;
+  }
+  function split(poly, count, axis, depth) {
     if (axis === 3) {
-      for (let j = 2; j < poly.length; j++) {
+      for (let j = 2; j < count; j++) {
         emit(poly[0]);
         emit(poly[j - 1]);
         emit(poly[j]);
       }
       return;
     }
-    const value = axes[axis];
-    let min = Infinity,
-      max = -Infinity;
-    for (const p of poly) {
-      const s = value(p);
+    let min = Infinity, max = -Infinity;
+    for (let i = 0; i < count; i++) {
+      const s = value(poly[i], axis);
       min = Math.min(min, s);
       max = Math.max(max, s);
     }
     const mid = step * Math.round((min + max) / (step * 2));
     if (mid <= min + 0.0001 || mid >= max - 0.0001) {
-      split(poly, axis + 1);
+      split(poly, count, axis + 1, depth);
       return;
     }
-    const low = [],
-      high = [];
-    let a = poly[poly.length - 1],
-      prev = value(a) - mid;
-    for (const b of poly) {
-      const next = value(b) - mid;
+    const low = partitions[depth] ??= [];
+    const high = partitions[depth + 1] ??= [];
+    let l = 0, h = 0;
+    let a = poly[count - 1], prev = value(a, axis) - mid;
+    for (let i = 0; i < count; i++) {
+      const b = poly[i];
+      const next = value(b, axis) - mid;
       if (prev * next < 0) {
         const t = prev / (prev - next);
-        const p = [
-          a[0] + t * (b[0] - a[0]),
-          0,
-          a[2] + t * (b[2] - a[2]),
-          a[3] + t * (b[3] - a[3]),
-          a[4] + t * (b[4] - a[4]),
-          a[5],
-        ];
-        low.push(p);
-        high.push(p);
+        const p = point(
+          a.x + t * (b.x - a.x),
+          a.z + t * (b.z - a.z),
+          a.s + t * (b.s - a.s),
+          a.t + t * (b.t - a.t),
+          a.kind,
+        );
+        low[l++] = high[h++] = p;
       }
-      if (next <= 0) low.push(b);
-      if (next >= 0) high.push(b);
+      if (next <= 0) low[l++] = b;
+      if (next >= 0) high[h++] = b;
       a = b;
       prev = next;
     }
-    split(low, axis);
-    split(high, axis);
+    split(low, l, axis, depth + 2);
+    split(high, h, axis, depth + 2);
   }
-  // Each six-vertex band is two triangles covering a convex quad.
+  const poly = [];
   for (let i = 0; i < road.length; i += 36) {
-    const poly = [0, 6, 12, 24].map((offset) =>
-      road.subarray(i + offset, i + offset + 6),
-    );
+    used = 0;
+    const a = poly[0] = corner(i);
+    const b = poly[1] = corner(i + 6);
+    const c = poly[2] = corner(i + 12);
+    const d = poly[3] = corner(i + 24);
     // Tight miters can invert an edge, so preserve the original triangulation.
-    const [a, b, c, d] = poly;
-    const side = (p) =>
-      (c[0] - a[0]) * (p[2] - a[2]) - (c[2] - a[2]) * (p[0] - a[0]);
-    if (side(b) * side(d) > 0) {
-      split([a, b, c], 0);
-      split([a, c, d], 0);
-    } else split(poly, 0);
+    const dx = c.x - a.x, dz = c.z - a.z;
+    if ((dx * (b.z - a.z) - dz * (b.x - a.x)) *
+        (dx * (d.z - a.z) - dz * (d.x - a.x)) > 0) {
+      split(poly, 3, 0, 0);
+      poly[1] = c;
+      poly[2] = d;
+      split(poly, 3, 0, 0);
+    } else split(poly, 4, 0, 0);
   }
-  return new Float32Array(output);
+  const vertices = output.slice(0, end);
+  return indexed ? { road: vertices, index: indices.slice(0, corners) } : vertices;
 }
 
 // Same triangle order and Float32 accumulation as computeVertexNormals.
