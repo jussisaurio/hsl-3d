@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 // An entire GPU query per frame. Rotating the treatments
 // forwards and backwards balances changes in the view along the route.
 const scene = process.argv.includes("--scene-cost");
-const survey = process.argv.includes("--survey-cost");
+const reverse = process.argv.includes("--reverse-cost");
+const light = process.argv.includes("--survey-light-cost");
+const survey = light || process.argv.includes("--survey-cost");
 const trees = process.argv.includes("--tree-cost");
 const world = survey || trees || process.argv.includes("--world-cost");
 const branch = process.argv.includes("--branch-pair");
 const localGroves = process.argv.includes("--near-grove-pair");
 const grove = localGroves || branch || process.argv.includes("--grove-pair");
 const raster = process.argv.includes("--raster-cost");
-const variants = survey
+const variants = light ? ["full", "no shadow lookup", "no atmosphere", "no generated surfaces"] : survey
   ? ["full", "photo only", "solid", "no municipal"]
   : raster
   ? ["full", "one pixel", "single sample", "copy", "copy without depth resolve"]
@@ -29,6 +31,18 @@ export function opticsLab(src, id) {
     // vertex attributes, varyings and texture fetches in each treatment.
     const hook = "const mesh = new T.Mesh(geo, mat);";
     assert(src.includes(hook));
+    // Keep material defines and the aerial compile hook in sync. Otherwise
+    // an ablation could silently turn the distant shader back into the
+    // general street shader, contaminating the comparison.
+    if (light) return src.replace(hook, hook + `
+      mesh.userData.costMaterials=[mat,...[
+        fragmentShader.replace("exposureAt(world,n,openSky)", "openSky"),
+        fragmentShader.replace("airlight(eye,c)","c"),
+        fragmentShader.replace("if(placeholder){","if(false){")
+      ].map(fs=>{
+        if(fs===fragmentShader)throw Error("Missing survey shading hook");
+        return new T.ShaderMaterial({uniforms:mat.uniforms,side:mat.side,defines:mat.defines,vertexShader,fragmentShader:fs});
+      })];`);
     return src.replace(hook, hook + `
       mesh.userData.costMaterials = [mat, ...[
         "texture2D(photo,st)",
@@ -102,7 +116,17 @@ $&
         if(${survey}){
           const materials=obj.userData.costMaterials;
           if(!materials)return;
-          if(window.optic===3){
+          if(${light}){
+            const next=materials[window.optic];
+            if(next!==materials[0]){
+              materials[0].onBeforeRender(renderer,scene,camera,obj.geometry,obj);
+              if(next.onBeforeCompile!==materials[0].onBeforeCompile){
+                next.onBeforeCompile=materials[0].onBeforeCompile;
+                next.needsUpdate=true;
+              }
+            }
+            obj.material=next;
+          }else if(window.optic===3){
             omitted.push(obj,obj.layers.mask);
             obj.layers.disableAll();
           }else obj.material=materials[window.optic];
@@ -139,6 +163,7 @@ $&
       const size = ${variants.length};
       const slot = log.length % (2*size);
       window.optic = slot<size ? slot : 2*size-1-slot;
+      ${reverse ? "window.optic=size-1-window.optic;" : ""}
       log.push([now,window.optic]);
 ` + start,
     );

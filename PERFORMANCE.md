@@ -1769,3 +1769,44 @@ and repeated reconstruction eight times per frame, alternating a 0.00072
 projection shift to exercise history. Total frame median / p95 went from
 8.15 / 10.12 to 7.59 / 9.83 ms on the bus and from 6.00 / 8.46 to
 6.01 / 7.58 ms on the overview. This synthetic workload is for timing only.
+
+### Throttled 3D handoff costs
+
+Run `node trackpad-profile.js --stress --deep --monitor --slow --survey-light-cost --handoff lighting`.
+Repeat with `--reverse-cost` to reverse the assignment of treatments to
+frames. Substitute `--world-cost` or `--survey-cost` for the layer and
+municipal comparisons. The handoff group selects nonregional city draws
+above 850 m during region, return, repeat and reenter. It excludes the
+MapLibre context. The experiment is unavailable inside release gates.
+
+Chrome with four reported cores and 4× CPU throttling, mean / p95 GPU ms
+for the whole city frame. The first two comparisons ran separately.
+
+| Handoff | Full | First omission | Second omission | Third omission |
+| --- | ---: | ---: | ---: | ---: |
+| Scene | 2.52 / 5.91 | Trees 2.39 / 6.09 | Local ground and roads 2.34 / 5.98 | Remaining survey draws 1.32 / 2.99 |
+| Municipal | 2.95 / 7.97 | Photos alone 1.48 / 2.92 | Solid 1.41 / 2.64 | Hidden 1.12 / 2.24 |
+
+The lighting diagnostic keeps the base geometry, material defines and
+distance-dependent program choice, changing one fragment operation at a
+time. The shadow variant retains the horizon fallback and skips the sun
+depth lookup. The generated-surface variant bypasses the placeholder
+facade and roof replacement block. The third variant bypasses airlight.
+
+| Handoff mean GPU ms | Full | No sun lookup | No airlight | No generated surfaces |
+| --- | ---: | ---: | ---: | ---: |
+| Forward | 1.296 | 1.337 | 1.441 | 1.507 |
+| Reverse | 3.003 | 2.951 | 2.727 | 2.785 |
+
+Each treatment had 47–49 samples. The large baseline variation and
+reversal of the differences preclude attributing the cost to any one
+effect. These adjacent-frame tests estimate opportunities only.
+
+An alternative classified runs of constant or fitted UVs separately
+from photographed surfaces and specialized the distant program for each.
+Five matched compact frames at the home pose differed on 10 of 15,992,340
+channels, none by more than 20 levels. On timed pans the mean fell from
+2.896 to 2.720 ms in one order but rose from 2.242 to 2.608 in reverse.
+Draw calls increased from 93–94 to 163. Rebatching disjoint ranges within
+a material run still gave handoff p95 of 7.126 vs 6.058 ms on the paired
+trackpad replay. The split implementation was discarded.
