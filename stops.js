@@ -35,7 +35,7 @@ let grid, loaded = 0, index = [],
   ctx;
 let metal, poles, glazing, signs, contacts;
 const palette = new Map();
-const transform = new T.Matrix4();
+
 
 // All nearby stops share five draw calls. Surface 1 is an illuminated strip,
 // 2 a printed sign, 3 a departure board and 4 a glass panel.
@@ -334,13 +334,17 @@ function furniture(row, slot) {
     // Furniture is upright. All the frame pieces share one heading.
     const cos = turn ? Math.cos(turn - a) : c;
     const sin = turn ? Math.sin(turn - a) : -s;
-    transform.set(
-       cos * w, 0, sin * d, ox + x * c - z * s,
-             0, h,       0, ground + y,
-      -sin * w, 0, cos * d, oz + x * s + z * c,
-             0, 0,       0, 1,
-    );
-    mesh.setMatrixAt(n, transform);
+    // InstancedMesh starts with identity matrices. Upright furniture
+    // only changes these eight lanes, even when a slot is reassigned.
+    const m = mesh.instanceMatrix.array, k = n * 16;
+    m[k] = cos * w;
+    m[k + 2] = -sin * w;
+    m[k + 5] = h;
+    m[k + 8] = sin * d;
+    m[k + 10] = cos * d;
+    m[k + 12] = ox + x * c - z * s;
+    m[k + 13] = ground + y;
+    m[k + 14] = oz + x * s + z * c;
     let color = palette.get(hex);
     if (!color) {
       color = new T.Color(hex).convertLinearToSRGB();
@@ -353,7 +357,8 @@ function furniture(row, slot) {
       kind === 4 && turn !== 0 ? -1 : slot,
     );
   }
-  const box = (...args) => piece(metal, ...args);
+  const box = (x, y, z, w, h, d, colour, kind = 0) =>
+    piece(metal, x, y, z, w, h, d, colour, kind);
   const pole = (x, y, z, r, h, colour) =>
     piece(poles, x, y, z, r * 2, h, r * 2, colour);
   const panel = (x, y, z, w, h, kind, rot = Math.PI) =>

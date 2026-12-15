@@ -381,6 +381,17 @@ const shade = new T.ShaderMaterial({
    return 1.-smoothstep(radius*size-blur,radius*size+blur,length(offset-a-ab*t));
  }
  void main(){
+   // Keep the original depth interpolation at ground contact. Outside
+   // the sole capsules and ambient disc, night shading is fully clear.
+   if(!daylight){
+     float reach=.235*size+.057;
+     vec2 lo=min(vec2(-.541),min(soles.xy,soles.zw)-reach);
+     vec2 hi=max(vec2(.541),max(soles.xy,soles.zw)+reach);
+     if(any(lessThan(offset,lo))||any(greaterThan(offset,hi))){
+       gl_FragColor=vec4(0.);
+       return;
+     }
+   }
    vec2 d=vec2(-.72,-.54)*size;
    float ao=.28*(1.-smoothstep(.0,.54,length(offset)));
    float contact=max(weight.x*capsule(soles.xy-.062*forward,soles.xy+.146*forward,.089,.056),

@@ -22,7 +22,8 @@ const daylightPan = desktopPan && process.argv.includes("--day");
 const crownPair = process.argv.includes("--crown-pair");
 const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
-const walkerPair = process.argv.includes("--walker-pair");
+const contactPair = process.argv.includes("--contact-pair");
+const walkerPair = contactPair || process.argv.includes("--walker-pair");
 const branchPair = process.argv.includes("--branch-pair");
 const localGroves = process.argv.includes("--near-grove-pair");
 const grovePair = localGroves || branchPair || process.argv.includes("--grove-pair");
@@ -157,6 +158,21 @@ const plugin = {
     if (trainPair && id.endsWith("/carriage-view.js"))
       return src.replace("used = 0;", `used = 0; if (window.cut==="singleDraws" && ${coachPair ? "g.attributes.motion" : "g.attributes.offsets"}) return;`)
         .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3*mesh.count; renderer.info.update(total");
+    if (contactPair && id.endsWith("/crowd.js")) {
+      const bound = "if(any(lessThan(offset,lo))||any(greaterThan(offset,hi)))";
+      if (!src.includes(bound)) throw Error("Missing contact shadow bounds");
+      return src.replace("float capsule(vec2", "uniform int clipContacts; float capsule(vec2")
+        .replace(bound, "if(clipContacts!=0 && (any(lessThan(offset,lo))||any(greaterThan(offset,hi))))")
+        .replace("gl_FragColor=vec4(0.);", "gl_FragColor=vec4(clipContacts==2 ? 1. : 0.);")
+        .replace("batches = [walker, closeWalker, shadows];", `
+          shade.uniforms.clipContacts = {value:1};
+          shadows.onBeforeRender = () => {
+            const clip = window.cut === "singleDraws" ? 0 : window.cut === "probe" ? 2 : 1;
+            shade.uniforms.clipContacts.value = clip;
+            if (clip === 1 && !daylight.value && window.surfaceCheck) window.uses += shadows.count;
+          };
+          batches = [walker, closeWalker, shadows];`);
+    }
     if (walkerPair && id.endsWith("/crowd.js"))
       return src.replace("batches.push(middleWalker);", `
         const reduced = g.index;
@@ -385,7 +401,10 @@ try {
         "overlay",
         "city",
       ];
-  const views = Object.entries(coachPair ? {
+  const views = Object.entries(contactPair ? {
+    street: "station=night&view=forecourt&light=night",
+    market: "harbor=night&view=market&light=night",
+  } : coachPair ? {
     bus: "ride=bus&view=seat&light=night",
     tram: "ride=tram&view=seat&light=day",
     exterior: "ride=bus&view=side&light=day",
@@ -493,7 +512,8 @@ try {
       for (const row of draws.slice(0,20)) console.log(...row);
     }
     if (surfacePair) {
-      const result = await page.evaluate(async ([tilePair,sunPair]) => {
+      const result = await page.evaluate(async ([tilePair,sunPair,contactPair]) => {
+        let marked = 0;
         window.sunStep=0;
         let changed = 0, control = 0, bright = 0, frames = 0, saved = 0, large = 0, channels = 0;
         const buffers = [];
@@ -515,6 +535,14 @@ try {
           render("singleDraws", 0);
           const before = render("singleDraws", 1);
           const after = tilePair ? cached : render("full", 2);
+          // Positive control: illuminate skipped fragments to prove the
+          // tested early return is reached on visible pavement.
+          if (contactPair) {
+            render("probe", 3);
+            window.cut = "full";
+            for (let i=0; i<buffers[2].length; i+=4)
+              if (buffers[2][i] !== buffers[3][i]) marked++;
+          }
           saved += before - after;
           channels += buffers[0].length;
           for (let i=0; i<buffers[0].length; i++) {
@@ -527,8 +555,8 @@ try {
         };
         for (let i=0; i<(sunPair?9:5); i++) await new Promise(requestAnimationFrame);
         window.surfaceCheck = null;
-        return {changed, control, bright, frames, saved, large, channels};
-      }, [tilePair,sunPair]);
+        return {changed, control, bright, frames, saved, large, channels, marked};
+      }, [tilePair,sunPair,contactPair]);
       if (tilePair && (!await page.evaluate(() => window.checkedTiles > 0) || result.saved !== 0))
         throw Error("Missing tile refresh or changed geometry");
       if (localGroves) {
@@ -544,8 +572,14 @@ try {
         } else if (!uses || (sunPair && uses < 6)) throw Error("Insufficient specialized draws");
         console.log(sunPair ? "Scrolled shadows" : "Distant draws", uses);
       }
+      if (contactPair) {
+        const instances = await page.evaluate(() => window.uses);
+        console.log("Night contact shadows", instances);
+        if (!instances || result.saved || !result.marked || result.changed)
+          throw Error("Contact shadow comparison failed");
+      }
       if (borderPair && result.saved !== 0) throw Error("Guard band changed geometry");
-      if (result.control || (atlasPair || borderPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!borderPair && !tilePair && !atlasPair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
+      if (result.control || (atlasPair || borderPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!contactPair && !borderPair && !tilePair && !atlasPair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
       if (borderPair || (compactSun && sunRange === 900) || process.argv.includes("--short")) {
         await page.close();

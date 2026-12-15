@@ -2416,3 +2416,27 @@ reclaimed 257.41 → 223.48 MB in 113 → 102 minor collections over roughly
 1200 frames. Neither had a major collection. There was one frame gap
 in both production traces. These measurements support lower transient
 allocation. They do not establish faster frame times or phone power savings.
+
+### Night contact shading and first boarding
+
+The first interleaved build missed the Bus 611 first-street limit once,
+and a paired night profile flagged GPU p95 on buses 611 and 69. Clipping
+the physical shadow quad changed one channel by more than 20 levels on
+the station comparison. Keep the full quad and depth interpolation.
+Pixels beyond both foot capsules and the ambient disc can instead return
+transparent black early at night. Daylight still evaluates the full
+directional silhouette.
+
+Run `node perf-lab.js --contact-pair --short`. The two night scenes
+matched across 38,957,960 channels each, including a duplicate reference
+draw. Marking the early return white changed 1,766,793 red samples over
+five forecourt frames and 353,500 at the market. This checks coverage,
+not the cost of the GPU branch.
+
+Idle warmup now prioritizes instanced geometries alongside InstancedMesh.
+Stop boxes avoid rest arrays and only write the eight matrix entries that
+can vary for upright furniture. On `node ride-profile.js --passes --bus`
+the first stop phase was 1.8/1.8/2.0 ms before and 1.8/1.6/1.4 after.
+In `node release-profile.js night --compare` against 8a3e787 the full
+Bus 611 boarding street phase was 4.8/6.1/6.8 ms versus 6.7/6.5 ms live.
+One of the three Bus 611 runs had a 33.3 ms gap. The comparison passed.

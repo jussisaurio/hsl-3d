@@ -381,9 +381,10 @@ function primeStreetMaterials() {
   }
   // Shared traffic and pedestrian batches can appear on any ride. Visit
   // these before walking the large, location-specific terrain subtree.
-  for (const child of scene.children) if (child.isInstancedMesh) enqueue(child);
+  const instanced = o => o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry;
+  for (const child of scene.children) if (instanced(child)) enqueue(child);
   scene.traverse(object => {
-    if (object.parent !== scene || !object.isInstancedMesh) enqueue(object);
+    if (object.parent !== scene || !instanced(object)) enqueue(object);
   });
   const target = cityCompileTarget(renderer, quality);
   function next(deadline) {
