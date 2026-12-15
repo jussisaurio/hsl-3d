@@ -2720,3 +2720,23 @@ The packaged replay measures successful local GET bodies at the preview
 server so service worker replies cannot count twice. Remote responses use
 browser Content-Length when present. Headers and partial transfers are
 excluded. Standalone replay retains its original browser accounting.
+
+### Idle cost of packaged scenes
+
+Unpack a known Pages deployment in a separate directory and run
+`node idle-compare.js /path/to/deployment` after building dist-pages.
+On Apple Silicon, `sh gpu-profile.sh --idle /path/to/deployment`
+also captures system-wide GPU counters. One Chrome process opens fresh
+contexts in ABBA BAAB order. Each visit waits eight seconds after
+station attachment before measuring 8.5 seconds of replay at 12 FPS.
+The renderer thread counter includes tasks outside the frame monitor.
+Only complete GPU bins within each measurement window count.
+
+For 89ff23e and f02f0a3, the first four visits per build measured
+median renderer thread time of 64.59 and 62.95 ms/s, and frame GPU time
+of 35.93 and 49.66 ms/s. A separate metered set of four visits per build
+measured 65.22 and 62.08 ms/s of thread time, 43.03 and 42.50 ms/s of
+frame GPU time, and 0.72 and 0.71 W of system-wide GPU power. The lowest
+two states accounted for 50.25% and 54.59% of active GPU time respectively.
+The initial GPU difference did not reproduce. These short desktop replay
+samples cannot establish a battery improvement or phone thermal behavior.

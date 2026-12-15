@@ -17,6 +17,9 @@ if [ "${1:-}" = "--compare" ]; then
   shift
   if [ "$#" -gt 0 ]; then shift; fi
   HSL_GPU_TRACE_DIR="$dir" node release-profile.js "$profile" --compare --energy "$@"
+elif [ "${1:-}" = "--idle" ]; then
+  shift
+  HSL_GPU_TRACE_DIR="$dir" node idle-compare.js "$@"
 elif [ "${1:-}" = "--rides" ]; then
   shift
   HSL_GPU_TRACE_DIR="$dir" node ride-profile.js "$@"
