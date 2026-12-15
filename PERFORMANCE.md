@@ -1386,3 +1386,18 @@ none above 20 levels. An experimental 1024² scrolling pass exceeded
 that limit on two channels. The final compact comparison
 (`node perf-lab.js --sun-pair --compact --short`) confirmed zero scrolling
 updates and zero changed channels out of 28,786,212.
+
+### Night boarding trace
+
+Run `node ride-profile.js --bus --trace` to repeat Bus 611 followed by
+Tram H in three fresh pages. The release gate still requires all ride
+types and disallows tracing. For each of the first 500 ms after boarding,
+the trace reports renderer main-thread task count and tasks longer than
+16 ms with up to six nested events. Durations overlap.
+
+The 21fe922 release attempt stopped on a 113.8 ms Bus 611 submission
+interval at night. The nearby long-frame entry had no script attribution.
+Six independent traced repeats on this build recorded longest bus
+intervals of 20.7, 20.4, 20.0, 20.4, 20.1 and 21.8 ms with no late frames.
+The final three also captured Chrome's qualified RunTask event names.
+The original cause remains unresolved.

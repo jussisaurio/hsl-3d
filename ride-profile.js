@@ -144,9 +144,10 @@ try {
   assert(!trace || !(gate || inspect || passes), "Run tracing separately");
   const train = process.argv.includes("--train");
   const tram = process.argv.includes("--tram");
-  assert(!(train && tram), "Select one repeated ride");
-  assert(!(train || tram) || !gate, "The release gate requires all ride types");
-  for (const seed of train ? [0.95, 0.95, 0.95] : tram ? [0.48, 0.48, 0.48] : [0, 0.48, 0.95]) {
+  const bus = process.argv.includes("--bus");
+  assert(Number(train) + Number(tram) + Number(bus) <= 1, "Select one repeated ride");
+  assert(!(train || tram || bus) || !gate, "The release gate requires all ride types");
+  for (const seed of bus ? [0, 0, 0] : train ? [0.95, 0.95, 0.95] : tram ? [0.48, 0.48, 0.48] : [0, 0.48, 0.95]) {
     const page = await browser.newPage({
       viewport: { width: 1512, height: 945 },
       deviceScaleFactor: 2,
@@ -415,6 +416,18 @@ try {
         const events = traces[i];
         const key = events.find((e) => e.name === "ride-key");
         assert(key, "Missing keydown trace");
+        // A submission gap can occur between callbacks. Include browser
+        // tasks in the trace even when the frame handler itself was short.
+        const tasks = events.filter(e => e.tid === key.tid && e.pid === key.pid &&
+          /RunTask$/.test(e.name) && e.ts >= key.ts && e.ts < key.ts + 500000 && e.dur);
+        assert(tasks.length, "Missing renderer main-thread task events");
+        const stalls = tasks.filter(e => e.dur > 16000).map(task => {
+          const nested = events.filter(e => e.pid === key.pid && e.tid === key.tid &&
+            e.ts >= task.ts && e.ts < task.ts + task.dur && e.dur && e !== task);
+          const longest = nested.sort((a,b) => b.dur-a.dur).slice(0,6);
+          return [(task.ts-key.ts)/1000,task.dur/1000,...longest.map(e => [e.name,e.dur/1000])];
+        });
+        console.log("Boarding main-thread tasks", tasks.length, JSON.stringify(stalls));
         const calls = events.filter(
           (e) =>
             e.name === "FunctionCall" &&
@@ -441,7 +454,7 @@ try {
           gpuWaitInLongestMs: waits.reduce((s, e) => s + e.dur, 0) / 1000,
         });
       }
-      if (train || tram || gaps.some((g) => g > 25) || longest > 25) {
+      if (train || tram || bus || gaps.some((g) => g > 25) || longest > 25) {
         const timings = active.flatMap((r, j) =>
           j < 5 ||
           r[1] > 25 ||
