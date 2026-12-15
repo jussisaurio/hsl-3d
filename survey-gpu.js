@@ -1,6 +1,6 @@
 import { surveyClusterIndices as indicesPerCluster } from "./survey-view.js";
 
-import { chunk, planSurvey } from "./survey-ranges.js";
+import { chunk, fitSurvey, planSurvey } from "./survey-ranges.js";
 
 // Device-local, stable-order culling for the indexed municipal survey.
 // Each independent workgroup emits one bounded draw. No frame readback,
@@ -30,6 +30,12 @@ fn inside(b:Box)->bool {
 fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32) {
   let range=ranges[g.x];
   let limit=range.y&65535u;
+  // Uniform across the workgroup. Clear retired slots on every dispatch
+  // so an old bundle cannot draw an evicted range.
+  if(limit==0u){
+    if(lane==0u){draws[g.x]=Draw(0u,0u,0u,0,0u);}
+    return;
+  }
   let head=range.y>>16u;
   let cluster=range.x+lane;
   let stride=${indicesPerCluster}u;
@@ -158,18 +164,33 @@ export async function surveyGPU(device) {
         size: sourceBytes + scratchBytes,
         usage: B.INDEX | B.COPY_DST | B.COPY_SRC | B.STORAGE,
       });
-      let plan;
-      // Called only on residency changes. A different number of commands
-      // per sheet requires recording a new bundle, never a new index upload.
-      function replace(hidden) {
-        const next = planSurvey(spans, hidden);
-        const count = next.words.length / 2;
-        if (count > capacity) throw Error("Survey range budget exceeded");
+      let plan,
+        rangeBytes = 0;
+      // Preserve slot addresses until a sheet grows. Publish the changed
+      // window in one queue write, including any holes left by eviction.
+      function replace(hidden, layout = plan) {
+        const next = fitSurvey(planSurvey(spans, hidden), layout, capacity);
         const reencode =
           !plan || next.sheets.some((s, i) => s.end !== plan.sheets[i].end);
-        if (count) device.queue.writeBuffer(ranges, 0, next.words);
+        const old = plan?.words;
+        const words = next.words;
+        let first = 0,
+          end = words.length;
+        if (old) {
+          while (first < end && old[first] === words[first]) first++;
+          while (end > first && old[end - 1] === words[end - 1]) end--;
+        }
+        rangeBytes = (end - first) * 4;
+        if (rangeBytes)
+          device.queue.writeBuffer(
+            ranges,
+            first * 4,
+            words,
+            first,
+            end - first,
+          );
         plan = next;
-        groups = count;
+        groups = words.length / 2;
         return reencode;
       }
       function refit(page, { boxes, indices }) {
@@ -207,6 +228,9 @@ export async function surveyGPU(device) {
       return {
         refit,
         replace,
+        get rangeBytes() {
+          return rangeBytes;
+        },
         get plan() {
           return plan;
         },

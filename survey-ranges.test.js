@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { planSurvey, chunk } from "./survey-ranges.js";
+import {
+  planSurvey,
+  chunk,
+  surveyReservation,
+  fitSurvey,
+} from "./survey-ranges.js";
 import { surveyClusterIndices as stride } from "./survey-view.js";
 import { readSheet } from "./survey-sheet.js";
 import { unpackBlock } from "./municipal.worker.js";
 const city = async (name) => readFile("public/city/" + name);
+let windows = 0,
+  combinations = 0;
 let checks = 0,
   total = 0,
   pages = 0,
@@ -74,6 +81,32 @@ for (const [key, { parts }] of Object.entries(
     );
     pages++;
   }
+  // Every completion order visits only subsets of the pending queue.
+  // Check all such subsets in overlapping windows across the whole city.
+  for (let j = 0; j < manifest.length; j++) {
+    const queue = manifest.slice(j, j + 5);
+    function subset(mask) {
+      const hidden = cuts();
+      for (const [k, page] of queue.entries()) {
+        if (!(mask & (1 << k))) continue;
+        for (const [id, start, count] of page.ranges)
+          hidden[id].push([start, start + count]);
+      }
+      for (const ranges of hidden) ranges.sort((a, b) => a[0] - b[0]);
+      return hidden;
+    }
+    const layout = surveyReservation(spans, subset(-1));
+    for (let mask = 0; mask < 1 << queue.length; mask++) {
+      const fitted = fitSurvey(
+        planSurvey(spans, subset(mask)),
+        layout,
+        base + 32,
+      );
+      assert.deepEqual(fitted.sheets, layout.sheets);
+      combinations++;
+    }
+    windows++;
+  }
   for (const ranges of all) ranges.sort((a, b) => a[0] - b[0]);
   assert.equal(planSurvey(spans, all).words.length, 0);
   verify(
@@ -108,4 +141,44 @@ for (const ranges of [
 ])
   assert.throws(() => planSurvey(test, [ranges]));
 assert(pages > 300 && total > 480000);
-console.log({ pages, total, checks, maxExtra });
+
+const pair = [...test, { length: chunk * 3, box: 1000 }];
+const holes = [
+  [0, 3],
+  [3, 9],
+  [stride, chunk - 3],
+  [chunk + 3, chunk + 6],
+  [chunk * 2, chunk * 2 + 9],
+];
+const reservation = surveyReservation(pair, [holes]);
+let peak = 0;
+for (let mask = 0; mask < 1 << holes.length; mask++) {
+  const exact = planSurvey(pair, [holes.filter((_, i) => mask & (1 << i))]);
+  const fitted = fitSurvey(exact, reservation, 32);
+  assert.deepEqual(fitted.sheets, reservation.sheets);
+  peak = Math.max(peak, exact.sheets[0].end);
+  for (const [i, { first, end }] of exact.sheets.entries()) {
+    const slot = fitted.sheets[i];
+    const stop = slot.first + end - first;
+    assert.deepEqual(
+      fitted.words.slice(slot.first * 2, stop * 2),
+      exact.words.slice(first * 2, end * 2),
+    );
+    assert(!fitted.words.slice(stop * 2, slot.end * 2).some(Boolean));
+  }
+}
+assert.equal(peak, reservation.sheets[0].end);
+// Unexpected arrivals need space on a different sheet. Spare slots
+// must yield to real draws, even with no free capacity left.
+const miss = planSurvey(pair, [
+  [],
+  [
+    [3, 6],
+    [9, 12],
+  ],
+]);
+assert.equal(fitSurvey(miss, reservation, miss.words.length / 2), miss);
+assert.throws(() => fitSurvey(miss, reservation, miss.words.length / 2 - 1));
+
+assert.equal(windows, pages);
+console.log({ pages, total, checks, maxExtra, windows, combinations });

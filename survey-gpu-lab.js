@@ -3,6 +3,7 @@ import { municipal } from "./municipal.worker.js";
 import { preparePage } from "./detail-mesh.js";
 import { faceNormals } from "./survey-normals.js";
 import { indexSurvey } from "./survey-index.js";
+import { surveyReservation } from "./survey-ranges.js";
 import { surveyGPU } from "./survey-gpu.js";
 import {
   clipSurvey,
@@ -351,6 +352,11 @@ export async function check() {
               n = ids[j];
             const base = (gpu.plan.words[index * 2] - offset) * stride;
             const packed = gpu.plan.words[index * 2 + 1];
+            if (!packed) {
+              if (ids.subarray(j, j + 5).some(Boolean))
+                throw Error("Stale draw in spare command slot");
+              continue;
+            }
             const begin = base + (packed >>> 16),
               end = base + (packed & 65535);
             const compact = ids[j + 2] >= gpu.sourceBytes / 4;
@@ -491,6 +497,12 @@ export async function check() {
     "17-74617-37938",
     "17-74616-37938",
   ];
+  const pending = pages.map(() => []);
+  for (const key of schedule)
+    for (const [i, s, n] of manifest.find((p) => p.key === key).ranges)
+      pending[station + i].push([s, s + n]);
+  for (const ranges of pending) ranges.sort((a, b) => a[0] - b[0]);
+  const reservation = surveyReservation(gpu.spans, pending);
   let uploads = 0,
     rewrites = 0,
     changedViews = 0,
@@ -560,7 +572,7 @@ export async function check() {
       rebuilds++;
     }
     record("all");
-    uploads += gpu.plan.words.byteLength;
+    uploads += gpu.rangeBytes;
     for (const i of cuts.keys()) {
       if (page.ranges.some(([id]) => station + id === i))
         rewrites += pages[i].part.indices.byteLength;
@@ -597,7 +609,7 @@ export async function check() {
     if (gpu.replace(cuts)) record("gpu");
     record("all");
     const reference = await frame("all", true);
-    if (!gpu.plan.words.length && reference.image.some(Boolean))
+    if (ranges.length === gpu.spans.length && reference.image.some(Boolean))
       throw Error("Nonempty blank reference");
     for (const mode of ["interval", "gpu"]) {
       const actual = await frame(mode, true);
@@ -605,6 +617,15 @@ export async function check() {
         throw Error("Stale or misaligned clipped command");
     }
   }
+  if (gpu.replace([], null)) record("gpu");
+  if (gpu.replace([], reservation)) {
+    record("gpu");
+    rebuilds++;
+  }
+  uploads += gpu.rangeBytes;
+  const predicted = await frame("gpu", true);
+  if (base.some((pixel, j) => pixel !== predicted.image[j]))
+    throw Error("Prediction hid live geometry");
   for (const key of [...schedule, ...schedule]) {
     await toggle(key);
     const ref = await frame("all", true);
@@ -633,8 +654,8 @@ export async function check() {
   if (
     details.size ||
     changedViews !== schedule.length * 2 - 1 ||
-    uploads >= rewrites / 100 ||
-    !rebuilds
+    uploads >= 11720 ||
+    rebuilds !== 1
   )
     throw Error("Invalid detail sweep");
   const restored = await frame("gpu", true);
@@ -651,6 +672,39 @@ export async function check() {
     rewrites,
     "bundle changes",
     rebuilds,
+  );
+  const slots = gpu.plan.words.length / 2;
+  const padded = bundles.gpu;
+  const retained = gpu.plan;
+  if (gpu.replace([], null)) record("gpu");
+  const dense = bundles.gpu;
+  const minimum = gpu.plan.words.length / 2;
+  // With no replacements resident, compare the cost of retaining slots
+  // against the tightly packed bundle at the same camera.
+  const timings = [[], []];
+  for (let i = 0; i < 36; i++) {
+    for (const pad of i % 2 ? [true, false] : [false, true]) {
+      if (pad) {
+        gpu.replace([], reservation);
+        if (
+          gpu.plan.words.length !== retained.words.length ||
+          retained.words.some((w, j) => gpu.plan.words[j] !== w)
+        )
+          throw Error("Lost slot layout");
+      } else gpu.replace([], null);
+      bundles.gpu = pad ? padded : dense;
+      const sample = await frame("gpu", i === 0);
+      if (i === 0 && base.some((pixel, j) => pixel !== sample.image[j]))
+        throw Error("Bundle replay mismatch");
+      if (i >= 6) timings[+pad].push(sample.time);
+    }
+  }
+  console.log(
+    "Dense / retained slots",
+    minimum,
+    slots,
+    "GPU ms",
+    ...timings.map((a) => a.sort((x, y) => x - y)[15]),
   );
   if (failures.length) throw Error(failures[0]);
   gpu.destroy();

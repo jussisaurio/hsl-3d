@@ -1614,3 +1614,35 @@ reference and zero on both immutable paths. The trace excludes initial
 geometry and the replacement pages themselves. The tradeoff is additional
 draw ranges on visible sheets, especially without multi-draw. This byte
 saving alone does not establish a frame-rate improvement.
+
+### Reserving WebGPU draws while requests are in flight
+
+The WebGPU lab now sizes each sheet's indirect command list from the
+pending page ranges before any response arrives. For each possible hole,
+a small dynamic program finds the largest draw count up to that hole
+over every possible preceding hole. This bounds every completion order,
+including cancellations. A prediction only reserves space. Only resident
+meshes can hide base triangles. Unused slots write zeroed indirect draws.
+Unexpected arrivals can grow a sheet or reclaim unused capacity by
+repacking the batch. Oversized real requests still fail before publication.
+
+Run `npm run test:survey-gpu`. Across 305 sliding manifest windows of up
+to five requests, all 7,716 subsets fit without changing sheet boundaries.
+A separate miss case forces the batch to surrender its reserved slots.
+On the same ten station transitions as above, the results were
+
+| Base command policy | Bundle changes | Range bytes written |
+| --- | ---: | ---: |
+| Original tightly packed | 9 | 11,720 |
+| Retain slots and write only the changed window | 4 | 5,656 |
+| Also reserve the five pending requests | 1 | 2,824 |
+
+The last row includes the initial reservation. The five request identities
+are supplied by the test. This measures the benefit of knowing the queue,
+not the accuracy of route prediction. Every transition matched direct
+rendering. After eviction, 151 retained versus 142 packed commands both
+measured 0.049152 ms median GPU time at the station in three Apple Metal 3
+runs at the available timestamp resolution. On the street view, GPU
+selection took 0.082–0.090 ms versus 0.074 ms with CPU selection, while
+encoding took 2–3 versus 27–38 microseconds. These are survey-only
+measurements. The public renderer continues to use WebGL.
