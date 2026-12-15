@@ -1271,3 +1271,52 @@ No channel differed by more than 20 levels. A separate attempt at daytime
 motion reconstruction with five Catmull-Rom taps on the single-sample
 compact path failed first-reuse image checks at 3.71 and 3.15 RGB levels
 in landscape and portrait. Compact daylight motion stays native.
+
+## GPU performance states and estimated energy
+
+After `npm run build`, run `sh gpu-profile.sh` on Apple Silicon. Add
+`--slow` for the throttled replay. Use `sh gpu-profile.sh --sustained`
+for the five-minute bus ride, optionally with `--portrait` or the
+`PROFILE_SECONDS` environment variable. The script prints a temporary
+directory for each run. These diagnostics are separate from release checks.
+
+The C helper uses the private macOS IOReport interface. It needs the
+GPUPH OFF/P1…Pn layout and a GPU Energy channel in nJ. It refuses to run
+when either is unavailable. No administrator access is required on the
+reference host. These estimates include the compositor and unrelated GPU
+work. They cannot establish per-tab watts or actual MHz. The helper is
+never loaded by the site.
+
+Each sample covers about 250 ms. Divide total nanojoules by total
+sampled milliseconds and 1,000,000 to get estimated mean watts.
+`busyPct` measures residency outside OFF. `activePct` gives the share
+of that residency at P1, P2, etc. The analysis drops samples straddling
+the reported interval's boundaries and uses only matching timed city
+draws. Host counters include regional rendering where the city timer
+has no data. Run `node gpu-residency.test.js` to check boundaries,
+duration weighting and missing measurements.
+
+Three desktop replays on the same build with draw tracing enabled gave
+the following results across the 13 gestures.
+
+| Run | Timed frames | Mean calls | Mean kTri | GPU median / p95 ms | Estimated GPU W | Outside OFF | P1 share |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 942 | 94 | 492 | 3.576 / 7.121 | 0.868 | 42.8% | 47.3% |
+| 2 | 922 | 95 | 496 | 3.799 / 5.676 | 0.512 | 29.6% | 25.1% |
+| 3 | 926 | 94 | 493 | 3.381 / 6.764 | 0.737 | 34.3% | 36.7% |
+
+Street draws averaged 98 calls and 324k triangles in all three runs.
+GPU medians were 4.520, 3.313 and 5.525 ms. Runs 1 and 3 both spent
+100% of active time in P1. Power state alone therefore does not explain
+the variance. The opening pan peaked at 10.387 ms p95 in run 3, with
+605k triangles per frame and 83% of active residency at P1 or P2. Use
+matched within-run comparisons for proposed changes. Separate replays
+cannot reliably isolate small shader savings.
+
+A 32-second bus 67 smoke test recorded nominal thermal pressure. In
+two consecutive five-second intervals at width 1766, GPU timer totals
+fell from 347 to 179 ms/s while estimated whole-GPU power rose from
+1.068 to 3.353 W and P15 residency rose from 0% to 73% of active time.
+Frame rates were 60.0 and 59.8 FPS. The latter interval included one
+33.4 ms gap. This short check validates the time alignment and illustrates
+why reduced GPU time alone cannot establish an energy saving.

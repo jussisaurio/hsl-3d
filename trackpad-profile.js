@@ -319,7 +319,8 @@ try {
     );
   }
   const device = stopLoad();
-  const { rows, uploads, longTasks } = await page.evaluate(() => ({
+  const { rows, uploads, longTasks, timeOrigin } = await page.evaluate(() => ({
+    timeOrigin: performance.timeOrigin,
     rows: window.records,
     uploads: window.uploads,
     longTasks: window.longTasks,
@@ -564,7 +565,7 @@ try {
     "/tmp/trackpad-" +
       (flags.find((s) => !s.startsWith("--")) || "run") +
       ".json",
-    JSON.stringify({ rows, uploads, longTasks, assets: [...assets], errors, stages, heapStart, heapEnd }),
+    JSON.stringify({ rows, uploads, longTasks, timeOrigin, assets: [...assets], errors, stages, heapStart, heapEnd }),
   );
   assert.deepEqual(errors, []);
   if (flags.includes("--gate") || flags.includes("--temporal")) {

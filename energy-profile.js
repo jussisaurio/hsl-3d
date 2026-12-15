@@ -12,7 +12,7 @@ import { batteryWatts, gpuLoad } from "./energy-sample.js";
 const seconds = Number(process.env.PROFILE_SECONDS || 300);
 assert(seconds >= 12 && seconds <= 7000);
 const portrait = process.argv.includes("--portrait");
-const path = await mkdtemp(join(tmpdir(), "hsl-energy-"));
+const path = process.env.HSL_GPU_TRACE_DIR || await mkdtemp(join(tmpdir(), "hsl-energy-"));
 console.log("Recording in", path);
 const samples = [];
 const query = promisify(execFile);
