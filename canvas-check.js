@@ -5,7 +5,12 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 
+// This fixture imports Three directly as well as through the renderer.
+// Serve the same ESM files for both paths without waiting for the app's
+// shared dependency optimizer during an isolated canvas check.
 const server = await createServer({
+  configFile: false,
+  optimizeDeps: { noDiscovery: true, include: [] },
   server: { host: "127.0.0.1", port: 4193, hmr: false },
 });
 await server.listen();
@@ -41,7 +46,18 @@ try {
       );
     }
     await page.goto(server.resolvedUrls.local[0] + "sample.html");
-    const result = await page.evaluate(async (compact) => {
+    const pending = new Set();
+    page.on("request", r => pending.add(r.url()));
+    page.on("requestfinished", r => pending.delete(r.url()));
+    page.on("requestfailed", r => pending.delete(r.url()));
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(
+        "Canvas initialization timed out. Pending requests " + JSON.stringify([...pending]) +
+        " Browser errors " + JSON.stringify(errors),
+      )), 30000);
+    });
+    const firstDraw = page.evaluate(async (compact) => {
       Object.defineProperty(navigator, "hardwareConcurrency", {
         value: compact ? 4 : 8,
       });
@@ -89,6 +105,7 @@ try {
         error: gl.getError(),
       };
     }, compact);
+    const result = await Promise.race([firstDraw, timeout]).finally(() => clearTimeout(timer));
     console.log(compact ? "compact" : "desktop", result);
     assert.deepEqual(errors, []);
     assert.equal(result.error, 0);
