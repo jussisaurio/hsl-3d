@@ -29,7 +29,7 @@ try {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(220);
     if (width >= 700) {
-      for (const id of ["#mode-pan", "#mode-look"]) await page.click(id, {trial:true, timeout:2500});
+      for (const id of ["#mode-pan", "#mode-walk", "#mode-fly"]) await page.click(id, {trial:true, timeout:2500});
     }
     const covered = await page.evaluate(() => {
       const buttons = [
@@ -90,7 +90,7 @@ try {
   const selected = id => page.locator("#mode-"+id).getAttribute("aria-pressed");
   const turned = await bearing();
   assert.notEqual(turned, initial, "Horizontal scroll must rotate while holding W");
-  assert.equal(await selected("look"), "true");
+  assert.equal(await selected("fly"), "true");
   const radians = async () => parseFloat((await bearing()).split("(")[1]);
   const before = await radians();
   for (const sign of [1,-1]) {
@@ -109,14 +109,14 @@ try {
   await page.mouse.wheel(48, 0);
   await page.waitForTimeout(250);
   assert.equal(await bearing(), turned, "Pan must preserve heading");
-  await page.click("#mode-look");
-  assert.equal(await selected("look"), "true");
+  await page.click("#mode-fly");
+  assert.equal(await selected("fly"), "true");
   await page.click("#mode-pan");
   assert.equal(await selected("pan"), "true");
   await page.click("#north");
   await page.waitForTimeout(300);
   await page.keyboard.press("l");
-  assert.equal(await selected("look"), "true");
+  assert.equal(await selected("fly"), "true");
   await page.mouse.move(640, 400);
   await page.mouse.down();
   await page.mouse.move(720, 410, { steps: 8 });

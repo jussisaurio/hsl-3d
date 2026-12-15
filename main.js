@@ -41,6 +41,8 @@ import {
   groundOffset,
   trackpadZoom,
   travelKeys,
+  translateGround,
+  walkLanding,
   travelHint,
   wheelInput,
   twoFingerMotion,
@@ -428,6 +430,7 @@ function pitch(distance = dist) {
   return el + (Math.PI / 2 - 0.000001 - el) * t * t * (3 - 2 * t);
 }
 function focus(v) {
+  steer(false);
   if (v.mode === "metro") {
     targetDist = 720;
     el = 1.5707;
@@ -473,6 +476,7 @@ function tourState(enabled) {
 }
 tourState(startTour);
 tour.onclick = () => {
+  steer(false);
   if (flight !== null) {
     paused = flight;
     tourState(false);
@@ -707,6 +711,7 @@ for (let [i, m] of ["", ...modes].entries()) {
 }
 setFilter("");
 $("#region").onclick = () => {
+  steer(false);
   subject = null;
   choose(null);
   yaw = 0;
@@ -716,18 +721,21 @@ $("#region").onclick = () => {
   targetDist = dist = 30000;
 };
 $("#home").onclick = () => {
+  steer(false);
   home();
   setFilter("");
 };
 function rotate(direction) {
   const turn = direction * Math.PI / 12;
   if (chasing) look(-turn, 0);
+  else if (steering) turnCamera(turn, 0);
   else yaw += turn;
 }
 $("#left").onclick = () => rotate(-1);
 $("#right").onclick = () => rotate(1);
-$("#north").onclick = () => chasing ? centreRide() : (yaw = 0);
+$("#north").onclick = () => chasing ? centreRide() : steering ? turnCamera(-yaw, 0) : (yaw = 0);
 $("#tilt").onclick = () => {
+  steer(false);
   if (chasing) { setChase(false); follow = false; }
   if (regional) {
     targetDist = 1800;
@@ -750,6 +758,7 @@ $("#follow").onclick = () => {
   }
 };
 function zoom(f) {
+  if (walking) { walkZoom = clamp(walkZoom * f, .45, 1.3); return; }
   if (chasing) { rideZoom = clamp(rideZoom * f, 0.45, 1.25); return; }
   zoomWork(performance.now());
   targetDist = clamp(targetDist * f, 5.5, 32000);
@@ -759,34 +768,84 @@ $("#minus").onclick = () => zoom(1.43);
 const mac = /Mac/.test(navigator.platform);
 let classify = wheelInput(mac);
 const travel = travelKeys();
-let steering = false;
-function steer(enabled) {
-  if (steering === enabled) return;
+let steering = false, walking = false, walkPitch = 0, walkZoom = 1;
+const destination = {x:0, z:0};
+const foot = {x:0, y:0, z:0};
+function steer(enabled, onFoot = false) {
+  if (steering === enabled && walking === onFoot) return;
+  if (!enabled) travel.clear();
+  if (onFoot) {
+    interruptTour();
+    choose(null);
+    subject = null;
+    aimHeight = 0;
+    walkPitch = 0;
+    walkZoom = 1;
+    // Land at the map centre from above, or at the existing eye nearby.
+    if (dist < 50) {
+      x = camera.position.x;
+      z = camera.position.z;
+    }
+    dist = targetDist = 5.5;
+    lastTiles = -Infinity;
+  } else if (walking) {
+    // Keep the eye fixed when returning to the map from street level.
+    dist = targetDist = 5.5;
+    el = Math.asin(1.7 / dist);
+    x -= Math.sin(yaw) * dist * Math.cos(el);
+    z -= Math.cos(yaw) * dist * Math.cos(el);
+    if (enabled) {
+      // Rise vertically. Putting the focus ahead by exactly the camera's
+      // horizontal reach avoids sliding backwards during the ascent.
+      el = .76;
+      dist = targetDist = 180;
+      x = camera.position.x - Math.sin(yaw) * dist * Math.cos(el);
+      z = camera.position.z - Math.cos(yaw) * dist * Math.cos(el);
+    }
+    view = {angle:el, lift:0};
+  }
+  walking = onFoot;
+  freeEye = false;
   steering = enabled;
   // A mode switch takes effect even during trackpad momentum.
   classify = wheelInput(mac);
   $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
-  $("#mode-look").setAttribute("aria-pressed", String(enabled));
+  $("#mode-fly").setAttribute("aria-pressed", String(enabled && !walking));
+  $("#mode-walk").setAttribute("aria-pressed", String(walking));
   $("#steer").hidden = !enabled;
 }
 $("#mode-pan").onclick = $("#steer").onclick = () => steer(false);
-$("#mode-look").onclick = () => steer(true);
-function turn(dx, dy) {
+$("#mode-fly").onclick = () => steer(true);
+$("#mode-walk").onclick = () => steer(true, true);
+function turnCamera(dx, dy) {
   follow = false;
+  if (walking) {
+    yaw += dx;
+    walkPitch = clamp(walkPitch - dy, -1.45, 1.45);
+    return;
+  }
   const reach = dist * Math.cos(pitch());
   const old = yaw;
   yaw += dx;
   el = orbitPitch(el, dy);
-  // Pivot around the eye at street level. Transition to orbit overhead.
-  const blend = clamp((120 - dist) / 70, 0, 1);
+  // Fly rotates around the eye, even above the rooftops.
   const next = dist * Math.cos(pitch());
-  x += blend * (reach * Math.sin(old) - next * Math.sin(yaw));
-  z += blend * (reach * Math.cos(old) - next * Math.cos(yaw));
+  x += reach * Math.sin(old) - next * Math.sin(yaw);
+  z += reach * Math.cos(old) - next * Math.cos(yaw);
 }
 function moveGround(dx, dy) {
   follow = false;
-  x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
-  z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
+  destination.x = x;
+  destination.z = z;
+  translateGround(destination, yaw, dx, dy);
+  if (walking) {
+    foot.x = x;
+    foot.y = freeCameraGround(x,z) + 1.7;
+    foot.z = z;
+  }
+  const safe = walking && slideEye(foot, destination.x, destination.z, roofAt, entranceFloor);
+  x = safe ? safe.x : destination.x;
+  z = safe ? safe.z : destination.z;
 }
 let lastPan = -Infinity, pinchStart;
 function pan(dx, dy) {
@@ -797,6 +856,7 @@ function pan(dx, dy) {
   moveGround(dx * k, dy * k);
 }
 function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
+  if (walking) { zoom(factor); yaw += rotation; return; }
   if (chasing) {
     zoom(factor);
     look(rotation + (endX - px) * .004, (endY - py) * .004);
@@ -853,7 +913,7 @@ canvas.addEventListener(
       return;
     }
     magnify.flush();
-    if (mode === "look") turn(dx * .008, -dy * .003);
+    if (mode === "look" || (steering && mode === "orbit")) turnCamera(dx * .008, -dy * .003);
     else if (mode === "orbit") {
       yaw += dx * 0.004;
       el = orbitPitch(el, -dy * 0.003);
@@ -951,11 +1011,11 @@ canvas.onpointermove = (e) => {
     moved += 10;
   } else if (chasing) {
     look(dx * .005, dy * .005);
-  } else if (e.pointerType!=="touch" && (e.buttons === 2 || e.shiftKey)) {
+  } else if (!steering && e.pointerType!=="touch" && (e.buttons === 2 || e.shiftKey)) {
     yaw -= dx * 0.006;
     el = orbitPitch(el, dy * 0.005);
   } else {
-    if (steering) turn(-dx * .005, dy * .005);
+    if (steering) turnCamera(-dx * .005, dy * .005);
     else pan(-dx, -dy);
   }
   pointers.set(e.pointerId, e);
@@ -994,7 +1054,7 @@ $("#help").onclick = () => {
     : (mac
         ? `Two-finger scroll to ${drag}. Pinch to zoom. Twist to rotate where supported. Option-scroll to turn or tilt. `
         : `Drag to ${drag}. Scroll or pinch to zoom. `) +
-      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Moving selects Look. Swipe sideways with two fingers or drag to turn 360°. Swipe up or down to tilt. Esc returns to Pan. L switches modes. `) +
+      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Choose Walk for street level or Fly for an aerial view. Swipe sideways or drag to turn 360°. Swipe vertically to tilt. Pinch to zoom. Esc returns to Pan. L toggles free look. `) +
       "Arrows or Shift-drag turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
   popup(controls +
     (chasing ? "Use the compass to centre or Unlock to explore freely. " :
@@ -1095,6 +1155,7 @@ function stationViews() {
   ];
 }
 function goToPlace(a, b, d, angle, elevation, aim) {
+  steer(false);
   freeEye = false;
   setFilter("");
   x = a;
@@ -1258,7 +1319,7 @@ window.onkeydown = (e) => {
   if (!chasing && !trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
     if (travel.press(e)) {
-      if (!e.repeat) steer(true);
+      if (!e.repeat && !steering) steer(true);
       interruptTour();
       e.preventDefault();
       return;
@@ -1279,6 +1340,7 @@ window.onkeydown = (e) => {
     if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       const turn = e.key === "ArrowUp" ? .08 : -.08;
       if (chasing) look(0, turn);
+      else if (steering) turnCamera(0, -turn);
       else el = orbitPitch(el, turn);
     }
   }
@@ -1669,10 +1731,11 @@ function frame(now) {
   const onRoof = onTrain && !driverRide;
   const onDeck = alongside && v?.mode === "ferry";
   const seated = (seatRide || (onTrain && driverRide)) && v && models.ready(v.mode) && dist < 105;
-  const fov = (onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45) * rideZoom;
-  if (camera.fov !== fov) {
+  const fov = walking ? 68 * walkZoom : (onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45) * rideZoom;
+  const near = walking ? .12 : seated || onRoof ? 0.169 : 1;
+  if (camera.fov !== fov || camera.near !== near) {
     camera.fov = fov;
-    camera.near = seated || onRoof ? 0.169 : 1;
+    camera.near = near;
     camera.updateProjectionMatrix();
   }
   const shift =
@@ -1685,7 +1748,7 @@ function frame(now) {
   // Slide the eye and its focus together. Only continuous free navigation
   // has a previous position. Flights, tracking and destination cuts retain
   // their own sightline and clearance rules.
-  const free = !follow && !chasing && flight === null && dist < 600;
+  const free = !walking && !follow && !chasing && flight === null && dist < 600;
   if (freeEye && free && dist * Math.sin(el) < 70) {
     const reach = dist * Math.cos(el);
     const ex = x + reach * Math.sin(yaw), ez = z + reach * Math.cos(yaw);
@@ -1700,6 +1763,16 @@ function frame(now) {
   // A search result animates distance for many frames. Avoid sliding its
   // destination sideways while the approach travels past other buildings.
   freeEye = free && (freeEye || Math.abs(targetDist - dist) < 0.01);
+  if (walking) {
+    const landing = walkLanding(x, z, roofAt, freeCameraGround);
+    if (landing === false) {
+      steer(true);
+      popup("No open ground nearby. Try Walk over a street or square.");
+    } else if (landing) {
+      x = landing.x;
+      z = landing.z;
+    }
+  }
   const surface = regional ? 0 : heightAt(x, z);
   const cab = onTrain ? roofView(v, dimensions(v.mode)[0], heightAt, w < h, seated ? (seatRide?"seat":"window") : trainRide==="side"?"side":"roof") : onDeck
     ? deckView(v, waveTime.value, surface)
@@ -1708,7 +1781,7 @@ function frame(now) {
       : null;
   if (cab) yaw = cab.yaw;
   view =
-    onTrain || onDeck || seated
+    walking ? {angle: -walkPitch, range: dist, lift: 0} : onTrain || onDeck || seated
       ? { angle: cab.pitch, range: cab.distance, lift: 0 }
       : clearView(
           x,
@@ -1751,7 +1824,10 @@ function frame(now) {
             v.mode === "bus" ? 0.34 : 0.65,
           )
         : 0;
-  if (cab) camera.lookAt(x + cab.aim.x, surface + cab.aim.y, z + cab.aim.z);
+  if (walking) {
+    camera.position.set(x, freeCameraGround(x,z) + 1.7, z);
+    camera.rotation.set(walkPitch, yaw, 0, "YXZ");
+  } else if (cab) camera.lookAt(x + cab.aim.x, surface + cab.aim.y, z + cab.aim.z);
   else
     camera.lookAt(
       x + Math.sin(heading) * offset,

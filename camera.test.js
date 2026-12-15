@@ -215,3 +215,19 @@ travel.step(10, 100, () => assert.fail("opposite keys"));
 travel.clear();
 travel.press({code: "KeyW", repeat:true});
 assert(!travel.active);
+
+const { translateGround, walkLanding } = await import("./camera.js");
+for(let i=-16;i<=16;i++) {
+  camera.rotation.set(.13,i*Math.PI/8,0,"YXZ");
+  const heading = camera.getWorldDirection(new Vector3());
+  heading.y=0;
+  heading.normalize();
+  const point={x:0,z:0};
+  translateGround(point,i*Math.PI/8,0,-1);
+  assert(Math.hypot(point.x-heading.x, point.z-heading.z)<1e-8);
+}
+const block = (x,z)=>Math.abs(x)<4 && Math.abs(z)<4 ? 25 : -Infinity;
+const landing = walkLanding(0,0,block,()=>0);
+assert(landing && Math.hypot(landing.x,landing.z)===6);
+assert.equal(walkLanding(landing.x,landing.z,block,()=>0),null);
+assert.equal(walkLanding(0,0,()=>20,()=>0),false);

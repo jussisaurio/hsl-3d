@@ -8,16 +8,14 @@ const server = await createServer({
       name: "street-audit",
       enforce: "pre",
       transform(src, id) {
-        if (id.endsWith("/crowd.js"))
-          return src.replace(
-            "walker.count = far;",
-            "window.people = visible; walker.count = far;",
-          );
-        if (id.endsWith("/main.js"))
-          return src.replace(
-            "monitor?.finish(regional, dist);",
-            "window.sample(camera.position, view.lift, cars, vehicles, pins); monitor?.finish(regional, dist);",
-          );
+        if (id.endsWith("/main.js")) {
+          const hook = "monitor?.finish(regional, dist, x, z);";
+          assert(src.includes(hook), "Missing camera audit hook");
+          const actors = "const pedestrians = updateCrowd(";
+          assert(src.includes(actors), "Missing pedestrian audit hook");
+          return src.replace(actors, "const pedestrians = window.people = updateCrowd(")
+            .replace(hook, "window.sample(camera.position, view.lift, cars, vehicles, pins); $&");
+        }
       },
     },
   ],
@@ -62,7 +60,7 @@ try {
       const box = document.querySelector("#north").getBoundingClientRect();
       if (!box.width || box.right > innerWidth || box.bottom > innerHeight)
         s.hidden++;
-      if (!people.length || !cars) return;
+      if (!cars || !people.length) return;
       s.walkers = Math.max(s.walkers, people.length);
       s.cars = Math.max(s.cars, cars.length);
       const overlap = (v, dx, dz, half, width, key) => {
@@ -132,6 +130,7 @@ try {
     await shot("-end");
     const stats = await page.evaluate(() => window.stats);
     console.log(view, JSON.stringify(stats));
+    assert(stats.frames > 0, "Missing street samples");
     if (!stats.frames || stats.hidden || stats.maxJump > 3 || stats.overlaps)
       faults.push(view);
   }

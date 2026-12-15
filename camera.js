@@ -337,3 +337,28 @@ export function travelKeys() {
     },
   };
 }
+
+// Use the same yaw convention as Three's YXZ camera. Positive local Z
+// is backwards. Pan and keyboard travel must share the same ground axes.
+export function translateGround(point, yaw, right, back) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  point.x += right*c + back*s;
+  point.z += -right*s + back*c;
+}
+
+// Search outwards from the requested landing if a roof is under the
+// pointer. A newly streamed building can also cover a previous landing.
+export function walkLanding(x, z, roof, ground) {
+  function clear(a, b) {
+    return roofFloor(a, b, roof) <= ground(a,b) + 1.7;
+  }
+  if (clear(x, z)) return null;
+  for (let r = 2; r <= 96; r += 2) {
+    for (let i = 0; i < 32; i++) {
+      const a = x + r*Math.sin(i*Math.PI/16);
+      const b = z + r*Math.cos(i*Math.PI/16);
+      if (clear(a,b)) return {x:a, z:b};
+    }
+  }
+  return false;
+}
