@@ -68,3 +68,33 @@ for (const compact of [true, false]) {
   assert(limiter.ready(2, limiter.rate(2, false, 1400)));
   assert.equal(limiter.rate(1400, false, 1400), compact ? 10 : 12);
 }
+
+// A cold 30 Hz browser should keep native quality. A warm start can
+// discover the same limit from skipped idle draws. A 60 Hz renderer
+// missing alternate refreshes must still scale down.
+for (const compact of [false, true]) {
+  const opening = Array.from({ length: 10 }, (_, i) => i * 1000 / 30);
+  function exercise(meter, ms, idle = false) {
+    let quality;
+    for (let i = 0; i < 120; i++) {
+      meterTime += ms;
+      const now = meterTime;
+      meter.tick(now, idle && i % 3 !== 0);
+      quality = meter.sample(now, idle);
+    }
+    return quality;
+  }
+  let meterTime = 300;
+  const cold = pacing(compact, opening);
+  assert.equal(exercise(cold, 1000 / 30), cold.ceiling);
+  assert.equal(exercise(cold, 1000 / 15), 0.55);
+  const warm = pacing(compact);
+  exercise(warm, 1000 / 30, true);
+  assert.equal(exercise(warm, 1000 / 30), warm.ceiling);
+  exercise(warm, 1000 / 60);
+  assert.equal(exercise(warm, 1000 / 30), 0.55);
+  const normal = pacing(compact, opening.map(t => t / 2));
+  assert.equal(exercise(normal, 1000 / 30), 0.55);
+  const slow = pacing(compact, opening.slice(0, 5));
+  assert.equal(exercise(slow, 1000 / 30), 0.55);
+}

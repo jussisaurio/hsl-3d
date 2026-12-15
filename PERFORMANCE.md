@@ -471,3 +471,20 @@ The trip comparison used the packed representation before removing the worker's 
 `node station.test.js` checks the expanded colour and UV digest against the original fixture and caps transferred geometry at 6,550,000 bytes. After a Pages build, `node color-check.js --station` draws the entrance and west tracks in daylight and at night. It first verifies that hiding the station changes pixels, then compares the packed shader against expanded Float32 attributes at the same instant. All four views matched across 778,800 channels each. Both checks run in the mobile release suite.
 
 The separate 30 Hz drag probe remains intermittent. At 10 Mbps, two runs moved on 130/207 and 129/206 frames, below the 80% floor. On the second run, all 129 delivered moves changed the next label, with 7.5 ms p95 after delivery but 103.4 ms p95 including delivery. The driver waited a median 65.9 ms for each input acknowledgement. At 4 Mbps, 291/295 frames moved and acknowledgements took 33.3 ms median. A blank 2D canvas delivered 203 moves over 206 frames twice. Delaying hidden map and shader warmup through slow drag reversals produced one failure and one pass, so that experiment was removed. Similar variability preceded the geometry change. The probe now prints acknowledgement latency and sample counts before station arrival. The cause of the cadence shift remains open.
+
+## Rendering quality under a browser refresh cap
+
+On a host delivering one callback every 33.3 ms even on a blank tab, the old controller counted every active callback as late. During a loading drag in the compact viewport, the 3D canvas dropped from 480 to 386 to 343 pixels wide while the browser stayed at 30 Hz. The trace also recorded a fall from 15 to 8 touch samples per 15 frames before the first resize. This leaves the cause of the intermittent input delay unresolved.
+
+The page now observes up to twelve animation timestamps during download. The controller also samples intervals after skipped idle draws. Six regular 32–35 ms intervals without a city draw establish a 30 Hz cap. A faster tick clears that classification. Under a confirmed cap, intervals over 42 ms still count as missed frames. The existing 25 ms threshold remains in place for an unconfirmed cap, including a renderer missing every other refresh. The requested active rate stays at 60. A warm load with too few observations can still adapt downward until the app has enough idle samples.
+
+Run `node pacing.test.js` for cold, warm, recovery, overload and high refresh simulations. On an independently confirmed 30 Hz Chrome host, add `--pan-trace` to `node mobile-profile.js --pan-30` to see canvas width, input delivery and label timing every 15 frames. The 30 Hz probe checks the 480-pixel compact width throughout the drag. The 60 Hz release thresholds are unchanged.
+
+| Compact Chrome, 4× CPU slowdown | Width in pixels | Moving frames | Event to label p95 |
+| --- | --- | ---: | ---: |
+| 10 Mbps before | 480 → 343 | 129/207 | 104.0 ms |
+| 10 Mbps after | 480 | 201/205 | 68.4 ms |
+| 10 Mbps repeat | 480 | 202/205 | 67.7 ms |
+| 4 Mbps after | 480 | 292/295 | 67.5 ms |
+
+The new controller avoided both resolution changes and kept nearly twice as many pixels at the end of the drag. This preserves detail at a higher shading cost. The observed touch improvement also occurred intermittently on the old build, so the comparison does not establish a latency fix.

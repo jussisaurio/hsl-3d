@@ -158,6 +158,16 @@
         </div>
       </footer>
     </main>
+    <script>
+      // Sample browser cadence while the app downloads, before any city draws.
+      window.__hslTicks = [];
+      requestAnimationFrame(function tick(now) {
+        const times = window.__hslTicks;
+        if (!times || document.hidden) return;
+        times.push(now);
+        if (times.length < 12) requestAnimationFrame(tick);
+      });
+    </script>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

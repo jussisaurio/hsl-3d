@@ -23,11 +23,12 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
       gl.bufferData = upload;
     };
     const canvas = document.querySelector("#overlay");
+    const city = document.querySelector("#city");
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, ...args) {
       if (this.canvas === canvas && text === "KAARTINKAUPUNKI") {
         const now = performance.now();
-        panFrames.push([now, x]);
+        panFrames.push([now, x, city.width]);
         if (oldest !== undefined) {
           const previous = panFrames.at(-2);
           const moved = previous && Math.abs(x - previous[1]) > 0.01;
@@ -115,6 +116,24 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
   const allocations = uploads.filter(
     ([time]) => time >= station && time <= frames[swap]?.[0],
   );
+  if (process.argv.includes("--pan-trace")) {
+    // Use page timestamps throughout. Inspect changes in event delivery
+    // and resolution separately from the time spent drawing the map.
+    const windows = [];
+    for (let i = 0; i < frames.length; i += 15) {
+      const group = frames.slice(i, i + 15);
+      const events = samples.filter(([t]) => t >= group[0][0] && t <= group.at(-1)[0]);
+      windows.push({
+        start: Math.round(group[0][0]),
+        width: group.at(-1)[2],
+        frames: group.length,
+        moves: events.length,
+        dispatch: summary(events.map(r => r[3]))[0],
+        draw: summary(events.map(r => r[2] - r[3]))[0],
+      });
+    }
+    console.table(windows);
+  }
   const stats = {
     swapMs: Math.round(gaps[swap - 1] * 10) / 10,
     swapBuffers: allocations.length,
@@ -122,6 +141,8 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
     sent,
     ack: summary(acks),
     frames: frames.length,
+    minWidth: Math.min(...frames.map(row => row[2])),
+    maxWidth: Math.max(...frames.map(row => row[2])),
     movedFrames: samples.filter(row => row[4]).length,
     samples: samples.length,
     station,
@@ -150,6 +171,7 @@ export async function loadingPan(page, cdp, duration = 6800, capped30 = false) {
     // Separate diagnostic for a genuinely capped host. Never selected by
     // the release command or inferred from the app's measured throughput.
     assert(stats.gap[0] > 31 && stats.gap[0] < 35, "Expected 30 Hz display");
+    assert(stats.minWidth === 480 && stats.maxWidth === 480, "Unexpected compact resolution change");
     assert(frames.length >= duration * 0.029, "Missing 30 Hz frames");
     assert(stats.movedFrames > 0.8 * frames.length, "Too few moving frames at 30 Hz");
     assert(stats.swapMs < 50 && stats.gap[1] < 42 && stats.gap[3] < 70, "30 Hz frame stall");

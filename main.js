@@ -288,7 +288,8 @@ const canvas = $("#overlay"),
   ctx = canvas.getContext("2d");
 const compact = compactDevice();
 const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
-const budget = pacing(compact);
+const budget = pacing(compact, window.__hslTicks);
+delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
 for (const name of ["pointerdown", "wheel", "keydown", "gesturechange", "click", "resize", "visibilitychange"])
@@ -1430,10 +1431,12 @@ function frame(now) {
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
+    budget.tick(now, !document.hidden);
     if (!document.hidden && !regional) bindTile(renderer, camera, true);
     requestAnimationFrame(frame);
     return;
   }
+  budget.tick(now, false);
   monitor?.begin(now, targetRate, rideFrame);
   magnify.step(now - viewTime);
   // Hold the opening shot while the central tile is constructed. Never
