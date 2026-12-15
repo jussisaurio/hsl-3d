@@ -14,18 +14,24 @@ uniform bool valid;
 varying vec2 uvScreen;
 void main(){
   vec2 p=uvScreen;
-  vec2 f=fract(p*size-.5);
-  vec2 sharpened=p+.38*f*(1.-f)*(2.*f-1.)/size;
-  vec3 c=texture2D(currentImage,sharpened).rgb;
+  // Five bilinear taps. Weight the outer neighbours along each axis
+  // by the sample phase so we sharpen less on aligned texels. Keep the
+  // glow offsets diagonal to match the native composition pass.
+  vec2 pixel=p*size-.5;
+  vec2 f=fract(pixel), origin=floor(pixel)+.5;
+  vec2 phase=f*(1.-f);
+  vec2 l=.5*phase*(1.-f),r=.5*phase*f;
+  vec2 center=p+.45*phase*(2.*f-1.)/size;
+  vec3 c=texture2D(currentImage,center).rgb;
+  vec3 a=texture2D(currentImage,vec2((origin.x-1.)/size.x,center.y)).rgb;
+  vec3 b=texture2D(currentImage,vec2((origin.x+2.)/size.x,center.y)).rgb;
+  vec3 d=texture2D(currentImage,vec2(center.x,(origin.y-1.)/size.y)).rgb;
+  vec3 e=texture2D(currentImage,vec2(center.x,(origin.y+2.)/size.y)).rgb;
   vec2 dx=vec2(1.35)/size,dy=vec2(dx.x,-dx.y);
-  vec3 a=texture2D(currentImage,p+dx).rgb;
-  vec3 b=texture2D(currentImage,p-dx).rgb;
-  vec3 d=texture2D(currentImage,p+dy).rgb;
-  vec3 e=texture2D(currentImage,p-dy).rgb;
   vec3 lo=min(c,min(min(a,b),min(d,e)));
   vec3 hi=max(c,max(max(a,b),max(d,e)));
-  vec3 mean=(a+b+d+e)*.25;
-  vec3 color=c+clamp(.21*(c-mean),-.04,.04);
+  vec3 detail=(c-a)*l.x+(c-b)*r.x+(c-d)*l.y+(c-e)*r.y;
+  vec3 color=c+clamp(detail+.19*(c-(a+b+d+e)*.25),-.075,.075);
   if(valid){
     ivec2 cell=clamp(ivec2(p*size),ivec2(0),ivec2(size)-1);
     float depth=texelFetch(currentDepth,cell,0).r;
@@ -46,10 +52,12 @@ void main(){
         // shading point. A pair of bilinear estimates otherwise softens
         // narrow details such as overhead wires with every frame.
         vec2 oldPhase=fract(q*size-.5);
-        vec2 benefit=f*(1.-f)-oldPhase*(1.-oldPhase);
-        float reliability=smoothstep(.01,.21,benefit.x+benefit.y);
-        float keep=.68*reliability*moving*(1.-smoothstep(.041,.092,err))*(1.-smoothstep(.016,.09,change));
-        color+=keep*(bounded-c);
+        vec2 benefit=phase-oldPhase*(1.-oldPhase);
+        float reliability=smoothstep(-.05,.17,benefit.x+benefit.y);
+        float keep=.80*reliability*moving*(1.-smoothstep(.041,.092,err))*(1.-smoothstep(.035,.18,change));
+        // Preserve some local contrast even when history wins. Never
+        // sharpen the historical sample or write it back to history.
+        color+=keep*(bounded-mix(c,color,.45));
       }
     }
   }

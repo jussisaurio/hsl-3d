@@ -2535,3 +2535,42 @@ same. All 27,641,274 base and 46,172,914 detail output bytes matched.
 A trial linking corners by dictionary position to replace the base vertex
 hash took 45.75–46.25 ms against 42.75–43.5 ms, so the hash stays.
 These timings exclude decompression, network, bitmaps, IPC and rendering.
+
+### Phase-weighted temporal reconstruction
+
+The optional desktop `?temporal` filter now uses its five current-image
+samples along the two pixel axes. The two outer weights on each axis
+depend on the subpixel position. The result retains some local contrast
+when a closer history sample contributes. The history target, depth
+rejection, camera cut rules and diagonal bloom taps stay unchanged.
+
+Run `node temporal-check.js --pair --pan` with cdc1c8e available. The
+test moves the projection horizontally in every view. It runs the old
+and new fragment shaders on the same reduced scene and previous image,
+before capturing history, and scores both against the same native draw.
+An edge is a sampled native RGB channel differing by over 32 levels
+from its left or lower neighbour. Large errors count channel differences
+over 32 relative to native. The paired test rejects increases over 1%
+in whole-image or edge MAE and over 2% in the large error fraction.
+The existing frame-change and moving-edge checks still apply.
+
+One hardware Chrome run, previous → new, in 8-bit channel levels except
+for the large error percentage. All four views reused history for all
+14 image frames including warmup.
+
+| View | Mean absolute error | Edge error | Frame delta error | Large errors |
+| --- | ---: | ---: | ---: | ---: |
+| Station | 3.187 → 3.108 | 14.09 → 13.79 | 3.94 → 3.74 | 0.451% → 0.425% |
+| Bus seat | 1.937 → 1.882 | 13.42 → 12.95 | 2.23 → 2.13 | 0.329% → 0.286% |
+| Night tram | 2.406 → 2.353 | 13.02 → 12.51 | 2.87 → 2.74 | 0.284% → 0.258% |
+| Overview | 3.075 → 2.958 | 15.72 → 14.48 | 4.41 → 4.13 | 0.726% → 0.654% |
+
+An image-only pass (`--images`) starts at another point in the pan.
+It also improved edge error in all four views, while station frame delta
+error rose from 1.415 to 1.433. In the timed pass, 144 GPU samples per
+variant per view gave full-frame medians of 5.27 → 3.91, 5.02 → 5.13,
+4.48 → 4.74 and 4.26 → 4.07 ms respectively. The p95s were 8.84 → 9.25,
+6.54 → 6.52, 8.41 → 7.15 and 5.70 → 6.35 ms. The evidence supports a
+quality improvement. There is no consistent GPU saving against the
+previous filter. Use `npm run test:temporal` for the separate native
+timing and spatial-only image comparison.
