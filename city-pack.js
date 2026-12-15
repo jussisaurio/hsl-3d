@@ -1,3 +1,4 @@
+import { packPhotos, orthoPages } from "./ortho-pack.js";
 import { regionalPack } from "./regional-pack.js";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -15,6 +16,18 @@ export function cityPack() {
     // Replace only the built copies. The source meshes stay available for
     // offline survey tools and tests, and static hosts need no configuration.
     async generateBundle() {
+      const photos = join(root, "..", "ortho");
+      for (const name of (await readdir(photos)).sort()) {
+        if (!/^\d+-\d+\.webp$/.test(name)) continue;
+        for (const [id, source] of await packPhotos(
+          await readFile(join(photos, name)),
+        ))
+          this.emitFile({
+            type: "asset",
+            fileName: "ortho/pages/" + name.slice(0, -5) + "-" + id + ".webp",
+            source,
+          });
+      }
       const vector = join(root, "..", "vector");
       for (const name of await readdir(vector, { recursive: true })) {
         if (!name.endsWith(".pbf")) continue;
@@ -28,6 +41,22 @@ export function cityPack() {
       }
     },
     configureServer(server) {
+      server.middlewares.use("/ortho/pages/", async (req, res, next) => {
+        const match = req.url.match(/^\/(\d+-\d+)-(\d+)\.webp$/);
+        if (!match || +match[2] > 15) return next();
+        try {
+          const image = await readFile(
+            join(root, "..", "ortho", match[1] + ".webp"),
+          );
+          for await (const [, page] of orthoPages(image, +match[2])) {
+            res.setHeader("Content-Type", "image/webp");
+            res.setHeader("Content-Length", page.length);
+            res.end(page);
+          }
+        } catch {
+          next();
+        }
+      });
       server.middlewares.use("/city/", async (req, res, next) => {
         const name = req.url.slice(1).split("?")[0];
         if (req.method !== "GET" || !pattern.test(name)) return next();

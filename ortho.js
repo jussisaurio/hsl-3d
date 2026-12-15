@@ -8,10 +8,38 @@ import * as T from "three";
 const clear = new T.DataTexture(new Uint8Array(4), 1, 1);
 clear.needsUpdate = true;
 export const orthoSlot = () => ({ value: clear });
-export const orthoGLSL = `
+export function orthoUniforms() {
+  return {
+    aerial: orthoSlot(),
+    resident: { value: 0 },
+    pageTable: { value: new Float32Array(16) },
+    patches: { value: null },
+  };
+}
+export const groundGLSL = `
 uniform sampler2D aerial;
+uniform highp sampler2DArray patches;
+uniform mat4 pageTable;
+uniform int resident;
+vec4 groundImage(vec2 uv,vec2 dx,vec2 dy){
+ // Table rows use the same flipped Y as the base image.
+ if(resident!=0){
+   vec2 p=clamp(uv*4.,0.,3.99999);
+   ivec2 cell=ivec2(p);
+   float layer=pageTable[cell.y][cell.x];
+   if(layer>0.){
+     const float k=64./66.;
+     return textureGrad(patches,vec3((fract(p)-.5)*k+.5,layer-1.),dx*(4.*k),dy*(4.*k));
+   }
+ }
+ return textureGrad(aerial,uv,dx,dy);
+}
+`;
+export const orthoGLSL =
+  groundGLSL +
+  `
 vec3 survey(vec3 base,vec2 coord,float weight){
- vec4 image=texture2D(aerial,coord);
+ vec4 image=groundImage(coord,dFdx(coord),dFdy(coord));
  float m=image.a*weight;
  vec3 photo=image.rgb;
  float lum=dot(photo,vec3(.27,.62,.11));
@@ -34,10 +62,11 @@ function dispose(tex) {
   tex.dispose();
 }
 export function disposeOrtho(s) {
+  s.patchUpdate?.();
   s.orthoFetch?.abort();
   dispose(s.ground.material.uniforms.aerial.value);
 }
-// Only the tile containing the camera target gets full source resolution.
+// Maintain a low mip across every tile while the camera window streams.
 // Request smaller images first so the ground can render during decoding.
 export function updateOrtho(s, x, z, distance, renderer) {
   if (
@@ -58,23 +87,32 @@ export function updateOrtho(s, x, z, distance, renderer) {
       Math.abs((s.y + 0.5) * 1216 - z),
     ) - 608;
   const current = s.photoSize || 0;
-  let width = radius > 1750 ? 512 : 1024;
+  const width = radius > 1750 ? 512 : 1024;
   if (
-    distance < (current > 1024 ? 790 : 610) &&
-    gap < (current > 1024 ? 135 : 55)
+    current &&
+    renderer &&
+    gap < 190 &&
+    distance < (s.patchUpdate ? 790 : 610)
   ) {
-    width = !s.compact && gap < 0 ? 4096 : 2048;
-    if (Math.abs(gap) < 20 && current === 4096) width = 4096;
+    if (!s.patchUpdate) {
+      if (!s.loadingPatches) {
+        s.loadingPatches = true;
+        import("./ortho-stream.js")
+          .then((m) => (s.patchUpdate = m.stream(s, renderer)))
+          .catch(() => (s.loadingPatches = false));
+      }
+    } else s.patchUpdate(x, z);
+  } else if (s.patchUpdate && !(gap < 340 && retainZoom())) {
+    s.patchUpdate();
+    s.patchUpdate = null;
+    s.loadingPatches = false;
   }
-  if (s.compact) width = Math.min(width, 2048);
-  if (!current) width = Math.min(width, 1024);
-  if (current > width && distance >= 610 && gap < 340 && retainZoom()) return;
   if (current === width || (width < 1024 && current === 1024 && radius < 1900))
     return;
   const ctl = (s.orthoFetch = new AbortController());
-  const high = width > 1024;
+
   pending++;
-  fetch("/ortho/" + (high ? "" : "low/") + s.key + ".webp", {
+  fetch("/ortho/low/" + s.key + ".webp", {
     signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(14000)]),
   })
     .then((r) => {
@@ -85,10 +123,7 @@ export function updateOrtho(s, x, z, distance, renderer) {
       decodeMap(b, {
         imageOrientation: "flipY",
         premultiplyAlpha: "none",
-        resizeWidth: Math.min(
-          width,
-          Math.abs(s.x + 0.5) + Math.abs(s.y + 0.5) === 1 ? 4096 : 3072,
-        ),
+        resizeWidth: width,
         resizeQuality: "high",
       }),
     )
@@ -101,14 +136,6 @@ export function updateOrtho(s, x, z, distance, renderer) {
       const texture = new T.Texture(image);
       texture.anisotropy = 4;
       texture.needsUpdate = true;
-      if (renderer && image.width >= 2048) {
-        try {
-          await uploadOrtho(renderer, texture, ctl.signal);
-        } catch (error) {
-          dispose(texture);
-          throw error;
-        }
-      }
       dispose(slot.value);
       slot.value = texture;
       s.photoSize = width;

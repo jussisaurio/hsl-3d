@@ -212,7 +212,7 @@ export function compileCity(renderer, object, camera, quality, scene) {
   const previous = renderer.getRenderTarget();
   try {
     if (target) renderer.setRenderTarget(target);
-    renderer.compileAsync(object, camera, scene).catch(() => {});
+    return renderer.compileAsync(object, camera, scene).catch(() => {});
   } finally {
     if (target) {
       renderer.setRenderTarget(previous);

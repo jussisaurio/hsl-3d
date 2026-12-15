@@ -1,5 +1,5 @@
 import { clipSurvey } from "./survey-view.js";
-import { stagePhoto } from "./ortho.js";
+import { groundGLSL, stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {streetPhoto} from "./street-photo.js";
 import {westOfficesGLSL} from "./west-hall.js";
@@ -34,7 +34,8 @@ void main(){
 }`;
 const fragmentShader = `
 uniform float roofLimit;
-uniform sampler2D photo,horizon,facades,aerial,copperRoof,grain;
+uniform sampler2D photo,horizon,facades,copperRoof,grain;
+${groundGLSL}
 uniform vec2 origin;
 uniform bool daylight;
 varying vec3 world,faceNormal;
@@ -95,7 +96,7 @@ void main(){
    vec3 roofing=mix(vec3(.37,.39,.395),vec3(.32,.425,.416),seed*.25);
    vec2 uv=(world.xz-origin)/1216.;
    vec4 ortho=vec4(0.);
-   if(n.y>.15)ortho=textureGrad(aerial,vec2(uv.x,1.-uv.y),gx*vec2(1.,-1.)/1216.,gy*vec2(1.,-1.)/1216.);
+   if(n.y>.15)ortho=groundImage(vec2(uv.x,1.-uv.y),gx*vec2(1.,-1.)/1216.,gy*vec2(1.,-1.)/1216.);
    roofing=mix(roofing,ortho.rgb*1.08+.03,ortho.a*.92*smoothstep(.15,.55,n.y));
    albedo=mix(roofing,facade,vertical);
    luma=dot(albedo,vec3(.26,.65,.09));
@@ -335,6 +336,9 @@ export function mountMunicipal(entry, parts, map, atlas) {
           copperRoof: { value: entry.copper ?? null },
           facades: { value: atlas },
           aerial: entry.ground.material.uniforms.aerial,
+          patches: entry.ground.material.uniforms.patches,
+          pageTable: entry.ground.material.uniforms.pageTable,
+          resident: entry.ground.material.uniforms.resident,
           horizon: { value: map },
           origin: { value: new T.Vector2(entry.x * 1216, entry.y * 1216) },
         },

@@ -1,3 +1,4 @@
+import {packPhotos} from "./ortho-pack.js";
 import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
@@ -38,6 +39,11 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   let bytes = await readFile(name);
   input += bytes.length;
   if (path.startsWith("/props/") || path === "/replay.json") continue;
+  if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) {
+    for(const [id,page] of await packPhotos(bytes))
+      add("/ortho/pages/"+entry.name.slice(0,-5)+"-"+id+".webp",page);
+    continue;
+  }
   const vector = path.startsWith("/vector/") && ext === ".pbf";
   if (vector) bytes = regionalPack(bytes);
   const tile = path.match(/^\/tiles\/(\d+-\d+)\.pbf$/);
@@ -101,7 +107,9 @@ for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
   add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
 const detailFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isDetail(path)));
 add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
-const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path)));
+const ground = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith("/ortho/pages/")));
+add("/ground.pack",gzipSync(JSON.stringify(ground),{level:9}));
+const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path]));
 const table = "export default " + JSON.stringify(startup) + ";";
 console.log("Startup asset table", Object.keys(startup).length, gzipSync(table).length, "gzip bytes, deferred", Object.keys(detailFiles).length, generated.get(files[detailIndex]).length);
 const index = "assets/data-" + hash(table) + ".js";

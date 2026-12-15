@@ -8,6 +8,14 @@ The WebP alpha channel tells the renderer how much photographic detail to retain
 
 Run `node bake-ortho.js /tmp/hsl-ortho` after installing the project's dependencies. The script caches source JPEGs in the supplied directory. To regenerate only the central station tile use `node bake-ortho.js /tmp/hsl-ortho 9327-4742`. The client reads prebuilt WebP files and needs no WMS credentials.
 
+## Ground texture streaming
+
+Each build splits the 23 WebP images into 368 pages, each covering 304 metres square. Each page includes a gutter of 12 or 16 source pixels for filtering. The Pages build hashes each encoded file and loads the page directory separately. The original full-resolution sheets remain available locally for offline tools.
+
+The renderer keeps the base image visible underneath a moving 2 × 2 window. A 4 × 4 page table per tile selects the layer in a single shared texture array. It uses four 1056-pixel layers on desktop or four 528-pixel layers on compact devices, including gutters. A slot keeps the same layer when an adjacent page changes. Hysteresis reduces replacements near a boundary. The source resolution still limits detail on the outer sheets. Re-encoding can change individual pixels.
+
+Run `node ortho-stream.test.js` to check movement across tile boundaries, cancelled requests, context restoration and eviction. Run `node ortho-check.js` after `npm run build:pages` to verify digests, download size, shader table entries and GPU mip readback.
+
 ## Station road markings
 
 The Kaivokatu road markings in `station-paint.js` are a manual vector interpretation of the same licensed 2025 orthophoto. The [source frame](https://kartta.hel.fi/ws/geoserver/avoindata/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Ortoilmakuva_2025_5cm&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX=2776192.8673176016,8437328.378195167,2777222.755698707,8438036.426457178&WIDTH=5120&HEIGHT=3520) covers part of tile 9327-4742. Divide pixel column and row by 10, then add 304 to the row to obtain simulation coordinates. The browser does not download the reference frame.

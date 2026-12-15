@@ -11,12 +11,12 @@ export function isDetail(path) {
   );
 }
 
-export function detailLoader(files, fetch) {
+export function detailLoader(files, fetch, index=detailIndex) {
   let pending;
   return function load() {
     // All blocks share this request. A single moving camera must not
     // cancel it when the initial block leaves the frustum.
-    return (pending ??= fetch(detailIndex)
+    return (pending ??= fetch(index)
       .then(async (response) => {
         if (!response.ok) throw Error("Detail index HTTP " + response.status);
         const table = await response.json();

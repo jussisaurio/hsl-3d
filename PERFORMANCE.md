@@ -654,3 +654,16 @@ For an idle aerial camera above the street simulation, a worker predicts one tra
 Run `node traffic-ahead.test.js` to compare deterministic positions, speed, opacity, braking and final checkpoints across 360 frames with stationary transit, including moves and delayed replies. A separate case jumps a tram onto a predicted car. Real GPS trajectories can diverge from predictions between ticks.
 
 After a production build, `node power-check.js --traffic-pair` alternates synchronous fallback, worker, worker, synchronous fallback on identical desktop Chrome settings. In the spatial lookup run the four idle street costs were 7, 5, 7 and 8 main-thread ms/s. Total idle frame costs were 36, 36, 37 and 39 ms/s. Both worker runs submitted 150 steps with one initial reset. The earlier linear scan measured 7, 5, 5 and 7 street ms/s, and 36, 36, 34 and 34 overall. The spatial lookup bounds work in dense traffic. Total improvement is small relative to run-to-run variation. This measures main-thread headroom only. Worker CPU, duplicated route samples and battery costs are excluded.
+
+## Ground page streaming
+
+The deep trackpad replay on the reference Mac requested 8,503,680 orthophoto bytes on desktop and 8,370,044 under CPU throttling before paging. With the shared array these totals were 4,112,232 and 3,978,596, including low resolution tiles. Each run requested four distinct high pages. The replay now checks that at least four high pages arrive and rejects any request for a full sheet. The hashed-build test also requires four GPU uploads at the intended resolution and checks mip levels and page table entries on both profiles.
+
+| Profile | GPU median / p95 (ms) | CPU p95 (ms) | Longest frame (ms) | All response bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop | 2.751 / 5.683 | 2.7 | 16.8 | 42,170,057 |
+| Throttled | 2.457 / 4.388 | 6.0 | 16.8 | 30,555,680 |
+
+High-resolution storage including mipmaps is about 22.7 MiB on desktop or 5.7 MiB on compact devices, independent of how many tile boundaries intersect the window. A previous single 4096² texture required about 85.3 MiB. Both paths also use base imagery. This estimate excludes driver overhead and decoded bitmaps. Overlapping gutters and re-encoding add about 10 MB to the complete hosted dataset. A trip covering every page can download more than the old sheets.
+
+Four separate high samplers missed the desktop GPU gate. The shared array selects one layer per fragment. During a cold horizontal pan the first use of the West Terminal pavement shader coincided with a stall. Wait for the parallel compile before mounting that single-sheet tile, bounded at 24 animation frames. No timing threshold was raised. Run the uninstrumented trackpad gate to measure performance and use `--inspect` separately to identify synchronous program checks.

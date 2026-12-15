@@ -32,7 +32,7 @@ import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { displayMaterial, compileCity } from "./optics.js";
 import { walkers, prepareWalkers } from "./crowd.js";
 import { mountCatenary } from "./catenary.js";
-import { orthoGLSL, orthoSlot, updateOrtho, disposeOrtho } from "./ortho.js";
+import { orthoGLSL, orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { prepareStationPart, stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
@@ -548,7 +548,7 @@ function groundMesh(entry, data, tex) {
         ...reflectionUniforms,
         ...sunUniforms,
         marketLight: { value: entry.marketLight ?? null },
-        aerial: orthoSlot(),
+        ...orthoUniforms(),
         base: { value: daylight.value ? entry.sun : tex },
       },
       fragmentShader:
@@ -966,7 +966,9 @@ function prepareTile(entry, data, tex, renderer, camera) {
       entry.group = new T.Group();
       groundMesh(entry, data, tex);
       mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
-      compileCity(renderer, entry.group, camera, entry.quality, scene);
+      entry.linking = true;
+      compileCity(renderer, entry.group, camera, entry.quality, scene)
+        .then(() => { entry.linking = false; });
     };
   }
   function link(object) {
@@ -1069,6 +1071,10 @@ export function build(root, renderer, camera) {
         tex.needsUpdate = true;
         await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera));
         if (!stillWanted()) return;
+        // A single-sheet tile has no other uploads to hide a cold shader
+        // link behind. Avoid forcing the driver's result on the first pan.
+        for (let i=0; entry.linking && i<24 && stillWanted(); i++)
+          await new Promise(requestAnimationFrame);
         await uploadSlot();
         // Keep the opening mesh until the frame loop has staged the last
         // VAOs. Bound the wait if a browser never reports shader readiness.
