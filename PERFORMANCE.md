@@ -722,3 +722,11 @@ After `npm run build`, run `npm run profile:ride-stalls` for a 54-second WebKit 
 Use `npm run profile:ride-stalls -- --pair` for eight short WebKit starts with the canvas readback hint disabled, enabled, enabled, disabled in fresh contexts. The first frame CPU times in the matched test were 65–69 ms without the hint and 54–55 ms with it. The gap to the second frame fell from 79–86 to 70–71 ms. The same change on Chrome raised CPU time from 49–55 to 57 ms, so the hint applies only to Apple WebKit. With that restriction in place, a four-run WebKit retest measured 65 and 68 ms versus 54 and 55 ms. This measures a cold direct ride on local assets, separate from a surprise ride or normal map navigation.
 
 An instrumented WebKit run had a 91 ms pause 46 seconds into the ride, with 2 ms of frame callback time on either side. No slow intercepted WebGL calls or resource completions landed inside that gap. A second 54-second run did not reproduce it. The cause remains unresolved.
+
+## Night aerial panning
+
+Run `node perf-lab.js --pan-pair --images` and repeat with `--portrait`. Chrome reports four logical cores on the reference Mac. The benchmark checks the night theme, compares 32 frames to native renders at identical poses, then times 400 frames in alternating ABBA order without readback. The image check requires at least nine samples per path, mean absolute channel error ≤3/255, at most 0.15% of pixels with average channel error above 70, and at most 1% above 30 in the outer eight columns on each side.
+
+In a diagonal pan, landscape mean GPU time fell from 2.88 to 1.75 ms and portrait from 1.63 to 1.04 ms. The more expensive capture frames raised p95 from 4.27 to 4.79 ms and 2.17 to 2.46 ms respectively. Reconstructed frames averaged 2.32 and 1.97 levels of error. The day trial exceeded the limit at 3.79, so daytime stays native. These measurements cover the compact rendering path on a Mac. Phone GPU and battery savings remain unmeasured.
+
+The renderer reuses the idle scenery buffer with a 16-pixel margin and corrects for motion using the saved depth for one frame at most. Transit and other moving objects still draw on every frame. Street views, fast swipes, rotations, stale captures and changes to projection or tile membership cannot reuse motion history. Use `?nativePan` to disable motion reconstruction.

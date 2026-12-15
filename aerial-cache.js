@@ -18,12 +18,15 @@ function invalidateAerial() {
 terrainLayer.addEventListener("childadded", invalidateAerial);
 terrainLayer.addEventListener("childremoved", invalidateAerial);
 
+// Pad the single-sample terrain image on all sides. Idle and moving
+// views share one allocation, with a one-to-one pixel grid at its centre.
+const pad = 16;
 let cache;
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
-    minFilter: T.NearestFilter,
-    magFilter: T.NearestFilter,
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
   });
   const tri = new T.BufferGeometry();
   tri.setAttribute(
@@ -36,15 +39,41 @@ function createCache() {
       uniforms: {
         image: { value: target.texture },
         depths: { value: target.depthTexture },
+        inverseSize: { value: new T.Vector2() },
+        border: { value: 0 },
+        toOld: { value: new T.Matrix4() },
+        toNew: { value: new T.Matrix4() },
+        fresh: { value: true },
       },
       vertexShader: "void main(){gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `
     uniform sampler2D image;
     uniform highp sampler2D depths;
+    uniform mat4 toOld,toNew;
+    uniform vec2 inverseSize;
+    uniform float border;
+    uniform bool fresh;
     void main(){
-      ivec2 at=ivec2(gl_FragCoord.xy);
-      gl_FragDepth=texelFetch(depths,at,0).r;
-      gl_FragColor=texelFetch(image,at,0);
+      vec2 at=gl_FragCoord.xy+vec2(border);
+      ivec2 px=ivec2(at);
+      float depth=texelFetch(depths,px,0).r;
+      if(fresh){
+        gl_FragDepth=depth;
+        gl_FragColor=texelFetch(image,px,0);
+        return;
+      }
+      // Guess the old UV using the previous depth at this pixel, project
+      // back to the new view and correct once for depth discontinuities.
+      vec2 dest=at*inverseSize*2.-1.;
+      vec4 q=toOld*vec4(dest,depth*2.-1.,1.);
+      vec2 uv=q.xy/q.w*.5+.5;
+      float z=textureLod(depths,uv,0.).r;
+      vec4 back=toNew*vec4(uv*2.-1.,z*2.-1.,1.);
+      uv+=(dest-back.xy/back.w)*.5;
+      z=textureLod(depths,uv,0.).r;
+      back=toNew*vec4(uv*2.-1.,z*2.-1.,1.);
+      gl_FragDepth=z==1.?1.:back.z/back.w*.5+.5;
+      gl_FragColor=textureLod(image,uv,0.);
     }`,
       depthFunc: T.AlwaysDepth,
     }),
@@ -58,26 +87,89 @@ function createCache() {
     projection: new T.Matrix4(),
     view: new T.Matrix4(),
     stamp: -Infinity,
+    lens: new T.PerspectiveCamera(),
+    eye: new T.Vector3(),
+    orientation: new T.Quaternion(),
+    previous: new T.Matrix4(),
+    current: new T.Matrix4(),
+    reusable: false,
   };
 }
-export function renderAerial(renderer, scene, camera, now, full = null) {
+export function renderAerial(
+  renderer,
+  scene,
+  camera,
+  now,
+  full = null,
+  pan = false,
+) {
   if (!cache) {
     cache = createCache();
     scene.add(cache.copy);
   }
   const { copy, target, projection, view } = cache;
   const { width, height } = renderer.domElement;
-  if (
-    cache.full !== full ||
-    cache.day !== daylight.value ||
-    cache.version !== version ||
-    target.width !== width ||
-    target.height !== height ||
-    !projection.equals(camera.projectionMatrix) ||
-    !view.equals(camera.matrixWorldInverse) ||
-    now - cache.stamp >= 490
-  ) {
-    target.setSize(width, height);
+  const uniforms = copy.material.uniforms;
+  const border = full ? 0 : pad;
+  const w = width + 2 * border,
+    h = height + 2 * border;
+  const valid =
+    cache.full === full &&
+    cache.day === daylight.value &&
+    cache.version === version &&
+    target.width === w &&
+    target.height === h &&
+    projection.equals(camera.projectionMatrix) &&
+    now >= cache.stamp;
+  const same = valid && view.equals(camera.matrixWorldInverse);
+  const lens = full ? camera : cache.lens;
+  if (!full && !same) {
+    lens.copy(camera, false);
+    // Expand the frustum without shifting the original pixel centres.
+    const p = lens.projectionMatrix.elements;
+    p[0] *= width / w;
+    p[5] *= height / h;
+    p[8] *= width / w;
+    p[9] *= height / h;
+    lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
+    cache.current.multiplyMatrices(
+      lens.projectionMatrix,
+      lens.matrixWorldInverse,
+    );
+  }
+  // Alternate a real capture with at most one reprojected frame. Keep
+  // sampling the original depth and colour, never a reconstructed frame.
+  const eligible = pan && !full && camera.position.y >= 500 && !camera.view?.enabled && !daylight.value;
+  const reuse =
+    eligible &&
+    valid &&
+    !same &&
+    cache.reusable &&
+    now - cache.stamp < 27 &&
+    Math.abs(cache.orientation.dot(camera.quaternion)) > 0.99999999 &&
+    cache.eye.distanceTo(camera.position) *
+      height *
+      camera.projectionMatrix.elements[5] <
+      24 * (camera.position.y - 150);
+  uniforms.fresh.value = !reuse;
+  uniforms.border.value = border;
+  if (reuse) {
+    cache.reusable = false;
+    uniforms.toOld.value.multiplyMatrices(
+      cache.previous,
+      cache.current.invert(),
+    );
+    uniforms.toNew.value.copy(uniforms.toOld.value).invert();
+  } else if (!same || now - cache.stamp >= 490) {
+    target.setSize(w, h);
+    uniforms.inverseSize.value.set(1 / w, 1 / h);
+    cache.reusable = eligible;
+    cache.eye.copy(camera.position);
+    cache.orientation.copy(camera.quaternion);
+    cache.previous.multiplyMatrices(
+      lens.projectionMatrix,
+      lens.matrixWorldInverse,
+    );
     cache.full = full;
     cache.day = daylight.value;
     cache.stamp = now;
@@ -86,10 +178,9 @@ export function renderAerial(renderer, scene, camera, now, full = null) {
     view.copy(camera.matrixWorldInverse);
     // On desktop, reuse the existing MSAA target as scratch space. Store
     // just its resolved pair, avoiding a second multisample allocation.
-    const uniforms = copy.material.uniforms;
     try {
       renderer.setRenderTarget(full || target);
-      renderer.render(terrainLayer, camera);
+      renderer.render(terrainLayer, lens);
       if (full) {
         renderer.setRenderTarget(target);
         uniforms.image.value = full.texture;
@@ -97,6 +188,9 @@ export function renderAerial(renderer, scene, camera, now, full = null) {
         copy.visible = true;
         renderer.render(copy, camera);
       }
+    } catch (error) {
+      cache.version = -1;
+      throw error;
     } finally {
       renderer.setRenderTarget(full);
       copy.visible = false;

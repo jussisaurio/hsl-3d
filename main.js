@@ -782,7 +782,9 @@ function moveGround(dx, dy) {
   x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
   z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
 }
+let lastPan = -Infinity;
 function pan(dx, dy) {
+  lastPan = performance.now();
   if (dx*dx+dy*dy > 16) gestureWork(performance.now());
   const k = (2 * dist * Math.tan((camera.fov * Math.PI) / 360)) / h;
   dy /= Math.max(0.22, Math.sin(pitch()));
@@ -1850,7 +1852,8 @@ function frame(now) {
     forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
     bindTile(renderer, camera);
-    renderCity(renderer, scene, camera, quality, parked ? now : 0);
+    const panning = (travel.active || now - lastPan < 55) && !follow && flight === null && dist > 850;
+    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0);
   }
   monitor?.mark(8);
   draw(activePath, v, inRange);

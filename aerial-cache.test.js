@@ -57,3 +57,49 @@ assert.equal(draws, 11);
 console.log(
   "Aerial cache preserves dynamic frames and invalidates on view, mode, size and tile changes",
 );
+
+camera.position.y = 700;
+camera.zoom = 1;
+camera.updateProjectionMatrix();
+daylight.value = false;
+let stamp = 700;
+function slide(reuse, dx = 2, elapsed = 16) {
+  camera.position.x += dx;
+  camera.updateMatrixWorld();
+  const before = captures;
+  renderAerial(renderer, scene, camera, stamp += elapsed, null, true);
+  assert.equal(captures - before, reuse ? 0 : 1);
+  assert.equal(scene.children[1].material.uniforms.fresh.value, !reuse);
+  assert(terrainLayer.visible);
+  assert.equal(output, null);
+}
+slide(false);
+slide(true);
+const {toOld, toNew} = scene.children[1].material.uniforms;
+const testPoint = new T.Vector3(0.3, -0.5, 0.9);
+const prior = testPoint.clone().applyMatrix4(toOld.value);
+assert(prior.x > testPoint.x);
+assert(prior.applyMatrix4(toNew.value).distanceTo(testPoint) < 1e-8);
+slide(false); // never chain two reconstructed frames
+slide(false, 80);
+slide(false, 1, 40);
+camera.rotateY(.01);
+slide(false);
+renderer.domElement.height++;
+slide(false);
+terrainLayer.add(new T.Group());
+slide(false);
+camera.setViewOffset(1024, 600, 0, 0, 1024, 600);
+slide(false);
+slide(false);
+camera.clearViewOffset();
+slide(false);
+camera.position.y = 400;
+slide(false);
+slide(false);
+const draw = renderer.render;
+renderer.render = () => { throw Error("capture interrupted"); };
+assert.throws(() => slide(false), /capture interrupted/);
+renderer.render = draw;
+slide(false, 0);
+console.log("Aerial motion rejects stale, interrupted and incompatible captures");

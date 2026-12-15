@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const mirrorPair = process.argv.includes("--mirror-pair");
+const panPair = process.argv.includes("--pan-pair");
 const batchPair = process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -17,6 +18,18 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (panPair && id.endsWith("/aerial-cache.js"))
+      return src.replace("uniforms.fresh.value = !reuse;", "window.reused = reuse; $&");
+    if (panPair && id.endsWith("/optics.js"))
+      return src.replace("if (pan && !nativePan", "window.reused=false; if (window.cut==='cache' && pan && !nativePan")
+        .replace("renderAerial(renderer, scene, camera, pan, null, true);",
+          `{ $&
+            if(window.compare){
+              window.compare(renderer.getContext(),false);
+              renderer.render(scene,camera);
+              window.compare(renderer.getContext(),true);
+            }
+          }`);
     if (id.endsWith("/survey-view.js"))
       return src.replace("multi = batch &&", 'multi = window.cut !== "singleDraws" && batch &&').replace("if (multi) {", 'if (multi) { if (window.cut === "walls") return;')
         .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3; renderer.info.update(total");
@@ -89,8 +102,8 @@ const plugin = {
         .replace("clockRate.rate(now, moving, dist)", "60")
         .replace("if (now > 2700 && !regional)", "if (false)")
         .replace(
-          "    renderCity(renderer, scene, camera, quality, parked ? now : 0);",
-          '    if(window.cut!=="city") renderCity(renderer, scene, camera, window.cut==="post"?0:quality);',
+          "renderCity(renderer, scene, camera, quality, parked ? now : 0,",
+          'if(window.cut!=="city") renderCity(renderer, scene, camera, window.cut==="post"?0:quality,0,',
         )
         .replace(
           "  draw(activePath, v, inRange);",
@@ -168,7 +181,7 @@ try {
     channel: "chrome",
     args: ["--ignore-gpu-blocklist"],
   });
-  const compact = process.argv.includes("--compact");
+  const compact = panPair || process.argv.includes("--compact");
   const order = mirrorPair ? Array.from({length: 10}, (_,i) => i%2 ? "wholeFleet" : "full") : canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
     : process.argv.includes("--groves")
     ? Array.from({ length: 12 }, (_, i) => i % 2 ? "whole" : "full")
@@ -199,8 +212,9 @@ try {
     if (!mirrorPair && process.env.VIEWS && !process.env.VIEWS.split(",").includes(view))
       continue;
     if (mirrorPair && view !== "street") continue;
+    if (panPair && view !== "home") continue;
     const page = await browser.newPage({
-      viewport: { width: 1440, height: 900 },
+      viewport: process.argv.includes("--portrait") ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       deviceScaleFactor: 1.5,
     });
     if (canvasPair) {
@@ -227,7 +241,12 @@ try {
       const start = Date.parse("2026-02-02T06:00:00Z");
       Date.now = () => start + Math.floor(performance.now());
     });
+    const light = "night";
+    if (panPair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
+    if (panPair) await page.waitForFunction(() => window.lab && window.lab().n > 1);
+    if (panPair && await page.evaluate(() => document.body.classList.contains("day")) !== (light === "day"))
+      throw Error("Unexpected lighting for " + light);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
     if ((passes || canvasPair || mirrorPair) && view === "street")
@@ -269,25 +288,80 @@ try {
       console.log(view, "draws", draws.length);
       for (const row of draws.slice(0,20)) console.log(...row);
     }
-    const summary = await page.evaluate(async ({order, verify, batchPair}) => {
-      const groups = {};
+    if (panPair) await page.evaluate(async () => {
+      window.panStep = (x,y) => {
+        const scale = innerWidth < 500 ? 0.5 : 1;
+        document.querySelector("#overlay").dispatchEvent(new WheelEvent("wheel", {
+          deltaX: x*4*scale, deltaY: y*1.5*scale, clientX: innerWidth/2, clientY: innerHeight/2,
+          cancelable: true, bubbles: true,
+        }));
+      };
+      window.cut="cache";
+      for(let i=0;i<16;i++){
+        window.panStep(i<8?1:-1,0);
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    if(panPair && process.argv.includes("--images")){
+      const scores=await page.evaluate(async()=>{
+        const records=[];
+        window.cut="cache";
+        const buffers=[];
+        window.compare=(gl,ref)=>{
+          const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+          const out=buffers[+ref]??=new Uint8Array(w*h*4);
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,out);
+          if(!ref)return;
+          let sum=0,bad=0,large=0,edges=0;
+          for(let i=0;i<out.length;i+=4){
+            let err=0;
+            for(let c=0;c<3;c++)err+=Math.abs(out[i+c]-buffers[0][i+c]);
+            sum+=err;
+            if(err>90)bad++;
+            if(err>210)large++;
+            if(err>90 && ((i/4)%w<8||(i/4)%w>=w-8))edges++;
+          }
+          records.push([window.reused,sum/(w*h*3),bad/(w*h),large/(w*h),edges/(16*h)]);
+        };
+        for(let i=0;i<32;i++){
+          window.panStep(i<16?1:-1,i%16<8?1:-1);
+          await new Promise(requestAnimationFrame);
+        }
+        window.compare=null;
+        return records;
+      });
+      console.log("images",scores.length);
+      for(const reused of [false,true]){
+        const rows=scores.filter(row=>row[0]===reused);
+        const metrics = [1,2,3,4].map(k=>rows.reduce((s,r)=>s+r[k],0)/rows.length);
+        console.log("reused",reused,rows.length,...metrics);
+        if(rows.length<9 || metrics[0]>3 || metrics[2]>.0015 || metrics[3]>.01)
+          throw Error("Aerial image comparison failed");
+      }
+    }
+    const summary = await page.evaluate(async ({order, verify, batchPair, panPair}) => {
+      const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
       };
-      if (batchPair) {
+      if (batchPair || panPair) {
         // Alternate every frame in ABBA order so clock changes affect both paths.
         const samples = [];
-        for (let i=0; i<480; i++) {
-          const key = window.cut = (i%4 === 1 || i%4 === 2) ? "singleDraws" : "full";
+        const variant = panPair ? "cache" : "singleDraws";
+        for (let i=0; i<(panPair ? 400 : 480); i++) {
+          if (panPair) window.panStep(i%100<50?1:-1,i%100<50?1:-1);
+          const key = window.cut = (i%4 === 1 || i%4 === 2) ? variant : "full";
           const start = window.lab().n;
           await wait(1);
-          if(window.lab().n === start+1) samples.push([key,start,window.work]);
+          if(window.lab().n === start+1) {
+            samples.push([key,start,window.work]); if(window.reused)reused++;
+          }
         }
         await wait(8);
         const {ring,stride}=window.lab();
         for(const [key,i,work] of samples)
           (groups[key] ??= []).push([...ring.slice(i*stride,(i+1)*stride),...work]);
-        if (Object.keys(groups).length!==2 || Object.values(groups).some(rows=>rows.length<225))
+        if (Object.keys(groups).length!==2 || Object.values(groups).some(rows=>rows.length<(panPair ? 180 : 225)))
           throw Error("Insufficient paired frames");
       } else for (const key of [...order, ...order.slice().reverse()]) {
         window.cut = key;
@@ -330,11 +404,19 @@ try {
           ),
         ];
       }
+      if(panPair){
+        if (reused < 75) throw Error("Too few reconstructed frames");
+        result.reused=[reused];
+        for(const [key,rows] of Object.entries(groups)){
+          const gpu=rows.map(r=>r[11]).filter(Number.isFinite);
+          result[key].push(+(gpu.reduce((a,b)=>a+b,0)/gpu.length).toFixed(3));
+        }
+      }
       return result;
-    }, {order, batchPair, verify: passes || canvasPair || mirrorPair || batchPair});
+    }, {order, batchPair, panPair, verify: panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
-      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay",
+      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair ? " GPUmean" : ""),
     );
     for (const [name, values] of Object.entries(summary))
       console.log(name, values.join(" "));
