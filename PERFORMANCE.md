@@ -677,3 +677,20 @@ Run `node terrain-blocks.test.js` to compare 72 views against row clipping. At 1
 After a Pages build, `node terrain-stream-check.js` counted nine local position uploads and a single upload each of the 69,312-byte index and 47,432-byte UV arrays on the touch route. This saves 933,952 bytes across nine tiles before accounting for new culling bounds on the CPU.
 
 Use `node ride-profile.js --tram --targets` separately from the release gate to compare GPU timer samples by auxiliary viewport. The output shows route, bit mask, sample count, median and p95 in milliseconds. Bit 1 indicates a 640 × 384 window or water reflection, bit 2 a 256 × 256 vehicle probe and bit 4 the 2048 × 2048 sun map. The monitor records the full frame. Matching target dimensions does not isolate a pass duration. In three fresh contexts Tram 1T frames with both reflections had 10.305, 3.464 and 3.492 ms p95. Frames with neither had 9.394, 3.371 and 3.803 ms p95. This variation persisted without overlapping reflections.
+
+## Temporal reconstruction experiment
+
+Try the [daytime bus seat](http://localhost:5173/?temporal&ride=bus&view=seat&light=day) or [night tram](http://localhost:5173/?temporal&ride=tram&view=side&light=night). The desktop effects pipeline opts in with `?temporal`. Native rendering remains the default. Compact devices, the portrait pass, a parked aerial view and the reduced-effects fallback use their original render paths. The map overlay always uses its original canvas.
+
+The experimental renderer shades 75% of each dimension, about 56% of the pixels, retaining multisampling. The lighting pass reconstructs the display image. Previous and current camera matrices map depth samples to the prior frame. The resolve stores log eye depth in history alpha, clamps colour to the local neighbourhood and rejects history on depth or colour disagreement. It weights history most when the earlier frame sampled closer to the desired point. Static cameras bypass history. Cuts, viewport changes, context restoration, long gaps and changes in lighting invalidate it. There are no per-object motion vectors. Moving glass, vehicle edges, foliage and lines finer than a source pixel can still lose detail. The two full-resolution RGBA8 history targets require about 14.9 MiB at 1.95 million pixels.
+
+Run `npm run test:temporal` for matrix and invalidation tests followed by a temporary Chrome build. It alternates native and reconstructed rendering at a fixed quality and 60 Hz target. Each path gets four 36-frame samples after warm-up. Separate readbacks compare the same scene rendered natively, at reduced resolution without history, and with history. The test samples RGB components on a rotating seven-pixel stride over ten frames. It checks mean absolute error against native, the fraction of differences over 32 levels, frame-to-frame error and error where native colour changed by over 40 levels. These diagnostics exclude UI and are not a physical display or battery test.
+
+| Scene | Native median / p95 GPU ms | Reconstructed median / p95 GPU ms | Mean absolute error without / with history, 0–255 |
+| --- | ---: | ---: | ---: |
+| Station | 5.87 / 9.23 | 4.22 / 8.29 | 3.203 / 3.203 |
+| Bus seat | 5.13 / 6.43 | 4.15 / 6.09 | 1.974 / 1.956 |
+| Night tram | 3.18 / 5.40 | 3.82 / 5.97 | 2.448 / 2.448 |
+| Panning overview | 5.34 / 8.13 | 5.48 / 8.90 | 3.103 / 3.084 |
+
+A projection jitter experiment raised stationary frame-difference error from 0.112 to 0.715. The current variant uses natural camera movement. `VIEWS=night,home node temporal-check.js --two-thirds` increased overview mean error to 3.554 without consistently improving GPU time. The 75% experiment remains optional because speed varied across scenes. For the production gesture sequence use `npm run build && node trackpad-profile.js --stress --deep --monitor --temporal temporal`. The native gate disallows the experimental switch.

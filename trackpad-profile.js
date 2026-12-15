@@ -193,9 +193,16 @@ try {
   await page.goto(
     server.resolvedUrls.local[0] +
       "?flyover=day" +
+      (flags.includes("--temporal") ? "&temporal" : "") +
       (flags.includes("--inspect") ? "&inspect" : "") +
       (flags.includes("--monitor") ? "&perf" : ""),
   );
+  if (flags.includes("--temporal")) {
+    assert(!slow && !flags.includes("--gate") && flags.includes("--monitor"),
+      "Temporal diagnostics require --monitor and run separately from the native release gate");
+    await page.waitForFunction(() => performance.getEntriesByType("resource")
+      .some(r => /\/temporal[-.]/.test(r.name)));
+  }
   await page.click("#home");
   await page.waitForTimeout(5000);
   assert.match(await page.evaluate(() => navigator.platform), /Mac/);
@@ -488,11 +495,12 @@ try {
     JSON.stringify({ rows, uploads, longTasks, assets: [...assets], errors, stages, heapStart, heapEnd }),
   );
   assert.deepEqual(errors, []);
-  if (flags.includes("--gate")) {
+  if (flags.includes("--gate") || flags.includes("--temporal")) {
     const preset = slow ? "throttled" : "desktop";
-    writeFileSync("/tmp/trackpad-"+preset+".csv", csv);
+    const label = flags.includes("--temporal") ? "temporal" : preset;
+    writeFileSync("/tmp/trackpad-"+label+".csv", csv);
     const metrics = measure({rows,assets,errors,heapStart,heapEnd},csv);
-    console.log("performance",preset,JSON.stringify(metrics));
+    console.log("performance",label,JSON.stringify(metrics));
     checkBudget(metrics,preset);
     assert.deepEqual(stalled, [],"Stopped during pinch");
   }

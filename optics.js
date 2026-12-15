@@ -161,7 +161,7 @@ function createPipeline(samples, portrait = false) {
     tap2 = { value: new T.Vector2() };
   const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
     blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
-  return (renderer, scene, view, idle, effects, w, h) => {
+  return (renderer, scene, view, idle, effects, w, h, reconstruct = false) => {
     full.setSize(w, h);
     renderer.setRenderTarget(full);
     if (idle) renderAerial(renderer, scene, view, idle, full);
@@ -187,11 +187,14 @@ function createPipeline(samples, portrait = false) {
     renderer.render(blur1, camera);
     renderer.setRenderTarget(wide);
     renderer.render(blur2, camera);
+    if (reconstruct) return uniforms;
     renderer.setRenderTarget(null);
     renderer.render(compose, camera);
   };
 }
-let pipeline, portraitPipeline;
+let pipeline, portraitPipeline, temporal;
+if (new URLSearchParams(globalThis.location?.search).has("temporal") && !compactDevice())
+  import("./temporal.js").then(m => { temporal = m.temporalCity(); }).catch(console.warn);
 export function renderPortrait(renderer, scene, camera, w, h) {
   if (!renderer.sceneSamples) return renderer.render(scene, camera);
   portraitPipeline ??= createPipeline(renderer.sceneSamples, true);
@@ -230,5 +233,8 @@ export function renderCity(renderer, scene, camera, quality, idle = 0) {
   }
   pipeline ??= createPipeline(renderer.sceneSamples || 4);
   const { width, height } = renderer.domElement;
+  if (temporal && effects && !idle)
+    return temporal(pipeline, renderer, scene, camera, width, height);
+  temporal?.reset();
   pipeline(renderer, scene, camera, idle, effects, width, height);
 }
