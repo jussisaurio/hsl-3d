@@ -17,6 +17,21 @@ export function markerArt() {
     return image;
   }
   return {
+    district(ctx, x, y, name) {
+      // The fixed set of district names shares the bounded badge cache.
+      // Keep subpixel movement but rasterize each shadow just once.
+      const image = sprite("district/" + name, 180, 32, (c) => {
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.font = "600 11px Arial";
+        c.letterSpacing = "2.6px";
+        c.fillStyle = "#f1f7ffcc";
+        c.shadowColor = "black";
+        c.shadowBlur = 7;
+        c.fillText(name, 0, 0);
+      });
+      ctx.drawImage(image, x - 90, y - 16, 180, 32);
+    },
     regional(ctx, x, y, color) {
       const image = sprite("r" + color, 10, 10, (c) => {
         c.fillStyle = color;

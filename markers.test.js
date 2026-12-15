@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { placeOffset, markerOverlap } from "./markers.js";
+import { markerArt, placeOffset, markerOverlap } from "./markers.js";
 let state = 7;
 const random = () =>
   (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
@@ -34,3 +34,21 @@ for (let i = 0; i < 500; i++) {
     );
   }
 }
+
+const painted = [], drawn = [];
+globalThis.document = {
+  createElement() {
+    return {getContext: () => ({
+      setTransform() {},
+      fillText(name) { painted.push(name); },
+    })};
+  },
+};
+const art = markerArt();
+for (const x of [140, 140.25]) {
+  art.district({ drawImage: (...args) => drawn.push(args) }, x, 80, "KAMPPI");
+}
+assert.deepEqual(painted, ["KAMPPI"]);
+assert.equal(drawn[0][0], drawn[1][0]);
+assert.equal(drawn[1][1] - drawn[0][1], .25);
+delete globalThis.document;

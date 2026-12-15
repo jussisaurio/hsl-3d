@@ -1332,20 +1332,13 @@ function draw(activePath, vehicle, inRange) {
   ctx.textBaseline = "middle";
   places.length = 0;
   if (dist > 720) {
-    ctx.font = regional ? "bold 13px Arial" : "600 11px Arial";
-    ctx.letterSpacing = "2.6px";
-    ctx.fillStyle = regional ? "#2c4151" : "#f1f7ffcc";
-    ctx.shadowColor = "black";
-    ctx.shadowBlur = regional ? 0 : 5;
     for (let [n, a, b] of regional ? cities : districts) {
       let p = screen(a, b, 35);
       if (p.visible && p.x >= -130 && p.x < w+130 && p.y >= -60 && p.y < h+60) {
-        if (!regional) ctx.fillText(n, p.x, p.y);
+        if (!regional) artwork.district(ctx, p.x, p.y, n);
         places.push({ ...p, name: n });
       }
     }
-    ctx.shadowBlur = 0;
-    ctx.letterSpacing = "0px";
   }
   if (activePath) {
     trace(
