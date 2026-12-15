@@ -514,7 +514,7 @@ export async function check(rides, filter = false) {
       "./survey-mip-lab.js"
     );
     await checkMips(device, buildMips);
-    await uploadCost(device, buildMips);
+    await uploadCost(device, [await surveyMips(device, false), buildMips]);
     const compare = (detail) =>
       compareMips(
         {

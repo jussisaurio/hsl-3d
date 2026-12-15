@@ -2142,3 +2142,28 @@ and 1004 → 957 missing samples including cold demand. There were no
 extra source bytes in these groups. Run `node page-lookahead.test.js`
 for both sets. The Chrome `--dives` fixture now includes six descents
 because each one crosses the model in fewer ticks.
+
+### Hardware filtering for WebGPU page generation
+
+Run `node survey-gpu-check.js --mips` and repeat with `--reverse`.
+Both treatments now use the same fused schedule above. A uses explicit
+loads and B uses hardware linear filtering. A 2×2 block needs one
+sample. A 2×3 block needs two overlapping bilinear samples, each
+contributing half of the result. Odd widths, collapsed heights and
+the four-level tail retain the general filter.
+
+On Apple Metal 3 Chrome, summing the mean GPU time of one build at
+each of the eight sizes above (48 builds per size per treatment)
+
+| Order | Explicit loads | Linear sampler | Reduction |
+| --- | ---: | ---: | ---: |
+| ABBA | 0.5980 ms | 0.5448 ms | 8.9% |
+| BAAB | 0.6308 ms | 0.5830 ms | 7.6% |
+
+14 of 16 comparisons improved. The 1024×1012 ABBA and 512² BAAB
+samples slowed by 0.0027 and 0.0055 ms respectively. All 32 test
+dimensions passed CPU readback within 1.5 channel units at every
+level. Five rendered views passed the coverage, image error and
+subpixel motion checks in both orders. These measurements cover page
+generation in the WebGPU experiment only. They exclude upload and
+pipeline creation and do not predict frame rate in public WebGL.

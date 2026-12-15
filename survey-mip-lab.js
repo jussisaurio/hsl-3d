@@ -76,6 +76,10 @@ export async function checkMips(device, build) {
     B = GPUBufferUsage;
   for (const [w, h] of [
     [64, 64],
+    [512, 512],
+    [1024, 1024],
+    [1536, 1405],
+    [1024, 3],
     [24, 40],
     [19, 27],
     [40, 41],
@@ -215,13 +219,14 @@ export async function uploadCost(device, build) {
       { bytesPerRow: 4 * w },
       [w, h],
     );
-    const counts = [build(t, true), build(t)];
+    const counts = build.map((run) => run(t));
+    if (counts[0] !== counts[1]) throw Error("Dispatch schedules differ");
     await device.queue.onSubmittedWorkDone();
     const groups = new URLSearchParams(location.search).has("reverse")
       ? [1, 0, 0, 1]
       : [0, 1, 1, 0];
     for (let i = 0; i < n; i++)
-      build(t, !groups[i % 4], {
+      build[groups[i % 4]](t, {
         querySet,
         beginningOfPassWriteIndex: i * 2,
         endOfPassWriteIndex: i * 2 + 1,

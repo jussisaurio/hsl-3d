@@ -81,7 +81,30 @@ function bindings(count) {
   ).join("\n");
 }
 
-function code(levels, odd) {
+// Even dimensions sample the centre of a 2x2 quad. For a 2h+1 source,
+// split the three row weights across two half-weight bilinear samples.
+// The first contributes (h-p)/(2h+1) to row 0, the second contributes
+// (p+1)/(2h+1) to row 2. Both spend their remaining weight on row 1.
+function linearFilter(odd) {
+  return /* wgsl */ `
+@group(0) @binding(5) var linearSampler:sampler;
+fn samplePhoto(p:vec2u, size:vec2u)->vec4f {
+  let inv=1./vec2f(textureDimensions(photo));
+  let centre=vec2f(p*2+1);
+  ${
+    odd
+      ? `
+  let dy=(2.*f32(p.y)+1.)*inv.y;
+  let a=centre+vec2f(0.,dy-.5);
+  let b=centre+vec2f(0.,dy+.5+inv.y);
+  return .5*(textureSampleLevel(photo,linearSampler,a*inv,0.)+
+             textureSampleLevel(photo,linearSampler,b*inv,0.));`
+      : "return textureSampleLevel(photo,linearSampler,centre*inv,0.);"
+  }
+}`;
+}
+
+function code(levels, odd, linear = false) {
   const count = levels || 1;
   let reduce = "";
   for (let i = 2; i <= count; i++) {
@@ -99,7 +122,7 @@ function code(levels, odd) {
   return /* wgsl */ `
 @group(0) @binding(0) var photo:texture_2d<f32>;
 ${bindings(count)}
-${levels ? (odd ? paired : even) : area}
+${linear ? linearFilter(odd) : levels ? (odd ? paired : even) : area}
 var<workgroup> tile:array<vec4f,64>;
 fn block(i:u32, s:u32)->vec4f{
   return .25*(tile[i]+tile[i+s]+tile[i+8*s]+tile[i+9*s]);
@@ -134,7 +157,7 @@ export function alignedSheet(w, h) {
   return w === h && !(w & (w - 1));
 }
 
-export async function surveyMips(device) {
+export async function surveyMips(device, linear = true) {
   async function compile(source) {
     return device.createComputePipelineAsync({
       layout: "auto",
@@ -144,14 +167,17 @@ export async function surveyMips(device) {
       },
     });
   }
+  const sampler =
+    linear &&
+    device.createSampler({ minFilter: "linear", magFilter: "linear" });
   const [generic, tail, regular, oddRows] = await Promise.all([
     compile(code(0, false)),
     compile(tailCode()),
-    Promise.all([1, 2, 3].map((n) => compile(code(n, false)))),
-    Promise.all([1, 2, 3].map((n) => compile(code(n, true)))),
+    Promise.all([1, 2, 3].map((n) => compile(code(n, false, linear)))),
+    Promise.all([1, 2, 3].map((n) => compile(code(n, true, linear)))),
   ]);
-  return function build(photo, reference = false, timestampWrites) {
-    reference ||= alignedSheet(photo.width, photo.height);
+  return function build(photo, timestampWrites) {
+    const aligned = alignedSheet(photo.width, photo.height);
     const enc = device.createCommandEncoder();
     const pass = enc.beginComputePass({ timestampWrites });
     const views = Array.from(
@@ -159,22 +185,28 @@ export async function surveyMips(device) {
       (_, baseMipLevel) => photo.createView({ baseMipLevel, mipLevelCount: 1 }),
     );
     let count = 0;
-    for (let i = 0; i < views.length - 1; ) {
+    for (let i = 0; i < views.length - 1;) {
       const w = Math.max(1, photo.width >> i),
         h = Math.max(1, photo.height >> i);
-      const n = mipSteps(w, h, views.length - 1 - i, reference);
-      let pipeline = regular[n - 1];
-      if (n === 4) pipeline = tail;
-      else if (w % 2 || h < 2 || (reference && h % 2)) pipeline = generic;
-      else if (h % 2) pipeline = oddRows[n - 1];
+      const n = mipSteps(w, h, views.length - 1 - i, aligned);
+      const fallback = w % 2 || h < 2;
+      const pipeline =
+        n === 4
+          ? tail
+          : fallback
+            ? generic
+            : (h % 2 ? oddRows : regular)[n - 1];
+      const entries = views
+        .slice(i, i + n + 1)
+        .map((resource, binding) => ({ binding, resource }));
+      if (linear && n !== 4 && !fallback)
+        entries.push({ binding: 5, resource: sampler });
       pass.setPipeline(pipeline);
       pass.setBindGroup(
         0,
         device.createBindGroup({
           layout: pipeline.getBindGroupLayout(0),
-          entries: views
-            .slice(i, i + n + 1)
-            .map((resource, binding) => ({ binding, resource })),
+          entries,
         }),
       );
       if (n === 4) pass.dispatchWorkgroups(1);
