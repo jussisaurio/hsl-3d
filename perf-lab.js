@@ -38,7 +38,8 @@ const atlasPair = flatPair || sunPair || groundPair || streetAtlas || process.ar
 const reverseAtlas = atlasPair && process.argv.includes("--reverse");
 const tilePair = process.argv.includes("--tile-pair");
 const borderPair = process.argv.includes("--border-pair");
-const surfacePair = borderPair || tilePair || atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
+const finePair = process.argv.includes("--fine-pair");
+const surfacePair = finePair || borderPair || tilePair || atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -197,10 +198,15 @@ const plugin = {
         window.detachedBytes = (window.detachedBytes ?? 0)
           + partial.instanceColor.array.byteLength + partial.instanceMatrix.array.byteLength;
       `);
-    if (surfacePair && !borderPair && !tilePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
+    if (!finePair && surfacePair && !borderPair && !tilePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
+    }
+    if (finePair && id.endsWith("/survey-view.js")) {
+      const hook = "multi ? fine : coarse";
+      if (!src.includes(hook)) throw Error("Missing survey stride hook");
+      src = src.replace(hook, 'multi ? (window.cut==="singleDraws" ? 8 * 6 : fine) : coarse');
     }
     if (id.endsWith("/survey-view.js"))
       return src.replace("multi = batch &&", surfacePair

@@ -2768,3 +2768,61 @@ with clamped integer texel fetches. Alternating every frame in both
 orders gave mean forecourt GPU times of 3.115 to 3.104 and 2.921 to
 2.927 ms. Night market means changed from 2.935 to 2.942 and 3.924 to
 4.039 ms. The candidate shader was discarded.
+
+### Shorter gaps in multi-draw city geometry
+
+With WEBGL_multi_draw we can skip two consecutive hidden clusters
+(64 triangles) within a batch. Separate draw calls retain the 48-cluster
+threshold. Run `npm run test:survey-batch` for adversarial fragmentation,
+offscreen bounds and pixel parity. With a copy of survey-view.js from
+5fd92f5 in the project directory, run
+`node survey-profile.js ./previous.js --multi --subset` for containment
+and triangle counts, then omit both flags for exact fallback equality.
+
+| Distance | Triangles across 240 cameras, previous → current | Median CPU ms per sweep |
+| --- | ---: | ---: |
+| 30 m | 1,061,268 → 824,052 | 2.037 → 2.085 |
+| 400 m | 14,818,700 → 13,219,148 | 3.986 → 5.670 |
+| 1370 m | 46,516,996 → 44,353,988 | 4.046 → 6.817 |
+
+`VIEWS=street,market,cab node perf-lab.js --fine-pair` alternates
+thresholds with multi-draw enabled in both paths. Five images per view
+matched exactly. Desktop median GPU times in ms were 4.40 → 4.32,
+4.46 → 4.29 and 5.72 → 5.66. With `--compact` the same comparisons
+were 3.13 → 3.15, 2.30 → 2.27 and 3.95 → 3.93. These small differences
+do not establish a frame rate gain.
+
+### First distant ferry during a street pan
+
+After `npm run build`, run `node sustained-profile.js --desktop --inspect`
+for WebGL program links and queries, then replace `--inspect` with
+`--trace` to capture callback and GPU tasks separately. Each diagnostic
+is isolated from release measurements. Times are relative to the start
+of the measured motion. Negative links identify warmed vehicle variants.
+
+The first distant ferry triggered an 8.1 ms program log wait at 12.177 s.
+Idle compilation with the city render target moved that link to 10.673 s
+before motion and eliminated mid-pan program links in the next replay.
+A separate trace still recorded one 33.4 ms gap at 11.696 s. The preceding
+animation callback took 2.60 ms. Shader preparation alone did not remove
+the missed frame.
+
+### Removing periodic skips at native refresh
+
+Set HSL_FRAME_TRACE to a local JSON path with the street trace command
+to retain Chrome compositor events around each gap. Before the pacing
+fix Chrome delivered all eight BeginFrame events around a 33.3 ms gap.
+The app callback on the missing tick ran for just 143 microseconds.
+An independent empty WebGL canvas ran 2,200 ticks without a gap.
+
+The 60 Hz deadline advances by 16.666666… ms. At a 16.666 ms refresh
+the early arrival accumulates beyond the one millisecond tolerance.
+With timestamps rounded to tenths, the old limiter rejected tick 1,428.
+We now align early deadlines to consecutive native refreshes within
+0.16 ms of the target period. Measure the interval between callbacks,
+including skipped ones, so higher refresh rates retain fractional pacing.
+
+Run `node pacing.test.js`. Each near-native simulation requires 18,000
+renders from 18,000 callbacks. Faster clocks from 61 to 240 Hz must
+remain within one draw of 3,600 per minute. In the first desktop trace
+after the change all 1,200 pan frames rendered with zero gaps over 25 ms.

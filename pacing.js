@@ -87,6 +87,7 @@ export function flightClock() {
 export function cadence(compact) {
   let awakeUntil = 0,
     due = 0,
+    previousTick,
     prior = 0;
   return {
     wake(now) {
@@ -102,8 +103,15 @@ export function cadence(compact) {
     },
     ready(now, rate) {
       const interval = 1000 / rate;
+      const tick = now - previousTick;
+      previousTick = now;
       if (prior !== rate) due = 0;
       prior = rate;
+      // A nominal 60 Hz clock can run a fraction fast. Follow native
+      // ticks rather than accumulating that drift into a skipped frame.
+      // Measure every callback so a 120 Hz pair never looks like 60 Hz.
+      if (rate === 60 && Math.abs(tick - interval) < 0.16 && due > now)
+        due = now;
       if (now + 1 < due) return false;
       // Preserve fractional phase on 90/120/144 Hz displays, but never
       // try to catch up a backlog after a stall or backgrounding.

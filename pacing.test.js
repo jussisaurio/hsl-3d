@@ -69,6 +69,24 @@ for (const compact of [true, false]) {
   assert.equal(limiter.rate(1400, false, 1400), compact ? 10 : 12);
 }
 
+// A 16,666 microsecond refresh arrives 2/3 microsecond earlier per tick
+// than a 60 Hz deadline. Chrome also rounds timestamps to tenths of a ms.
+for (const period of [16.666, 16.65, 16.683]) {
+  const limiter = cadence(false);
+  for (let i = 0; i < 18000; i++) {
+    const now = Math.round((5000 + i * period) * 10) / 10;
+    assert(limiter.ready(now, 60), `skipped tick ${i} at period ${period}`);
+  }
+}
+for (const hz of [61, 75, 90, 120, 144, 165, 240]) {
+  const limiter = cadence(false);
+  let draws = 0;
+  for (let i = 0; i < hz * 60; i++) {
+    if (limiter.ready(Math.round(i * 10000 / hz) / 10, 60)) draws++;
+  }
+  assert(Math.abs(draws - 3600) <= 1, `${draws} draws at ${hz} Hz`);
+}
+
 // A cold 30 Hz browser should keep native quality. A warm start can
 // discover the same limit from skipped idle draws. A 60 Hz renderer
 // missing alternate refreshes must still scale down.

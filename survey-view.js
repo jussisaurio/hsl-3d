@@ -163,8 +163,11 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
   // The municipal sheets have a single indexed triangle pass. After
   // Three draws the first range we can issue the rest together, making
   // smaller gaps worthwhile without binding the material again.
-  const coarse = 48 * 6, fine = 8 * 6;
-  const capacity = 1 + Math.floor(boxes.length / (batch ? fine : coarse));
+  // Multi-draw can omit gaps as short as two clusters (64 triangles).
+  // Keep the larger threshold for paths that require a full draw per gap.
+  const coarse = 48 * 6, fine = 2 * 6;
+  // Disjoint gaps always have at least one visible cluster between them.
+  const capacity = 1 + Math.floor(boxes.length / ((batch ? fine : coarse) + 6));
   // Four resident pages can cut a sheet in up to nine places in the
   // current survey. Reserve those slots before the first street frame.
   const reserve = capacity + (batch ? 9 : 0);

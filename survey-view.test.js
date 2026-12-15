@@ -249,3 +249,48 @@ assert(uniqueVertices < 0.7 * totalVertices);
     assert.equal(g.drawRange.count,Infinity);
   }
 }
+
+// Worst fragmentation for two-cluster culling. Every third cluster is
+// visible and each visible one also has a cut from a replacement page.
+{
+  const c = new PerspectiveCamera(55, 1, 1, 100);
+  const m = new Mesh();
+  const g = m.geometry;
+  const clusters = 301, size = 96;
+  const boxes = new Float32Array(6 * clusters);
+  const expected = [];
+  g.userData.hidden = [];
+  for (let i = 0; i < clusters; i++) {
+    const x = i % 3 ? 100 : 0;
+    boxes.set([x, 0, -10, x + 1, 1, -9], i * 6);
+    if (!x) {
+      const first = i * size;
+      g.userData.hidden.push([0, first + 30, 12]);
+      expected.push([first, 30], [first + 42, 54]);
+    }
+  }
+  g.setIndex(new BufferAttribute(new Uint16Array(clusters * size), 1));
+  clipSurvey(m, boxes, undefined, true);
+  const ranges = [];
+  const multi = {
+    multiDrawElementsWEBGL(mode, counts, ci, type, offsets, oi, n) {
+      for (let i = 0; i < n; i++)
+        ranges.push([offsets[oi + i] / 2, counts[ci + i]]);
+    },
+  };
+  const renderer = {
+    extensions: { has: () => true, get: () => multi },
+    getContext: () => ({ UNSIGNED_SHORT: 5123 }),
+    info: { update() {} },
+  };
+  for (const cuts of [[], g.userData.hidden]) {
+    g.userData.hidden = cuts;
+    ranges.length = 0;
+    m.onBeforeRender(renderer, null, c);
+    ranges.push([g.drawRange.start, g.drawRange.count]);
+    m.onAfterRender(renderer, null, c);
+    assert.deepEqual(ranges, cuts.length ? expected :
+      expected.filter((_, i) => !(i % 2)).map(([start]) => [start, size]));
+    assert.equal(g.drawRange.count, Infinity);
+  }
+}

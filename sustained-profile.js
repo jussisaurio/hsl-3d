@@ -1,3 +1,4 @@
+import { beginTrace, finishTrace } from "./gesture-trace.js";
 import { previewDir, timing } from "./release-timing.js";
 import assert from "node:assert/strict";
 import { countDraws, sampleDevice, joinLoad } from "./gesture-load.js";
@@ -47,6 +48,65 @@ try {
     if (compact)
       Object.defineProperty(navigator, "hardwareConcurrency", { value: 4 });
   }, !desktop);
+  const inspect = process.argv.includes("--inspect");
+  if (inspect) {
+    assert(
+      !profile &&
+        !load &&
+        !["--gate", "--trace", "--passes", "--gc", "--allocation-budget"].some(
+          (k) => process.argv.includes(k),
+        ),
+      "Inspect program queries separately",
+    );
+    await page.addInitScript(() => {
+      const proto = WebGL2RenderingContext.prototype;
+      const events = [],
+        sources = new WeakMap(),
+        programs = new WeakMap();
+      const source = proto.shaderSource,
+        attach = proto.attachShader;
+      proto.shaderSource = function (shader, code) {
+        sources.set(
+          shader,
+          code
+            .match(
+              /^#define (?:CABIN|CARRIAGE|GLAZING|ROUTE_SIGN|EMU|ARTICULATED|VESSEL|PREVIEW|USE_INSTANCING|PORT_APRON|DECK|SHADER_NAME)\b.*/gm,
+            )
+            ?.join(" ") +
+            " " +
+            code.split("void main").at(-1).slice(0, 70),
+        );
+        return source.apply(this, arguments);
+      };
+      proto.attachShader = function (program, shader) {
+        let texts = programs.get(program);
+        if (!texts) programs.set(program, (texts = []));
+        texts.push(sources.get(shader));
+        return attach.apply(this, arguments);
+      };
+      for (const key of [
+        "linkProgram",
+        "getProgramParameter",
+        "getProgramInfoLog",
+        "getShaderInfoLog",
+      ]) {
+        const original = proto[key];
+        proto[key] = function (object, pname) {
+          const t = performance.now(),
+            result = original.apply(this, arguments),
+            dt = performance.now() - t;
+          if (dt >= 0.5 || key === "linkProgram")
+            events.push({ t, dt, key, pname, object });
+          return result;
+        };
+      }
+      window.programEvents = () =>
+        events.map(({ object, ...event }) => ({
+          ...event,
+          shaders: programs.get(object) ?? [sources.get(object)],
+        }));
+    });
+  }
   if (process.argv.includes("--passes")) {
     assert(
       !process.argv.includes("--gate"),
@@ -155,6 +215,10 @@ try {
   }
   // Separate production tracing from the intrusive development heap sampler.
   const traceGC = process.argv.includes("--gc") || process.argv.includes("--allocation-budget");
+  const tracing = process.argv.includes("--trace");
+  if (tracing) assert(!profile && !traceGC && !load && !process.argv.includes("--gate"),
+    "Run the street trace separately from release, load and profiler checks");
+  const traceOrigin = tracing && await beginTrace(page, cdp);
   const collections = [];
   if (traceGC) {
     assert(!profile && !process.argv.includes("--gate"), "Run GC tracing separately");
@@ -169,6 +233,24 @@ try {
     ? sampleDevice(await page.evaluate(() => performance.timeOrigin)) : () => [];
   const [start, end] = await motion(5);
   const device = stop();
+  if (inspect) {
+    const events = await page.evaluate(() => window.programEvents());
+    for (const { t, dt, key, pname, shaders } of events)
+      if (
+        (t >= start ||
+          (key === "linkProgram" &&
+            shaders.some((s) => s.includes("modelMatrix;")))) &&
+        t < end
+      )
+        console.log(
+          "Program",
+          Math.round(t - start),
+          key,
+          pname,
+          dt.toFixed(2),
+          JSON.stringify(shaders),
+        );
+  }
   if (traceGC) {
     const done = new Promise(resolve => dev.once("Tracing.tracingComplete", resolve));
     await cdp("Tracing.end");
@@ -250,6 +332,33 @@ try {
     .slice(1)
     .map((s) => s.split(","))
     .filter((r) => +r[0] >= start && +r[0] < end);
+  if (inspect || tracing) {
+    for (const [t, gap] of rows)
+      if (+gap > 25)
+        console.log(
+          "Late frame (ms from motion start)",
+          Math.round(+t - start),
+          "gap",
+          +gap,
+        );
+  }
+  if (tracing) {
+    const delay = csv.split("\n", 1)[0].split(",").indexOf("callbackDelay");
+    assert(
+      delay > 0 &&
+        rows.every((r) => r[delay] !== "" && Number.isFinite(+r[delay])),
+    );
+    await finishTrace(
+      dev,
+      cdp,
+      traceOrigin,
+      rows.map((r) => ({
+        phase: "street",
+        t: +r[0],
+        start: +r[0] + Number(r[delay]),
+      })),
+    );
+  }
   const trace = process.env.HSL_GPU_TRACE_DIR, trial = process.env.HSL_STREET_TRIAL;
   if (trace && trial) {
     const { rideStats } = await import("./gpu-residency.js");

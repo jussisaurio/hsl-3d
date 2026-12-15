@@ -20,7 +20,7 @@ import { cabPaint } from "./sm5.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { alphabet, routeCode } from "./vehicle-shell.js";
 import { drawEnd } from "./vehicle-ends.js";
-import { cityCompileTarget, displayMaterial, renderPortrait } from "./optics.js";
+import { cityCompileTarget, compileCity, displayMaterial, renderPortrait } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
@@ -1466,6 +1466,18 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
     mesh.geometry.attributes.offsets.setXYZW(mesh.count, ...offsets);
     mesh.geometry.attributes.grades.setXYZW(mesh.count, ...grades);
   }
+  // The unsigned ferry is the only distant variant missing from the
+  // opening street view. Link it before the first pan toward the harbour.
+  if (renderer.extensions.has("KHR_parallel_shader_compile"))
+    prepareOnce(() => {
+      if (batches.has(batchKey("ferry", false, false))) return;
+      const mesh = batch("ferry", false);
+      mesh.visible = false;
+      mesh.userData.linking = true;
+      compileCity(renderer, mesh, camera, quality(), scene).finally(() => {
+        mesh.userData.linking = false;
+      });
+    });
   // Link distant fleet variants separately before the first feed batch.
   // Empty batches upload once, then stay hidden until a vehicle is in view.
   if (compactDevice() && renderer.extensions.has("KHR_parallel_shader_compile")) {

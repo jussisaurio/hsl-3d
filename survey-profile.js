@@ -27,7 +27,8 @@ for (const name of readdirSync("public/city").filter((n) =>
     const m = new Mesh();
     m.geometry.setDrawRange(0, v.length / 5);
     m.geometry.attributes.position = { count: v.length / 5 };
-    if (multi) m.geometry.index = { count: v.length / 5, array: new Uint32Array(0) };
+    if (multi)
+      m.geometry.index = { count: v.length / 5, array: new Uint32Array(0) };
     fn(m, boxes, undefined, multi);
     return m;
   });
@@ -49,7 +50,9 @@ const extension = {
 };
 const renderer = {
   extensions: { has: () => multi, get: () => extension },
-  getContext() { return this; },
+  getContext() {
+    return this;
+  },
   info: { update() {} },
   renderBufferDirect(c, s, g) {
     if (result) result.push(g.drawRange.start, g.drawRange.count);
@@ -87,7 +90,40 @@ for (const distance of [30, 400, 1370]) {
   const expected = result;
   result = [];
   run(1);
-  assert.deepEqual(result, expected);
+  if (process.argv.includes("--subset")) {
+    // Every new submission must be contained in an old range from the
+    // same mesh and camera. Never accept a shifted or overlapping run.
+    function visits(data) {
+      const out = [];
+      for (let i = 0; i < data.length;) {
+        if (data[i] === -1) {
+          out.push([]);
+          i++;
+        }
+        const start = data[i++],
+          count = data[i++];
+        const ranges = out.at(-1);
+        assert(start >= (ranges.at(-1)?.[1] ?? 0) && count >= 0);
+        if (count) ranges.push([start, start + count]);
+      }
+      assert.equal(out.length, tasks.length);
+      return out;
+    }
+    const original = visits(expected),
+      current = visits(result);
+    let before = 0,
+      after = 0;
+    for (let i = 0; i < original.length; i++) {
+      const prior = original[i];
+      for (const [a, b] of prior) before += (b - a) / 3;
+      for (const [a, b] of current[i]) {
+        assert(prior.some(([x, y]) => x <= a && b <= y));
+        after += (b - a) / 3;
+      }
+    }
+    assert(after < before);
+    console.log("Triangles", before, "→", after);
+  } else assert.deepEqual(result, expected);
   result = null;
   const samples = [[], []];
   for (let i = 0; i < 24; i++)

@@ -6,7 +6,8 @@ export async function beginTrace(page, cdp) {
     (m) => m.name === "NavigationStart",
   ).value;
   await cdp("Tracing.start", {
-    categories: "devtools.timeline,toplevel,v8,blink.user_timing,cc,gpu",
+    categories: "devtools.timeline,toplevel,v8,blink.user_timing,cc,gpu" +
+      (process.env.HSL_FRAME_TRACE ? ",viz" : ""),
     transferMode: "ReturnAsStream",
   });
   await page.evaluate(() => performance.mark("hsl-trackpad-start"));
@@ -49,6 +50,14 @@ export async function finishTrace(session, cdp, origin, rows) {
       i && r.phase && rows[i - 1].phase === r.phase && r.t - rows[i - 1].t > 25,
   );
   console.log("Trace", tasks.length, "tasks", gaps.length, "late frames");
+  if (process.env.HSL_FRAME_TRACE) {
+    const { writeFile } = await import("node:fs/promises");
+    const windows = gaps.map(row => {
+      const end = origin * 1e6 + row.start * 1e3;
+      return traceEvents.filter(e => e.ts >= end - 120000 && e.ts < end + 10000);
+    });
+    await writeFile(process.env.HSL_FRAME_TRACE, JSON.stringify(windows));
+  }
   const worst = new Map();
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
