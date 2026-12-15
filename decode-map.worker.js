@@ -1,4 +1,4 @@
-import { preparePage } from "./municipal.worker.js";
+import { preparePage } from "./detail-mesh.js";
 self.onmessage = async ({ data: { id, source, options, page } }) => {
   try {
     const mesh = page && (await preparePage(page));

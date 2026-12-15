@@ -1,5 +1,5 @@
 import { assetFetch } from "./asset-url.js";
-import { preparePage } from "./municipal.worker.js";
+import { preparePage } from "./detail-mesh.js";
 // A Blob can be shared across threads. Return ownership of the decoded
 // pixels to the renderer, keeping all resizing off the animation thread.
 let worker,

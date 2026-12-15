@@ -170,14 +170,16 @@ export function packSurvey(bytes) {
   return Buffer.concat(parts);
 }
 
-export function unpackSurvey(buffer) {
-  const data = new Uint8Array(buffer);
-  const view = new DataView(buffer);
-  if (data.length < 8) return buffer;
+export function unpackSurvey(buffer, offset = 0) {
+  const data = new Uint8Array(buffer, offset);
+  const view = new DataView(buffer, offset);
+  if (data.length < 8 && !offset) return buffer;
   const version = view.getUint32(0, true);
   const tagged = version === magic;
-  if (!tagged && version !== grid && version !== delta && version !== legacy)
+  if (!tagged && version !== grid && version !== delta && version !== legacy) {
+    if (offset) throw Error("Missing survey stream");
     return buffer;
+  }
   const count = view.getUint32(4, true);
   if (!count || count % 3 || count > (tagged ? 1.5 : 0.5) * data.length)
     throw Error("Invalid survey size");

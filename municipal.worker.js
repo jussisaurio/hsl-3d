@@ -1,9 +1,9 @@
+import { faceNormals } from "./survey-normals.js";
 import { indexSurvey } from "./survey-index.js";
 import { surveyBounds } from "./survey-view.js";
 import { unpackSurvey } from "./survey-codec.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
-import { shopPage, openArcade } from "./arcade.js";
 import { openWestHall } from "./west-hall.js";
 import { clearCanopy } from "./kiosk-footprint.js";
 import { fitWalls } from "./wall-height.js";
@@ -80,38 +80,14 @@ export async function municipal(key, compact, progress) {
   }
 }
 
-// Triangle soup with interleaved XYZ,UV. Compute flat normals before the
-// renderer starts replacing triangle ranges with high-resolution pages.
 export function prepareMesh(v, packed = false) {
-  // A signed, normalized four-byte attribute keeps the base atlas aligned
-  // on mobile GPUs. Close survey replacements retain full float normals.
-  const normals = packed ? new Int8Array((v.length / 5) * 4) :
-    new Float32Array((v.length / 5) * 3);
+  const normals = faceNormals(v, packed);
   const min = [Infinity, Infinity, Infinity],
     max = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0, k = 0; i < v.length; i += 15) {
-    const ax = v[i + 5] - v[i],
-      ay = v[i + 6] - v[i + 1],
-      az = v[i + 7] - v[i + 2];
-    const bx = v[i + 10] - v[i],
-      by = v[i + 11] - v[i + 1],
-      bz = v[i + 12] - v[i + 2];
-    const x = ay * bz - az * by,
-      y = az * bx - ax * bz,
-      z = ax * by - ay * bx;
-    const length = Math.sqrt(x * x + y * y + z * z) || 1;
-    const nx = packed ? Math.round(127 * x / length) : x / length;
-    const ny = packed ? Math.round(127 * y / length) : y / length;
-    const nz = packed ? Math.round(127 * z / length) : z / length;
-    for (let j = i; j < i + 15; j += 5) {
-      normals[k++] = nx;
-      normals[k++] = ny;
-      normals[k++] = nz;
-      if (packed) k++;
-      for (let d = 0; d < 3; d++) {
-        min[d] = Math.min(min[d], v[j + d]);
-        max[d] = Math.max(max[d], v[j + d]);
-      }
+  for (let j = 0; j < v.length; j += 5) {
+    for (let d = 0; d < 3; d++) {
+      min[d] = Math.min(min[d], v[j + d]);
+      max[d] = Math.max(max[d], v[j + d]);
     }
   }
   const center = min.map((a, i) => (a + max[i]) * 0.5);
@@ -123,15 +99,4 @@ export function prepareMesh(v, packed = false) {
     r2 = Math.max(r2, x * x + y * y + z * z);
   }
   return { normals, min, max, center, radius: Math.sqrt(r2) };
-}
-
-// Keep the high-resolution replacements on the same path as the base
-// mesh. The largest district page has over 56,000 unindexed vertices.
-export async function preparePage({ source, key, centre }) {
-  const vertices = new Float32Array(await source.arrayBuffer());
-  fitWalls(vertices);
-  const bookshop = key === shopPage && openArcade(vertices);
-  if (centre) clearCanopy(vertices);
-  if (key === "17-74616-37937") openWestHall(vertices);
-  return { vertices, boxes: surveyBounds(vertices), bookshop, ...prepareMesh(vertices) };
 }

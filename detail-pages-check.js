@@ -36,11 +36,19 @@ try {
     if (r.url().startsWith(url) && r.status() >= 400)
       errors.push([r.status(), r.url()]);
   });
-  await page.addInitScript((printBytes) => {
+  const fallback = process.argv.includes("--fallback");
+  await page.addInitScript(({printBytes,fallback}) => {
     // Follow this specific bitmap from the decode worker through WebGL.
     const post = Worker.prototype.postMessage;
     let print;
     Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.page?.key === "17-74617-37940") {
+        window.bookshopSent = true;
+        if (fallback) throw new DOMException("Test local mesh decode", "DataCloneError");
+        this.addEventListener("message", ({data}) => {
+          if (data.id === message.id) window.openArcade = data.mesh?.bookshop;
+        });
+      }
       if (message?.source instanceof Blob && message.source.size === printBytes) {
         this.addEventListener("message", ({data}) => {
           if (data.id === message.id) print = data.image;
@@ -59,7 +67,7 @@ try {
     }
     globalThis.__HSL_REPLAY__ = true;
     performance.setResourceTimingBufferSize(2000);
-  }, printBytes);
+  }, {printBytes,fallback});
   const session = await page.context().newCDPSession(page);
   await session.send("Network.enable");
   await session.send("Network.emulateNetworkConditions", {
@@ -83,6 +91,8 @@ try {
     null,
     { timeout: 45000 },
   );
+  assert(await page.evaluate(() => window.bookshopSent));
+  if(!fallback)assert(await page.evaluate(() => window.openArcade));
   console.log("Bookshop texture upload", await page.evaluate(() => window.printUploaded));
   const rows = await page.evaluate(
     (paths) =>

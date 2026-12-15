@@ -596,3 +596,18 @@ One low-priority mesh and WebP pair may start after two consecutive page nominat
 Run `node page-lookahead.test.js` for the deterministic mobile release check. The compact portrait camera follows a straight sweep, three recorded trams and a bus through the central tile. The test samples every 180 ms using local geometry, stub bitmap decode and a fixed delay for each pair. With zero delay both versions produced the same active page sequence and decode counts. At 540 ms delay the number of requested detail pages absent at each tick summed to 147 before and 65 after. The sweep contributed 39 → 11 and the rides 108 → 54. The trace adopted 29 predictions and requested one extra pair, 23,058 source bytes on top of 42,980,842. Source sizes exclude HTTP compression and cache hits. The gate requires at least 25 adoptions, under 55% of baseline missed samples and at most 1% extra source bytes. This isolates scheduling and cannot predict device frame rate or real transfer latency.
 
 Counted opening JS grew from 427,180 to 428,084 gzip bytes. The local Pages build reached first draw in 195/82 ms cold/warm in Playwright WebKit. Compact Chrome bus and tram checks passed at both lighting settings. The earlier WebKit release attempt at 7a49fcd recorded a 1,007 ms cold outlier and failed the unchanged 1,000 ms budget.
+
+## Offline municipal scene compilation
+
+The Pages build now compiles 305 close-up municipal meshes. The compiler joins placeholder walls, bakes facade coordinates, cuts the Kirjatalo arcade, removes solid canopy walls, opens the station hall and computes all visibility boxes and global bounds. The HSD1 header stores the bookshop flag and Float64 bounds. Float32 culling boxes precede an HSL4 stream preserving every corrected vertex and UV in original triangle order. Native window and wall ranges therefore remain valid. The worker reconstructs flat normals directly from the decoded triangles. A trial storing one exact normal per triangle in transposed byte lanes added 6.66 MB compressed. Applying only the baked UV and site edits to the opening base atlas also increased its station payload from 1,029,248 to 1,078,662 bytes, so the opening atlas keeps its current encoding.
+
+After `npm run build:pages`, run `node --expose-gc compiled-detail.test.js --profile`. The release test loads every hashed file through the emitted decoder with bitmap creation stubbed, compares each field and the transfer list, and checks a reference digest from 83d6da7 across 694,975 triangles. It also checks malformed files, 10 MB compressed and 14.5 MB inflated input ceilings. Run `node detail-pages-check.js` with and without `--fallback` to verify the Kirjatalo shop upload in Chrome using the decoder worker or an injected mesh message failure.
+
+| Local measurement | Original source processing | Offline compilation |
+| --- | ---: | ---: |
+| Geometry downloads across all pages | 14,027,736 bytes | 9,951,161 bytes |
+| Geometry input after gzip expansion | 41,698,500 bytes | 14,391,327 bytes |
+| Median processing time across all pages | 205.71 ms | 83.61 ms |
+| Opening JS gzip bytes | 428,084 | 427,985 |
+
+The timing comparison alternates order, discards three warmups and measures seven passes per format with explicit collection before each. It includes Node gzip expansion, Blob creation, decode, normals and bounds. It excludes network, images, GPU work and browser scheduling. Geometry totals span the whole map. Individual views fetch only their working set. Raw local builds use the source path for editing.

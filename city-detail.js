@@ -118,8 +118,6 @@ function readPair(page, state, signal) {
 async function preparePage(entry, state, page, renderer) {
   const task = ahead.take(page);
   const [data, blob] = (task && await task) || await readPair(page, state);
-  if (!data.size || data.size % 60)
-    throw Error("Invalid city detail page");
   if (!state.wanted.has(page) || state.controller.signal.aborted) return;
   const { image: bitmap, mesh: prepared } = await decodeMap(
     blob,
