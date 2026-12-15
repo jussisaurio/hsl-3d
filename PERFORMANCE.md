@@ -1540,3 +1540,53 @@ and 6.192 → 6.527 ms. Neither run improved the mean. Free navigation
 retains the original branch buffers and distant-only filtering.
 The nearby comparison in perf-lab forces the experiment for non-ride
 controls and checks that real rides activate it and submit fewer triangles.
+
+## WebGPU detail streaming and stable survey indices
+
+Run `npm run test:survey-gpu`. This is a hardware Chrome experiment,
+separate from the production WebGL renderer. The node test checks the
+original municipal manifest ranges against the indexed sheets. All 305
+pages together cover 481,127 base triangles exactly once. The 353
+positive cases include individual replacements, interleaved pages for
+each district, and holes that cut the first and last cluster of a command.
+The largest single page added three commands.
+
+A page transition publishes a new ordered list of eight-byte ranges.
+Each range stores its first cluster and the precise head and end offsets
+within up to 128 clusters. Culling and compaction preserve these offsets
+even when the first cluster is rejected or the scratch allocator falls
+back to the contiguous interval. Source geometry and bounding boxes stay
+resident. The base indirect bundle is recorded again only when a sheet's
+command boundaries change. The lab reserves 32 extra command slots. If a
+plan exceeds capacity the existing plan remains valid. A production
+streamer would have to defer the page or increase capacity before
+publishing it.
+
+The hardware check loads five station detail meshes and photos, then
+evicts each in arrival order. Both indirect variants matched a direct
+render from manifest offsets at every transition. Nine views differed
+from the initial image, and the final one restored it exactly. A second
+test hides every sheet, splits a cluster and a workgroup, and restores
+the full index ranges. Ten transitions sent 11,720 bytes of base range
+metadata and required nine base bundle changes. Rewriting the touched
+base sheet index arrays once per transition would total 5,337,696 bytes
+at their original typed-array widths. This is a calculated upload
+comparison. It excludes the detail geometry, photographs, command encoding,
+and any driver coalescing of WebGL updates.
+
+With all five pages resident, Chrome on Apple Metal 3 measured the
+following median GPU times for culling and drawing, in milliseconds.
+Each sample repeats eight passes, with six warmups followed by 30
+alternating samples per variant.
+
+| Run | Separate compute passes | Shared compute pass |
+| --- | ---: | ---: |
+| 1 | 0.245760 | 0.180224 |
+| 2 | 0.270336 | 0.237568 |
+| 3 | 0.253952 | 0.188416 |
+
+The shared pass binds independent buffers and dispatches once per batch.
+This comparison uses the prototype's simple textured shader. On the
+original street view with no detail pages the CPU-selected draw ranges
+still measured 0.074 ms GPU time versus 0.090 ms for compacted indirect
+draws. No production performance improvement follows from this test alone.

@@ -1,11 +1,12 @@
 import { surveyClusterIndices as indicesPerCluster } from "./survey-view.js";
 
+import { chunk, planSurvey } from "./survey-ranges.js";
+
 // Device-local, stable-order culling for the indexed municipal survey.
 // Each independent workgroup emits one bounded draw. No frame readback,
 // atomic append order, inter-workgroup spin, or indirect-first-instance.
 const clusters = 128;
 
-export const chunk = clusters * indicesPerCluster;
 const compute = /* wgsl */ `
 struct Box { x:f32, y:f32, z:f32, X:f32, Y:f32, Z:f32 }
 struct Draw { count:u32, instances:u32, first:u32, base:i32, instance:u32 }
@@ -28,11 +29,13 @@ fn inside(b:Box)->bool {
 @compute @workgroup_size(${clusters})
 fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32) {
   let range=ranges[g.x];
+  let limit=range.y&65535u;
+  let head=range.y>>16u;
   let cluster=range.x+lane;
   let stride=${indicesPerCluster}u;
   let word=lane>>5u;
   let bit=1u<<(lane&31u);
-  let live=lane*stride<range.y && inside(boxes[cluster]);
+  let live=lane*stride<limit && inside(boxes[cluster]);
   if(live){atomicOr(&mask[word],bit);}
   workgroupBarrier();
 
@@ -51,7 +54,7 @@ fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32
   // overflow keep the conservative source interval without losing a face.
   let original=arrayLength(&boxes)*stride;
   if(lane==0u){
-    let tail=hi*stride-min(hi*stride,range.y);
+    let tail=hi*stride-min(hi*stride,limit);
     let extent=hi-min(lo,hi);
     var offset=(range.x+min(lo,hi))*stride;
     var count=extent;
@@ -63,7 +66,10 @@ fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32
         count=total;
       }
     }
-    draws[g.x]=Draw(count*stride-tail,1u,offset,0,0u);
+    // Only the first cluster can contain the skipped prefix. A culled
+    // first cluster already discarded it, even for an empty interval.
+    let skip=select(0u,head,lo==0u);
+    draws[g.x]=Draw(count*stride-tail-skip,1u,offset+skip,0,0u);
   }
   workgroupBarrier();
   if(output==0u || !live){return;}
@@ -98,9 +104,18 @@ export async function surveyGPU(device) {
       });
       device.queue.writeBuffer(planes, 0, data);
     },
+    // Clear scratch reservations before opening the pass. Resident detail
+    // batches can then share one visibility pipeline and one pass boundary.
+    dispatch(encoder, batches, descriptor, compact = true) {
+      for (const batch of batches) encoder.clearBuffer(batch.cursor);
+      const pass = encoder.beginComputePass(descriptor);
+      pass.setPipeline(pipeline);
+      for (const batch of batches) batch.cull(pass, compact);
+      pass.end();
+    },
     // One dispatch covers all resident sheets. Only a change to the set of
     // sheets requires a new batch. A material reorder refits a single page.
-    batch(parts, scratchFraction = 0.25) {
+    batch(parts, scratchFraction = 0.25, extraGroups = 0) {
       let boxCount = 0,
         groups = 0;
       const spans = parts.map(({ indices, boxes }) => {
@@ -111,31 +126,52 @@ export async function surveyGPU(device) {
           boxes.length !== 6 * Math.ceil(length / indicesPerCluster)
         )
           throw Error("Invalid survey page");
-        const span = { first: groups, box: boxCount, length };
+        const span = { box: boxCount, length };
         groups += Math.ceil(length / chunk);
         boxCount += boxes.length / 6;
         return span;
       });
-      if (!groups || groups > device.limits.maxComputeWorkgroupsPerDimension)
+      if (!Number.isSafeInteger(extraGroups) || extraGroups < 0)
+        throw Error("Invalid survey range budget");
+      const capacity = groups + extraGroups;
+      if (!groups || capacity > device.limits.maxComputeWorkgroupsPerDimension)
         throw Error("Invalid survey batch");
       if (!(scratchFraction >= 0 && scratchFraction <= 1))
         throw Error("Invalid scratch budget");
       const sourceBytes = boxCount * indicesPerCluster * 4;
       const scratchBytes =
         Math.ceil(boxCount * scratchFraction) * indicesPerCluster * 4;
-      if (sourceBytes + scratchBytes > device.limits.maxStorageBufferBindingSize)
-        throw Error("Survey index and scratch exceed the device storage binding limit");
+      if (
+        sourceBytes + scratchBytes >
+        device.limits.maxStorageBufferBindingSize
+      )
+        throw Error(
+          "Survey index and scratch exceed the device storage binding limit",
+        );
       const storage = (size, flags) =>
         device.createBuffer({ size, usage: B.STORAGE | flags });
       const bounds = storage(boxCount * 24, B.COPY_DST);
-      const ranges = storage(groups * 8, B.COPY_DST);
-      const indirect = storage(groups * 20, B.INDIRECT | B.COPY_SRC);
+      const ranges = storage(capacity * 8, B.COPY_DST);
+      const indirect = storage(capacity * 20, B.INDIRECT | B.COPY_SRC);
       const cursor = storage(4, B.COPY_DST);
       const source = device.createBuffer({
         size: sourceBytes + scratchBytes,
         usage: B.INDEX | B.COPY_DST | B.COPY_SRC | B.STORAGE,
       });
-      const meta = new Uint32Array(2 * groups);
+      let plan;
+      // Called only on residency changes. A different number of commands
+      // per sheet requires recording a new bundle, never a new index upload.
+      function replace(hidden) {
+        const next = planSurvey(spans, hidden);
+        const count = next.words.length / 2;
+        if (count > capacity) throw Error("Survey range budget exceeded");
+        const reencode =
+          !plan || next.sheets.some((s, i) => s.end !== plan.sheets[i].end);
+        if (count) device.queue.writeBuffer(ranges, 0, next.words);
+        plan = next;
+        groups = count;
+        return reencode;
+      }
       function refit(page, { boxes, indices }) {
         const { box, length } = spans[page];
         if (
@@ -151,18 +187,8 @@ export async function surveyGPU(device) {
           indices instanceof Uint32Array ? indices : new Uint32Array(indices),
         );
       }
-      for (const [i, span] of spans.entries()) {
-        refit(i, parts[i]);
-        for (
-          let start = 0, j = 2 * span.first;
-          start < span.length;
-          start += chunk
-        ) {
-          meta[j++] = span.box + start / indicesPerCluster;
-          meta[j++] = Math.min(chunk, span.length - start);
-        }
-      }
-      device.queue.writeBuffer(ranges, 0, meta);
+      for (const [i, part] of parts.entries()) refit(i, part);
+      replace();
       const bindingFor = (size) =>
         device.createBindGroup({
           layout: pipeline.getBindGroupLayout(0),
@@ -180,22 +206,24 @@ export async function surveyGPU(device) {
         intervals = bindingFor(sourceBytes);
       return {
         refit,
+        replace,
+        get plan() {
+          return plan;
+        },
         source,
         indirect,
         spans,
         sourceBytes,
         scratchBytes,
-        dispatch(encoder, descriptor, compact = true) {
-          encoder.clearBuffer(cursor);
-          const pass = encoder.beginComputePass(descriptor);
-          pass.setPipeline(pipeline);
+        cursor,
+        cull(pass, compact) {
+          if (!groups) return;
           pass.setBindGroup(0, compact ? bind : intervals);
           pass.dispatchWorkgroups(groups);
-          pass.end();
         },
         draw(pass, page) {
-          const { first, length } = spans[page];
-          for (let offset = 0, i = first; offset < length; offset += chunk, i++)
+          const { first, end } = plan.sheets[page];
+          for (let i = first; i < end; i++)
             pass.drawIndexedIndirect(indirect, i * 20);
         },
         destroy() {

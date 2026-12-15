@@ -1,6 +1,9 @@
 import * as T from "three";
 import { municipal } from "./municipal.worker.js";
-import { surveyGPU, chunk } from "./survey-gpu.js";
+import { preparePage } from "./detail-mesh.js";
+import { faceNormals } from "./survey-normals.js";
+import { indexSurvey } from "./survey-index.js";
+import { surveyGPU } from "./survey-gpu.js";
 import {
   clipSurvey,
   surveyBounds,
@@ -93,31 +96,48 @@ export async function check() {
     device.queue.writeBuffer(buffer, 0, array);
     return buffer;
   }
+  function resident(part) {
+    const { bitmap, vertices, normals } = part;
+    const photo = device.createTexture({
+      size: [bitmap.width, bitmap.height],
+      format,
+      usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture(
+      { source: bitmap },
+      { texture: photo },
+      [bitmap.width, bitmap.height],
+    );
+    bitmap.close();
+    const bind = device.createBindGroup({
+      layout: pipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: matrix } },
+        { binding: 1, resource: photo.createView() },
+        { binding: 2, resource: sampler },
+      ],
+    });
+    const positions = upload(vertices),
+      packed = upload(normals);
+    return {
+      bind,
+      positions,
+      normals: packed,
+      destroy() {
+        photo.destroy();
+        positions.destroy();
+        packed.destroy();
+      },
+    };
+  }
+  let station;
   for (const key of Object.keys(
     await (await fetch("/city/index.json")).json(),
   )) {
+    if (key === "9327-4742") station = pages.length;
     const { parts } = await municipal(key, true);
     for (const part of parts) {
-      const { bitmap, vertices, normals, indices, boxes } = part;
-      const photo = device.createTexture({
-        size: [bitmap.width, bitmap.height],
-        format,
-        usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT,
-      });
-      device.queue.copyExternalImageToTexture(
-        { source: bitmap },
-        { texture: photo },
-        [bitmap.width, bitmap.height],
-      );
-      bitmap.close();
-      const bind = device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
-        entries: [
-          { binding: 0, resource: { buffer: matrix } },
-          { binding: 1, resource: photo.createView() },
-          { binding: 2, resource: sampler },
-        ],
-      });
+      const { indices, boxes } = part;
       const mesh = new T.Mesh();
       mesh.geometry.setIndex(new T.BufferAttribute(indices, 1));
       clipSurvey(mesh, boxes);
@@ -125,15 +145,22 @@ export async function check() {
       total += indices.length / 3;
       pages.push({
         mesh,
-
-        bind,
-        positions: upload(vertices),
-        normals: upload(normals),
+        ...resident(part),
         part,
       });
     }
   }
-  const gpu = engine.batch(pages.map((p) => p.part));
+  // Reserve indirect command slots only. Photos and geometry for each
+  // detail page are uploaded on arrival and released on eviction.
+  const gpu = engine.batch(
+    pages.map((p) => p.part),
+    0.25,
+    32,
+  );
+  const details = new Map();
+  let cuts = [],
+    batches = [gpu],
+    separate = [[gpu]];
   console.log(total, "triangles", pages.length, "sheets");
   const color = device.createTexture({
     size: [w, h],
@@ -192,8 +219,16 @@ export async function check() {
       pass.setVertexBuffer(1, normals);
       if (mode === "gpu") gpu.draw(pass, i);
       else {
-        if (mode === "all") pass.drawIndexed(part.indices.length, 1, first);
-        else {
+        if (mode === "all") {
+          // Direct reference uses the original manifest offsets.
+          let start = 0;
+          for (const [a, b] of cuts[i] ?? []) {
+            if (a > start) pass.drawIndexed(a - start, 1, first + start);
+            start = b;
+          }
+          if (start < part.indices.length)
+            pass.drawIndexed(part.indices.length - start, 1, first + start);
+        } else {
           const draw = () => {
             const { start, count } = mesh.geometry.drawRange;
             if (count) pass.drawIndexed(count, 1, first + start);
@@ -206,7 +241,7 @@ export async function check() {
     }
   }
   const bundles = {};
-  for (const mode of ["all", "gpu"]) {
+  function record(mode) {
     const enc = device.createRenderBundleEncoder({
       colorFormats: [format],
       depthStencilFormat: depthFormat,
@@ -214,6 +249,8 @@ export async function check() {
     encode(enc, mode);
     bundles[mode] = [enc.finish()];
   }
+  record("all");
+  record("gpu");
   const repeats = 8;
   const querySet = device.createQuerySet({
     type: "timestamp",
@@ -235,21 +272,33 @@ export async function check() {
     beginningOfPassWriteIndex: i,
     endOfPassWriteIndex: i + 1,
   });
-  async function frame(mode, verify = false) {
+  async function frame(mode, verify = false, splitPass = false) {
     const start = performance.now();
     const enc = device.createCommandEncoder();
     const indirect = mode === "gpu" || mode === "interval";
     const runs = verify ? 1 : repeats;
     if (indirect) engine.update(frustum);
     for (let i = 0; i < runs; i++) {
-      if (indirect)
-        gpu.dispatch(enc, { timestampWrites: stamps(4 * i) }, mode === "gpu");
+      if (indirect) {
+        const descriptor = { timestampWrites: stamps(4 * i) };
+        if (splitPass) {
+          for (let j = 0; j < separate.length; j++)
+            engine.dispatch(
+              enc,
+              separate[j],
+              j === 0 ? descriptor : undefined,
+              mode === "gpu",
+            );
+        } else engine.dispatch(enc, batches, descriptor, mode === "gpu");
+      }
       const pass = enc.beginRenderPass({
         ...attachments,
         timestampWrites: stamps(4 * i + 2),
       });
       if (mode === "cpu") encode(pass, mode);
       else pass.executeBundles(bundles[indirect ? "gpu" : mode]);
+      for (const d of details.values())
+        pass.executeBundles(indirect ? d.indirect : d.all);
       pass.end();
     }
     const recorded = (performance.now() - start) / runs;
@@ -295,16 +344,20 @@ export async function check() {
         // partial row that would not be caught by an image-only test.
         const box = new T.Box3();
         for (const [page, { part }] of pages.entries()) {
-          const { first, box: offset, length } = gpu.spans[page];
-          let j = first * 5;
-          for (let base = 0; base < length; base += chunk, j += 5) {
-            const n = ids[j],
-              end = Math.min(base + chunk, length);
+          const offset = gpu.spans[page].box;
+          const { first, end: stop } = gpu.plan.sheets[page];
+          for (let index = first; index < stop; index++) {
+            const j = index * 5,
+              n = ids[j];
+            const base = (gpu.plan.words[index * 2] - offset) * stride;
+            const packed = gpu.plan.words[index * 2 + 1];
+            const begin = base + (packed >>> 16),
+              end = base + (packed & 65535);
             const compact = ids[j + 2] >= gpu.sourceBytes / 4;
-            const start = compact ? base : ids[j + 2] - offset * stride;
+            const start = compact ? begin : ids[j + 2] - offset * stride;
             if (
               n % 3 ||
-              start < base ||
+              (n > 0 && start < begin) ||
               start + n > end ||
               (compact &&
                 (mode === "interval" ||
@@ -320,15 +373,16 @@ export async function check() {
               const b = (k / stride) * 6;
               box.min.fromArray(part.boxes, b);
               box.max.fromArray(part.boxes, b + 3);
-              const size = Math.min(stride, end - k);
+              const left = Math.max(k, begin);
+              const size = Math.min(k + stride, end) - left;
               let present;
               if (compact) {
                 present = used + size <= n;
                 const src = ids[j + 2] - gpu.sourceBytes / 4 + used;
                 for (let l = 0; present && l < size; l++)
-                  present = output[src + l] === part.indices[k + l];
+                  present = output[src + l] === part.indices[left + l];
                 if (present) used += size;
-              } else present = start <= k && start + n >= k + size;
+              } else present = start <= left && start + n >= left + size;
               if (!present && frustum.intersectsBox(box))
                 throw Error("Clipped visible cluster " + page + "/" + k);
             }
@@ -429,6 +483,176 @@ export async function check() {
     checked,
     "moving views matched including index reorder and restoration",
   );
+  const manifest = await (await fetch("/city/detail/index.json")).json();
+  const schedule = [
+    "17-74617-37939",
+    "17-74616-37939",
+    "18-149234-75875",
+    "17-74617-37938",
+    "17-74616-37938",
+  ];
+  let uploads = 0,
+    rewrites = 0,
+    changedViews = 0,
+    rebuilds = 0;
+  async function toggle(key) {
+    const page = manifest.find((p) => p.key === key);
+    if (details.has(key)) {
+      const d = details.get(key);
+      d.batch.destroy();
+      d.mesh.destroy();
+      details.delete(key);
+    } else {
+      const [source, image] = await Promise.all(
+        ["bin", "webp"].map(async (suffix) => {
+          const r = await fetch("/city/detail/" + key + "." + suffix);
+          if (!r.ok) throw Error(key + " " + r.status);
+          return r.blob();
+        }),
+      );
+      const { vertices, boxes } = await preparePage({
+        source,
+        key,
+        centre: true,
+      });
+      const geometry = {
+        ...indexSurvey(vertices, faceNormals(vertices, true)),
+        boxes,
+      };
+      const mesh = resident({
+        ...geometry,
+        bitmap: await createImageBitmap(image, {
+          resizeWidth: 1024,
+          resizeQuality: "high",
+        }),
+      });
+      const batch = engine.batch([geometry]);
+      function detailBundle(indirect) {
+        const enc = device.createRenderBundleEncoder({
+          colorFormats: [format],
+          depthStencilFormat: depthFormat,
+        });
+        enc.setPipeline(pipeline);
+        enc.setIndexBuffer(batch.source, "uint32");
+        enc.setBindGroup(0, mesh.bind);
+        enc.setVertexBuffer(0, mesh.positions);
+        enc.setVertexBuffer(1, mesh.normals);
+        if (indirect) batch.draw(enc, 0);
+        else enc.drawIndexed(geometry.indices.length);
+        return [enc.finish()];
+      }
+      details.set(key, {
+        page,
+        batch,
+        mesh,
+        all: detailBundle(false),
+        indirect: detailBundle(true),
+      });
+    }
+    batches = [gpu, ...Array.from(details.values(), (d) => d.batch)];
+    separate = batches.map((batch) => [batch]);
+    cuts = pages.map(() => []);
+    for (const { page } of details.values())
+      for (const [i, s, n] of page.ranges) cuts[station + i].push([s, s + n]);
+    for (const ranges of cuts) ranges.sort((a, b) => a[0] - b[0]);
+    if (gpu.replace(cuts)) {
+      record("gpu");
+      rebuilds++;
+    }
+    record("all");
+    uploads += gpu.plan.words.byteLength;
+    for (const i of cuts.keys()) {
+      if (page.ranges.some(([id]) => station + id === i))
+        rewrites += pages[i].part.indices.byteLength;
+    }
+  }
+  // A failed admission must leave both the old plan and the recorded
+  // draws usable. Reserve far more splits than the base batch allows.
+  const prior = gpu.plan;
+  const holes = Array.from({ length: 64 }, (_, i) => [i * 6, i * 6 + 3]);
+  try {
+    gpu.replace([holes]);
+    throw Error("Expected capacity rejection");
+  } catch (e) {
+    if (!e.message.includes("range budget exceeded")) throw e;
+  }
+  if (prior !== gpu.plan)
+    throw Error("Failed residency update changed live ranges");
+  view(310, -0.16, 0.52, 150, 430);
+  const base = (await frame("all", true)).image;
+  // Empty work lists must not replay old commands. Also exercise two
+  // disjoint spans within the same cluster and across a 128-cluster seam.
+  for (const ranges of [
+    gpu.spans.map(({ length }) => [[0, length]]),
+    [
+      [
+        [3, 9],
+        [15, 21],
+        [128 * stride - 3, 128 * stride + 3],
+      ],
+    ],
+    [],
+  ]) {
+    cuts = ranges;
+    if (gpu.replace(cuts)) record("gpu");
+    record("all");
+    const reference = await frame("all", true);
+    if (!gpu.plan.words.length && reference.image.some(Boolean))
+      throw Error("Nonempty blank reference");
+    for (const mode of ["interval", "gpu"]) {
+      const actual = await frame(mode, true);
+      if (reference.image.some((pixel, j) => pixel !== actual.image[j]))
+        throw Error("Stale or misaligned clipped command");
+    }
+  }
+  for (const key of [...schedule, ...schedule]) {
+    await toggle(key);
+    const ref = await frame("all", true);
+    if (ref.image.some((pixel, j) => pixel !== base[j])) changedViews++;
+    if (details.size === schedule.length) {
+      const separateReference = await frame("gpu", true, true);
+      if (ref.image.some((pixel, j) => pixel !== separateReference.image[j]))
+        throw Error("Separate pass reference mismatch");
+      const samples = [[], []];
+      for (let i = 0; i < 36; i++)
+        for (const split of i % 2 ? [true, false] : [false, true]) {
+          const sample = await frame("gpu", false, split);
+          if (i >= 6) samples[+split].push(sample.time);
+        }
+      console.log(
+        "Resident detail GPU ms shared / separate",
+        ...samples.map((a) => a.sort((x, y) => x - y)[15]),
+      );
+    }
+    for (const mode of ["interval", "gpu"]) {
+      const actual = await frame(mode, true);
+      if (ref.image.some((pixel, j) => pixel !== actual.image[j]))
+        throw Error("Detail transition mismatch " + key + " " + mode);
+    }
+  }
+  if (
+    details.size ||
+    changedViews !== schedule.length * 2 - 1 ||
+    uploads >= rewrites / 100 ||
+    !rebuilds
+  )
+    throw Error("Invalid detail sweep");
+  const restored = await frame("gpu", true);
+  if (base.some((pixel, j) => pixel !== restored.image[j]))
+    throw Error("Detail eviction left stale draws");
+  console.log(
+    "Detail transitions",
+    schedule.length * 2,
+    "changed",
+    changedViews,
+    "range bytes",
+    uploads,
+    "sheet index bytes avoided",
+    rewrites,
+    "bundle changes",
+    rebuilds,
+  );
+  if (failures.length) throw Error(failures[0]);
   gpu.destroy();
   engine.destroy();
   device.destroy();
