@@ -401,8 +401,5 @@ export function installLook(scene) {
   );
   sky.renderOrder = 100;
   sky.frustumCulled = false;
-  sky.onBeforeRender = () => {
-    waveTime.value = performance.now() * 0.001;
-  };
   scene.add(sky);
 }

@@ -42,6 +42,36 @@ export function energyStats(samples, start, end) {
   };
 }
 
+// Include only whole meter intervals inside this boarding. Host energy
+// includes other processes. Never attribute a partial interval to one ride.
+export function rideStats(samples, frames) {
+  assert(frames.length > 1);
+  const start = frames[0][0],
+    end = frames.at(-1)[0];
+  const bins = samples.filter(([a, b]) => a >= start && b <= end);
+  const energy = energyStats(bins, start, end);
+  const selected = frames.filter(([t]) =>
+    bins.some(([a, b]) => a <= t && t < b),
+  );
+  const gpu = selected
+    .map(([, ms]) => ms)
+    .filter((ms) => ms > 0 && Number.isFinite(ms))
+    .sort((a, b) => a - b);
+  assert(
+    gpu.length && gpu.length >= selected.length * 0.9,
+    "Insufficient ride GPU coverage",
+  );
+  const nanojoules = bins.reduce((s, r) => s + r[2], 0);
+  return {
+    ...energy,
+    frames: selected.length,
+    timed: gpu.length,
+    gpu50: gpu[Math.floor(0.5 * gpu.length)],
+    gpu95: gpu[Math.floor(0.95 * gpu.length)],
+    hostGpuMjPerFrame: +(nanojoules / 1e6 / selected.length).toFixed(3),
+  };
+}
+
 export function summarize(samples, frames, start, end) {
   const energy = energyStats(samples, start, end);
   const bins = samples.filter(([a, b]) => a >= start && b <= end);
@@ -75,7 +105,18 @@ if (
   const [layout, ...lines] = read(meter);
   assert(layout.startsWith("fromMs,toMs,gpuNanojoules,OFF,P1"));
   const samples = lines.map((line) => line.split(",").map(Number));
-  if (!load) {
+  if (load === "--rides") {
+    const rides = read(replay).map((row) => JSON.parse(row));
+    assert.equal(rides.length, 6, "Incomplete ride trace");
+    for (const { name, frames } of rides) {
+      const result = rideStats(samples, frames);
+      assert(
+        result.sampledMs >= 2000 && result.frames >= 110,
+        "Insufficient ride coverage",
+      );
+      console.log("Ride energy", name, JSON.stringify(result));
+    }
+  } else if (!load) {
     const [fields, ...windows] = read(replay);
     assert(fields.startsWith("startUnixMs,elapsedMs,frames,fps,"));
     for (const window of windows) {

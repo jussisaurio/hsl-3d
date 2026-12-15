@@ -1912,3 +1912,28 @@ The extra resolve for multisampled scenery raised night p95 from 8.13
 to 9.33 ms at the station and 6.97 to 8.09 ms at the market. That
 experiment stays behind `--street-settle --desktop` in the lab. Run
 `node aerial-cache.test.js` for exact capture expiry and movement tests.
+
+### Matched ride rendering and energy
+
+Run `node ride-profile.js --tram --compare-render=f9475c5 --images` to
+compare the current renderCity call and pipeline with that revision on
+the same scene and camera. Each pipeline draws twice. The lab checks
+pixels, submitted work and clock stability at four poses per boarding.
+Omit `--images` for alternating ABBA timing without readbacks. Asset
+selection and simulation use the current code throughout. The release
+gate still tests whole builds separately.
+
+Moving the shared clock out of the sky draw made 24 matched Tram 1T and
+Bus 69 poses byte-identical across four passes each. Before that change
+two consecutive renders of the same boarding frame differed in 277,141
+channels as readback advanced wall time. Eight mirror comparisons and
+ten city surface comparisons passed without the lab clock freeze.
+
+After building on Apple Silicon, `sh gpu-profile.sh --rides --tram`
+pairs whole meter intervals with the ride GPU timers. The recorded GPU
+power includes other processes. Three Tram 1T runs on one build measured
+1.640, 1.679 and 2.444 W at GPU p95 of 9.843, 6.135 and 5.034 ms.
+The lowest two active states accounted for 51.5%, 37.5% and 9.3% of
+active residency. All three full runs had 168 frames with no late frames.
+This shows the variation in operating conditions. It cannot attribute
+all timing differences to clock speed.

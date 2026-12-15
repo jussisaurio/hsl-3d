@@ -1,10 +1,11 @@
 import { previewDir, timing } from "./release-timing.js";
+import { rideRenderLab, reportRideRender } from "./ride-render-lab.js";
 import { opticsLab, reportOptics } from "./optics-lab.js";
 import { gpuStages, stageNames } from "./gpu-stages.js";
 import { chromium } from "playwright";
 import { build, preview } from "vite";
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { appendFile, readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,7 +16,13 @@ const costModes = ["--survey-depth-cost", "--optics", "--scene-cost", "--world-c
 assert(costModes.length <= 1, "Choose one ride cost experiment");
 const optics = costModes.length === 1;
 assert(!optics || !(passes || stages || ["--trace","--inspect","--targets"].some(k => process.argv.includes(k))));
-const instrumented = passes || stages || optics;
+const compare = process.argv.find(s => s.startsWith("--compare-render="));
+const images = process.argv.includes("--images");
+if (compare) assert(!optics && !passes && !stages && !["--trace","--inspect","--targets"].some(k => process.argv.includes(k)));
+const rendererLab = compare && rideRenderLab(compare.split("=")[1],images);
+const instrumented = Boolean(compare) || passes || stages || optics;
+const energyDir = process.env.HSL_GPU_TRACE_DIR;
+if (energyDir) assert(!instrumented && !["--gate","--trace","--inspect","--targets"].some(k => process.argv.includes(k)), "Meter only uninstrumented rides");
 assert(!stages || !(passes || ["--trace", "--inspect", "--targets"].some(k => process.argv.includes(k))));
 if (instrumented) {
   assert(
@@ -33,6 +40,7 @@ if (instrumented) {
         name: "ride-passes",
         enforce: "pre",
         transform(src, id) {
+          if (rendererLab) return rendererLab(src,id);
           if (optics) return opticsLab(src, id);
           if (stages) return gpuStages(src, id);
           if (id.endsWith("/stops.js"))
@@ -474,6 +482,16 @@ try {
           "Ride timing [frame, clock-key, gap, delay, cpu, gpu]",
           JSON.stringify(timings),
         );
+      }
+      if (energyDir) {
+        const origin = await page.evaluate(() => performance.timeOrigin);
+        const frames = active.map(r => [origin + r[0], r[11]]);
+        await appendFile(join(energyDir, "rides.jsonl"),
+          JSON.stringify({name:names[i],frames})+"\n");
+      }
+      if (compare) {
+        await reportRideRender(page,active,names[i],i,images);
+        continue;
       }
       if (optics) {
         await reportOptics(page, active, names[i]);

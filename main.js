@@ -1560,6 +1560,9 @@ function frame(now) {
   }
   budget.tick(now, false);
   monitor?.begin(now, targetRate, rideFrame);
+  // One animation instant for the ferry camera, vehicle poses,
+  // reflections, terrain and sky, regardless of pass order.
+  waveTime.value = now * 0.001;
   magnify.step(now - viewTime);
   if (travel.active) {
     gestureWork(now);

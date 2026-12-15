@@ -175,11 +175,6 @@ const plugin = {
         ? 'multi = (window.cut !== "singleDraws" || batch !== "surface") && batch &&'
         : 'multi = window.cut !== "singleDraws" && batch &&').replace("if (multi) {", 'if (multi) { if (window.cut === "walls") return;')
         .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3; renderer.info.update(total");
-    // Keep sky, wind and flags at the same instant across readbacks.
-    if (surfacePair && id.endsWith("/look.js"))
-      return src.replace("waveTime.value = performance.now()", "if (!window.surfaceCheck) waveTime.value = performance.now()");
-    if (mirrorPair && id.endsWith("/look.js"))
-      return src.replace("waveTime.value = performance.now()", "if (!(window.pairs?.length < 8)) waveTime.value = performance.now()");
     if (mirrorPair && id.endsWith("/glazing.js")) {
       const hook = "fleet?.(mirrorView);";
       if (!src.includes(hook)) throw Error("Missing mirror pass");
