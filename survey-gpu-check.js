@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
@@ -31,10 +32,19 @@ try {
       "gpu-check.html" +
       (process.argv.includes("--reverse") ? "?reverse" : ""),
   );
-  const result = await page.evaluate(async (filter) => {
-    const { check } = await import("/survey-gpu-lab.js");
-    return check(undefined, filter);
-  }, process.argv.includes("--mips"));
+  const keys = process.argv.includes("--arena")
+    ? (await readdir("public/city/detail"))
+        .filter((name) => /^[0-9-]+\.bin$/.test(name))
+        .sort()
+        .map((name) => name.slice(0, -4))
+    : null;
+  const result = await page.evaluate(
+    async ([filter, keys]) => {
+      const { check } = await import("/survey-gpu-lab.js");
+      return check(undefined, filter, keys);
+    },
+    [process.argv.includes("--mips"), keys],
+  );
   assert.deepEqual(errors, []);
   console.table(result);
 } finally {

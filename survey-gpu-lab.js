@@ -1,3 +1,4 @@
+import { surveyArena } from "./survey-arena.js";
 import { surveyMips } from "./survey-mips.js";
 import * as T from "three";
 import { municipal } from "./municipal.worker.js";
@@ -35,7 +36,7 @@ struct Vertex {
 
 const w = 1152,
   h = 720;
-export async function check(rides, filter = false) {
+export async function check(rides, filter = false, keys) {
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter || adapter.info.isFallbackAdapter)
     throw Error("Hardware WebGPU required");
@@ -99,15 +100,25 @@ export async function check(rides, filter = false) {
     });
   const pages = [];
   let total = 0;
-  function upload(array) {
+  function upload(array, arena) {
+    if (arena) {
+      const slice = arena.vertex(array.byteLength);
+      device.queue.writeBuffer(slice.buffer, slice.offset, array);
+      return slice;
+    }
     const buffer = device.createBuffer({
       size: array.byteLength,
       usage: B.VERTEX | B.COPY_DST,
     });
     device.queue.writeBuffer(buffer, 0, array);
-    return buffer;
+    return {
+      buffer,
+      offset: 0,
+      size: array.byteLength,
+      destroy: () => buffer.destroy(),
+    };
   }
-  function resident(part) {
+  function resident(part, arena) {
     const { bitmap, vertices, normals } = part;
     const photo = device.createTexture({
       size: [bitmap.width, bitmap.height],
@@ -137,8 +148,8 @@ export async function check(rides, filter = false) {
           { binding: 2, resource: sampler },
         ],
       });
-    const positions = upload(vertices),
-      packed = upload(normals);
+    const positions = upload(vertices, arena),
+      packed = upload(normals, arena);
     return {
       bind: bind(sampler, 1),
       filteredBind: filter && bind(filtered, photo.mipLevelCount),
@@ -150,6 +161,32 @@ export async function check(rides, filter = false) {
         packed.destroy();
       },
     };
+  }
+  if (keys) {
+    const { measureArena } = await import("./survey-arena-lab.js");
+    const c = new T.PerspectiveCamera(45, w / h, 1, 90000);
+    c.position.set(185, 350, 770);
+    c.lookAt(185, 5, 515);
+    c.updateMatrixWorld();
+    engine.update(
+      new T.Frustum().setFromProjectionMatrix(
+        new T.Matrix4().multiplyMatrices(
+          c.projectionMatrix,
+          c.matrixWorldInverse,
+        ),
+      ),
+    );
+    const rows = await measureArena(
+      device,
+      engine,
+      upload,
+      keys,
+      new URLSearchParams(location.search).has("reverse"),
+    );
+    if (failures.length) throw Error(failures[0]);
+    engine.destroy();
+    device.destroy();
+    return rows;
   }
   let station;
   for (const key of Object.keys(
@@ -171,8 +208,9 @@ export async function check(rides, filter = false) {
       });
     }
   }
-  // Reserve indirect command slots only. Photos and geometry for each
-  // detail page are uploaded on arrival and released on eviction.
+  // Base pages stay resident. Close geometry rents slices only while
+  // visible and detail photos still retire individually.
+  const arena = surveyArena(device);
   const gpu = engine.batch(
     pages.map((p) => p.part),
     0.25,
@@ -244,8 +282,13 @@ export async function check(rides, filter = false) {
         bound = format;
       }
       pass.setBindGroup(0, useMips ? pages[i].filteredBind : bind);
-      pass.setVertexBuffer(0, positions);
-      pass.setVertexBuffer(1, normals);
+      pass.setVertexBuffer(
+        0,
+        positions.buffer,
+        positions.offset,
+        positions.size,
+      );
+      pass.setVertexBuffer(1, normals.buffer, normals.offset, normals.size);
       if (mode === "gpu") gpu.draw(pass, i);
       else {
         if (mode === "all") {
@@ -300,7 +343,13 @@ export async function check(rides, filter = false) {
   async function checkSource(batch, parts) {
     const buffer = read(batch.sourceBytes);
     const enc = device.createCommandEncoder();
-    enc.copyBufferToBuffer(batch.source, 0, buffer, 0, batch.sourceBytes);
+    enc.copyBufferToBuffer(
+      batch.source,
+      batch.sourceOffset,
+      buffer,
+      0,
+      batch.sourceBytes,
+    );
     device.queue.submit([enc.finish()]);
     await buffer.mapAsync(GPUMapMode.READ);
     const mapped = buffer.getMappedRange();
@@ -372,6 +421,27 @@ export async function check(rides, filter = false) {
     result.unmap();
     result.destroy();
     probe.destroy();
+    const tiny = surveyArena(device, 512, 512);
+    const spilled = engine.batch(parts, 1, 0, tiny);
+    await checkSource(spilled, parts);
+    if (!tiny.stats.spills) throw Error("No dedicated buffer exercised");
+    spilled.destroy();
+    const recycled = engine.batch(parts, 1, 0, tiny);
+    for (const action of [
+      () => spilled.refit(0, parts[0]),
+      () => spilled.replace(),
+      () => spilled.draw(null, 0),
+    ]) {
+      try {
+        action();
+        throw Error("Evicted batch still writable");
+      } catch (e) {
+        if (e.message !== "Retired survey batch") throw e;
+      }
+    }
+    await checkSource(recycled, parts);
+    recycled.destroy();
+    tiny.destroy();
     console.log(
       "Verified mixed index uploads and compaction",
       gpu.sourceBytes,
@@ -576,6 +646,7 @@ export async function check(rides, filter = false) {
       );
     }
     gpu.destroy();
+    arena.destroy();
     engine.destroy();
     device.destroy();
     return rows;
@@ -630,6 +701,7 @@ export async function check(rides, filter = false) {
       throw Error(failures[0] || "Leaked detail");
 
     gpu.destroy();
+    arena.destroy();
     engine.destroy();
     device.destroy();
     return rows;
@@ -742,7 +814,7 @@ export async function check(rides, filter = false) {
     checked,
     "moving views matched including index reorder and restoration",
   );
-  async function toggle(key) {
+  async function toggle(key, pool = arena) {
     const page = manifest.find((p) => p.key === key);
     if (details.has(key)) {
       const d = details.get(key);
@@ -766,26 +838,44 @@ export async function check(rides, filter = false) {
         ...indexSurvey(vertices, faceNormals(vertices, true)),
         boxes,
       };
-      const mesh = resident({
-        ...geometry,
-        bitmap: await createImageBitmap(image, {
-          resizeWidth: 1024,
-          resizeQuality: "high",
-        }),
-      });
-      const batch = engine.batch([geometry]);
+      const mesh = resident(
+        {
+          ...geometry,
+          bitmap: await createImageBitmap(image, {
+            resizeWidth: 1024,
+            resizeQuality: "high",
+          }),
+        },
+        pool,
+      );
+      const batch = engine.batch([geometry], 0.25, 0, pool);
       function detailBundle(indirect) {
         const enc = device.createRenderBundleEncoder({
           colorFormats: [format],
           depthStencilFormat: depthFormat,
         });
         enc.setPipeline(pipeline);
-        enc.setIndexBuffer(batch.source, batch.spans[0].format);
+        enc.setIndexBuffer(
+          batch.source,
+          batch.spans[0].format,
+          batch.sourceOffset,
+          batch.sourceBytes + batch.scratchBytes,
+        );
         enc.setBindGroup(0, useMips ? mesh.filteredBind : mesh.bind);
-        enc.setVertexBuffer(0, mesh.positions);
-        enc.setVertexBuffer(1, mesh.normals);
+        enc.setVertexBuffer(
+          0,
+          mesh.positions.buffer,
+          mesh.positions.offset,
+          mesh.positions.size,
+        );
+        enc.setVertexBuffer(
+          1,
+          mesh.normals.buffer,
+          mesh.normals.offset,
+          mesh.normals.size,
+        );
         if (indirect) batch.draw(enc, 0);
-        else enc.drawIndexed(geometry.indices.length);
+        else enc.drawIndexed(batch.spans[0].length);
         return [enc.finish()];
       }
       details.set(key, {
@@ -909,6 +999,30 @@ export async function check(rides, filter = false) {
     "bundle changes",
     rebuilds,
   );
+  // Recycle holes out of order while neighbouring commands remain live.
+  // Compare to standalone buffers so stale vertices cannot hide behind
+  // a direct and indirect draw that happen to alias the same bad slice.
+  const churn = [0, 2, 4, 0, 1, 2, 3, 0, 4, 1, 0, 3];
+  const hashes = [];
+  for (const pool of [null, arena]) {
+    for (const [i, id] of churn.entries()) {
+      await toggle(schedule[id], pool);
+      const { image } = await frame(pool ? "reuse" : "all", true);
+      const bytes = new Uint8Array(
+        await crypto.subtle.digest("SHA-256", image),
+      );
+      if (!pool) hashes.push(bytes);
+      else if (bytes.some((v, j) => v !== hashes[i][j]))
+        throw Error("Recycled page mismatch at transition " + i);
+    }
+    if (details.size || arena.stats.liveBytes)
+      throw Error("Resident page leak");
+  }
+  console.log("Detail arena", JSON.stringify(arena.stats));
+  if (arena.stats.allocations !== 2 || arena.stats.spills)
+    throw Error("Unexpected detail buffer churn");
+  arena.trim();
+  if (arena.stats.reservedBytes) throw Error("Arena trim retained buffers");
   const slots = gpu.plan.words.length / 2;
   const padded = bundles.gpu;
   const retained = gpu.plan;
@@ -944,6 +1058,7 @@ export async function check(rides, filter = false) {
   );
   if (failures.length) throw Error(failures[0]);
   gpu.destroy();
+  arena.destroy();
   engine.destroy();
   device.destroy();
   return results;

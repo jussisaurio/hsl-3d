@@ -2440,3 +2440,49 @@ the first stop phase was 1.8/1.8/2.0 ms before and 1.8/1.6/1.4 after.
 In `node release-profile.js night --compare` against 8a3e787 the full
 Bus 611 boarding street phase was 4.8/6.1/6.8 ms versus 6.7/6.5 ms live.
 One of the three Bus 611 runs had a 33.3 ms gap. The comparison passed.
+
+### Reusing WebGPU geometry storage across detail pages
+
+The survey lab rents aligned slices from two lazily created device buffers.
+Read-only bounds, range lists and vertex streams share 512 KiB. Writable
+indices, compaction scratch, indirect commands and reservation counters
+share 96 KiB. Bind the exact byte ranges so WGSL array lengths and index
+addresses stay local to each page. Adjacent free spans coalesce on eviction.
+A page that cannot fit uses dedicated buffers for the affected streams.
+Those buffers and the page photograph retire on eviction. After the last
+page leaves, trim can release both shared buffers.
+
+Submit every command buffer that references a page before retiring its
+slices. Retire its recorded render bundles at the same time. Later writes
+are ordered behind those submissions on the same queue. No per-page GPU
+fence or readback is needed for rendering.
+
+Run `npm run test:survey-gpu` and `node survey-gpu-check.js --arena --reverse`.
+The allocator test exercises 5000 mixed allocations and evictions. On
+Chrome with Apple Metal 3 the station sweep and out-of-order replacements
+made 77 requests with two buffers, no spills and 520,404 peak live bytes.
+Twelve out-of-order transitions compared full RGBA hashes from dedicated
+direct draws against pooled indirect draws. A deliberately tiny arena
+also exercised index spill, stale handles and readback after reuse.
+
+The separate throughput test uploads all 305 detail meshes in sorted file
+order with five pages resident at once. Each arrival submits visibility
+compute and a copy of the page's indirect commands. Read back once per
+traversal. All 395 commands matched, 27 nonempty. This isolates geometry
+admission and submission. It excludes network, decoding, photographs and
+rasterization. The camera replays in `npm run profile:survey-rides` cover
+base sheet visibility separately.
+
+| Median of six warmed traversals per mode | Dedicated | Arena |
+| --- | ---: | ---: |
+| Buffer creations | 2135 | 116 |
+| Submit, ms | 14.3 | 14.3 |
+| Through readback, ms | 22.95 | 14.90 |
+| Submit, reversed test order, ms | 13.9 | 14.1 |
+| Through readback, reversed test order, ms | 22.90 | 14.80 |
+
+Peak requested storage was 2,380,608 bytes. Peak reserved storage including
+spill buffers was 2,619,228 bytes. These are logical buffer sizes, excluding
+driver overhead and in-flight resources. The warmed run saves about 95% of
+buffer creations and 35% elapsed time through readback. CPU submission
+was effectively unchanged. The public WebGL renderer is unaffected.

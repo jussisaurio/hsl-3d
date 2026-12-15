@@ -116,6 +116,9 @@ export async function surveyGPU(device) {
     usage: B.UNIFORM | B.COPY_DST,
   });
   const data = new Float32Array(24);
+  // writeBuffer snapshots its source before returning.
+  const boundary = new Uint32Array(1),
+    tail = new Uint16Array(2);
   return {
     // Discard the cached result if a recorded frame is never submitted.
     invalidate() {
@@ -159,7 +162,8 @@ export async function surveyGPU(device) {
     // batches can then share one visibility pipeline and one pass boundary.
     dispatch(encoder, batches, descriptor, compact = true) {
       revision++;
-      for (const batch of batches) encoder.clearBuffer(batch.cursor, 0, 4);
+      for (const batch of batches)
+        encoder.clearBuffer(batch.cursor, batch.cursorOffset, 4);
       const pass = encoder.beginComputePass(descriptor);
       pass.setPipeline(pipeline);
       for (const batch of batches) batch.cull(pass, compact);
@@ -167,7 +171,7 @@ export async function surveyGPU(device) {
     },
     // One dispatch covers all resident sheets. Only a change to the set of
     // sheets requires a new batch. A material reorder refits a single page.
-    batch(parts, scratchFraction = 0.25, extraGroups = 0) {
+    batch(parts, scratchFraction = 0.25, extraGroups = 0, arena) {
       // Physically place wide sheets first without changing draw order.
       // One boundary suffices for all clusters and replacement ranges.
       const wide = parts.reduce(
@@ -225,17 +229,22 @@ export async function surveyGPU(device) {
         throw Error(
           "Survey index and scratch exceed the device storage binding limit",
         );
-      const storage = (size, flags) =>
-        device.createBuffer({ size, usage: B.STORAGE | flags });
+      function storage(size, flags, writable = false) {
+        if (arena) return writable ? arena.output(size) : arena.input(size);
+        const buffer = device.createBuffer({ size, usage: B.STORAGE | flags });
+        return { buffer, offset: 0, size, destroy: () => buffer.destroy() };
+      }
       const bounds = storage(boxCount * 24, B.COPY_DST);
       const ranges = storage(capacity * 8, B.COPY_DST);
-      const indirect = storage(capacity * 20, B.INDIRECT | B.COPY_SRC);
-      const cursor = storage(8, B.COPY_DST);
-      device.queue.writeBuffer(cursor, 4, new Uint32Array([wide]));
-      const source = device.createBuffer({
-        size: sourceBytes + scratchBytes,
-        usage: B.INDEX | B.COPY_DST | B.COPY_SRC | B.STORAGE,
-      });
+      const indirect = storage(capacity * 20, B.INDIRECT | B.COPY_SRC, true);
+      const cursor = storage(8, B.COPY_DST, true);
+      boundary[0] = wide;
+      device.queue.writeBuffer(cursor.buffer, cursor.offset + 4, boundary);
+      const source = storage(
+        sourceBytes + scratchBytes,
+        B.INDEX | B.COPY_DST | B.COPY_SRC,
+        true,
+      );
       const extent = new Float64Array([
         Infinity,
         Infinity,
@@ -244,11 +253,16 @@ export async function surveyGPU(device) {
         -Infinity,
         -Infinity,
       ]);
+      let retired = false;
+      function requireResident() {
+        if (retired) throw Error("Retired survey batch");
+      }
       let plan,
         rangeBytes = 0;
       // Preserve slot addresses until a sheet grows. Publish the changed
       // window in one queue write, including any holes left by eviction.
       function replace(hidden, layout = plan) {
+        requireResident();
         const next = fitSurvey(planSurvey(spans, hidden), layout, capacity);
         const reencode =
           !plan || next.sheets.some((s, i) => s.end !== plan.sheets[i].end);
@@ -263,8 +277,8 @@ export async function surveyGPU(device) {
         rangeBytes = (end - first) * 4;
         if (rangeBytes)
           device.queue.writeBuffer(
-            ranges,
-            first * 4,
+            ranges.buffer,
+            ranges.offset + first * 4,
             words,
             first,
             end - first,
@@ -275,6 +289,7 @@ export async function surveyGPU(device) {
         return reencode;
       }
       function refit(page, { boxes, indices }) {
+        requireResident();
         const { box, length, first, bytes } = spans[page];
         if (
           !(indices instanceof (bytes === 2 ? Uint16Array : Uint32Array)) ||
@@ -290,34 +305,53 @@ export async function surveyGPU(device) {
             extent[k + 3] = Math.max(extent[k + 3], boxes[i + k + 3]);
           }
         }
-        device.queue.writeBuffer(bounds, box * 24, boxes);
+        device.queue.writeBuffer(
+          bounds.buffer,
+          bounds.offset + box * 24,
+          boxes,
+        );
         // WebGPU writes whole words. Use the existing cluster padding for
         // an odd final triangle, without copying the rest of the sheet.
-        const offset = first * bytes;
+        const offset = source.offset + first * bytes;
         if (indices.byteLength % 4) {
           if (length > 1)
-            device.queue.writeBuffer(source, offset, indices, 0, length - 1);
+            device.queue.writeBuffer(
+              source.buffer,
+              offset,
+              indices,
+              0,
+              length - 1,
+            );
+          tail[0] = indices[length - 1];
           device.queue.writeBuffer(
-            source,
+            source.buffer,
             offset + (length - 1) * 2,
-            new Uint16Array([indices[length - 1], 0]),
+            tail,
           );
-        } else device.queue.writeBuffer(source, offset, indices);
+        } else device.queue.writeBuffer(source.buffer, offset, indices);
       }
       for (const [i, part] of parts.entries()) refit(i, part);
       replace();
       const bindingFor = (size) =>
         device.createBindGroup({
           layout: pipeline.getBindGroupLayout(0),
-          entries: [planes, bounds, ranges, indirect, source, cursor].map(
-            (buffer, binding) => ({
-              binding,
-              resource: {
-                buffer,
-                size: buffer === source ? size : buffer.size,
-              },
-            }),
-          ),
+          // Exact binding lengths keep WGSL arrayLength local to this
+          // page even when another batch occupies the next byte.
+          entries: [
+            { buffer: planes },
+            bounds,
+            ranges,
+            indirect,
+            source,
+            cursor,
+          ].map((slice, binding) => ({
+            binding,
+            resource: {
+              buffer: slice.buffer,
+              offset: slice.offset ?? 0,
+              size: slice === source ? size : slice.size,
+            },
+          })),
         });
       const bind = bindingFor(source.size),
         intervals = bindingFor(sourceBytes);
@@ -331,23 +365,35 @@ export async function surveyGPU(device) {
         get plan() {
           return plan;
         },
-        source,
-        indirect,
+        source: source.buffer,
+        sourceOffset: source.offset,
+        indirect: indirect.buffer,
+        indirectOffset: indirect.offset,
         spans,
         sourceBytes,
         scratchBytes,
-        cursor,
+        get cursor() {
+          requireResident();
+          return cursor.buffer;
+        },
+        cursorOffset: cursor.offset,
         cull(pass, compact) {
+          requireResident();
           if (!groups) return;
           pass.setBindGroup(0, compact ? bind : intervals);
           pass.dispatchWorkgroups(groups);
         },
         draw(pass, page) {
+          requireResident();
           const { first, end } = plan.sheets[page];
           for (let i = first; i < end; i++)
-            pass.drawIndexedIndirect(indirect, i * 20);
+            pass.drawIndexedIndirect(indirect.buffer, indirect.offset + i * 20);
         },
         destroy() {
+          if (retired) return;
+          retired = true;
+          revision++;
+          if (previous.includes(this)) previous.length = 0;
           for (const buffer of [bounds, source, ranges, indirect, cursor])
             buffer.destroy();
         },
