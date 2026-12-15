@@ -1,3 +1,4 @@
+import { streamCheck } from "./survey-stream-lab.js";
 import * as T from "three";
 import { municipal } from "./municipal.worker.js";
 import { clipSurvey } from "./survey-view.js";
@@ -12,7 +13,7 @@ export async function check() {
   const target = new T.WebGLRenderTarget(960, 600);
   renderer.setRenderTarget(target);
   const scenes = [new T.Scene(), new T.Scene(), scene];
-  const types = new Set();
+  const types = new Set(), station = [];
   for (const key of Object.keys(
     await (await fetch("/city/index.json")).json(),
   )) {
@@ -30,6 +31,7 @@ export async function check() {
       const map = new T.Texture(bitmap);
       map.needsUpdate = true;
       const material = new T.MeshBasicMaterial({ map, side: T.DoubleSide });
+      if (key === "9327-4742") station.push({geometry:g, material, boxes});
       for (let i = 0; i < 3; i++) {
         const mesh = new T.Mesh(g, material);
         if (i) clipSurvey(mesh, boxes, undefined, i === 2);
@@ -151,5 +153,6 @@ export async function check() {
   );
   if (saved < 600000 || draws < 150 || types.size !== 2)
     throw Error("Insufficient geometry savings or missing index width");
+  await streamCheck(renderer, target, station);
   return results;
 }

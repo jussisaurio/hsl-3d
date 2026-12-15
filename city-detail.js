@@ -1,5 +1,5 @@
 import { motionForecast, pageLookahead } from "./page-lookahead.js";
-import { clipSurvey } from "./survey-view.js";
+import { clipSurvey, setSurveyCuts } from "./survey-view.js";
 import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch, prepareDetailIndex } from "./asset-url.js";
 import { retireSurplus } from "./visibility.js";
@@ -15,35 +15,9 @@ import { retainZoom, uploadSlot } from "./uploads.js";
 import { invalidateSun } from "./sunlight.js";
 import * as T from "three";
 
-// Each detail page replaces specific triangle ranges from the base atlases.
-// Reuse one index buffer per atlas so no duplicate surface is ever drawn.
-function rebuildIndex(entry, state, dirty) {
+function updateCuts(entry, state, dirty) {
   invalidateSun();
-  const skip = entry.city.map(() => []);
-  for (const page of state.active.keys()) {
-    for (const [part, start, n] of page.ranges)
-      skip[part].push([start, start + n]);
-  }
-  for (let i = 0; i < skip.length; i++) {
-    if (dirty && !dirty.has(i)) continue;
-    const g = entry.city[i].geometry;
-    if (!skip[i].length && !g.userData.original) continue;
-    const source = g.userData.original ??= g.index.array.slice();
-    const hidden = skip[i].sort((a,b) => a[0]-b[0]);
-    g.userData.hidden = hidden;
-    let p = 0, k = 0;
-    for (const range of hidden) {
-      const [start,end] = range;
-      g.index.array.set(source.subarray(k,start),p);
-      p += start-k;
-      range[2] = p;
-      k = end;
-    }
-    g.index.array.set(source.subarray(k),p);
-    p += source.length-k;
-    g.index.needsUpdate = true;
-    g.setDrawRange(0, p);
-  }
+  setSurveyCuts(entry.city, state.active, dirty);
 }
 
 function release(mesh, state) {
@@ -72,7 +46,7 @@ export function disposeCityDetail(entry) {
   state.controller.abort();
   for (const mesh of state.active.values()) release(mesh, state);
   state.active.clear();
-  rebuildIndex(entry, state);
+  updateCuts(entry, state);
 }
 
 async function get(path, state, speculative) {
@@ -171,7 +145,7 @@ function installPage(entry, state, page, { prepared, photo }, print) {
   entry.group.add(mesh);
   const dirty = new Set(page.ranges.map(([i]) => i));
   retirePages(state, dirty);
-  rebuildIndex(entry, state, dirty);
+  updateCuts(entry, state, dirty);
 }
 
 const blockPages = new Set(blocks);
@@ -268,7 +242,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   state.wanted = new Set(priority.map((p) => p.page));
   const dirty = new Set();
   retirePages(state, dirty);
-  if (dirty.size) rebuildIndex(entry, state, dirty);
+  if (dirty.size) updateCuts(entry, state, dirty);
   if (!centre && !state.blockPhotos) {
     for (const mesh of state.active.values()) {
       if (blockPages.has(mesh.name)) {

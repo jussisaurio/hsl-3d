@@ -1590,3 +1590,27 @@ This comparison uses the prototype's simple textured shader. On the
 original street view with no detail pages the CPU-selected draw ranges
 still measured 0.074 ms GPU time versus 0.090 ms for compacted indirect
 draws. No production performance improvement follows from this test alone.
+
+## WebGL survey detail without index rewrites
+
+The WebGL renderer now leaves the indexed municipal sheets intact while
+close-up pages load and retire. Each dirty sheet retains sorted references
+to the manifest's original triangle ranges. The visibility pass subtracts
+these cuts while it emits draws, in source order. The first draw binds
+the sheet as before. Further ranges use WEBGL_multi_draw where available
+and ordinary Three draws otherwise. Each cut adds at most one range. The
+current four-page residency limit can add up to nine per sheet, so the
+renderer reserves those slots and grows the arrays for larger workloads.
+
+Run `npm run test:survey-batch`. The Node sweep exercises both widths of
+view and deliberately fragments the draws beyond their initial capacity.
+The browser test compares an independently compacted index buffer with
+the immutable one across five Central Station page arrivals and five
+evictions. The base pass is isolated so the new photos cannot cover stale
+triangles. All 40 colour and packed-depth comparisons matched on Chrome,
+including single draws and multi-draw. After first upload, instrumented
+ELEMENT_ARRAY_BUFFER writes were 5,337,696 bytes on the compacted
+reference and zero on both immutable paths. The trace excludes initial
+geometry and the replacement pages themselves. The tradeoff is additional
+draw ranges on visible sheets, especially without multi-draw. This byte
+saving alone does not establish a frame-rate improvement.

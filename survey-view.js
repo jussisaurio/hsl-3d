@@ -77,22 +77,6 @@ function inView(boxes, i) {
   return true;
 }
 
-// A page hides source triangle ranges. Vertex IDs can repeat, so
-// translate a source boundary using the retained length at each cut.
-function offset(hidden, value) {
-  if (!hidden?.length) return value;
-  let lo = 0,
-    hi = hidden.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (hidden[mid][0] < value) lo = mid + 1;
-    else hi = mid;
-  }
-  if (!lo) return value;
-  const [, end, prefix] = hidden[lo - 1];
-  return prefix + Math.max(0, value - end);
-}
-
 // Adjacent runs often fail the same plane. Test their union once when
 // scanning a hidden span, falling back to individual boxes at its edges.
 const groupSize = 16;
@@ -155,6 +139,21 @@ function fitSheet(mesh, boxes, groups) {
   return local;
 }
 
+// Each detail page replaces specific triangle ranges from the base atlases.
+// Keep the sheet immutable and subtract these holes at draw submission.
+export function setSurveyCuts(city, active, dirty) {
+  for (let i = 0; i < city.length; i++) {
+    if (dirty && !dirty.has(i)) continue;
+    const hidden = city[i].geometry.userData.hidden ??= [];
+    hidden.length = 0;
+    for (const page of active.keys()) {
+      for (const range of page.ranges)
+        if (range[0] === i) hidden.push(range);
+    }
+    hidden.sort((a, b) => a[1] - b[1]);
+  }
+}
+
 export function clipSurvey(mesh, boxes, before, batch = false) {
   const g = mesh.geometry;
   const groups = groupBounds(boxes);
@@ -166,9 +165,31 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
   // smaller gaps worthwhile without binding the material again.
   const coarse = 48 * 6, fine = 8 * 6;
   const capacity = 1 + Math.floor(boxes.length / (batch ? fine : coarse));
-  const starts = new Int32Array(capacity), counts = new Int32Array(capacity);
-  let multi;
-  let previous, used;
+  // Four resident pages can cut a sheet in up to nine places in the
+  // current survey. Reserve those slots before the first street frame.
+  const reserve = capacity + (batch ? 9 : 0);
+  let starts = new Int32Array(reserve), counts = new Int32Array(reserve);
+  let multi, previous, used, hidden, cut, bytes;
+  // Both lists are sorted in source order. Each replacement can split at
+  // most one additional draw, even when it straddles several culled runs.
+  function emit(start, end) {
+    while (hidden && cut < hidden.length) {
+      const range = hidden[cut];
+      const left = range[1], right = left + range[2];
+      if (left >= end) break;
+      if (left > start) {
+        starts[used] = start * bytes;
+        counts[used++] = left - start;
+      }
+      if (right >= end) return;
+      start = Math.max(start, right);
+      cut++;
+    }
+    if (end > start) {
+      starts[used] = start * bytes;
+      counts[used++] = end - start;
+    }
+  }
   mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     before?.(renderer, scene, camera);
     used = 0;
@@ -189,47 +210,40 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
           n.z * (n.z > 0 ? bounds.min.z : bounds.max.z) + p.constant >= 0) continue;
       planes[activePlanes++] = p;
     }
-    if (!activePlanes) {
+    hidden = g.userData.hidden;
+    if (!activePlanes && !hidden?.length) {
       g.setDrawRange(0, count);
       return;
     }
-    const first = forward(boxes, groups, 0, boxes.length);
-    let end = boxes.length;
-    if (first === end) {
+    const first = activePlanes ? forward(boxes, groups, 0, boxes.length) : 0;
+    if (first === boxes.length) {
       g.setDrawRange(0, 0);
       return;
     }
-    end = backward(boxes, groups, end, first + 6);
-    let start = first ? offset(g.userData.hidden, (first / 6) * vertices) : 0;
-    const last =
-      end === boxes.length
-        ? count
-        : offset(g.userData.hidden, (end / 6) * vertices);
+    const end = activePlanes ? backward(boxes, groups, boxes.length, first + 6) : boxes.length;
+    let start = (first / 6) * vertices;
+    const last = Math.min(count, (end / 6) * vertices);
+    cut = 0;
+    if (hidden?.length && capacity + hidden.length > starts.length) {
+      const size = capacity + Math.max(8, hidden.length * 2);
+      starts = new Int32Array(size);
+      counts = new Int32Array(size);
+    }
     multi = batch && g.index && !group && !material?.wireframe && !material?.transparent &&
       renderer?.extensions?.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
     const stride = multi ? fine : coarse;
-    const bytes = multi ? g.index.array.BYTES_PER_ELEMENT : 1;
-    const hidden = g.userData.hidden;
-    for (let probe = first + stride; probe < end - 6; probe += stride) {
+    bytes = multi ? g.index.array.BYTES_PER_ELEMENT : 1;
+    for (let probe = first + stride; probe < end - 6 && activePlanes; probe += stride) {
       if (inView(boxes, probe)) continue;
       const right = forward(boxes, groups, probe + 6, end);
       const left = backward(boxes, groups, probe, first);
       probe = right;
       if (right - left < stride) continue;
-      const from = offset(hidden, (left / 6) * vertices);
-      const to = offset(hidden, (right / 6) * vertices);
-      if (to - from < (stride / 6) * vertices) continue;
-      if (from > start) {
-        starts[used] = start * bytes;
-        counts[used++] = from - start;
-      }
-      start = to;
+      emit(start, Math.min(last, (left / 6) * vertices));
+      start = (right / 6) * vertices;
     }
-    if (!used || last > start) {
-      starts[used] = start * bytes;
-      counts[used++] = last - start;
-    }
-    g.setDrawRange(starts[0] / bytes, counts[0]);
+    emit(start, last);
+    g.setDrawRange(used ? starts[0] / bytes : 0, used ? counts[0] : 0);
   };
   // Three has already set up the matrices, program and camera for the
   // first range. Submit the rest in source order using the same buffers

@@ -88,19 +88,13 @@ for (const name of readdirSync("public/city").filter((f) =>
   for (const mode of ["plain", "indexed", "multi"]) {
     const indexed = mode !== "plain";
     const indices = new Uint32Array(v.length / 5);
-    let count = 0;
+    const count = indices.length;
     const hidden = (g.userData.hidden = []);
-    for (let i = 0; i < indices.length; i += 3) {
-      if (indexed && i % 99 < 30) {
-        if (i % 99 === 0)
-          hidden.push([i, Math.min(i + 30, indices.length), count]);
-        continue;
-      }
-      indices[count++] = i;
-      indices[count++] = i + 1;
-      indices[count++] = i + 2;
-    }
+    for (let i = 0; i < count; i++) indices[i] = i;
     if (indexed) {
+      // Deliberately more cuts than the initial draw array capacity.
+      for (let i = 0; i < count; i += 99)
+        hidden.push([0, i, Math.min(30, count - i)]);
       g.setIndex(new BufferAttribute(indices, 1));
       g.setDrawRange(0, count);
     }
@@ -155,9 +149,15 @@ for (const name of readdirSync("public/city").filter((f) =>
         assert(end <= count);
         if (!indexed) camera.submitted += n / 3;
       }
+      let cursor = 0;
       for (let i = 0; i < count; i += 3) {
-        if (ranges.some(({ start, count }) => i >= start && i < start + count))
+        while (cursor < ranges.length && i >= ranges[cursor].start + ranges[cursor].count) cursor++;
+        const drawn = cursor < ranges.length && i >= ranges[cursor].start;
+        if (indexed && i % 99 < 30) {
+          assert(!drawn, "Duplicated replacement triangle");
           continue;
+        }
+        if (drawn) continue;
         triangle.makeEmpty();
         for (let j = 0; j < 3; j++)
           triangle.expandByPoint(point.fromArray(v, 5 * indices[i + j]));
@@ -224,4 +224,28 @@ assert(uniqueVertices < 0.7 * totalVertices);
   m.position.x = 0;
   m.updateMatrixWorld();
   checkRange(3);
+}
+
+// A fully visible sheet still needs the replacement holes. Include cuts
+// sharing an edge, cuts at both ends, complete eviction and restoration.
+{
+  const c = new PerspectiveCamera(55, 1, 1, 100);
+  const m = new Mesh();
+  const g = m.geometry;
+  g.setIndex(new BufferAttribute(new Uint16Array(90),1));
+  clipSurvey(m,new Float32Array([-1,-1,-10,1,1,-9]),undefined,true);
+  for (const [hidden, expected] of [
+    [[[0,0,9],[0,9,3],[0,30,30],[0,69,21]], [[12,18],[60,9]]],
+    [[[0,0,90]], [[0,0]]],
+    [[], [[0,90]]],
+  ]) {
+    g.userData.hidden=hidden;
+    const ranges=[];
+    const renderer={renderBufferDirect(){ranges.push([g.drawRange.start,g.drawRange.count]);}};
+    m.onBeforeRender(renderer,null,c);
+    renderer.renderBufferDirect();
+    m.onAfterRender(renderer,null,c);
+    assert.deepEqual(ranges,expected);
+    assert.equal(g.drawRange.count,Infinity);
+  }
 }

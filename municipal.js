@@ -317,7 +317,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
   entry.city = parts.map(
     ({ vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo }, part) => {
       const geo = new T.BufferGeometry();
-      geo.setIndex(new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage));
+      geo.setIndex(new T.BufferAttribute(indices, 1));
       geo.setDrawRange(0, indices.length);
       const buffer = new T.InterleavedBuffer(vertices, 5);
       geo.setAttribute(
