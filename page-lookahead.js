@@ -4,7 +4,7 @@ export function motionForecast() {
   let prev,
     vx = 0,
     vz = 0;
-  return (now, x, z, ride, path) => {
+  return (now, x, z, ride, path, lead = 0.85) => {
     const last = prev;
     prev = { now, x, z, id: ride?.id };
     const dt = (now - last?.now) / 1000;
@@ -20,7 +20,7 @@ export function motionForecast() {
     vz = v;
     const speed = Math.hypot(u, v);
     if (!steady || speed < (ride ? 2 : 12) || speed > (ride ? 60 : 450)) return;
-    const length = Math.min(145, speed * (ride ? 2.5 : 0.85));
+    const length = Math.min(145, speed * (ride ? 2.5 : lead));
     const dx = u / speed,
       dz = v / speed;
     const line = ride && path?.line;
@@ -103,13 +103,17 @@ export function pageLookahead() {
       if (pending?.state === state) cancel(performance.now());
       if (candidate?.state === state) candidate = null;
     },
-    update(now, state, page, read) {
+    update(now, state, page, read, deferred = false) {
       if (
         pending &&
         (now - pending.time > 25000 ||
           (now - pending.time > 4000 && !pending.ready))
       )
         cancel(now);
+      // Continuous gestures defer alternate detail scans. Absence of a
+      // scan cannot confirm or reject a page. A stopped camera, reversal
+      // or demand still clears the candidate on the intervening tick.
+      if (deferred && !busy && candidate && now - candidate.time <= 550) return;
       if (!page || busy || pending || now < blockedUntil) {
         candidate = null;
         return;

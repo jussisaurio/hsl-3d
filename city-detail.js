@@ -238,6 +238,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
         (1 - T.MathUtils.smoothstep(eye.y, 142, 250));
     }
   }
+  ranked = true;
   const priority = rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible,roofWeight);
   state.wanted = new Set(priority.map((p) => p.page));
   const dirty = new Set();
@@ -371,16 +372,20 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
 }
 
 const predict = motionForecast(), ahead = pageLookahead();
-let future, offer;
+let future, offer, ranked, deferred;
 export function beginPrediction(now,x,z,distance,ride,path) {
+  ranked = false;
   offer = future = null;
   const network = navigator.connection;
   if (now < 5000 || distance > 300 || globalThis.document?.hidden || !navigator.onLine ||
       network?.saveData || (network?.effectiveType && network.effectiveType !== "4g") ||
       (network?.downlink && network.downlink < 5)) return;
-  future = predict(now,x,z,ride,path);
+  // Deferred ranking costs one tile tick before a second confirmation.
+  // Recover that lead for free movement. Rides use their route horizon.
+  future = predict(now,x,z,ride,path,deferred ? 1.05 : .85);
 }
 export function finishPrediction(now) {
-  ahead.update(now,offer?.state,offer?.page,readPair);
+  deferred = !!future && !ranked;
+  ahead.update(now,offer?.state,offer?.page,readPair,deferred);
   offer = future = null;
 }

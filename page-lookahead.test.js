@@ -8,6 +8,7 @@ import {
   updateCityDetail,
   disposeCityDetail,
 } from "./city-detail.js";
+import { gestureWork, deferDetail } from "./uploads.js";
 import { sample } from "./timeline.js";
 
 const predict = motionForecast(),
@@ -59,6 +60,24 @@ assert(!q.take(page));
 done();
 assert.equal(calls, 2);
 
+// A skipped scan is neither a second vote nor a veto. A stop, stale
+// offer, active demand or eviction must still require two fresh votes.
+for (const reason of ["continuous", "stop", "expired", "busy", "discard"]) {
+  const guard = pageLookahead();
+  let started = 0;
+  const read = async () => {
+    started++;
+    return 1;
+  };
+  guard.update(0, state, page, read);
+  if (reason === "busy") guard.demand(true);
+  if (reason === "discard") guard.discard(state);
+  guard.update(180, null, null, read, reason !== "stop");
+  if (reason === "busy") guard.demand(false);
+  assert.equal(started, 0);
+  guard.update(reason === "expired" ? 600 : 360, state, page, read);
+  assert.equal(started, Number(reason === "continuous"));
+}
 const key = "9327-4742";
 const read = (path) => readFileSync("public" + path);
 const project = ([lat, lon]) => [
@@ -95,7 +114,7 @@ globalThis.fetch = async (path, options) => {
   return { ok: true, blob: async () => data };
 };
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-async function run(id, enabled) {
+async function run(id, enabled, flight) {
   now += 20000;
   requested = [];
   early = new Map();
@@ -139,8 +158,9 @@ async function run(id, enabled) {
     frustum = new T.Frustum();
   const sequence = [],
     lead = [];
-  let missing = 0;
-  for (let frame = 0; frame < (id ? 675 : 145); frame++) {
+  let missing = 0,
+    checks = 0;
+  for (let frame = 0; frame < (flight ? 156 : id ? 675 : 145); frame++) {
     now += ticks;
     while (jobs.length && jobs[0].end <= now) jobs.shift().resolve();
     if (entry.detailPhotos?.loading && !jobs.length) {
@@ -152,12 +172,22 @@ async function run(id, enabled) {
       ? sample(stream, stream.points[0].time + (frame * ticks) / 1000, false)
       : null;
     if (id && !v) break;
-    const x = id ? v.x : 100 + Math.max(0, frame - 10) * 7,
-      z = id ? v.z : 405;
+    const offset = (Math.max(0, frame - 10) * 0.48 * 80 * ticks) / 1000;
+    const x = flight
+        ? flight.x + flight.dx * offset
+        : id
+          ? v.x
+          : 100 + Math.max(0, frame - 10) * 7,
+      z = flight ? flight.z + flight.dz * offset : id ? v.z : 405;
     if (x < 0 || x > 1216 || z < 0 || z > 1216) continue;
     const h = id ? (v.angle * Math.PI) / 180 : Math.PI / 2;
     camera.position.set(x - 20 * Math.sin(h), 12, z + 20 * Math.cos(h));
     camera.lookAt(x, 4, z);
+    if (flight) {
+      camera.position.set(x - flight.dx * 80, 65, z - flight.dz * 80);
+      camera.lookAt(x, 65, z);
+      gestureWork(now);
+    }
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(
       new T.Matrix4().multiplyMatrices(
@@ -165,8 +195,12 @@ async function run(id, enabled) {
         camera.matrixWorldInverse,
       ),
     );
-    if (enabled) beginPrediction(now, x, z, 30, v, path);
-    updateCityDetail(entry, x, z, 30, camera, frustum);
+    const dist = flight ? 80 : 30;
+    if (enabled) beginPrediction(now, x, z, dist, v, path);
+    if (!flight || !deferDetail(now)) {
+      checks++;
+      updateCityDetail(entry, x, z, dist, camera, frustum);
+    }
     if (enabled) finishPrediction(now);
     const s = entry.detailPhotos;
     for (let i = 0; i < 200 && (!s.pages || s.loading) && !jobs.length; i++)
@@ -195,6 +229,7 @@ async function run(id, enabled) {
   await settle();
   return {
     sequence,
+    checks,
     lead,
     requests: requested.length,
     decoded,
@@ -235,6 +270,47 @@ for (delay of [0, 540]) {
   assert(extra <= bytes * 0.01);
   if (delay) assert(before > 120 && after < before * 0.55);
   console.log({ delay, before, after, extra, bytes, hits });
+}
+const flights = [
+  { x: 100, z: 405, dx: 1, dz: 0 },
+  { x: 1116, z: 405, dx: -1, dz: 0 },
+  { x: 220, z: 100, dx: 0, dz: 1 },
+  { x: 220, z: 1116, dx: 0, dz: -1 },
+];
+for (delay of [0, 540]) {
+  let before = 0,
+    after = 0,
+    extra = 0,
+    hits = 0,
+    bytes = 0;
+  for (const flight of flights) {
+    const base = await run(null, false, flight),
+      ahead = await run(null, true, flight);
+    assert.equal(ahead.checks, 78);
+    if (!delay) {
+      assert.deepEqual(ahead.sequence, base.sequence);
+      assert.equal(ahead.decoded, base.decoded);
+    }
+    console.log(
+      "Fly",
+      flight.dx,
+      flight.dz,
+      delay,
+      base.missing,
+      ahead.missing,
+      ahead.lead.length,
+      ahead.bytes - base.bytes,
+    );
+    before += base.missing;
+    after += ahead.missing;
+    extra += ahead.bytes - base.bytes;
+    hits += ahead.lead.length;
+    bytes += base.bytes;
+  }
+  assert(hits >= 30);
+  assert(extra <= bytes * 0.01);
+  if (delay) assert(before >= 150 && after <= before * 0.55);
+  console.log("Fly total", { delay, before, after, extra, bytes, hits });
 }
 Object.defineProperty(navigator, "connection", { value: { saveData: true } });
 assert.equal((await run(null, true)).lead.length, 0);

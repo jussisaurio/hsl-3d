@@ -2044,3 +2044,40 @@ Every channel of every generated level was within 1.01 of the reference
 at these sizes. The suite also checks smaller odd textures and collapsed
 axes with the original 1.5 tolerance. These savings apply to texture
 generation on page arrival in the WebGPU lab. Public WebGL is unchanged.
+
+### Prediction during continuous camera movement
+
+Run `node page-lookahead.test.js`. Held travel requests tiles roughly
+every 180 ms but defers alternate detail scans. Previously the skipped
+tick erased the first prediction, so none of four Fly crossings issued
+a speculative request. Keep the candidate only while the forecast
+remains valid, the 550 ms confirmation window is open and demand is
+idle. A skipped scan cannot count as confirmation. The next actual
+ranking still has to choose the same page. One speculative pair remains
+the global limit. The regular pan and route horizons are unchanged.
+
+Four level flights cross the central tile at 38.4 m/s in both directions
+along each axis with two resident detail slots. The test uses a mock
+decoder and real manifests, source sizes and geometry. At zero transfer
+delay the active sequences and decode counts match demand-only loading.
+At a simulated 540 ms delay the following counts sum wanted but absent
+pages every 180 ms. They do not measure displayed frames.
+
+| Forecast after deferral | Missing samples | Adopted pairs | Extra source bytes |
+| --- | ---: | ---: | ---: |
+| Previously | 170 | 0 | 0 |
+| 0.85 s | 105 | 30 | 0 |
+| 1.05 s | 83 | 32 | 0 |
+| 1.20 s | 77 | 33 | 6020 |
+| 1.35 s | 79 | 32 | 360836 |
+
+The release test requires at least 30 adoptions, at most 55% of
+demand-only misses and at most 1% extra bytes. The existing recorded
+rides and pan still measured 147 → 65 missing samples.
+
+Run `node fly-stream-check.js` for the Chrome integration check. A
+temporary Vite hook sets the initial eye once. A held W key drives the
+rest of the flight. The browser reports an eligible 10 Mbps connection
+to the scheduler and loads local assets at normal speed. The check
+counts both skipped and completed scans and requires actual adoption.
+Two early requests were adopted after 733 and 366 ms in one run.
