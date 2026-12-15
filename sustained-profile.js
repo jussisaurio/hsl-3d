@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { countDraws, sampleDevice, joinLoad } from "./gesture-load.js";
+import { readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { createServer, preview } from "vite";
 
 const profile = process.argv.includes("--profile");
+const load = process.argv.includes("--load");
+if (load) assert(!profile && !["--gate","--gc","--allocation-budget","--passes"].some(f => process.argv.includes(f)),
+  "Run draw counting separately from gates, pass and heap measurements");
 const desktop = process.argv.includes("--desktop");
 const port = 4197;
 const site = profile
@@ -96,6 +100,7 @@ try {
       };
     });
   }
+  if (load) await page.addInitScript(countDraws);
   const dev = await page.context().newCDPSession(page);
   const cdp = dev.send.bind(dev);
   await page.goto(
@@ -153,7 +158,10 @@ try {
     });
     await cdp("Tracing.start", { categories: "devtools.timeline" });
   }
+  const stop = load && process.platform === "darwin"
+    ? sampleDevice(await page.evaluate(() => performance.timeOrigin)) : () => [];
   const [start, end] = await motion(5);
+  const device = stop();
   if (traceGC) {
     const done = new Promise(resolve => dev.once("Tracing.tracingComplete", resolve));
     await cdp("Tracing.end");
@@ -218,7 +226,18 @@ try {
   const after = await memory();
   const file = page.waitForEvent("download");
   await page.click("#frame-monitor");
-  const rows = (await readFile(await (await file).path(), "utf8"))
+  const csv = await readFile(await (await file).path(), "utf8");
+  if (load) {
+    const draws = await page.evaluate(() => window.cityDraws);
+    const [header, ...lines] = joinLoad(csv, draws, device).trim().split("\n");
+    const measured = lines.filter(line => {
+      const t = Number(line.split(",",1)[0]);
+      return t >= start && t < end;
+    });
+    assert(measured.length >= 1180, "Incomplete street draw samples");
+    await writeFile("/tmp/hsl-street-load.csv", [header,...measured,""].join("\n"));
+  }
+  const rows = csv
     .trim()
     .split("\n")
     .slice(1)

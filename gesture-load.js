@@ -37,7 +37,19 @@ export function countDraws() {
     const ext = getExtension.call(this, name);
     if (name === "WEBGL_multi_draw" && ext && !wrapped.has(ext)) {
       wrapped.add(ext);
-      const draw = ext.multiDrawElementsWEBGL, gl = this;
+      const gl = this;
+      const instanced = ext.multiDrawElementsInstancedWEBGL;
+      if (instanced) ext.multiDrawElementsInstancedWEBGL = function (
+        mode, counts, first, type, offsets, start, instances, base, n
+      ) {
+        if (gl === active) {
+          calls++;
+          if (mode === 4) for (let i = 0; i < n; i++)
+            triangles += counts[first + i] * instances[base + i] / 3;
+        }
+        return instanced.apply(this, arguments);
+      };
+      const draw = ext.multiDrawElementsWEBGL;
       ext.multiDrawElementsWEBGL = function (mode, counts, first, type, offsets, start, n) {
         if (gl === active) {
           calls++;
