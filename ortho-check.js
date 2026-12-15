@@ -99,6 +99,17 @@ try {
     });
     await page.goto(site.resolvedUrls.local[0] + "?station=day&view=forecourt");
     await page.waitForTimeout(8000);
+    // The portrait forecourt camera faces east. The western sheet can
+    // be completely culled, so look west too before checking both tables.
+    // Orbit around the original focus to keep the same four resident pages.
+    if (compact) {
+      console.log("Initial shader tables", await page.evaluate(() => [...window.maps]));
+      await page.keyboard.down("ArrowLeft");
+      await page.waitForTimeout(1570);
+      await page.keyboard.up("ArrowLeft");
+      await page.waitForTimeout(300);
+      console.log("After turn", await page.evaluate(() => [...window.maps]));
+    }
     const uploads = await page.evaluate(() => window.pagesLoaded);
     let bytes = 0;
     for (const k of seen) bytes += (await readFile(dir + "/" + k)).length;
