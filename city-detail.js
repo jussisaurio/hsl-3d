@@ -1,3 +1,4 @@
+import { motionForecast, pageLookahead } from "./page-lookahead.js";
 import { clipSurvey } from "./survey-view.js";
 import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch, prepareDetailIndex } from "./asset-url.js";
@@ -67,15 +68,18 @@ export function disposeCityDetail(entry) {
   const state = entry.detailPhotos;
   if (!state) return;
   entry.detailPhotos = null;
+  ahead.discard(state);
   state.controller.abort();
   for (const mesh of state.active.values()) release(mesh, state);
   state.active.clear();
   rebuildIndex(entry, state);
 }
 
-async function get(path, state) {
+async function get(path, state, speculative) {
   const response = await fetch("/city/detail/" + path, {
+    priority: speculative ? "low" : "auto",
     signal: AbortSignal.any([
+      ...(speculative ? [speculative] : []),
       state.controller.signal,
       AbortSignal.timeout(12000),
     ]),
@@ -105,11 +109,15 @@ async function loadPage(entry, state, page, renderer) {
   if (result) installPage(entry, state, page, result, print);
 }
 
-async function preparePage(entry, state, page, renderer) {
-  const [data, blob] = await Promise.all([
-    get(page.key + ".bin", state).then((r) => r.blob()),
-    get(page.key + ".webp", state).then((r) => r.blob()),
+function readPair(page, state, signal) {
+  return Promise.all([
+    get(page.key + ".bin", state, signal).then((r) => r.blob()),
+    get(page.key + ".webp", state, signal).then((r) => r.blob()),
   ]);
+}
+async function preparePage(entry, state, page, renderer) {
+  const task = ahead.take(page);
+  const [data, blob] = (task && await task) || await readPair(page, state);
   if (!data.size || data.size % 60)
     throw Error("Invalid city detail page");
   if (!state.wanted.has(page) || state.controller.signal.aborted) return;
@@ -221,7 +229,6 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   if (!entry.detailPhotos && (distance > extent || margin > 155)) return;
   const state = entry.detailPhotos || start(entry);
   if (!state.pages) return;
-  const candidates = [];
   const eye = camera?.position;
   // Only horizontal, low views can see distant walls across the harbour.
   // Keep the normal street and aerial rankings when the horizon is offscreen.
@@ -259,6 +266,59 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
         (1 - T.MathUtils.smoothstep(eye.y, 142, 250));
     }
   }
+  const priority = rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible,roofWeight);
+  state.wanted = new Set(priority.map((p) => p.page));
+  const dirty = new Set();
+  retirePages(state, dirty);
+  if (dirty.size) rebuildIndex(entry, state, dirty);
+  if (!centre && !state.blockPhotos) {
+    for (const mesh of state.active.values()) {
+      if (blockPages.has(mesh.name)) {
+        state.blockPhotos = true;
+        break;
+      }
+    }
+  }
+  if (centre || state.blockPhotos)
+    updateWalls(state, entry.compact, distance, camera, frustum);
+  if (eye) {
+    for (const mesh of state.active.values()) {
+      if (!districtOpenings[mesh.name]) continue;
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      updateWindows(
+        mesh,
+        Math.max(distance, mesh.geometry.boundingBox.distanceToPoint(eye)),
+        eye,
+      );
+    }
+  }
+  if (state.loading) return;
+  const next = priority.find((p) => !state.active.has(p.page));
+  if (!next) {
+    if (future && !scan && margin === 0) {
+      const predicted = rankPages(entry,state,future.x,future.z,distance,camera,frustum,centre,margin,null,roofWeight,future.x-x,future.z-z);
+      const incoming = predicted.find(p => !state.active.has(p.page));
+      if (incoming) offer = {state,page:incoming.page};
+    }
+    return;
+  }
+  ahead.demand(true);
+  state.loading = true;
+  loadPage(entry, state, next.page, renderer)
+    .catch((e) => {
+      if (!state.controller.signal.aborted) {
+        state.failed.add(next.page);
+        console.warn("Using base municipal detail", e);
+      }
+    })
+    .finally(() => {
+      ahead.demand(false);
+      state.loading = false;
+    });
+}
+
+function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible,roofWeight,shiftX=0,shiftZ=0) {
+  const candidates = [];
   for (const [id, page] of state.pages.entries()) {
     if (state.failed.has(page)) continue;
     const [a, b, c, d] = page.bounds;
@@ -283,8 +343,8 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
       // any nearby geometry behind the camera. Keep a margin during turns.
       let bonus = 0;
       if (camera && frustum && distance < 175) {
-        box.min.set(a, -2, b);
-        box.max.set(c, 60, d);
+        box.min.set(a-shiftX, -2, b-shiftZ);
+        box.max.set(c-shiftX, 60, d-shiftZ);
         if (frustum.intersectsBox(box)) {
           const forward = camera.matrixWorld.elements;
           const px = x - forward[8] * 132,
@@ -302,10 +362,10 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
       // from its target. Sample the foreground ray at typical roof height
       // and reserve detail for the nearest visible roof under that ray.
       if (roofWeight > 0) {
-        box.min.set(a, 0, b);
-        box.max.set(c, 48, d);
+        box.min.set(a-shiftX, 0, b-shiftZ);
+        box.max.set(c-shiftX, 48, d-shiftZ);
         if (frustum.intersectsBox(box)) {
-          const { x: u, z: v } = foreground;
+          const u = foreground.x+shiftX, v = foreground.z+shiftZ;
           const gapToRoof = Math.hypot(
             Math.max(a - u, 0, u - c),
             Math.max(b - v, 0, v - d),
@@ -335,44 +395,20 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
     : entry.compact || margin > 0
       ? 1
       : 2;
-  const priority = candidates.sort((a, b) => a.score - b.score).slice(0, limit);
-  state.wanted = new Set(priority.map((p) => p.page));
-  const dirty = new Set();
-  retirePages(state, dirty);
-  if (dirty.size) rebuildIndex(entry, state, dirty);
-  if (!centre && !state.blockPhotos) {
-    for (const mesh of state.active.values()) {
-      if (blockPages.has(mesh.name)) {
-        state.blockPhotos = true;
-        break;
-      }
-    }
-  }
-  if (centre || state.blockPhotos)
-    updateWalls(state, entry.compact, distance, camera, frustum);
-  if (eye) {
-    for (const mesh of state.active.values()) {
-      if (!districtOpenings[mesh.name]) continue;
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      updateWindows(
-        mesh,
-        Math.max(distance, mesh.geometry.boundingBox.distanceToPoint(eye)),
-        eye,
-      );
-    }
-  }
-  if (state.loading) return;
-  const next = priority.find((p) => !state.active.has(p.page));
-  if (!next) return;
-  state.loading = true;
-  loadPage(entry, state, next.page, renderer)
-    .catch((e) => {
-      if (!state.controller.signal.aborted) {
-        state.failed.add(next.page);
-        console.warn("Using base municipal detail", e);
-      }
-    })
-    .finally(() => {
-      state.loading = false;
-    });
+  return candidates.sort((a, b) => a.score - b.score).slice(0, limit);
+}
+
+const predict = motionForecast(), ahead = pageLookahead();
+let future, offer;
+export function beginPrediction(now,x,z,distance,ride,path) {
+  offer = future = null;
+  const network = navigator.connection;
+  if (now < 5000 || distance > 300 || globalThis.document?.hidden || !navigator.onLine ||
+      network?.saveData || (network?.effectiveType && network.effectiveType !== "4g") ||
+      (network?.downlink && network.downlink < 5)) return;
+  future = predict(now,x,z,ride,path);
+}
+export function finishPrediction(now) {
+  ahead.update(now,offer?.state,offer?.page,readPair);
+  offer = future = null;
 }

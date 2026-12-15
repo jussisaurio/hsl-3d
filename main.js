@@ -4,6 +4,7 @@ import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
 import { markerArt, placeOffset, markerOverlap } from "./markers.js";
+import { beginPrediction, finishPrediction } from "./city-detail.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
@@ -1705,7 +1706,9 @@ function frame(now) {
   // aerial camera only needs to check asynchronous upgrades periodically.
   const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
   if (rideFrame !== 1 && now - lastTiles > tileInterval) {
+    beginPrediction(now,x,z,dist,follow ? v : null,activePath);
     detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer);
+    finishPrediction(now);
     lastTiles = now;
   }
   monitor?.mark(5);

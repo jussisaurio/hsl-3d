@@ -1,0 +1,136 @@
+// Extrapolate only sustained motion. A ride follows the route through
+// corners when its nearest segment agrees with the measured direction.
+export function motionForecast() {
+  let prev,
+    vx = 0,
+    vz = 0;
+  return (now, x, z, ride, path) => {
+    const last = prev;
+    prev = { now, x, z, id: ride?.id };
+    const dt = (now - last?.now) / 1000;
+    if (!last || dt <= 0 || dt > 0.6 || last.id !== prev.id) {
+      vx = vz = 0;
+      return;
+    }
+    const u = (x - last.x) / dt,
+      v = (z - last.z) / dt;
+    const steady =
+      u * vx + v * vz > 0.85 * Math.hypot(u, v) * Math.hypot(vx, vz);
+    vx = u;
+    vz = v;
+    const speed = Math.hypot(u, v);
+    if (!steady || speed < (ride ? 2 : 12) || speed > (ride ? 60 : 450)) return;
+    const length = Math.min(145, speed * (ride ? 2.5 : 0.85));
+    const dx = u / speed,
+      dz = v / speed;
+    const line = ride && path?.line;
+    if (line) {
+      let best = 25 ** 2,
+        segment,
+        sx,
+        sz;
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1],
+          b = line[i];
+        const ax = b[0] - a[0],
+          az = b[1] - a[1];
+        const dot = ax * dx + az * dz;
+        if (dot <= 0 || dot * dot < 0.36 * (ax * ax + az * az)) continue;
+        const t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((x - a[0]) * ax + (z - a[1]) * az) / (ax * ax + az * az),
+          ),
+        );
+        const px = a[0] + t * ax,
+          pz = a[1] + t * az;
+        const d = (px - x) ** 2 + (pz - z) ** 2;
+        if (d < best) {
+          best = d;
+          segment = i;
+          sx = px;
+          sz = pz;
+        }
+      }
+      if (segment) {
+        let remaining = length,
+          px = sx,
+          pz = sz;
+        for (let i = segment; i < line.length; i++) {
+          const ax = line[i][0] - px,
+            az = line[i][1] - pz;
+          const n = Math.hypot(ax, az);
+          if (n >= remaining)
+            return {
+              x: x + px - sx + (ax * remaining) / n,
+              z: z + pz - sz + (az * remaining) / n,
+            };
+          remaining -= n;
+          px = line[i][0];
+          pz = line[i][1];
+        }
+        return;
+      }
+    }
+    return { x: x + length * dx, z: z + length * dz };
+  };
+}
+
+// A single speculative pair across all tiles. No decode or texture
+// allocation until demand adopts it. Limit waste after a wrong turn.
+export function pageLookahead() {
+  let pending,
+    candidate,
+    blockedUntil = 0,
+    busy = 0;
+  function cancel(now) {
+    pending.controller.abort();
+    pending = null;
+    blockedUntil = now + 10000;
+  }
+  return {
+    demand(start) {
+      busy += start ? 1 : -1;
+    },
+    take(page) {
+      if (pending?.page !== page) return;
+      const task = pending.task;
+      pending = null;
+      return task;
+    },
+    discard(state) {
+      if (pending?.state === state) cancel(performance.now());
+      if (candidate?.state === state) candidate = null;
+    },
+    update(now, state, page, read) {
+      if (
+        pending &&
+        (now - pending.time > 25000 ||
+          (now - pending.time > 4000 && !pending.ready))
+      )
+        cancel(now);
+      if (!page || busy || pending || now < blockedUntil) {
+        candidate = null;
+        return;
+      }
+      if (candidate?.page !== page || now - candidate.time > 550) {
+        candidate = { page, state, time: now };
+        return;
+      }
+      candidate = null;
+      const controller = new AbortController();
+      const request = (pending = { state, page, controller, time: now });
+      request.task = read(page, state, controller.signal)
+        .then((result) => {
+          request.ready = true;
+          return result;
+        })
+        .catch(() => {
+          if (pending === request) cancel(performance.now());
+          // Demand can retry normally even if it adopted this request.
+          return null;
+        });
+    },
+  };
+}

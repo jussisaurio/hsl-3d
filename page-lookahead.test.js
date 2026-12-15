@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
+import * as T from "three";
+import { motionForecast, pageLookahead } from "./page-lookahead.js";
+import {
+  beginPrediction,
+  finishPrediction,
+  updateCityDetail,
+  disposeCityDetail,
+} from "./city-detail.js";
+import { sample } from "./timeline.js";
+
+const predict = motionForecast(),
+  ride = { id: 1 };
+const bend = {
+  line: [
+    [0, 0],
+    [10, 0],
+    [10, 50],
+  ],
+};
+assert(!predict(0, 0, 0, ride, bend));
+assert(!predict(200, 2, 0, ride, bend));
+assert.deepEqual(predict(400, 4, 0, ride, bend), { x: 10, z: 19 });
+assert(!predict(600, 2, 0, ride, bend));
+assert(!predict(800, 1000, 0, ride, bend));
+assert(!predict(1000, 1002, 0, { id: 2 }, bend));
+
+const q = pageLookahead(),
+  state = {},
+  page = {};
+let calls = 0,
+  signal,
+  done;
+function request(p, s, abort) {
+  calls++;
+  signal = abort;
+  return new Promise((resolve) => {
+    done = resolve;
+  });
+}
+q.demand(true);
+for (let t = 0; t < 900; t += 180) q.update(t, state, page, request);
+q.demand(false);
+q.update(900, state, page, request);
+assert.equal(calls, 0);
+q.update(1080, state, page, request);
+const adopted = q.take(page);
+assert(adopted);
+q.discard(state);
+assert(!signal.aborted);
+done(123);
+assert.equal(await adopted, 123);
+q.update(1260, state, page, request);
+q.update(1440, state, page, request);
+q.update(5580, state, {}, request);
+assert(signal.aborted);
+assert(!q.take(page));
+done();
+assert.equal(calls, 2);
+
+const key = "9327-4742";
+const read = (path) => readFileSync("public" + path);
+const project = ([lat, lon]) => [
+  (8192 + (lon * 16384) / 360 - 9327) * 1216,
+  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
+    1216,
+];
+const rows = JSON.parse(read("/replay.json"));
+const ticks = 180;
+let now = 5000,
+  requested,
+  early,
+  decoded,
+  delay = 0;
+const jobs = [];
+globalThis.createImageBitmap = async () => {
+  decoded++;
+  return { close() {} };
+};
+Object.defineProperty(navigator, "onLine", { value: true });
+globalThis.fetch = async (path, options) => {
+  if (path === "/city/walls/index.json") return Response.json({});
+  if (!path.startsWith("/city/detail/")) return new Response(read(path));
+  if (path.endsWith(".webp")) {
+    const id = path.split("/").pop().slice(0, -5);
+    requested.push(id);
+    if (options.priority !== "low") early.delete(id);
+    if (options.priority === "low") early.set(id, now);
+  }
+  if (path.endsWith(".json")) return Response.json(JSON.parse(read(path)));
+  if (delay)
+    await new Promise((resolve) => jobs.push({ end: now + delay, resolve }));
+  const data = new Blob([read(path)]);
+  return { ok: true, blob: async () => data };
+};
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+async function run(id, enabled) {
+  now += 20000;
+  requested = [];
+  early = new Map();
+  decoded = 0;
+  let path, stream;
+  if (id) {
+    const fixes = rows.filter((r) => r[2] === id);
+    const [, mode, , , to] = fixes[0];
+    const patterns = JSON.parse(
+      read("/routes/" + mode + fixes[0][3] + ".json"),
+    );
+    path = {
+      line: (patterns.find((p) => p.to === to) ?? patterns[0]).line.map(
+        project,
+      ),
+    };
+    stream = {
+      id,
+      mode,
+      points: fixes.map((r) => {
+        const [x, z] = project(r.slice(5));
+        return { time: r[0], x, z, angle: r[7] };
+      }),
+    };
+  }
+  const entry = {
+    key,
+    x: 0,
+    y: 0,
+    compact: true,
+    city: [],
+    group: new T.Group(),
+  };
+  for (let i = 0; i < 8; i++) {
+    const geo = new T.BufferGeometry();
+    const count = statSync("public/city/" + key + "-" + i + ".bin").size / 20;
+    geo.setIndex(new T.BufferAttribute(new Uint32Array(count), 1));
+    entry.city.push(new T.Mesh(geo, new T.ShaderMaterial()));
+  }
+  const camera = new T.PerspectiveCamera(45, 0.5, 0.5, 2000),
+    frustum = new T.Frustum();
+  const sequence = [],
+    lead = [];
+  let missing = 0;
+  for (let frame = 0; frame < (id ? 675 : 145); frame++) {
+    now += ticks;
+    while (jobs.length && jobs[0].end <= now) jobs.shift().resolve();
+    if (entry.detailPhotos?.loading && !jobs.length) {
+      for (let i = 0; i < 200 && entry.detailPhotos.loading; i++)
+        await settle();
+      assert(!entry.detailPhotos.loading);
+    }
+    const v = id
+      ? sample(stream, stream.points[0].time + (frame * ticks) / 1000, false)
+      : null;
+    if (id && !v) break;
+    const x = id ? v.x : 100 + Math.max(0, frame - 10) * 7,
+      z = id ? v.z : 405;
+    if (x < 0 || x > 1216 || z < 0 || z > 1216) continue;
+    const h = id ? (v.angle * Math.PI) / 180 : Math.PI / 2;
+    camera.position.set(x - 20 * Math.sin(h), 12, z + 20 * Math.cos(h));
+    camera.lookAt(x, 4, z);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    );
+    if (enabled) beginPrediction(now, x, z, 30, v, path);
+    updateCityDetail(entry, x, z, 30, camera, frustum);
+    if (enabled) finishPrediction(now);
+    const s = entry.detailPhotos;
+    for (let i = 0; i < 200 && (!s.pages || s.loading) && !jobs.length; i++)
+      await settle();
+    await settle();
+    assert(s.pages && (!s.loading || jobs.length) && !s.failed.size);
+    for (const p of s.wanted) if (!s.active.has(p)) missing++;
+    assert(s.active.size <= 2);
+    for (const p of s.active.keys()) {
+      if (early.has(p.key)) {
+        lead.push(now - early.get(p.key));
+        early.delete(p.key);
+      }
+    }
+    sequence.push([...s.active.keys()].map((p) => p.key).join());
+  }
+  const bytes = requested.reduce(
+    (n, k) =>
+      n +
+      statSync("public/city/detail/" + k + ".webp").size +
+      statSync("public/city/detail/" + k + ".bin").size,
+    0,
+  );
+  disposeCityDetail(entry);
+  while (jobs.length) jobs.shift().resolve();
+  await settle();
+  return {
+    sequence,
+    lead,
+    requests: requested.length,
+    decoded,
+    bytes,
+    missing,
+  };
+}
+// Zero delay isolates page selection. At three ticks of transfer time,
+// count each wanted but absent page once per tick, including cold demand.
+for (delay of [0, 540]) {
+  let before = 0,
+    after = 0,
+    bytes = 0,
+    extra = 0,
+    hits = 0;
+  for (const id of [null, "40-419", "6-925", "40-466", "40-416"]) {
+    const base = await run(id, false),
+      ahead = await run(id, true);
+    if (!delay) assert.deepEqual(ahead.sequence, base.sequence);
+    if (!delay) assert.equal(ahead.decoded, base.decoded);
+    if (delay)
+      console.log(
+        id ?? "pan",
+        "missing",
+        base.missing,
+        "→",
+        ahead.missing,
+        "adopted",
+        ahead.lead.length,
+      );
+    before += base.missing;
+    after += ahead.missing;
+    extra += ahead.bytes - base.bytes;
+    hits += ahead.lead.length;
+    bytes += base.bytes;
+  }
+  assert(hits >= 25);
+  assert(extra <= bytes * 0.01);
+  if (delay) assert(before > 120 && after < before * 0.55);
+  console.log({ delay, before, after, extra, bytes, hits });
+}
+Object.defineProperty(navigator, "connection", { value: { saveData: true } });
+assert.equal((await run(null, true)).lead.length, 0);
+navigator.connection.saveData = false;
+navigator.connection.downlink = 2;
+assert.equal((await run(null, true)).lead.length, 0);
