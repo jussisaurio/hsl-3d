@@ -1,3 +1,4 @@
+import { shaderBuild } from "./shader-build.js";
 import {packPhotos} from "./ortho-pack.js";
 import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
@@ -145,7 +146,7 @@ const sharedCabin = {
 };
 const { output: bundle } = await build({
   configFile: false, base, publicDir:false,
-  plugins:[lookup(),sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
+  plugins:[lookup(),shaderBuild(), sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
   build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
     if (id.endsWith("/three.core.js")) return "core";
