@@ -1,5 +1,5 @@
 // Alternate actual worker handlers in one Chrome worker. Supply identical
-// already-inflated HSD1 buffers. Exclude network, bitmap and IPC timing.
+// already-inflated HSD1 or HSM1 buffers. Exclude network, bitmap and IPC timing.
 import { chromium } from "playwright";
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -8,7 +8,9 @@ import { gunzipSync } from "node:zlib";
 import { detailIndex } from "./detail-index.js";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-const revision = "bb179a3";
+const sheets = process.argv.includes("--sheets");
+const compare = sheets || process.argv.includes("--codec");
+const revision = compare ? "9e3e5de" : "bb179a3";
 const root = "dist-pages/";
 const assets = readdirSync(root + "assets");
 const table = (
@@ -16,17 +18,23 @@ const table = (
     "./" + root + "assets/" + assets.find((n) => n.startsWith("data-"))
   )
 ).default;
-const files = JSON.parse(gunzipSync(readFileSync(root + table[detailIndex])));
+const files = sheets
+  ? table
+  : JSON.parse(gunzipSync(readFileSync(root + table[detailIndex])));
+const pattern = sheets
+  ? /^\/city\/[0-9-]+\.bin$/
+  : /^\/city\/detail\/[0-9-]+\.bin$/;
 const pages = Object.entries(files)
-  .filter(([path]) => /^\/city\/detail\/[0-9-]+\.bin$/.test(path))
+  .filter(([path]) => pattern.test(path))
   .sort()
   .map(([, name]) => gunzipSync(readFileSync(root + name)));
-assert.equal(pages.length, 305);
+assert.equal(pages.length, sheets ? 39 : 305);
 const payload = Buffer.concat(pages);
 const sizes = pages.map((b) => b.length);
 async function bundle(control) {
   const result = await build({
-    entryPoints: ["decode-map.worker.js"],
+    entryPoints: [sheets ? "compiled-sheet.js" : "decode-map.worker.js"],
+    globalName: sheets ? "sheet" : undefined,
     bundle: true,
     minify: true,
     write: false,
@@ -35,13 +43,18 @@ async function bundle(control) {
       {
         name: "compiled-worker",
         setup(b) {
-          b.onResolve({ filter: /\.js$/ }, ({ path }) => ({
-            path: path
-              .replace(/^\.\//, "")
-              .replace("detail-mesh.js", "compiled-detail.js"),
-            namespace: "worker",
-          }));
+          b.onResolve({ filter: /\.js$/ }, ({ path, importer }) =>
+            importer.includes("node_modules")
+              ? undefined
+              : {
+                  path: path
+                    .replace(/^\.\//, "")
+                    .replace("detail-mesh.js", "compiled-detail.js"),
+                  namespace: "worker",
+                },
+          );
           b.onLoad({ filter: /.*/, namespace: "worker" }, ({ path }) => ({
+            resolveDir: process.cwd(),
             contents: control
               ? execFileSync("git", ["show", revision + ":" + path])
               : readFileSync(path),
@@ -50,7 +63,12 @@ async function bundle(control) {
       },
     ],
   });
-  return result.outputFiles[0].text;
+  return (
+    result.outputFiles[0].text +
+    (sheets
+      ? "\nself.onmessage = (read => ({data}) => {mesh=read(data.page.source.bytes)})(sheet.readSheet);"
+      : "")
+  );
 }
 const worker = `
 const send=self.postMessage.bind(self);
@@ -67,7 +85,7 @@ self.onmessage=async({data:{sizes,reverse}})=>{
     let pos=0;
     const requests=sizes.map(size=>{
       const buffer=bytes.slice(pos,pos+=size);
-      return {data:{page:{source:{arrayBuffer:async()=>buffer},flat:true}}};
+      return {data:{page:{source:{bytes:buffer,arrayBuffer:async()=>buffer},flat:true}}};
     });
     let total=0;
     for(const request of requests){
@@ -143,7 +161,7 @@ try {
     assert(!result.error, result.error);
     assert(
       result.temporary[1] >= 0 &&
-        result.temporary[1] < result.temporary[0] * 0.01,
+        result.temporary[1] < result.temporary[0] * (compare ? 1 : 0.01),
     );
     console.log(
       reverse ? "BAAB" : "ABBA",

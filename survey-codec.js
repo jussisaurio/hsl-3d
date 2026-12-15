@@ -8,8 +8,10 @@ const block = 128;
 const place = [1, 6, 36];
 // Expand three base-six digits into three 3-bit fields once. A sentinel
 // above the last digit signals when to consume the next triangle.
-const corners = /* @__PURE__ */ Uint16Array.from({ length: 216 }, (_, i) =>
-  512 | (i % 6) | ((Math.floor(i / 6) % 6) << 3) | (Math.floor(i / 36) << 6),
+const corners = /* @__PURE__ */ Uint16Array.from(
+  { length: 216 },
+  (_, i) =>
+    512 | (i % 6) | ((Math.floor(i / 6) % 6) << 3) | (Math.floor(i / 36) << 6),
 );
 
 // Each atlas packs multiple source textures at different scales. Estimate
@@ -138,7 +140,9 @@ export function packSurvey(bytes) {
       tags[Math.floor(corner / 3)] += tag * place[corner % 3];
     }
     parts.push(
-      Buffer.from(new Uint32Array([dict.size, tags.length + codes.length]).buffer),
+      Buffer.from(
+        new Uint32Array([dict.size, tags.length + codes.length]).buffer,
+      ),
       tags,
       Buffer.from(codes),
     );
@@ -183,7 +187,11 @@ export function unpackSurvey(buffer, offset = 0, scratch) {
   const count = view.getUint32(4, true);
   if (!count || count % 3 || count > (tagged ? 1.5 : 0.5) * data.length)
     throw Error("Invalid survey size");
-  const out = new Uint32Array(scratch?.buffer ?? new ArrayBuffer(count * 20), 0, count * 5);
+  const out = new Uint32Array(
+    scratch?.buffer ?? new ArrayBuffer(count * 20),
+    0,
+    count * 5,
+  );
   const floats = new Float32Array(out.buffer);
   const steps = new Float32Array(2);
   const last = new Float32Array(2);
@@ -198,14 +206,65 @@ export function unpackSurvey(buffer, offset = 0, scratch) {
     let end = base + (atlas ? 6 * n + 8 * Math.ceil(n / block) : n * size * 4);
     if (n > count || end > data.length) throw Error("Truncated survey");
     const slots = scratch?.table ?? new Uint32Array(n);
-    const previous = new Uint32Array(size);
-    let used = 0, tagPos = p, digits = 1;
+
+    let used = 0,
+      tagPos = p,
+      digits = 1;
     if (tagged) {
       p += count / 3;
       if (p > base) throw Error("Truncated survey tags");
     }
+    // The municipal position dictionary always has three signed delta
+    // lanes. Decode full triangles to keep tag and offset math out of the
+    // generic UV path.
+    if (tagged && !start) {
+      let x = 0,
+        y = 0,
+        z = 0;
+      for (let i = 0; i < out.length; i += 15) {
+        let flags = corners[data[tagPos++]];
+        if (!flags) throw Error("Invalid survey tags");
+        for (let j = i; j < i + 15; j += 5, flags >>>= 3) {
+          const tag = flags & 7;
+          if (!tag) {
+            if (used >= n) throw Error("Missing survey literal");
+            const q = base + used;
+            x = (x + deltaWord(data, q, n)) | 0;
+            y = (y + deltaWord(data, q + 4 * n, n)) | 0;
+            z = (z + deltaWord(data, q + 8 * n, n)) | 0;
+            out[j] = x;
+            out[j + 1] = y;
+            out[j + 2] = z;
+            slots[used++] = j;
+          } else {
+            let from = j - tag * 5;
+            if (tag === 5) {
+              let code = 0,
+                shift = 0,
+                byte;
+              do {
+                if (p >= base || shift > 21) throw Error("Invalid survey code");
+                byte = data[p++];
+                code |= (byte & 127) << shift;
+                shift += 7;
+              } while (byte & 128);
+              if (!code || code > used) throw Error("Invalid survey reference");
+              from = slots[used - code];
+            } else if (from < 0) throw Error("Invalid recent corner");
+            out[j] = out[from];
+            out[j + 1] = out[from + 1];
+            out[j + 2] = out[from + 2];
+          }
+        }
+      }
+      if (used !== n || p !== base) throw Error("Invalid survey dictionary");
+      p = end;
+      continue;
+    }
+    const previous = new Uint32Array(size);
     for (let i = start; i < out.length; i += 5) {
-      let tag = 5, byte;
+      let tag = 5,
+        byte;
       if (tagged) {
         if (digits === 1) {
           digits = corners[data[tagPos++]];
@@ -216,14 +275,16 @@ export function unpackSurvey(buffer, offset = 0, scratch) {
       }
       let from = -1;
       if (tag === 5) {
-        let code = 0, shift = 0;
+        let code = 0,
+          shift = 0;
         do {
           if (p >= base || shift > 21) throw Error("Invalid survey code");
           byte = data[p++];
           code |= (byte & 127) << shift;
           shift += 7;
         } while (byte & 128);
-        if (code > used || (tagged && !code)) throw Error("Invalid survey reference");
+        if (code > used || (tagged && !code))
+          throw Error("Invalid survey reference");
         if (code) from = slots[used - code];
       } else if (tag) {
         from = i - 5 * tag;
@@ -284,4 +345,13 @@ export function unpackSurvey(buffer, offset = 0, scratch) {
   }
   if (p !== data.length) throw Error("Unexpected survey bytes");
   return out.buffer;
+}
+
+function deltaWord(data, q, n) {
+  const word =
+    data[q] |
+    (data[q + n] << 8) |
+    (data[q + 2 * n] << 16) |
+    (data[q + 3 * n] << 24);
+  return (word >>> 1) ^ -(word & 1);
 }

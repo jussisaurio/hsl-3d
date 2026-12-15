@@ -2511,3 +2511,27 @@ buffer creations for 63 requests with 1,047,444 peak reserved geometry
 bytes including spills. Photo textures are separate. Page arrival times
 vary. Readback and hashing serialize this experiment, so these numbers
 cannot establish a frame rate, prediction benefit or public WebGL speedup.
+
+### Triangle-at-a-time position decoding
+
+After building Pages, run `node detail-decode-profile.js --sheets` and
+`node detail-decode-profile.js --codec` with commit 9e3e5de available.
+The first measures the compiled base sheet reader in a Chrome worker.
+The second measures indexed close-up pages through the decode handler.
+Both alternate old and current code on already inflated buffers and
+compare all vertex, index, normal and culling box bytes before timing.
+
+| Median per sweep | 9e3e5de | XYZ decoder |
+| --- | ---: | ---: |
+| 39 base sheets, ABBA | 43.05 ms | 41.40 ms |
+| 39 base sheets, BAAB | 43.15 ms | 41.20 ms |
+| 305 detail pages, ABBA | 60.50 ms | 57.55 ms |
+| 305 detail pages, BAAB | 60.95 ms | 57.20 ms |
+
+The HSL4 position path unpacks three tags per triangle and advances three
+integer accumulators with 32-bit wraparound. Texture coordinates and older
+formats retain the generic path. The file format and asset data stay the
+same. All 27,641,274 base and 46,172,914 detail output bytes matched.
+A trial linking corners by dictionary position to replace the base vertex
+hash took 45.75–46.25 ms against 42.75–43.5 ms, so the hash stays.
+These timings exclude decompression, network, bitmaps, IPC and rendering.
