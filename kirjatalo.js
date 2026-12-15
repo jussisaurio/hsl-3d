@@ -352,11 +352,18 @@ const fragmentShader = `
   }
   gl_FragColor=vec4(airlight(eye,color),alpha);
  }`;
-export function installBookshop(parent, grain) {
-  const group = new T.Group();
-  parent.add(group);
+export function bookshopPrint() {
   const ready = { value: false },
     ink = { value: null };
+  if (typeof document !== "undefined") {
+    ink.value = streetPhoto("/kirjatalo.webp", false, () => {ready.value = true;});
+  }
+  return { ink, ready };
+}
+
+export function installBookshop(parent, grain, { ink, ready } = bookshopPrint()) {
+  const group = new T.Group();
+  parent.add(group);
   const { solids, glass } = fittings();
   for (const rows of [solids, glass]) {
     const g = new T.BoxGeometry();
@@ -404,9 +411,6 @@ export function installBookshop(parent, grain) {
     facade(...point(8.5, 0.041), nx, nz, 16.7, 6.93, 9.91),
     facade(...point(28.46, -3.14), nx, nz, 22.8, 6.18, 9.91),
   ]);
-  if (typeof document !== "undefined") {
-    ink.value = streetPhoto("/kirjatalo.webp", false, () => {ready.value = true;});
-  }
   return () => {
     setGlass(group, null);
     group.removeFromParent();

@@ -1,4 +1,10 @@
+import { detailIndex, isDetail, detailLoader } from "./detail-index.js";
 import files from "./asset-index.js";
+
+const loadDetails = files?.[detailIndex] && detailLoader(files, assetFetch);
+export function prepareDetailIndex() {
+  loadDetails?.().catch(() => {}); // Retry on demand after a transient failure.
+}
 
 export function assetURL(path) {
   if (!files || typeof path !== "string" || !path.startsWith("/") || path.startsWith("//")) return path;
@@ -12,6 +18,11 @@ let evaluating = true;
 queueMicrotask(() => { evaluating = false; });
 export async function assetFetch(path, options) {
   if (evaluating) await Promise.resolve();
+  if (loadDetails && !files[path] && isDetail(path)) {
+    options?.signal?.throwIfAborted();
+    await loadDetails();
+    options?.signal?.throwIfAborted();
+  }
   const url = assetURL(path);
   const response = await globalThis.fetch(url, options);
   // Raw PBF and binary data use explicit gzip on static hosts. Prepacked

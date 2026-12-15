@@ -1,3 +1,4 @@
+import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
 import {stopPages} from "./stop-grid.js";
@@ -87,7 +88,11 @@ add("/centre.bin",centre);
 add("/surround.bin",surround);
 for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
   add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
-const table = "export default " + JSON.stringify(files) + ";";
+const detailFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isDetail(path)));
+add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
+const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path)));
+const table = "export default " + JSON.stringify(startup) + ";";
+console.log("Startup asset table", Object.keys(startup).length, gzipSync(table).length, "gzip bytes, deferred", Object.keys(detailFiles).length, generated.get(files[detailIndex]).length);
 const index = "assets/data-" + hash(table) + ".js";
 // One external ES module is shared by the page and the tile workers.
 const lookup = () => ({

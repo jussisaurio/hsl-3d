@@ -1,8 +1,8 @@
 import { clipSurvey } from "./survey-view.js";
 import { stagePhoto } from "./ortho.js";
-import { assetFetch as fetch } from "./asset-url.js";
+import { assetFetch as fetch, prepareDetailIndex } from "./asset-url.js";
 import { retireSurplus } from "./visibility.js";
-import { installBookshop } from "./kirjatalo.js";
+import { bookshopPrint, installBookshop, shopPage } from "./kirjatalo.js";
 import { balconyPage, balconies } from "./balconies.js";
 import districtOpenings from "./district-openings.json" with { type: "json" };
 import blocks from "./block-pages.json" with { type: "json" };
@@ -93,6 +93,19 @@ function retirePages(state, dirty) {
 }
 
 async function loadPage(entry, state, page, renderer) {
+  const pending = preparePage(entry, state, page, renderer);
+  const print = page.key === shopPage ? bookshopPrint() : undefined;
+  let result;
+  try {
+    result = await pending;
+  } finally {
+    // Failed or retired pages never transfer ownership to the mesh.
+    if (!result?.prepared.bookshop) print?.ink.value?.dispose();
+  }
+  if (result) installPage(entry, state, page, result, print);
+}
+
+async function preparePage(entry, state, page, renderer) {
   const [data, blob] = await Promise.all([
     get(page.key + ".bin", state).then((r) => r.blob()),
     get(page.key + ".webp", state).then((r) => r.blob()),
@@ -116,6 +129,10 @@ async function loadPage(entry, state, page, renderer) {
   photo.needsUpdate = true;
   if (renderer && bitmap.width >= 2048 &&
       !await stagePhoto(renderer, photo, state.controller.signal, () => state.wanted.has(page))) return;
+  return { prepared, photo };
+}
+
+function installPage(entry, state, page, { prepared, photo }, print) {
   const g = new T.BufferGeometry();
   const { vertices, bookshop, normals, min, max, center, radius } = prepared;
   const b = new T.InterleavedBuffer(vertices, 5);
@@ -138,7 +155,7 @@ async function loadPage(entry, state, page, renderer) {
   mesh.layers.enable(1);
   mesh.name = page.key;
   if (bookshop)
-    mesh.userData.releaseShop = installBookshop(mesh, source.uniforms.grain);
+    mesh.userData.releaseShop = installBookshop(mesh, source.uniforms.grain, print);
   if (page.key === balconyPage) {
     const ledges = balconies(source.uniforms.grain);
     mesh.userData.balconies = ledges;
@@ -153,6 +170,7 @@ async function loadPage(entry, state, page, renderer) {
 
 const blockPages = new Set(blocks);
 function start(entry) {
+  prepareDetailIndex();
   const state = (entry.detailPhotos = {
     active: new Map(),
     wanted: new Set(),
