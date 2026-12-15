@@ -32,30 +32,50 @@ const haircuts = [
 
 // One closed loft per material. Share normals around the rings, then let
 // the vehicle batch expand indices together with the other cabin parts.
+const loftTemplates = new Map();
 function loft(rows, count, point, openBase = false) {
-  const pos = [],
-    indices = [],
-    uv = [];
-  for (let j = 0; j < rows.length; j++) {
+  const key = rows.length + "/" + count + "/" + openBase;
+  let template = loftTemplates.get(key);
+  if (!template) {
+    const indices = [], uv = [], ring = [];
     for (let i = 0; i < count; i++) {
-      const a = (i * 2 * Math.PI) / count;
-      pos.push(...point(rows[j], Math.sin(a), Math.cos(a), i));
-      uv.push(i / count, j / (rows.length - 1));
-      if (!j) continue;
-      const p = j * count + i,
-        q = j * count + ((i + 1) % count);
-      indices.push(p - count, q - count, p, q - count, q, p);
+      const a = i * 2 * Math.PI / count;
+      ring.push([Math.sin(a), Math.cos(a)]);
     }
+    for (let j = 0; j < rows.length; j++) {
+      for (let i = 0; i < count; i++) {
+        uv.push(i / count, j / (rows.length - 1));
+        if (!j) continue;
+        const p = j * count + i, q = j * count + ((i + 1) % count);
+        indices.push(p - count, q - count, p, q - count, q, p);
+      }
+    }
+    const end = (rows.length - 1) * count;
+    for (let i = 1; i < count - 1; i++) {
+      if (!openBase) indices.push(0, i + 1, i);
+      indices.push(end, end + i, end + i + 1);
+    }
+    template = {
+      ring, uv: new Float32Array(uv),
+      index: new T.Uint16BufferAttribute(indices, 1),
+    };
+    loftTemplates.set(key, template);
   }
-  const end = (rows.length - 1) * count;
-  for (let i = 1; i < count - 1; i++) {
-    if (!openBase) indices.push(0, i + 1, i);
-    indices.push(end, end + i, end + i + 1);
-  }
+  const pos = new Float32Array(rows.length * count * 3);
+  let k = 0;
+  for (const row of rows)
+    for (let i = 0; i < count; i++) {
+      const pair = template.ring[i];
+      const p = point(row, pair[0], pair[1], i);
+      pos[k++] = p[0];
+      pos[k++] = p[1];
+      pos[k++] = p[2];
+    }
   const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-  g.setIndex(indices);
+  g.setAttribute("position", new T.BufferAttribute(pos, 3));
+  // The seat and face transforms rewrite UVs, but never the topology.
+  g.setAttribute("uv", new T.BufferAttribute(template.uv.slice(), 2));
+  g.setIndex(template.index);
   g.computeVertexNormals();
   return g;
 }

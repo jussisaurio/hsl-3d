@@ -554,3 +554,17 @@ Run `node --expose-gc harbor-profile.js --pages` after the Pages build. The prob
 These samples exclude worker startup, input decoding, terrain snapshot, rendering and driver memory. GC timing affects peaks and the probe can miss allocations between yields. A separate run reading the actual Pages file measured 9.44 MB and 10.11 ms. Local gzip of the two JSON files grew by 397 bytes.
 
 `node harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 49,000 source bytes and 5,300,000 geometry bytes. `node color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.
+
+## Vehicle model construction
+
+Vehicle builders now write triangle attributes directly into final buffers and reuse repeated shapes and passenger topology within a build. After building Pages, run `node fleet-profile.js --pages` for fresh desktop Chrome workers on a static page. Each column gives median milliseconds across seven groups after one discarded group. Times include loading cached modules, indexing, layout and transfer. Rows within a worker are cumulative from worker creation.
+
+| Worker and last result | 99f8f07 | Run 1 | Run 2 |
+| --- | ---: | ---: | ---: |
+| Exterior through opening ferry | 16.0 | 15.0 | 15.2 |
+| Exterior through pedestrians | 59.2 | 51.6 | 50.9 |
+| Road through bus | 47.6 | 39.9 | 39.5 |
+| Road through tram | 95.7 | 72.5 | 71.3 |
+| Rail through train | 82.4 | 56.1 | 56.6 |
+
+These isolate worker latency. They exclude city contention, WebGL upload and display. Use `node --expose-gc fleet-profile.js` for builder timing alone. The Pages opening JavaScript grew from 426,162 to 426,791 gzip bytes. Packed geometry remains 12,460,708 bytes. `node fleet-buffers.test.js --pages` also checks the pre-change digest of the expanded model attributes and train lighting layout. Blank Chrome still measured 30 Hz during these trials, so full 60 Hz interaction checks remain pending.

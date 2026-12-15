@@ -5,7 +5,6 @@ import { ferry } from "./ferry.js";
 import { roofEquipment } from "./vehicle-roofs.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { trainLength } from "./station.js";
 import { sm5 } from "./sm5.js";
 import { rearShell } from "./vehicle-shell.js";
@@ -21,45 +20,88 @@ const steel = "#95a7b6",
   glass = "#244059",
   silver = "#dbe6f5";
 export const dimensions = (mode) => specs[mode];
+// Keep primitive indices until this final expansion. The train light atlas
+// depends on triangle order, including repeated corners between chart edges.
+function assemble(parts) {
+  let count = 0;
+  for (const { g } of parts) count += g.index?.count ?? g.attributes.position.count;
+  const position = new Float32Array(count * 3);
+  const normal = new Float32Array(count * 3);
+  const uv = new Float32Array(count * 2);
+  const coat = new Float32Array(count * 4);
+  const rgb = new T.Color();
+  let dst = 0;
+  for (const { g, x, y, z, c, finish, sx, sy, sz } of parts) {
+    const { position: p, normal: normals, uv: coords, portrait } = g.attributes;
+    const index = g.index?.array;
+    const pos = p.array, norm = normals.array, tex = coords.array;
+    const length = index?.length ?? p.count;
+    rgb.set(c);
+    for (let j = 0; j < length; j++, dst++) {
+      const i = index ? index[j] : j;
+      const src = 3 * i, out = 3 * dst;
+      position[out] = pos[src] * sx + x;
+      position[out + 1] = pos[src + 1] * sy + y;
+      position[out + 2] = pos[src + 2] * sz + z;
+      // Preserve the identity normal matrix used by Three on translation.
+      // Even the signs of zeros affect the exact vertex welding key.
+      const nx = norm[src], ny = norm[src + 1], nz = norm[src + 2];
+      const scale = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+      normal[out] = (nx + 0 * ny + 0 * nz) * scale;
+      normal[out + 1] = (0 * nx + ny + 0 * nz) * scale;
+      normal[out + 2] = (0 * nx + 0 * ny + nz) * scale;
+      coat[4 * dst] = rgb.r;
+      coat[4 * dst + 1] = rgb.g;
+      coat[4 * dst + 2] = rgb.b;
+      if (finish === 22) {
+        // Seat number in integer U, head depth in fractional material ID.
+        uv[2 * dst] = tex[2 * i] + 0.5 + portrait.getX(i);
+        uv[2 * dst + 1] = portrait.getY(i);
+        coat[4 * dst + 3] = 22.25 + portrait.getZ(i);
+      } else {
+        uv[2 * dst] = tex[2 * i];
+        uv[2 * dst + 1] = tex[2 * i + 1];
+        coat[4 * dst + 3] = finish;
+      }
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+  geometry.setAttribute("normal", new T.BufferAttribute(normal, 3));
+  geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
+  geometry.setAttribute("coat", new T.BufferAttribute(coat, 4));
+  return geometry;
+}
+
+let cube;
 export function model(mode, near, glazing = null) {
   const open = !!glazing;
   const [length, w, n, paint, accent] = specs[mode];
-  const pieces = [];
-  // Channel 4 encodes polished glass, self-lit fittings and painted surfaces.
-  function part(g, x, y, z, c, finish = 0) {
-    if (g.index) g = g.toNonIndexed();
-    g.translate(x, y, z);
-    const rgb = new T.Color(c),
-      data = new Float32Array(g.attributes.position.count * 4);
-    for (let i = 0; i < data.length; i += 4) {
-      data[i] = rgb.r;
-      data[i + 1] = rgb.g;
-      data[i + 2] = rgb.b;
-      data[i + 3] = finish;
-    }
-    if (finish === 22) {
-      // Store head depth in the fractional part of the material ID.
-      // Seat numbers occupy integer U. Drivers use the reserved slot 200.
-      const { uv, portrait } = g.attributes;
-      for (let i = 0; i < uv.count; i++) {
-        const seat = uv.getX(i);
-        uv.setXY(i, seat + 0.5 + portrait.getX(i), portrait.getY(i));
-        data[4 * i + 3] = 22.25 + portrait.getZ(i);
-      }
-      g.deleteAttribute("portrait");
-    }
-    g.setAttribute("coat", new T.BufferAttribute(data, 4));
-    if (open && (finish === 6 || finish === 7)) glazing.push(g);
-    if (finish === 13) glazing.push(g);
-    else pieces.push(g);
+  const pieces = [], boxes = new Map();
+  function part(g, x, y, z, c, finish = 0, sx = 1, sy = 1, sz = 1) {
+    const piece = { g, x, y, z, c, finish, sx, sy, sz };
+    if (open && (finish === 6 || finish === 7)) glazing.push(piece);
+    if (finish === 13) glazing.push(piece);
+    else pieces.push(piece);
   }
   function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) {
-    const g =
-      near && r
+    // A unit cube has exact half-size coordinates and axis normals.
+    // Round dimensions before translating as in Three's BoxGeometry.
+    if (!(near && r) && !rx && !rz && a > 0 && b > 0 && d > 0) {
+      cube ??= new T.BoxGeometry();
+      part(cube, x, y, z, c, finish, Math.fround(a), Math.fround(b), Math.fround(d));
+      return;
+    }
+    const key = a + "/" + b + "/" + d + "/" + r + "/" + rx + "/" + rz;
+    let g = boxes.get(key);
+    if (!g) {
+      g = near && r
         ? new RoundedBoxGeometry(a, b, d, 1, r)
         : new T.BoxGeometry(a, b, d);
-    if (rx) g.rotateX(rx);
-    if (rz) g.rotateZ(rz);
+      if (rx) g.rotateX(rx);
+      if (rz) g.rotateZ(rz);
+      boxes.set(key, g);
+    }
     part(g, x, y, z, c, finish);
   }
   const bus = mode === "bus",
@@ -402,15 +444,11 @@ export function model(mode, near, glazing = null) {
       if (tram || bus)
         vehicleFront({ bus, w, end, open, paint, accent, box, part });
     }
-  const merged = mergeGeometries(pieces);
-  for (const p of pieces) p.dispose();
-  return merged;
+  return assemble(pieces);
 }
 
 export function closeModel(mode) {
   const panes = [];
   const body = model(mode, true, panes);
-  const windows = mergeGeometries(panes);
-  for (const p of panes) p.dispose();
-  return [body, windows];
+  return [body, assemble(panes)];
 }

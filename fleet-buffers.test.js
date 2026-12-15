@@ -29,6 +29,7 @@ const verify = (expected, actual) => {
 };
 
 // Exercise the real worker message and transfer contracts in Node.
+const models = createHash("sha256");
 let landmarksChecked = false;
 globalThis.self = {
   postMessage(message, transfer) {
@@ -79,8 +80,15 @@ globalThis.self = {
       return;
     }
     const expected = parts.length === 1 ? [model(mode, !opening)] : closeModel(mode);
-    if (mode === "train" && parts.length === 2)
+    // Keep an independent pre-refactor reference. The worker and the
+    // unindexed comparison below both use the same primitive assembler.
+    for (const part of expected)
+      for (const key of ["position", "normal", "uv", "coat"])
+        models.update(part.attributes[key].array);
+    if (mode === "train" && parts.length === 2) {
       assert.deepEqual(layout, layoutCarriage(expected[0]));
+      models.update(JSON.stringify(layout));
+    }
     for (const geometry of expected) {
       const positions = geometry.attributes.position.array;
       for (let i = 0; i < positions.length; i += 3) {
@@ -108,6 +116,7 @@ self.onmessage({ data: "opening" });
 self.onmessage({ data: "shells" });
 self.onmessage({ data: ["bus", "tram", "train"] });
 self.onmessage({ data: { landmarks: sampleTile(0, 0, () => 4) } });
+assert.equal(models.digest("hex"), "7fe843e6ab6b40cfa7187cc29b37ae3e821606c26fcae835aa0847f2395b84db");
 assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;
 for (const mode of ["bus", "tram", "train", "ferry"]) {

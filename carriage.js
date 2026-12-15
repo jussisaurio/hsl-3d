@@ -20,8 +20,16 @@ export function carriage({ box, part, lo, hi, j, doors }) {
       box(x, y, z, w, h, d, c, 0.032, mat, rx);
     } else slab(x, y, z, w, h, d, c, mat, rx);
   }
-  const tube = (x, y, z, r, h, c = inox) =>
-    part(new T.CylinderGeometry(r, r, h, 8, 1, true), x, y, z, c, 35);
+  const tubes = new Map();
+  function tube(x, y, z, r, h, c = inox) {
+    const key = r + "/" + h;
+    let g = tubes.get(key);
+    if (!g) {
+      g = new T.CylinderGeometry(r, r, h, 8, 1, true);
+      tubes.set(key, g);
+    }
+    part(g, x, y, z, c, 35);
+  }
   const pane = (s, x, y, z, w, h) =>
     part(
       new T.PlaneGeometry(w, h).rotateY((s * Math.PI) / 2),

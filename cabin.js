@@ -60,13 +60,17 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
   // These fixtures are flush against a solid surface. Exclude the
   // hidden end faces from the worker mesh. BoxGeometry groups are
   // ordered +X, -X, +Y, -Y, +Z, -Z.
+  const fixtures = new Map();
   function mount(x, y, t, width, height, depth, colour, omitTop = false) {
-    const block = new T.BoxGeometry(width, height, depth);
-    block.setIndex(
-      Array.from(block.index.array).filter(
+    const key = width + "/" + height + "/" + depth + "/" + omitTop;
+    let block = fixtures.get(key);
+    if (!block) {
+      block = new T.BoxGeometry(width, height, depth);
+      block.setIndex(Array.from(block.index.array).filter(
         (_, i) => i < (omitTop ? 12 : 18) || i >= 24,
-      ),
-    );
+      ));
+      fixtures.set(key, block);
+    }
     part(block, x, y, z + t, colour, 29);
   }
   function seat(x, t, index, facing, occupied, y) {
