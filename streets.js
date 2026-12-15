@@ -1,30 +1,97 @@
 import { lampUniforms, relight } from "./street-irradiance.js";
-import { displayMaterial } from "./optics.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import * as T from "three";
-const props = new Map(),
-  color = new T.Color();
+const props = new Map();
 const palettes = [
   ["#596175", "#947758", "#404758", "#ffe6b2"],
   ["#939ca0", "#555e62", "#687173", "#c5ced4"],
-].map(row => row.map(hex => new T.Color(hex)));
-const box = new T.BoxGeometry();
-const tones = [];
-for (let i = 0; i < 24; i++) {
-  const n = box.attributes.normal;
-  const k = 0.48 + 0.42 * n.getY(i) + 0.19 * n.getX(i);
-  tones.push(k, k, k);
+].map((row) => row.map((hex) => new T.Color(hex)));
+// The five pieces of a fixture share one upright transform. Bake the
+// existing face tones and dimensions into two small, indexed templates.
+const parts = [
+  // horizontal offset, height, width, vertical span, depth, palette
+  [0, 3.56, 0.118, 7.12, 0.118, 0],
+  [0.92, 7.12, 0.78, 0.135, 0.36, 1],
+  [0, 0.37, 0.21, 0.74, 0.21, 2],
+  [0.33, 7.09, 0.66, 0.086, 0.086, 0],
+  [0.92, 7.025, 0.67, 0.066, 0.296, 3],
+];
+const hardware = new T.ShaderMaterial({
+  uniforms: { daylight },
+  vertexShader: `
+    uniform bool daylight;
+    attribute vec3 anchor, dayTint, nightTint;
+    attribute vec2 yaw;
+    varying vec3 tint;
+    void main() {
+      tint = daylight ? dayTint : nightTint;
+      vec3 p = position;
+      p.xz = mat2(yaw.x,-yaw.y,yaw.y,yaw.x) * p.xz;
+      gl_Position = projectionMatrix * (modelViewMatrix * vec4(anchor + p, 1.));
+    }`,
+  fragmentShader: `
+    varying vec3 tint;
+    void main() { gl_FragColor = sRGBTransferOETF(vec4(tint,1.)); }`,
+});
+function fixtures(count) {
+  const box = new T.BoxGeometry();
+  const { position, normal } = box.attributes;
+  const vertices = [],
+    indices = [],
+    colours = [[], []];
+  for (let part = 0; part < count; part++) {
+    const [x, y, w, h, d, palette] = parts[part];
+    for (const index of box.index.array)
+      indices.push(index + part * position.count);
+    for (let i = 0; i < position.count; i++) {
+      vertices.push(
+        x + position.getX(i) * w,
+        y + position.getY(i) * h,
+        position.getZ(i) * d,
+      );
+      const k = Math.fround(
+        0.48 + 0.42 * normal.getY(i) + 0.19 * normal.getX(i),
+      );
+      for (let j = 0; j < 2; j++) {
+        const c = palettes[j][palette];
+        colours[j].push(
+          k * Math.fround(c.r),
+          k * Math.fround(c.g),
+          k * Math.fround(c.b),
+        );
+      }
+    }
+  }
+  const geometry = new T.InstancedBufferGeometry();
+  geometry.setIndex(indices);
+  geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute(
+    "nightTint",
+    new T.Float32BufferAttribute(colours[0], 3),
+  );
+  geometry.setAttribute("dayTint", new T.Float32BufferAttribute(colours[1], 3));
+  const transforms = new T.InstancedInterleavedBuffer(
+    new Float32Array(6000 * 5),
+    5,
+  );
+  transforms.setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute(
+    "anchor",
+    new T.InterleavedBufferAttribute(transforms, 3, 0),
+  );
+  geometry.setAttribute(
+    "yaw",
+    new T.InterleavedBufferAttribute(transforms, 2, 3),
+  );
+  geometry.instanceCount = 0;
+  const mesh = new T.Mesh(geometry, hardware);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  return { mesh, transforms };
 }
-box.setAttribute("color", new T.Float32BufferAttribute(tones, 3));
-const objects = new T.InstancedMesh(
-  box,
-  displayMaterial({ vertexColors: true }),
-  24000,
-);
-objects.frustumCulled = false;
-objects.count = 0;
-objects.visible = false;
+const near = fixtures(5),
+  far = fixtures(2);
 const lights = new T.BufferGeometry();
 const glow = new T.Points(
   lights,
@@ -52,15 +119,17 @@ glow.frustumCulled = false;
 const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);
+let prepared = false;
 export function prepareStreet(link) {
-  // Avoid compiling a colourless variant for the empty opening scene.
-  if (objects.instanceColor) return;
-  objects.setColorAt(0, color);
-  objects.visible = true;
-  link(objects);
+  if (prepared) return;
+  prepared = true;
+  for (const { mesh } of [near, far]) {
+    mesh.visible = true;
+    link(mesh);
+  }
 }
 export function streetLights(scene) {
-  scene.add(objects, glow);
+  scene.add(near.mesh, glow, far.mesh);
 }
 export function setLamps(key, a, b, pts) {
   // Distant tile arrivals must not rebuild every street light near the camera.
@@ -109,26 +178,8 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   prevX = x;
   prevZ = z;
   range = radius;
-  let n = 0,
-    m = 0;
-  const [steel, casing, foot, lens] = palettes[daylight.value ? 1 : 0];
-  const matrices = objects.instanceMatrix.array;
-  let base, cos, sin;
-  function part(a, y, b, w, h, d, c) {
-    if (n >= 24000) return;
-    // Every component shares the pole's yaw. The remaining elements of
-    // the identity matrices never change for a Y rotation with scale.
-    const i = n * 16;
-    matrices[i] = cos * w;
-    matrices[i + 2] = -sin * w;
-    matrices[i + 5] = h;
-    matrices[i + 8] = sin * d;
-    matrices[i + 10] = cos * d;
-    matrices[i + 12] = a;
-    matrices[i + 13] = base + y;
-    matrices[i + 14] = b;
-    objects.setColorAt(n++, c);
-  }
+  let m = 0;
+  near.mesh.geometry.instanceCount = far.mesh.geometry.instanceCount = 0;
   for (const tile of props.values()) {
     if (
       Math.abs(tile.x - x) > radius + 624 ||
@@ -136,32 +187,32 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     )
       continue;
     const batch = tile.batch;
-    const left = tile.x - 608, top = tile.z - 608;
+    const left = tile.x - 608,
+      top = tile.z - 608;
     for (let i = 0; i < batch.length; i += 3) {
-      const a = left + batch[i], b = top + batch[i + 1], r = batch[i + 2] / 100;
+      const a = left + batch[i],
+        b = top + batch[i + 1],
+        r = batch[i + 2] / 100;
       const d = (a - x) ** 2 + (b - z) ** 2;
       if (d > radius * radius || m >= 6000) continue;
       // Keep the 6000-lamp selection identical across lighting changes.
       // During the day only solid hardware inside 660 m contributes.
       m++;
       if (!night && d > 660 ** 2) continue;
-      const dx = Math.cos(r),
-        dz = -Math.sin(r);
-      const u = a + dx * 0.92,
-        v = b + dz * 0.92;
-      base = heightAt(a, b);
-      if (night) bulbs.setXYZ(m - 1, u, base + 6.99, v);
+      const base = heightAt(a, b);
+      const cos = Math.cos(r),
+        sin = Math.sin(r);
+      if (night)
+        bulbs.setXYZ(m - 1, a + cos * 0.92, base + 6.99, b - sin * 0.92);
       if (d > 660 ** 2) continue;
-      const q = Math.sin(r * 0.5);
-      cos = 1 - 2 * q * q;
-      sin = 2 * q * Math.cos(r * 0.5);
-      part(a, 3.56, b, 0.118, 7.12, 0.118, steel);
-      part(u, 7.12, v, 0.78, 0.135, 0.36, casing);
-      if (d < 375 ** 2) {
-        part(a, 0.37, b, 0.21, 0.74, 0.21, foot);
-        part(a + dx * 0.33, 7.09, b + dz * 0.33, 0.66, 0.086, 0.086, steel);
-        part(u, 7.025, v, 0.67, 0.066, 0.296, lens);
-      }
+      const fixture = d < 375 ** 2 ? near : far;
+      const offset = fixture.mesh.geometry.instanceCount++ * 5;
+      const data = fixture.transforms.array;
+      data[offset] = a;
+      data[offset + 1] = base;
+      data[offset + 2] = b;
+      data[offset + 3] = cos;
+      data[offset + 4] = sin;
     }
   }
   lights.setDrawRange(0, night ? m : 0);
@@ -170,15 +221,19 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     updateField(eye);
     updatePrefix(bulbs, m);
   }
-  objects.count = n;
-  objects.visible = n > 0;
-  updatePrefix(objects.instanceMatrix, n);
-  if (objects.instanceColor) updatePrefix(objects.instanceColor, n);
+  finish(near);
+  finish(far);
 }
 
-function updatePrefix(attribute, count) {
+function finish({ mesh, transforms }) {
+  const count = mesh.geometry.instanceCount;
+  mesh.visible = count > 0;
+  updatePrefix(transforms, count, 5);
+}
+
+function updatePrefix(attribute, count, width = attribute.itemSize) {
   attribute.clearUpdateRanges();
   if (!count) return;
-  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.addUpdateRange(0, count * width);
   attribute.needsUpdate = true;
 }

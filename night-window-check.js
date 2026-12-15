@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { preview, createServer } from "vite";
+import { lightingPreview } from "./lighting-preview.js";
 import assert from "node:assert/strict";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
@@ -7,10 +7,7 @@ const sea = process.argv.includes("--sea");
 const compact = process.argv.includes("--compact");
 const prefix = compact ? "/tmp/compact-skyline-" : "/tmp/skyline-";
 const dev = process.argv.includes("--dev");
-const server = dev
-  ? await createServer({ server: { port: 4186 } })
-  : await preview({ preview: { port: 4186 } });
-if (dev) await server.listen();
+const server = await lightingPreview(dev);
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({
@@ -121,6 +118,7 @@ try {
     const images = [];
     for (const enabled of [false, true]) {
       await page.evaluate(async (on) => {
+        const before = window.lightDraws;
         window.dark = !on;
         if (location.search.includes("waterline")) {
           const count = window.reflectedDraws;
@@ -130,6 +128,7 @@ try {
             throw Error("Mirror did not refresh");
         }
         for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+        if (window.lightDraws === before) throw Error("Window pass did not refresh");
       }, enabled);
       if (sea) assert((await page.evaluate(() => window.reflectedDraws)) > 0);
       const png = await page.screenshot({
@@ -167,6 +166,5 @@ try {
     assert(warmer > 1000 && net > 0, name);
 } finally {
   await browser.close();
-  if (dev) await server.close();
-  else server.httpServer.close();
+  await server.close();
 }

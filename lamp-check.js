@@ -1,13 +1,10 @@
 import { chromium } from "playwright";
-import { preview, createServer } from "vite";
+import { lightingPreview } from "./lighting-preview.js";
 import assert from "node:assert/strict";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
 const dev = process.argv.includes("--dev");
-const server = dev
-  ? await createServer({ server: { port: 4186 } })
-  : await preview({ preview: { port: 4186 } });
-if (dev) await server.listen();
+const server = await lightingPreview(dev);
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({
@@ -72,6 +69,7 @@ try {
     await page.goto(server.resolvedUrls.local[0] + "?" + url);
     await page.waitForTimeout(name === "tram" ? 8200 : 4400);
     assert.deepEqual(errors, []);
+    await page.waitForFunction(() => window.energy > 0, null, {timeout: 10000});
     const energy = await page.evaluate(() => window.energy);
     assert(energy > 0, "No active city lamps in " + name);
     await page.evaluate(async () => {
@@ -114,6 +112,5 @@ try {
     assert(warmer > 1000 && net > 0, name);
 } finally {
   await browser.close();
-  if (dev) await server.close();
-  else server.httpServer.close();
+  await server.close();
 }

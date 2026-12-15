@@ -1,5 +1,6 @@
 import {streetPhoto} from "./street-photo.js";
 import * as T from "three";
+import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { daylight } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
@@ -251,6 +252,7 @@ const fragmentShader = `
  flat varying float k;
  ${atmosphereGLSL}
  ${sunlightGLSL}
+ ${lampGLSL}
  ${glazingGLSL}
  void main(){
   vec3 eye=cameraPosition-p;
@@ -316,6 +318,10 @@ const fragmentShader = `
     float sun=daylight?max(dot(n,sunVector),0.)*exposureAt(p,n,1.):0.;
     float skylight=(.78+.22*n.y)*(1.-.44*inside);
     vec3 streetLight=daylight?vec3(.73,.80,.92)*skylight+sun*vec3(.48,.408,.34):vec3(.234,.31,.466)*skylight;
+    // The canopy shades the recessed windows. Keep street spill on
+    // outward surfaces, fading through the first metres of the arcade.
+    if(!daylight && z> -3.2 && y<12.)
+      streetLight+=smoothstep(-3.2,.0,z)*localLamp(p,n,v,.08);
     vec2 d=mod(vec2(x-.86,z+.67)+vec2(.83,.78),vec2(1.66,1.56))-vec2(.83,.78);
     float spots=.46+.54*exp(-dot(d,d)*3.);
     vec3 warm=vec3(1.,.819,.568);
@@ -373,6 +379,7 @@ export function installBookshop(parent, grain) {
       fragmentShader,
       uniforms: {
         ...sunUniforms,
+        ...lampUniforms,
         ...glazingUniforms,
         daylight,
         grain: grain ?? { value: null },
