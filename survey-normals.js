@@ -1,10 +1,10 @@
 // Triangle soup with interleaved XYZ,UV. Compute flat normals before the
 // renderer starts replacing triangle ranges with high-resolution pages.
-export function faceNormals(v, packed = false) {
+export function faceNormals(v, packed = false, target) {
   // A signed, normalized four-byte attribute keeps the base atlas aligned
   // on mobile GPUs. Close survey replacements retain full float normals.
   const normals = packed
-    ? new Int8Array((v.length / 5) * 4)
+    ? target ?? new Int8Array((v.length / 5) * 4)
     : new Float32Array((v.length / 5) * 3);
   for (let i = 0, k = 0; i < v.length; i += 15) {
     const ax = v[i + 5] - v[i],
@@ -24,7 +24,7 @@ export function faceNormals(v, packed = false) {
       normals[k++] = nx;
       normals[k++] = ny;
       normals[k++] = nz;
-      if (packed) k++;
+      if (packed) normals[k++] = 0;
     }
   }
   return normals;

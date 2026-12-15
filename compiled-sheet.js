@@ -5,6 +5,24 @@ import { unpackSurvey } from "./survey-codec.js";
 export const magic = 0x314d5348; // HSM1
 export const headerSize = 96;
 
+// Only the welded output is transferred. Reuse the expanded corners
+// and dictionary between synchronous sheet reads in this worker.
+let cache;
+function workspace(count) {
+  if (cache && count <= cache.capacity) return cache;
+  const rounded = 2 ** Math.ceil(Math.log2(count));
+  // Retain at most 2 MiB per worker. Size larger, one-off streams exactly.
+  const capacity = count > 65536 ? count : rounded;
+  const buffer = new ArrayBuffer(capacity * 24 + rounded * 8);
+  const scratch = {
+    capacity,
+    buffer,
+    table: new Uint32Array(buffer, capacity * 24),
+  };
+  if (capacity <= 65536) cache = scratch;
+  return scratch;
+}
+
 // Recreate wall UVs from contiguous triangle ranges. The worker skips
 // wall connectivity searches and the whole-sheet sphere and box scans.
 export function readSheet(buffer) {
@@ -28,7 +46,11 @@ export function readSheet(buffer) {
     throw Error("Invalid municipal bounds");
   const heights = new Float32Array(buffer, headerSize, groups * 2);
   const spans = new Uint16Array(buffer, start, runs * 3);
-  const vertices = new Float32Array(unpackSurvey(buffer, offset));
+  const scratch = workspace(count);
+  const vertices = new Float32Array(
+    unpackSurvey(buffer, offset, scratch), 0, count * 5,
+  );
+  const normals = new Int8Array(scratch.buffer, count * 20, count * 4);
   let last = 0;
   for (let i = 0; i < spans.length; i += 3) {
     const from = spans[i],
@@ -56,6 +78,6 @@ export function readSheet(buffer) {
     center: [bounds[6], bounds[7], bounds[8]],
     radius: bounds[9],
     boxes: surveyBounds(vertices),
-    ...indexSurvey(vertices, faceNormals(vertices, true)),
+    ...indexSurvey(vertices, faceNormals(vertices, true, normals), scratch),
   };
 }

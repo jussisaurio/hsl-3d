@@ -31,7 +31,17 @@ for (const name of readdirSync("public/city").sort()) {
     stationInput += source.byteLength;
   }
   const ref = original(Uint8Array.from(raw).buffer, key);
-  assert.deepEqual(compiled(source), ref, name);
+  // A worker hands off every output buffer. A view into scratch memory
+  // would detach the cache and break the next read, even at a smaller size.
+  const result = compiled(source);
+  const transfer = [result.vertices, result.normals, result.indices, result.boxes]
+    .map((a) => a.buffer);
+  const sent = structuredClone(result, { transfer });
+  for (const k of ["vertices", "normals", "indices", "boxes"]) {
+    assert.equal(sent[k].constructor, ref[k].constructor);
+    assert(Buffer.from(sent[k].buffer).equals(Buffer.from(ref[k].buffer)), name + " " + k);
+  }
+  assert.deepEqual(sent, ref, name);
   const [, , groups, runs] = new Uint32Array(source, 0, 4);
   const spans = new Uint16Array(source, headerSize + groups * 8, runs * 3);
   for (let i = 0; i < spans.length; i += 3)

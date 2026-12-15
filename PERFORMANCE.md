@@ -750,3 +750,9 @@ For each gap over 25 ms within a gesture and the worst callback delay in each ge
 Run `VIEWS=overview,street,cab node perf-lab.js --surface-pair` on desktop Chrome. Add `--short` to skip timings. This isolates road and opaque station section batching while leaving the municipal batches enabled. Each of five frames compares two reference readbacks and the optimized output with sky and wind time frozen. The check rejects a changing control, any differing channel, more geometry, or missing savings at the forecourt. The fallback stays available without WEBGL_multi_draw.
 
 The overview matched with no change in submitted triangles. The street and cab checks skipped 128,960 and 252,576 triangles over five main views respectively, with zero differing bytes. Across all passes the median station call count dropped from 242 to 228 and the cab from 151 to 138. GPU medians of 5.24 versus 5.16 ms and 7.15 versus 7.16 ms give little evidence of a frame-time change. Finer terrain batching exceeded the terrain draw-call budget, so it remains disabled.
+
+### Municipal worker scratch space
+
+Each Pages tile worker reuses up to 2 MiB for expanded municipal corners, normals and the dictionary. After decoding, the same dictionary storage serves as the vertex hash table. Larger sheets use temporary buffers. The compacted attributes and indices stay independently transferable. The compiled sheet test transfers each result before decoding the next sheet and verifies every output byte.
+
+Across 39 sorted sheets in one Node worker, instrumenting explicit ArrayBuffer and typed-array constructors counted 63,000,522 bytes before and 35,287,298 on a cold pass after the change (33,190,146 on a repeat). This excludes slice allocations for final output and measures allocation volume, not peak memory. Alternating both implementations for 28 measured passes after four warmups gave medians of 46.85 and 45.77 ms. The main gain is allocation reduction.

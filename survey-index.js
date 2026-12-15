@@ -1,13 +1,13 @@
 // Merge only identical position, UV and signed normalized normal bits.
 // Run in the tile worker after repairs. Keep source triangle order so
 // detail manifests and visibility bounds keep their original offsets.
-export function indexSurvey(points, normals) {
+export function indexSurvey(points, normals, scratch) {
   const count = points.length / 5;
   const bits = new Uint32Array(points.buffer, points.byteOffset, points.length);
   const faces = new Uint32Array(normals.buffer, normals.byteOffset, count);
   const mask = (1 << Math.ceil(Math.log2(count * 2))) - 1;
-  const table = new Uint32Array(mask + 1);
-  const ids = new Uint32Array(count);
+  const table = scratch ? scratch.table.fill(0, 0, mask + 1) : new Uint32Array(mask + 1);
+  const ids = count <= 65535 ? new Uint16Array(count) : new Uint32Array(count);
   let used = 0;
   for (let i = 0; i < count; i++) {
     const p = i * 5;
@@ -44,6 +44,6 @@ export function indexSurvey(points, normals) {
   return {
     vertices: points.slice(0, used * 5),
     normals: normals.slice(0, used * 4),
-    indices: used <= 65535 ? new Uint16Array(ids) : ids,
+    indices: used <= 65535 && count > 65535 ? new Uint16Array(ids) : ids,
   };
 }

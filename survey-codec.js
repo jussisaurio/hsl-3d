@@ -170,7 +170,7 @@ export function packSurvey(bytes) {
   return Buffer.concat(parts);
 }
 
-export function unpackSurvey(buffer, offset = 0) {
+export function unpackSurvey(buffer, offset = 0, scratch) {
   const data = new Uint8Array(buffer, offset);
   const view = new DataView(buffer, offset);
   if (data.length < 8 && !offset) return buffer;
@@ -183,7 +183,7 @@ export function unpackSurvey(buffer, offset = 0) {
   const count = view.getUint32(4, true);
   if (!count || count % 3 || count > (tagged ? 1.5 : 0.5) * data.length)
     throw Error("Invalid survey size");
-  const out = new Uint32Array(count * 5);
+  const out = new Uint32Array(scratch?.buffer ?? new ArrayBuffer(count * 20), 0, count * 5);
   const floats = new Float32Array(out.buffer);
   const steps = new Float32Array(2);
   const last = new Float32Array(2);
@@ -197,7 +197,7 @@ export function unpackSurvey(buffer, offset = 0) {
     const base = p + codes;
     let end = base + (atlas ? 6 * n + 8 * Math.ceil(n / block) : n * size * 4);
     if (n > count || end > data.length) throw Error("Truncated survey");
-    const slots = new Uint32Array(n);
+    const slots = scratch?.table ?? new Uint32Array(n);
     const previous = new Uint32Array(size);
     let used = 0, tagPos = p, digits = 1;
     if (tagged) {
