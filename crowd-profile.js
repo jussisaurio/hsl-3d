@@ -1,5 +1,5 @@
 // Rotate over the forecourt with a counter-rotating mirror. Compare the same camera with
-// and without access to the side planes, keeping the exact sphere test.
+// and without access to the four screen edges, keeping the exact sphere test.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -99,7 +99,7 @@ if (process.argv.includes("--check") && !direct) {
   assert(total > 60000 && tests > 0);
   assert.equal(total, full.total);
   assert.equal(sample.hash, full.hash);
-  assert(tests < full.tests * 0.4, "Insufficient early pedestrian rejection");
+  assert(tests < full.tests * 0.29, "Insufficient early pedestrian rejection");
   console.log("Exact sphere checks", full.tests, "→", tests);
 }
 console.log(JSON.stringify(sample));

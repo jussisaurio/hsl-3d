@@ -96,11 +96,7 @@ export function locate(p, time) {
 const cells = new Array(256 * 256).fill(null);
 const touched = [];
 const cell = (x, z) => (x & 255) | ((z & 255) << 8);
-function pair(a, b) {
-  if (Math.abs(a.raise - b.raise) > 0.38) return;
-  const x = a.ax - b.ax,
-    z = a.az - b.az;
-  if (Math.abs(x) > 3.8 || Math.abs(z) > 3.8) return;
+function pair(a, b, x, z) {
   const u = a.vx - b.vx,
     v = a.vz - b.vz;
   const approach = -(x * u + z * v) / (u * u + v * v + 0.001);
@@ -168,8 +164,11 @@ export function steer(people, animate = true) {
     for (let j = -1; j <= 1; j++)
       for (let i = -1; i <= 1; i++) {
         for (let q = cells[cell(x+i,z+j)]; q; q = q.next) {
-          pair(p, q);
-          if (Math.abs(p.ax - q.ax) < 2.5 && Math.abs(p.az - q.az) < 2.5) {
+          // Both avoidance and separation ignore different height levels.
+          const dx = p.ax - q.ax, dz = p.az - q.az;
+          if (Math.abs(dx) > 3.8 || Math.abs(dz) > 3.8 || Math.abs(p.raise-q.raise) > .38) continue;
+          pair(p, q, dx, dz);
+          if (Math.abs(dx) < 2.5 && Math.abs(dz) < 2.5) {
             left.push(p);
             right.push(q);
           }

@@ -675,9 +675,9 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
 const footing = new Float64Array(3);
 // Ground is 0..118.4 m across the survey. Include bridge crowns and
 // approach offsets, plus padding for roundoff. Reject only if the entire
-// vertical segment of possible sphere centres misses a side plane.
-function outsideSides(planes, x, z, raise) {
-  for (let i = 0; i < 2; i++) {
+// vertical segment of possible sphere centres misses a side, top or bottom plane.
+function outsideView(planes, x, z, raise) {
+  for (let i = 0; i < 4; i++) {
     const {normal, constant} = planes[i];
     const y = raise + (normal.y > 0 ? 121 : 0);
     if (normal.x*x + normal.y*y + normal.z*z + constant < -4.001) return true;
@@ -703,8 +703,8 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     if (front && p.riding) reflectCommuter(p);
     const ground = p.ground ?? 1;
     if (front && ground === 1 && frustum?.planes &&
-        outsideSides(frustum.planes, px, pz, p.raise) &&
-        (!mirrorView || (mirrorView.planes && outsideSides(mirrorView.planes, px, pz, p.raise))))
+        outsideView(frustum.planes, px, pz, p.raise) &&
+        (!mirrorView || (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise))))
       continue;
     if (ground) walkingSurface(px, pz, footing);
     const base = ground === 1 ? footing[0] + p.raise : p.y;
