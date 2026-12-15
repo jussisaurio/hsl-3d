@@ -714,3 +714,11 @@ The worker preserves the order of the original triangles, removes 204 collapsed 
 On Apple Silicon, `host.csv` also records device, renderer and tiler utilization percentages from AGXAccelerator performance statistics alongside each thermal sample. Unsupported readings remain blank. These are whole-host snapshots that include the compositor and unrelated apps. They cannot establish GPU frequency, power draw, per-tab GPU time or phone thermal performance.
 
 A 95-second WebKit portrait ride on the development Mac at width 480 recorded 8 late frames in the first five seconds (235 ms maximum) and 5 after that, including a 152 ms pause in the 45–50 second window. The 19 host samples stayed nominal, with device utilization ranging from 12 to 28 percent and a median of 26 percent. No battery discharge or WebGL timer readings were available.
+
+## Ride startup and stalls
+
+After `npm run build`, run `npm run profile:ride-stalls` for a 54-second WebKit phone-viewport replay on bus 67. Each directory printed holds the per-frame CSV and local resource and timing events. Use `-- --gl` to instrument first-use programs, draw counts, synchronous WebGL calls of at least 3 ms and timer interruptions. Use `-- --passes` for a temporary build that timestamps street and fleet preparation. Both probes add overhead. The CSV ring holds 3,600 frames. The check rejects a missing startup frame.
+
+Use `npm run profile:ride-stalls -- --pair` for eight short WebKit starts with the canvas readback hint disabled, enabled, enabled, disabled in fresh contexts. The first frame CPU times in the matched test were 65–69 ms without the hint and 54–55 ms with it. The gap to the second frame fell from 79–86 to 70–71 ms. The same change on Chrome raised CPU time from 49–55 to 57 ms, so the hint applies only to Apple WebKit. With that restriction in place, a four-run WebKit retest measured 65 and 68 ms versus 54 and 55 ms. This measures a cold direct ride on local assets, separate from a surprise ride or normal map navigation.
+
+An instrumented WebKit run had a 91 ms pause 46 seconds into the ride, with 2 ms of frame callback time on either side. No slow intercepted WebGL calls or resource completions landed inside that gap. A second 54-second run did not reproduce it. The cause remains unresolved.

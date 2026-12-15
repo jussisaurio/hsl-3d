@@ -1,3 +1,4 @@
+import { textureReadback } from "./device.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import files from "./asset-index.js";
 import { stopGrid } from "./stop-grid.js";
@@ -189,7 +190,7 @@ export function installStops(scene) {
   scene.add(group);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
-  ctx = canvas.getContext("2d", { alpha: false });
+  ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: textureReadback });
   atlas = new T.CanvasTexture(canvas);
   atlas.anisotropy = 4;
   metal = batch(new T.BoxGeometry(), maximum * 90);

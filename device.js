@@ -27,3 +27,7 @@ export function checkGraphics(gl) {
   integrated =
     !!info && modestGPU(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
 }
+
+// Static paint and stop labels are read back by WebGL. WebKit avoids a
+// GPU round trip with this hint. Chrome was faster with its default.
+export const textureReadback = globalThis.navigator?.vendor === "Apple Computer, Inc.";

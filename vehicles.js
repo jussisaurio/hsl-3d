@@ -1,5 +1,5 @@
 import { cabinWorker } from "./cabin-loader.js";
-import { compactDevice } from "./device.js";
+import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
 import {carriageLighting} from "./carriage-light.js";
 import {detailedTrains} from "./carriage.js";
@@ -39,7 +39,7 @@ function paintSurface(width, height, paint) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const g = canvas.getContext("2d");
+  const g = canvas.getContext("2d", textureReadback ? { willReadFrequently: true } : undefined);
   paint(g);
   const t = new T.CanvasTexture(canvas);
   t.wrapS = T.RepeatWrapping;
