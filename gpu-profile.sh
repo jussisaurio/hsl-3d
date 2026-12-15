@@ -12,7 +12,9 @@ if ! kill -0 "$meter" 2>/dev/null || ! grep -q '^fromMs,' "$dir/gpu.csv"; then
   echo "GPU Energy and GPUPH counters unavailable on this host" >&2
   exit 1
 fi
-if [ "${1:-}" = "--rides" ]; then
+if [ "${1:-}" = "--compare" ]; then
+  HSL_GPU_TRACE_DIR="$dir" node release-profile.js "${2:-desktop}" --compare --energy
+elif [ "${1:-}" = "--rides" ]; then
   shift
   HSL_GPU_TRACE_DIR="$dir" node ride-profile.js "$@"
   node gpu-residency.js "$dir/gpu.csv" "$dir/rides.jsonl" --rides

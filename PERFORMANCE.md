@@ -2608,3 +2608,31 @@ compression. The test caps unactivated speculation at 1% and overall
 extra requests at 2% of demand bytes. The two delayed cases must improve
 on the route baseline by at least 15% for replay and 5% for simulated
 live playback. These counts measure availability at page scans, not FPS.
+
+### Paired trackpad power diagnostics
+
+After `npm run build`, use `sh gpu-profile.sh --compare desktop` or
+substitute `throttled` on Apple Silicon. The diagnostic uses the same
+five alternating Chrome launches as the forced release comparison. After
+each browser closes, preserve the frame monitor CSV and replay JSON in
+the meter directory. Join GPU timers by navigation-relative timestamp,
+then use the navigation time origin to select only complete meter bins
+inside pan through back, and pan through street. Exclude the subsequent
+regional handoff. No browser hooks or qualification limits change.
+Run `node gpu-residency.test.js` for timestamp and coverage checks.
+
+At cf0bf8d a desktop comparison failed with a median candidate GPU p95
+of 5.489 ms against 3.434 and 3.533 ms at c23b547. A second forced
+comparison with the meter passed at 3.872 vs 3.642 and 5.284 ms. Within
+its shorter city interval the same candidate recorded the following.
+
+| Candidate trial | P15 share of active time | Host GPU mJ/frame | City GPU p95 ms |
+| --- | ---: | ---: | ---: |
+| 1 | 62.9% | 14.46 | 3.641 |
+| 3 | 17.2% | 8.10 | 4.771 |
+| 5 | 73.5% | 32.94 | 3.436 |
+
+All figures include system-wide power state changes and other applications.
+The timings vary even for identical code. This does not isolate a cause
+for the initial miss or show an energy improvement. The optional meter
+does not participate in normal releases.

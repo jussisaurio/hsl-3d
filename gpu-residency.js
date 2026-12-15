@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // Each interval contributes energy and residency exactly once. Discard
@@ -155,4 +155,52 @@ if (
     for (const [name, range] of spans)
       console.log(name, JSON.stringify(summarize(samples, frames, ...range)));
   }
+}
+
+// Restrict the comparison to continuous city rendering. The zoom out
+// and regional handoff have a separate WebGL context without these timers.
+export function gestureEnergy(samples, { timeOrigin, rows }, csv) {
+  const [header, ...lines] = csv.trim().split("\n");
+  const names = header.split(","),
+    gpu = names.indexOf("gpu");
+  assert(names[0] === "timestamp" && gpu > 0);
+  const timers = new Map(
+    lines.map((line) => {
+      const f = line.split(",");
+      return [Number(f[0]).toFixed(2), Number(f[gpu])];
+    }),
+  );
+  function window(first, last) {
+    const from = rows.findIndex((r) => r.phase === first);
+    const end = rows.findLastIndex((r) => r.phase === last);
+    assert(from >= 0 && end > from);
+    const frames = rows
+      .slice(from, end + 1)
+      .map(({ t }) => [timeOrigin + t, timers.get(t.toFixed(2))]);
+    return rideStats(samples, frames);
+  }
+  return { pan: window("pan", "back"), city: window("pan", "street") };
+}
+
+export function trackpadEnergy(dir, name, trial, reference) {
+  const prefix =
+    dir + "/" + trial + "-" + (reference ? "control" : "candidate");
+  for (const ext of [".csv", ".json"])
+    copyFileSync("/tmp/trackpad-" + name + ext, prefix + ext);
+  const [header, ...lines] = readFileSync(dir + "/gpu.csv", "utf8")
+    .split("\n")
+    .slice(0, -1);
+  assert(header.startsWith("fromMs,toMs,gpuNanojoules,OFF,P1"));
+  const samples = lines.map((line) => line.split(",").map(Number));
+  const result = gestureEnergy(
+    samples,
+    JSON.parse(readFileSync(prefix + ".json", "utf8")),
+    readFileSync(prefix + ".csv", "utf8"),
+  );
+  console.log(
+    "Gesture energy",
+    trial,
+    reference ? "control" : "candidate",
+    JSON.stringify(result),
+  );
 }

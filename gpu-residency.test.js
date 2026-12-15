@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rideStats, summarize } from "./gpu-residency.js";
+import { gestureEnergy, rideStats, summarize } from "./gpu-residency.js";
 
 const samples = [
   [0, 250, 1, 1, 1, 1],
@@ -51,3 +51,31 @@ assert.deepEqual(rideStats(samples, ride), {
 });
 ride[1][1] = null;
 assert.throws(() => rideStats(samples, ride), /coverage/);
+
+// The CSV clock starts at navigation, the meter uses Unix milliseconds.
+// Keep only complete bins and exclude the regional handoff.
+const replay = {
+  timeOrigin: 100,
+  rows: [
+    { t: 0, phase: "pan" },
+    { t: 150, phase: "pan" },
+    { t: 399, phase: "back" },
+    { t: 400, phase: "back" },
+    { t: 699, phase: "street" },
+    { t: 700, phase: "street" },
+    { t: 960, phase: "out" },
+  ],
+};
+const csv =
+  "timestamp,gpu\n0,100\n150.001,2\n399,3\n400,4\n699,5\n700,101\n960,102";
+const result = gestureEnergy(samples, replay, csv);
+assert.equal(result.pan.bins, 1);
+assert.equal(result.pan.gpu95, 3);
+assert.equal(result.city.bins, 2);
+assert.equal(result.city.gpu95, 5);
+assert.equal(result.city.hostGpuMjPerFrame, 275);
+assert.throws(
+  () => gestureEnergy(samples, replay, csv.replace("399,3", "399,")),
+  /coverage/,
+);
+assert.throws(() => gestureEnergy(samples, replay, "timestamp,missing"));

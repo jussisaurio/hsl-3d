@@ -82,14 +82,16 @@ if (process.argv[3] === "--sample") {
   const result = await collectTimings(dir, () => import("./" + script));
   process.send(result);
 } else {
-  let scratch, control;
+  let scratch, control, trial = 0;
+  const energy = process.argv.includes("--energy");
+  if (energy) assert(script === "trackpad-profile.js" && process.argv.includes("--compare") && process.env.HSL_GPU_TRACE_DIR);
   async function run(reference) {
     if (reference && !control) {
       scratch = mkdtempSync(join(tmpdir(), "hsl-control-"));
       control = buildControl(scratch);
     }
     console.log("Release profile", name, reference ? "deployed" : "candidate");
-    return new Promise((resolve, reject) => {
+    const report = await new Promise((resolve, reject) => {
       const child = fork(import.meta.filename, [
         name,
         "--sample",
@@ -111,6 +113,12 @@ if (process.argv[3] === "--sample") {
           );
       });
     });
+    if (energy) {
+      // Read only after Chrome closes, before the next trial replaces the CSV.
+      const { trackpadEnergy } = await import("./gpu-residency.js");
+      trackpadEnergy(process.env.HSL_GPU_TRACE_DIR, name, ++trial, reference);
+    }
+    return report;
   }
   try {
     await qualify(run, count, console.log, pages || process.argv.includes("--compare"));
