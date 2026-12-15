@@ -32,8 +32,8 @@ let grid, loaded = 0, index = [],
   atlas,
   ctx;
 let metal, poles, glazing, signs, contacts;
-const object = new T.Object3D();
-const color = new T.Color();
+const palette = new Map();
+const transform = new T.Matrix4();
 
 // All nearby stops share five draw calls. Surface 1 is an illuminated strip,
 // 2 a printed sign, 3 a departure board and 4 a glass panel.
@@ -269,12 +269,22 @@ function furniture(row, slot) {
     dark = 0x18272a;
   function piece(mesh, x, y, z, w, h, d, hex, kind = 0, turn = 0) {
     const n = mesh.count++;
-    object.position.set(ox + x * c - z * s, ground + y, oz + x * s + z * c);
-    object.rotation.set(0, -a + turn, 0);
-    object.scale.set(w, h, d);
-    object.updateMatrix();
-    mesh.setMatrixAt(n, object.matrix);
-    mesh.setColorAt(n, color.set(hex).convertLinearToSRGB());
+    // Furniture is upright. All the frame pieces share one heading.
+    const cos = turn ? Math.cos(turn - a) : c;
+    const sin = turn ? Math.sin(turn - a) : -s;
+    transform.set(
+       cos * w, 0, sin * d, ox + x * c - z * s,
+             0, h,       0, ground + y,
+      -sin * w, 0, cos * d, oz + x * s + z * c,
+             0, 0,       0, 1,
+    );
+    mesh.setMatrixAt(n, transform);
+    let color = palette.get(hex);
+    if (!color) {
+      color = new T.Color(hex).convertLinearToSRGB();
+      palette.set(hex, color);
+    }
+    mesh.setColorAt(n, color);
     mesh.geometry.attributes.kind.setXY(
       n,
       kind,

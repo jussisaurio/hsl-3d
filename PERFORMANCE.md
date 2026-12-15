@@ -352,3 +352,13 @@ After a production build, run `node sustained-profile.js --gc` with and without 
 | Frames over 25 ms | 1 → 1 | 0 → 0 |
 
 No major collections occurred. The intermediate terrain change alone measured 289.66 and 236.14 MB reclaimed. Separate development desktop sampling with `--profile` estimated 308.67 → 235.50 MB in total and 62.83 → 23.88 MB attributed directly to writeCrowd. Attribution can move between functions. These single pairs support lower allocation volume. They establish neither fewer missed frames nor a device battery saving.
+
+## Ride submission timing and night lighting
+
+Run `node ride-profile.js --tram` after building to repeat the Tram 1T → Bus 69 switch in three fresh contexts. Add `--day` for daylight or `--passes` for a temporary diagnostic build with individual draw, light accumulation and texture packing timings. The release still runs all seeds in both lighting modes. The monitor records callback delay from the rAF clock. Adding that delay and frame CPU time to the timestamp estimates when JS finished submitting the frame. It excludes GPU completion, compositing and display latency.
+
+The release limits keydown handling to under 5 ms, first submission after the key to under 50 ms, subsequent submission intervals to 45 ms, and street work on the first frame to 8 ms on initial boarding and 5.5 ms on switching. These checks complement the existing 34 ms animation-clock gap limit. Preparing the stop sheet directly on keydown moved about 3 ms into the handler with inconsistent key-to-boarding results, so that experiment was discarded.
+
+The stop furniture now shares a yaw-only matrix calculation and a small colour palette. A local comparison over 100 positions matched 3,146,346 matrix, colour and surface attribute values. A separate comparison matched all bytes of 100 seeded light fields. The lighting calculation now accumulates one lamp at a time and packs one row at a time in separate functions. The first field on Bus 69 took 7.6, 7.6 and 6.7 ms in the original diagnostic runs versus 0.5, 0.6 and 0.4 ms after the split. The following field was already cheap.
+
+In three uninstrumented night repeats on d473cae with callback monitoring, first-frame CPU for Bus 69 measured 14.7, 12.5 and 12.1 ms versus 8.1, 8.5 and 8.1 ms. The corresponding tram measurements were 12.6, 14.5 and 13.1 ms versus 12.4, 11.8 and 15.2 ms. These pairs show a faster switch to the bus. They do not establish that the intermittent tram hitch is resolved.

@@ -26,6 +26,7 @@ const fields = [
   "focusX",
   "focusZ",
   "rideFrame",
+  "callbackDelay",
 ];
 const stride = fields.length;
 export function frameMonitor(renderer) {
@@ -136,6 +137,7 @@ export function frameMonitor(renderer) {
       previous = now;
       ring[index + 18] = targetRate;
       ring[index + 23] = rideFrame;
+      ring[index + 24] = start - now;
       ring[index + 19] = now - lastEvent < 140 ? kind : 0;
       if (timer) poll();
     },

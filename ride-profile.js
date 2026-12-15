@@ -21,6 +21,24 @@ if (passes) {
         name: "ride-passes",
         enforce: "pre",
         transform(src, id) {
+          if (id.endsWith("/street-irradiance.js")) {
+            return src
+              .replace(
+                "  sums.fill(0);",
+                "  const begin = performance.now(); sums.fill(0);",
+              )
+              .replace(
+                "  data.fill(0);",
+                "  const mid = performance.now(); data.fill(0);",
+              )
+              .replace(
+                "  map.needsUpdate = true;",
+                `
+                (window.lampSamples ??= []).push([Math.round(x), Math.round(z), count,
+                  +(mid-begin).toFixed(2), +(performance.now()-mid).toFixed(2)]);
+                map.needsUpdate = true;`,
+              );
+          }
           if (!id.endsWith("/main.js")) return;
           let code = src.replace(
             "  let cars;\n  if (!regional) {",
@@ -94,7 +112,9 @@ const gate = process.argv.includes("--gate");
 const inspect = process.argv.includes("--inspect");
 const day = process.argv.includes("--day");
 try {
-  for (const seed of [0, 0.48, 0.95]) {
+  const tram = process.argv.includes("--tram");
+  assert(!tram || !gate, "The release gate requires all ride types");
+  for (const seed of tram ? [0.48, 0.48, 0.48] : [0, 0.48, 0.95]) {
     const page = await browser.newPage({
       viewport: { width: 1512, height: 945 },
       deviceScaleFactor: 2,
@@ -244,16 +264,23 @@ try {
       Number(day),
       "Unexpected ride lighting",
     );
+    await page.evaluate(() => {
+      window.handlers = [];
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "r") handlers.push(performance.now() - starts.at(-1));
+      });
+    });
     const names = [];
     for (let i = 0; i < 2; i++) {
       await page.keyboard.press("r");
       await page.waitForTimeout(3000);
       names.push(await page.locator("#line").innerText());
     }
-    const [starts, slow, boarded] = await page.evaluate(() => [
+    const [starts, slow, boarded, handlers] = await page.evaluate(() => [
       window.starts,
       window.slow,
       window.boarded,
+      window.handlers,
     ]);
     if (inspect || gate)
       console.log(
@@ -281,6 +308,26 @@ try {
         .filter((r) => r[0] < t + 2800 && r[18] === 60);
       assert.equal(active[0], cuts[i], "Boarding frame missed the ride window");
       const gaps = active.slice(1).map((r) => r[1]);
+      // rAF timestamps describe the animation clock. Include callback
+      // delay and CPU time to see when JS actually submits each frame.
+      const submitted = active.map((r) => r[0] + r[24] + r[10] - t);
+      const intervals = submitted.slice(1).map((end, j) => end - submitted[j]);
+      const longest = Math.max(...intervals);
+      if (tram || gaps.some((g) => g > 25) || longest > 25) {
+        const timings = active.flatMap((r, j) =>
+          j < 5 ||
+          r[1] > 25 ||
+          gaps[j] > 25 ||
+          intervals[j - 1] > 25 ||
+          intervals[j] > 25
+            ? [[j, +(r[0] - t).toFixed(1), r[1], r[24], r[10], r[11]]]
+            : [],
+        );
+        console.log(
+          "Ride timing [frame, clock-key, gap, delay, cpu, gpu]",
+          JSON.stringify(timings),
+        );
+      }
       const p95 = (j) =>
         active
           .map((r) => r[j])
@@ -296,6 +343,14 @@ try {
         active.length,
         "boarded",
         Math.round(boarded[i]),
+        "handler",
+        +handlers[i].toFixed(1),
+        "submitted",
+        +submitted[0].toFixed(1),
+        "maxInterval",
+        +longest.toFixed(1),
+        "firstStreet",
+        active[0][6],
         "firstCPU",
         firstCPU,
         "late",
@@ -327,6 +382,15 @@ try {
           boarded[i] < 65 && firstCPU <= 30 && worstCPU <= 32,
           "Slow boarding frame",
         );
+        assert(
+          handlers[i] < 5 && submitted[0] >= 0 && submitted[0] < 50,
+          "Input or submission latency regression",
+        );
+        assert(longest <= 45, "Ride submissions stalled");
+        assert(
+          active[0][6] <= (i ? 5.5 : 8),
+          "Boarding street update regression",
+        );
         assert(late <= 2 && Math.max(...gaps) <= 34, "Ride stalled");
         assert(p95(10) <= 9 && p95(11) <= 10, "Sustained ride budget exceeded");
       }
@@ -335,6 +399,10 @@ try {
       const timings = await page.evaluate(() => window.rideTimings);
       assert.equal(timings.length, 4);
       console.log("passes", JSON.stringify(timings));
+      console.log(
+        "Lighting [x,z,count,splat,pack]",
+        JSON.stringify(await page.evaluate(() => window.lampSamples)),
+      );
       console.log(
         "draws",
         JSON.stringify(await page.evaluate(() => window.firstDraws)),

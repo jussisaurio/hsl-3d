@@ -31,29 +31,38 @@ export function relight(x, z, points, count) {
       v > 2 * size + reach
     )
       continue;
-    const endX = Math.min(size - 1, Math.floor((u + reach) / step)),
-      endZ = Math.min(size - 1, Math.floor((v + reach) / step));
-    for (let b = Math.max(0, Math.floor((v - reach) / step)); b <= endZ; b++)
-      for (
-        let a = Math.max(0, Math.floor((u - reach) / step));
-        a <= endX;
-        a++
-      ) {
-        const dx = u - (a + 0.5) * step,
-          dz = v - (b + 0.5) * step,
-          d2 = dx * dx + dz * dz;
-        if (d2 >= reach * reach) continue;
-        const fade = 1 - d2 / (reach * reach),
-          w = (fade * fade) / (1 + d2 / 55);
-        const k = 4 * (b * size + a);
-        sums[k] += dx * w;
-        sums[k + 1] += dz * w;
-        sums[k + 2] += h * w;
-        sums[k + 3] += w;
-      }
+    addLamp(u, v, h);
   }
   data.fill(0);
-  for (let k = 0; k < data.length; k += 4) {
+  for (let start = 0; start < data.length; start += size * 4)
+    packRow(start, start + size * 4);
+  map.needsUpdate = true;
+  return data;
+}
+
+// Keep the hot loops small. A camera cut can be the first call with
+// a full field of lights, after an empty or sparsely lit overview.
+function addLamp(u, v, h) {
+  const endX = Math.min(size - 1, Math.floor((u + reach) / step)),
+    endZ = Math.min(size - 1, Math.floor((v + reach) / step));
+  for (let b = Math.max(0, Math.floor((v - reach) / step)); b <= endZ; b++)
+    for (let a = Math.max(0, Math.floor((u - reach) / step)); a <= endX; a++) {
+      const dx = u - (a + 0.5) * step,
+        dz = v - (b + 0.5) * step,
+        d2 = dx * dx + dz * dz;
+      if (d2 >= reach * reach) continue;
+      const fade = 1 - d2 / (reach * reach),
+        w = (fade * fade) / (1 + d2 / 55);
+      const k = 4 * (b * size + a);
+      sums[k] += dx * w;
+      sums[k + 1] += dz * w;
+      sums[k + 2] += h * w;
+      sums[k + 3] += w;
+    }
+}
+
+function packRow(start, end) {
+  for (let k = start; k < end; k += 4) {
     const w = sums[k + 3];
     if (w <= 0) continue;
     // Premultiply direction and height by energy for smooth interpolation
@@ -66,8 +75,6 @@ export function relight(x, z, points, count) {
     );
     data[k + 3] = a;
   }
-  map.needsUpdate = true;
-  return data;
 }
 
 export const lampGLSL = `

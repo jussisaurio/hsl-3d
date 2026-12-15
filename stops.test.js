@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { createCanvas } from "@napi-rs/canvas";
-import { Scene } from "three";
+import { Scene, Object3D, Color } from "three";
 import { installStops, updateStops } from "./stops.js";
 import { boardUniforms, updateGuides } from "./boards.js";
-import { loadTerrain } from "./terrain.js";
+import { stopLift } from "./islands.js";
+import { heightAt, loadTerrain } from "./terrain.js";
 const stops = JSON.parse(fs.readFileSync("public/stops.json"));
 const codes = new Set();
 for (const [x, z, a, f, code, name, routes, sx, sz] of stops) {
@@ -58,7 +59,49 @@ for (const [x, z] of [
       }
     }
   }
-  if (x === 126) assert.ok(group.children.every((mesh) => mesh.count > 0));
+  if (x === 126) {
+    assert.ok(group.children.every((mesh) => mesh.count > 0));
+    // The first pole and both sign faces belong to the closest stop.
+    const distance = ([u, v]) => (u - x) ** 2 + (v - z) ** 2;
+    const [u, v, a] = stops.reduce((p, q) =>
+      distance(p) < distance(q) ? p : q,
+    );
+    const y = heightAt(u, v) + stopLift(u, v);
+    function compare(mesh, i, offset, rise, turn, scale, hex) {
+      const expected = new Object3D();
+      expected.position.set(
+        u + offset * Math.cos(a),
+        y + rise,
+        v + offset * Math.sin(a),
+      );
+      expected.rotation.set(0, turn - a, 0);
+      expected.scale.set(...scale);
+      expected.updateMatrix();
+      const color = new Color(hex).convertLinearToSRGB();
+      for (let k = 0; k < 16; k++)
+        assert(
+          Math.abs(
+            mesh.instanceMatrix.array[16 * i + k] -
+              Math.fround(expected.matrix.elements[k]),
+          ) < 1e-6,
+        );
+      assert.deepEqual(
+        mesh.instanceColor.array.slice(3 * i, 3 * i + 3),
+        new Float32Array(color.toArray()),
+      );
+    }
+    compare(group.children[1], 0, 0, 1.52, 0, [0.104, 3.54, 0.104], 0x939fa1);
+    for (const sign of [-1, 1])
+      compare(
+        group.children[3],
+        (sign + 1) / 2,
+        sign * 0.049,
+        2.95,
+        (sign * Math.PI) / 2,
+        [0.685, 0.48, 1],
+        0xe6e5d7,
+      );
+  }
 }
 updateStops(0, 0, 1500);
 assert.ok(!group.visible);
