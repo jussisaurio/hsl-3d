@@ -101,6 +101,24 @@ slide(false);
 slide(false);
 camera.clearViewOffset();
 slide(false);
+// A pinch changes both eye height and range. Verify the reprojection
+// against a real world point through both steps of the same capture.
+camera.position.set(0, 715, 1168);
+camera.lookAt(0, 0, 0);
+camera.far = 90000;
+camera.updateProjectionMatrix();
+slide(false, 0, 50);
+const anchor = new T.Vector3(130, 18, -44);
+const { width, height } = renderer.domElement;
+// The cache lens has a 24 px border on each side.
+const padding = new T.Vector3(width / (width + 48), height / (height + 48), 1);
+const oldPoint = anchor.clone().project(camera).multiply(padding);
+for (let i = 0; i < 2; i++) {
+  camera.position.multiplyScalar(.9983);
+  slide(true, .2);
+  const current = anchor.clone().project(camera).multiply(padding);
+  assert(current.applyMatrix4(toOld.value).distanceTo(oldPoint) < 1e-8);
+}
 camera.position.y = 400;
 slide(false);
 slide(false);

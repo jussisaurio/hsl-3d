@@ -10,7 +10,8 @@ const mirrorPair = process.argv.includes("--mirror-pair");
 const settlePair = process.argv.includes("--settle-pair");
 const desktopSettle = settlePair && process.argv.includes("--desktop");
 const cadence = process.argv.includes("--cadence-pair");
-const panPair = cadence || process.argv.includes("--pan-pair");
+const zoomPair = process.argv.includes("--zoom-pair");
+const panPair = zoomPair || cadence || process.argv.includes("--pan-pair");
 const crownPair = process.argv.includes("--crown-pair");
 const trainPair = process.argv.includes("--train-pair");
 const surfacePair = crownPair || trainPair || process.argv.includes("--surface-pair");
@@ -390,11 +391,13 @@ try {
         continue;
       }
     }
-    if (panPair) await page.evaluate(async () => {
+    if (panPair) await page.evaluate(async zoom => {
       window.panStep = (x,y) => {
         const scale = innerWidth < 500 ? 0.5 : 1;
         document.querySelector("#overlay").dispatchEvent(new WheelEvent("wheel", {
-          deltaX: x*4*scale, deltaY: y*1.5*scale, clientX: innerWidth/2, clientY: innerHeight/2,
+          ctrlKey: zoom, deltaX: zoom ? 0 : x*4*scale,
+          deltaY: zoom ? x*.18 : y*1.5*scale,
+          clientX: innerWidth*(zoom ? .6 : .5), clientY: innerHeight/2,
           cancelable: true, bubbles: true,
         }));
       };
@@ -403,7 +406,7 @@ try {
         window.panStep(i<8?1:-1,0);
         await new Promise(requestAnimationFrame);
       }
-    });
+    }, zoomPair);
     if(settlePair) await page.waitForFunction(() => performance.now() > 6100);
     if((panPair || settlePair) && process.argv.includes("--images")){
       const scores=await page.evaluate(async()=>{

@@ -782,7 +782,7 @@ function moveGround(dx, dy) {
   x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
   z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
 }
-let lastPan = -Infinity;
+let lastPan = -Infinity, pinchStart;
 function pan(dx, dy) {
   lastPan = performance.now();
   if (dx*dx+dy*dy > 16) gestureWork(performance.now());
@@ -796,6 +796,7 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
     look(rotation + (endX - px) * .004, (endY - py) * .004);
     return;
   }
+  if (factor !== 1) pinchStart ??= dist;
   if (Math.abs(factor - 1) > .001) zoomWork(performance.now());
   else if (Math.abs(rotation) > .004) gestureWork(performance.now());
   px -= viewportX;
@@ -1849,11 +1850,17 @@ function frame(now) {
     forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
     bindTile(renderer, camera);
-    const panning = (travel.active || now - lastPan < 55) && !follow && flight === null && dist > 850;
+    // Check net motion across all touch events in this frame. Above
+    // 2300 m the camera also tilts as it transitions to the regional map.
+    const slowPinch = pinchStart !== undefined && dist < 2300 &&
+      Math.abs(dist - pinchStart) <= .002 * pinchStart;
+    const panning = (pinchStart !== undefined ? slowPinch : travel.active || now - lastPan < 55) &&
+      !follow && flight === null && dist > 850;
     const settling = !parked && dist > 850 && now > 5500 &&
       !follow && flight === null && !travel.active && !gesture && !pointers.size;
     renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0);
   }
+  pinchStart = undefined;
   monitor?.mark(8);
   draw(activePath, v, inRange);
   if (trips?.active) trips.frame(now);
