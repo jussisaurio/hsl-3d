@@ -21,7 +21,7 @@ for (const file of readdirSync("public/city/detail")) {
     groups = walls[key] ?? [];
   const source = new Blob([readFileSync("public/city/detail/" + file)]);
   const mesh = await preparePage({ source, key, centre: central.has(key) });
-  const { indices, vertices, normals } = flatDetail(mesh, groups, first);
+  const { indices, vertices, normals } = flatDetail(mesh, first);
   const owners = new Uint32Array(indices.length);
   const slots = new Int32Array(vertices.length / 5).fill(-1);
   let owner = 0;

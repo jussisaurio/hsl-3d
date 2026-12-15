@@ -2238,3 +2238,31 @@ repeatedly lost at close range. This test uses a simple lighting shader,
 fixed photographs and an isolated context. It excludes compilation time,
 live wall regrouping, auxiliary cameras and the full municipal lighting
 path. The public renderer still uses unindexed detail.
+
+### Indexed detail in the city renderer
+
+The decode worker now selects first-corner indexing when the renderer
+exposes WEBGL_provoking_vertex. Unsupported devices and local decoding
+retain the original layout. Only indexed detail meshes switch conventions
+during rendering. The final callback restores the WebGL default after all
+visibility ranges. Wall photo regrouping retains an immutable copy of the
+original corner IDs on its first edit and transforms UVs by vertex ID.
+The 31.6% byte reduction above excludes this copy, mutable UVs, textures
+and transient worker allocations. It is not a reduction in transfer over
+the network. The worker does additional work to compact each page.
+
+Run `node detail-flat.test.js --first` to check that no vertex is shared
+across independently transformed texture spans, including all 14,172
+native wall islands. The gate now tests this invariant instead of
+requiring an extra copy of the wall manifest in each worker. The packaged
+worker fixture checks both layouts on every page.
+
+Run `node detail-light-check.js` on hardware Chrome with the extension.
+The test borrows live shader uniforms at Kirjatalo and isolates the
+building mesh in two scenes. With the municipal shader's daylight flag
+off and on, eight views and four photo states (0, 5, 2, 0), all 64
+comparisons matched exactly. Native photos changed 28 captures and final
+evictions restored the original image. The test checks the WebGL
+convention after each render. It excludes other city meshes and
+postprocessing. Run `node detail-pages-check.js` after the Pages build
+and repeat with `--fallback` to exercise local decode.

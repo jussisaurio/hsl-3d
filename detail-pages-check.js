@@ -46,7 +46,10 @@ try {
         window.bookshopSent = true;
         if (fallback) throw new DOMException("Test local mesh decode", "DataCloneError");
         this.addEventListener("message", ({data}) => {
-          if (data.id === message.id) window.openArcade = data.mesh?.bookshop;
+          if (data.id === message.id) {
+            window.openArcade = data.mesh?.bookshop;
+            window.detailLayout = [message.page.flat, !!data.mesh?.indices];
+          }
         });
       }
       if (message?.source instanceof Blob && message.source.size === printBytes) {
@@ -92,7 +95,12 @@ try {
     { timeout: 45000 },
   );
   assert(await page.evaluate(() => window.bookshopSent));
-  if(!fallback)assert(await page.evaluate(() => window.openArcade));
+  if (!fallback) {
+    assert(await page.evaluate(() => window.openArcade));
+    const [requested, indexed] = await page.evaluate(() => window.detailLayout);
+    assert.equal(indexed, requested);
+    console.log("Indexed bookshop", indexed);
+  }
   console.log("Bookshop texture upload", await page.evaluate(() => window.printUploaded));
   const rows = await page.evaluate(
     (paths) =>

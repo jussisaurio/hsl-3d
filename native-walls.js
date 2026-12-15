@@ -15,18 +15,21 @@ export function bindWalls(mesh, loaded) {
   let original = metadata.get(mesh);
   if (!original) {
     if (!loaded.length) return;
-    original = { material: mesh.material, uv: g.attributes.uv };
+    original = {
+      material: mesh.material,
+      uv: g.attributes.uv,
+      corners: g.index?.array.slice(),
+    };
     metadata.set(mesh, original);
-  }
-  g.clearGroups();
-  const count = original.uv.count;
-  if (!g.index) {
-    g.setIndex(
-      new T.BufferAttribute(
-        count > 65535 ? new Uint32Array(count) : new Uint16Array(count),
-        1,
-      ).setUsage(T.DynamicDrawUsage),
-    );
+    const count = original.uv.count;
+    if (!g.index) {
+      g.setIndex(
+        new T.BufferAttribute(
+          count > 65535 ? new Uint32Array(count) : new Uint16Array(count),
+          1,
+        ).setUsage(T.DynamicDrawUsage),
+      );
+    }
     g.setAttribute(
       "uv",
       new T.BufferAttribute(new Float32Array(count * 2), 2).setUsage(
@@ -34,6 +37,9 @@ export function bindWalls(mesh, loaded) {
       ),
     );
   }
+  g.clearGroups();
+  const corners = original.corners;
+  const count = corners?.length ?? original.uv.count;
   const indices = g.index.array,
     uv = g.attributes.uv;
   const slots = new Uint8Array(count / 3);
@@ -43,8 +49,14 @@ export function bindWalls(mesh, loaded) {
     materials.push(material);
     for (const [first, n, s, t, u, v] of group.spans) {
       slots.fill(slot, first / 3, (first + n) / 3);
-      for (let i = first; i < first + n; i++)
-        uv.setXY(i, original.uv.getX(i) * s + u, original.uv.getY(i) * t + v);
+      for (let i = first; i < first + n; i++) {
+        const id = corners ? corners[i] : i;
+        uv.setXY(
+          id,
+          original.uv.getX(id) * s + u,
+          original.uv.getY(id) * t + v,
+        );
+      }
     }
   }
   const offsets = new Uint32Array(materials.length);
@@ -58,13 +70,12 @@ export function bindWalls(mesh, loaded) {
   for (let i = 0; i < count; i += 3) {
     const slot = slots[i / 3],
       j = offsets[slot];
-    indices[j] = i;
-    indices[j + 1] = i + 1;
-    indices[j + 2] = i + 2;
+    for (let k = 0; k < 3; k++) {
+      const id = corners ? corners[i + k] : i + k;
+      indices[j + k] = id;
+      if (!slot) uv.setXY(id, original.uv.getX(id), original.uv.getY(id));
+    }
     offsets[slot] += 3;
-    if (!slot)
-      for (let k = i; k < i + 3; k++)
-        uv.setXY(k, original.uv.getX(k), original.uv.getY(k));
   }
   mesh.userData.refitWalls?.();
   uv.needsUpdate = g.index.needsUpdate = true;
@@ -154,7 +165,7 @@ async function resource(name, state) {
   return res;
 }
 function settleWalls(state, dirty) {
-  retireSurplus(state.residentWalls, state.wantedWalls, item => {
+  retireSurplus(state.residentWalls, state.wantedWalls, (item) => {
     release(item);
     state.residentWalls.delete(item);
     dirty.add(item.mesh);
@@ -235,7 +246,8 @@ export function updateWalls(state, compact, distance, camera, frustum) {
     if (!groups) continue;
     if (!state.blockPhotos) updateWindows(mesh, range(mesh));
     if (!mesh.userData.wallGroups) {
-      const n = mesh.geometry.attributes.position.count;
+      const n =
+        mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count;
       if (
         !groups.every((g) =>
           g.spans.every(

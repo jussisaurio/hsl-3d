@@ -96,7 +96,8 @@ async function preparePage(entry, state, page, renderer) {
   const { image: bitmap, mesh: prepared } = await decodeMap(
     blob,
     entry.compact ? { resizeWidth: 1536, resizeQuality: "high" } : {},
-    { source: data, key: page.key, centre: entry.key === "9327-4742" },
+    { source: data, key: page.key, centre: entry.key === "9327-4742",
+      flat: renderer?.extensions?.has("WEBGL_provoking_vertex") },
   );
   await uploadSlot();
   if (!state.wanted.has(page) || state.controller.signal.aborted) {
@@ -115,6 +116,7 @@ async function preparePage(entry, state, page, renderer) {
 function installPage(entry, state, page, { prepared, photo }, print) {
   const g = new T.BufferGeometry();
   const { vertices, bookshop, normals, min, max, center, radius } = prepared;
+  if (prepared.indices) g.setIndex(new T.BufferAttribute(prepared.indices, 1));
   const b = new T.InterleavedBuffer(vertices, 5);
   g.setAttribute("position", new T.InterleavedBufferAttribute(b, 3, 0));
   g.setAttribute("uv", new T.InterleavedBufferAttribute(b, 2, 3));
@@ -126,12 +128,30 @@ function installPage(entry, state, page, { prepared, photo }, print) {
   const material = new T.ShaderMaterial({
     uniforms: { ...source.uniforms, roofLimit: { value: max[1] }, photo: { value: photo } },
     side: source.side,
-    defines: source.defines,
+    defines: g.index ? { ...source.defines, DETAIL_FLAT: 1 } : source.defines,
     vertexShader: source.vertexShader,
     fragmentShader: source.fragmentShader,
   });
   const mesh = new T.Mesh(g, material);
   mesh.userData.refitWalls = clipSurvey(mesh, prepared.boxes);
+  if (g.index) {
+    // Limit first-corner shading to this mesh, including any extra
+    // visibility ranges. Other flat attributes expect WebGL defaults.
+    const before = mesh.onBeforeRender, after = mesh.onAfterRender;
+    mesh.onBeforeRender = function(renderer, scene, camera, geometry, material, group) {
+      before.call(this, renderer, scene, camera, geometry, material, group);
+      const pv = renderer.extensions.get("WEBGL_provoking_vertex");
+      pv.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
+    };
+    mesh.onAfterRender = function(renderer, scene, camera, geometry, material, group) {
+      try {
+        after.call(this, renderer, scene, camera, geometry, material, group);
+      } finally {
+        const pv = renderer.extensions.get("WEBGL_provoking_vertex");
+        pv.provokingVertexWEBGL(pv.LAST_VERTEX_CONVENTION_WEBGL);
+      }
+    };
+  }
   mesh.layers.enable(1);
   mesh.name = page.key;
   if (bookshop)

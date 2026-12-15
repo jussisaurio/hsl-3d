@@ -26,7 +26,12 @@ import { atmosphereGLSL } from "./look.js";
 // Municipal meshes contain daylight photography. Use local contrast against
 // coarser mip levels to locate glazing, keeping actual mullions and openings.
 const vertexShader = `
-varying vec3 world,faceNormal;
+varying vec3 world;
+#ifdef DETAIL_FLAT
+flat varying vec3 faceNormal;
+#else
+varying vec3 faceNormal;
+#endif
 varying vec2 st;
 void main(){
  world=position;faceNormal=normal;
@@ -39,7 +44,12 @@ uniform sampler2D photo,horizon,facades,copperRoof,grain;
 ${groundGLSL}
 uniform vec2 origin;
 uniform bool daylight;
-varying vec3 world,faceNormal;
+varying vec3 world;
+#ifdef DETAIL_FLAT
+flat varying vec3 faceNormal;
+#else
+varying vec3 faceNormal;
+#endif
 varying vec2 st;
 ${atmosphereGLSL}
 ${sunlightGLSL}

@@ -1,15 +1,12 @@
 // WebGL flat varyings use the final vertex by default. Keep each triangle's
 // selected corner private. Its other two corners can borrow any identical XYZUV
 // in the same texture span, even across a hard edge. Never rotate triangles.
-export function flatDetail({ vertices, normals }, groups = [], first = false) {
+export function flatDetail({ vertices, normals }, first = false) {
   const count = vertices.length / 5;
   if (!count || count % 3 || count > 65535 || normals.length !== count * 3)
     throw Error("Invalid detail page");
-  const spans = new Uint16Array(count);
-  let span = 0;
-  for (const group of groups)
-    for (const [first, length] of group.spans)
-      spans.fill(++span, first, first + length);
+  // The all-page fixture rejects any sharing across independently
+  // transformed façade UV spans before new city data can be shipped.
   const words = new Uint32Array(
     vertices.buffer,
     vertices.byteOffset,
@@ -27,15 +24,13 @@ export function flatDetail({ vertices, normals }, groups = [], first = false) {
       Math.imul(words[p + 1], 19349663) ^
       Math.imul(words[p + 2], 83492791) ^
       words[p + 3] ^
-      words[p + 4] ^
-      spans[i];
+      words[p + 4];
     h = (h ^ (h >>> 16)) & mask;
     while (table[h]) {
       const id = table[h] - 1,
         j = origins[id],
         q = j * 5;
       if (
-        spans[i] === spans[j] &&
         words[p] === words[q] &&
         words[p + 1] === words[q + 1] &&
         words[p + 2] === words[q + 2] &&

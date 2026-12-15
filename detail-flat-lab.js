@@ -16,7 +16,6 @@ export async function check(first) {
   renderer.setRenderTarget(target);
   const camera = new T.PerspectiveCamera(45, 1.6, 0.5, 5000);
   const scenes = [new T.Scene(), new T.Scene()];
-  const walls = await (await fetch("/city/walls/index.json")).json();
   const keys = [
     "17-74616-37939",
     "17-74617-37940",
@@ -37,7 +36,7 @@ export async function check(first) {
     photo.needsUpdate = true;
     for (const [index, part] of [
       mesh,
-      flatDetail(mesh, walls[key], first),
+      flatDetail(mesh, first),
     ].entries()) {
       const g = new T.BufferGeometry(),
         b = new T.InterleavedBuffer(part.vertices, 5);

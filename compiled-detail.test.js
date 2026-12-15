@@ -1,3 +1,4 @@
+import { flatDetail } from "./detail-flat.js";
 import assert from "node:assert/strict";
 import { readFileSync as read, readdirSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -34,6 +35,7 @@ globalThis.self = {
       mesh.vertices.buffer,
       mesh.normals.buffer,
       mesh.boxes.buffer,
+      ...(mesh.indices ? [mesh.indices.buffer] : []),
     ]);
     output = mesh;
   },
@@ -63,6 +65,9 @@ for (const file of readdirSync("public/city/detail").sort()) {
   assert.deepEqual(output, expected, key);
   const { vertices, normals, boxes, ...meta } = output;
   assert.equal(boxes.buffer.byteLength, boxes.byteLength);
+  output = null;
+  await self.onmessage({ data: { page: { ...page, flat: true } } });
+  assert.deepEqual(output, { ...expected, ...flatDetail(expected, true) }, key);
   digest
     .update(key)
     .update(vertices)
