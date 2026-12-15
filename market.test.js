@@ -147,7 +147,6 @@ const tile = { x: 0, y: 0, key: "9327-4742" };
 walkers(tile, new Float32Array(0));
 const eye = new T.Vector3(825, 3, 750);
 const [far, near, shadows] = crowdScene.children;
-const m = new T.Matrix4();
 const vendors = new Set(
   stalls.map((s) => [Math.fround(s.x), Math.fround(s.z)].join(",")),
 );
@@ -157,10 +156,10 @@ for (let frame = 0; frame < 900; frame++) {
   updateCrowd(825, 750, 95, frame / 60, eye, 1);
   assert.equal(near.count + far.count, shadows.count);
   for (let i = 0; i < shadows.count; i++) {
-    shadows.getMatrixAt(i, m);
-    assert.ok(m.elements.every(Number.isFinite));
-    const x = m.elements[12],
-      z = m.elements[14];
+    const { origin } = shadows.geometry.attributes;
+    const x = origin.getX(i), z = origin.getZ(i);
+    const { array, stride } = shadows.stream;
+    assert.ok(array.subarray(i*stride,(i+1)*stride).every(Number.isFinite));
     if (vendors.has([x, z].join(","))) sellers++;
     else {
       assert.ok(!obstructed(x, z, 1.9));

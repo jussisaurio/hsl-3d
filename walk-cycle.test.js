@@ -80,8 +80,7 @@ installCrowd(scene);
 const [far, near, shadows] = scene.children;
 const tile = { x: 0, y: 0 };
 walkers(tile, footways(null, "9327-4742"));
-const m = new T.Matrix4(),
-  people = Array.from({ length: 64 }, () => new T.Vector3());
+const people = Array.from({ length: 64 }, () => new T.Vector3());
 let min = Infinity,
   peak = 0;
 for (let frame = 0; frame < 900; frame++) {
@@ -89,8 +88,7 @@ for (let frame = 0; frame < 900; frame++) {
   assert.equal(near.count + far.count, shadows.count);
   peak = Math.max(peak, near.count);
   for (let i = 0; i < near.count; i++) {
-    near.getMatrixAt(i, m);
-    const p = people[i].setFromMatrixPosition(m);
+    const p = people[i].fromBufferAttribute(near.geometry.attributes.origin, i);
     assert(!entryAt(p.x, p.z, 0.32), JSON.stringify(p));
     if (frame % 30 === 0) {
       const slope = near.geometry.attributes.grade;

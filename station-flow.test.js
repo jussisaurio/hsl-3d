@@ -116,8 +116,7 @@ installCrowd(scene);
 const [far, near, shadows] = scene.children;
 const tile = { x: 0, y: 0, concourse: [] };
 walkers(tile, footways(null, "9327-4742"));
-const m = new T.Matrix4(),
-  v = new T.Vector3();
+const v = new T.Vector3();
 let minimum = Infinity,
   touch = 0,
   peak = 0,
@@ -131,8 +130,7 @@ for (let frame = 0; frame < 10000; frame++) {
   );
   peak = Math.max(peak, near.count);
   for (let i = 0; i < near.count; i++) {
-    near.getMatrixAt(i, m);
-    v.setFromMatrixPosition(m);
+    v.fromBufferAttribute(near.geometry.attributes.origin, i);
     if (Math.abs(near.geometry.attributes.grip.getX(i)) > 0.99) touch++;
     for (const p of tile.riders) {
       if (

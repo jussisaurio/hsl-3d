@@ -2383,3 +2383,36 @@ request. The existing worker packs the same output as the main thread.
 Run `node stops.test.js` to check all 6481 names and route lists for
 glyph coverage, address bounds and whole route wrapping, and 429 central
 signs for byte-exact worker compression. 1434 panels use a second route row.
+
+### Interleaved pedestrian draws
+
+The animated body now uses one 27-float record and its pavement shadow
+uses 13 floats. Each starts with translation, scaled yaw, vertical scale,
+four joint angles and two pavement slopes. The body and shadow draws
+have different ordering because the three body detail levels share a
+single shadow batch. Each batch owns a fixed array and a reusable upload
+range. The mirror can shorten the draw without shortening the upload
+needed for the following main view.
+
+The previous body was 37 floats and its shadow 23. This saves 80 of
+240 bytes per person per update. With all three body batches active,
+the maximum number of dynamic buffer updates drops from 24 to four.
+Static mesh data and draw counts are unchanged.
+
+Run `node crowd-profile.js --check`. The expanded matrix and attribute
+digest over 480 frames of main and reflection views matched the previous
+layout at 8a3e787 on this Mac, with 65,909 actor samples and SHA-256
+`4d506960e4ba9dc29864465a95bff665e9f970a2e2be16f2616351e0313f5692`.
+The automated comparison uses exact sphere culling on the same host.
+Run `node crowd-hours.test.js` to check stream bounds, LOD transitions
+and mirror counts. Walking, station and market tests read origins
+directly. Run `npm run test:crowd` for actual instanced draws.
+
+Over one desktop street sweep on each revision, Chrome development
+sampling (`node sustained-profile.js --desktop --profile`) attributed
+32.53 → 5.88 MB to writeCrowd and 238.57 → 212.57 MB in total.
+Separate production runs (`node sustained-profile.js --desktop --allocation-budget`)
+reclaimed 257.41 → 223.48 MB in 113 → 102 minor collections over roughly
+1200 frames. Neither had a major collection. There was one frame gap
+in both production traces. These measurements support lower transient
+allocation. They do not establish faster frame times or phone power savings.

@@ -57,15 +57,29 @@ assert(quiet.riders < full.riders);
 assert.equal(sample(sleepy).people, quiet.people);
 // Arriving indices must preserve every actor and its current pose.
 sample(rush);
-const poses = meshes => meshes.flatMap(mesh => Array.from({length: mesh.count}, (_, i) =>
-  [mesh.instanceMatrix, mesh.instanceColor, ...Object.values(mesh.geometry.attributes)]
-    .filter(a => a.isInstancedBufferAttribute)
-    .map(a => Array.from(a.array.subarray(i*a.itemSize,(i+1)*a.itemSize)).join(",")).join("/"))).sort();
+const poses = meshes => meshes.flatMap(({count, stream}) =>
+  Array.from({length: count}, (_, i) =>
+    stream.array.subarray(i*stream.stride,(i+1)*stream.stride).join(","))).sort();
 const expected = poses([near]);
 const bytes = fs.readFileSync("walker-mid.bin");
 const ids = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length/2);
 installMiddle(ids);
 const middle = scene.children[3];
+// A single shared upload per batch, with no gaps or duplicate fields.
+for (const mesh of scene.children) {
+  const { stream, geometry } = mesh;
+  const stride = mesh === shadows ? 13 : 27;
+  assert.equal(stream.stride, stride);
+  assert(geometry.isInstancedBufferGeometry && stream.isInstancedInterleavedBuffer);
+  let offset = 0;
+  for (const attr of Object.values(geometry.attributes)) {
+    if (!attr.isInterleavedBufferAttribute) continue;
+    assert.equal(attr.data, stream);
+    assert.equal(attr.offset, offset);
+    offset += attr.itemSize;
+  }
+  assert.equal(offset, stride);
+}
 sample(rush);
 assert(near.count && middle.count && near.count + middle.count <= 64);
 assert.deepEqual(poses([near,middle]),expected);
@@ -97,19 +111,21 @@ assert.equal(people.length, full.people);
 for (const reflected of [outside, partial, mirror]) {
   updateCrowd(141, 405, 30, 12.29, eye, rush, mirror, reflected);
   const counts = scene.children.map(mesh => mesh.count);
-  const versions = scene.children.map(mesh => mesh.instanceMatrix.version);
+  const versions = scene.children.map(mesh => mesh.stream.version);
   if (reflected === outside) assert(counts.every(count => count === 0));
   forwardCrowd();
   assert.equal(near.count + middle.count + far.count, full.people);
   assert.equal(shadows.count, full.people);
   for (const [j, mesh] of scene.children.entries()) {
-    assert.equal(mesh.instanceMatrix.version, versions[j]);
+    assert.equal(mesh.stream.version, versions[j]);
     assert.equal(mesh.visible, mesh.count > 0);
     if (!mesh.count) continue;
-    assert.equal(mesh.instanceMatrix.updateRanges[0].count, 16 * mesh.count);
+    assert.equal(mesh.stream.updateRanges.length, 1);
+    assert.equal(mesh.stream.updateRanges[0], mesh.range);
+    assert.equal(mesh.range.count, mesh.stream.stride * mesh.count);
     let required = 0;
     for (let i = 0; i < mesh.count; i++) {
-      const center = new Vector3().fromArray(mesh.instanceMatrix.array, 16*i+12);
+      const center = new Vector3().fromBufferAttribute(mesh.geometry.attributes.origin, i);
       center.y += 1;
       if (reflected.intersectsSphere({center})) required = i+1;
     }

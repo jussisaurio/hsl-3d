@@ -75,13 +75,44 @@ function sweep(start, digest) {
 function record(digest) {
   for (const mesh of scene.children) {
     digest.update(String(mesh.count) + "/");
-    for (const attr of [
-      mesh.instanceMatrix,
-      mesh.instanceColor,
-      ...Object.values(mesh.geometry.attributes),
-    ]) {
-      if (attr?.isInstancedBufferAttribute)
-        digest.update(attr.array.subarray(0, mesh.count * attr.itemSize));
+    // Expand into the original attribute order so the digest compares
+    // both render layouts, including mirror-only poses and shadows.
+    const a = mesh.geometry.attributes;
+    const matrices = new Float32Array(mesh.count * 16);
+    for (let i = 0; i < mesh.count; i++) {
+      const c = a.axisScale.getX(i),
+        s = a.axisScale.getY(i);
+      matrices.set(
+        [
+          c,
+          0,
+          -s,
+          0,
+          0,
+          a.axisScale.getZ(i),
+          0,
+          0,
+          s,
+          0,
+          c,
+          0,
+          a.origin.getX(i),
+          a.origin.getY(i),
+          a.origin.getZ(i),
+          1,
+        ],
+        i * 16,
+      );
+    }
+    digest.update(matrices);
+    for (const attr of a.gait
+      ? [a.coatTint, a.gait, a.grade, a.legs, a.shoes, a.grip]
+      : [a.legs, a.pavement]) {
+      const values = new Float32Array(mesh.count * attr.itemSize);
+      for (let i = 0; i < mesh.count; i++)
+        for (let j = 0; j < attr.itemSize; j++)
+          values[i * attr.itemSize + j] = attr.getComponent(i, j);
+      digest.update(values);
     }
   }
 }

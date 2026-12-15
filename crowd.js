@@ -60,6 +60,7 @@ const shader = new T.ShaderMaterial({
   uniforms: { ...uniforms, ...portraits },
   vertexShader: `
  uniform bool faceReady,fabricReady;
+ attribute vec3 origin,axisScale,coatTint;
  attribute vec2 joint;
  attribute vec4 gait,legs,shoes,grip;
  attribute vec2 grade;
@@ -79,14 +80,14 @@ const shader = new T.ShaderMaterial({
  }
  void main(){
    // Fade the entire figure, rather than slicing a face at the near plane.
-   vec3 toBody=cameraPosition-instanceMatrix[3].xyz;
+   vec3 toBody=cameraPosition-origin;
    toBody.y-=clamp(toBody.y,0.,1.9);
    eyeCoverage=smoothstep(1.42,2.24,length(toBody));
    vec3 p=position,n=normal;
    float kind=joint.x;
    float stride=cos(gait.x-.22)*joint.y*gait.y;
    cloth=position;
-   vec3 jacket=instanceColor;
+   vec3 jacket=coatTint;
    vec3 skin=mix(vec3(.39,.248,.18),vec3(.894,.691,.545),gait.z);
    vec3 hair=mix(vec3(.123,.092,.057),vec3(.67,.512,.329),gait.w*gait.w);
    float style=fract(gait.z*33.33+gait.w*3.1);
@@ -202,9 +203,10 @@ const shader = new T.ShaderMaterial({
    // The IK solver plants the bottom of the sole at 18 mm in model
    // coordinates. Match the local pavement plane below the knee.
    p.y-=.018;
-   wPos=(instanceMatrix*vec4(p,1.)).xyz;
-   wPos.y+=dot(grade,wPos.xz-instanceMatrix[3].xz)*(1.-smoothstep(.15,.83,p.y));
-   N=mat3(instanceMatrix)*n;
+   mat3 basis=mat3(axisScale.x,0.,-axisScale.y,0.,axisScale.z,0.,axisScale.y,0.,axisScale.x);
+   wPos=basis*p+origin;
+   wPos.y+=dot(grade,wPos.xz-origin.xz)*(1.-smoothstep(.15,.83,p.y));
+   N=basis*n;
    gl_Position=projectionMatrix*viewMatrix*vec4(wPos,1.);
  }`,
   fragmentShader: `
@@ -333,7 +335,7 @@ const shade = new T.ShaderMaterial({
   side: T.DoubleSide,
   vertexShader: `
  attribute vec4 legs;
- attribute vec3 pavement;
+ attribute vec3 origin,axisScale,pavement;
  varying vec2 offset;
  flat varying vec3 foot;
  flat varying vec4 knees,ankles,soles;
@@ -341,11 +343,11 @@ const shade = new T.ShaderMaterial({
  flat varying vec2 forward;
  flat varying float size;
  void main(){
-   foot=instanceMatrix[3].xyz;
-   forward=instanceMatrix[2].xz;
+   foot=origin;
+   forward=axisScale.yx;
    size=length(forward);
    vec2 sun=vec2(-.72,-.54)*size;
-   vec2 side=instanceMatrix[0].xz*.091;
+   vec2 side=vec2(axisScale.x,-axisScale.y)*.091;
    vec2 hip=sun*(.948+pavement.z);
    knees.xy=hip+side-.441*(forward*sin(legs.x)+sun*cos(legs.x));
    knees.zw=hip-side-.441*(forward*sin(legs.z)+sun*cos(legs.z));
@@ -404,7 +406,7 @@ let requestedMiddle = false;
 // optional asset arrives, including on slow connections and offline.
 export function installMiddle(indices) {
   if (middleWalker || !closeWalker) return;
-  const g = new T.BufferGeometry();
+  const g = new T.InstancedBufferGeometry();
   for (const name of ["position", "normal", "joint"])
     g.setAttribute(name, closeWalker.geometry.attributes[name]);
   g.setIndex(new T.BufferAttribute(indices, 1));
@@ -428,54 +430,73 @@ function requestMiddle() {
     })
     .catch(() => {}); // Full detail is already resident.
 }
-function bodyBatch(geometry, capacity) {
-  const mesh = new T.InstancedMesh(geometry, shader, capacity);
-  mesh.setColorAt(0, new T.Color());
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  mesh.frustumCulled = mesh.visible = false;
-  mesh.count = 0;
-  for (const name of ["gait", "grade", "legs", "shoes", "grip"]) {
-    const size = name === "grade" ? 2 : 4;
-    geometry.setAttribute(
-      name,
-      new T.InstancedBufferAttribute(
-        new Float32Array(capacity * size),
-        size,
-      ).setUsage(T.DynamicDrawUsage),
-    );
+// Match the old yaw-only matrices exactly, including their independently
+// rounded vertical scale. Bodies and shadows share the first 12 floats.
+const common = { origin: 3, axisScale: 3, legs: 4 };
+const body = { ...common, grade: 2, coatTint: 3, gait: 4, shoes: 4, grip: 4 };
+const shadow = { ...common, pavement: 3 };
+class CrowdBatch extends T.Mesh {
+  constructor(source, material, capacity, layout) {
+    const g = source.isInstancedBufferGeometry
+      ? source
+      : new T.InstancedBufferGeometry();
+    if (g !== source) {
+      g.setIndex(source.index);
+      for (const [name, attr] of Object.entries(source.attributes))
+        g.setAttribute(name, attr);
+      g.boundingSphere = source.boundingSphere;
+    }
+    super(g, material);
+    const stride = Object.values(layout).reduce((a, b) => a + b, 0);
+    const stream = (this.stream = new T.InstancedInterleavedBuffer(
+      new Float32Array(capacity * stride),
+      stride,
+    ).setUsage(T.DynamicDrawUsage));
+    let offset = 0;
+    for (const [name, size] of Object.entries(layout)) {
+      g.setAttribute(
+        name,
+        new T.InterleavedBufferAttribute(stream, size, offset),
+      );
+      offset += size;
+    }
+    this.range = { start: 0, count: 0 };
+    this.frustumCulled = this.visible = false;
+    this.count = 0;
   }
-  return mesh;
+  get count() {
+    return this.geometry.instanceCount;
+  }
+  set count(n) {
+    this.geometry.instanceCount = n;
+  }
+  upload() {
+    this.visible = this.count > 0;
+    if (!this.visible) return;
+    const stream = this.stream;
+    this.range.count = this.count * stream.stride;
+    stream.updateRanges[0] = this.range;
+    stream.needsUpdate = true;
+  }
+}
+function bodyBatch(geometry, capacity) {
+  return new CrowdBatch(geometry, shader, capacity, body);
 }
 function createCrowd(near, far) {
   closeWalker = bodyBatch(near, closeLimit);
   walker = bodyBatch(far, limit);
-  shadows = new T.InstancedMesh(
+  shadows = new CrowdBatch(
     new T.PlaneGeometry(2.4, 2.4)
       .rotateX(-Math.PI / 2)
       .translate(-0.52, 0.012, -0.42),
     shade,
     limit,
+    shadow,
   );
-  for (const [name, width] of [
-    ["legs", 4],
-    ["pavement", 3],
-  ])
-    shadows.geometry.setAttribute(
-      name,
-      new T.InstancedBufferAttribute(
-        new Float32Array(limit * width),
-        width,
-      ).setUsage(T.DynamicDrawUsage),
-    );
-  shadows.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  shadows.visible = shadows.frustumCulled = false;
-  shadows.count = 0;
   batches = [walker, closeWalker, shadows];
   crowdScene.add(walker, closeWalker, shadows);
 }
-const position = new T.Vector3(),
-  transform = new T.Matrix4(),
-  color = new T.Color();
+const position = new T.Vector3();
 const paths = new Map();
 export function installCrowd(scene, background = false) {
   crowdScene = scene;
@@ -691,9 +712,9 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     far = 0;
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
-  for(let index=0;index<visible.length+reflectedOnly.length;index++){
-    const front=index<visible.length;
-    const p=front?visible[index]:reflectedOnly[index-visible.length];
+  for (let index = 0; index < visible.length + reflectedOnly.length; index++) {
+    const front = index < visible.length;
+    const p = front ? visible[index] : reflectedOnly[index - visible.length];
     if (p.market && !p.seller && obstructed(p.px, p.pz)) {
       p.px = p.ax;
       p.pz = p.az;
@@ -702,9 +723,14 @@ function writeCrowd(time, eye, frustum, mirrorView) {
       pz = p.pz;
     if (front && p.riding) reflectCommuter(p);
     const ground = p.ground ?? 1;
-    if (front && ground === 1 && frustum?.planes &&
-        outsideView(frustum.planes, px, pz, p.raise) &&
-        (!mirrorView || (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise))))
+    if (
+      front &&
+      ground === 1 &&
+      frustum?.planes &&
+      outsideView(frustum.planes, px, pz, p.raise) &&
+      (!mirrorView ||
+        (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise)))
+    )
       continue;
     if (ground) walkingSurface(px, pz, footing);
     const base = ground === 1 ? footing[0] + p.raise : p.y;
@@ -712,7 +738,8 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     if (front && frustum) {
       pedestrianBounds.center.set(px, base + 1, pz);
       if (!frustum.intersectsSphere(pedestrianBounds)) {
-        if (mirrorView?.intersectsSphere(pedestrianBounds)) reflectedOnly.push(p);
+        if (mirrorView?.intersectsSphere(pedestrianBounds))
+          reflectedOnly.push(p);
         continue;
       }
     }
@@ -720,14 +747,8 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     position.set(px, base + 0.002, pz);
     // Yaw and uniform scale only. Reuse the same transform for shadows.
     const yaw = p.dir + p.lean;
-    const c = Math.cos(yaw) * p.size, s = Math.sin(yaw) * p.size;
-    const e = transform.elements;
-    e[0] = e[10] = c;
-    e[2] = -s;
-    e[8] = s;
-    e[5] = p.size;
-    transform.setPosition(position);
-    shadows.setMatrixAt(n, transform);
+    const c = Math.cos(yaw) * p.size,
+      s = Math.sin(yaw) * p.size;
     const distance = eye.distanceTo(position);
     const close =
       near + middle < closeLimit && withinDetail(distance, 52, p.detailed, 7);
@@ -738,58 +759,43 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     const mid = close && middleWalker && !p.fine;
     const batch = mid ? middleWalker : close ? closeWalker : walker,
       i = mid ? middle++ : close ? near++ : far++;
-    batch.setMatrixAt(i, transform);
-    batch.setColorAt(i, color.setRGB(p.coat[0], p.coat[1], p.coat[2]));
-    batch.geometry.attributes.gait.setXYZW(
-      i,
-      p.phase * Math.PI * 2,
-      p.walk,
-      p.skin,
-      p.hair,
-    );
-    const grip = p.grip;
-    batch.geometry.attributes.grip.setXYZW(
-      i,
-      grip?.[0] ?? 0,
-      grip?.[1] ?? 0,
-      grip?.[2] ?? 0,
-      grip?.[3] ?? 0,
-    );
+    const data = batch.stream.array,
+      o = i * batch.stream.stride;
+    const shadeData = shadows.stream.array,
+      h = n * shadows.stream.stride;
     const angles = p.angles;
-    shadows.geometry.attributes.legs.setXYZW(
-      n,
-      angles[0],
-      angles[1],
-      angles[3],
-      angles[4],
-    );
-    const gx = ground ? footing[1] : 0;
-    const gz = ground ? footing[2] : 0;
-    shadows.geometry.attributes.pavement.setXYZ(
-      n,
-      gx * ground,
-      gz * ground,
-      p.lift,
-    );
-    batch.geometry.attributes.grade.setXY(i, gx * ground, gz * ground);
-    batch.geometry.attributes.legs.setXYZW(
-      i,
-      angles[0],
-      angles[1],
-      angles[3],
-      angles[4],
-    );
-    batch.geometry.attributes.shoes.setXYZW(
-      i,
-      angles[2],
-      angles[5],
-      p.lift,
-      time * 0.76,
-    );
-    if(front){
-      frontNear=near;
-      frontMiddle=middle;
-      frontFar=far;
+    data[o] = shadeData[h] = px;
+    data[o + 1] = shadeData[h + 1] = position.y;
+    data[o + 2] = shadeData[h + 2] = pz;
+    data[o + 3] = shadeData[h + 3] = c;
+    data[o + 4] = shadeData[h + 4] = s;
+    data[o + 5] = shadeData[h + 5] = p.size;
+    data[o + 6] = shadeData[h + 6] = angles[0];
+    data[o + 7] = shadeData[h + 7] = angles[1];
+    data[o + 8] = shadeData[h + 8] = angles[3];
+    data[o + 9] = shadeData[h + 9] = angles[4];
+    data[o + 10] = shadeData[h + 10] = ground ? footing[1] * ground : 0;
+    data[o + 11] = shadeData[h + 11] = ground ? footing[2] * ground : 0;
+    data[o + 21] = shadeData[h + 12] = p.lift;
+    data[o + 12] = p.coat[0];
+    data[o + 13] = p.coat[1];
+    data[o + 14] = p.coat[2];
+    data[o + 15] = p.phase * Math.PI * 2;
+    data[o + 16] = p.walk;
+    data[o + 17] = p.skin;
+    data[o + 18] = p.hair;
+    data[o + 19] = angles[2];
+    data[o + 20] = angles[5];
+    data[o + 22] = time * 0.76;
+    const grip = p.grip;
+    data[o + 23] = grip?.[0] ?? 0;
+    data[o + 24] = grip?.[1] ?? 0;
+    data[o + 25] = grip?.[2] ?? 0;
+    data[o + 26] = grip?.[3] ?? 0;
+    if (front) {
+      frontNear = near;
+      frontMiddle = middle;
+      frontFar = far;
     }
     n++;
   }
@@ -797,25 +803,7 @@ function writeCrowd(time, eye, frustum, mirrorView) {
   closeWalker.count = near;
   if (middleWalker) middleWalker.count = middle;
   shadows.count = n;
-  for (const batch of batches) {
-    batch.visible = batch.count > 0;
-    if (!batch.visible) continue;
-    for (const a of [
-      batch.instanceMatrix,
-      batch.instanceColor,
-      batch.geometry.attributes.gait,
-      batch.geometry.attributes.grade,
-      batch.geometry.attributes.legs,
-      batch.geometry.attributes.shoes,
-      batch.geometry.attributes.grip,
-      batch.geometry.attributes.pavement,
-    ]) {
-      if (!a) continue;
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, batch.count * a.itemSize);
-      a.needsUpdate = true;
-    }
-  }
+  for (const batch of batches) batch.upload();
   if (mirrorView) {
     // Drop trailing instances outside the reflection. The upload ranges
     // above still cover every walker needed after forwardCrowd restores
@@ -826,11 +814,10 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     trimMirror(shadows, mirrorView);
   }
 }
-
 function trimMirror(batch, view) {
-  const data = batch.instanceMatrix.array;
+  const { array: data, stride } = batch.stream;
   while (batch.count) {
-    pedestrianBounds.center.fromArray(data, (batch.count - 1) * 16 + 12);
+    pedestrianBounds.center.fromArray(data, (batch.count - 1) * stride);
     pedestrianBounds.center.y += 1;
     if (view.intersectsSphere(pedestrianBounds)) break;
     batch.count--;
