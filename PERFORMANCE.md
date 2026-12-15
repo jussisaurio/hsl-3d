@@ -1137,3 +1137,25 @@ for batched draws. All 40 GPU survey views matched the uncropped
 reference. Matrix values are checked on each draw, including when a
 camera object is reused. Desktop pan still measured 2.4 ms median CPU
 in power-check.js at 60 FPS. Compact measured 1.1 ms at 60 FPS.
+
+### Desktop night pan
+
+Run `node perf-lab.js --pan-pair --desktop --images`. The reference
+has its own pipeline so it cannot overwrite the multisample capture.
+For slow night movement above 500 m the existing desktop scene buffer
+holds scenery with 34 pixels of overscan per edge fitted inside its
+original dimensions. The dynamic pass draws at full resolution into
+the existing single-sample cache, then runs the ordinary effects.
+This gives up some scenery sharpness and dynamic edge multisampling
+during motion. A fresh capture can serve two further frames within
+37 ms. Changes to projection, terrain, rotation beyond tolerance,
+large moves and other uses of the same target invalidate reuse.
+
+A first version with an extra copy raised GPU p95 from 7.52 to
+9.69 ms. With the borrowed buffer, two alternating 400-frame runs
+measured native → cached median CPU 2.6 → 1.8 and 2.6 → 1.6 ms,
+mean GPU 2.955 → 1.476 and 4.407 → 2.325 ms, p95 GPU 4.02 → 3.58
+and 9.82 → 8.24 ms. Each comparison includes 200 candidate frames.
+48 matched captures and reuses averaged 2.58, 2.61 and 2.63 absolute
+RGB levels of error by age. Run `node aerial-cache.test.js` for the
+target ownership, age, rotation and return-to-idle checks.

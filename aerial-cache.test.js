@@ -206,3 +206,40 @@ assert.equal(visits, 0);
 detail.removeFromParent();
 frame(8140, captures + 1);
 console.log("Late scenery updated on attachment with zero tile descendant visits across 60 world updates");
+
+// On desktop the terrain stays in the multisample target. The pipeline
+// must read the dynamic layer from a distinct, same-sized destination.
+const { releaseAerial } = await import("./aerial-cache.js");
+daylight.value = false;
+camera.position.set(0, 720, 0);
+camera.rotation.set(-0.7, 0, 0);
+camera.clearViewOffset();
+camera.updateProjectionMatrix();
+function desktop(t, fresh) {
+  camera.position.x += 2;
+  camera.updateMatrixWorld();
+  const prior = captures;
+  const source = renderAerial(renderer, scene, camera, t, full, true, 37);
+  assert.equal(captures - prior, Number(fresh));
+  assert.equal(output, source);
+  assert.notEqual(source, full);
+  assert.equal(source.width, renderer.domElement.width);
+  const u = scene.children[1].material.uniforms;
+  assert.equal(u.image.value, full.texture);
+  assert.equal(u.depths.value, full.depthTexture);
+  assert.equal(u.fresh.value, fresh);
+  assert.equal(u.scale.value.x, source.width / (source.width + 2 * u.border.value));
+}
+desktop(9000, true);
+releaseAerial(new T.WebGLRenderTarget());
+desktop(9016, false);
+desktop(9032, false);
+desktop(9048, true);
+releaseAerial(full);
+desktop(9064, true);
+desktop(9101, true);
+camera.rotateY(.1);
+desktop(9117, true);
+frame(9133, captures + 1, full);
+desktop(9149, true);
+console.log("Desktop pan preserves the original MSAA scenery until another pass overwrites it");

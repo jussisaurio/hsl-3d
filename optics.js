@@ -1,4 +1,4 @@
-import {renderAerial} from "./aerial-cache.js";
+import {renderAerial, releaseAerial} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -161,11 +161,15 @@ function createPipeline(samples, portrait = false) {
     tap2 = { value: new T.Vector2() };
   const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
     blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
-  return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge) => {
+  return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) => {
     full.setSize(w, h);
     renderer.setRenderTarget(full);
-    if (idle) renderAerial(renderer, scene, view, idle, full, false, maxAge);
+    if (!moving) releaseAerial(full);
+    let source = full;
+    if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge);
     else renderer.render(scene, view);
+    uniforms.frame.value = source.texture;
+    uniforms.depths.value = source.depthTexture;
     if (!effects) {
       renderer.setRenderTarget(null);
       renderer.render(resolve, camera);
@@ -255,5 +259,9 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   if (temporal && effects && !idle)
     return temporal(pipeline, renderer, scene, camera, width, height);
   temporal?.reset();
+  const moving = pan && !nativePan && !daylight.value && camera.position.y >= 500 &&
+    !camera.view?.enabled && delta > 0 &&
+    delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150);
+  if (moving) return pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);
   pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);
 }

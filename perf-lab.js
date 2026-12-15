@@ -12,6 +12,7 @@ const desktopSettle = settlePair && process.argv.includes("--desktop");
 const cadence = process.argv.includes("--cadence-pair");
 const zoomPair = process.argv.includes("--zoom-pair");
 const panPair = zoomPair || cadence || process.argv.includes("--pan-pair");
+const desktopPan = panPair && process.argv.includes("--desktop");
 const crownPair = process.argv.includes("--crown-pair");
 const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
@@ -67,6 +68,19 @@ const plugin = {
       src = src.replace("cache.remaining > 0", "cache.remaining > (window.cut==='full'?1:0)");
     if (panPair && id.endsWith("/aerial-cache.js"))
       return src.replace("uniforms.fresh.value = !reuse;", "window.reused = reuse; window.age = reuse ? 3 - cache.remaining : 0; $&");
+    if (desktopPan && id.endsWith("/optics.js"))
+      return src.replace("const moving = pan", "window.reused=false; const moving = window.cut==='cache' && pan")
+        .replace("if (moving) return pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);",
+          `if (moving) {
+             pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);
+             if(window.compare){
+               window.compare(renderer.getContext(),false);
+               window.reference ??= createPipeline(renderer.sceneSamples || 4);
+               window.reference(renderer, scene, camera, 0, effects, width, height);
+               window.compare(renderer.getContext(),true);
+             }
+             return;
+           }`);
     if (panPair && id.endsWith("/optics.js"))
       return src.replace("if (pan && !nativePan", cadence
         ? "window.reused=false; if (pan && !nativePan"
@@ -270,7 +284,7 @@ try {
     channel: "chrome",
     args: ["--ignore-gpu-blocklist"],
   });
-  const compact = (settlePair && !desktopSettle) || panPair || process.argv.includes("--compact");
+  const compact = (settlePair && !desktopSettle) || (panPair && !desktopPan) || process.argv.includes("--compact");
   const order = settlePair ? ["full","cache","full","cache"] : mirrorPair ? Array.from({length: 10}, (_,i) => i%2 ? "wholeFleet" : "full") : canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
     : process.argv.includes("--groves")
     ? Array.from({ length: 12 }, (_, i) => i % 2 ? "whole" : "full")

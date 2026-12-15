@@ -26,7 +26,7 @@ const pad = 24;
 // three camera basis vectors and the frustum slopes. Project the whole
 // translation since capture, including perspective expansion at the edges.
 const delta = new T.Vector3();
-function withinBorder(camera, eye, width, height) {
+function withinBorder(camera, eye, width, height, margin) {
   const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
   const tx = 1 / p[0], ty = 1 / p[5];
   const drop = Math.abs(m[9]) + Math.abs(m[1]) * tx + Math.abs(m[5]) * ty;
@@ -37,7 +37,7 @@ function withinBorder(camera, eye, width, height) {
   const depth = (camera.position.y - 150) / drop - z;
   // Reserve two pixels for filtering and small orientation differences.
   return Math.max(width * (x / tx + z), height * (y / ty + z)) <
-    2 * (pad - 2) * depth;
+    2 * (margin - 2) * depth;
 }
 // Only tile roots use this path. Vehicles, the market, stops and other
 // animated children of terrainLayer still traverse on every draw.
@@ -75,6 +75,7 @@ function createCache() {
         depths: { value: target.depthTexture },
         inverseSize: { value: new T.Vector2() },
         border: { value: 0 },
+        scale: { value: new T.Vector2(1,1) },
         toOld: { value: new T.Matrix4() },
         toNew: { value: new T.Matrix4() },
         fresh: { value: true },
@@ -86,14 +87,15 @@ function createCache() {
     uniform mat4 toOld,toNew;
     uniform vec2 inverseSize;
     uniform float border;
+    uniform vec2 scale;
     uniform bool fresh;
     void main(){
-      vec2 at=gl_FragCoord.xy+vec2(border);
+      vec2 at=(gl_FragCoord.xy+vec2(border))*scale;
       ivec2 px=ivec2(at);
       float depth=texelFetch(depths,px,0).r;
       if(fresh){
         gl_FragDepth=depth;
-        gl_FragColor=texelFetch(image,px,0);
+        gl_FragColor=scale.x==1.?texelFetch(image,px,0):textureLod(image,at*inverseSize,0.);
         return;
       }
       // Guess the old UV using the previous depth at this pixel, project
@@ -129,6 +131,11 @@ function createCache() {
     remaining: 0,
   };
 }
+// During desktop motion the multisample target retains the scenery.
+// Any other use of that target invalidates the borrowed capture.
+export function releaseAerial(full) {
+  if (cache?.borrowed && cache.full === full) cache.version = -1;
+}
 export function renderAerial(
   renderer,
   scene,
@@ -145,22 +152,26 @@ export function renderAerial(
   const { copy, target, projection, view } = cache;
   const { width, height } = renderer.domElement;
   const uniforms = copy.material.uniforms;
-  const border = full ? 0 : pad;
+  // Desktop borrows the existing MSAA buffer. Fit the overscan inside
+  // its fixed dimensions so switching modes never reallocates it.
+  const borrowed = !!full && pan;
+  const border = full ? (pan ? 34 : 0) : pad;
   const w = width + 2 * border,
     h = height + 2 * border;
+  const tw = full ? width : w, th = full ? height : h;
   const valid =
     cache.full === full &&
     cache.day === daylight.value &&
     cache.version === version &&
-    target.width === w &&
-    target.height === h &&
+    cache.border === border && target.width === tw &&
+    target.height === th &&
     projection.equals(camera.projectionMatrix) &&
     now >= cache.stamp;
   const same = valid && view.equals(camera.matrixWorldInverse);
-  const lens = full ? camera : cache.lens;
-  if (!full && !same) {
+  const lens = !border ? camera : cache.lens;
+  if (border && !same) {
     lens.copy(camera, false);
-    // Expand the frustum without shifting the original pixel centres.
+    // The copy shader maps the central rectangle back to the viewport.
     const p = lens.projectionMatrix.elements;
     p[0] *= width / w;
     p[5] *= height / h;
@@ -174,7 +185,7 @@ export function renderAerial(
   }
   // Allow at most two short moves within the same overscan margin. Keep
   // sampling the original depth and colour, never a reconstructed frame.
-  const eligible = pan && !full && camera.position.y >= 500 && !camera.view?.enabled && !daylight.value;
+  const eligible = pan && camera.position.y >= 500 && !camera.view?.enabled && !daylight.value;
   const reuse =
     eligible &&
     valid &&
@@ -185,10 +196,11 @@ export function renderAerial(
     cache.eye.distanceTo(camera.position) *
       height *
       camera.projectionMatrix.elements[5] <
-      40 * (camera.position.y - 150) &&
-    withinBorder(camera, cache.eye, width, height);
+      (full ? 64 : 40) * (camera.position.y - 150) &&
+    withinBorder(camera, cache.eye, width, height, border);
   uniforms.fresh.value = !reuse;
   uniforms.border.value = border;
+  uniforms.scale.value.set(tw / w, th / h);
   if (reuse) {
     cache.remaining--;
     uniforms.toOld.value.multiplyMatrices(
@@ -197,8 +209,10 @@ export function renderAerial(
     );
     uniforms.toNew.value.copy(uniforms.toOld.value).invert();
   } else if (!same || now - cache.stamp >= maxAge) {
-    target.setSize(w, h);
-    uniforms.inverseSize.value.set(1 / w, 1 / h);
+    cache.borrowed = borrowed;
+    cache.border = border;
+    target.setSize(tw, th);
+    uniforms.inverseSize.value.set(1 / tw, 1 / th);
     cache.remaining = eligible ? 2 : 0;
     cache.eye.copy(camera.position);
     cache.orientation.copy(camera.quaternion);
@@ -217,7 +231,7 @@ export function renderAerial(
     try {
       renderer.setRenderTarget(full || target);
       renderer.render(terrainLayer, lens);
-      if (full) {
+      if (full && !borrowed) {
         renderer.setRenderTarget(target);
         uniforms.image.value = full.texture;
         uniforms.depths.value = full.depthTexture;
@@ -235,10 +249,17 @@ export function renderAerial(
       copy.material.uniformsNeedUpdate = true;
     }
   }
+  if (borrowed) {
+    renderer.setRenderTarget(target);
+    uniforms.image.value = full.texture;
+    uniforms.depths.value = full.depthTexture;
+    copy.material.uniformsNeedUpdate = true;
+  }
   terrainLayer.visible = false;
   copy.visible = true;
   try {
     renderer.render(scene, camera);
+    return borrowed ? target : full;
   } finally {
     terrainLayer.visible = true;
     copy.visible = false;
