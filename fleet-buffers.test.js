@@ -63,7 +63,14 @@ globalThis.self = {
     parts.forEach((part, i) => verify(expected[i], unpackVehicle(part)));
   },
 };
-await import("./cabin.worker.js");
+if (process.argv.includes("--pages")) {
+  const { readdir } = await import("node:fs/promises");
+  const entries = (await readdir("dist-pages/assets")).filter(name => /^cabin\.worker-.*\.js$/.test(name));
+  assert.equal(entries.length, 1);
+  // A worker has no DOM. Exercise the exact bundled geometry code against
+  // the source models and fail if it ever imports the page renderer.
+  await import("./dist-pages/assets/" + entries[0]);
+} else await import("./cabin.worker.js");
 self.onmessage({ data: "opening" });
 self.onmessage({ data: "shells" });
 self.onmessage({ data: ["bus", "tram", "train"] });

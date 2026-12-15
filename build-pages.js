@@ -11,6 +11,7 @@ import {centreTerrain, compactPhoto,cityStart,openingPhoto} from "./mobile-asset
 import { build } from "vite";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { extname } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -102,11 +103,34 @@ const lookup = () => ({
     if (id === "./asset-index.js") return { id: base + index, external: "absolute" };
   },
 });
-await build({
+const sharedCabin = {
+  name: "shared-cabin",
+  enforce: "pre",
+  resolveId(source, importer) {
+    // Import geometry directly. Routing it through the renderer's barrel
+    // would pull the page-only WebGL context into the worker for side effects.
+    if (source === "three" && !/\/(renderer|vehicle-reflections|LineMaterial)\.js$/.test(importer))
+      return fileURLToPath(new URL("./three.core.js", import.meta.resolve("three")));
+  },
+  load(id) {
+    if (!id.endsWith("/cabin-loader.js")) return;
+    const worker = this.emitFile({
+      type: "chunk", id: id.replace("cabin-loader.js", "cabin.worker.js"),
+      name: "cabin.worker",
+    });
+    return `export function cabinWorker() {
+      return new Worker(import.meta.ROLLUP_FILE_URL_${worker}, {type:"module"});
+    }`;
+  },
+};
+const { output: bundle } = await build({
   configFile: false, base, publicDir:false,
-  plugins:[lookup(), process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
+  plugins:[lookup(),sharedCabin, process.argv.includes("--loading-lab") && (await import("./loading-lab.js")).loadingLab()],
   worker:{format:"es",plugins:()=>[lookup()]},
-  build:{outDir:out, rollupOptions:{output:{manualChunks:{three:["three","./renderer.js"]}}}},
+  build:{outDir:out, rollupOptions:{output:{manualChunks(id) {
+    if (id.endsWith("/three.core.js")) return "core";
+    if (id.endsWith("/three.module.js") || id.endsWith("/renderer.js") || id.endsWith("/device.js")) return "three";
+  }}}},
 });
 await mkdir(out + "/data", {recursive:true});
 await writeFile(out + "/" + index, table);
@@ -127,6 +151,28 @@ const engine = chunks.find(f => f.startsWith("three-") && f.endsWith(".js"));
 if (!engine) throw Error("Missing renderer module");
 const shellWorker = chunks.find(f => f.startsWith("cabin.worker-") && f.endsWith(".js"));
 if (!shellWorker) throw Error("Missing cabin worker");
+// Follow static imports so the cache and byte budget include new shared
+// chunks even when Rollup renames them. Dynamic trips stay on demand.
+const modules = new Map(bundle.filter(file => file.type === "chunk")
+  .map(file => [file.fileName, file]));
+function dependencies(entry) {
+  const paths = new Set([entry]);
+  for (const path of paths) {
+    if (path === index) continue;
+    const chunk = modules.get(path);
+    if (!chunk) throw Error("Missing opening module " + path);
+    for (const dep of chunk.imports) paths.add(dep.startsWith(base) ? dep.slice(base.length) : dep);
+  }
+  return paths;
+}
+const workerScripts = dependencies("assets/" + shellWorker);
+const pageScripts = dependencies(bundle.find(file => file.facadeModuleId?.endsWith("/index.html")).fileName);
+if (workerScripts.has("assets/" + engine)) throw Error("DOM renderer imported in cabin worker");
+const scripts = new Set([...pageScripts, ...workerScripts, index]);
+let scriptBytes = 0;
+for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
+console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
+if (scriptBytes > 430000) throw Error("Opening JavaScript exceeded 430000 gzip bytes");
 const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
@@ -170,7 +216,8 @@ for (const page of ["index.html","credits.html"]) {
 const assets = chunks.map(name => "assets/" + name);
 const paths = [...new Set([...assets,...Object.values(files)])].sort();
 const bootstrap = [
-  ...assets.filter(path => /^assets\/(index|three|data|cabin\.worker)-/.test(path)),
+  ...scripts,
+  ...assets.filter(path => /^assets\/index-.*\.css$/.test(path)),
   ...openingPaths.map(path => files[path]),
   files["/surround.bin"],
 ];

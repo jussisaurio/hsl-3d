@@ -1,3 +1,4 @@
+import { cabinWorker } from "./cabin-loader.js";
 import { compactDevice } from "./device.js";
 import { prepareOnce } from "./prepare.js";
 import {carriageLighting} from "./carriage-light.js";
@@ -1206,7 +1207,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   const shells = new Map(), distant = new Map();
   let preparing = true;
   // Pages starts this fetch before the station survey fills the network queue.
-  const worker = globalThis.__hslShell ?? new Worker(new URL("./cabin.worker.js", import.meta.url), {type:"module"});
+  const worker = globalThis.__hslShell ?? cabinWorker();
   globalThis.__hslShell = null;
   // The worker can finish before this module runs. Use the existing
   // synchronous builder only if the camera beats a particular mesh.
@@ -1252,9 +1253,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
     started.add(rail);
     const modes = rail ? ["train"] : ["bus","tram"];
     let pending = modes.length;
-    const worker = new Worker(new URL("./cabin.worker.js", import.meta.url), {
-      type: "module",
-    });
+    const worker = cabinWorker();
     worker.onmessage = ({ data: { mode, parts, layout } }) => {
       const meshes = parts.map(unpackVehicle);
       if(layout)meshes[0].userData.layout=layout;

@@ -13,6 +13,9 @@ export async function checkOpeningCache(page, requests) {
       ...Array.from(links, (e) => e.src || e.href),
       ...openingFiles.map((path) => new URL(path, location.href).href),
     ]);
+    // A module worker's static imports need not appear in the HTML.
+    for (const { name } of performance.getEntriesByType("resource"))
+      if (/\/assets\/(cabin\.worker|landmark-meshes)-.*\.js$/.test(name)) required.add(name);
     return {
       required: [...required],
       cached: (await cache.keys()).map((r) => r.url),

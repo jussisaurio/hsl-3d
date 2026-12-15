@@ -398,3 +398,22 @@ The first 4bb45c5 release attempt stopped on the throttled trackpad return sweep
 Run `node display-check.js` to check a fresh blank Chrome tab. This runs before the desktop gate. It rejects a capped host early and keeps all gesture and submission budgets unchanged. Passing the preflight does not guarantee that the host will maintain its cadence throughout the tests.
 
 The mobile gate now tests local Playwright WebKit as well as throttled Chrome. On the rebuilt Pages bundle, WebKit measured 159/87 ms cold/warm first WebGL submission, 186/113 ms to selectable markers and 663/593 ms to station geometry. A separate local Chrome run with 4× CPU slowdown, 10 Mbps and 80 ms latency measured 998/481 ms first submission. WebKit uses an unthrottled desktop processor, local network and mobile viewport. It provides engine coverage and does not predict physical iPhone timing. First submission precedes display presentation.
+
+## Shared Pages geometry modules
+
+Previously the page and the cabin worker each bundled Three geometry and the vehicle builders. Pages now emits both entries from one Rollup graph. The worker imports Three core without the DOM renderer. The page retains its synchronous geometry fallback, and worker messages still transfer the same typed arrays. Standalone Vite builds continue to use a conventional worker.
+
+The opening JavaScript graph went from 483,107 to 421,884 bytes (−12.7%) using gzip level 9 on each unique file. The baseline counts the main script, renderer, asset table and self-contained worker. The new graph includes all seven static modules, including the landmark dependency. The Pages build rejects a graph above 430,000 bytes or a worker importing the renderer. The service worker retains the static graph on first visit. The local HTTP/2 cache check verified 15 offline resources with one server request each, including the shared geometry modules and the cabin worker.
+
+| Local mobile Chrome, 4× CPU slowdown | 3ac2971 | Shared modules, two runs |
+| --- | ---: | ---: |
+| 10 Mbps HTTP/2 cold draw, ms | 960 | 895, 902 |
+| 10 Mbps HTTP/2 selectable markers, ms | 988 | 924, 928 |
+| 10 Mbps HTTP/2 warm draw, ms | 316 | 312, 335 |
+| 4 Mbps cold draw, ms | 1,824 | 1,728, 1,727 |
+| 4 Mbps selectable markers, ms | 1,857 | 1,759, 1,756 |
+| 4 Mbps station, ms | 7,280 | 7,243, 7,203 |
+
+These runs used a 30 Hz host and 80 ms simulated latency. Cold startup improved in both profiles. Warm results were mixed. Local unthrottled WebKit drew at 155/83 ms cold/warm. These results cover startup only. The 60 Hz release gate still applies.
+
+After `npm run build:pages`, run `node fleet-buffers.test.js --pages` to test the emitted worker without a DOM against the source models. The comparison covers all transferred geometry attributes and indices. Use `node mobile-profile.js --http2 --worker-cache --pages-cache --waterfall` for the HTTP/2 check, `node mobile-profile.js --constrained` for 4 Mbps and `node mobile-profile.js --webkit` for engine coverage. The six compact colour checks in `node color-check.js` also passed.
