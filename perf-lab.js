@@ -18,7 +18,8 @@ const trainPair = coachPair || process.argv.includes("--train-pair");
 const walkerPair = process.argv.includes("--walker-pair");
 const branchPair = process.argv.includes("--branch-pair");
 const grovePair = branchPair || process.argv.includes("--grove-pair");
-const surfacePair = grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
+const atlasPair = process.argv.includes("--atlas-pair");
+const surfacePair = atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -29,6 +30,8 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (atlasPair && id.endsWith("/aerial-atlas.js"))
+      return src.replace("view.matrixWorld.elements[13] > threshold", '(view.matrixWorld.elements[13] > threshold && window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1))');
     if (desktopSettle && id.endsWith("/optics.js"))
       return src.replace("const still = settling &&", 'const still = window.cut==="cache" && settling &&')
         .replace("false, still ? 100 : undefined);", `$&
@@ -81,7 +84,7 @@ const plugin = {
       return src.replace("primary === camera", 'primary === camera && window.cut!=="singleDraws"');
     if (grovePair && id.endsWith("/vegetation.js"))
       return src.replace("camera === primary", 'camera === primary && window.cut!=="singleDraws"');
-    if (surfacePair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
+    if (surfacePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
@@ -300,6 +303,7 @@ try {
       continue;
     if (mirrorPair && view !== "street") continue;
     if ((panPair || settlePair) && view !== "home") continue;
+    if (atlasPair && view !== "home" && view !== "overview") continue;
     const page = await browser.newPage({
       viewport: process.argv.includes("--portrait") ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       deviceScaleFactor: 1.5,
@@ -328,11 +332,11 @@ try {
       const start = Date.parse("2026-02-02T06:00:00Z");
       Date.now = () => start + Math.floor(performance.now());
     });
-    const light = settlePair && !process.argv.includes("--night") ? "day" : "night";
-    if (panPair || settlePair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
+    const light = atlasPair ? (view === "overview" ? "day" : "night") : settlePair && !process.argv.includes("--night") ? "day" : "night";
+    if (panPair || settlePair || atlasPair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     if (panPair) await page.waitForFunction(() => window.lab && window.lab().n > 1);
-    if ((panPair || settlePair) && await page.evaluate(() => document.body.classList.contains("day")) !== (light === "day"))
+    if ((panPair || settlePair || atlasPair) && await page.evaluate(() => document.body.classList.contains("day")) !== (light === "day"))
       throw Error("Unexpected lighting for " + light);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
@@ -408,14 +412,15 @@ try {
         return {changed, control, bright, frames, saved, large, channels};
       });
       console.log(view, "surface", result);
-      if (result.control || (walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
+      if (atlasPair && !await page.evaluate(() => window.uses > 0)) throw Error("No aerial draws");
+      if (result.control || (atlasPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
       if (process.argv.includes("--short")) {
         await page.close();
         continue;
       }
     }
-    if (panPair) await page.evaluate(async zoom => {
+    if (panPair || atlasPair) await page.evaluate(async zoom => {
       window.panStep = (x,y) => {
         const scale = innerWidth < 500 ? 0.5 : 1;
         document.querySelector("#overlay").dispatchEvent(new WheelEvent("wheel", {
@@ -469,7 +474,7 @@ try {
           throw Error("Aerial image comparison failed");
       }
     }
-    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence}) => {
+    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence, atlasPair}) => {
       const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -479,10 +484,11 @@ try {
         const samples = [];
         const variant = panPair ? "cache" : "singleDraws";
         for (let i=0; i<(panPair && !cadence ? 400 : 480); i++) {
+          if (atlasPair) window.panStep(i%60<30?1:-1,i%60<30?1:-1);
           if (panPair) window.panStep(i%100<50?1:-1,i%100<50?1:-1);
           // Consecutive pan frames exercise both reuse intervals. The
           // cadence comparison uses 12-frame runs divisible by 2 and 3.
-          const phase = panPair ? Math.floor(i / (cadence ? 6 : 5)) % 4 : i % 4;
+          const phase = atlasPair ? Math.floor(i / 60) % 4 : panPair ? Math.floor(i / (cadence ? 6 : 5)) % 4 : i % 4;
           const key = window.cut = (phase === 1 || phase === 2) ? variant : "full";
           const start = window.lab().n;
           await wait(1);
@@ -537,6 +543,12 @@ try {
           ),
         ];
       }
+      if(atlasPair) {
+        for (const [key, rows] of Object.entries(groups)) {
+          const gpu = rows.map(r => r[11]).filter(x => x > 0);
+          result[key].push(+(gpu.reduce((a,b)=>a+b,0)/gpu.length).toFixed(3));
+        }
+      }
       if(panPair){
         if (reused < 75) throw Error("Too few reconstructed frames");
         result.reused=[reused];
@@ -546,10 +558,10 @@ try {
         }
       }
       return result;
-    }, {order, batchPair, panPair, cadence, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
+    }, {order, batchPair, panPair, cadence, atlasPair, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
-      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair ? " GPUmean" : ""),
+      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair ? " GPUmean" : ""),
     );
     for (const [name, values] of Object.entries(summary))
       console.log(name, values.join(" "));

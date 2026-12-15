@@ -1,3 +1,4 @@
+import { prepareAtlas } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { groundGLSL, stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -56,7 +57,11 @@ void main(){
  vec3 view=normalize(eye);
  // All triangles in this draw lie below roofLimit. Above this altitude
  // the pane, grain, microcontrast and roof-detail weights are exactly zero.
+ #ifdef AERIAL_ATLAS
+ const bool farAtlas=true;
+ #else
  bool farAtlas=cameraPosition.y>roofLimit+626.;
+ #endif
  vec3 albedo=texture2D(photo,st).rgb;
  float luma=dot(albedo,vec3(.26,.65,.09));
  float vertical=1.-smoothstep(.15,.55,abs(n.y));
@@ -410,6 +415,7 @@ export function disposeMunicipal(entry) {
 let pending = 0;
 export function photoDetail(entry, x, z, distance, camera, frustum, renderer) {
   if (!entry.city) return;
+  prepareAtlas(entry, renderer, camera);
   updateNightWindows(entry);
   if(entry.grill && Math.hypot(x-219.56,z-399.54,distance)<390)entry.grill.updatePhoto();
   if (entry.terminalFrame)

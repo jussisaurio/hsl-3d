@@ -97,3 +97,76 @@ for (const [cores, quality, maxSamples, offscreen] of [
   }
 }
 delete navigator.hardwareConcurrency;
+
+// Aerial programs are optional. A late completion after tile eviction
+// must never replace a program on any material in the old tile.
+const { prepareAtlas } = await import("./aerial-atlas.js");
+const { ShaderMaterial } = await import("three");
+const idle = [];
+globalThis.requestIdleCallback = fn => idle.push(fn);
+for (const scenario of ["compact", "no-extension", "early", "late", "ready", "failed"]) {
+  const view = new PerspectiveCamera();
+  view.position.y = 710;
+  view.updateMatrixWorld();
+  const entry = {
+    compact: scenario === "compact",
+    city: [40, 100].map(value => ({
+      material: new ShaderMaterial({ uniforms: { roofLimit: { value } } }),
+    })),
+  };
+  const [low, high] = entry.city.map(m => m.material);
+  const original = low.customProgramCacheKey();
+  const general = low.onBeforeRender;
+  let bound = null, finish, warmed, disposed = 0;
+  const renderer = {
+    sceneSamples: 4,
+    extensions: { has: () => scenario !== "no-extension" },
+    getRenderTarget: () => bound,
+    setRenderTarget(target) { bound = target; },
+    compileAsync(object) {
+      assert(bound);
+      warmed = object.material.customProgramCacheKey();
+      object.material.addEventListener("dispose", () => disposed++);
+      return new Promise((resolve, reject) => {
+        finish = scenario === "failed" ? reject : resolve;
+      });
+    },
+  };
+  prepareAtlas(entry, renderer, view);
+  prepareAtlas(entry, renderer, view);
+  if (scenario === "compact" || scenario === "no-extension") {
+    assert.equal(idle.length, 0);
+    continue;
+  }
+  assert.equal(idle.length, 1);
+  if (scenario === "early") low.dispose();
+  idle.shift()();
+  assert.equal(bound, null);
+  if (scenario === "early") {
+    assert(!finish);
+    continue;
+  }
+  assert.equal(low.onBeforeRender, general);
+  if (scenario === "late") low.dispose();
+  finish();
+  await Promise.resolve();
+  await Promise.resolve();
+  if (scenario === "ready") {
+    const draw = m => m.onBeforeRender(renderer, null, view);
+    draw(low);
+    draw(high);
+    assert.notEqual(warmed, original);
+    assert.equal(low.customProgramCacheKey(), warmed);
+    assert.equal(high.customProgramCacheKey(), original);
+    const version = low.version;
+    draw(low);
+    assert.equal(low.version, version);
+    view.position.y = 666;
+    view.updateMatrixWorld();
+    draw(low);
+    assert.equal(low.customProgramCacheKey(), original);
+    low.dispose();
+  } else assert.equal(low.onBeforeRender, general);
+  assert.equal(disposed, 1);
+}
+delete globalThis.requestIdleCallback;

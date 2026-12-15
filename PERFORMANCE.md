@@ -1015,3 +1015,39 @@ GPU means fell from 4.819, 3.673 and 5.250 ms to 4.761, 3.629 and
 5.076 ms. Train I was mixed, averaging 4.653 → 4.753 ms. Alternating
 forces extra instance uploads at each switch. The reliable gain is in
 submitted geometry. End-to-end timing still requires the release suite.
+
+## Opening pan and high-altitude building shaders
+
+Run `node trackpad-profile.js --stress --deep --monitor --world-cost` and
+repeat with `--optics`. The two opening sweeps rotate four treatments in
+forward and reverse order within the same camera path. Each timer covers
+a whole frame. The first run averaged 5.863 ms full, 5.796 without trees,
+4.481 without terrain and roads, and 3.865 without the remaining survey
+meshes. The separate optics run averaged 2.712 ms full, 2.519 without
+contact shading, 2.453 without bloom blur and 2.313 with copy only.
+Compare within each run. These experiments include changes to occlusion
+and subsequent pixel work. They cannot run as release gates.
+
+On desktop, compile the aerial variant during idle time when the browser
+supports parallel compilation. Camera height must exceed the sheet's
+highest point by 627 m. At that height the original shader already skips
+all close wall and roof treatments. Making this choice a compile-time
+constant removes those code paths. The original source and uniform
+objects remain available for detail pages, reflections and descents.
+
+`node perf-lab.js --atlas-pair` checks five matched frames in each light
+and repeats eight 60-frame pan cycles per view in ABBA order. Full uses
+the specialized path when eligible. SingleDraws selects the ordinary
+shader with unchanged draws. Each cycle pans out and back. The two
+runs below each cover 240 frames per treatment per lighting condition.
+
+| Lighting | Mean GPU ms, ordinary → aerial | p95 GPU ms, ordinary → aerial |
+| --- | ---: | ---: |
+| Night 1 | 6.036 → 5.751 | 11.10 → 11.35 |
+| Night 2 | 3.343 → 3.132 | 5.92 → 5.56 |
+| Day 1 | 5.003 → 4.774 | 7.56 → 7.11 |
+| Day 2 | 5.932 → 5.863 | 10.99 → 10.51 |
+
+The matched views differed in 55 night and 105 day channels out of
+38,957,960 per view. None differed by more than 20 levels. The comparison
+rejects more than 0.01% changed channels or any difference above 20.
