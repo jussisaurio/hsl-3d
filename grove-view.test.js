@@ -1,3 +1,4 @@
+import { branchView } from "./branch-view.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { groveView } from "./grove-view.js";
@@ -101,3 +102,35 @@ console.log(
   reduced,
   "reduced views",
 );
+
+// Retain the actual rejected set across pans, turns, FOV changes and
+// secondary passes. A centre can enter the shader's range after a move.
+{
+  const branches = branchView(294);
+  const camera = new T.PerspectiveCamera(45, 1.65, 0.1, 2000);
+  const sphere = new T.Sphere(new T.Vector3(), 32);
+  const frustum = new T.Frustum(), clip = new T.Matrix4();
+  const rejected = new Uint8Array(4096);
+  let refreshes = 0, skipped = 0;
+  for (let frame = 0; frame < 360; frame++) {
+    camera.position.set(12000 + frame * 0.57, 8, -7800 + Math.sin(frame / 30) * 55);
+    camera.rotation.set(Math.sin(frame / 75) * 0.6, frame * 0.009, 0);
+    camera.aspect = frame % 120 < 60 ? 1.65 : 0.46;
+    camera.zoom = 1.2 + 0.5 * Math.cos(frame / 28);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const filter = frame % 73 !== 0;
+    const refresh = branches.refresh(camera, filter);
+    if (refresh) refreshes++;
+    for (let i = 0; i < rejected.length; i++) {
+      const v = sphere.center.set(11780 + (i % 64) * 11, i % 21, -8150 + (i >> 6) * 11);
+      if (refresh) rejected[i] = +branches.outside(v.x, v.y, v.z);
+      if (!rejected[i] || v.distanceTo(camera.position) > 294) continue;
+      assert(filter && !frustum.intersectsSphere(sphere));
+      skipped++;
+    }
+  }
+  assert(refreshes < 180 && skipped > 100000);
+  console.log({ refreshes, skipped });
+}

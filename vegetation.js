@@ -1,3 +1,4 @@
+import { branchView } from "./branch-view.js";
 import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
@@ -591,8 +592,10 @@ function branchBatch(near, source, origin) {
     new Float32Array(source.count * 3), 3,
   ).setUsage(T.DynamicDrawUsage);
   let version = -1, revision = -1;
-  return (eye) => {
-    if (revision !== near.instanceMatrix.version || eye.distanceToSquared(previous) >= guard * guard) {
+  const view = branchView(branchRange + 1);
+  return (camera, filter) => {
+    const eye = camera.position;
+    if (view.refresh(camera, filter) || revision !== near.instanceMatrix.version || eye.distanceToSquared(previous) >= guard * guard) {
       previous.copy(eye);
       const m = source.instanceMatrix;
       const x = eye.x - origin.x, z = eye.z - origin.z;
@@ -602,6 +605,7 @@ function branchBatch(near, source, origin) {
         const d2 = (m.array[k + 12] - x) ** 2 +
           (m.array[k + 13] - eye.y) ** 2 + (m.array[k + 14] - z) ** 2;
         if (d2 > (branchRange + guard + 1) ** 2) continue;
+        if (view.outside(m.array[k + 12] + origin.x, m.array[k + 13], m.array[k + 14] + origin.z)) continue;
         indices[near.count] = i;
         near.instanceMatrix.copyAt(near.count++, m, i);
       }
@@ -723,7 +727,7 @@ export function vegetation(
     if (!planted.visible && far.visible && camera === primary) canopyView.update(camera);
     if (planted.visible) {
       close.draw(camera);
-      branches(camera.position);
+      branches(camera, primary === camera);
       roots.visible = distance < 245;
     }
   };

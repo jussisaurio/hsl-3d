@@ -993,3 +993,25 @@ the station pan. Across eight alternating windows, the average CPU p95
 was 4.65 ms with full tiles and 4.40 ms filtered. Mean CPU time went from
 2.778 to 2.827 ms and mean GPU time from 2.944 to 3.170 ms. This view
 did not show the consistent GPU benefit measured on Tram 3.
+
+## Nearby branch submissions
+
+The primary camera excludes branches outside a padded frustum, preserving
+the order of the remaining trees. The cache expires at 40 m of travel or
+when a plane could admit a previously hidden crown. For a centre within
+294 m of the new eye, its distance to the saved eye is at most 334 m.
+The change in signed distance at the saved eye plus 334 times the length
+of the normal change bounds the increase at that centre. Secondary views
+use the original distance test.
+
+`node grove-view.test.js` covers 360 poses with 75 refits and checks
+587,635 in-range omissions against 32 m spheres. Run
+`VIEWS=street,cab,night,rail,overview node perf-lab.js --branch-pair --short`.
+All 25 frames matched exactly. Five-frame triangle savings were 76,424,
+34,030, 114,308, 109,798 and zero respectively.
+
+In `node ride-profile.js --train --branch-pair` the three paired Tram 3
+GPU means fell from 4.819, 3.673 and 5.250 ms to 4.761, 3.629 and
+5.076 ms. Train I was mixed, averaging 4.653 → 4.753 ms. Alternating
+forces extra instance uploads at each switch. The reliable gain is in
+submitted geometry. End-to-end timing still requires the release suite.

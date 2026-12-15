@@ -16,7 +16,8 @@ const crownPair = process.argv.includes("--crown-pair");
 const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
 const walkerPair = process.argv.includes("--walker-pair");
-const grovePair = process.argv.includes("--grove-pair");
+const branchPair = process.argv.includes("--branch-pair");
+const grovePair = branchPair || process.argv.includes("--grove-pair");
 const surfacePair = grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
@@ -76,6 +77,8 @@ const plugin = {
         middleWalker.onBeforeRender = () =>
           g.setIndex(window.cut === "singleDraws" ? closeWalker.geometry.index : reduced);
         batches.push(middleWalker);`);
+    if (branchPair && id.endsWith("/vegetation.js"))
+      return src.replace("primary === camera", 'primary === camera && window.cut!=="singleDraws"');
     if (grovePair && id.endsWith("/vegetation.js"))
       return src.replace("camera === primary", 'camera === primary && window.cut!=="singleDraws"');
     if (surfacePair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {

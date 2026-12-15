@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 const scene = process.argv.includes("--scene-cost");
 const trees = process.argv.includes("--tree-cost");
 const world = trees || process.argv.includes("--world-cost");
-const grove = process.argv.includes("--grove-pair");
+const branch = process.argv.includes("--branch-pair");
+const grove = branch || process.argv.includes("--grove-pair");
 const variants = grove
   ? ["whole", "culled"]
   : trees
@@ -16,6 +17,10 @@ const variants = grove
         ? ["full", "cab first", "no cabin glass", "cab only"]
         : ["full", "no contact", "no bloom blur", "copy only"];
 export function opticsLab(src, id) {
+  if (branch && id.endsWith("/vegetation.js")) {
+    assert(src.includes("primary === camera"));
+    return src.replace("primary === camera", "primary === camera && !!window.optic");
+  }
   if (grove && id.endsWith("/vegetation.js")) {
     assert(src.includes("camera === primary"));
     return src.replace(

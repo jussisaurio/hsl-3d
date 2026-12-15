@@ -38,17 +38,26 @@ for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
   assert.equal(roots.instanceMatrix, far.instanceMatrix);
   before += n * (near.geometry.attributes.position.count + far.geometry.attributes.position.count);
   after += near.count * near.geometry.attributes.position.count + n * far.geometry.attributes.position.count;
-  let k = 0;
-  for (let i = 0; i < n; i++) {
-    center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
-    if (k < near.count && near.instanceMatrix.array[k * 16 + 12] === center.x - lod.position.x &&
-        near.instanceMatrix.array[k * 16 + 14] === center.z - lod.position.z) {
-      assert.equal(near.instanceColor.getX(k++), far.instanceColor.getX(i));
-    } else {
-      assert(center.distanceTo(camera.position) > 293, "Missing a tree in the blend zone");
+  const view = new T.Frustum().setFromProjectionMatrix(
+    new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const crown = new T.Sphere(center, 32);
+  // The secondary pass retains every tree in range, even behind the eye.
+  for (const secondary of [false, true]) {
+    if (secondary) lod.update(camera.clone());
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
+      if (k < near.count && near.instanceMatrix.array[k * 16 + 12] === center.x - lod.position.x &&
+          near.instanceMatrix.array[k * 16 + 14] === center.z - lod.position.z) {
+        assert.equal(near.instanceColor.getX(k++), far.instanceColor.getX(i));
+      } else {
+        assert(center.distanceTo(camera.position) > 293 ||
+          (!secondary && !view.intersectsSphere(crown)), "Missing a tree in the blend zone");
+      }
     }
+    assert.equal(k, near.count);
   }
-  assert.equal(k, near.count);
+  lod.update(camera);
 }
 assert(after < before / 2);
 // Fine foliage can promote a tree while the camera remains inside the
