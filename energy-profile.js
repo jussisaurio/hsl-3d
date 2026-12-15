@@ -12,7 +12,9 @@ import { batteryWatts, gpuLoad } from "./energy-sample.js";
 const seconds = Number(process.env.PROFILE_SECONDS || 300);
 assert(seconds >= 12 && seconds <= 7000);
 const portrait = process.argv.includes("--portrait");
-const path = process.env.HSL_GPU_TRACE_DIR || await mkdtemp(join(tmpdir(), "hsl-energy-"));
+const path =
+  process.env.HSL_GPU_TRACE_DIR ||
+  (await mkdtemp(join(tmpdir(), "hsl-energy-")));
 console.log("Recording in", path);
 const samples = [];
 const query = promisify(execFile);
@@ -58,7 +60,13 @@ try {
       task.finally(() => pending.delete(task));
     });
   }
-  site = await preview({ preview: { port: 4292, host: "127.0.0.1" } });
+  const packaged = process.argv.includes("--pages");
+  site = await preview({
+    ...(packaged
+      ? { configFile: false, base: "/hsl-3d/", build: { outDir: "dist-pages" } }
+      : {}),
+    preview: { port: 4292, host: "127.0.0.1" },
+  });
   browser = portrait
     ? await webkit.launch()
     : await chromium.launch({ channel: "chrome" });
@@ -80,6 +88,10 @@ try {
     document.querySelector("#line")?.textContent.includes("67"),
   );
   await page.waitForTimeout(seconds * 1000);
+  assert(
+    await page.locator("#line").evaluate((el) => el.textContent.includes("67")),
+    "Bus ride ended early",
+  );
   const download = page.waitForEvent("download");
   await page.click("#frame-monitor");
   const file = await download;

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 
 const passes = process.argv.includes("--passes");
+const packaged = process.argv.includes("--pages");
+assert(!(passes && packaged), "--passes rebuilds the app and cannot inspect packaged files");
 const pair = process.argv.includes("--pair");
 const seconds = Number(process.env.PROFILE_SECONDS || (pair ? 1 : 54));
 const runs = Number(process.env.RUNS || (pair ? 8 : 1));
@@ -14,7 +16,7 @@ assert(
   seconds > 0 && seconds <= 54,
   "Keep startup within the 3600-frame monitor ring",
 );
-const outDir = passes ? await mkdtemp(join(tmpdir(), "ride-phases-")) : "dist";
+const outDir = passes ? await mkdtemp(join(tmpdir(), "ride-phases-")) : packaged ? "dist-pages" : "dist";
 if (passes)
   await build({
     logLevel: "error",
@@ -70,6 +72,7 @@ if (passes)
     ],
   });
 const server = await preview({
+  ...(packaged ? { configFile: false, base: "/hsl-3d/" } : {}),
   build: { outDir },
   preview: { host: "127.0.0.1", port: 4294 },
 });

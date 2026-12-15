@@ -2325,3 +2325,39 @@ Bus 69 median GPU p95 7.863 ms vs 6.269 and 9.188 ms, and Train I
 7.874 ms vs 7.362 and 7.935 ms. Both had exceeded the relative
 threshold in an earlier raw-data replay. No repeatable slowdown was
 observed in this packaged comparison.
+
+### Sustained Bus 67 replay on the Pages build
+
+After building dist-pages, run `sh gpu-profile.sh --sustained --pages`
+on Apple Silicon. Repeat separately with `--portrait` for desktop WebKit
+with an iPhone viewport. Run `node sustained-energy.js <trace-directory>`
+on each output. A browser energy CSV alone also works for the same
+five-minute daylight replay without host counters. Run
+`node sustained-energy.test.js` for coverage and pairing checks.
+
+Compare five-second windows after startup with windows two replay loops
+(176 seconds) later, matching width and target cadence within 1.5 seconds
+of the same replay phase. Timing is relative to the monitor start. Inspect
+whole-trace and minute totals too, since an interruption or resolution
+change can exclude a pair.
+
+On one Mac with build 4ed549f, each comparison covered 16 pairs of
+windows, about 80 seconds per pass. Thermal pressure stayed nominal.
+GPU watts include all host activity with about 95% sample coverage.
+
+| Browser | Late / total frames | Worst gap | Matched FPS | Host GPU W |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome, 1766 px | 6 / 18002 | 83.4 ms | 59.99 → 59.99 | 3.78 → 4.19 |
+| WebKit, 480 px | 19 / 17907 | 361 ms | 59.73 → 60.00 | 1.45 → 1.38 |
+
+WebKit had 18 late frames in minute one and none in the last two minutes.
+Its GPU timer was unavailable. Chrome's measured GPU time fell from 198
+to 170 ms/s even as host GPU watts rose. Neither run measures phone
+thermals or battery drain.
+
+Use `PROFILE_SECONDS=6 node ride-stalls.js --pages --gl` to investigate
+the opening separately. The 361 ms gap did not recur. The first 99 ms
+gap followed a 33 ms callback. The next 63 ms gap followed a 52 ms
+callback including 21 ms of street work and 23 ms rendering. Another
+27 ms interval included three 4 ms texture uploads. These probes add
+overhead and do not establish the cause of the original worst gap.
