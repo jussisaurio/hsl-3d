@@ -71,7 +71,9 @@ try {
   await page.waitForTimeout(300);
   const mark = () => page.evaluate(() => performance.now());
   const start = await mark();
+  await page.mouse.move(640, 400);
   await page.keyboard.down("w");
+  await page.mouse.wheel(48, 0);
   await page.waitForTimeout(450);
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await page.waitForTimeout(200);
@@ -98,10 +100,20 @@ try {
   const rows = (await readFile(await (await file).path(), "utf8"))
     .trim().split("\n").slice(1).map(line => line.split(",").map(Number));
   const at = time => rows.filter(row => row[0] <= time).at(-1);
+  if (await page.evaluate(() => /Mac/.test(navigator.platform))) {
+    assert(at(stop)[21] > at(start)[21], "Trackpad pans east while W is held");
+    assert.equal(at(stop)[17], at(start)[17], "Pan preserves zoom");
+  }
   assert(at(start)[22] > at(stop)[22], "W moves north");
   assert.equal(at(stop)[22], at(end)[22], "blur stops travel");
   await page.click("#help");
-  assert.match(await page.innerText("#source"), /WASD/);
+  assert.match(await page.innerText("#source"), /Hold .+ to move relative/);
+  await page.click("#help");
+  await page.evaluate(() => Object.defineProperty(navigator, "keyboard", {
+    value: { getLayoutMap: async () => new Map([["KeyW","z"],["KeyA","q"],["KeyS","s"],["KeyD","d"]]) }
+  }));
+  await page.click("#help");
+  await page.waitForSelector("#source:has-text('Hold ZQSD to move')");
   const phone = await browser.newPage({viewport:{width:390,height:844}, hasTouch:true, isMobile:true});
   await phone.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
   await phone.goto(server.resolvedUrls.local[0] + "?station=day&view=wing");

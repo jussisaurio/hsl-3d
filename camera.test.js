@@ -6,10 +6,13 @@ import {
   groundOffset,
   wheelInput,
   travelKeys,
+  travelHint,
   trackpadZoom,
   twoFingerMotion,
 } from "./camera.js";
 import { PerspectiveCamera, Vector3 } from "three";
+assert.equal(travelHint(new Map([["KeyW","z"],["KeyA","q"],["KeyS","s"],["KeyD","d"]])), "ZQSD");
+assert.equal(travelHint(new Map()), travelHint());
 const input = wheelInput(true);
 let timeStamp = 0;
 function wheel(dx, dy, keys = {}, dt = 16) {

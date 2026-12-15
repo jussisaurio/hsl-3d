@@ -303,11 +303,19 @@ export function trackpadZoom(apply) {
 }
 
 // Physical key positions keep the same hand shape on e.g. AZERTY.
+const travelCodes = ["KeyW", "KeyA", "KeyS", "KeyD"];
+export function travelHint(layout) {
+  const keys = travelCodes.map(code => layout?.get(code));
+  return keys.every(key => key?.length === 1 && key.trim())
+    ? keys.join("").toUpperCase()
+    : "WASD (ZQSD on AZERTY)";
+}
+
 export function travelKeys() {
   const keys = new Set();
   return {
     press(e) {
-      if (!["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) return false;
+      if (!travelCodes.includes(e.code)) return false;
       if (!e.repeat) keys.add(e.code);
       return true;
     },

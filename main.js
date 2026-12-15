@@ -41,6 +41,7 @@ import {
   groundOffset,
   trackpadZoom,
   travelKeys,
+  travelHint,
   wheelInput,
   twoFingerMotion,
 } from "./camera.js";
@@ -984,12 +985,19 @@ $("#help").onclick = () => {
     : (mac
         ? `Two-finger scroll to ${drag}. Pinch to zoom. Twist to rotate where supported. Option-scroll to turn or tilt. `
         : `Drag to ${drag}. Scroll or pinch to zoom. `) +
-      (chasing ? "" : "Hold WASD to move relative to the camera (ZQSD on AZERTY). Press L to switch between pan and look around. ") +
+      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Press L to switch between pan and look around. `) +
       "Arrows or Shift-drag turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
   popup(controls +
     (chasing ? "Use the compass to centre or Unlock to explore freely. " :
       "Select a line marker to follow a vehicle. ") +
     "Counts cover the mapped area. Cars and pedestrians are simulated.");
+  if (!touch && !chasing) {
+    // Update only this help text, even if the user has since opened another panel.
+    const hint = panel.firstChild;
+    navigator.keyboard?.getLayoutMap?.().then(layout => {
+      hint.data = hint.data.replace(travelHint(), () => travelHint(layout));
+    }).catch(() => {});
+  }
   const toggle = document.createElement("button");
   toggle.textContent = steering ? "Switch to pan" : "Look around";
   toggle.onclick = () => { steer(!steering); panel.hidden = true; };
