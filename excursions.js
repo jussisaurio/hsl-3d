@@ -111,6 +111,9 @@ export function excursions(api) {
   }
   function page(title, body, actions = {}, css = "") {
     clear();
+    panel(title, body, actions, css);
+  }
+  function panel(title, body, actions, css = "") {
     root.className = "glass " + css;
     root.innerHTML = `<div class="trip-top">${title ? button("back", icon(ArrowLeft), "trip-icon") : ""}<b>${title || "Side trips"}</b>${button("close", icon(X), "trip-icon")}</div><div class="trip-body">${body}</div>`;
     root
@@ -338,34 +341,15 @@ export function excursions(api) {
         : pick
           ? `<h3 id="countdown" role="timer">15.0 s</h3>`
           : '<h3>Who goes farther?</h3><div class="quip">Pick a service. We’ll measure how far each travels in the next 15 seconds. Stops count as standing still.</div>';
-      page(
+      // Only replace the card on a pick or result. The same SVG and pins
+      // must survive until the next round, including the result frame.
+      panel(
         "The 15-second derby",
         `<div class="trip-kicker">${feed(online)} positions · ${wins} / ${rounds} correct</div>${intro}${pair}
        ${done ? "<small>Tap a service to follow it.</small>" : ""}
        <div class="trip-actions">${button("fit", icon(Target) + " Centre", "secondary")}${!pick || done ? button("again", done ? "Play again" : "New pair", done ? "primary" : "secondary") : ""}</div>`,
         actions,
       );
-      quiet = true;
-      markers.innerHTML =
-        '<svg width="100%" height="100%" aria-hidden="true">' +
-        keys
-          .map(
-            (k) =>
-              '<polyline fill="none" stroke="' +
-              colours[k] +
-              '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
-          )
-          .join("") +
-        "</svg>";
-      const trails = markers.querySelectorAll("polyline");
-      for (const k of keys) {
-        const el = document.createElement("div");
-        el.className = "race-pin";
-        el.style.setProperty("--ink", colours[k]);
-        el.textContent = k.toUpperCase() + " · " + race[k].line;
-        markers.append(el);
-        dots[k] = el;
-      }
       let last = -Infinity;
       onFrame = (now) => {
         const state = api.state();
@@ -410,29 +394,33 @@ export function excursions(api) {
             );
           }
         }
-        let prev;
-        for (const [i, k] of keys.entries()) {
-          if (history[k].length) {
-            const coords = history[k]
-              .map(([x, z]) => api.project(x, z))
-              .filter((p) => p.visible)
-              .map((p) => Math.round(p.x) + "," + Math.round(p.y))
-              .join(" ");
-            if (trails[i].getAttribute("points") !== coords)
-              trails[i].setAttribute("points", coords);
-          }
-          const { x, z } = race[k],
-            p = api.project(x, z);
-          const bump =
-            prev && Math.abs(prev.x - p.x) < 82 && Math.abs(prev.y - p.y) < 48
-              ? 38
-              : 0;
-          dots[k].hidden = !p.visible;
-          dots[k].style.transform =
-            `translate(${p.x}px,${p.y - bump}px) translate(-50%,-100%)`;
-          prev = p;
-        }
+        projectRacers();
       };
+      projectRacers();
+    }
+    function projectRacers() {
+      let prev;
+      for (const [i, k] of keys.entries()) {
+        if (history[k].length) {
+          const coords = history[k]
+            .map(([x, z]) => api.project(x, z))
+            .filter((p) => p.visible)
+            .map((p) => Math.round(p.x) + "," + Math.round(p.y))
+            .join(" ");
+          if (trails[i].getAttribute("points") !== coords)
+            trails[i].setAttribute("points", coords);
+        }
+        const { x, z } = race[k],
+          p = api.project(x, z);
+        const bump =
+          prev && Math.abs(prev.x - p.x) < 82 && Math.abs(prev.y - p.y) < 48
+            ? 38
+            : 0;
+        dots[k].hidden = !p.visible;
+        dots[k].style.transform =
+          `translate(${p.x}px,${p.y - bump}px) translate(-50%,-100%)`;
+        prev = p;
+      }
     }
     function begin(k) {
       if (pick || race.result) return;
@@ -443,6 +431,28 @@ export function excursions(api) {
         race.comment = "The feed changed. Please pick a fresh pair.";
       } else if (startRace(race, state.vehicles, state.time)) fit();
       render();
+    }
+    clear();
+    quiet = true;
+    markers.innerHTML =
+      '<svg width="100%" height="100%" aria-hidden="true">' +
+      keys
+        .map(
+          (k) =>
+            '<polyline fill="none" stroke="' +
+            colours[k] +
+            '" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
+        )
+        .join("") +
+      "</svg>";
+    const trails = markers.querySelectorAll("polyline");
+    for (const k of keys) {
+      const el = document.createElement("div");
+      el.className = "race-pin";
+      el.style.setProperty("--ink", colours[k]);
+      el.textContent = k.toUpperCase() + " · " + race[k].line;
+      markers.append(el);
+      dots[k] = el;
     }
     fit();
     render();

@@ -87,6 +87,30 @@ try {
   await shot("home");
   console.log("Side trips opened");
   await go("derby");
+  await page.evaluate(() => {
+    window.racers = [
+      ...document.querySelectorAll("#rivals .race-pin, #rivals polyline"),
+    ];
+    window.badRaceFrames = [];
+    const panel = document.querySelector("#excursion");
+    const observer = new MutationObserver(() => {
+      if (!panel.querySelector(".racer")) return;
+      const nodes = [
+        ...document.querySelectorAll("#rivals .race-pin, #rivals polyline"),
+      ];
+      if (
+        nodes.length !== 4 ||
+        nodes.some(
+          (n, i) =>
+            n !== window.racers[i] ||
+            (n.classList.contains("race-pin") && !n.style.transform),
+        )
+      )
+        window.badRaceFrames.push(panel.innerText);
+    });
+    observer.observe(panel, { childList: true });
+    window.endRaceCheck = () => observer.disconnect();
+  });
   await go("a");
   await shot("race");
   await page.waitForSelector("#countdown", {
@@ -94,7 +118,15 @@ try {
     timeout: 20000,
   });
   console.log(await page.locator("#excursion").innerText());
+  assert.deepEqual(
+    await page.evaluate(() => {
+      window.endRaceCheck();
+      return window.badRaceFrames;
+    }),
+    [],
+  );
   await go("back");
+  assert.equal(await page.locator("#rivals > *").count(), 0);
   await go("quiz");
   for (let i = 0; i < 4; i++) {
     await check();
