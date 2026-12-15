@@ -110,6 +110,11 @@ const browser = await chromium.launch({
 });
 const gate = process.argv.includes("--gate");
 const inspect = process.argv.includes("--inspect");
+const targets = process.argv.includes("--targets");
+assert(
+  !targets || !(gate || inspect || passes || trace),
+  "Measure ride targets on a separate run",
+);
 const day = process.argv.includes("--day");
 const trace = process.argv.includes("--trace");
 try {
@@ -260,6 +265,39 @@ try {
       },
       { seed, inspect, gate, day },
     );
+    if (targets)
+      await page.addInitScript(() => {
+        const p = WebGL2RenderingContext.prototype;
+        const { beginQuery, endQuery, viewport } = p;
+        let active = false,
+          mask = 0;
+        window.rideTargets = [];
+        p.beginQuery = function (target, q) {
+          if (this.canvas.id === "city" && target === 0x88bf) {
+            active = true;
+            mask = 0;
+          }
+          return beginQuery.call(this, target, q);
+        };
+        p.viewport = function (x, y, w, h) {
+          if (active && this.canvas.id === "city") {
+            if (w === 640 && h === 384) mask |= 1;
+            if (w === 256 && h === 256) mask |= 2;
+            if (w === 2048 && h === 2048) mask |= 4;
+          }
+          return viewport.call(this, x, y, w, h);
+        };
+        p.endQuery = function (target) {
+          if (this.canvas.id === "city" && target === 0x88bf && active) {
+            window.rideTargets.push([
+              document.timeline.currentTime.toFixed(2),
+              mask,
+            ]);
+            active = false;
+          }
+          return endQuery.call(this, target);
+        };
+      });
     await page.goto(site.resolvedUrls.local[0] + "?perf");
     await page.waitForSelector("#frame-monitor");
     await page.waitForTimeout(3300);
@@ -392,6 +430,28 @@ try {
           "Ride timing [frame, clock-key, gap, delay, cpu, gpu]",
           JSON.stringify(timings),
         );
+      }
+      if (targets) {
+        const groups = new Map(),
+          samples = new Map(await page.evaluate(() => window.rideTargets));
+        for (const row of active) {
+          if (!(row[11] > 0)) continue;
+          const key = samples.get(row[0].toFixed(2));
+          assert.notEqual(key, undefined);
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(row[11]);
+        }
+        for (const [key, values] of groups) {
+          values.sort((a, b) => a - b);
+          console.log(
+            "Ride targets",
+            names[i],
+            key,
+            values.length,
+            values[Math.floor(values.length * 0.5)],
+            values[Math.floor(values.length * 0.95)],
+          );
+        }
       }
       const p95 = (j) =>
         active
