@@ -2167,3 +2167,32 @@ level. Five rendered views passed the coverage, image error and
 subpixel motion checks in both orders. These measurements cover page
 generation in the WebGPU experiment only. They exclude upload and
 pipeline creation and do not predict frame rate in public WebGL.
+
+### Mixed-width WebGPU survey indices
+
+The 39 base sheets contain 481,127 triangles. Four need 32-bit indices.
+The other 35 now keep their original 16-bit indices in GPU memory.
+Wide clusters occupy the beginning of the shared allocation. Render
+bundles still issue commands in manifest order. The compute pass uses
+one cluster boundary and reserves temporary space in 16-bit units.
+Partial final words are padded outside the draw range. The scratch
+fraction remains 25% of source storage rounded up to a whole narrow
+cluster. The separate reservation counter gained four bytes for the
+boundary.
+
+| Allocation | All 32-bit bytes | Mixed bytes |
+| --- | ---: | ---: |
+| Cluster-aligned indices | 5,780,352 | 3,802,176 |
+| Compaction scratch | 1,445,376 | 950,592 |
+| Combined | 7,225,728 | 4,752,768 |
+
+Run the checks in `npm run test:survey-gpu`. Chrome on Apple Metal 3
+read back all source indices against CPU originals and forced fragmented
+draws with odd final triangles in both formats. The moving reorder and
+restore sequence and ten detail transitions also passed.
+`npm run profile:survey-rides` matched all 540 captured views with
+nonempty direct draws. Mean GPU milliseconds with visibility reuse
+were 0.116, 0.125 and 0.114 for bus, tram and train. CPU selection
+took 0.101, 0.099 and 0.085 respectively. The 34.2% saving applies to
+index and scratch storage in the experiment. No frame rate improvement
+or change to public WebGL is implied.

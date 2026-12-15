@@ -16,7 +16,8 @@ struct Draw { count:u32, instances:u32, first:u32, base:i32, instance:u32 }
 @group(0) @binding(2) var<storage,read> ranges:array<vec2u>;
 @group(0) @binding(3) var<storage,read_write> draws:array<Draw>;
 @group(0) @binding(4) var<storage,read_write> elements:array<vec4u>;
-@group(0) @binding(5) var<storage,read_write> cursor:atomic<u32>;
+struct Arena { cursor:atomic<u32>, wide:u32 }
+@group(0) @binding(5) var<storage,read_write> arena:Arena;
 var<workgroup> output:u32;
 var<workgroup> mask:array<atomic<u32>,4>;
 fn inside(b:Box)->bool {
@@ -59,17 +60,22 @@ fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32
   // Reserve only fragmented spans. Workgroups can allocate in any order
   // because the indirect commands still execute in source order. On
   // overflow keep the conservative source interval without losing a face.
-  let original=arrayLength(&boxes)*stride;
+  // Reserve scratch in 16-bit units. The first wide clusters occupy
+  // twice as many units. Draw offsets are in the bound index format.
+  let wide=arena.wide;
+  let scale=select(1u,2u,range.x<wide);
+  let first=range.x+select(wide,0u,scale==2u);
+  let original=(arrayLength(&boxes)+wide)*stride;
   if(lane==0u){
     let tail=hi*stride-min(hi*stride,limit);
     let extent=hi-min(lo,hi);
-    var offset=(range.x+min(lo,hi))*stride;
+    var offset=(first+min(lo,hi))*stride;
     var count=extent;
     if(total<extent){
-      let candidate=original+atomicAdd(&cursor,total*stride);
-      if(candidate+total*stride<=arrayLength(&elements)*4u){
-        output=candidate;
-        offset=candidate;
+      let candidate=original+atomicAdd(&arena.cursor,total*stride*scale);
+      if(candidate+total*stride*scale<=arrayLength(&elements)*8u){
+        output=candidate/scale;
+        offset=output;
         count=total;
       }
     }
@@ -83,8 +89,9 @@ fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32
   let dst=output;
   let prior=select(vec4u(0),counts,vec4u(0,1,2,3)<vec4u(word));
   let rank=dot(prior,vec4u(1))+countOneBits(bits[word]&(bit-1u));
-  for(var i=0u;i<stride/4u;i++){
-    elements[(dst+rank*stride)/4u+i]=elements[cluster*(stride/4u)+i];
+  let vectors=stride*scale/8u;
+  for(var i=0u;i<vectors;i++){
+    elements[dst*scale/8u+rank*vectors+i]=elements[(first+lane)*vectors+i];
   }
 }`;
 
@@ -152,7 +159,7 @@ export async function surveyGPU(device) {
     // batches can then share one visibility pipeline and one pass boundary.
     dispatch(encoder, batches, descriptor, compact = true) {
       revision++;
-      for (const batch of batches) encoder.clearBuffer(batch.cursor);
+      for (const batch of batches) encoder.clearBuffer(batch.cursor, 0, 4);
       const pass = encoder.beginComputePass(descriptor);
       pass.setPipeline(pipeline);
       for (const batch of batches) batch.cull(pass, compact);
@@ -161,17 +168,42 @@ export async function surveyGPU(device) {
     // One dispatch covers all resident sheets. Only a change to the set of
     // sheets requires a new batch. A material reorder refits a single page.
     batch(parts, scratchFraction = 0.25, extraGroups = 0) {
+      // Physically place wide sheets first without changing draw order.
+      // One boundary suffices for all clusters and replacement ranges.
+      const wide = parts.reduce(
+        (sum, { indices }) =>
+          sum +
+          (indices instanceof Uint32Array
+            ? Math.ceil(indices.length / indicesPerCluster)
+            : 0),
+        0,
+      );
+      let narrowBox = wide,
+        wideBox = 0;
       let boxCount = 0,
         groups = 0;
       const spans = parts.map(({ indices, boxes }) => {
         const length = indices.length;
         if (
+          !(indices instanceof Uint16Array || indices instanceof Uint32Array) ||
+          !(boxes instanceof Float32Array) ||
           !length ||
           length % 3 ||
           boxes.length !== 6 * Math.ceil(length / indicesPerCluster)
         )
           throw Error("Invalid survey page");
-        const span = { box: boxCount, length };
+        const narrow = indices instanceof Uint16Array;
+        const box = narrow ? narrowBox : wideBox;
+        const first = (box + (narrow ? wide : 0)) * indicesPerCluster;
+        const span = {
+          box,
+          length,
+          first,
+          bytes: narrow ? 2 : 4,
+          format: narrow ? "uint16" : "uint32",
+        };
+        if (narrow) narrowBox += boxes.length / 6;
+        else wideBox += boxes.length / 6;
         groups += Math.ceil(length / chunk);
         boxCount += boxes.length / 6;
         return span;
@@ -183,9 +215,9 @@ export async function surveyGPU(device) {
         throw Error("Invalid survey batch");
       if (!(scratchFraction >= 0 && scratchFraction <= 1))
         throw Error("Invalid scratch budget");
-      const sourceBytes = boxCount * indicesPerCluster * 4;
+      const sourceBytes = (boxCount + wide) * indicesPerCluster * 2;
       const scratchBytes =
-        Math.ceil(boxCount * scratchFraction) * indicesPerCluster * 4;
+        Math.ceil((boxCount + wide) * scratchFraction) * indicesPerCluster * 2;
       if (
         sourceBytes + scratchBytes >
         device.limits.maxStorageBufferBindingSize
@@ -198,7 +230,8 @@ export async function surveyGPU(device) {
       const bounds = storage(boxCount * 24, B.COPY_DST);
       const ranges = storage(capacity * 8, B.COPY_DST);
       const indirect = storage(capacity * 20, B.INDIRECT | B.COPY_SRC);
-      const cursor = storage(4, B.COPY_DST);
+      const cursor = storage(8, B.COPY_DST);
+      device.queue.writeBuffer(cursor, 4, new Uint32Array([wide]));
       const source = device.createBuffer({
         size: sourceBytes + scratchBytes,
         usage: B.INDEX | B.COPY_DST | B.COPY_SRC | B.STORAGE,
@@ -242,8 +275,9 @@ export async function surveyGPU(device) {
         return reencode;
       }
       function refit(page, { boxes, indices }) {
-        const { box, length } = spans[page];
+        const { box, length, first, bytes } = spans[page];
         if (
+          !(indices instanceof (bytes === 2 ? Uint16Array : Uint32Array)) ||
           indices.length !== length ||
           !(boxes instanceof Float32Array) ||
           boxes.length !== 6 * Math.ceil(length / indicesPerCluster)
@@ -257,11 +291,18 @@ export async function surveyGPU(device) {
           }
         }
         device.queue.writeBuffer(bounds, box * 24, boxes);
-        device.queue.writeBuffer(
-          source,
-          box * indicesPerCluster * 4,
-          indices instanceof Uint32Array ? indices : new Uint32Array(indices),
-        );
+        // WebGPU writes whole words. Use the existing cluster padding for
+        // an odd final triangle, without copying the rest of the sheet.
+        const offset = first * bytes;
+        if (indices.byteLength % 4) {
+          if (length > 1)
+            device.queue.writeBuffer(source, offset, indices, 0, length - 1);
+          device.queue.writeBuffer(
+            source,
+            offset + (length - 1) * 2,
+            new Uint16Array([indices[length - 1], 0]),
+          );
+        } else device.queue.writeBuffer(source, offset, indices);
       }
       for (const [i, part] of parts.entries()) refit(i, part);
       replace();

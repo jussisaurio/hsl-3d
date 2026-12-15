@@ -233,12 +233,16 @@ export async function check(rides, filter = false) {
   let useMips = false;
   function encode(pass, mode) {
     pass.setPipeline(pipeline);
-    pass.setIndexBuffer(gpu.source, "uint32");
+    let bound;
     for (const [
       i,
       { bind, positions, normals, mesh, part },
     ] of pages.entries()) {
-      const first = gpu.spans[i].box * stride;
+      const { first, format } = gpu.spans[i];
+      if (bound !== format) {
+        pass.setIndexBuffer(gpu.source, format);
+        bound = format;
+      }
       pass.setBindGroup(0, useMips ? pages[i].filteredBind : bind);
       pass.setVertexBuffer(0, positions);
       pass.setVertexBuffer(1, normals);
@@ -291,6 +295,89 @@ export async function check(rides, filter = false) {
     pixels = read(w * h * 4);
   const commands = read(gpu.indirect.size);
   const scratch = read(gpu.scratchBytes);
+  // Direct and indirect renders share the same index buffer. Compare the
+  // actual GPU storage against the CPU originals before trusting either.
+  async function checkSource(batch, parts) {
+    const buffer = read(batch.sourceBytes);
+    const enc = device.createCommandEncoder();
+    enc.copyBufferToBuffer(batch.source, 0, buffer, 0, batch.sourceBytes);
+    device.queue.submit([enc.finish()]);
+    await buffer.mapAsync(GPUMapMode.READ);
+    const mapped = buffer.getMappedRange();
+    let expected = 0;
+    for (const [i, { indices }] of parts.entries()) {
+      const { first, format } = batch.spans[i];
+      const bytes = indices.BYTES_PER_ELEMENT;
+      if (format !== (bytes === 2 ? "uint16" : "uint32"))
+        throw Error("Unexpected index format");
+      const actual = new indices.constructor(
+        mapped,
+        first * bytes,
+        indices.length,
+      );
+      for (let j = 0; j < indices.length; j++)
+        if (actual[j] !== indices[j])
+          throw Error("Index mismatch " + i + "/" + j);
+      expected += Math.ceil(indices.length / stride) * stride * bytes;
+    }
+    buffer.unmap();
+    buffer.destroy();
+    if (expected !== batch.sourceBytes) throw Error("Incorrect packed size");
+  }
+  if (!rides) {
+    await checkSource(
+      gpu,
+      pages.map((p) => p.part),
+    );
+    // Force a hole between visible clusters in both formats. Use high
+    // bits in the wide sheet and odd final triangles in all three.
+    const parts = [Uint16Array, Uint32Array, Uint16Array].map((Type, page) => ({
+      indices: Type.from(
+        { length: stride * 2 + 3 },
+        (_, i) => page * 100000 + i,
+      ),
+      boxes: new Float32Array([
+        0, 0, 0, 1, 1, 1, -3, 0, 0, -2, 1, 1, 0, 0, 0, 1, 1, 1,
+      ]),
+    }));
+    const probe = engine.batch(parts, 1);
+    await checkSource(probe, parts);
+    engine.update({
+      planes: Array(6).fill(new T.Plane(new T.Vector3(1, 0, 0), 0)),
+    });
+    const result = read(probe.source.size + probe.indirect.size);
+    const enc = device.createCommandEncoder();
+    engine.dispatch(enc, [probe]);
+    enc.copyBufferToBuffer(probe.source, 0, result, 0, probe.source.size);
+    enc.copyBufferToBuffer(
+      probe.indirect,
+      0,
+      result,
+      probe.source.size,
+      probe.indirect.size,
+    );
+    device.queue.submit([enc.finish()]);
+    await result.mapAsync(GPUMapMode.READ);
+    const mapped = result.getMappedRange();
+    const draws = new Uint32Array(mapped, probe.source.size);
+    for (const [i, { indices }] of parts.entries()) {
+      const offset = draws[i * 5 + 2] * indices.BYTES_PER_ELEMENT;
+      if (draws[i * 5] !== stride + 3 || offset < probe.sourceBytes)
+        throw Error("Expected compacted draw");
+      const actual = new indices.constructor(mapped, offset, stride + 3);
+      for (let j = 0; j < actual.length; j++)
+        if (actual[j] !== indices[j < stride ? j : j + stride])
+          throw Error("Incorrect mixed-width scratch copy");
+    }
+    result.unmap();
+    result.destroy();
+    probe.destroy();
+    console.log(
+      "Verified mixed index uploads and compaction",
+      gpu.sourceBytes,
+      gpu.scratchBytes,
+    );
+  }
   console.log("Scratch bytes", scratch.size);
   const stamps = (i) => ({
     querySet,
@@ -369,14 +456,16 @@ export async function check(rides, filter = false) {
           commands.mapAsync(GPUMapMode.READ),
           scratch.mapAsync(GPUMapMode.READ),
         ]);
-        const output = new Uint32Array(scratch.getMappedRange());
+        const mapped = scratch.getMappedRange();
         const ids = new Uint32Array(commands.getMappedRange());
         triangles = 0;
         // Check every cluster, including occluded triangles and the final
         // partial row that would not be caught by an image-only test.
         const box = new T.Box3();
         for (const [page, { part }] of pages.entries()) {
-          const offset = gpu.spans[page].box;
+          const { box: offset, first: startIndex, bytes } = gpu.spans[page];
+          const output =
+            bytes === 2 ? new Uint16Array(mapped) : new Uint32Array(mapped);
           const { first, end: stop } = gpu.plan.sheets[page];
           for (let index = first; index < stop; index++) {
             const j = index * 5,
@@ -390,15 +479,15 @@ export async function check(rides, filter = false) {
             }
             const begin = base + (packed >>> 16),
               end = base + (packed & 65535);
-            const compact = ids[j + 2] >= gpu.sourceBytes / 4;
-            const start = compact ? begin : ids[j + 2] - offset * stride;
+            const compact = ids[j + 2] >= gpu.sourceBytes / bytes;
+            const start = compact ? begin : ids[j + 2] - startIndex;
             if (
               n % 3 ||
               (n > 0 && start < begin) ||
               start + n > end ||
               (compact &&
                 (mode === "interval" ||
-                  ids[j + 2] + n > gpu.source.size / 4)) ||
+                  ids[j + 2] + n > gpu.source.size / bytes)) ||
               ids[j + 1] !== 1 ||
               ids[j + 3] ||
               ids[j + 4]
@@ -415,7 +504,7 @@ export async function check(rides, filter = false) {
               let present;
               if (compact) {
                 present = used + size <= n;
-                const src = ids[j + 2] - gpu.sourceBytes / 4 + used;
+                const src = ids[j + 2] - gpu.sourceBytes / bytes + used;
                 for (let l = 0; present && l < size; l++)
                   present = output[src + l] === part.indices[left + l];
                 if (present) used += size;
@@ -510,9 +599,8 @@ export async function check(rides, filter = false) {
     changedViews = 0,
     rebuilds = 0;
   if (filter) {
-    const { compareMips, checkMips, uploadCost } = await import(
-      "./survey-mip-lab.js"
-    );
+    const { compareMips, checkMips, uploadCost } =
+      await import("./survey-mip-lab.js");
     await checkMips(device, buildMips);
     await uploadCost(device, [await surveyMips(device, false), buildMips]);
     const compare = (detail) =>
@@ -619,7 +707,7 @@ export async function check(rides, filter = false) {
   // and restoration. Refit in the new order, leaving vertex data untouched.
   const part = pages[0].part;
   const original = part.indices;
-  const split = new Uint32Array(original.length);
+  const split = new original.constructor(original.length);
   for (let i = 0, k = 0; i < 2; i++)
     for (let j = 3 * i; j < original.length; j += 6, k += 3)
       split.set(original.subarray(j, j + 3), k);
@@ -692,7 +780,7 @@ export async function check(rides, filter = false) {
           depthStencilFormat: depthFormat,
         });
         enc.setPipeline(pipeline);
-        enc.setIndexBuffer(batch.source, "uint32");
+        enc.setIndexBuffer(batch.source, batch.spans[0].format);
         enc.setBindGroup(0, useMips ? mesh.filteredBind : mesh.bind);
         enc.setVertexBuffer(0, mesh.positions);
         enc.setVertexBuffer(1, mesh.normals);
