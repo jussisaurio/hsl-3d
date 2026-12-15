@@ -27,13 +27,22 @@ try {
   await page.addInitScript(
     ([flat, full]) => {
       window.__HSL_REPLAY__ = true;
-      window.patches = { flat: 0, full: 0 };
+      window.patches = { flat: 0, full: 0, tiles:0, indices:0, uv:0 };
       const upload = WebGL2RenderingContext.prototype.bufferData;
       WebGL2RenderingContext.prototype.bufferData = function (
         target,
         array,
         ...args
       ) {
+        if (target===this.ELEMENT_ARRAY_BUFFER && array instanceof Uint16Array &&
+            array.length===76*76*6 && array[0]===0 && array[1]===77 && array[2]===1)
+          patches.indices++;
+        if (target===this.ARRAY_BUFFER && array instanceof Float32Array) {
+          if(array.length===77*77*2 && array[0]===0 && array[1]===1 && array.at(-2)===1 && array.at(-1)===0)
+            patches.uv++;
+          if(array.length===77*77*3 && array[0]===0 && array[2]===0 && array.at(-3)===1216 && array.at(-1)===1216)
+            patches.tiles++;
+        }
         if (
           target === this.ARRAY_BUFFER &&
           array instanceof Float32Array &&
@@ -89,6 +98,9 @@ try {
   await page.waitForFunction(() => patches.full > 0);
   await page.click("#home");
   await page.waitForTimeout(500);
+  await page.waitForFunction(()=>patches.tiles>=2);
+  assert.equal(await page.evaluate(()=>patches.indices),1);
+  assert.equal(await page.evaluate(()=>patches.uv),1);
   console.log(
     "Regional position buffers uploaded",
     await page.evaluate(() => patches),

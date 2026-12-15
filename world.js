@@ -3,7 +3,8 @@ import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { flatRegion, flatSteps, mapRegion } from "./opening-region.js";
 import { stageDraw } from "./stage-draw.js";
 import { terrainMesh } from "./terrain-mesh.js";
-import { clipRelief, clipGround } from "./relief-view.js";
+import { clipRelief } from "./relief-view.js";
+import { localTerrain, clipTerrain } from "./terrain-blocks.js";
 import {terrainLayer} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
@@ -38,7 +39,7 @@ import { concourse } from "./concourse.js";
 import { prepareStationPart, stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, regionSteps, regionGrid, terrainReady, terrainPending } from "./terrain.js";
-import { sampleTile, subdivisions } from "./surface.js";
+import { sampleTile } from "./surface.js";
 import { daylight } from "./lighting.js";
 import {
   atmosphereGLSL,
@@ -480,7 +481,6 @@ function asphalt(entry, vertices, index, bounds, boxes) {
   entry.street = mesh;
 }
 
-let terrainTemplate;
 // Enclose the rectangular terrain prism during the height write itself.
 function gridSphere(geometry, position, grid, span) {
   let min = Infinity, max = -Infinity;
@@ -496,8 +496,7 @@ function gridSphere(geometry, position, grid, span) {
   );
 }
 function relief(grid, normals) {
-  terrainTemplate ??= terrainMesh(size, subdivisions);
-  const geometry = terrainTemplate.clone();
+  const geometry = localTerrain();
   const position = geometry.getAttribute("position");
   gridSphere(geometry, position, grid, size);
   geometry.setAttribute("normal", new T.BufferAttribute(normals, 3));
@@ -743,7 +742,7 @@ function groundMesh(entry, data, tex) {
  }`,
     }),
   );
-  ground.onBeforeRender = clipGround(ground.geometry, entry.grid, subdivisions, size);
+  clipTerrain(ground, entry.grid);
   ground.position.set(x * size, 0, y * size);
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving, orthophotos and water. Road decals still follow at 1.

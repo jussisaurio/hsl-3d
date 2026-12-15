@@ -667,3 +667,11 @@ The deep trackpad replay on the reference Mac requested 8,503,680 orthophoto byt
 High-resolution storage including mipmaps is about 22.7 MiB on desktop or 5.7 MiB on compact devices, independent of how many tile boundaries intersect the window. A previous single 4096² texture required about 85.3 MiB. Both paths also use base imagery. This estimate excludes driver overhead and decoded bitmaps. Overlapping gutters and re-encoding add about 10 MB to the complete hosted dataset. A trip covering every page can download more than the old sheets.
 
 Four separate high samplers missed the desktop GPU gate. The shared array selects one layer per fragment. During a cold horizontal pan the first use of the West Terminal pavement shader coincided with a stall. Wait for the parallel compile before mounting that single-sheet tile, bounded at 24 animation frames. No timing threshold was raised. Run the uninstrumented trackpad gate to measure performance and use `--inspect` separately to identify synchronous program checks.
+
+## Local terrain submission
+
+The 76 × 76 cell grid keeps every original triangle and diagonal. Groups of 4 × 4 cells follow a Hilbert curve so the survey visibility code can skip contiguous offscreen blocks. The terrain and its reflected bank share both draw callbacks. Tile eviction detaches the shared index and UV attributes before disposing the tile's private vertex buffers.
+
+Run `node terrain-blocks.test.js` to compare 72 views against row clipping. At 1,370 m, 500 m and 40 m camera distances the original means were 89,756, 30,755 and 5,548 submitted terrain triangles. The new means were 69,521, 14,399 and 480 with 4.67, 3.04 and 1 additional draws respectively. The test checks each skipped triangle against the view frustum. These are geometry counts, not frame-rate ratios.
+
+After a Pages build, `node terrain-stream-check.js` counted nine local position uploads and a single upload each of the 69,312-byte index and 47,432-byte UV arrays on the touch route. This saves 933,952 bytes across nine tiles before accounting for new culling bounds on the CPU.
