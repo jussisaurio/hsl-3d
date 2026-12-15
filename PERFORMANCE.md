@@ -2690,3 +2690,33 @@ on one socket. A separate `node live-profile.js` Chrome run recorded
 and checked that forced replay received zero reports. The Vite worker
 measured 2,387 bytes, 1,242 gzip. Bundle measurements exclude network
 protocol overhead, cache hits and unrelated assets.
+
+### Compiled map layers and packaged gesture replay
+
+Pages compiles the five local map layers into ordered rings with signed
+coordinate deltas, per-layer style tables and building IDs. External
+OpenFreeMap tiles still use the standard vector reader. Each tile worker
+borrows one 23,716-byte terrain grid until the last reflection read.
+Run `node surface.test.js` and `node tile-package.test.js` for coordinate
+and mesh parity across the 56 local tiles. After a Pages build,
+`node tile-grid-check.js` checks transfer, failure and reuse in Chrome and
+WebKit. Use `node tile-compare.js /path/to/previous/dist-pages` with a
+baseline that supports transferred grids. It runs both compact workers
+with identical synthetic elevations in Chrome, alternating order by tile,
+and hashes the daytime ground pixels and top-level typed arrays.
+
+Compared with bcdd593, the 56 packages shrank from 2,791,633 to 2,433,643
+bytes and Central Station from 96,026 to 80,234 bytes. The worker grew by
+552 gzip bytes. Five local Chrome pairs gave median total times of 1,665
+and 1,593 ms for the 56 worker replies. Median per-tile times were
+24.8 and 24.7 ms. These timings include local requests and bitmap work
+and exclude the comparison readbacks. They do not measure display FPS.
+
+After `npm run build:pages`, use `node release-profile.js desktop --pages`
+or replace desktop with throttled. This compares the built app against
+the archived Pages deployment. For system-wide GPU energy and clock
+residency on Apple Silicon use `sh gpu-profile.sh --compare desktop --pages`.
+The packaged replay measures successful local GET bodies at the preview
+server so service worker replies cannot count twice. Remote responses use
+browser Content-Length when present. Headers and partial transfers are
+excluded. Standalone replay retains its original browser accounting.

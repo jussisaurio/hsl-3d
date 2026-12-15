@@ -6,7 +6,8 @@ import { regionalTimer } from "./regional-timer.js";
 import { measure, checkBudget, gestureGpu, limits } from "./perf-budget.js";
 import { chromium } from "playwright";
 import { gpuStages, stageNames } from "./gpu-stages.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
+import { mkdtemp, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, createServer, preview } from "vite";
@@ -32,6 +33,56 @@ if (stageTiming || costs.length) {
     logLevel: "error",
     plugins: [{ name: "gesture-gpu", enforce: "pre", transform: stageTiming ? gpuStages : opticsLab }],
   });
+}
+const packaged = flags.includes("--pages");
+const aliases = new Map(), assets = new Map();
+function recordTransfer(path, bytes) {
+  const name = aliases.get(path) ?? path;
+  const a = assets.get(name) || [0, 0];
+  a[0] += bytes;
+  a[1]++;
+  assets.set(name, a);
+}
+// A Pages fetch can emit browser response events for the network leg
+// and the worker reply, even for cached replies. Count local HTTP bodies
+// at the server, including speculative reads made only by the worker.
+const transferMeter = {
+  name: "pages-transfer-meter",
+  configurePreviewServer(server) {
+    server.middlewares.use((req, res, next) => {
+      // Vite strips the base path in its subsequent middleware. Observe
+      // the original URL and compressed body chunks, including responses
+      // with no Content-Length. Preserve Node's callback overloads.
+      const path = req.url.split("?")[0];
+      let bytes = 0;
+      for (const method of ["write", "end"]) {
+        const send = res[method];
+        res[method] = function (chunk, encoding) {
+          if (typeof chunk === "string")
+            bytes += Buffer.byteLength(chunk, typeof encoding === "string" ? encoding : undefined);
+          else if (chunk?.byteLength) bytes += chunk.byteLength;
+          return send.apply(this, arguments);
+        };
+      }
+      res.once("finish", () => {
+        if (req.method !== "GET" || res.statusCode !== 200) return;
+        recordTransfer(path, bytes);
+      });
+      next();
+    });
+  },
+};
+const artifactDir = packaged && previewDir === "dist" ? "dist-pages" : previewDir;
+if (packaged) {
+  assert(!profile && !outDir, "Pages needs an unmodified artifact");
+  // Resolve the hashed URLs outside Chrome so the same photo coverage
+  // and transfer checks apply to both the standalone and Pages builds.
+  const manifest = (await readdir(artifactDir + "/assets")).find(f => f.startsWith("data-"));
+  const text = readFileSync(join(artifactDir, "assets", manifest), "utf8");
+  const paths = JSON.parse(text.slice("export default ".length, -1));
+  const photos = JSON.parse(gunzipSync(readFileSync(join(artifactDir, paths["/ground.pack"]))));
+  for (const [name, path] of Object.entries({...paths, ...photos}))
+    aliases.set("/hsl-3d/" + path, name);
 }
 const server = profile
   ? await createServer({
@@ -73,7 +124,11 @@ const server = profile
         },
       ],
     })
-  : await preview({ build: { outDir: outDir ?? previewDir }, preview: { port: 4186 } });
+  : await preview({
+      ...(packaged ? { configFile: false, base: "/hsl-3d/", plugins: [transferMeter] } : {}),
+      build: { outDir: outDir ?? artifactDir },
+      preview: { port: 4186 },
+    });
 if (profile) await server.listen();
 const browser = await chromium.launch({ channel: "chrome" });
 try {
@@ -84,17 +139,13 @@ try {
   const context = page.context(),
     session = await context.newCDPSession(page),
     cdp = (key, p) => session.send(key, p);
-  const assets = new Map(),
-    errors = [];
+  const errors = [];
+  const previewOrigin = new URL(server.resolvedUrls.local[0]).origin;
   context.on("response", (r) => {
-    const url = new URL(r.url()),
-      path = url.pathname;
+    const url = new URL(r.url());
     if (!r.ok() || url.protocol === "data:") return;
-    const bytes = Number(r.headers()["content-length"] || 0);
-    let a = assets.get(path) || [0, 0];
-    a[0] += bytes;
-    a[1]++;
-    assets.set(path, a);
+    if (packaged && url.origin === previewOrigin) return;
+    recordTransfer(url.pathname, Number(r.headers()["content-length"] || 0));
   });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {

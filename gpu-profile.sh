@@ -13,7 +13,10 @@ if ! kill -0 "$meter" 2>/dev/null || ! grep -q '^fromMs,' "$dir/gpu.csv"; then
   exit 1
 fi
 if [ "${1:-}" = "--compare" ]; then
-  HSL_GPU_TRACE_DIR="$dir" node release-profile.js "${2:-desktop}" --compare --energy
+  profile=${2:-desktop}
+  shift
+  if [ "$#" -gt 0 ]; then shift; fi
+  HSL_GPU_TRACE_DIR="$dir" node release-profile.js "$profile" --compare --energy "$@"
 elif [ "${1:-}" = "--rides" ]; then
   shift
   HSL_GPU_TRACE_DIR="$dir" node ride-profile.js "$@"

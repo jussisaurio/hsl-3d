@@ -34,7 +34,7 @@ assert(Object.hasOwn(profiles, name));
 const [count, script, ...args] = profiles[name];
 const pages = process.argv.includes("--pages");
 if (pages) {
-  assert(script === "ride-profile.js", "Pages comparison requires a ride profile");
+  assert(script === "ride-profile.js" || script === "trackpad-profile.js", "Pages comparison requires a ride or trackpad profile");
   args.push("--pages");
 }
 
