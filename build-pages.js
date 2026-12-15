@@ -1,3 +1,4 @@
+import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
@@ -42,7 +43,9 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     bytes = packTile(tile[1], bytes);
     ext = ".pack";
   }
-  if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
+  const harbor = path === "/harbor.json";
+  if (harbor) bytes = packHarbor(bytes);
+  else if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
   const survey = /^\/city\/\d+-\d+-\d+\.bin$/.test(path);
   if (survey) {
     bytes = gzipSync(packSurvey(bytes), {level:9});
@@ -57,7 +60,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     }
   }
   const key = "data/" + hash(bytes) + ext;
-  if (survey || tile || vector) generated.set(key,bytes);
+  if (harbor || survey || tile || vector) generated.set(key,bytes);
   files[path] = key;
   if (!payloads.has(key)) {
     payloads.add(key);

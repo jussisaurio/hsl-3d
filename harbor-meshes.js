@@ -6,63 +6,106 @@ const length = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const up = (a, h) => [a[0], h, a[1]];
 
-
-class Batch {
-  constructor(ground) {
-    this.ground = ground;
-  }
-  index = [];
-  xyz = [];
-  st = [];
-  kind = [];
+// Count only topology. Repeated post segments have eight sides, and each
+// one uses unit UVs regardless of its world position or ground height.
+class Layout {
+  vertices = 0;
+  corners = 0;
+  unit = true;
+  ground() { return 0; }
   triangle(a, b, c, k, uv) {
-    const i = this.kind.length;
-    this.index.push(i, i + 1, i + 2);
-    this.xyz.push(...a, ...b, ...c);
-    this.st.push(...uv);
-    this.kind.push(k, k, k);
+    this.vertices += 3;
+    this.corners += 3;
+    if (this.unit) this.unit = uv.every(x => Object.is(x, 0) || x === 1);
   }
   quad(a, b, c, d, k, u = 0, v = 1, h = 1) {
-    const i = this.kind.length;
-    this.index.push(i, i + 1, i + 2, i + 2, i + 3, i);
-    this.xyz.push(...a, ...b, ...c, ...d);
-    this.st.push(u, 0, v, 0, v, h, u, h);
-    this.kind.push(k, k, k, k);
+    this.vertices += 4;
+    this.corners += 6;
+    if (!Object.is(u, 0) || v !== 1 || h !== 1) this.unit = false;
+  }
+  post(p, y, profile) {
+    for (let j = 1; j < profile.length; j++) {
+      const cap = profile[j][0] === 0;
+      this.vertices += cap ? 24 : 32;
+      this.corners += cap ? 24 : 48;
+    }
+  }
+}
+
+const directions = Array.from({ length: 9 }, (_, i) => {
+  const angle = (i * Math.PI) / 4;
+  return [Math.cos(angle), Math.sin(angle)];
+});
+const capUV = [0, 0, 1, 0, 0, 1];
+function radial(out, x, y, z, direction, row) {
+  out[0] = x + direction[0] * row[0];
+  out[1] = y + row[1];
+  out[2] = z + direction[1] * row[0];
+}
+
+class Batch {
+  vertex = 0;
+  corner = 0;
+  constructor(ground, [vertices, corners, unit]) {
+    this.ground = ground;
+    this.xyz = new Float32Array(vertices * 3);
+    this.uv = unit ? new Uint8Array(vertices * 2) : new Float32Array(vertices * 2);
+    this.finish = new Uint8Array(vertices);
+    this.index = vertices <= 65535 ? new Uint16Array(corners) : new Uint32Array(corners);
+  }
+  put(p, u, v, k) {
+    const i = this.vertex++;
+    this.xyz[3 * i] = p[0];
+    this.xyz[3 * i + 1] = p[1];
+    this.xyz[3 * i + 2] = p[2];
+    this.uv[2 * i] = u;
+    this.uv[2 * i + 1] = v;
+    this.finish[i] = k;
+  }
+  triangle(a, b, c, k, uv) {
+    const i = this.vertex;
+    this.index[this.corner++] = i;
+    this.index[this.corner++] = i + 1;
+    this.index[this.corner++] = i + 2;
+    this.put(a, uv[0], uv[1], k);
+    this.put(b, uv[2], uv[3], k);
+    this.put(c, uv[4], uv[5], k);
+  }
+  quad(a, b, c, d, k, u = 0, v = 1, h = 1) {
+    const i = this.vertex;
+    this.index[this.corner++] = i;
+    this.index[this.corner++] = i + 1;
+    this.index[this.corner++] = i + 2;
+    this.index[this.corner++] = i + 2;
+    this.index[this.corner++] = i + 3;
+    this.index[this.corner++] = i;
+    this.put(a, u, 0, k);
+    this.put(b, v, 0, k);
+    this.put(c, v, h, k);
+    this.put(d, u, h, k);
   }
   // A lathed profile merges the dark iron barrel and its contrasting lip.
   post([x, z], y, profile) {
+    const [a, b, c, d] = this.scratch ??= [[], [], [], []];
     for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4,
-        b = a + Math.PI / 4;
-      const pt = (t, [r, h]) => [
-        x + Math.cos(t) * r,
-        y + h,
-        z + Math.sin(t) * r,
-      ];
       for (let j = 1; j < profile.length; j++) {
-        const lo = profile[j - 1],
-          hi = profile[j];
-        if (hi[0] === 0)
-          this.triangle(
-            pt(a, lo),
-            pt(b, lo),
-            pt(a, hi),
-            hi[2],
-            [0, 0, 1, 0, 0, 1],
-          );
-        else this.quad(pt(a, lo), pt(b, lo), pt(b, hi), pt(a, hi), hi[2]);
+        const lo = profile[j - 1], hi = profile[j];
+        radial(a, x, y, z, directions[i], lo);
+        radial(b, x, y, z, directions[i + 1], lo);
+        radial(d, x, y, z, directions[i], hi);
+        if (hi[0] === 0) this.triangle(a, b, d, hi[2], capUV);
+        else {
+          radial(c, x, y, z, directions[i + 1], hi);
+          this.quad(a, b, c, d, hi[2]);
+        }
       }
     }
   }
   pack(detail) {
-    const xyz = new Float32Array(this.xyz);
-    return {
-      xyz, detail,
-      bounds: meshSphere(xyz, 3),
-      uv: new Float32Array(this.st),
-      finish: new Uint8Array(this.kind),
-      index: this.kind.length <= 65535 ? new Uint16Array(this.index) : new Uint32Array(this.index),
-    };
+    const { xyz, uv, finish, index } = this;
+    if (this.vertex !== finish.length || this.corner !== index.length)
+      throw Error("Harbour layout mismatch");
+    return { xyz, uv, finish, index, detail, bounds: meshSphere(xyz, 3) };
   }
 }
 
@@ -207,26 +250,28 @@ function lifering(batch, p) {
     [0.047, 1.63, 4],
     [0, 1.63, 4],
   ]);
-  const point = (i, j) => {
-    const a = (i * Math.PI) / 10,
-      b = (j * Math.PI) / 3,
-      r = 0.31 + 0.061 * Math.cos(b);
-    return [
-      p[0] + r * Math.cos(a),
-      y + 1.23 + r * Math.sin(a),
-      p[1] + 0.125 + 0.061 * Math.sin(b),
-    ];
-  };
+  // Every ring has the same cross-section. Translate each grid corner once.
+  const vertices = batch.ring ??= ringOffsets.map(() => [0, 0, 0]);
+  for (let i = 0; i < vertices.length; i++) {
+    const v = vertices[i], offset = ringOffsets[i];
+    v[0] = p[0] + offset[0];
+    v[1] = y + 1.23 + offset[1];
+    v[2] = p[1] + 0.125 + offset[2];
+  }
   for (let i = 0; i < 20; i++)
-    for (let j = 0; j < 6; j++)
-      batch.quad(
-        point(i, j),
-        point(i + 1, j),
-        point(i + 1, j + 1),
-        point(i, j + 1),
-        i % 5 === 0 ? 7 : 6,
-      );
+    for (let j = 0; j < 6; j++) {
+      const k = 7 * i + j;
+      batch.quad(vertices[k], vertices[k + 7], vertices[k + 8], vertices[k + 1],
+        i % 5 === 0 ? 7 : 6);
+    }
 }
+
+const ringOffsets = Array.from({ length: 21 * 7 }, (_, k) => {
+  const a = (Math.floor(k / 7) * Math.PI) / 10;
+  const b = ((k % 7) * Math.PI) / 3;
+  const r = 0.31 + 0.061 * Math.cos(b);
+  return [r * Math.cos(a), r * Math.sin(a), 0.061 * Math.sin(b)];
+});
 
 // Match the side rails of adjoining spans so bends do not leave open
 // corners or overlapping deck planks.
@@ -244,12 +289,10 @@ function rail(path, i, offset) {
   return [b[0] + (u[0] + v[0]) * m, b[1] + (u[1] + v[1]) * m];
 }
 
-export function* harborMeshes(data, heightAt) {
-  const ground = ([x, z]) => heightAt(x, z);
-  const cells = new Map();
+function* populate(data, heightAt, cells, create) {
   function cell([x, z]) {
     const key = Math.floor(x / 960) + ":" + Math.floor(z / 960);
-    if (!cells.has(key)) cells.set(key, [new Batch(ground), new Batch(ground)]);
+    if (!cells.has(key)) cells.set(key, [create(), create()]);
     return cells.get(key);
   }
   for (const s of spans) {
@@ -322,6 +365,28 @@ export function* harborMeshes(data, heightAt) {
     lifering(cell(p)[1], p);
     yield;
   }
+}
+
+// The cell order, topology and UV ranges depend on the OSM paths alone.
+// Pages embeds the counts in its hashed harbour asset. Local builds and
+// older assets can derive the same layout without a second request.
+export function* harborLayout(data) {
+  const layouts = [];
+  yield* populate(data, () => 0, new Map(), () => {
+    const layout = new Layout();
+    layouts.push(layout);
+    return layout;
+  });
+  return layouts.map(({vertices, corners, unit}) => [vertices, corners, +unit]);
+}
+
+export function* harborMeshes(data, heightAt) {
+  const layouts = data.layout ?? (yield* harborLayout(data));
+  const ground = ([x, z]) => heightAt(x, z);
+  const cells = new Map();
+  let next = 0;
+  yield* populate(data, heightAt, cells, () => new Batch(ground, layouts[next++]));
+  if (next !== layouts.length) throw Error("Unexpected harbour cells");
   for (const pair of cells.values())
     for (const [i, batch] of pair.entries()) {
       if (!batch.xyz.length) continue;

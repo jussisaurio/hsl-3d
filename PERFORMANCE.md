@@ -536,3 +536,21 @@ Moving harbour generation alone removed the sampled construction stacks but left
 Use `node mobile-profile.js --pan-30 --pan-trace`, adding `--tasks` for sampling or `--constrained` for 4 Mbps. The previous intermittency makes these single comparisons insufficient to attribute all latency changes to the bounds calculation. Headless WebKit reached the first draw at 170/81 ms cold/warm and mounted the worker-built harbour at 241/151 ms. These measurements do not establish device performance or 60 Hz readiness.
 
 The separate 10 Mbps `--pan-stream` stress probe moved on 203/204 frames. Its p95 oldest event to label interval was 61.9 ms. It still failed the 16.7 ms handler-to-label limit at 33.3 ms, close to the blank canvas measurement of 34.1 ms on this capped display. Desktop waterfront navigation rendered all three views in both lighting modes without reported shader or page errors.
+
+## Harbour worker peak storage
+
+The Pages build counts vertices, indices and UV ranges per harbour cell before hashing the JSON. The worker now writes directly into final typed arrays, reusing radial and ring coordinates. Local builds without counts use the same placement rules to derive them. Only sections whose UVs are exactly zero or one use byte coordinates. All other sections retain Float32 coordinates.
+
+Run `node --expose-gc harbor-profile.js --pages` after the Pages build. The probe samples Node heap plus ArrayBuffer storage at generator boundaries on the first construction and subtracts a collected baseline. The output remains live throughout construction. Timings use 15 separate runs after four warmups with GC before each timed section. Two fresh processes per version ran in original/candidate/candidate/original order against the same terrain.
+
+| Harbour geometry | b7ef621 | Preallocated Pages version |
+| --- | ---: | ---: |
+| Sampled peak growth, decimal MB | 51.89, 62.45 | 10.05, 7.78 |
+| Median build time, ms | 28.88, 30.19 | 9.96, 10.18 |
+| Transferred buffers, bytes | 6,613,020 | 5,283,852 |
+| Harbour JSON, bytes | 47,620 | 48,523 |
+| Counted opening JS, gzip bytes | 425,622 | 426,162 |
+
+These samples exclude worker startup, input decoding, terrain snapshot, rendering and driver memory. GC timing affects peaks and the probe can miss allocations between yields. A separate run reading the actual Pages file measured 9.44 MB and 10.11 ms. Local gzip of the two JSON files grew by 397 bytes.
+
+`node harbor.test.js --pages` verifies the packed asset, fallback, transfer and expanded Float32 digest, with limits of 49,000 source bytes and 5,300,000 geometry bytes. `node color-check.js --harbor` compared byte UVs with Float32 in the same frozen scene. The daytime quay and night market matched across 778,800 channels each. Hiding those details changed 512 and 204 channels. Both checks run in the mobile gate. A 10 Mbps drag at 4× CPU slowdown moved on 202/205 frames with 67.8 ms p95 event-to-label time on the capped 30 Hz host.

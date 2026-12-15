@@ -1,6 +1,7 @@
 import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+const harbor = process.argv.includes("--harbor");
 const landmarks = process.argv.includes("--landmarks");
 const signals = process.argv.includes("--signals");
 const station = signals || landmarks || process.argv.includes("--station");
@@ -24,7 +25,10 @@ try {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
   });
   await page.addInitScript(() => (window.__HSL_REPLAY__ = true));
-  for (const q of signals ? [
+  for (const q of harbor ? [
+    "harbor=day&view=quay",
+    "harbor=night&view=market",
+  ] : signals ? [
     "station=day&view=lights",
     "station=night&view=junction",
   ] : landmarks ? [
@@ -50,10 +54,13 @@ try {
       () => performance.getEntriesByName("hsl-skyline").length > 0,
     );
     await page.waitForTimeout(2250);
+    if (harbor) await page.waitForFunction(
+      () => performance.getEntriesByName("hsl-harbor")[0]?.detail === "worker",
+    );
     if (station) await page.waitForFunction(
       () => performance.getEntriesByName("hsl-station")[0]?.detail === 8,
     );
-    const result = await page.evaluate(async ({ station, landmarks, signals }) => {
+    const result = await page.evaluate(async ({ station, landmarks, signals, harbor }) => {
       const engine = document.querySelector('script[src*="/three-"]');
       const api = await import(engine.src);
       const r = Object.values(api).find((v) => v?.isWebGLRenderer);
@@ -117,19 +124,28 @@ try {
               throw Error("Reference shader did not expand material IDs");
             mat.needsUpdate = true;
           }
-          const space = station ? colorspace : "srgb";
+          const space = station || harbor ? colorspace : "srgb";
           snapshot(space);
           const a = snapshot(space);
           let draws = 0, visible = 0;
-          if (station) {
+          if (station || harbor) {
             const [id, label, table] = signals ? ["fixture"] : landmarks
               ? ["finishId", "finish", "landmarkFinishes"]
               : ["surfaceId", "pigment", "finishes"];
+            function matches(mesh) {
+              const attr = mesh.geometry?.attributes;
+              return harbor
+                ? mesh.parent?.isLOD && attr?.finish && attr.uv?.array instanceof Uint8Array
+                : attr?.[id];
+            }
             const parts = [];
             s.traverse(mesh => {
-              if (mesh.visible && mesh.geometry?.attributes[id]) {
-                parts.push(mesh);
-                mesh.visible = false;
+              if (mesh.visible && matches(mesh)) {
+                // Three updates each LOD child during the draw.
+                const target = harbor ? mesh.parent : mesh;
+                if (!target.visible) return;
+                parts.push(target);
+                target.visible = false;
               }
             });
             const without = snapshot(space);
@@ -139,9 +155,11 @@ try {
             // for the reference draw. The page is discarded after readback.
             s.traverse(mesh => {
               const g = mesh.geometry;
-              const ids = g?.attributes[id];
-              if (!ids) return;
-              if (signals) {
+              if (!matches(mesh)) return;
+              if (harbor) {
+                const uv = g.attributes.uv;
+                g.setAttribute("uv", new uv.constructor(Float32Array.from(uv.array), 2));
+              } else if (signals) {
                 if (g.index?.count !== 38436) throw Error("Missing indexed signal mesh");
                 mesh.geometry = g.toNonIndexed();
               } else {
@@ -175,9 +193,9 @@ try {
           });
         };
       });
-    }, { station, landmarks, signals });
+    }, { station, landmarks, signals, harbor });
     console.log(q, result);
-    if (station) assert(result.draws > 0 && result.visible > 0, "Missing station geometry");
+    if (station || harbor) assert(result.draws > 0 && result.visible > 0, "Missing visible test geometry");
     assert.equal(result.colorspace, "srgb-linear");
     assert(result.calls > 0 && result.total > 0);
     assert.equal(result.changed, 0);

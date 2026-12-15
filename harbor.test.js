@@ -1,3 +1,4 @@
+import { packHarbor, readPackedHarbor } from "./pack-harbor.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
@@ -12,6 +13,9 @@ const data = JSON.parse(await readFile("public/harbor.json"));
 const scene = new T.Scene();
 console.time("Harbor");
 const bytes = await readFile("public/harbor.json");
+const packed = packHarbor(bytes);
+assert(packed.byteLength < 49000);
+if (process.argv.includes("--pages")) assert.deepEqual(await readPackedHarbor(), packed);
 let parts;
 globalThis.self = {
   postMessage(message, transfer) {
@@ -20,7 +24,7 @@ globalThis.self = {
   },
 };
 await import("./harbor.worker.js");
-self.onmessage({ data: { bytes, heights: centreSnapshot() } });
+self.onmessage({ data: { bytes: packed, heights: centreSnapshot() } });
 delete globalThis.self;
 assert.equal(parts.length, 66);
 const hash = createHash("sha256");
@@ -31,10 +35,12 @@ for (const part of parts) {
   size += g.index.array.byteLength;
   for (const attr of Object.values(g.attributes)) size += attr.array.byteLength;
   const expanded = g.toNonIndexed();
-  for (const attr of Object.values(expanded.attributes)) hash.update(attr.array);
+  for (const [key, attr] of Object.entries(expanded.attributes)) {
+    hash.update(key === "uv" ? Float32Array.from(attr.array) : attr.array);
+  }
   hash.update(new Float64Array([...lod.position.toArray(), lod.levels[1].distance]));
 }
-assert(size <= 6650000);
+assert(size <= 5300000);
 console.log("Harbour bytes", size);
 assert.equal(hash.digest("hex"), "bcea8a90d1b199d37a6dc16c4f1e21bf922d4c57e0002f6066f8b5952c918628");
 // If module workers are unavailable the same mesh builder yields to frames.
