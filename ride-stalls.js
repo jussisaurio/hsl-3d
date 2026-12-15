@@ -60,7 +60,7 @@ if (passes)
             assert.equal(src.split(stage).length, 2, stage);
             src = src.replace(
               stage,
-              "if (window.phaseTimes.length < 22) window.phaseTimes.push([" +
+              "if (window.phaseTimes.length < 110) window.phaseTimes.push([" +
                 JSON.stringify(stage.slice(0, 23)) +
                 ",performance.now()]); " +
                 stage,
@@ -112,6 +112,17 @@ try {
       performance.setResourceTimingBufferSize(2000);
       const events = (window.slowCalls = []);
       if (!probe) return;
+      const ctx = CanvasRenderingContext2D.prototype;
+      for (const name of ["fillText", "getImageData", "fillRect"]) {
+        const fn = ctx[name];
+        ctx[name] = function () {
+          const start = performance.now();
+          const result = fn.apply(this, arguments);
+          const ms = performance.now() - start;
+          if (ms >= 2) events.push([start, ms, name, this.font, this.canvas.width]);
+          return result;
+        };
+      }
       let last = performance.now();
       setInterval(() => {
         const now = performance.now();

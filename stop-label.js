@@ -1,3 +1,4 @@
+import { paintPanel } from "./stop-led.js";
 export function paintLabel(ctx, [, , , flags, code, name, routes]) {
   ctx.fillStyle = "#faf9ed";
   ctx.fillRect(0, 0, 128, 64);
@@ -14,12 +15,10 @@ export function paintLabel(ctx, [, , , flags, code, name, routes]) {
   ctx.fillText(routes, 5, 56, 117);
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 64, 128, 64);
-  ctx.fillStyle = "#fff";
-  ctx.font = "bold 17px monospace";
-  ctx.fillText(name, 6, 89, 116);
-  ctx.font = "bold 22px monospace";
-  ctx.fillText(routes, 6, 115, 116);
-  return ctx.getImageData(0, 0, 128, 128).data;
+  const data = ctx.getImageData(0, 0, 128, 128).data;
+  const words = new Uint32Array(data.buffer, data.byteOffset, 16384);
+  paintPanel(words, name, routes);
+  return data;
 }
 
 // The three opaque background bands account for most of a stop card.

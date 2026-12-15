@@ -2361,3 +2361,25 @@ gap followed a 33 ms callback. The next 63 ms gap followed a 52 ms
 callback including 21 ms of street work and 23 ms rendering. Another
 27 ms interval included three 4 ms texture uploads. These probes add
 overhead and do not establish the cause of the original worst gap.
+
+### Cold electronic stop panels
+
+Run `PROFILE_SECONDS=1 RUNS=5 node ride-stalls.js --passes` in desktop
+WebKit. The phase trace now covers the first 110 marks so the stop load
+can also be seen when it lands on a later frame. With the local Vite
+build on bus 67 the time from assigning layers to updating guides was
+12, 9, 8 ms before and 6, 5, 5, 5, 5 ms after. Median first frame CPU
+was 61 → 56 ms. The next frame gap was 75–81 ms before and 72–91 ms
+after. This small, sequential sample supports a saving in sign work,
+with no clear improvement in worst frame pacing. It is not a phone test.
+
+Batching canvas readbacks in groups of 8, 16 or 64 gave similar warmed
+timings to individual reads. The packaged WebKit GL probe instead found
+a 2–3 ms first use of bold monospace on four launches. Only the electronic
+half now uses fixed column glyphs written directly to the pixel buffer.
+The printed header and route card retain the canvas fonts. No new asset
+request. The existing worker packs the same output as the main thread.
+
+Run `node stops.test.js` to check all 6481 names and route lists for
+glyph coverage, address bounds and whole route wrapping, and 429 central
+signs for byte-exact worker compression. 1434 panels use a second route row.

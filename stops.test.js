@@ -162,3 +162,29 @@ console.log(
   count,
   texture.layerUpdates.size,
 );
+
+// Guard the electronic display at the exact UV crop used in stops.js.
+const { paintPanel, panelWidth, splitRoutes, supported } = await import("./stop-led.js");
+const display = new Uint32Array(128 * 128);
+let wrapped = 0;
+for (const [, , , , code, name, routes] of stops) {
+  assert(supported(name + routes), code);
+  const split = splitRoutes(routes);
+  const lines = split < 0 ? [routes] : [routes.slice(0, split), routes.slice(split + 1)];
+  assert.equal(lines.join(" "), routes);
+  for (const text of [name, ...lines]) {
+    assert(text.trim() && panelWidth(text.toUpperCase()) <= 118, code + " " + text);
+  }
+  display.fill(0);
+  paintPanel(display, name, routes);
+  assert(display.subarray(70*128,90*128).some(Boolean));
+  assert(display.subarray(91*128,105*128).some(Boolean));
+  if (split >= 0) {
+    wrapped++;
+    assert(display.subarray(106*128,120*128).some(Boolean));
+  }
+  assert(!display.subarray(0,70*128).some(Boolean));
+  assert(!display.subarray(120*128).some(Boolean));
+}
+assert(wrapped > 0);
+console.log("Electronic panels", stops.length, "two-row route lists", wrapped);
