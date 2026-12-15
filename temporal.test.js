@@ -6,7 +6,7 @@ const render = temporalCity();
 const view = new PerspectiveCamera(45, 1.6, 0.17, 90000);
 view.setViewOffset(1600, 1000, 25, -40, 1600, 1000);
 const scene = new Scene();
-let bound, history, previous;
+let bound, history, previous, target, saved, abortCapture;
 const renderer = {
   domElement: new EventTarget(),
   setRenderTarget(t) {
@@ -14,8 +14,19 @@ const renderer = {
   },
   render(mesh) {
     const u = mesh.material.uniforms;
-    if (bound || u.stationary.value) {
-      assert.notEqual(u.previousImage.value, bound?.texture);
+    if (bound) {
+      assert.notEqual(history, null, "capture preceded presentation");
+      target ??= bound;
+      assert.equal(bound, target);
+      assert.equal(bound.width, u.size.value.x);
+      assert.equal(bound.height, u.size.value.y);
+      assert.equal(bound.depthBuffer, false);
+      assert(!mesh.material.fragmentShader.includes("previousImage"));
+      saved = true;
+      if (abortCapture) throw Error("aborted");
+    } else {
+      if (history !== null) throw Error("Repeated display pass");
+      if (u.valid.value) assert.equal(u.previousImage.value, target.texture);
       history = u.valid.value;
       if (history) {
         const world = new Vector4(23, 1, -70, 1);
@@ -44,16 +55,19 @@ function frame(expected, w = 1600, fail = false) {
     assert.equal(width, Math.round(w * 0.75));
     assert.equal(height, 750);
     assert.equal(t, true);
-    if (fail) throw Error("aborted");
+    if (fail === true) throw Error("aborted");
     assert(projection.equals(v.projectionMatrix));
     return { frame: {}, depths: {}, glow: {}, wide: {} };
   }
   history = null;
+  saved = false;
+  abortCapture = fail === "capture";
   const run = () => render(pipeline, renderer, scene, view, w, 1000);
   if (fail) assert.throws(run, /aborted/);
   else {
     run();
     assert.equal(history, expected);
+    if (history) assert(saved);
     previous = new Matrix4().multiplyMatrices(
       projection,
       view.matrixWorldInverse,
@@ -87,3 +101,15 @@ render.reset();
 frame(false);
 frame(true, 1600, true);
 frame(false);
+
+assert(saved);
+frame(false);
+assert(!saved);
+view.position.x += 1;
+frame(false, 1600, "capture");
+frame(false);
+view.position.x += 1;
+frame(true);
+frame(false, 1601);
+frame(false, 1602);
+frame(false, 1603);

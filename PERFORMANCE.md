@@ -719,7 +719,7 @@ Use `node ride-profile.js --tram --targets` separately from the release gate to 
 
 Try the [daytime bus seat](http://localhost:5173/?temporal&ride=bus&view=seat&light=day) or [night tram](http://localhost:5173/?temporal&ride=tram&view=side&light=night). The desktop effects pipeline opts in with `?temporal`. Native rendering remains the default. Compact devices, the portrait pass, a parked aerial view and the reduced-effects fallback use their original render paths. The map overlay always uses its original canvas.
 
-The experimental renderer shades 75% of each dimension, about 56% of the pixels, retaining multisampling. The lighting pass reconstructs the display image. Previous and current camera matrices map depth samples to the prior frame. The resolve stores log eye depth in history alpha, clamps colour to the local neighbourhood and rejects history on depth or colour disagreement. It weights history most when the earlier frame sampled closer to the desired point. Static cameras bypass history. Cuts, viewport changes, context restoration, long gaps and changes in lighting invalidate it. There are no per-object motion vectors. Moving glass, vehicle edges, foliage and lines finer than a source pixel can still lose detail. The two full-resolution RGBA8 history targets require about 14.9 MiB at 1.95 million pixels.
+The experimental renderer shades 75% of each dimension, about 56% of the pixels, retaining multisampling. The lighting pass reconstructs the display image. Previous and current camera matrices map depth samples to the prior frame. The resolve stores log eye depth in history alpha, clamps colour to the local neighbourhood and rejects history on depth or colour disagreement. It weights history most when the earlier frame sampled closer to the desired point. Static cameras bypass history. Cuts, viewport changes, context restoration, long gaps and changes in lighting invalidate it. There are no per-object motion vectors. Moving glass, vehicle edges, foliage and lines finer than a source pixel can still lose detail. The original two full-resolution RGBA8 history targets required about 14.9 MiB at 1.95 million pixels. See the single-target update below.
 
 Run `npm run test:temporal` for matrix and invalidation tests followed by a temporary Chrome build. It alternates native and reconstructed rendering at a fixed quality and 60 Hz target. Each path gets four 36-frame samples after warm-up. Separate readbacks compare the same scene rendered natively, at reduced resolution without history, and with history. The test samples RGB components on a rotating seven-pixel stride over ten frames. It checks mean absolute error against native, the fraction of differences over 32 levels, frame-to-frame error and error where native colour changed by over 40 levels. These diagnostics exclude UI and are not a physical display or battery test.
 
@@ -1729,3 +1729,43 @@ selection still won both train runs and the bus and tram ordering changed
 between captures. The WebGL opportunity was under 0.024 ms per frame
 with about 1% more triangles at six metres. Keep this experiment outside
 the public renderer while investigating larger costs.
+
+### Source-resolution temporal history
+
+The opt-in desktop `?temporal` path resolves directly to the display.
+After presentation it packs the current source RGB and logarithmic eye
+depth into one RGBA8 target at 75% width and height. It compares current
+and previous colour before applying the current frame's bloom and
+occlusion. No reconstructed sample feeds back into the next capture.
+A stationary camera skips capture. Display-size changes invalidate the
+history even if rounding would preserve the same source dimensions.
+
+History storage at 1.95 million display pixels falls from about 14.9 to
+4.2 MiB (71.9% smaller before rounding). This counts the RGBA8 texture
+payload only. It excludes multisampled scene buffers and driver overhead.
+The default renderer has no temporal history and is unchanged.
+
+Hardware Chrome, 144 samples per timing column from the native comparison,
+with median and p95 GPU milliseconds. The error columns compare each
+reconstruction to native rendering on the same frames, on a 0–255 scale.
+
+| View | Native | New temporal | Spatial MAE | Temporal MAE |
+| --- | ---: | ---: | ---: | ---: |
+| Station | 3.14 / 7.55 | 2.18 / 6.85 | 3.205 | 3.205 |
+| Bus seat | 4.91 / 7.12 | 2.95 / 6.35 | 1.973 | 1.945 |
+| Night tram | 5.16 / 7.09 | 4.92 / 7.19 | 2.447 | 2.447 |
+| Overview | 2.89 / 6.53 | 2.46 / 4.68 | 3.103 | 3.075 |
+
+During image readback the station and tram were stationary. The bus
+and overview used history for all 14 frames, including the four warmups.
+A separate alternating comparison against the implementation at 80f1cae
+gave mixed full-frame medians. Bus went from 5.25 to 5.50 ms, tram from
+2.53 to 2.42 ms and overview from 3.13 to 3.16 ms. All three p95s rose.
+Mean error on the moving bus and overview improved by 0.010 and 0.007
+levels respectively. Treat memory reduction as the reliable gain.
+
+To amplify the changed passes, a diagnostic replay rendered the scene once
+and repeated reconstruction eight times per frame, alternating a 0.00072
+projection shift to exercise history. Total frame median / p95 went from
+8.15 / 10.12 to 7.59 / 9.83 ms on the bus and from 6.00 / 8.46 to
+6.01 / 7.58 ms on the overview. This synthetic workload is for timing only.
