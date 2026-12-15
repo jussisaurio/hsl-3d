@@ -1398,13 +1398,13 @@ function draw(activePath, vehicle, inRange) {
     marker.v = v;
     visible.push(marker);
     const c = colors[v.mode];
-    ctx.globalAlpha = marker.opacity;
     if (regional) {
       artwork.regional(ctx, p.x, p.y, regionalColors[v.mode]);
       addHit(dots,p.x,p.y,6.5,v.id,6.5);
       continue;
     }
     if (v.mode === "metro") {
+      ctx.globalAlpha = marker.opacity;
       const radius = v.id === selected ? 9 : 6;
       ctx.fillStyle = c;
       ctx.strokeStyle = "white";
@@ -1417,7 +1417,7 @@ function draw(activePath, vehicle, inRange) {
       continue;
     }
     if (!dotOpacity) continue;
-    ctx.globalAlpha *= dotOpacity;
+    ctx.globalAlpha = marker.opacity * dotOpacity;
     artwork.dot(ctx, p.x, p.y, c);
   }
   ctx.globalAlpha = 1;
@@ -1470,12 +1470,9 @@ function draw(activePath, vehicle, inRange) {
     ctx.globalAlpha = opacity;
     previousLabels.add(v.id);
     addHit(pins,x,y,r,v.id);
-    ctx.strokeStyle = c;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x, v.mode === "metro" ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity));
-    ctx.stroke();
+    ctx.fillStyle = c;
+    const end = v.mode === "metro" ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity);
+    ctx.fillRect(x - .8, y, 1.6, end - y);
     artwork.badge(ctx, x, y, r, c, active, regional, v.line);
   }
   ctx.globalAlpha = 1;
