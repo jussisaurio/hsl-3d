@@ -111,6 +111,8 @@ globalThis.self = {
     for (const part of expected)
       for (const key of ["position", "normal", "uv", "coat"])
         models.update(part.attributes[key].array);
+    if ((mode === "bus" || mode === "tram") && parts.length === 2)
+      checkCarriage(unpackVehicle(parts[0]), parts[0].boxes, mode);
     if (mode === "train" && parts.length === 2) {
       assert.deepEqual(layout, layoutCarriage(expected[0]));
       checkCarriage(unpackVehicle(parts[0]), parts[0].boxes);

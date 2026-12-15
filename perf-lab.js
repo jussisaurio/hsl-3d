@@ -13,7 +13,8 @@ const cadence = process.argv.includes("--cadence-pair");
 const zoomPair = process.argv.includes("--zoom-pair");
 const panPair = zoomPair || cadence || process.argv.includes("--pan-pair");
 const crownPair = process.argv.includes("--crown-pair");
-const trainPair = process.argv.includes("--train-pair");
+const coachPair = process.argv.includes("--coach-pair");
+const trainPair = coachPair || process.argv.includes("--train-pair");
 const surfacePair = crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
@@ -65,7 +66,7 @@ const plugin = {
       return src.replace("if (far) continue;", 'if (far && window.cut!=="singleDraws") continue;')
         .replace("if (!view.intersectsBox(bounds))", 'if (window.cut!=="singleDraws" && !view.intersectsBox(bounds))');
     if (trainPair && id.endsWith("/carriage-view.js"))
-      return src.replace("used = 0;", 'used = 0; if (window.cut==="singleDraws") return;')
+      return src.replace("used = 0;", `used = 0; if (window.cut==="singleDraws" && ${coachPair ? "g.attributes.motion" : "g.attributes.offsets"}) return;`)
         .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3*mesh.count; renderer.info.update(total");
     if (surfacePair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
@@ -260,7 +261,11 @@ try {
         "overlay",
         "city",
       ];
-  const views = Object.entries(trainPair || crownPair ? {
+  const views = Object.entries(coachPair ? {
+    bus: "ride=bus&view=seat&light=night",
+    tram: "ride=tram&view=seat&light=day",
+    exterior: "ride=bus&view=side&light=day",
+  } : trainPair || crownPair ? {
     window: "ride=train&view=window&light=night",
     seat: "ride=train&view=seat&light=day",
     side: "ride=train&view=side&light=day",
@@ -384,7 +389,7 @@ try {
         return {changed, control, bright, frames, saved};
       });
       console.log(view, "surface", result);
-      if (result.control || result.changed || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window") && result.saved === 0))
+      if (result.control || result.changed || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
       if (process.argv.includes("--short")) {
         await page.close();

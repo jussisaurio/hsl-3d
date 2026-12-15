@@ -50,7 +50,10 @@ self.onmessage = ({ data: modes }) => {
         packed[name] = { array, itemSize };
         transfer.push(array.buffer);
       }
-      const boxes = layout && geometry === pair[0] ? carriageBounds(geometry.attributes.position, index) : null;
+      const cabin = !shells && (mode === "bus" || mode === "tram" || mode === "train");
+      const boxes = cabin && geometry === pair[0]
+        ? carriageBounds(geometry.attributes.position, index, mode === "bus" ? geometry.attributes.coat : null)
+        : null;
       if (boxes) transfer.push(boxes.buffer);
       return { boxes, index, attributes: packed, bounds: meshSphere(packed.position.array, 3) };
     });

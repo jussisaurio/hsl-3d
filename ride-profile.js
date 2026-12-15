@@ -26,6 +26,16 @@ if (instrumented) {
         enforce: "pre",
         transform(src, id) {
           if (stages) return gpuStages(src, id);
+          if (id.endsWith("/carriage-view.js"))
+            return src.replace("    g.setDrawRange(used ?", `
+              if (window.starts?.length) {
+                const cuts = window.cabinDraws ??= [];
+                const row = cuts[window.starts.length-1] ??= [0,0,0];
+                row[0]++;
+                row[1] += g.index.count * mesh.count / 3;
+                for(let j=0;j<used;j++) row[2] += counts[j] * mesh.count / 3;
+              }
+              g.setDrawRange(used ?`);
           if (id.endsWith("/street-irradiance.js")) {
             return src
               .replace(
@@ -541,6 +551,8 @@ try {
       const timings = await page.evaluate(() => window.rideTimings);
       assert.equal(timings.length, 4);
       console.log("passes", JSON.stringify(timings));
+      console.log("Cabin draws [vehicle, batches, full triangles, submitted triangles]",
+        await page.evaluate(names => window.cabinDraws?.map((row,i) => [names[i], ...row]), names));
       console.log(
         "Lighting [x,z,count,splat,pack]",
         JSON.stringify(await page.evaluate(() => window.lampSamples)),
