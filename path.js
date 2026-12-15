@@ -1,56 +1,20 @@
-import { assetFetch as fetch } from "./asset-url.js";
+import { matchRoute } from "./route-match.js";
+import { routeData } from "./route-data.js";
 import { project } from "./world.js";
 const routes = new Map();
-let cache;
 export function route(v) {
   if (!v) return;
   const key = v.mode + v.line;
   if (!/^[a-z0-9]+$/i.test(key)) return;
   if (!routes.has(key)) {
     routes.set(key, null);
-    fetch("/routes/" + key + ".json")
-      .then((r) => r.json())
+    routeData(key, project)
       .then((data) => routes.set(key, data))
       .catch(() => routes.set(key, []));
   }
   const patterns = routes.get(key);
   if (!patterns?.length) return;
-  if (cache?.id === v.id && cache.key === key && cache.to === v.to)
-    return cache;
-  let score = Infinity;
-  cache = null;
-  for (let p of patterns) {
-    const line = p.line.map(([lat, lon]) => project(lat, lon));
-    let nearest = Infinity;
-    for (let j = 1; j < line.length; j++) {
-      const [a, b] = line[j - 1],
-        dx = line[j][0] - a,
-        dz = line[j][1] - b;
-      const f = Math.max(
-        0,
-        Math.min(
-          1,
-          ((v.x - a) * dx + (v.z - b) * dz) / (dx * dx + dz * dz || 1),
-        ),
-      );
-      nearest = Math.min(
-        nearest,
-        Math.hypot(a + dx * f - v.x, b + dz * f - v.z),
-      );
-    }
-    const rank = nearest + (p.to === v.to ? 0 : 60);
-    if (nearest < 100 && rank < score) {
-      score = rank;
-      cache = {
-        id: v.id,
-        key,
-        to: v.to,
-        line,
-        stops: p.stops.map(([lat, lon, name]) => [...project(lat, lon), name]),
-      };
-    }
-  }
-  return cache;
+  return matchRoute(v, key, patterns);
 }
 export function trace(ctx, screen, path, color, dist, ribbon = false) {
   if (!path) return;

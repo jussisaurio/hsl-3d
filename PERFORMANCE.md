@@ -2636,3 +2636,29 @@ All figures include system-wide power state changes and other applications.
 The timings vary even for identical code. This does not isolate a cause
 for the initial miss or show an energy improvement. The optional meter
 does not participate in normal releases.
+
+### Route geometry and startup index
+
+The Pages compiler stores each GTFS coordinate as a delta in units of
+0.00001 degrees, exactly the precision of the exported route files. It
+rejects inputs that would lose digits. Signed variable-length integers
+follow a UTF-8 header of headsigns, counts and ordered stop names. Each
+line has its own hashed gzip payload. Decode directly into the requested
+map projection. Cache the projected patterns across selections. For a
+vehicle outside every pattern's 100 m match radius, the distance to the
+nearest segment minus 100 m is a safe radius for reusing a miss.
+
+Replay lines and both overview metro lines remain directly indexed.
+The 302 other paths share a 5,318 byte hashed directory, requested at low
+priority on the first fresh live reports or on demand. Live selections
+before the directory arrives may have to wait for this lookup. The
+initial module table shrank from 72,850 to 54,979 source bytes. Across
+462 lines, 418,016 geometry points and 29,676 stops, gzip level 9 on
+the original JSON totals 2,134,481 bytes versus 1,058,495 bytes of
+compiled route payloads. A client only downloads selected routes.
+
+After building Pages run `node route-codec.test.js` for hashes, index
+coverage, exact round trips, malformed files and route match boundaries.
+Run `node route-pages-check.js` for a direct bus 67 seat load and a
+simulated live 21N selection via the packaged search UI. The test
+replaces only the live report worker and disables service workers.

@@ -1,3 +1,4 @@
+import { packRoute,routeIndex } from "./route-codec.js";
 import { shaderBuild } from "./shader-build.js";
 import {packPhotos} from "./ortho-pack.js";
 import { packHarbor } from "./pack-harbor.js";
@@ -45,6 +46,10 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
       add("/ortho/pages/"+entry.name.slice(0,-5)+"-"+id+".webp",page);
     continue;
   }
+  if(path.startsWith("/routes/")){
+    add(path, gzipSync(packRoute(JSON.parse(bytes)), {level:9}), ".pack");
+    continue;
+  }
   const vector = path.startsWith("/vector/") && ext === ".pbf";
   if (vector) bytes = regionalPack(bytes);
   const tile = path.match(/^\/tiles\/(\d+-\d+)\.pbf$/);
@@ -82,8 +87,8 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   }
 }
 
-function add(path,bytes){
-  const key="data/"+hash(bytes)+extname(path);
+function add(path,bytes,ext=extname(path)){
+  const key="data/"+hash(bytes)+ext;
   files[path]=key;
   if (!payloads.has(key)) {
     generated.set(key,bytes);
@@ -97,7 +102,12 @@ for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.jso
   add(path, gzipSync(JSON.stringify(rows), {level:9}));
 add("/skyline.bin",cityStart());
 add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));
-const [{columns, ...opening},remaining] = splitReplay(JSON.parse(await readFile("public/replay.json")));
+const replay=JSON.parse(await readFile("public/replay.json"));
+const directRoutes=new Set(["/routes/metroM1.json","/routes/metroM2.json"]);
+for(const [,mode,,line] of replay) directRoutes.add("/routes/"+mode+line+".json");
+const deferredRoutes=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith("/routes/")&&!directRoutes.has(path)));
+add(routeIndex,gzipSync(JSON.stringify(deferredRoutes),{level:9}));
+const [{columns, ...opening},remaining] = splitReplay(replay);
 opening.hours = [opening.start,opening.end].map(t=>localHour(t*1000));
 add("/replay-start.pack",gzipSync(packReplay(columns, opening),{level:9}));
 add("/replay.pack",gzipSync(packReplay(remaining),{level:9}));
@@ -124,7 +134,7 @@ for (const path of Object.keys(detailFiles)) {
 add(compactIndex, gzipSync(JSON.stringify(compactDetails), {level:9}));
 const ground = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith("/ortho/pages/")));
 add("/ground.pack",gzipSync(JSON.stringify(ground),{level:9}));
-const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path]));
+const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path] && !deferredRoutes[path]));
 const table = "export default " + JSON.stringify(startup) + ";";
 console.log("Startup asset table", Object.keys(startup).length, gzipSync(table).length, "gzip bytes, deferred", Object.keys(detailFiles).length, generated.get(files[detailIndex]).length);
 const index = "assets/data-" + hash(table) + ".js";

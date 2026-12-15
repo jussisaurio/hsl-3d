@@ -1,3 +1,4 @@
+import { warmRoutes } from "./route-data.js";
 import { seedHours } from "./helsinki-time.js";
 import { takeBoot } from "./boot-assets.js";
 import { primeHours } from "./prime-hours.js";
@@ -65,6 +66,7 @@ function subscribe() {
       for (const row of data)
         if (append(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
       if (fresh) {
+        if (!liveBatch) warmRoutes();
         liveBatch++;
         last = performance.now();
       }

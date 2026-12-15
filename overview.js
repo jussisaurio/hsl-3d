@@ -1,5 +1,6 @@
+import { routeData } from "./route-data.js";
 import { scheduleOverview } from "./overview-schedule.js";
-import { assetFetch as fetch, assetURL } from "./asset-url.js";
+import { assetURL } from "./asset-url.js";
 import { Map as VectorMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { layers } from "./regional-style.js";
@@ -25,7 +26,7 @@ function network(patterns, stops) {
 export async function loadOverview(container, needed, idle) {
   const patterns = await Promise.all(
     ["M1", "M2"].map(async (name) => {
-      const data = await (await fetch("/routes/metro" + name + ".json")).json();
+      const data = await routeData("metro"+name);
       return data.sort((a, b) => b.stops.length - a.stops.length)[0];
     }),
   );
