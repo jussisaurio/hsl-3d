@@ -20,7 +20,25 @@ terrainLayer.addEventListener("childremoved", invalidateAerial);
 
 // Pad the single-sample terrain image on all sides. Idle and moving
 // views share one allocation, with a one-to-one pixel grid at its centre.
-const pad = 16;
+const pad = 24;
+
+// A ray's vertical drop per unit of camera depth is bounded by the
+// three camera basis vectors and the frustum slopes. Project the whole
+// translation since capture, including perspective expansion at the edges.
+const delta = new T.Vector3();
+function withinBorder(camera, eye, width, height) {
+  const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
+  const tx = 1 / p[0], ty = 1 / p[5];
+  const drop = Math.abs(m[9]) + Math.abs(m[1]) * tx + Math.abs(m[5]) * ty;
+  delta.subVectors(camera.position, eye);
+  const x = Math.abs(delta.x * m[0] + delta.y * m[1] + delta.z * m[2]);
+  const y = Math.abs(delta.x * m[4] + delta.y * m[5] + delta.z * m[6]);
+  const z = Math.abs(delta.x * m[8] + delta.y * m[9] + delta.z * m[10]);
+  const depth = (camera.position.y - 150) / drop - z;
+  // Reserve two pixels for filtering and small orientation differences.
+  return Math.max(width * (x / tx + z), height * (y / ty + z)) <
+    2 * (pad - 2) * depth;
+}
 let cache;
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {
@@ -92,7 +110,7 @@ function createCache() {
     orientation: new T.Quaternion(),
     previous: new T.Matrix4(),
     current: new T.Matrix4(),
-    reusable: false,
+    remaining: 0,
   };
 }
 export function renderAerial(
@@ -137,24 +155,25 @@ export function renderAerial(
       lens.matrixWorldInverse,
     );
   }
-  // Alternate a real capture with at most one reprojected frame. Keep
+  // Allow at most two short moves within the same overscan margin. Keep
   // sampling the original depth and colour, never a reconstructed frame.
   const eligible = pan && !full && camera.position.y >= 500 && !camera.view?.enabled && !daylight.value;
   const reuse =
     eligible &&
     valid &&
     !same &&
-    cache.reusable &&
-    now - cache.stamp < 27 &&
+    cache.remaining > 0 &&
+    now - cache.stamp < 37 &&
     Math.abs(cache.orientation.dot(camera.quaternion)) > 0.99999999 &&
     cache.eye.distanceTo(camera.position) *
       height *
       camera.projectionMatrix.elements[5] <
-      24 * (camera.position.y - 150);
+      40 * (camera.position.y - 150) &&
+    withinBorder(camera, cache.eye, width, height);
   uniforms.fresh.value = !reuse;
   uniforms.border.value = border;
   if (reuse) {
-    cache.reusable = false;
+    cache.remaining--;
     uniforms.toOld.value.multiplyMatrices(
       cache.previous,
       cache.current.invert(),
@@ -163,7 +182,7 @@ export function renderAerial(
   } else if (!same || now - cache.stamp >= 490) {
     target.setSize(w, h);
     uniforms.inverseSize.value.set(1 / w, 1 / h);
-    cache.reusable = eligible;
+    cache.remaining = eligible ? 2 : 0;
     cache.eye.copy(camera.position);
     cache.orientation.copy(camera.quaternion);
     cache.previous.multiplyMatrices(

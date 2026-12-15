@@ -7,7 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const mirrorPair = process.argv.includes("--mirror-pair");
-const panPair = process.argv.includes("--pan-pair");
+const cadence = process.argv.includes("--cadence-pair");
+const panPair = cadence || process.argv.includes("--pan-pair");
 const surfacePair = process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
@@ -19,10 +20,14 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (cadence && id.endsWith("/aerial-cache.js"))
+      src = src.replace("cache.remaining > 0", "cache.remaining > (window.cut==='full'?1:0)");
     if (panPair && id.endsWith("/aerial-cache.js"))
-      return src.replace("uniforms.fresh.value = !reuse;", "window.reused = reuse; $&");
+      return src.replace("uniforms.fresh.value = !reuse;", "window.reused = reuse; window.age = reuse ? 3 - cache.remaining : 0; $&");
     if (panPair && id.endsWith("/optics.js"))
-      return src.replace("if (pan && !nativePan", "window.reused=false; if (window.cut==='cache' && pan && !nativePan")
+      return src.replace("if (pan && !nativePan", cadence
+        ? "window.reused=false; if (pan && !nativePan"
+        : "window.reused=false; if (window.cut==='cache' && pan && !nativePan")
         .replace("renderAerial(renderer, scene, camera, pan, null, true);",
           `{ $&
             if(window.compare){
@@ -382,17 +387,17 @@ try {
             if(err>210)large++;
             if(err>90 && ((i/4)%w<8||(i/4)%w>=w-8))edges++;
           }
-          records.push([window.reused,sum/(w*h*3),bad/(w*h),large/(w*h),edges/(16*h)]);
+          records.push([window.age,sum/(w*h*3),bad/(w*h),large/(w*h),edges/(16*h)]);
         };
-        for(let i=0;i<32;i++){
-          window.panStep(i<16?1:-1,i%16<8?1:-1);
+        for(let i=0;i<48;i++){
+          window.panStep(i<24?1:-1,i%16<8?1:-1);
           await new Promise(requestAnimationFrame);
         }
         window.compare=null;
         return records;
       });
       console.log("images",scores.length);
-      for(const reused of [false,true]){
+      for(const reused of [0,1,2]){
         const rows=scores.filter(row=>row[0]===reused);
         const metrics = [1,2,3,4].map(k=>rows.reduce((s,r)=>s+r[k],0)/rows.length);
         console.log("reused",reused,rows.length,...metrics);
@@ -400,7 +405,7 @@ try {
           throw Error("Aerial image comparison failed");
       }
     }
-    const summary = await page.evaluate(async ({order, verify, batchPair, panPair}) => {
+    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence}) => {
       const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -409,9 +414,12 @@ try {
         // Alternate every frame in ABBA order so clock changes affect both paths.
         const samples = [];
         const variant = panPair ? "cache" : "singleDraws";
-        for (let i=0; i<(panPair ? 400 : 480); i++) {
+        for (let i=0; i<(panPair && !cadence ? 400 : 480); i++) {
           if (panPair) window.panStep(i%100<50?1:-1,i%100<50?1:-1);
-          const key = window.cut = (i%4 === 1 || i%4 === 2) ? variant : "full";
+          // Consecutive pan frames exercise both reuse intervals. The
+          // cadence comparison uses 12-frame runs divisible by 2 and 3.
+          const phase = panPair ? Math.floor(i / (cadence ? 6 : 5)) % 4 : i % 4;
+          const key = window.cut = (phase === 1 || phase === 2) ? variant : "full";
           const start = window.lab().n;
           await wait(1);
           if(window.lab().n === start+1) {
@@ -474,7 +482,7 @@ try {
         }
       }
       return result;
-    }, {order, batchPair, panPair, verify: panPair || passes || canvasPair || mirrorPair || batchPair});
+    }, {order, batchPair, panPair, cadence, verify: panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
       "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair ? " GPUmean" : ""),

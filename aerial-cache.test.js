@@ -79,8 +79,15 @@ const {toOld, toNew} = scene.children[1].material.uniforms;
 const testPoint = new T.Vector3(0.3, -0.5, 0.9);
 const prior = testPoint.clone().applyMatrix4(toOld.value);
 assert(prior.x > testPoint.x);
-assert(prior.applyMatrix4(toNew.value).distanceTo(testPoint) < 1e-8);
-slide(false); // never chain two reconstructed frames
+assert(prior.clone().applyMatrix4(toNew.value).distanceTo(testPoint) < 1e-8);
+slide(true);
+const twice = testPoint.clone().applyMatrix4(toOld.value);
+assert(Math.abs(twice.x - testPoint.x - 2 * (prior.x - testPoint.x)) < 1e-8);
+slide(false, 2, 1); // third use expires even on high-refresh displays
+slide(true, 10);
+slide(false, 10); // combined movement leaves the safe margin
+slide(true);
+slide(false, 1, 21); // total age reaches 37 ms
 slide(false, 80);
 slide(false, 1, 40);
 camera.rotateY(.01);
