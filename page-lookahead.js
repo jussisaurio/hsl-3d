@@ -125,7 +125,7 @@ export function descentForecast() {
     if (
       rate < -1.2 ||
       rate > -0.08 ||
-      step / dt > last.distance * 0.55 ||
+      step / dt > last.distance * 1.1 ||
       -(m[8] * dx + m[9] * dy + m[10] * dz) < 0.98 * step
     )
       return;
@@ -135,6 +135,7 @@ export function descentForecast() {
       145 / step,
       (distance * Math.expm1(rate * lead)) / (distance - last.distance),
     );
+    forecast.fast = rate < -0.75;
     forecast.x = x + (x - last.x) * k;
     forecast.z = z + (z - last.z) * k;
     forecast.distance = distance + (distance - last.distance) * k;
@@ -171,7 +172,7 @@ export function pageLookahead() {
       if (pending?.state === state) cancel(performance.now());
       if (candidate?.state === state) candidate = null;
     },
-    update(now, state, page, read, deferred = false) {
+    update(now, state, page, read, deferred = false, fast = false) {
       if (
         pending &&
         (now - pending.time > 25000 ||
@@ -181,13 +182,23 @@ export function pageLookahead() {
       // Continuous gestures defer alternate detail scans. Absence of a
       // scan cannot confirm or reject a page. A stopped camera, reversal
       // or demand still clears the candidate on the intervening tick.
-      if (deferred && !busy && candidate && now - candidate.time <= 550) return;
+      if (deferred && !busy && candidate && now - candidate.time <= 550) {
+        if (!candidate.confirmed || !fast) return;
+        ({ state, page } = candidate);
+      }
       if (!page || busy || pending || now < blockedUntil) {
         candidate = null;
         return;
       }
       if (candidate?.page !== page || now - candidate.time > 550) {
         candidate = { page, state, time: now };
+        return;
+      }
+      // A quick dive can end within one scan. Require continued descent
+      // on the intervening tile tick before starting a speculative fetch.
+      if (fast && !candidate.confirmed) {
+        candidate.confirmed = true;
+        candidate.time = now;
         return;
       }
       candidate = null;

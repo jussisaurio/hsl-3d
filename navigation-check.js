@@ -20,7 +20,7 @@ const site = await createServer({
         x:camera.position.x, y:camera.position.y, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),
         right:camera.matrixWorld.elements[0], rz:camera.matrixWorld.elements[2],
         forward:-camera.matrixWorld.elements[8], fz:-camera.matrixWorld.elements[10],
-        vertical:-camera.matrixWorld.elements[9], fov:camera.fov, now
+        vertical:-camera.matrixWorld.elements[9], range:dist, fov:camera.fov, now
       };`,
         );
       },
@@ -110,6 +110,30 @@ try {
       await page.evaluate(() => window.dispatchEvent(new Event("blur")));
       assert((await speed()) < 0.01);
       await page.keyboard.up("w");
+    }
+    if (mode === "fly") {
+      await page.keyboard.down("a");
+      const rate = async () => {
+        await page.waitForTimeout(80);
+        const a = await position();
+        await page.waitForTimeout(180);
+        const b = await position();
+        const speed =
+          (Math.hypot(b.x - a.x, b.z - a.z) * 1000) / (b.now - a.now);
+        return speed / Math.max(20, (a.range + b.range) / 2);
+      };
+      const cruise = await rate();
+      await page.keyboard.down("Shift");
+      const boost = await rate();
+      await page.keyboard.up("Shift");
+      const normal = await rate();
+      await page.keyboard.up("a");
+      console.log("Fly ranges per second", cruise, boost, normal);
+      assert(
+        Math.abs(cruise - 1) < 0.1 &&
+          Math.abs(boost - 3) < 0.3 &&
+          Math.abs(normal - 1) < 0.1,
+      );
     }
     for (const keys of ["w", "a", "s", "d", "wd"]) {
       const initial = await position();

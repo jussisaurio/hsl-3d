@@ -210,7 +210,7 @@ async function run(id, enabled, flight) {
     const dist = flight?.pitch
       ? 290 *
         Math.exp(
-          (-0.48 *
+          (-(flight.rate ?? 0.48) *
             Math.min(flight.stop ?? 20, Math.max(0, frame - 10)) *
             ticks) /
             1000,
@@ -220,7 +220,7 @@ async function run(id, enabled, flight) {
         : 30;
     const offset = flight?.pitch
       ? 0
-      : (Math.max(0, frame - 10) * 0.48 * 80 * ticks) / 1000;
+      : (Math.max(0, frame - 10) * (flight?.rate ?? 0.48) * 80 * ticks) / 1000;
     const x = flight
         ? flight.x + flight.dx * offset
         : id
@@ -248,9 +248,10 @@ async function run(id, enabled, flight) {
         camera.matrixWorldInverse,
       ),
     );
-    if (enabled)
+    const fastFly =
+      (enabled || flight) &&
       beginPrediction(now, x, z, dist, v, path, flight ? camera : null);
-    if (!flight || !deferDetail(now)) {
+    if (!flight || !deferDetail(now) || fastFly) {
       checks++;
       updateCityDetail(entry, x, z, dist, camera, frustum);
     }
@@ -367,9 +368,35 @@ for (delay of [0, 540]) {
   if (delay) assert(before >= 150 && after <= before * 0.55);
   console.log("Fly total", { delay, before, after, extra, bytes, hits });
 }
+// Keep the slower path above and exercise the new 80 m/s cruise.
+delay = 540;
+let missing = 0,
+  forecastMissing = 0,
+  adoptions = 0;
+for (const path of flights) {
+  const flight = { ...path, rate: 1 };
+  const base = await run(null, false, flight),
+    ahead = await run(null, true, flight);
+  assert(ahead.checks === base.checks && ahead.checks > 70);
+  assert(ahead.bytes <= base.bytes * 1.01);
+  missing += base.missing;
+  forecastMissing += ahead.missing;
+  adoptions += ahead.lead.length;
+}
+console.log("Cruise", { missing, forecastMissing, adoptions });
+assert(adoptions >= 25 && forecastMissing <= missing * 0.55);
+
 // Flat ground. At the original orbit pitch W reduces the eye-to-target
 // distance exponentially, while the horizontal map focus stays fixed.
-for (const stop of [20, 6, 9, 12])
+for (const [stop, rate] of [
+  [20, 0.48],
+  [6, 0.48],
+  [9, 0.48],
+  [12, 0.48],
+  [4, 1],
+  [5, 1],
+  [6, 1],
+])
   for (delay of stop === 20 ? [0, 540] : [540]) {
     let before = 0,
       after = 0,
@@ -388,7 +415,7 @@ for (const stop of [20, 6, 9, 12])
     ]) {
       for (const pitch of [0.55, 0.85, 1.15])
         for (const { dx, dz } of flights) {
-          const dive = { x, z, pitch, dx, dz, stop };
+          const dive = { x, z, pitch, dx, dz, stop, rate };
           const base = await run(null, false, dive),
             ahead = await run(null, true, dive);
           if (!delay) {
@@ -432,6 +459,7 @@ for (const stop of [20, 6, 9, 12])
       "Dive total",
       JSON.stringify({
         stop,
+        rate,
         delay,
         before,
         after,

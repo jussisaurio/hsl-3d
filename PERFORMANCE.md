@@ -2119,3 +2119,26 @@ Chrome over real terrain. The fixture injects each starting pose, then
 the normal Fly camera and collision checks run. Two early requests in
 one run were adopted after 368 and 367 ms. Without the flag the original
 level crossing still runs.
+
+### Faster manual flight
+
+Fly covers one camera range per second with a 20 m/s floor. Shift triples
+that speed. Near buildings a single step stays within the 180 m swept
+collision test. Walk and run speeds remain 1.7 and 5 m/s. Run
+`node camera.test.js` for diagonal speed, both Shift keys, 30/60/120 Hz
+integration and a two-metre obstacle. In `node navigation-check.js`,
+Chrome measured 1.00, 3.00 and 1.00 ranges per second before, during
+and after Shift while strafing.
+
+The earlier 38.4 m/s and slow descent traces remain as regression cases.
+At sustained speeds over 60 m/s, eligible Fly forecasts refresh municipal
+detail selection on the intervening tile tick with a 660 ms lookahead.
+Upload spacing remains unchanged. Four 80 m/s crossings at 540 ms transfer
+delay adopted 29 requests, reducing missing samples from 174 to 93
+without extra source bytes. Faster dives require one additional tick
+of continued descent after the second page vote. In 72 approaches per
+stop time, 0.72, 0.90 and 1.08 s stops recorded 802 → 802, 960 → 921
+and 1004 → 957 missing samples including cold demand. There were no
+extra source bytes in these groups. Run `node page-lookahead.test.js`
+for both sets. The Chrome `--dives` fixture now includes six descents
+because each one crosses the model in fewer ticks.

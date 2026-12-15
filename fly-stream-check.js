@@ -96,6 +96,8 @@ try {
       [915, 314, 0, 0.85],
       [220, 520, -Math.PI / 2, 0.55],
       [150, 430, 0, 0.55],
+      [915, 314, -Math.PI / 2, 0.55],
+      [220, 520, Math.PI / 2, 0.85],
     ]) {
       if (pose) await page.evaluate((p) => (window.dive = p), pose);
       await page.waitForTimeout(2000);
@@ -134,7 +136,12 @@ try {
       ),
     );
   assert.deepEqual(errors, []);
-  assert(scans[0] >= 15 && scans[1] >= 15);
+  if (dives) assert(scans[0] >= 15 && scans[1] >= 15);
+  else
+    assert(
+      scans[1] >= 40,
+      "Expected faster page checks during sustained flight",
+    );
   assert(adopted.length > 0 && lead.every((n) => n > 0));
 } finally {
   await browser?.close();

@@ -204,11 +204,11 @@ let dx = 0, dz = 0;
 const move = (x, z) => { dx += x; dz += z; };
 travel.press({code: "KeyW", key: "z"});
 for (let i = 0; i < 60; i++) travel.step(1000/60, 100, move);
-assert(Math.abs(dz + 48) < 1e-8);
+assert(Math.abs(dz + 100) < 1e-8);
 dx = dz = 0;
 travel.press({code: "KeyD"});
 travel.step(500, 100, move);
-assert(dx > 0 && dz < 0 && Math.abs(Math.hypot(dx, dz) - 2.4) < 1e-8);
+assert(dx > 0 && dz < 0 && Math.abs(Math.hypot(dx, dz) - 5) < 1e-8);
 travel.release({code: "KeyD"});
 travel.press({code: "KeyS"});
 travel.step(10, 100, () => assert.fail("opposite keys"));
@@ -255,7 +255,25 @@ for (const fps of [30, 60, 120]) {
   assert(angle === stopped && Math.abs(metres - 6.7) < 1e-8);
   up("ArrowLeft"); up("ArrowUp"); down("ShiftLeft");
   tick(false);
-  assert(Math.abs(angle) < 1e-8 && Math.abs(tilt) < 1e-8 && Math.abs(metres - 54.7) < 1e-8);
+  assert(Math.abs(angle) < 1e-8 && Math.abs(tilt) < 1e-8 && Math.abs(metres - 306.7) < 1e-8);
   keys.clear();
   assert(!keys.active && !keys.press({code:"KeyW"}, true));
 }
+
+for(const fps of [30,60,120]){
+  const keys=travelKeys();
+  keys.press({code:"KeyW"});
+  const fly = (distance, expected) => {
+    let dz=0;
+    for(let i=0;i<fps;i++) keys.step(1000/fps,distance,(x,z)=>{assert.equal(x,0);dz+=z;});
+    assert(Math.abs(dz+expected)<1e-6);
+  };
+  fly(5.5,20);
+  keys.press({code:"ShiftLeft"});
+  fly(5.5,60);
+  fly(500,1500);
+  keys.release({code:"ShiftLeft"});
+  fly(500,500);
+}
+const fastWall=slideEye({x:0,y:8,z:0},180,0,x=>x>=74 && x<76?30:0);
+assert(fastWall && fastWall.x<=72 && fastWall.x>71);

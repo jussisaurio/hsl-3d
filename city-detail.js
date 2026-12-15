@@ -391,9 +391,17 @@ export function beginPrediction(now,x,z,distance,ride,path,fly) {
   // Longer descents cross several page boundaries. Keep the lookahead
   // short so releasing W does not fetch a distant block.
   future = descent(now,x,z,distance,fly,.55) ?? pan;
+  // At cruise speed a deferred scan can skip a whole street. Refresh
+  // only page selection on the intervening tick, keeping uploads paced.
+  if(fly && pan && future===pan && Math.hypot(pan.x-x,pan.z-z)>60*lead) {
+    const k=.66/lead;
+    pan.x=x+(pan.x-x)*k;
+    pan.z=z+(pan.z-z)*k;
+    return true;
+  }
 }
 export function finishPrediction(now) {
   deferred = !!future && !ranked;
-  ahead.update(now,offer?.state,offer?.page,readPair,deferred);
+  ahead.update(now,offer?.state,offer?.page,readPair,deferred,future?.fast);
   offer = future = null;
 }

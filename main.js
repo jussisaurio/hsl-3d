@@ -863,6 +863,13 @@ function turnCamera(dx, dy) {
 function moveFly(right, back) {
   // Local +Z points backwards. Pitch rotates that axis, but strafing
   // always uses the level right vector, including during a turn.
+  // Keep even boosted, shallow flight inside the collision sweep budget.
+  // Regional views have no nearby geometry.
+  if (eye.y < 150 && Math.hypot(right, back) > 180) {
+    const scale = 180 / Math.hypot(right, back);
+    right *= scale;
+    back *= scale;
+  }
   translateGround(eye, yaw, right, back * Math.cos(el));
   const rise = back * Math.sin(el);
   // Only an explicit zoom-out switches a 3D flight to the regional map.
@@ -1893,8 +1900,8 @@ function frame(now) {
   // aerial camera only needs to check asynchronous upgrades periodically.
   const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
   if (rideFrame !== 1 && now - lastTiles > tileInterval) {
-    beginPrediction(now,x,z,dist,follow ? v : null,activePath,flyingFree ? camera : null);
-    detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer);
+    const fastFly = beginPrediction(now,x,z,dist,follow ? v : null,activePath,flyingFree ? camera : null);
+    detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer, fastFly);
     finishPrediction(now);
     lastTiles = now;
   }

@@ -1,3 +1,4 @@
+import { updateCityDetail } from "./city-detail.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
@@ -1323,7 +1324,7 @@ export function atCentralStation() {
   return active.has("9327-4742");
 }
 let overviewSince;
-export function detail(x, z, quality, dist, camera, renderer) {
+export function detail(x, z, quality, dist, camera, renderer, fastFly) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
   // Stop queueing new work immediately. Keep resident blocks for the return
   // gesture, then retire one per update to bound disposal stalls.
@@ -1419,7 +1420,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
       photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
-    }
+    } else if (fastFly) updateCityDetail(s, x, z, dist, camera, frustum, renderer);
     if(s.trackEnds)s.trackEnds.visible = camera.position.distanceToSquared(s.trackEnds.geometry.boundingSphere.center)<900*900;
     if (s.entrance) {
       const eye = camera.position;

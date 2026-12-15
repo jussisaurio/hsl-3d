@@ -342,7 +342,9 @@ export function travelKeys() {
       const back = keys.has("KeyS") - keys.has("KeyW");
       if (!right && !back) return;
       const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
-      const speed = walking ? (running ? 5 : 1.7) : Math.max(2.4, distance * .48);
+      // Cover one camera range per second, with enough speed to cross a
+      // block at street level. Shift also works when pressed before W.
+      const speed = walking ? (running ? 5 : 1.7) : Math.max(20, distance) * (running ? 3 : 1);
       const step = speed * dt;
       const k = right && back ? step * Math.SQRT1_2 : step;
       move(right * k, back * k);
