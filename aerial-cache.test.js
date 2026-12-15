@@ -110,3 +110,39 @@ assert.throws(() => slide(false), /capture interrupted/);
 renderer.render = draw;
 slide(false, 0);
 console.log("Aerial motion rejects stale, interrupted and incompatible captures");
+
+// During the awake period after a gesture, require exact camera stability.
+// The first motion frame must draw the whole scene again, including turns
+// around a fixed eye. Every invocation must still render the dynamic layer.
+const { renderCity } = await import("./optics.js");
+let native = 0;
+renderer.render = root => {
+  if (root === scene && terrainLayer.visible) native++;
+  else draw(root);
+};
+function settle(t, expected) {
+  const prior = [native, captures, draws];
+  camera.updateMatrixWorld();
+  renderCity(renderer, scene, camera, .77, 0, 0, t);
+  const delta = [native, captures, draws].map((n, i) => n - prior[i]);
+  assert.deepEqual(delta, expected);
+  assert(terrainLayer.visible && !scene.children[1].visible && !output);
+}
+const direct = [1, 0, 0], capture = [0, 1, 1], cached = [0, 0, 1];
+camera.position.set(1, 850, 200);
+settle(6000, direct);
+settle(6016, capture);
+settle(6115, cached);
+settle(6116, capture);
+camera.rotateY(.001);
+settle(6133, direct);
+settle(6150, capture);
+camera.position.x += .0001;
+settle(6167, direct);
+settle(6184, capture);
+camera.zoom = 1.1;
+camera.updateProjectionMatrix();
+settle(6200, capture);
+settle(6216, cached);
+settle(0, direct);
+console.log("Settled aerial frames refresh within 100 ms and exit on movement");

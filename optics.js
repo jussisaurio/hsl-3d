@@ -194,6 +194,7 @@ function createPipeline(samples, portrait = false) {
 }
 let pipeline, portraitPipeline, temporal;
 const lastEye = new T.Vector3();
+const lastRotation = new T.Quaternion();
 const nativePan = new URLSearchParams(globalThis.location?.search).has("nativePan");
 if (new URLSearchParams(globalThis.location?.search).has("temporal") && !compactDevice())
   import("./temporal.js").then(m => { temporal = m.temporalCity(); }).catch(console.warn);
@@ -226,19 +227,24 @@ export function compileCity(renderer, object, camera, quality, scene) {
   }
 }
 
-export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0) {
+export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0) {
   const effects = usesPipeline(renderer, quality);
   if (!effects && !renderer.sceneSamples) {
     // Overscan costs more than a native draw on fast swipes. Only pay
     // for a capture when the current velocity fits inside the margin.
     const delta = lastEye.distanceTo(camera.position);
+    const still = settling && !delta && lastRotation.equals(camera.quaternion);
     lastEye.copy(camera.position);
+    lastRotation.copy(camera.quaternion);
     if (pan && !nativePan && !daylight.value && camera.position.y >= 500 &&
         !camera.view?.enabled && delta > 0 &&
         delta * renderer.domElement.height * camera.projectionMatrix.elements[5] <
           24 * (camera.position.y - 150))
       renderAerial(renderer, scene, camera, pan, null, true);
     else if (idle) renderAerial(renderer, scene, camera, idle);
+    // Keep full-rate dynamic draws after a gesture. Aerial scenery may
+    // refresh at 10 Hz once the camera stops, even while input is awake.
+    else if (still) renderAerial(renderer, scene, camera, settling, null, false, 100);
     else renderer.render(scene, camera);
     return;
   }

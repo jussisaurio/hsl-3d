@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const mirrorPair = process.argv.includes("--mirror-pair");
+const settlePair = process.argv.includes("--settle-pair");
 const cadence = process.argv.includes("--cadence-pair");
 const panPair = cadence || process.argv.includes("--pan-pair");
 const crownPair = process.argv.includes("--crown-pair");
@@ -22,6 +23,18 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (settlePair && id.endsWith("/aerial-cache.js"))
+      return src.replace("uniforms.fresh.value = !reuse;", "window.age = same && now-cache.stamp < maxAge ? 1 : 0; $&");
+    if (settlePair && id.endsWith("/optics.js"))
+      return src.replace("else if (still) renderAerial(renderer, scene, camera, settling, null, false, 100);",
+        `else if (still && window.cut==="cache") {
+          renderAerial(renderer, scene, camera, settling, null, false, 100);
+          if(window.compare){
+            window.compare(renderer.getContext(),false);
+            renderer.render(scene,camera);
+            window.compare(renderer.getContext(),true);
+          }
+        }`);
     if (cadence && id.endsWith("/aerial-cache.js"))
       src = src.replace("cache.remaining > 0", "cache.remaining > (window.cut==='full'?1:0)");
     if (panPair && id.endsWith("/aerial-cache.js"))
@@ -98,7 +111,7 @@ const plugin = {
     if ((passes || canvasPair) && id.endsWith("/main.js"))
       src = src.replace("if (next !== quality && !navigating())", "if (false)");
     if (surfacePair && id.endsWith("/main.js")) {
-      const hook = "    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0);";
+      const hook = "    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0);";
       if (!src.includes(hook)) throw Error("Missing surface comparison hook");
       src=src.replace(hook, `
         if (window.surfaceCheck) {
@@ -110,6 +123,8 @@ const plugin = {
         } else { ${hook} }
       `);
     }
+    if (id.endsWith("/main.js") && !settlePair)
+      src = src.replace("settling ? now : 0", "0");
     if (id.endsWith("/main.js"))
       return src
         .replace(
@@ -217,8 +232,8 @@ try {
     channel: "chrome",
     args: ["--ignore-gpu-blocklist"],
   });
-  const compact = panPair || process.argv.includes("--compact");
-  const order = mirrorPair ? Array.from({length: 10}, (_,i) => i%2 ? "wholeFleet" : "full") : canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
+  const compact = settlePair || panPair || process.argv.includes("--compact");
+  const order = settlePair ? ["full","cache","full","cache"] : mirrorPair ? Array.from({length: 10}, (_,i) => i%2 ? "wholeFleet" : "full") : canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
     : process.argv.includes("--groves")
     ? Array.from({ length: 12 }, (_, i) => i % 2 ? "whole" : "full")
     : process.argv.includes("--short")
@@ -252,7 +267,7 @@ try {
     if (!mirrorPair && process.env.VIEWS && !process.env.VIEWS.split(",").includes(view))
       continue;
     if (mirrorPair && view !== "street") continue;
-    if (panPair && view !== "home") continue;
+    if ((panPair || settlePair) && view !== "home") continue;
     const page = await browser.newPage({
       viewport: process.argv.includes("--portrait") ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       deviceScaleFactor: 1.5,
@@ -281,11 +296,11 @@ try {
       const start = Date.parse("2026-02-02T06:00:00Z");
       Date.now = () => start + Math.floor(performance.now());
     });
-    const light = "night";
-    if (panPair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
+    const light = settlePair && !process.argv.includes("--night") ? "day" : "night";
+    if (panPair || settlePair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     if (panPair) await page.waitForFunction(() => window.lab && window.lab().n > 1);
-    if (panPair && await page.evaluate(() => document.body.classList.contains("day")) !== (light === "day"))
+    if ((panPair || settlePair) && await page.evaluate(() => document.body.classList.contains("day")) !== (light === "day"))
       throw Error("Unexpected lighting for " + light);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
@@ -380,7 +395,8 @@ try {
         await new Promise(requestAnimationFrame);
       }
     });
-    if(panPair && process.argv.includes("--images")){
+    if(settlePair) await page.waitForFunction(() => performance.now() > 6100);
+    if((panPair || settlePair) && process.argv.includes("--images")){
       const scores=await page.evaluate(async()=>{
         const records=[];
         window.cut="cache";
@@ -402,18 +418,18 @@ try {
           records.push([window.age,sum/(w*h*3),bad/(w*h),large/(w*h),edges/(16*h)]);
         };
         for(let i=0;i<48;i++){
-          window.panStep(i<24?1:-1,i%16<8?1:-1);
+          if(window.panStep) window.panStep(i<24?1:-1,i%16<8?1:-1);
           await new Promise(requestAnimationFrame);
         }
         window.compare=null;
         return records;
       });
       console.log("images",scores.length);
-      for(const reused of [0,1,2]){
+      for(const reused of (settlePair ? [0,1] : [0,1,2])){
         const rows=scores.filter(row=>row[0]===reused);
         const metrics = [1,2,3,4].map(k=>rows.reduce((s,r)=>s+r[k],0)/rows.length);
         console.log("reused",reused,rows.length,...metrics);
-        if(rows.length<9 || metrics[0]>3 || metrics[2]>.0015 || metrics[3]>.01)
+        if(rows.length<(settlePair ? 4 : 9) || metrics[0]>(settlePair ? 1 : 3) || metrics[2]>.0015 || metrics[3]>.01)
           throw Error("Aerial image comparison failed");
       }
     }
@@ -494,7 +510,7 @@ try {
         }
       }
       return result;
-    }, {order, batchPair, panPair, cadence, verify: panPair || passes || canvasPair || mirrorPair || batchPair});
+    }, {order, batchPair, panPair, cadence, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
       "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair ? " GPUmean" : ""),

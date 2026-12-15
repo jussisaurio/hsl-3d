@@ -1850,7 +1850,9 @@ function frame(now) {
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
     bindTile(renderer, camera);
     const panning = (travel.active || now - lastPan < 55) && !follow && flight === null && dist > 850;
-    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0);
+    const settling = compact && !parked && dist > 850 && now > 5500 &&
+      !follow && flight === null && !travel.active && !gesture && !pointers.size;
+    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0);
   }
   monitor?.mark(8);
   draw(activePath, v, inRange);

@@ -120,6 +120,7 @@ export function renderAerial(
   now,
   full = null,
   pan = false,
+  maxAge = 490,
 ) {
   if (!cache) {
     cache = createCache();
@@ -179,7 +180,7 @@ export function renderAerial(
       cache.current.invert(),
     );
     uniforms.toNew.value.copy(uniforms.toOld.value).invert();
-  } else if (!same || now - cache.stamp >= 490) {
+  } else if (!same || now - cache.stamp >= maxAge) {
     target.setSize(w, h);
     uniforms.inverseSize.value.set(1 / w, 1 / h);
     cache.remaining = eligible ? 2 : 0;
