@@ -315,17 +315,18 @@ let w,
   vehicleTick = -1;
 const regionalStart = 3900;
 let regional = false,
-  overview,
+  overview, mountOverview,
   overviewLoading = false;
+const needsOverview = () => regional || dist > 2700 || targetDist >= regionalStart;
+const idleOverview = () => !document.hidden && !follow && flight === null &&
+  dist > 1000 && !navigating() && clockRate.rate(performance.now(), false, dist) <= 12;
 function prepareOverview() {
   if (overviewLoading) return;
   overviewLoading = true;
   import("./overview.js")
-    .then((m) => m.createOverview($("#atlas")))
+    .then((m) => m.loadOverview($("#atlas"), needsOverview, idleOverview))
     .then((fn) => {
-      overview = fn;
-      if (dist < regionalStart && !navigating())
-        overview(x, z, regionalStart, yaw, w, h);
+      mountOverview = fn;
     })
     .catch(error => {
       console.warn("Regional map unavailable", error);
@@ -1564,6 +1565,16 @@ function frame(now) {
   x = clamp(x, limits[0] + 100, limits[1] - 100);
   z = clamp(z, limits[2] + 100, limits[3] - 100);
   if (dist > 2700 || targetDist >= regionalStart) prepareOverview();
+  // A ride or gesture may have begun while the module was loading.
+  if (mountOverview && (needsOverview() || (idleLocal && idleOverview()))) {
+    try {
+      overview = mountOverview();
+      if (dist < regionalStart) overview(x, z, regionalStart, yaw, w, h);
+    } catch (error) {
+      console.warn("Regional map unavailable", error);
+    }
+    mountOverview = null;
+  }
   // Keep the current map through small pinch reversals at the boundary.
   const enabled = dist >= regionalStart + (regional ? 0 : 100) && !!overview;
   if (enabled !== regional) {
@@ -1572,6 +1583,7 @@ function frame(now) {
     lastTiles = -Infinity;
   }
   if (regional) overview(x, z, dist, yaw, w, h);
+  else if (overview && (idleLocal || needsOverview())) overview.resume();
   // Compose above the vehicle panel without moving the tracked ground point.
   const onTrain = alongside && v?.mode === "train";
   const onRoof = onTrain && !driverRide;

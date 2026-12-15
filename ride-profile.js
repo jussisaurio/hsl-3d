@@ -111,7 +111,9 @@ const browser = await chromium.launch({
 const gate = process.argv.includes("--gate");
 const inspect = process.argv.includes("--inspect");
 const day = process.argv.includes("--day");
+const trace = process.argv.includes("--trace");
 try {
+  assert(!trace || !(gate || inspect || passes), "Run tracing separately");
   const tram = process.argv.includes("--tram");
   assert(!tram || !gate, "The release gate requires all ride types");
   for (const seed of tram ? [0.48, 0.48, 0.48] : [0, 0.48, 0.95]) {
@@ -271,9 +273,40 @@ try {
       });
     });
     const names = [];
+    const traces = [];
+    const dev = trace && (await page.context().newCDPSession(page));
+    if (trace) {
+      await page.evaluate(() => {
+        window.addEventListener(
+          "keydown",
+          (e) => {
+            if (e.key === "r") performance.mark("ride-key");
+          },
+          true,
+        );
+      });
+      dev.on("Tracing.dataCollected", ({ value }) =>
+        traces.at(-1).push(...value),
+      );
+    }
     for (let i = 0; i < 2; i++) {
+      if (trace) {
+        traces.push([]);
+        await dev.send("Tracing.start", {
+          categories:
+            "devtools.timeline,blink.user_timing,toplevel,disabled-by-default-devtools.timeline.frame,gpu",
+        });
+      }
       await page.keyboard.press("r");
-      await page.waitForTimeout(3000);
+      if (trace) {
+        await page.waitForTimeout(500);
+        const done = new Promise((resolve) =>
+          dev.once("Tracing.tracingComplete", resolve),
+        );
+        await dev.send("Tracing.end");
+        await done;
+      }
+      await page.waitForTimeout(trace ? 2500 : 3000);
       names.push(await page.locator("#line").innerText());
     }
     const [starts, slow, boarded, handlers] = await page.evaluate(() => [
@@ -313,6 +346,36 @@ try {
       const submitted = active.map((r) => r[0] + r[24] + r[10] - t);
       const intervals = submitted.slice(1).map((end, j) => end - submitted[j]);
       const longest = Math.max(...intervals);
+      if (trace) {
+        const events = traces[i];
+        const key = events.find((e) => e.name === "ride-key");
+        assert(key, "Missing keydown trace");
+        const calls = events.filter(
+          (e) =>
+            e.name === "FunctionCall" &&
+            e.tid === key.tid &&
+            e.ts >= key.ts &&
+            e.ts < key.ts + 500000 &&
+            e.dur &&
+            e.args.data?.url?.includes("/assets/overview-"),
+        );
+        const worst = calls.sort((a, b) => b.dur - a.dur)[0];
+        const waits = events.filter(
+          (e) =>
+            e.name === "ImplementationBase::WaitForCmd" &&
+            e.tid === key.tid &&
+            worst &&
+            e.ts >= worst.ts &&
+            e.ts < worst.ts + worst.dur,
+        );
+        console.log("Regional callbacks during boarding", {
+          count: calls.length,
+          totalMs: calls.reduce((s, e) => s + e.dur, 0) / 1000,
+          longestMs: (worst?.dur ?? 0) / 1000,
+          atMs: worst ? (worst.ts - key.ts) / 1000 : null,
+          gpuWaitInLongestMs: waits.reduce((s, e) => s + e.dur, 0) / 1000,
+        });
+      }
       if (tram || gaps.some((g) => g > 25) || longest > 25) {
         const timings = active.flatMap((r, j) =>
           j < 5 ||

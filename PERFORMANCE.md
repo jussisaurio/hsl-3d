@@ -362,3 +362,19 @@ The release limits keydown handling to under 5 ms, first submission after the ke
 The stop furniture now shares a yaw-only matrix calculation and a small colour palette. A local comparison over 100 positions matched 3,146,346 matrix, colour and surface attribute values. A separate comparison matched all bytes of 100 seeded light fields. The lighting calculation now accumulates one lamp at a time and packs one row at a time in separate functions. The first field on Bus 69 took 7.6, 7.6 and 6.7 ms in the original diagnostic runs versus 0.5, 0.6 and 0.4 ms after the split. The following field was already cheap.
 
 In three uninstrumented night repeats on d473cae with callback monitoring, first-frame CPU for Bus 69 measured 14.7, 12.5 and 12.1 ms versus 8.1, 8.5 and 8.1 ms. The corresponding tram measurements were 12.6, 14.5 and 13.1 ms versus 12.4, 11.8 and 15.2 ms. These pairs show a faster switch to the bus. They do not establish that the intermittent tram hitch is resolved.
+
+## Background regional rendering during boarding
+
+Run `node ride-profile.js --trace` after a production build. Chrome traces the first 500 ms after each keydown. The diagnostic sums main-thread FunctionCall events from the separate overview bundle, including worker-message handlers. It also reports time inside ImplementationBase::WaitForCmd during the longest such call. Run separately from the gate because browser tracing changes timings.
+
+In a local Chrome comparison against 67f7d98, the original hidden MapLibre view began a 24.092 ms callback 84.678 ms after boarding Tram 1T. GPU command waits consumed 20.912 ms of that call. The city's next animation callback started 12 ms after its clock timestamp. There was no animation-clock gap above 25 ms, yet JS submissions were 27.5 ms apart. On Train I, a 13.460 ms regional callback included 10.241 ms of GPU waits.
+
+| First boarding | Total regional callback ms | Longest regional callback ms | Largest city submission interval ms |
+| --- | ---: | ---: | ---: |
+| Bus 611 | 10.671 → 1.542 | 1.954 → 0.316 | 20.9 → 20.6 |
+| Tram 1T | 38.086 → 2.468 | 24.092 → 0.389 | 27.5 → 21.5 |
+| Train I | 25.605 → 2.506 | 13.460 → 0.403 | 19.7 → 19.6 |
+
+These single traces isolate one source of interference. Network timing, the initial city draw and compositor scheduling still vary. The hidden view now coalesces repaint requests and rechecks camera state in idle time. Approaching the regional boundary restores ordinary MapLibre scheduling. Loading code and data can continue while following a vehicle.
+
+The release runs `node overview-schedule.test.js` and `node overview-ride-check.js`. The latter requires a background warmup and holds real bundled vector responses until after boarding. In the candidate six responses arrived during the ride with zero additional regional GL clears or draws. Reopening the regional view produced 161 additional draws. The separate 180-frame foreground pan still measures regional rendering under motion.
