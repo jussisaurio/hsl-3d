@@ -832,7 +832,7 @@ canvas.addEventListener(
   (e) => {
     e.preventDefault();
     if (gesture) return;
-    const mode = classify(e);
+    const mode = classify(e, travel.active);
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
     const dx = e.deltaX * unit,
       dy = e.deltaY * unit;
@@ -846,7 +846,7 @@ canvas.addEventListener(
       return;
     }
     magnify.flush();
-    if (steering && mode === "pan") turn(dx * .004, -dy * .003);
+    if (mode === "look" || (steering && mode === "pan")) turn(dx * .004, -dy * .003);
     else if (mode === "orbit") {
       yaw += dx * 0.004;
       el = orbitPitch(el, -dy * 0.003);
@@ -948,7 +948,7 @@ canvas.onpointermove = (e) => {
     yaw -= dx * 0.006;
     el = orbitPitch(el, dy * 0.005);
   } else {
-    if (steering) turn(-dx * .005, dy * .005);
+    if (steering || travel.active) turn(-dx * .005, dy * .005);
     else pan(-dx, -dy);
   }
   pointers.set(e.pointerId, e);
@@ -987,7 +987,7 @@ $("#help").onclick = () => {
     : (mac
         ? `Two-finger scroll to ${drag}. Pinch to zoom. Twist to rotate where supported. Option-scroll to turn or tilt. `
         : `Drag to ${drag}. Scroll or pinch to zoom. `) +
-      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Press L to switch between pan and look around. `) +
+      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. While moving, ${mac ? "two-finger scroll or drag" : "drag"} to look around. Press L to switch between pan and look around. `) +
       "Arrows or Shift-drag turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
   popup(controls +
     (chasing ? "Use the compass to centre or Unlock to explore freely. " :

@@ -15,17 +15,23 @@ assert.equal(travelHint(new Map([["KeyW","z"],["KeyA","q"],["KeyS","s"],["KeyD",
 assert.equal(travelHint(new Map()), travelHint());
 const input = wheelInput(true);
 let timeStamp = 0;
-function wheel(dx, dy, keys = {}, dt = 16) {
+function wheel(dx, dy, keys = {}, dt = 16, traveling = false) {
   return input({
     deltaX: dx,
     deltaY: dy,
     deltaMode: 0,
     timeStamp: (timeStamp += dt),
     ...keys,
-  });
+  }, traveling);
 }
 assert.equal(wheel(0, 5), "pan");
 assert.equal(wheel(0, 100), "pan");
+assert.equal(wheel(4, 5, {}, 16, true), "look");
+assert.equal(wheel(2, 1), "look", "momentum after keyup must not pan");
+assert.equal(wheel(2, 1, {}, 200), "pan");
+assert.equal(wheel(0, 100, {}, 200, true), "wheel");
+assert.equal(wheel(0, 5, {}, 200, true), "look");
+assert.equal(wheel(0, -2, { ctrlKey: true }, 16, true), "pinch");
 assert.equal(wheel(4, 5, { altKey: true }), "orbit");
 assert.equal(wheel(1, 2), "orbit");
 assert.equal(wheel(0, 100, {}, 200), "wheel");

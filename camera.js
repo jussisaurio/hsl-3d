@@ -16,7 +16,7 @@ export function groundOffset(px, py, w, h, yaw, el, fov) {
 export function wheelInput(mac) {
   let last = -Infinity,
     mode;
-  return (e) => {
+  return (e, traveling = false) => {
     const dt = e.timeStamp - last;
     last = e.timeStamp;
     if (e.ctrlKey) mode = "pinch";
@@ -31,6 +31,8 @@ export function wheelInput(mac) {
           (e.deltaY % 100 === 0 || e.deltaY % 120 === 0));
       mode = mac && !stepped ? "pan" : "wheel";
     }
+    // Keep trailing macOS momentum in the same gesture after keyup.
+    if (traveling && mode === "pan") mode = "look";
     return mode;
   };
 }

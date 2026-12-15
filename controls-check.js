@@ -70,6 +70,9 @@ try {
   await page.click("#north");
   await page.waitForTimeout(300);
   const mark = () => page.evaluate(() => performance.now());
+  const bearing = () => page.locator("#north svg").evaluate(el => el.style.transform);
+  const mac = await page.evaluate(() => /Mac/.test(navigator.platform));
+  const initial = await bearing();
   const start = await mark();
   await page.mouse.move(640, 400);
   await page.keyboard.down("w");
@@ -81,6 +84,15 @@ try {
   await page.waitForTimeout(350);
   await page.keyboard.up("w");
   const end = await mark();
+  if (mac) {
+    const turned = await bearing();
+    assert.notEqual(turned, initial, "Two-finger scroll must rotate while holding W");
+    await page.mouse.wheel(48, 0);
+    await page.waitForTimeout(250);
+    assert.equal(await bearing(), turned, "A fresh scroll after W returns to pan");
+  }
+  await page.click("#north");
+  await page.waitForTimeout(300);
   await page.keyboard.press("l");
   assert(await page.isVisible("#steer"));
   await page.mouse.move(640, 400);
@@ -100,9 +112,8 @@ try {
   const rows = (await readFile(await (await file).path(), "utf8"))
     .trim().split("\n").slice(1).map(line => line.split(",").map(Number));
   const at = time => rows.filter(row => row[0] <= time).at(-1);
-  if (await page.evaluate(() => /Mac/.test(navigator.platform))) {
-    assert(at(stop)[21] > at(start)[21], "Trackpad pans east while W is held");
-    assert.equal(at(stop)[17], at(start)[17], "Pan preserves zoom");
+  if (mac) {
+    assert.equal(at(stop)[17], at(start)[17], "Turning preserves zoom");
   }
   assert(at(start)[22] > at(stop)[22], "W moves north");
   assert.equal(at(stop)[22], at(end)[22], "blur stops travel");
