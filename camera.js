@@ -315,23 +315,35 @@ export function travelHint(layout) {
     : "WASD (ZQSD on AZERTY)";
 }
 
+const arrows = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
 export function travelKeys() {
   const keys = new Set();
   return {
-    press(e) {
-      if (!travelCodes.includes(e.code)) return false;
+    press(e, locked = false) {
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+        if (!e.repeat) keys.add(e.code);
+        return false;
+      }
+      if (!arrows.includes(e.code) && (locked || !travelCodes.includes(e.code))) return false;
       if (!e.repeat) keys.add(e.code);
       return true;
     },
     release(e) { keys.delete(e.code); },
     clear() { keys.clear(); },
-    get active() { return keys.size > 0; },
-    step(ms, distance, move) {
+    get active() {
+      return keys.size > Number(keys.has("ShiftLeft")) + Number(keys.has("ShiftRight"));
+    },
+    step(ms, distance, move, turn, walking = false) {
+      const dt = Math.min(50, Math.max(0, ms)) * .001;
+      const left = keys.has("ArrowLeft") - keys.has("ArrowRight");
+      const up = keys.has("ArrowUp") - keys.has("ArrowDown");
+      if (left || up) turn(left * dt * Math.PI * .65, up * dt * Math.PI * .4);
       const right = keys.has("KeyD") - keys.has("KeyA");
       const back = keys.has("KeyS") - keys.has("KeyW");
       if (!right && !back) return;
-      const speed = Math.max(2.4, distance * .48);
-      const step = speed * Math.min(50, Math.max(0, ms)) * .001;
+      const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
+      const speed = walking ? (running ? 5 : 1.7) : Math.max(2.4, distance * .48);
+      const step = speed * dt;
       const k = right && back ? step * Math.SQRT1_2 : step;
       move(right * k, back * k);
     },

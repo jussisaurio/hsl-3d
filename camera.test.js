@@ -231,3 +231,31 @@ const landing = walkLanding(0,0,block,()=>0);
 assert(landing && Math.hypot(landing.x,landing.z)===6);
 assert.equal(walkLanding(landing.x,landing.z,block,()=>0),null);
 assert.equal(walkLanding(0,0,()=>20,()=>0),false);
+
+// Held input is integrated per frame, independently of OS key repeat.
+for (const fps of [30, 60, 120]) {
+  const keys = travelKeys();
+  let angle = 0, tilt = 0, metres = 0;
+  function tick(walk = true) {
+    for (let i = 0; i < fps; i++)
+      keys.step(1000/fps, 100, (x,z) => metres += Math.hypot(x,z),
+        (a,b) => { angle += a; tilt += b; }, walk);
+  }
+  const down = code => keys.press({code});
+  const up = code => keys.release({code});
+  down("ShiftRight");
+  assert(!keys.active);
+  down("KeyW"); down("KeyD"); down("ArrowLeft"); down("ArrowUp");
+  tick();
+  assert(Math.abs(metres - 5) < 1e-8);
+  assert(Math.abs(angle - .65*Math.PI) < 1e-8 && Math.abs(tilt - .4*Math.PI) < 1e-8);
+  up("ShiftRight"); down("ArrowRight"); down("ArrowDown");
+  const stopped = angle;
+  tick();
+  assert(angle === stopped && Math.abs(metres - 6.7) < 1e-8);
+  up("ArrowLeft"); up("ArrowUp"); down("ShiftLeft");
+  tick(false);
+  assert(Math.abs(angle) < 1e-8 && Math.abs(tilt) < 1e-8 && Math.abs(metres - 54.7) < 1e-8);
+  keys.clear();
+  assert(!keys.active && !keys.press({code:"KeyW"}, true));
+}

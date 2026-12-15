@@ -617,6 +617,7 @@ function setChase(enabled, side = false, cab = false, seated = false) {
         ? "Track the cab from ahead"
         : "Travel alongside at street level";
   if (enabled) steer(false);
+  if (chasing !== enabled) travel.clear();
   chasing = enabled;
   document.body.classList.toggle("chasing", enabled);
   $("#chase").setAttribute("aria-pressed", String(enabled && !alongside));
@@ -725,11 +726,17 @@ $("#home").onclick = () => {
   home();
   setFilter("");
 };
+// Positive yaw turns the view left. Positive pitch looks upwards.
+function turnView(left, up) {
+  if (chasing) look(left, up);
+  else if (steering) turnCamera(left, -up);
+  else {
+    yaw += left;
+    if (up) el = orbitPitch(el, -up);
+  }
+}
 function rotate(direction) {
-  const turn = direction * Math.PI / 12;
-  if (chasing) look(-turn, 0);
-  else if (steering) turnCamera(turn, 0);
-  else yaw += turn;
+  turnView(-direction * Math.PI / 12, 0);
 }
 $("#left").onclick = () => rotate(-1);
 $("#right").onclick = () => rotate(1);
@@ -1054,8 +1061,8 @@ $("#help").onclick = () => {
     : (mac
         ? `Two-finger scroll to ${drag}. Pinch to zoom. Twist to rotate where supported. Option-scroll to turn or tilt. `
         : `Drag to ${drag}. Scroll or pinch to zoom. `) +
-      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Choose Walk for street level or Fly for an aerial view. Swipe sideways or drag to turn 360°. Swipe vertically to tilt. Pinch to zoom. Esc returns to Pan. L toggles free look. `) +
-      "Arrows or Shift-drag turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
+      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Choose Walk for street level (hold Shift to run) or Fly for an aerial view. Swipe sideways or drag to turn 360°. Swipe vertically to tilt. Pinch to zoom. Esc returns to Pan. L toggles free look. `) +
+      "Hold the arrows to look around or Shift-drag to turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
   popup(controls +
     (chasing ? "Use the compass to centre or Unlock to explore freely. " :
       "Select a line marker to follow a vehicle. ") +
@@ -1316,15 +1323,15 @@ window.onkeydown = (e) => {
       e.target.matches?.("textarea,select")) return;
   if (e.key === "Escape" || e.metaKey || e.ctrlKey || e.altKey) travel.clear();
   if (e.key === "Escape") steer(false);
-  if (!chasing && !trips?.active && e.target.tagName !== "INPUT" &&
+  if (!trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
-    if (travel.press(e)) {
-      if (!e.repeat && !steering) steer(true);
+    if (travel.press(e, chasing)) {
+      if (!e.repeat && !steering && !chasing && !e.code.startsWith("Arrow")) steer(true);
       interruptTour();
       e.preventDefault();
       return;
     }
-    if (e.key.toLowerCase() === "l" && !e.repeat) {
+    if (!chasing && e.key.toLowerCase() === "l" && !e.repeat) {
       interruptTour();
       $("#source").hidden = true;
       return steer(!steering);
@@ -1335,14 +1342,6 @@ window.onkeydown = (e) => {
     if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && ["g","t"].includes(e.key.toLowerCase()))
       return openTrips(e.key.toLowerCase() === "t");
     if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) board();
-    if (e.key === "ArrowLeft") rotate(-1);
-    if (e.key === "ArrowRight") rotate(1);
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-      const turn = e.key === "ArrowUp" ? .08 : -.08;
-      if (chasing) look(0, turn);
-      else if (steering) turnCamera(0, -turn);
-      else el = orbitPitch(el, turn);
-    }
   }
   if (e.key === "Escape") {
     $("#finder").hidden = $("#source").hidden = true;
@@ -1556,7 +1555,7 @@ let frames = 0,
 let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
-  if (travel.active && (chasing || flight !== null || trips?.active || document.hidden)) travel.clear();
+  if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
   const moving = travel.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
@@ -1571,7 +1570,7 @@ function frame(now) {
   magnify.step(now - viewTime);
   if (travel.active) {
     gestureWork(now);
-    travel.step(now - viewTime, dist, moveGround);
+    travel.step(now - viewTime, dist, moveGround, turnView, walking);
   }
   // Hold the opening shot while the central tile is constructed. Never
   // block input or the rest of the city if that request fails.

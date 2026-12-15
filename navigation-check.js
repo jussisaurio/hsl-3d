@@ -20,7 +20,7 @@ const site = await createServer({
         x:camera.position.x, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),
         right:camera.matrixWorld.elements[0], rz:camera.matrixWorld.elements[2],
         forward:-camera.matrixWorld.elements[8], fz:-camera.matrixWorld.elements[10],
-        fov:camera.fov, now
+        vertical:-camera.matrixWorld.elements[9], fov:camera.fov, now
       };`,
         );
       },
@@ -47,6 +47,40 @@ try {
     await page.waitForTimeout(mode === "walk" ? 500 : 1600);
     if (mode === "walk")
       assert(Math.abs((await position()).height - 1.7) < 1e-5);
+    for (const arrow of ["Left", "Right", "Up", "Down"]) {
+      let prev = await position();
+      await page.keyboard.down("Arrow" + arrow);
+      for (let i = 0; i < 3; i++) {
+        await page.waitForTimeout(76);
+        const next = await position();
+        const lateral = next.forward * prev.right + next.fz * prev.rz;
+        const vertical = next.vertical - prev.vertical;
+        const delta = {Left:-lateral, Right:lateral, Up:vertical, Down:-vertical}[arrow];
+        assert(delta > .005 && delta < .42, mode + arrow + " " + delta);
+        prev = next;
+      }
+      await page.keyboard.up("Arrow" + arrow);
+    }
+    if (mode === "walk") {
+      await page.keyboard.down("w");
+      async function speed() {
+        await page.waitForTimeout(60);
+        const a = await position();
+        await page.waitForTimeout(160);
+        const b = await position();
+        return 1000*Math.hypot(b.x-a.x,b.z-a.z)/(b.now-a.now);
+      }
+      const walk = await speed();
+      await page.keyboard.down("Shift");
+      const run = await speed();
+      await page.keyboard.up("Shift");
+      const resume = await speed();
+      console.log("Walk, run, walk", walk, run, resume);
+      assert(Math.abs(walk-1.7)<.05 && Math.abs(run-5)<.05 && Math.abs(resume-1.7)<.05);
+      await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+      assert(await speed() < .01);
+      await page.keyboard.up("w");
+    }
     for (const keys of ["w", "a", "s", "d", "wd"]) {
       const initial = await position();
       await page.mouse.wheel(182, 0);
@@ -85,13 +119,16 @@ try {
       assert(alignment > 0.99 && expected > 0.03);
     }
     await page.keyboard.down("w");
+    await page.keyboard.down("ArrowLeft");
     let previous = await position();
     for (let i = 0; i < 6; i++) {
-      await page.mouse.wheel(52, 0);
+      if (i === 3) await page.keyboard.up("ArrowLeft");
+      if (i >= 3) await page.mouse.wheel(52, 0);
       await page.waitForTimeout(90);
       const next = await position();
       const dx = next.x - previous.x,
         dz = next.z - previous.z;
+      if (i < 3) assert(next.forward * previous.right + next.fz * previous.rz < -.01);
       const dot =
         (dx * next.forward + dz * next.fz) /
         (Math.hypot(next.forward, next.fz) * Math.hypot(dx, dz));

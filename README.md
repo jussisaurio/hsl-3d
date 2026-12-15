@@ -80,10 +80,10 @@ Free navigation checks the path of the camera in steps of at most 75 cm along ea
 Hold **W A S D** to move forward, left, back and right relative to the camera. The keys follow physical positions (Z Q S D on AZERTY). Open map help to see the key labels for your layout in browsers that support it. Speed scales with zoom. On a laptop the camera switch has three modes.
 
 - **Pan** moves the map. This is the default.
-- **Walk** places you at eye level near the centre of the view. Pinch to change the field of view.
+- **Walk** places you at eye level near the centre of the view. Hold **Shift** to run. Pinch to change the field of view.
 - **Fly** moves over the city. Pinch to change altitude. Pressing a movement key in Pan switches to free look at the current altitude.
 
-In Walk and Fly, swipe sideways with two fingers to turn 360° or vertically to tilt. Dragging works too. Release the movement keys to stop and keep looking. **Esc** returns to Pan. **L** toggles free look. Locked rides keep their own controls until you unlock.
+Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sideways with two fingers to turn 360° or vertically to tilt. Dragging works too. Release the movement keys to stop and keep looking. **Esc** returns to Pan. **L** toggles free look. Locked rides keep their own controls until you unlock.
 
 On a Mac trackpad, use two fingers to pan and pinch to zoom around the pointer. Twist two fingers in opposite directions to rotate when the browser supplies rotation events. Hold Option and scroll horizontally to rotate or vertically to tilt. Panning releases follow mode. Pinching while following keeps the vehicle centered.
 
