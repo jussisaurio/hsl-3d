@@ -708,3 +708,9 @@ Use `VIEWS=home,street node perf-lab.js --compact --batch-pair` to alternate mul
 ## Close pedestrian geometry
 
 The worker preserves the order of the original triangles, removes 204 collapsed triangles after baking normals and merges only bit-identical vertex records. This takes the close figure from 5,094 to 4,320 vertices, 6,828 to 6,624 triangles and 203,976 to 177,984 bytes across the shared mesh buffers. The buffers are shared by all instances. Run `node fleet-buffers.test.js` for the worker transfer round trip, independent expanded vertex comparison and size limit. Run `npm run test:crowd` for desktop and throttled compact playback with the morning crowd.
+
+## Host GPU utilization during rides
+
+On Apple Silicon, `host.csv` also records device, renderer and tiler utilization percentages from AGXAccelerator performance statistics alongside each thermal sample. Unsupported readings remain blank. These are whole-host snapshots that include the compositor and unrelated apps. They cannot establish GPU frequency, power draw, per-tab GPU time or phone thermal performance.
+
+A 95-second WebKit portrait ride on the development Mac at width 480 recorded 8 late frames in the first five seconds (235 ms maximum) and 5 after that, including a 152 ms pause in the 45–50 second window. The 19 host samples stayed nominal, with device utilization ranging from 12 to 28 percent and a median of 26 percent. No battery discharge or WebGL timer readings were available.

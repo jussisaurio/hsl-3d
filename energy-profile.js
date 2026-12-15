@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import assert from "node:assert/strict";
-import { batteryWatts } from "./energy-sample.js";
+import { batteryWatts, gpuLoad } from "./energy-sample.js";
 
 const seconds = Number(process.env.PROFILE_SECONDS || 300);
 assert(seconds >= 12 && seconds <= 7000);
@@ -15,6 +15,28 @@ const portrait = process.argv.includes("--portrait");
 const path = await mkdtemp(join(tmpdir(), "hsl-energy-"));
 console.log("Recording in", path);
 const samples = [];
+const query = promisify(execFile);
+const pending = new Set();
+async function capture(sample) {
+  const read = async (name) => {
+    try {
+      const result = await query(
+        "/usr/sbin/ioreg",
+        ["-rw0", "-c", name, "-d", "1"],
+        { timeout: 2000 },
+      );
+      return result.stdout;
+    } catch {
+      return "";
+    }
+  };
+  const [battery, gpu] = await Promise.all([
+    read("AppleSmartBattery"),
+    read("AGXAccelerator"),
+  ]);
+  sample.watts = batteryWatts(battery) ?? "";
+  sample.gpu = gpuLoad(gpu);
+}
 let probe, browser, site;
 try {
   if (process.platform === "darwin") {
@@ -28,17 +50,12 @@ try {
       { stdio: ["ignore", "pipe", "inherit"] },
     );
     const lines = createInterface({ input: probe.stdout });
-    lines.on("line", async (line) => {
-      const sample = { line, watts: "" };
+    lines.on("line", (line) => {
+      const sample = { line, watts: "", gpu: [] };
       samples.push(sample);
-      try {
-        const { stdout } = await promisify(execFile)("/usr/sbin/ioreg", [
-          "-rw0",
-          "-c",
-          "AppleSmartBattery",
-        ]);
-        sample.watts = batteryWatts(stdout) ?? "";
-      } catch {} // Desktops without battery telemetry still report thermal state.
+      const task = capture(sample);
+      pending.add(task);
+      task.finally(() => pending.delete(task));
     });
   }
   site = await preview({ preview: { port: 4292, host: "127.0.0.1" } });
@@ -87,22 +104,28 @@ try {
   console.log(csv.split("\n")[0]);
   console.log([...rows.slice(0, 2), ...rows.slice(-2)].join("\n"));
   if (probe) {
+    await Promise.all(pending);
     assert(samples.length > 1, "No thermal samples");
     console.log(
       "Host thermal states",
       Array.from(new Set(samples.map((s) => s.line.split(",")[1]))),
       "battery discharge samples",
       samples.filter((s) => s.watts !== "").length,
+      "host GPU utilization samples (%)",
+      samples.map((s) => s.gpu[0]).filter(Number.isFinite),
     );
   }
 } finally {
   probe?.kill();
+  await Promise.all(pending);
   if (probe)
     await writeFile(
       join(path, "host.csv"),
       [
-        "unixMs,thermal,powerMode,batteryDischargeW",
-        ...samples.map(({ line, watts }) => line + "," + watts),
+        "unixMs,thermal,powerMode,batteryDischargeW,gpuPercent,rendererPercent,tilerPercent",
+        ...samples.map(({ line, watts, gpu }) =>
+          [line, watts, gpu[0], gpu[1], gpu[2]].join(","),
+        ),
       ].join("\n"),
     );
   await browser?.close();

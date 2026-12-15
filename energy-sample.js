@@ -9,3 +9,19 @@ export function batteryWatts(report) {
   if (discharge > 0 && discharge < 50000)
     return Math.round((mv * discharge) / 1000) / 1000;
 }
+
+// Apple Silicon reports whole-device utilization including the compositor.
+// Leave unsupported and ambiguous (multi-device) values empty.
+export function gpuLoad(report) {
+  const stats = report
+    .split("\n")
+    .filter((line) => line.includes('"PerformanceStatistics"'));
+  if (stats.length !== 1) return [];
+  return ["Device", "Renderer", "Tiler"].map((name) => {
+    const field = new RegExp(
+      '"' + name + ' Utilization %"\\s*=\\s*(\\d+)\\s*[,}]',
+    );
+    const value = Number(stats[0].match(field)?.[1]);
+    return value <= 100 ? value : undefined;
+  });
+}

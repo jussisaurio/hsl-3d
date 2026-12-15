@@ -47,3 +47,12 @@ assert.equal(batteryWatts(battery("No", 2n ** 64n - 1500n)), 18);
 assert.equal(batteryWatts(battery("No", 1500)), undefined);
 assert.equal(batteryWatts(battery("Yes", -1500)), undefined);
 assert.equal(batteryWatts(""), undefined);
+
+import { gpuLoad } from "./energy-sample.js";
+const stats =
+  '"PerformanceStatistics" = {"Renderer Utilization %"=42,"Device Utilization %"=55,"Tiler Utilization %"=0}';
+assert.deepEqual(gpuLoad(stats), [55, 42, 0]);
+assert.deepEqual(gpuLoad(stats.replace("55", "155")), [undefined, 42, 0]);
+assert.deepEqual(gpuLoad(stats.replace("Tiler", "Other")), [55, 42, undefined]);
+assert.deepEqual(gpuLoad(stats + "\n" + stats), []);
+assert.deepEqual(gpuLoad(""), []);
