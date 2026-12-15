@@ -1126,3 +1126,14 @@ between frames, so these counts do not measure a frame time improvement.
 The survey and translated terrain tests rejected 150 and 135 whole sheets
 respectively with no surviving ranges. All 40 survey GPU comparison
 views matched the uncropped reference.
+
+### Reuse identical survey transforms and remove redundant clipping planes
+
+Compared with acc5193 using survey-profile.js and its --multi mode,
+all draw ranges matched. Median totals for 240 cameras at 30, 400 and
+1,370 m changed from 1.821/2.784/3.184 to 1.659/2.523/2.459 ms
+for ordinary draws and 2.155/4.394/6.208 to 2.070/3.947/4.144 ms
+for batched draws. All 40 GPU survey views matched the uncropped
+reference. Matrix values are checked on each draw, including when a
+camera object is reused. Desktop pan still measured 2.4 ms median CPU
+in power-check.js at 60 FPS. Compact measured 1.1 ms at 60 FPS.

@@ -196,3 +196,32 @@ console.log("Offscreen triangles checked", tested);
 console.log({ rawBytes, indexedBytes, totalVertices, uniqueVertices });
 assert(indexedBytes < 0.8 * rawBytes);
 assert(uniqueVertices < 0.7 * totalVertices);
+
+// Reuse the same camera and mesh objects across passes. Each input
+// matrix can change independently while all object identities persist.
+{
+  const c = new PerspectiveCamera(60, 1, 1, 100);
+  const m = new Mesh();
+  m.geometry.attributes.position = { count: 3 };
+  clipSurvey(m, new Float32Array([3, -1, -11, 4, 1, -10]));
+  function checkRange(expected) {
+    m.onBeforeRender(null, null, c);
+    assert.equal(m.geometry.drawRange.count, expected);
+    m.onAfterRender();
+    assert.equal(m.geometry.drawRange.count, Infinity);
+  }
+  checkRange(3);
+  checkRange(3);
+  c.aspect = 0.2;
+  c.updateProjectionMatrix();
+  checkRange(0);
+  c.position.x = 3.5;
+  c.updateMatrixWorld();
+  checkRange(3);
+  m.position.x = 10;
+  m.updateMatrixWorld();
+  checkRange(0);
+  m.position.x = 0;
+  m.updateMatrixWorld();
+  checkRange(3);
+}

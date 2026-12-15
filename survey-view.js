@@ -35,13 +35,32 @@ export function surveyBounds(points, stride = 5, index, target) {
   return boxes;
 }
 
-const view = new Frustum(),
-  clip = new Matrix4();
+const view = new Frustum(), planes = view.planes.slice(),
+  projection = new Matrix4(), inverse = new Matrix4(),
+  worldMatrix = new Matrix4(), clip = new Matrix4();
+let valid = false;
+// Consecutive municipal sheets share a world transform. Compare the
+// values, since reflections and successive frames reuse camera objects.
+function prepareView(camera, world) {
+  if (valid && projection.equals(camera.projectionMatrix) &&
+      inverse.equals(camera.matrixWorldInverse) && worldMatrix.equals(world)) return;
+  projection.copy(camera.projectionMatrix);
+  inverse.copy(camera.matrixWorldInverse);
+  worldMatrix.copy(world);
+  clip.multiplyMatrices(projection, inverse);
+  view.setFromProjectionMatrix(clip.multiply(world));
+  for (const p of view.planes) {
+    p.xCorner = p.normal.x > 0 ? 3 : 0;
+    p.yCorner = p.normal.y > 0 ? 4 : 1;
+    p.zCorner = p.normal.z > 0 ? 5 : 2;
+  }
+  valid = true;
+}
 // Test each plane's furthest corner directly in the packed worker buffer.
 // Keep the same outward padding and boundary convention as Frustum.intersectsBox.
+let activePlanes = 6;
 function inView(boxes, i) {
-  const planes = view.planes;
-  for (let j = 0; j < 6; j++) {
+  for (let j = 0; j < activePlanes; j++) {
     const p = planes[j], n = p.normal;
     if (n.x * boxes[i + p.xCorner] +
         n.y * boxes[i + p.yCorner] +
@@ -133,6 +152,7 @@ function fitSheet(mesh, boxes, groups) {
     }
     return frustum.intersectsBox(world);
   };
+  return local;
 }
 
 export function clipSurvey(mesh, boxes, before, batch = false) {
@@ -140,7 +160,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
   const groups = groupBounds(boxes);
   // Preserve clock and entrance callbacks, including on empty ranges.
   // Detail refits only permute triangles and cannot enlarge the union.
-  if (!before && boxes.length) fitSheet(mesh, boxes, groups);
+  const bounds = !before && boxes.length ? fitSheet(mesh, boxes, groups) : null;
   // The municipal sheets have a single indexed triangle pass. After
   // Three draws the first range we can issue the rest together, making
   // smaller gaps worthwhile without binding the material again.
@@ -158,13 +178,20 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
       g.index?.count ?? g.attributes.position.count,
     );
     if (!count) return;
-    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    view.setFromProjectionMatrix(clip.multiply(this.matrixWorld));
+    prepareView(camera, this.matrixWorld);
+    // Keep only planes that can reject a child of this sheet.
+    activePlanes = 0;
     for (let j = 0; j < 6; j++) {
       const p = view.planes[j], n = p.normal;
-      p.xCorner = n.x > 0 ? 3 : 0;
-      p.yCorner = n.y > 0 ? 4 : 1;
-      p.zCorner = n.z > 0 ? 5 : 2;
+      if (bounds &&
+          n.x * (n.x > 0 ? bounds.min.x : bounds.max.x) +
+          n.y * (n.y > 0 ? bounds.min.y : bounds.max.y) +
+          n.z * (n.z > 0 ? bounds.min.z : bounds.max.z) + p.constant >= 0) continue;
+      planes[activePlanes++] = p;
+    }
+    if (!activePlanes) {
+      g.setDrawRange(0, count);
+      return;
     }
     const first = forward(boxes, groups, 0, boxes.length);
     let end = boxes.length;
