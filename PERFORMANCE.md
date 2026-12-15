@@ -820,3 +820,41 @@ Run `node sustained-profile.js --desktop --load` after a production build. The d
 Four Chrome runs in deployed-source, candidate, candidate, deployed-source order compared revisions 8c41df4 and 4eae621 using the same diagnostic. Each had 1,199 measured frames at width 1766. Mean submitted geometry in millions of triangles per frame was 1.400, 1.398, 1.398 and 1.397. GPU p95 was 10.517, 9.293, 7.739 and 6.010 ms respectively. Mean device utilization was 50%, 42%, 41% and 34%. Both revisions exceeded the 7 ms threshold at least once. This comparison does not isolate a regression in the candidate.
 
 A separate experiment compacted close pedestrian poses into a second instance buffer for window reflections. All eight 640 × 384 images matched exactly while omitting 132,480 triangles per mirror at a fixed forecourt view. Across a moving 1,199-frame trace the average savings were about 38k triangles per frame. In a 480-frame alternating comparison while panning, median/p95 GPU time went from 5.69/8.05 to 5.59/8.06 ms and CPU p95 stayed at 4.6 ms. The stationary comparison moved from 3.43/6.31 to 3.58/6.73 ms. The additional buffer was discarded.
+
+### Isolating GPU costs during sustained street movement
+
+Run `node street-cost.js glass`, `node street-cost.js effects` and
+`node street-cost.js city` separately. The temporary Vite build alternates
+full and reduced scenes in Chrome during the same 26 m forecourt sweep.
+After one warmup, the order is ABBA then BAAB, 240 animation ticks per
+sweep. The last ten frames of each sweep are excluded for GPU query latency.
+The diagnostic checks distance, frame count, render width and available
+timer samples. Each summary averages four per-sweep statistics, so its p95
+is not the pooled percentile used by the production gate.
+
+The glass cut drops the shared window capture and its extra actors. Effects
+drops the optical pipeline effects. City bypasses the main city draw including
+its effects, leaving auxiliary passes and simulation work. These cuts overlap.
+Compare each cut only against its paired full scene, since device load and
+clock rates change between sessions. No cut is available to the shipping app.
+
+A discarded desktop depth reprojection experiment reused captures for less
+than 30 ms over at most 30 cm of camera motion. In 16 matched station hall
+frames per lighting mode, summed maximum-channel error against fresh renders
+fell 45% by day and 46% by night versus holding the old reflection still.
+Daytime reuse still produced 242,878 pixel differences over 20 levels across
+those frames. Protecting large panes then left inconsistent timing gains.
+The normal renderer keeps fresh moving reflections.
+
+Chrome, 1766 px drawing width, morning replay on 14d87bb, milliseconds.
+Each cell shows full scene → omitted pass.
+
+| Omitted pass | Mean GPU | Mean of sweep GPU p95 |
+| --- | ---: | ---: |
+| Window reflections | 5.968 → 5.260 | 7.790 → 7.660 |
+| Optical effects | 4.219 → 3.723 | 8.502 → 7.806 |
+| Main city including effects | 5.395 → 1.446 | 7.566 → 2.033 |
+
+The primary draw warrants further isolation. Skipping either reflections
+or effects alone still exceeded 7 ms. The separate unmodified desktop
+sustained gate recorded 9.634 ms GPU p95 and one gap in 1,199 frames.
