@@ -48,6 +48,13 @@ export function indexVehicle(geometry) {
     attribute.array = attribute.array.slice(0, unique * size);
     attribute.count = unique;
   }
+  if (geometry.index) {
+    // The articulated pedestrian already shares vertices within each
+    // ring. Remap its original triangle stream through the weld table.
+    const source = geometry.index.array;
+    for (let i = 0; i < source.length; i++) source[i] = indices[source[i]];
+    return geometry;
+  }
   // WebGL2 reserves the all-ones value for primitive restart.
   geometry.setIndex(new BufferAttribute(
     unique <= 65535 ? new Uint16Array(indices) : indices, 1,

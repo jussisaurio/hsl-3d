@@ -1,12 +1,37 @@
 import { createHash } from "node:crypto";
 import { sampleTile } from "./surface.js";
 import { carModel } from "./car-model.js";
-import {person} from "./pedestrian-model.js";
+import { assemblePerson, person } from "./pedestrian-model.js";
 import assert from "node:assert/strict";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
 import { model, closeModel } from "./vehicle-model.js";
 import { layoutCarriage } from "./carriage-atlas.js";
 import { mirrorFleet, mirrorRadius, indexVehicle, unpackVehicle, uploadInstances } from "./fleet-buffers.js";
+
+// Compare the posed mesh inputs independently of the worker packing path.
+// Retain all original triangles except those with two identical skinning inputs.
+{
+  const raw = assemblePerson(true).toNonIndexed(), mesh = person(true);
+  const expanded = mesh.toNonIndexed();
+  const { position, joint } = raw.attributes;
+  const keep = [];
+  for (let i = 0; i < position.count; i += 3) {
+    const keys = [i, i + 1, i + 2].map(v => [
+      position.getX(v), position.getY(v), position.getZ(v),
+      joint.getX(v), joint.getY(v),
+    ].join(","));
+    if (new Set(keys).size === 3) keep.push(i, i + 1, i + 2);
+  }
+  assert.equal(keep.length, expanded.attributes.position.count);
+  for (const [name, { array, itemSize }] of Object.entries(raw.attributes)) {
+    const expected = new Float32Array(keep.length * itemSize);
+    keep.forEach((v, i) => expected.set(array.subarray(v * itemSize, (v + 1) * itemSize), i * itemSize));
+    assert.deepEqual(expanded.attributes[name].array, expected, name);
+  }
+  const bytes = Object.values(mesh.attributes).reduce((sum, a) => sum + a.array.byteLength, mesh.index.array.byteLength);
+  console.log("Close pedestrian bytes", bytes);
+  assert(bytes <= 178000);
+}
 
 let original = 0, packed = 0;
 const verify = (expected, actual) => {

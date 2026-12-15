@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const mirrorPair = process.argv.includes("--mirror-pair");
+const batchPair = process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
 if ((passes || canvasPair) && process.argv.includes("--compact"))
@@ -17,8 +18,8 @@ const plugin = {
   enforce: "pre",
   transform(src, id) {
     if (id.endsWith("/survey-view.js"))
-      return src.replace("if (multi) {", 'if (multi) { if (window.cut === "walls") return;')
-        .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total; renderer.info.update(total");
+      return src.replace("multi = batch &&", 'multi = window.cut !== "singleDraws" && batch &&').replace("if (multi) {", 'if (multi) { if (window.cut === "walls") return;')
+        .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3; renderer.info.update(total");
     // Keep sky, wind and flags at the same instant across readbacks.
     if (mirrorPair && id.endsWith("/look.js"))
       return src.replace("waveTime.value = performance.now()", "if (!(window.pairs?.length < 8)) waveTime.value = performance.now()");
@@ -268,12 +269,27 @@ try {
       console.log(view, "draws", draws.length);
       for (const row of draws.slice(0,20)) console.log(...row);
     }
-    const summary = await page.evaluate(async ({order, verify}) => {
+    const summary = await page.evaluate(async ({order, verify, batchPair}) => {
       const groups = {};
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
       };
-      for (const key of [...order, ...order.slice().reverse()]) {
+      if (batchPair) {
+        // Alternate every frame in ABBA order so clock changes affect both paths.
+        const samples = [];
+        for (let i=0; i<480; i++) {
+          const key = window.cut = (i%4 === 1 || i%4 === 2) ? "singleDraws" : "full";
+          const start = window.lab().n;
+          await wait(1);
+          if(window.lab().n === start+1) samples.push([key,start,window.work]);
+        }
+        await wait(8);
+        const {ring,stride}=window.lab();
+        for(const [key,i,work] of samples)
+          (groups[key] ??= []).push([...ring.slice(i*stride,(i+1)*stride),...work]);
+        if (Object.keys(groups).length!==2 || Object.values(groups).some(rows=>rows.length<225))
+          throw Error("Insufficient paired frames");
+      } else for (const key of [...order, ...order.slice().reverse()]) {
         window.cut = key;
         await wait(9);
         const start = window.lab().n;
@@ -315,7 +331,7 @@ try {
         ];
       }
       return result;
-    }, {order, verify: passes || canvasPair || mirrorPair});
+    }, {order, batchPair, verify: passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
       "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay",

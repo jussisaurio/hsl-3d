@@ -1,3 +1,4 @@
+import { indexVehicle } from "./fleet-buffers.js";
 import { wardrobe } from "./wardrobe.js";
 import { head } from "./pedestrian-head.js";
 import * as T from "three";
@@ -6,6 +7,40 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Each figure is one instanced mesh. Joint centre and segment type are
 // packed into vertex attributes so the gait requires no per-person draw.
 export function person(close = false) {
+  const g = assemblePerson(close);
+  if (!close) return g;
+  // Closed rings terminate at a point. Remove collapsed triangles only
+  // after normals are baked. The skinning shader moves vertices by rest
+  // position and joint, independently of their shading normals.
+  const ids = g.index.array;
+  const {
+    position: { array: p },
+    joint: { array: j },
+  } = g.attributes;
+  function same(a, b) {
+    return (
+      p[3 * a] === p[3 * b] &&
+      p[3 * a + 1] === p[3 * b + 1] &&
+      p[3 * a + 2] === p[3 * b + 2] &&
+      j[2 * a] === j[2 * b] &&
+      j[2 * a + 1] === j[2 * b + 1]
+    );
+  }
+  let end = 0;
+  for (let i = 0; i < ids.length; i += 3) {
+    const a = ids[i],
+      b = ids[i + 1],
+      c = ids[i + 2];
+    if (same(a, b) || same(a, c) || same(b, c)) continue;
+    ids[end++] = a;
+    ids[end++] = b;
+    ids[end++] = c;
+  }
+  g.setIndex(new T.BufferAttribute(ids.slice(0, end), 1));
+  return indexVehicle(g);
+}
+
+export function assemblePerson(close) {
   const parts = [];
   function add(g, x, y, z, part, side = 0) {
     g.translate(x, y, z);
