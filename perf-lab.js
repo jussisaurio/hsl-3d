@@ -20,7 +20,9 @@ const trainPair = coachPair || process.argv.includes("--train-pair");
 const walkerPair = process.argv.includes("--walker-pair");
 const branchPair = process.argv.includes("--branch-pair");
 const grovePair = branchPair || process.argv.includes("--grove-pair");
-const atlasPair = process.argv.includes("--atlas-pair");
+const streetAtlas = process.argv.includes("--street-atlas");
+const reverseAtlas = streetAtlas && process.argv.includes("--reverse");
+const atlasPair = streetAtlas || process.argv.includes("--atlas-pair");
 const tilePair = process.argv.includes("--tile-pair");
 const surfacePair = tilePair || atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
@@ -44,7 +46,7 @@ const plugin = {
         }`);
     }
     if (atlasPair && id.endsWith("/aerial-atlas.js"))
-      return src.replace("view.matrixWorld.elements[13] > threshold", '(view.matrixWorld.elements[13] > threshold && window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1))');
+      return src.replace("const hook = far ?", 'const hook = far && window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1) ?');
     if (desktopSettle && id.endsWith("/optics.js"))
       return src.replace("const still = settling &&", 'const still = window.cut==="cache" && settling &&')
         .replace("false, still ? 100 : undefined);", `$&
@@ -316,7 +318,7 @@ try {
     home: "",
     overview: "flyover=day",
     street: "station=day&view=forecourt",
-    market: "harbor=day&view=market",
+    market: streetAtlas ? "harbor=night&view=market" : "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
     ...(grovePair || tilePair ? {
       rail: "ride=train&view=window&light=night",
@@ -330,7 +332,7 @@ try {
       continue;
     if (mirrorPair && view !== "street") continue;
     if ((panPair || settlePair) && view !== "home") continue;
-    if (atlasPair && view !== "home" && view !== "overview") continue;
+    if (atlasPair && (streetAtlas ? view !== "street" && view !== "market" : view !== "home" && view !== "overview")) continue;
     const page = await browser.newPage({
       viewport: process.argv.includes("--portrait") ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       deviceScaleFactor: 1.5,
@@ -359,7 +361,7 @@ try {
       const start = Date.parse("2026-02-02T06:00:00Z");
       Date.now = () => start + Math.floor(performance.now());
     });
-    const light = atlasPair ? (view === "overview" ? "day" : "night") : settlePair && !process.argv.includes("--night") ? "day" : "night";
+    const light = atlasPair ? (view === "overview" || view === "street" ? "day" : "night") : settlePair && !process.argv.includes("--night") ? "day" : "night";
     if (panPair || settlePair || atlasPair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     if (panPair) await page.waitForFunction(() => window.lab && window.lab().n > 1);
@@ -410,6 +412,7 @@ try {
       const result = await page.evaluate(async tilePair => {
         let changed = 0, control = 0, bright = 0, frames = 0, saved = 0, large = 0, channels = 0;
         const buffers = [];
+        window.uses = 0;
         window.surfaceCheck = (renderer, draw) => {
           const gl = renderer.getContext();
           const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
@@ -444,8 +447,12 @@ try {
       if (tilePair && (!await page.evaluate(() => window.checkedTiles > 0) || result.saved !== 0))
         throw Error("Missing tile refresh or changed geometry");
       console.log(view, "surface", result);
-      if (atlasPair && !await page.evaluate(() => window.uses > 0)) throw Error("No aerial draws");
-      if (result.control || (atlasPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!tilePair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
+      if (atlasPair) {
+        const uses = await page.evaluate(() => window.uses);
+        if (!uses) throw Error("No distant draws");
+        console.log("Distant draws", uses);
+      }
+      if (result.control || (atlasPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!tilePair && !atlasPair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
       if (process.argv.includes("--short")) {
         await page.close();
@@ -506,7 +513,7 @@ try {
           throw Error("Aerial image comparison failed");
       }
     }
-    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence, atlasPair}) => {
+    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence, atlasPair, reverseAtlas}) => {
       const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -521,7 +528,7 @@ try {
           // Consecutive pan frames exercise both reuse intervals. The
           // cadence comparison uses 12-frame runs divisible by 2 and 3.
           const phase = atlasPair ? Math.floor(i / 60) % 4 : panPair ? Math.floor(i / (cadence ? 6 : 5)) % 4 : i % 4;
-          const key = window.cut = (phase === 1 || phase === 2) ? variant : "full";
+          const key = window.cut = ((phase === 1 || phase === 2) !== reverseAtlas) ? variant : "full";
           const start = window.lab().n;
           await wait(1);
           if(window.lab().n === start+1) {
@@ -590,7 +597,7 @@ try {
         }
       }
       return result;
-    }, {order, batchPair, panPair, cadence, atlasPair, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
+    }, {order, batchPair, panPair, cadence, atlasPair, reverseAtlas, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
       "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair ? " GPUmean" : ""),

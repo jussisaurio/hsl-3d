@@ -1,4 +1,4 @@
-import { Mesh, ShaderMaterial } from "three";
+import { Mesh, ShaderMaterial, Vector3 } from "three";
 import { cityCompileTarget } from "./optics.js";
 
 // Keep the general material's source and defines intact. Close-up photo
@@ -7,9 +7,23 @@ function aerial(shader) {
   shader.fragmentShader = "#define AERIAL_ATLAS\n" + shader.fragmentShader;
 }
 
+// The survey shader reads world-space positions directly. All close
+// effects have faded by 625 m. Test the nearest point of the complete
+// sheet, including roofs, instead of its centre or the map focus.
+const eye = new Vector3();
+function distant(box, view) {
+  return box && box.distanceToPoint(eye.setFromMatrixPosition(view.matrixWorld)) > 627;
+}
+function hasDistantSheet(city, view) {
+  for (const mesh of city)
+    if (distant(mesh.geometry?.boundingBox, view)) return true;
+  return false;
+}
+
 export function prepareAtlas(entry, renderer, camera) {
   if (entry.compact || entry.atlasPending || !entry.city.length || !globalThis.requestIdleCallback ||
-      camera.position.y < 627 || !renderer?.extensions?.has("KHR_parallel_shader_compile")) return;
+      !renderer?.extensions?.has("KHR_parallel_shader_compile")) return;
+  if (camera.position.y < 627 && !hasDistantSheet(entry.city, camera)) return;
   entry.atlasPending = true;
   const source = entry.city[0];
   let disposed = false, warm;
@@ -30,11 +44,12 @@ export function prepareAtlas(entry, renderer, camera) {
         if (disposed) return;
         // Every sheet in a tile shares its program but has its own bounds.
         // Recheck the drawing camera, including reflections and camera cuts.
-        for (const { material } of entry.city) {
+        for (const { material, geometry } of entry.city) {
           const general = material.onBeforeCompile;
           const threshold = material.uniforms.roofLimit.value + 627;
           material.onBeforeRender = (_, scene, view) => {
-            const hook = view.matrixWorld.elements[13] > threshold ? aerial : general;
+            const far = view.matrixWorld.elements[13] > threshold || distant(geometry?.boundingBox, view);
+            const hook = far ? aerial : general;
             if (material.onBeforeCompile !== hook) {
               material.onBeforeCompile = hook;
               material.needsUpdate = true;

@@ -1177,3 +1177,31 @@ p95. A second whole-grove test saved no further geometry at this view
 and increased average CPU time. Skipping terrain texture samples below
 opaque forecourt paving also failed to improve average GPU time.
 Both experiments were removed.
+
+### Street GPU cost and distance-based survey shading
+
+`node street-cost.js adjacent` rotates eight workloads in forward and
+reverse order, shifting the assignment by one each sweep. Each workload
+covers the 26 m route. This diagnostic adjusts layer masks around the
+window and main draws, keeping simulation active. Groups overlap in
+screen space, and removing one can expose another. Skipping the window
+update leaves the previous image. Do not sum the differences or use the
+instrumented run as a release measurement.
+
+With 229–231 samples per workload, mean GPU time in ms was 3.981 for
+the full scene and 3.036 omitting survey, station and landmark meshes,
+3.399 omitting terrain and road markings, 3.529 bypassing optics,
+3.580 skipping the window draw, 3.645 omitting pedestrian bodies,
+3.664 omitting trees and 3.763 omitting transit bodies.
+
+At street level the renderer can now reuse its precompiled aerial
+material on a municipal sheet if the nearest point of its bounding box
+is over 627 m from the actual drawing camera. All close-up effects
+have zero weight past 625 m. The existing altitude shortcut remains.
+Run `node optics.test.js` for threshold, diagonal and camera-change
+cases. Run `node perf-lab.js --street-atlas` and repeat with
+`--reverse`. Each order matched five daytime forecourt and five
+nighttime market frames byte for byte. Mean GPU time in ms for the
+station was 5.099 → 4.647 and 6.116 → 5.868. The market was slightly
+slower, 3.975 → 4.143 and 5.089 → 5.160. The reversed comparison
+observed 48 uses around the station readbacks and only two at the market.

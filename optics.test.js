@@ -101,7 +101,7 @@ delete navigator.hardwareConcurrency;
 // Aerial programs are optional. A late completion after tile eviction
 // must never replace a program on any material in the old tile.
 const { prepareAtlas } = await import("./aerial-atlas.js");
-const { ShaderMaterial } = await import("three");
+const { ShaderMaterial, Box3, Vector3, BufferGeometry } = await import("three");
 const idle = [];
 globalThis.requestIdleCallback = fn => idle.push(fn);
 for (const scenario of ["compact", "no-extension", "early", "late", "ready", "failed"]) {
@@ -111,6 +111,9 @@ for (const scenario of ["compact", "no-extension", "early", "late", "ready", "fa
   const entry = {
     compact: scenario === "compact",
     city: [40, 100].map(value => ({
+      geometry: Object.assign(new BufferGeometry(), {
+        boundingBox: new Box3(new Vector3(0,0,0), new Vector3(1200,value,1200)),
+      }),
       material: new ShaderMaterial({ uniforms: { roofLimit: { value } } }),
     })),
   };
@@ -165,6 +168,16 @@ for (const scenario of ["compact", "no-extension", "early", "late", "ready", "fa
     view.updateMatrixWorld();
     draw(low);
     assert.equal(low.customProgramCacheKey(), original);
+    // A wide sheet can span the camera and a distant neighbourhood.
+    // The nearest point stays eligible for all detail until the entire
+    // sheet clears the limit, including on an oblique approach.
+    for (const [x, z, far] of [[20,20,false],[-627,10,false],[-628,10,true],
+        [-444,-444,true],[-443,-443,false],[1201,1190,false]]) {
+      view.position.set(x, 6, z);
+      view.updateMatrixWorld();
+      draw(low);
+      assert.equal(low.customProgramCacheKey(), far ? warmed : original);
+    }
     low.dispose();
   } else assert.equal(low.onBeforeRender, general);
   assert.equal(disposed, 1);
