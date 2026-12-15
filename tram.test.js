@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import { prepareRails, tramTile, alignTram, alignRailway } from "./tram.js";
+import {
+  prepareRails,
+  tramTile,
+  alignTram,
+  alignRailway,
+  alignStream,
+} from "./tram.js";
 const tile = { key: "9327-4742", x: 0, y: 0 };
 const track = [20, 10, 20, 40, 20, 40, 20, 60, 20, 60, 28, 76, 28, 76, 40, 88];
 const graph = prepareRails(tile, track);
-assert.equal(alignTram({x:22,z:36,angle:5}), undefined);
+assert.equal(alignTram({ x: 22, z: 36, angle: 5 }), undefined);
 tramTile(tile, null, null, graph);
 const v = { x: 22, z: 36, angle: 5 };
 assert.deepEqual(alignTram(v), { x: 20, z: 36 });
@@ -40,4 +46,57 @@ for (const offset of [0, -1]) {
   }
   tramTile(tile);
   assert.equal(alignTram({ x: o + 26, z: o + 35, angle: 0 }), undefined);
+}
+
+// A stationary report can repeat through a replay loop, graph replacement
+// or a long gap. Only a recent match may bias a tie between parallel rails.
+{
+  const rails = [26, 0, 26, 1216, 38, 0, 38, 1216];
+  const empty = [];
+  const stream = { mode: "tram" },
+    other = { mode: "tram" };
+  function at(time, x = 32, angle = 0, owner = stream, platforms = empty) {
+    const pose = (owner.pose ??= { mode: owner.mode });
+    Object.assign(pose, { x, z: 110, angle });
+    alignStream(owner, pose, time, platforms);
+    return pose;
+  }
+  tramTile(tile, rails, rails);
+  const hinges = at(0, 38).hinges;
+  assert.notEqual(hinges, undefined);
+  const position = stream.rail;
+  for (let t = 1; t <= 5; t++) {
+    const pose = at(t);
+    assert.equal(pose.x, 38);
+    assert.equal(pose.hinges, hinges);
+    assert.equal(stream.rail, position);
+  }
+  assert.notEqual(at(5, 32, 0, other).hinges, hinges);
+  assert.equal(at(2).x, 26);
+  at(3, 38);
+  at(4);
+  assert.equal(at(8).x, 26);
+  at(9);
+  assert.equal(at(10, 32, 90).hinges, undefined);
+  assert.equal(stream.rail, undefined);
+  at(11);
+  at(12);
+  tramTile(tile, rails.slice(4), rails);
+  assert.equal(at(13).x, 38);
+  at(14);
+  tramTile(tile, null, rails);
+  assert.equal(at(15).hinges, undefined);
+  assert.equal(stream.rail, undefined);
+  const train = { mode: "train" };
+  const offsets = at(0, 32, 0, train).railOffsets;
+  assert.equal(offsets.length, 4);
+  at(1, 32, 0, train);
+  const platform = [{ x: 33, z: 220, ux: 0, uz: 1 }];
+  for (let t = 2; t <= 4; t++) {
+    const pose = at(t, 32, 0, train, platform);
+    assert.equal(pose.x, 33);
+    assert.equal(pose.railOffsets, undefined);
+  }
+  assert.equal(at(5, 32, 0, train).railOffsets, offsets);
+  tramTile(tile);
 }

@@ -49,23 +49,28 @@ export function alignTrain(v, tracks, previous) {
   if (v.mode !== "train" || v.x < 12 || v.x > 205 || v.z < 0 || v.z > 348)
     return;
   let best,
+    bestAlong,
     score = Infinity;
   for (const t of tracks) {
     const dx = t.x - v.x,
       dz = t.z - v.z;
     const along = dx * t.ux + dz * t.uz;
-    const distance = Math.hypot(
-      dx - t.ux * Math.max(0, along),
-      dz - t.uz * Math.max(0, along),
-    );
+    const reach = Math.max(0, along);
+    const x = dx - t.ux * reach,
+      z = dz - t.uz * reach;
+    // Keep hypot for close calls, including the exact 15 m threshold.
+    if (x * x + z * z > 226) continue;
+    const distance = Math.hypot(x, z);
     // Keep a settled train on the same rail through small GPS fluctuations.
     const rank = distance - (previous === t ? 2 : 0);
     if (distance > 15 || rank >= score) continue;
     score = rank;
-    best = { t, along };
+    best = t;
+    bestAlong = along;
   }
   if (!best) return;
-  const { t, along } = best;
+  const t = best,
+    along = bestAlong;
   const offset = Math.max((t.stop?.tail ?? 0) + trainLength / 2 + 1, along);
   v.x = t.x - t.ux * offset;
   v.z = t.z - t.uz * offset;

@@ -1,6 +1,7 @@
 // Short walks along the same mapped polylines as the visible rails. Avoid
 // extrapolating across disconnected rails or pulling a distant GPS fix onto one.
-import { trainLength } from "./station.js";
+import { trainLength, alignTrain } from "./station.js";
+let revision = 0;
 const tiles = new Map(),
   railwayTiles = new Map();
 // A 1216 m tile has 38 cells per axis. The bounding rectangles include
@@ -10,18 +11,19 @@ const cellSize = 32;
 const stride = 1216 / cellSize;
 const endKey = (x, z) => Math.round(x * 10) + "," + Math.round(z * 10);
 export function prepareRails(tile, data, railway) {
-  return [buildIndex(tile,data,6),buildIndex(tile,railway,9)];
+  return [buildIndex(tile, data, 6), buildIndex(tile, railway, 9)];
 }
 // Only publish the prepared graph when the matching street tile is visible.
 export function tramTile(tile, data, railway, prepared) {
+  revision++;
   const key = tile.y * 65536 + tile.x;
-  const [tram,rail] = prepared ?? prepareRails(tile,data,railway);
-  if (tram) tiles.set(key,tram);
+  const [tram, rail] = prepared ?? prepareRails(tile, data, railway);
+  if (tram) tiles.set(key, tram);
   else tiles.delete(key);
-  if (rail) railwayTiles.set(key,rail);
+  if (rail) railwayTiles.set(key, rail);
   else railwayTiles.delete(key);
 }
-function buildIndex({x,y}, data, margin) {
+function buildIndex({ x, y }, data, margin) {
   if (!data?.length) return;
   const cells = new Array(stride * stride);
   const nodes = new Map();
@@ -92,7 +94,7 @@ function buildIndex({x,y}, data, margin) {
 }
 // Only scalar results escape match(). Reuse the four sample locations
 // during each synchronous alignment instead of making arrays per axle.
-const positions = Array.from({length:4},()=>new Float64Array(2));
+const positions = Array.from({ length: 4 }, () => new Float64Array(2));
 function walk(e, s, out) {
   for (let i = 0; i < 24 && s > e.length && e.next; i++) {
     s -= e.length;
@@ -105,7 +107,12 @@ function walk(e, s, out) {
 const angle = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]);
 const turn = (a, b) =>
   Math.max(-0.49, Math.min(0.49, Math.atan2(Math.sin(a - b), Math.cos(a - b))));
-function match(tiles, v, previous, train) {
+function axle(front, along, s, i) {
+  return s + along >= 0
+    ? walk(front, along + s, positions[i])
+    : walk(front.reverse, front.length - along - s, positions[i]);
+}
+function match(tiles, v, previous, train, out) {
   const tile = tiles.get(
     Math.floor(v.z / 1216) * 65536 + Math.floor(v.x / 1216),
   );
@@ -147,40 +154,39 @@ function match(tiles, v, previous, train) {
     along = dot > 0 ? s : e.length - s;
   }
   if (!front) return;
-  const back = front.reverse;
-  const sample = (s, i=0) =>
-    s + along >= 0
-      ? walk(front, along + s, positions[i])
-      : walk(back, front.length - along - s, positions[i]);
-  if (train) {
-    [v.x, v.z] = sample(0);
-    const half = trainLength / 2;
-    const b = sample(half / 2),
-      c = sample(-half / 2,1),
-      yaw = angle(b, c);
-    const delta = (s) => {
-      const [x, z] = sample(s);
-      return (x - v.x) * Math.cos(yaw) - (z - v.z) * Math.sin(yaw);
-    };
-    v.railOffsets = [
-      delta(half),
-      delta(half / 2),
-      delta(-half / 2),
-      delta(-half),
-    ];
-    v.angle = (360 - (yaw * 180) / Math.PI) % 360;
-    return { x: v.x, z: v.z };
-  }
-  const a = sample(14),
-    b = sample(14 / 3,1),
-    c = sample(-14 / 3,2),
-    d = sample(-14,3);
+  // Read continuity before updating the reusable stream position.
+  // Axle coordinates never escape this synchronous calculation.
+  const half = train ? trainLength / 2 : 14;
+  const inner = train ? half / 2 : half / 3;
+  const a = axle(front, along, half, 0),
+    b = axle(front, along, inner, 1),
+    c = axle(front, along, -inner, 2),
+    d = axle(front, along, -half, 3);
   const yaw = angle(b, c);
-  v.x = (b[0] + c[0]) * 0.5;
-  v.z = (b[1] + c[1]) * 0.5;
+  if (train) {
+    v.x = front.a + along * front.dx;
+    v.z = front.b + along * front.dz;
+    const cos = Math.cos(yaw),
+      sin = Math.sin(yaw);
+    const offsets = out?.bends ?? [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) {
+      const point = positions[i];
+      offsets[i] = (point[0] - v.x) * cos - (point[1] - v.z) * sin;
+    }
+    v.railOffsets = offsets;
+  } else {
+    v.x = (b[0] + c[0]) * 0.5;
+    v.z = (b[1] + c[1]) * 0.5;
+    const hinges = out?.bends ?? [0, 0];
+    hinges[0] = turn(angle(a, b), yaw);
+    hinges[1] = turn(angle(c, d), yaw);
+    v.hinges = hinges;
+  }
   v.angle = (360 - (yaw * 180) / Math.PI) % 360;
-  v.hinges = [turn(angle(a, b), yaw), turn(angle(c, d), yaw)];
-  return { x: v.x, z: v.z };
+  if (!out) return { x: v.x, z: v.z };
+  out.x = v.x;
+  out.z = v.z;
+  return out;
 }
 
 export function alignTram(v, previous) {
@@ -188,4 +194,76 @@ export function alignTram(v, previous) {
 }
 export function alignRailway(v, previous) {
   return match(railwayTiles, v, previous, true);
+}
+
+// Each live or replay stream owns its render buffers. A missed match
+// clears the pose and continuity without discarding the storage.
+export function alignStream(v, vehicle, time, platforms) {
+  const train = v.mode === "train";
+  const recent = time >= v.lastTime && time - v.lastTime < (train ? 5 : 4);
+  const out = (v.railBuffer ??= {
+    x: -0,
+    z: -0,
+    angle: -0,
+    bends: train ? [-0, -0, -0, -0] : [-0, -0],
+    rawX: -0,
+    rawZ: -0,
+    rawAngle: -0,
+    stable: false,
+    revision,
+    platforms,
+  });
+  v.lastTime = time;
+  // A stopped vehicle may still change tracks after a continuity update.
+  // Reuse only a fixed point with identical raw input and tile graph.
+  if (
+    recent &&
+    out.stable &&
+    out.revision === revision &&
+    out.platforms === platforms &&
+    vehicle.x === out.rawX &&
+    vehicle.z === out.rawZ &&
+    vehicle.angle === out.rawAngle
+  ) {
+    vehicle.x = out.x;
+    vehicle.z = out.z;
+    vehicle.angle = out.angle;
+    if (train) vehicle.railOffsets = v.track ? undefined : out.bends;
+    else vehicle.hinges = out.bends;
+    return;
+  }
+  const lastX = out.x,
+    lastZ = out.z,
+    previous = v.track;
+  const connected = recent && v.rail;
+  out.rawX = vehicle.x;
+  out.rawZ = vehicle.z;
+  out.rawAngle = vehicle.angle;
+  out.revision = revision;
+  out.platforms = platforms;
+  if (train) {
+    vehicle.railOffsets = undefined;
+    v.track = alignTrain(vehicle, platforms, recent ? v.track : undefined);
+    if (v.track) {
+      out.x = vehicle.x;
+      out.z = vehicle.z;
+      v.rail = out;
+    }
+  } else vehicle.hinges = undefined;
+  if (!v.track)
+    v.rail = match(
+      train ? railwayTiles : tiles,
+      vehicle,
+      connected,
+      train,
+      out,
+    );
+  out.angle = vehicle.angle;
+  out.stable = !!(
+    connected &&
+    v.rail &&
+    previous === v.track &&
+    lastX === out.x &&
+    lastZ === out.z
+  );
 }

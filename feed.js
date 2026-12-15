@@ -8,8 +8,7 @@ import {idleFleet} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { sample } from "./timeline.js";
 import { sailing, wakeBend } from "./ferry-motion.js";
-import { alignRailway, alignTram } from "./tram.js";
-import { alignTrain } from "./station.js";
+import { alignStream } from "./tram.js";
 import { project, platforms, limits } from "./world.js";
 const live = new Map(),
   recorded = new Map();
@@ -171,27 +170,8 @@ export function read(now, x, z, localDistance=0, moving=false) {
       if (online) v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
       vehicle.bend = wakeBend(vehicle, p, i);
     }
-    if (v.mode === "tram") {
-      vehicle.hinges = undefined;
-      v.rail = alignTram(
-        vehicle,
-        time >= v.lastTime && time - v.lastTime < 4 ? v.rail : null,
-      );
-      v.lastTime = time;
-    }
-    if (v.mode === "train") {
-      vehicle.railOffsets = undefined;
-      const previous =
-        time >= v.lastTime && time - v.lastTime < 5 ? v.track : undefined;
-      v.track = alignTrain(vehicle, platforms, previous);
-      v.rail = v.track
-        ? { x: vehicle.x, z: vehicle.z }
-        : alignRailway(
-            vehicle,
-            time >= v.lastTime && time - v.lastTime < 5 ? v.rail : null,
-          );
-      v.lastTime = time;
-    }
+    if (v.mode === "tram" || v.mode === "train")
+      alignStream(v, vehicle, time, platforms);
     if (local) {
       // A stream can expire during the cache window. Do not retain its
       // previous pose in the draw list after sample() returns null.
