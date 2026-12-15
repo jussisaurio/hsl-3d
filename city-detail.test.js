@@ -100,6 +100,7 @@ try {
     assert.equal(entry.group.children.length, active.size);
     const hidden = touched.map((a) => new Uint8Array(a.length));
     for (const [page, mesh] of active) {
+      assert.equal(typeof mesh.userData.refitWalls, "function");
       assert.equal(mesh.material.uniforms.daylight, uniform);
       assert.ok(mesh.layers.isEnabled(1));
       for (const [index, start, count] of page.ranges)

@@ -8,6 +8,7 @@ import {
   updateWalls,
 } from "./native-walls.js";
 
+import { clipSurvey, surveyBounds } from "./survey-view.js";
 import { fitWalls } from "./wall-height.js";
 const east = new Float32Array(
   read("public/city/detail/17-74619-37940.bin").buffer,
@@ -46,6 +47,8 @@ for (const [name, groups] of Object.entries({ ...manifest, ...blocks })) {
     mat = mesh.material;
   const source = g.attributes.uv;
   fitWalls(source.data.array);
+  const boxes = surveyBounds(source.data.array);
+  mesh.userData.refitWalls = clipSurvey(mesh, boxes);
   const touched = new Uint8Array(source.count);
   for (const group of groups) {
     const b = read(dir + group.key + ".webp");
@@ -115,6 +118,31 @@ for (const [name, groups] of Object.entries({ ...manifest, ...blocks })) {
     [],
   ]) {
     bindWalls(mesh, batch);
+    // Every visible corner must survive both levels of culling after
+    // switching wall photos. In particular, groups at the tail no longer
+    // contain the original page's last triangles.
+    const expected = surveyBounds(source.data.array, 5, g.index.array);
+    assert.deepEqual(boxes, expected, name);
+    const reference = new T.Mesh(g, mesh.material);
+    clipSurvey(reference, expected);
+    const view = new T.PerspectiveCamera(74, 16 / 9, 0.169, 2000);
+    const draws = (m) => {
+      const result = [];
+      const record = () => result.push(g.drawRange.start, g.drawRange.count);
+      m.onBeforeRender(null, null, view);
+      record();
+      m.onAfterRender({ renderBufferDirect: record }, null, view);
+      return result;
+    };
+    for (let i = 0; i < 8; i++) {
+      const span = groups[i % groups.length].spans[0];
+      const x = span[6],
+        z = span[8];
+      view.position.set(x + 20 * Math.sin(i), 5, z + 20 * Math.cos(i));
+      view.lookAt(x, 10, z);
+      view.updateMatrixWorld();
+      assert.deepEqual(draws(mesh), draws(reference), name + " batch bounds");
+    }
     const seen = new Uint8Array(source.count);
     let length = 0;
     for (const { start, count, materialIndex } of g.groups) {

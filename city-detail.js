@@ -157,7 +157,7 @@ function installPage(entry, state, page, { prepared, photo }, print) {
     fragmentShader: source.fragmentShader,
   });
   const mesh = new T.Mesh(g, material);
-  clipSurvey(mesh, prepared.boxes);
+  mesh.userData.refitWalls = clipSurvey(mesh, prepared.boxes);
   mesh.layers.enable(1);
   mesh.name = page.key;
   if (bookshop)

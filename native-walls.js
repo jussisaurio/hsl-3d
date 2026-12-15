@@ -66,6 +66,7 @@ export function bindWalls(mesh, loaded) {
       for (let k = i; k < i + 3; k++)
         uv.setXY(k, original.uv.getX(k), original.uv.getY(k));
   }
+  mesh.userData.refitWalls?.();
   uv.needsUpdate = g.index.needsUpdate = true;
   // Retain buffers until the mesh itself is disposed. A detached GPU
   // attribute is no longer reachable by Three's geometry disposal hook.

@@ -611,3 +611,11 @@ After `npm run build:pages`, run `node --expose-gc compiled-detail.test.js --pro
 | Opening JS gzip bytes | 428,084 | 427,985 |
 
 The timing comparison alternates order, discards three warmups and measures seven passes per format with explicit collection before each. It includes Node gzip expansion, Blob creation, decode, normals and bounds. It excludes network, images, GPU work and browser scheduling. Geometry totals span the whole map. Individual views fetch only their working set. Raw local builds use the source path for editing.
+
+## Street-level wall visibility
+
+Loading facade photos regroups triangles by material. The old visibility boxes still described the original triangle order, so camera motion could hide visible walls. Refitting both levels of boxes in place when the order changes keeps culling enabled and adds no work to frames with unchanged batches.
+
+In the 67 Torpparinmäki driver replay, compare 13 camera positions from 51 to 52.97 seconds at 1920 × 1080 against the same view with survey culling disabled for photo walls. In the 840 × 330 wall crop starting at (130, 0), 77,904 to 106,069 pixels per sample differed by more than 45 in at least one color channel before the fix. All 13 samples had zero pixels above that threshold after the fix.
+
+Run `node native-walls.test.js` to check bounds and draw ranges across 45 pages, five texture states including restoration, and eight camera angles per state.

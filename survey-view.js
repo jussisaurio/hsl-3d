@@ -3,11 +3,11 @@ import { Frustum, Matrix4 } from "three";
 // Survey triangles arrive in runs of neighbouring buildings. Retain the
 // source ordering for page replacement, picking and coplanar surfaces.
 const vertices = 3 * 32;
-export function surveyBounds(points, stride = 5, index) {
+export function surveyBounds(points, stride = 5, index, target) {
   // For indexed roads and station sections, follow the original draw
   // order directly without expanding the shared vertex buffer.
   const length = index ? index.length : points.length / stride;
-  const boxes = new Float32Array(Math.ceil(length / vertices) * 6);
+  const boxes = target ?? new Float32Array(Math.ceil(length / vertices) * 6);
   for (let i = 0, k = 0; i < length; i += vertices) {
     let x = Infinity,
       y = Infinity,
@@ -69,8 +69,8 @@ function offset(hidden, value) {
 // scanning a hidden span, falling back to individual boxes at its edges.
 const groupSize = 16;
 const span = groupSize * 6;
-function groupBounds(boxes) {
-  const groups = new Float32Array(Math.floor(boxes.length / span) * 6);
+function groupBounds(boxes, target) {
+  const groups = target ?? new Float32Array(Math.floor(boxes.length / span) * 6);
   for (let i = 0, j = 0; j < groups.length; i += span, j += 6) {
     for (let axis = 0; axis < 3; axis++) {
       let lo = boxes[i + axis], hi = boxes[i + axis + 3];
@@ -171,5 +171,13 @@ export function clipSurvey(mesh, boxes, before) {
     } finally {
       g.setDrawRange(0, previous);
     }
+  };
+
+  // Material batching can permute the same set of triangles. Refit both
+  // levels in place whenever the draw order changes, including restoration.
+  return () => {
+    const position = g.attributes.position;
+    surveyBounds(position.data.array, position.data.stride, g.index.array, boxes);
+    groupBounds(boxes, groups);
   };
 }
