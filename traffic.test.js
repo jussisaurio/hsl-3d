@@ -171,3 +171,21 @@ for (let i = 0; i < 1000; i++) {
     ),
   );
 }
+
+// A caller-owned draw list survives changes in view, including jumps
+// outside the simulated road network. No earlier car may stay visible.
+{
+  const fresh = makeCars(routes, false);
+  const pooled = structuredClone(fresh);
+  const list = [];
+  for (let i = 0; i < 180; i++) {
+    const x = i >= 60 && i < 90 ? 30000 : 145 + Math.sin(i * .05) * 70;
+    const input = [x, 400, 600, 1 / 60, [], i / 60, undefined];
+    const expected = advanceTraffic(fresh, ...input);
+    const actual = advanceTraffic(pooled, ...input, list);
+    assert.equal(actual, list);
+    if (x === 30000) assert.equal(list.length, 0);
+    else assert(list.length > 0);
+    assert.deepEqual(actual.map(car => car.t), expected.map(car => car.t));
+  }
+}

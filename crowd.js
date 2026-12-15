@@ -1,5 +1,5 @@
 import { pedestrian } from "./pedestrian-state.js";
-import { withinDetail } from "./visibility.js";
+import { outsideView, withinDetail } from "./visibility.js";
 import { attendance, crowdLevel } from "./crowd-hours.js";
 import {walkingSurface} from "./island-spans.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
@@ -705,17 +705,6 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
 // Separate the per-tile scan from per-instance animation and buffer writes.
 // The latter is only hot at street level.
 const footing = new Float64Array(3);
-// Ground is 0..118.4 m across the survey. Include bridge crowns and
-// approach offsets, plus padding for roundoff. Reject only if the entire
-// vertical segment of possible sphere centres misses a side, top or bottom plane.
-function outsideView(planes, x, z, raise) {
-  for (let i = 0; i < 4; i++) {
-    const {normal, constant} = planes[i];
-    const y = raise + (normal.y > 0 ? 121 : 0);
-    if (normal.x*x + normal.y*y + normal.z*z + constant < -4.001) return true;
-  }
-  return false;
-}
 function writeCrowd(time, eye, frustum, mirrorView) {
   let n = 0,
     near = 0,
@@ -738,9 +727,9 @@ function writeCrowd(time, eye, frustum, mirrorView) {
       front &&
       ground === 1 &&
       frustum?.planes &&
-      outsideView(frustum.planes, px, pz, p.raise) &&
+      outsideView(frustum.planes, px, pz, p.raise, 4) &&
       (!mirrorView ||
-        (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise)))
+        (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise, 4)))
     )
       continue;
     if (ground) walkingSurface(px, pz, footing);

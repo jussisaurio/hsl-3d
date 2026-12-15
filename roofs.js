@@ -38,7 +38,7 @@ const shapes = [
     box(5, 0.78, 0.84, 0.94, 0.72),
   ]),
 ];
-const material = new T.ShaderMaterial({
+const roofShader = {
   uniforms: { daylight, ...sunUniforms },
   vertexShader: `
    flat varying vec3 pigment;
@@ -107,10 +107,14 @@ const material = new T.ShaderMaterial({
     if(daylight)c+=spec*sun*pow(max(0.,dot(N,normalize(normalize(eye)+sunVector))),28.);
     gl_FragColor=vec4(airlight(eye,c),1.);
    }`,
-});
+};
+// Only the landmark supplies instanceColor. Three caches the active
+// instancing layout per material, so keep both variants hot across passes.
+const material = new T.ShaderMaterial(roofShader);
+const copper = new T.ShaderMaterial(roofShader);
 
 export function kaivokatu() {
-  return roofStructure(material);
+  return roofStructure(copper);
 }
 function batch(records, kind) {
   const mesh = new T.InstancedMesh(shapes[kind], material, records.length);

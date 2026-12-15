@@ -5,6 +5,7 @@ import { mountRoofs, disposeRoofs } from "./roofs.js";
 const original = globalThis.fetch;
 globalThis.fetch = async (p) => new Response(await readFile("public" + p));
 let count = 0;
+let fittings;
 try {
   for (const key of Object.keys(
     JSON.parse(await readFile("public/city/index.json")),
@@ -16,6 +17,9 @@ try {
     assert.equal(entry.group.children.length, kinds.length);
     for (const [kind, lod] of entry.group.children.entries()) {
       const mesh = lod.children[0];
+      fittings ??= mesh.material;
+      assert.equal(mesh.material, fittings);
+      assert.equal(mesh.instanceColor, null);
       const rows = records.filter((r) => r[6] === kinds[kind]);
       assert.equal(mesh.count, rows.length);
       const matrix = new T.Matrix4(),
@@ -58,6 +62,11 @@ console.log(
 
 import { kaivokatu } from "./roofs.js";
 const assembly = kaivokatu();
+assert.ok(assembly.instanceColor);
+assert.notEqual(assembly.material, fittings);
+assert.equal(assembly.material.uniforms, fittings.uniforms);
+assert.equal(assembly.material.vertexShader, fittings.vertexShader);
+assert.equal(assembly.material.fragmentShader, fittings.fragmentShader);
 assert.ok(assembly.count < 380);
 async function roofMesh(name) {
   const bytes = await readFile("public/city/" + name + ".bin");

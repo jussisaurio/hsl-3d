@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { Frustum, Matrix4, PerspectiveCamera, Sphere } from "three";
 import {
+  outsideView,
   withinDetail,
   fleetTier,
   streetFocus,
@@ -48,3 +50,37 @@ wanted.clear();
 retire();
 assert.equal(resident.size, 0);
 console.log("Detail retention, foreground and bounded replacement verified");
+
+// For each possible side of a reflected or ordinary view, every rejected
+// column must also be rejected at the actual elevation. Include the
+// endpoints of the terrain grid, plus padding for pavement grades.
+const sphere = new Sphere();
+let rejected = 0, visible = 0;
+for (const aspect of [0.46, 1.6]) {
+  for (const pitch of [-1.52, -.65, 0, .35]) {
+    const camera = new PerspectiveCamera(45, aspect, .1, 90000);
+    camera.position.set(13, pitch < -1 ? 600 : 4, 21);
+    camera.rotation.set(pitch, .74, 0, "YXZ");
+    camera.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    for (const [raise, radius] of [[.035, 6], [2, 28], [2, 98], [0, 4]]) {
+      sphere.radius = radius;
+      for (let x = -650; x <= 650; x += 17)
+        for (let z = -650; z <= 650; z += 13) {
+          const skip = outsideView(frustum.planes, x, z, raise, radius);
+          if (skip) rejected++;
+          for (const ground of [0, .4, 35, 83, 118.4, 121]) {
+            sphere.center.set(x, ground + raise, z);
+            if (frustum.intersectsSphere(sphere)) {
+              visible++;
+              assert(!skip, "Visible vehicle rejected before elevation lookup");
+            }
+          }
+        }
+    }
+  }
+}
+assert(rejected > 100000 && visible > 100000);
+console.log({ rejected, visible });

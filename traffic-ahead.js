@@ -93,12 +93,12 @@ export function ahead(
     }
     let result;
     if (!hit) {
-      result = advanceTraffic(cars, x, z, radius, dt, vehicles, now);
+      result = advanceTraffic(cars, x, z, radius, dt, vehicles, now, undefined, visible);
       snapshot(cars, state);
     } else {
       const count = state[base];
       k = base + 1;
-      visible.length = 0;
+      let drawn = 0;
       for (let i = 0; i < count; i++) {
         const id = state[k++],
           car = cars[id];
@@ -120,8 +120,9 @@ export function ahead(
             if (Math.abs(dx) < 24 && Math.abs(dz) < 24)
               car.alpha = Math.min(car.alpha, clearance(car, v, dx, dz) / 1.35);
           }
-        if (car.alpha > 0.01) visible.push(car);
+        if (car.alpha > 0.01) visible[drawn++] = car;
       }
+      visible.length = drawn;
       copy.set(state.subarray(0, base));
       checkpoint = copy;
       result = visible;

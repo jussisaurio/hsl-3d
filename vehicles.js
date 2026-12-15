@@ -14,7 +14,7 @@ import { loadPortraits, portraits, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
 import { steering, updateWheel } from "./wheel-motion.js";
 import { shadeDeck, deckLight } from "./deck-light.js";
-import { fleetTier } from "./visibility.js";
+import { fleetTier, outsideView } from "./visibility.js";
 import { waveTime } from "./look.js";
 import { cabPaint } from "./sm5.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
@@ -1528,11 +1528,14 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
       // articulated ends, rail curves, lamps and projected shadows.
       const horizon = Math.max(v.mode === "ferry" ? 8000 : 3600, dist * 2.7);
       if (horizontal2 > horizon * horizon && v !== selected) continue;
+      const closeTrain = v.mode === "train" && railDetail.includes(v);
+      const cull = lens && !closeTrain && v !== selected &&
+        v.mode !== "ferry" && !nearby.includes(v);
+      if (cull && horizontal2 > 85 * 85 &&
+          outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) continue;
       const base = heightAt(v.x, v.z);
       const d = Math.sqrt(horizontal2 + ((eye?.y ?? base + dist) - base - 2) ** 2);
-      const closeTrain = v.mode === "train" && railDetail.includes(v);
-      if (lens && !closeTrain && v !== selected && v.mode !== "ferry" &&
-          !nearby.includes(v) && d > 85) {
+      if (cull && d > 85) {
         reach.center.set(v.x, base + 2, v.z);
         reach.radius = length * .5 + 21;
         if (!view.intersectsSphere(reach)) continue;

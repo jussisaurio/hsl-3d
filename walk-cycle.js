@@ -94,6 +94,7 @@ export function locate(p, time) {
 // simulated crowd spans only 910 m. Reset touched heads without rebuilding
 // a Map every frame. Pair tests still use absolute world coordinates.
 const cells = new Array(256 * 256).fill(null);
+// Reuse the occupied prefix without reserving space for every cell.
 const touched = [];
 const cell = (x, z) => (x & 255) | ((z & 255) << 8);
 function pair(a, b, x, z) {
@@ -156,8 +157,7 @@ export function poseWalker(p) {
 }
 
 export function steer(people, animate = true) {
-  touched.length = 0;
-  left.length = right.length = 0;
+  let used = 0, pairs = 0;
   for (const p of people) {
     const x = Math.floor(p.ax / 4), z = Math.floor(p.az / 4);
     const key = cell(x,z);
@@ -169,16 +169,16 @@ export function steer(people, animate = true) {
           if (Math.abs(dx) > 3.8 || Math.abs(dz) > 3.8 || Math.abs(p.raise-q.raise) > .38) continue;
           pair(p, q, dx, dz);
           if (Math.abs(dx) < 2.5 && Math.abs(dz) < 2.5) {
-            left.push(p);
-            right.push(q);
+            left[pairs] = p;
+            right[pairs++] = q;
           }
         }
       }
     p.next = cells[key];
-    if (!p.next) touched.push(key);
+    if (!p.next) touched[used++] = key;
     cells[key] = p;
   }
-  for (const key of touched) cells[key] = null;
+  for (let i = 0; i < used; i++) cells[touched[i]] = null;
   for (const p of people) {
     const w = p.dt ? 1 - Math.exp(-p.dt * 6.4) : 1;
     const offset2 = p.avoidX * p.avoidX + p.avoidZ * p.avoidZ;
@@ -193,7 +193,10 @@ export function steer(people, animate = true) {
     p.lastAz = p.az;
   }
   for (let pass = 0; pass < 4; pass++)
-    for (let i = 0; i < left.length; i++) separate(left[i], right[i]);
+    for (let i = 0; i < pairs; i++) separate(left[i], right[i]);
+  // Keep the backing store without retaining pedestrians from unloaded tiles.
+  left.fill(null, 0, pairs);
+  right.fill(null, 0, pairs);
   for (const p of people) {
     p.next = null;
     if (p.shelters) clearShelter(p);

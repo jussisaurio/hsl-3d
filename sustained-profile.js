@@ -7,6 +7,8 @@ import { chromium } from "playwright";
 import { createServer, preview } from "vite";
 
 const profile = process.argv.includes("--profile");
+const programs = process.argv.includes("--programs");
+if (programs) assert(profile, "Program inspection requires --profile");
 const load = process.argv.includes("--load");
 if (load) assert(!profile && !["--gate","--gc","--allocation-budget","--passes"].some(f => process.argv.includes(f)),
   "Run draw counting separately from gates, pass and heap measurements");
@@ -170,6 +172,31 @@ try {
   if (load) await page.addInitScript(countDraws);
   const dev = await page.context().newCDPSession(page);
   const cdp = dev.send.bind(dev);
+  let hooked = false;
+  if (programs) {
+    await page.route("**/deps/chunk-*.js*", async (route) => {
+      const response = await route.fetch();
+      const src = await response.text();
+      const hook =
+        "function getParameters(material, lights, shadows, scene, object, lightProbeGrids) {";
+      hooked ||= src.includes(hook);
+      await route.fulfill({
+        response,
+        body: src.replace(
+          hook,
+          hook +
+            `
+        if (window.programStats) {
+          const stats = window.programStats;
+          const key = [material.id,material.type,material.name,object.type,
+            !!object.instanceColor,!!scene.fog,material.version,
+            material.vertexShader?.slice(0,55)].join("/");
+          stats[key] = (stats[key] ?? 0) + 1;
+        }`,
+        ),
+      });
+    });
+  }
   await page.goto(
     site.resolvedUrls.local[0] + "?perf&station=day&view=forecourt",
   );
@@ -203,6 +230,24 @@ try {
       return [start, performance.now()];
     }, rounds);
   await motion(1);
+  if (programs) {
+    assert(hooked, "Missing Three.js program parameter hook");
+    await page.evaluate(() => {
+      window.programStats = {};
+    });
+    await motion(1);
+    const stats = await page.evaluate(() => {
+      const result = window.programStats;
+      delete window.programStats;
+      return result;
+    });
+    console.log(
+      "Program parameter lookups",
+      Object.entries(stats)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20),
+    );
+  }
   const before = await memory();
   if (profile) {
     await cdp("Profiler.enable");
@@ -274,7 +319,7 @@ try {
       });
     }
     if (process.argv.includes("--allocation-budget")) {
-      assert(totalReclaimed > 0 && totalReclaimed <= (desktop ? 305e6 : 245e6),
+      assert(totalReclaimed > 0 && totalReclaimed <= (desktop ? 215e6 : 185e6),
         "Street GC volume outside budget");
     }
   }

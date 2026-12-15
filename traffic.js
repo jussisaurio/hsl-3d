@@ -2,7 +2,7 @@ import { uploadSlot } from "./uploads.js";
 import {carMatrix} from "./car-matrix.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import { assetFetch as fetch } from "./asset-url.js";
-import { withinDetail } from "./visibility.js";
+import { outsideView, withinDetail } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
@@ -295,6 +295,7 @@ function installCars(scene, skyline, models) {
   const limit = compactDevice() ? 47 : 76;
   const position = new T.Vector3(), color = new T.Color();
   const carBounds = new T.Sphere(position, 6);
+  const shown = [];
   let predict, started = false;
   return (cars, routes) => (x, z, dist, now, vehicles, eye, people, frustum, mirrorView, period) => {
     const dt = now - last;
@@ -319,11 +320,13 @@ function installCars(scene, skyline, models) {
     // loading and route construction off the first interactive sweep.
     const tick = dist > 850 && !people?.length ? period || (dt > .014 && dt < .019 ? 1/60 : 0) : 0;
     const visible = predict?.(x, z, radius, now, tick, vehicles, dt) ??
-      advanceTraffic(cars, x, z, radius, dt, vehicles, now, people);
+      advanceTraffic(cars, x, z, radius, dt, vehicles, now, people, shown);
     for (const car of visible) {
       if (total >= capacity) break;
       const x = car.x,
         z = car.z;
+      if (frustum?.planes && outsideView(frustum.planes, x, z, .035, 6) &&
+          (!mirrorView || (mirrorView.planes && outsideView(mirrorView.planes, x, z, .035, 6)))) continue;
       const front = heightAt(x + 1.4 * car.dx, z + 1.4 * car.dz),
         rear = heightAt(x - 1.4 * car.dx, z - 1.4 * car.dz);
       position.set(x, (front + rear) / 2 + 0.035, z);

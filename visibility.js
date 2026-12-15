@@ -4,6 +4,19 @@ export function withinDetail(distance, enter, active, margin) {
   return distance < enter + (active ? margin : 0);
 }
 
+// Bound every possible terrain height before sampling it. The elevation
+// grid is 0..118.4 m. Include bridge offsets for walkers and roundoff.
+// The precise sphere test still runs on survivors.
+export function outsideView(planes, x, z, raise, radius) {
+  for (let i = 0; i < 4; i++) {
+    const { normal, constant } = planes[i];
+    const y = raise + (normal.y > 0 ? 121 : 0);
+    if (normal.x*x + normal.y*y + normal.z*z + constant < -radius - .001)
+      return true;
+  }
+  return false;
+}
+
 // Measure apparent size relative to the standard 45-degree lens. The
 // target may be a few metres away while the street extends for kilometres.
 export function fleetTier(range, previous, cabinAvailable, selected) {

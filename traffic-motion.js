@@ -74,6 +74,10 @@ export function makeCars(routes, retainPaths = true) {
         alpha: 0,
         waiting: 0,
         half: 2.45,
+        // Establish one layout for active and distant cars. Start pose
+        // fields as doubles before the first sub-metre interpolation.
+        x: -0, z: -0, desired: -0, dx: -0, dz: -0,
+        next: null, shown: false, braking: false,
       });
     }
   }
@@ -249,11 +253,11 @@ export function advanceTraffic(
   vehicles,
   now,
   people,
+  shown = [],
 ) {
   const dt = Math.max(0, Math.min(0.1, seconds)),
     near = nearbyCars;
-  near.length = 0;
-  let used = 0;
+  let used = 0, count = 0, visible = 0;
   while (occupiedCount) cells[occupied[--occupiedCount]] = null;
   if (people?.length) indexPeople(people);
   for (const v of vehicles) {
@@ -280,10 +284,10 @@ export function advanceTraffic(
     }
     c.shown = false;
     insert(c);
-    near.push(c);
+    near[count++] = c;
   }
+  near.length = count;
   for (const a of near) scan(a, false);
-  const shown = [];
   for (const c of near) {
     const clearance = people?.length ? yieldToPeople(c, people) : Infinity;
     const held =
@@ -307,9 +311,10 @@ export function advanceTraffic(
     c.alpha = Math.max(0, Math.min(c.alpha + dt * 2, target));
     if (c.alpha > 0.01) {
       c.shown = true;
-      shown.push(c);
+      shown[visible++] = c;
     }
   }
   for (const c of near) c.next = null;
+  shown.length = visible;
   return shown;
 }

@@ -3,6 +3,7 @@ import { restore, snapshot } from "./traffic-step.js";
 
 let cars;
 const pool = [],
+  shown = [],
   vehicles = [];
 self.onmessage = ({ data }) => {
   if (data.routes) {
@@ -25,7 +26,7 @@ self.onmessage = ({ data }) => {
     v.z = state[j++] - d * Math.cos(a);
     vehicles.push(v);
   }
-  const shown = advanceTraffic(cars, x, z, radius, dt, vehicles, now);
+  advanceTraffic(cars, x, z, radius, dt, vehicles, now, undefined, shown);
   snapshot(cars, state);
   let k = 4 * cars.length;
   state[k++] = shown.length;
