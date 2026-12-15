@@ -1114,3 +1114,15 @@ and camera-dependent visibility still update normally.
 `node perf-lab.js --tile-pair --short` draws cached transforms first,
 then forces a full recomputation twice. All RGBA bytes and triangle counts
 matched on five frames in each of seven views.
+
+### Avoid empty render submissions
+
+Three can bind a material before discovering an empty range. Test the
+union of static survey and terrain cluster boxes after the sphere test,
+and hide empty car batches until populated. In sampled frames from
+`VIEWS=home,street node perf-lab.js --short --draws`, empty submissions
+fell from 4 and 12 respectively to zero. Street reflection passes vary
+between frames, so these counts do not measure a frame time improvement.
+The survey and translated terrain tests rejected 150 and 135 whole sheets
+respectively with no surviving ranges. All 40 survey GPU comparison
+views matched the uncropped reference.

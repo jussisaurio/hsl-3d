@@ -387,7 +387,7 @@ try {
         delete window.capture;
         return result.sort((a,b) => b[0]-a[0]);
       });
-      console.log(view, "draws", draws.length);
+      console.log(view, "draws", draws.length, "empty", draws.filter(row => row[0]===0).length);
       for (const row of draws.slice(0,20)) console.log(...row);
     }
     if (surfacePair) {

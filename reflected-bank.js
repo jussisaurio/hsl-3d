@@ -32,6 +32,7 @@ const bank = new T.ShaderMaterial({
 export function reflectBank(group, ground, grid) {
   if (!grid.some((h) => h > 0.06)) return;
   const mesh = new T.Mesh(ground.geometry, bank);
+  mesh.intersectsFrustum = ground.intersectsFrustum;
   mesh.onBeforeRender = ground.onBeforeRender;
   mesh.onAfterRender = ground.onAfterRender;
   mesh.position.copy(ground.position);

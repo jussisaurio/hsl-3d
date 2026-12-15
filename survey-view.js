@@ -1,4 +1,4 @@
-import { Frustum, Matrix4 } from "three";
+import { Box3, Frustum, Matrix4, Vector3 } from "three";
 
 // Survey triangles arrive in runs of neighbouring buildings. Retain the
 // source ordering for page replacement, picking and coplanar surfaces.
@@ -114,9 +114,33 @@ function backward(boxes, groups, i, start) {
   return i;
 }
 
+// A sphere around a kilometre-wide sheet can reach behind the eye
+// even when its entire ground footprint misses. Reject these before
+// Three binds textures and uploads uniforms for an empty draw.
+const corner = new Vector3();
+function fitSheet(mesh, boxes, groups) {
+  const local = new Box3(), world = new Box3(), pose = new Matrix4();
+  for (let i = 0; i < groups.length; i += 3)
+    local.expandByPoint(corner.fromArray(groups, i));
+  for (let i = groups.length * groupSize; i < boxes.length; i += 3)
+    local.expandByPoint(corner.fromArray(boxes, i));
+  world.copy(local);
+  mesh.intersectsFrustum = function (frustum) {
+    if (!frustum.intersectsObject(this)) return false;
+    if (!pose.equals(this.matrixWorld)) {
+      pose.copy(this.matrixWorld);
+      world.copy(local).applyMatrix4(pose);
+    }
+    return frustum.intersectsBox(world);
+  };
+}
+
 export function clipSurvey(mesh, boxes, before, batch = false) {
   const g = mesh.geometry;
   const groups = groupBounds(boxes);
+  // Preserve clock and entrance callbacks, including on empty ranges.
+  // Detail refits only permute triangles and cannot enlarge the union.
+  if (!before && boxes.length) fitSheet(mesh, boxes, groups);
   // The municipal sheets have a single indexed triangle pass. After
   // Three draws the first range we can issue the rest together, making
   // smaller gaps worthwhile without binding the material again.

@@ -279,6 +279,7 @@ function installCars(scene, skyline, models) {
     ).setUsage(T.DynamicDrawUsage);
     for (const m of [bodies, shadows]) {
       m.count = 0;
+      m.visible = false;
       m.frustumCulled = false;
       m.geometry.setAttribute("style", style);
       scene.add(m);
@@ -298,7 +299,10 @@ function installCars(scene, skyline, models) {
   return (cars, routes) => (x, z, dist, now, vehicles, eye, people, frustum, mirrorView, period) => {
     const dt = now - last;
     last = now;
-    for (const { bodies, shadows } of batches) bodies.count = shadows.count = 0;
+    for (const { bodies, shadows } of batches) {
+      bodies.count = shadows.count = 0;
+      bodies.visible = shadows.visible = false;
+    }
     if (dist >= 1550 || !cars.length) {
       predict?.();
       return;
@@ -347,6 +351,7 @@ function installCars(scene, skyline, models) {
     for (const { bodies, shadows, style } of batches) {
       shadows.count = bodies.count;
       if (!bodies.count) continue;
+      bodies.visible = shadows.visible = true;
       uploadInstances(style, bodies.count);
       uploadInstances(bodies.instanceMatrix, bodies.count);
       uploadInstances(bodies.instanceColor, bodies.count);

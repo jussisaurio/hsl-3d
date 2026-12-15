@@ -48,7 +48,7 @@ for (const d of [1370, 500, 40]) {
   let count = 0,
     total = 0,
     calls = 0,
-    checked = 0;
+    checked = 0, skipped = 0;
   for (let a = 0; a < 24; a++) {
     const camera = new PerspectiveCamera(
       45,
@@ -94,6 +94,10 @@ for (const d of [1370, 500, 40]) {
         null,
         camera,
       );
+      if (!m.intersectsFrustum(frustum)) {
+        assert(!visible.some(Boolean), "Rejected nonempty terrain");
+        skipped++;
+      }
       assert.equal(g.drawRange.count, Infinity);
       for (let i = 0; i < visible.length; i++)
         if (!visible[i]) {
@@ -115,7 +119,7 @@ for (const d of [1370, 500, 40]) {
     old: total / 24,
     new: count / 24,
     extraDraws: calls / 24,
-    checked,
+    checked, skipped,
   });
 }
 

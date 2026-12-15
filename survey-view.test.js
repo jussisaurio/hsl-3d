@@ -41,6 +41,7 @@ for (const distance of [1370, 800, 400, 60, 10]) {
     views.push({ c, view, distance, ratio, total: 0, submitted: 0, splits: 0 });
   }
 }
+let culledSheets = 0;
 let tested = 0,
   rawBytes = 0,
   indexedBytes = 0,
@@ -139,6 +140,10 @@ for (const name of readdirSync("public/city").filter((f) =>
       m.onBeforeRender(renderer, null, c, g, pass, null);
       ranges.push({ ...g.drawRange });
       m.onAfterRender(renderer, null, c, g, pass, null);
+      if (!m.intersectsFrustum(view)) {
+        assert(ranges.every(range => range.count === 0), "Rejected a nonempty sheet");
+        culledSheets++;
+      }
       let end = 0;
       if (!indexed) {
         camera.total += count / 3;
@@ -184,6 +189,8 @@ for (const { total, submitted, splits, distance, ratio } of views) {
   if (ratio < 1 && distance <= 60)
     assert(submitted < total * 0.12, "Excess portrait street geometry");
 }
+console.log("Empty survey submissions avoided", culledSheets);
+assert(culledSheets > 0);
 assert(tested > 1000000);
 console.log("Offscreen triangles checked", tested);
 console.log({ rawBytes, indexedBytes, totalVertices, uniqueVertices });
