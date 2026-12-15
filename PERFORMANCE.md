@@ -1959,10 +1959,10 @@ arrival for the 39 base sheets and five streamed station replacements.
 Each 8×8 workgroup can generate three successive levels in shared memory.
 Odd dimensions use area weights and single-level dispatches to retain
 the last row and column. The smallest dimension can reach one first.
-Synthetic CPU comparisons cover every mip channel on five shapes and
-permit 1.5 levels of rounding error. The largest observed error was one.
+The original CPU comparisons covered every mip channel on five shapes
+and permitted 1.5 levels of rounding error. The largest error was one.
 
-Chrome on Apple Metal 3, 48 compute passes per method in ABBA order,
+At revision 5529330, Chrome on Apple Metal 3, 48 compute passes per method in ABBA order,
 mean GPU milliseconds excluding image decode, upload and JS encoding
 
 | Size | Dispatches per chain | One level per dispatch | Fused when aligned |
@@ -1997,3 +1997,50 @@ on this GPU. The original level-zero test still requires byte-exact
 output across visibility modes. Filtered comparisons separately validate
 coverage, command contents and reconstruction error. These are survey
 lab results only. The public WebGL renderer already uses mipmaps.
+
+### Irregular WebGPU detail pages
+
+Run `node survey-mips.test.js` for the dispatch schedule. It reads all
+detail manifests and the dimensions from each WebP header, checks group
+alignment and checks every width and height from 1 through 128. For a
+single upload of each of the 305 detail photos, dispatch counts fell on
+every page. Resized heights here are estimates rounded to the nearest
+pixel. Actual image decoding can round differently.
+
+| Width | Previous dispatches | Current dispatches |
+| --- | ---: | ---: |
+| 1024 | 2848 | 1547 |
+| 1536 | 2780 | 1460 |
+| Native | 3109 | 1705 |
+
+All source pages have even width. For an odd height of 2h+1 the first
+reduction uses three row weights proportional to h−p, h and p+1 at
+output row p. Up to two further reductions share the same workgroup
+when the intermediate dimensions halve exactly. A single 16×16 group
+finishes the final four levels in 8 KiB of alternating working storage.
+Square power-of-two atlases retain the original dispatch schedule.
+
+Run `node survey-gpu-check.js --mips` and repeat with `--reverse`.
+The control now uses the earlier three-level schedule with the general
+area filter for odd dimensions. The candidate uses the new schedule.
+Each column gives mean GPU ms for 48 synthetic page builds per treatment
+on Apple Metal 3 Chrome. The test excludes pipeline compilation, dispatch
+encoding, image decoding and upload. The two square rows run identical
+kernels in each comparison and illustrate timing noise.
+
+| Texture | Dispatches | ABBA | BAAB |
+| --- | ---: | ---: | ---: |
+| 512² | 3 → 3 | 0.0314 → 0.0396 | 0.0369 → 0.0505 |
+| 1024² | 4 → 4 | 0.0806 → 0.0887 | 0.0710 → 0.0737 |
+| 1024 × 937 | 10 → 4 | 0.1652 → 0.0751 | 0.0983 → 0.0519 |
+| 1024 × 130 | 8 → 4 | 0.0328 → 0.0177 | 0.0396 → 0.0287 |
+| 1024 × 253 | 10 → 6 | 0.0655 → 0.0314 | 0.0792 → 0.0423 |
+| 1024 × 1012 | 10 → 5 | 0.0765 → 0.0532 | 0.1352 → 0.0969 |
+| 1024 × 931 | 8 → 5 | 0.1980 → 0.0915 | 0.0969 → 0.0560 |
+| 1536 × 1406 | 10 → 7 | 0.1516 → 0.1092 | 0.1993 → 0.1297 |
+
+The reverse run includes CPU readback checks at all six irregular sizes.
+Every channel of every generated level was within 1.01 of the reference
+at these sizes. The suite also checks smaller odd textures and collapsed
+axes with the original 1.5 tolerance. These savings apply to texture
+generation on page arrival in the WebGPU lab. Public WebGL is unchanged.

@@ -17,7 +17,7 @@ try {
     if (msg.type() === "error") errors.push(msg.text());
     console.log(msg.text());
   });
-  await page.route("**/gpu-check.html", (route) =>
+  await page.route("**/gpu-check.html*", (route) =>
     route.fulfill({
       contentType: "text/html",
       body: '<link rel="icon" href="data:,">',
@@ -26,7 +26,11 @@ try {
   page.on("response", (r) => {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
-  await page.goto(site.resolvedUrls.local[0] + "gpu-check.html");
+  await page.goto(
+    site.resolvedUrls.local[0] +
+      "gpu-check.html" +
+      (process.argv.includes("--reverse") ? "?reverse" : ""),
+  );
   const result = await page.evaluate(async (filter) => {
     const { check } = await import("/survey-gpu-lab.js");
     return check(undefined, filter);

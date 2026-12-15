@@ -8,7 +8,7 @@
     "profile:energy": "node energy-profile.js",
     "test:temporal": "node temporal.test.js && node temporal-check.js",
     "test:survey-batch": "node survey-view.test.js && node survey-batch-check.js",
-    "test:survey-gpu": "node survey-ranges.test.js && node survey-envelope.test.js && node survey-gpu-check.js && node survey-gpu-check.js --mips",
+    "test:survey-gpu": "node survey-ranges.test.js && node survey-envelope.test.js && node survey-mips.test.js && node survey-gpu-check.js && node survey-gpu-check.js --mips",
     "bake:night-windows": "node bake-night-windows.js",
     "test:night-windows": "node night-windows.test.js && npm run build && node night-window-check.js && node night-window-check.js --compact && node night-window-check.js --sea",
     "test:timeline": "node timeline.test.js",

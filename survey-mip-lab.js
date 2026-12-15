@@ -78,8 +78,31 @@ export async function checkMips(device, build) {
     [64, 64],
     [24, 40],
     [19, 27],
+    [40, 41],
+    [32, 13],
+    [24, 7],
+    [22, 3],
+    [12, 9],
+    [8, 5],
+    [6, 2],
     [1, 17],
     [16, 1],
+    [16, 15],
+    [17, 16],
+    [16, 7],
+    [17, 3],
+    [17, 17],
+    [31, 31],
+    [31, 18],
+    [24, 23],
+    [127, 93],
+    [128, 117],
+    [1024, 937],
+    [1024, 130],
+    [1024, 253],
+    [1024, 1012],
+    [1024, 931],
+    [1536, 1406],
   ]) {
     const t = device.createTexture({
       size: [w, h],
@@ -97,8 +120,9 @@ export async function checkMips(device, build) {
     ]);
     const count = build(t);
     if (w === 64 && count !== 2) throw Error("Missing fused reduction");
+    const pitch = 256 * Math.ceil(Math.max(1, w >> 1) / 64);
     const buffer = device.createBuffer({
-      size: 256 * h,
+      size: pitch * Math.max(1, h >> 1),
       usage: B.MAP_READ | B.COPY_DST,
     });
     let max = 0,
@@ -111,7 +135,7 @@ export async function checkMips(device, build) {
       const enc = device.createCommandEncoder();
       enc.copyTextureToBuffer(
         { texture: t, mipLevel: i },
-        { buffer, bytesPerRow: 256 },
+        { buffer, bytesPerRow: pitch },
         [width, height],
       );
       device.queue.submit([enc.finish()]);
@@ -135,7 +159,10 @@ export async function checkMips(device, build) {
               }
             const value = sum / ((r - l) * (b - a));
             next[(y * width + x) * 4 + c] = Math.round(value);
-            max = Math.max(max, Math.abs(actual[256 * y + 4 * x + c] - value));
+            max = Math.max(
+              max,
+              Math.abs(actual[pitch * y + 4 * x + c] - value),
+            );
           }
         }
       source = next;
@@ -167,6 +194,11 @@ export async function uploadCost(device, build) {
     [512, 512],
     [1024, 1024],
     [1024, 937],
+    [1024, 130],
+    [1024, 253],
+    [1024, 1012],
+    [1024, 931],
+    [1536, 1406],
   ]) {
     const t = device.createTexture({
       size: [w, h],
@@ -185,7 +217,9 @@ export async function uploadCost(device, build) {
     );
     const counts = [build(t, true), build(t)];
     await device.queue.onSubmittedWorkDone();
-    const groups = [0, 1, 1, 0];
+    const groups = new URLSearchParams(location.search).has("reverse")
+      ? [1, 0, 0, 1]
+      : [0, 1, 1, 0];
     for (let i = 0; i < n; i++)
       build(t, !groups[i % 4], {
         querySet,
