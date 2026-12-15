@@ -390,3 +390,11 @@ In the five-round-trip desktop street trace (`node sustained-profile.js --deskto
 Omit `--short` for alternating normal animated timings without readbacks. Across ten 34-frame windows per variant, full to trimmed frame GPU median was 3.26 → 3.19 ms, p95 5.60 → 6.10 ms, CPU median 2.2 → 2.2 ms. The geometry reduction is repeatable. Frame time gains remain inconclusive.
 
 A separate discarded experiment invalidated temporary framebuffer attachments after use. Desktop street GPU median/p95 in ms was 3.12/7.20 for control, 3.44/6.35 for multisample only, 3.16/5.79 for mirror depth only and 2.96/6.42 for both. The mixed changes did not justify adding renderer-specific framebuffer handling.
+
+## Host cadence and mobile WebKit
+
+The first 4bb45c5 release attempt stopped on the throttled trackpad return sweep. The first ten sweeps rendered at 60 Hz. The final three received only 42, 43 and 43 browser callbacks with intervals of 33.2 ms or longer. The target stayed at 60. A blank visible Chrome tab subsequently measured 30 Hz over 120 intervals. An independent regional trace at that cadence recorded 42 callbacks per sweep from the outset and regional GPU maxima below 2.5 ms. The mobile loading pan also failed with only 102 samples over 206 frames. These runs cannot establish 60 Hz performance.
+
+Run `node display-check.js` to check a fresh blank Chrome tab. This runs before the desktop gate. It rejects a capped host early and keeps all gesture and submission budgets unchanged. Passing the preflight does not guarantee that the host will maintain its cadence throughout the tests.
+
+The mobile gate now tests local Playwright WebKit as well as throttled Chrome. On the rebuilt Pages bundle, WebKit measured 159/87 ms cold/warm first WebGL submission, 186/113 ms to selectable markers and 663/593 ms to station geometry. A separate local Chrome run with 4× CPU slowdown, 10 Mbps and 80 ms latency measured 998/481 ms first submission. WebKit uses an unthrottled desktop processor, local network and mobile viewport. It provides engine coverage and does not predict physical iPhone timing. First submission precedes display presentation.

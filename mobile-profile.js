@@ -403,8 +403,6 @@ try {
           !opening.includes(path),
           "Unexpected full-size download " + path,
         );
-    }
-    if (!live && !apple) {
       const first = await page.evaluate(() => window.first);
       assert(
         stats.openingTask < 120,
@@ -414,12 +412,13 @@ try {
         stats.tasks.every(([, ms]) => ms < 120),
         "Startup blocked the main thread for 120 ms",
       );
+      const drawLimit = apple ? (cold ? 1000 : 500) : constrained ? 2250 : cold ? 1500 : 1000;
       assert(
-        first < (constrained ? 2250 : cold ? 1500 : 1000),
+        first < drawLimit,
         "Slow first draw " + first,
       );
       assert(
-        stats.firstBadge < (constrained ? 2250 : cold ? 1500 : 1000),
+        stats.firstBadge < (apple ? (cold ? 1300 : 650) : drawLimit),
         "Slow transit markers " + stats.firstBadge,
       );
       assert(
