@@ -738,3 +738,9 @@ Run `npm run build:pages` then `node compiled-sheet.test.js --bench`. The Pages 
 The mobile gate compares every packed sheet with the raw-data path, including vertex order, indices, normals, cluster bounds and sphere. Across 39 sheets (481,127 triangles, including 48,400 fitted wall triangles) the compressed geometry grew from 4,999,433 to 5,041,875 bytes. Station geometry grew from 1,029,248 to 1,035,517 bytes. The test caps total growth at 1% and keeps the original station budgets.
 
 The local Node benchmark alternates the order over 16 timed iterations after two warmups. Median aggregate processing across all sheets fell from 115.4 to 46.7 ms. This includes survey decoding, repairs and geometry preparation. It excludes gzip inflation, network transfer, image decoding and GPU upload. Only the Pages build uses this format.
+
+## Diagnosing skipped animation frames
+
+Run `npm run build` then `node trackpad-profile.js --stress --deep --monitor --trace diagnostic`. Add `--slow` for the throttled preset. Tracing is diagnostic only and cannot run with `--gate`. It can perturb timings.
+
+For each gap over 25 ms within a gesture and the worst callback delay in each gesture, the trace lists overlapping main-thread and GPU events longer than 0.5 ms. Each tuple contains the event name, start relative to the preceding animation timestamp in ms, and duration inside the window in ms. Nested events overlap, so their times cannot be summed. The window includes the delay before the preceding callback because Chrome can deliver a late callback with its original timestamp, then skip the following ticks. In a separate validation with a 65 ms timer stall the report identified TimerFire in both the delayed callback and the subsequent 50 ms gap.

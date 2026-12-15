@@ -1,3 +1,4 @@
+import { beginTrace, finishTrace } from "./gesture-trace.js";
 import { regionalTimer } from "./regional-timer.js";
 import { measure, checkBudget } from "./perf-budget.js";
 import { chromium } from "playwright";
@@ -223,6 +224,11 @@ try {
     });
   }
   let origin;
+  const trace = flags.includes("--trace");
+  if (trace) {
+    assert(!flags.includes("--gate"), "Run task tracing separately from release timings");
+    origin = await beginTrace(page, cdp);
+  }
   if (flags.includes("--hot")) {
     await cdp("Performance.enable");
     await cdp("Profiler.enable");
@@ -290,6 +296,7 @@ try {
     uploads: window.uploads,
     longTasks: window.longTasks,
   }));
+  if (trace) await finishTrace(session,cdp,origin,rows);
   if (flags.includes("--atlas")) {
     const frames = await page.evaluate(() => window.regionalSamples.filter(r => r.gpu > 0));
     writeFileSync("/tmp/atlas-" + (slow ? "slow" : "desktop") + ".json", JSON.stringify(frames));
