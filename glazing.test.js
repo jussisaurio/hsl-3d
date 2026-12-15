@@ -114,3 +114,11 @@ console.log(
   planes,
   "planes. Projection, clipping, reuse and lighting switch passed.",
 );
+
+const planned = planGlazing(camera, 10, 1, 100);
+assert(planned);
+const calls = [];
+renderer.render = () => { throw Error("mirror failure"); };
+assert.throws(() => renderGlazing(renderer, scene, view => calls.push(view)), /mirror failure/);
+assert.deepEqual(calls, [planned, undefined]);
+assert.equal(active, previous);

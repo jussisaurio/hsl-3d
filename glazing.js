@@ -310,7 +310,7 @@ export function planGlazing(camera, range, quality, now) {
   return redraw ? mirrorView : null;
 }
 
-export function renderGlazing(renderer, scene) {
+export function renderGlazing(renderer, scene, fleet) {
   const { paneImage, panePlane, paneRect } = glazingUniforms;
   if (redraw) {
     redraw = false;
@@ -319,9 +319,11 @@ export function renderGlazing(renderer, scene) {
     const previous = renderer.getRenderTarget();
     paneImage.value = null;
     try {
+      fleet?.(mirrorView);
       renderer.setRenderTarget(buffer);
       renderer.render(scene, mirror);
     } finally {
+      fleet?.();
       renderer.setRenderTarget(previous);
       paneImage.value = buffer.texture;
     }

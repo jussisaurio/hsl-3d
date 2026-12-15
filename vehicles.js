@@ -25,7 +25,7 @@ import { daylight } from "./lighting.js";
 import * as T from "three";
 import { trainLength } from "./station.js";
 import { specs, model } from "./vehicle-model.js";
-import { indexVehicle, unpackVehicle, uploadInstances } from "./fleet-buffers.js";
+import { indexVehicle, unpackVehicle, uploadInstances, mirrorFleet, mirrorRadius } from "./fleet-buffers.js";
 export { dimensions } from "./vehicle-model.js";
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
@@ -1375,6 +1375,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
         mesh.loadLight=lighting.load;
         }
       }
+      mesh.userData.mirrorRadius = mirrorRadius[mode];
       registerBatch(scene, mesh);
       batches.set(id, mesh);
     }
@@ -1661,6 +1662,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
       uploadInstances(mesh.instanceMatrix, count);
     }
   };
+  drawFleet.mirror = view => mirrorFleet(batches, view);
   // With the opening reports already in memory, prepare exterior batches
   // before the scene compile so they are linked alongside the skyline.
   drawFleet.prepareOpening = () => {

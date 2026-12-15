@@ -1,10 +1,10 @@
 import { carModel } from "./car-model.js";
 import {person} from "./pedestrian-model.js";
 import assert from "node:assert/strict";
-import { InstancedBufferAttribute } from "three";
+import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
 import { model, closeModel } from "./vehicle-model.js";
 import { layoutCarriage } from "./carriage-atlas.js";
-import { indexVehicle, unpackVehicle, uploadInstances } from "./fleet-buffers.js";
+import { mirrorFleet, mirrorRadius, indexVehicle, unpackVehicle, uploadInstances } from "./fleet-buffers.js";
 
 let original = 0, packed = 0;
 const verify = (expected, actual) => {
@@ -48,6 +48,18 @@ globalThis.self = {
     const expected = parts.length === 1 ? [model(mode, !opening)] : closeModel(mode);
     if (mode === "train" && parts.length === 2)
       assert.deepEqual(layout, layoutCarriage(expected[0]));
+    for (const geometry of expected) {
+      const positions = geometry.attributes.position.array;
+      for (let i = 0; i < positions.length; i += 3) {
+        const x = positions[i], y = positions[i+1], z = Math.abs(positions[i+2]);
+        const pivot = 14 / 3;
+        const radius = mode === "tram"
+          ? Math.hypot(y, pivot + Math.hypot(x, z - pivot))
+          : Math.hypot(x, y, z);
+        assert(radius + 1 <= mirrorRadius[mode], mode);
+        if (mode === "train") assert(z <= 37.6);
+      }
+    }
     parts.forEach((part, i) => verify(expected[i], unpackVehicle(part)));
   },
 };
@@ -70,3 +82,40 @@ for (const size of [2, 4, 16]) {
   assert.equal(attribute.version, 2);
   assert.deepEqual(attribute.updateRanges, [{ start: 0, count: 3 * size }]);
 }
+
+const view = new Frustum().setFromProjectionMatrix(new Matrix4());
+const batch = new InstancedMesh(undefined, undefined, 3);
+batch.userData.mirrorRadius = mirrorRadius.bus;
+batch.glazing = new InstancedMesh(undefined, undefined, 3);
+batch.setMatrixAt(0, new Matrix4().makeTranslation(-100, 0, 0));
+batch.setMatrixAt(1, new Matrix4().makeTranslation(10, 0, 0));
+batch.setMatrixAt(2, new Matrix4().makeTranslation(49, 0, 0));
+const empty = new InstancedMesh(undefined, undefined, 0);
+const batches = [batch, empty];
+uploadInstances(batch.instanceMatrix, 3);
+const version = batch.instanceMatrix.version;
+function checkMirror(count) {
+  mirrorFleet(batches, view);
+  for (const mesh of [batch, batch.glazing]) {
+    assert.equal(mesh.count, count);
+    assert.equal(mesh.visible, count > 0);
+  }
+  mirrorFleet(batches);
+  for (const mesh of [batch, batch.glazing]) {
+    assert.equal(mesh.count, 3);
+    assert(mesh.visible);
+  }
+  assert(empty.visible);
+  assert.equal(batch.instanceMatrix.version, version);
+  assert.deepEqual(batch.instanceMatrix.updateRanges, [{start: 0, count: 48}]);
+}
+checkMirror(2);
+batch.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
+checkMirror(0);
+batch.userData.mirrorRadius = mirrorRadius.train;
+for (const name of ["offsets", "grades"])
+  batch.geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(12), 4));
+checkMirror(0);
+batch.geometry.attributes.offsets.setW(2, -6);
+batch.geometry.attributes.grades.setW(2, 3);
+checkMirror(3);

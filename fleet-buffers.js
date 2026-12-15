@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry } from "three";
+import { BufferAttribute, BufferGeometry, Sphere } from "three";
 
 // Keep triangle order (including the provoking vertex for flat varyings).
 // Weld only bit-identical records, including UV islands, normals and finish.
@@ -69,4 +69,48 @@ export function uploadInstances(attribute, count) {
   attribute.clearUpdateRanges();
   attribute.addUpdateRange(0, count * attribute.itemSize);
   attribute.needsUpdate = true;
+}
+
+// Bounds about the unscaled instance origin. Include the articulated
+// ends at full rotation, moving passengers, wheels, flags and antennas.
+export const mirrorRadius = { bus: 10, tram: 17, train: 40, ferry: 20 };
+const bounds = new Sphere();
+function reflectedCount(mesh, view) {
+  const { offsets, grades } = mesh.geometry.attributes;
+  const matrices = mesh.instanceMatrix.array;
+  for (let i = mesh.count - 1; i >= 0; i--) {
+    bounds.center.fromArray(matrices, i * 16 + 12);
+    bounds.radius = mesh.userData.mirrorRadius;
+    if (offsets) {
+      // The train shader linearly interpolates its five bogie offsets.
+      // Bound the entire curve by its largest lateral and vertical shifts.
+      let shift = 0;
+      for (let k = i * 4; k < i * 4 + 4; k++)
+        shift = Math.max(shift, Math.abs(offsets.array[k]) + Math.abs(grades.array[k]));
+      bounds.radius += shift;
+    }
+    if (view.intersectsSphere(bounds)) return i + 1;
+  }
+  return 0;
+}
+
+// A prefix uses the existing uploads, preserving order and shared glass.
+// Restore before drawing the primary camera, even if the mirror throws.
+export function mirrorFleet(batches, view) {
+  for (const mesh of batches.values()) {
+    if (view) {
+      if (!mesh.count) continue;
+      mesh.userData.forwardCount = mesh.count;
+      mesh.count = reflectedCount(mesh, view);
+    } else {
+      if (!mesh.userData.forwardCount) continue;
+      mesh.count = mesh.userData.forwardCount;
+      mesh.userData.forwardCount = 0;
+    }
+    mesh.visible = mesh.count > 0;
+    if (mesh.glazing) {
+      mesh.glazing.count = mesh.count;
+      mesh.glazing.visible = mesh.visible;
+    }
+  }
 }

@@ -1771,7 +1771,7 @@ function frame(now) {
       now,
       chasing && v?.mode === "ferry",
     );
-    renderGlazing(renderer, scene);
+    renderGlazing(renderer, scene, models.mirror);
     forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
     bindTile(renderer, camera);

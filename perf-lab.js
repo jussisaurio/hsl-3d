@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
+const mirrorPair = process.argv.includes("--mirror-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
 if ((passes || canvasPair) && process.argv.includes("--compact"))
@@ -15,6 +16,43 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    // Keep sky, wind and flags at the same instant across readbacks.
+    if (mirrorPair && id.endsWith("/look.js"))
+      return src.replace("waveTime.value = performance.now()", "if (!(window.pairs?.length < 8)) waveTime.value = performance.now()");
+    if (mirrorPair && id.endsWith("/glazing.js")) {
+      const hook = "fleet?.(mirrorView);";
+      if (!src.includes(hook)) throw Error("Missing mirror pass");
+      return src.replace(hook, `
+        const pair = window.pairs?.length < 8;
+        const w = buffer.width, h = buffer.height;
+        let pixels, before, controlChanges;
+        if (pair) {
+          pixels = new Uint8Array(4*w*h);
+          renderer.setRenderTarget(buffer);
+          renderer.render(scene, mirror);
+          const control = new Uint8Array(pixels.length);
+          renderer.readRenderTargetPixels(buffer,0,0,w,h,control);
+          renderer.setRenderTarget(buffer);
+          renderer.render(scene, mirror);
+          before = renderer.info.render.triangles;
+          renderer.readRenderTargetPixels(buffer,0,0,w,h,pixels);
+          controlChanges = control.reduce((n,x,i)=>n+(x!==pixels[i]),0);
+        }
+        if (window.cut !== "wholeFleet") fleet?.(mirrorView);
+      `).replace("    } finally {", `
+        if (pair) {
+          const after = renderer.info.render.triangles;
+          const result = new Uint8Array(pixels.length);
+          renderer.readRenderTargetPixels(buffer,0,0,w,h,result);
+          let changed=0, bright=0;
+          for(let i=0;i<result.length;i++) {
+            if(pixels[i]!==result[i]) changed++;
+            if(i%4!==3 && result[i]>60) bright++;
+          }
+          window.pairs.push({control:controlChanges,changed,bright,before,after,w,h});
+        }
+      } finally {`);
+    }
     if (id.endsWith("/vegetation.js") && process.argv.includes("--groves"))
       return src.replace("camera === primary", 'camera === primary && window.cut !== "whole"');
     if ((passes || canvasPair) && id.endsWith("/main.js"))
@@ -127,7 +165,7 @@ try {
     args: ["--ignore-gpu-blocklist"],
   });
   const compact = process.argv.includes("--compact");
-  const order = canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
+  const order = mirrorPair ? Array.from({length: 10}, (_,i) => i%2 ? "wholeFleet" : "full") : canvasPair ? ["full"] : passes ? ["full","gather","blur","full","multi","single"]
     : process.argv.includes("--groves")
     ? Array.from({ length: 12 }, (_, i) => i % 2 ? "whole" : "full")
     : process.argv.includes("--short")
@@ -154,8 +192,9 @@ try {
   const sequence = canvasPair ? [true, false, false, true] : [null];
   for (const [view, query, aa] of views.flatMap(([view, query]) =>
     sequence.map(aa => [view, query, aa]))) {
-    if (process.env.VIEWS && !process.env.VIEWS.split(",").includes(view))
+    if (!mirrorPair && process.env.VIEWS && !process.env.VIEWS.split(",").includes(view))
       continue;
+    if (mirrorPair && view !== "street") continue;
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 1.5,
@@ -180,15 +219,32 @@ try {
         console.error(m.text().slice(-300));
     });
     await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
+    if (mirrorPair) await page.addInitScript(() => {
+      const start = Date.parse("2026-02-02T06:00:00Z");
+      Date.now = () => start + Math.floor(performance.now());
+    });
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
-    if ((passes || canvasPair) && view === "street")
+    if ((passes || canvasPair || mirrorPair) && view === "street")
       await page.waitForFunction(() => performance.getEntriesByName("hsl-station")[0]?.detail === 8);
     if (canvasPair) {
       const actual = await page.evaluate(() => document.getElementById("city").getContext("webgl2").getContextAttributes().antialias);
       if (actual !== aa) throw Error("Canvas antialias mismatch");
       console.log("canvas antialias", actual);
+    }
+    if (mirrorPair) {
+      await page.evaluate(() => { window.pairs = []; });
+      await page.waitForFunction(() => window.pairs.length === 8);
+      const pairs = await page.evaluate(() => window.pairs);
+      console.table(pairs);
+      if (pairs.some(p => p.control || p.changed || !p.bright || p.after > p.before)
+          || !pairs.some(p => p.before > p.after))
+        throw Error("Expected identical reflections with fewer triangles");
+      if (process.argv.includes("--short")) {
+        await page.close();
+        continue;
+      }
     }
     if (passes) {
       await page.evaluate(() => { window.cut = "compare"; });
@@ -256,7 +312,7 @@ try {
         ];
       }
       return result;
-    }, {order, verify: passes || canvasPair});
+    }, {order, verify: passes || canvasPair || mirrorPair});
     console.log(
       view,
       "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay",

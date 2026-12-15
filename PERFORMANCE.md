@@ -378,3 +378,15 @@ In a local Chrome comparison against 67f7d98, the original hidden MapLibre view 
 These single traces isolate one source of interference. Network timing, the initial city draw and compositor scheduling still vary. The hidden view now coalesces repaint requests and rechecks camera state in idle time. Approaching the regional boundary restores ordinary MapLibre scheduling. Loading code and data can continue while following a vehicle.
 
 The release runs `node overview-schedule.test.js` and `node overview-ride-check.js`. The latter requires a background warmup and holds real bundled vector responses until after boarding. In the candidate six responses arrived during the ride with zero additional regional GL clears or draws. Reopening the regional view produced 161 additional draws. The separate 180-frame foreground pan still measures regional rendering under motion.
+
+## Vehicle submissions in street reflections
+
+The mirror now skips trailing out-of-view instances in each transit batch, including shared glazing. It uses the original instance buffers and draw order. The primary view is restored even on a failed render. Geometry tests check bounds against the worker models, including rotating tram sections. Train bounds expand with the bogie offsets and grades.
+
+In the five-round-trip desktop street trace (`node sustained-profile.js --desktop --passes`), mean indexed instanced triangles per mirror draw fell from 396,933 to 352,437 (11.2%). Those traces had 1,070 and 1,069 reflected frames. This counts only the instanced part of that pass. Separate runs had substantial timing variation even on frames without the mirror.
+
+`node perf-lab.js --mirror-pair --short` gates eight 640 × 384 forecourt mirrors during rush-hour replay. Each compares two full draws and a trimmed draw on the same frame and checks for visible content, identical RGBA bytes and reduced geometry. The lab freezes the sky animation clock during readback because even the two original draws differed by 92–192 channel values as time advanced. With time fixed, all eight comparisons matched and each mirror went from 718,312 to 689,032 total triangles.
+
+Omit `--short` for alternating normal animated timings without readbacks. Across ten 34-frame windows per variant, full to trimmed frame GPU median was 3.26 → 3.19 ms, p95 5.60 → 6.10 ms, CPU median 2.2 → 2.2 ms. The geometry reduction is repeatable. Frame time gains remain inconclusive.
+
+A separate discarded experiment invalidated temporary framebuffer attachments after use. Desktop street GPU median/p95 in ms was 3.12/7.20 for control, 3.44/6.35 for multisample only, 3.16/5.79 for mirror depth only and 2.96/6.42 for both. The mixed changes did not justify adding renderer-specific framebuffer handling.
