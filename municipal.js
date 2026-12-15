@@ -220,24 +220,28 @@ void main(){
    float spec=pow(max(0.,dot(n,normalize(sunVector+view))),34.);
    c+=vec3(.25,.208,.135)*spec*sun;
  }else{
-   float pane=placeholder?lamp:mix(smoothstep(.044,.17,mean-luma)*smoothstep(.18,.43,mean),opening,closeRange*.84);
-
-   float lightPool=exp(-.094*max(0.,world.y-4.));
-   vec2 along=abs(n.x)>abs(n.z)?world.zy:world.xy;
-   float occupancy=smoothstep(-.5,.4,sin(along.x*.69+along.y*.41)+.68*sin(along.y*1.53+along.x*.35));
    c=(albedo+.07)*vec3(.32,.43,.65)*(.86+.24*n.y)*ambient;
-   c+=albedo*vec3(.48,.225,.086)*vertical*lightPool;
-   if(nearWall>0.)c+=nearWall*albedo*localLamp(world,n,view,.08);
-   float aperture=terminal?mix(.15,.55,smoothstep(6.,11.,world.y)):1.;
-   float cool=.5+.5*sin(along.x*1.14+floor(along.y*.27)*16.);
-   vec3 bulb=mix(vec3(1.,.57,.246),vec3(.91,.859,.765),smoothstep(.65,.97,cool));
-   float room=smoothstep(-.32,.68,sin(along.x*.49+sin(along.y*.74)*.69)+.72*sin(along.y*.71+along.x*.22));
-   float ceiling=.83+.17*cos(along.y*1.52+sin(along.x*.32));
-   float glow=mix(.066+1.34*occupancy,(.026+.34*room)*ceiling,nearWall);
-   c+=bulb*vertical*pane*glow*aperture;
-   if(terminal){
-     float wash=.38+.62*pow(abs(cos(station.x*.53)),4.);
-     c+=albedo*vertical*vec3(.95,.567,.264)*wash*exp(-abs(world.y-8.)*.096);
+   // Roofs have zero vertical and nearWall weights. Skip window lights,
+   // local lamps and the station wash together on those fragments.
+   if(vertical>0.){
+     float pane=placeholder?lamp:mix(smoothstep(.044,.17,mean-luma)*smoothstep(.18,.43,mean),opening,closeRange*.84);
+
+     float lightPool=exp(-.094*max(0.,world.y-4.));
+     vec2 along=abs(n.x)>abs(n.z)?world.zy:world.xy;
+     float occupancy=smoothstep(-.5,.4,sin(along.x*.69+along.y*.41)+.68*sin(along.y*1.53+along.x*.35));
+     c+=albedo*vec3(.48,.225,.086)*vertical*lightPool;
+     if(nearWall>0.)c+=nearWall*albedo*localLamp(world,n,view,.08);
+     float aperture=terminal?mix(.15,.55,smoothstep(6.,11.,world.y)):1.;
+     float cool=.5+.5*sin(along.x*1.14+floor(along.y*.27)*16.);
+     vec3 bulb=mix(vec3(1.,.57,.246),vec3(.91,.859,.765),smoothstep(.65,.97,cool));
+     float room=smoothstep(-.32,.68,sin(along.x*.49+sin(along.y*.74)*.69)+.72*sin(along.y*.71+along.x*.22));
+     float ceiling=.83+.17*cos(along.y*1.52+sin(along.x*.32));
+     float glow=mix(.066+1.34*occupancy,(.026+.34*room)*ceiling,nearWall);
+     c+=bulb*vertical*pane*glow*aperture;
+     if(terminal){
+       float wash=.38+.62*pow(abs(cos(station.x*.53)),4.);
+       c+=albedo*vertical*vec3(.95,.567,.264)*wash*exp(-abs(world.y-8.)*.096);
+     }
    }
  }
  #ifdef WEST_OFFICES
