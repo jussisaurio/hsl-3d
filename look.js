@@ -4,7 +4,7 @@ import { facadeMask } from "./facade-mask.js";
 import { assetURL, assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, sunset, sunGLSL, sunsetAirGLSL } from "./lighting.js";
 
 // Keep the light mask independent from albedo. A warm window surrounded by
 // cool stucco still contributes light at a distance after mip filtering.
@@ -105,8 +105,12 @@ export function facadeTexture() {
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.
 export const atmosphereGLSL = `
-const vec3 sunVector = vec3(.53517,.743294,.401379);
+${sunsetAirGLSL}
+const vec3 sunVector = ${sunGLSL};
 vec3 horizonColor(vec3 ray) {
+ ${sunset ? `if(daylight){
+   return sunsetTint(clamp(dot(ray,sunVector),0.,1.));
+ }` : ""}
  float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
  float lobe = facing*facing;
  if(daylight) return mix(vec3(.64,.77,.87),vec3(.99,.88,.716),lobe*lobe);
@@ -127,6 +131,11 @@ vec3 airlight(vec3 eye, vec3 color) {
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
    color*=mix(vec3(1.02,1.,.959),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow));
    color=max(vec3(.008),1.116*color-vec3(.069,.058,.042));
+   ${sunset ? `
+   float forward=max(0.,dot(ray,sunVector));
+   haze=1.-(1.-haze)*sunsetTransmission(forward,ray.y,rangeXZ);
+   color=sunsetGrade(color);
+   ` : ""}
  }else{
    color=max(vec3(.006),color*vec3(1.065,1.072,1.14)-vec3(.025,.022,.021));
  }
@@ -180,6 +189,14 @@ vec3 photographedSky(vec3 ray,float lod){
   vec2 uv=vec2(.5+atan(axis.y,axis.x)*.15915494,asin(clamp(ray.y,0.,1.))*.63661977);
   vec3 radiance=textureLod(cloudDome,uv,lod).rgb;
   vec3 horizon=horizonColor(ray);
+  ${sunset ? `if(daylight){
+    float glow=max(0.,cosine);
+    float clear=smoothstep(.03,.54,ray.y);
+    vec3 clouds=mix(vec3(1.,.724,.53),vec3(.77,.787,.963),clear)*radiance;
+    vec3 sky=mix(horizon,clouds,smoothstep(.012,.31,ray.y));
+    sky+=vec3(.22,.152,.11)*pow(glow,24.)+vec3(.18,.18,.16)*pow(glow,330.);
+    return mix(sky,vec3(1.,1.,.957),smoothstep(.99994,.99998,cosine));
+  }` : ""}
   if(!daylight){
     // Separate neutral cloud from blue air. At night the underside
     // picks up city light while the upper sky remains dark.

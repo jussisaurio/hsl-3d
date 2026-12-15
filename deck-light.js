@@ -1,4 +1,5 @@
 import { compactDevice } from "./device.js";
+import { sunAxis } from "./lighting.js";
 import * as T from "three";
 
 // Bake in ship coordinates. Travel, wave motion and camera movement do not
@@ -36,7 +37,7 @@ export function shadeDeck(renderer, geometry, object) {
   }
   heading = yaw;
   camera.position
-    .set(0.72, 1, 0.54)
+    .set(...sunAxis)
     .applyAxisAngle(camera.up, -yaw)
     .multiplyScalar(23);
   camera.position.y += 5;

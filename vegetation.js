@@ -6,7 +6,7 @@ import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
 import { crownMesh, leafySpray } from "./branchwork.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, sunGLSL } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { heightAt } from "./terrain.js";

@@ -280,7 +280,7 @@ lighting(
         ? tourLight === "day"
         : stationLight === "night"
           ? false
-          : stationLight === "day" || savedDay,
+          : stationLight === "day" || query.has("sunset") || savedDay,
 );
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
@@ -1199,6 +1199,7 @@ function stationViews() {
     ["Helsinki Central · Tracks 2–3",165.6,120.3,14,2.68,.207,1.08],
     ["Helsinki Central · Track 12",90.6,170.8,8.5,-2.61,.156,1.03],
     ["Helsinki Central · West platforms",67,166,43,3.54,.265,2],
+    ["Lasipalatsi · H0101", -68.6, 430.4, 16, .7, .116, 2.45],
   ];
 }
 function goToPlace(a, b, d, angle, elevation, aim) {
@@ -2034,6 +2035,7 @@ if (
   const stationKey = [
     "entrance", "clock", "forecourt", "k", "l", "lanterns",
     "glass", "shelter", "waiting", "map", "line23", "wing", "base", "east-roof", "grilli", "kaivokatu", "lights", "junction", "stairs", "easttracks", "stop12", "westtracks",
+    "lasipalatsi",
   ];
   const tour = harborTour ? harborViews() : districtTour ? districtViews : streetTour ? streetViews : null;
   const place = tour

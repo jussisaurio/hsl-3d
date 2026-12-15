@@ -23,7 +23,7 @@ import { drawEnd } from "./vehicle-ends.js";
 import { cityCompileTarget, compileCity, displayMaterial, renderPortrait } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
-import { daylight } from "./lighting.js";
+import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
 import * as T from "three";
 import { trainLength } from "./station.js";
 import { specs, model } from "./vehicle-model.js";
@@ -470,9 +470,10 @@ const paintShader = new T.ShaderMaterial({
    return occlusion;
  }
  #endif
+ ${sunsetAirGLSL}
  void main(){
  vec3 n=normalize(N),v=normalize(V);
- vec3 sun=daylight?normalize(vec3(.72,1.,.54)):normalize(vec3(-.6,.8,-.4));
+ vec3 sun=daylight?${directSunGLSL}:normalize(vec3(-.6,.8,-.4));
  float beam=1.;
  #ifndef PREVIEW
  if(daylight)beam=exposureAt(cameraPosition-V,n,1.);
@@ -1021,6 +1022,14 @@ const paintShader = new T.ShaderMaterial({
  #endif
  gl_FragColor=vec4(c,1.);
  gl_FragColor=sRGBTransferOETF(gl_FragColor);
+ ${sunset ? `
+ #ifndef PREVIEW
+ if(daylight){
+   float facing=max(0.,dot(-v,sun));
+   float fog=1.-sunsetTransmission(facing,v.y,airDistance);
+   gl_FragColor.rgb=mix(sunsetGrade(gl_FragColor.rgb),sunsetTint(facing),fog);
+ }
+ #endif` : ""}
  }`,
 });
 function destination(v) {

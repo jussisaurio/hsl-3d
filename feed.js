@@ -38,7 +38,7 @@ function append(
   return true;
 }
 function subscribe() {
-  if (globalThis.__HSL_REPLAY__) return;
+  if (globalThis.__HSL_REPLAY__ || new URLSearchParams(globalThis.location?.search).has("recording")) return;
   let worker,
     timer,
     prune = 0;

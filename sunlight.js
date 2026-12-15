@@ -1,11 +1,11 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, sunAxis } from "./lighting.js";
 
 // The static city only needs a new depth pass as tiles arrive or the focus
 // crosses a light-space grid boundary. Reserve layer 1 for solid casters.
 const light = new T.OrthographicCamera(-1, 1, 1, -1, 0.5, 2400);
-const direction = new T.Vector3(0.72, 1, 0.54).normalize();
+const direction = new T.Vector3(...sunAxis).normalize();
 light.position.copy(direction);
 light.lookAt(0, 0, 0);
 light.layers.set(1);
