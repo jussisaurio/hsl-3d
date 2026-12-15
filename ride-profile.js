@@ -1,3 +1,4 @@
+import { opticsLab, reportOptics } from "./optics-lab.js";
 import { gpuStages, stageNames } from "./gpu-stages.js";
 import { chromium } from "playwright";
 import { build, preview } from "vite";
@@ -9,14 +10,20 @@ import { join } from "node:path";
 // Time the individual passes on a hard camera cut without shipping instrumentation.
 const passes = process.argv.includes("--passes");
 const stages = process.argv.includes("--gpu-stages");
-const instrumented = passes || stages;
+const costModes = ["--optics", "--scene-cost", "--world-cost", "--tree-cost", "--grove-pair"].filter(k => process.argv.includes(k));
+assert(costModes.length <= 1, "Choose one ride cost experiment");
+const optics = costModes.length === 1;
+assert(!optics || !(passes || stages || ["--trace","--inspect","--targets"].some(k => process.argv.includes(k))));
+const instrumented = passes || stages || optics;
 assert(!stages || !(passes || ["--trace", "--inspect", "--targets"].some(k => process.argv.includes(k))));
-const outDir = instrumented ? await mkdtemp(join(tmpdir(), "hsl-rides-")) : "dist";
 if (instrumented) {
   assert(
     !process.argv.includes("--gate"),
     "Gate requires an unmodified production build",
   );
+}
+const outDir = instrumented ? await mkdtemp(join(tmpdir(), "hsl-rides-")) : "dist";
+if (instrumented) {
   await build({
     build: { outDir, emptyOutDir: true },
     logLevel: "error",
@@ -25,6 +32,7 @@ if (instrumented) {
         name: "ride-passes",
         enforce: "pre",
         transform(src, id) {
+          if (optics) return opticsLab(src, id);
           if (stages) return gpuStages(src, id);
           if (id.endsWith("/carriage-view.js"))
             return src.replace("    g.setDrawRange(used ?", `
@@ -447,6 +455,10 @@ try {
           "Ride timing [frame, clock-key, gap, delay, cpu, gpu]",
           JSON.stringify(timings),
         );
+      }
+      if (optics) {
+        await reportOptics(page, active, names[i]);
+        continue;
       }
       if (stages) {
         const phases = new Map(await page.evaluate(() => window.stageLog.map(([t,k]) => [t.toFixed(3), k])));

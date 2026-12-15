@@ -16,7 +16,8 @@ const crownPair = process.argv.includes("--crown-pair");
 const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
 const walkerPair = process.argv.includes("--walker-pair");
-const surfacePair = walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
+const grovePair = process.argv.includes("--grove-pair");
+const surfacePair = grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -75,7 +76,9 @@ const plugin = {
         middleWalker.onBeforeRender = () =>
           g.setIndex(window.cut === "singleDraws" ? closeWalker.geometry.index : reduced);
         batches.push(middleWalker);`);
-    if (surfacePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
+    if (grovePair && id.endsWith("/vegetation.js"))
+      return src.replace("camera === primary", 'camera === primary && window.cut!=="singleDraws"');
+    if (surfacePair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
@@ -282,6 +285,10 @@ try {
     street: "station=day&view=forecourt",
     market: "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
+    ...(grovePair ? {
+      rail: "ride=train&view=window&light=night",
+      night: "ride=tram&view=seat&light=night",
+    } : {}),
   });
   const sequence = canvasPair ? [true, false, false, true] : [null];
   for (const [view, query, aa] of views.flatMap(([view, query]) =>

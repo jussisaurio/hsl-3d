@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+
+// An entire GPU query per frame. Rotating the treatments
+// forwards and backwards balances changes in the view along the route.
+const scene = process.argv.includes("--scene-cost");
+const trees = process.argv.includes("--tree-cost");
+const world = trees || process.argv.includes("--world-cost");
+const grove = process.argv.includes("--grove-pair");
+const variants = grove
+  ? ["whole", "culled"]
+  : trees
+    ? ["full", "no fine crowns", "no boughs", "no ground shade"]
+    : world
+      ? ["full", "no trees", "no terrain/roads", "no survey"]
+      : scene
+        ? ["full", "cab first", "no cabin glass", "cab only"]
+        : ["full", "no contact", "no bloom blur", "copy only"];
+export function opticsLab(src, id) {
+  if (grove && id.endsWith("/vegetation.js")) {
+    assert(src.includes("camera === primary"));
+    return src.replace(
+      "camera === primary",
+      "camera === primary && window.optic",
+    );
+  }
+  if (world && id.endsWith("/survey-view.js")) {
+    assert(src.includes("const groups = groupBounds(boxes);"));
+    return src.replace(
+      "const groups = groupBounds(boxes);",
+      "mesh.userData.surveyCost = true; const groups = groupBounds(boxes);",
+    );
+  }
+  if (scene && id.endsWith("/vehicles.js")) {
+    const hook = "mesh.glazing = transparent;";
+    assert(src.includes(hook));
+    return src.replace(
+      hook,
+      hook +
+        `
+      mesh.layers.enable(29);
+      transparent.layers.enable(29);
+      (window.cabs??=[]).push(mesh);
+    `,
+    );
+  }
+  if (id.endsWith("/main.js")) {
+    const hook = "    renderCity(renderer, scene, camera, quality,";
+    assert(src.includes(hook));
+    if (scene)
+      src = src.replace(
+        /    renderCity\(renderer, scene, camera, quality, .*?\);/,
+        `
+      const originalMask=camera.layers.mask;
+      if(window.optic===3)camera.layers.set(29);
+      for(const m of window.cabs??[]){
+        m.renderOrder=window.optic===1?-4:0;
+        m.glazing.material.visible=window.optic!==2;
+      }
+$&
+      camera.layers.mask=originalMask;
+      for(const m of window.cabs??[]){
+        m.renderOrder=0;
+        m.glazing.material.visible=true;
+      }
+    `,
+      );
+    if (world)
+      src = src.replace(
+        /    renderCity\(renderer, scene, camera, quality, .*?\);/,
+        `
+      const omitted=window.omitted??=[];
+      // LOD.update can restore visibility during traversal. A zero layer
+      // mask survives that update and is cleared before the next pass.
+      scene.traverse(obj=>{
+        if(!obj.isMesh)return;
+        const u=obj.material.uniforms;
+        const kind=${trees} ? (u?.leaves ? 1 : u?.bough ? 2 : u?.foliage ? 3 : 4) : (u?.bough||u?.leaves||u?.foliage)?1:
+          (obj.renderOrder===.5||obj.geometry.attributes.lane)?2:
+          obj.userData.surveyCost?3:4;
+        if(kind===window.optic){
+          omitted.push(obj,obj.layers.mask);
+          obj.layers.disableAll();
+        }
+      });
+
+$&
+      for(let j=0;j<omitted.length;j+=2)omitted[j].layers.mask=omitted[j+1];
+      omitted.length=0;
+    `,
+      );
+    const start = world
+      ? "      const omitted=window.omitted"
+      : scene
+        ? "      const originalMask=camera.layers.mask;"
+        : hook;
+    assert(src.includes(start));
+    return src.replace(
+      start,
+      `
+      const log = window.opticsLog ??= [];
+      const size = ${variants.length};
+      const slot = log.length % (2*size);
+      window.optic = slot<size ? slot : 2*size-1-slot;
+      log.push([now,window.optic]);
+` + start,
+    );
+  }
+  if (grove || scene || world || !id.endsWith("/optics.js")) return;
+  for (const hook of [
+    "c*energy,contact()",
+    "texture2D(wide,st).rgb",
+    "if (!effects) {",
+    "  const capture = pass(gather),",
+    "renderer.render(capture, camera);",
+  ])
+    assert(src.includes(hook), "Missing optics hook " + hook);
+  return src
+    .replace(
+      "  const capture = pass(gather),",
+      `
+    const noContact = pass(gather.replace("c*energy,contact()", "c*energy,0."));
+    const noBlur = pass(finish.replace("texture2D(wide,st).rgb","vec3(0.)"));
+    const capture = pass(gather),`,
+    )
+    .replace("if (!effects) {", "if (!effects || window.optic===3) {")
+    .replace(
+      "renderer.render(capture, camera);",
+      `
+      renderer.render(window.optic===1 ? noContact : capture,camera);
+      if(window.optic===2){
+        renderer.setRenderTarget(null);
+        renderer.render(noBlur,camera);
+        return;
+      }`,
+    );
+}
+export async function reportOptics(page, active, name) {
+  const log = new Map(
+    await page.evaluate(() =>
+      window.opticsLog.map(([t, k]) => [t.toFixed(3), k]),
+    ),
+  );
+  assert.equal(
+    new Set(active.map((row) => row[15])).size,
+    1,
+    "Resolution changed during ride",
+  );
+  for (const [k, label] of variants.entries()) {
+    const values = active
+      .filter((r) => log.get(r[0].toFixed(3)) === k && r[11] > 0)
+      .map((r) => r[11])
+      .sort((a, b) => a - b);
+    assert(
+      values.length >= Math.floor(144 / variants.length),
+      "Missing GPU samples for " + label,
+    );
+    const q = (p) => values[Math.floor(values.length * p)];
+    console.log("Ride cost", name, label, {
+      samples: values.length,
+      median: q(0.5),
+      p95: q(0.95),
+      mean: +(values.reduce((a, b) => a + b) / values.length).toFixed(3),
+    });
+  }
+}

@@ -892,3 +892,76 @@ The combined budget remains 64 instances and all retain animated shadows.
 - `node street-cost.js walkers` alternates the original two tiers with all
   three tiers. Mean GPU time was 5.559 → 5.386 ms. Mean sweep p95 was
   7.933 → 8.082 ms. The triangle reduction is clearer than the time saving.
+
+### Whole-frame GPU comparisons on a moving ride
+
+Run each command separately in hardware Chrome. The train seed boards
+Train I and then Tram 3 in each of three fresh contexts. Add `--day` for
+a daylight run. Each variant keeps the normal full-frame GPU timer.
+
+```sh
+node ride-profile.js --train --optics
+node ride-profile.js --train --scene-cost
+node ride-profile.js --train --world-cost
+node ride-profile.js --train --tree-cost
+node ride-profile.js --train --grove-pair
+```
+
+All five commands use temporary builds. Combining a diagnostic with
+`--gate` is rejected before creating the build directory. For the cost breakdowns, four variants
+rotate in forward and reverse order across eight frames. Each receives
+about 42 samples per ride. The comparison rejects changing frame widths
+and fewer than 36 timed samples per variant. Camera motion continues, so
+adjacent samples see slightly different poses. Use these tests to rank
+possible savings, then verify matched pixels and normal frame timings
+separately. Never sum the differences or compare across browser sessions.
+
+- Optics compares the full scene with contact shading disabled, the two
+  wide bloom blur passes omitted, and the final effects replaced by an
+  exact scene colour copy. It keeps scene multisampling.
+- Scene compares opaque cabins drawn early, cabin glass omitted and only
+  the cabin layers selected for the primary draw. Auxiliary work remains.
+- World masks individual groups for the primary draw only. The terrain
+  group includes road strips. The survey group includes remaining meshes
+  using survey clipping. A layer mask survives Three's LOD visibility
+  updates. Omitted occluders may reveal other geometry.
+
+Two experiments were discarded. One applied the existing 470 m road
+shader cutoff to translated road cluster bounds. It saved 134,540
+triangles across five forecourt draws, 1,120 at the market and 311,196
+in a cab. Every output byte matched. The moving street GPU mean rose
+from 3.494 to 3.637 ms and the mean of the three Tram 3 GPU means rose
+from 5.253 to 5.279 ms. Another grouped the same 12 contact samples into
+three four-lane sets. In six matched half-resolution alpha comparisons
+the largest difference was one level. Repeating the gather six times per
+frame still showed no consistent timing benefit on Tram 3.
+
+### Desktop tree submission during rides
+
+Tree cost separates the detailed crowns, medium and distant boughs, and
+ground shadows. The old visibility experiment underestimated the cost
+because LOD updates could turn hidden meshes back on. With layer masks,
+omitting all trees reduced mean Tram 3 GPU time from 6.159 → 4.562,
+5.241 → 4.129 and 6.726 → 4.792 ms. In a separate set of runs, omitting
+only the medium and distant crowns saved 0.537, 0.915 and 0.704 ms.
+
+The desktop camera now uses the same conservative 6 × 6 cell filter as
+compact devices for distant trees, borrowing idle branch buffers. There
+is no second set of tile-sized instance matrices. The new metadata includes
+one cell ID per tree and up to 36 expanded bounds per tile. Near trees,
+other cameras, crossfades, shading and wind are unchanged.
+
+The grove pair compares two variants in ABBA order, around 84 GPU samples
+per variant per ride. Each number below is the mean of three Chrome runs.
+Train I showed no clear improvement. Tram 3 improved in all three pairs.
+
+| Ride | GPU mean, whole → filtered (ms) | Average of ride p95s (ms) |
+| --- | ---: | ---: |
+| Train I | 5.182 → 5.203 | 8.104 → 8.014 |
+| Tram 3 | 5.107 → 4.717 | 9.050 → 8.090 |
+
+`VIEWS=street,cab,night,rail,overview node perf-lab.js --grove-pair --short`
+matched every output byte over five frames per view. The respective total
+triangle savings were 269,500, 248,940, 356,250, 299,600 and 322,200.
+`node grove-view.test.js` checks 69,666 conservative omissions over 128
+camera poses, source order and buffer reuse after branch uploads.

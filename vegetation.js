@@ -710,18 +710,17 @@ export function vegetation(
   scene.add(lod);
   const mirrored=reflectGrove(lod, far);
   const branches = branchBatch(near, far, lod.position);
-  const canopyView = compactDevice() && groveView(far, lod.position, near);
-  if (canopyView) lod.add(canopyView.partial);
+  const canopyView = groveView(far, lod.position, near);
+  lod.add(canopyView.partial);
   let primary;
   const close=closeGrove(planted, far, x, z);
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
     planted.visible = distance < branchRange + 1;
     far.visible = distance < 1601;
-    if (canopyView) {
-      canopyView.partial.visible = false;
-      if (!planted.visible && far.visible && camera === primary) canopyView.update(camera);
-    }
+    // Only borrow the branch buffers when that pass is out of range.
+    canopyView.partial.visible = false;
+    if (!planted.visible && far.visible && camera === primary) canopyView.update(camera);
     if (planted.visible) {
       close.draw(camera);
       branches(camera.position);
