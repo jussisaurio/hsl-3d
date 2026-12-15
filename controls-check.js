@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import { preview } from "vite";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const server = await preview({ preview: { port: 4189 } });
 const browser = await chromium.launch({ channel: "chrome" });
@@ -63,6 +64,47 @@ try {
   }
   console.log(failures);
   assert.deepEqual(failures, []);
+  await page.goto(server.resolvedUrls.local[0] + "?station=day&view=wing&perf");
+  await page.waitForSelector("#frame-monitor");
+  await page.waitForTimeout(2000);
+  await page.click("#north");
+  await page.waitForTimeout(300);
+  const mark = () => page.evaluate(() => performance.now());
+  const start = await mark();
+  await page.keyboard.down("w");
+  await page.waitForTimeout(450);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.waitForTimeout(200);
+  const stop = await mark();
+  await page.waitForTimeout(350);
+  await page.keyboard.up("w");
+  const end = await mark();
+  await page.keyboard.press("l");
+  assert(await page.isVisible("#steer"));
+  await page.mouse.move(640, 400);
+  await page.mouse.down();
+  await page.mouse.move(720, 410, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  assert(!/rotate\(0rad/.test(await page.locator("#north svg").evaluate(el => el.style.transform)));
+  await page.click("#steer");
+  await page.click("#search");
+  await page.keyboard.type("wasdl");
+  assert.equal(await page.inputValue("input"), "wasdl");
+  assert(await page.isHidden("#steer"));
+  await page.keyboard.press("Escape");
+  const file = page.waitForEvent("download");
+  await page.click("#frame-monitor");
+  const rows = (await readFile(await (await file).path(), "utf8"))
+    .trim().split("\n").slice(1).map(line => line.split(",").map(Number));
+  const at = time => rows.filter(row => row[0] <= time).at(-1);
+  assert(at(start)[22] > at(stop)[22], "W moves north");
+  assert.equal(at(stop)[22], at(end)[22], "blur stops travel");
+  await page.setViewportSize({width:390,height:844});
+  await page.click("#help");
+  await page.click("#source button");
+  assert(await page.isVisible("#steer"));
+  await page.click("#steer");
 } finally {
   await browser.close();
   server.httpServer.close();

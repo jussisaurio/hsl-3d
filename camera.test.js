@@ -5,6 +5,7 @@ import {
   orbitPitch,
   groundOffset,
   wheelInput,
+  travelKeys,
   trackpadZoom,
   twoFingerMotion,
 } from "./camera.js";
@@ -181,3 +182,20 @@ const portal = slideEye(
   (x) => (x >= 4 ? 6 : -Infinity),
 );
 assert.ok(portal.x < 4 && portal.x > 3);
+
+const travel = travelKeys();
+let dx = 0, dz = 0;
+const move = (x, z) => { dx += x; dz += z; };
+travel.press({code: "KeyW", key: "z"});
+for (let i = 0; i < 60; i++) travel.step(1000/60, 100, move);
+assert(Math.abs(dz + 48) < 1e-8);
+dx = dz = 0;
+travel.press({code: "KeyD"});
+travel.step(500, 100, move);
+assert(dx > 0 && dz < 0 && Math.abs(Math.hypot(dx, dz) - 2.4) < 1e-8);
+travel.release({code: "KeyD"});
+travel.press({code: "KeyS"});
+travel.step(10, 100, () => assert.fail("opposite keys"));
+travel.clear();
+travel.press({code: "KeyW", repeat:true});
+assert(!travel.active);

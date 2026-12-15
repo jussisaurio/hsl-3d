@@ -759,3 +759,13 @@ body.seated .tracking button { height: 33px; }
 #punch{flex:none;padding:0;min-width:32px;height:31px;color:#ffda7c;border-radius:8px}
 #info .ride-destination+p{margin-top:0}
 body.seated #punch {height:28px;align-self:end}
+#source { max-height: 65dvh; overflow-y: auto; }
+#source button, #steer {
+  border-radius: 12px;
+  padding: 5px 10px;
+  background: #1268a0;
+  color: white;
+  white-space: nowrap;
+}
+#source button { display: block; margin-bottom: 10px; }
+#steer[hidden] { display: none; }

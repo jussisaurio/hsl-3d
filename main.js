@@ -40,6 +40,7 @@ import {
   slideEye,
   groundOffset,
   trackpadZoom,
+  travelKeys,
   wheelInput,
   twoFingerMotion,
 } from "./camera.js";
@@ -610,6 +611,7 @@ function setChase(enabled, side = false, cab = false, seated = false) {
       : frontRide
         ? "Track the cab from ahead"
         : "Travel alongside at street level";
+  if (enabled) steer(false);
   chasing = enabled;
   document.body.classList.toggle("chasing", enabled);
   $("#chase").setAttribute("aria-pressed", String(enabled && !alongside));
@@ -755,13 +757,35 @@ $("#plus").onclick = () => zoom(0.7);
 $("#minus").onclick = () => zoom(1.43);
 const mac = /Mac/.test(navigator.platform);
 const classify = wheelInput(mac);
+const travel = travelKeys();
+let steering = false;
+function steer(enabled) {
+  steering = enabled;
+  $("#steer").hidden = !enabled;
+}
+$("#steer").onclick = () => steer(false);
+function turn(dx, dy) {
+  follow = false;
+  const reach = dist * Math.cos(pitch());
+  const old = yaw;
+  yaw += dx;
+  el = orbitPitch(el, dy);
+  // Pivot around the eye at street level. Transition to orbit overhead.
+  const blend = clamp((120 - dist) / 70, 0, 1);
+  const next = dist * Math.cos(pitch());
+  x += blend * (reach * Math.sin(old) - next * Math.sin(yaw));
+  z += blend * (reach * Math.cos(old) - next * Math.cos(yaw));
+}
+function moveGround(dx, dy) {
+  follow = false;
+  x += dx * Math.cos(yaw) + dy * Math.sin(yaw);
+  z += -dx * Math.sin(yaw) + dy * Math.cos(yaw);
+}
 function pan(dx, dy) {
   if (dx*dx+dy*dy > 16) gestureWork(performance.now());
-  follow = false;
   const k = (2 * dist * Math.tan((camera.fov * Math.PI) / 360)) / h;
   dy /= Math.max(0.22, Math.sin(pitch()));
-  x += k * (dx * Math.cos(yaw) + dy * Math.sin(yaw));
-  z += k * (-dx * Math.sin(yaw) + dy * Math.cos(yaw));
+  moveGround(dx * k, dy * k);
 }
 function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   if (chasing) {
@@ -819,7 +843,8 @@ canvas.addEventListener(
       return;
     }
     magnify.flush();
-    if (mode === "orbit") {
+    if (steering && mode === "pan") turn(dx * .004, -dy * .003);
+    else if (mode === "orbit") {
       yaw += dx * 0.004;
       el = orbitPitch(el, -dy * 0.003);
     } else if (mode === "pan") pan(dx, dy);
@@ -920,7 +945,8 @@ canvas.onpointermove = (e) => {
     yaw -= dx * 0.006;
     el = orbitPitch(el, dy * 0.005);
   } else {
-    pan(-dx, -dy);
+    if (steering) turn(-dx * .005, dy * .005);
+    else pan(-dx, -dy);
   }
   pointers.set(e.pointerId, e);
 };
@@ -948,15 +974,22 @@ function popup(content) {
   s.hidden = !s.hidden && s.textContent === content;
   s.textContent = content;
 }
-$("#help").onclick = () =>
+$("#help").onclick = () => {
+  const panel = $("#source");
+  if (!panel.hidden && panel.querySelector("button")) return panel.hidden = true;
   popup(
     (matchMedia("(pointer: coarse)").matches
       ? "Drag with one finger to pan. Pinch to zoom. Twist to rotate. Start away from screen edges. "
       : mac
       ? "Two-finger scroll to pan. Pinch to zoom. Twist to rotate where supported. Hold Option and scroll sideways to rotate or vertically to tilt. "
       : "Drag to pan. Scroll or pinch to zoom. ") +
-      "Use the arrow keys or Shift-drag to rotate and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Drag or scroll to look around on a ride. Click the compass to centre, Unlock to explore freely or Esc to leave. Press G for Side trips or T to print a souvenir ticket. Counts cover the mapped area. Cars and pedestrians are simulated.",
+      "Move with WASD (ZQSD on AZERTY). Press L to switch between pan and look around. Arrows or Shift-drag turn and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Drag or scroll to look around on a ride. Click the compass to centre, Unlock to explore freely or Esc to leave. Press G for Side trips or T to print a souvenir ticket. Counts cover the mapped area. Cars and pedestrians are simulated.",
   );
+  const toggle = document.createElement("button");
+  toggle.textContent = steering ? "Switch to pan" : "Look around";
+  toggle.onclick = () => { steer(!steering); panel.hidden = true; };
+  if (!chasing) panel.prepend(toggle);
+};
 $("#status").onclick = () =>
   popup(
     rideId
@@ -1192,7 +1225,27 @@ document.addEventListener("click", e => {
   if (trips?.active && e.target.closest?.("#home,#region,#flyover,#search,nav,#status,#help"))
     trips.close();
 }, true);
+window.addEventListener("keyup", travel.release);
+for (const event of ["blur", "focusin", "visibilitychange"])
+  window.addEventListener(event, travel.clear, true);
 window.onkeydown = (e) => {
+  if (e.defaultPrevented || e.isComposing || e.target.isContentEditable ||
+      e.target.matches?.("textarea,select")) return;
+  if (e.key === "Escape" || e.metaKey || e.ctrlKey || e.altKey) travel.clear();
+  if (e.key === "Escape") steer(false);
+  if (!chasing && !trips?.active && e.target.tagName !== "INPUT" &&
+      !e.altKey && !e.metaKey && !e.ctrlKey) {
+    if (travel.press(e)) {
+      interruptTour();
+      e.preventDefault();
+      return;
+    }
+    if (e.key.toLowerCase() === "l" && !e.repeat) {
+      interruptTour();
+      $("#source").hidden = true;
+      return steer(!steering);
+    }
+  }
   if (e.key === "Escape" && trips?.active) return trips.close();
   if (e.target.tagName !== "INPUT") {
     if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && ["g","t"].includes(e.key.toLowerCase()))
@@ -1428,7 +1481,8 @@ let frames = 0,
 let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
-  const moving = flight !== null || follow || pointers.size > 0 || gesture !== null ||
+  if (travel.active && (chasing || flight !== null || trips?.active || document.hidden)) travel.clear();
+  const moving = travel.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1440,6 +1494,10 @@ function frame(now) {
   budget.tick(now, false);
   monitor?.begin(now, targetRate, rideFrame);
   magnify.step(now - viewTime);
+  if (travel.active) {
+    gestureWork(now);
+    travel.step(now - viewTime, dist, moveGround);
+  }
   // Hold the opening shot while the central tile is constructed. Never
   // block input or the rest of the city if that request fails.
   if (flight === null) firstFlightFrame = undefined;

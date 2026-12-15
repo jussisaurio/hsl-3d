@@ -301,3 +301,27 @@ export function trackpadZoom(apply) {
     },
   };
 }
+
+// Physical key positions keep the same hand shape on e.g. AZERTY.
+export function travelKeys() {
+  const keys = new Set();
+  return {
+    press(e) {
+      if (!["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) return false;
+      if (!e.repeat) keys.add(e.code);
+      return true;
+    },
+    release(e) { keys.delete(e.code); },
+    clear() { keys.clear(); },
+    get active() { return keys.size > 0; },
+    step(ms, distance, move) {
+      const right = keys.has("KeyD") - keys.has("KeyA");
+      const back = keys.has("KeyS") - keys.has("KeyW");
+      if (!right && !back) return;
+      const speed = Math.max(2.4, distance * .48);
+      const step = speed * Math.min(50, Math.max(0, ms)) * .001;
+      const k = right && back ? step * Math.SQRT1_2 : step;
+      move(right * k, back * k);
+    },
+  };
+}
