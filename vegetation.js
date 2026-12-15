@@ -727,7 +727,7 @@ export function vegetation(
     if (!planted.visible && far.visible && camera === primary) canopyView.update(camera);
     if (planted.visible) {
       close.draw(camera);
-      branches(camera, primary === camera);
+      branches(camera, primary === camera || camera.isGlazingCamera === true);
       roots.visible = distance < 245;
     }
   };

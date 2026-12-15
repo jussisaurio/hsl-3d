@@ -222,6 +222,7 @@ export function reflectCamera(camera, eye, f, rect) {
 }
 const mirror = new T.PerspectiveCamera(),
   lastEye = new T.Vector3();
+mirror.isGlazingCamera = true;
 let buffer,
   current,
   lit,

@@ -6,7 +6,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
-const mirrorPair = process.argv.includes("--mirror-pair");
+const treeMirror = process.argv.includes("--tree-mirror");
+const mirrorPair = treeMirror || process.argv.includes("--mirror-pair");
 const settlePair = process.argv.includes("--settle-pair");
 const desktopSettle = settlePair && process.argv.includes("--desktop");
 const cadence = process.argv.includes("--cadence-pair");
@@ -128,6 +129,7 @@ const plugin = {
       const hook = "fleet?.(mirrorView);";
       if (!src.includes(hook)) throw Error("Missing mirror pass");
       return src.replace(hook, `
+        ${treeMirror ? "fleet?.(mirrorView); mirror.isGlazingCamera = false;" : ""}
         const pair = window.pairs?.length < 8;
         const w = buffer.width, h = buffer.height;
         let pixels, before, controlChanges;
@@ -143,7 +145,7 @@ const plugin = {
           renderer.readRenderTargetPixels(buffer,0,0,w,h,pixels);
           controlChanges = control.reduce((n,x,i)=>n+(x!==pixels[i]),0);
         }
-        if (window.cut !== "wholeFleet") fleet?.(mirrorView);
+        ${treeMirror ? 'mirror.isGlazingCamera = window.cut !== "wholeFleet";' : 'if (window.cut !== "wholeFleet") fleet?.(mirrorView);'}
       `).replace("    } finally {", `
         if (pair) {
           const after = renderer.info.render.triangles;

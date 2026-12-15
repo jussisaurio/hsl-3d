@@ -1159,3 +1159,21 @@ and 9.82 → 8.24 ms. Each comparison includes 200 candidate frames.
 48 matched captures and reuses averaged 2.58, 2.61 and 2.63 absolute
 RGB levels of error by age. Run `node aerial-cache.test.js` for the
 target ownership, age, rotation and return-to-idle checks.
+
+### Window reflection branch visibility
+
+The off-axis glazing camera now uses the conservative branch frustum
+already used by the forward camera. Other passes keep their full
+in-range set. Run `node vegetation.test.js` for interleaved views and
+`node perf-lab.js --tree-mirror --short` to hold vehicle filtering fixed
+while comparing tree batches. Eight station images matched byte for
+byte at 640 × 384, with 542,719 → 524,679 triangles per reflection.
+
+In `node street-cost.js reflectionTrees`, alternating rush-hour
+sweeps measured GPU mean 4.866 → 4.809 ms and average per-sweep
+p95 6.615 → 6.470 ms. This difference is small relative to variation
+between runs. A standalone desktop gate still measured 9.348 ms GPU
+p95. A second whole-grove test saved no further geometry at this view
+and increased average CPU time. Skipping terrain texture samples below
+opaque forecourt paving also failed to improve average GPU time.
+Both experiments were removed.

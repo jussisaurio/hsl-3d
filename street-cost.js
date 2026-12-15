@@ -9,6 +9,11 @@ import assert from "node:assert/strict";
 // under real camera motion. Never use these reduced scenes for release gates.
 const stage = process.argv[2] ?? "glass";
 const cuts = {
+  reflectionTrees: [
+    "vegetation.js",
+    "|| camera.isGlazingCamera === true",
+    "|| (!window.control && camera.isGlazingCamera === true)",
+  ],
   groves: [
     "vegetation.js",
     "camera === primary",

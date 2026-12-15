@@ -41,9 +41,14 @@ for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
   const view = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const crown = new T.Sphere(center, 32);
-  // The secondary pass retains every tree in range, even behind the eye.
-  for (const secondary of [false, true]) {
-    if (secondary) lod.update(camera.clone());
+  // Only the primary and window cameras use the branch frustum.
+  // Between them, an unfiltered pass takes over the same instance arrays.
+  for (const pass of ["primary", "other", "window"]) {
+    if (pass !== "primary") {
+      const other = camera.clone();
+      other.isGlazingCamera = pass === "window";
+      lod.update(other);
+    }
     let k = 0;
     for (let i = 0; i < n; i++) {
       center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
@@ -52,7 +57,7 @@ for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
         assert.equal(near.instanceColor.getX(k++), far.instanceColor.getX(i));
       } else {
         assert(center.distanceTo(camera.position) > 293 ||
-          (!secondary && !view.intersectsSphere(crown)), "Missing a tree in the blend zone");
+          (pass !== "other" && !view.intersectsSphere(crown)), "Missing a tree in the blend zone");
       }
     }
     assert.equal(k, near.count);
