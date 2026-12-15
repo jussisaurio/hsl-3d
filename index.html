@@ -6,12 +6,12 @@
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
     <script type="module" crossorigin src="/hsl-3d/assets/three-B8_Cmz9H.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-vQZUi0aw.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-mZMz8TBm.js"></script>
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-Cl0FQNoU.js">
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-B8_Cmz9H.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-model-dSlxAUi4.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-model-CEn_8Cej.js">
     <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-WUR4UUXk.css">
-  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-e2f6677fdf6aef3c4a381788.js">
+  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-13f8dfd8ce35a4c383dc7bb7.js">
     <script>
     const openingFiles=["/hsl-3d/data/c616e3477d33d9795ec4c4fe.bin","/hsl-3d/data/40aaacd113a5b6ffa8148092.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/085e8779c763391aa2176b58.webp","/hsl-3d/data/f08a87d160180caca26ecc86.webp","/hsl-3d/data/0a8e59933cedfe4102f44a51.webp","/hsl-3d/data/9edba89047390d1fbbaa01ed.webp"];
     if(location.search) openingFiles.push("/hsl-3d/data/4ce5b7ff7751129d49ef76a1.bin");
@@ -28,7 +28,7 @@
         return decoded.arrayBuffer();
       }).catch(()=>null)
     ]));
-    globalThis.__hslShell=new Worker("/hsl-3d/assets/cabin.worker-DLs77Dbb.js",{type:"module"});
+    globalThis.__hslShell=new Worker("/hsl-3d/assets/cabin.worker-B_N5Yz9S.js",{type:"module"});
     globalThis.__hslShell.opening=[];
     globalThis.__hslShell.onmessage=event=>event.target.opening.push(event.data);
     globalThis.__hslShell.postMessage("opening");
@@ -175,7 +175,7 @@
       <template id="help-touch">Drag with one finger to ACTION. Pinch to zoom. Twist to rotate. Start away from screen edges.</template>
       <template id="help-mac">Two-finger scroll to ACTION. Pinch to zoom. Twist where supported or use Option-scroll to turn or tilt.</template>
       <template id="help-mouse">Drag to ACTION. Scroll or pinch to zoom.</template>
-      <template id="help-move">Hold KEYS to move relative to the camera. Walk at street level (Shift to run) or Fly above the city. Swipe or drag to look around. Esc returns to Pan. L toggles free look.</template>
+      <template id="help-move">Hold KEYS to move relative to the camera. Fly follows your gaze, including up and down. Walk stays on the ground (Shift to run). Swipe or drag to look around. Esc returns to Pan. L toggles free look.</template>
       <template id="help-keys">Hold arrows to look around. R starts a surprise ride. G opens Side trips. T prints a ticket.</template>
       <template id="help-ride">Compass centres your view. Unlock to explore freely.</template>
       <template id="help-map">Select a marker to follow a vehicle.</template>
@@ -191,7 +191,7 @@
         <span id="camera-mode" class="glass" role="group" aria-label="Camera controls">
           <button id="mode-pan" aria-pressed="true" title="Drag or scroll to pan (Esc)">Pan</button>
           <button id="mode-walk" aria-pressed="false" title="Walk at street level. WASD to move, Shift to run, arrows or swipe to look">Walk</button>
-          <button id="mode-fly" aria-pressed="false" title="Fly above the city. WASD to move, pinch to change height (L)">Fly</button>
+          <button id="mode-fly" aria-pressed="false" title="Fly where you look. W forward, S backward, A/D strafe. Pinch to change height (L)">Fly</button>
         </span>
         <button id="steer" hidden title="Switch to pan (L)">Look ×</button><span id="fps"></span>
         <div>
