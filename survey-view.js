@@ -234,7 +234,8 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
     }
     multi = batch && g.index && !group && !material?.wireframe && !material?.transparent &&
       renderer?.extensions?.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
-    const stride = multi ? fine : coarse;
+    // On rides the added ranges cost more than the small triangle saving.
+    const stride = multi ? (camera.userData.riding ? 8 * 6 : fine) : coarse;
     bytes = multi ? g.index.array.BYTES_PER_ELEMENT : 1;
     for (let probe = first + stride; probe < end - 6 && activePlanes; probe += stride) {
       if (inView(boxes, probe)) continue;

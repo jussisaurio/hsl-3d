@@ -5,7 +5,9 @@ import { execFileSync } from "node:child_process";
 // Only load code already in this checkout's main history. This does not
 // compare startup, workers, asset selection or other simulation changes.
 export function rideRenderLab(revision, images) {
-  assert(/^[a-f0-9]{7,40}$/.test(revision));
+  const fine = revision === "fine";
+  if (fine) revision = "HEAD";
+  else assert(/^[a-f0-9]{7,40}$/.test(revision));
   const git = (...args) => execFileSync("git", args, { encoding: "utf8" });
   git("merge-base", "--is-ancestor", revision, "HEAD");
   const source = (file) => git("show", revision + ":" + file);
@@ -16,12 +18,16 @@ export function rideRenderLab(revision, images) {
     assert(start > 0 && end > start, "Missing ride render hook");
     return src.slice(start, end);
   };
-  const reference = extract(source("main.js")).replace(
-    "renderCity(",
-    "controlCity(",
-  );
-  assert(reference.includes("controlCity("));
+  const control = fine
+    ? null
+    : extract(source("main.js")).replace("renderCity(", "controlCity(");
+  assert(fine || control.includes("controlCity("));
   return (src, id) => {
+    if (fine && id.endsWith("/survey-view.js")) {
+      const hook = "camera.userData.riding ? 8 * 6 : fine";
+      assert(src.includes(hook));
+      return src.replace(hook, "window.oldStride ? 8 * 6 : fine");
+    }
     if (id.endsWith("/optics.js?ride-reference"))
       return old + "\nexport {renderCity as controlCity};";
     if (!id.endsWith("/main.js")) return;
@@ -29,7 +35,9 @@ export function rideRenderLab(revision, images) {
       assert(src.includes("if (next !== quality && !navigating())"));
       src = src.replace("if (next !== quality && !navigating())", "if(false)");
     }
-    const candidate = extract(src);
+    const body = extract(src);
+    const reference = fine ? "window.oldStride=true;\n" + body : control;
+    const candidate = fine ? "window.oldStride=false;\n" + body : body;
     return (
       `
 import {controlCity} from "./optics.js?ride-reference";
@@ -38,7 +46,7 @@ const compareFrames=window.compareFrames=[];
 let boarding=0;
 ` +
       src.replace(
-        candidate,
+        body,
         `
     if(!follow){
       ${candidate}
@@ -109,7 +117,11 @@ export async function reportRideRender(page, active, name, index, images) {
         changed,
       );
       assert(width >= 1766 && bright > 100 && work[0][1] > 10000);
-      for (const row of work) assert.deepEqual(row, work[0]);
+      if (process.argv.includes("--compare-render=fine")) {
+        assert.deepEqual(work[0], work[1]);
+        assert.deepEqual(work[2], work[3]);
+        console.log("Alternate stride", work[2]);
+      } else for (const row of work) assert.deepEqual(row, work[0]);
       assert.deepEqual(changed, [0, 0, 0]);
     }
     return;

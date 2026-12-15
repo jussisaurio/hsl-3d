@@ -293,4 +293,9 @@ assert(uniqueVertices < 0.7 * totalVertices);
       expected.filter((_, i) => !(i % 2)).map(([start]) => [start, size]));
     assert.equal(g.drawRange.count, Infinity);
   }
+  c.userData.riding = true;
+  g.userData.hidden = [];
+  m.onBeforeRender(renderer, null, c);
+  assert.equal(g.drawRange.count, clusters * size);
+  m.onAfterRender(renderer, null, c);
 }

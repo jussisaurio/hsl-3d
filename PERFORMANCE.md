@@ -2826,3 +2826,16 @@ Run `node pacing.test.js`. Each near-native simulation requires 18,000
 renders from 18,000 callbacks. Faster clocks from 61 to 240 Hz must
 remain within one draw of 3,600 per minute. In the first desktop trace
 after the change all 1,200 pan frames rendered with zero gaps over 25 ms.
+
+### Ride exception for short multi-draw gaps
+
+Use `node ride-profile.js --train --compare-render=fine` to alternate
+the eight-cluster reference and two-cluster candidate on Train I and
+Tram 3. Add `--images` separately to compare repeated captures. Across
+24 poses all channels matched. On Tram 3 at frame 36 the tighter setting
+reduced submitted triangles from 888,385 to 872,193. GPU p95 in ms
+changed from 3.484 to 3.412, 6.993 to 7.153 and 7.110 to 7.714.
+Train I changed from 7.480 to 7.591, 6.949 to 7.056 and 6.500 to 6.749.
+Keep the eight-cluster threshold for ride cameras. The matched runs
+did not reproduce the full 7.15 vs 5.22 and 3.78 ms difference between
+separate builds in release qualification.

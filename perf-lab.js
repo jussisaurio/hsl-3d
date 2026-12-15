@@ -204,9 +204,9 @@ const plugin = {
       return instrumented;
     }
     if (finePair && id.endsWith("/survey-view.js")) {
-      const hook = "multi ? fine : coarse";
+      const hook = "camera.userData.riding ? 8 * 6 : fine";
       if (!src.includes(hook)) throw Error("Missing survey stride hook");
-      src = src.replace(hook, 'multi ? (window.cut==="singleDraws" ? 8 * 6 : fine) : coarse');
+      src = src.replace(hook, 'window.cut==="singleDraws" ? 8 * 6 : fine');
     }
     if (id.endsWith("/survey-view.js"))
       return src.replace("multi = batch &&", surfacePair
