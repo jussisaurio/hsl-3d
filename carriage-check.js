@@ -1,4 +1,4 @@
-import { closeModel } from "./vehicle-model.js";
+import { carriageProbe } from "./carriage-probe.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -23,43 +23,34 @@ try {
   }
   const errors = [];
   if (fallback) await page.route("**/carriage-light.bin", (r) => r.abort());
-  await page.addInitScript(
-    (counts) => {
-      const gl = WebGL2RenderingContext.prototype,
-        draw = gl.drawArraysInstanced;
-      window.coachPasses = [0, 0];
-      window.baked = false;
-      const ctx = CanvasRenderingContext2D.prototype;
-      const write = ctx.fillText;
-      ctx.fillText = function (label) {
-        if (
-          this.canvas.width === 512 &&
-          this.canvas.height === 768 &&
-          /^\d+ km\/h$/.test(label)
-        )
-          window.screenSpeed = label;
-        return write.apply(this, arguments);
-      };
-      const location = gl.getUniformLocation,
-        uniform = gl.uniform1i;
-      const flags = new WeakSet();
-      gl.getUniformLocation = function (program, name) {
-        const result = location.apply(this, arguments);
-        if (name === "litCarriage" && result) flags.add(result);
-        return result;
-      };
-      gl.uniform1i = function (loc, value) {
-        if (flags.has(loc) && value) window.baked = true;
-        return uniform.apply(this, arguments);
-      };
-      gl.drawArraysInstanced = function (...args) {
-        const index = counts.indexOf(args[2]);
-        if (index >= 0 && args[3] > 0) window.coachPasses[index]++;
-        return draw.apply(this, args);
-      };
-    },
-    closeModel("train").map((g) => g.attributes.position.count),
-  );
+  await page.addInitScript(carriageProbe);
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    window.baked = false;
+    const ctx = CanvasRenderingContext2D.prototype;
+    const write = ctx.fillText;
+    ctx.fillText = function (label) {
+      if (
+        this.canvas.width === 512 &&
+        this.canvas.height === 768 &&
+        /^\d+ km\/h$/.test(label)
+      )
+        window.screenSpeed = label;
+      return write.apply(this, arguments);
+    };
+    const location = gl.getUniformLocation,
+      uniform = gl.uniform1i;
+    const flags = new WeakSet();
+    gl.getUniformLocation = function (program, name) {
+      const result = location.apply(this, arguments);
+      if (name === "litCarriage" && result) flags.add(result);
+      return result;
+    };
+    gl.uniform1i = function (loc, value) {
+      if (flags.has(loc) && value) window.baked = true;
+      return uniform.apply(this, arguments);
+    };
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (

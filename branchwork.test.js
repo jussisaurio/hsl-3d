@@ -32,3 +32,15 @@ console.log(
   leaves,
   "foliage triangles",
 );
+
+// Worst-case displacement in fineMaterial. Pine taper and the wide
+// broadleaf / drooping variants are mutually exclusive.
+const sway = Math.hypot(.076 + .012 * 1.3, .065 + .006 * 1.3);
+for (let i = 0; i < position.count; i++) {
+  const r = Math.hypot(position.getX(i), position.getZ(i));
+  const y = position.getY(i);
+  assert(Math.abs(y) + .088 + .18 + .37 < 2);
+  assert(r * (1 + .088 + .138) + sway < 1.65);
+  const taper = Math.max(Math.abs(.91 - .63 * (y - .088 - .025)), Math.abs(.91 - .63 * (y + .088)));
+  assert(r * 1.088 * taper + sway < 2.5);
+}

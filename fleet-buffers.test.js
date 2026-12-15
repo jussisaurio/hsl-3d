@@ -1,3 +1,4 @@
+import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
 import { sampleTile } from "./surface.js";
 import { carModel } from "./car-model.js";
@@ -112,6 +113,7 @@ globalThis.self = {
         models.update(part.attributes[key].array);
     if (mode === "train" && parts.length === 2) {
       assert.deepEqual(layout, layoutCarriage(expected[0]));
+      checkCarriage(unpackVehicle(parts[0]), parts[0].boxes);
       models.update(JSON.stringify(layout));
     }
     for (const geometry of expected) {

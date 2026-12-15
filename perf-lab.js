@@ -9,7 +9,9 @@ const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const mirrorPair = process.argv.includes("--mirror-pair");
 const cadence = process.argv.includes("--cadence-pair");
 const panPair = cadence || process.argv.includes("--pan-pair");
-const surfacePair = process.argv.includes("--surface-pair");
+const crownPair = process.argv.includes("--crown-pair");
+const trainPair = process.argv.includes("--train-pair");
+const surfacePair = crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -36,7 +38,13 @@ const plugin = {
               window.compare(renderer.getContext(),true);
             }
           }`);
-    if (surfacePair && /\/(world|concourse)\.js$/.test(id)) {
+    if (crownPair && id.endsWith("/vegetation.js"))
+      return src.replace("if (far) continue;", 'if (far && window.cut!=="singleDraws") continue;')
+        .replace("if (!view.intersectsBox(bounds))", 'if (window.cut!=="singleDraws" && !view.intersectsBox(bounds))');
+    if (trainPair && id.endsWith("/carriage-view.js"))
+      return src.replace("used = 0;", 'used = 0; if (window.cut==="singleDraws") return;')
+        .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3*mesh.count; renderer.info.update(total");
+    if (surfacePair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
@@ -227,7 +235,11 @@ try {
         "overlay",
         "city",
       ];
-  const views = Object.entries({
+  const views = Object.entries(trainPair || crownPair ? {
+    window: "ride=train&view=window&light=night",
+    seat: "ride=train&view=seat&light=day",
+    side: "ride=train&view=side&light=day",
+  } : {
     home: "",
     overview: "flyover=day",
     street: "station=day&view=forecourt",
@@ -347,7 +359,7 @@ try {
         return {changed, control, bright, frames, saved};
       });
       console.log(view, "surface", result);
-      if (result.control || result.changed || !result.bright || result.frames < 4 || result.saved < 0 || (view === "street" && result.saved === 0))
+      if (result.control || result.changed || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window") && result.saved === 0))
         throw Error("Surface comparison failed");
       if (process.argv.includes("--short")) {
         await page.close();

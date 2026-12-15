@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
-import { closeModel } from "./vehicle-model.js";
+import { carriageProbe } from "./carriage-probe.js";
 const server = await preview({ preview: { port: 4198 } });
 const browser = await chromium.launch({ channel: "chrome" });
 try {
@@ -18,19 +18,7 @@ try {
     )
       errors.push(m.text().slice(0, 200));
   });
-  await page.addInitScript((count) => {
-    const gl = WebGL2RenderingContext.prototype,
-      draw = gl.drawArraysInstanced;
-    window.draws = 0;
-    window.busiest = 0;
-    gl.drawArraysInstanced = function (...args) {
-      if (args[2] === count && args[3] > 0) {
-        window.draws++;
-        window.busiest = Math.max(window.busiest, args[3]);
-      }
-      return draw.apply(this, args);
-    };
-  }, closeModel("train")[0].attributes.position.count);
+  await page.addInitScript(carriageProbe);
   const paired = process.argv.includes("--paired");
   if (paired) {
     // Deterministic stress fixture only. Shift a copy one platform

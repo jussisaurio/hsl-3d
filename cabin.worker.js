@@ -1,3 +1,4 @@
+import { carriageBounds } from "./carriage-view.js";
 import { meshSphere } from "./mesh-sphere.js";
 import { carModel } from "./car-model.js";
 import { person } from "./pedestrian-model.js";
@@ -49,7 +50,9 @@ self.onmessage = ({ data: modes }) => {
         packed[name] = { array, itemSize };
         transfer.push(array.buffer);
       }
-      return { index, attributes: packed, bounds: meshSphere(packed.position.array, 3) };
+      const boxes = layout && geometry === pair[0] ? carriageBounds(geometry.attributes.position, index) : null;
+      if (boxes) transfer.push(boxes.buffer);
+      return { boxes, index, attributes: packed, bounds: meshSphere(packed.position.array, 3) };
     });
     self.postMessage({ mode, parts, layout, opening }, transfer);
   }

@@ -1,3 +1,4 @@
+import { clipCarriage } from "./carriage-view.js";
 import { cabinWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
@@ -1260,6 +1261,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
       cabins.set(mode, meshes);
       if (--pending === 0) worker.terminate();
       const mesh = batch(mode, true, true);
+      if (parts[0].boxes) clipCarriage(mesh, parts[0].boxes);
       // Link both programs before replacing the opaque fallback. This
       // avoids synchronously waiting on the first frame of a tracking shot.
       // Empty draws also query shader diagnostics. Keep both layers out

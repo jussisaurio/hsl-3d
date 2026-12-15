@@ -271,8 +271,11 @@ function closeGrove(parent, source, x, z) {
   details.frustumCulled = false;
   details.count = 0;
   details.visible = false;
-  const color = new T.Color(),
-    matrix = new T.Matrix4();
+  const selectedColors = new Float32Array(limit * 3);
+  const extent = new Float32Array(limit);
+  const drawn = new Uint32Array(limit);
+  const bounds = new T.Box3(), clip = new T.Matrix4(), view = new T.Frustum();
+  let selectedCount = 0;
   const reach = radius + 23, guard = 40;
   const anchor = new T.Vector3(Infinity, 0, 0);
   const candidates = new Uint32Array(source.count);
@@ -288,7 +291,42 @@ function closeGrove(parent, source, x, z) {
   }
   function nearest(a, b) { return distance2(a) - distance2(b); }
   parent.add(details);
-  return (camera) => {
+  // Keep the membership of the crossfade stable. Cull the actual draw
+  // separately for each camera, including a shop-window reflection.
+  function draw(camera) {
+    if (!selectedCount || !camera.layers.test(details.layers)) return;
+    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let count = 0, changed = false;
+    for (let k = 0; k < selectedCount; k++) {
+      const i = previous[k], p = i * 16;
+      const cx = matrices[p+12] + x + 608;
+      const cy = matrices[p+13];
+      const cz = matrices[p+14] + z + 608;
+      // Beyond the end of the fade every leaf and trunk is discarded.
+      const far = (cx - camera.position.x) ** 2 + (cy - camera.position.y) ** 2 +
+        (cz - camera.position.z) ** 2 > (radius + 1) ** 2;
+      if (far) continue;
+      const r = extent[k];
+      const h = 2 * matrices[p+5] + .1;
+      bounds.min.set(cx-r, cy-h, cz-r);
+      bounds.max.set(cx+r, cy+h, cz+r);
+      if (!view.intersectsBox(bounds)) continue;
+      if (count >= details.count || drawn[count] !== i) {
+        drawn[count] = i;
+        details.instanceMatrix.copyAt(count, source.instanceMatrix, i);
+        details.instanceColor.setXYZ(count, selectedColors[3*k], selectedColors[3*k+1], selectedColors[3*k+2]);
+        changed = true;
+      }
+      count++;
+    }
+    details.count = count;
+    details.visible = count > 0;
+    if (changed) {
+      details.instanceMatrix.needsUpdate = true;
+      details.instanceColor.needsUpdate = true;
+    }
+  }
+  function select(camera) {
     dx = camera.position.x - x - 608;
     dy = camera.position.y;
     dz = camera.position.z - z - 608;
@@ -311,34 +349,36 @@ function closeGrove(parent, source, x, z) {
         near.length = limit;
       }
     }
-    if (details.count === near.length) {
+    if (selectedCount === near.length) {
       let k = 0;
       while (k < near.length && near[k] === previous[k]) k++;
       if (k === near.length) return;
     }
     const colors = source.instanceColor;
-    for (let k = 0; k < details.count; k++) {
+    for (let k = 0; k < selectedCount; k++) {
       const i = previous[k];
       colors.setX(i, colors.getX(i) - 1);
     }
     previous.set(near);
-    details.count = near.length;
-    details.visible = details.count > 0;
+    selectedCount = near.length;
+    details.visible = false;
+    details.count = 0;
     for (let k = 0; k < near.length; k++) {
       const i = near[k];
-      source.getMatrixAt(i, matrix);
-      source.getColorAt(i, color);
-      details.setMatrixAt(k, matrix);
-      details.setColorAt(k, color);
-      colors.setX(i, color.r + 1);
+      // Bound the vertex shader's spread, droop, pine taper and wind.
+      // See branchwork.test.js for the envelope of the actual crown.
+      const genus = Math.floor(colors.getZ(i));
+      const pine = genus === 4 || genus === 12 || genus === 15 || genus === 17 || genus === 18;
+      extent[k] = (pine ? 2.5 : 1.65) * Math.hypot(matrices[i*16], matrices[i*16+2]) + .1;
+      selectedColors[3*k] = colors.getX(i);
+      selectedColors[3*k+1] = colors.getY(i);
+      selectedColors[3*k+2] = colors.getZ(i);
+      colors.setX(i, selectedColors[3*k] + 1);
     }
     colors.needsUpdate = true;
-    if (details.count) {
-      requestBark();
-      details.instanceMatrix.needsUpdate = true;
-      details.instanceColor.needsUpdate = true;
-    }
-  };
+    if (selectedCount) requestBark();
+  }
+  return { select, draw };
 }
 
 const branchRange = 293;
@@ -683,6 +723,7 @@ export function vegetation(
       if (!planted.visible && far.visible && camera === primary) canopyView.update(camera);
     }
     if (planted.visible) {
+      close.draw(camera);
       branches(camera.position);
       roots.visible = distance < 245;
     }
@@ -690,6 +731,6 @@ export function vegetation(
   return (camera)=>{
     primary = camera;
     mirrored.visible=camera.position.distanceToSquared(lod.position)<2150*2150;
-    close(camera);
+    close.select(camera);
   };
 }
