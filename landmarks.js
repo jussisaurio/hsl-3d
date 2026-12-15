@@ -27,17 +27,20 @@ grain.needsUpdate = true;
 const material = new T.ShaderMaterial({
   uniforms: {
     daylight,
+    landmarkFinishes: { value: null },
     ...sunUniforms,
     aerial: orthoSlot(),
     grain: { value: grain },
     hands: { value: new T.Vector4() },
   },
   vertexShader: `
-    attribute vec4 finish;
+    uniform highp sampler2D landmarkFinishes;
+    attribute float finishId;
     varying vec4 surface;
     varying vec3 n, p;
     varying vec2 dial;
     void main() {
+      vec4 finish=texelFetch(landmarkFinishes,ivec2(int(finishId),0),0);
       p = (modelMatrix * vec4(position,1.)).xyz;
       n = mat3(modelMatrix) * normal;
       // Distant steps share an exact ramp with the shadow pass. Unfold
@@ -255,6 +258,11 @@ export async function landmarks(scene, generate) {
   const meshes = (await generate?.(grid)) ??
     (await import("./landmark-meshes.js")).landmarkMeshes(grid);
   await uploadSlot(32);
+  // The uniform-array variant changed clock tower shading on Apple GPUs.
+  const data = meshes[0].palette;
+  const finishes = new T.DataTexture(data, data.length / 4, 1, T.RGBAFormat, T.FloatType);
+  finishes.needsUpdate = true;
+  material.uniforms.landmarkFinishes.value = finishes;
   for (const part of meshes) {
     const geometry = new T.BufferGeometry();
     for (const [name, { array, itemSize }] of Object.entries(part.attributes))

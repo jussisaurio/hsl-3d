@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { sampleTile } from "./surface.js";
 import { carModel } from "./car-model.js";
 import {person} from "./pedestrian-model.js";
 import assert from "node:assert/strict";
@@ -27,9 +29,34 @@ const verify = (expected, actual) => {
 };
 
 // Exercise the real worker message and transfer contracts in Node.
+let landmarksChecked = false;
 globalThis.self = {
   postMessage(message, transfer) {
-    const { mode, parts, layout, opening } = structuredClone(message, { transfer });
+    const result = structuredClone(message, { transfer });
+    if (Array.isArray(result)) {
+      const hash = createHash("sha256");
+      const palette = result[0].palette;
+      let bytes = palette.byteLength;
+      for (const mesh of result) {
+        assert.equal(mesh.palette, palette);
+        const ids = mesh.attributes.finishId.array;
+        assert(ids instanceof Uint8Array);
+        bytes += ids.byteLength;
+        const expanded = new Float32Array(ids.length * 4);
+        ids.forEach((id, i) => {
+          assert(id * 4 < palette.length);
+          expanded.set(palette.subarray(id * 4, id * 4 + 4), i * 4);
+        });
+        hash.update(expanded);
+      }
+      // Original uncompressed landmark colours and selectors in vertex order.
+      assert.equal(hash.digest("hex"), "da25f81725a128265f2c6a9c58fa6100a3a6f3780e7fc6534f5aa6aa3545e058");
+      assert(bytes <= 81000);
+      landmarksChecked = true;
+      console.log("Landmark finish bytes", bytes);
+      return;
+    }
+    const { mode, parts, layout, opening } = result;
     if (mode === "cars") {
       assert.equal(parts.length, 2);
       parts.forEach((part, i) => verify(carModel(i === 0), unpackVehicle(part)));
@@ -74,6 +101,8 @@ if (process.argv.includes("--pages")) {
 self.onmessage({ data: "opening" });
 self.onmessage({ data: "shells" });
 self.onmessage({ data: ["bus", "tram", "train"] });
+self.onmessage({ data: { landmarks: sampleTile(0, 0, () => 4) } });
+assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;
 for (const mode of ["bus", "tram", "train", "ferry"]) {
   const far = model(mode, false);

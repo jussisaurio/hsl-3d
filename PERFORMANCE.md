@@ -488,3 +488,9 @@ Run `node pacing.test.js` for cold, warm, recovery, overload and high refresh si
 | 4 Mbps after | 480 | 292/295 | 67.5 ms |
 
 The new controller avoided both resolution changes and kept nearly twice as many pixels at the end of the drag. This preserves detail at a higher shading cost. The observed touch improvement also occurred intermittently on the old build, so the comparison does not establish a latency fix.
+
+## Central Station tower and cathedral material storage
+
+The four landmark meshes share 30 distinct colours and surface selectors across 79,612 vertices. A byte per vertex plus a single 64-entry Float32 texture reduces the worker's finish payload from 1,273,792 to 80,636 bytes (93.7%). The same arrays back the scene on desktop and compact renderers. This counts typed arrays only. The driver may pad uploads and texture storage. Frame time and device memory savings remain unmeasured.
+
+Run `node fleet-buffers.test.js --pages` after the Pages build. It transfers the actual worker buffers, checks that the palette is shared and hashes the expanded Float32 data against the original vertex stream. The cap is 81,000 bytes. `node color-check.js --landmarks` hides the meshes to prove visibility, then compares the packed and expanded shaders in a frozen clock-tower view. In local Chrome both day and night matched across all 778,800 channels per view. A discarded dynamically indexed uniform array changed 471 channels in the first daytime comparison, despite identical expanded data. A nearest-filtered Float32 texture with integer texel addresses passed the same test.

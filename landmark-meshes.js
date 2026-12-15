@@ -1,3 +1,4 @@
+import { surfacePalette } from "./surface-palette.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { localHeight } from "./surface.js";
@@ -24,15 +25,13 @@ const patinaDial = [0x52877d, 10],
 export function landmarkMeshes(grid) {
   const heightAt = (x, z) => localHeight(grid, x, z);
   const output = [];
+  const { palette, lookup } = surfacePalette();
   const parts = [];
   function add(g, x, y, z, [hex, kind = 0], angle = 0) {
     const color = new T.Color(hex).convertLinearToSRGB();
-    const data = new Float32Array(g.attributes.position.count * 4);
-    for (let i = 0; i < data.length; i += 4) {
-      color.toArray(data, i);
-      data[i + 3] = kind;
-    }
-    g.setAttribute("finish", new T.BufferAttribute(data, 4));
+    const ids = new Uint8Array(g.attributes.position.count);
+    ids.fill(lookup(color.r, color.g, color.b, kind));
+    g.setAttribute("finishId", new T.BufferAttribute(ids, 1));
     g.rotateY(angle);
     g.translate(x, y, z);
     parts.push(g);
@@ -51,6 +50,7 @@ export function landmarkMeshes(grid) {
       detail,
       index: g.index.array,
       attributes,
+      palette,
       clock: false,
       center: g.boundingSphere.center.toArray(),
       radius: g.boundingSphere.radius,

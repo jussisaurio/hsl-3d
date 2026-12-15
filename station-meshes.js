@@ -1,3 +1,4 @@
+import { surfacePalette } from "./surface-palette.js";
 import { surveyBounds } from "./survey-view.js";
 import { indexVehicle } from "./fleet-buffers.js";
 import { entryGeometry, portals } from "./entry-geometry.js";
@@ -185,21 +186,8 @@ export function stationMeshes(tracks, grid, transfer) {
 // strip has varying pigments within a part, so weld that stream first.
 function packSurfaces(parts, count) {
   const ids = new Uint8Array(count);
-  const palette = new Float32Array(64 * 4);
-  let used = 0, offset = 0;
-  function lookup(r, g, b, kind = 0) {
-    r = Math.fround(r);
-    g = Math.fround(g);
-    b = Math.fround(b);
-    kind = Math.fround(kind);
-    for (let k = 0; k < used; k += 4)
-      if (palette[k] === r && palette[k + 1] === g &&
-          palette[k + 2] === b && palette[k + 3] === kind) return k / 4;
-    if (used === palette.length) throw Error("Station palette full");
-    palette.set([r, g, b, kind], used);
-    used += 4;
-    return used / 4 - 1;
-  }
+  const { palette, lookup } = surfacePalette();
+  let offset = 0;
   for (const part of parts) {
     const tint = part.userData.tint;
     if (tint) {

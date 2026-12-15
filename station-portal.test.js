@@ -98,8 +98,9 @@ const tower = scene.children.find(
   (m) => Math.abs(m.position.x - 190.34) < 0.01,
 );
 tower.updateMatrixWorld();
-const finish = tower.geometry.attributes.finish;
-for (const name of ["position", "uv", "normal", "finish"])
+const ids = tower.geometry.attributes.finishId;
+const finishes = tower.material.uniforms.landmarkFinishes.value.image.data;
+for (const name of ["position", "uv", "normal", "finishId"])
   assert.ok(tower.geometry.attributes[name].array.every(Number.isFinite));
 for (let i = 0; i < 32; i++) {
   const a = (i * Math.PI) / 16 + 0.003;
@@ -113,7 +114,7 @@ for (let i = 0; i < 32; i++) {
       tower,
     )[0];
   };
-  if (i % 8 === 0) assert.equal(finish.getW(cast(39.1).face.a), 10);
+  if (i % 8 === 0) assert.equal(finishes[ids.getX(cast(39.1).face.a) * 4 + 3], 10);
   for (let y = 44.4; y < 52; y += 0.17)
     assert.ok(cast(y), `uncovered lantern at ${a},${y}`);
 }

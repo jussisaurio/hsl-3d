@@ -8,7 +8,7 @@ import { indexVehicle } from "./fleet-buffers.js";
 self.onmessage = ({ data: modes }) => {
   if (modes.landmarks) {
     const meshes = landmarkMeshes(modes.landmarks);
-    const transfers = [];
+    const transfers = [meshes[0].palette.buffer];
     for (const mesh of meshes) {
       transfers.push(mesh.index.buffer);
       for (const attr of Object.values(mesh.attributes))
