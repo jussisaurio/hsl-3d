@@ -47,15 +47,23 @@ try {
     }
     await page.goto(server.resolvedUrls.local[0] + "sample.html");
     const pending = new Set();
-    page.on("request", r => pending.add(r.url()));
-    page.on("requestfinished", r => pending.delete(r.url()));
-    page.on("requestfailed", r => pending.delete(r.url()));
+    page.on("request", (r) => pending.add(r.url()));
+    page.on("requestfinished", (r) => pending.delete(r.url()));
+    page.on("requestfailed", (r) => pending.delete(r.url()));
     let timer;
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(
-        "Canvas initialization timed out. Pending requests " + JSON.stringify([...pending]) +
-        " Browser errors " + JSON.stringify(errors),
-      )), 30000);
+      timer = setTimeout(
+        () =>
+          reject(
+            new Error(
+              "Canvas initialization timed out. Pending requests " +
+                JSON.stringify([...pending]) +
+                " Browser errors " +
+                JSON.stringify(errors),
+            ),
+          ),
+        30000,
+      );
     });
     const firstDraw = page.evaluate(async (compact) => {
       Object.defineProperty(navigator, "hardwareConcurrency", {
@@ -105,7 +113,9 @@ try {
         error: gl.getError(),
       };
     }, compact);
-    const result = await Promise.race([firstDraw, timeout]).finally(() => clearTimeout(timer));
+    const result = await Promise.race([firstDraw, timeout]).finally(() =>
+      clearTimeout(timer),
+    );
     console.log(compact ? "compact" : "desktop", result);
     assert.deepEqual(errors, []);
     assert.equal(result.error, 0);
@@ -176,6 +186,48 @@ try {
           )
             throw Error("Atlas upload mismatch");
     });
+    await page.evaluate(async () => {
+      const { createStopTexture } = await import("/stops.js");
+      const { renderer } = await import("/renderer.js");
+      const signs = createStopTexture(renderer.domElement);
+      const gl = renderer.getContext();
+      function update(i, color) {
+        signs.image.data.fill(color, i * 65536, (i + 1) * 65536);
+        signs.addLayerUpdate(i);
+        signs.needsUpdate = true;
+      }
+      function check() {
+        renderer.initTexture(signs);
+        const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+        const fb = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+        const pixel = new Uint8Array(4);
+        for (const i of [1, 35, 63]) {
+          gl.framebufferTextureLayer(
+            gl.FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0,
+            renderer.properties.get(signs).__webglTexture,
+            0,
+            i,
+          );
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          if (pixel[0] !== signs.image.data[i * 65536])
+            throw Error("Stop layer mismatch " + i);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+        gl.deleteFramebuffer(fb);
+        if (gl.getError() !== gl.NO_ERROR)
+          throw Error("Stop texture upload failed");
+      }
+      update(1, 63);
+      update(35, 91);
+      update(63, 143);
+      check();
+      window.restoreSigns = () => {
+        update(35, 210);
+        check();
+      };
+    });
     await page.context().setOffline(true);
     await page.evaluate(async () => {
       const canvas = document.getElementById("city");
@@ -210,6 +262,7 @@ try {
     });
     await ready();
     const length = await page.evaluate(() => {
+      window.restoreSigns();
       const pixels = window.uploadAndRead();
       if (
         window.testAtlas.image.data !== null ||

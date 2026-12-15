@@ -110,3 +110,55 @@ console.log(
   stops.length,
   "unique stop references and near-field batches",
 );
+
+// Compare compact worker output with the original RGBA bytes, including
+// the station names, route numbers and both destination panel backgrounds.
+const { paintLabel, packLabel, restoreLabel } = await import("./stop-label.js");
+const context = createCanvas(128, 128).getContext("2d", { alpha: false });
+const colors = new Map(),
+  scratch = new Uint32Array(16387);
+const central = stops.filter(([x, z]) => x * x + z * z <= 2700 ** 2);
+const layers = central.map((row) =>
+  packLabel(paintLabel(context, row), colors, scratch),
+);
+const palette = Uint32Array.from(colors.keys());
+const words = new Uint32Array(3 * 16384).fill(0x12345678);
+for (const [i, row] of central.entries()) {
+  restoreLabel(words, 16384, layers[i], palette);
+  const bytes = new Uint8ClampedArray(words.buffer, 65536, 65536);
+  assert.deepEqual(bytes, paintLabel(context, row));
+  assert.equal(words[16383], 0x12345678);
+  assert.equal(words[32768], 0x12345678);
+}
+const bytes =
+  palette.byteLength + layers.reduce((sum, l) => sum + l.byteLength, 0);
+assert(bytes < central.length * 16384);
+console.log("Lossless stop signs", central.length, "bytes", bytes);
+const signs = group.children[3];
+const texture = signs.material.uniforms.labels.value;
+assert(texture.isDataArrayTexture && texture.generateMipmaps && !texture.flipY);
+assert.equal(texture.image.data.byteLength, 64 * 65536);
+texture.clearLayerUpdates();
+updateStops(126, 439, 120);
+const count = texture.layerUpdates.size;
+assert(count > 0 && count < 64);
+const start = signs.geometry.attributes.kind.getY(0) * 65536;
+const nearest = stops.reduce((a, b) =>
+  Math.hypot(a[0] - 126, a[1] - 439) < Math.hypot(b[0] - 126, b[1] - 439)
+    ? a
+    : b,
+);
+assert.deepEqual(
+  texture.image.data.subarray(start, start + 65536),
+  new Uint8Array(paintLabel(context, nearest)),
+);
+texture.clearLayerUpdates();
+updateStops(127, 441, 120);
+assert.equal(texture.layerUpdates.size, 0);
+updateStops(206, 439, 120);
+assert(texture.layerUpdates.size > 0 && texture.layerUpdates.size < count);
+console.log(
+  "Stop layers at arrival and after 80 m",
+  count,
+  texture.layerUpdates.size,
+);

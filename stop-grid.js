@@ -90,10 +90,10 @@ export function stopGrid(load, changed) {
       for (let i = w; i <= e; i++)
         for (let j = n; j <= s; j++) request(path(i, j));
     },
-    nearby(x, z) {
+    nearby(x, z, radius = 540) {
       const result = [];
-      for (let i = column(x - 540); i <= column(x + 540); i++)
-        for (let j = row(z - 540); j <= row(z + 540); j++) {
+      for (let i = column(x - radius); i <= column(x + radius); i++)
+        for (let j = row(z - radius); j <= row(z + radius); j++) {
           const stops = pages.get(path(i, j));
           if (stops) result.push(...stops);
         }

@@ -1,11 +1,12 @@
-import { textureReadback } from "./device.js";
+import { paintLabel, restoreLabel } from "./stop-label.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import files from "./asset-index.js";
 import { stopGrid } from "./stop-grid.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail } from "./visibility.js";
 import {primeHiddenMesh} from "./prime-mesh.js";
-import {zooming} from "./uploads.js";
+import { navigating, zooming } from "./uploads.js";
+import { compactDevice } from "./device.js";
 import {streetPhoto} from "./street-photo.js";
 import { boardUniforms, updateGuides } from "./boards.js";
 import { placeShelters } from "./shelter-life.js";
@@ -30,7 +31,7 @@ let grid, loaded = 0, index = [],
   previousX = Infinity,
   previousZ = Infinity,
   group,
-  atlas,
+  atlas, words,
   ctx;
 let metal, poles, glazing, signs, contacts;
 const palette = new Map();
@@ -71,7 +72,8 @@ function batch(geometry, count, transparent = false) {
     }`,
     fragmentShader: `
     uniform bool daylight;
-    uniform sampler2D labels,board,guideSheet;
+    uniform sampler2D board,guideSheet;
+    uniform highp sampler2DArray labels;
     uniform vec4 guideSlots;
     uniform bool printed;
     varying vec3 world,n,tint;
@@ -94,17 +96,16 @@ function batch(geometry, count, transparent = false) {
       if(surface.x==1.)base=tint*(daylight?.93:1.55);
       if(surface.x==2.||surface.x==3.){
         vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
-        vec2 cell=vec2(mod(surface.y,8.),7.-floor(surface.y/8.));
         vec2 custom=surface.x==2.?vec2(.02,.53)+uv*vec2(.96,.45):vec2(.02,.06)+uv*vec2(.96,.39);
-        base=texture2D(labels,(cell+custom)/8.).rgb;
+        base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
         if(surface.x==3.)base=vec3(.065,.067,.067)+base*vec3(1.43,.816,.09);
         else if(!daylight)base*=.84;
       }
       if(surface.x==7.||surface.x==8.){
         vec2 uv=gl_FrontFacing?st:vec2(1.-st.x,st.y);
-        vec2 cell=vec2(mod(surface.y,8.),7.-floor(surface.y/8.));
         bool strip=surface.x==8.;
-        base=texture2D(labels,(cell+vec2(.02,.53)+vec2(uv.x,strip?uv.y:clamp(uv.y*3.-2.,0.,1.))*vec2(.96,.45))/8.).rgb;
+        vec2 custom=vec2(.02,.53)+vec2(uv.x,strip?uv.y:clamp(uv.y*3.-2.,0.,1.))*vec2(.96,.45);
+        base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
         if(!strip&&uv.y<.666){
           float row=abs(fract(uv.y*22.)-.5);
           base=mix(vec3(.864,.903,.924),vec3(.397,.483,.598),step(.39,row)*step(.09,uv.x)*step(uv.x,.9));
@@ -185,14 +186,28 @@ function batch(geometry, count, transparent = false) {
   return mesh;
 }
 
+export function createStopTexture(canvas) {
+  const texture = new T.DataArrayTexture(new Uint8Array(maximum * 128 * 128 * 4), 128, 128, maximum);
+  texture.generateMipmaps = true;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.magFilter = T.LinearFilter;
+  texture.anisotropy = 4;
+  // A partial upload after context loss would leave unchanged layers empty.
+  canvas?.addEventListener("webglcontextrestored", () => {
+    for (let i = 0; i < maximum; i++) texture.addLayerUpdate(i);
+    texture.needsUpdate = true;
+  });
+  return texture;
+}
+
 export function installStops(scene) {
   group = new T.Group();
   scene.add(group);
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1024;
-  ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: textureReadback });
-  atlas = new T.CanvasTexture(canvas);
-  atlas.anisotropy = 4;
+  canvas.width = canvas.height = 128;
+  ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+  atlas = createStopTexture(document.getElementById?.("city"));
+  words = new Uint32Array(atlas.image.data.buffer);
   metal = batch(new T.BoxGeometry(), maximum * 90);
   poles = batch(new T.CylinderGeometry(0.5, 0.5, 1, 10), maximum * 8);
   glazing = batch(new T.PlaneGeometry(), maximum * 3, true);
@@ -229,32 +244,78 @@ export function installStops(scene) {
     .catch((e) => console.warn("Stop detail unavailable", e));
 }
 
-function label(i, [, , , flags, code, name, routes]) {
-  const x = (i % 8) * 128,
-    y = (i >> 3) * 128;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = "#faf9ed";
-  ctx.fillRect(0, 0, 128, 64);
-  ctx.fillStyle = flags & 1 ? "#007d59" : "#007ac4";
-  ctx.fillRect(0, 0, 128, 21);
-  ctx.fillStyle = "white";
-  ctx.font = "bold 14px Arial";
-  ctx.fillText("HSL", 6, 16);
-  ctx.fillText(code, 73, 16, 50);
-  ctx.fillStyle = "#132b39";
-  ctx.font = "bold 13px Arial";
-  ctx.fillText(name, 5, 36, 117);
-  ctx.font = "bold 18px Arial";
-  ctx.fillText(routes, 5, 56, 117);
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 64, 128, 64);
-  ctx.fillStyle = "#fff";
-  ctx.font = "bold 17px monospace";
-  ctx.fillText(name, 6, 89, 116);
-  ctx.font = "bold 22px monospace";
-  ctx.fillText(routes, 6, 115, 116);
-  ctx.restore();
+// Keep the GPU working set at 64 signs. Prepare the next neighbourhood
+// from already loaded records without initiating speculative map fetches.
+const prepared = new Map();
+let busy = false, unavailable = false, warmed = false;
+let warmX = Infinity, warmZ = Infinity, warmCount = -1;
+function prepareLabels(x, z, dist, warm) {
+  const count = grid ? loaded : index.length;
+  if (!count || busy || unavailable || dist > 1600 ||
+      !globalThis.OffscreenCanvas || !globalThis.Worker ||
+      !globalThis.requestIdleCallback) return;
+  if (warmCount === count && (x-warmX)**2+(z-warmZ)**2 < 700**2) return;
+  // Do not race the mobile opening meshes. primeStops runs on idle.
+  const compact = compactDevice();
+  warmed ||= warm || dist < 540;
+  if ((compact && !warmed) || navigating()) return;
+  busy = true;
+  requestIdleCallback(() => {
+    busy = false;
+    if (document.hidden || navigating()) return;
+    warmX = x;
+    warmZ = z;
+    warmCount = count;
+    // The central overview is the departure point for random rides.
+    // The ride selector prefers vehicles within 2150 m of the origin.
+    const central = !compact && x*x+z*z < 900**2;
+    const reach = central ? 2700 : 1400;
+    const a = central ? 0 : x, b = central ? 0 : z;
+    const range = r => (r[0]-a)**2+(r[1]-b)**2;
+    const rows = grid ? grid.nearby(a,b,reach) : index;
+    const limit = compact ? 128 : 448;
+    const next = rows.filter(r => range(r) <= reach**2)
+      .sort((l,r) => range(l)-range(r)).slice(0,limit);
+    const batch = next.filter(r => !prepared.has(r[4]));
+    if (!batch.length) return;
+    let worker;
+    function done() {
+      worker?.terminate();
+      busy = false;
+    }
+    function failed() {
+      unavailable = true;
+      done();
+    }
+    try {
+      busy = true;
+      worker = new Worker(new URL("./stop-label.worker.js", import.meta.url), {type:"module"});
+      worker.onmessage = ({data}) => {
+        // Refresh recency for retained signs before admitting newcomers.
+        for (const row of next) {
+          const code = row[4], stored = prepared.get(code);
+          if (!stored) continue;
+          prepared.delete(code);
+          prepared.set(code, stored);
+        }
+        for (const [code,layer] of data.layers) {
+          if (prepared.size >= limit) prepared.delete(prepared.keys().next().value);
+          prepared.set(code,{layer,palette:data.palette});
+        }
+        done();
+      };
+      worker.onerror = worker.onmessageerror = failed;
+      worker.postMessage(batch);
+    } catch { failed(); }
+  });
+}
+
+function label(i,row) {
+  const cached = prepared.get(row[4]);
+  const start = i*128*128;
+  if (cached) restoreLabel(words,start,cached.layer,cached.palette);
+  else atlas.image.data.set(paintLabel(ctx,row), start*4);
+  atlas.addLayerUpdate(i);
 }
 
 function furniture(row, slot) {
@@ -403,6 +464,7 @@ export function primeStops(renderer, scene, camera, x, z, dist) {
 export function updateStops(x, z, dist, warm=false) {
   if (!group) return;
   grid?.prepare(x, z);
+  prepareLabels(x,z,dist,warm);
   updateIslands(x, z, dist);
   const visible = withinDetail(dist, 540, group.visible, 55);
   if (group.visible !== visible) invalidateSun();

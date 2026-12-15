@@ -34,6 +34,11 @@ if (instrumented) {
         transform(src, id) {
           if (optics) return opticsLab(src, id);
           if (stages) return gpuStages(src, id);
+          if (id.endsWith("/stops.js"))
+            return src.replace("const cached = prepared.get(row[4]);", `$&
+              const stats = window.labelStats ??= [];
+              const entry = stats[window.starts?.length ?? 0] ??= [0,0];
+              entry[cached ? 0 : 1]++;`);
           if (id.endsWith("/carriage-view.js"))
             return src.replace("    g.setDrawRange(used ?", `
               if (window.starts?.length) {
@@ -587,6 +592,7 @@ try {
         JSON.stringify(await page.evaluate(() => window.firstDraws)),
       );
     }
+    if (passes) console.log("Stop layers [prepared, fallback]", JSON.stringify(await page.evaluate(() => window.labelStats)));
     if (inspect) {
       console.log(
         "uploads",

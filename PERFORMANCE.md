@@ -1401,3 +1401,20 @@ Six independent traced repeats on this build recorded longest bus
 intervals of 20.7, 20.4, 20.0, 20.4, 20.1 and 21.8 ms with no late frames.
 The final three also captured Chrome's qualified RunTask event names.
 The original cause remains unresolved.
+
+### Stop signs during ride changes
+
+Run `node ride-profile.js --bus --passes --inspect` to separate worker hits
+from synchronous painting. In three night runs each, median first-frame CPU
+time fell from 13.8 to 11.9 ms on Bus 611 and from 8.0 to 5.5 ms on Tram H.
+All three runs used prepared labels for all 33 and 30 changed signs respectively.
+Base-level uploads fell from 4 MiB per switch to 2.06 and 1.88 MiB.
+Mipmaps still regenerate for the whole array. These runs do not establish
+the cause of the earlier 113.8 ms submission interval.
+
+Idle work uses loaded stop records only and retains at most 448 compressed
+labels on desktop or 128 on compact devices. Cache misses paint immediately.
+`node stops.test.js` checks lossless restoration of 429 central labels
+(5,148,276 bytes packed vs 28,114,944 raw on the test machine), stable
+layers at rest and reuse after movement. `node canvas-check.js` checks GPU
+readback after offline context restoration with one changed layer.
