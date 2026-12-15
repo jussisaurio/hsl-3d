@@ -8,7 +8,8 @@ import { join } from "node:path";
 const outDir = await mkdtemp(join(tmpdir(), "hsl-lab-"));
 const mirrorPair = process.argv.includes("--mirror-pair");
 const panPair = process.argv.includes("--pan-pair");
-const batchPair = process.argv.includes("--batch-pair");
+const surfacePair = process.argv.includes("--surface-pair");
+const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
 if ((passes || canvasPair) && process.argv.includes("--compact"))
@@ -30,10 +31,19 @@ const plugin = {
               window.compare(renderer.getContext(),true);
             }
           }`);
+    if (surfacePair && /\/(world|concourse)\.js$/.test(id)) {
+      const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
+      if (instrumented === src) throw Error("No surface batches in " + id);
+      return instrumented;
+    }
     if (id.endsWith("/survey-view.js"))
-      return src.replace("multi = batch &&", 'multi = window.cut !== "singleDraws" && batch &&').replace("if (multi) {", 'if (multi) { if (window.cut === "walls") return;')
+      return src.replace("multi = batch &&", surfacePair
+        ? 'multi = (window.cut !== "singleDraws" || batch !== "surface") && batch &&'
+        : 'multi = window.cut !== "singleDraws" && batch &&').replace("if (multi) {", 'if (multi) { if (window.cut === "walls") return;')
         .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3; renderer.info.update(total");
     // Keep sky, wind and flags at the same instant across readbacks.
+    if (surfacePair && id.endsWith("/look.js"))
+      return src.replace("waveTime.value = performance.now()", "if (!window.surfaceCheck) waveTime.value = performance.now()");
     if (mirrorPair && id.endsWith("/look.js"))
       return src.replace("waveTime.value = performance.now()", "if (!(window.pairs?.length < 8)) waveTime.value = performance.now()");
     if (mirrorPair && id.endsWith("/glazing.js")) {
@@ -74,6 +84,19 @@ const plugin = {
       return src.replace("camera === primary", 'camera === primary && window.cut !== "whole"');
     if ((passes || canvasPair) && id.endsWith("/main.js"))
       src = src.replace("if (next !== quality && !navigating())", "if (false)");
+    if (surfacePair && id.endsWith("/main.js")) {
+      const hook = "    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0);";
+      if (!src.includes(hook)) throw Error("Missing surface comparison hook");
+      src=src.replace(hook, `
+        if (window.surfaceCheck) {
+          window.surfaceCheck(renderer, () => {
+            counts.tri=window.batchTriangles=0;
+            renderCity(renderer,scene,camera,quality);
+            return counts.tri+window.batchTriangles;
+          });
+        } else { ${hook} }
+      `);
+    }
     if (id.endsWith("/main.js"))
       return src
         .replace(
@@ -249,7 +272,7 @@ try {
       throw Error("Unexpected lighting for " + light);
     if (view === "overview") await page.click("#home");
     await page.waitForFunction(() => window.lab && window.lab().n > 300);
-    if ((passes || canvasPair || mirrorPair) && view === "street")
+    if ((passes || canvasPair || mirrorPair || surfacePair) && view === "street")
       await page.waitForFunction(() => performance.getEntriesByName("hsl-station")[0]?.detail === 8);
     if (canvasPair) {
       const actual = await page.evaluate(() => document.getElementById("city").getContext("webgl2").getContextAttributes().antialias);
@@ -287,6 +310,44 @@ try {
       });
       console.log(view, "draws", draws.length);
       for (const row of draws.slice(0,20)) console.log(...row);
+    }
+    if (surfacePair) {
+      const result = await page.evaluate(async () => {
+        let changed = 0, control = 0, bright = 0, frames = 0, saved = 0;
+        const buffers = [];
+        window.surfaceCheck = (renderer, draw) => {
+          const gl = renderer.getContext();
+          const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+          const render = (key, i) => {
+            window.cut = key;
+            const count = draw();
+            const out = buffers[i] ??= new Uint8Array(w*h*4);
+            gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+            if (gl.getError() !== gl.NO_ERROR) throw Error("Surface readback failed");
+            return count;
+          };
+          render("singleDraws", 0);
+          const before = render("singleDraws", 1);
+          const after = render("full", 2);
+          saved += before - after;
+          for (let i=0; i<buffers[0].length; i++) {
+            if (buffers[0][i] !== buffers[1][i]) control++;
+            if (buffers[1][i] !== buffers[2][i]) changed++;
+            if (i%4 !== 3 && buffers[0][i] > 60) bright++;
+          }
+          frames++;
+        };
+        for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
+        window.surfaceCheck = null;
+        return {changed, control, bright, frames, saved};
+      });
+      console.log(view, "surface", result);
+      if (result.control || result.changed || !result.bright || result.frames < 4 || result.saved < 0 || (view === "street" && result.saved === 0))
+        throw Error("Surface comparison failed");
+      if (process.argv.includes("--short")) {
+        await page.close();
+        continue;
+      }
     }
     if (panPair) await page.evaluate(async () => {
       window.panStep = (x,y) => {

@@ -363,7 +363,7 @@ ${sunlightGLSL}
     if (index === 2) entry.entrance = mesh;
     if (!translucent) {
       mesh.layers.enable(1);
-      clipSurvey(mesh, section.boxes, index === 2 ? updateEntrance : updateClock);
+      clipSurvey(mesh, section.boxes, index === 2 ? updateEntrance : updateClock, true);
     }
     entry.group.add(mesh);
     return mesh;

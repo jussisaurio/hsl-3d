@@ -477,7 +477,7 @@ function asphalt(entry, vertices, index, bounds, boxes) {
   mesh.renderOrder = 1;
   mesh.position.copy(entry.ground.position);
   entry.group.add(mesh);
-  clipSurvey(mesh, boxes);
+  clipSurvey(mesh, boxes, undefined, true);
   entry.street = mesh;
 }
 

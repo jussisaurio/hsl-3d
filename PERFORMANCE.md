@@ -744,3 +744,9 @@ The local Node benchmark alternates the order over 16 timed iterations after two
 Run `npm run build` then `node trackpad-profile.js --stress --deep --monitor --trace diagnostic`. Add `--slow` for the throttled preset. Tracing is diagnostic only and cannot run with `--gate`. It can perturb timings.
 
 For each gap over 25 ms within a gesture and the worst callback delay in each gesture, the trace lists overlapping main-thread and GPU events longer than 0.5 ms. Each tuple contains the event name, start relative to the preceding animation timestamp in ms, and duration inside the window in ms. Nested events overlap, so their times cannot be summed. The window includes the delay before the preceding callback because Chrome can deliver a late callback with its original timestamp, then skip the following ticks. In a separate validation with a 65 ms timer stall the report identified TimerFire in both the delayed callback and the subsequent 50 ms gap.
+
+## Road and station batches
+
+Run `VIEWS=overview,street,cab node perf-lab.js --surface-pair` on desktop Chrome. Add `--short` to skip timings. This isolates road and opaque station section batching while leaving the municipal batches enabled. Each of five frames compares two reference readbacks and the optimized output with sky and wind time frozen. The check rejects a changing control, any differing channel, more geometry, or missing savings at the forecourt. The fallback stays available without WEBGL_multi_draw.
+
+The overview matched with no change in submitted triangles. The street and cab checks skipped 128,960 and 252,576 triangles over five main views respectively, with zero differing bytes. Across all passes the median station call count dropped from 242 to 228 and the cab from 151 to 138. GPU medians of 5.24 versus 5.16 ms and 7.15 versus 7.16 ms give little evidence of a frame-time change. Finer terrain batching exceeded the terrain draw-call budget, so it remains disabled.
