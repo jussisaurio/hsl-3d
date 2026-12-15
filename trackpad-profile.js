@@ -16,14 +16,14 @@ const flags = process.argv.slice(2),
   slow = flags.includes("--slow"),
   profile = flags.includes("--profile");
 const stageTiming = flags.includes("--gpu-stages");
-const costs = ["--survey-light-cost", "--survey-cost", "--world-cost", "--tree-cost", "--optics", "--raster-cost"].filter(k => flags.includes(k));
+const costs = ["--survey-depth-cost", "--survey-light-cost", "--survey-cost", "--world-cost", "--tree-cost", "--optics", "--raster-cost"].filter(k => flags.includes(k));
 assert(costs.length + Number(stageTiming) <= 1, "Choose one GPU experiment");
 const handoff = flags.includes("--handoff");
 if (handoff)
   assert(slow && flags.includes("--stress") && costs.length, "Handoff requires --stress --slow and a scene cost experiment");
 let outDir;
 if (stageTiming || costs.length) {
-  const sceneCost = costs.includes("--survey-light-cost") || costs.includes("--survey-cost") || costs.includes("--world-cost") || costs.includes("--tree-cost");
+  const sceneCost = costs.includes("--survey-depth-cost") || costs.includes("--survey-light-cost") || costs.includes("--survey-cost") || costs.includes("--world-cost") || costs.includes("--tree-cost");
   assert(flags.includes("--monitor") && (!slow || sceneCost) && !profile && !flags.includes("--gate") &&
     !flags.includes("--temporal"), "Use --monitor outside release checks. Only survey, world and tree experiments support --slow");
   outDir = await mkdtemp(join(tmpdir(), "hsl-gestures-"));

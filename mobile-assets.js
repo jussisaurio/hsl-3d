@@ -35,13 +35,13 @@ export function centreTerrain(bytes) {
   return [encode(core), encode(surround)];
 }
 
-export async function compactPhoto(bytes) {
+export async function compactPhoto(bytes, size = 512, quality = 85) {
   const image = await loadImage(bytes);
-  const canvas = createCanvas(512, 512);
+  const canvas = createCanvas(size, size);
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(image, 0, 0, 512, 512);
-  return canvas.encode("webp", 85);
+  ctx.drawImage(image, 0, 0, size, size);
+  return canvas.encode("webp", quality);
 }
 
 // A short-lived geometric LOD for downtown. Keep only positions, encoded

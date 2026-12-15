@@ -11,7 +11,7 @@ import { join } from "node:path";
 // Time the individual passes on a hard camera cut without shipping instrumentation.
 const passes = process.argv.includes("--passes");
 const stages = process.argv.includes("--gpu-stages");
-const costModes = ["--optics", "--scene-cost", "--world-cost", "--tree-cost", "--grove-pair", "--near-grove-pair", "--branch-pair"].filter(k => process.argv.includes(k));
+const costModes = ["--survey-depth-cost", "--optics", "--scene-cost", "--world-cost", "--tree-cost", "--grove-pair", "--near-grove-pair", "--branch-pair"].filter(k => process.argv.includes(k));
 assert(costModes.length <= 1, "Choose one ride cost experiment");
 const optics = costModes.length === 1;
 assert(!optics || !(passes || stages || ["--trace","--inspect","--targets"].some(k => process.argv.includes(k))));

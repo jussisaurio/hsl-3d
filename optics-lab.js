@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 // forwards and backwards balances changes in the view along the route.
 const scene = process.argv.includes("--scene-cost");
 const reverse = process.argv.includes("--reverse-cost");
+const depth = process.argv.includes("--survey-depth-cost");
 const light = process.argv.includes("--survey-light-cost");
 const survey = light || process.argv.includes("--survey-cost");
 const trees = process.argv.includes("--tree-cost");
@@ -12,7 +13,7 @@ const branch = process.argv.includes("--branch-pair");
 const localGroves = process.argv.includes("--near-grove-pair");
 const grove = localGroves || branch || process.argv.includes("--grove-pair");
 const raster = process.argv.includes("--raster-cost");
-const variants = light ? ["full", "no shadow lookup", "no atmosphere", "no generated surfaces"] : survey
+const variants = depth ? ["full", "sheet prepass"] : light ? ["full", "no shadow lookup", "no atmosphere", "no generated surfaces"] : survey
   ? ["full", "photo only", "solid", "no municipal"]
   : raster
   ? ["full", "one pixel", "single sample", "copy", "copy without depth resolve"]
@@ -26,6 +27,28 @@ const variants = light ? ["full", "no shadow lookup", "no atmosphere", "no gener
         ? ["full", "cab first", "no cabin glass", "cab only"]
         : ["full", "no contact", "no bloom blur", "copy only"];
 export function opticsLab(src, id) {
+  if (depth && id.endsWith("/municipal.js")) {
+    const hook = "clipSurvey(mesh, boxes, undefined, true);";
+    assert(src.includes(hook));
+    return src.replace(hook, hook + `
+      const depthOnly = window.sheetDepth ??= new T.ShaderMaterial({
+        vertexShader, fragmentShader: "void main(){gl_FragColor=vec4(0.);}",
+        colorWrite: false, side: T.DoubleSide
+      });
+      const prepare = mesh.onBeforeRender;
+      mesh.onBeforeRender = function(renderer, scene, camera, geometry, material, group) {
+        prepare.call(this, renderer, scene, camera, geometry, material, group);
+        if (!window.optic || material !== mat || !geometry.drawRange.count) return;
+        // The visibility hook selected the first range and retained the
+        // others for multi-draw. Reuse that selection for both passes.
+        const {start, count} = geometry.drawRange;
+        this.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, this.matrixWorld);
+        renderer.renderBufferDirect(camera, scene, geometry, depthOnly, this, group);
+        this.onAfterRender(renderer, scene, camera, geometry, depthOnly, group);
+        geometry.setDrawRange(start, count);
+        window.sheetPasses = (window.sheetPasses || 0) + 1;
+      };`);
+  }
   if (survey && id.endsWith("/municipal.js")) {
     // Separate material variants allow the compiler to eliminate unused
     // vertex attributes, varyings and texture fetches in each treatment.
@@ -168,7 +191,7 @@ $&
 ` + start,
     );
   }
-  if (grove || scene || world || !id.endsWith("/optics.js")) return;
+  if (depth || grove || scene || world || !id.endsWith("/optics.js")) return;
   if (raster) {
     const call = "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);";
     assert(src.includes(call) && src.includes("else renderer.render(scene, view);"));
@@ -217,6 +240,7 @@ $&
     );
 }
 export async function reportOptics(page, active, name) {
+  if (depth) assert(await page.evaluate(() => window.sheetPasses > 0), "No depth draws");
   const log = new Map(
     await page.evaluate(() =>
       window.opticsLog.map(([t, k]) => [t.toFixed(3), k]),

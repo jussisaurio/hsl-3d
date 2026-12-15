@@ -1,7 +1,7 @@
 import { shaderBuild } from "./shader-build.js";
 import {packPhotos} from "./ortho-pack.js";
 import { packHarbor } from "./pack-harbor.js";
-import {detailIndex, isDetail} from "./detail-index.js";
+import {compactIndex, detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
 import {stopPages} from "./stop-grid.js";
@@ -108,6 +108,20 @@ for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
   add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
 const detailFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isDetail(path)));
 add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
+// Both manifests use the same logical paths. Only one is fetched and
+// installed per client. Desktop and compact share every non-roof payload.
+const compactDetails = { ...detailFiles };
+for (const path of Object.keys(detailFiles)) {
+  if (!path.startsWith("/roofs/survey/")) continue;
+  const small = path.replace("/survey/", "/survey/compact/");
+  const original = await readFile("public" + path);
+  const reduced = await compactPhoto(original, 1024, 92);
+  if (reduced.length < original.length) {
+    add(small, reduced);
+    compactDetails[path] = files[small];
+  }
+}
+add(compactIndex, gzipSync(JSON.stringify(compactDetails), {level:9}));
 const ground = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith("/ortho/pages/")));
 add("/ground.pack",gzipSync(JSON.stringify(ground),{level:9}));
 const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path]));

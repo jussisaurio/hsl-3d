@@ -1835,3 +1835,33 @@ p95 rose from 1.77 to 1.93 ms in the image run and fell from 2.11 to
 mean absolute RGB error below 0.03 for each group. A separate experimental
 daylight pinch using five-tap reconstruction failed at first reuse
 (3.14 RGB levels and 0.206% large errors). It remains disabled.
+
+### Building depth prepass
+
+Run `node trackpad-profile.js --stress --deep --monitor --slow --handoff --survey-depth-cost`
+and `node ride-profile.js --survey-depth-cost --day`. Repeat the latter
+with `--reverse-cost` in place of `--day` for night. The experiment
+draws the selected ranges of each municipal sheet into depth before
+running its colour shader. It preserves replacement cuts and multi-draw.
+On the Apple GPU, mean whole-frame GPU milliseconds increased from
+2.322 to 2.354 for opening pans, 2.377 to 2.600 for wide zooms and
+2.635 to 2.757 for the return from the regional map. Nine of twelve
+ride means increased. The extra pass stays in the lab.
+
+### Compact roof streaming
+
+Run `npm run build:pages` and `node roof-pages-check.js --images`.
+The release check validates both deferred indices, content hashes,
+desktop originals, identical non-roof mappings and request selection in
+two live Chrome views. Across all 224 photographs, compact file size
+fell from 52,813,814 to 24,567,658 bytes. Only visible pages stream.
+The compact Kaartinkaupunki rooftop view fetched three pages totalling
+633,564 bytes versus 1,387,456 for the same source pages. Desktop
+requested four originals. The extra compact set adds 24.57 MB to the
+hosted build. Opening JavaScript grew by 21 gzip bytes in this build.
+
+Chrome decoded both versions at 1024 pixels using the same high-quality
+resize as the texture worker. Across the set, mean absolute RGB error
+weighted by reference opacity was 2.314 levels and mean absolute alpha
+error was 0.037 on the 0–255 scale. This measures texture differences
+before lighting and compositing. No physical phone timing was taken.
