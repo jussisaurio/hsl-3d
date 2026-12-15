@@ -694,3 +694,11 @@ Run `npm run test:temporal` for matrix and invalidation tests followed by a temp
 | Panning overview | 5.34 / 8.13 | 5.48 / 8.90 | 3.103 / 3.084 |
 
 A projection jitter experiment raised stationary frame-difference error from 0.112 to 0.715. The current variant uses natural camera movement. `VIEWS=night,home node temporal-check.js --two-thirds` increased overview mean error to 3.554 without consistently improving GPU time. The 75% experiment remains optional because speed varied across scenes. For the production gesture sequence use `npm run build && node trackpad-profile.js --stress --deep --monitor --temporal temporal`. The native gate disallows the experimental switch.
+
+## Batched survey visibility
+
+Run `npm run test:survey-batch` on hardware Chrome. For municipal sheets with WEBGL_multi_draw, the renderer excludes interior gaps of at least 256 triangles and submits all ranges after the first in one call. Three.js binds the geometry and program with the first range. The remaining byte offsets use the same index array. Other passes and browsers without the extension retain the 1,536-triangle threshold. The pixel test guards the assumption that Three leaves that binding intact through onAfterRender.
+
+The CPU fixture checked 4,107,966 rejected triangles including index compaction for detail replacement. The GPU fixture renders all 39 sheets with basic photographic materials at 960 × 600, two camera aspects, four distances and five headings. Both paths matched the uncropped reference byte for byte across all 40 views, including 16-bit and 32-bit indices. Relative to the previous culler, batching saved 673,376 triangles and 204 submissions overall. At 10 m the five wide views fell from 72,507 to 17,531 triangles and the five narrow views from 67,611 to 16,187.
+
+GPU timings cover just the survey pass at the last heading per distance and aspect. The test alternates order and measures six renders per query, discarding six warm-up pairs before taking 30 paired samples. On the development Mac, wide 400 m fell from 284 to 240 microseconds and narrow 1,370 m from 247 to 228 microseconds. Wide 1,370 m changed little at 472 versus 466 microseconds. CPU medians increased by up to 17 microseconds in four cases. Only the full gesture and ride profiles measure end-to-end effects.

@@ -349,7 +349,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
       });
       const mesh = new T.Mesh(geo, mat);
       mesh.layers.enable(1);
-      clipSurvey(mesh,boxes);
+      clipSurvey(mesh, boxes, undefined, true);
       mesh.userData.source = blob;
       if(small) mesh.userData.upgrade="/city/base/"+entry.key+"-"+part+".webp";
       mesh.userData.original = "/city/"+entry.key+"-"+part+".webp";

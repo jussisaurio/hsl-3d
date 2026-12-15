@@ -106,16 +106,18 @@ function backward(boxes, groups, i, start) {
   return i;
 }
 
-export function clipSurvey(mesh, boxes, before) {
+export function clipSurvey(mesh, boxes, before, batch = false) {
   const g = mesh.geometry;
   const groups = groupBounds(boxes);
-  // Split only gaps of at least 1,536 triangles. Probe every 48th
-  // block and expand rejected probes to both edges of the gap. A visible
-  // probe lets us skip a whole span without testing every box.
-  const stride = 48 * 6;
-  const ranges = new Uint32Array(2 * (1 + Math.floor(boxes.length / stride)));
+  // The municipal sheets have a single indexed triangle pass. After
+  // Three draws the first range we can issue the rest together, making
+  // smaller gaps worthwhile without binding the material again.
+  const coarse = 48 * 6, fine = 8 * 6;
+  const capacity = 1 + Math.floor(boxes.length / (batch ? fine : coarse));
+  const starts = new Int32Array(capacity), counts = new Int32Array(capacity);
+  let multi;
   let previous, used;
-  mesh.onBeforeRender = function (renderer, scene, camera) {
+  mesh.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     before?.(renderer, scene, camera);
     used = 0;
     previous = g.drawRange.count;
@@ -138,6 +140,10 @@ export function clipSurvey(mesh, boxes, before) {
       end === boxes.length
         ? count
         : offset(g.userData.hidden, (end / 6) * vertices);
+    multi = batch && g.index && !group && !material?.wireframe && !material?.transparent &&
+      renderer?.extensions?.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
+    const stride = multi ? fine : coarse;
+    const bytes = multi ? g.index.array.BYTES_PER_ELEMENT : 1;
     const hidden = g.userData.hidden;
     for (let probe = first + stride; probe < end - 6; probe += stride) {
       if (inView(boxes, probe)) continue;
@@ -149,24 +155,36 @@ export function clipSurvey(mesh, boxes, before) {
       const to = offset(hidden, (right / 6) * vertices);
       if (to - from < (stride / 6) * vertices) continue;
       if (from > start) {
-        ranges[used++] = start;
-        ranges[used++] = from - start;
+        starts[used] = start * bytes;
+        counts[used++] = from - start;
       }
       start = to;
     }
     if (!used || last > start) {
-      ranges[used++] = start;
-      ranges[used++] = last - start;
+      starts[used] = start * bytes;
+      counts[used++] = last - start;
     }
-    g.setDrawRange(ranges[0], ranges[1]);
+    g.setDrawRange(starts[0] / bytes, counts[0]);
   };
   // Three has already set up the matrices, program and camera for the
   // first range. Submit the rest in source order using the same buffers
   // and pass material (including the sun's depth override).
   mesh.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
     try {
-      for (let i = 2; i < used; i += 2) {
-        g.setDrawRange(ranges[i], ranges[i + 1]);
+      if (used < 2) return;
+      if (multi) {
+        // onAfterRender runs with the first draw's VAO and program bound.
+        // The extension takes byte offsets, including for the 32-bit sheets.
+        const gl = renderer.getContext();
+        const type = g.index.array.BYTES_PER_ELEMENT === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+        multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, used - 1);
+        let total = 0;
+        for (let i = 1; i < used; i++) total += counts[i];
+        renderer.info.update(total, gl.TRIANGLES, 1);
+        return;
+      }
+      for (let i = 1; i < used; i++) {
+        g.setDrawRange(starts[i], counts[i]);
         renderer.renderBufferDirect(camera, scene, g, material, this, group);
       }
     } finally {

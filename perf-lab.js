@@ -16,6 +16,9 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (id.endsWith("/survey-view.js"))
+      return src.replace("if (multi) {", 'if (multi) { if (window.cut === "walls") return;')
+        .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total; renderer.info.update(total");
     // Keep sky, wind and flags at the same instant across readbacks.
     if (mirrorPair && id.endsWith("/look.js"))
       return src.replace("waveTime.value = performance.now()", "if (!(window.pairs?.length < 8)) waveTime.value = performance.now()");
@@ -79,7 +82,7 @@ const plugin = {
         return submit.apply(this,args);
       };
       function frame(now) {
-        counts.draws = counts.tri = 0;
+        window.batchDraws = window.batchTriangles = counts.draws = counts.tri = 0;
       `,
         )
         .replace("clockRate.rate(now, moving, dist)", "60")
@@ -90,7 +93,7 @@ const plugin = {
         )
         .replace(
           "  draw(activePath, v, inRange);",
-          '  if(window.cut!=="overlay") draw(activePath, v, inRange); window.work = [counts.draws,Math.round(counts.tri/1000)];',
+          '  if(window.cut!=="overlay") draw(activePath, v, inRange); window.work = [counts.draws+window.batchDraws,Math.round((counts.tri+window.batchTriangles)/1000)];',
         );
     if (id.endsWith("/frame-monitor.js"))
       return src.replace(

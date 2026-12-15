@@ -83,8 +83,9 @@ for (const name of readdirSync("public/city").filter((f) =>
   }
   g.boundingSphere = new Sphere(new Vector3(...center), radius);
   const m = new Mesh(g);
-  clipSurvey(m, surveyBounds(v));
-  for (const indexed of [false, true]) {
+  clipSurvey(m, surveyBounds(v), undefined, true);
+  for (const mode of ["plain", "indexed", "multi"]) {
+    const indexed = mode !== "plain";
     const indices = new Uint32Array(v.length / 5);
     let count = 0;
     const hidden = (g.userData.hidden = []);
@@ -105,31 +106,53 @@ for (const name of readdirSync("public/city").filter((f) =>
     for (const camera of views) {
       const { view, c } = camera;
       if (!view.intersectsSphere(g.boundingSphere)) continue;
-      m.onBeforeRender(null, null, c);
-      const ranges = [{ ...g.drawRange }];
+      const ranges = [];
       const pass = {};
-      m.onAfterRender({
+      const multi = {
+        multiDrawElementsWEBGL(mode, counts, ci, type, starts, si, length) {
+          assert.equal(type, 5125);
+          for (let k = 0; k < length; k++) {
+            ranges.push({ start: starts[k + si] / 4, count: counts[k + ci] });
+          }
+        },
+      };
+      const renderer = {
+        extensions: { has: () => mode === "multi", get: () => multi },
+        getContext: () => ({ UNSIGNED_INT: 5125 }),
+        info: {
+          update(n) {
+            assert.equal(
+              n,
+              ranges.slice(1).reduce((a, r) => a + r.count, 0),
+            );
+          },
+        },
         renderBufferDirect(camera, scene, geometry, material, mesh) {
+          assert.notEqual(mode, "multi");
           assert.equal(camera, c);
           assert.equal(geometry, g);
           assert.equal(material, pass);
           assert.equal(mesh, m);
           ranges.push({ ...g.drawRange });
         },
-      }, null, c, g, pass, null);
+      };
+      m.onBeforeRender(renderer, null, c, g, pass, null);
+      ranges.push({ ...g.drawRange });
+      m.onAfterRender(renderer, null, c, g, pass, null);
       let end = 0;
       if (!indexed) {
         camera.total += count / 3;
         camera.splits += ranges.length - 1;
       }
-      for (const {start, count: n} of ranges) {
+      for (const { start, count: n } of ranges) {
         assert(start >= end && n >= 0 && n % 3 === 0 && start % 3 === 0);
         end = start + n;
         assert(end <= count);
         if (!indexed) camera.submitted += n / 3;
       }
       for (let i = 0; i < count; i += 3) {
-        if (ranges.some(({start, count}) => i >= start && i < start + count)) continue;
+        if (ranges.some(({ start, count }) => i >= start && i < start + count))
+          continue;
         triangle.makeEmpty();
         for (let j = 0; j < 3; j++)
           triangle.expandByPoint(point.fromArray(v, 5 * indices[i + j]));
@@ -145,7 +168,15 @@ for (const name of readdirSync("public/city").filter((f) =>
   }
 }
 for (const { total, submitted, splits, distance, ratio } of views) {
-  console.log(distance, ratio.toFixed(2), total, "→", submitted, "extra draws", splits);
+  console.log(
+    distance,
+    ratio.toFixed(2),
+    total,
+    "→",
+    submitted,
+    "extra draws",
+    splits,
+  );
   assert(submitted < total);
   assert(splits <= 25, "Excess survey draw calls");
   // A portrait handset sees a narrow slice of the street. Guard against
