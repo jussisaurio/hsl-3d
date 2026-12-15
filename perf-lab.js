@@ -15,7 +15,8 @@ const panPair = zoomPair || cadence || process.argv.includes("--pan-pair");
 const crownPair = process.argv.includes("--crown-pair");
 const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
-const surfacePair = crownPair || trainPair || process.argv.includes("--surface-pair");
+const walkerPair = process.argv.includes("--walker-pair");
+const surfacePair = walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -68,7 +69,13 @@ const plugin = {
     if (trainPair && id.endsWith("/carriage-view.js"))
       return src.replace("used = 0;", `used = 0; if (window.cut==="singleDraws" && ${coachPair ? "g.attributes.motion" : "g.attributes.offsets"}) return;`)
         .replace("renderer.info.update(total", "window.batchDraws++; window.batchTriangles+=total/3*mesh.count; renderer.info.update(total");
-    if (surfacePair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
+    if (walkerPair && id.endsWith("/crowd.js"))
+      return src.replace("batches.push(middleWalker);", `
+        const reduced = g.index;
+        middleWalker.onBeforeRender = () =>
+          g.setIndex(window.cut === "singleDraws" ? closeWalker.geometry.index : reduced);
+        batches.push(middleWalker);`);
+    if (surfacePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
@@ -307,7 +314,7 @@ try {
         console.error(m.text().slice(-300));
     });
     await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
-    if (mirrorPair) await page.addInitScript(() => {
+    if (mirrorPair || walkerPair) await page.addInitScript(() => {
       const start = Date.parse("2026-02-02T06:00:00Z");
       Date.now = () => start + Math.floor(performance.now());
     });
@@ -360,7 +367,7 @@ try {
     }
     if (surfacePair) {
       const result = await page.evaluate(async () => {
-        let changed = 0, control = 0, bright = 0, frames = 0, saved = 0;
+        let changed = 0, control = 0, bright = 0, frames = 0, saved = 0, large = 0, channels = 0;
         const buffers = [];
         window.surfaceCheck = (renderer, draw) => {
           const gl = renderer.getContext();
@@ -377,7 +384,9 @@ try {
           const before = render("singleDraws", 1);
           const after = render("full", 2);
           saved += before - after;
+          channels += buffers[0].length;
           for (let i=0; i<buffers[0].length; i++) {
+            if (Math.abs(buffers[1][i]-buffers[2][i])>20) large++;
             if (buffers[0][i] !== buffers[1][i]) control++;
             if (buffers[1][i] !== buffers[2][i]) changed++;
             if (i%4 !== 3 && buffers[0][i] > 60) bright++;
@@ -386,10 +395,10 @@ try {
         };
         for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
         window.surfaceCheck = null;
-        return {changed, control, bright, frames, saved};
+        return {changed, control, bright, frames, saved, large, channels};
       });
       console.log(view, "surface", result);
-      if (result.control || result.changed || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
+      if (result.control || (walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
       if (process.argv.includes("--short")) {
         await page.close();

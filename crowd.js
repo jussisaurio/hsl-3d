@@ -48,10 +48,6 @@ const coat = [
   [0.77, 0.57, 0.13],
   [0.5, 0.12, 0.17],
 ];
-const gait = new T.InstancedBufferAttribute(
-  new Float32Array(limit * 4),
-  4,
-).setUsage(T.DynamicDrawUsage);
 // Keep the shadow and body on the same coverage ramp.
 const crowdExtent = { value: new T.Vector4() };
 const crowdFade = `
@@ -401,38 +397,58 @@ const shade = new T.ShaderMaterial({
  }`,
 });
 const closeLimit = 64;
-let closeWalker, walker, closeGait, shadows, crowdScene;
-function createCrowd(near, far) {
-  closeWalker = new T.InstancedMesh(near, shader, closeLimit);
-  closeWalker.setColorAt(0, new T.Color());
-  closeGait = new T.InstancedBufferAttribute(
-    new Float32Array(closeLimit * 4),
-    4,
-  ).setUsage(T.DynamicDrawUsage);
-  closeWalker.geometry.setAttribute("gait", closeGait);
-  closeWalker.frustumCulled = false;
-  closeWalker.count = 0;
-  walker = new T.InstancedMesh(far, shader, limit);
-  walker.setColorAt(0, new T.Color());
-  walker.geometry.setAttribute("gait", gait);
-  walker.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  for (const batch of [walker, closeWalker]) {
-    batch.geometry.setAttribute(
-      "grade",
+let closeWalker, middleWalker, walker, shadows, crowdScene, batches;
+let requestedMiddle = false;
+
+// Only the index buffer changes. Keep the high-detail mesh until the
+// optional asset arrives, including on slow connections and offline.
+export function installMiddle(indices) {
+  if (middleWalker || !closeWalker) return;
+  const g = new T.BufferGeometry();
+  for (const name of ["position", "normal", "joint"])
+    g.setAttribute(name, closeWalker.geometry.attributes[name]);
+  g.setIndex(new T.BufferAttribute(indices, 1));
+  middleWalker = bodyBatch(g, closeLimit);
+  batches.push(middleWalker);
+  crowdScene.add(middleWalker);
+}
+function requestMiddle() {
+  if (requestedMiddle || typeof document === "undefined") return;
+  requestedMiddle = true;
+  fetch(new URL("./walker-mid.bin", import.meta.url))
+    .then(r => {
+      if (!r.ok) throw Error(r.statusText);
+      return r.arrayBuffer();
+    })
+    .then(bytes => {
+      const ids = new Uint16Array(bytes);
+      if (ids.length && ids.length % 3 === 0 &&
+          ids.every(i => i < closeWalker.geometry.attributes.position.count))
+        installMiddle(ids);
+    })
+    .catch(() => {}); // Full detail is already resident.
+}
+function bodyBatch(geometry, capacity) {
+  const mesh = new T.InstancedMesh(geometry, shader, capacity);
+  mesh.setColorAt(0, new T.Color());
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.count = 0;
+  for (const name of ["gait", "grade", "legs", "shoes", "grip"]) {
+    const size = name === "grade" ? 2 : 4;
+    geometry.setAttribute(
+      name,
       new T.InstancedBufferAttribute(
-        new Float32Array(batch.instanceMatrix.count * 2),
-        2,
+        new Float32Array(capacity * size),
+        size,
       ).setUsage(T.DynamicDrawUsage),
     );
-    for (const name of ["legs", "shoes", "grip"])
-      batch.geometry.setAttribute(
-        name,
-        new T.InstancedBufferAttribute(
-          new Float32Array(batch.instanceMatrix.count * 4),
-          4,
-        ).setUsage(T.DynamicDrawUsage),
-      );
   }
+  return mesh;
+}
+function createCrowd(near, far) {
+  closeWalker = bodyBatch(near, closeLimit);
+  walker = bodyBatch(far, limit);
   shadows = new T.InstancedMesh(
     new T.PlaneGeometry(2.4, 2.4)
       .rotateX(-Math.PI / 2)
@@ -452,9 +468,9 @@ function createCrowd(near, far) {
       ).setUsage(T.DynamicDrawUsage),
     );
   shadows.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  walker.frustumCulled = shadows.frustumCulled = false;
-  walker.count = shadows.count = 0;
-  walker.visible = closeWalker.visible = shadows.visible = false;
+  shadows.visible = shadows.frustumCulled = false;
+  shadows.count = 0;
+  batches = [walker, closeWalker, shadows];
   crowdScene.add(walker, closeWalker, shadows);
 }
 const position = new T.Vector3(),
@@ -557,12 +573,16 @@ function byDistance(a, b) {
 }
 const visible = [];
 const reflectedOnly = [];
-let frontNear=0,frontFar=0;
+let frontNear=0,frontMiddle=0,frontFar=0;
 export function forwardCrowd(){
   if (!walker) return;
   closeWalker.count=frontNear;
   walker.count=frontFar;
-  shadows.count=frontNear+frontFar;
+  if (middleWalker) {
+    middleWalker.count = frontMiddle;
+    middleWalker.visible = frontMiddle > 0;
+  }
+  shadows.count=frontNear+frontMiddle+frontFar;
   walker.visible = frontFar > 0;
   closeWalker.visible = frontNear > 0;
   shadows.visible = shadows.count > 0;
@@ -595,7 +615,7 @@ function collectWalkers(people, x, z, radius, time, eye, level) {
   }
 }
 export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
-  frontNear=frontFar=0;
+  frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   visible.length = 0;
   if (!walker) {
@@ -635,7 +655,10 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
     collectSeats(visible, coat, eye, x, z, radius, level);
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
-    if (dist < 175 && visible.some(p => p.distance < 72 ** 2)) loadPortraits();
+    if (dist < 175 && visible.some(p => p.distance < 72 ** 2)) {
+      loadPortraits();
+      requestMiddle();
+    }
     visible.sort(byDistance);
     if (visible.length > limit) {
       for (let j = limit; j < visible.length; j++) visible[j].time = undefined;
@@ -664,6 +687,7 @@ function outsideSides(planes, x, z, raise) {
 function writeCrowd(time, eye, frustum, mirrorView) {
   let n = 0,
     near = 0,
+    middle = 0,
     far = 0;
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
@@ -704,14 +728,19 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     e[5] = p.size;
     transform.setPosition(position);
     shadows.setMatrixAt(n, transform);
+    const distance = eye.distanceTo(position);
     const close =
-      near < closeLimit && withinDetail(eye.distanceTo(position), 52, p.detailed, 7);
+      near + middle < closeLimit && withinDetail(distance, 52, p.detailed, 7);
     p.detailed = close;
-    const batch = close ? closeWalker : walker,
-      i = close ? near++ : far++;
+    // A six-millimetre simplification error projects to about a third
+    // of a pixel at 25 m with the standard 45-degree lens and 1103 rows.
+    p.fine = close && withinDetail(distance, 25, p.fine, 5);
+    const mid = close && middleWalker && !p.fine;
+    const batch = mid ? middleWalker : close ? closeWalker : walker,
+      i = mid ? middle++ : close ? near++ : far++;
     batch.setMatrixAt(i, transform);
     batch.setColorAt(i, color.setRGB(p.coat[0], p.coat[1], p.coat[2]));
-    (close ? closeGait : gait).setXYZW(
+    batch.geometry.attributes.gait.setXYZW(
       i,
       p.phase * Math.PI * 2,
       p.walk,
@@ -759,14 +788,16 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     );
     if(front){
       frontNear=near;
+      frontMiddle=middle;
       frontFar=far;
     }
     n++;
   }
   walker.count = far;
   closeWalker.count = near;
+  if (middleWalker) middleWalker.count = middle;
   shadows.count = n;
-  for (const batch of [walker, closeWalker, shadows]) {
+  for (const batch of batches) {
     batch.visible = batch.count > 0;
     if (!batch.visible) continue;
     for (const a of [
@@ -790,6 +821,7 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     // above still cover every walker needed after forwardCrowd restores
     // the primary counts, including when a mirror prefix is empty.
     trimMirror(closeWalker, mirrorView);
+    if (middleWalker) trimMirror(middleWalker, mirrorView);
     trimMirror(walker, mirrorView);
     trimMirror(shadows, mirrorView);
   }

@@ -858,3 +858,37 @@ Each cell shows full scene → omitted pass.
 The primary draw warrants further isolation. Skipping either reflections
 or effects alone still exceeded 7 ms. The separate unmodified desktop
 sustained gate recorded 9.634 ms GPU p95 and one gap in 1,199 frames.
+
+### Primary raster cost and progressive pedestrian geometry
+
+The moving street diagnostic now accepts `msaa` (single-sample scene target)
+and `raster` (one-pixel scissor on the main city draw, retaining submissions).
+In two separate alternating sweeps, GPU means were 6.132 → 5.600 ms and
+6.029 → 4.657 ms respectively. The scissor also changes the image entering
+postprocessing and may eliminate work before fragment shading. Both cuts
+are diagnostic only. The app retains the original multisampling.
+
+At the first forecourt sample 32 close figures accounted for 211,968
+triangles. Run `node compile-walker.js --write` after changing the figure,
+then `node compile-walker.js` to verify the committed index buffer.
+The offline compiler uses meshoptimizer via Three, splitting at every
+change of articulated part and side. It targets 6 mm of simplification
+error in model space. This is an estimate, not a bound after animation.
+The 17,664-byte file gets a Vite content hash and loads on approach to
+people alongside portraits. The full model remains available throughout.
+Both tiers share the same rest positions, normals and joint attributes.
+The new tier draws 2,944 triangles with 2,382 referenced vertices versus
+6,624 and 4,320 close up. Full detail enters at 25 m and exits at 30 m.
+The combined budget remains 64 instances and all retain animated shadows.
+
+- `node crowd-hours.test.js` checks pose preservation on asset arrival,
+  shared vertex data, reflection trimming, restoration and actor counts.
+- `VIEWS=street node perf-lab.js --walker-pair --short` substitutes only
+  the index buffer in matched primary draws. Five frames saved 276,000
+  triangles. Repeated controls matched exactly. 66,850 of 38,957,960 RGBA
+  channel values changed, including 2,220 by more than 20 levels.
+- `node sustained-profile.js --desktop --load` averaged 1,280,632 submitted
+  triangles across 1,199 moving frames, down from 1,397,844 before the change.
+- `node street-cost.js walkers` alternates the original two tiers with all
+  three tiers. Mean GPU time was 5.559 → 5.386 ms. Mean sweep p95 was
+  7.933 → 8.082 ms. The triangle reduction is clearer than the time saving.

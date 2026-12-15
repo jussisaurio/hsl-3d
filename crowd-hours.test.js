@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
 import { crowdLevel } from "./crowd-hours.js";
-import { prepareWalkers, installCrowd, updateCrowd, walkers, forwardCrowd } from "./crowd.js";
+import { installMiddle, prepareWalkers, installCrowd, updateCrowd, walkers, forwardCrowd } from "./crowd.js";
 import { placeShelters, collectSeats } from "./shelter-life.js";
 import { footways } from "./footways.js";
 import { daylight } from "./lighting.js";
@@ -40,8 +40,8 @@ walkers(tile, lanes, prepared);
 assert(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
 function sample(level) {
   updateCrowd(141, 405, 30, 12.25, eye, level);
-  assert.equal(near.count + far.count, shadows.count);
-  for(const mesh of [near, far, shadows]) assert.equal(mesh.visible,mesh.count>0);
+  assert.equal(near.count + far.count + (scene.children[3]?.count ?? 0), shadows.count);
+  for(const mesh of scene.children) assert.equal(mesh.visible,mesh.count>0);
   return {
     people: shadows.count,
     riders: tile.riders.filter((r) => r.time === 12.25).length,
@@ -55,6 +55,22 @@ assert(
 );
 assert(quiet.riders < full.riders);
 assert.equal(sample(sleepy).people, quiet.people);
+// Arriving indices must preserve every actor and its current pose.
+sample(rush);
+const poses = meshes => meshes.flatMap(mesh => Array.from({length: mesh.count}, (_, i) =>
+  [mesh.instanceMatrix, mesh.instanceColor, ...Object.values(mesh.geometry.attributes)]
+    .filter(a => a.isInstancedBufferAttribute)
+    .map(a => Array.from(a.array.subarray(i*a.itemSize,(i+1)*a.itemSize)).join(",")).join("/"))).sort();
+const expected = poses([near]);
+const bytes = fs.readFileSync("walker-mid.bin");
+const ids = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length/2);
+installMiddle(ids);
+const middle = scene.children[3];
+sample(rush);
+assert(near.count && middle.count && near.count + middle.count <= 64);
+assert.deepEqual(poses([near,middle]),expected);
+for (const name of ["position","normal","joint"])
+  assert.equal(near.geometry.attributes[name],middle.geometry.attributes[name]);
 // A shop window still sees the entire crowd when every pedestrian is behind the lens.
 const outside = { intersectsSphere: () => false };
 const hidden = updateCrowd(141, 405, 30, 12.25, eye, rush, outside);
@@ -74,7 +90,7 @@ assert(people.every(p => p.angles.every(Number.isFinite)));
 assert.equal(shadows.count, full.people);
 forwardCrowd();
 assert(scene.children.every(mesh => !mesh.visible));
-assert.equal(near.count + far.count + shadows.count, 0);
+assert.equal(near.count + middle.count + far.count + shadows.count, 0);
 assert.equal(people.length, full.people);
 // A mirror facing away from the entire main crowd should draw nothing.
 // Restoring the main counts must not force another upload.
@@ -84,7 +100,7 @@ for (const reflected of [outside, partial, mirror]) {
   const versions = scene.children.map(mesh => mesh.instanceMatrix.version);
   if (reflected === outside) assert(counts.every(count => count === 0));
   forwardCrowd();
-  assert.equal(near.count + far.count, full.people);
+  assert.equal(near.count + middle.count + far.count, full.people);
   assert.equal(shadows.count, full.people);
   for (const [j, mesh] of scene.children.entries()) {
     assert.equal(mesh.instanceMatrix.version, versions[j]);

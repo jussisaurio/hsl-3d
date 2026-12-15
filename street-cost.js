@@ -9,6 +9,32 @@ import assert from "node:assert/strict";
 // under real camera motion. Never use these reduced scenes for release gates.
 const stage = process.argv[2] ?? "glass";
 const cuts = {
+  walkers: [
+    "crowd.js",
+    "const mid = close && middleWalker && !p.fine;",
+    `const mid = !window.control && close && middleWalker && !p.fine;
+    if (mid) window.middleReady = true;`,
+  ],
+  // Retain every geometry submission and the full optical pipeline.
+  // Limit rasterization only while drawing the main color/depth target.
+  raster: [
+    "optics.js",
+    "else renderer.render(scene, view);",
+    `else if(window.control) renderer.render(scene, view);
+    else {
+      renderer.setScissorTest(true);
+      renderer.setScissor(0,0,1,1);
+      renderer.render(scene,view);
+      renderer.setScissorTest(false);
+      renderer.setScissor(0,0,w,h);
+    }`,
+  ],
+  msaa: [
+    "optics.js",
+    "pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? 100 : undefined);",
+    `const draw = window.control ? pipeline : (window.singleSample ??= createPipeline(0));
+    draw(renderer,scene,camera,0,effects,width,height);`,
+  ],
   glass: [
     "glazing.js",
     "if (range > 155",
@@ -25,7 +51,7 @@ const cuts = {
     "    if(window.control) renderCity(renderer,",
   ],
 };
-assert(Object.hasOwn(cuts, stage), "Expected glass, effects or city");
+assert(Object.hasOwn(cuts, stage), `Expected one of ${Object.keys(cuts)}`);
 const [file, match, replacement] = cuts[stage];
 const outDir = await mkdtemp(join(tmpdir(), "hsl-street-"));
 let injected = false;
@@ -140,6 +166,8 @@ try {
       };
     });
   });
+  if (stage === "walkers")
+    assert(await page.evaluate(() => window.middleReady), "Missing middle LOD");
   assert(
     result.every(
       (r) =>
@@ -161,10 +189,13 @@ try {
             group.reduce((sum, r) => sum + r[key][i], 0) / group.length
           ).toFixed(3),
       );
-    console.log(ctrl ? "full" : "without " + stage, {
-      gpu: mean("gpu"),
-      cpu: mean("cpu"),
-    });
+    console.log(
+      ctrl ? "full" : stage === "walkers" ? "middle LOD" : "without " + stage,
+      {
+        gpu: mean("gpu"),
+        cpu: mean("cpu"),
+      },
+    );
   }
   assert.deepEqual(errors, []);
 } finally {

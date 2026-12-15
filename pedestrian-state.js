@@ -25,6 +25,7 @@ export function pedestrian(p) {
     riding: false,
     crosses: false,
     detailed: false,
+    fine: false,
     shelters: undefined,
     next: null,
     grip: p.grip,
