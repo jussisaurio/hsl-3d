@@ -1,3 +1,4 @@
+import { countDraws, sampleDevice, joinLoad } from "./gesture-load.js";
 import { beginTrace, finishTrace } from "./gesture-trace.js";
 import { regionalTimer } from "./regional-timer.js";
 import { measure, checkBudget } from "./perf-budget.js";
@@ -191,6 +192,11 @@ try {
   if (flags.includes("--atlas")) {
     await page.addInitScript({ content: `(${regionalTimer})(); (${monitorInput})();` });
   } else await page.addInitScript(monitorInput);
+  const load = flags.includes("--load");
+  if (load) {
+    assert(flags.includes("--monitor") && !flags.includes("--gate"), "Draw tracing requires --monitor outside the release gate");
+    await page.addInitScript(countDraws);
+  }
   await page.goto(
     server.resolvedUrls.local[0] +
       "?flyover=day" +
@@ -236,6 +242,8 @@ try {
     await cdp("Profiler.start");
     origin = (await cdp("Performance.getMetrics")).metrics.find(m=>m.name==="NavigationStart").value;
   }
+  const stopLoad = load && process.platform === "darwin"
+    ? sampleDevice(await page.evaluate(() => performance.timeOrigin)) : () => [];
   const wheel = (dx, dy, pinch) =>
     cdp("Input.dispatchMouseEvent", {
       type: "mouseWheel",
@@ -291,6 +299,7 @@ try {
       await heap(),
     );
   }
+  const device = stopLoad();
   const { rows, uploads, longTasks } = await page.evaluate(() => ({
     rows: window.records,
     uploads: window.uploads,
@@ -335,6 +344,11 @@ try {
     const file = "/tmp/trackpad-monitor.csv";
     await (await pending).saveAs(file);
     csv = readFileSync(file, "utf8");
+    if (load) {
+      const draws = await page.evaluate(() => window.cityDraws);
+      writeFileSync("/tmp/trackpad-load.csv", joinLoad(csv, draws, device));
+      console.log("GPU workload", draws.length, "frames,", device.length, "device samples");
+    }
     const [header, ...lines] = csv.trim().split("\n");
     const columns = header.split(",");
     const distance = columns.indexOf("distance");

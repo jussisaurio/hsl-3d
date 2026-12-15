@@ -756,3 +756,11 @@ The overview matched with no change in submitted triangles. The street and cab c
 Each Pages tile worker reuses up to 2 MiB for expanded municipal corners, normals and the dictionary. After decoding, the same dictionary storage serves as the vertex hash table. Larger sheets use temporary buffers. The compacted attributes and indices stay independently transferable. The compiled sheet test transfers each result before decoding the next sheet and verifies every output byte.
 
 Across 39 sorted sheets in one Node worker, instrumenting explicit ArrayBuffer and typed-array constructors counted 63,000,522 bytes before and 35,287,298 on a cold pass after the change (33,190,146 on a repeat). This excludes slice allocations for final output and measures allocation volume, not peak memory. Alternating both implementations for 28 measured passes after four warmups gave medians of 46.85 and 45.77 ms. The main gain is allocation reduction.
+
+### Geometry and GPU utilization during gestures
+
+Run `node trackpad-profile.js --stress --deep --monitor --slow --load workload` after a production build. The diagnostic writes `/tmp/trackpad-load.csv` with the frame monitor's timestamps, WebGL submissions and triangle counts including instancing and multi-draw. On Apple Silicon the nearest whole-device utilization sample within 125 ms is included. Blank fields mean missing readings. Multiple frames share one reading. The counters include other applications and do not measure clock frequency or watts. The diagnostic cannot run in the release gate.
+
+On a throttled run, 937 matched nonregional samples with GPU timing and utilization gave Pearson correlations with GPU time of 0.79 for triangles, 0.04 for calls and 0.57 for device utilization. The opening pan submitted roughly 650k triangles compared with 405k at street level. This suggests prioritizing aerial geometry in further experiments. Varying screen coverage and shading cost also affect the timings.
+
+A repeat with the timestamp join at microsecond precision matched 937 samples and gave correlations of 0.71 for triangles, 0.14 for calls and 0.57 for device utilization.
