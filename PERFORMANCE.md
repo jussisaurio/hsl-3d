@@ -2662,3 +2662,31 @@ coverage, exact round trips, malformed files and route match boundaries.
 Run `node route-pages-check.js` for a direct bus 67 seat load and a
 simulated live 21N selection via the packaged search UI. The test
 replaces only the live report worker and disables service workers.
+
+### Live worker startup cost
+
+The previous opening budget counted 429,803 gzip bytes at 4bf930e but
+omitted the MQTT worker loaded on ordinary live visits. Its 351,018 byte
+bundle alone compressed to 108,014 bytes at level 9. Include this worker
+in the existing 430,000 byte limit and cache-only bootstrap inventory.
+The replay shortcut still skips starting this worker.
+
+The dedicated HFP client implements only the clean-session, receive-only
+QoS 0 subscription used by the app. It processes complete packets directly
+in the incoming WebSocket buffer. Fragmented packets use one lazily
+allocated 65,540 byte workspace. Unexpected controls and packet bodies
+over 64 KiB close the connection and restart after ten seconds. The
+connection timeout is nine seconds, keepalive 60 seconds and ping
+interval 30 seconds. The recorder still uses MQTT.js. See the
+[MQTT 3.1.1 specification](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/mqtt-v3.1.1.html)
+for packet framing and WebSocket transport.
+
+Run `node hfp-stream.test.js` and `node hfp-batch.test.js` offline.
+Use `node hfp-verify.js` for a network diagnostic against the parser
+used by MQTT.js on identical WebSocket messages. One 65 second run
+matched all 69,857 topics and payloads in order with two ping replies
+on one socket. A separate `node live-profile.js` Chrome run recorded
+1,085 reports/s in 14 batches/s, verified page suspension and resume
+and checked that forced replay received zero reports. The Vite worker
+measured 2,387 bytes, 1,242 gzip. Bundle measurements exclude network
+protocol overhead, cache hits and unrelated assets.
