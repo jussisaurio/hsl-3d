@@ -27,10 +27,17 @@ try {
     if (r.status() >= 400) console.log(r.status(), r.url());
   });
   await page.goto(site.resolvedUrls.local[0] + "gpu-check.html");
-  const result = await page.evaluate(async () => {
-    const { check } = await import("/survey-batch-lab.js");
-    return check();
-  });
+  const result = await page.evaluate(
+    async ({ flat, first }) => {
+      if (flat) return (await import("/detail-flat-lab.js")).check(first);
+      const { check } = await import("/survey-batch-lab.js");
+      return check();
+    },
+    {
+      flat: process.argv.includes("--detail-flat"),
+      first: process.argv.includes("--first"),
+    },
+  );
   assert.deepEqual(errors, []);
   console.table(result);
 } finally {

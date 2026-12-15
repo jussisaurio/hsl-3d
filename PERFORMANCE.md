@@ -2196,3 +2196,45 @@ were 0.116, 0.125 and 0.114 for bus, tram and train. CPU selection
 took 0.101, 0.099 and 0.085 respectively. The 34.2% saving applies to
 index and scratch storage in the experiment. No frame rate improvement
 or change to public WebGL is implied.
+
+### Sharing detail corners across hard edges
+
+Run `node detail-flat.test.js` and `node survey-batch-check.js --detail-flat`.
+Repeat each with `--first` for the
+[WebGL first vertex convention](https://registry.khronos.org/webgl/extensions/WEBGL_provoking_vertex/).
+The browser experiment owns its WebGL context. It selects the convention
+once before drawing. The normal comes from a private corner on each
+triangle. Other corners share exact position and UV bits within the
+same native texture span. No triangles are rotated or reordered.
+
+The CPU fixture expands both versions and checks all 2,084,925 corners
+against the original XYZUV and Float32 normals. It also checks span
+ownership and every culling box. Every page shrank. The totals below
+sum all 305 pages, which are never all resident at once. They exclude
+textures, staging buffers, visibility data and temporary upload memory.
+
+| Layout | Vertices | Attribute and index bytes |
+| --- | ---: | ---: |
+| Original | 2,084,925 | 66,717,600 |
+| Last corner | 1,105,259 | 39,538,138 |
+| First corner | 1,296,191 | 45,647,962 |
+
+Chrome on Apple Silicon rendered five station pages into a 960×600
+target. All 18 views matched byte for byte in shaded photographic
+colour, face normals and packed depth for both conventions. Each run
+averaged 24 timed groups of eight draws of the scene per treatment
+per distance after warmup. The six headings repeat in alternating
+treatment order. The table gives paired changes in mean GPU µs per
+scene relative to unindexed geometry in three independent runs.
+Negative values are faster.
+
+| Convention | 25 m | 120 m | 400 m |
+| --- | --- | --- | --- |
+| Last | +18.1 / +25.0 / +24.4 | −9.6 / −2.1 / −15.3 | −17.4 / −9.1 / −10.2 |
+| First | −2.9 / −3.5 / −2.4 | −13.2 / −17.6 / −6.1 | −10.9 / −0.9 / −3.8 |
+
+The first corner is the candidate for integration. The default convention
+repeatedly lost at close range. This test uses a simple lighting shader,
+fixed photographs and an isolated context. It excludes compilation time,
+live wall regrouping, auxiliary cameras and the full municipal lighting
+path. The public renderer still uses unindexed detail.
