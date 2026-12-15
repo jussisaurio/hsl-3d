@@ -12,7 +12,7 @@ global.createImageBitmap = async () => ({ close() {} });
 const brush = new Proxy({}, { get: () => () => {} });
 global.document = { createElement: () => ({ getContext: () => brush }) };
 T.TextureLoader.prototype.load = () => new T.Texture();
-const { vegetation } = await import("./vegetation.js");
+const { vegetation, checkSamples } = await import("./vegetation.js");
 await loadTerrain();
 const key = "9327-4742";
 const points = plantTrees(await streetTrees(key), []);
@@ -149,56 +149,73 @@ assert(submitted < n * 36 * 0.4);
 const fine = planted.children[2];
 const limit = fine.instanceMatrix.count;
 const reach = limit === 64 ? 76 : 114;
-let promoted = 0, visible = 0, omitted = 0;
-const box = new T.Box3(), size = new T.Vector3();
-for (let frame = 0; frame < 360; frame++) {
-  const t = frame < 180 ? frame : 359 - frame;
-  const heading = t / 12 + (frame < 180 ? 0 : Math.PI);
-  camera.position.set(314 + t * 2.45, 12, 340 + 110 * Math.sin(t / 18));
-  camera.lookAt(camera.position.x + Math.sin(heading) * 55, 3,
-    camera.position.z + Math.cos(heading) * 55);
-  camera.updateMatrixWorld();
-  update(camera);
-  lod.update(camera);
-  planes.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  const expected = [];
-  for (let i = 0; i < n; i++) {
-    center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
-    const d = center.distanceToSquared(camera.position);
-    if (d < reach * reach) expected.push({ i, d });
-  }
-  if (expected.length > limit) {
-    expected.sort((a, b) => a.d - b.d);
-    expected.length = limit;
-  }
-  // Membership drives the coarse shader fade even for offscreen trees.
-  const selected = new Set(expected.map(e => e.i));
-  for (let i = 0; i < n; i++)
-    assert(Math.abs(far.instanceColor.getX(i) - original[3*i] - Number(selected.has(i))) < 1e-5);
-  promoted += expected.length;
-  // Only the visible subset should be submitted, in the same order.
-  let cursor = 0;
-  for (const { i, d } of expected) {
-    const m = far.instanceMatrix.array, p = i * 16;
-    center.fromArray(m, p + 12).add(lod.position);
-    const pine = [4,12,15,17,18].includes(Math.floor(far.instanceColor.getZ(i)));
-    const width = 2 * Math.fround((pine ? 2.5 : 1.65) * Math.hypot(m[p], m[p+2]) + .1);
-    box.setFromCenterAndSize(center, size.set(width, 4 * m[p+5] + .2, width));
-    if (d > (reach - 23 + 1) ** 2 || !planes.intersectsBox(box)) {
-      omitted++;
-      continue;
+// Exercise the real material selection in both render paths. Verify
+// omissions from the shader's coverage envelope, independently of the
+// CPU distance threshold. Even the brightest texel must be discarded.
+for (const samples of [4, 0]) {
+  if (!samples) checkSamples({sceneSamples:0,getContext:()=>({getContextAttributes:()=>({antialias:false})})});
+  assert.equal(fine.material.alphaToCoverage, !!samples);
+  let promoted = 0, visible = 0, omitted = 0, invisible = 0;
+  const box = new T.Box3(), size = new T.Vector3();
+  for (let frame = 0; frame < 360; frame++) {
+    const t = frame < 180 ? frame : 359 - frame;
+    const heading = t / 12 + (frame < 180 ? 0 : Math.PI);
+    camera.position.set(314 + t * 2.45, 12, 340 + 110 * Math.sin(t / 18));
+    camera.lookAt(camera.position.x + Math.sin(heading) * 55, 3,
+      camera.position.z + Math.cos(heading) * 55);
+    camera.updateMatrixWorld();
+    update(camera);
+    lod.update(camera);
+    planes.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const expected = [];
+    for (let i = 0; i < n; i++) {
+      center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
+      const d = center.distanceToSquared(camera.position);
+      if (d < reach * reach) expected.push({ i, d });
     }
-    assert(cursor < fine.count, "Missing visible crown");
-    assert.deepEqual(fine.instanceMatrix.array.subarray(cursor * 16, cursor * 16 + 16),
-      m.subarray(p, p + 16));
-    assert(Math.abs(fine.instanceColor.getX(cursor) - original[3*i]) < 1e-5);
-    cursor++;
+    if (expected.length > limit) {
+      expected.sort((a, b) => a.d - b.d);
+      expected.length = limit;
+    }
+    // Membership drives the coarse shader fade even for offscreen trees.
+    const selected = new Set(expected.map(e => e.i));
+    for (let i = 0; i < n; i++)
+      assert(Math.abs(far.instanceColor.getX(i) - original[3*i] - Number(selected.has(i))) < 1e-5);
+    promoted += expected.length;
+    // Only the visible subset should be submitted, in the same order.
+    let cursor = 0;
+    for (const { i, d } of expected) {
+      const m = far.instanceMatrix.array, p = i * 16;
+      center.fromArray(m, p + 12).add(lod.position);
+      const pine = [4,12,15,17,18].includes(Math.floor(far.instanceColor.getZ(i)));
+      const width = 2 * Math.fround((pine ? 2.5 : 1.65) * Math.hypot(m[p], m[p+2]) + .1);
+      box.setFromCenterAndSize(center, size.set(width, 4 * m[p+5] + .2, width));
+      if (d > (reach - 23 + 1) ** 2 || !planes.intersectsBox(box)) {
+        omitted++;
+        continue;
+      }
+      if (cursor >= fine.count || fine.instanceMatrix.array[cursor*16+12] !== m[p+12] ||
+          fine.instanceMatrix.array[cursor*16+14] !== m[p+14]) {
+        const t = Math.max(0, Math.min(1, (reach - 23 - Math.sqrt(d)) / 30));
+        const detail = t*t*(3-2*t);
+        const brightest = detail + 1.95 * .5 * detail * (1-detail);
+        assert(brightest < (samples ? .025 : .4), "Missing visible crown");
+        assert(detail + .3 * .56 < .47, "Missing visible trunk");
+        invisible++;
+        continue;
+      }
+      assert.deepEqual(fine.instanceMatrix.array.subarray(cursor * 16, cursor * 16 + 16),
+        m.subarray(p, p + 16));
+      assert(Math.abs(fine.instanceColor.getX(cursor) - original[3*i]) < 1e-5);
+      cursor++;
+    }
+    assert.equal(fine.count, cursor);
+    visible += cursor;
   }
-  assert.equal(fine.count, cursor);
-  visible += cursor;
+  console.log("Fine tree instances checked", { samples, promoted, visible, omitted, invisible });
+  assert(invisible > 0);
+  assert(promoted > 500 && visible > 100 && omitted > 100);
 }
-console.log("Fine tree instances checked", { promoted, visible, omitted });
-assert(promoted > 500 && visible > 100 && omitted > 100);
 
 // A window reflection can refresh the branch arrays independently.
 // Return to exactly the same main camera so a stale cache would be observable.

@@ -77,6 +77,17 @@ try {
         renderer.render(scene, camera);
         let prev = new Uint8Array(w * h * 4),
           pixels = prev.slice();
+        // Repeat every culled frame with the last detailed instance forced
+        // back into the draw. This single stationary tree keeps its matrix.
+        const reference = new Uint8Array(pixels.length);
+        let compared = 0;
+        lod.autoUpdate = false;
+        const capture = (buffer) => {
+          renderer.setRenderTarget(target);
+          renderer.render(scene, camera);
+          renderer.setRenderTarget(null);
+          renderer.readRenderTargetPixels(target, 0, 0, w, h, buffer);
+        };
         const deltas = [],
           areas = [],
           heights = [];
@@ -84,10 +95,19 @@ try {
           camera.position.z = 608 + start + i * 0.25;
           camera.updateMatrixWorld();
           update(camera);
-          renderer.setRenderTarget(target);
-          renderer.render(scene, camera);
-          renderer.setRenderTarget(null);
-          renderer.readRenderTargetPixels(target, 0, 0, w, h, pixels);
+          lod.update(camera);
+          capture(pixels);
+          if (!fine.count) {
+            if (!i) throw Error("Detailed crown never loaded");
+            fine.count = 1;
+            fine.visible = true;
+            capture(reference);
+            fine.visible = false;
+            fine.count = 0;
+            if (reference.some((value, j) => value !== pixels[j]))
+              throw Error("Visible geometry culled at step " + i);
+            compared++;
+          }
           let delta = 0,
             area = 0,
             height = 0;
@@ -117,6 +137,7 @@ try {
         const peak = Math.max(...deltas);
         rows.push({
           genus,
+          compared,
           drift: Math.max(...heights) - Math.min(...heights),
           peak,
           step: deltas.indexOf(peak) + 1,
@@ -139,6 +160,7 @@ try {
         r.start > 6000 && r.end > r.start * 0.85 && r.end < r.start * 1.42,
         "Both models must be visible and distinct",
       );
+      assert(r.compared >= (compact ? 36 : 7), "No culling comparison");
       assert(r.drift < 10, "Crown height shifted during transition");
       assert(r.min > r.start * 0.91, "Tree disappeared during transition");
       assert(
