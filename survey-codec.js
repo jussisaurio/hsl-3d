@@ -2,8 +2,15 @@
 // texture seams. Detail pages reference exact ranges in this triangle soup.
 const legacy = 0x314c5348; // HSL1
 const delta = 0x324c5348; // HSL2
-const magic = 0x334c5348; // HSL3
+const grid = 0x334c5348; // HSL3
+const magic = 0x344c5348; // HSL4
 const block = 128;
+const place = [1, 6, 36];
+// Expand three base-six digits into three 3-bit fields once. A sentinel
+// above the last digit signals when to consume the next triangle.
+const corners = /* @__PURE__ */ Uint16Array.from({ length: 216 }, (_, i) =>
+  512 | (i % 6) | ((Math.floor(i / 6) % 6) << 3) | (Math.floor(i / 36) << 6),
+);
 
 // Each atlas packs multiple source textures at different scales. Estimate
 // their UV spacing locally from short sorted gaps, then refine the estimate
@@ -97,6 +104,8 @@ export function packSurvey(bytes) {
   for (const start of [0, 3]) {
     const size = start === 0 ? 3 : 2;
     const dict = new Map(),
+      tags = Buffer.alloc(count / 3),
+      last = new Uint32Array(count),
       codes = [],
       offsets = [];
     for (let i = start; i < values.length; i += 5) {
@@ -106,20 +115,31 @@ export function packSurvey(bytes) {
         values[i + 1] +
         (size === 3 ? "," + values[i + 2] : "");
       const id = dict.get(key);
-      // A zero adds one literal. Small backward references take one byte.
-      let code = 0;
+      // Three base-six digits fit in one byte per triangle. Zero adds
+      // a literal, 1..4 copy a recent corner, 5 reads a dictionary span.
+      const corner = (i - start) / 5;
+      let tag = 0;
       if (id === undefined) {
+        last[dict.size] = corner;
         dict.set(key, dict.size);
         offsets.push(i);
-      } else code = dict.size - id;
-      while (code >= 128) {
-        codes.push((code & 127) | 128);
-        code >>>= 7;
+      } else {
+        tag = Math.min(5, corner - last[id]);
+        last[id] = corner;
+        if (tag === 5) {
+          let code = dict.size - id;
+          while (code >= 128) {
+            codes.push((code & 127) | 128);
+            code >>>= 7;
+          }
+          codes.push(code);
+        }
       }
-      codes.push(code);
+      tags[Math.floor(corner / 3)] += tag * place[corner % 3];
     }
     parts.push(
-      Buffer.from(new Uint32Array([dict.size, codes.length]).buffer),
+      Buffer.from(new Uint32Array([dict.size, tags.length + codes.length]).buffer),
+      tags,
       Buffer.from(codes),
     );
     if (start === 3) {
@@ -155,13 +175,13 @@ export function unpackSurvey(buffer) {
   const view = new DataView(buffer);
   if (data.length < 8) return buffer;
   const version = view.getUint32(0, true);
-  if (version !== magic && version !== delta && version !== legacy)
+  const tagged = version === magic;
+  if (!tagged && version !== grid && version !== delta && version !== legacy)
     return buffer;
   const count = view.getUint32(4, true);
-  if (!count || count % 3 || count > data.length / 2)
+  if (!count || count % 3 || count > (tagged ? 1.5 : 0.5) * data.length)
     throw Error("Invalid survey size");
   const out = new Uint32Array(count * 5);
-  const slots = new Uint32Array(count);
   const floats = new Float32Array(out.buffer);
   const steps = new Float32Array(2);
   const last = new Float32Array(2);
@@ -171,26 +191,46 @@ export function unpackSurvey(buffer) {
     const n = view.getUint32(p, true),
       codes = view.getUint32(p + 4, true);
     p += 8;
-    const atlas = start === 3 && version === magic;
+    const atlas = start === 3 && (tagged || version === grid);
     const base = p + codes;
     let end = base + (atlas ? 6 * n + 8 * Math.ceil(n / block) : n * size * 4);
     if (n > count || end > data.length) throw Error("Truncated survey");
+    const slots = new Uint32Array(n);
     const previous = new Uint32Array(size);
-    let used = 0;
+    let used = 0, tagPos = p, digits = 1;
+    if (tagged) {
+      p += count / 3;
+      if (p > base) throw Error("Truncated survey tags");
+    }
     for (let i = start; i < out.length; i += 5) {
-      let code = 0,
-        shift = 0,
-        byte;
-      do {
-        if (p >= base || shift > 21) throw Error("Invalid survey code");
-        byte = data[p++];
-        code |= (byte & 127) << shift;
-        shift += 7;
-      } while (byte & 128);
-      if (code) {
-        if (code > used) throw Error("Invalid survey reference");
-        const from = slots[used - code];
-        for (let d = 0; d < size; d++) out[i + d] = out[from + d];
+      let tag = 5, byte;
+      if (tagged) {
+        if (digits === 1) {
+          digits = corners[data[tagPos++]];
+          if (!digits) throw Error("Invalid survey tags");
+        }
+        tag = digits & 7;
+        digits >>>= 3;
+      }
+      let from = -1;
+      if (tag === 5) {
+        let code = 0, shift = 0;
+        do {
+          if (p >= base || shift > 21) throw Error("Invalid survey code");
+          byte = data[p++];
+          code |= (byte & 127) << shift;
+          shift += 7;
+        } while (byte & 128);
+        if (code > used || (tagged && !code)) throw Error("Invalid survey reference");
+        if (code) from = slots[used - code];
+      } else if (tag) {
+        from = i - 5 * tag;
+        if (from < start) throw Error("Invalid recent corner");
+      }
+      if (from >= 0) {
+        out[i] = out[from];
+        out[i + 1] = out[from + 1];
+        if (size === 3) out[i + 2] = out[from + 2];
       } else {
         if (used >= n) throw Error("Missing survey literal");
         if (atlas) {

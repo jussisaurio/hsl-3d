@@ -417,3 +417,20 @@ The opening JavaScript graph went from 483,107 to 421,884 bytes (−12.7%) using
 These runs used a 30 Hz host and 80 ms simulated latency. Cold startup improved in both profiles. Warm results were mixed. Local unthrottled WebKit drew at 155/83 ms cold/warm. These results cover startup only. The 60 Hz release gate still applies.
 
 After `npm run build:pages`, run `node fleet-buffers.test.js --pages` to test the emitted worker without a DOM against the source models. The comparison covers all transferred geometry attributes and indices. Use `node mobile-profile.js --http2 --worker-cache --pages-cache --waterfall` for the HTTP/2 check, `node mobile-profile.js --constrained` for 4 Mbps and `node mobile-profile.js --webkit` for engine coverage. The six compact colour checks in `node color-check.js` also passed.
+
+## Short references in municipal geometry
+
+HSL4 uses one byte per triangle in each of the position and UV reference streams. Three base-six digits select new data, one of the last four corners, or a longer dictionary reference. The latter uses the existing variable-length encoding in a separate stream. A small lookup expands the digits, and the worker allocates one slot per unique literal in each dictionary. Vertex positions, UVs and order are bit-exact. Older HSL1–3 packets and unpacked geometry remain readable.
+
+| Local measurement | HSL3 | HSL4 |
+| --- | ---: | ---: |
+| 39 compressed sheets, bytes | 5,351,303 | 4,999,433 |
+| Eight compressed station sheets, bytes | 1,109,039 | 1,029,248 |
+| Station geometry after inflation, bytes | 2,028,043 | 1,714,978 |
+| Temporary dictionary arrays allocated across station sheets, bytes | 1,191,420 | 667,308 |
+| Station request group in Chrome, bytes | 1,752,691 | 1,673,011 |
+| Station ready at 4 Mbps, two cold runs in ms | 7,243 / 7,203 | 7,046 / 7,070 |
+
+The readiness mark fires when the tile replaces the opening mesh. The browser comparison uses a mobile Chrome viewport at 4× CPU slowdown, 80 ms latency and a 30 Hz host. The timing samples are indicative. The byte counts are deterministic. Dictionary allocation is cumulative and excludes decoded output and other worker buffers. In Node, 52 alternating measured passes after eight warmups over already inflated station sheets took a median 3.66 → 3.60 ms. A simpler digit decoder initially took 4.17 ms.
+
+Run `node mobile-assets.test.js` for all 39 exact comparisons, malformed references, older versions and size budgets. The complete set must fit below 59% of directly gzipped source geometry. Station geometry must stay below 1,040,000 bytes compressed and 1,730,000 inflated. After `npm run build:pages`, run `node mobile-profile.js --constrained --waterfall` for the 1,690,000-byte station group limit and request ordering.

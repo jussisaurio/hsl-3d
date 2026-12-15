@@ -92,6 +92,8 @@ import { packSurvey, unpackSurvey } from "./survey-codec.js";
 import { readdirSync } from "node:fs";
 let oldSize = 0,
   newSize = 0,
+  stationSize = 0,
+  stationInput = 0,
   sheets = 0;
 for (const name of readdirSync("public/city").filter((f) =>
   f.endsWith(".bin"),
@@ -106,10 +108,17 @@ for (const name of readdirSync("public/city").filter((f) =>
     unpackSurvey(Uint8Array.from(pack.subarray(0, -1)).buffer),
   );
   oldSize += gzipSync(raw, { level: 9 }).length;
-  newSize += gzipSync(pack, { level: 9 }).length;
+  const size = gzipSync(pack, { level: 9 }).length;
+  newSize += size;
+  if (name.startsWith("9327-4742-")) {
+    stationSize += size;
+    stationInput += pack.length;
+  }
   sheets++;
 }
-assert(sheets >= 39 && newSize < oldSize * 0.64);
+assert(sheets >= 39 && newSize < oldSize * 0.59);
+assert(stationSize < 1040000 && stationInput < 1730000);
+console.log("Station survey", { stationSize, stationInput });
 // Alternate signs, signed zero, subnormals, infinities and NaN payloads.
 // The codec operates on words, so even these inputs must survive exactly.
 const special = Buffer.from(
@@ -144,6 +153,37 @@ assert.deepEqual(
   new Uint32Array(unpackSurvey(Uint8Array.from(deltaSheet).buffer)),
   Uint32Array.from(Array(3).fill([-1, 1, -2, 2, -3]).flat()),
 );
+// A frozen HSL3 packet exercises the previous atlas and reference encoding.
+const hsl3 = Buffer.from(
+  "SFNMMwMAAAACAAAAAwAAAAABAAAAAAAAAH8CAAAAAABAgAEAAAAAgACAAQIAAAADAAAAAAEAAgIAAAAABAIAAAAAAACAPgAAgD4=",
+  "base64",
+);
+assert.deepEqual(
+  new Float32Array(unpackSurvey(Uint8Array.from(hsl3).buffer)),
+  Float32Array.of(1, 2, 3, 0.25, 0.5, 1, 2, 3, 0.25, 0.5, 4, 5, 6, 0.5, 0.75),
+);
+// One triangle of literals, then references to all four recent distances
+// and a dictionary reference back to the very first corner.
+const repeated = Buffer.from(Float32Array.from(
+  [1, 2, 3, 3, 7, 3, 3, 3, 7, 3, 9, 1, 3, 3, 3].flatMap(x => [x, x, x, x, x]),
+).buffer);
+const tagged = Uint8Array.from(packSurvey(repeated));
+assert.deepEqual(Buffer.from(unpackSurvey(tagged.buffer)), repeated);
+assert.deepEqual([...tagged.subarray(16, 21)], [
+  0, 1 + 36 * 2, 1 + 6 + 36 * 4, 2 + 36 * 5, 3 + 6 + 36,
+]);
+for (const [offset, value, message] of [
+  [16, 216, /Invalid survey tags/],
+  [16, 1, /Invalid recent corner/],
+  [16, 5, /Invalid survey reference/],
+  [21, 0, /Invalid survey reference/],
+  [21, 128, /Invalid survey code/],
+  [12, 4, /Truncated survey tags/],
+]) {
+  const damaged = tagged.slice();
+  damaged[offset] = value;
+  assert.throws(() => unpackSurvey(damaged.buffer), message);
+}
 // No predictable UV grid. Exercise overflow corrections, partial blocks
 // and arbitrary NaN payloads without converting the input to JS numbers.
 let state = 0x7fffffff;
