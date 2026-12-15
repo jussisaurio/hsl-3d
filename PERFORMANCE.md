@@ -568,3 +568,13 @@ Vehicle builders now write triangle attributes directly into final buffers and r
 | Rail through train | 82.4 | 56.1 | 56.6 |
 
 These isolate worker latency. They exclude city contention, WebGL upload and display. Use `node --expose-gc fleet-profile.js` for builder timing alone. The Pages opening JavaScript grew from 426,162 to 426,791 gzip bytes. Packed geometry remains 12,460,708 bytes. `node fleet-buffers.test.js --pages` also checks the pre-change digest of the expanded model attributes and train lighting layout. Blank Chrome still measured 30 Hz during these trials, so full 60 Hz interaction checks remain pending.
+
+## Street pan and pedestrian ground queries
+
+On 65b1b93 a separate desktop Chrome replay of the central tile took 5.2 ms for 2,400 chase-camera decisions and 13.8 ms for 2,400 side-camera decisions including roof probes. This was small compared with the recurring street simulation cost. The sustained desktop profile instead highlighted ground sampling for pedestrians outside the view.
+
+The renderer now checks both side planes against a vertical segment covering possible pedestrian sphere centres before sampling terrain. The full survey ranges from 0 to 118.4 m. The terrain test enforces headroom for bridge approaches. Both the main and reflecting camera have to miss before skipping a walker. The simulation still runs steering, traffic avoidance and station interactions for those walkers.
+
+Run `node crowd-profile.js --check` to compare against full sphere checks in a fresh process. The 480-frame forecourt rotation with a counter-rotating mirror every fourth frame retained all 65,909 actor updates. The SHA-256 digest of rendered instance data matched for the mirror and forward passes. Exact sphere checks fell from 80,119 to 24,924. The desktop gate requires identical results and fewer than 40% of the original checks. In separate Node timing runs with three warmups and eleven measured sweeps, median milliseconds in exact/early/early/exact order were 19.50/18.45/18.63/19.34.
+
+A desktop development Chrome pair using `node sustained-profile.js --profile --desktop` covered 1,200 pan frames each at width 971 on the 30 Hz host. Mean street CPU fell from 1.256 to 1.029 ms, mean total CPU from 3.538 to 3.296 ms and sampled allocation from 487.38 to 456.92 MB. The sum attributed to cellFooting, sampleCell and metres fell from 61.20 to 30.88 MB. Sampling adds overhead and attribution can move between functions. Both runs had 1,200 intervals above 25 ms. These are diagnostic results only. The full-resolution 60 Hz gate and physical iPhone performance remain unverified. Counted Pages opening JS grew by 112 gzip bytes to 426,903.

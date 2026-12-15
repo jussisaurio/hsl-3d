@@ -162,6 +162,7 @@ try {
   const { columns, rows, unpack, elevation } =
     await import("./terrain-grid.js");
   const { heights } = unpack(data);
+  assert(heights.every(h => h >= 0 && h <= 1190), "Recheck pedestrian culling bounds");
   const bytes = Object.values(packet.blocks).reduce(
     (sum, a) => sum + a.byteLength,
     0,
