@@ -132,7 +132,7 @@ function receiveCrowd(near, far) {
   });
 }
 const updateTraffic = roadTraffic(scene, skyline, renderer, camera);
-const updateSignals = signals(scene, heightAt);
+const updateSignals = signals(scene);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 installLook(scene);

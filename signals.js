@@ -3,10 +3,21 @@ import * as T from "three";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { daylight } from "./lighting.js";
-import {signalGeometry} from "./signal-geometry.js";
-export {signalGeometry};
 
-export function signals(scene, height) {
+export function signalGeometry({ vertices, index }) {
+  const geo = new T.BufferGeometry(),
+    buf = new T.InterleavedBuffer(vertices, 10);
+  geo.setIndex(new T.BufferAttribute(index, 1));
+  for (const [name, n, i] of [
+    ["position", 3, 0],
+    ["normal", 3, 3],
+    ["fixture", 4, 6],
+  ])
+    geo.setAttribute(name, new T.InterleavedBufferAttribute(buf, n, i));
+  return geo;
+}
+
+export function signals(scene) {
   const material = new T.ShaderMaterial({
     uniforms: { daylight, waveTime, ...sunUniforms },
     side: T.DoubleSide,
@@ -71,13 +82,13 @@ export function signals(scene, height) {
   }`,
   });
   let mesh;
-  return (x, z, dist, vertices, warm = false) => {
+  return (x, z, dist, buffers, warm = false) => {
     const visible =
       withinDetail(dist, 495, mesh?.visible, 50) &&
       withinDetail(Math.abs(x - 195), 528, mesh?.visible, 55) &&
       withinDetail(Math.abs(z - 413), 390, mesh?.visible, 40);
-    if ((visible || warm) && !mesh && vertices) {
-      mesh = new T.Mesh(signalGeometry(height,vertices), material);
+    if ((visible || warm) && !mesh && buffers) {
+      mesh = new T.Mesh(signalGeometry(buffers), material);
       mesh.layers.enable(1);
       scene.add(mesh);
     }

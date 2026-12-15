@@ -531,8 +531,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
     );
     const lawn = new Uint8Array((768 * 768) / 8);
     const sun = await paint(layers, 768, grove, curb, true, lawn);
-    const poles = tracks ? signalVertices((x,z)=>localHeight(grid,x,z)) : null;
-    if(poles)transfer.push(poles.buffer);
+    const poles = tracks ? signalVertices((x,z)=>localHeight(grid,x,z), transfer) : null;
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
     const marketLight = key === "9327-4742" ? bakeMarketLight() : null;

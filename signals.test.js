@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { signalVertices } from "./signal-geometry.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { signalGeometry } from "./signals.js";
@@ -23,11 +25,31 @@ assert.deepEqual(
     tram: tram != null,
   })),
 );
-const poles = signalGeometry((x, z) => 0.02 * x + 0.001 * z);
+const transfer = [];
+const source = signalVertices((x, z) => 0.02 * x + 0.001 * z, transfer);
+const poles = signalGeometry(structuredClone(source, { transfer }));
+assert.equal(source.vertices.byteLength + source.index.byteLength, 0);
+const { array: indices } = poles.index;
+const { array: data, stride } = poles.attributes.position.data;
+assert(indices instanceof Uint16Array);
+assert.equal(indices.length, 38436);
+assert.equal(stride, 10);
+const bytes = indices.byteLength + data.byteLength;
+assert(bytes <= 755000);
+// Expand in original draw order. Hash all ten Float32 values per corner,
+// including hard edges, cycle offsets and local coordinates for lamp icons.
+const expanded = new Float32Array(indices.length * stride);
+indices.forEach((v, i) => {
+  assert(v < data.length / stride);
+  expanded.set(data.subarray(v * stride, (v + 1) * stride), i * stride);
+});
+assert.equal(createHash("sha256").update(expanded).digest("hex"),
+  "bfe8f7f365ae8830358679de44f963be6be4915351915f6ec81f05e7ecaa28ba");
+console.log("Signal mesh bytes", bytes, "vertices", data.length / stride);
 assert.equal(new Set(sites.map((p) => p[0])).size, 40);
 const f = poles.attributes.fixture;
 assert(f.data.array.every(Number.isFinite));
-assert(f.count < 45000);
+assert(f.count <= 17000);
 for (const [id, x, z, , motor, walk, tram] of sites) {
   const kinds = new Set();
   for (let i = 0; i < f.count; i++) {

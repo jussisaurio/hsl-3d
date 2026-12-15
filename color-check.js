@@ -2,7 +2,8 @@ import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const landmarks = process.argv.includes("--landmarks");
-const station = landmarks || process.argv.includes("--station");
+const signals = process.argv.includes("--signals");
+const station = signals || landmarks || process.argv.includes("--station");
 const server = await preview({
   configFile: false,
   base: "/hsl-3d/",
@@ -23,7 +24,10 @@ try {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
   });
   await page.addInitScript(() => (window.__HSL_REPLAY__ = true));
-  for (const q of landmarks ? [
+  for (const q of signals ? [
+    "station=day&view=lights",
+    "station=night&view=junction",
+  ] : landmarks ? [
     "station=day&view=clock",
     "station=night&view=clock",
   ] : station ? [
@@ -49,7 +53,7 @@ try {
     if (station) await page.waitForFunction(
       () => performance.getEntriesByName("hsl-station")[0]?.detail === 8,
     );
-    const result = await page.evaluate(async ({ station, landmarks }) => {
+    const result = await page.evaluate(async ({ station, landmarks, signals }) => {
       const engine = document.querySelector('script[src*="/three-"]');
       const api = await import(engine.src);
       const r = Object.values(api).find((v) => v?.isWebGLRenderer);
@@ -92,12 +96,33 @@ try {
             date = clock();
           performance.now = () => t;
           Date.now = () => date;
+          function expandPalette(mesh, id, label, table) {
+            const g = mesh.geometry, ids = g.attributes[id];
+            const mat = mesh.material;
+            const value = mat.uniforms[table].value;
+            const data = landmarks ? value.image.data : value;
+            const pigment = new Float32Array(ids.count * 4);
+            for (let i = 0; i < ids.count; i++) {
+              const k = ids.array[i] * 4;
+              pigment.set(data.subarray(k, k + 4), i * 4);
+            }
+            g.setAttribute(label, new ids.constructor(pigment, 4));
+            if (!landmarks) g.setAttribute("uv", new ids.constructor(Float32Array.from(g.attributes.uv.array), 2));
+            mat.vertexShader = mat.vertexShader
+              .replace(`attribute float ${id};`, `attribute vec4 ${label};`)
+              .replace(landmarks
+                ? "vec4 finish=texelFetch(landmarkFinishes,ivec2(int(finishId),0),0);"
+                : "vec4 pigment=finishes[int(surfaceId)];", "");
+            if (!mat.vertexShader.includes(`attribute vec4 ${label};`))
+              throw Error("Reference shader did not expand material IDs");
+            mat.needsUpdate = true;
+          }
           const space = station ? colorspace : "srgb";
           snapshot(space);
           const a = snapshot(space);
           let draws = 0, visible = 0;
           if (station) {
-            const [id, label, table] = landmarks
+            const [id, label, table] = signals ? ["fixture"] : landmarks
               ? ["finishId", "finish", "landmarkFinishes"]
               : ["surfaceId", "pigment", "finishes"];
             const parts = [];
@@ -116,24 +141,12 @@ try {
               const g = mesh.geometry;
               const ids = g?.attributes[id];
               if (!ids) return;
-              const mat = mesh.material;
-              const value = mat.uniforms[table].value;
-              const data = landmarks ? value.image.data : value;
-              const pigment = new Float32Array(ids.count * 4);
-              for (let i = 0; i < ids.count; i++) {
-                const k = ids.array[i] * 4;
-                pigment.set(data.subarray(k, k + 4), i * 4);
+              if (signals) {
+                if (g.index?.count !== 38436) throw Error("Missing indexed signal mesh");
+                mesh.geometry = g.toNonIndexed();
+              } else {
+                expandPalette(mesh, id, label, table);
               }
-              g.setAttribute(label, new ids.constructor(pigment, 4));
-              if (!landmarks) g.setAttribute("uv", new ids.constructor(Float32Array.from(g.attributes.uv.array), 2));
-              mat.vertexShader = mat.vertexShader
-                .replace(`attribute float ${id};`, `attribute vec4 ${label};`)
-                .replace(landmarks
-                  ? "vec4 finish=texelFetch(landmarkFinishes,ivec2(int(finishId),0),0);"
-                  : "vec4 pigment=finishes[int(surfaceId)];", "");
-              if (!mat.vertexShader.includes(`attribute vec4 ${label};`))
-                throw Error("Reference shader did not expand material IDs");
-              mat.needsUpdate = true;
               const before = mesh.onBeforeRender;
               mesh.onBeforeRender = function (...args) {
                 draws++;
@@ -162,7 +175,7 @@ try {
           });
         };
       });
-    }, { station, landmarks });
+    }, { station, landmarks, signals });
     console.log(q, result);
     if (station) assert(result.draws > 0 && result.visible > 0, "Missing station geometry");
     assert.equal(result.colorspace, "srgb-linear");
