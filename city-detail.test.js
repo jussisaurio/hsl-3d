@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as T from "three";
+import { clipSurvey, surveyBounds } from "./survey-view.js";
 import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
 
 const read = (path) => readFile(new URL("./public" + path, import.meta.url));
@@ -26,7 +27,9 @@ for (let i = 0; i < base.parts; i++) {
     new T.BufferAttribute(new Float32Array((n>>1) * 3), 3),
   );
   const material = new T.ShaderMaterial({ uniforms: { daylight: uniform } });
-  entry.city.push(new T.Mesh(geometry, material));
+  const mesh = new T.Mesh(geometry, material);
+  clipSurvey(mesh, surveyBounds(geometry.attributes.position.array, 3, ids), undefined, true);
+  entry.city.push(mesh);
 }
 for (const { key: page, ranges } of pages) {
   const bytes = await read(root + page + ".bin");
@@ -77,6 +80,33 @@ globalThis.createImageBitmap = async () => {
   live++;
   return { close: () => live-- };
 };
+// Keep every synthetic vertex in view to isolate replacement from
+// frustum rejection. Compare the actual draws with an independent bitmap.
+const allVisible = new T.PerspectiveCamera(45, 1, 1, 100);
+allVisible.position.z = 20;
+allVisible.updateMatrixWorld();
+function verifySheet(index, mesh, mask) {
+  const g = mesh.geometry;
+  const source = sources[index];
+  assert.equal(g.index.version, 0);
+  assert.deepEqual(g.index.array, source);
+  let cursor = 0;
+  function draw() {
+    const { start, count } = g.drawRange;
+    for (let k = start; k < start + count; k++) {
+      while (mask[cursor]) cursor++;
+      assert.equal(k, cursor, "Reordered, missing or duplicated base triangle");
+      assert.equal(g.index.array[k], source[cursor++]);
+    }
+  }
+  const renderer = { renderBufferDirect: draw };
+  mesh.onBeforeRender(renderer, null, allVisible);
+  draw();
+  mesh.onAfterRender(renderer, null, allVisible);
+  while (mask[cursor]) cursor++;
+  assert.equal(cursor, source.length);
+  assert.deepEqual(g.drawRange, {start: 0, count: source.length});
+}
 try {
   for (const [x, z] of [
     [145, 385],
@@ -106,17 +136,8 @@ try {
       for (const [index, start, count] of page.ranges)
         hidden[index].fill(1, start, start + count);
     }
-    for (const [index, mesh] of entry.city.entries()) {
-      const g = mesh.geometry;
-      if (!g.index) {
-        assert.ok(!hidden[index].some(Boolean));
-        continue;
-      }
-      let rendered = 0;
-      for (let j = 0; j < hidden[index].length; j++)
-        if (!hidden[index][j]) assert.equal(g.index.array[rendered++], sources[index][j]);
-      assert.equal(g.drawRange.count, rendered);
-    }
+    for (const [index, mesh] of entry.city.entries())
+      verifySheet(index, mesh, hidden[index]);
   }
   // First flyover, low over Kaivokatu. Keep coverage on the station
   // and the nearer roof without increasing the four-page memory limit.
@@ -189,10 +210,8 @@ try {
   updateCityDetail(entry, 500, 500, 1600);
   assert.equal(live, 0);
   assert.equal(entry.group.children.length, 0);
-  for (const mesh of entry.city) {
-    const g = mesh.geometry;
-    if (g.index) assert.deepEqual(g.index.array, sources[entry.city.indexOf(mesh)]);
-  }
+  for (const [index, mesh] of entry.city.entries())
+    verifySheet(index, mesh, new Uint8Array(sources[index].length));
 } finally {
   disposeCityDetail(entry);
   globalThis.fetch = previousFetch;
