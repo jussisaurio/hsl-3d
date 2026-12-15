@@ -1646,3 +1646,38 @@ runs at the available timestamp resolution. On the street view, GPU
 selection took 0.082–0.090 ms versus 0.074 ms with CPU selection, while
 encoding took 2–3 versus 27–38 microseconds. These are survey-only
 measurements. The public renderer continues to use WebGL.
+
+### Reusing WebGPU visibility across moving frames
+
+The survey lab can retain indirect commands and compacted indices between
+frames. It renders from the current camera on every frame. A refresh
+expands all six culling planes by six metres. For each later camera, the
+change in signed distance to a plane is affine, so its maximum over the
+loaded bounds occurs at the corner selected by the signs of the normal
+difference. Reuse is safe when all six maxima remain within the margin.
+The comparison stays anchored to the last refresh. Refits, changed range
+data, other visibility dispatches and batch changes invalidate reuse.
+Call invalidate if the encoded work is discarded before submission.
+
+Run `npm run test:survey-gpu`. The plane test agreed with exhaustive
+corner checks on 1,001 views. A 96-frame street path translates, gradually
+steers, then turns abruptly. All 96 views matched the uncropped reference
+pixel for pixel, with coverage checks on the actual indirect commands.
+The forward path refreshed 31 times, the reverse 32. The test also checks
+refits and range changes with a stationary camera.
+
+Mean GPU milliseconds for the survey on Apple Metal 3 Chrome, over four
+traversals per run with balanced direction and mode order
+
+| Run | Recalculate every frame | Reuse | CPU selection |
+| --- | ---: | ---: | ---: |
+| 1 | 0.11093 | 0.08574 | 0.09254 |
+| 2 | 0.11012 | 0.07889 | 0.08437 |
+| 3 | 0.09643 | 0.09124 | 0.10136 |
+
+Each frame repeats the same decision eight times for timestamp precision,
+including eight dispatches on a refresh. CPU selection uses the same
+WebGPU render pipeline. Timings exclude JS encoding. Individual traversals
+varied enough to reverse the ordering. These are small absolute differences
+for a synthetic path using the simple survey shader. Full-scene GPU time
+and sustained energy use still require separate testing.

@@ -276,13 +276,20 @@ export async function check() {
   async function frame(mode, verify = false, splitPass = false) {
     const start = performance.now();
     const enc = device.createCommandEncoder();
-    const indirect = mode === "gpu" || mode === "interval";
+    const reuse = mode === "reuse";
+    const indirect = reuse || mode === "gpu" || mode === "interval";
+    let refresh = indirect;
     const runs = verify ? 1 : repeats;
-    if (indirect) engine.update(frustum);
+    if (indirect && !reuse) engine.update(frustum);
     for (let i = 0; i < runs; i++) {
       if (indirect) {
         const descriptor = { timestampWrites: stamps(4 * i) };
-        if (splitPass) {
+        if (reuse) {
+          // Repeat the first decision for the entire timestamp sample.
+          // Otherwise seven hits would dilute the cost of a miss.
+          if (i && refresh) engine.invalidate();
+          refresh = engine.dispatchVisible(enc, batches, frustum, descriptor);
+        } else if (splitPass) {
           for (let j = 0; j < separate.length; j++)
             engine.dispatch(
               enc,
@@ -325,7 +332,7 @@ export async function check() {
     device.queue.submit([enc.finish()]);
     await timer.mapAsync(GPUMapMode.READ);
     const t = new BigUint64Array(timer.getMappedRange());
-    const time = Number(t[runs * 4 - 1] - t[indirect ? 0 : 2]) / 1e6 / runs;
+    const time = Number(t[runs * 4 - 1] - t[refresh ? 0 : 2]) / 1e6 / runs;
     timer.unmap();
     let image,
       triangles = total;
@@ -401,7 +408,7 @@ export async function check() {
       }
     }
     if (failures.length) throw Error(failures[0]);
-    return { image, triangles, time, recorded };
+    return { image, triangles, time, recorded, refresh };
   }
   const results = [];
   for (const [name, ...args] of [
@@ -450,6 +457,56 @@ export async function check() {
       row[mode + "EncodeUs"] = Math.round((submission[mode] * 1000) / 30);
     results.push(row);
   }
+  // Measure repeated passes across a moving camera. Alternate traversal
+  // direction and mode order to include refresh costs at each turn.
+  const path = Array.from({ length: 96 }, (_, i) => [
+    10,
+    i < 40 ? 0 : i < 70 ? (i - 40) * 0.00015 : 0.6 + (i - 70) * 0.024,
+    0.12,
+    185 + i * 0.09,
+    515 - i * 0.18,
+  ]);
+  let refreshes = 0;
+  for (const [i, args] of path.entries()) {
+    view(...args);
+    const ref = await frame("all", true);
+    const actual = await frame("reuse", true);
+    if (actual.refresh) refreshes++;
+    if (ref.image.some((pixel, j) => pixel !== actual.image[j]))
+      throw Error("Stale visibility at " + i);
+  }
+  if (refreshes >= path.length / 2 || refreshes < 2)
+    throw Error("Unexpected visibility reuse " + refreshes);
+  console.log("Moving views", path.length, "refreshes", refreshes);
+  const modes = ["gpu", "reuse", "cpu"];
+  for (let turn = 0; turn < 4; turn++) {
+    if (turn % 2) path.reverse();
+    if (turn === 2) modes.reverse();
+    for (const mode of modes) {
+      engine.invalidate();
+      let ms = 0,
+        rebuilt = 0;
+      for (const args of path) {
+        view(...args);
+        const sample = await frame(mode);
+        ms += sample.time;
+        rebuilt += Number(sample.refresh);
+      }
+      console.log("Motion", turn, mode, rebuilt, ms / path.length);
+    }
+  }
+  // Same pose and topology. Even identical-looking refits must invalidate
+  // old scratch contents, as must a change to the set of clipped ranges.
+  await frame("reuse", true);
+  if ((await frame("reuse", true)).refresh)
+    throw Error("Stationary cache miss");
+  gpu.refit(0, pages[0].part);
+  if (!(await frame("reuse", true)).refresh) throw Error("Stale refit");
+  if (gpu.replace([[[0, 3]]])) record("gpu");
+  if (!(await frame("reuse", true)).refresh) throw Error("Stale clipped range");
+  if (gpu.replace([])) record("gpu");
+  if (!(await frame("reuse", true)).refresh)
+    throw Error("Stale restored range");
   // Exercise an existing render bundle through a stable material split
   // and restoration. Refit in the new order, leaving vertex data untouched.
   const part = pages[0].part;
@@ -611,7 +668,7 @@ export async function check() {
     const reference = await frame("all", true);
     if (ranges.length === gpu.spans.length && reference.image.some(Boolean))
       throw Error("Nonempty blank reference");
-    for (const mode of ["interval", "gpu"]) {
+    for (const mode of ["reuse", "interval", "gpu"]) {
       const actual = await frame(mode, true);
       if (reference.image.some((pixel, j) => pixel !== actual.image[j]))
         throw Error("Stale or misaligned clipped command");
@@ -645,7 +702,7 @@ export async function check() {
         ...samples.map((a) => a.sort((x, y) => x - y)[15]),
       );
     }
-    for (const mode of ["interval", "gpu"]) {
+    for (const mode of ["reuse", "interval", "gpu"]) {
       const actual = await frame(mode, true);
       if (ref.image.some((pixel, j) => pixel !== actual.image[j]))
         throw Error("Detail transition mismatch " + key + " " + mode);

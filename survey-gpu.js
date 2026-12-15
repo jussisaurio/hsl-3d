@@ -1,3 +1,4 @@
+import { surveyEnvelope } from "./survey-envelope.js";
 import { surveyClusterIndices as indicesPerCluster } from "./survey-view.js";
 
 import { chunk, fitSurvey, planSurvey } from "./survey-ranges.js";
@@ -89,6 +90,12 @@ fn cull(@builtin(workgroup_id) g:vec3u,@builtin(local_invocation_index) lane:u32
 
 export async function surveyGPU(device) {
   const B = GPUBufferUsage;
+  let revision = 0;
+  const previous = [];
+  const padding = 6;
+  const envelope = surveyEnvelope(padding);
+  let cached = -1;
+  const extent = new Float64Array(6);
   const pipeline = await device.createComputePipelineAsync({
     label: "Survey visibility",
     layout: "auto",
@@ -103,16 +110,48 @@ export async function surveyGPU(device) {
   });
   const data = new Float32Array(24);
   return {
-    update(frustum) {
+    // Discard the cached result if a recorded frame is never submitted.
+    invalidate() {
+      cached = -1;
+      previous.length = 0;
+    },
+    // Call once before encoding the frame. Never reuse commands written
+    // by another pass, a replaced page set, or a previous geometry order.
+    dispatchVisible(encoder, batches, frustum, descriptor) {
+      if (
+        cached === revision &&
+        previous.length === batches.length &&
+        batches.every((batch, i) => batch === previous[i]) &&
+        envelope.covers(frustum, extent)
+      )
+        return false;
+      previous.length = batches.length;
+      for (let j = 0; j < batches.length; j++) previous[j] = batches[j];
+      extent.fill(Infinity, 0, 3);
+      extent.fill(-Infinity, 3);
+      for (const batch of batches) {
+        for (let i = 0; i < 3; i++) {
+          extent[i] = Math.min(extent[i], batch.bounds[i]);
+          extent[i + 3] = Math.max(extent[i + 3], batch.bounds[i + 3]);
+        }
+      }
+      envelope.reset(frustum);
+      this.update(frustum, padding);
+      this.dispatch(encoder, batches, descriptor);
+      cached = revision;
+      return true;
+    },
+    update(frustum, padding = 0) {
       frustum.planes.forEach(({ normal, constant }, i) => {
         normal.toArray(data, i * 4);
-        data[i * 4 + 3] = constant;
+        data[i * 4 + 3] = constant + padding;
       });
       device.queue.writeBuffer(planes, 0, data);
     },
     // Clear scratch reservations before opening the pass. Resident detail
     // batches can then share one visibility pipeline and one pass boundary.
     dispatch(encoder, batches, descriptor, compact = true) {
+      revision++;
       for (const batch of batches) encoder.clearBuffer(batch.cursor);
       const pass = encoder.beginComputePass(descriptor);
       pass.setPipeline(pipeline);
@@ -164,6 +203,14 @@ export async function surveyGPU(device) {
         size: sourceBytes + scratchBytes,
         usage: B.INDEX | B.COPY_DST | B.COPY_SRC | B.STORAGE,
       });
+      const extent = new Float64Array([
+        Infinity,
+        Infinity,
+        Infinity,
+        -Infinity,
+        -Infinity,
+        -Infinity,
+      ]);
       let plan,
         rangeBytes = 0;
       // Preserve slot addresses until a sheet grows. Publish the changed
@@ -189,6 +236,7 @@ export async function surveyGPU(device) {
             first,
             end - first,
           );
+        if (rangeBytes || reencode) revision++;
         plan = next;
         groups = words.length / 2;
         return reencode;
@@ -201,6 +249,13 @@ export async function surveyGPU(device) {
           boxes.length !== 6 * Math.ceil(length / indicesPerCluster)
         )
           throw Error("Refit requires matching survey bounds and index count");
+        revision++;
+        for (let i = 0; i < boxes.length; i += 6) {
+          for (let k = 0; k < 3; k++) {
+            extent[k] = Math.min(extent[k], boxes[i + k]);
+            extent[k + 3] = Math.max(extent[k + 3], boxes[i + k + 3]);
+          }
+        }
         device.queue.writeBuffer(bounds, box * 24, boxes);
         device.queue.writeBuffer(
           source,
@@ -226,6 +281,7 @@ export async function surveyGPU(device) {
       const bind = bindingFor(source.size),
         intervals = bindingFor(sourceBytes);
       return {
+        bounds: extent,
         refit,
         replace,
         get rangeBytes() {
