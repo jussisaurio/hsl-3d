@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import * as T from "three";
-import { motionForecast, pageLookahead } from "./page-lookahead.js";
+import {
+  descentForecast,
+  motionForecast,
+  pageLookahead,
+} from "./page-lookahead.js";
 import {
   beginPrediction,
   finishPrediction,
@@ -26,6 +30,32 @@ assert.deepEqual(predict(400, 4, 0, ride, bend), { x: 10, z: 19 });
 assert(!predict(600, 2, 0, ride, bend));
 assert(!predict(800, 1000, 0, ride, bend));
 assert(!predict(1000, 1002, 0, { id: 2 }, bend));
+
+const diveForecast = descentForecast(),
+  view = new T.PerspectiveCamera();
+function stepDive(t, angle = 0.8) {
+  const d = 250 * Math.exp(-0.48 * t * 0.001);
+  view.position.set(0, d * Math.sin(angle), d * Math.cos(angle));
+  view.lookAt(0, 0, 0);
+  view.updateMatrixWorld();
+  return diveForecast(t, 0, 0, d, view, 0.55);
+}
+assert(!stepDive(0));
+assert(!stepDive(180));
+const projected = stepDive(360);
+assert(Math.abs(projected.distance - 250 * Math.exp(-0.48 * 0.91)) < 1e-6);
+assert.equal(projected.x, 0);
+assert.equal(projected.z, 0);
+assert(
+  Math.abs(
+    projected.dy + (view.position.y - projected.distance * Math.sin(0.8)),
+  ) < 1e-6,
+);
+assert(!stepDive(540, 0.7));
+assert(!stepDive(720, 0.7));
+assert(!stepDive(1500, 0.7));
+assert(!diveForecast(1680, 0, 0, 100, null, 0.55));
+assert(!stepDive(1800, 0.7));
 
 const q = pageLookahead(),
   state = {},
@@ -159,8 +189,13 @@ async function run(id, enabled, flight) {
   const sequence = [],
     lead = [];
   let missing = 0,
-    checks = 0;
-  for (let frame = 0; frame < (flight ? 156 : id ? 675 : 145); frame++) {
+    checks = 0,
+    cold = 0;
+  for (
+    let frame = 0;
+    frame < (flight?.pitch ? 36 : flight ? 156 : id ? 675 : 145);
+    frame++
+  ) {
     now += ticks;
     while (jobs.length && jobs[0].end <= now) jobs.shift().resolve();
     if (entry.detailPhotos?.loading && !jobs.length) {
@@ -172,7 +207,20 @@ async function run(id, enabled, flight) {
       ? sample(stream, stream.points[0].time + (frame * ticks) / 1000, false)
       : null;
     if (id && !v) break;
-    const offset = (Math.max(0, frame - 10) * 0.48 * 80 * ticks) / 1000;
+    const dist = flight?.pitch
+      ? 290 *
+        Math.exp(
+          (-0.48 *
+            Math.min(flight.stop ?? 20, Math.max(0, frame - 10)) *
+            ticks) /
+            1000,
+        )
+      : flight
+        ? 80
+        : 30;
+    const offset = flight?.pitch
+      ? 0
+      : (Math.max(0, frame - 10) * 0.48 * 80 * ticks) / 1000;
     const x = flight
         ? flight.x + flight.dx * offset
         : id
@@ -184,8 +232,13 @@ async function run(id, enabled, flight) {
     camera.position.set(x - 20 * Math.sin(h), 12, z + 20 * Math.cos(h));
     camera.lookAt(x, 4, z);
     if (flight) {
-      camera.position.set(x - flight.dx * 80, 65, z - flight.dz * 80);
-      camera.lookAt(x, 65, z);
+      const reach = dist * Math.cos(flight.pitch || 0);
+      camera.position.set(
+        x - flight.dx * reach,
+        flight.pitch ? 5 + dist * Math.sin(flight.pitch) : 65,
+        z - flight.dz * reach,
+      );
+      camera.lookAt(x, flight.pitch ? 5 : 65, z);
       gestureWork(now);
     }
     camera.updateMatrixWorld();
@@ -195,8 +248,8 @@ async function run(id, enabled, flight) {
         camera.matrixWorldInverse,
       ),
     );
-    const dist = flight ? 80 : 30;
-    if (enabled) beginPrediction(now, x, z, dist, v, path);
+    if (enabled)
+      beginPrediction(now, x, z, dist, v, path, flight ? camera : null);
     if (!flight || !deferDetail(now)) {
       checks++;
       updateCityDetail(entry, x, z, dist, camera, frustum);
@@ -208,6 +261,7 @@ async function run(id, enabled, flight) {
     await settle();
     assert(s.pages && (!s.loading || jobs.length) && !s.failed.size);
     for (const p of s.wanted) if (!s.active.has(p)) missing++;
+    if (frame === 10) cold = missing;
     assert(s.active.size <= 2);
     for (const p of s.active.keys()) {
       if (early.has(p.key)) {
@@ -230,6 +284,7 @@ async function run(id, enabled, flight) {
   return {
     sequence,
     checks,
+    cold,
     lead,
     requests: requested.length,
     decoded,
@@ -312,6 +367,82 @@ for (delay of [0, 540]) {
   if (delay) assert(before >= 150 && after <= before * 0.55);
   console.log("Fly total", { delay, before, after, extra, bytes, hits });
 }
+// Flat ground. At the original orbit pitch W reduces the eye-to-target
+// distance exponentially, while the horizontal map focus stays fixed.
+for (const stop of [20, 6, 9, 12])
+  for (delay of stop === 20 ? [0, 540] : [540]) {
+    let before = 0,
+      after = 0,
+      extra = 0,
+      hits = 0,
+      bytes = 0,
+      wasted = 0,
+      cold = 0;
+    for (const [x, z] of [
+      [150, 430],
+      [220, 520],
+      [550, 450],
+      [440, 850],
+      [915, 314],
+      [723, 632],
+    ]) {
+      for (const pitch of [0.55, 0.85, 1.15])
+        for (const { dx, dz } of flights) {
+          const dive = { x, z, pitch, dx, dz, stop };
+          const base = await run(null, false, dive),
+            ahead = await run(null, true, dive);
+          if (!delay) {
+            assert.deepEqual(ahead.sequence, base.sequence);
+            assert.equal(ahead.decoded, base.decoded);
+          }
+          before += base.missing;
+          after += ahead.missing;
+          extra += ahead.bytes - base.bytes;
+          hits += ahead.lead.length;
+          bytes += base.bytes;
+          assert.equal(ahead.cold, base.cold);
+          cold += base.cold;
+          if (ahead.bytes > base.bytes) wasted++;
+          if (
+            delay &&
+            process.env.SHOW_DIVES &&
+            (ahead.lead.length || ahead.bytes > base.bytes)
+          )
+            console.log(
+              "dive",
+              x,
+              z,
+              pitch,
+              dx,
+              dz,
+              base.missing,
+              ahead.missing,
+              ahead.bytes - base.bytes,
+              ahead.lead.join(),
+            );
+        }
+    }
+    assert(extra <= bytes * 0.01);
+    assert(after <= before);
+    if (stop === 20 && delay) {
+      assert(hits >= 9 && before - cold > 300);
+      assert(after - cold <= (before - cold) * 0.95);
+    }
+    console.log(
+      "Dive total",
+      JSON.stringify({
+        stop,
+        delay,
+        before,
+        after,
+        cold,
+        extra,
+        bytes,
+        hits,
+        wasted,
+      }),
+    );
+  }
 Object.defineProperty(navigator, "connection", { value: { saveData: true } });
 assert.equal((await run(null, true)).lead.length, 0);
 navigator.connection.saveData = false;

@@ -1893,7 +1893,7 @@ function frame(now) {
   // aerial camera only needs to check asynchronous upgrades periodically.
   const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
   if (rideFrame !== 1 && now - lastTiles > tileInterval) {
-    beginPrediction(now,x,z,dist,follow ? v : null,activePath);
+    beginPrediction(now,x,z,dist,follow ? v : null,activePath,flyingFree ? camera : null);
     detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer);
     finishPrediction(now);
     lastTiles = now;

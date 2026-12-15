@@ -16,7 +16,18 @@ const site = await createServer({
             "if (flyingFree) positionFly();",
             `
           if(flyingFree){
-            if (!window.started) {
+            if (window.dive) {
+              const [tx,tz,heading,pitch]=window.dive;
+              window.dive=null;
+              yaw=heading;
+              el=pitch;
+              altitudeScale=Math.sin(el);
+              const reach=290*Math.cos(el);
+              eye.x=tx+Math.sin(yaw)*reach;
+              eye.z=tz+Math.cos(yaw)*reach;
+              eye.y=freeCameraGround(eye.x,eye.z)+290*altitudeScale;
+              window.started=true;
+            } else if (!window.started) {
               window.started=true;
               eye.set(15,86,405);
               yaw=-Math.PI/2;
@@ -24,7 +35,7 @@ const site = await createServer({
               altitudeScale=.8;
             }
             positionFly();
-            window.distance=eye.x;
+            window.distance=eye.x;window.range=dist;
           }
         `,
           );
@@ -42,7 +53,7 @@ const site = await createServer({
             .replace(
               "function readPair(page, state, signal) {",
               `$&
-          if(signal && window.started)window.events.push(["early",page.key,performance.now()]);
+          if(signal && window.started)window.events.push(["early",page.key,performance.now(),false,!!future?.distance]);
         `,
             )
             .replace(
@@ -74,11 +85,31 @@ try {
   });
   await page.goto(site.resolvedUrls.local[0] + "?station=day&view=junction");
   await page.waitForFunction(() => performance.now() > 6500);
+  const dives = process.argv.includes("--dives");
+  if (dives) {
+    await page.evaluate(() => (window.dive = [150, 430, Math.PI, 0.85]));
+  }
   await page.click("#mode-fly");
-  await page.waitForTimeout(1700);
-  await page.keyboard.down("w");
-  await page.waitForFunction(() => window.distance > 1000);
-  await page.keyboard.up("w");
+  if (dives) {
+    for (const pose of [
+      null,
+      [915, 314, 0, 0.85],
+      [220, 520, -Math.PI / 2, 0.55],
+      [150, 430, 0, 0.55],
+    ]) {
+      if (pose) await page.evaluate((p) => (window.dive = p), pose);
+      await page.waitForTimeout(2000);
+      await page.keyboard.down("w");
+      await page.waitForFunction(() => window.range < 90);
+      await page.keyboard.up("w");
+      await page.waitForTimeout(850);
+    }
+  } else {
+    await page.waitForTimeout(1700);
+    await page.keyboard.down("w");
+    await page.waitForFunction(() => window.distance > 1000);
+    await page.keyboard.up("w");
+  }
   const { events, scans } = await page.evaluate(() => ({
     events: window.events,
     scans: window.scans,
@@ -91,10 +122,17 @@ try {
   console.log({
     scans,
     requests: early.length,
+    dives: early.filter((e) => e[4]).length,
     adopted: adopted.length,
     lead,
     errors,
   });
+  if (dives)
+    assert(
+      early.some(
+        (e) => e[4] && adopted.some((a) => a[1] === e[1] && a[2] > e[2]),
+      ),
+    );
   assert.deepEqual(errors, []);
   assert(scans[0] >= 15 && scans[1] >= 15);
   assert(adopted.length > 0 && lead.every((n) => n > 0));

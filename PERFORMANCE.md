@@ -2081,3 +2081,41 @@ rest of the flight. The browser reports an eligible 10 Mbps connection
 to the scheduler and loads local assets at normal speed. The check
 counts both skipped and completed scans and requires actual adoption.
 Two early requests were adopted after 733 and 366 ms in one run.
+
+### Forecasting a Fly descent
+
+At the original orbit pitch, holding W over level ground keeps the map
+focus stationary. The planar velocity test alone issued zero speculative
+requests on 72 simulated descents. The Fly predictor now measures the eye
+and range on two consecutive intervals, rejecting turns, stalls, sideways
+motion and implausible speeds. Fly speed scales with range, so the
+forecast uses the measured logarithmic rate of change. Page ranking tests
+the translated frustum, projected foreground roof intersection and
+predicted distance. The current view and demand ranking stay unchanged.
+
+Run `node page-lookahead.test.js` for six central-tile locations, four
+headings and three pitches. Each trace starts at a range of 290 m.
+At zero transfer delay, the active sequences and decode counts match.
+With 540 ms simulated transfers and 180 ms ticks, 720 missing samples
+preceded movement in each group. The table excludes those cold samples.
+The test caps additional source bytes at 1% in each group separately.
+
+| Held W time | Missing samples during motion and settling | Additional source bytes | Adopted requests |
+| --- | ---: | ---: | ---: |
+| 3.60 s | 334 → 312 | 0 | 10 |
+| 1.08 s | 82 → 80 | 1,074,496 | 1 |
+| 1.62 s | 111 → 99 | 1,089,282 | 6 |
+| 2.16 s | 305 → 287 | 0 | 8 |
+
+Each of the two shorter runs with extra bytes had one unused prediction
+in 72 traces. The fixed 550 ms forecast trades some lead for less waste.
+A 1.05 s forecast reduced the longest group's total by 127 samples but
+requested 19,989,658 extra bytes on 1.62 s stops, about 12% of demand.
+The simulation estimates scheduling on flat terrain. It does not measure
+the duration of an on-screen artifact or device frame time.
+
+Run `node fly-stream-check.js --dives` for four held-W descents in
+Chrome over real terrain. The fixture injects each starting pose, then
+the normal Fly camera and collision checks run. Two early requests in
+one run were adopted after 368 and 367 ms. Without the flag the original
+level crossing still runs.

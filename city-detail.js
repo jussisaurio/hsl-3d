@@ -1,4 +1,4 @@
-import { motionForecast, pageLookahead } from "./page-lookahead.js";
+import { descentForecast, motionForecast, pageLookahead } from "./page-lookahead.js";
 import { clipSurvey, setSurveyCuts } from "./survey-view.js";
 import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch, prepareDetailIndex } from "./asset-url.js";
@@ -227,19 +227,8 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   }
   const visible =
     scan && state.sections ? frontage(state.sections, camera) : null;
-  let roofWeight = 0;
-  if (camera && frustum && distance > 112 && camera.position.y > 38) {
-    const eye = camera.position;
-    foreground.set(0, -0.93, 0.5).unproject(camera).sub(eye);
-    if (foreground.y < 0) {
-      foreground.multiplyScalar((22 - eye.y) / foreground.y).add(eye);
-      roofWeight =
-        T.MathUtils.smoothstep(distance, 112, 175) *
-        (1 - T.MathUtils.smoothstep(eye.y, 142, 250));
-    }
-  }
   ranked = true;
-  const priority = rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible,roofWeight);
+  const priority = rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible);
   state.wanted = new Set(priority.map((p) => p.page));
   const dirty = new Set();
   retirePages(state, dirty);
@@ -269,7 +258,8 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   const next = priority.find((p) => !state.active.has(p.page));
   if (!next) {
     if (future && !scan && margin === 0) {
-      const predicted = rankPages(entry,state,future.x,future.z,distance,camera,frustum,centre,margin,null,roofWeight,future.x-x,future.z-z);
+      const predicted = rankPages(entry,state,future.x,future.z,future.distance ?? distance,camera,frustum,centre,margin,null,
+        future.dx ?? future.x-x,future.dz ?? future.z-z,future.dy ?? 0);
       const incoming = predicted.find(p => !state.active.has(p.page));
       if (incoming) offer = {state,page:incoming.page};
     }
@@ -290,7 +280,21 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
     });
 }
 
-function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible,roofWeight,shiftX=0,shiftZ=0) {
+function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible,shiftX=0,shiftZ=0,shiftY=0) {
+  // Translate the page boxes into the current frustum. During a dive
+  // the projected eye height also changes where the near ray hits a roof.
+  let roofWeight = 0;
+  const height = camera ? camera.position.y + shiftY : 0;
+  if (frustum && distance > 112 && height > 38) {
+    const eye = camera.position;
+    foreground.set(0, -0.93, 0.5).unproject(camera).sub(eye);
+    if (foreground.y < 0) {
+      foreground.multiplyScalar((22 - height) / foreground.y).add(eye);
+      roofWeight =
+        T.MathUtils.smoothstep(distance, 112, 175) *
+        (1 - T.MathUtils.smoothstep(height, 142, 250));
+    }
+  }
   const candidates = [];
   for (const [id, page] of state.pages.entries()) {
     if (state.failed.has(page)) continue;
@@ -316,8 +320,8 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
       // any nearby geometry behind the camera. Keep a margin during turns.
       let bonus = 0;
       if (camera && frustum && distance < 175) {
-        box.min.set(a-shiftX, -2, b-shiftZ);
-        box.max.set(c-shiftX, 60, d-shiftZ);
+        box.min.set(a-shiftX, -2-shiftY, b-shiftZ);
+        box.max.set(c-shiftX, 60-shiftY, d-shiftZ);
         if (frustum.intersectsBox(box)) {
           const forward = camera.matrixWorld.elements;
           const px = x - forward[8] * 132,
@@ -335,8 +339,8 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
       // from its target. Sample the foreground ray at typical roof height
       // and reserve detail for the nearest visible roof under that ray.
       if (roofWeight > 0) {
-        box.min.set(a-shiftX, 0, b-shiftZ);
-        box.max.set(c-shiftX, 48, d-shiftZ);
+        box.min.set(a-shiftX, -shiftY, b-shiftZ);
+        box.max.set(c-shiftX, 48-shiftY, d-shiftZ);
         if (frustum.intersectsBox(box)) {
           const u = foreground.x+shiftX, v = foreground.z+shiftZ;
           const gapToRoof = Math.hypot(
@@ -371,9 +375,9 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
   return candidates.sort((a, b) => a.score - b.score).slice(0, limit);
 }
 
-const predict = motionForecast(), ahead = pageLookahead();
+const descent = descentForecast(), predict = motionForecast(), ahead = pageLookahead();
 let future, offer, ranked, deferred;
-export function beginPrediction(now,x,z,distance,ride,path) {
+export function beginPrediction(now,x,z,distance,ride,path,fly) {
   ranked = false;
   offer = future = null;
   const network = navigator.connection;
@@ -382,7 +386,11 @@ export function beginPrediction(now,x,z,distance,ride,path) {
       (network?.downlink && network.downlink < 5)) return;
   // Deferred ranking costs one tile tick before a second confirmation.
   // Recover that lead for free movement. Rides use their route horizon.
-  future = predict(now,x,z,ride,path,deferred ? 1.05 : .85);
+  const lead = deferred ? 1.05 : .85;
+  const pan = predict(now,x,z,ride,path,lead);
+  // Longer descents cross several page boundaries. Keep the lookahead
+  // short so releasing W does not fetch a distant block.
+  future = descent(now,x,z,distance,fly,.55) ?? pan;
 }
 export function finishPrediction(now) {
   deferred = !!future && !ranked;
