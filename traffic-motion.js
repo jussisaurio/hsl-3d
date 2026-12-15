@@ -117,7 +117,7 @@ function pose(c, x, z, r2) {
 }
 
 // Separating axes for two oriented vehicles, expanded by a safety margin.
-function clearance(a, b, x, z) {
+export function clearance(a, b, x, z) {
   const cos = Math.abs(a.dx * b.dx + a.dz * b.dz),
     sin = Math.abs(a.dx * b.dz - a.dz * b.dx);
   const side = b.hsl ? 1.57 : 1.04;

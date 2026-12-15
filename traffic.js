@@ -223,12 +223,12 @@ export function roadTraffic(scene, skyline, renderer, camera) {
     .then(async ([{ group, animate }, cars]) => {
       await uploadSlot(32);
       scene.add(group);
-      draw = animate(cars);
+      draw = animate(cars, await routes);
       performance.mark("hsl-traffic", { detail: cars.length });
     })
     .catch((e) => console.warn("Simulated traffic unavailable", e));
-  const update = (x,z,dist,now,vehicles,eye,people,frustum,mirrorView) =>
-    draw?.(x,z,dist,now,vehicles,eye,people,frustum,mirrorView);
+  const update = (x,z,dist,now,vehicles,eye,people,frustum,mirrorView,period) =>
+    draw?.(x,z,dist,now,vehicles,eye,people,frustum,mirrorView,period);
   update.prepare = (meshes) => {
     if (!prepared) models = meshes;
   };
@@ -294,14 +294,26 @@ function installCars(scene, skyline, models) {
   const limit = compactDevice() ? 47 : 76;
   const position = new T.Vector3(), color = new T.Color();
   const carBounds = new T.Sphere(position, 6);
-  return (cars) => (x, z, dist, now, vehicles, eye, people, frustum, mirrorView) => {
+  let predict, started = false;
+  return (cars, routes) => (x, z, dist, now, vehicles, eye, people, frustum, mirrorView, period) => {
     const dt = now - last;
     last = now;
     for (const { bodies, shadows } of batches) bodies.count = shadows.count = 0;
-    if (dist >= 1550 || !cars.length) return;
+    if (dist >= 1550 || !cars.length) {
+      predict?.();
+      return;
+    }
+    if (period && dist > 850 && !started && now > 6 && !navigator.connection?.saveData) {
+      started = true;
+      import("./traffic-ahead.js").then(({ ahead }) => {
+        predict = ahead(routes, cars);
+      }).catch(() => {}); // The synchronous path also handles offline use.
+    }
     const radius = Math.min(930, Math.max(600, 350 + dist * 0.73));
     let total = 0;
-    const visible = advanceTraffic(cars, x, z, radius, dt, vehicles, now, people);
+    const tick = dist > 850 && !people?.length ? period : 0;
+    const visible = predict?.(x, z, radius, now, tick, vehicles, dt) ??
+      advanceTraffic(cars, x, z, radius, dt, vehicles, now, people);
     for (const car of visible) {
       if (total >= capacity) break;
       const x = car.x,

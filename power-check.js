@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
+const pair = process.argv.includes("--traffic-pair");
 const baseline = process.argv.includes("--baseline");
 const site = await preview({ preview: { host: "127.0.0.1", port: 4191 } });
 const browser = await chromium.launch({
@@ -9,7 +10,7 @@ const browser = await chromium.launch({
   args: ["--ignore-gpu-blocklist"],
 });
 try {
-  for (const mode of ["auto", "compact"]) {
+  for (const mode of pair ? ["sync","worker","worker","sync"] : ["auto","compact"]) {
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 1.5,
@@ -18,6 +19,26 @@ try {
       await page.addInitScript(() =>
         Object.defineProperty(navigator, "hardwareConcurrency", { value: 4 }),
       );
+    if (pair) await page.addInitScript((sync) => {
+      const stats = window.trafficSteps = {workers:0, steps:0, resets:0};
+      window.Worker = class extends Worker {
+        constructor(url,options){
+          const traffic=String(url).includes("traffic-ahead.worker");
+          if(traffic && sync) throw Error("Measure the synchronous fallback");
+          super(url,options);
+          if(traffic) {
+            stats.workers++;
+            this.postMessage = (data,transfer)=>{
+              if(data.state) {
+                stats.steps++;
+                if(data.reset)stats.resets++;
+              }
+              return super.postMessage(data,transfer);
+            };
+          }
+        }
+      };
+    },mode==="sync");
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
@@ -117,6 +138,14 @@ try {
       if (!baseline && phase === "pan") assert(sample[0][0] - from < 100);
     }
     assert.deepEqual(errors, []);
+    if (pair) {
+      const stats=await page.evaluate(()=>window.trafficSteps);
+      console.log(mode,stats);
+      if (mode==="worker") {
+        assert.equal(stats.workers,1);
+        assert(stats.steps-stats.resets>75);
+      } else assert.equal(stats.workers,0);
+    }
     await page.close();
     if (baseline) break;
   }
