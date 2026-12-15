@@ -1205,3 +1205,38 @@ nighttime market frames byte for byte. Mean GPU time in ms for the
 station was 5.099 → 4.647 and 6.116 → 5.868. The market was slightly
 slower, 3.975 → 4.143 and 5.089 → 5.160. The reversed comparison
 observed 48 uses around the station readbacks and only two at the market.
+
+### Native-spacing desktop pan captures
+
+The desktop MSAA target reserves 18 pixels per side by day and 34 at
+night. At 1766 × 1103 this adds about 4 and 7.6 MiB respectively for
+four samples plus the resolved colour/depth pair at eight bytes per pair.
+Direct draws use the original viewport. The target stays allocated across
+motion and idle, and changes size with lighting or viewport changes.
+Desktop daylight now reconstructs terrain using five bilinear colour taps.
+The maximum motion since capture is halved relative to night. All modes
+still reject fast swipes, rotations outside tolerance, stale depth and
+changed projections. Dynamic layers continue at canvas resolution without
+multisampling on reconstructed frames. Compact daylight remains native.
+
+Run `node perf-lab.js --pan-pair --images --desktop --day`, repeat with
+`--gentle`, then replace `--pan-pair` with `--zoom-pair` for pinches.
+Omit `--day` for the night control. At standard daytime speed the cumulative
+bound allows only one reuse. Gentle and pinch tests require two reuse ages.
+Measurements are individual paired 400-frame replays. The in-run control
+uses the same padded allocation. These are averages during slow movements,
+not improvements across all gestures.
+
+| Test | Mean GPU ms, direct → cached | GPU p95 ms | Max mean RGB error by age / 255 |
+| --- | ---: | ---: | ---: |
+| Day pan | 2.584 → 1.656 | 2.79 → 2.78 | 2.898 |
+| Gentle day pan | 2.608 → 1.497 | 3.28 → 3.02 | 2.945 |
+| Day pinch | 2.742 → 1.567 | 3.69 → 3.34 | 2.901 |
+| Night pan | 3.245 → 1.849 | 4.99 → 5.35 | 2.132 |
+
+The earlier squeezed daytime capture exceeded 4.28 levels even before
+reuse. A wider daytime motion allowance exceeded 3 levels on second
+reuse. Run `node perf-lab.js --border-pair --short` to compare against
+unmodified viewport dimensions. Across seven scenes and 35 frames, no
+channel changed by more than 20 levels. The target lifetime and clipping
+tests run in `node aerial-cache.test.js`.

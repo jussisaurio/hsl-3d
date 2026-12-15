@@ -1,4 +1,4 @@
-import {renderAerial, releaseAerial} from "./aerial-cache.js";
+import {renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -22,20 +22,26 @@ void main(){
  st=position.xy*.5+.5;
  gl_Position=vec4(position.xy,0.,1.);
 }`;
+// Keep the blur and sharpen taps inside the actual rendered viewport.
+// The sampler already clamps the lower edges to the first texel.
+const sourceUV = `uniform vec2 pixel, sourceScale;
+vec2 sourceUV(vec2 uv){
+ return min(uv,vec2(1.)-.5*pixel)*sourceScale;
+}`;
 // Reconstruct view-space positions from the actual camera, including the
 // off-axis mobile composition. Use the smaller of the two depth gradients
 // to keep the horizon from contaminating normals on the edge of a building.
 const gather = `
 varying vec2 st;
 uniform sampler2D frame,depths;
-uniform vec2 pixel;
+${sourceUV}
 uniform vec2 rayScale,depthScale;
 uniform vec3 rayOrigin;
 uniform bool daylight;
 // The inverse perspective matrix is sparse, even with a shifted
 // principal point. Share its centre ray across all 17 depth reads.
 vec3 positionAt(vec2 uv,vec3 ray){
- float d=textureLod(depths,uv,0.).r;
+ float d=textureLod(depths,sourceUV(uv),0.).r;
  return ray/(depthScale.x*(d*2.-1.)+depthScale.y);
 }
 vec3 gradient(vec3 p,vec2 origin,vec3 ray,vec2 stepUV){
@@ -74,7 +80,7 @@ float contact(){
  return min(.62,ao*.249);
 }
 void main(){
- vec3 c=texture2D(frame,st).rgb;
+ vec3 c=texture2D(frame,sourceUV(st)).rgb;
  float peak=max(c.r,max(c.g,c.b));
  float energy=daylight?smoothstep(.72,.975,peak):smoothstep(.34,.91,peak);
  gl_FragColor=vec4(c*energy,contact());
@@ -91,15 +97,15 @@ void main(){
 const finish = `
 uniform sampler2D frame,glow,wide;
 uniform bool daylight;
-uniform vec2 pixel;
+${sourceUV}
 varying vec2 st;
 void main(){
- vec3 c=texture2D(frame,st).rgb;
+ vec3 c=texture2D(frame,sourceUV(st)).rgb;
  vec2 dx=vec2(1.,1.)*pixel*1.35;
  vec2 dy=vec2(dx.x,-dx.y);
  vec4 filtered=.25*(texture2D(glow,st+dx)+texture2D(glow,st-dx)+texture2D(glow,st+dy)+texture2D(glow,st-dy));
  vec3 scatter=texture2D(wide,st).rgb;
- vec3 micro=.25*(texture2D(frame,st+dx).rgb+texture2D(frame,st-dx).rgb+texture2D(frame,st+dy).rgb+texture2D(frame,st-dy).rgb);
+ vec3 micro=.25*(texture2D(frame,sourceUV(st+dx)).rgb+texture2D(frame,sourceUV(st-dx)).rgb+texture2D(frame,sourceUV(st+dy)).rgb+texture2D(frame,sourceUV(st-dy)).rgb);
  c+=clamp((c-micro)*.15,-.026,.026);
  c*=vec3(1.)-filtered.a*(daylight?vec3(.84,.80,.72):vec3(.65,.66,.69));
  vec3 spill=daylight?.045*filtered.rgb+.117*scatter:.21*filtered.rgb+.68*scatter;
@@ -133,6 +139,7 @@ function createPipeline(samples, portrait = false) {
     frame: { value: full.texture },
     depths: { value: depth },
     pixel: { value: new T.Vector2() },
+    sourceScale: { value: new T.Vector2(1,1) },
     rayScale: { value: new T.Vector2() },
     rayOrigin: { value: new T.Vector3() },
     depthScale: { value: new T.Vector2() },
@@ -162,7 +169,11 @@ function createPipeline(samples, portrait = false) {
   const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
     blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
   return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) => {
-    full.setSize(w, h);
+    // Keep storage stable across gestures. Direct draws occupy the
+    // lower-left viewport. Only moving terrain consumes the guard band.
+    const extra = portrait || reconstruct ? 0 : 2 * desktopPad();
+    full.setSize(w + extra, h + extra);
+    full.viewport.set(0, 0, moving ? full.width : w, moving ? full.height : h);
     renderer.setRenderTarget(full);
     if (!moving) releaseAerial(full);
     let source = full;
@@ -179,6 +190,7 @@ function createPipeline(samples, portrait = false) {
     halo.setSize(Math.ceil(w / 6), Math.ceil(h / 6));
     wide.setSize(Math.ceil(w / 12), Math.ceil(h / 12));
     uniforms.pixel.value.set(1 / w, 1 / h);
+    uniforms.sourceScale.value.set(w / source.width, h / source.height);
     const m = view.projectionMatrixInverse.elements;
     uniforms.rayScale.value.set(m[0], m[5]);
     uniforms.rayOrigin.value.set(m[12], m[13], m[14]);
@@ -259,7 +271,7 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   if (temporal && effects && !idle)
     return temporal(pipeline, renderer, scene, camera, width, height);
   temporal?.reset();
-  const moving = pan && !nativePan && !daylight.value && camera.position.y >= 500 &&
+  const moving = pan && !nativePan && camera.position.y >= 500 &&
     !camera.view?.enabled && delta > 0 &&
     delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150);
   if (moving) return pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);

@@ -14,6 +14,7 @@ const cadence = process.argv.includes("--cadence-pair");
 const zoomPair = process.argv.includes("--zoom-pair");
 const panPair = zoomPair || cadence || process.argv.includes("--pan-pair");
 const desktopPan = panPair && process.argv.includes("--desktop");
+const daylightPan = desktopPan && process.argv.includes("--day");
 const crownPair = process.argv.includes("--crown-pair");
 const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
@@ -24,7 +25,8 @@ const streetAtlas = process.argv.includes("--street-atlas");
 const reverseAtlas = streetAtlas && process.argv.includes("--reverse");
 const atlasPair = streetAtlas || process.argv.includes("--atlas-pair");
 const tilePair = process.argv.includes("--tile-pair");
-const surfacePair = tilePair || atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
+const borderPair = process.argv.includes("--border-pair");
+const surfacePair = borderPair || tilePair || atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -35,6 +37,11 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (borderPair && id.endsWith("/optics.js")) {
+      const match = "const extra = portrait || reconstruct";
+      if (!src.includes(match)) throw Error("No guard band");
+      return src.replace(match, "const extra = window.cut==='singleDraws' || portrait || reconstruct");
+    }
     if (tilePair && id.endsWith("/aerial-cache.js")) {
       if (!src.includes("function fixedWorld() {}")) throw Error("Missing fixed tile hook");
       return src.replace("function fixedWorld() {}", `
@@ -112,7 +119,7 @@ const plugin = {
       return src.replace("primary === camera", 'primary === camera && window.cut!=="singleDraws"');
     if (grovePair && id.endsWith("/vegetation.js"))
       return src.replace("camera === primary", 'camera === primary && window.cut!=="singleDraws"');
-    if (surfacePair && !tilePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
+    if (surfacePair && !borderPair && !tilePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
@@ -320,7 +327,7 @@ try {
     street: "station=day&view=forecourt",
     market: streetAtlas ? "harbor=night&view=market" : "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
-    ...(grovePair || tilePair ? {
+    ...(grovePair || tilePair || borderPair ? {
       rail: "ride=train&view=window&light=night",
       night: "ride=tram&view=seat&light=night",
     } : {}),
@@ -361,7 +368,7 @@ try {
       const start = Date.parse("2026-02-02T06:00:00Z");
       Date.now = () => start + Math.floor(performance.now());
     });
-    const light = atlasPair ? (view === "overview" || view === "street" ? "day" : "night") : settlePair && !process.argv.includes("--night") ? "day" : "night";
+    const light = atlasPair ? (view === "overview" || view === "street" ? "day" : "night") : (settlePair && !process.argv.includes("--night")) || (panPair && process.argv.includes("--day")) ? "day" : "night";
     if (panPair || settlePair || atlasPair) await page.addInitScript(mode => localStorage.setItem("hsl3d-light", mode), light);
     await page.goto(server.resolvedUrls.local[0] + "?perf&" + query);
     if (panPair) await page.waitForFunction(() => window.lab && window.lab().n > 1);
@@ -452,16 +459,17 @@ try {
         if (!uses) throw Error("No distant draws");
         console.log("Distant draws", uses);
       }
-      if (result.control || (atlasPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!tilePair && !atlasPair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
+      if (borderPair && result.saved !== 0) throw Error("Guard band changed geometry");
+      if (result.control || (atlasPair || borderPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!borderPair && !tilePair && !atlasPair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
-      if (process.argv.includes("--short")) {
+      if (borderPair || process.argv.includes("--short")) {
         await page.close();
         continue;
       }
     }
-    if (panPair || atlasPair) await page.evaluate(async zoom => {
+    if (panPair || atlasPair) await page.evaluate(async ([zoom,gentle]) => {
       window.panStep = (x,y) => {
-        const scale = innerWidth < 500 ? 0.5 : 1;
+        const scale = gentle || innerWidth < 500 ? 0.5 : 1;
         document.querySelector("#overlay").dispatchEvent(new WheelEvent("wheel", {
           ctrlKey: zoom, deltaX: zoom ? 0 : x*4*scale,
           deltaY: zoom ? x*.18 : y*1.5*scale,
@@ -474,7 +482,7 @@ try {
         window.panStep(i<8?1:-1,0);
         await new Promise(requestAnimationFrame);
       }
-    }, zoomPair);
+    }, [zoomPair,process.argv.includes("--gentle")]);
     if(settlePair) await page.waitForFunction(() => performance.now() > 6100);
     if((panPair || settlePair) && process.argv.includes("--images")){
       const scores=await page.evaluate(async()=>{
@@ -505,7 +513,12 @@ try {
         return records;
       });
       console.log("images",scores.length);
-      for(const reused of (settlePair ? [0,1] : [0,1,2])){
+      // Two ordinary landscape steps exceed the daytime limit. The
+      // gentle replay must exercise both ages, as must the pinch replay.
+      const oneStep = daylightPan && !zoomPair && !process.argv.includes("--gentle") &&
+        !process.argv.includes("--portrait");
+      const ages = settlePair || (oneStep && !scores.some(r => r[0] === 2)) ? [0,1] : [0,1,2];
+      for(const reused of ages){
         const rows=scores.filter(row=>row[0]===reused);
         const metrics = [1,2,3,4].map(k=>rows.reduce((s,r)=>s+r[k],0)/rows.length);
         console.log("reused",reused,rows.length,...metrics);

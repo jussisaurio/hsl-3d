@@ -21,6 +21,11 @@ terrainLayer.addEventListener("childremoved", invalidateAerial);
 // Pad the single-sample terrain image on all sides. Idle and moving
 // views share one allocation, with a one-to-one pixel grid at its centre.
 const pad = 24;
+// Reserve up to 16 projected pixels by day, 32 by night, plus
+// two pixel centres for filtering. Lighting changes invalidate the cache.
+export function desktopPad() {
+  return daylight.value ? 18 : 34;
+}
 
 // A ray's vertical drop per unit of camera depth is bounded by the
 // three camera basis vectors and the frustum slopes. Project the whole
@@ -75,7 +80,7 @@ function createCache() {
         depths: { value: target.depthTexture },
         inverseSize: { value: new T.Vector2() },
         border: { value: 0 },
-        scale: { value: new T.Vector2(1,1) },
+        cubic: { value: false },
         toOld: { value: new T.Matrix4() },
         toNew: { value: new T.Matrix4() },
         fresh: { value: true },
@@ -87,15 +92,30 @@ function createCache() {
     uniform mat4 toOld,toNew;
     uniform vec2 inverseSize;
     uniform float border;
-    uniform vec2 scale;
+    uniform bool cubic;
     uniform bool fresh;
+    vec4 resolveCity(vec2 uv) {
+      // Five bilinear samples approximate a separable Catmull-Rom kernel.
+      // Normalize the retained weights to preserve constant colours.
+      vec2 p=uv/inverseSize-.5;
+      vec2 f=fract(p), a=floor(p)+.5;
+      vec2 l=-.5*f*(1.-f)*(1.-f), r=-.5*f*f*(1.-f);
+      vec2 mid=1.-l-r;
+      vec2 m=(a+(f*f*(3.-2.*f)-l)/mid)*inverseSize;
+      vec4 c=textureLod(image,m,0.)*mid.x*mid.y;
+      c+=textureLod(image,vec2((a.x-1.)*inverseSize.x,m.y),0.)*l.x*mid.y;
+      c+=textureLod(image,vec2((a.x+2.)*inverseSize.x,m.y),0.)*r.x*mid.y;
+      c+=textureLod(image,vec2(m.x,(a.y-1.)*inverseSize.y),0.)*l.y*mid.x;
+      c+=textureLod(image,vec2(m.x,(a.y+2.)*inverseSize.y),0.)*r.y*mid.x;
+      return c/(1.-(l.x+r.x)*(l.y+r.y));
+    }
     void main(){
-      vec2 at=(gl_FragCoord.xy+vec2(border))*scale;
+      vec2 at=gl_FragCoord.xy+vec2(border);
       ivec2 px=ivec2(at);
       float depth=texelFetch(depths,px,0).r;
       if(fresh){
         gl_FragDepth=depth;
-        gl_FragColor=scale.x==1.?texelFetch(image,px,0):textureLod(image,at*inverseSize,0.);
+        gl_FragColor=texelFetch(image,px,0);
         return;
       }
       // Guess the old UV using the previous depth at this pixel, project
@@ -109,7 +129,7 @@ function createCache() {
       z=textureLod(depths,uv,0.).r;
       back=toNew*vec4(uv*2.-1.,z*2.-1.,1.);
       gl_FragDepth=z==1.?1.:back.z/back.w*.5+.5;
-      gl_FragColor=textureLod(image,uv,0.);
+      gl_FragColor=cubic?resolveCity(uv):textureLod(image,uv,0.);
     }`,
       depthFunc: T.AlwaysDepth,
     }),
@@ -152,10 +172,10 @@ export function renderAerial(
   const { copy, target, projection, view } = cache;
   const { width, height } = renderer.domElement;
   const uniforms = copy.material.uniforms;
-  // Desktop borrows the existing MSAA buffer. Fit the overscan inside
-  // its fixed dimensions so switching modes never reallocates it.
+  // The desktop pipeline reserves a border in its MSAA buffer. The
+  // dynamic layer stays at canvas resolution across mode switches.
   const borrowed = !!full && pan;
-  const border = full ? (pan ? 34 : 0) : pad;
+  const border = full ? (pan ? desktopPad() : 0) : pad;
   const w = width + 2 * border,
     h = height + 2 * border;
   const tw = full ? width : w, th = full ? height : h;
@@ -185,7 +205,7 @@ export function renderAerial(
   }
   // Allow at most two short moves within the same overscan margin. Keep
   // sampling the original depth and colour, never a reconstructed frame.
-  const eligible = pan && camera.position.y >= 500 && !camera.view?.enabled && !daylight.value;
+  const eligible = pan && camera.position.y >= 500 && !camera.view?.enabled && (!!full || !daylight.value);
   const reuse =
     eligible &&
     valid &&
@@ -196,11 +216,11 @@ export function renderAerial(
     cache.eye.distanceTo(camera.position) *
       height *
       camera.projectionMatrix.elements[5] <
-      (full ? 64 : 40) * (camera.position.y - 150) &&
+      (full ? 2 * (border - 2) : 40) * (camera.position.y - 150) &&
     withinBorder(camera, cache.eye, width, height, border);
   uniforms.fresh.value = !reuse;
   uniforms.border.value = border;
-  uniforms.scale.value.set(tw / w, th / h);
+  uniforms.cubic.value = borrowed && daylight.value;
   if (reuse) {
     cache.remaining--;
     uniforms.toOld.value.multiplyMatrices(
@@ -212,7 +232,7 @@ export function renderAerial(
     cache.borrowed = borrowed;
     cache.border = border;
     target.setSize(tw, th);
-    uniforms.inverseSize.value.set(1 / tw, 1 / th);
+    uniforms.inverseSize.value.set(1 / w, 1 / h);
     cache.remaining = eligible ? 2 : 0;
     cache.eye.copy(camera.position);
     cache.orientation.copy(camera.quaternion);

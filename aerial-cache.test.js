@@ -228,7 +228,7 @@ function desktop(t, fresh) {
   assert.equal(u.image.value, full.texture);
   assert.equal(u.depths.value, full.depthTexture);
   assert.equal(u.fresh.value, fresh);
-  assert.equal(u.scale.value.x, source.width / (source.width + 2 * u.border.value));
+  assert.equal(u.inverseSize.value.x, 1 / (source.width + 2 * u.border.value));
 }
 desktop(9000, true);
 releaseAerial(new T.WebGLRenderTarget());
@@ -243,3 +243,66 @@ desktop(9117, true);
 frame(9133, captures + 1, full);
 desktop(9149, true);
 console.log("Desktop pan preserves the original MSAA scenery until another pass overwrites it");
+
+// Exercise the real pipeline across motion boundaries. The MSAA target
+// must stay allocated through pans and the post passes must sample only
+// the rendered rectangle, even after the viewport shrinks again.
+Object.defineProperty(navigator, "hardwareConcurrency", { value: 8, configurable: true });
+const lens = new T.PerspectiveCamera(45, 1766 / 1103, 1, 90000);
+lens.position.set(0,720,1168);
+lens.lookAt(0,0,0);
+renderer.domElement = { width:1766, height:1103 };
+renderer.sceneSamples = 4;
+let msaa, disposals = 0, moving, terrainDraws, finalPass;
+renderer.render = root => {
+  if (root === terrainLayer || (root === scene && terrainLayer.visible)) {
+    if (!msaa) {
+      msaa = output;
+      msaa.addEventListener("dispose", () => disposals++);
+    }
+    assert.equal(output, msaa);
+    const extra = daylight.value ? 36 : 68;
+    assert.equal(msaa.width, 1766 + extra);
+    assert.equal(msaa.height, 1103 + extra);
+    assert.equal(msaa.viewport.z, moving ? msaa.width : 1766);
+    assert.equal(msaa.viewport.w, moving ? msaa.height : 1103);
+    terrainDraws++;
+  } else if (root === scene) {
+    assert.equal(output.width, 1766);
+    assert.notEqual(output, msaa);
+    assert.equal(scene.children[1].material.uniforms.cubic.value, daylight.value);
+  } else if (!output) {
+    const { sourceScale } = root.material.uniforms;
+    assert.equal(sourceScale.value.x, moving ? 1 : 1766 / msaa.width);
+    assert.equal(sourceScale.value.y, moving ? 1 : 1103 / msaa.height);
+    finalPass = true;
+  }
+};
+function panFrame(t, distance, expectMoving, fresh) {
+  moving = expectMoving;
+  finalPass = false;
+  terrainDraws = 0;
+  lens.position.x += distance;
+  lens.updateMatrixWorld();
+  renderCity(renderer, scene, lens, 1, 0, t);
+  assert(finalPass);
+  assert.equal(terrainDraws, Number(fresh));
+}
+daylight.value = true;
+panFrame(0,0,false,true);
+panFrame(10000,5,true,true);
+panFrame(10016,5,true,false);
+panFrame(10032,5,true,true); // 10 m since capture exceeds daytime bound
+panFrame(10048,35,false,true);
+panFrame(10064,2,true,true);
+panFrame(10080,2,true,false);
+panFrame(10096,2,true,false);
+panFrame(0,0,false,true);
+assert.equal(disposals,0);
+daylight.value = false;
+panFrame(10112,5,true,true);
+panFrame(10128,5,true,false);
+panFrame(10144,5,true,false);
+assert.equal(disposals,1);
+delete navigator.hardwareConcurrency;
+console.log("Aerial targets survive motion and refresh on lighting changes");
