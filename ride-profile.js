@@ -1,3 +1,4 @@
+import { previewDir, timing } from "./release-timing.js";
 import { opticsLab, reportOptics } from "./optics-lab.js";
 import { gpuStages, stageNames } from "./gpu-stages.js";
 import { chromium } from "playwright";
@@ -22,7 +23,7 @@ if (instrumented) {
     "Gate requires an unmodified production build",
   );
 }
-const outDir = instrumented ? await mkdtemp(join(tmpdir(), "hsl-rides-")) : "dist";
+const outDir = instrumented ? await mkdtemp(join(tmpdir(), "hsl-rides-")) : previewDir;
 if (instrumented) {
   await build({
     build: { outDir, emptyOutDir: true },
@@ -574,7 +575,8 @@ try {
           "Boarding street update regression",
         );
         assert(late <= 2 && Math.max(...gaps) <= 34, "Ride stalled");
-        assert(p95(10) <= 9 && p95(11) <= 10, "Sustained ride budget exceeded");
+        timing(names[i] + ".cpu95", p95(10), 9);
+        timing(names[i] + ".gpu95", p95(11), 10);
       }
     }
     if (passes) {

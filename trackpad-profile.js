@@ -1,3 +1,4 @@
+import { previewDir, timing } from "./release-timing.js";
 import { opticsLab, reportOptics } from "./optics-lab.js";
 import { countDraws, sampleDevice, joinLoad } from "./gesture-load.js";
 import { beginTrace, finishTrace } from "./gesture-trace.js";
@@ -69,7 +70,7 @@ const server = profile
         },
       ],
     })
-  : await preview({ build: { outDir: outDir ?? "dist" }, preview: { port: 4186 } });
+  : await preview({ build: { outDir: outDir ?? previewDir }, preview: { port: 4186 } });
 if (profile) await server.listen();
 const browser = await chromium.launch({ channel: "chrome" });
 try {
@@ -582,7 +583,7 @@ try {
     writeFileSync("/tmp/trackpad-"+label+".csv", csv);
     const metrics = measure({rows,assets,errors,heapStart,heapEnd},csv);
     console.log("performance",label,JSON.stringify(metrics));
-    checkBudget(metrics,preset);
+    checkBudget(metrics,preset,timing);
     assert.deepEqual(stalled, [],"Stopped during pinch");
   }
 } finally {

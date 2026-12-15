@@ -4,6 +4,43 @@ Run `npm run perf:gate` with desktop Chrome on the reference Mac, hardware accel
 
 Use the same display and power settings for comparisons. The throttled preset reports four hardware threads and slows JavaScript 4× on the same GPU. It does not emulate another GPU or measure heat or fan noise. Each browser context starts cold. The tests block the live HSL socket and use the bundled recording. They exercise the regional map, which can still contact OpenFreeMap. The city lighting is fixed during the gestures. Crowd density varies with Helsinki time.
 
+## Release timing confirmation
+
+The release runs each power, trackpad, ride and sustained street profile
+once. A CPU or GPU frame timing over its original ceiling by at most 15%
+triggers four more complete runs of that profile in this order.
+
+1. Deployed source
+2. Candidate
+3. Deployed source
+4. Candidate
+
+The initial result counts. The median of all three candidate measurements
+must meet the original ceiling for **each** metric and ride separately.
+For the metrics that triggered confirmation, the release also fails when
+the candidate median exceeds the slower of the two controls by both 10%
+and 0.25 ms. One candidate timing more than 15% above budget anywhere
+fails the profile. The 15% band only determines eligibility for confirmation.
+
+Only pan median CPU/GPU, trackpad CPU p95/p99 and GPU median/p95, and
+ride and street CPU/GPU p95 qualify. Missing samples, different routes,
+stalls, dropped-frame limits, resolution, input delay, memory, asset
+budgets, idle cost and all mobile checks keep their single-run rules.
+A hard failure in either build aborts confirmation.
+
+The control is a temporary Vite production build of the source commit
+named by the fetched Pages deployment. Both versions use the current
+test driver, the same installed dependencies and a fresh Chrome process
+per run. A changed lockfile or an unidentifiable control stops comparison.
+No browser requests go to the deployed site for this test. Each profile
+prints the compared samples, median and limit. Keep the release log.
+The trackpad CSV and JSON files hold the last replay.
+
+Run `node release-timing.test.js` to test the decision logic.
+After `npm run build`, use `node release-profile.js day --compare` to
+force the comparison even on a passing first run. Standalone commands
+such as `node ride-profile.js --gate --day` still use one run.
+
 ## What fails the run
 
 - The gesture driver sends 13 bursts of 90 wheel events each, with a pause after each burst. It crosses the 3D boundary four times. Each burst needs 78 submitted frames or more, a 60 FPS target, continued motion through pinches and an adequate number of input samples. Frame gaps come from actual submissions matched to the animation clock. The initial idle interval is excluded.

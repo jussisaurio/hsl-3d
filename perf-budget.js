@@ -214,11 +214,15 @@ export const limits = {
     repeated: 8500000,
   },
 };
-export function checkBudget(values, preset) {
+export function checkBudget(values, preset, timing) {
   const failures = [];
   for (const [key, limit] of Object.entries(limits[preset])) {
     const value = values[key],
       lower = key === "minWidth";
+    if (timing && ["cpu95", "cpu99", "gpu50", "gpu95"].includes(key)) {
+      timing(preset + "." + key, value, limit);
+      continue;
+    }
     if (!Number.isFinite(value) || (lower ? value < limit : value > limit))
       failures.push(key + " " + value + (lower ? " < " : " > ") + limit);
   }

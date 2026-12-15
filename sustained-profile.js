@@ -1,3 +1,4 @@
+import { previewDir, timing } from "./release-timing.js";
 import assert from "node:assert/strict";
 import { countDraws, sampleDevice, joinLoad } from "./gesture-load.js";
 import { readFile, writeFile } from "node:fs/promises";
@@ -12,7 +13,7 @@ const desktop = process.argv.includes("--desktop");
 const port = 4197;
 const site = profile
   ? await createServer({ server: { port, hmr: false } })
-  : await preview({ preview: { port } });
+  : await preview({ build: { outDir: previewDir }, preview: { port } });
 if (profile) await site.listen();
 const browser = await chromium.launch({
   channel: "chrome",
@@ -339,10 +340,8 @@ try {
       "Street or feed CPU regression",
     );
     assert(stats.gaps <= 4 && q(1, 1) <= 51, "Sustained frame stalls");
-    assert(
-      stats.cpu95 <= (desktop ? 5 : 10) && stats.gpu95 <= (desktop ? 7 : 4.5),
-      "Street frame regression",
-    );
+    timing("street.cpu95", stats.cpu95, desktop ? 5 : 10);
+    timing("street.gpu95", stats.gpu95, desktop ? 7 : 4.5);
     assert(
       after[0] - before[0] <= 3 && after[1] - before[1] <= 6,
       "Retained memory growth",

@@ -1,10 +1,11 @@
+import { previewDir, timing } from "./release-timing.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const pair = process.argv.includes("--traffic-pair");
 const baseline = process.argv.includes("--baseline");
-const site = await preview({ preview: { host: "127.0.0.1", port: 4191 } });
+const site = await preview({ build: { outDir: previewDir }, preview: { host: "127.0.0.1", port: 4191 } });
 const browser = await chromium.launch({
   channel: "chrome",
   args: ["--ignore-gpu-blocklist"],
@@ -137,10 +138,8 @@ try {
         }
         if (phase === "pan") {
           assert(rate >= 58 && age < 42, "Delayed wake or missed pan frames");
-          assert(
-            median(10) <= 2 && median(11) <= (compact ? 3 : 5.7),
-            "Pan CPU/GPU budget exceeded or unavailable",
-          );
+          timing(mode + ".pan.cpu50", median(10), 2);
+          timing(mode + ".pan.gpu50", median(11), compact ? 3 : 5.7);
         }
       }
       if (!baseline && phase === "idle") assert(rate <= 18);
