@@ -22,7 +22,8 @@ const walkerPair = process.argv.includes("--walker-pair");
 const branchPair = process.argv.includes("--branch-pair");
 const grovePair = branchPair || process.argv.includes("--grove-pair");
 const streetAtlas = process.argv.includes("--street-atlas");
-const atlasPair = streetAtlas || process.argv.includes("--atlas-pair");
+const groundPair = process.argv.includes("--ground-pair");
+const atlasPair = groundPair || streetAtlas || process.argv.includes("--atlas-pair");
 const reverseAtlas = atlasPair && process.argv.includes("--reverse");
 const tilePair = process.argv.includes("--tile-pair");
 const borderPair = process.argv.includes("--border-pair");
@@ -53,7 +54,8 @@ const plugin = {
         }`);
     }
     if (atlasPair && id.endsWith("/aerial-atlas.js"))
-      return src.replace("const hook = far ?", 'const hook = far && window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1) ?');
+      return src.replace("entry.compact || entry.groundPending", groundPair ? "entry.groundPending" : "entry.compact || entry.groundPending")
+        .replace("const hook = far ?", `const hook = far && (terrain!==${groundPair} || (window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1))) ?`);
     if (desktopSettle && id.endsWith("/optics.js"))
       return src.replace("const still = settling &&", 'const still = window.cut==="cache" && settling &&')
         .replace("false, still ? 100 : undefined);", `$&
@@ -339,6 +341,7 @@ try {
       continue;
     if (mirrorPair && view !== "street") continue;
     if ((panPair || settlePair) && view !== "home") continue;
+    if (groundPair && view !== "overview") continue;
     if (atlasPair && (streetAtlas ? view !== "street" && view !== "market" : view !== "home" && view !== "overview")) continue;
     const page = await browser.newPage({
       viewport: process.argv.includes("--portrait") ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -467,9 +470,9 @@ try {
         continue;
       }
     }
-    if (panPair || atlasPair) await page.evaluate(async ([zoom,gentle]) => {
+    if (panPair || atlasPair) await page.evaluate(async ([zoom,gentle,sweep]) => {
       window.panStep = (x,y) => {
-        const scale = gentle || innerWidth < 500 ? 0.5 : 1;
+        const scale = sweep ? 5 : gentle || innerWidth < 500 ? 0.5 : 1;
         document.querySelector("#overlay").dispatchEvent(new WheelEvent("wheel", {
           ctrlKey: zoom, deltaX: zoom ? 0 : x*4*scale,
           deltaY: zoom ? x*.18 : y*1.5*scale,
@@ -482,7 +485,7 @@ try {
         window.panStep(i<8?1:-1,0);
         await new Promise(requestAnimationFrame);
       }
-    }, [zoomPair,process.argv.includes("--gentle")]);
+    }, [zoomPair,process.argv.includes("--gentle"),atlasPair && process.argv.includes("--sweep")]);
     if(settlePair) await page.waitForFunction(() => performance.now() > 6100);
     if((panPair || settlePair) && process.argv.includes("--images")){
       const scores=await page.evaluate(async()=>{

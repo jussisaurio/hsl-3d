@@ -100,7 +100,7 @@ delete navigator.hardwareConcurrency;
 
 // Aerial programs are optional. A late completion after tile eviction
 // must never replace a program on any material in the old tile.
-const { prepareAtlas } = await import("./aerial-atlas.js");
+const { prepareAtlas, prepareTerrainShader } = await import("./aerial-atlas.js");
 const { ShaderMaterial, Box3, Vector3, BufferGeometry } = await import("three");
 const idle = [];
 globalThis.requestIdleCallback = fn => idle.push(fn);
@@ -181,6 +181,57 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
     }
     low.dispose();
   } else assert.equal(low.onBeforeRender, general);
+  assert.equal(disposed, 1);
+}
+// Do not lose headlight spill or projected shore reflections on a
+// camera cut, even while the terrain-only program is already resident.
+{
+  const view = new PerspectiveCamera();
+  const uniforms = { daylight: { value: true }, coachCount: { value: 0 }, shoreStrength: { value: 0 } };
+  const material = new ShaderMaterial({ uniforms });
+  const ground = { material, geometry: new BufferGeometry(), userData: { high: 35 } };
+  const entry = { ground, quality: .7 };
+  let warmed, disposed = 0;
+  const renderer = {
+    extensions: { has: () => true },
+    getRenderTarget: () => null,
+    async compileAsync(mesh) {
+      warmed = mesh.material.customProgramCacheKey();
+      mesh.material.addEventListener("dispose", () => disposed++);
+    },
+  };
+  const original = material.customProgramCacheKey();
+  view.position.y = 282;
+  view.updateMatrixWorld();
+  prepareTerrainShader(entry, renderer, view);
+  assert.equal(idle.length, 0);
+  view.position.y++;
+  view.updateMatrixWorld();
+  prepareTerrainShader({ ...entry, compact: true }, renderer, view);
+  assert.equal(idle.length, 0);
+  prepareTerrainShader(entry, renderer, view);
+  prepareTerrainShader(entry, renderer, view);
+  assert.equal(idle.length, 1);
+  idle.shift()();
+  await Promise.resolve();
+  assert.notEqual(warmed, original);
+  for (const [height, coaches, shore, far] of [
+    [283,0,0,true], [283,1,0,false], [900,0,0,true],
+    [900,0,.001,false], [282,0,0,false], [284,0,0,true], [-500,0,0,false],
+  ]) {
+    view.position.y = height;
+    view.updateMatrixWorld();
+    uniforms.coachCount.value = coaches;
+    uniforms.shoreStrength.value = shore;
+    material.onBeforeRender(renderer, null, view);
+    assert.equal(material.customProgramCacheKey(), far ? warmed : original);
+  }
+  uniforms.daylight.value = false;
+  view.position.y = 900;
+  view.updateMatrixWorld();
+  material.onBeforeRender(renderer, null, view);
+  assert.equal(material.customProgramCacheKey(), original);
+  material.dispose();
   assert.equal(disposed, 1);
 }
 delete globalThis.requestIdleCallback;

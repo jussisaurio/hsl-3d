@@ -235,6 +235,7 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
  vec3 sea=daylight ? vec3(.047,.227,.268) : vec3(.032,.077,.124);
  sea+=windStreaks*(daylight?.21:.067);
  sea=mix(sea,sky,.106+.79*fresnel);
+ #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){
    vec4 projection=shoreProject*vec4(p.x,0.,p.y,1.);
    vec2 lookup=.5+.5*projection.xy/max(.01,projection.w);
@@ -253,6 +254,7 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
    sea+=strength*(reflected.rgb*tint-reflected.a*sea);
    if(!daylight)sea+=shoreStrength*falloff*max(reflected.rgb-.27,vec3(0.))*.44;
  }
+ #endif
  sea+=glint*(daylight?vec3(1.,.968,.852):vec3(.081,.109,.137));
  for(int i=0;i<boatCount;i++){
    vec2 delta=p-ferries[i].xy;

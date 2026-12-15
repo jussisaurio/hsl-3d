@@ -1,3 +1,4 @@
+import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { flatRegion, flatSteps, mapRegion } from "./opening-region.js";
@@ -560,6 +561,7 @@ function groundMesh(entry, data, tex) {
  c=survey(c,st,1.-water);
  vec2 p=pos.xz;
  vec2 dx=dFdx(p),dy=dFdy(p);
+ #ifndef AERIAL_ATLAS
  if(dist<150.&&water<.01){
    float green=max(park,smoothstep(.012,.065,c.g-max(c.r,c.b)));
    float grit=textureGrad(grain,p/6.,dx/6.,dy/6.).r-.5;
@@ -572,6 +574,7 @@ function groundMesh(entry, data, tex) {
    c*=mix(vec3(1.),moss,cover*edge);
    c*=1.+edge*(grit*.27+cover*(.18*soil+.39*blades+.12*tufts));
  }
+ #endif
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
@@ -629,6 +632,7 @@ function groundMesh(entry, data, tex) {
    }
    c=mix(c,setts,1.-smoothstep(-4.3,0.,apron));
  }
+ #ifndef AERIAL_ATLAS
  // Railway Square granite setts, with a larger perimeter paving course.
  vec2 square=mat2(.9985,.054,-.054,.9985)*(pos.xz-vec2(274.,350.));
  float edge=max(abs(square.x)-54.,abs(square.y)-67.);
@@ -696,6 +700,7 @@ function groundMesh(entry, data, tex) {
    slab*=1.-grate*.56;
    c=mix(c,slab*(1.-shadow),(1.-smoothstep(4.05,6.6,canopyEdge))*(1.-smoothstep(114.,180.,dist)));
  }
+ #endif
  vec2 q=pos.xz-vec2(140.5,395.5);
  q=mat2(.9985,.054,-.054,.9985)*q;
  vec2 qdx=dFdx(q),qdy=dFdy(q);
@@ -712,14 +717,18 @@ function groundMesh(entry, data, tex) {
      float streak=pow(.5+.5*cos(q.x*2.91+soil*.32),3.);
      paving+=vec3(.48,.263,.102)*light*(.72+.35*streak+soil*.32);
    }
+ #ifndef AERIAL_ATLAS
    ${forecourtGLSL}
+ #endif
    float fade=1.-smoothstep(0.,2.8,max(max(-q.x-96.,q.x-63.),max(q.y-19.,-q.y-19.)));
    c=mix(c,paving,fade);
  }
  #endif
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  if(daylight)c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);
+ #ifndef AERIAL_ATLAS
  if(coachCount>0)c=roadResponse(c,eyeVector,vec2(soil,field)*.045,.14,exposure);
+ #endif
  gl_FragColor=atmosphere(c);
  }`,
     }),
@@ -729,6 +738,7 @@ function groundMesh(entry, data, tex) {
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving, orthophotos and water. Road decals still follow at 1.
   ground.renderOrder = 0.5;
+  ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
   if (data.road.length) asphalt(entry, data.road, data.roadIndex, data.roadBounds, data.roadBoxes);
@@ -1406,6 +1416,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     // Continue streaming base tiles. Avoid decoding and throwing away
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {
+      if (baseReady) prepareTerrainShader(s, renderer, camera);
       photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
     }

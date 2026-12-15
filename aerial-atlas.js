@@ -25,7 +25,27 @@ export function prepareAtlas(entry, renderer, camera, baseReady) {
       !renderer?.extensions?.has("KHR_parallel_shader_compile")) return;
   if (camera.position.y < 627 && !hasDistantSheet(entry.city, camera)) return;
   entry.atlasPending = true;
-  const source = entry.city[0];
+  warmProgram(entry, renderer, camera, entry.city[0], false);
+}
+
+// Terrain is translated horizontally only. Its highest vertex bounds
+// the distance to every fragment, including across station openings.
+function highGround(view, source) {
+  const u = source.material.uniforms;
+  return u.daylight.value && view.matrixWorld.elements[13] > source.userData.high + 247 &&
+    !u.coachCount.value && !u.shoreStrength.value;
+}
+
+export function prepareTerrainShader(entry, renderer, camera) {
+  const source = entry.ground;
+  if (entry.compact || entry.groundPending || !source || !globalThis.requestIdleCallback ||
+      !renderer?.extensions?.has("KHR_parallel_shader_compile") ||
+      !highGround(camera, source)) return;
+  entry.groundPending = true;
+  warmProgram(entry, renderer, camera, source, true);
+}
+
+function warmProgram(entry, renderer, camera, source, terrain) {
   let disposed = false, warm;
   source.material.addEventListener("dispose", () => {
     disposed = true;
@@ -44,11 +64,13 @@ export function prepareAtlas(entry, renderer, camera, baseReady) {
         if (disposed) return;
         // Every sheet in a tile shares its program but has its own bounds.
         // Recheck the drawing camera, including reflections and camera cuts.
-        for (const { material, geometry } of entry.city) {
+        for (const { material, geometry } of terrain ? [source] : entry.city) {
           const general = material.onBeforeCompile;
-          const threshold = material.uniforms.roofLimit.value + 627;
+          const threshold = terrain ? 0 : material.uniforms.roofLimit.value + 627;
           material.onBeforeRender = (_, scene, view) => {
-            const far = view.matrixWorld.elements[13] > threshold || distant(geometry?.boundingBox, view);
+            const far = terrain
+              ? highGround(view, source)
+              : view.matrixWorld.elements[13] > threshold || distant(geometry?.boundingBox, view);
             const hook = far ? aerial : general;
             if (material.onBeforeCompile !== hook) {
               material.onBeforeCompile = hook;

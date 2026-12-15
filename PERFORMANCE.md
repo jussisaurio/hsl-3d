@@ -1320,3 +1320,33 @@ fell from 347 to 179 ms/s while estimated whole-GPU power rose from
 Frame rates were 60.0 and 59.8 FPS. The latter interval included one
 33.4 ms gap. This short check validates the time alignment and illustrates
 why reduced GPU time alone cannot establish an energy saving.
+
+## Daylight terrain program
+
+On desktop the terrain shader can omit close paving, forecourt stone,
+grass, coach lighting and shoreline reflections when the camera is more
+than 247 m above the highest tile vertex and the two lighting inputs
+are inactive. The longest removed effect ends at 245 m. Keep survey
+pages, sunlight, terrain relief, the market, port, waves and ferry wakes.
+Recheck eligibility for each draw. Run `node optics.test.js` for the
+height boundary, camera cuts, lighting inputs and program disposal.
+
+Run `node perf-lab.js --ground-pair` and repeat with `--reverse`.
+Add `--sweep` for five times the wheel motion. Each comparison alternates
+eight 60-frame blocks in Chrome. It times the whole frame, including
+scenery reuse during the slower pan. The singleDraws control keeps the
+general terrain program and leaves the building optimization enabled.
+
+| Desktop day | Mean GPU ms, general → distant | GPU p95 ms, general → distant |
+| --- | ---: | ---: |
+| Pan | 2.796 → 2.587 | 8.06 → 6.50 |
+| Pan reversed | 3.080 → 2.988 | 7.51 → 7.78 |
+| Sweep | 5.630 → 5.129 | 8.40 → 8.28 |
+| Sweep reversed | 2.777 → 2.670 | 3.57 → 3.32 |
+
+At most 25 of 38,957,960 channels changed per five-frame desktop
+comparison. No channel changed by more than 20 levels. An experimental
+night sweep went from 2.639 to 2.675 ms mean. The two daylight compact
+sweeps went from 3.073 to 3.033 and 3.140 to 3.338 ms with identical
+images. Keep night and compact on the existing program. The lab can
+still force the compact candidate with `--ground-pair --sweep --compact`.
