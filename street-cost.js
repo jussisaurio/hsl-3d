@@ -53,6 +53,11 @@ const cuts = {
     "camera === primary",
     "camera === primary && !window.control",
   ],
+  nearGroves: [
+    "vegetation.js",
+    "camera.userData.riding",
+    "!window.control",
+  ],
   walkers: [
     "crowd.js",
     "const mid = close && middleWalker && !p.fine;",
@@ -314,7 +319,7 @@ try {
       console.log(
         ctrl
           ? "full"
-          : stage === "groves"
+          : stage === "groves" || stage === "nearGroves"
             ? "filtered trees"
             : stage === "walkers"
               ? "middle LOD"

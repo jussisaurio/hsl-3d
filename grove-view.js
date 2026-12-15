@@ -1,10 +1,10 @@
-import { Box3, Frustum, InstancedMesh, Matrix4, Vector3 } from "three";
+import { Box3, DynamicDrawUsage, Frustum, InstancedBufferAttribute, Matrix4, Vector3 } from "three";
 
 const planes = new Frustum(), matrix = new Matrix4(), point = new Vector3();
 const side = 6, size = 1216 / side;
 // Avoid rearranging translucent crowns. Each tile retains the source used
 // by reflections and shadows. Compact in source order only at cell changes.
-export function groveView(source, origin, near) {
+export function groveView(source, origin, near, partial) {
   const cells = new Uint8Array(source.count), boxes = new Array(side * side);
   const transforms = source.instanceMatrix;
   for (let i = 0; i < source.count; i++) {
@@ -19,7 +19,6 @@ export function groveView(source, origin, near) {
   const selected = new Uint8Array(boxes.length);
   // Distant tiles cannot show branches. Borrow those idle buffers and
   // check their revision after camera cuts and secondary passes.
-  const partial = new InstancedMesh(source.geometry, source.material, 0);
   partial.instanceMatrix = near.instanceMatrix;
   partial.instanceColor = near.instanceColor;
   let revision = -1;
@@ -33,7 +32,12 @@ export function groveView(source, origin, near) {
     attribute.addUpdateRange(0, partial.count * attribute.itemSize);
     attribute.needsUpdate = true;
   }
-  function update(camera) {
+  function independent(attribute) {
+    return new InstancedBufferAttribute(
+      new Float32Array(source.count * attribute.itemSize), attribute.itemSize,
+    ).setUsage(DynamicDrawUsage);
+  }
+  function update(camera, branches = false) {
     planes.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let changed = revision !== partial.instanceMatrix.version, all = true, any = false;
     for (let k = 0; k < boxes.length; k++) {
@@ -48,6 +52,13 @@ export function groveView(source, origin, near) {
     source.visible = all;
     partial.visible = any && !all;
     if (!partial.visible) return;
+    // A tile can straddle both sides of the branch cutoff. Detach just
+    // once, only when both passes need packed instances in the same frame.
+    if (branches && partial.instanceMatrix === near.instanceMatrix) {
+      partial.instanceMatrix = independent(transforms);
+      partial.instanceColor = independent(source.instanceColor);
+      changed = true;
+    }
     if (!changed && version === source.instanceColor.version) return;
     version = source.instanceColor.version;
     let count = 0;

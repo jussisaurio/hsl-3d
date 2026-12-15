@@ -23,7 +23,19 @@ const update = vegetation(group, key, points, new Uint8Array(n),
 const [lod] = group.children;
 const [planted, far, mirror, partial] = lod.children;
 const [near, roots] = planted.children;
+assert(far.id < near.id && partial.id < near.id);
+assert(partial.instanceMatrix === near.instanceMatrix);
+assert(partial.instanceColor === near.instanceColor);
 const camera = new T.PerspectiveCamera();
+// Free navigation must not allocate the second set of buffers.
+camera.position.set(314, 135, 350);
+camera.lookAt(608, 0, 608);
+camera.updateMatrixWorld();
+update(camera);
+lod.update(camera);
+assert(planted.visible && far.visible && !partial.visible);
+assert(partial.instanceMatrix === near.instanceMatrix);
+camera.userData.riding = true;
 let before = 0, after = 0;
 const center = new T.Vector3();
 for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
@@ -37,7 +49,8 @@ for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
   assert.equal(mirror.instanceMatrix, far.instanceMatrix);
   assert.equal(roots.instanceMatrix, far.instanceMatrix);
   before += n * (near.geometry.attributes.position.count + far.geometry.attributes.position.count);
-  after += near.count * near.geometry.attributes.position.count + n * far.geometry.attributes.position.count;
+  const submittedFar = far.visible ? n : partial.visible ? partial.count : 0;
+  after += near.count * near.geometry.attributes.position.count + submittedFar * far.geometry.attributes.position.count;
   const view = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const crown = new T.Sphere(center, 32);
@@ -64,7 +77,7 @@ for (const x of [275, 295, 314, 316, 850, -15, 1230, 305]) {
   }
   lod.update(camera);
 }
-assert(after < before / 2);
+assert(after < before / 10, "Excess canopy vertices on the central tile");
 // Fine foliage can promote a tree while the camera remains inside the
 // guard band. Its low-detail counterpart must fade without a matrix upload.
 const revision = near.instanceMatrix.version;
@@ -91,15 +104,20 @@ console.log("Central tile canopy vertices submitted over eight views", { n, befo
 // Independently test the expanded billboard for every omitted instance.
 // Include turns in place, rapid cuts and a second camera between frames.
 const planes = new T.Frustum(), sphere = new T.Sphere(center, 32);
-assert.equal(partial.instanceMatrix, near.instanceMatrix);
-assert.equal(partial.instanceColor, near.instanceColor);
+// Both levels have been visible together. A reflection can no longer
+// clobber the packed canopy when it refreshes branch data.
+assert(partial.instanceMatrix !== near.instanceMatrix);
+assert(partial.instanceColor !== near.instanceColor);
+const packed = partial.instanceMatrix;
 let submitted = 0;
-for (let t = 0; t < 24; t++) {
-  camera.position.set(t < 12 ? 609 : -450, t < 12 ? 820 : 12, 350);
+for (let t = 0; t < 36; t++) {
+  camera.position.set(t < 12 ? 609 : t < 24 ? -450 : 421, t < 12 ? 820 : 12, 350);
   camera.lookAt(camera.position.x + 450 * Math.sin(t), 0, 350 + 450 * Math.cos(t));
   camera.updateMatrixWorld();
   update(camera);
   lod.update(camera);
+  assert(partial.instanceMatrix === packed);
+  assert.equal(planted.visible, t >= 24);
   assert(!(far.visible && partial.visible));
   const batch = far.visible ? far : partial.visible ? partial : null;
   planes.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -123,8 +141,8 @@ for (let t = 0; t < 24; t++) {
   lod.update(camera);
   assert.equal(partial.instanceMatrix.version, revision);
 }
-console.log("Coarse tree instances", n * 24, submitted);
-assert(submitted < n * 24 * 0.6);
+console.log("Coarse tree instances", n * 36, submitted);
+assert(submitted < n * 36 * 0.4);
 
 // Compare fine foliage with a full scan across both sides of the guard.
 // The limit is fixed when the device profile is selected.
@@ -182,7 +200,7 @@ for (let frame = 0; frame < 360; frame++) {
 console.log("Fine tree instances checked", { promoted, visible, omitted });
 assert(promoted > 500 && visible > 100 && omitted > 100);
 
-// A window reflection can temporarily take over the same instance arrays.
+// A window reflection can refresh the branch arrays independently.
 // Return to exactly the same main camera so a stale cache would be observable.
 const secondary = camera.clone();
 secondary.position.set(314, 12, 340);

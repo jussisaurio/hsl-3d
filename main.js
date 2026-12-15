@@ -619,6 +619,7 @@ function setChase(enabled, side = false, cab = false, seated = false) {
   if (enabled) steer(false);
   if (chasing !== enabled) travel.clear();
   chasing = enabled;
+  camera.userData.riding = enabled;
   document.body.classList.toggle("chasing", enabled);
   $("#chase").setAttribute("aria-pressed", String(enabled && !alongside));
   $("#chase").textContent = enabled && !alongside ? "Orbit" : "Chase";

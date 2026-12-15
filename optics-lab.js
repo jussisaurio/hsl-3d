@@ -7,7 +7,8 @@ const survey = process.argv.includes("--survey-cost");
 const trees = process.argv.includes("--tree-cost");
 const world = survey || trees || process.argv.includes("--world-cost");
 const branch = process.argv.includes("--branch-pair");
-const grove = branch || process.argv.includes("--grove-pair");
+const localGroves = process.argv.includes("--near-grove-pair");
+const grove = localGroves || branch || process.argv.includes("--grove-pair");
 const raster = process.argv.includes("--raster-cost");
 const variants = survey
   ? ["full", "photo only", "solid", "no municipal"]
@@ -45,7 +46,7 @@ export function opticsLab(src, id) {
     assert(src.includes("camera === primary"));
     return src.replace(
       "camera === primary",
-      "camera === primary && window.optic",
+      localGroves ? "camera === primary && (!planted.visible || window.optic)" : "camera === primary && window.optic",
     );
   }
   if (world && id.endsWith("/survey-view.js")) {

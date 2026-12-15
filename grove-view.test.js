@@ -12,6 +12,7 @@ const source = new T.InstancedMesh(
   new T.MeshBasicMaterial(),
   count,
 );
+const packed = new T.InstancedMesh(source.geometry, source.material, 0);
 const near = new T.InstancedMesh(source.geometry, source.material, count);
 const m = new T.Matrix4(),
   color = new T.Color(),
@@ -28,7 +29,7 @@ for (let i = 0; i < count; i++) {
   source.setColorAt(i, color.setRGB(i, 0, 0));
 }
 near.setColorAt(0, color);
-const { partial, update } = groveView(source, origin, near);
+const { partial, update } = groveView(source, origin, near, packed);
 assert.equal(partial.instanceMatrix, near.instanceMatrix);
 assert.equal(partial.instanceColor, near.instanceColor);
 const camera = new T.PerspectiveCamera(45, 1, 0.1, 90000);
@@ -102,6 +103,32 @@ console.log(
   reduced,
   "reduced views",
 );
+
+// Crossing the branch threshold without changing cells must populate the
+// new buffers immediately, then keep them independent of the branch pass.
+assert(partial.visible && partial.count > 0);
+const prefix = attr => attr.array.slice(0, partial.count * attr.itemSize);
+const expectedTransforms = prefix(partial.instanceMatrix);
+const expectedColors = prefix(partial.instanceColor);
+update(camera, true);
+assert(partial.instanceMatrix !== near.instanceMatrix);
+assert(partial.instanceColor !== near.instanceColor);
+const detachedVersion = partial.instanceMatrix.version;
+near.instanceMatrix.array.fill(NaN);
+near.instanceMatrix.needsUpdate = true;
+near.instanceColor.array.fill(NaN);
+near.instanceColor.needsUpdate = true;
+update(camera, false);
+assert.equal(partial.instanceMatrix.version, detachedVersion);
+assert.deepEqual(prefix(partial.instanceMatrix), expectedTransforms);
+assert.deepEqual(prefix(partial.instanceColor), expectedColors);
+const first = partial.instanceColor.getX(0);
+source.instanceColor.setX(first, -10);
+source.instanceColor.needsUpdate = true;
+update(camera, true);
+assert.equal(partial.instanceColor.getX(0), -10);
+assert.equal(partial.instanceMatrix.version, detachedVersion);
+assert(near.instanceColor.array.every(Number.isNaN));
 
 // Retain the actual rejected set across pans, turns, FOV changes and
 // secondary passes. A centre can enter the shader's range after a move.

@@ -676,6 +676,9 @@ export function vegetation(
       ),
     );
   }
+  // Three breaks equal-depth ties by creation order. Keep either far
+  // batch ahead of the branches throughout the alpha-to-coverage fade.
+  const partial = new T.InstancedMesh(far.geometry, far.material, 0);
   const near = new T.InstancedMesh(nearTree, material, far.count);
   const roots = new T.InstancedMesh(rootGeometry, rootShade, 0);
   roots.count = far.count;
@@ -714,7 +717,7 @@ export function vegetation(
   scene.add(lod);
   const mirrored=reflectGrove(lod, far);
   const branches = branchBatch(near, far, lod.position);
-  const canopyView = groveView(far, lod.position, near);
+  const canopyView = groveView(far, lod.position, near, partial);
   lod.add(canopyView.partial);
   let primary;
   const close=closeGrove(planted, far, x, z);
@@ -722,9 +725,11 @@ export function vegetation(
     const distance = centres.distanceToPoint(camera.position);
     planted.visible = distance < branchRange + 1;
     far.visible = distance < 1601;
-    // Only borrow the branch buffers when that pass is out of range.
+    // Secondary passes retain the complete source in its original order.
     canopyView.partial.visible = false;
-    if (!planted.visible && far.visible && camera === primary) canopyView.update(camera);
+    // Only rides benefited from packing the two levels simultaneously.
+    if (far.visible && camera === primary && (!planted.visible || camera.userData.riding))
+      canopyView.update(camera, planted.visible);
     if (planted.visible) {
       close.draw(camera);
       branches(camera, primary === camera || camera.isGlazingCamera === true);

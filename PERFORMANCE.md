@@ -1495,3 +1495,48 @@ per treatment at 1370 m, the average shadow triangle count fell from
 and 3.797 to 3.258. P95 moved from 5.01 to 4.90 and 4.13 to 3.76.
 This isolates updates. Ordinary gestures also include frames with no
 shadow changes, camera motion and full invalidations.
+
+## Filtering distant crowns on nearby tiles
+
+The central tile can be 1,216 metres across even when the camera is inside
+it. Previously, enabling the branch pass also disabled the crown filter.
+Keep the six-by-six visibility test active on the primary camera. If both
+batches need writable arrays, allocate the second set once per tile and
+release it with the tile. The incremental backing storage is 76 bytes per
+tree on those tiles, plus GPU buffers. Borrow the original branch arrays
+until that first overlap. Preserve the far-before-near creation order for
+Three's equal-depth sort. Swapping the order changed six colour channels
+on a five-frame rail replay.
+
+Run `node grove-view.test.js` and `node vegetation.test.js`. Eight central
+tile poses now submit 73,374 branch and crown vertices versus 161,314
+previously. The baseline with neither filter submits 988,384.
+`VIEWS=street,cab,night,rail,overview node perf-lab.js --near-grove-pair --short`
+matched every channel in 25 frames. Savings in triangles per frame were
+21,890, 22,370, 6,220, 50,860 and zero respectively. Repeat with
+`--compact --portrait` for the four street and ride views. Twenty frames
+matched. Cumulative additional typed arrays per page were 90,592 bytes
+each for street, cab and night and 311,676 for rail. This counter measures
+allocations during the sample, excluding GPU storage.
+
+`node ride-profile.js --tram --day --near-grove-pair` and
+`node ride-profile.js --train --near-grove-pair` alternate the two paths.
+Both use the same filtering on distant tiles. Each row averages three
+paired runs of 84 samples per treatment. The p95 column averages the three
+per-run percentiles. Host clock changes are large relative to these gains.
+
+| Ride | Mean GPU ms before → after | GPU p95 ms before → after |
+| --- | ---: | ---: |
+| Tram 1T | 5.508 → 5.319 | 8.066 → 7.903 |
+| Bus 69 | 5.861 → 5.700 | 8.864 → 8.604 |
+| Train I | 4.921 → 4.883 | 7.732 → 7.701 |
+| Tram 3 | 4.907 → 4.773 | 8.404 → 7.848 |
+
+The additional buffer path runs only with a locked vehicle camera.
+`node street-cost.js nearGroves` forces the experiment on the ordinary
+station camera. Two eight-sweep comparisons found GPU means of
+5.663 → 5.708 and 4.641 → 4.715 ms. GPU p95 changed from 8.723 → 8.470
+and 6.192 → 6.527 ms. Neither run improved the mean. Free navigation
+retains the original branch buffers and distant-only filtering.
+The nearby comparison in perf-lab forces the experiment for non-ride
+controls and checks that real rides activate it and submit fewer triangles.

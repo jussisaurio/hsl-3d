@@ -20,7 +20,8 @@ const coachPair = process.argv.includes("--coach-pair");
 const trainPair = coachPair || process.argv.includes("--train-pair");
 const walkerPair = process.argv.includes("--walker-pair");
 const branchPair = process.argv.includes("--branch-pair");
-const grovePair = branchPair || process.argv.includes("--grove-pair");
+const localGroves = process.argv.includes("--near-grove-pair");
+const grovePair = localGroves || branchPair || process.argv.includes("--grove-pair");
 const streetAtlas = process.argv.includes("--street-atlas");
 const sunSteps = process.argv.includes("--sun-steps");
 const sunPair = sunSteps || process.argv.includes("--sun-pair");
@@ -136,8 +137,22 @@ const plugin = {
         batches.push(middleWalker);`);
     if (branchPair && id.endsWith("/vegetation.js"))
       return src.replace("primary === camera", 'primary === camera && window.cut!=="singleDraws"');
-    if (grovePair && id.endsWith("/vegetation.js"))
+    if (grovePair && id.endsWith("/vegetation.js")) {
+      if (!src.includes("camera === primary")) throw Error("Missing grove hook");
+      // Exercise the real ride switch. Force both paths only on non-ride controls.
+      if (localGroves) {
+        if (!src.includes("camera.userData.riding")) throw Error("Missing ride hook");
+        return src.replace("camera.userData.riding",
+          '((camera.userData.riding || !location.search.includes("ride=")) && window.cut!=="singleDraws")');
+      }
       return src.replace("camera === primary", 'camera === primary && window.cut!=="singleDraws"');
+    }
+    if (localGroves && id.endsWith("/grove-view.js"))
+      return src.replace("partial.instanceColor = independent(source.instanceColor);", `
+        $&
+        window.detachedBytes = (window.detachedBytes ?? 0)
+          + partial.instanceColor.array.byteLength + partial.instanceMatrix.array.byteLength;
+      `);
     if (surfacePair && !borderPair && !tilePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
@@ -489,6 +504,11 @@ try {
       }, [tilePair,sunPair]);
       if (tilePair && (!await page.evaluate(() => window.checkedTiles > 0) || result.saved !== 0))
         throw Error("Missing tile refresh or changed geometry");
+      if (localGroves) {
+        result.detachedBytes = await page.evaluate(() => window.detachedBytes ?? 0);
+        if (query.includes("ride=") && (!result.detachedBytes || result.saved <= 0))
+          throw Error("Ride did not exercise near-tile filtering");
+      }
       console.log(view, "surface", result);
       if (atlasPair) {
         const uses = await page.evaluate(() => window.uses);
