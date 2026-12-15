@@ -2277,3 +2277,34 @@ before and after precompilation both recorded zero late frames. The first
 reported a 10 ms GetProgramiv wait on regional re-entry that did not
 appear in the second run's peak tasks. Neither trace establishes the
 cause of the original gap.
+
+### Indexed detail worker workspace
+
+Run `npm run build:pages`, `node compiled-detail.test.js` and
+`node detail-decode-profile.js` in a checkout with commit bb179a3.
+The Chrome profile bundles the decode handlers from that revision and
+the current source with the same compiler. Each order gets a new
+browser worker, one verification sweep, four warmup sweeps and ten
+measured sweeps per handler. The 305 HSD1 buffers are already inflated
+and resident. The test bypasses bitmap decoding and message delivery.
+The packaged worker test separately detaches each transferred output.
+
+| Order | Original median per sweep | Reuse median per sweep |
+| --- | ---: | ---: |
+| ABBA | 71.15 ms | 61.45 ms |
+| BAAB | 69.95 ms | 60.85 ms |
+
+All 46,172,914 bytes of positions, UVs, normals, indices and culling
+boxes agreed in each order. The worker now writes one normal per
+triangle directly into the final buffer. It reuses the expanded
+corner storage and aliases the codec dictionary with a 16-bit vertex
+hash table after expansion. A trial carrying both dictionary IDs
+through decoding took 70.55 and 71.0 ms and was discarded.
+
+An untimed pass after warmup counts temporary backing bytes requested
+by explicit numeric ArrayBuffer and typed-array constructors, excluding
+returned arrays. Across all pages these fell from 100,319,798 to 10,980
+bytes. The retained workspace grows by powers of two to a maximum of
+1,703,936 bytes in the decode worker. These are cumulative allocation
+counts, not peak memory or total heap sizes. Unindexed and main-thread
+fallbacks keep dedicated output buffers.

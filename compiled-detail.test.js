@@ -37,7 +37,9 @@ globalThis.self = {
       mesh.boxes.buffer,
       ...(mesh.indices ? [mesh.indices.buffer] : []),
     ]);
-    output = mesh;
+    // Detach every transferred view as the browser does. A scratch view
+    // leaking into the response would invalidate subsequent page decodes.
+    output = structuredClone(mesh, {transfer: transfer.slice(1)});
   },
 };
 globalThis.createImageBitmap = async () => ({});
