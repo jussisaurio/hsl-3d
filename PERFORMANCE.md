@@ -730,3 +730,11 @@ Run `node perf-lab.js --pan-pair --images` and repeat with `--portrait`. Chrome 
 In a diagonal pan, landscape mean GPU time fell from 2.88 to 1.75 ms and portrait from 1.63 to 1.04 ms. The more expensive capture frames raised p95 from 4.27 to 4.79 ms and 2.17 to 2.46 ms respectively. Reconstructed frames averaged 2.32 and 1.97 levels of error. The day trial exceeded the limit at 3.79, so daytime stays native. These measurements cover the compact rendering path on a Mac. Phone GPU and battery savings remain unmeasured.
 
 The renderer reuses the idle scenery buffer with a 16-pixel margin and corrects for motion using the saved depth for one frame at most. Transit and other moving objects still draw on every frame. Street views, fast swipes, rotations, stale captures and changes to projection or tile membership cannot reuse motion history. Use `?nativePan` to disable motion reconstruction.
+
+## Compiled municipal base geometry
+
+Run `npm run build:pages` then `node compiled-sheet.test.js --bench`. The Pages build stores the station openings, whole-sheet bounds and connected facade ranges in each HSM1 payload. The worker applies the shared floor and eaves heights to the original UV dictionary, then builds normals, visibility clusters and the final index. Precomputing the entire indexed stream increased the payload substantially in trials.
+
+The mobile gate compares every packed sheet with the raw-data path, including vertex order, indices, normals, cluster bounds and sphere. Across 39 sheets (481,127 triangles, including 48,400 fitted wall triangles) the compressed geometry grew from 4,999,433 to 5,041,875 bytes. Station geometry grew from 1,029,248 to 1,035,517 bytes. The test caps total growth at 1% and keeps the original station budgets.
+
+The local Node benchmark alternates the order over 16 timed iterations after two warmups. Median aggregate processing across all sheets fell from 115.4 to 46.7 ms. This includes survey decoding, repairs and geometry preparation. It excludes gzip inflation, network transfer, image decoding and GPU upload. Only the Pages build uses this format.

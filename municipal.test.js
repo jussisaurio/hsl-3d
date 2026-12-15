@@ -1,5 +1,6 @@
 import { gzipSync } from "node:zlib";
-import { prepareMesh, unpackBlock } from "./municipal.worker.js";
+import { prepareMesh } from "./survey-sheet.js";
+import { unpackBlock } from "./municipal.worker.js";
 import * as T from "three";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";

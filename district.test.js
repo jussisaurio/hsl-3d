@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { indexSurvey } from "./survey-index.js";
-import { prepareMesh } from "./municipal.worker.js";
+import { prepareMesh } from "./survey-sheet.js";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import * as T from "three";

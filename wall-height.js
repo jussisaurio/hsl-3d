@@ -1,7 +1,7 @@
 // A single texel on all three corners means the city supplied no photo.
 // Join adjacent vertical triangles by their shared survey vertices. Store
 // floor-to-eaves height in unused V, tagging the placeholder with negative U.
-export function fitWalls(v) {
+export function fitWalls(v, record) {
   const links = new Map(),
     faces = [];
   function root(a) {
@@ -53,8 +53,10 @@ export function fitWalls(v) {
     faces.push({ i, a });
   }
   for (const { i, a } of faces) {
-    const { min, max } = root(a);
+    const group = root(a);
+    const { min, max } = group;
     if (max - min < 3) continue;
+    record?.(i / 15, group);
     for (let j = i; j < i + 15; j += 5) {
       v[j + 3] = -1 - v[j + 3];
       v[j + 4] = (v[j + 1] - min) / (max - min);

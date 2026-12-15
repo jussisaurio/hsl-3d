@@ -1,12 +1,6 @@
-import { faceNormals } from "./survey-normals.js";
-import { indexSurvey } from "./survey-index.js";
-import { surveyBounds } from "./survey-view.js";
-import { unpackSurvey } from "./survey-codec.js";
+import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
-import { openWestHall } from "./west-hall.js";
-import { clearCanopy } from "./kiosk-footprint.js";
-import { fitWalls } from "./wall-height.js";
 let manifest;
 async function get(path) {
   const r = await fetch("/city/" + path, {
@@ -43,26 +37,18 @@ export async function municipal(key, compact, progress) {
     async function readPart(i) {
       const path = key + "-" + i;
       const small = compact && files?.["/city/compact/"+path+".webp"];
-      const [vertices, blob] = await Promise.all([
+      const [sheet, blob] = await Promise.all([
         get(path + ".bin")
           .then(unpackBlock)
-          .then((b) => new Float32Array(unpackSurvey(b))),
+          .then((b) => readSheet(b, key)),
         get((small ? "compact/" : "base/") + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
       ]);
       progress?.();
-      if (!vertices.length || vertices.length % 15 !== 0)
-        throw Error("Invalid municipal mesh");
       const bitmap = await createImageBitmap(blob, {
         resizeWidth: compact ? 512 : 1024,
         resizeQuality: "high",
       });
-      fitWalls(vertices);
-      if (key === "9327-4742") clearCanopy(vertices);
-      if (key === "9327-4742") openWestHall(vertices);
-      const { normals, ...bounds } = prepareMesh(vertices, true);
-      const boxes = surveyBounds(vertices);
-      parts[i] = { boxes, bitmap, blob, small: !!small, ...bounds,
-        ...indexSurvey(vertices, normals) };
+      parts[i] = { ...sheet, bitmap, blob, small: !!small };
     }
     // Queue all eight small station sheets before the next tile can
     // saturate the link. Retain the decode cap for larger desktop photos.
@@ -78,25 +64,4 @@ export async function municipal(key, compact, progress) {
     for (const part of parts) part?.bitmap.close();
     console.warn("Using mapped footprint fallback", key, error);
   }
-}
-
-export function prepareMesh(v, packed = false) {
-  const normals = faceNormals(v, packed);
-  const min = [Infinity, Infinity, Infinity],
-    max = [-Infinity, -Infinity, -Infinity];
-  for (let j = 0; j < v.length; j += 5) {
-    for (let d = 0; d < 3; d++) {
-      min[d] = Math.min(min[d], v[j + d]);
-      max[d] = Math.max(max[d], v[j + d]);
-    }
-  }
-  const center = min.map((a, i) => (a + max[i]) * 0.5);
-  let r2 = 0;
-  for (let j = 0; j < v.length; j += 5) {
-    const x = v[j] - center[0],
-      y = v[j + 1] - center[1],
-      z = v[j + 2] - center[2];
-    r2 = Math.max(r2, x * x + y * y + z * z);
-  }
-  return { normals, min, max, center, radius: Math.sqrt(r2) };
 }

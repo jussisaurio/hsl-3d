@@ -1,4 +1,4 @@
-import { prepareMesh } from "./municipal.worker.js";
+import { prepareMesh } from "./survey-sheet.js";
 import { surveyBounds } from "./survey-view.js";
 import { shopPage, openArcade } from "./arcade.js";
 import { openWestHall } from "./west-hall.js";

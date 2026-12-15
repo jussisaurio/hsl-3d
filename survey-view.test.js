@@ -15,7 +15,7 @@ import {
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { surveyBounds, clipSurvey } from "./survey-view.js";
-import { prepareMesh } from "./municipal.worker.js";
+import { prepareMesh } from "./survey-sheet.js";
 import { fitWalls } from "./wall-height.js";
 import { openWestHall } from "./west-hall.js";
 import { clearCanopy } from "./kiosk-footprint.js";

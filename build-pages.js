@@ -9,7 +9,7 @@ import {localHour} from "./helsinki-time.js";
 import {openingRegions} from "./opening-region.js";
 import { packTile } from "./pack-tile.js";
 import { compileDetail } from "./compile-detail.js";
-import {packSurvey} from "./survey-codec.js";
+import { compileSheet } from "./compile-sheet.js";
 import {splitReplay} from "./replay-columns.js";
 import {centreTerrain, compactPhoto,cityStart,openingPhoto} from "./mobile-assets.js";
 import { build } from "vite";
@@ -55,14 +55,14 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   const harbor = path === "/harbor.json";
   if (harbor) bytes = packHarbor(bytes);
   else if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
-  const survey = /^\/city\/\d+-\d+-\d+\.bin$/.test(path);
+  const survey = path.match(/^\/city\/(\d+-\d+)-\d+\.bin$/);
   const detail = path.match(/^\/city\/detail\/([0-9-]+)\.bin$/);
   if (detail) {
     bytes = gzipSync(await compileDetail(bytes, detail[1], centralPages.has(detail[1])), {level:9});
     ext = ".pack";
   }
   if (survey) {
-    bytes = gzipSync(packSurvey(bytes), {level:9});
+    bytes = gzipSync(compileSheet(bytes, survey[1]), {level:9});
     ext = ".pack";
   }
   if ([".bin",".mask",".pbf"].includes(ext) && !path.startsWith("/vector/") &&
@@ -120,6 +120,7 @@ const lookup = () => ({
   enforce: "pre",
   resolveId(id) {
     // Use the same compiled format for the worker and its main-thread fallback.
+    if (id === "./survey-sheet.js") return fileURLToPath(new URL("./compiled-sheet.js", import.meta.url));
     if (id === "./detail-mesh.js") return fileURLToPath(new URL("./compiled-detail.js", import.meta.url));
     if (id === "./asset-index.js") return { id: base + index, external: "absolute" };
   },
