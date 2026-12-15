@@ -85,6 +85,8 @@ Hold **W A S D** to move forward, left, back and right relative to the camera. T
 
 Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sideways with two fingers to turn 360° or vertically to tilt. Dragging works too. Release the movement keys to stop and keep looking. **Esc** returns to Pan. **L** toggles free look. Locked rides keep their own controls until you unlock.
 
+Click the Walk dashboard to fold it down to the portrait. Type **IDDQD** for infinite sisu or **IDKFA** for a fictional 365-day pass. Repeat a code to undo it. These are cosmetic and the pass is never valid for travel.
+
 On a Mac trackpad, use two fingers to pan and pinch to zoom around the pointer. Twist two fingers in opposite directions to rotate when the browser supplies rotation events. Hold Option and scroll horizontally to rotate or vertically to tilt. Panning releases follow mode. Pinching while following keeps the vehicle centered.
 
 Use the curved arrows under the compass to rotate in 15° steps. The keyboard arrows rotate and tilt. Drag to pan, right-drag or Shift-drag to rotate and tilt, use a mouse wheel to zoom, or use two fingers to twist and pinch. Select a line number to view its destination and estimated route. Follow locks the camera onto that vehicle. Chase moves behind surface vehicles, follows turns and hides route markers. Side tracks a bus or tram from the front quarter. Orbit returns to the regular tracking view. Drag to release it. Search works by place, mode, line or destination. Try `bus 20` or `tram 7`. Selecting an active mode again restores all modes. Counts are for the mapped area.

@@ -778,6 +778,7 @@ const travel = travelKeys();
 let steering = false, walking = false, walkPitch = 0, walkZoom = 1;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
+let walkHud;
 function steer(enabled, onFoot = false) {
   if (steering === enabled && walking === onFoot) return;
   if (!enabled) travel.clear();
@@ -812,6 +813,8 @@ function steer(enabled, onFoot = false) {
     view = {angle:el, lift:0};
   }
   walking = onFoot;
+  if (walking && !walkHud) import("./walk-hud.js").then(m => walkHud = m.update).catch(() => {});
+  if (!walking) walkHud?.();
   freeEye = false;
   steering = enabled;
   // A mode switch takes effect even during trackpad momentum.
@@ -1051,22 +1054,19 @@ function popup(content) {
   s.hidden = !s.hidden && s.textContent === content;
   s.textContent = content;
 }
+const helpText = id => $("#help-" + id).content.textContent;
 $("#help").onclick = () => {
   const panel = $("#source");
   if (!panel.hidden && panel.querySelector("button")) return panel.hidden = true;
   const touch = matchMedia("(pointer: coarse)").matches;
   const drag = chasing || steering ? "look around" : "pan";
-  const controls = touch
-    ? `Drag with one finger to ${drag}. Pinch to zoom. Twist to rotate. Start away from screen edges. `
-    : (mac
-        ? `Two-finger scroll to ${drag}. Pinch to zoom. Twist to rotate where supported. Option-scroll to turn or tilt. `
-        : `Drag to ${drag}. Scroll or pinch to zoom. `) +
-      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Choose Walk for street level (hold Shift to run) or Fly for an aerial view. Swipe sideways or drag to turn 360°. Swipe vertically to tilt. Pinch to zoom. Esc returns to Pan. L toggles free look. `) +
-      "Hold the arrows to look around or Shift-drag to turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
-  popup(controls +
-    (chasing ? "Use the compass to centre or Unlock to explore freely. " :
-      "Select a line marker to follow a vehicle. ") +
-    "Counts cover the mapped area. Cars and pedestrians are simulated.");
+  popup([
+    helpText(touch ? "touch" : mac ? "mac" : "mouse").replace("ACTION", drag),
+    !touch && !chasing && helpText("move").replace("KEYS", travelHint()),
+    !touch && helpText("keys"),
+    helpText(chasing ? "ride" : "map"),
+    helpText("counts"),
+  ].filter(Boolean).join(" "));
   if (!touch && !chasing) {
     // Update only this help text, even if the user has since opened another panel.
     const hint = panel.firstChild;
@@ -1080,15 +1080,7 @@ $("#help").onclick = () => {
   if (!chasing) panel.prepend(toggle);
 };
 $("#status").onclick = () =>
-  popup(
-    rideId
-      ? "Recorded HSL service on 13 December 2026. Passengers are simulated. Open the map without the ride parameter for live service."
-      : replayCrossing
-        ? "Recorded HSL route 19 approach to Kauppatori. Open the map without the crossing parameter to return to live service."
-        : online
-          ? "Live HSL positions via Digitransit HFP. Positions are buffered by three seconds for smooth motion."
-          : "Replaying recorded HSL positions from 13 December 2026 while connecting to the live feed.",
-  );
+  popup(helpText(rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay"));
 $("#search").onclick = () => {
   $("#finder").hidden = !$("#finder").hidden;
   $("input").focus();
@@ -1572,6 +1564,7 @@ function frame(now) {
     gestureWork(now);
     travel.step(now - viewTime, dist, moveGround, turnView, walking);
   }
+  if (walking) walkHud?.(now, x, z, yaw);
   // Hold the opening shot while the central tile is constructed. Never
   // block input or the rest of the city if that request fails.
   if (flight === null) firstFlightFrame = undefined;
