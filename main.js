@@ -977,14 +977,19 @@ function popup(content) {
 $("#help").onclick = () => {
   const panel = $("#source");
   if (!panel.hidden && panel.querySelector("button")) return panel.hidden = true;
-  popup(
-    (matchMedia("(pointer: coarse)").matches
-      ? "Drag with one finger to pan. Pinch to zoom. Twist to rotate. Start away from screen edges. "
-      : mac
-      ? "Two-finger scroll to pan. Pinch to zoom. Twist to rotate where supported. Hold Option and scroll sideways to rotate or vertically to tilt. "
-      : "Drag to pan. Scroll or pinch to zoom. ") +
-      "Move with WASD (ZQSD on AZERTY). Press L to switch between pan and look around. Arrows or Shift-drag turn and tilt. Select a line marker to follow a vehicle. Press R for a surprise ride on a moving service near central Helsinki. Drag or scroll to look around on a ride. Click the compass to centre, Unlock to explore freely or Esc to leave. Press G for Side trips or T to print a souvenir ticket. Counts cover the mapped area. Cars and pedestrians are simulated.",
-  );
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const drag = chasing || steering ? "look around" : "pan";
+  const controls = touch
+    ? `Drag with one finger to ${drag}. Pinch to zoom. Twist to rotate. Start away from screen edges. `
+    : (mac
+        ? `Two-finger scroll to ${drag}. Pinch to zoom. Twist to rotate where supported. Option-scroll to turn or tilt. `
+        : `Drag to ${drag}. Scroll or pinch to zoom. `) +
+      (chasing ? "" : "Hold WASD to move relative to the camera (ZQSD on AZERTY). Press L to switch between pan and look around. ") +
+      "Arrows or Shift-drag turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
+  popup(controls +
+    (chasing ? "Use the compass to centre or Unlock to explore freely. " :
+      "Select a line marker to follow a vehicle. ") +
+    "Counts cover the mapped area. Cars and pedestrians are simulated.");
   const toggle = document.createElement("button");
   toggle.textContent = steering ? "Switch to pan" : "Look around";
   toggle.onclick = () => { steer(!steering); panel.hidden = true; };
