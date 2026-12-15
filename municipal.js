@@ -413,9 +413,9 @@ export function disposeMunicipal(entry) {
 // Keep only the compressed source outside the close-up. Limit new mip
 // chains per frame and use separate distance thresholds to avoid thrashing.
 let pending = 0;
-export function photoDetail(entry, x, z, distance, camera, frustum, renderer) {
+export function photoDetail(entry, x, z, distance, camera, frustum, renderer, baseReady) {
   if (!entry.city) return;
-  prepareAtlas(entry, renderer, camera);
+  prepareAtlas(entry, renderer, camera, baseReady);
   updateNightWindows(entry);
   if(entry.grill && Math.hypot(x-219.56,z-399.54,distance)<390)entry.grill.updatePhoto();
   if (entry.terminalFrame)

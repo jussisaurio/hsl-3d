@@ -1392,6 +1392,9 @@ export function detail(x, z, quality, dist, camera, renderer) {
   queue.sort((a, b) => a.range - b.range);
   openingStream.focus(queue[0]?.key);
   wanted = new Set(queue.map((s) => s.key));
+  // On compact GPUs, leave compilation capacity for the requested base
+  // tiles. Optional survey programs can wait until all are on screen.
+  const baseReady = !moving && (!compactDevice() || queue.every(s => active.has(s.key)));
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
     if (range > radius + 950) {
@@ -1403,7 +1406,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     // Continue streaming base tiles. Avoid decoding and throwing away
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {
-      photoDetail(s, x, z, dist, camera, frustum, renderer);
+      photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
     }
     if(s.trackEnds)s.trackEnds.visible = camera.position.distanceToSquared(s.trackEnds.geometry.boundingSphere.center)<900*900;

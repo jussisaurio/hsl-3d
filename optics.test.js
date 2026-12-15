@@ -104,12 +104,13 @@ const { prepareAtlas } = await import("./aerial-atlas.js");
 const { ShaderMaterial, Box3, Vector3, BufferGeometry } = await import("three");
 const idle = [];
 globalThis.requestIdleCallback = fn => idle.push(fn);
-for (const scenario of ["compact", "no-extension", "early", "late", "ready", "failed"]) {
+for (const scenario of ["compact", "compact-ready", "no-extension", "early", "late", "ready", "failed"]) {
   const view = new PerspectiveCamera();
   view.position.y = 710;
   view.updateMatrixWorld();
   const entry = {
-    compact: scenario === "compact",
+    compact: scenario.startsWith("compact"),
+    quality: .7,
     city: [40, 100].map(value => ({
       geometry: Object.assign(new BufferGeometry(), {
         boundingBox: new Box3(new Vector3(0,0,0), new Vector3(1200,value,1200)),
@@ -122,12 +123,12 @@ for (const scenario of ["compact", "no-extension", "early", "late", "ready", "fa
   const general = low.onBeforeRender;
   let bound = null, finish, warmed, disposed = 0;
   const renderer = {
-    sceneSamples: 4,
+    sceneSamples: entry.compact ? 0 : 4,
     extensions: { has: () => scenario !== "no-extension" },
     getRenderTarget: () => bound,
     setRenderTarget(target) { bound = target; },
     compileAsync(object) {
-      assert(bound);
+      assert.equal(!!bound, !entry.compact);
       warmed = object.material.customProgramCacheKey();
       object.material.addEventListener("dispose", () => disposed++);
       return new Promise((resolve, reject) => {
@@ -135,8 +136,8 @@ for (const scenario of ["compact", "no-extension", "early", "late", "ready", "fa
       });
     },
   };
-  prepareAtlas(entry, renderer, view);
-  prepareAtlas(entry, renderer, view);
+  prepareAtlas(entry, renderer, view, scenario !== "compact");
+  prepareAtlas(entry, renderer, view, scenario !== "compact");
   if (scenario === "compact" || scenario === "no-extension") {
     assert.equal(idle.length, 0);
     continue;
@@ -154,7 +155,7 @@ for (const scenario of ["compact", "no-extension", "early", "late", "ready", "fa
   finish();
   await Promise.resolve();
   await Promise.resolve();
-  if (scenario === "ready") {
+  if (scenario === "ready" || scenario === "compact-ready") {
     const draw = m => m.onBeforeRender(renderer, null, view);
     draw(low);
     draw(high);

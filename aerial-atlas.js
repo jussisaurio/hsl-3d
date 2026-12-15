@@ -20,8 +20,8 @@ function hasDistantSheet(city, view) {
   return false;
 }
 
-export function prepareAtlas(entry, renderer, camera) {
-  if (entry.compact || entry.atlasPending || !entry.city.length || !globalThis.requestIdleCallback ||
+export function prepareAtlas(entry, renderer, camera, baseReady) {
+  if ((entry.compact && !baseReady) || entry.atlasPending || !entry.city.length || !globalThis.requestIdleCallback ||
       !renderer?.extensions?.has("KHR_parallel_shader_compile")) return;
   if (camera.position.y < 627 && !hasDistantSheet(entry.city, camera)) return;
   entry.atlasPending = true;

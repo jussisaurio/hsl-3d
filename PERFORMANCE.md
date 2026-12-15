@@ -1240,3 +1240,34 @@ reuse. Run `node perf-lab.js --border-pair --short` to compare against
 unmodified viewport dimensions. Across seven scenes and 35 frames, no
 channel changed by more than 20 levels. The target lifetime and clipping
 tests run in `node aerial-cache.test.js`.
+
+## Distant buildings on compact devices
+
+Compact views now schedule the distant building program on idle once
+the requested base tiles are mounted. The general program still works
+during loading and on devices without parallel shader compilation.
+Run `node optics.test.js` for direct-canvas compilation, disposal,
+distance thresholds and the startup guard.
+
+Run `node perf-lab.js --atlas-pair --compact`, then repeat with
+`--reverse` or `--portrait`. Landscape trials forced availability of the
+shader to measure its cost. Portrait used the final deferred scheduling.
+Each row compares 240 frames per treatment in Chrome on a Mac with four
+reported cores. Timings include the whole GPU frame, including frames
+that reuse scenery.
+
+| View | GPU mean ms, general → distant | GPU p95 ms, general → distant |
+| --- | ---: | ---: |
+| Night | 1.115 → 1.102 | 4.07 → 3.92 |
+| Night reversed | 1.068 → 1.109 | 4.14 → 3.87 |
+| Day | 3.111 → 3.003 | 4.19 → 4.01 |
+| Day reversed | 3.577 → 3.517 | 4.13 → 4.03 |
+| Night portrait | 0.910 → 0.877 | 2.31 → 2.23 |
+| Day portrait | 2.052 → 2.022 | 2.89 → 2.78 |
+
+Night means were mixed. Five matched frames per view changed at most
+40 of 15,992,340 landscape channels and 15 of 8,766,000 portrait channels.
+No channel differed by more than 20 levels. A separate attempt at daytime
+motion reconstruction with five Catmull-Rom taps on the single-sample
+compact path failed first-reuse image checks at 3.71 and 3.15 RGB levels
+in landscape and portrait. Compact daylight motion stays native.
