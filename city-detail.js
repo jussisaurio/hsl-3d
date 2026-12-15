@@ -1,5 +1,6 @@
 import { descentForecast, motionForecast, pageLookahead } from "./page-lookahead.js";
 import { clipSurvey, setSurveyCuts } from "./survey-view.js";
+import { compileCity } from "./optics.js";
 import { stagePhoto } from "./ortho.js";
 import { assetFetch as fetch, prepareDetailIndex } from "./asset-url.js";
 import { retireSurplus } from "./visibility.js";
@@ -70,8 +71,33 @@ function retirePages(state, dirty) {
   });
 }
 
-async function loadPage(entry, state, page, renderer) {
-  const pending = preparePage(entry, state, page, renderer);
+// Retain the distinct flat shader across page evictions. Start linking
+// alongside the first fetch so a reverse pinch cannot expose a cold program.
+const flatPrograms = new WeakMap();
+function prepareFlat(entry, renderer, camera) {
+  if (!camera || !renderer?.extensions?.has("WEBGL_provoking_vertex") ||
+      !renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  const source = entry.city[0];
+  if (!flatPrograms.has(source)) {
+    const { uniforms, defines, side, vertexShader, fragmentShader } = source.material;
+    const material = new T.ShaderMaterial({
+      uniforms, defines: { ...defines, DETAIL_FLAT: 1 }, side, vertexShader, fragmentShader,
+    });
+    source.material.addEventListener("dispose", () => {
+      flatPrograms.delete(source);
+      material.dispose();
+    });
+    const mesh = new T.Mesh(source.geometry, material);
+    flatPrograms.set(source, compileCity(renderer, mesh, camera, entry.quality).then(() => {
+      if (renderer.properties.has(material))
+        renderer.properties.get(material).currentProgram?.getUniforms();
+    }).catch(() => {}));
+  }
+  return flatPrograms.get(source);
+}
+
+async function loadPage(entry, state, page, renderer, camera) {
+  const pending = preparePage(entry, state, page, renderer, camera);
   const print = page.key === shopPage ? bookshopPrint() : undefined;
   let result;
   try {
@@ -89,7 +115,8 @@ function readPair(page, state, signal) {
     get(page.key + ".webp", state, signal).then((r) => r.blob()),
   ]);
 }
-async function preparePage(entry, state, page, renderer) {
+async function preparePage(entry, state, page, renderer, camera) {
+  const program = prepareFlat(entry, renderer, camera);
   const task = ahead.take(page);
   const [data, blob] = (task && await task) || await readPair(page, state);
   if (!state.wanted.has(page) || state.controller.signal.aborted) return;
@@ -97,8 +124,9 @@ async function preparePage(entry, state, page, renderer) {
     blob,
     entry.compact ? { resizeWidth: 1536, resizeQuality: "high" } : {},
     { source: data, key: page.key, centre: entry.key === "9327-4742",
-      flat: renderer?.extensions?.has("WEBGL_provoking_vertex") },
+      flat: !!program },
   );
+  if (prepared.indices) await program;
   await uploadSlot();
   if (!state.wanted.has(page) || state.controller.signal.aborted) {
     bitmap.close();
@@ -287,7 +315,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   }
   ahead.demand(true);
   state.loading = true;
-  loadPage(entry, state, next.page, renderer)
+  loadPage(entry, state, next.page, renderer, camera)
     .catch((e) => {
       if (!state.controller.signal.aborted) {
         state.failed.add(next.page);

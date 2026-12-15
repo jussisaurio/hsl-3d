@@ -2266,3 +2266,14 @@ evictions restored the original image. The test checks the WebGL
 convention after each render. It excludes other city meshes and
 postprocessing. Run `node detail-pages-check.js` after the Pages build
 and repeat with `--fallback` to exercise local decode.
+
+Indexed pages also require parallel shader compilation. The first page
+starts compiling its material alongside the download, using the city's
+render target format. A retained material keeps that program available
+until its base sheet is disposed. A desktop gate observed one 50.1 ms
+reverse-pinch interval. Two diagnostic runs with
+`node trackpad-profile.js --stress --deep --monitor --trace diagnostic`
+before and after precompilation both recorded zero late frames. The first
+reported a 10 ms GetProgramiv wait on regional re-entry that did not
+appear in the second run's peak tasks. Neither trace establishes the
+cause of the original gap.
