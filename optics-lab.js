@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 // An entire GPU query per frame. Rotating the treatments
 // forwards and backwards balances changes in the view along the route.
 const scene = process.argv.includes("--scene-cost");
+const survey = process.argv.includes("--survey-cost");
 const trees = process.argv.includes("--tree-cost");
-const world = trees || process.argv.includes("--world-cost");
+const world = survey || trees || process.argv.includes("--world-cost");
 const branch = process.argv.includes("--branch-pair");
 const grove = branch || process.argv.includes("--grove-pair");
 const raster = process.argv.includes("--raster-cost");
-const variants = raster
+const variants = survey
+  ? ["full", "photo only", "solid", "no municipal"]
+  : raster
   ? ["full", "one pixel", "single sample", "copy", "copy without depth resolve"]
   : grove
   ? ["whole", "culled"]
@@ -20,6 +23,20 @@ const variants = raster
         ? ["full", "cab first", "no cabin glass", "cab only"]
         : ["full", "no contact", "no bloom blur", "copy only"];
 export function opticsLab(src, id) {
+  if (survey && id.endsWith("/municipal.js")) {
+    // Separate material variants allow the compiler to eliminate unused
+    // vertex attributes, varyings and texture fetches in each treatment.
+    const hook = "const mesh = new T.Mesh(geo, mat);";
+    assert(src.includes(hook));
+    return src.replace(hook, hook + `
+      mesh.userData.costMaterials = [mat, ...[
+        "texture2D(photo,st)",
+        "vec4(0.5,0.5,0.5,1.)"
+      ].map(expr => new T.ShaderMaterial({
+        uniforms: mat.uniforms, side: mat.side, vertexShader,
+        fragmentShader: "uniform sampler2D photo; varying vec2 st; void main(){gl_FragColor="+expr+";}"
+      }))];`);
+  }
   if (branch && id.endsWith("/vegetation.js")) {
     assert(src.includes("primary === camera"));
     return src.replace("primary === camera", "primary === camera && !!window.optic");
@@ -81,6 +98,15 @@ $&
       // mask survives that update and is cleared before the next pass.
       scene.traverse(obj=>{
         if(!obj.isMesh)return;
+        if(${survey}){
+          const materials=obj.userData.costMaterials;
+          if(!materials)return;
+          if(window.optic===3){
+            omitted.push(obj,obj.layers.mask);
+            obj.layers.disableAll();
+          }else obj.material=materials[window.optic];
+          return;
+        }
         const u=obj.material.uniforms;
         const kind=${trees} ? (u?.leaves ? 1 : u?.bough ? 2 : u?.foliage ? 3 : 4) : (u?.bough||u?.leaves||u?.foliage)?1:
           (obj.renderOrder===.5||obj.geometry.attributes.lane)?2:
@@ -94,6 +120,9 @@ $&
 $&
       for(let j=0;j<omitted.length;j+=2)omitted[j].layers.mask=omitted[j+1];
       omitted.length=0;
+      if(${survey})scene.traverse(obj=>{
+        if(obj.userData.costMaterials)obj.material=obj.userData.costMaterials[0];
+      });
     `,
       );
     const start = world

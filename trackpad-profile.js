@@ -15,12 +15,13 @@ const flags = process.argv.slice(2),
   slow = flags.includes("--slow"),
   profile = flags.includes("--profile");
 const stageTiming = flags.includes("--gpu-stages");
-const costs = ["--world-cost", "--tree-cost", "--optics", "--raster-cost"].filter(k => flags.includes(k));
+const costs = ["--survey-cost", "--world-cost", "--tree-cost", "--optics", "--raster-cost"].filter(k => flags.includes(k));
 assert(costs.length + Number(stageTiming) <= 1, "Choose one GPU experiment");
 let outDir;
 if (stageTiming || costs.length) {
-  assert(flags.includes("--monitor") && !slow && !profile && !flags.includes("--gate") &&
-    !flags.includes("--temporal"), "Use GPU experiments with --monitor on desktop outside release checks");
+  const sceneCost = costs.includes("--survey-cost") || costs.includes("--world-cost") || costs.includes("--tree-cost");
+  assert(flags.includes("--monitor") && (!slow || sceneCost) && !profile && !flags.includes("--gate") &&
+    !flags.includes("--temporal"), "Use --monitor outside release checks. Only survey, world and tree experiments support --slow");
   outDir = await mkdtemp(join(tmpdir(), "hsl-gestures-"));
   await build({
     build: {outDir, emptyOutDir: true},
@@ -385,6 +386,13 @@ try {
         .filter(row => starts.has(row[0].toFixed(3)));
       assert(active.length >= 156, "Missing aerial pan frames");
       await reportOptics(page, active, "opening pan");
+      if (slow) {
+        const far = new Set(rows.filter(r => r.phase && r.phase !== "pan" &&
+          r.phase !== "back").map(r => r.t.toFixed(3)));
+        const wide = lines.map(line => line.split(",").map(Number))
+          .filter(row => far.has(row[0].toFixed(3)) && !row[16] && row[distance] > 850);
+        await reportOptics(page, wide, "wide zoom");
+      }
     }
     if (stageTiming) {
       const frameStage = new Map(await page.evaluate(() =>

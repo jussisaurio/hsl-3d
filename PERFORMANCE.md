@@ -1418,3 +1418,24 @@ labels on desktop or 128 on compact devices. Cache misses paint immediately.
 (5,148,276 bytes packed vs 28,114,944 raw on the test machine), stable
 layers at rest and reuse after movement. `node canvas-check.js` checks GPU
 readback after offline context restoration with one changed layer.
+
+### Compact survey shading
+
+Run `node trackpad-profile.js --stress --deep --monitor --slow --survey-cost survey`
+for a temporary production build. The experiment alternates full materials,
+photos alone, solid geometry and hidden municipal meshes. The sun pass
+stays enabled. These simplified scenes cannot run inside a release gate.
+Wide zoom samples exclude regional frames and the opening pan and use a
+camera range above 850 m. The four GPU medians were 3.541, 2.636, 2.402
+and 2.207 ms there, and 3.374, 2.589, 2.366 and 2.013 ms on opening pans.
+These are whole-frame comparisons across adjacent frames. Treat the
+differences as estimates, since the camera, shadows and GPU clocks vary.
+
+An experimental daylight-only variant of the distant building shader
+saved little. In 240 frames per treatment and order, GPU p95 moved from
+4.05 to 4.02 and 4.10 to 3.99 ms. Means moved from 3.346 to 3.316
+and 3.426 to 3.415 ms. Ten of 15,992,340 channels changed in each
+five-frame check, none by more than 20 levels. The full throttled run
+still missed the GPU budgets at 2.861 ms median and 4.726 ms p95 with
+zero frame gaps. That run does not isolate a causal regression. The
+variant and a slower flat-normal experiment were both discarded.
