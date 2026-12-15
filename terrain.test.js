@@ -198,11 +198,20 @@ try {
     assert.equal(requests, 1);
     assert.equal(packed.regionGrid(-23,-22),packet.regions.get("-23,-22"));
     assert.deepEqual(packed.regionGrid(0, 0), regionGrid(0, 0));
+    const footing = new Float64Array(3);
+    let shared = 0;
     for (let i = 0; i < 100000; i++) {
       const x = ((i * 1931.375) % 52000) - 30000;
       const z = ((i * 783.625) % 42000) - 28000;
       assert.equal(packed.heightAt(x, z), heightAt(x, z));
+      if (packed.cellFooting(x, z, footing)) {
+        shared++;
+        assert.equal(footing[0], heightAt(x, z));
+        assert.equal(footing[1], heightAt(x + 0.5, z) - heightAt(x - 0.5, z));
+        assert.equal(footing[2], heightAt(x, z + 0.5) - heightAt(x, z - 0.5));
+      }
     }
+    assert(shared > 70000, "Too few shared terrain samples");
   } finally {
     globalThis.Worker = worker;
     globalThis.fetch = fetch;
@@ -337,4 +346,29 @@ import { clipGround } from "./relief-view.js";
   assert.equal(geo.drawRange.count,0);
   view(608,700);
   assert.deepEqual(geo.drawRange,{start:0,count:geo.index.count});
+}
+
+// Compare the shared pedestrian footprint against independent scalar probes.
+{
+  const { walkingHeight, walkingSurface, spans } = await import("./island-spans.js");
+  const out = new Float64Array(3);
+  function check(x, z) {
+    walkingSurface(x, z, out);
+    const expected = [
+      walkingHeight(x, z),
+      walkingHeight(x + 0.5, z) - walkingHeight(x - 0.5, z),
+      walkingHeight(x, z + 0.5) - walkingHeight(x, z - 0.5),
+    ];
+    for (let k = 0; k < 3; k++)
+      assert(Math.abs(out[k] - expected[k]) < 1e-10, "Footing at " + [x,z,k]);
+  }
+  for (const x of [-31000, -16, 0, 192, 23000])
+    for (let i = 0; i <= 64; i++)
+      for (let j = 0; j <= 64; j++) check(x + i / 4, 352 + j / 4);
+  for (const s of spans)
+    for (let t = -11; t <= s.d + 11; t += 0.25)
+      for (const side of [0, s.r, s.r + 0.25, -s.r])
+        check(s.x + t*s.u - side*s.v, s.z + t*s.v + side*s.u);
+  for (let i = 0; i < 50000; i++)
+    check(18000 * Math.sin(i * 11), 9000 * Math.cos(i * 37));
 }

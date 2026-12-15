@@ -335,3 +335,20 @@ The Pages build moves 1,686 close-up asset hashes to a 30,820-byte content-addre
 In one local Chrome replay pair at 10 Mbps, cold first draw was 1,006 → 972 ms, cold station readiness 3,309 → 3,282 ms and warm first draw 450 → 497 ms. This establishes a transfer saving. Timing changes are too small and mixed to infer a general startup speedup. At 4 Mbps the candidate drew at 1,832 ms and reached station readiness at 7,048 ms.
 
 Run node detail-pages-check.js after the Pages build. In a desktop Chrome direct visit to Kirjatalo at 80 ms latency and 3.5 MB/s, the shop print previously downloaded from 6,552 to 8,136 ms. Splitting the table alone gave 6,888 to 8,409 ms. Starting the print alongside the building yielded 4,229 to 5,883 ms with the bitmap uploaded at 6,840 ms. The building photo itself finished at 6,692 ms versus 6,418 ms originally. The test checks the actual worker bitmap at upload, one request per resource and overlapping downloads. These times describe this link and network profile only.
+
+## Pedestrian terrain sampling and garbage collection
+
+Walking surfaces now reuse the four terrain vertices under the one-metre footprint. Both halves of the diagonal still interpolate independently. Edges and the island bridges retain the five individual probes. The terrain tests check packed and dense heights, slopes on both axes, bridge decks and approaches. Steering uses squared distances for rejection and takes square roots only when needed. The release runs the gait, separation and station-flow checks.
+
+After a production build, run `node sustained-profile.js --gc` with and without `--desktop`. The trace covers the five measured round trips between forced collections. It totals renderer main-thread MinorGC and MajorGC event durations and the decrease in used heap across those events. This estimates temporary allocation pressure and excludes unreclaimed objects. The release uses separate `--allocation-budget` passes with 305 MB desktop and 245 MB throttled limits so tracing does not change the normal frame-time gate.
+
+| 1,200 ticks, baseline 88d4842 → candidate | Desktop | Four cores and 4× slowdown |
+| --- | ---: | ---: |
+| Reclaimed MB | 328.86 → 268.02 | 263.05 → 215.70 |
+| Minor collections | 131 → 114 | 116 → 103 |
+| Total minor GC ms | 32.90 → 27.33 | 73.86 → 62.98 |
+| Longest minor GC ms | 0.617 → 0.555 | 1.521 → 1.308 |
+| Mean street CPU ms | 0.640 → 0.594 | 1.356 → 1.295 |
+| Frames over 25 ms | 1 → 1 | 0 → 0 |
+
+No major collections occurred. The intermediate terrain change alone measured 289.66 and 236.14 MB reclaimed. Separate development desktop sampling with `--profile` estimated 308.67 → 235.50 MB in total and 62.83 → 23.88 MB attributed directly to writeCrowd. Attribution can move between functions. These single pairs support lower allocation volume. They establish neither fewer missed frames nor a device battery saving.

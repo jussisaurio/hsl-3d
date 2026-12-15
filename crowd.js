@@ -1,7 +1,7 @@
 import { pedestrian } from "./pedestrian-state.js";
 import { withinDetail } from "./visibility.js";
 import { attendance, crowdLevel } from "./crowd-hours.js";
-import {walkingHeight} from "./island-spans.js";
+import {walkingSurface} from "./island-spans.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import { skirtShelter, collectSeats } from "./shelter-life.js";
@@ -649,6 +649,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
 
 // Separate the per-tile scan from per-instance animation and buffer writes.
 // The latter is only hot at street level.
+const footing = new Float64Array(3);
 function writeCrowd(time, eye, frustum, mirrorView) {
   let n = 0,
     near = 0,
@@ -666,7 +667,8 @@ function writeCrowd(time, eye, frustum, mirrorView) {
       pz = p.pz;
     if (front && p.riding) reflectCommuter(p);
     const ground = p.ground ?? 1;
-    const base = ground === 1 ? walkingHeight(px, pz) + p.raise : p.y;
+    if (ground) walkingSurface(px, pz, footing);
+    const base = ground === 1 ? footing[0] + p.raise : p.y;
     // Cull only the draw. Keep the complete list for steering and cars.
     if (front && frustum) {
       pedestrianBounds.center.set(px, base + 1, pz);
@@ -717,8 +719,8 @@ function writeCrowd(time, eye, frustum, mirrorView) {
       angles[3],
       angles[4],
     );
-    const gx = ground ? walkingHeight(px + 0.5, pz) - walkingHeight(px - 0.5, pz) : 0;
-    const gz = ground ? walkingHeight(px, pz + 0.5) - walkingHeight(px, pz - 0.5) : 0;
+    const gx = ground ? footing[1] : 0;
+    const gz = ground ? footing[2] : 0;
     shadows.geometry.attributes.pavement.setXYZ(
       n,
       gx * ground,

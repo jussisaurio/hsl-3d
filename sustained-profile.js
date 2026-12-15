@@ -141,7 +141,46 @@ try {
       includeObjectsCollectedByMinorGC: true,
     });
   }
+  // Separate production tracing from the intrusive development heap sampler.
+  const traceGC = process.argv.includes("--gc") || process.argv.includes("--allocation-budget");
+  const collections = [];
+  if (traceGC) {
+    assert(!profile && !process.argv.includes("--gate"), "Run GC tracing separately");
+    dev.on("Tracing.dataCollected", ({ value }) => {
+      for (const e of value)
+        if (e.name === "MinorGC" || e.name === "MajorGC" || e.name === "thread_name")
+          collections.push(e);
+    });
+    await cdp("Tracing.start", { categories: "devtools.timeline" });
+  }
   const [start, end] = await motion(5);
+  if (traceGC) {
+    const done = new Promise(resolve => dev.once("Tracing.tracingComplete", resolve));
+    await cdp("Tracing.end");
+    await done;
+    const threads = new Set(collections.filter(e => e.args.name === "CrRendererMain").map(e => e.tid));
+    const pauses = collections.filter(e => e.dur && threads.has(e.tid));
+    assert.equal(threads.size, 1, "Expected one renderer main thread");
+    assert(pauses.length, "No garbage collection events captured");
+    let totalReclaimed = 0;
+    for (const kind of ["MinorGC", "MajorGC"]) {
+      const events = pauses.filter(e => e.name === kind);
+      const reclaimed = events.reduce(
+        (sum, e) => sum + e.args.usedHeapSizeBefore - e.args.usedHeapSizeAfter, 0,
+      );
+      totalReclaimed += reclaimed;
+      console.log(kind, {
+        count: events.length,
+        totalMs: events.reduce((s,e) => s + e.dur, 0) / 1000,
+        maxMs: Math.max(0, ...events.map(e => e.dur)) / 1000,
+        reclaimed,
+      });
+    }
+    if (process.argv.includes("--allocation-budget")) {
+      assert(totalReclaimed > 0 && totalReclaimed <= (desktop ? 305e6 : 245e6),
+        "Street GC volume outside budget");
+    }
+  }
   if (profile) {
     const { profile: cpu } = await cdp("Profiler.stop");
     const { profile: heap } = await cdp("HeapProfiler.stopSampling");

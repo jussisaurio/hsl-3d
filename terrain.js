@@ -172,3 +172,25 @@ export function regionGrid(dx, dz) {
     regions?.get(dx + "," + dz) ?? coarse(partial ? null : grid, dx, dz, blocks)
   );
 }
+
+// A one-metre footprint usually fits in one grid cell. Share the four
+// vertices across all five samples, even when they straddle its diagonal.
+function sampleCell(a, b, c, d, u, v) {
+  return u + v <= 1
+    ? a + (b - a) * u + (c - a) * v
+    : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+export function cellFooting(x, z, out) {
+  const gx = x / step, gz = z / step;
+  const i = Math.floor(gx), j = Math.floor(gz);
+  const u = gx - i, v = gz - j, r = 0.5 / step;
+  const ix = i + west, iz = j + north;
+  if ((!grid && !blocks) || ix < 0 || iz < 0 || ix >= width - 1 || iz >= height - 1 ||
+      u <= r || u >= 1 - r || v <= r || v >= 1 - r) return false;
+  const a = metres(ix, iz), b = metres(ix + 1, iz);
+  const c = metres(ix, iz + 1), d = metres(ix + 1, iz + 1);
+  out[0] = sampleCell(a, b, c, d, u, v);
+  out[1] = sampleCell(a, b, c, d, u + r, v) - sampleCell(a, b, c, d, u - r, v);
+  out[2] = sampleCell(a, b, c, d, u, v + r) - sampleCell(a, b, c, d, u, v - r);
+  return true;
+}

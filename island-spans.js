@@ -1,4 +1,4 @@
-import { heightAt } from "./terrain.js";
+import { heightAt, cellFooting } from "./terrain.js";
 
 // OSM service bridges in the HSL extract. Endpoints in project metres,
 // followed by estimated width, crown elevation and presence of lighting.
@@ -42,6 +42,15 @@ function profile(s, t) {
     );
   }
   return s.h - 0.42 * Math.abs((2 * t) / s.d - 1);
+}
+
+export function walkingSurface(x, z, out) {
+  // Include half a metre around the bridge bounds for the slope probes.
+  if ((x < 2167.5 || x > 2700.5 || z < 2767.5 || z > 3296.5) &&
+      cellFooting(x, z, out)) return;
+  out[0] = walkingHeight(x, z);
+  out[1] = walkingHeight(x + 0.5, z) - walkingHeight(x - 0.5, z);
+  out[2] = walkingHeight(x, z + 0.5) - walkingHeight(x, z - 0.5);
 }
 
 export function walkingHeight(x, z) {

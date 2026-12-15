@@ -107,11 +107,14 @@ function pair(a, b) {
   const t = Math.max(0, Math.min(1.02, approach));
   const dx = x + t * u,
     dz = z + t * v;
-  const gap = Math.hypot(dx, dz);
-  if (gap > 0.96) return;
+  // Local metre-scale deltas have no overflow risk. Reject distant
+  // pairs before taking the square root, as in separate().
+  const gap2 = dx * dx + dz * dz;
+  if (gap2 > 0.96 * 0.96) return;
+  const gap = Math.sqrt(gap2);
   // Pass on the side with the smaller detour. In a head-on tie stay
   // to the right. Keeping this choice in lane space prevents oscillation.
-  const len = Math.hypot(u, v);
+  const len = Math.sqrt(u * u + v * v);
   const along = len > 0.08 ? 1 / len : 0;
   const handed = dx * v - dz * u < -0.015 ? -1 : 1;
   const nx = along ? v * along * handed : a.dz;
@@ -179,7 +182,8 @@ export function steer(people, animate = true) {
   for (const key of touched) cells[key] = null;
   for (const p of people) {
     const w = p.dt ? 1 - Math.exp(-p.dt * 6.4) : 1;
-    const cap = Math.min(1, 0.75 / (Math.hypot(p.avoidX, p.avoidZ) || 1));
+    const offset2 = p.avoidX * p.avoidX + p.avoidZ * p.avoidZ;
+    const cap = offset2 > 0.75 * 0.75 ? 0.75 / Math.sqrt(offset2) : 1;
     p.lastX = p.px;
     p.lastZ = p.pz;
     if (!p.locked) {
@@ -197,7 +201,7 @@ export function steer(people, animate = true) {
     if (p.dt && !p.locked) {
       const x = p.px - p.lastX,
         z = p.pz - p.lastZ;
-      const length = Math.hypot(x, z);
+      const length = Math.sqrt(x * x + z * z);
       if (!p.route)
         p.phase = (p.phase + Math.min(length, 2 * p.dt) / (cycle * p.size)) % 1;
       const angle = Math.atan2(x, z) - p.dir;
