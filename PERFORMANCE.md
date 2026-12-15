@@ -636,3 +636,13 @@ Apple Metal 3 Chrome, 481,127 input triangles, 30 samples after six warmups, alt
 | Reverse | 176,726 | 0.393 | 0.197 | 0.262 |
 
 Mean JS command recording in these views measured 27–47 microseconds for CPU culling and 0–3 microseconds for the indirect bundle. Individual calls are shorter than the browser clock resolution. Zero means below measurement precision. All references matched. Keep the existing renderer for production until a complete scene demonstrates a net gain.
+
+## Sustained energy and thermal measurements
+
+Run `npm run build` then `npm run profile:energy` for five minutes of the recorded bus 67 seat view. Set `PROFILE_SECONDS` between 12 and 7000 to change the run length. Use `npm run profile:energy -- --portrait` for desktop WebKit with an emulated phone viewport. The printed temporary directory contains `frames.csv` and, on macOS with Swift installed, `host.csv`. The two files share Unix millisecond timestamps.
+
+On a physical phone, open `?ride=bus&view=seat&light=day&perf=energy` on the served build. Keep the tab visible and tap the timing button to export up to two hours of five-second windows. Record power and thermal data separately on the device and align it to `startUnixMs`. The web trace alone cannot measure temperature or wattage. No trace is uploaded. Normal `?perf` still exports individual frames.
+
+Compare steady intervals at the same target FPS and canvas width. Separate initial loading, interrupted windows, regional mode, and the final partial window. CPU time is elapsed time inside the frame callback. The GPU timer covers the main WebGL context. Blank GPU time means at least one timer sample was missing. Mac host samples include thermal pressure and low-power mode. Battery power estimates use instantaneous pack voltage and discharge current for the whole laptop. Charging, unavailable, and invalid readings stay blank. Other running programs, brightness and battery state all affect this measurement.
+
+On the development Mac, a 95-second Chrome run recorded 19 windows at width 1766. Four late frames occurred during the first window (maximum gap 116.7 ms) and one in the fifth (33.4 ms). The remaining windows held approximately 60 FPS. Thermal state stayed nominal. A 35-second desktop WebKit portrait run at width 480 recorded 13 late frames in the first window (503 ms maximum gap) and two more around 25 seconds (142 ms maximum). WebKit supplied no GPU timer samples. The laptop was on AC power throughout. These short checks verify the instrumentation and identify stalls. They cannot establish sustained phone temperatures or battery drain.

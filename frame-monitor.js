@@ -1,3 +1,4 @@
+import { energyWindows } from "./energy-windows.js";
 // Local, opt-in telemetry. Keep a fixed ring, never read pixels or wait for
 // the GPU. The separate MapLibre context is not measured by the GL timer.
 const count = 3600;
@@ -31,6 +32,9 @@ const fields = [
 const stride = fields.length;
 export function frameMonitor(renderer) {
   const ring = new Float64Array(count * stride);
+  const energy = new URLSearchParams(location.search).get("perf") === "energy"
+    ? energyWindows(ring, stride, performance.timeOrigin)
+    : null;
   const gl = renderer.getContext();
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   const pending = [],
@@ -39,7 +43,9 @@ export function frameMonitor(renderer) {
   button.id = "frame-monitor";
   button.className = "glass";
   button.textContent = "Measuring…";
-  button.title = "Download recent frame timings as CSV";
+  button.title = energy
+    ? "Download five-second performance intervals as CSV"
+    : "Download recent frame timings as CSV";
   button.style.cssText =
     "position:absolute;bottom:40px;left:12px;z-index:3;font:11px monospace;height:32px;max-width:90%;color:white";
   document.querySelector("#viewport").append(button);
@@ -105,8 +111,8 @@ export function frameMonitor(renderer) {
           gl.getAttachedShaders(program)?.map(s => gl.getShaderInfoLog(s)).join("\n"));
     }
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([csv()], { type: "text/csv" }));
-    a.download = "hsl-frames.csv";
+    a.href = URL.createObjectURL(new Blob([energy ? energy.csv(n) : csv()], { type: "text/csv" }));
+    a.download = energy ? "hsl-energy.csv" : "hsl-frames.csv";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   };
@@ -178,8 +184,9 @@ export function frameMonitor(renderer) {
       if (gap > 1000 / Math.min(prior, ring[index + 18]) + 8.33) missed++;
       worst = Math.max(worst, gap);
       if (end - report >= 1000) {
+        energy?.collect(n);
         button.textContent =
-          "Max " +
+          (energy ? "Energy · Max " : "Max ") +
           Math.round(worst) +
           " ms · " +
           missed +
