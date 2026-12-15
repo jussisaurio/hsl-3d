@@ -147,7 +147,12 @@
       <div id="source" class="glass" hidden></div>
       <footer>
         <span id="scale"></span><button id="help" title="Map controls"></button
-        ><button id="steer" hidden title="Switch to pan (L)">Look ×</button><span id="fps"></span>
+        >
+        <span id="camera-mode" class="glass" role="group" aria-label="Camera controls">
+          <button id="mode-pan" aria-pressed="true" title="Drag or scroll to pan (Esc)">Pan</button>
+          <button id="mode-look" aria-pressed="false" title="Drag or swipe to look around (L)">Look</button>
+        </span>
+        <button id="steer" hidden title="Switch to pan (L)">Look ×</button><span id="fps"></span>
         <div>
           <a href="/credits.html" target="_blank">Helsinki 3D · NLS</a> ·
           <a href="https://www.hsl.fi/en" target="_blank">HSL</a> ·

@@ -16,7 +16,7 @@ export function groundOffset(px, py, w, h, yaw, el, fov) {
 export function wheelInput(mac) {
   let last = -Infinity,
     mode;
-  return (e, traveling = false) => {
+  return (e, looking = false) => {
     const dt = e.timeStamp - last;
     last = e.timeStamp;
     if (e.ctrlKey) mode = "pinch";
@@ -31,8 +31,10 @@ export function wheelInput(mac) {
           (e.deltaY % 100 === 0 || e.deltaY % 120 === 0));
       mode = mac && !stepped ? "pan" : "wheel";
     }
-    // Keep trailing macOS momentum in the same gesture after keyup.
-    if (traveling && mode === "pan") mode = "look";
+    // Horizontal pixel deltas also identify precision touchpads when
+    // the browser masks the platform or the first delta looked stepped.
+    if (looking && (mode === "pan" ||
+        (mode === "wheel" && e.deltaMode === 0 && e.deltaX))) mode = "look";
     return mode;
   };
 }

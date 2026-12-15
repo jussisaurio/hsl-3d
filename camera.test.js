@@ -39,6 +39,13 @@ assert.equal(wheel(2, 1, {}, 200), "pan");
 assert.equal(wheel(0, -2, { ctrlKey: true }), "pinch");
 assert.equal(wheel(0, 3, { deltaMode: 1 }, 200), "wheel");
 assert.equal(wheelInput(false)({ deltaY: 5, timeStamp: 0 }), "wheel");
+for (const platform of [true, false]) {
+  const swipe = wheelInput(platform);
+  for (const [timeStamp, deltaX, expected] of [[0, 0, "wheel"], [8, 24, "look"], [250, -20, "look"]]) {
+    assert.equal(swipe({timeStamp, deltaMode: 0, deltaX, deltaY: 100}, true), expected);
+  }
+  assert.equal(swipe({timeStamp: 270, deltaMode: 0, deltaX: 4, ctrlKey: true}, true), "pinch");
+}
 const camera = new PerspectiveCamera(45, 1440 / 900, 1, 8000);
 for (const yaw of [-2.38, 0, 1.3])
   for (const el of [0.55, 0.95, 1.57]) {

@@ -757,14 +757,20 @@ function zoom(f) {
 $("#plus").onclick = () => zoom(0.7);
 $("#minus").onclick = () => zoom(1.43);
 const mac = /Mac/.test(navigator.platform);
-const classify = wheelInput(mac);
+let classify = wheelInput(mac);
 const travel = travelKeys();
 let steering = false;
 function steer(enabled) {
+  if (steering === enabled) return;
   steering = enabled;
+  // A mode switch takes effect even during trackpad momentum.
+  classify = wheelInput(mac);
+  $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
+  $("#mode-look").setAttribute("aria-pressed", String(enabled));
   $("#steer").hidden = !enabled;
 }
-$("#steer").onclick = () => steer(false);
+$("#mode-pan").onclick = $("#steer").onclick = () => steer(false);
+$("#mode-look").onclick = () => steer(true);
 function turn(dx, dy) {
   follow = false;
   const reach = dist * Math.cos(pitch());
@@ -833,7 +839,7 @@ canvas.addEventListener(
   (e) => {
     e.preventDefault();
     if (gesture) return;
-    const mode = classify(e, travel.active);
+    const mode = classify(e, steering);
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
     const dx = e.deltaX * unit,
       dy = e.deltaY * unit;
@@ -847,7 +853,7 @@ canvas.addEventListener(
       return;
     }
     magnify.flush();
-    if (mode === "look" || (steering && mode === "pan")) turn(dx * .004, -dy * .003);
+    if (mode === "look") turn(dx * .008, -dy * .003);
     else if (mode === "orbit") {
       yaw += dx * 0.004;
       el = orbitPitch(el, -dy * 0.003);
@@ -949,7 +955,7 @@ canvas.onpointermove = (e) => {
     yaw -= dx * 0.006;
     el = orbitPitch(el, dy * 0.005);
   } else {
-    if (steering || travel.active) turn(-dx * .005, dy * .005);
+    if (steering) turn(-dx * .005, dy * .005);
     else pan(-dx, -dy);
   }
   pointers.set(e.pointerId, e);
@@ -988,7 +994,7 @@ $("#help").onclick = () => {
     : (mac
         ? `Two-finger scroll to ${drag}. Pinch to zoom. Twist to rotate where supported. Option-scroll to turn or tilt. `
         : `Drag to ${drag}. Scroll or pinch to zoom. `) +
-      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. While moving, ${mac ? "two-finger scroll or drag" : "drag"} to look around. Press L to switch between pan and look around. `) +
+      (chasing ? "" : `Hold ${travelHint()} to move relative to the camera. Moving selects Look. Swipe sideways with two fingers or drag to turn 360°. Swipe up or down to tilt. Esc returns to Pan. L switches modes. `) +
       "Arrows or Shift-drag turn and tilt. R starts a surprise ride. G opens Side trips. T prints a souvenir ticket. ";
   popup(controls +
     (chasing ? "Use the compass to centre or Unlock to explore freely. " :
@@ -1252,6 +1258,7 @@ window.onkeydown = (e) => {
   if (!chasing && !trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
     if (travel.press(e)) {
+      if (!e.repeat) steer(true);
       interruptTour();
       e.preventDefault();
       return;

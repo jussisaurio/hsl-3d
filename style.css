@@ -769,3 +769,24 @@ body.seated #punch {height:28px;align-self:end}
 }
 #source button { display: block; margin-bottom: 10px; }
 #steer[hidden] { display: none; }
+
+#camera-mode { display: none; }
+@media (pointer: fine) {
+  @container (min-width: 700px) {
+    body:not(.chasing) #camera-mode {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 12px;
+      color: #d4deed;
+      text-shadow: none;
+    }
+    #camera-mode button {
+      font-size: 12px;
+      height: 26px;
+      padding: 0 12px;
+      border-radius: 9px;
+    }
+    #camera-mode [aria-pressed="true"] { background: #1268a0; color: white; }
+    #steer { display: none; }
+  }
+}

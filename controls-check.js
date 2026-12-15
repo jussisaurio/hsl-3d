@@ -28,6 +28,9 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(220);
+    if (width >= 700) {
+      for (const id of ["#mode-pan", "#mode-look"]) await page.click(id, {trial:true, timeout:2500});
+    }
     const covered = await page.evaluate(() => {
       const buttons = [
         ...document.querySelectorAll(
@@ -84,28 +87,47 @@ try {
   await page.waitForTimeout(350);
   await page.keyboard.up("w");
   const end = await mark();
-  if (mac) {
-    const turned = await bearing();
-    assert.notEqual(turned, initial, "Two-finger scroll must rotate while holding W");
-    await page.mouse.wheel(48, 0);
-    await page.waitForTimeout(250);
-    assert.equal(await bearing(), turned, "A fresh scroll after W returns to pan");
+  const selected = id => page.locator("#mode-"+id).getAttribute("aria-pressed");
+  const turned = await bearing();
+  assert.notEqual(turned, initial, "Horizontal scroll must rotate while holding W");
+  assert.equal(await selected("look"), "true");
+  const radians = async () => parseFloat((await bearing()).split("(")[1]);
+  const before = await radians();
+  for (const sign of [1,-1]) {
+    const startAngle = await radians();
+    for (let i=0; i<4; i++) {
+      await page.mouse.wheel(sign*210, 0);
+      await page.waitForTimeout(200);
+    }
+    const change = sign*((await radians())-startAngle);
+    console.log("Continuous turn in degrees", change*180/Math.PI);
+    assert(change > 2*Math.PI);
   }
+  assert(Math.abs((await radians())-before)<.001);
+  await page.keyboard.press("Escape");
+  assert.equal(await selected("pan"), "true");
+  await page.mouse.wheel(48, 0);
+  await page.waitForTimeout(250);
+  assert.equal(await bearing(), turned, "Pan must preserve heading");
+  await page.click("#mode-look");
+  assert.equal(await selected("look"), "true");
+  await page.click("#mode-pan");
+  assert.equal(await selected("pan"), "true");
   await page.click("#north");
   await page.waitForTimeout(300);
   await page.keyboard.press("l");
-  assert(await page.isVisible("#steer"));
+  assert.equal(await selected("look"), "true");
   await page.mouse.move(640, 400);
   await page.mouse.down();
   await page.mouse.move(720, 410, { steps: 8 });
   await page.mouse.up();
   await page.waitForTimeout(150);
   assert(!/rotate\(0rad/.test(await page.locator("#north svg").evaluate(el => el.style.transform)));
-  await page.click("#steer");
+  await page.click("#mode-pan");
   await page.click("#search");
   await page.keyboard.type("wasdl");
   assert.equal(await page.inputValue("input"), "wasdl");
-  assert(await page.isHidden("#steer"));
+  assert.equal(await selected("pan"), "true");
   await page.keyboard.press("Escape");
   const file = page.waitForEvent("download");
   await page.click("#frame-monitor");
