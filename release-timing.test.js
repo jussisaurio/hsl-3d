@@ -56,6 +56,19 @@ async function replay(...data) {
   );
   assert.equal(index, data.length);
 }
+// Even a failing first or last observation must leave a complete explicit
+// comparison, without turning an outlier into a pass on the median.
+for (const spike of [0, 4]) {
+  const calls = [];
+  await assert.rejects(
+    qualify(async control => {
+      calls.push(control);
+      return gpu(calls.length - 1 === spike ? 12 : 9);
+    }, 1, silent, true),
+    /retry band/,
+  );
+  assert.deepEqual(calls, [false, true, false, true, false]);
+}
 await replay(10);
 await replay(10.101, 9.5, 9.1, 9.6, 9.8);
 await assert.rejects(replay(11.51), /retry band/);

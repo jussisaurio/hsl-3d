@@ -1865,3 +1865,21 @@ resize as the texture worker. Across the set, mean absolute RGB error
 weighted by reference opacity was 2.314 levels and mean absolute alpha
 error was 0.037 on the 0–255 scale. This measures texture differences
 before lighting and compositing. No physical phone timing was taken.
+
+### Diagnosing desktop GPU timing failures
+
+Run `node release-profile.js desktop --compare` after building. Explicit
+comparisons retain any candidate retry-band violation and report it after
+all five observations. A hard failure such as incomplete coverage still
+stops immediately. Normal release qualification and thresholds are unchanged.
+Each trackpad profile logs the count of valid city GPU samples, p95 and
+number over the preset's p95 limit for each gesture. These diagnostics
+use the same selected frames and percentile convention as the overall gate.
+
+For df8b149, a paired desktop replay measured candidate p95 values of
+7.283, 7.205 and 7.098 ms against 6.894 and 3.832 ms for f9475c5. All
+had zero gaps. The candidate median exceeded 6.5 ms. On the last candidate
+trace the two opening pans contributed 35 of 88 over-limit observations
+and street movement contributed 33. The trackpad suite uses the local
+Vite build, which serves original imagery on both versions. The compact
+Pages transfer reduction is measured separately.

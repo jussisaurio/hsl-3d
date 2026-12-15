@@ -3,7 +3,7 @@ import { opticsLab, reportOptics } from "./optics-lab.js";
 import { countDraws, sampleDevice, joinLoad } from "./gesture-load.js";
 import { beginTrace, finishTrace } from "./gesture-trace.js";
 import { regionalTimer } from "./regional-timer.js";
-import { measure, checkBudget } from "./perf-budget.js";
+import { measure, checkBudget, gestureGpu, limits } from "./perf-budget.js";
 import { chromium } from "playwright";
 import { gpuStages, stageNames } from "./gpu-stages.js";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -589,7 +589,11 @@ try {
     const preset = slow ? "throttled" : "desktop";
     const label = flags.includes("--temporal") ? "temporal" : preset;
     writeFileSync("/tmp/trackpad-"+label+".csv", csv);
-    const metrics = measure({rows,assets,errors,heapStart,heapEnd},csv);
+    const gestures = {};
+    const metrics = measure({rows,assets,errors,heapStart,heapEnd},csv,(phase,frames)=>{
+      gestures[phase] = gestureGpu(frames, limits[preset].gpu95);
+    });
+    console.log("Gesture GPU", label, JSON.stringify(gestures));
     console.log("performance",label,JSON.stringify(metrics));
     checkBudget(metrics,preset,timing);
     assert.deepEqual(stalled, [],"Stopped during pinch");

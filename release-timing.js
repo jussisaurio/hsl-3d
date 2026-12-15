@@ -35,6 +35,7 @@ export async function qualify(run, count, log = console.log, compare = false) {
   const names = Object.keys(initial).sort();
   assert.equal(names.length, count, "Incomplete timing report");
   const failed = names.filter((k) => initial[k].value > initial[k].limit);
+  const failures = [];
   function check(sample, control) {
     assert.deepEqual(
       Object.keys(sample).sort(),
@@ -51,11 +52,13 @@ export async function qualify(run, count, log = console.log, compare = false) {
           Number.isFinite(limit),
         k,
       );
-      if (!control)
-        assert(
-          value <= limit * 1.15,
-          k + " exceeds retry band: " + value + " vs " + limit,
-        );
+      if (!control && value > limit * 1.15) {
+        const message = k + " exceeds retry band: " + value + " vs " + limit;
+        // An explicitly requested comparison should still measure the
+        // deployed build. Record the failure permanently for this run.
+        if (!compare) assert.fail(message);
+        failures.push(message);
+      }
     }
     return sample;
   }
@@ -68,7 +71,6 @@ export async function qualify(run, count, log = console.log, compare = false) {
     controls.push(check(await run(true), true));
     candidate.push(check(await run(false), false));
   }
-  const failures = [];
   for (const k of names) {
     const values = candidate.map((r) => r[k].value);
     const median = [...values].sort((a, b) => a - b)[1];

@@ -21,7 +21,16 @@ function quantile(values, q) {
   );
   return values.sort((a, b) => a - b)[Math.floor((values.length - 1) * q)];
 }
-export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
+const timedCity = r => !r.regional && r.gpu > 0;
+export function gestureGpu(rendered, limit) {
+  const ms = rendered.filter(timedCity).map(r => r.gpu);
+  return {
+    samples: ms.length,
+    p95: ms.length ? quantile(ms, .95) : null,
+    over: ms.filter(t => t > limit).length,
+  };
+}
+export function measure({ rows, assets, errors, heapStart, heapEnd }, csv, report) {
   assert.deepEqual(errors, []);
   const [header, ...lines] = csv.trim().split("\n");
   const columns = header.split(",");
@@ -103,6 +112,7 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
         rendered.some((r) => r.regional),
         "missing regional view",
       );
+    report?.(phase, rendered);
     active.push(...rendered);
   }
   for (let i = 1; i < active.length; i++) {
@@ -110,7 +120,7 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv) {
     if (gap > 25) gaps++;
     longest = Math.max(longest, gap);
   }
-  const gpu = active.filter((r) => !r.regional && r.gpu > 0);
+  const gpu = active.filter(timedCity);
   assert(
     gpu.length > 0.9 * active.filter((r) => !r.regional).length,
     "Insufficient GPU timer coverage",
