@@ -54,6 +54,7 @@ assert(after < before / 2);
 // Fine foliage can promote a tree while the camera remains inside the
 // guard band. Its low-detail counterpart must fade without a matrix upload.
 const revision = near.instanceMatrix.version;
+const original = far.instanceColor.array.slice();
 const old = near.instanceColor.getX(0);
 for (let i = 0; i < n; i++)
   far.instanceColor.setX(i, far.instanceColor.getX(i) + 1);
@@ -61,6 +62,8 @@ far.instanceColor.needsUpdate = true;
 lod.update(camera);
 assert.equal(near.instanceMatrix.version, revision);
 assert.equal(near.instanceColor.getX(0), Math.fround(old + 1));
+far.instanceColor.array.set(original);
+far.instanceColor.needsUpdate = true;
 camera.position.y = 500;
 camera.lookAt(608, 0, 608);
 camera.updateMatrixWorld();
@@ -114,10 +117,18 @@ assert(submitted < n * 24 * 0.6);
 const fine = planted.children[2];
 const limit = fine.instanceMatrix.count;
 const reach = limit === 64 ? 76 : 114;
-let promoted = 0;
-for (let t = 0; t < 180; t++) {
+let promoted = 0, visible = 0, omitted = 0;
+const box = new T.Box3(), size = new T.Vector3();
+for (let frame = 0; frame < 360; frame++) {
+  const t = frame < 180 ? frame : 359 - frame;
+  const heading = t / 12 + (frame < 180 ? 0 : Math.PI);
   camera.position.set(314 + t * 2.45, 12, 340 + 110 * Math.sin(t / 18));
+  camera.lookAt(camera.position.x + Math.sin(heading) * 55, 3,
+    camera.position.z + Math.cos(heading) * 55);
+  camera.updateMatrixWorld();
   update(camera);
+  lod.update(camera);
+  planes.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const expected = [];
   for (let i = 0; i < n; i++) {
     center.fromArray(far.instanceMatrix.array, i * 16 + 12).add(lod.position);
@@ -128,16 +139,34 @@ for (let t = 0; t < 180; t++) {
     expected.sort((a, b) => a.d - b.d);
     expected.length = limit;
   }
-  assert.equal(fine.count, expected.length);
-  promoted += fine.count;
-  for (let k = 0; k < fine.count; k++) {
-    const i = expected[k].i;
-    assert.deepEqual(fine.instanceMatrix.array.subarray(k * 16, k * 16 + 16),
-      far.instanceMatrix.array.subarray(i * 16, i * 16 + 16));
+  // Membership drives the coarse shader fade even for offscreen trees.
+  const selected = new Set(expected.map(e => e.i));
+  for (let i = 0; i < n; i++)
+    assert(Math.abs(far.instanceColor.getX(i) - original[3*i] - Number(selected.has(i))) < 1e-5);
+  promoted += expected.length;
+  // Only the visible subset should be submitted, in the same order.
+  let cursor = 0;
+  for (const { i, d } of expected) {
+    const m = far.instanceMatrix.array, p = i * 16;
+    center.fromArray(m, p + 12).add(lod.position);
+    const pine = [4,12,15,17,18].includes(Math.floor(far.instanceColor.getZ(i)));
+    const width = 2 * Math.fround((pine ? 2.5 : 1.65) * Math.hypot(m[p], m[p+2]) + .1);
+    box.setFromCenterAndSize(center, size.set(width, 4 * m[p+5] + .2, width));
+    if (d > (reach - 23 + 1) ** 2 || !planes.intersectsBox(box)) {
+      omitted++;
+      continue;
+    }
+    assert(cursor < fine.count, "Missing visible crown");
+    assert.deepEqual(fine.instanceMatrix.array.subarray(cursor * 16, cursor * 16 + 16),
+      m.subarray(p, p + 16));
+    assert(Math.abs(fine.instanceColor.getX(cursor) - original[3*i]) < 1e-5);
+    cursor++;
   }
+  assert.equal(fine.count, cursor);
+  visible += cursor;
 }
-assert(promoted > 500);
-console.log("Fine tree instances checked", promoted);
+console.log("Fine tree instances checked", { promoted, visible, omitted });
+assert(promoted > 500 && visible > 100 && omitted > 100);
 
 // A window reflection can temporarily take over the same instance arrays.
 // Return to exactly the same main camera so a stale cache would be observable.
