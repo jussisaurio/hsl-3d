@@ -30,6 +30,10 @@ export function timing(name, value, limit) {
   report[name] = { value, limit };
 }
 
+// Only the paired frame timers have a production control. Idle energy,
+// missing data, CPU limits and frame delivery keep their hard checks.
+const gpuTimer = (name) => /\.gpu(?:50|95)$/.test(name);
+
 export async function qualify(run, count, log = console.log, compare = false) {
   const initial = await run(false);
   const names = Object.keys(initial).sort();
@@ -52,7 +56,9 @@ export async function qualify(run, count, log = console.log, compare = false) {
           Number.isFinite(limit),
         k,
       );
-      if (!control && value > limit * 1.15) {
+      if (!control && gpuTimer(k) && value > limit) {
+        log("WARNING GPU target exceeded", k, { value, limit });
+      } else if (!control && value > limit * 1.15) {
         const message = k + " exceeds retry band: " + value + " vs " + limit;
         // An explicitly requested comparison should still measure the
         // deployed build. Record the failure permanently for this run.
@@ -78,10 +84,16 @@ export async function qualify(run, count, log = console.log, compare = false) {
     const slower = Math.max(...reference);
     const limit = initial[k].limit;
     log(k, { values, median, reference, limit });
-    if (median > limit) failures.push(k + " median " + median + " > " + limit);
-    // Compare the metrics that triggered the replay. A single slow
-    // production sample cannot make a failing absolute median pass.
-    if (failed.includes(k) && median > slower * 1.1 && median - slower > 0.25)
+    if (!gpuTimer(k) && median > limit)
+      failures.push(k + " median " + median + " > " + limit);
+    // A majority of candidate observations must lose to both controls.
+    // Check every GPU metric available in a paired profile, including
+    // regressions below budget in an explicit comparison.
+    if (
+      (gpuTimer(k) || failed.includes(k)) &&
+      median > slower * 1.1 &&
+      median - slower > 0.25
+    )
       failures.push(k + " slower than both production controls");
   }
   assert(!failures.length, failures.join("\n"));

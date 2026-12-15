@@ -32,7 +32,8 @@ const sunPair = sunSteps || process.argv.includes("--sun-pair");
 const compactSun = sunPair && process.argv.includes("--compact");
 const sunRange = compactSun && !process.argv.includes("--near-sun") ? 1300 : 900;
 const groundPair = process.argv.includes("--ground-pair");
-const atlasPair = sunPair || groundPair || streetAtlas || process.argv.includes("--atlas-pair");
+const flatPair = process.argv.includes("--flat-pair");
+const atlasPair = flatPair || sunPair || groundPair || streetAtlas || process.argv.includes("--atlas-pair");
 const reverseAtlas = atlasPair && process.argv.includes("--reverse");
 const tilePair = process.argv.includes("--tile-pair");
 const borderPair = process.argv.includes("--border-pair");
@@ -74,6 +75,21 @@ const plugin = {
             T.Object3D.prototype.updateMatrixWorld.call(this,true);
           }
         }`);
+    }
+    if (flatPair && id.endsWith("/aerial-atlas.js")) {
+      return src.replace("function aerial(shader) {", `
+        function flat(shader) {
+          aerial(shader);
+          for (const stage of ["vertexShader","fragmentShader"]) {
+            const next = shader[stage].replace("varying vec3 world,faceNormal;", "varying vec3 world; flat varying vec3 faceNormal;");
+            if (next === shader[stage]) throw Error("Missing flat survey hook");
+            shader[stage] = next;
+          }
+        }
+        function aerial(shader) {`)
+        .replace("const hook = far ? aerial : general;", `
+          const hook = !far ? general : terrain || window.cut==="singleDraws"
+            ? aerial : (window.uses++, flat);`);
     }
     if (atlasPair && !sunPair && id.endsWith("/aerial-atlas.js"))
       return src.replace("entry.compact || entry.groundPending", groundPair ? "entry.groundPending" : "entry.compact || entry.groundPending")

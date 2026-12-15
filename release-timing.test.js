@@ -41,7 +41,7 @@ for (const bad of [
     ),
   );
 
-const gpu = (value) => ({ gpu: { value, limit: 10 } });
+const cpu = (value) => ({ cpu: { value, limit: 10 } });
 async function replay(...data) {
   let index = 0;
   await qualify(
@@ -49,7 +49,7 @@ async function replay(...data) {
       assert.equal(reference, index % 2 === 1);
       const item = data[index++];
       if (item instanceof Error) throw item;
-      return typeof item === "number" ? gpu(item) : item;
+      return typeof item === "number" ? cpu(item) : item;
     },
     1,
     silent,
@@ -61,10 +61,15 @@ async function replay(...data) {
 for (const spike of [0, 4]) {
   const calls = [];
   await assert.rejects(
-    qualify(async control => {
-      calls.push(control);
-      return gpu(calls.length - 1 === spike ? 12 : 9);
-    }, 1, silent, true),
+    qualify(
+      async (control) => {
+        calls.push(control);
+        return cpu(calls.length - 1 === spike ? 12 : 9);
+      },
+      1,
+      silent,
+      true,
+    ),
     /retry band/,
   );
   assert.deepEqual(calls, [false, true, false, true, false]);
@@ -81,10 +86,10 @@ await assert.rejects(
 );
 await assert.rejects(replay(10.1, {}), /Different replay/);
 await assert.rejects(
-  replay(10.1, { cpu: { value: 1, limit: 2 } }),
+  replay(10.1, { unknown: { value: 1, limit: 2 } }),
   /Different replay/,
 );
-await assert.rejects(replay(10.1, 9, NaN), /gpu/);
+await assert.rejects(replay(10.1, 9, NaN), /cpu/);
 await assert.rejects(replay({}), /Incomplete/);
 const samples = [
   [10.1, 8],
@@ -97,7 +102,7 @@ await assert.rejects(
   qualify(
     async () => {
       const [a, b] = samples.shift();
-      return { tram: gpu(a).gpu, bus: gpu(b).gpu };
+      return { tram: cpu(a).cpu, bus: cpu(b).cpu };
     },
     2,
     silent,
@@ -107,3 +112,44 @@ await assert.rejects(
 console.log(
   "Verified paired release timing, absolute limits, identity and hard failures",
 );
+
+async function gpuReplay(values, name = "throttled.gpu95", compare = false) {
+  const warnings = [];
+  let i = 0;
+  await qualify(
+    async (reference) => {
+      assert.equal(reference, i % 2 === 1);
+      const value = values[i++];
+      if (value instanceof Error) throw value;
+      return { [name]: { value, limit: 4.5 } };
+    },
+    1,
+    (message, key, sample) => {
+      if (message.startsWith("WARNING")) {
+        assert.equal(key, name);
+        warnings.push(sample.value);
+      }
+    },
+    compare,
+  );
+  assert.equal(i, values.length);
+  assert.deepEqual(
+    warnings,
+    values.filter((v, j) => !(j % 2) && v > 4.5),
+  );
+}
+// Real trace, isolated spikes, and slow machines affecting both builds.
+await gpuReplay([4.779, 5.187, 4.595, 5.011, 5.629]);
+await gpuReplay([12, 4, 4, 4, 4], "auto.pan.gpu50");
+await gpuReplay([8, 8, 8, 8, 8], "street.gpu95");
+await gpuReplay([4.5]);
+await gpuReplay([5, 4.6, 5, 4.6, 5]);
+await gpuReplay([4.8, 1, 1.2, 1, 1.2]);
+await assert.rejects(gpuReplay([6, 4, 4, 4, 6]), /slower/);
+await assert.rejects(gpuReplay([3, 2, 3, 2, 3], "tram.gpu95", true), /slower/);
+await assert.rejects(gpuReplay([6, 5, NaN]), /gpu95/);
+await assert.rejects(
+  gpuReplay([6, new Error("Dropped frames")]),
+  /Dropped frames/,
+);
+console.log("Verified GPU warnings and paired regression blocking");

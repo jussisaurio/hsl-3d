@@ -7,20 +7,24 @@ Use the same display and power settings for comparisons. The throttled preset re
 ## Release timing confirmation
 
 The release runs each power, trackpad, ride and sustained street profile
-once. A CPU or GPU frame timing over its original ceiling by at most 15%
-triggers four more complete runs of that profile in this order.
+once. A GPU frame timing above target logs a warning. Any GPU miss or
+a CPU miss of at most 15% triggers four more runs of that profile in
+this order.
 
 1. Deployed source
 2. Candidate
 3. Deployed source
 4. Candidate
 
-The initial result counts. The median of all three candidate measurements
-must meet the original ceiling for **each** metric and ride separately.
-For the metrics that triggered confirmation, the release also fails when
-the candidate median exceeds the slower of the two controls by both 10%
-and 0.25 ms. One candidate timing more than 15% above budget anywhere
-fails the profile. The 15% band only determines eligibility for confirmation.
+The initial result counts. For each GPU frame timer in a replayed profile
+and each CPU metric that triggered confirmation, the release fails if
+the median of three candidate readings exceeds the slower of the two
+controls by both 10% and 0.25 ms. Absolute GPU frame targets alone never
+block publication. A profile passing on its first run skips the control
+unless explicitly requested with `--compare`.
+
+Each CPU median must still meet its original ceiling. Any individual
+candidate CPU timing more than 15% above budget fails the profile.
 
 Only pan median CPU/GPU, trackpad CPU p95/p99 and GPU median/p95, and
 ride and street CPU/GPU p95 qualify. Missing samples, different routes,
@@ -1869,9 +1873,9 @@ before lighting and compositing. No physical phone timing was taken.
 ### Diagnosing desktop GPU timing failures
 
 Run `node release-profile.js desktop --compare` after building. Explicit
-comparisons retain any candidate retry-band violation and report it after
+comparisons retain any candidate CPU retry-band violation and report it after
 all five observations. A hard failure such as incomplete coverage still
-stops immediately. Normal release qualification and thresholds are unchanged.
+stops immediately. See the release timing policy above for GPU comparisons.
 Each trackpad profile logs the count of valid city GPU samples, p95 and
 number over the preset's p95 limit for each gesture. These diagnostics
 use the same selected frames and percentile convention as the overall gate.
@@ -1937,3 +1941,12 @@ The lowest two active states accounted for 51.5%, 37.5% and 9.3% of
 active residency. All three full runs had 168 frames with no late frames.
 This shows the variation in operating conditions. It cannot attribute
 all timing differences to clock speed.
+
+### Flat survey normal experiment
+
+Run `node perf-lab.js --flat-pair --compact --sweep` and repeat with
+`--reverse`. Both versions use the distant shader. The full treatment
+disables perspective interpolation of the per-triangle normal. In both
+orders all ten matched frames were identical. Mean GPU ms changed from
+2.325 to 2.684 and 3.117 to 2.603 at night, 2.319 to 2.820 and 1.611
+to 1.654 by day. The experiment stays out of the public renderer.
