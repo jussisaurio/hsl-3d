@@ -1,3 +1,4 @@
+import { meshSphere } from "./mesh-sphere.js";
 import { carModel } from "./car-model.js";
 import { person } from "./pedestrian-model.js";
 import { landmarkMeshes } from "./landmark-meshes.js";
@@ -48,7 +49,7 @@ self.onmessage = ({ data: modes }) => {
         packed[name] = { array, itemSize };
         transfer.push(array.buffer);
       }
-      return { index, attributes: packed };
+      return { index, attributes: packed, bounds: meshSphere(packed.position.array, 3) };
     });
     self.postMessage({ mode, parts, layout, opening }, transfer);
   }

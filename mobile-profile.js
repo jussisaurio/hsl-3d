@@ -364,6 +364,7 @@ try {
         ]),
       replay: performance.getEntriesByName("hsl-replay-ready").at(-1)?.detail,
       firstBadge: window.firstBadge,
+      harbor: performance.getEntriesByName("hsl-harbor").at(-1)?.detail,
       cars: performance.getEntriesByName("hsl-traffic").at(-1)?.detail,
       sheets: performance.getEntriesByName("hsl-station").at(-1)?.detail,
       openingTask: long.reduce(
@@ -386,6 +387,7 @@ try {
     const marks = Object.fromEntries(stats.marks);
     const cold = run === "cold";
     if (!live) {
+      assert.equal(stats.harbor, "worker", "Missing worker-built harbour");
       assert.equal(stats.cars, 694, "Incomplete simulated traffic");
       assert.equal(stats.sheets, 8, "Missing station survey geometry");
       assert(marks["hsl-crowd"], "Missing background crowd preparation");

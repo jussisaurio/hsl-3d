@@ -55,8 +55,13 @@ export function indexVehicle(geometry) {
   return geometry;
 }
 
-export function unpackVehicle({ index, attributes }) {
+export function unpackVehicle({ index, attributes, bounds }) {
   const geometry = new BufferGeometry();
+  // Three sorts even empty instanced batches by sphere centre. Avoid a
+  // main-thread position scan when an interior first finishes linking.
+  geometry.boundingSphere = new Sphere();
+  geometry.boundingSphere.center.fromArray(bounds);
+  geometry.boundingSphere.radius = bounds[3];
   geometry.setIndex(new BufferAttribute(index, 1));
   for (const [name, { array, itemSize }] of Object.entries(attributes))
     geometry.setAttribute(name, new BufferAttribute(array, itemSize));

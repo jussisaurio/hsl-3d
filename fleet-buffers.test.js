@@ -57,6 +57,12 @@ globalThis.self = {
       return;
     }
     const { mode, parts, layout, opening } = result;
+    for (const part of parts) {
+      const geometry = unpackVehicle(part);
+      const sphere = geometry.boundingSphere.clone();
+      geometry.computeBoundingSphere();
+      assert.deepEqual(sphere, geometry.boundingSphere);
+    }
     if (mode === "cars") {
       assert.equal(parts.length, 2);
       parts.forEach((part, i) => verify(carModel(i === 0), unpackVehicle(part)));

@@ -516,3 +516,23 @@ With the central marked strips and test terrain, 22 alternating local Node calls
 Run `node pan-control.js` to compare serial input and a paced stream of up to four outstanding Chrome commands on a blank 2D canvas. Both use the mobile probe's viewport, device scale and 4× CPU slowdown. Add `--pan-stream` to `node mobile-profile.js --pan-30 --pan-trace` for the same alternate input on the loading map. The serial release gates remain unchanged.
 
 On the 30 Hz host, the serial canvas moved on 122/125 frames and the streamed canvas on 123/125. Their p95 handler-to-draw delays were 0.2 and 34.1 ms. The same two input patterns on the 10 Mbps map moved on 130/207 and 169/207 frames, with 7.5 and 32.7 ms p95 handler-to-label delay. The serial map failed the moving-frame floor and streamed input failed the handler budget. The blank canvas reproduces the streamed scheduling delay. It does not explain the map's missing moves. The serial map slowed near 3.1 s, before the station transition at 3.7 s. Both probes are synthetic and neither establishes physical iPhone response.
+
+## Harbour and fleet preparation during a drag
+
+In a 10 Mbps mobile loading trace at 4× CPU slowdown, 46 frame intervals listed harbour quad or post construction among their eight most sampled main-thread stacks. A dedicated worker now builds all 66 LOD sections using a copy of the central elevation grid, returning indexed geometry and bounds by transfer. The frame-sliced fallback remains available. The Pages opening budget includes the worker and its script is eligible for cache retention. Counted JavaScript grew from 421,234 to 425,622 gzip bytes against a 430,000 limit. This includes a new shared bounds module and the changes to the vehicle worker.
+
+`node harbor.test.js` checks transfer and the fallback. It compares all expanded geometry, centres and LOD distances with the pre-change digest, casts rays against the ferry ramp and verifies the bridges against walking heights. All 127,028 triangles remain. Geometry buffers fell from 8,002,764 to 6,613,020 bytes including indices, capped at 6,650,000. The temporary terrain copy is 761,378 bytes. These figures exclude worker runtime and temporary construction memory.
+
+Moving harbour generation alone removed the sampled construction stacks but left the 30 Hz drag below its movement threshold. Three also scanned positions while sorting newly linked instanced models. The vehicle worker now returns exact bounding spheres before the first upload. `node fleet-buffers.test.js --pages` compares them against Three on all packaged model types. The mobile probe requires the actual harbour worker to finish.
+
+| Local Chrome drag at 30 Hz | Moving frames | p95 event to label, ms | Largest label gap, ms |
+| --- | ---: | ---: | ---: |
+| 61aa813, traced, 10 Mbps | 127/207 | 103.7 | 45.8 |
+| Harbour change alone, traced, 10 Mbps | 126/207 | 104.7 | 49.0 |
+| Both changes, traced, 10 Mbps | 201/205 | 68.0 | 41.7 |
+| Both changes, untraced, 10 Mbps | 201/205 | 67.8 | 43.0 |
+| Both changes, untraced, 4 Mbps | 291/295 | 67.5 | 42.6 |
+
+Use `node mobile-profile.js --pan-30 --pan-trace`, adding `--tasks` for sampling or `--constrained` for 4 Mbps. The previous intermittency makes these single comparisons insufficient to attribute all latency changes to the bounds calculation. Headless WebKit reached the first draw at 170/81 ms cold/warm and mounted the worker-built harbour at 241/151 ms. These measurements do not establish device performance or 60 Hz readiness.
+
+The separate 10 Mbps `--pan-stream` stress probe moved on 203/204 frames. Its p95 oldest event to label interval was 61.9 ms. It still failed the 16.7 ms handler-to-label limit at 33.3 ms, close to the blank canvas measurement of 34.1 ms on this capped display. Desktop waterfront navigation rendered all three views in both lighting modes without reported shader or page errors.

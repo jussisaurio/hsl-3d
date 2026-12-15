@@ -168,7 +168,9 @@ function dependencies(entry) {
 const workerScripts = dependencies("assets/" + shellWorker);
 const pageScripts = dependencies(bundle.find(file => file.facadeModuleId?.endsWith("/index.html")).fileName);
 if (workerScripts.has("assets/" + engine)) throw Error("DOM renderer imported in cabin worker");
-const scripts = new Set([...pageScripts, ...workerScripts, index]);
+const harborWorker = chunks.find(f => f.startsWith("harbor.worker-") && f.endsWith(".js"));
+if (!harborWorker) throw Error("Missing harbour worker");
+const scripts = new Set([...pageScripts, ...workerScripts, "assets/" + harborWorker, index]);
 let scriptBytes = 0;
 for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");

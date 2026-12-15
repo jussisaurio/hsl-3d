@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
-import { buildHarbor } from "./harbor.js";
-import { loadTerrain } from "./terrain.js";
+import { createHash } from "node:crypto";
+import { harbor, mountHarbor } from "./harbor.js";
+import { loadTerrain, centreSnapshot } from "./terrain.js";
 const original = globalThis.fetch;
 globalThis.fetch = async (p) => new Response(await readFile("public" + p));
 await loadTerrain();
@@ -10,8 +11,56 @@ globalThis.fetch = original;
 const data = JSON.parse(await readFile("public/harbor.json"));
 const scene = new T.Scene();
 console.time("Harbor");
-const build = buildHarbor(scene, data);
-while (!build.next().done) {}
+const bytes = await readFile("public/harbor.json");
+let parts;
+globalThis.self = {
+  postMessage(message, transfer) {
+    parts = structuredClone(message, { transfer });
+    assert(transfer.every(buffer => !buffer.byteLength));
+  },
+};
+await import("./harbor.worker.js");
+self.onmessage({ data: { bytes, heights: centreSnapshot() } });
+delete globalThis.self;
+assert.equal(parts.length, 66);
+const hash = createHash("sha256");
+let size = 0;
+for (const part of parts) {
+  mountHarbor(scene, part);
+  const lod = scene.children.at(-1), g = lod.children[0].geometry;
+  size += g.index.array.byteLength;
+  for (const attr of Object.values(g.attributes)) size += attr.array.byteLength;
+  const expanded = g.toNonIndexed();
+  for (const attr of Object.values(expanded.attributes)) hash.update(attr.array);
+  hash.update(new Float64Array([...lod.position.toArray(), lod.levels[1].distance]));
+}
+assert(size <= 6650000);
+console.log("Harbour bytes", size);
+assert.equal(hash.digest("hex"), "bcea8a90d1b199d37a6dc16c4f1e21bf922d4c57e0002f6066f8b5952c918628");
+// If module workers are unavailable the same mesh builder yields to frames.
+const fallback = new T.Scene();
+const Worker = globalThis.Worker;
+const raf = globalThis.requestAnimationFrame;
+try {
+  globalThis.Worker = undefined;
+  globalThis.requestAnimationFrame = (fn) => setImmediate(fn);
+  globalThis.fetch = async () => new Response(bytes);
+  await harbor(fallback);
+} finally {
+  globalThis.fetch = original;
+  globalThis.Worker = Worker;
+  globalThis.requestAnimationFrame = raf;
+}
+assert.equal(performance.getEntriesByName("hsl-harbor").at(-1).detail, "fallback");
+assert.equal(fallback.children.length, parts.length);
+fallback.children.forEach((lod, i) => {
+  const g = lod.children[0].geometry;
+  assert.deepEqual(g.attributes.position.array, parts[i].xyz);
+  assert.deepEqual(g.attributes.uv.array, parts[i].uv);
+  assert.deepEqual(g.attributes.finish.array, parts[i].finish);
+  assert.deepEqual(g.index.array, parts[i].index);
+  assert.deepEqual(g.boundingSphere, scene.children[i].children[0].geometry.boundingSphere);
+});
 const wallLength = data.walls.reduce(
   (sum, [, path]) =>
     sum +
@@ -48,7 +97,7 @@ scene.traverse((o) => {
   assert.ok(g.attributes.position.array.every(Number.isFinite));
   assert.equal(g.attributes.position.count, g.attributes.uv.count);
   assert.equal(g.attributes.position.count, g.attributes.finish.count);
-  total += g.attributes.position.count / 3;
+  total += g.index.count / 3;
 });
 assert.ok(count > 0 && total > 1000);
 console.log(count, total);
@@ -76,7 +125,7 @@ for (const pos of [
     const m = lod.children[0];
     if (m.visible && frustum.intersectsObject(m)) {
       draws++;
-      triangles += m.geometry.attributes.position.count / 3;
+      triangles += m.geometry.index.count / 3;
     }
   }
   console.log(pos, draws, triangles);

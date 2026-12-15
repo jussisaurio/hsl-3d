@@ -166,6 +166,25 @@ export function heightAt(x, z) {
   return corner + (down - corner) * (1 - u) + (right - corner) * (1 - v);
 }
 
+// Transfer an independent central height field to the harbour builder.
+// The main map retains its live terrain, including any regional expansion.
+export function centreSnapshot() {
+  if (partial) return grid.slice();
+  const copy = new Int16Array(side * side);
+  if (!grid && !blocks) return copy;
+  for (let z = 0; z < side; z++) {
+    const row = north - half + z;
+    if (blocks) {
+      for (let x = 0; x < side; x++)
+        copy[z * side + x] = elevation(blocks, west - half + x, row);
+    } else {
+      const start = row * width + west - half;
+      copy.set(grid.subarray(start, start + side), z * side);
+    }
+  }
+  return copy;
+}
+
 export function regionGrid(dx, dz) {
   if (partial) regions ??= centreRegions(grid);
   return (

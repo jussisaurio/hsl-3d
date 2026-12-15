@@ -44,7 +44,7 @@ Run `npm run test:port` to verify the supports and front frames against both mes
 
 ### Island bridges
 
-[Inspect Pikku Mustasaaren silta](http://localhost:5173/?district=night&view=span). The three timber service bridges follow the endpoints of OSM ways [24448975](https://www.openstreetmap.org/way/24448975), [117390374](https://www.openstreetmap.org/way/117390374) and [117426272](https://www.openstreetmap.org/way/117426272) from the same extract. Their coordinates live in `island-spans.js` separately from the pier bake. Update them using the projection in `bake-harbor.py` when revising the extract. Width, rise, approach length, piles, railings and light spacing are estimates. The two ways tagged as lit have simulated lamp pools. A shared deck profile gives pedestrians their walking height and the ground material restores water beneath the crossings.
+[Inspect Pikku Mustasaaren silta](http://localhost:5173/?district=night&view=span). The three timber service bridges follow the endpoints of OSM ways [24448975](https://www.openstreetmap.org/way/24448975), [117390374](https://www.openstreetmap.org/way/117390374) and [117426272](https://www.openstreetmap.org/way/117426272) from the same extract. Their coordinates live in `bridge-model.js` separately from the pier bake. Update them using the projection in `bake-harbor.py` when revising the extract. Width, rise, approach length, piles, railings and light spacing are estimates. The two ways tagged as lit have simulated lamp pools. A shared deck profile gives pedestrians their walking height and the ground material restores water beneath the crossings.
 
 ### Shoreline reflections
 
