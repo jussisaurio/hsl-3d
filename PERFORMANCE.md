@@ -1350,3 +1350,39 @@ night sweep went from 2.639 to 2.675 ms mean. The two daylight compact
 sweeps went from 3.073 to 3.033 and 3.140 to 3.338 ms with identical
 images. Keep night and compact on the existing program. The lab can
 still force the compact candidate with `--ground-pair --sweep --compact`.
+
+## Incremental sunlight depth rendering
+
+Desktop aerial pans scroll the existing 2048² sun depth texture in
+128 m steps. Keep the light's depth origin and the overlapping seven
+eighths of the texture. A narrow orthographic frustum and scissor redraw
+the incoming strip. Split it in two if it straddles the wrap boundary.
+Depth comparison uses repeat wrapping after the logical edge test.
+A change of scale, invalidation, long jump, descent below 850 m or
+excessive drift from the light's anchor triggers a full refresh on the
+next eligible draw. Compact devices retain full refreshes.
+
+Run `node sunlight.test.js` for all 256 seam/direction combinations,
+projection stability, invalidation and interrupted updates. Run
+`node perf-lab.js --sun-pair --sweep` to compare nine images against
+independent full redraws before a timed pan. Use `--sun-steps` instead
+to alternate eight forced updates with a stationary eye and repeat with
+`--reverse`. Each treatment covers 240 frames. Mean shadow submissions
+fell from 266,824 to 77,496 triangles in both orders. Whole-frame GPU
+means moved from 6.005 to 4.933 ms and 4.670 to 4.790 ms. In ordinary
+sweeps the two means moved from 3.524 to 3.532 and 3.454 to 4.350 ms.
+The geometry savings are more consistent than frame timings.
+
+After a build, `node trackpad-profile.js --stress --deep --monitor --load sun`
+records sunCalls and sunTriangles in /tmp/trackpad-load.csv using the
+depth-only color mask and viewport dimensions. The opening pan and
+reverse pan each had zero gaps. Across both, 24 shadow updates submitted
+4,892,515 triangles before and 2,679,572 after. GPU time on those frames
+averaged 6.286 and 4.194 ms. Frames without shadow updates also shifted
+from 4.317 to 3.532 ms between these runs.
+
+Nine final desktop readbacks changed 274 of 70,124,328 channels with
+none above 20 levels. An experimental 1024² scrolling pass exceeded
+that limit on two channels. The final compact comparison
+(`node perf-lab.js --sun-pair --compact --short`) confirmed zero scrolling
+updates and zero changed channels out of 28,786,212.

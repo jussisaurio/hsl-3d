@@ -7,18 +7,45 @@ export function countDraws() {
   const p = WebGL2RenderingContext.prototype;
   const { beginQuery, endQuery, getExtension } = p;
   const wrapped = new WeakSet();
-  let active, calls, triangles;
+  let active, calls, triangles, shadowCalls, shadowTriangles, mark;
+  const viewport = p.viewport;
+  // Detect full and partial shadow-map viewports. Count only depth-only
+  // draws, since some reflection and probe sizes also match these strips.
+  const colorMask = p.colorMask;
+  let candidate = false;
+  function finishSun() {
+    if (!mark) return;
+    shadowCalls += calls - mark[0];
+    shadowTriangles += triangles - mark[1];
+    mark = null;
+  }
+  p.viewport = function(x, y, w, h) {
+    if (active === this) {
+      finishSun();
+      candidate = (w===h && (w===2048 || w===1024)) ||
+        [128,256].some(cell => Math.min(w,h)===cell && Math.max(w,h)<=8*cell && Math.max(w,h)%cell===0);
+    }
+    return viewport.apply(this, arguments);
+  };
+  p.colorMask = function(r,g,b,a) {
+    if (active === this) {
+      finishSun();
+      if (candidate && !r && !g && !b && !a) mark = [calls, triangles];
+    }
+    return colorMask.apply(this, arguments);
+  };
   window.cityDraws = [];
   p.beginQuery = function (target, query) {
     if (this.canvas.id === "city" && target === 0x88bf) {
       active = this;
-      calls = triangles = 0;
+      calls = triangles = shadowCalls = shadowTriangles = 0;
     }
     return beginQuery.call(this, target, query);
   };
   p.endQuery = function (target) {
     if (active === this && target === 0x88bf) {
-      window.cityDraws.push([document.timeline.currentTime, calls, triangles]);
+      finishSun();
+      window.cityDraws.push([document.timeline.currentTime, calls, triangles, shadowCalls, shadowTriangles]);
       active = null;
     }
     return endQuery.call(this, target);
@@ -87,7 +114,7 @@ export function sampleDevice(origin) {
 export function joinLoad(csv, draws, device) {
   const lookup = new Map(draws.map(([t, ...values]) => [Math.round(t * 1000), values]));
   const [header, ...lines] = csv.trim().split("\n");
-  const joined = [header + ",calls,triangles,devicePct,rendererPct,tilerPct"];
+  const joined = [header + ",calls,triangles,sunCalls,sunTriangles,devicePct,rendererPct,tilerPct"];
   for (const line of lines) {
     const t = Number(line.split(",", 1)[0]);
     const work = lookup.get(Math.round(t * 1000));

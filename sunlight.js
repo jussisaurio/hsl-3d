@@ -17,6 +17,7 @@ const depth = new T.MeshBasicMaterial({
   polygonOffsetUnits: 4,
 });
 export const sunUniforms = {
+  sunScroll: { value: new T.Vector2() },
   sunDepth: { value: null },
   sunMatrix: { value: new T.Matrix4() },
   sunParams: { value: new T.Vector3(0, 0, 0) },
@@ -24,12 +25,16 @@ export const sunUniforms = {
 export const sunlightGLSL = `
 uniform highp sampler2DShadow sunDepth;
 uniform mat4 sunMatrix;
+uniform vec2 sunScroll;
 uniform vec3 sunParams;
 float exposureAt(vec3 p,vec3 normal,float outside){
  if(sunParams.z<=0.)return outside;
  vec3 q=(sunMatrix*vec4(p+normal*sunParams.y,1.)).xyz*.5+.5;
  float edge=max(abs(q.x-.5),abs(q.y-.5));
  if(edge>.497)return outside;
+ // Measure edge fade before addressing the storage ring. Repeat wrapping
+ // keeps all four bilinear depth comparisons continuous across its seam.
+ q.xy+=sunScroll;
  q.z-=.000023;
  vec2 d=vec2(.57,.24)*sunParams.x;
  vec2 r=vec2(-d.y,d.x);
@@ -38,6 +43,28 @@ float exposureAt(vec3 p,vec3 normal,float outside){
  return mix(outside,sun,(1.-smoothstep(.35,.495,edge))*sunParams.z);
 }
 `;
+// Move a square window through an 8x8 ring of shadow cells. Each
+// newly exposed rectangle can straddle the physical texture seam.
+// Coordinates passed to draw are logical x/y, physical x/y and size.
+export function scrollSun(dx, dy, ox, oy, draw) {
+  const x = dx > 0 ? 8-dx : 0, y = dy > 0 ? 8-dy : 0;
+  if (dx) strips(x, 0, Math.abs(dx), 8, ox, oy, draw);
+  if (dy) strips(Math.max(0,-dx), y, 8-Math.abs(dx), Math.abs(dy), ox, oy, draw);
+}
+
+function strips(x, y, w, h, ox, oy, draw) {
+  for (let j = y; j < y+h;) {
+    const v = (j+oy)&7, rows = Math.min(8-v, y+h-j);
+    for (let i = x; i < x+w;) {
+      const u = (i+ox)&7, cols = Math.min(8-u, x+w-i);
+      draw(i,j,u,v,cols,rows);
+      i += cols;
+    }
+    j += rows;
+  }
+}
+
+let anchorX, anchorY, anchorZ;
 let cache,
   dirty = true,
   lastX,
@@ -61,6 +88,7 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
         ? 1024
         : 2048;
     const depthTexture = new T.DepthTexture(size, size, T.UnsignedIntType);
+    depthTexture.wrapS = depthTexture.wrapT = T.RepeatWrapping;
     depthTexture.compareFunction = T.LessEqualCompare;
     depthTexture.magFilter = depthTexture.minFilter = T.LinearFilter;
     cache = new T.WebGLRenderTarget(size, size, {
@@ -78,35 +106,71 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
   center.set(x, 18, z).applyQuaternion(inverse);
   const a = Math.round(center.x / snap) * snap,
     b = Math.round(center.y / snap) * snap;
-  if (!dirty && lastX === a && lastY === b && lastWidth === width) return;
+  // Once closer detail is visible, retire any strips retained at altitude.
+  const leaving = range < 850 && (anchorX !== lastX || anchorY !== lastY);
+  if (!dirty && !leaving && lastX === a && lastY === b && lastWidth === width) return;
+  redraw(renderer, scene, a, b, width, range);
+}
+
+function redraw(renderer, scene, a, b, width, range) {
+  const params = sunUniforms.sunParams.value;
+  const snap = width / 8;
+  const dx = (a-lastX)/snap, dy = (b-lastY)/snap;
+  // Only reuse a static wide view. Keep the same depth origin for all
+  // its cells, with ample headroom for steep rays and high roofs.
+  const reuse = !dirty && cache.width === 2048 && width === lastWidth && width === 1024 &&
+    Math.abs(a-anchorX) <= width && Math.abs(b-anchorY) <= width &&
+    range >= 850 && Math.abs(center.z-anchorZ) < 400 &&
+    Math.abs(dx) + Math.abs(dy) === 1;
+  if (!reuse) {
+    anchorX = a;
+    anchorY = b;
+    anchorZ = center.z;
+    center.set(a, b, center.z).applyQuaternion(light.quaternion);
+    light.position.copy(center).addScaledVector(direction, 1200);
+    light.updateMatrixWorld();
+  }
+  const ox = ((a-anchorX)/snap)&7, oy = ((b-anchorY)/snap)&7;
+  const left = a-anchorX-width/2, bottom = b-anchorY-width/2;
+  const cell = cache.width/8;
+  function projection(x, y, w, h) {
+    light.left = left+x*snap;
+    light.bottom = bottom+y*snap;
+    light.right = light.left+w*snap;
+    light.top = light.bottom+h*snap;
+    light.updateProjectionMatrix();
+  }
+  function draw(x, y, u, v, w, h) {
+    projection(x,y,w,h);
+    cache.viewport.set(u*cell,v*cell,w*cell,h*cell);
+    cache.scissor.copy(cache.viewport);
+    cache.scissorTest = reuse;
+    renderer.setRenderTarget(cache);
+    renderer.render(scene, light);
+  }
   dirty = false;
-  lastX = a;
-  lastY = b;
-  lastWidth = width;
-  // Moving by whole depth texels prevents shimmer while panning.
-  center.set(a, b, center.z).applyQuaternion(light.quaternion);
-  light.position.copy(center).addScaledVector(direction, 1200);
-  light.left = light.bottom = -width / 2;
-  light.right = light.top = width / 2;
-  light.updateProjectionMatrix();
-  light.updateMatrixWorld();
-  params.y = (width / cache.width) * 1.35;
-  sunUniforms.sunMatrix.value.multiplyMatrices(
-    light.projectionMatrix,
-    light.matrixWorldInverse,
-  );
   const prev = renderer.getRenderTarget(),
     material = scene.overrideMaterial,
     background = scene.background;
   try {
     scene.background = null;
     scene.overrideMaterial = depth;
-    renderer.setRenderTarget(cache);
-    renderer.render(scene, light);
+    if (reuse) scrollSun(dx,dy,ox,oy,draw);
+    else draw(0,0,0,0,8,8);
+    projection(0,0,8,8);
+    sunUniforms.sunScroll.value.set(ox/8,oy/8);
+    params.y = (width / cache.width) * 1.35;
+    sunUniforms.sunMatrix.value.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
+    lastX = a;
+    lastY = b;
+    lastWidth = width;
+    sunUniforms.sunDepth.value = cache.depthTexture;
+  } catch (error) {
+    dirty = true;
+    throw error;
   } finally {
     renderer.setRenderTarget(prev);
     scene.overrideMaterial = material;
     scene.background = background;
   }
-  sunUniforms.sunDepth.value = cache.depthTexture;
 }

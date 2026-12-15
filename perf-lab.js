@@ -22,8 +22,10 @@ const walkerPair = process.argv.includes("--walker-pair");
 const branchPair = process.argv.includes("--branch-pair");
 const grovePair = branchPair || process.argv.includes("--grove-pair");
 const streetAtlas = process.argv.includes("--street-atlas");
+const sunSteps = process.argv.includes("--sun-steps");
+const sunPair = sunSteps || process.argv.includes("--sun-pair");
 const groundPair = process.argv.includes("--ground-pair");
-const atlasPair = groundPair || streetAtlas || process.argv.includes("--atlas-pair");
+const atlasPair = sunPair || groundPair || streetAtlas || process.argv.includes("--atlas-pair");
 const reverseAtlas = atlasPair && process.argv.includes("--reverse");
 const tilePair = process.argv.includes("--tile-pair");
 const borderPair = process.argv.includes("--border-pair");
@@ -38,6 +40,19 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (sunPair && id.endsWith("/sunlight.js"))
+      return src.replace("const reuse = !dirty", "const reuse = window.cut!=='singleDraws' && !dirty")
+        .replace("if (reuse) scrollSun", "if (reuse) window.uses++; if (reuse) scrollSun");
+    if (sunPair && id.endsWith("/main.js")) {
+      src = 'import * as reference from "./sunlight.js?reference"; import {sunUniforms} from "./sunlight.js";\n' + src;
+      if (sunSteps) src = src.replace("if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);", `
+        if (!regional && !window.surfaceCheck) {
+          const [sx,sy]=[[1,0],[1,1],[0,1],[0,0],[-1,0],[-1,-1],[0,-1],[0,0]][window.sunIndex??7];
+          updateSun(renderer,scene,x+128*(sx*.6-sy*.8*Math.sqrt(1.81)),z+128*(-sx*.8-sy*.6*Math.sqrt(1.81)),dist);
+        }`).replace("const parked = targetRate", "const parked = false && targetRate");
+      src = src.replace("if (!regional) updateSun(", "if (!regional && !window.surfaceCheck) updateSun(")
+        .replace("  monitor?.mark(6);", "  window.sunWork = counts.tri + window.batchTriangles; $&");
+    }
     if (borderPair && id.endsWith("/optics.js")) {
       const match = "const extra = portrait || reconstruct";
       if (!src.includes(match)) throw Error("No guard band");
@@ -53,7 +68,7 @@ const plugin = {
           }
         }`);
     }
-    if (atlasPair && id.endsWith("/aerial-atlas.js"))
+    if (atlasPair && !sunPair && id.endsWith("/aerial-atlas.js"))
       return src.replace("entry.compact || entry.groundPending", groundPair ? "entry.groundPending" : "entry.compact || entry.groundPending")
         .replace("const hook = far ?", `const hook = far && (terrain!==${groundPair} || (window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1))) ?`);
     if (desktopSettle && id.endsWith("/optics.js"))
@@ -180,9 +195,24 @@ const plugin = {
       if (!src.includes(hook)) throw Error("Missing surface comparison hook");
       src=src.replace(hook, `
         if (window.surfaceCheck) {
+          ${sunPair ? `
+          const [sx,sy]=[[0,0],[1,0],[1,1],[0,1],[0,0],[-1,0],[-1,-1],[0,-1],[0,0]][window.sunStep++];
+          const a=x+128*(sx*.6-sy*.8*Math.sqrt(1.81)), b=z+128*(-sx*.8-sy*.6*Math.sqrt(1.81));
+          window.cut="full";
+          updateSun(renderer,scene,a,b,900);
+          reference.invalidateSun();
+          reference.updateSun(renderer,scene,a,b,900);
+          const swap=()=>{
+            for(const k in sunUniforms) {
+              const u=sunUniforms[k],v=reference.sunUniforms[k];
+              [u.value,v.value]=[v.value,u.value];
+            }
+          };` : ""}
           window.surfaceCheck(renderer, () => {
+            ${sunPair ? 'if(window.cut==="singleDraws")swap();' : ""}
             counts.tri=window.batchTriangles=0;
             renderCity(renderer,scene,camera,quality);
+            ${sunPair ? 'if(window.cut==="singleDraws")swap();' : ""}
             return counts.tri+window.batchTriangles;
           });
         } else { ${hook} }
@@ -223,7 +253,7 @@ const plugin = {
         )
         .replace(
           "  draw(activePath, v, inRange);",
-          '  if(window.cut!=="overlay") draw(activePath, v, inRange); window.work = [counts.draws+window.batchDraws,Math.round((counts.tri+window.batchTriangles)/1000)];',
+          '  if(window.cut!=="overlay") draw(activePath, v, inRange); window.work = [window.sunWork||0,counts.draws+window.batchDraws,Math.round((counts.tri+window.batchTriangles)/1000)];',
         );
     if (id.endsWith("/frame-monitor.js"))
       return src.replace(
@@ -341,7 +371,7 @@ try {
       continue;
     if (mirrorPair && view !== "street") continue;
     if ((panPair || settlePair) && view !== "home") continue;
-    if (groundPair && view !== "overview") continue;
+    if ((sunPair || groundPair) && view !== "overview") continue;
     if (atlasPair && (streetAtlas ? view !== "street" && view !== "market" : view !== "home" && view !== "overview")) continue;
     const page = await browser.newPage({
       viewport: process.argv.includes("--portrait") ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -419,7 +449,8 @@ try {
       for (const row of draws.slice(0,20)) console.log(...row);
     }
     if (surfacePair) {
-      const result = await page.evaluate(async tilePair => {
+      const result = await page.evaluate(async ([tilePair,sunPair]) => {
+        window.sunStep=0;
         let changed = 0, control = 0, bright = 0, frames = 0, saved = 0, large = 0, channels = 0;
         const buffers = [];
         window.uses = 0;
@@ -450,22 +481,24 @@ try {
           }
           frames++;
         };
-        for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
+        for (let i=0; i<(sunPair?9:5); i++) await new Promise(requestAnimationFrame);
         window.surfaceCheck = null;
         return {changed, control, bright, frames, saved, large, channels};
-      }, tilePair);
+      }, [tilePair,sunPair]);
       if (tilePair && (!await page.evaluate(() => window.checkedTiles > 0) || result.saved !== 0))
         throw Error("Missing tile refresh or changed geometry");
       console.log(view, "surface", result);
       if (atlasPair) {
         const uses = await page.evaluate(() => window.uses);
-        if (!uses) throw Error("No distant draws");
-        console.log("Distant draws", uses);
+        if (sunPair && process.argv.includes("--compact")) {
+          if (uses || result.changed) throw Error("Compact shadows should use full redraws");
+        } else if (!uses || (sunPair && uses < 6)) throw Error("Insufficient specialized draws");
+        console.log(sunPair ? "Scrolled shadows" : "Distant draws", uses);
       }
       if (borderPair && result.saved !== 0) throw Error("Guard band changed geometry");
       if (result.control || (atlasPair || borderPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!borderPair && !tilePair && !atlasPair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
-      if (borderPair || process.argv.includes("--short")) {
+      if (borderPair || (sunPair && process.argv.includes("--compact")) || process.argv.includes("--short")) {
         await page.close();
         continue;
       }
@@ -529,7 +562,7 @@ try {
           throw Error("Aerial image comparison failed");
       }
     }
-    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence, atlasPair, reverseAtlas}) => {
+    const summary = await page.evaluate(async ({order, verify, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas}) => {
       const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -539,11 +572,12 @@ try {
         const samples = [];
         const variant = panPair ? "cache" : "singleDraws";
         for (let i=0; i<(panPair && !cadence ? 400 : 480); i++) {
-          if (atlasPair) window.panStep(i%60<30?1:-1,i%60<30?1:-1);
+          if (sunSteps) window.sunIndex=i%8;
+          else if (atlasPair) window.panStep(i%60<30?1:-1,i%60<30?1:-1);
           if (panPair) window.panStep(i%100<50?1:-1,i%100<50?1:-1);
           // Consecutive pan frames exercise both reuse intervals. The
           // cadence comparison uses 12-frame runs divisible by 2 and 3.
-          const phase = atlasPair ? Math.floor(i / 60) % 4 : panPair ? Math.floor(i / (cadence ? 6 : 5)) % 4 : i % 4;
+          const phase = sunSteps ? Math.floor(i/8)%4 : atlasPair ? Math.floor(i / 60) % 4 : panPair ? Math.floor(i / (cadence ? 6 : 5)) % 4 : i % 4;
           const key = window.cut = ((phase === 1 || phase === 2) !== reverseAtlas) ? variant : "full";
           const start = window.lab().n;
           await wait(1);
@@ -604,6 +638,14 @@ try {
           result[key].push(+(gpu.reduce((a,b)=>a+b,0)/gpu.length).toFixed(3));
         }
       }
+      if (sunPair) {
+        for (const [key,rows] of Object.entries(groups)) {
+          const draws = rows.filter(r => r.at(-3)>0 && r[11]>0);
+          if (draws.length<10) throw Error("Insufficient shadow updates");
+          const mean = col => +(draws.reduce((sum,r) => sum+r.at(col),0)/draws.length).toFixed(3);
+          result[key].push(draws.length,mean(-3),mean(11));
+        }
+      }
       if(panPair){
         if (reused < 75) throw Error("Too few reconstructed frames");
         result.reused=[reused];
@@ -613,10 +655,10 @@ try {
         }
       }
       return result;
-    }, {order, batchPair, panPair, cadence, atlasPair, reverseAtlas, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
+    }, {order, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas, verify: settlePair || panPair || passes || canvasPair || mirrorPair || batchPair});
     console.log(
       view,
-      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair ? " GPUmean" : ""),
+      "GPU GPU95 distance CPU CPU95 calls kTri feed camera tiles street fleet draw overlay" + (panPair || atlasPair ? " GPUmean" : "") + (sunPair ? " sunFrames sunTriangles sunFrameMean" : ""),
     );
     for (const [name, values] of Object.entries(summary))
       console.log(name, values.join(" "));
