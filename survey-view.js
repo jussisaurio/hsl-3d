@@ -234,8 +234,10 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
     }
     multi = batch && g.index && !group && !material?.wireframe && !material?.transparent &&
       renderer?.extensions?.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
-    // On rides the added ranges cost more than the small triangle saving.
-    const stride = multi ? (camera.userData.riding ? 8 * 6 : fine) : coarse;
+    // At aerial heights the broad footprint makes the extra probes
+    // expensive. Ride cameras also benefit from fewer ranges.
+    const wide = camera.userData.riding || camera.position.y >= 500;
+    const stride = multi ? (wide ? 8 * 6 : fine) : coarse;
     bytes = multi ? g.index.array.BYTES_PER_ELEMENT : 1;
     for (let probe = first + stride; probe < end - 6 && activePlanes; probe += stride) {
       if (inView(boxes, probe)) continue;

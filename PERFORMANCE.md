@@ -2839,3 +2839,11 @@ Train I changed from 7.480 to 7.591, 6.949 to 7.056 and 6.500 to 6.749.
 Keep the eight-cluster threshold for ride cameras. The matched runs
 did not reproduce the full 7.15 vs 5.22 and 3.78 ms difference between
 separate builds in release qualification.
+
+At camera heights of 500 m and above, retain the eight-cluster threshold
+as well. The 1,370 m survey sweep matches the original 46,516,996
+triangles and every submitted range. Median CPU time across 240 cameras
+was 3.909 ms for the original and 3.957 ms with the adaptive threshold.
+The 30 and 400 m counts are unchanged from the shorter-gap table.
+A separate desktop idle run measured 40 CPU ms/s after a 43 ms/s miss.
+The sweep delta is too small to account for that whole difference.

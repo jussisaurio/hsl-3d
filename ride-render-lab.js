@@ -24,7 +24,7 @@ export function rideRenderLab(revision, images) {
   assert(fine || control.includes("controlCity("));
   return (src, id) => {
     if (fine && id.endsWith("/survey-view.js")) {
-      const hook = "camera.userData.riding ? 8 * 6 : fine";
+      const hook = "wide ? 8 * 6 : fine";
       assert(src.includes(hook));
       return src.replace(hook, "window.oldStride ? 8 * 6 : fine");
     }

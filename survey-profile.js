@@ -121,7 +121,8 @@ for (const distance of [30, 400, 1370]) {
         after += (b - a) / 3;
       }
     }
-    assert(after < before);
+    if (tasks[0][1].position.y >= 500) assert.deepEqual(result, expected);
+    else assert(after < before);
     console.log("Triangles", before, "→", after);
   } else assert.deepEqual(result, expected);
   result = null;

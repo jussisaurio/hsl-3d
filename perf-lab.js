@@ -204,7 +204,7 @@ const plugin = {
       return instrumented;
     }
     if (finePair && id.endsWith("/survey-view.js")) {
-      const hook = "camera.userData.riding ? 8 * 6 : fine";
+      const hook = "wide ? 8 * 6 : fine";
       if (!src.includes(hook)) throw Error("Missing survey stride hook");
       src = src.replace(hook, 'window.cut==="singleDraws" ? 8 * 6 : fine');
     }
