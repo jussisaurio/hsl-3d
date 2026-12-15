@@ -36,7 +36,7 @@ struct Vertex {
 
 const w = 1152,
   h = 720;
-export async function check(rides, filter = false, keys) {
+export async function check(rides, filter = false, keys, stream = false) {
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter || adapter.info.isFallbackAdapter)
     throw Error("Hardware WebGPU required");
@@ -188,10 +188,12 @@ export async function check(rides, filter = false, keys) {
     device.destroy();
     return rows;
   }
+  const offsets = new Map();
   let station;
   for (const key of Object.keys(
     await (await fetch("/city/index.json")).json(),
   )) {
+    offsets.set(key, pages.length);
     if (key === "9327-4742") station = pages.length;
     const { parts } = await municipal(key, true);
     for (const part of parts) {
@@ -633,25 +635,56 @@ export async function check(rides, filter = false, keys) {
     if (failures.length) throw Error(failures[0]);
     return { ...row, refreshes, nonempty };
   }
-  if (rides) {
-    const rows = [];
-    for (const [name, path] of Object.entries(rides)) {
-      console.log("Captured camera", name);
-      rows.push(
-        await motion(name, path, (projection, inverse) => {
-          camera.projectionMatrix.fromArray(projection);
-          camera.matrixWorldInverse.fromArray(inverse);
-          uploadView();
-        }),
+  let uploads = 0,
+    rewrites = 0,
+    changedViews = 0,
+    rebuilds = 0;
+  const manifest = [];
+  if (!rides || stream) {
+    const districts = stream ? [...offsets.keys()] : ["9327-4742"];
+    for (const district of districts) {
+      const centre = district === "9327-4742";
+      const r = await fetch(
+        "/city/detail/" + (centre ? "index" : district) + ".json",
       );
+      if (!r.ok) throw Error(district + " " + r.status);
+      for (const page of await r.json())
+        manifest.push({ ...page, centre, offset: offsets.get(district) });
     }
+  }
+  if (rides) {
+    function move(projection, inverse) {
+      camera.projectionMatrix.fromArray(projection);
+      camera.matrixWorldInverse.fromArray(inverse);
+      uploadView();
+    }
+    const rows = [];
+    if (stream) {
+      const { streamRides } = await import("./survey-stream-rides.js");
+      rows.push(
+        ...(await streamRides({
+          rides,
+          manifest,
+          move,
+          frustum,
+          frame,
+          details,
+          load,
+          toggle,
+          arena,
+        })),
+      );
+    } else
+      for (const [name, path] of Object.entries(rides)) {
+        console.log("Captured camera", name);
+        rows.push(await motion(name, path, move));
+      }
     gpu.destroy();
     arena.destroy();
     engine.destroy();
     device.destroy();
     return rows;
   }
-  const manifest = await (await fetch("/city/detail/index.json")).json();
   const schedule = [
     "17-74617-37939",
     "17-74616-37939",
@@ -665,10 +698,6 @@ export async function check(rides, filter = false, keys) {
       pending[station + i].push([s, s + n]);
   for (const ranges of pending) ranges.sort((a, b) => a[0] - b[0]);
   const reservation = surveyReservation(gpu.spans, pending);
-  let uploads = 0,
-    rewrites = 0,
-    changedViews = 0,
-    rebuilds = 0;
   if (filter) {
     const { compareMips, checkMips, uploadCost } =
       await import("./survey-mip-lab.js");
@@ -814,7 +843,32 @@ export async function check(rides, filter = false, keys) {
     checked,
     "moving views matched including index reorder and restoration",
   );
-  async function toggle(key, pool = arena) {
+  async function load({ key, centre }) {
+    const [source, image] = await Promise.all(
+      ["bin", "webp"].map(async (suffix) => {
+        const r = await fetch("/city/detail/" + key + "." + suffix);
+        if (!r.ok) throw Error(key + " " + r.status);
+        return r.blob();
+      }),
+    );
+    const { vertices, boxes } = await preparePage({
+      source,
+      key,
+      centre,
+    });
+    const geometry = {
+      ...indexSurvey(vertices, faceNormals(vertices, true)),
+      boxes,
+    };
+    return {
+      ...geometry,
+      bitmap: await createImageBitmap(image, {
+        resizeWidth: 1024,
+        resizeQuality: "high",
+      }),
+    };
+  }
+  async function toggle(key, pool = arena, prepared) {
     const page = manifest.find((p) => p.key === key);
     if (details.has(key)) {
       const d = details.get(key);
@@ -822,32 +876,8 @@ export async function check(rides, filter = false, keys) {
       d.mesh.destroy();
       details.delete(key);
     } else {
-      const [source, image] = await Promise.all(
-        ["bin", "webp"].map(async (suffix) => {
-          const r = await fetch("/city/detail/" + key + "." + suffix);
-          if (!r.ok) throw Error(key + " " + r.status);
-          return r.blob();
-        }),
-      );
-      const { vertices, boxes } = await preparePage({
-        source,
-        key,
-        centre: true,
-      });
-      const geometry = {
-        ...indexSurvey(vertices, faceNormals(vertices, true)),
-        boxes,
-      };
-      const mesh = resident(
-        {
-          ...geometry,
-          bitmap: await createImageBitmap(image, {
-            resizeWidth: 1024,
-            resizeQuality: "high",
-          }),
-        },
-        pool,
-      );
+      const geometry = prepared ?? (await load(page));
+      const mesh = resident(geometry, pool);
       const batch = engine.batch([geometry], 0.25, 0, pool);
       function detailBundle(indirect) {
         const enc = device.createRenderBundleEncoder({
@@ -891,7 +921,8 @@ export async function check(rides, filter = false, keys) {
     separate = batches.map((batch) => [batch]);
     cuts = pages.map(() => []);
     for (const { page } of details.values())
-      for (const [i, s, n] of page.ranges) cuts[station + i].push([s, s + n]);
+      for (const [i, s, n] of page.ranges)
+        cuts[page.offset + i].push([s, s + n]);
     for (const ranges of cuts) ranges.sort((a, b) => a[0] - b[0]);
     if (gpu.replace(cuts)) {
       record("gpu");
@@ -900,7 +931,7 @@ export async function check(rides, filter = false, keys) {
     record("all");
     uploads += gpu.rangeBytes;
     for (const i of cuts.keys()) {
-      if (page.ranges.some(([id]) => station + id === i))
+      if (page.ranges.some(([id]) => page.offset + id === i))
         rewrites += pages[i].part.indices.byteLength;
     }
   }

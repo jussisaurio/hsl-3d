@@ -2486,3 +2486,28 @@ spill buffers was 2,619,228 bytes. These are logical buffer sizes, excluding
 driver overhead and in-flight resources. The warmed run saves about 95% of
 buffer creations and 35% elapsed time through readback. CPU submission
 was effectively unchanged. The public WebGL renderer is unaffected.
+
+### Streaming detail across moving WebGPU views
+
+Run `npm run profile:survey-rides -- --stream` in hardware Chrome. This
+correctness check captures the same bus, tram and train cameras as the
+base replay. It considers all 305 detail pages across the 39 base sheets.
+It extrapolates eye motion by 24 captured frames (capped at 40 m), resets
+velocity at cuts, favors the current frustum and gives resident pages a
+24 m retention bonus. Up to two geometry/photo pairs can load concurrently.
+Keep four pages resident and upload at most one replacement per frame.
+The old page stays available while its replacement loads. Obsolete results
+are discarded before admission.
+
+Record the actual page transitions and SHA-256 of every 1152 × 720 RGBA
+frame. Replay the same transitions with dedicated buffers and direct
+draws, then replay without detail to require a visible change on each
+ride. Release every slice and verify that trimming frees both slabs.
+
+In one Apple Metal 3 Chrome run all 540 frames matched the dedicated
+reference. Visible detail changed 166 bus, 180 tram and 176 train frames
+relative to base alone. Nine admissions and five evictions used five
+buffer creations for 63 requests with 1,047,444 peak reserved geometry
+bytes including spills. Photo textures are separate. Page arrival times
+vary. Readback and hashing serialize this experiment, so these numbers
+cannot establish a frame rate, prediction benefit or public WebGL speedup.

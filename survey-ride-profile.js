@@ -58,7 +58,8 @@ try {
     console.log(mode, result);
     await page.close();
   }
-  if (process.argv.includes("--webgpu")) {
+  const stream = process.argv.includes("--stream");
+  if (stream || process.argv.includes("--webgpu")) {
     const page = await browser.newPage();
     await page.route("**/ride-lab.html", (route) =>
       route.fulfill({
@@ -69,10 +70,13 @@ try {
     page.on("console", (m) => console.log(m.text()));
     await page.goto(site.resolvedUrls.local[0] + "ride-lab.html");
     console.table(
-      await page.evaluate(async (paths) => {
-        const { check } = await import("/survey-gpu-lab.js");
-        return check(paths);
-      }, paths),
+      await page.evaluate(
+        async ([paths, stream]) => {
+          const { check } = await import("/survey-gpu-lab.js");
+          return check(paths, false, null, stream);
+        },
+        [paths, stream],
+      ),
     );
   }
 } finally {
