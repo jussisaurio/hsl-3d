@@ -25,6 +25,7 @@ const fields = [
   "dispatchAge",
   "focusX",
   "focusZ",
+  "rideFrame",
 ];
 const stride = fields.length;
 export function frameMonitor(renderer) {
@@ -126,7 +127,7 @@ export function frameMonitor(renderer) {
     worst = 0,
     missed = 0;
   return {
-    begin(now, targetRate = 60) {
+    begin(now, targetRate = 60, rideFrame = 0) {
       start = stamp = performance.now();
       index = (n % count) * stride;
       ring.fill(NaN, index, index + stride);
@@ -134,6 +135,7 @@ export function frameMonitor(renderer) {
       ring[index + 1] = previous ? now - previous : 0;
       previous = now;
       ring[index + 18] = targetRate;
+      ring[index + 23] = rideFrame;
       ring[index + 19] = now - lastEvent < 140 ? kind : 0;
       if (timer) poll();
     },

@@ -1,3 +1,4 @@
+import { uploadInstances } from "./fleet-buffers.js";
 import files from "./asset-index.js";
 import { stopGrid } from "./stop-grid.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -18,7 +19,7 @@ import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 const maximum = 64;
 const print = { value: null },
   printed = { value: false };
-let requestedMap = false;
+let requestedMap = false, warmRenderer;
 export function hasMap(x, z) {
   return Math.abs(x) < 1170 && Math.abs(z) < 1550;
 }
@@ -339,6 +340,9 @@ function furniture(row, slot) {
     if (!requestedMap && typeof Image !== "undefined") {
       requestedMap = true;
       streetPhoto("/stop-map.webp", true, (t) => {
+        // streetPhoto already waits for a scene upload slot. Prime the
+        // district sheet there if the overview has prepared the stops.
+        if (!group.visible) warmRenderer?.initTexture(t);
         print.value = t;
         printed.value = true;
       });
@@ -378,7 +382,9 @@ function furniture(row, slot) {
 
 export function primeStops(renderer, scene, camera, x, z, dist) {
   if (!(loaded || index.length) || !group || group.visible) return false;
+  warmRenderer = renderer;
   updateStops(x,z,dist,true);
+  if (print.value) renderer.initTexture(print.value);
   renderer.initTexture(atlas);
   primeHiddenMesh(renderer, scene, camera, group);
   return true;
@@ -463,8 +469,9 @@ export function updateStops(x, z, dist, warm=false) {
   if (changed) atlas.needsUpdate = true;
   for (const mesh of group.children) {
     mesh.visible = mesh.count > 0;
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.geometry.attributes.kind.needsUpdate = true;
+    if (!mesh.count) continue;
+    uploadInstances(mesh.instanceMatrix, mesh.count);
+    uploadInstances(mesh.instanceColor, mesh.count);
+    uploadInstances(mesh.geometry.attributes.kind, mesh.count);
   }
 }

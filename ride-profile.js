@@ -55,7 +55,28 @@ if (passes) {
             assert.equal(code.split(needle).length, 2, needle);
             code = code.replace(needle, `lap("${key}"); ` + needle);
           }
-          return code;
+          return code.replace(
+            "function frame(now) {",
+            `
+            const submit = renderer.renderBufferDirect;
+            renderer.renderBufferDirect = function(camera,scene,geometry,material,object,group) {
+              if (!window.rideDraws || window.rideDraws.length >= 32)
+                return submit.apply(this, arguments);
+              const t = performance.now();
+              const ret = submit.apply(this, arguments);
+              const elapsed = performance.now()-t;
+              if(elapsed >= .25) window.rideDraws.push([
+                +(elapsed.toFixed(2)),object.name || material.type,
+                Object.keys(geometry.attributes).join(","),
+                Object.keys(material.uniforms || {}).slice(0,5).join(",")
+              ]);
+              return ret;
+            };
+            function frame(now) {
+              window.rideDraws = null;
+              if (rideFrame === 1) (window.firstDraws ??= []).push(window.rideDraws=[]);
+          `,
+          );
         },
       },
     ],
@@ -71,6 +92,7 @@ const browser = await chromium.launch({
 });
 const gate = process.argv.includes("--gate");
 const inspect = process.argv.includes("--inspect");
+const day = process.argv.includes("--day");
 try {
   for (const seed of [0, 0.48, 0.95]) {
     const page = await browser.newPage({
@@ -88,11 +110,13 @@ try {
         errors.push(message.text());
     });
     await page.addInitScript(
-      ({ seed, inspect, gate }) => {
+      ({ seed, inspect, gate, day }) => {
         globalThis.__HSL_REPLAY__ = true;
+        localStorage.setItem("hsl3d-light", day ? "day" : "night");
         window.starts = [];
         window.boarded = [];
         window.slow = [];
+        window.uploads = [];
         if (inspect || gate) {
           window.stalls = [];
           new PerformanceObserver((list) => {
@@ -154,6 +178,7 @@ try {
             "texSubImage2D",
             "generateMipmap",
             "bufferData",
+            "bufferSubData",
             "drawElements",
             "drawElementsInstanced",
             "drawArrays",
@@ -165,6 +190,30 @@ try {
               const t = performance.now(),
                 r = orig.apply(this, a),
                 dt = performance.now() - t;
+              if (
+                starts.length &&
+                t - starts.at(-1) < 60 &&
+                /^(buffer|tex)/.test(k)
+              ) {
+                const data =
+                  k === "bufferData"
+                    ? a[1]
+                    : k === "bufferSubData"
+                      ? a[2]
+                      : a.at(-1);
+                const size =
+                  k === "bufferSubData" && a[4]
+                    ? a[4] * data.BYTES_PER_ELEMENT
+                    : (data?.byteLength ??
+                      (data?.width ? data.width + "x" + data.height : null));
+                uploads.push([
+                  starts.length,
+                  Math.round(t - starts.at(-1)),
+                  k,
+                  +dt.toFixed(2),
+                  size,
+                ]);
+              }
               if (dt > 2 && starts.length)
                 slow.push([
                   k,
@@ -185,11 +234,16 @@ try {
             };
           }
       },
-      { seed, inspect, gate },
+      { seed, inspect, gate, day },
     );
-    await page.goto(site.resolvedUrls.local[0] + "?perf&light=day");
+    await page.goto(site.resolvedUrls.local[0] + "?perf");
     await page.waitForSelector("#frame-monitor");
     await page.waitForTimeout(3300);
+    assert.equal(
+      await page.locator("body.day").count(),
+      Number(day),
+      "Unexpected ride lighting",
+    );
     const names = [];
     for (let i = 0; i < 2; i++) {
       await page.keyboard.press("r");
@@ -217,10 +271,15 @@ try {
       .split("\n")
       .slice(1)
       .map((s) => s.split(",").map((v) => (v === "" ? NaN : Number(v))));
+    // The animation clock can predate the keydown even for the first
+    // submitted ride frame. Use the actual camera cut, not a time guess.
+    const cuts = rows.filter((r) => r[23] === 1);
+    assert.equal(cuts.length, starts.length, "Missing boarding frame");
     for (const [i, t] of starts.entries()) {
-      const active = rows.filter(
-        (r) => r[0] >= t - 16 && r[0] < t + 2800 && r[18] === 60,
-      );
+      const active = rows
+        .slice(rows.indexOf(cuts[i]))
+        .filter((r) => r[0] < t + 2800 && r[18] === 60);
+      assert.equal(active[0], cuts[i], "Boarding frame missed the ride window");
       const gaps = active.slice(1).map((r) => r[1]);
       const p95 = (j) =>
         active
@@ -237,8 +296,10 @@ try {
         active.length,
         "boarded",
         Math.round(boarded[i]),
+        "firstCPU",
+        firstCPU,
         "late",
-        gaps.filter((g) => g > 25).length,
+        late,
         "max",
         Math.max(...gaps),
         "cpu/gpu95",
@@ -274,8 +335,18 @@ try {
       const timings = await page.evaluate(() => window.rideTimings);
       assert.equal(timings.length, 4);
       console.log("passes", JSON.stringify(timings));
+      console.log(
+        "draws",
+        JSON.stringify(await page.evaluate(() => window.firstDraws)),
+      );
     }
-    if (inspect) console.log(slow.slice(0, 14));
+    if (inspect) {
+      console.log(
+        "uploads",
+        JSON.stringify(await page.evaluate(() => window.uploads)),
+      );
+      console.log(slow.slice(0, 14));
+    }
     assert.deepEqual(errors, []);
     await page.close();
   }

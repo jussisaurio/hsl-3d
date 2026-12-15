@@ -133,16 +133,18 @@ export function updateGuides(rows, x, z, dist, cells = rows) {
   lastKey = key;
   boardUniforms.guideSlots.value.set(-1, -1, -1, -1);
   if (!ids.length) return;
-  if (!context) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 1024;
-    context = canvas.getContext("2d", { alpha: false });
-    const texture = new T.CanvasTexture(canvas);
-    texture.anisotropy = 4;
-    boardUniforms.guideSheet.value = texture;
-  }
   uploadSlot().then(() => {
     if (key !== lastKey) return;
+    // Never allocate or upload a blank guide while the first paint waits
+    // for a slot. The ordinary stop label remains visible until then.
+    if (!context) {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1024;
+      context = canvas.getContext("2d", { alpha: false });
+      const texture = new T.CanvasTexture(canvas);
+      texture.anisotropy = 4;
+      boardUniforms.guideSheet.value = texture;
+    }
     for (const [slot, i] of ids.entries()) {
       const row = rows[i];
       const lines = data?.boards[row[4]]?.map((line) =>

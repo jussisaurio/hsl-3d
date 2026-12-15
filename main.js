@@ -66,7 +66,7 @@ import {
   RotateCw,
   Map as MapIcon,
 } from "lucide";
-import { streetLights, updateStreet } from "./streets.js";
+import { primeStreetField, streetLights, updateStreet } from "./streets.js";
 import { landmarks } from "./landmarks.js";
 import { route, trace } from "./path.js";
 import {
@@ -397,10 +397,11 @@ function primeStreetMaterials() {
   }
   if (pending.size) requestIdleCallback(next);
 }
-function warmNavigation() {
+function warmNavigation(deadline) {
   if (document.hidden || navigating() || flight !== null || follow) return;
   if (compact && !atCentralStation() && performance.now() < 9500) return;
   if (dist >= 540 && dist < 1600) {
+    if (!compact) primeStreetField(deadline);
     if (!materialsPrimed) primeStreetMaterials();
     models.warmCabins();
   }
@@ -1427,7 +1428,7 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
-  monitor?.begin(now, targetRate);
+  monitor?.begin(now, targetRate, rideFrame);
   magnify.step(now - viewTime);
   // Hold the opening shot while the central tile is constructed. Never
   // block input or the rest of the city if that request fails.

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createCanvas } from "@napi-rs/canvas";
 import { Scene } from "three";
 import { installStops, updateStops } from "./stops.js";
+import { boardUniforms, updateGuides } from "./boards.js";
 import { loadTerrain } from "./terrain.js";
 const stops = JSON.parse(fs.readFileSync("public/stops.json"));
 const codes = new Set();
@@ -15,6 +16,19 @@ for (const [x, z, a, f, code, name, routes, sx, sz] of stops) {
 global.document = { createElement: () => createCanvas(1024, 1024) };
 global.fetch = async (p) => new Response(fs.readFileSync("public" + p));
 await loadTerrain();
+// Moving away before the upload turn must leave no blank guide texture.
+const row = stops.find((s) => s[3] & 2);
+const [, , , , , , , sx, sz] = row;
+updateGuides([row], sx, sz, 50);
+assert.equal(boardUniforms.guideSheet.value, null);
+updateGuides([], sx, sz, 1500);
+await new Promise(setImmediate);
+assert.equal(boardUniforms.guideSheet.value, null);
+updateGuides([row], sx, sz, 50);
+assert.equal(boardUniforms.guideSlots.value.x, -1);
+await new Promise(setImmediate);
+assert.equal(boardUniforms.guideSlots.value.x, 0);
+assert.equal(boardUniforms.guideSheet.value.image.width, 1024);
 const scene = new Scene();
 installStops(scene);
 await new Promise(setImmediate);
@@ -32,6 +46,17 @@ for (const [x, z] of [
     assert.ok(mesh.count <= mesh.instanceMatrix.count);
     assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
     assert.equal(mesh.visible, mesh.count > 0);
+    if (mesh.count) {
+      for (const attr of [
+        mesh.instanceMatrix,
+        mesh.instanceColor,
+        mesh.geometry.attributes.kind,
+      ]) {
+        assert.deepEqual(attr.updateRanges, [
+          { start: 0, count: mesh.count * attr.itemSize },
+        ]);
+      }
+    }
   }
   if (x === 126) assert.ok(group.children.every((mesh) => mesh.count > 0));
 }

@@ -155,3 +155,24 @@ for (const [offset, close] of [
 console.log(
   "Lamp templates, colour, upload ranges and 6000-pole capacity passed",
 );
+
+// A hidden overview can prime one pending field when idle time is ample.
+// The next approach must reuse the solved field and later flights stay lazy.
+const { primeStreetField } = await import("./streets.js");
+daylight.value = false;
+setLamps("east", 0, 0, new Float64Array([104, 80, 0]));
+updateStreet(104, 80, 1370, 1, 900, { x: 900, z: 80 });
+const initial = field.version;
+primeStreetField({ timeRemaining: () => 1 });
+assert.equal(field.version, initial);
+primeStreetField({ timeRemaining: () => 20 });
+assert.equal(field.version, initial + 1);
+assert(sample(104, 80)[3] > 0);
+updateStreet(104, 80, 1370, 1, 900, { x: 104, z: 80 });
+assert.equal(field.version, initial + 1);
+updateStreet(4, 80, 1370, 1, 900, { x: 900, z: 80 });
+primeStreetField({ timeRemaining: () => 20 });
+assert.equal(field.version, initial + 1);
+assert.equal(lampUniforms.lampCorner.value.x, 1e6);
+updateStreet(4, 80, 1370, 1, 900, { x: 4, z: 80 });
+assert.equal(field.version, initial + 2);

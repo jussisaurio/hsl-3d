@@ -160,6 +160,23 @@ function updateField(eye) {
   relight(prevX, prevZ, bulbs.array, lights.drawRange.count);
   fieldPending = false;
 }
+// On a settled overview, compute the pending night field once so a
+// descent at this location can use it without waiting for the first solve.
+let fieldWarmed = false;
+export function primeStreetField(deadline) {
+  if (
+    fieldWarmed ||
+    !fieldPending ||
+    daylight.value ||
+    !Number.isFinite(prevX) ||
+    !lights.drawRange.count ||
+    deadline.timeRemaining() < 6
+  )
+    return;
+  updateField();
+  fieldWarmed = true;
+}
+
 export function updateStreet(x, z, dist, quality, height, eye) {
   const night = !daylight.value;
   glow.visible = night;

@@ -2,7 +2,7 @@
 // the interval between label draws isn't mistaken for a CPU duration.
 const phases = {
   "main.js": [
-    ["frame", "monitor?.begin(now, targetRate);"],
+    ["frame", "monitor?.begin(now, targetRate, rideFrame);"],
     ["tiles", "if (rideFrame !== 1 && now - lastTiles > tileInterval)"],
     ["street", "if (!regional) monitor?.gpu();"],
     ["crowd", "const pedestrians = updateCrowd(street.x"],
