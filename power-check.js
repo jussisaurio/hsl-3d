@@ -47,6 +47,11 @@ try {
     await page.waitForTimeout(10000);
     const start = await page.evaluate(() => performance.now());
     await page.waitForTimeout(8500);
+    if (pair) await page.evaluate(() => {
+      const t = window.trafficSteps;
+      t.idleSteps = t.steps;
+      t.idleResets = t.resets;
+    });
     const active = await page.evaluate(() => performance.now());
     await page.evaluate(async () => {
       for (let i = 0; i < 100; i++) {
@@ -61,6 +66,10 @@ try {
         );
         await new Promise(requestAnimationFrame);
       }
+    });
+    if (pair) await page.evaluate(() => {
+      const t = window.trafficSteps;
+      t.panHits = t.steps - t.idleSteps - t.resets + t.idleResets;
     });
     const end = await page.evaluate(() => performance.now());
     await page.waitForTimeout(400);
@@ -108,7 +117,7 @@ try {
         "first frame",
         Math.round(sample[0]?.[0] - from),
       );
-      if (phase==="idle") console.log("Idle CPU ms/s (feed, camera, tiles, street, fleet, draw, overlay)", [3,4,5,6,7,8,9].map(perSecond).join(" "));
+      if (phase!=="startup") console.log(phase, "CPU ms/s (feed, camera, tiles, street, fleet, draw, overlay)", [3,4,5,6,7,8,9].map(perSecond).join(" "));
       if (process.argv.includes("--gate")) {
         const compact = mode === "compact";
         const age = sample[0][0] - from;
@@ -143,7 +152,8 @@ try {
       console.log(mode,stats);
       if (mode==="worker") {
         assert.equal(stats.workers,1);
-        assert(stats.steps-stats.resets>75);
+        assert(stats.idleSteps-stats.idleResets>75);
+        assert(stats.panHits>70);
       } else assert.equal(stats.workers,0);
     }
     await page.close();

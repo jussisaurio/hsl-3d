@@ -170,3 +170,39 @@ for (const samples of [0, 4]) {
 }
 delete navigator.hardwareConcurrency;
 console.log("Settled aerial frames refresh within 100 ms and exit on movement");
+
+// Mounted tiles have fixed transforms. A late roof LOD or municipal
+// detail page is complete when attached and must be ready even if the
+// next pass is a reflection before the next primary camera update.
+const { lockTile } = await import("./aerial-cache.js");
+const tile = new T.Group(), base = new T.Object3D();
+tile.position.set(1216, 0, -1216);
+tile.add(base);
+base.position.set(7, 8, 9);
+terrainLayer.add(tile);
+lockTile(tile);
+assert.deepEqual(base.matrixWorld.elements.slice(12, 15), [1223,8,-1207]);
+const other = new T.Object3D();
+terrainLayer.add(other);
+const detail = new T.Group(), sign = new T.Object3D();
+detail.position.set(30, 2, 20);
+detail.rotation.y = Math.PI / 2;
+detail.add(sign);
+sign.position.z = 5;
+frame(8100, captures + 1);
+frame(8110, captures);
+tile.add(detail);
+assert.deepEqual(sign.matrixWorld.elements.slice(12, 15), [1251,2,-1196]);
+frame(8120, captures + 1);
+frame(8130, captures);
+let visits = 0;
+for (const node of [base, detail, sign]) node.updateMatrixWorld = () => visits++;
+for (let i=0;i<60;i++) {
+  other.position.x = i;
+  scene.updateMatrixWorld(true);
+  assert.equal(other.matrixWorld.elements[12], i);
+}
+assert.equal(visits, 0);
+detail.removeFromParent();
+frame(8140, captures + 1);
+console.log("Late scenery updated on attachment with zero tile descendant visits across 60 world updates");

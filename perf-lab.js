@@ -19,7 +19,8 @@ const walkerPair = process.argv.includes("--walker-pair");
 const branchPair = process.argv.includes("--branch-pair");
 const grovePair = branchPair || process.argv.includes("--grove-pair");
 const atlasPair = process.argv.includes("--atlas-pair");
-const surfacePair = atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
+const tilePair = process.argv.includes("--tile-pair");
+const surfacePair = tilePair || atlasPair || grovePair || walkerPair || crownPair || trainPair || process.argv.includes("--surface-pair");
 const batchPair = surfacePair || process.argv.includes("--batch-pair");
 const passes = process.argv.includes("--passes");
 const canvasPair = process.argv.includes("--canvas-pair");
@@ -30,6 +31,16 @@ const plugin = {
   name: "lab",
   enforce: "pre",
   transform(src, id) {
+    if (tilePair && id.endsWith("/aerial-cache.js")) {
+      if (!src.includes("function fixedWorld() {}")) throw Error("Missing fixed tile hook");
+      return src.replace("function fixedWorld() {}", `
+        function fixedWorld() {
+          if (window.cut==="singleDraws") {
+            window.checkedTiles=(window.checkedTiles||0)+1;
+            T.Object3D.prototype.updateMatrixWorld.call(this,true);
+          }
+        }`);
+    }
     if (atlasPair && id.endsWith("/aerial-atlas.js"))
       return src.replace("view.matrixWorld.elements[13] > threshold", '(view.matrixWorld.elements[13] > threshold && window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1))');
     if (desktopSettle && id.endsWith("/optics.js"))
@@ -84,7 +95,7 @@ const plugin = {
       return src.replace("primary === camera", 'primary === camera && window.cut!=="singleDraws"');
     if (grovePair && id.endsWith("/vegetation.js"))
       return src.replace("camera === primary", 'camera === primary && window.cut!=="singleDraws"');
-    if (surfacePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
+    if (surfacePair && !tilePair && !atlasPair && !grovePair && !walkerPair && !trainPair && !crownPair && /\/(world|concourse)\.js$/.test(id)) {
       const instrumented = src.replace(/(clipSurvey\(mesh, [^;]+), true\);/, '$1, "surface");');
       if (instrumented === src) throw Error("No surface batches in " + id);
       return instrumented;
@@ -291,7 +302,7 @@ try {
     street: "station=day&view=forecourt",
     market: "harbor=day&view=market",
     cab: "ride=bus&view=driver&light=day",
-    ...(grovePair ? {
+    ...(grovePair || tilePair ? {
       rail: "ride=train&view=window&light=night",
       night: "ride=tram&view=seat&light=night",
     } : {}),
@@ -380,7 +391,7 @@ try {
       for (const row of draws.slice(0,20)) console.log(...row);
     }
     if (surfacePair) {
-      const result = await page.evaluate(async () => {
+      const result = await page.evaluate(async tilePair => {
         let changed = 0, control = 0, bright = 0, frames = 0, saved = 0, large = 0, channels = 0;
         const buffers = [];
         window.surfaceCheck = (renderer, draw) => {
@@ -394,9 +405,12 @@ try {
             if (gl.getError() !== gl.NO_ERROR) throw Error("Surface readback failed");
             return count;
           };
+          // Draw the cached transforms before the reference refresh can
+          // overwrite a stale world matrix.
+          const cached = tilePair ? render("full", 2) : 0;
           render("singleDraws", 0);
           const before = render("singleDraws", 1);
-          const after = render("full", 2);
+          const after = tilePair ? cached : render("full", 2);
           saved += before - after;
           channels += buffers[0].length;
           for (let i=0; i<buffers[0].length; i++) {
@@ -410,10 +424,12 @@ try {
         for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
         window.surfaceCheck = null;
         return {changed, control, bright, frames, saved, large, channels};
-      });
+      }, tilePair);
+      if (tilePair && (!await page.evaluate(() => window.checkedTiles > 0) || result.saved !== 0))
+        throw Error("Missing tile refresh or changed geometry");
       console.log(view, "surface", result);
       if (atlasPair && !await page.evaluate(() => window.uses > 0)) throw Error("No aerial draws");
-      if (result.control || (atlasPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || ((view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
+      if (result.control || (atlasPair ? result.changed > result.channels * .0001 || result.large : walkerPair ? result.changed > result.channels*.003 || result.large > result.channels*.00025 : result.changed) || !result.bright || result.frames < 4 || result.saved < 0 || (!tilePair && (view === "street" || view === "window" || view === "bus" || view === "tram") && result.saved === 0))
         throw Error("Surface comparison failed");
       if (process.argv.includes("--short")) {
         await page.close();

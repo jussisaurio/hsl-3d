@@ -1086,3 +1086,31 @@ rim length, removed area and two-sided rays on sloping terrain.
 assembly paths in alternating order over 96 ordinary tiles. On the
 reference Mac the median batch took 2.145 → 0.262 ms across 32 measured
 pairs. This excludes the worker, message delivery and GPU uploads.
+
+## Moving aerial traffic and static tile transforms
+
+After an idle view has started the traffic worker, a steady aerial pan
+can reuse it at 60 Hz. The predictor projects one frame of camera motion
+up to 16 m. A miss greater than 25 cm, a clock error of 2 ms or more,
+a late reply or a transition to pedestrian simulation restores the
+synchronous solver. Live transit still overrides simulated cars.
+Prediction adjusts the simulation centre, never the displayed camera.
+
+`node traffic-ahead.test.js` matched the synchronous solver at every
+frame and the final checkpoint with stationary transit across 240 moving
+frames. The worker supplied 229 frames including the reversal and
+interruption sequence. `node power-check.js --traffic-pair` observed
+96 hits over 100 pan ticks in both worker runs. In synchronous / worker /
+worker / synchronous order, the street stage used 16 / 12 / 14 / 18
+main-thread ms per second. Total main-thread costs were 133 / 97 / 123 /
+137 ms per second. GPU medians varied from 4.48 to 6.07 ms. These timings
+exclude worker CPU cost and do not establish an energy saving.
+
+For fixed tiles, update world matrices at mount and when a complete detail
+subtree is attached. Adding or removing details also invalidates the
+saved aerial frame. Instance buffers, animated objects outside tile roots
+and camera-dependent visibility still update normally.
+`node aerial-cache.test.js` checks attachment, removal and dynamic siblings.
+`node perf-lab.js --tile-pair --short` draws cached transforms first,
+then forces a full recomputation twice. All RGBA bytes and triangle counts
+matched on five frames in each of seven views.

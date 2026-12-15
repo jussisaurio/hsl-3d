@@ -72,6 +72,33 @@ console.log(
   hits,
   "of 360 frames including resync and late replies",
 );
+// Match the synchronous solver through two steady diagonals, an
+// abrupt reversal, a cut, an interrupted gesture and a late reply.
+const step = 1 / 60;
+let panHits = 0;
+for (let i = 1; i <= 240; i++) {
+  const x = i <= 80 ? i * 4 : i <= 160 ? 640 - i * 4 : i * 3 - 1100;
+  const z = i < 160 ? 515 - i : 280;
+  const now = 30 + i * step;
+  const period = i === 115 ? 0 : step;
+  const vehicles = [{ mode: "bus", x: 130, z: 443, speed: 0, angle: 88 }];
+  const expected = advanceTraffic(reference, x, z, 930, step, vehicles, now);
+  const actual =
+    predict(x, z, 930, now, period, vehicles, step) ??
+    advanceTraffic(cars, x, z, 930, step, vehicles, now);
+  if (request && !request.reset) panHits++;
+  if (i === 81 || i === 161) assert(request.reset);
+  assert.deepEqual(
+    actual.map(describe),
+    expected.map(describe),
+    "pan frame " + i,
+  );
+  if (request && i !== 45) deliver();
+}
+predict();
+assert.deepEqual(checkpoint(cars), checkpoint(reference));
+assert(panHits > 225);
+console.log("Steady and interrupted pan hits", panHits, "of 240");
 // A fresh HSL fix can arrive on top of a predicted car.
 const v = predict(-200, 515, 930, 31, dt, [], dt);
 deliver();

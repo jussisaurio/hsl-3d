@@ -5,7 +5,7 @@ import { stageDraw } from "./stage-draw.js";
 import { terrainMesh } from "./terrain-mesh.js";
 import { clipRelief } from "./relief-view.js";
 import { terrainGeometry } from "./terrain-blocks.js";
-import {terrainLayer} from "./aerial-cache.js";
+import {terrainLayer, lockTile} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
@@ -1063,14 +1063,7 @@ export function build(root, renderer, camera) {
           await new Promise(requestAnimationFrame);
         if (!stillWanted()) return;
         mount(terrainLayer, entry, data, tex);
-        // The base tile lives in fixed world coordinates. LOD changes its
-        // visibility and instance buffers only. Later detail children still
-        // update normally, including on extra shadow and reflection passes.
-        entry.group.updateMatrixWorld(true);
-        entry.group.traverse(object => {
-          object.matrixAutoUpdate = false;
-          object.matrixWorldAutoUpdate = false;
-        });
+        lockTile(entry.group);
         retireOpening(entry.key);
         active.set(entry.key, entry);
         if (entry.key === "9327-4742")

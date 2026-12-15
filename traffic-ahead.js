@@ -1,7 +1,7 @@
 import { restore, snapshot } from "./traffic-step.js";
 import { advanceTraffic, clearance } from "./traffic-motion.js";
 
-// Predict at most one parked aerial frame. The main thread always owns
+// Predict at most one aerial frame. The main thread always owns
 // the last accepted checkpoint and can resume immediately on a camera cut.
 export function ahead(
   routes,
@@ -19,6 +19,8 @@ export function ahead(
     pending = false,
     valid = false,
     expected,
+    lastX,
+    lastZ,
     cx,
     cz,
     range;
@@ -50,12 +52,20 @@ export function ahead(
       reset();
       return;
     }
+    // Only project a single display step. A 25 cm miss changes the
+    // 64 m outer fade by less than one level out of 255. Larger errors
+    // (including reversals) restore the last accepted checkpoint.
+    const active = period <= 0.025;
+    const dx = x - lastX,
+      dz = z - lastZ;
+    const project = active && valid && dx * dx + dz * dz <= 16 ** 2;
     const hit =
       valid &&
-      cx === x &&
-      cz === z &&
+      (active
+        ? (cx - x) ** 2 + (cz - z) ** 2 <= 0.25 ** 2
+        : cx === x && cz === z) &&
       range === radius &&
-      Math.abs(now - expected) < 0.01;
+      Math.abs(now - expected) < (active ? 0.002 : 0.01);
     if (!hit) reset();
     let k = base,
       count = 0;
@@ -125,16 +135,20 @@ export function ahead(
       state[k++] = obj.x;
       state[k++] = obj.z;
     }
-    cx = x;
-    cz = z;
+    lastX = x;
+    lastZ = z;
+    cx = project ? x + dx : x;
+    cz = project ? z + dz : z;
     range = radius;
-    expected = now + period;
+    // Anchor to the last predicted tick so small refresh-rate offsets
+    // cannot accumulate into a different simulation clock.
+    expected = (active && hit ? expected : now) + period;
     try {
       worker.postMessage(
         {
           state,
-          x,
-          z,
+          x: cx,
+          z: cz,
           radius,
           dt: period,
           now: expected,

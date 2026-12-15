@@ -39,6 +39,22 @@ function withinBorder(camera, eye, width, height) {
   return Math.max(width * (x / tx + z), height * (y / ty + z)) <
     2 * (pad - 2) * depth;
 }
+// Only tile roots use this path. Vehicles, the market, stops and other
+// animated children of terrainLayer still traverse on every draw.
+// Tile transforms are final when mounted. Roof LODs, night windows and
+// facade pages attach their complete subtrees directly to the tile later.
+function fixedWorld() {}
+function attachDetail({ child }) {
+  child.updateMatrixWorld(true);
+  invalidateAerial();
+}
+export function lockTile(root) {
+  root.updateMatrixWorld(true);
+  root.updateMatrixWorld = fixedWorld;
+  root.addEventListener("childadded", attachDetail);
+  root.addEventListener("childremoved", invalidateAerial);
+}
+
 let cache;
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {

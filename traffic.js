@@ -311,7 +311,9 @@ function installCars(scene, skyline, models) {
     }
     const radius = Math.min(930, Math.max(600, 350 + dist * 0.73));
     let total = 0;
-    const tick = dist > 850 && !people?.length ? period : 0;
+    // Reuse an already warm worker for the 60 Hz aerial pan. Keep
+    // loading and route construction off the first interactive sweep.
+    const tick = dist > 850 && !people?.length ? period || (dt > .014 && dt < .019 ? 1/60 : 0) : 0;
     const visible = predict?.(x, z, radius, now, tick, vehicles, dt) ??
       advanceTraffic(cars, x, z, radius, dt, vehicles, now, people);
     for (const car of visible) {
