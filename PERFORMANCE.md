@@ -60,6 +60,14 @@ Run `node perf-lab.js` to build a temporary instrumented production app. Use `VI
 
 The early reference run at Home measured 4.05 ms GPU per frame, 2.68 ms with postprocessing bypassed, 3.69 ms with contact shading disabled and 2.31 ms without materials that use the façade atlas. At the station the corresponding times were 4.00, 3.21, 4.07 and 3.82 ms. Removing instanced draws there took the result to 3.14 ms. These are diagnostic experiments. Production keeps the artwork and lighting.
 
+## First pan after opening the map
+
+Run `node tools/cold-pan.js` against the public site or `HSL_PAN_BUILD=dist-pages node tools/cold-pan.js --slow` after a Pages build. An explicit URL may also be supplied. The tool opens the default view and Kumpula in separate Chrome contexts and repeats each visit with the same caches. It uses ordinary app traffic. A cold context clears site storage but Chrome may retain driver or shader caches. The optional slow preset applies 4× CPU throttling only.
+
+Each run sends four continuous wheel gestures at 13 ms intervals. Chrome can coalesce them. The output separates startup, gesture and settling intervals, including a 100 ms tail in the gesture. Times are milliseconds. `late` counts browser animation intervals over 25 ms during the gestures. `input95` covers dispatch to an event listener and includes CDP scheduling. Neither measures physical screen presentation. `slowLinkMs` sums observed calls to WebGL program diagnostics taking over 2 ms. `tileLinkMs` is the subset for terrain, streets, surveyed buildings and generated walls. These CPU waits can include work already queued on the GPU. The tool makes no additional driver queries.
+
+Use `--sample` for a separate diagnostic run. It aligns Chrome CPU samples to the navigation clock and prints the most frequent sampled stacks during long frames. Profiling adds overhead. Inspect the script, texture and program records alongside those samples before attributing a stall to network activity.
+
 ## Repeated zoom experiment
 
 The initial 13-burst trace requested 77.55 MB including 28.47 MB of repeat responses. A short hold on existing nearby photos and roof pages brought demand to 66.18 MB. Keeping all in-flight city builds inside the eviction radius reached 52.88 MB but raised retained backing storage from 171 to 208 MiB, so that variant was discarded. Deferring the start of distant tile builds during brief scale reversals brought demand to 47.26 MB including 1.03 MB of repeats and returned backing storage to 171 MiB. The hold expires after 2.8 seconds. Foreground builds continue and long gestures can still stream.

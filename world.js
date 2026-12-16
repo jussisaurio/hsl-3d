@@ -949,21 +949,27 @@ export function bindTile(renderer,camera,betweenFrames = false) {
 }
 
 function prepareTile(entry, data, tex, renderer, camera) {
-  if (!data.parts.length) return;
+  if (!data.parts.length && (entry.compact || entry.range > 1600)) return;
   const parallel = renderer.extensions.has("KHR_parallel_shader_compile");
   if (!entry.compact) {
-    // The port has its own terrain shader and terminal façade. Link both
-    // while the single survey sheet waits for the next scene upload slot.
-    if (!parallel || entry.key !== "9325-4744" || !data.horizon) return;
-    return (step) => {
+    // Start the terrain, street and survey variants on the first upload.
+    // Wait offscreen while the remaining atlases arrive. Otherwise the
+    // first visible draw synchronously asks for every program's uniforms.
+    if (!parallel || !data.horizon) return;
+    function stage(step) {
       if (step) return;
       entry.group = new T.Group();
       groundMesh(entry, data, tex);
-      mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+      const map = horizonMap(entry, data);
+      if (data.parts.length) mountMunicipal(entry, data.parts, map, atlas);
+      prepareBuildings(entry, data, map);
       entry.linking = true;
       compileCity(renderer, entry.group, camera, entry.quality, scene)
         .then(() => { entry.linking = false; });
-    };
+    }
+    // A fallback tile has no survey uploads to trigger the callback.
+    if (!data.parts.length) return stage(0);
+    return stage;
   }
   function link(object) {
     if (!parallel || !object) return;
