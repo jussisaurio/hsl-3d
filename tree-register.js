@@ -27,6 +27,7 @@ export function plantTrees(
   buildings,
   streetMask,
   occupied,
+  yards,
 ) {
   const records = [];
   const bins = new Map();
@@ -71,6 +72,24 @@ export function plantTrees(
     const r = 2 + ((x * 13) % 37) * 0.066;
     const t = ((x * 17 + z * 5) % 31) / 31;
     records.push(x, z, r, r * (1.21 + 0.32 * t), 0);
+  }
+  // Three bytes per estimated yard tree. Keep registered trunks first
+  // so every street flag still indexes the original register.
+  if (yards) {
+    const bytes = atob(yards);
+    for (let i = 0; i < bytes.length; i += 3) {
+      const bits =
+        bytes.charCodeAt(i) |
+        (bytes.charCodeAt(i + 1) << 8) |
+        (bytes.charCodeAt(i + 2) << 16);
+      const x = (bits & 2047) + 0.5,
+        z = ((bits >>> 11) & 2047) + 0.5,
+        band = bits >>> 22;
+      if (building(x, z) || occupied?.(x, z, 1.5)) continue;
+      const t = Math.sin(x * 11 + z * 13);
+      const h = 3.25 + band * 2.35 + 0.46 * t;
+      records.push(x, z, 2.25 + band * 0.77 + 0.25 * t, h, 0);
+    }
   }
   return new Float32Array(records);
 }

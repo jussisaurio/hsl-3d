@@ -83,7 +83,9 @@ export function warmPhotos(x, z, distance, idle) {
   window.requestIdleCallback(async (deadline) => {
     try {
       if (deadline.timeRemaining() < 4 || !idle()) return;
-      await (await import("./ortho-stream.js")).prepareGround?.();
+      await (
+        await import("./ortho-stream.js")
+      ).prepareGround(Math.floor(x / 1216), Math.floor(z / 1216));
       if (!idle()) return;
     } catch {
       return;

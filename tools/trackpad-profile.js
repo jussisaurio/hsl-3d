@@ -80,7 +80,9 @@ if (packaged) {
   const manifest = (await readdir(artifactDir + "/assets")).find(f => f.startsWith("data-"));
   const text = readFileSync(join(artifactDir, "assets", manifest), "utf8");
   const paths = JSON.parse(text.slice("export default ".length, -1));
-  const photos = JSON.parse(gunzipSync(readFileSync(join(artifactDir, paths["/ground.pack"]))));
+  const photos = {};
+  for(const name of ["/ground.pack","/west-ground.pack","/east-ground.pack"])
+    if(paths[name]) Object.assign(photos,JSON.parse(gunzipSync(readFileSync(join(artifactDir,paths[name])))));
   for (const [name, path] of Object.entries({...paths, ...photos}))
     aliases.set("/hsl-3d/" + path, name);
 }

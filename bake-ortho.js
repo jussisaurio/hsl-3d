@@ -1,4 +1,4 @@
-// Bake licensed City of Helsinki imagery for the city core and Suomenlinna.
+// Bake licensed City of Helsinki imagery for all bundled map tiles.
 // Usage: node bake-ortho.js /path/to/jpeg-cache [tile ...]
 import { execFileSync } from "node:child_process";
 import {
@@ -18,9 +18,8 @@ import { PbfReader } from "pbf";
 const cache = process.argv[2] || mkdtempSync(join(tmpdir(), "hsl-ortho-"));
 const output = "public/ortho";
 const tiles = [];
-for (const x of [9327, 9326, 9328, 9325])
-  for (const y of [4742, 4741, 4740, 4743, 4744]) tiles.push(x + "-" + y);
-tiles.push("9329-4744", "9329-4745", "9328-4745");
+for (let x=9323;x<=9330;x++)
+  for(let y=4739;y<=4745;y++) tiles.push(x+"-"+y);
 tiles.sort((a, b) => resolution(b) - resolution(a));
 const requested = process.argv.slice(3);
 for (const key of requested)
@@ -65,7 +64,7 @@ function download(key) {
   console.log("Downloaded", key);
   return dest;
 }
-if (process.env.FETCH_ONLY) for (const key of tiles) download(key);
+if (process.env.FETCH_ONLY) for (const key of requested.length ? requested : tiles) download(key);
 // Blend out streets where captured traffic would conflict with live vehicles.
 // A feathered mask leaves most parks, footways, piers, squares and roofs intact.
 function mask(key) {

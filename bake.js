@@ -171,8 +171,10 @@ for (let file of fs.readdirSync("public/tiles")) {
 }
 
 for (const key of Object.keys(trees)) {
+  const path = "public/props/" + key + ".json";
+  const yards = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path)).yards : undefined;
   fs.writeFileSync(
-    "public/props/" + key + ".json",
-    JSON.stringify({ grove: trees[key], lamps: lights[key], finishes: finishes[key] }),
+    path,
+    JSON.stringify({ grove: trees[key], lamps: lights[key], finishes: finishes[key], yards }),
   );
 }

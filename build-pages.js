@@ -1,3 +1,4 @@
+import {groundPack,coreGround} from "./ground-grid.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { shaderBuild } from "./shader-build.js";
 import {packPhotos} from "./ortho-pack.js";
@@ -132,8 +133,16 @@ for (const path of Object.keys(detailFiles)) {
   }
 }
 add(compactIndex, gzipSync(JSON.stringify(compactDetails), {level:9}));
-const ground = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith("/ortho/pages/")));
-add("/ground.pack",gzipSync(JSON.stringify(ground),{level:9}));
+const ground = {}, regions = {};
+for (const [path, asset] of Object.entries(files)) {
+  const match=path.match(/^\/ortho\/(low|pages)\/(\d+)-(\d+)/);
+  if (!match) continue;
+  const pack=groundPack(match[2]-9327,match[3]-4742);
+  if (!pack) throw Error("Unexpected ground sheet "+path);
+  if (pack===coreGround && match[1]==="low") continue;
+  (regions[pack] ??= {})[path]=ground[path]=asset;
+}
+for (const [path, pages] of Object.entries(regions)) add(path,gzipSync(JSON.stringify(pages),{level:9}));
 const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path] && !deferredRoutes[path]));
 const table = "export default " + JSON.stringify(startup) + ";";
 console.log("Startup asset table", Object.keys(startup).length, gzipSync(table).length, "gzip bytes, deferred", Object.keys(detailFiles).length, generated.get(files[detailIndex]).length);

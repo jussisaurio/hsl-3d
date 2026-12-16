@@ -1,3 +1,4 @@
+import { groundPack } from "./ground-grid.js";
 import {
   Texture,
   DataArrayTexture,
@@ -11,8 +12,14 @@ import { uploadSlot } from "./uploads.js";
 
 import files from "./asset-index.js";
 import { detailLoader } from "./detail-index.js";
-export const prepareGround =
-  files && detailLoader(files, assetFetch, "/ground.pack");
+const regions = new Map();
+export function prepareGround(x = 0, y = 0) {
+  const pack = groundPack(x, y);
+  if (!files || !pack) return;
+  if (!regions.has(pack))
+    regions.set(pack, detailLoader(files, assetFetch, pack));
+  return regions.get(pack)();
+}
 let pending = 0;
 // A global 2×2 window straddles tile boundaries. Keep a little hysteresis
 // so a stopped camera on the midpoint cannot churn two whole rows.
@@ -99,7 +106,7 @@ export function stream(s, renderer) {
         controller.signal,
         AbortSignal.timeout(14000),
       ]);
-      if (prepareGround) await prepareGround();
+      if (files) await prepareGround(s.x, s.y);
       signal.throwIfAborted();
       const r = await assetFetch(pagePath(s.key, id), { signal });
       if (!r.ok) throw Error(r.status);

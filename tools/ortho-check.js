@@ -19,7 +19,22 @@ const index = await readFile(dir + "/" + table["/ground.pack"]);
 const ground = JSON.parse(gunzipSync(index));
 assert.equal(Object.keys(ground).length, 368);
 assert(index.length < 8000);
-for (const value of new Set(Object.values(ground))) {
+const outer = {};
+const packs = ["/west-ground.pack", "/east-ground.pack"].map(
+  (path) => table[path],
+);
+for (const filename of packs) {
+  const bytes = await readFile(dir + "/" + filename);
+  assert(bytes.length < 8000);
+  const entries = JSON.parse(gunzipSync(bytes));
+  for (const path in entries) {
+    assert(!table[path] && !ground[path] && !outer[path]);
+    outer[path] = entries[path];
+  }
+}
+assert.equal(Object.keys(outer).length, 33 * 17);
+const outerNames = new Map(Object.entries(outer).map(([k, v]) => [v, k]));
+for (const value of new Set([...Object.values(ground), ...outerNames.keys()])) {
   const bytes = await readFile(dir + "/" + value);
   assert.equal(
     value,
@@ -45,7 +60,8 @@ try {
       serviceWorkers: "block",
     });
     const errors = [],
-      seen = [];
+      seen = [],
+      extra = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
       if (
@@ -58,6 +74,8 @@ try {
     page.on("response", (r) => {
       const key = new URL(r.url()).pathname.slice("/hsl-3d/".length);
       if (!r.ok() && r.status() >= 400) errors.push([key, r.status()]);
+      if (packs.includes(key) || outerNames.has(key))
+        extra.push(outerNames.get(key) ?? key);
       if (Object.values(ground).includes(key)) seen.push(key);
     });
     await page.addInitScript(() => {
@@ -103,7 +121,10 @@ try {
     // be completely culled, so look west too before checking both tables.
     // Orbit around the original focus to keep the same four resident pages.
     if (compact) {
-      console.log("Initial shader tables", await page.evaluate(() => [...window.maps]));
+      console.log(
+        "Initial shader tables",
+        await page.evaluate(() => [...window.maps]),
+      );
       await page.keyboard.down("ArrowLeft");
       await page.waitForTimeout(1570);
       await page.keyboard.up("ArrowLeft");
@@ -173,6 +194,19 @@ try {
         "Missing shader page table " + mapping,
       );
     }
+    assert.deepEqual(extra, []);
+    await page.goto(site.resolvedUrls.local[0] + "?district=day&view=wood");
+    await page.waitForFunction(() => window.pagesLoaded.length >= 4, null, {
+      timeout: 15000,
+    });
+    console.log("Kumpula", extra);
+    assert.deepEqual(errors, []);
+    assert(extra.includes(packs[1]));
+    assert(extra.includes("/ortho/low/9327-4739.webp"));
+    assert.deepEqual(
+      extra.filter((p) => p.startsWith("/ortho/pages/")).sort(),
+      [2, 3, 6, 7].map((i) => "/ortho/pages/9327-4739-" + i + ".webp"),
+    );
     await page.close();
   }
 } finally {

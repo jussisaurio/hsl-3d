@@ -1,3 +1,4 @@
+import { groundPack, coreGround } from "./ground-grid.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { decodeMap } from "./decode-map.js";
 import { retainZoom, uploadSlot } from "./uploads.js";
@@ -69,16 +70,8 @@ export function disposeOrtho(s) {
 // Maintain a low mip across every tile while the camera window streams.
 // Request smaller images first so the ground can render during decoding.
 export function updateOrtho(s, x, z, distance, renderer) {
-  if (
-    !(
-      (s.x >= -2 && s.x < 2 && s.y >= -2 && s.y < 3) ||
-      (s.x >= 1 && s.x <= 2 && s.y >= 2 && s.y <= 3)
-    ) ||
-    pending >= 3 ||
-    s.orthoFetch ||
-    s.noPhoto
-  )
-    return;
+  const pack = groundPack(s.x, s.y);
+  if (!pack || pending >= 3 || s.orthoFetch || s.noPhoto) return;
   const slot = s.ground.material.uniforms.aerial;
   const radius = Math.hypot((s.x + 0.5) * 1216 - x, (s.y + 0.5) * 1216 - z);
   const gap =
@@ -107,14 +100,23 @@ export function updateOrtho(s, x, z, distance, renderer) {
     s.patchUpdate = null;
     s.loadingPatches = false;
   }
+  // Beyond the core only stream previews close to the camera. Do this
+  // after page retirement so moving back downtown releases all four slots.
+  if (pack !== coreGround && gap > 720) return;
   if (current === width || (width < 1024 && current === 1024 && radius < 1900))
     return;
   const ctl = (s.orthoFetch = new AbortController());
 
   pending++;
-  fetch("/ortho/low/" + s.key + ".webp", {
-    signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(14000)]),
-  })
+  const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(14000)]);
+  async function preview() {
+    if (pack !== coreGround) {
+      await (await import("./ortho-stream.js")).prepareGround(s.x, s.y);
+      signal.throwIfAborted();
+    }
+    return fetch("/ortho/low/" + s.key + ".webp", { signal });
+  }
+  preview()
     .then((r) => {
       if (!r.ok) throw Error(r.status);
       return r.blob();
