@@ -7,7 +7,7 @@ import { extendReplay } from "./replay-stream.js";
 import { openReplay } from "./replay-codec.js";
 import {idleFleet, outsideIdleView} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
-import { sample } from "./timeline.js";
+import { interpolate } from "./timeline.js";
 import { sailing, wakeBend } from "./ferry-motion.js";
 import { alignStream } from "./tram.js";
 import { project, platforms, limits } from "./world.js";
@@ -33,7 +33,8 @@ function append(
     // object shape used by sampling, projection and label placement.
     const pose = { id, mode, line, to, x, z, time, angle: -0, speed, delay,
       bend: -0, hinges: undefined, railOffsets: undefined };
-    v = { mode, id, points: [], pose };
+    v = { mode, id, points: [], pose,
+      from: null, until: null, dx: -0, dz: -0, turn: -0, duration: -0 };
     store.set(id, v);
   }
   if (v.points.at(-1)?.time >= time) return;
@@ -169,7 +170,7 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes) {
   let active = 0;
   for (const v of local || streams.values()) {
     if (local && idlePlanes && outsideIdleView(v.pose, x, z, idlePlanes)) continue;
-    const vehicle = sample(v, time, online, v.pose);
+    const vehicle = interpolate(v, time, online);
     if (!vehicle) continue;
     if (v.mode === "ferry") {
       const p = v.points,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { sample } from "../timeline.js";
+import { sample, interpolate } from "../timeline.js";
 let checked = 0;
 function compare(v, time, online) {
   const p = v.points;
@@ -22,6 +22,12 @@ function compare(v, time, online) {
         };
   if (expected && !online && v.mode === "ferry")
     expected.speed = (a.speed ?? 0) * (1 - f) + (b.speed ?? 0) * f;
+  const cached = (v.cached ??= { id: v.id, mode: v.mode, points: p, pose: {} });
+  const aligned = interpolate(cached, time, online);
+  assert.deepEqual(aligned, expected);
+  assert.equal(cached.cursor, i);
+  // A track correction changes the output between calls.
+  if (aligned) aligned.x = aligned.z = aligned.angle = NaN;
   const actual = sample(v, time, online);
   const buffer = (v.output ??= {});
   const reused = sample(v, time, online, buffer);
