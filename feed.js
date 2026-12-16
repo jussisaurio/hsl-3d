@@ -28,7 +28,12 @@ function append(
   if (x < limits[0] || x > limits[1] || z < limits[2] || z > limits[3]) return;
   let v = store.get(id);
   if (!v) {
-    v = { mode, id, points: [] };
+    // Keep a common pose layout for all five modes. Track alignment and
+    // ferry motion can fill their optional channels without changing the
+    // object shape used by sampling, projection and label placement.
+    const pose = { id, mode, line, to, x, z, time, angle: -0, speed, delay,
+      bend: -0, hinges: undefined, railOffsets: undefined };
+    v = { mode, id, points: [], pose };
     store.set(id, v);
   }
   if (v.points.at(-1)?.time >= time) return;
@@ -161,11 +166,10 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes) {
     : start + 4 + (((now - origin) / 1000) % (end - start - 5));
   const streams=online?live:recorded;
   const local = nearby.begin(streams, time, x, z, localDistance, moving, online ? liveBatch : 0);
-  if (!local) vehicles.length = 0;
   let active = 0;
   for (const v of local || streams.values()) {
     if (local && idlePlanes && outsideIdleView(v.pose, x, z, idlePlanes)) continue;
-    const vehicle = sample(v, time, online, (v.pose ??= {}));
+    const vehicle = sample(v, time, online, v.pose);
     if (!vehicle) continue;
     if (v.mode === "ferry") {
       const p = v.points,
@@ -180,11 +184,12 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes) {
       // previous pose in the draw list after sample() returns null.
       nearby.poses[active++] = vehicle;
     } else {
-      vehicles.push(vehicle);
-      nearby.add(v,vehicle);
+      vehicles[active++] = vehicle;
+      if (localDistance) nearby.add(v,vehicle);
     }
   }
   if (local) nearby.poses.length = active;
+  else vehicles.length = active;
   return { online, time, vehicles, local: localDistance ? nearby.poses : vehicles };
 }
 
