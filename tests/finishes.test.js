@@ -51,6 +51,18 @@ const rect = [
 ].map(([x, y]) => ({ x, y }));
 const r = pitch(rect, 9);
 assert.equal(r.width, 10);
+for (const family of [-1, 0, 1, 2, 3, 6]) assert(pitch(rect, 9, family));
+for (const family of [5, 7, 8]) assert.equal(pitch(rect, 9, family), undefined);
+assert.equal(pitch(rect, 14, -1), undefined);
+assert.equal(
+  pitch(
+    rect.map((p) => ({ ...p, x: p.x * 2 })),
+    9,
+    2,
+  ),
+  undefined,
+);
+assert(r.rise > 3 && r.rise < 4);
 assert(flue(rect, r));
 let area = 0,
   roof = [];

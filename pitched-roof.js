@@ -1,7 +1,11 @@
 // Pick a ridge along the long axis of the tightest enclosing rectangle.
 // Avoid inventing roofs over courtyards, broad halls and clipped fragments.
-export function pitch(points, height) {
-  if (points.length > 32 || height < 4.5 || height > 13) return;
+export function pitch(points, height, family = 4) {
+  // A missing family is normal on streamed vector tiles outside Helsinki.
+  // For those, use footprint proportions as the only evidence of a house.
+  const timber = family === 4;
+  if (family === 5 || family === 7 || family === 8) return;
+  if (points.length > 40 || height < 3.8 || height > (timber ? 14 : 11)) return;
   let best = Infinity,
     axis;
   for (let i = 0; i < points.length; i++) {
@@ -34,7 +38,24 @@ export function pitch(points, height) {
     }
   }
   if (!axis || axis.width < 4 || axis.width > 22) return;
-  const rise = Math.min(height * 0.32, axis.width * 0.265, 3.3);
+  if (!timber) {
+    const length = best / axis.width;
+    if (axis.width > 15 || length > 31 || best > 340 || best < 38) return;
+    let twiceArea = 0;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i],
+        b = points[(i + 1) % points.length];
+      twiceArea += a.x * b.y - b.x * a.y;
+    }
+    if (Math.abs(twiceArea) < 1.34 * best) return;
+  }
+  // Keep the mapped ridge height and leave enough wall for the ground floor.
+  const rise = Math.min(
+    height - 2.7,
+    height * 0.38,
+    axis.width * (timber ? 0.36 : 0.29),
+    4.1,
+  );
   const slope = (rise * 2) / axis.width;
   return { ...axis, rise, slope };
 }

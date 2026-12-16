@@ -102,7 +102,9 @@ export function updateOrtho(s, x, z, distance, renderer) {
   }
   // Beyond the core only stream previews close to the camera. Do this
   // after page retirement so moving back downtown releases all four slots.
-  if (pack !== coreGround && gap > 720) return;
+  // Street cameras need the same margin as the detail window. Expand
+  // smoothly towards the overview to avoid fetching distant yards on rides.
+  if (pack !== coreGround && gap > Math.min(720, 190 + distance)) return;
   if (current === width || (width < 1024 && current === 1024 && radius < 1900))
     return;
   const ctl = (s.orthoFetch = new AbortController());

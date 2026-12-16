@@ -18,7 +18,21 @@ function box(x, height, min = 0) {
 }
 const build = (...parts) =>
   extrude({ length: parts.length, feature: (i) => parts[i] }, "test");
-const { xyz, normals, heights, horizon } = build(box(10, 9), box(20, 15));
+// Keep the flat party-wall case explicit. Streamed houses without codes
+// can now have lower eaves than the height stored for camera clearance.
+const parts = [box(10, 9), box(20, 15)];
+const { xyz, normals, heights, horizon } = extrude(
+  { length: 2, feature: (i) => parts[i] },
+  "test",
+  null,
+  null,
+  null,
+  "FF",
+);
+const streamed = build(...parts);
+assert(streamed.normals.some((n, i) => i % 3 === 1 && n > 0 && n < 127));
+assert.equal(streamed.heights[12 * cells + 7], 9);
+assert(streamed.xyz.every(Number.isFinite));
 assert.equal(heights[12 * cells + 7], 9);
 assert.equal(heights[12 * cells + 12], 15);
 assert.ok(horizon.some((h) => h > 0));

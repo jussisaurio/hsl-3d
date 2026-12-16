@@ -221,9 +221,7 @@ export function extrude(l, key, grid, mask, canopies, finishes) {
         !bottom &&
         !open &&
         rings.length === 1 &&
-        code >= 0 &&
-        code % 9 === 4 &&
-        pitch(points, height);
+        pitch(points, height, code % 9);
       top = h;
       for (const ring of rings) {
         for (let j = 0; j < ring.length; j++) {

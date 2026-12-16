@@ -268,7 +268,9 @@ function asphalt(entry, vertices, index, bounds, boxes) {
  if(dist>470.||min(pos.x,pos.z)<0.||max(pos.x,pos.z)>1216.)discard;
  ${spanWater(entry.key,true)}
  vec3 light=texture2D(base,vec2(pos.x,1216.-pos.z)/1216.).rgb;
- light=survey(light,vec2(pos.x,1216.-pos.z)/1216.,halfWidth<0.?1.:.28);
+ // The photographic mask is wider than every asphalt strip. Only the
+ // other surface types (negative width per primitive) need a photo lookup.
+ if(halfWidth<0.) light=survey(light,vec2(pos.x,1216.-pos.z)/1216.,1.);
  float x=abs(st.x),edge=halfWidth-x;
  vec2 aa=fwidth(st);
  vec2 laneDx=dFdx(st),laneDy=dFdy(st);
