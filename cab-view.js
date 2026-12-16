@@ -18,7 +18,14 @@ export function coachGrade(v, yaw, length, ground, level) {
 // Apply the same front articulation as the vertex shader before pitching
 // the whole vehicle onto the road. Return an orbit so roof clearance and
 // terrain lifting still work when the tram turns at a junction.
-export function cabView(v, length, portrait, ground, seated = false) {
+export function cabView(
+  v,
+  length,
+  portrait,
+  ground,
+  seated = false,
+  passenger = false,
+) {
   const bus = v.mode === "bus",
     yaw = (-v.angle * Math.PI) / 180;
   const surface = ground(v.x, v.z);
@@ -40,12 +47,20 @@ export function cabView(v, length, portrait, ground, seated = false) {
   // Place the lens just in front of the face. Both eye and gaze follow
   // the leading section through turns rather than the centre bogie.
   const nose = -length * 0.5 + (bus ? 0 : 0.23);
-  const eye = seated
-    ? point(bus ? 0.614 : 0, 1.966, nose + 0.842)
-    : point(bus ? 0.35 : 0.64, 2.035, -length / 2 - (portrait ? 2.16 : 1.55));
-  const aim = seated
-    ? point(bus ? 0.614 : 0, portrait ? 0.344 : -0.48, nose - 7.5)
-    : point(bus ? 0.56 : 0, 1.935, -length / 2 + (bus ? 0.91 : 1.14));
+  // Empty window seat in the first passenger bay (cabin.js, i=1,
+  // row=1, positive side, seat 14). Keep lens and aim in the front section.
+  const bay = bus ? (length - 0.46) / 9 : (length / 3 - 0.92) / 6;
+  const row = nose + 0.23 + 1.75 * bay;
+  const eye = passenger
+    ? point(bus ? 0.94 : 0.86, 1.83, row - 0.06)
+    : seated
+      ? point(bus ? 0.614 : 0, 1.966, nose + 0.842)
+      : point(bus ? 0.35 : 0.64, 2.035, -length / 2 - (portrait ? 2.16 : 1.55));
+  const aim = passenger
+    ? point(4.2, 1.54, row - (portrait ? 3.2 : 3.75))
+    : seated
+      ? point(bus ? 0.614 : 0, portrait ? 0.344 : -0.48, nose - 7.5)
+      : point(bus ? 0.56 : 0, 1.935, -length / 2 + (bus ? 0.91 : 1.14));
   return {
     yaw: Math.atan2(eye.x, eye.z),
     pitch: Math.atan2(eye.y, Math.hypot(eye.x, eye.z)),
@@ -56,20 +71,30 @@ export function cabView(v, length, portrait, ground, seated = false) {
 
 import { ferryPose } from "./ferry-motion.js";
 // On the centre aisle just forward of the stair tower, 1.66m above deck.
-export function deckView(v, time, surface) {
+export function deckView(v, time, surface, view = "deck") {
   const { level, slope, bank } = ferryPose(v, time);
   const rotation = new Euler(slope, (-v.angle * Math.PI) / 180, bank, "YXZ");
-  function point(y, z) {
-    const p = new Vector3(0, y, z).applyEuler(rotation);
+  function point(y, z, x = 0) {
+    const p = new Vector3(x, y, z).applyEuler(rotation);
     p.y += level + 0.025 - surface;
     return p;
   }
-  const eye = point(6.51, -5.18);
+  const bridge = view === "bridge",
+    bench = view === "bench";
+  const eye = bridge
+    ? point(9.08, -3.86)
+    : bench
+      ? point(6.1, -8.3, -2.04)
+      : point(6.51, -5.18);
   return {
     yaw: Math.atan2(eye.x, eye.z),
     pitch: Math.atan2(eye.y, Math.hypot(eye.x, eye.z)),
     distance: eye.length(),
-    aim: point(5.1, -21),
+    aim: bridge
+      ? point(7.5, -23)
+      : bench
+        ? point(5.55, -15, -11.2)
+        : point(5.1, -21),
   };
 }
 
@@ -92,6 +117,25 @@ export function roofView(v, length, ground, portrait = false, view = "roof") {
       z: t * dz - s * side,
     };
   };
+  if (view === "driver") {
+    // The front bogie pair defines the nose tangent, even through switches.
+    const tip = v.railOffsets?.[0] ?? 0;
+    const endX = tip * c + 2 * z * s,
+      endZ = 2 * z * c - tip * s;
+    const endY = ground(v.x + endX, v.z + endZ) - ground(v.x, v.z);
+    const forward = (m, h) => ({
+      x: endX + ((endX - dx) * m) / -z,
+      y: endY + ((endY - dh) * m) / -z + h + 0.025,
+      z: endZ + ((endZ - dz) * m) / -z,
+    });
+    const eye = forward(0.18, 2.64);
+    return {
+      yaw: Math.atan2(eye.x, eye.z),
+      pitch: Math.atan2(eye.y, Math.hypot(eye.x, eye.z)),
+      distance: Math.hypot(eye.x, eye.y, eye.z),
+      aim: forward(18, 1.3),
+    };
+  }
   const angles = {
     side: [at(2.2, 4.8, 2.15), at(5.8, 1.5, 2.04)],
     seat: [at(3.67, 0.23, 2.126), at(9.4, portrait ? -0.75 : 0.18, 2.22)],

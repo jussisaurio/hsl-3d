@@ -108,7 +108,7 @@
       <section id="info" class="glass" hidden>
         <button id="close" title="Close"></button>
         <div id="line"></div>
-        <button id="seat" aria-pressed="false" title="Look ahead from the driver's seat" hidden>Seat</button>
+        <button id="seat" aria-pressed="false" title="Take a passenger seat" hidden>Seat</button>
         <button id="cab" aria-pressed="false" title="Look through the windscreen · Simulated driver" hidden>Cab</button>
         <canvas id="portrait" aria-label="Vehicle model"></canvas>
         <div class="ride-destination"><h2></h2><button id="punch" title="Print souvenir ticket · T" aria-keyshortcuts="t" aria-label="Print souvenir ticket">
@@ -124,6 +124,10 @@
             <small>Speed · 40 s</small>
           </div>
           <div class="timing"><strong></strong><small></small></div>
+        </div>
+        <div id="seat-selector" role="group" aria-label="Onboard view" hidden>
+          <button id="passenger" aria-pressed="false">Passenger</button>
+          <button id="operator" aria-pressed="false">Driver</button>
         </div>
         <div class="tracking">
           <button id="follow">Follow vehicle</button

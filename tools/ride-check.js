@@ -174,6 +174,7 @@ try {
     );
     assert.deepEqual(errors, []);
     if (driver) {
+      if (seat) await page.click("#operator");
       // Camera controls update immediately, the live speed line on the next frame.
       await page
         .locator("#info p")

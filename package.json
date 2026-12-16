@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "test:seats": "node tests/cabin.test.js && node tests/carriage.test.js && node tests/ferry.test.js && node tools/seat-switch-check.js",
     "test:boarding": "node tests/boarding.test.js && node tools/boarding-check.js",
     "profile:transfer": "node tools/mobile-profile.js --http2 --worker-cache --pages-cache --audit-transfer",
     "profile:ride-stalls": "node tools/ride-stalls.js",

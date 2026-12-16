@@ -263,7 +263,10 @@ const ride = replayCrossing ? null : query.get("ride");
 const rideId = ride === "bus" ? "6-1082" : ride === "tram" ? "40-633" : ride === "train" ? "90-1020" : null;
 const coachRide = !!rideId && ride !== "train";
 const trainRide = ride === "train" ? query.get("view") : null;
-const startSeat = !!rideId && query.get("view") === "seat";
+const initialView = query.get("view");
+const startSeat = (!!rideId || replayCrossing) && ["passenger", "operator", "seat"].includes(initialView);
+const startOperator = initialView === "operator" || (coachRide && initialView === "seat");
+let operatorSeat = false;
 const startDriver = startSeat || trainRide==="window" || (coachRide && query.get("view") === "driver");
 let seatRide = false;
 const frontRide = coachRide && query.get("view") === "front";
@@ -580,20 +583,26 @@ function look(horizontal, vertical) {
   lookYaw += horizontal;
   lookPitch = clamp(lookPitch + vertical, -1.18, 1.18);
 }
-function setChase(enabled, side = false, cab = false, seated = false) {
+function setChase(enabled, side = false, cab = false, seated = false, operator = false) {
   centreRide();
   $("#north").title = enabled ? "Centre ride view" : "Face north";
   $("#follow").title = enabled ? "Unlock camera · Esc to leave ride" : "";
   seatRide = enabled && cab && seated;
   const mode = vehicles.find((a) => a.id === selected)?.mode;
   $("#info").classList.toggle("rail",mode==="train");
-  document.body.classList.toggle("seated", seatRide || (mode==="train"&&enabled&&cab));
+  operatorSeat = seatRide && operator;
+  const inside = seatRide || (mode === "train" && enabled && cab);
+  document.body.classList.toggle("seated", inside);
+  $("#seat-selector").hidden = !inside;
+  $("#passenger").setAttribute("aria-pressed", String(seatRide && !operatorSeat));
+  $("#operator").setAttribute("aria-pressed", String(operatorSeat));
+  $("#operator").textContent = mode === "ferry" ? "Captain" : "Driver";
   $("#seat").setAttribute("aria-pressed", String(seatRide));
   $("#seat").textContent = seatRide ? "Orbit" : "Seat";
   $("#seat").title = seatRide
     ? "Return to orbit"
-    : "Look ahead from the driver's seat";
-  if (driverRide !== (enabled && cab)) $("#line").dataset.id = "";
+    : "Take a passenger seat";
+  $("#line").dataset.id = "";
   driverRide = enabled && cab;
   alongside = enabled && side;
   const atSide = alongside && !driverRide;
@@ -631,16 +640,22 @@ function setChase(enabled, side = false, cab = false, seated = false) {
 $("#chase").onclick = () => trackCamera(false);
 $("#alongside").onclick = () => trackCamera(true);
 $("#cab").onclick = () => trackCamera(true, true);
-$("#seat").onclick = () => trackCamera(true, true, true);
-function trackCamera(side, cab = false, seated = false) {
+$("#seat").onclick = () => trackCamera(true, true, true, operatorSeat);
+function switchSeat(operator) {
+  if (!seatRide || operatorSeat !== operator) trackCamera(true, true, true, operator);
+}
+$("#passenger").onclick = () => switchSeat(false);
+$("#operator").onclick = () => switchSeat(true);
+function trackCamera(side, cab = false, seated = false, operator = false) {
   const v = vehicles.find((a) => a.id === selected);
   if (!v || v.mode === "metro") return;
   follow = true;
   setChase(
-    !chasing || side !== alongside || cab !== driverRide || seatRide !== seated,
+    !chasing || side !== alongside || cab !== driverRide || seatRide !== seated || operatorSeat !== operator,
     side,
     cab,
     seated,
+    operator,
   );
   if (!chasing) {
     focus(v);
@@ -807,7 +822,7 @@ function getOn(id) {
     choose(id);
     follow = true;
     focus(v);
-  } else board(v, true);
+  } else board(v);
 }
 function steer(enabled, onFoot = false) {
   if (steering === enabled && walking === onFoot) return;
@@ -1242,7 +1257,7 @@ let feedSecond, feedTime, lastReport, reportId, reportOnline;
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
-function board(service, passenger = false) {
+function board(service) {
   trips?.close();
   const v = service ?? pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
   if (!v) {
@@ -1258,8 +1273,7 @@ function board(service, passenger = false) {
   $("input").blur();
   lastTiles = -Infinity;
   rideFrame = 1;
-  // Ferry deck, train window or the driver's view in a road vehicle.
-  trackCamera(true, v.mode !== "ferry", v.mode === "bus" || v.mode === "tram" || (passenger && v.mode === "train"));
+  trackCamera(true, true, true);
   dist = targetDist;
 }
 shuffle.onclick = () => board();
@@ -1688,9 +1702,10 @@ function frame(now) {
     startRide = false;
     choose(rideId || vehicles[0].id);
     trackCamera(
-      !!rideId || (replayCrossing && query.get("view") === "deck"),
+      !!rideId || startSeat || (replayCrossing && query.get("view") === "deck"),
       startDriver,
       startSeat,
+      startOperator,
     );
     dist = targetDist;
   }
@@ -1720,7 +1735,7 @@ function frame(now) {
     const noCab = v.mode !== "bus" && v.mode !== "tram" && v.mode !== "train";
     setHidden("#chase", v.mode === "metro");
     setHidden("#cab", noCab);
-    setHidden("#seat", noCab);
+    setHidden("#seat", v.mode === "metro");
     setHidden("#alongside", noCab && v.mode !== "ferry");
     if (follow) {
       if (chasing && !driverRide && !(alongside && (v.mode === "ferry" || v.mode === "train"))) {
@@ -1770,7 +1785,9 @@ function frame(now) {
         " km/h   ·   Vehicle " +
         v.id +
         (driverRide
-          ? (v.mode==="train"?" · Simulated carriage":" · Simulated driver")
+          ? seatRide && !operatorSeat ? " · Passenger"
+            : v.mode === "ferry" ? " · Bridge"
+            : v.mode === "train" && !operatorSeat ? " · Simulated carriage" : " · Simulated driver"
           : activePath
             ? " · Estimated route"
             : "");
@@ -1818,7 +1835,7 @@ function frame(now) {
   const onTrain = alongside && v?.mode === "train";
   const onRoof = onTrain && !driverRide;
   const onDeck = alongside && v?.mode === "ferry";
-  const seated = (seatRide || (onTrain && driverRide)) && v && models.ready(v.mode) && dist < 105;
+  const seated = (seatRide || (onTrain && driverRide)) && v && (onDeck || models.ready(v.mode)) && dist < 105;
   const fov = walking ? 68 * walkZoom : (onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45) * rideZoom;
   const near = walking ? .12 : seated || onRoof ? 0.169 : 1;
   if (camera.fov !== fov || camera.near !== near) {
@@ -1862,10 +1879,10 @@ function frame(now) {
     }
   }
   const surface = regional ? 0 : heightAt(x, z);
-  const cab = onTrain ? roofView(v, dimensions(v.mode)[0], heightAt, w < h, seated ? (seatRide?"seat":"window") : trainRide==="side"?"side":"roof") : onDeck
-    ? deckView(v, waveTime.value, surface)
+  const cab = onTrain ? roofView(v, dimensions(v.mode)[0], heightAt, w < h, seated ? (operatorSeat ? "driver" : seatRide ? "seat" : "window") : trainRide==="side"?"side":"roof") : onDeck
+    ? deckView(v, waveTime.value, surface, seated ? (operatorSeat ? "bridge" : "bench") : "deck")
     : driverRide && v
-      ? cabView(v, dimensions(v.mode)[0], w < h, heightAt, seated)
+      ? cabView(v, dimensions(v.mode)[0], w < h, heightAt, seated, seated && !operatorSeat)
       : null;
   if (cab) yaw = cab.yaw;
   view =

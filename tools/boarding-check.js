@@ -91,7 +91,10 @@ try {
     await board.waitFor();
     if (mobile) await board.tap();
     else await page.keyboard.press("e");
-    await page.waitForSelector("body.chasing.seated");
+    await page.waitForSelector("body.chasing.seated #passenger[aria-pressed=true]");
+    await page.click("#operator");
+    await page.waitForSelector("body.chasing.seated #operator[aria-pressed=true]");
+    await page.click("#passenger");
     assert.equal(
       await page.locator("#mode-walk").getAttribute("aria-pressed"),
       "false",

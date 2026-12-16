@@ -218,3 +218,27 @@ for (const line of ["I", "P"]) {
   assert.equal(nearestRailStop({ ...sample, to: "Helsinki" }, path), last);
   assert.equal(nearestRailStop(sample, null), -1);
 }
+
+// Match the tangent of the leading bogies on both curves and gradients.
+for (const angle of [0, 70, 180, 341]) {
+  const length = dimensions("train")[0],
+    quarter = length / 4;
+  const pose = roofView(
+    { x: 0, z: 0, angle, railOffsets: [3, 1, 0, 0] },
+    length,
+    (x, z) => x * 0.01 + z * 0.02,
+    false,
+    "driver",
+  );
+  const eye = new T.Vector3().setFromSphericalCoords(
+    pose.distance,
+    Math.PI / 2 - pose.pitch,
+    pose.yaw,
+  );
+  const local = eye
+    .clone()
+    .applyAxisAngle(new T.Vector3(0, 1, 0), (angle * Math.PI) / 180);
+  assert(Math.abs(local.z + length / 2 + 0.18) < 1e-6);
+  assert(Math.abs(local.x - 3 - (2 * 0.18) / quarter) < 1e-6);
+  assert(Math.abs(eye.y - eye.x * 0.01 - eye.z * 0.02 - 2.665) < 1e-6);
+}

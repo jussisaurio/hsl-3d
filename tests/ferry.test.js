@@ -77,15 +77,21 @@ for (const angle of [0, 90, 178, 275]) {
       .setFromEuler(new T.Euler(slope, (-angle * Math.PI) / 180, bank, "YXZ"))
       .invert();
     for (const surface of [0, 3.8]) {
-      const view = deckView(v, time, surface);
-      const eye = new T.Vector3().setFromSphericalCoords(
-        view.distance,
-        Math.PI / 2 - view.pitch,
-        view.yaw,
-      );
-      eye.y += surface - level - 0.025;
-      eye.applyQuaternion(rotation);
-      assert.ok(eye.distanceTo(new T.Vector3(0, 6.51, -5.18)) < 1e-6);
+      for (const [role, x, y, z] of [
+        ["deck", 0, 6.51, -5.18],
+        ["bench", -2.04, 6.1, -8.3],
+        ["bridge", 0, 9.08, -3.86],
+      ]) {
+        const view = deckView(v, time, surface, role);
+        const eye = new T.Vector3().setFromSphericalCoords(
+          view.distance,
+          Math.PI / 2 - view.pitch,
+          view.yaw,
+        );
+        eye.y += surface - level - 0.025;
+        eye.applyQuaternion(rotation);
+        assert.ok(eye.distanceTo(new T.Vector3(x, y, z)) < 1e-6);
+      }
     }
   }
 }

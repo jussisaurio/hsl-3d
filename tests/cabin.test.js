@@ -51,6 +51,7 @@ for (const mode of ["bus", "tram"]) {
       );
     }
   }
+  assert(!seatHeads.has(14), "Player seat occupied");
   assert(seatHeads.size > 12 && seatHeads.has(200));
   for (const parts of seatHeads.values()) {
     for (const k of [22, 23, 24]) assert(parts.has(k));
@@ -267,6 +268,30 @@ for (const mode of ["bus", "tram"]) {
   const [body, pane] = closeModel(mode);
   const mat = new T.MeshBasicMaterial({ side: T.DoubleSide });
   const meshes = [new T.Mesh(body, mat), new T.Mesh(pane, mat)];
+  // The passenger must see through a side pane from an unoccupied seat.
+  for (const portrait of [false, true]) {
+    const passenger = cabView(
+      { mode, x: 0, z: 0, angle: 0 },
+      specs[mode][0],
+      portrait,
+      () => 0,
+      true,
+      true,
+    );
+    const origin = new T.Vector3().setFromSphericalCoords(
+      passenger.distance,
+      Math.PI / 2 - passenger.pitch,
+      passenger.yaw,
+    );
+    const direction = passenger.aim.clone().sub(origin).normalize();
+    origin.y -= 0.025;
+    const ray = new T.Raycaster(origin, direction, 0, 1);
+    const first = ray.intersectObjects(meshes)[0];
+    assert(
+      first && first.object.geometry === pane && first.distance > 0.169,
+      mode + " passenger window obstructed",
+    );
+  }
   const seat = cabView(
     { mode, x: 0, z: 0, angle: 0 },
     specs[mode][0],

@@ -790,3 +790,23 @@ body.seated #punch {height:28px;align-self:end}
     #steer { display: none; }
   }
 }
+
+#seat-selector:not([hidden]) {
+  display: flex;
+  background: #051729ab;
+  border-radius: 10px;
+  padding: 3px;
+  margin-top: 8px;
+}
+#seat-selector button {
+  flex: 1;
+  background: transparent;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 0 6px;
+}
+#seat-selector button[aria-pressed=true] {
+  background: #d8f4ff;
+  color: #092c49;
+}
