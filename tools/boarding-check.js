@@ -17,6 +17,14 @@ const site = await createServer({
       steer(true,true);
       x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
     };
+    window.attemptLateExit=()=>{
+      const v=vehicles.find(a=>a.id===selected);
+      const old=v.speed;
+      v.speed=3;
+      document.querySelector('#alight').click();
+      v.speed=old;
+      return !walking && chasing && selected===v.id;
+    };
     window.attemptLateBoarding=()=>{
       const v=vehicles.find(v=>v.id==="6-1082");
       const speed=v.speed;
@@ -91,9 +99,13 @@ try {
     await board.waitFor();
     if (mobile) await board.tap();
     else await page.keyboard.press("e");
-    await page.waitForSelector("body.chasing.seated #passenger[aria-pressed=true]");
+    await page.waitForSelector(
+      "body.chasing.seated #passenger[aria-pressed=true]",
+    );
     await page.click("#operator");
-    await page.waitForSelector("body.chasing.seated #operator[aria-pressed=true]");
+    await page.waitForSelector(
+      "body.chasing.seated #operator[aria-pressed=true]",
+    );
     await page.click("#passenger");
     assert.equal(
       await page.locator("#mode-walk").getAttribute("aria-pressed"),
@@ -104,6 +116,24 @@ try {
       .locator("#info h2")
       .filter({ hasText: "Torpparinmäki" })
       .waitFor({ state: "attached", timeout: 3000 });
+    const exit = page.locator("#alight");
+    await exit.waitFor({ timeout: 5000 });
+    assert.match(await exit.innerText(), /Rautatientori/);
+    assert(await page.evaluate(() => window.attemptLateExit()));
+    await exit.waitFor({ timeout: 3000 });
+    await page.screenshot({ path: "/tmp/exit" + mobile + ".jpg" });
+    if (mobile) await exit.tap();
+    else await page.keyboard.press("e");
+    await page.waitForSelector("#mode-walk[aria-pressed=true]", {
+      state: "attached",
+      timeout: 2000,
+    });
+    await page.waitForTimeout(600);
+    const [x, z] = await page.evaluate(() => window.footPosition());
+    console.log("Landed", x, z);
+    assert(Math.hypot(x - 237.95, z - 357.31) < 7);
+    assert(await page.locator("#info").isHidden());
+    await page.screenshot({ path: "/tmp/land" + mobile + ".jpg" });
     assert.deepEqual(errors, []);
     console.log(mobile ? "Tap" : "Keyboard", "boarded bus 67 at Rautatientori");
     await page.close();

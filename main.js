@@ -25,6 +25,7 @@ import { installGulls } from "./gulls.js";
 import { harbor } from "./harbor.js";
 import { renderCity, cityCompileTarget, compileCity } from "./optics.js";
 import { installCrowd, updateCrowd, forwardCrowd } from "./crowd.js";
+import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, nearbyStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { flyover } from "./flyover.js";
@@ -583,6 +584,31 @@ function look(horizontal, vertical) {
   lookYaw += horizontal;
   lookPitch = clamp(lookPitch + vertical, -1.18, 1.18);
 }
+let rideExit, loadingExit;
+function updateExit(inside) {
+  if (rideExit) return rideExit.refresh();
+  if (!inside || loadingExit) return;
+  loadingExit = import("./ride-exit.js").then(({installExit}) => {
+    rideExit = installExit(
+      () => {
+        const current = driverRide && vehicles.find(a => a.id === selected);
+        const v = (seatRide || current?.mode === "train") && current;
+        return {v, vehicles, time:feedTime, rows:nearbyStops};
+      },
+      dimensions, route,
+      (a,b) => roofFloor(a,b,roofAt) <= freeCameraGround(a,b) + 1.7,
+      stopLift,
+      point => {
+        steer(true,true);
+        x = point.x;
+        z = point.z;
+        yaw = point.yaw;
+        wake();
+      },
+    );
+    rideExit.refresh();
+  }).catch(error => { loadingExit = null; console.warn("Stop exit unavailable", error); });
+}
 function setChase(enabled, side = false, cab = false, seated = false, operator = false) {
   centreRide();
   $("#north").title = enabled ? "Centre ride view" : "Face north";
@@ -604,6 +630,7 @@ function setChase(enabled, side = false, cab = false, seated = false, operator =
     : "Take a passenger seat";
   $("#line").dataset.id = "";
   driverRide = enabled && cab;
+  updateExit(inside);
   alongside = enabled && side;
   const atSide = alongside && !driverRide;
   if(mode==="train"&&!seatRide)$("#seat").title="Ride in the passenger compartment";
@@ -1414,7 +1441,8 @@ window.onkeydown = (e) => {
   if (e.key === "Escape") steer(false);
   if (!trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
-    if (walking && e.code === "KeyE" && !e.repeat && walkHud?.boardNearest()) {
+    if (e.code === "KeyE" && !e.repeat && $("#finder").hidden && $("#source").hidden &&
+        (walking ? walkHud?.boardNearest() : chasing && rideExit?.exit())) {
       e.preventDefault();
       return;
     }
@@ -1776,6 +1804,7 @@ function frame(now) {
       $("#line").dataset.id !== v.id
     ) {
       vehicleTick = tick;
+      if (driverRide) rideExit?.refresh(tick);
       $("#line").dataset.id = v.id;
       $("#line").textContent = names[v.mode] + "  " + v.line;
       $("#line").style.color = colors[v.mode];

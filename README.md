@@ -92,6 +92,8 @@ Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sidewa
 
 In Walk mode, approach a stopped bus, tram, train or ferry and press **E** to board the closest one, or choose a service by tapping its destination. On touch screens open **? → Walk at street level** and drag the left stick to move. The prompt estimates boarding from recent vehicle positions, speed and nearby stops. It cannot confirm door state or passenger access. Metro uses **Follow** on the map.
 
+From a seat, press **E** or tap **Get off** when the named stop appears. You return to Walk facing the service. This requires a recent stationary report and a clear landing beside a registered road stop, on a Helsinki Central platform or on a mapped ferry pier at Kauppatori or Suomenlinna. A GTFS point alone may be in the road or water, so some stops have no exit prompt.
+
 Click the Walk dashboard to fold it down to the portrait. Type **IDDQD** for infinite sisu or **IDKFA** for a fictional 365-day pass. Repeat a code to undo it. These are cosmetic and the pass is never valid for travel.
 
 On a Mac trackpad, use two fingers to pan and pinch to zoom around the pointer. Twist two fingers in opposite directions to rotate when the browser supplies rotation events. Hold Option and scroll horizontally to rotate or vertically to tilt. Panning releases follow mode. Pinching while following keeps the vehicle centered.

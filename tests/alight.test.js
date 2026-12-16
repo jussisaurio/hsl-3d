@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { landing } from "../alight.js";
+import { onIsland } from "../island-profile.js";
+import { dimensions } from "../vehicle-model.js";
+import outlines from "../central-platforms.json" with { type: "json" };
+const data = (name) => JSON.parse(readFileSync("public/" + name + ".json"));
+const rows = data("stops"),
+  islands = data("islands"),
+  decks = data("harbor").decks;
+const onPlatform = (x, z) => islands.some((p) => onIsland(p, x, z));
+const bus = {
+  id: "6-1082",
+  mode: "bus",
+  line: "67",
+  x: 244.28,
+  z: 382.33,
+  angle: 176,
+  speed: 0,
+  time: 80,
+};
+const route = () => ({
+  stops: [
+    [931, 785, "Kauppatori"],
+    [2486, 2785, "Suomenlinna"],
+  ],
+});
+function leave(variant, clear = () => true, others = []) {
+  const v = { ...bus, ...variant };
+  return landing(
+    v,
+    80,
+    [v, ...others],
+    rows,
+    route,
+    dimensions,
+    clear,
+    onPlatform,
+  );
+}
+const foot = leave({});
+assert.equal(foot.stop, "Rautatientori");
+assert(Math.hypot(foot.x - 237.95, foot.z - 357.31) < 7);
+assert.equal(
+  leave({}, () => false),
+  undefined,
+);
+assert.equal(
+  leave({}, () => true, [{ ...bus, mode: "train", x: 238, z: 357 }]),
+  undefined,
+);
+for (const invalid of [
+  { speed: 0.36 },
+  { speed: null },
+  { time: 67 },
+  { time: 81 },
+  { line: "bogus" },
+  { mode: "metro" },
+])
+  assert.equal(leave(invalid), undefined);
+const tram = { mode: "tram", line: "2", x: -70, z: 432, angle: 143 };
+const island = leave(tram);
+assert.equal(island.stop, "Lasipalatsi");
+assert(onPlatform(island.x, island.z));
+assert.equal(leave({ ...tram, line: "12" }), undefined);
+const rail = leave({ mode: "train", x: 156.55, z: 250, angle: 184 });
+assert.equal(rail.stop, "Helsinki Central");
+assert(Object.values(outlines).some((p) => onIsland(p, rail.x, rail.z)));
+for (const [x, z, id] of [
+  [927, 821, 443717286],
+  [2480, 2778, 117426287],
+]) {
+  const pier = leave({ mode: "ferry", x, z, angle: 351 });
+  assert(pier && onIsland(decks.find((d) => d[0] === id)[3], pier.x, pier.z));
+}
+assert.equal(leave({ mode: "ferry", x: 1100, z: 1000 }), undefined);
+console.log(
+  "Platform, stop register, dock, stale fix and obstruction checks passed",
+);
