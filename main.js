@@ -223,6 +223,8 @@ const districtLight = query.get("district");
 const districtTour = districtLight === "night" || districtLight === "day";
 const streetLight = harborTour ? harborLight : districtTour ? districtLight : query.get("esplanadi");
 const districtViews = [
+  ["kasarmitori","Kaartinkaupunki · Kasarmitori",527.26,1039,13,1.63,.133,3.35],
+  ["shopfronts","Eteläranta · Shopfronts",734.2,838,15,1.29,.135,3.4],
   ["north-wing","Rautatientori · North wing",190.71,287.6,20,1.54,.128,9.3],
   ["wood","Kumpula · Limingantie",885,-3403,41,2.1,.35,5],
   ["west-roofs","Lauttasaari · West roofs",-4344,1802,145,-.63,.47,10],

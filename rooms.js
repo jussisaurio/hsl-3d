@@ -89,11 +89,18 @@ const vertexShader = `
    if(distance(cameraPosition,center)>106.||dot(n,cameraPosition-center)<.3){
      gl_Position=vec4(2.,2.,2.,1.);return;
    }
-   vec4 p=instanceMatrix*vec4(position,1.);
+   // An offset in the variation channel flags reviewed retail bays.
+   vec3 profile=position;
+   if(instanceColor.y>1.){
+     if(abs(profile.x)==.458)profile.x=sign(profile.x)*(.5-.033/length(instanceMatrix[0].xz));
+     if(abs(profile.y)==.469)profile.y=sign(profile.y)*(.5-.048/instanceMatrix[1].y);
+     if(part==1.)profile.z+=.048;
+   }
+   vec4 p=instanceMatrix*vec4(profile,1.);
    if(part==1.&&position.y<-.49)p.xyz+=n*.084;
    eye=cameraPosition-p.xyz;
    surface=part;
-   uvLocal=position.xy;
+   uvLocal=profile.xy;
    extent=vec2(length(instanceMatrix[0].xz),instanceMatrix[1].y);
    variation=instanceColor;
    beam=exposureAt(center+n*.16,n,1.)*max(0.,dot(n,sunVector));
@@ -121,6 +128,11 @@ const fragmentShader = `
    vec3 ray=vec3(-dot(tangent,v),-v.y,max(.03,dot(v,n)));
    vec3 plaster=mix(vec3(.27,.235,.19),vec3(.69,.655,.566),variation.y);
    vec3 paint=plaster*(daylight?vec3(.73,.77,.83)+beam*vec3(.45,.39,.29):vec3(.30,.34,.47));
+   bool shop=variation.y>1.;
+   bool signPane=variation.y>2.&&variation.y<3.;
+   bool door=variation.y>3.&&variation.y<4.;
+   if(shop)paint=vec3(.21,.236,.253)*(daylight?.93+beam*.65:.62);
+   if(signPane)paint=daylight?vec3(.69,.66,.54):vec3(.33,.31,.215);
    vec3 col=paint;
    float opacity=.91;
    if(surface>3.5){
@@ -173,6 +185,37 @@ const fragmentShader = `
      float slat=.83+.16*cos(line*6.283)*(1.-smoothstep(.15,.55,fwidth(line)));
      vec3 fabric=daylight?vec3(.387,.399,.387):mix(vec3(.146,.159,.178),light*.74,lit);
      room=mix(room,fabric*slat,blind);
+     if(shop){
+       // A continuous display behind adjacent panes. Project onto two
+       // depths so the light rails move relative to the stock and mullions.
+       vec2 p=vec2(dot(tangent,cameraPosition-eye),local.y);
+       vec2 display=p+1.24*ray.xy/ray.z;
+       vec2 cell=display*vec2(4.,2.65);
+       vec2 fw=fwidth(cell);
+       float detail=1.-smoothstep(.24,.75,max(fw.x,fw.y));
+       float seed=fract(sin(dot(floor(cell),vec2(7.43,45.66)))*4136.);
+       float goods=step(.12,fract(cell.x))*step(fract(cell.y),.52+.39*seed);
+       float shelf=strip(fract(cell.y+.5)-.5,.052,max(.003,fw.y*.6));
+       vec3 item=mix(vec3(.57,.24,.14),vec3(.24,.46,.39),seed);
+       item=mix(item,vec3(.82,.71,.44),step(.74,seed));
+       vec3 rack=mix(vec3(.11,.12,.12),item,goods*.7);
+       rack=mix(rack,vec3(.49,.43,.33),shelf);
+       float bay=1.-smoothstep(.88,.96,abs(fract(display.x*.174)*2.-1.));
+       float stock=bay*(1.-smoothstep(.08,.14,display.y))*smoothstep(-1.22,-1.13,display.y);
+       vec2 lightPos=p+3.1*ray.xy/ray.z;
+       float rail=strip(lightPos.y-.92,.043,max(.004,fwidth(lightPos.y)*.5));
+       float spot=1.-smoothstep(.38,.43,abs(fract(lightPos.x*.28)-.5));
+       room=mix(vec3(.082,.098,.107),mix(vec3(.26,.22,.18),rack,detail),stock);
+       room*=daylight?.56:1.28;
+       float table=strip(display.y+.34,.047,max(.004,fwidth(display.y)*.5));
+       float post=strip(fract(display.x*.55)-.5,.025,max(.002,fwidth(display.x)*.33));
+       float counter=max(table,post*step(display.y,-.34));
+       if(variation.y>3.){
+         room=vec3(.124,.15,.156)+vec3(.11,.076,.044)*smoothstep(.85,1.,abs(sin(lightPos.x*.82)));
+         if(!door)room+=vec3(.39,.27,.15)*counter;
+       }
+       room+=mix(vec3(1.,.73,.42),vec3(.89,.94,1.),variation.x)*spot*rail*(daylight?.48:.98);
+     }
      vec3 reflected=reflect(-v,n);
      vec3 pos=cameraPosition-eye;
      vec3 opposite=pos+reflected*(32./max(.3,ray.z));
@@ -192,9 +235,20 @@ const fragmentShader = `
      float gasket=strip(local.y-extent.y*.20,.037,aa);
      if(extent.x>1.)gasket=max(gasket,strip(local.x,.038,aa));
      if(extent.x>1.82)gasket=max(gasket,strip(abs(local.x)-extent.x*.24,.033,aa));
+     if(shop){
+       float top=local.y-extent.y*.31;
+       crossbar=strip(top,.019,aa);
+       gasket=strip(top,.029,aa);
+       col*=.75+.25*smoothstep(.03,.11,min((.5-abs(uvLocal.x))*extent.x,(.5-abs(uvLocal.y))*extent.y));
+     }
      col=mix(col*.54,col,1.-gasket);
      col=mix(col,paint*.89,crossbar);
-     opacity=daylight?.79:mix(.74,.94,lit);
+     if(door){
+       float mark=strip(local.y+.03,.038,max(.003,.61*fwidth(local.y)));
+       col=mix(col,vec3(.85,.89,.87),.63*mark);
+     }
+     if(signPane)col=reflection*(daylight?.74:.2)+vec3(.17,.18,.16);
+     opacity=signPane?.19:shop?(daylight?.72:.90):(daylight?.79:mix(.74,.94,lit));
    }
    gl_FragColor=vec4(airlight(eye,col),opacity*fade);
  }`;
@@ -249,6 +303,11 @@ function fillWindows(panes, data, eye) {
     matrix.set(nz * w, 0, nx, x, 0, h, 0, y, -nx * w, 0, nz, z, 0, 0, 0, 1);
     panes.setMatrixAt(count, matrix);
     c.fromArray(roomVariation(x, y, z));
+    if (data[i] < 0) {
+      // Low bits of the complemented group encode display, sign, door or lobby.
+      c.g += 1 + (~data[i] & 3);
+      c.r = Math.abs(Math.sin(Math.round((nx*x+nz*z)*2)*7.31));
+    }
     panes.setColorAt(count++, c);
   }
   panes.count = count;
@@ -267,6 +326,11 @@ export function disposeWindows(mesh) {
   const job = mesh.userData.windowJob;
   if (!job) return;
   job.controller.abort();
+  if (job.front) {
+    job.front.removeFromParent();
+    job.front.geometry.dispose();
+    job.front.material.dispose();
+  }
   if (job.panes) {
     setGlass(job.panes, null);
     job.panes.removeFromParent();
@@ -313,6 +377,12 @@ export function updateWindows(mesh, distance, eye) {
       if(mesh.name==="17-74616-37937")job.data=excludeOfficeWindows(job.data,1);
       job.panes = windows(job.data, uniforms, eye);
       mesh.add(job.panes);
+      if (mesh.name === "17-74619-37942") {
+        const { marketFront } = await import("./market-front.js");
+        if (signal.aborted) return;
+        job.front = marketFront();
+        mesh.add(job.front);
+      }
     })
     .catch((e) => {
       if (!signal.aborted) console.warn("Window details unavailable", e);

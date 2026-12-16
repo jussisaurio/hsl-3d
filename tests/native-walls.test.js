@@ -24,6 +24,8 @@ assert.deepEqual(
   Object.keys(blocks).sort(),
   JSON.parse(read("block-pages.json")),
 );
+const storefronts = JSON.parse(read("storefronts.json"));
+const types = ["display", "sign", "door", "lobby"];
 let openings = 0,
   count = 0,
   total = 0,
@@ -91,12 +93,26 @@ for (const [name, groups] of Object.entries({ ...manifest, ...blocks })) {
       data.byteOffset,
       data.length / 4,
     );
+    const expected = Object.values(storefronts[name] ?? {}).flat();
+    let retail = 0;
     for (let i = 0; i < values.length; i += 8) {
       const [group, x, y, z, nx, nz, w, h] = values.subarray(i, i + 8);
       assert(Math.abs(Math.hypot(nx, nz) - 1) < 0.001);
       assert(w > 0 && h > 0);
+      if (group < 0) {
+        assert(Number.isInteger(group));
+        const matched = expected.findIndex(
+          ([, , width, height, type = "display"]) =>
+            types[~group & 3] === type &&
+            Math.abs(width / 16 - w) < 1e-5 &&
+            Math.abs(height / 16 - h) < 1e-5,
+        );
+        assert(matched >= 0, name);
+        expected.splice(matched, 1);
+        retail++;
+      }
       assert(
-        groups[group].spans.some((span) =>
+        groups[group < 0 ? ~group >> 2 : group].spans.some((span) =>
           [x, y, z].every(
             (v, k) => v >= span[k + 6] - 0.05 && v <= span[k + 9] + 0.05,
           ),
@@ -105,6 +121,8 @@ for (const [name, groups] of Object.entries({ ...manifest, ...blocks })) {
       );
       openings++;
     }
+    assert.equal(expected.length, 0, name);
+    if (retail) assert(storefronts[name]);
   }
   const loaded = groups.map((group) => ({
     group,

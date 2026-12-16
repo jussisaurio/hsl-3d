@@ -64,6 +64,8 @@ Look into [the station hall windows](http://localhost:5173/?station=day&view=gla
 
 One mirrored camera tracks the largest visible group of nearby panes. Its off-axis projection covers the portion of the wall that intersects the camera frustum. The near plane excludes geometry behind the glass. The capture includes the simulated sky, street, traffic, people and buildings loaded around the viewer. Small or distant panes use simpler shading. Compact devices use a 320 × 192 capture at up to about 30 Hz during movement. The main view renders independently. The pass is disabled at low adaptive quality settings. Run `npm run test:glass` to verify projection, clipping, seated poses, shelter clearance and camera movement in Chrome.
 
+Try [Kasarmitori](http://localhost:5173/?district=day&view=kasarmitori) or [Eteläranta](http://localhost:5173/?district=night&view=shopfronts) at street level. The display windows use the city wall photos for alignment. The interiors, lighting, market sign and projecting entrance canopies are artistic reconstructions. They do not indicate current tenants or opening hours.
+
 Explore the district façades at [Leppäsuo](http://localhost:5173/?district=day&view=leppasuo), [Taivallahti](http://localhost:5173/?district=night&view=taivallahti), [Jätkäsaari](http://localhost:5173/?district=day&view=jatkasaari) and [Ruusulankatu](http://localhost:5173/?district=day&view=ruusulankatu). The city photographs determine where the window detector puts frames. Interior light, curtains and occupancy are simulated. See [the reconstruction notes](CITY-DETAIL.md) for coverage.
 
 ### Buildings without photographs

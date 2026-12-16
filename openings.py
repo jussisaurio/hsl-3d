@@ -8,6 +8,9 @@ import sys
 
 root = Path("public/city")
 pixels = 16
+# Reviewed display windows in the same 16 px/m wall coordinates as windows().
+# Negative ids store group and type in the same 32-byte opening record.
+storefronts = json.loads(Path("storefronts.json").read_text())
 
 
 def project(v, span, image):
@@ -150,6 +153,11 @@ def process(name, groups, debug):
             if wall is None:
                 continue
             rgb, mask, n, world = wall
+            for x, y, w, h, *kind in storefronts.get(name, {}).get(str(span[0]), []):
+                assert 0 <= x < x+w <= mask.shape[1]+.01 and 0 <= y < y+h <= mask.shape[0]
+                style = ["display", "sign", "door", "lobby"].index(kind[0] if kind else "display")
+                group = ~(4 * number + style)
+                results.append([group, *world(x+w/2, y+h/2), *n, w/pixels, h/pixels])
             for x, y, w, h in windows(name, span[0], rgb, mask):
                 if y + h > rgb.shape[0] - pixels * 4:
                     continue

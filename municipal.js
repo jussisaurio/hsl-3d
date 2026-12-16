@@ -143,6 +143,8 @@ void main(){
  // when the camera is close enough to magnify the photograph.
  vec2 texels=vec2(textureSize(photo,0));
  vec2 du=dFdx(st)*texels,dv=dFdy(st)*texels;
+ vec2 wallDx=dFdx(plane),wallDy=dFdy(plane);
+ vec2 slopeLum=vec2(dFdx(luma),dFdy(luma));
  float texelArea=abs(du.x*dv.y-du.y*dv.x);
  float surfaceArea=max(.0000001,length(cross(dFdx(world),dFdy(world))));
  float metre=.5*log2(max(1.,texelArea/surfaceArea));
@@ -160,6 +162,19 @@ void main(){
    float tinted=smoothstep(-.056,.045,albedo.b-albedo.r);
    paneMask=edges*cavity*(.49+.51*tinted)*(1.-smoothstep(.37,.59,luma));
    opening=mix(opening,paneMask,nearWall);
+   // Biased mip reads collapse to the same sample on magnified walls.
+   // Preserve the photographed hues and limit contrast at silhouette edges.
+   float magnified=1.-smoothstep(.33,1.15,max(dot(du,du),dot(dv,dv)));
+   float band=luma-centre;
+   float relief=band/(1.+8.*abs(band));
+   // Small bevels on the brighter edges of recesses. Convert the image
+   // gradient to metres so the relief doesn't turn with the camera.
+   float det=wallDx.x*wallDy.y-wallDx.y*wallDy.x;
+   vec2 slope=(slopeLum.x*vec2(wallDy.y,-wallDy.x)
+             +slopeLum.y*vec2(-wallDx.y,wallDx.x))*sign(det)/max(1.e-8,abs(det));
+   vec2 light=vec2(dot(sunVector.xz,vec2(-n.z,n.x)),sunVector.y);
+   float bevel=-dot(slope,light)*inversesqrt(9.+dot(slope,slope));
+   albedo+=nearWall*magnified*(relief*.84+bevel*(.036+.073*sun)*cavity);
    float lift=1.-smoothstep(.095,.33,baseLum);
    albedo+=nearWall*lift*(1.-.72*paneMask)*vec3(.101,.078,.054);
  }
@@ -170,7 +185,7 @@ void main(){
  }
  // Plaster aggregate and vertical rain traces. Use the same metric scale
  // across atlas seams and mip-filter both directions on oblique walls.
- vec2 sx=dFdx(plane),sy=dFdy(plane);
+ vec2 sx=wallDx,sy=wallDy;
  if(nearWall>0.){
    vec2 streak=vec2(.068,.0027);
    float runoff=textureGrad(grain,plane*streak,sx*streak,sy*streak).r-.5;
