@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { ShaderChunk } from "three";
+import { rendererShaders } from "../renderer-shaders.js";
 import assert from "node:assert/strict";
 import { parseAst } from "rollup/parseAst";
 import { resolve } from "node:path";
@@ -13,7 +17,9 @@ const sample =
   "const src = `uniform float x;\n // remove\n#ifdef FOG\n${fog}\n// remove\n#endif\n// ${keep}\nvoid main(){} // inline\n`;";
 assert.equal(build(sample), sample.replaceAll(/ *\/\/ remove/g, ""));
 assert.equal(
-  build("const src = `uniform float a;\n    void main(){\n  gl_FragColor=vec4(a);\n}`;"),
+  build(
+    "const src = `uniform float a;\n    void main(){\n  gl_FragColor=vec4(a);\n}`;",
+  ),
   "const src = `uniform float a;\nvoid main(){\ngl_FragColor=vec4(a);\n}`;",
 );
 assert.equal(build(sample, "node_modules/other.js"), sample);
@@ -25,3 +31,72 @@ for (const src of [
   sample.replace("x;", "x;\\"),
 ])
   assert.equal(build(src), src);
+
+// Build against the installed Three.js, including renderer-injected chunks.
+// A material referenced from a lazy module must keep its complete shaders.
+const renderer = fileURLToPath(import.meta.resolve("three"));
+const source = readFileSync(renderer, "utf8");
+const shaderTable = (modules) => {
+  const plugin = rendererShaders();
+  const context = { parse: parseAst };
+  for (const [i, code] of modules.entries())
+    plugin.moduleParsed.call(context, { id: "app-" + i + ".js", code });
+  const result = plugin.renderChunk.call(context, source, {
+    modules: { [renderer]: {} },
+  });
+  const vars = new Map();
+  for (const node of parseAst(result.code).body)
+    if (node.type === "VariableDeclaration")
+      for (const entry of node.declarations)
+        vars.set(entry.id.name, entry.init);
+  const chunks = Object.fromEntries(
+    vars
+      .get("ShaderChunk")
+      .properties.map((p) => [p.key.name, vars.get(p.value.name).value]),
+  );
+  for (const [key, body] of Object.entries(chunks)) {
+    if (body.startsWith("#error")) continue;
+    assert.equal(body, ShaderChunk[key]);
+    for (const [, name] of body.matchAll(/#include\s*<([\w]+)>/g))
+      assert.equal(chunks[name], ShaderChunk[name], key + " includes " + name);
+  }
+  return chunks;
+};
+const simple = shaderTable([
+  "/** new THREE.MeshStandardMaterial() */ new THREE.MeshBasicMaterial()",
+]);
+for (const name of [
+  "meshbasic_frag",
+  "meshbasic_vert",
+  "colorspace_pars_fragment",
+  "tonemapping_pars_fragment",
+  "depth_vert",
+  "cube_frag",
+])
+  assert.equal(simple[name], ShaderChunk[name]);
+assert.match(simple.meshphysical_frag, /^#error/);
+assert.match(simple.lights_physical_pars_fragment, /^#error/);
+const standard = shaderTable([
+  "import('./late.js')",
+  "import {MeshStandardMaterial as P} from 'three'; new P()",
+]);
+assert.equal(standard.meshphysical_frag, ShaderChunk.meshphysical_frag);
+assert.equal(
+  standard.lights_physical_pars_fragment,
+  ShaderChunk.lights_physical_pars_fragment,
+);
+const custom = shaderTable([
+  "const body = '#include <lights_phong_pars_fragment>'",
+  "const shader = ShaderLib['toon']",
+]);
+assert.equal(
+  custom.lights_phong_pars_fragment,
+  ShaderChunk.lights_phong_pars_fragment,
+);
+assert.equal(custom.meshtoon_vert, ShaderChunk.meshtoon_vert);
+assert.match(custom.meshphysical_frag, /^#error/);
+
+const complete = shaderTable([
+  "import {MeshLambertMaterial, MeshMatcapMaterial, MeshNormalMaterial, MeshPhongMaterial, MeshPhysicalMaterial, MeshToonMaterial, ShadowMaterial} from 'three';",
+]);
+assert.deepEqual(complete, ShaderChunk);

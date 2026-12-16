@@ -1,8 +1,9 @@
+import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
 import { cityPack } from "./city-pack.js";
 import { defineConfig } from "vite";
 export default defineConfig({
-  plugins: [shaderBuild(), cityPack()],
+  plugins: [shaderBuild(), rendererShaders(), cityPack()],
   optimizeDeps: {
     include: [
       "maplibre-gl",

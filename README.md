@@ -44,6 +44,8 @@ Source lives on `main`. GitHub Pages serves the root of `gh-pages`. Run `npm run
 
 The Pages build deduplicates files, minifies JSON and gzip-packs suitable binary data. Data filenames use the first 96 bits of SHA-256 over the served bytes. A shared lookup table resolves URLs in the main thread and workers. Vite fingerprints scripts, workers and styles. An HTTPS service worker caches these resources as they are requested and removes obsolete entries on activation. HTML and live updates bypass this cache. Browsers can evict locally stored assets. A cold visit downloads only the assets requested by the scene.
 
+The Vite and Pages builds specialize Three.js for the materials referenced by the app. `renderer-shaders.js` follows shader includes, including references in lazy modules, and leaves development builds untouched. Reference built-in materials and shader names directly in source so the build can retain them. Computed names assembled at runtime can evade this check. Run `node tests/shader-build.test.js` when changing materials or updating Three.js.
+
 ## Kirjatalo
 
 Visit [the Academic Bookstore](http://localhost:5173/?esplanadi=day&view=kirjatalo), [look through the display](http://localhost:5173/?esplanadi=day&view=books) or [see the covered entrance at night](http://localhost:5173/?esplanadi=night&view=arcade). The reconstructed frontage follows the photographed building. The books, shop fittings and lighting are illustrative. See [the reconstruction notes](CITY-DETAIL.md).
