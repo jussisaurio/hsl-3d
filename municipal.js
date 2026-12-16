@@ -1,3 +1,4 @@
+import {facadeGLSL} from "./facade-shader.js";
 import { prepareAtlas } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { groundGLSL, stagePhoto } from "./ortho.js";
@@ -41,6 +42,7 @@ void main(){
 const fragmentShader = `
 uniform float roofLimit;
 uniform sampler2D photo,horizon,facades,copperRoof,grain;
+${facadeGLSL}
 ${groundGLSL}
 uniform vec2 origin;
 uniform bool daylight;
@@ -87,27 +89,27 @@ void main(){
  bool fitted=st.x<-.5;
  bool placeholder=fitted||max(footprint.x,footprint.y)<.0000005;
  vec2 plane=vec2(dot(world.xz,normalize(vec2(-n.z,n.x)+.00001)),world.y);
- vec2 tile=plane/vec2(23.,20.);
+ vec2 tile=plane/vec2(13.68,3.25);
+ float code=floor(-st.x-1.5);
+ float style=mod(code,64.);
+ float finish=st.x< -2.?mod(style,9.)+(floor(style/9.)+.5)/7.:
+   mod(floor(abs(st.x)*2048.+.5),4.)+.5;
  if(fitted){
    // Share the street axis across shallow bay projections. Tiny normal
    // changes otherwise shift the pattern by metres far from the origin.
    float angle=floor(atan(-n.x,n.z)/.39269908+.5)*.39269908;
-   tile.x=dot(world.xz,vec2(cos(angle),sin(angle)))/23.;
-   tile.y=clamp(st.y,.001,.999);
+   tile.x=dot(world.xz,vec2(cos(angle),sin(angle)))/13.68;
+   tile.y=clamp(st.y,.001,.999)*(st.x< -2.?floor(code/64.):4.);
  }
- vec2 dx=dFdx(tile),dy=dFdy(tile);
+ vec2 dx=dFdx(tile)*vec2(1.,.25),dy=dFdy(tile)*vec2(1.,.25);
  vec2 gx=dFdx(world.xz),gy=dFdy(world.xz);
  float lamp=0.;
  if(placeholder){
-   float seed=mod(floor((fitted?-1.-st.x:st.x)*2048.+.5),4.);
-   vec2 offset=vec2(mod(seed,2.),1.-floor(seed*.5));
-   // The two ends of the wall/roof blend need only one atlas. Explicit
-   // gradients above keep the same filtering at a sloping roof boundary.
+   float seed=mod(floor(finish),4.);
    vec4 face=vec4(0.);
-   if(vertical>0.)face=textureGrad(facades,(offset+.015+.97*fract(tile))*.5,dx*.485,dy*.485);
+   if(vertical>0.)face=elevation(tile,finish,dx,dy);
    lamp=face.a*vertical;
-   float warm=smoothstep(.22,.49,face.r-face.b)*smoothstep(.32,.54,face.g);
-   vec3 facade=daylight?mix(face.rgb*1.12+.085,vec3(.25,.36,.44),max(face.a,warm*.92)):face.rgb;
+   vec3 facade=face.rgb;
    vec3 roofing=mix(vec3(.37,.39,.395),vec3(.32,.425,.416),seed*.25);
    vec2 uv=(world.xz-origin)/1216.;
    vec4 ortho=vec4(0.);
@@ -222,6 +224,7 @@ void main(){
    float glass=vertical*smoothstep(.0,.11,albedo.b-albedo.r)*(1.-smoothstep(.47,.67,luma));
    float fresnel=pow(1.-clamp(dot(view,n),0.,1.),4.);
    c+=glass*vec3(.10,.17,.23)*(.5+fresnel);
+   if(placeholder) paneMask=lamp;
    if(nearWall*paneMask>.001){
      // Glass sees more sky above the opposite roofline as the observer
      // moves down the street. Preserve the photographed transoms.

@@ -224,6 +224,7 @@ const districtTour = districtLight === "night" || districtLight === "day";
 const streetLight = harborTour ? harborLight : districtTour ? districtLight : query.get("esplanadi");
 const districtViews = [
   ["north-wing","Rautatientori · North wing",190.71,287.6,20,1.54,.128,9.3],
+  ["wood","Kumpula · Limingantie",885,-3403,41,2.1,.35,5],
   ["ruusulankatu","Töölö · Ruusulankatu",-795.02,-835.05,15,2.64,.134,9.37],
   ["taivallahti","Töölö · Taivallahti",-1128.59,-139.66,25,-1.15,.095,11.27],
   ["leppasuo","Leppäsuo · Street",-808.99,604.19,20,.61,.11,10.36],

@@ -4,6 +4,7 @@ import { surveyBounds } from "./survey-view.js";
 import { unpackSurvey } from "./survey-codec.js";
 import { openWestHall } from "./west-hall.js";
 import { clearCanopy } from "./kiosk-footprint.js";
+import styles from "./survey-styles.json" with { type: "json" };
 import { fitWalls } from "./wall-height.js";
 export function prepareMesh(v, packed = false) {
   const normals = faceNormals(v, packed);
@@ -26,8 +27,8 @@ export function prepareMesh(v, packed = false) {
   return { normals, min, max, center, radius: Math.sqrt(r2) };
 }
 
-export function repairSheet(vertices, key, record) {
-  fitWalls(vertices, record);
+export function repairSheet(vertices, key, record, path) {
+  fitWalls(vertices, record, styles[path]);
   if (key === "9327-4742") {
     clearCanopy(vertices);
     openWestHall(vertices);
@@ -35,11 +36,11 @@ export function repairSheet(vertices, key, record) {
   return prepareMesh(vertices, true);
 }
 
-export function readSheet(buffer, key) {
+export function readSheet(buffer, key, path) {
   const vertices = new Float32Array(unpackSurvey(buffer));
   if (!vertices.length || vertices.length % 15 !== 0)
     throw Error("Invalid municipal mesh");
-  const { normals, ...bounds } = repairSheet(vertices, key);
+  const { normals, ...bounds } = repairSheet(vertices, key, undefined, path);
   const boxes = surveyBounds(vertices);
   return { boxes, ...bounds, ...indexSurvey(vertices, normals) };
 }

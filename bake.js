@@ -7,6 +7,7 @@ function rand() {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 }
+const finishes = JSON.parse(fs.readFileSync("building-styles.json"));
 const trees = {},
   lights = {};
 for (let file of fs.readdirSync("public/tiles")) {
@@ -172,6 +173,6 @@ for (let file of fs.readdirSync("public/tiles")) {
 for (const key of Object.keys(trees)) {
   fs.writeFileSync(
     "public/props/" + key + ".json",
-    JSON.stringify({ grove: trees[key], lamps: lights[key] }),
+    JSON.stringify({ grove: trees[key], lamps: lights[key], finishes: finishes[key] }),
   );
 }

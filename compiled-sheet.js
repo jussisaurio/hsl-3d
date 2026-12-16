@@ -1,3 +1,4 @@
+import { packedFinish } from "./wall-style.js";
 import { faceNormals } from "./survey-normals.js";
 import { indexSurvey } from "./survey-index.js";
 import { surveyBounds } from "./survey-view.js";
@@ -55,7 +56,8 @@ export function readSheet(buffer) {
   for (let i = 0; i < spans.length; i += 3) {
     const from = spans[i],
       end = spans[i + 1],
-      group = spans[i + 2] * 2;
+      group = (spans[i + 2] & 1023) * 2,
+      finish = spans[i + 2] >>> 10;
     const low = heights[group],
       height = heights[group + 1] - low;
     if (
@@ -66,8 +68,9 @@ export function readSheet(buffer) {
       !Number.isFinite(height)
     )
       throw Error("Invalid municipal wall span");
+    const style = finish ? packedFinish(finish - 1, height) : undefined;
     for (let j = from * 15; j < end * 15; j += 5) {
-      vertices[j + 3] = -1 - vertices[j + 3];
+      vertices[j + 3] = -1 - (style ?? vertices[j + 3]);
       vertices[j + 4] = (vertices[j + 1] - low) / height;
     }
     last = end;

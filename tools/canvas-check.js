@@ -273,7 +273,7 @@ try {
       return pixels.length;
     });
     await page.context().setOffline(false);
-    assert.equal(length, 1254 * 1254 * 4);
+    assert.equal(length, 1536 * 1536 * 4);
     assert.equal(requests, 1);
     assert.deepEqual(errors, []);
     console.log("Verified offline restored atlas bytes", length);

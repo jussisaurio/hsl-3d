@@ -6,7 +6,7 @@ import { openWestHall } from "./west-hall.js";
 
 // Store a run of triangles and two shared heights, not a unique pair of
 // texture coordinates per vertex. This preserves the atlas dictionary.
-export function compileSheet(raw, key) {
+export function compileSheet(raw, key, path) {
   if (!raw.length || raw.length % 60 || raw.length / 60 > 65535)
     throw Error("Invalid sheet triangle count");
   const source = new Float32Array(
@@ -30,9 +30,13 @@ export function compileSheet(raw, key) {
         group.id = heights.length / 2;
         heights.push(group.min, group.max);
       }
-      runs.push(triangle, triangle + 1, group.id);
+      // Ten bits address up to 1024 groups per sheet. Put the finish in
+      // the unused six bits instead of perturbing the survey UV predictor.
+      if (group.id >= 1024) throw Error("Too many wall groups");
+      runs.push(triangle, triangle + 1, group.id | ((group.finish & 63) << 10));
       previous = group;
     },
+    path,
   );
   // Bake station openings. Reject future edits that would also change
   // a fitted wall, since those require the opposite operation order.

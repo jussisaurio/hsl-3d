@@ -67,7 +67,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     ext = ".pack";
   }
   if (survey) {
-    bytes = gzipSync(compileSheet(bytes, survey[1]), {level:9});
+    bytes = gzipSync(compileSheet(bytes, survey[1], path.slice(6,-4)), {level:9});
     ext = ".pack";
   }
   if ([".bin",".mask",".pbf"].includes(ext) && !path.startsWith("/vector/") &&

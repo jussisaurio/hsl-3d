@@ -40,7 +40,7 @@ export async function municipal(key, compact, progress) {
       const [sheet, blob] = await Promise.all([
         get(path + ".bin")
           .then(unpackBlock)
-          .then((b) => readSheet(b, key)),
+          .then((b) => readSheet(b, key, path)),
         get((small ? "compact/" : "base/") + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
       ]);
       progress?.();

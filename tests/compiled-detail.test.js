@@ -70,6 +70,18 @@ for (const file of readdirSync("public/city/detail").sort()) {
   output = null;
   await self.onmessage({ data: { page: { ...page, flat: true } } });
   assert.deepEqual(output, { ...expected, ...flatDetail(expected, true) }, key);
+  // Compare the historic digest after restoring only the placeholder
+  // U values that now carry a packed finish. Verify these were untextured.
+  for (let j = 3; j < vertices.length; j += 5) {
+    if (vertices[j] >= -2) continue;
+    const t = Math.floor(j/15)*15, u = raw.readFloatLE((t+3)*4);
+    for(const d of [5,10]) {
+      assert.equal(raw.readFloatLE((t+3+d)*4),u);
+      assert.equal(raw.readFloatLE((t+4+d)*4),raw.readFloatLE((t+4)*4));
+    }
+    assert(Number.isInteger(vertices[j]) && vertices[j] <= -66);
+    vertices[j] = -1-u;
+  }
   digest
     .update(key)
     .update(vertices)

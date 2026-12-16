@@ -1,5 +1,7 @@
+import { pitch, slopes, gable, flue } from "./pitched-roof.js";
 import { classifyRings } from "@mapbox/vector-tile";
 import { localHeight } from "./surface.js";
+import { alphabet } from "./building-style.js";
 import earcut from "earcut";
 const size = 1216;
 export const cells = size / 2;
@@ -83,7 +85,8 @@ export function openRoof(points, canopies) {
       Math.abs(v - d) < 0.63,
   );
 }
-export function extrude(l, key, grid, mask, canopies) {
+export function extrude(l, key, grid, mask, canopies, finishes) {
+  let polygon = 0;
   const xyz = [],
     uv = [],
     styles = [],
@@ -100,7 +103,11 @@ export function extrude(l, key, grid, mask, canopies) {
     xyz.push(p.x, h, p.y);
     uv.push(u, v);
     styles.push(variant, top);
-    normals.push(Math.round(nx * 127), ny * 127, Math.round(nz * 127));
+    normals.push(
+      Math.round(nx * 127),
+      Math.round(ny * 127),
+      Math.round(nz * 127),
+    );
   }
   for (let i = 0; i < l.length; i++) {
     const f = l.feature(i),
@@ -108,14 +115,14 @@ export function extrude(l, key, grid, mask, canopies) {
       height = r.render_height || 9,
       bottom = r.render_min_height || 0;
     if (r.hide_3d || height <= bottom) continue;
-    if (
+    // Consume every polygon's finish, even if a station replacement
+    // or the survey mask will suppress its geometry.
+    const stationPart =
       key === "9327-4742" &&
       ((String(f.id).startsWith("1542850") &&
         Math.abs((f.loadGeometry()[0][0].x * size) / f.extent - 731) < 43) ||
-        f.id === 3963733702)
-    )
-      continue;
-    variant = (((f.id || i) * 0.61803398875) % 1) * 3.999;
+        f.id === 3963733702);
+
     for (let rings of classifyRings(f.loadGeometry())) {
       let points = [],
         holes = [],
@@ -130,6 +137,17 @@ export function extrude(l, key, grid, mask, canopies) {
           flat.push(p.x, p.y);
         }
       }
+      const code = finishes ? alphabet.indexOf(finishes[polygon]) : -1;
+      polygon++;
+      if (stationPart) continue;
+      const seed =
+        Math.abs(
+          Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
+        ) % 1;
+      variant =
+        code < 0
+          ? (height < 8 ? 4 : Math.floor(seed * 4)) + seed
+          : (code % 9) + (Math.floor(code / 9) + seed) / 7;
       // The short station entrance overhangs are open copper canopies.
       if (
         mask &&
@@ -199,6 +217,13 @@ export function extrude(l, key, grid, mask, canopies) {
         }
         nx = nz = 0;
       }
+      const roof =
+        !bottom &&
+        !open &&
+        rings.length === 1 &&
+        code >= 0 &&
+        code % 9 === 4 &&
+        pitch(points, height);
       top = h;
       for (const ring of rings) {
         for (let j = 0; j < ring.length; j++) {
@@ -217,7 +242,8 @@ export function extrude(l, key, grid, mask, canopies) {
             d,
             forward,
             min,
-            h,
+            h: roof ? h - roof.rise : h,
+            roof,
             variant,
             open,
             foundation:
@@ -231,6 +257,19 @@ export function extrude(l, key, grid, mask, canopies) {
         const a = points[triangles[j]],
           b = points[triangles[j + 1]],
           c = points[triangles[j + 2]];
+        if (roof) {
+          const k = 1 / Math.hypot(1, roof.slope);
+          ny = k;
+          slopes(a, c, b, roof, (p, dy, side) => {
+            nx = side * roof.x * roof.slope * k;
+            nz = side * roof.z * roof.slope * k;
+            point(p, h + dy);
+          });
+          nx = nz = 0;
+          ny = 1;
+          raster(heights, a, b, c, h);
+          continue;
+        }
         ny = 1;
         point(a, h);
         point(c, h);
@@ -243,7 +282,30 @@ export function extrude(l, key, grid, mask, canopies) {
         }
         raster(heights, a, b, c, h);
       }
-      if (height > 9 && bottom === 0) {
+      if (roof && height >= 6) {
+        const stack = flue(points, roof);
+        if (stack) {
+          ny = 0;
+          for (let j = 0; j < 4; j++) {
+            const a = stack[j],
+              b = stack[(j + 1) % 4],
+              d = Math.hypot(a.x - b.x, a.y - b.y);
+            nx = (b.y - a.y) / d;
+            nz = (a.x - b.x) / d;
+            point(a, h - 0.36, 0, -0.3);
+            point(a, h + 0.89, 0, -0.3);
+            point(b, h + 0.89, 0, -0.3);
+            point(b, h + 0.89, 0, -0.3);
+            point(b, h - 0.36, 0, -0.3);
+            point(a, h - 0.36, 0, -0.3);
+          }
+          nx = nz = 0;
+          ny = 1;
+          for (const j of [0, 2, 1, 0, 3, 2])
+            point(stack[j], h + 0.89, 0, -0.3);
+        }
+      }
+      if (!roof && height > 9 && bottom === 0) {
         for (let j = 0; j < triangles.length; j += 3) {
           const a = points[triangles[j]],
             b = points[triangles[j + 1]],
@@ -258,6 +320,8 @@ export function extrude(l, key, grid, mask, canopies) {
     }
   }
 
+  if (finishes && finishes.length !== polygon)
+    throw Error("Mismatched building finishes " + key);
   // Split party walls at every height transition. Opposing spans are
   // internal, while duplicate exterior spans need only one owner.
   for (const walls of edges.values()) {
@@ -285,36 +349,37 @@ export function extrude(l, key, grid, mask, canopies) {
         point(a, lo);
         continue;
       }
-      const u =
-        d < 14 ? Math.max(1 / 6, Math.round(d / 3.3) / 6) : Math.round(d / 20);
+      if (wall.roof && hi === h) {
+        top = h + wall.roof.rise + 1.5;
+        gable(a, b, wall.roof, (p, dy) =>
+          point(p, h + dy, 0.028, 1.45 + dy * 0.2),
+        );
+        top = h;
+      }
+      // Fit whole bays to each edge. Tiny returns and reveals stay blank.
+      const u = d < 1.65 ? 0 : Math.max(1, Math.round(d / 3.42)) / 4;
       if (lo === min && wall.foundation < lo) {
         const y = wall.foundation;
-        point(a, y, 0, 0);
-        point(a, lo, 0, 0);
-        point(b, lo, u, 0);
-        point(b, lo, u, 0);
-        point(b, y, u, 0);
-        point(a, y, 0, 0);
+        point(a, y, 0, -0.2);
+        point(a, lo, 0, -0.2);
+        point(b, lo, u, -0.2);
+        point(b, lo, u, -0.2);
+        point(b, y, u, -0.2);
+        point(a, y, 0, -0.2);
       }
-      const floors = Math.max(1, Math.round((h - min) / 3.7)),
-        sections = Math.max(1, Math.round(floors / 4));
-      for (let k = 0; k < sections; k++) {
-        const y = min + (k * (h - min)) / sections,
-          dy = (h - min) / sections;
-        const base = Math.max(lo, y),
-          cap = Math.min(hi, y + dy);
-        if (base >= cap) continue;
-        const start = k === 0 ? 0 : 0.28,
-          end = sections === 1 && floors < 4 ? 0.27 + 0.238 * (floors - 1) : 1;
-        const v0 = start + ((end - start) * (base - y)) / dy,
-          v1 = start + ((end - start) * (cap - y)) / dy;
-        point(a, base, 0, v0);
-        point(a, cap, 0, v1);
-        point(b, cap, u, v1);
-        point(b, cap, u, v1);
-        point(b, base, u, v0);
-        point(a, base, 0, v0);
-      }
+      const floors = Math.max(
+        1,
+        Math.round((h - min) / (Math.floor(variant) === 6 ? 3.8 : 3.25)),
+      );
+      const v0 = ((lo - min) * floors) / (h - min),
+        v1 = ((hi - min) * floors) / (h - min);
+      const start = u && u <= 0.5 && Math.floor(variant) === 4 ? 0.5 : 0;
+      point(a, lo, start, v0);
+      point(a, hi, start, v1);
+      point(b, hi, start + u, v1);
+      point(b, hi, start + u, v1);
+      point(b, lo, start + u, v0);
+      point(a, lo, start, v0);
     }
   }
   // Project only from shadow-facing roof edges. The stored value is the

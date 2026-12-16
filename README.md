@@ -52,6 +52,14 @@ One mirrored camera tracks the largest visible group of nearby panes. Its off-ax
 
 Explore the district façades at [Leppäsuo](http://localhost:5173/?district=day&view=leppasuo), [Taivallahti](http://localhost:5173/?district=night&view=taivallahti), [Jätkäsaari](http://localhost:5173/?district=day&view=jatkasaari) and [Ruusulankatu](http://localhost:5173/?district=day&view=ruusulankatu). The city photographs determine where the window detector puts frames. Interior light, curtains and occupancy are simulated. See [the reconstruction notes](CITY-DETAIL.md) for coverage.
 
+### Buildings without photographs
+
+Try [Limingantie in Kumpula](http://localhost:5173/?district=day&view=wood) by day or [at night](http://localhost:5173/?district=night&view=wood). The renderer preserves photographed survey surfaces. For individual walls without imagery and vector footprints it chooses from nine original façades, each with seven colour variations. On low timber buildings it fits two roof planes and, where there is room, a chimney.
+
+We matched the [City of Helsinki building register](https://avoindata.suomi.fi/data/fi/dataset/helsingin-rakennukset) to polygons offline using the [city’s codebook](https://kartta.hel.fi/avoindata/dokumentit/2017-01-10_Rakennusaineisto_avoindata_koodistot.pdf). In the 16 December 2026 snapshot, 11,468 of 17,196 bundled vector polygons matched 8,257 distinct register records. Of those polygons 5,904 had a specific façade material. The rest draw on construction era, structure, use, height or area. A large building can cover multiple polygons. Survey walls use a separate boundary match. These are estimates, especially for extensions and terraces. Paint, windows, occupancy, roof profiles and balcony positions are illustrative.
+
+Run `npm run bake:finishes` to refresh the spatial join from the public WFS or append `-- /path/to/snapshot.geojson` for the same query saved locally. Rebuild after replacing vector or survey geometry because code order follows the source geometry. Only the derived codes are included in tile payloads. Run `npm run bake:facades` to draw the material atlas and `npm run test:fallback` for geometry, material and forced fallback views. Use `node tools/fallback-check.js normal --real` to retain survey coverage.
+
 ## South Harbour
 
 Start [above Kauppatori](http://localhost:5173/?harbor=day&view=market), [look down a market aisle](http://localhost:5173/?harbor=day&view=fruit) or [look across the harbour at the Palace](http://localhost:5173/?harbor=night). Search for Kauppatori or Eteläranta 10 to move between the waterfront cameras. See [harbour sources and reconstruction notes](HARBOR.md).

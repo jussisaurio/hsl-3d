@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { readFileSync as read } from "node:fs";
+import { alphabet, buildingStyle } from "../building-style.js";
+import { packedFinish } from "../wall-style.js";
+import { pitch, slopes, gable, flue } from "../pitched-roof.js";
+import { loadImage, createCanvas } from "@napi-rs/canvas";
+import { facadeMask } from "../facade-mask.js";
+import { compactPhoto } from "../mobile-assets.js";
+import { extrude } from "../buildings.js";
+function style(material, use, year) {
+  return (
+    buildingStyle(
+      { c_julkisivu: material, c_kayttark: use, c_valmpvm: String(year) },
+      0,
+      0,
+      9,
+    ) % 9
+  );
+}
+assert.equal(style("5", "011", 1930), 4);
+assert.equal(style("2", "532", 2000), 2);
+assert.equal(style("2", "039", 2019), 8);
+assert.equal(style("2", "691", 1920), 7);
+assert.equal(style("7", "039", 1910), 6);
+assert.equal(style("7", "039", 1930), 0);
+assert.equal(style("7", "039", 1941), 1);
+assert.equal(style("1", "039", 1977), 3);
+assert.equal(style("6", "131", 2019), 5);
+for (let i = 0; i < 63; i++) {
+  const code = packedFinish(i, 26);
+  assert.equal((code - 1) % 64, i);
+  assert(Math.floor((code - 1) / 64) >= 6);
+}
+const styles = JSON.parse(read("building-styles.json"));
+let count = 0;
+for (const [key, codes] of Object.entries(styles)) {
+  assert.equal(
+    JSON.parse(read("public/props/" + key + ".json")).finishes,
+    codes,
+  );
+  for (const ch of codes)
+    assert(alphabet.indexOf(ch) >= 0 && alphabet.indexOf(ch) < 63);
+  count += codes.length;
+}
+assert(count > 17000);
+const rect = [
+  [10, 10],
+  [34, 10],
+  [34, 20],
+  [10, 20],
+].map(([x, y]) => ({ x, y }));
+const r = pitch(rect, 9);
+assert.equal(r.width, 10);
+assert(flue(rect, r));
+let area = 0,
+  roof = [];
+for (const [a, b, c] of [
+  [0, 2, 1],
+  [0, 3, 2],
+])
+  slopes(rect[a], rect[b], rect[c], r, (p, h, side) => {
+    assert(h <= 0 && h >= -r.rise - 1e-6);
+    assert((p.y - 15) * side >= -1e-6);
+    roof.push(p);
+    if (roof.length === 3) {
+      const [a, b, c] = roof;
+      const twice = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y);
+      assert(twice > 0);
+      area += twice / 2;
+      roof = [];
+    }
+  });
+assert.equal(area, 240);
+let peak = 0;
+gable(rect[1], rect[2], r, (_, h) => {
+  peak = Math.max(peak, h);
+});
+assert.equal(peak, r.rise);
+const layer = {
+  length: 1,
+  feature: () => ({
+    properties: { render_height: 9 },
+    extent: 1216,
+    loadGeometry: () => [
+      ...[0, 50].map((d) =>
+        [...rect, rect[0]].map(({ x, y }) => ({ x: x + d, y })),
+      ),
+    ],
+  }),
+};
+const model = extrude(
+  layer,
+  "fixture",
+  null,
+  null,
+  null,
+  alphabet[4] + alphabet[2],
+);
+assert.deepEqual(
+  [...new Set(model.styles.filter((_, i) => !(i % 2)).map(Math.floor))],
+  [4, 2],
+);
+assert(model.normals.some((y, i) => i % 3 === 1 && y > 0 && y < 127));
+assert(model.xyz.every(Number.isFinite));
+const full = read("public/facades.webp");
+assert(full.length < 683464);
+for (const bytes of [full, await compactPhoto(full)]) {
+  const image = await loadImage(bytes);
+  const { data, width } = facadeMask(
+    createCanvas(image.width, image.height).getContext("2d"),
+    image,
+  );
+  const size = width / 3;
+  for (let j = 0; j < 9; j++) {
+    let panes = 0,
+      total = 0;
+    for (
+      let y = Math.ceil(Math.floor(j / 3) * size);
+      y < Math.floor((Math.floor(j / 3) + 1) * size);
+      y++
+    )
+      for (
+        let x = Math.ceil((j % 3) * size);
+        x < Math.floor(((j % 3) + 1) * size);
+        x++
+      ) {
+        panes += data[(y * width + x) * 4 + 3] / 255;
+        total++;
+      }
+    assert(
+      panes / total > 0.05 && panes / total < 0.65,
+      "Mask " + width + " cell " + j,
+    );
+  }
+  console.log(width, bytes.length, "bytes, nine glass masks");
+}

@@ -1,3 +1,4 @@
+import {facadeGLSL} from "./facade-shader.js";
 import { updateCityDetail } from "./city-detail.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
@@ -117,6 +118,7 @@ const buildings = new T.ShaderMaterial({
     common +
     `
 uniform sampler2D facades;
+${facadeGLSL}
 uniform sampler2D horizon;
 flat varying vec2 info;
 flat varying vec3 face;
@@ -139,6 +141,7 @@ void main(){
  if(r>.93)col=vec3(.32,.175,.15);
  // Filter narrow standing seams down to their average at distance.
  vec2 axis=normalize(vec2(cos(variant*15.),sin(variant*15.)));
+ if(n.y>.5&&n.y<.999)axis=normalize(vec2(-n.z,n.x));
  float u=dot(pos.xz,axis)*1.48;
  float width=max(.004,fwidth(u));
  float seam=abs(fract(u)-.5);
@@ -158,37 +161,34 @@ void main(){
  col+=vec3(.038,.054,.072)*pow(1.-abs(normalize(eyeVector).y),2.);
  }
  if(n.y<0.)col*=.32;
+ }else if(st.y<0.){
+ float stone=.24+.021*sin(dot(pos,vec3(13.71,17.1,7.23)));
+ if(st.y<-.25)stone=info.y-pos.y<-.79?.12:.35;
+ col=vec3(stone)*(daylight?vec3(.69,.75,.82)+.48*sunlight:vec3(.34,.41,.58));
  }else{
- vec2 offset=vec2(mod(floor(variant),2.),1.-floor(variant*.5));
- vec2 uv=vec2(fract(st.x),st.y);
- vec2 atlasUV=(offset+.009+.982*uv)*.5;
- vec4 sampleWall=textureGrad(facades,atlasUV,dFdx(st)*.491,dFdy(st)*.491);
- vec3 wall=sampleWall.rgb;
- float lamp=sampleWall.a;
- // Only the first section contains shopfronts. Use their local height,
- // so contact shadows and lamp spill stay at street level on slopes.
- float groundFloor=1.-smoothstep(0.,.28,st.y);
+ vec2 grad=st*vec2(1.,.25);
+ vec4 a=elevation(st,variant,dFdx(grad),dFdy(grad));
+ float groundFloor=1.-smoothstep(0.,.9,st.y);
+ float ao=(1.-.32*groundFloor)*(.70+.30*smoothstep(0.,1.4,info.y-pos.y));
+ vec2 room=floor(vec2(st.x*4.,st.y));
+ float seed=fract(sin(dot(room,vec2(41.3,17.1))+variant*72.)*4375.);
  if(daylight){
- // Replace warm window emissions with cool reflected sky.
- float windowMask=max(lamp,smoothstep(.04,.18,wall.b-wall.r));
- vec3 stucco=wall*vec3(1.12,1.07,1.035)+vec3(.11,.116,.12);
  vec3 view=normalize(eyeVector);
  float fresnel=pow(1.-clamp(dot(view,n),0.,1.),4.);
- vec3 reflected=reflect(-view,n);
- vec3 reflection=mix(vec3(.08,.14,.196),horizonColor(reflected)*.76,smoothstep(-.46,.17,reflected.y)) + wall.b*.26+fresnel*.16;
- col=mix(stucco*(vec3(.585,.675,.813)+sunlight*vec3(1.04,.84,.586)),reflection,windowMask);
- col*=1.-.24*groundFloor;
- col*=.72+.28*smoothstep(0.,1.4,info.y-pos.y);
+ vec3 ray=reflect(-view,n);
+ float edge=textureLod(horizon,(pos.xz+ray.xz*32.)/1216.,0.).r*255.;
+ float sky=smoothstep(-3.,8.,pos.y+32.*ray.y-edge);
+ vec3 reflection=mix(vec3(.13,.176,.21),horizonColor(ray)*.73,sky);
+ col=a.rgb*(vec3(.62,.71,.83)+sunlight*vec3(.55,.45,.32));
+ col=mix(col,a.rgb*(.64+.24*seed)+reflection*(.31+.35*fresnel),a.a)*ao;
  }else{
  float sky=.52+.26*dot(n,vec3(.65,0.,-.7))+.13*fract(variant*3.);
- col=wall*vec3(.76,.88,1.14)*sky;
- col+=vec3(.24,.112,.038)*groundFloor*(.5+.5*cos(st.x*6.28));
- col*=.67+.33*smoothstep(0.,1.4,info.y-pos.y);
- // Low mip radiance softens the boundary of each light without a full-frame blur.
- float halo=textureLod(facades,atlasUV,4.7).a*(1.-smoothstep(70.,460.,dist));
- vec3 warmth=mix(vec3(1.,.538,.169),vec3(1.,.788,.48),fract(variant*5.7));
- float power=mix(1.04,3.8,smoothstep(60.,630.,dist));
- col+=warmth*(lamp*power+.43*halo);
+ col=a.rgb*vec3(.68,.81,1.1)*sky*ao;
+ vec3 warmth=mix(vec3(1.,.55,.238),vec3(1.,.84,.63),fract(seed*7.6));
+ float lit=smoothstep(.43,.58,seed);
+ float far=smoothstep(100.,520.,dist);
+ col+=warmth*a.a*mix(lit*(.31+a.r*1.52),.61,far);
+ col+=vec3(.165,.092,.046)*groundFloor*(.5+.5*cos(st.x*6.28));
  }
  // A continuous cornice stays attached at convex and courtyard corners.
  float depth=info.y-pos.y,aa=max(.008,fwidth(depth));

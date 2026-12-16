@@ -30,7 +30,7 @@ for (const name of readdirSync("public/city").sort()) {
     station += packed.length;
     stationInput += source.byteLength;
   }
-  const ref = original(Uint8Array.from(raw).buffer, key);
+  const ref = original(Uint8Array.from(raw).buffer, key, name.slice(0,-4));
   // A worker hands off every output buffer. A view into scratch memory
   // would detach the cache and break the next read, even at a smaller size.
   const result = compiled(source);

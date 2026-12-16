@@ -1,0 +1,123 @@
+// Pick a ridge along the long axis of the tightest enclosing rectangle.
+// Avoid inventing roofs over courtyards, broad halls and clipped fragments.
+export function pitch(points, height) {
+  if (points.length > 32 || height < 4.5 || height > 13) return;
+  let best = Infinity,
+    axis;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length];
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < 3) continue;
+    const x = (b.x - a.x) / d,
+      z = (b.y - a.y) / d;
+    let u = Infinity,
+      v = Infinity,
+      r = -Infinity,
+      t = -Infinity;
+    for (const p of points) {
+      const along = p.x * x + p.y * z,
+        across = p.y * x - p.x * z;
+      u = Math.min(u, along);
+      r = Math.max(r, along);
+      v = Math.min(v, across);
+      t = Math.max(t, across);
+    }
+    const w = r - u,
+      h = t - v;
+    if (w * h < best) {
+      best = w * h;
+      axis =
+        w < h
+          ? { x, z, mid: (r + u) / 2, width: w }
+          : { x: -z, z: x, mid: (v + t) / 2, width: h };
+    }
+  }
+  if (!axis || axis.width < 4 || axis.width > 22) return;
+  const rise = Math.min(height * 0.32, axis.width * 0.265, 3.3);
+  const slope = (rise * 2) / axis.width;
+  return { ...axis, rise, slope };
+}
+function at(p, r) {
+  return p.x * r.x + p.y * r.z - r.mid;
+}
+function intersect(a, b, da, db) {
+  const t = da / (da - db);
+  return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+}
+// Clip each roof triangle to the two planes. Adjacent triangles and
+// the end walls use the same height at the shared ridge intersection.
+export function slopes(a, b, c, r, emit) {
+  const points = [a, b, c];
+  for (const sign of [-1, 1]) {
+    const half = [];
+    for (let i = 0; i < 3; i++) {
+      const p = points[i],
+        q = points[(i + 1) % 3],
+        u = at(p, r) * sign,
+        v = at(q, r) * sign;
+      if (u >= 0) half.push(p);
+      if (u * v < 0) half.push(intersect(p, q, u, v));
+    }
+    for (let j = 2; j < half.length; j++)
+      for (const p of [half[0], half[j - 1], half[j]])
+        emit(p, -Math.abs(at(p, r)) * r.slope, sign);
+  }
+}
+export function gable(a, b, r, emit) {
+  const x = at(a, r),
+    z = at(b, r);
+  function side(p, q, u, v) {
+    const h = r.rise - Math.abs(u) * r.slope,
+      k = r.rise - Math.abs(v) * r.slope;
+    if (h > 0.0001) {
+      emit(p, 0);
+      emit(p, h);
+      emit(q, k);
+    }
+    if (k > 0.0001) {
+      emit(q, k);
+      emit(q, 0);
+      emit(p, 0);
+    }
+  }
+  if (x * z < 0) {
+    const m = intersect(a, b, x, z);
+    side(a, m, x, 0);
+    side(m, b, 0, z);
+  } else side(a, b, x, z);
+}
+
+// A ridge can leave and re-enter an L-shaped footprint. Find its longest
+// continuous section and keep the flue away from the exposed ends.
+export function flue(points, r) {
+  const along = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length],
+      u = at(a, r),
+      v = at(b, r);
+    if (u >= 0 === v >= 0) continue;
+    const p = intersect(a, b, u, v);
+    along.push(p.x * r.z - p.y * r.x);
+  }
+  along.sort((a, b) => a - b);
+  let longest = 7,
+    mid;
+  for (let j = 1; j < along.length; j += 2) {
+    const d = along[j] - along[j - 1];
+    if (d > longest) {
+      longest = d;
+      mid = along[j - 1] + 0.39 * d;
+    }
+  }
+  if (mid === undefined) return;
+  const x = r.x * r.mid + mid * r.z,
+    z = r.z * r.mid - mid * r.x;
+  return [
+    [-0.31, -0.42],
+    [0.31, -0.42],
+    [0.31, 0.42],
+    [-0.31, 0.42],
+  ].map(([u, v]) => ({ x: x + u * r.x - v * r.z, y: z + u * r.z + v * r.x }));
+}
