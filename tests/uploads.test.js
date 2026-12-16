@@ -162,7 +162,7 @@ for (const limit of [3, 8]) {
 }
 
 // A skipped idle draw must not transfer two newly assigned aerial previews
-// on the first input frame. Only warm materials already known to Three.
+// on the first input frame. Compiling a material alone does not bind the tile’s base texture.
 const {updateOrtho,orthoUniforms,disposeOrtho}=await import("../ortho.js");
 const {surveyVariant}=await import("../municipal.js");
 assert.equal(surveyVariant("9327-4742"), "WEST_OFFICES");
@@ -174,8 +174,9 @@ global.fetch=async()=>new Response("preview");
 global.createImageBitmap=async()=>({close(){}});
 global.requestAnimationFrame=f=>frames.push(f);
 try {
-  const tiles=[-1,0,1].map(x=>({x,y:0,key:(9327+x)+"-4742",ground:{material:{uniforms:orthoUniforms()}}}));
-  const known=new Set(tiles.slice(0,2).map(s=>s.ground.material));
+  const tiles=[-1,0,1].map(x=>({x,y:0,key:(9327+x)+"-4742",ground:{material:{uniforms:{...orthoUniforms(),base:{value:{}}}}}}));
+  const known=new Set(tiles.map(s=>s.ground.material));
+  for(const s of tiles.slice(0,2))known.add(s.ground.material.uniforms.base.value);
   const bound=[];
   const renderer={properties:known,initTexture:tex=>bound.push(tex)};
   for(const s of tiles)updateOrtho(s,600,600,1200,renderer);

@@ -142,7 +142,7 @@ export function updateOrtho(s, x, z, distance, renderer) {
       texture.needsUpdate = true;
       // Admit the GPU transfer in the same slot as the bitmap. Leave
       // unseen tiles lazy so a pan needn't allocate their mip chains.
-      if (renderer?.properties.has(s.ground.material)) renderer.initTexture(texture);
+      if (renderer?.properties.has(s.ground.material.uniforms.base.value)) renderer.initTexture(texture);
       dispose(slot.value);
       slot.value = texture;
       s.photoSize = width;

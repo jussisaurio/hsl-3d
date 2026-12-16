@@ -1491,7 +1491,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
           tex.needsUpdate = true;
           // An idle frame can skip the scene. Bind upgrades for already
           // drawn tiles now, before the next gesture wakes them together.
-          if (renderer.properties.has(s.ground.material)) renderer.initTexture(tex);
+          if (renderer.properties.has(s.ground.material.uniforms.base.value)) renderer.initTexture(tex);
           s.hi = tex;
           s.ground.material.uniforms.base.value = tex;
         })
