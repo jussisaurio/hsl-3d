@@ -2080,7 +2080,10 @@ function frame(now) {
       warmPhotos(x, z, dist, () => !document.hidden && !navigating() && flight === null && !follow && !regional);
     frames = 0;
     last = now;
-    if (!$("#finder").hidden && !$("#results").children.length) results();
+    if (!$("#finder").hidden) {
+      if (!$("#results").children.length) results();
+      else finder?.refreshSaved();
+    }
   }
   requestAnimationFrame(frame);
 }

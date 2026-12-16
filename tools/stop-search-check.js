@@ -142,9 +142,45 @@ try {
       .getAttribute("data-vehicle"),
     "far",
   );
+  await page.click(".save-stop");
   await page.click(".other-poles button");
   await page.waitForSelector("#stop-watch [data-next][data-vehicle=near]");
   assert.equal(await priority.count(), 1);
+  await page.click(".save-stop");
+  await page.click("#search");
+  const saved = page.locator("#saved-stops");
+  await saved
+    .locator("[data-stop=H0101] [data-next]")
+    .waitFor({ timeout: 10000 });
+  assert.match(
+    await saved.locator("[data-stop=H0101]").innerText(),
+    /Messukeskus/,
+  );
+  assert.match(
+    await saved.locator("[data-stop=H0102]").innerText(),
+    /Olympiaterminaali/,
+  );
+  const group = await saved.boundingBox();
+  const firstPlace = await page
+    .locator("#results .place")
+    .first()
+    .boundingBox();
+  assert(group.y + group.height <= firstPlace.y);
+  await page.screenshot({ path: "previews/saved-stops.jpg", quality: 95 });
+  let requests = 0;
+  page.on("request", (r) => {
+    if (r.url().includes(hash)) requests++;
+  });
+  await page.goto(server.resolvedUrls.local[0] + "?station=day");
+  await page.waitForTimeout(2500);
+  assert.equal(requests, 0);
+  await page.click("#search");
+  await saved.locator("[data-stop=H0101]").click({ timeout: 8000 });
+  assert.equal(await page.getAttribute(".save-stop", "aria-pressed"), "true");
+  await page.click(".save-stop");
+  await page.click("#search");
+  assert.equal(await saved.locator("[data-stop]").count(), 1);
+  assert.equal(await saved.locator("[data-stop=H0102]").count(), 1);
   await page.close();
 } finally {
   await browser.close();

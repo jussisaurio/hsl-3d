@@ -1,4 +1,5 @@
 import "./finder.css";
+import { savedStops } from "./saved-stops.js";
 import { poleMap } from "./nearby-poles.js";
 import files from "./asset-index.js";
 import { assetFetch } from "./asset-url.js";
@@ -113,15 +114,101 @@ export function createFinder({
     button.onclick = () => watchStop(s);
     return button;
   }
+  const saved = savedStops();
+  let refreshSaved, updateStar;
+  window.addEventListener("storage", (e) => {
+    if (e.key !== null && e.key !== saved.key) return;
+    if (watch) updateStar();
+    if (!$("#finder").hidden && !fold(input.value)) results();
+  });
+  async function savedList(codes) {
+    const group = element("div", "Loading saved stops…");
+    group.id = "saved-stops";
+    list.append(group);
+    if (!index) await ensureIndex();
+    if (!group.isConnected || $("#finder").hidden) return;
+    if (!index) {
+      const retry = element("button", "Saved stops unavailable · Retry");
+      retry.onclick = () => results();
+      group.replaceChildren(retry);
+      return;
+    }
+    const heading = element("div");
+    let offset = 0;
+    function page() {
+      const rows = [];
+      group.replaceChildren(heading);
+      for (const code of codes.slice(offset, offset + 4)) {
+        const stop = index.find((s) => s.code === code);
+        if (!stop) {
+          const remove = element("button", code + " unavailable · Remove");
+          remove.onclick = () => {
+            saved.set(code, false);
+            results();
+          };
+          group.append(remove);
+          continue;
+        }
+        const button = stopButton(stop);
+        const label = button.querySelector("small");
+        rows.push({ stop, label, lines: label.textContent });
+        group.append(button);
+      }
+      if (codes.length > 4) {
+        const next = element(
+          "button",
+          offset + 4 < codes.length
+            ? "More saved stops →"
+            : "Back to first stops",
+        );
+        next.onclick = () => {
+          offset = offset + 4 < codes.length ? offset + 4 : 0;
+          page();
+          group.querySelector("button").focus();
+        };
+        group.append(next);
+      }
+      refreshSaved = () => {
+        const snapshot = state();
+        const title =
+          "★ Saved stops · " +
+          (snapshot.online ? "Live" : "Replay") +
+          (saved.temporary ? " · This tab only" : "");
+        if (heading.textContent !== title) heading.textContent = title;
+        for (const { stop, label, lines } of rows) {
+          const match = snapshot.online && sightings(stop, snapshot)[0];
+          const text = match?.next
+            ? "Next stop · " +
+              match.d +
+              " m · " +
+              match.v.line +
+              " → " +
+              (match.v.to || stop.name)
+            : lines;
+          if (label.textContent !== text) {
+            label.textContent = text;
+            label.toggleAttribute("data-next", !!match?.next);
+          }
+        }
+      };
+      refreshSaved();
+    }
+    page();
+  }
   function results(autoOpen) {
     const term = fold(input.value);
     const { vehicles, x, z } = state();
+    refreshSaved = null;
     list.replaceChildren();
     list.scrollTop = 0;
     shuffle.hidden = !!term;
     if (!term || term === "nearby") {
       $("#shuffle small").textContent = "Board a moving service";
       const button = nearby();
+      if (!term) {
+        const codes = saved.read();
+        if (codes.length) savedList(codes);
+      }
       if (autoOpen === "nearby" && term === "nearby") {
         input.value = "";
         button.click();
@@ -225,7 +312,7 @@ export function createFinder({
     if (!watch) return;
     clearInterval(timer);
     card.remove();
-    watch = card = null;
+    watch = card = updateStar = null;
   }
   function watchStop(s) {
     hide();
@@ -269,7 +356,27 @@ export function createFinder({
     link.title = "Open a shareable view of " + name + " " + code;
     link.target = "_blank";
     link.rel = "noopener";
-    card.append(close, link, title, note, rows);
+    const star = element("button");
+    star.className = "save-stop";
+    updateStar = () => {
+      const selected = saved.read().includes(code);
+      star.setAttribute("aria-pressed", String(selected));
+      star.title = selected
+        ? "Remove " + code + " from saved stops"
+        : "Save " + code;
+      star.setAttribute("aria-label", star.title);
+      star.textContent = selected ? "★" : "☆";
+    };
+    star.onclick = () => {
+      saved.set(code, star.getAttribute("aria-pressed") !== "true");
+      input.value = "";
+      updateStar();
+    };
+    updateStar();
+    const tools = element("div");
+    tools.className = "pole-tools";
+    tools.append(title.firstChild, link, star, close);
+    card.append(tools, title, note, rows);
     const others = siblings(s, index);
     if (others.length) {
       const poles = element("div");
@@ -369,6 +476,9 @@ export function createFinder({
   }
   return {
     results,
+    refreshSaved() {
+      refreshSaved?.();
+    },
     clear,
     draw,
     get map() {

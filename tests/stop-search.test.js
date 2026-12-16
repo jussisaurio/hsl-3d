@@ -113,3 +113,32 @@ assert.equal(pins.length, 2);
 assert(Math.abs(pins[0].y - pins[1].y) >= 44);
 assert.equal(badgeY([], 180, 650, 390, 844), undefined);
 assert.equal(badgeY([], 350, 420, 390, 844), undefined);
+
+import { savedStops } from "../saved-stops.js";
+{
+  let raw = '["H0101","H0101",null,"Ka1701","<tag>"]';
+  const store = {
+    getItem: () => raw,
+    setItem: (_, text) => {
+      raw = text;
+    },
+  };
+  const saved = savedStops(() => store);
+  assert.deepEqual(saved.read(), ["H0101", "Ka1701"]);
+  saved.set("H0102", true);
+  saved.set("H0102", true);
+  assert.deepEqual(saved.read(), ["H0102", "H0101", "Ka1701"]);
+  saved.set("H0101", false);
+  assert.deepEqual(saved.read(), ["H0102", "Ka1701"]);
+  raw = "{";
+  assert.deepEqual(saved.read(), []);
+  const denied = () => {
+    throw Error("Storage blocked");
+  };
+  for (const get of [denied, () => ({ ...store, setItem: denied })]) {
+    const temp = savedStops(get);
+    temp.set("H0101", true);
+    assert.equal(temp.temporary, true);
+    assert.deepEqual(temp.read(), ["H0101"]);
+  }
+}

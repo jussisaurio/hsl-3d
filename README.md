@@ -10,6 +10,8 @@ Choose **Stops near map centre** in an empty search or [open the stop map](https
 
 Search for a name or pole code such as [Lasipalatsi H0101](https://jussisaurio.github.io/hsl-3d/?stop=H0101) or [Rautatientori H2044](https://jussisaurio.github.io/hsl-3d/?stop=H2044). The search covers 6,481 mapped bus and tram stops. Typing `Leppavaara` finds `Leppävaara`. Select a pole to see its printed lines and up to three nearby vehicles. Tap the stop name to recenter, a vehicle to follow it or **Stop link** for a shareable view.
 
+Star a stop to pin that specific pole in Search on this device. Clear the search field to see saved stops. **Next stop** means a vehicle within 1 km has reported that exact pole as its next stop. The distance is straight-line, not an arrival estimate. Tap the filled star on the stop card to remove it.
+
 **Next stop** highlights live vehicles whose [HSL position report](https://www.digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/) names this exact pole next. Select **Other poles** to switch between nearby stops with the same name, including [Lasipalatsi in the other direction](https://jussisaurio.github.io/hsl-3d/?stop=H0102).
 
 Sightings show straight-line distance within 1 km. Reports must be at most nine seconds old. Exact next-stop matches appear first, even if a line was omitted from a crowded sign. Other rows match the mode and a printed line and can include vehicles going either way. Replay lacks next-stop IDs. Vehicles may already be at the pole or pass without stopping. For arrival times use the [HSL Journey Planner](https://reittiopas.hsl.fi/). The [stop data](STOPS.md) loads on demand. Run `npm run test:stop-search` to check the packaged site with Chrome.
