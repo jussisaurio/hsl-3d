@@ -2,6 +2,7 @@
 // so fractional panning and different device scales remain sharp.
 export function markerArt() {
   const cache = new Map();
+  const dots = new Map();
   function sprite(key, width, height, paint) {
     let image = cache.get(key);
     if (!image) {
@@ -48,14 +49,25 @@ export function markerArt() {
       ctx.drawImage(image, x - 75, y - 13, 150, 26);
     },
     regional(ctx, x, y, color) {
-      const image = sprite("r" + color, 10, 10, (c) => {
+      // Five immutable sprites, reused hundreds of times per frame. Avoid
+      // flushing a mutable source canvas on every drawImage.
+      let image = dots.get(color);
+      if (!image) {
+        const bitmap = typeof OffscreenCanvas !== "undefined" &&
+          OffscreenCanvas.prototype.transferToImageBitmap;
+        const source = bitmap ? new OffscreenCanvas(20,20) : document.createElement("canvas");
+        source.width = source.height = 20;
+        const c = source.getContext("2d");
+        c.setTransform(2, 0, 0, 2, 10, 10);
         c.fillStyle = color;
         c.strokeStyle = "white";
         c.beginPath();
         c.arc(0, 0, 3.5, 0, 2 * Math.PI);
         c.fill();
         c.stroke();
-      });
+        image = bitmap ? source.transferToImageBitmap() : source;
+        dots.set(color, image);
+      }
       ctx.drawImage(image, x - 5, y - 5, 10, 10);
     },
     dot(ctx, x, y, color) {

@@ -99,8 +99,9 @@ export async function loadOverview(container, needed, idle) {
         Math.PI;
       // A flat Mercator map at fixed scale and bearing moves rigidly.
       // Keep the extra border offscreen, snapping to physical pixels.
+      let center = [lon, lat];
       if (visible && translating) {
-        const p = map.project([lon, lat]);
+        const p = map.project(center);
         const ratio = window.devicePixelRatio || 1;
         const dx = Math.round((w / 2 + margin - p.x) * ratio) / ratio;
         const dy = Math.round((h / 2 + margin - p.y) * ratio) / ratio;
@@ -109,8 +110,15 @@ export async function loadOverview(container, needed, idle) {
             "translate3d(" + dx + "px," + dy + "px,0)";
           return;
         }
-      }
-      container.style.transform = "";
+        // Move two thirds of the spare border ahead of the gesture.
+        // Shift the canvas back by the same pixel offset for this frame.
+        // The inverse projection also handles a rotated map.
+        const lead = Math.floor((margin * ratio * 2) / 3) / ratio;
+        const ax = Math.abs(dx) >= margin / 2 ? -Math.sign(dx) * lead : 0;
+        const ay = Math.abs(dy) >= margin / 2 ? -Math.sign(dy) * lead : 0;
+        center = map.unproject([p.x + ax, p.y + ay]);
+        container.style.transform = "translate3d(" + ax + "px," + ay + "px,0)";
+      } else container.style.transform = "";
       shown = visible;
       scale = dist;
       bearing = yaw;
@@ -123,7 +131,7 @@ export async function loadOverview(container, needed, idle) {
         height = h;
         map.resize();
       }
-      map.jumpTo({ center: [lon, lat], bearing: (-yaw * 180) / Math.PI, zoom });
+      map.jumpTo({ center, bearing: (-yaw * 180) / Math.PI, zoom });
       // jumpTo schedules the map for the following animation frame.
       // Draw the new pose with this frame's markers instead.
       if (visible) map.redraw();

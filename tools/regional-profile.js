@@ -56,11 +56,17 @@ try {
         // The map must move with each marker update. On crossing the
         // border a synchronous redraw replaces the translation in this frame.
         const offset = new DOMMatrix(atlas.style.transform || undefined).m41;
-        if (window.mapDraws === draws || offset !== 0)
-          errorsPx = Math.max(
-            errorsPx,
-            Math.abs(offset - last + (i < 90 ? 2 : -2)),
-          );
+        const direction = i < 90 ? 1 : -1;
+        const expected = last - direction * 2;
+        // The 48px margin leaves 47px for movement. Check every frame,
+        // including the redraw itself and any tile arrival during a pan.
+        const recenter = Math.abs(expected) > 47;
+        if (recenter && window.mapDraws === draws)
+          throw Error("Map did not redraw at the edge");
+        errorsPx = Math.max(
+          errorsPx,
+          Math.abs(offset - (recenter ? direction * 32 : expected)),
+        );
         last = offset;
       }
       return [
@@ -117,7 +123,12 @@ try {
     };
     assert(
       values[Math.floor(values.length * 0.95)] <= ceilings[name],
-      name + " regional p95 exceeded " + ceilings[name] + " ms",
+      name +
+        " regional p95 " +
+        values[Math.floor(values.length * 0.95)] +
+        " exceeded " +
+        ceilings[name] +
+        " ms",
     );
     console.log(
       name,
