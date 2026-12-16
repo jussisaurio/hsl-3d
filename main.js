@@ -132,9 +132,9 @@ function receiveCrowd(near, far) {
   const batches = installWalkers(near, far);
   // Worker completion can miss the one-time material scan. Resolve the
   // pedestrian body and shadow uniforms before the first close draw.
-  window.requestIdleCallback?.(() => {
-    if (!document.hidden && !navigating() && !follow && !regional &&
-        renderer.extensions.has("KHR_parallel_shader_compile"))
+  window.requestIdleCallback?.((deadline) => {
+    if (!document.hidden && (!navigating() || deadline.timeRemaining() > 8) &&
+        !follow && !regional && renderer.extensions.has("KHR_parallel_shader_compile"))
       for (const batch of batches) linkStreetMaterial(batch, cityCompileTarget(renderer, quality), true);
   });
 }

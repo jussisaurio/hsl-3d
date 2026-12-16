@@ -15,6 +15,7 @@ const root =
   server?.resolvedUrls.local[0] ||
   process.argv.slice(2).find((a) => a.startsWith("http")) ||
   "https://jussisaurio.github.io/hsl-3d/";
+const opening = process.argv.includes("--opening");
 const sample = process.argv.includes("--sample");
 // Align CDP's monotonic clock to the navigation epoch, then aggregate leaf
 // samples in individual missed frames. Parent stacks identify the caller
@@ -61,7 +62,9 @@ function attribute(profile, epoch, gaps) {
 }
 const browser = await chromium.launch({ channel: "chrome" });
 try {
-  for (const query of ["", "?district=day&view=wood"]) {
+  for (const query of opening || process.argv.includes("--station")
+    ? [""]
+    : ["", "?district=day&view=wood"]) {
     const ctx = await browser.newContext({
       viewport: { width: 1512, height: 945 },
       deviceScaleFactor: 2,
@@ -82,13 +85,37 @@ try {
         await dev.send("Profiler.enable");
         await dev.send("Profiler.start");
       }
+      const { promise: dispatched, resolve } = Promise.withResolvers();
+      if (opening)
+        await page.exposeFunction("__stationDispatch", () => resolve());
       await page.addInitScript(() => {
         performance.setResourceTimingBufferSize(4000);
         const frames = [],
           events = [];
         const wheels = [],
           scripts = [];
-        window.report = { frames, events, wheels, scripts };
+        // The worker returns transferable bitmaps. Track the exact same
+        // objects through the renderer instead of guessing by dimensions.
+        const stationTrace = [],
+          sheets = new WeakMap();
+        const mark = (kind, index) =>
+          stationTrace.push([kind, Math.round(performance.now()), index]);
+        const post = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function (data, ...args) {
+          if (data?.key === "9327-4742") {
+            mark("dispatch");
+            window.__stationDispatch?.();
+            const received = ({ data }) => {
+              if (data?.key !== "9327-4742") return;
+              this.removeEventListener("message", received);
+              mark("prepared", data.parts?.length);
+              data.parts?.forEach((part, i) => sheets.set(part.bitmap, i));
+            };
+            this.addEventListener("message", received);
+          }
+          return post.call(this, data, ...args);
+        };
+        window.report = { frames, events, wheels, scripts, stationTrace };
         addEventListener(
           "wheel",
           (e) => wheels.push([performance.now(), e.timeStamp, e.ctrlKey]),
@@ -168,6 +195,8 @@ try {
             const t = performance.now(),
               v = fn.apply(this, args),
               ms = performance.now() - t;
+            if (k === "texSubImage2D" && sheets.has(args.at(-1)))
+              mark("upload", sheets.get(args.at(-1)));
             if (ms > 1) events.push([t, k, +ms.toFixed(1), args.at(-1)?.width]);
             return v;
           };
@@ -178,8 +207,26 @@ try {
         });
       });
       await page.goto(root + query, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("#city", { timeout: 20000 });
-      await page.waitForTimeout(1000);
+      if (opening) {
+        let timer;
+        try {
+          await Promise.race([
+            dispatched,
+            new Promise((_, reject) => {
+              timer = setTimeout(
+                () => reject(Error("Station tile was never requested")),
+                20000,
+              );
+            }),
+          ]);
+        } finally {
+          clearTimeout(timer);
+        }
+        await page.waitForTimeout(70);
+      } else {
+        await page.waitForSelector("#city", { timeout: 20000 });
+        await page.waitForTimeout(1000);
+      }
       const start = await page.evaluate(() => performance.now());
       for (const [x, y] of [
         [15, 4],
@@ -209,6 +256,12 @@ try {
         await Promise.all(pending);
       }
       await page.waitForTimeout(1800);
+      if (opening)
+        await page.waitForFunction(
+          () => performance.getEntriesByName("hsl-station").length > 0,
+          null,
+          { timeout: 15000 },
+        );
       const results = await page.evaluate((start) => {
         const { events, frames, wheels, scripts } = window.report;
         const latency = wheels
@@ -238,6 +291,7 @@ try {
             .sort((a, b) => b[1] - a[1])
             .slice(0, 5);
         return {
+          stationTrace: window.report.stationTrace,
           station:
             Math.round(
               performance.getEntriesByName("hsl-station")[0]?.startTime,
@@ -281,6 +335,30 @@ try {
           ...results.worst,
           ...results.settle,
         ]);
+      }
+      if (opening) {
+        const uploads = results.stationTrace.filter(
+          ([name]) => name === "upload",
+        );
+        assert.deepEqual(
+          uploads.map((row) => row[2]),
+          [0, 1, 2, 3, 4, 5, 6, 7],
+        );
+        const prepared = results.stationTrace.find(
+          (row) => row[0] === "prepared",
+        )[1];
+        results.stageMs = results.station - prepared;
+        assert(
+          results.start < prepared,
+          "Station finished preparing before gesture started",
+        );
+        if (process.argv.includes("--gate")) {
+          assert(!sample, "Sampling overhead invalidates the opening gate");
+          assert(
+            results.stageMs > 0 && results.stageMs < 1200,
+            "Opening tile stalled in the upload queue",
+          );
+        }
       }
       assert.deepEqual(errors, []);
       console.log(query, visit, JSON.stringify(results));

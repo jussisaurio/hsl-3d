@@ -33,7 +33,7 @@ import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
 import { mountRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
-import { displayMaterial, compileCity } from "./optics.js";
+import { displayMaterial, compileCity, cityCompileTarget } from "./optics.js";
 import { walkers, prepareWalkers } from "./crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { orthoGLSL, orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
@@ -755,6 +755,11 @@ function horizonMap(entry, data) {
   return map;
 }
 
+function plant(entry,data,link) {
+  entry.updateGrove = vegetation(entry.group,entry.key,data.grove,
+    data.streetMask,data.irradiance,data.lightCells,link);
+}
+
 function mount(scene, entry, data, tex) {
   const { key, x, y } = entry;
   if (entry.range < 1600) {
@@ -772,15 +777,7 @@ function mount(scene, entry, data, tex) {
   mountCatenary(entry, data.wires);
   entry.grove = grove;
   entry.posts = data.posts;
-  if (grove.length && !entry.updateGrove)
-    entry.updateGrove = vegetation(
-      group,
-      key,
-      grove,
-      data.streetMask,
-      data.irradiance,
-      data.lightCells,
-    );
+  if (grove.length && !entry.updateGrove) plant(entry,data);
   if (!entry.ground) groundMesh(entry,data,tex);
   const ground = entry.ground;
   // Lighting can change during the staged uploads.
@@ -856,6 +853,7 @@ const active = new Map(),
   overview = new Map(),
   failures = new Map();
 const workers = [];
+let firstTile = true;
 let scene,
   queue = [],
   wanted = new Set(),
@@ -934,7 +932,7 @@ export function bindTile(renderer,camera,betweenFrames = false) {
       if (performance.now() - start > 2) break;
       continue;
     }
-    if (betweenFrames) {
+    if (betweenFrames || pendingTile.linear) {
       // The visible canvas must remain untouched until the next real draw.
       const target = pendingTile.staging ??= new T.WebGLRenderTarget(1,1);
       renderer.setRenderTarget(target);
@@ -964,12 +962,32 @@ function prepareTile(entry, data, tex, renderer, camera) {
     for (const tile of active.values())
       if (tile.tileProgram === variant && tile.quality === entry.quality) return;
     function stage(step) {
-      if (step) return;
-      entry.group = new T.Group();
-      groundMesh(entry, data, tex);
-      const map = horizonMap(entry, data);
-      if (data.parts.length) mountMunicipal(entry, data.parts, map, atlas);
-      prepareBuildings(entry, data, map);
+      // Spread the station setup over its eight transfers. Keep the scene
+      // and the live street indexes unchanged until the tile is complete.
+      const split = data.station && entry.first && data.parts.length === 8;
+      if (!step) {
+        entry.group = new T.Group();
+        groundMesh(entry, data, tex);
+        const map = horizonMap(entry, data);
+        if (data.parts.length) mountMunicipal(entry, data.parts, map, atlas);
+        prepareBuildings(entry, data, map);
+      }
+      if (data.station) {
+        if (step === (split ? 1 : 0)) concourse(entry,data.tracks,data.station,data.extras);
+        if (step === 2) data.graph = prepareRails(entry,data.rails,data.railway);
+        if (step === 3) data.people = prepareWalkers(entry,data.walks);
+        if (step === 4 && entry.marketLight) renderer.initTexture(entry.marketLight);
+        if (step === 5) entry.updateLawn = lawn(entry,data.lawn);
+        if (step === 6 && data.grove.length) plant(entry,data);
+        if (split && step === 2) {
+          pendingTile = entry;
+          entry.staging = cityCompileTarget(renderer, entry.quality);
+          entry.linear = !!entry.staging;
+          entry.bindings = [...entry.concourse, entry.ground, entry.city[0], entry.city[1]];
+        }
+        entry.bindings?.push(entry.city[step]);
+      }
+      if (step !== (split ? 2 : 0)) return;
       entry.linking = true;
       compileCity(renderer, entry.group, camera, entry.quality, scene)
         .then(() => { entry.linking = false; });
@@ -1026,8 +1044,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
       if (step === 4 && data.grove.length) {
         // Select the real coverage variant before compilation. Staging skips draw hooks.
         checkSamples(renderer);
-        entry.updateGrove = vegetation(entry.group,entry.key,data.grove,
-          data.streetMask,data.irradiance,data.lightCells,link);
+        plant(entry,data,link);
       }
     } else if (step === data.parts.length - 1 && data.horizon) {
       mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data), atlas);
@@ -1079,13 +1096,13 @@ export function build(root, renderer, camera) {
         if (!stillWanted()) return;
         tex = new T.Texture(data.bitmap);
         tex.needsUpdate = true;
-        await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera));
+        await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
         if (!stillWanted()) return;
         // A single-sheet tile has no other uploads to hide a cold shader
         // link behind. Avoid forcing the driver's result on the first pan.
         for (let i=0; entry.linking && i<24 && stillWanted(); i++)
           await new Promise(requestAnimationFrame);
-        await uploadSlot();
+        await uploadSlot(125, entry.first);
         // Keep the opening mesh until the frame loop has staged the last
         // VAOs. Bound the wait if a browser never reports shader readiness.
         for (let i = 0; i < 8 && entry.bindings?.length && stillWanted(); i++)
@@ -1148,6 +1165,8 @@ function pump() {
       worker.entry = entry;
       entry.opening = openingStream.pending;
       worker.postMessage(entry, [entry.grid.buffer]);
+      entry.first = firstTile && !entry.compact;
+      firstTile = false;
       break;
     }
   }

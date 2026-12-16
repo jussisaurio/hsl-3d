@@ -198,3 +198,33 @@ try {
   else delete global.createImageBitmap;
   delete global.requestAnimationFrame;
 }
+
+// A pinch can start with ordinary work already waiting. Only the opening
+// tile can advance through it, and it must still respect transfer spacing.
+global.requestAnimationFrame = (f) => frames.push(f);
+try {
+  const order = [];
+  const background = uploadSlot().then(() => order.push("background"));
+  const opening = stageMunicipal(
+    [{ bitmap: { id: 1 } }, { bitmap: { id: 2 } }],
+    { initTexture: (tex) => order.push(tex.image.id) },
+    () => true,
+    undefined,
+    true,
+  );
+  for (const t of [12000, 12016, 12032, 12048, 12064, 12130]) {
+    zoomWork(t);
+    assert.equal(frames.length, 1);
+    frames.shift()(t);
+    await Promise.resolve();
+    assert.deepEqual(order, t < 12064 ? [1] : [1, 2]);
+  }
+  await opening;
+  assert.equal(frames.length, 1);
+  frames.shift()(12231);
+  await background;
+  assert.deepEqual(order, [1, 2, "background"]);
+  assert.equal(frames.length, 0);
+} finally {
+  delete global.requestAnimationFrame;
+}

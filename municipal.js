@@ -287,11 +287,11 @@ function aerialTexture(bitmap) {
 // A single tile can contain eight 1024² atlases. Warm one mip chain
 // per frame before committing the tile atomically, even for atlases
 // currently outside the frustum. The next camera turn is then cheap.
-export async function stageMunicipal(parts, renderer, wanted, prepare) {
+export async function stageMunicipal(parts, renderer, wanted, prepare, opening) {
   if (!renderer) return;
   let step = 0;
   for (const part of parts) {
-    await uploadSlot(prepare && part.small ? 48 : 125);
+    await uploadSlot(opening ? 64 : prepare && part.small ? 48 : 125, opening);
     if (!wanted()) return;
     part.photo ??= aerialTexture(part.bitmap);
     renderer.initTexture(part.photo);

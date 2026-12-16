@@ -21,7 +21,9 @@ function admit(now) {
   // Leave the active part of a gesture to camera updates. Still let one
   // producer through every 125 ms so a sustained pan cannot starve the map.
   // Small foreground sheets can overlap program linking every three frames.
-  if (zooming(now) || (navigating(now) && now - last < waiting[0].interval)) {
+  const next = waiting[0];
+  if ((!next.opening && zooming(now)) ||
+      (navigating(now) && now - last < next.interval)) {
     requestAnimationFrame(admit);
     return;
   }
@@ -30,10 +32,15 @@ function admit(now) {
   waiting.shift().resolve();
   if (waiting.length) requestAnimationFrame(admit);
 }
-export function uploadSlot(interval = 125) {
+export function uploadSlot(interval = 125, opening = false) {
   if (typeof requestAnimationFrame !== "function") return Promise.resolve();
   return new Promise((resolve) => {
-    waiting.push({resolve, interval});
+    // Only the first desktop tile can jump the queue. Its sheets arrive
+    // serially, so it can have at most one outstanding transfer. Keep the
+    // same single-frame gate even if a background request is already queued.
+    const job = {resolve, interval, opening};
+    if (opening) waiting.unshift(job);
+    else waiting.push(job);
     if (waiting.length === 1) requestAnimationFrame(admit);
   });
 }
