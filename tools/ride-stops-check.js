@@ -104,7 +104,6 @@ try {
     if (mode === "bus") {
       // Return to the recorded start for a deterministic set of sightings.
       await page.reload();
-      await page.tap("#ride-open");
       await title.tap();
       const first = board.locator("li").first();
       await first.locator("summary").tap();

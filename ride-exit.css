@@ -250,3 +250,94 @@ body.seated #info:has(#ride-stops[open]) {
 #ride-stops .ride-links button[data-next] small {
   color: #94edc8;
 }
+
+/* The stop list and the full panel share a single native disclosure.
+   Its header sits behind the line number and beside the two actions. */
+@media (pointer: coarse) {
+  body.chasing #info.ride-pocket:has(#ride-stops:not([hidden])) {
+    width: min(276px, calc(100cqw - 24px));
+    grid-template-columns: minmax(0, 1fr) 70px 52px;
+    align-items: start;
+  }
+  #info.ride-pocket:has(#ride-stops:not([hidden])) #ride-leave span {
+    display: none;
+  }
+  #info.ride-pocket:has(#ride-stops:not([hidden]))
+    :is(#ride-open, #ride-leave) {
+    grid-row: 1;
+    z-index: 1;
+  }
+  #info.ride-pocket #ride-open {
+    grid-column: 2;
+  }
+  #info.ride-pocket #ride-leave {
+    grid-column: 3;
+  }
+  body.chasing #info.ride-pocket:has(#ride-stops:not([hidden])) #line {
+    grid-area: 1 / 1;
+    z-index: 1;
+    pointer-events: none;
+    max-width: calc(100% - 58px);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  #info.ride-pocket #ride-stops:not([hidden]) {
+    grid-area: 1 / 1 / 2 / -1;
+    margin: 0;
+    min-width: 0;
+    background: none;
+  }
+  #info.ride-pocket #ride-stops > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12px;
+    grid-template-rows: 18px 20px;
+    width: calc(100% - 130px);
+    gap: 0;
+    height: 38px;
+    padding: 0;
+  }
+  #info.ride-pocket #ride-stops > summary small {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #info.ride-pocket #ride-stops > summary b {
+    grid-area: 2 / 1;
+    font-size: 12px;
+    color: #fff;
+  }
+  #info.ride-pocket #ride-stops > summary span {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-self: end;
+    font-size: 11px;
+    color: #ffda7c;
+  }
+  #info.ride-pocket #ride-stops > summary:after {
+    grid-area: 2 / 2;
+    justify-self: end;
+  }
+  #info.ride-pocket #ride-stops select {
+    margin-top: 6px;
+  }
+  body.chasing #info.ride-pocket:has(#ride-stops[open]:not([hidden])) {
+    max-height: min(390px, 100cqh - 206px);
+    grid-template-rows: minmax(0, 1fr);
+    z-index: 4;
+  }
+  #info.ride-pocket #ride-stops[open] {
+    min-height: 0;
+    align-self: stretch;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    scroll-padding-top: 38px;
+    isolation: isolate;
+  }
+  #info.ride-pocket #ride-stops[open] > summary {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    width: 100%;
+    padding-right: 130px;
+    background: #0e1a2b;
+  }
+}

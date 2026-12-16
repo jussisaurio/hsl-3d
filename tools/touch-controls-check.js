@@ -156,8 +156,35 @@ try {
       await page.waitForSelector("body.seated #ride-open");
       await page.waitForTimeout(1300);
       await shot("pocket");
-      console.log(engine.name(), await box("#info"));
-      assert((await box("#info")).height < 100);
+      const summary = "#ride-stops > summary";
+      await page.waitForSelector(summary);
+      assert.equal(await page.innerText(summary + " b"), "Kaisaniemenpuisto");
+      assert.match(await page.innerText(summary + " span"), /≈ .+ m/);
+      for (const size of [
+        { width: 320, height: 568 },
+        { width: 844, height: 390 },
+      ]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(220);
+        assert((await box("#info")).height <= 94);
+        assert(
+          await page
+            .locator("#line")
+            .evaluate((el) => el.scrollWidth <= el.clientWidth),
+        );
+        await tap(summary);
+        await tap("#ride-stops li:first-child summary");
+        const panel = await box("#info");
+        assert(panel.y + panel.height <= (await box("#trips")).y);
+        await page
+          .locator("#ride-stops")
+          .evaluate((el) => (el.scrollTop = el.scrollHeight));
+        for (const selector of ["#ride-open", "#ride-leave", summary])
+          await page.locator(selector).tap({ trial: true, timeout: 3000 });
+        await tap(summary);
+        assert(await page.isVisible("body.seated #ride-open"));
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
       await tap("#ride-open");
       await shot("expanded");
       await tap("#operator");
