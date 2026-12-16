@@ -126,3 +126,64 @@ for (let i = 0; i < measured.xyz.length; i += 3) {
   if (x >= 40 && ny > 0) assert.equal(y, 9);
 }
 assert(planes >= 6);
+
+// Upper floors repeat a single balcony column per four-bay atlas repeat.
+import * as T from "three";
+import { balconyBays } from "../balcony-bays.js";
+function columns(styles) {
+  return extrude(
+    { length: styles.length, feature: (i) => box(10 + i * 10, 13) },
+    "test",
+    null,
+    null,
+    null,
+    styles,
+  ).decks;
+}
+assert.equal(columns("F").length, 0);
+assert.equal(columns("B").length, 0); // fourth bay absent on this short wall
+const stack = columns("DI");
+assert.equal(stack.length, 6 * 8); // shared wall omitted in both directions
+for (let i = 0; i < stack.length; i += 8) {
+  const [x, y, z, code, nx, nz, w, h] = stack.subarray(i, i + 8);
+  assert.equal(code >> 4, 3);
+  assert.equal(code & 15, x < 20 ? 3 : 8);
+  assert.equal(h, 3.25);
+  assert(Math.abs(y - 1.15 * h) < 1e-5);
+  assert(Math.abs(w - ((10 / 3) * 104) / 128) < 1e-5);
+  assert.equal(Math.hypot(nx, nz), 1);
+  assert.equal(Math.hypot(x - (x < 20 ? 15 : 25), z - 25), 5);
+  assert((x - (x < 20 ? 15 : 25)) * nx + (z - 25) * nz > 0);
+}
+const entry = {
+  ground: {
+    position: new T.Vector3(-1216, 0, 1216),
+    material: { uniforms: { grain: { value: null } } },
+  },
+  group: new T.Group(),
+};
+const update = balconyBays(entry, stack);
+const cam = { position: new T.Vector3() };
+update(cam);
+assert(!entry.decks);
+cam.position.set(-1196, 4, 1241);
+update(cam);
+const decks = entry.decks.geometry,
+  attr = decks.getAttribute("anchor");
+assert.equal(decks.instanceCount, 18);
+const revision = attr.data.version;
+for (let i = 0; i < 18; i++) {
+  assert.equal(attr.getW(i), stack[Math.floor(i / 3) * 8 + 3] & 15);
+  assert(Math.abs(attr.getY(i) - (1.15 + (i % 3)) * 3.25) < 1e-5);
+}
+cam.position.x += 10;
+update(cam);
+assert.equal(attr.data.version, revision);
+cam.position.x += 300;
+update(cam);
+assert.equal(entry.decks.visible, false);
+cam.position.x -= 310;
+update(cam);
+assert.equal(entry.decks.visible, true);
+assert.equal(entry.group.children.length, 1);
+assert.equal(decks.instanceCount, 18);

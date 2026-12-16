@@ -90,6 +90,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
   const xyz = [],
     uv = [],
     styles = [],
+    decks = [],
     vents = [];
   const edges = new Map(),
     heights = mask ? new Uint8Array(mask) : new Uint8Array(cells * cells),
@@ -386,6 +387,25 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       point(b, hi, start + u, v1);
       point(b, lo, start + u, v0);
       point(a, lo, start, v0);
+
+      // Match the balcony columns in bake-facades. Never span a party
+      // wall or a split storey. Keep only the owning tile at a seam.
+      const style = Math.floor(variant);
+      if (u && (style === 1 || style === 3 || style === 8)) {
+        const pitch = d / (4 * u), rise = (h - min) / floors;
+        if (pitch < 2.65 || rise < 2.5) continue;
+        for (let bay = style === 1 ? 3 : 1; bay < u * 4; bay += 4) {
+          const along = (bay + .5) * pitch;
+          const x = a.x - nz * along, z = a.y + nx * along;
+          if (x < 0 || z < 0 || x >= size || z >= size) continue;
+          const first = Math.max(1, Math.ceil(v0));
+          const count = Math.floor(v1) - first;
+          // One 32-byte column. Low four bits hold the style,
+          // high bits hold the number of repeated upper floors.
+          if (count > 0) decks.push(x, min + (first + .15) * rise, z,
+            count * 16 + style, nx, nz, pitch * .8125, rise);
+        }
+      }
     }
   }
   // Project only from shadow-facing roof edges. The stored value is the
@@ -413,6 +433,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     }
   return {
     horizon,
+    decks: new Float32Array(decks),
     heights,
     normals: new Int8Array(normals),
     xyz: new Float32Array(xyz),

@@ -372,6 +372,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
     const transfer = geometry.xyz
       ? [
           geometry.xyz.buffer,
+          geometry.decks.buffer,
           geometry.uv.buffer,
           geometry.styles.buffer,
           geometry.heights.buffer,

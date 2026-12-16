@@ -1,3 +1,5 @@
+import { facadeRelief } from "./facade-relief.js";
+import { balconyBays } from "./balcony-bays.js";
 import {facadeGLSL} from "./facade-shader.js";
 import { updateCityDetail } from "./city-detail.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
@@ -117,8 +119,9 @@ const buildings = new T.ShaderMaterial({
   fragmentShader:
     common +
     `
-uniform sampler2D facades;
+uniform sampler2D facades,grain;
 ${facadeGLSL}
+${facadeRelief}
 uniform sampler2D horizon;
 flat varying vec2 info;
 flat varying vec3 face;
@@ -172,6 +175,28 @@ void main(){
  float ao=(1.-.32*groundFloor)*(.70+.30*smoothstep(0.,1.4,info.y-pos.y));
  vec2 room=floor(vec2(st.x*4.,st.y));
  float seed=fract(sin(dot(room,vec2(41.3,17.1))+variant*72.)*4375.);
+ // At street scale let the same atlas serve as a distant reflected
+ // street. Intersect a parallel plane so neighboring panes stay coherent.
+ float closeWall=1.-smoothstep(42.,105.,dist);
+ vec2 tangent=vec2(-n.z,n.x);
+ vec2 wall=vec2(dot(tangent,pos.xz),pos.y);
+ vec2 wx=dFdx(wall),wy=dFdy(wall);
+ vec2 footprint=fwidth(grad)*508.;
+ vec2 slope=vec2(dot(tangent,-eyeVector.xz),-eyeVector.y)/max(.4,dot(eyeVector,n));
+ vec2 mirror=(wall+28.*slope)/vec2(23.,20.);
+ vec2 mx=dFdx(mirror),my=dFdy(mirror);
+ if(closeWall>0.){
+   if(max(footprint.x,footprint.y)<2.46)facadeDetail(a,st,int(variant),footprint);
+   float rough=textureGrad(grain,wall*.25,wx*.25,wy*.25).r-.5;
+   a.rgb*=1.+.14*rough*(1.-a.a)*closeWall;
+   float kind=floor(variant);
+   if(kind==1.||kind==3.||kind==8.){
+     float bay=abs(fract(st.x)-(kind==1.?.875:.375))*4.;
+     float contact=1.-smoothstep(.38,.57,bay);
+     float under=1.-smoothstep(.01,.24,mod(.15-st.y,1.));
+     ao*=1.-closeWall*contact*under*step(.91,st.y)*(.24+.23*sunlight);
+   }
+ }
  if(daylight){
  vec3 view=normalize(eyeVector);
  float fresnel=pow(1.-clamp(dot(view,n),0.,1.),4.);
@@ -179,6 +204,14 @@ void main(){
  float edge=textureLod(horizon,(pos.xz+ray.xz*32.)/1216.,0.).r*255.;
  float sky=smoothstep(-3.,8.,pos.y+32.*ray.y-edge);
  vec3 reflection=mix(vec3(.13,.176,.21),horizonColor(ray)*.73,sky);
+ if(closeWall>0.&&a.a>.01){
+   float skyline=textureLod(horizon,(pos.xz+28.*ray.xz/max(.22,dot(view,n)))/1216.,0.).r*255.;
+   vec3 opposite=textureGrad(facades,fract(mirror)*.328+vec2(.336,.669),mx*.328,my*.328).rgb;
+   float above=smoothstep(-1.,2.,mirror.y*20.-skyline);
+   vec3 environment=mix(opposite*vec3(.70,.78,.85),horizonColor(ray)*.73,above);
+   reflection=mix(reflection,environment,closeWall);
+   a.rgb*=1.-.26*closeWall*a.a;
+ }
  col=a.rgb*(vec3(.62,.71,.83)+sunlight*vec3(.55,.45,.32));
  col=mix(col,a.rgb*(.64+.24*seed)+reflection*(.31+.35*fresnel),a.a)*ao;
  }else{
@@ -812,11 +845,13 @@ function prepareBuildings(entry, data, map) {
   Object.assign(material.uniforms, sunUniforms);
   material.uniforms.daylight = daylight;
   material.uniforms.facades.value = atlas;
+  material.uniforms.grain = grain;
   material.uniforms.horizon.value = map;
   const mesh = new T.Mesh(geo, material);
   mesh.position.copy(ground.position);
   group.add(mesh);
   entry.buildings = mesh;
+  if (data.decks?.length) entry.updateDecks = balconyBays(entry, data.decks);
   mesh.layers.enable(1);
   if (vents.length) {
     const details = new T.InstancedMesh(
@@ -1180,6 +1215,7 @@ function drop(s) {
   s.street?.geometry.dispose();
   s.street?.material.dispose();
   s.buildings?.geometry.dispose();
+  s.decks?.geometry.dispose();
   for (const mesh of s.concourse || []) {
     mesh.geometry.dispose();
     mesh.material.dispose();
@@ -1470,6 +1506,10 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
     // foreground, especially looking down a road across a tile boundary.
     const edge = tileDistance(camera.position, s, size);
     const eyeRange = Math.hypot(edge, Math.max(0, camera.position.y - 35));
+    if (s.updateDecks) {
+      if (eyeRange < 150) s.updateDecks(camera);
+      else if (s.decks) s.decks.visible = false;
+    }
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
