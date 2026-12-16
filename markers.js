@@ -138,3 +138,35 @@ export function markerOverlap(places, pins, x, y, r, wide) {
     if (Math.abs(a.y - y) < dy && Math.abs(a.x - x) < dx + a.w) return true;
   return false;
 }
+
+// Visible markers always occupy a prefix of the pool. Reuse its last
+// permutation on translations. Index breaks ties in original feed order.
+function markerOrder(a, b) {
+  return b.priority - a.priority || b.p.y - a.p.y || a.index - b.index;
+}
+export function orderMarkers(sorted, pool, count) {
+  if (count !== sorted.length) {
+    sorted.length = count;
+    for (let i=0;i<count;i++) sorted[i]=pool[i];
+    sorted.sort(markerOrder);
+    return;
+  }
+  // Most frames have at most a few crossings. Bound insertion work when
+  // a filter, a camera turn or new fleet data changes many positions.
+  let budget = 32;
+  for (let i=1;i<count;i++) {
+    const current=sorted[i];
+    if (markerOrder(sorted[i-1], current)<=0) continue;
+    let j=i;
+    do {
+      sorted[j]=sorted[j-1];
+      j--;
+      budget--;
+    } while (j && markerOrder(sorted[j-1],current)>0);
+    sorted[j]=current;
+    if (budget<=0) {
+      sorted.sort(markerOrder);
+      return;
+    }
+  }
+}

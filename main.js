@@ -3,7 +3,7 @@ import { timeText } from "./helsinki-time.js";
 import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
-import { markerArt, placeOffset, markerOverlap } from "./markers.js";
+import { orderMarkers, markerArt, placeOffset, markerOverlap } from "./markers.js";
 import { beginPrediction, finishPrediction } from "./city-detail.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
@@ -1559,7 +1559,8 @@ function draw(activePath, vehicle, inRange) {
       useRibbon(vehicle),
     );
   }
-  pins.length = visible.length = dots.length = 0;
+  pins.length = dots.length = 0;
+  let count = 0;
   const labelRadius = Math.max(130, dist * 1.35);
   const radiusSquared = labelRadius ** 2;
   const dotOpacity = T.MathUtils.smoothstep(dist, 215, 285);
@@ -1568,7 +1569,7 @@ function draw(activePath, vehicle, inRange) {
     // Foreshortened streets used to collect hundreds of pins on the skyline.
     const gap2 = (v.x - x) ** 2 + (v.z - z) ** 2;
     if (!regional && v.id !== selected && gap2 > radiusSquared) continue;
-    const marker = markerPool[visible.length] ??= {p:{},v:null};
+    const marker = markerPool[count] ??= {p:{},v:null,index:count,priority:0,opacity:1};
     const p = screen(v.x, v.z, 4, marker.p);
     if (!p.visible || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
     if (
@@ -1590,7 +1591,7 @@ function draw(activePath, vehicle, inRange) {
       1 - T.MathUtils.smoothstep(gap2 / radiusSquared, .62, 1);
     if (marker.opacity < .05) continue;
     marker.v = v;
-    visible.push(marker);
+    count++;
     const c = colors[v.mode];
     if (regional) {
       artwork.regional(ctx, p.x, p.y, regionalColors[v.mode]);
@@ -1622,11 +1623,7 @@ function draw(activePath, vehicle, inRange) {
     }
   }
   previousLabels.clear();
-  visible.sort(
-    (a, b) =>
-      b.priority - a.priority ||
-      b.p.y - a.p.y,
-  );
+  orderMarkers(visible,markerPool,count);
   ctx.font = "bold 14px Arial";
   for (let { v, p, opacity } of visible) {
     const c = colors[v.mode],

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { markerArt, placeOffset, markerOverlap } from "../markers.js";
+import { orderMarkers, markerArt, placeOffset, markerOverlap } from "../markers.js";
 let state = 7;
 const random = () =>
   (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
@@ -59,3 +59,25 @@ assert.deepEqual(painted, ["KAMPPI","LEPPÄVAARA"]);
 assert.equal(drawn[2][0], drawn[3][0]);
 assert.equal(drawn[3][1] - drawn[2][1], .5);
 delete globalThis.document;
+
+// Compare changing visibility, crossing labels, equal depths and abrupt
+// camera reversals to a fresh stable sort of the input on every frame.
+const pool = Array.from({length:520},(_,index)=>({
+  index,priority:0,p:{y:Math.floor(random()*110)}
+}));
+const ordered=[];
+for(let frame=0;frame<500;frame++){
+  const count=frame%11===0?Math.floor(random()*pool.length):pool.length;
+  for(let i=0;i<count;i++){
+    const m=pool[i];
+    m.p.y=frame%17===0?-m.p.y:m.p.y+1;
+    if(random()<.005)m.p.y++;
+    if(random()<.003)m.priority=(m.priority+1)%3;
+  }
+  const expected=pool.slice(0,count).sort((a,b)=>b.priority-a.priority||b.p.y-a.p.y);
+  orderMarkers(ordered,pool,count);
+  assert.equal(ordered.length,count);
+  for(let i=0;i<count;i++)assert.equal(ordered[i],expected[i]);
+}
+orderMarkers(ordered,pool,0);
+assert.deepEqual(ordered,[]);
