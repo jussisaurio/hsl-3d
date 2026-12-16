@@ -10,7 +10,7 @@ export function installExit(state, dimensions, route, clear, island, walk) {
   button.setAttribute("aria-keyshortcuts", "E");
   button.innerHTML = "<kbd>E</kbd>Get off <span></span>";
   document.querySelector("#info").append(button);
-  const stops = installRideStops(button.parentNode, refresh);
+  const stops = installRideStops(button.parentNode, refresh, state);
   const label = button.lastChild;
   const camera = rideCamera(state);
   let offered, last;

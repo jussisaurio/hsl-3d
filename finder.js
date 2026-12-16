@@ -1,14 +1,11 @@
 import "./finder.css";
 import { savedStops } from "./saved-stops.js";
 import { poleMap } from "./nearby-poles.js";
-import files from "./asset-index.js";
-import { assetFetch } from "./asset-url.js";
+import { loadStops } from "./stop-register.js";
 import {
   findStops,
   fold,
   sightings,
-  stopIndex,
-  searchRows,
   siblings,
   wantsStops,
 } from "./stop-search.js";
@@ -19,18 +16,6 @@ function element(tag, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
-async function loadStops() {
-  const response = await assetFetch("/stops.json", {
-    signal: AbortSignal.timeout(12000),
-  });
-  if (!response.ok) throw Error(response.status);
-  const rows = await response.json();
-  if (files) return stopIndex(rows);
-  const ids = await assetFetch("/stop-ids.json");
-  if (!ids.ok) throw Error(ids.status);
-  return stopIndex(searchRows(rows, await ids.json()));
-}
-
 export function createFinder({
   stationViews,
   harborViews,

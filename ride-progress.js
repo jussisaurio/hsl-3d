@@ -165,12 +165,14 @@ export function progressTracker() {
 
 // Same-name stops on different sides of a street can have different services.
 // The local register only covers road modes. Don't infer timetabled connections.
+export function connectingPoles([x,z,name], rows) {
+  return rows.filter(([a,b,,, ,label])=>label === name && (a-x)**2 + (b-z)**2 <= 100**2);
+}
+
 export function connectingLines(stop, rows, v) {
-  const [x, z, name] = stop,
-    bus = new Set(),
+  const bus = new Set(),
     tram = new Set();
-  for (const [a, b, , flags, , label, served] of rows) {
-    if (label !== name || (a - x) ** 2 + (b - z) ** 2 > 100 ** 2) continue;
+  for (const [, , , flags, , , served] of connectingPoles(stop,rows)) {
     const mode = flags & 1 ? "tram" : "bus";
     for (const line of served.split(" "))
       if (line && !(mode === v.mode && line === v.line))

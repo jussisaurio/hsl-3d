@@ -53,7 +53,10 @@ try {
     assert.equal(await names.first().innerText(), expected);
     assert.equal(await names.count(), mode === "ferry" ? 1 : 4);
     if (mode === "bus") {
-      const details = board.locator("li details").first();
+      const details = board
+        .locator("li")
+        .filter({ hasText: "Hakaniemi" })
+        .locator("details");
       await details.locator("summary").tap();
       await details.locator(".tram").waitFor();
       assert.match(await details.locator(".bus").innerText(), /61/);
@@ -98,6 +101,43 @@ try {
     await page.click("#seat");
     await board.waitFor({ state: "hidden" });
     assert(await banner.isHidden());
+    if (mode === "bus") {
+      // Return to the recorded start for a deterministic set of sightings.
+      await page.reload();
+      await page.tap("#ride-open");
+      await title.tap();
+      const first = board.locator("li").first();
+      await first.locator("summary").tap();
+      const ride = first.locator(".ride-links button").first();
+      await ride.waitFor();
+      assert.match(await first.locator(".ride-links").innerText(), /Replay/);
+      assert.equal(await first.locator("[data-next]").count(), 0);
+      assert(
+        await page
+          .locator("#info")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+      await page.screenshot({ path: "/tmp/ride-links.jpg", quality: 95 });
+      const line = (await ride.locator("span").innerText()).split(" → ")[0];
+      await ride.tap();
+      await page.waitForSelector("body.seated #ride-open");
+      await page.waitForFunction(
+        (line) =>
+          document
+            .querySelector("#line")
+            .innerText.trim()
+            .replace(/\s+/g, " ") === line,
+        line,
+      );
+      await page.tap("#ride-open");
+      assert.equal(
+        await page.getAttribute("#passenger", "aria-pressed"),
+        "true",
+      );
+      assert.equal(await board.evaluate((el) => el.open), false);
+      assert(await banner.isHidden());
+      console.log("Switched to", line);
+    }
     assert.deepEqual(errors, []);
     console.log(mode, expected, phone ? "touch" : "desktop");
     await page.close();

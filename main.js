@@ -596,7 +596,7 @@ function updateExit(inside) {
       () => {
         const current = driverRide && vehicles.find(a => a.id === selected);
         const v = (seatRide || current?.mode === "train") && current;
-        return {v, vehicles, time:feedTime, rows:nearbyStops, online, frame:renderer.info.render.frame};
+        return {v, vehicles, time:feedTime, rows:nearbyStops, online, history, board, frame:renderer.info.render.frame};
       },
       dimensions, route,
       (a,b) => roofFloor(a,b,roofAt) <= freeCameraGround(a,b) + 1.7,

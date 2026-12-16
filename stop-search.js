@@ -56,6 +56,11 @@ export function findStops(stops, term, x, z) {
   return hits.slice(0, 8).map((hit) => hit.s);
 }
 
+// A rendered pose can lag the newest feed point by several seconds.
+export function reportedStop(v, history) {
+  return history(v.id,true)?.points.findLast(p=>p.time===v.time)?.nextStop;
+}
+
 export function sightings(stop, { vehicles, time, online, history }) {
   const lines = stop.lines.split(" "),
     now = Math.floor(time);
@@ -67,12 +72,7 @@ export function sightings(stop, { vehicles, time, online, history }) {
     const d = Math.hypot(v.x - stop.x, v.z - stop.z);
     if (!(d <= 1000)) continue;
     // Only consult live history for nearby vehicles while the panel is open.
-    // The rolling buffer can shift between frames. Match the displayed time
-    // rather than the newest report, which can be several seconds ahead.
-    const stream = online && stop.id && history(v.id, true);
-    const next =
-      !!stream &&
-      stream.points.findLast((p) => p.time === v.time)?.nextStop === stop.id;
+    const next = !!(online && stop.id && reportedStop(v,history) === stop.id);
     // A pole can serve more lines than fit on the physical sign.
     if (next || lines.includes(String(v.line)))
       nearby.push({ v, d: Math.round(d), next });

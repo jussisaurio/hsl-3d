@@ -1,6 +1,11 @@
 import { reminderPanel } from "./ride-reminder.js";
 import { stopCount, stopsAt } from "./stops.js";
-import { progressTracker, connectingLines } from "./ride-progress.js";
+import { linkRides } from "./ride-links.js";
+import {
+  progressTracker,
+  connectingLines,
+  connectingPoles,
+} from "./ride-progress.js";
 function metres(distance) {
   return distance >= 1000
     ? (distance / 1000).toFixed(1) + " km"
@@ -9,13 +14,13 @@ function metres(distance) {
 function write(el, s) {
   if (el.textContent !== s) el.textContent = s;
 }
-export function installRideStops(container, refresh) {
+export function installRideStops(container, refresh, state) {
   const progress = progressTracker();
   const panel = document.createElement("details");
   panel.id = "ride-stops";
   panel.hidden = true;
   panel.innerHTML =
-    '<summary title="Estimated stops along the route"><small>Next</small><b></b><span></span></summary><ol></ol><div>Estimated route · Nearby bus and tram lines</div>';
+    '<summary title="Estimated stops along the route"><small>Next</small><b></b><span></span></summary><ol></ol><div>Estimated route · Both directions · Check schedules separately</div>';
   const list = panel.querySelector("ol"),
     name = panel.querySelector("b"),
     distance = panel.querySelector("span");
@@ -25,10 +30,13 @@ export function installRideStops(container, refresh) {
     if (panel.open || vehicle !== undefined) refresh();
   };
   let vehicle, shown, from, register;
+  const links = [];
   function reset() {
     panel.hidden = true;
     panel.open = false;
     shown = undefined;
+    links.length = 0;
+    list.replaceChildren();
   }
   function update(v, time, path, point) {
     const changed = vehicle !== v?.id;
@@ -61,22 +69,21 @@ export function installRideStops(container, refresh) {
         ),
       );
       const nodes = [];
+      links.length = 0;
       for (let i = next; i < end; i++) {
         const li = document.createElement("li"),
-          lines = connectingLines(
-            stops[i],
-            stopsAt(stops[i][0], stops[i][1]),
-            v,
-          );
+          rows = stopsAt(stops[i][0], stops[i][1]),
+          lines = connectingLines(stops[i], rows, v);
         li.innerHTML = "<b></b><span></span>";
         li.firstChild.textContent = stops[i][2];
         const count = lines.tram.length + lines.bus.length;
-        const transfers = count > 8 ? document.createElement("details") : li;
+        const transfers = count ? document.createElement("details") : li;
         if (transfers !== li) {
           transfers.dataset.index = String(i);
           transfers.open = expanded.has(String(i));
           const title = document.createElement("summary");
-          title.textContent = count + " nearby lines";
+          title.textContent =
+            count + (count === 1 ? " line" : " lines") + " · Nearby rides";
           transfers.append(title);
           li.append(transfers);
         }
@@ -89,10 +96,20 @@ export function installRideStops(container, refresh) {
             (mode === "tram" ? "Tram  " : "Bus  ") + services.join(" · ");
           transfers.append(small);
         }
+        if (count)
+          links.push(
+            linkRides(
+              transfers,
+              connectingPoles(stops[i], rows),
+              state,
+              refresh,
+            ),
+          );
         nodes.push(li);
       }
       list.replaceChildren(...nodes);
     }
+    for (const updateLinks of links) updateLinks();
     for (let i = next; i < end; i++)
       write(
         list.children[i - next].children[1],

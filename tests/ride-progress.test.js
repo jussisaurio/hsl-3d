@@ -159,3 +159,66 @@ assert.equal(reminderStatus(returnTrip, loop, { stop: "Pasila" }), "Here");
 loop.next = 4;
 loop.distance = 3600;
 assert.equal(reminderStatus(returnTrip, loop), "Passed");
+
+import { connections } from "../ride-connections.js";
+import { connectingPoles } from "../ride-progress.js";
+{
+  const poles = connectingPoles(route.stops[0], rows);
+  assert.deepEqual(poles, rows.slice(0, 2));
+  const service = (id, x, line = "14", mode = "bus", time = 100) => ({
+    id,
+    x,
+    z: 0,
+    line,
+    mode,
+    time,
+    to: "Centre",
+  });
+  const current = service("own", 2, "1");
+  const ids = new Map([
+    ["a", 1001],
+    ["b", 1002],
+  ]);
+  const snapshot = {
+    v: current,
+    time: 100.9,
+    online: true,
+    vehicles: [
+      current,
+      service("same-line", 10, "1"),
+      service("other-mode", 21, "1", "tram"),
+      service("near", 6),
+      service("duplicate", 8),
+      service("old", 3, "84", "bus", 90),
+      service("future", 3, "84", "bus", 101),
+      service("wrong", 3, "7"),
+      service("report", 701, "12"),
+      service("far", 1010, "84"),
+      service("inexact", 600, "84"),
+      service("out", 600, "4", "tram"),
+    ],
+    history: (id) => ({
+      points: [
+        { time: 100, nextStop: { report: 1002, far: 1002, out: 1002 }[id] },
+        { time: 101, nextStop: 1002 },
+      ],
+    }),
+  };
+  const picks = connections(poles, snapshot, ids);
+  assert.deepEqual(
+    picks.map((r) => r.v.id),
+    ["report", "near", "other-mode"],
+  );
+  assert.equal(picks[0].exact, true);
+  assert.equal(picks[0].code, "b");
+  assert.equal(picks[1].distance, 4);
+  assert(!picks[1].exact);
+  snapshot.online = false;
+  snapshot.history = () => assert.fail("Replay never consults live history");
+  assert.deepEqual(
+    connections(poles, snapshot, ids).map((r) => r.v.id),
+    ["near", "other-mode"],
+  );
+  snapshot.time = 112;
+  assert.deepEqual(connections(poles, snapshot, ids), []);
+}
