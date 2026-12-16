@@ -309,7 +309,15 @@ export function prepareStationPart(entry, i) {
   return mesh;
 }
 
+// Shared by the material and the streaming scheduler. The port also
+// has a distinct ground shader, even within the western terminal area.
+export function surveyVariant(key) {
+  if (key === "9327-4742") return "WEST_OFFICES";
+  if (key === "9329-4744") return "SUOMENLINNA";
+  return /^932[56]-474[34]$/.test(key) ? "WEST_TERMINAL" : "";
+}
 export function mountMunicipal(entry, parts, map, atlas) {
+  const variant = surveyVariant(entry.key);
   if (entry.key === "9327-4742") {
     entry.copper = streetPhoto("/roofs/kaivokatu.jpg", false, null, 8);
     if (!entry.bindings) for(let i=0;i<4;i++) prepareStationPart(entry,i);
@@ -345,7 +353,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
       );
       geo.boundingSphere = new T.Sphere(new T.Vector3(...center), radius);
       const mat = new T.ShaderMaterial({
-        defines: entry.key==="9327-4742"?{WEST_OFFICES:1}:entry.church ? { SUOMENLINNA: 1 } : /^932[56]-474[34]$/.test(entry.key) ? { WEST_TERMINAL: 1 } : {},
+        defines: variant ? { [variant]: 1 } : {},
         vertexShader,
         fragmentShader,
         side: T.DoubleSide,

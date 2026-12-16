@@ -140,6 +140,9 @@ export function updateOrtho(s, x, z, distance, renderer) {
       const texture = new T.Texture(image);
       texture.anisotropy = 4;
       texture.needsUpdate = true;
+      // Admit the GPU transfer in the same slot as the bitmap. Leave
+      // unseen tiles lazy so a pan needn't allocate their mip chains.
+      if (renderer?.properties.has(s.ground.material)) renderer.initTexture(texture);
       dispose(slot.value);
       slot.value = texture;
       s.photoSize = width;

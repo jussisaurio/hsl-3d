@@ -39,7 +39,7 @@ import { mountCatenary } from "./catenary.js";
 import { orthoGLSL, orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
-import { prepareStationPart, stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
+import { surveyVariant, prepareStationPart, stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, regionSteps, regionGrid, terrainReady, terrainPending } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -956,6 +956,13 @@ function prepareTile(entry, data, tex, renderer, camera) {
     // Wait offscreen while the remaining atlases arrive. Otherwise the
     // first visible draw synchronously asks for every program's uniforms.
     if (!parallel || !data.horizon) return;
+    // Resident materials retain Three's shared programs. Reuse them without
+    // starting another compile pass. Once evicted, the next tile warms again.
+    const variant = entry.key === "9325-4744" ? "port" :
+      data.parts.length ? surveyVariant(entry.key) : "fallback";
+    entry.tileProgram = variant;
+    for (const tile of active.values())
+      if (tile.tileProgram === variant && tile.quality === entry.quality) return;
     function stage(step) {
       if (step) return;
       entry.group = new T.Group();
@@ -1482,6 +1489,9 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
           const tex = new T.Texture(bitmap);
           tex.anisotropy = 4;
           tex.needsUpdate = true;
+          // An idle frame can skip the scene. Bind upgrades for already
+          // drawn tiles now, before the next gesture wakes them together.
+          if (renderer.properties.has(s.ground.material)) renderer.initTexture(tex);
           s.hi = tex;
           s.ground.material.uniforms.base.value = tex;
         })

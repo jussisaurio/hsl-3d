@@ -160,3 +160,40 @@ for (const limit of [3, 8]) {
   assert.equal(releases, 8);
   assert(sheets.every((sheet) => sheet.bitmap.closes === 1));
 }
+
+// A skipped idle draw must not transfer two newly assigned aerial previews
+// on the first input frame. Only warm materials already known to Three.
+const {updateOrtho,orthoUniforms,disposeOrtho}=await import("../ortho.js");
+const {surveyVariant}=await import("../municipal.js");
+assert.equal(surveyVariant("9327-4742"), "WEST_OFFICES");
+assert.equal(surveyVariant("9329-4744"), "SUOMENLINNA");
+assert.equal(surveyVariant("9326-4743"), "WEST_TERMINAL");
+assert.equal(surveyVariant("9327-4743"), "");
+const origFetch=global.fetch, origBitmap=global.createImageBitmap;
+global.fetch=async()=>new Response("preview");
+global.createImageBitmap=async()=>({close(){}});
+global.requestAnimationFrame=f=>frames.push(f);
+try {
+  const tiles=[-1,0,1].map(x=>({x,y:0,key:(9327+x)+"-4742",ground:{material:{uniforms:orthoUniforms()}}}));
+  const known=new Set(tiles.slice(0,2).map(s=>s.ground.material));
+  const bound=[];
+  const renderer={properties:known,initTexture:tex=>bound.push(tex)};
+  for(const s of tiles)updateOrtho(s,600,600,1200,renderer);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(bound.length,0);
+  for(const [i,s] of tiles.entries()){
+    assert.equal(frames.length,1);
+    frames.shift()(10000+i*17);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(bound.length,Math.min(i+1,2));
+    assert.equal(s.photoSize,1024);
+    if(i<2)assert.equal(bound[i],s.ground.material.uniforms.aerial.value);
+    disposeOrtho(s);
+  }
+  assert.equal(frames.length,0);
+} finally {
+  global.fetch=origFetch;
+  if(origBitmap)global.createImageBitmap=origBitmap;
+  else delete global.createImageBitmap;
+  delete global.requestAnimationFrame;
+}
