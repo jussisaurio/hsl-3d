@@ -28,7 +28,12 @@ assert(total >= 68000);
 // The station survey stores each three-light bay as a single opening.
 // A pier shadow used to replace most of the middle row with narrow strips.
 const station = floats("openings/18-149234-75875");
-const wings = new Map([[21, 20], [258, 52], [279, 14], [656, 18]]);
+const wings = new Map([
+  [21, 20],
+  [258, 52],
+  [279, 14],
+  [656, 18],
+]);
 for (const [patch, count] of wings) {
   const bays = [];
   for (let i = 0; i < station.length; i += 8) {
@@ -38,8 +43,8 @@ for (const [patch, count] of wings) {
   }
   assert.equal(bays.length, count);
   if (patch === 258) {
-    assert.equal(bays.filter(h => h === 19 / 16).length, 2);
-    assert.equal(bays.filter(h => h === 52 / 16).length, 2);
+    assert.equal(bays.filter((h) => h === 19 / 16).length, 2);
+    assert.equal(bays.filter((h) => h === 52 / 16).length, 2);
   }
 }
 
@@ -119,3 +124,68 @@ for (let i = 0; i < ledges.count; i++) {
 }
 assert.equal(floors, 20);
 assert(ledges.layers.isEnabled(1));
+
+// Inspect the station batch through its real stream and eviction path.
+import { heightAt, loadTerrain } from "../terrain.js";
+import { doorwayDetails } from "../doorway.js";
+import { setTimeout as wait } from "node:timers/promises";
+global.fetch = async (url) => new Response(read("public" + url));
+try {
+  await loadTerrain();
+  const wall = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.ShaderMaterial({
+      uniforms: { grain: { value: null } },
+    }),
+  );
+  wall.name = "18-149234-75875";
+  updateWindows(wall, 12);
+  for (let i = 0; i < 50 && !wall.userData.windowJob.doors; i++) await wait(2);
+  const doors = wall.getObjectByName("Street doors");
+  assert.equal(doors.count, 441);
+  let handles = 0,
+    thresholds = 0;
+  const m = new T.Matrix4(),
+    pos = new T.Vector3(),
+    size = new T.Vector3();
+  for (let i = 0; i < doors.count; i++) {
+    doors.getMatrixAt(i, m);
+    assert(m.determinant() > 0);
+    pos.setFromMatrixPosition(m);
+    size.setFromMatrixScale(m);
+    if (Math.abs(size.x - 2.2) < 0.001) {
+      const step = pos.y + size.y / 2 - heightAt(pos.x, pos.z);
+      assert(step > 0 && step < 0.1);
+      thresholds++;
+    }
+    if (Math.abs(size.y - 0.68) < 0.001) {
+      const reach = pos.y - heightAt(pos.x, pos.z);
+      assert(reach > 1 && reach < 1.4);
+      handles++;
+    }
+  }
+  assert.equal(thresholds, 4);
+  assert.equal(handles, 8);
+  let disposed = 0;
+  for (const item of [doors, doors.geometry, doors.material])
+    item.addEventListener("dispose", () => disposed++);
+  updateWindows(wall, 140);
+  assert.equal(disposed, 3);
+  assert.equal(wall.children.length, 0);
+  updateWindows(wall, 15);
+  updateWindows(wall, 140);
+  await wait(10);
+  assert.equal(wall.children.length, 0);
+  for (const [name, count] of [
+    ["17-74617-37943", 8],
+    ["17-74619-37942", 27],
+    ["17-74620-37941", 24],
+  ]) {
+    const detail = doorwayDetails(name, floats("openings/" + name), {
+      value: null,
+    });
+    assert.equal(detail.count, count);
+  }
+} finally {
+  global.fetch = prev;
+}

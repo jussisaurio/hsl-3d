@@ -21,20 +21,31 @@ try {
   }
   const errors = [];
   const photos = new Set();
+  const retailPages = {
+    shopfronts: "17-74620-37941",
+    kasarmitori: "17-74619-37942",
+  };
+  let wallPrefix;
   page.on("response", (r) => {
-    if (/\/city\/walls\/93.*\.webp/.test(r.url()) && r.ok())
+    if (
+      r.url().includes("/city/walls/" + wallPrefix) &&
+      r.url().includes(".webp") &&
+      r.ok()
+    )
       photos.add(r.url());
   });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (
-      /Shader Error|VALIDATE_STATUS|WebGL: INVALID|feedback loop|GL_INVALID|Tile unavailable|Window details unavailable|Native wall unavailable/i.test(
+      /Shader Error|VALIDATE_STATUS|WebGL: INVALID|feedback loop|GL_INVALID|Tile unavailable|Door details unavailable|Window details unavailable|Native wall unavailable/i.test(
         m.text(),
       )
     )
       errors.push(m.text().slice(0, 800));
   });
-  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
+  await page.addInitScript(() => {
+    globalThis.__HSL_REPLAY__ = true;
+  });
   if (baseline)
     await page.route("**/city/openings/**", (r) =>
       r.fulfill({ body: Buffer.alloc(0) }),
@@ -42,8 +53,21 @@ try {
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype,
       draw = gl.drawElementsInstanced;
-    window.panes = 0;
+    window.panes = window.doors = 0;
+    const target = {
+      oak: 441,
+      "north-wing": 441,
+      shopfronts: 24,
+      kasarmitori: 27,
+    }[new URLSearchParams(location.search).get("view")];
+    const checked = new WeakMap();
     gl.drawElementsInstanced = function (...args) {
+      if (args[1] === 36 && args[4] === target && !window.doors) {
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        if (!checked.has(program))
+          checked.set(program, this.getAttribLocation(program, "finish") >= 0);
+        if (checked.get(program)) window.doors = target;
+      }
       if (args[1] === 84) window.panes = Math.max(args[4], window.panes);
       return draw.apply(this, args);
     };
@@ -54,6 +78,9 @@ try {
     ? views
     : [
         "north-wing",
+        "oak",
+        "shopfronts",
+        "kasarmitori",
         "ruusulankatu",
         "taivallahti",
         "leppasuo",
@@ -68,6 +95,7 @@ try {
       "street-" +
       name +
       "-";
+    wallPrefix = retailPages[name] ?? "93";
     photos.clear();
     await page.goto(root + "?district=day&view=" + name);
     await page.waitForTimeout(3300);
@@ -104,10 +132,16 @@ try {
         p95: +elapsed[113].toFixed(1),
         max: +elapsed.at(-1).toFixed(1),
         panes: window.panes,
+        doorParts: window.doors,
       };
     });
     console.log(name, stats, photos.size, "wall images");
-    if (name !== "north-wing")
+    if (
+      !baseline &&
+      (name === "oak" || name === "north-wing" || retailPages[name])
+    )
+      assert(stats.doorParts > 0, "missing entrance geometry");
+    if (name !== "north-wing" && name !== "oak")
       assert(photos.size > 0, name + " needs native wall images");
     assert.deepEqual(errors, []);
   }

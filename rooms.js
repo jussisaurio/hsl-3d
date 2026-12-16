@@ -366,6 +366,12 @@ export function disposeWindows(mesh) {
   const job = mesh.userData.windowJob;
   if (!job) return;
   job.controller.abort();
+  if (job.doors) {
+    job.doors.removeFromParent();
+    job.doors.dispose();
+    job.doors.geometry.dispose();
+    job.doors.material.dispose();
+  }
   if (job.front) {
     job.front.removeFromParent();
     job.front.geometry.dispose();
@@ -379,6 +385,10 @@ export function disposeWindows(mesh) {
   }
   delete mesh.userData.windowJob;
 }
+const doorPages = new Set([
+  "18-149234-75875", "17-74617-37943", "17-74619-37942", "17-74620-37941",
+]);
+
 export function updateWindows(mesh, distance, eye) {
   if (distance > 131) {
     disposeWindows(mesh);
@@ -416,6 +426,16 @@ export function updateWindows(mesh, distance, eye) {
       if(mesh.name==="17-74616-37937")job.data=excludeOfficeWindows(job.data,1);
       job.panes = windows(job.data, uniforms, eye);
       mesh.add(job.panes);
+      if (uniforms.grain && doorPages.has(mesh.name)) {
+        // Keep the market canopy independent if the hardware chunk fails.
+        import("./doorway.js").then(({ doorwayDetails }) => {
+          if (signal.aborted) return;
+          job.doors = doorwayDetails(mesh.name, job.data, uniforms.grain);
+          if (job.doors) mesh.add(job.doors);
+        }).catch(e => {
+          if (!signal.aborted) console.warn("Door details unavailable", e);
+        });
+      }
       if (mesh.name === "17-74619-37942") {
         const { marketFront } = await import("./market-front.js");
         if (signal.aborted) return;
