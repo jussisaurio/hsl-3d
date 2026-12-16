@@ -4,6 +4,12 @@
 
 Explore Helsinki by following live buses, trams, trains and ferries through a 3D reconstruction of the city. This independent visualization combines HSL vehicle reports with municipal building models, orthophotos, elevation data and OpenStreetMap. People and cars are simulated. See the [credits](public/credits.html) for third-party licenses and attribution.
 
+## Stop watch
+
+Search for a name or pole code such as [Lasipalatsi H0101](https://jussisaurio.github.io/hsl-3d/?stop=H0101) or [Rautatientori H2044](https://jussisaurio.github.io/hsl-3d/?stop=H2044). The search covers 6,481 mapped bus and tram stops. Typing `Leppavaara` finds `Leppävaara`. Select a pole to see its printed lines and up to three nearby vehicles. Tap the stop name to recenter, a vehicle to follow it or **Stop link** for a shareable view.
+
+Sightings show straight-line distance within 1 km. Reports must be at most nine seconds old and match the mode and one of the lines printed on that pole. Vehicles can be travelling in either direction or serving a different branch. For arrival times use the [HSL Journey Planner](https://reittiopas.hsl.fi/). The [stop data](STOPS.md) loads on demand. Run `npm run test:stop-search` to check the packaged site with Chrome.
+
 ## Side trips
 
 Press **G** or tap the yellow ticket. The games work with live reports or the labelled replay. **Esc** closes the panel. **R** boards a random moving service. Drag or use a trackpad to look around, tap the compass to centre your view and use Unlock to leave the vehicle.

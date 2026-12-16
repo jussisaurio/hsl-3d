@@ -47,6 +47,10 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
       add("/ortho/pages/"+entry.name.slice(0,-5)+"-"+id+".webp",page);
     continue;
   }
+  if (path === "/stops.json") {
+    add(path, gzipSync(bytes, {level: 9}), ".pack");
+    continue;
+  }
   if(path.startsWith("/routes/")){
     add(path, gzipSync(packRoute(JSON.parse(bytes)), {level:9}), ".pack");
     continue;

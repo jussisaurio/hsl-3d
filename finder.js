@@ -1,0 +1,297 @@
+import "./finder.css";
+import { assetFetch } from "./asset-url.js";
+import {
+  findStops,
+  fold,
+  sightings,
+  stopIndex,
+  wantsStops,
+} from "./stop-search.js";
+
+const $ = (q) => document.querySelector(q);
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+async function loadStops() {
+  const response = await assetFetch("/stops.json", {
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw Error(response.status);
+  return stopIndex(await response.json());
+}
+
+export function createFinder({
+  stationViews,
+  harborViews,
+  districtViews,
+  streetViews,
+  cities,
+  colors,
+  limits,
+  goToPlace,
+  state,
+  followService,
+}) {
+  const list = $("#results"),
+    input = $("#finder input"),
+    shuffle = $("#shuffle");
+  let index, request, watch, timer, card;
+  function hide() {
+    input.blur();
+    $("#finder").hidden = true;
+  }
+  function follow(v) {
+    hide();
+    followService(v);
+  }
+  function serviceButton(v) {
+    const button = element("button"),
+      line = element("b", v.line);
+    line.style.color = colors[v.mode];
+    button.dataset.mode = v.mode;
+    button.append(line, element("span", v.to || v.mode));
+    button.onclick = () => follow(v);
+    return button;
+  }
+  function stopButton(s) {
+    const button = element("button"),
+      code = element("b", s.code);
+    button.dataset.stop = s.code;
+    code.style.color = colors[s.mode];
+    const label = element("span", s.name);
+    label.append(
+      element(
+        "small",
+        s.mode === "tram" ? "Tram · " + s.lines : "Bus · " + s.lines,
+      ),
+    );
+    button.append(code, label);
+    button.onclick = () => watchStop(s);
+    return button;
+  }
+  function results(autoOpen) {
+    const term = fold(input.value);
+    const { vehicles, x, z } = state();
+    list.replaceChildren();
+    list.scrollTop = 0;
+    shuffle.hidden = !!term;
+    if (!term) $("#shuffle small").textContent = "Board a moving service";
+    const exactLines = document.createDocumentFragment();
+    const stops = element("div");
+    if (wantsStops(term)) {
+      list.append(stops);
+      if (index) stops.append(...findStops(index, term, x, z).map(stopButton));
+      else {
+        stops.textContent = "Finding stops…";
+        request ??= loadStops()
+          .then((rows) => (index = rows))
+          .catch(() => {
+            request = null;
+          });
+        request.then(() => {
+          if (!stops.isConnected) return;
+          if (!index) {
+            const retry = element("button", "Stops unavailable · Retry");
+            retry.onclick = () => results(autoOpen);
+            stops.replaceChildren(retry);
+            return;
+          }
+          const matches = findStops(index, term, x, z);
+          if (
+            autoOpen &&
+            !$("#finder").hidden &&
+            input.value === autoOpen &&
+            matches[0]?.pole === term
+          ) {
+            watchStop(matches[0]);
+          }
+          stops.replaceChildren(...matches.map(stopButton));
+          if (!list.querySelector("button")) list.textContent = "No matches";
+        });
+      }
+    }
+    for (const [name, a, b, d = 1200, angle, elevation, aim = 0] of [
+      ["Central Station", 153, 337, 203, 0.43],
+      ["Helsinki Cathedral", 731, 402, 245, 0.14],
+      ["Market Square", 783, 760, 435, 1.96],
+      ["South Harbour", 925, 858, 340, 0.42, 0.235],
+      ...stationViews(),
+      ["Station platforms", 105, 118, 120, 3.48, 0.29],
+      ["Olympic Stadium", -683, -1450, 435, 0.6, 0.48],
+      ["Hietalahti Market Hall", -522, 1264, 195, 2.45, 0.41],
+      ["Kaapelitehdas", -1996, 1438, 320, -1.5, 0.4],
+      ["Esplanadi", 460, 740, 368, 1.48],
+      ...harborViews().map(([, ...place]) => place),
+      ...districtViews.map(([, ...place]) => place),
+      ...streetViews.map(([, ...place]) => place),
+      ...cities,
+    ]) {
+      if (!fold(name).includes(term)) continue;
+      const button = document.createElement("button");
+      button.className = "place";
+      button.textContent = name;
+      button.onclick = () => {
+        goToPlace(a, b, d, angle, elevation, aim);
+        hide();
+      };
+      list.append(button);
+    }
+    for (const v of vehicles
+      .filter((v) => fold(v.mode + " " + v.line + " " + v.to).includes(term))
+      .sort(
+        (a, b) =>
+          Number(String(b.line).toLowerCase() === term) -
+            Number(String(a.line).toLowerCase() === term) ||
+          a.line.localeCompare(b.line, "fi", { numeric: true }),
+      )
+      .slice(0, 60)) {
+      const button = serviceButton(v);
+      if (term && String(v.line).toLowerCase() === term)
+        exactLines.append(button);
+      else list.append(button);
+    }
+    list.prepend(exactLines);
+    if (
+      !list.children.length ||
+      (!stops.textContent && !list.querySelector("button"))
+    )
+      list.textContent = "No matches";
+  }
+  input.onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing || e.repeat) return;
+    const value = input.value;
+    const chooseFirst = () => {
+      if (
+        value === input.value &&
+        document.activeElement === input &&
+        !$("#finder").hidden
+      )
+        list.querySelector("button")?.click();
+    };
+    if (!index && request && wantsStops(fold(value))) request.then(chooseFirst);
+    else chooseFirst();
+  };
+  function clear() {
+    if (!watch) return;
+    clearInterval(timer);
+    card.remove();
+    watch = card = null;
+  }
+  function watchStop(s) {
+    hide();
+    const { x, z, code, name, mode, lines } = s;
+    const edge =
+      Math.min(x - limits[0], limits[1] - x, z - limits[2], limits[3] - z) <
+      100;
+    goToPlace(
+      x,
+      z,
+      edge ? 550 : 42,
+      -s.angle - Math.PI / 2,
+      edge ? 1.18 : 0.49,
+      2,
+    );
+    watch = s;
+    card = element("section");
+    card.id = "stop-watch";
+    card.className = "glass";
+    card.setAttribute("aria-label", "Stop watch");
+    const close = element("button", "×"),
+      title = element("button"),
+      heading = element("strong", name);
+    close.className = "dismiss";
+    close.setAttribute("aria-label", "Close stop watch");
+    close.onclick = clear;
+    title.title = "Recenter on " + code;
+    title.className = "pole";
+    title.append(
+      element("b", (mode === "tram" ? "TRAM" : "BUS") + " · " + code),
+      heading,
+      element("span", lines),
+    );
+    title.onclick = () => watchStop(s);
+    card.style.setProperty("--stop-color", colors[mode]);
+    const note = element("div"),
+      rows = element("div");
+    rows.className = "sightings";
+    const link = element("a", "Stop link ↗");
+    link.href = "?stop=" + encodeURIComponent(code);
+    link.title = "Open a shareable view of " + name + " " + code;
+    link.target = "_blank";
+    link.rel = "noopener";
+    card.append(close, link, title, note, rows);
+    $("#viewport").append(card);
+    function refresh() {
+      const snapshot = state();
+      const matches = sightings(s, snapshot);
+      const text =
+        (snapshot.online ? "Live" : "Replay") +
+        " · Matching lines within 1 km · Both directions";
+      if (note.textContent !== text) note.textContent = text;
+      if (!matches.length) {
+        if (!rows.querySelector("small"))
+          rows.replaceChildren(element("small", "No recent sightings"));
+        return;
+      }
+      rows.querySelector("small")?.remove();
+      for (const [i, { v, d }] of matches.entries()) {
+        let button = rows.children[i];
+        if (
+          !button ||
+          button.dataset.vehicle !== String(v.id) ||
+          button.firstChild.textContent !== String(v.line) ||
+          button.children[1].textContent !== (v.to || v.mode)
+        ) {
+          const next = serviceButton(v);
+          next.dataset.vehicle = v.id;
+          next.title = "Follow " + v.line + " " + v.to;
+          next.append(element("em"));
+          next.onclick = () => {
+            const current = sightings(s, state()).find(
+              (row) => row.v.id === v.id,
+            );
+            if (current) follow(current.v);
+            else refresh();
+          };
+          if (button) button.replaceWith(next);
+          else rows.append(next);
+          button = next;
+        }
+        const distance = d + " m";
+        if (button.lastChild.textContent !== distance)
+          button.lastChild.textContent = distance;
+      }
+      while (rows.children.length > matches.length) rows.lastChild.remove();
+    }
+    refresh();
+    timer = setInterval(refresh, 1000);
+  }
+  const pos = {};
+  function draw(ctx, screen, stopLift) {
+    if (!watch) return;
+    const { x, z, code, mode } = watch;
+    screen(x, z, 3 + stopLift(x, z), pos);
+    if (!pos.visible) return;
+    ctx.save();
+    ctx.translate(Math.round(pos.x), Math.round(pos.y));
+    ctx.fillStyle = colors[mode];
+    ctx.fillRect(-1, -23, 2, 23);
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(-31, -41, 62, 23, 7);
+    ctx.fillStyle = "#0a1424";
+    ctx.fill();
+    ctx.strokeStyle = colors[mode];
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "white";
+    ctx.font = "bold 12px Arial";
+    ctx.fillText(code, 0, -29);
+    ctx.restore();
+  }
+  return { results, clear, draw };
+}

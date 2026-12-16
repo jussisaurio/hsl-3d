@@ -1,0 +1,103 @@
+import { preview } from "vite";
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+mkdirSync("previews", { recursive: true });
+const hash = createHash("sha256")
+  .update(gzipSync(readFileSync("public/stops.json"), { level: 9 }))
+  .digest("hex")
+  .slice(0, 24);
+const server = await preview({
+  configFile: false,
+  base: "/hsl-3d/",
+  build: { outDir: "dist-pages" },
+  preview: { host: "127.0.0.1", port: 4192 },
+});
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  for (const width of [1360, 390]) {
+    const page = await browser.newPage({
+      viewport: { width, height: 844 },
+      hasTouch: width < 500,
+    });
+    const errors = [];
+    let loads = 0;
+    page.setDefaultTimeout(7500);
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("request", (r) => {
+      if (r.url().includes(hash)) loads++;
+    });
+    await page.addInitScript(() => (window.__HSL_REPLAY__ = true));
+    await page.goto(server.resolvedUrls.local[0] + "?station=day");
+    await page.waitForTimeout(3000);
+    await page.click("#search");
+    await page.fill("input", "7 ");
+    assert.equal(
+      await page.locator("#results button").first().locator("b").innerText(),
+      "7",
+    );
+    assert.equal(loads, 0);
+    if (width === 390) {
+      // Let the first stop query finish after the user switches to a line.
+      let resume;
+      const hold = new Promise((resolve) => {
+        resume = resolve;
+      });
+      await page.route("**/" + hash + ".pack", async (route) => {
+        await hold;
+        await route.continue();
+      });
+      const sent = page.waitForRequest((r) => r.url().includes(hash));
+      await page.fill("input", "Lasipalatsi");
+      await sent;
+      await page.fill("input", "7");
+      resume();
+    }
+    await page.fill("input", "leppavaaran asema");
+    await page.waitForSelector("[data-stop=E0760]");
+    assert.equal(loads, 1);
+    await page.fill("input", "H2044");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("#stop-watch");
+    assert.match(await page.innerText("#stop-watch"), /Rautatientori/);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#stop-watch").count(), 0);
+    await page.click("#search");
+    await page.fill("input", "Lasipalatsi");
+    await page.click("[data-stop=H0101]");
+    await page.waitForTimeout(1500);
+    assert.equal(
+      await page.locator("#stop-watch a").getAttribute("href"),
+      "?stop=H0101",
+    );
+    assert.equal(await page.locator("#stop-watch [data-mode=bus]").count(), 0);
+    console.log(width, await page.innerText("#stop-watch"), errors);
+    await page.screenshot({
+      path: "previews/stop-watch-" + width + ".jpg",
+      quality: 94,
+    });
+    assert.equal(loads, 1);
+    assert(
+      await page
+        .locator("#stop-watch")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    await page.locator("#stop-watch [data-mode=tram]").first().click();
+    await page.waitForSelector("#info");
+    assert.equal(await page.locator("#stop-watch").count(), 0);
+    if (width === 1360) {
+      await page.goto(server.resolvedUrls.local[0] + "?stop=H0101");
+      await page.waitForSelector("#stop-watch");
+      assert.match(await page.innerText("#stop-watch"), /Lasipalatsi/);
+      await page.click(".dismiss");
+      assert.equal(await page.locator("#stop-watch").count(), 0);
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}

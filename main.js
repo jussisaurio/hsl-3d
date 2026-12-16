@@ -725,7 +725,9 @@ function trackCamera(side, cab = false, seated = false, operator = false) {
   yaw =
     (-v.angle * Math.PI) / 180 + (v.mode === "ferry" ? ferryOffset() : 0.095);
 }
+let finder, pendingFinder;
 function choose(id) {
+  finder?.clear();
   if (id) subject = null;
   selected = id;
   setChase(false);
@@ -1198,11 +1200,32 @@ $("#help").onclick = () => {
 $("#status").onclick = () =>
   popup(helpText(rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay"));
 $("#search").onclick = () => {
+  finder?.clear();
   $("#finder").hidden = !$("#finder").hidden;
+  if ($("#finder").hidden) return;
   $("input").focus();
   results();
 };
 $("input").oninput = results;
+function results() {
+  if (finder) return finder.results();
+  pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
+    finder = createFinder({
+      stationViews, harborViews, districtViews, streetViews, cities, colors, limits, goToPlace,
+      state: () => ({ vehicles, time: feedTime, online, x, z }),
+      followService(v) {
+        setFilter("");
+        choose(v.id);
+        follow = true;
+        focus(v);
+      },
+    });
+    if (!$("#finder").hidden) finder.results(query.get("stop"));
+  }).catch(() => {
+    pendingFinder = null;
+    $("#results").textContent = "Search unavailable. Try again.";
+  });
+}
 function stationViews() {
   return [
     [
@@ -1306,76 +1329,13 @@ function board(service) {
   dist = targetDist;
 }
 shuffle.onclick = () => board();
-function results() {
-  const q = $("input").value.toLowerCase(),
-    list = $("#results");
-  list.replaceChildren();
-  const exactLines = document.createDocumentFragment();
-  const term = q.trim();
-  shuffle.hidden = !!term;
-  if (!term) $("#shuffle small").textContent = "Board a moving service";
-  for (const [name, a, b, d = 1200, angle, elevation, aim = 0] of [
-    ["Central Station", 153, 337, 203, 0.43],
-    ["Helsinki Cathedral", 731, 402, 245, 0.14],
-    ["Market Square", 783, 760, 435, 1.96],
-    ["South Harbour", 925, 858, 340, 0.42, 0.235],
-    ...stationViews(),
-    ["Station platforms", 105, 118, 120, 3.48, 0.29],
-    ["Olympic Stadium", -683, -1450, 435, 0.6, 0.48],
-    ["Hietalahti Market Hall", -522, 1264, 195, 2.45, 0.41],
-    ["Kaapelitehdas", -1996, 1438, 320, -1.5, 0.4],
-    ["Esplanadi", 460, 740, 368, 1.48],
-    ...harborViews().map(([, ...place]) => place),
-    ...districtViews.map(([, ...place]) => place),
-    ...streetViews.map(([, ...place]) => place),
-    ...cities,
-  ]) {
-    if (!name.toLowerCase().includes(term)) continue;
-    const button = document.createElement("button");
-    button.className = "place";
-    button.textContent = name;
-    button.onclick = () => {
-      goToPlace(a, b, d, angle, elevation, aim);
-      $("#finder").hidden = true;
-    };
-    list.append(button);
-  }
-  for (let v of vehicles
-    .filter((v) =>
-      (v.mode + " " + v.line + " " + v.to).toLowerCase().includes(q),
-    )
-    .sort(
-      (a, b) =>
-        Number(String(b.line).toLowerCase() === term) -
-          Number(String(a.line).toLowerCase() === term) ||
-        a.line.localeCompare(b.line, "fi", { numeric: true }),
-    )
-    .slice(0, 60)) {
-    const b = document.createElement("button"),
-      l = document.createElement("b");
-    l.textContent = v.line;
-    l.style.color = colors[v.mode];
-    b.dataset.mode = v.mode;
-    b.append(l, v.to);
-    b.onclick = () => {
-      setFilter("");
-      choose(v.id);
-      follow = true;
-      focus(v);
-      $("#finder").hidden = true;
-    };
-    if (term && String(v.line).toLowerCase() === term) exactLines.append(b);
-    else list.append(b);
-  }
-  list.prepend(exactLines);
-  if (!list.children.length) list.textContent = "No matching vehicles";
-}
 // Keep games, print artwork and the quiz bank out of the map's startup bundle.
 let trips, opening = false;
 const tripsButton = $("#trips");
 async function openTrips(ticket = false, challenge) {
   if (trips?.active && !ticket) return trips.close();
   if (opening) return;
+  finder?.clear();
   opening = true;
   tripsButton.setAttribute("aria-busy", "true");
   $("#finder").hidden = $("#source").hidden = true;
@@ -1668,6 +1628,7 @@ function draw(activePath, vehicle, inRange) {
     artwork.badge(ctx, x, y, r, c, active, regional, v.line);
   }
   ctx.globalAlpha = 1;
+  if (!regional) finder?.draw(ctx, screen, stopLift);
   pins.push(...dots);
 }
 const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare, () => quality);
@@ -2140,6 +2101,12 @@ if (
 }
 loadTerrain().then(startMap);
 function startMap() {
+  const pole = query.get("stop");
+  if (pole && /^\p{L}{1,2}\d{4}$/u.test(pole) && !startTour && !rideId && !replayCrossing) {
+    $("input").value = pole;
+    $("#finder").hidden = false;
+    results();
+  }
   if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
