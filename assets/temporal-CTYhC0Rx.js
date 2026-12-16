@@ -1,4 +1,4 @@
-import{aa as L,an as j,cn as k,b as A,M as x,a8 as G,a9 as E,ac as V,g as Z,cg as H}from"./core-D6EuS32q.js";import{l as y}from"./index-D7yzouGW.js";import"./three-BS9mqZpA.js";import"/hsl-3d/assets/data-f9e8d4ba758ae7936bbe3d0f.js";import"./vehicle-model-Cd39F2sD.js";const Q=`
+import{aa as L,an as j,cn as k,b as A,M as x,a8 as G,a9 as E,ac as V,g as Z,cg as H}from"./core-D6EuS32q.js";import{l as y}from"./index-JsAjThGC.js";import"./three-BS9mqZpA.js";import"/hsl-3d/assets/data-84ce764549643f7623d702e4.js";import"./vehicle-model-Cd39F2sD.js";const Q=`
 uniform sampler2D currentImage,previousImage,glow,wide;
 uniform bool daylight;
 uniform highp sampler2D currentDepth;
