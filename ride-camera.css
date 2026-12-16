@@ -88,3 +88,8 @@ body.seated #info.ride-mini :is(#alight, #ride-stops) {
     max-width: calc(100% - 161px);
   }
 }
+/* Keep speed and stop updates on a small layer above the moving canvas. */
+body.seated #info {
+  contain: layout paint;
+  transform: translateZ(0);
+}
