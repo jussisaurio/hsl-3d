@@ -43,6 +43,7 @@ assert.deepEqual(batches[0][0], [
   80,
   5,
   -29,
+  0,
 ]);
 for (let i = 0; i < 384; i++) send(topic, row(i));
 assert.deepEqual(
@@ -51,4 +52,11 @@ assert.deepEqual(
 );
 mock.timers.tick(100);
 assert.equal(batches.length, 19);
+for (const id of ["1020444", "EOL", ""])
+  send(topic + "/10:40/" + id + "/2/", row(2000));
+mock.timers.tick(60);
+assert.deepEqual(
+  batches.at(-1).map((row) => row[10]),
+  [1020444, 0, 0],
+);
 mock.timers.reset();

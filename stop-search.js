@@ -11,11 +11,18 @@ export function wantsStops(term) {
   );
 }
 
+// The finder needs pole IDs but never shelter coordinates. Keep the street
+// renderer's paged register independent of this on-demand lookup.
+export function searchRows(stops, ids) {
+  return stops.map((row) => [...row.slice(0, 7), ids[row[4]] || 0]);
+}
+
 export function stopIndex(rows) {
-  return rows.map(([x, z, angle, flags, code, name, lines]) => ({
+  return rows.map(([x, z, angle, flags, code, name, lines, id]) => ({
     x,
     z,
     angle,
+    id,
     code,
     name,
     lines,
@@ -49,16 +56,34 @@ export function findStops(stops, term, x, z) {
   return hits.slice(0, 8).map((hit) => hit.s);
 }
 
-export function sightings(stop, { vehicles, time }) {
+export function sightings(stop, { vehicles, time, online }) {
   const lines = stop.lines.split(" "),
     now = Math.floor(time);
   const nearby = [];
   for (const v of vehicles) {
-    if (v.mode !== stop.mode || !lines.includes(String(v.line))) continue;
+    if (v.mode !== stop.mode) continue;
+    // A pole can serve more lines than fit on the physical sign.
+    const next = !!(online && stop.id && v.nextStop === stop.id);
+    if (!next && !lines.includes(String(v.line))) continue;
     const age = now - v.time;
     if (!(age >= 0 && age <= 9)) continue;
     const d = Math.hypot(v.x - stop.x, v.z - stop.z);
-    if (d <= 1000) nearby.push({ v, d: Math.round(d) });
+    if (d <= 1000) nearby.push({ v, d: Math.round(d), next });
   }
-  return nearby.sort((a, b) => a.d - b.d).slice(0, 3);
+  return nearby
+    .sort((a, b) => Number(b.next) - Number(a.next) || a.d - b.d)
+    .slice(0, 3);
+}
+
+export function siblings(stop, index) {
+  const distance = (s) => Math.hypot(s.x - stop.x, s.z - stop.z);
+  return index
+    .filter(
+      (s) => s.code !== stop.code && s.key === stop.key && distance(s) <= 250,
+    )
+    .sort(
+      (a, b) =>
+        Number(b.mode === stop.mode) - Number(a.mode === stop.mode) ||
+        distance(a) - distance(b),
+    );
 }

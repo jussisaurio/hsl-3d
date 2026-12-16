@@ -16,6 +16,7 @@ function compare(v, time, online) {
           id: v.id,
           mode: v.mode,
           ...a,
+          nextStop: a.nextStop,
           x: a.x + (b.x - a.x) * f,
           z: a.z + (b.z - a.z) * f,
           angle: a.angle + (((b.angle - a.angle + 540) % 360) - 180) * f,

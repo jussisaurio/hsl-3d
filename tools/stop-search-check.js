@@ -5,8 +5,13 @@ import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 mkdirSync("previews", { recursive: true });
+import { searchRows } from "../stop-search.js";
+const rows = searchRows(
+  JSON.parse(readFileSync("public/stops.json")),
+  JSON.parse(readFileSync("public/stop-ids.json")),
+);
 const hash = createHash("sha256")
-  .update(gzipSync(readFileSync("public/stops.json"), { level: 9 }))
+  .update(gzipSync(JSON.stringify(rows), { level: 9 }))
   .digest("hex")
   .slice(0, 24);
 const server = await preview({
@@ -84,6 +89,13 @@ try {
         .locator("#stop-watch")
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
     );
+    assert.equal(await page.locator("#stop-watch [data-next]").count(), 0);
+    await page.click("#stop-watch .other-poles button");
+    assert.equal(
+      await page.locator("#stop-watch a").getAttribute("href"),
+      "?stop=H0102",
+    );
+    await page.click("#stop-watch .other-poles button");
     await page.locator("#stop-watch [data-mode=tram]").first().click();
     await page.waitForSelector("#info");
     assert.equal(await page.locator("#stop-watch").count(), 0);
@@ -97,6 +109,43 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
+  // Feed opposite-direction trams at Lasipalatsi. The closest vehicle
+  // serves the other pole, and must lose priority until we switch sides.
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  await page.route("**/hfp.worker-*.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: `
+    function publish(){
+      const time=Math.floor(Date.now()/1000)-3;
+      postMessage([
+        [time,"tram","near","2","Olympiaterminaali",60.17023,24.93785,150,2,0,1020443],
+        [time,"tram","far","2","Messukeskus",60.1687,24.9395,330,3,0,1020444],
+        [time,"tram","other","4","Katajanokka",60.17099,24.9372,140,4,0,0]
+      ]);
+    }
+    publish();
+    setInterval(publish,1000);`,
+    }),
+  );
+  await page.goto(server.resolvedUrls.local[0] + "?station=day&stop=H0101");
+  const priority = page.locator("#stop-watch [data-next]");
+  await priority.waitFor({ timeout: 10000 });
+  assert.equal(await priority.getAttribute("data-vehicle"), "far");
+  assert.equal(
+    await page
+      .locator(".sightings button")
+      .first()
+      .getAttribute("data-vehicle"),
+    "far",
+  );
+  await page.click(".other-poles button");
+  await page.waitForSelector("#stop-watch [data-next][data-vehicle=near]");
+  assert.equal(await priority.count(), 1);
+  await page.close();
 } finally {
   await browser.close();
   await server.close();

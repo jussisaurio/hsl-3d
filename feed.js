@@ -21,7 +21,7 @@ let liveBatch = 0,
 export const modes = ["bus", "tram", "train", "metro", "ferry"];
 function append(
   store,
-  time, mode, id, line, to, lat, lon, angle, speed, delay,
+  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop,
 ) {
   if (!modes.includes(mode) || !line || line === "000" || !lat || !lon) return;
   const [x, z] = project(lat, lon);
@@ -33,7 +33,7 @@ function append(
   }
   if (v.points.at(-1)?.time >= time) return;
 
-  v.points.push({ line, to, x, z, time, angle: angle || 0, speed, delay });
+  v.points.push({ line, to, x, z, time, angle: angle || 0, speed, delay, nextStop });
   if (store === live && v.points.length > 45) v.points.shift();
   return true;
 }

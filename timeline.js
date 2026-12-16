@@ -23,5 +23,6 @@ export function sample(v, time, online, out = {}) {
     ? (a.speed ?? 0) * (1 - f) + (b.speed ?? 0) * f
     : a.speed;
   out.delay = a.delay;
+  out.nextStop = a.nextStop;
   return out;
 }

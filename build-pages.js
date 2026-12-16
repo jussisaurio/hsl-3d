@@ -6,6 +6,7 @@ import { packHarbor } from "./pack-harbor.js";
 import {compactIndex, detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
+import {searchRows} from "./stop-search.js";
 import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
 import {openingRegions} from "./opening-region.js";
@@ -41,14 +42,15 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   }
   let bytes = await readFile(name);
   input += bytes.length;
-  if (path.startsWith("/props/") || path === "/replay.json") continue;
+  if (path.startsWith("/props/") || path === "/replay.json" || path === "/stop-ids.json") continue;
   if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) {
     for(const [id,page] of await packPhotos(bytes))
       add("/ortho/pages/"+entry.name.slice(0,-5)+"-"+id+".webp",page);
     continue;
   }
   if (path === "/stops.json") {
-    add(path, gzipSync(bytes, {level: 9}), ".pack");
+    const ids = JSON.parse(await readFile("public/stop-ids.json"));
+    add(path, gzipSync(JSON.stringify(searchRows(JSON.parse(bytes), ids)), {level: 9}), ".pack");
     continue;
   }
   if(path.startsWith("/routes/")){

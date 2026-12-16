@@ -5,9 +5,14 @@ import {
   fold,
   sightings,
   stopIndex,
+  searchRows,
+  siblings,
   wantsStops,
 } from "../stop-search.js";
-const index = stopIndex(JSON.parse(readFileSync("public/stops.json")));
+const ids = JSON.parse(readFileSync("public/stop-ids.json"));
+const index = stopIndex(
+  searchRows(JSON.parse(readFileSync("public/stops.json")), ids),
+);
 const lookup = (q) => findStops(index, fold(q), -67, 430);
 for (const q of ["", "7", "67", "550", "bus", "tram 4"]) assert(!wantsStops(q));
 for (const q of ["h0", "2044", "töölö"]) assert(wantsStops(q));
@@ -32,3 +37,44 @@ assert.deepEqual(
   [0, 45, 1000],
 );
 assert.deepEqual(sightings(stop, { vehicles, time: undefined }), []);
+assert.equal(new Set(Object.values(ids)).size, Object.keys(ids).length);
+assert(index.filter((s) => s.id).length > 6400);
+assert.equal(stop.id, 1020444);
+assert.deepEqual(
+  siblings(stop, index).map((s) => s.code),
+  ["H0102"],
+);
+const exact = { ...tram, x: stop.x + 880, nextStop: stop.id };
+const other = { ...tram, nextStop: ids.H0102 };
+const live = {
+  online: true,
+  time: 100.6,
+  vehicles: [other, tram, tram, exact],
+};
+assert.deepEqual(
+  sightings(stop, live).map((m) => [m.next, m.d]),
+  [
+    [true, 880],
+    [false, 0],
+    [false, 0],
+  ],
+);
+assert.equal(
+  sightings(stop, { ...live, online: false }).some((m) => m.next),
+  false,
+);
+assert.equal(
+  sightings(stop, { ...live, vehicles: [{ ...exact, line: "99X" }] })[0].next,
+  true,
+);
+assert.equal(
+  sightings(stop, { ...live, vehicles: [{ ...exact, time: 88 }] }).length,
+  0,
+);
+assert.equal(
+  sightings(
+    { ...stop, id: 0 },
+    { ...live, vehicles: [{ ...tram, nextStop: 0 }] },
+  )[0].next,
+  false,
+);

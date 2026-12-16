@@ -103,3 +103,35 @@
 #stop-watch a:hover {
   text-decoration: underline;
 }
+#stop-watch [data-next] {
+  background: color-mix(in srgb, var(--stop-color) 10%, transparent);
+}
+#stop-watch [data-next] em {
+  color: var(--stop-color);
+  font-weight: 600;
+}
+#stop-watch .other-poles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  margin-top: 5px;
+  border-top: 1px solid #ffffff24;
+  padding-top: 8px;
+}
+#stop-watch .other-poles div {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+}
+#stop-watch .other-poles button {
+  font-size: 12px;
+  padding: 0 10px;
+  height: 34px;
+  background: #ffffff0d;
+  flex-shrink: 0;
+}
+#stop-watch .other-poles button:hover {
+  background: #ffffff24;
+}

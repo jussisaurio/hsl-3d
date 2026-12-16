@@ -1,10 +1,13 @@
 import "./finder.css";
+import files from "./asset-index.js";
 import { assetFetch } from "./asset-url.js";
 import {
   findStops,
   fold,
   sightings,
   stopIndex,
+  searchRows,
+  siblings,
   wantsStops,
 } from "./stop-search.js";
 
@@ -19,7 +22,11 @@ async function loadStops() {
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) throw Error(response.status);
-  return stopIndex(await response.json());
+  const rows = await response.json();
+  if (files) return stopIndex(rows);
+  const ids = await assetFetch("/stop-ids.json");
+  if (!ids.ok) throw Error(ids.status);
+  return stopIndex(searchRows(rows, await ids.json()));
 }
 
 export function createFinder({
@@ -222,13 +229,30 @@ export function createFinder({
     link.target = "_blank";
     link.rel = "noopener";
     card.append(close, link, title, note, rows);
+    const others = siblings(s, index);
+    if (others.length) {
+      const poles = element("div");
+      poles.className = "other-poles";
+      poles.append(element("span", "Other poles"));
+      const strip = element("div");
+      for (const pole of others) {
+        const button = element("button", pole.code);
+        button.title = pole.mode + " · " + pole.lines;
+        button.setAttribute("aria-label", pole.code + " · " + button.title);
+        button.style.color = colors[pole.mode];
+        button.onclick = () => watchStop(pole);
+        strip.append(button);
+      }
+      poles.append(strip);
+      card.append(poles);
+    }
     $("#viewport").append(card);
     function refresh() {
       const snapshot = state();
       const matches = sightings(s, snapshot);
       const text =
         (snapshot.online ? "Live" : "Replay") +
-        " · Matching lines within 1 km · Both directions";
+        " · Within 1 km · Both directions";
       if (note.textContent !== text) note.textContent = text;
       if (!matches.length) {
         if (!rows.querySelector("small"))
@@ -236,7 +260,7 @@ export function createFinder({
         return;
       }
       rows.querySelector("small")?.remove();
-      for (const [i, { v, d }] of matches.entries()) {
+      for (const [i, { v, d, next: inbound }] of matches.entries()) {
         let button = rows.children[i];
         if (
           !button ||
@@ -259,7 +283,16 @@ export function createFinder({
           else rows.append(next);
           button = next;
         }
-        const distance = d + " m";
+        if (button.hasAttribute("data-next") !== inbound) {
+          button.toggleAttribute("data-next", inbound);
+          button.title =
+            "Follow " +
+            v.line +
+            " " +
+            v.to +
+            (inbound ? " · Reports " + code + " as next stop" : "");
+        }
+        const distance = (inbound ? "Next stop · " : "") + d + " m";
         if (button.lastChild.textContent !== distance)
           button.lastChild.textContent = distance;
       }
