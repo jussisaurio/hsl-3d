@@ -2,7 +2,7 @@
 
 The map uses 6,481 bus and tram stops matched between [HSL via Digitransit](https://www.digitransit.fi/en/developers/apis/1-routing-api/stops) and the [OpenStreetMap extract published by HSL](https://www.hsl.fi/hsl/avoin-data). Retrieved 13 December 2026. HSL stop and service metadata are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The derived spatial database in `public/stops.json` is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-Run `uv run bake-stops.py` with Node 22.12+ and a Digitransit key set in the project's `.env.local`. The script downloads the HSL map extract into temporary storage. To reuse an extract, supply its .osm.pbf path as an argument. Run `node stops.test.js` to validate references, placements and batch capacity.
+Run `uv run bake-stops.py` with Node 22.12+ and a Digitransit key set in the project's `.env.local`. The script downloads the HSL map extract into temporary storage. To reuse an extract, supply its .osm.pbf path as an argument. Run `node tests/stops.test.js` to validate references, placements and batch capacity.
 
 The builder matches active stop codes and checks location proximity. Orientation follows nearby road or tram segments. Signs can move up to 3.5 m toward the pavement to clear the rendered carriageway. The builder omits uncertain or obstructed stops. Shelters require an explicit OSM shelter tag. Of 3,214 shelters, 45 use the nearest compatible mapped roof centre. The rest use estimated offsets along the platform with clearance checks against nearby roads and rails. Bench, bin and electronic display details follow mapped amenities. The shapes, proportions and materials are illustrative. Panels show up to seven line numbers from the data snapshot and do not display departure predictions.
 
@@ -36,7 +36,7 @@ The commuters at K and L are simulated. No live passenger, occupancy or escalato
 
 Both the vertex shader and pedestrian solver use a common tread phase. The centre of the shoe sole tracks a 38 cm step. A two-segment arm pose reaches for the inner handrail unless the same hand is holding a phone. The polished sides approximate blurred reflections using rider positions and coat colours. No additional scene render is required.
 
-`node station-flow.test.js` covers a full simulated cycle, including mixed pedestrian traffic, step phase, reach targets and unloading. The test checks the animation inputs. Small visual errors such as clothing intersections and foot slip while changing gait still require review in motion.
+`node tests/station-flow.test.js` covers a full simulated cycle, including mixed pedestrian traffic, step phase, reach targets and unloading. The test checks the animation inputs. Small visual errors such as clothing intersections and foot slip while changing gait still require review in motion.
 
 ### Close pedestrian materials
 
@@ -44,4 +44,4 @@ The faces in `public/commuters.webp` are generated fictional portraits. The four
 
 Each portrait has measured eye and mouth landmarks in `portrait.js`. The shader maps them onto an animated head and simulates blinking. Glasses and hair are geometry. Fabric follows the torso and sleeves in their rest coordinates. Detailed pedestrians share one indexed instanced draw with a limit of 64 people. Distant figures use simpler geometry.
 
-Run `npm run test:portraits` to capture matching daylight and night poses in Chrome. This review uses a tighter 13° lens and a fixed animation phase in the test browser. Run `node portrait-check.js fallback --fallback` to simulate both requests failing. Use `npm run test:crowd` for moving views through the normal camera. The compact test throttles the CPU on the host GPU, so it only approximates performance on a phone.
+Run `npm run test:portraits` to capture matching daylight and night poses in Chrome. This review uses a tighter 13° lens and a fixed animation phase in the test browser. Run `node tools/portrait-check.js fallback --fallback` to simulate both requests failing. Use `npm run test:crowd` for moving views through the normal camera. The compact test throttles the CPU on the host GPU, so it only approximates performance on a phone.

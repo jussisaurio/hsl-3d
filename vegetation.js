@@ -381,7 +381,7 @@ function closeGrove(parent, source, x, z) {
     for (let k = 0; k < near.length; k++) {
       const i = near[k];
       // Bound the vertex shader's spread, droop, pine taper and wind.
-      // See branchwork.test.js for the envelope of the actual crown.
+      // See tests/branchwork.test.js for the envelope of the actual crown.
       const genus = Math.floor(colors.getZ(i));
       const pine = genus === 4 || genus === 12 || genus === 15 || genus === 17 || genus === 18;
       extent[k] = (pine ? 2.5 : 1.65) * Math.hypot(matrices[i*16], matrices[i*16+2]) + .1;

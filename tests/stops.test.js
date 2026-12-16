@@ -1,0 +1,190 @@
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import { createCanvas } from "@napi-rs/canvas";
+import { Scene, Object3D, Color } from "three";
+import { installStops, updateStops } from "../stops.js";
+import { boardUniforms, updateGuides } from "../boards.js";
+import { stopLift } from "../islands.js";
+import { heightAt, loadTerrain } from "../terrain.js";
+const stops = JSON.parse(fs.readFileSync("public/stops.json"));
+const codes = new Set();
+for (const [x, z, a, f, code, name, routes, sx, sz] of stops) {
+  assert.ok([x, z, a].every(Number.isFinite));
+  assert.ok(!codes.has(code) && name && routes);
+  codes.add(code);
+  if (f & 2) assert.ok(Math.hypot(sx - x, sz - z) < 12);
+}
+global.document = { createElement: () => createCanvas(1024, 1024) };
+global.fetch = async (p) => new Response(fs.readFileSync("public" + p));
+await loadTerrain();
+// Moving away before the upload turn must leave no blank guide texture.
+const row = stops.find((s) => s[3] & 2);
+const [, , , , , , , sx, sz] = row;
+updateGuides([row], sx, sz, 50);
+assert.equal(boardUniforms.guideSheet.value, null);
+updateGuides([], sx, sz, 1500);
+await new Promise(setImmediate);
+assert.equal(boardUniforms.guideSheet.value, null);
+updateGuides([row], sx, sz, 50);
+assert.equal(boardUniforms.guideSlots.value.x, -1);
+await new Promise(setImmediate);
+assert.equal(boardUniforms.guideSlots.value.x, 0);
+assert.equal(boardUniforms.guideSheet.value.image.width, 1024);
+const scene = new Scene();
+installStops(scene);
+await new Promise(setImmediate);
+const group = scene.children[0];
+for (const [x, z] of [
+  [126, 439],
+  [440, 620],
+  [10000, 500],
+  [-9421, 520],
+  [-40000, -40000],
+]) {
+  updateStops(x, z, 80);
+  assert.equal(group.children.length, 5);
+  for (const mesh of group.children) {
+    assert.ok(mesh.count <= mesh.instanceMatrix.count);
+    assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+    assert.equal(mesh.visible, mesh.count > 0);
+    if (mesh.count) {
+      for (const attr of [
+        mesh.instanceMatrix,
+        mesh.instanceColor,
+        mesh.geometry.attributes.kind,
+      ]) {
+        assert.deepEqual(attr.updateRanges, [
+          { start: 0, count: mesh.count * attr.itemSize },
+        ]);
+      }
+    }
+  }
+  if (x === 126) {
+    assert.ok(group.children.every((mesh) => mesh.count > 0));
+    // The first pole and both sign faces belong to the closest stop.
+    const distance = ([u, v]) => (u - x) ** 2 + (v - z) ** 2;
+    const [u, v, a] = stops.reduce((p, q) =>
+      distance(p) < distance(q) ? p : q,
+    );
+    const y = heightAt(u, v) + stopLift(u, v);
+    function compare(mesh, i, offset, rise, turn, scale, hex) {
+      const expected = new Object3D();
+      expected.position.set(
+        u + offset * Math.cos(a),
+        y + rise,
+        v + offset * Math.sin(a),
+      );
+      expected.rotation.set(0, turn - a, 0);
+      expected.scale.set(...scale);
+      expected.updateMatrix();
+      const color = new Color(hex).convertLinearToSRGB();
+      for (let k = 0; k < 16; k++)
+        assert(
+          Math.abs(
+            mesh.instanceMatrix.array[16 * i + k] -
+              Math.fround(expected.matrix.elements[k]),
+          ) < 1e-6,
+        );
+      assert.deepEqual(
+        mesh.instanceColor.array.slice(3 * i, 3 * i + 3),
+        new Float32Array(color.toArray()),
+      );
+    }
+    compare(group.children[1], 0, 0, 1.52, 0, [0.104, 3.54, 0.104], 0x939fa1);
+    for (const sign of [-1, 1])
+      compare(
+        group.children[3],
+        (sign + 1) / 2,
+        sign * 0.049,
+        2.95,
+        (sign * Math.PI) / 2,
+        [0.685, 0.48, 1],
+        0xe6e5d7,
+      );
+  }
+}
+updateStops(0, 0, 1500);
+assert.ok(!group.visible);
+console.log(
+  "Verified",
+  stops.length,
+  "unique stop references and near-field batches",
+);
+
+// Compare compact worker output with the original RGBA bytes, including
+// the station names, route numbers and both destination panel backgrounds.
+const { paintLabel, packLabel, restoreLabel } = await import("../stop-label.js");
+const context = createCanvas(128, 128).getContext("2d", { alpha: false });
+const colors = new Map(),
+  scratch = new Uint32Array(16387);
+const central = stops.filter(([x, z]) => x * x + z * z <= 2700 ** 2);
+const layers = central.map((row) =>
+  packLabel(paintLabel(context, row), colors, scratch),
+);
+const palette = Uint32Array.from(colors.keys());
+const words = new Uint32Array(3 * 16384).fill(0x12345678);
+for (const [i, row] of central.entries()) {
+  restoreLabel(words, 16384, layers[i], palette);
+  const bytes = new Uint8ClampedArray(words.buffer, 65536, 65536);
+  assert.deepEqual(bytes, paintLabel(context, row));
+  assert.equal(words[16383], 0x12345678);
+  assert.equal(words[32768], 0x12345678);
+}
+const bytes =
+  palette.byteLength + layers.reduce((sum, l) => sum + l.byteLength, 0);
+assert(bytes < central.length * 16384);
+console.log("Lossless stop signs", central.length, "bytes", bytes);
+const signs = group.children[3];
+const texture = signs.material.uniforms.labels.value;
+assert(texture.isDataArrayTexture && texture.generateMipmaps && !texture.flipY);
+assert.equal(texture.image.data.byteLength, 64 * 65536);
+texture.clearLayerUpdates();
+updateStops(126, 439, 120);
+const count = texture.layerUpdates.size;
+assert(count > 0 && count < 64);
+const start = signs.geometry.attributes.kind.getY(0) * 65536;
+const nearest = stops.reduce((a, b) =>
+  Math.hypot(a[0] - 126, a[1] - 439) < Math.hypot(b[0] - 126, b[1] - 439)
+    ? a
+    : b,
+);
+assert.deepEqual(
+  texture.image.data.subarray(start, start + 65536),
+  new Uint8Array(paintLabel(context, nearest)),
+);
+texture.clearLayerUpdates();
+updateStops(127, 441, 120);
+assert.equal(texture.layerUpdates.size, 0);
+updateStops(206, 439, 120);
+assert(texture.layerUpdates.size > 0 && texture.layerUpdates.size < count);
+console.log(
+  "Stop layers at arrival and after 80 m",
+  count,
+  texture.layerUpdates.size,
+);
+
+// Guard the electronic display at the exact UV crop used in stops.js.
+const { paintPanel, panelWidth, splitRoutes, supported } = await import("../stop-led.js");
+const display = new Uint32Array(128 * 128);
+let wrapped = 0;
+for (const [, , , , code, name, routes] of stops) {
+  assert(supported(name + routes), code);
+  const split = splitRoutes(routes);
+  const lines = split < 0 ? [routes] : [routes.slice(0, split), routes.slice(split + 1)];
+  assert.equal(lines.join(" "), routes);
+  for (const text of [name, ...lines]) {
+    assert(text.trim() && panelWidth(text.toUpperCase()) <= 118, code + " " + text);
+  }
+  display.fill(0);
+  paintPanel(display, name, routes);
+  assert(display.subarray(70*128,90*128).some(Boolean));
+  assert(display.subarray(91*128,105*128).some(Boolean));
+  if (split >= 0) {
+    wrapped++;
+    assert(display.subarray(106*128,120*128).some(Boolean));
+  }
+  assert(!display.subarray(0,70*128).some(Boolean));
+  assert(!display.subarray(120*128).some(Boolean));
+}
+assert(wrapped > 0);
+console.log("Electronic panels", stops.length, "two-row route lists", wrapped);

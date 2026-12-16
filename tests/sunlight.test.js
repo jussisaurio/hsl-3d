@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import { RepeatWrapping, Scene, Vector3 } from "three";
+import { daylight } from "../lighting.js";
+import {
+  scrollSun,
+  sunUniforms,
+  updateSun,
+  invalidateSun,
+} from "../sunlight.js";
+
+// Every logical cell must still point to the same world location after
+// a move, even at the four intersections of physical texture seams.
+for (let ox = 0; ox < 8; ox++)
+  for (let oy = 0; oy < 8; oy++) {
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const cells = new Set();
+      scrollSun(dx, dy, ox, oy, (x, y, u, v, w, h) => {
+        assert(u >= 0 && v >= 0 && u + w <= 8 && v + h <= 8);
+        for (let i = 0; i < w; i++)
+          for (let j = 0; j < h; j++) {
+            assert.equal((x + i + ox) & 7, u + i);
+            assert.equal((y + j + oy) & 7, v + j);
+            const a = x + i + dx,
+              b = y + j + dy;
+            assert(a < 0 || a >= 8 || b < 0 || b >= 8);
+            cells.add(8 * (v + j) + u + i);
+          }
+      });
+      assert.equal(cells.size, 8);
+    }
+  }
+
+Object.defineProperty(navigator, "hardwareConcurrency", {
+  value: 8,
+  configurable: true,
+});
+daylight.value = true;
+let size = 2048;
+let target,
+  pixels,
+  fail = false;
+const scene = new Scene();
+const renderer = {
+  getRenderTarget: () => target,
+  setRenderTarget(value) {
+    target = value;
+  },
+  render(object, camera) {
+    assert.equal(object, scene);
+    assert.equal(camera.layers.mask, 2);
+    const { viewport, scissor, scissorTest } = target;
+    assert(viewport.equals(scissor));
+    assert.equal(scissorTest, viewport.z * viewport.w < size ** 2);
+    pixels += viewport.z * viewport.w;
+    if (fail) throw Error("interrupted");
+  },
+};
+function move(x, y, expected, range = 1370, moving = false) {
+  pixels = 0;
+  drawSun(
+    renderer,
+    scene,
+    185 + 128 * (x * 0.6 - y * 0.8 * Math.sqrt(1.81)),
+    515 + 128 * (-x * 0.8 - y * 0.6 * Math.sqrt(1.81)),
+    range,
+    moving,
+  );
+  assert.equal(pixels / size ** 2, expected);
+  assert.equal(target, undefined);
+  assert.equal(scene.overrideMaterial, null);
+}
+function project() {
+  const q = new Vector3(185, 10, 515)
+    .applyMatrix4(sunUniforms.sunMatrix.value)
+    .multiplyScalar(0.5)
+    .addScalar(0.5);
+  q.x += sunUniforms.sunScroll.value.x;
+  q.y += sunUniforms.sunScroll.value.y;
+  return q;
+}
+let drawSun = updateSun;
+move(0, 0, 1);
+assert.equal(sunUniforms.sunDepth.value.wrapS, RepeatWrapping);
+const ref = project();
+for (const [x, y] of [
+  [1, 0],
+  [1, 1],
+  [0, 1],
+  [0, 0],
+  [-1, 0],
+  [-1, -1],
+  [0, -1],
+  [0, 0],
+]) {
+  move(x, y, 1 / 8);
+  const delta = project().sub(ref);
+  assert(Math.abs(delta.x - Math.round(delta.x)) < 1e-8);
+  assert(Math.abs(delta.y - Math.round(delta.y)) < 1e-8);
+  assert(Math.abs(delta.z) < 1e-8);
+}
+move(0, 0, 0);
+invalidateSun();
+move(1, 0, 1);
+move(4, 0, 1);
+fail = true;
+assert.throws(() => move(3, 0, 1 / 8), /interrupted/);
+fail = false;
+assert.equal(target, undefined);
+assert.equal(scene.overrideMaterial, null);
+move(3, 0, 1);
+move(3, 0, 1, 100);
+move(4, 0, 1);
+move(4, 1, 1 / 8);
+move(4, 1, 1, 849);
+move(3, 0, 1);
+move(3, 0, 0);
+
+// Returning to the anchor still leaves previously scissored strips in
+// the map. A descending pinch must refresh them even during motion.
+Object.defineProperty(navigator, "hardwareConcurrency", {
+  value: 4,
+  configurable: true,
+});
+const compact = await import("../sunlight.js?compact");
+size = 1024;
+drawSun = compact.updateSun;
+move(0, 0, 1);
+move(1, 0, 1 / 8, 1300);
+move(0, 0, 1 / 8);
+assert.equal(compact.sunUniforms.sunScroll.value.length(), 0);
+move(0, 0, 1, 1299, true);
+move(0, 0, 0, 1298, true);
+move(1, 0, 1, 1299);
+move(2, 0, 1, 900);
+move(3, 0, 1 / 8);
+compact.invalidateSun();
+move(4, 0, 1);

@@ -1,0 +1,201 @@
+import { checkCarriage } from "./carriage-view.test.js";
+import { createHash } from "node:crypto";
+import { sampleTile } from "../surface.js";
+import { carModel } from "../car-model.js";
+import { assemblePerson, person } from "../pedestrian-model.js";
+import assert from "node:assert/strict";
+import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
+import { model, closeModel } from "../vehicle-model.js";
+import { layoutCarriage } from "../carriage-atlas.js";
+import { mirrorFleet, mirrorRadius, indexVehicle, unpackVehicle, uploadInstances } from "../fleet-buffers.js";
+
+// Compare the posed mesh inputs independently of the worker packing path.
+// Retain all original triangles except those with two identical skinning inputs.
+{
+  const raw = assemblePerson(true).toNonIndexed(), mesh = person(true);
+  const expanded = mesh.toNonIndexed();
+  const { position, joint } = raw.attributes;
+  const keep = [];
+  for (let i = 0; i < position.count; i += 3) {
+    const keys = [i, i + 1, i + 2].map(v => [
+      position.getX(v), position.getY(v), position.getZ(v),
+      joint.getX(v), joint.getY(v),
+    ].join(","));
+    if (new Set(keys).size === 3) keep.push(i, i + 1, i + 2);
+  }
+  assert.equal(keep.length, expanded.attributes.position.count);
+  for (const [name, { array, itemSize }] of Object.entries(raw.attributes)) {
+    const expected = new Float32Array(keep.length * itemSize);
+    keep.forEach((v, i) => expected.set(array.subarray(v * itemSize, (v + 1) * itemSize), i * itemSize));
+    assert.deepEqual(expanded.attributes[name].array, expected, name);
+  }
+  const bytes = Object.values(mesh.attributes).reduce((sum, a) => sum + a.array.byteLength, mesh.index.array.byteLength);
+  console.log("Close pedestrian bytes", bytes);
+  assert(bytes <= 178000);
+}
+
+let original = 0, packed = 0;
+const verify = (expected, actual) => {
+  const index = actual.index.array;
+  assert.equal(index.length, expected.attributes.position.count);
+  assert.equal(index.BYTES_PER_ELEMENT, actual.attributes.position.count <= 65535 ? 2 : 4);
+  packed += index.byteLength;
+  for (const [name, { array, itemSize }] of Object.entries(expected.attributes)) {
+    const source = actual.getAttribute(name);
+    assert.equal(source.itemSize, itemSize);
+    assert.equal(source.count, actual.attributes.position.count);
+    const expanded = new Float32Array(array.length);
+    for (let i = 0; i < index.length; i++)
+      for (let j = 0; j < itemSize; j++)
+        expanded[i * itemSize + j] = source.array[index[i] * itemSize + j];
+    assert(Buffer.from(expanded.buffer).equals(Buffer.from(array.buffer)), name);
+    original += array.byteLength;
+    packed += source.array.byteLength;
+  }
+};
+
+// Exercise the real worker message and transfer contracts in Node.
+const models = createHash("sha256");
+let landmarksChecked = false;
+globalThis.self = {
+  postMessage(message, transfer) {
+    const result = structuredClone(message, { transfer });
+    if (Array.isArray(result)) {
+      const hash = createHash("sha256");
+      const palette = result[0].palette;
+      let bytes = palette.byteLength;
+      for (const mesh of result) {
+        assert.equal(mesh.palette, palette);
+        const ids = mesh.attributes.finishId.array;
+        assert(ids instanceof Uint8Array);
+        bytes += ids.byteLength;
+        const expanded = new Float32Array(ids.length * 4);
+        ids.forEach((id, i) => {
+          assert(id * 4 < palette.length);
+          expanded.set(palette.subarray(id * 4, id * 4 + 4), i * 4);
+        });
+        hash.update(expanded);
+      }
+      // Original uncompressed landmark colours and selectors in vertex order.
+      assert.equal(hash.digest("hex"), "da25f81725a128265f2c6a9c58fa6100a3a6f3780e7fc6534f5aa6aa3545e058");
+      assert(bytes <= 81000);
+      landmarksChecked = true;
+      console.log("Landmark finish bytes", bytes);
+      return;
+    }
+    const { mode, parts, layout, opening } = result;
+    for (const part of parts) {
+      const geometry = unpackVehicle(part);
+      const sphere = geometry.boundingSphere.clone();
+      geometry.computeBoundingSphere();
+      assert.deepEqual(sphere, geometry.boundingSphere);
+    }
+    if (mode === "cars") {
+      assert.equal(parts.length, 2);
+      parts.forEach((part, i) => verify(carModel(i === 0), unpackVehicle(part)));
+      return;
+    }
+    if (mode === "pedestrians") {
+      const near = person(true), copy = unpackVehicle(parts[0]);
+      assert.deepEqual(copy.index.array,near.index.array);
+      for (const [name,attr] of Object.entries(near.attributes))
+        assert.deepEqual(copy.getAttribute(name).array,attr.array);
+      const far = person(), decoded = unpackVehicle(parts[1]).toNonIndexed();
+      for (const [name,attr] of Object.entries(far.attributes))
+        assert.deepEqual(decoded.getAttribute(name).array,attr.array);
+      return;
+    }
+    const expected = parts.length === 1 ? [model(mode, !opening)] : closeModel(mode);
+    // Keep an independent pre-refactor reference. The worker and the
+    // unindexed comparison below both use the same primitive assembler.
+    for (const part of expected)
+      for (const key of ["position", "normal", "uv", "coat"])
+        models.update(part.attributes[key].array);
+    if ((mode === "bus" || mode === "tram") && parts.length === 2)
+      checkCarriage(unpackVehicle(parts[0]), parts[0].boxes, mode);
+    if (mode === "train" && parts.length === 2) {
+      assert.deepEqual(layout, layoutCarriage(expected[0]));
+      checkCarriage(unpackVehicle(parts[0]), parts[0].boxes);
+      models.update(JSON.stringify(layout));
+    }
+    for (const geometry of expected) {
+      const positions = geometry.attributes.position.array;
+      for (let i = 0; i < positions.length; i += 3) {
+        const x = positions[i], y = positions[i+1], z = Math.abs(positions[i+2]);
+        const pivot = 14 / 3;
+        const radius = mode === "tram"
+          ? Math.hypot(y, pivot + Math.hypot(x, z - pivot))
+          : Math.hypot(x, y, z);
+        assert(radius + 1 <= mirrorRadius[mode], mode);
+        if (mode === "train") assert(z <= 37.6);
+      }
+    }
+    parts.forEach((part, i) => verify(expected[i], unpackVehicle(part)));
+  },
+};
+if (process.argv.includes("--pages")) {
+  const { readdir } = await import("node:fs/promises");
+  const entries = (await readdir("dist-pages/assets")).filter(name => /^cabin\.worker-.*\.js$/.test(name));
+  assert.equal(entries.length, 1);
+  // A worker has no DOM. Exercise the exact bundled geometry code against
+  // the source models and fail if it ever imports the page renderer.
+  await import("../dist-pages/assets/" + entries[0]);
+} else await import("../cabin.worker.js");
+self.onmessage({ data: "opening" });
+self.onmessage({ data: "shells" });
+self.onmessage({ data: ["bus", "tram", "train"] });
+self.onmessage({ data: { landmarks: sampleTile(0, 0, () => 4) } });
+assert.equal(models.digest("hex"), "7fe843e6ab6b40cfa7187cc29b37ae3e821606c26fcae835aa0847f2395b84db");
+assert(landmarksChecked, "Missing landmark worker response");
+delete globalThis.self;
+for (const mode of ["bus", "tram", "train", "ferry"]) {
+  const far = model(mode, false);
+  verify(far, indexVehicle(far.clone()));
+}
+assert(packed < original * 0.55);
+console.log("Vehicle geometry bytes", { original, packed });
+
+for (const size of [2, 4, 16]) {
+  const attribute = new InstancedBufferAttribute(new Float32Array(1024 * size), size);
+  uploadInstances(attribute, 1024);
+  uploadInstances(attribute, 3);
+  assert.equal(attribute.version, 2);
+  assert.deepEqual(attribute.updateRanges, [{ start: 0, count: 3 * size }]);
+}
+
+const view = new Frustum().setFromProjectionMatrix(new Matrix4());
+const batch = new InstancedMesh(undefined, undefined, 3);
+batch.userData.mirrorRadius = mirrorRadius.bus;
+batch.glazing = new InstancedMesh(undefined, undefined, 3);
+batch.setMatrixAt(0, new Matrix4().makeTranslation(-100, 0, 0));
+batch.setMatrixAt(1, new Matrix4().makeTranslation(10, 0, 0));
+batch.setMatrixAt(2, new Matrix4().makeTranslation(49, 0, 0));
+const empty = new InstancedMesh(undefined, undefined, 0);
+const batches = [batch, empty];
+uploadInstances(batch.instanceMatrix, 3);
+const version = batch.instanceMatrix.version;
+function checkMirror(count) {
+  mirrorFleet(batches, view);
+  for (const mesh of [batch, batch.glazing]) {
+    assert.equal(mesh.count, count);
+    assert.equal(mesh.visible, count > 0);
+  }
+  mirrorFleet(batches);
+  for (const mesh of [batch, batch.glazing]) {
+    assert.equal(mesh.count, 3);
+    assert(mesh.visible);
+  }
+  assert(empty.visible);
+  assert.equal(batch.instanceMatrix.version, version);
+  assert.deepEqual(batch.instanceMatrix.updateRanges, [{start: 0, count: 48}]);
+}
+checkMirror(2);
+batch.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
+checkMirror(0);
+batch.userData.mirrorRadius = mirrorRadius.train;
+for (const name of ["offsets", "grades"])
+  batch.geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(12), 4));
+checkMirror(0);
+batch.geometry.attributes.offsets.setW(2, -6);
+batch.geometry.attributes.grades.setW(2, 3);
+checkMirror(3);

@@ -422,7 +422,7 @@ function warmNavigation(deadline) {
     }
     return;
   }
-  if (!regionPrimed && !overviewLoading && dist > 1000 && !navigator.connection?.saveData) {
+  if (!regionPrimed && !overviewLoading && dist > (compact ? 1800 : 1000) && !navigator.connection?.saveData) {
     regionPrimed = true;
     prepareOverview();
   }
@@ -1752,7 +1752,7 @@ function frame(now) {
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);
   z = clamp(z, limits[2] + 100, limits[3] - 100);
-  if (dist > 2700 || targetDist >= regionalStart) prepareOverview();
+  if (dist > 2700 || targetDist >= (compact ? 1800 : regionalStart)) prepareOverview();
   // A ride or gesture may have begun while the module was loading.
   if (mountOverview && (needsOverview() || (idleLocal && idleOverview()))) {
     try {

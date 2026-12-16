@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { Scene, Vector3 } from "three";
+import { crowdLevel } from "../crowd-hours.js";
+import { installMiddle, prepareWalkers, installCrowd, updateCrowd, walkers, forwardCrowd } from "../crowd.js";
+import { placeShelters, collectSeats } from "../shelter-life.js";
+import { footways } from "../footways.js";
+import { daylight } from "../lighting.js";
+
+const at = (utc) => crowdLevel(Date.parse(utc));
+const rush = at("2026-02-02T06:00Z");
+const sleepy = at("2026-02-02T01:00Z");
+const saturday = at("2026-02-07T06:00Z");
+assert.equal(rush, 1);
+assert.equal(at("2026-07-06T05:00Z"), rush);
+assert.equal(at("2026-02-02T14:00Z"), rush);
+assert.equal(at("2026-02-02T05:30Z"), 0.9);
+assert(sleepy < saturday && saturday < rush);
+assert(at("2026-02-07T01:00Z") > sleepy);
+for (const transition of [
+  "2026-02-06T22:00Z",
+  "2026-02-08T22:00Z",
+  "2026-03-29T01:00Z",
+  "2026-10-25T01:00Z",
+]) {
+  const ms = Date.parse(transition);
+  assert(Math.abs(crowdLevel(ms - 1) - crowdLevel(ms)) < 1e-6);
+}
+
+const scene = new Scene(),
+  eye = new Vector3(110, 6, 400);
+installCrowd(scene);
+const [far, near, shadows] = scene.children;
+const tile = { x: 0, y: 0, concourse: [], key: "9327-4742" };
+const lanes = footways(null, tile.key);
+const prepared = prepareWalkers(tile, lanes);
+assert.equal(updateCrowd(141,405,30,12.25,eye,rush).length,0);
+assert(scene.children.every(mesh => !mesh.visible));
+walkers(tile, lanes, prepared);
+assert(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
+function sample(level) {
+  updateCrowd(141, 405, 30, 12.25, eye, level);
+  assert.equal(near.count + far.count + (scene.children[3]?.count ?? 0), shadows.count);
+  for(const mesh of scene.children) assert.equal(mesh.visible,mesh.count>0);
+  return {
+    people: shadows.count,
+    riders: tile.riders.filter((r) => r.time === 12.25).length,
+  };
+}
+const quiet = sample(sleepy);
+const mid = sample(saturday);
+const full = sample(rush);
+assert(
+  quiet.people > 0 && quiet.people < mid.people && mid.people < full.people,
+);
+assert(quiet.riders < full.riders);
+assert.equal(sample(sleepy).people, quiet.people);
+// Arriving indices must preserve every actor and its current pose.
+sample(rush);
+const poses = meshes => meshes.flatMap(({count, stream}) =>
+  Array.from({length: count}, (_, i) =>
+    stream.array.subarray(i*stream.stride,(i+1)*stream.stride).join(","))).sort();
+const expected = poses([near]);
+const bytes = fs.readFileSync("walker-mid.bin");
+const ids = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length/2);
+installMiddle(ids);
+const middle = scene.children[3];
+// A single shared upload per batch, with no gaps or duplicate fields.
+for (const mesh of scene.children) {
+  const { stream, geometry } = mesh;
+  const stride = mesh === shadows ? 13 : 27;
+  assert.equal(stream.stride, stride);
+  assert(geometry.isInstancedBufferGeometry && stream.isInstancedInterleavedBuffer);
+  let offset = 0;
+  for (const attr of Object.values(geometry.attributes)) {
+    if (!attr.isInterleavedBufferAttribute) continue;
+    assert.equal(attr.data, stream);
+    assert.equal(attr.offset, offset);
+    offset += attr.itemSize;
+  }
+  assert.equal(offset, stride);
+}
+sample(rush);
+assert(near.count && middle.count && near.count + middle.count <= 64);
+assert.deepEqual(poses([near,middle]),expected);
+for (const name of ["position","normal","joint"])
+  assert.equal(near.geometry.attributes[name],middle.geometry.attributes[name]);
+// A shop window still sees the entire crowd when every pedestrian is behind the lens.
+const outside = { intersectsSphere: () => false };
+const hidden = updateCrowd(141, 405, 30, 12.25, eye, rush, outside);
+assert.equal(hidden.length, full.people);
+assert.equal(shadows.count, 0);
+for (const p of hidden) p.angles.fill(NaN);
+updateCrowd(141, 405, 30, 12.26, eye, rush, outside);
+assert(hidden.every(p => p.angles.every(Number.isNaN)));
+const partial = { intersectsSphere: sphere => sphere.center.x < 140 };
+const subset = updateCrowd(141, 405, 30, 12.27, eye, rush, outside, partial);
+assert.equal(subset.length, full.people);
+assert(shadows.count > 0 && shadows.count < full.people);
+assert.equal(subset.filter(p => p.angles.every(Number.isFinite)).length, shadows.count);
+const mirror = { intersectsSphere: () => true };
+const people = updateCrowd(141, 405, 30, 12.28, eye, rush, outside, mirror);
+assert(people.every(p => p.angles.every(Number.isFinite)));
+assert.equal(shadows.count, full.people);
+forwardCrowd();
+assert(scene.children.every(mesh => !mesh.visible));
+assert.equal(near.count + middle.count + far.count + shadows.count, 0);
+assert.equal(people.length, full.people);
+// A mirror facing away from the entire main crowd should draw nothing.
+// Restoring the main counts must not force another upload.
+for (const reflected of [outside, partial, mirror]) {
+  updateCrowd(141, 405, 30, 12.29, eye, rush, mirror, reflected);
+  const counts = scene.children.map(mesh => mesh.count);
+  const versions = scene.children.map(mesh => mesh.stream.version);
+  if (reflected === outside) assert(counts.every(count => count === 0));
+  forwardCrowd();
+  assert.equal(near.count + middle.count + far.count, full.people);
+  assert.equal(shadows.count, full.people);
+  for (const [j, mesh] of scene.children.entries()) {
+    assert.equal(mesh.stream.version, versions[j]);
+    assert.equal(mesh.visible, mesh.count > 0);
+    if (!mesh.count) continue;
+    assert.equal(mesh.stream.updateRanges.length, 1);
+    assert.equal(mesh.stream.updateRanges[0], mesh.range);
+    assert.equal(mesh.range.count, mesh.stream.stride * mesh.count);
+    let required = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      const center = new Vector3().fromBufferAttribute(mesh.geometry.attributes.origin, i);
+      center.y += 1;
+      if (reflected.intersectsSphere({center})) required = i+1;
+    }
+    assert.equal(counts[j], required);
+  }
+}
+const now = Date.now;
+try {
+  Date.now = () => Date.parse("2026-02-02T06:00Z");
+  assert.equal(sample().people, full.people);
+  Date.now = () => Date.parse("2026-02-02T01:00Z");
+  assert.equal(sample().people, quiet.people);
+} finally {
+  Date.now = now;
+}
+walkers(tile);
+walkers(tile, lanes);
+daylight.value = !daylight.value;
+assert.equal(sample(sleepy).people, quiet.people);
+walkers(tile);
+placeShelters(JSON.parse(fs.readFileSync("public/stops.json")), () => 0);
+function seats(level) {
+  const found = [];
+  collectSeats(found, [1], eye, 0, 0, 50000, level);
+  return new Set(found);
+}
+const night = seats(sleepy),
+  peak = seats(rush);
+assert(Math.abs(night.size / peak.size - sleepy) < 0.02);
+for (const p of night) assert(peak.has(p));
+console.log(
+  "Central forecourt",
+  quiet.people,
+  mid.people,
+  full.people,
+  "shelter seats",
+  night.size,
+  peak.size,
+);

@@ -6,7 +6,7 @@ Run `python3 bake-roofs.py` with NumPy and Pillow installed after regenerating t
 
 The script rejects steep or narrow surfaces, filters out designated historic landmarks including Central Station and both cathedrals, and checks each proposed footprint against the uppermost roof mesh. The centre and all four corners must be within 35 mm of the fitted plane in both base and replacement geometry. This is a mesh consistency threshold and does not indicate real-world accuracy.
 
-The browser draws three instanced batches per municipal tile, moving fittings below the roof plane between 430 and 750 m. Run `node roofs.test.js` to validate attachment, landmark exclusions and cleanup.
+The browser draws three instanced batches per municipal tile, moving fittings below the roof plane between 430 and 750 m. Run `node tests/roofs.test.js` to validate attachment, landmark exclusions and cleanup.
 
 ## Kaivokatu
 

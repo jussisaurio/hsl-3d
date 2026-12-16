@@ -6,7 +6,7 @@
 - 233 mapped pier and quay features around central Helsinki provide footprints or centre lines. Line-only piers default to 2.1 m wide where a width is unavailable. The 98 life ring symbols use OSM point locations.
 - Quay and deck heights follow the terrain except at the two ferry platforms on Iso Mustasaari. Their flat surfaces sit at an estimated 2.13 m to avoid dips where the 16 m terrain grid averages land and water. The western ramp slopes towards the water. Stonework, planks, iron bollards, fenders, deck pile spacing and object dimensions are illustrative. This layer is unsuitable for navigation or locating emergency equipment.
 
-Use `uv run bake-harbor.py /path/to/hsl.osm.pbf` to regenerate the data from the same regional extract used to bake transit stops. Check the listed shoreline way IDs after updating the data. Run `node harbor.test.js` to verify the four connected runs, dimensions, mesh attributes and representative draw counts.
+Use `uv run bake-harbor.py /path/to/hsl.osm.pbf` to regenerate the data from the same regional extract used to bake transit stops. Check the listed shoreline way IDs after updating the data. Run `node tests/harbor.test.js` to verify the four connected runs, dimensions, mesh attributes and representative draw counts.
 
 ## Route 19
 
@@ -20,7 +20,7 @@ The bench shader uses the [Wood Table 001](https://polyhaven.com/a/wood_table_00
 
 A worker builds the 256 × 256 periodic wave field once per load using a deterministic inverse Fourier transform. Its Gaussian coefficients have different phases from the NumPy reference. The streaming tests compare channel amplitude, spatial variation on both axes and correlation with elevation. Run python3 bake-waves.py with NumPy to regenerate the worker failure fallback public/waves.bin. The four channels store two slopes, elevation and crest curvature. Water samples three moving wave bands plus a slower wind field for distant streaks. Wind, wake shape and deck motion are simulated. Compact devices reserve a 224 × 160 shoreline reflection for ferry tracking, refreshed at most once every 180 ms during steady motion. Abrupt camera cuts, projection changes and lighting changes can trigger an immediate refresh. It switches off when adaptive quality falls below 0.75. Close daylight views reuse a depth map rendered in ship coordinates as long as the heading stays within half a degree.
 
-Run `npm run test:deck` to check the direct camera link, sky and timber downloads, procedural fallbacks and frame times. Run npm run test:ferry to capture desktop, compact and moored views. Run node ferry.test.js for geometry, movement and wake checks.
+Run `npm run test:deck` to check the direct camera link, sky and timber downloads, procedural fallbacks and frame times. Run npm run test:ferry to capture desktop, compact and moored views. Run node tests/ferry.test.js for geometry, movement and wake checks.
 
 ## Kauppatori
 
@@ -30,7 +30,7 @@ The 94 canopy locations and colour groups in market-layout.js were traced from t
 
 The location of [Keisarinnankivi](https://www.openstreetmap.org/node/1376320190) comes from the same regional extract as the quays. [Helsinki Art Museum](https://www.hamhelsinki.fi/veistos/keisarinnankivi/) provided the material and sculpture reference. The dimensions, ornament and lighting are approximations.
 
-Run node market.test.js for geometry and aisle clearance checks. Run npm run test:market to render all six views in desktop and compact Chrome, including day and night transitions.
+Run node tests/market.test.js for geometry and aisle clearance checks. Run npm run test:market to render all six views in desktop and compact Chrome, including day and night transitions.
 
 The central tile worker also generates a 1280 × 512 two-channel light map at eight samples per metre. The first channel estimates ambient occlusion below the canopy, counter, storage bench and pole feet. The second varies the warm reflected light with fabric colour. The daylight shader blends both channels into the terrain before applying the sun's cast shadows. Both effects turn off when the stalls are removed. GPU storage is approximately 1.67 MiB including mipmaps, released with the central tile.
 
@@ -50,4 +50,4 @@ Run `npm run test:port` to verify the supports and front frames against both mes
 
 [Compare the bridge view](http://localhost:5173/previews/roofs.html#span) or [rotate the camera above the water](http://localhost:5173/?district=day&view=span). At the previous angle the reflection showed blocks of flats through a wooded island. The water camera now shares the terrain mesh and tree transforms with the main view. Only land slopes facing the reflected eye contribute. A pair of triangles per tree represents each crown. The capture uses a separate shader to avoid sampling the water target during its own render.
 
-The wave footprint sets the amount of filtering on the reflection. The shader blends premultiplied colour and coverage so transparent areas in the capture preserve the sky as the footprint broadens. The reflection still approximates the surface with a single horizontal plane. Trees, rocks, and marine wind patterns in the reflection are estimates. Running `node reflection.test.js` checks resource sharing, pass isolation, the capture cache and in-place turns.
+The wave footprint sets the amount of filtering on the reflection. The shader blends premultiplied colour and coverage so transparent areas in the capture preserve the sky as the footprint broadens. The reflection still approximates the surface with a single horizontal plane. Trees, rocks, and marine wind patterns in the reflection are estimates. Running `node tests/reflection.test.js` checks resource sharing, pass isolation, the capture cache and in-place turns.

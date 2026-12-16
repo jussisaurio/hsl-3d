@@ -8,7 +8,7 @@ These are synthetic gestures. The slower preset limits Chrome to four reported c
 
 ## Repeated off-center zoom
 
-Run `npm run build` and then `node trackpad-profile.js --stress --deep --inspect --monitor zoom`. Add `--slow` for the throttled preset. This version moves the pinch point 190 pixels right and 53 down and adds two more out-and-in pairs before street panning. It records camera distance in metres. The driver checks direction and reports stationary frames in the middle 80% of each logarithmic scale change. This catches interruptions in motion even when the browser keeps rendering.
+Run `npm run build` and then `node tools/trackpad-profile.js --stress --deep --inspect --monitor zoom`. Add `--slow` for the throttled preset. This version moves the pinch point 190 pixels right and 53 down and adds two more out-and-in pairs before street panning. It records camera distance in metres. The driver checks direction and reports stationary frames in the middle 80% of each logarithmic scale change. This catches interruptions in motion even when the browser keeps rendering.
 
 The first throttled stress test showed 12 gaps above 25 ms, with six on the first deep pinch, five on the first transition to the regional view and one on the last return. Subsequent deep pinches were smooth. The initial pinch had a 67 ms maximum, and event age through submission reached 122 ms at the 95th percentile. The corresponding regional figures were 67 ms and 150 ms.
 

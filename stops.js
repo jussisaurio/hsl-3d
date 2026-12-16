@@ -21,7 +21,7 @@ import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 const maximum = 64;
 const print = { value: null },
   printed = { value: false };
-let requestedMap = false, warmRenderer;
+let requestedMap = false, mapNearby = false, warmRenderer;
 export function hasMap(x, z) {
   return Math.abs(x) < 1170 && Math.abs(z) < 1550;
 }
@@ -414,16 +414,7 @@ function furniture(row, slot) {
   panel(0, 2.368, -0.779, 1.69, 0.27, 8);
   // Printed district diagram on the outer face of the timetable case.
   if (hasMap(sx, sz)) {
-    if (!requestedMap && typeof Image !== "undefined") {
-      requestedMap = true;
-      streetPhoto("/stop-map.webp", true, (t) => {
-        // streetPhoto already waits for a scene upload slot. Prime the
-        // district sheet there if the overview has prepared the stops.
-        if (!group.visible) warmRenderer?.initTexture(t);
-        print.value = t;
-        printed.value = true;
-      });
-    }
+    mapNearby = true;
     panel(-1.28, 1.422, 0.573, 0.718, 1.077, 6, 0);
   }
   // Backlit timetable with the platform's own name and route numbers.
@@ -457,6 +448,18 @@ function furniture(row, slot) {
   piece(contacts, 0, 0.079, 0, 4.13, 1, 1.33, dark, 5);
 }
 
+// Priming hidden shelter geometry should not download the full poster
+// on a phone. Start on approach, before stops become visible at 540 m.
+function preparePoster(dist) {
+  if (!mapNearby || requestedMap || typeof Image === "undefined" ||
+      (dist > 900 && compactDevice())) return;
+  requestedMap = true;
+  streetPhoto("/stop-map.webp", true, (t) => {
+    if (!group.visible) warmRenderer?.initTexture(t);
+    print.value = t;
+    printed.value = true;
+  });
+}
 export function primeStops(renderer, scene, camera, x, z, dist) {
   if (!(loaded || index.length) || !group || group.visible) return false;
   warmRenderer = renderer;
@@ -474,6 +477,7 @@ export function updateStops(x, z, dist, warm=false) {
   const visible = withinDetail(dist, 540, group.visible, 55);
   if (group.visible !== visible) invalidateSun();
   group.visible = visible;
+  if (!requestedMap) preparePoster(dist);
   if (!group.visible && !warm) return;
   // The resident stop set spans 540 m. Keep its GPU label sheet while
   // crossing intermediate scales and repaint once the user settles.
@@ -542,7 +546,9 @@ export function updateStops(x, z, dist, warm=false) {
   setGlass(group, mirrors);
   placeShelters(nearby, (x, z) => heightAt(x, z) + stopLift(x, z));
   for (const mesh of group.children) mesh.count = 0;
+  mapNearby = false;
   for (const row of nearby) furniture(row, labels.indexOf(row));
+  preparePoster(dist);
   invalidateSun();
   if (changed) atlas.needsUpdate = true;
   for (const mesh of group.children) {

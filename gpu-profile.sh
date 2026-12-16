@@ -16,20 +16,20 @@ if [ "${1:-}" = "--compare" ]; then
   profile=${2:-desktop}
   shift
   if [ "$#" -gt 0 ]; then shift; fi
-  HSL_GPU_TRACE_DIR="$dir" node release-profile.js "$profile" --compare --energy "$@"
+  HSL_GPU_TRACE_DIR="$dir" node tools/release-profile.js "$profile" --compare --energy "$@"
 elif [ "${1:-}" = "--idle" ]; then
   shift
-  HSL_GPU_TRACE_DIR="$dir" node idle-compare.js "$@"
+  HSL_GPU_TRACE_DIR="$dir" node tools/idle-compare.js "$@"
 elif [ "${1:-}" = "--rides" ]; then
   shift
-  HSL_GPU_TRACE_DIR="$dir" node ride-profile.js "$@"
+  HSL_GPU_TRACE_DIR="$dir" node tools/ride-profile.js "$@"
   node gpu-residency.js "$dir/gpu.csv" "$dir/rides.jsonl" --rides
 elif [ "${1:-}" = "--sustained" ]; then
   shift
-  HSL_GPU_TRACE_DIR="$dir" node energy-profile.js "$@"
+  HSL_GPU_TRACE_DIR="$dir" node tools/energy-profile.js "$@"
   node gpu-residency.js "$dir/gpu.csv" "$dir/frames.csv"
 else
-  node trackpad-profile.js --stress --deep --monitor --load residency "$@"
+  node tools/trackpad-profile.js --stress --deep --monitor --load residency "$@"
   cp /tmp/trackpad-residency.json "$dir/replay.json"
   cp /tmp/trackpad-load.csv "$dir/load.csv"
   node gpu-residency.js "$dir/gpu.csv" "$dir/replay.json" "$dir/load.csv"

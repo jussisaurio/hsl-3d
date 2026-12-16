@@ -14,7 +14,7 @@ Each build splits the 23 WebP images into 368 pages, each covering 304 metres sq
 
 The renderer keeps the base image visible underneath a moving 2 × 2 window. A 4 × 4 page table per tile selects the layer in a single shared texture array. It uses four 1056-pixel layers on desktop or four 528-pixel layers on compact devices, including gutters. A slot keeps the same layer when an adjacent page changes. Hysteresis reduces replacements near a boundary. The source resolution still limits detail on the outer sheets. Re-encoding can change individual pixels.
 
-Run `node ortho-stream.test.js` to check movement across tile boundaries, cancelled requests, context restoration and eviction. Run `node ortho-check.js` after `npm run build:pages` to verify digests, download size, shader table entries and GPU mip readback.
+Run `node tests/ortho-stream.test.js` to check movement across tile boundaries, cancelled requests, context restoration and eviction. Run `node tools/ortho-check.js` after `npm run build:pages` to verify digests, download size, shader table entries and GPU mip readback.
 
 ## Station road markings
 
