@@ -56,19 +56,26 @@ export function findStops(stops, term, x, z) {
   return hits.slice(0, 8).map((hit) => hit.s);
 }
 
-export function sightings(stop, { vehicles, time, online }) {
+export function sightings(stop, { vehicles, time, online, history }) {
   const lines = stop.lines.split(" "),
     now = Math.floor(time);
   const nearby = [];
   for (const v of vehicles) {
     if (v.mode !== stop.mode) continue;
-    // A pole can serve more lines than fit on the physical sign.
-    const next = !!(online && stop.id && v.nextStop === stop.id);
-    if (!next && !lines.includes(String(v.line))) continue;
     const age = now - v.time;
     if (!(age >= 0 && age <= 9)) continue;
     const d = Math.hypot(v.x - stop.x, v.z - stop.z);
-    if (d <= 1000) nearby.push({ v, d: Math.round(d), next });
+    if (!(d <= 1000)) continue;
+    // Only consult live history for nearby vehicles while the panel is open.
+    // The rolling buffer can shift between frames. Match the displayed time
+    // rather than the newest report, which can be several seconds ahead.
+    const stream = online && stop.id && history(v.id, true);
+    const next =
+      !!stream &&
+      stream.points.findLast((p) => p.time === v.time)?.nextStop === stop.id;
+    // A pole can serve more lines than fit on the physical sign.
+    if (next || lines.includes(String(v.line)))
+      nearby.push({ v, d: Math.round(d), next });
   }
   return nearby
     .sort((a, b) => Number(b.next) - Number(a.next) || a.d - b.d)

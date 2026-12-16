@@ -44,10 +44,16 @@ assert.deepEqual(
   siblings(stop, index).map((s) => s.code),
   ["H0102"],
 );
-const exact = { ...tram, x: stop.x + 880, nextStop: stop.id };
-const other = { ...tram, nextStop: ids.H0102 };
+const exact = { ...tram, x: stop.x + 880, id: "in" };
+const other = { ...tram, id: "out" };
 const live = {
   online: true,
+  history: (id) => ({
+    points: [
+      { time: 100, nextStop: id === "in" ? stop.id : ids.H0102 },
+      { time: 101, nextStop: id === "in" ? ids.H0102 : stop.id },
+    ],
+  }),
   time: 100.6,
   vehicles: [other, tram, tram, exact],
 };

@@ -1212,7 +1212,7 @@ function results() {
   pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
       stationViews, harborViews, districtViews, streetViews, cities, colors, limits, goToPlace,
-      state: () => ({ vehicles, time: feedTime, online, x, z }),
+      state: () => ({ vehicles, time: feedTime, online, x, z, history }),
       followService(v) {
         setFilter("");
         choose(v.id);

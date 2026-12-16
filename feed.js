@@ -188,7 +188,7 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes) {
   return { online, time, vehicles, local: localDistance ? nearby.poses : vehicles };
 }
 
-// Requested once per feed second, only for the open vehicle card.
+// Requested by open vehicle and stop cards at feed-second cadence.
 export function history(id, online) {
   return (online ? live : recorded).get(id);
 }
