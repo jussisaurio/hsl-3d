@@ -22,6 +22,7 @@ ledger = Path("window-infill.json")
 previous = json.loads(ledger.read_text()) if ledger.exists() else {}
 # These walls have fitted geometry, obstructions or manually surveyed openings.
 custom = {
+    "18-149234-75875": {21, 258, 279, 656},
     "17-74619-37937": {777},  # scaffolding and dark spandrels
     "17-74618-37940": {0},
     "17-74618-37941": {522, 948},

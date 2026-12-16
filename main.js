@@ -226,6 +226,7 @@ const districtViews = [
   ["kasarmitori","Kaartinkaupunki · Kasarmitori",527.26,1039,13,1.63,.133,3.35],
   ["shopfronts","Eteläranta · Shopfronts",734.2,838,15,1.29,.135,3.4],
   ["ground-floor","Arkadiankatu · Street windows",-1008.7,342.16,19,-1.42,.12,4.2],
+  ["sashes","Arkadiankatu · Window detail",-1008.7,342.16,6,-.62,.12,4.2],
   ["north-wing","Rautatientori · North wing",190.71,287.6,20,1.54,.128,9.3],
   ["wood","Kumpula · Limingantie",885,-3403,41,2.1,.35,5],
   ["west-roofs","Lauttasaari · West roofs",-4344,1802,145,-.63,.47,10],

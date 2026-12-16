@@ -97,12 +97,15 @@ const vertexShader = `
      if(abs(profile.y)==.469)profile.y=sign(profile.y)*(.5-.048/instanceMatrix[1].y);
      if(part==1.)profile.z+=.048;
    }
+   extent=vec2(length(instanceMatrix[0].xz),instanceMatrix[1].y);
+   // Reserve a metric apron on each side for the cast shadow, including
+   // narrow openings where a percentage of the pane would clip it.
+   if(part==4.)profile.xy=sign(position.xy)*(.5+vec2(.23,position.y<0.?.34:.07)/extent);
    vec4 p=instanceMatrix*vec4(profile,1.);
    if(part==1.&&position.y<-.49)p.xyz+=n*.084;
    eye=cameraPosition-p.xyz;
    surface=part;
    uvLocal=profile.xy;
-   extent=vec2(length(instanceMatrix[0].xz),instanceMatrix[1].y);
    variation=instanceColor;
    beam=exposureAt(center+n*.16,n,1.)*max(0.,dot(n,sunVector));
    gl_Position=projectionMatrix*viewMatrix*p;
@@ -138,6 +141,8 @@ const fragmentShader = `
    float opacity=.91;
    if(surface>3.5){
      vec2 outside=(abs(uvLocal)-.5)*extent;
+     vec2 offset=uvLocal*extent;
+     vec2 footprint=fwidth(offset);
      if(max(outside.x,outside.y)<0.)discard;
      float below=max(0.,(-uvLocal.y-.5)*extent.y);
      float reach=min(.14,extent.y*.15);
@@ -145,7 +150,25 @@ const fragmentShader = `
      float sill=(1.-smoothstep(.01,reach,below))*side*step(.5,-uvLocal.y);
      float recess=1.-smoothstep(.0,.06,length(max(outside,vec2(0.))));
      col=vec3(.034,.031,.028);
-     opacity=.23*recess+(.2+.26*beam)*sill;
+     opacity=.26*recess+.23*sill;
+     if(daylight&&beam>.0){
+       // Trace toward the sun in the wall plane. Test the box swept by
+       // the casing, then the deeper projecting sill at the bottom.
+       vec2 slope=vec2(dot(tangent,sunVector),sunVector.y)/max(.18,dot(n,sunVector));
+       vec2 halfSize=extent*.5;
+       vec2 projected=clamp(slope*(shop?.135:.087),vec2(-.18,0.),vec2(.18,.26));
+       vec2 delta=abs(offset+.5*projected)-halfSize-.5*abs(projected);
+       // The two diagonal edges of the swept rectangle clip its corners.
+       vec2 across=normalize(vec2(projected.y,-projected.x));
+       float bevel=abs(dot(offset,across))-dot(halfSize,abs(across));
+       float soft=clamp(.65*(footprint.x+footprint.y),.013,.044);
+       float shade=1.-smoothstep(-soft,soft,max(bevel,max(delta.x,delta.y)));
+       float lip=min(.28,slope.y*(shop?.22:.17));
+       float skew=clamp(below*slope.x/max(slope.y,.001),-.16,.16);
+       float ledge=(1.-smoothstep(lip-soft,lip+soft,below))*step(.5,-uvLocal.y)
+         *(1.-smoothstep(-soft,soft,abs(offset.x+skew)-halfSize.x));
+       opacity+=.52*beam*max(shade,ledge)*(1.-opacity);
+     }
    }else if(surface<2.5){
      col*=1.-.52*abs(surface-1.);
      vec2 edge=(.5-abs(uvLocal))*extent;
@@ -228,28 +251,44 @@ const fragmentShader = `
      reflection=streetImage(reflection,pos,n,.013*(variation.xz-.5));
      float fresnel=pow(1.-ray.z,4.);
      col=mix(room,reflection,(daylight?.36:.105)+.47*fresnel);
-     float aa=max(.003,.61*fwidth(local.x));
-     float crossbar=strip(local.y-extent.y*.20,.025,aa);
-     if(extent.x>1.)crossbar=max(crossbar,strip(local.x,.026,aa));
-     if(extent.x>1.82)crossbar=max(crossbar,strip(abs(local.x)-extent.x*.24,.021,aa));
-     col*=.67+.33*smoothstep(.0,.053,min((.458-abs(uvLocal.x))*extent.x,(.469-abs(uvLocal.y))*extent.y));
-     float gasket=strip(local.y-extent.y*.20,.037,aa);
-     if(extent.x>1.)gasket=max(gasket,strip(local.x,.038,aa));
-     if(extent.x>1.82)gasket=max(gasket,strip(abs(local.x)-extent.x*.24,.033,aa));
-     if(shop){
-       float top=local.y-extent.y*.31;
-       crossbar=strip(top,.019,aa);
-       gasket=strip(top,.029,aa);
-       col*=.75+.25*smoothstep(.03,.11,min((.5-abs(uvLocal.x))*extent.x,(.5-abs(uvLocal.y))*extent.y));
+     // Intersect the view segment from the glass to the face of the sash
+     // with each divider. The swept interval is its visible side. Use
+     // separate pixel footprints so steep views don't erase the transom.
+     vec2 aa=max(vec2(.002),.61*fwidth(local));
+     float relief=1.-smoothstep(27.,58.,d);
+     vec2 shift=ray.xy/ray.z*(shop?.062:.046)*relief;
+     vec2 front=local-shift;
+     vec2 mid=local-.5*shift;
+     vec2 radius=.5*abs(shift);
+     float barY=extent.y*(shop?.31:.20);
+     float rail=shop?.019:.025;
+     float face=strip(front.y-barY,rail,aa.y);
+     float body=strip(mid.y-barY,rail+radius.y,aa.y);
+     float seal=strip(local.y-barY,rail+.011,aa.y);
+     if(!shop&&extent.x>1.){
+       float pitch=extent.x*.24;
+       float center=extent.x>1.82?clamp(floor(mid.x/pitch+.5),-1.,1.)*pitch:0.;
+       // A typical two-metre opening has three lights, wider bays four.
+       if(extent.x>1.82&&extent.x<2.36)center=(mid.x<0.?-1.:1.)*extent.x*.157;
+       float width=abs(center)>.0?.021:.026;
+       face=max(face,strip(front.x-center,width,aa.x));
+       body=max(body,strip(mid.x-center,width+radius.x,aa.x));
+       seal=max(seal,strip(local.x-center,width+.012,aa.x));
      }
-     col=mix(col*.54,col,1.-gasket);
-     col=mix(col,paint*.89,crossbar);
+     vec2 surround=(.5-abs(uvLocal))*extent-(shop?vec2(.033,.048):vec2(.042,.031)*extent);
+     col*=.60+.40*smoothstep(0.,.068,min(surround.x,surround.y));
+     col*=1.-.56*seal;
+     col=mix(col,paint*.42,body);
+     col=mix(col,paint*(.93+.26*strip(front.y-barY-rail+.004,.004,aa.y)*relief),face);
      if(door){
        float mark=strip(local.y+.03,.038,max(.003,.61*fwidth(local.y)));
        col=mix(col,vec3(.85,.89,.87),.63*mark);
      }
      if(signPane)col=reflection*(daylight?.74:.2)+vec3(.17,.18,.16);
-     opacity=signPane?.19:shop?(daylight?.72:.90):(daylight?.79:mix(.74,.94,lit));
+     // Reflection and interior are already composited above. Transmitting
+     // the survey again leaves a second set of mullions behind the glass.
+     opacity=signPane?.19:shop?(daylight?.87:.93):.973;
+     if(!signPane)opacity=mix(opacity,.98,max(face,body));
    }
    gl_FragColor=vec4(airlight(eye,col),opacity*fade);
  }`;

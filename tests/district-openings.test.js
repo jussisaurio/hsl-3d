@@ -25,6 +25,24 @@ for (const [page, count] of Object.entries(pages)) {
   total += count;
 }
 assert(total >= 68000);
+// The station survey stores each three-light bay as a single opening.
+// A pier shadow used to replace most of the middle row with narrow strips.
+const station = floats("openings/18-149234-75875");
+const wings = new Map([[21, 20], [258, 52], [279, 14], [656, 18]]);
+for (const [patch, count] of wings) {
+  const bays = [];
+  for (let i = 0; i < station.length; i += 8) {
+    if (station[i] !== patch) continue;
+    assert.equal(station[i + 6], 34 / 16);
+    bays.push(station[i + 7]);
+  }
+  assert.equal(bays.length, count);
+  if (patch === 258) {
+    assert.equal(bays.filter(h => h === 19 / 16).length, 2);
+    assert.equal(bays.filter(h => h === 52 / 16).length, 2);
+  }
+}
+
 // Arkadiankatu has a complete low row of twelve paired with those above.
 const street = floats("openings/9326-4742-15-18652-9484");
 const row = (height) => {

@@ -121,6 +121,46 @@ def ruusulankatu():
                 yield x - 13, y - 10, 26, 22
 
 
+def station_bays(patch):
+    # Three-light windows at the station. Contrast detection often locks
+    # onto a single light or the shadow of the adjoining stone pier.
+    if patch == 258:
+        for i in range(18):
+            x = round(51 + i * 59.9)
+            yield x, 77, 34, 30
+            yield x, 137, 34, 30
+            if i in (0, 17):
+                continue  # end entrances
+            if i in (8, 9):
+                yield x + 1, 186, 34, 19  # transoms above the double doors
+            elif i in (7, 10):
+                yield x + 1, 186, 34, 52
+            else:
+                yield x + 1, 198, 34, 40
+    elif patch == 21:
+        for i in range(8):
+            x = 13 + 56 * i
+            yield x, 58, 34, 31
+            yield x, 122, 34, 33
+            if i < 4:
+                yield x, 187, 34, 40
+    elif patch == 279:
+        # Clock and canopy obscure the last columns. Preserve the stairwell.
+        for i in range(6):
+            x = 286 + 56 * i
+            yield x, 131, 34, 31
+            if i < 5:
+                yield x, 196, 34, 33
+            if i < 3:
+                yield x, 262, 34, 41
+    elif patch == 656:
+        for i in range(6):
+            x = 5 + 56 * i
+            yield x, 56, 34, 30
+            yield x, 120, 34, 34
+            yield x, 186, 34, 39
+
+
 def process(name, inspect=False):
     data = np.fromfile(root / "detail" / (name + ".bin"), "<f4").reshape(-1, 5)
     image = cv.imread(str(root / "detail" / (name + ".webp")))
@@ -141,6 +181,8 @@ def process(name, inspect=False):
         if name == "9326-4741-15-18652-9482" and i == 256:
             assert rgb.shape[:2] == (338, 776)
             found = list(ruusulankatu())
+        elif name == "18-149234-75875" and i in (21, 258, 279, 656):
+            found = list(station_bays(i))
         elif len(found) >= 4:
             found.extend(recover(rgb, mask, found))
         else:
