@@ -44,7 +44,7 @@ def patches(data):
         yield indices[0], tri[indices].reshape(-1, 5)
 
 
-def recover(rgb, mask, found):
+def recover(rgb, mask, found, clearance=4 * pixels):
     """Test row/column intersections against the photograph, never extrapolate a floor."""
     if len(found) < 8:
         return []
@@ -78,7 +78,7 @@ def recover(rgb, mask, found):
             x, y = round(cx - w / 2), round(cy - h / 2)
             if (
                 min(x, y) < 6
-                or y + h > len(gray) - 4 * pixels
+                or y + h > len(gray) - clearance
                 or x + w + 6 > gray.shape[1]
             ):
                 continue

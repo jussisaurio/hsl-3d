@@ -1,3 +1,4 @@
+import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {excludeOfficeWindows} from "./west-hall.js";
 import * as T from "three";
@@ -90,7 +91,7 @@ export function updateNightWindows(entry) {
     })
     .then((data) => {
       if (job.signal.aborted || !data.byteLength) return;
-      let records=new Float32Array(data);
+      let records=readWindows(data);
       if(entry.key==="9327-4742")records=excludeOfficeWindows(records,0);
       if(!records.length)return;
       const mesh=nightWindows(records);

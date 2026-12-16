@@ -57,6 +57,7 @@ try {
         "ruusulankatu",
         "taivallahti",
         "leppasuo",
+        "ground-floor",
         "jatkasaari",
         "toolo",
       ]) {

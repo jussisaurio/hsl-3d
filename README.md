@@ -66,7 +66,7 @@ One mirrored camera tracks the largest visible group of nearby panes. Its off-ax
 
 Try [Kasarmitori](http://localhost:5173/?district=day&view=kasarmitori) or [Eteläranta](http://localhost:5173/?district=night&view=shopfronts) at street level. The display windows use the city wall photos for alignment. The interiors, lighting, market sign and projecting entrance canopies are artistic reconstructions. They do not indicate current tenants or opening hours.
 
-Explore the district façades at [Leppäsuo](http://localhost:5173/?district=day&view=leppasuo), [Taivallahti](http://localhost:5173/?district=night&view=taivallahti), [Jätkäsaari](http://localhost:5173/?district=day&view=jatkasaari) and [Ruusulankatu](http://localhost:5173/?district=day&view=ruusulankatu). The city photographs determine where the window detector puts frames. Interior light, curtains and occupancy are simulated. See [the reconstruction notes](CITY-DETAIL.md) for coverage.
+Explore the district façades at [Arkadiankatu](http://localhost:5173/?district=night&view=ground-floor), [Leppäsuo](http://localhost:5173/?district=day&view=leppasuo), [Taivallahti](http://localhost:5173/?district=night&view=taivallahti), [Jätkäsaari](http://localhost:5173/?district=day&view=jatkasaari) and [Ruusulankatu](http://localhost:5173/?district=day&view=ruusulankatu). The city photographs determine where the window detector puts frames. Interior light, curtains and occupancy are simulated. See [the reconstruction notes](CITY-DETAIL.md) for coverage.
 
 ### Buildings without photographs
 

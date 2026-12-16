@@ -1,3 +1,4 @@
+import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {excludeOfficeWindows} from "./west-hall.js";
 import { roomVariation } from "./night-room.js";
@@ -370,10 +371,9 @@ export function updateWindows(mesh, distance, eye) {
     })
     .then(async (bytes) => {
       if (!bytes.byteLength || signal.aborted) return;
-      if (bytes.byteLength % 32) throw Error("Invalid opening records");
       await uploadSlot();
       if (signal.aborted) return;
-      job.data = new Float32Array(bytes);
+      job.data = readWindows(bytes);
       if(mesh.name==="17-74616-37937")job.data=excludeOfficeWindows(job.data,1);
       job.panes = windows(job.data, uniforms, eye);
       mesh.add(job.panes);

@@ -25,6 +25,20 @@ for (const [page, count] of Object.entries(pages)) {
   total += count;
 }
 assert(total >= 68000);
+// Arkadiankatu has a complete low row of twelve paired with those above.
+const street = floats("openings/9326-4742-15-18652-9484");
+const row = (height) => {
+  const z = [];
+  for (let i = 0; i < street.length; i += 8)
+    if (street[i] === 4622 && Math.round(street[i + 2]) === height)
+      z.push(street[i + 3]);
+  return z.sort((a, b) => a - b);
+};
+const bottom = row(12),
+  above = row(16);
+assert.equal(bottom.length, 12);
+assert.equal(above.length, 12);
+assert(bottom.every((z, i) => Math.abs(z - above[i]) < 0.2));
 const mesh = new T.Mesh(new T.BufferGeometry(), new T.ShaderMaterial());
 mesh.name = Object.keys(pages).sort((a, b) => pages[b] - pages[a])[0];
 const records = floats("openings/" + mesh.name);

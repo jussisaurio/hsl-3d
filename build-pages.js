@@ -1,3 +1,4 @@
+import { packWindows } from "./window-records.js";
 import {groundPack,coreGround} from "./ground-grid.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
@@ -80,7 +81,14 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   }
   if ([".bin",".mask",".pbf"].includes(ext) && !path.startsWith("/vector/") &&
       !(bytes[0] === 31 && bytes[1] === 139)) {
-    const packed = gzipSync(bytes, {level: 9});
+    let packed = gzipSync(bytes, {level: 9});
+    if (path.startsWith("/city/openings/") || path.startsWith("/city/night/")) {
+      const delta = gzipSync(packWindows(bytes), {level: 9});
+      if (delta.length < packed.length && delta.length < bytes.length * .95) {
+        add(path, delta, ".pack");
+        continue;
+      }
+    }
     if (packed.length < bytes.length * .95) {
       bytes = packed;
       ext = ".pack";
