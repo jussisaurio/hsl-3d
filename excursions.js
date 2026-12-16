@@ -1,4 +1,5 @@
 import "./excursions.css";
+import { cameraFor, platformEye, platforms, spot } from "./tramspotting.js";
 import { station, tracks } from "./transit-fm.js";
 import { assetURL } from "./asset-url.js";
 import { createRace, startRace, updateRace } from "./prediction.js";
@@ -19,6 +20,7 @@ import { fieldNotes } from "./field-notes.js";
 import {
   createElement,
   Trophy,
+  TramFront,
   Tickets,
   MapPin,
   Radio,
@@ -143,6 +145,12 @@ export function excursions(api) {
         "Pick a winner from two moving services",
       ],
       [
+        "spotting",
+        TramFront,
+        "Tramspotting",
+        "Watch the tracks from the platform",
+      ],
+      [
         "lost",
         MapPin,
         "Lost in Helsinki",
@@ -185,6 +193,7 @@ export function excursions(api) {
           .join(""),
       {
         derby,
+        spotting: () => spotting(),
         lost: () => lost(),
         quiz: () => quiz(),
         print: () => machine(),
@@ -194,6 +203,81 @@ export function excursions(api) {
       },
       "trip-menu",
     );
+  }
+  function spotting(index = cameraFor(api.state())) {
+    const view = platforms[index];
+    let last = -Infinity,
+      current,
+      previousFeed;
+    const frame = () => api.view(...view.slice(2));
+    frame();
+    page(
+      "Tramspotting",
+      '<div class="scope-station"><b></b><small></small></div>' +
+        '<div class="scope-feed trip-kicker"></div>' +
+        '<button class="scope-car" data-go="board"><b></b><span></span><strong>Ride</strong></button>' +
+        '<div class="trip-actions">' +
+        button("centre", "Recenter", "secondary") +
+        button("walk", "Walk here", "secondary") +
+        button("next", "Next view →", "secondary") +
+        "</div>",
+      {
+        centre: frame,
+        walk: () => api.walk(...platformEye(view)),
+        next: () => spotting((index + 1) % platforms.length),
+        board: () => {
+          const state = api.state();
+          if (
+            current &&
+            state.online === previousFeed &&
+            spot(view, state, current)?.id === current
+          )
+            ride(current);
+          else refresh();
+        },
+      },
+      "spotting",
+    );
+    quiet = true;
+    $(".scope-station b").textContent = view[0];
+    $(".scope-station small").textContent = view[1];
+    const car = $(".scope-car"),
+      source = $(".scope-feed");
+    const line = car.querySelector("b"),
+      dest = car.querySelector("span");
+    function write(el, value) {
+      if (el.textContent !== value) el.textContent = value;
+    }
+    function refresh() {
+      const state = api.state();
+      const next = spot(
+        view,
+        state,
+        state.online === previousFeed ? current : null,
+      );
+      previousFeed = state.online;
+      current = next?.id;
+      if (car.disabled !== !next) car.disabled = !next;
+      write(line, next?.line || "–");
+      write(dest, next ? next.to || "Tram" : "No tram in sight");
+      write(
+        source,
+        feed(state.online) +
+          " · " +
+          (next
+            ? (next.moving ? "Approaching" : "Stopped") +
+              " · " +
+              next.distance +
+              " m away"
+            : "A short course in patience"),
+      );
+    }
+    onFrame = (now) => {
+      if (now - last < 300) return;
+      last = now;
+      refresh();
+    };
+    refresh();
   }
   function empty(title, retry) {
     page(

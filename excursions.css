@@ -543,3 +543,62 @@ body.on-trip #info {
     margin-top: 5px;
   }
 }
+#excursion.spotting .trip-body {
+  padding: 12px 14px;
+}
+.scope-station {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.scope-station b {
+  font-size: 16px;
+}
+.scope-station small {
+  margin: 0;
+  color: #c1d9e8;
+}
+.scope-feed {
+  margin: 8px 0;
+}
+#excursion .scope-car {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: #075441;
+  border-radius: 10px;
+  font-size: 14px;
+}
+#excursion .scope-car:disabled {
+  background: #12304a;
+}
+.scope-car span {
+  flex: 1;
+}
+.scope-car strong {
+  font-size: 13px;
+  color: var(--gold);
+}
+.scope-car:disabled strong {
+  display: none;
+}
+.scope-car b {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #031c20;
+  color: var(--gold);
+}
+#excursion.spotting .secondary {
+  margin-top: 8px;
+  justify-content: center;
+  padding: 0 3px;
+  font-size: 12px;
+}
+
+#excursion.spotting .trip-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}

@@ -1348,6 +1348,16 @@ async function openTrips(ticket = false, challenge) {
         aimHeight = landmarkAim(subject, x, z, dist);
         wake();
       },
+      walk: (a, b, angle) => {
+        trips.close();
+        setFilter("");
+        steer(true, true);
+        x = a;
+        z = b;
+        yaw = angle;
+        lastTiles = -Infinity;
+        wake();
+      },
       ride: id => {
         const v = vehicles.find(a => a.id === id);
         if (!v) return false;
