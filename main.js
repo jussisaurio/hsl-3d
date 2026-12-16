@@ -593,7 +593,7 @@ function updateExit(inside) {
       () => {
         const current = driverRide && vehicles.find(a => a.id === selected);
         const v = (seatRide || current?.mode === "train") && current;
-        return {v, vehicles, time:feedTime, rows:nearbyStops};
+        return {v, vehicles, time:feedTime, rows:nearbyStops, online, frame:renderer.info.render.frame};
       },
       dimensions, route,
       (a,b) => roofFloor(a,b,roofAt) <= freeCameraGround(a,b) + 1.7,
@@ -2088,7 +2088,6 @@ function frame(now) {
     const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
       !follow && flight === null && !travel.active && !gesture && !pointers.size;
     renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
-    if (rideExit?.pending) rideExit.capture(renderer.domElement, v, feedTime, online);
   }
   pinchStart = undefined;
   monitor?.mark(8);

@@ -30,13 +30,11 @@ export function rideCamera(state) {
   fold.onclick = () => compact(!info.classList.contains("ride-mini"));
   let busy = false;
   const controller = {
-    pending: false,
     reset() {
-      controller.pending = false;
+      cancelAnimationFrame(shutter);
       if (info.classList.contains("ride-mini")) compact(false);
     },
     capture(source, v, time, online) {
-      controller.pending = false;
       if (!v || !document.body.classList.contains("seated")) return;
       busy = true;
       photo.disabled = true;
@@ -80,8 +78,28 @@ export function rideCamera(state) {
     info.append(note);
     setTimeout(() => note.remove(), 3500);
   }
+  let shutter;
   photo.onclick = () => {
-    if (!busy) controller.pending = true;
+    if (busy) return;
+    cancelAnimationFrame(shutter);
+    const { frame, v } = state();
+    // The animation loop has already queued its next callback. Run immediately
+    // after it, waiting through any ticks skipped by the frame rate limiter.
+    function afterRender() {
+      const current = state();
+      if (!current.v || current.v.id !== v?.id) return;
+      if (frame === current.frame) {
+        shutter = requestAnimationFrame(afterRender);
+        return;
+      }
+      controller.capture(
+        document.querySelector("#city"),
+        current.v,
+        current.time,
+        current.online,
+      );
+    }
+    shutter = requestAnimationFrame(afterRender);
   };
   window.addEventListener("keydown", (event) => {
     if (
