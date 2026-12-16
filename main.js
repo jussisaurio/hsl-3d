@@ -1718,7 +1718,9 @@ function frame(now) {
   const localView = dist < 2000 && !regional && !selected && !trips?.active &&
     !startRide && $("#finder").hidden;
   const idleLocal = targetRate <= 12 && localView;
-  const feed = read(now, x, z, localView ? dist : 0, !idleLocal);
+  // Input, camera cuts and resize wake the high-rate path before sampling.
+  const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
+  const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes);
   const inRange=feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;

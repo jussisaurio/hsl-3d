@@ -5,7 +5,7 @@ import { primeHours } from "./prime-hours.js";
 import files from "./asset-index.js";
 import { extendReplay } from "./replay-stream.js";
 import { openReplay } from "./replay-codec.js";
-import {idleFleet} from "./idle-fleet.js";
+import {idleFleet, outsideIdleView} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { sample } from "./timeline.js";
 import { sailing, wakeBend } from "./ferry-motion.js";
@@ -154,7 +154,7 @@ export async function connect(crossing = false, rideId = null) {
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
 const vehicles = [], nearby = idleFleet();
-export function read(now, x, z, localDistance=0, moving=false) {
+export function read(now, x, z, localDistance=0, moving=false, idlePlanes) {
   const online = now - last < 12000 && live.size > 2;
   const time = online
     ? Date.now() / 1000 - 3
@@ -164,6 +164,7 @@ export function read(now, x, z, localDistance=0, moving=false) {
   if (!local) vehicles.length = 0;
   let active = 0;
   for (const v of local || streams.values()) {
+    if (local && idlePlanes && outsideIdleView(v.pose, x, z, idlePlanes)) continue;
     const vehicle = sample(v, time, online, (v.pose ??= {}));
     if (!vehicle) continue;
     if (v.mode === "ferry") {

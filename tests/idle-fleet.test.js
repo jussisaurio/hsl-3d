@@ -42,3 +42,44 @@ assert.equal(pan(1.38, 300, 0), null);
 assert.equal(moving.begin(reports, 2, 0, 0, 30, true, 1), null);
 assert.deepEqual(moving.begin(reports, 2.01, 0, 0, 30, true, 1), []);
 assert.equal(moving.begin(reports, 2.02, 0, 0, 30, true, 2), null);
+
+// A moving vehicle may approach the view between the 2 Hz full samples.
+// Retain the whole near interaction disk and the swept model in each case.
+import { outsideIdleView } from "../idle-fleet.js";
+import { Frustum, Matrix4, PerspectiveCamera, Sphere } from "three";
+let skipped = 0,
+  checked = 0;
+for (const aspect of [0.46, 1.6]) {
+  const camera = new PerspectiveCamera(45, aspect, 0.1, 90000);
+  camera.position.set(0, 716, 1168);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const view = new Frustum().setFromProjectionMatrix(
+    new Matrix4().multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    ),
+  );
+  const sweep = new Sphere();
+  sweep.radius = 240;
+  for (let x = -5300; x <= 5300; x += 100)
+    for (let z = -5300; z <= 5300; z += 100) {
+      const outside = outsideIdleView(
+        { mode: "train", x, z },
+        0,
+        0,
+        view.planes,
+      );
+      checked++;
+      if (!outside) continue;
+      skipped++;
+      assert(Math.hypot(x, z) > 1500);
+      for (const y of [2, 60, 123]) {
+        sweep.center.set(x, y, z);
+        assert(!view.intersectsSphere(sweep));
+      }
+      assert(!outsideIdleView({ mode: "ferry", x, z }, 0, 0, view.planes));
+    }
+}
+assert(skipped > checked / 2);
+console.log("Conservative aerial fleet culling", { skipped, checked });
