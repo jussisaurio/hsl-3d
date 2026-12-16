@@ -123,3 +123,39 @@ assert.equal(
 );
 assert.equal(depart({ ...bus, x: 14 }, 2, route).next, 2);
 assert.equal(depart({ ...bus, x: 14 }, 1, route).next, 1);
+
+import { reminderStatus } from "../ride-reminder.js";
+const end = current(
+  { ...train, x: 0, z: 5, to: "Helsinki" },
+  2,
+  rail,
+  null,
+  true,
+);
+assert.equal(end.next, rail.stops.length);
+const home = { stops: rail.stops, index: 4 };
+assert.equal(reminderStatus(home, end, { stop: "Helsinki Central" }), "Here");
+assert.equal(reminderStatus(home, end), "Nearby");
+assert.equal(reminderStatus(home, null), "Signal lost");
+assert.equal(
+  reminderStatus(home, { ...end, stops: route.stops }),
+  "Route changed",
+);
+const loop = {
+  stops: rail.stops,
+  marks: [0, 500, 2000, 3500, 4000],
+  distance: 500,
+  next: 2,
+};
+const returnTrip = { index: 3, stops: rail.stops };
+assert.equal(reminderStatus(returnTrip, loop, { stop: "Pasila" }), "2 stops");
+loop.next = 3;
+loop.distance = 3200;
+assert.equal(reminderStatus(returnTrip, loop), "Next stop");
+loop.distance = 3380;
+assert.equal(reminderStatus(returnTrip, loop), "Approaching");
+loop.distance = 3480;
+assert.equal(reminderStatus(returnTrip, loop, { stop: "Pasila" }), "Here");
+loop.next = 4;
+loop.distance = 3600;
+assert.equal(reminderStatus(returnTrip, loop), "Passed");

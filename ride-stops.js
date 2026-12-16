@@ -1,3 +1,4 @@
+import { reminderPanel } from "./ride-reminder.js";
 import { stopCount, stopsAt } from "./stops.js";
 import { progressTracker, connectingLines } from "./ride-progress.js";
 function metres(distance) {
@@ -19,6 +20,7 @@ export function installRideStops(container, refresh) {
     name = panel.querySelector("b"),
     distance = panel.querySelector("span");
   container.append(panel);
+  const remind = reminderPanel(panel, refresh);
   panel.ontoggle = () => {
     if (panel.open || vehicle !== undefined) refresh();
   };
@@ -27,17 +29,19 @@ export function installRideStops(container, refresh) {
     panel.hidden = true;
     panel.open = false;
     shown = undefined;
-    vehicle = undefined;
   }
   function update(v, time, path, point) {
-    if (vehicle !== undefined && vehicle !== v?.id) reset();
-    const pos = progress(v, time, path, point);
-    if (!pos) {
+    const changed = vehicle !== v?.id;
+    if (changed) reset();
+    vehicle = v?.id;
+    const pos = progress(v, time, path, point, true);
+    remind(pos, point, changed);
+    if (!pos || pos.next === pos.stops.length) {
       if (!panel.hidden) reset();
       return;
     }
     const { marks, stops, next } = pos;
-    vehicle = v.id;
+
     if (panel.hidden) panel.hidden = false;
     write(name, panel.open ? "Upcoming stops" : stops[next][2]);
     write(

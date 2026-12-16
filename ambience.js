@@ -187,6 +187,21 @@ export function installAmbience() {
       fail(e);
     }
   });
+  button.addEventListener("stop-chime", () => {
+    if (!active || document.hidden || ctx?.state !== "running") return;
+    const start = ctx.currentTime;
+    for (const [hz, delay] of [[784, 0], [587, 0.18]]) {
+      const tone = ctx.createOscillator(), envelope = ctx.createGain();
+      const t = start + delay;
+      tone.frequency.value = hz;
+      envelope.gain.setValueAtTime(0, t);
+      envelope.gain.linearRampToValueAtTime(0.07, t + 0.012);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.79);
+      tone.connect(envelope).connect(master);
+      tone.start(t);
+      tone.stop(t + 0.8);
+    }
+  });
   document.addEventListener("visibilitychange", sync);
   return function update(now, camera, vehicles, seated, regional, cars) {
     if (!active || now - last < 100 || document.hidden) return;

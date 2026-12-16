@@ -66,6 +66,8 @@ The camera selects nearby zoom-14 tiles by distance and visibility. Three web wo
 
 Press **R** or open **Search → Surprise ride** to board a moving service within 5.5 km of the centre. Repeat to try another service. Boarding starts in **Passenger**. Switch to **Driver** or **Captain** and back without leaving the vehicle. Train and ferry operator views look ahead from the nose and bridge. Buses and trams have working instrument displays. The view switches between street vehicles, trains and ferries as reports allow. Esc returns to free navigation. The Live or Replay badge stays visible.
 
+Open **Next → Set a stop reminder** to choose any remaining stop on the estimated route. The reminder counts down in both seating views, including with the panel folded. When your stop is next and within about 180 m, it lights up and plays a two-note chime if environmental sound is on. **Here** requires a valid **Get off** location. Tap × to cancel. This is a simulation and sends no request to the vehicle.
+
 Tap **Next** while seated to see up to four upcoming stops and the estimated distance along the route to each one. Expand a line count to see other buses and trams registered at same-name stops within 100 metres. These are possible connections. The list does not check departure times, disruptions or walking access. It hides when reports go stale or the vehicle is too far from the matched route.
 
 On taller screens the vehicle card plots up to 40 seconds of HSL speed reports. Gaps longer than five seconds break the line. Schedule offsets come from the HFP `dl` field. Reports over nine seconds behind the displayed timeline are flagged as stale. Simulated gulls fly by day above Kauppatori and the Suomenlinna ferry approaches.

@@ -100,7 +100,7 @@ export function progressTracker() {
     last,
     previous,
     served = -1;
-  return function progress(v, time, path, point) {
+  return function progress(v, time, path, point, includeEnd = false) {
     if (
       !v ||
       !path ||
@@ -158,7 +158,7 @@ export function progressTracker() {
     )
       served = next;
     if (next === served && marks[next] - distance < 120) next++;
-    if (next === marks.length) return;
+    if (!includeEnd && next === marks.length) return;
     return { next, distance, marks, stops };
   };
 }

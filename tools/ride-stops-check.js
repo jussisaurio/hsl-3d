@@ -69,10 +69,34 @@ try {
             el.getBoundingClientRect().bottom <= innerHeight + 1,
         ),
     );
+    const select = board.locator("select");
+    const count = await select.locator("option").count();
+    assert(count >= (mode === "ferry" ? 2 : 5));
+    const last = await select.locator("option").last().innerText();
+    await select.selectOption({ index: count - 1 });
+    const banner = page.locator("#ride-reminder");
+    await banner.waitFor();
+    assert.equal(await banner.locator("b").innerText(), last.split(" · ")[1]);
+    assert(!(await board.evaluate((el) => el.open)));
+    await page.click("#ride-fold");
+    await page.waitForSelector(".ride-mini #ride-reminder");
+    await page.screenshot({
+      path: "/tmp/reminder-" + mode + ".jpg",
+      quality: 94,
+    });
+    await page.click("#ride-fold");
     await page.click("#operator");
+    assert(await banner.isVisible());
+    await banner.locator("button").click();
+    assert(await banner.isHidden());
+    await title.click();
+    await select.selectOption({ index: 1 });
+    assert.equal(await banner.locator("b").innerText(), expected);
+    await title.click();
     await page.waitForSelector("#ride-stops[open]");
     await page.click("#seat");
     await board.waitFor({ state: "hidden" });
+    assert(await banner.isHidden());
     assert.deepEqual(errors, []);
     console.log(mode, expected, phone ? "touch" : "desktop");
     await page.close();
