@@ -78,7 +78,7 @@ async function decode() {
       dm.destroy(decoder);
       dm.destroy(mesh);
       const mat = meta.materials[p.material].pbrMetallicRoughness;
-      if (!mat.baseColorTexture) {
+      if (process.env.CITY_GEOMETRY_ONLY || !mat.baseColorTexture) {
         send(new Uint8Array());
         continue;
       }

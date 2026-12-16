@@ -352,7 +352,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
     const points = packed ? props.crossings : crossings[key];
     const layers = packed ? tileLayers(vector) : new VectorTile(new PbfReader(vector)).layers;
     const geometry = layers.building
-      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes)
+      ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges)
       : {};
     const parts = city?.parts || [];
     const landmarks =

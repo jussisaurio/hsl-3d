@@ -142,3 +142,23 @@ export function flue(points, r) {
     [-0.31, 0.42],
   ].map(([u, v]) => ({ x: x + u * r.x - v * r.z, y: z + u * r.z + v * r.x }));
 }
+
+// Municipal fits store the cross-ridge bearing in degrees and rise in dm.
+// Recompute the centre on the rendered polygon so walls meet both eaves.
+export function measuredRoof(points, height, code) {
+  if (!code) return;
+  const angle = (Math.floor(code / 100) * Math.PI) / 180,
+    x = Math.cos(angle),
+    z = Math.sin(angle);
+  let min = Infinity,
+    max = -Infinity;
+  for (const p of points) {
+    const d = p.x * x + p.y * z;
+    min = Math.min(min, d);
+    max = Math.max(max, d);
+  }
+  const width = max - min,
+    rise = Math.min(height - 2.5, (code % 100) / 10);
+  if (width < 4 || rise <= 0) return;
+  return { x, z, width, mid: (min + max) / 2, rise, slope: (2 * rise) / width };
+}

@@ -102,3 +102,27 @@ assert.ok(
   hill.range * Math.sin(hill.angle) >
     hill.range * Math.cos(hill.angle) * 0.4 + 1.39,
 );
+
+// Municipal evidence takes precedence in both directions. The first
+// building is normally flat, the second would be given a timber gable.
+const measured = extrude(
+  { length: 2, feature: (i) => [box(10, 15), box(40, 9)][i] },
+  "test",
+  null,
+  null,
+  null,
+  "FE",
+  { 0: 9025, 1: 0 },
+);
+let planes = 0;
+for (let i = 0; i < measured.xyz.length; i += 3) {
+  const [x, y, z] = measured.xyz.slice(i, i + 3);
+  const ny = measured.normals[i + 1];
+  if (ny > 0 && ny < 127) {
+    planes++;
+    assert(x < 30);
+    assert(Math.abs(y - (15 - Math.abs(z - 25) * 0.5)) < 1e-4);
+  }
+  if (x >= 40 && ny > 0) assert.equal(y, 9);
+}
+assert(planes >= 6);

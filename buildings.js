@@ -1,4 +1,4 @@
-import { pitch, slopes, gable, flue } from "./pitched-roof.js";
+import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { classifyRings } from "@mapbox/vector-tile";
 import { localHeight } from "./surface.js";
 import { alphabet } from "./building-style.js";
@@ -85,7 +85,7 @@ export function openRoof(points, canopies) {
       Math.abs(v - d) < 0.63,
   );
 }
-export function extrude(l, key, grid, mask, canopies, finishes) {
+export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
   let polygon = 0;
   const xyz = [],
     uv = [],
@@ -221,7 +221,9 @@ export function extrude(l, key, grid, mask, canopies, finishes) {
         !bottom &&
         !open &&
         rings.length === 1 &&
-        pitch(points, height, code % 9);
+        (ridges?.[polygon - 1] === undefined
+          ? pitch(points, height, code % 9)
+          : measuredRoof(points, height, ridges[polygon - 1]));
       top = h;
       for (const ring of rings) {
         for (let j = 0; j < ring.length; j++) {

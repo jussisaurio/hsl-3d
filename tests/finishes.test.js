@@ -146,3 +146,19 @@ for (const bytes of [full, await compactPhoto(full)]) {
   }
   console.log(width, bytes.length, "bytes, nine glass masks");
 }
+
+// Zero is a measured flat roof. Missing entries retain the fallback.
+let fitted = 0, level = 0;
+for (const [key, codes] of Object.entries(styles)) {
+  const { ridges } = JSON.parse(read("public/props/" + key + ".json"));
+  for (const [id, code] of Object.entries(ridges ?? {})) {
+    assert(codes[id]);
+    if (code === 0) level++;
+    else {
+      assert(Number.isInteger(code) && code >= 8 && code < 18000);
+      assert(code % 100 >= 8 && code % 100 <= 70);
+      fitted++;
+    }
+  }
+}
+assert(fitted >= 300 && level >= 100);

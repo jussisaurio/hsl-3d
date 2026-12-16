@@ -131,7 +131,7 @@ def extend_bases(a, grid):
     a[feet, 1] = np.minimum(a[feet, 1], ground[feet] - 0.7)
 
 
-def source(jobs):
+def source(jobs, *, geometry_only=False):
     sample = """
  import {loadTerrain,heightAt} from './terrain.js'
  import fs from 'node:fs/promises'
@@ -140,12 +140,13 @@ def source(jobs):
  const g=Float32Array.from({length:609*609},(_,i)=>heightAt((i%609-304)*16,(Math.floor(i/609)-304)*16))
  process.stdout.write(Buffer.from(g.buffer))
  """
-    grid = np.frombuffer(
+    grid = None if geometry_only else np.frombuffer(
         subprocess.check_output(["node", "--input-type=module", "-e", sample]), "<f4"
     ).reshape(609, 609)
     proc = subprocess.Popen(
         ["node", "city_decode.cjs", *(str(cache / k) for k in jobs)],
         stdout=subprocess.PIPE,
+        env={**os.environ, "CITY_GEOMETRY_ONLY": "1" if geometry_only else ""},
     )
 
     def read():
@@ -162,6 +163,11 @@ def source(jobs):
             )
             a[:, 0], a[:, 2] = locate(u, v)
             a[:, 1] = h
+            if geometry_only:
+                if read():
+                    raise ValueError("Unexpected texture in geometry stream")
+                yield key, a, None
+                continue
             extend_bases(a, grid)
             if size := read():
                 image = Image.frombytes(
