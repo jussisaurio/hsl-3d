@@ -1,3 +1,4 @@
+import { pinMap } from "./pin-map.js";
 import "./excursions.css";
 import { cameraFor, platformEye, platforms, spot } from "./tramspotting.js";
 import { station, tracks } from "./transit-fm.js";
@@ -656,6 +657,7 @@ export function excursions(api) {
       );
       quiet = true;
     }
+    const guessView = { zoom: 1, left: 0, top: 0, u: .5, v: .5, marked: false };
     function guess() {
       let tiles = "";
       for (let j = -2; j <= 2; j++)
@@ -665,21 +667,22 @@ export function excursions(api) {
           );
           tiles += `<img alt="" draggable="false" src="${url}" style="left:${(2150 + 1216 * i) / 52}%;top:${(1800 + 1216 * j) / 52}%">`;
         }
-      const map = `<button id="pin-map" aria-label="Map of Helsinki. Tap or use arrow keys to position your guess.">${tiles}
+      const map = `<button id="pin-map" aria-label="Map of Helsinki. Tap or use arrow keys to position your guess. Use plus and minus to zoom."><span class="pin-world">${tiles}
         <span style="left:19%;top:16%">Töölö</span><span style="left:61%;top:14%">Kallio</span>
         <span style="left:20%;top:62%">Jätkäsaari</span><span style="left:76%;top:92%">Suomenlinna</span>
-        <span style="left:45%;top:46%">Keskusta</span><span class="north">↑ N</span>
+        <span style="left:45%;top:46%">Keskusta</span></span><span class="north">↑ N</span>
         <svg viewBox="0 0 100 100" aria-hidden="true"><line stroke="white" stroke-width=".65" stroke-dasharray="1 1"/><circle id="guess-pin" r="2" fill="#ffda7c" stroke="#101c29" stroke-width=".6"/><circle id="answer-pin" r="0" fill="#77e9ed" stroke="#071018" stroke-width=".6"/></svg></button>`;
-      let u = 0.5,
-        v = 0.5;
+
       page(
         "Lost in Helsinki",
         top +
           map +
-          `<div id="map-hint" aria-live="polite">Tap to mark your guess · 5.2 km across</div><div class="trip-actions">${button("peek", "Look again", "secondary")}${button("commit", "Confirm pin", "primary")}</div>`,
+          `<div id="pin-zoom"><small></small><button aria-label="Zoom out">−</button><button aria-label="Reset map zoom">1×</button><button aria-label="Zoom in">+</button></div><div id="map-hint" aria-live="polite">Tap to pin · Drag to pan · Pinch to zoom</div><div class="trip-actions">${button("peek", "Look again", "secondary")}${button("commit", "Confirm pin", "primary")}</div>`,
         {
           peek,
           commit: () => {
+            finish();
+            const { u, v } = guessView;
             const { points, metres } = locate(site.view, u, v);
             const x = (site.view[0] + 2150) / 52,
               y = (site.view[1] + 1800) / 52;
@@ -697,7 +700,7 @@ export function excursions(api) {
           next: () =>
             lost(
               index + 1,
-              total + locate(site.view, u, v).points,
+              total + locate(site.view, guessView.u, guessView.v).points,
               targets,
               seed,
             ),
@@ -705,40 +708,11 @@ export function excursions(api) {
         "locate",
       );
       quiet = true;
-      const tile = $("#pin-map"),
-        confirm = root.querySelector("[data-go=commit]");
-      confirm.disabled = true;
-      $("#guess-pin").setAttribute("r", 0);
+      const finish = pinMap($("#pin-map"), guessView);
       function put(el, attrs) {
         for (const [k, value] of Object.entries(attrs))
           el.setAttribute(k, value);
       }
-      function pin(x, y) {
-        u = Math.max(0, Math.min(1, x));
-        v = Math.max(0, Math.min(1, y));
-
-        put($("#guess-pin"), { cx: u * 100, cy: v * 100, r: 2 });
-        confirm.disabled = false;
-      }
-      tile.onclick = (e) => {
-        const r = tile.getBoundingClientRect();
-        if (e.detail === 0) pin(u, v);
-        else
-          pin((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
-      };
-      tile.onkeydown = (e) => {
-        const delta = {
-          ArrowDown: [0, 1],
-          ArrowUp: [0, -1],
-          ArrowLeft: [-1, 0],
-          ArrowRight: [1, 0],
-        }[e.key];
-        if (!delta) return;
-        e.stopPropagation();
-        e.preventDefault();
-        const step = e.shiftKey ? 0.05 : 0.01;
-        pin(u + delta[0] * step, v + delta[1] * step);
-      };
     }
     peek();
   }

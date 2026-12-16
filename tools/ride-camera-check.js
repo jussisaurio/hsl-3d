@@ -36,6 +36,7 @@ try {
           (mobile ? "bus" : "tram") +
           "&light=day&view=passenger",
       );
+      if (mobile) await page.tap("#ride-open");
       await page.waitForSelector("#ride-fold");
       await page.waitForSelector("#ride-stops:not([hidden])");
       await page.waitForTimeout(1400);
@@ -82,8 +83,14 @@ try {
       await page.click("#operator");
       await page.waitForSelector("#operator[aria-pressed=true]");
       await page.click("#ride-fold");
-      if (mobile) await page.tap("#close");
-      else await page.keyboard.press("Escape");
+      if (mobile) {
+        await page.tap("#close");
+        assert(await page.isVisible("body.chasing.seated #ride-open"));
+        await page.tap("#ride-open");
+        assert(await page.isVisible("#operator"));
+        await page.tap("#close");
+        await page.tap("#ride-leave");
+      } else await page.keyboard.press("Escape");
       await page.waitForSelector("body.seated", { state: "detached" });
       assert.equal(await page.locator("#info.ride-mini").count(), 0);
       assert.deepEqual(errors, []);

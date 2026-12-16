@@ -32,6 +32,21 @@ export function markerArt() {
       });
       ctx.drawImage(image, x - 90, y - 16, 180, 32);
     },
+    city(ctx, x, y, name) {
+      const image = sprite("city/" + name, 150, 26, (c) => {
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.font = "bold 13px Arial";
+        c.letterSpacing = "2px";
+        c.lineWidth = 3.5;
+        c.lineJoin = "round";
+        c.strokeStyle = "#ffffffed";
+        c.fillStyle = "#233847";
+        c.strokeText(name, 0, 0);
+        c.fillText(name, 0, 0);
+      });
+      ctx.drawImage(image, x - 75, y - 13, 150, 26);
+    },
     regional(ctx, x, y, color) {
       const image = sprite("r" + color, 10, 10, (c) => {
         c.fillStyle = color;

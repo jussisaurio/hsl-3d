@@ -22,7 +22,7 @@ Press **G** or tap the yellow ticket. The games work with live reports or the la
 
 - **The 15-second derby** measures motion along two sampled paths. Pick a service before the clock starts. A margin of three metres or less is a draw. Stale reports, missing vehicles, clock changes and implausible jumps can void the round.
 - **Tramspotting** puts you on four platforms at Lasipalatsi and Helsinki Central. The distance is from the camera to the reported tram position. Choose **Ride** to jump aboard immediately or **Walk here** to meet it on foot. A tram in view may pass without stopping.
-- **Lost in Helsinki** offers the same three locations each Helsinki day. Place a pin on the night map with a tap or the arrow keys. The target is the scene’s focal point. Your score decays with distance from that point. Copy the challenge link after the third view to challenge a friend. Only the seed goes in the URL.
+- **Lost in Helsinki** offers the same three locations each Helsinki day. Tap or use the arrow keys to place a pin on the night map. Zoom up to 8× with a pinch, scroll wheel or the + and − buttons. Drag to pan. Tap the zoom number to reset. **Look again** keeps your pin and map position. The target is the scene’s focal point. Your score decays with distance from that point. Copy the challenge link after the third view to challenge a friend. Only the seed goes in the URL.
 - **Field trip** visits four of fourteen sights at a time. Each answer links to a source. The stamp book prioritises stops you haven’t visited.
 - **Transit FM** arranges a bus, train, tram, metro and ferry as a five-part band. Speeds set the number of notes per bar. Missing modes sit out. Press Play to start, tap a part to mute it or Recast for different services. Closing the studio stops the sound.
 - **Dispatch desk** finds services with small claims to fame using a snapshot of fresh reports. Pick one to follow it.
@@ -86,7 +86,9 @@ The camera selects nearby zoom-14 tiles by distance and visibility. Three web wo
 
 ## Controls
 
-Press **R** or open **Search → Surprise ride** to board a moving service within 5.5 km of the centre. Repeat to try another service. Boarding starts in **Passenger**. Switch to **Driver** or **Captain** and back without leaving the vehicle. Train and ferry operator views look ahead from the nose and bridge. Buses and trams have working instrument displays. The view switches between street vehicles, trains and ferries as reports allow. Esc returns to free navigation. The Live or Replay badge stays visible.
+Press **R** or open **Search → Surprise ride** to board a moving service within 5.5 km of the centre. Repeat to try another service. On mobile the ride starts with a small strip. Tap **Controls** to expand it. **×** hides the controls while you stay aboard. **Leave ride** returns to the map.
+
+Boarding starts in **Passenger**. Switch to **Driver** or **Captain** and back without leaving the vehicle. Train and ferry operator views look ahead from the nose and bridge. Buses and trams have working instrument displays. The view switches between street vehicles, trains and ferries as reports allow. Esc returns to free navigation. The Live or Replay badge stays visible.
 
 Open **Next → Set a stop reminder** to choose any remaining stop on the estimated route. The reminder counts down in both seating views, including with the panel folded. When your stop is next and within about 180 m, it lights up and plays a two-note chime if environmental sound is on. **Here** requires a valid **Get off** location. Tap × to cancel. This is a simulation and sends no request to the vehicle.
 
@@ -116,7 +118,9 @@ Hold **W A S D** to move forward, left, back and right relative to the camera. T
 
 Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sideways with two fingers to turn 360° or vertically to tilt. Dragging works too. Release the movement keys to stop and keep looking. **Esc** returns to Pan. **L** toggles free look. Locked rides keep their own controls until you unlock.
 
-In Walk mode, approach a stopped bus, tram, train or ferry and press **E** to board the closest one, or choose a service by tapping its destination. On touch screens open **? → Walk at street level** and drag the left stick to move. The prompt estimates boarding from recent vehicle positions, speed and nearby stops. It cannot confirm door state or passenger access. Metro uses **Follow** on the map.
+In Walk mode, approach a stopped bus, tram, train or ferry and press **E** to board the closest one, or choose a service by tapping its destination. On touch screens choose **Walk** or **Fly** under the header. Use the left stick to move, push it to the edge to speed up and swipe elsewhere to look around. Tap **Pan** to return to the normal map. The prompt estimates boarding from recent vehicle positions, speed and nearby stops. It cannot confirm door state or passenger access. Metro uses **Follow** on the map.
+
+On mobile the ride starts with a small strip. Tap **Controls** to expand it. **×** hides the controls while you stay aboard. **Leave ride** returns to the map.
 
 Boarding starts in **Passenger**. Switch to **Driver** (or **Captain** on a ferry) and back without leaving the ride. Press **H** or tap the chevron to fold the panel, then tap **Controls** to restore it. Press **P** or tap the camera to preview a postcard. **Save postcard** downloads a JPEG made locally from the current view.
 

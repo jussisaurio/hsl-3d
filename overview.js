@@ -26,7 +26,7 @@ function network(patterns, stops) {
 export async function loadOverview(container, needed, idle) {
   const patterns = await Promise.all(
     ["M1", "M2"].map(async (name) => {
-      const data = await routeData("metro"+name);
+      const data = await routeData("metro" + name);
       return data.sort((a, b) => b.stops.length - a.stops.length)[0];
     }),
   );
@@ -49,6 +49,14 @@ export async function loadOverview(container, needed, idle) {
   // Loading the style and route data can finish after a camera cut. Hold
   // off creating the second GL context until the city is idle again.
   return function mount() {
+    // Bound overscan on narrow phones and large monitors. Set the inset
+    // before MapLibre allocates the backing store on first mount.
+    function overscan(w, h) {
+      const px = Math.min(48, Math.floor(Math.min(w, h) / 18));
+      container.style.inset = "-" + px + "px";
+      return px;
+    }
+    let margin = overscan(container.clientWidth, container.clientHeight);
     const map = new VectorMap({
       container,
       style,
@@ -76,27 +84,49 @@ export async function loadOverview(container, needed, idle) {
       },
     });
     const repaint = scheduleOverview(map, needed, idle);
-    let previous = "",
-      width,
-      height;
-    function update(x, z, dist, yaw, w, h) {
+    let lastX, lastZ, scale, bearing, width, height, shown;
+    function update(x, z, dist, yaw, w, h, visible) {
       repaint();
-      const key = [x, z, dist, yaw, w, h].join();
-      if (previous === key) return;
-      previous = key;
+      const resized = width !== w || height !== h;
+      const translating =
+        !resized && scale === dist && bearing === yaw && shown === visible;
+      if (translating && x === lastX && z === lastZ) return;
+      lastX = x;
+      lastZ = z;
       const lon = ((9327 + x / 1216) / 16384) * 360 - 180;
       const lat =
         (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
         Math.PI;
+      // A flat Mercator map at fixed scale and bearing moves rigidly.
+      // Keep the extra border offscreen, snapping to physical pixels.
+      if (visible && translating) {
+        const p = map.project([lon, lat]);
+        const ratio = window.devicePixelRatio || 1;
+        const dx = Math.round((w / 2 + margin - p.x) * ratio) / ratio;
+        const dy = Math.round((h / 2 + margin - p.y) * ratio) / ratio;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) <= margin - 1) {
+          container.style.transform =
+            "translate3d(" + dx + "px," + dy + "px,0)";
+          return;
+        }
+      }
+      container.style.transform = "";
+      shown = visible;
+      scale = dist;
+      bearing = yaw;
       const zoom = Math.log2(
         (1216 * 16384 * h) / (512 * 2 * dist * Math.tan(Math.PI / 8)),
       );
-      if (width !== w || height !== h) {
+      if (resized) {
+        margin = overscan(w, h);
         width = w;
         height = h;
         map.resize();
       }
       map.jumpTo({ center: [lon, lat], bearing: (-yaw * 180) / Math.PI, zoom });
+      // jumpTo schedules the map for the following animation frame.
+      // Draw the new pose with this frame's markers instead.
+      if (visible) map.redraw();
     }
     update.resume = repaint;
     return update;

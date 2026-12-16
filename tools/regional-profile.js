@@ -11,34 +11,73 @@ try {
   });
   const errors = [];
   const tiles = new Set();
-  page.on("response", response => {
+  page.on("response", (response) => {
     const path = new URL(response.url()).pathname;
     if (path.startsWith("/vector/") && response.ok()) tiles.add(path);
   });
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.addInitScript(() => { globalThis.__HSL_REPLAY__ = true; });
+  await page.addInitScript(() => {
+    globalThis.__HSL_REPLAY__ = true;
+    window.mapDraws = 0;
+    const gl = WebGL2RenderingContext.prototype;
+    const clear = gl.clear;
+    gl.clear = function (mask) {
+      if (this.canvas.closest?.("#atlas")) window.mapDraws++;
+      return clear.call(this, mask);
+    };
+  });
   await page.goto(server.resolvedUrls.local[0] + "?perf");
   await page.waitForSelector("#frame-monitor");
   await page.click("#region");
   await page.waitForSelector("body.regional");
   await page.waitForTimeout(3500);
-  const [start, end] = await page.evaluate(async () => {
-    const start = performance.now();
-    const overlay = document.querySelector("#overlay");
-    for (let i = 0; i < 180; i++) {
-      overlay.dispatchEvent(
-        new WheelEvent("wheel", {
-          deltaX: i < 90 ? 2 : -2,
-          clientX: 720,
-          clientY: 450,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-      await new Promise(requestAnimationFrame);
-    }
-    return [start, performance.now()];
-  });
+  const [start, end, redraws, errorsPx, firstInput] = await page.evaluate(
+    async () => {
+      const atlas = document.querySelector("#atlas");
+      let last = 0,
+        errorsPx = 0,
+        firstInput;
+      const before = window.mapDraws;
+      const start = performance.now();
+      const overlay = document.querySelector("#overlay");
+      for (let i = 0; i < 180; i++) {
+        const draws = window.mapDraws;
+        overlay.dispatchEvent(
+          new WheelEvent("wheel", {
+            deltaX: i < 90 ? 2 : -2,
+            clientX: 720,
+            clientY: 450,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        await new Promise(requestAnimationFrame);
+        if (!i) firstInput = performance.now() - start;
+        // The map must move with each marker update. On crossing the
+        // border a synchronous redraw replaces the translation in this frame.
+        const offset = new DOMMatrix(atlas.style.transform || undefined).m41;
+        if (window.mapDraws === draws || offset !== 0)
+          errorsPx = Math.max(
+            errorsPx,
+            Math.abs(offset - last + (i < 90 ? 2 : -2)),
+          );
+        last = offset;
+      }
+      return [
+        start,
+        performance.now(),
+        window.mapDraws - before,
+        errorsPx,
+        firstInput,
+      ];
+    },
+  );
+  console.log("180 pan steps", { redraws, errorsPx, firstInput });
+  assert(
+    redraws > 0 && redraws <= 18,
+    "Excessive regional redraws or stale map",
+  );
+  assert(errorsPx < 0.01, "Map trailed the pan gesture");
   const download = page.waitForEvent("download");
   await page.click("#frame-monitor");
   const csv = await readFile(await (await download).path(), "utf8");
@@ -51,7 +90,8 @@ try {
   assert(data.length >= 170 && data.every((r) => r[16] === 1));
   assert.deepEqual(errors, []);
   assert(tiles.size > 0, "No bundled regional vector tiles loaded");
-  let raw = 0, packed = 0;
+  let raw = 0,
+    packed = 0;
   for (const path of tiles) {
     raw += (await readFile("public" + path)).length;
     packed += (await readFile("dist" + path)).length;
@@ -94,8 +134,10 @@ try {
   console.log(
     "frames",
     data.length,
-    "gaps",
-    data.filter((r) => r[1] > 25).length,
+    "in-motion gaps",
+    data.filter((r, i) => i > 0 && r[1] > 25).length,
+    "initial interval including pre-input idle",
+    data[0][1],
   );
 } finally {
   await browser.close();

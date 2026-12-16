@@ -99,6 +99,7 @@ try {
     await board.waitFor();
     if (mobile) await board.tap();
     else await page.keyboard.press("e");
+    if (mobile) await page.tap("#ride-open");
     await page.waitForSelector(
       "body.chasing.seated #passenger[aria-pressed=true]",
     );

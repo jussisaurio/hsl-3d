@@ -27,6 +27,7 @@ try {
       await page.goto(
         site.resolvedUrls.local[0] + "?" + query + "&view=passenger",
       );
+      if (mobile) await press("#ride-open");
       await page.waitForSelector(
         "body.chasing.seated #passenger[aria-pressed=true]",
       );
@@ -58,6 +59,7 @@ try {
       await press("#seat");
       assert(await page.locator("#seat-selector").isHidden());
       await press("#seat");
+      if (mobile) await press("#ride-open");
       await page.waitForSelector(
         "body.chasing.seated #passenger[aria-pressed=true]",
       );

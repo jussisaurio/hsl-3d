@@ -40,6 +40,7 @@ globalThis.document = {
   createElement() {
     return {getContext: () => ({
       setTransform() {},
+      strokeText() {},
       fillText(name) { painted.push(name); },
     })};
   },
@@ -51,4 +52,10 @@ for (const x of [140, 140.25]) {
 assert.deepEqual(painted, ["KAMPPI"]);
 assert.equal(drawn[0][0], drawn[1][0]);
 assert.equal(drawn[1][1] - drawn[0][1], .25);
+for (const x of [90, 90.5]) {
+  art.city({ drawImage: (...args) => drawn.push(args) }, x, 80, "LEPPÄVAARA");
+}
+assert.deepEqual(painted, ["KAMPPI","LEPPÄVAARA"]);
+assert.equal(drawn[2][0], drawn[3][0]);
+assert.equal(drawn[3][1] - drawn[2][1], .5);
 delete globalThis.document;

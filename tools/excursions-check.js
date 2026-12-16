@@ -151,6 +151,28 @@ try {
         (i) => i.complete && i.naturalWidth,
       ),
     );
+    if (i === 1) {
+      const area = await page.locator("#pin-map").boundingBox();
+      await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+      await page.mouse.wheel(0, -320);
+      await page.waitForFunction(
+        () =>
+          parseFloat(
+            document.querySelector("#pin-zoom button:nth-of-type(2)")
+              .textContent,
+          ) > 2,
+      );
+      await page.focus("#pin-map");
+      await page.keyboard.press("Equal");
+      await page.keyboard.press("Equal");
+      assert.equal(await page.innerText('[aria-label="Reset map zoom"]'), "8×");
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("0");
+      assert(
+        Math.abs(Number(await page.getAttribute("#guess-pin", "cx")) - 50.125) <
+          0.001,
+      );
+    }
     await page.click("#pin-map");
     await go("commit");
     if (!i) {

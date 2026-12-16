@@ -259,57 +259,6 @@ window.addEventListener(
   true,
 );
 let closed = false;
-const pad = document.createElement("div");
-pad.id = "walk-stick";
-pad.innerHTML = "<span></span>";
-pad.hidden = true;
-hud.before(pad);
-let pointer,
-  cx,
-  cy,
-  dx = 0,
-  dy = 0;
-function releasePad() {
-  pointer = undefined;
-  dx = dy = 0;
-  pad.firstChild.style.transform = "";
-}
-pad.onpointerdown = (e) => {
-  if (pointer !== undefined) return;
-  const r = pad.getBoundingClientRect();
-  cx = r.left + r.width / 2;
-  cy = r.top + r.height / 2;
-  pointer = e.pointerId;
-  pad.setPointerCapture(pointer);
-  pad.onpointermove(e);
-};
-pad.onpointermove = (e) => {
-  if (e.pointerId !== pointer) return;
-  const a = e.clientX - cx,
-    b = e.clientY - cy;
-  const amount = 1 / Math.max(28, Math.hypot(a, b));
-  dx = a * amount;
-  dy = b * amount;
-  pad.firstChild.style.transform =
-    "translate(" + 23 * dx + "px," + 23 * dy + "px)";
-};
-pad.onlostpointercapture =
-  pad.onpointerup =
-  pad.onpointercancel =
-    (e) => {
-      if (e.pointerId === pointer) releasePad();
-    };
-window.addEventListener("blur", releasePad);
-document.addEventListener("visibilitychange", releasePad);
-export const stick = {
-  get active() {
-    return pointer !== undefined;
-  },
-  move(ms, step) {
-    const scale = ms * (Math.hypot(dx, dy) > 0.94 ? 0.005 : 0.0019);
-    step(dx * scale, dy * scale);
-  },
-};
 export { boardingOptions } from "./boarding.js";
 import "./boarding.css";
 const prompt = document.createElement("div");
@@ -358,8 +307,6 @@ export function boardNearest() {
 }
 export function update(now, x, z, yaw, choices, getOn) {
   if (now === undefined) {
-    pad.hidden = true;
-    releasePad();
     nextScan = 0;
     showOptions([]);
     active = false;
@@ -373,7 +320,6 @@ export function update(now, x, z, yaw, choices, getOn) {
     showOptions(choices(), getOn);
   }
   if (!active) {
-    pad.hidden = false;
     active = dirty = true;
     hud.hidden = false;
     hud.style.display = "flex";

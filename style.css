@@ -810,3 +810,64 @@ body.seated #punch {height:28px;align-self:end}
   background: #d8f4ff;
   color: #092c49;
 }
+
+#ride-open, #ride-leave { display: none; }
+@media (pointer: coarse) {
+  body:not(.on-trip):not(.chasing) #viewport:not(:has(#info:not([hidden]), #finder:not([hidden]), #source:not([hidden]))) #camera-mode {
+    position: absolute;
+    bottom: calc(100cqh - var(--mode-offset, 124px));
+    left: 0;
+    display: flex;
+    border-radius: 14px;
+    padding: 3px;
+    pointer-events: auto;
+  }
+  #camera-mode button {
+    height: 38px;
+    padding: 0 15px;
+    border-radius: 11px;
+    font-size: 13px;
+  }
+  #camera-mode button[aria-pressed=true] { background: #1268a0; color: white; }
+  #steer { display: none; }
+  body.chasing #info {
+    top: 72px;
+    bottom: auto;
+    max-height: calc(100cqh - 175px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  body.chasing #info.ride-pocket {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    align-items: center;
+    gap: 4px;
+    width: min(276px, calc(100cqw - 82px));
+    padding: 4px 5px 4px 12px;
+  }
+  body.chasing #info.ride-pocket > :not(#line, #ride-open, #ride-leave, #alight, #ride-reminder) { display:none; }
+  body.chasing #info.ride-pocket #line {
+    position:static;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  body.chasing #info.ride-pocket :is(#alight,#ride-reminder) { grid-column:1/-1; }
+  body.chasing #info.ride-pocket :is(#ride-open, #ride-leave) {
+    display: flex;
+    height: 38px;
+    padding: 0 9px;
+    border-radius: 10px;
+    font-size: 12px;
+    white-space: nowrap;
+    background: #ffffff12;
+  }
+  body.chasing #info.ride-pocket #ride-open {background:#d8f4ff;color:#092c49}
+  body.chasing #info.ride-pocket #ride-leave {color:#ffd4bd}
+  @container (min-width: 661px) {
+    body.chasing #info {top:92px;}
+    footer { --mode-offset: 150px; }
+  }
+}

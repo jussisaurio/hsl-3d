@@ -661,6 +661,11 @@ function setChase(enabled, side = false, cab = false, seated = false, operator =
         : "Travel alongside at street level";
   if (enabled) steer(false);
   if (chasing !== enabled) travel.clear();
+  if (touchScreen && chasing !== enabled) {
+    $("#info").classList.toggle("ride-pocket", enabled);
+    $("#close").title = enabled ? "Hide controls and stay aboard" : "Close";
+    $("#close").setAttribute("aria-label", $("#close").title);
+  }
   chasing = enabled;
   camera.userData.riding = enabled;
   document.body.classList.toggle("chasing", enabled);
@@ -801,7 +806,19 @@ $("#tilt").onclick = () => {
     el = 0.76;
   } else el = el > 1.5 ? 0.76 : 1.5707;
 };
-$("#close").onclick = () => choose(null);
+$("#ride-open").onclick = () => {
+  const panel = $("#info");
+  if (panel.classList.contains("ride-mini")) $("#ride-fold")?.click();
+  panel.classList.remove("ride-pocket");
+  panel.scrollTop = 0;
+};
+$("#ride-leave").onclick = () => choose(null);
+$("#close").onclick = () => {
+  if (!touchScreen || !chasing) return choose(null);
+  $("#info").classList.add("ride-pocket");
+  const stops = $("#ride-stops");
+  if (stops) stops.open = false;
+};
 $("#follow").onclick = () => {
   if (chasing) {
     setChase(false);
@@ -839,7 +856,7 @@ const eye = new T.Vector3();
 let altitudeScale = 1;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
-let walkHud;
+let walkHud, touchStick;
 function walkChoices() {
   if (!walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
   return walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
@@ -867,7 +884,7 @@ function steer(enabled, onFoot = false) {
     walkPitch = 0;
     walkZoom = 1;
     // Land at the map centre from above, or at the existing eye nearby.
-    if (dist < 50) {
+    if (dist < 50 || (dist < 150 && camera.position.y - freeCameraGround(camera.position.x, camera.position.z) < 15)) {
       x = camera.position.x;
       z = camera.position.z;
     }
@@ -906,6 +923,15 @@ function steer(enabled, onFoot = false) {
   if (!walking) walkHud?.update();
   freeEye = false;
   steering = enabled;
+  if (touchScreen) {
+    if (enabled && !touchStick) import("./touch-stick.js").then(({stick}) => {
+      touchStick = stick;
+      stick.show(steering);
+    }).catch(() => {
+      if (steering) popup("Movement stick unavailable. Switch to Pan and try again.");
+    });
+    else touchStick?.show(enabled);
+  }
   // A mode switch takes effect even during trackpad momentum.
   classify = wheelInput(mac);
   $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
@@ -1176,6 +1202,7 @@ $("#help").onclick = () => {
   const drag = chasing || steering ? "look around" : "pan";
   popup([
     helpText(touch ? "touch" : mac ? "mac" : "mouse").replace("ACTION", drag),
+    touch && !chasing && "Choose Walk or Fly. Use the left stick to move and swipe the view to look around. Push the stick fully to speed up.",
     !touch && !chasing && helpText("move").replace("KEYS", travelHint()),
     !touch && helpText("keys"),
     helpText(chasing ? "ride" : "map"),
@@ -1581,19 +1608,10 @@ function draw(activePath, vehicle, inRange) {
   }
   ctx.globalAlpha = 1;
   if (regional) {
-    ctx.save();
-    ctx.font = "bold 13px Arial";
-    ctx.letterSpacing = "2px";
-    ctx.lineWidth = 3.5;
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "#ffffffed";
-    ctx.fillStyle = "#233847";
     for (const place of places) {
       place.y += placeOffset(place,dots);
-      ctx.strokeText(place.name, place.x, place.y);
-      ctx.fillText(place.name, place.x, place.y);
+      artwork.city(ctx, place.x, place.y, place.name);
     }
-    ctx.restore();
   }
   previousLabels.clear();
   visible.sort(
@@ -1647,7 +1665,7 @@ let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = travel.active || (walking && walkHud?.stick.active) || flight !== null || follow || pointers.size > 0 || gesture !== null ||
+  const moving = travel.active || touchStick?.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1662,9 +1680,9 @@ function frame(now) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   magnify.step(now - viewTime);
-  if (walking && walkHud?.stick.active) {
+  if (touchStick?.active) {
     gestureWork(now);
-    walkHud.stick.move(Math.min(50,now-viewTime),moveGround);
+    touchStick.move(Math.min(50, now - viewTime), walking ? moveGround : moveFly, walking, dist);
   }
   if (travel.active) {
     gestureWork(now);
@@ -1830,8 +1848,7 @@ function frame(now) {
     document.body.classList.toggle("regional", regional);
     lastTiles = -Infinity;
   }
-  if (regional) overview(x, z, dist, yaw, w, h);
-  else if (overview && (idleLocal || needsOverview())) overview.resume();
+  if (!regional && overview && (idleLocal || needsOverview())) overview.resume();
   // Compose above the vehicle panel without moving the tracked ground point.
   const onTrain = alongside && v?.mode === "train";
   const onRoof = onTrain && !driverRide;
@@ -2030,7 +2047,8 @@ function frame(now) {
   // shadows and tile visibility first, then resume environment probes.
   if (rideFrame && ++rideFrame > 2) rideFrame = 0;
   monitor?.mark(7);
-  if (!regional) {
+  if (regional) overview(x, z, dist, yaw, w, h, true);
+  else {
     updateWakes(inRange, filter, x, z);
     updateGulls(camera, now * 0.001);
     updateReflection(

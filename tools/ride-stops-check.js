@@ -40,6 +40,7 @@ try {
         (mode === "ferry" ? "crossing=day" : "ride=" + mode + "&light=day") +
         "&view=passenger",
     );
+    if (phone) await page.tap("#ride-open");
     const board = page.locator("#ride-stops"),
       title = board.locator(":scope > summary");
     await title.getByText(expected, { exact: true }).waitFor();
