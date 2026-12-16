@@ -89,8 +89,8 @@
 }
 @container (max-height:500px) {
   #stop-watch {
-    bottom: 76px;
-    max-height: calc(100cqh - 148px);
+    bottom: 111px;
+    max-height: calc(100cqh - 204px);
   }
 }
 #stop-watch a {
@@ -134,4 +134,81 @@
 }
 #stop-watch .other-poles button:hover {
   background: #ffffff24;
+}
+#results #nearby {
+  background: #123d3a;
+  color: #9cf3d2;
+  margin-bottom: 6px;
+  justify-content: space-between;
+}
+#results #nearby:hover {
+  background: #175548;
+}
+#nearby-poles {
+  position: absolute;
+  left: 22px;
+  bottom: 112px;
+  width: min(292px, 78cqw);
+  padding: 11px 12px;
+}
+#nearby-poles strong {
+  display: block;
+  font-size: 13px;
+  margin: 6px 6px 12px;
+}
+#nearby-poles button:first-child {
+  position: absolute;
+  right: 3px;
+  top: 0;
+  font-size: 22px;
+  height: 40px;
+}
+#nearby-poles [data-stop] {
+  justify-content: start;
+  padding: 0 6px;
+  width: 100%;
+  font-size: 13px;
+  gap: 8px;
+  height: 43px;
+}
+#nearby-poles b {
+  font-size: 12px;
+  min-width: 51px;
+  text-align: left;
+}
+#nearby-poles span {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#nearby-poles small {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #c2d5e8;
+  font-weight: 400;
+}
+@container (max-width:650px) {
+  #nearby-poles {
+    left: 10px;
+    bottom: 103px;
+  }
+}
+@container (max-height:520px) {
+  #nearby-poles {
+    left: 10px;
+    bottom: 111px;
+  }
+  #nearby-poles button:nth-of-type(n + 3) {
+    display: none;
+  }
+}
+
+#nearby-poles span small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+  color: #a6bad2;
+  font-size: 10px;
 }

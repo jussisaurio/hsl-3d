@@ -6,6 +6,8 @@ Explore Helsinki by following live buses, trams, trains and ferries through a 3D
 
 ## Stop watch
 
+Choose **Stops near map centre** in an empty search or [open the stop map](https://jussisaurio.github.io/hsl-3d/?stop=nearby). Pan to move the white centre dot and see the closest poles, their lines and distances from the dot. Tap a green tram label, a blue bus label or a row in the list to watch that pole. Press **Esc** or close the panel to return to the vehicle map.
+
 Search for a name or pole code such as [Lasipalatsi H0101](https://jussisaurio.github.io/hsl-3d/?stop=H0101) or [Rautatientori H2044](https://jussisaurio.github.io/hsl-3d/?stop=H2044). The search covers 6,481 mapped bus and tram stops. Typing `Leppavaara` finds `Leppävaara`. Select a pole to see its printed lines and up to three nearby vehicles. Tap the stop name to recenter, a vehicle to follow it or **Stop link** for a shareable view.
 
 **Next stop** highlights live vehicles whose [HSL position report](https://www.digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/) names this exact pole next. Select **Other poles** to switch between nearby stops with the same name, including [Lasipalatsi in the other direction](https://jussisaurio.github.io/hsl-3d/?stop=H0102).

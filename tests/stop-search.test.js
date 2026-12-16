@@ -84,3 +84,32 @@ assert.equal(
   )[0].next,
   false,
 );
+
+import { nearestPoles, badgeY } from "../nearby-poles.js";
+const nearest = nearestPoles();
+for (const [x, z] of [
+  [185, 515],
+  [-67, 430],
+  [-6920, -4853],
+  [18000, -17000],
+  [185, 515],
+]) {
+  const dist = (s) => (s.x - x) ** 2 + (s.z - z) ** 2;
+  const sorted = index
+    .slice()
+    .sort((a, b) => dist(a) - dist(b))
+    .slice(0, 48);
+  assert.deepEqual(
+    nearest(index, x, z).map((item) => item.s),
+    sorted,
+  );
+}
+const pins = [];
+for (let i = 0; i < 3; i++) {
+  const y = badgeY(pins, 180, 302, 390, 844);
+  if (y !== undefined) pins.push({ x: 180, y, anchor: 302 });
+}
+assert.equal(pins.length, 2);
+assert(Math.abs(pins[0].y - pins[1].y) >= 44);
+assert.equal(badgeY([], 180, 650, 390, 844), undefined);
+assert.equal(badgeY([], 350, 420, 390, 844), undefined);

@@ -1153,6 +1153,7 @@ canvas.onpointerup = (e) => {
   if(!pointers.delete(e.pointerId)) return;
   if (!chasing && moved < 6 && !e.button) {
     const id = hit(e)?.id;
+    if (id && typeof id === "object") return finder.pick(id);
     if (trips?.active && !id) return;
     if (id) trips?.close();
     choose(id);
@@ -1212,7 +1213,7 @@ function results() {
   pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
       stationViews, harborViews, districtViews, streetViews, cities, colors, limits, goToPlace,
-      state: () => ({ vehicles, time: feedTime, online, x, z, history }),
+      state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
         setFilter("");
         choose(v.id);
@@ -1498,6 +1499,11 @@ function draw(activePath, vehicle, inRange) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   places.length = 0;
+  if (finder?.map) {
+    pins.length = visible.length = dots.length = 0;
+    previousLabels.clear();
+    return finder.map.draw(ctx, screen, stopLift, w, h, x, z, pins, addHit);
+  }
   if (dist > 720) {
     for (let [n, a, b] of regional ? cities : districts) {
       let p = screen(a, b, 35);
@@ -2102,7 +2108,7 @@ if (
 loadTerrain().then(startMap);
 function startMap() {
   const pole = query.get("stop");
-  if (pole && /^\p{L}{1,2}\d{4}$/u.test(pole) && !startTour && !rideId && !replayCrossing) {
+  if (pole && (pole === "nearby" || /^\p{L}{1,2}\d{4}$/u.test(pole)) && !startTour && !rideId && !replayCrossing) {
     $("input").value = pole;
     $("#finder").hidden = false;
     results();

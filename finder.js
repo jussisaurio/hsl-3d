@@ -1,4 +1,5 @@
 import "./finder.css";
+import { poleMap } from "./nearby-poles.js";
 import files from "./asset-index.js";
 import { assetFetch } from "./asset-url.js";
 import {
@@ -44,7 +45,41 @@ export function createFinder({
   const list = $("#results"),
     input = $("#finder input"),
     shuffle = $("#shuffle");
-  let index, request, watch, timer, card;
+  let index, request, watch, timer, card, map;
+  function ensureIndex() {
+    return (request ??= loadStops()
+      .then((rows) => (index = rows))
+      .catch(() => {
+        request = null;
+      }));
+  }
+  function nearby() {
+    const button = element("button", "Stops near map centre");
+    button.id = "nearby";
+    button.append(element("span", "↗"));
+    list.append(button);
+    button.onclick = async () => {
+      button.textContent = "Finding stops…";
+      button.disabled = true;
+      await ensureIndex();
+      if (!button.isConnected || $("#finder").hidden) return;
+      if (!index) {
+        button.disabled = false;
+        button.textContent = "Stops unavailable · Retry";
+        return;
+      }
+      hide();
+      map = poleMap({
+        index,
+        colors,
+        goToPlace,
+        open: watchStop,
+        clear,
+        ...state(),
+      });
+    };
+    return button;
+  }
   function hide() {
     input.blur();
     $("#finder").hidden = true;
@@ -84,20 +119,22 @@ export function createFinder({
     list.replaceChildren();
     list.scrollTop = 0;
     shuffle.hidden = !!term;
-    if (!term) $("#shuffle small").textContent = "Board a moving service";
+    if (!term || term === "nearby") {
+      $("#shuffle small").textContent = "Board a moving service";
+      const button = nearby();
+      if (autoOpen === "nearby" && term === "nearby") {
+        input.value = "";
+        button.click();
+      }
+    }
     const exactLines = document.createDocumentFragment();
     const stops = element("div");
-    if (wantsStops(term)) {
+    if (term !== "nearby" && wantsStops(term)) {
       list.append(stops);
       if (index) stops.append(...findStops(index, term, x, z).map(stopButton));
       else {
         stops.textContent = "Finding stops…";
-        request ??= loadStops()
-          .then((rows) => (index = rows))
-          .catch(() => {
-            request = null;
-          });
-        request.then(() => {
+        ensureIndex().then(() => {
           if (!stops.isConnected) return;
           if (!index) {
             const retry = element("button", "Stops unavailable · Retry");
@@ -181,6 +218,10 @@ export function createFinder({
     else chooseFirst();
   };
   function clear() {
+    if (map) {
+      map.card.remove();
+      map = null;
+    }
     if (!watch) return;
     clearInterval(timer);
     card.remove();
@@ -326,5 +367,15 @@ export function createFinder({
     ctx.fillText(code, 0, -29);
     ctx.restore();
   }
-  return { results, clear, draw };
+  return {
+    results,
+    clear,
+    draw,
+    get map() {
+      return map;
+    },
+    pick(s) {
+      if (map) watchStop(s);
+    },
+  };
 }

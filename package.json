@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "test:seats": "node tests/cabin.test.js && node tests/carriage.test.js && node tests/ferry.test.js && node tools/seat-switch-check.js",
-    "test:stop-search": "node tests/stop-search.test.js && npm run build:pages && node tools/stop-search-check.js",
+    "test:stop-search": "node tests/stop-search.test.js && npm run build:pages && node tools/stop-search-check.js && node tools/nearby-check.js",
     "test:ride-stops": "node tests/ride-progress.test.js && node tools/ride-stops-check.js",
     "bake:finishes": "node bake-building-styles.js",
     "bake:facades": "node bake-facades.js",
