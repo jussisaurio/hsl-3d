@@ -1,0 +1,90 @@
+#ride-photo,
+#ride-fold {
+  display: none;
+  flex: none;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  background: #ffffff0d;
+  border-radius: 8px;
+  font-size: 12px;
+}
+body.seated #ride-photo,
+body.seated #ride-fold {
+  display: flex;
+}
+body.seated #ride-photo:hover,
+body.seated #ride-fold:hover {
+  background: #ffffff24;
+}
+body.seated #info:not(.ride-mini) .ride-destination {
+  margin-top: 11px;
+  align-items: center;
+}
+body.seated #info .ride-destination #punch {
+  align-self: center;
+}
+#ride-fold {
+  transition: none;
+}
+#ride-fold span {
+  display: none;
+}
+#ride-fold svg,
+#ride-photo svg {
+  width: 18px;
+  height: 18px;
+}
+#ride-fold[aria-expanded="false"] span {
+  display: inline;
+}
+#ride-fold[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+  width: 14px;
+}
+#ride-photo:disabled {
+  opacity: 0.5;
+}
+body.seated #info.ride-mini {
+  padding: 7px 9px 9px;
+}
+body.seated
+  #info.ride-mini
+  :is(#seat, #cab, #punch, h2, p, #telemetry, #seat-selector, .tracking) {
+  display: none;
+}
+body.seated #info.ride-mini .ride-destination {
+  margin-right: 38px;
+  justify-content: end;
+  gap: 4px;
+}
+body.seated #info.ride-mini #line {
+  position: absolute;
+  top: 15px;
+  left: 13px;
+  font-size: 13px;
+  max-width: calc(100% - 191px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.seated #info.ride-mini #close {
+  top: 0;
+  right: 2px;
+}
+body.seated #info.ride-mini #ride-fold {
+  background: #d8f4ff;
+  color: #092c49;
+  gap: 3px;
+}
+body.seated #info.ride-mini :is(#alight, #ride-stops) {
+  margin-top: 5px;
+}
+@container (max-width:350px) {
+  #ride-fold[aria-expanded="false"] svg {
+    display: none;
+  }
+  body.seated #info.ride-mini #line {
+    max-width: calc(100% - 161px);
+  }
+}

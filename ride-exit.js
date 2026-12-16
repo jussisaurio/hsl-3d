@@ -1,3 +1,4 @@
+import { rideCamera } from "./ride-camera.js";
 import { landing } from "./alight.js";
 import "./ride-exit.css";
 import { installRideStops } from "./ride-stops.js";
@@ -11,11 +12,13 @@ export function installExit(state, dimensions, route, clear, island, walk) {
   document.querySelector("#info").append(button);
   const stops = installRideStops(button.parentNode, refresh);
   const label = button.lastChild;
+  const camera = rideCamera(state);
   let offered, last;
   function refresh(tick) {
     if (tick !== undefined && tick === last) return;
     last = tick;
     const { v, time, vehicles, rows } = state();
+    if (!v) camera.reset();
     const point =
       v && landing(v, time, vehicles, rows, route, dimensions, clear, island);
     stops(v, time, v && route(v), point);
@@ -33,5 +36,5 @@ export function installExit(state, dimensions, route, clear, island, walk) {
     return true;
   }
   button.onclick = exit;
-  return { refresh, exit };
+  return Object.assign(camera, { refresh, exit });
 }

@@ -122,6 +122,8 @@ try {
     assert(await page.evaluate(() => window.attemptLateExit()));
     await exit.waitFor({ timeout: 3000 });
     await page.screenshot({ path: "/tmp/exit" + mobile + ".jpg" });
+    await page.click("#ride-fold");
+    assert(await page.locator(".ride-mini #alight").isVisible());
     if (mobile) await exit.tap();
     else await page.keyboard.press("e");
     await page.waitForSelector("#mode-walk[aria-pressed=true]", {
