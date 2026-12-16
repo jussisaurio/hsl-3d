@@ -26,6 +26,7 @@ export function hasMap(x, z) {
   return Math.abs(x) < 1170 && Math.abs(z) < 1550;
 }
 let nearby = [];
+export { nearby as nearbyStops };
 const labels = new Array(maximum);
 let grid, loaded = 0, index = [],
   previousX = Infinity,

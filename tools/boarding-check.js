@@ -1,0 +1,111 @@
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import assert from "node:assert/strict";
+const site = await createServer({
+  server: { port: 4194, hmr: false },
+  plugins: [
+    {
+      name: "walk-to-rautatientori",
+      enforce: "pre",
+      transform(src, id) {
+        if (!id.endsWith("/main.js")) return;
+        return (
+          src +
+          `
+    window.footPosition=()=>[x,z];
+    window.approach=(a=240,b=385)=>{
+      steer(true,true);
+      x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
+    };
+    window.attemptLateBoarding=()=>{
+      const v=vehicles.find(v=>v.id==="6-1082");
+      const speed=v.speed;
+      v.speed=3;
+      document.querySelector('#boarding [data-vehicle="6-1082"]').click();
+      v.speed=speed;
+      return walking && !selected;
+    };`
+        );
+      },
+    },
+  ],
+});
+await site.listen();
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  for (const mobile of [false, true]) {
+    const page = await browser.newPage({
+      viewport: mobile
+        ? { width: 390, height: 844 }
+        : { width: 1280, height: 720 },
+      hasTouch: mobile,
+      isMobile: mobile,
+    });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(
+      site.resolvedUrls.local[0] + "?recording&station=day&view=junction",
+    );
+    await page.waitForFunction(
+      () =>
+        window.approach && performance.getEntriesByName("hsl-station").length,
+    );
+    if (mobile) {
+      await page.tap("#help");
+      await page.getByText("Walk at street level", { exact: true }).tap();
+      await page.locator("#walk-stick").waitFor();
+    }
+    await page.evaluate(() => window.approach());
+    const board = page.locator('#boarding [data-vehicle="6-1082"]');
+    await board.waitFor({ timeout: 9000 });
+    assert.match(await board.innerText(), /Torpparinmäki/);
+    assert.match(await board.innerText(), /Rautatientori/);
+    await page.waitForTimeout(1000);
+    await page.screenshot({
+      path: "/tmp/291board" + mobile + ".jpg",
+      quality: 90,
+    });
+    if (mobile) {
+      const cd = await page.context().newCDPSession(page);
+      const box = await page.locator("#walk-stick").boundingBox();
+      const p = await page.evaluate(() => window.footPosition());
+      await cd.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: box.x + 39, y: box.y + 13 }],
+      });
+      await page.waitForTimeout(500);
+      await cd.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      const q = await page.evaluate(() => window.footPosition());
+      assert(
+        Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.25,
+        "Walk pad did not move",
+      );
+    }
+    assert(await page.evaluate(() => window.attemptLateBoarding()));
+    await page.evaluate(() => window.approach(210, 385));
+    await board.waitFor({ state: "detached" });
+    await page.evaluate(() => window.approach());
+    await board.waitFor();
+    if (mobile) await board.tap();
+    else await page.keyboard.press("e");
+    await page.waitForSelector("body.chasing.seated");
+    assert.equal(
+      await page.locator("#mode-walk").getAttribute("aria-pressed"),
+      "false",
+    );
+    assert.equal(await page.locator("#boarding button").count(), 0);
+    await page
+      .locator("#info h2")
+      .filter({ hasText: "Torpparinmäki" })
+      .waitFor({ state: "attached", timeout: 3000 });
+    assert.deepEqual(errors, []);
+    console.log(mobile ? "Tap" : "Keyboard", "boarded bus 67 at Rautatientori");
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  await site.close();
+}

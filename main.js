@@ -8,7 +8,7 @@ import { beginPrediction, finishPrediction } from "./city-detail.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
-import { compactDevice } from "./device.js";
+import { compactDevice, touchScreen } from "./device.js";
 import { cadence, pacing, flightClock } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
@@ -25,7 +25,7 @@ import { installGulls } from "./gulls.js";
 import { harbor } from "./harbor.js";
 import { renderCity, cityCompileTarget, compileCity } from "./optics.js";
 import { installCrowd, updateCrowd, forwardCrowd } from "./crowd.js";
-import { installStops, updateStops, primeStops } from "./stops.js";
+import { installStops, updateStops, primeStops, nearbyStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { flyover } from "./flyover.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
@@ -422,7 +422,9 @@ function warmNavigation(deadline) {
     }
     return;
   }
-  if (!regionPrimed && !overviewLoading && dist > (compact ? 1800 : 1000) && !navigator.connection?.saveData) {
+  // A low-core laptop can cross into the regional map in a single
+  // trackpad swipe. Prepare its second GL context in idle time too.
+  if (!regionPrimed && !overviewLoading && dist > (touchScreen ? 1800 : 1000) && !navigator.connection?.saveData) {
     regionPrimed = true;
     prepareOverview();
   }
@@ -791,6 +793,22 @@ let altitudeScale = 1;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
 let walkHud;
+function walkChoices() {
+  if (!walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
+  return walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
+}
+function getOn(id) {
+  const match = walkChoices().find(({v}) => v.id === id);
+  if (!match) return;
+  const {v} = match;
+  steer(false);
+  if (v.mode === "metro") {
+    setFilter("");
+    choose(id);
+    follow = true;
+    focus(v);
+  } else board(v, true);
+}
 function steer(enabled, onFoot = false) {
   if (steering === enabled && walking === onFoot) return;
   if (!enabled) travel.clear();
@@ -837,8 +855,8 @@ function steer(enabled, onFoot = false) {
     dist = targetDist = Math.max(5.5, Math.hypot(reach,rise));
   }
   walking = onFoot;
-  if (walking && !walkHud) import("./walk-hud.js").then(m => walkHud = m.update).catch(() => {});
-  if (!walking) walkHud?.();
+  if (walking && !walkHud) import("./walk-hud.js").then(m => walkHud = m).catch(() => {});
+  if (!walking) walkHud?.update();
   freeEye = false;
   steering = enabled;
   // A mode switch takes effect even during trackpad momentum.
@@ -1115,6 +1133,12 @@ $("#help").onclick = () => {
     helpText(chasing ? "ride" : "map"),
     helpText("counts"),
   ].filter(Boolean).join(" "));
+  if (touch && !walking && !chasing) {
+    const walk = document.createElement("button");
+    walk.textContent = "Walk at street level";
+    walk.onclick = () => { panel.hidden = true; steer(true, true); };
+    panel.prepend(walk);
+  }
   if (!touch && !chasing) {
     // Update only this help text, even if the user has since opened another panel.
     const hint = panel.firstChild;
@@ -1218,7 +1242,7 @@ let feedSecond, feedTime, lastReport, reportId, reportOnline;
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
-function board(service) {
+function board(service, passenger = false) {
   trips?.close();
   const v = service ?? pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
   if (!v) {
@@ -1235,7 +1259,7 @@ function board(service) {
   lastTiles = -Infinity;
   rideFrame = 1;
   // Ferry deck, train window or the driver's view in a road vehicle.
-  trackCamera(true, v.mode !== "ferry", v.mode === "bus" || v.mode === "tram");
+  trackCamera(true, v.mode !== "ferry", v.mode === "bus" || v.mode === "tram" || (passenger && v.mode === "train"));
   dist = targetDist;
 }
 shuffle.onclick = () => board();
@@ -1366,6 +1390,10 @@ window.onkeydown = (e) => {
   if (e.key === "Escape") steer(false);
   if (!trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
+    if (walking && e.code === "KeyE" && !e.repeat && walkHud?.boardNearest()) {
+      e.preventDefault();
+      return;
+    }
     if (travel.press(e, chasing)) {
       if (!e.repeat && !steering && !chasing && !e.code.startsWith("Arrow")) steer(true);
       interruptTour();
@@ -1597,7 +1625,7 @@ let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = travel.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
+  const moving = travel.active || (walking && walkHud?.stick.active) || flight !== null || follow || pointers.size > 0 || gesture !== null ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1612,11 +1640,15 @@ function frame(now) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   magnify.step(now - viewTime);
+  if (walking && walkHud?.stick.active) {
+    gestureWork(now);
+    walkHud.stick.move(Math.min(50,now-viewTime),moveGround);
+  }
   if (travel.active) {
     gestureWork(now);
     travel.step(now - viewTime, dist, walking ? moveGround : moveFly, turnView, walking);
   }
-  if (walking) walkHud?.(now, x, z, yaw);
+
   // Hold the opening shot while the central tile is constructed. Never
   // block input or the rest of the city if that request fails.
   if (flight === null) firstFlightFrame = undefined;
@@ -1752,7 +1784,7 @@ function frame(now) {
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);
   z = clamp(z, limits[2] + 100, limits[3] - 100);
-  if (dist > 2700 || targetDist >= (compact ? 1800 : regionalStart)) prepareOverview();
+  if (dist > 2700 || targetDist >= (touchScreen ? 1800 : regionalStart)) prepareOverview();
   // A ride or gesture may have begun while the module was loading.
   if (mountOverview && (needsOverview() || (idleLocal && idleOverview()))) {
     try {
@@ -1871,6 +1903,7 @@ function frame(now) {
           )
         : 0;
   if (walking) {
+    walkHud?.update(now, x, z, yaw, walkChoices, getOn);
     camera.position.set(x, freeCameraGround(x,z) + 1.7, z);
     camera.rotation.set(walkPitch, yaw, 0, "YXZ");
   } else if (flyingFree) {

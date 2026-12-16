@@ -13,7 +13,7 @@ document.querySelector("#viewport").append(hud);
 const ctx = canvas.getContext("2d");
 const dark = "#171420",
   light = "#f4e3ba";
-let folded = false,
+let folded = matchMedia("(pointer: coarse)").matches,
   sisu = false,
   pass = false,
   active = false;
@@ -173,7 +173,7 @@ function draw(blink) {
   const w = small ? 40 : 260;
   if (canvas.width !== w) {
     canvas.width = w;
-    hud.style.width = "min(" + w * 3 + "px, 85vw, " + w * 0.35 + "vh)";
+    hud.style.width = small ? "54px" : "min(" + w * 3 + "px, 85vw, " + w * 0.35 + "vh)";
   }
   if (!small) {
     panel(0, 55);
@@ -259,15 +259,121 @@ window.addEventListener(
   true,
 );
 let closed = false;
-export function update(now, x, z, yaw) {
+const pad = document.createElement("div");
+pad.id = "walk-stick";
+pad.innerHTML = "<span></span>";
+pad.hidden = true;
+hud.before(pad);
+let pointer,
+  cx,
+  cy,
+  dx = 0,
+  dy = 0;
+function releasePad() {
+  pointer = undefined;
+  dx = dy = 0;
+  pad.firstChild.style.transform = "";
+}
+pad.onpointerdown = (e) => {
+  if (pointer !== undefined) return;
+  const r = pad.getBoundingClientRect();
+  cx = r.left + r.width / 2;
+  cy = r.top + r.height / 2;
+  pointer = e.pointerId;
+  pad.setPointerCapture(pointer);
+  pad.onpointermove(e);
+};
+pad.onpointermove = (e) => {
+  if (e.pointerId !== pointer) return;
+  const a = e.clientX - cx,
+    b = e.clientY - cy;
+  const amount = 1 / Math.max(28, Math.hypot(a, b));
+  dx = a * amount;
+  dy = b * amount;
+  pad.firstChild.style.transform =
+    "translate(" + 23 * dx + "px," + 23 * dy + "px)";
+};
+pad.onlostpointercapture =
+  pad.onpointerup =
+  pad.onpointercancel =
+    (e) => {
+      if (e.pointerId === pointer) releasePad();
+    };
+window.addEventListener("blur", releasePad);
+document.addEventListener("visibilitychange", releasePad);
+export const stick = {
+  get active() {
+    return pointer !== undefined;
+  },
+  move(ms, step) {
+    const scale = ms * (Math.hypot(dx, dy) > 0.94 ? 0.005 : 0.0019);
+    step(dx * scale, dy * scale);
+  },
+};
+export { boardingOptions } from "./boarding.js";
+import "./boarding.css";
+const prompt = document.createElement("div");
+prompt.id = "boarding";
+prompt.setAttribute("role", "group");
+prompt.setAttribute("aria-label", "Stopped services nearby");
+hud.before(prompt);
+let nextScan = 0,
+  signature = "";
+function showOptions(options, getOn) {
+  const key = options
+    .map(({ v, stop }) => [v.id, v.line, v.to, stop].join("|"))
+    .join(";");
+  if (signature === key) return;
+  signature = key;
+  prompt.replaceChildren();
+  for (const { v, stop } of options) {
+    const b = document.createElement("button");
+    const id = v.id;
+    b.dataset.mode = v.mode;
+    b.dataset.vehicle = id;
+    const line = document.createElement("b");
+    line.textContent = v.line;
+    const label = document.createElement("span");
+    label.textContent = v.to || v.mode;
+    const where = document.createElement("small");
+    where.textContent = stop;
+    label.append(where);
+    const action = document.createElement("strong");
+    action.textContent = v.mode === "metro" ? "Follow" : "Board";
+    if (!prompt.childElementCount) {
+      const shortcut = document.createElement("kbd");
+      shortcut.textContent = "E";
+      action.prepend(shortcut);
+    }
+    b.append(line, label, action);
+    b.onclick = () => getOn(id);
+    prompt.append(b);
+  }
+  prompt.scrollTop = 0;
+}
+export function boardNearest() {
+  if (!prompt.firstElementChild) return false;
+  prompt.firstElementChild.click();
+  return true;
+}
+export function update(now, x, z, yaw, choices, getOn) {
   if (now === undefined) {
+    pad.hidden = true;
+    releasePad();
+    nextScan = 0;
+    showOptions([]);
     active = false;
     hud.hidden = true;
     hud.style.display = "none";
     code = message = "";
     return;
   }
+  if (now >= nextScan) {
+    nextScan = now + 180;
+    showOptions(choices(), getOn);
+  }
   if (!active) {
+    pad.hidden = false;
     active = dirty = true;
     hud.hidden = false;
     hud.style.display = "flex";

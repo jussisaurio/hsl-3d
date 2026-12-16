@@ -89,6 +89,8 @@ Hold **W A S D** to move forward, left, back and right relative to the camera. T
 
 Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sideways with two fingers to turn 360° or vertically to tilt. Dragging works too. Release the movement keys to stop and keep looking. **Esc** returns to Pan. **L** toggles free look. Locked rides keep their own controls until you unlock.
 
+In Walk mode, approach a stopped bus, tram, train or ferry and press **E** to board the closest one, or choose a service by tapping its destination. On touch screens open **? → Walk at street level** and drag the left stick to move. The prompt estimates boarding from recent vehicle positions, speed and nearby stops. It cannot confirm door state or passenger access. Metro uses **Follow** on the map.
+
 Click the Walk dashboard to fold it down to the portrait. Type **IDDQD** for infinite sisu or **IDKFA** for a fictional 365-day pass. Repeat a code to undo it. These are cosmetic and the pass is never valid for travel.
 
 On a Mac trackpad, use two fingers to pan and pinch to zoom around the pointer. Twist two fingers in opposite directions to rotate when the browser supplies rotation events. Hold Option and scroll horizontally to rotate or vertically to tilt. Panning releases follow mode. Pinching while following keeps the vehicle centered.
