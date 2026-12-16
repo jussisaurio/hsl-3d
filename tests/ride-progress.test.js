@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import {
+  measureRoute,
+  progressTracker,
+  connectingLines,
+} from "../ride-progress.js";
+import { stopGrid } from "../stop-grid.js";
+
+const project = ([lat, lon, name]) => [
+  ((lon / 360) * 16384 + 8192 - 9327) * 1216,
+  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
+    1216,
+  name,
+];
+let count = 0,
+  ignored = 0,
+  intervals = 0;
+for (const file of readdirSync("public/routes")) {
+  for (const p of JSON.parse(readFileSync("public/routes/" + file))) {
+    const path = { line: p.line.map(project), stops: p.stops.map(project) };
+    const shape = measureRoute(path);
+    if (p.stops.length < 2) {
+      assert(!shape);
+      ignored++;
+      continue;
+    }
+    assert(shape, file);
+    count++;
+    for (let i = 1; i < shape.marks.length; i++) {
+      assert(shape.marks[i] > shape.marks[i - 1], file);
+      intervals++;
+    }
+  }
+}
+assert(count > 1000);
+console.log(
+  count,
+  "ordered patterns,",
+  intervals,
+  "intervals,",
+  ignored,
+  "without a stop sequence",
+);
+
+// A nearby return leg can't swallow a stop from the outbound leg.
+const route = {
+  id: "test",
+  line: [
+    [0, 0],
+    [0, 0],
+    [100, 0],
+    [100, 5],
+    [0, 5],
+  ],
+  stops: [
+    [0, 0, "Start"],
+    [25, 4, "Out"],
+    [80, 0, "Later"],
+    [25, 5, "Back"],
+    [0, 5, "End"],
+  ],
+};
+assert.deepEqual([...measureRoute(route).marks], [0, 25, 80, 180, 205]);
+const current = progressTracker(),
+  bus = {
+    id: "test",
+    mode: "bus",
+    line: "1",
+    x: 26,
+    z: 0,
+    angle: 90,
+    speed: 5,
+    time: 1,
+  };
+assert.equal(current(bus, 1, route).next, 2);
+assert.equal(current({ ...bus, x: 20 }, 2, route).next, 2);
+assert.equal(current(bus, 12, route), undefined);
+assert.equal(current({ ...bus, id: "different" }, 1, route), undefined);
+assert.equal(current({ ...bus, x: 500 }, 1, route), undefined);
+assert.equal(current({ ...bus, z: 5, angle: 270, x: 23 }, 1, route).next, 4);
+assert.equal(current({ ...bus, z: 5, angle: 270, x: 0 }, 1, route), undefined);
+const train = { ...bus, mode: "train", x: 4 };
+const rail = {
+  ...route,
+  stops: [
+    [0, 0, "Helsinki"],
+    [50, 0, "Pasila"],
+    [100, 0, "Lentoasema"],
+    [50, 5, "Pasila"],
+    [0, 5, "Helsinki"],
+  ],
+};
+assert.equal(current({ ...train, to: "Lentoasema" }, 1, rail).next, 1);
+assert.equal(current({ ...train, to: "Helsinki" }, 1, rail).next, 4);
+const rows = [
+  [2, 0, 0, 1, "a", "Start", "1 2 4"],
+  [2, 0, 0, 0, "b", "Start", "1 84 14 84"],
+  [1000, 0, 0, 0, "c", "Start", "7"],
+];
+assert.deepEqual(connectingLines(route.stops[0], rows, bus), {
+  tram: ["1", "2", "4"],
+  bus: ["14", "84"],
+});
+const loads = [];
+const grid = stopGrid(
+  async (path) => {
+    loads.push(path);
+    return [];
+  },
+  () => {},
+);
+grid.nearby(0, 0);
+assert.equal(loads.length, 0);
+grid.nearby(0, 0, 100, true);
+grid.nearby(0, 0, 100, true);
+assert.deepEqual(loads, ["/stops/0_0.pack"]);
+
+const depart = progressTracker();
+assert.equal(
+  depart({ ...bus, x: 12, speed: 0 }, 1, route, { stop: "Out" }).next,
+  2,
+);
+assert.equal(depart({ ...bus, x: 14 }, 2, route).next, 2);
+assert.equal(depart({ ...bus, x: 14 }, 1, route).next, 1);

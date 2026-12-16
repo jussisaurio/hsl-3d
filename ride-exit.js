@@ -1,5 +1,6 @@
 import { landing } from "./alight.js";
 import "./ride-exit.css";
+import { installRideStops } from "./ride-stops.js";
 
 export function installExit(state, dimensions, route, clear, island, walk) {
   const button = document.createElement("button");
@@ -8,6 +9,7 @@ export function installExit(state, dimensions, route, clear, island, walk) {
   button.setAttribute("aria-keyshortcuts", "E");
   button.innerHTML = "<kbd>E</kbd>Get off <span></span>";
   document.querySelector("#info").append(button);
+  const stops = installRideStops(button.parentNode, refresh);
   const label = button.lastChild;
   let offered, last;
   function refresh(tick) {
@@ -16,6 +18,7 @@ export function installExit(state, dimensions, route, clear, island, walk) {
     const { v, time, vehicles, rows } = state();
     const point =
       v && landing(v, time, vehicles, rows, route, dimensions, clear, island);
+    stops(v, time, v && route(v), point);
     offered = point && { id: v.id, ...point };
     if (button.hidden !== !point) button.hidden = !point;
     if (point && label.textContent !== point.stop)

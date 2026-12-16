@@ -27,6 +27,9 @@ export function hasMap(x, z) {
 }
 let nearby = [];
 export { nearby as nearbyStops };
+// The onboard list can read ahead without moving the street renderer's window.
+export const stopCount = () => grid ? loaded : index.length;
+export const stopsAt = (x,z) => grid ? grid.nearby(x,z,100,true) : index;
 const labels = new Array(maximum);
 let grid, loaded = 0, index = [],
   previousX = Infinity,
