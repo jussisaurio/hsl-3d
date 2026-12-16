@@ -258,11 +258,14 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
           b = points[triangles[j + 1]],
           c = points[triangles[j + 2]];
         if (roof) {
-          const k = 1 / Math.hypot(1, roof.slope);
-          ny = k;
-          slopes(a, c, b, roof, (p, dy, side) => {
-            nx = side * roof.x * roof.slope * k;
-            nz = side * roof.z * roof.slope * k;
+          let lastSide = 0;
+          slopes(a, c, b, roof, (p, dy, side, gradient) => {
+            if (side !== lastSide) {
+              ny = 1 / Math.hypot(1, gradient);
+              nx = side * roof.x * gradient * ny;
+              nz = side * roof.z * gradient * ny;
+              lastSide = side;
+            }
             point(p, h + dy);
           });
           nx = nz = 0;
@@ -285,6 +288,9 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       if (roof && height >= 6) {
         const stack = flue(points, roof);
         if (stack) {
+          // The flue extends 31 cm across either side of the ridge.
+          const steepest = Math.max(roof.slope, roof.negativeSlope || 0);
+          const base = h - Math.max(0.36, 0.31 * steepest + 0.04);
           ny = 0;
           for (let j = 0; j < 4; j++) {
             const a = stack[j],
@@ -292,12 +298,12 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
               d = Math.hypot(a.x - b.x, a.y - b.y);
             nx = (b.y - a.y) / d;
             nz = (a.x - b.x) / d;
-            point(a, h - 0.36, 0, -0.3);
+            point(a, base, 0, -0.3);
             point(a, h + 0.89, 0, -0.3);
             point(b, h + 0.89, 0, -0.3);
             point(b, h + 0.89, 0, -0.3);
-            point(b, h - 0.36, 0, -0.3);
-            point(a, h - 0.36, 0, -0.3);
+            point(b, base, 0, -0.3);
+            point(a, base, 0, -0.3);
           }
           nx = nz = 0;
           ny = 1;

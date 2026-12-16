@@ -4,7 +4,8 @@
 import { readFileSync as read, writeFileSync as save } from "node:fs";
 import { VectorTile, classifyRings } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { pitch, measuredRoof } from "./pitched-roof.js";
+import { pitch } from "./pitched-roof.js";
+import { fitProfile } from "./roof-profile.js";
 import { alphabet } from "./building-style.js";
 
 const width = 8 * 1216,
@@ -49,7 +50,9 @@ function fit(p, x0, z0, height) {
   const xs = p.map((q) => q.x),
     zs = p.map((q) => q.y),
     samples = [];
-  let total = 0;
+  let total = 0,
+    interior = 0,
+    coveredInterior = 0;
   const left = Math.min(...xs),
     right = Math.max(...xs),
     start = Math.min(...zs),
@@ -65,9 +68,22 @@ function fit(p, x0, z0, height) {
     return;
   for (let z = Math.ceil(start - 0.5) + 0.5; z < end; z++) {
     for (let x = Math.ceil(left - 0.5) + 0.5; x < right; x++) {
-      let inside = false;
+      let inside = false,
+        edge = false;
       for (let a = p.at(-1), i = 0; i < p.length; a = p[i++]) {
         const b = p[i];
+        // Ignore the outer metre only for the coverage check. It often
+        // contains sky where a mapped overhang extends past survey walls.
+        const dx = b.x - a.x,
+          dz = b.y - a.y;
+        const t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((x - a.x) * dx + (z - a.y) * dz) / (dx * dx + dz * dz || 1),
+          ),
+        );
+        if ((x - a.x - t * dx) ** 2 + (z - a.y - t * dz) ** 2 < 1) edge = true;
         if (
           a.y > z != b.y > z &&
           x < a.x + ((b.x - a.x) * (z - a.y)) / (b.y - a.y)
@@ -77,73 +93,20 @@ function fit(p, x0, z0, height) {
       if (!inside) continue;
       total++;
       const h = surface[(z0 + z - 0.5) * width + x0 + x - 0.5];
+      if (!edge) {
+        interior++;
+        if (Number.isFinite(h)) coveredInterior++;
+      }
       if (Number.isFinite(h)) samples.push({ x, z, h });
     }
   }
-  if (samples.length < 32 || samples.length < 0.88 * total) return;
-  // Reject isolated chimneys, gaps at the eaves and lower annexes.
-  samples.sort((a, b) => a.h - b.h);
-  const median = samples[samples.length >> 1].h;
-  const lower =
-    median -
-    Math.max(
-      0.5,
-      2.4 * (median - samples[Math.floor(0.25 * samples.length)].h),
-    );
-  const upper =
-    median +
-    Math.max(
-      0.5,
-      2.4 * (samples[Math.floor(0.75 * samples.length)].h - median),
-    );
-  const valid = samples.filter((q) => q.h >= lower && q.h <= upper);
-  if (valid.length >= 0.86 * samples.length)
-    samples.splice(0, samples.length, ...valid);
-  const mean = samples.reduce((n, q) => n + q.h, 0) / samples.length;
-  const variance =
-    samples.reduce((n, q) => n + (q.h - mean) ** 2, 0) / samples.length;
-  if (variance < 0.012) return 0;
-  // Fit two opposing planes around each candidate ridge parallel to a wall.
-  let best = 0.8,
-    code;
-  const seen = new Set();
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i],
-      b = p[(i + 1) % p.length];
-    if (Math.hypot(a.x - b.x, a.y - b.y) < 3) continue;
-    const angle =
-      (Math.round((Math.atan2(b.x - a.x, a.y - b.y) * 180) / Math.PI) + 360) %
-      180;
-    if (seen.has(angle)) continue;
-    seen.add(angle);
-    const axis = measuredRoof(p, height, angle * 100 + 10);
-    if (!axis || axis.width > 36) continue;
-    let sd = 0,
-      sd2 = 0,
-      cov = 0;
-    for (const q of samples) {
-      const d = Math.abs(axis.x * q.x + axis.z * q.z - axis.mid);
-      sd += d;
-      sd2 += d * d;
-      cov += (mean - q.h) * d;
-    }
-    const slope = cov / (sd2 - (sd * sd) / samples.length),
-      rise = (slope * axis.width) / 2;
-    const score = (slope * cov) / (variance * samples.length);
-    if (
-      score > best &&
-      variance * (1 - score) < 0.16 &&
-      slope > 0.12 &&
-      slope < 1.6 &&
-      rise >= 0.8 &&
-      rise <= 7 &&
-      rise <= height - 2.5
-    ) {
-      best = score;
-      code = angle * 100 + Math.round(rise * 10);
-    }
-  }
-  return code;
+  if (samples.length < 32 || samples.length < 0.68 * total) return;
+  if (
+    samples.length < 0.88 * total &&
+    (interior < 20 || coveredInterior < 0.96 * interior)
+  )
+    return;
+  return fitProfile(p, height, samples);
 }
 let gables = 0,
   flat = 0,
@@ -174,12 +137,10 @@ for (const [key, codes] of Object.entries(
         rings[0].length > 65
       )
         continue;
-      const p = rings[0]
-        .slice(0, -1)
-        .map(({ x, y }) => ({
-          x: (x * 1216) / f.extent,
-          y: (y * 1216) / f.extent,
-        }));
+      const p = rings[0].slice(0, -1).map(({ x, y }) => ({
+        x: (x * 1216) / f.extent,
+        y: (y * 1216) / f.extent,
+      }));
       const old = pitch(p, height, alphabet.indexOf(codes[id]) % 9);
       const result = fit(p, (x - 9323) * 1216, (z - 4739) * 1216, height);
       if (result === undefined || (!result && !old)) continue;

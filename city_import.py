@@ -73,7 +73,7 @@ def locate(a, b):
     ) * 1216
 
 
-def traverse(t, key, transform):
+def traverse(t, key, transform, min_level=15):
     a, b, c, d, lo, hi = t["boundingVolume"]["region"]
     x, z = locate(a, d)
     X, Z = locate(c, b)
@@ -86,11 +86,11 @@ def traverse(t, key, transform):
             posixpath.join(os.path.dirname(key), t["content"]["uri"])
         )
         if name.endswith(".json"):
-            traverse(json.loads(get(name))["root"], name, transform)
+            traverse(json.loads(get(name))["root"], name, transform, min_level)
             return
         if name == "emptyContent.glb":
             for child in t.get("children", []):
-                traverse(child, key, transform)
+                traverse(child, key, transform, min_level)
             return
         level = int(name.split("/")[0])
         station = name == "17/74617/37937.glb"
@@ -100,11 +100,11 @@ def traverse(t, key, transform):
             if station or church
             else (17 if X > 0 and Z > 0 and x <= 1216 and z <= 1216 else 15)
         )
-        if level >= target or not t.get("children"):
+        if level >= max(target, min_level) or not t.get("children"):
             jobs[name] = transform[:3, 3].tolist()
             return
     for s in t.get("children", []):
-        traverse(s, key, transform)
+        traverse(s, key, transform, min_level)
 
 
 # The service encodes ECEF translations and Y-up GLBs. N2000 heights are

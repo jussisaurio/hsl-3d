@@ -15,7 +15,7 @@ def sources():
     city.remaining = 300 * 1024**2
     city.jobs = {}
     city.west, city.north, city.east, city.south = [1216*i for i in [-4,-3,4,4]]
-    city.traverse(json.loads(city.get("tileset.json"))["root"], "tileset.json", np.eye(4))
+    city.traverse(json.loads(city.get("tileset.json"))["root"], "tileset.json", np.eye(4), min_level=17)
     covered = json.loads(Path("public/city/index.json").read_text())
     jobs = {}
     for key, origin in city.jobs.items():

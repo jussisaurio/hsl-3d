@@ -62,6 +62,9 @@ export function pitch(points, height, family = 4) {
 function at(p, r) {
   return p.x * r.x + p.y * r.z - r.mid;
 }
+function slope(r, side) {
+  return side < 0 && r.negativeSlope ? r.negativeSlope : r.slope;
+}
 function intersect(a, b, da, db) {
   const t = da / (da - db);
   return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
@@ -71,7 +74,8 @@ function intersect(a, b, da, db) {
 export function slopes(a, b, c, r, emit) {
   const points = [a, b, c];
   for (const sign of [-1, 1]) {
-    const half = [];
+    const half = [],
+      gradient = slope(r, sign);
     for (let i = 0; i < 3; i++) {
       const p = points[i],
         q = points[(i + 1) % 3],
@@ -82,15 +86,15 @@ export function slopes(a, b, c, r, emit) {
     }
     for (let j = 2; j < half.length; j++)
       for (const p of [half[0], half[j - 1], half[j]])
-        emit(p, -Math.abs(at(p, r)) * r.slope, sign);
+        emit(p, -Math.abs(at(p, r)) * gradient, sign, gradient);
   }
 }
 export function gable(a, b, r, emit) {
   const x = at(a, r),
     z = at(b, r);
   function side(p, q, u, v) {
-    const h = r.rise - Math.abs(u) * r.slope,
-      k = r.rise - Math.abs(v) * r.slope;
+    const h = r.rise - Math.abs(u) * slope(r, u),
+      k = r.rise - Math.abs(v) * slope(r, v);
     if (h > 0.0001) {
       emit(p, 0);
       emit(p, h);
@@ -145,9 +149,13 @@ export function flue(points, r) {
 
 // Municipal fits store the cross-ridge bearing in degrees and rise in dm.
 // Recompute the centre on the rendered polygon so walls meet both eaves.
+// Higher blocks encode ridge displacement as a fraction of the full span.
+export const offsets = [0, -0.06, 0.06, -0.12, 0.12];
 export function measuredRoof(points, height, code) {
   if (!code) return;
-  const angle = (Math.floor(code / 100) * Math.PI) / 180,
+  const offset = offsets[Math.floor(code / 18000)];
+  if (offset === undefined) return;
+  const angle = (Math.floor((code % 18000) / 100) * Math.PI) / 180,
     x = Math.cos(angle),
     z = Math.sin(angle);
   let min = Infinity,
@@ -160,5 +168,14 @@ export function measuredRoof(points, height, code) {
   const width = max - min,
     rise = Math.min(height - 2.5, (code % 100) / 10);
   if (width < 4 || rise <= 0) return;
-  return { x, z, width, mid: (min + max) / 2, rise, slope: (2 * rise) / width };
+  const mid = min + width * (0.5 + offset);
+  return {
+    x,
+    z,
+    width,
+    mid,
+    rise,
+    slope: rise / (max - mid),
+    negativeSlope: rise / (mid - min),
+  };
 }

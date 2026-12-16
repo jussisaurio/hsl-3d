@@ -2,10 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
 import { alphabet, buildingStyle } from "../building-style.js";
 import { packedFinish } from "../wall-style.js";
-import { pitch, slopes, gable, flue } from "../pitched-roof.js";
+import {
+  pitch,
+  slopes,
+  gable,
+  flue,
+  measuredRoof,
+  offsets,
+} from "../pitched-roof.js";
 import { loadImage, createCanvas } from "@napi-rs/canvas";
 import { facadeMask } from "../facade-mask.js";
 import { compactPhoto } from "../mobile-assets.js";
+import { fitProfile } from "../roof-profile.js";
 import { extrude } from "../buildings.js";
 function style(material, use, year) {
   return (
@@ -88,6 +96,66 @@ gable(rect[1], rect[2], r, (_, h) => {
   peak = Math.max(peak, h);
 });
 assert.equal(peak, r.rise);
+// Ten-metre span with a three-metre rise. Each roof plane must match
+// the measured cross-section all the way from its eave to the ridge.
+for (const [block, offset] of offsets.entries()) {
+  const centre = 15 + offset * 10;
+  const drop = (y) =>
+    (3 * Math.abs(y - centre)) / (y < centre ? centre - 10 : 20 - centre);
+  const samples = Array.from({ length: 240 }, (_, i) => {
+    const x = 10.5 + (i % 24),
+      z = 10.5 + Math.floor(i / 24);
+    return { x, z, h: 12 - drop(z) };
+  });
+  const code = fitProfile(rect, 9, samples);
+  assert.equal(code, block * 18000 + 9030);
+  const ridge = measuredRoof(rect, 9, code);
+  assert(Math.abs(ridge.mid - centre) < 1e-8);
+  let area = 0;
+  const face = [];
+  for (const [a, b, c] of [
+    [0, 2, 1],
+    [0, 3, 2],
+  ]) {
+    slopes(rect[a], rect[b], rect[c], ridge, (p, h, side, gradient) => {
+      assert(Math.abs(h + drop(p.y)) < 1e-8);
+      assert(
+        Math.abs(gradient - 3 / (side < 0 ? centre - 10 : 20 - centre)) < 1e-8,
+      );
+      face.push(p);
+      if (face.length === 3) {
+        const [a, b, c] = face;
+        const twice = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y);
+        assert(twice > 0);
+        area += twice / 2;
+        face.length = 0;
+      }
+    });
+  }
+  assert(Math.abs(area - 240) < 1e-8);
+  let peak = 0;
+  gable(rect[1], rect[2], ridge, (p, h) => {
+    if (h) assert(Math.abs(h + drop(p.y) - 3) < 1e-8);
+    peak = Math.max(peak, h);
+  });
+  assert.equal(peak, 3);
+  assert.equal(
+    fitProfile(
+      rect,
+      9,
+      samples.filter((q) => q.z < centre),
+    ),
+    undefined,
+  );
+  assert.equal(
+    fitProfile(
+      rect,
+      9,
+      samples.map((q) => ({ ...q, h: 8 })),
+    ),
+    0,
+  );
+}
 const layer = {
   length: 1,
   feature: () => ({
@@ -148,17 +216,22 @@ for (const bytes of [full, await compactPhoto(full)]) {
 }
 
 // Zero is a measured flat roof. Missing entries retain the fallback.
-let fitted = 0, level = 0;
+let shifted = 0,
+  fitted = 0,
+  level = 0;
 for (const [key, codes] of Object.entries(styles)) {
   const { ridges } = JSON.parse(read("public/props/" + key + ".json"));
   for (const [id, code] of Object.entries(ridges ?? {})) {
     assert(codes[id]);
     if (code === 0) level++;
     else {
-      assert(Number.isInteger(code) && code >= 8 && code < 18000);
+      assert(
+        Number.isInteger(code) && code >= 8 && code < 18000 * offsets.length,
+      );
       assert(code % 100 >= 8 && code % 100 <= 70);
+      if (code >= 18000) shifted++;
       fitted++;
     }
   }
 }
-assert(fitted >= 300 && level >= 100);
+assert(fitted >= 550 && shifted >= 230 && level >= 140);
