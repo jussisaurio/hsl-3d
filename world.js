@@ -839,6 +839,7 @@ function prepareBuildings(entry, data, map) {
   if (!xyz?.length) return;
   const geo = new T.BufferGeometry();
   geo.boundingSphere = unpackSphere(data.buildingBounds);
+  geo.setIndex(new T.BufferAttribute(data.buildingIndex, 1));
   geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
   geo.setAttribute("uv", new T.BufferAttribute(uv, 2));
   geo.setAttribute("style", new T.BufferAttribute(styles, 2));
@@ -852,6 +853,7 @@ function prepareBuildings(entry, data, map) {
   const mesh = new T.Mesh(geo, material);
   mesh.position.copy(ground.position);
   group.add(mesh);
+  clipSurvey(mesh, data.buildingBoxes, undefined, true);
   entry.buildings = mesh;
   if (data.decks?.length) entry.updateDecks = balconyBays(entry, data.decks);
   mesh.layers.enable(1);

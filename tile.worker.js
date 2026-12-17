@@ -1,3 +1,5 @@
+import { packBuildings } from "./building-mesh.js";
+import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
 import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
@@ -369,9 +371,13 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       grove = props.grove;
       lamps = props.lamps;
     } else bitmap = await paint(layers, 768, grove, lamps);
+    const buildingIndex = geometry.xyz && packBuildings(geometry);
+    const buildingBoxes = geometry.xyz && surveyBounds(geometry.xyz, 3, buildingIndex);
     const transfer = geometry.xyz
       ? [
           geometry.xyz.buffer,
+          buildingBoxes.buffer,
+          buildingIndex.buffer,
           geometry.decks.buffer,
           geometry.uv.buffer,
           geometry.styles.buffer,
@@ -435,6 +441,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
         key,
         ...geometry,
         grid,
+        buildingIndex, buildingBoxes,
         buildingBounds: meshSphere(geometry.xyz,3),
         roadIndex, roadBounds, roadBoxes, terrain,
         tracks,
