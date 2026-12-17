@@ -32,33 +32,49 @@ export function stopIndex(rows) {
   }));
 }
 
-export function findStops(stops, term, x, z) {
+export function findStops(stops, term, x, z, aliases) {
   const numeric = /^\d{4}$/.test(term);
   const hits = [];
+  const qualified = term.includes("-");
   for (const s of stops) {
+    const sv = aliases?.get(s.name);
     const rank =
-      s.pole === term
+      s.pole === term || (qualified && s.ref && fold(s.ref) === term)
         ? 0
         : numeric && s.pole.endsWith(term)
           ? 1
-          : s.key === term
+          : s.key === term || sv === term
             ? 2
             : s.pole.startsWith(term)
               ? 3
-              : s.key.startsWith(term)
+              : s.key.startsWith(term) || sv?.startsWith(term)
                 ? 4
-                : s.key.includes(term)
+                : s.key.includes(term) || sv?.includes(term)
                   ? 5
                   : 6;
     if (rank < 6) hits.push({ s, rank, d: (x - s.x) ** 2 + (z - s.z) ** 2 });
   }
   hits.sort((a, b) => a.rank - b.rank || a.d - b.d);
-  return hits.slice(0, 8).map((hit) => hit.s);
+  // One station board can contain several platforms. Leave space for
+  // connecting bus and tram stops with the same name prefix.
+  const results = [];
+  let slots = 0,
+    board;
+  for (const { s, rank } of hits) {
+    if (s.mode === "train" && rank === 2) {
+      if (s.name !== board) slots++;
+      board = s.name;
+    } else slots++;
+    if (slots > 8) break;
+    results.push(s);
+  }
+  return results;
 }
 
 // A rendered pose can lag the newest feed point by several seconds.
 export function reportedStop(v, history) {
-  return history(v.id,true)?.points.findLast(p=>p.time===v.time)?.nextStop;
+  return history(v.id, true)?.points.findLast((p) => p.time === v.time)
+    ?.nextStop;
 }
 
 export function sightings(stop, { vehicles, time, online, history }) {
@@ -72,7 +88,7 @@ export function sightings(stop, { vehicles, time, online, history }) {
     const d = Math.hypot(v.x - stop.x, v.z - stop.z);
     if (!(d <= 1000)) continue;
     // Only consult live history for nearby vehicles while the panel is open.
-    const next = !!(online && stop.id && reportedStop(v,history) === stop.id);
+    const next = !!(online && stop.id && reportedStop(v, history) === stop.id);
     // A pole can serve more lines than fit on the physical sign.
     if (next || lines.includes(String(v.line)))
       nearby.push({ v, d: Math.round(d), next });
@@ -86,7 +102,10 @@ export function siblings(stop, index) {
   const distance = (s) => Math.hypot(s.x - stop.x, s.z - stop.z);
   return index
     .filter(
-      (s) => s.code !== stop.code && s.key === stop.key && distance(s) <= 250,
+      (s) =>
+        (s.ref ?? s.code) !== (stop.ref ?? stop.code) &&
+        s.key === stop.key &&
+        distance(s) <= 250,
     )
     .sort(
       (a, b) =>

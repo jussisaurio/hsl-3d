@@ -1253,7 +1253,7 @@ function results() {
   if (finder) return finder.results();
   pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
-      stationViews, harborViews, districtViews, streetViews, cities, colors, limits, goToPlace,
+      stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace,
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
         setFilter("");
@@ -2172,7 +2172,7 @@ if (
 loadTerrain().then(startMap);
 function startMap() {
   const pole = query.get("stop");
-  if (pole && (pole === "nearby" || /^\p{L}{1,2}\d{4}$/u.test(pole)) && !startTour && !rideId && !replayCrossing) {
+  if (pole && (pole === "nearby" || /^\p{L}{1,2}\d{4}(?:-\d{7})?$/u.test(pole)) && !startTour && !rideId && !replayCrossing) {
     $("input").value = pole;
     $("#finder").hidden = false;
     results();

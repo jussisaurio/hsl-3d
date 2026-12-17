@@ -142,3 +142,53 @@ import { savedStops } from "../saved-stops.js";
     assert.deepEqual(temp.read(), ["H0101"]);
   }
 }
+
+import { platforms, serviceLabel } from "../platform-search.js";
+const project = (lat, lon) => [
+  ((lon / 360) * 16384 + 8192 - 9327) * 1216,
+  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
+    1216,
+];
+const rail = platforms(
+  JSON.parse(readFileSync("platform-stops.json")),
+  project,
+  [-23 * 1216, 17 * 1216, -22 * 1216, 10 * 1216],
+);
+const all = index.concat(rail);
+const aliases = new Map(
+  Object.entries(JSON.parse(readFileSync("stop-names-sv.json"))).map(
+    ([k, v]) => [k, fold(v)],
+  ),
+);
+assert.equal(new Set(all.map((s) => s.ref ?? s.code)).size, all.length);
+assert.deepEqual(
+  ["train", "metro", "ferry"].map(
+    (mode) => rail.filter((s) => s.mode === mode).length,
+  ),
+  [106, 60, 6],
+);
+const named = (text) => findStops(all, fold(text), 0, 0, aliases);
+for (const [query, name] of [
+  ["Bole", "Pasila"],
+  ["Böle station", "Pasilan asema"],
+  ["Glaspalatset", "Lasipalatsi"],
+  ["Järnvägstorget", "Rautatientori"],
+  ["Alberga station", "Leppävaaran asema"],
+])
+  assert.equal(named(query)[0].name, name);
+for (const s of rail) {
+  assert.equal(named(s.ref)[0].id, s.id);
+  assert.ok(aliases.has(s.name));
+  assert.ok(serviceLabel(s).includes(s.lines));
+}
+const kap = named("H0072");
+assert.equal(kap.length, 2);
+assert.equal(siblings(kap[0], all)[0], kap[1]);
+assert.equal(named("H0072-1250551")[0].platform, "4");
+assert.equal(named("H0099")[0].mode, "ferry");
+assert.equal(named("H0017")[0].mode, "metro");
+assert.ok(named("Salutorget").some((s) => s.mode === "ferry"));
+console.log(
+  rail.length,
+  "platforms and piers, Swedish aliases and distinct shared-code tracks verified",
+);

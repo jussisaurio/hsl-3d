@@ -17,7 +17,7 @@ export function savedStops(storage = () => window.localStorage) {
         ...new Set(
           values.filter(
             (code) =>
-              typeof code === "string" && /^\p{L}{1,2}\d{4}$/u.test(code),
+              typeof code === "string" && /^\p{L}{1,2}\d{4}(?:-\d{7})?$/u.test(code),
           ),
         ),
       ];

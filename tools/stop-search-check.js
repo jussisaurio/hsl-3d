@@ -60,6 +60,56 @@ try {
       await page.fill("input", "7");
       resume();
     }
+    await page.fill("input", "Glaspalatset");
+    await page.waitForSelector("[data-stop=H0101]");
+    assert.match(
+      await page.innerText("[data-stop=H0101]"),
+      /Glaspalatset.*Lasipalatsi/s,
+    );
+    await page.fill("input", "Helsingfors");
+    await page.waitForSelector(".platform-board [data-stop=H0064]");
+    assert(
+      await page
+        .locator(".platform-board button")
+        .evaluateAll((buttons) =>
+          buttons.every(
+            (b) =>
+              b.scrollWidth <= b.clientWidth + 1 &&
+              b.scrollHeight <= b.clientHeight + 1 &&
+              b.firstChild.getBoundingClientRect().right <=
+                b.getBoundingClientRect().right,
+          ),
+        ),
+    );
+    await page.fill("input", "Bole");
+    await page.waitForSelector("[data-stop=H0086]");
+    assert.equal(await page.locator(".platform-board button").count(), 8);
+    assert.match(await page.innerText("#results"), /Böle station/);
+    await page.screenshot({ path: "/tmp/bole-" + width + ".jpg", quality: 95 });
+    await page.click("[data-stop=H0086]");
+    assert.match(await page.innerText("#stop-watch"), /Pasila.*Böle.*Track 2/s);
+    await page.keyboard.press("Escape");
+    await page.click("#search");
+    await page.fill("input", "H0072");
+    await page.click("[data-stop=H0072-1250551]");
+    await page.click(".save-stop");
+    assert.equal(
+      await page.getAttribute("#stop-watch a", "href"),
+      "?stop=H0072-1250551",
+    );
+    await page.click(".other-poles button");
+    assert.equal(
+      await page.getAttribute(".save-stop", "aria-pressed"),
+      "false",
+    );
+    assert.equal(loads, 1);
+    loads = 0;
+    await page.goto(server.resolvedUrls.local[0] + "?stop=H0072-1250551");
+    await page.waitForSelector("#stop-watch");
+    assert.match(await page.innerText("#stop-watch"), /Track 4/);
+    assert.equal(await page.getAttribute(".save-stop", "aria-pressed"), "true");
+    await page.click(".save-stop");
+    await page.click("#search");
     await page.fill("input", "leppavaaran asema");
     await page.waitForSelector("[data-stop=E0760]");
     assert.equal(loads, 1);

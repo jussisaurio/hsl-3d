@@ -1,3 +1,5 @@
+import platformRows from "./platform-stops.json";
+import { platforms, serviceLabel } from "./platform-search.js";
 import "./finder.css";
 import { savedStops } from "./saved-stops.js";
 import { poleMap } from "./nearby-poles.js";
@@ -24,6 +26,7 @@ export function createFinder({
   cities,
   colors,
   limits,
+  project,
   goToPlace,
   state,
   followService,
@@ -32,9 +35,24 @@ export function createFinder({
     input = $("#finder input"),
     shuffle = $("#shuffle");
   let index, request, watch, timer, card, map;
+  let aliases, translations, languageRequest, pendingSearch;
+  function names() {
+    return (languageRequest ??= import("./swedish-names.js")
+      .then(({ default: sv }) => {
+        translations = sv;
+        aliases = new Map();
+        for (const fi in sv) if (fi !== sv[fi]) aliases.set(fi, fold(sv[fi]));
+      })
+      .catch(() => {
+        languageRequest = undefined;
+      }));
+  }
   function ensureIndex() {
     return (request ??= loadStops()
-      .then((rows) => (index = rows))
+      .then(
+        (rows) =>
+          (index = rows.concat(platforms(platformRows, project, limits))),
+      )
       .catch(() => {
         request = null;
       }));
@@ -83,21 +101,72 @@ export function createFinder({
     button.onclick = () => follow(v);
     return button;
   }
-  function stopButton(s) {
+  function stopButton(s, term) {
     const button = element("button"),
       code = element("b", s.code);
-    button.dataset.stop = s.code;
+    button.dataset.stop = s.ref ?? s.code;
     code.style.color = colors[s.mode];
-    const label = element("span", s.name);
+    const sv =
+      term &&
+      aliases?.get(s.name)?.includes(term) &&
+      !s.key.includes(term) &&
+      translations[s.name];
+    const label = element("span", sv || s.name);
+    if (sv) label.lang = "sv";
     label.append(
-      element(
-        "small",
-        s.mode === "tram" ? "Tram · " + s.lines : "Bus · " + s.lines,
-      ),
+      element("small", (sv ? s.name + " · " : "") + serviceLabel(s)),
     );
     button.append(code, label);
     button.onclick = () => watchStop(s);
     return button;
+  }
+  function stopResults(matches, term) {
+    const train = matches.find(
+      (s) =>
+        s.mode === "train" && (s.key === term || aliases?.get(s.name) === term),
+    );
+    const tracks =
+      train &&
+      matches.filter((s) => s.mode === "train" && s.name === train.name);
+    if (!tracks || tracks.length < 2)
+      return matches.map((s) => stopButton(s, term));
+    tracks.sort(
+      (a, b) => (parseInt(a.platform) || 99) - (parseInt(b.platform) || 99),
+    );
+    const board = element("div");
+    board.className = "platform-board";
+    const sv = translations?.[train.name];
+    const title = train.key === term || !sv ? train.name : sv;
+    const second = title === sv ? train.name : sv;
+    const head = element("strong", title);
+    if (second && second !== title)
+      head.append(element("span", " · " + second));
+    const missing = tracks.some((s) => !s.platform);
+    board.append(
+      head,
+      element(
+        "div",
+        missing
+          ? "Train tracks and stop codes"
+          : "Train tracks · Select to watch",
+      ),
+    );
+    for (const s of tracks) {
+      const button = element("button");
+      button.dataset.stop = s.ref;
+      if (!s.platform) button.className = "by-code";
+      button.title = serviceLabel(s) + " · " + s.code;
+      button.setAttribute("aria-label", button.title);
+      button.append(
+        element("b", s.platform || s.code),
+        element("span", s.lines),
+      );
+      button.onclick = () => watchStop(s);
+      board.append(button);
+    }
+    return matches.flatMap((s) =>
+      s === train ? [board] : tracks.includes(s) ? [] : [stopButton(s, term)],
+    );
   }
   const saved = savedStops();
   let refreshSaved, updateStar;
@@ -124,7 +193,7 @@ export function createFinder({
       const rows = [];
       group.replaceChildren(heading);
       for (const code of codes.slice(offset, offset + 4)) {
-        const stop = index.find((s) => s.code === code);
+        const stop = index.find((s) => (s.ref ?? s.code) === code);
         if (!stop) {
           const remove = element("button", code + " unavailable · Remove");
           remove.onclick = () => {
@@ -201,31 +270,39 @@ export function createFinder({
     }
     const exactLines = document.createDocumentFragment();
     const stops = element("div");
+    pendingSearch = undefined;
     if (term !== "nearby" && wantsStops(term)) {
       list.append(stops);
-      if (index) stops.append(...findStops(index, term, x, z).map(stopButton));
+      const byName = !/^\p{L}{0,2}\d/iu.test(term);
+      const render = () => {
+        if (!stops.isConnected) return;
+        if (!index) {
+          const retry = element("button", "Stops unavailable · Retry");
+          retry.onclick = () => results(autoOpen);
+          stops.replaceChildren(retry);
+          return;
+        }
+        const matches = findStops(index, term, x, z, byName ? aliases : null);
+        if (
+          autoOpen &&
+          !$("#finder").hidden &&
+          input.value === autoOpen &&
+          matches[0] &&
+          fold(matches[0].ref ?? matches[0].code) === term
+        )
+          watchStop(matches[0]);
+        stops.replaceChildren(...stopResults(matches, term));
+      };
+      if (index && (!byName || aliases)) render();
       else {
         stops.textContent = "Finding stops…";
-        ensureIndex().then(() => {
-          if (!stops.isConnected) return;
-          if (!index) {
-            const retry = element("button", "Stops unavailable · Retry");
-            retry.onclick = () => results(autoOpen);
-            stops.replaceChildren(retry);
-            return;
-          }
-          const matches = findStops(index, term, x, z);
-          if (
-            autoOpen &&
-            !$("#finder").hidden &&
-            input.value === autoOpen &&
-            matches[0]?.pole === term
-          ) {
-            watchStop(matches[0]);
-          }
-          stops.replaceChildren(...matches.map(stopButton));
-          if (!list.querySelector("button")) list.textContent = "No matches";
-        });
+        pendingSearch = Promise.all([ensureIndex(), byName && names()]).then(
+          () => {
+            render();
+            if (stops.isConnected && !list.querySelector("button"))
+              list.textContent = "No matches";
+          },
+        );
       }
     }
     for (const [name, a, b, d = 1200, angle, elevation, aim = 0] of [
@@ -286,7 +363,7 @@ export function createFinder({
       )
         list.querySelector("button")?.click();
     };
-    if (!index && request && wantsStops(fold(value))) request.then(chooseFirst);
+    if (pendingSearch) pendingSearch.then(chooseFirst);
     else chooseFirst();
   };
   function clear() {
@@ -302,15 +379,17 @@ export function createFinder({
   function watchStop(s) {
     hide();
     const { x, z, code, name, mode, lines } = s;
+    const station = s.platform !== undefined;
+    const ref = s.ref ?? code;
     const edge =
       Math.min(x - limits[0], limits[1] - x, z - limits[2], limits[3] - z) <
       100;
     goToPlace(
       x,
       z,
-      edge ? 550 : 42,
-      -s.angle - Math.PI / 2,
-      edge ? 1.18 : 0.49,
+      edge ? 550 : station ? 235 : 42,
+      station ? 0 : -s.angle - Math.PI / 2,
+      edge ? 1.18 : station ? 0.95 : 0.49,
       2,
     );
     watch = s;
@@ -327,24 +406,33 @@ export function createFinder({
     title.title = "Recenter on " + code;
     title.className = "pole";
     title.append(
-      element("b", (mode === "tram" ? "TRAM" : "BUS") + " · " + code),
+      element("b", mode.toUpperCase() + " · " + code),
       heading,
-      element("span", lines),
+      element(
+        "span",
+        (s.platform ? "Track " + s.platform + " · " : "") + lines,
+      ),
     );
+    const sv = translations?.[name];
+    if (sv && sv !== name) {
+      const other = element("small", sv);
+      other.lang = "sv";
+      heading.after(other);
+    }
     title.onclick = () => watchStop(s);
     card.style.setProperty("--stop-color", colors[mode]);
     const note = element("div"),
       rows = element("div");
     rows.className = "sightings";
     const link = element("a", "Stop link ↗");
-    link.href = "?stop=" + encodeURIComponent(code);
+    link.href = "?stop=" + encodeURIComponent(ref);
     link.title = "Open a shareable view of " + name + " " + code;
     link.target = "_blank";
     link.rel = "noopener";
     const star = element("button");
     star.className = "save-stop";
     updateStar = () => {
-      const selected = saved.read().includes(code);
+      const selected = saved.read().includes(ref);
       star.setAttribute("aria-pressed", String(selected));
       star.title = selected
         ? "Remove " + code + " from saved stops"
@@ -353,7 +441,7 @@ export function createFinder({
       star.textContent = selected ? "★" : "☆";
     };
     star.onclick = () => {
-      saved.set(code, star.getAttribute("aria-pressed") !== "true");
+      saved.set(ref, star.getAttribute("aria-pressed") !== "true");
       input.value = "";
       updateStar();
     };
@@ -366,11 +454,14 @@ export function createFinder({
     if (others.length) {
       const poles = element("div");
       poles.className = "other-poles";
-      poles.append(element("span", "Other poles"));
+      poles.append(element("span", station ? "Other stops" : "Other poles"));
       const strip = element("div");
       for (const pole of others) {
-        const button = element("button", pole.code);
-        button.title = pole.mode + " · " + pole.lines;
+        const button = element(
+          "button",
+          pole.platform ? "Track " + pole.platform : pole.code,
+        );
+        button.title = serviceLabel(pole);
         button.setAttribute("aria-label", pole.code + " · " + button.title);
         button.style.color = colors[pole.mode];
         button.onclick = () => watchStop(pole);
