@@ -1348,6 +1348,19 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   lastTiles = -Infinity;
 }
 let feedSecond, feedTime, lastReport, reportId, reportOnline;
+$(".speed-history").onclick = async () => {
+  const id = selected, source = online;
+  try {
+    const { recorder } = await import("./recorder.js");
+    if (selected !== id || online !== source || heldPose) return;
+    const stream = history(id, source);
+    if (!stream || document.querySelector("#recorder")) return;
+    recorder(stream, feedSecond, source, route(stream.pose), colors[stream.mode]);
+  } catch (error) {
+    console.error(error);
+    popup("Trip recorder unavailable");
+  }
+};
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
@@ -1865,6 +1878,7 @@ function frame(now) {
     }
     if (heldPose && !wasWaiting) {
       $("#telemetry").hidden = false;
+      $(".speed-history").disabled = true;
       $("#speed-path").setAttribute("d", "");
       $(".timing strong").textContent = "Last known position";
       $(".timing small").textContent = "Waiting for a report";
@@ -1877,6 +1891,7 @@ function frame(now) {
       const chart = speedTrace(stream.points, stream.cursor, feedSecond);
       const age = feedSecond - v.time;
       $("#telemetry").hidden = !chart.path && !Number.isFinite(v.delay);
+      $(".speed-history").disabled = !chart.path;
       $(".speed-history").style.color = colors[v.mode];
       $("#speed-path").setAttribute("d", chart.path);
       $("#speed-path").setAttribute("transform", "translate(2 23) scale(1 " + (-20/chart.scale) + ")");

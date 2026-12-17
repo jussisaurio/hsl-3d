@@ -721,7 +721,8 @@ body.seated .tracking button { height: 33px; }
   border-block: 1px dashed #ffffff2a;
   font-variant-numeric: tabular-nums;
 }
-.speed-history svg { width: 124px; display: block; }
+.speed-history { flex-direction:column; gap:0; padding:0; height:44px; align-items:start; border-radius:6px; }
+.speed-history svg { height:26px; width: 124px; display: block; }
 .timing { text-align: right; }
 .timing strong { line-height: 23px; }
 @media (pointer:coarse) { #shuffle kbd { display:none; } }
