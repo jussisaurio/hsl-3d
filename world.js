@@ -195,27 +195,41 @@ void main(){
    }
  }
  if(daylight){
- vec3 view=normalize(eyeVector);
- float fresnel=pow(1.-clamp(dot(view,n),0.,1.),4.);
- vec3 ray=reflect(-view,n);
- float edge=textureLod(horizon,(pos.xz+ray.xz*32.)/1216.,0.).r*255.;
- float sky=smoothstep(-3.,8.,pos.y+32.*ray.y-edge);
- vec3 reflection=mix(vec3(.13,.176,.21),horizonColor(ray)*.73,sky);
- if(closeWall>0.&&a.a>.01){
-   // The reflected plane is parallel to this wall. Its UV gradients
-   // scale by the ratio of plane distances, constant across the face.
-   float scale=28./max(.4,dot(eyeVector,n));
-   vec2 mirror=(wall-scale*vec2(dot(tangent,eyeVector.xz),eyeVector.y))/vec2(23.,20.);
-   vec2 filterScale=.328*(1.+scale)/vec2(23.,20.);
-   float skyline=textureLod(horizon,(pos.xz+28.*ray.xz/max(.22,dot(view,n)))/1216.,0.).r*255.;
-   vec3 opposite=textureGrad(facades,fract(mirror)*.328+vec2(.336,.669),wx*filterScale,wy*filterScale).rgb;
-   float above=smoothstep(-1.,2.,mirror.y*20.-skyline);
-   vec3 environment=mix(opposite*vec3(.70,.78,.85),horizonColor(ray)*.73,above);
-   reflection=mix(reflection,environment,closeWall);
-   a.rgb*=1.-.26*closeWall*a.a;
+ vec3 light=vec3(.62,.71,.83)+sunlight*vec3(.55,.45,.32);
+ if(a.a==0.){
+   col=a.rgb*light*ao;
+ }else{
+   vec3 view=normalize(eyeVector);
+   float cosine=dot(view,n);
+   float fresnel=pow(1.-clamp(cosine,0.,1.),4.);
+   vec3 ray=reflect(-view,n);
+   vec3 skyColor=horizonColor(ray)*.73;
+   vec3 reflection=skyColor;
+   // Only the transition band needs both reflection models.
+   if(closeWall<1.||a.a<=.01){
+     float edge=textureLod(horizon,(pos.xz+ray.xz*32.)/1216.,0.).r*255.;
+     float sky=smoothstep(-3.,8.,pos.y+32.*ray.y-edge);
+     reflection=mix(vec3(.13,.176,.21),skyColor,sky);
+   }
+   if(closeWall>0.&&a.a>.01){
+     // The reflected plane is parallel to this wall. Its UV gradients
+     // scale by the ratio of plane distances, constant across the face.
+     float scale=28./max(.4,dot(eyeVector,n));
+     vec2 mirror=wall-scale*vec2(dot(tangent,eyeVector.xz),eyeVector.y);
+     vec2 filterScale=.328*(1.+scale)/vec2(23.,20.);
+     float skyline=textureLod(horizon,(pos.xz+28.*ray.xz/max(.22,cosine))/1216.,0.).r*255.;
+     float above=smoothstep(-1.,2.,mirror.y-skyline);
+     vec3 environment=skyColor;
+     if(above<1.){
+       vec2 uv=fract(mirror/vec2(23.,20.))*.328+vec2(.336,.669);
+       vec3 opposite=textureGrad(facades,uv,wx*filterScale,wy*filterScale).rgb;
+       environment=mix(opposite*vec3(.70,.78,.85),skyColor,above);
+     }
+     reflection=mix(reflection,environment,closeWall);
+     a.rgb*=1.-.26*closeWall*a.a;
+   }
+   col=mix(a.rgb*light,a.rgb*(.64+.24*seed)+reflection*(.31+.35*fresnel),a.a)*ao;
  }
- col=a.rgb*(vec3(.62,.71,.83)+sunlight*vec3(.55,.45,.32));
- col=mix(col,a.rgb*(.64+.24*seed)+reflection*(.31+.35*fresnel),a.a)*ao;
  }else{
  float sky=.52+.26*dot(n,vec3(.65,0.,-.7))+.13*fract(variant*3.);
  col=a.rgb*vec3(.68,.81,1.1)*sky*ao;
@@ -852,6 +866,9 @@ function prepareBuildings(entry, data, map) {
   material.uniforms.horizon.value = map;
   const mesh = new T.Mesh(geo, material);
   mesh.position.copy(ground.position);
+  // Put surveyed walls and opaque vehicle interiors in the depth buffer
+  // before shading the fallback blocks behind them. Still precede terrain.
+  mesh.renderOrder = 0.25;
   group.add(mesh);
   clipSurvey(mesh, data.buildingBoxes, undefined, true);
   entry.buildings = mesh;
