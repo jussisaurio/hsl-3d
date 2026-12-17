@@ -99,6 +99,21 @@ export function hasReports() {
   return recorded.size>0 || live.size>2;
 }
 export async function connect(crossing = false, rideId = null) {
+  // Do not race through a recorded departure while the tab is suspended.
+  let hiddenAt = document.hidden ? performance.now() : null;
+  function pauseReplay() {
+    hiddenAt ??= performance.now();
+  }
+  function resumeReplay() {
+    if (document.hidden || hiddenAt === null) return;
+    if (origin != null) origin += performance.now() - Math.max(origin, hiddenAt);
+    hiddenAt = null;
+  }
+  document.addEventListener("visibilitychange", () =>
+    document.hidden ? pauseReplay() : resumeReplay());
+  // A lifecycle freeze can also arrive without a visibility transition.
+  document.addEventListener("freeze", pauseReplay);
+  document.addEventListener("resume", resumeReplay);
   if (!crossing && !rideId) subscribe();
   const primeReplay = primeHours();
   if (!crossing && files?.["/replay-start.pack"]) {
@@ -160,8 +175,11 @@ export async function connect(crossing = false, rideId = null) {
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
 const vehicles = [], nearby = idleFleet();
-export function read(now, x, z, localDistance=0, moving=false, idlePlanes) {
-  const online = now - last < 12000 && live.size > 2;
+export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideSource) {
+  // A followed vehicle belongs to one timeline. In particular a recording
+  // can contain the very same fleet number on a completely different trip.
+  const connected = now - last < 12000 && live.size > 2;
+  const online = rideSource ?? connected;
   const time = online
     ? Date.now() / 1000 - 3
     : start + 4 + (((now - origin) / 1000) % (end - start - 5));
@@ -191,7 +209,7 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes) {
   }
   if (local) nearby.poses.length = active;
   else vehicles.length = active;
-  return { online, time, vehicles, local: localDistance ? nearby.poses : vehicles };
+  return { online, connected, time, vehicles, local: localDistance ? nearby.poses : vehicles };
 }
 
 // Requested by open vehicle and stop cards at feed-second cadence.

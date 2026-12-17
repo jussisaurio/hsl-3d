@@ -739,11 +739,18 @@ function trackCamera(side, cab = false, seated = false, operator = false) {
   yaw =
     (-v.angle * Math.PI) / 180 + (v.mode === "ferry" ? ferryOffset() : 0.095);
 }
-let finder, pendingFinder;
+let finder, pendingFinder, rideStream, waitingSince, heldPose;
+document.addEventListener("visibilitychange", () => {
+  // Give the worker a full reconnect window after each suspension.
+  if (!document.hidden && waitingSince != null) waitingSince = performance.now();
+});
 function choose(id) {
   finder?.clear();
   if (id) subject = null;
+  if (heldPose) stamp = 0;
   selected = id;
+  rideStream = id && online ? history(id, true) : null;
+  waitingSince = heldPose = null;
   setChase(false);
   follow = false;
   $("#info").hidden = !id;
@@ -1711,7 +1718,8 @@ function frame(now) {
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
-  const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes);
+  const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
+    follow && selected ? online : undefined);
   const inRange=feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
@@ -1730,15 +1738,41 @@ function frame(now) {
     );
     dist = targetDist;
   }
+  let v = vehicles.find((a) => a.id === selected);
+  const wasWaiting = !!heldPose;
+  if (follow && selected && online && rideStream &&
+      (!feed.connected || !v || feedTime - v.time > 12)) {
+    // The background worker sleeps after 20 seconds. Reports arrive in
+    // arbitrary order when it reconnects, and pruning can remove the old
+    // stream. Hold just this vehicle at its last sampled location.
+    waitingSince ??= now;
+    if (now - waitingSince < 60000) {
+      heldPose ??= { ...rideStream.pose, speed: null, delay: null };
+      if (v) vehicles[vehicles.indexOf(v)] = heldPose;
+      else vehicles.push(heldPose);
+      v = heldPose;
+    } else {
+      choose(null);
+      v = null;
+      popup("No new reports from this vehicle. Ride ended.");
+    }
+  } else {
+    if (v && follow && online) rideStream = history(v.id, true);
+    waitingSince = heldPose = null;
+  }
+  if (wasWaiting !== !!heldPose) {
+    stamp = 0;
+    lastReport = vehicleTick = -1;
+  }
   if (now - stamp > 500 || !stamp) {
     stamp = now;
 
     if (feed.time) {
       const clockText = timeText(feed.time * 1000);
       if ($("time").textContent !== clockText) $("time").textContent = clockText;
-      const status = online ? "Live" : "Replay";
+      const status = heldPose ? "Reconnecting" : online ? "Live" : "Replay";
       if ($("#status").textContent !== status) $("#status").textContent = status;
-      $("#status").classList.toggle("live", online);
+      $("#status").classList.toggle("live", online && !heldPose);
       for (const mode of modes) modeCounts[mode] = 0;
       for (const vehicle of vehicles) modeCounts[vehicle.mode]++;
       for (const b of $("nav").children) {
@@ -1747,7 +1781,6 @@ function frame(now) {
       }
     }
   }
-  let v = vehicles.find((a) => a.id === selected);
   if (selected && !v) choose(null);
   const activePath = route(v);
   // Read the HUD and physical instrument screens from the same feed sample.
@@ -1814,7 +1847,13 @@ function frame(now) {
             ? " · Estimated route"
             : "");
     }
-    if (lastReport !== feedSecond || reportId !== v.id || reportOnline !== online) {
+    if (heldPose && !wasWaiting) {
+      $("#telemetry").hidden = false;
+      $("#speed-path").setAttribute("d", "");
+      $(".timing strong").textContent = "Last known position";
+      $(".timing small").textContent = "Waiting for a report";
+    }
+    if (!heldPose && (lastReport !== feedSecond || reportId !== v.id || reportOnline !== online)) {
       lastReport = feedSecond;
       reportId = v.id;
       reportOnline = online;
@@ -1985,7 +2024,7 @@ function frame(now) {
   if (rideFrame !== 1 && now - lastTiles > tileInterval) {
     const fastFly = beginPrediction(
       now, x, z, dist, follow ? v : null, activePath, flyingFree ? camera : null,
-      follow && cab && v ? history(v.id, online) : null, feedTime,
+      follow && cab && v && !heldPose ? history(v.id, online) : null, feedTime,
     );
     detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer, fastFly);
     finishPrediction(now);

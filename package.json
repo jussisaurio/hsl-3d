@@ -11,6 +11,7 @@
     "test:fallback": "node tests/finishes.test.js && node tests/buildings.test.js && node tests/building-mesh.test.js && node tests/tile-package.test.js && node tools/fallback-check.js",
     "test:touch-controls": "node tools/touch-controls-check.js",
     "test:ride-camera": "node tools/ride-camera-check.js",
+    "test:ride-resume": "npm run build && node tools/ride-resume-check.js",
     "test:boarding": "node tests/boarding.test.js && node tests/alight.test.js && node tools/boarding-check.js",
     "profile:transfer": "node tools/mobile-profile.js --http2 --worker-cache --pages-cache --audit-transfer",
     "profile:ride-stalls": "node tools/ride-stalls.js",
