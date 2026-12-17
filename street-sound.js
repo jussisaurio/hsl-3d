@@ -1,0 +1,350 @@
+import { heightAt } from "./terrain.js";
+
+// Loaded only after the listener opts in. No text leaves the device.
+export function announcements(host) {
+  let speech,
+    current,
+    rideId,
+    previous,
+    since,
+    last = -Infinity,
+    spoken;
+  function cancel() {
+    if (current) speech.cancel();
+    current = null;
+  }
+  return (time, ride, name) => {
+    if (!ride || ride.id !== rideId) {
+      cancel();
+      rideId = ride?.id;
+      spoken = previous = undefined;
+      last = -Infinity;
+    }
+    if (!ride || !name) {
+      previous = undefined;
+      return;
+    }
+    if (previous !== name) {
+      previous = name;
+      since = time;
+      return;
+    }
+    if (spoken === name || time - since < 1.4 || time - last < 9 || current)
+      return;
+    last = time;
+    try {
+      speech = host.speechSynthesis;
+      const voice = speech
+        ?.getVoices()
+        .find((v) => v.localService && /^fi([-_]|$)/i.test(v.lang));
+      if (!voice || speech.speaking || speech.pending) return;
+      const line = new host.SpeechSynthesisUtterance(
+        (ride.mode === "train" ? "Seuraavana, " : "Seuraava pysäkki, ") +
+          name +
+          ".",
+      );
+      line.voice = voice;
+      line.lang = voice.lang;
+      line.volume = 0.53;
+      line.rate = 0.96;
+      line.onend = line.onerror = () => {
+        if (current === line) current = null;
+      };
+      current = line;
+      speech.speak(line);
+      spoken = name;
+    } catch {
+      current = null;
+    }
+  };
+}
+
+export function streetSound(ctx, out) {
+  const say = announcements(window);
+  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  // Four independent engines keep opposing vehicles moving across the stereo field.
+  const wave = ctx.createPeriodicWave(
+    new Float32Array(7),
+    new Float32Array([0, 0.42, 1, 0.33, 0.23, 0.12, 0.08]),
+  );
+  const engines = Array.from({ length: 4 }, () => {
+    const source = ctx.createOscillator(),
+      gain = ctx.createGain(),
+      pan = ctx.createStereoPanner();
+    source.setPeriodicWave(wave);
+    gain.gain.value = 0;
+    source.connect(gain).connect(pan).connect(out);
+    source.start();
+    return { source, gain, pan };
+  });
+  let nextHorn = 0,
+    nextChat = 0,
+    replyTo,
+    nextStep = 0,
+    nextBrake = 0,
+    nextBell = 0;
+  let moving = new Map();
+  function accent(t, hz, volume, duration, balance, q) {
+    const gain = ctx.createGain(),
+      pan = ctx.createStereoPanner();
+    const source = q ? ctx.createBufferSource() : ctx.createOscillator();
+    if (q) {
+      source.buffer = noise;
+      const band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = hz;
+      band.Q.value = q;
+      source.connect(band).connect(gain);
+    } else {
+      source.frequency.value = hz;
+      source.connect(gain);
+    }
+    pan.pan.value = balance;
+    gain.connect(pan).connect(out);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.00001, t + duration);
+    source.start(t);
+    source.stop(t + duration);
+  }
+  // Pair two reeds with slightly different pitch and attack.
+  function honk(t, pan, level) {
+    const pitch = 360 + Math.random() * 65;
+    for (const ratio of [1, 1.22]) {
+      const source = ctx.createOscillator(),
+        gain = ctx.createGain(),
+        side = ctx.createStereoPanner();
+      source.setPeriodicWave(wave);
+      side.pan.value = pan;
+      source.connect(gain).connect(side).connect(out);
+      for (const dt of [0, 0.205]) {
+        const at = t + dt;
+        source.frequency.setValueAtTime(pitch * ratio * 0.95, at);
+        source.frequency.linearRampToValueAtTime(pitch * ratio, at + 0.017);
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(0.052 * level, at + 0.009);
+        gain.gain.setValueAtTime(0.046 * level, at + 0.085 + dt * 0.19);
+        gain.gain.linearRampToValueAtTime(0, at + 0.123 + dt * 0.19);
+      }
+      source.start(t);
+      source.stop(t + 0.4);
+    }
+  }
+
+  // A voiced buzz through two changing vocal tract resonances. Alternate
+  // a rising question with a shorter falling reply from the other person.
+  const vowels = [
+    [720, 1190],
+    [480, 1870],
+    [330, 2260],
+    [490, 870],
+    [340, 1010],
+    [610, 1590],
+  ];
+  function phrase(t, pan, level, reply) {
+    const voice = ctx.createOscillator(),
+      gain = ctx.createGain(),
+      side = ctx.createStereoPanner();
+    voice.type = "sawtooth";
+    side.pan.value = pan;
+    gain.connect(side).connect(out);
+    const filters = [0, 1].map(() => {
+      const band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.Q.value = 5;
+      voice.connect(band).connect(gain);
+      return band;
+    });
+    const base = (reply ? 120 : 181) + Math.random() * 30;
+    const count = (reply ? 3 : 5) + Math.floor(Math.random() * 3);
+    voice.start(t);
+    for (let i = 0; i < count; i++) {
+      const v = vowels[Math.floor(Math.random() * vowels.length)];
+      const end = i === count - 1;
+      const length = (end ? 0.23 : 0.105) + Math.random() * 0.09;
+      const pitch = base * (1 + Math.random() * 0.15 - i * 0.026);
+      voice.frequency.setValueAtTime(pitch, t);
+      voice.frequency.linearRampToValueAtTime(
+        pitch * (end ? (reply ? 0.78 : 1.39) : 1.08),
+        t + length,
+      );
+      for (let j = 0; j < 2; j++) {
+        filters[j].frequency.setValueAtTime(v[j] * 0.85, t);
+        filters[j].frequency.linearRampToValueAtTime(v[j], t + 0.05);
+      }
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(
+        level * (0.28 + Math.random() * 0.16),
+        t + 0.029,
+      );
+      gain.gain.linearRampToValueAtTime(level * 0.22, t + length * 0.72);
+      gain.gain.linearRampToValueAtTime(0, t + length);
+      if (Math.random() < 0.38) accent(t, 3200, 0.081 * level, 0.075, pan, 1.4);
+      t += length + 0.012;
+    }
+    voice.stop(t);
+    return t;
+  }
+  function quiet() {
+    replyTo = undefined;
+    say(ctx.currentTime);
+    moving.clear();
+    for (const e of engines) {
+      e.id = undefined;
+      e.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
+    }
+  }
+  function update(camera, vehicles, cars, people, ride, stop) {
+    const t = ctx.currentTime;
+    say(t, ride, stop);
+    const { x, y, z } = camera.position;
+    const h = Math.max(0, y - heightAt(x, z));
+    const right = camera.matrixWorld.elements;
+    const balance = (dx, dz) =>
+      (dx * right[0] + dz * right[2]) / Math.sqrt(9 + dx * dx + dz * dz);
+    const near = [],
+      now = new Map();
+    function visit(v) {
+      const dx = v.x - x,
+        dz = v.z - z,
+        d2 = dx * dx + dz * dz + h * h;
+      if (!(d2 < 2500) || v.mode === "metro" || v.mode === "ferry") return;
+      const id = v.id ?? v,
+        speed = v.speed || 0,
+        pan = balance(dx, dz);
+      const old = moving.get(id);
+      const level = (v.alpha ?? 1) / (1 + d2 / 270);
+      if (
+        !v.mode &&
+        v.braking &&
+        old &&
+        speed <= 0.5 &&
+        t >= nextHorn &&
+        d2 < 1225 &&
+        level > 0.15
+      ) {
+        honk(t, pan, level);
+        nextHorn = t + 22 + Math.random() * 28;
+      }
+      now.set(id, speed > 2 || (!!old && speed > 0.5));
+      if (
+        v.mode === "bus" &&
+        old &&
+        speed <= 0.5 &&
+        t >= nextBrake &&
+        d2 < 900
+      ) {
+        accent(t, 1800, 0.38 * level, 0.72, pan, 0.7);
+        accent(t + 0.09, 530, 0.23 * level, 0.49, pan, 2);
+        nextBrake = t + 3;
+      }
+      if (
+        v.mode === "tram" &&
+        old === false &&
+        speed > 2 &&
+        t >= nextBell &&
+        d2 < 1200
+      ) {
+        for (const delay of [0, 0.16])
+          for (const [hz, amp] of [
+            [978, 0.046],
+            [1483, 0.02],
+            [2630, 0.011],
+          ])
+            accent(t + delay, hz, amp * level, 0.88, pan);
+        nextBell = t + 16;
+      }
+      if (!v.mode || v.mode === "bus")
+        near.push({ id, v, d2, dx, dz, pan, level, speed });
+    }
+    if (h < 50) {
+      vehicles.forEach(visit);
+      cars?.forEach(visit);
+    }
+    moving = now;
+    near.sort((a, b) => a.d2 - b.d2);
+    near.length = Math.min(near.length, engines.length);
+    for (const e of engines) {
+      if (!near.some((n) => n.id === e.id)) {
+        e.id = undefined;
+        e.gain.gain.setTargetAtTime(0, t, 0.055);
+      }
+    }
+    for (const n of near) {
+      const e =
+        engines.find((e) => e.id === n.id) ??
+        engines.find((e) => e.id === undefined);
+      if (!e) continue;
+      e.id = n.id;
+      const { v, speed, dx, dz, d2 } = n;
+      const radial =
+        (((v.dx || 0) * dx + (v.dz || 0) * dz) * speed) / Math.sqrt(9 + d2);
+      const hz =
+        (v.mode ? 35 : 48 + 12 * (v.paint || 0)) + Math.min(19, speed) * 2.9;
+      e.source.frequency.setTargetAtTime((hz * 343) / (343 + radial), t, 0.08);
+      e.pan.pan.setTargetAtTime(n.pan, t, 0.045);
+      e.gain.gain.setTargetAtTime(
+        n.level * (0.025 + 0.002 * Math.min(16, speed)),
+        t,
+        0.07,
+      );
+    }
+    if (!ride && people && h < 14 && t >= nextChat) {
+      let a,
+        b,
+        d = 324;
+      for (const p of people) {
+        if (p.riding) continue;
+        const r = (p.px - x) ** 2 + (p.pz - z) ** 2 + h * h;
+        if (r < d) {
+          a = p;
+          d = r;
+        }
+      }
+      if (a)
+        b = people.find(
+          (p) =>
+            p !== a &&
+            !p.riding &&
+            (p.px - a.px) ** 2 + (p.pz - a.pz) ** 2 < 16,
+        );
+      if (b) {
+        const reply = replyTo === a || replyTo === b;
+        const speaker = replyTo === a ? b : a;
+        const end = phrase(
+          t,
+          balance(speaker.px - x, speaker.pz - z),
+          1 / (1 + d / 68),
+          reply,
+        );
+        nextChat = end + (reply ? 4 + Math.random() * 6 : 0.28);
+        replyTo = reply ? undefined : speaker;
+      } else {
+        replyTo = undefined;
+        nextChat = t + 0.4;
+      }
+    }
+    if (!ride && t >= nextStep && h < 7 && people) {
+      let closest = 58,
+        walker;
+      for (const p of people) {
+        if (p.riding || !(p.walk > 0.55)) continue;
+        const d = (p.px - x) ** 2 + (p.pz - z) ** 2 + h * h;
+        if (d < closest) {
+          closest = d;
+          walker = p;
+        }
+      }
+      if (walker) {
+        const pan = balance(walker.px - x, walker.pz - z),
+          level = 1 / (1 + closest / 11);
+        accent(t, 275, 0.54 * level, 0.14, pan, 1.3);
+        accent(t + 0.035, 1830, 0.12 * level, 0.105, pan, 0.9);
+        nextStep = t + 0.61 / (walker.speed || 1.3);
+      }
+    }
+  }
+  return { update, quiet };
+}

@@ -18,6 +18,7 @@ export function soundField(
   cars,
   activity,
   ground = heightAt,
+  pedestrians,
 ) {
   const { x, y, z } = camera.position;
   const right = camera.matrixWorld.elements;
@@ -40,19 +41,20 @@ export function soundField(
   const square = 1 / (1 + ((x - 840) ** 2 + (z - 753) ** 2) / 16000);
   const downtown = 1 / (1 + (x * x + z * z) / 3200000);
   const mix = {
-    wind: [0.038 + 0.38 * (1 - near) + sea * 0.056, 0],
+    wind: [0.004 + 0.09 * (1 - near) + sea * 0.012, 0],
     surf: [sea * near * 0.47, shore - 0.23],
     swell: [sea * near * 0.32, shore + 0.23],
     city: [
       near *
         (1 - sea) *
-        (0.075 + 0.24 * downtown + 0.26 * station) *
+        (0.009 + 0.045 * downtown + 0.061 * station) *
         (0.43 + 0.57 * activity),
       pan(141 - x, 425 - z) * station * 0.64,
     ],
     crowd: [
       near * activity * 0.46 * (station + 0.77 * square),
       0.77 * (station > square ? pan(175 - x, 386 - z) : pan(840 - x, 753 - z)),
+      1,
     ],
     wheels: [0, 0, 1],
     motor: [0, 0, 1],
@@ -86,16 +88,23 @@ export function soundField(
     } else {
       add(
         "motor",
-        level * (0.125 + 0.18 * speed),
+        level * (0.065 + 0.11 * speed),
         direction,
         0.74 + 0.78 * speed,
       );
-      add("wheels", level * 0.56 * speed, direction, 0.72 + 0.5 * speed);
+      add("wheels", level * 0.21 * speed, direction, 0.72 + 0.5 * speed);
     }
   }
   if (height < 160) {
     vehicles.forEach(vehicle);
     cars?.forEach(vehicle);
+    pedestrians?.forEach((p) => {
+      if (p.riding) return;
+      const dx = p.px - x,
+        dz = p.pz - z;
+      const d2 = dx * dx + dz * dz + height * height;
+      if (d2 < 2500) add("crowd", 0.115 / (1 + d2 / 105), pan(dx, dz), 1);
+    });
   }
   for (const entry of Object.values(mix)) {
     entry[0] = Math.min(0.61, entry[0]);
@@ -116,11 +125,13 @@ export function installAmbience() {
     filter,
     worker,
     suspendTimer,
+    streets,
     active = false;
   let last = -Infinity;
   const layers = {};
   function fail(error) {
     console.warn("Environmental sound unavailable", error);
+    streets?.quiet();
     worker?.terminate();
     ctx?.close().catch(() => {});
     active = false;
@@ -138,6 +149,11 @@ export function installAmbience() {
     worker = new Worker(new URL("./ambience-synth.js", import.meta.url), {
       type: "module",
     });
+    import("./street-sound.js")
+      .then(({ streetSound }) => {
+        if (ctx.state !== "closed") streets = streetSound(ctx, filter);
+      })
+      .catch((error) => console.warn("Street effects unavailable", error));
     worker.onerror = fail;
     worker.onmessage = ({ data: { name, pcm, sampleRate } }) => {
       const buffer = ctx.createBuffer(1, pcm.length, sampleRate);
@@ -159,6 +175,7 @@ export function installAmbience() {
   function sync() {
     if (!ctx || ctx.state === "closed") return;
     clearTimeout(suspendTimer);
+    if (!active || document.hidden) streets?.quiet();
     if (document.hidden) {
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.value = 0;
@@ -190,8 +207,12 @@ export function installAmbience() {
   button.addEventListener("stop-chime", () => {
     if (!active || document.hidden || ctx?.state !== "running") return;
     const start = ctx.currentTime;
-    for (const [hz, delay] of [[784, 0], [587, 0.18]]) {
-      const tone = ctx.createOscillator(), envelope = ctx.createGain();
+    for (const [hz, delay] of [
+      [784, 0],
+      [587, 0.18],
+    ]) {
+      const tone = ctx.createOscillator(),
+        envelope = ctx.createGain();
       const t = start + delay;
       tone.frequency.value = hz;
       envelope.gain.setValueAtTime(0, t);
@@ -203,10 +224,29 @@ export function installAmbience() {
     }
   });
   document.addEventListener("visibilitychange", sync);
-  return function update(now, camera, vehicles, seated, regional, cars) {
+  return function update(
+    now,
+    camera,
+    vehicles,
+    seated,
+    regional,
+    cars,
+    pedestrians,
+    ride,
+    stop,
+  ) {
     if (!active || now - last < 100 || document.hidden) return;
     last = now;
-    const field = soundField(camera, vehicles, cars, crowdLevel());
+    const field = soundField(
+      camera,
+      vehicles,
+      cars,
+      crowdLevel(),
+      heightAt,
+      pedestrians,
+    );
+    if (regional) streets?.quiet();
+    else streets?.update(camera, vehicles, cars, pedestrians, ride, stop);
     const t = ctx.currentTime;
     filter.frequency.setTargetAtTime(seated ? 970 : 10300, t, 0.16);
     for (const name in layers) {

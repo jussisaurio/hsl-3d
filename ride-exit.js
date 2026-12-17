@@ -36,5 +36,6 @@ export function installExit(state, dimensions, route, clear, island, walk) {
     return true;
   }
   button.onclick = exit;
+  Object.defineProperty(camera, "nextStop", { get: () => stops.nextStop });
   return Object.assign(camera, { refresh, exit });
 }

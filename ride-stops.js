@@ -43,6 +43,7 @@ export function installRideStops(container, refresh, state) {
     if (changed) reset();
     vehicle = v?.id;
     const pos = progress(v, time, path, point, true);
+    update.nextStop = pos?.stops[pos.next]?.[2];
     remind(pos, point, changed);
     if (!pos || pos.next === pos.stops.length) {
       if (!panel.hidden) reset();

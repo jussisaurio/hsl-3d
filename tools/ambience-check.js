@@ -9,6 +9,19 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => {
+    window.lines = [];
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ lang: "fi-FI", localService: true }],
+        speak: (line) => window.lines.push(line.text),
+        cancel: () => window.lines.push(null),
+      },
+    });
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) {
+        this.text = text;
+      }
+    };
     const Native = AudioContext;
     window.AudioContext = class extends Native {
       constructor(opts) {
@@ -30,7 +43,7 @@ try {
   });
   await page.goto(
     (dev ? "http://localhost:5173/" : server.resolvedUrls.local[0]) +
-      "?ride=train&view=seat&light=day",
+      "?ride=bus&view=passenger&light=day",
   );
   await page.waitForSelector("body.seated");
   const button = page.locator("#ambience");
@@ -49,7 +62,17 @@ try {
     { timeout: 10000 },
   );
   assert.equal(await button.getAttribute("aria-pressed"), "true");
+  await page.waitForFunction(() => window.lines.length > 0, null, {
+    timeout: 10000,
+  });
+  assert.deepEqual(await page.evaluate(() => window.lines), [
+    "Seuraava pysäkki, Kaisaniemenpuisto.",
+  ]);
   await button.click();
+  assert.deepEqual(await page.evaluate(() => window.lines), [
+    "Seuraava pysäkki, Kaisaniemenpuisto.",
+    null,
+  ]);
   await page.waitForFunction(() => window.audio.state === "suspended");
   assert.equal(await button.getAttribute("aria-pressed"), "false");
   for (const width of [

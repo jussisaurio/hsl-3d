@@ -2051,7 +2051,7 @@ function frame(now) {
   const legend = meters < 1000 ? meters + " m" : meters / 1000 + " km";
   if ($("#scale").textContent !== legend) $("#scale").textContent = legend;
   if (!regional) monitor?.gpu();
-  let cars;
+  let cars, pedestrians;
   if (!regional) {
     streetFocus(street, x, z, range, camera.position);
     updateStops(street.x, street.z, street.range);
@@ -2059,10 +2059,10 @@ function frame(now) {
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const mirrorView = planGlazing(camera, dist, quality, now);
-    const pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView);
+    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView);
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
   }
-  updateAmbience(now, camera, vehicles, seated, regional, cars);
+  updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop);
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
   monitor?.mark(6);
