@@ -129,6 +129,8 @@ Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sidewa
 
 In Walk mode, approach a stopped bus, tram, train or ferry and press **E** to board the closest one, or choose a service by tapping its destination. On touch screens choose **Walk** or **Fly** under the header. Use the left stick to move, push it to the edge to speed up and swipe elsewhere to look around. Tap **Pan** to return to the normal map. The prompt estimates boarding from recent vehicle positions, speed and nearby stops. It cannot confirm door state or passenger access. Metro uses **Follow** on the map.
 
+On touchscreens, selecting a vehicle on the map opens a compact card. Tap the destination or chevron to see its details and camera controls. Tap **Hide details** to keep following with the map clear. **Ride** takes you straight to a passenger seat where available.
+
 On mobile the ride starts with a small strip. Tap the next stop to see upcoming stops, set a reminder or switch rides. Tap **Controls** for the full panel. **×** hides the controls while you stay aboard. **Leave** returns to the map.
 
 Boarding starts in **Passenger**. Switch to **Driver** (or **Captain** on a ferry) and back without leaving the ride. Press **H** or tap the chevron to fold the panel, then tap **Controls** to restore it. Press **P** or tap the camera to preview a postcard. **Save postcard** downloads a JPEG made locally from the current view.

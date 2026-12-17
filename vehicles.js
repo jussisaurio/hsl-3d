@@ -1397,12 +1397,15 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   // The unlit clear colour follows the renderer transfer function.
   if (renderer.outputColorSpace === T.LinearSRGBColorSpace)
     preview.background.convertLinearToSRGB();
-  let shown, display, trainSign;
+  let shownId, shownLine, shownMode, shownTo, shownLight, copied, display, trainSign;
 
-  function show(v, hidden) {
-    const key = String(hidden) + daylight.value + v?.id + " " + v?.line + " " + v?.to;
-    if (key === shown) return;
-    shown = key;
+  function updateSign(v) {
+    shownId = v?.id;
+    shownLine = v?.line;
+    shownMode = v?.mode;
+    shownTo = v?.to;
+    shownLight = daylight.value;
+    copied = false;
     if (display) {
       if (trainSign) trainSign.material.map = null;
       display.dispose();
@@ -1429,9 +1432,14 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
         trainPaint.uniforms.trainDisplay.value = display;
       } else paintShader.uniforms.frontDisplay.value = display;
     }
-    // In a ride the portrait is hidden. Keep the physical destination sign
-    // but avoid rendering and copying an invisible GPU canvas to the HUD.
-    if (hidden) return;
+  }
+  function show(v, hidden) {
+    if (v?.id !== shownId || v?.line !== shownLine || v?.to !== shownTo ||
+        v?.mode !== shownMode || daylight.value !== shownLight) updateSign(v);
+    // Keep the physical sign in sync even when the preview is folded.
+    // Reopening the same selection can reuse the existing canvas pixels.
+    if (!v || hidden || copied) return;
+    copied = true;
     preview.add(new T.Mesh(batch(v.mode, true).geometry, previewPaint));
     const [l, w, n] = specs[v.mode];
     const target = l <= 34 ? 0 : -l / 2 + 10;
@@ -1502,7 +1510,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   }
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
-  const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false, riding=false) => {
+  const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false, hidePreview=false) => {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < 105) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1510,8 +1518,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
     if (dist < 500 || selected || lens?.position.y < 130) prepareCabins();
     if(selected?.mode==="train")prepareCabins(true);
     const metro = selected?.mode === "metro";
-    card.hidden = metro;
-    show(metro ? undefined : selected, riding);
+    if (card.hidden !== metro) card.hidden = metro;
+    show(metro ? undefined : selected, hidePreview);
     if (regional) return;
     signs.begin();
     const railDetail = detailedTrains(vehicles,selected,x,z,dist,seated);

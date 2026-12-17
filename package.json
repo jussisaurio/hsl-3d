@@ -10,7 +10,7 @@
     "bake:finishes": "node bake-building-styles.js",
     "bake:facades": "node bake-facades.js",
     "test:fallback": "node tests/finishes.test.js && node tests/buildings.test.js && node tests/building-mesh.test.js && node tests/tile-package.test.js && node tools/fallback-check.js",
-    "test:touch-controls": "node tools/touch-controls-check.js",
+    "test:touch-controls": "node tools/touch-controls-check.js && npm run build && node tools/vehicle-strip-check.js",
     "test:ride-camera": "node tools/ride-camera-check.js",
     "test:ride-resume": "npm run build && node tools/ride-resume-check.js",
     "test:boarding": "node tests/boarding.test.js && node tests/alight.test.js && node tools/boarding-check.js",

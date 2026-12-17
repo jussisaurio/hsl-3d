@@ -620,6 +620,18 @@ function updateExit(inside) {
     rideExit.refresh();
   }).catch(error => { loadingExit = null; console.warn("Stop exit unavailable", error); });
 }
+let foldedVehicle = false;
+function foldVehicle(folded) {
+  foldedVehicle = folded;
+  const panel = $("#info"), toggle = $("#vehicle-details");
+  panel.classList.toggle("vehicle-strip", folded);
+  panel.scrollTop = 0;
+  toggle.setAttribute("aria-expanded", String(!folded));
+  toggle.setAttribute("aria-label", folded ? "Show vehicle details" : "Hide vehicle details");
+  if (folded) $("#seat").textContent = "Ride";
+  else if (!seatRide) $("#seat").textContent = "Seat";
+}
+$("#vehicle-details").onclick = () => foldVehicle(!foldedVehicle);
 function setChase(enabled, side = false, cab = false, seated = false, operator = false) {
   centreRide();
   $("#north").title = enabled ? "Centre ride view" : "Face north";
@@ -669,6 +681,7 @@ function setChase(enabled, side = false, cab = false, seated = false, operator =
         : "Travel alongside at street level";
   if (enabled) steer(false);
   if (chasing !== enabled) travel.clear();
+  if (touchScreen && (enabled !== chasing || !enabled)) foldVehicle(!enabled && !!selected);
   if (touchScreen && chasing !== enabled) {
     $("#info").classList.toggle("ride-pocket", enabled);
     $("#close").title = enabled ? "Hide controls and stay aboard" : "Close";
@@ -1907,13 +1920,17 @@ function frame(now) {
     ) {
       vehicleTick = tick;
       if (driverRide) rideExit?.refresh(tick);
-      $("#line").dataset.id = v.id;
-      $("#line").textContent = names[v.mode] + "  " + v.line;
-      $("#line").style.color = colors[v.mode];
-      $("h2").textContent = v.to;
-      $("p").textContent =
-        (v.speed == null ? "—" : Math.round(v.speed * 3.6)) +
-        " km/h   ·   Vehicle " +
+      const line = $("#line"), name = names[v.mode] + "  " + v.line;
+      if (line.dataset.id !== v.id) line.dataset.id = v.id;
+      if (line.textContent !== name) {
+        line.textContent = name;
+        line.style.color = colors[v.mode];
+      }
+      const heading = $("#info h2"), report = $("#info p");
+      if (heading.textContent !== v.to) heading.textContent = v.to;
+      const speed = (v.speed == null ? "—" : Math.round(v.speed * 3.6)) + " km/h";
+      if (touchScreen && line.dataset.speed !== speed) line.dataset.speed = speed;
+      const detail = speed + "   ·   Vehicle " +
         v.id +
         (driverRide
           ? seatRide && !operatorSeat ? " · Passenger"
@@ -1922,6 +1939,7 @@ function frame(now) {
           : activePath
             ? " · Estimated route"
             : "");
+      if (report.textContent !== detail) report.textContent = detail;
     }
     if (heldPose && !wasWaiting) {
       $("#telemetry").hidden = false;
@@ -2157,7 +2175,7 @@ function frame(now) {
     !!windscreen,
   );
   models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25);
-  models(inRange, filter, v, x, z, dist, seated, camera, regional, chasing);
+  models(inRange, filter, v, x, z, dist, seated, camera, regional, chasing || foldedVehicle || h <= 650);
   drawRoute(
     !chasing && activePath && useRibbon(v) ? activePath : null,
     v && colors[v.mode],
