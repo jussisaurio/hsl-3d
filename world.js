@@ -182,9 +182,6 @@ void main(){
  vec2 wall=vec2(dot(tangent,pos.xz),pos.y);
  vec2 wx=dFdx(wall),wy=dFdy(wall);
  vec2 footprint=fwidth(grad)*508.;
- vec2 slope=vec2(dot(tangent,-eyeVector.xz),-eyeVector.y)/max(.4,dot(eyeVector,n));
- vec2 mirror=(wall+28.*slope)/vec2(23.,20.);
- vec2 mx=dFdx(mirror),my=dFdy(mirror);
  if(closeWall>0.){
    if(max(footprint.x,footprint.y)<2.46)facadeDetail(a,st,int(variant),footprint);
    float rough=textureGrad(grain,wall*.25,wx*.25,wy*.25).r-.5;
@@ -205,8 +202,13 @@ void main(){
  float sky=smoothstep(-3.,8.,pos.y+32.*ray.y-edge);
  vec3 reflection=mix(vec3(.13,.176,.21),horizonColor(ray)*.73,sky);
  if(closeWall>0.&&a.a>.01){
+   // The reflected plane is parallel to this wall. Its UV gradients
+   // scale by the ratio of plane distances, constant across the face.
+   float scale=28./max(.4,dot(eyeVector,n));
+   vec2 mirror=(wall-scale*vec2(dot(tangent,eyeVector.xz),eyeVector.y))/vec2(23.,20.);
+   vec2 filterScale=.328*(1.+scale)/vec2(23.,20.);
    float skyline=textureLod(horizon,(pos.xz+28.*ray.xz/max(.22,dot(view,n)))/1216.,0.).r*255.;
-   vec3 opposite=textureGrad(facades,fract(mirror)*.328+vec2(.336,.669),mx*.328,my*.328).rgb;
+   vec3 opposite=textureGrad(facades,fract(mirror)*.328+vec2(.336,.669),wx*filterScale,wy*filterScale).rgb;
    float above=smoothstep(-1.,2.,mirror.y*20.-skyline);
    vec3 environment=mix(opposite*vec3(.70,.78,.85),horizonColor(ray)*.73,above);
    reflection=mix(reflection,environment,closeWall);
