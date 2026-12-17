@@ -20,7 +20,7 @@ const site = await createServer({
         x:camera.position.x, y:camera.position.y, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),
         right:camera.matrixWorld.elements[0], rz:camera.matrixWorld.elements[2],
         forward:-camera.matrixWorld.elements[8], fz:-camera.matrixWorld.elements[10],
-        vertical:-camera.matrixWorld.elements[9], range:dist, fov:camera.fov, now
+        vertical:-camera.matrixWorld.elements[9], range:dist, fov:camera.fov, near:camera.near, now
       };`,
         );
       },
@@ -42,6 +42,12 @@ try {
   await page.waitForFunction(() => window.pose && performance.now() > 4500);
   const position = () => page.evaluate(() => window.pose);
   for (const mode of ["walk", "fly"]) {
+    if (mode === "fly") {
+      await page.mouse.move(600, 400);
+      await page.mouse.wheel(57, 110);
+      await page.waitForTimeout(200);
+    }
+    const beforeSwitch = await position();
     await page.click("#mode-" + mode);
     await page.mouse.move(600, 400);
     await page.waitForTimeout(mode === "walk" ? 500 : 1600);
@@ -67,7 +73,42 @@ try {
         Math.hypot(start.x - end.x, start.z - end.z) < 0.01,
         "Cheats moved the player",
       );
-    } else assert(await hud.isHidden());
+    } else {
+      assert(await hud.isHidden());
+      const afterSwitch = await position();
+      assert(beforeSwitch.vertical > 0.15 && beforeSwitch.fov < 68);
+      for (const key of [
+        "x",
+        "y",
+        "z",
+        "forward",
+        "vertical",
+        "fz",
+        "fov",
+        "near",
+      ])
+        assert(
+          Math.abs(beforeSwitch[key] - afterSwitch[key]) < 1e-5,
+          "Walk to Fly changed " + key,
+        );
+      console.log(
+        "Walk to Fly at eye height",
+        afterSwitch.height,
+        "pitch sine",
+        afterSwitch.vertical,
+        "FOV",
+        afterSwitch.fov,
+      );
+      // Take off deliberately before testing unrestricted flight.
+      await page.keyboard.down("w");
+      await page.waitForTimeout(170);
+      await page.keyboard.up("w");
+      assert((await position()).y > afterSwitch.y + 0.3);
+      for (let i = 0; i < 11; i++) await page.click("#minus");
+      await page.waitForTimeout(180);
+      assert((await position()).height > 60);
+      await page.mouse.move(600, 400);
+    }
     for (const arrow of ["Left", "Right", "Up", "Down"]) {
       let prev = await position();
       await page.keyboard.down("Arrow" + arrow);
@@ -256,6 +297,47 @@ try {
     (dx * a.forward + dy * a.vertical + dz * a.fz) / Math.hypot(dx, dy, dz);
   console.log("Automatic Fly alignment", alignment);
   assert(alignment > 0.99999);
+  // Run into a surveyed wall in Walk. Enabling flight must not hoist
+  // the camera over it, including on the next collision sweep.
+  await page.goto(
+    site.resolvedUrls.local[0] + "?district=day&view=kasarmitori",
+  );
+  await page.waitForFunction(() => window.pose && performance.now() > 4600);
+  await page.click("#mode-walk");
+  await page.waitForTimeout(300);
+  const approach = await position();
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("w");
+  await page.waitForTimeout(2800);
+  await page.keyboard.up("w");
+  await page.keyboard.up("Shift");
+  await page.waitForTimeout(180);
+  const wall = await position();
+  const travel = Math.hypot(wall.x - approach.x, wall.z - approach.z);
+  console.log("Kasarmitori wall", travel, wall.height);
+  assert(travel > 1 && travel < 13);
+  await page.click("#mode-fly");
+  await page.waitForTimeout(370);
+  const hover = await position();
+  for (const field of [
+    "x",
+    "y",
+    "z",
+    "vertical",
+    "forward",
+    "fz",
+    "fov",
+    "near",
+  ])
+    assert(Math.abs(hover[field] - wall[field]) < 1e-5, field);
+  await page.keyboard.down("w");
+  await page.waitForTimeout(230);
+  await page.keyboard.up("w");
+  const stopped = await position();
+  assert(
+    stopped.height < 2 &&
+      Math.hypot(stopped.x - wall.x, stopped.z - wall.z) < 1,
+  );
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

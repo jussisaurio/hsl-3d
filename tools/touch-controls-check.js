@@ -16,7 +16,7 @@ const server = live
             if (id.endsWith("/main.js"))
               return (
                 src +
-                "\nwindow.testPose = () => [...camera.position.toArray(), yaw];"
+                "\nwindow.testPose = () => [...camera.position.toArray(), yaw, camera.rotation.x, camera.fov, camera.near];"
               );
           },
         },
@@ -87,8 +87,13 @@ try {
       await page.waitForTimeout(750);
       await shot("walk");
       await stickMotion("Walk");
+      const walkingPose = !live && await page.evaluate(() => window.testPose());
       await tap("#mode-fly");
       await page.waitForTimeout(500);
+      if (!live) {
+        const flyingPose = await page.evaluate(() => window.testPose());
+        assert.deepEqual(flyingPose, walkingPose, "Fly jumped away from walking pose");
+      }
       await shot("fly");
       await stickMotion("Fly");
       assert(await page.isVisible("#walk-stick"));

@@ -861,7 +861,7 @@ let steering = false, walking = false, walkPitch = 0, walkZoom = 1;
 // Fly owns a world-space eye. The map focus is derived from it for
 // streaming and picking, never used to steer the camera back to ground.
 const eye = new T.Vector3();
-let altitudeScale = 1;
+let altitudeScale = 1, flyFov = 45;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
 let walkHud, touchStick;
@@ -898,16 +898,12 @@ function steer(enabled, onFoot = false) {
     }
     dist = targetDist = 5.5;
     lastTiles = -Infinity;
-  } else if (walking) {
-    // Returning to Pan keeps the walking eye. Fly takes off vertically.
+  } else if (walking && !enabled) {
+    // Only Pan needs an orbit centre on the ground.
     dist = targetDist = 5.5;
     el = Math.asin(1.7 / dist);
     x -= Math.sin(yaw) * dist * Math.cos(el);
     z -= Math.cos(yaw) * dist * Math.cos(el);
-    if (enabled) {
-      el = .76;
-      dist = targetDist = 180;
-    }
     view = {angle:el, lift:0};
   }
   if (enabled && !onFoot) {
@@ -915,8 +911,10 @@ function steer(enabled, onFoot = false) {
     subject = null;
     aimHeight = 0;
     eye.copy(camera.position);
-    if (walking) eye.y += dist * Math.sin(el);
-    else el = Math.asin(clamp(camera.matrixWorld.elements[9], -1, 1));
+    // Fly takes over the rendered eye and lens. Walk and Fly use
+    // opposite pitch signs but the same yaw and YXZ rotation order.
+    el = walking ? -walkPitch : Math.asin(clamp(camera.matrixWorld.elements[9], -1, 1));
+    flyFov = walking ? camera.fov : 45;
     altitudeScale = clamp((eye.y - freeCameraGround(eye.x, eye.z)) / dist, .02, 4);
     targetDist = dist;
   } else if (!enabled && steering && !walking && !regional) {
@@ -1859,8 +1857,8 @@ function frame(now) {
   const onRoof = onTrain && !driverRide;
   const onDeck = alongside && v?.mode === "ferry";
   const seated = (seatRide || (onTrain && driverRide)) && v && (onDeck || models.ready(v.mode)) && dist < 105;
-  const fov = walking ? 68 * walkZoom : (onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45) * rideZoom;
-  const near = walking ? .12 : seated || onRoof ? 0.169 : 1;
+  const fov = walking ? 68 * walkZoom : flyingFree ? flyFov : (onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45) * rideZoom;
+  const near = walking || (flyingFree && dist < 30) ? .12 : seated || onRoof ? 0.169 : 1;
   if (camera.fov !== fov || camera.near !== near) {
     camera.fov = fov;
     camera.near = near;

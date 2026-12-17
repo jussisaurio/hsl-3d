@@ -116,7 +116,7 @@ Hold **W A S D** to move forward, left, back and right relative to the camera. T
 
 - **Pan** moves the map. This is the default.
 - **Walk** places you at eye level near the centre of the view. Hold **Shift** to run. Pinch to change the field of view.
-- **Fly** follows your gaze. Hold **Shift** for a 3× speed boost. Hold **W** to fly forward, including up or down, and **S** to reverse. **A** and **D** strafe level. Looking around keeps the camera in place. Pinch to change altitude. Pressing a movement key in Pan enters Fly.
+- **Fly** follows your gaze. Switching from Walk keeps your position, viewing direction and zoom. Look up and hold **W** to take off. Hold **Shift** for a 3× speed boost. Hold **W** to fly forward, including up or down, and **S** to reverse. **A** and **D** strafe level. Looking around keeps the camera in place. Pinch to change altitude. Pressing a movement key in Pan enters Fly.
 
 Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sideways with two fingers to turn 360° or vertically to tilt. Dragging works too. Release the movement keys to stop and keep looking. **Esc** returns to Pan. **L** toggles free look. Locked rides keep their own controls until you unlock.
 
