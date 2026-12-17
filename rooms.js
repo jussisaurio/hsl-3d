@@ -108,6 +108,10 @@ const vertexShader = `
    surface=part;
    uvLocal=profile.xy;
    variation=vec4(instanceColor.xy,fract(instanceColor.z),floor(instanceColor.z));
+   // Retail uses positive sheet numbers. For other windows the plane
+   // distance groups the same paint finish across floors and page seams.
+   if(daylight&&instanceColor.y<1.)
+     variation.w=-.5-.5*sin(dot(center.xz,normalXZ)*.37);
    beam=exposureAt(center+n*.16,n,1.)*max(0.,dot(n,sunVector));
    gl_Position=projectionMatrix*viewMatrix*p;
  }`;
@@ -136,6 +140,11 @@ const fragmentShader = `
    bool shop=variation.y>1.;
    bool signPane=variation.y>2.&&variation.y<3.;
    bool door=variation.y>3.&&variation.y<4.;
+   if(daylight&&!shop){
+     float finish=smoothstep(.03,.52,-variation.w*.78+variation.y*.22);
+     vec3 enamel=mix(vec3(.32,.273,.225),vec3(.90,.874,.805),finish);
+     paint=enamel*(vec3(.75,.79,.82)+beam*vec3(.38,.31,.23));
+   }
    if(shop)paint=vec3(.21,.236,.253)*(daylight?.93+beam*.65:.62);
    if(signPane)paint=daylight?vec3(.69,.66,.54):vec3(.33,.31,.215);
    vec3 col=paint;
@@ -177,6 +186,20 @@ const fragmentShader = `
      float width=max(.002,fwidth(trim)*.6);
      col*=1.02+.26*strip(trim-.012,.006,width)-.38*strip(trim-.024,.004,width);
      if(uvLocal.y<-.469)col*=1.24;
+     if(!shop&&daylight){
+       // A stepped glazing bead follows the inner edge. The sill below
+       // the sash is folded metal with a bright lip and a dark drip line.
+       vec2 bead=edge-extent*vec2(.042,.031);
+       float inset=-min(bead.x,bead.y);
+       float sharp=1.-smoothstep(.01,.04,width);
+       float ledge=step(uvLocal.y,-.469);
+       float joint=strip(inset-.009,.004,width);
+       float glint=strip(inset-.016,.004,width);
+       col*=1.+sharp*(.29*glint-.45*joint);
+       vec3 metal=vec3(.52,.56,.58)*(.85+.46*beam);
+       metal*=1.+sharp*(.41*strip(edge.y-.009,.007,width)-.53*strip(edge.y-.019,.004,width));
+       col=mix(col,metal,ledge*.88);
+     }
    }else{
      // Trace from the pane to the first interior wall, ceiling or floor.
      vec2 local=uvLocal*extent;

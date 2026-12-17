@@ -149,6 +149,9 @@ void main(){
  float surfaceArea=max(.0000001,length(cross(dFdx(world),dFdy(world))));
  float metre=.5*log2(max(1.,texelArea/surfaceArea));
  nearWall=vertical*(1.-smoothstep(80.,225.,length(eye)));
+ // Deep shadows contain mostly compression noise. Keep the existing
+ // black level there rather than amplifying colour errors as glass.
+ float recoverable=daylight?smoothstep(.155,.265,baseLum)*(1.-smoothstep(.048,.15,block.b-block.r)):0.;
  float localContrast=(mean-luma)/max(.16,baseLum);
  opening=smoothstep(.094,.305,localContrast)*smoothstep(.093,.22,baseLum);
 
@@ -175,11 +178,21 @@ void main(){
    vec2 light=vec2(dot(sunVector.xz,vec2(-n.z,n.x)),sunVector.y);
    float bevel=-dot(slope,light)*inversesqrt(9.+dot(slope,slope));
    albedo+=nearWall*magnified*(relief*.84+bevel*(.036+.073*sun)*cavity);
-   float lift=1.-smoothstep(.095,.33,baseLum);
+   float lift=(1.-recoverable)*(1.-smoothstep(.095,.33,baseLum));
    albedo+=nearWall*lift*(1.-.72*paneMask)*vec3(.101,.078,.054);
  }
  if(!placeholder){
    vec3 recover=vec3(1.76,1.57,1.33)*inShade+vec3(1.-inShade);
+   if(recoverable*nearWall>0.){
+     // Undo the cool capture shadow before applying the simulated sky.
+     // Use the neighbourhood exposure, preserving the contrast of joints
+     // and stone. The rational curve rolls off toward white plaster.
+     float level=max(luma,baseLum);
+     float shade=max(0.,1.-1.08*level);
+     float bounce=shade*shade/(1.+.55*level);
+     vec3 balance=1.+vec3(2.94,2.17,1.78)*bounce;
+     recover=mix(recover,balance,recoverable*nearWall*(1.-.73*paneMask));
+   }
    vec3 high=clamp(albedo-filtered,vec3(-.12),vec3(.12));
    albedo=max(vec3(.02),(albedo+high*.51*closeRange)*mix(vec3(1.),recover,vertical));
  }

@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
+const daylight = process.argv.includes("--day");
 const compact = process.argv.includes("--compact"),
   baseline = process.argv.includes("--before"),
   dev = process.argv.includes("--dev");
@@ -111,6 +112,10 @@ try {
       await page.screenshot({ path: prefix + light + ".jpg", quality: 96 });
       if (light === "day") await page.click("#lighting");
     }
+    if (daylight) {
+      await page.click("#lighting");
+      await page.waitForTimeout(750);
+    }
     const stats = await page.evaluate(async () => {
       const t = [],
         el = document.querySelector("#overlay");
@@ -137,7 +142,7 @@ try {
         doorParts: window.doors,
       };
     });
-    console.log(name, stats, photos.size, "wall images", prints, "print atlases");
+    console.log(name, daylight ? "day" : "night", stats, photos.size, "wall images", prints, "print atlases");
     if (!baseline && retailPages[name]) assert.equal(prints, 1, "missing or duplicate print atlas");
     if (
       !baseline &&
