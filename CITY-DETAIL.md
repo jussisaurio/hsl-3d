@@ -59,3 +59,9 @@ Run `npm run test:night-windows` to check tile lifetimes and colour agreement, t
 ## Central station west hall
 
 The office block on page `17-74616-37937` closes the approaches to tracks 12–19 in the original model. At both mesh resolutions, `west-hall.js` raises the lower vertices of the two affected faces to an estimated soffit elevation of 10.68 m, preserving the original triangle ranges and texture scale. Four rows of office glazing follow the rectified north wall photo. The shader fills gaps where rooftop machinery appeared on the windows. The room and night loaders omit duplicate openings there. The hall lights, columns and interior in `track-ends.js` are reconstructions. Run `node tests/station.test.js` after changing the municipal pages to check the approaches and window filters.
+
+## Street display graphics
+
+Run `node bake-prints.js` to rebuild the original illustrated shop and travel graphics in `public/city/prints.webp`. These simulate printed material. They do not document current tenants, promotions or opening hours. At [Kasarmitori](http://localhost:5173/?district=day&view=kasarmitori) the illustrations follow 14 of the 18 measured upper panels. The other four retain the survey. A further 34 prints hang inside selected display and lobby panes, including along [Eteläranta](http://localhost:5173/?district=day&view=shopfronts).
+
+The illustrations share one texture. The first nearby marked pane requests it and the last page releases it. The window shader projects the sight line 2.6 cm behind the glass for a lightbox or 19 cm for a hanging sheet. Reflections, frame edges and mullions remain in front. Run `node tests/retail-print.test.js` to verify the atlas dimensions, print spacing and doorway exclusions.

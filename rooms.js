@@ -1,3 +1,4 @@
+import { printLayout, usePrints } from "./retail-print.js";
 import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {excludeOfficeWindows} from "./west-hall.js";
@@ -79,7 +80,7 @@ const vertexShader = `
  varying vec3 eye;
  varying float surface;
  flat varying vec2 extent,normalXZ;
- flat varying vec3 variation;
+ flat varying vec4 variation;
  flat varying float beam;
  ${atmosphereGLSL}
  ${sunlightGLSL}
@@ -106,19 +107,19 @@ const vertexShader = `
    eye=cameraPosition-p.xyz;
    surface=part;
    uvLocal=profile.xy;
-   variation=instanceColor;
+   variation=vec4(instanceColor.xy,fract(instanceColor.z),floor(instanceColor.z));
    beam=exposureAt(center+n*.16,n,1.)*max(0.,dot(n,sunVector));
    gl_Position=projectionMatrix*viewMatrix*p;
  }`;
 const fragmentShader = `
- uniform sampler2D facades,horizon;
+ uniform sampler2D facades,horizon,prints;
  uniform vec2 origin;
  uniform bool daylight;
  varying vec2 uvLocal;
  varying vec3 eye;
  varying float surface;
  flat varying vec2 extent,normalXZ;
- flat varying vec3 variation;
+ flat varying vec4 variation;
  flat varying float beam;
  ${atmosphereGLSL}
  ${glazingGLSL}
@@ -240,6 +241,28 @@ const fragmentShader = `
        }
        room+=mix(vec3(1.,.73,.42),vec3(.89,.94,1.),variation.x)*spot*rail*(daylight?.48:.98);
      }
+     // A lightbox is just behind the glass. Hanging prints are deeper,
+     // so a passer-by sees their edges travel behind the mullions.
+     bool printed=variation.w>.5&&textureSize(prints,0).x>1;
+     if(printed){
+       vec2 size=signPane?extent:vec2(1.08,.90);
+       vec2 at=(local+ray.xy/ray.z*(signPane?.026:.19))/size;
+       vec2 fw=max(vec2(.001),fwidth(at));
+       float edge=max(abs(at.x),abs(at.y));
+       float aa=max(fw.x,fw.y)*.55;
+       float tile=variation.w-1.;
+       vec2 cell=vec2(mod(tile,4.),floor(tile*.25));
+       vec2 uv=(cell+.5+clamp(at,vec2(-.485),vec2(.485))*vec2(1.,-1.))*vec2(.25,.5);
+       vec3 ink=textureLod(prints,uv,clamp(log2(max(fw.x*384.,fw.y*320.)),0.,3.)).rgb;
+       ink*=daylight?.84+.16*beam:signPane?.82:.61;
+       if(signPane)room=ink*(.76+.24*smoothstep(0.,.065,.49-edge));
+       else{
+         float wire=strip(abs(at.x)-.38,.003,fw.x)*step(.5,at.y);
+         room*=1.-.7*wire;
+         vec3 paper=mix(ink,vec3(.76,.72,.64),smoothstep(.465-aa,.465+aa,edge));
+         room=mix(room,paper,1.-smoothstep(.5-aa,.5+aa,edge));
+       }
+     }
      vec3 reflected=reflect(-v,n);
      vec3 pos=cameraPosition-eye;
      vec3 opposite=pos+reflected*(32./max(.3,ray.z));
@@ -284,10 +307,11 @@ const fragmentShader = `
        float mark=strip(local.y+.03,.038,max(.003,.61*fwidth(local.y)));
        col=mix(col,vec3(.85,.89,.87),.63*mark);
      }
-     if(signPane)col=reflection*(daylight?.74:.2)+vec3(.17,.18,.16);
+     if(signPane)col=printed?mix(room,reflection,.135+.48*fresnel)
+       :reflection*(daylight?.74:.2)+vec3(.17,.18,.16);
      // Reflection and interior are already composited above. Transmitting
      // the survey again leaves a second set of mullions behind the glass.
-     opacity=signPane?.19:shop?(daylight?.87:.93):.973;
+     opacity=signPane?(printed?.987:.19):shop?(daylight?.87:.93):.973;
      if(!signPane)opacity=mix(opacity,.98,max(face,body));
    }
    gl_FragColor=vec4(airlight(eye,col),opacity*fade);
@@ -311,6 +335,7 @@ export function windows(data, uniforms, eye) {
       daylight,
       ...sunUniforms,
       ...glazingUniforms,
+      prints: {value:null},
       facades: uniforms.facades,
       horizon: uniforms.horizon,
       origin: uniforms.origin,
@@ -325,6 +350,7 @@ export function windows(data, uniforms, eye) {
   // Glass is backed by opaque masonry. Draw it before blended wires
   // and foliage so those foreground layers stay continuous.
   panes.renderOrder = -2;
+  panes.userData.layout = printLayout(data);
   fillWindows(panes, data, eye);
   return panes;
 }
@@ -333,6 +359,7 @@ export function windows(data, uniforms, eye) {
 // the GPU, with 39 m of travel outside the shader's 106 m draw radius.
 function fillWindows(panes, data, eye) {
   let count = 0;
+  let printed = false;
   const visible = eye ? new Float32Array(data.length) : data;
   const matrix = new T.Matrix4(),
     c = new T.Color();
@@ -345,10 +372,20 @@ function fillWindows(panes, data, eye) {
     c.fromArray(roomVariation(x, y, z));
     if (data[i] < 0) {
       // Low bits of the complemented group encode display, sign, door or lobby.
-      c.g += 1 + (~data[i] & 3);
+      const type = ~data[i] & 3;
+      c.g += 1 + type;
+      const tile = panes.userData.layout?.[i/8];
+      if (tile) {
+        printed = true;
+        c.b = tile + Math.min(.99999, c.b);
+      }
       c.r = Math.abs(Math.sin(Math.round((nx*x+nz*z)*2)*7.31));
     }
     panes.setColorAt(count++, c);
+  }
+  if (printed && !panes.userData.prints) {
+    usePrints(panes.material);
+    panes.userData.prints = true;
   }
   panes.count = count;
   panes.visible = count > 0;

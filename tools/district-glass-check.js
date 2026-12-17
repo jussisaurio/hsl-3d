@@ -25,8 +25,9 @@ try {
     shopfronts: "17-74620-37941",
     kasarmitori: "17-74619-37942",
   };
-  let wallPrefix;
+  let wallPrefix, prints;
   page.on("response", (r) => {
+    if (r.url().endsWith("/city/prints.webp") && r.ok()) prints++;
     if (
       r.url().includes("/city/walls/" + wallPrefix) &&
       r.url().includes(".webp") &&
@@ -97,6 +98,7 @@ try {
       "-";
     wallPrefix = retailPages[name] ?? "93";
     photos.clear();
+    prints = 0;
     await page.goto(root + "?district=day&view=" + name);
     await page.waitForTimeout(3300);
     assert.deepEqual(errors, []);
@@ -135,7 +137,8 @@ try {
         doorParts: window.doors,
       };
     });
-    console.log(name, stats, photos.size, "wall images");
+    console.log(name, stats, photos.size, "wall images", prints, "print atlases");
+    if (!baseline && retailPages[name]) assert.equal(prints, 1, "missing or duplicate print atlas");
     if (
       !baseline &&
       (name === "oak" || name === "north-wing" || retailPages[name])
