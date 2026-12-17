@@ -1,3 +1,4 @@
+import { finderKeys } from "./finder-keys.js";
 import platformRows from "./platform-stops.json";
 import { platforms, serviceLabel } from "./platform-search.js";
 import "./finder.css";
@@ -30,12 +31,14 @@ export function createFinder({
   goToPlace,
   state,
   followService,
+  board,
 }) {
   const list = $("#results"),
     input = $("#finder input"),
     shuffle = $("#shuffle");
   let index, request, watch, timer, card, map;
-  let aliases, translations, languageRequest, pendingSearch;
+  const keys = finderKeys(input, list);
+  let aliases, translations, languageRequest;
   function names() {
     return (languageRequest ??= import("./swedish-names.js")
       .then(({ default: sv }) => {
@@ -92,14 +95,62 @@ export function createFinder({
     hide();
     followService(v);
   }
-  function serviceButton(v) {
-    const button = element("button"),
-      line = element("b", v.line);
-    line.style.color = colors[v.mode];
-    button.dataset.mode = v.mode;
-    button.append(line, element("span", v.to || v.mode));
-    button.onclick = () => follow(v);
-    return button;
+  function serviceRow(v, online, stop, refresh) {
+    const row = element("div");
+    row.className = "service-row";
+    const { id, mode, line, to } = v;
+    const label = element("span", to || mode);
+    const followButton = element("button"),
+      number = element("b", line);
+    followButton.dataset.mode = mode;
+    followButton.dataset.vehicle = id;
+    number.style.color = colors[mode];
+    followButton.append(number, label);
+    const description =
+      mode + " " + line + " to " + (to || mode) + " · Vehicle " + id;
+    if (stop) {
+      followButton.append(element("em"));
+      followButton.title = "Follow " + line + " " + (to || mode);
+    } else {
+      followButton.setAttribute("aria-label", "Follow " + description);
+      label.append(
+        element("small", mode[0].toUpperCase() + mode.slice(1) + " · " + id),
+      );
+    }
+    function open(ride) {
+      const snapshot = state();
+      const latest = stop
+        ? sightings(stop, snapshot).find((r) => r.v.id === id)?.v
+        : snapshot.vehicles.find((a) => a.id === id);
+      if (
+        !latest ||
+        online !== snapshot.online ||
+        latest.mode !== mode ||
+        latest.line !== line ||
+        latest.to !== to
+      ) {
+        if (stop) return refresh();
+        results();
+        const notice = element("div", "Service changed · Results refreshed");
+        notice.className = "service-change";
+        list.prepend(notice);
+        input.focus();
+        return;
+      }
+      if (ride) board(latest);
+      else follow(latest);
+    }
+    followButton.onclick = () => open(false);
+    row.append(followButton);
+    if (mode !== "metro") {
+      const ride = element("button", "Ride");
+      ride.className = "ride-direct";
+      ride.setAttribute("aria-label", "Ride " + description);
+      ride.title = stop ? "Passenger seat" : "Passenger seat · Shift + Enter";
+      ride.onclick = () => open(true);
+      row.append(ride);
+    }
+    return row;
   }
   function stopButton(s, term) {
     const button = element("button"),
@@ -251,7 +302,8 @@ export function createFinder({
   }
   function results(autoOpen) {
     const term = fold(input.value);
-    const { vehicles, x, z } = state();
+    const { vehicles, x, z, online } = state();
+    keys.reset();
     refreshSaved = null;
     list.replaceChildren();
     list.scrollTop = 0;
@@ -270,7 +322,7 @@ export function createFinder({
     }
     const exactLines = document.createDocumentFragment();
     const stops = element("div");
-    pendingSearch = undefined;
+
     if (term !== "nearby" && wantsStops(term)) {
       list.append(stops);
       const byName = !/^\p{L}{0,2}\d/iu.test(term);
@@ -296,12 +348,12 @@ export function createFinder({
       if (index && (!byName || aliases)) render();
       else {
         stops.textContent = "Finding stops…";
-        pendingSearch = Promise.all([ensureIndex(), byName && names()]).then(
-          () => {
+        keys.wait(
+          Promise.all([ensureIndex(), byName && names()]).then(() => {
             render();
             if (stops.isConnected && !list.querySelector("button"))
               list.textContent = "No matches";
-          },
+          }),
         );
       }
     }
@@ -340,7 +392,7 @@ export function createFinder({
           a.line.localeCompare(b.line, "fi", { numeric: true }),
       )
       .slice(0, 60)) {
-      const button = serviceButton(v);
+      const button = serviceRow(v, online);
       if (term && String(v.line).toLowerCase() === term)
         exactLines.append(button);
       else list.append(button);
@@ -352,20 +404,6 @@ export function createFinder({
     )
       list.textContent = "No matches";
   }
-  input.onkeydown = (e) => {
-    if (e.key !== "Enter" || e.isComposing || e.repeat) return;
-    const value = input.value;
-    const chooseFirst = () => {
-      if (
-        value === input.value &&
-        document.activeElement === input &&
-        !$("#finder").hidden
-      )
-        list.querySelector("button")?.click();
-    };
-    if (pendingSearch) pendingSearch.then(chooseFirst);
-    else chooseFirst();
-  };
   function clear() {
     if (map) {
       map.card.remove();
@@ -477,7 +515,10 @@ export function createFinder({
       const text =
         (snapshot.online ? "Live" : "Replay") +
         " · Within 1 km · Both directions";
-      if (note.textContent !== text) note.textContent = text;
+      if (note.textContent !== text) {
+        note.textContent = text;
+        rows.replaceChildren();
+      }
       if (!matches.length) {
         if (!rows.querySelector("small"))
           rows.replaceChildren(element("small", "No recent sightings"));
@@ -485,27 +526,17 @@ export function createFinder({
       }
       rows.querySelector("small")?.remove();
       for (const [i, { v, d, next: inbound }] of matches.entries()) {
-        let button = rows.children[i];
+        let button = rows.children[i]?.firstElementChild;
         if (
           !button ||
           button.dataset.vehicle !== String(v.id) ||
           button.firstChild.textContent !== String(v.line) ||
           button.children[1].textContent !== (v.to || v.mode)
         ) {
-          const next = serviceButton(v);
-          next.dataset.vehicle = v.id;
-          next.title = "Follow " + v.line + " " + v.to;
-          next.append(element("em"));
-          next.onclick = () => {
-            const current = sightings(s, state()).find(
-              (row) => row.v.id === v.id,
-            );
-            if (current) follow(current.v);
-            else refresh();
-          };
-          if (button) button.replaceWith(next);
-          else rows.append(next);
-          button = next;
+          const row = serviceRow(v, snapshot.online, s, refresh);
+          if (button) button.parentElement.replaceWith(row);
+          else rows.append(row);
+          button = row.firstElementChild;
         }
         if (button.hasAttribute("data-next") !== inbound) {
           button.toggleAttribute("data-next", inbound);

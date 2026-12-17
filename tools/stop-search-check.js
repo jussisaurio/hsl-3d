@@ -57,6 +57,7 @@ try {
       const sent = page.waitForRequest((r) => r.url().includes(hash));
       await page.fill("input", "Lasipalatsi");
       await sent;
+      await page.keyboard.press("Enter");
       await page.fill("input", "7");
       resume();
     }

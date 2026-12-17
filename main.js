@@ -1253,7 +1253,7 @@ function results() {
   if (finder) return finder.results();
   pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
-      stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace,
+      stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace, board,
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
         setFilter("");
@@ -1442,6 +1442,22 @@ window.onkeydown = (e) => {
   if (e.defaultPrevented || e.isComposing || e.target.isContentEditable ||
       e.target.matches?.("textarea,select")) return;
   if (e.key === "Escape" || e.metaKey || e.ctrlKey || e.altKey) travel.clear();
+  if (e.key === "Escape" && e.repeat) return;
+  if (e.key === "Escape" && !$("#finder").hidden) {
+    e.preventDefault();
+    $("#finder").hidden = true;
+    $("#search").focus({preventScroll:true});
+    return;
+  }
+  if (!e.repeat && !e.altKey && e.target.tagName !== "INPUT" &&
+      ((e.key === "/" && !e.metaKey && !e.ctrlKey) || ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k"))) {
+    e.preventDefault();
+    if ($("#finder").hidden) $("#search").click();
+    $("input").focus();
+    $("input").select();
+    return;
+  }
+  if (e.key !== "Escape" && e.target.closest?.("#finder")) return;
   if (e.key === "Escape") steer(false);
   if (!trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
