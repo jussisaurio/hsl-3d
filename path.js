@@ -16,15 +16,36 @@ export function route(v) {
   if (!patterns?.length) return;
   return matchRoute(v, key, patterns);
 }
-export function trace(ctx, screen, path, color, dist, ribbon = false) {
+function strokeRoute(ctx) {
+  // A translucent casing keeps the route visible over busy aerial tiles
+  // without filtering a full-screen shadow for every camera movement.
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha = alpha * 0.16;
+  ctx.lineWidth = 11;
+  ctx.stroke();
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+}
+const projected = {};
+export function trace(
+  ctx,
+  screen,
+  path,
+  color,
+  dist,
+  ribbon = false,
+  width,
+  height,
+) {
   if (!path) return;
   ctx.save();
   ctx.lineJoin = ctx.lineCap = "round";
   if (!ribbon) {
     let pen = false;
     ctx.beginPath();
-    for (let [x, z] of path.line) {
-      const s = screen(x, z, 1);
+    for (const point of path.line) {
+      const s = screen(point[0], point[1], 1, projected);
       if (s.visible) ctx[pen ? "lineTo" : "moveTo"](s.x, s.y);
       pen = s.visible;
     }
@@ -32,19 +53,22 @@ export function trace(ctx, screen, path, color, dist, ribbon = false) {
     ctx.lineWidth = 7;
     ctx.stroke();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 3.5;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 9;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    strokeRoute(ctx);
   }
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.fillStyle = "white";
   const labels = [];
   for (let [x, z, n] of path.stops) {
-    let s = screen(x, z, 1);
-    if (!s.visible) continue;
+    const s = screen(x, z, 1, projected);
+    if (
+      !s.visible ||
+      s.x < -160 ||
+      s.x > width + 160 ||
+      s.y < -32 ||
+      s.y > height + 32
+    )
+      continue;
     ctx.beginPath();
     ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -54,7 +78,7 @@ export function trace(ctx, screen, path, color, dist, ribbon = false) {
       labels.some((p) => Math.abs(p.x - s.x) < 138 && Math.abs(p.y - s.y) < 25)
     )
       continue;
-    labels.push(s);
+    labels.push({ x: s.x, y: s.y });
     ctx.save();
     ctx.font = "600 12px Arial";
     ctx.lineWidth = 4;

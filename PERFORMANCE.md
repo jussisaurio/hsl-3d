@@ -2896,3 +2896,14 @@ renderer main-thread GC events over 1,200 animation ticks.
 Neither pair had major collections. These single runs show reduced
 temporary memory volume. The throttled pauses grew in this sample.
 Use the separate release timing comparisons for responsiveness.
+
+## Selected route overlay
+
+Run `npm run perf:route` to compare the translucent outline with the former
+blurred shadow on the same Chrome canvas. The test rotates the camera over
+bus 67, train I and bus 788K at 1× and 1.6× resolution. It checks solid line
+coverage and white stop pixels, requires identical close-view renders and
+compares the sum of median draw times for the four wide views at each scale.
+The timed one-pixel readback forces deferred drawing to finish and includes
+synchronization overhead. Use this for relative paint comparisons only.
+Passenger and chase cameras skip this overlay.

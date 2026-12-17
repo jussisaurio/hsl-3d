@@ -1591,6 +1591,7 @@ function draw(activePath, vehicle, inRange) {
       colors[vehicle.mode],
       dist,
       useRibbon(vehicle),
+      w, h,
     );
   }
   pins.length = dots.length = 0;
