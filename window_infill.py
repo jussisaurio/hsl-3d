@@ -30,16 +30,20 @@ custom = {
 }
 
 
-def frames(name):
+def frames(name, eligible):
     data = np.fromfile(root / "detail" / (name + ".bin"), "<f4").reshape(-1, 5)
     if name in native:
         for i, group in enumerate(native[name]):
+            if i not in eligible:
+                continue
             image = cv.imread(str(root / "walls" / (group["key"] + ".webp")))
             for span in group["spans"]:
                 yield i, span[0], project(data, span, image)
     else:
         image = cv.imread(str(root / "detail" / (name + ".webp")))
         for i, patch in patches(data):
+            if i not in eligible:
+                continue
             yield i, i, project(patch, (0, len(patch), 1, 1, 0, 0), image)
 
 
@@ -95,6 +99,104 @@ def lower_floor(rgb, mask, upper):
             yield x, y, w, h
 
 
+def repeated_frames(rgb, mask, upper):
+    """Test the jambs and sill around a pale blind or dark glass in shadow."""
+    if len(upper) < 9:
+        return
+    gray = cv.cvtColor(rgb, cv.COLOR_BGR2GRAY).astype(np.float32)
+    centers = np.array([(x + w / 2, y + h / 2, w, h) for x, y, w, h in upper])
+
+    def clusters(axis):
+        ordered = centers[centers[:, axis].argsort()]
+        begin = 0
+        for end in range(1, len(ordered) + 1):
+            if end == len(ordered) or ordered[end, axis] - ordered[begin, axis] > 6:
+                yield ordered[begin:end]
+                begin = end
+
+    # A shutter can be as bright as its surroundings. Look for an actual
+    # straight transition across most of each edge, in either direction.
+    def strength(strip):
+        diff = strip[3:] - strip[:-3]
+        return max(
+            np.max(np.quantile(diff, 0.28, axis=1)),
+            np.max(np.quantile(-diff, 0.28, axis=1)),
+        )
+
+    columns = list(clusters(0))
+    for row in clusters(1):
+        if len(row) < 3:
+            continue
+        cy = np.median(row[:, 1])
+        for column in columns:
+            cx = np.median(column[:, 0])
+            distance_x = min(abs(row[:, 0] - cx))
+            distance_y = min(abs(column[:, 1] - cy))
+            if distance_x < 12 or distance_y > 184 or distance_x > 245:
+                continue
+            nearby = row[np.abs(row[:, 0] - cx) < 154]
+            # A single vertical neighbour is enough only on a regular
+            # grid with at least three repeats of the same horizontal pitch.
+            if len(nearby) < 2 and distance_x <= 95:
+                continue
+            if len(column) == 1 or distance_x > 95 or distance_y > 108:
+                deltas = np.diff(np.sort(row[:, 0]))
+                pitch = np.median(deltas)
+                if pitch < 18:
+                    continue
+                count = np.abs(row[:, 0] - cx) / pitch
+                if (
+                    np.count_nonzero(np.abs(deltas - pitch) < 4) < 3
+                    or np.count_nonzero(
+                        (np.abs(count - count.round()) * pitch < 4) & (count < 8.2)
+                    )
+                    < 3
+                ):
+                    continue
+                if len(nearby) < 2:
+                    nearby = row
+            w = round(np.median(column[:, 2]))
+            h = round(np.median(nearby[:, 3]))
+            if not (13 <= w <= 42 and 19 <= h <= 52 and 0.38 < w / h < 1.38):
+                continue
+            if np.ptp(column[:, 2]) > w * 0.48 or np.ptp(nearby[:, 3]) > h * 0.43:
+                continue
+            x, y = round(cx - w / 2), round(cy - h / 2)
+            if (
+                min(x, y) < 7
+                or y + h > len(mask) - 4 * pixels
+                or x + w + 7 > gray.shape[1]
+            ):
+                continue
+            if not mask[y - 6 : y + h + 6, x - 6 : x + w + 6].all():
+                continue
+            patch = rgb[y : y + h, x : x + w]
+            b, g, r = patch.mean(axis=(0, 1))
+            if g > max(r, b) + 10:
+                continue
+            left, right = [
+                strength(gray[y + 3 : y + h - 3, i - 6 : i + 7].T) for i in (x, x + w)
+            ]
+            top, bottom = [
+                strength(gray[j - 6 : j + 7, x + 3 : x + w - 3]) for j in (y, y + h)
+            ]
+            # Require a darker reveal on at least one vertical side.
+            inside = gray[y + 3 : y + h - 3, x : x + w]
+            if min(inside[:, :5].mean(), inside[:, -5:].mean()) + 3 > max(
+                gray[y + 3 : y + h - 3, x - 6 : x - 2].mean(),
+                gray[y + 3 : y + h - 3, x + w + 2 : x + w + 6].mean(),
+            ):
+                continue
+            values = sorted((left, right, top, bottom))
+            if (
+                values[0] >= 3
+                and values[1] >= 7
+                and values[2] >= 10
+                and max(top, bottom) >= 13
+            ):
+                yield x, y, w, h
+
+
 def fill(name, inspect):
     path = root / "openings" / (name + ".bin")
     source = path.read_bytes()
@@ -106,7 +208,10 @@ def fill(name, inspect):
         if sha256(source).hexdigest() == digest:
             rows = rows[:count]
     extra = []
-    for group, key, frame in frames(name):
+    ids = rows[:, 0].astype(int)
+    groups, counts = np.unique(np.where(ids < 0, ~ids >> 2, ids), return_counts=True)
+    eligible = set(groups[counts >= 6])
+    for group, key, frame in frames(name, eligible):
         if frame is None or key in custom.get(name, ()):
             continue
         rgb, mask, n, world = frame
@@ -130,8 +235,10 @@ def fill(name, inspect):
                     for a, b, c, d in lower
                 ):
                     boxes.append((x, y, w, h))
+        first_frame = len(boxes)
+        boxes.extend(repeated_frames(rgb, mask, upper))
         accepted = []
-        for x, y, w, h in boxes:
+        for candidate, (x, y, w, h) in enumerate(boxes):
             if h < 19 or w < 10:
                 continue
             if any(
@@ -144,7 +251,8 @@ def fill(name, inspect):
                 [group, *world(x + w / 2, y + h / 2), *n, w / pixels, h / pixels]
             )
             if inspect:
-                cv.rectangle(rgb, (x, y), (x + w, y + h), (0, 195, 255), 1)
+                color = (0, 195, 255) if candidate >= first_frame else (255, 190, 0)
+                cv.rectangle(rgb, (x, y), (x + w, y + h), color, 1)
         if inspect and accepted:
             cv.imwrite(str(inspect / f"{name}-{key}.jpg"), rgb)
         if accepted:

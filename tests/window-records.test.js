@@ -86,4 +86,4 @@ for (const [page, [base, digest]] of Object.entries(infill)) {
   }
 }
 console.log("New panes checked", added);
-assert(added >= 900);
+assert(added >= 2750);
