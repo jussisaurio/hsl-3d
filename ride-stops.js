@@ -29,7 +29,19 @@ export function installRideStops(container, refresh, state) {
   panel.ontoggle = () => {
     if (panel.open || vehicle !== undefined) refresh();
   };
-  let vehicle, shown, from, register;
+  let vehicle, shown, from, register, swedish;
+  function showTranslations() {
+    if (!swedish) return;
+    for (const li of list.children) {
+      const fi = li.firstChild.textContent;
+      const sv = swedish[fi];
+      if (!sv || sv === fi || li.querySelector("[lang=sv]")) continue;
+      const other = document.createElement("small");
+      other.lang = "sv";
+      other.textContent = sv;
+      li.children[1].after(other);
+    }
+  }
   const links = [];
   function reset() {
     panel.hidden = true;
@@ -58,6 +70,15 @@ export function installRideStops(container, refresh, state) {
       panel.open ? "" : "≈ " + metres(marks[next] - pos.distance),
     );
     if (!panel.open) return;
+    if (!swedish) {
+      swedish = {};
+      import("./swedish-names.js")
+        .then(({ default: names }) => {
+          swedish = names;
+          showTranslations();
+        })
+        .catch(() => {});
+    }
     const end = Math.min(next + 4, stops.length);
     if (shown !== stops || from !== next || register !== stopCount()) {
       if (shown !== stops) list.replaceChildren();
@@ -109,6 +130,7 @@ export function installRideStops(container, refresh, state) {
         nodes.push(li);
       }
       list.replaceChildren(...nodes);
+      showTranslations();
     }
     for (const updateLinks of links) updateLinks();
     for (let i = next; i < end; i++)

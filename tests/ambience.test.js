@@ -33,17 +33,14 @@ assert.ok(
   daytime.city[0] > 0.08 &&
     daytime.city[0] < 0.12 &&
     daytime.wind[0] < 0.01 &&
-    daytime.crowd[0] > 0.3 &&
+    !("crowd" in daytime) &&
     daytime.surf[0] === 0,
 );
 assert.ok(offshore.surf[0] > 0.36 && offshore.city[0] < 0.1);
 assert.ok(
-  flight.wind[0] > 0.08 &&
-    flight.wind[0] < 0.11 &&
-    flight.city[0] < 0.03 &&
-    flight.crowd[0] < 0.02,
+  flight.wind[0] > 0.08 && flight.wind[0] < 0.11 && flight.city[0] < 0.03,
 );
-assert.ok(soundField(square, [], [], 0.1).crowd[0] < 0.05);
+assert.ok(soundField(square, [], [], 0.1).city[0] < daytime.city[0]);
 const car = { x: 154, z: 405, speed: 14, alpha: 1 };
 const right = soundField(square, [], [car], 1);
 const left = soundField(camera(141, 10, 405, -1), [], [car], 1);
@@ -53,13 +50,9 @@ assert.equal(soundField(square, [], [{ ...car, speed: 0 }], 1).wheels[0], 0);
 assert.ok(soundField(square, [{ ...car, mode: "tram" }], [], 1).rail[0] > 0);
 assert.equal(soundField(square, [{ ...car, mode: "metro" }], [], 1).rail[0], 0);
 console.log(
-  "8 sound beds, Helsinki terrain, traffic, camera panning, altitude and activity verified",
+  "7 sound beds, Helsinki terrain, traffic, camera panning, altitude and activity verified",
 );
 import { announcements, streetSound } from "../street-sound.js";
-const alley = soundField(camera(0, 2, 0), [], [], 0, () => 2, [
-  { px: 4, pz: 1 },
-]);
-assert.ok(alley.crowd[0] > 0.08 && alley.crowd[1] > 0.3);
 const messages = [];
 const host = {
   SpeechSynthesisUtterance: class {
@@ -83,7 +76,7 @@ say(1, bus, "B");
 say(2, bus, "B");
 assert.equal(messages.length, 0);
 say(3, bus, "B");
-assert.equal(messages[0].text, "Seuraava pysäkki, B.");
+assert.equal(messages[0].text, "B.");
 assert.equal(messages[0].voice.localService, true);
 messages[0].onend();
 say(16, bus, "B");
@@ -96,6 +89,42 @@ host.speechSynthesis.getVoices = () => [{ lang: "fi", localService: false }];
 say(21, bus, "B");
 say(25, bus, "B");
 assert.equal(messages.length, 3);
+const sv = JSON.parse(await readFile("stop-names-sv.json", "utf8"));
+assert.ok(Object.keys(sv).length >= 3378);
+const train = { id: "P", mode: "train" };
+const tram = { id: "9", mode: "tram" };
+host.speechSynthesis.getVoices = () =>
+  ["sv-FI", "fi-FI", "en-GB"].map((lang) => ({ lang, localService: true }));
+const next = announcements(host, sv);
+next(0, train, "Pasila");
+next(2, train, "Pasila");
+messages.at(-1).onend();
+next(3, train, "Pasila");
+messages.at(-1).onend();
+next(4, train, "Pasila");
+assert.deepEqual(
+  messages.slice(-3).map((line) => [line.lang, line.text]),
+  [
+    ["fi-FI", "Seuraavana, Pasila."],
+    ["sv-FI", "Nästa, Böle."],
+    ["en-GB", "The next stop, Pasila."],
+  ],
+);
+next(5, tram, "Pasilan asema");
+assert.equal(messages.at(-1), null);
+next(7, tram, "Pasilan asema");
+messages.at(-1).onend();
+next(8, tram, "Pasilan asema");
+assert.deepEqual(
+  messages.slice(-2).map((line) => line.text),
+  ["Pasilan asema.", "Böle station."],
+);
+next(9, train, "Helsinki");
+next(11, train, "Helsinki");
+next(12);
+const muted = messages.length;
+next(14);
+assert.equal(messages.length, muted);
 globalThis.window = {};
 let starts = 0;
 const param = {
@@ -154,12 +183,23 @@ const pair = [
   { px: 140, pz: 405 },
   { px: 143, pz: 405 },
 ];
-street.update(square, [], [], pair);
+street.update(camera(141, 2, 405), [], [], pair);
 assert.ok(starts > 14);
 const one = starts;
-ctx.currentTime += 2.6;
-street.update(square, [], [], pair);
+ctx.currentTime += 1.95;
+street.update(camera(141, 2, 405), [], [], pair);
 assert.ok(starts > one);
+const exchange = starts;
+for (let i = 0; i < 200; i++) {
+  ctx.currentTime += 0.1;
+  street.update(
+    camera(141, 2, 405),
+    [],
+    [],
+    pair.map((p) => ({ ...p })),
+  );
+}
+assert.equal(starts, exchange);
 street.quiet();
 delete globalThis.window;
 console.log(

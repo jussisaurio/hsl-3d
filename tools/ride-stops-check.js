@@ -50,6 +50,16 @@ try {
     else await title.click();
     const names = board.locator("li b");
     await names.first().waitFor();
+    await board.locator("li [lang=sv]").first().waitFor();
+    assert.equal(
+      await board.locator("li [lang=sv]").first().innerText(),
+      {
+        bus: "Kajsaniemiparken",
+        tram: "Kajsaniemigatan",
+        train: "Böle",
+        ferry: "Salutorget",
+      }[mode],
+    );
     assert.equal(await names.first().innerText(), expected);
     assert.equal(await names.count(), mode === "ferry" ? 1 : 4);
     if (mode === "bus") {

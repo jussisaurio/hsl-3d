@@ -18,7 +18,6 @@ export function soundField(
   cars,
   activity,
   ground = heightAt,
-  pedestrians,
 ) {
   const { x, y, z } = camera.position;
   const right = camera.matrixWorld.elements;
@@ -38,7 +37,6 @@ export function soundField(
   shore = (0.84 * shore) / Math.max(1, sea);
   sea = clamp(sea / (offsets.length * 0.63));
   const station = 1 / (1 + ((x - 175) ** 2 + (z - 388) ** 2) / 22500);
-  const square = 1 / (1 + ((x - 840) ** 2 + (z - 753) ** 2) / 16000);
   const downtown = 1 / (1 + (x * x + z * z) / 3200000);
   const mix = {
     wind: [0.004 + 0.09 * (1 - near) + sea * 0.012, 0],
@@ -50,11 +48,6 @@ export function soundField(
         (0.009 + 0.045 * downtown + 0.061 * station) *
         (0.43 + 0.57 * activity),
       pan(141 - x, 425 - z) * station * 0.64,
-    ],
-    crowd: [
-      near * activity * 0.46 * (station + 0.77 * square),
-      0.77 * (station > square ? pan(175 - x, 386 - z) : pan(840 - x, 753 - z)),
-      1,
     ],
     wheels: [0, 0, 1],
     motor: [0, 0, 1],
@@ -98,13 +91,6 @@ export function soundField(
   if (height < 160) {
     vehicles.forEach(vehicle);
     cars?.forEach(vehicle);
-    pedestrians?.forEach((p) => {
-      if (p.riding) return;
-      const dx = p.px - x,
-        dz = p.pz - z;
-      const d2 = dx * dx + dz * dz + height * height;
-      if (d2 < 2500) add("crowd", 0.115 / (1 + d2 / 105), pan(dx, dz), 1);
-    });
   }
   for (const entry of Object.values(mix)) {
     entry[0] = Math.min(0.61, entry[0]);
@@ -237,14 +223,7 @@ export function installAmbience() {
   ) {
     if (!active || now - last < 100 || document.hidden) return;
     last = now;
-    const field = soundField(
-      camera,
-      vehicles,
-      cars,
-      crowdLevel(),
-      heightAt,
-      pedestrians,
-    );
+    const field = soundField(camera, vehicles, cars, crowdLevel());
     if (regional) streets?.quiet();
     else streets?.update(camera, vehicles, cars, pedestrians, ride, stop);
     const t = ctx.currentTime;

@@ -676,10 +676,13 @@ body.seated .tracking button { height: 33px; }
 @container (max-width: 388px) {
   header > svg { display: none; }
 }
-@container (max-width: 339px) {
+@container (max-width: 350px) {
   header strong { font-size: 14px; }
   header { padding: 0 4px; }
   #top button { min-width: 36px; padding: 0 6px; }
+}
+@container (min-width:1320px) and (max-width:1560px) {
+  body.seated nav button { padding: 0 7px; gap: 5px; }
 }
 @container (min-width:1320px) and (max-width:1450px) {
   body.seated #clock b { display: none; }

@@ -6,7 +6,6 @@ export const durations = {
   surf: 16.23,
   swell: 11.97,
   city: 10.37,
-  crowd: 9.83,
   wheels: 4.12,
   motor: 3.27,
   rail: 4.91,
@@ -93,16 +92,6 @@ export function synthesize(name) {
     band(228, 3, 0.32, 5.1);
     band(1010, 0.6, 0.068, 2.8);
     band(1990, 1.2, 0.045, 4.9);
-  } else if (name === "crowd") {
-    // Layer short, slightly pitched vowel-like resonances into indistinct babble.
-    for (let i = 0; i < pcm.length; i += Math.round(470 + noise() * 360)) {
-      const hz = 160 + noise() * 62,
-        span = Math.round(3800 + noise() * 2600);
-      band(hz, 7, 1, 0, i, span, 0.34);
-      band(hz * 3, 5, 0.65, 0, i, span, 0.38);
-      band(hz * (8 + noise() * 2), 7, 0.22, 0, i, span, 0.44);
-      if (noise() > 0.64) band(3340, 1, 0.05, 0, i, 1800, 0.13);
-    }
   } else if (name === "wheels") {
     band(405, 1.1, 0.6, 1.86);
     band(1240, 1.3, 1, 2.75);

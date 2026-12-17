@@ -1,48 +1,68 @@
 import { heightAt } from "./terrain.js";
 
-// Loaded only after the listener opts in. No text leaves the device.
-export function announcements(host) {
-  let speech,
-    current,
+// Only the next line is submitted to the browser. Muting, changing rides
+// or losing the stop also discards any remaining languages.
+export function announcements(host, translations = {}) {
+  let current,
     rideId,
     previous,
-    since,
-    last = -Infinity,
-    spoken;
+    spoken,
+    retry = 0,
+    pending = [];
   function cancel() {
-    if (current) speech.cancel();
+    pending = [];
+    if (current) host.speechSynthesis?.cancel();
     current = null;
   }
   return (time, ride, name) => {
-    if (!ride || ride.id !== rideId) {
-      cancel();
+    if (!ride || ride.id !== rideId || previous !== name) {
+      if (current || pending.length) cancel();
+      if (!ride || ride.id !== rideId) spoken = undefined;
       rideId = ride?.id;
-      spoken = previous = undefined;
-      last = -Infinity;
-    }
-    if (!ride || !name) {
-      previous = undefined;
-      return;
-    }
-    if (previous !== name) {
       previous = name;
-      since = time;
+
+      retry = time + 1.4;
       return;
     }
-    if (spoken === name || time - since < 1.4 || time - last < 9 || current)
+    if (
+      !name ||
+      time < retry ||
+      current ||
+      (!pending.length && spoken === name)
+    )
       return;
-    last = time;
     try {
-      speech = host.speechSynthesis;
-      const voice = speech
-        ?.getVoices()
-        .find((v) => v.localService && /^fi([-_]|$)/i.test(v.lang));
-      if (!voice || speech.speaking || speech.pending) return;
-      const line = new host.SpeechSynthesisUtterance(
-        (ride.mode === "train" ? "Seuraavana, " : "Seuraava pysäkki, ") +
-          name +
-          ".",
-      );
+      const speech = host.speechSynthesis;
+      if (!speech || speech.speaking || speech.pending) {
+        retry = time + 1;
+        return;
+      }
+      if (!pending.length) {
+        const voices = speech.getVoices().filter((v) => v.localService);
+        const train = ride.mode === "train";
+        const sv = translations[name];
+        const add = (code, text) => {
+          const voice = voices.find(
+            (v) => v.lang.toLowerCase().split(/[-_]/)[0] === code,
+          );
+          if (voice) pending.push({ voice, text: text + "." });
+        };
+        add("fi", train ? "Seuraavana, " + name : name);
+        if (sv && (sv !== name || train || !pending.length))
+          add("sv", train ? "Nästa, " + sv : sv);
+        if (train)
+          add(
+            "en",
+            "The next stop, " + (name === "Lentoasema" ? "Airport" : name),
+          );
+        if (!pending.length) {
+          retry = time + 3;
+          return;
+        }
+        spoken = name;
+      }
+      const { voice, text } = pending.shift();
+      const line = new host.SpeechSynthesisUtterance(text);
       line.voice = voice;
       line.lang = voice.lang;
       line.volume = 0.53;
@@ -52,15 +72,17 @@ export function announcements(host) {
       };
       current = line;
       speech.speak(line);
-      spoken = name;
     } catch {
       current = null;
+      pending = [];
+      retry = time + 3;
     }
   };
 }
-
 export function streetSound(ctx, out) {
-  const say = announcements(window);
+  const translations = {};
+  let loading = false;
+  const say = announcements(window, translations);
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const data = noise.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -81,7 +103,7 @@ export function streetSound(ctx, out) {
   });
   let nextHorn = 0,
     nextChat = 0,
-    replyTo,
+    reply,
     nextStep = 0,
     nextBrake = 0,
     nextBell = 0;
@@ -147,13 +169,13 @@ export function streetSound(ctx, out) {
     const voice = ctx.createOscillator(),
       gain = ctx.createGain(),
       side = ctx.createStereoPanner();
-    voice.type = "sawtooth";
+    voice.type = "triangle";
     side.pan.value = pan;
     gain.connect(side).connect(out);
     const filters = [0, 1].map(() => {
       const band = ctx.createBiquadFilter();
       band.type = "bandpass";
-      band.Q.value = 5;
+      band.Q.value = 3;
       voice.connect(band).connect(gain);
       return band;
     });
@@ -167,7 +189,7 @@ export function streetSound(ctx, out) {
       const pitch = base * (1 + Math.random() * 0.15 - i * 0.026);
       voice.frequency.setValueAtTime(pitch, t);
       voice.frequency.linearRampToValueAtTime(
-        pitch * (end ? (reply ? 0.78 : 1.39) : 1.08),
+        pitch * (end ? (reply ? 0.89 : 1.17) : 1.08),
         t + length,
       );
       for (let j = 0; j < 2; j++) {
@@ -188,7 +210,7 @@ export function streetSound(ctx, out) {
     return t;
   }
   function quiet() {
-    replyTo = undefined;
+    reply = undefined;
     say(ctx.currentTime);
     moving.clear();
     for (const e of engines) {
@@ -198,6 +220,12 @@ export function streetSound(ctx, out) {
   }
   function update(camera, vehicles, cars, people, ride, stop) {
     const t = ctx.currentTime;
+    if (ride && stop && !loading) {
+      loading = true;
+      import("./swedish-names.js")
+        .then(({ default: names }) => Object.assign(translations, names))
+        .catch(() => {});
+    }
     say(t, ride, stop);
     const { x, y, z } = camera.position;
     const h = Math.max(0, y - heightAt(x, z));
@@ -291,10 +319,20 @@ export function streetSound(ctx, out) {
         0.07,
       );
     }
-    if (!ride && people && h < 14 && t >= nextChat) {
+    // Reserve the entire exchange before the first syllable. A new nearest
+    // pair must not restart the conversation when people pass one another.
+    if (ride || !people?.length || h > 6) reply = undefined;
+    else if (reply && t >= reply.at) {
+      const { speaker, at } = reply;
+      reply = undefined;
+      const dx = speaker.px - x,
+        dz = speaker.pz - z,
+        d = dx * dx + dz * dz + h * h;
+      if (t - at < 1.5 && d < 49 && !speaker.riding && people.includes(speaker))
+        phrase(t, balance(dx, dz), 0.3 / (1 + d / 18), true);
+    } else if (t >= nextChat) {
       let a,
-        b,
-        d = 324;
+        d = 36;
       for (const p of people) {
         if (p.riding) continue;
         const r = (p.px - x) ** 2 + (p.pz - z) ** 2 + h * h;
@@ -303,28 +341,24 @@ export function streetSound(ctx, out) {
           d = r;
         }
       }
-      if (a)
-        b = people.find(
+      const b =
+        a &&
+        people.find(
           (p) =>
             p !== a &&
             !p.riding &&
-            (p.px - a.px) ** 2 + (p.pz - a.pz) ** 2 < 16,
+            (p.px - a.px) ** 2 + (p.pz - a.pz) ** 2 < 12,
         );
       if (b) {
-        const reply = replyTo === a || replyTo === b;
-        const speaker = replyTo === a ? b : a;
         const end = phrase(
           t,
-          balance(speaker.px - x, speaker.pz - z),
-          1 / (1 + d / 68),
-          reply,
+          balance(a.px - x, a.pz - z),
+          0.3 / (1 + d / 18),
+          false,
         );
-        nextChat = end + (reply ? 4 + Math.random() * 6 : 0.28);
-        replyTo = reply ? undefined : speaker;
-      } else {
-        replyTo = undefined;
-        nextChat = t + 0.4;
-      }
+        reply = { speaker: b, at: end + 0.35 };
+        nextChat = end + 24 + 24 * Math.random();
+      } else nextChat = t + 0.4;
     }
     if (!ride && t >= nextStep && h < 7 && people) {
       let closest = 58,

@@ -112,6 +112,11 @@
   flex-basis: 100%;
   color: #83d9e8;
 }
+#ride-stops li small[lang=sv] {
+  color: #c3dfef;
+  margin-top: -2px;
+  overflow-wrap: anywhere;
+}
 #ride-stops div {
   font-size: 10px;
   padding: 8px 10px;

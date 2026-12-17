@@ -39,7 +39,7 @@ try {
         },
       ],
       [1, () => sound.update(camera, [], [], people)],
-      [3.6, () => sound.update(camera, [], [], people)],
+      [2.95, () => sound.update(camera, [], [], people)],
     ];
     const pauses = events.map(([t, run]) =>
       ctx.suspend(t).then(() => {
@@ -58,7 +58,7 @@ try {
       return {
         horn: rms(0.26, 0.64),
         question: rms(1.05, 1.8),
-        reply: rms(3.65, 4.2),
+        reply: rms(3, 3.55),
         peak: data.reduce((a, v) => Math.max(a, Math.abs(v)), 0),
       };
     });
