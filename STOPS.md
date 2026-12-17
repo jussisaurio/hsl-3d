@@ -63,3 +63,21 @@ The simulated announcements use local speech voices only. Train wording and cade
 Run `python3 bake-platform-stops.py /path/to/hsl.zip` with the same HSL GTFS feed as the Swedish names. The script joins stops, trips, routes and stop times by ID, keeping each stop's line list over the feed period. The finder projects the HSL coordinates and includes only locations within the map. The December snapshot adds 106 rail stops, 60 metro stops and six ferry piers. Track numbers and ranges come from the feed. A blank track field falls back to the public stop code. The line list does not reflect last-minute track changes. The metro view shows the surface above the station.
 
 Some train platforms share a public code. For those, shared links and saved stops append the GTFS stop ID, as in [Käpylä track 4](https://jussisaurio.github.io/hsl-3d/?stop=H0072-1250551). Searching the bare code returns both directions. HSL supplied Swedish aliases for 6,379 street stops and all 172 new locations. Name searches reuse the optional ride dictionary. Line and code searches work without it.
+
+## Selecting stops on a route
+
+Run `node bake-route-stops.js` with the local Digitransit configuration after
+refreshing routes, platform stops and pole IDs. The source is the HSL routing
+API stop register, queried on 17 December 2026. Match mode, name and the
+five-decimal coordinates used in the route files. The first map selection
+loads the hashed coordinate-to-GTFS lookup. This avoids inferring the platform
+from the position of a 3D sign, which can move to clear a road.
+
+Of 29,468 in-bounds route stop entries, 29,362 map to a single ID and 87
+have multiple IDs at the same position. The other 19 open a name search.
+Several dots can overlap at wide zooms, so a tap may also offer a list of
+nearby platforms. Search and Stop Watch include 305 additional in-bounds
+bus and tram stops without modeled signs. Additional stops that share a
+code use an ID suffix to preserve existing links. Run
+`node tests/route-poles.test.js` to audit every pattern and
+`npm run test:stop-search` to exercise the packaged map and cards.

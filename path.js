@@ -37,6 +37,7 @@ export function trace(
   ribbon = false,
   width,
   height,
+  mark,
 ) {
   if (!path) return;
   ctx.save();
@@ -59,7 +60,8 @@ export function trace(
   ctx.lineWidth = 2;
   ctx.fillStyle = "white";
   const labels = [];
-  for (let [x, z, n] of path.stops) {
+  for (const stop of path.stops) {
+    const [x, z, n] = stop;
     const s = screen(x, z, 1, projected);
     if (
       !s.visible ||
@@ -73,11 +75,13 @@ export function trace(
     ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    if (
-      dist > 800 ||
-      labels.some((p) => Math.abs(p.x - s.x) < 138 && Math.abs(p.y - s.y) < 25)
-    )
-      continue;
+    const label =
+      dist <= 800 &&
+      !labels.some(
+        (p) => Math.abs(p.x - s.x) < 138 && Math.abs(p.y - s.y) < 25,
+      );
+    mark?.(s.x, s.y, stop, label);
+    if (!label) continue;
     labels.push({ x: s.x, y: s.y });
     ctx.save();
     ctx.font = "600 12px Arial";

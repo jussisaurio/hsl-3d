@@ -739,12 +739,16 @@ function trackCamera(side, cab = false, seated = false, operator = false) {
   yaw =
     (-v.angle * Math.PI) / 180 + (v.mode === "ferry" ? ferryOffset() : 0.095);
 }
+const routeMarks=[];
+let routeCount=0, routeIntent=0;
 let finder, pendingFinder, rideStream, waitingSince, heldPose;
 document.addEventListener("visibilitychange", () => {
   // Give the worker a full reconnect window after each suspension.
   if (!document.hidden && waitingSince != null) waitingSince = performance.now();
 });
 function choose(id) {
+  routeCount=0;
+  routeIntent++;
   finder?.clear();
   if (id) subject = null;
   if (heldPose) stamp = 0;
@@ -1053,6 +1057,8 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   dist = targetDist;
 }
 const magnify = trackpadZoom(pinch);
+for (const name of ["pointerdown","wheel","keydown","gesturestart"])
+  window.addEventListener(name,()=>routeIntent++,{capture:true,passive:true});
 for (const name of ["pointerdown", "keydown", "blur", "gesturestart"])
   window.addEventListener(name, magnify.flush, true);
 let gesture = null;
@@ -1145,6 +1151,7 @@ if ("GestureEvent" in window || !CSS.supports("touch-action", "none") ||
   }, { passive: false });
 }
 canvas.onpointerdown = (e) => {
+  if(canvas.title)canvas.title="";
   if(e.pointerType==="touch") gesture=null;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, e);
@@ -1155,7 +1162,10 @@ canvas.onpointermove = (e) => {
   const old = pointers.get(e.pointerId);
   if (!old) {
     if(e.pointerType==="touch") return;
-    canvas.style.cursor = hit(e) ? "pointer" : "grab";
+    const target=hit(e);
+    canvas.style.cursor = target ? "pointer" : "grab";
+    const hint=target?.stop ? target.stop[2]+" · Watch stop" : "";
+    if(canvas.title!==hint)canvas.title=hint;
     return;
   }
   let dx = e.clientX - old.clientX,
@@ -1182,17 +1192,49 @@ canvas.onpointermove = (e) => {
   }
   pointers.set(e.pointerId, e);
 };
+function markStop(x,y,stop,label){
+  const m=routeMarks[routeCount]??={};
+  m.x=x;m.y=y;m.stop=stop;m.label=label?Math.min(69,stop[2].length*3.1):0;
+  routeCount++;
+}
+function routeHit(e){
+  let nearest, best=e.pointerType==="touch"?20:11;
+  for(let i=0;i<routeCount;i++){
+    const m=routeMarks[i], dx=Math.abs(m.x-e.clientX+viewportX),dy=e.clientY-viewportY-m.y;
+    const d=m.label&&dx<m.label&&Math.abs(dy-17)<8?Math.min(7,Math.abs(dy-17)+dx*.06):Math.hypot(dx,dy);
+    if(d<best){nearest=m;best=d;}
+  }
+  return nearest;
+}
+async function inspectStop(target){
+  const intent=++routeIntent;
+  const service=vehicles.find(v=>v.id===selected);
+  if(!service)return;
+  const {mode,line,id}=service;
+  const group=[target.stop];
+  for(let i=0;i<routeCount;i++){
+    const m=routeMarks[i];
+    if(m!==target&&Math.hypot(m.x-target.x,m.y-target.y)<7)group.push(m.stop);
+  }
+  if(!finder)await loadFinder();
+  const current=()=>intent===routeIntent&&selected===id&&service.line===line;
+  if(!current())return;
+  if(!finder)return popup("Stop data unavailable. Try again.");
+  finder.inspect(group,mode,line,()=>routeIntent);
+}
 function hit(e) {
   return pins.find(
     (p) =>
       Math.abs(p.x - e.clientX + viewportX) < p.w &&
       Math.abs(p.y - e.clientY + viewportY) < (p.h || 20),
-  );
+  ) ?? routeHit(e);
 }
 canvas.onpointerup = (e) => {
   if(!pointers.delete(e.pointerId)) return;
   if (!chasing && moved < 6 && !e.button) {
-    const id = hit(e)?.id;
+    const target=hit(e);
+    if(target?.stop&&!trips?.active)return inspectStop(target);
+    const id = target?.id;
     if (id && typeof id === "object") return finder.pick(id);
     if (trips?.active && !id) return;
     if (id) trips?.close();
@@ -1251,7 +1293,10 @@ $("#search").onclick = () => {
 $("input").oninput = results;
 function results() {
   if (finder) return finder.results();
-  pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
+  loadFinder();
+}
+function loadFinder(){
+  return pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
       stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace, board,
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
@@ -1555,6 +1600,7 @@ function addHit(list, x,y,w,id,h) {
   list.push(box);
 }
 function draw(activePath, vehicle, inRange) {
+  routeCount=0;
   if (chasing || trips?.quiet || flight !== null || paused !== null) {
     if (!overlayEmpty) {
       ctx.clearRect(0, 0, w, h);
@@ -1591,7 +1637,7 @@ function draw(activePath, vehicle, inRange) {
       colors[vehicle.mode],
       dist,
       useRibbon(vehicle),
-      w, h,
+      w, h, markStop,
     );
   }
   pins.length = dots.length = 0;

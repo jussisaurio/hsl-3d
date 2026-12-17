@@ -1,3 +1,5 @@
+import { assetFetch } from "./asset-url.js";
+import { routePoles, supplement } from "./route-poles.js";
 import { finderKeys } from "./finder-keys.js";
 import platformRows from "./platform-stops.json";
 import { platforms, serviceLabel } from "./platform-search.js";
@@ -51,14 +53,78 @@ export function createFinder({
       }));
   }
   function ensureIndex() {
-    return (request ??= loadStops()
+    return (request ??= Promise.all([
+      loadStops(),
+      import("./route-extras.json"),
+    ])
       .then(
-        (rows) =>
-          (index = rows.concat(platforms(platformRows, project, limits))),
+        ([rows, { default: extraRows }]) =>
+          (index = supplement(
+            rows.concat(platforms(platformRows, project, limits)),
+            extraRows,
+            project,
+            limits,
+          )),
       )
       .catch(() => {
         request = null;
       }));
+  }
+  let positions;
+  async function inspect(dots, mode, line, intent) {
+    const requestId = intent();
+    keys.reset();
+    refreshSaved = null;
+    const pending = element("div", "Finding " + dots[0][2] + "…");
+    list.replaceChildren(pending);
+    list.scrollTop = 0;
+    shuffle.hidden = true;
+    input.value = dots[0][2];
+    $("#finder").hidden = false;
+    const current = () => {
+      if (!pending.isConnected || $("#finder").hidden) return false;
+      if (requestId !== intent()) {
+        hide();
+        return false;
+      }
+      return true;
+    };
+    try {
+      positions ??= Promise.all([
+        ensureIndex(),
+        assetFetch("/route-points.json", {
+          signal: AbortSignal.timeout(12000),
+        }).then((r) => {
+          if (!r.ok) throw Error(r.status);
+          return r.json();
+        }),
+      ])
+        .then(([rows, points]) => routePoles(points, rows, project))
+        .catch((error) => {
+          positions = undefined;
+          throw error;
+        });
+      const resolve = await positions;
+      if (!current()) return;
+      const matches = resolve(dots, mode);
+      if (matches.length === 1) return watchStop(matches[0]);
+      if (!matches.length) {
+        results();
+        const note = element("div", "No exact platform · Search results");
+        note.className = "service-change";
+        list.prepend(note);
+      } else {
+        const note = element("div", line + " · Choose a stop to watch");
+        note.className = "service-change";
+        list.replaceChildren(note, ...stopResults(matches, fold(input.value)));
+      }
+      if (!matchMedia("(pointer:coarse)").matches) input.focus();
+    } catch (error) {
+      if (!current()) return;
+      const retry = element("button", "Stops unavailable · Retry");
+      retry.onclick = () => inspect(dots, mode, line, intent);
+      list.replaceChildren(retry);
+    }
   }
   function nearby() {
     const button = element("button", "Stops near map centre");
@@ -335,14 +401,17 @@ export function createFinder({
           return;
         }
         const matches = findStops(index, term, x, z, byName ? aliases : null);
+        // Keep links to an original pole stable when a second, qualified
+        // pole with the same code is closer to the startup camera.
+        const linked =
+          autoOpen && matches.find((s) => fold(s.ref ?? s.code) === term);
         if (
           autoOpen &&
           !$("#finder").hidden &&
           input.value === autoOpen &&
-          matches[0] &&
-          fold(matches[0].ref ?? matches[0].code) === term
+          linked
         )
-          watchStop(matches[0]);
+          watchStop(linked);
         stops.replaceChildren(...stopResults(matches, term));
       };
       if (index && (!byName || aliases)) render();
@@ -582,6 +651,7 @@ export function createFinder({
     ctx.restore();
   }
   return {
+    inspect,
     results,
     refreshSaved() {
       refreshSaved?.();
