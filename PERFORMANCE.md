@@ -2907,3 +2907,43 @@ compares the sum of median draw times for the four wide views at each scale.
 The timed one-pixel readback forces deferred drawing to finish and includes
 synchronization overhead. Use this for relative paint comparisons only.
 Passenger and chase cameras skip this overlay.
+
+### Route paint and forecourt replay on f7cf3a0
+
+Against a073f91, the four wide views averaged 0.70 → 0.30 ms at 1× and
+0.85 → 0.30 ms at 1.6× in the standalone route check, including readback.
+Counts of solid route and white stop pixels matched in all four views.
+The release street test pans the station forecourt without selecting a
+vehicle, so it does not exercise the selected route stroke.
+
+Three desktop street comparisons failed the relative GPU p95 check.
+Each row gives candidate samples and both deployed controls in ms.
+
+| Candidate samples | Candidate median | Controls |
+| --- | ---: | --- |
+| 8.252, 7.684, 5.881 | 7.684 | 3.919, 6.938 |
+| 7.801, 7.650, 4.433 | 7.650 | 3.164, 3.190 |
+| 7.141, 8.445, 8.349 | 8.349 | 7.548, 6.647 |
+
+A standalone comparison passed at 4.250 ms against 6.970 and 3.822.
+The complete Apple GPU meter comparison passed at 6.573 against 3.147
+and 7.798. Those two controls spent 94.5% and 5.5% of active GPU time in
+P15 respectively. Matching the metered samples with street-residency.js
+gave the following partial coverage.
+
+| Clock tolerance | Paired windows | Frames live / candidate | GPU p95 live / candidate, ms |
+| ---: | ---: | ---: | ---: |
+| 0.10 | 46 | 728 / 733 | 4.569 / 4.125 |
+| 0.20 | 66 | 1,043 / 1,051 | 6.632 / 6.624 |
+| 0.30 | 105 | 1,662 / 1,669 | 7.033 / 7.343 |
+
+These are different runs from the failed releases. The matched subset
+cannot explain the unmatched frames or establish the clock distribution
+during those failures. Capture counters during qualification to distinguish
+a difference in submitted work from different GPU power states.
+
+Use `HSL_METER_STREET=1 npm run deploy:pages` on Apple Silicon to record
+the desktop street gate itself. This requires the optional meter and forces
+the full five-run comparison even on a passing first sample. All hard checks
+still apply. A failed subprocess stops publication. The log prints the trace
+directory for `node street-residency.js`. Other profiles run unchanged.

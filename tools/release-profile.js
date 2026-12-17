@@ -75,7 +75,15 @@ function buildControl(dir) {
   return join(dir, "dist");
 }
 
-if (process.argv[3] === "--sample") {
+// Meter the actual qualifying runs. Never substitute a later diagnostic
+// comparison for a failed release or repeat a child that exited nonzero.
+if (name === "desktopStreet" && process.argv.length === 3 &&
+    process.env.HSL_METER_STREET === "1") {
+  execFileSync("sh", ["gpu-profile.sh", "--compare", name], {
+    stdio: "inherit",
+    env: { ...process.env, HSL_METER_STREET: "0" },
+  });
+} else if (process.argv[3] === "--sample") {
   assert(process.send);
   const dir = process.argv[4];
   process.argv = [process.execPath, resolve(import.meta.dirname,script), "--gate", ...args];
