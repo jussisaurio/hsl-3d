@@ -6,11 +6,11 @@
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
     <script type="module" crossorigin src="/hsl-3d/assets/three-BEVOIndP.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-Cwx83BrZ.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-CSeIMHOz.js"></script>
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-5oVeKtH8.js">
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-BEVOIndP.js">
     <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-model-Dya8botP.js">
-    <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-DSTPNGeJ.css">
+    <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-ync_s3hp.css">
   <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-f5a31da08849e51a30e85ec7.js">
     <script>
     const openingFiles=["/hsl-3d/data/c616e3477d33d9795ec4c4fe.bin","/hsl-3d/data/40aaacd113a5b6ffa8148092.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/085e8779c763391aa2176b58.webp","/hsl-3d/data/f08a87d160180caca26ecc86.webp","/hsl-3d/data/0a8e59933cedfe4102f44a51.webp","/hsl-3d/data/9edba89047390d1fbbaa01ed.webp"];
@@ -147,13 +147,13 @@
         </button></div>
         <p></p>
         <div id="telemetry" hidden>
-          <div class="speed-history" title="Reported speed over the last 40 seconds">
+          <button class="speed-history" aria-haspopup="dialog" title="Inspect reported positions and speeds over the last 40 seconds">
             <svg viewBox="0 0 124 26" aria-hidden="true">
               <path d="M2 23H122 M32 20v5 M62 20v5 M92 20v5" stroke="currentColor" opacity=".3"/>
               <path id="speed-path" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>
             </svg>
-            <small>Speed · 40 s</small>
-          </div>
+            <small>Trip recorder · 40 s ↗</small>
+          </button>
           <div class="timing"><strong></strong><small></small></div>
         </div>
         <div id="seat-selector" role="group" aria-label="Onboard view" hidden>
