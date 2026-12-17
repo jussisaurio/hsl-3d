@@ -36,6 +36,7 @@ export function readBook(storage) {
     wins: count(book?.wins),
     rounds: count(book?.rounds),
     best: count(book?.best),
+    inspection: count(book?.inspection) <= 7 ? count(book?.inspection) : 0,
   };
 }
 export function souvenir(v, online, time, serial) {

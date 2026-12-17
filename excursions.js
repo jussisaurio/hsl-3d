@@ -21,6 +21,7 @@ import { fieldNotes } from "./field-notes.js";
 import {
   createElement,
   Trophy,
+  Stamp,
   TramFront,
   Tickets,
   MapPin,
@@ -164,6 +165,14 @@ export function excursions(api) {
         book.stamps.length + " / " + fieldNotes.length + " sights stamped",
       ],
       [
+        "inspect",
+        Stamp,
+        "Stamp Duty",
+        book.inspection
+          ? "Inspect bilingual signs · Best " + book.inspection + " / 7"
+          : "Catch the swapped Swedish stop names",
+      ],
+      [
         "print",
         Tickets,
         "Ticket machine",
@@ -197,6 +206,7 @@ export function excursions(api) {
         spotting: () => spotting(),
         lost: () => lost(),
         quiz: () => quiz(),
+        inspect: inspection,
         print: () => machine(),
         radio: desk,
         music,
@@ -204,6 +214,46 @@ export function excursions(api) {
       },
       "trip-menu",
     );
+  }
+  async function inspection() {
+    page("Stamp Duty", "<h3>Sorting the paperwork…</h3>");
+    const token = serial;
+    try {
+      const { shift, inspect } = await import("./inspection.js");
+      if (token !== serial) return;
+      const cards = await shift();
+      if (token !== serial) return;
+      inspect(cards, {
+        page,
+        button,
+        esc,
+        book,
+        save,
+        visit(stop) {
+          api.view(stop.x, stop.z, 58, -stop.angle - Math.PI / 2, 0.67);
+          const pin = document.createElement("div");
+          pin.className = "race-pin";
+          pin.style.setProperty(
+            "--ink",
+            stop.mode === "tram" ? "#92e7c6" : "#94d4ff",
+          );
+          pin.textContent = stop.code;
+          markers.append(pin);
+          onFrame = () => {
+            const p = api.project(stop.x, stop.z);
+            pin.hidden = !p.visible;
+            pin.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`;
+          };
+        },
+        machine,
+        again: inspection,
+      });
+    } catch (error) {
+      if (token === serial) {
+        console.warn("Sign inspection unavailable", error);
+        empty("Sign office closed", inspection);
+      }
+    }
   }
   function spotting(index = cameraFor(api.state())) {
     const view = platforms[index];
@@ -657,7 +707,14 @@ export function excursions(api) {
       );
       quiet = true;
     }
-    const guessView = { zoom: 1, left: 0, top: 0, u: .5, v: .5, marked: false };
+    const guessView = {
+      zoom: 1,
+      left: 0,
+      top: 0,
+      u: 0.5,
+      v: 0.5,
+      marked: false,
+    };
     function guess() {
       let tiles = "";
       for (let j = -2; j <= 2; j++)
@@ -782,6 +839,7 @@ export function excursions(api) {
     }
     if (token !== serial) return;
     const art = document.createElement("canvas");
+    if (!existing && book.inspection === 7) ticket.inspector = true;
     drawTicket(art, ticket);
     if (!existing) {
       book.serial = ticket.serial;
@@ -811,9 +869,10 @@ export function excursions(api) {
       },
       "print-room",
     );
+    if (ticket.inspector) art.dataset.inspector = "gull";
     art.setAttribute(
       "aria-label",
-      `Souvenir ${ticket.serial}, ${labels[ticket.mode]} ${ticket.line} to ${ticket.to}`,
+      `Souvenir ${ticket.serial}, ${labels[ticket.mode]} ${ticket.line} to ${ticket.to}${ticket.inspector ? ", with the inspector gull" : ""}`,
     );
     $("#ticket-print").append(art);
   }

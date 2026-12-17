@@ -56,3 +56,29 @@ for (let n = 0; n < 365; n++) {
   assert.equal(a.length, 3);
   assert.deepEqual(course(fieldNotes, String(n)), a);
 }
+
+import { inspectionRound } from "../inspection-round.js";
+import { stopIndex } from "../stop-search.js";
+import { readFileSync } from "node:fs";
+const names = JSON.parse(readFileSync("stop-names-sv.json"));
+const stops = stopIndex(JSON.parse(readFileSync("public/stops.json")));
+let seed = 1973;
+const random = () =>
+  (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+for (let i = 0; i < 40; i++) {
+  const cards = inspectionRound(stops, names, random);
+  assert.equal(cards.length, 7);
+  const hits = cards.filter((c) => c.match).length;
+  assert(hits === 3 || hits === 4);
+  const used = new Set();
+  for (const { actual, printed, match } of cards) {
+    assert.equal(names[actual.stop.name] === printed.sv, match);
+    assert.equal(names[printed.stop.name], printed.sv);
+    assert(!used.has(actual.stop.name));
+    assert(!used.has(printed.stop.name));
+    used.add(actual.stop.name);
+    used.add(printed.stop.name);
+  }
+}
+assert.equal(readBook({ getItem: () => '{"inspection":8}' }).inspection, 0);
+assert.equal(readBook({ getItem: () => '{"inspection":7}' }).inspection, 7);

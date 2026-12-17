@@ -26,6 +26,7 @@ Press **G** or tap the yellow ticket. The games work with live reports or the la
 - **Field trip** visits four of fourteen sights at a time. Each answer links to a source. The stamp book prioritises stops you haven’t visited.
 - **Transit FM** arranges a bus, train, tram, metro and ferry as a five-part band. Speeds set the number of notes per bar. Missing modes sit out. Press Play to start, tap a part to mute it or Recast for different services. Closing the studio stops the sound.
 - **Dispatch desk** finds services with small claims to fame using a snapshot of fresh reports. Pick one to follow it.
+- **Stamp Duty** puts seven bilingual stop signs on your desk. Stamp each **Same stop** or **Mismatch**, then compare the real stops on the map. A perfect shift earns the uniformed seagull on future souvenir tickets. Previously issued tickets stay as printed.
 - **Ticket machine** prints an illustrated souvenir. Press **T** with a vehicle selected to print it directly. The last 30 tickets, collected stamps and scores stay in local browser storage when available. Download a PNG to keep a permanent copy.
 
 Run `npm run test:trips` for the interactive Chrome checks. Run `node tools/excursions-check.js --live` after deployment to check the published site and feed.

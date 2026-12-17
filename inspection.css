@@ -1,0 +1,132 @@
+.inspection .punches {
+  display: flex;
+  gap: 7px;
+  margin: 9px 0 15px;
+}
+.inspection .punches i {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  aspect-ratio: 1;
+  border: 1px dashed #7d93aa;
+  border-radius: 50%;
+  color: #adc3d6;
+  font: 600 12px monospace;
+}
+.inspection i.hit {
+  background: #80ebc5;
+  border-color: #80ebc5;
+  color: #092f27;
+}
+.inspection i.miss {
+  background: #ffad98;
+  border-color: #ffad98;
+  color: #50190d;
+}
+.sign-form {
+  background:
+    repeating-linear-gradient(115deg, #18303606 0 1px, transparent 1px 5px),
+    #f7edcf;
+  color: #152e3a;
+  padding: 13px 15px 11px;
+  border-radius: 6px;
+  box-shadow: 0 3px 0 #af9f7d;
+}
+.sign-form > div {
+  font: bold 12px monospace;
+  letter-spacing: 1px;
+  border-bottom: 1px dashed #7c806d;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+}
+.sign-form > div b {
+  background: #143d50;
+  color: #fff4d5;
+  padding: 3px 5px;
+  border-radius: 3px;
+}
+.sign-form > div span {
+  float: right;
+}
+.sign-form p {
+  color: #152e3a;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 3px 0;
+  font-size: clamp(17px, 5cqw, 22px);
+  font-weight: 750;
+  letter-spacing: -0.6px;
+  overflow-wrap: anywhere;
+  line-height: 1.24;
+}
+#excursion .sign-form small {
+  color: #35616e;
+  font: bold 12px monospace;
+}
+.inspection .sign-form + .quip {
+  margin-top: 16px;
+}
+#excursion .approve,
+#excursion .reject {
+  font-size: 14px;
+  justify-content: center;
+  padding: 8px 4px;
+  min-height: 48px;
+}
+#excursion .approve {
+  background: #92e7c6;
+  color: #073a2a;
+}
+#excursion .reject {
+  background: #ffb19b;
+  color: #522010;
+}
+#excursion .approve:hover,
+#excursion .reject:hover {
+  filter: brightness(1.12);
+}
+.inspection .trip-actions + small {
+  display: block;
+  margin-top: 12px;
+}
+.ink-verdict {
+  display: inline-block;
+  transform: rotate(-4deg);
+  margin: 7px 4px 10px;
+  border: 3px double currentColor;
+  border-radius: 5px;
+  padding: 4px 12px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font: bold 20px monospace;
+}
+.ink-verdict.pass {
+  color: #92e7c6;
+}
+.ink-verdict.fail {
+  color: #ffb19b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ink-verdict {
+    animation: stamp-duty 0.21s ease-out;
+  }
+  @keyframes stamp-duty {
+    from {
+      opacity: 0;
+      transform: scale(1.35) rotate(-12deg);
+    }
+    75% {
+      transform: scale(0.94) rotate(-4deg);
+    }
+  }
+}
+.sign-pair {
+  padding: 9px 0;
+  border-top: 1px dashed #ffffff33;
+  overflow-wrap: anywhere;
+  color: #c5ddec;
+}
+.sign-pair b {
+  color: #fff;
+}

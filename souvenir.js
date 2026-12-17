@@ -503,6 +503,41 @@ function grain(ctx, seed) {
   ctx.restore();
 }
 
+// Keep the original three-ink look. The sun doubles as the badge.
+function inspector({ c, at, dot, path, box }) {
+  at(604, 127, () => {
+    c.rotate(-0.11);
+    dot(ink, 0, 0, 88);
+    dot(sun, 0, 0, 83);
+    dot(ink, 0, 0, 76);
+    dot(paper, 0, 0, 73);
+    // Shoulders, collar, neck and bill.
+    path(ink, "M-60 43Q-56 22 -21 16L26 19Q54 23 60 43Q0 111 -60 43");
+    path(
+      paper,
+      "M-24 13Q-18 -3 -20 -20Q-11 -50 24 -34Q33 -23 30 -9L19 4L24 21L0 51L-28 19Z",
+    );
+    path(ink, "M-26 13L0 48L24 16L38 23L23 54L-22 54L-42 26Z", 4);
+    path(ink, "M19 -9L31 -20Q59 -16 62 0L45 -3L25 3Z");
+    path(sun, "M24 -9L32 -16Q49 -13 56 -5L46 -7L26 -1Z");
+    dot(stamp, 43, -5, 3);
+    dot(ink, 11, -11, 5);
+    dot(paper, 12, -12, 1.3);
+    path(ink, "M-4 -21L21 -17L23 -22L-7 -26Z");
+    // Peaked cap, rank bars and tie.
+    path(
+      ink,
+      "M-26 -21L-48 -39L-43 -51L-7 -65L35 -51L35 -37L54 -29Q37 -18 13 -26L-26 -20",
+    );
+    path(sun, "M-28 -29L31 -37L31 -33L-27 -25Z");
+    dot(sun, 4, -47, 8);
+    dot(ink, 4, -47, 4);
+    path(stamp, "M-10 19L10 19L4 29L6 40L0 47L-7 39L-4 28Z");
+    for (const y of [37, 44]) box(sun, -48, y, 18, 4);
+    dot(sun, 36, 39, 7);
+  });
+}
+
 export function drawTicket(canvas, snapshot) {
   const { mode, serial } = snapshot;
   const [paint, accent, sky, title] = Object.hasOwn(plates, mode)
@@ -529,6 +564,7 @@ export function drawTicket(canvas, snapshot) {
     c.rect(0, 0, 828, 552);
     c.clip();
     skyline(tools, sky, random);
+    if (snapshot.inspector) inspector(tools);
     if (mode === "ferry") boat(tools, data.line, paint, accent);
     else landVehicle(tools, mode, data.line, data.to, paint, accent);
     c.globalAlpha = 0.33;
