@@ -57,12 +57,37 @@ try {
       requestAnimationFrame(measure);
     };
     requestAnimationFrame(measure);
-    const proto = WebGL2RenderingContext.prototype,
-      draw = proto.drawArraysInstanced;
-    proto.drawArraysInstanced = function (...args) {
-      if (counts.includes(args[2]) && args[3] > 0)
-        window.cabinDraws[args[2]] = (window.cabinDraws[args[2]] || 0) + 1;
-      return draw.apply(this, args);
+    // Indexed cabins draw clipped ranges. Identify a layer by its full
+    // element buffer and count positive draws, including reused VAOs.
+    const proto = WebGL2RenderingContext.prototype;
+    const sizes = new WeakMap(), bindings = new WeakMap();
+    let vao, index;
+    const bindArray = proto.bindVertexArray;
+    proto.bindVertexArray = function (next) {
+      vao = next;
+      index = bindings.get(vao || this);
+      return bindArray.call(this, next);
+    };
+    const bindBuffer = proto.bindBuffer;
+    proto.bindBuffer = function (target, buffer) {
+      if (target === this.ELEMENT_ARRAY_BUFFER) {
+        index = buffer;
+        bindings.set(vao || this, index);
+      }
+      return bindBuffer.call(this, target, buffer);
+    };
+    const upload = proto.bufferData;
+    proto.bufferData = function (target, data) {
+      if (target === this.ELEMENT_ARRAY_BUFFER && index)
+        sizes.set(index, data.length);
+      return upload.apply(this, arguments);
+    };
+    const draw = proto.drawElementsInstanced;
+    proto.drawElementsInstanced = function (mode, count, type, offset, instances) {
+      const n = sizes.get(index);
+      if (counts.includes(n) && count > 0 && instances > 0)
+        window.cabinDraws[n] = (window.cabinDraws[n] || 0) + 1;
+      return draw.apply(this, arguments);
     };
     window.probeFaces = 0;
     const gl = WebGL2RenderingContext.prototype,
