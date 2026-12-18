@@ -70,3 +70,43 @@ test("a transfer on foot keeps distinct lines, but leaving Walk or changing time
   hops.update([], 106, false, 0, 0, "", null, false);
   assert.equal(hops.continuing(next.id, false), false);
 });
+test("visible poles beat hidden vehicles but a distant pole does not replace a nearby one", () => {
+  const visible = streetTarget(
+    [bus],
+    100,
+    0,
+    0,
+    poles,
+    "",
+    null,
+    null,
+    (x) => x === 25,
+  );
+  assert.equal(visible.id, undefined);
+  assert.equal(visible.row[4], "H2");
+  const other = streetTarget(
+    [],
+    100,
+    0,
+    0,
+    poles,
+    "",
+    null,
+    null,
+    (x) => x === 15,
+  );
+  assert.equal(other.row[4], "H1");
+  const hidden = streetTarget(
+    [],
+    100,
+    0,
+    0,
+    [[100, ...poles[0].slice(1)], poles[1]],
+    "",
+    null,
+    null,
+    (x) => x === 15,
+  );
+  assert.equal(hidden.row[4], "H2");
+  assert.equal(hidden.obscured, true);
+});

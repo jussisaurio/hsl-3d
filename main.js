@@ -823,10 +823,19 @@ const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
 let walkHud, touchStick, sprint, lastExit;
 function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
+const walkEye = {x:0, y:0, z:0};
+function obscured(a,b) {
+  return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
+}
 function walkChoices(guide) {
   if (sprint || !walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
   const choices = walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
-  if (!choices.length && guide) guide(vehicles, feedTime, x, z, nearbyStops, filter, online, lastExit);
+  if (!choices.length && guide) {
+    walkEye.x = x;
+    walkEye.z = z;
+    walkEye.y = freeCameraGround(x,z) + 1.7;
+    guide(vehicles, feedTime, x, z, nearbyStops, filter, online, lastExit, obscured);
+  }
   return choices;
 }
 function faceStop(angle) {

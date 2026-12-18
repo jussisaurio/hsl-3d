@@ -12,6 +12,7 @@ export function streetTarget(
   filter,
   previous,
   lastExit,
+  blocked = clear,
 ) {
   let target,
     score = Infinity;
@@ -28,7 +29,7 @@ export function streetTarget(
     const rank = d - (previous?.id === v.id ? 9 : 0) - (v.doors === 1 ? 12 : 0);
     if (rank >= score) continue;
     const stop = servedStop(v, poles, noRoute);
-    if (!stop) continue;
+    if (!stop || blocked(v.x, v.z)) continue;
     score = rank;
     target = {
       id: v.id,
@@ -42,6 +43,8 @@ export function streetTarget(
     };
   }
   if (target) return target;
+  // A direct view beats a slightly shorter bearing through a building.
+  // Limit the detour, especially when the nearest stop is just round a corner.
   for (const row of poles) {
     const [a, b, , flags, code] = row;
     const mode = flags & 1 ? "tram" : "bus";
@@ -49,12 +52,18 @@ export function streetTarget(
     const d = Math.hypot(a - x, b - z);
     const rank = d - (previous?.row[4] === code ? 5 : 0);
     if (!(d <= 180 && rank < score)) continue;
-    score = rank;
-    target = { x: a, z: b, row, mode };
+    const obscured = blocked(a, b);
+    const cost = obscured ? rank * 1.35 + 20 : rank;
+    if (cost >= score) continue;
+    score = cost;
+    target = { x: a, z: b, row, mode, obscured };
   }
   return target;
 }
 function noRoute() {}
+function clear() {
+  return false;
+}
 
 export function bearing(dx, dz, yaw) {
   const angle = Math.atan2(dx, -dz) + yaw;

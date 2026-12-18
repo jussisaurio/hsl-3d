@@ -330,8 +330,18 @@ guide.onclick = () => {
 function write(el, value) {
   if (el.textContent !== value) el.textContent = value;
 }
-function scan(vehicles, time, x, z, rows, filter, online, lastExit) {
-  current = streetTarget(vehicles, time, x, z, rows, filter, target, lastExit);
+function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
+  current = streetTarget(
+    vehicles,
+    time,
+    x,
+    z,
+    rows,
+    filter,
+    target,
+    lastExit,
+    blocked,
+  );
   if (!current) return;
   const { row, id, mode, line, to, doors } = current;
   const [, , , , code, name, lines] = row;
@@ -343,7 +353,7 @@ function scan(vehicles, time, x, z, rows, filter, online, lastExit) {
       ? next.line + (next.live ? " · Live " : " · Scheduled ") + next.when
       : (mode === "tram" ? "Tram " : "Bus ") + code + " · " + lines;
   write(heading, title);
-  write(detail, subtitle);
+  write(detail, current.obscured ? "Out of sight · " + code : subtitle);
   const hint =
     "Look toward " +
     title +
