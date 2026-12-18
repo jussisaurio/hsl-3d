@@ -1312,6 +1312,12 @@ function loadFinder(){
   return pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
       stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace, board,
+      myLocation() {
+        const ride = follow && vehicles.find(v => v.id === selected);
+        const point = ride || (steering && !walking ? eye : { x, z });
+        const source = ride ? ride.mode + " " + ride.line : walking ? "on foot" : steering ? "below camera" : "map centre";
+        return { x: point.x, z: point.z, name: "My location · " + source };
+      },
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
         setFilter("");
@@ -2268,6 +2274,8 @@ if (
 loadTerrain().then(startMap);
 function startMap() {
   const pole = query.get("stop");
+  const update=query.get("appUpdate");
+  if(update)loadFinder().then(()=>finder?.recover(update));
   if (pole && (pole === "nearby" || /^\p{L}{1,2}\d{4}(?:-\d{7})?$/u.test(pole)) && !startTour && !rideId && !replayCrossing) {
     $("input").value = pole;
     $("#finder").hidden = false;

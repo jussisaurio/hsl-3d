@@ -1,0 +1,260 @@
+import { apiPost, refreshApp } from "./api-client.js";
+import { fold, findStops } from "./stop-search.js";
+import "./journey.css";
+const clock = new Intl.DateTimeFormat("fi-FI", {
+  timeZone: "Europe/Helsinki",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const time = (t) =>
+  clock
+    .format(new Date(t.estimated?.time || t.scheduledTime))
+    .replace(".", ":");
+function coords({ x, z }) {
+  return [
+    (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
+      Math.PI,
+    ((x / 1216 + 9327 - 8192) * 360) / 16384,
+  ];
+}
+function button(label, click) {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.textContent = label;
+  el.onclick = click;
+  return el;
+}
+export function journey({
+  recovery,
+  myLocation,
+  destination,
+  start,
+  stops,
+  aliases,
+  inspectStop,
+  endpoint,
+}) {
+  const panel = document.createElement("dialog");
+  panel.id = "journey";
+  panel.setAttribute("aria-label", "Journey planner");
+  panel.innerHTML = `<div class="journey-title"><strong>Journey planner</strong><button aria-label="Close planner">×</button></div>
+  <form><label>From<input autocomplete="off" placeholder="Stop or station"></label>
+  <button type="button" aria-label="Swap stops">⇅</button>
+  <label>To<input autocomplete="off" placeholder="Stop or station"></label>
+  <div class="matches"></div><div class="journey-actions"><button type="button" class="locate">◎ My location</button><button type="submit">Leave now</button></div></form>
+  <small role="status"></small><div class="options"></div>`;
+  const $ = (q) => panel.querySelector(q);
+  const fields = [...panel.querySelectorAll("input")],
+    points = [start, null],
+    matches = $(".matches"),
+    note = $("small"),
+    output = $(".options"),
+    submit = $("[type=submit]");
+  let pending;
+  function reset() {
+    pending?.abort();
+    pending = null;
+    matches.replaceChildren();
+    output.replaceChildren();
+    submit.disabled = !points.every(Boolean);
+    note.textContent = "HSL · Current local time in Helsinki, even in replay";
+  }
+  function choose(i, s) {
+    points[i] = s;
+    fields[i].value = s ? s.name + (s.code ? " · " + s.code : "") : "";
+    reset();
+  }
+  choose(0, start);
+  $(".locate").onclick = () => {
+    choose(0, myLocation());
+    note.textContent = "Starting from your current position in the 3D map.";
+    (points[1] ? submit : fields[1]).focus();
+  };
+  fields.forEach((field, i) => {
+    field.onfocus = () => field.select();
+    field.oninput = () => {
+      points[i] = null;
+      reset();
+      const term = fold(field.value);
+      if (!term) return;
+      const { x, z } = points[1 - i] || start;
+      for (const s of findStops(stops, term, x, z, aliases).slice(0, 10)) {
+        matches.append(
+          button(
+            [s.name, s.code, s.mode, s.platform && "track " + s.platform]
+              .filter(Boolean)
+              .join(" · "),
+            () => {
+              choose(i, s);
+              (points[1 - i] ? submit : fields[1 - i]).focus();
+            },
+          ),
+        );
+      }
+      if (!matches.childElementCount)
+        note.textContent = "No matching stops in the mapped area.";
+    };
+    field.onkeydown = (e) => {
+      if (matches.firstChild && ["Enter", "ArrowDown"].includes(e.key)) {
+        e.preventDefault();
+        if (e.key === "Enter") matches.firstChild.click();
+        else matches.firstChild.focus();
+      }
+    };
+  });
+  $("[aria-label='Swap stops']").onclick = () => {
+    const [a, b] = points;
+    choose(0, b);
+    choose(1, a);
+    if (!b) fields[0].focus();
+  };
+  function render({ legs, duration }, i) {
+    if (!legs.length) return;
+    const item = document.createElement("details"),
+      summary = document.createElement("summary");
+    item.open = i === 0;
+    const lines = legs.map((l) => l.route?.shortName).filter(Boolean);
+    summary.textContent =
+      time(legs[0].start) +
+      " – " +
+      time(legs.at(-1).end) +
+      " · " +
+      Math.round(duration / 60) +
+      " min · " +
+      (lines.join(" → ") || "Walk");
+    item.append(summary);
+    for (const l of legs) {
+      const row = document.createElement("div"),
+        title = document.createElement("strong"),
+        sub = document.createElement("span");
+      const walk = l.mode === "WALK";
+      title.textContent =
+        time(l.start) +
+        "  " +
+        (walk
+          ? "Walk " + Math.round(l.distance) + " m"
+          : (l.route?.shortName || l.mode) +
+            " → " +
+            (l.headsign || l.to.name)) +
+        (l.start.estimated?.time ? " · estimated" : "");
+      sub.textContent =
+        (walk ? "" : l.from.name + " → ") +
+        (l.to.name === "Destination" ? points[1].name : l.to.name) +
+        " · " +
+        time(l.end) +
+        (l.end.estimated?.time ? " estimated" : "");
+      row.append(title, sub);
+      if (!walk) {
+        const links = document.createElement("div");
+        links.className = "journey-stops";
+        for (const [role, place] of [
+          ["Board", l.from],
+          ["Exit", l.to],
+        ]) {
+          const id = place.stop?.gtfsId?.match(/^HSL:(\d+)$/)?.[1];
+          const stop = id && stops.find((s) => s.id === Number(id));
+          if (!stop) continue;
+          const link = button(role + " · " + stop.code, () => {
+            const scroll = panel.scrollTop;
+            panel.close();
+            inspectStop(stop, {
+              label: points[1].name,
+              open() {
+                document.body.append(panel);
+                panel.showModal();
+                link.focus({ preventScroll: true });
+                panel.scrollTop = scroll;
+              },
+            });
+          });
+          link.setAttribute(
+            "aria-label",
+            "View " + place.name + " " + stop.code + " in 3D · " + role,
+          );
+          links.append(link);
+        }
+        if (links.childElementCount) row.append(links);
+      }
+      item.append(row);
+    }
+    output.append(item);
+  }
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    reset();
+    const controller = (pending = new AbortController());
+    submit.disabled = true;
+    note.textContent = "Looking up departures…";
+    try {
+      const routes = await apiPost(
+        endpoint,
+        points.flatMap(coords),
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      routes.forEach(render);
+      note.textContent = routes.length
+        ? "Scheduled unless estimated · © Digitransit · " +
+          new Date().toLocaleString("en-GB", { timeZone: "Europe/Helsinki" }) +
+          " Helsinki"
+        : "No journeys found. Try another stop.";
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error.minimum) {
+        offerUpdate(error.minimum);
+        return;
+      }
+      if (error.message === "update_server") {
+        note.textContent =
+          "The planner service is updating. Try again shortly.";
+        return;
+      }
+      if (!controller.signal.aborted)
+        note.textContent =
+          error.message === "429"
+            ? "Too many requests. Please retry shortly."
+            : "Journey search unavailable. Please try again later.";
+    } finally {
+      if (!controller.signal.aborted) submit.disabled = false;
+    }
+  };
+  panel.onkeydown = (e) => e.stopPropagation();
+  $(".journey-title button").onclick = () => panel.close();
+  panel.onclose = () => {
+    pending?.abort();
+    if (!panel.open) panel.remove();
+  };
+  document.body.append(panel);
+  panel.showModal();
+  function offerUpdate(minimum, waiting = false) {
+    note.textContent = waiting
+      ? "The new app is still rolling out. Your stops are here. Try again shortly."
+      : "This planner needs a newer app. Reload to restore both stops and retry.";
+    output.replaceChildren(
+      button("Update app", () => {
+        try {
+          refreshApp(
+            "journey",
+            minimum,
+            points.map(({ x, z, name, code }) => ({ x, z, name, code })),
+          );
+        } catch {
+          note.textContent =
+            "This browser cannot save your stops for a reload. Refresh manually to update.";
+        }
+      }),
+    );
+  }
+  if (recovery) {
+    choose(1, recovery.data[1]);
+    if (recovery.ready) $("form").requestSubmit();
+    else offerUpdate(recovery.minimum, true);
+  } else if (destination) {
+    choose(1, destination);
+    note.textContent =
+      "From your position before opening this stop · Helsinki time";
+    submit.focus();
+  } else fields[1].focus();
+}

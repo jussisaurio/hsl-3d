@@ -1,0 +1,12 @@
+{
+  "name": "hsl-3d-journey",
+  "main": "journey-worker.js",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "JOURNEY_ORIGIN": "https://jussisaurio.github.io" },
+  "durable_objects": {
+    "bindings": [{ "name": "JOURNEYS", "class_name": "JourneyGate" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JourneyGate"] }]
+}

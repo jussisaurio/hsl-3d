@@ -22,6 +22,7 @@ function element(tag, text) {
   return node;
 }
 export function createFinder({
+  myLocation,
   stationViews,
   harborViews,
   districtViews,
@@ -125,6 +126,68 @@ export function createFinder({
       retry.onclick = () => inspect(dots, mode, line, intent);
       list.replaceChildren(retry);
     }
+  }
+  const endpoint = import.meta.env.DEV
+    ? "/api/journey"
+    : (import.meta.env.VITE_JOURNEY_ENDPOINT ??
+      (location.origin === "https://jussisaurio.github.io"
+        ? "https://hsl-3d-journey.hsl3d.workers.dev/api/journey"
+        : ""));
+  let itinerary;
+  function planner(stop, recovery, previous) {
+    const b = element("button", stop ? "Plan from here" : "Plan a journey");
+    b.className = "plan-journey";
+    async function open(destination) {
+      b.disabled = true;
+      const start = destination ? previous : stop || myLocation();
+      try {
+        const [{ journey }, stops] = await Promise.all([
+          import("./journey.js"),
+          ensureIndex(),
+          names(),
+        ]);
+        if (!recovery && (!b.isConnected || (!stop && $("#finder").hidden)))
+          return;
+        if (!stops) throw Error();
+        journey({
+          recovery,
+          start,
+          destination,
+          myLocation,
+          stops,
+          aliases,
+          inspectStop(s, saved) {
+            itinerary = saved;
+            watchStop(s);
+          },
+          endpoint,
+        });
+      } catch {
+        b.textContent = "Planner unavailable · Retry";
+      } finally {
+        b.disabled = false;
+      }
+    }
+    b.onclick = () => open();
+    const toHere =
+      previous && Math.hypot(previous.x - stop.x, previous.z - stop.z) > 75;
+    if (!itinerary && !toHere) return b;
+    const group = element("div");
+    if (toHere) {
+      const to = element("button", "Plan to here");
+      to.className = "plan-journey";
+      to.title = "From your position before opening this stop";
+      to.onclick = () => open(stop);
+      group.className = "journey-directions";
+      group.append(to);
+    }
+    group.append(b);
+    if (!itinerary) return group;
+    const back = element("button", "Back to journey · " + itinerary.label);
+    back.className = "plan-journey resume-journey";
+    back.onclick = () => itinerary.open();
+    group.prepend(back);
+    return group;
   }
   function nearby() {
     const button = element("button", "Stops near map centre");
@@ -378,6 +441,7 @@ export function createFinder({
       $("#shuffle small").textContent = "Board a moving service";
       const button = nearby();
       if (!term) {
+        if (endpoint) list.append(planner());
         const codes = saved.read();
         if (codes.length) savedList(codes);
       }
@@ -411,7 +475,7 @@ export function createFinder({
           input.value === autoOpen &&
           linked
         )
-          watchStop(linked);
+          watchStop(linked, true);
         stops.replaceChildren(...stopResults(matches, term));
       };
       if (index && (!byName || aliases)) render();
@@ -483,7 +547,11 @@ export function createFinder({
     card.remove();
     watch = card = updateStar = null;
   }
-  function watchStop(s) {
+  let beforeStop;
+  function watchStop(s, direct = false) {
+    const current = myLocation();
+    if (!watch || Math.hypot(current.x - watch.x, current.z - watch.z) > 75)
+      beforeStop = direct === true ? null : current;
     hide();
     const { x, z, code, name, mode, lines } = s;
     const station = s.platform !== undefined;
@@ -556,7 +624,9 @@ export function createFinder({
     const tools = element("div");
     tools.className = "pole-tools";
     tools.append(title.firstChild, link, star, close);
-    card.append(tools, title, note, rows);
+    card.append(tools, title);
+    if (endpoint) card.append(planner(s, null, beforeStop));
+    card.append(note, rows);
     const others = siblings(s, index);
     if (others.length) {
       const poles = element("div");
@@ -651,6 +721,12 @@ export function createFinder({
     ctx.restore();
   }
   return {
+    async recover(token) {
+      const { recoverApp } = await import("./api-client.js");
+      const record = recoverApp(token);
+      if (endpoint && record?.feature === "journey")
+        planner(record.data[0], record).click();
+    },
     inspect,
     results,
     refreshSaved() {

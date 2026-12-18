@@ -9,3 +9,6 @@ __pycache__/
 
 previews/
 dist-pages/
+
+.wrangler/
+.dev.vars*
