@@ -56,3 +56,56 @@ test("support overlapping deployments, distinguish stale clients from stale serv
   });
   assert.equal(incompatible("x", range).error, "invalid_version");
 });
+test("board times keep the original service day and schedule across delays and cancellations", async (t) => {
+  const day = 1797544800;
+  const upstream = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      data: {
+        stop: {
+          code: "H0070",
+          stoptimesWithoutPatterns: [
+            {
+              serviceDay: day,
+              scheduledDeparture: 87000,
+              realtimeDeparture: 87095,
+              realtime: true,
+              trip: { route: { shortName: "K" } },
+            },
+            {
+              serviceDay: day,
+              scheduledDeparture: 87600,
+              realtimeState: "CANCELED",
+              trip: { route: { shortName: "K" } },
+            },
+          ],
+        },
+      },
+    }),
+  );
+  const serve = journeyApi("test-only");
+  for (let i = 0; i < 2; i++) {
+    await serve(
+      Object.assign(["1020503"], {
+        method: "POST",
+        url: "/api/departures?api=1",
+        headers: { "content-type": "application/json" },
+      }),
+      {
+        writeHead(status) {
+          assert.equal(status, 200);
+        },
+        end(body) {
+          const { rows } = JSON.parse(body);
+          assert.deepEqual(
+            rows.map((r) => [r.scheduledAt, r.at, r.cancelled]),
+            [
+              [day + 87000, day + 87095, false],
+              [day + 87600, day + 87600, true],
+            ],
+          );
+        },
+      },
+    );
+  }
+  assert.equal(upstream.mock.callCount(), 1);
+});

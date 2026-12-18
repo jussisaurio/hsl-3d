@@ -126,6 +126,8 @@ export function journeyRouter(key) {
               to: t.headsign,
               live: !!live,
               cancelled: t.realtimeState === "CANCELED",
+              // Keep the timetable key stable when a live estimate moves.
+              scheduledAt: t.serviceDay + t.scheduledDeparture,
               at:
                 t.serviceDay +
                 (live ? t.realtimeDeparture : t.scheduledDeparture),
