@@ -12,6 +12,7 @@ let lightboxes = 0,
   prints = 0,
   pages = 0;
 const used = new Set();
+const districts = {};
 for (const name of readdirSync("public/city/openings")) {
   if (!name.endsWith(".bin")) continue;
   const data = readWindows(
@@ -41,9 +42,14 @@ for (const name of readdirSync("public/city/openings")) {
       positions.push([data[i + 1], data[i + 3]]);
     }
   }
+  if (name.startsWith("932")) districts[name] = positions.length;
 }
 assert.equal(used.size, 8);
 assert.equal(lightboxes, 14);
-assert.equal(pages, 9);
-assert(prints >= 30);
+assert.equal(pages - Object.keys(districts).length, 9);
+assert.deepEqual(districts, {
+  "9327-4743-17-74616-37944.bin": 3,
+  "9327-4743-17-74617-37945.bin": 6,
+});
+assert(prints - Object.values(districts).reduce((a, b) => a + b, 0) >= 30);
 console.log({ lightboxes, prints, pages, bytes: bytes.length });

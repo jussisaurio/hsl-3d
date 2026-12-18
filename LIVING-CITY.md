@@ -67,3 +67,9 @@ The independent decoder from 83d6da7 agreed on all 305 detail meshes and 716,494
 The first five-page batch adds 34 façades across Kallio, Karhupuisto, Töölöntori and Hanken in 10 locally streamed WebPs (415,244 bytes). Browser raycasts at six mapped street views hit the intended replacements at 12.9–14.0 px/m. See tools/corridors/README.md to reproduce the batch. Next check reconstructed windows, including dark Kallio ground floors and trees in the survey imagery.
 
 If an entire gesture profile suddenly runs at 33.3 ms per frame, run `node tools/display-clock.js`. An empty visible Chrome page measured 30 Hz here while the battery was discharging at 19%, then 60 Hz once charging resumed. Confirm the display cadence before retesting. Keep the independent GPU comparison and all missed-frame gates.
+
+### Production verified 18 December, 12:14 Helsinki
+
+Pages 1ae3b8e published main 9eb8b8e. Matched public HTML, service worker, opening JS, board and transfer chunks and both Punavuori and Kallio image hashes. Chrome visited both Punavuori views and Pasila and reported live IC 13 to Joensuu on track 6, 124 m, with a café. The final trackpad profiles recorded zero gaps. Throttled GPU p95 of 4.855 ms was between deployed controls of 4.711 and 5.312 ms. Compact street median was 4.01 ms. No release exception. The earlier discharging 30 Hz blank-tab result recovered to 60 Hz while charging.
+
+The next visual work should tackle distorted ground floors. The staged storefront and wall-check bundle targets 9eb8b8e. Merge the retail-print test with the newer two-page assertion when applying the bundle. Keep the separately staged larger city release and its server-first instructions distinct from this verified production version.
