@@ -252,3 +252,38 @@
     z-index: 1;
   }
 }
+.rb-compare {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+.rb-compare select {
+  min-width: 0;
+  background: #102f64;
+  color: #e4efff;
+  border: 1px solid #4773ae;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 16px;
+  height: 42px;
+  padding: 0 6px;
+}
+.rb-compare select:first-child {
+  flex: 1;
+}
+.rb-row .rb-first {
+  color: #81f1c0;
+  font-weight: 600;
+}
+.rb-arrival-track {
+  color: #ffdc65;
+  margin-bottom: 6px;
+}
+@container (max-width:460px) {
+  .rb-compare {
+    padding-inline: 8px;
+  }
+  .rb-compare select {
+    padding: 0 2px;
+  }
+}

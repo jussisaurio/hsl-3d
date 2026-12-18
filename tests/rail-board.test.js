@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { departures, clock, formation, platformView } from "../rail-data.js";
+import {
+  compareArrivals,
+  departures,
+  clock,
+  formation,
+  platformView,
+} from "../rail-data.js";
 import { createRailFeed, refreshMs } from "../rail-feed.js";
 const date = "2026-12-18",
   scheduledTime = date + "T08:35:00.000Z";
@@ -243,4 +249,75 @@ test("Panel close aborts the active request", async () => {
   const request = feed.board(ctrl.signal);
   ctrl.abort();
   await assert.rejects(request, { name: "AbortError" });
+});
+
+test("Departure order can reverse on arrival, allowing time to reach the track", () => {
+  const direct = (n, depart, arrive, extra = {}) => ({
+    ...train,
+    trainNumber: n,
+    timeTableRows: [
+      {
+        ...origin,
+        scheduledTime: new Date(now + depart * 60000).toISOString(),
+      },
+      {
+        ...stop("TKL"),
+        scheduledTime: new Date(now + arrive * 60000).toISOString(),
+        commercialTrack: "5",
+        ...extra,
+      },
+    ],
+  });
+  const rows = departures(
+    [
+      direct(10, 1, 25),
+      direct(11, 3, 26, {
+        liveEstimateTime: new Date(now + 19 * 60000).toISOString(),
+      }),
+      direct(12, 5, 14, { cancelled: true }),
+      direct(13, 5, 4),
+      direct(14, 6, 12, { trainStopping: false }),
+      direct(15, 8, 17, { commercialStop: false }),
+      { ...direct(16, 6, 14), cancelled: true },
+      direct(17, 7, 10, { actualTime: scheduledTime }),
+    ],
+    now,
+  );
+  const options = compareArrivals(rows, "TKL", now);
+  assert.deepEqual(
+    options.map((x) => x.row.number),
+    [11, 10, 13, 12, 16],
+  );
+  assert.equal(options[0].call.at, now + 19 * 60000);
+  assert.equal(options[0].call.estimated, true);
+  assert.equal(options[0].call.track, "5");
+  assert.equal(options[1].call.estimated, false);
+  assert.equal(options[2].call.at, null);
+  assert.equal(options[3].call.track, "");
+  assert.deepEqual(
+    compareArrivals(rows, "TKL", now + 2 * 60000).map((x) => x.row.number),
+    [11, 13, 12, 16],
+  );
+  assert.deepEqual(compareArrivals(rows, "XXX", now), []);
+});
+test("Ring trains offer one usable call per departure and exclude Central as a destination", () => {
+  const rows = departures(
+    [
+      {
+        ...train,
+        timeTableRows: [
+          origin,
+          { ...stop("PSL"), cancelled: true },
+          stop("LEN"),
+          { ...stop("PSL"), scheduledTime: date + "T09:37:00Z" },
+          stop("HKI"),
+        ],
+      },
+    ],
+    now,
+  );
+  const matches = compareArrivals(rows, "PSL", now);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].call.at, Date.parse(date + "T09:37:00Z"));
+  assert.deepEqual(compareArrivals(rows, "HKI", now), []);
 });

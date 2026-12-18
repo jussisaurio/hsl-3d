@@ -1,4 +1,4 @@
-import { clock, platformView } from "./rail-data.js";
+import { clock, compareArrivals, platformView } from "./rail-data.js";
 import { createRailFeed, refreshMs, expireMs } from "./rail-feed.js";
 import "./rail-board.css";
 const feed = createRailFeed();
@@ -46,15 +46,46 @@ export function openRailBoard(showTrack) {
   <span class="rb-time"></span><button aria-label="Close train departures" autofocus>×</button>
  </div>
  <div class="rb-tools"><div role="group" aria-label="Filter departures"></div><span class="rb-stamp" role="status">Connecting…</span></div>
- <div class="rb-grid rb-key"><span>Time</span><span>Train</span><span>Destination</span><span>Track</span></div>
+ <div class="rb-compare">
+ <select aria-label="Compare direct arrivals at"><option value="">Compare arrivals at…</option></select>
+ <select aria-label="Time needed to reach the train" hidden><option value="0">Leave now</option><option value="3">In 3+ min</option><option value="5">In 5+ min</option><option value="10">In 10+ min</option></select>
+ </div>
+ <div class="rb-grid rb-key"><span>Depart</span><span>Train</span><span>Destination</span><span>Track</span></div>
  <div class="rb-list"></div>
- <div class="rb-foot">Helsinki time · Real timetable, independent of replay. Times are scheduled unless marked EST. Confirm tracks at the station.
+ <div class="rb-foot">Helsinki time · Next 16 trains, independent of replay. Scheduled unless marked EST. Check tracks and tickets at the station.
  <div>Summarised from <a href="https://www.digitraffic.fi/en/railway-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / digitraffic.fi</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div></div>`;
   const $ = (q) => modal.querySelector(q);
   const list = $(".rb-list"),
     stamp = $(".rb-stamp"),
     time = $(".rb-time"),
-    filters = $(".rb-tools div");
+    filters = $(".rb-tools div"),
+    destination = $(".rb-compare select"),
+    margin = $(".rb-compare select:last-child");
+  let nextCutoff = Infinity;
+  function refreshChoices(rows) {
+    const code = destination.value;
+    const stops = new Map();
+    for (const row of rows)
+      for (const call of row.arrivals)
+        stops.set(
+          call.code,
+          call.code === "LEN" ? "Lentoasema · Airport" : call.name,
+        );
+    // Keep a selected station through feed outages and rolling departures.
+    if (code && !stops.has(code))
+      stops.set(code, destination.selectedOptions[0].textContent);
+    destination.replaceChildren(new Option("Compare arrivals at…", ""));
+    for (const [id, name] of [...stops].sort((a, b) =>
+      a[1].localeCompare(b[1], "fi"),
+    ))
+      destination.add(new Option(name, id));
+    destination.value = code;
+  }
+  destination.onchange = margin.onchange = () => {
+    chosen = null;
+    list.scrollTop = 0;
+    render();
+  };
   let filter = "",
     snapshot,
     chosen,
@@ -101,7 +132,7 @@ export function openRailBoard(showTrack) {
       else host.textContent = "Formation unavailable.";
     }
   }
-  function details(row) {
+  function details(row, call) {
     const box = el("div", "rb-detail");
     box.id = "rb-details";
     const top = el(
@@ -133,6 +164,14 @@ export function openRailBoard(showTrack) {
             "Cancelled stops · " + row.skipped.join(", "),
           ),
         );
+      if (call && !call.skipped && call.track)
+        box.append(
+          el(
+            "div",
+            "rb-arrival-track",
+            call.name + " · Arrival track " + call.track,
+          ),
+        );
       const stock = el("div", "rb-stock", "Checking formation…");
       box.append(stock);
       loadStock(row, stock);
@@ -149,15 +188,27 @@ export function openRailBoard(showTrack) {
     const active = document.activeElement?.dataset.focus;
     const scroll = list.scrollTop;
     const now = Date.now();
-    const rows =
+    const available =
       snapshot?.rows.filter(
         (r) =>
           (!filter || r.category === filter) &&
           r.at >= now - (r.cancelled ? 180000 : 60000),
       ) || [];
-    if (!rows.some((r) => r.key === chosen)) chosen = null;
+    const code = destination.value;
+    const buffer = Number(margin.value) * 60000;
+    margin.hidden = !code;
+    $(".rb-key span:nth-child(3)").textContent = code
+      ? "Arrival ↑"
+      : "Destination";
+    const rows = code
+      ? compareArrivals(available, code, now + buffer)
+      : available.map((row) => ({ row }));
+    nextCutoff = code
+      ? Math.min(...rows.map(({ row }) => row.at - buffer))
+      : Infinity;
+    if (!rows.some(({ row }) => row.key === chosen)) chosen = null;
     const frag = document.createDocumentFragment();
-    for (const row of rows) {
+    for (const { row, call } of rows) {
       const b = el("button", "rb-grid rb-row");
       b.dataset.focus = row.key;
       b.setAttribute("aria-expanded", String(row.key === chosen));
@@ -177,12 +228,40 @@ export function openRailBoard(showTrack) {
       }
       const label = el("span", "rb-line", row.label);
       const dest = el("span", "rb-dest", row.destination);
+      if (call && !row.cancelled) {
+        const via = row.via
+          ? (code === "LEN" ? "via " : "toward ") + row.via
+          : "→ " + row.destination;
+        dest.textContent = "";
+        if (call.skipped)
+          dest.append(el("small", "rb-warning", "Stop cancelled"));
+        else if (call.at === null) dest.append(el("small", "", "Time unknown"));
+        else {
+          const arrival = el(
+            "strong",
+            call.estimated ? "rb-forecast" : "",
+            clock(call.at, now) + (call.estimated ? " EST" : ""),
+          );
+          dest.append(arrival);
+          const first = rows[0].call.at;
+          // Compare the visible minutes. Timetable seconds are hidden.
+          const difference =
+            Math.floor(call.at / 60000) - Math.floor(first / 60000);
+          if (!stamp.classList.contains("rb-warning"))
+            dest.append(
+              difference === 0
+                ? el("small", "rb-first", "Earliest listed")
+                : el("small", "", difference + " min later"),
+            );
+        }
+        dest.append(el("small", "", via));
+      }
       if (row.cancelled) {
         b.classList.add("rb-cancel");
         dest.append(el("small", "rb-warning", "CANCELLED"));
       } else {
-        if (row.via) dest.append(el("small", "", "via " + row.via));
-        if (row.change)
+        if (!call && row.via) dest.append(el("small", "", "via " + row.via));
+        if (row.change && !call?.skipped)
           dest.append(el("small", "rb-warning", "Stops cancelled"));
         if (changed.has(row.key))
           dest.append(el("small", "rb-warning", "Track changed"));
@@ -209,7 +288,7 @@ export function openRailBoard(showTrack) {
       frag.append(b);
       if (row.key === chosen) {
         b.setAttribute("aria-controls", "rb-details");
-        frag.append(details(row));
+        frag.append(details(row, call));
       }
     }
     if (!rows.length)
@@ -218,7 +297,9 @@ export function openRailBoard(showTrack) {
           "div",
           "rb-empty",
           snapshot
-            ? "No matching departures in the next 16 trains."
+            ? code
+              ? "No matches in the next 16 departures. Try another station, train type or time allowance."
+              : "No matching departures in the next 16 trains."
             : "Waiting for departure information…",
         ),
       );
@@ -247,6 +328,7 @@ export function openRailBoard(showTrack) {
       const fresh = await feed.board(ctrl.signal);
       if (ctrl.signal.aborted) return;
       if (fresh !== snapshot) {
+        refreshChoices(fresh.rows);
         changed.clear();
         for (const row of fresh.rows) {
           const old = snapshot?.rows.find((r) => r.key === row.key);
@@ -290,7 +372,11 @@ export function openRailBoard(showTrack) {
   function visibility() {
     stop();
     if (document.hidden || !modal.open) return;
-    const sync = () => (time.textContent = wall.format(Date.now()));
+    const sync = () => {
+      const now = Date.now();
+      time.textContent = wall.format(now);
+      if (now > nextCutoff && !document.hidden) render();
+    };
     sync();
     tick = setInterval(sync, 1000);
     update();

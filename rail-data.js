@@ -100,6 +100,30 @@ function departure(t, now) {
     via: station(via),
     loop,
     calls: codes.map(station),
+    arrivals: arrivals.flatMap((r) => {
+      const code = clean(r.stationShortCode);
+      if (!code || code === "HKI" || r.actualTime) return [];
+      const planned = Date.parse(r.scheduledTime);
+      const prediction = Date.parse(r.liveEstimateTime);
+      const skipped = cancelled || !!r.cancelled;
+      const estimated = Number.isFinite(prediction) && prediction > at;
+      // Do not infer the destination delay from the origin. A delayed
+      // departure can make an unadjusted downstream timetable impossible.
+      const arrival = estimated ? prediction : planned;
+      return [
+        {
+          code,
+          name: station(code),
+          skipped,
+          at:
+            !skipped && Number.isFinite(arrival) && arrival > at
+              ? arrival
+              : null,
+          estimated: !skipped && estimated,
+          track: skipped ? "" : clean(r.commercialTrack),
+        },
+      ];
+    }),
     skipped: change
       ? arrivals
           .filter((r) => r.cancelled)
@@ -116,6 +140,25 @@ export function departures(trains, now) {
   }
   return [...unique.values()].sort(
     (a, b) => a.at - b.at || a.number - b.number,
+  );
+}
+// A ring train can call at Pasila twice. Count each departure once and
+// prefer its first usable call, even if an earlier call was cancelled.
+export function compareArrivals(rows, code, ready) {
+  const options = [];
+  for (const row of rows) {
+    if (row.at < ready) continue;
+    const calls = row.arrivals.filter((c) => c.code === code);
+    if (!calls.length) continue;
+    const call = calls.find((c) => !c.skipped) ?? calls[0];
+    options.push({ row, call });
+  }
+  return options.sort(
+    (a, b) =>
+      Number(a.call.skipped) - Number(b.call.skipped) ||
+      (a.call.at ?? Infinity) - (b.call.at ?? Infinity) ||
+      a.row.at - b.row.at ||
+      a.row.number - b.row.number,
   );
 }
 export function platformView(track) {
