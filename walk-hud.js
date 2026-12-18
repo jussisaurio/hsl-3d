@@ -411,20 +411,22 @@ function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
       ? next.line + (next.live ? " · Live " : " · Scheduled ") + next.when
       : (mode === "tram" ? "Tram " : "Bus ") + code + " · " + lines;
   write(heading, title);
-  write(
-    detail,
-    notice && noticeCode === code && performance.now() < noticeUntil
-      ? notice
-      : current.obscured
-        ? "Out of sight · " + code
-        : subtitle,
-  );
+  const feedback =
+    notice && noticeCode === code && performance.now() < noticeUntil;
+  const caption = feedback
+    ? notice === "At stop" && id
+      ? (mode === "tram" ? "To tram · " : "To bus · ") + code
+      : notice
+    : current.obscured
+      ? "Out of sight · " + code
+      : subtitle;
+  write(detail, caption);
   const hint =
     "Look toward " +
     title +
     " · " +
-    subtitle +
-    (next ? " · © Digitransit" : "");
+    caption +
+    (next && caption === subtitle ? " · © Digitransit" : "");
   if (guide.title !== hint) {
     guide.title = hint;
     guide.setAttribute("aria-label", hint);

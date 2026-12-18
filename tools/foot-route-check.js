@@ -11,7 +11,7 @@ const site = await createServer({
         if (!id.endsWith("/main.js")) return;
         return (
           src +
-          "\nwindow.stand=(a,b)=>{steer(true,true);x=a;z=b;lastTiles=-Infinity;};"
+          "\nwindow.here=()=>[x,z];window.stand=(a,b)=>{steer(true,true);x=a;z=b;lastTiles=-Infinity;};"
         );
       },
     },
@@ -73,19 +73,63 @@ try {
       assert.ok(
         Number(after.match(/≈(\d+)/)[1]) < Number(before.match(/≈(\d+)/)[1]),
       );
-      await button.click();
-      await page.waitForFunction(
-        () => document.querySelector("#walk-path").textContent === "Path",
-      );
-      await page.evaluate(() => window.stand(239, 422));
-      await page.waitForTimeout(500);
-      await button.click();
-      await page.waitForFunction(
-        () =>
-          document.querySelector("#walk-bearing small").textContent ===
-          "No clear path",
-      );
-      assert.equal(packs.length, 1);
+      if (process.argv.includes("--board")) {
+        const board = page
+          .locator("#boarding button")
+          .filter({ hasText: "Latokartano" });
+        await page.keyboard.down("Shift");
+        await page.keyboard.down("w");
+        let previous = "",
+          turn = false,
+          handoff = false;
+        try {
+          const deadline = Date.now() + 32000;
+          while (!(await board.isVisible()) && Date.now() < deadline) {
+            const msg = await guide.innerText();
+            if (msg !== previous) {
+              if (msg.includes("To bus · H2041")) handoff = true;
+              previous = msg;
+              if (!turn && msg.includes("Right in")) {
+                turn = true;
+                await page.screenshot({
+                  path: "/tmp/turn-" + engine.name() + ".jpg",
+                });
+              }
+            }
+            await guide.evaluate((el) => el.click());
+            await page.waitForTimeout(330);
+          }
+        } finally {
+          await page.keyboard.up("w");
+          await page.keyboard.up("Shift");
+        }
+        await page.screenshot({
+          path: "/tmp/endwalk-" + engine.name() + ".jpg",
+        });
+        assert(await board.isVisible());
+        assert(turn);
+        console.log({
+          turn,
+          handoff,
+          arrival: await page.evaluate(() => window.here()),
+        });
+        await board.click();
+        await page.waitForSelector("body.seated");
+      } else {
+        await button.click();
+        await page.waitForFunction(
+          () => document.querySelector("#walk-path").textContent === "Path",
+        );
+        await page.evaluate(() => window.stand(239, 422));
+        await page.waitForTimeout(500);
+        await button.click();
+        await page.waitForFunction(
+          () =>
+            document.querySelector("#walk-bearing small").textContent ===
+            "No clear path",
+        );
+        assert.equal(packs.length, 1);
+      }
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

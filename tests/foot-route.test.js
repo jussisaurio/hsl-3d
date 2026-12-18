@@ -114,3 +114,41 @@ test("progress turns toward steps, updates crossing cue and detects leaving", ()
   assert.equal(follow(20, 17).text, "At stop");
   assert.equal(follow(40, 18), undefined);
 });
+test("track three metres beside the line and recover when walking backwards", () => {
+  const follow = followPath([
+    [0, 0, 0],
+    [10, 0, 0],
+    [20, 0, 0],
+    [30, 0, 0],
+    [30, 20, 0],
+  ]);
+  for (let x = 0; x <= 24; x++) {
+    const cue = follow(x, 3);
+    assert.equal(cue.distance, 53 - x);
+    assert.equal(cue.x, x + 4);
+  }
+  assert.equal(follow(24, 3).text, "Right in 6 m");
+  assert.equal(follow(21, 3).progress, 21);
+  for (let z = 3; z <= 20; z++) assert.ok(follow(27, z));
+  assert.equal(follow(30, 20).text, "At stop");
+});
+test("a nearby parallel return leg cannot skip a crossing", () => {
+  const follow = followPath([
+    [0, 0, 0],
+    [40, 0, 0],
+    [40, 5, 1],
+    [0, 5, 0],
+  ]);
+  for (let x = 0; x <= 15; x++) assert.equal(follow(x, 4).progress, x);
+  assert.equal(follow(16, 4).x, 20);
+});
+test("turns are relative to the walk and estimated joins are not turns", () => {
+  const follow = followPath([
+    [0, 0, 0],
+    [0, -20, 0],
+    [-15, -20, 0],
+    [-15, -24, 4],
+  ]);
+  assert.equal(follow(0, -10).text, "Left in 10 m");
+  assert.equal(follow(-8, -20).text, "Est. walk");
+});

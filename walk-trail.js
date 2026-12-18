@@ -11,10 +11,12 @@ import { stopLift } from "./islands.js";
 
 // Depth-tested ground chevrons. The border and the face share one batch.
 // Amber marks mapped crossings and stairs. Dots mark estimated joins.
+const firstMark = 1.6,
+  spacing = 2.25;
 function trailMesh(path, ground) {
   const pos = [],
     rgb = [];
-  let next = 1.6;
+  let next = firstMark;
   for (let i = 1; i < path.length; i++) {
     const [x, z] = path[i - 1],
       [u, v, flags] = path[i],
@@ -22,7 +24,7 @@ function trailMesh(path, ground) {
     if (!d) continue;
     const dx = (u - x) / d,
       dz = (v - z) / d;
-    for (; next < d; next += 2.25) {
+    for (; next < d; next += spacing) {
       const a = x + dx * next,
         b = z + dz * next;
       const y = ground(a, b) + stopLift(a, b) + 0.21;
@@ -158,6 +160,13 @@ export function beginTrail(row, scene, ground, roof, x, z, finish) {
         finish(step ? "At stop" : "Left path");
         return;
       }
+      // Two sides of six face and eighteen border vertices each.
+      // Clip passed marks in the existing batch. Restore them on backtracking.
+      const passed = Math.max(
+        0,
+        Math.ceil((step.progress - firstMark) / spacing),
+      );
+      mesh.geometry.setDrawRange(passed * 48, Infinity);
       Object.assign(trip, step);
     },
   };
