@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { matchWindows } from "./street-pairs.js";
 import { energyStats } from "./gpu-residency.js";
 const dir = process.argv[2];
 const read = (name) => readFileSync(join(dir, name), "utf8");
@@ -38,6 +39,7 @@ for (const name of names) {
     const { activePct } = energyStats([bin], start, end);
     const first = frames.findIndex(([t]) => t >= start);
     buckets[role].push({
+      trial: names.indexOf(name),
       activePct,
       phase: first % 240,
       frames: frames
@@ -69,33 +71,22 @@ for (const [state, { control, candidate }] of groups)
 // Diagnostic only. Match on host clock distribution and replay position,
 // without consulting timings. Never reuse a bin or extrapolate to unpaired
 // windows. One 240-frame round trip repeats five times.
-const pairs = [];
-for (const a of buckets.control)
-  for (const b of buckets.candidate) {
-    const delta = Math.abs(a.phase - b.phase);
-    if (Math.min(delta, 240 - delta) > 8) continue;
-    const tv =
-      a.activePct.reduce((s, n, i) => s + Math.abs(n - b.activePct[i]), 0) /
-      200;
-    pairs.push({ a, b, tv });
-  }
-pairs.sort((a, b) => a.tv - b.tv);
 for (const threshold of [0.1, 0.2, 0.3]) {
-  const used = new Set(),
-    control = [],
-    candidate = [];
-  for (const { a, b, tv } of pairs) {
-    if (tv > threshold) break;
-    if (used.has(a) || used.has(b)) continue;
-    used.add(a);
-    used.add(b);
-    control.push(...a.frames);
-    candidate.push(...b.frames);
+  const pairs = matchWindows(buckets.control, buckets.candidate, threshold);
+  const byRun = names.map(() => 0);
+  for (const { a, b } of pairs) {
+    byRun[a.trial]++;
+    byRun[b.trial]++;
   }
   console.log({
     threshold,
-    windows: used.size / 2,
-    control: report(control),
-    candidate: report(candidate),
+    byRun,
+    windows: pairs.length,
+    available: [buckets.control.length, buckets.candidate.length],
+    meanTV: pairs.length
+      ? +(pairs.reduce((s, p) => s + p.tv, 0) / pairs.length).toFixed(4)
+      : null,
+    control: report(pairs.flatMap(({ a }) => a.frames)),
+    candidate: report(pairs.flatMap(({ b }) => b.frames)),
   });
 }

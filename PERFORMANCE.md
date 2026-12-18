@@ -2759,8 +2759,13 @@ Omit `--pages` for the standalone release build. Use
 `node street-residency.js <trace-directory>` on a complete five-run
 capture, including one where the final comparison failed. Timing windows
 use only full meter bins. The phase estimate assumes a 240-frame round
-trip and may drift after stalls. Pair bins within eight frames by smallest
-total variation distance between their active clock-state histograms.
+trip and may drift after stalls. Pair bins within eight frames, maximizing the number of eligible pairs
+at each cutoff and then minimizing total variation distance between
+their active clock-state histograms. The report lists window counts
+in trial order (candidate, control, candidate, control, candidate)
+under `byRun`, available windows in control and candidate order, and
+mean clock distribution distance under `meanTV`. Check for a missing
+trial before interpreting aggregate frame times.
 Use each bin at most once per threshold. GPU timings are excluded from
 the pairing decision. This diagnostic leaves release qualification alone.
 
@@ -2984,3 +2989,47 @@ in those three candidate runs against 2.3, 2.2 and 2.2 ms. The saving is one
 fillRect and two canvas state writes per ordinary regional badge. Timing
 varies and the worst run still missed the 2.5 ms CPU budget. Run
 `node tests/markers.test.js` and `node tools/regional-profile.js` after a build.
+
+
+### Street timing repeatability on 2be891f
+
+The ordinary desktop street comparison on the same source revision
+produced GPU p95 times of 4.330, 6.615, 6.625, 6.598 and 7.708 ms in
+run order, with zero frame gaps. This range spans the 7 ms target.
+The comparison passed. A single slow observation does not establish
+a regression.
+
+Earlier street reports used greedy matching. Reprocessing seven complete
+five-trial desktop traces gave the following numbers of paired windows.
+Rows reuse the same traces at different cutoffs.
+
+| Maximum clock distance | Greedy | Maximum coverage |
+| ---: | ---: | ---: |
+| 0.10 | 192 | 202 |
+| 0.20 | 390 | 407 |
+| 0.30 | 621 | 658 |
+
+Run `node --test tests/street-pairs.test.js tests/gpu-residency.test.js`
+to check assignments against exhaustive search, including one-to-one
+matching, clock cutoffs and phase wraparound. These comparisons describe
+measurement coverage. They do not measure an application speedup.
+
+For the packaged comparison, all 3,876 local files matched the Git blobs
+of Pages revision b85fe3f before running the meter. Five runs of 1,200
+frames each recorded zero gaps.
+
+| Run | Role | GPU p95 ms | Active P2 % | Active P15 % |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Candidate | 6.617 | 12.32 | 36.77 |
+| 2 | Control | 7.670 | 48.30 | 6.55 |
+| 3 | Candidate | 3.728 | 2.27 | 42.18 |
+| 4 | Control | 7.858 | 48.04 | 2.28 |
+| 5 | Candidate | 4.673 | 0.53 | 60.98 |
+
+The candidate median looked 39% faster than the faster control even
+though the app bytes were identical. Matching at 0.20 retained just
+16 of 152 control windows and 16 of 228 candidate windows. Those subsets
+had p95 times of 7.547 and 7.200 ms respectively. The 0.10 and 0.30
+cutoffs retained 5 and 40 pairs. The counters cover the whole host and
+the unmatched windows dominate. This comparison alone cannot isolate
+a cause or estimate the false rejection rate of release checks.
