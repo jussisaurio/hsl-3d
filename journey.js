@@ -1,6 +1,7 @@
 import { used } from "./metrics.js";
 import { apiPost, refreshApp } from "./api-client.js";
 import { fold, findStops } from "./stop-search.js";
+import { at, transfers, transferLabel } from "./journey-timing.js";
 import "./journey.css";
 const clock = new Intl.DateTimeFormat("fi-FI", {
   timeZone: "Europe/Helsinki",
@@ -53,10 +54,42 @@ export function journey({
     note = $("small"),
     output = $(".options"),
     submit = $("[type=submit]");
-  let pending, editing;
+  let pending, editing, timer;
+  const snapshots = [];
+  function pause() {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", markTimes);
+  }
+  // An old plan remains useful on board. Keep it open and let the rider
+  // decide whether to request new options.
+  function markTimes() {
+    clearTimeout(timer);
+    if (!panel.open || document.hidden || !snapshots.length) return;
+    const now = Date.now();
+    let next = Infinity;
+    for (const { flag, start, board } of snapshots) {
+      const message =
+        now >= board
+          ? "Boarding time passed"
+          : now >= start
+            ? "Start time passed"
+            : "";
+      flag.hidden = !message;
+      flag.textContent = message;
+      if (start > now) next = Math.min(next, start);
+      if (board > now) next = Math.min(next, board);
+    }
+    if (Number.isFinite(next)) timer = setTimeout(markTimes, next - now + 20);
+  }
+  function resume() {
+    document.addEventListener("visibilitychange", markTimes);
+    markTimes();
+  }
   function reset() {
     pending?.abort();
     pending = null;
+    pause();
+    snapshots.length = 0;
     matches.replaceChildren();
     output.replaceChildren();
     submit.disabled = !points.every(Boolean);
@@ -160,15 +193,34 @@ export function journey({
       Math.round(duration / 60) +
       " min · " +
       (lines.join(" → ") || "Walk");
+    const flag = document.createElement("b");
+    flag.className = "journey-elapsed";
+    summary.append(flag);
+    const firstRide = legs.find((l) => l.mode !== "WALK");
+    snapshots.push({
+      flag,
+      start: at(legs[0].start),
+      board: firstRide ? at(firstRide.start) : Infinity,
+    });
+    const changes = transfers(legs);
     item.append(summary);
-    for (const l of legs) {
+    for (const [index, l] of legs.entries()) {
       const row = document.createElement("div"),
         title = document.createElement("strong"),
         sub = document.createElement("span");
       const walk = l.mode === "WALK";
+      row.className = walk ? "journey-walk" : "journey-ride";
+      const change = changes[index];
+      if (change) {
+        const margin = document.createElement("div");
+        margin.className = "journey-margin";
+        if (change.margin < 120000) margin.classList.add("tight");
+        margin.textContent = transferLabel(change);
+        row.append(margin);
+      }
       title.textContent =
         time(l.start) +
-        "  " +
+        " · " +
         (walk
           ? "Walk " + Math.round(l.distance) + " m"
           : (l.route?.shortName || l.mode) +
@@ -208,6 +260,7 @@ export function journey({
               open() {
                 document.body.append(panel);
                 panel.showModal();
+                resume();
                 link.focus({ preventScroll: true });
                 panel.scrollTop = scroll;
               },
@@ -241,6 +294,7 @@ export function journey({
       if (controller.signal.aborted) return;
       used(routes.length ? "route" : "no_route");
       routes.forEach(render);
+      if (snapshots.length) resume();
       note.textContent = routes.length
         ? "Scheduled unless estimated · © Digitransit · " +
           new Date().toLocaleString("en-GB", { timeZone: "Europe/Helsinki" }) +
@@ -271,7 +325,10 @@ export function journey({
   $(".journey-title button").onclick = () => panel.close();
   panel.onclose = () => {
     pending?.abort();
-    if (!panel.open) panel.remove();
+    if (!panel.open) {
+      pause();
+      panel.remove();
+    }
   };
   document.body.append(panel);
   panel.showModal();

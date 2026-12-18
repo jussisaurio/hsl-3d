@@ -99,7 +99,15 @@ try {
         }),
       );
       await p.screenshot({ path: "/tmp/plan-" + engine.name() + ".jpg" });
-      const original = await p.innerText("#journey");
+      const itineraryText = () =>
+        p.locator("#journey").evaluate((el) => {
+          const copy = el.cloneNode(true);
+          copy
+            .querySelectorAll(".journey-elapsed")
+            .forEach((flag) => flag.remove());
+          return copy.textContent;
+        });
+      const original = await itineraryText();
       for (const role of ["Board", "Exit"]) {
         const target = p
           .locator("#journey details[open] button")
@@ -124,7 +132,7 @@ try {
           assert(await p.isHidden("#stop-watch .clear-line"));
         }
         await p.click("#stop-watch .resume-journey");
-        assert.equal(await p.innerText("#journey"), original);
+        assert.equal(await itineraryText(), original);
         assert.equal(requests, 1);
       }
       // The requested departure is not the first one on its line. Simulate
@@ -147,7 +155,7 @@ try {
             return Promise.resolve(
               Response.json([
                 {
-                  duration: 420,
+                  duration: 840,
                   legs: [
                     {
                       mode: "RAIL",
@@ -160,6 +168,22 @@ try {
                         stop: { gtfsId: "HSL:1020503" },
                       },
                       to: { name: "Käpylä", stop: { gtfsId: "HSL:1250501" } },
+                    },
+                    {
+                      mode: "WALK",
+                      distance: 90,
+                      start: { scheduledTime: iso(1020) },
+                      end: { scheduledTime: iso(1080) },
+                      from: { name: "Käpylä" },
+                      to: { name: "Käpylä" },
+                    },
+                    {
+                      mode: "BUS",
+                      route: { shortName: "55" },
+                      start: { scheduledTime: iso(1200) },
+                      end: { scheduledTime: iso(1440) },
+                      from: { name: "Käpylä" },
+                      to: { name: "Terminus" },
                     },
                   ],
                 },
@@ -187,6 +211,10 @@ try {
       await p.fill("#journey label:nth-of-type(2) input", "H0072");
       await p.click("#journey .matches button");
       await p.click("#journey [type=submit]");
+      assert.equal(
+        await p.innerText(".journey-margin"),
+        "2 min to spare after walking",
+      );
       await p.click(".journey-stops button");
       const board = p.locator(".next-departures");
       await board.locator("[aria-pressed=true]").waitFor();
@@ -212,6 +240,19 @@ try {
       }
       await p.click(".clear-line");
       assert.equal(await board.locator("[data-watch-line]").count(), 2);
+      const beforeReturn = requests;
+      await p.evaluate(() => {
+        for (let i = 0; i < 11; i++) window.advanceBoard();
+      });
+      await p.click("#stop-watch .resume-journey");
+      assert(await p.isHidden(".journey-elapsed"));
+      await p.evaluate(() => window.advanceBoard());
+      assert.equal(
+        await p.innerText(".journey-elapsed"),
+        "Boarding time passed",
+      );
+      assert.equal(requests, beforeReturn);
+      await p.screenshot({ path: "/tmp/transfer-" + engine.name() + ".jpg" });
       console.log(
         engine.name(),
         "Kept the planned service across delay, cancellation and removal.",
