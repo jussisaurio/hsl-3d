@@ -12,11 +12,18 @@ const day = new Date(Date.parse(meta.firstDay) + 86400000)
 const instant = serviceStart(day) + 8 * 3600000;
 const live = process.argv.includes("--live");
 const packed = process.argv.includes("--pages");
-const server = live ? null : await preview({
-  ...(packed && {configFile: false, base: "/hsl-3d/", build: {outDir: "dist-pages"}}),
-  preview: { host: "127.0.0.1", port: 4295 },
-});
-const url = server?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
+const server = live
+  ? null
+  : await preview({
+      ...(packed && {
+        configFile: false,
+        base: "/hsl-3d/",
+        build: { outDir: "dist-pages" },
+      }),
+      preview: { host: "127.0.0.1", port: 4295 },
+    });
+const url =
+  server?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
@@ -87,10 +94,44 @@ try {
         );
       }
       await layout();
+      const field = p.locator(".reach-search input");
+      const hit = p.locator(".reach-hits button").first();
+      await field.fill("pasila");
+      await hit.waitFor();
+      const code = (await hit.innerText()).match(/H[0-9]{4}/)[0];
+      assert.match(await hit.innerText(), /min/);
+      await field.press("Enter");
+      await p.waitForSelector(".reach-route .reach-gap");
+      const chosen = p.locator(".reach-picker div");
+      assert((await chosen.innerText()).includes(code));
+      if (process.argv.includes("--shots"))
+        await p.screenshot({ path: "/tmp/selected-" + engine.name() + ".jpg" });
+      const comparison = p.locator(".reach-options button");
+      assert.equal(await comparison.count(), 3);
+      assert.match(await comparison.first().innerText(), /08:00/);
+      const later = await comparison.nth(1).innerText();
+      assert.match(later, /08:30/);
+      await comparison.nth(1).click();
+      await ready();
+      await p.waitForSelector(".reach-route .reach-gap");
+      assert.equal(await comparison.nth(1).innerText(), later);
+      assert.equal(
+        await comparison.nth(1).getAttribute("aria-pressed"),
+        "true",
+      );
+      assert((await chosen.innerText()).includes(code));
+      await go("d0");
+      await ready();
+      await field.fill(code);
+      assert((await hit.innerText()).includes(code));
+      await hit.click();
       await go("m10");
       assert.match(await status(), /08:10/);
       await go("m60");
       assert.match(await status(), /09:00/);
+      assert((await chosen.innerText()).includes(code));
+      await go("reset");
+      await ready();
       await go("previous");
       await p.waitForSelector(".reach-route strong");
       await go("plus");

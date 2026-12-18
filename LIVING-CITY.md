@@ -4,6 +4,9 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Pages d57c1c6 published e2c6552. Verified Follow ship with KOKAR at 1.4 knots on the public site. Opening JavaScript grew by 133 compressed bytes. Desktop street GPU p95 median 7.647 ms against 7.776 and 7.471 ms controls.
+- Reachability now compares the same stop across three scheduled departure times. A 320 px WebKit test selected Pasila H0093 at 08:00, changed to 08:30 and retained the destination and predicted duration. Worker tests independently recompute alternatives. Walking, boarding gaps and riding times sum to the predicted arrival for all reachable transit stops in the morning test. Check late-night frequency and longer transfers on future feed updates.
+
 - Pages c2febca published d7ba833 with map-owned ship rendering. Verified the deployed assets and saw PILOT L153 still visible after closing the controls. The desktop street GPU p95 median was 7.709 ms versus live controls of 7.699 and 8 ms.
 - The optional ship camera uses the same smoothed position as the rendered vessel. The readout shows reported speed and fix age. Tracking ends on pan, change of destination, loss of hull or an abrupt displacement of at least 80 m. Chrome and mobile WebKit exercised zoom, stop, reopening and drag release with a moving fixture. Live Chrome showed VOIMA stationary. Check an extended moving track across AIS corrections.
 

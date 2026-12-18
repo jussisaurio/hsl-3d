@@ -1,6 +1,17 @@
 import { decodeShore } from "./shore.mjs";
 import { decode, reachEngine } from "./reach-engine.mjs";
-let engine, result, revision;
+let engine, result, revision, request, alternatives;
+// Retain just the two additional arrival arrays, never the alternative path
+// trees. Subsequent platform changes reuse the same departure snapshot.
+function compare(index) {
+  alternatives ??= [0, 30, 60].map((delay) => {
+    if (delay === request.delay) return null;
+    const at = request.at + (delay - request.delay) * 60000;
+    if (at < engine.first || at >= engine.last) return null;
+    return engine.compute({ ...request, at }).arrivals;
+  });
+  return alternatives.map((a) => a?.[index] ?? null);
+}
 self.onmessage = async ({ data }) => {
   const { id, action } = data;
   try {
@@ -24,6 +35,8 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ id, action, first, last, stops, version });
     } else if (action === "search") {
       result = engine.compute(data);
+      request = { delay: 0, ...data };
+      alternatives = null;
       revision = id;
       const { arrivals } = result;
       self.postMessage({ id, action, arrivals, offshore: result.offshore }, [
@@ -35,8 +48,9 @@ self.onmessage = async ({ data }) => {
       self.postMessage({
         id,
         action,
-        legs: result.route(data.index),
-        approach: result.approach(data.index),
+        times: compare(data.index),
+        legs: data.hidden ? null : result.route(data.index),
+        approach: data.hidden ? null : result.approach(data.index),
         index: data.index,
       });
     } else throw Error("Unknown request");

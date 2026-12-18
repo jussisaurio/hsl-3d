@@ -1,3 +1,4 @@
+import { destinationSearch, boardingGap, interval } from "./destination.mjs";
 import shoreURL from "./shore.pack?url";
 import schedule from "./network.pack?url";
 import "./reach.css";
@@ -51,6 +52,9 @@ export function reach(api, { page, button }) {
     revision = 0,
     id = 0,
     selected = -1,
+    reveal = false,
+    destination = -1,
+    lookup,
     legs = null,
     approach,
     scale,
@@ -68,6 +72,7 @@ export function reach(api, { page, button }) {
     start() {
       if (selected < 0) return;
       const s = stops[selected];
+      destination = -1;
       origin = { lat: s[3], lon: s[4], name: s[2] + " " + s[1] };
       search();
     },
@@ -103,12 +108,17 @@ export function reach(api, { page, button }) {
  <div class="reach-origin"></div>
  <div class="reach-row">${button("reset", "Map origin")}${button("d0", "Now")}${button("d30", "+30m")}${button("d60", "+1h")}</div>
  <div class="reach-status" role="status">Reading HSL timetables…</div>
+ <div class="reach-search">
+   <input type="search" placeholder="Find a stop or code" aria-label="Destination name or stop code" autocomplete="off" maxlength="80" disabled>
+   <div class="reach-hits" aria-live="polite"></div>
+ </div>
  <div class="reach-chart">
  <canvas width="720" height="580" role="img" aria-label="Reachable stop points, north up. Use the arrows below to browse."></canvas>
  <div>${button("plus", "+")}${button("minus", "−")}${button("fit", "Fit")}</div>
  </div>
  <div class="reach-row">${labels.map((m, i) => button("m" + m, '<i style="background:' + colors[i] + '"></i>' + m + " min")).join("")}</div>
  <div class="reach-row reach-picker">${button("previous", "‹")}<div aria-live="polite"></div>${button("next", "›")}</div>
+ <div class="reach-options" hidden><div>Leave origin → arrive · timetable</div><div class="reach-row"></div></div>
  <div class="reach-route"></div>
  ${button("start", "Start from this stop")}
  <p>Helsinki timetable snapshot. Tap Now to update. Dashes estimate walks up to 850 m to board or 350 m to transfer, plus a minute to change. Mapped shorelines and bridges guide walks in the Helsinki area. Elsewhere walks are straight-line estimates. Other barriers and live delays are ignored.</p>
@@ -120,10 +130,64 @@ export function reach(api, { page, button }) {
     go = (k) => el('[data-go="' + k + '"]');
   const status = el(".reach-status"),
     picker = el(".reach-picker div"),
+    options = el(".reach-options"),
     route = el(".reach-route"),
     canvas = el("canvas"),
     ctx = canvas.getContext("2d"),
     start = go("start");
+  const field = el(".reach-search input"),
+    hits = el(".reach-hits");
+  function resetField() {
+    field.value = "";
+    hits.replaceChildren();
+  }
+  field.oninput = () => {
+    hits.replaceChildren();
+    if (!arrivals || field.value.trim().length < 2) return;
+    lookup ??= destinationSearch(stops);
+    const matches = lookup(field.value, arrivals);
+    if (!matches.length)
+      hits.textContent = "No matching stop in this timetable.";
+    for (const i of matches) {
+      const s = stops[i],
+        row = document.createElement("button"),
+        name = document.createElement("span"),
+        duration = document.createElement("b");
+      name.textContent =
+        s[2] + " · " + s[1] + (mode[s[5]] ? " · " + mode[s[5]] : "");
+      duration.textContent =
+        arrivals[i] < 0 ? "None in 1 h" : Math.ceil(arrivals[i] / 60) + " min";
+      row.append(name, duration);
+      row.onclick = () => {
+        reveal = true;
+        field.blur();
+        resetField();
+        if (arrivals[i] > minutes * 60) {
+          minutes = Number(labels.find((m) => arrivals[i] <= m * 60));
+          destination = i;
+          filter();
+        } else pick(i);
+        picker.scrollIntoView({ block: "nearest" });
+      };
+      hits.append(row);
+    }
+  };
+  el(".reach-search").onkeydown = (e) => {
+    if (e.isComposing) return;
+    const rows = [...hits.children],
+      index = rows.indexOf(e.target);
+    if (e.key === "Escape" && field.value) {
+      resetField();
+      field.focus();
+    } else if (e.key === "Enter" && e.target === field) rows[0]?.click();
+    else if (e.key === "ArrowDown" && rows.length)
+      rows[Math.min(index + 1, rows.length - 1)].focus();
+    else if (e.key === "ArrowUp" && index >= 0)
+      (rows[index - 1] || field).focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   const worker = new Worker(new URL("./reach.worker.mjs", import.meta.url), {
     type: "module",
   });
@@ -175,23 +239,42 @@ export function reach(api, { page, button }) {
       offshore = data.offshore;
       filter();
     } else if (data.action === "route") {
+      showOptions(data.times);
+      if (arrivals[selected] < 0 || arrivals[selected] > minutes * 60) {
+        revealRoute();
+        return;
+      }
       legs = data.legs;
       approach = data.approach;
       route.replaceChildren();
-      if (!legs?.length) route.textContent = "On foot from the starting point.";
+      let previous = at;
+      if (!legs?.length)
+        route.textContent =
+          "Walk ≈ " +
+          interval(arrivals[selected]) +
+          " · Arrive " +
+          clock(at + arrivals[selected] * 1000);
       else
         for (const l of legs) {
           if (l.walkSeconds) {
             const walk = document.createElement("div");
             walk.textContent =
               "Walk ≈ " +
-              Math.ceil(l.walkSeconds / 60) +
-              " min to " +
+              interval(l.walkSeconds) +
+              " to " +
               stops[l.from][2] +
               " " +
               stops[l.from][1];
             route.append(walk);
           }
+          const wait = boardingGap(previous, l);
+          const gap = document.createElement("div");
+          gap.className = "reach-gap";
+          gap.textContent =
+            (previous === at ? "Wait ≈ " : "Wait to transfer ≈ ") +
+            interval(wait);
+          route.append(gap);
+          previous = l.arrival;
           const row = document.createElement("div"),
             badge = document.createElement("strong");
           badge.textContent = [mode[stops[l.from][5]], l.line]
@@ -213,9 +296,66 @@ export function reach(api, { page, button }) {
           );
           route.append(row);
         }
+      revealRoute();
       draw();
     }
   };
+  function revealRoute() {
+    if (reveal) {
+      reveal = false;
+      route.scrollIntoView({ block: "nearest" });
+    }
+  }
+  function showOptions(times) {
+    options.hidden = false;
+    const row = options.querySelector(".reach-row");
+    row.replaceChildren();
+    for (const [i, d] of [0, 30, 60].entries()) {
+      const seconds = d === delay ? arrivals[selected] : times[i];
+      const leave = at + (d - delay) * 60000;
+      const b = document.createElement("button"),
+        label = document.createElement("span"),
+        duration = document.createElement("b");
+      const end =
+        seconds >= 0 && seconds !== null
+          ? time.format(leave + seconds * 1000)
+          : "—";
+      label.textContent = time.format(leave) + " → " + end;
+      if (
+        seconds !== null &&
+        seconds >= 0 &&
+        date.format(leave) !== date.format(leave + seconds * 1000)
+      )
+        label.textContent += "⁺¹";
+      duration.textContent =
+        seconds === null
+          ? "No data"
+          : seconds < 0
+            ? "None in 1 h"
+            : Math.ceil(seconds / 60) + " min";
+      b.disabled = seconds === null || seconds < 0;
+      b.setAttribute("aria-pressed", d === delay);
+      b.setAttribute(
+        "aria-label",
+        clock(leave) +
+          (b.disabled
+            ? " · " + duration.textContent
+            : " to " +
+              clock(leave + seconds * 1000) +
+              " · " +
+              duration.textContent),
+      );
+      b.append(label, duration);
+      b.onclick = () => {
+        if (seconds > minutes * 60)
+          minutes = Number(labels.find((m) => seconds <= m * 60));
+        reveal = true;
+        delay = d;
+        search(leave);
+      };
+      row.append(b);
+    }
+  }
   worker.postMessage({
     id,
     action: "init",
@@ -227,6 +367,7 @@ export function reach(api, { page, button }) {
     legs = null;
     approach = undefined;
     route.replaceChildren();
+    options.hidden = true;
     start.hidden = true;
     picker.textContent = "";
   }
@@ -236,10 +377,12 @@ export function reach(api, { page, button }) {
       time.format(t)
     );
   }
-  function search() {
+  function search(snapshot) {
     press();
     if (!stops) return;
-    at = Math.ceil(Date.now() / 1000) * 1000 + delay * 60000;
+    at = snapshot ?? Math.ceil(Date.now() / 1000) * 1000 + delay * 60000;
+    field.disabled = true;
+    resetField();
     status.textContent = "Checking departures…";
     clear();
     list = [];
@@ -261,6 +404,7 @@ export function reach(api, { page, button }) {
     }
     worker.postMessage({
       action: "search",
+      delay,
       id,
       at,
       lat: origin.lat,
@@ -297,7 +441,10 @@ export function reach(api, { page, button }) {
       : offshore
         ? "Offshore · Move to land and tap Map origin"
         : "Try a busier starting point";
+    field.disabled = false;
+    resetField();
     fit();
+    if (destination >= 0) pick(destination);
   }
   function fit() {
     let l = 0,
@@ -333,7 +480,27 @@ export function reach(api, { page, button }) {
   }
   function pick(i) {
     clear();
-    selected = i;
+    destination = selected = i;
+    resetField();
+    if (arrivals[i] < 0 || arrivals[i] > minutes * 60) {
+      picker.textContent = stops[i][2] + " " + stops[i][1];
+      route.textContent =
+        arrivals[i] < 0
+          ? "No route within 60 minutes from this origin at this time."
+          : "Outside this window · " +
+            Math.ceil(arrivals[i] / 60) +
+            " min. Choose a longer duration.";
+      start.hidden = false;
+      worker.postMessage({
+        action: "route",
+        id: ++id,
+        index: i,
+        revision,
+        hidden: true,
+      });
+      draw();
+      return;
+    }
     picker.textContent =
       stops[i][2] +
       " " +
@@ -386,7 +553,10 @@ export function reach(api, { page, button }) {
         d = ds;
       }
     }
-    if (nearest >= 0) pick(nearest);
+    if (nearest >= 0) {
+      reveal = true;
+      pick(nearest);
+    }
   };
   canvas.onlostpointercapture = () => {
     drag = null;
@@ -469,7 +639,12 @@ export function reach(api, { page, button }) {
       ctx.stroke();
     }
     ring(-1, 4.6, "#0073d0");
-    if (selected >= 0) ring(selected, 7);
+    if (
+      selected >= 0 &&
+      arrivals[selected] >= 0 &&
+      arrivals[selected] <= minutes * 60
+    )
+      ring(selected, 7);
     ctx.font = "bold 11px system-ui";
     const placed = [];
     ctx.lineWidth = 3.5;

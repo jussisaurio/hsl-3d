@@ -170,9 +170,17 @@ test("worker answers itinerary after transferring arrival data, rejects stale se
   });
   const index = search.arrivals.findIndex((t) => t > 1000);
   assert.ok(index >= 0);
-  assert.ok(
-    (await send({ action: "route", id: 2, index, revision: 1 })).legs.length,
-  );
+  const itinerary = await send({ action: "route", id: 2, index, revision: 1 });
+  assert.ok(itinerary.legs.length);
+  assert.equal(itinerary.times[0], null);
+  for (const slot of [1, 2]) {
+    const expected = engine.compute({
+      lat: 60.171,
+      lon: 24.943,
+      at: engine.first + 86400000 + slot * 1800000,
+    });
+    assert.equal(itinerary.times[slot], expected.arrivals[index]);
+  }
   assert.match(
     (await send({ action: "route", id: 3, index, revision: 0 })).error,
     /New search/,
@@ -379,3 +387,41 @@ test(
     assert.equal(shore.transfer(b, a, 284), Infinity);
   },
 );
+
+import { destinationSearch, boardingGap, interval } from "./destination.mjs";
+test("Stop lookup preserves distinct platforms, accents and exact codes", () => {
+  const lookup = destinationSearch([
+    [1, "H0102", "Töölö"],
+    [2, "H0103", "Töölö"],
+    [3, "H0104", "Töölön tori"],
+    [4, "H2333", "Töölö"],
+  ]);
+  const arrivals = [80, 20, 10, -1];
+  assert.deepEqual(lookup("toolo", arrivals), [1, 0, 2, 3]);
+  assert.deepEqual(lookup(" H2333 ", arrivals), [3]);
+  assert.deepEqual(lookup("0103", arrivals), [1]);
+  assert.deepEqual(lookup("T", arrivals), []);
+  assert.deepEqual(lookup("torI", arrivals), [2]);
+});
+test("Walk, boarding gaps and riding time reproduce actual stop arrivals", () => {
+  const at = serviceStart(data.start) + 86400000 + 8 * 3600000;
+  const r = engine.compute({ lat: 60.17, lon: 24.94, at });
+  let changes = 0;
+  r.arrivals.forEach((value, i) => {
+    if (value < 0) return;
+    const legs = r.route(i);
+    if (!legs.length) return;
+    let seconds = 0;
+    for (const leg of legs) {
+      seconds +=
+        boardingGap(at + seconds * 1000, leg) +
+        leg.walkSeconds +
+        (leg.arrival - leg.departure) / 1000;
+    }
+    assert.equal(seconds, value);
+    changes += legs.length - 1;
+  });
+  assert.ok(changes > 0);
+  assert.equal(interval(0), "0 s");
+  assert.equal(interval(125), "2 min 5 s");
+});

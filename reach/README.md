@@ -1,6 +1,8 @@
 # How far can I get?
 
-Side trips → Observe → How far can I get? opens the reachability map. The origin is a snapshot of the app position. Map origin re-reads that position. Now, +30m and +1h refresh the departure clock. Tap stop dots or use the arrows for an itinerary and optionally start from the selected point. A duration change locally filters the one-hour result.
+Side trips → Observe → How far can I get? opens the reachability map. The origin is a snapshot of the app position. Map origin re-reads that position. Now, +30m and +1h refresh the departure clock. Tap stop dots or use the arrows for an itinerary and optionally start from the selected point. Search by stop name or code, including unaccented spellings. Choose a stop to compare three scheduled start times at 30-minute intervals. The comparison uses a fixed departure snapshot so selecting a column reproduces the journey shown. Use Now to refresh. The selected stop remains pinned across time and duration changes. Selecting a result outside the visible duration expands the window up to one hour.
+
+The comparison starts only on selection. A worker retains two additional arrival arrays for the same origin and start time. Time spent waiting is the scheduled interval before boarding after subtracting the estimated walk. Transfer waits include the change allowance. The map can miss connections and the real stop may have moved or closed. A duration change locally filters the one-hour result.
 
 The timetable and worker load only when opened. All route computation runs on device. No position goes to HSL or a backend. The worker uses one packed HSL schedule, including its own stop names and IDs, independently of live vehicles. The shared City pulse map covers the central region. The distance grid and reachable stops extend beyond it.
 
