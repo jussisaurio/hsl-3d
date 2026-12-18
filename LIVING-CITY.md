@@ -4,6 +4,11 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Harbour watch now has a rendered regression check for Find ship → close. The published client with a controlled 192 m ferry retained bright deck coverage of 58% in Chrome and 35% in mobile WebKit in the central sample. Explicitly turning ships off reduced that to under 1% and 8% respectively. Verified the full screenshots. The check rejects blank frames.
+
+- Pages 29e4d95 published 6c53b0b. Verified destination stop search, departure comparison and the walking and transfer breakdown on the public app in Chromium and WebKit. Opening scripts were 422,221 compressed bytes.
+- Desktop street profiling found buildings and landmarks the largest tested layer cost, about 0.90 ms of 4.73 ms per frame in alternating omission tests. Skipping zero-weight tangent samples and roof seams matched the reference pixels. With six-frame ABBA intervals, mean GPU savings were 0.090 and 0.080 ms by day, −0.339 and 0.004 ms at night. Dropped the change. Keep measuring both draw orders and avoid trading night performance for a small daytime gain.
+
 - Pages d57c1c6 published e2c6552. Verified Follow ship with KOKAR at 1.4 knots on the public site. Opening JavaScript grew by 133 compressed bytes. Desktop street GPU p95 median 7.647 ms against 7.776 and 7.471 ms controls.
 - Reachability now compares the same stop across three scheduled departure times. A 320 px WebKit test selected Pasila H0093 at 08:00, changed to 08:30 and retained the destination and predicted duration. Worker tests independently recompute alternatives. Walking, boarding gaps and riding times sum to the predicted arrival for all reachable transit stops in the morning test. Check late-night frequency and longer transfers on future feed updates.
 

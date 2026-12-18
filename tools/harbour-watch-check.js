@@ -1,6 +1,37 @@
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
+
+// Find ship centres the fixture's white superstructure over dark water.
+// Compare the same view with both panels closed, excluding all HUD edges.
+async function hullPixels(page, path) {
+  const { width, height } = page.viewportSize();
+  const w = Math.floor(width * 0.32),
+    h = Math.floor(height * 0.16);
+  const x = Math.floor((width - w) / 2),
+    y = Math.floor(height * 0.36);
+  const ctx = createCanvas(w, h).getContext("2d");
+  // A mobile compositor can return a blank frame while dismissing the sheet.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const image = await loadImage(
+      await page.screenshot({ scale: "css", path }),
+    );
+    ctx.drawImage(image, -x, -y);
+    const { data } = ctx.getImageData(0, 0, w, h);
+    let light = 0,
+      min = 255,
+      max = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      min = Math.min(min, data[i]);
+      max = Math.max(max, data[i]);
+      if (Math.min(data[i], data[i + 1], data[i + 2]) > 105) light++;
+    }
+    if (max - min > 12) return light / (w * h);
+    await page.waitForTimeout(300);
+  }
+  assert.fail("Empty harbour screenshot");
+}
 
 const live = process.argv.includes("--ais");
 const server = process.argv.includes("--live")
@@ -258,8 +289,30 @@ try {
         assert.equal(requests.length, 2 + count);
       }
       if (!live) {
+        await find.click();
+        await page.waitForTimeout(3300);
+        await page.click('#excursion [data-go="close"]');
+        await page.waitForTimeout(1000);
+        assert(await page.isHidden("#excursion"));
+        const closed = await hullPixels(
+          page,
+          "/tmp/closed-" + engine.name() + ".png",
+        );
+        await page.click("#trips");
+        await page.click('[data-go="ships"]');
+        await page.waitForSelector("#rivals .race-pin:visible");
         await page.click('#excursion [data-go="stopShips"]');
         assert(await page.isHidden("#excursion"));
+        await page.waitForTimeout(500);
+        const off = await hullPixels(
+          page,
+          "/tmp/off-" + engine.name() + ".png",
+        );
+        console.log(engine.name(), "bright hull coverage", { closed, off });
+        assert(
+          closed > off + 0.05,
+          "Closing the panel must leave the ship in view",
+        );
       } else await page.click('#excursion [data-go="close"]');
       assert.deepEqual(errors, []);
     } finally {
