@@ -620,9 +620,9 @@ export function forwardCrowd(){
   shadows.visible = shadows.count > 0;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
-function collectWalkers(people, x, z, radius, time, eye, level) {
+function collectWalkers(people, x, z, radius, time, eye, level, used) {
   for (const p of people) {
-    if (p.attendance >= level) continue;
+    if (p.attendance >= level || used?.has(p)) continue;
     if (
       Math.abs(p.x - x) > radius + p.length ||
       Math.abs(p.z - z) > radius + p.length
@@ -646,7 +646,7 @@ function collectWalkers(people, x, z, radius, time, eye, level) {
     visible.push(p);
   }
 }
-export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
+export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, platform) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   visible.length = 0;
@@ -682,7 +682,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
           visible.push(p);
         }
       }
-      collectWalkers(people, x, z, radius, time, eye, level);
+      collectWalkers(people, x, z, radius, time, eye, level, platform?.update?.used);
     }
     collectSeats(visible, coat, eye, x, z, radius, level);
     // The head and clothing sheets only contribute to the 52 m batch.
@@ -697,6 +697,8 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView) {
       visible.length = limit;
     }
     steer(visible, false);
+    if (platform) platform.capacity = limit;
+    platform?.update?.(visible, eye, platform);
   }
   writeCrowd(time, eye, frustum, mirrorView);
   return visible;

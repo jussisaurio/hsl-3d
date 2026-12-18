@@ -59,6 +59,12 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     add(path, gzipSync(packRoute(JSON.parse(bytes)), {level:9}), ".pack");
     continue;
   }
+  if (path === "/city/walls/blocks.json") {
+    const tiles = Object.groupBy(Object.entries(JSON.parse(bytes)), ([key]) => key.slice(0, 9));
+    for (const [tile, rows] of Object.entries(tiles))
+      add("/city/walls/" + tile + ".json", gzipSync(JSON.stringify(Object.fromEntries(rows)), {level: 9}), ".pack");
+    continue;
+  }
   const vector = path.startsWith("/vector/") && ext === ".pbf";
   if (vector) bytes = regionalPack(bytes);
   const tile = path.match(/^\/tiles\/(\d+-\d+)\.pbf$/);

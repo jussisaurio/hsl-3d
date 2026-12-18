@@ -1,3 +1,4 @@
+import { pasilaPart, pasilaPiers } from "./pasila.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { classifyRings } from "@mapbox/vector-tile";
 import { localHeight } from "./surface.js";
@@ -110,12 +111,34 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       Math.round(nz * 127),
     );
   }
+  function column(x, y, radius, base, min, h) {
+    const pillar = [
+      { x: x - radius, y: y - radius },
+      { x: x + radius, y: y - radius },
+      { x: x + radius, y: y + radius },
+      { x: x - radius, y: y + radius },
+    ];
+    ny = 0;
+    top = h;
+    for (let k = 0; k < 4; k++) {
+      const l = pillar[k],
+        r = pillar[(k + 1) % 4];
+      nx = Math.sign(r.y - l.y);
+      nz = Math.sign(l.x - r.x);
+      point(l, base);
+      point(l, min);
+      point(r, min);
+      point(r, min);
+      point(r, base);
+      point(l, base);
+    }
+  }
   for (let i = 0; i < l.length; i++) {
     const f = l.feature(i),
       r = f.properties,
-      height = r.render_height || 9,
-      bottom = r.render_min_height || 0;
-    if (r.hide_3d || height <= bottom) continue;
+      sourceHeight = r.render_height || 9,
+      sourceBase = r.render_min_height || 0;
+    if (r.hide_3d || sourceHeight <= sourceBase) continue;
     // Consume every polygon's finish, even if a station replacement
     // or the survey mask will suppress its geometry.
     const stationPart =
@@ -125,6 +148,9 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         f.id === 3963733702);
 
     for (let rings of classifyRings(f.loadGeometry())) {
+      const station = key === "9326-4739"
+        ? pasilaPart(f.id, rings, size / f.extent)
+        : undefined;
       let points = [],
         holes = [],
         flat = [];
@@ -140,7 +166,9 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       }
       const code = finishes ? alphabet.indexOf(finishes[polygon]) : -1;
       polygon++;
-      if (stationPart) continue;
+      if (stationPart || station?.skip) continue;
+      const bottom = station?.bottom ?? sourceBase,
+        height = station?.height ?? sourceHeight;
       const seed =
         Math.abs(
           Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
@@ -174,8 +202,8 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         bottom === 0 &&
         height >= 2 &&
         height <= 9 &&
-        openRoof(rings[0], canopies);
-      const h = level + (open && height === 9 ? 3.3 : height),
+        (station?.shelter || openRoof(rings[0], canopies));
+      const h = level + (open && (height === 9 || station?.shelter) ? 3.3 : height),
         min = open ? h - 0.24 : level + bottom;
       if (open) {
         // Inset columns along longer sides keep waiting areas and sight lines open.
@@ -194,28 +222,16 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
             const t = (j + 0.5) / count;
             const x = centre[0] * 0.15 + 0.85 * (a.x + (b.x - a.x) * t),
               y = centre[1] * 0.15 + 0.85 * (a.y + (b.y - a.y) * t);
-            const pillar = [
-              { x: x - 0.069, y: y - 0.069 },
-              { x: x + 0.069, y: y - 0.069 },
-              { x: x + 0.069, y: y + 0.069 },
-              { x: x - 0.069, y: y + 0.069 },
-            ];
-            ny = 0;
-            top = h;
-            for (let k = 0; k < 4; k++) {
-              const l = pillar[k],
-                r = pillar[(k + 1) % 4];
-              nx = Math.sign(r.y - l.y);
-              nz = Math.sign(l.x - r.x);
-              point(l, level - 1);
-              point(l, min);
-              point(r, min);
-              point(r, min);
-              point(r, level - 1);
-              point(l, level - 1);
-            }
+            column(x, y, 0.069, level - 1, min, h);
           }
         }
+        nx = nz = 0;
+      }
+      if (station?.piers) {
+        pasilaPiers(station.piers, (x, y) => {
+          const base = grid ? localHeight(grid, x, y) : level;
+          column(x, y, 0.35, base - 0.5, min, h);
+        });
         nx = nz = 0;
       }
       const roof =
@@ -246,7 +262,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
             h: roof ? h - roof.rise : h,
             roof,
             variant,
-            open,
+            open: open || station?.fascia,
             foundation:
               !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
           });

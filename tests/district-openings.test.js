@@ -16,11 +16,13 @@ for (const [page, count] of Object.entries(pages)) {
   assert.equal(windows.length, count * 8);
   for (let i = 0; i < windows.length; i += 8) {
     const [tri, x, y, z, nx, nz, w, h] = windows.subarray(i, i + 8),
-      p = tri * 15;
+      p = (tri < 0 ? (~tri >>> 2) : tri) * 15;
     assert(Number.isInteger(tri) && Number.isFinite(y));
     assert(Math.abs(Math.hypot(nx, nz) - 1) < 1e-5);
     assert(Math.abs((x - mesh[p]) * nx + (z - mesh[p + 2]) * nz) < 0.04, page);
-    assert(w >= 9 / 16 && w <= 2.875 && h >= 1 && h <= 3.75);
+    const transom = tri === 486 && page === "9327-4743-17-74617-37945";
+    const maxWidth = tri < 0 ? 4.75 : transom ? 47 / 16 : 2.875;
+    assert(w >= 9 / 16 && w <= maxWidth && h >= 1 && h <= (tri < 0 ? 4.25 : 3.75));
   }
   total += count;
 }

@@ -1538,6 +1538,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
   const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false, hidePreview=false) => {
+    drawFleet.openBuses.length = 0;
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < 105) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1646,7 +1647,11 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
       }
       if (mesh.count < 1024) {
         const slide=mesh.geometry.attributes.doorSlide;
-        if(slide)slide.setX(mesh.count,aperture(doorStates,v,waveTime.value));
+        if (slide) {
+          const value = aperture(doorStates, v, waveTime.value);
+          slide.setX(mesh.count, value);
+          if (open && v.mode === "bus" && value === 1 && d < 42) drawFleet.openBuses.push(v);
+        }
         if (open && v.mode!=="train") {
           let state = wheels.get(v.id);
           if (!state) {
@@ -1756,5 +1761,6 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   };
   drawFleet.instruments=dashboard.update;
   drawFleet.ready=(mode)=>ready.has(mode);
+  drawFleet.openBuses = [];
   return drawFleet;
 }

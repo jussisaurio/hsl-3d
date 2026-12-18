@@ -1,4 +1,7 @@
-import { readFileSync as read } from "node:fs";
+import { readFileSync as read, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+import { compactIndex, detailIndex } from "../detail-index.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import {
@@ -24,6 +27,63 @@ assert.deepEqual(
   Object.keys(blocks).sort(),
   JSON.parse(read("block-pages.json")),
 );
+if (process.argv.includes("--pages")) {
+  // Pages clients load only their current tile's wall directory. Check the
+  // actual content-addressed artifacts on both device paths, including
+  // which tile owns each page, independently of the build's grouping code.
+  const root = "dist-pages/";
+  const tables = readdirSync(root + "assets").filter((file) =>
+    /^data-.*\.js$/.test(file),
+  );
+  assert.equal(tables.length, 1, "Expected one startup asset table");
+  const startup = (await import("../dist-pages/assets/" + tables[0])).default;
+  const wallKeys = (files) =>
+    Object.keys(files).filter((path) => path.startsWith("/city/walls/"));
+  assert.deepEqual(wallKeys(startup), [], "Wall assets must stay deferred");
+  function payload(key, ext) {
+    const bytes = read(root + key);
+    const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 24);
+    assert.equal(key, "data/" + hash + ext);
+    return bytes;
+  }
+  const unpack = (key) => JSON.parse(gunzipSync(payload(key, ".pack")));
+  const desktop = unpack(startup[detailIndex]);
+  const compact = unpack(startup[compactIndex]);
+  const directories = new Map();
+  for (const [page, groups] of Object.entries(blocks)) {
+    const [, tile] = page.match(/^(\d+-\d+)-/);
+    const path = "/city/walls/" + tile + ".json";
+    if (!directories.has(path)) directories.set(path, {});
+    directories.get(path)[page] = groups;
+  }
+  const expected = ["/city/walls/index.json", ...directories.keys()].sort();
+  for (const files of [desktop, compact]) {
+    assert.deepEqual(
+      wallKeys(files)
+        .filter((path) => path.endsWith(".json"))
+        .sort(),
+      expected,
+    );
+    for (const path of expected) assert.equal(files[path], desktop[path], path);
+  }
+  assert.deepEqual(
+    JSON.parse(payload(desktop["/city/walls/index.json"], ".json")),
+    manifest,
+  );
+  for (const [path, rows] of directories)
+    assert.deepEqual(unpack(desktop[path]), rows, path);
+  for (const groups of Object.values({ ...manifest, ...blocks })) {
+    for (const { key } of groups) {
+      const path = "/city/walls/" + key + ".webp";
+      assert.equal(compact[path], desktop[path], path);
+      assert(
+        payload(desktop[path], ".webp").equals(read("public" + path)),
+        path,
+      );
+    }
+  }
+  console.log(directories.size, "packed district wall directories verified");
+}
 const storefronts = JSON.parse(read("storefronts.json"));
 const types = ["display", "sign", "door", "lobby"];
 let openings = 0,

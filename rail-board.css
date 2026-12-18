@@ -1,0 +1,254 @@
+#rail-board {
+  color: #f8fbff;
+  background: #061942;
+  border: 1px solid #4773ae;
+  border-radius: 15px;
+  padding: 0;
+  width: min(610px, 97vw);
+  max-width: 97vw;
+  max-height: min(820px, 91dvh);
+  box-shadow: 0 12px 66px #020617a8;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+  overflow: hidden;
+}
+#rail-board[open] {
+  display: flex;
+  flex-direction: column;
+}
+#rail-board::backdrop {
+  background: #010a2090;
+}
+#rail-board button {
+  border-radius: 6px;
+  min-width: 0;
+}
+#rail-board button:focus-visible {
+  outline: 2px solid #ffdc65;
+  outline-offset: -3px;
+}
+.rb-head,
+.rb-tools,
+.rb-tools > div,
+.rb-train {
+  display: flex;
+  align-items: center;
+}
+.rb-head {
+  gap: 10px;
+  padding: 12px 10px 12px 18px;
+  background: #06367d;
+}
+.rb-head h2 {
+  margin: 0 0 2px;
+  line-height: 1.1;
+  font-size: 23px;
+}
+.rb-head div span {
+  font-size: 13px;
+  color: #c2dfff;
+}
+.rb-time {
+  margin-left: auto;
+  font:
+    600 19px ui-monospace,
+    monospace;
+}
+#rail-board .rb-head button {
+  width: 42px;
+  height: 42px;
+  font-size: 26px;
+}
+.rb-tools,
+.rb-train {
+  justify-content: space-between;
+}
+.rb-tools {
+  padding: 9px 14px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rb-tools > div {
+  gap: 2px;
+  background: #112c5b;
+  border-radius: 6px;
+}
+#rail-board .rb-tools button,
+.rb-train button {
+  padding: 0 10px;
+  font-size: 13px;
+  height: 36px;
+}
+#rail-board button[aria-pressed="true"],
+.rb-train button {
+  background: #d6eaff;
+  color: #032462;
+}
+.rb-stamp,
+.rb-foot {
+  color: #bfd1eb;
+  font-size: 12px;
+}
+.rb-grid {
+  display: grid;
+  grid-template-columns: 16% 18% 1fr 10%;
+  align-items: center;
+  gap: 5px;
+  text-align: left;
+  padding: 0 18px;
+}
+.rb-grid > :last-child {
+  text-align: right;
+}
+.rb-key {
+  font-size: 12px;
+  color: #d0e4ff;
+  padding-block: 7px;
+  background: #122e60;
+  border-top: 1px solid #22477f;
+}
+.rb-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#rail-board .rb-row {
+  width: 100%;
+  height: auto;
+  min-height: 51px;
+  border-radius: 0;
+  font-size: 18px;
+  padding-block: 7px;
+  border-top: 1px solid #25457c;
+  overflow-wrap: anywhere;
+}
+.rb-row:nth-of-type(even) {
+  background: #092257;
+}
+#rail-board .rb-row:is(:hover, [aria-expanded="true"]) {
+  background: #124ca5;
+}
+.rb-line {
+  color: #fff;
+  font-size: 0.95em;
+}
+.rb-row small {
+  display: block;
+  color: #b9daf7;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.rb-track,
+.rb-forecast,
+.rb-forecast small {
+  color: #ffdc65;
+}
+.rb-warning,
+.rb-row .rb-warning {
+  color: #ffaf95;
+}
+.rb-cancel > :first-child {
+  text-decoration: line-through;
+}
+.rb-detail,
+.rb-empty {
+  padding: 12px 18px;
+  line-height: 1.55;
+  background: #05122f;
+  color: #dcecff;
+  user-select: text;
+}
+.rb-train {
+  font-weight: 600;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.rb-train button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.rb-train button:hover {
+  background: #fff;
+}
+.rb-strip {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 7px 0;
+}
+.rb-strip span {
+  border-top: 3px solid #4fc98e;
+  border-radius: 4px;
+  padding: 5px 8px;
+  white-space: nowrap;
+  min-width: 55px;
+  background: #19386b;
+  text-align: center;
+}
+.rb-strip small {
+  display: block;
+  color: #c3efdb;
+}
+.rb-calls {
+  font-size: 13px;
+  color: #bbd1ff;
+  margin-top: 4px;
+}
+.rb-foot {
+  line-height: 1.45;
+  padding: 10px 18px;
+  border-top: 1px solid #3864a0;
+}
+.rb-foot a {
+  color: inherit;
+}
+@container (max-width:460px) {
+  .rb-head {
+    gap: 3px;
+    padding: 7px 5px 7px 10px;
+  }
+  .rb-head h2 {
+    font-size: 17px;
+  }
+  .rb-head div span,
+  .rb-stamp {
+    font-size: 11px;
+  }
+  .rb-time {
+    font-size: 14px;
+  }
+  .rb-tools {
+    padding: 6px 8px;
+  }
+  #rail-board .rb-tools button {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+  .rb-grid {
+    grid-template-columns: 16% 19% 1fr 12%;
+    padding-inline: 10px;
+  }
+  #rail-board .rb-row {
+    font-size: 15px;
+  }
+  .rb-detail,
+  .rb-foot {
+    padding: 8px 10px;
+  }
+  .rb-detail {
+    font-size: 13px;
+  }
+}
+@media (max-height: 520px) {
+  #rail-board[open] {
+    display: block;
+    overflow: auto;
+  }
+  .rb-list {
+    overflow: visible;
+  }
+  .rb-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}

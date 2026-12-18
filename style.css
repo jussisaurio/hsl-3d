@@ -175,6 +175,33 @@ time,
   display: grid;
   gap: 10px;
 }
+#station-board {
+  position: absolute;
+  z-index: 2;
+  left: 24px;
+  top: 94px;
+  font-size: 13px;
+  height: 40px;
+  border-radius: 12px;
+}
+#station-board:hover { background: #153c79; }
+#station-board[hidden],
+body:is(.on-trip, .chasing) #station-board,
+#viewport:has(#finder:not([hidden]), #source:not([hidden]), #stop-watch, #info:not([hidden])) #station-board {
+  display: none;
+}
+#stop-watch .rail-shortcut, #results .rail-shortcut {
+  width: 100%;
+  color: #daedff;
+  background: #11386f;
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  #station-board { top: calc(var(--mode-offset, 124px) + 6px); left: 12px; }
+}
+@container (max-height: 450px) {
+  #station-board { display: none; }
+}
 #north svg {
   width: 30px;
   height: 30px;

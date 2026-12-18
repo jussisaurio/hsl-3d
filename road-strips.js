@@ -1,3 +1,4 @@
+import { pasilaRail } from "./pasila.js";
 import { stationPaint, tracedCrossing, crossingRails } from "./station-paint.js";
 import { markCrossings } from "./crossings.js";
 import { roadClearance } from "./road-clearance.js";
@@ -5,7 +6,7 @@ import { railCurves } from "./rail-curves.js";
 import { span as size } from "./surface.js";
 
 // Street-level strips preserve lane markings at zoom levels beyond the base map.
-export function roads(layer, lamps) {
+export function roads(layer, lamps, key) {
   const rails = [],
     railway = [];
   // Render each surface in deterministic order over the depth-tested ground.
@@ -24,7 +25,10 @@ export function roads(layer, lamps) {
   for (let i = 0; i < layer?.length; i++) {
     const f = layer.feature(i),
       p = f.properties;
-    if (f.type !== 2 || p.brunnel === "tunnel") continue;
+    if (f.type !== 2) continue;
+    const tunnel = p.brunnel === "tunnel";
+    if (tunnel && (key !== "9326-4739" || p.class !== "rail" || p.subclass !== "rail"))
+      continue;
     const tram =
       p.class === "transit" &&
       (p.subclass === "tram" || p.subclass === "light_rail");
@@ -32,7 +36,9 @@ export function roads(layer, lamps) {
     const half = rail ? (tram ? 0.83 : 1.55) : widths[p.class] / 2;
     if (!half) continue;
     const k = size / f.extent;
-    for (const ring of f.loadGeometry()) {
+    for (const path of f.loadGeometry()) {
+      const ring = tunnel ? pasilaRail(path, k) : path;
+      if (!ring) continue;
       const line = [];
       let length = 0;
       for (let j = 1; j < ring.length; j++) {

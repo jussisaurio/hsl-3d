@@ -1,4 +1,11 @@
-// Sweep only visible street vehicles. The camera steps at most 75 cm per
+import { pasilaPiers, pierRows } from "./pasila.js";
+
+// Cache the same support centres that the station mesh uses.
+const piers = [];
+pasilaPiers(pierRows.flat(), (x, z) => piers.push(x - 1216, z - 3648));
+let nearStation = false;
+
+// Sweep visible street vehicles and station piers. The camera steps at most 75 cm per
 // axis, so no single step can skip a whole vehicle. Cache nearby transforms
 // for the duration of a move, including runs and fast trackpad gestures.
 const nearby = [];
@@ -28,6 +35,11 @@ function inside(body, x, z) {
   return Math.abs(across) < body.width && Math.abs(along) < body.half + 0.32;
 }
 function occupied(x, z) {
+  if (nearStation) {
+    for (let i = 0; i < piers.length; i += 2)
+      if ((piers[i] - x) ** 2 + (piers[i + 1] - z) ** 2 < 0.67 ** 2)
+        return true;
+  }
   for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
   return false;
 }
@@ -55,5 +67,10 @@ export function walkObstacles(eye, end, vehicles, filter, dimensions) {
     // Do not trap a walker inside a late position update.
     if (!inside(body, eye.x, eye.z)) count++;
   }
-  return count ? occupied : null;
+  nearStation =
+    Math.max(eye.x, end.x) >= -395 &&
+    Math.min(eye.x, end.x) <= -222 &&
+    Math.max(eye.z, end.z) >= -2820 &&
+    Math.min(eye.z, end.z) <= -2600;
+  return count || nearStation ? occupied : null;
 }

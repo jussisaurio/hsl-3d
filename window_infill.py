@@ -15,6 +15,7 @@ import cv2 as cv
 import numpy as np
 
 from district_openings import patches, recover
+from district_fronts import reviewed
 from openings import detect, pixels, project, root
 
 native = json.loads((root / "walls/index.json").read_text())
@@ -22,6 +23,7 @@ ledger = Path("window-infill.json")
 previous = json.loads(ledger.read_text()) if ledger.exists() else {}
 # These walls have fitted geometry, obstructions or manually surveyed openings.
 custom = {
+    **reviewed,
     "18-149234-75875": {21, 258, 279, 656},
     "17-74619-37937": {777},  # scaffolding and dark spandrels
     "17-74618-37940": {0},

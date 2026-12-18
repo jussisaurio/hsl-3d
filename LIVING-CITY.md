@@ -4,6 +4,11 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Pages 8680fd5 published main d0bfd47. Verified the public build, Harbour watch with KOKAR and VOIMA, and Weather room with Kaisaniemi at −0.3 °C. Both final trackpad checks had zero missed frames after an earlier 66.7 ms pinch stall.
+- Candidate street pass rebuilds 29 survey pages around Punavuori. Check both Viiskulma and Iso Roobertinkatu after turning the camera. Continue reviewing warped shop signs and blocked entrances. Revisit the remaining blurry blocks using matched physical surfaces.
+- Central departures use the on-demand Digitraffic station service. Check the cancellation, stale, formation and jump-to-track paths. Pasila now has 12 connected northern rail approaches. The southern crossing at Pasilansilta remains incomplete.
+- Passenger animation uses a nearby simulated walker and reported open doors. A 45-second live sample found 41 plausible curb pairs before walker and obstruction checks. Only the controlled H2139 fixture confirms a full transfer so far. Measure frequency during live rides before changing the safety filters.
+
 - Pages 66b75a9 published main 1cfae73 through the full checks. Verified matching public files, Chrome and mobile WebKit, plus a real tram 5 arrival at Päärautatieasema. The desktop street GPU p95 of 7.462 ms triggered a warning. Paired checks passed. No exceptions.
 - Harbour watch received KOKAR at 7.7 knots in a local Chrome test. The 192 m fixture exercised the large hull, label placement and teardown in Chrome and mobile WebKit. Weather room read Kaisaniemi −0.3 °C and 3.0 m/s at 10:50 Helsinki and retrieved a radar grid. Previews made zero FMI requests. Next weather work includes street wetness, softened shadows and spray.
 - Outer districts use different surface sources. Re-rendered the nine illustrated elevations at double linear resolution. A 1,184,414-byte sheet costs 48 MiB with mipmaps and is retired after 12 seconds away. Local Chrome saw one allocation and one mip build per Kumpula, Lauttasaari and Kalasatama visit. No HD request in mobile WebKit at Kumpula or desktop Chrome in Taivallahti. The first municipal sharpening experiment exaggerated stair steps, so the second filters along the local edge first. Investigate higher-resolution survey replacements for the remaining soft trim.

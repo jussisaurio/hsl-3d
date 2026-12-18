@@ -28,3 +28,18 @@ assert(move([-8, -12], [2, -12], tram).x < -3);
 console.log(
   "Vehicle clearance, filtered modes, recovery, curved trains and trams passed",
 );
+
+import { pasilaPiers, pierRows } from "../pasila.js";
+pasilaPiers(pierRows.flat(), (u, v) => {
+  const x = u - 1216,
+    z = v - 3648;
+  const blocked = walkObstacles(
+    { x: x - 2, z },
+    { x: x + 2, z },
+    [],
+    "",
+    dimensions,
+  );
+  assert.ok(blocked(x, z));
+  assert.ok(!blocked(x + 1, z));
+});

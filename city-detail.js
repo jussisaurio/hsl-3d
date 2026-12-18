@@ -287,7 +287,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   if (!centre && !state.blockPhotos) {
     for (const mesh of state.active.values()) {
       if (blockPages.has(mesh.name)) {
-        state.blockPhotos = true;
+        state.blockPhotos = entry.key;
         break;
       }
     }
@@ -368,7 +368,9 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
       Math.max(b - z, 0, z - d),
     );
     // Retain loaded pages as the target crosses a block boundary.
-    const bias = state.active.has(page) ? 32 : 0;
+    const bias = state.active.has(page)
+      ? centre ? 32 : 12 + 20 * T.MathUtils.smoothstep(distance, 24, 60)
+      : 0;
     const coverage = visible?.get(id) || 0;
     if (coverage >= 3) {
       // A large projected frontage can warrant more texels than a narrow
@@ -388,8 +390,11 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
         box.max.set(c-shiftX, 60-shiftY, d-shiftZ);
         if (frustum.intersectsBox(box)) {
           const forward = camera.matrixWorld.elements;
-          const px = x - forward[8] * 132,
-            pz = z - forward[10] * 132;
+          // A street viewer can stand five metres from a wall. Looking
+          // 132 m ahead gave the far side of the block its photo slot.
+          const ahead = centre ? 132 : 35 + 97 * T.MathUtils.smoothstep(distance, 24, 126);
+          const px = x - forward[8] * ahead,
+            pz = z - forward[10] * ahead;
           const lookGap = Math.hypot(
             Math.max(a - px, 0, px - c),
             Math.max(b - pz, 0, pz - d),
@@ -397,6 +402,15 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
           bonus =
             (1 - T.MathUtils.smoothstep(distance, 60, 175)) *
             (67 + Math.max(0, 157 - lookGap) * 1.32);
+          if (!centre && distance < 60) {
+            // Test the first few metres too. At a tile seam the nearest
+            // frontage can be entirely behind the longer probe.
+            const u = camera.position.x + shiftX - forward[8] * 5;
+            const v = camera.position.z + shiftZ - forward[10] * 5;
+            const nearGap = Math.hypot(Math.max(a-u,0,u-c), Math.max(b-v,0,v-d));
+            bonus += 74 * (1 - T.MathUtils.smoothstep(nearGap, 0, 9)) *
+              (1 - T.MathUtils.smoothstep(distance, 24, 60));
+          }
         }
       }
       // A low aerial camera can sit over an entirely different block
@@ -419,7 +433,9 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
       // boundary. A metre of clipped roof should not outrank a whole block.
       const sliver = centre
         ? 0
-        : 105 * (1 - T.MathUtils.smoothstep(Math.min(c - a, d - b), 10, 105));
+        : 105 * (1 - T.MathUtils.smoothstep(Math.min(c - a, d - b), 10, 105)) *
+          // A narrow seam can contain the entire street-facing wall.
+          (bonus && distance < 60 ? T.MathUtils.smoothstep(gap, 6, 32) : 1);
       const radial = Math.hypot((a + c) * 0.5 - x, (b + d) * 0.5 - z);
       candidates.push({
         score: gap - bias + radial * 0.15 - bonus + sliver,

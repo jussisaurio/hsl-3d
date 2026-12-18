@@ -100,70 +100,81 @@ function classify(kind, votes, x, z, h) {
 function vote(votes, p, w) {
   votes.set(p, (votes.get(p) || 0) + w);
 }
-const styles = {};
-for (const file of ls("public/tiles").sort()) {
-  if (!file.endsWith(".pbf")) continue;
-  const key = file.slice(0, -4),
-    [a, b] = key.split("-").map(Number);
-  const layer = new VectorTile(new PbfReader(read("public/tiles/" + file)))
-    .layers.building;
-  let codes = "";
-  for (let i = 0; i < layer?.length; i++) {
-    const f = layer.feature(i),
-      r = f.properties,
-      height = r.render_height || 9;
-    if (r.hide_3d || height <= (r.render_min_height || 0)) continue;
-    for (const rings of classifyRings(f.loadGeometry())) {
-      const points = [],
-        holes = [];
-      for (const ring of rings) {
-        if (points.length) holes.push(points.length / 2);
-        for (const p of ring.slice(0, -1))
-          points.push(
-            (a - 9327 + p.x / f.extent) * 1216,
-            (b - 4742 + p.y / f.extent) * 1216,
-          );
-      }
-      const indices = earcut(points, holes),
-        votes = new Map();
-      let x = 0,
-        z = 0,
-        total = 0;
-      for (let j = 0; j < indices.length; j += 3) {
-        const corners = indices
-          .slice(j, j + 3)
-          .map((n) => [points[2 * n], points[2 * n + 1]]);
-        const [[ax, az], [bx, bz], [cx, cz]] = corners;
-        const area = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
-        for (const [u, v] of corners) {
-          const px = (ax + bx + cx + 2 * u) / 5,
-            pz = (az + bz + cz + 2 * v) / 5;
-          vote(votes, find(px, pz), area);
-          total += area;
-          x += px * area;
-          z += pz * area;
+// A survey rebake can reorder components without changing their count.
+// Refit every supplied page. Leave other districts and vector tiles alone.
+const selected = new Set(process.argv.slice(3));
+if (!selected.size) bakeFootprints();
+function bakeFootprints() {
+  const styles = {};
+  for (const file of ls("public/tiles").sort()) {
+    if (!file.endsWith(".pbf")) continue;
+    const key = file.slice(0, -4),
+      [a, b] = key.split("-").map(Number);
+    const layer = new VectorTile(new PbfReader(read("public/tiles/" + file)))
+      .layers.building;
+    let codes = "";
+    for (let i = 0; i < layer?.length; i++) {
+      const f = layer.feature(i),
+        r = f.properties,
+        height = r.render_height || 9;
+      if (r.hide_3d || height <= (r.render_min_height || 0)) continue;
+      for (const rings of classifyRings(f.loadGeometry())) {
+        const points = [],
+          holes = [];
+        for (const ring of rings) {
+          if (points.length) holes.push(points.length / 2);
+          for (const p of ring.slice(0, -1))
+            points.push(
+              (a - 9327 + p.x / f.extent) * 1216,
+              (b - 4742 + p.y / f.extent) * 1216,
+            );
         }
+        const indices = earcut(points, holes),
+          votes = new Map();
+        let x = 0,
+          z = 0,
+          total = 0;
+        for (let j = 0; j < indices.length; j += 3) {
+          const corners = indices
+            .slice(j, j + 3)
+            .map((n) => [points[2 * n], points[2 * n + 1]]);
+          const [[ax, az], [bx, bz], [cx, cz]] = corners;
+          const area = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
+          for (const [u, v] of corners) {
+            const px = (ax + bx + cx + 2 * u) / 5,
+              pz = (az + bz + cz + 2 * v) / 5;
+            vote(votes, find(px, pz), area);
+            total += area;
+            x += px * area;
+            z += pz * area;
+          }
+        }
+        codes += classify(
+          "footprints",
+          votes,
+          x / (total || 1),
+          z / (total || 1),
+          height,
+        );
       }
-      codes += classify(
-        "footprints",
-        votes,
-        x / (total || 1),
-        z / (total || 1),
-        height,
-      );
     }
+    if (codes) styles[key] = codes;
+    const filename = "public/props/" + key + ".json";
+    const props = JSON.parse(read(filename));
+    props.finishes = codes || undefined;
+    save(filename, JSON.stringify(props));
   }
-  if (codes) styles[key] = codes;
-  const filename = "public/props/" + key + ".json";
-  const props = JSON.parse(read(filename));
-  props.finishes = codes || undefined;
-  save(filename, JSON.stringify(props));
+  save("building-styles.json", JSON.stringify(styles, null, 2) + "\n");
 }
-save("building-styles.json", JSON.stringify(styles, null, 2) + "\n");
-for (const dir of ["", "detail/"]) {
-  const table = {};
+for (const dir of selected.size ? ["detail/"] : ["", "detail/"]) {
+  const table = selected.size ? JSON.parse(read("detail-styles.json")) : {};
   for (const file of ls("public/city/" + dir).sort()) {
     if (!file.endsWith(".bin")) continue;
+    if (selected.size) {
+      const key = file.slice(0, -4);
+      if (!selected.has(key)) continue;
+      delete table[key];
+    }
     const bytes = read("public/city/" + dir + file);
     const v = new Float32Array(
       bytes.buffer,
@@ -207,7 +218,7 @@ for (const dir of ["", "detail/"]) {
   }
   save(
     (dir ? "detail" : "survey") + "-styles.json",
-    JSON.stringify(table, null, 2) + "\n",
+    JSON.stringify(table, Object.keys(table).sort(), 2) + "\n",
   );
 }
 console.log(

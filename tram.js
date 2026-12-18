@@ -153,6 +153,30 @@ function match(tiles, v, previous, train, out) {
     front = dot > 0 ? e : e.reverse;
     along = dot > 0 ? s : e.length - s;
   }
+  // At rest HFP can keep a cross-track GPS heading for minutes. Only
+  // infer an axis where the nearby mapped tracks agree. Leave junctions,
+  // moving trains, missing speeds and distant fixes alone.
+  if (!front && train && Number.isFinite(v.speed) && v.speed >= 0 && v.speed < .6) {
+    let axis;
+    for (const e of edges) {
+      const s = Math.min(e.length, Math.max(0, (v.x-e.a)*e.dx + (v.z-e.b)*e.dz));
+      const x = e.a + s*e.dx, z = e.b + s*e.dz;
+      const d = (v.x-x)**2 + (v.z-z)**2;
+      if (d > 81) continue;
+      if (axis && Math.abs(e.dx*axis.dx + e.dz*axis.dz) < .98) return;
+      axis ??= e;
+      const score = d + (previous ? Math.min(26,
+        Math.abs((x-previous.x)*e.dz - (z-previous.z)*e.dx)*6) : 0);
+      if (score >= best) continue;
+      best = score;
+      const prior = previous?.angle;
+      const forward = Number.isFinite(prior)
+        ? e.dx*Math.sin(prior*Math.PI/180) - e.dz*Math.cos(prior*Math.PI/180)
+        : e.dx*fx + e.dz*fz;
+      front = forward >= 0 ? e : e.reverse;
+      along = forward >= 0 ? s : e.length-s;
+    }
+  }
   if (!front) return;
   // Read continuity before updating the reusable stream position.
   // Axle coordinates never escape this synchronous calculation.
@@ -209,6 +233,7 @@ export function alignStream(v, vehicle, time, platforms) {
     rawX: -0,
     rawZ: -0,
     rawAngle: -0,
+    rawSpeed: -0,
     stable: false,
     revision,
     platforms,
@@ -221,6 +246,7 @@ export function alignStream(v, vehicle, time, platforms) {
     out.stable &&
     out.revision === revision &&
     out.platforms === platforms &&
+    vehicle.speed === out.rawSpeed &&
     vehicle.x === out.rawX &&
     vehicle.z === out.rawZ &&
     vehicle.angle === out.rawAngle
@@ -239,6 +265,7 @@ export function alignStream(v, vehicle, time, platforms) {
   out.rawX = vehicle.x;
   out.rawZ = vehicle.z;
   out.rawAngle = vehicle.angle;
+  out.rawSpeed = vehicle.speed;
   out.revision = revision;
   out.platforms = platforms;
   if (train) {

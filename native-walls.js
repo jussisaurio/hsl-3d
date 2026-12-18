@@ -1,3 +1,4 @@
+import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { retireSurplus } from "./visibility.js";
 import { updateWindows, disposeWindows } from "./rooms.js";
@@ -229,7 +230,7 @@ export function updateWalls(state, compact, distance, camera, frustum) {
     )
       return;
     state.requestedWalls = true;
-    resource(state.blockPhotos ? "blocks.json" : "index.json", state)
+    resource(state.blockPhotos ? (files ? state.blockPhotos + ".json" : "blocks.json") : "index.json", state)
       .then((r) => r.json())
       .then((data) => {
         state.wallIndex = data;

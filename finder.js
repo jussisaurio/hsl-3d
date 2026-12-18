@@ -37,6 +37,7 @@ export function createFinder({
   state,
   followService,
   board,
+  showStationBoard,
 }) {
   const list = $("#results"),
     input = $("#finder input"),
@@ -211,6 +212,13 @@ export function createFinder({
         ...state(),
       });
     };
+    return button;
+  }
+  function railButton() {
+    const button = element("button", "Helsinki Central · Train departures");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.className = "rail-shortcut";
+    button.onclick = showStationBoard;
     return button;
   }
   function hide() {
@@ -449,6 +457,8 @@ export function createFinder({
         button.click();
       }
     }
+    if (!term || /^(hki|helsinki( central)?|helsingfors|rautatientori|paarautatieasema|rautatieasema|central|train(s| departures)?|departures?|lahtevat|avgaende|juna(t)?|tag|raide|platform)$/.test(term))
+      list.append(railButton());
     const exactLines = document.createDocumentFragment();
     const stops = element("div");
 
@@ -627,6 +637,7 @@ export function createFinder({
     tools.className = "pole-tools";
     tools.append(title.firstChild, link, star, close);
     card.append(tools, title);
+    if (mode === "train" && name === "Helsinki") card.append(railButton());
     let watched = "",
       destination = "",
       both = false,

@@ -6,6 +6,8 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 from openings import project, detect, root, pixels
+from repeated_openings import regular_grid
+from district_fronts import reviewed, bays, skip_grid
 
 
 def patches(data):
@@ -161,7 +163,7 @@ def station_bays(patch):
             yield x, 186, 34, 39
 
 
-def process(name, inspect=False):
+def process(name, inspect=False, repeated=False):
     data = np.fromfile(root / "detail" / (name + ".bin"), "<f4").reshape(-1, 5)
     image = cv.imread(str(root / "detail" / (name + ".webp")))
     results = []
@@ -170,6 +172,12 @@ def process(name, inspect=False):
         if frame is None:
             continue
         rgb, mask, n, world = frame
+        if i in reviewed.get(name, ()):
+            for x, y, w, h, *shop in bays(name, i, mask.shape):
+                assert 0 <= x < x + w <= mask.shape[1] and 0 <= y < y + h <= mask.shape[0]
+                group = ~(i * 4 + shop[0]) if shop else i
+                results.append([group, *world(x + w/2, y + h/2), *n, w/pixels, h/pixels])
+            continue
         found = []
         for x, y, w, h in detect(rgb, mask):
             if y + h > rgb.shape[0] - pixels * 4:
@@ -185,6 +193,15 @@ def process(name, inspect=False):
             found = list(station_bays(i))
         elif len(found) >= 4:
             found.extend(recover(rgb, mask, found))
+        elif repeated and i not in skip_grid.get(name, ()):
+            grid = regular_grid(rgb, mask)
+            if not grid or any(
+                not any(a - 3 <= x + w/2 <= a + c + 3 and b - 3 <= y + h/2 <= b + d + 3
+                        for a, b, c, d in grid) for x, y, w, h in found
+            ):
+                continue
+            print("grid", name, i, len(grid))
+            found = grid
         else:
             continue
         for x, y, w, h in found:

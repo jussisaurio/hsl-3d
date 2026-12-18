@@ -1,3 +1,4 @@
+import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { timeText } from "./helsinki-time.js";
@@ -235,6 +236,9 @@ const districtViews = [
   ["north-wing","Rautatientori · North wing",190.71,287.6,20,1.54,.128,9.3],
   ["wood","Kumpula · Limingantie",885,-3403,41,2.1,.35,5],
   ["balconies","Pasila · Balcony rows",-317.359,-2548.746,26,2.4,.15,18],
+  ["viiskulma","Punavuori · Viiskulma",146.31,1464.91,9,-.963,.19,3.05],
+  ["roobertinkatu","Punavuori · Iso Roobertinkatu",72.4,1280.74,9,-1.886,.19,4],
+  ["pasila","Pasila · Station approaches",-307.47,-2812.73,15,-2.913,.055,2.1],
   ["panel","Kalasatama · Concrete panels",2547.781,-1599.637,20,2.48,.12,10],
   ["brick","Lauttasaari · Brick courtyard",-3042.746,2730.285,16,.91,.16,8],
   ["west-roofs","Lauttasaari · West roofs",-4344,1802,145,-.63,.47,10],
@@ -611,7 +615,7 @@ function updateExit(inside) {
         return {v, vehicles, time:feedTime, rows:nearbyStops, online, history, board, frame:renderer.info.render.frame};
       },
       dimensions, route,
-      (a,b) => roofFloor(a,b,roofAt) <= freeCameraGround(a,b) + 1.7,
+      (a,b) => roofFloor(a,b,walkRoof) <= freeCameraGround(a,b) + 1.7,
       stopLift,
       point => {
         steer(true,true);
@@ -1024,6 +1028,9 @@ function positionFly() {
   x = eye.x - reach * Math.sin(yaw);
   z = eye.z - reach * Math.cos(yaw);
 }
+function walkRoof(x, z) {
+  return underPasila(x,z) ? -Infinity : roofAt(x,z,false);
+}
 function moveGround(dx, dy) {
   follow = false;
   destination.x = x;
@@ -1034,7 +1041,7 @@ function moveGround(dx, dy) {
     foot.y = freeCameraGround(x,z) + 1.7;
     foot.z = z;
   }
-  const safe = walking && slideEye(foot, destination.x, destination.z, roofAt, entranceFloor,
+  const safe = walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
     walkHud?.walkObstacles(foot, destination, vehicles, filter, dimensions));
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
@@ -1310,6 +1317,25 @@ $("#help").onclick = () => {
 };
 $("#status").onclick = () =>
   popup(helpText(rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay"));
+async function showStationBoard(event) {
+  const button = event.currentTarget;
+  button.setAttribute("aria-busy", "true");
+  try {
+    const { openRailBoard } = await import("./rail-board.js");
+    if (!button.isConnected || !button.getClientRects().length) return;
+    openRailBoard((...view) => {
+      $("#finder").hidden = true;
+      $("input").blur();
+      finder?.clear();
+      goToPlace(...view);
+    });
+  } catch {
+    popup("Station board unavailable. Try again.");
+  } finally {
+    button.removeAttribute("aria-busy");
+  }
+}
+$("#station-board").onclick = showStationBoard;
 $("#search").onclick = () => {
   used("search");
   finder?.clear();
@@ -1333,7 +1359,7 @@ function loadFinder(){
   return pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
       stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace, board,
-      myLocation,
+      myLocation, showStationBoard,
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
         setFilter("");
@@ -1795,6 +1821,8 @@ function draw(activePath, vehicle, inRange) {
   if (!regional) finder?.draw(ctx, screen, stopLift);
   pins.push(...dots);
 }
+// Reuse the last street draw's cars and fully open, detailed bus cabins.
+const platform = { history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt };
 const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare, () => quality);
 const street = {};
 let lastTiles = -Infinity, firstFlightFrame;
@@ -1895,6 +1923,8 @@ function frame(now) {
   }
   if (now - stamp > 500 || !stamp) {
     stamp = now;
+    setHidden("#station-board", !!selected || regional || flight !== null ||
+      dist > 260 || x < -40 || x > 275 || z < -35 || z > 485);
 
     if (feed.time) {
       const clockText = timeText(feed.time * 1000);
@@ -2065,7 +2095,7 @@ function frame(now) {
   // destination sideways while the approach travels past other buildings.
   freeEye = free && (freeEye || Math.abs(targetDist - dist) < 0.01);
   if (walking) {
-    const landing = walkLanding(x, z, roofAt, freeCameraGround);
+    const landing = walkLanding(x, z, walkRoof, freeCameraGround);
     if (landing === false) {
       steer(true);
       popup("No open ground nearby. Try Walk over a street or square.");
@@ -2195,8 +2225,26 @@ function frame(now) {
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const mirrorView = planGlazing(camera, dist, quality, now);
-    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView);
+    const liveBus = online && (!filter || filter === "bus") && !heldPose;
+    if (liveBus && models.openBuses.length && !platform.loading && !(platform.retry > now)) {
+      platform.loading = true;
+      import("./bus-transfer.js").then(({ transfers }) => {
+        platform.update = transfers();
+      }).catch(() => {
+        platform.loading = false;
+        platform.retry = performance.now() + 60000;
+      });
+    }
+    if (platform.update) {
+      platform.live = liveBus;
+      platform.open = models.openBuses;
+      platform.time = feedTime;
+      platform.stops = nearbyStops;
+      platform.vehicles = inRange;
+    }
+    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform);
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
+    platform.cars = cars;
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop);
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
