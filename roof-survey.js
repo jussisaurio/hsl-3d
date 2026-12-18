@@ -92,20 +92,33 @@ function release(slot) {
   slot.area.set(1e6, 1e6, 0, 0);
 }
 const failed = new Map();
+// Keep one view of compressed WebPs across a zoom reversal. Decoded images
+// and GPU textures still leave with their slots. Never pin a failed decode.
+const recent = new Map();
 async function request(slot, key, compact) {
   const controller = (slot.controller = new AbortController());
   slot.key = key;
   let image;
   try {
-    const r = await fetch("/roofs/survey/" + key + ".webp", {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(14000)]),
-    });
-    if (!r.ok) throw Error(r.status);
-    image = await decodeMap(await r.blob(), {
+    let blob = recent.get(key);
+    if (!blob) {
+      const r = await fetch("/roofs/survey/" + key + ".webp", {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(14000)]),
+      });
+      if (!r.ok) throw Error(r.status);
+      blob = await r.blob();
+      if (controller.signal.aborted) return;
+    }
+    image = await decodeMap(blob, {
       premultiplyAlpha: "none",
       resizeWidth: compact ? 1024 : 2048,
       resizeQuality: "high",
     });
+    if (controller.signal.aborted) return;
+    recent.delete(key);
+    if (blob.size <= 800000) recent.set(key, blob);
+    while (recent.size > (compact ? 3 : 4))
+      recent.delete(recent.keys().next().value);
     await uploadSlot();
     if (controller.signal.aborted) return;
     const tex = new T.Texture(image);
@@ -119,6 +132,7 @@ async function request(slot, key, compact) {
     image = null;
   } catch (error) {
     if (!controller.signal.aborted) {
+      recent.delete(key);
       failed.set(key, performance.now() + 30000);
       release(slot);
       console.warn("Roof survey unavailable", key, error);

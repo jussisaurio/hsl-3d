@@ -15,10 +15,12 @@ camera.updateMatrixWorld();
 const resident = () =>
   roofSurveyUniforms.roofArea.value.filter((v) => v.x < 1e5).length;
 const sizes = [];
+const requests = [];
 let released = 0;
 globalThis.fetch = async (url) => {
   assert(pages.includes(url.split("/").pop().split(".")[0]));
-  return new Response("mock");
+  requests.push(url);
+  return new Response(readFileSync("public" + url));
 };
 globalThis.createImageBitmap = async (_, options) => {
   sizes.push(options.resizeWidth);
@@ -45,6 +47,25 @@ for (const compact of [false, true]) {
   );
   await updateRoofSurvey(camera, 1450);
   assert.equal(resident(), 0);
+  assert.equal(released, sizes.length);
+  const first = requests.length;
+  for (let i = 0; i < capacity; i++) await updateRoofSurvey(camera, 234);
+  assert.equal(resident(), capacity);
+  assert.equal(requests.length, first);
+  await updateRoofSurvey(camera, 1450);
+  assert.equal(released, sizes.length);
+
+  // A full view elsewhere must displace all of the original compressed pages.
+  camera.position.x -= 1216;
+  camera.updateMatrixWorld();
+  for (let i = 0; i < capacity; i++) await updateRoofSurvey(camera, 234);
+  assert.equal(requests.length, first + capacity);
+  await updateRoofSurvey(camera, 1450);
+  camera.position.x += 1216;
+  camera.updateMatrixWorld();
+  for (let i = 0; i < capacity; i++) await updateRoofSurvey(camera, 234);
+  assert.equal(requests.length, first + capacity * 2);
+  await updateRoofSurvey(camera, 1450);
   assert.equal(released, sizes.length);
 }
 // A camera jump during decode must not repopulate the evicted page.
