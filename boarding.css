@@ -93,18 +93,18 @@
   }
 }
 
-#walk-bearing {
+#walk-sign {
   position: absolute;
   z-index: 2;
   bottom: calc(122px + min(120px, 14vh));
   left: 50%;
   transform: translateX(-50%);
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  gap: 10px;
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
   width: min(312px, calc(100% - 112px));
   height: 52px;
-  padding: 0 12px;
+  padding: 0 5px 0 0;
   color: #fff;
   text-align: left;
   background: #0b1c31ed;
@@ -112,15 +112,16 @@
     0 4px 14px #0005,
     inset 0 0 0 1px #ffffff38;
 }
+#walk-sign[hidden],
 #walk-bearing[hidden],
-.on-trip #walk-bearing,
+.on-trip #walk-sign,
 #viewport:has(
     #finder:not([hidden]),
     #source:not([hidden]),
     #stop-watch,
     #info:not([hidden])
   )
-  #walk-bearing {
+  #walk-sign {
   display: none;
 }
 #walk-bearing:hover {
@@ -153,31 +154,67 @@
   font-variant-numeric: tabular-nums;
 }
 @media (pointer: coarse) {
-  #walk-bearing {
+  #walk-sign {
     top: 124px;
     bottom: auto;
     left: 12px;
     transform: none;
     width: min(295px, calc(100% - 92px));
   }
-  #viewport:has(#station-board:not([hidden])) #walk-bearing {
+  #viewport:has(#station-board:not([hidden])) #walk-sign {
     top: 177px;
   }
   @container (min-width:661px) {
-    #walk-bearing {
+    #walk-sign {
       top: 150px;
     }
-    #viewport:has(#station-board:not([hidden])) #walk-bearing {
+    #viewport:has(#station-board:not([hidden])) #walk-sign {
       top: 202px;
     }
   }
   @container (max-height:450px) {
-    #walk-bearing,
-    #viewport:has(#station-board:not([hidden])) #walk-bearing {
+    #walk-sign,
+    #viewport:has(#station-board:not([hidden])) #walk-sign {
       top: 70px;
       left: auto;
       right: 74px;
       width: min(270px, calc(100% - 272px));
     }
+  }
+}
+
+#walk-bearing {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  flex: 1;
+  min-width: 0;
+  gap: 7px;
+  padding: 0 9px;
+  text-align: left;
+}
+#walk-path {
+  min-width: 42px;
+  padding: 0 8px;
+  height: 42px;
+  font-size: 13px;
+  border-radius: 10px;
+  color: #0d2439;
+  background: #91f5de;
+}
+#walk-path[hidden],
+#walk-bearing[hidden] {
+  display: none;
+}
+#walk-path:hover {
+  background: #d6fff5;
+}
+@container (max-width:365px) {
+  #walk-sign {
+    width: calc(100% - 78px);
+  }
+  #walk-bearing {
+    gap: 4px;
+    padding: 0 5px;
+    font-size: 13px;
   }
 }

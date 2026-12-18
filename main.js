@@ -840,10 +840,10 @@ function walkChoices(guide) {
   }
   return choices;
 }
-function faceStop(angle) {
+function faceStop(angle, path) {
   if (!walking || sprint || selected || trips?.active) return;
   yaw -= angle;
-  walkPitch = 0;
+  walkPitch = path ? -.24 : 0;
   wake();
 }
 function getOn(id) {
@@ -915,7 +915,10 @@ function steer(enabled, onFoot = false) {
     if(walking)walkBoards(()=>online && {x,z});
   }).catch(()=>{});
   else walkBoards?.(walking ? ()=>online && {x,z} : null);
-  if (walking && !walkHud) import("./walk-hud.js").then(m => walkHud = m).catch(() => {});
+  if (walking && !walkHud) import("./walk-hud.js").then(m => {
+    walkHud = m;
+    m.trailScene(scene, freeCameraGround, walkRoof);
+  }).catch(() => {});
   if (!walking) walkHud?.update();
   freeEye = false;
   steering = enabled;

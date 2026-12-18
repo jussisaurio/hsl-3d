@@ -81,3 +81,9 @@ bus and tram stops without modeled signs. Additional stops that share a
 code use an ID suffix to preserve existing links. Run
 `node tests/route-poles.test.js` to audit every pattern and
 `npm run test:stop-search` to exercise the packaged map and cards.
+
+## Short paths in Walk
+
+The [district files](footpaths/) are a derived database © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Rebuild after stops with `uv run bake-footpaths.py /path/to/hsl.osm.pbf` using the [HSL map extract](https://karttapalvelu.storage.hsldev.com/hsl.osm/hsl.osm.pbf). Each gzip sheet covers a 2,432 m square plus a 300 m overlap. Little-endian uint32 node count precedes pairs of signed int16 offsets in decimetres and then edges of two uint16 indices and a flag byte (1 crossing, 2 steps). Nodes retain their distinct identities even at identical positions.
+
+Only shared OSM nodes join links. Use ground-level paths, pedestrian streets, living streets, steps and explicitly walkable cycleways. Exclude bridges, tunnels, indoor ways, area polygons and restricted access. This omits many squares and roads without separate pavement lines. Snap the player within 10 m and the pole within 12 m. These dotted joins are estimates and can cross unmapped obstacles. A* penalises steps and estimated joins. Reject long detours and retry around camera-blocking roofs. This is a short game cue, unsuitable for real-world navigation. Run `node tools/foot-coverage.js` for connectivity, `node --test tests/foot-route.test.js` for routing and `node tools/foot-route-check.js` for browser behaviour.

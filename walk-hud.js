@@ -318,19 +318,77 @@ guide.id = "walk-bearing";
 guide.hidden = true;
 guide.innerHTML = `<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1 22 22 12 17 2 22Z"/></svg>
 <span><b></b><small></small></span><em></em>`;
-hud.before(guide);
+const sign = document.createElement("div");
+sign.id = "walk-sign";
+sign.hidden = true;
+const pathButton = document.createElement("button");
+pathButton.id = "walk-path";
+pathButton.textContent = "Path";
+sign.append(guide, pathButton);
+hud.before(sign);
+let world,
+  trail,
+  noticeCode,
+  notice,
+  noticeUntil = 0,
+  request = 0,
+  walkX,
+  walkZ,
+  walkYaw;
+export function trailScene(...args) {
+  world = args;
+}
+function endTrail(text = "") {
+  request++;
+  noticeCode = trail?.row[4];
+  trail?.close?.();
+  trail = null;
+  nextScan = 0;
+  notice = text;
+  noticeUntil = performance.now() + 3200;
+}
+pathButton.onclick = async () => {
+  if (trail) return endTrail();
+  if (!world || !target) return;
+  const row = target.row,
+    token = ++request;
+  const angle = walkYaw;
+  trail = { row, x: row[0], z: row[1], text: "Finding path…" };
+  nextScan = 0;
+  try {
+    const { beginTrail } = await import("./walk-trail.js");
+    if (token !== request) return;
+    trail = beginTrail(row, ...world, walkX, walkZ, endTrail);
+    trail.aim = angle;
+  } catch {
+    if (token === request) endTrail("Path unavailable");
+  }
+};
 const arrow = guide.firstChild,
   heading = guide.querySelector("b"),
   detail = guide.querySelector("small"),
   range = guide.lastChild;
 let target, current, direction, degrees, faceGuide;
 guide.onclick = () => {
-  if (target && !guide.hidden) faceGuide(direction);
+  if (target && !guide.hidden) faceGuide(direction, !!trail);
 };
 function write(el, value) {
   if (el.textContent !== value) el.textContent = value;
 }
 function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
+  if (trail) {
+    if (filter && filter !== (trail.row[3] & 1 ? "tram" : "bus")) endTrail();
+    else trail.update?.(x, z);
+    if (trail) {
+      current = trail;
+      write(heading, trail.row[5]);
+      write(detail, trail.text + " · " + trail.row[4]);
+      write(range, trail.distance != null ? "≈" + trail.distance + " m" : "");
+      guide.title = "Face the path to " + trail.row[5];
+      guide.removeAttribute("aria-label");
+      return;
+    }
+  }
   current = streetTarget(
     vehicles,
     time,
@@ -353,7 +411,14 @@ function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
       ? next.line + (next.live ? " · Live " : " · Scheduled ") + next.when
       : (mode === "tram" ? "Tram " : "Bus ") + code + " · " + lines;
   write(heading, title);
-  write(detail, current.obscured ? "Out of sight · " + code : subtitle);
+  write(
+    detail,
+    notice && noticeCode === code && performance.now() < noticeUntil
+      ? notice
+      : current.obscured
+        ? "Out of sight · " + code
+        : subtitle,
+  );
   const hint =
     "Look toward " +
     title +
@@ -373,7 +438,8 @@ function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
 export function update(now, x, z, yaw, choices, getOn, faceStop) {
   if (now === undefined) {
     nextScan = 0;
-    guide.hidden = true;
+    endTrail();
+    sign.hidden = guide.hidden = true;
     target = current = null;
     showOptions([]);
     active = false;
@@ -382,16 +448,37 @@ export function update(now, x, z, yaw, choices, getOn, faceStop) {
     code = message = "";
     return;
   }
+  walkX = x;
+  walkZ = z;
+  walkYaw = yaw;
   if (now >= nextScan) {
     nextScan = now + 180;
     current = null;
     showOptions(choices(scan), getOn);
     target = current;
-    if (guide.hidden === !!target) guide.hidden = !target;
+    if (guide.hidden === !!target) sign.hidden = guide.hidden = !target;
+
+    if (target) {
+      const [a, b] = target.row;
+      const hidden = !trail && Math.hypot(a - x, b - z) < 10;
+      if (pathButton.hidden !== hidden) pathButton.hidden = hidden;
+      write(pathButton, trail ? "×" : "Path");
+      const action = trail
+        ? "Cancel walking path"
+        : "Show estimated walking path to " + target.row[5];
+      if (pathButton.title !== action) {
+        pathButton.title = action;
+        pathButton.setAttribute("aria-label", action);
+      }
+    }
     faceGuide = faceStop;
   }
   if (target) {
     direction = bearing(target.x - x, target.z - z, yaw);
+    if (trail?.aim != null && trail.distance != null) {
+      if (Math.abs(yaw - trail.aim) < 0.03) faceStop(direction, true);
+      trail.aim = null;
+    }
     const turn = Math.round((direction * 180) / Math.PI);
     if (turn !== degrees) {
       degrees = turn;

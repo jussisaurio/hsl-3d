@@ -211,6 +211,8 @@ Returning to a background tab keeps your ride and seat. While live reports recon
 
 Hold the arrow keys to turn and tilt continuously. In Walk and Fly, swipe sideways with two fingers to turn 360° or vertically to tilt. Dragging works too. Release the movement keys to stop and keep looking. **Esc** returns to Pan. **L** toggles free look. Locked rides keep their own controls until you unlock.
 
+In **Walk**, tap the compass to face a nearby stationary service or stop. Choose **Path** to try a short walk to the indicated bus or tram pole. Follow the mint arrows. Amber marks mapped crossings or steps, and dots show estimated connections at either end. Tap the compass again to face the next turn or **×** to clear the path. **No clear path** leaves the straight-line bearing in place. These are in-game estimates. They do not account for signals, temporary closures or accessibility.
+
 In Walk mode, approach a stopped bus, tram, train or ferry and press **E** to board the closest one, or choose a service by tapping its destination. On touch screens choose **Walk** or **Fly** under the header. Use the left stick to move, push it to the edge to speed up and swipe elsewhere to look around. Tap **Pan** to return to the normal map. The prompt estimates boarding from recent vehicle positions, speed and nearby stops. It cannot confirm door state or passenger access. Metro uses **Follow** on the map.
 
 On touchscreens, selecting a vehicle on the map opens a compact card. Tap the destination or chevron to see its details and camera controls. Tap **Hide details** to keep following with the map clear. **Ride** takes you straight to a passenger seat where available.
