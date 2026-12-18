@@ -91,6 +91,7 @@ import {
   limits,
   detail,
   roofAt,
+  raceStreetReady,
   freeCameraGround,
   entranceFloor,
   nearbyObstacles,
@@ -808,9 +809,10 @@ const eye = new T.Vector3();
 let altitudeScale = 1, flyFov = 45;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
-let walkHud, touchStick;
+let walkHud, touchStick, sprint;
+function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
 function walkChoices() {
-  if (!walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
+  if (sprint || !walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
   return walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
 }
 function getOn(id) {
@@ -826,6 +828,7 @@ function getOn(id) {
   } else board(v);
 }
 function steer(enabled, onFoot = false) {
+  if (!onFoot) sprint?.close();
   if (steering === enabled && walking === onFoot) return;
   if (!enabled) travel.clear();
   if (onFoot) {
@@ -946,6 +949,7 @@ function walkRoof(x, z) {
   return underPasila(x,z) ? -Infinity : roofAt(x,z,false);
 }
 function moveGround(dx, dy) {
+  if (sprint?.locked) return;
   follow = false;
   destination.x = x;
   destination.z = z;
@@ -1091,7 +1095,10 @@ function resetCameraInput() {
   classify = wheelInput(mac);
 }
 window.addEventListener("blur", resetCameraInput);
-onSuspension(resetCameraInput, () => {
+onSuspension(() => {
+  resetCameraInput();
+  sprint?.pause();
+}, () => {
   syncViewport();
   // Give the worker a full reconnect window after each suspension.
   if (waitingSince != null) waitingSince = performance.now();
@@ -1339,6 +1346,7 @@ function readyToBoard(v) {
   return v.mode === "ferry" || (models.ready(v.mode) && !streetPending(v.x, v.z));
 }
 function board(service) {
+  sprint?.close();
   cancelBoard();
   trips?.close();
   const v = service ?? pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
@@ -1377,6 +1385,7 @@ shuffle.onclick = () => board();
 let trips, opening = false;
 const tripsButton = $("#trips");
 async function openTrips(ticket = false, challenge, sheet = false, ships = false) {
+  sprint?.close();
   if (trips?.active && !ticket) return trips.close();
   if (opening) return;
   finder?.clear();
@@ -1396,6 +1405,15 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
         });
       },
       myLocation, history, colors, icons, modes,
+      sprint(run) {
+        sprint = run;
+        if (run) {
+          walkPitch = 0;
+          walkZoom = 1;
+          travel.clear();
+          wake();
+        }
+      },
       sea: {scene, camera, project, pin: screen},
       state: () => ({ vehicles, selected, online, time: feedTime, w, h }),
       project: (a,b) => screen(a,b,heightAt(a,b)+5),
@@ -1473,11 +1491,12 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.key !== "Escape" && e.target.closest?.("#finder")) return;
+  if (e.key === "Escape" && sprint) return sprint.close();
   if (e.key === "Escape") steer(false);
   if (!trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
     if (e.code === "KeyE" && !e.repeat && $("#finder").hidden && $("#source").hidden &&
-        (walking ? walkHud?.boardNearest() : chasing && rideExit?.exit())) {
+        (walking ? !sprint && walkHud?.boardNearest() : chasing && rideExit?.exit())) {
       e.preventDefault();
       return;
     }
@@ -1713,7 +1732,7 @@ let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = travel.active || touchStick?.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
+  const moving = sprint?.running || travel.active || touchStick?.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1736,7 +1755,7 @@ function frame(now) {
   magnify.step(now - viewTime);
   if (touchStick?.active) {
     gestureWork(now);
-    touchStick.move(Math.min(50, now - viewTime), walking ? moveGround : moveFly, walking, dist);
+    touchStick.move(Math.min(50, now - viewTime), sprint ? raceMove : walking ? moveGround : moveFly, walking, dist);
   }
   if (travel.active) {
     gestureWork(now);
@@ -2207,6 +2226,11 @@ function frame(now) {
   pinchStart = undefined;
   monitor?.mark(8);
   draw(activePath, v, inRange);
+  if (sprint) {
+    if (!walking || selected || !$("#finder").hidden || !$("#source").hidden) sprint.close();
+    else if (sprint.running)
+      sprint.frame(x, z, ctx, screen, raceStreetReady(x,z) && (!touchScreen || !!touchStick));
+  }
   if (trips?.active) trips.frame(now);
   monitor?.mark(9);
   monitor?.finish(regional, dist, x, z);

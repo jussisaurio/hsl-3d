@@ -164,6 +164,7 @@ export function excursions(api) {
         "The 15-second derby",
         "Pick a winner from two moving services",
       ],
+      ["beat", TramFront, "Beat the tram", "A short sprint against a real tram"],
       [
         "spotting",
         TramFront,
@@ -256,6 +257,18 @@ export function excursions(api) {
           }finally{
             b.disabled=false;
             if(serial===token) b.focus({preventScroll:true});
+          }
+        },
+        async beat() {
+          page("Beat the tram", "<h3>Checking the pavements…</h3>");
+          const token = serial;
+          try {
+            const { beat } = await import("./beat/beat.mjs");
+            if (serial !== token) return;
+            onFrame = beat(api, { page, button });
+          } catch (error) {
+            if (serial === token) empty("No heats available", menu);
+            console.warn("Tram race unavailable", error);
           }
         },
         weather: weatherRoom,

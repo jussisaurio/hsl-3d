@@ -33,10 +33,11 @@ assert.equal(calls.join(" "), "pause resume pause resume");
 assert.equal(expandedOrigin(1000, 7000, 12000), 8000);
 assert.equal(expandedOrigin(1000, 7000, 100), 1000);
 
-let now = 1000,
+let slept = 0,
+  now = 1000,
   source;
 mock.method(performance, "now", () => now);
-mock.method(Date, "now", () => 1800000000000 + now);
+mock.method(Date, "now", () => 1800000000000 + now + slept);
 global.document = Object.assign(new EventTarget(), {
   hidden: false,
   createElementNS: () => new EventTarget(),
@@ -103,6 +104,34 @@ event(document, "visibilitychange");
 assert.equal(sample().time, replay);
 now += 1000;
 assert.equal(sample().time, replay + 1);
+const retained = source;
+report(source);
+document.hidden = true;
+event(document, "visibilitychange");
+now += 1300;
+document.hidden = false;
+event(document, "visibilitychange");
+assert.equal(source, retained);
+assert(sample().connected);
+
+// Device sleep can stop browser timers and the monotonic clock together.
+// The queued stop callback has not run yet when the page becomes visible.
+report(source);
+assert(sample().connected);
+const sleeping = source;
+document.hidden = true;
+event(document, "visibilitychange");
+slept += 180000;
+document.hidden = false;
+event(document, "visibilitychange");
+const afterSleep = sample();
+assert(!afterSleep.connected);
+assert(!afterSleep.online);
+assert(afterSleep.vehicles.length > 10);
+assert(sleeping.stopped && source !== sleeping);
+assert(sample(true).online);
+report(source);
+assert(sample().connected);
 mock.restoreAll();
 console.log(
   "Suspension, worker handoff, replay clock and live/replay pinning passed",

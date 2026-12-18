@@ -4,13 +4,27 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Pages 2e21877 published a06f2c1 through the full checks. Matched HTML, service worker, entry script, City pulse, timetable and archive photograph on the public site. Street GPU p95 measured 7.828, 4.564 and 6.186 ms against controls of 3.958 and 5.799 ms. The initial warning merits further investigation. No release exception.
+
 - Pages 1ae3b8e published 9eb8b8e. The municipal imagery replacements cover selected pages around Punavuori, Kallio and Töölö. The near-wall ranking applies across districts. Pasila still needs the southern crossing at Pasilansilta.
 - The production Worker at 34958c3 serves localized HSL notices. Verified 12 notices and three journeys. Distinguish publication windows from disruption dates. Check future accessibility notices and shared stop codes with different platforms.
-- Release candidate for 18 December includes City pulse, Streets, Harbour watch port calls, Weather room wet roads and observations, scheduled reachability and 14 museum images. Verified 15 port movements against source reports. Check availability after the Portnet transition and refresh the reach timetable before 14 February 2027. Extend shoreline checks and test outlying transfers.
+- The 18 December release includes City pulse, Streets, Harbour watch port calls, Weather room wet roads and observations, scheduled reachability and 14 museum images. Verified 15 port movements against source reports. Check availability after the Portnet transition and refresh the reach timetable before 14 February 2027. Extend shoreline checks and test outlying transfers.
 - Tram 4 reported G619 acknowledgement 999 ms after the request. Acknowledgement cannot establish a green light. On tram 7, predicting a turn beside a district wall accessed a missing camera position. Read translation from the predicted world matrix. Mobile WebKit exercised this branch 40 times with no errors after the fix.
 - Added 85 street openings on ten elevations. All 14 wall camera checks passed. Continue selecting physically matched survey photos and inspecting shop entrances at walking height. Passenger movement remains simulated. Measure actual safe boarding opportunities before changing proximity filters.
 - Cold surprise rides now wait for the seat and nearby scene. Keep a last reported pose across gaps and renew the reconnect window after page restoration. Retest real iOS suspension and memory eviction separately.
-- Opening JavaScript measured 421,315 compressed bytes on the first candidate build, down from 428,951. Verify the final build and paired GPU results before publication. Keep the 17 new map, timetable and archive files out of startup.
+- Opening JavaScript measured 421,437 compressed bytes on Pages, down from 428,951. Keep the 17 new map, timetable and archive files out of startup.
+
+## Integration queue
+
+Finish the current release and verify it on Pages before starting another batch. Use extra workers only for a specific deliverable that can be integrated. No automatic slot filling.
+
+| Work | Evidence and next decision |
+| --- | --- |
+| Beat the tram | 1,463 candidate lanes. Verify keyboard and touch finishes, rematch, switching to rides, stale signals and backgrounding. |
+| Harbour watch | Centre on EK6, EO2, LJ7 and LJ8 quays. Three matches checked against moored AIS positions. LJ8 uses the port plan and shoreline. A berth assignment never establishes occupancy. |
+| System sleep | A three-minute wall clock jump with frozen timers left an empty live map. Check reconnect and keep a followed rider on the original timeline. |
+| Parked | City bikes reported 956 bikes at 456 closed stations. Require pickup and return flags before showing availability. Keep historical flow separate from current status. |
+| Parked | Reproduce context loss and validate restoration before changing WebGL. Check radar refresh on rapid camera jumps before trying spatial rain gradients. |
 
 | Priority | What people should be able to see or do | Next evidence to collect |
 | --- | --- | --- |

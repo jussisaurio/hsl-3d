@@ -20,7 +20,7 @@ const element = (type, txt) => {
   return el;
 };
 
-export function portPanel(section, models, select) {
+export function portPanel(section, models, select, viewBerth) {
   const status = section.querySelector('[role="status"]'),
     list = section.querySelector(".port-list");
   let board,
@@ -87,6 +87,8 @@ export function portPanel(section, models, select) {
           );
           button.onclick = () => {
             const t = Date.now();
+            if (!section.open || !slots.some((s) => s.button === button))
+              return;
             const track = freshBoard(board, t) && modelFor(call, models(), t);
             if (track) {
               select(track);
@@ -94,6 +96,23 @@ export function portPanel(section, models, select) {
             } else draw(t);
           };
           row.append(heading, when, details, button);
+          if (call.quay && viewBerth) {
+            const spot = element("button", "View berth");
+            spot.type = "button";
+            spot.setAttribute(
+              "aria-label",
+              "View berth " + call.berth + " for " + call.name,
+            );
+            spot.onclick = () => {
+              if (!section.open || !slots.some((s) => s.button === button))
+                return;
+              const t = Date.now();
+              if (!freshBoard(board, t)) return draw(t);
+              viewBerth(call.quay);
+              section.open = false;
+            };
+            row.append(spot);
+          }
           list.append(row);
           slots.push({ button, call });
         }

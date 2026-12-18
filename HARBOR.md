@@ -51,3 +51,18 @@ Run `npm run test:port` to verify the supports and front frames against both mes
 [Compare the bridge view](http://localhost:5173/previews/roofs.html#span) or [rotate the camera above the water](http://localhost:5173/?district=day&view=span). At the previous angle the reflection showed blocks of flats through a wooded island. The water camera now shares the terrain mesh and tree transforms with the main view. Only land slopes facing the reflected eye contribute. A pair of triangles per tree represents each crown. The capture uses a separate shader to avoid sampling the water target during its own render.
 
 The wave footprint sets the amount of filtering on the reflection. The shader blends premultiplied colour and coverage so transparent areas in the capture preserve the sky as the footprint broadens. The reflection still approximates the surface with a single horizontal plane. Trees, rocks, and marine wind patterns in the reflection are estimates. Running `node tests/reflection.test.js` checks resource sharing, pass isolation, the capture cache and in-place turns.
+
+## Harbour watch berth views
+
+“View berth” centres the camera on a quay even when a ship has no current AIS model. “Find ship” still requires a recent visible vessel matching the port call. A berth assignment in [Fintraffic port calls](https://www.digitraffic.fi/en/marine-traffic/) ([CC BY 4.0](https://www.digitraffic.fi/en/terms-of-service/)) does not establish occupancy. Never infer assignments from ferry names or use the harbour-area coordinate as a berth.
+
+The [FIHEL registry](https://meri.digitraffic.fi/api/port-call/v2/ports/FIHEL) lists berth codes. The Port of Helsinki's [South Harbour](https://www.portofhelsinki.fi/wp-content/uploads/2025/04/2025_Etela-ja-Nokka-esitekartta_GK25.pdf) and [West Harbour](https://www.portofhelsinki.fi/wp-content/uploads/2026/03/2026-03-Lansi-esitekartta_GK25.pdf) diagrams identify the quay for each code. The camera targets come from the corresponding OpenStreetMap walls in `public/harbor.json`, rounded to metres. No diagram artwork is bundled.
+
+| Area | Berth | Quay | OpenStreetMap way |
+| --- | --- | --- | --- |
+| ES | EK6 | Katajanokka | [123367030](https://www.openstreetmap.org/way/123367030) |
+| ES | EO2 | Olympia Terminal | [499729192](https://www.openstreetmap.org/way/499729192) |
+| LS | LJ7 | West Terminal 2 east | [1136150350](https://www.openstreetmap.org/way/1136150350) |
+| LS | LJ8 | West Terminal 2 west | [653692302](https://www.openstreetmap.org/way/653692302) |
+
+Portnet must supply both the area and berth code. NEMO must supply the matching full codes (for example `FIHEL-LS` and `FIHEL-LS-LJ7`). Other berths remain text only. Verify against updated port diagrams after quay works. Run `node --test tests/ais-port.test.js` after rebaking the shoreline to catch displaced targets.

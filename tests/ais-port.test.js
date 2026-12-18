@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -17,6 +18,7 @@ const area = {
   ata: iso(now - 3540000),
   etd: iso(now + 1800000),
   berthCode: "EK6",
+  portAreaCode: "ES",
   portAreaName: "Eteläsatama",
 };
 const raw = {
@@ -162,7 +164,8 @@ test("Harbour watch board stays dormant while collapsed and stops on close", asy
   });
   t.mock.timers.enable({ apis: ["Date"], now });
   let loads = 0,
-    selected;
+    selected,
+    spot;
   t.mock.method(globalThis, "fetch", async () => {
     loads++;
     return Response.json(data);
@@ -196,6 +199,9 @@ test("Harbour watch board stays dormant while collapsed and stops on close", asy
     (t) => {
       selected = t;
     },
+    (q) => {
+      spot = q;
+    },
   );
   panel.update();
   assert.equal(loads, 0);
@@ -212,14 +218,93 @@ test("Harbour watch board stays dormant while collapsed and stops on close", asy
   assert.equal(button.hidden, true);
   button.onclick();
   assert.equal(selected, undefined);
+  const berthButton = list.children[0].children[4];
+  assert.equal(berthButton.textContent, "View berth");
+  berthButton.onclick();
+  assert.equal(spot.code, "EK6");
+  assert.equal(selected, undefined);
+  assert.equal(section.open, false);
+  section.ontoggle();
+  section.open = true;
+  section.ontoggle();
+  spot = undefined;
+  berthButton.onclick();
+  assert.equal(spot, undefined);
   track.visible = true;
   panel.update();
-  button.onclick();
+  list.children[0].children[3].onclick();
   assert.equal(selected, track);
   assert.equal(section.open, false);
   section.ontoggle();
   panel.update();
+  section.open = true;
+  section.ontoggle();
+  const expired = list.children[0].children[4];
+  t.mock.timers.tick(5 * 60000);
+  expired.onclick();
+  assert.equal(spot, undefined);
+  assert.equal(list.children.length, 0);
   assert.equal(loads, 1);
   panel.dispose();
   assert.equal(section.ontoggle, null);
+});
+
+test("Quay lookups require matching FIHEL area and berth in each feed", () => {
+  function locate(portAreaCode, berthCode) {
+    const row = {
+      ...raw,
+      portAreaDetails: [{ ...area, portAreaCode, berthCode }],
+    };
+    return parseVisits({ ...data, portCalls: [row] }, 1, now).calls[0].quay;
+  }
+  function nemo(portAreaCode, berthCode) {
+    const visit = {
+      portOfCall: "FIHEL",
+      vesselName: "Example",
+      status: "Expected to Arrive",
+      eta: "2027-01-03T08:00:00Z",
+      portAreaCode,
+      berthCode,
+    };
+    return parseVisits([visit], 2, now).calls[0].quay;
+  }
+  for (const [a, b] of [
+    ["LS", "EK6"],
+    ["ES", "EK7"],
+    [null, "EO2"],
+    ["LS", null],
+    ["ES", "OTHER-ES-EK6"],
+  ])
+    assert.equal(locate(a, b), undefined);
+  for (const b of ["FIHEL-LS-EK6", "OTHER-ES-EK6", "EK6", "FIHEL-ES-EK6-X"])
+    assert.equal(nemo("FIHEL-ES", b), undefined);
+
+  const walls = new Map(
+    JSON.parse(readFileSync(new URL("../public/harbor.json", import.meta.url)))
+      .walls,
+  );
+  // Start at the ramp, follow the quay towards open water. For EK6
+  // the OSM line continues well beyond the 190 m ferry berth.
+  for (const [a, b, id, i, j, span] of [
+    ["ES", "EK6", 123367030, 3, 2, 190],
+    ["ES", "EO2", 499729192, 9, 0],
+    ["LS", "LJ7", 1136150350, 6, 3],
+    ["LS", "LJ8", 653692302, 19, 21],
+  ]) {
+    const q = locate(a, b);
+    assert.equal(q.code, b);
+    assert.deepEqual(nemo("FIHEL-" + a, "FIHEL-" + a + "-" + b), q);
+    const wall = walls.get(id),
+      [x, z] = wall[i],
+      [endX, endZ] = wall[j];
+    const dx = endX - x,
+      dz = endZ - z,
+      len = Math.hypot(dx, dz),
+      t = (span ?? len) / (2 * len);
+    assert.ok(Math.hypot(q.x - x - dx * t, q.z - z - dz * t) < 1, b);
+    assert.ok(
+      Math.abs((Math.sin(q.yaw) * dx + Math.cos(q.yaw) * dz) / len) < 0.02,
+      b,
+    );
+  }
 });

@@ -1,5 +1,23 @@
 import { freshAIS } from "./ais-data.js";
 
+// Reviewed quay centres and seaward bearings in the local scene frame.
+// See HARBOR.md and tests/ais-port.test.js for shoreline provenance.
+const berths = [
+  ["ES", "EK6", 1419, 1081, -0.59],
+  ["ES", "EO2", 1081, 1401, 2.2],
+  ["LS", "LJ7", -1318, 2854, 1.08],
+  ["LS", "LJ8", -1468, 2788, -2.06],
+].map(([area, code, x, z, yaw]) => ({ area, code, x, z, yaw }));
+
+function locateBerth({ portAreaCode, berthCode }, old) {
+  return berths.find(({ area, code }) =>
+    old
+      ? portAreaCode === area && berthCode === code
+      : portAreaCode === "FIHEL-" + area &&
+        berthCode === "FIHEL-" + area + "-" + code,
+  );
+}
+
 const hour = 3600000,
   minute = 60000;
 const change = Date.parse("2027-01-01T00:00:00+02:00");
@@ -116,6 +134,7 @@ export function parseVisits(payload, version, now) {
         to,
         port,
         berth,
+        quay: locateBerth(area, old),
         eta,
         ata,
         etd,

@@ -7,13 +7,28 @@ import "./harbour-watch.css";
 export function watch(api, { page, button, markers }) {
   const { scene, camera, project } = api.sea;
   let id,
+    berth,
     stop,
     status = "waiting",
     next = 0,
     visible = [];
   const quay = () => api.view(1230, 1150, 1150, 0.68, 0.68, 8);
+  function viewBerth(spot) {
+    berth = spot;
+    api.view(
+      spot.x,
+      spot.z,
+      360 * Math.max(1, innerHeight / innerWidth),
+      spot.yaw,
+      0.72,
+      5,
+    );
+    next = 0;
+    revealSpot("Show harbour", controls[1]);
+  }
   function centre(track) {
     if (!track) return;
+    berth = undefined;
     const fit = Math.max(1, innerHeight / innerWidth);
     api.view(
       track.x,
@@ -42,7 +57,7 @@ export function watch(api, { page, button, markers }) {
     <details class="port-board"><summary>Helsinki arrivals &amp; departures</summary>
       <div role="status"></div>
       <ol class="port-list"></ol>
-      <small>Helsinki time · Recent port calls and estimates for the next six hours. Find ship uses a current AIS match. Ports may report late. Check your ferry operator for boarding.</small>
+      <small>Helsinki time · Recent port calls and estimates for the next six hours. Find ship uses a current AIS match. View berth shows an approximate quay location. Ports may report late. Check your ferry operator for boarding.</small>
     </details>
     <div class="ais-credit">${button("quay", "Overview")}<a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / Digitraffic</a> <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
     <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only.</small>`,
@@ -50,6 +65,7 @@ export function watch(api, { page, button, markers }) {
       prev: () => step(-1),
       next: () => step(1),
       centre(trigger) {
+        if (berth) return viewBerth(berth);
         const track = visible.find((t) => t.fix.mmsi === id);
         if (!track) return;
         centre(track);
@@ -84,6 +100,9 @@ export function watch(api, { page, button, markers }) {
       );
       if (p.visible) y = Math.min(y, p.y);
     }
+    return position(x, y);
+  }
+  function position(x, y) {
     const px = Math.round(x),
       py = Math.round(y);
     if (px !== pinX || py !== pinY) {
@@ -112,6 +131,7 @@ export function watch(api, { page, button, markers }) {
       revealSpot("Show harbour", controls[1]);
       next = 0;
     },
+    viewBerth,
   );
   function connect() {
     if (document.hidden) ports.pause();
@@ -135,7 +155,7 @@ export function watch(api, { page, button, markers }) {
       .sort((a, b) => a.fix.mmsi - b.fix.mmsi);
     if (!id && visible.length)
       id = visible.reduce((a, b) => (a.length > b.length ? a : b)).fix.mmsi;
-    const v = visible.find((t) => t.fix.mmsi === id);
+    const v = !berth && visible.find((t) => t.fix.mmsi === id);
     const offline = status === "offline";
     el("#ais-status").textContent =
       (offline
@@ -150,7 +170,16 @@ export function watch(api, { page, button, markers }) {
       " modelled";
     controls[0].disabled = controls[2].disabled =
       !visible.length || (!!v && visible.length === 1);
-    controls[1].disabled = !v;
+    controls[1].disabled = !v && !berth;
+    const label = berth ? "View berth" : "Find ship";
+    if (controls[1].textContent !== label) controls[1].textContent = label;
+    ports.update();
+    if (berth) {
+      el("#ais-name").textContent = pin.textContent = "Berth " + berth.code;
+      el("#ais-facts").textContent =
+        "Approximate quay location · Occupancy unknown";
+      return;
+    }
     el("#ais-name").textContent = v
       ? v.meta.name || "Vessel " + id
       : offline
@@ -175,7 +204,6 @@ export function watch(api, { page, button, markers }) {
         : offline
           ? "Reconnecting automatically."
           : "Waiting for recent positions, headings and dimensions.";
-    ports.update();
     if (v) pin.textContent = v.meta.name || "AIS";
   }
   function update(now, vehicles) {
@@ -185,8 +213,11 @@ export function watch(api, { page, button, markers }) {
       next = now + 1000;
       refresh(time);
     }
-    const v = ships.tracks.get(id);
-    const hidden = !(v?.visible && placePin(v));
+    const p = berth && projectPin(berth.x, berth.z, 5);
+    const v = !berth && ships.tracks.get(id);
+    const hidden = berth
+      ? !(p.visible && position(p.x, p.y))
+      : !(v?.visible && placePin(v));
     if (pin.hidden !== hidden) pin.hidden = hidden;
   }
   quay();

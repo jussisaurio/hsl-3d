@@ -13,11 +13,12 @@ try {
       const p = await browser.newPage(
         phone
           ? {
+              serviceWorkers: "block",
               viewport: { width: 390, height: 844 },
               isMobile: true,
               hasTouch: true,
             }
-          : { viewport: { width: 1366, height: 850 } },
+          : { serviceWorkers: "block", viewport: { width: 1366, height: 850 } },
       );
       p.setDefaultTimeout(16000);
       const errors = [],
@@ -120,7 +121,10 @@ try {
         () =>
           document.querySelector(".notice-name")?.textContent ===
           "Testitunneli",
-      );
+      ).catch(async (e) => {
+        console.error(await p.innerText("#excursion"), errors);
+        throw e;
+      });
       assert.match(await p.innerText(".notice-info"), /Closure notice/);
       assert(await p.isHidden(".pulse-pick"));
       await go("core");

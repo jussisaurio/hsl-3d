@@ -16,6 +16,7 @@ const live = new Map(),
   recorded = new Map();
 let liveBatch = 0,
   last = -Infinity,
+  receivedAt = -Infinity,
   start,
   end,
   origin;
@@ -64,8 +65,10 @@ function subscribe() {
   if (globalThis.__HSL_REPLAY__ || new URLSearchParams(globalThis.location?.search).has("recording")) return;
   let worker,
     timer,
+    hiddenSince,
     prune = 0;
   function stop() {
+    hiddenSince = null;
     clearTimeout(timer);
     worker?.terminate();
     worker = watchWorker = undefined;
@@ -99,6 +102,7 @@ function subscribe() {
         if (!liveBatch) warmRoutes();
         liveBatch++;
         last = performance.now();
+        receivedAt = seconds;
       }
       if (seconds > prune) {
         for (const [id, v] of live)
@@ -111,9 +115,17 @@ function subscribe() {
   // subscription and a busy parser running indefinitely behind other tabs.
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      hiddenSince ??= Date.now();
       clearTimeout(timer);
       timer = setTimeout(stop, 20000);
-    } else start();
+    } else {
+      // A suspended timer can still be queued on return. Do not retain
+      // an expired socket until the next MQTT heartbeat.
+      if (worker && hiddenSince != null && Date.now() - hiddenSince >= 20000)
+        stop();
+      hiddenSince = null;
+      start();
+    }
   });
   window.addEventListener("pagehide", stop);
   window.addEventListener("pageshow", start);
@@ -198,10 +210,13 @@ const vehicles = [], nearby = idleFleet();
 export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideSource) {
   // A followed vehicle belongs to one timeline. In particular a recording
   // can contain the very same fleet number on a completely different trip.
-  const connected = now - last < 12000 && live.size > 2;
+  // On some devices performance.now() pauses during system sleep.
+  // Poses expire against wall time, so reports must be fresh in both clocks.
+  const seconds = Date.now() / 1000;
+  const connected = now - last < 12000 && live.size > 2 && Math.abs(seconds - receivedAt) < 12;
   const online = rideSource ?? connected;
   const time = online
-    ? Date.now() / 1000 - 3
+    ? seconds - 3
     : start + 4 + (((now - origin) / 1000) % (end - start - 5));
   const streams=online?live:recorded;
   const local = nearby.begin(streams, time, x, z, localDistance, moving, online ? liveBatch : 0);

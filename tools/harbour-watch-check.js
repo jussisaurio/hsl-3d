@@ -52,6 +52,7 @@ try {
               eta: iso(-600000),
               ata: iso(-610000),
               etd: iso(900000),
+              portAreaCode: "ES",
               berthCode: "EK6",
             };
             const visit = { vesselName: "TEST LAIVA", mmsi };
@@ -62,6 +63,8 @@ try {
                     ...visit,
                     ...timing,
                     portOfCall: "FIHEL",
+                    portAreaCode: "FIHEL-ES",
+                    berthCode: "FIHEL-ES-EK6",
                     status: "Arrived",
                     nextPortName: "Tallinn",
                   },
@@ -161,10 +164,29 @@ try {
         assert.match(await page.innerText(".port-list"), /Arrived/);
         assert.match(await page.innerText(".port-list"), /Est. departure/);
         assert.match(await page.innerText(".port-list"), /Tallinn/);
-        await page.locator(".port-list button:visible").first().click();
+        const count = portRequests();
+        await page
+          .getByRole("button", { name: "View berth EK6 for TEST LAIVA" })
+          .first()
+          .click();
+        if (phone) {
+          await page.waitForSelector(".trip-restore");
+          assert(await page.isVisible("#excursion [data-go=back]"));
+          assert(await page.isVisible("#excursion [data-go=close]"));
+          await page.click(".trip-restore");
+        }
+        await page.waitForSelector('#ais-name:text-is("Berth EK6")');
+        assert.match(await page.innerText("#ais-facts"), /Occupancy unknown/);
+        assert(await page.isEnabled("#excursion [data-go=next]"));
+        await page.click(".port-board summary");
+        await page
+          .getByRole("button", { name: "Find TEST LAIVA on the map now" })
+          .first()
+          .click();
+        assert.equal(portRequests(), count);
         await page.waitForSelector(".port-list li", { state: "hidden" });
         if (phone) await page.click(".trip-restore");
-        assert.equal(await page.innerText("#ais-name"), "TEST LAIVA");
+        await page.waitForSelector('#ais-name:text-is("TEST LAIVA")');
       } else {
         console.log(
           "Helsinki calls",

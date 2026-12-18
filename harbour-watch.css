@@ -84,6 +84,12 @@
   max-width: 74px;
   text-align: center;
 }
+#excursion .port-list button:has(+ button) {
+  grid-row: 1/3;
+}
+#excursion .port-list button:not([hidden]) + button {
+  grid-row: 3;
+}
 #excursion .port-list [hidden] {
   display: none;
 }
