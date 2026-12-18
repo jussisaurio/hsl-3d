@@ -22,7 +22,7 @@ function paint(key, code, lines) {
     setStopBoard(code, lines);
   }
 }
-export function watchBoard(stop, node) {
+export function watchBoard(stop, node, filter) {
   const key = {},
     controller = new AbortController();
   const id = stop.id;
@@ -31,12 +31,23 @@ export function watchBoard(stop, node) {
     last = "",
     minimum;
   if (!endpoint || !id) return () => {};
+  let watched = "",
+    lastLed = "";
+  function select(line) {
+    watched = line === watched ? "" : line;
+    filter.change(watched);
+    draw();
+    if (watched) filter.clear.focus({ preventScroll: true });
+    else
+      node.querySelector("[data-watch-line]")?.focus({ preventScroll: true });
+  }
+  if (filter) filter.clear.onclick = () => select("");
   function draw() {
     const now = Date.now(),
       entry = cache.get(id);
     const current = entry && now - entry.time < 90000;
     const rows = current
-      ? entry.rows.filter((r) => r.at >= now / 1000 - 15).slice(0, 3)
+      ? entry.rows.filter((r) => r.at >= now / 1000 - 15)
       : [];
     const values = rows.map((r) => ({
       ...r,
@@ -51,6 +62,7 @@ export function watchBoard(stop, node) {
       current ? entry.time : 0,
       values,
       minimum,
+      watched,
       pending && !current,
     ]);
     if (signature === last) return;
@@ -64,6 +76,9 @@ export function watchBoard(stop, node) {
           : pending
             ? "Checking departures…"
             : "Departures unavailable";
+      const focused = node.contains(document.activeElement)
+        ? document.activeElement.dataset.watchLine
+        : null;
       node.replaceChildren(title);
       if (minimum) {
         const reload = document.createElement("button");
@@ -76,9 +91,33 @@ export function watchBoard(stop, node) {
         };
         node.append(reload);
       }
-      if (current && !values.length) node.append("No upcoming departures");
-      for (const row of values) {
-        const line = document.createElement("div");
+      const shown = watched
+        ? values
+            .filter((row) => String(row.line) === watched && !row.cancelled)
+            .slice(0, 1)
+        : values.slice(0, 3);
+      if (current && !shown.length)
+        node.append(
+          watched ? "No matching departure on board" : "No upcoming departures",
+        );
+      if (shown.length && !watched)
+        title.textContent =
+          "Tap a line · © Digitransit " + hhmm(entry.time) + " Helsinki";
+      for (const row of shown) {
+        const line = document.createElement("button");
+        line.disabled = !row.line || row.cancelled;
+        if (!line.disabled) {
+          line.dataset.watchLine = row.line;
+          line.setAttribute(
+            "aria-label",
+            "Watch line " + row.line + " · " + row.to + " · " + row.when,
+          );
+          line.setAttribute(
+            "aria-pressed",
+            String(watched === String(row.line)),
+          );
+          line.onclick = () => select(String(row.line));
+        }
         for (const text of [
           row.line,
           row.to,
@@ -91,12 +130,21 @@ export function watchBoard(stop, node) {
         }
         node.append(line);
       }
+
+      if (focused)
+        Array.from(node.querySelectorAll("[data-watch-line]"))
+          .find((b) => b.dataset.watchLine === focused)
+          ?.focus({ preventScroll: true });
     }
     const led = values
+      .slice(0, 3)
       .filter((r) => !r.cancelled)
       .slice(0, 2)
       .map((r) => r.line + " " + (r.live ? r.minutes + " MIN" : r.when));
-    if (led.length || owner === key) paint(key, stop.code, led);
+    const text = led.join("|");
+    if (text !== lastLed && (led.length || owner === key))
+      paint(key, stop.code, led);
+    lastLed = text;
   }
   async function tick() {
     if (document.hidden) return;

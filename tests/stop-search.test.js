@@ -192,3 +192,34 @@ console.log(
   rail.length,
   "platforms and piers, Swedish aliases and distinct shared-code tracks verified",
 );
+
+// A watched line can be missing from the printed sign. Filter before taking
+// three sightings and rank a confirmed approach above closer vehicles.
+const busy = {
+  time: 100.6,
+  online: true,
+  vehicles: [
+    tram,
+    tram,
+    tram,
+    { ...tram, id: 11, line: 11, x: stop.x + 12 },
+    { ...tram, id: 12, line: "11", x: stop.x + 450 },
+    { ...tram, id: 13, line: "11", time: 80 },
+    { ...tram, id: 14, line: "11", mode: "bus" },
+    { ...tram, id: 15, line: "11", x: stop.x + 1001 },
+  ],
+  history: (id) =>
+    id === 12 ? { points: [{ time: 100, nextStop: stop.id }] } : null,
+};
+assert.deepEqual(
+  sightings(stop, busy, "11").map((r) => [r.v.id, r.next]),
+  [
+    [12, true],
+    [11, false],
+  ],
+);
+assert.deepEqual(
+  sightings(stop, { ...busy, online: false }, "11").map((r) => r.v.id),
+  [11, 12],
+);
+assert.deepEqual(sightings(stop, busy, "600"), []);

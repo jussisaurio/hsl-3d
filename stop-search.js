@@ -77,12 +77,16 @@ export function reportedStop(v, history) {
     ?.nextStop;
 }
 
-export function sightings(stop, { vehicles, time, online, history }) {
+export function sightings(
+  stop,
+  { vehicles, time, online, history },
+  line = "",
+) {
   const lines = stop.lines.split(" "),
     now = Math.floor(time);
   const nearby = [];
   for (const v of vehicles) {
-    if (v.mode !== stop.mode) continue;
+    if (v.mode !== stop.mode || (line && String(v.line) !== line)) continue;
     const age = now - v.time;
     if (!(age >= 0 && age <= 9)) continue;
     const d = Math.hypot(v.x - stop.x, v.z - stop.z);
@@ -90,7 +94,7 @@ export function sightings(stop, { vehicles, time, online, history }) {
     // Only consult live history for nearby vehicles while the panel is open.
     const next = !!(online && stop.id && reportedStop(v, history) === stop.id);
     // A pole can serve more lines than fit on the physical sign.
-    if (next || lines.includes(String(v.line)))
+    if (line || next || lines.includes(String(v.line)))
       nearby.push({ v, d: Math.round(d), next });
   }
   return nearby
