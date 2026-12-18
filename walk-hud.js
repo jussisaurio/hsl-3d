@@ -1,9 +1,10 @@
+export { walkObstacles } from "./walk-clearance.js";
 // Original low-resolution commuter portrait. Only loaded on foot.
 const hud = document.createElement("button");
 hud.id = "walk-hud";
 hud.title = "Fold or expand the walking dashboard";
 hud.style.cssText =
-  "position:absolute;height:auto;z-index:2;background:#171420;bottom:48px;left:50%;transform:translateX(-50%);padding:0;box-shadow:0 4px 12px #0009;border-radius:0";
+  "position:absolute;height:auto;z-index:2;background:#171420;bottom:110px;left:50%;transform:translateX(-50%);padding:0;box-shadow:0 4px 12px #0009;border-radius:0";
 const canvas = document.createElement("canvas");
 canvas.height = 40;
 canvas.style.cssText =
@@ -75,7 +76,8 @@ const digits = {
   "°": "66000",
 };
 function number(x, value, gold = false) {
-  let a = x - value.length * 6 + 1;
+  const step = value.length === 4 ? 10 : 12;
+  let a = x - (value.length - 1) * step / 2 - 4;
   for (const c of value) {
     for (let i = 0; i < 5; i++)
       for (let j = 0; j < 3; j++)
@@ -83,7 +85,7 @@ function number(x, value, gold = false) {
           box(a + j * 3, 8 + i * 3, 3, 3, gold ? "#fcad28" : "#e34226");
           box(a + j * 3, 8 + i * 3, 3, 1, gold ? "#fff191" : "#ff8b56");
         }
-    a += 12;
+    a += step;
   }
 }
 function label(x, t, y = 34, color = light) {

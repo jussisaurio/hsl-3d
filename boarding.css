@@ -2,7 +2,7 @@
   position: absolute;
   z-index: 3;
   left: 50%;
-  bottom: calc(60px + min(120px, 14vh));
+  bottom: calc(122px + min(120px, 14vh));
   transform: translateX(-50%);
   width: min(348px, calc(100% - 104px));
   max-height: min(180px, 31vh);

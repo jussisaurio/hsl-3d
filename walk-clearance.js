@@ -1,0 +1,59 @@
+// Sweep only visible street vehicles. The camera steps at most 75 cm per
+// axis, so no single step can skip a whole vehicle. Cache nearby transforms
+// for the duration of a move, including runs and fast trackpad gestures.
+const nearby = [];
+let count = 0;
+function inside(body, x, z) {
+  const dx = x - body.x,
+    dz = z - body.z;
+  let across = dx * body.c + dz * body.s;
+  let along = -dx * body.s + dz * body.c;
+  const v = body.vehicle;
+  if (v.railOffsets) {
+    // Match railPair and railShift in the fleet shader.
+    const q = (Math.abs(along) * 2) / body.half;
+    const offsets = v.railOffsets;
+    const inner = offsets[along < 0 ? 1 : 2];
+    const end = offsets[along < 0 ? 0 : 3];
+    across -= q < 1 ? q * inner : inner + (q - 1) * (end - inner);
+  } else if (v.hinges && Math.abs(along) > body.half / 3) {
+    const pivot = (Math.sign(along) * body.half) / 3;
+    const angle = v.hinges[along < 0 ? 0 : 1] || 0;
+    const c = Math.cos(angle),
+      s = Math.sin(angle),
+      dz = along - pivot;
+    along = pivot + dz * c + across * s;
+    across = across * c - dz * s;
+  }
+  return Math.abs(across) < body.width && Math.abs(along) < body.half + 0.32;
+}
+function occupied(x, z) {
+  for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
+  return false;
+}
+export function walkObstacles(eye, end, vehicles, filter, dimensions) {
+  count = 0;
+  const range = 50 + Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
+  for (const v of vehicles) {
+    if (
+      Math.abs(v.x - eye.x) > range ||
+      Math.abs(v.z - eye.z) > range ||
+      (filter && v.mode !== filter) ||
+      v.mode === "metro" ||
+      v.mode === "ferry"
+    )
+      continue;
+    const body = (nearby[count] ??= {});
+    const size = dimensions(v.mode);
+    body.x = v.x;
+    body.z = v.z;
+    body.half = size[0] * 0.5;
+    body.width = size[1] * 0.5 + 0.32;
+    body.c = Math.cos((v.angle * Math.PI) / 180);
+    body.s = Math.sin((v.angle * Math.PI) / 180);
+    body.vehicle = v;
+    // Do not trap a walker inside a late position update.
+    if (!inside(body, eye.x, eye.z)) count++;
+  }
+  return count ? occupied : null;
+}

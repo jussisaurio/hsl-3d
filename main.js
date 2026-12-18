@@ -1032,7 +1032,8 @@ function moveGround(dx, dy) {
     foot.y = freeCameraGround(x,z) + 1.7;
     foot.z = z;
   }
-  const safe = walking && slideEye(foot, destination.x, destination.z, roofAt, entranceFloor);
+  const safe = walking && slideEye(foot, destination.x, destination.z, roofAt, entranceFloor,
+    walkHud?.walkObstacles(foot, destination, vehicles, filter, dimensions));
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }

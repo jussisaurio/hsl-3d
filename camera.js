@@ -72,7 +72,7 @@ export function roofFloor(x, z, roof) {
   return floor;
 }
 
-export function slideEye(eye, endX, endZ, roof, entrance) {
+export function slideEye(eye, endX, endZ, roof, entrance, occupied) {
   let x = eye.x,
     z = eye.z;
   const dx = endX - x,
@@ -83,7 +83,8 @@ export function slideEye(eye, endX, endZ, roof, entrance) {
   const ceiling = eye.y + 0.001;
   const clear = (a, b) =>
     roofFloor(a, b, roof) <= ceiling &&
-    (!entrance || entrance(a, b) <= ceiling);
+    (!entrance || entrance(a, b) <= ceiling) &&
+    (!occupied || !occupied(a,b));
   if (!clear(x, z)) return null;
   const sx = dx / steps,
     sz = dz / steps;
