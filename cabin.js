@@ -1,7 +1,7 @@
 import * as T from "three";
 import { rider } from "./passengers.js";
 
-// The local front is -Z. Doors open on the right, towards -X.
+// Local -Z is forward. The fleet mirrors authored -X to the curb side.
 // Bay indices agree with both the outside frames and the aisle clearances.
 export function boardingBay(bus, j, i, s) {
   if (s > 0) return false;
@@ -205,7 +205,11 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
         const k = j * 52 + i * 8 + row * 4 + (s > 0 ? 2 : 0);
         for (let n = 0; n < 2; n++) {
           const x = s * (side - 0.287 - n * 0.452);
-          seat(x, a, k + n, facing, ((k + n) * 37 + 3) % 17 < (n ? 4 : 9), y);
+          // Reserve the curb-side window for the camera, moving its
+          // passenger to the otherwise empty seat across the aisle.
+          const id = k + n;
+          const occupied = id === 14 || (id !== 12 && (id * 37 + 3) % 17 < (n ? 4 : 9));
+          seat(x, a, id, facing, occupied, y);
         }
       }
     }

@@ -23,7 +23,8 @@ const steel = "#95a7b6",
 export const dimensions = (mode) => specs[mode];
 // Keep primitive indices until this final expansion. The train light atlas
 // depends on triangle order, including repeated corners between chart edges.
-function assemble(parts) {
+function assemble(parts, mode) {
+  const mirrored = mode === "tram" || mode === "bus";
   let count = 0;
   for (const { g } of parts) count += g.index?.count ?? g.attributes.position.count;
   const position = new Float32Array(count * 3);
@@ -37,6 +38,10 @@ function assemble(parts) {
     const index = g.index?.array;
     const pos = p.array, norm = normals.array, tex = coords.array;
     const length = index?.length ?? p.count;
+    // Road vehicles are mirrored into right-hand traffic. Correct printed
+    // signs and LCDs once when building the mesh in the fleet worker.
+    const flip = mirrored && (finish === 6 || finish === 7 ||
+      finish === 12 || finish === 16 || finish === 18 || finish === 20 || finish === 21);
     rgb.set(c);
     for (let j = 0; j < length; j++, dst++) {
       const i = index ? index[j] : j;
@@ -60,7 +65,7 @@ function assemble(parts) {
         uv[2 * dst + 1] = portrait.getY(i);
         coat[4 * dst + 3] = 22.25 + portrait.getZ(i);
       } else {
-        uv[2 * dst] = tex[2 * i];
+        uv[2 * dst] = flip ? 1 - tex[2 * i] : tex[2 * i];
         uv[2 * dst + 1] = tex[2 * i + 1];
         coat[4 * dst + 3] = finish;
       }
@@ -479,12 +484,12 @@ export function model(mode, near, glazing = null) {
       if (tram || bus)
         vehicleFront({ bus, w, end, open, paint, accent, box, part });
     }
-  const body=assemble(pieces);
+  const body=assemble(pieces, mode);
   return bus && near ? cutBusWalls(body,apertures,(length-.46)/Math.round(length/1.49)) : body;
 }
 
 export function closeModel(mode) {
   const panes = [];
   const body = model(mode, true, panes);
-  return [body, assemble(panes)];
+  return [body, assemble(panes, mode)];
 }

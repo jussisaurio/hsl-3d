@@ -34,8 +34,9 @@ export function cabView(
   const bend = bus ? 0 : (v.hinges?.[0] ?? 0),
     pivot = -length / 6;
   function point(x, y, z) {
-    // The authored passenger bay is mirrored into right-hand traffic.
-    x = -x;
+    // Seat 12 is authored on -X and faces the curb after mirroring.
+    // The driver and the exterior portrait remain on the opposite side.
+    if (!passenger) x = -x;
     const c = Math.cos(bend),
       s = Math.sin(bend);
     const p = new Vector3(
@@ -50,7 +51,7 @@ export function cabView(
   // the leading section through turns rather than the centre bogie.
   const nose = -length * 0.5 + (bus ? 0 : 0.23);
   // Empty window seat in the first passenger bay (cabin.js, i=1,
-  // row=1, positive side, seat 14). Keep lens and aim in the front section.
+  // row=1, negative side, seat 12). Keep lens and aim in the front section.
   const bay = bus ? (length - 0.46) / 9 : (length / 3 - 0.92) / 6;
   const row = nose + 0.23 + 1.75 * bay;
   const eye = passenger

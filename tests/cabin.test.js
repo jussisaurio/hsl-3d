@@ -51,7 +51,7 @@ for (const mode of ["bus", "tram"]) {
       );
     }
   }
-  assert(!seatHeads.has(14), "Player seat occupied");
+  assert(!seatHeads.has(12) && seatHeads.has(14), "Player seat occupied");
   assert(seatHeads.size > 12 && seatHeads.has(200));
   for (const parts of seatHeads.values()) {
     for (const k of [22, 23, 24]) assert(parts.has(k));
@@ -153,6 +153,10 @@ for (const mode of ["bus", "tram"]) {
   const [body, glass] = closeModel(mode).map(
     (g) => new T.Mesh(g, new T.MeshBasicMaterial()),
   );
+  for (const mesh of [body, glass]) {
+    mesh.scale.x = -1;
+    mesh.updateMatrixWorld();
+  }
   function hit(x, y) {
     const ray = new T.Raycaster(
       new T.Vector3(x, y, -length / 2 - 2),
@@ -287,6 +291,7 @@ for (const mode of ["bus", "tram"]) {
       Math.PI / 2 - passenger.pitch,
       passenger.yaw,
     );
+    assert(origin.x > 0 && passenger.aim.x > origin.x, "curb-side passenger facing north");
     const direction = passenger.aim.clone().sub(origin).normalize();
     origin.y -= 0.025;
     const ray = new T.Raycaster(origin, direction, 0, 1);

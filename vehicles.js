@@ -395,10 +395,6 @@ const paintShader = new T.ShaderMaterial({
  carriageRight=m[0].xyz;
  #endif
  local=position;mapUV=uv;
- #if defined(BUS_BODY) || defined(ARTICULATED) || defined(ROAD_PREVIEW)
- // Correct printed artwork and displays in the reflected road models.
- if(coat.a==6.||coat.a==7.||coat.a==12.||coat.a==16.||coat.a==18.||coat.a==20.||coat.a==21.)mapUV.x=1.-mapUV.x;
- #endif
  tint=coat.rgb;finish=coat.a;
  #if defined(CABIN) || defined(CARRIAGE)
  finish=floor(coat.a);
@@ -1205,9 +1201,6 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   const previewPaint = paintShader.clone();
   previewPaint.uniforms = paintShader.uniforms;
   previewPaint.defines = { PREVIEW: 1 };
-  const roadPreview = previewPaint.clone();
-  roadPreview.uniforms = paintShader.uniforms;
-  roadPreview.defines = { PREVIEW: 1, ROAD_PREVIEW: 1 };
   const tramPaint = paintShader.clone();
   tramPaint.uniforms = paintShader.uniforms;
   tramPaint.defines = { ARTICULATED: 1, ROUTE_SIGN: 1 };
@@ -1472,7 +1465,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
     if (!v || hidden || copied) return;
     copied = true;
     const road = v.mode === "bus" || v.mode === "tram";
-    const subject = new T.Mesh(batch(v.mode, true).geometry, road ? roadPreview : previewPaint);
+    const subject = new T.Mesh(batch(v.mode, true).geometry, previewPaint);
     if (road) subject.scale.x = -1;
     preview.add(subject);
     const [l, w, n] = specs[v.mode];
