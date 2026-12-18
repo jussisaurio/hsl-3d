@@ -1,4 +1,4 @@
-import { eventDisplay } from "./event-display.js";
+import { eventDisplay, seconds } from "./event-display.js";
 import { loadStops } from "./stop-register.js";
 
 const state = {
@@ -18,13 +18,44 @@ export function eventPanel(panel, stream, line, current, watch) {
   host.open = true;
   host.innerHTML = `
     <summary>Live vehicle radio <output></output></summary>
+    <section class="stop-clock" hidden aria-label="Latest timed stop">
+      <strong></strong><div class="stop-times"></div>
+      <div class="stop-span" aria-hidden="true"></div>
+      <div class="stop-totals"></div>
+    </section>
     <ol aria-label="Recent vehicle events"></ol>
-    <p>HSL HFP · Helsinki time · Last 3 min from opening. Coverage varies. ACK acknowledges a priority request. It does not confirm a green light. NAK is a negative reply.</p>`;
+    <p>HSL HFP · Helsinki time · Last 3 min from opening. Gold shows matched door openings between arrival and leaving the stop area. Reports can be missing. Reply times compare HSL timestamps. ACK acknowledges a priority request. It does not confirm a green light. NAK is a negative reply.</p>`;
   panel.append(host);
   const list = host.querySelector("ol"),
     status = host.querySelector("output");
   const log = [];
-  let names,
+  const card = host.querySelector(".stop-clock");
+  function showVisit(visit) {
+    card.hidden = !visit;
+    if (!visit) return;
+    const { arrival, departure, intervals, total, name } = visit;
+    const span = departure - arrival;
+    card.querySelector("strong").textContent = name;
+    card.querySelector(".stop-times").textContent =
+      clock.format(arrival) + " → " + clock.format(departure);
+    const bar = card.querySelector(".stop-span");
+    bar.replaceChildren();
+    for (const [from, to] of intervals) {
+      const strip = document.createElement("i");
+      strip.style.left = ((from - arrival) * 100) / span + "%";
+      strip.style.width = ((to - from) * 100) / span + "%";
+      bar.append(strip);
+    }
+    const totals = card.querySelector(".stop-totals");
+    const doors = document.createElement("b");
+    doors.textContent =
+      seconds(total) +
+      " open" +
+      (intervals.length > 1 ? " (" + intervals.length + "×)" : "");
+    totals.replaceChildren(doors, seconds(span) + " to exit area");
+  }
+  let session = 0,
+    names,
     closed = false,
     loading = false,
     unwatch,
@@ -34,6 +65,7 @@ export function eventPanel(panel, stream, line, current, watch) {
     status.textContent = state[mode];
     status.dataset.link = mode;
     const rows = eventDisplay(log, event, Date.now(), names);
+    showVisit(rows.find((row) => row.visit)?.visit);
     list.replaceChildren();
     if (!rows.length) {
       const empty = document.createElement("li");
@@ -86,12 +118,15 @@ export function eventPanel(panel, stream, line, current, watch) {
       mode = "offline";
     } else if (!unwatch) {
       mode = "search";
+      session++;
       draw();
       unwatch = watch(stream, line, (packet) => {
         if (!current(line)) return sync();
         mode = packet.status;
+        // Never join a close or departure across an unobserved gap.
+        if (mode === "offline") session++;
         if (mode === "ended" || mode === "unavailable") return sync();
-        draw(packet.event);
+        draw(packet.event && { ...packet.event, session });
       });
     } else if (log.length && log[0].at < Date.now() - 180000) draw();
   }

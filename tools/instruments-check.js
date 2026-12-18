@@ -40,6 +40,12 @@ try {
    if (!data || data.id!=="fixture" || data.line!=="67") return;
    const at=Date.now()-4000;
    for (const event of [
+     {kind:"ars",at:at-26000,stop:1020105},
+     {kind:"doo",at:at-24000,stop:1020105},
+     {kind:"doc",at:at-15100,stop:1020105},
+     {kind:"dep",at:at-1000,stop:1020105},
+     {kind:"doc",at:at-6000,stop:1020105},
+     {kind:"doo",at:at-10000,stop:1020105},
      {kind:"tla",at,id:9,decision:"ACK"},
      {kind:"tlr",at,id:9,group:589,level:"normal"},
      {kind:"tlr",at:at+1000,id:10,level:"norequest",reason:"AHEAD"},
@@ -78,13 +84,41 @@ try {
       await gauge.waitFor();
       await page.waitForSelector('.event-panel output[data-link="listening"]');
       const events = page.locator(".event-panel li");
-      assert.equal(await events.count(), 3);
+      assert.equal(await events.count(), 9);
+      const clock = page.locator(".stop-clock");
+      await clock.waitFor();
+      assert.match(await clock.innerText(), /12.9 s open .2×./);
+      assert.match(await clock.innerText(), /25 s to exit area/);
+      assert.equal(await clock.locator("i").count(), 2);
+      assert.equal(
+        await clock
+          .locator("i")
+          .first()
+          .evaluate((el) => el.style.left),
+        "8%",
+      );
+      assert.match(await events.nth(4).textContent(), /Open 4 s/);
+      assert(
+        await clock.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const list = el.nextElementSibling.getBoundingClientRect();
+          return (
+            el.scrollWidth <= el.clientWidth &&
+            box.bottom <= list.top &&
+            box.right <= list.right + 1
+          );
+        }),
+        "The timed visit must not cover the event log",
+      );
       assert.match(await events.nth(0).textContent(), /Door opened/);
       assert.match(await events.nth(1).textContent(), /No request sent.*ahead/);
       assert.match(await events.nth(2).textContent(), /Group 589.*ACK/);
       assert.equal(await gauge.textContent(), "+0.75 m/s² · Doors closed");
       assert.equal(await page.locator(".instruments circle").count(), 9);
-      assert.match(await page.innerText("#recorder p"), /Brake lights are simulated/);
+      assert.match(
+        await page.innerText("#recorder p"),
+        /Brake lights are simulated/,
+      );
       await slider.press("Home");
       assert.equal(await gauge.textContent(), "-1.50 m/s² · Doors closed");
       async function seek(i) {
@@ -110,6 +144,10 @@ try {
       await page.screenshot({
         path: "/tmp/instruments-" + engine.name() + ".jpg",
       });
+      await clock.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: "/tmp/stop-clock-" + engine.name() + ".jpg",
+      });
       await seek(16);
       assert.equal(
         await gauge.textContent(),
@@ -121,7 +159,9 @@ try {
         await page.click("#seat");
         await page.click("#operator");
         await page.waitForFunction(() =>
-          document.querySelector("#info p").textContent.includes("Priority not requested"),
+          document
+            .querySelector("#info p")
+            .textContent.includes("Priority not requested"),
         );
         await page.click("#passenger");
         await page.waitForFunction(() =>

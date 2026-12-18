@@ -172,3 +172,85 @@ test("one socket, one vehicle, six narrow filters, resubscribe, unsubscribe and 
   position(topic("vp").replace("10:03", "10:10").split("/"));
   assert.equal(messages.at(-1).status, "ended");
 });
+
+test("late packets reconstruct separate openings within one stop area", () => {
+  const log = [];
+  const stop = 1020105;
+  const add = (kind, at) =>
+    eventDisplay(
+      log,
+      { kind, at, stop },
+      25000,
+      new Map([[stop, "Kaivokatu"]]),
+    );
+  add("dep", 25000);
+  add("doc", 18000);
+  add("doo", 0);
+  add("ars", 0);
+  add("doc", 6000);
+  add("doc", 6000);
+  add("tlr", 3000);
+  const rows = add("doo", 12000);
+  const visit = rows[0].visit;
+  assert.equal(visit.total, 12000);
+  assert.deepEqual(visit.intervals, [
+    [0, 6000],
+    [12000, 18000],
+  ]);
+  assert.equal(visit.name, "Kaivokatu");
+  assert.equal(rows[0].detail, "Kaivokatu · 25 s since arrival");
+  assert.equal(rows[1].detail, "Kaivokatu · Open 6 s");
+  assert.equal(rows.length, 7);
+  assert.equal(eventDisplay(log, null, 181000)[0].visit, undefined);
+});
+
+test("incomplete or conflicting reports cannot manufacture a visit", () => {
+  function display(events) {
+    const log = [];
+    for (const [kind, at, stop = 1020105] of events)
+      eventDisplay(log, { kind, at, stop }, 40000);
+    return eventDisplay(log, null, 40000);
+  }
+  const a = ["ars", 0],
+    o = ["doo", 5000],
+    c = ["doc", 14520],
+    d = ["dep", 25000];
+  for (const events of [
+    [a, o, d],
+    [a, c, d],
+    [o, c, d],
+    [a, o, c],
+    [a, o, ["doc", 11000, null], c, d],
+    [a, o, ["doo", 6000, 1020106], c, d],
+    [a, o, ["ars", 7000], c, d],
+    [a, o, ["dep", 9000], c, d],
+  ])
+    assert(!display(events).some((e) => e.visit));
+  assert.match(display([o, c])[0].detail, /Open 9.5 s/);
+  assert.equal(display([a, o, ["doo", 12000], c, d])[0].visit.total, 2520);
+  assert.doesNotMatch(display([o, ["doc", 6800, 1020106]])[0].detail, /Open/);
+});
+
+test("completed visits survive gaps, unfinished exchanges cannot cross them", () => {
+  const log = [];
+  const add = (kind, at, session) =>
+    eventDisplay(
+      log,
+      { kind, at, session, stop: 1234567, id: 2, decision: "ACK" },
+      20000,
+    );
+  add("ars", 0, 1);
+  add("doo", 100, 1);
+  add("doc", 900, 1);
+  add("dep", 2000, 1);
+  add("ars", 3000, 1);
+  add("doo", 3500, 1);
+  add("tlr", 4000, 1);
+  assert.equal(add("tla", 4999, 2)[0].title, "Acknowledged");
+  assert.doesNotMatch(add("doc", 5500, 2)[0].detail, /Open/);
+  const visits = add("dep", 6500, 2).filter((e) => e.visit);
+  assert.equal(visits.length, 1);
+  assert.equal(visits[0].visit.total, 800);
+  add("tla", 9000, 2);
+  assert.match(add("tlr", 8001, 2)[0].detail, /ACK after 999 ms/);
+});

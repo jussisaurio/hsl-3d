@@ -177,3 +177,47 @@
     margin-top: 3px;
   }
 }
+#recorder .stop-clock {
+  position: static;
+  width: auto;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: #0a1929;
+  border-radius: 10px;
+}
+#recorder .stop-clock strong {
+  display: block;
+  color: #e7f6ff;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#recorder .stop-times {
+  margin-top: 3px;
+  color: #b6d2e6;
+  font-size: 12px;
+}
+#recorder .stop-span {
+  position: relative;
+  height: 7px;
+  margin: 8px 0;
+  background: #416078;
+  border-radius: 4px;
+  overflow: hidden;
+}
+#recorder .stop-span i {
+  position: absolute;
+  height: 100%;
+  background: #ffd478;
+  border-radius: 3px;
+}
+#recorder .stop-totals {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px;
+  color: #cbeefa;
+  font-size: 12px;
+}
+#recorder .stop-totals b {
+  color: #ffd478;
+}
