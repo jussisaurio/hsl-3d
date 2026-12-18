@@ -432,3 +432,41 @@
 #stop-watch .watch-direction {flex:none;padding:0 9px;height:38px;font-size:12px;background:#22435b;color:#d9efff}
 #stop-watch .watch-direction[hidden] {display:none}
 #stop-watch .watch-controls .clear-line {font-size:12px;padding:0 4px;line-height:1.15}
+
+/* Keep the empty search state readable as one list of transport actions. */
+#finder {
+  width:min(340px,calc(100cqw - 24px));
+  padding:14px;
+  max-height:calc(100cqh - 108px);
+  overflow:auto;
+}
+#finder input {
+  background:#eff7ff;
+  color:#112b43;
+  font-size:16px;
+  padding:12px;
+}
+#finder input::placeholder {color:#465f75;font-size:14px}
+#results > :is(#nearby,.rail-shortcut,.plan-journey,.service-bulletins) {
+  margin:0;
+  background:none;
+  color:#eef6ff;
+  justify-content:flex-start;
+  gap:12px;
+  height:44px;
+  font-size:14px;
+}
+#results > :is(#nearby,.rail-shortcut,.plan-journey,.service-bulletins):is(:hover,[aria-current=true]) {background:#244661}
+#results > button svg {flex:none;width:20px;height:20px;color:#8edfff}
+#results > .plan-journey svg {color:#82efd1}
+#results > .service-bulletins svg {color:#ffdc76}
+#results > .rail-shortcut svg {color:#c9b6ff}
+#results .place {
+  font-size:13px;
+  letter-spacing:0;
+  height:39px;
+  gap:12px;
+  color:#c3d6e8;
+}
+#results .rail-shortcut + .place {border-top:1px solid #ffffff24;border-radius:0}
+#results .place:before {width:20px;text-align:center}

@@ -33,6 +33,7 @@ import { installCrowd, updateCrowd, forwardCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, nearbyStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
+import { lineHops } from "./line-hops.js";
 import { flyover } from "./flyover.js";
 import { daylight } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
@@ -613,7 +614,8 @@ function setChase(enabled, side = false, cab = false, seated = false, operator =
   if (enabled) steer(false);
   if (chasing !== enabled) travel.clear();
   if (touchScreen && (enabled !== chasing || !enabled)) foldVehicle(!enabled && !!selected);
-  if (touchScreen && chasing !== enabled) {
+  if (chasing !== enabled && (touchScreen || $("#info").classList.contains("hop-ride"))) {
+    if (!enabled) $("#info").classList.remove("hop-ride");
     $("#info").classList.toggle("ride-pocket", enabled);
     $("#close").title = enabled ? "Hide controls and stay aboard" : "Close";
     $("#close").setAttribute("aria-label", $("#close").title);
@@ -775,7 +777,7 @@ $("#ride-open").onclick = () => {
 };
 $("#ride-leave").onclick = () => choose(null);
 $("#close").onclick = () => {
-  if (!touchScreen || !chasing) return choose(null);
+  if (!chasing || (!touchScreen && !$("#info").classList.contains("hop-ride"))) return choose(null);
   $("#info").classList.add("ride-pocket");
   const stops = $("#ride-stops");
   if (stops) stops.open = false;
@@ -1356,7 +1358,12 @@ function cancelBoard() {
 function readyToBoard(v) {
   return v.mode === "ferry" || (models.ready(v.mode) && !streetPending(v.x, v.z));
 }
-function board(service) {
+const hops = lineHops($("#hop"), names, offer => {
+  const v = vehicles.find(a => a.id === offer.id && a.line === offer.line &&
+    a.mode === offer.mode && a.to === offer.to);
+  if (v && feedSecond - v.time <= 9 && !pendingBoard) board(v, true);
+});
+function board(service, hopping = false) {
   sprint?.close();
   cancelBoard();
   trips?.close();
@@ -1372,18 +1379,20 @@ function board(service) {
   if (!readyToBoard(v)) {
     models.warmCabins();
     const message = "Boarding " + names[v.mode] + " " + v.line + "…";
-    pendingBoard = { id: v.id, online, message, until: performance.now() + 2000 };
+    pendingBoard = { id: v.id, online, hopping, line: v.line, message, until: performance.now() + 2000 };
     $("#finder").hidden = true;
     $("#source").textContent = message;
     $("#source").hidden = false;
     return;
   }
-  enterRide(v);
+  enterRide(v, hopping);
 }
-function enterRide(v) {
+function enterRide(v, hopping) {
+  if (hopping) hops.boarded(v, online, feedSecond);
   freeEye = false;
   setFilter("");
   choose(v.id);
+  if (hopping) $("#info").classList.add("hop-ride");
   $("#finder").hidden = $("#source").hidden = true;
   $("input").blur();
   lastTiles = -Infinity;
@@ -1522,6 +1531,10 @@ window.onkeydown = (e) => {
   if (e.key === "Escape") steer(false);
   if (!trips?.active && e.target.tagName !== "INPUT" &&
       !e.altKey && !e.metaKey && !e.ctrlKey) {
+    if (e.code === "KeyJ" && !e.repeat && $("#hop").getClientRects().length) {
+      $("#hop").click();
+      return;
+    }
     if (e.code === "KeyE" && !e.repeat && $("#finder").hidden && $("#source").hidden &&
         (walking ? !sprint && walkHud?.boardNearest() : chasing && rideExit?.exit())) {
       e.preventDefault();
@@ -1645,6 +1658,7 @@ function draw(activePath, vehicle, inRange) {
   }
   pins.length = dots.length = 0;
   let count = 0;
+  const suggested = hops.suggested;
   const labelRadius = Math.max(130, dist * 1.35);
   const radiusSquared = labelRadius ** 2;
   const dotOpacity = T.MathUtils.smoothstep(dist, 215, 285);
@@ -1670,7 +1684,7 @@ function draw(activePath, vehicle, inRange) {
     )
       continue;
     // Retain a readable badge when two services exchange depth order.
-    marker.priority = v.id === selected ? 2 : Number(previousLabels.has(v.id));
+    marker.priority = v.id === selected || v.id === suggested ? 2 : Number(previousLabels.has(v.id));
     marker.opacity = regional || v.id === selected ? 1 :
       1 - T.MathUtils.smoothstep(gap2 / radiusSquared, .62, 1);
     if (marker.opacity < .05) continue;
@@ -1710,7 +1724,7 @@ function draw(activePath, vehicle, inRange) {
   orderMarkers(visible,markerPool,count);
   ctx.font = "bold 14px Arial";
   for (let { v, p, opacity } of visible) {
-    const c = colors[v.mode],
+    const c = v.id === suggested ? "#ffdc76" : colors[v.mode],
       active = v.id === selected;
     let x = p.x,
       y =
@@ -1742,7 +1756,7 @@ function draw(activePath, vehicle, inRange) {
       const end = metro ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity);
       ctx.fillRect(x - .8, y, 1.6, end - y);
     }
-    artwork.badge(ctx, x, y, r, c, active, regional, v.line, metro);
+    artwork.badge(ctx, x, y, r, c, active || v.id === suggested, regional, v.line, metro);
   }
   ctx.globalAlpha = 1;
   if (!regional) finder?.draw(ctx, screen, stopLift);
@@ -1771,8 +1785,8 @@ function frame(now) {
   if (pendingBoard) {
     const next = vehicles.find(a => a.id === pendingBoard.id);
     // A report can disappear or the source can change during preparation.
-    if (!next || online !== pendingBoard.online) cancelBoard();
-    else if (readyToBoard(next) || now >= pendingBoard.until) enterRide(next);
+    if (!next || online !== pendingBoard.online || (pendingBoard.hopping && next.line !== pendingBoard.line)) cancelBoard();
+    else if (readyToBoard(next) || now >= pendingBoard.until) enterRide(next, pendingBoard.hopping);
   }
   budget.tick(now, false);
   monitor?.begin(now, targetRate, rideFrame);
@@ -1803,7 +1817,7 @@ function frame(now) {
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   const flyingFree = steering && !walking;
   if (flyingFree) positionFly();
-  const localView = dist < 2000 && !regional && !selected && !trips?.active &&
+  const localView = !pendingBoard && dist < 2000 && !regional && !selected && !trips?.active &&
     !startRide && $("#finder").hidden;
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
@@ -1864,6 +1878,9 @@ function frame(now) {
     if (v && follow && online) rideStream = history(v.id, true);
     waitingSince = heldPose = null;
   }
+  hops.update(inRange, feedSecond, online, x, z, filter, seatRide && v,
+    !!(pendingBoard || heldPose || steering || (selected && !seatRide) || regional ||
+      flight !== null || subject || trips?.active || sprint?.running));
   if (wasWaiting !== !!heldPose) {
     stamp = 0;
     lastReport = vehicleTick = -1;

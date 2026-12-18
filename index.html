@@ -58,8 +58,8 @@
         <button
           id="search"
           class="glass"
-          title="Find a stop, place, line or destination (/)" aria-keyshortcuts="/ Meta+k Control+k"
-        ></button>
+          title="Find a stop, place, line or destination (/)" aria-keyshortcuts="/ Meta+k Control+k" aria-label="Search stops, lines and places or plan a journey"
+        ><span>Search<em> &amp; plan</em></span><kbd>/</kbd></button>
       </div>
       <button id="station-board" class="glass" hidden aria-haspopup="dialog"
         aria-label="Helsinki Central train departures">HKI · Departures</button>
@@ -102,10 +102,14 @@
         <button id="tilt" class="glass" title="Toggle overhead view">2D</button>
       </div>
       <nav class="glass"></nav>
-      <button id="trips" aria-controls="excursion" aria-expanded="false" aria-keyshortcuts="g" aria-label="Side trips" title="Side trips · G">
+      <button id="hop" hidden aria-keyshortcuts="j" title="Board or jump to this line · J">
+        <b></b><span><strong></strong><small></small></span><kbd aria-hidden="true">J</kbd>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+      <button class="glass" id="trips" aria-controls="excursion" aria-expanded="false" aria-keyshortcuts="g" aria-label="Side trips" title="Side trips · G">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true">
           <g transform="rotate(-13 12 12)"><path d="M2 5h20v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6Z"/><path stroke-dasharray="2 2" d="M16 5v14"/><path fill="currentColor" stroke="none" d="m9 8 1.25 2.6 2.75.4-2 2 .48 2.8L9 14.5l-2.48 1.3L7 13l-2-2 2.75-.4z"/></g>
-        </svg><span>Side trips</span>
+        </svg>
       </button>
       <aside class="glass" id="excursion" aria-label="Side trips" hidden></aside>
       <section id="info" class="glass" hidden>

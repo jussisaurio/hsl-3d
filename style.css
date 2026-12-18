@@ -767,17 +767,14 @@ body.seated .tracking button { height: 33px; }
   left: 24px;
   bottom: 46px;
   height: 48px;
-  padding: 0 17px;
-  color: #172433;
-  background: #ffda7c;
-  box-shadow: 0 4px 16px #02061755, inset 0 0 0 1px #ffefbf;
-  font-weight: 700;
+  width: 48px;
+  padding: 0;
+  color: #d3e6fb;
 }
-#trips:hover { background:#ffe5a0 }
+#trips:hover { background:#20324a }
 #trips[aria-expanded=true] { color:#ffda7c; background:#0b1a2e; box-shadow:inset 0 0 0 1px #ffda7c }
 #trips[aria-busy=true] {cursor:progress; opacity:.72}
 @container (max-width:1060px) {
-  #trips span {display:none}
   #trips {left:12px;padding:0;width:46px}
   nav {left:calc(50% + 24px)}
 }
@@ -873,6 +870,12 @@ body.seated #punch {height:28px;align-self:end}
     overflow: auto;
     overscroll-behavior: contain;
   }
+  @container (min-width: 661px) {
+    body.chasing #info {top:92px;}
+    footer { --mode-offset: 150px; }
+  }
+}
+
   body.chasing #info.ride-pocket {
     display: grid;
     grid-template-columns: minmax(0,1fr) auto auto;
@@ -902,11 +905,6 @@ body.seated #punch {height:28px;align-self:end}
   }
   body.chasing #info.ride-pocket #ride-open {background:#d8f4ff;color:#092c49}
   body.chasing #info.ride-pocket #ride-leave {color:#ffd4bd;gap:3px}
-  @container (min-width: 661px) {
-    body.chasing #info {top:92px;}
-    footer { --mode-offset: 150px; }
-  }
-}
 
 #vehicle-details {display:none}
 @media (pointer:coarse) and (hover:none) {
@@ -1028,7 +1026,7 @@ body.seated #punch {height:28px;align-self:end}
       padding:5px;
     }
     body.chasing nav button {min-width:44px;padding:0 8px}
-    body.chasing nav :is(span,small), body.chasing #trips span {display:none}
+    body.chasing nav :is(span,small) {display:none}
     body.chasing #trips {
       left:auto;
       right:304px;
@@ -1066,4 +1064,89 @@ body.seated #punch {height:28px;align-self:end}
       max-width:min(332px, 100cqw - 84px);
     }
   }
+}
+
+/* Search is the front door for journey planning and departures. */
+#search {
+  background: #f2f8ff;
+  color: #0c2640;
+  gap: 9px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+#search:hover { background: #d3ecff; }
+#search svg { order: -1; width: 20px; }
+#search em { font-style: normal; }
+#search kbd {
+  padding: 2px 6px;
+  margin-left: 18px;
+  border: 1px solid #12395740;
+  border-radius: 6px;
+}
+@media (pointer:coarse) { #search kbd { display:none } }
+@container (max-width:1000px) {
+  #search kbd, #search em, #clock b {display:none}
+}
+@container (max-width:455px) {
+  header > svg {display:none}
+  #top #search {gap:5px;padding:0 9px;font-size:13px}
+}
+@container (max-width:365px) {
+  #search span {display:none}
+}
+@container (min-width:1320px) and (max-width:1710px) {
+  body.seated #search :is(kbd,em), body.seated #clock b {display:none}
+  body.seated #flyover span {display:none}
+}
+
+/* One boarding pass, in the same place before and during a line jump. */
+#hop {
+  position:absolute;
+  z-index:2;
+  bottom:44px;
+  left:82px;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  width:236px;
+  height:52px;
+  padding:0 12px 0 9px;
+  gap:10px;
+  background:#ffdc76;
+  color:#102337;
+  text-align:left;
+  box-shadow:0 5px 18px #00162750,inset 0 1px #fff5cb;
+}
+#hop[hidden], body.on-trip #hop,
+#viewport:has(#finder:not([hidden]), #source:not([hidden]), #stop-watch, #excursion:not([hidden])) #hop {display:none}
+#hop:enabled:hover {background:#ffe9a7}
+#hop b {
+  min-width:38px;
+  padding:6px;
+  border-radius:7px;
+  background:#102337;
+  color:white;
+  font-size:17px;
+  text-align:center;
+}
+#hop span {padding-left:10px;border-left:1px dashed #10233766}
+#hop strong {font-size:15px;letter-spacing:-.25px}
+#hop strong, #hop small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hop small {margin-top:2px;font-size:12px;font-weight:500}
+#hop:disabled {pointer-events:none;background:#d1ffeb;grid-template-columns:auto minmax(0,1fr)}
+#hop kbd {display:none}
+@media (pointer:fine) {
+  #hop svg {display:none}
+  #hop kbd {display:block;border:1px solid #10233755;border-radius:5px;padding:2px 5px}
+}
+#hop:disabled :is(svg,kbd) {display:none}
+#hop:disabled small {white-space:normal;line-height:13px}
+@container (max-width:1319px) {
+  #hop {left:50%;transform:translateX(-50%);bottom:110px}
+}
+@container (max-width:760px) {
+  #hop {left:12px;transform:none;width:min(236px,calc(100cqw - 86px))}
+  body.chasing #viewport:has(#info:not(.ride-pocket,.ride-mini),#ride-stops[open]) #hop {display:none}
+}
+@container (max-height:600px) {
+  body.chasing #hop {left:auto;right:76px;transform:none}
 }

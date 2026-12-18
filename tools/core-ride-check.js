@@ -1,0 +1,112 @@
+import { chromium, webkit } from "playwright";
+import { createServer } from "vite";
+import assert from "node:assert/strict";
+
+const before = process.argv.includes("--before");
+const remote = before || process.argv.includes("--live");
+const server = remote
+  ? null
+  : await createServer({
+      server: { host: "127.0.0.1", port: 4196, hmr: false },
+    });
+await server?.listen();
+const url = remote
+  ? "https://jussisaurio.github.io/hsl-3d/"
+  : server.resolvedUrls.local[0];
+try {
+  for (const engine of [chromium, webkit]) {
+    const phone = engine === webkit;
+    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    try {
+      const page = await browser.newPage({
+        viewport: phone
+          ? { width: 390, height: 844 }
+          : { width: 1400, height: 880 },
+        hasTouch: phone,
+        isMobile: phone,
+        serviceWorkers: "block",
+      });
+      page.setDefaultTimeout(20000);
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const shot = (name) =>
+        page.screenshot({
+          path:
+            "/tmp/" +
+            (before ? "old-" : "new-") +
+            name +
+            "-" +
+            engine.name() +
+            ".jpg",
+        });
+      await page.goto(url + (before ? "" : "?recording"));
+      await page.waitForTimeout(5000);
+      if (!before) await page.waitForSelector("#hop:enabled");
+      await shot("opening");
+      if (before) {
+        await page.keyboard.press("r");
+        await page.waitForTimeout(4500);
+        await shot("ride");
+        continue;
+      }
+      const hop = page.locator("#hop");
+      for (const width of phone
+        ? [320, 360, 375, 390, 430, 480, 600, 768, 390]
+        : [800, 900, 1024, 1200, 1320, 1400]) {
+        await page.setViewportSize({ width, height: phone ? 844 : 880 });
+        const issues = await page.evaluate(() => {
+          const rect = (id) =>
+            document.querySelector(id).getBoundingClientRect();
+          return [
+            ["header", "#top"],
+            ["#trips", "#hop"],
+            ["nav", "#hop"],
+            ["#camera-tools", "#hop"],
+          ].filter(([a, b]) => {
+            const p = rect(a),
+              q = rect(b);
+            return (
+              p.left < q.right &&
+              q.left < p.right &&
+              p.top < q.bottom &&
+              q.top < p.bottom
+            );
+          });
+        });
+        assert.deepEqual(issues, [], width + "px " + JSON.stringify(issues));
+      }
+      await page.click("#search");
+      await page.waitForSelector("#nearby");
+      assert.equal(await hop.isVisible(), false);
+      await shot("search");
+      await page.keyboard.press("Escape");
+      const line = await hop.locator("b").textContent();
+      if (phone) await hop.tap();
+      else await page.keyboard.press("j");
+      await page.waitForSelector("body.seated #hop:disabled");
+      assert.ok((await page.locator("#line").innerText()).includes(line));
+      await shot("ride");
+      const next = page.locator("body.seated #hop:enabled");
+      await next.waitFor({ timeout: 45000 });
+      await shot("jump");
+      console.log(engine.name(), line, await next.innerText());
+      await next.click();
+      await page.getByText("2 lines ridden", { exact: true }).waitFor();
+      await shot("caught");
+      await page.click("#ride-open");
+      await page.waitForSelector("#passenger");
+      await page.click("#close");
+      await page.waitForSelector("body.seated #ride-open");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("body:not(.chasing) #hop:enabled");
+      await page.click("#trips");
+      await page.waitForSelector("#excursion");
+      assert.equal(await hop.isVisible(), false);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await server?.close();
+}

@@ -1,3 +1,4 @@
+import { createElement, MapPin, Route, Bell, TrainFront } from "lucide";
 import {stationViews, harborViews, districtViews, streetViews} from "./places.js";
 import { endpoint } from "./transit-endpoint.js";
 import { used } from "./metrics.js";
@@ -196,7 +197,7 @@ export function createFinder({
   function nearby() {
     const button = element("button", "Stops near map centre");
     button.id = "nearby";
-    button.append(element("span", "↗"));
+    button.prepend(createElement(MapPin));
     list.append(button);
     button.onclick = async () => {
       button.textContent = "Finding stops…";
@@ -224,6 +225,7 @@ export function createFinder({
     const button = element("button", "Helsinki Central · Train departures");
     button.setAttribute("aria-haspopup", "dialog");
     button.className = "rail-shortcut";
+    button.prepend(createElement(TrainFront));
     button.onclick = showStationBoard;
     return button;
   }
@@ -473,7 +475,10 @@ export function createFinder({
               notices.disabled = false;
             }
           };
-          list.append(planner(), notices);
+          const plan = planner();
+          plan.prepend(createElement(Route));
+          notices.prepend(createElement(Bell));
+          list.append(plan, notices);
         }
         const codes = saved.read();
         if (codes.length) savedList(codes);

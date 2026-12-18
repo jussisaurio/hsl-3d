@@ -258,7 +258,7 @@ body.seated #info:has(#ride-stops[open]) {
 
 /* The stop list and the full panel share a single native disclosure.
    Its header sits behind the line number and beside the two actions. */
-@media (pointer: coarse) {
+@media all {
   body.chasing #info.ride-pocket:has(#ride-stops:not([hidden])) {
     width: min(276px, calc(100cqw - 24px));
     grid-template-columns: minmax(0, 1fr) 70px 52px;
