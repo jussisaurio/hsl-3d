@@ -1,3 +1,4 @@
+import { doorChange } from "./vehicle-instruments.js";
 import { heightAt } from "./terrain.js";
 
 // Only the next line is submitted to the browser. Muting, changing rides
@@ -107,7 +108,7 @@ export function streetSound(ctx, out) {
     nextStep = 0,
     nextBrake = 0,
     nextBell = 0;
-  let moving = new Map();
+  let moving = new Map(), doors = new Map(), nextDoor = 0;
   function accent(t, hz, volume, duration, balance, q) {
     const gain = ctx.createGain(),
       pan = ctx.createStereoPanner();
@@ -213,6 +214,7 @@ export function streetSound(ctx, out) {
     reply = undefined;
     say(ctx.currentTime);
     moving.clear();
+    doors.clear();
     for (const e of engines) {
       e.id = undefined;
       e.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
@@ -233,7 +235,7 @@ export function streetSound(ctx, out) {
     const balance = (dx, dz) =>
       (dx * right[0] + dz * right[2]) / Math.sqrt(9 + dx * dx + dz * dz);
     const near = [],
-      now = new Map();
+      now = new Map(), currentDoors = new Map();
     function visit(v) {
       const dx = v.x - x,
         dz = v.z - z,
@@ -244,6 +246,19 @@ export function streetSound(ctx, out) {
         pan = balance(dx, dz);
       const old = moving.get(id);
       const level = (v.alpha ?? 1) / (1 + d2 / 270);
+      if (v.mode === "bus" && v.doors != null && d2 < 625) {
+        const previous = doors.get(id);
+        const change = doorChange(previous, v);
+        currentDoors.set(id, previous?.time === v.time ? previous :
+          {time:v.time, doors:v.doors, line:v.line, to:v.to});
+        if (change && t >= nextDoor) {
+          const closing = change === "close";
+          accent(t, closing ? 1120 : 1620, 0.19 * level, 0.48, pan, 1.2);
+          accent(t + (closing ? 0.34 : 0.23), closing ? 185 : 280,
+            0.17 * level, 0.19, pan, 2.8);
+          nextDoor = t + 0.45;
+        }
+      }
       if (
         !v.mode &&
         v.braking &&
@@ -292,6 +307,7 @@ export function streetSound(ctx, out) {
       cars?.forEach(visit);
     }
     moving = now;
+    doors = currentDoors;
     near.sort((a, b) => a.d2 - b.d2);
     near.length = Math.min(near.length, engines.length);
     for (const e of engines) {
@@ -314,7 +330,8 @@ export function streetSound(ctx, out) {
       e.source.frequency.setTargetAtTime((hz * 343) / (343 + radial), t, 0.08);
       e.pan.pan.setTargetAtTime(n.pan, t, 0.045);
       e.gain.gain.setTargetAtTime(
-        n.level * (0.025 + 0.002 * Math.min(16, speed)),
+        n.level * (0.025 + 0.002 * Math.min(16, speed)) *
+          (1 + Math.max(-0.25, Math.min(0.35, (v.acceleration || 0) * 0.15))),
         t,
         0.07,
       );

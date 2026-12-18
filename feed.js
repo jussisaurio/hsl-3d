@@ -21,7 +21,7 @@ let liveBatch = 0,
 export const modes = ["bus", "tram", "train", "metro", "ferry"];
 function append(
   store,
-  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop,
+  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop, doors, acceleration,
 ) {
   if (!modes.includes(mode) || !line || line === "000" || !lat || !lon) return;
   const [x, z] = project(lat, lon);
@@ -39,7 +39,12 @@ function append(
   }
   if (v.points.at(-1)?.time >= time) return;
 
-  v.points.push({ line, to, x, z, time, angle: angle || 0, speed, delay, nextStop });
+  const point = { line, to, x, z, time, angle: angle || 0, speed, delay, nextStop };
+  if (store === live) {
+    point.doors = doors;
+    point.acceleration = acceleration;
+  }
+  v.points.push(point);
   if (store === live && v.points.length > 45) v.points.shift();
   return true;
 }
@@ -190,6 +195,14 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
     if (local && idlePlanes && outsideIdleView(v.pose, x, z, idlePlanes)) continue;
     const vehicle = interpolate(v, time, online);
     if (!vehicle) continue;
+    if (online) {
+      // Discrete state follows the displayed report, never the next
+      // interpolation endpoint. Drop stale readings during a dropout.
+      const point = v.points[v.cursor];
+      const fresh = time >= point.time && time - point.time < 4;
+      vehicle.doors = fresh ? point.doors : null;
+      vehicle.acceleration = fresh ? point.acceleration : null;
+    }
     if (v.mode === "ferry") {
       const p = v.points,
         i = v.cursor;

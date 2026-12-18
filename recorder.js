@@ -1,4 +1,5 @@
-import { reports, plot, linked } from "./recorder-data.js";
+import { doorLabel } from "./vehicle-instruments.js";
+import { reports, plot, linked, instrumentTrace } from "./recorder-data.js";
 import "./recorder.css";
 
 export function recorder(stream, now, online, route, color) {
@@ -94,6 +95,34 @@ export function recorder(stream, now, online, route, color) {
   });
   for (const [cx, cy] of xy)
     shape($(".dots"), "circle", { cx, cy, r: 2.5, fill: "#fff" });
+  const signals =
+    online &&
+    rows.some((p) => doorLabel(p.doors) || Number.isFinite(p.acceleration));
+  let gauge, pointer, chart;
+  if (signals) {
+    const wrap = document.createElement("div");
+    wrap.className = "instruments";
+    $(".scrub").before(wrap);
+    gauge = document.createElement("output");
+    wrap.append(gauge);
+    const trace = shape(wrap, "svg", {
+      viewBox: "0 0 340 60",
+      "aria-hidden": "true",
+    });
+    chart = instrumentTrace(rows);
+    shape(trace, "path", { d: "M10 24H330 M10 51H330", stroke: "#39516a" });
+    const line = (d, stroke, width) =>
+      shape(trace, "path", {
+        d,
+        stroke,
+        fill: "none",
+        "stroke-width": width,
+        "stroke-linecap": "round",
+      });
+    line(chart.acceleration, "#8edfee", 2);
+    line(chart.doors, "#ffd478", 5);
+    pointer = shape(trace, "line", { y1: 2, y2: 58, stroke: "white" });
+  }
   const slider = $("input");
   slider.max = String(rows.length - 1);
   slider.value = slider.max;
@@ -112,7 +141,21 @@ export function recorder(stream, now, online, route, color) {
     const stamp = time.format(p.time * 1000) + " · −" + (now - p.time) + " s";
     $("strong").textContent = speed;
     $("span").textContent = stamp;
-    slider.setAttribute("aria-valuetext", speed + " at " + stamp);
+    if (signals) {
+      const x = chart.x(p.time);
+      pointer.setAttribute("x1", x);
+      pointer.setAttribute("x2", x);
+      const a = p.acceleration;
+      const label = Number.isFinite(a)
+        ? (a > 0 ? "+" : "") + a.toFixed(2) + " m/s²"
+        : "No acceleration data";
+      gauge.textContent =
+        label + " · " + (doorLabel(p.doors) || "Doors unknown");
+    }
+    slider.setAttribute(
+      "aria-valuetext",
+      speed + " at " + stamp + (signals ? " · " + gauge.textContent : ""),
+    );
   }
   const play = $(".play");
   let timer;
@@ -151,7 +194,10 @@ export function recorder(stream, now, online, route, color) {
     " GPS report" +
     (rows.length === 1 ? "" : "s") +
     (route ? " · Grey line shows the matched route" : "") +
-    " · Helsinki time";
+    " · Helsinki time" +
+    (signals
+      ? " · Blue shows acceleration (±3 m/s² scale). Gold marks reports with at least one door open."
+      : "");
   panel.onkeydown = (e) => e.stopPropagation();
   $("button").onclick = () => panel.close();
   panel.onclose = () => {

@@ -4,6 +4,12 @@
 
 Explore Helsinki by following live buses, trams, trains and ferries through a 3D reconstruction of the city. This independent visualization combines HSL vehicle reports with municipal building models, orthophotos, elevation data and OpenStreetMap. People and cars are simulated. See the [credits](public/credits.html) for third-party licenses and attribution.
 
+[Living city roadmap](LIVING-CITY.md) tracks ongoing work and measurements.
+
+## Vehicle instruments
+
+Select a live bus, tram or train, expand its details and open **Trip recorder**. The blue graph shows acceleration from HSL speed reports. Gold marks readings with at least one door open. Scrub or play the snapshot to inspect a stop. The live card drops door readings after four seconds without a fresh fix. Recorded trips without these fields retain the speed and position display. With sound enabled, nearby buses play simulated pneumatic cues on reported door changes. Individual door locations and passenger counts are unknown.
+
 ## Stop watch
 
 Press **/**, **⌘K** or **Ctrl+K** to search. Use **↑** and **↓** to select a result, **Enter** to open or follow it, and **Shift+Enter** to take a passenger seat where available. On a service row in Search or a stop card, tap **Ride** to board directly. Metro services support following only. **Esc** dismisses Search without leaving the current ride or navigation mode.

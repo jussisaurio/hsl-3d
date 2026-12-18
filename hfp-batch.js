@@ -37,6 +37,8 @@ export function batchReports(post) {
       v.dl,
       // HFP v2 topic next_stop is a GTFS stop_id. Empty and EOL have no pole.
       Number(t[13]) || 0,
+      v.drst === 0 || v.drst === 1 ? v.drst : null,
+      Number.isFinite(v.acc) ? v.acc : null,
     ]);
     if (rows.length >= 192) flush();
     else if (!timer) timer = setTimeout(flush, 60);

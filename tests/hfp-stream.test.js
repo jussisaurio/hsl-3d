@@ -19,6 +19,8 @@ const payload = JSON.stringify({
     hdg: 120,
     spd: 5,
     dl: -4,
+    drst: 0,
+    acc: -0.75,
   },
 });
 const publish = packet({ cmd: "publish", topic, payload, qos: 0 });
@@ -110,7 +112,7 @@ try {
   tick(60);
   assert.deepEqual(
     received,
-    Array(2).fill([12, "bus", "1-27", "70", "Töölö", 60.1, 24.9, 120, 5, -4, 0]),
+    Array(2).fill([12, "bus", "1-27", "70", "Töölö", 60.1, 24.9, 120, 5, -4, 0, 0, -0.75]),
   );
   tick(29940);
   assert.deepEqual(s.sent[2], packet({ cmd: "pingreq" }));

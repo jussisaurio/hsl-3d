@@ -23,11 +23,18 @@ try {
     await page.waitForTimeout(2600);
     const first = await page.locator("#line").getAttribute("data-id");
     assert(first);
-    if (height>740) {
+    async function expandRide() {
+      if (await page.isVisible("#ride-open")) await page.click("#ride-open");
+      if (await page.isVisible('#ride-fold[aria-expanded="false"]')) await page.click("#ride-fold");
+    }
+    await expandRide();
+    if (height>=620) {
       await page.waitForSelector("#telemetry");
       assert(await page.locator("#speed-path").getAttribute("d"));
     }
     await page.screenshot({path:"/tmp/ride-card-"+width+".jpg"});
+    if (await page.isVisible("#ride-leave") || await page.evaluate(()=>matchMedia("(pointer:coarse)").matches))
+      await page.click("#close");
     const locked = async (id) => {
       assert.equal(await page.locator("body.chasing").count(), 1);
       assert.equal(await page.locator("#follow").innerText(), "Unlock");
@@ -57,6 +64,7 @@ try {
     await page.waitForTimeout(1700);
     console.log(width,await page.locator("#info").innerText(),errors);
     await locked(await page.locator("#line").getAttribute("data-id"));
+    await expandRide();
     await page.click("#follow");
     await page.waitForFunction(()=>document.querySelector("#follow").textContent === "Follow vehicle");
     assert.equal(await page.locator("body.chasing").count(), 0);

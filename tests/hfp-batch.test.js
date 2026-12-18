@@ -44,6 +44,8 @@ assert.deepEqual(batches[0][0], [
   5,
   -29,
   0,
+  null,
+  null,
 ]);
 for (let i = 0; i < 384; i++) send(topic, row(i));
 assert.deepEqual(
@@ -58,5 +60,24 @@ mock.timers.tick(60);
 assert.deepEqual(
   batches.at(-1).map((row) => row[10]),
   [1020444, 0, 0],
+);
+for (const [drst, acc] of [
+  [1, 0],
+  [0, -1.23],
+  ["1", "0"],
+  [2, null],
+]) {
+  const { VP } = JSON.parse(row(2000));
+  send(topic, JSON.stringify({ VP: { ...VP, drst, acc } }));
+}
+mock.timers.tick(60);
+assert.deepEqual(
+  batches.at(-1).map((r) => r.slice(11)),
+  [
+    [1, 0],
+    [0, -1.23],
+    [null, null],
+    [null, null],
+  ],
 );
 mock.timers.reset();

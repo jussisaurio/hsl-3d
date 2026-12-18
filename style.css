@@ -726,7 +726,12 @@ body.seated .tracking button { height: 33px; }
 .timing { text-align: right; }
 .timing strong { line-height: 23px; }
 @media (pointer:coarse) { #shuffle kbd { display:none; } }
-@container (max-height:740px) { #telemetry { display:none; } }
+@container (min-height:620px) and (max-height:740px) {
+  #telemetry { padding: 0; margin-bottom: 4px; }
+  #telemetry .speed-history svg { height: 18px; }
+  #info:not(.vehicle-strip) { max-height: calc(100cqh - 211px); overflow:auto; }
+}
+@container (max-height:619px) { #telemetry { display:none; } }
 @container (max-height:530px) { #results { max-height: max(42px, calc(100cqh - 250px)); } }
 
 #trips {

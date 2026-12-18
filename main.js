@@ -92,6 +92,7 @@ import {
   setDaylight,
 } from "./world.js";
 import { pickRide, offsetText, speedTrace } from "./ride.js";
+import { doorLabel } from "./vehicle-instruments.js";
 import { connect, read, modes, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 const colors = {
@@ -1860,7 +1861,7 @@ function frame(now) {
     // stream. Hold just this vehicle at its last sampled location.
     waitingSince ??= now;
     if (now - waitingSince < 60000) {
-      heldPose ??= { ...rideStream.pose, speed: null, delay: null };
+      heldPose ??= { ...rideStream.pose, speed: null, delay: null, doors: null, acceleration: null };
       if (v) vehicles[vehicles.indexOf(v)] = heldPose;
       else vehicles.push(heldPose);
       v = heldPose;
@@ -1985,7 +1986,7 @@ function frame(now) {
       $("#speed-path").setAttribute("d", chart.path);
       $("#speed-path").setAttribute("transform", "translate(2 23) scale(1 " + (-20/chart.scale) + ")");
       $(".timing strong").textContent = age > 9 ? "Stale report" : age < 0 ? "Awaiting data" : offsetText(v.delay);
-      $(".timing small").textContent = age > 9 ? age + " s behind" : "vs schedule";
+      $(".timing small").textContent = age > 9 ? age + " s behind" : doorLabel(v.doors) || "vs schedule";
     }
     const prompt = chasing ? "Unlock" : follow ? "Stop following" : "Follow vehicle";
     if ($("#follow").textContent !== prompt) $("#follow").textContent = prompt;

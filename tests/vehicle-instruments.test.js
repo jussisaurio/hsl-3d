@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { doorLabel, doorChange } from "../vehicle-instruments.js";
+import { instrumentTrace } from "../recorder-data.js";
+const a = {
+  time: 1,
+  doors: 0,
+  line: "67",
+  to: "A",
+  speed: 0,
+  acceleration: -1,
+  x: 0,
+  z: 0,
+};
+const b = { ...a, time: 2, doors: 1, acceleration: 0 };
+test("bus door cues require a fresh transition on the same service", () => {
+  assert.equal(doorChange(a, b), "open");
+  assert.equal(doorChange(b, { ...a, time: 3 }), "close");
+  for (const bad of [
+    { time: 1 },
+    { time: 5 },
+    { line: "9" },
+    { to: "B" },
+    { doors: null },
+    { speed: 10 },
+    { speed: null },
+    { doors: 0 },
+  ]) {
+    assert.equal(doorChange(a, { ...b, ...bad }), undefined);
+  }
+  assert.equal(doorChange(null, b), undefined);
+  assert.equal(doorLabel(null), "");
+  assert.equal(doorLabel(0), "Doors closed");
+});
+test("recorder never bridges absent telemetry or missing intervals", () => {
+  const data = instrumentTrace([
+    a,
+    b,
+    { ...b, time: 3, doors: null, acceleration: null },
+    { ...b, time: 4 },
+    { ...b, time: 12 },
+  ]);
+  assert.equal(data.x(1), 10);
+  assert.equal(data.x(12), 330);
+  assert.equal(data.doors.split("H").length, 1);
+  assert.equal(data.acceleration.split("L").length, 2);
+  const joined = instrumentTrace([b, { ...b, time: 3 }]);
+  assert.match(joined.doors, /H10$/);
+});

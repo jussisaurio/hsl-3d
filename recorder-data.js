@@ -36,3 +36,28 @@ export function plot(rows) {
     5000;
   return { map, step, spacing: step * scale };
 }
+
+// Limit the chart scale without altering the readings in the scrubber.
+export function instrumentTrace(rows) {
+  const x = (t) =>
+    10 +
+    (320 * (t - rows[0].time)) / Math.max(1, rows.at(-1).time - rows[0].time);
+  const y = (a) => 24 - Math.max(-3, Math.min(3, a)) * 6;
+  let acceleration = "",
+    doors = "";
+  for (let i = 0; i < rows.length; i++) {
+    const p = rows[i],
+      prev = rows[i - 1];
+    if (Number.isFinite(p.acceleration)) {
+      const join = linked(prev, p) && Number.isFinite(prev.acceleration);
+      acceleration += (join ? "L" : "M") + x(p.time) + " " + y(p.acceleration);
+      if (!join) acceleration += "h0.01";
+    }
+    if (p.doors === 1) {
+      doors += "M" + x(p.time) + " 51";
+      doors +=
+        prev?.doors === 1 && linked(prev, p) ? "H" + x(prev.time) : "h0.01";
+    }
+  }
+  return { x, acceleration, doors };
+}

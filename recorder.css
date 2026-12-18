@@ -99,3 +99,16 @@
     margin-bottom: 8px;
   }
 }
+#recorder .instruments output {
+  display: block;
+  color: #cbeefa;
+  margin: 10px 0 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#recorder .instruments svg {
+  height: auto;
+}
+#recorder .instruments {
+  display: block;
+}
