@@ -7,6 +7,9 @@ vec4 elevation(vec2 t, float finish, vec2 dx, vec2 dy){
  vec2 uv=vec2(fract(t.x),t.y<4.?t.y:1.+mod(t.y-1.,3.));
  uv.y*=.25;
  vec4 a=textureGrad(facades,(cell+.004+.992*uv)/3.,dx*.330667,dy*.330667);
+ // The close sheet streams directly from ImageBitmap, with its packed
+ // glass mask intact. The smaller DataTextures unpack in facade.worker.
+ if(textureSize(facades,0).x==3072)a.a=clamp((a.a*255.-128.)/127.,0.,1.);
  vec3 dye=mix(vec3(.82,.87,.91),vec3(1.09,1.02,.91),tint);
  // Falun red, sage, honey, cream and white painted weatherboards.
  if(kind==4.)dye=tint<.17?vec3(.69,.31,.31):tint<.34?vec3(.62,.95,1.24):

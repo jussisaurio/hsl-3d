@@ -1420,11 +1420,45 @@ export function atCentralStation() {
   return active.has("9327-4742");
 }
 let overviewSince;
+let closeSheet, closeRequest, retryClose = 0, lastClose = 0;
+function facadeRange(renderer, near) {
+  const now = performance.now();
+  if (near) {
+    lastClose = now;
+    if (closeRequest || now < retryClose) return;
+    const request = closeRequest = new AbortController();
+    import("./facade-close.js")
+      .then(m => m.closeSheet(renderer, request.signal))
+      .then(sheet => {
+        if (sheet && request.signal.aborted) {
+          sheet.dispose();
+          sheet.image.close();
+        } else if (sheet) closeSheet = sheet;
+      })
+      .catch(() => {
+        if (request === closeRequest) {
+          closeRequest = null;
+          retryClose = performance.now() + 60000;
+        }
+      });
+  } else if (closeRequest && now - lastClose > 12000) {
+    closeRequest.abort();
+    closeRequest = null;
+    if (closeSheet) {
+      for (const tile of active.values())
+        if (tile.buildings) tile.buildings.material.uniforms.facades.value = atlas;
+      closeSheet.dispose();
+      closeSheet.image.close();
+      closeSheet = null;
+    }
+  }
+}
 export function detail(x, z, quality, dist, camera, renderer, fastFly) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
   // Stop queueing new work immediately. Keep resident blocks for the return
   // gesture, then retire one per update to bound disposal stalls.
   if (dist >= 3900) {
+    if (closeRequest) facadeRange(renderer, false);
     openingStream.release();
     if (overviewSince == null) {
       overviewSince = performance.now();
@@ -1502,6 +1536,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
   const baseReady = !moving && (!compactDevice() || queue.every(s => active.has(s.key)));
+  let nearBlocks = false;
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
     if (range > radius + 950) {
@@ -1527,6 +1562,10 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
     // foreground, especially looking down a road across a tile boundary.
     const edge = tileDistance(camera.position, s, size);
     const eyeRange = Math.hypot(edge, Math.max(0, camera.position.y - 35));
+    if (!s.city && s.buildings && eyeRange < 95 && dist < 120) {
+      nearBlocks = true;
+      if (closeSheet) s.buildings.material.uniforms.facades.value = closeSheet;
+    }
     if (s.updateDecks) {
       if (eyeRange < 150) s.updateDecks(camera);
       else if (s.decks) s.decks.visible = false;
@@ -1585,6 +1624,8 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
         });
     }
   }
+  if (closeRequest || (nearBlocks && !moving && !compactDevice() && !navigator.connection?.saveData))
+    facadeRange(renderer, nearBlocks);
   pump();
 }
 

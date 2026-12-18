@@ -2,11 +2,16 @@
 // joinery, room and surface detail is baked once, never drawn in the browser.
 import { createCanvas } from "@napi-rs/canvas";
 import { writeFile } from "node:fs/promises";
-const size = 1536,
-  scale = 2;
-const canvas = createCanvas(size * scale, size * scale),
+// --hd retains the native vector raster instead of reducing to the standard
+// atlas. Never consume the layout RNG in the extra joinery or surface passes:
+// changing LOD must leave every curtain, reflection and planter in place.
+const hd = process.argv.includes("--hd");
+const scale = 2,
+  raster = 3 * 512 * scale,
+  size = hd ? raster : 1536;
+const canvas = createCanvas(raster, raster),
   c = canvas.getContext("2d");
-const mask = createCanvas(size * scale, size * scale),
+const mask = createCanvas(raster, raster),
   m = mask.getContext("2d");
 const out = createCanvas(size, size),
   ctx = out.getContext("2d");
@@ -47,6 +52,10 @@ function ledge(x, y, w, h, color = cream) {
   rect(x, y, w, h, color);
   rect(x, y, w, 0.9, "#fff9e6aa");
   rect(x, y + h - 1, w, 1.3, "#25202299");
+  if (hd) {
+    wash(x, y + 1, w, 0.5, "#fffae760");
+    wash(x, y + h + 0.4, w, 0.6, "#26180e66");
+  }
 }
 function courses(brick, baseY, rows, width, height) {
   for (let j = 0; j < rows; j++) {
@@ -65,6 +74,11 @@ function courses(brick, baseY, rows, width, height) {
       );
       wash(x, y + height - 0.5, width, 0.52, "#f3e7d36b");
       wash(x, y, width, 0.45, "#160d0a47");
+      if (hd) {
+        wash(x, y, 0.5, height, "#36251d61");
+        wash(x + width - 0.9, y + 0.5, 0.5, height - 1, "#ffffed52");
+        if (!brick) wash(x + 0.5, y + 0.5, width - 1, 0.55, "#170d103b");
+      }
     }
   }
 }
@@ -81,6 +95,24 @@ function plant(x, y) {
   }
   rect(x - 4, y - 4, 9, 5, "#8d5033");
   rect(x - 5, y - 5, 11, 1, "#d4a47b");
+  if (hd) {
+    wash(
+      x - 4,
+      y - 4,
+      8,
+      4,
+      ramp(x - 4, y, 8, 0, "#381c1388", "#ee9f6950", "#3c2518a0"),
+    );
+    wash(x - 4, y - 4, 8, 0.65, "#371b16a3");
+  }
+}
+// Shallow chamfers. Use colour only so these highlights do not change the
+// binary light mask underneath the wood, stone or glass.
+function bevel(x, y, w, h, top, bottom) {
+  wash(x, y, w, 0.6, top);
+  wash(x, y, 0.6, h, top);
+  wash(x, y + h - 0.6, w, 0.6, bottom);
+  wash(x + w - 0.6, y, 0.6, h, bottom);
 }
 function glass(x, y, w, h, style, floor, bay, door = false) {
   const ornate = style === 0 || style === 6,
@@ -162,15 +194,35 @@ function glass(x, y, w, h, style, floor, bay, door = false) {
       plant(x + w * (0.23 + random() * 0.5), y + h - 1);
   }
   wash(x, y, w, h, ramp(x, y, 0, h, "#0c101ac4", "#10172700", "#12121a16"));
+  if (hd) {
+    // Keep the gasket dark beneath the bevel. The deep head reveal and
+    // lighter sill read as recesses when the upper floors catch the sun.
+    bevel(x - 2.6, y - 2.6, w + 5.2, h + 5.2, "#fff9e493", "#22140eaa");
+    bevel(x, y, w, h, "#070b10bd", "#bad2db6c");
+    wash(x, y, w, 4, ramp(x, y, 0, 4, "#04080c80", "#04080c00"));
+    wash(x, y, 3, h, ramp(x, y, 3, 0, "#0b11166b", "#0b111600"));
+    wash(x + 1, y + h - 1.6, w - 2, 0.5, "#def4ff40");
+    if (!factory && !modern) {
+      for (const f of [0.15, 0.78]) {
+        wash(x - 3.1, y + f * h, 1.3, 3, "#514a3d");
+        wash(x - 2.9, y + f * h, 0.5, 2.4, "#e2d7b6");
+      }
+    }
+  }
   function mullion(t) {
     const a = x + t * w;
     rect(a - 1.6, y, 3.8, h, "#0f1215bb");
     rect(a - 1.2, y, 2.1, h, trim);
     rect(a - 1.2, y, 0.6, h, "#f5f2e99b");
+    if (hd) {
+      wash(a + 0.45, y, 0.5, h, "#110e0b78");
+      wash(a + 2.2, y, 0.6, h, "#ceeaff3b");
+    }
   }
   function cross(t) {
     rect(x, y + h * t - 1, w, 3.2, "#13191f");
     rect(x, y + h * t - 1, w, 1.9, trim);
+    if (hd) wash(x, y + h * t - 1, w, 0.55, "#fff7e680");
   }
   if (factory) {
     for (let j = 1; j < 5; j++) mullion(j / 5);
@@ -194,6 +246,23 @@ function glass(x, y, w, h, style, floor, bay, door = false) {
     rect(x, y + h * 0.63, w * 0.28, 2, trim);
   }
   ledge(x - 7, y + h + 2, w + 13, 2.6, timber ? cream : "#a4a39a");
+  if (hd) {
+    for (const dx of [-5, w + 3]) {
+      const bottom = y + h + 4.8;
+      wash(
+        x + dx,
+        bottom,
+        1.65,
+        13,
+        ramp(x, bottom, 0, 13, "#523a241c", "#523a2400"),
+      );
+      wash(x + dx, bottom - 2.8, 0.65, 2, "#36292369");
+    }
+    if (ornate && floor) {
+      for (const a of [x - 8, x + w + 3])
+        bevel(a, y - 3, 4.7, h + 4, "#fff9e995", "#5d443884");
+    }
+  }
   if (style === 6 || (style === 0 && floor === 1)) {
     ledge(x - 11, y - 13, w + 22, 3.5);
     rect(x - 6, y - 9, w + 12, 1, stone);
@@ -204,6 +273,8 @@ function glass(x, y, w, h, style, floor, bay, door = false) {
         rect(j + 1, y + 7, 2, 8, "#9f8567");
       }
       ledge(x + w / 2 - 5, y - 17, 10, 9, "#decca9");
+      if (hd)
+        bevel(x + w / 2 - 3.3, y - 16, 6.6, 5.9, "#74563d94", "#fff8d8ae");
     }
   }
 }
@@ -229,6 +300,29 @@ function entrance(x, y, style) {
   rect(x + 26, y + 54, 5, 11, "#aaa79a");
   for (let j = 0; j < 4; j++) rect(x + 27, y + 56 + j * 2, 3, 0.75, ink);
   rect(x - 16, y + 11, 32, 3, "#ebdcc4", 1);
+  if (hd) {
+    bevel(x - 31, y + 10, 62, 107, "#161213aa", "#f6e1ba86");
+    bevel(x - 24, y + 17, 48, 99, "#fff3d57d", "#151619ce");
+    bevel(x - 20, y + 20, 40, 13, "#091617c9", "#b7cfda82");
+    for (const a of [x - 20, x + 1]) {
+      bevel(a - 1, y + 37, 20, 59, "#1d100ed4", "#ffe4c69f");
+      bevel(a, y + 38, 18, 57, "#11181acd", "#c1d2d185");
+      wash(a, y + 98, 18, 14, dark ? "#3e4348" : "#764127");
+      bevel(a, y + 98, 18, 14, "#170e0ca8", "#ecd7a978");
+      bevel(a + 1.6, y + 99.6, 14.8, 10.8, "#ffdda452", "#160d0bb0");
+      wash(
+        a - 0.5,
+        y + 113,
+        19,
+        3,
+        ramp(a, y + 113, 0, 3, "#b0a896", "#5c5b54"),
+      );
+    }
+    for (const dy of [63, 86]) wash(x + 3.5, y + dy, 2.5, 2, "#b99b62");
+    wash(x + 4, y + 63, 0.55, 25, "#fff3be");
+    wash(x + 5.4, y + 63, 0.65, 25, "#2c2219cc");
+    bevel(x + 26, y + 54, 5, 11, "#efdfb9", "#433f35");
+  }
   ledge(x - 36, y + 116, 72, 5, stone);
   ledge(x - 40, y + 121, 80, 6, "#878782");
   ledge(x - 43, y + 4, 86, 4, "#525956");
@@ -249,6 +343,17 @@ function balcony(x, y, style) {
   rect(x - 51, y + 66, 2, 9, ink);
   rect(x + 49, y + 66, 2, 9, ink);
   rect(x - 51, y + 66, 102, 1.6, ink);
+  if (hd) {
+    wash(x - 51, y + 66, 102, 0.5, "#c1c6c6");
+    for (let i = 0; i < 4; i++) {
+      const a = x - 50 + i * 25;
+      bevel(a, y + 73, 24.5, 32, "#fffdee71", "#18212680");
+      for (const b of [75, 102]) {
+        wash(a + 1, y + b, 1.3, 1.3, "#343537c8");
+        wash(a + 1, y + b, 0.7, 0.6, "#eff9fc");
+      }
+    }
+  }
   if (random() < 0.45 && style !== 8) {
     plant(x + 24, y + 74);
     plant(x + 33, y + 74);
@@ -287,6 +392,12 @@ for (let s = 0; s < 9; s++) {
     for (let y = 0; y < 512; y += 5) {
       wash(0, y, 512, 1, "#48342681");
       wash(0, y + 1, 512, 0.9, "#ffe7b37a");
+      if (hd) {
+        for (let x = 16; x < 512; x += 32)
+          wash(x, y + 3, 0.7, 0.8, "#48281783");
+        const seam = (y * 16 + 40) % 256;
+        for (let x = seam; x < 512; x += 256) wash(x, y, 0.65, 5, "#35231951");
+      }
     }
   if (s === 5) for (let x = 0; x < 512; x += 8) wash(x, 0, 1, 512, "#26282773");
   if (s === 0 || s === 6) {
@@ -298,6 +409,14 @@ for (let s = 0; s < 9; s++) {
   rect(0, 484, 512, 28, "#696663");
   courses(false, 484, 2, 33, 14);
   if (s === 4) ledge(0, 482, 512, 4);
+  if (hd && (s === 0 || s === 6)) {
+    // Small dentils under a rendered stringcourse.
+    wash(0, 371, 512, 3, "#5a3d2954");
+    for (let x = 1; x < 512; x += 8) {
+      wash(x, 371, 4, 4, "#dec9a7");
+      bevel(x, 371, 4, 4, "#fff1c8b3", "#513525a3");
+    }
+  }
   for (let floor = 0; floor < 4; floor++) {
     const y = 384 - floor * 128;
     if (s === 3 || s === 5) {
@@ -323,6 +442,12 @@ for (let s = 0; s < 9; s++) {
       if (s === 4 && floor === 0) rect(x - 8, 494, 16, 6, "#282c2e");
       if ((s === 0 || s === 6) && floor === 0)
         rect(x - 10, 494, 20, 7, "#2e302f");
+      if (hd && !floor && [0, 4, 6].includes(s)) {
+        const w = s === 4 ? 16 : 20;
+        bevel(x - w / 2, 494, w, 6, "#171818", "#d5c7ac");
+        for (let y = 495; y < 500; y += 1.55)
+          wash(x - w / 2 + 1, y, w - 2, 0.62, "#797a73");
+      }
     }
   }
   // Recessed expansion joints, rain pipes, collars and runoff.
@@ -338,6 +463,14 @@ for (let s = 0; s < 9; s++) {
       );
       for (let t = 0; t < 480; t += 64)
         rect(x - 2.7, t + 11, 5.4, 2, "#49413c");
+      if (hd) {
+        wash(x - 0.8, 0, 0.5, 488, "#fff8e535");
+        for (let t = 0; t < 480; t += 64) {
+          wash(x - 2.7, t + 11, 5.4, 0.55, "#fff5cd9b");
+          wash(x + 2.7, t + 11, 1.5, 1.4, "#4c443c");
+          wash(x - 2, t + 32, 4, 0.65, "#312b267d");
+        }
+      }
     }
   }
   for (let j = 0; j < 330; j++) {
@@ -354,14 +487,18 @@ const panes = ctx.getImageData(0, 0, size, size).data;
 ctx.drawImage(canvas, 0, 0, size, size);
 const image = ctx.getImageData(0, 0, size, size),
   p = image.data;
+const pitch = hd ? 0.5 : 1;
 for (let i = 0; i < p.length; i += 4) {
-  const x = (i / 4) % size,
-    y = Math.floor(i / 4 / size);
+  const x = ((i / 4) % size) * pitch,
+    y = Math.floor(i / 4 / size) * pitch;
   const grain =
-    (random() + random() - 1) * 17 +
+    (random() + random() - 1) * (hd ? 5 : 17) +
     2 * Math.sin(x * 0.15 + Math.sin(y * 0.08) * 3) * Math.sin(y * 0.17);
   for (let k = 0; k < 3; k++) p[i + k] += grain;
   p[i + 3] = panes[i] > 127 ? 255 : 128;
 }
 ctx.putImageData(image, 0, 0);
-await writeFile("public/facades.webp", await out.encode("webp", 81));
+await writeFile(
+  hd ? "public/facades-hd.webp" : "public/facades.webp",
+  await out.encode("webp", hd ? 88 : 81),
+);

@@ -168,6 +168,28 @@ void main(){
    // Biased mip reads collapse to the same sample on magnified walls.
    // Preserve the photographed hues and limit contrast at silhouette edges.
    float magnified=1.-smoothstep(.33,1.15,max(dot(du,du),dot(dv,dv)));
+   // Recover contrast around photographed edges at street scale. A
+   // four-sided envelope keeps both sides of a sill within the colours
+   // present on the wall. Avoid enlarging compression noise on plaster.
+   float gain=magnified*nearWall*(1.-smoothstep(4.35,5.65,metre));
+   if(gain>0.){
+     vec2 stepUV=1.7/texels;
+     float a=dot(textureLod(photo,st+vec2(stepUV.x,0.),0.).rgb,channel);
+     float b=dot(textureLod(photo,st-vec2(stepUV.x,0.),0.).rgb,channel);
+     float c=dot(textureLod(photo,st+vec2(0.,stepUV.y),0.).rgb,channel);
+     float d=dot(textureLod(photo,st-vec2(0.,stepUV.y),0.).rgb,channel);
+     float lo=min(min(a,b),min(c,d)),hi=max(max(a,b),max(c,d));
+     // Smooth along the edge before steepening the transition. A plain
+     // unsharp mask also sharpens stair steps and JPEG blocks.
+     vec2 gradient=vec2(a-b,c-d);
+     vec2 tangent=vec2(-gradient.y,gradient.x)*inversesqrt(.0001+dot(gradient,gradient))/texels;
+     float along=dot(textureLod(photo,st+tangent,0.).rgb+
+                     textureLod(photo,st-tangent,0.).rgb,channel)*.5;
+     float edge=smoothstep(.065,.19,length(gradient));
+     float soft=mix(luma,along,.59);
+     float delta=clamp(.95*(soft-.25*(a+b+c+d)),min(lo-soft,0.),max(hi-soft,0.));
+     albedo+=gain*edge*clamp(soft-luma+delta,-.078,.078);
+   }
    float band=luma-centre;
    float relief=band/(1.+8.*abs(band));
    // Small bevels on the brighter edges of recesses. Convert the image
