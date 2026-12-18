@@ -61,3 +61,9 @@ Start with real vehicle behaviour. Follow the same reported vehicle from the liv
 At 15 repeatable street cameras, 12 hit photographed walls and three hit fitted materials. Compared with d0bfd47 the 12 had median paired gain 4.61× in source pixels per metre. Pixel density measures sampling, not image clarity. The rebuilt district has 1,781 more openings. Run `python tools/wall-density.py` from the root with NumPy and Pillow to rank remaining pages by photographed wall area below six pixels per metre. The initial result was 8.54 of 10.86 million square metres across 293 textured pages, including hidden walls. Focus on street-visible sections around Helsinginkatu, Karhupuisto, Töölöntori and Hanken before expanding to entire blocks.
 
 The independent decoder from 83d6da7 agreed on all 305 detail meshes and 716,494 triangles after accounting for the packed finish code. Recomputing visibility boxes in the worker reduced packaged geometry from 10,206,933 to 9,748,369 bytes. The local district indexes now carry their own image URLs. Keep the 10 MB geometry and 32,500 byte detail-index limits when expanding.
+
+### Tram and bus corridors
+
+The first five-page batch adds 34 façades across Kallio, Karhupuisto, Töölöntori and Hanken in 10 locally streamed WebPs (415,244 bytes). Browser raycasts at six mapped street views hit the intended replacements at 12.9–14.0 px/m. See tools/corridors/README.md to reproduce the batch. Next check reconstructed windows, including dark Kallio ground floors and trees in the survey imagery.
+
+If an entire gesture profile suddenly runs at 33.3 ms per frame, run `node tools/display-clock.js`. An empty visible Chrome page measured 30 Hz here while the battery was discharging at 19%, then 60 Hz once charging resumed. Confirm the display cadence before retesting. Keep the independent GPU comparison and all missed-frame gates.

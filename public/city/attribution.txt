@@ -13,5 +13,6 @@ Street-level detail includes cropped wall imagery and estimated window
 positions derived from these photos. Interiors and occupancy are simulated.
 
 Punavuori street views include finer survey geometry and imagery. Selected
+Kallio, Karhupuisto, Töölöntori and Hanken walls use reprojected survey crops. Selected
 window positions are measured or inferred from the images. Frames, interiors
 and shop displays are simulated.
