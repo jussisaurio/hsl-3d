@@ -93,3 +93,62 @@ test("compact geometry capped and reused", () => {
   assert(density(0.01) < density(0.5));
   layer.dispose();
 });
+
+test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed capacity", async () => {
+  const { tyreSpray } = await import("./tyre-spray.mjs");
+  const eye = { x: 0, y: 2, z: 0 },
+    view = { intersectsSphere: (s) => s.center.z > -10 };
+  const wet = { windX: 3, windZ: -1 };
+  const bus = { mode: "bus", x: 0, z: 0, angle: 0, speed: 13 };
+  const car = {
+    x: 0,
+    z: 0,
+    dx: 1,
+    dz: 0,
+    speed: 9,
+    alpha: 0.5,
+    shape: 0.5,
+    paint: 0.3,
+  };
+  for (const compact of [false, true]) {
+    const spray = tyreSpray(
+      compact,
+      (x, z) => z,
+      (x) => (x > 16 ? 99 : -Infinity),
+    );
+    const run = (cars, buses, water = 0.8) =>
+      spray.update(60001, wet, water, true, eye, view, cars, buses);
+    const { geometry } = spray.mesh;
+    const { patchSpeed: p, direction: d } = geometry.attributes;
+    run([car], [bus]);
+    assert.equal(geometry.instanceCount, 4);
+    assert.equal(p.getX(0), -p.getX(1));
+    assert.ok(Math.abs(p.getZ(0) - 3.86) < 1e-5);
+    assert.ok(Math.abs(p.getY(0) - 3.925) < 1e-5);
+    assert.equal(d.getY(0), -1);
+    assert.ok(p.getX(2) < -1.3);
+    assert.equal(d.getX(2), 1);
+    assert.ok(d.getW(2) < d.getW(0));
+    run(
+      [
+        { ...car, alpha: 0 },
+        { ...car, speed: 1 },
+        { ...car, x: 20 },
+        { ...car, z: -17 },
+      ],
+      [
+        { ...bus, mode: "tram" },
+        { ...bus, x: 120 },
+        { ...bus, speed: null },
+        { ...bus, speed: 0 },
+      ],
+    );
+    assert.equal(spray.mesh.visible, false);
+    run([car], [bus], 0);
+    assert.equal(geometry.instanceCount, 0);
+    run(Array(100).fill(car), []);
+    assert.equal(geometry.instanceCount, compact ? 24 : 48);
+    assert.equal(p, geometry.attributes.patchSpeed);
+    spray.dispose();
+  }
+});

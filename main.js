@@ -2252,7 +2252,7 @@ function frame(now) {
     const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
     const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
       !follow && flight === null && !travel.active && !gesture && !pointers.size;
-    activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false);
+    activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false, roadView, cars, !filter || filter === "bus" ? inRange : null);
     try {
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
     } finally {

@@ -36,6 +36,7 @@ export function createWeather(
   let mode = "off",
     sky,
     rain,
+    spray,
     precipitation,
     snapshot,
     wet,
@@ -71,6 +72,8 @@ export function createWeather(
       if (mode === "off") {
         doc.removeEventListener("visibilitychange", visibility);
         sky?.dispose();
+        spray?.dispose();
+        spray = null;
         rain?.dispose();
         rain = null;
         sky = null;
@@ -119,7 +122,7 @@ export function createWeather(
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
   }
-  function update(now, cabin, online, regional) {
+  function update(now, cabin, online, regional, view, cars, buses) {
     roadUniforms.roadFilm.value = 0;
     if (doc.hidden || mode === "off") return;
     const p = camera.position;
@@ -152,6 +155,20 @@ export function createWeather(
       rain = precipitation.precipitation({ compact });
       scene.add(rain.mesh);
     }
+    const water = roadUniforms.roadFilm.value;
+    if (
+      view &&
+      strength > 0 &&
+      water > 0.02 &&
+      altitude < 60 &&
+      (cars?.length || buses?.length)
+    ) {
+      if (!spray) {
+        spray = precipitation.tyreSpray(compact, heightAt, roofAt);
+        scene.add(spray.mesh);
+      }
+      spray.update(now, wet, water, daylight.value, p, view, cars, buses);
+    }
     opts.cabin = cabin;
     opts.dimensions = cabin ? dimensions(cabin.mode) : null;
     opts.day = daylight.value;
@@ -162,6 +179,7 @@ export function createWeather(
     roadUniforms.roadFilm.value = 0;
     sky?.hide();
     if (rain) rain.mesh.visible = false;
+    if (spray) spray.mesh.visible = false;
   }
   function subscribe(fn) {
     listener = fn;

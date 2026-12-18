@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 // same lenses before deceleration, during it, and on signal loss.
 const mode = process.argv.includes("--tram") ? "tram" : "bus";
 const light = process.argv.includes("--night") ? "night" : "day";
+const spray = process.argv.includes("--spray");
 const remote = process.argv.includes("--live");
 const server = remote
   ? null
@@ -57,7 +58,7 @@ try {
      if(t<=last)return;
      last=t;
      postMessage([
-       [t,"${mode}","fixture","67","Torpparinmäki",lat,lon,0,6,0,1020105,0,acc],
+       [t,"${mode}","fixture","67","Torpparinmäki",lat,lon,0,${spray ? 13 : 6},0,1020105,0,acc],
        [t,"bus","other0","65","Rautatientori",60.189,24.955,0,0,0,1020106,null,null],
        [t,"bus","other1","65","Rautatientori",60.192,24.955,0,0,0,1020106,null,null]
      ]);
@@ -67,6 +68,31 @@ try {
     `,
         }),
       );
+      if (spray)
+        await page.addInitScript(() => {
+          const gl = WebGL2RenderingContext.prototype,
+            use = gl.useProgram,
+            draw = gl.drawElementsInstanced;
+          const shaders = new WeakMap();
+          window.sprays = 0;
+          gl.useProgram = function (program) {
+            use.call(this, program);
+            if (program && !shaders.has(program))
+              shaders.set(
+                program,
+                this.getAttribLocation(program, "patchSpeed") >= 0,
+              );
+            this.testingSpray = program && shaders.get(program);
+          };
+          gl.drawElementsInstanced = function (...args) {
+            if (this.testingSpray) {
+              window.sprays++;
+              window.tyres = args[4];
+              if (window.suppressSpray) return;
+            }
+            return draw.apply(this, args);
+          };
+        });
       await page.goto(
         (server?.resolvedUrls.local[0] ??
           "https://jussisaurio.github.io/hsl-3d/") +
@@ -76,6 +102,12 @@ try {
       await page.waitForFunction(
         () => document.querySelector("#status").textContent === "Live",
       );
+      if (spray) {
+        await page.click("#trips");
+        await page.click('[data-go="weather"]');
+        await page.click('[data-go="rain"]');
+        await page.click('#excursion [data-go="close"]');
+      }
       await page.click("#search");
       await page.fill("#finder input", "67");
       await page.click("#results [data-mode=" + mode + "]");
@@ -92,6 +124,22 @@ try {
         await page.evaluate(() => document.body.classList.contains("day")),
         light === "day",
       );
+      if (spray) {
+        const { sprays, tyres } = await page.evaluate(() => ({
+          sprays: window.sprays,
+          tyres: window.tyres,
+        }));
+        console.log(engine.name(), { sprays, tyres });
+        for (const state of ["wet", "control"]) {
+          await page.screenshot({
+            path: "/tmp/spray-" + engine.name() + "-" + state + ".png",
+          });
+          await page.evaluate(() => (window.suppressSpray = true));
+          await page.waitForTimeout(150);
+        }
+        assert(sprays > 0 && tyres >= 2 && tyres % 2 === 0);
+        continue;
+      }
       const samples = [];
       for (const [state, label] of [
         [0, "run"],

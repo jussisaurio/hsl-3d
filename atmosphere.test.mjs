@@ -270,12 +270,15 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
   const doc = new EventTarget(),
     camera = new T.PerspectiveCamera();
   camera.position.set(pos.x, pos.y, pos.z);
+  const scene = new T.Scene();
+  const view = { intersectsSphere: () => true };
+  const buses = [{ mode: "bus", x: pos.x, z: pos.z, angle: 0, speed: 10 }];
   let sampleTime = now,
     inside = false;
   const controller = createWeather(
     {
       camera,
-      scene: new T.Scene(),
+      scene,
       skyNoise: new T.Texture(),
       renderer: { domElement: { width: 1024, height: 768 } },
       daylight: { value: true },
@@ -306,19 +309,26 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
   const film = () => roadUniforms.roadFilm.value;
   controller.select("rain");
   await import("./precipitation.mjs");
-  controller.update(600, null, false, false);
+  controller.update(600, null, false, false, view, [], buses);
+  const spray = scene.getObjectByName("Tyre spray");
+  assert.ok(spray.visible);
   assert.ok(film() > 0.8);
   controller.hide();
+  assert.equal(spray.visible, false);
   assert.equal(film(), 0);
   inside = true;
   controller.update(700, null, false, false);
   assert.equal(film(), 0);
   inside = false;
   controller.select("snow");
-  controller.update(800, null, false, false);
+  controller.update(800, null, false, false, view, [], buses);
+  assert.equal(spray.visible, false);
   assert.equal(film(), 0);
   controller.select("live");
-  controller.update(950, null, true, false);
+  controller.update(950, null, true, false, view, [], buses);
+  assert.ok(spray.visible);
+  controller.hide();
+  controller.update(960, null, true, false);
   assert.ok(film() > 0.6);
   controller.update(980, null, true, true);
   assert.equal(film(), 0);
@@ -328,6 +338,7 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
   controller.update(2200, null, true, false);
   assert.equal(film(), 0);
   controller.select("off");
+  assert.equal(spray.parent, null);
   assert.equal(film(), 0);
 });
 

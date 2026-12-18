@@ -249,3 +249,5 @@ export function precipitation({ compact = false } = {}) {
   }
   return { mesh, update, dispose };
 }
+
+export { tyreSpray } from "./tyre-spray.mjs";
