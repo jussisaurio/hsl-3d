@@ -24,6 +24,7 @@ import {
   Stamp,
   TramFront,
   Tickets,
+  Images,
   MapPin,
   Radio,
   Compass,
@@ -180,6 +181,7 @@ export function excursions(api) {
           ? book.tickets.length + " souvenirs in your collection"
           : "Print a souvenir from a real service",
       ],
+      ["album", Images, "Postcard album", "Collect views · Make a travel print"],
       ["music", AudioLines, "Transit FM", "Make music with the fleet"],
       [
         "radio",
@@ -208,6 +210,19 @@ export function excursions(api) {
         quiz: () => quiz(),
         inspect: inspection,
         print: () => machine(),
+        async album(b) {
+          const token=serial;
+          b.disabled=true;
+          try{
+            const {album}=await import("./postcard-album.js");
+            if(serial===token) await album();
+          }catch{
+            if(serial===token)b.querySelector("small").textContent="Album unavailable · Try again";
+          }finally{
+            b.disabled=false;
+            if(serial===token) b.focus({preventScroll:true});
+          }
+        },
         radio: desk,
         music,
         ride: api.board,

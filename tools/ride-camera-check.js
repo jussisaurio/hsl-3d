@@ -75,7 +75,7 @@ try {
       assert.equal(jpg.readUInt16BE(), 0xffd8);
       assert(jpg.length > 12000);
       console.log(file.suggestedFilename(), jpg.length);
-      if (mobile) await page.tap("#ride-print button");
+      if (mobile) await page.tap("#ride-print button[autofocus]");
       else await page.keyboard.press("Escape");
       await page.waitForSelector("#ride-print", { state: "detached" });
       assert(await page.locator("body.seated #ride-fold").isVisible());

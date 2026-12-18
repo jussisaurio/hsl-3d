@@ -14,7 +14,7 @@
 #ride-print img {
   display: block;
   max-width: min(calc(96vw - 24px), 1024px);
-  max-height: calc(92dvh - 90px);
+  max-height: calc(92dvh - 128px);
   margin: auto;
   user-select: auto;
 }
@@ -40,4 +40,32 @@
   text-decoration: none;
   display: flex;
   align-items: center;
+}
+#ride-print div {
+  flex-wrap: wrap;
+}
+#ride-print small {
+  display: block;
+  text-align: center;
+  color: #bed5e8;
+  margin: 5px auto 0;
+}
+#keep-card {
+  background: #164a45;
+  color: #afffe5;
+}
+@media (max-width: 480px) {
+  #ride-print img {
+    max-height: calc(92dvh - 168px);
+  }
+  #ride-print div {
+    justify-content: center;
+  }
+  #ride-print :is(button, a) {
+    padding: 0 7px;
+    font-size: 13px;
+  }
+  #ride-print #keep-card {
+    width: 100%;
+  }
 }

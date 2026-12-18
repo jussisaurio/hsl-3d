@@ -104,8 +104,8 @@ export async function preview(source, ride, current) {
   const panel = document.createElement("dialog");
   panel.id = "ride-print";
   panel.setAttribute("aria-label", "Postcard preview");
-  panel.innerHTML =
-    "<img><div><button autofocus>Back to ride</button><a>Save postcard</a></div>";
+  panel.innerHTML = `<img><div><button autofocus>Back to ride</button><a>Save postcard</a>
+      <button id="keep-card">Keep in album</button></div><small role="status">Album stays in this browser.</small>`;
   const image = panel.querySelector("img"),
     link = panel.querySelector("a");
   image.alt = ride.mode + " " + ride.line + " · " + ride.to;
@@ -120,6 +120,39 @@ export async function preview(source, ride, current) {
   const url = URL.createObjectURL(blob);
   image.src = link.href = url;
   panel.querySelector("button").onclick = () => panel.close();
+  const keep = panel.querySelector("#keep-card"),
+    note = panel.querySelector("small");
+  let saved = false;
+  keep.onclick = async () => {
+    panel.querySelector("button").focus({ preventScroll: true });
+    keep.disabled = true;
+    try {
+      const { keepPhoto, album } = await import("./postcard-album.js");
+      if (!panel.open) return;
+      if (keep.dataset.open) {
+        const removed = await album();
+        if (!saved || removed.has(saved)) {
+          delete keep.dataset.open;
+          keep.textContent = "Keep in album";
+          note.textContent = "Album stays in this browser.";
+        }
+        return;
+      }
+      note.textContent = "Filing postcard…";
+      saved = await keepPhoto(image, blob, ride);
+      keep.dataset.open = "true";
+      keep.textContent = "Open album";
+      note.textContent = saved
+        ? "Kept in this browser."
+        : "Album full. Remove a card to make room.";
+    } catch {
+      note.textContent =
+        "Album unavailable. You can still download the postcard.";
+    } finally {
+      keep.disabled = false;
+      if (panel.open) keep.focus({ preventScroll: true });
+    }
+  };
   panel.onkeydown = (e) => e.stopPropagation();
   panel.onclick = (e) => {
     if (e.target === panel) panel.close();
