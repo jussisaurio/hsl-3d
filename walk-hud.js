@@ -268,6 +268,9 @@ import "./boarding.css";
 import { streetTarget, bearing } from "./walk-guide.js";
 import { nextDeparture } from "./stops.js";
 import { boardingDoors } from "./walk-doors.js";
+import { watchDeparture } from "./walk-departure.js";
+import { endpoint } from "./transit-endpoint.js";
+const departure = watchDeparture();
 const prompt = document.createElement("div");
 prompt.id = "boarding";
 prompt.setAttribute("role", "group");
@@ -354,7 +357,44 @@ sign.hidden = true;
 const pathButton = document.createElement("button");
 pathButton.id = "walk-path";
 pathButton.textContent = "Path";
-sign.append(guide, pathButton);
+const times = document.createElement("section");
+times.id = "walk-times";
+times.hidden = true;
+sign.append(guide, pathButton, times);
+let pinned, closeTimes;
+function hideTimes() {
+  pinned = null;
+  closeTimes?.();
+  closeTimes = null;
+  times.hidden = true;
+  times.replaceChildren();
+  nextScan = 0;
+}
+function drawTimes(rows, message) {
+  times.replaceChildren();
+  for (const row of rows.slice(0, 3)) {
+    const line = document.createElement("div");
+    for (const text of [
+      row.line,
+      row.to || "—",
+      row.cancelled ? "Cancelled" : (row.live ? "Live " : "Sched. ") + row.when,
+    ]) {
+      const cell = document.createElement("span");
+      cell.textContent = text;
+      line.append(cell);
+    }
+    line.dataset.state = row.cancelled
+      ? "cancelled"
+      : row.live
+        ? "live"
+        : "scheduled";
+    times.append(line);
+  }
+  if (!rows.length) times.textContent = message;
+  const source = document.createElement("small");
+  source.textContent = "Helsinki time · © Digitransit";
+  times.append(source);
+}
 hud.before(sign);
 let world,
   trail,
@@ -378,7 +418,22 @@ function endTrail(text = "") {
   noticeUntil = performance.now() + 3200;
 }
 pathButton.onclick = async () => {
+  if (pinned) return hideTimes();
   if (trail) return endTrail();
+  if (target?.times) {
+    const row = target.row;
+    const pick = (pinned = { row, mode: target.mode, x: row[0], z: row[1] });
+    nextScan = 0;
+    times.hidden = false;
+    times.textContent = "Checking departures…";
+    try {
+      const { readWalkTimes } = await import("./departures.js");
+      if (pick === pinned) closeTimes = readWalkTimes(row[4], drawTimes);
+    } catch {
+      if (pick === pinned) times.textContent = "Departures unavailable";
+    }
+    return;
+  }
   if (!world || !target) return;
   const row = target.row,
     token = ++request;
@@ -417,6 +472,14 @@ function scan(
   blocked,
   history,
 ) {
+  if (!online) departure.clear();
+  if (
+    pinned &&
+    (!online ||
+      (filter && filter !== pinned.mode) ||
+      Math.hypot(pinned.x - x, pinned.z - z) > 100)
+  )
+    hideTimes();
   if (trail) {
     if (filter && filter !== (trail.row[3] & 1 ? "tram" : "bus")) endTrail();
     else trail.update?.(x, z);
@@ -430,20 +493,21 @@ function scan(
       return;
     }
   }
-  current = streetTarget(
-    vehicles,
-    time,
-    x,
-    z,
-    rows,
-    filter,
-    target,
-    lastExit,
-    blocked,
-  );
+  const moved =
+    online && departure.read(vehicles, time, x, z, filter, lastExit);
+  current =
+    pinned ||
+    moved ||
+    streetTarget(vehicles, time, x, z, rows, filter, target, lastExit, blocked);
   if (!current) return;
   const { row, id, mode, line, to } = current;
   const [, , , , code, name, lines] = row;
+  if (online && id && time - current.time < 4) departure.remember(current, row);
+  current.times = !!(
+    online &&
+    endpoint &&
+    (current.departedLine || Math.hypot(row[0] - x, row[1] - z) < 10)
+  );
   const next = !id && online && nextDeparture(code);
   const title = id ? line + " · " + (to || name) : name;
   const subtitle = id
@@ -457,13 +521,17 @@ function scan(
   write(heading, title);
   const feedback =
     notice && noticeCode === code && performance.now() < noticeUntil;
-  const caption = feedback
-    ? notice === "At stop" && id
-      ? (mode === "tram" ? "To tram · " : "To bus · ") + code
-      : notice
-    : current.obscured
-      ? "Out of sight · " + code
-      : subtitle;
+  const caption = pinned
+    ? "Departures · " + code
+    : current.departedLine
+      ? current.departedLine + " pulled away · " + code
+      : feedback
+        ? notice === "At stop" && id
+          ? (mode === "tram" ? "To tram · " : "To bus · ") + code
+          : notice
+        : current.obscured
+          ? "Out of sight · " + code
+          : subtitle;
   write(detail, caption);
   const hint =
     "Look toward " +
@@ -495,6 +563,8 @@ export function update(
   if (now === undefined) {
     nextScan = 0;
     endTrail();
+    departure.clear();
+    hideTimes();
     sign.hidden = guide.hidden = true;
     target = current = null;
     showOptions([]);
@@ -510,18 +580,32 @@ export function update(
   if (now >= nextScan) {
     nextScan = now + 180;
     current = null;
-    showOptions(choices(scan), getOn, history, time);
+    const options = choices(scan);
+    if (!current && pinned) hideTimes();
+    if (options.length) {
+      if (history && time - options[0].v.time < 4)
+        departure.remember(options[0].v, options[0].pole);
+      else departure.clear();
+    }
+    showOptions(options, getOn, history, time);
     target = current;
     if (guide.hidden === !!target) sign.hidden = guide.hidden = !target;
 
     if (target) {
       const [a, b] = target.row;
-      const hidden = !trail && Math.hypot(a - x, b - z) < 10;
+      const hidden = !trail && !target.times && Math.hypot(a - x, b - z) < 10;
       if (pathButton.hidden !== hidden) pathButton.hidden = hidden;
-      write(pathButton, trail ? "×" : "Path");
-      const action = trail
-        ? "Cancel walking path"
-        : "Show estimated walking path to " + target.row[5];
+      write(
+        pathButton,
+        pinned || trail ? "×" : target.times ? "Times" : "Path",
+      );
+      const action = pinned
+        ? "Close departures"
+        : target.times
+          ? "Show departures at " + target.row[4]
+          : trail
+            ? "Cancel walking path"
+            : "Show estimated walking path to " + target.row[5];
       if (pathButton.title !== action) {
         pathButton.title = action;
         pathButton.setAttribute("aria-label", action);

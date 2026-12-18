@@ -24,7 +24,7 @@ function paint(key, code, lines, next) {
     setStopBoard(code, lines, next);
   }
 }
-export function watchBoard(stop, node, filter) {
+export function watchBoard(stop, node, filter, onDraw) {
   const key = {},
     controller = new AbortController();
   const id = stop.id;
@@ -104,6 +104,16 @@ export function watchBoard(stop, node, filter) {
               : hhmm(ms),
         });
       }
+    onDraw?.(
+      values,
+      current
+        ? "No upcoming departures"
+        : minimum
+          ? "Update app to see departures"
+          : pending
+            ? "Checking departures…"
+            : "Departures unavailable",
+    );
     if (node) {
       const title = document.createElement("small");
       title.textContent = current
@@ -274,8 +284,19 @@ export function watchBoard(stop, node, filter) {
   };
 }
 
-// Walkers only request one nearby electronic sign at a time, never in replay.
-let endWalk;
+// A manually selected pole and the automatic electronic sign share one
+// reader, including an in-flight request if the same sign is already nearby.
+let endWalk, checkWalk, walkPick, walkFrame;
+export function readWalkTimes(code, show) {
+  const pick = (walkPick = { code, show });
+  checkWalk?.();
+  if (walkFrame?.code === code) show(walkFrame.rows, walkFrame.message);
+  return () => {
+    if (walkPick !== pick) return;
+    walkPick = null;
+    checkWalk?.();
+  };
+}
 export function walkBoards(position) {
   endWalk?.();
   if (!endpoint || !position) return;
@@ -287,17 +308,20 @@ export function walkBoards(position) {
     let nearest,
       range = 32 * 32;
     if (here && !document.getElementById("stop-watch")) {
-      for (const row of nearbyStops) {
-        if (!(row[3] & 8)) continue;
-        const d = (row[0] - here.x) ** 2 + (row[1] - here.z) ** 2;
-        if (d < range) {
-          range = d;
-          nearest = row[4];
+      if (walkPick) nearest = walkPick.code;
+      else
+        for (const row of nearbyStops) {
+          if (!(row[3] & 8)) continue;
+          const d = (row[0] - here.x) ** 2 + (row[1] - here.z) ** 2;
+          if (d < range) {
+            range = d;
+            nearest = row[4];
+          }
         }
-      }
     }
     if (nearest === selected) return;
     selected = nearest;
+    walkFrame = null;
     close?.();
     close = null;
     const token = ++revision;
@@ -306,17 +330,38 @@ export function walkBoards(position) {
         .then((stops) => {
           if (revision !== token) return;
           const s = stops.find((s) => s.code === nearest);
-          if (s) close = watchBoard(s);
+          if (s?.id)
+            close = watchBoard(s, null, null, (rows, message) => {
+              if (revision !== token) return;
+              walkFrame = { code: nearest, rows, message };
+              if (walkPick?.code === nearest) walkPick.show(rows, message);
+            });
+          else {
+            walkFrame = {
+              code: nearest,
+              rows: [],
+              message: "No timetable for this pole",
+            };
+            if (walkPick?.code === nearest)
+              walkPick.show([], walkFrame.message);
+          }
         })
         .catch(() => {
-          if (revision === token) selected = null;
+          if (revision === token) {
+            selected = null;
+            if (walkPick?.code === nearest)
+              walkPick.show([], "Departures unavailable");
+          }
         });
   }
+  checkWalk = check;
   const timer = setInterval(check, 3000);
+  if (walkPick) check();
   endWalk = () => {
     clearInterval(timer);
     revision++;
     close?.();
+    checkWalk = walkFrame = null;
     endWalk = null;
   };
 }

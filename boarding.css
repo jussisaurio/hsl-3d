@@ -242,3 +242,50 @@
     font-size: 12px;
   }
 }
+#walk-times {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  inset-inline: 0;
+  background: #0b1c31f5;
+  box-shadow:
+    0 4px 14px #0005,
+    inset 0 0 0 1px #ffffff38;
+  border-radius: 14px;
+  padding: 8px 11px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#walk-times div {
+  display: grid;
+  grid-template-columns: minmax(30px, auto) minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 27px;
+}
+#walk-times span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#walk-times span:first-child {
+  color: #ffdc76;
+  font-weight: 800;
+}
+#walk-times [data-state="live"] span:last-child {
+  color: #91f5de;
+}
+#walk-times [data-state="cancelled"] span:last-child {
+  color: #ffab9d;
+}
+#walk-times small {
+  display: block;
+  color: #bdd7eb;
+  text-align: right;
+  margin-top: 3px;
+}
+@media (pointer: coarse) {
+  #walk-times {
+    top: calc(100% + 5px);
+    bottom: auto;
+  }
+}

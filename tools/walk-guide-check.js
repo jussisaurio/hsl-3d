@@ -75,6 +75,14 @@ try {
       await page.screenshot({
         path: "/tmp/lasipalatsi-walk-" + engine.name() + ".jpg",
       });
+      const times = page.locator("#walk-path");
+      await times.filter({ hasText: "Times" }).click();
+      const panel = page.locator("#walk-times");
+      await panel.filter({ hasText: "Cancelled" }).waitFor();
+      assert.match(
+        await panel.innerText(),
+        phone ? /Sched\. \d\d:\d\d/ : /Live 2 min/,
+      );
       assert.equal(requests, 1);
       await page.click("#mode-pan");
       await guide.waitFor({ state: "hidden" });

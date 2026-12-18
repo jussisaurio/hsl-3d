@@ -69,8 +69,8 @@ export function boardingOptions(
     const distance = Math.hypot(along, side);
     if (!(distance <= (v.mode === "ferry" ? 15 : v.mode === "metro" ? 12 : 6)))
       continue;
-    const stop = servedStop(v, stops, route)?.label;
-    if (stop) options.push({ v, stop, distance });
+    const stop = servedStop(v, stops, route);
+    if (stop) options.push({ v, stop: stop.label, pole: stop.row, distance });
   }
   return options.sort(
     (a, b) => a.distance - b.distance || a.v.id.localeCompare(b.v.id),
