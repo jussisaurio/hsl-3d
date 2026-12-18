@@ -1422,6 +1422,12 @@ export function roofAt(x, z, includeEntries = true) {
   );
 }
 export let signalPoles;
+// Do not cut into a blank street while its base sheet is already in
+// flight. A distant ride outside this queue still needs the cut to load.
+export function streetPending(x, z) {
+  const key = 9327 + Math.floor(x / size) + "-" + (4742 + Math.floor(z / size));
+  return wanted.has(key) && !active.has(key);
+}
 export function atCentralStation() {
   return active.has("9327-4742");
 }

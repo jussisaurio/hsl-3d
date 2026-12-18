@@ -1,3 +1,10 @@
+#excursion.reach {
+  left: clamp(8px, 2cqw, 26px);
+  bottom: 50%;
+  transform: translateY(50%);
+  width: min(474px, 100cqw - 16px);
+  max-height: calc(100cqh - 20px);
+}
 #excursion.reach .trip-body {
   padding: 12px;
 }
@@ -22,7 +29,9 @@
   background: #243c56;
   border-radius: 9px;
   font-size: 12px;
-  min-height: 36px;
+  min-height: 44px;
+  min-width: 0;
+  white-space: nowrap;
   padding: 5px;
   flex: 1;
   justify-content: center;
@@ -38,8 +47,11 @@
   border-radius: 50%;
 }
 .reach-chart {
-  position: relative;
-  width: min(100%, 46dvh);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
   margin: auto;
 }
 .reach-chart canvas {
@@ -54,19 +66,19 @@
   touch-action: none;
 }
 .reach-chart > div {
-  position: absolute;
-  top: 6px;
-  right: 6px;
   display: grid;
   gap: 3px;
 }
+#excursion.reach .trip-body button[data-go="reset"] {
+  flex: 1.4;
+}
 #excursion.reach .reach-chart button {
-  width: 34px;
+  width: 44px;
   font-size: 14px;
   background: #1a3047ed;
 }
 #excursion.reach .reach-picker button {
-  flex: 0 0 38px;
+  flex: 0 0 44px;
   font-size: 21px;
 }
 .reach-picker div {
@@ -83,7 +95,8 @@
 .reach-route div {
   padding: 3px 0;
 }
-.reach-route strong {
+#excursion.reach .reach-route strong {
+  font-size: 13px;
   display: inline-block;
   background: #97e6dc;
   color: #0a2e3a;
@@ -106,4 +119,43 @@
 #excursion.reach a {
   color: inherit;
   text-decoration: underline;
+}
+
+@container (max-width: 360px) {
+  #excursion.reach .trip-body {
+    padding: 8px;
+  }
+  .reach-status {
+    font-size: 12px;
+  }
+  #excursion.reach .trip-body button {
+    padding: 3px;
+  }
+}
+@container (min-width: 660px) and (max-height: 555px) {
+  #excursion.reach {
+    width: min(820px, 100cqw - 36px);
+  }
+  #excursion.reach .trip-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: 4px 12px;
+    align-items: start;
+  }
+  .reach-chart {
+    grid-column: 1;
+    grid-row: 1/8;
+    width: min(100%, 100cqh - 8px);
+  }
+  .reach-row,
+  .reach-status,
+  .reach-origin {
+    margin: 0;
+  }
+  #excursion.reach p {
+    grid-column: 1/-1;
+  }
+  #excursion.reach .trip-body button {
+    min-height: 40px;
+  }
 }

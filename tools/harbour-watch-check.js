@@ -145,6 +145,13 @@ try {
             document.querySelector("#excursion").clientWidth + 1,
         ),
       );
+      if (phone) {
+        assert(await page.isHidden(".port-board"));
+        assert(await page.isVisible("#excursion [data-go=back]"));
+        assert(await page.isVisible("#excursion [data-go=close]"));
+        await page.click(".trip-restore");
+        assert.equal(await page.innerText("#ais-name"), name);
+      }
       const portRequests = () =>
         requests.filter((url) => url.includes("/api/port-call/")).length;
       assert.equal(portRequests(), 0);
@@ -156,6 +163,7 @@ try {
         assert.match(await page.innerText(".port-list"), /Tallinn/);
         await page.locator(".port-list button:visible").first().click();
         await page.waitForSelector(".port-list li", { state: "hidden" });
+        if (phone) await page.click(".trip-restore");
         assert.equal(await page.innerText("#ais-name"), "TEST LAIVA");
       } else {
         console.log(

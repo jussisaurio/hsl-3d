@@ -310,7 +310,7 @@ export function reach(api, { page, button }) {
       t = Math.min(t, y[i]);
       b = Math.max(b, y[i]);
     }
-    scale = Math.min(100, 300 / (r - l), 246 / (b - t));
+    scale = Math.min(100, 300 / (r - l), 218 / (b - t));
     cx = (l + r) / 2;
     cy = (t + b) / 2;
     draw();
@@ -479,14 +479,13 @@ export function reach(api, { page, button }) {
     for (const i of landmarks) {
       const u = X(i),
         v = Y(i) + 19,
-        label = stops[i][2],
+        label = stops[i][2].split(",")[0],
         width = ctx.measureText(label).width + 8;
       if (
         u < width / 2 ||
         u > 360 - width / 2 ||
         v < 22 ||
         v > 276 ||
-        (v < 137 && u > 311 - width / 2) ||
         (v > 248 && u < delta + 20 + width / 2)
       )
         continue;

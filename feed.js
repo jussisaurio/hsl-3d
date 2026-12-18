@@ -1,9 +1,10 @@
+import { onSuspension } from "./suspension.js";
 import { warmRoutes } from "./route-data.js";
 import { seedHours } from "./helsinki-time.js";
 import { takeBoot } from "./boot-assets.js";
 import { primeHours } from "./prime-hours.js";
 import files from "./asset-index.js";
-import { extendReplay } from "./replay-stream.js";
+import { extendReplay, expandedOrigin } from "./replay-stream.js";
 import { openReplay } from "./replay-codec.js";
 import {idleFleet, outsideIdleView} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -123,7 +124,7 @@ export function hasReports() {
 }
 export async function connect(crossing = false, rideId = null) {
   // Do not race through a recorded departure while the tab is suspended.
-  let hiddenAt = document.hidden ? performance.now() : null;
+  let hiddenAt = null;
   function pauseReplay() {
     hiddenAt ??= performance.now();
   }
@@ -132,11 +133,7 @@ export async function connect(crossing = false, rideId = null) {
     if (origin != null) origin += performance.now() - Math.max(origin, hiddenAt);
     hiddenAt = null;
   }
-  document.addEventListener("visibilitychange", () =>
-    document.hidden ? pauseReplay() : resumeReplay());
-  // A lifecycle freeze can also arrive without a visibility transition.
-  document.addEventListener("freeze", pauseReplay);
-  document.addEventListener("resume", resumeReplay);
+  onSuspension(pauseReplay, resumeReplay);
   if (!crossing && !rideId) subscribe();
   const primeReplay = primeHours();
   if (!crossing && files?.["/replay-start.pack"]) {
@@ -168,7 +165,7 @@ export async function connect(crossing = false, rideId = null) {
     if (!rideId) {
       // Preserve the clock if a slow fetch already looped the short replay.
       const period = 1000*(end-start-5);
-      origin += Math.floor((performance.now()-origin)/period)*period;
+      origin = expandedOrigin(origin, period, hiddenAt ?? performance.now());
       end = first.end;
       return;
     }

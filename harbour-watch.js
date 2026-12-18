@@ -1,3 +1,4 @@
+import { revealSpot } from "./trip-reveal.js";
 import { portPanel } from "./port-panel.js";
 import { startAIS } from "./ais-feed.js";
 import { createShips } from "./ais-ships.js";
@@ -48,7 +49,12 @@ export function watch(api, { page, button, markers }) {
     {
       prev: () => step(-1),
       next: () => step(1),
-      centre: () => centre(visible.find((t) => t.fix.mmsi === id)),
+      centre(trigger) {
+        const track = visible.find((t) => t.fix.mmsi === id);
+        if (!track) return;
+        centre(track);
+        revealSpot("Show harbour", trigger);
+      },
       quay,
     },
     "harbour-watch",
@@ -103,6 +109,7 @@ export function watch(api, { page, button, markers }) {
     (track) => {
       id = track.fix.mmsi;
       centre(track);
+      revealSpot("Show harbour", controls[1]);
       next = 0;
     },
   );

@@ -4,17 +4,13 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
-- Pages 8680fd5 published main d0bfd47. Verified the public build, Harbour watch with KOKAR and VOIMA, and Weather room with Kaisaniemi at −0.3 °C. Both final trackpad checks had zero missed frames after an earlier 66.7 ms pinch stall.
-- Candidate street pass rebuilds 29 survey pages around Punavuori. Check both Viiskulma and Iso Roobertinkatu after turning the camera. Continue reviewing warped shop signs and blocked entrances. Revisit the remaining blurry blocks using matched physical surfaces.
-- Central departures use the on-demand Digitraffic station service. Check the cancellation, stale, formation and jump-to-track paths. Pasila now has 12 connected northern rail approaches. The southern crossing at Pasilansilta remains incomplete.
-- Passenger animation uses a nearby simulated walker and reported open doors. A 45-second live sample found 41 plausible curb pairs before walker and obstruction checks. Only the controlled H2139 fixture confirms a full transfer so far. Measure frequency during live rides before changing the safety filters.
-
-- Pages 66b75a9 published main 1cfae73 through the full checks. Verified matching public files, Chrome and mobile WebKit, plus a real tram 5 arrival at Päärautatieasema. The desktop street GPU p95 of 7.462 ms triggered a warning. Paired checks passed. No exceptions.
-- Harbour watch received KOKAR at 7.7 knots in a local Chrome test. The 192 m fixture exercised the large hull, label placement and teardown in Chrome and mobile WebKit. Weather room read Kaisaniemi −0.3 °C and 3.0 m/s at 10:50 Helsinki and retrieved a radar grid. Previews made zero FMI requests. Next weather work includes street wetness, softened shadows and spray.
-- Outer districts use different surface sources. Re-rendered the nine illustrated elevations at double linear resolution. A 1,184,414-byte sheet costs 48 MiB with mipmaps and is retired after 12 seconds away. Local Chrome saw one allocation and one mip build per Kumpula, Lauttasaari and Kalasatama visit. No HD request in mobile WebKit at Kumpula or desktop Chrome in Taivallahti. The first municipal sharpening experiment exaggerated stair steps, so the second filters along the local edge first. Investigate higher-resolution survey replacements for the remaining soft trim.
-- Field tests found overlap between bus controls and Side trips in phone landscape and the Walk speed readout and 2D switch in portrait. Check 667 × 375, 844 × 390 and 375 × 667. Follow up on blocked passages at Rantakasarmi and Pasila rail approaches.
-
-Start with real vehicle behaviour. Follow the same reported vehicle from the live feed through the street, passenger seat and trip recorder. Check the harbour data path in parallel. Keep the planner, Walk, Fly, Fleet radar and surprise rides usable throughout.
+- Pages 1ae3b8e published 9eb8b8e. The municipal imagery replacements cover selected pages around Punavuori, Kallio and Töölö. The near-wall ranking applies across districts. Pasila still needs the southern crossing at Pasilansilta.
+- The production Worker at 34958c3 serves localized HSL notices. Verified 12 notices and three journeys. Distinguish publication windows from disruption dates. Check future accessibility notices and shared stop codes with different platforms.
+- Release candidate for 18 December includes City pulse, Streets, Harbour watch port calls, Weather room wet roads and observations, scheduled reachability and 14 museum images. Verified 15 port movements against source reports. Check availability after the Portnet transition and refresh the reach timetable before 14 February 2027. Extend shoreline checks and test outlying transfers.
+- Tram 4 reported G619 acknowledgement 999 ms after the request. Acknowledgement cannot establish a green light. On tram 7, predicting a turn beside a district wall accessed a missing camera position. Read translation from the predicted world matrix. Mobile WebKit exercised this branch 40 times with no errors after the fix.
+- Added 85 street openings on ten elevations. All 14 wall camera checks passed. Continue selecting physically matched survey photos and inspecting shop entrances at walking height. Passenger movement remains simulated. Measure actual safe boarding opportunities before changing proximity filters.
+- Cold surprise rides now wait for the seat and nearby scene. Keep a last reported pose across gaps and renew the reconnect window after page restoration. Retest real iOS suspension and memory eviction separately.
+- Opening JavaScript measured 421,315 compressed bytes on the first candidate build, down from 428,951. Verify the final build and paired GPU results before publication. Keep the 17 new map, timetable and archive files out of startup.
 
 | Priority | What people should be able to see or do | Next evidence to collect |
 | --- | --- | --- |

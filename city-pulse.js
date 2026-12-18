@@ -1,3 +1,4 @@
+import { revealSpot } from "./trip-reveal.js";
 import { kaisaniemi } from "./station-cache.mjs";
 import { marineSnapshot } from "./ais-feed.js";
 import { fetchStation } from "./fmi-weather.mjs";
@@ -136,7 +137,11 @@ export function pulse(
     },
     earlier: () => notices?.step(-1),
     later: () => notices?.step(1),
-    visit: () => notices?.visit(),
+    visit(trigger) {
+      if (!notices) return;
+      notices.visit();
+      revealSpot("Show streets", trigger);
+    },
     air: weatherRoom,
     sea: harbourWatch,
     express: () => focusReport("express"),
@@ -467,6 +472,7 @@ export function pulse(
     if (
       disposed ||
       document.hidden ||
+      root.classList.contains("trip-reveal") ||
       (!force && now - last < (reduce ? 1000 : 160))
     )
       return;

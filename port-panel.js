@@ -108,7 +108,7 @@ export function portPanel(section, models, select) {
     }
     announce(
       (slots.length
-        ? slots.length + " movements"
+        ? slots.length + (slots.length === 1 ? " movement" : " movements")
         : "No movements in this window") +
         " · Checked " +
         local.format(board.checked) +

@@ -8,6 +8,7 @@ from pathlib import Path
 import cv2 as cv
 import numpy as np
 from bays import pages, proposals
+from frontages import DOOR, frontage
 
 from openings import pixels, project, root
 from window_infill import existing
@@ -74,7 +75,7 @@ def baseline(name):
     current = (root / "openings" / (name + ".bin")).read_bytes()
     assert len(current) == index[name] * 32
     assert ledger[name] == [reviewed["anchors"], digest(current)]
-    assert digest(current) in (reviewed["before"], reviewed["after"])
+    assert digest(current) in (reviewed["before"], reviewed["after"], reviewed["upper"])
     return reviewed, current[: reviewed["count"] * 32]
 
 
@@ -129,12 +130,52 @@ def run():
                 draw(rgb, prior, (255, 196, 10))
                 draw(rgb, accepted, (70, 255, 90))
                 cv.imwrite(str(target / (uid + ".png")), rgb)
+        upper = digest(source + np.asarray(extra, "<f4").tobytes())
+        upper_count = len(rows) + len(extra)
+        assert upper == reviewed["upper"] and upper_count == reviewed["upperCount"]
+        for i, frame in frames(name):
+            bays = sorted(frontage(name, i))
+            if not bays:
+                continue
+            rgb, mask, n, world = frame
+            prior = existing(rows, i, n, world, mask.shape[1])
+            draw(rgb, prior, (255, 196, 10))
+            for x, y, w, h, style in bays:
+                assert (
+                    x >= 0
+                    and y >= 0
+                    and x + w <= mask.shape[1]
+                    and y + h <= mask.shape[0]
+                )
+                assert mask[y : y + h, x : x + w].all(), (name, i, x, y)
+                assert 9 <= w <= 76 and 16 <= h <= 68
+                tag = i if style is None else ~(4 * i + style)
+                p = np.array(
+                    [tag, *world(x + w / 2, y + h / 2), *n, w / pixels, h / pixels],
+                    "<f4",
+                )
+                assert not conflicts(p, rows) and not conflicts(p, np.asarray(extra)), (
+                    name,
+                    i,
+                    x,
+                    y,
+                )
+                draw(
+                    rgb,
+                    [(x, y, w, h)],
+                    (50, 180, 255) if style == DOOR else (70, 255, 90),
+                )
+                extra.append(p)
+                included[str(i)] = included.get(str(i), 0) + 1
+            cv.imwrite(str(target / (name + "-" + str(i) + "-street.png")), rgb[-148:])
         if extra:
             new = source + np.asarray(extra, "<f4").tobytes()
 
             plan[name] = {
                 "before": before,
                 "after": digest(new),
+                "upper": upper,
+                "upperCount": upper_count,
                 "count": len(rows),
                 "anchors": anchors,
                 "groups": included,

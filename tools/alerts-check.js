@@ -134,6 +134,11 @@ try {
           .locator("#hsl-notices")
           .evaluate((el) => el.scrollWidth <= el.clientWidth),
       );
+      assert.match(
+        await p.innerText("#hsl-notices"),
+        /Current notice.*Accessibility issue/,
+      );
+      assert.match(await p.innerText("#hsl-notices"), /Notice window/);
       await p.check("#hsl-notices input");
       assert.equal(await p.locator("#hsl-notices article").count(), 1);
       assert.match(
@@ -158,8 +163,20 @@ try {
       );
       await p.click("#stop-watch .plan-journey");
       await p.fill("#journey label:nth-of-type(2) input", "H0072");
-      await p.click("#journey .matches button");
+      await p
+        .locator("#journey")
+        .getByRole("button", { name: /Käpylä.*H0072.*track 4/ })
+        .click();
+      assert.match(
+        await p.locator("#journey input").last().inputValue(),
+        /H0072 · track 4/,
+      );
       await p.click("#journey [type=submit]");
+      await p.waitForSelector("#journey .journey-stops button");
+      assert.match(
+        await p.innerText("#journey .journey-stops"),
+        /Exit · H0072 · track 3/,
+      );
       await p.click("#journey .service-notices summary");
       assert.equal(await p.innerText("#journey article h4"), "Platform closed");
       assert.equal(await p.evaluate(() => window.alertRequests), 1);
@@ -169,7 +186,7 @@ try {
       assert.deepEqual(errors, []);
       console.log(
         engine.name(),
-        "Active and upcoming notices, affected stop navigation, leg scope, cache and expiry passed",
+        "Current and upcoming notices, affected stop navigation, leg scope, cache and expiry passed",
       );
     } finally {
       await browser.close();

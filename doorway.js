@@ -19,7 +19,7 @@ const stone = [0.78, 0.738, 0.646],
 export function doorwayDetails(name, data, grain) {
   const parts = [];
   function wall(x, z, nx, nz) {
-    return (u, y, out, w, h, d, color, finish = 0) => {
+    return (u, y, out, w, h, d, color, finish = 0, pitch = 0) => {
       parts.push([
         x + nz * u + nx * out,
         y,
@@ -31,9 +31,48 @@ export function doorwayDetails(name, data, grain) {
         d,
         color,
         finish,
+        pitch,
       ]);
     };
   }
+  // Retractable shades on the reviewed survey bays only. Keep the cloth,
+  // support arms and valance in the same instanced batch as door fittings.
+  function shade(box, top, width, canvas) {
+    const reach = 1.16,
+      drop = 0.43,
+      lip = top - drop;
+    const pitch = Math.atan2(drop, reach);
+    box(0, top, 0.09, width, 0.134, 0.18, steel, 2);
+    box(
+      0,
+      top - drop / 2,
+      0.055 + reach / 2,
+      width,
+      0.036,
+      Math.hypot(reach, drop),
+      canvas,
+      0,
+      pitch,
+    );
+    box(0, lip - 0.067, 0.055 + reach, width, 0.151, 0.034, canvas);
+    box(0, lip - 0.132, 0.055 + reach, width, 0.022, 0.042, stone);
+    for (const side of [-1, 1]) {
+      const u = side * (width / 2 - 0.078);
+      box(u, top - 0.24, 0.087, 0.055, 0.34, 0.11, steel, 2);
+      box(
+        u,
+        top - drop / 2 - 0.049,
+        0.055 + reach / 2,
+        0.037,
+        0.044,
+        Math.hypot(reach, drop),
+        steel,
+        2,
+        pitch,
+      );
+    }
+  }
+
   function pull(box, x, y, depth, metal) {
     for (const dy of [-0.26, 0.26]) {
       box(x, y + dy, depth, 0.065, 0.09, 0.024, gasket);
@@ -157,8 +196,29 @@ export function doorwayDetails(name, data, grain) {
     // Sliding supermarket doors get a rail and guides. Fit pulls only
     // to the hinged street doors, with a matching kick plate on each leaf.
     for (let i = 0; i < data.length; i += 8) {
+      if (data[i] >= 0) continue;
       const [tag, x, y, z, nx, nz, w, h] = data.subarray(i, i + 8);
-      if (tag >= 0 || (~tag & 3) !== 2) continue;
+      const style = ~tag & 3,
+        patch = ~tag >> 2;
+      if (style === 0) {
+        // Image extents exclude uncovered displays on the same elevation.
+        const hanken =
+          name === "9326-4742-15-18652-9484" && patch === 1246 && x < -722;
+        const toolo =
+          name === "9326-4741-15-18652-9482" && patch === 646 && z < -658;
+        const south =
+          name === "9326-4741-15-18652-9483" && patch === 597 && z > -597;
+        if (hanken || toolo || south) {
+          const top = Math.max(y + h / 2 + 0.19, heightAt(x, z) + 3.02);
+          const canvas = hanken
+            ? [0.68, 0.22, 0.17]
+            : toolo
+              ? [0.74, 0.35, 0.23]
+              : [0.25, 0.285, 0.28];
+          shade(wall(x, z, nx, nz), top, w + 0.055, canvas);
+        }
+      }
+      if (style !== 2) continue;
       const box = wall(x, z, nx, nz);
       const foot = Math.max(y - h / 2, heightAt(x, z) + 0.015),
         slide = name === "17-74619-37942";
@@ -240,21 +300,23 @@ export function doorwayDetails(name, data, grain) {
   const mesh = new T.InstancedMesh(geo, mat, parts.length);
   const matrix = new T.Matrix4(),
     tint = new T.Color();
-  parts.forEach(([x, y, z, nx, nz, w, h, d, c], i) => {
+  parts.forEach(([x, y, z, nx, nz, w, h, d, c, , pitch], i) => {
+    const co = Math.cos(pitch),
+      si = Math.sin(pitch);
     mesh.setMatrixAt(
       i,
       matrix.set(
         nz * w,
-        0,
-        nx * d,
+        nx * h * si,
+        nx * d * co,
         x,
         0,
-        h,
-        0,
+        h * co,
+        -d * si,
         y,
         -nx * w,
-        0,
-        nz * d,
+        nz * h * si,
+        nz * d * co,
         z,
         0,
         0,

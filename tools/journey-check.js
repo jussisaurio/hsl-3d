@@ -58,9 +58,11 @@ try {
           .evaluate((el) => el === document.activeElement),
       );
       await p.keyboard.press("ArrowUp");
-      const choice = await p.evaluate(() =>
-        document.activeElement.innerText.split(" · ").slice(0, 2).join(" · "),
-      );
+      const choice = await p.evaluate(() => {
+        const [name, code, , track] =
+          document.activeElement.innerText.split(" · ");
+        return [name, code, track].filter(Boolean).join(" · ");
+      });
       await p.keyboard.press("Enter");
       assert.equal(await destination.inputValue(), choice);
       await destination.fill("H0072");

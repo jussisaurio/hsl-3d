@@ -50,6 +50,10 @@ assert.equal(pages - Object.keys(districts).length, 9);
 assert.deepEqual(districts, {
   "9327-4743-17-74616-37944.bin": 3,
   "9327-4743-17-74617-37945.bin": 6,
+  "9326-4741-15-18652-9482.bin": 7,
+  "9326-4741-15-18652-9483.bin": 4,
+  "9326-4742-15-18652-9484.bin": 2,
+  "9327-4741-15-18655-9482.bin": 7,
 });
 assert(prints - Object.values(districts).reduce((a, b) => a + b, 0) >= 30);
 console.log({ lightboxes, prints, pages, bytes: bytes.length });

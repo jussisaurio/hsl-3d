@@ -4,8 +4,13 @@ import { chromium, webkit } from "playwright";
 import { readFileSync as read } from "node:fs";
 import assert from "node:assert/strict";
 const records = JSON.parse(read(new URL("photos.json", import.meta.url)));
-const server = await preview({ preview: { host: "127.0.0.1", port: 4293 } });
-const url = server.resolvedUrls.local[0];
+const live = process.argv.includes("--live");
+const packed = process.argv.includes("--pages");
+const server = live ? null : await preview({
+  ...(packed && {configFile: false, base: "/hsl-3d/", build: {outDir: "dist-pages"}}),
+  preview: { host: "127.0.0.1", port: 4293 },
+});
+const url = server?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit,
@@ -91,5 +96,5 @@ try {
     }
   }
 } finally {
-  await server.close();
+  await server?.close();
 }

@@ -3,10 +3,8 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
-// Municipal front and rear walls share a local axis. The first 6.8 m of
-// the gate are already recessed into the survey, but both ends are sealed.
-export const gateOrigin = [2558.06, 2825.84],
-  gateAngle = Math.atan2(0.0609, 0.99814);
+import { gateOrigin, gateAngle } from "./passage.js";
+export { gateOrigin, gateAngle };
 export const jettyGLSL = `
 #ifdef SUOMENLINNA
 vec3 jettyWall(vec3 base,vec3 p,vec3 n,vec3 view,float sun){

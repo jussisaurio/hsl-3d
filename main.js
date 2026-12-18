@@ -1,3 +1,5 @@
+import { onSuspension } from "./suspension.js";
+import { passageCeiling } from "./passage.js";
 import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
@@ -83,6 +85,7 @@ import {
   build,
   bindTile,
   atCentralStation,
+  streetPending,
   signalPoles,
   project,
   limits,
@@ -251,6 +254,7 @@ let w,
   online = false,
   stamp = 0,
   vehicleTick = -1;
+let pendingBoard;
 const regionalStart = 3900;
 let regional = false,
   overview, mountOverview,
@@ -449,6 +453,7 @@ for (const event of [
           ].includes(e.key))
       )
         return;
+      cancelBoard();
       interruptTour();
     },
     { capture: true, passive: true },
@@ -493,9 +498,6 @@ for (const name of ["resize", "pageshow", "focus"])
   window.addEventListener(name, syncViewport);
 for (const name of ["resize", "scroll"])
   window.visualViewport?.addEventListener(name, syncViewport);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) syncViewport();
-});
 const ferryOffset = () => (innerWidth < 600 ? 0.225 : 0.41);
 let chasing = false,
   alongside = false;
@@ -523,7 +525,10 @@ function updateExit(inside) {
         return {v, vehicles, time:feedTime, rows:nearbyStops, online, history, board, frame:renderer.info.render.frame};
       },
       dimensions, route,
-      (a,b) => roofFloor(a,b,walkRoof) <= freeCameraGround(a,b) + 1.7,
+      (a,b) => {
+        const y = freeCameraGround(a,b) + 1.7;
+        return roofFloor(a,b,walkRoof,y) <= y;
+      },
       stopLift,
       point => {
         steer(true,true);
@@ -672,18 +677,15 @@ function trackCamera(side, cab = false, seated = false, operator = false) {
 const routeMarks=[];
 let routeCount=0, routeIntent=0;
 let finder, pendingFinder, rideStream, waitingSince, heldPose;
-document.addEventListener("visibilitychange", () => {
-  // Give the worker a full reconnect window after each suspension.
-  if (!document.hidden && waitingSince != null) waitingSince = performance.now();
-});
 function choose(id) {
+  cancelBoard();
   routeCount=0;
   routeIntent++;
   finder?.clear();
   if (id) subject = null;
   if (heldPose) stamp = 0;
   selected = id;
-  rideStream = id && online ? history(id, true) : null;
+  rideStream = id ? history(id, online) : null;
   waitingSince = heldPose = null;
   setChase(false);
   follow = false;
@@ -929,7 +931,11 @@ function positionFly() {
   const safe = eye.y < 150 && slideEye(camera.position, eye.x, eye.z, roofAt, entranceFloor);
   if (safe) { eye.x = safe.x; eye.z = safe.z; }
   const ground = freeCameraGround(eye.x,eye.z);
-  eye.y = clamp(eye.y, Math.max(ground + 1.4, roofFloor(eye.x, eye.z, roofAt)), 32000);
+  // Keep the eye on its original side of a covered passage's ceiling.
+  const ceiling = passageCeiling(eye.x, eye.z);
+  eye.y = camera.position.y <= ceiling
+    ? clamp(eye.y, ground + 1.4, Math.min(32000, ceiling))
+    : clamp(eye.y, Math.max(ground + 1.4, roofFloor(eye.x, eye.z, roofAt)), 32000);
   dist = targetDist = clamp((eye.y - ground) / altitudeScale, 5.5, 32000);
   if (dist >= regionalStart) el = 1.5707;
   const reach = dist * Math.cos(el);
@@ -950,7 +956,7 @@ function moveGround(dx, dy) {
     foot.z = z;
   }
   const safe = walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkHud?.walkObstacles(foot, destination, vehicles, filter, dimensions));
+    walkHud?.walkObstacles(foot, destination, vehicles, filter, dimensions), freeCameraGround);
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
@@ -1000,7 +1006,7 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
 const magnify = trackpadZoom(pinch);
 for (const name of ["pointerdown","wheel","keydown","gesturestart"])
   window.addEventListener(name,()=>routeIntent++,{capture:true,passive:true});
-for (const name of ["pointerdown", "keydown", "blur", "gesturestart"])
+for (const name of ["pointerdown", "keydown", "gesturestart"])
   window.addEventListener(name, magnify.flush, true);
 let gesture = null;
 canvas.addEventListener(
@@ -1071,13 +1077,25 @@ window.addEventListener(
   captureGesture,
 );
 window.addEventListener("gestureend", () => (gesture = null), true);
-window.addEventListener("blur", () => {
-  gesture = null;
-  pointers.clear();
-});
 canvas.oncontextmenu = (e) => e.preventDefault();
 let pointers = new Map(),
   moved = 0;
+function resetCameraInput() {
+  // A suspended WebKit pinch may never send gestureend, blocking all wheels.
+  gesture = null;
+  for (const id of pointers.keys())
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  pointers.clear();
+  travel.clear();
+  magnify.flush();
+  classify = wheelInput(mac);
+}
+window.addEventListener("blur", resetCameraInput);
+onSuspension(resetCameraInput, () => {
+  syncViewport();
+  // Give the worker a full reconnect window after each suspension.
+  if (waitingSince != null) waitingSince = performance.now();
+});
 // The map already opts out of browser panning via touch-action. A
 // cancelable touch listener makes Chromium wait for a main-thread reply
 // on every move. Keep explicit cancellation for WebKit gesture handling
@@ -1312,7 +1330,16 @@ $(".speed-history").onclick = async () => {
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
+function cancelBoard() {
+  if (!pendingBoard) return;
+  if ($("#source").textContent === pendingBoard.message) $("#source").hidden = true;
+  pendingBoard = null;
+}
+function readyToBoard(v) {
+  return v.mode === "ferry" || (models.ready(v.mode) && !streetPending(v.x, v.z));
+}
 function board(service) {
+  cancelBoard();
   trips?.close();
   const v = service ?? pickRide(vehicles, feedSecond, vehicles.find(a => a.id === selected));
   if (!v) {
@@ -1321,6 +1348,20 @@ function board(service) {
     return;
   }
   interruptTour();
+  // Keep the current view rendering while the cabin links. Cutting to the
+  // closed shell first exposes a second camera cut and lens change.
+  if (!readyToBoard(v)) {
+    models.warmCabins();
+    const message = "Boarding " + names[v.mode] + " " + v.line + "…";
+    pendingBoard = { id: v.id, online, message, until: performance.now() + 2000 };
+    $("#finder").hidden = true;
+    $("#source").textContent = message;
+    $("#source").hidden = false;
+    return;
+  }
+  enterRide(v);
+}
+function enterRide(v) {
   freeEye = false;
   setFilter("");
   choose(v.id);
@@ -1411,8 +1452,7 @@ document.addEventListener("click", e => {
     trips.close();
 }, true);
 window.addEventListener("keyup", travel.release);
-for (const event of ["blur", "focusin", "visibilitychange"])
-  window.addEventListener(event, travel.clear, true);
+window.addEventListener("focusin", travel.clear, true);
 window.onkeydown = (e) => {
   if (e.defaultPrevented || e.isComposing || e.target.isContentEditable ||
       e.target.matches?.("textarea,select")) return;
@@ -1682,6 +1722,12 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
+  if (pendingBoard) {
+    const next = vehicles.find(a => a.id === pendingBoard.id);
+    // A report can disappear or the source can change during preparation.
+    if (!next || online !== pendingBoard.online) cancelBoard();
+    else if (readyToBoard(next) || now >= pendingBoard.until) enterRide(next);
+  }
   budget.tick(now, false);
   monitor?.begin(now, targetRate, rideFrame);
   // One animation instant for the ferry camera, vehicle poses,
@@ -1717,7 +1763,7 @@ function frame(now) {
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
   const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
-    follow && selected ? online : undefined);
+    pendingBoard?.online ?? (follow && selected ? online : undefined));
   const inRange=feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
@@ -1738,13 +1784,15 @@ function frame(now) {
   }
   let v = vehicles.find((a) => a.id === selected);
   const wasWaiting = !!heldPose;
-  if (follow && selected && online && rideStream &&
-      (!feed.connected || !v || feedTime - v.time > 12)) {
+  if (follow && selected && rideStream &&
+      (!v || (online && (!feed.connected || feedTime - v.time > 12)))) {
     // The background worker sleeps after 20 seconds. Reports arrive in
     // arbitrary order when it reconnects, and pruning can remove the old
     // stream. Hold just this vehicle at its last sampled location.
     waitingSince ??= now;
-    if (now - waitingSince < 60000) {
+    // The short recording loops. Some services arrive after its first
+    // sample or leave before its last. Keep the same seat through the gap.
+    if (!online || now - waitingSince < 60000) {
       heldPose ??= { ...rideStream.pose, speed: null, delay: null, doors: null, acceleration: null };
       if (v) vehicles[vehicles.indexOf(v)] = heldPose;
       else vehicles.push(heldPose);
@@ -1770,7 +1818,7 @@ function frame(now) {
     if (feed.time) {
       const clockText = timeText(feed.time * 1000);
       if ($("time").textContent !== clockText) $("time").textContent = clockText;
-      const status = heldPose ? "Reconnecting" : online ? "Live" : "Replay";
+      const status = online ? (heldPose ? "Reconnecting" : "Live") : "Replay";
       if ($("#status").textContent !== status) $("#status").textContent = status;
       $("#status").classList.toggle("live", online && !heldPose);
       for (const mode of modes) modeCounts[mode] = 0;
@@ -1831,7 +1879,9 @@ function frame(now) {
       $("#line").dataset.id !== v.id
     ) {
       vehicleTick = tick;
-      if (driverRide) rideExit?.refresh(tick);
+      // Do not carry a previous Get off offer across a report gap,
+      // even if both poses fall within the same 250 ms update.
+      if (driverRide) rideExit?.refresh(wasWaiting !== !!heldPose ? undefined : tick);
       const line = $("#line"), name = names[v.mode] + "  " + v.line;
       if (line.dataset.id !== v.id) line.dataset.id = v.id;
       if (line.textContent !== name) {
@@ -1858,7 +1908,7 @@ function frame(now) {
       $(".speed-history").disabled = true;
       $("#speed-path").setAttribute("d", "");
       $(".timing strong").textContent = "Last known position";
-      $(".timing small").textContent = "Waiting for a report";
+      $(".timing small").textContent = online ? "Waiting for a report" : "Between recorded reports";
     }
     if (!heldPose && (lastReport !== feedSecond || reportId !== v.id || reportOnline !== online)) {
       lastReport = feedSecond;

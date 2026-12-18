@@ -125,6 +125,13 @@ try {
       assert(await p.isHidden(".pulse-pick"));
       await go("core");
       await go("visit");
+      if (phone) {
+        assert(await p.isHidden(".notice-body"));
+        assert(await p.isVisible("#excursion [data-go=back]"));
+        assert(await p.isVisible("#excursion [data-go=close]"));
+        await p.click(".trip-restore");
+        assert.equal(await p.innerText(".notice-name"), "Testitunneli");
+      }
       assert(
         await p
           .locator("#excursion")

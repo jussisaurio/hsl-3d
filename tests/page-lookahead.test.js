@@ -151,6 +151,29 @@ globalThis.createImageBitmap = async () => {
   return { close() {} };
 };
 Object.defineProperty(navigator, "onLine", { value: true });
+// A buffered quarter-turn near a district wall ranks the same resident
+// page twice. The predicted camera only carries a world matrix.
+{
+  const camera = new T.PerspectiveCamera(60, 1, 0.1, 500);
+  camera.position.set(-100, 2, 33);
+  camera.updateMatrixWorld();
+  const frustum = new T.Frustum().setFromProjectionMatrix(
+    new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  let scans = 0;
+  const page = { get bounds() { scans++; return [-130, 10, -50, 50]; } };
+  const entry = {
+    key: "9326-4742", x: -1, y: 0, compact: true, city: [{}],
+    detailPhotos: {
+      pages: [page], active: new Map([[page, { name: "test" }]]), failed: new Set(),
+    },
+  };
+  beginPrediction(6000, -100, 33, 5, ride);
+  beginPrediction(6180, -100, 33, 5, ride, null, null, recorded, 0);
+  updateCityDetail(entry, -100, 33, 5, camera, frustum);
+  assert.equal(scans, 2);
+  finishPrediction(6180);
+}
 globalThis.fetch = async (path, options) => {
   if (path === "/city/walls/index.json") return Response.json({});
   if (!path.startsWith("/city/detail/")) return new Response(read(path));

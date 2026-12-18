@@ -52,13 +52,15 @@ Images and derivatives use the [City of Helsinki 3D Urban model](https://www.hel
 
 ## Registered window rows
 
-After installing the photographs, use the same environment to rectify the images and reproduce the reviewed 404 additional panes on 20 walls.
+After installing the photographs, use the same environment to rectify the images and reproduce the reviewed 404 additional panes on 20 walls plus 85 street openings on ten elevations.
 
 ```sh
 "$PY" -B "$D/panes.py"
 node "$D/install-panes.mjs" --check
 node "$D/install-panes.mjs" --install
-node --test tests/district-openings.test.js tests/window-records.test.js
+node --test tests/district-openings.test.js tests/window-records.test.js tests/corridor-fronts.test.js
 ```
 
 The installer checks the geometry hash, the old records, the infill ledger and the new records. Repeated installation is a no-op. Use `--undo` on this same plan to reverse only the registered additions. Inspect a fresh projection if a survey update changes a hash. The measured windows inform simulated glass and trim.
+
+Use `--undo-street` to return to the 404-pane batch. The street pass appends 32 display panes, 14 doors, 33 lobby panes and six conventional windows. Orange outlines mark doors in the street review crops. Green marks other additions and blue marks existing openings. Compare the lower edges with the terrain before changing the measurements, since paving often projects onto the wall in the survey. Arched portals, dense vegetation, continuous bands and uncertain shop bays were left out. Awnings and hardware use the existing door batch. Their depth, cloth colours and interior fittings are estimates. No new sign panels or business names are encoded.

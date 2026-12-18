@@ -1,3 +1,5 @@
+import { passageCeiling } from "./passage.js";
+
 // Intersect the pointer ray with the ground for a unit camera distance.
 // Near the horizon fall back to a bounded offset to avoid large camera jumps.
 export function groundOffset(px, py, w, h, yaw, el, fov) {
@@ -62,7 +64,14 @@ export function twoFingerMotion(a, b, c, d) {
 // Use the same footprint for sweeping and final roof clearance. The map
 // stores roof heights in 2 m cells, so a fast drag must test intermediate
 // points as well as the destination.
-export function roofFloor(x, z, roof) {
+export function roofFloor(x, z, roof, eyeY, walkGround) {
+  if (eyeY !== undefined) {
+    const cap = passageCeiling(x, z);
+    // A long downhill sweep must use local terrain at the arch, not
+    // the walker's eye height at the top of the hill. Fly keeps its Y.
+    if (cap > -Infinity && (walkGround ? walkGround(x, z) + 1.7 : eyeY) <= cap)
+      return -Infinity;
+  }
   let floor = -Infinity;
   for (let a = -2; a <= 2; a += 2)
     for (let b = -2; b <= 2; b += 2) {
@@ -72,7 +81,7 @@ export function roofFloor(x, z, roof) {
   return floor;
 }
 
-export function slideEye(eye, endX, endZ, roof, entrance, occupied) {
+export function slideEye(eye, endX, endZ, roof, entrance, occupied, walkGround) {
   let x = eye.x,
     z = eye.z;
   const dx = endX - x,
@@ -82,7 +91,7 @@ export function slideEye(eye, endX, endZ, roof, entrance, occupied) {
   if (!steps || steps > 256) return null;
   const ceiling = eye.y + 0.001;
   const clear = (a, b) =>
-    roofFloor(a, b, roof) <= ceiling &&
+    roofFloor(a, b, roof, eye.y, walkGround) <= ceiling &&
     (!entrance || entrance(a, b) <= ceiling) &&
     (!occupied || !occupied(a,b));
   if (!clear(x, z)) return null;
@@ -365,7 +374,8 @@ export function translateGround(point, yaw, right, back) {
 // pointer. A newly streamed building can also cover a previous landing.
 export function walkLanding(x, z, roof, ground) {
   function clear(a, b) {
-    return roofFloor(a, b, roof) <= ground(a,b) + 1.7;
+    const y = ground(a,b) + 1.7;
+    return roofFloor(a, b, roof, y) <= y;
   }
   if (clear(x, z)) return null;
   for (let r = 2; r <= 96; r += 2) {

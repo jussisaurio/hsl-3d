@@ -630,3 +630,24 @@ body.on-trip #info {
 }
 #excursion #pin-zoom button:nth-of-type(2) {width:52px;font-size:13px}
 #pin-zoom button:disabled {opacity:.55}
+
+#excursion.glass.trip-reveal {
+  left: 12px;
+  bottom: min(108px, 20cqh);
+  width: min(310px, 100cqw - 24px);
+  transform: none;
+}
+#excursion.trip-reveal .trip-top > b,
+#excursion.trip-reveal .trip-body {
+  display: none;
+}
+#excursion .trip-restore {
+  min-width: 0;
+  flex: 1;
+  background: #193852;
+  color: #a4f6e5;
+  font-size: 14px;
+  justify-content: center;
+  text-align: center;
+  border-radius: 12px;
+}

@@ -6,6 +6,14 @@ Explore Helsinki by following live buses, trams, trains and ferries through a 3D
 
 [Living city roadmap](LIVING-CITY.md) tracks ongoing work and measurements.
 
+## Follow Helsinki throughout the day
+
+- Open **Side trips → City pulse** to track movement and delays. Choose **Streets** to inspect road closures and temporary permits. A permit alone does not confirm work is underway.
+- **How far can I get?** uses the map position and scheduled departures to show reachable stops in 10, 20, 30 or 60 minutes. Walking connections are estimates. Check the journey planner for live changes and the [timetable notes](reach/README.md) for coverage.
+- **Harbour watch** pairs published port calls with ship positions when available. **Weather room** shows local readings. Wet streets are simulated.
+- Open **Time machine** to guess the decade of a Helsinki City Museum photograph and visit the site today.
+- Look for **HSL service notices** in Search and on affected journeys. In the driver seat, a signal acknowledgement confirms receipt of a priority request. It cannot tell you the colour of the light.
+
 ## Explore the city
 
 Open **Side trips** with G or the yellow ticket. [Harbour watch](https://jussisaurio.github.io/hsl-3d/?ships=1) listens for vessels around Helsinki. Use the arrows and **Find ship** to visit one. [Fintraffic / Digitraffic](https://www.digitraffic.fi/en/marine-traffic/) provides the AIS positions, even during transit replay. The app smooths motion between reports and simulates hulls and wakes. Reports may be delayed or incomplete. Close the activity to disconnect.

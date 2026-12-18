@@ -306,7 +306,10 @@ export function streets({ el, control, api, signal, refresh }) {
       for (let i = 0; i < 3; i++)
         text(
           ".notice-counts b:nth-child(" + (i + 1) + ")",
-          counts[i] + [" alerts", " works", " permits"][i],
+          counts[i] +
+            (counts[i] === 1
+              ? [" alert", " work site", " permit"][i]
+              : [" alerts", " work sites", " permits"][i]),
         );
       text(
         ".notice-name",

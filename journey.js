@@ -15,6 +15,11 @@ const time = (t) =>
   clock
     .format(new Date(t.estimated?.time || t.scheduledTime))
     .replace(".", ":");
+// Some platform pairs share a code. Keep their track numbers visible
+// after selection and when a walk links two platforms at the same station.
+function track(s) {
+  return s.platform ? " · track " + s.platform : "";
+}
 function coords({ x, z }) {
   return [
     (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
@@ -110,7 +115,9 @@ export function journey({
   }
   function choose(i, s) {
     points[i] = s;
-    fields[i].value = s ? s.name + (s.code ? " · " + s.code : "") : "";
+    fields[i].value = s
+      ? s.name + (s.code ? " · " + s.code : "") + track(s)
+      : "";
     reset();
   }
   choose(0, start);
@@ -242,7 +249,9 @@ export function journey({
         (l.start.estimated?.time ? " · estimated" : "");
       sub.textContent =
         (walk ? "" : l.from.name + " → ") +
-        (l.to.name === "Destination" ? points[1].name : l.to.name) +
+        (l.to.name === "Destination"
+          ? points[1].name + track(points[1])
+          : l.to.name) +
         " · " +
         time(l.end) +
         (l.end.estimated?.time ? " estimated" : "");
@@ -257,7 +266,7 @@ export function journey({
           const id = place.stop?.gtfsId?.match(/^HSL:(\d+)$/)?.[1];
           const stop = id && stops.find((s) => s.id === Number(id));
           if (!stop) continue;
-          const link = button(role + " · " + stop.code, () => {
+          const link = button(role + " · " + stop.code + track(stop), () => {
             const scroll = panel.scrollTop;
             panel.close();
             inspectStop(stop, {
@@ -281,7 +290,13 @@ export function journey({
           });
           link.setAttribute(
             "aria-label",
-            "View " + place.name + " " + stop.code + " in 3D · " + role,
+            "View " +
+              place.name +
+              " " +
+              stop.code +
+              track(stop) +
+              " in 3D · " +
+              role,
           );
           links.append(link);
         }

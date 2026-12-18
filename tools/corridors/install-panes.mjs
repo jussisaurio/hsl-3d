@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url)),
   stage = join(process.env.WALL_WORK || here, "panes"),
   root = resolve(process.env.PANE_TARGET || ".");
 const mode = process.argv[2] || "--check";
-assert(["--install", "--undo", "--check"].includes(mode));
+assert(["--install", "--undo", "--undo-street", "--check"].includes(mode));
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const bytes = (path) => read(join(root, path));
 const pretty = (obj) => Buffer.from(JSON.stringify(obj, null, 2) + "\n");
@@ -43,6 +43,8 @@ function size(raw) {
   return Math.min(gz(raw), gz(encoded));
 }
 let total = 0,
+  street = 0,
+  streetDelta = 0,
   delta = 0;
 for (const [page, p] of Object.entries(plan)) {
   const { photos, ...expected } = review[page];
@@ -60,11 +62,16 @@ for (const [page, p] of Object.entries(plan)) {
   const path = "public/city/openings/" + page + ".bin",
     prev = bytes(path),
     current = sha(prev);
-  assert(current === p.before || current === p.after, "unknown source " + page);
+  assert(
+    [p.before, p.upper, p.after].includes(current),
+    "unknown source " + page,
+  );
   assert.deepEqual(ledger[page], [p.anchors, current], page);
   assert.equal(index[page] * 32, prev.length, page);
   const next = read(join(stage, page + ".bin")),
     base = next.subarray(0, p.count * 32);
+  const upper = next.subarray(0, p.upperCount * 32);
+  assert.equal(sha(upper), p.upper, page);
   assert.equal(sha(next), p.after, page);
   assert.equal(sha(base), p.before, page);
   assert.deepEqual(next.subarray(0, prev.length), prev, page);
@@ -74,17 +81,25 @@ for (const [page, p] of Object.entries(plan)) {
   const rows = readWindows(Uint8Array.from(next).buffer),
     groups = {};
   for (let i = p.count * 8; i < rows.length; i += 8) {
-    const [tri, x, y, z, nx, nz, w, h] = rows.subarray(i, i + 8);
+    const [tag, x, y, z, nx, nz, w, h] = rows.subarray(i, i + 8);
     assert(
-      Number.isInteger(tri) &&
+      Number.isInteger(tag) &&
         Number.isFinite(y) &&
         Math.abs(Math.hypot(nx, nz) - 1) < 1e-5,
     );
+    const tri = tag < 0 ? ~tag >> 2 : tag;
+    if (tag < 0)
+      assert(i >= p.upperCount * 8 && (~tag & 3) !== 1, "unexpected sign");
     assert(
       Math.abs((x - mesh[tri * 15]) * nx + (z - mesh[tri * 15 + 2]) * nz) <
         0.04,
     );
-    assert(w >= 9 / 16 && w <= 2.875 && h >= 1 && h <= 3.75);
+    assert(
+      w >= 9 / 16 &&
+        w <= (tag < 0 ? 4.75 : 2.875) &&
+        h >= 1 &&
+        h <= (tag < 0 ? 4.25 : 3.75),
+    );
     groups[tri] = (groups[tri] || 0) + 1;
     for (let j = 0; j < i; j += 8) {
       const dx = x - rows[j + 1],
@@ -104,18 +119,21 @@ for (const [page, p] of Object.entries(plan)) {
   assert.deepEqual(groups, p.groups, page);
   const diff = size(next) - size(base),
     count = next.length / 32 - p.count;
+  streetDelta += size(next) - size(upper);
+  street += next.length / 32 - p.upperCount;
   delta += diff;
   total += count;
   console.log(page, count, "panes", diff, "packed bytes");
-  const target = mode === "--undo" ? base : next;
+  const target =
+    mode === "--undo" ? base : mode === "--undo-street" ? upper : next;
   queue(path, prev, target);
   index[page] = target.length / 32;
   ledger[page] = [p.anchors, sha(target)];
 }
-assert(total === 404 && delta < 6000);
+assert(total === 489 && delta < 6000 && street === 85 && streetDelta < 2500);
 queue(counts, originalCounts, pretty(index));
 queue(hashes, originalHashes, pretty(ledger));
-console.log({ total, delta, mode, files: changes.length });
+console.log({ total, delta, street, streetDelta, mode, files: changes.length });
 function replace(path, prev, next) {
   const file = join(root, path),
     temp = file + "." + process.pid + ".new";

@@ -1,3 +1,4 @@
+import { onSuspension } from "./suspension.js";
 import "./touch-stick.css";
 const pad = document.createElement("div");
 pad.id = "walk-stick";
@@ -40,7 +41,7 @@ pad.onlostpointercapture =
       if (e.pointerId === pointer) releasePad();
     };
 window.addEventListener("blur", releasePad);
-document.addEventListener("visibilitychange", releasePad);
+onSuspension(releasePad);
 export const stick = {
   get active() {
     return pointer !== undefined;

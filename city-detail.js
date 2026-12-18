@@ -405,8 +405,9 @@ function rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible
           if (!centre && distance < 60) {
             // Test the first few metres too. At a tile seam the nearest
             // frontage can be entirely behind the longer probe.
-            const u = camera.position.x + shiftX - forward[8] * 5;
-            const v = camera.position.z + shiftZ - forward[10] * 5;
+            // Predicted turn views carry only the transformed world matrix.
+            const u = forward[12] + shiftX - forward[8] * 5;
+            const v = forward[14] + shiftZ - forward[10] * 5;
             const nearGap = Math.hypot(Math.max(a-u,0,u-c), Math.max(b-v,0,v-d));
             bonus += 74 * (1 - T.MathUtils.smoothstep(nearGap, 0, 9)) *
               (1 - T.MathUtils.smoothstep(distance, 24, 60));

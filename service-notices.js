@@ -111,7 +111,11 @@ function article({ row, period, upcoming }, map) {
     !effect || effect === "unknown effect" || effect === "other effect"
       ? "Service notice"
       : effect[0].toUpperCase() + effect.slice(1);
-  tag.textContent = (upcoming ? "Upcoming" : "Active") + " · " + type;
+  // HSL can publish an advisory several days before its service change.
+  // activityPeriods describe the message, not necessarily the disruption.
+  tag.textContent =
+    (upcoming ? "Upcoming notice" : "Current notice") +
+    (type === "Service notice" ? "" : " · " + type);
   const title = element("h4", row.title);
   const message = element("p", row.body);
   title.lang = message.lang = row.lang;
@@ -139,7 +143,7 @@ function article({ row, period, upcoming }, map) {
   ]
     .filter(Boolean)
     .join(" · ");
-  if (when) item.append(element("h6", when));
+  if (when) item.append(element("h6", "Notice window · " + when));
   if (map) {
     const stops = new Set(
       row.scopes.map((s) => map.stops.get(s.stop)).filter(Boolean),
@@ -149,8 +153,11 @@ function article({ row, period, upcoming }, map) {
       links.className = "notice-poles";
       links.setAttribute("aria-label", "Inspect affected stops");
       for (const stop of stops) {
-        const b = element("button", stop.code);
-        b.title = stop.name + " · " + stop.code;
+        const b = element(
+          "button",
+          stop.code + (stop.platform ? " · track " + stop.platform : ""),
+        );
+        b.title = stop.name + " · " + b.textContent;
         b.setAttribute("aria-label", "View " + b.title + " in 3D");
         b.onclick = () => map.visit(stop);
         links.append(b);
@@ -226,7 +233,7 @@ export function openNotices(endpoint, stops, visit) {
   close.setAttribute("aria-label", "Close HSL notices");
   const heading = element("h2", "HSL service notices");
   const options = element("div"),
-    active = element("button", "Active"),
+    active = element("button", "Current"),
     later = element("button", "Upcoming");
   options.append(active, later);
   const access = element("label");
@@ -261,7 +268,7 @@ export function openNotices(endpoint, stops, visit) {
       : [];
     const items = all.filter((i) => i.upcoming === future);
     for (const [button, upcoming, label] of [
-      [active, false, "Active"],
+      [active, false, "Current"],
       [later, true, "Upcoming"],
     ]) {
       button.setAttribute("aria-pressed", String(future === upcoming));
@@ -276,7 +283,7 @@ export function openNotices(endpoint, stops, visit) {
             : "No matching HSL accessibility tags.") +
           " Step-free access is not confirmed."
         : items.length
-          ? "HSL via Digitransit · Helsinki time"
+          ? "HSL via Digitransit · Helsinki time. Check the message for service dates."
           : "No " + (future ? "upcoming" : "active") + " notices returned."
       : failure || "Checking notices…";
     const key = JSON.stringify([
