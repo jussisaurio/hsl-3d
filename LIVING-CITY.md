@@ -4,6 +4,8 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Check live now connects the scheduled reach map to the existing planner. Tested with `VITE_JOURNEY_ENDPOINT=/api/journey npm run build` then `node reach/check.mjs --planner --shots`. Chrome and mobile WebKit sent no requests while browsing, then one per explicit action. Verified Pasila H0093 as destination and as origin for H0070 against packed GTFS coordinates. The test intercepts the planner response. Verify real departure results after publication.
+
 - Harbour watch now has a rendered regression check for Find ship → close. The published client with a controlled 192 m ferry retained bright deck coverage of 58% in Chrome and 35% in mobile WebKit in the central sample. Explicitly turning ships off reduced that to under 1% and 8% respectively. Verified the full screenshots. The check rejects blank frames.
 
 - Pages 29e4d95 published 6c53b0b. Verified destination stop search, departure comparison and the walking and transfer breakdown on the public app in Chromium and WebKit. Opening scripts were 422,221 compressed bytes.

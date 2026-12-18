@@ -129,6 +129,30 @@ export function createFinder({
   }
   let stopBoard;
   let itinerary;
+  async function openJourney({ start, destination, current, onInspect, recovery, leaveNow }) {
+    const [{ journey }, stops] = await Promise.all([
+      import("./journey.js"),
+      ensureIndex(),
+      names(),
+    ]);
+    if (!current()) return;
+    if (!stops) throw Error();
+    journey({
+      recovery,
+      leaveNow,
+      start,
+      destination,
+      myLocation,
+      stops,
+      aliases,
+      inspectStop(s, saved) {
+        onInspect?.();
+        itinerary = saved;
+        watchStop(s, false, saved.boarding);
+      },
+      endpoint,
+    });
+  }
   function planner(stop, recovery, previous) {
     const b = element("button", stop ? "Plan from here" : "Plan a journey");
     b.className = "plan-journey";
@@ -136,26 +160,11 @@ export function createFinder({
       b.disabled = true;
       const start = destination ? previous : stop || myLocation();
       try {
-        const [{ journey }, stops] = await Promise.all([
-          import("./journey.js"),
-          ensureIndex(),
-          names(),
-        ]);
-        if (!recovery && (!b.isConnected || (!stop && $("#finder").hidden)))
-          return;
-        if (!stops) throw Error();
-        journey({
-          recovery,
+        await openJourney({
           start,
           destination,
-          myLocation,
-          stops,
-          aliases,
-          inspectStop(s, saved) {
-            itinerary = saved;
-            watchStop(s, false, saved.boarding);
-          },
-          endpoint,
+          recovery,
+          current: () => recovery || (b.isConnected && (stop || !$("#finder").hidden)),
         });
       } catch {
         b.textContent = "Planner unavailable · Retry";
@@ -819,6 +828,7 @@ export function createFinder({
     ctx.restore();
   }
   return {
+    checkJourney: openJourney,
     async recover(token) {
       const { recoverApp } = await import("./api-client.js");
       const record = recoverApp(token);

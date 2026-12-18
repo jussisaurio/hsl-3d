@@ -104,9 +104,9 @@
   border-radius: 5px;
   margin-right: 5px;
 }
-#excursion.reach [data-go="start"] {
-  margin-top: 7px;
-  width: 100%;
+#excursion.reach .reach-actions [data-go="live"] {
+  background: #97e6dc;
+  color: #0a2e3a;
 }
 #excursion.reach [hidden] {
   display: none;

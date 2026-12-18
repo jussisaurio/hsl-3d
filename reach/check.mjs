@@ -2,7 +2,7 @@ import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { serviceStart } from "./reach-engine.mjs";
+import { decode, serviceStart } from "./reach-engine.mjs";
 const meta = JSON.parse(
   readFileSync(new URL("./network.source.json", import.meta.url)),
 );
@@ -45,6 +45,11 @@ try {
       p.on("request", (r) => loaded.push(r.url()));
       p.on("worker", (w) => {
         if (w.url().includes("reach.worker")) workers.push(w);
+      });
+      const posted = [];
+      await p.route("**/api/journey?*", async (route) => {
+        posted.push(route.request().postDataJSON());
+        await route.fulfill({ json: [] });
       });
       const go = (k) => p.click('#excursion [data-go="' + k + '"]');
       const status = () => p.innerText(".reach-status");
@@ -120,6 +125,68 @@ try {
         "true",
       );
       assert((await chosen.innerText()).includes(code));
+      const planner = p.locator('.reach-actions [data-go="live"]');
+      const available = await planner.count();
+      if (live || process.argv.includes("--planner"))
+        assert.equal(available, 1);
+      assert.equal(posted.length, 0);
+      if (available) {
+        const { stops } = await decode(
+          readFileSync(new URL("./network.pack", import.meta.url)),
+        );
+        const checkNow = async () => {
+          const n = posted.length;
+          await comparison.first().waitFor();
+          await planner.click();
+          try {
+            await p.getByText("No journeys found.", { exact: false }).waitFor();
+          } catch (error) {
+            console.error(
+              errors,
+              posted,
+              await p.locator("#journey").allInnerTexts(),
+              await planner.allInnerTexts(),
+            );
+            throw error;
+          }
+          assert.equal(posted.length, n + 1);
+          const fields = p.locator("#journey input");
+          const start = await fields.first().inputValue();
+          const end = await fields.last().inputValue();
+          if (process.argv.includes("--shots"))
+            await p.screenshot({ path: "/tmp/plan-" + engine.name() + ".jpg" });
+          await p.click("#journey [aria-label='Close planner']");
+          await p.waitForSelector("#journey", { state: "detached" });
+          return { start, end, coords: posted.at(-1) };
+        };
+        const { start, end, coords } = await checkNow();
+        assert.match(start, /My location/);
+        assert(end.includes(code));
+        assert.equal(coords.length, 4);
+        const matches = (code, lat, lon) =>
+          stops.some(
+            (s) =>
+              s[1] === code &&
+              Math.abs(s[3] - lat) < 1e-7 &&
+              Math.abs(s[4] - lon) < 1e-7,
+          );
+        assert(matches(code, coords[2], coords[3]));
+        assert.equal(
+          await comparison.nth(1).getAttribute("aria-pressed"),
+          "true",
+        );
+        await go("start");
+        await ready();
+        await field.fill("H0070");
+        await hit.click();
+        const second = await checkNow();
+        assert(second.start.includes(code));
+        assert(matches(code, ...second.coords));
+        assert(matches("H0070", ...second.coords.slice(2)));
+        console.log(engine.name(), "planner from map and stop", code);
+        await go("reset");
+        await ready();
+      }
       await go("d0");
       await ready();
       await field.fill(code);

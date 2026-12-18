@@ -1416,6 +1416,10 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
         });
       },
       myLocation, history, colors, icons, modes,
+      async checkJourney(request) {
+        await loadFinder();
+        return finder.checkJourney({ ...request, onInspect: () => trips.close() });
+      },
       sprint(run) {
         sprint = run;
         if (run) {

@@ -1,3 +1,4 @@
+import { endpoint } from "../transit-endpoint.js";
 import { destinationSearch, boardingGap, interval } from "./destination.mjs";
 import shoreURL from "./shore.pack?url";
 import schedule from "./network.pack?url";
@@ -69,6 +70,28 @@ export function reach(api, { page, button }) {
       origin = locationOf(api.myLocation());
       search();
     },
+    async live(b) {
+      if (selected < 0 || !endpoint) return;
+      const i = selected,
+        request = id;
+      const current = () => !closed && request === id && selected === i;
+      const [, code, name, lat, lon] = stops[i];
+      b.disabled = true;
+      b.textContent = "Opening…";
+      try {
+        await api.checkJourney({
+          start: { x: xOf(origin.lon), z: yOf(origin.lat), name: origin.name },
+          destination: { x: xOf(lon), z: yOf(lat), name, code },
+          leaveNow: true,
+          current,
+        });
+        if (current()) b.textContent = "Check live now";
+      } catch {
+        if (current()) b.textContent = "Retry planner";
+      } finally {
+        if (current()) b.disabled = false;
+      }
+    },
     start() {
       if (selected < 0) return;
       const s = stops[selected];
@@ -118,9 +141,11 @@ export function reach(api, { page, button }) {
  </div>
  <div class="reach-row">${labels.map((m, i) => button("m" + m, '<i style="background:' + colors[i] + '"></i>' + m + " min")).join("")}</div>
  <div class="reach-row reach-picker">${button("previous", "‹")}<div aria-live="polite"></div>${button("next", "›")}</div>
+ <div class="reach-row reach-actions" hidden>
+ ${button("start", "Start from here")}${endpoint ? button("live", "Check live now") : ""}
+ </div>
  <div class="reach-options" hidden><div>Leave origin → arrive · timetable</div><div class="reach-row"></div></div>
  <div class="reach-route"></div>
- ${button("start", "Start from this stop")}
  <p>Helsinki timetable snapshot. Tap Now to update. Dashes estimate walks up to 850 m to board or 350 m to transfer, plus a minute to change. Mapped shorelines and bridges guide walks in the Helsinki area. Elsewhere walks are straight-line estimates. Other barriers and live delays are ignored.</p>
  <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> via OpenFreeMap · Adapted from <a href="https://www.hsl.fi/en/opendata" target="_blank" rel="noopener">Helsingin seudun liikenne (HSL)</a> GTFS · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <span class="reach-date"></span></p>`,
     actions,
@@ -134,7 +159,10 @@ export function reach(api, { page, button }) {
     route = el(".reach-route"),
     canvas = el("canvas"),
     ctx = canvas.getContext("2d"),
-    start = go("start");
+    actionsRow = el(".reach-actions");
+  if (endpoint)
+    go("live").title =
+      "Check departures now with Digitransit using these two map positions";
   const field = el(".reach-search input"),
     hits = el(".reach-hits");
   function resetField() {
@@ -197,7 +225,7 @@ export function reach(api, { page, button }) {
   let list = [],
     x,
     y;
-  start.hidden = true;
+  actionsRow.hidden = true;
   go("plus").ariaLabel = "Zoom in";
   go("minus").ariaLabel = "Zoom out";
   go("previous").ariaLabel = "Previous stop";
@@ -368,7 +396,7 @@ export function reach(api, { page, button }) {
     approach = undefined;
     route.replaceChildren();
     options.hidden = true;
-    start.hidden = true;
+    actionsRow.hidden = true;
     picker.textContent = "";
   }
   function clock(t) {
@@ -481,6 +509,10 @@ export function reach(api, { page, button }) {
   function pick(i) {
     clear();
     destination = selected = i;
+    if (endpoint) {
+      go("live").disabled = false;
+      go("live").textContent = "Check live now";
+    }
     resetField();
     if (arrivals[i] < 0 || arrivals[i] > minutes * 60) {
       picker.textContent = stops[i][2] + " " + stops[i][1];
@@ -490,7 +522,7 @@ export function reach(api, { page, button }) {
           : "Outside this window · " +
             Math.ceil(arrivals[i] / 60) +
             " min. Choose a longer duration.";
-      start.hidden = false;
+      actionsRow.hidden = false;
       worker.postMessage({
         action: "route",
         id: ++id,
@@ -508,7 +540,7 @@ export function reach(api, { page, button }) {
       " · " +
       Math.ceil(arrivals[i] / 60) +
       " min";
-    start.hidden = false;
+    actionsRow.hidden = false;
     if (Math.abs(X(i) - 180) > 165 || Math.abs(Y(i) - 145) > 130) {
       cx = x[i];
       cy = y[i];

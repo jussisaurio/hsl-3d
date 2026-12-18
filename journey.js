@@ -38,6 +38,7 @@ export function journey({
   recovery,
   myLocation,
   destination,
+  leaveNow,
   start,
   stops,
   aliases,
@@ -386,6 +387,7 @@ export function journey({
     else offerUpdate(recovery.minimum, true);
   } else if (destination) {
     choose(1, destination);
+    if (leaveNow) return $("form").requestSubmit();
     note.textContent =
       "From your position before opening this stop · Helsinki time";
     submit.focus();

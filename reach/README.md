@@ -4,7 +4,7 @@ Side trips → Observe → How far can I get? opens the reachability map. The or
 
 The comparison starts only on selection. A worker retains two additional arrival arrays for the same origin and start time. Time spent waiting is the scheduled interval before boarding after subtracting the estimated walk. Transfer waits include the change allowance. The map can miss connections and the real stop may have moved or closed. A duration change locally filters the one-hour result.
 
-The timetable and worker load only when opened. All route computation runs on device. No position goes to HSL or a backend. The worker uses one packed HSL schedule, including its own stop names and IDs, independently of live vehicles. The shared City pulse map covers the central region. The distance grid and reachable stops extend beyond it.
+The timetable and worker load only when opened. Scheduled route computation runs on device. Only **Check live now** sends the origin and destination coordinates to the planner service and Digitransit. It requests departures at the current Helsinki time even when a later departure is selected. Closing the planner preserves the comparison. The worker uses one packed HSL schedule, including its own stop names and IDs, independently of live vehicles. The shared City pulse map covers the central region. The distance grid and reachable stops extend beyond it.
 
 ## Limits
 
