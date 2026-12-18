@@ -49,3 +49,16 @@ Street samples use roughly 10 m cells along the bundled tram route shapes, casti
 The new image must fit the old UVs or be reprojectable triangle by triangle. Primary registration requires geometry within 1 mm and an affine UV residual below 1.5 native texels. The four additional stop-centred pages also allow matching whole triangles in the same winding to 3 mm horizontally, 12 cm vertically at eaves and up to 80 cm at terrain skirts where level 18 heights differ. Any compact vertex shared with another photo or base triangle prevents promotion. The reviewed exclusion list skips projected roofs and obviously occluded walls. Shadows, foliage, distortion and outdated business signs remain in other photographs. Six street views loaded their intended images in Chrome. Check residency again after changes to camera movement or eviction.
 
 Images and derivatives use the [City of Helsinki 3D Urban model](https://www.hel.fi/en/decision-making/information-on-helsinki/maps-and-geospatial-data/helsinki-3d), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), retrieved 18 December 2026. Cropped, filtered, reprojected and repacked from the [city tileset](https://kartta.hel.fi/3d/datasource-data/e5e7158a-52df-45a1-9be0-1be8f2828abd/tileset.json). Route shapes supplied by HSL via Digitransit.
+
+## Registered window rows
+
+After installing the photographs, use the same environment to rectify the images and reproduce the reviewed 404 additional panes on 20 walls.
+
+```sh
+"$PY" -B "$D/panes.py"
+node "$D/install-panes.mjs" --check
+node "$D/install-panes.mjs" --install
+node --test tests/district-openings.test.js tests/window-records.test.js
+```
+
+The installer checks the geometry hash, the old records, the infill ledger and the new records. Repeated installation is a no-op. Use `--undo` on this same plan to reverse only the registered additions. Inspect a fresh projection if a survey update changes a hash. The measured windows inform simulated glass and trim.
