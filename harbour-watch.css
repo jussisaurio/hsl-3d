@@ -32,3 +32,65 @@
   color: #c0d3e2;
   line-height: 1.35;
 }
+.port-board {
+  background: #132b44;
+  padding: 0 10px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+}
+.port-board summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 14px;
+  font-weight: 650;
+}
+.port-board [role="status"] {
+  font-size: 11px;
+  color: #a6d8ef;
+}
+.port-list {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  max-height: min(34dvh, 310px);
+  overscroll-behavior: contain;
+  overflow: auto;
+  touch-action: pan-y;
+}
+.port-list li {
+  border-top: 1px solid #ffffff20;
+  padding: 8px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.port-list li > :not(button) {
+  grid-column: 1;
+}
+.port-list span {
+  color: #ffd988;
+}
+.port-list .port-actual {
+  color: #90efe7;
+}
+#excursion .port-list button {
+  grid-column: 2;
+  grid-row: 1/4;
+  align-self: center;
+  font-size: 12px;
+  padding: 5px 8px;
+  max-width: 74px;
+  text-align: center;
+}
+#excursion .port-list [hidden] {
+  display: none;
+}
+#excursion.harbour-watch .port-board small {
+  font-size: 11px;
+  display: block;
+}
+.port-board > small {
+  padding: 8px 0 10px;
+}

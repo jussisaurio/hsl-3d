@@ -1,0 +1,519 @@
+import shoreURL from "./shore.pack?url";
+import schedule from "./network.pack?url";
+import "./reach.css";
+import mapURL from "../pulse-map.webp";
+const date = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Helsinki",
+  day: "numeric",
+  month: "short",
+});
+const tile = 1216;
+const xOf = (lon) => ((lon * 16384) / 360 + 8192 - 9327) * tile;
+const yOf = (lat) =>
+  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
+  tile;
+
+const time = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Helsinki",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const mode = { 0: "Tram", 1: "Metro", 3: "Bus", 4: "Ferry", 109: "Train" };
+const labels = ["10", "20", "30", "60"],
+  colors = ["#9affb6", "#55e4f2", "#ffc967", "#ec89cb"];
+const hubs = [
+  1020501, 4530501, 4610501, 2211601, 1453601, 1174501, 2111502, 2611502,
+  9040501, 1541603, 1040601, 1520702,
+];
+function locationOf({ x, z, name }) {
+  return {
+    lat:
+      (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
+      Math.PI,
+    lon: ((x / 1216 + 9327 - 8192) * 360) / 16384,
+    name,
+  };
+}
+export function reach(api, { page, button }) {
+  let origin = locationOf(api.myLocation()),
+    minutes = 30,
+    delay = 0,
+    stops,
+    first,
+    last,
+    mapScale,
+    ox,
+    oy,
+    arrivals,
+    offshore,
+    at,
+    revision = 0,
+    id = 0,
+    selected = -1,
+    legs = null,
+    approach,
+    scale,
+    cx,
+    cy,
+    frame = 0,
+    drag,
+    closed = false;
+  let landmarks = [];
+  const actions = {
+    reset() {
+      origin = locationOf(api.myLocation());
+      search();
+    },
+    start() {
+      if (selected < 0) return;
+      const s = stops[selected];
+      origin = { lat: s[3], lon: s[4], name: s[2] + " " + s[1] };
+      search();
+    },
+    plus() {
+      zoom(1.7);
+    },
+    minus() {
+      zoom(1 / 1.7);
+    },
+    fit() {
+      if (arrivals) fit();
+    },
+    previous() {
+      step(-1);
+    },
+    next() {
+      step(1);
+    },
+  };
+  for (const m of labels)
+    actions["m" + m] = () => {
+      minutes = Number(m);
+      if (arrivals) filter();
+    };
+  for (const d of [0, 30, 60])
+    actions["d" + d] = () => {
+      delay = d;
+      search();
+    };
+  page(
+    "How far can I get?",
+    `
+ <div class="reach-origin"></div>
+ <div class="reach-row">${button("reset", "Map origin")}${button("d0", "Now")}${button("d30", "+30m")}${button("d60", "+1h")}</div>
+ <div class="reach-status" role="status">Reading HSL timetables…</div>
+ <div class="reach-chart">
+ <canvas width="720" height="580" role="img" aria-label="Reachable stop points, north up. Use the arrows below to browse."></canvas>
+ <div>${button("plus", "+")}${button("minus", "−")}${button("fit", "Fit")}</div>
+ </div>
+ <div class="reach-row">${labels.map((m, i) => button("m" + m, '<i style="background:' + colors[i] + '"></i>' + m + " min")).join("")}</div>
+ <div class="reach-row reach-picker">${button("previous", "‹")}<div aria-live="polite"></div>${button("next", "›")}</div>
+ <div class="reach-route"></div>
+ ${button("start", "Start from this stop")}
+ <p>Helsinki timetable snapshot. Tap Now to update. Dashes estimate walks up to 850 m to board or 350 m to transfer, plus a minute to change. Mapped shorelines and bridges guide walks in the Helsinki area. Elsewhere walks are straight-line estimates. Other barriers and live delays are ignored.</p>
+ <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> via OpenFreeMap · Adapted from <a href="https://www.hsl.fi/en/opendata" target="_blank" rel="noopener">Helsingin seudun liikenne (HSL)</a> GTFS · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <span class="reach-date"></span></p>`,
+    actions,
+    "reach",
+  );
+  const el = (q) => document.querySelector("#excursion.reach " + q),
+    go = (k) => el('[data-go="' + k + '"]');
+  const status = el(".reach-status"),
+    picker = el(".reach-picker div"),
+    route = el(".reach-route"),
+    canvas = el("canvas"),
+    ctx = canvas.getContext("2d"),
+    start = go("start");
+  const worker = new Worker(new URL("./reach.worker.mjs", import.meta.url), {
+    type: "module",
+  });
+  const map = new Image();
+  map.onload = draw;
+  map.src = mapURL;
+  let list = [],
+    x,
+    y;
+  start.hidden = true;
+  go("plus").ariaLabel = "Zoom in";
+  go("minus").ariaLabel = "Zoom out";
+  go("previous").ariaLabel = "Previous stop";
+  go("next").ariaLabel = "Next stop";
+  function press() {
+    el(".reach-origin").textContent = origin.name;
+    for (const d of [0, 30, 60])
+      go("d" + d).setAttribute("aria-pressed", delay === d);
+    for (const m of labels)
+      go("m" + m).setAttribute("aria-pressed", minutes === Number(m));
+  }
+  press();
+  function error(message) {
+    status.textContent = message;
+    if (!stops) worker.terminate();
+  }
+  worker.onerror = () => {
+    if (!closed) error("Schedule unavailable. Reopen to retry.");
+  };
+  worker.onmessage = ({ data }) => {
+    if (closed || data.id !== id) return;
+    if (data.error) {
+      error(data.error);
+      return;
+    }
+    if (data.action === "init") {
+      stops = data.stops;
+      first = data.first;
+      last = data.last;
+      el(".reach-date").textContent = "issued " + data.version.slice(0, 10);
+      landmarks = hubs
+        .map((id) => stops.findIndex((s) => s[0] === id))
+        .filter((i) => i >= 0);
+      x = new Float32Array(stops.length);
+      y = new Float32Array(stops.length);
+      search();
+    } else if (data.action === "search") {
+      arrivals = data.arrivals;
+      offshore = data.offshore;
+      filter();
+    } else if (data.action === "route") {
+      legs = data.legs;
+      approach = data.approach;
+      route.replaceChildren();
+      if (!legs?.length) route.textContent = "On foot from the starting point.";
+      else
+        for (const l of legs) {
+          if (l.walkSeconds) {
+            const walk = document.createElement("div");
+            walk.textContent =
+              "Walk ≈ " +
+              Math.ceil(l.walkSeconds / 60) +
+              " min to " +
+              stops[l.from][2] +
+              " " +
+              stops[l.from][1];
+            route.append(walk);
+          }
+          const row = document.createElement("div"),
+            badge = document.createElement("strong");
+          badge.textContent = [mode[stops[l.from][5]], l.line]
+            .filter(Boolean)
+            .join(" ");
+          row.append(
+            badge,
+            clock(l.departure) +
+              " " +
+              stops[l.from][2] +
+              " " +
+              stops[l.from][1] +
+              " → " +
+              clock(l.arrival) +
+              " " +
+              stops[l.to][2] +
+              " " +
+              stops[l.to][1],
+          );
+          route.append(row);
+        }
+      draw();
+    }
+  };
+  worker.postMessage({
+    id,
+    action: "init",
+    shore: new URL(shoreURL, location.href).href,
+    url: new URL(schedule, location.href).href,
+  });
+  function clear() {
+    selected = -1;
+    legs = null;
+    approach = undefined;
+    route.replaceChildren();
+    start.hidden = true;
+    picker.textContent = "";
+  }
+  function clock(t) {
+    return (
+      (date.format(t) === date.format(at) ? "" : date.format(t) + " ") +
+      time.format(t)
+    );
+  }
+  function search() {
+    press();
+    if (!stops) return;
+    at = Math.ceil(Date.now() / 1000) * 1000 + delay * 60000;
+    status.textContent = "Checking departures…";
+    clear();
+    list = [];
+    arrivals = null;
+    draw();
+    revision = ++id;
+    if (at < first || at >= last) {
+      status.textContent =
+        "Outside this timetable. Searches available from " +
+        date.format(first) +
+        " " +
+        time.format(first) +
+        " until " +
+        date.format(last) +
+        " " +
+        time.format(last) +
+        " Helsinki time.";
+      return;
+    }
+    worker.postMessage({
+      action: "search",
+      id,
+      at,
+      lat: origin.lat,
+      lon: origin.lon,
+      minutes: 60,
+    });
+  }
+  function filter() {
+    ++id; // Ignore an itinerary still on its way from the old view.
+    press();
+    clear();
+    list = [];
+    ox = xOf(origin.lon);
+    oy = yOf(origin.lat);
+    mapScale =
+      (360 * 111.32 * Math.cos((origin.lat * Math.PI) / 180)) / (16384 * tile);
+    for (let i = 0; i < stops.length; i++) {
+      x[i] = (xOf(stops[i][4]) - ox) * mapScale;
+      y[i] = (yOf(stops[i][3]) - oy) * mapScale;
+      if (arrivals[i] >= 0 && arrivals[i] <= minutes * 60) list.push(i);
+    }
+    list.sort((a, b) => arrivals[a] - arrivals[b] || a - b);
+    status.textContent =
+      date.format(at) +
+      " " +
+      time.format(at) +
+      " → " +
+      clock(at + minutes * 60000) +
+      " · " +
+      list.length.toLocaleString("en-GB") +
+      " stop points";
+    picker.textContent = list.length
+      ? "Tap a dot for its itinerary"
+      : offshore
+        ? "Offshore · Move to land and tap Map origin"
+        : "Try a busier starting point";
+    fit();
+  }
+  function fit() {
+    let l = 0,
+      r = 0,
+      t = 0,
+      b = 0;
+    for (const i of list) {
+      l = Math.min(l, x[i]);
+      r = Math.max(r, x[i]);
+      t = Math.min(t, y[i]);
+      b = Math.max(b, y[i]);
+    }
+    scale = Math.min(100, 300 / (r - l), 246 / (b - t));
+    cx = (l + r) / 2;
+    cy = (t + b) / 2;
+    draw();
+  }
+  function zoom(factor) {
+    if (!arrivals) return;
+    if (selected >= 0) {
+      cx = x[selected];
+      cy = y[selected];
+    }
+    scale = Math.max(2, Math.min(700, scale * factor));
+    draw();
+  }
+  function step(delta) {
+    if (!list.length) return;
+    const n = list.indexOf(selected);
+    pick(
+      list[((n < 0 && delta < 0 ? 0 : n) + delta + list.length) % list.length],
+    );
+  }
+  function pick(i) {
+    clear();
+    selected = i;
+    picker.textContent =
+      stops[i][2] +
+      " " +
+      stops[i][1] +
+      " · " +
+      Math.ceil(arrivals[i] / 60) +
+      " min";
+    start.hidden = false;
+    if (Math.abs(X(i) - 180) > 165 || Math.abs(Y(i) - 145) > 130) {
+      cx = x[i];
+      cy = y[i];
+    }
+    draw();
+    worker.postMessage({ action: "route", id: ++id, index: i, revision });
+  }
+  const X = (i) => 180 + ((i < 0 ? 0 : x[i]) - cx) * scale,
+    Y = (i) => 145 + ((i < 0 ? 0 : y[i]) - cy) * scale;
+  function point(e) {
+    const b = canvas.getBoundingClientRect();
+    return [
+      ((e.clientX - b.left) * 360) / b.width,
+      ((e.clientY - b.top) * 290) / b.height,
+    ];
+  }
+  canvas.onpointerdown = (e) => {
+    if (!arrivals || drag) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, p: point(e), cx, cy };
+  };
+  canvas.onpointermove = (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const [u, v] = point(e),
+      a = drag.p[0] - u,
+      b = drag.p[1] - v;
+    if (!drag.moved && a * a + b * b < 16) return;
+    drag.moved = true;
+    cx = drag.cx + a / scale;
+    cy = drag.cy + b / scale;
+    draw();
+  };
+  canvas.onpointerup = (e) => {
+    if (drag?.id !== e.pointerId || drag.moved || !list.length) return;
+    const [u, v] = point(e);
+    let nearest = -1,
+      d = 18 ** 2;
+    for (const i of list) {
+      const ds = (X(i) - u) ** 2 + (Y(i) - v) ** 2;
+      if (ds < d) {
+        nearest = i;
+        d = ds;
+      }
+    }
+    if (nearest >= 0) pick(nearest);
+  };
+  canvas.onlostpointercapture = () => {
+    drag = null;
+  };
+  function draw() {
+    if (!frame) frame = requestAnimationFrame(paint);
+  }
+  function paint() {
+    frame = 0;
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, 360, 290);
+    if (!arrivals) return;
+    // Same OSM raster and georeference as City pulse. The network extends
+    // beyond its edges. Keep the distance grid and stops everywhere.
+    if (map.naturalWidth) {
+      const px = scale * mapScale;
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(
+        map,
+        X(-1) - (27968 + ox) * px,
+        Y(-1) - (26752 + oy) * px,
+        map.naturalWidth * 30.4 * px,
+        map.naturalHeight * 30.4 * px,
+      );
+      ctx.globalAlpha = 1;
+    }
+    const grid = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20].find(
+        (n) => n * scale >= 30,
+      ),
+      delta = grid * scale;
+    ctx.fillStyle = "#ffffff12";
+    for (let u = X(-1) % delta; u < 360; u += delta)
+      ctx.fillRect(u, 0, 0.7, 290);
+    for (let v = Y(-1) % delta; v < 290; v += delta)
+      ctx.fillRect(0, v, 360, 0.7);
+    const size = Math.max(2.1, Math.min(5, scale * 0.14));
+    let color;
+    for (let j = list.length - 1; j >= 0; j--) {
+      const i = list[j],
+        s = arrivals[i],
+        u = X(i),
+        v = Y(i);
+      if (u < -5 || u > 365 || v < -5 || v > 295) continue;
+      const c = colors[s <= 600 ? 0 : s <= 1200 ? 1 : s <= 1800 ? 2 : 3];
+      if (c !== color) ctx.fillStyle = color = c;
+      ctx.fillRect(u - size / 2, v - size / 2, size, size);
+    }
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "white";
+    let prev = -1;
+    function link(i, dash, points) {
+      ctx.setLineDash(dash ? [3, 3] : []);
+      ctx.beginPath();
+      ctx.moveTo(X(prev), Y(prev));
+      if (points)
+        for (const [lat, lon] of points) {
+          ctx.lineTo(
+            X(-1) + (xOf(lon) - ox) * mapScale * scale,
+            Y(-1) + (yOf(lat) - oy) * mapScale * scale,
+          );
+        }
+      ctx.lineTo(X(i), Y(i));
+      ctx.stroke();
+      prev = i;
+    }
+    if (legs?.length)
+      for (const leg of legs) {
+        link(leg.from, true, leg.points);
+        link(leg.to, false);
+      }
+    else if (selected >= 0 && approach) link(selected, true, approach);
+    ctx.setLineDash([]);
+    function ring(i, r, fill) {
+      ctx.beginPath();
+      ctx.arc(X(i), Y(i), r, 0, 2 * Math.PI);
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      ctx.stroke();
+    }
+    ring(-1, 4.6, "#0073d0");
+    if (selected >= 0) ring(selected, 7);
+    ctx.font = "bold 11px system-ui";
+    const placed = [];
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "#091a2b";
+    ctx.lineJoin = "round";
+    ctx.fillStyle = "#d6e5f4";
+    for (const i of landmarks) {
+      const u = X(i),
+        v = Y(i) + 19,
+        label = stops[i][2],
+        width = ctx.measureText(label).width + 8;
+      if (
+        u < width / 2 ||
+        u > 360 - width / 2 ||
+        v < 22 ||
+        v > 276 ||
+        (v < 137 && u > 311 - width / 2) ||
+        (v > 248 && u < delta + 20 + width / 2)
+      )
+        continue;
+      if (
+        placed.some(
+          ([a, b, w]) =>
+            Math.abs(v - b) < 16 && Math.abs(u - a) < (w + width) / 2,
+        )
+      )
+        continue;
+      placed.push([u, v, width]);
+      ctx.strokeText(label, u - width / 2 + 4, v);
+      ctx.fillText(label, u - width / 2 + 4, v);
+    }
+    ctx.fillStyle = "#0a1c30";
+    ctx.fillRect(0, 254, delta + 20, 36);
+    ctx.fillStyle = "white";
+    ctx.fillRect(9, 280, delta, 2);
+    ctx.fillText(grid < 1 ? grid * 1000 + " m" : grid + " km", 9, 275);
+    ctx.fillText("N ↑", 10, 18);
+  }
+  return {
+    dispose() {
+      closed = true;
+      cancelAnimationFrame(frame);
+      map.onload = null;
+      worker.terminate();
+    },
+  };
+}

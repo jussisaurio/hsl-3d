@@ -2,6 +2,7 @@
 // the number of fragment evaluations regardless of fleet size.
 const limit = 3;
 export const roadUniforms = {
+  roadFilm: { value: 0 },
   coachCount: { value: 0 },
   coachPose: { value: new Float32Array(limit * 4) },
   coachGrade: { value: new Float32Array(limit * 4) },
@@ -49,6 +50,23 @@ export function projectCoach(v, yaw, level, slope, bank, length) {
   g[i + 3] = Math.tan(bank);
 }
 export const coachGLSL = `
+uniform float roadFilm;
+// Grain and wear are already filtered in world space. A broad water film
+// darkens the substrate. Local hollows become smoother and catch the sky
+// and projected headlamps at shallow angles. No new texture taps or passes.
+void damp(inout vec3 base, vec3 eye, inout vec2 slope, inout float gloss,
+          float pores, float pool, float exposure, float amount){
+ float wet=roadFilm*amount*(1.-smoothstep(80.,160.,length(eye)));
+ float water=smoothstep(.15,.43,pores+pool+wet*.23);
+ float skin=wet*(.21+.79*water);
+ slope*=1.-.77*skin;
+ float cosine=clamp(dot(normalize(eye),vec3(slope.x,1.,slope.y)),0.,1.);
+ float grazing=1.-cosine;
+ grazing*=grazing;
+ vec3 sky=daylight?vec3(.62,.69,.76)*(.65+.35*exposure):vec3(.15,.20,.29);
+ base=mix(base*(1.-.29*wet),sky,(.025+.56*grazing*grazing)*skin);
+ gloss=mix(gloss,1.,skin);
+}
 uniform int coachCount;
 uniform vec4 coachPose[3],coachGrade[3];
 float squareFalloff(float x){return 1./(1.+x*x);}
@@ -134,7 +152,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
      tint=vec3(.248,.028,.011);
    }
    float albedo=clamp(dot(base,vec3(.8,2.,.5)),.13,1.06);
-   base+=tint*amount*fade*(.32+.94*albedo);
+   base+=tint*amount*fade*(.32+.94*albedo+roadFilm*.55*polish);
  }
  return base;
 }`;

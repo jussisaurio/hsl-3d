@@ -1,0 +1,236 @@
+[
+  {
+    "name": "myllypuro",
+    "id": "hkm.FA17C79A-67C6-49A1-8AC2-3F8556F0D88D",
+    "title": "Myllypuron metroasema",
+    "year": 1990,
+    "lat": 60.22103,
+    "lon": 25.06869,
+    "license": "CC BY 4.0",
+    "rights": "https://creativecommons.org/licenses/by/4.0/deed.fi",
+    "authors": [
+      "Alanco, Jan"
+    ],
+    "sha256": "6cadacdc3e8553c3acba0cbb699b20e7c89a104e8f46edec5ca1a7ca71c40890",
+    "access": [
+      "CC BY 4.0 -merkinnällä varustetut kuvat ovat vapaasti ladattavissa ja käytettävissä, kunhan mainitset kuvaajan/tekijän nimen (jos tiedossa) ja Helsingin kaupunginmuseon.\n\nKuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta. Tarkemmat lisenssiehdot löytyvät Creative Commons -lisenssisivulta."
+    ]
+  },
+  {
+    "name": "station83",
+    "id": "hkm.00FA5A84-1E81-41D6-BD35-3ED9B21B1791",
+    "title": "Rautatieasema",
+    "year": 1983,
+    "lat": 60.1719,
+    "lon": 24.94344,
+    "license": "CC BY 4.0",
+    "rights": "https://creativecommons.org/licenses/by/4.0/deed.fi",
+    "authors": [
+      "Alanco, Jan"
+    ],
+    "sha256": "b2facf66d9b364283d7c495a1c929e98dbbf78fdf7071d52ea6586d53b199685",
+    "access": [
+      "CC BY 4.0 -merkinnällä varustetut kuvat ovat vapaasti ladattavissa ja käytettävissä, kunhan mainitset kuvaajan/tekijän nimen (jos tiedossa) ja Helsingin kaupunginmuseon.\n\nKuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta. Tarkemmat lisenssiehdot löytyvät Creative Commons -lisenssisivulta."
+    ]
+  },
+  {
+    "name": "station",
+    "id": "hkm.2754DE47-153B-4724-B582-9B1EE73AC728",
+    "title": "Vanha rautatieasema",
+    "year": 1909,
+    "lat": 60.1719,
+    "lon": 24.94344,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Brander, Signe"
+    ],
+    "sha256": "9735b38b819511b478fccb73dc293b97144b5fff99ac47d048a8a936dcd298ee",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "station71",
+    "id": "hkm.4F8BFBDD-2539-496C-B549-489C013A2960",
+    "title": "Helsingin rautatieasema",
+    "year": 1971,
+    "lat": 60.1719,
+    "lon": 24.94344,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Rista, Simo"
+    ],
+    "sha256": "764725e210878e3677b73664dddf11382ee2d3b0c6b67f522fc428a4bd7a37a7",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "buses",
+    "id": "hkm.0B7A0D3F-08C0-457F-80AA-04694783F166",
+    "title": "Linja-autoja ja henkilöautoja rautatientorilla",
+    "year": 1948,
+    "lat": 60.1719,
+    "lon": 24.94344,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Foto Roos"
+    ],
+    "sha256": "9d51bed504b2b2de31ae447979ba04d63a9a31c5e06cdd965322e02a468a786b",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "rail-yard",
+    "id": "hkm.0398CCCB-B39C-4DB7-8111-CD8198331F81",
+    "title": "Helsingin rautatieasema ratapihan puolelta",
+    "year": 1907,
+    "lat": 60.1719,
+    "lon": 24.94344,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Brander, Signe"
+    ],
+    "sha256": "dc8149f6e446df1f615094184e06f46e8e59f5bb02fef77e8b6f81fd04be301f",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "square",
+    "id": "hkm.34076991-8c53-4b47-8eee-49ffcdb3e764",
+    "title": "Torikauppaa Rautatientorilla.",
+    "year": 1902,
+    "lat": 60.1719,
+    "lon": 24.94344,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Trampus, Charles"
+    ],
+    "sha256": "1edfba9f0077f6da0b0b1e853a455eaf5ef31d7da89f2bde12e640ee11d78dce",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "ferry",
+    "id": "hkm.87F29DB3-BBEF-4051-93CA-42AEE87D5251",
+    "title": "Näkymä Suomenlinnan lautalta Eteläsataman suuntaan",
+    "year": 1970,
+    "lat": 60.15797,
+    "lon": 24.95899,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Rista, Eeva"
+    ],
+    "sha256": "a3aeeea523441209b634b6e49b2a523858c81ae9e415a934ca020c0dedd1e04a",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "market",
+    "id": "hkm.ed7a34a3-442a-42ee-b63b-35f55dd49f03",
+    "title": "Asiakkaita torikojujen luona Kauppatorilla.",
+    "year": 1968,
+    "lat": 60.167,
+    "lon": 24.955,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Nurmi, Siiri"
+    ],
+    "sha256": "149cefefccacc05d7600ee40c9091e5b80fc8574c1b24fcb3888ff20493d1b6f",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "pasila",
+    "id": "hkm.40FBED1C-3772-496D-A975-8EDBCB9378F2",
+    "title": "Ensimmäinen raitiovaunu Pasilassa 9",
+    "year": 1928,
+    "lat": 60.19883,
+    "lon": 24.93333,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [],
+    "sha256": "ee8ca6d39019013a34f03dbe952931579fd64d767b5d66acd53cfe4c25072d38",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "kallio",
+    "id": "hkm.0C9C76F8-054E-4710-BC98-7AA2C79F266A",
+    "title": "Liikennelaitoksen raitiovaunu Ensi linjalla.",
+    "year": 1970,
+    "lat": 60.18307,
+    "lon": 24.94761,
+    "license": "CC BY 4.0",
+    "rights": "https://creativecommons.org/licenses/by/4.0/deed.fi",
+    "authors": [],
+    "sha256": "b9b3f9d721f6660692841c072882bdfced2120f3bde9b25fa88ac77eecb16ce1",
+    "access": [
+      "CC BY 4.0 -merkinnällä varustetut kuvat ovat vapaasti ladattavissa ja käytettävissä, kunhan mainitset kuvaajan/tekijän nimen (jos tiedossa) ja Helsingin kaupunginmuseon.\n\nKuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta. Tarkemmat lisenssiehdot löytyvät Creative Commons -lisenssisivulta."
+    ]
+  },
+  {
+    "name": "meilahti",
+    "id": "hkm.011E8BC3-0853-4D75-B440-59B1BCEDC518",
+    "title": "Munkkiniemen vaunu pysäkillä Meilahdessa",
+    "year": 1938,
+    "lat": 60.19135,
+    "lon": 24.90019,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Neittamo Oy"
+    ],
+    "sha256": "68342058260970ff684e0039f718a17daa85a5646ee789bbfea45ff2fbb21799",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "toolo",
+    "id": "hkm.22EECBEE-644A-456E-A67E-C4F961B5DA1D",
+    "title": "Mannerheimintie Humalistonkadun kulmasta pohjoiseen",
+    "year": 1950,
+    "lat": 60.18369,
+    "lon": 24.91817,
+    "license": "PDM",
+    "rights": "https://creativecommons.org/publicdomain/mark/1.0/deed.fi",
+    "authors": [
+      "Heinonen, Eino"
+    ],
+    "sha256": "1fbfa295c10d595551ffe8541596bc6b79baa432994a68f85613af331643a789",
+    "access": [
+      "Ei tiedossa olevia tekijänoikeusrajoituksia. Kuvia saa käyttää vapaasti. Pyydämme, että käytön yhteydessä mainitaan valokuvaaja ja kuva-arkisto (valokuvaajan nimi ja Helsingin kaupunginmuseo). Kuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta."
+    ]
+  },
+  {
+    "name": "katajanokka",
+    "id": "hkm.991CC669-BFD8-4A57-9421-59B722E3B0F6",
+    "title": "Raitiovaunu pysäkillä Merisotilaankatu 12 edustalla",
+    "year": 1984,
+    "lat": 60.16612,
+    "lon": 24.96964,
+    "license": "CC BY 4.0",
+    "rights": "https://creativecommons.org/licenses/by/4.0/deed.fi",
+    "authors": [
+      "Alanco, Jan"
+    ],
+    "sha256": "864d2eb34dc59939f6e54bf90c97e096ee4244e42213c9678d29010dcbc5e676",
+    "access": [
+      "CC BY 4.0 -merkinnällä varustetut kuvat ovat vapaasti ladattavissa ja käytettävissä, kunhan mainitset kuvaajan/tekijän nimen (jos tiedossa) ja Helsingin kaupunginmuseon.\n\nKuvan käyttäjällä on vastuu tekijänoikeuksien ja yksityisyyden suojan kunnioittamisesta. Esimerkiksi henkilökuvien käyttö markkinoinnissa ja/tai mainonnassa on kielletty ilman kuvassa olevan henkilön suostumusta. Tarkemmat lisenssiehdot löytyvät Creative Commons -lisenssisivulta."
+    ]
+  }
+]

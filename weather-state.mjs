@@ -47,14 +47,24 @@ export function sample(mode, cache, pos, now, online) {
     windZ: Math.cos(angle) * wind,
   };
 }
-export function observations(createWorker, clock = Date.now) {
+export function observations(createWorker, clock = Date.now, shared) {
   const cache = { grid: null, station: null },
     channels = { grid: 5, station: 10 },
     pending = new Set();
   const next = { grid: 0, station: 0 },
     errors = { grid: 0, station: 0 };
-  let worker;
-  function pause() {
+  let worker, ticket;
+  function release(reading) {
+    if (ticket) shared.finish(ticket, reading, clock());
+    ticket = 0;
+  }
+  function pause(cancelled = true) {
+    // A hidden tab can terminate a request before the first sample.
+    // Retry cancelled work after a short cooldown, preserving failure backoff.
+    if (cancelled)
+      for (const key of pending)
+        next[key] = Math.min(next[key], clock() + 15000);
+    release(null);
     worker?.terminate();
     worker = null;
     pending.clear();
@@ -62,19 +72,39 @@ export function observations(createWorker, clock = Date.now) {
   function due() {
     const now = clock();
     for (const key of ["grid", "station"]) {
+      if (cache[key]?.time > now) {
+        cache[key] = null;
+        next[key] = 0;
+      }
+    }
+    const latest = shared?.read(now);
+    if (latest && (!cache.station || latest.time > cache.station.time))
+      cache.station = latest;
+    for (const key of ["grid", "station"]) {
       if (pending.has(key) || now < next[key]) continue;
+      if (shared && key === "station") {
+        ticket = shared.reserve(now);
+        if (!ticket) continue;
+      }
       next[key] = now + channels[key] * minute * Math.min(4, 2 ** errors[key]);
       if (!worker) {
         try {
           worker = createWorker();
         } catch {
+          release(null);
           errors[key]++;
           continue;
         }
         const current = worker;
         worker.onmessage = ({ data }) => {
           if (current !== worker || !pending.delete(data.key)) return;
-          if (data.value) cache[data.key] = data.value;
+          if (data.key === "station") release(data.value);
+          if (
+            data.value &&
+            data.value.time <= clock() &&
+            (!cache[data.key] || cache[data.key].time <= data.value.time)
+          )
+            cache[data.key] = data.value;
           if (data.value || data.repeat) errors[data.key] = 0;
           else {
             const k = data.key;
@@ -84,7 +114,7 @@ export function observations(createWorker, clock = Date.now) {
           }
         };
         worker.onerror = () => {
-          if (current === worker) pause();
+          if (current === worker) pause(false);
         };
       }
       pending.add(key);

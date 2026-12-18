@@ -1,3 +1,5 @@
+import { boardContexts } from "./alert-match.js";
+import { attachNotices } from "./service-notices.js";
 import { apiPost } from "./api-client.js";
 import { endpoint } from "./transit-endpoint.js";
 import { setStopBoard, nearbyStops } from "./stops.js";
@@ -33,6 +35,15 @@ export function watchBoard(stop, node, filter) {
     redrawAt = 0,
     minimum;
   if (!endpoint || !id) return () => {};
+  let notices,
+    services = [];
+  if (node) {
+    const host = document.createElement("aside");
+    node.after(host);
+    notices = attachNotices(host, endpoint, (now) =>
+      boardContexts(id, services, now),
+    );
+  }
   let boarding = filter?.boarding,
     watched = boarding?.line || "",
     destination = boarding?.to || "",
@@ -65,7 +76,8 @@ export function watchBoard(stop, node, filter) {
   function draw() {
     const now = Date.now(),
       entry = cache.get(id);
-    const current = entry && now - entry.time < 90000;
+    const current =
+      entry && entry.time <= now + 10000 && now - entry.time < 90000;
     // Cache entries are replaced, never mutated. Skip formatting and DOM
     // work until a countdown, departure expiry or board status can change.
     const state = current ? entry : minimum || pending;
@@ -146,6 +158,8 @@ export function watchBoard(stop, node, filter) {
           choices[0];
         shown = picked ? [picked] : [];
       } else shown = values.slice(0, 3);
+      services = shown;
+      notices.refresh();
       if (current && !shown.length)
         node.append(
           boarding
@@ -211,8 +225,10 @@ export function watchBoard(stop, node, filter) {
     if (
       !pending &&
       !minimum &&
-      now >= next &&
-      now - (cache.get(id)?.time || 0) >= 35000
+      (now >= next || next > now + 40000) &&
+      (!cache.has(id) ||
+        cache.get(id).time > now + 10000 ||
+        now - cache.get(id).time >= 35000)
     ) {
       pending = true;
       next = now + 40000;
@@ -224,7 +240,13 @@ export function watchBoard(stop, node, filter) {
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        if (data.code === stop.code) {
+        if (
+          data.code === stop.code &&
+          Number.isFinite(data.time) &&
+          data.time <= Date.now() + 10000 &&
+          data.time > Date.now() - 90000 &&
+          Array.isArray(data.rows)
+        ) {
           if (cache.size >= 64) cache.delete(cache.keys().next().value);
           cache.set(id, data);
         }
@@ -241,6 +263,7 @@ export function watchBoard(stop, node, filter) {
   document.addEventListener("visibilitychange", tick);
   return () => {
     clearInterval(timer);
+    notices?.dispose();
     controller.abort();
     document.removeEventListener("visibilitychange", tick);
     if (owner === key) paint(key, stop.code, []);

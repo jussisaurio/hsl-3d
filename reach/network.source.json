@@ -1,0 +1,17 @@
+{
+  "publisher": "Helsingin seudun liikenne (HSL)",
+  "dataset": "HSL GTFS",
+  "source": "https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip",
+  "terms": "https://www.hsl.fi/en/opendata",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "changes": "Stop and trip selection, calendar expansion, deduplication and compact binary encoding.",
+  "version": "2026-12-18 05:28:15",
+  "firstDay": "2026-12-17",
+  "lastDay": "2027-02-14",
+  "sourceSHA256": "e51874accc80801d8f2299cd134ce6934d4d7c605b47e62e020dadb21b9962e3",
+  "packSHA256": "f27f8746e552456861c6738f7718a424b8e724ebb4cb1498ded2254ecd23703d",
+  "bytes": 1218279,
+  "stopPoints": 8264,
+  "patterns": 20443,
+  "format": 2
+}

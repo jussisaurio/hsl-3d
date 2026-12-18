@@ -1,0 +1,33 @@
+# How far can I get?
+
+Side trips → Observe → How far can I get? opens the reachability map. The origin is a snapshot of the app position. Map origin re-reads that position. Now, +30m and +1h refresh the departure clock. Tap stop dots or use the arrows for an itinerary and optionally start from the selected point. A duration change locally filters the one-hour result.
+
+The timetable and worker load only when opened. All route computation runs on device. No position goes to HSL or a backend. The worker uses one packed HSL schedule, including its own stop names and IDs, independently of live vehicles. The shared City pulse map covers the central region. The distance grid and reachable stops extend beyond it.
+
+## Limits
+
+These are timetable estimates for exploration. The map uses no delay, disruption or accessibility data. Solid segments connect endpoints schematically. Dashed walks use estimated distance times 1.25 at 1.35 m/s. The first walk can cover up to 850 m and transfers up to 350 m. Transfers add 60 s or respect a longer HSL minimum. Same-stop timed transfers receive the same buffer, so some short connections are missed. Walking can still cross barriers or unmapped water. An arrival means reaching a stop directly on foot from the origin or alighting there. There is no final walk from a different stop. No service is extrapolated outside the feed.
+
+The service calendar includes exceptions and overlapping service days. Service seconds count from Helsinki noon minus 12 hours. The earliest searchable time discounts spill from the preceding omitted service day using the feed's maximum time. The last hour of the feed is reserved for the search horizon. The baker expects HSL's grouped-by-trip CSV export with integer IDs and explicit stop times. Conditional pickup and drop-off are excluded. Single-stop trips cannot contribute any rides. Pattern matching uses stop sequence, timing offsets, restrictions and exact line names. The UI distinguishes the H tram and H train by boarding mode.
+
+## Shoreline estimates
+
+OpenStreetMap water, piers and bridge ways from the bundled OpenFreeMap vector tiles are rasterised at approximately 4.75 m in the centre and 9.5 m in the wider region. Tagged private or off-limits bridges, railways and motorways do not create crossings. We use a straight line on land and bounded A* around water, without cutting diagonally through corners. Reachable detours are drawn on selection. Stop positions up to six cells offshore snap to the nearest pier or land for walking, including ferry berths and a submerged metro platform. Map positions on open water cannot start walks. The worker loads the compressed shoreline mask and precomputed transfer exceptions alongside the timetable. The timetable source digest must match.
+
+Coverage includes 6,933 of the December 18 feed's 8,264 stops. Beyond the bundled tiles the straight-line estimate remains in effect. The raster can miss narrow channels and pedestrian crossings, especially outside the centre. This is a shoreline constraint, not a full pedestrian network. Stop anchoring and bridge clearance are estimates.
+
+After modifying OSM tiles or walking costs, run `node reach/bake-shore.mjs` from the project root and include the updated shore.pack. The schedule refresh command rebuilds both packs and checks them together.
+
+## Updating
+
+Run from the repository root with Python 3.11+ and modern Node. Refresh regularly during data releases, ideally daily. The refresh script downloads HSL's official ZIP into temporary storage, verifies provenance, date, sizes, counts and rollback protection, and tests the replacement before changing tracked assets. Inspect both changes before release.
+
+```sh
+python3 -B reach/test_refresh.py
+python3 -B reach/refresh-reach.py
+node --test reach/reach.test.mjs tests/trip-menu.test.mjs
+```
+
+With a fresh local ZIP use `python3 -B reach/refresh-reach.py --zip /path/to/hsl.zip --check` to verify byte reproduction. Historical ZIPs over two days old intentionally fail freshness checks. For historical analysis only, bake to a temporary path with `python3 -B reach/bake-reach.py /path/to/hsl.zip /tmp/old.pack`. Keep source archives out of version control.
+
+Adapted from [Helsingin seudun liikenne (HSL) GTFS](https://www.hsl.fi/en/opendata), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See network.source.json for changes, dates, source URL and SHA-256 digests. Map © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap.

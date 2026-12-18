@@ -1,3 +1,4 @@
+import { portPanel } from "./port-panel.js";
 import { startAIS } from "./ais-feed.js";
 import { createShips } from "./ais-ships.js";
 import "./harbour-watch.css";
@@ -37,6 +38,11 @@ export function watch(api, { page, button, markers }) {
     <h3 id="ais-name">Listening for ships…</h3>
     <div id="ais-facts"></div>
     <div class="trip-actions">${button("prev", "‹", "secondary")}${button("centre", "Find ship", "primary")}${button("next", "›", "secondary")}</div>
+    <details class="port-board"><summary>Helsinki arrivals &amp; departures</summary>
+      <div role="status"></div>
+      <ol class="port-list"></ol>
+      <small>Helsinki time · Recent port calls and estimates for the next six hours. Find ship uses a current AIS match. Ports may report late. Check your ferry operator for boarding.</small>
+    </details>
     <div class="ais-credit">${button("quay", "Overview")}<a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / Digitraffic</a> <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
     <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only.</small>`,
     {
@@ -91,7 +97,17 @@ export function watch(api, { page, button, markers }) {
   el('[data-go="next"]').setAttribute("aria-label", "Next vessel");
   const controls = [...el(".trip-actions").children];
   controls.forEach((b) => (b.disabled = true));
+  const ports = portPanel(
+    el(".port-board"),
+    () => visible,
+    (track) => {
+      id = track.fix.mmsi;
+      centre(track);
+      next = 0;
+    },
+  );
   function connect() {
+    if (document.hidden) ports.pause();
     stop?.();
     stop = null;
     next = 0;
@@ -152,6 +168,7 @@ export function watch(api, { page, button, markers }) {
         : offline
           ? "Reconnecting automatically."
           : "Waiting for recent positions, headings and dimensions.";
+    ports.update();
     if (v) pin.textContent = v.meta.name || "AIS";
   }
   function update(now, vehicles) {
@@ -173,6 +190,7 @@ export function watch(api, { page, button, markers }) {
     dispose() {
       document.removeEventListener("visibilitychange", connect);
       stop?.();
+      ports.dispose();
       ships.dispose();
     },
   };

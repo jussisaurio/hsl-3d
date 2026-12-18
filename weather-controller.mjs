@@ -1,4 +1,7 @@
+import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
+import { roadUniforms } from "./road-light.js";
+import { filmStrength, surfaceRain } from "./surface-rain.mjs";
 import { skyLayer } from "./weather-sky.mjs";
 export function createWeather(
   {
@@ -23,6 +26,8 @@ export function createWeather(
         new Worker(new URL("./weather.worker.mjs", import.meta.url), {
           type: "module",
         })),
+    options.clock ?? Date.now,
+    options.stationCache ?? kaisaniemi,
   );
   const load = options.load ?? (() => import("./precipitation.mjs"));
   const clock = options.clock ?? Date.now;
@@ -39,7 +44,10 @@ export function createWeather(
     last = -Infinity,
     listener;
   const opts = {};
+  let film = surfaceRain(),
+    strength = 0;
   function pause() {
+    film = surfaceRain();
     feed.pause();
     last = -Infinity;
     hide();
@@ -100,10 +108,12 @@ export function createWeather(
           loading = false;
         });
     }
+    strength = filmStrength(wet);
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
   }
   function update(now, cabin, online, regional) {
+    roadUniforms.roadFilm.value = 0;
     if (doc.hidden || mode === "off") return;
     if (now - last > 500 || observed !== (mode === "live" && online)) {
       last = now;
@@ -121,6 +131,10 @@ export function createWeather(
     const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1;
     if (snapshot.cover || snapshot.mist) sky ??= skyLayer(scene, skyNoise);
     if (sky) sky.update(now, snapshot, daylight.value, altitude, indoor);
+    if (!indoor && altitude < 180) {
+      const current = film(now, strength, p);
+      if (snapshot.demo || snapshot.grid) roadUniforms.roadFilm.value = current;
+    }
     if (!wet || indoor || altitude >= 180) return;
     if (!rain) {
       rain = precipitation.precipitation({ compact });
@@ -133,6 +147,7 @@ export function createWeather(
     rain.update(now, wet, width, height, altitude, opts);
   }
   function hide() {
+    roadUniforms.roadFilm.value = 0;
     sky?.hide();
     if (rain) rain.mesh.visible = false;
   }

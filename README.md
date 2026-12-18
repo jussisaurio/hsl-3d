@@ -10,7 +10,13 @@ Explore Helsinki by following live buses, trams, trains and ferries through a 3D
 
 Open **Side trips** with G or the yellow ticket. [Harbour watch](https://jussisaurio.github.io/hsl-3d/?ships=1) listens for vessels around Helsinki. Use the arrows and **Find ship** to visit one. [Fintraffic / Digitraffic](https://www.digitraffic.fi/en/marine-traffic/) provides the AIS positions, even during transit replay. The app smooths motion between reports and simulates hulls and wakes. Reports may be delayed or incomplete. Close the activity to disconnect.
 
-In **Weather room**, choose **FMI live** for [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/open-data) observations from Kaisaniemi and a regional radar map. The ring marks the camera. The app samples the radar locally and estimates the precipitation type. Station readings describe one location. Cloud, haze, rain and snow are visual simulations. Live observations pause in replay. **Preview rain** and **Preview snow** work without FMI requests. Close the panel to explore and choose **Off** to clear the effects. Both data sources use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+In **Weather room**, choose **FMI live** for [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/open-data) observations from Kaisaniemi and a regional radar map. The ring marks the camera. The app samples the radar locally and estimates the precipitation type. Station readings describe one location. Cloud, haze, rain, snow and road wetness are visual simulations. Wet asphalt and platforms respond to the local radar estimate and inferred liquid fraction. They do not measure actual road conditions. Live observations pause in replay. **Preview rain** and **Preview snow** work without FMI requests. Close the panel to explore and choose **Off** to clear the effects. Both data sources use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+In live weather, **Read Lapinlahti road sensors** checks two local Fintraffic probes on kt51. Their reports can disagree. Choose **Visit Lapinlahti** to see the surrounding area. These readings are separate from the simulated street sheen.
+
+Open **City pulse** for a network map. Filter by area and mode, colour reports by delay, then tap a dot to inspect or ride. **Fastest report** and **Biggest delay** select a service without moving the camera. Counts cover reports up to ten seconds old. **Check headway** uses the first two matching upcoming departures at a live vehicle’s reported next stop. The interval may be scheduled, predicted or mixed. It does not measure passenger wait times or crowding. Harbour and Kaisaniemi show current observations even during a transit replay. The backdrop uses bundled route shapes and OpenStreetMap data. Run `node bake-pulse.js` to recreate it.
+
+**Time machine** opens the closest [Helsinki City Museum photograph](history/HISTORY.md) to your in-app position. Tap to enlarge, browse 14 images or play a five-photo decade quiz. **See this area today** switches from your current view to the neighbourhood of the museum pin.
 
 Try [Kumpula](https://jussisaurio.github.io/hsl-3d/?district=day&view=wood) or [Lauttasaari](https://jussisaurio.github.io/hsl-3d/?district=day&view=brick) for close views of illustrated façades. Nearby vector buildings share an optional 3072 × 3072 sheet on capable desktops. Recreate it with `npm run bake:facades -- --hd`. The real municipal photographs use a separate edge filter. It cannot restore text or architecture the survey missed.
 
@@ -51,6 +57,14 @@ The GitHub Pages site uses a separate Cloudflare Worker. One named Durable Objec
 For an alternative Node backend, run `node journey-server.js` on a separate Node 22 host with `DIGITRANSIT_KEY` in the environment. Serve it over HTTPS. The default port is 8787 and the allowed browser origin is `https://jussisaurio.github.io`. Override with `PORT` and `JOURNEY_ORIGIN`. Set `VITE_JOURNEY_ENDPOINT` to the full HTTPS URL ending in `/api/journey` when building the frontend. Other origins without that URL omit the planner. Never put the key in a Vite public variable. The server accepts a fixed query and caps upstream searches at five per second and six concurrent per process. Origin checks alone cannot prevent scripted requests.
 
 Run `node --test tests/journey-api.test.js tests/journey-timing.test.js` offline or `node tools/journey-check.js` for two real routing requests in Chromium and WebKit.
+
+### HSL service notices
+
+Open **Search → HSL service notices** for active and upcoming bulletins. Select a mapped stop code to open its board. The **Accessibility notices only** filter uses the official [GTFS accessibility field](https://gtfs.org/documentation/realtime/reference/#enum-effect). An empty list does not confirm step-free access. Some HSL bulletins may lack that tag.
+
+Expand a warning on a stop board or a journey leg for details. Stop notices use boarding and alighting times. Route, pattern, trip and agency notices can cover the entire ride. A route notice alone cannot establish that a specific departure is cancelled. Only boarding and alighting stops are checked in journey results. The board checks its own stop and the displayed services. Alerts are live even in replay.
+
+The [Digitransit HSL service alerts](https://digitransit.fi/en/developers/apis/1-routing-api/disruption-info/) request uses the versioned `/api/alerts` endpoint. Only a language code is sent in its body. Stop and line matching and accessibility filtering run locally. English, Finnish and Swedish share one upstream query and one minute of cache in the existing worker. Open notice views share a request, pause while hidden and drop snapshots at two minutes. Coverage varies and notices can be unavailable.
 
 ### Rolling out API changes
 

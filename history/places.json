@@ -1,0 +1,138 @@
+[
+  [
+    "myllypuro",
+    "hkm.FA17C79A-67C6-49A1-8AC2-3F8556F0D88D",
+    "1990",
+    "POINT(25.06869 60.22103)",
+    "CC BY 4.0",
+    [
+      "Alanco, Jan"
+    ]
+  ],
+  [
+    "station83",
+    "hkm.00FA5A84-1E81-41D6-BD35-3ED9B21B1791",
+    "1983",
+    "POINT(24.94344 60.17190)",
+    "CC BY 4.0",
+    [
+      "Alanco, Jan"
+    ]
+  ],
+  [
+    "station",
+    "hkm.2754DE47-153B-4724-B582-9B1EE73AC728",
+    "1909",
+    "POINT(24.94344 60.17190)",
+    "PDM",
+    [
+      "Brander, Signe"
+    ]
+  ],
+  [
+    "station71",
+    "hkm.4F8BFBDD-2539-496C-B549-489C013A2960",
+    "1971",
+    "POINT(24.94344 60.17190)",
+    "PDM",
+    [
+      "Rista, Simo"
+    ]
+  ],
+  [
+    "buses",
+    "hkm.0B7A0D3F-08C0-457F-80AA-04694783F166",
+    "1948",
+    "POINT(24.94344 60.17190)",
+    "PDM",
+    [
+      "Foto Roos"
+    ]
+  ],
+  [
+    "rail-yard",
+    "hkm.0398CCCB-B39C-4DB7-8111-CD8198331F81",
+    "1907",
+    "POINT(24.94344 60.17190)",
+    "PDM",
+    [
+      "Brander, Signe"
+    ]
+  ],
+  [
+    "square",
+    "hkm.34076991-8c53-4b47-8eee-49ffcdb3e764",
+    "1902",
+    "POINT(24.94344 60.17190)",
+    "PDM",
+    [
+      "Trampus, Charles"
+    ]
+  ],
+  [
+    "ferry",
+    "hkm.87F29DB3-BBEF-4051-93CA-42AEE87D5251",
+    "1970",
+    "POINT(24.95899 60.15797)",
+    "PDM",
+    [
+      "Rista, Eeva"
+    ]
+  ],
+  [
+    "market",
+    "hkm.ed7a34a3-442a-42ee-b63b-35f55dd49f03",
+    "1968",
+    "POINT(24.955 60.167)",
+    "PDM",
+    [
+      "Nurmi, Siiri"
+    ]
+  ],
+  [
+    "pasila",
+    "hkm.40FBED1C-3772-496D-A975-8EDBCB9378F2",
+    "1928",
+    "POINT(24.93333 60.19883)",
+    "PDM",
+    []
+  ],
+  [
+    "kallio",
+    "hkm.0C9C76F8-054E-4710-BC98-7AA2C79F266A",
+    "1970",
+    "POINT(24.94761 60.18307)",
+    "CC BY 4.0",
+    []
+  ],
+  [
+    "meilahti",
+    "hkm.011E8BC3-0853-4D75-B440-59B1BCEDC518",
+    "1938",
+    "POINT(24.90019 60.19135)",
+    "PDM",
+    [
+      "Neittamo Oy"
+    ]
+  ],
+  [
+    "toolo",
+    "hkm.22EECBEE-644A-456E-A67E-C4F961B5DA1D",
+    "1950",
+    "POINT(24.91817 60.18369)",
+    "PDM",
+    [
+      "Heinonen, Eino"
+    ]
+  ],
+  [
+    "katajanokka",
+    "hkm.991CC669-BFD8-4A57-9421-59B722E3B0F6",
+    "1984",
+    "POINT(24.96964 60.16612)",
+    "CC BY 4.0",
+    [
+      "Alanco, Jan"
+    ]
+  ]
+]

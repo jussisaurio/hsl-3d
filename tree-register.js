@@ -1,10 +1,21 @@
+import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 let index;
 export async function streetTrees(key) {
   try {
     index ??= fetch("/trees/index.json", {
       signal: AbortSignal.timeout(6000),
-    }).then((r) => r.json());
+    }).then(async (r) => {
+      if (!r.ok) throw Error("Missing tree index");
+      const data = await r.json();
+      if (!files) return data;
+      if (!data.trees || !data.counts) throw Error("Invalid tree index");
+      Object.assign(files, data.trees);
+      return data.counts;
+    }).catch((error) => {
+      index = null; // Another tile can retry after a transient failure.
+      throw error;
+    });
     const count = (await index)[key];
     if (!count) return;
     const response = await fetch("/trees/" + key + ".bin", {

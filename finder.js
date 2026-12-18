@@ -1,3 +1,4 @@
+import {stationViews, harborViews, districtViews, streetViews} from "./places.js";
 import { endpoint } from "./transit-endpoint.js";
 import { used } from "./metrics.js";
 import { assetFetch } from "./asset-url.js";
@@ -25,10 +26,6 @@ function element(tag, text) {
 }
 export function createFinder({
   myLocation,
-  stationViews,
-  harborViews,
-  districtViews,
-  streetViews,
   cities,
   colors,
   limits,
@@ -438,7 +435,7 @@ export function createFinder({
   }
   function results(autoOpen) {
     const term = fold(input.value);
-    const { vehicles, x, z, online } = state();
+    const { vehicles, x, z, online, w, h } = state();
     keys.reset();
     refreshSaved = null;
     list.replaceChildren();
@@ -448,7 +445,27 @@ export function createFinder({
       $("#shuffle small").textContent = "Board a moving service";
       const button = nearby();
       if (!term) {
-        if (endpoint) list.append(planner());
+        if (endpoint) {
+          const notices = element("button", "HSL service notices");
+          notices.className = "service-bulletins";
+          notices.setAttribute("aria-haspopup", "dialog");
+          notices.onclick = async () => {
+            notices.disabled = true;
+            try {
+              const [{ openNotices }, stops] = await Promise.all([
+                import("./service-notices.js"),
+                ensureIndex(),
+              ]);
+              if (notices.isConnected && !$("#finder").hidden)
+                openNotices(endpoint, stops, (stop) => watchStop(stop));
+            } catch {
+              notices.textContent = "Notices unavailable · Retry";
+            } finally {
+              notices.disabled = false;
+            }
+          };
+          list.append(planner(), notices);
+        }
         const codes = saved.read();
         if (codes.length) savedList(codes);
       }
@@ -504,7 +521,7 @@ export function createFinder({
       ["Helsinki Cathedral", 731, 402, 245, 0.14],
       ["Market Square", 783, 760, 435, 1.96],
       ["South Harbour", 925, 858, 340, 0.42, 0.235],
-      ...stationViews(),
+      ...stationViews(w, h),
       ["Station platforms", 105, 118, 120, 3.48, 0.29],
       ["Olympic Stadium", -683, -1450, 435, 0.6, 0.48],
       ["Hietalahti Market Hall", -522, 1264, 195, 2.45, 0.41],

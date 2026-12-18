@@ -1,3 +1,4 @@
+import { roadReader } from "./road-station.mjs";
 import { strongest } from "./weather-state.mjs";
 import { createWeather } from "./weather-controller.mjs";
 import "./atmosphere.css";
@@ -86,15 +87,30 @@ function weatherWithBadge(options) {
   badge.className = "wx-badge";
   document.querySelector("#trips").append(badge);
   return createWeather(options, {
-    status({mode, online, station, grid}, pending, error) {
-      const text = mode === "off" ? "" : error ? "Weather error" :
-        mode === "rain" ? "Rain preview" : mode === "snow" ? "Snow preview" :
-        !online ? "FMI paused" : station && grid ? "FMI live" :
-        pending ? "FMI…" : station || grid ? "FMI partial" : "FMI offline";
+    status({ mode, online, station, grid }, pending, error) {
+      const text =
+        mode === "off"
+          ? ""
+          : error
+            ? "Weather error"
+            : mode === "rain"
+              ? "Rain preview"
+              : mode === "snow"
+                ? "Snow preview"
+                : !online
+                  ? "FMI paused"
+                  : station && grid
+                    ? "FMI live"
+                    : pending
+                      ? "FMI…"
+                      : station || grid
+                        ? "FMI partial"
+                        : "FMI offline";
       if (badge.textContent !== text) badge.textContent = text;
     },
   });
 }
+const readRoad = roadReader();
 export function atmosphere(api, { page, button, close }) {
   const controller = api.weather(weatherWithBadge),
     modes = ["off", "live", "rain", "snow"],
@@ -105,6 +121,40 @@ export function atmosphere(api, { page, button, close }) {
     if (!peak || !api.state().online || Date.now() - peak.time > 1200000)
       return;
     api.view(peak.x, peak.z, 128, -0.3, 0.74);
+    close();
+  };
+  let pendingRoad,
+    entries = [],
+    opened = false;
+  function resetRoad() {
+    pendingRoad?.abort();
+    pendingRoad = null;
+    entries = [];
+    opened = false;
+  }
+  actions.road = async (button) => {
+    if (pendingRoad || !api.state().online) return;
+    opened = true;
+    const request = (pendingRoad = new AbortController());
+    const timeout = setTimeout(() => request.abort(), 9000);
+    button.disabled = true;
+    put(".wx-probes", "Reading road sensors…");
+    try {
+      const result = await readRoad(request.signal);
+      if (pendingRoad === request) entries = result;
+    } catch {
+      if (pendingRoad === request) entries = [];
+    } finally {
+      clearTimeout(timeout);
+      button.disabled = false;
+      if (pendingRoad === request) {
+        pendingRoad = null;
+        showRoad();
+      }
+    }
+  };
+  actions.lapinlahti = () => {
+    api.view(-2240.71, 823.22, 114, -0.35, 0.72);
     close();
   };
   for (const k of modes) actions[k] = () => controller.select(k);
@@ -122,6 +172,14 @@ export function atmosphere(api, { page, button, close }) {
    <div class="wx-scale">mm/h ${["<0.1", "0.1+", "1+", "3+", "10+"].map((s, i) => '<span style="color:' + palette[i] + '">● ' + s + "</span>").join("")}</div>
    <div class="wx-radar"></div>
    ${button("chase", "Visit strongest echo", "primary")}
+   <div class="wx-line">${button("road", "Read Lapinlahti road sensors")}</div>
+   <div class="wx-probes" role="status" style="white-space:pre-line"></div>
+   <div class="wx-local" hidden>
+     ${button("lapinlahti", "Visit Lapinlahti")}
+     <p>Two probes on kt51. Local reports can differ. These readings do not set road wetness in the simulation. Adapted from
+     <a target="_blank" rel="noopener noreferrer" href="https://www.digitraffic.fi/en/road-traffic/">Fintraffic / digitraffic.fi</a> ·
+     <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+   </div>
  </div>
  <p class="wx-hint"></p>
  <p>Adapted from the <a target="_blank" rel="noopener noreferrer" href="https://en.ilmatieteenlaitos.fi/open-data">Finnish Meteorological Institute</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>`,
@@ -135,7 +193,28 @@ export function atmosphere(api, { page, button, close }) {
     if (node.textContent !== t) node.textContent = t;
   };
   let lastMode;
-  return controller.subscribe((s, pending, error) => {
+  function showRoad() {
+    if (!opened || pendingRoad) return;
+    const now = Date.now();
+    const rows = entries.filter((r) => r.time <= now && now - r.time <= 900000);
+    el(".wx-local").hidden = !rows.length;
+    put(
+      ".wx-probes",
+      rows
+        .map(
+          (r) =>
+            "Probe " +
+            r.n +
+            " · " +
+            clock.format(r.time) +
+            " · " +
+            r.description +
+            (r.temp === null ? "" : " · " + metric(r.temp, " °C", 1)),
+        )
+        .join("\n") || "No recent road readings. Try again later.",
+    );
+  }
+  const subscription = controller.subscribe((s, pending, error) => {
     const { station, grid, mode, demo, rate, online } = s,
       reading = demo || station;
     if (mode !== lastMode) {
@@ -146,6 +225,12 @@ export function atmosphere(api, { page, button, close }) {
     }
     const live = mode === "live" && online;
     el(".wx-grid").hidden = !live;
+    if (live) showRoad();
+    else if (opened) {
+      resetRoad();
+      put(".wx-probes", "");
+      el(".wx-local").hidden = true;
+    }
     put(
       ".wx-source",
       demo
@@ -235,7 +320,13 @@ export function atmosphere(api, { page, button, close }) {
               " mm/h. Close the panel and explore at street level. Select Off to clear."
             : !online
               ? "Current observations resume with live transit. Previews work in replay."
-              : "Times in Helsinki. Radar is an estimate at roughly 1 km. The sky and precipitation type are simulated. Close this panel to explore. Select Off to stop updates."),
+              : "Times in Helsinki. Radar is an estimate at roughly 1 km. Sky, precipitation type and road wetness are simulated. Close this panel to explore. Select Off to stop updates."),
     );
   });
+  return {
+    dispose() {
+      resetRoad();
+      subscription.dispose();
+    },
+  };
 }

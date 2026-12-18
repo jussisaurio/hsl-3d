@@ -171,113 +171,13 @@ if(query.has("perf"))
   import("./frame-monitor.js").then(({frameMonitor})=>{ monitor=frameMonitor(renderer); });
 const tourLight = query.get("flyover");
 const crossing = query.get("crossing");
-function harborViews() {
-  const fit = Math.max(1, (1.47 * innerHeight) / innerWidth);
-  return [
-    ["palace", "Eteläranta 10 · Palace", 743, 1003, 76 * fit, 1.63, 0.118, 14],
-    [
-      "market",
-      "Kauppatori · Market",
-      824,
-      752,
-      105 * Math.sqrt(fit),
-      0.28,
-      0.72,
-      1.3,
-    ],
-    [
-      "obelisk",
-      "Kauppatori · Keisarinnankivi",
-      856.37,
-      739.4,
-      22,
-      0.28,
-      0.108,
-      5.9,
-    ],
-    [
-      "frontage",
-      "Kauppatori · Pohjoisesplanadi 7",
-      854,
-      696,
-      35 * Math.sqrt(fit),
-      -0.324,
-      0.116,
-      11,
-    ],
-    ["knits", "Kauppatori · Textiles", 875.5, 744.0, 4.65, -0.62, 0.371, 1.306],
-    ["fruit", "Kauppatori · Stalls", 804, 751.6, 7.8, -1.72, 0.23, 1.4],
-    ["aisle", "Kauppatori · Aisle", 800, 750, 17, -1.525, 0.12, 1.75],
-    ["waterline", "South Harbour · Waterline", 745, 927, 256, 1.074, 0.036, 10],
-    ["windows", "Eteläranta 10 · Windows", 743, 1003, 19, 1.08, 0.54, 14],
-    [
-      "quay",
-      "Eteläranta 10 · Quay",
-      743,
-      1003,
-      105 * Math.sqrt(fit),
-      2.24,
-      0.15,
-      12,
-    ],
-  ];
-}
 const harborLight = query.get("harbor");
 const harborTour = harborLight === "day" || harborLight === "night";
 const districtLight = query.get("district");
 const districtTour = districtLight === "night" || districtLight === "day";
 const streetLight = harborTour ? harborLight : districtTour ? districtLight : query.get("esplanadi");
-const districtViews = [
-  ["kasarmitori","Kaartinkaupunki · Kasarmitori",527.26,1039,13,1.63,.133,3.35],
-  ["shopfronts","Eteläranta · Shopfronts",734.2,838,15,1.29,.135,3.4],
-  ["ground-floor","Arkadiankatu · Street windows",-1008.7,342.16,19,-1.42,.12,4.2],
-  ["sashes","Arkadiankatu · Window detail",-1008.7,342.16,6,-.62,.12,4.2],
-  ["oak","Rautatientori · Oak doors",190.71,innerWidth < innerHeight ? 288.96 : 287.1,10.8,1.18,.084,2.9],
-  ["north-wing","Rautatientori · North wing",190.71,287.6,20,1.54,.128,9.3],
-  ["wood","Kumpula · Limingantie",885,-3403,41,2.1,.35,5],
-  ["balconies","Pasila · Balcony rows",-317.359,-2548.746,26,2.4,.15,18],
-  ["viiskulma","Punavuori · Viiskulma",146.31,1464.91,9,-.963,.19,3.05],
-  ["roobertinkatu","Punavuori · Iso Roobertinkatu",72.4,1280.74,9,-1.886,.19,4],
-  ["pasila","Pasila · Station approaches",-307.47,-2812.73,15,-2.913,.055,2.1],
-  ["panel","Kalasatama · Concrete panels",2547.781,-1599.637,20,2.48,.12,10],
-  ["brick","Lauttasaari · Brick courtyard",-3042.746,2730.285,16,.91,.16,8],
-  ["west-roofs","Lauttasaari · West roofs",-4344,1802,145,-.63,.47,10],
-  ["ridges","Lauttasaari · Harjakatot",-3310,1952,142,-.63,.48,12],
-  ["ruusulankatu","Töölö · Ruusulankatu",-795.02,-835.05,15,2.64,.134,9.37],
-  ["taivallahti","Töölö · Taivallahti",-1128.59,-139.66,25,-1.15,.095,11.27],
-  ["leppasuo","Leppäsuo · Street",-808.99,604.19,20,.61,.11,10.36],
-  ["jatkasaari","Jätkäsaari · Kanariankatu",-1563.18,2187.93,29,3.38,.13,11.4],
-  ["toolo","Töölö · Naistenklinikka",-1497.13,-1693.19,16,-.88,.135,9.8],
-  ["rooftops","Kaartinkaupunki · Rooftops",542,892,234,-1.08,.296,14],
-  ["solar","Kaartinkaupunki · Solar roofs",453,899,76,-.88,.81,26],
-  ["arrivals","Länsiterminaali 2 · Entrance",-1317.5,2677.8,37,2.43,.064,7.3],
-  ["lounge","Länsiterminaali 2 · Departures",-1366,2770,95,-.22,.14,16],
-  ["terminal","Länsiterminaali 2",-1357,2730,219,.93,.32,13],
-  ["port","Länsisatama",-1337,2707,580,.65,.56,10],
-  ["beacon","Suomenlinnan kirkko · Tower",2622.58,2941.96,56,-2.14,.68,31],
-  ["church","Suomenlinnan kirkko",2622.58,2941.96,103,.08,.29,19],
-  ["gate","Suomenlinna · Rantakasarmi",2558.06,2825.84,34,3.054,.084,3.6],
-  ["berth","Suomenlinna · Ferry berth",2503,2785,62,-2.62,.17,4],
-  ["landing","Suomenlinna · Päälaituri",2490,2785,196,-2.47,.19,11],
-  ["span","Pikku Mustasaaren silta",2384.245,2793.895,52,-.72,.22,2.8],
-  ["coast","Helsinki · Gulf of Finland",1710,1640,2180,-2.62,.29,8],
-  ["islands","Suomenlinna",2270,2915,274,-1.7,.34,9],
-  ["evening","Jätkäsaari · Upper floors",-1372,2224,165,-2.62,.32,23],
-];
 const streetTour = streetLight === "night" || streetLight === "day";
 const stationLight = streetTour ? streetLight : query.get("station");
-const streetViews = [
-  ["west", "Esplanadi · West", 351, 723, 19, -0.06, 0.12, 11],
-  ["south", "Esplanadi · South", 449, 801, 18, 3.2, 0.12, 10],
-  ["north", "Esplanadi · North", 423, 719, 18, 0.05, 0.13, 9],
-  ["east", "Esplanadi · East", 525, 717, 21, 0.06, 0.12, 9],
-  ["oblique", "Esplanadi · Oblique", 419, 720, 19, 0.89, 0.12, 8],
-  ["park", "Esplanadi · Park", 461, 739, 14, 0.18, 0.21, 9],
-  ["bookhouse", "Kirjatalo · Esplanadi", 255, 726.27, 31, .49, .134, 13],
-  ["kirjatalo", "Akateeminen Kirjakauppa · Pohjoisesplanadi 39", 262.8, 725.85, 13, 0.21, 0.13, 2.26],
-  ["books", "Kirjatalo · Display window", 246.8, 726.64, 5.3, -0.57, 0.33, 1.65],
-  ["arcade", "Kirjatalo · Entrance", 261.1, 725.93, 6.7, -0.4, 0.24, 1.65],
-];
 const replayCrossing = crossing === "day" || crossing === "night";
 const ride = replayCrossing ? null : query.get("ride");
 const rideId = ride === "bus" ? "6-1082" : ride === "tram" ? "40-633" : ride === "train" ? "90-1020" : null;
@@ -291,6 +191,14 @@ const startDriver = startSeat || trainRide==="window" || (coachRide && query.get
 let seatRide = false;
 const frontRide = coachRide && query.get("view") === "front";
 let driverRide = false;
+let cabSignal, radioLoading;
+function radioReading(v, time) {
+  if (cabSignal) return cabSignal(v, time);
+  if (!v || radioLoading || (v.mode !== "bus" && v.mode !== "tram")) return;
+  radioLoading = import("./vehicle-radio.js")
+    .then(m => { cabSignal = m.cabSignal; })
+    .catch(() => setTimeout(() => { radioLoading = null; }, 30000));
+}
 const frontAngle = 2.99;
 let startRide = replayCrossing || !!rideId;
 const startTour = !startRide && (tourLight === "day" || tourLight === "night");
@@ -1358,7 +1266,7 @@ function myLocation() {
 function loadFinder(){
   return pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
-      stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace, board,
+      cities, colors, limits, project, goToPlace, board,
       myLocation, showStationBoard,
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
@@ -1373,73 +1281,6 @@ function loadFinder(){
     pendingFinder = null;
     $("#results").textContent = "Search unavailable. Try again.";
   });
-}
-function stationViews() {
-  return [
-    [
-      "Station entrance",
-      140.5,
-      396,
-      Math.min(56, Math.max(38, (48 * h) / w)),
-      0.12,
-      0.064,
-      8.6,
-    ],
-    [
-      "Railway clock",
-      190.34,
-      361.61,
-      w < h ? 58 : 52,
-      0.415,
-      w < h ? 0.71 : 0.88,
-      38.3,
-    ],
-    ["Station forecourt", 141, 405, 30, w < 660 ? -1.55 : -1.45, 0.076],
-    [
-      "Rautatientori · Entrance K",
-      107.1,
-      399.08,
-      w < h ? 22 : 14,
-      -1.13,
-      0.158,
-      1.52,
-    ],
-    [
-      "Rautatientori · Entrance L",
-      174.44,
-      395.6,
-      w < h ? 24 : 15,
-      1.29,
-      0.155,
-      1.62,
-    ],
-    [
-      "Station lantern bearers",
-      w < h ? 124.65 : 125.76,
-      401.67,
-      w < h ? 11.6 : 10.8,
-      -0.34,
-      w < h ? 0.78 : 0.91,
-      8.52,
-    ],
-    ["Station · Hall windows", 191.45, 348.35, w < h ? 17 : 10.1, 1.98, 0.125, 4.12],
-    ["Rautatientori · Shelter H2044", 212.58, 360.41, w < h ? 9 : 5.7, 1.03, 0.239, 1.36],
-    ["Rautatientori · Waiting", 212.48, 360.03, w < h ? 10.85 : 4.65, -1.375, .246, 1.24],
-    ["Rautatientori · Tram map", 213.22, w < h ? 361.59 : 361.66, w < h ? 3.04 : 2.37, 1.74, .4, 1.52],
-    ["Rautatientori · Line 23", 213.07, w < h ? 361.72 : 361.66, w < h ? 3.03 : 2.51, -1.78, .34, 1.57],
-    ["Station · East wing", 194, 371, w < h ? 36 : 29, 1.36, .088, 8.6],
-    ["Station · Clock base", 194, 361.61, w < h ? 11 : 7.8, 1.31, .057, 2.45],
-    ["Station · East roof", 189, 348, w < h ? 61 : 48, 1.41, 1.19, 13],
-    ["Rautatieaseman grilli", 219.56, 399.54, w < h ? 10.3 : 7.4, 1.18, .046, 1.36],
-    ["Kaivokatu · Ateneum", 245, 420, 22, 1.53, 0.225],
-    ["Kaivokatu · Traffic lights", w < h ? 238.25 : 235, w < h ? 419.45 : 420, w < h ? 17 : 10, 0.97, 0.201, 0.77],
-    ["Rautatientori · Junction", 239, 422, 78, 0.1, 1.45],
-    ["Rautatientori · Escalators", 109.12, 398.97, 5.85, -1.5168, 0.46, -0.5],
-    ["Helsinki Central · Tracks 2–3",165.6,120.3,14,2.68,.207,1.08],
-    ["Helsinki Central · Track 12",90.6,170.8,8.5,-2.61,.156,1.03],
-    ["Helsinki Central · West platforms",67,166,43,3.54,.265,2],
-    ["Lasipalatsi · H0101", -68.6, 430.4, 16, .7, .116, 2.45],
-  ];
 }
 function goToPlace(a, b, d, angle, elevation, aim) {
   steer(false);
@@ -1942,6 +1783,7 @@ function frame(now) {
   }
   if (selected && !v) choose(null);
   const activePath = route(v);
+  const priority = radioReading(online && driverRide && !heldPose && (!seatRide || operatorSeat) ? v : null, feedTime);
   // Read the HUD and physical instrument screens from the same feed sample.
   const tick = Math.floor(now / 250);
   if (v) {
@@ -2000,7 +1842,7 @@ function frame(now) {
       if (heading.textContent !== v.to) heading.textContent = v.to;
       const speed = (v.speed == null ? "—" : Math.round(v.speed * 3.6)) + " km/h";
       if (touchScreen && line.dataset.speed !== speed) line.dataset.speed = speed;
-      const detail = speed + "   ·   Vehicle " +
+      const detail = priority ? speed + " · " + priority.text : speed + "   ·   Vehicle " +
         v.id +
         (driverRide
           ? seatRide && !operatorSeat ? " · Passenger"
@@ -2262,7 +2104,7 @@ function frame(now) {
     !rideFrame && follow && v && !regional && v.mode !== "metro",
     !!windscreen,
   );
-  models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25);
+  models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25, priority?.label);
   models(inRange, filter, v, x, z, dist, seated, camera, regional, chasing || foldedVehicle || h <= 650);
   drawRoute(
     !chasing && activePath && useRibbon(v) ? activePath : null,
@@ -2342,28 +2184,23 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+let visit;
 if (
   !startTour &&
   !replayCrossing &&
   !rideId &&
   (stationLight === "day" || stationLight === "night")
 ) {
-  const viewName = query.get("view");
-  const places = stationViews();
-  const stationKey = [
-    "entrance", "clock", "forecourt", "k", "l", "lanterns",
-    "glass", "shelter", "waiting", "map", "line23", "wing", "base", "east-roof", "grilli", "kaivokatu", "lights", "junction", "stairs", "easttracks", "stop12", "westtracks",
-    "lasipalatsi",
-  ];
-  const tour = harborTour ? harborViews() : districtTour ? districtViews : streetTour ? streetViews : null;
-  const place = tour
-    ? (tour.find(([key]) => key === viewName) ?? tour[0]).slice(1)
-    : (places[stationKey.indexOf(viewName)] ?? places[0]);
-  goToPlace(...place.slice(1));
-  dist = targetDist;
-  aimHeight = landmarkAim(subject, x, z, dist);
+  // Only an explicit camera link needs the search catalogue at startup.
+  visit = import("./places.js").then(({preset}) => {
+    const place = preset(query.get("view"), harborTour, districtTour, streetTour, w, h);
+    goToPlace(...place.slice(1));
+    dist = targetDist;
+    aimHeight = landmarkAim(subject, x, z, dist);
+  }).catch(() => console.warn("Camera preset unavailable"));
 }
-loadTerrain().then(startMap);
+const initialTerrain = loadTerrain();
+(visit ? Promise.all([visit, initialTerrain]) : initialTerrain).then(startMap);
 function startMap() {
   const pole = query.get("stop");
   const update=query.get("appUpdate");

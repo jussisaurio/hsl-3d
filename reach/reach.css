@@ -1,0 +1,109 @@
+#excursion.reach .trip-body {
+  padding: 12px;
+}
+.reach-origin,
+.reach-status {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+  margin: 6px 0;
+}
+.reach-status {
+  color: #c1e5ef;
+  font-variant-numeric: tabular-nums;
+}
+.reach-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+}
+#excursion.reach .trip-body button {
+  background: #243c56;
+  border-radius: 9px;
+  font-size: 12px;
+  min-height: 36px;
+  padding: 5px;
+  flex: 1;
+  justify-content: center;
+  gap: 4px;
+}
+#excursion.reach .trip-body button[aria-pressed="true"] {
+  background: #49627f;
+  box-shadow: inset 0 0 0 1px #bde8ff;
+}
+.reach-row i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.reach-chart {
+  position: relative;
+  width: min(100%, 46dvh);
+  margin: auto;
+}
+.reach-chart canvas {
+  display: block;
+  position: static;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  background: radial-gradient(circle, #173b51, #091a2b);
+  border-radius: 11px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.reach-chart > div {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  gap: 3px;
+}
+#excursion.reach .reach-chart button {
+  width: 34px;
+  font-size: 14px;
+  background: #1a3047ed;
+}
+#excursion.reach .reach-picker button {
+  flex: 0 0 38px;
+  font-size: 21px;
+}
+.reach-picker div {
+  text-align: center;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 680;
+}
+.reach-route {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #dbe9f5;
+}
+.reach-route div {
+  padding: 3px 0;
+}
+.reach-route strong {
+  display: inline-block;
+  background: #97e6dc;
+  color: #0a2e3a;
+  padding: 0 6px;
+  border-radius: 5px;
+  margin-right: 5px;
+}
+#excursion.reach [data-go="start"] {
+  margin-top: 7px;
+  width: 100%;
+}
+#excursion.reach [hidden] {
+  display: none;
+}
+#excursion.reach p {
+  margin: 8px 0 0;
+  color: #b5cfe3;
+  font-size: 11px;
+}
+#excursion.reach a {
+  color: inherit;
+  text-decoration: underline;
+}

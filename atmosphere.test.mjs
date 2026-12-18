@@ -112,6 +112,7 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
       },
     },
     {
+      stationCache: stationCache(),
       clock: () => now,
       doc,
       worker: () => ({
@@ -195,6 +196,7 @@ test("Tab hide terminates live worker, resume respects cooldown, dry sample neve
       attach() {},
     },
     {
+      stationCache: stationCache(),
       clock: () => now,
       doc,
       worker: () => {
@@ -237,4 +239,146 @@ test("Tab hide terminates live worker, resume respects cooldown, dry sample neve
   assert.equal(workers.length, 1);
   weather.select("off");
   assert.equal(scene.children.length, 0);
+});
+
+import { roadUniforms } from "./road-light.js";
+import { filmStrength, surfaceRain } from "./surface-rain.mjs";
+
+test("Liquid fraction, response curve and time-based film smoothing", () => {
+  for (const rate of [0, -1, NaN, Infinity])
+    assert.equal(filmStrength({ rate, snow: 0 }), 0);
+  assert.equal(filmStrength(null), 0);
+  const a = filmStrength({ rate: 0.1, snow: 0 });
+  const b = filmStrength({ rate: 6, snow: 0 });
+  assert.ok(a > 0 && a < b && b < 1);
+  assert.equal(filmStrength({ rate: 6, snow: 0.5 }), b / 2);
+  assert.equal(filmStrength({ rate: 6, snow: 1 }), 0);
+  function level(dt) {
+    const next = surfaceRain();
+    next(0, 0, pos);
+    for (let t = dt; t < 480; t += dt) next(t, 1, pos);
+    return next(480, 1, pos);
+  }
+  assert.ok(Math.abs(level(16) - level(80)) < 1e-8);
+  const next = surfaceRain();
+  assert.equal(next(0, 1, pos), 1);
+  assert.equal(next(10, 0, { ...pos, x: pos.x + 200 }), 0);
+  assert.equal(next(3000, 1, pos), 1);
+});
+
+test("Weather room scopes the wet pavement uniform to valid local 3D draws", async () => {
+  const doc = new EventTarget(),
+    camera = new T.PerspectiveCamera();
+  camera.position.set(pos.x, pos.y, pos.z);
+  let sampleTime = now,
+    inside = false;
+  const controller = createWeather(
+    {
+      camera,
+      scene: new T.Scene(),
+      skyNoise: new T.Texture(),
+      renderer: { domElement: { width: 1024, height: 768 } },
+      daylight: { value: true },
+      compact: false,
+      heightAt: () => 0,
+      roofAt: () => (inside ? 99 : -Infinity),
+      live: () => true,
+      wake() {},
+      attach() {},
+    },
+    {
+      stationCache: stationCache(),
+      clock: () => sampleTime,
+      doc,
+      worker: () => ({
+        postMessage({ key }) {
+          this.onmessage({
+            data: {
+              key,
+              value: key === "grid" ? cache.grid : { ...cache.station, t2m: 6 },
+            },
+          });
+        },
+        terminate() {},
+      }),
+    },
+  );
+  const film = () => roadUniforms.roadFilm.value;
+  controller.select("rain");
+  await import("./precipitation.mjs");
+  controller.update(600, null, false, false);
+  assert.ok(film() > 0.8);
+  controller.hide();
+  assert.equal(film(), 0);
+  inside = true;
+  controller.update(700, null, false, false);
+  assert.equal(film(), 0);
+  inside = false;
+  controller.select("snow");
+  controller.update(800, null, false, false);
+  assert.equal(film(), 0);
+  controller.select("live");
+  controller.update(950, null, true, false);
+  assert.ok(film() > 0.6);
+  controller.update(980, null, true, true);
+  assert.equal(film(), 0);
+  controller.update(1000, null, false, false);
+  assert.equal(film(), 0);
+  sampleTime += 21 * 60000;
+  controller.update(2200, null, true, false);
+  assert.equal(film(), 0);
+  controller.select("off");
+  assert.equal(film(), 0);
+});
+
+import { stationCache } from "./station-cache.mjs";
+
+test("City pulse and Weather room share recent Kaisaniemi results without sharing radar", () => {
+  const shared = stationCache();
+  let time = now;
+  const pulse = shared.reserve(time);
+  const calls = [];
+  const feed = observations(
+    () => ({
+      postMessage({ key }) {
+        calls.push(key);
+        this.onmessage({
+          data: {
+            key,
+            value: key === "station" ? { ...cache.station, time } : cache.grid,
+          },
+        });
+      },
+      terminate() {},
+    }),
+    () => time,
+    shared,
+  );
+  feed.due();
+  assert.deepEqual(calls, ["grid"]);
+  shared.finish(pulse, cache.station, time);
+  time += 2500;
+  feed.due();
+  assert.equal(feed.cache.station, cache.station);
+  assert.deepEqual(calls, ["grid"]);
+  time += 60000;
+  feed.due();
+  assert.deepEqual(calls, ["grid", "station"]);
+  assert.equal(shared.reserve(time), 0);
+  assert.equal(shared.read(time).time, time);
+  assert.equal(shared.read(time + 1800001), null);
+  feed.pause();
+});
+
+test("Closed panels release the station reservation and ignore superseded data", () => {
+  const shared = stationCache();
+  const first = shared.reserve(now);
+  shared.finish(first, null, now);
+  assert.equal(shared.reserve(now + 4999), 0);
+  const second = shared.reserve(now + 5000);
+  assert.ok(second);
+  shared.finish(first, cache.station, now + 6000);
+  assert.equal(shared.read(now + 6000), null);
+  shared.finish(second, cache.station, now + 8000);
+  assert.equal(shared.read(now + 8000), cache.station);
 });

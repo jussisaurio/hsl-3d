@@ -41,6 +41,27 @@ async function request(url, signal) {
   return r.json();
 }
 
+// A City pulse snapshot shares the same discovery budget as Harbour
+// watch. Opening the latter can reuse it without starting a second GET.
+export async function marineSnapshot(signal) {
+  if (previous && previous.at <= now() && now() - previous.at < 60) return previous;
+  if (now() < Math.max(retryAt, nextDiscovery)) return null;
+  // Use one origin for cached age and cooldown. A slow response must not
+  // consume the following poll by appearing fresh past the next deadline.
+  const at = now();
+  nextDiscovery = at + 60;
+  try {
+    const data = await request(discoveryURL, signal);
+    signal.throwIfAborted();
+    previous = { rows: discoverAIS(data, now()), at };
+    return previous;
+  } catch (error) {
+    // Don't starve Harbour watch if switching before discovery completes.
+    if (signal.aborted) nextDiscovery = Math.min(nextDiscovery, now() + 3);
+    throw error;
+  }
+}
+
 export function startAIS({ onLocation, onMetadata, onStatus = () => {} }) {
   let alive = true,
     socket,
@@ -165,20 +186,16 @@ export function startAIS({ onLocation, onMetadata, onStatus = () => {} }) {
       poll = setTimeout(discover, wait * 1000);
       return;
     }
-    nextDiscovery = now() + 60;
     try {
-      const data = await request(discoveryURL, controller.signal);
-      if (!alive) return;
-      const rows = discoverAIS(data, now());
-      previous = { rows, at: now() };
-      apply(rows);
+      const snapshot = await marineSnapshot(controller.signal);
+      if (alive && snapshot) apply(snapshot.rows);
     } catch {
       if (!alive) return;
       if (!socket) onStatus("offline");
     }
     if (alive) poll = setTimeout(discover, 60000);
   }
-  if (previous && now() - previous.at < 60) apply(previous.rows);
+  if (previous && previous.at <= now() && now() - previous.at < 60) apply(previous.rows);
   discover();
   return () => {
     alive = false;

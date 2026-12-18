@@ -94,6 +94,10 @@ export function aisMetadata(p, mmsi = p?.mmsi) {
   return {
     mmsi,
     time: p.timestamp / 1000,
+    imo:
+      Number.isInteger(p.imo) && p.imo >= 1000000 && p.imo <= 9999999
+        ? p.imo
+        : null,
     name:
       typeof p.name === "string"
         ? p.name.replace(/@+$/, "").trim().slice(0, 40)

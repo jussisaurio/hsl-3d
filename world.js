@@ -522,6 +522,12 @@ function asphalt(entry, vertices, index, bounds, boxes) {
  #endif
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,vec3(0.,1.,0.),1.):0.;
  if(daylight)c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);
+ if(roadFilm>0. && dist<160. && (halfWidth>=2. || halfWidth<1.)){
+   bool road=halfWidth>=2.;
+   float pool=road?.16*(1.-smoothstep(.15,.74,edge))+.12*gloss:0.;
+   float amount=road?1.:(halfWidth< -20.?.45:.64);
+   damp(c,eyeVector,ripple,gloss,wear+.48*patches+.21*grit,pool,exposure,amount);
+ }
  if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
  gl_FragColor=atmosphere(c);
  }`,

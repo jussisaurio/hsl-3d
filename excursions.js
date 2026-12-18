@@ -23,6 +23,7 @@ import { fieldNotes } from "./field-notes.js";
 import {
   createElement,
   Trophy,
+  Activity,
   Stamp,
   TramFront,
   Tickets,
@@ -169,6 +170,8 @@ export function excursions(api) {
         "Tramspotting",
         "Watch the tracks from the platform",
       ],
+      ["reach", Compass, "How far can I get?", "Explore the next hour from here"],
+      ["pulse", Activity, "City pulse", "Track movement and delays"],
       [
         "radar",
         Radar,
@@ -210,6 +213,7 @@ export function excursions(api) {
           ? book.tickets.length + " souvenirs in your collection"
           : "Print a souvenir from a real service",
       ],
+      ["timeMachine", Images, "Time machine", "Match an archive photo to its decade"],
       ["album", Images, "Postcard album", "Collect views · Make a travel print"],
       ["music", AudioLines, "Transit FM", "Make music with the fleet"],
       [
@@ -230,6 +234,17 @@ export function excursions(api) {
         quiz: () => quiz(),
         inspect: inspection,
         print: () => machine(),
+        async timeMachine() {
+          page("Time machine", "<h3>Opening the archive…</h3>");
+          const token = serial;
+          try {
+            const { timeMachine } = await import("./history/time-machine.mjs");
+            if (serial === token) player = timeMachine(api, { page, button });
+          } catch (error) {
+            if (serial === token) empty("Archive unavailable", menu);
+            console.warn("Time machine unavailable", error);
+          }
+        },
         async album(b) {
           const token=serial;
           b.disabled=true;
@@ -243,16 +258,31 @@ export function excursions(api) {
             if(serial===token) b.focus({preventScroll:true});
           }
         },
-        async weather() {
-          page("Weather room", "<h3>Opening the weather room…</h3>");
+        weather: weatherRoom,
+        async reach() {
+          page("How far can I get?", "<h3>Opening the timetable…</h3>");
           const token = serial;
           try {
-            const { atmosphere } = await import("./atmosphere.mjs");
-            if (serial !== token) return;
-            player = atmosphere(api, { page, button, close });
+            const { reach } = await import("./reach/reach.mjs");
+            if (serial === token) player = reach(api, { page, button });
           } catch (error) {
-            if (serial === token) empty("Weather unavailable", menu);
-            console.warn("Weather unavailable", error);
+            if (serial === token || root.classList.contains("reach"))
+              empty("Timetable unavailable", menu);
+            console.warn("Reach map unavailable", error);
+          }
+        },
+        async pulse() {
+          page("City pulse", "<h3>Reading the network…</h3>");
+          const token = serial;
+          try {
+            const { pulse } = await import("./city-pulse.js");
+            if (serial !== token) return;
+            player = pulse(api, { page, button, labels, ride, speed, weatherRoom, harbourWatch });
+            onFrame = player.frame;
+          } catch (error) {
+            if (serial === token || root.classList.contains("city-pulse"))
+              empty("City pulse unavailable", menu);
+            console.warn("City pulse unavailable", error);
           }
         },
         async radar() {
@@ -279,6 +309,18 @@ export function excursions(api) {
     if (back === true && recent) {
       recent.focus({ preventScroll: true });
       recent.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+  async function weatherRoom() {
+    page("Weather room", "<h3>Opening the weather room…</h3>");
+    const token = serial;
+    try {
+      const { atmosphere } = await import("./atmosphere.mjs");
+      if (serial !== token) return;
+      player = atmosphere(api, { page, button, close });
+    } catch (error) {
+      if (serial === token) empty("Weather unavailable", menu);
+      console.warn("Weather unavailable", error);
     }
   }
   async function harbourWatch() {

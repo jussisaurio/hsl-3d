@@ -51,6 +51,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
       add("/ortho/pages/"+entry.name.slice(0,-5)+"-"+id+".webp",page);
     continue;
   }
+  if (path === "/trees/index.json") continue; // Packed with regional tree hashes below.
   if (path === "/stops.json") {
     const ids = JSON.parse(await readFile("public/stop-ids.json"));
     add(path, gzipSync(JSON.stringify(searchRows(JSON.parse(bytes), ids)), {level: 9}), ".pack");
@@ -178,7 +179,15 @@ for (const [path, asset] of Object.entries(files)) {
   (regions[pack] ??= {})[path]=ground[path]=asset;
 }
 for (const [path, pages] of Object.entries(regions)) add(path,gzipSync(JSON.stringify(pages),{level:9}));
-const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path] && !deferredRoutes[path]));
+// The 56 local tiles already contain their tree records. Outside those
+// tiles the worker reads the register before any individual tree page.
+const trees = Object.fromEntries(Object.entries(files).filter(([path]) =>
+  path.startsWith("/trees/") && path.endsWith(".bin")));
+const counts = JSON.parse(await readFile("public/trees/index.json"));
+for (const key of Object.keys(counts))
+  if (!trees["/trees/" + key + ".bin"]) throw Error("Missing registered tree page " + key);
+add("/trees/index.json", gzipSync(JSON.stringify({counts, trees}), {level: 9}), ".pack");
+const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path] && !deferredRoutes[path] && !trees[path]));
 const table = "export default " + JSON.stringify(startup) + ";";
 console.log("Startup asset table", Object.keys(startup).length, gzipSync(table).length, "gzip bytes, deferred", Object.keys(detailFiles).length, generated.get(files[detailIndex]).length);
 const index = "assets/data-" + hash(table) + ".js";

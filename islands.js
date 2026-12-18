@@ -77,7 +77,10 @@ const material = new T.ShaderMaterial({
       float exposure=daylight?exposureAt(world,vec3(0.,1.,0.),1.):0.;
       if(daylight) light=vec3(.67,.72,.81)+vec3(.53,.46,.38)*exposure;
       vec3 c=stone*light;
-      if(coachCount>0)c=roadResponse(c,eye,vec2(dirt,graininess)*.086,.16,exposure);
+      vec2 bump=vec2(dirt,graininess)*.086;
+      float gloss=.16;
+      if(roadFilm>0.)damp(c,eye,bump,gloss,dirt+.36*graininess,0.,exposure,.64);
+      if(coachCount>0)c=roadResponse(c,eye,bump,gloss,exposure);
       gl_FragColor=vec4(airlight(eye,c),1.);
     }`,
 });

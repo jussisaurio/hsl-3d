@@ -17,7 +17,7 @@ export function cabDisplay() {
     g.fillStyle = c;
     g.fillRect(x, y, w, h);
   }
-  function update(v, path, time) {
+  function update(v, path, time, priority) {
     active.value = !!v;
     if (!v) return;
     if (!g) {
@@ -35,7 +35,7 @@ export function cabDisplay() {
       v.speed == null ? "–" : Math.max(0, Math.round(v.speed * 3.6));
     const rail = v.mode === "train";
     const nearest = rail ? nearestRailStop(v, path) : nearestStop(v, path);
-    const key = [v.id, v.mode, v.line, v.to, speed, nearest].join("/");
+    const key = [v.id, v.mode, v.line, v.to, speed, nearest, priority].join("/");
     if (previous?.key === key) return;
     previous = { key, id: v.id };
     if (rail) {
@@ -71,6 +71,7 @@ export function cabDisplay() {
     rect(0, 0, 512, 768, "#08151e");
     rect(8, 8, 496, 45, "#253d4d");
     text("LINJA", 20, 39, 23);
+    if (priority) text(priority, 115, 40, 26, "#ffd991", 226);
     text(v.id, 354, 39, 23, accent, 136);
     text(v.line, 18, 142, 87, accent, 143);
     text(v.to || "—", 171, 120, 41, undefined, 317);
@@ -107,6 +108,7 @@ export function cabDisplay() {
     rect(12, 524, 488, 232, "#060d14");
     text(speed, 39, 686, 121, "#e7fcff", 212);
     text("km/h", 257, 679, 41, "#a6bdc5");
+    if (priority) text(priority, 38, 590, 44, "#ffd991", 315);
     text(v.line, 363, 597, 49, accent, 114);
     for (let i = 0; i < 48; i++)
       rect(37 + i * 9, 711, 6, 17, i * 1.6667 < speed ? accent : "#253c4a");

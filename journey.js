@@ -1,3 +1,5 @@
+import { legContexts } from "./alert-match.js";
+import { attachNotices } from "./service-notices.js";
 import { used } from "./metrics.js";
 import { apiPost, refreshApp } from "./api-client.js";
 import { fold, findStops } from "./stop-search.js";
@@ -55,8 +57,13 @@ export function journey({
     output = $(".options"),
     submit = $("[type=submit]");
   let pending, editing, timer;
-  const snapshots = [];
+  const snapshots = [],
+    noticeRows = [];
   function pause() {
+    for (const item of noticeRows) {
+      item.view?.dispose();
+      item.view = null;
+    }
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", markTimes);
   }
@@ -82,6 +89,12 @@ export function journey({
     if (Number.isFinite(next)) timer = setTimeout(markTimes, next - now + 20);
   }
   function resume() {
+    for (const item of noticeRows)
+      if (!item.view) {
+        const host = document.createElement("aside");
+        item.row.append(host);
+        item.view = attachNotices(host, endpoint, () => item.contexts);
+      }
     document.addEventListener("visibilitychange", markTimes);
     markTimes();
   }
@@ -89,7 +102,7 @@ export function journey({
     pending?.abort();
     pending = null;
     pause();
-    snapshots.length = 0;
+    snapshots.length = noticeRows.length = 0;
     matches.replaceChildren();
     output.replaceChildren();
     submit.disabled = !points.every(Boolean);
@@ -273,6 +286,7 @@ export function journey({
           links.append(link);
         }
         if (links.childElementCount) row.append(links);
+        noticeRows.push({ row, contexts: legContexts(l) });
       }
       item.append(row);
     }

@@ -1,0 +1,76 @@
+// Match stop-specific advisories only at the corresponding visit. A
+// boarding-pole closure 20 minutes after departure does not affect that leg.
+export function legContexts(leg) {
+  const transit = {
+    from: Date.parse(leg.start.estimated?.time || leg.start.scheduledTime),
+    to: Date.parse(leg.end.estimated?.time || leg.end.scheduledTime),
+    stops: [],
+    route: leg.route?.gtfsId,
+    agency: leg.route?.agency?.gtfsId,
+    pattern: leg.trip?.pattern?.code,
+    trip: leg.trip?.gtfsId,
+  };
+  const contexts = [transit];
+  for (const [stop, at] of [
+    [leg.from.stop?.gtfsId, transit.from],
+    [leg.to.stop?.gtfsId, transit.to],
+  ])
+    if (stop) contexts.push({ ...transit, stops: [stop], from: at, to: at });
+  return contexts;
+}
+export function boardContexts(id, rows, now) {
+  const stops = ["HSL:" + id];
+  const general = { stops, from: now, to: now, current: true };
+  return [
+    general,
+    ...rows.map((row) => ({
+      stops,
+      route: row.routeId,
+      agency: row.agencyId,
+      pattern: row.pattern,
+      trip: row.tripId,
+      from: row.at * 1000,
+      to: row.at * 1000,
+    })),
+  ];
+}
+function matches(s, c) {
+  if (s.stop && !c.stops.includes(s.stop)) return false;
+  for (const key of ["agency", "route", "trip", "pattern"])
+    if (s[key] && s[key] !== c[key]) return false;
+  return !!(s.stop || s.agency || s.route || s.trip || s.pattern);
+}
+// Match all constraints of a compound selector against the SAME service.
+// Treat intervals as [from,to). A stop or route warning is advisory, never
+// a statement that a specific vehicle has been canceled or is detouring.
+export function applicable(rows, now, contexts = null) {
+  const found = [];
+  for (const row of rows) {
+    let period;
+    for (const p of row.periods) {
+      const start = p.from ?? -Infinity,
+        end = p.to ?? Infinity;
+      if (end <= now) continue;
+      if (
+        contexts &&
+        !contexts.some(
+          (c) =>
+            c.to >= Math.max(now, start) &&
+            c.from < end &&
+            row.scopes.some((s) => matches(s, c)),
+        )
+      )
+        continue;
+      if (!period || start < (period.from ?? -Infinity)) period = p;
+    }
+    if (period) found.push({ row, period, upcoming: period.from > now });
+  }
+  const rank = { SEVERE: 0, WARNING: 1, INFO: 2 };
+  return found.sort(
+    (a, b) =>
+      a.upcoming - b.upcoming ||
+      (a.upcoming ? a.period.from - b.period.from : 0) ||
+      (rank[a.row.severity] ?? 3) - (rank[b.row.severity] ?? 3) ||
+      a.row.title.localeCompare(b.row.title),
+  );
+}

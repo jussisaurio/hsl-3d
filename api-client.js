@@ -5,6 +5,8 @@ export async function apiPost(endpoint, data, signal) {
   url.searchParams.set("api", apiVersion);
   const response = await fetch(url, {
     method: "POST",
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
     headers: { "Content-Type": "application/json" },
     redirect: "error",
     body: JSON.stringify(data),

@@ -115,6 +115,17 @@ try {
       );
       await page.click("#recorder button[aria-label]");
       await page.waitForSelector("#recorder", { state: "detached" });
+      if (!phone) {
+        await page.click("#seat");
+        await page.click("#operator");
+        await page.waitForFunction(() =>
+          document.querySelector("#info p").textContent.includes("Priority not requested"),
+        );
+        await page.click("#passenger");
+        await page.waitForFunction(() =>
+          document.querySelector("#info p").textContent.includes("Passenger"),
+        );
+      }
       assert.deepEqual(errors, []);
       console.log(engine.name(), "state, scrub, gap and close passed");
     } finally {

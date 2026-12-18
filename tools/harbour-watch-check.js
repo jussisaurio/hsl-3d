@@ -46,6 +46,41 @@ try {
         await page.route("https://meri.digitraffic.fi/**", (r) => {
           const mmsi = 230000001,
             now = Date.now();
+          if (r.request().url().includes("/api/port-call/")) {
+            const iso = (delta) => new Date(now + delta).toISOString();
+            const timing = {
+              eta: iso(-600000),
+              ata: iso(-610000),
+              etd: iso(900000),
+              berthCode: "EK6",
+            };
+            const visit = { vesselName: "TEST LAIVA", mmsi };
+            if (r.request().url().includes("/v2/"))
+              return r.fulfill({
+                json: [
+                  {
+                    ...visit,
+                    ...timing,
+                    portOfCall: "FIHEL",
+                    status: "Arrived",
+                    nextPortName: "Tallinn",
+                  },
+                ],
+              });
+            return r.fulfill({
+              json: {
+                dataUpdatedTime: iso(0),
+                portCalls: [
+                  {
+                    ...visit,
+                    portToVisit: "FIHEL",
+                    nextPort: "EETLL",
+                    portAreaDetails: [timing],
+                  },
+                ],
+              },
+            });
+          }
           return r.fulfill({
             json: r.request().url().includes("locations?")
               ? {
@@ -110,6 +145,27 @@ try {
             document.querySelector("#excursion").clientWidth + 1,
         ),
       );
+      const portRequests = () =>
+        requests.filter((url) => url.includes("/api/port-call/")).length;
+      assert.equal(portRequests(), 0);
+      await page.click(".port-board summary");
+      await page.waitForSelector(".port-list li");
+      if (!live) {
+        assert.match(await page.innerText(".port-list"), /Arrived/);
+        assert.match(await page.innerText(".port-list"), /Est. departure/);
+        assert.match(await page.innerText(".port-list"), /Tallinn/);
+        await page.locator(".port-list button:visible").first().click();
+        await page.waitForSelector(".port-list li", { state: "hidden" });
+        assert.equal(await page.innerText("#ais-name"), "TEST LAIVA");
+      } else {
+        console.log(
+          "Helsinki calls",
+          await page.innerText(".port-board [role=status]"),
+        );
+        await page.click(".port-board summary");
+      }
+      const count = portRequests();
+      assert.ok(count >= 1 && count <= 2);
       await page.click('#excursion [data-go="quay"]');
       await page.waitForTimeout(1200);
       await page.screenshot({ path: "/tmp/quay-" + engine.name() + ".jpg" });
@@ -121,7 +177,8 @@ try {
           '#excursion.harbour-watch [data-go="centre"]:enabled',
           { timeout: 3000 },
         );
-        assert.equal(requests.length, 2);
+        assert.equal(portRequests(), count);
+        assert.equal(requests.length, 2 + count);
       }
       await page.click('#excursion [data-go="close"]');
       assert.deepEqual(errors, []);

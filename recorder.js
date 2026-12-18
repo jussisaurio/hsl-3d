@@ -1,7 +1,7 @@
 import { doorLabel } from "./vehicle-instruments.js";
 import { reports, plot, linked, instrumentTrace } from "./recorder-data.js";
 import { eventPanel } from "./event-panel.js";
-import { watchEvents } from "./feed.js";
+import { watchRadio } from "./vehicle-radio.js";
 import "./recorder.css";
 
 export function recorder(stream, now, online, route, color, current) {
@@ -202,7 +202,7 @@ export function recorder(stream, now, online, route, color, current) {
         (stream.mode === "bus" ? " Individual door movements are simulated." : "")
       : "");
   const dispose = online && current
-    ? eventPanel(panel, stream, last.line, current, watchEvents)
+    ? eventPanel(panel, stream, last.line, current, watchRadio)
     : null;
   panel.onkeydown = (e) => e.stopPropagation();
   $("button").onclick = () => panel.close();
