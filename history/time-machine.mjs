@@ -1,3 +1,5 @@
+import { archiveRound, challengeMap, result, report } from "./lost-time.mjs";
+import backdrop from "../pulse-map.webp";
 import { views } from "./viewpoints.mjs";
 import photos from "./photos.json";
 import {
@@ -45,8 +47,33 @@ export function timeMachine(api, { page, button }) {
     turn = 0,
     score = 0,
     loaded = false;
+  let game = false,
+    map;
+  function nextScene() {
+    if (root.classList.contains("chrono-large")) actions.zoom();
+    map = challengeMap(root, backdrop);
+    dial.value = 1950;
+    dial.oninput();
+    show(questions[turn], true);
+  }
   const done = () => turn + 1 === questions.length && answer !== null;
   const actions = {
+    lostTime() {
+      game = true;
+      questions = archiveRound(scenes, index);
+      turn = score = 0;
+      nextScene();
+    },
+    commit() {
+      if (!game || !loaded || !map.view.marked || answer !== null) return;
+      if (root.classList.contains("chrono-large")) actions.zoom();
+      answer = result(scenes[index], map.view, dial.valueAsNumber);
+      score += answer.points;
+      map.reveal(answer.target);
+      renderText();
+      go("quiz").focus({ preventScroll: true });
+      root.scrollTop = 0;
+    },
     earlier() {
       move(-1);
     },
@@ -57,6 +84,12 @@ export function timeMachine(api, { page, button }) {
       show(nearest(scenes, api.myLocation()));
     },
     quiz() {
+      if (game) {
+        if (done()) return actions.lostTime();
+        if (answer === null) return;
+        turn++;
+        return nextScene();
+      }
       if (!choices || done()) {
         questions = round(scenes, index);
         turn = score = 0;
@@ -65,6 +98,9 @@ export function timeMachine(api, { page, button }) {
       show(questions[turn], true);
     },
     browse() {
+      game = false;
+      map = null;
+      el(".chrono-map").replaceChildren();
       choices = null;
       answer = null;
       el(".chrono-top span").textContent = ordinal();
@@ -139,7 +175,14 @@ export function timeMachine(api, { page, button }) {
  <div class="chrono-image">${button("zoom", '<img decoding="async" alt="">')}<span role="status"></span></div>
  <div class="chrono-nav">${button("earlier", "‹")}<div aria-live="polite"><b></b><small></small></div>${button("later", "›")}</div>
  <div class="chrono-score" role="status" hidden></div>
+ <div class="chrono-game" hidden>
+   <div class="chrono-when"><label for="chrono-year">Year</label><input id="chrono-year" type="range" min="1900" max="1999" value="1950"><output for="chrono-year"></output></div>
+   <div class="chrono-map"></div>
+   ${button("commit", "Confirm pin and year", "primary")}
+   <p><span>600 points within 300 m of the museum pin. Up to 400 for the year. </span>Approximate areas · Map © OpenStreetMap contributors via OpenFreeMap.</p>
+ </div>
  <div class="chrono-guess" hidden>${[0, 1, 2].map((i) => button("guess" + i, "")).join("")}</div>
+ ${button("lostTime", "Lost in time · Guess the place and year", "secondary")}
  ${button("compare", "Then & now", "secondary")}
  ${button("visit", "See this area today", "primary")}
  <div class="chrono-tools">${button("near", "Nearest photo")}${button("quiz", "Guess 5 decades")}${button("browse", "Exit quiz")}</div>
@@ -158,6 +201,10 @@ export function timeMachine(api, { page, button }) {
   go("later").setAttribute("aria-label", "Later photo");
   const photo = () => el(".chrono-image img, .chrono-old img");
   const status = () => el(".chrono-image span, .chrono-old span");
+  const dial = el("#chrono-year");
+  dial.oninput = () => {
+    el(".chrono-when output").textContent = dial.value;
+  };
   const slider = el(".chrono-stage input");
   slider.oninput = () => {
     el(".chrono-stage").style.setProperty("--cut", slider.value + "%");
@@ -196,6 +243,12 @@ export function timeMachine(api, { page, button }) {
     const item = scenes[index],
       [place, description] = captions[item.name];
     const hide = !!choices && answer === null;
+    root.classList.toggle("chrono-playing", game);
+    el(".chrono-game").hidden = !game;
+    el(".chrono-game p span").hidden = !hide;
+    go("lostTime").hidden = !!choices;
+    el(".chrono-when").hidden = go("commit").hidden = !hide;
+    if (game && hide) go("commit").disabled = !loaded || !map.view.marked;
     go("near").hidden = !!choices;
     go("browse").hidden = !choices;
     go("earlier").hidden = go("later").hidden = !!choices;
@@ -214,6 +267,10 @@ export function timeMachine(api, { page, button }) {
     el(".chrono-score").textContent = choices
       ? score + " correct" + (done() ? " · " + verdict(score) : "")
       : "";
+    if (game) {
+      el(".chrono-score").textContent =
+        score + " / 5,000" + (done() ? " · " + report(score) : "");
+    }
     el(".chrono-top b").textContent = hide ? "????" : label(item);
     el(".chrono-nav b").textContent = place;
     el(".chrono-nav small").textContent = hide
@@ -223,8 +280,25 @@ export function timeMachine(api, { page, button }) {
         : (answer === decade(item.year)
             ? "Exactly. "
             : "It was the " + decade(item.year) + "s. ") + description;
-    el(".chrono-guess").hidden = !hide;
-    if (hide)
+    if (game) {
+      el(".chrono-nav b").textContent = hide
+        ? "Where and when?"
+        : place + " · +" + answer.points;
+      el(".chrono-nav small").textContent = hide
+        ? "Guess the year and place a pin on the map."
+        : description +
+          " · " +
+          answer.metres.toLocaleString("en-GB") +
+          " m from the pin (+" +
+          answer.where +
+          ") · You chose " +
+          dial.value +
+          " (+" +
+          answer.when +
+          ")";
+    }
+    el(".chrono-guess").hidden = !hide || game;
+    if (hide && !game)
       choices.forEach((year, i) => {
         go("guess" + i).textContent = year + "s";
         go("guess" + i).disabled = !loaded;
@@ -233,6 +307,21 @@ export function timeMachine(api, { page, button }) {
     photo().alt = hide
       ? description.replace(/ on 9 September 1928/, "")
       : label(item) + " · " + item.title;
+    if (game && hide)
+      photo().alt =
+        {
+          "rail-yard": "Railway buildings seen from the tracks",
+          station: "The old station building",
+          station71: "Street outside the station hall",
+          station83: "Station façade from a square",
+          buses: "Buses and cars sharing a square",
+          pasila: "A tram on opening day",
+          meilahti: "Tram at a stop beside a slope",
+          market: "Customers at outdoor vegetable stalls",
+          ferry: "Waterfront seen from a ferry",
+          katajanokka: "Tram stopped by a row of buildings",
+          myllypuro: "An open-air metro platform",
+        }[item.name] || "Unidentified Helsinki archive scene";
     go("zoom").setAttribute(
       "aria-label",
       (root.classList.contains("chrono-large")
@@ -268,7 +357,8 @@ export function timeMachine(api, { page, button }) {
       loaded = true;
       message.textContent = "";
       renderText();
-      if (choices && answer === null) go("guess0").focus();
+      if (choices && answer === null)
+        (game ? dial : go("guess0")).focus({ preventScroll: game });
     };
     img.onerror = () => {
       if (visible && photo() === img)

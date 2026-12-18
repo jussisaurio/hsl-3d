@@ -92,3 +92,34 @@ test("every archive pin has a bundled map and a current nearby stop", () => {
     );
   }
 });
+
+import { archiveRound, extent, pin, result, report } from "./lost-time.mjs";
+test("Location rounds contain five distinct museum pins and exact years", () => {
+  for (let i = 0; i < records.length; i++) {
+    for (const n of [0, 0.38, 0.999]) {
+      const chosen = archiveRound(records, i, () => n);
+      assert.equal(chosen.length, 5);
+      assert.equal(
+        new Set([i, ...chosen].map((j) => JSON.stringify(pin(records[j]))))
+          .size,
+        6,
+      );
+      for (const j of chosen) {
+        const item = records[j];
+        assert(!["square", "toolo", "kallio"].includes(item.name));
+        const p = pin(item);
+        assert(p.u > 0.02 && p.v > 0.02 && p.u < 0.98 && p.v < 0.98);
+        assert.equal(result(item, p, item.year).points, 1000);
+        assert.equal(
+          result(item, { ...p, u: p.u + 300 / extent }, item.year + 5).points,
+          900,
+        );
+        assert(
+          result(item, { ...p, u: p.u + 350 / extent }, item.year - 20).points <
+            600,
+        );
+      }
+    }
+  }
+  assert.notEqual(report(5000), report(0));
+});

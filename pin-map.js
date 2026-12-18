@@ -1,6 +1,6 @@
-// The saved guess and viewport live in fractions of the original 5.2 km
+// The saved guess and viewport live in fractions of the original map
 // square. Reopening after Look again never changes the scored position.
-export function pinMap(tile, view) {
+export function pinMap(tile, view, extent = 5200) {
   const world = tile.querySelector(".pin-world");
   const pin = tile.querySelector("#guess-pin");
   const controls = document.querySelector("#pin-zoom");
@@ -20,7 +20,7 @@ export function pinMap(tile, view) {
     minus.disabled = reset.disabled = zoom === 1;
     plus.disabled = zoom === 8;
     reset.textContent = Number(zoom.toFixed(1)) + "×";
-    const metres = Math.round(5200 / zoom);
+    const metres = Math.round(extent / zoom);
     controls.querySelector("small").textContent =
       (metres >= 1000 ? (metres / 1000).toFixed(1) + " km" : metres + " m") +
       " across";

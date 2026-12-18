@@ -1,5 +1,6 @@
 // Run from the repository root after npm run build.
 import { preview } from "vite";
+import { pin } from "./lost-time.mjs";
 import { chromium, webkit } from "playwright";
 import { readFileSync as read } from "node:fs";
 import assert from "node:assert/strict";
@@ -92,6 +93,68 @@ try {
       assert.equal(ids.size, 5);
       await p.screenshot({ path: "/tmp/archive-" + engine.name() + ".jpg" });
       await click("browse");
+      await click("lostTime");
+      const map = p.locator("#pin-map"),
+        year = p.locator("#chrono-year");
+      const locations = new Set();
+      for (let i = 1; i <= 5; i++) {
+        await ready();
+        const src = await p.getAttribute(".chrono-image img", "src");
+        const item = records.find((r) => src.includes("/" + r.name + "-"));
+        assert(item);
+        const { u, v } = pin(item);
+        locations.add(u + "/" + v);
+        assert.equal(await p.innerText(".chrono-top b"), "????");
+        assert.equal(await p.innerText(".chrono-nav b"), "Where and when?");
+        assert(await p.isDisabled("[data-go=commit]"));
+        await year.fill(String(item.year));
+        if (i === 1) {
+          await map.press("ArrowRight");
+          await p.click("#pin-zoom button:last-child");
+          assert.match(await p.innerText("#pin-zoom small"), /6.0 km/);
+          await p.click("#pin-zoom button:nth-of-type(2)");
+          await click("zoom");
+          await click("zoom");
+        }
+        await map.scrollIntoViewIfNeeded();
+        const box = await map.boundingBox();
+        const position = { x: u * box.width, y: v * box.height };
+        if (phone) await map.tap({ position });
+        else await map.click({ position });
+        if (i === 1)
+          await p.screenshot({
+            path: "/tmp/where-" + engine.name() + ".jpg",
+            quality: 94,
+          });
+        await click("commit");
+        assert(await map.isDisabled());
+        assert.match(await p.innerText(".chrono-nav b"), /1[0]{3}/);
+        assert.equal(await p.innerText(".chrono-top b"), String(item.year));
+        assert(
+          (await p.innerText(".chrono-score")).startsWith(String(i * 1000)),
+        );
+        assert(
+          await p
+            .locator("#excursion")
+            .evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
+        );
+        if (i === 1) {
+          await p.screenshot({
+            path: "/tmp/where-reveal-" + engine.name() + ".jpg",
+            quality: 94,
+          });
+          await click("visit");
+          await click("return");
+          assert.equal(await p.innerText(".chrono-top b"), String(item.year));
+        }
+        if (i !== 5) await click("quiz");
+      }
+      assert.equal(locations.size, 5);
+      await click("quiz");
+      await ready();
+      assert(await p.isDisabled("[data-go=commit]"));
+      await click("browse");
+      assert.equal(await map.count(), 0);
       await click("compare");
       const slider = p.locator(".chrono-stage input");
       const years = new Set();

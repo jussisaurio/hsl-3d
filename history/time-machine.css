@@ -279,3 +279,79 @@
   left: 5%;
   max-width: 37%;
 }
+#excursion.time-machine [data-go="lostTime"] {
+  margin: 8px 0 5px;
+  color: #ffdf9c;
+}
+#excursion.time-machine .chrono-game #pin-map {
+  width: min(100%, 340px);
+  padding: 0;
+  background: #0a1e2d;
+}
+#excursion.time-machine .chrono-game #pin-map:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.chrono-map .pin-world {
+  background-repeat: no-repeat;
+}
+.chrono-map #pin-map .pin-world span {
+  font-size: 10px;
+  color: #d9ecf7;
+}
+.chrono-when {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #f8dca9;
+  margin: 6px 0;
+}
+.chrono-when input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  accent-color: #ffda7c;
+}
+.chrono-when output {
+  font:
+    700 19px ui-monospace,
+    monospace;
+}
+#excursion.time-machine.chrono-playing .chrono-film > p:last-child {
+  display: none;
+}
+#excursion.time-machine.chrono-playing:not(.chrono-large) .chrono-image img {
+  height: min(26dvh, 205px);
+}
+#excursion.time-machine.chrono-playing:not(.chrono-large):not(
+    :has(.chrono-film[hidden])
+  ) {
+  bottom: 50%;
+  transform: translateY(50%);
+  max-height: calc(100cqh - 20px);
+}
+@container (min-width:780px) {
+  #excursion.time-machine.chrono-playing:not(.chrono-large):not(
+      :has(.chrono-film[hidden])
+    ) {
+    width: min(940px, 100cqw - 90px);
+  }
+  .chrono-playing:not(.chrono-large) .chrono-film:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    column-gap: 16px;
+    align-content: start;
+    align-items: start;
+    grid-auto-rows: min-content;
+  }
+  .chrono-playing:not(.chrono-large) .chrono-film > * {
+    grid-column: 1;
+  }
+  .chrono-playing:not(.chrono-large) .chrono-film .chrono-game {
+    grid-column: 2;
+    grid-row: 1/12;
+  }
+  #excursion.time-machine.chrono-playing:not(.chrono-large) .chrono-image img {
+    height: min(41dvh, 350px);
+  }
+}
