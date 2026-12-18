@@ -145,7 +145,7 @@ self.onmessage({ data: "opening" });
 self.onmessage({ data: "shells" });
 self.onmessage({ data: ["bus", "tram", "train"] });
 self.onmessage({ data: { landmarks: sampleTile(0, 0, () => 4) } });
-assert.equal(models.digest("hex"), "7fe843e6ab6b40cfa7187cc29b37ae3e821606c26fcae835aa0847f2395b84db");
+assert.equal(models.digest("hex"), "32d6c4d1786c9d45af8b24c60f66fa1ebef5b36e8ea364d58881fd8a89eae6cb");
 assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;
 for (const mode of ["bus", "tram", "train", "ferry"]) {
@@ -190,6 +190,13 @@ function checkMirror(count) {
   assert.deepEqual(batch.instanceMatrix.updateRanges, [{start: 0, count: 48}]);
 }
 checkMirror(2);
+// With the road batch reflected, local +49 appears at world -49.
+view.setFromProjectionMatrix(new Matrix4().makeTranslation(49, 0, 0));
+checkMirror(0);
+batch.scale.x = -1;
+checkMirror(3);
+batch.scale.x = 1;
+view.setFromProjectionMatrix(new Matrix4());
 batch.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
 checkMirror(0);
 batch.userData.mirrorRadius = mirrorRadius.train;

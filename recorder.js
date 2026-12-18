@@ -196,7 +196,8 @@ export function recorder(stream, now, online, route, color) {
     (route ? " · Grey line shows the matched route" : "") +
     " · Helsinki time" +
     (signals
-      ? " · Blue shows acceleration (±3 m/s² scale). Gold marks reports with at least one door open."
+      ? " · Blue shows acceleration (±3 m/s² scale). Gold marks reports with at least one door open." +
+        (stream.mode === "bus" ? " Individual door movements are simulated." : "")
       : "");
   panel.onkeydown = (e) => e.stopPropagation();
   $("button").onclick = () => panel.close();

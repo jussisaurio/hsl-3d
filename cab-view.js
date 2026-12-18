@@ -34,6 +34,8 @@ export function cabView(
   const bend = bus ? 0 : (v.hinges?.[0] ?? 0),
     pivot = -length / 6;
   function point(x, y, z) {
+    // The authored passenger bay is mirrored into right-hand traffic.
+    x = -x;
     const c = Math.cos(bend),
       s = Math.sin(bend);
     const p = new Vector3(

@@ -1,3 +1,4 @@
+import { aperture } from "./bus-door-motion.js";
 import { clipCarriage } from "./carriage-view.js";
 import { cabinWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
@@ -233,6 +234,9 @@ const paintShader = new T.ShaderMaterial({
  #endif
  uniform float waveTime;
  attribute vec4 coat;
+ #ifdef BUS_BODY
+ attribute float doorSlide;
+ #endif
  #ifdef CARRIAGE
  uniform bool faceReady;
  varying vec3 restHead;
@@ -283,6 +287,13 @@ const paintShader = new T.ShaderMaterial({
  roofCast=-vec2(dot(m[0].xz,vec2(.72,.54)),dot(m[2].xz,vec2(.72,.54)));
  #endif
  vec3 p=position,nn=normal;
+ #ifdef BUS_BODY
+ if(coat.a>=64.){
+   bool leading=coat.a>=128.;
+   p.x-=(leading?.235:.105)*smoothstep(0.,.26,doorSlide);
+   p.z+=(leading?1.408:.741)*smoothstep(.24,1.,doorSlide);
+ }
+ #endif
  #ifdef CABIN
  coachNormal=normal;
  row=motion.z;
@@ -384,6 +395,10 @@ const paintShader = new T.ShaderMaterial({
  carriageRight=m[0].xyz;
  #endif
  local=position;mapUV=uv;
+ #if defined(BUS_BODY) || defined(ARTICULATED) || defined(ROAD_PREVIEW)
+ // Correct printed artwork and displays in the reflected road models.
+ if(coat.a==6.||coat.a==7.||coat.a==12.||coat.a==16.||coat.a==18.||coat.a==20.||coat.a==21.)mapUV.x=1.-mapUV.x;
+ #endif
  tint=coat.rgb;finish=coat.a;
  #if defined(CABIN) || defined(CARRIAGE)
  finish=floor(coat.a);
@@ -391,6 +406,9 @@ const paintShader = new T.ShaderMaterial({
    if(identity.x<8.)tint*=.44;
    if(identity.x==11.||identity.x==13.||identity.x==15.)tint=mix(tint,vec3(.143,.132,.107),.78);
  }
+ #endif
+ #if defined(BUS_BODY) || defined(PREVIEW)
+ if(coat.a>=64.)finish=mod(coat.a,64.);
  #endif
  gl_Position=projectionMatrix*viewMatrix*wp;
  }`,
@@ -528,7 +546,7 @@ const paintShader = new T.ShaderMaterial({
  #endif
  if(finish==3.) {
    vec2 panelUV=vec2(local.z/12.8+.5,(h-.32)/.72);
-   if(local.x>0. && abs(panelUV.x-.365)<.065)panelUV.x=.73-panelUV.x;
+   if(local.x<0. && abs(panelUV.x-.365)<.065)panelUV.x=.73-panelUV.x;
    albedo=texture2D(panel,panelUV).rgb;
    albedo*=albedo;
    float wheel=distance(vec2(abs(local.z),h),vec2(3.86,.512));
@@ -1187,12 +1205,17 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   const previewPaint = paintShader.clone();
   previewPaint.uniforms = paintShader.uniforms;
   previewPaint.defines = { PREVIEW: 1 };
+  const roadPreview = previewPaint.clone();
+  roadPreview.uniforms = paintShader.uniforms;
+  roadPreview.defines = { PREVIEW: 1, ROAD_PREVIEW: 1 };
   const tramPaint = paintShader.clone();
   tramPaint.uniforms = paintShader.uniforms;
   tramPaint.defines = { ARTICULATED: 1, ROUTE_SIGN: 1 };
   const busPaint = paintShader.clone();
   busPaint.uniforms = paintShader.uniforms;
-  busPaint.defines = { ROUTE_SIGN: 1 };
+  busPaint.defines = { ROUTE_SIGN: 1, BUS_BODY: 1 };
+  // Distant buses share the program but have no movable leaves.
+  busPaint.defaultAttributeValues.doorSlide = [0];
   const trainPaint = paintShader.clone();
   trainPaint.uniforms = {
     ...paintShader.uniforms,
@@ -1211,6 +1234,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
   const cabins = new Map(),
     wheels = new Map(),
+    doorStates = new WeakMap(),
     ready = new Set();
   // Build curved body panels in parallel with terrain loading. Draw the
   // low-detail shell until the full model is ready, including on cold pans.
@@ -1322,6 +1346,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
                 : paintShader,
         1024,
       );
+      if (mode === "bus" && near)
+        mesh.geometry.setAttribute("doorSlide",new T.InstancedBufferAttribute(new Float32Array(1024),1).setUsage(T.DynamicDrawUsage));
       if (mode === "tram")
         mesh.geometry.setAttribute(
           "hinges",
@@ -1364,7 +1390,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
         glassMat.forceSinglePass = true;
         const transparent = new T.InstancedMesh(pair[1], glassMat, 1);
         transparent.instanceMatrix = mesh.instanceMatrix;
-        for (const name of ["lineCode", "hinges","offsets","grades"]) {
+        for (const name of ["lineCode", "hinges","offsets","grades","doorSlide"]) {
           const attr = mesh.geometry.attributes[name];
           if (attr) transparent.geometry.setAttribute(name, attr);
         }
@@ -1384,6 +1410,11 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
         mesh.material.uniforms={...mesh.material.uniforms,...lighting.uniforms,...dashboard.uniforms};
         mesh.loadLight=lighting.load;
         }
+      }
+      // Reflect the whole batch so Three flips face culling for both layers.
+      if (mode === "bus" || mode === "tram") {
+        mesh.scale.x = -1;
+        if (mesh.glazing) mesh.glazing.scale.x = -1;
       }
       mesh.userData.mirrorRadius = mirrorRadius[mode];
       registerBatch(scene, mesh);
@@ -1440,11 +1471,14 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
     // Reopening the same selection can reuse the existing canvas pixels.
     if (!v || hidden || copied) return;
     copied = true;
-    preview.add(new T.Mesh(batch(v.mode, true).geometry, previewPaint));
+    const road = v.mode === "bus" || v.mode === "tram";
+    const subject = new T.Mesh(batch(v.mode, true).geometry, road ? roadPreview : previewPaint);
+    if (road) subject.scale.x = -1;
+    preview.add(subject);
     const [l, w, n] = specs[v.mode];
     const target = l <= 34 ? 0 : -l / 2 + 10;
     const centerY = v.mode === "ferry" ? 4 : 1.75;
-    camera.position.set(-29, centerY + 9, target - 22);
+    camera.position.set(road ? 29 : -29, centerY + 9, target - 22);
     camera.lookAt(0, centerY, target);
     const span = (l <= 34 ? l : 21) * 0.87 + w * 0.76 + 1;
     const pw = Math.min(660, renderer.domElement.width),
@@ -1618,6 +1652,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
         effects.setMatrixAt(effects.count++, lightTransform.matrix);
       }
       if (mesh.count < 1024) {
+        const slide=mesh.geometry.attributes.doorSlide;
+        if(slide)slide.setX(mesh.count,aperture(doorStates,v,waveTime.value));
         if (open && v.mode!=="train") {
           let state = wheels.get(v.id);
           if (!state) {
@@ -1648,14 +1684,14 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
             spin,
             state.seed,
             v === selected ? -1 : signs.index(v),
-            turn,
+            -turn,
           );
         }
         if (v.mode === "tram")
           mesh.geometry.attributes.hinges.setXY(
             mesh.count,
-            v.hinges?.[0] || 0,
-            v.hinges?.[1] || 0,
+            -(v.hinges?.[0] || 0),
+            -(v.hinges?.[1] || 0),
           );
         if (v.mode === "train") fit(mesh, offsets);
         if (mesh.geometry.attributes.lineCode)
@@ -1663,6 +1699,16 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
         if (v === selected && mesh.geometry.attributes.lineCode) {
           const codes = mesh.geometry.attributes.lineCode;
           codes.setX(mesh.count, codes.getX(mesh.count) + 128);
+        }
+        if (mesh.scale.x < 0) {
+          // S (S M S) = M S. Keep instance determinants positive and
+          // translations correct, including when clipping cabin ranges.
+          const e = obj.matrix.elements;
+          e[1] *= -1;
+          e[2] *= -1;
+          e[4] *= -1;
+          e[8] *= -1;
+          e[12] *= -1;
         }
         mesh.setMatrixAt(mesh.count++, obj.matrix);
       }
@@ -1682,6 +1728,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
       }
       if (!count) continue;
       const a = mesh.geometry.attributes;
+      if(a.doorSlide)uploadInstances(a.doorSlide,count);
       if (a.motion) {
         uploadInstances(a.motion, count);
         uploadInstances(a.fleetCode, count);

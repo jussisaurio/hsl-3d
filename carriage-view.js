@@ -15,7 +15,11 @@ export function carriageBounds(position, index, busFinish) {
       const finish = busFinish?.getW(v);
       // Bound the complete spin, including partial rotation of sleeves.
       // Other cabin animation moves vertices by less than the 10 cm pad.
-      if (finish === 14) {
+      if (finish >= 64) {
+        box.expandByPoint(point);
+        point.x-=.235;
+        point.z+=1.408;
+      } else if (finish === 14) {
         const axle = Math.sign(point.z) * 3.86;
         const r = Math.hypot(point.y - 0.512, point.z - axle);
         box.expandByPoint(point.set(point.x, 0.512 - r, axle - r));

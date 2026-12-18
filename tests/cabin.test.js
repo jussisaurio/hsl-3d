@@ -237,7 +237,7 @@ for (const mode of ["bus", "tram"]) {
         const eyes = hinge
           .localToWorld(
             new T.Vector3(
-              bus ? 0.614 : 0,
+              bus ? -0.614 : 0,
               2.021,
               (bus ? -5.52 : -12.89) - hinge.position.z,
             ),
@@ -268,6 +268,10 @@ for (const mode of ["bus", "tram"]) {
   const [body, pane] = closeModel(mode);
   const mat = new T.MeshBasicMaterial({ side: T.DoubleSide });
   const meshes = [new T.Mesh(body, mat), new T.Mesh(pane, mat)];
+  for (const mesh of meshes) {
+    mesh.scale.x = -1;
+    mesh.updateMatrixWorld();
+  }
   // The passenger must see through a side pane from an unoccupied seat.
   for (const portrait of [false, true]) {
     const passenger = cabView(
@@ -304,6 +308,7 @@ for (const mode of ["bus", "tram"]) {
     Math.PI / 2 - seat.pitch,
     seat.yaw,
   );
+  if (bus) assert(Math.abs(eye.x + 0.614) < 1e-6, "driver on left facing north");
   eye.y -= 0.025;
   const front = new T.Raycaster(eye, new T.Vector3(0, 0, -1), 0.169, 2);
   const through = front.intersectObjects(meshes)[0];

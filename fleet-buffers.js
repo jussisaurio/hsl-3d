@@ -92,6 +92,7 @@ function reflectedCount(mesh, view) {
   const matrices = mesh.instanceMatrix.array;
   for (let i = mesh.count - 1; i >= 0; i--) {
     bounds.center.fromArray(matrices, i * 16 + 12);
+    if (mesh.scale.x < 0) bounds.center.x *= -1;
     bounds.radius = mesh.userData.mirrorRadius;
     if (offsets) {
       // The train shader linearly interpolates its five bogie offsets.

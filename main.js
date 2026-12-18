@@ -1914,7 +1914,7 @@ function frame(now) {
             : alongside && frontRide
               ? direction - frontAngle
               : chaseBearing(
-                  alongside ? direction - 2.225 : direction,
+                  alongside ? direction + 2.225 : direction,
                   yaw,
                   targetDist,
                   nearbyObstacles(v.x, v.z, targetDist, alongside),
