@@ -65,6 +65,7 @@ function dispose(tex) {
 export function disposeOrtho(s) {
   s.patchUpdate?.();
   s.orthoFetch?.abort();
+  s.previewBlob = null;
   dispose(s.ground.material.uniforms.aerial.value);
 }
 // Maintain a low mip across every tile while the camera window streams.
@@ -112,17 +113,21 @@ export function updateOrtho(s, x, z, distance, renderer) {
   pending++;
   const signal = AbortSignal.any([ctl.signal, AbortSignal.timeout(14000)]);
   async function preview() {
+    // Both LODs come from the same WebP. Share only the compressed source
+    // while this tile is resident. The replaced bitmap still closes below.
+    if (s.previewBlob) return s.previewBlob;
     if (pack !== coreGround) {
       await (await import("./ortho-stream.js")).prepareGround(s.x, s.y);
       signal.throwIfAborted();
     }
-    return fetch("/ortho/low/" + s.key + ".webp", { signal });
+    const response = await fetch("/ortho/low/" + s.key + ".webp", { signal });
+    if (!response.ok) throw Error(response.status);
+    const blob = await response.blob();
+    signal.throwIfAborted();
+    s.previewBlob = blob;
+    return blob;
   }
   preview()
-    .then((r) => {
-      if (!r.ok) throw Error(r.status);
-      return r.blob();
-    })
     .then((b) =>
       decodeMap(b, {
         imageOrientation: "flipY",
@@ -149,6 +154,7 @@ export function updateOrtho(s, x, z, distance, renderer) {
     })
     .catch((e) => {
       if (!ctl.signal.aborted) {
+        s.previewBlob = null;
         s.noPhoto = true;
         console.warn("Ground imagery unavailable", s.key, e);
       }
