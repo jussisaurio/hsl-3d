@@ -9,4 +9,7 @@ const response = await fetch(
 if (!response.ok) throw Error("Read failed " + response.status);
 const rows = await response.json();
 console.log("UTC day totals · features counted once per page load");
+console.log(
+  "uniqueIPsEstimate counts distinct IPs since ipCountStartedUTC. Several people can share an IP and one person can use several.",
+);
 for (const row of rows) console.log(row);

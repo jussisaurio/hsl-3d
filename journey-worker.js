@@ -70,9 +70,22 @@ export default {
       } catch {}
       if (!addCounts({}, batch))
         return new Response(null, { status: 400, headers });
+      // Drop all caller headers. Only a page load needs the address that
+      // Cloudflare supplies. Never accept a client-specified deduplication ID.
+      if (
+        request.headers.get("DNT") === "1" ||
+        request.headers.get("Sec-GPC") === "1"
+      )
+        return new Response(null, { status: 204, headers });
+      const address =
+        batch.includes("loads") && request.headers.get("CF-Connecting-IP");
       const result = await env.COUNTS.getByName("daily").fetch(
         "https://internal/",
-        { method: "POST", body: JSON.stringify(batch) },
+        {
+          method: "POST",
+          headers: address ? { "X-Count-Address": address } : {},
+          body: JSON.stringify(batch),
+        },
       );
       return new Response(null, { status: result.status, headers });
     }

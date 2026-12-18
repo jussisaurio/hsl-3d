@@ -94,7 +94,7 @@ export function countsControl(panel) {
     note = document.createElement("small");
   function paint() {
     control.textContent =
-      "Anonymous counts · " +
+      "Usage counts · " +
       (active ? "On" : restricted ? "Off by browser" : "Off");
     control.setAttribute("aria-pressed", String(active));
   }
@@ -113,6 +113,6 @@ export function countsControl(panel) {
   };
   paint();
   note.textContent =
-    "Daily totals for loads, features, speed and errors. No tracking IDs, searches or locations. Kept for 30 days.";
+    "We count loads, features, speed and errors. A daily secret helps estimate distinct IPs without saving addresses or individual hashes. We keep totals for 30 days.";
   panel.append(control, note);
 }
