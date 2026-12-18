@@ -45,6 +45,7 @@ const glyphs = {
   ".": [96, 96],
   ",": [64, 32],
   "´": [2, 1],
+  ":": [36,36],
   "?": [2, 1, 81, 9, 6],
 };
 for (const columns of Object.values(glyphs))
@@ -113,4 +114,10 @@ export function paintPanel(words, name, routes) {
     panel(words, routes.slice(0, split), 85, 2);
     panel(words, routes.slice(split + 1), 100, 2);
   }
+}
+
+export function paintDepartures(words,lines) {
+  words.fill(0xff000000,64*128);
+  panel(words,lines[0],71,3);
+  if(lines[1])panel(words,lines[1],96,3);
 }

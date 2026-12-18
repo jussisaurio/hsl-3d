@@ -34,6 +34,18 @@ Run `node --test tests/journey-api.test.js` offline or `node tools/journey-check
 
 All requests use `apiPost` and include `?api=N`. Keep `api-contract.js` independent of bundle hashes. For a breaking change, deploy a server that accepts both versions and dispatches each to its matching handler, then publish the new client and raise the minimum supported version only after Pages is live. Keep the compatibility check on retired routes. Compatible changes need no version bump. HTTP 409 with `update_server` means wait for the service. With `update_client`, the user can reload to recover their query. A one-use record in session storage expires after five minutes. Only an updated client retries automatically. Run `node tools/journey-update-check.js` to simulate both deployment orders and stale HTML.
 
+## Departure screens
+
+Select a stop such as [Rautatientori H2047](https://jussisaurio.github.io/hsl-3d/?stop=H2047) to see three upcoming departures. Live rows count down in minutes. Scheduled rows show the clock time in Helsinki. The panel queries current HSL service even if the simulator is showing a replay. On mapped electronic signs, the first two non-cancelled departures replace the static LED text. In live Walk mode the nearest electronic sign within 32 m can update without opening the stop.
+
+The app sends a stop ID to the Worker. It uses a fixed [Digitransit query](https://www.digitransit.fi/en/developers/apis/1-routing-api/stops/), a 25-second memory cache and the same request limit as the planner, reserving capacity for trip planning. A visible board refreshes every 40 seconds. Old predictions disappear after 90 seconds without fresh data. Run `node tools/departures-check.js` and `node tools/board-texture-check.js` for live data and simulated outages.
+
+## Usage counts
+
+On the public site, **Help → Anonymous counts** turns measurement off. The opt-out stays in this browser. Global Privacy Control, Do Not Track and browser automation disable it. The browser sends sorted sets of predefined labels once per feature per page load, without cookies, visitor IDs, URLs, stop names, coordinates, destinations or error messages. These are counts of page loads and feature use, not unique visitors. Coarse speed buckets sample the first active frame-rate interval after 3.5 seconds and the skyline loading mark. Background tabs and interrupted loads may not report.
+
+The Worker aggregates labels into one SQLite row per UTC day and expires rows after 30 days. It does not store individual reports or IP addresses. As with other network requests, hosting providers process connection metadata. The analytics endpoint is separate from route and board requests. Counts can be incomplete or spoofed. Read private totals with `node tools/daily-counts.js` using the local ignored `.env.counts` or the matching `COUNTS_READ_KEY` environment variable. Test opt-out and input restrictions with `node tools/counts-check.js` against local Wrangler on port 8791.
+
 ## Side trips
 
 Press **G** or tap the yellow ticket. The games work with live reports or the labelled replay. **Esc** closes the panel. **R** boards a random moving service. Drag or use a trackpad to look around, tap the compass to centre your view and use Unlock to leave the vehicle.

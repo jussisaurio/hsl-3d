@@ -1,3 +1,4 @@
+import { used } from "./metrics.js";
 import { apiPost, refreshApp } from "./api-client.js";
 import { fold, findStops } from "./stop-search.js";
 import "./journey.css";
@@ -36,6 +37,7 @@ export function journey({
   endpoint,
 }) {
   const panel = document.createElement("dialog");
+  used("planner");
   panel.id = "journey";
   panel.setAttribute("aria-label", "Journey planner");
   panel.innerHTML = `<div class="journey-title"><strong>Journey planner</strong><button aria-label="Close planner">×</button></div>
@@ -194,6 +196,7 @@ export function journey({
         controller.signal,
       );
       if (controller.signal.aborted) return;
+      used(routes.length ? "route" : "no_route");
       routes.forEach(render);
       note.textContent = routes.length
         ? "Scheduled unless estimated · © Digitransit · " +
@@ -202,6 +205,7 @@ export function journey({
         : "No journeys found. Try another stop.";
     } catch (error) {
       if (controller.signal.aborted) return;
+      used("route_error");
       if (error.minimum) {
         offerUpdate(error.minimum);
         return;

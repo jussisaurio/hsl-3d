@@ -1,3 +1,5 @@
+import { endpoint } from "./transit-endpoint.js";
+import { used } from "./metrics.js";
 import { assetFetch } from "./asset-url.js";
 import { routePoles, supplement } from "./route-poles.js";
 import { finderKeys } from "./finder-keys.js";
@@ -127,12 +129,7 @@ export function createFinder({
       list.replaceChildren(retry);
     }
   }
-  const endpoint = import.meta.env.DEV
-    ? "/api/journey"
-    : (import.meta.env.VITE_JOURNEY_ENDPOINT ??
-      (location.origin === "https://jussisaurio.github.io"
-        ? "https://hsl-3d-journey.hsl3d.workers.dev/api/journey"
-        : ""));
+  let stopBoard;
   let itinerary;
   function planner(stop, recovery, previous) {
     const b = element("button", stop ? "Plan from here" : "Plan a journey");
@@ -544,6 +541,8 @@ export function createFinder({
     }
     if (!watch) return;
     clearInterval(timer);
+    stopBoard?.();
+    stopBoard = null;
     card.remove();
     watch = card = updateStar = null;
   }
@@ -567,6 +566,7 @@ export function createFinder({
       edge ? 1.18 : station ? 0.95 : 0.49,
       2,
     );
+    used("watch");
     watch = s;
     card = element("section");
     card.id = "stop-watch";
@@ -625,7 +625,17 @@ export function createFinder({
     tools.className = "pole-tools";
     tools.append(title.firstChild, link, star, close);
     card.append(tools, title);
-    if (endpoint) card.append(planner(s, null, beforeStop));
+    if (endpoint) {
+      const board = element("div");
+      board.className = "next-departures";
+      card.append(board, planner(s, null, beforeStop));
+      if (s.id)
+        import("./departures.js")
+          .then(({ watchBoard }) => {
+            if (board.isConnected) stopBoard = watchBoard(s, board);
+          })
+          .catch(() => {});
+    }
     card.append(note, rows);
     const others = siblings(s, index);
     if (others.length) {

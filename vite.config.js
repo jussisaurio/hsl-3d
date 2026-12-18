@@ -13,7 +13,12 @@ export default defineConfig({
           server.config.root,
           "DIGITRANSIT_KEY",
         );
-        server.middlewares.use("/api/journey", journeyApi(DIGITRANSIT_KEY));
+        const route = journeyApi(DIGITRANSIT_KEY);
+        server.middlewares.use((req, res, next) =>
+          ["/api/journey", "/api/departures"].includes(req.url.split("?")[0])
+            ? route(req, res)
+            : next(),
+        );
       },
     },
     shaderBuild(),

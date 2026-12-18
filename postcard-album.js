@@ -1,3 +1,4 @@
+import {used} from "./metrics.js";
 import {
   capacity,
   listCards,
@@ -188,6 +189,7 @@ export function album() {
   };
   document.body.append(panel);
   panel.showModal();
+  used("album");
   listCards()
     .then((rows) => {
       if (panel.open) {

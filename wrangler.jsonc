@@ -6,7 +6,13 @@
   "preview_urls": false,
   "vars": { "JOURNEY_ORIGIN": "https://jussisaurio.github.io" },
   "durable_objects": {
-    "bindings": [{ "name": "JOURNEYS", "class_name": "JourneyGate" }]
+    "bindings": [
+      { "name": "JOURNEYS", "class_name": "JourneyGate" },
+      { "name": "COUNTS", "class_name": "DailyCounts" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["JourneyGate"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["JourneyGate"] },
+    { "tag": "v2", "new_sqlite_classes": ["DailyCounts"] },
+  ],
 }

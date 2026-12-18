@@ -1,3 +1,4 @@
+import { paintDepartures } from "./stop-led.js";
 import { paintLabel, restoreLabel } from "./stop-label.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import files from "./asset-index.js";
@@ -314,11 +315,22 @@ function prepareLabels(x, z, dist, warm) {
   });
 }
 
+const liveBoards=new Map();
+export function setStopBoard(code,lines) {
+  if(lines)liveBoards.set(code,lines);
+  else liveBoards.delete(code);
+  const slot=labels.findIndex(row=>row?.[4]===code && (row[3]&8));
+  if(slot<0)return;
+  label(slot,labels[slot]);
+  atlas.needsUpdate=true;
+}
 function label(i,row) {
   const cached = prepared.get(row[4]);
   const start = i*128*128;
   if (cached) restoreLabel(words,start,cached.layer,cached.palette);
   else atlas.image.data.set(paintLabel(ctx,row), start*4);
+  const departures=liveBoards.get(row[4]);
+  if(departures)paintDepartures(words.subarray(start,start+16384),departures);
   atlas.addLayerUpdate(i);
 }
 

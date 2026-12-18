@@ -1,3 +1,4 @@
+import { CountDays, addCounts } from "./counts-store.js";
 import { incompatible } from "./api-contract.js";
 import { DurableObject } from "cloudflare:workers";
 import { journeyRouter } from "./journey-api.js";
@@ -8,14 +9,34 @@ export class JourneyGate extends DurableObject {
     this.route = journeyRouter(env.DIGITRANSIT_KEY);
   }
   async fetch(request) {
-    return this.route(request.body, (status, data = []) =>
-      Response.json(data, { status }),
+    return this.route(
+      request.body,
+      (status, data = []) => Response.json(data, { status }),
+      new URL(request.url).pathname === "/api/departures",
     );
+  }
+}
+export class DailyCounts extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.days = new CountDays(ctx.storage);
+  }
+  fetch(request) {
+    return this.days.fetch(request);
+  }
+  alarm() {
+    return this.days.alarm();
   }
 }
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/api/counts" && request.method === "GET") {
+      const auth = request.headers.get("Authorization");
+      if (!env.COUNTS_READ_KEY || auth !== "Bearer " + env.COUNTS_READ_KEY)
+        return new Response(null, { status: 403 });
+      return env.COUNTS.getByName("daily").fetch("https://internal/");
+    }
     const origin = env.JOURNEY_ORIGIN;
     if (!origin || request.headers.get("Origin") !== origin)
       return new Response(null, { status: 403 });
@@ -28,6 +49,33 @@ export default {
     };
     if (request.method === "OPTIONS")
       return new Response(null, { status: 204, headers });
+    if (url.pathname === "/api/counts") {
+      if (
+        request.method !== "POST" ||
+        !request.body ||
+        !request.headers.get("Content-Type")?.startsWith("text/plain")
+      )
+        return new Response(null, { status: 400, headers });
+      if (incompatible(url.searchParams.get("api")))
+        return new Response(null, { status: 409, headers });
+      let body = "";
+      for await (const part of request.body) {
+        if (body.length + part.length > 1024)
+          return new Response(null, { status: 413, headers });
+        body += new TextDecoder().decode(part);
+      }
+      let batch;
+      try {
+        batch = JSON.parse(body);
+      } catch {}
+      if (!addCounts({}, batch))
+        return new Response(null, { status: 400, headers });
+      const result = await env.COUNTS.getByName("daily").fetch(
+        "https://internal/",
+        { method: "POST", body: JSON.stringify(batch) },
+      );
+      return new Response(null, { status: result.status, headers });
+    }
     if (
       request.method !== "POST" ||
       request.headers.get("Content-Type") !== "application/json" ||
@@ -36,7 +84,7 @@ export default {
       return new Response(null, { status: 400, headers });
     const conflict = incompatible(url.searchParams.get("api"));
     if (conflict) return Response.json(conflict, { status: 409, headers });
-    if (url.pathname !== "/api/journey")
+    if (!["/api/journey", "/api/departures"].includes(url.pathname))
       return new Response(null, { status: 404, headers });
     const gate = env.JOURNEYS.getByName("hsl");
     const result = await gate.fetch(request);

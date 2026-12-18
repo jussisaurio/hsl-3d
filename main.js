@@ -1,3 +1,4 @@
+import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { timeText } from "./helsinki-time.js";
 import { prepareAssets } from "./prepare.js";
@@ -639,6 +640,7 @@ function setChase(enabled, side = false, cab = false, seated = false, operator =
   seatRide = enabled && cab && seated;
   const mode = vehicles.find((a) => a.id === selected)?.mode;
   $("#info").classList.toggle("rail",mode==="train");
+  if (enabled) { used("ride"); used(mode); }
   operatorSeat = seatRide && operator;
   const inside = seatRide || (mode === "train" && enabled && cab);
   document.body.classList.toggle("seated", inside);
@@ -881,6 +883,7 @@ $("#minus").onclick = () => zoom(1.43);
 const mac = /Mac/.test(navigator.platform);
 let classify = wheelInput(mac);
 const travel = travelKeys();
+let walkBoards;
 let steering = false, walking = false, walkPitch = 0, walkZoom = 1;
 // Fly owns a world-space eye. The map focus is derived from it for
 // streaming and picking, never used to steer the camera back to ground.
@@ -948,7 +951,13 @@ function steer(enabled, onFoot = false) {
     el = Math.atan2(rise, reach);
     dist = targetDist = Math.max(5.5, Math.hypot(reach,rise));
   }
+  if (enabled) used(onFoot ? "walk" : "fly");
   walking = onFoot;
+  if (walking && !walkBoards) import("./departures.js").then(module=>{
+    walkBoards=module.walkBoards;
+    if(walking)walkBoards(()=>online && {x,z});
+  }).catch(()=>{});
+  else walkBoards?.(walking ? ()=>online && {x,z} : null);
   if (walking && !walkHud) import("./walk-hud.js").then(m => walkHud = m).catch(() => {});
   if (!walking) walkHud?.update();
   freeEye = false;
@@ -1293,10 +1302,12 @@ $("#help").onclick = () => {
   toggle.textContent = steering ? "Switch to pan" : "Look around";
   toggle.onclick = () => { steer(!steering); panel.hidden = true; };
   if (!chasing) panel.prepend(toggle);
+  countsControl(panel);
 };
 $("#status").onclick = () =>
   popup(helpText(rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay"));
 $("#search").onclick = () => {
+  used("search");
   finder?.clear();
   $("#finder").hidden = !$("#finder").hidden;
   if ($("#finder").hidden) return;
@@ -2236,6 +2247,7 @@ function frame(now) {
   }
   if (++frames && now - last > 1000) {
     const rate = Math.round((frames * 1000) / (now - last));
+    if (targetRate >= 60) sampleCounts(rate,online);
     $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
     if (now>1500 && (!stopsPrimed || !regionPrimed || !materialsPrimed) && !regional)
       window.requestIdleCallback?.(warmNavigation);

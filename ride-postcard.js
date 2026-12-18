@@ -1,3 +1,4 @@
+import {used} from "./metrics.js";
 import { timeText } from "./helsinki-time.js";
 import "./ride-postcard.css";
 
@@ -167,6 +168,7 @@ export async function preview(source, ride, current) {
     if (!current()) return dispose();
     document.body.append(panel);
     panel.showModal();
+    used("photo");
   } catch (error) {
     dispose();
     throw error;
