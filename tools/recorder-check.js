@@ -27,6 +27,7 @@ try {
     if (width === 390) await trigger.tap();
     else await trigger.click();
     await page.waitForSelector("#recorder");
+    assert.equal(await page.locator("#recorder .event-panel").count(), 0);
     await page.screenshot({ path: "/tmp/rec-" + width + ".jpg", quality: 94 });
     const slider = page.locator("#recorder input"),
       pin = page.locator("#recorder .pin");

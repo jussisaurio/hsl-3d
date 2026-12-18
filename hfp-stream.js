@@ -1,5 +1,5 @@
-// Receive-only MQTT 3.1.1 over WebSocket. Clean session, one QoS 0
-// subscription. The offline recorder continues to use the full client.
+// Receive-only MQTT 3.1.1 over WebSocket. Clean session, QoS 0
+// positions and optional vehicle events. The offline recorder continues to use the full client.
 const encode = new TextEncoder();
 const filter = encode.encode("/hfp/v2/journey/ongoing/vp/#");
 const subscribe = Uint8Array.of(
@@ -93,7 +93,7 @@ export function packetStream(receive) {
   };
 }
 
-export function listenHfp(post) {
+export function listenHfp(post, controls) {
   const decoder = new TextDecoder();
   function open() {
     const socket = new WebSocket("wss://mqtt.hsl.fi/", "mqtt");
@@ -104,6 +104,7 @@ export function listenHfp(post) {
     function close() {
       clearTimeout(timer);
       socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+      controls?.disconnected();
       socket.close();
       setTimeout(open, 10000);
     }
@@ -129,8 +130,13 @@ export function listenHfp(post) {
         !data[p + 2]
       ) {
         state = 2;
+        controls?.connected(socket);
         clearTimeout(timer);
         timer = setTimeout(heartbeat, 30000);
+        return;
+      }
+      if (controls && state === 2 && (type === 0x90 || type === 0xb0)) {
+        controls.ack(type, data, p, end);
         return;
       }
       if (state === 2 && type === 0xd0 && !n) {
@@ -145,6 +151,7 @@ export function listenHfp(post) {
           post(
             decoder.decode(data.subarray(p, p + length)),
             decoder.decode(data.subarray(p + length, end)),
+            type === 0x31,
           );
           return;
         }

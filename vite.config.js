@@ -25,6 +25,7 @@ export default defineConfig({
     rendererShaders(),
     cityPack(),
   ],
+  worker: { format: "es" },
   optimizeDeps: {
     include: [
       "maplibre-gl",

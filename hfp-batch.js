@@ -1,4 +1,4 @@
-export function batchReports(post) {
+export function batchReports(post, observe) {
   const rows = [];
   let timer;
   function flush() {
@@ -24,10 +24,12 @@ export function batchReports(post) {
     )
       return;
     const t = topic.split("/");
+    const id = v.oper + "-" + v.veh;
+    observe?.(t, v, id);
     rows.push([
       v.tsi,
       t[6],
-      v.oper + "-" + v.veh,
+      id,
       v.desi,
       t[11],
       v.lat,

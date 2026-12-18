@@ -10,6 +10,12 @@ Explore Helsinki by following live buses, trams, trains and ferries through a 3D
 
 Select a live bus, tram or train, expand its details and open **Trip recorder**. The blue graph shows acceleration from HSL speed reports. Gold marks readings with at least one door open. Scrub or play the snapshot to inspect a stop. The live card drops door readings after four seconds without a fresh fix. Recorded trips without these fields retain the speed and position display. With sound enabled, nearby buses play simulated pneumatic cues on reported door changes. Individual door locations and passenger counts are unknown.
 
+### Live vehicle radio
+
+Click a live vehicle's **Trip recorder** to follow HSL stop arrivals, departures, door changes and traffic priority messages. The recorder map is a snapshot. The radio listens to new events from opening, independent of the scrubber. Reports vary by vehicle. Signal group numbers are HSL identifiers. An ACK acknowledges the request, without confirming a green light. A suppressed request is shown separately. Stop timings measure the interval from reported arrival to leaving the stop area.
+
+[HSL High-frequency positioning](https://www.digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/) provides these observations. The same clean-session MQTT socket and worker subscribe to six vehicle-specific filters only while a live recorder is visible. The client matches the owning operator and vehicle number from the position topic, and checks the operating ID, line, route, direction and start time. It keeps up to 32 events for three minutes, displays up to 12 items, and clears the log when the recorder closes. Replay has no radio.
+
 ## Stop watch
 
 Press **/**, **⌘K** or **Ctrl+K** to search. Use **↑** and **↓** to select a result, **Enter** to open or follow it, and **Shift+Enter** to take a passenger seat where available. On a service row in Search or a stop card, tap **Ride** to board directly. Metro services support following only. **Esc** dismisses Search without leaving the current ride or navigation mode.

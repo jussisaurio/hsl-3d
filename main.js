@@ -1432,7 +1432,8 @@ $(".speed-history").onclick = async () => {
     if (selected !== id || online !== source || heldPose) return;
     const stream = history(id, source);
     if (!stream || document.querySelector("#recorder")) return;
-    recorder(stream, feedSecond, source, route(stream.pose), colors[stream.mode]);
+    recorder(stream, feedSecond, source, route(stream.pose), colors[stream.mode],
+      line => online && selected === id && !heldPose && history(id, true)?.pose.line === line);
   } catch (error) {
     console.error(error);
     popup("Trip recorder unavailable");

@@ -36,6 +36,16 @@ try {
  }
  for(let i=0;i<2;i++)rows.push([t,"bus","other"+i,"65","Rautatientori",60.17502,24.95049,0,0,0,1020106,null,null]);
  postMessage(rows);
+ self.onmessage = ({data})=>{
+   if (!data || data.id!=="fixture" || data.line!=="67") return;
+   const at=Date.now()-4000;
+   for (const event of [
+     {kind:"tla",at,id:9,decision:"ACK"},
+     {kind:"tlr",at,id:9,group:589,level:"normal"},
+     {kind:"tlr",at:at+1000,id:10,level:"norequest",reason:"AHEAD"},
+     {kind:"doo",at:at+3000,stop:1020105},
+   ]) postMessage({token:data.token,status:"listening",event});
+ };
  setInterval(()=>postMessage([[Math.floor(Date.now()/1000)-3,"bus","other0","65","Rautatientori",60.17502,24.95049,0,0,0,1020106,null,null]]),1000);
  `,
         }),
@@ -66,6 +76,12 @@ try {
       const slider = page.locator("#recorder input"),
         gauge = page.locator(".instruments output");
       await gauge.waitFor();
+      await page.waitForSelector('.event-panel output[data-link="listening"]');
+      const events = page.locator(".event-panel li");
+      assert.equal(await events.count(), 3);
+      assert.match(await events.nth(0).textContent(), /Door opened/);
+      assert.match(await events.nth(1).textContent(), /No request sent.*ahead/);
+      assert.match(await events.nth(2).textContent(), /Group 589.*ACK/);
       assert.equal(await gauge.textContent(), "+0.75 m/s² · Doors closed");
       await slider.press("Home");
       assert.equal(await gauge.textContent(), "-1.50 m/s² · Doors closed");

@@ -1,8 +1,10 @@
 import { doorLabel } from "./vehicle-instruments.js";
 import { reports, plot, linked, instrumentTrace } from "./recorder-data.js";
+import { eventPanel } from "./event-panel.js";
+import { watchEvents } from "./feed.js";
 import "./recorder.css";
 
-export function recorder(stream, now, online, route, color) {
+export function recorder(stream, now, online, route, color, current) {
   const rows = reports(stream, now);
   if (!rows.length) return;
   const panel = document.createElement("dialog");
@@ -199,10 +201,14 @@ export function recorder(stream, now, online, route, color) {
       ? " · Blue shows acceleration (±3 m/s² scale). Gold marks reports with at least one door open." +
         (stream.mode === "bus" ? " Individual door movements are simulated." : "")
       : "");
+  const dispose = online && current
+    ? eventPanel(panel, stream, last.line, current, watchEvents)
+    : null;
   panel.onkeydown = (e) => e.stopPropagation();
   $("button").onclick = () => panel.close();
   panel.onclose = () => {
     pause();
+    dispose?.();
     panel.remove();
   };
   document.body.append(panel);

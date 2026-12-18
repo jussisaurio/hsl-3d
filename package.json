@@ -6,7 +6,7 @@
     "test:doors": "node --test tests/bus-doors.test.js tests/cabin.test.js tests/carriage-view.test.js tests/fleet-buffers.test.js && npm run build && node tools/bus-doors-check.js",
     "test:seats": "node tests/cabin.test.js && node tests/carriage.test.js && node tests/ferry.test.js && node tools/seat-switch-check.js",
     "test:stop-search": "node tests/stop-search.test.js && node tests/route-poles.test.js && npm run build:pages && node tools/route-poles-check.js --pages && node tools/stop-search-check.js && node tools/nearby-check.js && node tools/ride-connection-check.js",
-    "test:recorder": "node --test tests/recorder.test.js tests/vehicle-instruments.test.js tests/hfp-batch.test.js tests/hfp-stream.test.js && npm run build && node tools/recorder-check.js && node tools/instruments-check.js",
+    "test:recorder": "node --test tests/recorder.test.js tests/vehicle-instruments.test.js tests/hfp-batch.test.js tests/hfp-stream.test.js tests/hfp-events.test.js && npm run build && node tools/recorder-check.js && node tools/instruments-check.js",
     "test:ride-stops": "node tests/ride-progress.test.js && node tools/ride-stops-check.js",
     "bake:finishes": "node bake-building-styles.js",
     "bake:facades": "node bake-facades.js",

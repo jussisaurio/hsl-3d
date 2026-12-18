@@ -48,6 +48,17 @@ function append(
   if (store === live && v.points.length > 45) v.points.shift();
   return true;
 }
+let request, notify, watchWorker, token = 0;
+export function watchEvents(stream, line, update) {
+  const item = request = { id: stream.id, mode: stream.mode, line, token: ++token };
+  notify = update;
+  watchWorker?.postMessage(item);
+  return () => {
+    if (item !== request) return;
+    request = notify = null;
+    watchWorker?.postMessage(null);
+  };
+}
 function subscribe() {
   if (globalThis.__HSL_REPLAY__ || new URLSearchParams(globalThis.location?.search).has("recording")) return;
   let worker,
@@ -56,7 +67,8 @@ function subscribe() {
   function stop() {
     clearTimeout(timer);
     worker?.terminate();
-    worker = undefined;
+    worker = watchWorker = undefined;
+    notify?.({ status: "offline" });
   }
   function start() {
     clearTimeout(timer);
@@ -65,6 +77,8 @@ function subscribe() {
       new URL("./hfp.worker.js", import.meta.url),
       { type: "module" },
     ));
+    watchWorker = source;
+    if (request) source.postMessage(request);
     source.onerror = () => {
       if (worker !== source) return;
       stop();
@@ -72,6 +86,10 @@ function subscribe() {
     };
     source.onmessage = ({ data }) => {
       if (worker !== source) return;
+      if (!Array.isArray(data)) {
+        if (request && data.token === request.token) notify(data);
+        return;
+      }
       const seconds = Date.now() / 1000;
       let fresh = false;
       for (const row of data)

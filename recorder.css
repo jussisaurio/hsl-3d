@@ -112,3 +112,68 @@
 #recorder .instruments {
   display: block;
 }
+
+#recorder .event-panel {
+  background: #081624;
+  border: 1px solid #2e485f;
+  border-radius: 12px;
+  margin-top: 12px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+#recorder .event-panel summary {
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 700;
+}
+#recorder .event-panel output {
+  float: right;
+  font-size: 11px;
+  color: #ffcd7d;
+}
+#recorder .event-panel output[data-link="listening"] {
+  color: #86e8cf;
+}
+#recorder .event-panel ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 170px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#recorder .event-panel li {
+  border-top: 1px solid #20384a;
+  color: #b6d2e6;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 7px 0;
+}
+#recorder .event-panel time {
+  position: static;
+  color: #b1ccdf;
+  font: 12px/1.35 monospace;
+}
+#recorder .event-panel b {
+  color: #91e5f4;
+}
+#recorder .event-panel [data-kind="priority"] b {
+  color: #ffd478;
+}
+#recorder .event-panel em {
+  grid-column: 2;
+  font-style: normal;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#recorder .event-panel p {
+  margin: 6px 0 10px;
+}
+@media (max-width: 380px) {
+  #recorder .event-panel output {
+    float: none;
+    display: block;
+    margin-top: 3px;
+  }
+}
