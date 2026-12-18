@@ -1659,6 +1659,8 @@ const obstacles = [];
 export function nearbyObstacles(x, z, range, includePosts) {
   obstacles.length = 0;
   const span = range + 9;
+  // Camera queries need a ring, short pedestrian sweeps need a disk.
+  const inner2 = Math.max(0, range - 8) ** 2;
   for (const entry of active.values()) {
     const p = entry.grove,
       ox = entry.x * size - x,
@@ -1671,7 +1673,7 @@ export function nearbyObstacles(x, z, range, includePosts) {
         const dx = posts[i] + ox,
           dz = posts[i + 1] + oz;
         const distance2 = dx * dx + dz * dz;
-        if (distance2 < (range + 1) ** 2 && distance2 > (range - 8) ** 2)
+        if (distance2 < (range + 1) ** 2 && distance2 >= inner2)
           obstacles.push(dx, dz, 0.09);
       }
     }

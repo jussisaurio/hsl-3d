@@ -16,7 +16,9 @@ const dot = (x, z, c, s) => x * c + z * s;
 // if already-buffered reports cover the *entire* step into the vestibule.
 export function stableOpening(v, stream, time) {
   if (
-    !stream || !Number.isFinite(time) || !Number.isFinite(v.angle) ||
+    !stream ||
+    !Number.isFinite(time) ||
+    !Number.isFinite(v.angle) ||
     stream.pose !== v ||
     v.doors !== 1 ||
     !Number.isFinite(v.speed) ||
@@ -27,8 +29,11 @@ export function stableOpening(v, stream, time) {
   for (let i = stream.cursor; i < stream.points.length; i++) {
     const p = stream.points[i];
     if (
-      p.line !== v.line || !Number.isFinite(p.time) || !Number.isFinite(p.angle) ||
-      !Number.isFinite(p.x) || !Number.isFinite(p.z) ||
+      p.line !== v.line ||
+      !Number.isFinite(p.time) ||
+      !Number.isFinite(p.angle) ||
+      !Number.isFinite(p.x) ||
+      !Number.isFinite(p.z) ||
       p.doors !== 1 ||
       !Number.isFinite(p.speed) ||
       p.speed < 0 ||
@@ -44,7 +49,7 @@ export function stableOpening(v, stream, time) {
   return false;
 }
 function platform(v, c, s, stops) {
-  for (const [x, z, angle, flags, , , lines] of stops) {
+  for (const [x, z, angle, flags, id, , lines] of stops) {
     if (flags & 1 || Math.abs(x - v.x) > 11 || Math.abs(z - v.z) > 11) continue;
     const side = dot(x - v.x, z - v.z, c, s);
     // The stop faces the roadway. Reject the pole for the other direction.
@@ -54,9 +59,9 @@ function platform(v, c, s, stops) {
       s * Math.cos(angle) - c * Math.sin(angle) > 0.83 &&
       lines.split(" ").includes(v.line)
     )
-      return true;
+      return id;
   }
-  return false;
+  return null;
 }
 
 function safe(p, v, c, s, bay, side, along, list, world) {
@@ -128,14 +133,16 @@ function safe(p, v, c, s, bay, side, along, list, world) {
   }
   return true;
 }
-export function candidate(v, list, world, used) {
+export function candidate(v, list, world, used, released) {
   const angle = (v.angle * Math.PI) / 180,
     c = Math.cos(angle),
     s = Math.sin(angle);
-  if (!world.cars || !platform(v, c, s, world.stops)) return;
+  const origin = platform(v, c, s, world.stops);
+  if (!world.cars || !origin) return;
   for (const p of list) {
     if (
       used?.has(p) ||
+      released?.includes(p) ||
       p.locked ||
       p.market ||
       p.route ||
@@ -167,6 +174,9 @@ export function candidate(v, list, world, used) {
       return {
         v,
         line: v.line,
+        origin,
+        originX: v.x,
+        originZ: v.z,
         p,
         body,
         side,
@@ -182,19 +192,126 @@ export function candidate(v, list, world, used) {
   }
 }
 
+// Use a real walking corridor at the *new* stop. Intersect the line out
+// of the door with an existing sidewalk, leaving room to turn either way.
+// Never infer a pavement from the pole alone.
+function exitLane(r, list, world) {
+  let checks = 0;
+  const { v, bay } = r;
+  const a = (v.angle * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  const stop = platform(v, c, s, world.stops);
+  if (!stop || stop === r.origin || !world.cars) return;
+  const x = v.x - bay * s,
+    z = v.z + bay * c;
+  for (const p of list) {
+    if (
+      p.locked ||
+      p.market ||
+      p.seated ||
+      p.route ||
+      p.riding ||
+      p.crosses ||
+      !(p.length >= 6 && p.speed > 0 && p.raise <= 0.18) ||
+      Math.abs(dot(p.dx, p.dz, c, s)) > 0.2
+    )
+      continue;
+    const cross = c * p.dz - s * p.dx;
+    const side = ((p.x - x) * p.dz - (p.z - z) * p.dx) / cross;
+    if (!(side >= 2.1 && side <= 2.86)) continue;
+    const px = x + c * side,
+      pz = z + s * side;
+    const at = dot(px - p.x, pz - p.z, p.dx, p.dz);
+    if (!(at >= 1 && at <= p.length - 1)) continue;
+    const direction = at < p.length / 2 ? 1 : -1;
+    const dx = p.dx * direction,
+      dz = p.dz * direction;
+    // Leave the curb in the direction with more space. Reject lanes
+    // angled back into the bus and walkers approaching the landing.
+    if (dot(dx, dz, c, s) < -0.06) continue;
+    // A dense platform may have many people following the same line.
+    // Bound the full collision scans on each 220 ms eligibility check.
+    if (++checks > 3) break;
+    const floor = world.height(px, pz) + p.raise;
+    if (Math.abs(floor - world.height(v.x, v.z)) > 0.46) continue;
+    if (
+      list.some((q) => {
+        if (Math.abs(q.px - px) > 6 || Math.abs(q.pz - pz) > 6) return false;
+        const vx = q.vx || 0,
+          vz = q.vz || 0;
+        const t = Math.max(
+          0,
+          Math.min(
+            duration,
+            ((px - q.px) * vx + (pz - q.pz) * vz) / (vx * vx + vz * vz || 1),
+          ),
+        );
+        return (
+          (q.px + vx * t - px) ** 2 + (q.pz + vz * t - pz) ** 2 < 0.85 ** 2
+        );
+      })
+    )
+      continue;
+    if (!safe({ px, pz }, v, c, s, bay, side, 0, list, world)) continue;
+    return {
+      side,
+      floor,
+      x: direction > 0 ? p.x : p.x + p.dx * p.length,
+      z: direction > 0 ? p.z : p.z + p.dz * p.length,
+      dx,
+      dz,
+      yaw: Math.atan2(dx, dz),
+      length: p.length,
+      at: direction > 0 ? at : p.length - at,
+      raise: p.raise,
+    };
+  }
+}
+function rejoin(q, lane, clock) {
+  q.locked = false;
+  q.ground = 1;
+  q.attendance = 0;
+  q.x = lane.x;
+  q.z = lane.z;
+  q.dx = lane.dx;
+  q.dz = lane.dz;
+  q.length = lane.length;
+  q.offset = 0;
+  q.raise = lane.raise;
+  q.dir = q.yaw = lane.yaw;
+  q.speed = 1.16;
+  const period = 2 * q.length;
+  q.start = (lane.at - ((clock * q.speed) % period) + period) % period;
+  // Anchor the landing to the sidewalk even if the buffered vehicle
+  // drifts a few centimetres or a frame was skipped during the step.
+  q.lastAx = q.ax = q.px = lane.x + lane.at * lane.dx;
+  q.lastAz = q.az = q.pz = lane.z + lane.at * lane.dz;
+  q.time = clock;
+}
+
 export function advance(r, world) {
   const { v, body: q, bay, along, side } = r;
   const angle = (v.angle * Math.PI) / 180,
     c = Math.cos(angle),
     s = Math.sin(angle);
   const t = Math.max(0, Math.min(1, (world.time - r.start) / duration));
-  const f = t * t * (3 - 2 * t);
+  const travel = r.exit ? Math.max(0, (t - 0.22) / 0.78) : t;
+  const progress = travel * travel * (3 - 2 * travel);
+  const f = r.exit ? 1 - progress : progress;
   const lateral = side + (0.68 - side) * f,
     aft = bay + along * (1 - smooth(f / 0.33));
   const yaw = -angle - Math.PI / 2;
   const delta = yaw - r.angle;
   q.dir =
     r.angle + Math.atan2(Math.sin(delta), Math.cos(delta)) * smooth(t / 0.36);
+  if (r.exit) {
+    const turn = r.exit.yaw - yaw - Math.PI;
+    q.dir =
+      yaw +
+      Math.PI * smooth(t / 0.32) +
+      Math.atan2(Math.sin(turn), Math.cos(turn)) * smooth((t - 0.72) / 0.28);
+  }
   const grade = coachGrade(
     v,
     -angle,
@@ -218,32 +335,55 @@ export function advance(r, world) {
     (1 - smooth((t - 0.72) / 0.28)) *
     (r.pace + (0.79 - r.pace) * smooth(t / 0.35));
 
-  q.phase = (r.phase + (f * (side - 0.68)) / (1.27 * q.size)) % 1;
+  if (r.exit) q.walk = smooth((t - 0.16) / 0.27);
+  q.phase = (r.phase + (progress * (side - 0.68)) / (1.27 * q.size)) % 1;
   q.ax = q.px = x;
   q.az = q.pz = z;
   return q;
 }
 
 export function transfers() {
-  const aboard = new Map(),
+  const released = [],
+    aboard = new Map(),
     used = new WeakSet();
   let next = 0;
   function update(list, eye, world) {
     if (!world.live) {
       aboard.clear();
+      released.length = 0;
       return;
     }
     if (world.open.length && (world.time >= next || world.time < next - 1)) {
       next = world.time + 0.22;
       for (const v of world.open) {
-        if (aboard.size >= 8) break;
+        const rider = aboard.get(v);
+        if (rider) {
+          if (
+            !rider.exit &&
+            world.time - rider.start >= duration &&
+            rider.line === v.line &&
+            (v.x - rider.originX) ** 2 + (v.z - rider.originZ) ** 2 > 45 ** 2 &&
+            stableOpening(v, world.history(v.id, true), world.time)
+          ) {
+            const lane = exitLane(rider, list, world);
+            if (lane) {
+              rider.exit = lane;
+              rider.side = lane.side;
+              rider.along = 0;
+              rider.floor = lane.floor;
+              rider.start = world.time;
+              rider.phase = rider.body.phase;
+            }
+          }
+          continue;
+        }
+        if (aboard.size >= 8 || released.length + aboard.size >= 16) continue;
         if (
-          aboard.has(v) ||
           !world.vehicles.includes(v) ||
           !stableOpening(v, world.history(v.id, true), world.time)
         )
           continue;
-        const r = candidate(v, list, world, used);
+        const r = candidate(v, list, world, used, released);
         if (!r) continue;
         aboard.set(v, r);
         used.add(r.p);
@@ -265,6 +405,11 @@ export function transfers() {
       // The street list is distance-sorted and already capped. Preserve
       // the nearby rider when another walker enters a full batch.
       const body = advance(r, world);
+      if (r.exit && world.time - r.start >= duration) {
+        rejoin(body, r.exit, world.clock);
+        released.push(body);
+        aboard.delete(v);
+      }
       body.distance = (body.px - eye.x) ** 2 + (body.pz - eye.z) ** 2;
       const last = list.at(-1);
       if (list.length === world.capacity) {
@@ -277,6 +422,7 @@ export function transfers() {
       list[i] = body;
     }
   }
+  update.released = released;
   update.used = used;
   return update;
 }

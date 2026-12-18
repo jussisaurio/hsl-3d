@@ -1,3 +1,4 @@
+import { locate, steer } from "../walk-cycle.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pedestrian } from "../pedestrian-state.js";
@@ -80,7 +81,7 @@ test("a real stationary open-door interval must cover the whole transfer", () =>
 test("a full street batch keeps nearby riders and drops them when the line changes", () => {
   const { world, p, v } = fixture();
   const update = transfers();
-  const eye = {x: 0, z: 0};
+  const eye = { x: 0, z: 0 };
   world.capacity = 2;
   const near = { distance: 0.1, px: 0, pz: 0 };
   const far = { distance: 100, px: 10, pz: 0 };
@@ -171,4 +172,106 @@ test("continuous pose, sill and travel in both bays without spawning extra peopl
   const list = [p];
   update(list, eye, world);
   assert.deepEqual(list, [p]);
+});
+
+function nextStop() {
+  const { world, v, stream, p } = fixture(),
+    update = transfers();
+  const eye = { x: 0, z: 0 };
+  const list = [p];
+  update(list, eye, world);
+  const body = list[0];
+  world.time = 12;
+  update([], eye, world);
+  v.x = eye.x = 60;
+  v.time = world.time = 80;
+  stream.points = [80, 81, 82, 83].map((time) => ({ ...v, time }));
+  world.stops = [[63, -2, -Math.PI / 2, 0, "H1235", "Next", "67"]];
+  const lane = pedestrian({
+    x: 62.5,
+    z: -5,
+    dx: 0,
+    dz: 1,
+    length: 18,
+    px: 62.5,
+    pz: 9,
+    speed: 1.2,
+  });
+  lane.distance = 100;
+  return { world, stream, eye, lane, body, update, v };
+}
+test("a rider gets off at a later opening and walks on the new street's own clock", () => {
+  const { world, eye, lane, body, update } = nextStop();
+  let before;
+  for (let i = 0; i <= 99; i++) {
+    world.time = 80 + i / 60;
+    world.clock = 21546 + i / 60;
+    const list = [lane];
+    update(list, eye, world);
+    assert.equal(list.length, 2);
+    assert.equal(list[0], body);
+    if (before)
+      assert.ok(
+        Math.hypot(
+          body.px - before.px,
+          body.pz - before.pz,
+          body.y - before.y,
+        ) < 0.076,
+      );
+    if (body.px < 61.6) assert.ok(body.y > 0.64);
+    before = { ...body };
+  }
+  assert.deepEqual(update.released, [body]);
+  assert.equal(body.locked, false);
+  assert.equal(body.ground, 1);
+  assert.equal(body.px, 62.5);
+  assert.ok(Math.abs(body.pz - door) < 1e-8);
+  assert.equal(body.y, 0);
+  for (let i = 1; i <= 60; i++) {
+    locate(body, world.clock + i / 60);
+    steer([body], false);
+    assert.ok(Math.abs(body.pz - door - (1.16 * i) / 60) < 1e-8);
+  }
+  const after = [lane, body];
+  update(after, eye, world);
+  assert.equal(after.length, 2);
+  world.live = false;
+  update([], eye, world);
+  assert.equal(update.released.length, 0);
+});
+test("no alighting at the same stop, through a closing door, into cars or without a clear walking route", () => {
+  for (const block of [
+    ({ world }) => (world.stops[0][4] = "H1234"),
+    ({ stream }) => (stream.points[2].doors = 0),
+    ({ lane }) => (lane.x = 65),
+    ({ lane }) => {
+      lane.pz = door + 1.6;
+      lane.vz = -1.2;
+    },
+    ({ lane }) => (lane.length = 4),
+    ({ lane }) => (lane.locked = true),
+    ({ world }) => (world.cars = [{ x: 62.4, z: -10, dx: 0, dz: 1, speed: 6 }]),
+    ({ world }) => (world.obstacles = () => [0, 0, 0.4]),
+    ({ world }) => (world.stops[0][3] = 1),
+    ({ world }) => (world.roof = () => 12),
+  ]) {
+    const fixture = nextStop();
+    block(fixture);
+    const { world, eye, lane, body, update } = fixture;
+    update([lane], eye, world);
+    world.time += 2;
+    update([lane], eye, world);
+    assert.equal(body.px, 60.68, String(block));
+    assert.equal(update.released.length, 0);
+  }
+});
+test("an interrupted display cannot drag a landed rider off the kerb", () => {
+  const { world, v, eye, lane, body, update } = nextStop();
+  update([lane], eye, world);
+  v.x += 12;
+  world.time += 3;
+  update([lane], eye, world);
+  assert.equal(body.px, 62.5);
+  assert.ok(Math.abs(body.pz - door) < 1e-8);
+  assert.equal(update.released[0], body);
 });

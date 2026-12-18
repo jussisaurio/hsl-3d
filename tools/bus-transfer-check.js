@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
@@ -64,20 +64,82 @@ const fixture = {
   time: 101.1,
   events: 0,
 };
+// Skip the moving section between Rautatientori and Kaisaniemenpuisto.
+// At the second stop the rider must independently find the sidewalk.
+const [u2, w2, a2] = JSON.parse(readFileSync("public/stops.json")).find(
+  (row) => row[4] === "H2061",
+);
+const heading2 = a2 + Math.PI / 2,
+  c2 = Math.cos(heading2),
+  s2 = Math.sin(heading2);
+const x2 = u2 - 2.5 * c2 + 5 * s2,
+  z2 = w2 - 2.5 * s2 - 5 * c2;
+const lat2 =
+  (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z2 / 1216) / 8192))) * 180) /
+  Math.PI;
+const lon2 = ((x2 / 1216 + 9327 - 8192) * 360) / 16384;
+for (let i = 0; i < 11; i++)
+  fixture.reports.push([
+    170 + i,
+    "bus",
+    "fixture",
+    "67",
+    "Torpparinmäki",
+    lat2,
+    lon2,
+    (heading2 * 180) / Math.PI,
+    0,
+    0,
+    1020105,
+    +(i >= 2),
+    0,
+  ]);
+fixture.camera2 = [
+  x2 + c2 - s2 * bay,
+  z2 + s2 + c2 * bay,
+  5.4,
+  Math.atan2(c2, s2) + 0.24,
+  0.32,
+  1.15,
+];
+fixture.lane = {
+  x: u2 + 10 * s2,
+  z: w2 - 10 * c2,
+  dx: -s2,
+  dz: c2,
+  length: 16,
+  raise: 0,
+  speed: 1.2,
+  px: u2,
+  pz: w2 + 5,
+};
 const edits = {
+  "world.js": [
+    [
+      "const obstacles = [];",
+      `const obstacles = [];
+    window.inspectPosts = () => {
+      active.set("test-posts",{x:0,y:0,posts:[110,110,111,110,114,110,116,110]});
+      try {
+        return [...nearbyObstacles(110,110,4,true)].filter((v,i)=>i%3===0);
+      } finally { active.delete("test-posts"); }
+    };`,
+    ],
+  ],
   "feed.js": [
     [
-      "const connected = now - last < 12000 && live.size > 2;",
+      "const connected = now - last < 12000 && live.size > 2 && Math.abs(seconds - receivedAt) < 12;",
       `
     if(!live.size) for(const row of window.bt.reports) append(live,...row);
     const connected=true;`,
     ],
-    ["? Date.now() / 1000 - 3", "? window.bt.time"],
+    ["? seconds - 3", "? window.bt.time"],
   ],
   "main.js": [
     [
       "function frame(now) {",
       `function frame(now) {
+    if(window.bt.time>=170 && !window.bt.moved){window.bt.moved=true;goToPlace(...window.bt.camera2);dist=targetDist;}
     if(!window.bt.started){ window.bt.started=true; goToPlace(...window.bt.camera); dist=targetDist; }`,
     ],
     [
@@ -98,10 +160,14 @@ const edits = {
       `
     const b=window.bt;
     b.p ??= Object.assign(pedestrian(b.walker),{dt:.016,walk:1,time:1,vx:b.walker.dx,vz:b.walker.dz});
+    const walking=visible.includes(b.body);
     visible.length=0;
+    if(walking) visible.push(b.body);
+    if(b.moved) visible.push(b.lane);
     if(!platform?.update?.used.has(b.p)) visible.push(b.p);
     b.open=platform.open?.length;
     platform?.update?.(visible, eye, platform);
+    if(b.moved) visible.splice(visible.indexOf(b.lane),1);
     b.count=visible.length;`,
     ],
     [
@@ -141,7 +207,9 @@ const server = await createServer({
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ channel: "chrome" });
+  browser = process.argv.includes("--webkit")
+    ? await webkit.launch()
+    : await chromium.launch({ channel: "chrome" });
   const page = await browser.newPage({
     viewport: { width: 1200, height: 800 },
     serviceWorkers: "block",
@@ -173,7 +241,7 @@ try {
     }
     await page.waitForFunction(
       (value) => window.bt.slide === value,
-      +(time >= 103 && time < 109),
+      +((time >= 103 && time < 109) || time >= 172),
     );
     if (label === "curb") await page.waitForTimeout(1300); // settle street textures
     const sample = await page.evaluate(() => {
@@ -189,7 +257,7 @@ try {
     });
     // Check the actual red coat in the centre of the frame. A transferred
     // body can still be hidden by a missing doorway or broken draw batch.
-    if (label !== "closed") {
+    if (label !== "closed" && label !== "arrival" && label !== "walking") {
       const red = await page.evaluate(async (data) => {
         const img = new Image();
         img.src = "data:image/png;base64," + data;
@@ -212,9 +280,18 @@ try {
       }, png.toString("base64"));
       assert.ok(red > 3500, label + " missing coat (" + red + " pixels)");
     }
+    if (time >= 170)
+      return { ...sample, side: (sample.px - x2) * c2 + (sample.pz - z2) * s2 };
     return { ...sample, side: (sample.px - x) * c + (sample.pz - z) * s };
   }
   const curb = await shot("curb", 101.1, false);
+  const posts = await page.evaluate(() => window.inspectPosts());
+  assert.ok(
+    posts.includes(0) &&
+      posts.includes(1) &&
+      posts.includes(4) &&
+      !posts.includes(6),
+  );
   const begin = await shot("start", 103.1, true);
   const step = await shot("step", 103.95, true);
   const aboard = await shot("aboard", 105, true);
@@ -226,6 +303,18 @@ try {
       Math.abs(aboard.side - closed.side) < 0.01,
   );
   assert.equal(closed.open, 0);
+  const arrival = await shot("arrival", 170.1, true);
+  await page.waitForTimeout(1000);
+  await shot("turn", 172.1, true);
+  const exit = await shot("exit", 173.15, true);
+  const landing = await shot("landing", 173.8, true);
+  await page.waitForTimeout(900);
+  const walking = await shot("walking", 174.8, true);
+  console.log({ arrival, exit, landing, walking });
+  assert.ok(Math.abs(arrival.side - 0.68) < 0.01);
+  assert.ok(exit.side > 1.3 && exit.side < 1.9);
+  assert.ok(Math.abs(landing.side - 2.5) < 0.02 && landing.base < arrival.base);
+  assert.ok(Math.hypot(walking.px - landing.px, walking.pz - landing.pz) > 0.7);
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

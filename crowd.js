@@ -684,6 +684,17 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
       }
       collectWalkers(people, x, z, radius, time, eye, level, platform?.update?.used);
     }
+    if (platform?.update) {
+      platform.clock = time;
+      const returned = platform.update.released;
+      if (platform.live && returned.length) {
+        for (let i = returned.length - 1; i >= 0; i--) {
+          const p = returned[i];
+          if ((p.px - eye.x) ** 2 + (p.pz - eye.z) ** 2 > 140 ** 2) returned.splice(i, 1);
+        }
+        collectWalkers(returned, x, z, radius, time, eye, level, platform.update.used);
+      }
+    }
     collectSeats(visible, coat, eye, x, z, radius, level);
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
