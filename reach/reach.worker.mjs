@@ -1,6 +1,14 @@
 import { decodeShore } from "./shore.mjs";
 import { decode, reachEngine } from "./reach-engine.mjs";
-let engine, result, revision, request, alternatives;
+import { together } from "./meeting.mjs";
+let engine, result, second, revision, request, alternatives;
+function compute(query) {
+  const a = engine.compute({ ...query, meetup: !!query.friend });
+  const b = query.friend
+    ? engine.compute({ ...query, ...query.friend, meetup: true })
+    : null;
+  return { a, b, arrivals: b ? together(a.arrivals, b.arrivals) : a.arrivals };
+}
 // Retain just the two additional arrival arrays, never the alternative path
 // trees. Subsequent platform changes reuse the same departure snapshot.
 function compare(index) {
@@ -8,7 +16,7 @@ function compare(index) {
     if (delay === request.delay) return null;
     const at = request.at + (delay - request.delay) * 60000;
     if (at < engine.first || at >= engine.last) return null;
-    return engine.compute({ ...request, at }).arrivals;
+    return compute({ ...request, at }).arrivals;
   });
   return alternatives.map((a) => a?.[index] ?? null);
 }
@@ -34,14 +42,17 @@ self.onmessage = async ({ data }) => {
       const { first, last, stops, version } = engine;
       self.postMessage({ id, action, first, last, stops, version });
     } else if (action === "search") {
-      result = engine.compute(data);
+      const { a, b, arrivals } = compute(data);
+      result = a;
+      second = b;
       request = { delay: 0, ...data };
       alternatives = null;
       revision = id;
-      const { arrivals } = result;
-      self.postMessage({ id, action, arrivals, offshore: result.offshore }, [
-        arrivals.buffer,
-      ]);
+      const pair = b ? [a.arrivals, b.arrivals] : null;
+      self.postMessage(
+        { id, action, arrivals, pair, offshore: a.offshore || !!b?.offshore },
+        [arrivals.buffer, ...(pair ?? []).map((t) => t.buffer)],
+      );
     } else if (action === "route") {
       if (!result || revision !== data.revision)
         throw Error("New search in progress");
@@ -51,6 +62,13 @@ self.onmessage = async ({ data }) => {
         times: compare(data.index),
         legs: data.hidden ? null : result.route(data.index),
         approach: data.hidden ? null : result.approach(data.index),
+        friend:
+          !data.hidden && second
+            ? {
+                legs: second.route(data.index),
+                approach: second.approach(data.index),
+              }
+            : null,
         index: data.index,
       });
     } else throw Error("Unknown request");

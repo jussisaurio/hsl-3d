@@ -148,7 +148,13 @@ export function reachEngine(data, shore) {
       serviceStart(
         new Date(day0 + bases.length * dayMS).toISOString().slice(0, 10),
       ) - 3600000;
-  function compute({ lat, lon, at = Date.now(), minutes = 60 }) {
+  function compute({
+    lat,
+    lon,
+    at = Date.now(),
+    minutes = 60,
+    meetup = false,
+  }) {
     if (!(
       Number.isFinite(lat) &&
       Number.isFinite(lon) &&
@@ -243,6 +249,16 @@ export function reachEngine(data, shore) {
         }
       }
     }
+    // A meeting can end with one platform transfer. Reuse the earliest
+    // board-ready path including the minimum change allowance. Never feed
+    // these final walks back into routing or chain them to another walk.
+    if (meetup)
+      for (let i = 0; i < n; i++) {
+        if (!boarding[i] || (arrivals[i] >= 0 && arrivals[i] <= ready[i] - sec))
+          continue;
+        arrivals[i] = ready[i] - sec;
+        paths[i] = boarding[i];
+      }
     return {
       arrivals,
       offshore: !!shore && !origin,
@@ -276,7 +292,23 @@ export function reachEngine(data, shore) {
             points,
           });
         }
-        return legs.reverse();
+        legs.reverse();
+        if (meetup && paths[i] && paths[i].to !== i) {
+          const from = paths[i].to;
+          const a = stops[from],
+            b = stops[i],
+            points = [];
+          walk(from, i, distance(a[3], a[4], b[3], b[4]), points);
+          legs.push({
+            finish: true,
+            from,
+            to: i,
+            points,
+            arrival: ready[i] * 1000,
+            walkSeconds: ready[i] - paths[i].arrival / 1000,
+          });
+        }
+        return legs;
       },
     };
   }

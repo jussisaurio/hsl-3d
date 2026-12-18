@@ -219,3 +219,65 @@
 .reach-options button:disabled {
   opacity: 0.68;
 }
+.reach-intro {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+.reach-intro .reach-origin {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#excursion.reach .reach-intro button {
+  width: auto;
+  flex: none;
+  color: #99e7df;
+  padding-inline: 10px;
+}
+.reach-meeting {
+  color: #c1e5ef;
+  font: 12px/1.35 system-ui;
+  padding: 6px 0;
+}
+.reach-meeting b,
+.reach-wait {
+  display: block;
+  color: #ffdd92;
+  margin: 3px 0;
+}
+.reach-from {
+  margin-top: 8px;
+  border-top: 1px solid #ffffff25;
+  font-weight: 700;
+  font-size: 13px;
+}
+.reach-from.a {
+  color: #81dfff;
+}
+.reach-from.b {
+  color: #ffb5ce;
+}
+#excursion.reach .reach-actions [data-go="liveB"] {
+  background: #ffb5ce;
+  color: #0a2e3a;
+}
+#excursion.reach .reach-actions {
+  flex-wrap: wrap;
+}
+#excursion.reach .reach-actions button {
+  width: auto;
+  flex: 1 0 auto;
+}
+@container (min-width:660px) and (max-height:555px) {
+  .reach-meeting,
+  .reach-intro,
+  .reach-options,
+  .reach-route,
+  .reach-search,
+  .reach-row,
+  .reach-status {
+    grid-column: 2;
+  }
+}

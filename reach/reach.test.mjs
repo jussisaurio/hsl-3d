@@ -1,3 +1,4 @@
+import { together, suggestions } from "./meeting.mjs";
 import { decodeShore } from "./shore.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -172,6 +173,7 @@ test("worker answers itinerary after transferring arrival data, rejects stale se
   assert.ok(index >= 0);
   const itinerary = await send({ action: "route", id: 2, index, revision: 1 });
   assert.ok(itinerary.legs.length);
+  assert.equal(itinerary.friend, null);
   assert.equal(itinerary.times[0], null);
   for (const slot of [1, 2]) {
     const expected = engine.compute({
@@ -184,6 +186,49 @@ test("worker answers itinerary after transferring arrival data, rejects stale se
   assert.match(
     (await send({ action: "route", id: 3, index, revision: 0 })).error,
     /New search/,
+  );
+  const at = serviceStart(data.start) + 86400000 + 8.5 * 3600000;
+  const from = (code) => {
+    const stop = data.stops.find((s) => s[1] === code);
+    return { lat: stop[3], lon: stop[4] };
+  };
+  const a = from("H0093"),
+    b = from("H0035");
+  const pair = await send({ action: "search", id: 4, ...a, friend: b, at });
+  const first = engine.compute({ ...a, at, meetup: true });
+  const second = engine.compute({ ...b, at, meetup: true });
+  assert.deepEqual(pair.pair[0], first.arrivals);
+  assert.deepEqual(pair.pair[1], second.arrivals);
+  let stop = -1;
+  for (let i = 0; i < data.stops.length; i++) {
+    const u = first.arrivals[i],
+      v = second.arrivals[i];
+    assert.equal(pair.arrivals[i], u < 0 || v < 0 ? -1 : Math.max(u, v));
+    if (u > 0 && v > 0 && (stop < 0 || pair.arrivals[i] < pair.arrivals[stop]))
+      stop = i;
+  }
+  assert(stop >= 0);
+  const routes = await send({
+    action: "route",
+    id: 5,
+    revision: 4,
+    index: stop,
+  });
+  assert.deepEqual(routes.legs, first.route(stop));
+  assert.deepEqual(routes.friend.legs, second.route(stop));
+  for (const slot of [1, 2]) {
+    const later = at + slot * 1800000;
+    const [u, v] = [a, b].map(
+      (origin) =>
+        engine.compute({ ...origin, at: later, meetup: true }).arrivals[stop],
+    );
+    assert.equal(routes.times[slot], u < 0 || v < 0 ? -1 : Math.max(u, v));
+  }
+  const solo = await send({ action: "search", id: 6, ...a, at });
+  assert.equal(solo.pair, null);
+  assert.equal(
+    (await send({ action: "route", id: 7, index: stop, revision: 6 })).friend,
+    null,
   );
 });
 test("a faster direct walk cannot erase a usable transit transfer, or chain walks", () => {
@@ -214,6 +259,20 @@ test("a faster direct walk cannot erase a usable transit transfer, or chain walk
   const result = reachEngine(net).compute(q);
   assert.deepEqual(result.route(1), []);
   assert.equal(result.arrivals[2], -1);
+  const meeting = reachEngine(net).compute({ ...q, meetup: true });
+  assert.equal(meeting.arrivals[2], 1063);
+  assert.equal(meeting.arrivals[3], -1);
+  const finish = meeting.route(2).at(-1);
+  assert.equal(finish.finish, true);
+  assert.equal(finish.walkSeconds, 283);
+  assert.equal(finish.arrival, start + 1063000);
+  assert.equal(
+    reachEngine({ ...net, minima: [[1, 2, 350]] }).compute({
+      ...q,
+      meetup: true,
+    }).arrivals[2],
+    1130,
+  );
   assert.equal(result.arrivals[4], 1170);
   assert.deepEqual(
     result.route(4).map((l) => [l.line, l.walkSeconds]),
@@ -424,4 +483,16 @@ test("Walk, boarding gaps and riding time reproduce actual stop arrivals", () =>
   assert.ok(changes > 0);
   assert.equal(interval(0), "0 s");
   assert.equal(interval(125), "2 min 5 s");
+});
+test("meeting choices use the slower arrival, cap the trade-off at five minutes and respect the window", () => {
+  const a = [0, 400, -1, 700, 400, 701],
+    b = [-1, 200, 30, 699, 280, 701];
+  const times = together(a, b);
+  assert.deepEqual([...times], [-1, 400, -1, 700, 400, 701]);
+  assert.deepEqual(suggestions(times, a, b, 800), { earliest: 4, balanced: 3 });
+  assert.deepEqual(suggestions(times, a, b, 699), { earliest: 4, balanced: 4 });
+  assert.deepEqual(suggestions(times, a, b, 300), {
+    earliest: -1,
+    balanced: -1,
+  });
 });

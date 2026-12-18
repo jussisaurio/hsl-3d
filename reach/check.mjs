@@ -134,10 +134,10 @@ try {
         const { stops } = await decode(
           readFileSync(new URL("./network.pack", import.meta.url)),
         );
-        const checkNow = async () => {
+        const checkNow = async (target = planner) => {
           const n = posted.length;
           await comparison.first().waitFor();
-          await planner.click();
+          await target.click();
           try {
             await p.getByText("No journeys found.", { exact: false }).waitFor();
           } catch (error) {
@@ -184,6 +184,61 @@ try {
         assert(matches(code, ...second.coords));
         assert(matches("H0070", ...second.coords.slice(2)));
         console.log(engine.name(), "planner from map and stop", code);
+        const initial = posted.length;
+        await go("meet");
+        await field.fill("Itäkeskus");
+        await hit.waitFor();
+        const friendCode = (await hit.innerText()).match(/H[0-9]{4}/)[0];
+        await hit.click();
+        await p.waitForSelector(".reach-from.b");
+        assert.match(await status(), /shared stop points/);
+        assert((await p.innerText(".reach-from.b")).includes(friendCode));
+        await layout();
+        const earliest = await chosen.innerText();
+        console.log(
+          engine.name(),
+          "meet",
+          earliest,
+          await p.innerText(".reach-route"),
+        );
+        await go("balanced");
+        await p.waitForSelector(".reach-from.b");
+        console.log(
+          "balanced",
+          await chosen.innerText(),
+          await p.innerText(".reach-wait"),
+        );
+        await layout();
+        if (process.argv.includes("--shots")) {
+          await p.screenshot({ path: "/tmp/meet-" + engine.name() + ".png" });
+          await p
+            .locator(".reach-route")
+            .evaluate((el) => el.scrollIntoView({ block: "end" }));
+          await p.screenshot({
+            path: "/tmp/meet-legs-" + engine.name() + ".png",
+          });
+        }
+        await go("earliest");
+        await p.waitForSelector(".reach-from.b");
+        assert.equal(await chosen.innerText(), earliest);
+        await go("m10");
+        if ((await status()).includes(" · 0 shared")) {
+          assert(await p.isDisabled('[data-go="earliest"]'));
+          assert(await p.isHidden(".reach-actions"));
+        }
+        await go("m30");
+        await p.waitForSelector(".reach-from.b");
+        assert.equal(await chosen.innerText(), earliest);
+        assert.equal(posted.length, initial);
+        assert.equal(loaded.filter((s) => timetable.test(s)).length, 2);
+        const a = await checkNow(),
+          b = await checkNow(p.locator('.reach-actions [data-go="liveB"]'));
+        assert(matches(code, ...a.coords));
+        assert(matches(friendCode, ...b.coords));
+        assert.deepEqual(a.coords.slice(2), b.coords.slice(2));
+        await go("meet");
+        await ready();
+        assert(await p.isHidden(".reach-meeting"));
         await go("reset");
         await ready();
       }
