@@ -148,6 +148,19 @@ try {
             document.querySelector("#excursion").clientWidth + 1,
         ),
       );
+      // Close directly from Find ship, including the compact phone header.
+      await page.click('#excursion [data-go="close"]');
+      await page.waitForTimeout(1000);
+      assert(await page.isHidden("#excursion"));
+      assert.equal(await page.locator("#rivals .race-pin").count(), 0);
+      await page.screenshot({
+        path: "/tmp/ship-closed-" + engine.name() + ".jpg",
+      });
+      await page.click("#trips");
+      await page.click('[data-go="ships"]');
+      await page.waitForSelector("#rivals .race-pin:visible");
+      assert.equal(await page.innerText("#ais-name"), name);
+      await find.click();
       if (phone) {
         assert(await page.isHidden(".port-board"));
         assert(await page.isVisible("#excursion [data-go=back]"));
@@ -210,7 +223,10 @@ try {
         assert.equal(portRequests(), count);
         assert.equal(requests.length, 2 + count);
       }
-      await page.click('#excursion [data-go="close"]');
+      if (!live) {
+        await page.click('#excursion [data-go="stopShips"]');
+        assert(await page.isHidden("#excursion"));
+      } else await page.click('#excursion [data-go="close"]');
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

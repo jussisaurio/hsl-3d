@@ -1,15 +1,13 @@
 import { revealSpot } from "./trip-reveal.js";
 import { portPanel } from "./port-panel.js";
-import { startAIS } from "./ais-feed.js";
-import { createShips } from "./ais-ships.js";
+import { harbourLayer } from "./harbour-layer.js";
 import "./harbour-watch.css";
 
-export function watch(api, { page, button, markers }) {
-  const { scene, camera, project } = api.sea;
-  let id,
+export function watch(api, { page, button, markers, close }) {
+  const layer = api.sea.enable(harbourLayer);
+  const { ships } = layer;
+  let id = layer.id,
     berth,
-    stop,
-    status = "waiting",
     next = 0,
     visible = [];
   const quay = () => api.view(1230, 1150, 1150, 0.68, 0.68, 8);
@@ -60,7 +58,8 @@ export function watch(api, { page, button, markers }) {
       <small>Helsinki time · Recent port calls and estimates for the next six hours. Find ship uses a current AIS match. View berth shows an approximate quay location. Ports may report late. Check your ferry operator for boarding.</small>
     </details>
     <div class="ais-credit">${button("quay", "Overview")}<a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / Digitraffic</a> <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
-    <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only.</small>`,
+    <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only. Ships stay visible after closing.</small>
+    ${button("stopShips", "Turn off ships", "secondary")}`,
     {
       prev: () => step(-1),
       next: () => step(1),
@@ -72,10 +71,13 @@ export function watch(api, { page, button, markers }) {
         revealSpot("Show harbour", trigger);
       },
       quay,
+      stopShips() {
+        close();
+        api.sea.off();
+      },
     },
     "harbour-watch",
   );
-  const ships = createShips(scene, project);
   const el = (q) => document.querySelector("#excursion " + q);
   const pin = document.createElement("div");
   const projectPin = api.sea.pin ?? api.project;
@@ -133,23 +135,12 @@ export function watch(api, { page, button, markers }) {
     },
     viewBerth,
   );
-  function connect() {
+  function visibility() {
     if (document.hidden) ports.pause();
-    stop?.();
-    stop = null;
     next = 0;
-    status = "waiting";
-    if (!document.hidden)
-      stop = startAIS({
-        onLocation: ships.onLocation,
-        onMetadata: ships.onMetadata,
-        onStatus: (value) => {
-          status = value;
-          next = 0;
-        },
-      });
   }
   function refresh(time) {
+    const { status } = layer;
     visible = [...ships.tracks.values()]
       .filter((t) => t.visible)
       .sort((a, b) => a.fix.mmsi - b.fix.mmsi);
@@ -206,9 +197,8 @@ export function watch(api, { page, button, markers }) {
           : "Waiting for recent positions, headings and dimensions.";
     if (v) pin.textContent = v.meta.name || "AIS";
   }
-  function update(now, vehicles) {
+  function update(now) {
     const time = Date.now() / 1000;
-    ships.update(camera, vehicles, time);
     if (now >= next) {
       next = now + 1000;
       refresh(time);
@@ -220,16 +210,18 @@ export function watch(api, { page, button, markers }) {
       : !(v?.visible && placePin(v));
     if (pin.hidden !== hidden) pin.hidden = hidden;
   }
-  quay();
-  document.addEventListener("visibilitychange", connect);
-  connect();
+  if (!id || !ships.tracks.get(id)?.visible) {
+    id = null;
+    quay();
+  }
+  document.addEventListener("visibilitychange", visibility);
   return {
     update,
     dispose() {
-      document.removeEventListener("visibilitychange", connect);
-      stop?.();
+      document.removeEventListener("visibilitychange", visibility);
+      layer.id = id;
+      layer.panel = false;
       ports.dispose();
-      ships.dispose();
     },
   };
 }

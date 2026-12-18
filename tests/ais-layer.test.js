@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Scene, PerspectiveCamera } from "three";
+import { marineMap } from "../marine-map.js";
+import { harbourLayer } from "../harbour-layer.js";
+
+test("Closing Harbour watch retains the same hull and stream until explicit off", () => {
+  const scene = new Scene(),
+    camera = new PerspectiveCamera(),
+    doc = new EventTarget();
+  let callbacks,
+    starts = 0,
+    stops = 0;
+  const create = (scene, project) =>
+    harbourLayer(scene, project, doc, (handlers) => {
+      callbacks = handlers;
+      starts++;
+      return () => stops++;
+    });
+  const sea = marineMap(
+    scene,
+    camera,
+    () => [0, 0],
+    () => {},
+  );
+  const first = sea.enable(create),
+    mmsi = 230000001;
+  callbacks.onMetadata({
+    mmsi,
+    a: 96,
+    b: 96,
+    c: 16,
+    d: 16,
+    length: 192,
+    width: 32,
+    type: 60,
+    name: "TEST LAIVA",
+  });
+  callbacks.onLocation({
+    mmsi,
+    time: Date.now() / 1000 - 1,
+    heading: 175,
+    speed: 2,
+    course: 175,
+    lat: 60.16,
+    lon: 24.96,
+  });
+  const draw = (now) => sea.update(now, [], false, false, 0, 0);
+  draw(0);
+  const hull = scene.children[0].children.find(
+    (m) => m.isInstancedMesh && m.visible && m.count,
+  );
+  assert.ok(hull);
+  first.panel = false;
+  draw(1000);
+  draw(61000);
+  assert.equal(hull.parent?.parent, scene);
+  assert.equal(hull.visible, true);
+  assert.equal(hull.count, 1);
+  assert.equal(sea.enable(create), first);
+  assert.equal(starts, 1);
+  assert.equal(stops, 0);
+  doc.hidden = true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(stops, 1);
+  doc.hidden = false;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(starts, 2);
+  sea.off();
+  assert.equal(scene.children.length, 0);
+  assert.equal(stops, 2);
+  doc.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(starts, 2);
+});
+test("Live marine traffic streams near the harbour without a menu and releases after leaving", async () => {
+  let loaded = 0,
+    draws = 0,
+    disposed = 0;
+  const sea = marineMap(
+    null,
+    null,
+    () => [0, 0],
+    () => {},
+    async () => {
+      loaded++;
+      return {
+        harbourLayer: () => ({
+          update: () => draws++,
+          dispose: () => disposed++,
+        }),
+      };
+    },
+  );
+  const draw = (now, x, online = true) =>
+    sea.update(now, [], online, false, x, 0);
+  draw(0, 0);
+  draw(7000, 0, false);
+  draw(8000, 20000);
+  assert.equal(loaded, 0);
+  draw(9000, 0);
+  await new Promise((resolve) => setImmediate(resolve));
+  draw(10000, 0);
+  assert.equal(loaded, 1);
+  assert.equal(draws, 1);
+  draw(11000, 10000);
+  draw(22000, 0);
+  draw(44000, 10000);
+  assert.equal(disposed, 0);
+  draw(75000, 10000);
+  assert.equal(disposed, 1);
+});
+
+test("Turning ships off while the map lazy-loads cannot start a second feed", async () => {
+  let complete,
+    starts = 0;
+  const create = () => {
+    starts++;
+    return { dispose() {}, update() {} };
+  };
+  const sea = marineMap(
+    null,
+    null,
+    () => [0, 0],
+    () => {},
+    () =>
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+  );
+  sea.update(8000, [], true, false, 0, 0);
+  sea.enable(create);
+  sea.off();
+  complete({ harbourLayer: create });
+  await new Promise((resolve) => setImmediate(resolve));
+  sea.update(9000, [], true, false, 0, 0);
+  assert.equal(starts, 1);
+});

@@ -1,0 +1,47 @@
+import { startAIS } from "./ais-feed.js";
+import { createShips } from "./ais-ships.js";
+
+// The map owns a single AIS subscription and model pool. Panels only
+// borrow the tracks and remember the selected vessel across visits.
+export function harbourLayer(
+  scene,
+  project,
+  doc = document,
+  subscribe = startAIS,
+) {
+  const ships = createShips(scene, project);
+  let stop,
+    disposed = false;
+  const layer = {
+    ships,
+    status: "waiting",
+    panel: false,
+    id: null,
+    explicit: false,
+    update: ships.update,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      doc.removeEventListener("visibilitychange", visibility);
+      stop?.();
+      ships.dispose();
+    },
+  };
+  function visibility() {
+    stop?.();
+    stop = null;
+    layer.status = "waiting";
+    if (!doc.hidden) {
+      stop = subscribe({
+        onLocation: ships.onLocation,
+        onMetadata: ships.onMetadata,
+        onStatus: (value) => {
+          layer.status = value;
+        },
+      });
+    }
+  }
+  doc.addEventListener("visibilitychange", visibility);
+  visibility();
+  return layer;
+}

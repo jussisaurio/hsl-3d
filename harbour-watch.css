@@ -100,3 +100,9 @@
 .port-board > small {
   padding: 8px 0 10px;
 }
+
+#excursion.harbour-watch [data-go="stopShips"] {
+  margin-top: 10px;
+  min-height: 40px;
+  font-size: 13px;
+}

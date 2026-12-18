@@ -342,7 +342,7 @@ export function excursions(api) {
     try {
       const {watch} = await import("./harbour-watch.js");
       if (serial !== token) return;
-      marine = watch(api, {page,button,markers});
+      marine = watch(api, {page,button,markers,close});
     } catch (error) {
       console.warn("Harbour unavailable",error);
       if (serial === token) empty("Port office closed", harbourWatch);

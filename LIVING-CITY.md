@@ -4,6 +4,9 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Pages 5f7a020 published 48a8a99. Verified the public weather bundle, service worker, entry and HTML. In Weather room, select FMI live and Helsinki to inspect the local radar and visit a square. Both live browsers used two WFS requests and one radar image. Preview rain and snow requested no FMI data.
+- Ship rendering now belongs to the map. Closing Harbour watch removes the panel, pin and port lookup. A live local Chrome test found Viking XPRS at 9.1 knots, dismissed the panel and retained the hull, wake and selection. Mobile WebKit used a 192 m fixture. Keep AIS independent of port board activity and never retain expired positions.
+
 - Pages b71dcc5 published 0b4e614. Verified the public race and harbour chunks, a recorded tram 12 start at Rautatientori, and berth navigation with test calls. The paired desktop street GPU p95 median was 7.714 ms against 7.741 and 7.861 ms for the deployed control. Opening JavaScript measured 421,700 gzip bytes.
 - Weather room can inspect a selected FMI square and visit it in 3D. Helsinki mode reuses the City pulse image on demand. All 16,384 grid centres round-trip. A simulated wet to dry camera jump now resamples within one frame without a new request. Test new precipitation on a wet day and distinguish native radar resolution from displayed grid spacing.
 

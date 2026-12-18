@@ -1,3 +1,4 @@
+import { marineMap } from "./marine-map.js";
 import { onSuspension } from "./suspension.js";
 import { passageCeiling } from "./passage.js";
 import { underPasila } from "./pasila.js";
@@ -233,6 +234,7 @@ const budget = pacing(compact, window.__hslTicks);
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
+const sea = marineMap(scene, camera, project, wake);
 for (const name of ["pointerdown", "wheel", "keydown", "gesturechange", "click", "resize", "visibilitychange"])
   window.addEventListener(name, wake, {capture:true, passive:true});
 window.addEventListener("pointermove", e => { if (e.buttons) wake(); }, {passive:true});
@@ -1414,7 +1416,7 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
           wake();
         }
       },
-      sea: {scene, camera, project, pin: screen},
+      sea: {...sea, pin: screen},
       state: () => ({ vehicles, selected, online, time: feedTime, w, h }),
       project: (a,b) => screen(a,b,heightAt(a,b)+5),
       view: (...place) => {
@@ -2184,6 +2186,7 @@ function frame(now) {
   // shadows and tile visibility first, then resume environment probes.
   if (rideFrame && ++rideFrame > 2) rideFrame = 0;
   monitor?.mark(7);
+  sea.update(now, vehicles, online, regional, x, z);
   if (regional) {
     activeWeather?.update(now, null, online, true);
     overview(x, z, dist, yaw, w, h, true);
