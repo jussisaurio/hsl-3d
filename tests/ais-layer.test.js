@@ -135,3 +135,42 @@ test("Turning ships off while the map lazy-loads cannot start a second feed", as
   sea.update(9000, [], true, false, 0, 0);
   assert.equal(starts, 1);
 });
+
+import { shipCamera } from "../ship-camera.js";
+test("Vessel camera stays on the selected hull only across continuous positions", () => {
+  const vessel = {
+    x: 20,
+    z: 0,
+    visible: true,
+    meta: { name: "Test" },
+    length: 100,
+    fix: { mmsi: 42, time: Date.now() / 1000, speed: 5 },
+  };
+  const tracks = new Map([[42, vessel]]);
+  let removed = false;
+  const doc = {
+    createElement: () => ({
+      append() {},
+      remove() {
+        removed = true;
+      },
+    }),
+    querySelector: () => ({ append() {} }),
+  };
+  const view = shipCamera(vessel, tracks, () => {}, doc);
+  assert.equal(view.update(0), true);
+  for (let i = 0; i < 100; i++) {
+    vessel.x += 2;
+    assert.equal(view.update(i * 100), true);
+  }
+  tracks.set(42, { ...vessel });
+  assert.equal(view.update(10500), false);
+  tracks.set(42, vessel);
+  vessel.visible = false;
+  assert.equal(view.update(11000), false);
+  vessel.visible = true;
+  vessel.z += 160;
+  assert.equal(view.update(12000), false);
+  view.dispose();
+  assert.ok(removed);
+});

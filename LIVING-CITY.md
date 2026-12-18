@@ -4,6 +4,9 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Pages c2febca published d7ba833 with map-owned ship rendering. Verified the deployed assets and saw PILOT L153 still visible after closing the controls. The desktop street GPU p95 median was 7.709 ms versus live controls of 7.699 and 8 ms.
+- The optional ship camera uses the same smoothed position as the rendered vessel. The readout shows reported speed and fix age. Tracking ends on pan, change of destination, loss of hull or an abrupt displacement of at least 80 m. Chrome and mobile WebKit exercised zoom, stop, reopening and drag release with a moving fixture. Live Chrome showed VOIMA stationary. Check an extended moving track across AIS corrections.
+
 - Pages 5f7a020 published 48a8a99. Verified the public weather bundle, service worker, entry and HTML. In Weather room, select FMI live and Helsinki to inspect the local radar and visit a square. Both live browsers used two WFS requests and one radar image. Preview rain and snow requested no FMI data.
 - Ship rendering now belongs to the map. Closing Harbour watch removes the panel, pin and port lookup. A live local Chrome test found Viking XPRS at 9.1 knots, dismissed the panel and retained the hull, wake and selection. Mobile WebKit used a 192 m fixture. Keep AIS independent of port board activity and never retain expired positions.
 

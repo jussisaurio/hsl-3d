@@ -168,6 +168,40 @@ try {
         await page.click(".trip-restore");
         assert.equal(await page.innerText("#ais-name"), name);
       }
+      const tracking = page.locator(".ship-camera");
+      const follow = async () => {
+        await page.click('[data-go="trackShip"]');
+        await tracking.waitFor();
+        assert(await page.isHidden("#excursion"));
+        assert.equal(await tracking.locator("strong").innerText(), name);
+        assert.match(await tracking.locator("small").innerText(), /AIS/);
+      };
+      const reopen = async () => {
+        await page.click("#trips");
+        await page.click('[data-go="ships"]');
+        await page.waitForSelector("#rivals .race-pin:visible");
+        assert.equal(await page.innerText("#ais-name"), name);
+      };
+      await follow();
+      await page.click("#plus");
+      await page.waitForTimeout(700);
+      assert(await tracking.isVisible());
+      await page.screenshot({
+        path: "/tmp/ship-follow-" + engine.name() + ".jpg",
+      });
+      await tracking.click();
+      assert.equal(await tracking.count(), 0);
+      await reopen();
+      if (!live) {
+        await follow();
+        const { width, height } = page.viewportSize();
+        await page.mouse.move(width / 2, height / 2);
+        await page.mouse.down();
+        await page.mouse.move(width / 2 + 40, height / 2, { steps: 5 });
+        await page.mouse.up();
+        assert.equal(await tracking.count(), 0);
+        await reopen();
+      }
       const portRequests = () =>
         requests.filter((url) => url.includes("/api/port-call/")).length;
       assert.equal(portRequests(), 0);

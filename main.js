@@ -385,6 +385,11 @@ function focus(v) {
 }
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 let freeEye = false;
+let shipView;
+function leaveShip() {
+  shipView?.dispose();
+  shipView = null;
+}
 let subject = null,
   aimHeight = 0;
 function home() {
@@ -403,6 +408,7 @@ const tour = $("#flyover");
 let flight = null,
   paused = null;
 function tourState(enabled) {
+  if (enabled) leaveShip();
   if (enabled) subject = null;
   flight = enabled ? (paused ?? 0) : null;
   tour.setAttribute("aria-pressed", String(enabled));
@@ -681,6 +687,7 @@ const routeMarks=[];
 let routeCount=0, routeIntent=0;
 let finder, pendingFinder, rideStream, waitingSince, heldPose;
 function choose(id) {
+  leaveShip();
   cancelBoard();
   routeCount=0;
   routeIntent++;
@@ -830,6 +837,7 @@ function getOn(id) {
   } else board(v);
 }
 function steer(enabled, onFoot = false) {
+  if (enabled) leaveShip();
   if (!onFoot) sprint?.close();
   if (steering === enabled && walking === onFoot) return;
   if (!enabled) travel.clear();
@@ -951,6 +959,7 @@ function walkRoof(x, z) {
   return underPasila(x,z) ? -Infinity : roofAt(x,z,false);
 }
 function moveGround(dx, dy) {
+  if (shipView && (dx || dy)) leaveShip();
   if (sprint?.locked) return;
   follow = false;
   destination.x = x;
@@ -994,7 +1003,7 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   const before = groundOffset(px, py, w, h, yaw, pitch(), camera.fov);
   yaw += rotation;
   targetDist = clamp(dist * factor, 5.5, 32000);
-  if (!follow) {
+  if (!follow && !shipView) {
     const after = groundOffset(
       endX,
       endY,
@@ -1416,7 +1425,15 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
           wake();
         }
       },
-      sea: {...sea, pin: screen},
+      sea: {
+        ...sea, pin: screen,
+        track(create, vessel, tracks) {
+          leaveShip();
+          shipView = create(vessel, tracks, leaveShip);
+          wake();
+        },
+        leaveShip,
+      },
       state: () => ({ vehicles, selected, online, time: feedTime, w, h }),
       project: (a,b) => screen(a,b,heightAt(a,b)+5),
       view: (...place) => {
@@ -1734,7 +1751,7 @@ let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = sprint?.running || travel.active || touchStick?.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
+  const moving = shipView?.track.speed > 0 || sprint?.running || travel.active || touchStick?.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1791,6 +1808,18 @@ function frame(now) {
   online = feed.online;
   feedTime = feed.time;
   feedSecond = Math.floor(feedTime);
+  // Advance the followed hull once, before the camera and reflection passes.
+  const trackingShip = !!shipView;
+  if (trackingShip) {
+    sea.update(now, vehicles, online, regional, x, z);
+    if (!subject || regional || dist >= regionalStart || !shipView.update(now)) leaveShip();
+    else {
+      x = subject.x = shipView.track.x;
+      z = subject.z = shipView.track.z;
+      dist = Math.max(dist, shipView.minRange);
+      targetDist = Math.max(targetDist, shipView.minRange);
+    }
+  }
   monitor?.mark(3);
   if (startRide && vehicles.length) {
     startRide = false;
@@ -1992,7 +2021,7 @@ function frame(now) {
   // Slide the eye and its focus together. Only continuous free navigation
   // has a previous position. Flights, tracking and destination cuts retain
   // their own sightline and clearance rules.
-  const free = !steering && !follow && !chasing && flight === null && dist < 600;
+  const free = !steering && !follow && !shipView && !chasing && flight === null && dist < 600;
   if (freeEye && free && dist * Math.sin(el) < 70) {
     const reach = dist * Math.cos(el);
     const ex = x + reach * Math.sin(yaw), ez = z + reach * Math.cos(yaw);
@@ -2186,7 +2215,7 @@ function frame(now) {
   // shadows and tile visibility first, then resume environment probes.
   if (rideFrame && ++rideFrame > 2) rideFrame = 0;
   monitor?.mark(7);
-  sea.update(now, vehicles, online, regional, x, z);
+  if (!trackingShip) sea.update(now, vehicles, online, regional, x, z);
   if (regional) {
     activeWeather?.update(now, null, online, true);
     overview(x, z, dist, yaw, w, h, true);

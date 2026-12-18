@@ -1,3 +1,4 @@
+import { shipCamera } from "./ship-camera.js";
 import { revealSpot } from "./trip-reveal.js";
 import { portPanel } from "./port-panel.js";
 import { harbourLayer } from "./harbour-layer.js";
@@ -52,6 +53,7 @@ export function watch(api, { page, button, markers, close }) {
     <h3 id="ais-name">Listening for ships…</h3>
     <div id="ais-facts"></div>
     <div class="trip-actions">${button("prev", "‹", "secondary")}${button("centre", "Find ship", "primary")}${button("next", "›", "secondary")}</div>
+    ${button("trackShip", "Follow ship", "secondary")}
     <details class="port-board"><summary>Helsinki arrivals &amp; departures</summary>
       <div role="status"></div>
       <ol class="port-list"></ol>
@@ -70,9 +72,17 @@ export function watch(api, { page, button, markers, close }) {
         centre(track);
         revealSpot("Show harbour", trigger);
       },
+      trackShip() {
+        const track = ships.tracks.get(id);
+        if (!track?.visible || berth) return;
+        centre(track);
+        close();
+        api.sea.track(shipCamera, track, ships.tracks);
+      },
       quay,
       stopShips() {
         close();
+        api.sea.leaveShip();
         api.sea.off();
       },
     },
@@ -124,6 +134,8 @@ export function watch(api, { page, button, markers, close }) {
   el('[data-go="next"]').setAttribute("aria-label", "Next vessel");
   const controls = [...el(".trip-actions").children];
   controls.forEach((b) => (b.disabled = true));
+  const followButton = el('[data-go="trackShip"]');
+  followButton.disabled = true;
   const ports = portPanel(
     el(".port-board"),
     () => visible,
@@ -162,6 +174,8 @@ export function watch(api, { page, button, markers, close }) {
     controls[0].disabled = controls[2].disabled =
       !visible.length || (!!v && visible.length === 1);
     controls[1].disabled = !v && !berth;
+    followButton.disabled = !v;
+    followButton.hidden = !!berth;
     const label = berth ? "View berth" : "Find ship";
     if (controls[1].textContent !== label) controls[1].textContent = label;
     ports.update();
