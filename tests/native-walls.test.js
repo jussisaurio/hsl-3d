@@ -70,8 +70,16 @@ if (process.argv.includes("--pages")) {
     JSON.parse(payload(desktop["/city/walls/index.json"], ".json")),
     manifest,
   );
-  for (const [path, rows] of directories)
-    assert.deepEqual(unpack(desktop[path]), rows, path);
+  for (const [path, rows] of directories) {
+    const {photos, groups} = unpack(desktop[path]);
+    assert.deepEqual(groups, rows, path);
+    const names = Object.values(rows).flat().map(({key}) => "/city/walls/" + key + ".webp");
+    assert.deepEqual(Object.keys(photos).sort(), names.sort());
+    for (const files of [desktop, compact]) {
+      for (const name of names) assert(!(name in files));
+      Object.assign(files, photos);
+    }
+  }
   for (const groups of Object.values({ ...manifest, ...blocks })) {
     for (const { key } of groups) {
       const path = "/city/walls/" + key + ".webp";

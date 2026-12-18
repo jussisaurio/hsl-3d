@@ -29,6 +29,7 @@ const out = "dist-pages";
 const hash = data => createHash("sha256").update(data).digest("hex").slice(0, 24);
 const files = {};
 const generated = new Map();
+let wallTiles;
 const payloads = new Set();
 let input = 0, output = 0;
 const centralPages = new Set(JSON.parse(await readFile("public/city/detail/index.json")).map(p=>p.key));
@@ -60,9 +61,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     continue;
   }
   if (path === "/city/walls/blocks.json") {
-    const tiles = Object.groupBy(Object.entries(JSON.parse(bytes)), ([key]) => key.slice(0, 9));
-    for (const [tile, rows] of Object.entries(tiles))
-      add("/city/walls/" + tile + ".json", gzipSync(JSON.stringify(Object.fromEntries(rows)), {level: 9}), ".pack");
+    wallTiles = Object.groupBy(Object.entries(JSON.parse(bytes)), ([key]) => key.slice(0, 9));
     continue;
   }
   const vector = path.startsWith("/vector/") && ext === ".pbf";
@@ -139,6 +138,21 @@ add("/surround.bin",surround);
 for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
   add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
 const detailFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isDetail(path)));
+// Resolve the image hashes alongside the tile that requests them. A new
+// district should add one directory entry to the shared client index.
+for (const [tile, rows] of Object.entries(wallTiles)) {
+  const photos = {};
+  for (const [, groups] of rows) for (const {key} of groups) {
+    const path = "/city/walls/" + key + ".webp";
+    if (!detailFiles[path]) throw Error("Missing district photo " + path);
+    photos[path] = detailFiles[path];
+    delete detailFiles[path];
+  }
+  const path = "/city/walls/" + tile + ".json";
+  const directory = {photos, groups: Object.fromEntries(rows)};
+  add(path, gzipSync(JSON.stringify(directory), {level: 9}), ".pack");
+  detailFiles[path] = files[path];
+}
 add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
 // Both manifests use the same logical paths. Only one is fetched and
 // installed per client. Desktop and compact share every non-roof payload.

@@ -17,7 +17,6 @@ export async function compileDetail(bytes, key, centre) {
   new Float64Array(header, 16).set([...min, ...max, ...center, radius]);
   return Buffer.concat([
     Buffer.from(header),
-    Buffer.from(boxes.buffer),
     packSurvey(Buffer.from(vertices.buffer)),
   ]);
 }

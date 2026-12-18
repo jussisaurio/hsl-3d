@@ -1,16 +1,17 @@
+import { surveyBounds } from "./survey-bounds.js";
 import { faceNormals } from "./survey-normals.js";
 import { unpackSurvey } from "./survey-codec.js";
 
-export const magic = 0x31445348; // HSD1
+export const magic = 0x32445348; // HSD2
 export const headerSize = 96;
 
-// HSD1 stores the corrected triangle stream and precomputed visibility
-// bounds. Flat normals are cheaper to reconstruct than to transfer.
+// HSD2 derives visibility boxes in the decode worker alongside normals.
+// Compute before flat compaction reuses the triangle storage.
 export async function preparePage({ source }, compact) {
   const bytes = await source.arrayBuffer();
   if (bytes.byteLength < headerSize) throw Error("Short detail header");
   const [signature, count, flags, length] = new Uint32Array(bytes, 0, 4);
-  const offset = headerSize + length * 4;
+  const offset = headerSize;
   if (
     signature !== magic ||
     flags > 1 ||
@@ -30,12 +31,12 @@ export async function preparePage({ source }, compact) {
     0,
     count * 5,
   );
+  const boxes = surveyBounds(vertices);
   return {
     ...(scratch
       ? compact({ vertices }, true, scratch)
       : { vertices, normals: faceNormals(vertices) }),
-    // Transfer a compact slice, never retain the compressed vertex stream.
-    boxes: new Float32Array(bytes, headerSize, length).slice(),
+    boxes,
     bookshop: !!flags,
     min: [b[0], b[1], b[2]],
     max: [b[3], b[4], b[5]],

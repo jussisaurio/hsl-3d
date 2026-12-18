@@ -14,7 +14,13 @@ const table = JSON.parse(gunzipSync(packed));
 assert(gzipSync(await readFile(dir + "/assets/" + manifest)).length < 24500);
 assert(packed.length < 32500);
 assert(!Object.keys(files).some(isDetail));
-assert(Object.keys(table).length >= 1686 && Object.keys(table).every(isDetail));
+const all = new Set(Object.keys(table));
+for (const [name, url] of Object.entries(table)) {
+  if (!/^\/city\/walls\/\d+-\d+\.json$/.test(name)) continue;
+  const {photos} = JSON.parse(gunzipSync(await readFile(dir + "/" + url)));
+  for (const photo of Object.keys(photos)) all.add(photo);
+}
+assert(all.size >= 1686 && [...all].every(isDetail));
 Object.assign(files, table);
 const printBytes = (await readFile(dir + "/" + files["/kirjatalo.webp"])).length;
 const site = await preview({

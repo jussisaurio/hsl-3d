@@ -233,7 +233,10 @@ export function updateWalls(state, compact, distance, camera, frustum) {
     resource(state.blockPhotos ? (files ? state.blockPhotos + ".json" : "blocks.json") : "index.json", state)
       .then((r) => r.json())
       .then((data) => {
-        state.wallIndex = data;
+        if (state.blockPhotos && files) {
+          Object.assign(files, data.photos);
+          state.wallIndex = data.groups;
+        } else state.wallIndex = data;
       })
       .catch((e) => {
         if (!state.controller.signal.aborted)

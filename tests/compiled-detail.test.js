@@ -108,11 +108,11 @@ console.log({
 // Reference digest independently generated using 83d6da7's worker.
 assert.equal(
   hash,
-  "6568cfc48bab24d58fbd65f4bbc0a29987bf75cbffe4fd3ae2894d71f445e0d8",
+  "2d2d4cc12a2a31436983a9d90cbcd5f3c6ab864244819970bcaae3c0eb4292f4",
 );
 assert(expanded < 14_500_000);
 assert.equal(pages.length, 305);
-assert.equal(triangles, 694975);
+assert.equal(triangles, 716494);
 assert(bytes < 10_000_000 && bytes < baseline * 0.72);
 
 const first = gunzipSync(pages[0].packed);

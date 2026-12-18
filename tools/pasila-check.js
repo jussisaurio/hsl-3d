@@ -1,13 +1,21 @@
 import { chromium } from "playwright";
-import { createServer } from "vite";
+import { createServer, preview } from "vite";
 import assert from "node:assert/strict";
 const remote = process.argv.includes("--live");
+const packed = process.argv.includes("--pages");
 const server = remote
   ? null
-  : await createServer({
-      server: { host: "127.0.0.1", port: 4199, hmr: false },
-    });
-await server?.listen();
+  : packed
+    ? await preview({
+        configFile: false,
+        base: "/hsl-3d/",
+        build: { outDir: "dist-pages" },
+        preview: { host: "127.0.0.1", port: 4199 },
+      })
+    : await createServer({
+        server: { host: "127.0.0.1", port: 4199, hmr: false },
+      });
+if (!packed) await server?.listen();
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({
@@ -18,7 +26,9 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (
-      /Shader Error|VALIDATE_STATUS|GL_INVALID|Tile unavailable/i.test(m.text())
+      /Shader Error|VALIDATE_STATUS|GL_INVALID|Tile unavailable|Native wall unavailable/i.test(
+        m.text(),
+      )
     )
       errors.push(m.text().slice(-500));
   });
@@ -58,5 +68,6 @@ try {
   }
 } finally {
   await browser.close();
-  await server?.close();
+  if (packed) server?.httpServer.close();
+  else await server?.close();
 }
