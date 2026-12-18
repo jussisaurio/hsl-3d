@@ -155,7 +155,7 @@ export function createFinder({
           aliases,
           inspectStop(s, saved) {
             itinerary = saved;
-            watchStop(s);
+            watchStop(s, false, saved.boarding);
           },
           endpoint,
         });
@@ -549,7 +549,7 @@ export function createFinder({
     watch = card = updateStar = null;
   }
   let beforeStop;
-  function watchStop(s, direct = false) {
+  function watchStop(s, direct = false, boarding = null) {
     const current = myLocation();
     if (!watch || Math.hypot(current.x - watch.x, current.z - watch.z) > 75)
       beforeStop = direct === true ? null : current;
@@ -596,7 +596,7 @@ export function createFinder({
       other.lang = "sv";
       heading.after(other);
     }
-    title.onclick = () => watchStop(s);
+    title.onclick = () => watchStop(s, false, boarding);
     card.style.setProperty("--stop-color", colors[mode]);
     const note = element("div"),
       rows = element("div");
@@ -642,6 +642,7 @@ export function createFinder({
       refresh();
     };
     function selectLine(line, to) {
+      if (!line) boarding = null;
       watched = line;
       destination = to;
       both = false;
@@ -667,6 +668,7 @@ export function createFinder({
           .then(({ watchBoard }) => {
             if (board.isConnected)
               stopBoard = watchBoard(s, board, {
+                boarding,
                 change: selectLine,
                 clear: clearLine,
               });

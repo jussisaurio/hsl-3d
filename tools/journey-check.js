@@ -80,10 +80,112 @@ try {
         await p.waitForSelector("#journey", { state: "detached" });
         await p.waitForSelector("#stop-watch");
         assert((await p.innerText("#stop-watch .pole-tools")).includes(code));
+        if (role === "Board") {
+          await p.waitForSelector("#stop-watch .clear-line");
+          assert.match(
+            await p.innerText(".next-departures"),
+            /Planned \d\d:\d\d/,
+          );
+          console.log("Board", await p.innerText("#stop-watch"));
+          await p.screenshot({
+            path: "/tmp/boarding-" + engine.name() + ".jpg",
+          });
+        } else {
+          assert(await p.isHidden("#stop-watch .clear-line"));
+        }
         await p.click("#stop-watch .resume-journey");
         assert.equal(await p.innerText("#journey"), original);
         assert.equal(requests, 1);
       }
+      // The requested departure is not the first one on its line. Simulate
+      // updated predictions, cancellation and finally removal from the board.
+      await p.addInitScript(() => {
+        const fetch = window.fetch;
+        const now = Date.now,
+          base = Math.floor(now() / 1000);
+        let offset = 0;
+        Date.now = () => now() + offset;
+        window.advanceBoard = () => {
+          offset += 41000;
+          document.dispatchEvent(new Event("visibilitychange"));
+        };
+        const iso = (seconds) =>
+          new Date((base + seconds) * 1000).toISOString();
+        window.fetch = (url, opts) => {
+          const path = new URL(url, location.href).pathname;
+          if (path.endsWith("/api/journey"))
+            return Promise.resolve(
+              Response.json([
+                {
+                  duration: 420,
+                  legs: [
+                    {
+                      mode: "RAIL",
+                      route: { shortName: "K" },
+                      headsign: "Kerava",
+                      start: { scheduledTime: iso(600) },
+                      end: { scheduledTime: iso(1020) },
+                      from: {
+                        name: "Helsinki",
+                        stop: { gtfsId: "HSL:1020503" },
+                      },
+                      to: { name: "Käpylä", stop: { gtfsId: "HSL:1250501" } },
+                    },
+                  ],
+                },
+              ]),
+            );
+          if (path.endsWith("/api/departures")) {
+            const rows = [300, 600, 900].map((seconds) => ({
+              line: "K",
+              to: "Kerava",
+              live: true,
+              scheduledAt: base + seconds,
+              at: base + seconds + (seconds === 600 ? (offset ? 180 : 60) : 0),
+              cancelled: seconds === 600 && offset === 82000,
+            }));
+            if (offset >= 123000) rows.splice(1, 1);
+            return Promise.resolve(
+              Response.json({ code: "H0070", time: Date.now(), rows }),
+            );
+          }
+          return fetch(url, opts);
+        };
+      });
+      await p.goto(root + "?stop=H0070");
+      await p.click("#stop-watch .plan-journey");
+      await p.fill("#journey label:nth-of-type(2) input", "H0072");
+      await p.click("#journey .matches button");
+      await p.click("#journey [type=submit]");
+      await p.click(".journey-stops button");
+      const board = p.locator(".next-departures");
+      await board.locator("[aria-pressed=true]").waitFor();
+      assert.match(await board.innerText(), /11 min/);
+      await p.click("#stop-watch .pole");
+      await board.locator("[aria-pressed=true]").waitFor();
+      assert.match(await board.innerText(), /11 min/);
+      for (const match of [
+        /13 min/,
+        /Cancelled/,
+        /Planned departure not on this board/,
+      ]) {
+        await p.evaluate(() => window.advanceBoard());
+        await p.waitForFunction(
+          (text) =>
+            document.querySelector(".next-departures").innerText.includes(text),
+          match.source,
+        );
+        assert.equal(
+          await board.locator("button").count(),
+          match.source.startsWith("Planned") ? 0 : 1,
+        );
+      }
+      await p.click(".clear-line");
+      assert.equal(await board.locator("[data-watch-line]").count(), 2);
+      console.log(
+        engine.name(),
+        "Kept the planned service across delay, cancellation and removal.",
+      );
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

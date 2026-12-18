@@ -33,16 +33,18 @@ export function watchBoard(stop, node, filter) {
     redrawAt = 0,
     minimum;
   if (!endpoint || !id) return () => {};
-  let watched = "",
-    destination = "",
-    selectedTime,
+  let boarding = filter?.boarding,
+    watched = boarding?.line || "",
+    destination = boarding?.to || "",
+    selectedTime = boarding?.scheduledAt,
     lastLed = "";
   function select(row) {
     const previous = selectedTime,
       previousLine = watched;
+    boarding = null;
     watched = row && !watched ? String(row.line) : "";
     destination = watched ? row.to || "" : "";
-    selectedTime = watched ? row.at : undefined;
+    selectedTime = watched ? (row.scheduledAt ?? row.at) : undefined;
     filter.change(watched, destination);
     redrawAt = 0;
     draw();
@@ -59,6 +61,7 @@ export function watchBoard(stop, node, filter) {
     }
   }
   if (filter) filter.clear.onclick = () => select(null);
+  if (boarding) filter.change(watched, destination);
   function draw() {
     const now = Date.now(),
       entry = cache.get(id);
@@ -113,21 +116,43 @@ export function watchBoard(stop, node, filter) {
         };
         node.append(reload);
       }
-      const shown = watched
-        ? values.filter(
+      let shown;
+      if (boarding) {
+        // Even a later train with an identical headsign is a different
+        // departure. Keep the planner time visible outside the board window.
+        shown = values
+          .filter(
             (row) =>
               String(row.line) === watched &&
-              (row.to || "") === destination &&
-              !row.cancelled,
+              (!destination || !row.to || row.to === destination) &&
+              (row.scheduledAt ?? row.at) === selectedTime,
           )
-        : values.slice(0, 3);
-      if (watched && shown.length) {
-        const picked = shown.find((row) => row.at === selectedTime) || shown[0];
-        shown.splice(0, shown.length, picked);
-      }
+          .slice(0, 1);
+        if (Number.isFinite(selectedTime))
+          title.textContent =
+            "Planned " +
+            hhmm(selectedTime * 1000) +
+            " · " +
+            (current ? "© Digitransit · Helsinki" : title.textContent);
+      } else if (watched) {
+        const choices = values.filter(
+          (row) =>
+            String(row.line) === watched &&
+            (row.to || "") === destination &&
+            !row.cancelled,
+        );
+        const picked =
+          choices.find((row) => (row.scheduledAt ?? row.at) === selectedTime) ||
+          choices[0];
+        shown = picked ? [picked] : [];
+      } else shown = values.slice(0, 3);
       if (current && !shown.length)
         node.append(
-          watched ? "No matching departure on board" : "No upcoming departures",
+          boarding
+            ? "Planned departure not on this board"
+            : watched
+              ? "No matching departure on board"
+              : "No upcoming departures",
         );
       if (shown.length && !watched)
         title.textContent =
@@ -137,7 +162,7 @@ export function watchBoard(stop, node, filter) {
         line.disabled = !row.line || row.cancelled;
         if (!line.disabled) {
           line.dataset.watchLine = row.line;
-          line.dataset.at = row.at;
+          line.dataset.at = row.scheduledAt ?? row.at;
           line.setAttribute(
             "aria-label",
             "Watch line " + row.line + " · " + row.to + " · " + row.when,

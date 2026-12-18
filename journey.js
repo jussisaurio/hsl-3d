@@ -162,6 +162,14 @@ export function journey({
             panel.close();
             inspectStop(stop, {
               label: points[1].name,
+              boarding:
+                role === "Board" && l.route?.shortName
+                  ? {
+                      line: String(l.route.shortName),
+                      to: l.headsign || "",
+                      scheduledAt: Date.parse(l.start.scheduledTime) / 1000,
+                    }
+                  : null,
               open() {
                 document.body.append(panel);
                 panel.showModal();
