@@ -1462,7 +1462,7 @@ shuffle.onclick = () => board();
 // Keep games, print artwork and the quiz bank out of the map's startup bundle.
 let trips, opening = false;
 const tripsButton = $("#trips");
-async function openTrips(ticket = false, challenge) {
+async function openTrips(ticket = false, challenge, sheet = false) {
   if (trips?.active && !ticket) return trips.close();
   if (opening) return;
   finder?.clear();
@@ -1504,7 +1504,7 @@ async function openTrips(ticket = false, challenge) {
       },
       board: () => board(),
     });
-    trips.open(ticket,challenge);
+    trips.open(ticket,challenge,sheet);
   } catch (error) {
     console.error(error);
     popup("Side trips could not load. Please reload the map.");
@@ -1518,6 +1518,8 @@ $("#punch").onclick = () => openTrips(true);
 const challenge = query.get("challenge");
 if (/^[a-z0-9]{1,12}$/i.test(challenge ?? "")) {
   window.addEventListener("load",()=>openTrips(false,challenge),{once:true});
+} else if (query.get("sheet") === "1") {
+  window.addEventListener("load",()=>openTrips(false,null,true),{once:true});
 }
 document.addEventListener("click", e => {
   if (trips?.active && e.target.closest?.("#home,#region,#flyover,#search,nav,#status,#help"))

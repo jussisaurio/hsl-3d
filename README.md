@@ -59,6 +59,7 @@ Press **G** or tap the yellow ticket. The games work with live reports or the la
 - **Dispatch desk** finds services with small claims to fame using a snapshot of fresh reports. Pick one to follow it.
 - **Stamp Duty** puts seven bilingual stop signs on your desk. Stamp each **Same stop** or **Mismatch**, then compare the real stops on the map. A perfect shift earns the uniformed seagull on future souvenir tickets. Previously issued tickets stay as printed.
 - **Ticket machine** prints an illustrated souvenir. Press **T** with a vehicle selected to print it directly. The last 30 tickets, collected stamps and scores stay in local browser storage when available. Download a PNG to keep a permanent copy.
+- **[Stamp sheet](https://jussisaurio.github.io/hsl-3d/?sheet=1)** in the ticket machine displays the latest ticket for each mode in your last 30 souvenirs. Tap an empty space to print a ticket from a fresh report or tap a collected stamp to see the original. Complete all five for the postal gull. If no ferry is reporting, the sheet links to a labelled recorded crossing. The illustrated landscapes are imaginary. You can save the sheet as a 1680 × 1260 PNG at any stage.
 
 Run `npm run test:trips` for the interactive Chrome checks. Run `node tools/excursions-check.js --live` after deployment to check the published site and feed.
 

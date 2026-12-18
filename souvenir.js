@@ -471,7 +471,7 @@ function stub({ c, box, path, label, dot }, data, paint, mode) {
 // A reusable fibrous half-tone screen avoids reading the full-size
 // canvas back from the GPU. Its 215 px period aligns the 5 px dot grid.
 let screen;
-function grain(ctx, seed) {
+function grain(ctx, seed, width = 1260, height = 600) {
   if (!screen) {
     const n = 215;
     screen =
@@ -499,7 +499,7 @@ function grain(ctx, seed) {
     y = (seed >>> 7) & 127;
   ctx.translate(-x, -y);
   ctx.fillStyle = ctx.createPattern(screen, "repeat");
-  ctx.fillRect(x, y, 1260, 600);
+  ctx.fillRect(x, y, width, height);
   ctx.restore();
 }
 
@@ -589,3 +589,7 @@ export function drawTicket(canvas, snapshot) {
   grain(c, seed);
   return canvas;
 }
+
+
+// The album uses the original printing plates and a separate page layout.
+export const printShop = {printTools, skyline, landVehicle, boat, inspector, grain, plates, paper, ink, sun};

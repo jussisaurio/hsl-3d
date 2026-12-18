@@ -792,7 +792,7 @@ export function excursions(api) {
     const { vehicles, selected, time, online } = api.state();
     const current = vehicles.find((v) => v.id === selected);
     const collected = new Set(book.tickets.map((t) => t.mode));
-    const actions = { book: collection };
+    const actions = { book: collection, sheet };
     const options = [];
     if (current) options.push(current);
     for (const mode of modes) {
@@ -818,7 +818,7 @@ export function excursions(api) {
       `<div class="trip-kicker">${feed(online)} · ${collected.size} / 5 modes collected</div>
       <h3>${collected.size === 5 ? "Full set. Very official." : "Pick a service"}</h3>
       <div class="quip">Press T with a service selected for an instant souvenir. Valid for precisely zero journeys.</div>
-      ${button("book", icon(Tickets) + " My tickets · " + book.tickets.length, "secondary")}${list || button("retry", "Try again", "primary")}`,
+      ${button("sheet", icon(Stamp) + " Stamp sheet · " + collected.size + " / 5", "primary")}${button("book", icon(Tickets) + " My tickets · " + book.tickets.length, "secondary")}${list || button("retry", "Try again", "primary")}`,
       { ...actions, retry: machine },
     );
   }
@@ -842,7 +842,31 @@ export function excursions(api) {
       actions,
     );
   }
-  async function issue(ticket, existing = false) {
+  function file(ticket) {
+    if (book.inspection === 7) ticket.inspector = true;
+    book.serial = ticket.serial;
+    book.tickets.unshift(ticket);
+    book.tickets.length = Math.min(30, book.tickets.length);
+    save();
+  }
+  async function sheet() {
+    page("Stamp sheet", "<h3>Finding the perforator…</h3>");
+    const token = serial;
+    try {
+      const { stampSheet } = await import("./stamp-sheet.js");
+      if (token === serial)
+        stampSheet({
+          page, button, book, file, machine,
+          state: api.state,
+          saved: () => !!storage,
+          view: (ticket) => issue(ticket, true, true),
+        });
+    } catch (error) {
+      console.warn("Stamp sheet unavailable", error);
+      if (token === serial) empty("Printer offline", machine);
+    }
+  }
+  async function issue(ticket, existing = false, fromSheet = false) {
     page("Ticket machine", "<h3>Printing…</h3>");
     const token = serial;
     let drawTicket;
@@ -854,22 +878,16 @@ export function excursions(api) {
     }
     if (token !== serial) return;
     const art = document.createElement("canvas");
-    if (!existing && book.inspection === 7) ticket.inspector = true;
+    if (!existing) file(ticket);
     drawTicket(art, ticket);
-    if (!existing) {
-      book.serial = ticket.serial;
-      book.tickets.unshift(ticket);
-      book.tickets.length = Math.min(30, book.tickets.length);
-      save();
-    }
     page(
       "Ticket machine",
       `<div id="ticket-print"></div>
       <div class="trip-kicker">${label(ticket)} · ${esc(ticket.to)} · ${feed(ticket.online)}</div>
       <small>${!storage ? "Temporary souvenir · Save a copy before leaving" : existing ? "From your collection" : "Filed in My tickets · " + new Set(book.tickets.map((t) => t.mode)).size + " / 5 modes"}</small>
-      <div class="trip-actions">${button("book", "My tickets", "secondary")}${button("download", icon(Download) + " Save PNG", "primary")}</div>`,
+      <div class="trip-actions">${button("book", fromSheet ? "Stamp sheet" : "My tickets", "secondary")}${button("download", icon(Download) + " Save PNG", "primary")}</div>`,
       {
-        book: collection,
+        book: fromSheet ? sheet : collection,
         download() {
           art.toBlob((blob) => {
             if (!blob) return;
@@ -898,10 +916,11 @@ export function excursions(api) {
     get active() {
       return !root.hidden;
     },
-    open(ticket, challenge) {
+    open(ticket, challenge, showSheet) {
       root.hidden = false;
       toggle.setAttribute("aria-expanded", "true");
       document.body.classList.add("on-trip");
+      if (showSheet) return sheet();
       if (challenge) return lost(0, 0, null, challenge);
       if (ticket) {
         const { selected, vehicles, online, time } = api.state();
