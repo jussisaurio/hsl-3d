@@ -6,6 +6,7 @@ export const roadUniforms = {
   coachCount: { value: 0 },
   coachPose: { value: new Float32Array(limit * 4) },
   coachGrade: { value: new Float32Array(limit * 4) },
+  tailPower: { value: new Float32Array(limit) },
 };
 const near = [],
   scores = new Float64Array(limit);
@@ -44,8 +45,9 @@ export function projectCoach(v, yaw, level, slope, bank, length, braking = false
   p[i + 1] = v.z;
   p[i + 2] = Math.cos(yaw);
   p[i + 3] = Math.sin(yaw);
-  // The sign carries the same inferred brake state as the lens shader.
-  g[i] = length * (braking ? -0.5 : 0.5);
+  // Compute once per coach. The road, pedestrians and traffic share it.
+  roadUniforms.tailPower.value[i >> 2] = braking ? 2.45 : 1;
+  g[i] = length * 0.5;
   g[i + 1] = level;
   g[i + 2] = Math.tan(slope);
   g[i + 3] = Math.tan(bank);
@@ -69,6 +71,7 @@ void damp(inout vec3 base, vec3 eye, inout vec2 slope, inout float gloss,
  gloss=mix(gloss,1.,skin);
 }
 uniform int coachCount;
+uniform float tailPower[3];
 uniform vec4 coachPose[3],coachGrade[3];
 float squareFalloff(float x){return 1./(1.+x*x);}
 // View-dependent reflection of a pair of finite lenses. For a rough
@@ -96,7 +99,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    vec4 pose=coachPose[i],g=coachGrade[i];
    mat2 frame=mat2(pose.z,pose.w,-pose.w,pose.z);
    vec2 q=frame*(p.xz-pose.xy);
-   float halfBody=abs(g.x);
+   float halfBody=g.x;
    float x=abs(q.x),z=abs(q.y);
    if(x>7.||q.y>halfBody+8.||q.y< -halfBody-22.)continue;
    bool tram=halfBody>10.;
@@ -150,7 +153,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    }else{
      amount=lampPair(vec3(q.x,.93+h,rear),vec3(localView.x,eye.y,-localView.y),vec2(normal.x,-normal.y),.99,polish);
      amount*=smoothstep(-.25,.12,rear)*(1.-smoothstep(.65,7.8,rear));
-     tint=vec3(.125,.009,.004)*(g.x<0.?2.45:1.);
+     tint=vec3(.125,.009,.004)*tailPower[i];
    }
    float albedo=clamp(dot(base,vec3(.8,2.,.5)),.13,1.06);
    base+=tint*amount*fade*(.32+.94*albedo+roadFilm*.55*polish);
@@ -162,6 +165,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
 // pavement. Keep the low-beam cutoff relative to the road on hills.
 export const passingLightGLSL = `
 uniform int coachCount;
+uniform float tailPower[3];
 uniform vec4 coachPose[3],coachGrade[3];
 vec3 passingLight(vec3 p,vec3 n){
  vec3 lit=vec3(0.);
@@ -171,7 +175,7 @@ vec3 passingLight(vec3 p,vec3 n){
    mat2 frame=mat2(pose.z,pose.w,-pose.w,pose.z);
    vec2 q=frame*(p.xz-pose.xy);
    float side=abs(q.x);
-   float dz=abs(q.y)-abs(g.x);
+   float dz=abs(q.y)-g.x;
    if(side>7.||dz>22.)continue;
    float h=p.y-(g.y-q.y*g.z+q.x*g.w);
    vec2 normal=frame*n.xz;
@@ -181,7 +185,7 @@ vec3 passingLight(vec3 p,vec3 n){
      lit+=vec3(.39,.293,.177)*reach*facing*smoothstep(-.2,.95,h)*(1.-smoothstep(2.42,3.8,h));
    }else{
      bool front=q.y<0.;
-     bool tram=abs(g.x)>10.;
+     bool tram=g.x>10.;
      float height=front?(tram?1.158:.832):.93;
      float off=side-(front&&tram?.606:1.014);
      vec3 toLamp=vec3(-off*sign(q.x),height-h,-sign(q.y)*dz);
@@ -190,7 +194,7 @@ vec3 passingLight(vec3 p,vec3 n){
      float strength=smoothstep(.0,.48,dz)/(1.+lobe*lobe+.018*dz*dz);
      float cut=1.-smoothstep(height+.22,height+.72+.024*dz,h);
      float fade=front?1.-smoothstep(14.,22.,dz):1.-smoothstep(1.8,7.8,dz);
-     lit+=(front?vec3(1.,1.04,1.12):vec3(.30,.024,.009)*(g.x<0.?2.45:1.))*face*strength*fade*cut;
+     lit+=(front?vec3(1.,1.04,1.12):vec3(.30,.024,.009)*tailPower[i])*face*strength*fade*cut;
    }
  }
  return lit;
