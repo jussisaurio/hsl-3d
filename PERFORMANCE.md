@@ -2947,3 +2947,23 @@ the desktop street gate itself. This requires the optional meter and forces
 the full five-run comparison even on a passing first sample. All hard checks
 still apply. A failed subprocess stops publication. The log prints the trace
 directory for `node street-residency.js`. Other profiles run unchanged.
+
+## Regional marker experiments
+
+The 180-step regional pan in Chrome at 1440 × 900 and 1.5 device scale
+made 91,331 vehicle dot draws and 8,341 other overlay image draws in
+one instrumented pass. Only four badges needed painting. The timed runs
+used the uninstrumented regional profile and alternating builds in the
+order candidate, baseline, baseline, candidate, candidate, baseline.
+
+| Experiment | Baseline mean ms | Trial mean ms | Baseline p95 range ms | Trial p95 range ms |
+| --- | ---: | ---: | ---: | ---: |
+| Shared projection and horizontal collision bands | 0.885 | 0.879 | 1.3–1.4 | 1.4–1.6 |
+| Immutable badge bitmaps | 0.874 | 0.853 | 1.3–1.6 | 1.3–1.4 |
+| Shared scale for native-size dot draws | 0.865 | 0.908 | 1.4 | 1.5–1.6 |
+
+The mean columns average three run means per build. All these runs had
+zero measured map displacement error. Separate baseline runs hit 1.7 and
+1.8 ms p95 against the 1.6 ms overlay budget. No candidate showed a
+consistent advantage large enough to keep. The existing five immutable
+dot sprites and bounded canvas badge cache remain in use.

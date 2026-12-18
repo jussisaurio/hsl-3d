@@ -53,7 +53,7 @@ export function journey({
     note = $("small"),
     output = $(".options"),
     submit = $("[type=submit]");
-  let pending;
+  let pending, editing;
   function reset() {
     pending?.abort();
     pending = null;
@@ -74,7 +74,11 @@ export function journey({
     (points[1] ? submit : fields[1]).focus();
   };
   fields.forEach((field, i) => {
-    field.onfocus = () => field.select();
+    field.onfocus = () => {
+      if (editing !== field) matches.replaceChildren();
+      editing = field;
+      field.select();
+    };
     field.oninput = () => {
       points[i] = null;
       reset();
@@ -98,13 +102,44 @@ export function journey({
         note.textContent = "No matching stops in the mapped area.";
     };
     field.onkeydown = (e) => {
-      if (matches.firstChild && ["Enter", "ArrowDown"].includes(e.key)) {
+      if (
+        !matches.firstChild ||
+        e.isComposing ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey
+      )
+        return;
+      if (e.key === "Enter") {
         e.preventDefault();
-        if (e.key === "Enter") matches.firstChild.click();
-        else matches.firstChild.focus();
+        if (!e.repeat) matches.firstChild.click();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        (e.key === "ArrowDown"
+          ? matches.firstChild
+          : matches.lastChild
+        ).focus();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        matches.replaceChildren();
       }
     };
   });
+  matches.onkeydown = (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      matches.replaceChildren();
+      editing.focus();
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const next =
+        e.key === "ArrowUp"
+          ? e.target.previousElementSibling
+          : e.target.nextElementSibling;
+      (next || editing).focus();
+    }
+  };
   $("[aria-label='Swap stops']").onclick = () => {
     const [a, b] = points;
     choose(0, b);

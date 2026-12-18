@@ -36,7 +36,37 @@ try {
       });
       await p.goto(root + "?stop=H0070");
       await p.click("#stop-watch .plan-journey");
-      await p.fill("#journey label:nth-of-type(2) input", "H0072");
+      const destination = p.locator("#journey input").last();
+      const suggestions = p.locator("#journey .matches button");
+      await destination.fill("Pasila");
+      assert((await suggestions.count()) > 1);
+      await destination.press("ArrowDown");
+      await p.keyboard.press("ArrowDown");
+      assert(
+        await suggestions
+          .nth(1)
+          .evaluate((el) => el === document.activeElement),
+      );
+      await p.keyboard.press("Escape");
+      assert.equal(await suggestions.count(), 0);
+      assert(await destination.evaluate((el) => el === document.activeElement));
+      await destination.fill("Pasila");
+      await destination.press("ArrowUp");
+      assert(
+        await suggestions
+          .last()
+          .evaluate((el) => el === document.activeElement),
+      );
+      await p.keyboard.press("ArrowUp");
+      const choice = await p.evaluate(() =>
+        document.activeElement.innerText.split(" · ").slice(0, 2).join(" · "),
+      );
+      await p.keyboard.press("Enter");
+      assert.equal(await destination.inputValue(), choice);
+      await destination.fill("H0072");
+      await p.locator("#journey input").first().focus();
+      assert.equal(await suggestions.count(), 0);
+      await destination.fill("H0072");
       await p.click("#journey .matches button");
       const swap = p.locator("#journey [aria-label='Swap stops']");
       await swap.click();
