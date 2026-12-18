@@ -824,6 +824,8 @@ const foot = {x:0, y:0, z:0};
 let walkHud, touchStick, sprint, lastExit;
 function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
 const walkEye = {x:0, y:0, z:0};
+const player = {player:true,px:0,pz:0,vx:0,vz:0};
+let playerTime = -Infinity;
 function obscured(a,b) {
   return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
 }
@@ -996,7 +998,7 @@ function moveGround(dx, dy) {
     foot.z = z;
   }
   const safe = walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkHud?.walkObstacles(foot, destination, vehicles, filter, dimensions), freeCameraGround);
+    walkHud?.walkObstacles(foot, destination, vehicles, filter, dimensions, platform.cars), freeCameraGround);
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
@@ -2234,7 +2236,22 @@ function frame(now) {
       platform.vehicles = inRange;
     }
     pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online));
+    // Include the player in the traffic solver only. Do not generate a
+    // second avatar, footsteps or a shadow in the rendered pedestrian list.
+    const onStreet = walking && Math.abs(camera.position.y - heightAt(x,z) - 1.7) < 1;
+    if (onStreet) {
+      const dt = now - playerTime;
+      const scale = dt > 0 && dt < 250 ? 1000 / dt : 0;
+      player.vx = (x - player.px) * scale;
+      player.vz = (z - player.pz) * scale;
+      if (player.vx ** 2 + player.vz ** 2 > 36) player.vx = player.vz = 0;
+      player.px = x;
+      player.pz = z;
+      playerTime = now;
+      pedestrians.push(player);
+    } else playerTime = -Infinity;
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
+    if (onStreet) pedestrians.pop();
     platform.cars = cars;
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop);

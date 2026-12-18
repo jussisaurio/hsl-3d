@@ -6,7 +6,14 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 Focus on the city itself. A new visitor should spot a real service, take a seat, look out the window, catch another line or step onto a pavement and explore. Make search and journey planning easy to find. Keep Side trips available behind the ticket icon and G. Defer new menu entries and standalone games. Put humour and discoveries in the trip. Check the opening, ride, alighting and return to the map on both desktop and phone before adding more.
 
+## Release announcements
+
+Every announcement must stand on its own for someone returning after a break. List each newly available behaviour, where to find it, and how to try it. Identify what is simulated, estimated or observed, any material limitations and what remains local. Verify the served site first. A branch push by itself is insufficient.
+
 ## Current work
+
+- Player and simulated car interaction. At the station junction the camera began outside the car, then intersected its footprint on 103 of 158 frames while moving forward. Add cars to Walk collision sweeps and the player to the traffic solver with a final bumper stop for sudden lane entry. The player stays out of sound, weather and crowd rendering. Local `node tools/walk-traffic-check.js` measured zero overlaps in 158 desktop Chrome and 138 phone WebKit frames, 0.82 m nearest bumper clearance, and 115 and 95 frames with a stopped opaque car. A separate solver test checks departure after the crossing clears. Keyboard and touch transfers from 67 to 78 still passed. Next check junction behaviour around turning cars and ordinary pedestrians, especially at rush hour.
+- Pages 83b5c54 published e1029a4 including the earlier Walk changes. Public assets matched. Chrome and mobile WebKit both faced stopped bus 78 at 29 m in the junction replay and returned to Pan. Walk now gives directions to nearby stopped services and mapped poles, reuses departure screens and keeps a gold pass going through physical transfers.
 
 - Street visibility. Run `node tools/stop-visibility.js` to sample five 300 m squares on a 6 m grid. Exclude points under mapped roofs and those with no pole within 180 m. Of 6,953 remaining points, 3,368 had a building between the camera and the nearest pole. The new guide found 531 visible alternatives within 1.35 times the nearest distance plus 20 m. Other hidden poles say Out of sight. Do not equate this grid with walkable streets or treat the bearing as routing. Tests include 67 to 78 with the joystick and keyboard plus scheduled and live board fixtures. Next use mapped pedestrian crossings and pavements to investigate routes around corners.
 - Pages 427071b for ec498d0 passed the full local gates (opening 424,199 gzip bytes). The GitHub checkout runner lost network connectivity and the retry was queued. Verify actual public assets before claiming deployment.

@@ -43,7 +43,7 @@ function occupied(x, z) {
   for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
   return false;
 }
-export function walkObstacles(eye, end, vehicles, filter, dimensions) {
+export function walkObstacles(eye, end, vehicles, filter, dimensions, cars) {
   count = 0;
   const range = 50 + Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
   for (const v of vehicles) {
@@ -66,6 +66,29 @@ export function walkObstacles(eye, end, vehicles, filter, dimensions) {
     body.vehicle = v;
     // Do not trap a walker inside a late position update.
     if (!inside(body, eye.x, eye.z)) count++;
+  }
+  // The traffic engine reports a unit forward vector and a half-length.
+  // Leave the same buffer used by its pedestrian clearance calculation.
+  if (cars) {
+    const reach =
+      4 + Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
+    for (const car of cars) {
+      if (
+        car.alpha < 0.25 ||
+        Math.abs(car.x - eye.x) > reach ||
+        Math.abs(car.z - eye.z) > reach
+      )
+        continue;
+      const body = (nearby[count] ??= {});
+      body.x = car.x;
+      body.z = car.z;
+      body.c = -car.dz;
+      body.s = car.dx;
+      body.half = car.half + 0.5;
+      body.width = 1.75;
+      body.vehicle = car;
+      if (!inside(body, eye.x, eye.z)) count++;
+    }
   }
   nearStation =
     Math.max(eye.x, end.x) >= -395 &&

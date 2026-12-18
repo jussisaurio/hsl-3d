@@ -43,3 +43,31 @@ pasilaPiers(pierRows.flat(), (u, v) => {
   assert.ok(blocked(x, z));
   assert.ok(!blocked(x + 1, z));
 });
+
+// A road vehicle can be at any heading, even when a transit filter is set.
+for (const angle of [0, Math.PI / 2, 1.7, -2.1]) {
+  const car = {
+    x: 0,
+    z: 0,
+    dx: Math.sin(angle),
+    dz: Math.cos(angle),
+    half: 2.45,
+    alpha: 1,
+  };
+  const check = walkObstacles(
+    { x: 4, z: 4 },
+    { x: 0, z: 0 },
+    [],
+    "train",
+    dimensions,
+    [car],
+  );
+  assert(check(car.dx * 3, car.dz * 3));
+  assert(!check(car.dx * 3.5, car.dz * 3.5));
+  assert(check(-car.dz * 1.6, car.dx * 1.6));
+  assert(!check(-car.dz * 2, car.dx * 2));
+  assert.equal(
+    walkObstacles({ x: 0, z: 0 }, { x: 5, z: 5 }, [], "", dimensions, [car]),
+    null,
+  );
+}

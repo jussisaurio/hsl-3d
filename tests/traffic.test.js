@@ -189,3 +189,21 @@ for (let i = 0; i < 1000; i++) {
     assert.deepEqual(actual.map(car => car.t), expected.map(car => car.t));
   }
 }
+
+// A player steps out right at the front bumper. Keep the vehicle in view,
+// then release it once the player has crossed.
+{
+  const c = crossingCar();
+  const walker = {px: 31, pz:-48, player:true};
+  advanceTraffic([c],48,-48,150,0,[],1,[]);
+  walker.px = c.x + c.half + 0.9;
+  for(let i=0;i<60;i++){
+    advanceTraffic([c],48,-48,150,0.05,[],1+i*.05,[walker]);
+    assert(c.shown && c.alpha > .95);
+    assert(walker.px - c.x - c.half >= .81);
+  }
+  assert(c.speed < .1);
+  walker.pz += 4;
+  for(let i=0;i<70;i++)advanceTraffic([c],48,-48,150,0.05,[],4+i*.05,[walker]);
+  assert(c.x>walker.px+3);
+}

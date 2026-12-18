@@ -273,7 +273,19 @@ export function advanceTraffic(
     obstacle.half = v.mode === "bus" ? 6.9 : 14.5;
     insert(obstacle);
   }
+  // Walk can step into a lane later than a normal braking distance.
+  // Limit travel before advancing the path so an oncoming car stays solid.
+  const tail = people?.[people.length - 1];
+  const player = tail?.player ? tail : null;
   for (const c of cars) {
+    if (player && dt > 0 && c.alpha > 0.25) {
+      const dx = player.px - c.x, dz = player.pz - c.z;
+      const along = dx*c.dx + dz*c.dz;
+      if (along > 0 && along < 10 && Math.abs(dx*c.dz - dz*c.dx) < 1.74) {
+        const step = Math.max(0, along - c.half - 0.82);
+        if (c.speed * dt > step) c.speed = step / dt;
+      }
+    }
     c.t += c.speed * dt;
     if (c.t >= c.length) c.t %= c.length;
     if (!pose(c, x, z, (radius + 30) ** 2)) {
