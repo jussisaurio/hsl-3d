@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { atEye, conditions, density, precipitation } from "./precipitation.mjs";
+const T = await import(process.env.THREE_PATH || "three");
+const now = 1e9;
+const station = { time: now, t2m: -5, ws_10min: 5, wd_10min: 90 };
+const [lat, lon] = [60.17523, 24.94459];
+const eye = {
+  x: ((lon / 360) * 16384 + 8192 - 9327) * 1216,
+  z:
+    (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
+      4742) *
+    1216,
+};
+const grid = { time: now, values: new Uint16Array(128 * 128) };
+grid.values[
+  Math.floor(((60.7 - lat) * 128) / 0.9) * 128 +
+    Math.floor(((lon - 24) * 128) / 1.8)
+] = 150;
+const snow = atEye(grid, station, eye, now);
+test("map projection, wind from east, cold snow proxy and explicit preview", () => {
+  assert.equal(snow.snow, 1);
+  assert.equal(snow.rate, 1.5);
+  assert.equal(snow.windX, -5);
+  assert(Math.abs(snow.windZ) < 1e-10);
+  assert.equal(atEye(grid, station, { ...eye, x: eye.x + 3000 }, now), null);
+  assert.equal(atEye(grid, station, eye, now + 1200001), null);
+  assert.equal(atEye(null, station, eye, now), null);
+  const preview = atEye(null, null, eye, now, {
+    rate: 3,
+    t2m: 0.5,
+    wd_10min: 0,
+    ws_10min: 6,
+  });
+  assert.equal(preview.snow, 0.5);
+  assert.equal(preview.source, "Preview");
+  assert.equal(preview.windZ, 6);
+  const stale = conditions(
+    grid,
+    { ...station, time: now - 1800001 },
+    lat,
+    lon,
+    now,
+  );
+  assert.equal(stale.windZ, 0);
+  assert.equal(stale.snow, 0);
+  assert.equal(stale.hasStation, false);
+});
+test("camera-independent drift, bounded density, phase reset, occlusion and disposal", () => {
+  const scene = new T.Scene();
+  const layer = precipitation();
+  scene.add(layer.mesh);
+  const { material: m, geometry: g } = layer.mesh;
+  assert(m.depthTest && !m.depthWrite && m.transparent && m.forceSinglePass);
+  assert.equal(layer.mesh.visible, false);
+  const step = (ms, o = {}, alt = 1.6) =>
+    layer.update(ms, snow, 1200, 900, alt, o);
+  assert(step(43000));
+  const len = g.instanceCount;
+  assert(len > 0 && len < 6144);
+  assert.equal(g.getAttribute("seed").count, 6144);
+  assert(step(44000));
+  assert.equal(m.uniforms.cycle.value, 0);
+  assert.equal(m.uniforms.drift.value.x, -5);
+  assert(
+    step(45000, { cabin: { x: 1, z: 2, angle: 90 }, dimensions: [12.8, 2.55] }),
+  );
+  assert.equal(m.uniforms.cabinBox.value.x, 1);
+  assert.equal(m.uniforms.forwardDir.value.x, 1);
+  assert.equal(m.uniforms.drift.value.x, -10);
+  assert(!step(46000, { cabin: true }));
+  assert(!step(47000, { indoor: true }));
+  assert(!step(48000, {}, 200));
+  assert(!layer.update(48500, null, 1200, 900, 1.6));
+  assert.equal(layer.mesh.visible, false);
+  assert(step(49000));
+  assert.equal(m.uniforms.cabinBox.value.z, 0);
+  layer.dispose();
+  layer.dispose();
+  assert.equal(scene.children.length, 0);
+  assert(!step(50000));
+});
+test("compact geometry capped and reused", () => {
+  const layer = precipitation({ compact: true });
+  const seed = layer.mesh.geometry.getAttribute("seed");
+  for (let i = 0; i < 100; i++) {
+    layer.update(i * 100, { ...snow, rate: 200 }, 390, 844, 2);
+    assert.equal(layer.mesh.geometry.instanceCount, 2304);
+    assert.equal(layer.mesh.geometry.getAttribute("seed"), seed);
+  }
+  assert.equal(density(-2), 0);
+  assert.equal(density(NaN), 0);
+  assert(density(0.01) < density(0.5));
+  layer.dispose();
+});

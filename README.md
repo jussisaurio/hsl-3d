@@ -6,6 +6,16 @@ Explore Helsinki by following live buses, trams, trains and ferries through a 3D
 
 [Living city roadmap](LIVING-CITY.md) tracks ongoing work and measurements.
 
+## Explore the city
+
+Open **Side trips** with G or the yellow ticket. [Harbour watch](https://jussisaurio.github.io/hsl-3d/?ships=1) listens for vessels around Helsinki. Use the arrows and **Find ship** to visit one. [Fintraffic / Digitraffic](https://www.digitraffic.fi/en/marine-traffic/) provides the AIS positions, even during transit replay. The app smooths motion between reports and simulates hulls and wakes. Reports may be delayed or incomplete. Close the activity to disconnect.
+
+In **Weather room**, choose **FMI live** for [Finnish Meteorological Institute](https://en.ilmatieteenlaitos.fi/open-data) observations from Kaisaniemi and a regional radar map. The ring marks the camera. The app samples the radar locally and estimates the precipitation type. Station readings describe one location. Cloud, haze, rain and snow are visual simulations. Live observations pause in replay. **Preview rain** and **Preview snow** work without FMI requests. Close the panel to explore and choose **Off** to clear the effects. Both data sources use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Try [Kumpula](https://jussisaurio.github.io/hsl-3d/?district=day&view=wood) or [Lauttasaari](https://jussisaurio.github.io/hsl-3d/?district=day&view=brick) for close views of illustrated façades. Nearby vector buildings share an optional 3072 × 3072 sheet on capable desktops. Recreate it with `npm run bake:facades -- --hd`. The real municipal photographs use a separate edge filter. It cannot restore text or architecture the survey missed.
+
+Run `npm run test:city` for render checks and fixtures. After building, `node tools/weather-room-check.js --fmi` and `node tools/harbour-watch-check.js --ais` also exercise the upstream services.
+
 ## Vehicle instruments
 
 Select a live bus, tram or train, expand its details and open **Trip recorder**. The blue graph shows acceleration from HSL speed reports. Gold marks readings with at least one door open. Scrub or play the snapshot to inspect a stop. The live card drops door readings after four seconds without a fresh fix. Recorded trips without these fields retain the speed and position display. With sound enabled, nearby buses play simulated pneumatic cues on reported door changes. Individual door locations and passenger counts are unknown.

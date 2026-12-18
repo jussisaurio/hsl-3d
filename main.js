@@ -30,6 +30,7 @@ import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, nearbyStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { flyover } from "./flyover.js";
+import { daylight } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
@@ -144,7 +145,8 @@ const updateTraffic = roadTraffic(scene, skyline, renderer, camera);
 const updateSignals = signals(scene);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
-installLook(scene);
+const skyNoise = installLook(scene);
+let weatherTool, activeWeather;
 const updateGulls = installGulls(scene);
 const switchLight = $("#lighting");
 let bazaar;
@@ -1466,7 +1468,7 @@ shuffle.onclick = () => board();
 // Keep games, print artwork and the quiz bank out of the map's startup bundle.
 let trips, opening = false;
 const tripsButton = $("#trips");
-async function openTrips(ticket = false, challenge, sheet = false) {
+async function openTrips(ticket = false, challenge, sheet = false, ships = false) {
   if (trips?.active && !ticket) return trips.close();
   if (opening) return;
   finder?.clear();
@@ -1477,7 +1479,16 @@ async function openTrips(ticket = false, challenge, sheet = false) {
   interruptTour();
   try {
     trips ??= (await import("./excursions.js")).excursions({
+      weatherBounds: limits,
+      weather(create) {
+        return weatherTool ??= create({
+          skyNoise, scene, camera, renderer, heightAt, roofAt, dimensions, daylight, compact, wake,
+          live: () => online,
+          attach: tool => { activeWeather = tool; },
+        });
+      },
       myLocation, history, colors, icons, modes,
+      sea: {scene, camera, project, pin: screen},
       state: () => ({ vehicles, selected, online, time: feedTime, w, h }),
       project: (a,b) => screen(a,b,heightAt(a,b)+5),
       view: (...place) => {
@@ -1509,7 +1520,7 @@ async function openTrips(ticket = false, challenge, sheet = false) {
       },
       board: () => board(),
     });
-    trips.open(ticket,challenge,sheet);
+    trips.open(ticket,challenge,sheet,ships);
   } catch (error) {
     console.error(error);
     popup("Side trips could not load. Please reload the map.");
@@ -1523,6 +1534,8 @@ $("#punch").onclick = () => openTrips(true);
 const challenge = query.get("challenge");
 if (/^[a-z0-9]{1,12}$/i.test(challenge ?? "")) {
   window.addEventListener("load",()=>openTrips(false,challenge),{once:true});
+} else if (query.get("ships") === "1") {
+  window.addEventListener("load",()=>openTrips(false,null,false,true),{once:true});
 } else if (query.get("sheet") === "1") {
   window.addEventListener("load",()=>openTrips(false,null,true),{once:true});
 }
@@ -2212,9 +2225,13 @@ function frame(now) {
   // shadows and tile visibility first, then resume environment probes.
   if (rideFrame && ++rideFrame > 2) rideFrame = 0;
   monitor?.mark(7);
-  if (regional) overview(x, z, dist, yaw, w, h, true);
+  if (regional) {
+    activeWeather?.update(now, null, online, true);
+    overview(x, z, dist, yaw, w, h, true);
+  }
   else {
     updateWakes(inRange, filter, x, z);
+    trips?.water?.(now, vehicles);
     updateGulls(camera, now * 0.001);
     updateReflection(
       renderer,
@@ -2240,7 +2257,12 @@ function frame(now) {
     const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
     const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
       !follow && flight === null && !travel.active && !gesture && !pointers.size;
-    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
+    activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false);
+    try {
+      renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
+    } finally {
+      activeWeather?.hide();
+    }
   }
   pinchStart = undefined;
   monitor?.mark(8);

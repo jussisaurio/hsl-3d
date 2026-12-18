@@ -1,5 +1,7 @@
 import { pinMap } from "./pin-map.js";
 import "./excursions.css";
+import { tripMenu } from "./trip-menu.mjs";
+import "./trip-menu.css";
 import { cameraFor, platformEye, platforms, spot } from "./tramspotting.js";
 import { station, tracks } from "./transit-fm.js";
 import { assetURL } from "./asset-url.js";
@@ -28,6 +30,7 @@ import {
   MapPin,
   Radio,
   Radar,
+  Ship,
   Compass,
   Shuffle,
   X,
@@ -92,6 +95,9 @@ export function excursions(api) {
   let player,
     quiet = false,
     onFrame,
+    marine,
+    lastTrip,
+    menuScroll = 0,
     serial = 0;
   const markers = document.createElement("div");
   markers.id = "rivals";
@@ -102,12 +108,15 @@ export function excursions(api) {
     player = null;
     quiet = false;
     onFrame = null;
+    marine?.dispose();
+    marine = null;
     markers.replaceChildren();
     root.onclick = null;
   }
   function close() {
     if (root.hidden) return;
     const focus = root.contains(document.activeElement);
+    if (root.classList.contains("trip-menu")) menuScroll = root.scrollTop;
     clear();
     root.hidden = true;
     root.replaceChildren();
@@ -121,7 +130,7 @@ export function excursions(api) {
   }
   function panel(title, body, actions, css = "") {
     root.className = "glass " + css;
-    root.innerHTML = `<div class="trip-top">${title ? button("back", icon(ArrowLeft), "trip-icon") : ""}<b>${title || "Side trips"}</b>${button("close", icon(X), "trip-icon")}</div><div class="trip-body">${body}</div>`;
+    root.innerHTML = `<div class="trip-top">${title ? button("back", icon(ArrowLeft), "trip-icon") : ""}<b>${title || "Side trips"}</b>${css === "trip-menu" ? headArt : ""}${button("close", icon(X), "trip-icon")}</div><div class="trip-body">${body}</div>`;
     root
       .querySelector('[data-go="close"]')
       .setAttribute("aria-label", "Close side trips");
@@ -133,14 +142,20 @@ export function excursions(api) {
       if (!b || b.disabled) return;
       const go = b.dataset.go;
       if (go === "close") close();
-      else if (go === "back") menu();
-      else actions[go]?.(b);
+      else if (go === "back") menu(true);
+      else {
+        if (css === "trip-menu") {
+          lastTrip = go;
+          menuScroll = root.scrollTop;
+        }
+        actions[go]?.(b);
+      }
     };
     root.scrollTop = 0;
     root.tabIndex = -1;
     root.focus({ preventScroll: true });
   }
-  function menu() {
+  function menu(back = false) {
     const items = [
       [
         "derby",
@@ -160,6 +175,13 @@ export function excursions(api) {
         "Fleet radar",
         "Find a ride around your map position",
       ],
+      [
+        "ships",
+        Ship,
+        "Harbour watch",
+        "Find real ships · Live AIS",
+      ],
+      ["weather", Compass, "Weather room", "FMI radar · Preview rain or snow"],
       [
         "lost",
         MapPin,
@@ -200,16 +222,7 @@ export function excursions(api) {
     ];
     page(
       "",
-      headArt +
-        items
-          .map(([id, i, name, desc]) =>
-            button(
-              id,
-              `${icon(i)}<span>${name}<small>${desc}</small></span>${icon(ChevronRight)}`,
-              "trip-row",
-            ),
-          )
-          .join(""),
+      tripMenu(items, { icon, button, esc, book, total: fieldNotes.length, last: lastTrip }),
       {
         derby,
         spotting: () => spotting(),
@@ -230,6 +243,18 @@ export function excursions(api) {
             if(serial===token) b.focus({preventScroll:true});
           }
         },
+        async weather() {
+          page("Weather room", "<h3>Opening the weather room…</h3>");
+          const token = serial;
+          try {
+            const { atmosphere } = await import("./atmosphere.mjs");
+            if (serial !== token) return;
+            player = atmosphere(api, { page, button, close });
+          } catch (error) {
+            if (serial === token) empty("Weather unavailable", menu);
+            console.warn("Weather unavailable", error);
+          }
+        },
         async radar() {
           page("Fleet radar", "<h3>Warming up the antenna…</h3>");
           const token = serial;
@@ -242,12 +267,31 @@ export function excursions(api) {
             console.warn("Radar unavailable", error);
           }
         },
+        ships: harbourWatch,
         radio: desk,
         music,
         ride: api.board,
       },
       "trip-menu",
     );
+    root.scrollTop = menuScroll;
+    const recent = root.querySelector(".trip-recent");
+    if (back === true && recent) {
+      recent.focus({ preventScroll: true });
+      recent.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+  async function harbourWatch() {
+    page("Harbour watch", "<h3>Tuning in to marine traffic…</h3>");
+    const token = serial;
+    try {
+      const {watch} = await import("./harbour-watch.js");
+      if (serial !== token) return;
+      marine = watch(api, {page,button,markers});
+    } catch (error) {
+      console.warn("Harbour unavailable",error);
+      if (serial === token) empty("Port office closed", harbourWatch);
+    }
   }
   async function inspection() {
     page("Stamp Duty", "<h3>Sorting the paperwork…</h3>");
@@ -935,10 +979,12 @@ export function excursions(api) {
     get active() {
       return !root.hidden;
     },
-    open(ticket, challenge, showSheet) {
+    get water() { return marine?.update; },
+    open(ticket, challenge, showSheet, ships) {
       root.hidden = false;
       toggle.setAttribute("aria-expanded", "true");
       document.body.classList.add("on-trip");
+      if (ships) return harbourWatch();
       if (showSheet) return sheet();
       if (challenge) return lost(0, 0, null, challenge);
       if (ticket) {

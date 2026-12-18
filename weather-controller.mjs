@@ -1,0 +1,150 @@
+import { observations, sample } from "./weather-state.mjs";
+import { skyLayer } from "./weather-sky.mjs";
+export function createWeather(
+  {
+    skyNoise,
+    scene,
+    camera,
+    renderer,
+    heightAt,
+    roofAt,
+    dimensions,
+    daylight,
+    compact,
+    wake,
+    attach,
+    live,
+  },
+  options = {},
+) {
+  const feed = observations(
+    options.worker ??
+      (() =>
+        new Worker(new URL("./weather.worker.mjs", import.meta.url), {
+          type: "module",
+        })),
+  );
+  const load = options.load ?? (() => import("./precipitation.mjs"));
+  const clock = options.clock ?? Date.now;
+  const doc = options.doc ?? document;
+  let mode = "off",
+    sky,
+    rain,
+    precipitation,
+    snapshot,
+    wet,
+    loading,
+    error,
+    observed,
+    last = -Infinity,
+    listener;
+  const opts = {};
+  function pause() {
+    feed.pause();
+    last = -Infinity;
+    hide();
+  }
+  function visibility() {
+    if (doc.hidden) pause();
+    else wake();
+  }
+  function select(key) {
+    if (!["off", "rain", "snow", "live"].includes(key)) return;
+    if (mode !== key) {
+      pause();
+      if (mode === "off") doc.addEventListener("visibilitychange", visibility);
+      mode = key;
+      wet = null;
+      error = null;
+      if (mode === "off") {
+        doc.removeEventListener("visibilitychange", visibility);
+        sky?.dispose();
+        rain?.dispose();
+        rain = null;
+        sky = null;
+      }
+      attach(mode === "off" ? null : controller);
+    }
+    refresh(live());
+    wake();
+  }
+  function refresh(online) {
+    if (mode === "live" && online && !doc.hidden) feed.due();
+    else if (observed) feed.pause();
+    observed = mode === "live" && online;
+    const pos = camera.position,
+      now = clock();
+    snapshot = sample(mode, feed.cache, pos, now, online);
+    wet = null;
+    if (snapshot.rate && precipitation) {
+      wet = precipitation.conditions(
+        snapshot.grid,
+        snapshot.station,
+        snapshot.lat,
+        snapshot.lon,
+        now,
+        snapshot.demo,
+      );
+    } else if (snapshot.rate && !loading && !error) {
+      loading = true;
+      load()
+        .then((module) => {
+          precipitation = module;
+          last = -Infinity;
+          wake();
+        })
+        .catch(() => {
+          error = "Precipitation unavailable";
+        })
+        .finally(() => {
+          loading = false;
+        });
+    }
+    options.status?.(snapshot, feed.pending.size, error);
+    listener?.(snapshot, feed.pending.size, error);
+  }
+  function update(now, cabin, online, regional) {
+    if (doc.hidden || mode === "off") return;
+    if (now - last > 500 || observed !== (mode === "live" && online)) {
+      last = now;
+      refresh(online);
+    }
+    if (
+      regional ||
+      (mode === "live" && !online) ||
+      (!snapshot.cover && !snapshot.mist && !wet && !sky)
+    )
+      return;
+    const p = camera.position;
+    if (p.y > 1600) return;
+    const altitude = p.y - heightAt(p.x, p.z);
+    const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1;
+    if (snapshot.cover || snapshot.mist) sky ??= skyLayer(scene, skyNoise);
+    if (sky) sky.update(now, snapshot, daylight.value, altitude, indoor);
+    if (!wet || indoor || altitude >= 180) return;
+    if (!rain) {
+      rain = precipitation.precipitation({ compact });
+      scene.add(rain.mesh);
+    }
+    opts.cabin = cabin;
+    opts.dimensions = cabin ? dimensions(cabin.mode) : null;
+    opts.day = daylight.value;
+    const { width, height } = renderer.domElement;
+    rain.update(now, wet, width, height, altitude, opts);
+  }
+  function hide() {
+    sky?.hide();
+    if (rain) rain.mesh.visible = false;
+  }
+  function subscribe(fn) {
+    listener = fn;
+    refresh(live());
+    return {
+      dispose() {
+        if (listener === fn) listener = null;
+      },
+    };
+  }
+  const controller = { select, update, hide, subscribe };
+  return controller;
+}

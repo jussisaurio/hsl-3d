@@ -4,6 +4,11 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Pages 66b75a9 published main 1cfae73 through the full checks. Verified matching public files, Chrome and mobile WebKit, plus a real tram 5 arrival at Päärautatieasema. The desktop street GPU p95 of 7.462 ms triggered a warning. Paired checks passed. No exceptions.
+- Harbour watch received KOKAR at 7.7 knots in a local Chrome test. The 192 m fixture exercised the large hull, label placement and teardown in Chrome and mobile WebKit. Weather room read Kaisaniemi −0.3 °C and 3.0 m/s at 10:50 Helsinki and retrieved a radar grid. Previews made zero FMI requests. Next weather work includes street wetness, softened shadows and spray.
+- Outer districts use different surface sources. Re-rendered the nine illustrated elevations at double linear resolution. A 1,184,414-byte sheet costs 48 MiB with mipmaps and is retired after 12 seconds away. Local Chrome saw one allocation and one mip build per Kumpula, Lauttasaari and Kalasatama visit. No HD request in mobile WebKit at Kumpula or desktop Chrome in Taivallahti. The first municipal sharpening experiment exaggerated stair steps, so the second filters along the local edge first. Investigate higher-resolution survey replacements for the remaining soft trim.
+- Field tests found overlap between bus controls and Side trips in phone landscape and the Walk speed readout and 2D switch in portrait. Check 667 × 375, 844 × 390 and 375 × 667. Follow up on blocked passages at Rantakasarmi and Pasila rail approaches.
+
 Start with real vehicle behaviour. Follow the same reported vehicle from the live feed through the street, passenger seat and trip recorder. Check the harbour data path in parallel. Keep the planner, Walk, Fly, Fleet radar and surprise rides usable throughout.
 
 | Priority | What people should be able to see or do | Next evidence to collect |

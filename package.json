@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "test:city": "node --test tests/ais*.test.js tests/trip-menu.test.mjs atmosphere.test.mjs precipitation.test.mjs fmi-weather.test.mjs tests/finishes.test.js tests/buildings.test.js tests/native-walls.test.js && npm run build && node tools/close-sheet-check.js && node tools/trip-menu-check.mjs && node tools/harbour-watch-check.js && node tools/weather-room-check.js && node tools/mobile-clearance-check.js",
     "test:doors": "node --test tests/bus-doors.test.js tests/cabin.test.js tests/carriage-view.test.js tests/fleet-buffers.test.js && npm run build && node tools/bus-doors-check.js",
     "test:seats": "node tests/cabin.test.js && node tests/carriage.test.js && node tests/ferry.test.js && node tools/seat-switch-check.js",
     "test:stop-search": "node tests/stop-search.test.js && node tests/route-poles.test.js && npm run build:pages && node tools/route-poles-check.js --pages && node tools/stop-search-check.js && node tools/nearby-check.js && node tools/ride-connection-check.js",

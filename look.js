@@ -419,4 +419,5 @@ export function installLook(scene) {
   sky.renderOrder = 100;
   sky.frustumCulled = false;
   scene.add(sky);
+  return weather;
 }

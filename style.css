@@ -988,3 +988,55 @@ body.seated #punch {height:28px;align-self:end}
     body:not(.chasing) #vehicle-details {margin:0;height:36px}
   }
 }
+
+@media (pointer:coarse) {
+  /* Keep the scrollable ride sheet and the bottom controls in separate
+     columns on landscape phones. Six 44px filters plus gaps occupy 284px. */
+  @container (min-width:660px) and (max-height:500px) {
+    body.chasing nav {
+      left:auto;
+      right:12px;
+      bottom:44px;
+      transform:none;
+      padding:5px;
+    }
+    body.chasing nav button {min-width:44px;padding:0 8px}
+    body.chasing nav :is(span,small), body.chasing #trips span {display:none}
+    body.chasing #trips {
+      left:auto;
+      right:304px;
+      bottom:48px;
+      width:44px;
+      min-width:44px;
+      height:44px;
+      padding:0;
+    }
+    /* Fit NEXT below the full controls without shrinking any buttons. */
+    body.chasing #info:not(.ride-pocket,.ride-mini) {
+      padding-bottom:4px;
+    }
+    body.chasing #info:not(.ride-pocket,.ride-mini) :is(#seat-selector,.tracking,#alight,#ride-stops) {
+      margin-top:4px;
+    }
+    body.chasing #viewport #info:has(#ride-stops) {
+      max-height:calc(100cqh - 130px);
+    }
+  }
+  @container (max-width:760px) and (max-height:500px) {
+    body.chasing #info {top:72px}
+  }
+  @container (min-width:660px) and (max-width:760px) and (max-height:500px) {
+    body.chasing #viewport #info:has(#ride-stops) {max-height:calc(100cqh - 110px)}
+  }
+  @container (max-width:659px) and (max-height:500px) {
+    body.chasing #viewport #info:has(#ride-stops) {max-height:calc(100cqh - 178px)}
+  }
+  /* The expanded Walk dashboard shares the right edge with the map tools.
+     Leave the folded portrait centred. */
+  @container (max-width:460px) and (min-height:641px) {
+    #viewport #walk-hud:has(canvas[width="260"]) {
+      left:calc(50% - 26px) !important;
+      max-width:min(332px, 100cqw - 84px);
+    }
+  }
+}

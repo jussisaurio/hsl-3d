@@ -1,0 +1,179 @@
+import { startAIS } from "./ais-feed.js";
+import { createShips } from "./ais-ships.js";
+import "./harbour-watch.css";
+
+export function watch(api, { page, button, markers }) {
+  const { scene, camera, project } = api.sea;
+  let id,
+    stop,
+    status = "waiting",
+    next = 0,
+    visible = [];
+  const quay = () => api.view(1230, 1150, 1150, 0.68, 0.68, 8);
+  function centre(track) {
+    if (!track) return;
+    const fit = Math.max(1, innerHeight / innerWidth);
+    api.view(
+      track.x,
+      track.z,
+      Math.max(70, track.length * 1.6) * fit,
+      Math.PI * 0.5 - (track.angle * Math.PI) / 180,
+      0.38,
+      Math.min(16, track.length * 0.07),
+    );
+  }
+  function step(d) {
+    if (!visible.length) return;
+    const i = visible.findIndex((v) => v.fix.mmsi === id);
+    const v = visible[i < 0 ? 0 : (i + d + visible.length) % visible.length];
+    id = v.fix.mmsi;
+    centre(v);
+    next = 0;
+  }
+  page(
+    "Harbour watch",
+    `
+    <div class="trip-kicker" id="ais-status"></div>
+    <h3 id="ais-name">Listening for ships…</h3>
+    <div id="ais-facts"></div>
+    <div class="trip-actions">${button("prev", "‹", "secondary")}${button("centre", "Find ship", "primary")}${button("next", "›", "secondary")}</div>
+    <div class="ais-credit">${button("quay", "Overview")}<a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / Digitraffic</a> <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
+    <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only.</small>`,
+    {
+      prev: () => step(-1),
+      next: () => step(1),
+      centre: () => centre(visible.find((t) => t.fix.mmsi === id)),
+      quay,
+    },
+    "harbour-watch",
+  );
+  const ships = createShips(scene, project);
+  const el = (q) => document.querySelector("#excursion " + q);
+  const pin = document.createElement("div");
+  const projectPin = api.sea.pin ?? api.project;
+  // Use the scaled geometry's mast/funnel height. When looking down the
+  // vessel's length, its far end can project above even that centre point.
+  function placePin(v) {
+    const height = v.airDraft + 0.18;
+    const centre = projectPin(v.x, v.z, height);
+    if (!centre.visible) return;
+    const x = centre.x,
+      angle = (v.angle * Math.PI) / 180;
+    const c = Math.cos(angle) * 0.5,
+      s = Math.sin(angle) * 0.5;
+    let y = centre.y;
+    for (let i = 0; i < 4; i++) {
+      const beam = i & 1 ? v.width : -v.width;
+      const length = i & 2 ? v.length : -v.length;
+      const p = projectPin(
+        v.x + c * beam - s * length,
+        v.z + s * beam + c * length,
+        height,
+      );
+      if (p.visible) y = Math.min(y, p.y);
+    }
+    const px = Math.round(x),
+      py = Math.round(y);
+    if (px !== pinX || py !== pinY) {
+      pin.style.transform =
+        "translate(" + px + "px," + py + "px) translate(-50%,-100%)";
+      pinX = px;
+      pinY = py;
+    }
+    return true;
+  }
+  let pinX, pinY;
+  pin.className = "race-pin";
+  pin.style.setProperty("--ink", "#90efe7");
+  pin.hidden = true;
+  markers.append(pin);
+  el('[data-go="prev"]').setAttribute("aria-label", "Previous vessel");
+  el('[data-go="next"]').setAttribute("aria-label", "Next vessel");
+  const controls = [...el(".trip-actions").children];
+  controls.forEach((b) => (b.disabled = true));
+  function connect() {
+    stop?.();
+    stop = null;
+    next = 0;
+    status = "waiting";
+    if (!document.hidden)
+      stop = startAIS({
+        onLocation: ships.onLocation,
+        onMetadata: ships.onMetadata,
+        onStatus: (value) => {
+          status = value;
+          next = 0;
+        },
+      });
+  }
+  function refresh(time) {
+    visible = [...ships.tracks.values()]
+      .filter((t) => t.visible)
+      .sort((a, b) => a.fix.mmsi - b.fix.mmsi);
+    if (!id && visible.length)
+      id = visible.reduce((a, b) => (a.length > b.length ? a : b)).fix.mmsi;
+    const v = visible.find((t) => t.fix.mmsi === id);
+    const offline = status === "offline";
+    el("#ais-status").textContent =
+      (offline
+        ? "Offline"
+        : status === "stream"
+          ? "AIS stream"
+          : status === "snapshot"
+            ? "AIS snapshot"
+            : "AIS") +
+      " · " +
+      visible.length +
+      " modelled";
+    controls[0].disabled = controls[2].disabled =
+      !visible.length || (!!v && visible.length === 1);
+    controls[1].disabled = !v;
+    el("#ais-name").textContent = v
+      ? v.meta.name || "Vessel " + id
+      : offline
+        ? "No signal from port"
+        : id
+          ? "Vessel out of range"
+          : status === "empty"
+            ? "No recent positions"
+            : "Listening for ships…";
+    el("#ais-facts").textContent = v
+      ? [
+          Math.round(v.length) + " m",
+          v.fix.speed != null
+            ? ((v.fix.speed * 3600) / 1852).toFixed(1) + " kn"
+            : null,
+          Math.max(0, Math.floor(time - v.fix.time)) + " s ago",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : visible.length
+        ? "Use the arrows to choose another ship."
+        : offline
+          ? "Reconnecting automatically."
+          : "Waiting for recent positions, headings and dimensions.";
+    if (v) pin.textContent = v.meta.name || "AIS";
+  }
+  function update(now, vehicles) {
+    const time = Date.now() / 1000;
+    ships.update(camera, vehicles, time);
+    if (now >= next) {
+      next = now + 1000;
+      refresh(time);
+    }
+    const v = ships.tracks.get(id);
+    const hidden = !(v?.visible && placePin(v));
+    if (pin.hidden !== hidden) pin.hidden = hidden;
+  }
+  quay();
+  document.addEventListener("visibilitychange", connect);
+  connect();
+  return {
+    update,
+    dispose() {
+      document.removeEventListener("visibilitychange", connect);
+      stop?.();
+      ships.dispose();
+    },
+  };
+}

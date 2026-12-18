@@ -1,0 +1,134 @@
+import { preview } from "vite";
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+
+const live = process.argv.includes("--ais");
+const server = process.argv.includes("--live")
+  ? null
+  : await preview({ preview: { port: 4291, host: "127.0.0.1" } });
+const base =
+  server?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
+try {
+  for (const engine of live ? [chromium] : [chromium, webkit]) {
+    const phone = engine === webkit;
+    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    try {
+      const page = await browser.newPage({
+        viewport: phone
+          ? { width: 390, height: 844 }
+          : { width: 1400, height: 850 },
+        isMobile: phone,
+        hasTouch: phone,
+        serviceWorkers: "block",
+      });
+      const errors = [],
+        requests = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => {
+        if (
+          /Shader Error|VALIDATE_STATUS|GL_INVALID|Harbour unavailable|CORS policy/.test(
+            m.text(),
+          )
+        )
+          errors.push(m.text().slice(0, 480));
+      });
+      page.on("response", (r) => {
+        if (r.url().includes("meri.digitraffic.fi"))
+          console.log(r.status(), r.url());
+      });
+      page.on("request", (r) => {
+        if (r.url().includes("meri.digitraffic.fi")) requests.push(r.url());
+      });
+      if (!live) {
+        await page.routeWebSocket("wss://meri.digitraffic.fi/**", (socket) =>
+          socket.close(),
+        );
+        await page.route("https://meri.digitraffic.fi/**", (r) => {
+          const mmsi = 230000001,
+            now = Date.now();
+          return r.fulfill({
+            json: r.request().url().includes("locations?")
+              ? {
+                  features: [
+                    {
+                      geometry: { coordinates: [24.9634, 60.1636] },
+                      properties: {
+                        mmsi,
+                        heading: 175,
+                        cog: 175,
+                        sog: 4,
+                        timestampExternal: now - 1200,
+                      },
+                    },
+                  ],
+                }
+              : {
+                  mmsi,
+                  timestamp: now - 90000,
+                  shipType: 60,
+                  name: "TEST LAIVA",
+                  referencePointA: 96,
+                  referencePointB: 96,
+                  referencePointC: 16,
+                  referencePointD: 16,
+                },
+          });
+        });
+      }
+      await page.goto(base + "?station=day");
+      await page.waitForSelector("#trips");
+      assert.equal(requests.length, 0);
+      await page.click("#trips");
+      await page.click('[data-go="ships"]');
+      const find = page.locator('[data-go="centre"]');
+      try {
+        await page.waitForSelector(
+          '#excursion.harbour-watch [data-go="centre"]:enabled',
+          { timeout: live ? 45000 : 14000 },
+        );
+      } catch (e) {
+        console.error(errors, await page.locator("#excursion").innerText());
+        throw e;
+      }
+      const name = await page.innerText("#ais-name");
+      console.log(engine.name(), name, await page.innerText("#ais-facts"));
+      if (!live) {
+        assert.equal(name, "TEST LAIVA");
+        assert.match(await page.innerText("#ais-facts"), /192 m.*4.0 kn/);
+      }
+      await find.click();
+      await page.waitForTimeout(3300);
+      await page.screenshot({
+        path: "/tmp/ship-" + (live ? "live-" : "") + engine.name() + ".jpg",
+        quality: 95,
+      });
+      assert(await page.isVisible("#rivals .race-pin"));
+      assert(
+        await page.evaluate(
+          () =>
+            document.querySelector("#excursion").scrollWidth <=
+            document.querySelector("#excursion").clientWidth + 1,
+        ),
+      );
+      await page.click('#excursion [data-go="quay"]');
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: "/tmp/quay-" + engine.name() + ".jpg" });
+      await page.click('#excursion [data-go="back"]');
+      assert.equal(await page.locator("#rivals .race-pin").count(), 0);
+      if (!live) {
+        await page.click('[data-go="ships"]');
+        await page.waitForSelector(
+          '#excursion.harbour-watch [data-go="centre"]:enabled',
+          { timeout: 3000 },
+        );
+        assert.equal(requests.length, 2);
+      }
+      await page.click('#excursion [data-go="close"]');
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await server?.close();
+}
