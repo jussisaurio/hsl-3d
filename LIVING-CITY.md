@@ -4,6 +4,8 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Release 0888552 stopped on night Tram 1T. An independent comparison measured GPU p95 median 10.487 ms against 7.722 and 8.913 ms. Limited road contact shading to the footprint plus ramp. At .92 m the ramp ends, giving .73 m beyond width and .64 m beyond half length, plus 1 cm guard. Tyre contact ends sooner. Lamps and cast shadows remain independent. Chrome and WebKit brake fixtures and recorder checks passed. Another paired night profile passed at 8.935 ms against 8.535 and 9.798 ms. Timing varies and this does not isolate a causal speedup.
+
 - Then & now in the Time machine places Walk at four estimated viewpoints. Compare the station west entrance (1983), Ateneum across Railway Square (1948), Mannerheimintie (around 1950) and Market Square (1968). Six museum records share one station pin. The manually selected camera locations are independent of catalogue pins. Framing uses the original image height and a single photo element with CSS clipping. No second 3D rendering pass. Chrome and mobile WebKit checked four views, returning to the archive, keyboard, mouse drag, touch and Walk handoff. Rotating to 568 × 320 initially exposed an inherited 50% panel shift that hid the controls. Corrected and retested. Five archive tests passed. Next look for historic map coverage and date evidence for structures visible from each viewpoint.
 - Pages de6e75a published e41d0eb. Public Chrome and WebKit verified Meet a friend. Opening scripts measured 422,548 compressed bytes. Street GPU p95 median 7.989 ms against controls of 8.852 and 8.523 ms.
 

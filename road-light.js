@@ -105,13 +105,19 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    bool tram=halfBody>10.;
    float h=g.y-q.y*g.z+q.x*g.w-p.y;
    float width=tram?1.18:1.266;
-   vec2 d=vec2(x-width,z-halfBody);
-   float clearance=length(max(d+vec2(.19,.28),vec2(0.)));
-   float contact=1.-smoothstep(.0,.92,clearance);
-   float wheel=tram?abs(mod(q.y+halfBody,halfBody/1.5)-halfBody/3.)-(halfBody/3.-1.98):z-(halfBody-2.54);
-   float axleDistance=length(vec2((x-width+.055)*1.5,wheel));
-   float tire=z<halfBody?1.-smoothstep(.12,.57,axleDistance):0.;
-   float nearBody=max(contact*.77,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
+   // Only the footprint plus the .92 m contact ramp can darken the
+   // pavement. The tyre lobes sit inside it. Keep the much larger lamp
+   // and sun footprints independent of this test.
+   float nearBody=0.;
+   if(x<width+.74&&z<halfBody+.65&&abs(h)<.78){
+     vec2 d=vec2(x-width,z-halfBody);
+     float clearance=length(max(d+vec2(.19,.28),vec2(0.)));
+     float contact=1.-smoothstep(.0,.92,clearance);
+     float wheel=tram?abs(mod(q.y+halfBody,halfBody/1.5)-halfBody/3.)-(halfBody/3.-1.98):z-(halfBody-2.54);
+     float axleDistance=length(vec2((x-width+.055)*1.5,wheel));
+     float tire=z<halfBody?1.-smoothstep(.12,.57,axleDistance):0.;
+     nearBody=max(contact*.77,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
+   }
    float shade=0.;
    if(daylight){
      vec2 shadowReach=frame*vec2(-.72,-.54)*max(.01,3.27+h);
