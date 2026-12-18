@@ -77,7 +77,7 @@ const digits = {
 };
 function number(x, value, gold = false) {
   const step = value.length === 4 ? 10 : 12;
-  let a = x - (value.length - 1) * step / 2 - 4;
+  let a = x - ((value.length - 1) * step) / 2 - 4;
   for (const c of value) {
     for (let i = 0; i < 5; i++)
       for (let j = 0; j < 3; j++)
@@ -175,7 +175,9 @@ function draw(blink) {
   const w = small ? 40 : 260;
   if (canvas.width !== w) {
     canvas.width = w;
-    hud.style.width = small ? "54px" : "min(" + w * 3 + "px, 85vw, " + w * 0.35 + "vh)";
+    hud.style.width = small
+      ? "54px"
+      : "min(" + w * 3 + "px, 85vw, " + w * 0.35 + "vh)";
   }
   if (!small) {
     panel(0, 55);
@@ -263,6 +265,9 @@ window.addEventListener(
 let closed = false;
 export { boardingOptions } from "./boarding.js";
 import "./boarding.css";
+import { streetTarget, bearing } from "./walk-guide.js";
+import { nextDeparture } from "./stops.js";
+import { doorLabel } from "./vehicle-instruments.js";
 const prompt = document.createElement("div");
 prompt.id = "boarding";
 prompt.setAttribute("role", "group");
@@ -272,7 +277,7 @@ let nextScan = 0,
   signature = "";
 function showOptions(options, getOn) {
   const key = options
-    .map(({ v, stop }) => [v.id, v.line, v.to, stop].join("|"))
+    .map(({ v, stop }) => [v.id, v.line, v.to, stop, v.doors].join("|"))
     .join(";");
   if (signature === key) return;
   signature = key;
@@ -287,7 +292,8 @@ function showOptions(options, getOn) {
     const label = document.createElement("span");
     label.textContent = v.to || v.mode;
     const where = document.createElement("small");
-    where.textContent = stop;
+    const doors = doorLabel(v.doors);
+    where.textContent = doors ? doors + " · " + stop : stop;
     label.append(where);
     const action = document.createElement("strong");
     action.textContent = v.mode === "metro" ? "Follow" : "Board";
@@ -307,9 +313,58 @@ export function boardNearest() {
   prompt.firstElementChild.click();
   return true;
 }
-export function update(now, x, z, yaw, choices, getOn) {
+const guide = document.createElement("button");
+guide.id = "walk-bearing";
+guide.hidden = true;
+guide.innerHTML = `<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1 22 22 12 17 2 22Z"/></svg>
+<span><b></b><small></small></span><em></em>`;
+hud.before(guide);
+const arrow = guide.firstChild,
+  heading = guide.querySelector("b"),
+  detail = guide.querySelector("small"),
+  range = guide.lastChild;
+let target, current, direction, degrees, faceGuide;
+guide.onclick = () => {
+  if (target && !guide.hidden) faceGuide(direction);
+};
+function write(el, value) {
+  if (el.textContent !== value) el.textContent = value;
+}
+function scan(vehicles, time, x, z, rows, filter, online, lastExit) {
+  current = streetTarget(vehicles, time, x, z, rows, filter, target, lastExit);
+  if (!current) return;
+  const { row, id, mode, line, to, doors } = current;
+  const [, , , , code, name, lines] = row;
+  const next = !id && online && nextDeparture(code);
+  const title = id ? line + " · " + (to || name) : name;
+  const subtitle = id
+    ? (doorLabel(doors) || "Stopped") + " · " + name
+    : next
+      ? next.line + (next.live ? " · Live " : " · Scheduled ") + next.when
+      : (mode === "tram" ? "Tram " : "Bus ") + code + " · " + lines;
+  write(heading, title);
+  write(detail, subtitle);
+  const hint =
+    "Look toward " +
+    title +
+    " · " +
+    subtitle +
+    (next ? " · © Digitransit" : "");
+  if (guide.title !== hint) {
+    guide.title = hint;
+    guide.setAttribute("aria-label", hint);
+  }
+  write(
+    range,
+    Math.max(1, Math.round(Math.hypot(current.x - x, current.z - z))) + " m",
+  );
+}
+
+export function update(now, x, z, yaw, choices, getOn, faceStop) {
   if (now === undefined) {
     nextScan = 0;
+    guide.hidden = true;
+    target = current = null;
     showOptions([]);
     active = false;
     hud.hidden = true;
@@ -319,7 +374,19 @@ export function update(now, x, z, yaw, choices, getOn) {
   }
   if (now >= nextScan) {
     nextScan = now + 180;
-    showOptions(choices(), getOn);
+    current = null;
+    showOptions(choices(scan), getOn);
+    target = current;
+    if (guide.hidden === !!target) guide.hidden = !target;
+    faceGuide = faceStop;
+  }
+  if (target) {
+    direction = bearing(target.x - x, target.z - z, yaw);
+    const turn = Math.round((direction * 180) / Math.PI);
+    if (turn !== degrees) {
+      degrees = turn;
+      arrow.style.transform = "rotate(" + turn + "deg)";
+    }
   }
   if (!active) {
     active = dirty = true;

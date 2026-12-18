@@ -1,0 +1,88 @@
+import { createServer } from "vite";
+import { webkit, chromium } from "playwright";
+import assert from "node:assert/strict";
+
+// Stand beside Lasipalatsi H0102 with no vehicles. Use the actual Walk
+// timer, stop register, API client and texture path with a fixed reply.
+const site = await createServer({
+  server: { host: "127.0.0.1", port: 4198, hmr: false },
+  plugins: [
+    {
+      name: "empty-platform",
+      enforce: "pre",
+      transform(src, id) {
+        if (!id.endsWith("/main.js")) return;
+        return (
+          src
+            .replace(
+              "vehicles = feed.vehicles;",
+              "vehicles = walking ? [] : feed.vehicles;",
+            )
+            .replace(
+              "online = feed.online;",
+              "online = walking || feed.online;",
+            ) +
+          "\nwindow.atPole=()=>{steer(true,true);x=-62;z=456;lastTiles=-Infinity;};"
+        );
+      },
+    },
+  ],
+});
+await site.listen();
+try {
+  for (const engine of [chromium, webkit]) {
+    const phone = engine === webkit;
+    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    try {
+      const page = await browser.newPage({
+        viewport: phone
+          ? { width: 375, height: 667 }
+          : { width: 1280, height: 800 },
+        isMobile: phone,
+        hasTouch: phone,
+      });
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      let requests = 0;
+      await page.route("**/api/departures?*", (route) => {
+        requests++;
+        const time = Date.now();
+        return route.fulfill({
+          json: {
+            code: "H0102",
+            time,
+            rows: [
+              { line: "10", cancelled: true, at: time / 1000 + 5 },
+              { line: "4", live: !phone, at: time / 1000 + 120 },
+            ],
+          },
+        });
+      });
+      await page.goto(site.resolvedUrls.local[0] + "?recording");
+      await page.waitForFunction(
+        () =>
+          window.atPole && performance.getEntriesByName("hsl-station").length,
+      );
+      await page.evaluate(() => window.atPole());
+      const guide = page.locator("#walk-bearing");
+      await guide
+        .filter({
+          hasText: phone ? /4 · Scheduled \d\d:\d\d/ : /4 · Live 2 min/,
+        })
+        .waitFor({ timeout: 14000 });
+      console.log(engine.name(), await guide.innerText());
+      assert.match(await guide.innerText(), /Lasipalatsi/);
+      await page.screenshot({
+        path: "/tmp/lasipalatsi-walk-" + engine.name() + ".jpg",
+      });
+      assert.equal(requests, 1);
+      await page.click("#mode-pan");
+      await guide.waitFor({ state: "hidden" });
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await site.close();
+}

@@ -373,8 +373,8 @@ function pitch(distance = dist) {
   return el + (Math.PI / 2 - 0.000001 - el) * t * t * (3 - 2 * t);
 }
 function focus(v) {
-  steer(false);
   if (v.mode === "metro") {
+    steer(false);
     targetDist = 720;
     el = 1.5707;
     return;
@@ -542,6 +542,7 @@ function updateExit(inside) {
       stopLift,
       point => {
         steer(true,true);
+        lastExit = point.id;
         x = point.x;
         z = point.z;
         yaw = point.yaw;
@@ -820,23 +821,35 @@ const eye = new T.Vector3();
 let altitudeScale = 1, flyFov = 45;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
-let walkHud, touchStick, sprint;
+let walkHud, touchStick, sprint, lastExit;
 function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
-function walkChoices() {
+function walkChoices(guide) {
   if (sprint || !walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
-  return walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
+  const choices = walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
+  if (!choices.length && guide) guide(vehicles, feedTime, x, z, nearbyStops, filter, online, lastExit);
+  return choices;
+}
+function faceStop(angle) {
+  if (!walking || sprint || selected || trips?.active) return;
+  yaw -= angle;
+  walkPitch = 0;
+  wake();
 }
 function getOn(id) {
   const match = walkChoices().find(({v}) => v.id === id);
   if (!match) return;
   const {v} = match;
-  steer(false);
+  const transfer = hops.continuing(lastExit, online);
   if (v.mode === "metro") {
+    steer(false);
     setFilter("");
     choose(id);
     follow = true;
     focus(v);
-  } else board(v);
+  } else {
+    board(v, transfer ? "walk" : false);
+    if (pendingBoard) steer(false);
+  }
 }
 function steer(enabled, onFoot = false) {
   if (enabled) leaveShip();
@@ -885,6 +898,7 @@ function steer(enabled, onFoot = false) {
   }
   if (enabled) used(onFoot ? "walk" : "fly");
   walking = onFoot;
+  lastExit = undefined;
   if (walking && !walkBoards) import("./departures.js").then(module=>{
     walkBoards=module.walkBoards;
     if(walking)walkBoards(()=>online && {x,z});
@@ -1379,7 +1393,7 @@ function board(service, hopping = false) {
   if (!readyToBoard(v)) {
     models.warmCabins();
     const message = "Boarding " + names[v.mode] + " " + v.line + "…";
-    pendingBoard = { id: v.id, online, hopping, line: v.line, message, until: performance.now() + 2000 };
+    pendingBoard = { id: v.id, online, hopping, from: lastExit, line: v.line, message, until: performance.now() + 2000 };
     $("#finder").hidden = true;
     $("#source").textContent = message;
     $("#source").hidden = false;
@@ -1388,7 +1402,7 @@ function board(service, hopping = false) {
   enterRide(v, hopping);
 }
 function enterRide(v, hopping) {
-  if (hopping) hops.boarded(v, online, feedSecond);
+  if (hopping) hops.boarded(v, online, feedSecond, hopping === "walk");
   freeEye = false;
   setFilter("");
   choose(v.id);
@@ -1880,7 +1894,8 @@ function frame(now) {
   }
   hops.update(inRange, feedSecond, online, x, z, filter, seatRide && v,
     !!(pendingBoard || heldPose || steering || (selected && !seatRide) || regional ||
-      flight !== null || subject || trips?.active || sprint?.running));
+      flight !== null || subject || trips?.active || sprint?.running),
+    walking ? lastExit : pendingBoard?.hopping === "walk" ? pendingBoard.from : undefined);
   if (wasWaiting !== !!heldPose) {
     stamp = 0;
     lastReport = vehicleTick = -1;
@@ -2123,7 +2138,7 @@ function frame(now) {
           )
         : 0;
   if (walking) {
-    walkHud?.update(now, x, z, yaw, walkChoices, getOn);
+    walkHud?.update(now, x, z, yaw, walkChoices, getOn, faceStop);
     camera.position.set(x, freeCameraGround(x,z) + 1.7, z);
     camera.rotation.set(walkPitch, yaw, 0, "YXZ");
   } else if (flyingFree) {

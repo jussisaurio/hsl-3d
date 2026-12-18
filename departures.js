@@ -13,7 +13,7 @@ const clock = new Intl.DateTimeFormat("fi-FI", {
 const hhmm = (ms) => clock.format(ms).replace(".", ":");
 const cache = new Map();
 let displayed, owner;
-function paint(key, code, lines) {
+function paint(key, code, lines, next) {
   if (displayed && (code !== displayed || !lines.length)) {
     setStopBoard(displayed);
     displayed = null;
@@ -21,7 +21,7 @@ function paint(key, code, lines) {
   if (lines.length) {
     owner = key;
     displayed = code;
-    setStopBoard(code, lines);
+    setStopBoard(code, lines, next);
   }
 }
 export function watchBoard(stop, node, filter) {
@@ -211,14 +211,16 @@ export function watchBoard(stop, node, filter) {
         );
       }
     }
-    const led = values
+    const departures = values
       .slice(0, 3)
       .filter((r) => !r.cancelled)
-      .slice(0, 2)
-      .map((r) => r.line + " " + (r.live ? r.minutes + " MIN" : r.when));
+      .slice(0, 2);
+    const led = departures.map(
+      (r) => r.line + " " + (r.live ? r.minutes + " MIN" : r.when),
+    );
     const text = led.join("|");
     if (text !== lastLed && (led.length || owner === key))
-      paint(key, stop.code, led);
+      paint(key, stop.code, led, departures[0]);
     lastLed = text;
   }
   async function tick() {

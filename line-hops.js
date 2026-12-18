@@ -54,7 +54,13 @@ export function lineHops(button, names, board) {
   button.onclick = () => {
     if (offer) board(offer);
   };
-  function boarded(v, online, time) {
+  let walked;
+  function continuing(id, online) {
+    return rider != null && id === rider && source === online;
+  }
+  function boarded(v, online, time, onFoot = false) {
+    walked = onFoot;
+    if (source !== online) lines.clear();
     rider = v.id;
     source = online;
     lines.add(v.mode + "/" + v.line);
@@ -62,7 +68,18 @@ export function lineHops(button, names, board) {
     tick = undefined;
     hide();
   }
-  function update(fleet, time, online, x, z, filter, aboard, blocked) {
+  function update(
+    fleet,
+    time,
+    online,
+    x,
+    z,
+    filter,
+    aboard,
+    blocked,
+    walkingFrom,
+  ) {
+    if (!aboard && continuing(walkingFrom, online)) return hide();
     if (rider != null && (aboard?.id !== rider || source !== online)) {
       lines.clear();
       rider = undefined;
@@ -86,13 +103,15 @@ export function lineHops(button, names, board) {
         const quip =
           count === 1
             ? "Jump when a new line passes"
-            : count === 2
-              ? "No timetable permits this."
-              : count === 3
-                ? "You may now nod at the driver."
-                : count === 4
-                  ? "Direct routes are for tourists."
-                  : "Destination still optional.";
+            : walked
+              ? "A transfer using actual legs."
+              : count === 2
+                ? "No timetable permits this."
+                : count === 3
+                  ? "You may now nod at the driver."
+                  : count === 4
+                    ? "Direct routes are for tourists."
+                    : "Destination still optional.";
         return show(
           aboard,
           count === 1 ? "You’re aboard" : count + " lines ridden",
@@ -121,6 +140,7 @@ export function lineHops(button, names, board) {
   }
   return {
     update,
+    continuing,
     boarded,
     get suggested() {
       return offer?.id;

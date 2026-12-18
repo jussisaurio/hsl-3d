@@ -13,6 +13,7 @@ const site = await createServer({
           src +
           `
     window.footPosition=()=>[x,z];
+    window.startPass=()=>board(vehicles.find(v=>v.id==="6-1082"),true);
     window.approach=(a=240,b=385)=>{
       steer(true,true);
       x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
@@ -93,8 +94,24 @@ try {
       );
     }
     assert(await page.evaluate(() => window.attemptLateBoarding()));
+    const guide = page.locator("#walk-bearing");
+    assert(await guide.isHidden());
     await page.evaluate(() => window.approach(210, 385));
     await board.waitFor({ state: "detached" });
+    await guide.waitFor({ timeout: 3000 });
+    console.log("Street target", await guide.innerText());
+    const here = await page.evaluate(() => window.footPosition());
+    if (mobile) await guide.tap();
+    else await guide.click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#walk-bearing svg").style.transform ===
+        "rotate(0deg)",
+      null,
+      { timeout: 1500 },
+    );
+    assert.deepEqual(await page.evaluate(() => window.footPosition()), here);
+    await page.screenshot({ path: "/tmp/guide" + mobile + ".jpg" });
     await page.evaluate(() => window.approach());
     await board.waitFor();
     if (mobile) await board.tap();
@@ -137,6 +154,54 @@ try {
     assert(Math.hypot(x - 237.95, z - 357.31) < 7);
     assert(await page.locator("#info").isHidden());
     await page.screenshot({ path: "/tmp/land" + mobile + ".jpg" });
+    assert.doesNotMatch(await guide.innerText(), /^67 ·/);
+    await page.evaluate(() => window.startPass());
+    await page.waitForSelector("body.seated #hop:disabled", { timeout: 3500 });
+    await exit.waitFor({ timeout: 4000 });
+    await exit.click();
+    await guide.waitFor({ timeout: 3000 });
+    await guide.click();
+    console.log("Facing", await guide.innerText());
+    let touch;
+    if (mobile) {
+      touch = await page.context().newCDPSession(page);
+      const box = await page.locator("#walk-stick").boundingBox();
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: box.x + box.width / 2, y: box.y + 6 }],
+      });
+    } else {
+      await page.keyboard.down("Shift");
+      await page.keyboard.down("w");
+    }
+    const transfer = page
+      .locator("#boarding button")
+      .filter({ hasText: "Latokartano" });
+    try {
+      await transfer.waitFor({ timeout: 8000 });
+    } finally {
+      if (touch)
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      else {
+        await page.keyboard.up("w");
+        await page.keyboard.up("Shift");
+      }
+      console.log(
+        "Walked to",
+        await page.evaluate(() => window.footPosition()),
+      );
+      await page.screenshot({ path: "/tmp/approach" + mobile + ".jpg" });
+    }
+    if (mobile) await transfer.tap();
+    else await transfer.click();
+    await page
+      .getByText("2 lines ridden", { exact: true })
+      .waitFor({ timeout: 4000 });
+    console.log("Transferred on foot from 67 to 78");
+    await page.screenshot({ path: "/tmp/transfer" + mobile + ".jpg" });
     assert.deepEqual(errors, []);
     console.log(mobile ? "Tap" : "Keyboard", "boarded bus 67 at Rautatientori");
     await page.close();
