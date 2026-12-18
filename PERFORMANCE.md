@@ -2967,3 +2967,20 @@ zero measured map displacement error. Separate baseline runs hit 1.7 and
 1.8 ms p95 against the 1.6 ms overlay budget. No candidate showed a
 consistent advantage large enough to keep. The existing five immutable
 dot sprites and bounded canvas badge cache remain in use.
+
+### Regional label connectors
+
+Putting all five dot colours on one sheet also failed to improve the
+regional profile. Instead, draw fixed stems once inside the cached badge.
+The metro stem is 31 CSS pixels and the others are 37. A 25 px top inset
+leaves room in the existing 64 px sprite. Selected vehicles and 3D views
+keep their variable-length connectors. Hit testing still uses the original
+projected coordinates.
+
+With the same alternating order as above, the initial taller sprite reduced
+mean overlay time from 0.888 to 0.851 ms. Keeping the original sprite size
+gave 0.888 to 0.876 ms in a second series. CPU p95 was 2.6, 2.5 and 2.1 ms
+in those three candidate runs against 2.3, 2.2 and 2.2 ms. The saving is one
+fillRect and two canvas state writes per ordinary regional badge. Timing
+varies and the worst run still missed the 2.5 ms CPU budget. Run
+`node tests/markers.test.js` and `node tools/regional-profile.js` after a build.

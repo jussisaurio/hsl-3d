@@ -1760,13 +1760,16 @@ function draw(activePath, vehicle, inRange) {
           (x > w - 96 && Math.abs(y - h / 2) < 238)))
     )
       continue;
-    ctx.globalAlpha = opacity;
+    if (!regional) ctx.globalAlpha = opacity;
     previousLabels.add(v.id);
     addHit(pins,x,y,r,v.id);
-    ctx.fillStyle = c;
-    const end = v.mode === "metro" ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity);
-    ctx.fillRect(x - .8, y, 1.6, end - y);
-    artwork.badge(ctx, x, y, r, c, active, regional, v.line);
+    const metro = v.mode === "metro";
+    if (!regional || active) {
+      ctx.fillStyle = c;
+      const end = metro ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity);
+      ctx.fillRect(x - .8, y, 1.6, end - y);
+    }
+    artwork.badge(ctx, x, y, r, c, active, regional, v.line, metro);
   }
   ctx.globalAlpha = 1;
   if (!regional) finder?.draw(ctx, screen, stopLift);

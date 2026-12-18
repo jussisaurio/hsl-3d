@@ -35,12 +35,14 @@ for (let i = 0; i < 500; i++) {
   }
 }
 
-const painted = [], drawn = [];
+const painted = [], drawn = [], stems = [];
 globalThis.document = {
   createElement() {
     return {getContext: () => ({
       setTransform() {},
       strokeText() {},
+      fillRect(...args) { stems.push(args); },
+      beginPath() {}, roundRect() {}, fill() {}, stroke() {},
       fillText(name) { painted.push(name); },
     })};
   },
@@ -58,6 +60,20 @@ for (const x of [90, 90.5]) {
 assert.deepEqual(painted, ["KAMPPI","LEPPÄVAARA"]);
 assert.equal(drawn[2][0], drawn[3][0]);
 assert.equal(drawn[3][1] - drawn[2][1], .5);
+const canvas = { drawImage: (...args) => drawn.push(args) };
+for (const metro of [false, true]) {
+  const count = stems.length;
+  for (const x of [100, 210]) art.badge(canvas, x, 40, 20, "red", false, true, "K", metro);
+  assert.equal(stems.length, count + 1);
+  assert.deepEqual(stems.at(-1), [-.8, 0, 1.6, metro ? 31 : 37]);
+  assert.equal(drawn.at(-1)[0], drawn.at(-2)[0]);
+  assert.equal(drawn.at(-1)[2], 15);
+  assert.equal(drawn.at(-1)[0].height, 128);
+}
+art.badge(canvas, 100, 40, 20, "red", true, true, "K", false);
+art.badge(canvas, 100, 40, 20, "red", false, false, "K", false);
+assert.equal(stems.length, 2);
+assert.equal(drawn.at(-1)[2], 8);
 delete globalThis.document;
 
 // Compare changing visibility, crossing labels, equal depths and abrupt

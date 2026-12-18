@@ -3,14 +3,14 @@
 export function markerArt() {
   const cache = new Map();
   const dots = new Map();
-  function sprite(key, width, height, paint) {
+  function sprite(key, width, height, paint, top = height / 2) {
     let image = cache.get(key);
     if (!image) {
       image = document.createElement("canvas");
       image.width = Math.ceil(width * 2);
       image.height = height * 2;
       const ctx = image.getContext("2d");
-      ctx.setTransform(2, 0, 0, 2, image.width / 2, height);
+      ctx.setTransform(2, 0, 0, 2, image.width / 2, top * 2);
       paint(ctx);
       if (cache.size >= 80) cache.delete(cache.keys().next().value);
       cache.set(key, image);
@@ -85,10 +85,18 @@ export function markerArt() {
       });
       ctx.drawImage(image, x - 21, y - 21, 42, 42);
     },
-    badge(ctx, x, y, radius, color, selected, regional, line) {
+    badge(ctx, x, y, radius, color, selected, regional, line, metro) {
       const key =
-        color + (selected ? "s" : "n") + (regional ? "r" : "l") + line;
+        color + (selected ? "s" : "n") + (regional ? (metro ? "m" : "r") : "l") + line;
+      // Regional badges have a fixed tether unless tracked. Cache the
+      // stem under its badge, preserving the original drawing order.
+      const fixed = regional && !selected;
+      const top = fixed ? 25 : 32;
       const image = sprite(key, 2 * radius + 36, 64, (c) => {
+        if (fixed) {
+          c.fillStyle = color;
+          c.fillRect(-.8, 0, 1.6, metro ? 31 : 37);
+        }
         c.shadowColor = "#030819";
         c.shadowBlur = regional ? 4 : 12;
         c.shadowOffsetY = 4;
@@ -105,8 +113,8 @@ export function markerArt() {
         c.textBaseline = "middle";
         c.font = "bold 14px Arial";
         c.fillText(line, 0, 1);
-      });
-      ctx.drawImage(image, x - image.width / 4, y - 32, image.width / 2, 64);
+      }, top);
+      ctx.drawImage(image, x - image.width / 4, y - top, image.width / 2, 64);
     },
   };
 }
