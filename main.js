@@ -1446,10 +1446,14 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
         aimHeight = landmarkAim(subject, x, z, dist);
         wake();
       },
-      walk: (a, b, angle) => {
-        trips.close();
+      walk: (a, b, angle, lens) => {
+        if (!lens) trips.close();
         setFilter("");
         steer(true, true);
+        if (lens) {
+          walkPitch = lens.pitch;
+          walkZoom = lens.fov / 68;
+        }
         x = a;
         z = b;
         yaw = angle;

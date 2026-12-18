@@ -148,3 +148,134 @@
     height: min(30dvh, 156px);
   }
 }
+
+#viewport:has(.chrono-comparing) > :not(#city, #excursion) {
+  visibility: hidden;
+}
+#viewport #excursion.time-machine.chrono-comparing {
+  transform: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+  z-index: 20;
+}
+.chrono-comparing .trip-top {
+  display: none;
+}
+.chrono-stage,
+.chrono-stage input,
+.chrono-old,
+.chrono-old img {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+.chrono-old {
+  background: #101721;
+  clip-path: inset(0 calc(100% - var(--cut)) 0 0);
+  overflow: hidden;
+}
+.chrono-old img {
+  width: auto;
+  max-width: none;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.chrono-divider {
+  position: absolute;
+  left: var(--cut);
+  height: 100%;
+  border-left: 2px solid #fff4d8;
+  box-shadow: 0 0 8px #1129;
+}
+.chrono-divider::after {
+  content: "‹   ›";
+  white-space: pre;
+  position: absolute;
+  top: 44%;
+  transform: translate(-50%, -50%);
+  background: #ffdf9c;
+  border-radius: 50%;
+  width: 48px;
+  line-height: 48px;
+  text-align: center;
+  color: #11243b;
+  font-size: 22px;
+  font-weight: bold;
+}
+.chrono-stage input {
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: none;
+}
+.chrono-stage:has(:focus-visible) .chrono-divider::after {
+  outline: 3px solid #83ecee;
+}
+.chrono-stage b,
+.chrono-dock {
+  position: absolute;
+  background: #0b182bee;
+  border-radius: 14px;
+  text-align: center;
+  color: #fff;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+.chrono-stage b {
+  pointer-events: none;
+  top: max(12px, env(safe-area-inset-top));
+  left: 14px;
+  color: #ffdf9c;
+}
+.chrono-stage b:last-child {
+  left: auto;
+  right: 14px;
+  color: #a6f1e7;
+}
+.chrono-dock {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 16px));
+  padding: 10px;
+}
+.chrono-dock .chrono-tools {
+  margin-top: 7px;
+}
+#excursion .chrono-dock button {
+  padding: 6px 2px;
+  text-align: center;
+  font-size: clamp(11px, 3.55cqw, 14px);
+}
+#excursion .chrono-dock button:last-child {
+  background: #ffdf9c;
+  color: #14263a;
+}
+@container (height < 440px) {
+  .chrono-dock {
+    width: min(720px, 98%);
+    padding: 4px 10px;
+  }
+  .chrono-dock .chrono-tools {
+    margin-top: 2px;
+  }
+  #excursion.time-machine .chrono-dock p {
+    margin: 2px 0;
+  }
+}
+.chrono-stage {
+  margin-inline: auto;
+  box-shadow: 0 0 0 100vmax #091421;
+}
+.chrono-old span {
+  position: absolute;
+  top: 30%;
+  left: 5%;
+  max-width: 37%;
+}

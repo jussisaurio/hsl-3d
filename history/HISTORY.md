@@ -2,7 +2,9 @@
 
 Open Side trips → Explore → Time machine. The nearest image uses your position inside the simulation. Tap the image to enlarge it, follow the arrows through the collection, or play a five-photo decade quiz. The museum dates the Railway Square market to 1902 or later and the Töölö photograph to around 1950. Neither is used in the quiz. Kallio is dated only to the 1970s.
 
-Browsing preserves your ride and camera until you choose **See this area today**. That opens a present-day overview near the catalogue coordinates and leaves Walk, Fly or the ride. **Back to photo** reopens the picture. The museum locations often identify the subject or neighbourhood. The original camera direction is unknown.
+Browsing preserves your ride and camera until you choose a camera action. **See this area today** opens a present-day overview near the catalogue coordinates and leaves Walk, Fly or the ride. **Back to photo** reopens the picture. The museum locations often identify the subject or neighbourhood. The original camera direction is unknown.
+
+**Then & now** switches to Walk and frames the 3D city from an estimated street viewpoint. Drag the divider or use the arrow keys to reveal either side. **Next view** cycles through the station from Asema-aukio in 1983, Railway Square in 1948, Mannerheimintie around 1950 and Market Square in 1968. **Photos** returns to the current archive record and **Walk here** releases the camera at the same spot. The archive image retains its aspect ratio and is cropped on narrow screens. The approximate camera locations and lenses in `viewpoints.mjs` were matched by eye against street geometry and surviving landmarks. These are comparisons with a simulation, not surveyed camera poses or historical reconstructions.
 
 ## Source and reuse
 

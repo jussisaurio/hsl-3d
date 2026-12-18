@@ -1,3 +1,4 @@
+import { views } from "./viewpoints.mjs";
 import photos from "./photos.json";
 import {
   point,
@@ -35,6 +36,7 @@ const captions = {
   myllypuro: ["Myllypuro", "Myllypuro metro station in September"],
 };
 export function timeMachine(api, { page, button }) {
+  const names = Object.keys(views);
   let index = nearest(scenes, api.myLocation()),
     choices = null,
     answer = null,
@@ -74,6 +76,30 @@ export function timeMachine(api, { page, button }) {
       go("zoom").setAttribute("aria-expanded", String(large));
       renderText();
     },
+    compare() {
+      if (root.classList.contains("chrono-large")) actions.zoom();
+      const current = scenes[index].name;
+      const start = names.includes(current) ? current : names[0];
+      compare(start);
+    },
+    another() {
+      compare(names[(names.indexOf(scenes[index].name) + 1) % names.length]);
+    },
+    walkHere() {
+      go("close").click();
+    },
+    album() {
+      root.classList.remove("chrono-comparing");
+      el(".chrono-split").hidden = true;
+      go("zoom").append(photo());
+      el(".chrono-image").append(status());
+      el(".chrono-film").hidden = false;
+      el(".chrono-film").insertBefore(
+        el(".chrono-credit"),
+        el(".chrono-film > p"),
+      );
+      go("compare").focus({ preventScroll: true });
+    },
     visit() {
       if (root.classList.contains("chrono-large")) actions.zoom();
       const p = point(scenes[index]);
@@ -96,16 +122,29 @@ export function timeMachine(api, { page, button }) {
     "Time machine",
     `
  <div class="chrono-pin" hidden><div></div>${button("return", "Back to photo")}</div>
+ <div class="chrono-split" hidden>
+   <div class="chrono-stage">
+    <div class="chrono-old"></div>
+    <div class="chrono-divider"></div>
+    <input type="range" min="0" max="100" value="50" aria-label="Archive photo coverage">
+    <b></b><b>Today · 3D</b>
+   </div>
+   <div class="chrono-dock">
+    <div class="chrono-where"></div>
+    <div class="chrono-tools">${button("album", "Photos")}${button("another", "Next view →")}${button("walkHere", "Walk here")}</div>
+   </div>
+ </div>
  <div class="chrono-film">
  <div class="chrono-top"><span></span><b></b></div>
  <div class="chrono-image">${button("zoom", '<img decoding="async" alt="">')}<span role="status"></span></div>
  <div class="chrono-nav">${button("earlier", "‹")}<div aria-live="polite"><b></b><small></small></div>${button("later", "›")}</div>
  <div class="chrono-score" role="status" hidden></div>
  <div class="chrono-guess" hidden>${[0, 1, 2].map((i) => button("guess" + i, "")).join("")}</div>
+ ${button("compare", "Then & now", "secondary")}
  ${button("visit", "See this area today", "primary")}
  <div class="chrono-tools">${button("near", "Nearest photo")}${button("quiz", "Guess 5 decades")}${button("browse", "Exit quiz")}</div>
  <p class="chrono-credit"><span></span> · Helsingin kaupunginmuseo · <a target="_blank" rel="noopener noreferrer">Finna</a> · <a target="_blank" rel="noopener noreferrer"></a></p>
- <p>Archive years and locations are approximate. The map shows the area around the museum’s pin.</p>
+ <p>Then &amp; now puts you in Walk mode. Drag to compare the photo with the 3D city. Dates and viewpoints are approximate.</p>
  </div>`,
     actions,
     "time-machine",
@@ -117,6 +156,33 @@ export function timeMachine(api, { page, button }) {
   go("zoom").setAttribute("aria-label", "Enlarge photo");
   go("earlier").setAttribute("aria-label", "Earlier photo");
   go("later").setAttribute("aria-label", "Later photo");
+  const photo = () => el(".chrono-image img, .chrono-old img");
+  const status = () => el(".chrono-image span, .chrono-old span");
+  const slider = el(".chrono-stage input");
+  slider.oninput = () => {
+    el(".chrono-stage").style.setProperty("--cut", slider.value + "%");
+    slider.setAttribute("aria-valuetext", slider.value + "% archive photo");
+  };
+  function compare(name) {
+    const [lat, lon, bearing, pitch, fov] = views[name];
+    const { x, z } = point({ lat, lon });
+    api.walk(x, z, (-bearing * Math.PI) / 180, {
+      pitch: (pitch * Math.PI) / 180,
+      fov,
+    });
+    show(scenes.findIndex((s) => s.name === name));
+    root.classList.add("chrono-comparing");
+    el(".chrono-film").hidden = true;
+    el(".chrono-split").hidden = false;
+    el(".chrono-old").append(photo(), status());
+    el(".chrono-stage b").textContent = label(scenes[index]);
+    el(".chrono-where").textContent =
+      captions[name][0] + " · Approximate viewpoint";
+    el(".chrono-dock").append(el(".chrono-credit"));
+    slider.value = 50;
+    slider.oninput();
+    slider.focus({ preventScroll: true });
+  }
   function collapse(on) {
     el(".chrono-film").hidden = on;
     el(".chrono-pin").hidden = !on;
@@ -133,6 +199,10 @@ export function timeMachine(api, { page, button }) {
     go("near").hidden = !!choices;
     go("browse").hidden = !choices;
     go("earlier").hidden = go("later").hidden = !!choices;
+    go("compare").hidden = !!choices;
+    go("compare").textContent = views[item.name]
+      ? "Then & now · Compare this view"
+      : `Then & now · ${names.length} street views`;
     go("visit").hidden = hide;
     go("quiz").hidden = hide;
     go("quiz").textContent = !choices
@@ -160,14 +230,14 @@ export function timeMachine(api, { page, button }) {
         go("guess" + i).disabled = !loaded;
       });
     el(".chrono-pin div").textContent = place + " · approximate area";
-    el(".chrono-image img").alt = hide
+    photo().alt = hide
       ? description.replace(/ on 9 September 1928/, "")
       : label(item) + " · " + item.title;
     go("zoom").setAttribute(
       "aria-label",
       (root.classList.contains("chrono-large")
         ? "Reduce photo · "
-        : "Enlarge photo · ") + el(".chrono-image img").alt,
+        : "Enlarge photo · ") + photo().alt,
     );
   }
   function ordinal() {
@@ -189,20 +259,22 @@ export function timeMachine(api, { page, button }) {
       : ordinal();
     const img = new Image();
     img.decoding = "async";
-    const status = el(".chrono-image span");
-    status.textContent = "Developing…";
+    const message = status();
+    message.textContent = "Developing…";
     img.onload = () => {
-      if (!visible || el(".chrono-image img") !== img) return;
+      if (!visible || photo() !== img) return;
+      el(".chrono-stage").style.width =
+        `min(100%, ${(100 * img.naturalWidth) / img.naturalHeight}cqh)`;
       loaded = true;
-      status.textContent = "";
+      message.textContent = "";
       renderText();
       if (choices && answer === null) go("guess0").focus();
     };
     img.onerror = () => {
-      if (visible && el(".chrono-image img") === img)
-        status.textContent = "Photo unavailable · Try the Finna link";
+      if (visible && photo() === img)
+        message.textContent = "Photo unavailable · Try the Finna link";
     };
-    el(".chrono-image img").replaceWith(img);
+    photo().replaceWith(img);
     img.src = files["./archive/" + item.name + ".jpg"];
     el(".chrono-credit span").textContent =
       item.authors.join(", ") || "Photographer unknown";
@@ -219,7 +291,7 @@ export function timeMachine(api, { page, button }) {
   return {
     dispose() {
       visible = false;
-      root.classList.remove("chrono-large");
+      root.classList.remove("chrono-large", "chrono-comparing");
     },
   };
 }
