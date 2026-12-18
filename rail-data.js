@@ -102,7 +102,7 @@ function departure(t, now) {
     calls: codes.map(station),
     arrivals: arrivals.flatMap((r) => {
       const code = clean(r.stationShortCode);
-      if (!code || code === "HKI" || r.actualTime) return [];
+      if (!code || r.actualTime) return [];
       const planned = Date.parse(r.scheduledTime);
       const prediction = Date.parse(r.liveEstimateTime);
       const skipped = cancelled || !!r.cancelled;
@@ -114,6 +114,7 @@ function departure(t, now) {
         {
           code,
           name: station(code),
+          scheduled: Number.isFinite(planned) ? planned : null,
           skipped,
           at:
             !skipped && Number.isFinite(arrival) && arrival > at
@@ -145,6 +146,7 @@ export function departures(trains, now) {
 // A ring train can call at Pasila twice. Count each departure once and
 // prefer its first usable call, even if an earlier call was cancelled.
 export function compareArrivals(rows, code, ready) {
+  if (code === "HKI") return [];
   const options = [];
   for (const row of rows) {
     if (row.at < ready) continue;

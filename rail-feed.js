@@ -4,6 +4,30 @@ const station =
   "live-trains/station/HKI?arrived_trains=0&arriving_trains=0&departed_trains=0&departing_trains=16&include_nonstopping=false&train_categories=Commuter,Long-distance";
 export const refreshMs = 35000;
 export const expireMs = 90000;
+// Only compare consecutive, fresh boards. A ring train can have
+// two visits to the same station on completely different tracks.
+function compareTrack(current, previous) {
+  if (current.track && previous?.track) {
+    if (current.track !== previous.track) current.was = previous.track;
+    else if (previous.was) current.was = previous.was;
+  }
+}
+function compareTracks(rows, before) {
+  for (const row of rows) {
+    const old = before.find(
+      (r) => r.key === row.key && r.scheduled === row.scheduled,
+    );
+    if (!old) continue;
+    compareTrack(row, old);
+    const visits = new Map(
+      old.arrivals.map((c) => [c.code + "/" + c.scheduled, c]),
+    );
+    for (const call of row.arrivals) {
+      if (call.scheduled !== null)
+        compareTrack(call, visits.get(call.code + "/" + call.scheduled));
+    }
+  }
+}
 export function createRailFeed(request = fetch, now = Date.now) {
   let snapshot,
     stationAfter = 0,
@@ -51,6 +75,8 @@ export function createRailFeed(request = fetch, now = Date.now) {
       stationAfter = now() + 5000;
       try {
         const rows = departures(await get(station, signal), now());
+        if (snapshot && now() - snapshot.received < expireMs)
+          compareTracks(rows, snapshot.rows);
         snapshot = { rows, received: now() };
         stationAfter = now() + refreshMs;
         return snapshot;

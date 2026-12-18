@@ -321,3 +321,40 @@ test("Ring trains offer one usable call per departure and exclude Central as a d
   assert.equal(matches[0].call.at, Date.parse(date + "T09:37:00Z"));
   assert.deepEqual(compareArrivals(rows, "HKI", now), []);
 });
+test("Track changes persist per visit only across fresh, unambiguous assignments", async () => {
+  let time = now;
+  const visit = (minute, track) => ({
+    ...stop("PSL"),
+    scheduledTime: new Date(now + minute * 60000).toISOString(),
+    commercialTrack: track,
+  });
+  let rows = [origin, visit(10, "11"), visit(64, "1")];
+  const feed = createRailFeed(
+    async () =>
+      new Response(JSON.stringify([{ ...train, timeTableRows: rows }])),
+    () => time,
+  );
+  const poll = async (ms = refreshMs) => {
+    time += ms;
+    return (await feed.board()).rows[0];
+  };
+  const initial = await poll(0);
+  rows = [{ ...origin, commercialTrack: "9" }, visit(10, "12"), visit(64, "1")];
+  for (let i = 0; i < 2; i++) {
+    const current = await poll();
+    assert.equal(current.was, "8");
+    assert.equal(current.arrivals[0].was, "11");
+    assert.equal(current.arrivals[1].was, undefined);
+    assert.equal(initial.was, undefined);
+  }
+  rows = [origin, { ...visit(10, "12"), cancelled: true }, visit(65, "2")];
+  const cancelled = await poll();
+  assert.equal(cancelled.was, "9");
+  assert.equal(cancelled.arrivals[0].track, "");
+  assert.equal(cancelled.arrivals[0].was, undefined);
+  assert.equal(cancelled.arrivals[1].was, undefined);
+  rows = [{ ...origin, commercialTrack: "3" }, visit(10, "3"), visit(65, "1")];
+  const stale = await poll(91000);
+  assert.equal(stale.was, undefined);
+  assert.equal(stale.arrivals[1].was, undefined);
+});

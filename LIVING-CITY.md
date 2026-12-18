@@ -4,6 +4,9 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Central departure details now show a timeline of individual arrivals and tracks. Tap a station to re-rank direct trains using the same snapshot. Match track changes across successive fresh boards by service date, number, departure schedule, station and scheduled visit. Preserve changes until superseded or interrupted. A live ring service reached Pasila twice on tracks 11 and 1. Chrome and WebKit at 1360, 390 and 320 px verified a controlled Helsinki 8 → 10 and Pasila 6 → 4 change, updated map shortcut, Turku cancellation and comparison with no new request. Live I 8923 showed Helsinki 19:26 track 2, Airport 19:53 track 2. 13 unit tests passed. Next measure how often real track changes happen within the next 16 departures and how much warning they give.
+- Pages 642b3b7 published 8dcc5e7. Public files matched. Weather room rain, snow and clear passed Chrome and mobile WebKit. Opening JS 422,768 gzip bytes. Night 1T GPU p95 median 10.321 ms against 10.273 and 9.329. Desktop street 8.74 ms against 8.582 and 8.607.
+
 - Simulated walkers carry umbrellas in Weather room rain. The local liquid estimate drives the fraction of carriers. Reuse the left-hand reach solver and leave rail grips, transfers, seats and sheltered walkers alone. One instanced draw per view capped at 48 compact or 96 desktop. No additional feed. The precipitation chunk totals 5.35 kB gzip. 18 weather and crowd tests passed. Checked Chrome and mobile WebKit forecourt rain, snow and clear previews. Next investigate overlapping canopies in crowds and hand motion when folding.
 - Pages 62ae9df published 331076a. Verified the public harbour chart and berth pairing in Chrome and WebKit. Opening scripts 422,694 gzip bytes. Night 1T GPU p95 median 10.006 ms against 9.449 and 10.222. Desktop street 8.894 ms against 7.964 and 8.817.
 

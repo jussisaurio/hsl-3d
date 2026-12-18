@@ -67,10 +67,11 @@ export function openRailBoard(showTrack) {
     const stops = new Map();
     for (const row of rows)
       for (const call of row.arrivals)
-        stops.set(
-          call.code,
-          call.code === "LEN" ? "Lentoasema · Airport" : call.name,
-        );
+        if (call.code !== "HKI")
+          stops.set(
+            call.code,
+            call.code === "LEN" ? "Lentoasema · Airport" : call.name,
+          );
     // Keep a selected station through feed outages and rolling departures.
     if (code && !stops.has(code))
       stops.set(code, destination.selectedOptions[0].textContent);
@@ -95,7 +96,7 @@ export function openRailBoard(showTrack) {
     poll,
     retry,
     expiry;
-  const changed = new Set();
+
   for (const [key, name] of [
     ["", "All"],
     ["Commuter", "Local"],
@@ -175,8 +176,63 @@ export function openRailBoard(showTrack) {
       const stock = el("div", "rb-stock", "Checking formation…");
       box.append(stock);
       loadStock(row, stock);
-      if (row.calls.length)
-        box.append(el("div", "rb-calls", "Calls · " + row.calls.join(" › ")));
+      if (row.arrivals.length) {
+        const route = el("div", "rb-calls");
+        const header = el("div", "rb-call rb-legend");
+        for (const name of ["Arrival", "Compare at", "Track"])
+          header.append(el("span", "", name));
+        route.append(header);
+        const now = Date.now();
+        for (const [i, visit] of row.arrivals.entries()) {
+          const compare = visit.code !== "HKI";
+          const line = el(compare ? "button" : "div", "rb-call");
+          if (compare) {
+            line.dataset.focus = row.key + "/" + i + "/" + visit.code;
+            line.title = "Compare arrivals at " + visit.name;
+            line.onclick = () => {
+              destination.value = visit.code;
+              destination.focus({ preventScroll: true });
+              destination.onchange();
+            };
+          }
+          if (visit === call) line.classList.add("rb-selected");
+          const when = el(
+            "span",
+            visit.estimated ? "rb-forecast" : "",
+            visit.skipped
+              ? "Cancelled"
+              : visit.at === null
+                ? "Unknown"
+                : clock(visit.at, now),
+          );
+          if (visit.estimated) {
+            when.append(el("small", "", " EST"));
+            if (
+              visit.scheduled !== null &&
+              Math.floor(visit.scheduled / 60000) !==
+                Math.floor(visit.at / 60000)
+            )
+              when.append(el("s", "", clock(visit.scheduled, now)));
+          }
+          if (visit.skipped) line.classList.add("rb-warning");
+          const title = el("span", "rb-stop", visit.name);
+          const track = el(
+            "span",
+            visit.was ? "rb-warning" : "",
+            visit.was ? visit.was + " → " + visit.track : visit.track || "–",
+          );
+          if (compare) title.append(el("span", "rb-chevron", " ›"));
+          track.setAttribute(
+            "aria-label",
+            visit.track
+              ? "Arrival track " + track.textContent
+              : "No arrival track",
+          );
+          line.append(when, title, track);
+          route.append(line);
+        }
+        box.append(route);
+      }
     } else
       box.append(
         el("div", "rb-warning", "Departure cancelled at Helsinki Central"),
@@ -187,6 +243,8 @@ export function openRailBoard(showTrack) {
     stopStock();
     const active = document.activeElement?.dataset.focus;
     const scroll = list.scrollTop;
+    const anchor = list.querySelector('[aria-expanded="true"]');
+    const before = anchor?.getBoundingClientRect().top;
     const now = Date.now();
     const available =
       snapshot?.rows.filter(
@@ -254,17 +312,38 @@ export function openRailBoard(showTrack) {
                 : el("small", "", difference + " min later"),
             );
         }
+        const repeated = row.arrivals.find((c) => c.code === code) !== call;
         dest.append(el("small", "", via));
+        if (repeated && !call.skipped)
+          dest.append(el("small", "rb-warning", "Earlier call cancelled"));
       }
       if (row.cancelled) {
         b.classList.add("rb-cancel");
         dest.append(el("small", "rb-warning", "CANCELLED"));
       } else {
         if (!call && row.via) dest.append(el("small", "", "via " + row.via));
-        if (row.change && !call?.skipped)
+        if (
+          row.change &&
+          !call?.skipped &&
+          (!call || row.arrivals.find((c) => c.code === code) === call)
+        )
           dest.append(el("small", "rb-warning", "Stops cancelled"));
-        if (changed.has(row.key))
-          dest.append(el("small", "rb-warning", "Track changed"));
+        if (row.was)
+          dest.append(
+            el(
+              "small",
+              "rb-warning",
+              "Departure track " + row.was + " → " + row.track,
+            ),
+          );
+        if (call?.was)
+          dest.append(
+            el(
+              "small",
+              "rb-warning",
+              "Arrival track " + call.was + " → " + call.track,
+            ),
+          );
       }
       const track = el("span", "rb-track", row.track || "–");
       if (row.track) track.setAttribute("aria-label", "Track " + row.track);
@@ -304,7 +383,10 @@ export function openRailBoard(showTrack) {
         ),
       );
     list.replaceChildren(frag);
+    const after = list.querySelector('[aria-expanded="true"]');
     list.scrollTop = scroll;
+    if (after && anchor?.dataset.focus === after.dataset.focus)
+      list.scrollTop += after.getBoundingClientRect().top - before;
     if (active) {
       const target = [...list.querySelectorAll("button")].find(
         (b) => b.dataset.focus === active,
@@ -314,7 +396,6 @@ export function openRailBoard(showTrack) {
   }
   function stale() {
     snapshot = null;
-    changed.clear();
     stamp.textContent = "Updates unavailable";
     stamp.classList.add("rb-warning");
     render();
@@ -327,15 +408,7 @@ export function openRailBoard(showTrack) {
     try {
       const fresh = await feed.board(ctrl.signal);
       if (ctrl.signal.aborted) return;
-      if (fresh !== snapshot) {
-        refreshChoices(fresh.rows);
-        changed.clear();
-        for (const row of fresh.rows) {
-          const old = snapshot?.rows.find((r) => r.key === row.key);
-          if (old?.track && row.track && row.track !== old.track)
-            changed.add(row.key);
-        }
-      }
+      if (fresh !== snapshot) refreshChoices(fresh.rows);
       snapshot = fresh;
       next = Math.max(1000, snapshot.received + refreshMs - Date.now());
       clearTimeout(expiry);

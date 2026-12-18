@@ -287,3 +287,67 @@
     padding: 0 2px;
   }
 }
+#rail-board button.rb-call {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  height: auto;
+  min-height: 42px;
+  width: 100%;
+  border-radius: 0;
+  white-space: normal;
+  text-align: left;
+}
+#rail-board button.rb-call.rb-warning {
+  color: #ffaf95;
+}
+#rail-board button.rb-call:hover,
+#rail-board button.rb-call.rb-selected {
+  background: #103f83;
+  color: white;
+}
+.rb-chevron {
+  color: #81f1c0;
+}
+#rail-board .rb-call {
+  display: grid;
+  grid-template-columns: 6em 1fr 4.7em;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-top: 1px solid #20365a;
+  overflow-wrap: anywhere;
+}
+.rb-call > :last-child {
+  text-align: right;
+}
+.rb-legend {
+  color: #a4bee5;
+  font-size: 13px;
+}
+
+.rb-stop {
+  position: relative;
+  padding-left: 15px;
+}
+.rb-stop::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.rb-selected .rb-stop::before {
+  background: #81f1c0;
+}
+.rb-warning .rb-stop {
+  text-decoration: line-through;
+}
+.rb-call s {
+  display: block;
+  color: #b0bfdb;
+  font-size: 11px;
+}

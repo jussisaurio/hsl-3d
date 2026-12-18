@@ -27,6 +27,12 @@ try {
     });
     page.setDefaultTimeout(15000);
     await page.addInitScript(() => (window.__HSL_REPLAY__ = true));
+    if (!real)
+      await page.addInitScript(() => {
+        const now = Date.now;
+        window.railOffset = 0;
+        Date.now = () => now() + window.railOffset;
+      });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const scheduledTime = new Date(Date.now() + 300000).toISOString();
@@ -114,7 +120,20 @@ try {
           station++;
           return route.fulfill({
             json: [
-              train,
+              station === 1
+                ? train
+                : {
+                    ...train,
+                    timeTableRows: [
+                      { ...hki, commercialTrack: "10" },
+                      {
+                        ...pasila,
+                        commercialTrack: "4",
+                        liveEstimateTime: arrival(12),
+                      },
+                      { ...tku, cancelled: true },
+                    ],
+                  },
               late,
               { ...train, trainNumber: 951, cancelled: true },
             ],
@@ -230,6 +249,42 @@ try {
         .locator(".rb-list")
         .evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
     );
+    assert.equal(
+      await page.locator(".rb-selected .rb-stop").innerText(),
+      "Pasila ›",
+    );
+    assert.match(await page.innerText(".rb-calls"), /Turku/);
+    const refresh = async () => {
+      await page.evaluate(() => {
+        window.railOffset += 36000;
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.waitForFunction(() =>
+        document
+          .querySelector(".rb-row[aria-expanded=true]")
+          ?.innerText.includes("Departure track 8 → 10"),
+      );
+      await page.waitForSelector(".rb-strip");
+    };
+    await refresh();
+    assert.match(await page.innerText(".rb-selected"), /EST.*Pasila.*6 → 4/s);
+    assert.match(await page.innerText(".rb-calls"), /Cancelled.*Turku/s);
+    assert.match(await page.innerText(".rb-train"), /View track 10/);
+    assert.equal(station, 2);
+    assert.ok(
+      await page
+        .locator(".rb-list")
+        .evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
+    );
+    await page.screenshot({
+      path: "/tmp/rail-change-" + engine.name() + width + ".jpg",
+      quality: 95,
+    });
+    await page.locator("button.rb-call").filter({ hasText: "Turku" }).click();
+    assert.equal(await dest.inputValue(), "TKU");
+    assert.equal(await page.locator(".rb-first").count(), 0);
+    assert.match(await page.innerText(".rb-list"), /Stop cancelled/);
+    assert.equal(station, 2);
     await page.keyboard.press("Escape");
     await page.waitForSelector("#rail-board", { state: "detached" });
     await page.click("#results .rail-shortcut");
@@ -239,7 +294,7 @@ try {
     await page.click("#station-board");
     await page.waitForSelector(".rb-row");
     await page.click(".rb-head button");
-    assert.equal(station, 1);
+    assert.equal(station, 2);
     assert.equal(stock, 1);
     assert.deepEqual(errors, []);
     console.log(
