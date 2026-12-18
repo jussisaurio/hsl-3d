@@ -300,3 +300,62 @@ test("reported activity has mutually exclusive counts and cycle selection", () =
   assert.equal(cycle([v, other], v), other);
   assert.equal(cycle([v, other], other), v);
 });
+
+import { closePairs, distances, drawGap } from "../pulse-pairs.js";
+test("Close pairs require simultaneous recent reports on the same line and destination", () => {
+  const a = { ...v, id: "a" },
+    b = { ...v, id: "b" };
+  const points = (id) => ({
+    points: [
+      { ...v, time: 84, x: 0, z: id === "a" ? 0 : 555 },
+      { ...v, time: 99, x: 0, z: id === "a" ? 0 : 310, nextStop: 44 },
+      { ...v, time: id === "a" ? 100 : 101, x: 0, z: 1000 },
+    ],
+  });
+  const now = 100;
+  const [pair] = closePairs([a, b], points, now);
+  assert.equal(pair.time, 99);
+  assert.equal(pair.metres, 310);
+  assert.equal(pair.stop, true);
+  assert.equal(drawGap(createCanvas(440, 80), pair), "245 m closer in 15 s");
+  assert.deepEqual(closePairs([a, b], points, 103), []);
+  for (const other of [
+    { id: "a" },
+    { mode: "train" },
+    { mode: "bus" },
+    { to: "Pasila" },
+    { line: "8" },
+  ]) {
+    assert.deepEqual(closePairs([a, { ...b, ...other }], points, now), []);
+  }
+  assert.deepEqual(
+    closePairs([a, b], (id) => ({ points: points(id).points.slice(-1) }), 100),
+    [],
+  );
+});
+test("A pinned pair can separate. Do not join traces across destination changes or include future fixes", () => {
+  const rows = [
+    { ...v, id: "a" },
+    { ...v, id: "b" },
+  ];
+  let d = 750;
+  const history = (id) => ({
+    points: [1, 70, 95, 98, 100, 102].map((time) => ({
+      ...v,
+      time,
+      to: time === 95 ? "B" : v.to,
+      x: 0,
+      z: id === "a" ? 0 : d,
+      nextStop: id === "a" ? 44 : 55,
+    })),
+  });
+  const [pair] = closePairs(rows, history, 100);
+  assert.equal(pair.stop, false);
+  assert.deepEqual(
+    distances(pair).map((p) => p.time),
+    [98, 100],
+  );
+  d = 810;
+  assert.equal(closePairs(rows, history, 100).length, 0);
+  assert.equal(closePairs(rows, history, 100, pair.id)[0].metres, 810);
+});

@@ -156,12 +156,14 @@ export function markers(
   phase,
   small,
   activity,
+  pair,
 ) {
   const [x, z, span] = view,
     scale = width / span;
   const r = (small ? 1.26 : 1) * (span > 30000 ? 2.05 : 2.9);
   const palette = activity ? signals : delays ? heat : colours;
   ctx.clearRect(0, 0, width, height);
+  if (pair) ctx.globalAlpha = 0.38;
   for (const key in palette) {
     ctx.beginPath();
     for (const v of activity ? activity.groups[key] : rows) {
@@ -197,6 +199,47 @@ export function markers(
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+  }
+  if (pair) {
+    ctx.globalAlpha = 1;
+    ctx.save();
+    const left = pair.a.v.x <= pair.b.v.x;
+    const size = small ? 17 : 12;
+    ctx.font = "bold " + (size + 3) + "px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const k of ["a", "b"]) {
+      const v = pair[k].v;
+      const u = (v.x - x) * scale + 300,
+        t = (v.z - z) * scale + 200;
+      const cx = Math.max(
+        size + 2,
+        Math.min(598 - size, u + ((k === "a") === left ? -1 : 1) * size * 2.35),
+      );
+      const cy = Math.max(
+        size + 2,
+        Math.min(398 - size, t + (k === "a" ? -1 : 1) * size * 1.65),
+      );
+      pair[k].labelX = cx;
+      pair[k].labelY = cy;
+      const ink = v === chosen ? "#fff" : "#78e6da";
+      ctx.beginPath();
+      ctx.moveTo(u, t);
+      ctx.lineTo(cx, cy);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(u, t, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#082038";
+      ctx.fillText(k.toUpperCase(), cx, cy + 1);
+    }
+    ctx.restore();
   }
   if (!chosen) return;
   const a = (chosen.x - x) * scale + 300,

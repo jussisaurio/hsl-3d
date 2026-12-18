@@ -1,3 +1,4 @@
+import { closePairs, drawGap } from "./pulse-pairs.js";
 import {
   signals,
   activity,
@@ -117,7 +118,17 @@ export function pulse(
     clip,
     playAt = 0,
     snapshot;
+  let pairs = [],
+    pinned,
+    pair;
+  function showPair(candidate, member = "a") {
+    if (!candidate) return;
+    choose(candidate[member].v);
+    pinned = candidate.id;
+    refresh();
+  }
   function setActivity(enabled) {
+    pinned = null;
     showActivity = enabled;
     clip = snapshot = null;
     playAt = 0;
@@ -155,7 +166,20 @@ export function pulse(
     opened: () => focusSignal("open"),
     slowing: () => focusSignal("down"),
     faster: () => focusSignal("up"),
+    pairs() {
+      if (pinned) {
+        pinned = null;
+        refresh();
+      } else showPair(pairs[0]);
+    },
+    another() {
+      const i = pairs.findIndex((p) => p.id === pinned);
+      showPair(pairs[(i + 1) % pairs.length]);
+    },
+    pairA: () => showPair(pair, "a"),
+    pairB: () => showPair(pair, "b"),
     async streets() {
+      pinned = null;
       if (showActivity) setActivity(false);
       streetLife?.abort();
       notices = undefined;
@@ -236,6 +260,7 @@ export function pulse(
   const lenses = Object.keys(views)
     .map((key) => {
       actions[key] = () => {
+        pinned = null;
         scope = key;
         layout.clear();
         refresh();
@@ -284,7 +309,13 @@ export function pulse(
      )
      .join("")}</div>
    <div class="pulse-pick">${button("previous", "‹")}<div><b></b><span></span></div>${button("next", "›")}${button("ride", "Ride")}</div>
-   <div class="pulse-jumps">${button("express", "Fastest report")}${button("late", "Biggest delay")}</div>
+   <div class="pulse-jumps pulse-find">${button("express", "Fastest report")}${button("late", "Biggest delay")}${button("pairs", "Close pairs")}</div>
+   <div class="pulse-pair" hidden>
+    <div><strong></strong><small></small></div>
+    <canvas width="440" height="80" aria-hidden="true"></canvas>
+    <output></output>
+    <div class="pair-buttons">${button("pairA", "A")}${button("pairB", "B")}${button("another", "Next pair")}</div>
+   </div>
    <div class="pulse-gap">${button("headway", "Check headway")}<output></output></div>
    <p class="pulse-current">Current observations · Fintraffic &amp; FMI</p>
    <div class="pulse-jumps pulse-elsewhere">
@@ -295,6 +326,7 @@ export function pulse(
    <p>Tap a service to follow its reports. Dots use the app’s interpolated positions. Trails link up to 36 seconds of reported fixes. Faint routes are the network, including inactive lines. Counts describe vehicles. Passenger numbers are unknown. Fastest and biggest delay select the highest reported speed and longest delay of at least two minutes in this view.</p>
    <p>Activity shows reported positions less than four seconds old. Tap a count to cycle through those vehicles. Gold means at least one door open, with rings for recent openings observed across consecutive reports. Otherwise coral and mint show slowing and speeding up by at least 0.65 m/s². Slowing requires a reported speed of at least 0.7 m/s. Grey includes missing readings. These are vehicle signals, not boarding counts or brake commands. Drag to freeze up to 36 seconds of available reports. Play advances the snapshot one second at a time. Go live to resume. Activity requires live HSL data.</p>
    <p>Counts cover the visible area and mode, using reports up to 10 seconds old. Moving means at least 1 m/s. Delays use HSL timetable offsets, where available.</p>
+   <p>Close pairs finds two buses or trams within 750 m on the same line toward the same destination. Distances are straight lines between positions reported in the same second within the last four seconds. The chart spans 36 seconds and scales to fit. A chosen pair stays selected as it separates. Nearby vehicles can be on different roads or waiting at a terminus. This does not establish a service delay or bunching. Select A or B to inspect or ride.</p>
    <p>Headway is the gap between the first two available upcoming departures to the same terminus on that line at the reported next stop. The board contains up to eight departures. Cancelled trips are excluded. This interval uses forecasts or schedules. Your actual wait may differ.</p>
    <p>Harbour and Kaisaniemi use current observations even during transit replay. Fintraffic / Digitraffic reports cover a 3 km radius around the harbour. FMI air temperature uses the latest available Kaisaniemi reading within 30 minutes. Both under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</p>
    <p>Streets shows present-day notices even during replay. Shapes mark reported road stretches, sites or grouped permit boundaries. Counts use features with a mapped point in view. View centres the camera on the ring. Alerts and works refresh every two minutes, Helsinki permits every 15 minutes. Times are local. Summaries adapted from <a href="https://www.digitraffic.fi/en/road-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / Digitraffic.fi</a> and <a href="https://kartta.hel.fi/avoindata/dokumentit/HKI_wfs-avoin-data-kuvaus.pdf" target="_blank" rel="noopener noreferrer">City of Helsinki WFS</a> under CC BY 4.0.</p>
@@ -362,10 +394,12 @@ export function pulse(
     gap.textContent = "";
   }
   function reset() {
+    pinned = null;
     cancel();
     pick = selected = null;
   }
   function choose(v) {
+    pinned = null;
     if (!v) return;
     cancel();
     pick = { id: v.id, line: v.line, to: v.to, mode: v.mode };
@@ -383,6 +417,15 @@ export function pulse(
         ((e.clientX - rect.left) * 600) / rect.width,
         ((e.clientY - rect.top) * 400) / rect.height,
       );
+    if (pair && !streetLife) {
+      const x = ((e.clientX - rect.left) * 600) / rect.width,
+        y = ((e.clientY - rect.top) * 400) / rect.height;
+      for (const k of ["a", "b"])
+        if (
+          Math.hypot(pair[k].labelX - x, pair[k].labelY - y) < (small ? 25 : 17)
+        )
+          return showPair(pair, k);
+    }
     const v = nearest(
       rows,
       views[scope],
@@ -448,6 +491,62 @@ export function pulse(
       if (pending === controller) pending = null;
     }
   }
+  function scanPairs(state) {
+    pairs =
+      source && !snapshot
+        ? closePairs(rows, api.history, state.time, pinned)
+        : [];
+    pair = pairs.find((p) => p.id === pinned);
+    const toggle = control("pairs");
+    toggle.disabled = !pinned && !pairs.length;
+    toggle.setAttribute("aria-pressed", String(!!pinned));
+    txt(
+      toggle,
+      pinned
+        ? "End pair"
+        : source
+          ? "Close pairs · " + pairs.length
+          : "Close pairs",
+    );
+    toggle.title = source
+      ? "Same line and destination within 750 m"
+      : "Requires live HSL reports";
+    const panel = el(".pulse-pair");
+    panel.hidden = !pinned;
+    if (!pinned) return;
+    const other = control("another");
+    other.disabled = !pairs.some((p) => p.id !== pinned);
+    const chart = el(".pulse-pair canvas");
+    chart.hidden = !pair;
+    txt(
+      el(".pulse-pair strong"),
+      pair
+        ? "≈ " + Math.round(pair.metres) + " m apart"
+        : "No recent paired fixes",
+    );
+    txt(
+      el(".pulse-pair small"),
+      !pair
+        ? ""
+        : pair.stop === null
+          ? "Next stop unknown"
+          : pair.stop
+            ? "Same next stop"
+            : "Different next stops",
+    );
+    txt(
+      el(".pulse-pair output"),
+      pair ? drawGap(chart, pair) : "Try another pair or end comparison.",
+    );
+    for (const k of ["a", "b"]) {
+      const letter = k.toUpperCase(),
+        button = control("pair" + letter);
+      const v = pair?.[k].v;
+      button.disabled = !v;
+      button.setAttribute("aria-pressed", String(!!v && match(v, pick)));
+      txt(button, letter + (v ? " · " + speed(v) : ""));
+    }
+  }
   function scan(state) {
     if (state.online !== source || state.time < previousTime) {
       reset();
@@ -499,6 +598,7 @@ export function pulse(
           nearest(rows, view, 300, 200, Infinity),
       );
     selected = rows.find((v) => match(v, pick));
+    scanPairs(state);
     if ((!selected || !source) && stopId) cancel();
     const next =
       selected && source && endpoint && !showActivity
@@ -658,6 +758,7 @@ export function pulse(
       reduce || clip ? 0 : (now % 2000) / 2000,
       small,
       snapshot,
+      pair,
     );
   }
   function refresh() {

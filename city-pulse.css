@@ -389,3 +389,24 @@
   #excursion.city-pulse .pulse-nav button {font-size:11px; padding:6px 0;margin:0}
   #excursion.city-pulse .pulse-signals button {font-size:11px}
 }
+.pulse-find {grid-template-columns: repeat(3,minmax(0,1fr))}
+.pulse-pair:not([hidden]) {
+  grid-column:2;
+  margin-top:6px;
+  border-radius:9px;
+  background:#102c40;
+  padding:8px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  align-items:center;
+  gap:4px;
+  color:#e4f7ff;
+  font-variant-numeric:tabular-nums;
+}
+.pulse-pair canvas {position:static;pointer-events:none;width:100%;min-width:0;height:40px}
+.pulse-pair strong {font-size:15px}
+.pulse-pair small,.pulse-pair output {display:block;color:#b9d1e5;font-size:12px}
+.pulse-pair output,.pair-buttons {grid-column:1/-1}
+.pair-buttons {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#excursion.city-pulse .pair-buttons button {font-size:12px;min-width:0;padding:2px}
+.city-pulse.streets .pulse-pair {display:none}

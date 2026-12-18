@@ -33,6 +33,7 @@ try {
     while(last<t){
      last++;
      for(let i=0;i<4;i++)rows.push([last,i===3?"tram":"bus","sample-"+i,String(60+i),"Pasila",60.17+i*.008,24.924+i*.014,0,i===0?0:8,0,0,i===0?1:0,[0,-1.2,1.1,null][i]]);
+     for(let i=0;i<4;i++)rows.push([last,"bus","pair-"+i,i<2?"42":"43","Kamppi",60.17,24.935+i*.002,90,4+i,0,i<2?123:125+i,0,0]);
     }
     if(rows.length)postMessage(rows);
    }
@@ -46,7 +47,65 @@ try {
       const go = (id) => p.click('.city-pulse [data-go="' + id + '"]');
       await p.click("#trips");
       await p.click('[data-go="pulse"]');
+      if (fixture) {
+        await p.waitForSelector(".city-pulse [data-go=pairs]:enabled");
+        await go("pairs");
+        await p.waitForSelector(".pulse-pair:visible");
+        assert(
+          await p.locator(".pulse-pair canvas").evaluate((canvas) => {
+            const rect = canvas.getBoundingClientRect();
+            const panel = canvas.parentElement.getBoundingClientRect();
+            return (
+              rect.top >= panel.top &&
+              rect.bottom <= panel.bottom &&
+              rect.width > 90
+            );
+          }),
+        );
+        assert.match(await p.innerText(".pulse-pair"), /m apart/);
+        const first = await p.innerText(".pulse-pick b");
+        await go("pairB");
+        assert.equal(
+          await p.getAttribute("[data-go=pairB]", "aria-pressed"),
+          "true",
+        );
+        await go("another");
+        assert.notEqual(await p.innerText(".pulse-pick b"), first);
+        assert.equal(
+          await p.getAttribute("[data-go=pairA]", "aria-pressed"),
+          "true",
+        );
+        assert(
+          await p
+            .locator("#excursion")
+            .evaluate((n) => n.scrollWidth <= n.clientWidth + 1),
+        );
+        await p.screenshot({
+          path: "/tmp/close-pairs-" + engine.name() + ".png",
+        });
+      } else {
+        await go("region");
+        await p
+          .waitForSelector(".city-pulse [data-go=pairs]:enabled", {
+            timeout: 20000,
+          })
+          .catch(() => {});
+        if (await p.isEnabled("[data-go=pairs]")) {
+          await go("pairs");
+          await p.waitForTimeout(16000);
+          console.log(
+            "Live pair",
+            await p.innerText(".pulse-pick"),
+            await p.innerText(".pulse-pair"),
+          );
+          await p.screenshot({
+            path: "/tmp/live-pairs-" + engine.name() + ".png",
+          });
+        }
+        await go("city");
+      }
       await go("activity");
+      assert(await p.isHidden(".pulse-pair"));
       await p.waitForSelector(".pulse-signals [data-go=opened]:enabled");
       await go("opened");
       await p.waitForTimeout(1000);
