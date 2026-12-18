@@ -1319,16 +1319,17 @@ function results() {
   if (finder) return finder.results();
   loadFinder();
 }
+function myLocation() {
+  const ride = follow && vehicles.find(v => v.id === selected);
+  const point = ride || (steering && !walking ? eye : { x, z });
+  const source = ride ? ride.mode + " " + ride.line : walking ? "on foot" : steering ? "below camera" : "map centre";
+  return { x: point.x, z: point.z, name: "My location · " + source };
+}
 function loadFinder(){
   return pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
       stationViews, harborViews, districtViews, streetViews, cities, colors, limits, project, goToPlace, board,
-      myLocation() {
-        const ride = follow && vehicles.find(v => v.id === selected);
-        const point = ride || (steering && !walking ? eye : { x, z });
-        const source = ride ? ride.mode + " " + ride.line : walking ? "on foot" : steering ? "below camera" : "map centre";
-        return { x: point.x, z: point.z, name: "My location · " + source };
-      },
+      myLocation,
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
         setFilter("");
@@ -1473,6 +1474,7 @@ async function openTrips(ticket = false, challenge, sheet = false) {
   interruptTour();
   try {
     trips ??= (await import("./excursions.js")).excursions({
+      myLocation, history, colors, icons, modes,
       state: () => ({ vehicles, selected, online, time: feedTime, w, h }),
       project: (a,b) => screen(a,b,heightAt(a,b)+5),
       view: (...place) => {

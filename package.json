@@ -79,7 +79,7 @@
     "build:pages": "node build-pages.js",
     "deploy:pages": "sh deploy-pages.sh",
     "test:tramspotting": "node tests/tramspotting.test.js && node tools/tramspotting-check.js",
-    "test:trips": "npm run build && node tools/excursions-check.js && node tools/inspection-check.js && node tools/stamp-sheet-check.js"
+    "test:trips": "npm run build && node tools/excursions-check.js && node tools/inspection-check.js && node tools/stamp-sheet-check.js && node --test tests/radar-scan.test.js && node tools/radar-check.js"
   },
   "keywords": [],
   "author": "",

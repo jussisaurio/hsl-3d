@@ -27,6 +27,7 @@ import {
   Images,
   MapPin,
   Radio,
+  Radar,
   Compass,
   Shuffle,
   X,
@@ -154,6 +155,12 @@ export function excursions(api) {
         "Watch the tracks from the platform",
       ],
       [
+        "radar",
+        Radar,
+        "Fleet radar",
+        "Find a ride around your map position",
+      ],
+      [
         "lost",
         MapPin,
         "Lost in Helsinki",
@@ -221,6 +228,18 @@ export function excursions(api) {
           }finally{
             b.disabled=false;
             if(serial===token) b.focus({preventScroll:true});
+          }
+        },
+        async radar() {
+          page("Fleet radar", "<h3>Warming up the antenna…</h3>");
+          const token = serial;
+          try {
+            const { radar } = await import("./fleet-radar.js");
+            if (serial !== token) return;
+            onFrame = radar(api, { page, button, ride, labels, speed, icon });
+          } catch (error) {
+            if (serial === token) empty("Radar offline", menu);
+            console.warn("Radar unavailable", error);
           }
         },
         radio: desk,
