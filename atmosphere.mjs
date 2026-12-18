@@ -1,3 +1,4 @@
+import { radar, palette } from "./radar-map.mjs";
 import { roadReader } from "./road-station.mjs";
 import { strongest } from "./weather-state.mjs";
 import { createWeather } from "./weather-controller.mjs";
@@ -10,78 +11,6 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 });
 const metric = (x, s = "", d = 0) =>
   Number.isFinite(x) ? x.toFixed(d) + s : "—";
-const palette = ["#5b839c", "#65dfc6", "#f0df76", "#f77c66", "#e6a3fe"];
-const locationX = (lon) => ((lon - 24) * 256) / 1.8,
-  locationY = (lat) => ((60.7 - lat) * 256) / 0.9;
-function radar(canvas) {
-  const c = canvas.getContext("2d"),
-    layer = document.createElement("canvas");
-  layer.width = layer.height = 256;
-  const g = layer.getContext("2d");
-  let previous;
-  return ({ grid, lat, lon }) => {
-    if (grid !== previous) {
-      previous = grid;
-      g.clearRect(0, 0, 256, 256);
-      if (grid)
-        grid.values.forEach((value, i) => {
-          if (!value || value === 65535) return;
-          g.fillStyle =
-            palette[
-              value < 10
-                ? 0
-                : value < 100
-                  ? 1
-                  : value < 300
-                    ? 2
-                    : value < 1000
-                      ? 3
-                      : 4
-            ];
-          g.fillRect((i % 128) * 2, Math.floor(i / 128) * 2, 2, 2);
-        });
-    }
-    c.setTransform(2, 0, 0, 2, 0, 0);
-    c.clearRect(0, 0, 256, 256);
-    c.drawImage(layer, 0, 0);
-    c.lineWidth = 0.6;
-    c.strokeStyle = "#d2ebff38";
-    c.beginPath();
-    for (let i = 0; i < 256; i += 32) {
-      c.moveTo(i, 0);
-      c.lineTo(i, 256);
-      c.moveTo(0, i);
-      c.lineTo(256, i);
-    }
-    c.stroke();
-    c.font = "600 10px system-ui";
-    c.fillStyle = "#d6e5f1";
-    c.strokeStyle = "#0c253a";
-    c.lineWidth = 3;
-    for (const [name, y, x, dx, dy] of [
-      ["Helsinki", 60.17, 24.94, 8, 12],
-      ["Espoo", 60.205, 24.656, -33, 1],
-      ["Vantaa", 60.292, 25.045, 5, -4],
-      ["Porvoo", 60.393, 25.666, -38, 0],
-      ["Hyvinkää", 60.63, 24.86, 5, 0],
-      ["N ↑", 60.64, 24.06, 0, 0],
-    ]) {
-      const u = locationX(x),
-        v = locationY(y);
-      if (dx) c.fillRect(u - 1, v - 1, 2, 2);
-      c.strokeText(name, u + dx, v + dy);
-      c.fillText(name, u + dx, v + dy);
-    }
-    c.fillStyle = "#e1ecff";
-    c.fillRect(10, 242, 25.6, 2);
-    c.fillText("10 km", 10, 237);
-    c.beginPath();
-    c.arc(locationX(lon), locationY(lat), 5, 0, Math.PI * 2);
-    c.strokeStyle = "white";
-    c.lineWidth = 1.5;
-    c.stroke();
-  };
-}
 function weatherWithBadge(options) {
   const badge = document.createElement("small");
   badge.className = "wx-badge";
@@ -168,7 +97,12 @@ export function atmosphere(api, { page, button, close }) {
  </div>
  <div class="wx-grid" hidden>
    <div class="wx-station"></div>
-   <canvas width="512" height="512" role="img" aria-label="FMI radar, north up. Ring marks the 3D camera."></canvas>
+   <div class="wx-map" hidden>
+   <div class="wx-line">${button("region", "Region")}${button("city", "Helsinki")}</div>
+   <canvas width="512" height="512" tabindex="0" role="group" aria-label="FMI radar, north up. Ring marks the camera. Arrow keys select a square."></canvas>
+   <div class="wx-selection"><div class="wx-pick" role="status"></div>
+   ${button("visitCell", "View in 3D", "primary")}</div>
+   </div>
    <div class="wx-scale">mm/h ${["<0.1", "0.1+", "1+", "3+", "10+"].map((s, i) => '<span style="color:' + palette[i] + '">● ' + s + "</span>").join("")}</div>
    <div class="wx-radar"></div>
    ${button("chase", "Visit strongest echo", "primary")}
@@ -187,11 +121,12 @@ export function atmosphere(api, { page, button, close }) {
     "wx",
   );
   const el = (q) => document.querySelector("#excursion.wx " + q);
-  const draw = radar(el("canvas"));
+
   const put = (q, t) => {
     const node = el(q);
     if (node.textContent !== t) node.textContent = t;
   };
+  const map = radar(el("canvas"), actions, api, close, el, put);
   let lastMode;
   function showRoad() {
     if (!opened || pendingRoad) return;
@@ -225,6 +160,7 @@ export function atmosphere(api, { page, button, close }) {
     }
     const live = mode === "live" && online;
     el(".wx-grid").hidden = !live;
+    if (!live) map.draw(null);
     if (live) showRoad();
     else if (opened) {
       resetRoad();
@@ -284,8 +220,8 @@ export function atmosphere(api, { page, button, close }) {
               metric(station.ri_10min, " mm/h", 1)
           : "Station measurements unavailable",
       );
-      el("canvas").hidden = el(".wx-scale").hidden = !grid;
-      if (grid) draw(s);
+      el(".wx-map").hidden = el(".wx-scale").hidden = !grid;
+      map.draw(s);
       if (prior !== grid) {
         prior = grid;
         peak = strongest(grid, api.weatherBounds);
@@ -326,6 +262,7 @@ export function atmosphere(api, { page, button, close }) {
   return {
     dispose() {
       resetRoad();
+      map.dispose();
       subscription.dispose();
     },
   };

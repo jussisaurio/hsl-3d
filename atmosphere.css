@@ -98,3 +98,22 @@
   color: inherit;
   text-decoration: underline;
 }
+.wx-map { margin: 10px 0; }
+#excursion.wx .wx-map canvas { cursor: crosshair; pointer-events: auto; }
+.wx-map canvas:focus-visible { outline: 2px solid #ffe189; }
+.wx-pick { color: #ffe189; margin-bottom: 6px; }
+.wx-selection {
+  display: flex;
+  gap: 8px;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+}
+.wx-selection .wx-pick { margin: 0; }
+#excursion.wx .wx-selection button {
+  flex: none;
+  width: auto;
+  font-size: 13px;
+  margin: 0;
+  padding: 8px 12px;
+}

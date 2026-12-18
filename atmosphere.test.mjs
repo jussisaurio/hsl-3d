@@ -382,3 +382,69 @@ test("Closed panels release the station reservation and ignore superseded data",
   shared.finish(second, cache.station, now + 8000);
   assert.equal(shared.read(now + 8000), cache.station);
 });
+
+import { cameraCell, destination, worldX, worldZ } from "./radar-cell.mjs";
+
+test("Every radar square maps back to its own sample including the grid edges", () => {
+  for (let id = 0; id < 16384; id++) {
+    const point = destination(id, [-1e5, 1e5, -1e5, 1e5]);
+    assert.equal(cameraCell(point.x, point.z), id);
+  }
+  assert.equal(destination(0, [-3000, 3000, -3000, 3000]), null);
+  assert.equal(destination(-1, [-3000, 3000, -3000, 3000]), null);
+});
+
+test("A jump resamples before the next frame, without polling FMI again", async () => {
+  const values = new Uint16Array(16384);
+  values[75 * 128 + 67] = 600;
+  const camera = { position: { x: worldX(67.5), z: worldZ(75.5), y: 4 } };
+  const worker = {
+    postMessage() {
+      requests++;
+    },
+    terminate() {},
+  };
+  let requests = 0,
+    rate;
+  const weather = createWeather(
+    {
+      camera,
+      scene: new T.Scene(),
+      skyNoise: new T.Texture(),
+      renderer: { domElement: { width: 320, height: 500 } },
+      heightAt: () => 0,
+      roofAt: () => -Infinity,
+      daylight: { value: 1 },
+      compact: true,
+      wake() {},
+      attach() {},
+      live: () => true,
+    },
+    {
+      worker: () => worker,
+      doc: new EventTarget(),
+      stationCache: stationCache(),
+      clock: () => now,
+      status: (s) => (rate = s.rate),
+    },
+  );
+  weather.select("live");
+  worker.onmessage({ data: { key: "grid", value: { time: now, values } } });
+  worker.onmessage({ data: { key: "station", value: { time: now, t2m: 9 } } });
+  weather.update(600, null, true, false);
+  await import("./precipitation.mjs");
+  weather.update(620, null, true, false);
+  assert.equal(rate, 6);
+  assert.ok(roadUniforms.roadFilm.value > 0);
+  weather.hide();
+  camera.position.x = worldX(69.5);
+  weather.update(636, null, true, false);
+  assert.equal(rate, null);
+  assert.equal(roadUniforms.roadFilm.value, 0);
+  camera.position.x = worldX(67.5);
+  weather.update(652, null, true, false);
+  assert.equal(rate, 6);
+  assert.ok(roadUniforms.roadFilm.value > 0);
+  weather.select("off");
+  assert.equal(requests, 2);
+});

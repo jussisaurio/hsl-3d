@@ -9,7 +9,7 @@ const server = remote
 const url =
   server?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
 try {
-  for (const engine of observe ? [chromium] : [chromium, webkit]) {
+  for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
     const browser = await engine.launch(phone ? {} : { channel: "chrome" });
     try {
@@ -85,6 +85,33 @@ try {
           assert.match(await page.innerText(".wx-source"), /Observed/i);
           assert.match(await page.innerText(".wx-radar"), /Radar \d\d:\d\d/);
         }
+        if (observe) {
+          const map = page.locator(".wx-map canvas");
+          const visit = page.locator('[data-go="visitCell"]');
+          await map.click({ position: { x: 12, y: 12 } });
+          assert.match(await page.innerText(".wx-pick"), /Outside 3D area/);
+          assert(await visit.isHidden());
+          const loaded = page.waitForResponse((r) =>
+            r.url().includes("pulse-map-"),
+          );
+          await press("city");
+          assert((await loaded).ok());
+          await map.scrollIntoViewIfNeeded();
+          if (phone) await map.tap();
+          else await map.click();
+          await visit.waitFor();
+          await map.press("ArrowRight");
+          assert.match(
+            await page.innerText(".wx-pick"),
+            /mm\/h|No echo|No data/,
+          );
+          await page.waitForTimeout(650);
+          await shot("inspect");
+          await press("visitCell");
+          await page.waitForSelector("#excursion", { state: "hidden" });
+          await open();
+          await page.waitForSelector(".wx-map:visible");
+        }
         await shot(key);
         await press("close");
         await page.waitForTimeout(500);
@@ -93,7 +120,10 @@ try {
         if (observe) {
           assert.match(await badge.innerText(), /FMI live/);
         } else if (key !== "off") {
-          assert.equal((await badge.innerText()).toLowerCase(), key + " preview");
+          assert.equal(
+            (await badge.innerText()).toLowerCase(),
+            key + " preview",
+          );
         }
         await shot(key + "-scene");
         await open();

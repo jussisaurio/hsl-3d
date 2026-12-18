@@ -1,3 +1,4 @@
+import { cameraCell } from "./radar-cell.mjs";
 import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
 import { roadUniforms } from "./road-light.js";
@@ -42,6 +43,9 @@ export function createWeather(
     error,
     observed,
     last = -Infinity,
+    lastX,
+    lastZ,
+    cell,
     listener;
   const opts = {};
   let film = surfaceRain(),
@@ -82,6 +86,9 @@ export function createWeather(
     observed = mode === "live" && online;
     const pos = camera.position,
       now = clock();
+    lastX = pos.x;
+    lastZ = pos.z;
+    cell = cameraCell(lastX, lastZ);
     snapshot = sample(mode, feed.cache, pos, now, online);
     wet = null;
     if (snapshot.rate && precipitation) {
@@ -115,7 +122,13 @@ export function createWeather(
   function update(now, cabin, online, regional) {
     roadUniforms.roadFilm.value = 0;
     if (doc.hidden || mode === "off") return;
-    if (now - last > 500 || observed !== (mode === "live" && online)) {
+    const p = camera.position;
+    const moved = lastX !== p.x || lastZ !== p.z;
+    if (
+      now - last > 500 ||
+      observed !== (mode === "live" && online) ||
+      (observed && moved && snapshot.grid && cameraCell(p.x, p.z) !== cell)
+    ) {
       last = now;
       refresh(online);
     }
@@ -125,7 +138,6 @@ export function createWeather(
       (!snapshot.cover && !snapshot.mist && !wet && !sky)
     )
       return;
-    const p = camera.position;
     if (p.y > 1600) return;
     const altitude = p.y - heightAt(p.x, p.z);
     const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1;

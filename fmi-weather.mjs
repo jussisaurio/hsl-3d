@@ -1,3 +1,4 @@
+import { cellAt } from "./radar-cell.mjs";
 // Fixed geographic requests for Helsinki. No user coordinates in URLs.
 // FMI open data, CC BY 4.0. See WEATHER.md for the layer contract.
 const step = 300000;
@@ -107,16 +108,10 @@ export function decodeRate(buffer) {
 }
 
 export function intensity(grid, lat, lon, now = Date.now()) {
-  if (
-    !grid ||
-    !(grid.time <= now && now - grid.time <= step * 4) ||
-    !(lat > 59.8 && lat <= 60.7 && lon >= 24 && lon < 25.8)
-  )
-    return null;
-  const x = Math.floor(((lon - 24) * 128) / 1.8),
-    y = Math.floor(((60.7 - lat) * 128) / 0.9);
-  if (x >= 128 || y >= 128) return null;
-  const code = grid.values[128 * y + x];
+  if (!grid || !(grid.time <= now && now - grid.time <= step * 4)) return null;
+  const cell = cellAt(lat, lon);
+  if (cell < 0) return null;
+  const code = grid.values[cell];
   return code > 0 && code < 65535 ? code / 100 : null;
 }
 

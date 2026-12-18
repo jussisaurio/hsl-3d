@@ -4,6 +4,9 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
+- Pages b71dcc5 published 0b4e614. Verified the public race and harbour chunks, a recorded tram 12 start at Rautatientori, and berth navigation with test calls. The paired desktop street GPU p95 median was 7.714 ms against 7.741 and 7.861 ms for the deployed control. Opening JavaScript measured 421,700 gzip bytes.
+- Weather room can inspect a selected FMI square and visit it in 3D. Helsinki mode reuses the City pulse image on demand. All 16,384 grid centres round-trip. A simulated wet to dry camera jump now resamples within one frame without a new request. Test new precipitation on a wet day and distinguish native radar resolution from displayed grid spacing.
+
 - Pages 2e21877 published a06f2c1 through the full checks. Matched HTML, service worker, entry script, City pulse, timetable and archive photograph on the public site. Street GPU p95 measured 7.828, 4.564 and 6.186 ms against controls of 3.958 and 5.799 ms. The initial warning merits further investigation. No release exception.
 
 - Pages 1ae3b8e published 9eb8b8e. The municipal imagery replacements cover selected pages around Punavuori, Kallio and Töölö. The near-wall ranking applies across districts. Pasila still needs the southern crossing at Pasilansilta.
@@ -20,11 +23,11 @@ Finish the current release and verify it on Pages before starting another batch.
 
 | Work | Evidence and next decision |
 | --- | --- |
-| Beat the tram | 1,463 candidate lanes. Verify keyboard and touch finishes, rematch, switching to rides, stale signals and backgrounding. |
-| Harbour watch | Centre on EK6, EO2, LJ7 and LJ8 quays. Three matches checked against moored AIS positions. LJ8 uses the port plan and shoreline. A berth assignment never establishes occupancy. |
-| System sleep | A three-minute wall clock jump with frozen timers left an empty live map. Check reconnect and keep a followed rider on the original timeline. |
+| Beat the tram | Shipped 1,463 candidate lanes. Keyboard and touch finishes passed in Chrome. Check a variety of live matches when trams are running. |
+| Harbour watch | Shipped views of EK6, EO2, LJ7 and LJ8 quays. Three matches checked against moored AIS positions. LJ8 uses the port plan and shoreline. A berth assignment never establishes occupancy. |
+| System sleep | A three-minute wall clock jump with frozen timers left an empty live map. The reconnect fix passed a simulated sleep. Retest on a real sleeping device. |
 | Parked | City bikes reported 956 bikes at 456 closed stations. Require pickup and return flags before showing availability. Keep historical flow separate from current status. |
-| Parked | Reproduce context loss and validate restoration before changing WebGL. Check radar refresh on rapid camera jumps before trying spatial rain gradients. |
+| Parked | Reproduce context loss and validate restoration before changing WebGL. Assess spatial rain gradients against the actual resolution of the radar. |
 
 | Priority | What people should be able to see or do | Next evidence to collect |
 | --- | --- | --- |

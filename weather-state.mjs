@@ -1,3 +1,4 @@
+import { destination } from "./radar-cell.mjs";
 import { intensity } from "./fmi-weather.mjs";
 const minute = 60000,
   cap = (x) => Math.max(0, Math.min(1, x));
@@ -129,22 +130,11 @@ export function observations(createWorker, clock = Date.now, shared) {
 export function strongest(grid, limits) {
   if (!grid || !limits) return null;
   let found = null;
-  for (let row = 0; row < 128; row++) {
-    const lat = 60.7 - ((row + 0.5) * 0.9) / 128;
-    const z =
-      (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-        4742) *
-      1216;
-    if (z < limits[2] + 250 || z > limits[3] - 250) continue;
-    for (let col = 0; col < 128; col++) {
-      const code = grid.values[row * 128 + col];
-      if (code === 65535 || code < 10 || (found && code <= found.code))
-        continue;
-      const lon = 24 + ((col + 0.5) * 1.8) / 128;
-      const x = ((lon / 360) * 16384 + 8192 - 9327) * 1216;
-      if (x < limits[0] + 250 || x > limits[1] - 250) continue;
-      found = { x, z, code, time: grid.time };
-    }
+  for (let cell = 0; cell < grid.values.length; cell++) {
+    const code = grid.values[cell];
+    if (code === 65535 || code < 10 || (found && code <= found.code)) continue;
+    const point = destination(cell, limits);
+    if (point) found = { ...point, code, time: grid.time };
   }
   return found;
 }
