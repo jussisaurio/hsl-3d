@@ -217,3 +217,86 @@ test("harbour discovery respects a shared cooldown, handles abort, and reuses a 
   assert.notEqual(await marineSnapshot(ok.signal), data);
   assert.equal(requests, 3);
 });
+
+import {
+  activity,
+  available,
+  freeze,
+  cycle,
+  kind,
+  instruments,
+} from "../pulse-activity.js";
+test("activity snapshots never read ahead or mutate the live cursor", () => {
+  const points = [
+    { ...v, time: 80, doors: 0 },
+    { ...v, time: 99, doors: 0 },
+    { ...v, time: 100, doors: 1, speed: 0 },
+    { ...v, time: 101, doors: 0, speed: 0 },
+  ];
+  const stream = { points, cursor: 2 },
+    history = () => stream;
+  const state = { vehicles: [v], time: 100.75 };
+  assert.equal(available(state, history), 1);
+  assert.equal(
+    available(state, () => ({ points: [{ time: 60 }] })),
+    0,
+  );
+  const clip = freeze(state, history);
+  assert.equal(clip.streams[0].points.length, 3);
+  const inspect = (offset, mode = "") =>
+    activity(state, history, views.city, mode, clip, offset);
+  assert.equal(inspect(0).groups.open[0].opened, 100);
+  assert.equal(inspect(1).rows[0].doors, 0);
+  assert.equal(inspect(16).rows.length, 0);
+  assert.equal(inspect(20).rows[0].time, 80);
+  assert.equal(inspect(0, "bus").rows.length, 0);
+  points.splice(0, points.length);
+  assert.equal(inspect(0).rows.length, 1);
+  assert.equal(stream.cursor, 2);
+  assert.equal(activity(state, history, views.city, "").rows.length, 0);
+});
+test("no opening ring on first sight, long gap, changed route, or movement", () => {
+  const p = { ...v, doors: 1, speed: 0 };
+  for (const previous of [
+    null,
+    { time: 95 },
+    { line: "8", time: 99 },
+    { time: 99, to: "Depot" },
+    { time: 99, doors: null },
+    { time: 99, doors: 1 },
+  ]) {
+    const points = previous ? [{ ...p, doors: 0, ...previous }, p] : [p];
+    const stats = activity(
+      { time: 100, vehicles: [v] },
+      () => ({ points }),
+      views.core,
+      "",
+    );
+    assert.equal(stats.groups.open[0].opened, null);
+  }
+  assert.equal(
+    activity(
+      { time: 100, vehicles: [v] },
+      () => ({
+        points: [
+          { ...p, time: 99, doors: 0 },
+          { ...p, speed: 6 },
+        ],
+      }),
+      views.core,
+      "",
+    ).groups.open[0].opened,
+    null,
+  );
+});
+test("reported activity has mutually exclusive counts and cycle selection", () => {
+  assert.equal(kind({ ...v, doors: 1, acceleration: -1 }), "open");
+  assert.equal(kind({ ...v, acceleration: -0.65 }), "down");
+  assert.equal(kind({ ...v, acceleration: -0.65, speed: 0.1 }), "other");
+  assert.equal(kind({ ...v, acceleration: 0.65 }), "up");
+  assert.equal(kind({ ...v, acceleration: null }), "other");
+  assert.equal(instruments(v), "No instrument data");
+  const other = { ...v, id: "other" };
+  assert.equal(cycle([v, other], v), other);
+  assert.equal(cycle([v, other], other), v);
+});

@@ -1,3 +1,4 @@
+import { signals } from "./pulse-activity.js";
 import { width, height, colours, heat, timing, trace } from "./pulse-data.js";
 // Label anchors extracted from the project's zoom-11 OSM tiles.
 const labels = [
@@ -146,16 +147,25 @@ export function tails(ctx, rows, view, state, history, delays, Path = Path2D) {
   }
   ctx.restore();
 }
-export function markers(ctx, rows, view, chosen, delays, phase, small) {
+export function markers(
+  ctx,
+  rows,
+  view,
+  chosen,
+  delays,
+  phase,
+  small,
+  activity,
+) {
   const [x, z, span] = view,
     scale = width / span;
   const r = (small ? 1.26 : 1) * (span > 30000 ? 2.05 : 2.9);
-  const palette = delays ? heat : colours;
+  const palette = activity ? signals : delays ? heat : colours;
   ctx.clearRect(0, 0, width, height);
   for (const key in palette) {
     ctx.beginPath();
-    for (const v of rows) {
-      if ((delays ? timing(v) : v.mode) !== key) continue;
+    for (const v of activity ? activity.groups[key] : rows) {
+      if (!activity && (delays ? timing(v) : v.mode) !== key) continue;
       const a = (v.x - x) * scale + 300,
         b = (v.z - z) * scale + 200;
       ctx.moveTo(a + r, b);
@@ -169,6 +179,24 @@ export function markers(ctx, rows, view, chosen, delays, phase, small) {
     ctx.stroke();
     ctx.fillStyle = palette[key];
     ctx.fill();
+  }
+  if (activity) {
+    for (const v of activity.groups.open) {
+      if (v.opened === null) continue;
+      const t = ((activity.animationTime ?? activity.time) - v.opened) / 4;
+      if (t < 0 || t >= 1) continue;
+      ctx.beginPath();
+      ctx.arc(
+        (v.x - x) * scale + 300,
+        (v.z - z) * scale + 200,
+        r + 3 + 16 * t,
+        0,
+        Math.PI * 2,
+      );
+      ctx.strokeStyle = "rgba(255,215,100," + (0.9 - 0.8 * t) + ")";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   }
   if (!chosen) return;
   const a = (chosen.x - x) * scale + 300,

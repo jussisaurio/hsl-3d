@@ -1,3 +1,12 @@
+import {
+  signals,
+  activity,
+  available,
+  freeze,
+  cycle,
+  duration,
+  instruments,
+} from "./pulse-activity.js";
 import { revealSpot } from "./trip-reveal.js";
 import { kaisaniemi } from "./station-cache.mjs";
 import { marineSnapshot } from "./ais-feed.js";
@@ -102,9 +111,52 @@ export function pulse(
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const image = new Image(),
     layout = new Map();
-  let streetLife, notices;
+  let streetLife,
+    notices,
+    showActivity = false,
+    clip,
+    playAt = 0,
+    snapshot;
+  function setActivity(enabled) {
+    showActivity = enabled;
+    clip = snapshot = null;
+    playAt = 0;
+    scrub.value = String(duration);
+    root.classList.toggle("by-activity", enabled);
+    if (enabled) delays = false;
+    cancel();
+  }
+  function focusSignal(key) {
+    const target = cycle(snapshot?.groups[key], pick);
+    if (target) choose(target);
+    refresh();
+  }
   const actions = {
+    activity() {
+      setActivity(!showActivity);
+      refresh();
+    },
+    playback() {
+      const state = api.state();
+      if (!showActivity || !state.online) return;
+      if (playAt) playAt = 0;
+      else {
+        clip ??= freeze(state, api.history);
+        if (scrub.valueAsNumber === duration)
+          scrub.valueAsNumber = duration - clip.length;
+        playAt = performance.now() + 1000;
+      }
+      refresh();
+    },
+    present() {
+      setActivity(true);
+      refresh();
+    },
+    opened: () => focusSignal("open"),
+    slowing: () => focusSignal("down"),
+    faster: () => focusSignal("up"),
     async streets() {
+      if (showActivity) setActivity(false);
       streetLife?.abort();
       notices = undefined;
       streetLife = streetLife ? undefined : new AbortController();
@@ -160,6 +212,7 @@ export function pulse(
     },
     headway: readBoard,
     colour() {
+      if (showActivity) setActivity(false);
       delays = !delays;
       refresh();
     },
@@ -199,11 +252,21 @@ export function pulse(
    <div class="pulse-meta"><b></b><span></span>${button("streets", "Streets")}</div>
    <div class="notice-counts"><b></b><b></b><b></b></div>
    <div class="pulse-kpis"><div><b></b>Reporting</div><div><b></b>Moving</div><div><b></b>≥2 min late</div></div>
+   <div class="pulse-signals">${[
+     ["opened", "open", "Door open"],
+     ["slowing", "down", "Slowing"],
+     ["faster", "up", "Speeding up"],
+   ]
+     .map(([key, kind, name]) =>
+       button(key, '<b style="color:' + signals[kind] + '"></b>' + name),
+     )
+     .join("")}</div>
    <div class="pulse-frame">
      <canvas aria-hidden="true"></canvas>
      <canvas role="img" aria-label="Helsinki network, north up. Tap a dot or use the previous and next buttons to explore services."></canvas>
    </div>
-   <div class="pulse-nav">${lenses}${button("colour", "Delays")}</div>
+   <div class="pulse-nav">${lenses}${button("activity", "Activity")}${button("colour", "Delays")}</div>
+   <div class="pulse-scrub">${button("playback", "Play")}<output></output><input type="range" min="0" max="${duration}" value="${duration}" aria-label="Recent HSL reports">${button("present", "Go live")}</div>
    <div class="notice-body">
      <div class="notice-pick">${button("earlier", "‹")}<div><b class="notice-name"></b></div>${button("later", "›")}${button("visit", "View")}</div>
      <p class="notice-info"></p><small class="notice-health"></small>
@@ -230,6 +293,7 @@ export function pulse(
    </div>
    <details><summary>How to read this map</summary>
    <p>Tap a service to follow its reports. Dots use the app’s interpolated positions. Trails link up to 36 seconds of reported fixes. Faint routes are the network, including inactive lines. Counts describe vehicles. Passenger numbers are unknown. Fastest and biggest delay select the highest reported speed and longest delay of at least two minutes in this view.</p>
+   <p>Activity shows reported positions less than four seconds old. Tap a count to cycle through those vehicles. Gold means at least one door open, with rings for recent openings observed across consecutive reports. Otherwise coral and mint show slowing and speeding up by at least 0.65 m/s². Slowing requires a reported speed of at least 0.7 m/s. Grey includes missing readings. These are vehicle signals, not boarding counts or brake commands. Drag to freeze up to 36 seconds of available reports. Play advances the snapshot one second at a time. Go live to resume. Activity requires live HSL data.</p>
    <p>Counts cover the visible area and mode, using reports up to 10 seconds old. Moving means at least 1 m/s. Delays use HSL timetable offsets, where available.</p>
    <p>Headway is the gap between the first two available upcoming departures to the same terminus on that line at the reported next stop. The board contains up to eight departures. Cancelled trips are excluded. This interval uses forecasts or schedules. Your actual wait may differ.</p>
    <p>Harbour and Kaisaniemi use current observations even during transit replay. Fintraffic / Digitraffic reports cover a 3 km radius around the harbour. FMI air temperature uses the latest available Kaisaniemi reading within 30 minutes. Both under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</p>
@@ -249,6 +313,14 @@ export function pulse(
     gap = el(".pulse-gap output"),
     read = control("headway");
   const [land, dots] = root.querySelectorAll(".pulse-frame canvas");
+  const scrub = el(".pulse-scrub input");
+  scrub.oninput = () => {
+    const state = api.state();
+    if (!showActivity || !state.online) return;
+    playAt = 0;
+    clip ??= freeze(state, api.history);
+    refresh();
+  };
   const transitLabel = dots.getAttribute("aria-label");
   control("earlier").setAttribute("aria-label", "Previous road notice");
   control("later").setAttribute("aria-label", "Next road notice");
@@ -377,12 +449,50 @@ export function pulse(
     }
   }
   function scan(state) {
-    if (state.online !== source || state.time < previousTime) reset();
+    if (state.online !== source || state.time < previousTime) {
+      reset();
+      if (showActivity) setActivity(false);
+    }
     source = state.online;
     previousTime = state.time;
-    const view = views[scope],
-      stats = summary(state, view, mode);
+    const view = views[scope];
+    control("activity").disabled = !source;
+    control("activity").title = source
+      ? "Explore door and motion reports"
+      : "Requires live HSL reports";
+    control("activity").setAttribute("aria-pressed", String(showActivity));
+    const offset = duration - scrub.valueAsNumber;
+    snapshot = showActivity
+      ? activity(state, api.history, view, mode, clip, offset)
+      : null;
+    const stats = snapshot || summary(state, view, mode);
     rows = stats.rows;
+    if (snapshot) {
+      for (const [key, kind] of [
+        ["opened", "open"],
+        ["slowing", "down"],
+        ["faster", "up"],
+      ]) {
+        const count = snapshot.groups[kind].length;
+        control(key).disabled = !count;
+        txt(control(key).querySelector("b"), String(count));
+      }
+      const length = clip?.length ?? available(state, api.history);
+      scrub.min = String(duration - length);
+      scrub.disabled = control("playback").disabled = !length;
+      txt(control("playback"), playAt ? "Pause" : "Play");
+      const label = clip
+        ? "−" + offset + " s"
+        : length
+          ? "−" + length + " s"
+          : "Buffering";
+      txt(el(".pulse-scrub output"), label);
+      scrub.setAttribute(
+        "aria-valuetext",
+        clip ? clock.format(snapshot.time * 1000) + " Helsinki" : "Live",
+      );
+      control("present").disabled = !clip;
+    }
     if (!pick && rows.length)
       choose(
         rows.find((v) => v.id === state.selected) ??
@@ -391,7 +501,7 @@ export function pulse(
     selected = rows.find((v) => match(v, pick));
     if ((!selected || !source) && stopId) cancel();
     const next =
-      selected && source && endpoint
+      selected && source && endpoint && !showActivity
         ? reportedStop(selected, api.history)
         : undefined;
     if (next !== stopId) {
@@ -400,7 +510,7 @@ export function pulse(
     }
     const now = Date.now();
     refreshCity(now);
-    const picks = highlights(rows);
+    const picks = snapshot ? {} : highlights(rows);
     for (const key of ["express", "late"]) control(key).disabled = !picks[key];
     if (validUntil && now >= validUntil) {
       validUntil = 0;
@@ -418,17 +528,28 @@ export function pulse(
               ? "Next stop · " + stopId
               : "No next stop reported.",
       );
-    txt(status, source ? "LIVE · HSL" : "REPLAY · HSL");
-    status.dataset.live = String(source);
+    txt(
+      status,
+      playAt
+        ? "PLAY · HSL"
+        : clip
+          ? "FROZEN · HSL"
+          : source
+            ? "LIVE · HSL"
+            : "REPLAY · HSL",
+    );
+    status.dataset.live = String(source && !clip);
     txt(
       tick,
       Number.isFinite(state.time)
-        ? clock.format(state.time * 1000) + " Helsinki"
+        ? clock.format((snapshot?.time ?? state.time) * 1000) + " Helsinki"
         : "Waiting for reports",
     );
-    txt(tiles[0], String(rows.length));
-    txt(tiles[1], String(stats.moving));
-    txt(tiles[2], stats.timed ? stats.late + " / " + stats.timed : "—");
+    if (!snapshot) {
+      txt(tiles[0], String(rows.length));
+      txt(tiles[1], String(stats.moving));
+      txt(tiles[2], stats.timed ? stats.late + " / " + stats.timed : "—");
+    }
     for (const k in views)
       control(k).setAttribute("aria-pressed", String(k === scope));
     for (const k of modes)
@@ -437,7 +558,7 @@ export function pulse(
     el(".pulse-key").hidden = !delays;
     root.classList.toggle("by-delay", delays);
     for (const k of ["previous", "next"]) control(k).disabled = !rows.length;
-    control("ride").disabled = !selected;
+    control("ride").disabled = !selected || !!clip;
     txt(control("ride"), selected?.mode === "metro" ? "Follow" : "Ride");
     txt(
       title,
@@ -454,7 +575,9 @@ export function pulse(
     txt(
       body,
       selected
-        ? speed(selected) + " · " + offsetText(selected.delay)
+        ? speed(selected) +
+            " · " +
+            (snapshot ? instruments(selected) : offsetText(selected.delay))
         : "Choose a dot or change the view",
     );
     title.style.color = selected ? colours[selected.mode] : "#c3d6e8";
@@ -466,7 +589,7 @@ export function pulse(
       rows,
       layout,
     );
-    tails(base, rows, view, state, api.history, delays);
+    if (!snapshot) tails(base, rows, view, state, api.history, delays);
   }
   function frame(now, force = false) {
     if (
@@ -500,23 +623,41 @@ export function pulse(
       return;
     }
     const state = api.state();
+    if (playAt && now >= playAt) {
+      // Do not race through missed frames on tab return.
+      scrub.valueAsNumber += 1;
+      playAt =
+        scrub.valueAsNumber >= duration
+          ? 0
+          : Math.max(playAt + 1000, now + 700);
+      force = true;
+    }
     if (
       force ||
-      now - lastScan >= 960 ||
+      (!clip && now - lastScan >= 960) ||
       state.online !== source ||
       state.time < previousTime
     ) {
       scan(state);
       lastScan = now;
+    } else if (clip) {
+      if (now - lastScan >= 1000) {
+        refreshCity(Date.now());
+        lastScan = now;
+      }
+      return;
     }
+    if (snapshot)
+      snapshot.animationTime = clip || reduce ? snapshot.time : state.time;
     markers(
       overlay,
       rows,
       views[scope],
       selected,
       delays,
-      reduce ? 0 : (now % 2000) / 2000,
+      reduce || clip ? 0 : (now % 2000) / 2000,
       small,
+      snapshot,
     );
   }
   function refresh() {
@@ -533,6 +674,7 @@ export function pulse(
       life.abort();
       resize.disconnect();
       image.onload = null;
+      scrub.oninput = null;
       dots.onclick = null;
       cancel();
     },
