@@ -222,3 +222,68 @@ body.on-trip #viewport .ship-camera {
   color: #b4c6d6;
   background: #0e2234;
 }
+.quay-tabs,
+.quay-actions,
+.quay-times {
+  display: flex;
+  gap: 4px;
+}
+.quay-tabs {
+  margin: 8px 0 5px;
+}
+#excursion .ais-chart .quay-tabs button {
+  transition: none;
+  font-size: 12px;
+  padding: 2px;
+  min-width: 0;
+}
+#excursion .ais-chart .quay-tabs [aria-pressed="true"] {
+  color: #261626;
+  background: #ffadc5;
+}
+.quay-card {
+  background: #081e31;
+  padding: 10px;
+  border-radius: 10px;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.quay-card strong {
+  color: #ffadc5;
+}
+.quay-route,
+.quay-note {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #c0d3e2;
+  margin-top: 3px;
+}
+.quay-times {
+  margin: 9px 0;
+  gap: 8px;
+}
+.quay-times span {
+  flex: 1;
+  white-space: pre-line;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  border-top: 2px dashed #ffda7c;
+  padding-top: 3px;
+  color: #ffda7c;
+}
+.quay-times span.reported {
+  color: #90efe7;
+  border-top: 2px solid;
+}
+.quay-times span::first-line {
+  font-size: 11px;
+}
+#excursion .ais-chart .quay-actions button {
+  font-size: 12px;
+  min-width: 0;
+  margin-top: 6px;
+}
+#excursion .ais-chart [hidden] {
+  display: none;
+}

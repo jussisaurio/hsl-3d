@@ -1,4 +1,5 @@
 import { east, south, span, chartFrame, reports, link } from "./ais-trail.js";
+import { quayVisit } from "./quay-visit.js";
 import { freshAIS } from "./ais-data.js";
 
 const time = new Intl.DateTimeFormat("en-GB", {
@@ -15,13 +16,14 @@ const side = 640;
 const knots = (speed) =>
   speed == null ? "Speed unknown" : ((speed * 3600) / 1852).toFixed(1) + " kn";
 const name = (t) => t.meta?.name || "MMSI " + t.fix.mmsi;
-export function harbourChart(root, tracks, find) {
+export function harbourChart(root, tracks, find, ports, showQuay, prioritise) {
   root.innerHTML = `
  <select aria-label="AIS vessel"></select>
  <canvas width="640" height="640" aria-label="Reported ship positions north up. Select a ship here or in the vessel list."></canvas>
  <div class="chart-tools"><button class="chart-zoom">Zoom in</button><button class="chart-find">Find in 3D</button></div>
  <output></output>
  <input aria-label="AIS report time" type="range" min="0" step="1">
+ <div class="quay-visit"></div>
  <small>Tap a ship. Gold shows up to 10 min of received positions. Drag the slider to inspect earlier reports in white. Hollow dots have no AIS model. Helsinki time · For observation only.</small>
  <small>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> via OpenFreeMap</small>`;
   const el = (q) => root.querySelector(q),
@@ -40,11 +42,30 @@ export function harbourChart(root, tracks, find) {
     points = [],
     targets = [],
     signature,
-    contacts = [];
+    contacts = [],
+    auto = true,
+    lastPriority;
+  const visit = quayVisit(
+    el(".quay-visit"),
+    ports,
+    () => update(Date.now() / 1000),
+    showQuay,
+    find,
+  );
   const draw = () => {
+    const berth = visit.update(selected, contacts);
+    const quay = visit.focus(),
+      focus = quay ? visit.model() : selected;
+    const priority =
+      focus && !focus.meta && (!auto || quay) ? focus.fix.mmsi : null;
+    if (priority !== lastPriority) {
+      prioritise(priority);
+      lastPriority = priority;
+    }
+    const trail = quay ? [] : points;
     const p = points.find((q) => q.time === when) ?? points.at(-1);
     if (p?.time === points.at(-1)?.time) when = null;
-    const { left, top, width } = chartFrame(p, zoom),
+    const { left, top, width } = chartFrame(quay ?? p, zoom),
       scale = side / width;
     const X = (x) => (x - left) * scale,
       Y = (z) => (z - top) * scale;
@@ -94,7 +115,8 @@ export function harbourChart(root, tracks, find) {
           baseline >= 64 &&
           baseline <= 550 &&
           !contacts.some((t) => overlaps(t.gpsX, t.gpsZ)) &&
-          !points.some((q) => overlaps(q.x, q.z))
+          !(berth && overlaps(berth.x, berth.z)) &&
+          !trail.some((q) => overlaps(q.x, q.z))
         );
       });
       if (offset === undefined) continue;
@@ -124,15 +146,57 @@ export function harbourChart(root, tracks, find) {
     };
     ctx.lineCap = "round";
     ctx.beginPath();
-    for (let i = 0; i < points.length; i++) {
-      const q = points[i];
-      if (i && link(points[i - 1], q)) ctx.lineTo(X(q.x), Y(q.z));
+    for (let i = 0; i < trail.length; i++) {
+      const q = trail[i];
+      if (i && link(trail[i - 1], q)) ctx.lineTo(X(q.x), Y(q.z));
       else ctx.moveTo(X(q.x), Y(q.z));
     }
     ctx.strokeStyle = "#ffcf66";
     ctx.lineWidth = 4;
     ctx.stroke();
-    for (const q of points) dot(X(q.x), Y(q.z), 4, "#ffcf66");
+    for (const q of trail) dot(X(q.x), Y(q.z), 4, "#ffcf66");
+    if (berth) {
+      const x = X(berth.x),
+        y = Y(berth.z);
+      if (x >= 0 && y >= 0 && x <= side && y <= side) {
+        // Keep the label clear of antennas at the berth and adjacent quays.
+        let tx = Math.max(52, Math.min(side - 52, x)),
+          ty = y < 85 ? y + 55 : y - 48;
+        for (const [dx, dy] of [
+          [0, -48],
+          [0, 55],
+          [78, 0],
+          [-78, 0],
+          [78, -55],
+          [-78, 55],
+        ]) {
+          const a = x + dx,
+            b = y + dy;
+          if (a < 48 || a > side - 48 || b < 25 || b > side - 25) continue;
+          if (
+            contacts.some(
+              (t) =>
+                Math.abs(X(t.gpsX) - a) < 59 && Math.abs(Y(t.gpsZ) - b) < 37,
+            )
+          )
+            continue;
+          tx = a;
+          ty = b;
+          break;
+        }
+        ctx.strokeStyle = "#ffadc5";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.strokeRect(x - 16, y - 16, 32, 32);
+        ctx.fillStyle = "#ffadc5";
+        ctx.fillRect(tx - 41, ty - 19, 82, 38);
+        ctx.fillStyle = "#291626";
+        ctx.fillText(berth.code, tx, ty + 9);
+      }
+    }
     targets = [];
     for (const t of contacts) {
       const x = X(t.gpsX),
@@ -140,7 +204,7 @@ export function harbourChart(root, tracks, find) {
         f = t.fix;
       if (x < 0 || y < 0 || x > side || y > side) continue;
       targets.push({ x, y, t });
-      const colour = t === selected ? "#ffcf66" : "#73e7e0";
+      const colour = t === focus ? "#ffcf66" : "#73e7e0";
       if (f.course !== null && f.speed > 0.6) {
         const a = (f.course * Math.PI) / 180;
         ctx.beginPath();
@@ -153,8 +217,13 @@ export function harbourChart(root, tracks, find) {
       dot(x, y, 10, "#031522");
       dot(x, y, 7, t.visible ? colour : null, colour, 3);
     }
-    if (selected)
-      dot(X(selected.gpsX), Y(selected.gpsZ), 15, null, "#ffcf66", 3);
+    if (focus) dot(X(focus.gpsX), Y(focus.gpsZ), 15, null, "#ffcf66", 3);
+    list.hidden = locate.hidden = !!quay;
+    if (quay) {
+      range.hidden = true;
+      label.textContent = "Berth " + quay.code + " · Approximate location";
+      return;
+    }
     if (p && when !== null) dot(X(p.x), Y(p.z), 13, null, "white", 4);
     locate.disabled = !selected?.visible;
     locate.textContent = selected?.visible ? "Find in 3D" : "No AIS model";
@@ -172,6 +241,10 @@ export function harbourChart(root, tracks, find) {
     range.setAttribute("aria-valuetext", stamp);
   };
   function update(now, preferred) {
+    if (preferred != null) {
+      visit.reset();
+      auto = false;
+    }
     contacts = [...tracks.values()]
       .filter((t) => t.fix && freshAIS(t.fix, now))
       .sort((a, b) => a.fix.mmsi - b.fix.mmsi);
@@ -185,6 +258,9 @@ export function harbourChart(root, tracks, find) {
     list.disabled = !contacts.length;
     selected =
       contacts.find((t) => t.fix.mmsi === (preferred ?? id)) ?? contacts[0];
+    if (auto && !visit.focus() && when === null && !selected?.visible)
+      selected = contacts.find((t) => t.visible) ?? selected;
+    if (selected?.visible) auto = false;
     if (selected?.fix.mmsi !== id) when = null;
     id = selected?.fix.mmsi;
     if (list.value !== String(id ?? "")) list.value = String(id ?? "");

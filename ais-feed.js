@@ -62,7 +62,7 @@ export async function marineSnapshot(signal) {
   }
 }
 
-export function startAIS({ onLocation, onMetadata, onStatus = () => {} }) {
+export function startAIS({ onLocation, onMetadata, onStatus = () => {}, takePriority }) {
   let alive = true,
     socket,
     reconnect,
@@ -121,13 +121,17 @@ export function startAIS({ onLocation, onMetadata, onStatus = () => {} }) {
   // broker. Fill at most six gaps per minute, moving vessels first.
   async function fill() {
     if (!alive) return;
-    const id = [...ids].find((n) => !details.has(n));
+    let id = [...ids].find((n) => !details.has(n));
     if (!id) return;
     const wait = Math.max(nextMeta, retryAt) - now();
     if (wait > 0) {
       metadata = setTimeout(fill, wait * 1000);
       return;
     }
+    // A selected contact can use the next available slot. Never skip
+    // the shared cooldown, discover new IDs or retry failed lookups early.
+    const preferred = takePriority?.();
+    if (ids.has(preferred) && !details.has(preferred)) id = preferred;
     nextMeta = now() + 10;
     details.set(id, 0);
     try {

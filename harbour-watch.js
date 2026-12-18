@@ -55,7 +55,7 @@ export function watch(api, { page, button, markers, close }) {
     <div id="ais-facts"></div>
     <div class="trip-actions">${button("prev", "‹", "secondary")}${button("centre", "Find ship", "primary")}${button("next", "›", "secondary")}</div>
     ${button("trackShip", "Follow ship", "secondary")}
-    <details class="ais-chart"><summary>Ship tracks · AIS</summary><div></div></details>
+    <details class="ais-chart"><summary>Ship tracks &amp; berth visits</summary><div></div></details>
     <details class="port-board"><summary>Helsinki arrivals &amp; departures</summary>
       <div role="status"></div>
       <ol class="port-list"></ol>
@@ -144,20 +144,35 @@ export function watch(api, { page, button, markers, close }) {
     loading = false,
     disposed = false;
   chartPanel.ontoggle = async () => {
-    if (!chartPanel.open || loading || disposed) return;
+    if (disposed) return;
+    ports.update();
+    if (!chartPanel.open) layer.priority = null;
+    if (!chartPanel.open || loading) return;
     if (!chart) {
       loading = true;
       content.textContent = "Opening chart…";
       try {
         const { harbourChart } = await import("./harbour-chart.js");
         if (disposed || !chartPanel.open) return;
-        chart = harbourChart(content, ships.tracks, (track) => {
-          id = track.fix.mmsi;
-          centre(track);
-          chartPanel.open = false;
-          next = 0;
-          revealSpot("Show harbour", controls[1]);
-        });
+        chart = harbourChart(
+          content,
+          ships.tracks,
+          (track) => {
+            id = track.fix.mmsi;
+            centre(track);
+            chartPanel.open = false;
+            next = 0;
+            revealSpot("Show harbour", controls[1]);
+          },
+          ports,
+          (quay) => {
+            chartPanel.open = false;
+            viewBerth(quay);
+          },
+          (mmsi) => {
+            if (chartPanel.open && !disposed) layer.priority = mmsi;
+          },
+        );
       } catch {
         content.textContent = "Chart unavailable. Reopen to retry.";
         return;
@@ -178,6 +193,7 @@ export function watch(api, { page, button, markers, close }) {
       next = 0;
     },
     viewBerth,
+    chartPanel,
   );
   function visibility() {
     if (document.hidden) ports.pause();
@@ -269,6 +285,7 @@ export function watch(api, { page, button, markers, close }) {
       disposed = true;
       chartPanel.ontoggle = null;
       chart?.dispose();
+      layer.priority = null;
       layer.id = id;
       layer.panel = false;
       ports.dispose();

@@ -11,7 +11,7 @@ const date = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
   month: "short",
 });
-const time = (at, now) =>
+export const portTime = (at, now) =>
   (date.format(at) === date.format(now) ? "" : date.format(at) + " ") +
   local.format(at);
 const element = (type, txt) => {
@@ -20,7 +20,7 @@ const element = (type, txt) => {
   return el;
 };
 
-export function portPanel(section, models, select, viewBerth) {
+export function portPanel(section, models, select, viewBerth, chart) {
   const status = section.querySelector('[role="status"]'),
     list = section.querySelector(".port-list");
   let board,
@@ -70,7 +70,10 @@ export function portPanel(section, models, select, viewBerth) {
             : arrival
               ? "Est. arrival"
               : "Est. departure";
-          const when = element("span", time(event.time, now) + " · " + kind);
+          const when = element(
+            "span",
+            portTime(event.time, now) + " · " + kind,
+          );
           if (actual) when.className = "port-actual";
           const route = destination
             ? (arrival ? "From " : "Next port ") + destination
@@ -135,7 +138,11 @@ export function portPanel(section, models, select, viewBerth) {
     );
   }
   function update() {
-    if (!section.open || document.hidden) return;
+    if (document.hidden) return;
+    if (!section.open && !chart?.open) {
+      if (controller || slots.length || attempt) pause();
+      return;
+    }
     const now = Date.now();
     if (now >= attempt && !controller) {
       // The reader owns the network cooldown. A rapid reopening may see
@@ -153,11 +160,11 @@ export function portPanel(section, models, select, viewBerth) {
         .finally(() => {
           if (controller === task) {
             controller = null;
-            draw(Date.now());
+            if (section.open) draw(Date.now());
           }
         });
     }
-    draw(now);
+    if (section.open) draw(now);
   }
   function pause() {
     controller?.abort();
@@ -165,9 +172,12 @@ export function portPanel(section, models, select, viewBerth) {
     attempt = 0;
     clear();
   }
-  section.ontoggle = () => (section.open ? update() : pause());
+  section.ontoggle = update;
   return {
     update,
+    current(now) {
+      return freshBoard(board, now) ? board : null;
+    },
     pause,
     dispose() {
       pause();

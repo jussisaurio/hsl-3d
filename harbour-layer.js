@@ -17,6 +17,7 @@ export function harbourLayer(
     status: "waiting",
     panel: false,
     id: null,
+    priority: null,
     explicit: false,
     update: ships.update,
     dispose() {
@@ -37,6 +38,11 @@ export function harbourLayer(
     layer.status = "waiting";
     if (!doc.hidden) {
       stop = subscribe({
+        takePriority() {
+          const id = layer.priority;
+          layer.priority = null;
+          return ships.tracks.has(id) ? id : null;
+        },
         onLocation: ships.onLocation,
         onMetadata: ships.onMetadata,
         onStatus: (value) => {

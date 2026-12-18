@@ -21,17 +21,58 @@ try {
         serviceWorkers: "block",
       });
       page.setDefaultTimeout(15000);
-      let maps = 0,
+      let calls = 0,
+        maps = 0,
         streams = 0,
         send,
         start;
-      const errors = [];
+      const errors = [],
+        metadata = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("request", (r) => {
         if (/harbour-map.*webp/.test(r.url())) maps++;
+        if (r.url().includes("/api/ais/v1/vessels/"))
+          metadata.push([Number(r.url().split("/").at(-1)), Date.now()]);
       });
       const mmsi = 230000001;
       await page.route("https://meri.digitraffic.fi/**", (r) => {
+        if (r.request().url().includes("/api/port-call/")) {
+          calls++;
+          const stamp = (mins) =>
+            new Date(Date.now() + mins * 60000).toISOString();
+          const times = [
+            { eta: stamp(-10), ata: stamp(-9), etd: stamp(25) },
+            { eta: stamp(160), etd: stamp(185) },
+          ];
+          const vessel = {
+            vesselName: "TEST LAIVA",
+            mmsi,
+            prevPort: "EETLL",
+            nextPort: "FIMHQ",
+          };
+          const nemo = r.request().url().includes("/v2/");
+          return r.fulfill({
+            json: nemo
+              ? times.map((t) => ({
+                  ...vessel,
+                  ...t,
+                  portOfCall: "FIHEL",
+                  status: t.ata ? "Arrived" : "Expected to Arrive",
+                  portAreaCode: "FIHEL-ES",
+                  berthCode: "FIHEL-ES-EK6",
+                }))
+              : {
+                  dataUpdatedTime: stamp(-1),
+                  portCalls: times.map((t) => ({
+                    ...vessel,
+                    portToVisit: "FIHEL",
+                    portAreaDetails: [
+                      { ...t, portAreaCode: "ES", berthCode: "EK6" },
+                    ],
+                  })),
+                },
+          });
+        }
         if (r.request().url().includes("locations?")) {
           start ??= Math.floor(Date.now() / 1000) - 90;
           return r.fulfill({
@@ -44,6 +85,14 @@ try {
                     heading: 175,
                     cog: 175,
                     sog: 7.8,
+                    timestampExternal: start * 1000,
+                  },
+                },
+                {
+                  geometry: { coordinates: [24.99, 60.161] },
+                  properties: {
+                    mmsi: mmsi + 2,
+                    sog: 2,
                     timestampExternal: start * 1000,
                   },
                 },
@@ -83,7 +132,7 @@ try {
           const type = data[0] >> 4;
           if (type === 1) ws.send(Buffer.from([32, 2, 0, 0]));
           if (type === 8) {
-            ws.send(Buffer.from([144, 4, data[2], data[3], 0, 0]));
+            ws.send(Buffer.from([144, 5, data[2], data[3], 0, 0, 0]));
             send = (i) =>
               ws.send(
                 mqtt.generate({
@@ -111,6 +160,7 @@ try {
       for (let i = 0; !send && i < 50; i++) await page.waitForTimeout(100);
       assert(send);
       assert.equal(maps, 0);
+      assert.equal(calls, 0);
       send(1);
       send(2);
       const chart = page.locator(".ais-chart");
@@ -126,9 +176,50 @@ try {
           box.x >= 0 &&
           box.x + box.width <= page.viewportSize().width,
       );
+      const card = chart.locator(".quay-card");
+      await card.getByText("TEST LAIVA · EK6").waitFor();
+      assert.match(
+        await card.innerText(),
+        /Arrived.*Est. departure.*Latest AIS/s,
+      );
+      assert.equal(
+        await canvas.evaluate((c) => {
+          const rgba = c
+            .getContext("2d")
+            .getImageData(0, 0, c.width, c.height).data;
+          let pink = 0;
+          for (let i = 0; i < rgba.length; i += 4)
+            if (rgba[i] === 255 && rgba[i + 1] === 173 && rgba[i + 2] === 197)
+              pink++;
+          return pink > 600;
+        }),
+        true,
+      );
+      await chart.locator(".quay-actions button").last().tap();
+      assert.match(await card.innerText(), /Est. arrival/);
+      await chart.getByText("LJ8", { exact: true }).tap();
+      assert.match(await card.innerText(), /West Terminal 2 west.*No visits/s);
+      await chart.getByText("EK6", { exact: true }).tap();
+      assert(await card.getByText("Show ship").isVisible());
+      await card.scrollIntoViewIfNeeded();
+      assert(
+        await page
+          .locator("#excursion")
+          .evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+      );
+      await page.screenshot({ path: "/tmp/visits-" + engine.name() + ".png" });
+      await chart.getByText("Ship", { exact: true }).tap();
       await canvas.tap({ position: { x: box.width / 2, y: box.height / 2 } });
       assert.equal(await list.inputValue(), String(mmsi + 1));
       assert(await chart.locator(".chart-find").isDisabled());
+      assert.match(await card.innerText(), /No matching/);
+      for (let i = 0; i < 120 && metadata.length < 2; i++)
+        await page.waitForTimeout(100);
+      assert.deepEqual(
+        metadata.map(([id]) => id),
+        [mmsi, mmsi + 1],
+      );
+      assert(metadata[1][1] - metadata[0][1] >= 9800);
       await list.selectOption(String(mmsi));
       await chart.locator(".chart-zoom").tap();
       await slider.press("Home");
@@ -150,6 +241,14 @@ try {
       await chart.locator("summary").tap();
       await chart.locator('input[max="4"]').waitFor();
       assert.equal(streams, 1);
+      await page.click(".port-board summary");
+      await page.waitForSelector(".port-list li");
+      assert(calls === 1 || calls === 2);
+      await chart.getByText("EK6", { exact: true }).tap();
+      await card.getByText("View berth").tap();
+      await page.waitForFunction(
+        () => document.querySelector("#ais-name").textContent === "Berth EK6",
+      );
       assert.deepEqual(errors, []);
       console.log(
         engine.name(),

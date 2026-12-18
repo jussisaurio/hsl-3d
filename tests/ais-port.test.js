@@ -1,3 +1,4 @@
+import { visits } from "../quay-visit.js";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -307,4 +308,58 @@ test("Quay lookups require matching FIHEL area and berth in each feed", () => {
       b,
     );
   }
+});
+
+test("repeat ferry visits retain paired times, never linking by berth or name", () => {
+  const track = {
+    visible: true,
+    fix: { mmsi: raw.mmsi, time: now / 1000, speed: 5 },
+    meta: { imo: raw.imoLloyds },
+  };
+  const previous = {
+    ...call,
+    eta: now - 7200000,
+    ata: now - 7100000,
+    atd: now - 4000000,
+  };
+  const upcoming = {
+    ...call,
+    eta: now + 3600000,
+    ata: null,
+    etd: now + 5000000,
+  };
+  const calls = [upcoming, previous, call, call];
+  const noHull = { ...track, visible: false };
+  assert.equal(visits(calls, now, null, noHull)[0].call, call);
+  assert.equal(modelFor(call, [noHull], now), undefined);
+  assert.deepEqual(
+    visits(calls, now, null, track).map((v) => v.call),
+    [call, previous, upcoming],
+  );
+  assert.deepEqual(
+    visits(calls, now, call.quay).map((v) => v.call),
+    [call, upcoming, previous],
+  );
+  assert.deepEqual(
+    visits(calls, now, null, { ...track, meta: { imo: 1234567 } }),
+    [],
+  );
+  assert.deepEqual(visits(calls, now + 121000, null, track), []);
+  assert.deepEqual(visits([{ ...call, mmsi: null }], now, null, track), []);
+  assert.equal(visits([call], now, call.quay)[0].departure, call.etd);
+  assert.equal(
+    visits([{ ...call, etd: call.ata - 30 }], now, call.quay)[0].departure,
+    null,
+  );
+});
+test("no future confirmation or expired call on chart", () => {
+  for (const patch of [
+    { ata: now + 30000 },
+    { atd: now + 50000 },
+    { ata: null, eta: now + 7 * 3600000 },
+    { etd: now - 16 * 60000 },
+    { status: "Departed" },
+    { ata: now - 120 * 60000, atd: now - 100 * 60000 },
+  ])
+    assert.deepEqual(visits([{ ...call, ...patch }], now, call.quay), []);
 });

@@ -54,6 +54,10 @@ The wave footprint sets the amount of filtering on the reflection. The shader bl
 
 ## Harbour watch berth views
 
+**Ship tracks & berth visits** shares the port board’s reader, cooldown and expiry. A fresh AIS antenna position can match a visit by MMSI with compatible IMO even when vessel dimensions or heading are unavailable. The chart reports approximate straight-line separation from the assigned quay centre rounded to 10 m. It does not infer a route, speed to berth or occupancy. **Show ship** requires a visible model. Selecting a contact without metadata can use the next available lookup slot without changing the six-per-minute limit.
+
+Use **Ship** for a vessel’s own visits or a berth code to focus on that quay. **Next** cycles between visits. Each visit uses times from one port record. A reported arrival takes priority over future crossings. Ship view prefers a recent departure to a future crossing, while berth view favours upcoming visits. Actual departures drop away after 90 minutes. Upcoming arrivals are limited to six hours. The port panel is current even if you scrub an older AIS antenna report.
+
 “View berth” centres the camera on a quay even when a ship has no current AIS model. “Find ship” still requires a recent visible vessel matching the port call. A berth assignment in [Fintraffic port calls](https://www.digitraffic.fi/en/marine-traffic/) ([CC BY 4.0](https://www.digitraffic.fi/en/terms-of-service/)) does not establish occupancy. Never infer assignments from ferry names or use the harbour-area coordinate as a berth.
 
 The [FIHEL registry](https://meri.digitraffic.fi/api/port-call/v2/ports/FIHEL) lists berth codes. The Port of Helsinki's [South Harbour](https://www.portofhelsinki.fi/wp-content/uploads/2025/04/2025_Etela-ja-Nokka-esitekartta_GK25.pdf) and [West Harbour](https://www.portofhelsinki.fi/wp-content/uploads/2026/03/2026-03-Lansi-esitekartta_GK25.pdf) diagrams identify the quay for each code. The camera targets come from the corresponding OpenStreetMap walls in `public/harbor.json`, rounded to metres. No diagram artwork is bundled.

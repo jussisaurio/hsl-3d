@@ -2,7 +2,7 @@ import { freshAIS } from "./ais-data.js";
 
 // Reviewed quay centres and seaward bearings in the local scene frame.
 // See HARBOR.md and tests/ais-port.test.js for shoreline provenance.
-const berths = [
+export const berths = [
   ["ES", "EK6", 1419, 1081, -0.59],
   ["ES", "EO2", 1081, 1401, 2.2],
   ["LS", "LJ7", -1318, 2854, 1.08],
@@ -180,15 +180,16 @@ export function timeline(calls, now) {
 
 // A match means the same ship is visible now, never that a berth or
 // scheduled movement is confirmed. Never link by spelling or proximity.
-export function modelFor(call, models, now) {
-  if (!call.mmsi) return;
-  return models.find(
-    (t) =>
-      t.visible &&
-      t.fix?.mmsi === call.mmsi &&
-      freshAIS(t.fix, now / 1000) &&
-      (!call.imo || !t.meta?.imo || call.imo === t.meta.imo),
+export function matchesAIS(call, track, now) {
+  return (
+    !!call.mmsi &&
+    track?.fix?.mmsi === call.mmsi &&
+    freshAIS(track.fix, now / 1000) &&
+    (!call.imo || !track.meta?.imo || call.imo === track.meta.imo)
   );
+}
+export function modelFor(call, models, now) {
+  return models.find((t) => t.visible && matchesAIS(call, t, now));
 }
 
 export function boardReader(request = fetch, clock = Date.now) {
