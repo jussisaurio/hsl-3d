@@ -100,6 +100,20 @@ try {
           );
         }),
       );
+      const checkLive = p
+        .locator("#journey details[open] .journey-stops button")
+        .filter({ hasText: "Check departure" })
+        .first();
+      await checkLive.click();
+      const liveReading = p
+        .locator("#journey details[open] .journey-check")
+        .first();
+      await p.waitForFunction(() =>
+        document
+          .querySelector("#journey details[open] .journey-check")
+          .textContent.includes("Stop board ·"),
+      );
+      console.log("Exact departure check", await liveReading.innerText());
       await p.screenshot({ path: "/tmp/plan-" + engine.name() + ".jpg" });
       const itineraryText = () =>
         p.locator("#journey").evaluate((el) => {
@@ -153,7 +167,8 @@ try {
           new Date((base + seconds) * 1000).toISOString();
         window.fetch = (url, opts) => {
           const path = new URL(url, location.href).pathname;
-          if (path.endsWith("/api/journey"))
+          if (path.endsWith("/api/journey")) {
+            window.plans = (window.plans || 0) + 1;
             return Promise.resolve(
               Response.json([
                 {
@@ -161,6 +176,7 @@ try {
                   legs: [
                     {
                       mode: "RAIL",
+                      trip: { gtfsId: "HSL:train" },
                       route: { shortName: "K" },
                       headsign: "Kerava",
                       start: { scheduledTime: iso(600) },
@@ -181,19 +197,44 @@ try {
                     },
                     {
                       mode: "BUS",
+                      trip: { gtfsId: "HSL:bus" },
                       route: { shortName: "55" },
                       start: { scheduledTime: iso(1200) },
                       end: { scheduledTime: iso(1440) },
-                      from: { name: "Käpylä" },
+                      from: { name: "Käpylä", stop: { gtfsId: "HSL:1250501" } },
                       to: { name: "Terminus" },
                     },
                   ],
                 },
               ]),
             );
+          }
           if (path.endsWith("/api/departures")) {
+            if (Number(opts.body) === 1250501) {
+              window.checkedBus = (window.checkedBus || 0) + 1;
+              return Promise.resolve(
+                Response.json({
+                  time: Date.now(),
+                  rows: [
+                    {
+                      tripId: "HSL:other",
+                      scheduledAt: base + 1200,
+                      cancelled: true,
+                    },
+                    {
+                      tripId: "HSL:bus",
+                      scheduledAt: base + 1200,
+                      at: base + 1050,
+                      live: true,
+                      cancelled: window.checkedBus === 2,
+                    },
+                  ],
+                }),
+              );
+            }
             const rows = [300, 600, 900].map((seconds) => ({
               line: "K",
+              tripId: "HSL:train",
               to: "Kerava",
               live: true,
               scheduledAt: base + seconds,
@@ -217,6 +258,40 @@ try {
         await p.innerText(".journey-margin"),
         "2 min to spare after walking",
       );
+      const check = p
+        .locator(".journey-ride")
+        .last()
+        .getByRole("button", { name: "Check departure" });
+      const reading = p.locator(".journey-check").last();
+      assert.equal(await p.evaluate(() => window.checkedBus), undefined);
+      await check.click();
+      await reading
+        .filter({ hasText: "Transfer no longer fits after walking" })
+        .waitFor();
+      assert.match(await reading.innerText(), /2 min 30 s earlier/);
+      assert.match(await p.innerText(".journey-elapsed"), /Transfer to 55/);
+      assert(await p.isHidden(".journey-margin"));
+      await check.click();
+      await reading.filter({ hasText: "Departure cancelled" }).waitFor();
+      assert.equal(await p.innerText(".journey-elapsed"), "55 cancelled");
+      const alternative = p.getByRole("button", { name: "Find alternatives" });
+      assert(await alternative.isVisible());
+      assert(
+        await p
+          .locator("#journey")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      );
+      assert(await p.isHidden(".journey-margin"));
+      assert(
+        await reading.evaluate(
+          (el) =>
+            el.getBoundingClientRect().bottom <=
+            el.closest("dialog").getBoundingClientRect().bottom + 1,
+        ),
+      );
+      await p.screenshot({
+        path: "/tmp/check-departure-" + engine.name() + ".png",
+      });
       await p.click(".journey-stops button");
       const board = p.locator(".next-departures");
       await board.locator("[aria-pressed=true]").waitFor();
@@ -247,6 +322,7 @@ try {
         for (let i = 0; i < 11; i++) window.advanceBoard();
       });
       await p.click("#stop-watch .resume-journey");
+      assert.match(await reading.innerText(), /expired/);
       assert(await p.isHidden(".journey-elapsed"));
       await p.evaluate(() => window.advanceBoard());
       assert.equal(
@@ -258,6 +334,15 @@ try {
       console.log(
         engine.name(),
         "Kept the planned service across delay, cancellation and removal.",
+      );
+      assert(!(await alternative.isVisible()));
+      await check.click();
+      await alternative.click();
+      await p.locator(".journey-margin").waitFor();
+      assert.equal(await p.evaluate(() => window.plans), 2);
+      assert.equal(
+        await p.locator("#journey").evaluate((el) => el.scrollTop),
+        0,
       );
       assert.deepEqual(errors, []);
     } finally {

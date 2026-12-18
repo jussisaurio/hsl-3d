@@ -51,3 +51,38 @@ test("estimated times override schedules and preserve missed connections", () =>
     "No spare time after walking",
   );
 });
+
+import { departureCheck, changeLabel } from "../journey-timing.js";
+test("Stop board checks require the exact trip and scheduled visit on the right service day", () => {
+  const ride = leg("RAIL", 120, 600);
+  ride.trip = { gtfsId: "HSL:K1" };
+  ride.from = { stop: { code: "H0070" } };
+  ride.start.estimated = { time: time(170).scheduledTime };
+  const scheduledAt = Date.parse(ride.start.scheduledTime) / 1000;
+  const now = scheduledAt * 1000 - 1000;
+  const match = {
+    scheduledAt,
+    tripId: ride.trip.gtfsId,
+    at: scheduledAt + 90,
+    live: true,
+  };
+  const read = (rows, changes = {}) =>
+    departureCheck(ride, { time: now, code: "H0070", rows, ...changes }, now);
+  const others = [
+    { ...match, tripId: "HSL:K2", cancelled: true },
+    { ...match, scheduledAt: scheduledAt + 86400 },
+    { ...match, scheduledAt: scheduledAt + 60 },
+  ];
+  assert.equal(read(others).state, "absent");
+  assert.equal(read([...others, match]).delta, 40000);
+  assert.equal(read([{ ...match, cancelled: true }]).state, "cancelled");
+  assert.equal(read([{ ...match, live: false }]).state, "scheduled");
+  assert.equal(read([match, match]).state, "unavailable");
+  assert.equal(read([match], { time: now - 90000 }).state, "unavailable");
+  assert.equal(read([match], { time: now + 10001 }).state, "unavailable");
+  assert.equal(read([match], { code: "H0072" }).state, "unavailable");
+  assert.equal(read([{ ...match, at: null }]).state, "unavailable");
+  assert.equal(changeLabel(-61000), "1 min 1 s earlier than plan");
+  assert.equal(changeLabel(30000), "30 s later than plan");
+  assert.equal(changeLabel(0), "Same as plan");
+});

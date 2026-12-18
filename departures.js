@@ -135,8 +135,10 @@ export function watchBoard(stop, node, filter) {
         shown = values
           .filter(
             (row) =>
-              String(row.line) === watched &&
-              (!destination || !row.to || row.to === destination) &&
+              (boarding.tripId
+                ? row.tripId === boarding.tripId
+                : String(row.line) === watched &&
+                  (!destination || !row.to || row.to === destination)) &&
               (row.scheduledAt ?? row.at) === selectedTime,
           )
           .slice(0, 1);

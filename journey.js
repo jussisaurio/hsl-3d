@@ -1,3 +1,4 @@
+import { boardingCheck } from "./journey-check.js";
 import { legContexts } from "./alert-match.js";
 import { attachNotices } from "./service-notices.js";
 import { used } from "./metrics.js";
@@ -66,6 +67,8 @@ export function journey({
   const snapshots = [],
     noticeRows = [];
   function pause() {
+    for (const plan of snapshots)
+      for (const check of plan.checks) check.pause();
     for (const item of noticeRows) {
       item.view?.dispose();
       item.view = null;
@@ -80,17 +83,27 @@ export function journey({
     if (!panel.open || document.hidden || !snapshots.length) return;
     const now = Date.now();
     let next = Infinity;
-    for (const { flag, start, board } of snapshots) {
-      const message =
-        now >= board
-          ? "Boarding time passed"
-          : now >= start
-            ? "Start time passed"
-            : "";
+    for (const { flag, start, board, checks, first } of snapshots) {
+      for (const check of checks) next = Math.min(next, check.tick(now));
+      const departure =
+        first?.current?.state === "estimated" ? first.current.departure : board;
+      const cancelled = checks.find(
+        (check) => check.current?.state === "cancelled",
+      );
+      const missed = checks.find((check) => check.missed);
+      const message = cancelled
+        ? cancelled.line + " cancelled"
+        : missed
+          ? "Transfer to " + missed.line + " no longer fits the plan"
+          : now >= departure
+            ? "Boarding time passed"
+            : now >= start
+              ? "Start time passed"
+              : "";
       flag.hidden = !message;
       flag.textContent = message;
       if (start > now) next = Math.min(next, start);
-      if (board > now) next = Math.min(next, board);
+      if (departure > now) next = Math.min(next, departure);
     }
     if (Number.isFinite(next)) timer = setTimeout(markTimes, next - now + 20);
   }
@@ -218,11 +231,13 @@ export function journey({
     flag.className = "journey-elapsed";
     summary.append(flag);
     const firstRide = legs.find((l) => l.mode !== "WALK");
-    snapshots.push({
+    const plan = {
+      checks: [],
       flag,
       start: at(legs[0].start),
       board: firstRide ? at(firstRide.start) : Infinity,
-    });
+    };
+    snapshots.push(plan);
     const changes = transfers(legs);
     item.append(summary);
     for (const [index, l] of legs.entries()) {
@@ -275,6 +290,7 @@ export function journey({
               boarding:
                 role === "Board" && l.route?.shortName
                   ? {
+                      tripId: l.trip?.gtfsId,
                       line: String(l.route.shortName),
                       to: l.headsign || "",
                       scheduledAt: Date.parse(l.start.scheduledTime) / 1000,
@@ -301,7 +317,30 @@ export function journey({
           );
           links.append(link);
         }
-        if (links.childElementCount) row.append(links);
+        const check = boardingCheck({
+          leg: l,
+          change,
+          links,
+          row,
+          endpoint,
+          button,
+          format: (ms) => clock.format(ms).replace(".", ":"),
+          refresh: markTimes,
+          replan() {
+            $("form").requestSubmit();
+            panel.scrollTop = 0;
+          },
+          upgrade: (minimum) => {
+            pause();
+            offerUpdate(minimum);
+          },
+        });
+        if (check) {
+          plan.checks.push(check);
+          if (l === firstRide) plan.first = check;
+        }
+        if (links.childElementCount)
+          row.insertBefore(links, row.querySelector("output"));
         noticeRows.push({ row, contexts: legContexts(l) });
       }
       item.append(row);

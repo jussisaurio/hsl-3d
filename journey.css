@@ -163,3 +163,39 @@
   background: radial-gradient(circle, #acc7df 1.8px, transparent 2px) center
     top / 4px 8px repeat-y;
 }
+#journey .journey-check:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  padding: 9px 10px;
+  background: #102637;
+  color: #9beadd;
+  font: 600 13px/1.5 system-ui;
+  border-radius: 8px;
+  white-space: pre-line;
+}
+#journey .journey-check.warn {
+  color: #ffcb86;
+}
+#journey .journey-margin[hidden] {
+  display: none;
+}
+#journey .journey-title {
+  position: sticky;
+  top: -18px;
+  z-index: 2;
+  background: #102234;
+  padding: 8px 0;
+  margin: -8px 0 4px;
+}
+#journey .journey-check {
+  scroll-margin-bottom: 12px;
+}
+#journey .journey-check + button:not([hidden]) {
+  margin-top: 6px;
+  color: #102234;
+  background: #ffcb86;
+  scroll-margin-bottom: 12px;
+}
+#journey .journey-check + button[hidden] {
+  display: none;
+}
