@@ -39,6 +39,7 @@ export function streetTarget(
       line: v.line,
       to: v.to,
       doors: v.doors,
+      time: v.time,
       row: stop.row,
     };
   }

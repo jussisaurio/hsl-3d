@@ -836,7 +836,7 @@ function walkChoices(guide) {
     walkEye.x = x;
     walkEye.z = z;
     walkEye.y = freeCameraGround(x,z) + 1.7;
-    guide(vehicles, feedTime, x, z, nearbyStops, filter, online, lastExit, obscured);
+    guide(vehicles, feedTime, x, z, nearbyStops, filter, online, lastExit, obscured, history);
   }
   return choices;
 }
@@ -846,8 +846,8 @@ function faceStop(angle, path) {
   walkPitch = path ? -.24 : 0;
   wake();
 }
-function getOn(id) {
-  const match = walkChoices().find(({v}) => v.id === id);
+function getOn(id, line, to, mode) {
+  const match = walkChoices().find(({v}) => v.id === id && v.line === line && v.to === to && v.mode === mode);
   if (!match) return;
   const {v} = match;
   const transfer = hops.continuing(lastExit, online);
@@ -2152,7 +2152,7 @@ function frame(now) {
           )
         : 0;
   if (walking) {
-    walkHud?.update(now, x, z, yaw, walkChoices, getOn, faceStop);
+    walkHud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
     camera.position.set(x, freeCameraGround(x,z) + 1.7, z);
     camera.rotation.set(walkPitch, yaw, 0, "YXZ");
   } else if (flyingFree) {

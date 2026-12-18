@@ -218,3 +218,27 @@
     font-size: 13px;
   }
 }
+#boarding [data-doors="open"] .door-status {
+  color: #91f5de;
+}
+#boarding [data-doors="closing"] .door-status {
+  color: #ffda7c;
+}
+
+#boarding .door-status:empty {
+  display: none;
+}
+@media (pointer: coarse) and (max-width: 380px) {
+  #boarding {
+    left: 94px;
+    width: calc(100% - 146px);
+  }
+  #boarding button {
+    gap: 5px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  #boarding strong {
+    font-size: 12px;
+  }
+}

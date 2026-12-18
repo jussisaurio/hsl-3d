@@ -267,50 +267,80 @@ export { boardingOptions } from "./boarding.js";
 import "./boarding.css";
 import { streetTarget, bearing } from "./walk-guide.js";
 import { nextDeparture } from "./stops.js";
-import { doorLabel } from "./vehicle-instruments.js";
+import { boardingDoors } from "./walk-doors.js";
 const prompt = document.createElement("div");
 prompt.id = "boarding";
 prompt.setAttribute("role", "group");
 prompt.setAttribute("aria-label", "Stopped services nearby");
 hud.before(prompt);
 let nextScan = 0,
-  signature = "";
-function showOptions(options, getOn) {
-  const key = options
-    .map(({ v, stop }) => [v.id, v.line, v.to, stop, v.doors].join("|"))
-    .join(";");
-  if (signature === key) return;
-  signature = key;
-  prompt.replaceChildren();
-  for (const { v, stop } of options) {
-    const b = document.createElement("button");
-    const id = v.id;
-    b.dataset.mode = v.mode;
-    b.dataset.vehicle = id;
-    const line = document.createElement("b");
-    line.textContent = v.line;
-    const label = document.createElement("span");
-    label.textContent = v.to || v.mode;
-    const where = document.createElement("small");
-    const doors = doorLabel(v.doors);
-    where.textContent = doors ? doors + " · " + stop : stop;
-    label.append(where);
-    const action = document.createElement("strong");
-    action.textContent = v.mode === "metro" ? "Follow" : "Board";
-    if (!prompt.childElementCount) {
-      const shortcut = document.createElement("kbd");
-      shortcut.textContent = "E";
-      action.prepend(shortcut);
+  nearest;
+const cards = new Map();
+const shortcut = document.createElement("kbd");
+shortcut.textContent = "E";
+function showOptions(options, getOn, history, time) {
+  // Keep the pointer target and keyboard focus while reports change.
+  // Existing services keep their slots even when their distances swap.
+  for (const [id, card] of cards) {
+    if (
+      !options.some(
+        ({ v }) =>
+          v.id === id &&
+          v.line === card.line &&
+          v.to === card.to &&
+          v.mode === card.mode,
+      )
+    ) {
+      card.button.remove();
+      cards.delete(id);
     }
-    b.append(line, label, action);
-    b.onclick = () => getOn(id);
-    prompt.append(b);
   }
-  prompt.scrollTop = 0;
+  nearest = undefined;
+  for (const { v, stop } of options) {
+    const { id, line, to, mode } = v;
+    let card = cards.get(id);
+    if (!card) {
+      const button = document.createElement("button");
+      button.dataset.mode = mode;
+      button.dataset.vehicle = id;
+      const badge = document.createElement("b");
+      badge.textContent = line;
+      const label = document.createElement("span");
+      label.textContent = to || mode;
+      const where = document.createElement("small");
+      const status = document.createElement("small");
+      status.className = "door-status";
+      label.append(where, status);
+      const action = document.createElement("strong");
+      action.textContent = mode === "metro" ? "Follow" : "Board";
+      button.append(badge, label, action);
+      card = { button, where, status, action, line, to, mode };
+      button.onclick = () => getOn(id, line, to, mode);
+      cards.set(id, card);
+      prompt.append(button);
+    }
+    const doors = boardingDoors(
+      v,
+      v.doors != null && history?.(id, true),
+      time,
+    );
+    write(card.where, stop);
+    write(card.status, doors);
+    const state =
+      v.doors === 1 ? "open" : doors === "Just closed" ? "closing" : "";
+    if (card.state !== state) {
+      card.state = state;
+      card.button.dataset.doors = state;
+    }
+    if (!nearest) {
+      nearest = card.button;
+      if (shortcut.parentNode !== card.action) card.action.prepend(shortcut);
+    }
+  }
 }
 export function boardNearest() {
-  if (!prompt.firstElementChild) return false;
-  prompt.firstElementChild.click();
+  if (!nearest) return false;
+  nearest.click();
   return true;
 }
 const guide = document.createElement("button");
@@ -375,7 +405,18 @@ guide.onclick = () => {
 function write(el, value) {
   if (el.textContent !== value) el.textContent = value;
 }
-function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
+function scan(
+  vehicles,
+  time,
+  x,
+  z,
+  rows,
+  filter,
+  online,
+  lastExit,
+  blocked,
+  history,
+) {
   if (trail) {
     if (filter && filter !== (trail.row[3] & 1 ? "tram" : "bus")) endTrail();
     else trail.update?.(x, z);
@@ -401,12 +442,15 @@ function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
     blocked,
   );
   if (!current) return;
-  const { row, id, mode, line, to, doors } = current;
+  const { row, id, mode, line, to } = current;
   const [, , , , code, name, lines] = row;
   const next = !id && online && nextDeparture(code);
   const title = id ? line + " · " + (to || name) : name;
   const subtitle = id
-    ? (doorLabel(doors) || "Stopped") + " · " + name
+    ? (boardingDoors(current, online ? history(id, true) : null, time) ||
+        "Stopped") +
+      " · " +
+      name
     : next
       ? next.line + (next.live ? " · Live " : " · Scheduled ") + next.when
       : (mode === "tram" ? "Tram " : "Bus ") + code + " · " + lines;
@@ -437,7 +481,17 @@ function scan(vehicles, time, x, z, rows, filter, online, lastExit, blocked) {
   );
 }
 
-export function update(now, x, z, yaw, choices, getOn, faceStop) {
+export function update(
+  now,
+  x,
+  z,
+  yaw,
+  choices,
+  getOn,
+  faceStop,
+  history,
+  time,
+) {
   if (now === undefined) {
     nextScan = 0;
     endTrail();
@@ -456,7 +510,7 @@ export function update(now, x, z, yaw, choices, getOn, faceStop) {
   if (now >= nextScan) {
     nextScan = now + 180;
     current = null;
-    showOptions(choices(scan), getOn);
+    showOptions(choices(scan), getOn, history, time);
     target = current;
     if (guide.hidden === !!target) sign.hidden = guide.hidden = !target;
 
