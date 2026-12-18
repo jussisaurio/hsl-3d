@@ -37,6 +37,7 @@ export function createWeather(
     sky,
     rain,
     spray,
+    canopies,
     precipitation,
     snapshot,
     wet,
@@ -72,6 +73,8 @@ export function createWeather(
       if (mode === "off") {
         doc.removeEventListener("visibilitychange", visibility);
         sky?.dispose();
+        canopies?.dispose();
+        canopies = null;
         spray?.dispose();
         spray = null;
         rain?.dispose();
@@ -122,9 +125,7 @@ export function createWeather(
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
   }
-  function update(now, cabin, online, regional, view, cars, buses) {
-    roadUniforms.roadFilm.value = 0;
-    if (doc.hidden || mode === "off") return;
+  function sync(now, online) {
     const p = camera.position;
     const moved = lastX !== p.x || lastZ !== p.z;
     if (
@@ -135,6 +136,25 @@ export function createWeather(
       last = now;
       refresh(online);
     }
+  }
+  function prepareCrowd(now, online) {
+    if (doc.hidden || mode === "off") return;
+    sync(now, online);
+    if (!strength || !wet || wet.snow >= .5 || (mode === "live" && !online)) return;
+    const p = camera.position;
+    if (p.y - heightAt(p.x, p.z) > 80) return;
+    if (!canopies) {
+      canopies = precipitation.umbrellas(compact, roofAt);
+      scene.add(canopies.mesh);
+    }
+    canopies.begin(strength, daylight.value);
+    return canopies;
+  }
+  function update(now, cabin, online, regional, view, cars, buses) {
+    roadUniforms.roadFilm.value = 0;
+    if (doc.hidden || mode === "off") return;
+    sync(now, online);
+    const p = camera.position;
     if (
       regional ||
       (mode === "live" && !online) ||
@@ -180,6 +200,7 @@ export function createWeather(
     sky?.hide();
     if (rain) rain.mesh.visible = false;
     if (spray) spray.mesh.visible = false;
+    if (canopies) canopies.mesh.visible = false;
   }
   function subscribe(fn) {
     listener = fn;
@@ -190,6 +211,6 @@ export function createWeather(
       },
     };
   }
-  const controller = { select, update, hide, subscribe };
+  const controller = { select, prepareCrowd, update, hide, subscribe };
   return controller;
 }

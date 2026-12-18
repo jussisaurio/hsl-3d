@@ -2192,7 +2192,7 @@ function frame(now) {
       platform.stops = nearbyStops;
       platform.vehicles = inRange;
     }
-    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform);
+    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online));
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
   }

@@ -255,12 +255,12 @@ export function atmosphere(api, { page, button, close }) {
               rate +
               " mm/h. " +
               (mode === "rain"
-                ? "Watch for spray behind moving cars and buses. "
+                ? "Look for umbrellas and spray behind moving cars and buses. "
                 : "") +
               "Close the panel and explore at street level. Select Off to clear."
             : !online
               ? "Current observations resume with live transit. Previews work in replay."
-              : "Times in Helsinki. Radar is an estimate at roughly 1 km. Sky, precipitation type, wet roads and tyre spray are simulated. Close this panel to explore. Select Off to stop updates."),
+              : "Times in Helsinki. Radar is an estimate at roughly 1 km. Sky, precipitation type, wet roads, umbrellas and tyre spray are simulated. Close this panel to explore. Select Off to stop updates."),
     );
   });
   return {

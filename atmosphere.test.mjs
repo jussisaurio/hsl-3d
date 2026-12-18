@@ -310,17 +310,51 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
   controller.select("rain");
   await import("./precipitation.mjs");
   controller.update(600, null, false, false, view, [], buses);
+  const batch = controller.prepareCrowd(600, false);
+  const walker = {
+    px: 170,
+    pz: 350,
+    phase: 0.5,
+    walk: 1,
+    lift: 0.01,
+    size: 1,
+    attendance: 0.001,
+  };
+  const add = (extra = {}) =>
+    batch.carry({ ...walker, ...extra }, 0, 1, 0, camera.position);
+  for (const key of ["locked", "riding", "seated", "market", "seller", "grip"])
+    assert.equal(add({ [key]: true }), undefined);
+  assert.equal(
+    add({ shelters: [{ x: 170, z: 350, c: 1, s: 0 }], raise: 0 }),
+    undefined,
+  );
+  assert.equal(
+    batch.carry(walker, 0, 1, 0, { x: 170, y: 1.6, z: 350 }),
+    undefined,
+  );
+  assert.equal(add({ px: 350 }), undefined);
+  assert.equal(add({ attendance: 0.01 }), undefined);
+  assert.equal(batch.mesh.count, 0);
+  assert.equal(add()[0], -1);
+  batch.finish();
+  assert.ok(batch.mesh.visible);
+  assert.equal(batch.mesh.count, 1);
+  assert.ok(batch.mesh.instanceMatrix.array.every(Number.isFinite));
   const spray = scene.getObjectByName("Tyre spray");
   assert.ok(spray.visible);
   assert.ok(film() > 0.8);
   controller.hide();
   assert.equal(spray.visible, false);
   assert.equal(film(), 0);
+  assert.equal(batch.mesh.visible, false);
   inside = true;
+  controller.prepareCrowd(700, false);
+  assert.equal(add(), undefined);
   controller.update(700, null, false, false);
   assert.equal(film(), 0);
   inside = false;
   controller.select("snow");
+  assert.equal(controller.prepareCrowd(800, false), undefined);
   controller.update(800, null, false, false, view, [], buses);
   assert.equal(spray.visible, false);
   assert.equal(film(), 0);
@@ -339,6 +373,7 @@ test("Weather room scopes the wet pavement uniform to valid local 3D draws", asy
   assert.equal(film(), 0);
   controller.select("off");
   assert.equal(spray.parent, null);
+  assert.equal(batch.mesh.parent, null);
   assert.equal(film(), 0);
 });
 

@@ -646,7 +646,7 @@ function collectWalkers(people, x, z, radius, time, eye, level, used) {
     visible.push(p);
   }
 }
-export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, platform) {
+export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, platform, umbrellas) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   visible.length = 0;
@@ -711,14 +711,15 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
     if (platform) platform.capacity = limit;
     platform?.update?.(visible, eye, platform);
   }
-  writeCrowd(time, eye, frustum, mirrorView);
+  writeCrowd(time, eye, frustum, mirrorView, umbrellas);
+  umbrellas?.finish();
   return visible;
 }
 
 // Separate the per-tile scan from per-instance animation and buffer writes.
 // The latter is only hot at street level.
 const footing = new Float64Array(3);
-function writeCrowd(time, eye, frustum, mirrorView) {
+function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
   let n = 0,
     near = 0,
     middle = 0,
@@ -800,7 +801,7 @@ function writeCrowd(time, eye, frustum, mirrorView) {
     data[o + 19] = angles[2];
     data[o + 20] = angles[5];
     data[o + 22] = time * 0.76;
-    const grip = p.grip;
+    const grip = p.grip ?? umbrellas?.carry(p, position.y, c, s, eye);
     data[o + 23] = grip?.[0] ?? 0;
     data[o + 24] = grip?.[1] ?? 0;
     data[o + 25] = grip?.[2] ?? 0;
