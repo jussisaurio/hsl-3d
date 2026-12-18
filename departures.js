@@ -32,16 +32,30 @@ export function watchBoard(stop, node, filter) {
     minimum;
   if (!endpoint || !id) return () => {};
   let watched = "",
+    destination = "",
+    selectedTime,
     lastLed = "";
-  function select(line) {
-    watched = line === watched ? "" : line;
-    filter.change(watched);
+  function select(row) {
+    const previous = selectedTime,
+      previousLine = watched;
+    watched = row && !watched ? String(row.line) : "";
+    destination = watched ? row.to || "" : "";
+    selectedTime = watched ? row.at : undefined;
+    filter.change(watched, destination);
     draw();
     if (watched) filter.clear.focus({ preventScroll: true });
-    else
-      node.querySelector("[data-watch-line]")?.focus({ preventScroll: true });
+    else {
+      const buttons = Array.from(node.querySelectorAll("[data-watch-line]"));
+      (
+        buttons.find(
+          (b) =>
+            b.dataset.at === String(previous) &&
+            b.dataset.watchLine === previousLine,
+        ) || buttons[0]
+      )?.focus({ preventScroll: true });
+    }
   }
-  if (filter) filter.clear.onclick = () => select("");
+  if (filter) filter.clear.onclick = () => select(null);
   function draw() {
     const now = Date.now(),
       entry = cache.get(id);
@@ -63,6 +77,8 @@ export function watchBoard(stop, node, filter) {
       values,
       minimum,
       watched,
+      destination,
+      selectedTime,
       pending && !current,
     ]);
     if (signature === last) return;
@@ -77,7 +93,7 @@ export function watchBoard(stop, node, filter) {
             ? "Checking departures…"
             : "Departures unavailable";
       const focused = node.contains(document.activeElement)
-        ? document.activeElement.dataset.watchLine
+        ? document.activeElement.dataset
         : null;
       node.replaceChildren(title);
       if (minimum) {
@@ -92,10 +108,17 @@ export function watchBoard(stop, node, filter) {
         node.append(reload);
       }
       const shown = watched
-        ? values
-            .filter((row) => String(row.line) === watched && !row.cancelled)
-            .slice(0, 1)
+        ? values.filter(
+            (row) =>
+              String(row.line) === watched &&
+              (row.to || "") === destination &&
+              !row.cancelled,
+          )
         : values.slice(0, 3);
+      if (watched && shown.length) {
+        const picked = shown.find((row) => row.at === selectedTime) || shown[0];
+        shown.splice(0, shown.length, picked);
+      }
       if (current && !shown.length)
         node.append(
           watched ? "No matching departure on board" : "No upcoming departures",
@@ -108,6 +131,7 @@ export function watchBoard(stop, node, filter) {
         line.disabled = !row.line || row.cancelled;
         if (!line.disabled) {
           line.dataset.watchLine = row.line;
+          line.dataset.at = row.at;
           line.setAttribute(
             "aria-label",
             "Watch line " + row.line + " · " + row.to + " · " + row.when,
@@ -116,7 +140,7 @@ export function watchBoard(stop, node, filter) {
             "aria-pressed",
             String(watched === String(row.line)),
           );
-          line.onclick = () => select(String(row.line));
+          line.onclick = () => select(row);
         }
         for (const text of [
           row.line,
@@ -131,10 +155,14 @@ export function watchBoard(stop, node, filter) {
         node.append(line);
       }
 
-      if (focused)
-        Array.from(node.querySelectorAll("[data-watch-line]"))
-          .find((b) => b.dataset.watchLine === focused)
-          ?.focus({ preventScroll: true });
+      if (focused?.watchLine) {
+        const buttons = Array.from(
+          node.querySelectorAll("[data-watch-line]"),
+        ).filter((b) => b.dataset.watchLine === focused.watchLine);
+        (buttons.find((b) => b.dataset.at === focused.at) || buttons[0])?.focus(
+          { preventScroll: true },
+        );
+      }
     }
     const led = values
       .slice(0, 3)

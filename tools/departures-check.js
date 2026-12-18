@@ -55,13 +55,16 @@ try {
         release = resolve;
       });
       await p.route("**/api/departures?*", async (route) => {
-        const line = await selected;
+        const { line, to } = await selected;
         const time = Date.now();
         await route.fulfill({
           json: {
             code: "H0101",
             time,
-            rows: [{ line, to: "Test", at: time / 1000 + 120, live: true }],
+            rows: [
+              { line, to: "Other", at: time / 1000 + 120, live: true },
+              { line, to: to + " via Test", at: time / 1000 + 240, live: true },
+            ],
           },
         });
       });
@@ -70,8 +73,29 @@ try {
         .locator("#stop-watch [data-mode=tram] b")
         .first()
         .innerText();
-      release(line);
+      const to = await p
+        .locator("#stop-watch [data-mode=tram] span")
+        .first()
+        .innerText();
+      release({ line, to });
       await p.click(".next-departures [data-watch-line]");
+      assert.match(await p.innerText(".sightings"), /No matching destination/);
+      await p.click(".watch-direction");
+      await p.waitForSelector("#stop-watch .ride-direct");
+      await p.click(".watch-direction");
+      assert.equal(await p.locator("#stop-watch .ride-direct").count(), 0);
+      await p.click(".clear-line");
+      await p.locator(".next-departures [data-watch-line]").nth(1).click();
+      assert.match(await p.innerText(".next-departures"), /via Test/);
+      await p.click(".clear-line");
+      assert(
+        await p
+          .locator(".next-departures [data-watch-line]")
+          .nth(1)
+          .evaluate((el) => document.activeElement === el),
+      );
+      await p.keyboard.press("Enter");
+      await p.screenshot({ path: "/tmp/direction-" + engine.name() + ".jpg" });
       const ride = p.locator("#stop-watch .ride-direct").first();
       await ride.waitFor();
       assert(

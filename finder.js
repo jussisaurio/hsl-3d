@@ -221,7 +221,7 @@ export function createFinder({
     hide();
     followService(v);
   }
-  function serviceRow(v, online, stop, refresh, watched) {
+  function serviceRow(v, online, stop, refresh, watched, destination) {
     const row = element("div");
     row.className = "service-row";
     const { id, mode, line, to } = v;
@@ -246,7 +246,9 @@ export function createFinder({
     function open(ride) {
       const snapshot = state();
       const latest = stop
-        ? sightings(stop, snapshot, watched).find((r) => r.v.id === id)?.v
+        ? sightings(stop, snapshot, watched, destination).find(
+            (r) => r.v.id === id,
+          )?.v
         : snapshot.vehicles.find((a) => a.id === id);
       if (
         !latest ||
@@ -626,25 +628,40 @@ export function createFinder({
     tools.append(title.firstChild, link, star, close);
     card.append(tools, title);
     let watched = "",
+      destination = "",
+      both = false,
       plan;
     const clearLine = element("button");
     clearLine.className = "clear-line";
     clearLine.hidden = true;
-    function selectLine(line) {
+    const direction = element("button");
+    direction.hidden = true;
+    direction.className = "watch-direction";
+    direction.onclick = () => {
+      both = !both;
+      refresh();
+    };
+    function selectLine(line, to) {
       watched = line;
+      destination = to;
+      both = false;
+      direction.hidden = !to;
       clearLine.hidden = !line;
       clearLine.textContent = line
         ? "Watching " + line + " · Show all lines ×"
         : "";
       if (line) rows.after(plan);
-      else clearLine.after(plan);
+      else controls.after(plan);
       refresh();
     }
+    const controls = element("div");
+    controls.className = "watch-controls";
+    controls.append(clearLine, direction);
     if (endpoint) {
       const board = element("div");
       board.className = "next-departures";
       plan = planner(s, null, beforeStop);
-      card.append(board, clearLine, plan);
+      card.append(board, controls, plan);
       if (s.id)
         import("./departures.js")
           .then(({ watchBoard }) => {
@@ -680,18 +697,31 @@ export function createFinder({
     $("#viewport").append(card);
     function refresh() {
       const snapshot = state();
-      const matches = sightings(s, snapshot, watched);
+      const target = both ? "" : destination;
+      if (destination) {
+        const label = both ? "Match destination" : "Both ways";
+        if (direction.textContent !== label) direction.textContent = label;
+      }
+      const matches = sightings(s, snapshot, watched, target);
       const text =
         (snapshot.online ? "Live" : "Replay") +
         (watched ? " · Line " + watched : "") +
-        " · Within 1 km · Both directions";
+        " · 1 km · " +
+        (target ? "To " + target : "Both directions");
       if (note.textContent !== text) {
         note.textContent = text;
         rows.replaceChildren();
       }
       if (!matches.length) {
         if (!rows.querySelector("small"))
-          rows.replaceChildren(element("small", "No recent sightings"));
+          rows.replaceChildren(
+            element(
+              "small",
+              target
+                ? "No matching destination nearby. Try Both ways."
+                : "No recent sightings",
+            ),
+          );
         return;
       }
       rows.querySelector("small")?.remove();
@@ -703,7 +733,14 @@ export function createFinder({
           button.firstChild.textContent !== String(v.line) ||
           button.children[1].textContent !== (v.to || v.mode)
         ) {
-          const row = serviceRow(v, snapshot.online, s, refresh, watched);
+          const row = serviceRow(
+            v,
+            snapshot.online,
+            s,
+            refresh,
+            watched,
+            target,
+          );
           if (button) button.parentElement.replaceWith(row);
           else rows.append(row);
           button = row.firstElementChild;

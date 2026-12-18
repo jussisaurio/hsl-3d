@@ -77,20 +77,34 @@ export function reportedStop(v, history) {
     ?.nextStop;
 }
 
+// HFP often omits the board’s intermediate waypoint. Keep Finnish letters
+// distinct and avoid prefix matches between different termini.
+export function terminus(text) {
+  return (text || "")
+    .normalize("NFC")
+    .trim()
+    .toLowerCase()
+    .split(/\s+via\s+/, 1)[0]
+    .replace(/\s+/g, " ");
+}
+
 export function sightings(
   stop,
   { vehicles, time, online, history },
   line = "",
+  destination = "",
 ) {
   const lines = stop.lines.split(" "),
     now = Math.floor(time);
-  const nearby = [];
+  const nearby = [],
+    target = terminus(destination);
   for (const v of vehicles) {
     if (v.mode !== stop.mode || (line && String(v.line) !== line)) continue;
     const age = now - v.time;
     if (!(age >= 0 && age <= 9)) continue;
     const d = Math.hypot(v.x - stop.x, v.z - stop.z);
     if (!(d <= 1000)) continue;
+    if (target && terminus(v.to) !== target) continue;
     // Only consult live history for nearby vehicles while the panel is open.
     const next = !!(online && stop.id && reportedStop(v, history) === stop.id);
     // A pole can serve more lines than fit on the physical sign.

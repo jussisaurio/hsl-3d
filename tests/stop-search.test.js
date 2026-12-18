@@ -223,3 +223,25 @@ assert.deepEqual(
   [11, 12],
 );
 assert.deepEqual(sightings(stop, busy, "600"), []);
+
+// A different destination can report this same pole next. Never let it
+// displace the wanted destination, even if the wanted vehicle is farther.
+const branches = {
+  ...busy,
+  vehicles: [
+    ...["Pasila", "Keskusta", "Lentoasema T2", ""].map((to, i) => ({
+      ...tram,
+      id: i + 12,
+      line: "11",
+      to,
+    })),
+    { ...tram, id: 21, line: 11, to: "LENTOASEMA", x: stop.x + 850 },
+  ],
+};
+assert.deepEqual(
+  sightings(stop, branches, "11", "Lentoasema via Pakkala").map((r) => r.v.id),
+  [21],
+);
+assert.equal(sightings(stop, branches, "11", "Pasila")[0].next, true);
+assert.equal(sightings(stop, branches, "11", "Päsilä").length, 0);
+assert.equal(sightings(stop, branches, "11", "").length, 3);

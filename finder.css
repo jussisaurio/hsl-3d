@@ -428,3 +428,7 @@
 .next-departures span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .next-departures span:nth-last-child(-n+2){text-align:right}
 .next-departures span:last-child{font-size:11px;align-self:center}
+#stop-watch .watch-controls {display:flex;gap:5px}
+#stop-watch .watch-direction {flex:none;padding:0 9px;height:38px;font-size:12px;background:#22435b;color:#d9efff}
+#stop-watch .watch-direction[hidden] {display:none}
+#stop-watch .watch-controls .clear-line {font-size:12px;padding:0 4px;line-height:1.15}
