@@ -15,7 +15,9 @@ export default defineConfig({
         );
         const route = journeyApi(DIGITRANSIT_KEY);
         server.middlewares.use((req, res, next) =>
-          ["/api/journey", "/api/departures"].includes(req.url.split("?")[0])
+          ["/api/journey", "/api/departures", "/api/alerts"].includes(
+            req.url.split("?")[0],
+          )
             ? route(req, res)
             : next(),
         );

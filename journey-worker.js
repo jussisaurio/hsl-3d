@@ -13,6 +13,7 @@ export class JourneyGate extends DurableObject {
       request.body,
       (status, data = []) => Response.json(data, { status }),
       new URL(request.url).pathname === "/api/departures",
+      new URL(request.url).pathname === "/api/alerts",
     );
   }
 }
@@ -97,10 +98,17 @@ export default {
       return new Response(null, { status: 400, headers });
     const conflict = incompatible(url.searchParams.get("api"));
     if (conflict) return Response.json(conflict, { status: 409, headers });
-    if (!["/api/journey", "/api/departures"].includes(url.pathname))
+    if (
+      !["/api/journey", "/api/departures", "/api/alerts"].includes(url.pathname)
+    )
       return new Response(null, { status: 404, headers });
     const gate = env.JOURNEYS.getByName("hsl");
-    const result = await gate.fetch(request);
+    // Forward only the fixed operation and its bounded request body.
+    // The actor does not need origin, referrer, cookies or client address.
+    const result = await gate.fetch("https://internal" + url.pathname, {
+      method: "POST",
+      body: request.body,
+    });
     return new Response(result.body, {
       status: result.status,
       headers: { ...headers, "Content-Type": "application/json" },
