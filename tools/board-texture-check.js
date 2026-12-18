@@ -47,6 +47,28 @@ try {
   await p.waitForFunction((old) => window.readSign() !== old, original);
   const two = await p.evaluate(() => window.readSign());
   assert.match(await p.innerText(".next-departures"), /2 min/);
+  const repeated = await p.evaluate(() => {
+    const original = Object.getOwnPropertyDescriptor(
+      Intl.DateTimeFormat.prototype,
+      "format",
+    );
+    let formats = 0;
+    Object.defineProperty(Intl.DateTimeFormat.prototype, "format", {
+      configurable: true,
+      get() {
+        formats++;
+        return original.get.call(this);
+      },
+    });
+    try {
+      for (let i = 0; i < 20; i++)
+        document.dispatchEvent(new Event("visibilitychange"));
+      return formats;
+    } finally {
+      Object.defineProperty(Intl.DateTimeFormat.prototype, "format", original);
+    }
+  });
+  assert.equal(repeated, 0);
   await p.evaluate(() => {
     const now = Date.now;
     Date.now = () => now() + 50000;

@@ -28,7 +28,9 @@ export function watchBoard(stop, node, filter) {
   const id = stop.id;
   let next = 0,
     pending = false,
-    last = "",
+    last,
+    drawnAt = 0,
+    redrawAt = 0,
     minimum;
   if (!endpoint || !id) return () => {};
   let watched = "",
@@ -42,6 +44,7 @@ export function watchBoard(stop, node, filter) {
     destination = watched ? row.to || "" : "";
     selectedTime = watched ? row.at : undefined;
     filter.change(watched, destination);
+    redrawAt = 0;
     draw();
     if (watched) filter.clear.focus({ preventScroll: true });
     else {
@@ -60,29 +63,32 @@ export function watchBoard(stop, node, filter) {
     const now = Date.now(),
       entry = cache.get(id);
     const current = entry && now - entry.time < 90000;
-    const rows = current
-      ? entry.rows.filter((r) => r.at >= now / 1000 - 15)
-      : [];
-    const values = rows.map((r) => ({
-      ...r,
-      minutes: Math.max(0, Math.ceil((r.at - now / 1000) / 60)),
-      when: r.cancelled
-        ? "Cancelled"
-        : r.live
-          ? Math.max(0, Math.ceil((r.at - now / 1000) / 60)) + " min"
-          : hhmm(r.at * 1000),
-    }));
-    const signature = JSON.stringify([
-      current ? entry.time : 0,
-      values,
-      minimum,
-      watched,
-      destination,
-      selectedTime,
-      pending && !current,
-    ]);
-    if (signature === last) return;
-    last = signature;
+    // Cache entries are replaced, never mutated. Skip formatting and DOM
+    // work until a countdown, departure expiry or board status can change.
+    const state = current ? entry : minimum || pending;
+    if (state === last && now >= drawnAt && now < redrawAt) return;
+    last = state;
+    drawnAt = now;
+    redrawAt = current ? entry.time + 90000 : Infinity;
+    const values = [];
+    if (current)
+      for (const r of entry.rows) {
+        const ms = r.at * 1000;
+        if (ms + 15000 < now) continue;
+        redrawAt = Math.min(redrawAt, ms + 15001);
+        const minutes = Math.max(0, Math.ceil((ms - now) / 60000));
+        if (r.live && !r.cancelled && minutes)
+          redrawAt = Math.min(redrawAt, ms - (minutes - 1) * 60000);
+        values.push({
+          ...r,
+          minutes,
+          when: r.cancelled
+            ? "Cancelled"
+            : r.live
+              ? minutes + " min"
+              : hhmm(ms),
+        });
+      }
     if (node) {
       const title = document.createElement("small");
       title.textContent = current
