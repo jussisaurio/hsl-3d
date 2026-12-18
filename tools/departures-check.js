@@ -49,35 +49,37 @@ try {
       await p.click("#stop-watch .dismiss");
       await p.waitForSelector("#stop-watch", { state: "detached" });
       // Feed the next departure the same line as a recorded nearby tram.
-      await p.addInitScript(() => (window.__HSL_REPLAY__ = true));
-      let release;
-      const selected = new Promise((resolve) => {
-        release = resolve;
+      // WebKit can route fetches through the installed service worker
+      // before Playwright sees them. Intercept only this fixture in-page.
+      await p.addInitScript(() => {
+        window.__HSL_REPLAY__ = true;
+        const fetch = window.fetch;
+        const board = new Promise((resolve) => {
+          window.releaseBoard = resolve;
+        });
+        window.fetch = (url, options) =>
+          new URL(url, location.href).pathname.endsWith("/api/departures")
+            ? board.then((data) => Response.json(data))
+            : fetch(url, options);
       });
-      await p.route("**/api/departures?*", async (route) => {
-        const { line, to } = await selected;
-        const time = Date.now();
-        await route.fulfill({
-          json: {
+      await p.goto(root + "?stop=H0101");
+      const line = await p
+        .locator("#stop-watch [data-mode=tram]")
+        .first()
+        .evaluate((el) => {
+          const line = el.querySelector("b").innerText;
+          const to = el.querySelector("span").innerText;
+          const time = Date.now();
+          window.releaseBoard({
             code: "H0101",
             time,
             rows: [
               { line, to: "Other", at: time / 1000 + 120, live: true },
               { line, to: to + " via Test", at: time / 1000 + 240, live: true },
             ],
-          },
+          });
+          return line;
         });
-      });
-      await p.goto(root + "?stop=H0101");
-      const line = await p
-        .locator("#stop-watch [data-mode=tram] b")
-        .first()
-        .innerText();
-      const to = await p
-        .locator("#stop-watch [data-mode=tram] span")
-        .first()
-        .innerText();
-      release({ line, to });
       await p.click(".next-departures [data-watch-line]");
       assert.match(await p.innerText(".sightings"), /No matching destination/);
       await p.click(".watch-direction");
