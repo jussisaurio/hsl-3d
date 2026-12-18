@@ -18,3 +18,15 @@ export function doorChange(previous, v) {
   if (previous.doors === 0 && v.doors === 1) return "open";
   if (previous.doors === 1 && v.doors === 0) return "close";
 }
+
+// HFP reports acceleration, not a brake switch. Ignore low-speed noise.
+// The live sampler already clears acceleration for stale and future fixes.
+export function slowing(v, mode = v.mode) {
+  return (
+    (mode === "bus" || mode === "tram") &&
+    Number.isFinite(v.speed) &&
+    v.speed >= 0.7 &&
+    Number.isFinite(v.acceleration) &&
+    v.acceleration <= -0.65
+  );
+}

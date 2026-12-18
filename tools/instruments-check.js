@@ -83,6 +83,8 @@ try {
       assert.match(await events.nth(1).textContent(), /No request sent.*ahead/);
       assert.match(await events.nth(2).textContent(), /Group 589.*ACK/);
       assert.equal(await gauge.textContent(), "+0.75 m/s² · Doors closed");
+      assert.equal(await page.locator(".instruments circle").count(), 9);
+      assert.match(await page.innerText("#recorder p"), /Brake lights are simulated/);
       await slider.press("Home");
       assert.equal(await gauge.textContent(), "-1.50 m/s² · Doors closed");
       async function seek(i) {

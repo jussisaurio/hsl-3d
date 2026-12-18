@@ -56,8 +56,10 @@ export function rearShell(width, tram) {
 // Four ASCII digits or letters in one instance attribute. Atlas positions
 // are stable across line changes, with zero reserved for a blank.
 export const alphabet = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-export function routeCode(target, i, line) {
+// Six bits fit the alphabet. The first byte also carries deceleration
+// (bit 6) and selection (bit 7), including on the distant batch.
+export function routeCode(target, i, line, braking = false) {
   const value = String(line || "").toUpperCase();
   const digit = (k) => Math.max(0, alphabet.indexOf(value[k] || " "));
-  target.setXYZW(i, digit(0), digit(1), digit(2), digit(3));
+  target.setXYZW(i, digit(0) + (braking ? 64 : 0), digit(1), digit(2), digit(3));
 }

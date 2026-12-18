@@ -1,4 +1,4 @@
-import { doorLabel } from "./vehicle-instruments.js";
+import { doorLabel, slowing } from "./vehicle-instruments.js";
 import { reports, plot, linked, instrumentTrace } from "./recorder-data.js";
 import { eventPanel } from "./event-panel.js";
 import { watchRadio } from "./vehicle-radio.js";
@@ -123,6 +123,15 @@ export function recorder(stream, now, online, route, color, current) {
       });
     line(chart.acceleration, "#8edfee", 2);
     line(chart.doors, "#ffd478", 5);
+    for (const p of rows) {
+      if (!slowing(p, stream.mode)) continue;
+      shape(trace, "circle", {
+        cx: chart.x(p.time),
+        cy: chart.y(p.acceleration),
+        r: 2.8,
+        fill: "#ff786e",
+      });
+    }
     pointer = shape(trace, "line", { y1: 2, y2: 58, stroke: "white" });
   }
   const slider = $("input");
@@ -199,6 +208,9 @@ export function recorder(stream, now, online, route, color, current) {
     " · Helsinki time" +
     (signals
       ? " · Blue shows acceleration (±3 m/s² scale). Gold marks reports with at least one door open." +
+        (rows.some((p) => slowing(p, stream.mode))
+          ? " Red dots mark slowing by at least 0.65 m/s². Brake lights are simulated."
+          : "") +
         (stream.mode === "bus" ? " Individual door movements are simulated." : "")
       : "");
   const dispose = online && current

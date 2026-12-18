@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorLabel, doorChange } from "../vehicle-instruments.js";
+import { doorLabel, doorChange, slowing } from "../vehicle-instruments.js";
 import { instrumentTrace } from "../recorder-data.js";
 const a = {
   time: 1,
@@ -46,4 +46,17 @@ test("recorder never bridges absent telemetry or missing intervals", () => {
   assert.equal(data.acceleration.split("L").length, 2);
   const joined = instrumentTrace([b, { ...b, time: 3 }]);
   assert.match(joined.doors, /H10$/);
+});
+
+test("brake lights require moving road transit and a finite deceleration", () => {
+  for (const mode of ["bus", "tram"]) {
+    const fix = { mode, speed: 6, acceleration: -0.65 };
+    assert(slowing(fix));
+    for (const speed of [0, 0.69, null, NaN, Infinity])
+      assert(!slowing({ ...fix, speed }));
+    for (const acceleration of [0, -0.64, 1, null, undefined, -Infinity, NaN])
+      assert(!slowing({ ...fix, acceleration }));
+    for (const other of ["train", "metro", "ferry"])
+      assert(!slowing(fix, other));
+  }
 });

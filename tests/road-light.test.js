@@ -63,3 +63,10 @@ console.log(
 
 // A close orbit should not shrink the light budget to a few metres.
 assert.deepEqual(selectCoaches(fleet,"",null,1200,-5,2,{x:1180,z:-5}).map(v=>fleet.indexOf(v)),[1,2,4]);
+
+// Reusing the first light slot must clear the previous brake state.
+for (const braking of [true, false]) {
+  selectCoaches(fleet, "", null, 1216, -5, 20);
+  projectCoach(fleet[1], 0, 0, 0, 0, 28, braking);
+  assert.equal(g.value[0], braking ? -14 : 14);
+}

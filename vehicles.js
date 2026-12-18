@@ -1,3 +1,4 @@
+import { slowing } from "./vehicle-instruments.js";
 import { aperture } from "./bus-door-motion.js";
 import { clipCarriage } from "./carriage-view.js";
 import { cabinWorker } from "./cabin-loader.js";
@@ -738,7 +739,13 @@ const paintShader = new T.ShaderMaterial({
    c=mix(c,env*(daylight?.83:.25),.34+.56*fres);
    c+=.013*vec3(.7,.95,1.)+.43*pow(spec,120.);
    if(rear)c=mix(original,c,glassFraction);
- }else if(finish==2.) c=tint*(daylight?.76:1.75);
+ }else if(finish==2.){
+   c=tint*(daylight?.76:1.75);
+   #if defined(BUS_BODY) || defined(ARTICULATED)
+   if(local.z>0. && tint.r>tint.g*6. && mod(service.x,128.)>=64.)
+     c+=vec3(.92,.08,.026);
+   #endif
+ }
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
  #ifdef CABIN
  if((finish>=15. && finish<20.)||finish>=22.){
@@ -841,7 +848,17 @@ const paintShader = new T.ShaderMaterial({
  }
  #endif
  if(rear||finish==18.||finish==12.||finish==21.){
-    c=mix(c,albedo*(daylight?1.13:2.14),emission);
+    float power=daylight?1.13:2.14;
+    #if defined(BUS_BODY) || defined(ARTICULATED)
+    // Keep roof clearance lights constant. The centre bar is dark
+    // between decelerations and the side clusters retain running lights.
+    if(rear && mapUV.y<.59){
+      bool brake=mod(service.x,128.)>=64.;
+      power*=brake?2.45:(abs(mapUV.x-.5)<.2?.14:.74);
+      if(brake)albedo*=vec3(1.,.72,.59);
+    }
+    #endif
+    c=mix(c,albedo*power,emission);
     #ifdef EMU
     if(service.x>=128.){
       // Conform the destination matrix to the curved glass on both cabs.
@@ -861,7 +878,7 @@ const paintShader = new T.ShaderMaterial({
       c=vec3(.002,.004,.006);
     }
     if(finish==21.)grid=(mapUV-.5)*vec2(4.,1.)+vec2(.5*count,.5);
-    float id=mod(service[clamp(int(floor(grid.x)),0,3)],128.);
+    float id=mod(service[clamp(int(floor(grid.x)),0,3)],64.);
     vec2 st=(vec2(mod(id,8.),5.-floor(id/8.))+fract(grid))/vec2(8.,6.);
     float led=textureGrad(digits,st,dFdx(grid)/vec2(8.,6.),dFdy(grid)/vec2(8.,6.)).r;
     if(grid.x>=0.&&grid.x<count&&grid.y>=0.&&grid.y<1.){
@@ -1632,8 +1649,9 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
           (!selected && d < 125 && deckLight.shipCenter.value.y === -100))
       )
         shadeDeck(renderer, mesh.geometry, obj);
+      const braking = slowing(v);
       if (nearby.includes(v))
-        projectCoach(v, yaw, level, slope, bank, specs[v.mode][0]);
+        projectCoach(v, yaw, level, slope, bank, specs[v.mode][0], braking);
       else if (d < 850 && v.mode !== "ferry" && effects.count < 1024) {
         lightTransform.position.set(v.x, level + 0.12, v.z);
         lightTransform.rotation.copy(obj.rotation);
@@ -1693,7 +1711,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
           );
         if (v.mode === "train") fit(mesh, offsets);
         if (mesh.geometry.attributes.lineCode)
-          routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line);
+          routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking);
         if (v === selected && mesh.geometry.attributes.lineCode) {
           const codes = mesh.geometry.attributes.lineCode;
           codes.setX(mesh.count, codes.getX(mesh.count) + 128);

@@ -4,7 +4,11 @@ A rider at a Helsinki stop should recognise the scene outside their window. A vi
 
 ## Current work
 
-- Check live now connects the scheduled reach map to the existing planner. Tested with `VITE_JOURNEY_ENDPOINT=/api/journey npm run build` then `node reach/check.mjs --planner --shots`. Chrome and mobile WebKit sent no requests while browsing, then one per explicit action. Verified Pasila H0093 as destination and as origin for H0070 against packed GTFS coordinates. The test intercepts the planner response. Verify real departure results after publication.
+- Live bus and tram deceleration drives rear lamps, night spill on nearby surfaces, and red dots on Trip recorder. A 21 s HFP sample on 18 Dec covered 18,210 bus and 9,559 tram positions. Of moving fixes with acceleration ≤ −0.65 m/s² and a one-second predecessor, 1,302 of 1,305 bus and 175 of 175 tram reports lost more than 0.15 m/s. Many tram samples lacked that predecessor. This indicates slowing, never pedal state. Recheck low speeds and winter noise over a longer window.
+- `npm run test:brakes` exercises selected and ordinary route codes, road lighting, Chrome and mobile WebKit with controlled telemetry. In the day bus and night tram scenes the lamps rose and fell on signal loss. The first tram run had excessive pink spill so the projected red contribution was halved. Both browsers showed nine marked readings in the recorder fixture. Next test adjacent vehicles braking independently.
+- Pages 6362817 published 3673bb7 with 422,259 compressed opening script bytes. Verified the public build against HTML, service worker, entry, finder, journey and reach files. Both browsers returned three real Digitransit options from the map to Pasila H0093 and retained the destination on close.
+
+- Check live now connects the scheduled reach map to the existing planner. Tested with `VITE_JOURNEY_ENDPOINT=/api/journey npm run build` then `node reach/check.mjs --planner --shots`. Chrome and mobile WebKit sent no requests while browsing, then one per explicit action. Verified Pasila H0093 as destination and as origin for H0070 against packed GTFS coordinates. The local test intercepts the planner response.
 
 - Harbour watch now has a rendered regression check for Find ship → close. The published client with a controlled 192 m ferry retained bright deck coverage of 58% in Chrome and 35% in mobile WebKit in the central sample. Explicitly turning ships off reduced that to under 1% and 8% respectively. Verified the full screenshots. The check rejects blank frames.
 

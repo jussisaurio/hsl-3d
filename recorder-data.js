@@ -59,5 +59,5 @@ export function instrumentTrace(rows) {
         prev?.doors === 1 && linked(prev, p) ? "H" + x(prev.time) : "h0.01";
     }
   }
-  return { x, acceleration, doors };
+  return { x, y, acceleration, doors };
 }

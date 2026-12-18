@@ -33,7 +33,7 @@ Run `npm run test:city` for render checks and fixtures. After building, `node to
 
 ## Vehicle instruments
 
-Select a live bus, tram or train, expand its details and open **Trip recorder**. The blue graph shows acceleration from HSL speed reports. Gold marks readings with at least one door open. Scrub or play the snapshot to inspect a stop. The live card drops door readings after four seconds without a fresh fix. Recorded trips without these fields retain the speed and position display. With sound enabled, nearby buses play simulated pneumatic cues on reported door changes. Individual door locations and passenger counts are unknown.
+Select a live bus, tram or train, expand its details and open **Trip recorder**. The blue graph shows acceleration from HSL speed reports. Gold marks readings with at least one door open. On buses and trams, red dots mark deceleration of at least 0.65 m/s² while travelling at 0.7 m/s or more. Choose **Chase** to see those reports brighten the rear lamps and the reflected light at night. HSL reports acceleration. The brake lights are simulated and do not establish pedal use. Scrub or play the snapshot to inspect a stop. The live card drops door readings after four seconds without a fresh fix. Recorded trips without these fields retain the speed and position display. With sound enabled, nearby buses play simulated pneumatic cues on reported door changes. Individual door locations and passenger counts are unknown.
 
 ### Live vehicle radio
 

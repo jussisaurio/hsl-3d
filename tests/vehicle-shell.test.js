@@ -45,4 +45,14 @@ for (const name of ["1", "12", "1H", "600", "123A"]) {
     name,
   );
 }
+assert(alphabet.length <= 64);
+for (const first of alphabet) {
+  routeCode(lines, 0, first + "23A", true);
+  assert.equal(lines.getX(0), alphabet.indexOf(first) + 64);
+  lines.setX(0, lines.getX(0) + 128);
+  assert.equal(lines.getX(0) % 64, alphabet.indexOf(first));
+  assert.equal(lines.getW(0), alphabet.indexOf("A"));
+  routeCode(lines, 0, first);
+  assert.equal(lines.getX(0), alphabet.indexOf(first));
+}
 console.log("Vehicle body, line signs, roof geometry and pantograph passed");
