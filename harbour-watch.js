@@ -44,6 +44,7 @@ export function watch(api, { page, button, markers, close }) {
     const v = visible[i < 0 ? 0 : (i + d + visible.length) % visible.length];
     id = v.fix.mmsi;
     centre(v);
+    if (chartPanel.open) chart?.update(Date.now() / 1000, id);
     next = 0;
   }
   page(
@@ -54,6 +55,7 @@ export function watch(api, { page, button, markers, close }) {
     <div id="ais-facts"></div>
     <div class="trip-actions">${button("prev", "‹", "secondary")}${button("centre", "Find ship", "primary")}${button("next", "›", "secondary")}</div>
     ${button("trackShip", "Follow ship", "secondary")}
+    <details class="ais-chart"><summary>Ship tracks · AIS</summary><div></div></details>
     <details class="port-board"><summary>Helsinki arrivals &amp; departures</summary>
       <div role="status"></div>
       <ol class="port-list"></ol>
@@ -136,6 +138,36 @@ export function watch(api, { page, button, markers, close }) {
   controls.forEach((b) => (b.disabled = true));
   const followButton = el('[data-go="trackShip"]');
   followButton.disabled = true;
+  const chartPanel = el(".ais-chart");
+  const content = chartPanel.querySelector("div");
+  let chart,
+    loading = false,
+    disposed = false;
+  chartPanel.ontoggle = async () => {
+    if (!chartPanel.open || loading || disposed) return;
+    if (!chart) {
+      loading = true;
+      content.textContent = "Opening chart…";
+      try {
+        const { harbourChart } = await import("./harbour-chart.js");
+        if (disposed || !chartPanel.open) return;
+        chart = harbourChart(content, ships.tracks, (track) => {
+          id = track.fix.mmsi;
+          centre(track);
+          chartPanel.open = false;
+          next = 0;
+          revealSpot("Show harbour", controls[1]);
+        });
+      } catch {
+        content.textContent = "Chart unavailable. Reopen to retry.";
+        return;
+      } finally {
+        loading = false;
+      }
+    }
+    chart.update(Date.now() / 1000, id);
+    chartPanel.scrollIntoView({ block: "start" });
+  };
   const ports = portPanel(
     el(".port-board"),
     () => visible,
@@ -178,6 +210,7 @@ export function watch(api, { page, button, markers, close }) {
     followButton.hidden = !!berth;
     const label = berth ? "View berth" : "Find ship";
     if (controls[1].textContent !== label) controls[1].textContent = label;
+    if (chartPanel.open && !document.hidden) chart?.update(time);
     ports.update();
     if (berth) {
       el("#ais-name").textContent = pin.textContent = "Berth " + berth.code;
@@ -233,6 +266,9 @@ export function watch(api, { page, button, markers, close }) {
     update,
     dispose() {
       document.removeEventListener("visibilitychange", visibility);
+      disposed = true;
+      chartPanel.ontoggle = null;
+      chart?.dispose();
       layer.id = id;
       layer.panel = false;
       ports.dispose();

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, PerspectiveCamera } from "three";
+import { reports, link } from "../ais-trail.js";
 import { marineMap } from "../marine-map.js";
 import { harbourLayer } from "../harbour-layer.js";
 
@@ -66,6 +67,11 @@ test("Closing Harbour watch retains the same hull and stream until explicit off"
   doc.hidden = false;
   doc.dispatchEvent(new Event("visibilitychange"));
   assert.equal(starts, 2);
+  const track = first.ships.tracks.get(mmsi);
+  callbacks.onLocation({ ...track.fix, time: track.fix.time + 0.5 });
+  const fixes = reports(track, Date.now() / 1000);
+  assert.equal(fixes.length, 2);
+  assert(!link(...fixes), "No connection across a hidden tab");
   sea.off();
   assert.equal(scene.children.length, 0);
   assert.equal(stops, 2);

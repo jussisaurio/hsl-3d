@@ -136,9 +136,89 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ship-camera small { color: #c7ddee; font-size: 11px; }
-.ship-camera span { grid-area: 1 / 2 / 3; color: #90efe7; font-size: 12px; }
-body.on-trip #viewport .ship-camera { display: none; }
+.ship-camera small {
+  color: #c7ddee;
+  font-size: 11px;
+}
+.ship-camera span {
+  grid-area: 1 / 2 / 3;
+  color: #90efe7;
+  font-size: 12px;
+}
+body.on-trip #viewport .ship-camera {
+  display: none;
+}
 @container (max-height: 520px) {
-  #viewport .ship-camera { bottom: 74px; }
+  #viewport .ship-camera {
+    bottom: 74px;
+  }
+}
+.ais-chart {
+  scroll-margin-top: 56px;
+  background: #102e42;
+  padding: 0 10px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+}
+.ais-chart summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: #90efe7;
+  font-size: 14px;
+  font-weight: 650;
+}
+.ais-chart canvas {
+  position: static;
+  touch-action: pan-y;
+  width: 100%;
+  display: block;
+  border-radius: 9px;
+  cursor: crosshair;
+}
+.ais-chart select {
+  display: block;
+  width: 100%;
+  font: 600 16px system-ui;
+  color: #ffda7c;
+  background: #081e31;
+  border: 0;
+  border-radius: 9px;
+  margin-bottom: 6px;
+  padding: 10px 6px;
+}
+.ais-chart .chart-tools {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+#excursion .ais-chart button {
+  background: #243c56;
+  text-align: center;
+  font-size: 13px;
+  padding: 5px;
+}
+.ais-chart output {
+  display: block;
+  color: #ffda7c;
+  font-size: 13px;
+  text-align: center;
+  margin: 8px 0;
+}
+.ais-chart input {
+  width: 100%;
+  height: 36px;
+  accent-color: #ffda7c;
+  padding: 0;
+}
+#excursion.harbour-watch .ais-chart small {
+  display: block;
+  font-size: 11px;
+  padding-bottom: 8px;
+}
+.ais-chart a {
+  color: inherit;
+}
+#excursion .ais-chart button:disabled {
+  color: #b4c6d6;
+  background: #0e2234;
 }

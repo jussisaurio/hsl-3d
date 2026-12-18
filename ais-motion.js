@@ -1,3 +1,4 @@
+import { previousFix } from "./ais-trail.js";
 const rad = Math.PI / 180;
 // https://suomenlinnanliikenne.fi/kalusto/ lists the public ferry fleet.
 // Ignore both Finnish and AIS ASCII spellings. HSL already owns these models.
@@ -38,6 +39,7 @@ export function shipFix(track, fix, project) {
   if (track.fix && track.fix.time >= fix.time) return;
   const [x, z] = project(fix.lat, fix.lon);
   if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+  if (track.fix) previousFix(track);
   track.gpsX = x;
   track.gpsZ = z;
   track.fix = fix;

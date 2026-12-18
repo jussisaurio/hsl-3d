@@ -27,7 +27,11 @@ export function harbourLayer(
       ships.dispose();
     },
   };
+  function interrupt() {
+    for (const track of ships.tracks.values()) track.interrupted = true;
+  }
   function visibility() {
+    if (stop) interrupt();
     stop?.();
     stop = null;
     layer.status = "waiting";
@@ -36,6 +40,7 @@ export function harbourLayer(
         onLocation: ships.onLocation,
         onMetadata: ships.onMetadata,
         onStatus: (value) => {
+          if (layer.status === "stream" && value !== "stream") interrupt();
           layer.status = value;
         },
       });
