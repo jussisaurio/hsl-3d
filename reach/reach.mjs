@@ -1,3 +1,4 @@
+import { deadline } from "./deadline.mjs";
 import { suggestions } from "./meeting.mjs";
 import { endpoint } from "../transit-endpoint.js";
 import { destinationSearch, boardingGap, interval } from "./destination.mjs";
@@ -40,12 +41,14 @@ function locationOf({ x, z, name }) {
 }
 export function reach(api, { page, button }) {
   let origin = locationOf(api.myLocation()),
+    reverse = false,
     friend = -1,
     choosing = false,
     pair,
     choices,
     preference,
     otherPath,
+    expiry,
     minutes = 30,
     delay = 0,
     stops,
@@ -84,6 +87,21 @@ export function reach(api, { page, button }) {
     canvas.scrollIntoView({ block: "nearest" });
   }
   const actions = {
+    reverse() {
+      reverse = !reverse;
+      preference = null;
+      friend = destination = -1;
+      delay = 0;
+      if (reverse) minutes = 60;
+      search();
+    },
+    midnight() {
+      by.value = "00:00";
+      search();
+    },
+    apply() {
+      search();
+    },
     meet() {
       if (friend >= 0) {
         friend = destination = -1;
@@ -118,9 +136,11 @@ export function reach(api, { page, button }) {
       b.disabled = true;
       b.textContent = "Opening…";
       try {
+        const fixed = { x: xOf(from.lon), z: yOf(from.lat), name: from.name };
+        const stop = { x: xOf(lon), z: yOf(lat), name, code };
         await api.checkJourney({
-          start: { x: xOf(from.lon), z: yOf(from.lat), name: from.name },
-          destination: { x: xOf(lon), z: yOf(lat), name, code },
+          start: reverse ? stop : fixed,
+          destination: reverse ? fixed : stop,
           leaveNow: true,
           current,
         });
@@ -167,7 +187,9 @@ export function reach(api, { page, button }) {
   page(
     "How far can I get?",
     `
- <div class="reach-intro"><div class="reach-origin"></div>${button("meet", "Meet a friend")}</div>
+ <div class="reach-intro"><div class="reach-origin"></div>${button("reverse", "Arrive here by")}${button("meet", "Meet a friend")}</div>
+ <div class="reach-row reach-by" hidden><label>By <input type="time" aria-label="Arrive by in Helsinki" value="00:00" required></label>${button("apply", "Set time")}${button("midnight", "Midnight")}</div>
+ <div class="reach-hint" hidden>Next Helsinki time. Dots show starting stops in the selected window before your deadline. Scheduled trips only. Allow extra time to board.</div>
  <div class="reach-row">${button("reset", "Map origin")}${button("d0", "Now")}${button("d30", "+30m")}${button("d60", "+1h")}</div>
  <div class="reach-status" role="status">Reading HSL timetables…</div>
  <div class="reach-search">
@@ -186,7 +208,7 @@ export function reach(api, { page, button }) {
  </div>
  <div class="reach-options" hidden><div>Leave origin → arrive · timetable</div><div class="reach-row"></div></div>
  <div class="reach-route"></div>
- <p>Helsinki timetable snapshot. Tap Now to update. Dashes estimate walks up to 850 m to board or 350 m to transfer, plus a minute to change. Mapped shorelines and bridges guide walks in the Helsinki area. Elsewhere walks are straight-line estimates. Other barriers and live delays are ignored.</p>
+ <p>Helsinki timetable snapshot. Dashes estimate walks up to 850 m at the map end or 350 m to transfer, plus a minute to change. Mapped shorelines and bridges guide walks in the Helsinki area. Elsewhere walks are straight-line estimates. Other barriers and live delays are ignored.</p>
  <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> via OpenFreeMap · Adapted from <a href="https://www.hsl.fi/en/opendata" target="_blank" rel="noopener">Helsingin seudun liikenne (HSL)</a> GTFS · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · <span class="reach-date"></span></p>`,
     actions,
     "reach",
@@ -203,6 +225,10 @@ export function reach(api, { page, button }) {
   if (endpoint)
     go("live").title =
       "Check departures now with Digitransit using these two map positions";
+  const by = el(".reach-by input");
+  by.onkeydown = (e) => {
+    if (e.key === "Enter") search();
+  };
   const field = el(".reach-search input"),
     hits = el(".reach-hits");
   function resetField() {
@@ -225,6 +251,11 @@ export function reach(api, { page, button }) {
         s[2] + " · " + s[1] + (mode[s[5]] ? " · " + mode[s[5]] : "");
       duration.textContent =
         arrivals[i] < 0 ? "None in 1 h" : Math.ceil(arrivals[i] / 60) + " min";
+      if (reverse && arrivals[i] >= 0)
+        duration.textContent =
+          at - arrivals[i] * 1000 < Date.now()
+            ? "Passed"
+            : time.format(at - arrivals[i] * 1000);
       if (choosing) duration.textContent = "Start B";
       row.append(name, duration);
       row.onclick = () => {
@@ -284,25 +315,37 @@ export function reach(api, { page, button }) {
   go("previous").ariaLabel = "Previous stop";
   go("next").ariaLabel = "Next stop";
   function press() {
-    el(".reach-origin").textContent =
-      friend >= 0
+    go("reverse").hidden = choosing || friend >= 0;
+    go("reverse").textContent = reverse ? "Depart from here" : "Arrive here by";
+    el(".reach-by").hidden = el(".reach-hint").hidden = !reverse;
+    go("meet").hidden = reverse;
+    go("reset").textContent = reverse ? "Use map as destination" : "Map origin";
+    go("start").textContent = reverse ? "Make destination" : "Start from here";
+    for (const d of [0, 30, 60]) go("d" + d).hidden = reverse;
+    el(".reach-origin").textContent = reverse
+      ? "To · " + origin.name
+      : friend >= 0
         ? "A · " + origin.name + " / B · " + other().name
         : origin.name;
     go("meet").textContent =
       friend >= 0 ? "End meetup" : choosing ? "Cancel" : "Meet a friend";
     go("meet").disabled = !arrivals && friend < 0;
-    field.placeholder = choosing
-      ? "Friend’s starting stop or code"
-      : friend >= 0
-        ? "Find a meeting stop"
-        : "Find a stop or code";
+    field.placeholder = reverse
+      ? "Starting stop or code"
+      : choosing
+        ? "Friend’s starting stop or code"
+        : friend >= 0
+          ? "Find a meeting stop"
+          : "Find a stop or code";
     field.setAttribute(
       "aria-label",
-      choosing
-        ? "Friend’s starting stop"
-        : friend >= 0
-          ? "Meeting stop"
-          : "Destination name or stop code",
+      reverse
+        ? "Starting stop or code"
+        : choosing
+          ? "Friend’s starting stop"
+          : friend >= 0
+            ? "Meeting stop"
+            : "Destination name or stop code",
     );
     el(".reach-options > div").textContent =
       friend >= 0
@@ -346,7 +389,7 @@ export function reach(api, { page, button }) {
       offshore = data.offshore;
       filter();
     } else if (data.action === "route") {
-      showOptions(data.times);
+      if (!reverse) showOptions(data.times);
       if (arrivals[selected] < 0 || arrivals[selected] > minutes * 60) {
         revealRoute();
         return;
@@ -391,20 +434,52 @@ export function reach(api, { page, button }) {
         interval(seconds);
       route.append(name);
     }
-    let previous = at;
+    let previous = reverse ? at - seconds * 1000 : at;
+    if (reverse) {
+      const summary = document.createElement("b");
+      summary.className = "reach-wait";
+      const arrival = legs?.at(-1)?.arrival ?? at;
+      summary.textContent =
+        (previous < Date.now() ? "Scheduled " : "Leave by ") +
+        meetingClock(previous) +
+        " · Arrive ≈ " +
+        meetingClock(arrival) +
+        (previous < Date.now() ? " · Already passed" : "");
+      if (arrival < at)
+        summary.textContent +=
+          " · " + interval((at - arrival) / 1000) + " early";
+      route.append(summary);
+      if (previous >= Date.now()) {
+        expiry = setTimeout(
+          () => {
+            summary.textContent =
+              "Departure time passed · " + meetingClock(previous);
+            picker.textContent =
+              stops[selected][2] + " " + stops[selected][1] + " · Passed";
+          },
+          Math.max(0, previous - Date.now() + 1),
+        );
+      }
+    }
     if (!legs?.length)
       route.append(
         seconds
           ? "Walk ≈ " +
               interval(seconds) +
               " · Arrive " +
-              clock(at + seconds * 1000)
+              clock(reverse ? at : at + seconds * 1000)
           : "Already there",
       );
     else
       for (const l of legs) {
         if (l.finish) {
           const final = document.createElement("div");
+          if (reverse) {
+            final.textContent =
+              "Walk ≈ " + interval(l.walkSeconds) + " to " + origin.name;
+            route.append(final);
+            continue;
+          }
           final.textContent =
             "Walk + change allowance ≈ " +
             interval(l.walkSeconds) +
@@ -434,7 +509,7 @@ export function reach(api, { page, button }) {
         gap.textContent =
           (previous === at ? "Wait ≈ " : "Wait to transfer ≈ ") +
           interval(wait);
-        route.append(gap);
+        if (!reverse || previous !== at - seconds * 1000) route.append(gap);
         previous = l.arrival;
         const row = document.createElement("div"),
           badge = document.createElement("strong");
@@ -443,7 +518,7 @@ export function reach(api, { page, button }) {
           .join(" ");
         row.append(
           badge,
-          clock(l.departure) +
+          (reverse ? meetingClock(l.departure) : clock(l.departure)) +
             " " +
             stops[l.from][2] +
             " " +
@@ -522,6 +597,7 @@ export function reach(api, { page, button }) {
     url: new URL(schedule, location.href).href,
   });
   function clear() {
+    clearTimeout(expiry);
     el(".reach-meeting b").textContent = "";
     selected = -1;
     legs = otherPath = null;
@@ -547,7 +623,9 @@ export function reach(api, { page, button }) {
     el(".reach-meeting").hidden = true;
     press();
     if (!stops) return;
-    at = snapshot ?? Math.ceil(Date.now() / 1000) * 1000 + delay * 60000;
+    at = reverse
+      ? deadline(by.value, Date.now())
+      : (snapshot ?? Math.ceil(Date.now() / 1000) * 1000 + delay * 60000);
     field.disabled = true;
     resetField();
     status.textContent = "Checking departures…";
@@ -556,21 +634,27 @@ export function reach(api, { page, button }) {
     arrivals = null;
     draw();
     revision = ++id;
-    if (at < first || at >= last) {
+    if (!Number.isFinite(at)) {
+      status.textContent = "Enter a Helsinki time and choose Set time.";
+      return;
+    }
+    const offset = reverse ? 3600000 : 0;
+    if (at - offset < first || at - offset >= last) {
       status.textContent =
         "Outside this timetable. Searches available from " +
-        date.format(first) +
+        date.format(first + offset) +
         " " +
-        time.format(first) +
+        time.format(first + offset) +
         " until " +
-        date.format(last) +
+        date.format(last + offset) +
         " " +
-        time.format(last) +
+        time.format(last + offset) +
         " Helsinki time.";
       return;
     }
     worker.postMessage({
       action: "search",
+      reverse,
       delay,
       id,
       at,
@@ -589,10 +673,16 @@ export function reach(api, { page, button }) {
     oy = yOf(origin.lat);
     mapScale =
       (360 * 111.32 * Math.cos((origin.lat * Math.PI) / 180)) / (16384 * tile);
+    const now = Date.now();
     for (let i = 0; i < stops.length; i++) {
       x[i] = (xOf(stops[i][4]) - ox) * mapScale;
       y[i] = (yOf(stops[i][3]) - oy) * mapScale;
-      if (arrivals[i] >= 0 && arrivals[i] <= minutes * 60) list.push(i);
+      if (
+        arrivals[i] >= 0 &&
+        arrivals[i] <= minutes * 60 &&
+        (!reverse || at - arrivals[i] * 1000 >= now)
+      )
+        list.push(i);
     }
     list.sort((a, b) => arrivals[a] - arrivals[b] || a - b);
     el(".reach-meeting").hidden = !pair;
@@ -607,19 +697,28 @@ export function reach(api, { page, button }) {
       if (preference) destination = choices[preference];
       else if (destination < 0) destination = choices.earliest;
     }
-    status.textContent =
-      date.format(at) +
-      " " +
-      time.format(at) +
-      " → " +
-      clock(at + minutes * 60000) +
-      " · " +
-      list.length.toLocaleString("en-GB") +
-      (pair ? " shared stop points" : " stop points");
+    status.textContent = reverse
+      ? "By " +
+        date.format(at) +
+        " " +
+        time.format(at) +
+        " · " +
+        list.length.toLocaleString("en-GB") +
+        " starting stops"
+      : date.format(at) +
+        " " +
+        time.format(at) +
+        " → " +
+        clock(at + minutes * 60000) +
+        " · " +
+        list.length.toLocaleString("en-GB") +
+        (pair ? " shared stop points" : " stop points");
     picker.textContent = list.length
-      ? "Tap a dot for its itinerary"
+      ? reverse
+        ? "Tap a starting stop to see when to leave"
+        : "Tap a dot for its itinerary"
       : offshore
-        ? "Offshore · Move to land and tap Map origin"
+        ? "Offshore · Move the map point to land"
         : pair
           ? "Try another departure time"
           : "Try a busier starting point";
@@ -668,7 +767,11 @@ export function reach(api, { page, button }) {
     destination = selected = i;
     if (endpoint) {
       go("live").disabled = false;
-      go("live").textContent = friend >= 0 ? "Live from A" : "Check live now";
+      go("live").textContent = reverse
+        ? "Live · leave now"
+        : friend >= 0
+          ? "Live from A"
+          : "Check live now";
       go("liveB").disabled = false;
       go("liveB").textContent = "Live from B";
     }
@@ -682,7 +785,9 @@ export function reach(api, { page, button }) {
         arrivals[i] < 0
           ? pair
             ? "At least one person cannot reach this stop in an hour."
-            : "No route within 60 minutes from this origin at this time."
+            : reverse
+              ? "No route found from this stop in the last hour before the deadline."
+              : "No route within 60 minutes from this origin at this time."
           : "Outside this window · " +
             Math.ceil(arrivals[i] / 60) +
             " min. Choose a longer duration.";
@@ -702,8 +807,10 @@ export function reach(api, { page, button }) {
       " " +
       stops[i][1] +
       " · " +
-      Math.ceil(arrivals[i] / 60) +
-      " min";
+      (reverse
+        ? (at - arrivals[i] * 1000 < Date.now() ? "Passed · " : "Leave ") +
+          meetingClock(at - arrivals[i] * 1000)
+        : Math.ceil(arrivals[i] / 60) + " min");
     actionsRow.hidden = false;
     if (Math.abs(X(i) - 180) > 165 || Math.abs(Y(i) - 145) > 130) {
       cx = x[i];
@@ -804,7 +911,7 @@ export function reach(api, { page, button }) {
     ctx.globalAlpha = 1;
     ctx.lineWidth = pair ? 2.6 : 1.6;
     ctx.strokeStyle = pair ? "#81dfff" : "white";
-    let prev = -1;
+    let prev = reverse ? selected : -1;
     function link(i, dash, points) {
       ctx.setLineDash(dash ? [3, 3] : []);
       ctx.beginPath();
@@ -837,7 +944,10 @@ export function reach(api, { page, button }) {
           link(leg.from, true, leg.points);
           link(leg.to, false);
         }
-      else if (selected >= 0 && approach) link(selected, true, approach);
+      else if (selected >= 0 && approach) {
+        prev = -1;
+        link(selected, true, approach);
+      }
     }
     path(legs, approach);
     if (otherPath) {
@@ -922,6 +1032,7 @@ export function reach(api, { page, button }) {
   return {
     dispose() {
       closed = true;
+      clearTimeout(expiry);
       cancelAnimationFrame(frame);
       map.onload = null;
       worker.terminate();

@@ -281,3 +281,25 @@
     grid-column: 2;
   }
 }
+.reach-intro {
+  flex-wrap: wrap;
+}
+.reach-by label {
+  color: #bde8ff;
+  font-size: 13px;
+}
+.reach-by input {
+  background: #142c45;
+  color: white;
+  color-scheme: dark;
+  font: 16px system-ui;
+  border: 1px solid #4773ae;
+  border-radius: 8px;
+  max-width: 110px;
+  min-height: 42px;
+}
+.reach-hint {
+  grid-column: 2;
+  font: 12px/1.35 system-ui;
+  color: #c1e5ef;
+}

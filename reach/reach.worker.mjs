@@ -59,7 +59,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({
         id,
         action,
-        times: compare(data.index),
+        times: request.reverse ? null : compare(data.index),
         legs: data.hidden ? null : result.route(data.index),
         approach: data.hidden ? null : result.approach(data.index),
         friend:

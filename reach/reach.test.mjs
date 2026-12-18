@@ -496,3 +496,113 @@ test("meeting choices use the slower arrival, cap the trade-off at five minutes 
     balanced: -1,
   });
 });
+
+import { deadline } from "./deadline.mjs";
+test("Helsinki arrival deadlines handle rollover, skipped and repeated wall times", () => {
+  assert.equal(deadline("00:00", start + 85500000), start + 86400000);
+  assert.equal(
+    deadline("03:30", Date.parse("2026-03-28T22:30Z")),
+    Date.parse("2026-03-30T00:30Z"),
+  );
+  assert.equal(
+    deadline("03:30", Date.parse("2026-10-24T23:30Z")),
+    Date.parse("2026-10-25T00:30Z"),
+  );
+  assert.equal(
+    deadline("03:30", Date.parse("2026-10-25T00:45Z")),
+    Date.parse("2026-10-25T01:30Z"),
+  );
+  assert.equal(deadline("24:15", start), undefined);
+});
+test("Reverse trips recover the last feasible ride across midnight with waits, restrictions and transfers", () => {
+  const e = synthetic();
+  const q = { lat: 60.08, lon: 25, at: start + 600000, reverse: true };
+  const r = e.compute(q);
+  assert.deepEqual([...r.arrivals], [590, 490, 210, 50, 0, -1]);
+  assert.deepEqual(
+    r
+      .route(0)
+      .map((l) => [
+        l.line,
+        l.from,
+        l.to,
+        l.departure - start,
+        l.arrival - start,
+      ]),
+    [
+      ["A", 0, 2, 10000, 210000],
+      ["B", 2, 3, 390000, 490000],
+      ["C", 3, 4, 550000, 600000],
+    ],
+  );
+  assert.equal(e.compute({ ...q, at: q.at - 1 }).arrivals[0], -1);
+  assert.equal(e.compute({ ...q, lat: 60.1 }).arrivals[0], -1);
+  assert.equal(
+    e.compute({ ...q, lat: 60, at: start, reverse: false }).arrivals[4],
+    600,
+  );
+  assert.throws(() => e.compute({ ...q, at: e.first + 3599999 }));
+  assert.throws(() => e.compute({ ...q, meetup: true }));
+});
+test("Reverse links keep directional change minima and walk to destination in forward order", () => {
+  const stops = [60, 60.02, 60.021, 60.04].map((lat, i) => [
+    i,
+    "",
+    "",
+    lat,
+    25,
+    3,
+  ]);
+  const run = (minima) =>
+    reachEngine({
+      format: 2,
+      stops,
+      patterns: [
+        { line: "A", parts: [0, 0, 0, 1, 1, 100, 100, 2] },
+        { line: "B", parts: [2, 0, 0, 1, 3, 100, 100, 2] },
+      ],
+      calendar: [0],
+      start: "2026-12-18",
+      end: "2026-12-18",
+      masks: [[0]],
+      minima,
+      maxTime: 6400,
+      groups: [[6000, 0, 6300, 1]],
+    }).compute({ lat: 60.041, lon: 25, at: start + 6520000, reverse: true });
+  assert.equal(run([[1, 2, 201]]).arrivals[0], -1);
+  const result = run([[2, 1, 201]]);
+  assert.equal(result.arrivals[0], 520);
+  const [a, b, end] = result.route(0);
+  assert.equal(a.walkSeconds, 0);
+  assert.equal(b.walkSeconds, 104);
+  assert.equal(end.finish, true);
+  assert.equal(end.arrival, start + 6504000);
+});
+test("Full network reverse searches reproduce routes in chronological order through the final walk", () => {
+  const query = {
+    lat: 60.171,
+    lon: 24.943,
+    at: start + 86400000,
+    reverse: true,
+  };
+  const r = engine.compute(query);
+  let transit = 0,
+    transfers = 0;
+  for (let i = 0; i < r.arrivals.length; i++) {
+    const path = r.route(i);
+    if (!path?.length) continue;
+    transit++;
+    assert.equal(path[0].from, i);
+    assert.equal(path[0].departure, query.at - r.arrivals[i] * 1000);
+    assert.ok(path.at(-1).arrival <= query.at);
+    for (let j = 1; j < path.length; j++) {
+      const l = path[j];
+      if (l.finish) continue;
+      transfers++;
+      assert.ok(
+        l.departure >= path[j - 1].arrival + (60 + l.walkSeconds) * 1000,
+      );
+    }
+  }
+  assert.ok(transit > 100 && transfers > 50);
+});

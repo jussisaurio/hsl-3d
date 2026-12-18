@@ -287,6 +287,68 @@ try {
       await go("reset");
       await ready();
       assert.match(await p.innerText(".reach-origin"), /My location/);
+      await go("reverse");
+      await p.waitForFunction(() =>
+        document.querySelector(".reach-status").textContent.includes("00:00 ·"),
+      );
+      await layout();
+      await p.screenshot({
+        path: "/tmp/by-" + engine.name() + ".jpg",
+        quality: 94,
+      });
+      const by = p.locator(".reach-by input");
+      await by.fill("09:00");
+      await go("apply");
+      await p.waitForFunction(() =>
+        document.querySelector(".reach-status").textContent.includes("09:00 ·"),
+      );
+      await field.fill("Pasila");
+      await hit.waitFor();
+      const departure = (await hit.innerText()).match(/08:\d\d/)[0];
+      await hit.click();
+      await p.waitForSelector(".reach-route .reach-wait");
+      assert(
+        (await p.innerText(".reach-route")).includes("Leave by " + departure),
+      );
+      assert(await p.locator(".reach-options").isHidden());
+      await layout();
+      console.log(
+        engine.name(),
+        "arrive by",
+        await status(),
+        await p.innerText(".reach-route"),
+      );
+      await p.screenshot({
+        path: "/tmp/arrive-" + engine.name() + ".jpg",
+        quality: 94,
+      });
+      if (available) {
+        const n = posted.length;
+        await planner.click();
+        await p.getByText("No journeys found.", { exact: false }).waitFor();
+        assert.equal(posted.length, n + 1);
+        assert.match(
+          await p.locator("#journey input").first().inputValue(),
+          /Pasila/,
+        );
+        assert.match(
+          await p.locator("#journey input").last().inputValue(),
+          /My location/,
+        );
+        await p.click("#journey [aria-label='Close planner']");
+        await p.waitForSelector("#journey", { state: "detached" });
+      }
+      await by.fill("08:05");
+      await go("apply");
+      await p.waitForSelector(".reach-route .reach-wait");
+      assert.match(await p.innerText(".reach-route"), /Already passed/);
+      assert.match(await chosen.innerText(), /Passed/);
+      await go("midnight");
+      await p.waitForSelector(".reach-route .reach-wait");
+      assert.match(await status(), /00:00 ·/);
+      assert.match(await chosen.innerText(), /23:/);
+      await go("reverse");
+      await ready();
       await p.evaluate(
         (t) => {
           Date.now = () => t;

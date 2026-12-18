@@ -108,13 +108,23 @@ export function reachEngine(data, shore) {
   // Each route pattern has identical stop order, dwell and run times, and
   // permissions. Later departures of the same pattern can never overtake.
   const edges = transferLinks(stops, minima, shore?.transfer);
-  let dayKey, departures, boardAt;
-  function prepare(ts) {
+  let dayKey, departures, boardAt, reversedEdges;
+  // Reverse the directed minimum-transfer rules, including when two
+  // platforms have different minima depending on the direction of travel.
+  function transpose() {
+    const links = Array.from({ length: n }, () => []);
+    for (let i = 0; i < n; i++) {
+      const e = edges[i];
+      for (let j = 0; j < e.length; j += 2) links[e[j]].push(i, e[j + 1]);
+    }
+    return links.map((row) => Uint16Array.from(row));
+  }
+  function prepare(ts, reverse) {
     const active = [];
     for (let i = 0; i < bases.length; i++)
       if (bases[i] <= ts + 3600000 && bases[i] + maxTime * 1000 >= ts)
         active.push(i);
-    const key = active.join(",");
+    const key = (reverse ? "back:" : "") + active.join(",");
     if (key === dayKey) return;
     dayKey = key;
     departures = new Map();
@@ -129,10 +139,15 @@ export function reachEngine(data, shore) {
             starts = [];
             departures.set(idx, starts);
             const parts = patterns[idx].parts;
-            for (let k = 0; k < parts.length - 4; k += 4)
-              if (parts[k + 3] & 1) boardAt[parts[k]].push(idx, k);
+            for (
+              let k = reverse ? 4 : 0;
+              k < parts.length - (reverse ? 0 : 4);
+              k += 4
+            )
+              if (parts[k + 3] & (reverse ? 2 : 1))
+                boardAt[parts[k]].push(idx, k);
           }
-          starts.push(bases[i] / 1000 + batch[j]);
+          starts.push((reverse ? -1 : 1) * (bases[i] / 1000 + batch[j]));
         }
       }
     }
@@ -154,6 +169,7 @@ export function reachEngine(data, shore) {
     at = Date.now(),
     minutes = 60,
     meetup = false,
+    reverse = false,
   }) {
     if (!(
       Number.isFinite(lat) &&
@@ -164,10 +180,16 @@ export function reachEngine(data, shore) {
       lon <= 27
     ))
       throw Error("Invalid map position");
-    if (!Number.isFinite(at) || at < first || at >= last)
+    const windowStart = reverse ? at - 3600000 : at;
+    if (reverse && meetup) throw Error("Meetup requires a departure");
+    if (!Number.isFinite(at) || windowStart < first || windowStart >= last)
       throw Error("Timetable outside coverage");
     if (![10, 20, 30, 60].includes(minutes)) throw Error("Invalid horizon");
-    prepare(at);
+    // Negate time and exchange arrival/drop-off with departure/pickup.
+    // The earliest reachable label is now the latest feasible departure.
+    prepare(windowStart, reverse);
+    const sign = reverse ? -1 : 1;
+    const transfers = reverse ? (reversedEdges ??= transpose()) : edges;
     const origin = shore?.origin(lat, lon);
     function walk(from, to, d, path) {
       if (!shore) return d;
@@ -179,8 +201,8 @@ export function reachEngine(data, shore) {
         path,
       );
     }
-    const sec = Math.ceil(at / 1000),
-      limit = Math.floor(at / 1000) + minutes * 60;
+    const sec = Math.ceil((sign * at) / 1000),
+      limit = Math.floor((sign * at) / 1000) + minutes * 60;
     const arrivals = new Int16Array(n).fill(-1),
       // Walking cannot be chained. A quicker direct walk is still a valid
       // destination but does not replace a ride for transfer purposes.
@@ -222,14 +244,15 @@ export function reachEngine(data, shore) {
           pattern = patterns[idx],
           p = pattern.parts;
         const starts = departures.get(idx),
-          departureOffset = p[k + 2];
+          departureOffset = reverse ? -p[k + 1] : p[k + 2];
         const base = starts[lowerBound(starts, time - departureOffset)];
         if (base === undefined || base + departureOffset > limit) continue;
-        for (let u = k + 4; u < p.length; u += 4) {
-          const at = base + p[u + 1],
+        for (let u = k + 4 * sign; u >= 0 && u < p.length; u += 4 * sign) {
+          const at = base + (reverse ? -p[u + 2] : p[u + 1]),
             stop = p[u];
           if (at > limit) break;
-          if (!(p[u + 3] & 2) || alighted[stop] <= at - sec) continue;
+          if (!(p[u + 3] & (reverse ? 1 : 2)) || alighted[stop] <= at - sec)
+            continue;
           alighted[stop] = at - sec;
           const path = {
             line: pattern.line,
@@ -243,7 +266,7 @@ export function reachEngine(data, shore) {
             arrivals[stop] = at - sec;
             paths[stop] = path;
           }
-          const e = edges[stop];
+          const e = transfers[stop];
           for (let l = 0; l < e.length; l += 2)
             offer(e[l], at + e[l + 1], path);
         }
@@ -274,6 +297,60 @@ export function reachEngine(data, shore) {
         if (!Number.isInteger(i) || i < 0 || i >= n || paths[i] === undefined)
           return null;
         const legs = [];
+        if (reverse) {
+          let previous;
+          for (let p = paths[i]; p; p = p.prior) {
+            const from = p.to,
+              to = p.from;
+            const points = [];
+            let walkSeconds = 0;
+            if (previous) {
+              const a = stops[previous.to],
+                b = stops[from];
+              walkSeconds = foot(
+                walk(
+                  previous.to,
+                  from,
+                  distance(a[3], a[4], b[3], b[4]),
+                  points,
+                ),
+              );
+            }
+            const leg = {
+              line: p.line,
+              from,
+              to,
+              departure: -p.arrival,
+              arrival: -p.departure,
+              walkSeconds,
+              points,
+            };
+            legs.push(leg);
+            previous = leg;
+          }
+          if (previous) {
+            const a = stops[previous.to],
+              points = [];
+            const walkSeconds = foot(
+              walk(
+                undefined,
+                previous.to,
+                distance(lat, lon, a[3], a[4]),
+                points,
+              ),
+            );
+            if (walkSeconds)
+              legs.push({
+                finish: true,
+                from: previous.to,
+                to: -1,
+                points: points.reverse(),
+                walkSeconds,
+                arrival: previous.arrival + walkSeconds * 1000,
+              });
+          }
+          return legs;
+        }
         for (let p = paths[i]; p; p = p.prior) {
           const { line, from, to, departure, arrival } = p;
           const a = p.prior ? stops[p.prior.to] : [0, "", "", lat, lon];

@@ -6,6 +6,12 @@ The comparison starts only on selection. A worker retains two additional arrival
 
 The timetable and worker load only when opened. Scheduled route computation runs on device. Only an explicit live check sends the origin and destination coordinates to the planner service and Digitransit. It requests departures at the current Helsinki time even when a later departure is selected. Closing the planner preserves the comparison. The worker uses one packed HSL schedule, including its own stop names and IDs, independently of live vehicles. The shared City pulse map covers the central region. The distance grid and reachable stops extend beyond it.
 
+## Arrive here by
+
+Choose **Arrive here by** to make the fixed blue map point the destination. Enter the next occurrence of a Helsinki time and press **Set time**, or use **Midnight**. Dots show starting platforms with a scheduled departure in the selected window before that deadline. The search covers at most the final hour and leaves out departures already past at calculation time. Tap a dot or search a starting stop. The itinerary shows the latest scheduled start found, the estimated arrival and any time to spare. **Make destination** moves the blue point to the selected stop. **Live · leave now** checks the same direction in the planner at the current time. It does not check the future deadline.
+
+This mode runs the timetable backwards in the same worker, using arrival times for boarding in the reversed search, departure times for alighting, and transposed directed transfer minima. The 850 m walk connects the final alighting stop to the blue point. There is no initial walk from home to the starting platform. Times assume you can board at departure. Arrive early and check disruptions. A missing result does not rule out an earlier trip or a connection beyond the modelled walks.
+
 ## Meet a friend
 
 Choose **Meet a friend** and enter a second starting stop. The map uses the same scheduled departure instant for A and B. Dots show stops reachable by both, coloured by the longer trip. **Earliest meeting** minimises the later arrival and breaks ties by shortest wait. **Least waiting** minimises the difference between arrivals among stops within five minutes of the earliest meeting and inside the selected window. This uses the fastest known itinerary from each starting point. It does not delay a departure to make the wait shorter.
