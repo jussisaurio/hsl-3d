@@ -23,7 +23,7 @@ let liveBatch = 0,
 export const modes = ["bus", "tram", "train", "metro", "ferry"];
 function append(
   store,
-  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop, doors, acceleration,
+  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop, doors, acceleration, routeId,
 ) {
   if (!modes.includes(mode) || !line || line === "000" || !lat || !lon) return;
   const [x, z] = project(lat, lon);
@@ -43,6 +43,7 @@ function append(
 
   const point = { line, to, x, z, time, angle: angle || 0, speed, delay, nextStop };
   if (store === live) {
+    point.routeId = routeId;
     point.doors = doors;
     point.acceleration = acceleration;
   }

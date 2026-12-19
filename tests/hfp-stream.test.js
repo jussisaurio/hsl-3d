@@ -112,7 +112,7 @@ try {
   tick(60);
   assert.deepEqual(
     received,
-    Array(2).fill([12, "bus", "1-27", "70", "Töölö", 60.1, 24.9, 120, 5, -4, 0, 0, -0.75]),
+    Array(2).fill([12, "bus", "1-27", "70", "Töölö", 60.1, 24.9, 120, 5, -4, 0, 0, -0.75, "route"]),
   );
   tick(29940);
   assert.deepEqual(s.sent[2], packet({ cmd: "pingreq" }));

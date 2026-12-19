@@ -13,11 +13,27 @@ export function installExit(state, dimensions, route, clear, island, walk) {
   const stops = installRideStops(button.parentNode, refresh, state);
   const label = button.lastChild;
   const camera = rideCamera(state);
-  let offered, last;
+  let offered, last, notices, loading;
+  function watchRide(v, online, history, time) {
+    if (!online || !v) {
+      notices?.clear();
+      return;
+    }
+    if (notices) return notices.update(v, history(v.id, true), time);
+    if (!loading) {
+      loading = import("./ride-notices.js")
+        .then(({ rideNotices }) => {
+          notices = rideNotices(button.parentNode);
+          refresh();
+        })
+        .catch(() => {});
+    }
+  }
   function refresh(tick) {
     if (tick !== undefined && tick === last) return;
     last = tick;
-    const { v, time, vehicles, rows } = state();
+    const { v, time, vehicles, rows, online, history } = state();
+    watchRide(v, online, history, time);
     if (!v) camera.reset();
     const point =
       v && landing(v, time, vehicles, rows, route, dimensions, clear, island);

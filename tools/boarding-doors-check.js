@@ -43,7 +43,7 @@ try {
           body: `
  const lat=Math.atan(Math.sinh(Math.PI*(1-(4742+417/1216)/8192)))*180/Math.PI;
  const lon=((244/1216+9327-8192)*360)/16384;
- let doors=null,last=0,moving=0,arrive=false,incoming=false;
+ let routeId="1078",nextPole=1020105,doors=null,last=0,moving=0,arrive=false,incoming=false;
  function send(){
   const time=Math.floor(Date.now()/1000)-3;
   if(time<=last)return;
@@ -59,14 +59,14 @@ try {
     ]:[]),
     ...(arrive ? [
        [time,"bus","night",${direction ? '"78","Viikki"' : '"78N","Night"'},lat+.00010,lon-.00019,0,0,0,1020105,1,0],
-       [time,"bus","match","78","Latokartano",lat+.00010,lon-.000015,0,0,0,1020105,1,0]
+       [time,"bus","match","78","Latokartano",lat+.00010,lon-.000015,0,0,0,nextPole,1,0,routeId]
     ]:[]),
     [time,"bus","fixture",${waitLine ? '"71"' : '"78"'},"Latokartano",lat+moving*.00009,lon,0,moving*8,0,1020105,doors,0],
     [time,"bus","other0","65","Rautatientori",60.189,24.955,0,0,0,1020106,null,null],
     [time,"bus","other1","65","Rautatientori",60.192,24.955,0,0,0,1020106,null,null]
   ]);
  }
- onmessage=e=>{if(e.data==="incoming")incoming=true;else if(e.data==="arrive")arrive=true;else if(typeof e.data==="number")doors=e.data;else if(e.data==="depart"){moving=1;doors=0}};
+ onmessage=e=>{if(e.data==="advance")nextPole=1020106;else if(e.data==="switch")routeId="1078N";else if(e.data==="incoming")incoming=true;else if(e.data==="arrive")arrive=true;else if(typeof e.data==="number")doors=e.data;else if(e.data==="depart"){moving=1;doors=0}};
  send();setInterval(send,100);
  `,
         }),
@@ -94,6 +94,26 @@ try {
               rows: direction
                 ? [
                     entry,
+                    {
+                      ...entry,
+                      id: "route",
+                      title: "Line-wide diversion",
+                      codes: [],
+                      scopes: [{ route: "HSL:1078N" }],
+                    },
+                    {
+                      ...entry,
+                      id: "next",
+                      title: "Next stop relocated",
+                      codes: [],
+                      scopes: [{ stop: "HSL:1020105", route: "HSL:1078" }],
+                    },
+                    {
+                      ...entry,
+                      id: "wrong-route",
+                      title: "Different route",
+                      scopes: [{ stop: "HSL:1020105", route: "HSL:1078N" }],
+                    },
                     {
                       ...entry,
                       id: "elsewhere",
@@ -320,6 +340,40 @@ try {
           () => document.querySelector("#line").dataset.id === "match",
         );
         console.log("boarded", await page.locator("#line").textContent());
+        if (direction) {
+          const box = page.locator("#ride-notices");
+          await box.locator("summary").filter({ hasText: "1 related" }).click();
+          await box.locator("article").waitFor();
+          assert.match(await box.innerText(), /Next stop relocated/);
+          assert.match(await box.innerText(), /marked boarding/);
+          await page.waitForFunction(() => {
+            const panel = document
+              .querySelector("#info")
+              .getBoundingClientRect();
+            const body = document
+              .querySelector("#ride-notices")
+              .getBoundingClientRect();
+            return body.bottom <= panel.bottom && body.top >= panel.top;
+          });
+          await page.screenshot({
+            path: "/tmp/ride-alert-" + engine.name() + ".jpg",
+          });
+          await page.evaluate(() => window.testFeed.postMessage("advance"));
+          await box.waitFor({ state: "hidden" });
+          assert.equal(notices, 1);
+          await page.evaluate(() => window.testFeed.postMessage("switch"));
+          await box.locator("summary").filter({ hasText: "1 related" }).click();
+          assert.match(await box.innerText(), /Line-wide diversion/);
+          assert.doesNotMatch(
+            await box.innerText(),
+            /Next stop relocated|Different route/,
+          );
+          assert.equal(notices, 1);
+          console.log(
+            "Next-stop notice cleared and route changed, shared requests",
+            notices,
+          );
+        }
         assert.deepEqual(errors, []);
         continue;
       }

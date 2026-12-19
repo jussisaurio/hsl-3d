@@ -46,6 +46,7 @@ assert.deepEqual(batches[0][0], [
   0,
   null,
   null,
+  "route",
 ]);
 for (let i = 0; i < 384; i++) send(topic, row(i));
 assert.deepEqual(
@@ -72,7 +73,7 @@ for (const [drst, acc] of [
 }
 mock.timers.tick(60);
 assert.deepEqual(
-  batches.at(-1).map((r) => r.slice(11)),
+  batches.at(-1).map((r) => r.slice(11, 13)),
   [
     [1, 0],
     [0, -1.23],

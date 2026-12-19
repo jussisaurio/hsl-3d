@@ -41,6 +41,7 @@ export function batchReports(post, observe) {
       Number(t[13]) || 0,
       v.drst === 0 || v.drst === 1 ? v.drst : null,
       Number.isFinite(v.acc) ? v.acc : null,
+      t[9],
     ]);
     if (rows.length >= 192) flush();
     else if (!timer) timer = setTimeout(flush, 60);
