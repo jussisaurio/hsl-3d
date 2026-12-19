@@ -45,11 +45,20 @@ for (const [w, h] of [
     "stop12",
     "westtracks",
     "lasipalatsi",
+    "undercover",
   ];
   const station = stationViews(w, h);
   assert.equal(station.length, keys.length);
   for (const [i, key] of keys.entries())
     assert.deepEqual(preset(key, false, false, false, w, h), station[i]);
+  const [, x, z, distance, yaw, pitch] = preset("undercover", false, false, false, w, h);
+  const [, , angle, , , , , sx, sz] = JSON.parse(read("public/stops.json"))
+    .find((row) => row[4] === "H2044");
+  const dx = x + distance * Math.cos(pitch) * Math.sin(yaw) - sx;
+  const dz = z + distance * Math.cos(pitch) * Math.cos(yaw) - sz;
+  assert(Math.abs(dx * Math.cos(angle) + dz * Math.sin(angle)) < 1.9);
+  assert(Math.abs(dz * Math.cos(angle) - dx * Math.sin(angle)) < 0.55);
+  assert(distance * Math.sin(pitch) < 2.44);
   for (const [i, tour] of [
     harborViews(),
     districtViews,
