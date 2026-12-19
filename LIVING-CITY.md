@@ -2,9 +2,17 @@
 
 A rider at a Helsinki stop should recognise the scene outside their window. A visitor should be able to explore how the city works, play with it and tell what is happening now, what was recorded and what the app has inferred.
 
-## First priority · The first minute in Helsinki
+## Active scope · Helsimki launch criteria
 
-Focus on the city itself. A new visitor should spot a real service, take a seat, look out the window, catch another line or step onto a pavement and explore. Make search and journey planning easy to find. Keep Side trips available behind the ticket icon and G. Defer new menu entries and standalone games. Put humour and discoveries in the trip. Check the opening, ride, alighting and return to the map on both desktop and phone before adding more.
+The owner limited ongoing work on 19 December 2026 to these three outcomes and standard engineering quality. This decision supersedes the older priority list, independent research directions and outstanding suggestions in the history below. Preserve existing features. Leave unrelated additions and experiments parked unless the owner explicitly changes scope.
+
+1. **A great first minute.** Start in recognisable Helsinki. Let someone notice a service, join it, look around and get back to the street without needing instructions or a menu tour. Check a fresh visit on desktop and phone. Record what a first-time visitor can discover and do within 60 seconds, including when live service is sparse.
+2. **A city that reacts.** Make transit, people, traffic and weather visibly affect each other in the ordinary street and passenger views. Show how an actual service change affects the journey and what someone can do about it. Distinguish reported events, estimates, replay and simulation. Verify with real reports and reproducible scenarios, including missing or late data.
+3. **Trust on an ordinary phone.** Keep movement smooth and streets believable beyond the centre. Verify touch, keyboard and Mac trackpad journeys across modes, backgrounding and reconnects. Check that the camera stays predictable, vehicles persist and controls never strand the player. Keep hardware evidence distinct from browser emulation.
+
+Use the Suomenlinna ferry to Kauppatori and onward tram as a continuous launch test. Check boarding, changing views, stepping ashore, walking, waiting, responding to a disruption, boarding again and leaving the ride. Include rain and passenger reactions. The stationary ferry replay exercises one part of that journey. It cannot establish that the full trip works in Live.
+
+Before starting a change, identify the specific gap in one of these outcomes or a concrete quality issue and decide how to verify it. Choose the most consequential gap. Performance, reliability, accessibility, correctness, privacy, security, licensing, testing and release safety remain ongoing responsibilities. Keep the existing production gates. Avoid new standalone games, menus, datasets and research projects unrelated to these criteria.
 
 ## Release announcements
 
@@ -155,9 +163,9 @@ Every announcement must stand on its own for someone returning after a break. Li
 - Cold surprise rides now wait for the seat and nearby scene. Keep a last reported pose across gaps and renew the reconnect window after page restoration. Retest real iOS suspension and memory eviction separately.
 - Opening JavaScript measured 421,437 compressed bytes on Pages, down from 428,951. Keep the 17 new map, timetable and archive files out of startup.
 
-## Integration queue
+## Archived integration queue and original priorities
 
-Finish the current release and verify it on Pages before starting another batch. Use extra workers only for a specific deliverable that can be integrated. No automatic slot filling.
+Historical context only. The active scope above governs future work.
 
 | Work | Evidence and next decision |
 | --- | --- |
@@ -182,10 +190,10 @@ Finish the current release and verify it on Pages before starting another batch.
 
 - In each production announcement, name the new features, where to find them and how to try them. Distinguish reported data from simulation and keep unshipped work separate.
 
-- Check Git, any active deployment and the last evidence below before resuming. Work on the highest unfinished priority while advancing independent research. Revisit the other tracks regularly. Record findings, discarded experiments and next steps here.
+- Check Git, any active deployment and the last evidence below before resuming. Follow the active scope at the top. Do not start automatic worker refills or parallel exploration of parked topics. Record findings, discarded experiments and next steps here.
 - Compare real reports with a deterministic fixture. Keep missing, stale and future data distinct. Inspect rendered results at street and city scale, in desktop and phone layouts. Preserve keyboard, trackpad and touch controls.
 - Measure cold and repeat transfers, frame delivery, GPU, energy and retained memory. Load optional layers on demand. Prefer bounded subscriptions, worker processing, geographic streaming and immutable hashed assets. Keep the existing release checks and investigate failures against live.
-- Check terms, attribution, privacy and cost before adding sources or historical collection. Ask the owner for access when needed. Never commit credentials. Explore aggregate dwell times, transfer reliability, delay propagation and weather effects where permitted.
+- Check terms, attribution, privacy and cost before adding sources or historical collection. Ask the owner for access when needed. Never commit credentials.
 - Publish meaningful verified increments through the Pages release process. Check the deployed artefacts and exercise the live feature. Record what actually shipped separately from prototypes.
 
 ## Evidence
