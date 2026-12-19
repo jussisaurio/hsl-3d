@@ -20,7 +20,14 @@ const element = (type, txt) => {
   return el;
 };
 
-export function portPanel(section, models, select, viewBerth, chart) {
+export function portPanel(
+  section,
+  models,
+  select,
+  viewBerth,
+  chart,
+  callPanel,
+) {
   const status = section.querySelector('[role="status"]'),
     list = section.querySelector(".port-list");
   let board,
@@ -139,7 +146,7 @@ export function portPanel(section, models, select, viewBerth, chart) {
   }
   function update() {
     if (document.hidden) return;
-    if (!section.open && !chart?.open) {
+    if (!section.open && !chart?.open && !callPanel?.open) {
       if (controller || slots.length || attempt) pause();
       return;
     }
@@ -175,6 +182,9 @@ export function portPanel(section, models, select, viewBerth, chart) {
   section.ontoggle = update;
   return {
     update,
+    get loading() {
+      return !!controller;
+    },
     current(now) {
       return freshBoard(board, now) ? board : null;
     },

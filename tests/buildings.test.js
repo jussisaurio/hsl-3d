@@ -231,5 +231,9 @@ const { fitPavement } = await import("../walk-corridor.js");
   const join = [[0, 0, 0], [12, 0, 4]];
   assert.equal(fitPavement(join, ground, post), undefined);
   assert.equal(join[1][0], 8.5);
+  const platform = [[0, 0, 0], [10, 0, 0], [10, 0.1, 4]];
+  assert.equal(fitPavement(platform, ground, post), undefined);
+  assert.deepEqual(platform, [[0, 0, 0], [6.5, 0, 4]]);
+  assert(fitPavement([[0, 0, 0], [10, 0, 1], [10, 0.1, 4]], ground, post));
   assert(fitPavement([[0, 0, 0], [20, 0, 0]], ground, () => 18));
 }

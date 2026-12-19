@@ -25,11 +25,15 @@ export function fitPavement(path, ground, roof) {
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
       length = Math.hypot(dx, dz);
-    // A shelter post can stand on the final dotted join, inside the
-    // existing 5 m arrival radius. End the markers before the post.
+    // A platform line can run right up to a shelter post before the
+    // dotted join. Stop within the 5 m arrival radius on this side.
+    const pole = path.at(-1);
     if (
-      i === path.length - 1 &&
-      b[2] === 4 &&
+      pole[2] === 4 &&
+      (b === pole ||
+        (i === path.length - 2 &&
+          b[2] === 0 &&
+          Math.hypot(b[0] - pole[0], b[1] - pole[1]) < 1)) &&
       length > 0 &&
       Math.hypot(hit[0] - b[0], hit[1] - b[1]) < 3 &&
       roof(hit[0], hit[1], true) === Infinity
@@ -37,8 +41,8 @@ export function fitPavement(path, ground, roof) {
       const t = Math.max(0, 1 - 3.5 / length);
       const end = [a[0] + t * dx, a[1] + t * dz, 4];
       if (!obstruction(a, end)) {
-        path[i] = end;
-        continue;
+        path.splice(i, path.length - i, end);
+        return;
       }
     }
     if (

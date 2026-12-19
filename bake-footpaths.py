@@ -20,7 +20,7 @@ margin = 300
 tiles = {}
 for x, z, *_ in json.loads(Path("public/stops.json").read_text()):
     tiles[math.floor(x/size), math.floor(z/size)] = ({}, bytearray(), bytearray())
-types = ("pedestrian", "footway", "path", "living_street", "steps", "cycleway")
+types = ("pedestrian", "footway", "path", "living_street", "steps", "cycleway", "platform")
 allowed = ("yes", "designated", "permissive", "official")
 
 
@@ -65,6 +65,9 @@ def link(a, b, flags):
             edges.extend(struct.pack("<HHB",ids[a[0]],ids[b[0]],flags))
 
 
+# A short estimated walk inside pedestrian area 457948795 at Kauppatori.
+# Connect the terminal footway to the through path across the square.
+market = {7840043432: None, 8341108996: None}
 for w in osm.FileProcessor(sys.argv[1]).with_locations("sparse_mem_array").with_filter(
     osm.filter.TagFilter(*(("highway", k) for k in types))
 ):
@@ -76,16 +79,32 @@ for w in osm.FileProcessor(sys.argv[1]).with_locations("sparse_mem_array").with_
     if t.get("layer","0") != "0" or t.get("level","0") != "0":
         continue
     kind = t.get("highway")
+    if kind == "platform" and (w.is_closed() or t.get("public_transport") != "platform" or t.get("railway")):
+        continue
     if kind == "cycleway" and t.get("foot") not in allowed:
         continue
     flag = 2 if kind == "steps" else int(t.get("footway") == "crossing" or t.get("cycleway") == "crossing")
     prev = None
     for n in w.nodes:
         current = point(n) if n.location.valid() and n.ref not in blocked else None
+        if current and n.ref in market:
+            market[n.ref] = current
         if prev and current:
             crossing = prev[0] in crossings or current[0] in crossings
             link(prev, current, flag | int(crossing))
         prev = current
+
+if all(market.values()):
+    a, b = market.values()
+    if math.hypot(a[1]-b[1], a[2]-b[2]) < 20:
+        link(a, b, 4)
+        # Alternate aisle through open shelter 93640909. The padded wall
+        # grid of the ticket office clips the mapped centreline. Use
+        # estimated links and keep the original centreline for routing.
+        gate = (-1, 923.7, 777.1)
+        aisle = (-2, 923.7, 762.0)
+        link(gate, aisle, 4)
+        link(aisle, a, 4)
 
 out = Path("footpaths")
 out.mkdir(exist_ok=True)

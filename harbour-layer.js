@@ -33,6 +33,10 @@ export function harbourLayer(
       if (!vessel) return dismiss();
       dismiss();
       layer.id = vessel.fix.mmsi;
+      if (layer.selectHull) {
+        layer.selectHull(vessel);
+        return true;
+      }
       const request = (selected = { vessel });
       import("./ship-card.js")
         .then(({ shipCard }) => {

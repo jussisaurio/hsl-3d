@@ -2,6 +2,7 @@ import { shipCamera, shipViewpoint } from "./ship-camera.js";
 import { revealSpot } from "./trip-reveal.js";
 import { portPanel } from "./port-panel.js";
 import { harbourLayer } from "./harbour-layer.js";
+import { portInfo, shipFacts } from "./ship-details.js";
 import "./harbour-watch.css";
 
 export function watch(api, { page, button, markers, close }) {
@@ -47,6 +48,7 @@ export function watch(api, { page, button, markers, close }) {
     <div id="ais-facts"></div>
     <div class="trip-actions">${button("prev", "‹", "secondary")}${button("centre", "Find ship", "primary")}${button("next", "›", "secondary")}</div>
     ${button("trackShip", "Follow ship", "secondary")}
+    <details class="vessel-call" hidden><summary>Helsinki port call</summary><div role="status"></div></details>
     <details class="ais-chart"><summary>Ship tracks &amp; berth visits</summary><div></div></details>
     <details class="port-board"><summary>Helsinki arrivals &amp; departures</summary>
       <div role="status"></div>
@@ -54,7 +56,7 @@ export function watch(api, { page, button, markers, close }) {
       <small>Helsinki time · Recent port calls and estimates for the next six hours. Find ship uses a current AIS match. View berth shows an approximate quay location. Ports may report late. Check your ferry operator for boarding.</small>
     </details>
     <div class="ais-credit">${button("quay", "Overview")}<a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / Digitraffic</a> <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
-    <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only. Close this panel and tap a ship in 3D to identify it.</small>
+    <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only. Tap a ship in 3D to identify it.</small>
     ${button("stopShips", "Turn off ships", "secondary")}`,
     {
       prev: () => step(-1),
@@ -175,6 +177,8 @@ export function watch(api, { page, button, markers, close }) {
     chart.update(Date.now() / 1000, id);
     chartPanel.scrollIntoView({ block: "start" });
   };
+  const callPanel = el(".vessel-call");
+  const callText = callPanel.querySelector("div");
   const ports = portPanel(
     el(".port-board"),
     () => visible,
@@ -186,7 +190,22 @@ export function watch(api, { page, button, markers, close }) {
     },
     viewBerth,
     chartPanel,
+    callPanel,
   );
+  callPanel.ontoggle = () => {
+    if (disposed) return;
+    next = 0;
+    ports.update();
+  };
+  layer.selectHull = (track) => {
+    id = track.fix.mmsi;
+    berth = undefined;
+    document.getElementById("excursion").classList.add("hull-selected");
+    document.getElementById("excursion").scrollTop = 0;
+    next = 0;
+    if (chartPanel.open) chart?.update(Date.now() / 1000, id);
+    update(performance.now());
+  };
   function visibility() {
     if (document.hidden) ports.pause();
     next = 0;
@@ -219,7 +238,19 @@ export function watch(api, { page, button, markers, close }) {
     const label = berth ? "View berth" : "Find ship";
     if (controls[1].textContent !== label) controls[1].textContent = label;
     if (chartPanel.open && !document.hidden) chart?.update(time);
+    callPanel.hidden = !v;
+    if (!v) callPanel.open = false;
     ports.update();
+    if (callPanel.open && v) {
+      const now = Date.now(),
+        board = ports.current(now);
+      const text = board
+        ? portInfo(board, v, now)
+        : ports.loading
+          ? "Checking port calls…"
+          : "Port information unavailable";
+      if (callText.textContent !== text) callText.textContent = text;
+    }
     if (berth) {
       el("#ais-name").textContent = pin.textContent = "Berth " + berth.code;
       el("#ais-facts").textContent =
@@ -235,16 +266,9 @@ export function watch(api, { page, button, markers, close }) {
           : status === "empty"
             ? "No recent positions"
             : "Listening for ships…";
+    const facts = v && shipFacts(v, api.sea.eye);
     el("#ais-facts").textContent = v
-      ? [
-          Math.round(v.length) + " m",
-          v.fix.speed != null
-            ? ((v.fix.speed * 3600) / 1852).toFixed(1) + " kn"
-            : null,
-          Math.max(0, Math.floor(time - v.fix.time)) + " s ago",
-        ]
-          .filter(Boolean)
-          .join(" · ")
+      ? facts.size + " · " + facts.line
       : visible.length
         ? "Use the arrows to choose another ship."
         : offline
@@ -275,7 +299,8 @@ export function watch(api, { page, button, markers, close }) {
     dispose() {
       document.removeEventListener("visibilitychange", visibility);
       disposed = true;
-      chartPanel.ontoggle = null;
+      layer.selectHull = null;
+      callPanel.ontoggle = chartPanel.ontoggle = null;
       chart?.dispose();
       layer.priority = null;
       layer.id = id;

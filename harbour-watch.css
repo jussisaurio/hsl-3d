@@ -247,3 +247,27 @@
 #excursion .ais-chart [hidden] {
   display: none;
 }
+.vessel-call:not([hidden]) {
+  color: #b8f5e4;
+  font: 600 13px/1.5 system-ui;
+  margin-bottom: 6px;
+}
+.vessel-call summary {
+  cursor: pointer;
+  padding: 9px 0;
+}
+.vessel-call div {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: #d4e6f4;
+}
+/* Keep the compact map view open when a second ship is tapped. */
+#excursion.harbour-watch.trip-reveal.hull-selected .trip-body {
+  display: block;
+  padding: 4px 14px;
+}
+#excursion.harbour-watch.trip-reveal.hull-selected
+  .trip-body
+  > :not(#ais-name, #ais-facts, .vessel-call) {
+  display: none;
+}

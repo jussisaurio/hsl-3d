@@ -77,3 +77,27 @@ assert.equal(leave({ mode: "ferry", x: 1100, z: 1000 }), undefined);
 console.log(
   "Platform, stop register, dock, stale fix and obstruction checks passed",
 );
+
+// The full-city replay samples ferry 19 beside the terminal, 40 m
+// north of the secondary piers. Check all nine fixes against the register.
+const atGate = data("replay").filter(
+  (r) => r[1] === "ferry" && r[2] === "60-4",
+);
+assert(atGate.length >= 2);
+for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
+  const x = ((lon / 360) * 16384 + 8192 - 9327) * 1216;
+  const z =
+    (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
+      4742) *
+    1216;
+  const v = { mode: "ferry", id, line, x, z, angle, speed };
+  const gate = leave(v);
+  assert.equal(gate.onward[4], "H0431");
+  assert.deepEqual([gate.x, gate.z], [923.7, 777.1]);
+  assert.equal(leave({ ...v, speed: 1 }), undefined);
+  assert.equal(leave({ ...v, time: 69 }), undefined);
+  assert.equal(
+    leave(v, () => false),
+    undefined,
+  );
+}

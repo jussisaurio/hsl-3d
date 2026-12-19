@@ -10,6 +10,11 @@ export function installExit(state, dimensions, route, clear, island, walk) {
   button.setAttribute("aria-keyshortcuts", "E");
   button.innerHTML = "<kbd>E</kbd>Get off <span></span>";
   document.querySelector("#info").append(button);
+  const transfer = document.createElement("button");
+  transfer.id = "quay-transfer";
+  transfer.hidden = true;
+  transfer.textContent = "Get off & walk to tram 2 · H0431";
+  button.after(transfer);
   const stops = installRideStops(button.parentNode, refresh, state);
   const label = button.lastChild;
   const camera = rideCamera(state);
@@ -39,19 +44,22 @@ export function installExit(state, dimensions, route, clear, island, walk) {
       v && landing(v, time, vehicles, rows, route, dimensions, clear, island);
     stops(v, time, v && route(v), point);
     offered = point && { id: v.id, ...point };
+    if (transfer.hidden !== !point?.onward) transfer.hidden = !point?.onward;
     if (button.hidden !== !point) button.hidden = !point;
     if (point && label.textContent !== point.stop)
       label.textContent = point.stop;
   }
-  function exit() {
+  function exit(connect = false) {
     const old = offered;
     if (!old) return false;
     refresh();
     if (old.id !== offered?.id || old.stop !== offered.stop) return false;
-    walk(offered);
+    if (connect && (!old.onward || old.onward !== offered.onward)) return false;
+    walk(connect ? offered : { ...offered, onward: undefined });
     return true;
   }
-  button.onclick = exit;
+  button.onclick = () => exit();
+  transfer.onclick = () => exit(true);
   Object.defineProperty(camera, "nextStop", { get: () => stops.nextStop });
   return Object.assign(camera, { refresh, exit });
 }

@@ -33,6 +33,7 @@ async function hullPixels(page, path) {
   assert.fail("Empty harbour screenshot");
 }
 
+const pair = process.argv.includes("--pair");
 const deck = process.argv.includes("--deck");
 const live = process.argv.includes("--ais");
 const server = process.argv.includes("--live")
@@ -116,6 +117,7 @@ try {
               },
             });
           }
+          const second = r.request().url().endsWith("/230000002");
           return r.fulfill({
             json: r.request().url().includes("locations?")
               ? {
@@ -130,13 +132,27 @@ try {
                         timestampExternal: now - 1200,
                       },
                     },
+                    ...(pair
+                      ? [
+                          {
+                            geometry: { coordinates: [24.9653, 60.1636] },
+                            properties: {
+                              mmsi: mmsi + 1,
+                              heading: 175,
+                              cog: 175,
+                              sog: 0,
+                              timestampExternal: now - 1500,
+                            },
+                          },
+                        ]
+                      : []),
                   ],
                 }
               : {
-                  mmsi,
+                  mmsi: second ? mmsi + 1 : mmsi,
                   timestamp: now - 90000,
                   shipType: 60,
-                  name: "TEST LAIVA",
+                  name: second ? "TOINEN LAIVA" : "TEST LAIVA",
                   referencePointA: 96,
                   referencePointB: 96,
                   referencePointC: 16,
@@ -228,8 +244,17 @@ try {
       console.log(engine.name(), name, await page.innerText("#ais-facts"));
       if (!live) {
         assert.equal(name, "TEST LAIVA");
-        assert.match(await page.innerText("#ais-facts"), /192 m.*4.0 kn/);
+        assert.match(await page.innerText("#ais-facts"), /192 × 32 m.*4.0 kn/);
       }
+      if (pair)
+        await page.waitForFunction(
+          () =>
+            document
+              .querySelector("#ais-status")
+              .textContent.includes("2 modelled"),
+          null,
+          { timeout: 18000 },
+        );
       await find.click();
       await page.waitForTimeout(3300);
       await page.screenshot({
@@ -244,6 +269,42 @@ try {
             document.querySelector("#excursion").clientWidth + 1,
         ),
       );
+      if (pair) {
+        const { width, height } = page.viewportSize();
+        const tap = (frac) =>
+          phone
+            ? page.touchscreen.tap(width / 2, height * frac)
+            : page.mouse.click(width * 0.44, height * frac);
+        await tap(phone ? 0.425 : 0.33);
+        await page.waitForSelector('#ais-name:text-is("TOINEN LAIVA")', {
+          timeout: 3500,
+        });
+        assert.equal(await page.locator(".ship-card").count(), 0);
+        assert.equal(await page.innerText("#rivals .race-pin"), "TOINEN LAIVA");
+        await page.click(".vessel-call summary");
+        await page.waitForSelector(
+          '.vessel-call div:text-matches("No recent")',
+        );
+        await page.screenshot({
+          path: "/tmp/ship-pair-" + engine.name() + ".jpg",
+        });
+        if (phone) await page.click(".trip-restore");
+        if (!phone) {
+          await tap(0.5);
+          await page.waitForSelector('#ais-name:text-is("TEST LAIVA")', {
+            timeout: 3500,
+          });
+          await page.waitForSelector(
+            '.vessel-call div:text-matches("Tallinn")',
+          );
+        }
+        assert.deepEqual(errors, []);
+        console.log(
+          engine.name(),
+          "picked second hull with Harbour watch open",
+        );
+        continue;
+      }
       // Close directly from Find ship, including the compact phone header.
       await page.click('#excursion [data-go="close"]');
       await page.waitForTimeout(1000);

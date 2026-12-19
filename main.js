@@ -186,8 +186,8 @@ const streetTour = streetLight === "night" || streetLight === "day";
 const stationLight = streetTour ? streetLight : query.get("station");
 const replayCrossing = crossing === "day" || crossing === "night";
 const ride = replayCrossing ? null : query.get("ride");
-const rideId = ride === "bus" ? "6-1082" : ride === "tram" ? (query.get("line") === "12" ? "40-633" : "40-422") : ride === "train" ? "90-1020" : null;
-const coachRide = !!rideId && ride !== "train";
+const rideId = ride === "ferry" ? "60-4" : ride === "bus" ? "6-1082" : ride === "tram" ? (query.get("line") === "12" ? "40-633" : "40-422") : ride === "train" ? "90-1020" : null;
+const coachRide = !!rideId && ride !== "train" && ride !== "ferry";
 const trainRide = ride === "train" ? query.get("view") : null;
 const initialView = query.get("view");
 const startSeat = (!!rideId || replayCrossing) && ["passenger", "operator", "seat"].includes(initialView);
@@ -531,8 +531,8 @@ function updateExit(inside) {
   loadingExit = import("./ride-exit.js").then(({installExit}) => {
     rideExit = installExit(
       () => {
-        const current = driverRide && vehicles.find(a => a.id === selected);
-        const v = (seatRide || current?.mode === "train") && current;
+        const current = alongside && vehicles.find(a => a.id === selected);
+        const v = (seatRide || current?.mode === "ferry" || (driverRide && current?.mode === "train")) && current;
         return {v, vehicles, time:feedTime, rows:nearbyStops, online, history, board, frame:renderer.info.render.frame};
       },
       dimensions, route,
@@ -547,6 +547,12 @@ function updateExit(inside) {
         x = point.x;
         z = point.z;
         yaw = point.yaw;
+        if (point.onward) {
+          if (filter && filter !== "tram") setFilter("");
+          onward = point.onward;
+          yaw = 0;
+          walkPitch = -.24;
+        }
         wake();
       },
     );
@@ -587,8 +593,8 @@ function setChase(enabled, side = false, cab = false, seated = false, operator =
     : "Take a passenger seat";
   $("#line").dataset.id = "";
   driverRide = enabled && cab;
-  updateExit(inside);
   alongside = enabled && side;
+  updateExit(inside || (alongside && mode === "ferry"));
   const atSide = alongside && !driverRide;
   if(mode==="train"&&!seatRide)$("#seat").title="Ride in the passenger compartment";
   const ferry = mode === "ferry";
@@ -822,7 +828,7 @@ const eye = new T.Vector3();
 let altitudeScale = 1, flyFov = 45;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
-let walkHud, touchStick, sprint, lastExit;
+let walkHud, touchStick, sprint, lastExit, onward;
 function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
 const walkEye = {x:0, y:0, z:0};
 const player = {player:true,px:0,pz:0,vx:0,vz:0};
@@ -914,7 +920,7 @@ function steer(enabled, onFoot = false) {
   }
   if (enabled) used(onFoot ? "walk" : "fly");
   walking = onFoot;
-  lastExit = undefined;
+  lastExit = onward = undefined;
   if (walking && !walkBoards) import("./departures.js").then(module=>{
     walkBoards=module.walkBoards;
     if(walking)walkBoards(()=>online && {x,z});
@@ -1267,7 +1273,7 @@ canvas.onpointerup = (e) => {
   if(!pointers.delete(e.pointerId)) return;
   if (moved < 6 && !e.button) {
     const target = chasing ? null : hit(e);
-    if (!target && !regional && !shipView && !trips?.active && !sprint &&
+    if (!target && !regional && !shipView && (!trips?.active || trips.water) && !sprint &&
         sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
     if (chasing) return;
     if(target?.stop&&!trips?.active)return inspectStop(target);
@@ -1506,7 +1512,7 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
         }
       },
       sea: {
-        ...sea, pin: screen,
+        ...sea, pin: screen, eye: camera.position,
         track: followShip,
         leaveShip,
       },
@@ -2023,7 +2029,7 @@ function frame(now) {
       vehicleTick = tick;
       // Do not carry a previous Get off offer across a report gap,
       // even if both poses fall within the same 250 ms update.
-      if (driverRide) rideExit?.refresh(wasWaiting !== !!heldPose ? undefined : tick);
+      if (driverRide || (alongside && v.mode === "ferry")) rideExit?.refresh(wasWaiting !== !!heldPose ? undefined : tick);
       const line = $("#line"), name = names[v.mode] + "  " + v.line;
       if (line.dataset.id !== v.id) line.dataset.id = v.id;
       if (line.textContent !== name) {
@@ -2191,6 +2197,10 @@ function frame(now) {
         : 0;
   if (walking) {
     walkHud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
+    if (onward && walkHud) {
+      walkHud.walkTo(onward, "2", online);
+      onward = undefined;
+    }
     camera.position.set(x, freeCameraGround(x,z) + 1.7, z);
     camera.rotation.set(walkPitch, yaw, 0, "YXZ");
   } else if (flyingFree) {

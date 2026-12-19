@@ -302,7 +302,9 @@ export function createFinder({
     return button;
   }
   function hide() {
-    input.blur();
+    // A clicked result can still receive the first ride shortcut while
+    // the browser is applying the hidden style to the search panel.
+    if ($("#finder").contains(document.activeElement)) document.activeElement.blur();
     $("#finder").hidden = true;
   }
   function follow(v) {
@@ -353,8 +355,10 @@ export function createFinder({
         input.focus();
         return;
       }
-      if (ride) board(latest);
-      else follow(latest);
+      if (ride) {
+        hide();
+        board(latest);
+      } else follow(latest);
     }
     followButton.onclick = () => open(false);
     row.append(followButton);

@@ -884,7 +884,7 @@ body.seated #punch {height:28px;align-self:end}
     width: min(276px, calc(100cqw - 82px));
     padding: 4px 5px 4px 12px;
   }
-  body.chasing #info.ride-pocket > :not(#line, #ride-open, #ride-leave, #alight, #ride-reminder, #ride-stops) { display:none; }
+  body.chasing #info.ride-pocket > :not(#line, #ride-open, #ride-leave, #alight, #quay-transfer, #ride-reminder, #ride-stops) { display:none; }
   body.chasing #info.ride-pocket #line {
     position:static;
     font-size: 13px;
@@ -893,7 +893,7 @@ body.seated #punch {height:28px;align-self:end}
     text-overflow: ellipsis;
     max-width: 100%;
   }
-  body.chasing #info.ride-pocket :is(#alight,#ride-reminder) { grid-column:1/-1; }
+  body.chasing #info.ride-pocket :is(#alight,#quay-transfer,#ride-reminder) { grid-column:1/-1; }
   body.chasing #info.ride-pocket :is(#ride-open, #ride-leave) {
     display: flex;
     height: 38px;

@@ -7,6 +7,7 @@
   font-size: 13px;
   white-space: nowrap;
 }
+#quay-transfer[hidden],
 #alight[hidden] {
   display: none;
 }
@@ -445,4 +446,13 @@ body.chasing #viewport #info #ride-notices:not([hidden]) {
 body.seated #info #ride-notices p {
   display: block;
   font-size: 14px;
+}
+#quay-transfer:not([hidden]) {
+  display: flex;
+  width: 100%;
+  margin-top: 5px;
+  min-height: 40px;
+  background: #a9f3dc;
+  color: #062437;
+  font: 700 13px system-ui;
 }

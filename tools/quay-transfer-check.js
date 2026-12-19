@@ -1,0 +1,107 @@
+import { preview } from "vite";
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+const site = process.argv.includes("--live")
+  ? null
+  : await preview({ preview: { host: "127.0.0.1", port: 4298 } });
+const base =
+  site?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
+try {
+  for (const engine of [chromium, webkit]) {
+    const phone = engine === webkit;
+    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+    try {
+      const page = await browser.newPage({
+        viewport: phone
+          ? { width: 390, height: 844 }
+          : { width: 1400, height: 850 },
+        isMobile: phone,
+        hasTouch: phone,
+        serviceWorkers: "block",
+      });
+      page.setDefaultTimeout(16000);
+      const errors = [];
+      page.on("pageerror", (err) => errors.push(err.message));
+      const shot = (label) =>
+        page.screenshot({
+          path: "/tmp/quay-" + engine.name() + "-" + label + ".jpg",
+        });
+      const click = (selector) =>
+        phone ? page.tap(selector) : page.click(selector);
+      await page.goto(base + "?ride=ferry&view=deck&light=day");
+      try {
+        await page.waitForSelector("#quay-transfer:not([hidden])");
+        await page.waitForTimeout(1200);
+        await shot("deck");
+        assert.match(await page.innerText("#alight"), /Kauppatori/);
+        await click("#quay-transfer");
+        const bearing = page.locator("#walk-bearing");
+        await bearing.waitFor();
+        await page.waitForFunction(() =>
+          document
+            .querySelector("#walk-bearing em")
+            .textContent.startsWith("≈"),
+        );
+        await page.waitForTimeout(800);
+        console.log(engine.name(), await bearing.innerText());
+        await shot("walk");
+        assert.match(await bearing.innerText(), /H0431/);
+        assert.doesNotMatch(await bearing.innerText(), /Bearing only/);
+        const distance = async () =>
+          parseInt(
+            (await bearing.locator("em").innerText()).replace(/\D/g, ""),
+          );
+        const before = await distance();
+        await click("#walk-bearing");
+        await page.keyboard.down("w");
+        await page.waitForTimeout(3350);
+        await page.keyboard.up("w");
+        await shot("aisle");
+        console.log("progress", before, await distance());
+        assert((await distance()) < before - 3);
+        if (process.argv.includes("--through")) {
+          await page.keyboard.down("Shift");
+          await page.keyboard.down("w");
+          let best = await distance(),
+            stalled = 0;
+          while (!(await bearing.innerText()).includes("Replay")) {
+            await click("#walk-bearing");
+            await page.waitForTimeout(330);
+            const d = await distance();
+            if (d < best) {
+              stalled = 0;
+              best = d;
+            } else if (++stalled > 14) throw Error("Stuck at " + best);
+            if (d % 30 < 2) console.log(engine.name(), d);
+          }
+          await page.keyboard.up("w");
+          await page.keyboard.up("Shift");
+          console.log("arrived", await bearing.innerText());
+          await shot("arrived");
+          assert.match(await bearing.innerText(), /Replay.*H0431/);
+        }
+        await click("#search");
+        await page.fill("#finder input", "19");
+        await click("#results [data-mode=ferry] + .ride-direct");
+        await page.waitForSelector("body.seated #quay-transfer:not([hidden])");
+        if (phone) await click("#alight");
+        else await page.keyboard.press("e");
+        await page.waitForSelector("#boarding button");
+        assert.match(await page.innerText("#boarding"), /19/);
+        assert(await bearing.isHidden());
+        await click("#mode-pan");
+        assert(await page.isHidden("#walk-hud"));
+        console.log(engine.name(), "Search → Ride → ordinary exit → Pan");
+        assert.deepEqual(errors, []);
+      } catch (e) {
+        await shot("failure");
+        console.log(errors, (await page.innerText("body")).slice(0, 800));
+        throw e;
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await site?.close();
+}

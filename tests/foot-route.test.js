@@ -152,3 +152,18 @@ test("turns are relative to the walk and estimated joins are not turns", () => {
   assert.equal(follow(0, -10).text, "Left in 10 m");
   assert.equal(follow(-8, -20).text, "Est. walk");
 });
+
+test("Kauppatori routes through the gate, plaza and mapped tram crossing", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const raw = gunzipSync(readFileSync("footpaths/0_0.pack"));
+  const g = footGraph(
+    raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length),
+    0,
+    0,
+  );
+  const path = footRoute(g, 923.7, 777.1, 736.54, 742.12);
+  assert(path.some(([x, z, flag]) => x === 904.9 && z === 756.9 && flag === 4));
+  assert(path.some(([x, z, flag]) => x === 737.8 && z === 764 && flag === 1));
+  assert.equal(followPath(path)(923.7, 777.1).distance, 225);
+});
