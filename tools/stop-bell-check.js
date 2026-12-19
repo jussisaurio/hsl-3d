@@ -109,7 +109,41 @@ try {
             await page.screenshot({ path: prefix + "-guide.jpg" });
             await click("#walk-bearing");
             assert(await page.isVisible("#mode-walk[aria-pressed=true]"));
-            await click("#walk-path");
+            if (process.argv.includes("--through")) {
+              const initial = await guide.innerText();
+              assert.doesNotMatch(initial, /Bearing only/);
+              let last = Infinity,
+                at = 0,
+                crossing = false;
+              const limit = Date.now() + 65000;
+              await page.keyboard.down("Shift");
+              await page.keyboard.down("w");
+              try {
+                while (Date.now() < limit) {
+                  const msg = await guide.innerText();
+                  const left = Number(msg.match(/≈(\d+)/)?.[1]);
+                  if (!left) break;
+                  if (msg.includes("Crossing")) crossing = true;
+                  if (left < last - 5) {
+                    last = left;
+                    console.log("remaining", left, msg.split("\n")[1]);
+                  }
+                  if (left < 56 && !at) {
+                    await page.screenshot({ path: prefix + "-canopy.jpg" });
+                    at = left;
+                  }
+                  await guide.evaluate((el) => el.click());
+                  await page.waitForTimeout(210);
+                }
+              } finally {
+                await page.keyboard.up("w");
+                await page.keyboard.up("Shift");
+              }
+              console.log("destination", await guide.innerText());
+              await page.screenshot({ path: prefix + "-end.jpg" });
+              assert(crossing && at && last < 12);
+              assert.match(await guide.innerText(), /Kaisaniemenpuisto/);
+            } else await click("#walk-path");
             await page.waitForFunction(
               () =>
                 document.querySelector("#walk-path")?.innerText !== "×" ||

@@ -187,3 +187,49 @@ update(cam);
 assert.equal(entry.decks.visible, true);
 assert.equal(entry.group.children.length, 1);
 assert.equal(decks.instanceCount, 18);
+
+// A roof is still solid for flights and shadows when the street beneath
+// is open. Ground clearance must not erase a separate overlapping wall.
+const { walkingHeight } = await import("../walk-height.js");
+const { fitPavement } = await import("../walk-corridor.js");
+{
+  function shelter(parts, mask) {
+    return extrude(
+      { length: parts.length, feature: (i) => parts[i] },
+      "test",
+      new Float32Array(77 * 77),
+      mask,
+      [[10, 20, 20, 30]],
+    );
+  }
+  const cover = box(10, 5);
+  const mid = 12 * cells + 7;
+  const tile = shelter([cover]);
+  assert.equal(tile.heights[mid], 5);
+  assert.equal(walkingHeight(tile, mid, 15, 25, true), -Infinity);
+  assert.equal(walkingHeight(tile, 10 * cells + 6, 12.875, 20.75, true), Infinity);
+  assert.equal(walkingHeight(tile, 10 * cells + 6, 12.875, 20.75, false), -Infinity);
+  const low = shelter([box(10, 2)]);
+  assert.equal(walkingHeight(low, mid, 15, 25, true), 2);
+  const survey = new Uint8Array(cells * cells);
+  survey[mid] = 24;
+  assert.equal(walkingHeight(shelter([cover], survey), mid, 15, 25, true), 24);
+  for (const stack of [[cover, box(14, 8)], [box(14, 8), cover]])
+    assert.equal(walkingHeight(shelter(stack), mid, 15, 25, true), 8);
+
+  const ground = () => 0;
+  const post = (x, z, centre) => centre && Math.hypot(x - 10, z) < .55 ? Infinity : -Infinity;
+  const path = [[0, 0, 0], [20, 0, 0]];
+  assert.equal(fitPavement(path, ground, post), undefined);
+  assert.equal(path.length, 4);
+  assert.deepEqual(path.at(-1), [20, 0, 0]);
+  for (const flag of [1, 2, 4]) {
+    const fixed = [[0, 0, 0], [20, 0, flag]];
+    assert(fitPavement(fixed, ground, post));
+    assert.equal(fixed.length, 2);
+  }
+  const join = [[0, 0, 0], [12, 0, 4]];
+  assert.equal(fitPavement(join, ground, post), undefined);
+  assert.equal(join[1][0], 8.5);
+  assert(fitPavement([[0, 0, 0], [20, 0, 0]], ground, () => 18));
+}

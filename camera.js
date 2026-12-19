@@ -73,9 +73,10 @@ export function roofFloor(x, z, roof, eyeY, walkGround) {
       return -Infinity;
   }
   let floor = -Infinity;
-  for (let a = -2; a <= 2; a += 2)
-    for (let b = -2; b <= 2; b += 2) {
-      const h = roof(x + a, z + b, false);
+  const reach = walkGround ? 1.5 : 2;
+  for (let a = -reach; a <= reach; a += reach)
+    for (let b = -reach; b <= reach; b += reach) {
+      const h = roof(x + a, z + b, !!walkGround && !a && !b);
       if (h) floor = Math.max(floor, h + 5);
     }
   return floor;
@@ -375,7 +376,7 @@ export function translateGround(point, yaw, right, back) {
 export function walkLanding(x, z, roof, ground) {
   function clear(a, b) {
     const y = ground(a,b) + 1.7;
-    return roofFloor(a, b, roof, y) <= y;
+    return roofFloor(a, b, roof, y, ground) <= y;
   }
   if (clear(x, z)) return null;
   for (let r = 2; r <= 96; r += 2) {

@@ -537,7 +537,7 @@ function updateExit(inside) {
       dimensions, route,
       (a,b) => {
         const y = freeCameraGround(a,b) + 1.7;
-        return roofFloor(a,b,walkRoof,y) <= y;
+        return roofFloor(a,b,walkRoof,y,freeCameraGround) <= y;
       },
       stopLift,
       point => {
@@ -863,11 +863,14 @@ function getOn(id, line, to, mode) {
     if (pendingBoard) steer(false);
   }
 }
+let coveredTakeoff = false;
 function steer(enabled, onFoot = false) {
   if (enabled) leaveShip();
   if (!onFoot) sprint?.close();
   if (steering === enabled && walking === onFoot) return;
   if (!enabled) travel.clear();
+  coveredTakeoff = enabled && !onFoot && walking &&
+    roofFloor(x, z, roofAt) > freeCameraGround(x,z) + 1.7;
   if (onFoot) {
     interruptTour();
     choose(null);
@@ -972,22 +975,30 @@ function moveFly(right, back) {
 function positionFly() {
   eye.x = clamp(eye.x, limits[0] + 100, limits[1] - 100);
   eye.z = clamp(eye.z, limits[2] + 100, limits[3] - 100);
-  const safe = eye.y < 150 && slideEye(camera.position, eye.x, eye.z, roofAt, entranceFloor);
+  // Walk can stand beneath a shelter or closer to a facade than Fly.
+  // Leave through the same clear corridor before allowing a vertical rise.
+  const safe = coveredTakeoff
+    ? slideEye(camera.position, eye.x, eye.z, walkRoof, entranceFloor, null, freeCameraGround)
+    : eye.y < 150 && slideEye(camera.position, eye.x, eye.z, roofAt, entranceFloor);
   if (safe) { eye.x = safe.x; eye.z = safe.z; }
   const ground = freeCameraGround(eye.x,eye.z);
   // Keep the eye on its original side of a covered passage's ceiling.
   const ceiling = passageCeiling(eye.x, eye.z);
-  eye.y = camera.position.y <= ceiling
+  const floor = roofFloor(eye.x, eye.z, roofAt);
+  if (coveredTakeoff && (floor <= ground + 1.7 || ceiling >= camera.position.y))
+    coveredTakeoff = false;
+  eye.y = coveredTakeoff ? clamp(eye.y, ground + 1.4, ground + 1.8)
+    : camera.position.y <= ceiling
     ? clamp(eye.y, ground + 1.4, Math.min(32000, ceiling))
-    : clamp(eye.y, Math.max(ground + 1.4, roofFloor(eye.x, eye.z, roofAt)), 32000);
+    : clamp(eye.y, Math.max(ground + 1.4, floor), 32000);
   dist = targetDist = clamp((eye.y - ground) / altitudeScale, 5.5, 32000);
   if (dist >= regionalStart) el = 1.5707;
   const reach = dist * Math.cos(el);
   x = eye.x - reach * Math.sin(yaw);
   z = eye.z - reach * Math.cos(yaw);
 }
-function walkRoof(x, z) {
-  return underPasila(x,z) ? -Infinity : roofAt(x,z,false);
+function walkRoof(x, z, centre) {
+  return underPasila(x,z) ? -Infinity : roofAt(x,z,false,true,centre);
 }
 function moveGround(dx, dy) {
   if (shipView && (dx || dy)) leaveShip();

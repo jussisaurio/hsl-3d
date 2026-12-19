@@ -1,3 +1,4 @@
+import { walkingHeight } from "./walk-height.js";
 import { facadeRelief } from "./facade-relief.js";
 import { balconyBays } from "./balcony-bays.js";
 import {facadeGLSL} from "./facade-shader.js";
@@ -842,6 +843,7 @@ function mount(scene, entry, data, tex) {
   if (!data.horizon) return;
   const map = entry.shadow ?? horizonMap(entry, data);
   entry.heights = data.heights;
+  entry.openings = data.openings;
   if (data.parts.length) {
     if (!entry.city) mountMunicipal(entry, data.parts, map, atlas);
     mountRoofs(entry);
@@ -1391,7 +1393,7 @@ export function freeCameraGround(x, z) {
 // Camera and label rays advance in small steps within a 1,216 m tile.
 // Reuse only the key so tile replacement and eviction take effect immediately.
 let roofColumn = 0, roofRow = 0, roofKey = "9327-4742";
-export function roofAt(x, z, includeEntries = true) {
+export function roofAt(x, z, includeEntries = true, pedestrian = false, centre = false) {
   if (includeEntries && entryAt(x, z) && active.get("9327-4742")?.concourse)
     return heightAt(x, z) + 3.94;
   const a = Math.floor(x / size),
@@ -1401,7 +1403,10 @@ export function roofAt(x, z, includeEntries = true) {
     roofRow = b;
     roofKey = 9327 + a + "-" + (4742 + b);
   }
-  const heights = active.get(roofKey)?.heights;
+  const tile = active.get(roofKey);
+  const u = x - a * size, v = z - b * size;
+  const cell = Math.floor(v / 2) * 608 + Math.floor(u / 2);
+  const height = pedestrian ? walkingHeight(tile, cell, u, v, centre) : tile?.heights?.[cell] || -Infinity;
   const church = Math.max(Math.abs(x - 731), Math.abs(z - 437));
   const landmark =
     church < 9
@@ -1416,9 +1421,7 @@ export function roofAt(x, z, includeEntries = true) {
   return Math.max(
     landmark ? heightAt(x, z) + landmark : -Infinity,
     Math.abs(x - 2622.58) < 1.8 && Math.hypot(x - 2622.58, z - 2941.96) < 1.8 ? 56.15 : -Infinity,
-    heights?.[
-      Math.floor((z - b * size) / 2) * 608 + Math.floor((x - a * size) / 2)
-    ] || -Infinity,
+    height,
   );
 }
 export let signalPoles;

@@ -11,7 +11,7 @@ const site = await createServer({
         if (!id.endsWith("/main.js")) return;
         return (
           src +
-          "\nwindow.here=()=>[x,z];window.stand=(a,b)=>{steer(true,true);x=a;z=b;lastTiles=-Infinity;};"
+          "\nwindow.here=()=>[x,z];window.pose=()=>[...camera.position.toArray(),coveredTakeoff];window.stand=(a,b)=>{steer(true,true);x=a;z=b;lastTiles=-Infinity;};"
         );
       },
     },
@@ -49,6 +49,28 @@ try {
       await page.waitForTimeout(2200);
       const button = page.locator("#walk-path"),
         guide = page.locator("#walk-bearing");
+      if (process.argv.includes("--canopy")) {
+        await page.evaluate(() => window.stand(641.4, -34));
+        await page.waitForTimeout(1700);
+        const before = await page.evaluate(() => window.pose());
+        await page.click("#mode-fly");
+        await page.waitForTimeout(480);
+        const after = await page.evaluate(() => window.pose());
+        console.log(engine.name(), "covered takeoff", before, after);
+        assert(after[3]);
+        assert(Math.hypot(before[0] - 641.4, before[2] + 34) < 0.05);
+        assert(
+          Math.hypot(...after.slice(0, 3).map((v, i) => v - before[i])) < 0.05,
+        );
+        await page.click("#mode-walk");
+        await page.waitForTimeout(500);
+        const back = await page.evaluate(() => window.pose());
+        assert(
+          Math.hypot(...back.slice(0, 3).map((v, i) => v - before[i])) < 0.05,
+        );
+        assert.deepEqual(errors, []);
+        continue;
+      }
       await page.evaluate(() => window.stand(195, 431));
       await button.waitFor();
       assert.equal(packs.length, 0);

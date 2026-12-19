@@ -6,7 +6,7 @@ import {
   MeshBasicMaterial,
   DoubleSide,
 } from "three";
-import { roofFloor } from "./camera.js";
+import { fitPavement } from "./walk-corridor.js";
 import { stopLift } from "./islands.js";
 
 // Depth-tested ground chevrons. The border and the face share one batch.
@@ -119,25 +119,11 @@ function request(x, z, u, v, done, avoid) {
   worker.postMessage({ id, x, z, u, v, avoid });
 }
 
-// Keep the path out of mapped walls, including the same camera clearance
-// margin used when moving on foot. Refuse rather than draw through a wall.
-function obstruction(path, ground, roof) {
-  for (let i = 1; i < path.length; i++) {
-    const [a, b] = path[i - 1],
-      [u, v] = path[i];
-    const steps = Math.max(1, Math.ceil(Math.hypot(u - a, v - b) / 0.75));
-    for (let k = 1; k <= steps; k++) {
-      const x = a + ((u - a) * k) / steps,
-        z = b + ((v - b) * k) / steps,
-        y = ground(x, z) + 1.7;
-      if (roofFloor(x, z, roof, y, ground) > y) return [x, z];
-    }
-  }
-}
 export function beginTrail(row, scene, ground, roof, x, z, finish) {
   let mesh,
     closed = false,
-    follow;
+    follow,
+    shortfall = 0;
   const [u, v] = row;
   const trip = {
     row,
@@ -156,6 +142,14 @@ export function beginTrail(row, scene, ground, roof, x, z, finish) {
     update(x, z) {
       if (!follow) return;
       const step = follow(x, z);
+      if (step && shortfall) {
+        step.distance =
+          step.distance < 5
+            ? Math.round(Math.hypot(u - x, v - z))
+            : step.distance + shortfall;
+        if (step.distance >= 5 && step.text === "At stop")
+          step.text = "Est. walk";
+      }
       if (!step || step.distance < 5) {
         finish(step ? "At stop" : "Left path");
         return;
@@ -173,7 +167,7 @@ export function beginTrail(row, scene, ground, roof, x, z, finish) {
   const avoid = [];
   function receive(path) {
     if (closed) return;
-    const blocked = path && obstruction(path, ground, roof);
+    const blocked = path && fitPavement(path, ground, roof);
     if (blocked && avoid.length < 4) {
       avoid.push(blocked);
       return request(x, z, u, v, receive, avoid);
@@ -182,6 +176,8 @@ export function beginTrail(row, scene, ground, roof, x, z, finish) {
       finish("No clear path");
       return;
     }
+    const last = path.at(-1);
+    shortfall = Math.ceil(Math.hypot(last[0] - u, last[1] - v));
     follow = followPath(path);
     mesh = trailMesh(path, ground);
     scene.add(mesh);

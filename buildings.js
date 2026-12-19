@@ -8,7 +8,7 @@ const size = 1216;
 export const cells = size / 2;
 // A compact 2 m roof grid for camera collision. Rasterize the same triangles
 // that are drawn, so courtyards stay open and stacked parts use the highest roof.
-function raster(heights, a, b, c, h) {
+function raster(heights, a, b, c, h, visit) {
   const edges = [
     [a, b],
     [b, c],
@@ -34,6 +34,7 @@ function raster(heights, a, b, c, h) {
       i++
     ) {
       const index = j * cells + i;
+      if (visit) visit(index, i * 2 + 1, y);
       heights[index] = Math.max(heights[index], Math.min(255, Math.ceil(h)));
     }
   }
@@ -87,6 +88,9 @@ export function openRoof(points, canopies) {
   );
 }
 export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
+  // Composite open shelters last. Only cells with no other building below
+  // the roof can be opened, regardless of polygon order or survey overlap.
+  const shelters = [], supports = [];
   let polygon = 0;
   const xyz = [],
     uv = [],
@@ -222,6 +226,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
             const t = (j + 0.5) / count;
             const x = centre[0] * 0.15 + 0.85 * (a.x + (b.x - a.x) * t),
               y = centre[1] * 0.15 + 0.85 * (a.y + (b.y - a.y) * t);
+            supports.push(x, y);
             column(x, y, 0.069, level - 1, min, h);
           }
         }
@@ -300,7 +305,8 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
           point(b, min);
           point(c, min);
         }
-        raster(heights, a, b, c, h);
+        if (open && grid) shelters.push([a,b,c,h,min]);
+        else raster(heights, a, b, c, h);
       }
       if (roof && height >= 6) {
         const stack = flue(points, roof);
@@ -424,6 +430,45 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       }
     }
   }
+  let openings;
+  if (shelters.length) {
+    openings = new Map();
+    for (const [a, b, c, h, min] of shelters) {
+      raster(heights, a, b, c, h, (index, x, z) => {
+        if (heights[index] && !openings.has(index)) return;
+        // Reserve headroom at the highest corner of this terrain cell.
+        const high = Math.max(
+          localHeight(grid, x - 1, z - 1),
+          localHeight(grid, x + 1, z - 1),
+          localHeight(grid, x - 1, z + 1),
+          localHeight(grid, x + 1, z + 1),
+        );
+        if (min < high + 2.15) openings.delete(index);
+        else openings.set(index, null);
+      });
+    }
+    // Store only the supports close enough to intersect a walker in a cell.
+    for (let k = 0; k < supports.length; k += 2) {
+      const x = supports[k],
+        z = supports[k + 1];
+      for (
+        let j = Math.max(0, Math.floor((z - 0.55) / 2));
+        j < cells && j * 2 <= z + 0.55;
+        j++
+      )
+        for (
+          let i = Math.max(0, Math.floor((x - 0.55) / 2));
+          i < cells && i * 2 <= x + 0.55;
+          i++
+        ) {
+          const index = j * cells + i;
+          const list = openings.get(index);
+          if (list === undefined && heights[index]) continue;
+          if (list) list.push(x, z);
+          else openings.set(index, [x, z]);
+        }
+    }
+  }
   // Project only from shadow-facing roof edges. The stored value is the
   // altitude below which sunlight is blocked, including lower roofs.
   const horizon = new Uint8Array(heights.length);
@@ -449,6 +494,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     }
   return {
     horizon,
+    openings,
     decks: new Float32Array(decks),
     heights,
     normals: new Int8Array(normals),
