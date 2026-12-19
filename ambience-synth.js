@@ -9,6 +9,8 @@ export const durations = {
   wheels: 4.12,
   motor: 3.27,
   rail: 4.91,
+  rain: 6.73,
+  patter: 5.57,
 };
 
 export function synthesize(name) {
@@ -57,7 +59,30 @@ export function synthesize(name) {
       pcm[i] += level * env * y;
     }
   }
-  if (name === "wind") {
+  if (name === "rain" || name === "patter") {
+    const metal = name === "patter";
+    // A diffuse wet street and shorter, resonant impacts on thin roofing.
+    band(metal ? 860 : 2350, 0.68, metal ? 0.28 : 0.55, 4.73);
+    band(metal ? 1510 : 5100, 1.1, metal ? 0.11 : 0.32, 3.28);
+    for (
+      let i = 0;
+      i < pcm.length;
+      i += 9 + Math.floor((1 + noise()) * (metal ? 157 : 48))
+    ) {
+      const pitch = 1 + 0.26 * noise();
+      const gain = 0.16 + 0.84 * ((noise() + 1) / 2) ** 3;
+      band(
+        (metal ? 1300 : 3400) * pitch,
+        metal ? 6 : 1.7,
+        gain,
+        0,
+        i,
+        115,
+        0.055,
+      );
+      if (metal) band(675 * pitch, 13, gain * 1.7, 0, i, 385, 0.05);
+    }
+  } else if (name === "wind") {
     band(118, 0.78, 1, 6.1);
     band(349, 2.1, 0.24, 4.7);
     band(1160, 0.63, 0.057, 3.8);
@@ -128,6 +153,8 @@ if (
   self instanceof WorkerGlobalScope
 ) {
   for (const name in durations) {
+    if ((name === "rain" || name === "patter") !== (self.name === "rain"))
+      continue;
     const pcm = synthesize(name);
     self.postMessage({ name, pcm, sampleRate }, [pcm.buffer]);
   }

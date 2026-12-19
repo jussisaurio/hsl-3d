@@ -255,7 +255,7 @@ export function atmosphere(api, { page, button, close }) {
               rate +
               " mm/h. " +
               (mode === "rain"
-                ? "Look for umbrellas and spray behind moving cars and buses. "
+                ? "Look for umbrellas and tyre spray. Turn on sound near a shelter to hear rain on its roof. "
                 : "") +
               "Close the panel and explore at street level. Select Off to clear."
             : !online

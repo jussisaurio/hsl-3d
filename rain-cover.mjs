@@ -1,0 +1,77 @@
+import * as T from "three";
+import { shelterRoofs } from "./shelter-life.js";
+
+// Match the world's 2 m raster, with a finer quarter-metre mask for the
+// narrow, rotated stop roofs. The 22 m particle cube has 5 m of guard band.
+const side = 128;
+export function rainCover() {
+  const data = new Float32Array(side * side);
+  const texture = new T.DataTexture(data, side, side, T.RedFormat, T.FloatType);
+  const origin = new T.Vector2();
+  const local = [];
+  let last = -Infinity;
+  function refresh(now, eye, roofAt) {
+    if (
+      now >= last &&
+      now - last < 500 &&
+      Math.abs(eye.x - origin.x - 16) < 4 &&
+      Math.abs(eye.z - origin.y - 16) < 4
+    )
+      return;
+    last = now;
+    const x = 2 * Math.round(eye.x / 2) - 16;
+    const z = 2 * Math.round(eye.z / 2) - 16;
+    origin.set(x, z);
+    for (let j = 0; j < side; j += 8) {
+      for (let i = 0; i < side; i += 8) {
+        const h = roofAt(x + i / 4 + 1, z + j / 4 + 1, true);
+        const start = j * side + i;
+        data.fill(Number.isFinite(h) ? h : -1000, start, start + 8);
+      }
+      for (let k = 1; k < 8; k++)
+        data.copyWithin((j + k) * side, j * side, (j + 1) * side);
+    }
+    local.length = 0;
+    for (const q of shelterRoofs) {
+      const a = (q.x - x) * 4 - 0.5,
+        b = (q.z - z) * 4 - 0.5;
+      if (a < -10 || b < -10 || a > side + 10 || b > side + 10) continue;
+      const roof = q.base + 2.58;
+      if (roofAt(q.x, q.z, true) <= roof) local.push(q);
+      for (let j = Math.max(0, Math.ceil(b - 10)); j < side && j <= b + 10; j++)
+        for (
+          let i = Math.max(0, Math.ceil(a - 10));
+          i < side && i <= a + 10;
+          i++
+        ) {
+          const u = (i - a) * q.c + (j - b) * q.s;
+          const v = (j - b) * q.c - (i - a) * q.s;
+          if (Math.abs(u) > 8.6 || Math.abs(v) > 3.1) continue;
+          const k = j * side + i;
+          data[k] = Math.max(data[k], roof);
+        }
+    }
+    texture.needsUpdate = true;
+  }
+  function sound(camera, strength, field) {
+    const eye = camera.position,
+      right = camera.matrixWorld.elements;
+    let best = 0,
+      pan = 0;
+    for (const q of local) {
+      const dx = q.x - eye.x,
+        dz = q.z - eye.z;
+      const u = Math.max(0, Math.abs(dx * q.c + dz * q.s) - 2.09);
+      const v = Math.max(0, Math.abs(dz * q.c - dx * q.s) - 0.71);
+      const d = Math.hypot(u, v, eye.y - q.base - 2.58);
+      const volume = Math.max(0, 1 - d / 10) ** 2;
+      if (volume <= best) continue;
+      best = volume;
+      pan = (dx * right[0] + dz * right[2]) / Math.sqrt(7 + dx * dx + dz * dz);
+    }
+    field.rain[0] = 0.105 * strength * (1 - 0.55 * best);
+    field.patter[0] = 0.16 * strength * best;
+    field.patter[1] = pan;
+  }
+  return { texture, origin, refresh, sound };
+}

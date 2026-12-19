@@ -50,7 +50,7 @@ assert.equal(soundField(square, [], [{ ...car, speed: 0 }], 1).wheels[0], 0);
 assert.ok(soundField(square, [{ ...car, mode: "tram" }], [], 1).rail[0] > 0);
 assert.equal(soundField(square, [{ ...car, mode: "metro" }], [], 1).rail[0], 0);
 console.log(
-  "7 sound beds, Helsinki terrain, traffic, camera panning, altitude and activity verified",
+  "9 sound beds, Helsinki terrain, traffic, camera panning, altitude and activity verified",
 );
 import { announcements, streetSound } from "../street-sound.js";
 const messages = [];

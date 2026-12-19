@@ -52,6 +52,8 @@ export function soundField(
     wheels: [0, 0, 1],
     motor: [0, 0, 1],
     rail: [0, 0, 1],
+    rain: [0, 0],
+    patter: [0, 0],
   };
   function add(channel, gain, direction, rate) {
     const c = mix[channel];
@@ -110,6 +112,7 @@ export function installAmbience() {
     master,
     filter,
     worker,
+    rainWorker,
     suspendTimer,
     streets,
     active = false;
@@ -119,11 +122,17 @@ export function installAmbience() {
     console.warn("Environmental sound unavailable", error);
     streets?.quiet();
     worker?.terminate();
+    rainWorker?.terminate();
     ctx?.close().catch(() => {});
     active = false;
     button.title = "Environmental sound unavailable";
     button.disabled = true;
     button.setAttribute("aria-pressed", "false");
+  }
+  function synth(name) {
+    return new Worker(new URL("./ambience-synth.js", import.meta.url), {
+      type: "module", name,
+    });
   }
   function prepare() {
     ctx = new Audio({ latencyHint: "playback" });
@@ -132,9 +141,7 @@ export function installAmbience() {
     master = ctx.createGain();
     master.gain.value = 0;
     filter.connect(master).connect(ctx.destination);
-    worker = new Worker(new URL("./ambience-synth.js", import.meta.url), {
-      type: "module",
-    });
+    worker = synth("city");
     import("./street-sound.js")
       .then(({ streetSound }) => {
         if (ctx.state !== "closed") streets = streetSound(ctx, filter);
@@ -220,10 +227,17 @@ export function installAmbience() {
     pedestrians,
     ride,
     stop,
+    weather,
   ) {
     if (!active || now - last < 100 || document.hidden) return;
     last = now;
     const field = soundField(camera, vehicles, cars, crowdLevel());
+    if (!regional) weather?.sound(field);
+    if (field.rain[0] && !rainWorker) {
+      rainWorker = synth("rain");
+      rainWorker.onmessage = worker.onmessage;
+      rainWorker.onerror = () => console.warn("Rain sound unavailable");
+    }
     if (regional) streets?.quiet();
     else streets?.update(camera, vehicles, cars, pedestrians, ride, stop);
     const t = ctx.currentTime;

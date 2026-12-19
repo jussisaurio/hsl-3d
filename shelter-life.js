@@ -2,17 +2,20 @@ import { pedestrian } from "./pedestrian-state.js";
 import { attendance } from "./crowd-hours.js";
 // Fixed geometry in the same local axes as stops.js. Rebuild only with
 // the stop batches. Keep the chosen side independent of gait and camera.
+export const shelterRoofs = [];
 const grid = new Map(),
   seats = [];
 const cell = (x, z) => Math.floor(x / 12) + 65536 * Math.floor(z / 12);
 export function placeShelters(rows, height) {
   grid.clear();
+  shelterRoofs.length = 0;
   seats.length = 0;
   for (const [, , angle, flags, code, , , x, z] of rows) {
     if (!(flags & 2)) continue;
     const c = Math.cos(angle),
       s = Math.sin(angle);
-    const item = { x, z, c, s };
+    const item = { x, z, c, s, base: height(x, z) };
+    shelterRoofs.push(item);
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
         const key = cell(x, z) + i + j * 65536;
@@ -48,7 +51,7 @@ export function placeShelters(rows, height) {
         az: pz,
         raise: 0,
         ground: 0,
-        y: height(x, z) + 0.074,
+        y: item.base + 0.074,
         dir: Math.PI - angle,
         phase: rand(),
         size: 0.908 + rand() * 0.13,

@@ -408,6 +408,15 @@ export function stationViews(w, h) {
     ["Helsinki Central · Track 12", 90.6, 170.8, 8.5, -2.61, 0.156, 1.03],
     ["Helsinki Central · West platforms", 67, 166, 43, 3.54, 0.265, 2],
     ["Lasipalatsi · H0101", -68.6, 430.4, 16, 0.7, 0.116, 2.45],
+    [
+      "Rautatientori · Under shelter H2044",
+      w < h ? 212.44 : 210.91,
+      w < h ? 357.41 : 357.72,
+      5,
+      w < h ? 0.036 : 0.37,
+      0.34,
+      1.03,
+    ],
   ];
 }
 
@@ -437,6 +446,7 @@ export function preset(viewName, harborTour, districtTour, streetTour, w, h) {
     "stop12",
     "westtracks",
     "lasipalatsi",
+    "undercover",
   ];
   const tour = harborTour
     ? harborViews()

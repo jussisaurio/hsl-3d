@@ -2,6 +2,7 @@ import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 const remote = process.argv.includes("--live");
+const shelter = process.argv.includes("--shelter");
 const observe = process.argv.includes("--fmi");
 const server = remote
   ? null
@@ -44,9 +45,34 @@ try {
         await press("weather");
         await page.waitForSelector("#excursion.wx");
       }
+      if (shelter)
+        await page.addInitScript(() => {
+          // Read actual Web Audio gain envelopes without audible test playback.
+          window.beds = {};
+          const connect = AudioNode.prototype.connect;
+          AudioNode.prototype.connect = function (target, ...args) {
+            if (target === this.context.destination) {
+              const mute = this.context.createGain();
+              mute.gain.value = 0;
+              connect.call(mute, target);
+              return connect.call(this, mute);
+            }
+            if (
+              this instanceof AudioBufferSourceNode &&
+              this.buffer &&
+              target.gain
+            )
+              window.beds[this.buffer.duration.toFixed(2)] = target.gain;
+            return connect.call(this, target, ...args);
+          };
+        });
       await page.goto(
-        url + "?station=day&view=forecourt" + (observe ? "" : "&recording"),
+        url +
+          "?station=day&view=" +
+          (shelter ? "undercover" : "forecourt") +
+          (observe ? "" : "&recording"),
       );
+      if (shelter) await page.click("#ambience");
       if (observe)
         await page.waitForFunction(
           () => document.querySelector("#status").textContent === "Live",
@@ -124,6 +150,13 @@ try {
             (await badge.innerText()).toLowerCase(),
             key + " preview",
           );
+        }
+        if (shelter) {
+          const gains = await page.evaluate(() =>
+            ["6.73", "5.57"].map((k) => window.beds[k]?.value),
+          );
+          console.log("Rain and shelter gains", gains);
+          assert(gains.every((g) => (key === "rain" ? g > 0.01 : g < 0.001)));
         }
         await shot(key + "-scene");
         await open();

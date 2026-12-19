@@ -152,3 +152,56 @@ test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed ca
     spray.dispose();
   }
 });
+
+test("Rain and snow cover follows rotated shelter footprints and streamed roof cells", async () => {
+  const { placeShelters } = await import("./shelter-life.js");
+  const layer = precipitation();
+  const { texture, origin, refresh, sound } = layer.cover;
+  const eye = { x: -4, y: 3.7, z: 3 };
+  const { data, width } = texture.image;
+  const read = (x, z) =>
+    data[
+      Math.floor(4 * (z - origin.y)) * width + Math.floor(4 * (x - origin.x))
+    ];
+  const row = [0, 0, Math.PI / 2, 2, "H2044", "", "", -4, 3];
+  placeShelters([row], () => 2);
+  let queries = 0;
+  const roof = (x) => (++queries, x < -8 ? 12 : -Infinity);
+  refresh(0, eye, roof);
+  assert.equal(queries, 257);
+  assert.equal(read(-9, 2), 12);
+  assert.equal(read(-7, 2), -1000);
+  assert(Math.abs(read(-4, 4.82) - 4.58) < 0.001);
+  assert.equal(read(-3, 3), -1000);
+  assert.equal(read(-4, 5.5), -1000);
+  const mix = (x, side = 1) => {
+    const field = { rain: [0, 0], patter: [0, 0] };
+    sound(
+      { position: { ...eye, x }, matrixWorld: { elements: [side, 0, 0] } },
+      1,
+      field,
+    );
+    return field;
+  };
+  assert(mix(-4).patter[0] > mix(-1).patter[0]);
+  assert(mix(-4).rain[0] < mix(-1).rain[0]);
+  assert.equal(mix(8).patter[0], 0);
+  assert(mix(-1).patter[1] < 0);
+  assert.equal(mix(-1, -1).patter[1], -mix(-1).patter[1]);
+  refresh(10, eye, roof);
+  assert.equal(queries, 257);
+  refresh(15, { ...eye, x: 40 }, roof);
+  assert.equal(read(40, 3), -1000);
+  assert.equal(mix(-4).patter[0], 0);
+  refresh(20, eye, () => 9);
+  assert.equal(read(-4, 3), 9);
+  assert.equal(mix(-4).patter[0], 0);
+  placeShelters([], () => 0);
+  refresh(521, eye, roof);
+  assert.equal(read(-4, 3), -1000);
+  assert.equal(texture.image.data, data);
+  let disposed = false;
+  texture.addEventListener("dispose", () => (disposed = true));
+  layer.dispose();
+  assert(disposed);
+});

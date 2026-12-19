@@ -50,10 +50,12 @@ export function createWeather(
     cell,
     listener;
   const opts = {};
+  let audible = 0;
   let film = surfaceRain(),
     strength = 0;
   function pause() {
     film = surfaceRain();
+    audible = 0;
     feed.pause();
     last = -Infinity;
     hide();
@@ -151,6 +153,7 @@ export function createWeather(
     return canopies;
   }
   function update(now, cabin, online, regional, view, cars, buses) {
+    audible = 0;
     roadUniforms.roadFilm.value = 0;
     if (doc.hidden || mode === "off") return;
     sync(now, online);
@@ -163,7 +166,8 @@ export function createWeather(
       return;
     if (p.y > 1600) return;
     const altitude = p.y - heightAt(p.x, p.z);
-    const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1;
+    const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
+      roofAt(p.x, p.z, true, true) > p.y + 0.1;
     if (snapshot.cover || snapshot.mist) sky ??= skyLayer(scene, skyNoise);
     if (sky) sky.update(now, snapshot, daylight.value, altitude, indoor);
     if (!indoor && altitude < 180) {
@@ -193,7 +197,10 @@ export function createWeather(
     opts.dimensions = cabin ? dimensions(cabin.mode) : null;
     opts.day = daylight.value;
     const { width, height } = renderer.domElement;
-    rain.update(now, wet, width, height, altitude, opts);
+    rain.cover.refresh(now, p, roofAt);
+    if (rain.update(now, wet, width, height, altitude, opts))
+      audible = Math.min(1, Math.sqrt(wet.rate / 6)) * (1 - wet.snow) *
+        Math.max(0, 1 - altitude / 70);
   }
   function hide() {
     roadUniforms.roadFilm.value = 0;
@@ -211,6 +218,9 @@ export function createWeather(
       },
     };
   }
-  const controller = { select, prepareCrowd, update, hide, subscribe };
+  function sound(field) {
+    if (audible && mode !== "off" && wet) rain?.cover.sound(camera, audible, field);
+  }
+  const controller = { sound, select, prepareCrowd, update, hide, subscribe };
   return controller;
 }

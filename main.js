@@ -2278,7 +2278,7 @@ function frame(now) {
     if (onStreet) pedestrians.pop();
     platform.cars = cars;
   }
-  updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop);
+  updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop, activeWeather);
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
   monitor?.mark(6);

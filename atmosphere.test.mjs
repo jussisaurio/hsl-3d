@@ -93,6 +93,7 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
     loadCount = 0,
     fetches = 0,
     stopped = 0,
+    canopy = false,
     indoor = false;
   const weather = createWeather(
     {
@@ -101,7 +102,8 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
       scene,
       renderer: { domElement: { width: 800, height: 600 } },
       heightAt: () => 2,
-      roofAt: () => (indoor ? 30 : -Infinity),
+      roofAt: (x, z, entries, pedestrian) =>
+        indoor || (canopy && !pedestrian && x < pos.x + 1) ? 30 : -Infinity,
       dimensions: () => [13, 3],
       daylight: { value: true },
       compact: true,
@@ -142,6 +144,14 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
   assert.ok(scene.children.every((m) => m.visible));
   weather.hide();
   assert.ok(scene.children.every((m) => !m.visible));
+  canopy = true;
+  weather.update(1150, null, false, false);
+  assert.ok(scene.children.every((m) => m.visible));
+  const map = scene.children.find(m => m.material.uniforms.coverMap).material.uniforms.coverMap.value;
+  assert.ok(map.image.data.includes(30));
+  assert.ok(map.image.data.includes(-1000));
+  weather.hide();
+  canopy = false;
   indoor = true;
   weather.update(1300, null, false, false);
   assert.equal(scene.children.filter((m) => m.visible).length, 1);

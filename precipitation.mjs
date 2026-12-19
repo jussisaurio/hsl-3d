@@ -1,4 +1,5 @@
 import * as T from "three";
+import { rainCover } from "./rain-cover.mjs";
 import { intensity } from "./fmi-weather.mjs";
 
 // A fixed world-space cube of 22 m, repeated at the camera's nearest
@@ -55,6 +56,8 @@ export function density(rate) {
 
 const vertexShader = `
 attribute vec4 seed;
+uniform sampler2D coverMap;
+uniform vec2 coverOrigin;
 uniform vec2 wind;
 uniform vec2 drift;
 uniform vec2 viewport;
@@ -93,7 +96,9 @@ void main(){
    nearFalloff*=smoothstep(0.0,0.3,max(beyond.x,beyond.y));
  }
  float alpha=nearFalloff*(1.0-smoothstep(49.0,119.0,r2));
- if(eye.z> -0.22 || alpha<=0.0) {
+ vec3 world=relative+cameraPosition;
+ float roof=texture2D(coverMap,(world.xz-coverOrigin)/32.0).r;
+ if(eye.z> -0.22 || alpha<=0.0 || world.y<roof+0.07) {
    gl_Position=vec4(2.0,2.0,2.0,1.0);
    particle=vec3(0.0);tint=vec4(0.0);return;
  }
@@ -144,7 +149,8 @@ export function precipitation({ compact = false } = {}) {
     seeds[i] = (random >>> 8) / 16777216;
   }
   geometry.setAttribute("seed", new T.InstancedBufferAttribute(seeds, 4));
-  const u = {};
+  const cover = rainCover();
+  const u = { coverMap: {value:cover.texture}, coverOrigin: {value:cover.origin} };
   for (const k of [
     "cycle",
     "flurry",
@@ -244,10 +250,11 @@ export function precipitation({ compact = false } = {}) {
     disposed = true;
     mesh.visible = false;
     mesh.removeFromParent();
+    cover.texture.dispose();
     geometry.dispose();
     material.dispose();
   }
-  return { mesh, update, dispose };
+  return { mesh, update, dispose, cover };
 }
 
 export { tyreSpray } from "./tyre-spray.mjs";
