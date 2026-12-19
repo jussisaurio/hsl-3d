@@ -410,6 +410,23 @@ export function trailScene(...args) {
 }
 function endTrail(text = "") {
   request++;
+  if (destination && text && text !== "At stop") {
+    trail?.close?.();
+    const row = destination;
+    trail = {
+      row,
+      x: row[0],
+      z: row[1],
+      text: "Bearing only",
+      update(x, z) {
+        this.distance = Math.round(Math.hypot(x - this.x, z - this.z));
+        if (this.distance < 5) endTrail("At stop");
+      },
+    };
+    nextScan = 0;
+    return;
+  }
+  destination = null;
   noticeCode = trail?.row[4];
   trail?.close?.();
   trail = null;
@@ -434,9 +451,25 @@ pathButton.onclick = async () => {
     }
     return;
   }
-  if (!world || !target) return;
-  const row = target.row,
-    token = ++request;
+  if (target) startPath(target.row);
+};
+// A rider may still be beside the vehicle they just left. Keep their chosen
+// path visible until they can board at the requested pole or cancel it.
+let destination;
+export function guidingPast(options) {
+  if (!destination) return false;
+  if (!options.some((o) => o.pole?.[4] === destination[4])) return true;
+  endTrail();
+  return false;
+}
+export function walkTo(row) {
+  hideTimes();
+  endTrail();
+  destination = row;
+  startPath(row);
+}
+async function startPath(row) {
+  const token = ++request;
   const angle = walkYaw;
   trail = { row, x: row[0], z: row[1], text: "Finding path…" };
   nextScan = 0;
@@ -448,7 +481,7 @@ pathButton.onclick = async () => {
   } catch {
     if (token === request) endTrail("Path unavailable");
   }
-};
+}
 const arrow = guide.firstChild,
   heading = guide.querySelector("b"),
   detail = guide.querySelector("small"),
@@ -488,7 +521,10 @@ function scan(
       write(heading, trail.row[5]);
       write(detail, trail.text + " · " + trail.row[4]);
       write(range, trail.distance != null ? "≈" + trail.distance + " m" : "");
-      guide.title = "Face the path to " + trail.row[5];
+      guide.title =
+        (trail.text === "Bearing only"
+          ? "Face the stop at "
+          : "Face the path to ") + trail.row[5];
       guide.removeAttribute("aria-label");
       return;
     }

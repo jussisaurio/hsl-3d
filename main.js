@@ -832,6 +832,7 @@ function obscured(a,b) {
 function walkChoices(guide) {
   if (sprint || !walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
   const choices = walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
+  if (guide && walkHud.guidingPast(choices)) choices.length = 0;
   if (!choices.length && guide) {
     walkEye.x = x;
     walkEye.z = z;
@@ -1334,6 +1335,13 @@ function loadFinder(){
     finder = createFinder({
       cities, colors, limits, project, goToPlace, board,
       myLocation, showStationBoard,
+      walkingStops: () => walking && !sprint && walkHud ? nearbyStops : [],
+      walkTo(row) {
+        if (!walking || sprint || !walkHud) return;
+        if (filter && filter !== (row[3] & 1 ? "tram" : "bus")) setFilter("");
+        walkHud.walkTo(row);
+        wake();
+      },
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
       followService(v) {
         setFilter("");

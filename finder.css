@@ -470,3 +470,32 @@
 }
 #results .rail-shortcut + .place {border-top:1px solid #ffffff24;border-radius:0}
 #results .place:before {width:20px;text-align:center}
+.walk-connections {
+  padding: 8px 0 5px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #ffffff24;
+}
+.walk-connections > small {
+  display:block;
+  padding:0 10px 5px;
+  color:#bed1e4;
+  font-size:12px;
+}
+#results [data-walk] {
+  height:50px;
+  justify-content:space-between;
+  text-align:left;
+  gap:8px;
+}
+#results [data-walk] small {
+  display:block;
+  font-size:12px;
+  margin-top:3px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+#results [data-walk] b {
+  flex:none;
+  color:#94f3d9;
+  font-size:13px;
+}

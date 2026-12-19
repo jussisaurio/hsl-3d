@@ -84,6 +84,38 @@ try {
           await page.waitForSelector("#mode-walk[aria-pressed=true]");
           assert(await banner.isHidden());
           assert(await bell.isHidden());
+          if (process.argv.includes("--transfer")) {
+            await page.waitForTimeout(500);
+            await click("#search");
+            await page.waitForSelector("#nearby");
+            await page.waitForTimeout(350);
+            console.log(
+              (await page.locator("#results").innerText()).slice(0, 320),
+            );
+            await page.screenshot({ path: prefix + "-search.jpg" });
+            const row = page.locator("#results [data-walk=H2061]");
+            assert.match(await row.innerText(), /Kaisaniemenpuisto/);
+            await page.fill("#finder input", "67");
+            const code = await row.getAttribute("data-walk");
+            await click("#results [data-walk=H2061]");
+            await page.waitForFunction((code) => {
+              const guide = document.querySelector("#walk-bearing");
+              return (
+                guide?.innerText.includes(code) && guide.innerText.includes("≈")
+              );
+            }, code);
+            const guide = page.locator("#walk-bearing");
+            console.log(code, await guide.innerText());
+            await page.screenshot({ path: prefix + "-guide.jpg" });
+            await click("#walk-bearing");
+            assert(await page.isVisible("#mode-walk[aria-pressed=true]"));
+            await click("#walk-path");
+            await page.waitForFunction(
+              () =>
+                document.querySelector("#walk-path")?.innerText !== "×" ||
+                document.querySelector("#walk-sign").hidden,
+            );
+          }
           assert.deepEqual(errors, []);
           await page.close();
           continue;

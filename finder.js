@@ -36,6 +36,8 @@ export function createFinder({
   followService,
   board,
   showStationBoard,
+  walkingStops,
+  walkTo,
 }) {
   const list = $("#results"),
     input = $("#finder input"),
@@ -192,6 +194,61 @@ export function createFinder({
     back.className = "plan-journey resume-journey";
     back.onclick = () => itinerary.open();
     group.prepend(back);
+    return group;
+  }
+  function connections(term, x, z) {
+    // Use only poles already loaded in the street scene. Distances are
+    // straight-line until the walker requests a route.
+    const options = [];
+    for (const row of walkingStops()) {
+      const [a, b, , flags, code, name, lines] = row;
+      const distance = Math.round(Math.hypot(a - x, b - z));
+      if (distance < 10 || distance > 350 || !lines) continue;
+      if (
+        term &&
+        term !== "nearby" &&
+        !fold(name).includes(term) &&
+        !fold(code).includes(term) &&
+        !fold(lines).split(" ").includes(term)
+      )
+        continue;
+      options.push({ row, distance, mode: flags & 1 ? "tram" : "bus" });
+    }
+    if (!options.length) return;
+    options.sort((a, b) => a.distance - b.distance);
+    const group = element("div");
+    group.className = "walk-connections";
+    group.append(element("small", "Walk to a stop · straight-line distance"));
+    for (const { row, distance, mode } of options.slice(0, 3)) {
+      const [, , , , code, name, lines] = row;
+      const button = element("button");
+      button.dataset.walk = code;
+      const label = element("span", name);
+      const routes = element(
+        "small",
+        code + " · " + serviceLabel({ mode, lines }),
+      );
+      button.setAttribute(
+        "aria-label",
+        "Walk to " +
+          name +
+          " · " +
+          routes.textContent +
+          " · " +
+          distance +
+          " metres straight-line",
+      );
+      routes.style.color = colors[mode];
+      label.append(routes);
+      button.append(label, element("b", distance + " m →"));
+      button.onclick = () => {
+        hide();
+        input.value = "";
+        walkTo(row);
+      };
+      group.append(button);
+    }
+    list.append(group);
     return group;
   }
   function nearby() {
@@ -452,6 +509,7 @@ export function createFinder({
     list.replaceChildren();
     list.scrollTop = 0;
     shuffle.hidden = !!term;
+    const onFoot = connections(term, x, z);
     if (!term || term === "nearby") {
       $("#shuffle small").textContent = "Board a moving service";
       const button = nearby();
@@ -570,7 +628,12 @@ export function createFinder({
         exactLines.append(button);
       else list.append(button);
     }
-    list.prepend(exactLines);
+    // Keep Enter and Shift+Enter on the first exact vehicle. A busy line
+    // can otherwise push its walking choices dozens of rows below the fold.
+    if (onFoot && exactLines.firstChild) {
+      onFoot.before(exactLines.firstChild);
+      onFoot.after(exactLines);
+    } else list.prepend(exactLines);
     if (
       !list.children.length ||
       (!stops.textContent && !list.querySelector("button"))

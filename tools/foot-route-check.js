@@ -52,7 +52,14 @@ try {
       await page.evaluate(() => window.stand(195, 431));
       await button.waitFor();
       assert.equal(packs.length, 0);
-      await button.click();
+      if (process.argv.includes("--search")) {
+        await page.click("#search");
+        await page.fill("#finder input", "H2041");
+        await page.waitForSelector("[data-walk=H2041]");
+        assert.equal(packs.length, 0);
+        if (phone) await page.tap("[data-walk=H2041]");
+        else await page.keyboard.press("Enter");
+      } else await button.click();
       await page.waitForFunction(() =>
         document.querySelector("#walk-bearing em").textContent.startsWith("≈"),
       );
