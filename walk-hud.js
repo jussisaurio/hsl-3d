@@ -265,7 +265,7 @@ window.addEventListener(
 let closed = false;
 export { boardingOptions } from "./boarding.js";
 import "./boarding.css";
-import { sightings } from "./stop-search.js";
+import { sightings, terminus } from "./stop-search.js";
 import { streetTarget, bearing } from "./walk-guide.js";
 import { nextDeparture } from "./stops.js";
 import { boardingDoors } from "./walk-doors.js";
@@ -375,36 +375,6 @@ function hideTimes() {
   times.replaceChildren();
   nextScan = 0;
 }
-function drawTimes(rows, message, stop) {
-  if (pinned) pinned.stop = stop;
-  if (pinned?.wanted && rows.length) {
-    rows = rows.filter((row) => String(row.line) === pinned.wanted);
-    if (!rows.length) message = "No " + pinned.wanted + " on this board";
-  }
-  times.replaceChildren();
-  for (const row of rows.slice(0, 3)) {
-    const line = document.createElement("div");
-    for (const text of [
-      row.line,
-      row.to || "—",
-      row.cancelled ? "Cancelled" : (row.live ? "Live " : "Sched. ") + row.when,
-    ]) {
-      const cell = document.createElement("span");
-      cell.textContent = text;
-      line.append(cell);
-    }
-    line.dataset.state = row.cancelled
-      ? "cancelled"
-      : row.live
-        ? "live"
-        : "scheduled";
-    times.append(line);
-  }
-  if (!rows.length) times.textContent = message;
-  const source = document.createElement("small");
-  source.textContent = "Helsinki time · © Digitransit";
-  times.append(source);
-}
 hud.before(sign);
 let world,
   trail,
@@ -459,13 +429,40 @@ pathButton.onclick = () => {
   if (target) startPath(target.row);
 };
 async function openTimes({ row, mode }, line) {
-  const pick = (pinned = { row, mode, x: row[0], z: row[1], wanted: line });
+  const pick = (pinned = {
+    row,
+    mode,
+    x: row[0],
+    z: row[1],
+    wanted: line,
+    to: wanted?.to,
+  });
   nextScan = 0;
   times.hidden = false;
   times.textContent = "Checking departures…";
   try {
-    const { readWalkTimes } = await import("./departures.js");
-    if (pick === pinned) closeTimes = readWalkTimes(row[4], drawTimes);
+    const [{ readWalkTimes }, { walkBoard }] = await Promise.all([
+      import("./departures.js"),
+      import("./walk-board.js"),
+    ]);
+    if (pick !== pinned) return;
+    const display = walkBoard(times, endpoint, pick, (service) => {
+      if (pick !== pinned) return;
+      wanted = {
+        row,
+        mode,
+        online: true,
+        arrived: true,
+        line: service.wanted,
+        to: service.to,
+      };
+      nextScan = 0;
+    });
+    const close = readWalkTimes(row[4], display.render);
+    closeTimes = () => {
+      close();
+      display.close();
+    };
   } catch {
     if (pick === pinned) times.textContent = "Departures unavailable";
   }
@@ -486,9 +483,13 @@ export function guidingPast(options, online, filter) {
       endTrail();
       return false;
     }
+    const direction = terminus(wanted.to);
     const match = options.findIndex(
       ({ pole, v }) =>
-        pole?.[4] === row[4] && v.mode === mode && v.line === line,
+        pole?.[4] === row[4] &&
+        v.mode === mode &&
+        v.line === line &&
+        (!direction || terminus(v.to) === direction),
     );
     if (match < 0) return true;
     if (!arrived) endTrail("At stop");
@@ -592,13 +593,18 @@ function scan(
     const nearest =
       online &&
       pinned?.stop &&
-      sightings(pinned.stop, { vehicles, time, online, history }, line)[0];
+      sightings(
+        pinned.stop,
+        { vehicles, time, online, history },
+        line,
+        wanted.to,
+      )[0];
     const vehicle = nearest?.next ? nearest.v : null;
     incoming = vehicle?.id;
     wanted.x = vehicle?.x ?? row[0];
     wanted.z = vehicle?.z ?? row[1];
     const mode = wanted.mode === "tram" ? "Tram" : "Bus";
-    write(heading, line + " · " + (vehicle?.to || row[5]));
+    write(heading, line + " · " + (vehicle?.to || wanted.to || row[5]));
     write(
       detail,
       vehicle

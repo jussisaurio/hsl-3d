@@ -244,6 +244,7 @@
 }
 #walk-times {
   position: absolute;
+  width: auto;
   bottom: calc(100% + 5px);
   inset-inline: 0;
   background: #0b1c31f5;
@@ -255,12 +256,17 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-#walk-times div {
+#walk-times button[data-state] {
+  width: 100%;
+  text-align: left;
+  padding: 3px 6px;
+  font-size: 13px;
+  color: #eef6ff;
   display: grid;
   grid-template-columns: minmax(30px, auto) minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
-  min-height: 27px;
+  height: 40px;
 }
 #walk-times span {
   overflow: hidden;
@@ -295,4 +301,70 @@
 }
 #boarding button[data-requested] strong {
   color: #a4ffe3;
+}
+
+#walk-times {
+  max-height: min(390px, calc(100cqh - 344px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#walk-times button:not(:disabled) {
+  background: #193751;
+  margin-bottom: 3px;
+  border-radius: 8px;
+}
+#walk-times button:not(:disabled):is(:hover, :focus-visible) {
+  background: #23536a;
+}
+#walk-times button:disabled {
+  background: none;
+  cursor: default;
+}
+#walk-times .all-headsigns {
+  width: 100%;
+  min-height: 36px;
+  font-size: 13px;
+  color: #91f5de;
+}
+#walk-times .all-headsigns[hidden] {
+  display: none;
+}
+#walk-times .service-notices summary {
+  padding: 9px 3px;
+  font: 650 12px/1.4 system-ui;
+  color: #ffda7c;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  @container (max-width: 430px) and (min-height: 451px) and (max-height: 640px) {
+    #viewport:has(#walk-sign:not([hidden])) #camera-tools {
+      grid-template-columns: 46px;
+      max-height: calc(100cqh - 184px);
+      overflow-y: auto;
+    }
+    #viewport:has(#walk-sign:not([hidden])) #north {
+      grid-column: 1;
+    }
+  }
+  /* Reserve the 78px stick and its 166px bottom offset below the guide. */
+  #walk-times {
+    max-height: clamp(76px, calc(100cqh - 433px), 390px);
+  }
+  #viewport:has(#station-board:not([hidden])) #walk-times {
+    max-height: clamp(76px, calc(100cqh - 486px), 390px);
+  }
+  @container (min-width:661px) and (min-height:451px) {
+    #walk-times {
+      max-height: clamp(76px, calc(100cqh - 459px), 390px);
+    }
+    #viewport:has(#station-board:not([hidden])) #walk-times {
+      max-height: clamp(76px, calc(100cqh - 511px), 390px);
+    }
+  }
+}
+@container (max-height: 450px) {
+  #viewport:has(#station-board:not([hidden])) #walk-times,
+  #walk-times {
+    max-height: max(75px, calc(100cqh - 210px));
+  }
 }

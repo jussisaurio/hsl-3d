@@ -1,7 +1,8 @@
 import { createServer } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
-const waitLine = process.argv.includes("--line");
+const direction = process.argv.includes("--direction");
+const waitLine = process.argv.includes("--line") || direction;
 const actual = process.argv.includes("--actual");
 const live = process.argv.includes("--live");
 const site = live
@@ -48,13 +49,16 @@ try {
   if(time<=last)return;
   last=time;
   postMessage([
+    ...(incoming && ${direction} ? [
+       [time,"bus","short","78","Viikki",lat+.0005,lon,180,4,0,1020113,0,0],
+    ] : []),
     ...(incoming ? [
        [time,"bus","wrong","78","Different pole",lat+.00045,lon,0,6,0,1020105,0,0],
        [time,"bus","closer","78N","Night",lat+.0003,lon,0,6,0,1020113,0,0],
        [time,"bus","correct","78","Latokartano",lat+.0012,lon,180,6,0,1020113,0,0],
     ]:[]),
     ...(arrive ? [
-       [time,"bus","night","78N","Night",lat+.00010,lon-.00019,0,0,0,1020105,1,0],
+       [time,"bus","night",${direction ? '"78","Viikki"' : '"78N","Night"'},lat+.00010,lon-.00019,0,0,0,1020105,1,0],
        [time,"bus","match","78","Latokartano",lat+.00010,lon-.000015,0,0,0,1020105,1,0]
     ]:[]),
     [time,"bus","fixture",${waitLine ? '"71"' : '"78"'},"Latokartano",lat+moving*.00009,lon,0,moving*8,0,1020105,doors,0],
@@ -67,7 +71,46 @@ try {
  `,
         }),
       );
-      let requests = 0;
+      let requests = 0,
+        notices = 0;
+      if (!actual)
+        await page.route("**/api/alerts?*", (route) => {
+          notices++;
+          const entry = {
+            id: "work",
+            title: "Temporary stop",
+            body: "Use the marked boarding point.",
+            severity: "WARNING",
+            effect: "STOP_MOVED",
+            lines: ["78"],
+            codes: ["H2041"],
+            periods: [{ from: Date.now() - 4000, to: Date.now() + 3600000 }],
+            scopes: [{ stop: "HSL:1020113", route: "HSL:1078" }],
+          };
+          return route.fulfill({
+            headers: { "access-control-allow-origin": "*" },
+            json: {
+              time: Date.now(),
+              rows: direction
+                ? [
+                    entry,
+                    {
+                      ...entry,
+                      id: "elsewhere",
+                      title: "Wrong stop",
+                      scopes: [{ stop: "HSL:1020112", route: "HSL:1078" }],
+                    },
+                    {
+                      ...entry,
+                      id: "short",
+                      title: "Short turn",
+                      scopes: [{ trip: "HSL:short" }],
+                    },
+                  ]
+                : [],
+            },
+          });
+        });
       if (waitLine || process.argv.includes("--depart")) {
         await page.route("**/api/departures?*", (route) => {
           requests++;
@@ -89,6 +132,7 @@ try {
                 {
                   line: "78",
                   to: "Latokartano",
+                  routeId: "HSL:1078",
                   at: time / 1000 + 120,
                   live: true,
                 },
@@ -102,7 +146,12 @@ try {
                         at: time / 1000 + 780,
                         cancelled: true,
                       },
-                      { line: "78", to: "Latokartano", at: time / 1000 + 920 },
+                      {
+                        line: "78",
+                        to: direction ? "Viikki" : "Latokartano",
+                        tripId: "HSL:short",
+                        at: time / 1000 + 920,
+                      },
                     ]
                   : []),
               ],
@@ -176,10 +225,14 @@ try {
         console.log(engine.name(), await panel.innerText(), requests);
         if (!actual) {
           assert.match(await panel.innerText(), /Live 2 min/);
-          assert.equal(await panel.locator("div").count(), 3);
+          assert.equal(await panel.locator("button[data-state]").count(), 3);
           assert.match(await panel.innerText(), /Cancelled/);
           assert.match(await panel.innerText(), /Sched\. \d\d:\d\d/);
-          assert.doesNotMatch(await panel.innerText(), /Viikki|Night|Jakomäki/);
+          if (!direction)
+            assert.doesNotMatch(
+              await panel.innerText(),
+              /Viikki|Night|Jakomäki/,
+            );
         }
         await page.screenshot({
           path: "/tmp/line-" + engine.name() + "-wait.jpg",
@@ -189,6 +242,55 @@ try {
         await choose();
         await panel.waitFor();
         assert.equal(requests, 1);
+        if (direction) {
+          const pick = panel.locator("[data-state=live]");
+          const summary = panel.locator("summary");
+          assert(await panel.locator("[data-state=cancelled]").isDisabled());
+          await summary.filter({ hasText: "2 related" }).waitFor();
+          await summary.click();
+          assert.match(await panel.innerText(), /Short turn/);
+          assert.doesNotMatch(await panel.innerText(), /Wrong stop/);
+          await summary.click();
+          await pick.click();
+          await summary.filter({ hasText: "1 related" }).waitFor();
+          await summary.click();
+          assert.match(await panel.innerText(), /Temporary stop/);
+          assert.doesNotMatch(await panel.innerText(), /Short turn|Wrong stop/);
+          if (phone) {
+            for (const [width, height] of [
+              [320, 568],
+              [375, 667],
+              [390, 844],
+            ]) {
+              await page.setViewportSize({ width, height });
+              await page.waitForTimeout(300);
+              const times = await panel.boundingBox(),
+                stick = await page.locator("#walk-stick").boundingBox();
+              assert(
+                times.y + times.height <= stick.y,
+                JSON.stringify({ width, times, stick }),
+              );
+              const controls = await page
+                .locator("#camera-tools")
+                .boundingBox();
+              assert(
+                times.x + times.width <= controls.x,
+                JSON.stringify({ width, times, controls }),
+              );
+              await panel.locator("article").first().scrollIntoViewIfNeeded();
+              await page.screenshot({ path: "/tmp/notice-" + width + ".jpg" });
+            }
+          }
+          await page.screenshot({
+            path: "/tmp/notice-" + engine.name() + ".jpg",
+          });
+          await summary.click();
+          await panel.locator(".all-headsigns").click();
+          await summary.filter({ hasText: "2 related" }).waitFor();
+          await pick.click();
+          assert.equal(notices, 1);
+          assert.equal(requests, 1);
+        }
         await page.evaluate(() => window.testFeed.postMessage("incoming"));
         await guide.filter({ hasText: "H2041 next" }).waitFor();
         assert.match(await guide.innerText(), /78 · Latokartano/);
@@ -249,7 +351,7 @@ try {
         assert.equal(requests, 0);
         await button.click();
         const panel = page.locator("#walk-times");
-        const rows = panel.locator("div");
+        const rows = panel.locator("button[data-state]");
         await rows.first().waitFor();
         console.log(await panel.innerText());
         if (!actual) {

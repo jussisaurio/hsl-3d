@@ -44,6 +44,9 @@ try {
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       let requests = 0;
+      await page.route("**/api/alerts?*", (route) =>
+        route.fulfill({ json: { time: Date.now(), rows: [] } }),
+      );
       await page.route("**/api/departures?*", (route) => {
         requests++;
         const time = Date.now();
@@ -53,7 +56,12 @@ try {
             time,
             rows: [
               { line: "10", cancelled: true, at: time / 1000 + 5 },
-              { line: "4", live: !phone, at: time / 1000 + 120 },
+              {
+                line: "4",
+                to: "Munkkiniemi",
+                live: !phone,
+                at: time / 1000 + 120,
+              },
             ],
           },
         });
@@ -83,6 +91,8 @@ try {
         await panel.innerText(),
         phone ? /Sched\. \d\d:\d\d/ : /Live 2 min/,
       );
+      await panel.locator("button[data-state]:enabled").first().click();
+      await guide.filter({ hasText: "4 · Munkkiniemi" }).waitFor();
       assert.equal(requests, 1);
       await page.click("#mode-pan");
       await guide.waitFor({ state: "hidden" });
