@@ -832,7 +832,7 @@ function obscured(a,b) {
 function walkChoices(guide) {
   if (sprint || !walking || selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
   const choices = walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
-  if (guide && walkHud.guidingPast(choices)) choices.length = 0;
+  if (guide && walkHud.guidingPast(choices, online, filter)) choices.length = 0;
   if (!choices.length && guide) {
     walkEye.x = x;
     walkEye.z = z;
@@ -1347,10 +1347,10 @@ function loadFinder(){
       cities, colors, limits, project, goToPlace, board,
       myLocation, showStationBoard,
       walkingStops: () => walking && !sprint && walkHud ? nearbyStops : [],
-      walkTo(row) {
+      walkTo(row, line) {
         if (!walking || sprint || !walkHud) return;
         if (filter && filter !== (row[3] & 1 ? "tram" : "bus")) setFilter("");
-        walkHud.walkTo(row);
+        walkHud.walkTo(row, line, online);
         wake();
       },
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
@@ -1705,7 +1705,8 @@ function draw(activePath, vehicle, inRange) {
   }
   pins.length = dots.length = 0;
   let count = 0;
-  const suggested = hops.suggested;
+  const incoming = walking && walkHud?.incoming;
+  const suggested = incoming || hops.suggested;
   const labelRadius = Math.max(130, dist * 1.35);
   const radiusSquared = labelRadius ** 2;
   const dotOpacity = T.MathUtils.smoothstep(dist, 215, 285);
@@ -1713,7 +1714,8 @@ function draw(activePath, vehicle, inRange) {
     if (filter && v.mode !== filter) continue;
     // Foreshortened streets used to collect hundreds of pins on the skyline.
     const gap2 = (v.x - x) ** 2 + (v.z - z) ** 2;
-    if (!regional && v.id !== selected && gap2 > radiusSquared) continue;
+    const visibleRadius = v.id === incoming ? 260 ** 2 : radiusSquared;
+    if (!regional && v.id !== selected && gap2 > visibleRadius) continue;
     const marker = markerPool[count] ??= {p:{},v:null,index:count,priority:0,opacity:1};
     const p = screen(v.x, v.z, 4, marker.p);
     if (!p.visible || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
@@ -1733,7 +1735,7 @@ function draw(activePath, vehicle, inRange) {
     // Retain a readable badge when two services exchange depth order.
     marker.priority = v.id === selected || v.id === suggested ? 2 : Number(previousLabels.has(v.id));
     marker.opacity = regional || v.id === selected ? 1 :
-      1 - T.MathUtils.smoothstep(gap2 / radiusSquared, .62, 1);
+      1 - T.MathUtils.smoothstep(gap2 / visibleRadius, .62, 1);
     if (marker.opacity < .05) continue;
     marker.v = v;
     count++;
@@ -1771,7 +1773,7 @@ function draw(activePath, vehicle, inRange) {
   orderMarkers(visible,markerPool,count);
   ctx.font = "bold 14px Arial";
   for (let { v, p, opacity } of visible) {
-    const c = v.id === suggested ? "#ffdc76" : colors[v.mode],
+    const c = v.id === incoming ? "#77f4d0" : v.id === suggested ? "#ffdc76" : colors[v.mode],
       active = v.id === selected;
     let x = p.x,
       y =

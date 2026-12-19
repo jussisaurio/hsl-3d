@@ -203,34 +203,46 @@ export function createFinder({
     for (const row of walkingStops()) {
       const [a, b, , flags, code, name, lines] = row;
       const distance = Math.round(Math.hypot(a - x, b - z));
-      if (distance < 10 || distance > 350 || !lines) continue;
+      if (distance > 350 || !lines) continue;
+      const line = term && lines.split(" ").find((n) => fold(n) === term);
+      if (distance < 10 && !line) continue;
       if (
         term &&
         term !== "nearby" &&
         !fold(name).includes(term) &&
         !fold(code).includes(term) &&
-        !fold(lines).split(" ").includes(term)
+        !line
       )
         continue;
-      options.push({ row, distance, mode: flags & 1 ? "tram" : "bus" });
+      options.push({ row, line, distance, mode: flags & 1 ? "tram" : "bus" });
     }
     if (!options.length) return;
     options.sort((a, b) => a.distance - b.distance);
     const group = element("div");
     group.className = "walk-connections";
-    group.append(element("small", "Walk to a stop · straight-line distance"));
-    for (const { row, distance, mode } of options.slice(0, 3)) {
+    const exact = options.find((o) => o.line)?.line;
+    group.append(
+      element(
+        "small",
+        exact
+          ? "Catch " + exact + " · straight-line distance"
+          : "Walk to a stop · straight-line distance",
+      ),
+    );
+    // A short line number can also occur in many unrelated stop codes.
+    const matches = exact ? options.filter(o => o.line) : options;
+    for (const { row, line, distance, mode } of matches.slice(0, 3)) {
       const [, , , , code, name, lines] = row;
       const button = element("button");
       button.dataset.walk = code;
       const label = element("span", name);
       const routes = element(
         "small",
-        code + " · " + serviceLabel({ mode, lines }),
+        code + " · " + serviceLabel({ mode, lines: line || lines }),
       );
       button.setAttribute(
         "aria-label",
-        "Walk to " +
+        (line ? "Catch " + line + " at " : "Walk to ") +
           name +
           " · " +
           routes.textContent +
@@ -240,11 +252,14 @@ export function createFinder({
       );
       routes.style.color = colors[mode];
       label.append(routes);
-      button.append(label, element("b", distance + " m →"));
+      button.append(
+        label,
+        element("b", distance < 10 ? "Wait here" : distance + " m →"),
+      );
       button.onclick = () => {
         hide();
         input.value = "";
-        walkTo(row);
+        walkTo(row, line);
       };
       group.append(button);
     }

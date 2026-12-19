@@ -290,7 +290,7 @@ let endWalk, checkWalk, walkPick, walkFrame;
 export function readWalkTimes(code, show) {
   const pick = (walkPick = { code, show });
   checkWalk?.();
-  if (walkFrame?.code === code) show(walkFrame.rows, walkFrame.message);
+  if (walkFrame?.code === code) show(walkFrame.rows, walkFrame.message, walkFrame.stop);
   return () => {
     if (walkPick !== pick) return;
     walkPick = null;
@@ -333,8 +333,8 @@ export function walkBoards(position) {
           if (s?.id)
             close = watchBoard(s, null, null, (rows, message) => {
               if (revision !== token) return;
-              walkFrame = { code: nearest, rows, message };
-              if (walkPick?.code === nearest) walkPick.show(rows, message);
+              walkFrame = { code: nearest, rows, message, stop: s };
+              if (walkPick?.code === nearest) walkPick.show(rows, message, s);
             });
           else {
             walkFrame = {

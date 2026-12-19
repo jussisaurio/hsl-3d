@@ -142,7 +142,10 @@ try {
               console.log("destination", await guide.innerText());
               await page.screenshot({ path: prefix + "-end.jpg" });
               assert(crossing && at && last < 12);
-              assert.match(await guide.innerText(), /Kaisaniemenpuisto/);
+              assert.match(await guide.innerText(), /67 · Kaisaniemenpuisto/);
+              assert.match(await guide.innerText(), /Replay · H2061/);
+              assert(await page.isHidden("#walk-times"));
+              await click("#walk-path");
             } else await click("#walk-path");
             await page.waitForFunction(
               () =>
