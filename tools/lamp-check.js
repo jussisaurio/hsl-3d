@@ -62,7 +62,7 @@ try {
   const results = [];
   for (const [name, url] of [
     ["bus", "ride=bus&light=night&view=front"],
-    ["tram", "ride=tram&light=night&view=front"],
+    ["tram", "ride=tram&line=12&light=night&view=front"],
     ["shop", "esplanadi=night&view=kirjatalo"],
     ["junction", "station=night&view=junction"],
   ]) {

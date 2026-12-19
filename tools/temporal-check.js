@@ -110,7 +110,7 @@ try {
   for (const [name, path] of Object.entries({
     station: "station=day&view=forecourt",
     ride: "ride=bus&view=seat&light=day",
-    night: "ride=tram&view=side&light=night",
+    night: "ride=tram&line=12&view=side&light=night",
     home: "light=day",
   })) {
     if (process.env.VIEWS && !process.env.VIEWS.split(",").includes(name))

@@ -19,7 +19,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   for (const [mode, expected] of Object.entries({
     bus: "Kaisaniemenpuisto",
-    tram: "Kaisaniemenkatu",
+    tram: "Snellmaninkatu",
     train: "Pasila",
     ferry: "Kauppatori",
   })) {
@@ -55,7 +55,7 @@ try {
       await board.locator("li [lang=sv]").first().innerText(),
       {
         bus: "Kajsaniemiparken",
-        tram: "Kajsaniemigatan",
+        tram: "Snellmansgatan",
         train: "Böle",
         ferry: "Salutorget",
       }[mode],

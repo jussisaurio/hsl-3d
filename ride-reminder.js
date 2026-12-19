@@ -32,17 +32,53 @@ export function reminderPanel(panel, refresh) {
   panel.before(banner);
   const label = banner.querySelector("small"),
     name = banner.querySelector("b");
-  let target, available, start, timer;
+  const bell = document.createElement("button");
+  bell.id = "request-stop";
+  bell.hidden = true;
+  bell.textContent = "STOP";
+  panel.before(bell);
+  const chime = () =>
+    document.querySelector("#ambience")?.dispatchEvent(new Event("stop-chime"));
+  const exit = document.getElementById("alight");
+  let target, available, start, timer, upcoming, arrived;
+  bell.onclick = () => {
+    const seen = upcoming;
+    if (!seen || target) return;
+    // A report may have advanced the pattern since the last paint.
+    refresh();
+    if (
+      !upcoming ||
+      upcoming.stops !== seen.stops ||
+      upcoming.index !== seen.index
+    )
+      return;
+    target = { ...seen, requested: true, rang: true };
+    name.textContent = seen.stops[seen.index][2];
+    banner.hidden = false;
+    banner.classList.add("requested");
+    panel.open = false;
+    chime();
+    refresh();
+    panel.querySelector("summary").focus({ preventScroll: true });
+  };
   function cancel() {
     clearTimeout(timer);
     timer = undefined;
     target = undefined;
     banner.hidden = true;
+    banner.classList.remove("requested");
     select.value = "";
   }
-  banner.querySelector("button").onclick = cancel;
+  banner.querySelector("button").onclick = () => {
+    cancel();
+    refresh();
+  };
   select.onchange = () => {
-    if (!select.value) return cancel();
+    if (!select.value) {
+      cancel();
+      refresh();
+      return;
+    }
     const index = Number(select.value);
     cancel();
     target = { stops: available, index };
@@ -52,23 +88,36 @@ export function reminderPanel(panel, refresh) {
     panel.querySelector("summary").focus({ preventScroll: true });
     refresh();
   };
-  return function update(position, point, reset) {
+  return function update(position, point, reset, mode) {
     if (reset) cancel();
+    if (arrived && (reset || point?.stop !== arrived)) {
+      arrived = undefined;
+      exit.classList.remove("requested");
+    }
     if (target) {
       const status = reminderStatus(target, position, point);
-      if (status === "Route changed") cancel();
+      if (target.requested && status === "Here") {
+        arrived = point.stop;
+        exit.classList.add("requested");
+        cancel();
+      } else if (status === "Route changed") cancel();
       else {
         const urgent =
           status === "Here" || status === "Approaching" || status === "Nearby";
-        if (status !== label.textContent) {
-          label.textContent = status;
-          banner.classList.toggle("urgent", urgent);
+        const caption = target.requested
+          ? status === "Passed"
+            ? "Stop passed"
+            : status === "Signal lost"
+              ? status
+              : "Pysähtyy · Simulated"
+          : status;
+        if (caption !== label.textContent) {
+          label.textContent = caption;
         }
+        banner.classList.toggle("urgent", urgent && !target.requested);
         if (urgent && !target.rang) {
           target.rang = true;
-          document
-            .querySelector("#ambience")
-            ?.dispatchEvent(new Event("stop-chime"));
+          chime();
         }
         if (status === "Passed")
           timer ??= setTimeout(() => {
@@ -81,6 +130,29 @@ export function reminderPanel(panel, refresh) {
         }
       }
     }
+    const passenger =
+      document.querySelector("#passenger")?.getAttribute("aria-pressed") ===
+      "true";
+    const eligible =
+      passenger &&
+      (mode === "bus" || mode === "tram") &&
+      !target &&
+      position &&
+      position.next < position.stops.length;
+    if (eligible) {
+      if (
+        upcoming?.stops !== position.stops ||
+        upcoming.index !== position.next
+      ) {
+        upcoming = { stops: position.stops, index: position.next };
+        bell.title =
+          "Request next stop · " +
+          position.stops[position.next][2] +
+          " · Simulation only";
+        bell.setAttribute("aria-label", bell.title);
+      }
+    } else upcoming = null;
+    if (bell.hidden === !!eligible) bell.hidden = !eligible;
     if (!panel.open || !position) return;
     const { stops, next } = position;
     if (available !== stops || start !== next) {

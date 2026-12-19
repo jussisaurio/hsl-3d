@@ -186,7 +186,7 @@ const streetTour = streetLight === "night" || streetLight === "day";
 const stationLight = streetTour ? streetLight : query.get("station");
 const replayCrossing = crossing === "day" || crossing === "night";
 const ride = replayCrossing ? null : query.get("ride");
-const rideId = ride === "bus" ? "6-1082" : ride === "tram" ? "40-633" : ride === "train" ? "90-1020" : null;
+const rideId = ride === "bus" ? "6-1082" : ride === "tram" ? (query.get("line") === "12" ? "40-633" : "40-422") : ride === "train" ? "90-1020" : null;
 const coachRide = !!rideId && ride !== "train";
 const trainRide = ride === "train" ? query.get("view") : null;
 const initialView = query.get("view");

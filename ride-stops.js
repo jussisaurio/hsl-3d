@@ -29,7 +29,7 @@ export function installRideStops(container, refresh, state) {
   panel.ontoggle = () => {
     if (panel.open || vehicle !== undefined) refresh();
   };
-  let vehicle, shown, from, register, swedish;
+  let vehicle, shown, from, register, swedish, lastTime;
   function showTranslations() {
     if (!swedish) return;
     for (const li of list.children) {
@@ -56,7 +56,8 @@ export function installRideStops(container, refresh, state) {
     vehicle = v?.id;
     const pos = progress(v, time, path, point, true);
     update.nextStop = pos?.stops[pos.next]?.[2];
-    remind(pos, point, changed);
+    remind(pos, point, changed || time < lastTime - 2, v?.mode);
+    lastTime = time;
     if (!pos || pos.next === pos.stops.length) {
       if (!panel.hidden) reset();
       return;

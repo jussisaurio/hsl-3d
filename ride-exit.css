@@ -112,7 +112,7 @@
   flex-basis: 100%;
   color: #83d9e8;
 }
-#ride-stops li small[lang=sv] {
+#ride-stops li small[lang="sv"] {
   color: #c3dfef;
   margin-top: -2px;
   overflow-wrap: anywhere;
@@ -345,4 +345,75 @@ body.seated #info:has(#ride-stops[open]) {
     padding-right: 130px;
     background: #0e1a2b;
   }
+}
+
+/* Passenger bell beside the next stop, independent of the disclosure. */
+#request-stop:not([hidden]) {
+  float: left;
+  position: relative;
+  z-index: 1;
+  width: 47px;
+  height: 38px;
+  padding: 0;
+  margin: 7px 6px 0 0;
+  border: 3px solid #ffc943;
+  border-radius: 12px;
+  background: linear-gradient(#f04436, #bb0c19 72%);
+  font: 900 12px system-ui;
+  letter-spacing: 0.03em;
+  color: #fff;
+  text-shadow: 0 1px 2px #630606;
+  box-shadow:
+    inset 0 2px 2px #ffffff66,
+    inset 0 -3px 1px #80030f,
+    0 2px 3px #0006;
+  cursor: pointer;
+}
+#request-stop:not([hidden]):hover {
+  filter: brightness(1.13);
+}
+#request-stop:not([hidden]):active {
+  box-shadow: inset 0 2px 4px #72061c;
+}
+#ride-reminder.requested:not(.urgent) {
+  background: #330f16;
+  box-shadow: inset 0 0 0 1px #fe4f524d;
+}
+#ride-reminder.requested:not(.urgent) small {
+  color: #ff7866;
+  text-shadow: 0 0 6px #f12932;
+}
+body.seated #info.ride-mini #request-stop {
+  margin-top: 4px;
+}
+body.chasing #viewport #info.ride-pocket #request-stop:not([hidden]) {
+  display: flex;
+  grid-area: 1/1;
+  justify-self: end;
+  margin: 0;
+}
+body.chasing #info.ride-pocket:has(#request-stop:not([hidden])) {
+  width: min(330px, calc(100cqw - 24px));
+}
+#info.ride-pocket #request-stop:not([hidden]) + #ride-stops > summary {
+  width: calc(100% - 184px);
+  padding-right: 0;
+}
+body.chasing #info.ride-pocket:has(#request-stop:not([hidden])) #line {
+  max-width: calc(100% - 110px);
+}
+#request-stop[hidden] {
+  display: none;
+}
+#request-stop:not([hidden]) + #ride-stops:not([open]) > summary small {
+  display: none;
+}
+
+#alight.requested {
+  background: #96f6cf;
+  box-shadow: 0 0 0 2px #87eebb55;
+}
+#alight.requested::before {
+  content: "✓";
+  font-size: 16px;
 }
