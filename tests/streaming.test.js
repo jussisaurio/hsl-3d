@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
+import { benchSeed } from "../bench.js";
 import { seaField } from "../sea-spectrum.js";
 import { stopPages, readStops, stopGrid } from "../stop-grid.js";
 
 const rows = JSON.parse(readFileSync("public/stops.json"));
-const pages = stopPages(rows);
+const ids = JSON.parse(readFileSync("public/stop-ids.json"));
+const pages = stopPages(rows, ids);
 const bytes = (data) => gzipSync(JSON.stringify(data), { level: 9 }).length;
 let total = 0;
 const restored = [];
 for (const data of pages.values()) {
   total += bytes(data);
   for (const stop of readStops(JSON.parse(JSON.stringify(data)))) {
+    const occupied = (stop[3] & 6) === 6 && benchSeed(stop[4]);
+    assert.equal(stop.poleId, occupied ? ids[stop[4]] || undefined : undefined);
     assert(!restored[stop.rank]);
     restored[stop.rank] = [...stop];
   }

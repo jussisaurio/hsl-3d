@@ -1,3 +1,4 @@
+import { benchSeed } from "./bench.js";
 // The street renderer uses a 540 m radius. Start fetching a neighbouring
 // page more than a kilometre before the first sign can enter that radius.
 const side = 5120,
@@ -5,7 +6,7 @@ const side = 5120,
 const column = (x) => Math.floor((x - 200) / side + 0.5);
 const row = (z) => Math.floor((z - 450) / side + 0.5);
 const path = (i, j) => "/stops/" + i + "_" + j + ".pack";
-export function stopPages(stops) {
+export function stopPages(stops, ids = {}) {
   const pages = new Map(),
     previous = new Map();
   stops.forEach((stop, rank) => {
@@ -21,10 +22,14 @@ export function stopPages(stops) {
       x - (last?.x ?? 0),
       z - (last?.z ?? 0),
       Math.round(stop[2] * 10000),
-      ...stop.slice(3, 7),
+      stop[3],
+      stop[4] + " " + stop[5],
+      stop[6],
     ];
     if (stop.length === 9)
       record.push(Math.round(stop[7] * 100) - x, Math.round(stop[8] * 100) - z);
+    if ((stop[3] & 6) === 6 && ids[stop[4]] && benchSeed(stop[4]))
+      record.push(ids[stop[4]]);
     rows.push(record);
     previous.set(key, { x, z, rank });
   });
@@ -39,8 +44,11 @@ export function readStops(rows) {
     rank += row[0];
     x += row[1];
     z += row[2];
-    const stop = [x / 100, z / 100, row[3] / 10000, ...row.slice(4, 8)];
-    if (row.length === 10) stop.push((x + row[8]) / 100, (z + row[9]) / 100);
+    const i = row[5].indexOf(" ");
+    const stop = [x / 100, z / 100, row[3] / 10000, row[4],
+      row[5].slice(0, i), row[5].slice(i + 1), row[6]];
+    if (row.length >= 9) stop.push((x + row[7]) / 100, (z + row[8]) / 100);
+    if (row[9]) stop.poleId = row[9];
     stop.rank = rank;
     return stop;
   });

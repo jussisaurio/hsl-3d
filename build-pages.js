@@ -120,7 +120,7 @@ function add(path,bytes,ext=extname(path)){
 }
 for(const key of Object.keys(openingRegions))
   add("/opening/"+key+".webp",await openingPhoto(key,await readFile("public/region/"+key+".webp")));
-for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.json"))))
+for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.json")), JSON.parse(await readFile("public/stop-ids.json"))))
   add(path, gzipSync(JSON.stringify(rows), {level:9}));
 add("/skyline.bin",cityStart());
 add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));

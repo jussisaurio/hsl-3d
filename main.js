@@ -2252,12 +2252,14 @@ function frame(now) {
         platform.retry = performance.now() + 60000;
       });
     }
+    platform.online = online;
+    platform.filter = filter;
+    platform.vehicles = inRange;
+    platform.time = feedTime;
     if (platform.update) {
       platform.live = liveBus;
       platform.open = models.openBuses;
-      platform.time = feedTime;
       platform.stops = nearbyStops;
-      platform.vehicles = inRange;
     }
     pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online));
     // Include the player in the traffic solver only. Do not generate a

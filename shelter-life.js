@@ -1,3 +1,4 @@
+import { benchSeed, observeArrival } from "./bench.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { attendance } from "./crowd-hours.js";
 // Fixed geometry in the same local axes as stops.js. Rebuild only with
@@ -10,7 +11,8 @@ export function placeShelters(rows, height) {
   grid.clear();
   shelterRoofs.length = 0;
   seats.length = 0;
-  for (const [, , angle, flags, code, , , x, z] of rows) {
+  for (const row of rows) {
+    const [, , angle, flags, code, , , x, z] = row;
     if (!(flags & 2)) continue;
     const c = Math.cos(angle),
       s = Math.sin(angle);
@@ -23,13 +25,12 @@ export function placeShelters(rows, height) {
         grid.get(key).push(item);
       }
     if (!(flags & 4)) continue;
-    let seed = 127;
-    for (const ch of code) seed = (seed * 173 + ch.charCodeAt(0)) % 2147483647;
+    let seed = benchSeed(code);
+    if (!seed) continue;
     const rank = seed;
     let index = 0;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const probability = rand();
-    if (probability > 0.49 && code !== "H2044") continue;
     for (const u of probability < 0.095
       ? [-0.194, 1.008]
       : [0.121 + rand() * 0.687]) {
@@ -59,16 +60,21 @@ export function placeShelters(rows, height) {
         hair: rand(),
         choice: rand(),
       });
+      // Seated people have no carried prop. Reuse its four instance lanes.
+      person.grip = new Float32Array(4);
+      person.bench = { row, c, s, lines: row[6].split(" "), last: -Infinity };
       seats.push(person);
     }
   }
 }
-export function collectSeats(list, coat, eye, x, z, radius, level = 1) {
+export function collectSeats(list, coat, eye, x, z, radius, level = 1, world, clock) {
   for (const p of seats) {
     if (p.attendance >= level) continue;
     if ((p.ax - x) ** 2 + (p.az - z) ** 2 > radius * radius) continue;
     p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2 + (p.y - eye.y) ** 2;
     p.coat = coat[Math.floor(p.choice * coat.length)];
+    if (world?.vehicles && p.distance < 55 ** 2)
+      observeArrival(p.bench, p, world, clock);
     list.push(p);
   }
 }

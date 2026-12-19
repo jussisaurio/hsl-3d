@@ -245,6 +245,11 @@ export function installStops(scene) {
     .then((data) => {
       index = data;
       previousX = Infinity;
+      // Development serves unpacked stops. Pages embeds the occupied pole IDs.
+      return fetch("/stop-ids.json").then(r => r.json()).then(ids => {
+        for (const row of data) row.poleId = ids[row[4]];
+        previousX = Infinity;
+      });
     })
     .catch((e) => console.warn("Stop detail unavailable", e));
 }

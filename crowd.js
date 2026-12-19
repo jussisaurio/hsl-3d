@@ -93,6 +93,7 @@ const shader = new T.ShaderMaterial({
    float style=fract(gait.z*33.33+gait.w*3.1);
    garment=vec2(kind,style);
    bool seated=shoes.z<-.18;waiting=seated?1.:0.;
+   float attention=seated?grip.z:0.;
    bool checking=fract(21.79*gait.z+8.78*gait.w)<(seated?.59:.195);
    bool device=kind==40.||kind==41.;
    float haircut=fract(4.79*gait.z+17.26*gait.w);
@@ -120,6 +121,8 @@ const shader = new T.ShaderMaterial({
    if(kind==9.)pigment=skin;
    if(device){
      if(!checking){gl_Position=vec4(2.,2.,2.,1.);return;}
+     // Seat the case in the palm as the forearm drops.
+     p.yz-=vec2(.031,.011);
      pigment=kind==40.?vec3(.047,.06,.076):vec3(.54,.72,.84);
    }
    ${wardrobeGLSL}
@@ -151,7 +154,7 @@ const shader = new T.ShaderMaterial({
      if(checking&&joint.y>0.&&((kind>=7.&&kind<=9.)||device)){
        float forearm=clamp((1.16-position.y)/.32,0.,1.);
        p.x-=forearm*.111;
-       if(kind>7.)bend(p,n,1.16,-1.86+.018*stride);
+       if(kind>7.)bend(p,n,1.16,-1.86+.018*stride+.62*attention);
        bend(p,n,1.42,-.082+.041*stride);
      }else if(kind>=7.&&kind<=9.){
        if(seated)p.x-=joint.y*.138*clamp((1.36-position.y)/.5,0.,1.);
@@ -179,14 +182,17 @@ const shader = new T.ShaderMaterial({
        n=mix(n,aimDown(normal,bone),abs(grip.x));
      }
      bool face=kind==1.||kind==2.||(kind>=11.&&kind<=17.);
-     if(face&&checking)bend(p,n,1.535,.32);
-     else if(face)bend(p,n,1.535,(.076+.067*sin(shoes.w*1.35+gait.w*54.))*(1.-gait.y));
+     if(face){
+       float pitch=checking?.32:(.076+.067*sin(shoes.w*1.35+gait.w*54.))*(1.-gait.y);
+       bend(p,n,1.535,mix(pitch,-.13,attention));
+     }
      float glance=checking?-.17:.195*sin(shoes.w+gait.w*21.);
      if(face){
        float jaw=smoothstep(1.5,1.58,position.y);
        p.y-=.008*jaw;
      }
      float turn=face?glance : -.078*cos(gait.x)*gait.y;
+     if(seated)turn=mix(turn,grip.y*(face?1.:.22),attention);
      turn*=smoothstep(.97,1.44,position.y);
      mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
      p.xz=rot*p.xz;n.xz=rot*n.xz;
@@ -196,7 +202,7 @@ const shader = new T.ShaderMaterial({
      float free=1.-abs(grip.x)*step(.1,grip.x*joint.y);
      p.y+=idle*.004*breath*smoothstep(1.,1.4,p.y)*free;
      p.x+=weight*smoothstep(.86,1.54,p.y)*free;
-     bend(p,n,.948,(.044+.026*gait.w+.016*idle*breath)*free);
+     bend(p,n,.948,(.044+.026*gait.w+.016*idle*breath+(seated?.095*grip.w:0.))*free);
    }
    p.y+=shoes.z;
    p.x+=.018*sin(gait.x)*gait.y*smoothstep(.15,.83,position.y);
@@ -695,7 +701,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
         collectWalkers(returned, x, z, radius, time, eye, level, platform.update.used);
       }
     }
-    collectSeats(visible, coat, eye, x, z, radius, level);
+    collectSeats(visible, coat, eye, x, z, radius, level, platform, time);
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
     if (dist < 175 && visible.some(p => p.distance < 72 ** 2)) {

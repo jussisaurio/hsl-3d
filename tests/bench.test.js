@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { collectSeats, placeShelters } from "../shelter-life.js";
+function setup() {
+  const seat = [0, 0, -Math.PI / 2, 6, "H2044", "Rautatientori", "23", 0, 0];
+  seat.poleId = 1020116;
+  placeShelters([seat], () => 0);
+  const v = {
+    mode: "bus",
+    line: "23",
+    x: -4,
+    z: 21,
+    speed: 5,
+    time: 11,
+    angle: 0,
+    doors: 0,
+  };
+  const point = { line: v.line, time: 11, nextStop: 1020115 };
+  const stream = {
+    cursor: 0,
+    points: [point, { ...point, time: 12, nextStop: 1020116 }],
+  };
+  const world = {
+    time: 11.2,
+    online: true,
+    history: () => stream,
+    vehicles: [v],
+  };
+  let clock = 0;
+  function tick(frames = 90) {
+    const list = [];
+    for (let i = 0; i < frames; i++) {
+      list.length = 0;
+      collectSeats(
+        list,
+        [[1, 1, 1]],
+        { x: 0, z: 0, y: 2 },
+        0,
+        0,
+        50,
+        1,
+        world,
+        (clock += 1 / 60),
+      );
+    }
+    return list[0].grip;
+  }
+  return { v, point, world, tick };
+}
+test("a bench follows the displayed next pole, tracks an arrival and relaxes on departure", () => {
+  const { v, point, tick } = setup();
+  assert.equal(tick()[2], 0);
+  point.nextStop = 1020116;
+  const start = tick(18);
+  assert(start[2] > 0 && start[2] < 1);
+  const look = tick();
+  assert(look[1] < -1 && look[2] > 0.99 && look[3] === 0);
+  v.speed = 0;
+  v.z = -2;
+  v.doors = 1;
+  point.nextStop = 1020117;
+  assert(tick()[1] > 0 && look[3] > 0.99);
+  v.doors = 0;
+  v.speed = 4;
+  assert(tick(150)[2] < 0.01 && look[3] < 0.01);
+});
+test("no attention through a filter, stale report, opposite direction, wrong mode or behind the seat", () => {
+  const { v, point, world, tick } = setup();
+  point.nextStop = 1020116;
+  world.filter = "tram";
+  assert.equal(tick()[2], 0);
+  world.filter = "";
+  for (const patch of [
+    { x: 4 },
+    { mode: "tram" },
+    { angle: 180 },
+    { time: 7 },
+    { time: 12 },
+    { speed: 0 },
+    { line: "23N" },
+  ]) {
+    const initial = { ...v };
+    Object.assign(v, patch);
+    assert.equal(tick()[2], 0);
+    Object.assign(v, initial);
+  }
+  world.online = false;
+  v.z = 10;
+  v.line = "23N";
+  assert.equal(tick()[2], 0);
+  v.line = "23";
+  assert(tick()[2] > 0.99);
+});
