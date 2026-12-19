@@ -1,3 +1,4 @@
+import { createShips } from "../ais-ships.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, PerspectiveCamera } from "three";
@@ -179,4 +180,49 @@ test("Vessel camera stays on the selected hull only across continuous positions"
   assert.equal(view.update(12000), false);
   view.dispose();
   assert.ok(removed);
+});
+
+test("Ship taps select the nearest drawn hull, respect occlusion and drop stale instances", () => {
+  const ships = createShips(new Scene(), (lat, lon) => [lon, lat]);
+  const camera = new PerspectiveCamera(55, 1, 0.1, 3000);
+  camera.position.set(0, 8, 340);
+  camera.lookAt(0, 8, 0);
+  camera.updateMatrixWorld();
+  const report = (mmsi, lat, time) => {
+    ships.onMetadata({
+      mmsi,
+      a: 96,
+      b: 96,
+      c: 16,
+      d: 16,
+      length: 192,
+      width: 32,
+      type: 60,
+      name: "TEST",
+    });
+    ships.onLocation({
+      mmsi,
+      time,
+      lat,
+      lon: 0,
+      heading: 90,
+      speed: 0,
+      course: 90,
+    });
+  };
+  report(230000001, 0, 1000);
+  report(230000002, 100, 1000);
+  ships.update(camera, [], 1001);
+  assert.equal(ships.pick(camera, 0, 0)?.fix.mmsi, 230000002);
+  assert.equal(
+    ships.pick(camera, 0, 0, () => true),
+    undefined,
+  );
+  assert.equal(ships.pick(camera, 0, 1), undefined);
+  report(230000001, 0, 2000);
+  ships.update(camera, [], 2001);
+  assert.equal(ships.pick(camera, 0, 0)?.fix.mmsi, 230000001);
+  ships.update(camera, [], 3000);
+  assert.equal(ships.pick(camera, 0, 0), undefined);
+  ships.dispose();
 });

@@ -49,3 +49,15 @@ export function shipCamera(track, tracks, release, doc = document) {
   view.update(0);
   return view;
 }
+
+export function shipViewpoint(track) {
+  const fit = Math.max(1, innerHeight / innerWidth);
+  return [
+    track.x,
+    track.z,
+    Math.max(70, track.length * 1.6) * fit,
+    Math.PI * 0.5 - (track.angle * Math.PI) / 180,
+    0.38,
+    Math.min(16, track.length * 0.07),
+  ];
+}

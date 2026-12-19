@@ -12,6 +12,14 @@ export function harbourLayer(
   const ships = createShips(scene, project);
   let stop,
     disposed = false;
+  let selected, card;
+  function dismiss() {
+    if (!selected) return false;
+    selected = null;
+    card?.dispose();
+    card = null;
+    return true;
+  }
   const layer = {
     ships,
     status: "waiting",
@@ -19,10 +27,39 @@ export function harbourLayer(
     id: null,
     priority: null,
     explicit: false,
-    update: ships.update,
+    dismiss,
+    inspect(camera, x, y, blocked, follow) {
+      const vessel = ships.pick(camera, x, y, blocked);
+      if (!vessel) return dismiss();
+      dismiss();
+      layer.id = vessel.fix.mmsi;
+      const request = (selected = { vessel });
+      import("./ship-card.js")
+        .then(({ shipCard }) => {
+          if (selected !== request) return;
+          card = shipCard(vessel, camera, dismiss, (create, view) => {
+            if (selected !== request || !vessel.visible) return;
+            dismiss();
+            follow(create, vessel, ships.tracks, view);
+          });
+        })
+        .catch(() => {
+          if (selected === request) dismiss();
+        });
+      return true;
+    },
+    update(camera, vehicles, now) {
+      ships.update(camera, vehicles, now);
+      if (!selected) return;
+      const { vessel } = selected;
+      if (!vessel.visible || ships.tracks.get(vessel.fix.mmsi) !== vessel)
+        dismiss();
+      else card?.update();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      dismiss();
       doc.removeEventListener("visibilitychange", visibility);
       stop?.();
       ships.dispose();

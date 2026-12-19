@@ -104,6 +104,7 @@ export function createShips(scene, project) {
     group.add(mesh);
     b = {
       mesh,
+      instances: [],
       length: data.length,
       width: data.beam,
       airDraft: data.airDraft,
@@ -153,7 +154,7 @@ export function createShips(scene, project) {
       const dist = Math.hypot(eye.x - t.x, eye.y, eye.z - t.z);
       if (dist > Math.min(8000, Math.max(1500, t.length * 80))) continue;
       t.near = dist < Math.max(250, t.length * 6) * (t.near ? 1.18 : 1);
-      const { mesh, length, width, airDraft } = batch(t.kind, t.near);
+      const { mesh, instances, length, width, airDraft } = batch(t.kind, t.near);
       const scale = t.length / length,
         sy = Math.sqrt((scale * t.width) / width);
       const phase = now * 1.1 + (id % 149);
@@ -167,6 +168,7 @@ export function createShips(scene, project) {
         "YXZ",
       );
       transform.updateMatrix();
+      instances[mesh.count] = t;
       mesh.setMatrixAt(mesh.count, transform.matrix);
       // Restrained colours, without implying an operator or exact livery.
       const red = /VIKING/.test(m.name) || id % 5 === 1;
@@ -183,6 +185,30 @@ export function createShips(scene, project) {
         mesh.instanceColor.needsUpdate = true;
       }
     }
+  }
+  // Only test taps, never pointer motion. Recompute the aggregate sphere
+  // here because instancing does not invalidate it when the fleet moves.
+  function pick(camera, x, y, blocked) {
+    if (!tracks.size) return;
+    const ray = new T.Raycaster();
+    ray.setFromCamera({ x, y }, camera);
+    ray.near = camera.near;
+    ray.far = camera.far;
+    const hits = [];
+    let track, point;
+    for (const { mesh, instances } of buckets.values()) {
+      if (!mesh.visible || !mesh.count) continue;
+      mesh.computeBoundingSphere();
+      hits.length = 0;
+      mesh.raycast(ray, hits);
+      for (const hit of hits) {
+        if (hit.distance >= ray.far || hit.point.y < 0) continue;
+        ray.far = hit.distance;
+        track = instances[hit.instanceId];
+        point = hit.point;
+      }
+    }
+    if (track?.visible && !blocked?.(camera.position, point)) return track;
   }
   function clear() {
     tracks.clear();
@@ -205,5 +231,5 @@ export function createShips(scene, project) {
     mat.dispose();
     wash.dispose();
   }
-  return { tracks, onLocation, onMetadata, update, clear, dispose };
+  return { tracks, onLocation, onMetadata, update, pick, clear, dispose };
 }

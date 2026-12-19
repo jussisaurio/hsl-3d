@@ -33,6 +33,7 @@ async function hullPixels(page, path) {
   assert.fail("Empty harbour screenshot");
 }
 
+const deck = process.argv.includes("--deck");
 const live = process.argv.includes("--ais");
 const server = process.argv.includes("--live")
   ? null
@@ -123,7 +124,7 @@ try {
                       geometry: { coordinates: [24.9634, 60.1636] },
                       properties: {
                         mmsi,
-                        heading: 175,
+                        heading: deck ? 90 : 175,
                         cog: 175,
                         sog: 4,
                         timestampExternal: now - 1200,
@@ -144,7 +145,71 @@ try {
           });
         });
       }
+      if (deck)
+        await page.route("**/hfp.worker-*.js", (r) =>
+          r.fulfill({
+            contentType: "application/javascript",
+            body: `
+      let last=0;
+      setInterval(()=>{const t=Math.floor(Date.now()/1000)-3;
+      if(t===last)return;last=t;
+      postMessage([[t,"ferry","fixture","19","Kauppatori",60.1612,24.9634,0,0,0,0,null,null],[t,"bus","a","65","Rautatientori",60.189,24.955,0,0,0,1020106,null,null],[t,"bus","b","65","Rautatientori",60.192,24.955,0,0,0,1020106,null,null]])},200);`,
+          }),
+        );
       await page.goto(base + "?station=day");
+      if (deck) {
+        assert(!live);
+        await page.waitForFunction(
+          () => document.querySelector("#status").textContent === "Live",
+        );
+        await page.click("#search");
+        await page.fill("#finder input", "19");
+        await page.click("#results [data-mode=ferry]");
+        await page.waitForSelector("#info");
+        if (
+          !(await page.isVisible("#alongside")) &&
+          (await page.isVisible("#vehicle-details"))
+        )
+          await page.click("#vehicle-details");
+        await page.click("#alongside");
+        await page.waitForSelector("body.chasing");
+        await page.waitForTimeout(8500);
+        const shot = (label) =>
+          page.screenshot({
+            path: "/tmp/identify-" + label + "-" + engine.name() + ".jpg",
+          });
+        await shot("deck");
+        const { width, height } = page.viewportSize();
+        const tap = () =>
+          phone
+            ? page.touchscreen.tap(width / 2, height * 0.36)
+            : page.mouse.click(width / 2, height * 0.36);
+        const card = page.locator(".ship-card");
+        const calls = () =>
+          requests.filter((url) => url.includes("/api/port-call/")).length;
+        assert.equal(calls(), 0);
+        let count;
+        for (let i = 0; i < 2; i++) {
+          await tap();
+          await card.waitFor({ timeout: 5000 });
+          await card.locator("summary").click();
+          await card.getByText(/Tallinn/).waitFor({ timeout: 5000 });
+          assert.match(
+            await card.innerText(),
+            /Arrived[\s\S]*Est. departure.*EK6/,
+          );
+          if (!i) await shot("port");
+          await page.keyboard.press("Escape");
+          await card.waitFor({ state: "detached" });
+          assert(await page.isVisible("body.chasing"));
+          if (!i) count = calls();
+          assert(count > 0);
+          assert.equal(calls(), count);
+        }
+        console.log(engine.name(), "deck retained", count, "port requests");
+        assert.deepEqual(errors, []);
+        continue;
+      }
       await page.waitForSelector("#trips");
       assert.equal(requests.length, 0);
       await page.click("#trips");
@@ -187,6 +252,37 @@ try {
       await page.screenshot({
         path: "/tmp/ship-closed-" + engine.name() + ".jpg",
       });
+      if (!live) {
+        const { width, height } = page.viewportSize();
+        const tap = () =>
+          phone
+            ? page.touchscreen.tap(width / 2, height / 2)
+            : page.mouse.click(width / 2, height / 2);
+        const card = page.locator(".ship-card");
+        await tap();
+        await card.waitFor({ timeout: 6000 });
+        assert.match(await card.innerText(), /TEST LAIVA/);
+        assert.match(await card.innerText(), /192 × 32 m/);
+        assert.match(await card.innerText(), /4.0 kn/);
+        assert.equal(await page.locator(".ship-camera").count(), 0);
+        await page.screenshot({
+          path: "/tmp/ship-card-" + engine.name() + ".jpg",
+        });
+        await card.locator("button[aria-label]").click();
+        await card.waitFor({ state: "detached" });
+        await tap();
+        await card.locator(".ship-actions button").click();
+        await page.locator(".ship-camera").waitFor();
+        assert.equal(
+          await page.locator(".ship-camera strong").innerText(),
+          name,
+        );
+        await page.locator(".ship-camera").click();
+        await tap();
+        await card.waitFor();
+        await page.keyboard.press("Escape");
+        await card.waitFor({ state: "detached" });
+      }
       await page.click("#trips");
       await page.click('[data-go="ships"]');
       await page.waitForSelector("#rivals .race-pin:visible");

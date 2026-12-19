@@ -1,4 +1,4 @@
-import { shipCamera } from "./ship-camera.js";
+import { shipCamera, shipViewpoint } from "./ship-camera.js";
 import { revealSpot } from "./trip-reveal.js";
 import { portPanel } from "./port-panel.js";
 import { harbourLayer } from "./harbour-layer.js";
@@ -28,15 +28,7 @@ export function watch(api, { page, button, markers, close }) {
   function centre(track) {
     if (!track) return;
     berth = undefined;
-    const fit = Math.max(1, innerHeight / innerWidth);
-    api.view(
-      track.x,
-      track.z,
-      Math.max(70, track.length * 1.6) * fit,
-      Math.PI * 0.5 - (track.angle * Math.PI) / 180,
-      0.38,
-      Math.min(16, track.length * 0.07),
-    );
+    api.view(...shipViewpoint(track));
   }
   function step(d) {
     if (!visible.length) return;
@@ -62,7 +54,7 @@ export function watch(api, { page, button, markers, close }) {
       <small>Helsinki time · Recent port calls and estimates for the next six hours. Find ship uses a current AIS match. View berth shows an approximate quay location. Ports may report late. Check your ferry operator for boarding.</small>
     </details>
     <div class="ais-credit">${button("quay", "Overview")}<a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Fintraffic / Digitraffic</a> <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></div>
-    <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only. Ships stay visible after closing.</small>
+    <small>AIS reports are current even in replay. Positions smoothed. Hulls and wakes simulated. For observation only. Close this panel and tap a ship in 3D to identify it.</small>
     ${button("stopShips", "Turn off ships", "secondary")}`,
     {
       prev: () => step(-1),

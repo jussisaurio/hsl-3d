@@ -1,3 +1,4 @@
+@import "./ship-camera.css";
 #excursion.harbour-watch .trip-body {
   padding: 14px;
 }
@@ -111,47 +112,6 @@
   min-height: 40px;
   font-size: 14px;
   color: #90efe7;
-}
-#viewport .ship-camera {
-  position: absolute;
-  z-index: 3;
-  bottom: 108px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  text-align: left;
-  column-gap: 14px;
-  row-gap: 2px;
-  padding: 9px 13px;
-  height: auto;
-  width: max-content;
-  max-width: min(390px, 92%);
-  font-size: 14px;
-  color: white;
-}
-.ship-camera strong {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ship-camera small {
-  color: #c7ddee;
-  font-size: 11px;
-}
-.ship-camera span {
-  grid-area: 1 / 2 / 3;
-  color: #90efe7;
-  font-size: 12px;
-}
-body.on-trip #viewport .ship-camera {
-  display: none;
-}
-@container (max-height: 520px) {
-  #viewport .ship-camera {
-    bottom: 74px;
-  }
 }
 .ais-chart {
   scroll-margin-top: 56px;

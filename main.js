@@ -388,6 +388,7 @@ const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 let freeEye = false;
 let shipView;
 function leaveShip() {
+  sea.dismiss();
   shipView?.dispose();
   shipView = null;
 }
@@ -1248,10 +1249,27 @@ function hit(e) {
       Math.abs(p.y - e.clientY + viewportY) < (p.h || 20),
   ) ?? routeHit(e);
 }
+function shielded(eye, p) {
+  return hiddenByBuilding(eye, p.x, p.y, p.z, roofAt);
+}
+function followShip(create, vessel, tracks, view) {
+  if (view) {
+    interruptTour();
+    goToPlace(...view);
+    dist = targetDist;
+    aimHeight = landmarkAim(subject, x, z, dist);
+  }
+  leaveShip();
+  shipView = create(vessel, tracks, leaveShip);
+  wake();
+}
 canvas.onpointerup = (e) => {
   if(!pointers.delete(e.pointerId)) return;
-  if (!chasing && moved < 6 && !e.button) {
-    const target=hit(e);
+  if (moved < 6 && !e.button) {
+    const target = chasing ? null : hit(e);
+    if (!target && !regional && !shipView && !trips?.active && !sprint &&
+        sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
+    if (chasing) return;
     if(target?.stop&&!trips?.active)return inspectStop(target);
     const id = target?.id;
     if (id && typeof id === "object") return finder.pick(id);
@@ -1323,6 +1341,7 @@ async function showStationBoard(event) {
 }
 $("#station-board").onclick = showStationBoard;
 $("#search").onclick = () => {
+  sea.dismiss();
   used("search");
   finder?.clear();
   $("#finder").hidden = !$("#finder").hidden;
@@ -1452,6 +1471,7 @@ shuffle.onclick = () => board();
 let trips, opening = false;
 const tripsButton = $("#trips");
 async function openTrips(ticket = false, challenge, sheet = false, ships = false) {
+  sea.dismiss();
   sprint?.close();
   if (trips?.active && !ticket) return trips.close();
   if (opening) return;
@@ -1487,11 +1507,7 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
       },
       sea: {
         ...sea, pin: screen,
-        track(create, vessel, tracks) {
-          leaveShip();
-          shipView = create(vessel, tracks, leaveShip);
-          wake();
-        },
+        track: followShip,
         leaveShip,
       },
       state: () => ({ vehicles, selected, online, time: feedTime, w, h }),
@@ -1574,6 +1590,7 @@ window.onkeydown = (e) => {
     return;
   }
   if (e.key !== "Escape" && e.target.closest?.("#finder")) return;
+  if (e.key === "Escape" && sea.dismiss()) return;
   if (e.key === "Escape" && sprint) return sprint.close();
   if (e.key === "Escape") steer(false);
   if (!trips?.active && e.target.tagName !== "INPUT" &&

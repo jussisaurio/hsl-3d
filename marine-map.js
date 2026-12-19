@@ -14,7 +14,14 @@ export function marineMap(
     disabled = false,
     releaseAt = Infinity,
     retry = 0;
+  function dismiss() {
+    return layer?.dismiss?.();
+  }
+  function inspect(x, y, blocked, follow) {
+    return layer?.inspect(camera, x, y, blocked, follow);
+  }
   function enable(create) {
+    dismiss();
     disabled = false;
     releaseAt = Infinity;
     layer ??= create(scene, project);
@@ -55,7 +62,8 @@ export function marineMap(
       releaseAt = Infinity;
     else if (releaseAt === Infinity) releaseAt = now + 30000;
     else if (now >= releaseAt) return release();
-    if (!regional) layer.update(camera, vehicles);
+    if (regional) dismiss();
+    else layer.update(camera, vehicles);
   }
-  return { enable, off, update };
+  return { enable, off, update, inspect, dismiss };
 }
