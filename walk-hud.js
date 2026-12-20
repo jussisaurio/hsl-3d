@@ -391,6 +391,7 @@ export function trailScene(...args) {
   world = args;
 }
 function endTrail(text = "") {
+  releaseGuide();
   request++;
   if (destination && text && text !== "At stop") {
     trail?.close?.();
@@ -544,9 +545,71 @@ const arrow = guide.firstChild,
   detail = guide.querySelector("small"),
   range = guide.lastChild;
 let target, current, direction, degrees, faceGuide;
-guide.onclick = () => {
+// A second thumb does not reliably produce a click while the movement
+// stick holds the primary touch. Handle that pointer directly, retaining
+// native activation for mouse, keyboard and ordinary one-finger taps.
+function faceTarget() {
   if (target && !guide.hidden) faceGuide(direction, !!trail);
+}
+export let heldPointer;
+let pressedAt, consumed;
+export let holdingGuide = false;
+export function releaseGuide() {
+  if (heldPointer == null) return;
+  heldPointer = undefined;
+  holdingGuide = false;
+  guide.classList.remove("following");
+}
+guide.onpointerdown = (event) => {
+  if (event.button !== 0 || heldPointer != null) return;
+  consumed = false;
+  if (event.pointerType === "touch" && !event.isPrimary) {
+    event.preventDefault();
+    consumed = true;
+    faceTarget();
+  } else if (target === trail && trail?.progress != null) {
+    guide.setPointerCapture(event.pointerId);
+    heldPointer = event.pointerId;
+    pressedAt = performance.now();
+  }
 };
+guide.onpointerup =
+  guide.onpointercancel =
+  guide.onlostpointercapture =
+    (event) => {
+      if (event.pointerId === heldPointer) releaseGuide();
+    };
+guide.onclick = (event) => {
+  if (!event.detail || !consumed) faceTarget();
+};
+guide.oncontextmenu = (event) => {
+  if (heldPointer != null) event.preventDefault();
+};
+export function followGuide(now, elapsed, move, blocked) {
+  if (heldPointer == null) return;
+  if (
+    blocked ||
+    !trail ||
+    target !== trail ||
+    guide.hidden ||
+    !guide.hasPointerCapture(heldPointer)
+  ) {
+    releaseGuide();
+    return;
+  }
+  if (now - pressedAt < 300) return;
+  if (!holdingGuide) {
+    holdingGuide = true;
+    consumed = true;
+    guide.classList.add("following");
+  }
+  const dt = Math.min(50, elapsed) / 1000;
+  // Turn in place before moving behind the player. Keep ordinary sidewalk
+  // collision and decelerate through sharp bends.
+  const limit = 3.2 * dt;
+  faceGuide(Math.max(-limit, Math.min(limit, direction)), true);
+  move(0, -5 * dt * Math.max(0, Math.cos(direction)));
+}
 function write(el, value) {
   if (el.textContent !== value) el.textContent = value;
 }
@@ -576,12 +639,20 @@ function scan(
     if (trail) {
       current = trail;
       write(heading, (wanted ? wanted.line + " · " : "") + trail.row[5]);
-      write(detail, trail.text + " · " + trail.row[4]);
+      const cue =
+        trail.text === "Est. walk" && !holdingGuide
+          ? "Hold to follow"
+          : trail.text;
+      write(detail, cue + " · " + trail.row[4]);
       write(range, trail.distance != null ? "≈" + trail.distance + " m" : "");
       guide.title =
         (trail.text === "Bearing only"
           ? "Face the stop at "
-          : "Face the path to ") + trail.row[5];
+          : "Face the path to ") +
+        trail.row[5] +
+        (trail.progress != null ? " · Hold to follow estimated path" : "");
+      if (guide.getAttribute("aria-label") !== guide.title)
+        guide.setAttribute("aria-label", guide.title);
       guide.removeAttribute("aria-label");
       return;
     }
@@ -616,18 +687,24 @@ function scan(
     let wait;
     if (!online) {
       const window = replayWindow();
-      if (wanted.until !== window.until && rows.some(p => p[4] === row[4])) {
+      if (wanted.until !== window.until && rows.some((p) => p[4] === row[4])) {
         wanted.until = window.until;
         wanted.wait = recordedWait(wanted, rows, window);
       }
       wait = wanted.wait?.(time);
     }
-    write(range, wait == null
-      ? Math.round(Math.hypot(wanted.x - x, wanted.z - z)) + " m"
-      : "≈" + wait + " s");
+    write(
+      range,
+      wait == null
+        ? Math.round(Math.hypot(wanted.x - x, wanted.z - z)) + " m"
+        : "≈" + wait + " s",
+    );
     const title = vehicle
       ? "Face " + mode + " " + line + " · Reports " + row[4] + " next"
-      : "Face " + row[5] + " · Waiting for " + line +
+      : "Face " +
+        row[5] +
+        " · Waiting for " +
+        line +
         (wait == null ? "" : " · Replay stop in about " + wait + " seconds");
     if (guide.title !== title) {
       guide.title = title;

@@ -1,15 +1,19 @@
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
+const hold = process.argv.includes("--hold");
+const thumbs = hold || process.argv.includes("--touch");
 const site = process.argv.includes("--live")
   ? null
   : await preview({ preview: { host: "127.0.0.1", port: 4298 } });
 const base =
   site?.resolvedUrls.local[0] ?? "https://jussisaurio.github.io/hsl-3d/";
 try {
-  for (const engine of [chromium, webkit]) {
-    const phone = engine === webkit;
-    const browser = await engine.launch(phone ? {} : { channel: "chrome" });
+  for (const engine of thumbs ? [chromium] : [chromium, webkit]) {
+    const phone = thumbs || engine === webkit;
+    const browser = await engine.launch(
+      engine === webkit ? {} : { channel: "chrome" },
+    );
     try {
       const page = await browser.newPage({
         viewport: phone
@@ -53,9 +57,54 @@ try {
           );
         const before = await distance();
         await click("#walk-bearing");
-        await page.keyboard.down("w");
-        await page.waitForTimeout(3350);
-        await page.keyboard.up("w");
+        const cdp = thumbs && (await page.context().newCDPSession(page));
+        const touch = (type, ...touchPoints) =>
+          cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+        const pad = thumbs && (await page.locator("#walk-stick").boundingBox());
+        const forward = thumbs && {
+          id: 1,
+          x: pad.x + pad.width / 2,
+          y: pad.y + 5,
+        };
+        async function holdGuide() {
+          const box = await bearing.boundingBox();
+          await touch("touchStart", {
+            id: 1,
+            x: box.x + box.width / 2,
+            y: box.y + box.height / 2,
+          });
+          await page.waitForSelector("#walk-bearing.following", {
+            timeout: 3000,
+          });
+        }
+        if (hold) await holdGuide();
+        else if (thumbs) await touch("touchStart", forward);
+        else await page.keyboard.down("w");
+        await page.waitForTimeout(thumbs ? 1250 : 3350);
+        if (thumbs) await touch("touchEnd");
+        else await page.keyboard.up("w");
+        if (hold) {
+          await page.waitForTimeout(360);
+          const released = await distance();
+          await page.waitForTimeout(600);
+          assert.equal(await distance(), released);
+          await holdGuide();
+          await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+          await page.waitForSelector("#walk-bearing.following", {
+            state: "hidden",
+          });
+          await page.waitForTimeout(360);
+          const interrupted = await distance();
+          await page.waitForTimeout(700);
+          assert.equal(await distance(), interrupted);
+          await touch("touchEnd");
+          await holdGuide();
+          await touch("touchCancel");
+          await page.waitForSelector("#walk-bearing.following", {
+            state: "hidden",
+          });
+          console.log("Release, blur and touch cancellation stopped guidance");
+        }
         await shot("aisle");
         console.log("progress", before, await distance());
         assert((await distance()) < before - 3);
@@ -63,12 +112,33 @@ try {
           process.argv.includes("--through") ||
           process.argv.includes("--board")
         ) {
-          await page.keyboard.down("Shift");
-          await page.keyboard.down("w");
+          if (hold) await holdGuide();
+          else if (thumbs) await touch("touchStart", forward);
+          else {
+            await page.keyboard.down("Shift");
+            await page.keyboard.down("w");
+          }
           let best = await distance(),
             stalled = 0;
           while (!(await bearing.innerText()).includes("Replay")) {
-            await click("#walk-bearing");
+            if (hold) {
+              assert.doesNotMatch(await bearing.innerText(), /Bearing only/);
+            } else if (thumbs) {
+              const turn = await bearing
+                .locator("svg")
+                .evaluate((el) => parseFloat(el.style.transform.slice(7)));
+              if (Math.abs(turn) > 10) {
+                const b = await bearing.boundingBox();
+                await touch("touchStart", forward, {
+                  id: 2,
+                  x: b.x + b.width / 2,
+                  y: b.y + b.height / 2,
+                });
+                await touch("touchEnd");
+                await touch("touchStart", forward);
+                console.log("turn", turn);
+              }
+            } else await click("#walk-bearing");
             await page.waitForTimeout(330);
             const d = await distance();
             if (d < best) {
@@ -77,8 +147,16 @@ try {
             } else if (++stalled > 14) throw Error("Stuck at " + best);
             if (d % 30 < 2) console.log(engine.name(), d);
           }
-          await page.keyboard.up("w");
-          await page.keyboard.up("Shift");
+          if (hold)
+            assert.equal(
+              await page.locator("#walk-bearing.following").count(),
+              0,
+            );
+          if (thumbs) await touch("touchEnd");
+          else {
+            await page.keyboard.up("w");
+            await page.keyboard.up("Shift");
+          }
           console.log("arrived", await bearing.innerText());
           await shot("arrived");
           assert.match(await bearing.innerText(), /Replay.*H0431/);

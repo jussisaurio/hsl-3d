@@ -1154,6 +1154,7 @@ canvas.oncontextmenu = (e) => e.preventDefault();
 let pointers = new Map(),
   moved = 0;
 function resetCameraInput() {
+  walkHud?.releaseGuide();
   // A suspended WebKit pinch may never send gestureend, blocking all wheels.
   gesture = null;
   for (const id of pointers.keys())
@@ -1859,7 +1860,7 @@ let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = shipView?.track.speed > 0 || sprint?.running || travel.active || touchStick?.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
+  const moving = (walking && walkHud?.holdingGuide) || shipView?.track.speed > 0 || sprint?.running || travel.active || touchStick?.active || flight !== null || follow || pointers.size > 0 || gesture !== null ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1880,6 +1881,8 @@ function frame(now) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   magnify.step(now - viewTime);
+  if (walking && walkHud?.heldPointer != null) walkHud.followGuide(now, now - viewTime, moveGround,
+    touchStick?.active || travel.active || pointers.size || sprint || trips?.active || selected || !$("#finder").hidden || !$("#source").hidden);
   if (touchStick?.active) {
     gestureWork(now);
     touchStick.move(Math.min(50, now - viewTime), sprint ? raceMove : walking ? moveGround : moveFly, walking, dist);
