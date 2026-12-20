@@ -336,8 +336,8 @@ input {
 #seat {
   right: 116px;
 }
-#info.rail #seat { right: 132px; }
-#info.rail #cab { width: 75px; padding: 0 7px; }
+#info.wide-cab #seat { right: 132px; }
+#info.wide-cab #cab { width: 75px; padding: 0 7px; }
 #seat[hidden] {display:none}
 #seat[aria-pressed="true"] {background:#d8f4ff;color:#092c49}
 #seat[aria-pressed="false"] {background:#ffffff17}

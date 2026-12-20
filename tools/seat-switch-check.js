@@ -63,6 +63,18 @@ try {
       await page.waitForSelector(
         "body.chasing.seated #passenger[aria-pressed=true]",
       );
+      assert.equal(
+        await page.locator("#operator").innerText(),
+        mode === "ferry" ? "Captain" : "Driver",
+      );
+      await press("#chase");
+      assert.equal(await page.locator("#chase").innerText(), "Orbit");
+      assert.equal(
+        await page.locator("#chase").getAttribute("title"),
+        "Return to orbit",
+      );
+      await press("#chase");
+      assert.equal(await page.locator("body.chasing").count(), 0);
       assert.deepEqual(errors, []);
       console.log(mobile ? "Touch" : "Desktop", mode, vehicle);
     }

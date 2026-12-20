@@ -45,8 +45,7 @@ import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
 import { market } from "./market.js";
-import { rideCut, rideBearing, rideAim, mountView } from "./ride-framing.js";
-import { trainChase } from "./cab-view.js";
+import { rideCut, rideBearing, rideAnchor, rideAim, rideAimHeight, mountView } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { installRoute } from "./route-line.js";
 import { primeHiddenMesh } from "./prime-mesh.js";
@@ -572,8 +571,7 @@ function trackCamera(view, options) {
   if (!v || !session.canTrack(view)) return;
   if (session.steering) steer("pan");
   const wasChasing = session.chasing, wasSeated = session.seated;
-  const toggle = session.request?.button === view || session.view === view;
-  if (!session.track(toggle ? "follow" : view)) return;
+  if (!session.track(view)) return;
   syncRide(wasChasing, wasSeated, options);
   if (!session.chasing) {
     focus(v);
@@ -1505,10 +1503,7 @@ function frame(now) {
   if (v) {
     if (session.follow) {
       yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, (now - viewTime) * 0.001, nearbyObstacles, roofAt);
-      x = v.x;
-      z = v.z;
-      if (session.chasing && !session.alongside && v.mode === "train")
-        ({x,z} = trainChase(v));
+      ({ x, z } = rideAnchor(ride, v));
     }
     // Refresh immediately across a feed gap even inside a single tick.
     if (ride?.stops) rideExit?.refresh(wasWaiting !== session.held ? undefined : tick);
@@ -1614,8 +1609,8 @@ function frame(now) {
   if (Math.abs(aimHeight - subjectHeight) < 0.001) aimHeight = subjectHeight;
   // Centre the projected ends of an oblique vehicle. The end nearest
   // the lens otherwise fills a disproportionate part of the frame.
-  const heading = session.alongside ? (-v.angle * Math.PI) / 180 : 0;
   const offset = rideAim(ride?.bearing, v, yaw, range * Math.cos(elevation), w / h);
+  const heading = offset ? (-v.angle * Math.PI) / 180 : 0;
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
     if (onward && movement.hud) {
@@ -1631,14 +1626,7 @@ function frame(now) {
   else
     camera.lookAt(
       x + Math.sin(heading) * offset,
-      surface +
-        (session.alongside
-          ? 1.35
-          : session.chasing
-            ? v.mode === "ferry"
-              ? 4.1
-              : 1.8
-            : aimHeight),
+      surface + rideAimHeight(ride, v, aimHeight),
       z + Math.cos(heading) * offset,
     );
   if (session.chasing && (lookYaw || lookPitch)) {

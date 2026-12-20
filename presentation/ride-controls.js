@@ -1,3 +1,4 @@
+import { rideActions } from "../application/ride-view.js";
 import { RidePanel } from "../application/ride-panel.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -28,11 +29,17 @@ export function installRideControls({
       "aria-label",
       folded ? "Show vehicle details" : "Hide vehicle details",
     );
-    $("#seat").textContent = session.seated
-      ? "Orbit"
-      : folded
-        ? "Ride"
-        : "Seat";
+    const actions = rideActions(session, folded);
+    info.classList.toggle("wide-cab", !!actions.cab?.wide);
+    for (const [id, action] of Object.entries(actions)) {
+      const button = $("#" + id);
+      button.hidden = !action;
+      button.onclick = action?.target ? () => trackCamera(action.target) : null;
+      button.setAttribute("aria-pressed", String(!!action?.pressed));
+      if (!action) continue;
+      button.textContent = action.label;
+      button.title = action.title ?? "";
+    }
     const close = $("#close");
     close.title = canHide ? "Hide controls and stay aboard" : "Close";
     close.setAttribute("aria-label", close.title);
@@ -69,66 +76,11 @@ export function installRideControls({
     const enabled = session.chasing;
     $("#north").title = enabled ? "Centre ride view" : "Face north";
     $("#follow").title = enabled ? "Unlock camera · Esc to leave ride" : "";
-    const mode = session.mode;
-    $("#chase").hidden = !session.canTrack("chase");
-    $("#cab").hidden = !session.canTrack("cab");
-    $("#seat").hidden = !session.canTrack("passenger");
-    $("#alongside").hidden = !session.canTrack("alongside");
-    $("#info").classList.toggle("rail", mode === "train");
-    const inside = session.inside;
-    document.body.classList.toggle("seated", inside);
-    $("#seat-selector").hidden = !inside;
-    $("#passenger").setAttribute("aria-pressed", String(session.passenger));
-    $("#operator").setAttribute("aria-pressed", String(session.operator));
-    $("#operator").textContent = mode === "ferry" ? "Captain" : "Driver";
-    $("#seat").setAttribute("aria-pressed", String(session.seated));
-    $("#seat").title = session.seated
-      ? "Return to orbit"
-      : "Take a passenger seat";
-    const active = session.request?.button;
-    const atSide = active === "alongside";
-    if (mode === "train" && !session.seated)
-      $("#seat").title = "Ride in the passenger compartment";
-    const ferry = mode === "ferry";
-    $("#cab").setAttribute("aria-pressed", String(active === "cab"));
-    $("#cab").textContent =
-      active === "cab" ? "Orbit" : mode === "train" ? "Window" : "Cab";
-    $("#cab").title =
-      active === "cab"
-        ? "Return to orbit"
-        : mode === "train"
-          ? "Look out of the passenger window"
-          : "Look through the windscreen · Simulated driver";
-    $("#alongside").setAttribute("aria-pressed", String(atSide));
-    $("#alongside").textContent = atSide
-      ? "Orbit"
-      : mode === "train"
-        ? "Roof"
-        : ferry
-          ? "Deck"
-          : "Side";
-    $("#alongside").title = atSide
-      ? "Return to orbit"
-      : mode === "train"
-        ? "Follow the overhead wire from the train roof"
-        : ferry
-          ? "Look forward from the upper deck"
-          : "Travel alongside at street level";
+    document.body.classList.toggle("seated", session.inside);
+    document.body.classList.toggle("chasing", enabled);
+    $("#seat-selector").hidden = !session.inside;
     if (panel.layout !== previous) changeLayout();
     else paintPanel();
-    document.body.classList.toggle("chasing", enabled);
-    $("#chase").setAttribute("aria-pressed", String(active === "chase"));
-    $("#chase").textContent = active === "chase" ? "Orbit" : "Chase";
-  }
-  $("#chase").onclick = () => trackCamera("chase");
-  $("#alongside").onclick = () => trackCamera("alongside");
-  $("#cab").onclick = () => trackCamera("cab");
-  $("#seat").onclick = () =>
-    trackCamera(session.operator ? "operator" : "passenger");
-  for (const seat of ["passenger", "operator"]) {
-    $("#" + seat).onclick = () => {
-      if (session.view !== seat) trackCamera(seat);
-    };
   }
   return {
     render,

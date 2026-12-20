@@ -64,9 +64,6 @@ export class Session {
   get chasing() {
     return this.follow && this.view !== "follow";
   }
-  get alongside() {
-    return this.chasing && this.view !== "chase";
-  }
   get request() {
     return rideView(this.mode, this.view);
   }

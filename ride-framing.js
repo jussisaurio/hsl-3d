@@ -1,11 +1,59 @@
 import { fleetBodies } from "./domain/fleet.js";
 import { train } from "./domain/train.js";
-import { cabView, deckView, roofView } from "./cab-view.js";
+import { cabView, deckView, roofView, trainChase } from "./cab-view.js";
 import { chaseBearing, sideAim } from "./camera.js";
 
 const frontAngle = 2.99;
 const ferryOffset = (width) => (width < 600 ? 0.225 : 0.41);
 const direction = (v) => (-v.angle * Math.PI) / 180;
+
+// Distances and heights in metres. A chase follows its own anchor, so
+// the train's orbit radius and moving origin must use the same inset.
+function rear(body, clearance, elevation, { inset = 0, anchor } = {}) {
+  return {
+    distance: body.length / 2 + clearance - inset,
+    elevation,
+    height: 1.8,
+    anchor,
+  };
+}
+const framing = {
+  bus: {
+    chase: rear(fleetBodies.bus, 15, 0.19),
+    // Include mirrors and the bumper beyond the nominal body.
+    side: { distance: 14.9, width: 3.37, nose: 0.34 },
+  },
+  tram: {
+    chase: rear(fleetBodies.tram, 22, 0.19),
+    side: { distance: 25.5, width: fleetBodies.tram.width, nose: 0.65 },
+  },
+  train: {
+    chase: rear(fleetBodies.train, 22, 0.215, {
+      inset: train.chaseZ,
+      anchor: trainChase,
+    }),
+  },
+  ferry: {
+    chase: {
+      distance: 48,
+      narrowDistance: 63,
+      elevation: 0.255,
+      height: 4.1,
+      offset: ferryOffset,
+    },
+  },
+};
+
+export function rideAnchor(request, v) {
+  return request.bearing === "chase"
+    ? (framing[v.mode].chase.anchor?.(v) ?? v)
+    : v;
+}
+
+export function rideAimHeight(request, v, orbitHeight) {
+  if (request?.bearing === "chase") return framing[v.mode].chase.height;
+  return request?.mount || request?.bearing ? 1.35 : orbitHeight;
+}
 
 // A cut establishes the orbit once. Mounted cameras take over once
 // the frame has a pose and can sample local terrain.
@@ -32,25 +80,19 @@ export function rideCut(request, v, width, height, yaw) {
     };
   }
   if (request.bearing === "side") {
-    const targetDist = v.mode === "bus" ? 14.9 : 25.5;
+    const targetDist = framing[v.mode].side.distance;
     return {
       targetDist,
       el: Math.asin(2.73 / targetDist),
       yaw: heading - 2.13,
     };
   }
-  if (v.mode === "ferry")
-    return {
-      targetDist: width < 600 ? 63 : 48,
-      el: 0.255,
-      yaw: heading + ferryOffset(width),
-    };
-  const rail = v.mode === "train";
+  const chase = framing[v.mode].chase;
   return {
     targetDist:
-      length / 2 + (v.mode === "bus" ? 15 : 22) - (rail ? train.chaseZ : 0),
-    el: rail ? 0.215 : 0.19,
-    yaw: heading + 0.095,
+      width < 600 ? (chase.narrowDistance ?? chase.distance) : chase.distance,
+    el: chase.elevation,
+    yaw: heading + (chase.offset?.(width) ?? 0.095),
   };
 }
 
@@ -67,20 +109,20 @@ export function rideBearing(
   if (!bearing) return yaw;
   const heading = direction(v),
     side = bearing === "side";
-  const aim =
-    v.mode === "ferry"
-      ? heading + ferryOffset(width)
-      : bearing === "front"
-        ? heading - frontAngle
-        : chaseBearing(
-            side ? heading + 2.225 : heading,
-            yaw,
-            range,
-            obstacles(v.x, v.z, range, side),
-            side
-              ? (dx, dz) => Number.isFinite(roof(v.x + dx, v.z + dz))
-              : undefined,
-          );
+  const offset = framing[v.mode].chase.offset;
+  const aim = offset
+    ? heading + offset(width)
+    : bearing === "front"
+      ? heading - frontAngle
+      : chaseBearing(
+          side ? heading + 2.225 : heading,
+          yaw,
+          range,
+          obstacles(v.x, v.z, range, side),
+          side
+            ? (dx, dz) => Number.isFinite(roof(v.x + dx, v.z + dz))
+            : undefined,
+        );
   const difference = aim - yaw;
   const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
   const dt = Math.max(0, Math.min(elapsed, 0.1));
@@ -93,16 +135,14 @@ export function rideBearing(
 export function rideAim(bearing, v, yaw, radius, aspect) {
   if (bearing === "front") return 1.6 - fleetBodies[v.mode].length / 2;
   if (bearing !== "side") return 0;
-  const { length, width } = fleetBodies[v.mode];
-  // Coach mirrors and bumper project beyond the nominal body.
-  const bus = v.mode === "bus";
+  const { width, nose } = framing[v.mode].side;
   return sideAim(
     yaw - direction(v),
     radius,
     aspect,
-    length,
-    bus ? 3.37 : width,
-    bus ? 0.34 : 0.65,
+    fleetBodies[v.mode].length,
+    width,
+    nose,
   );
 }
 

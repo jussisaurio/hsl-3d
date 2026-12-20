@@ -15,59 +15,156 @@ function inside(fallback, view) {
   return { family: fallback.family, view, interior: true, fallback };
 }
 const follow = {};
-const chase = { button: "chase", bearing: "chase" };
-const side = { button: "alongside", bearing: "side" };
+const chase = { bearing: "chase", label: "Chase", title: "Follow from behind" };
 const exterior = { follow, chase };
-function seats(fallback, passenger, operator, caption = "Simulated driver") {
+function seats(
+  fallback,
+  passenger,
+  operator,
+  {
+    role = "Driver",
+    caption = "Simulated driver",
+    title = "Take a passenger seat",
+    radio = false,
+  } = {},
+) {
   return {
     passenger: {
-      button: "passenger",
+      title,
       mount: inside(fallback, passenger),
       caption: "Passenger",
       stops: true,
     },
     operator: {
-      button: "operator",
+      label: role,
       mount: inside(fallback, operator),
       caption,
-      radio: fallback.family === "coach",
+      radio,
       stops: true,
     },
   };
 }
 const coach = {
   ...exterior,
-  alongside: side,
-  front: { button: "alongside", bearing: "front" },
+  alongside: {
+    bearing: "side",
+    label: "Side",
+    title: "Travel alongside at street level",
+  },
+  front: { toggle: "alongside", bearing: "front" },
   cab: {
-    button: "cab",
+    label: "Cab",
+    title: "Look through the windscreen · Simulated driver",
     mount: windscreen,
     caption: "Simulated driver",
     radio: true,
   },
-  ...seats(windscreen, "passenger", "driver"),
+  ...seats(windscreen, "passenger", "driver", { radio: true }),
 };
 const rail = {
   ...exterior,
-  alongside: { button: "alongside", mount: roof },
-  railSide: { button: "alongside", mount: { family: "rail", view: "side" } },
+  alongside: {
+    mount: roof,
+    label: "Roof",
+    title: "Follow the overhead wire from the train roof",
+  },
+  railSide: { toggle: "alongside", mount: { family: "rail", view: "side" } },
   cab: {
-    button: "cab",
+    label: "Window",
+    title: "Look out of the passenger window",
+    wide: true,
     mount: inside(roof, "window"),
     caption: "Simulated carriage",
     stops: true,
   },
-  ...seats(roof, "seat", "driver"),
+  ...seats(roof, "seat", "driver", {
+    title: "Ride in the passenger compartment",
+  }),
 };
 const ferry = {
   ...exterior,
-  alongside: { button: "alongside", mount: deck, stops: true },
-  ...seats(deck, "bench", "bridge", "Bridge"),
+  alongside: {
+    mount: deck,
+    stops: true,
+    label: "Deck",
+    title: "Look forward from the upper deck",
+  },
+  ...seats(deck, "bench", "bridge", { role: "Captain", caption: "Bridge" }),
 };
-const views = { coach, rail, ferry, marker: { follow } };
+
+// Keep old recording URLs stable. In particular, "seat" was the driver's
+// seat on street vehicles and a passenger seat on trains and ferries.
+function catalog(views, aliases = {}) {
+  const links = new Map(Object.keys(views).map((name) => [name, name]));
+  for (const [alias, name] of Object.entries(aliases)) {
+    if (!links.has(name) || links.has(alias))
+      throw Error("Invalid ride alias " + alias);
+    links.set(alias, name);
+  }
+  return { views, links };
+}
+const catalogs = {
+  coach: catalog(coach, { seat: "operator", driver: "cab", side: "alongside" }),
+  rail: catalog(rail, {
+    seat: "passenger",
+    window: "cab",
+    side: "railSide",
+    roof: "alongside",
+  }),
+  ferry: catalog(ferry, { seat: "passenger", deck: "alongside" }),
+  marker: catalog({ follow }),
+};
+function catalogFor(mode) {
+  return catalogs[vehicleProfiles[mode]?.family];
+}
 export function rideView(mode, name) {
-  const options = views[vehicleProfiles[mode]?.family];
+  const options = catalogFor(mode)?.views;
   return options && Object.hasOwn(options, name) ? options[name] : undefined;
+}
+
+export function initialRideView(mode, view, crossing = false) {
+  const links = catalogFor(mode)?.links;
+  return (
+    links?.get(view) ??
+    links?.get(crossing ? "chase" : "alongside") ??
+    links?.get("follow")
+  );
+}
+
+// Toggle buttons return to orbit. Seat selectors are idempotent and never
+// release the camera. Alternate recording angles share a toggle.
+export function rideActions({ mode, view, seated, inside }, folded = false) {
+  const views = catalogFor(mode)?.views;
+  const active = rideView(mode, view)?.toggle ?? view;
+  function toggle(target, pressed, label) {
+    const option = views?.[target];
+    if (!option) return;
+    return {
+      pressed,
+      label: pressed ? "Orbit" : (label ?? option.label),
+      title: pressed ? "Return to orbit" : option.title,
+      target: pressed ? "follow" : target,
+      wide: option.wide,
+    };
+  }
+  function select(target) {
+    const option = views?.[target];
+    if (!inside || !option) return;
+    const pressed = target === view;
+    return {
+      pressed,
+      label: option.label ?? option.caption,
+      target: pressed ? undefined : target,
+    };
+  }
+  return {
+    chase: toggle("chase", active === "chase"),
+    alongside: toggle("alongside", active === "alongside"),
+    cab: toggle("cab", active === "cab"),
+    seat: toggle("passenger", seated, folded ? "Ride" : "Seat"),
+    passenger: select("passenger"),
+    operator: select("operator"),
+  };
 }
 
 export function activeMount(request, distance, ready) {
@@ -77,18 +174,6 @@ export function activeMount(request, distance, ready) {
     interiorReady(vehicleFamilies[mount.family], ready)
     ? mount
     : mount.fallback;
-}
-
-export function initialRideView(mode, view, crossing = false) {
-  const family = vehicleProfiles[mode]?.family;
-  const coach = family === "coach";
-  if (view === "operator" || (coach && view === "seat")) return "operator";
-  if (view === "seat" || view === "passenger") return "passenger";
-  if (coach && view === "front") return "front";
-  if (family === "rail" && view === "side") return "railSide";
-  if ((family === "rail" && view === "window") || (coach && view === "driver"))
-    return "cab";
-  return crossing && view !== "deck" ? "chase" : "alongside";
 }
 
 // A shutter request belongs to a single selection and seat. A fleet ID
