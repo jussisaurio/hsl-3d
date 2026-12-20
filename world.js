@@ -1,3 +1,5 @@
+import { bundledTile, regionalTileURL } from "./domain/map-source.js";
+import { bounds, tileSize as size, tileKey, keyAt, stationTile, originX, originZ } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
 import { facadeRelief } from "./facade-relief.js";
 import { balconyBays } from "./balcony-bays.js";
@@ -55,15 +57,8 @@ import {
   waveTime,
   wakeUniforms,
 } from "./look.js";
-export let platforms = [];
 import * as T from "three";
 import { setLamps, prepareStreet } from "./streets.js";
-export const size = 1216;
-export const project = (lat, lon) => [
-  ((lon / 360) * 16384 + 8192 - 9327) * size,
-  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
-    size,
-];
 const vertexShader = `
 varying vec3 pos;
 varying vec2 st;
@@ -127,7 +122,7 @@ uniform sampler2D horizon;
 flat varying vec2 info;
 flat varying vec3 face;
 void main(){
- if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>1216.)discard;
+ if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  vec3 n=normalize(face);
  vec3 col;
  float variant=info.x;
@@ -135,7 +130,7 @@ void main(){
  if(daylight && sunlight>0.){
  // The horizon stores the highest projected shadow at each point.
  vec2 p=pos.xz+n.xz*1.35;
- float shadowHeight=textureLod(horizon,p/1216.,0.).r*255.;
+ float shadowHeight=textureLod(horizon,p/${size}.,0.).r*255.;
  sunlight*=.07+.93*exposureAt(cameraPosition-eyeVector,n,smoothstep(-1.5,1.5,pos.y+2.-shadowHeight));
  }
  if(st.y<-.5){
@@ -208,7 +203,7 @@ void main(){
    vec3 reflection=skyColor;
    // Only the transition band needs both reflection models.
    if(closeWall<1.||a.a<=.01){
-     float edge=textureLod(horizon,(pos.xz+ray.xz*32.)/1216.,0.).r*255.;
+     float edge=textureLod(horizon,(pos.xz+ray.xz*32.)/${size}.,0.).r*255.;
      float sky=smoothstep(-3.,8.,pos.y+32.*ray.y-edge);
      reflection=mix(vec3(.13,.176,.21),skyColor,sky);
    }
@@ -218,7 +213,7 @@ void main(){
      float scale=28./max(.4,dot(eyeVector,n));
      vec2 mirror=wall-scale*vec2(dot(tangent,eyeVector.xz),eyeVector.y);
      vec2 filterScale=.328*(1.+scale)/vec2(23.,20.);
-     float skyline=textureLod(horizon,(pos.xz+28.*ray.xz/max(.22,cosine))/1216.,0.).r*255.;
+     float skyline=textureLod(horizon,(pos.xz+28.*ray.xz/max(.22,cosine))/${size}.,0.).r*255.;
      float above=smoothstep(-1.,2.,mirror.y-skyline);
      vec3 environment=skyColor;
      if(above<1.){
@@ -290,7 +285,7 @@ function asphalt(entry, vertices, index, bounds, boxes) {
   geometry.boundingSphere = unpackSphere(bounds);
   geometry.setAttribute("lane", new T.InterleavedBufferAttribute(buffer, 3, 3));
   const material = new T.ShaderMaterial({
-    defines: entry.key==="9327-4742"?{STATION:1}:{},
+    defines: entry.key===stationTile?{STATION:1}:{},
     uniforms: entry.ground.material.uniforms,
     // Draw after opaque objects, before contact shadows. Overlaps follow
     // worker surface order without competing for the same depth sample.
@@ -315,12 +310,12 @@ function asphalt(entry, vertices, index, bounds, boxes) {
    return clamp((radius+.5*w-abs(offset))/w,0.,min(1.,2.*radius/w));
  }
  void main(){
- if(dist>470.||min(pos.x,pos.z)<0.||max(pos.x,pos.z)>1216.)discard;
+ if(dist>470.||min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  ${spanWater(entry.key,true)}
- vec3 light=texture2D(base,vec2(pos.x,1216.-pos.z)/1216.).rgb;
+ vec3 light=texture2D(base,vec2(pos.x,${size}.-pos.z)/${size}.).rgb;
  // The photographic mask is wider than every asphalt strip. Only the
  // other surface types (negative width per primitive) need a photo lookup.
- if(halfWidth<0.) light=survey(light,vec2(pos.x,1216.-pos.z)/1216.,1.);
+ if(halfWidth<0.) light=survey(light,vec2(pos.x,${size}.-pos.z)/${size}.,1.);
  float x=abs(st.x),edge=halfWidth-x;
  vec2 aa=fwidth(st);
  vec2 laneDx=dFdx(st),laneDy=dFdy(st);
@@ -573,7 +568,7 @@ function groundMesh(entry, data, tex) {
   const ground = new T.Mesh(
     terrainGeometry(data.terrain),
     new T.ShaderMaterial({
-      defines: key === "9327-4742" ? { STATION: 1 }
+      defines: key === stationTile ? { STATION: 1 }
           : key==="9325-4744"?{PORT_APRON:1}:{},
       vertexShader:
         "varying vec3 terrainNormal;\n" +
@@ -823,13 +818,12 @@ function mount(scene, entry, data, tex) {
     invalidateReflection();
   }
   const { tracks, grove, lamps } = data;
-  if (tracks) platforms = tracks;
   if (data.poles) signalPoles ??= data.poles;
   const group = entry.group ??= new T.Group();
   scene.add(group);
   setLamps(key, x, y, lamps);
   walkers(entry, data.walks, data.people);
-  tramTile(entry, data.rails, data.railway, data.graph);
+  tramTile(entry, data.rails, data.railway, data.graph, tracks);
   mountCatenary(entry, data.wires);
   entry.grove = grove;
   entry.posts = data.posts;
@@ -922,13 +916,6 @@ let scene,
   queue = [],
   wanted = new Set(),
   pending = 0;
-const bounds = { west: -23, east: 17, north: -22, south: 10 };
-export const limits = [
-  bounds.west * size,
-  bounds.east * size,
-  bounds.north * size,
-  bounds.south * size,
-];
 const opening=new Map();
 const openingStream = createOpeningStream();
 async function firstBlocks(){
@@ -938,7 +925,7 @@ async function firstBlocks(){
     uniforms:{daylight},vertexShader,
     fragmentShader:common+`
     void main(){
-      if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>1216.)discard;
+      if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
       vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
       float roof=step(.7,n.y);
       float paint=fract(pos.y*.173);
@@ -958,7 +945,7 @@ async function firstBlocks(){
     }`
   });
   for(const {x,z,positions,indices} of skylineTiles(bytes)){
-    const key=(9327+x)+"-"+(4742+z);
+    const key=tileKey(x, z);
     if(active.has(key))continue;
     const geometry=new T.BufferGeometry();
     geometry.setAttribute("position",new T.BufferAttribute(positions,3));
@@ -1176,7 +1163,7 @@ export function build(root, renderer, camera) {
         lockTile(entry.group);
         retireOpening(entry.key);
         active.set(entry.key, entry);
-        if (entry.key === "9327-4742")
+        if (entry.key === stationTile)
           performance.mark("hsl-station", { detail: data.parts.length });
       } catch (e) {
         failures.set(entry.key, performance.now() + 30000);
@@ -1253,7 +1240,7 @@ function drop(s) {
   disposeMunicipal(s);
   disposeOrtho(s);
   s.shadow?.dispose();
-  if (s.key === "9327-4742") showFallbacks();
+  if (s.key === stationTile) showFallbacks();
   s.buildings?.material.dispose();
   s.blades.material.dispose();
   s.ground.geometry.dispose();
@@ -1275,8 +1262,8 @@ function backdrop(x, z, dist) {
   for (let a = 1163; a <= 1167; a++)
     for (let b = 590; b <= 593; b++) {
       const key = a + "-" + b,
-        dx = a * 8 - 9327,
-        dz = b * 8 - 4742;
+        dx = a * 8 - originX,
+        dz = b * 8 - originZ;
       const region = overview.get(key);
       const range = Math.hypot((dx + 4) * size - x, (dz + 4) * size - z);
       if (range < 9000 + dist * 1.6 && !region) {
@@ -1382,26 +1369,26 @@ function backdrop(x, z, dist) {
 // ordinary sloped terrain as a wall.
 export function entranceFloor(x, z) {
   const lift = entryLift(x, z);
-  return lift && active.get("9327-4742")?.concourse
+  return lift && active.get(stationTile)?.concourse
     ? heightAt(x, z) + lift + 1.4 : -Infinity;
 }
 export function freeCameraGround(x, z) {
   return (
-    heightAt(x, z) + (active.get("9327-4742")?.concourse ? entryLift(x, z) : 0)
+    heightAt(x, z) + (active.get(stationTile)?.concourse ? entryLift(x, z) : 0)
   );
 }
 // Camera and label rays advance in small steps within a 1,216 m tile.
 // Reuse only the key so tile replacement and eviction take effect immediately.
-let roofColumn = 0, roofRow = 0, roofKey = "9327-4742";
+let roofColumn = 0, roofRow = 0, roofKey = stationTile;
 export function roofAt(x, z, includeEntries = true, pedestrian = false, centre = false) {
-  if (includeEntries && entryAt(x, z) && active.get("9327-4742")?.concourse)
+  if (includeEntries && entryAt(x, z) && active.get(stationTile)?.concourse)
     return heightAt(x, z) + 3.94;
   const a = Math.floor(x / size),
     b = Math.floor(z / size);
   if (a !== roofColumn || b !== roofRow) {
     roofColumn = a;
     roofRow = b;
-    roofKey = 9327 + a + "-" + (4742 + b);
+    roofKey = tileKey(a, b);
   }
   const tile = active.get(roofKey);
   const u = x - a * size, v = z - b * size;
@@ -1427,18 +1414,15 @@ export function roofAt(x, z, includeEntries = true, pedestrian = false, centre =
 export let signalPoles;
 // Do not cut into a blank street while its base sheet is already in
 // flight. A distant ride outside this queue still needs the cut to load.
-function streetKey(x, z) {
-  return 9327 + Math.floor(x / size) + "-" + (4742 + Math.floor(z / size));
-}
 export function raceStreetReady(x, z) {
-  return active.has(streetKey(x, z));
+  return active.has(keyAt(x, z));
 }
 export function streetPending(x, z) {
-  const key = streetKey(x, z);
+  const key = keyAt(x, z);
   return wanted.has(key) && !active.has(key);
 }
 export function atCentralStation() {
-  return active.has("9327-4742");
+  return active.has(stationTile);
 }
 let overviewSince;
 let closeSheet, closeRequest, retryClose = 0, lastClose = 0;
@@ -1530,8 +1514,8 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
         )
           continue;
         if (!terrainReady(a,b)) continue;
-        const key = 9327 + a + "-" + (4742 + b);
-        const local = a >= -4 && a < 4 && b >= -3 && b < 4;
+        const key = tileKey(a, b);
+        const local = bundledTile(a, b);
         queue.push({
           key,
           x: a,
@@ -1543,11 +1527,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
             compactDevice(),
           url: local
             ? "/tiles/" + key + ".pbf"
-            : "https://tiles.openfreemap.org/planet/20261122_124456_pt/14/" +
-              (9327 + a) +
-              "/" +
-              (4742 + b) +
-              ".pbf",
+            : regionalTileURL(a, b),
         });
       }
   }

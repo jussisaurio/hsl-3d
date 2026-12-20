@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {excludeOfficeWindows} from "./west-hall.js";
@@ -92,7 +93,7 @@ export function updateNightWindows(entry) {
     .then((data) => {
       if (job.signal.aborted || !data.byteLength) return;
       let records=readWindows(data);
-      if(entry.key==="9327-4742")records=excludeOfficeWindows(records,0);
+      if(entry.key===stationTile)records=excludeOfficeWindows(records,0);
       if(!records.length)return;
       const mesh=nightWindows(records);
       mesh.visible = !daylight.value;

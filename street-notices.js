@@ -1,3 +1,4 @@
+import { project } from "./domain/grid.js";
 const bbox = "xMin=24.43&xMax=25.315&yMin=60.09&yMax=60.39";
 export const sources = [
   ...["traffic-announcements", "roadworks"].map(
@@ -32,12 +33,7 @@ function point(p) {
     lat > 71
   )
     return;
-  return [
-    ((lon / 360) * 16384 + 8192 - 9327) * 1216,
-    (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-      4742) *
-      1216,
-  ];
+  return project(lat, lon);
 }
 function geometry(g) {
   const c = g?.coordinates;

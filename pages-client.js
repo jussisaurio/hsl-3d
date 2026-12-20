@@ -1,3 +1,4 @@
+import { tileKey, tileSize } from "./domain/grid.js";
 import { DefaultLoadingManager } from "three";
 import { assetURL } from "./asset-url.js";
 
@@ -37,15 +38,14 @@ if (
 // Warm just the page under the target and its closest neighbour.
 export function nearbyPhotos(x, z, distance) {
   if (distance < 610) return [];
-  const a = Math.floor(x / 304),
-    b = Math.floor(z / 304);
-  const u = x / 304 - a,
-    v = z / 304 - b;
+  const pageSize = tileSize / 4;
+  const a = Math.floor(x / pageSize),
+    b = Math.floor(z / pageSize);
+  const u = x / pageSize - a,
+    v = z / pageSize - b;
   const key = (i, j) =>
     "/ortho/pages/" +
-    (9327 + Math.floor(i / 4)) +
-    "-" +
-    (4742 + Math.floor(j / 4)) +
+    tileKey(Math.floor(i / 4), Math.floor(j / 4)) +
     "-" +
     ((i & 3) + 4 * (j & 3)) +
     ".webp";
@@ -85,7 +85,7 @@ export function warmPhotos(x, z, distance, idle) {
       if (deadline.timeRemaining() < 4 || !idle()) return;
       await (
         await import("./ortho-stream.js")
-      ).prepareGround(Math.floor(x / 1216), Math.floor(z / 1216));
+      ).prepareGround(Math.floor(x / tileSize), Math.floor(z / tileSize));
       if (!idle()) return;
     } catch {
       return;

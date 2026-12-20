@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import outlines from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
 // Bake walking corridors in tile-local metres. Never generate routes from the
@@ -12,10 +13,10 @@ export function footways(layer, key, heights) {
       // The elevated islands have their own surveyed walking lanes below.
       if (key === "9327-4741" && Math.min(x, u) < 190 && Math.max(z, v) > 1040)
         return;
-      if (key === "9327-4742" && Math.min(x, u) < 185 && Math.min(z, v) < 330)
+      if (key === stationTile && Math.min(x, u) < 185 && Math.min(z, v) < 330)
         return;
       if (
-        key === "9327-4742" &&
+        key === stationTile &&
         ((x > 715 - 55 && x < 805 && z > 396 && z < 552) ||
           (x > 62 && x < 202 && z < 420))
       )
@@ -61,7 +62,7 @@ export function footways(layer, key, heights) {
       }
     }
   }
-  if (key === "9327-4742") {
+  if (key === stationTile) {
     const walk = (x, z, u, v, density = 3, raise = 0) =>
       route(x, z, u, v, density, raise, true);
     walk(83, 411, 194, 405, 5);
@@ -78,7 +79,7 @@ export function footways(layer, key, heights) {
     walk(768, 507, 732, 557, 1.8, 0.19);
     walk(687, 559, 719, 503, 2.6, 0.19);
   }
-  if (key === "9327-4741" || key === "9327-4742") {
+  if (key === "9327-4741" || key === stationTile) {
     const north = key === "9327-4741";
     for (const points of Object.values(outlines)) {
       const zs = points.map((p) => p[1]);

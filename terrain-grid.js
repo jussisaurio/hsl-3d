@@ -1,8 +1,9 @@
+import { bounds } from "./domain/grid.js";
 import { subdivisions } from "./surface.js";
 
 // NLS Finland elevation model, N2000 metres. See TERRAIN.md for provenance.
-export const columns = 40 * subdivisions + 1,
-  rows = 32 * subdivisions + 1;
+export const columns = (bounds.east - bounds.west) * subdivisions + 1,
+  rows = (bounds.south - bounds.north) * subdivisions + 1;
 export function unpack(bytes) {
   const residual = new Int8Array(bytes);
   const heights = new Int16Array(rows * columns);
@@ -21,8 +22,8 @@ export function unpack(bytes) {
   }
   if (p !== residual.length) throw Error("Unexpected elevation grid size");
   const regions = new Map();
-  for (let z = -22; z < 10; z += 8)
-    for (let x = -23; x < 17; x += 8)
+  for (let z = bounds.north; z < bounds.south; z += 8)
+    for (let x = bounds.west; x < bounds.east; x += 8)
       regions.set(x + "," + z, coarse(heights, x, z));
   return { heights, regions };
 }
@@ -36,8 +37,8 @@ export function coarse(grid, dx, dz, blocks) {
   const count = regionSteps + 1;
   const result = new Float32Array(count * count);
   if (!grid && !blocks) return result.fill(-2);
-  const startX = (dx + 23) * subdivisions,
-    startZ = (dz + 22) * subdivisions;
+  const startX = (dx - bounds.west) * subdivisions,
+    startZ = (dz - bounds.north) * subdivisions;
   // Reuse a row of minima, including one cell outside each edge.
   const cells = new Int16Array(count + 1);
   cells.fill(32767);

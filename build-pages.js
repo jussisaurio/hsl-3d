@@ -1,3 +1,4 @@
+import { originX, originZ } from "./domain/grid.js";
 import { packWindows } from "./window-records.js";
 import {groundPack,coreGround} from "./ground-grid.js";
 import { packRoute,routeIndex } from "./route-codec.js";
@@ -173,7 +174,7 @@ const ground = {}, regions = {};
 for (const [path, asset] of Object.entries(files)) {
   const match=path.match(/^\/ortho\/(low|pages)\/(\d+)-(\d+)/);
   if (!match) continue;
-  const pack=groundPack(match[2]-9327,match[3]-4742);
+  const pack=groundPack(match[2]-originX,match[3]-originZ);
   if (!pack) throw Error("Unexpected ground sheet "+path);
   if (pack===coreGround && match[1]==="low") continue;
   (regions[pack] ??= {})[path]=ground[path]=asset;

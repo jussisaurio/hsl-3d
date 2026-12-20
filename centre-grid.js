@@ -1,9 +1,10 @@
+import { bounds } from "./domain/grid.js";
 import { subdivisions } from "./surface.js";
 import { columns, regionSteps } from "./terrain-grid.js";
 export const half = 4 * subdivisions + 4;
 export const side = half * 2 + 1;
 export const origin =
-  (22 * subdivisions - half) * columns + 23 * subdivisions - half;
+  (-bounds.north * subdivisions - half) * columns + -bounds.west * subdivisions - half;
 
 // Independent rectangles let the first 4 × 4 tiles render without the
 // rest of the city. Half-open bounds ensure every sample travels once.

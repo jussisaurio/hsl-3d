@@ -1,6 +1,6 @@
 import { matchRoute } from "./route-match.js";
 import { routeData } from "./route-data.js";
-import { project } from "./world.js";
+import { project } from "./domain/grid.js";
 const routes = new Map();
 export function route(v) {
   if (!v) return;

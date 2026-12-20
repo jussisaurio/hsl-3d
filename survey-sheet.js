@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import { faceNormals } from "./survey-normals.js";
 import { indexSurvey } from "./survey-index.js";
 import { surveyBounds } from "./survey-view.js";
@@ -29,7 +30,7 @@ export function prepareMesh(v, packed = false) {
 
 export function repairSheet(vertices, key, record, path) {
   fitWalls(vertices, record, styles[path]);
-  if (key === "9327-4742") {
+  if (key === stationTile) {
     clearCanopy(vertices);
     openWestHall(vertices);
   }

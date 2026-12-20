@@ -1,3 +1,4 @@
+import { bounds } from "./domain/grid.js";
 import { openingBytes } from "./boot-assets.js";
 import {
   decodeCentre,
@@ -42,8 +43,8 @@ let grid,
   loading,
   width = columns,
   height = rows,
-  west = 23 * subdivisions,
-  north = 22 * subdivisions;
+  west = -bounds.west * subdivisions,
+  north = -bounds.north * subdivisions;
 async function readHeights(path = "/terrain.bin") {
   return openingBytes(path);
 }
@@ -68,8 +69,8 @@ async function decode(path) {
   }
   width = partial ? side : columns;
   height = partial ? side : rows;
-  west = partial ? half : 23 * subdivisions;
-  north = partial ? half : 22 * subdivisions;
+  west = partial ? half : -bounds.west * subdivisions;
+  north = partial ? half : -bounds.north * subdivisions;
 }
 async function finishCentre() {
   const bytes = await readHeights("/surround.bin");

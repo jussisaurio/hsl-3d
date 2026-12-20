@@ -1,3 +1,4 @@
+import { tileSize, originX, originZ } from "./domain/grid.js";
 import { branchView } from "./branch-view.js";
 import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
@@ -657,8 +658,8 @@ export function vegetation(
   prepareCrown();
   prepareLeaves();
   const [tileX, tileY] = key.split("-").map(Number);
-  const x = (tileX - 9327) * 1216,
-    z = (tileY - 4742) * 1216;
+  const x = (tileX - originX) * tileSize,
+    z = (tileY - originZ) * tileSize;
   const obj = new T.Object3D(),
     color = new T.Color();
   const far = new T.InstancedMesh(farTree, material, points.length / 5);

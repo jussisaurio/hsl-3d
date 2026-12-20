@@ -1,3 +1,5 @@
+import { overviewSource } from "./domain/map-source.js";
+import { unproject, tileSize, tilesAcross } from "./domain/grid.js";
 import { routeData } from "./route-data.js";
 import { scheduleOverview } from "./overview-schedule.js";
 import { assetURL } from "./asset-url.js";
@@ -33,14 +35,7 @@ export async function loadOverview(container, needed, idle) {
   const style = {
     version: 8,
     sources: {
-      region: {
-        type: "vector",
-        tiles: [
-          "https://tiles.openfreemap.org/planet/20261122_124456_pt/{z}/{x}/{y}.pbf",
-        ],
-        minzoom: 8,
-        maxzoom: 14,
-      },
+      region: overviewSource,
       metro: network(patterns, false),
       stations: network(patterns, true),
     },
@@ -93,10 +88,7 @@ export async function loadOverview(container, needed, idle) {
       if (translating && x === lastX && z === lastZ) return;
       lastX = x;
       lastZ = z;
-      const lon = ((9327 + x / 1216) / 16384) * 360 - 180;
-      const lat =
-        (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
-        Math.PI;
+      const [lat, lon] = unproject(x, z);
       // A flat Mercator map at fixed scale and bearing moves rigidly.
       // Keep the extra border offscreen, snapping to physical pixels.
       let center = [lon, lat];
@@ -123,7 +115,7 @@ export async function loadOverview(container, needed, idle) {
       scale = dist;
       bearing = yaw;
       const zoom = Math.log2(
-        (1216 * 16384 * h) / (512 * 2 * dist * Math.tan(Math.PI / 8)),
+        (tileSize * tilesAcross * h) / (512 * 2 * dist * Math.tan(Math.PI / 8)),
       );
       if (resized) {
         margin = overscan(w, h);

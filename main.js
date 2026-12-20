@@ -1,3 +1,4 @@
+import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { onSuspension } from "./suspension.js";
 import { passageCeiling } from "./passage.js";
@@ -89,8 +90,6 @@ import {
   atCentralStation,
   streetPending,
   signalPoles,
-  project,
-  limits,
   detail,
   roofAt,
   raceStreetReady,

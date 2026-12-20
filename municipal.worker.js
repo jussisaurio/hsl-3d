@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -52,7 +53,7 @@ export async function municipal(key, compact, progress) {
     }
     // Queue all eight small station sheets before the next tile can
     // saturate the link. Retain the decode cap for larger desktop photos.
-    const limit = compact && files && key === "9327-4742" ? 8 : 4;
+    const limit = compact && files && key === stationTile ? 8 : 4;
     for(let i=0;i<count;i+=limit){
       const batch=Array.from({length:Math.min(limit,count-i)},(_,n)=>readPart(i+n));
       if (i===0) batch.push(readMask());

@@ -11,6 +11,7 @@ if git ls-remote --exit-code origin refs/heads/gh-pages >/dev/null; then
   git fetch origin gh-pages
   parent=$(git rev-parse origin/gh-pages)
 fi
+npm run test:contracts
 HSL_PAGES_PARENT="$parent" npm run perf:gate
 test "$tested" = "$(git rev-parse HEAD)"
 test -z "$(git status --porcelain)"

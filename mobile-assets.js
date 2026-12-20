@@ -1,3 +1,4 @@
+import { tileKey, tileSize, bounds } from "./domain/grid.js";
 import { openingRegions, regionAxis } from "./opening-region.js";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
@@ -55,7 +56,7 @@ export function cityStart() {
     [0, -1],
     [-1, -1],
   ]) {
-    const key = 9327 + x + "-" + (4742 + z);
+    const key = tileKey(x, z);
     const tile = new VectorTile(
       new PbfReader(readFileSync("public/tiles/" + key + ".pbf")),
     );
@@ -64,8 +65,8 @@ export function cityStart() {
       for (let i = 0; i <= subdivisions; i++)
         grid.push(
           heights[
-            ((22 + z) * subdivisions + j) * columns +
-              (23 + x) * subdivisions +
+            ((z - bounds.north) * subdivisions + j) * columns +
+              (x - bounds.west) * subdivisions +
               i
           ] * 0.1,
         );
@@ -80,7 +81,7 @@ export function cityStart() {
         props.render_height < 5
       )
         continue;
-      const scale = 1216 / f.extent;
+      const scale = tileSize / f.extent;
       for (const rings of classifyRings(f.loadGeometry())) {
         const points = [],
           holes = [];

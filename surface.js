@@ -1,7 +1,8 @@
+import { tileSize as span } from "./domain/grid.js";
 // The ground, road mesh and moving objects use the same diagonal in each cell.
 // A bilinear lookup here would float above or cut into the rendered triangles.
-export const span = 1216,
-  step = 16,
+export { span };
+export const step = 16,
   subdivisions = span / step;
 const stride = subdivisions + 1;
 export function sampleTile(x, z, height, grid = new Float32Array(stride * stride)) {

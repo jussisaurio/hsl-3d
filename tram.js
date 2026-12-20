@@ -1,20 +1,25 @@
+import { tileSize, stationTile } from "./domain/grid.js";
 // Short walks along the same mapped polylines as the visible rails. Avoid
 // extrapolating across disconnected rails or pulling a distant GPS fix onto one.
 import { trainLength, alignTrain } from "./station.js";
+// Station tracks belong to the rail index, independent of the scene.
+// Keep the last station survey when its render tile leaves the view.
+let stationTracks = [];
 let revision = 0;
 const tiles = new Map(),
   railwayTiles = new Map();
-// A 1216 m tile has 38 cells per axis. The bounding rectangles include
+// The bounding rectangles include
 // the full matching tolerance so even cells on the other side of a track
 // keep all possible candidates, in their original tie-breaking order.
 const cellSize = 32;
-const stride = 1216 / cellSize;
+const stride = tileSize / cellSize;
 const endKey = (x, z) => Math.round(x * 10) + "," + Math.round(z * 10);
 export function prepareRails(tile, data, railway) {
   return [buildIndex(tile, data, 6), buildIndex(tile, railway, 9)];
 }
 // Only publish the prepared graph when the matching street tile is visible.
-export function tramTile(tile, data, railway, prepared) {
+export function tramTile(tile, data, railway, prepared, tracks) {
+  if (tile.key === stationTile && tracks) stationTracks = tracks;
   revision++;
   const key = tile.y * 65536 + tile.x;
   const [tram, rail] = prepared ?? prepareRails(tile, data, railway);
@@ -27,8 +32,8 @@ function buildIndex({ x, y }, data, margin) {
   if (!data?.length) return;
   const cells = new Array(stride * stride);
   const nodes = new Map();
-  const left = x * 1216,
-    top = y * 1216;
+  const left = x * tileSize,
+    top = y * tileSize;
   function index(e) {
     const l = Math.max(
       0,
@@ -67,10 +72,10 @@ function buildIndex({ x, y }, data, margin) {
     return e;
   }
   for (let i = 0; i < data.length; i += 4) {
-    const a = data[i] + 1216 * x,
-      b = data[i + 1] + 1216 * y,
-      u = data[i + 2] + 1216 * x,
-      v = data[i + 3] + 1216 * y;
+    const a = data[i] + tileSize * x,
+      b = data[i + 1] + tileSize * y,
+      u = data[i + 2] + tileSize * x,
+      v = data[i + 3] + tileSize * y;
     const e = add(a, b, u, v);
     if (e) {
       e.reverse = add(u, v, a, b);
@@ -114,7 +119,7 @@ function axle(front, along, s, i) {
 }
 function match(tiles, v, previous, train, out) {
   const tile = tiles.get(
-    Math.floor(v.z / 1216) * 65536 + Math.floor(v.x / 1216),
+    Math.floor(v.z / tileSize) * 65536 + Math.floor(v.x / tileSize),
   );
   if (!tile) return;
   const edges =
@@ -222,7 +227,7 @@ export function alignRailway(v, previous) {
 
 // Each live or replay stream owns its render buffers. A missed match
 // clears the pose and continuity without discarding the storage.
-export function alignStream(v, vehicle, time, platforms) {
+export function alignStream(v, vehicle, time, platforms = stationTracks) {
   const train = v.mode === "train";
   const recent = time >= v.lastTime && time - v.lastTime < (train ? 5 : 4);
   const out = (v.railBuffer ??= {

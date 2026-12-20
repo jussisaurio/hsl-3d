@@ -1,3 +1,4 @@
+import { unproject } from "./domain/grid.js";
 import { boardingCheck } from "./journey-check.js";
 import { legContexts } from "./alert-match.js";
 import { attachNotices } from "./service-notices.js";
@@ -22,11 +23,7 @@ function track(s) {
   return s.platform ? " · track " + s.platform : "";
 }
 function coords({ x, z }) {
-  return [
-    (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
-      Math.PI,
-    ((x / 1216 + 9327 - 8192) * 360) / 16384,
-  ];
+  return unproject(x, z);
 }
 function button(label, click) {
   const el = document.createElement("button");

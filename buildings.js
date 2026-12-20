@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import { pasilaPart, pasilaPiers } from "./pasila.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { classifyRings } from "@mapbox/vector-tile";
@@ -146,7 +147,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     // Consume every polygon's finish, even if a station replacement
     // or the survey mask will suppress its geometry.
     const stationPart =
-      key === "9327-4742" &&
+      key === stationTile &&
       ((String(f.id).startsWith("1542850") &&
         Math.abs((f.loadGeometry()[0][0].x * size) / f.extent - 731) < 43) ||
         f.id === 3963733702);
@@ -184,7 +185,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       // The short station entrance overhangs are open copper canopies.
       if (
         mask &&
-        key === "9327-4742" &&
+        key === stationTile &&
         height <= 4 &&
         points.every((p) => p.x > 102 && p.x < 195 && p.y > 385 && p.y < 403)
       )

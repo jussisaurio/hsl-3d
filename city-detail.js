@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import { descentForecast, motionForecast, pageLookahead } from "./page-lookahead.js";
 import { clipSurvey, setSurveyCuts } from "./survey-view.js";
 import { compileCity } from "./optics.js";
@@ -123,7 +124,7 @@ async function preparePage(entry, state, page, renderer, camera) {
   const { image: bitmap, mesh: prepared } = await decodeMap(
     blob,
     entry.compact ? { resizeWidth: 1536, resizeQuality: "high" } : {},
-    { source: data, key: page.key, centre: entry.key === "9327-4742",
+    { source: data, key: page.key, centre: entry.key === stationTile,
       flat: !!program },
   );
   if (prepared.indices) await program;
@@ -206,7 +207,7 @@ function start(entry) {
     loading: false,
     failed: new Set(),
   });
-  get(entry.key === "9327-4742" ? "index.json" : entry.key + ".json", state)
+  get(entry.key === stationTile ? "index.json" : entry.key + ".json", state)
     .then((r) => r.json())
     .then((pages) => {
       if (
@@ -236,7 +237,7 @@ const box = new T.Box3(),
   foreground = new T.Vector3();
 export function updateCityDetail(entry, x, z, distance, camera, frustum, renderer) {
   if (!entry.city?.length) return;
-  const centre = entry.key === "9327-4742";
+  const centre = entry.key === stationTile;
   const extent = centre ? 390 : 480;
   const dx = x - (entry.x ?? 0) * 1216,
     dz = z - (entry.y ?? 0) * 1216;

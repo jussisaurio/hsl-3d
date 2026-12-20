@@ -1,3 +1,4 @@
+import { tileSize as size, stationTile } from "./domain/grid.js";
 import { packBuildings } from "./building-mesh.js";
 import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
@@ -27,7 +28,7 @@ import { stationTracks } from "./station.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { extrude } from "./buildings.js";
-export const size = 1216;
+export { size };
 
 function paint(layers, n, grove, lamps, day = false, lawn) {
   const canvas = new OffscreenCanvas(n, n),
@@ -37,9 +38,9 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   }
-  c.scale(n / 1216, n / 1216);
+  c.scale(n / size, n / size);
   c.fillStyle = day ? "#bdbab1" : "#283146";
-  c.fillRect(0, 0, 1216, 1216);
+  c.fillRect(0, 0, size, size);
   function paths(key, fn) {
     let l = layers[key];
     for (let i = 0; i < l?.length; i++) {
@@ -48,8 +49,8 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
         a = f.loadGeometry();
       for (let ring of a) {
         for (let [j, v] of ring.entries()) {
-          v.x *= 1216 / f.extent;
-          v.y *= 1216 / f.extent;
+          v.x *= size / f.extent;
+          v.y *= size / f.extent;
           p[j ? "lineTo" : "moveTo"](v.x, v.y);
         }
       }
@@ -83,8 +84,8 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
       return;
     }
     fill(p, s.class == "grass" ? "#193733" : "#112d2b");
-    let x = 1216,
-      y = 1216,
+    let x = size,
+      y = size,
       w = 0,
       h = 0;
     for (const ring of rings)
@@ -96,17 +97,17 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
       }
     x = Math.max(x, 0);
     y = Math.max(y, 0);
-    w = Math.min(w, 1216);
-    h = Math.min(h, 1216);
+    w = Math.min(w, size);
+    h = Math.min(h, size);
     for (let i = 0; i < ((w - x) * (h - y)) / 120; i++) {
       let u = x + rand() * (w - x),
         v = y + rand() * (h - y);
-      if (!c.isPointInPath(p, (u * n) / 1216, (v * n) / 1216)) continue;
+      if (!c.isPointInPath(p, (u * n) / size, (v * n) / size)) continue;
       if (
         u > 0 &&
         v > 0 &&
-        u < 1216 &&
-        v < 1216 &&
+        u < size &&
+        v < size &&
         rand() < (s.class === "grass" ? 0.19 : 0.62)
       )
         grove.push(Math.round(u), Math.round(v));
@@ -179,7 +180,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     // Paint into a mask first so overlapping buildings cast a single shadow.
     const mask = new OffscreenCanvas(n, n),
       ink = mask.getContext("2d");
-    ink.scale(n / 1216, n / 1216);
+    ink.scale(n / size, n / size);
     ink.fillStyle = "#1d3046";
     for (let i = 0; i < grove.length; i += 5) {
       const r = grove[i + 2],
@@ -275,7 +276,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
           for (let k = 6; k < d; k += 22 + rand() * 16) {
             let u = x + (dx * k - dy * w * 0.45) / d,
               v = y + (dy * k + dx * w * 0.45) / d;
-            if (u > 0 && v > 0 && u < 1216 && v < 1216)
+            if (u > 0 && v > 0 && u < size && v < size)
               lamps.push(
                 Math.round(u),
                 Math.round(v),
@@ -358,11 +359,11 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       : {};
     const parts = city?.parts || [];
     const landmarks =
-      city && key === "9327-4742"
+      city && key === stationTile
         ? [city.mask[218 * 608 + 365], city.mask[181 * 608 + 95]]
         : null;
     const tracks =
-      key === "9327-4742" ? stationTracks(layers.transportation, size) : null;
+      key === stationTile ? stationTracks(layers.transportation, size) : null;
     let grove = [],
       lamps = [],
       bitmap = ground;
@@ -418,7 +419,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
     const poles = tracks ? signalVertices((x,z)=>localHeight(grid,x,z), transfer) : null;
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
-    const marketLight = key === "9327-4742" ? bakeMarketLight() : null;
+    const marketLight = key === stationTile ? bakeMarketLight() : null;
     if (marketLight) transfer.push(marketLight.buffer);
     const terrain = prepareTerrain(grid,
       station && geometry.horizon && parts.length ? entrances : null, transfer);

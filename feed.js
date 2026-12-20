@@ -1,3 +1,4 @@
+import { project, limits } from "./domain/grid.js";
 import { onSuspension } from "./suspension.js";
 import { warmRoutes } from "./route-data.js";
 import { seedHours } from "./helsinki-time.js";
@@ -11,7 +12,6 @@ import { assetFetch as fetch } from "./asset-url.js";
 import { interpolate } from "./timeline.js";
 import { deckHeading, mooredUntil, sailing, wakeBend } from "./ferry-motion.js";
 import { alignStream } from "./tram.js";
-import { project, platforms, limits } from "./world.js";
 const live = new Map(),
   recorded = new Map();
 let liveBatch = 0,
@@ -307,7 +307,7 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
       vehicle.bend = wakeBend(vehicle, p, i);
     }
     if (v.mode === "tram" || v.mode === "train")
-      alignStream(v, vehicle, time, platforms);
+      alignStream(v, vehicle, time);
     if (local) {
       // A stream can expire during the cache window. Do not retain its
       // previous pose in the draw list after sample() returns null.

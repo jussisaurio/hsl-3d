@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import { pasilaRail } from "./pasila.js";
 import { stationPaint, tracedCrossing, crossingRails } from "./station-paint.js";
 import { markCrossings } from "./crossings.js";
@@ -121,7 +122,7 @@ export function roads(layer, lamps, key) {
 }
 
 export function markedStrips(raw, key, points) {
-  const station = key === "9327-4742";
+  const station = key === stationTile;
   const marked = markCrossings(raw, station
     ? points?.filter(point => !tracedCrossing(point))
     : points);

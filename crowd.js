@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { outsideView, withinDetail } from "./visibility.js";
 import { attendance, crowdLevel } from "./crowd-hours.js";
@@ -537,7 +538,7 @@ export function prepareWalkers(entry, lanes) {
   const people = [];
   const baseRank = seed;
   const original = lanes.length,
-    central = entry.key === "9327-4742";
+    central = entry.key === stationTile;
   if (central) {
     const both = new Float32Array(original + marketLanes.length * 6);
     both.set(lanes);

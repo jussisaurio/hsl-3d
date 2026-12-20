@@ -100,3 +100,22 @@ for (const offset of [0, -1]) {
   assert.equal(at(5, 32, 0, train).railOffsets, offsets);
   tramTile(tile);
 }
+
+// Station alignment belongs to the rail index and survives eviction of
+// the visible tile. A neighbouring tile cannot replace the platform survey.
+{
+  const owner = { mode: "train" };
+  const tracks = [{ x: 33, z: 220, ux: 0, uz: 1 }];
+  tramTile(tile, null, null, undefined, tracks);
+  function check(time) {
+    const pose = { mode: "train", x: 32, z: 110, angle: 0 };
+    alignStream(owner, pose, time);
+    assert.equal(pose.x, 33);
+    assert.equal(pose.railOffsets, undefined);
+  }
+  check(1);
+  tramTile({ key: "9327-4741", x: 0, y: -1 }, null, null, undefined, []);
+  check(2);
+  tramTile(tile);
+  check(3);
+}
