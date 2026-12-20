@@ -16,7 +16,7 @@ const server = live
             if (id.endsWith("/walk-hud.js"))
               return "await new Promise(resolve => window.finishWalkHud = resolve);\n" + src;
             if (id.endsWith("/walk-clearance.js"))
-              return src.replace(/export function walkObstacles[^{]+\{/, "$& window.walkSweeps = (window.walkSweeps || 0) + 1;");
+              return src.replace(/function walkObstacles[^{]+\{/, "$& window.walkSweeps = (window.walkSweeps || 0) + 1;");
             if (id.endsWith("/main.js"))
               return (
                 src +

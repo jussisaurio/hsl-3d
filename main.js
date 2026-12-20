@@ -1,6 +1,6 @@
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
-import { walkObstacles } from "./walk-clearance.js";
+import { createWalkSweep } from "./walk-clearance.js";
 import { boardingOption, boardingOptions } from "./domain/boarding.js";
 import { central, inBoardRange } from "./domain/rail-network.js";
 import { streetRegister } from "./street-register.js";
@@ -247,6 +247,7 @@ let w,
   vehicles = [],
   online = false,
   stamp = 0;
+const walkObstacles = createWalkSweep();
 const boarding = createBoarding({
   ready: v => readyToBoard(v),
   reachable(v, feed) {
@@ -523,7 +524,7 @@ function updateExit(inside) {
         const ride = session.stopRide;
         const v = ride && session.observed;
         const rows = v ? streetRegister.nearby(v.x, v.z) : [];
-        return { v, ride, request: session.request, passenger: session.passenger, vehicles, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
+        return { v, ride, request: session.request, passenger: session.passenger, vehicles, cars: platform.cars, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
       },
       route,
       (a,b) => {

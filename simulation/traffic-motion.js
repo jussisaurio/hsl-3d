@@ -1,3 +1,4 @@
+import { roadClearance } from "../domain/street.js";
 import { coachDesigns } from "../domain/coach-designs.js";
 import { signalLimit, laneCentre } from "./signal-cycle.js";
 // Sparse simulated road users. Transit always has priority, including when
@@ -288,11 +289,11 @@ export function advanceTraffic(
   // Walk can step into a lane later than a normal braking distance.
   // Limit travel before advancing the path so an oncoming car stays solid.
   for (const c of cars) {
-    if (player && dt > 0 && c.alpha > 0.25) {
+    if (player && dt > 0 && c.alpha >= roadClearance.solidAlpha) {
       const dx = player.px - c.x, dz = player.pz - c.z;
       const along = dx*c.dx + dz*c.dz;
-      if (along > 0 && along < 10 && Math.abs(dx*c.dz - dz*c.dx) < 1.74) {
-        const step = Math.max(0, along - c.half - 0.82);
+      if (along > 0 && along < 10 && Math.abs(dx*c.dz - dz*c.dx) < roadClearance.side) {
+        const step = Math.max(0, along - c.half - roadClearance.bumper);
         if (c.speed * dt > step) c.speed = step / dt;
       }
     }

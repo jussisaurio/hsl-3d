@@ -1,4 +1,4 @@
-import { vehicleClearance } from "./vehicle-footprint.js";
+import { vehicleClearance, nearBody } from "./vehicle-footprint.js";
 import { central, atCentralPlatform } from "./rail-network.js";
 
 // Distances in metres from the body, platform pole and route stop respectively.
@@ -57,8 +57,9 @@ export function stationary(v, time) {
 
 export function boardingOption(v, time, x, z, stops, route) {
   if (!stationary(v, time)) return;
-  const distance = vehicleClearance(v, x, z);
   const { reach } = access[v.mode];
+  if (!nearBody(v, x, z, reach)) return;
+  const distance = vehicleClearance(v, x, z);
   if (!(distance <= reach)) return;
   const stop = servedStop(v, stops, route);
   if (stop) return { v, stop: stop.label, pole: stop.row, distance };

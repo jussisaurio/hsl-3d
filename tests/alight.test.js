@@ -26,16 +26,11 @@ const route = () => ({
     [2486, 2785, "Suomenlinna"],
   ],
 });
-function leave(variant, clear = () => true, others = []) {
+function leave(variant, clear = () => true, others = [], cars = []) {
   const v = { ...bus, ...variant };
   return landing(
-    v,
-    80,
-    [v, ...others],
-    rows,
-    route,
-    clear,
-    onPlatform,
+    { v, time: 80, vehicles: [v, ...others], rows, cars },
+    { route, clear, island: onPlatform },
   );
 }
 const foot = leave({});
@@ -105,9 +100,21 @@ for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
   const access = { gates: [{ x: 919, z: 780, connection }], decks: [] };
   const row = decodeStop([800, 700, 0, 1, "H7771", "Other stop", "19 9"]);
   const exit = (pole, clear = () => true) =>
-    landing(v, 80, [v], [pole], route, clear, onPlatform, access);
+    landing({ v, time: 80, vehicles: [v], rows: [pole] }, { route, clear, island: onPlatform, access });
   assert.deepEqual(exit(row).onward, { mode: "tram", line: "9", row });
   assert.equal(exit(row, () => false), undefined);
   assert.equal(exit({...row,lines:"19",services:["19"]}).onward, undefined);
   assert.equal(exit({...row,mode:"bus"}).onward, undefined);
+}
+
+// A landing must be safe before Walk begins. Its overlap recovery would
+// otherwise allow the first step to start inside a moving car.
+{
+  const car = { x: foot.x, z: foot.z, dx: 0, dz: 1, half: 2.45, alpha: 1 };
+  const onlyHere = (x,z) => x === foot.x && z === foot.z;
+  assert.equal(leave({}, onlyHere, [], [car]), undefined);
+  const alternative = leave({}, () => true, [], [car]);
+  assert.ok(alternative);
+  assert.ok(Math.abs(alternative.x-car.x) >= 1.75 || Math.abs(alternative.z-car.z) >= 3.27);
+  assert.deepEqual(leave({}, onlyHere, [], [{...car, alpha: 0}]), foot);
 }

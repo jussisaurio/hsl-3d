@@ -1,82 +1,101 @@
 import { fleetBodies } from "./domain/fleet.js";
-import { bodyGap } from "./domain/vehicle-footprint.js";
-import { pasilaPiers, pierRows, west, north } from "./pasila.js";
+import { bodyGap, nearBody } from "./domain/vehicle-footprint.js";
+import { walkingProfile, carBlocks, roadClearance } from "./domain/street.js";
+import { pasilaPiers, supports, west, north, pierRadius } from "./pasila.js";
 
-// Cache the same support centres that the station mesh uses.
 const piers = [];
-pasilaPiers(pierRows.flat(), (x, z) => piers.push(x + west, z + north));
-let nearStation = false;
+const radius = pierRadius + walkingProfile.radius;
+let left = Infinity,
+  right = -Infinity,
+  top = Infinity,
+  bottom = -Infinity;
+pasilaPiers(Object.values(supports).flat(), (u, v) => {
+  const x = u + west,
+    z = v + north;
+  piers.push(x, z);
+  left = Math.min(left, x - radius);
+  right = Math.max(right, x + radius);
+  top = Math.min(top, z - radius);
+  bottom = Math.max(bottom, z + radius);
+});
 
-// Sweep visible street vehicles and station piers. The camera steps at most 75 cm per
-// axis, so no single step can skip a whole vehicle. Cache nearby transforms
-// for the duration of a move, including runs and fast trackpad gestures.
-const nearby = [];
-let count = 0;
-function inside(body, x, z) {
-  const dx = x - body.x,
-    dz = z - body.z;
-  return bodyGap(body.vehicle,dx,dz,body.c,body.s,body.half+0.32,body.width)<0;
-}
-function occupied(x, z) {
-  if (nearStation) {
+export function streetBlocked(x, z, cars) {
+  if (x >= left && x <= right && z >= top && z <= bottom) {
     for (let i = 0; i < piers.length; i += 2)
-      if ((piers[i] - x) ** 2 + (piers[i + 1] - z) ** 2 < 0.67 ** 2)
+      if ((piers[i] - x) ** 2 + (piers[i + 1] - z) ** 2 < radius ** 2)
         return true;
   }
-  for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
+  if (cars) for (const car of cars) if (carBlocks(car, x, z)) return true;
   return false;
 }
-export function walkObstacles(eye, end, vehicles, filter, cars) {
-  count = 0;
-  const range = 50 + Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
-  for (const v of vehicles) {
-    if (
-      Math.abs(v.x - eye.x) > range ||
-      Math.abs(v.z - eye.z) > range ||
-      (filter && v.mode !== filter) ||
-      v.mode === "metro" ||
-      v.mode === "ferry"
-    )
-      continue;
-    const body = (nearby[count] ??= {});
-    const size = fleetBodies[v.mode];
-    body.x = v.x;
-    body.z = v.z;
-    body.half = size.length * 0.5;
-    body.width = size.width * 0.5 + 0.32;
-    body.c = Math.cos((v.angle * Math.PI) / 180);
-    body.s = Math.sin((v.angle * Math.PI) / 180);
-    body.vehicle = v;
-    // Do not trap a walker inside a late position update.
-    if (!inside(body, eye.x, eye.z)) count++;
+
+function inside(body, x, z) {
+  return (
+    bodyGap(
+      body.vehicle,
+      x - body.x,
+      z - body.z,
+      body.c,
+      body.s,
+      body.half,
+      body.width,
+    ) < 0
+  );
+}
+
+// Borrow the returned predicate until this walker starts its next move.
+// Cache nearby transforms across the camera's substeps. A new observation
+// can overlap the eye, in which case allow escape from that obstacle.
+export function createWalkSweep() {
+  const nearby = [],
+    traffic = [];
+  let count;
+  function occupied(x, z) {
+    if (streetBlocked(x, z, traffic)) return true;
+    for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
+    return false;
   }
-  // The traffic engine reports a unit forward vector and a half-length.
-  // Leave the same buffer used by its pedestrian clearance calculation.
-  if (cars) {
-    const reach =
-      4 + Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
-    for (const car of cars) {
+  return function walkObstacles(eye, end, vehicles, filter, cars) {
+    count = 0;
+    traffic.length = 0;
+    const travel = Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
+    const padding = walkingProfile.radius;
+    for (const v of vehicles) {
       if (
-        car.alpha < 0.25 ||
-        Math.abs(car.x - eye.x) > reach ||
-        Math.abs(car.z - eye.z) > reach
+        (filter && v.mode !== filter) ||
+        v.mode === "metro" ||
+        v.mode === "ferry" ||
+        !nearBody(v, eye.x, eye.z, travel + 2 * padding)
       )
         continue;
       const body = (nearby[count] ??= {});
-      body.x = car.x;
-      body.z = car.z;
-      body.c = -car.dz;
-      body.s = car.dx;
-      body.half = car.half + 0.5;
-      body.width = 1.75;
-      body.vehicle = car;
+      const size = fleetBodies[v.mode];
+      body.x = v.x;
+      body.z = v.z;
+      body.half = size.length * 0.5 + padding;
+      body.width = size.width * 0.5 + padding;
+      body.c = Math.cos((v.angle * Math.PI) / 180);
+      body.s = Math.sin((v.angle * Math.PI) / 180);
+      body.vehicle = v;
       if (!inside(body, eye.x, eye.z)) count++;
     }
-  }
-  nearStation =
-    Math.max(eye.x, end.x) >= -395 &&
-    Math.min(eye.x, end.x) <= -222 &&
-    Math.max(eye.z, end.z) >= -2820 &&
-    Math.min(eye.z, end.z) <= -2600;
-  return count || nearStation ? occupied : null;
+    if (cars)
+      for (const car of cars) {
+        const reach =
+          travel + car.half + roadClearance.bumper + roadClearance.side;
+        if (
+          car.alpha >= roadClearance.solidAlpha &&
+          Math.abs(car.x - eye.x) <= reach &&
+          Math.abs(car.z - eye.z) <= reach &&
+          !carBlocks(car, eye.x, eye.z)
+        )
+          traffic.push(car);
+      }
+    const station =
+      Math.max(eye.x, end.x) >= left &&
+      Math.min(eye.x, end.x) <= right &&
+      Math.max(eye.z, end.z) >= top &&
+      Math.min(eye.z, end.z) <= bottom;
+    return count || traffic.length || station ? occupied : null;
+  };
 }

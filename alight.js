@@ -1,4 +1,5 @@
-import { vehicleClearance } from "./domain/vehicle-footprint.js";
+import { streetBlocked } from "./walk-clearance.js";
+import { vehicleClearance, nearBody } from "./domain/vehicle-footprint.js";
 import { insideShelter } from "./domain/street-stop.js";
 import { ferryAccess, resolveConnection } from "./domain/landings.js";
 import { servedStop, stationary } from "./domain/boarding.js";
@@ -18,14 +19,8 @@ function furniture(x, z, rows) {
 // Only offer a landing on known geometry. The GTFS point alone can be in
 // the middle of a road, in the sea, or between two railway tracks.
 export function landing(
-  v,
-  time,
-  vehicles,
-  rows,
-  route,
-  clear,
-  island,
-  access = ferryAccess,
+  { v, time, vehicles, rows, cars },
+  { route, clear, island, access = ferryAccess },
 ) {
   if (!stationary(v, time)) return;
   const stop = servedStop(v, rows, route);
@@ -38,6 +33,7 @@ export function landing(
       !(d >= 1.15 && d <= maxDistance) ||
       d >= score ||
       furniture(x, z, rows) ||
+      streetBlocked(x, z, cars) ||
       !clear(x, z)
     )
       return;
@@ -45,8 +41,7 @@ export function landing(
       if (
         other === v ||
         other.mode === "metro" ||
-        Math.abs(other.x - x) > 43 ||
-        Math.abs(other.z - z) > 43
+        !nearBody(other, x, z, 1)
       )
         continue;
       if (!(vehicleClearance(other, x, z) >= 1)) return;

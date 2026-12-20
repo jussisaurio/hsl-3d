@@ -43,3 +43,12 @@ export function vehicleClearance(v, x, z) {
     true,
   );
 }
+
+// Conservative world-axis bound for a rigid or hinged body. A bent train
+// can shift sideways past this envelope, so use its full profile directly.
+export function nearBody(v, x, z, margin) {
+  if (v.railOffsets) return true;
+  const { length, width } = fleetBodies[v.mode];
+  const extent = (length + width) / 2 + margin;
+  return Math.abs(v.x - x) <= extent && Math.abs(v.z - z) <= extent;
+}

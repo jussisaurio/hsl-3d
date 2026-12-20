@@ -1,6 +1,7 @@
 // Walk dimensions in metres and speeds in metres per second.
 export const walkingProfile = Object.freeze({
   eyeHeight: 1.7,
+  radius: 0.32,
   speed: 1.7,
   runSpeed: 5,
   streetTolerance: 1,
@@ -27,4 +28,22 @@ export function benchSeed(code) {
   let seed = 127;
   for (const ch of code) seed = (seed * 173 + ch.charCodeAt(0)) % 2147483647;
   return seed;
+}
+
+// The player and the road solver use the same padded bumper and side
+// distances. Cars report a unit forward vector and a half length in metres.
+export const roadClearance = Object.freeze({
+  bumper: 0.5 + walkingProfile.radius,
+  side: 1.75,
+  solidAlpha: 0.25,
+});
+
+export function carBlocks(car, x, z) {
+  if (car.alpha < roadClearance.solidAlpha) return false;
+  const dx = x - car.x,
+    dz = z - car.z;
+  return (
+    Math.abs(dx * car.dx + dz * car.dz) < car.half + roadClearance.bumper &&
+    Math.abs(dx * car.dz - dz * car.dx) < roadClearance.side
+  );
 }

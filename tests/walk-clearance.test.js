@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { walkObstacles } from "../walk-clearance.js";
+import { createWalkSweep } from "../walk-clearance.js";
 import { slideEye } from "../camera.js";
+const walkObstacles = createWalkSweep();
 const train = { mode: "train", x: 0, z: 0, angle: 0 };
 function move(start, end, vehicle, filter = "") {
   const eye = { x: start[0], z: start[1], y: 1.7 },
@@ -27,10 +28,10 @@ console.log(
   "Vehicle clearance, filtered modes, recovery, curved trains and trams passed",
 );
 
-import { pasilaPiers, pierRows } from "../pasila.js";
-pasilaPiers(pierRows.flat(), (u, v) => {
-  const x = u - 1216,
-    z = v - 3648;
+import { pasilaPiers, supports, west, north } from "../pasila.js";
+pasilaPiers(Object.values(supports).flat(), (u, v) => {
+  const x = u + west,
+    z = v + north;
   const blocked = walkObstacles(
     { x: x - 2, z },
     { x: x + 2, z },
@@ -67,3 +68,14 @@ for (const angle of [0, Math.PI / 2, 1.7, -2.1]) {
     null,
   );
 }
+
+const otherWalker = createWalkSweep();
+const across = walkObstacles({x: -5, z: 0}, {x: 5, z: 0}, [train]);
+const far = otherWalker({x: 100, z: 0}, {x: 110, z: 0}, [{ ...train, x: 105 }]);
+assert(across(0, 0) && !far(0, 0));
+assert(far(105, 0) && !across(105, 0));
+
+// A longer vehicle can reach into the sweep well beyond its centre.
+const longCar = { x: 10, z: 0, dx: 1, dz: 0, half: 10, alpha: 1 };
+const blocked = walkObstacles({x: -2, z: 0}, {x: 0, z: 0}, [], "", [longCar]);
+assert(blocked(0,0));

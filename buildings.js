@@ -1,7 +1,7 @@
 import { replacesBuilding } from "./domain/landmarks.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
-import { pasilaTile, pasilaPart, pasilaPiers } from "./pasila.js";
+import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { classifyRings } from "@mapbox/vector-tile";
 import { localHeight } from "./surface.js";
@@ -233,7 +233,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       if (station?.piers) {
         pasilaPiers(station.piers, (x, y) => {
           const base = grid ? localHeight(grid, x, y) : level;
-          column(x, y, 0.35, base - 0.5, min, h);
+          column(x, y, pierRadius, base - 0.5, min, h);
         });
         nx = nz = 0;
       }

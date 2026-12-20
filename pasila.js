@@ -11,7 +11,25 @@ const X = 863.6,
   Z = 898.6,
   C = 0.974,
   S = 0.2266;
-export const pierRows = [[15.8, 36, 55], [-11.8, -2.5], [73, 86], [-25]];
+// Each row runs along the station axis. All distances in metres.
+// The western pair converge south of the concourse.
+export const pierRadius = 0.35;
+export const supports = {
+  hall: [
+    { across: 15.8, start: 3, count: 4 },
+    { across: 36, start: 3, count: 4 },
+    { across: 55, start: 3, count: 4 },
+  ],
+  westTower: [
+    { across: -11.8, start: -17, count: 6, taper: { start: 34, slope: 0.05 } },
+    { across: -2.5, start: -17, count: 6 },
+  ],
+  eastTower: [
+    { across: 73, start: -17, count: 6 },
+    { across: 86, start: -17, count: 6 },
+  ],
+  canopy: [{ across: -25, start: -29, count: 10 }],
+};
 const across = (p) => (p.x - X) * C - (p.y - Z) * S;
 const along = (p) => (p.x - X) * S + (p.y - Z) * C;
 
@@ -58,25 +76,23 @@ export function pasilaPart(id, rings, scale) {
   // lower faces must clear the highest rail, not the mean terrain height
   // around the footprint. Heights below are relative to that mean in m.
   if (id === 14464800 && Math.abs(a) < 0.2 && Math.abs(d) < 0.2)
-    return { bottom: 8, piers: pierRows[0] };
+    return { bottom: 8, piers: supports.hall };
   if (id === 6219756030 && Math.abs(d + 21.6) < 0.5) {
-    if (Math.abs(a + 17.9) < 0.2) return { bottom: 11.5, piers: pierRows[1] };
-    if (Math.abs(a - 70.9) < 0.2) return { bottom: 8, piers: pierRows[2] };
+    if (Math.abs(a + 17.9) < 0.2) return { bottom: 11.5, piers: supports.westTower };
+    if (Math.abs(a - 70.9) < 0.2) return { bottom: 8, piers: supports.eastTower };
   }
   if (id === 1028902870 && Math.abs(d - 21.6) < 0.2) return { bottom: 8.5 };
   if (id === 276160240 && Math.abs(d + 32.4) < 0.2)
-    return { bottom: 10, height: 10.55, fascia: true, piers: pierRows[3] };
+    return { bottom: 10, height: 10.55, fascia: true, piers: supports.canopy };
 }
 
 // Place piers between, never on, the mapped tracks. Their tops meet the
 // underside of the concourse. The western canopy has a separate overhang.
 export function pasilaPiers(rows, emit) {
-  for (const a of rows) {
-    const first = a === -25 ? -29 : a < 0 || a > 70 ? -17 : 3;
-    const last = a === -25 ? 128 : a < 0 || a > 70 ? 76 : 55;
-    for (let d = first; d <= last; d += 17) {
-      // The western pair converge towards the south.
-      const t = a === -11.8 ? a + Math.max(0, d - 34) * 0.05 : a;
+  for (const { across, start, count, taper, spacing = 17 } of rows) {
+    for (let i = 0; i < count; i++) {
+      const d = start + i * spacing;
+      const t = across + (taper ? Math.max(0, d - taper.start) * taper.slope : 0);
       emit(X + C * t + S * d, Z - S * t + C * d);
     }
   }
