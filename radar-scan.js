@@ -1,3 +1,4 @@
+import { serviceIdentity } from "./domain/service.js";
 // North is negative Z. Take a snapshot of the displayed positions since
 // the renderer reuses and updates its vehicle objects between scans.
 export function direction({ dx, dz }) {
@@ -16,10 +17,7 @@ export function scan({ vehicles, time }, origin, radius, mode) {
     const distance = Math.hypot(dx, dz);
     if (!(distance <= radius)) continue;
     dots.push({
-      id: v.id,
-      line: v.line,
-      mode: v.mode,
-      to: v.to,
+      ...serviceIdentity(v),
       speed: v.speed,
       dx,
       dz,

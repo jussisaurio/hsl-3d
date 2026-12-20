@@ -1,3 +1,4 @@
+import { sameService } from "./domain/service.js";
 import { modes } from "./domain/observation.js";
 import { transitModes, colors, labels } from "./presentation/transit-modes.js";
 import { scan, trail, direction } from "./radar-scan.js";
@@ -22,7 +23,7 @@ export function radar(api, { page, button, ride, speed, icon }) {
       const dot =
         state.online === source &&
         scan(state, api.myLocation(), radius).find(matches);
-      if (dot) ride(dot.id);
+      if (dot) ride(dot, source);
       else refresh();
     },
   };
@@ -70,11 +71,7 @@ export function radar(api, { page, button, ride, speed, icon }) {
   }
   c.setTransform(2, 0, 0, 2, 320, 320);
   const matches = (d) =>
-    choice &&
-    d.id === choice.id &&
-    d.mode === choice.mode &&
-    d.line === choice.line &&
-    d.to === choice.to;
+    choice && sameService(d, choice);
   function step(direction) {
     if (!dots.length) return;
     const i = dots.findIndex(matches);

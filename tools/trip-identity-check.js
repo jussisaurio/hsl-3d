@@ -1,0 +1,83 @@
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import assert from "node:assert/strict";
+
+// Change the feed immediately before activating the displayed snapshot.
+// Keep this synchronous so the next replay sample cannot undo the fixture.
+const site = await createServer({
+  server: { port: 4194, hmr: false },
+  plugins: [
+    {
+      name: "trip-handoff",
+      enforce: "pre",
+      transform(source, id) {
+        if (!id.endsWith("/main.js")) return;
+        return (
+          source +
+          `
+        window.printSnapshot = () => {
+          const v = vehicles.find(v => v.mode === "bus");
+          const original = {...v, to: "Original destination"};
+          session.select(original, online);
+          openTrips({ kind: "ticket" });
+          original.to = "Another destination";
+          session.select(null);
+        };
+        window.readySnapshot = () => vehicles.some(v => v.mode === "bus");
+        window.useSnapshot = change => {
+          const previous = vehicles, source = online;
+          if (change === "service")
+            vehicles = vehicles.map(v => ({...v, to: "Another destination"}));
+          if (change === "source") online = !online;
+          try {
+            document.querySelector('#excursion [data-go="0"]').click();
+            return {pending: boarding.pending, active: trips.active};
+          } finally {
+            vehicles = previous;
+            online = source;
+          }
+        };
+      `
+        );
+      },
+    },
+  ],
+});
+await site.listen();
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(
+    site.resolvedUrls.local[0] + "?recording&station=day&view=junction",
+  );
+  await page.waitForFunction(() => window.readySnapshot?.());
+  await page.evaluate(() => window.printSnapshot());
+  const canvas = page.locator("#ticket-print canvas");
+  await canvas.waitFor();
+  assert.match(await canvas.getAttribute("aria-label"), /Original destination/);
+  await page.click('#excursion [data-go="close"]');
+  await page.click("#trips");
+  await page.click('[data-go="radio"]');
+  for (const change of ["service", "source"]) {
+    await page.waitForSelector('#excursion [data-go="0"]');
+    assert.deepEqual(
+      await page.evaluate((change) => window.useSnapshot(change), change),
+      { pending: false, active: true },
+      change,
+    );
+    await page.getByText("Service departed", { exact: true }).waitFor();
+    await page.click('[data-go="back"]');
+    await page.click('[data-go="radio"]');
+  }
+  await page.click('#excursion [data-go="0"]');
+  await page.waitForSelector("#info");
+  assert.deepEqual(errors, []);
+  console.log(
+    "Dispatch rejects reassigned services and switched feeds, then accepts a fresh selection",
+  );
+} finally {
+  await browser.close();
+  await site.close();
+}

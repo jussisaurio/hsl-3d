@@ -51,9 +51,13 @@ for (const view of platforms) {
     z: z - 10 * Math.cos(yaw),
   });
   assert.equal(spot(view, state).id, "b");
-  assert.equal(spot(view, state, "a").id, "a");
+  const choice = { ...tram };
+  assert.equal(spot(view, state, choice).id, "a");
+  tram.to = "Another destination";
+  assert.equal(spot(view, state, choice).id, "b");
+  tram.to = choice.to;
   tram.time = 85;
-  assert.equal(spot(view, state, "a").id, "b");
+  assert.equal(spot(view, state, choice).id, "b");
 }
 console.log(
   "Platform footprints, approach geometry, freshness and stable selection passed",

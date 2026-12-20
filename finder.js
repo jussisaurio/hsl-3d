@@ -1,3 +1,4 @@
+import { serviceOffer, resolveOffer, sameService } from "./domain/service.js";
 import { central } from "./domain/rail-network.js";
 import { walkSearchRadius } from "./domain/street.js";
 import { createElement, MapPin, Route, Bell, TrainFront } from "lucide";
@@ -306,13 +307,16 @@ export function createFinder({
     hide();
     followService(v);
   }
+  const offers = new WeakMap();
   function serviceRow(v, online, stop, refresh, watched, destination) {
     const row = element("div");
     row.className = "service-row";
-    const { id, mode, line, to } = v;
+    const offer = serviceOffer(v, online);
+    const { id, mode, line, to } = offer.service;
     const label = element("span", to || mode);
     const followButton = element("button"),
       number = element("b", line);
+    offers.set(followButton, offer);
     followButton.dataset.mode = mode;
     followButton.dataset.vehicle = id;
     number.style.color = colors[mode];
@@ -330,18 +334,9 @@ export function createFinder({
     }
     function open(ride) {
       const snapshot = state();
-      const latest = stop
-        ? sightings(stop, snapshot, watched, destination).find(
-            (r) => r.v.id === id,
-          )?.v
-        : snapshot.vehicles.find((a) => a.id === id);
-      if (
-        !latest ||
-        online !== snapshot.online ||
-        latest.mode !== mode ||
-        latest.line !== line ||
-        latest.to !== to
-      ) {
+      const latest = resolveOffer(offer, snapshot);
+      if (!latest || (stop && !sightings(stop, snapshot, watched, destination)
+        .some(row => row.v === latest))) {
         if (stop) return refresh();
         results();
         const notice = element("div", "Service changed · Results refreshed");
@@ -874,12 +869,8 @@ export function createFinder({
       rows.querySelector("small")?.remove();
       for (const [i, { v, d, next: inbound }] of matches.entries()) {
         let button = rows.children[i]?.firstElementChild;
-        if (
-          !button ||
-          button.dataset.vehicle !== String(v.id) ||
-          button.firstChild.textContent !== String(v.line) ||
-          button.children[1].textContent !== (v.to || v.mode)
-        ) {
+        const offer = offers.get(button);
+        if (!offer || offer.online !== snapshot.online || !sameService(v, offer.service)) {
           const row = serviceRow(
             v,
             snapshot.online,

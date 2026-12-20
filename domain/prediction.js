@@ -1,6 +1,8 @@
+import { sameService, serviceIdentity } from "./service.js";
 // The finish line is a time, not a place. Score the same interpolated map
 // positions the viewer sees, including turns and stops, in local metres.
-const duration = 15;
+export const raceSeconds = 15;
+export const derbyTitle = `The ${raceSeconds}-second derby`;
 const modes = new Set(["bus", "tram", "train", "ferry"]);
 const lost = "A signal has gone missing. The inquiry will be held on a bus.";
 
@@ -15,11 +17,11 @@ function fresh(v, time) {
 }
 
 // The feed reuses vehicle objects in place, so never retain a live pose.
-function side({ id, mode, line, to, x, z, speed }) {
-  return { id, mode, line, to, x, z, speed, distance: 0 };
+function side(v) {
+  return { ...serviceIdentity(v), x: v.x, z: v.z, speed: v.speed, distance: 0 };
 }
 
-export function createRace(vehicles, time, random = Math.random) {
+export function createRace({ vehicles, time, online }, random = Math.random) {
   const candidates = [];
   const ids = new Set();
   for (const v of vehicles) {
@@ -60,6 +62,7 @@ export function createRace(vehicles, time, random = Math.random) {
     }
   }
   return {
+    online,
     a: side(a),
     b: side(b),
     start: time,
@@ -72,13 +75,14 @@ export function createRace(vehicles, time, random = Math.random) {
 }
 
 function find(vehicles, entry, time) {
-  const v = vehicles.find((v) => v.id === entry.id);
-  return fresh(v, time) &&
-    v.mode === entry.mode &&
-    v.line === entry.line &&
-    v.to === entry.to
-    ? v
-    : null;
+  const v = vehicles.find((v) => sameService(v, entry));
+  return fresh(v, time) ? v : null;
+}
+
+function sourceChanged(race, online) {
+  if (race.online === online) return false;
+  cancel(race, "The feed changed mid-race. Nobody has been disqualified.");
+  return true;
 }
 
 function cancel(race, reason) {
@@ -89,16 +93,30 @@ function cancel(race, reason) {
 
 // A spectator can take time to pick a favourite. Refresh both positions
 // on the same tick, without scoring the trip made while they deliberated.
-export function startRace(race, vehicles, time) {
-  if (!race || race.result || race.started) return false;
+export function previewRace(race, { vehicles, time, online }) {
+  if (!race || race.result || race.started || sourceChanged(race, online))
+    return false;
   const a = find(vehicles, race.a, time),
     b = find(vehicles, race.b, time);
-  if (!a || !b || time < race.start) {
+  if (!a || !b || time < race.last) {
     cancel(race, lost);
     return false;
   }
-  Object.assign(race.a, side(a));
-  Object.assign(race.b, side(b));
+  for (const [entry, v] of [
+    [race.a, a],
+    [race.b, b],
+  ]) {
+    entry.x = v.x;
+    entry.z = v.z;
+    entry.speed = v.speed;
+  }
+  race.last = time;
+  return true;
+}
+
+export function startRace(race, sample) {
+  if (!previewRace(race, sample)) return false;
+  const { time } = sample;
   race.started = true;
   race.start = race.last = time;
   return true;
@@ -142,8 +160,8 @@ function finish(race) {
   else race.comment = "No medals today. The podium is in a bus lane.";
 }
 
-export function updateRace(race, vehicles, time) {
-  if (!race || race.result) return race;
+export function updateRace(race, { vehicles, time, online }) {
+  if (!race?.started || race.result || sourceChanged(race, online)) return race;
   const dt = time - race.last;
   if (dt === 0) return race;
   if (!(dt > 0 && dt <= 2))
@@ -161,11 +179,10 @@ export function updateRace(race, vehicles, time) {
       "Teleportation detected. Outside the scope of public transport.",
     );
 
-  const end = race.start + duration;
+  const end = race.start + raceSeconds;
   const fraction = Math.min(1, (end - race.last) / dt);
   advance(race.a, a, da, fraction);
   advance(race.b, b, db, fraction);
-  race.started = true;
   race.last = Math.min(time, end);
   race.elapsed = race.last - race.start;
   if (time >= end) finish(race);

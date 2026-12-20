@@ -1,3 +1,4 @@
+import { serviceOffer, resolveOffer, sameService } from "./domain/service.js";
 import { connections } from "./ride-connections.js";
 
 // Only consult the full pole IDs when a rider asks for live sightings.
@@ -21,6 +22,7 @@ export function linkRides(details, poles, state, refresh) {
   details.append(section);
   const title = document.createElement("small");
   section.append(title);
+  const offers = new WeakMap();
   let second, live, register;
   details.ontoggle = () => {
     second = undefined;
@@ -46,14 +48,20 @@ export function linkRides(details, poles, state, refresh) {
     if (title.textContent !== label) title.textContent = label;
     const keep = new Set();
     for (const [i, { v, code, distance, exact }] of rows.entries()) {
-      const { id, line, to, mode } = v;
-      const key = JSON.stringify([id, line, to, mode, snapshot.online]);
-      let button = Array.from(section.children).find(
-        (el) => el.dataset.ride === key,
-      );
+      const { line, to, mode } = v;
+      let button = Array.from(section.children).find((el) => {
+        const offer = offers.get(el);
+        return (
+          offer &&
+          offer.online === snapshot.online &&
+          sameService(v, offer.service)
+        );
+      });
       if (!button) {
+        const offer = serviceOffer(v, snapshot.online);
+        const ride = snapshot.ride;
         button = document.createElement("button");
-        button.dataset.ride = key;
+        offers.set(button, offer);
         button.dataset.mode = mode;
         const service = document.createElement("span");
         service.textContent =
@@ -68,16 +76,13 @@ export function linkRides(details, poles, state, refresh) {
           )
             return;
           const latest = state();
-          const current = connections(poles, latest, ids).find(
-            ({ v }) =>
-              v.id === id && v.line === line && v.to === to && v.mode === mode,
-          );
+          const current = resolveOffer(offer, latest);
           if (
             current &&
-            latest.online === snapshot.online &&
-            snapshot.v.id === latest.v.id
+            ride === latest.ride &&
+            connections(poles, latest, ids).some((row) => row.v === current)
           )
-            latest.board(current.v);
+            latest.board(current);
           else {
             second = undefined;
             refresh();

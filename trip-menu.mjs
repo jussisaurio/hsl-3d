@@ -1,3 +1,4 @@
+import { derbyTitle } from "./domain/prediction.js";
 import { signCount, puzzle } from "./domain/trip-games.js";
 import {
   Trophy,
@@ -73,7 +74,7 @@ export function activities(book, total) {
       id: "derby",
       group: "Play",
       icon: Trophy,
-      name: "The 15-second derby",
+      name: derbyTitle,
       hint: "Pick the winner",
       description: "Pick a winner from two moving services",
     },

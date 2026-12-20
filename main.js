@@ -20,7 +20,7 @@ import { homeView } from "./domain/home-view.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
-import { sameService, serviceIdentity } from "./domain/service.js";
+import { sameService, serviceIdentity, resolveOffer } from "./domain/service.js";
 import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
@@ -524,7 +524,7 @@ function updateExit(inside) {
         const ride = session.stopRide;
         const v = ride && session.observed;
         const rows = v ? streetRegister.nearby(v.x, v.z) : [];
-        return { v, ride, request: session.request, passenger: session.passenger, vehicles, cars: platform.cars, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
+        return { v, ride, request: session.request, passenger: session.passenger, ...serviceState(), cars: platform.cars, rows, history, board, frame: renderer.info.render.frame };
       },
       route,
       (a,b) => {
@@ -605,7 +605,7 @@ const search = installSearchPanel({
         movement.hud.walkTo(row, line, online);
         wake();
       },
-      state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
+      state: () => ({ ...serviceState(), x, z, w, h, history }),
       followService(v) {
         setFilter("");
         choose(v.id);
@@ -1141,7 +1141,12 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   el = elevation ?? (angle === undefined ? 0.76 : 0.39);
   lastTiles = -Infinity;
 }
-let feedSecond, feedTime;
+let feedSecond, feedTime, feedConnected;
+// Borrow the current sample only for synchronous UI queries. Long-lived
+// buttons keep a serviceOffer instead of retaining the vehicle population.
+function serviceState() {
+  return { vehicles, online, connected: feedConnected, time: feedTime };
+}
 const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
@@ -1197,6 +1202,15 @@ shuffle.onclick = () => board();
 let trips;
 const tripsButton = $("#trips");
 function openTrips(request = { kind: "menu" }) {
+  // Capture the printed service before loading Side Trips. The selection
+  // and its pose may change while the chunk is in flight.
+  if (request.kind === "ticket" && session.observed) {
+    const { speed, delay } = session.observed;
+    request = { ...request, ticket: {
+      vehicle: { ...serviceIdentity(session.observed), speed, delay },
+      online, time: feedTime,
+    }};
+  }
   sea.dismiss();
   sprint?.close();
   if (trips?.active && request.kind !== "ticket") return trips.close();
@@ -1236,7 +1250,7 @@ function openTrips(request = { kind: "menu" }) {
         track: followShip,
         leaveShip,
       },
-      state: () => ({ vehicles, selected: session.selected, online, time: feedTime, w, h }),
+      state: () => ({ ...serviceState(), observed: session.observed, w, h }),
       project: (a,b) => screen(a,b,5),
       view: (...place) => {
         goToPlace(...place);
@@ -1258,8 +1272,8 @@ function openTrips(request = { kind: "menu" }) {
         lastTiles = -Infinity;
         wake();
       },
-      ride: id => {
-        const v = vehicles.find(a => a.id === id);
+      ride: offer => {
+        const v = resolveOffer(offer, serviceState());
         if (!v) return false;
         if (v.mode === "metro") {
           setFilter("");
@@ -1411,6 +1425,7 @@ function frame(now) {
   if (online) replayVisit = false;
   const crossingRestart = replayCrossing && feed.time < feedTime;
   feedTime = feed.time;
+  feedConnected = feed.connected;
   feedSecond = Math.floor(feedTime);
   boarding.sample(feed, now);
   // Advance the followed hull once, before the camera and reflection passes.

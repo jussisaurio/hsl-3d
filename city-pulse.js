@@ -1,3 +1,4 @@
+import { serviceIdentity } from "./domain/service.js";
 import { closePairs, drawGap } from "./pulse-pairs.js";
 import {
   signals,
@@ -231,7 +232,7 @@ export function pulse(
         state.vehicles.find(
           (v) => match(v, pick) && active(v, state.time, views[scope], mode),
         );
-      if (found) ride(found.id);
+      if (found) ride(found, source);
       else refresh();
     },
     headway: readBoard,
@@ -402,7 +403,7 @@ export function pulse(
     pinned = null;
     if (!v) return;
     cancel();
-    pick = { id: v.id, line: v.line, to: v.to, mode: v.mode };
+    pick = serviceIdentity(v);
   }
   function step(d) {
     if (!rows.length) return;
@@ -594,7 +595,7 @@ export function pulse(
     }
     if (!pick && rows.length)
       choose(
-        rows.find((v) => v.id === state.selected) ??
+        rows.find((v) => match(v, state.observed)) ??
           nearest(rows, view, 300, 200, Infinity),
       );
     selected = rows.find((v) => match(v, pick));

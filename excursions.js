@@ -1,3 +1,4 @@
+import { sameService, serviceOffer } from "./domain/service.js";
 import { modes } from "./domain/observation.js";
 import { labels } from "./presentation/transit-modes.js";
 import { dailySeed, course, locate, choices, fieldTrip, puzzle } from "./domain/trip-games.js";
@@ -11,7 +12,7 @@ import "./trip-menu.css";
 import { cameraFor, platformEye, platforms, spot } from "./tramspotting.js";
 import { station, tracks } from "./transit-fm.js";
 import { assetURL } from "./asset-url.js";
-import { createRace, startRace, updateRace } from "./prediction.js";
+import { createRace, previewRace, startRace, updateRace, raceSeconds, derbyTitle } from "./domain/prediction.js";
 import {
   readBook,
   recordScore,
@@ -310,12 +311,9 @@ export function excursions(api) {
         next: () => spotting((index + 1) % platforms.length),
         board: () => {
           const state = api.state();
-          if (
-            current &&
-            state.online === previousFeed &&
-            spot(view, state, current)?.id === current
-          )
-            ride(current);
+          const seen = spot(view, state, current);
+          if (current && seen && state.online === previousFeed && sameService(seen, current))
+            ride(current, previousFeed);
           else refresh();
         },
       },
@@ -339,7 +337,7 @@ export function excursions(api) {
         state.online === previousFeed ? current : null,
       );
       previousFeed = state.online;
-      current = next?.id;
+      current = next;
       if (car.disabled !== !next) car.disabled = !next;
       write(line, next?.line || "–");
       write(dest, next ? next.to || "Tram" : "No tram in sight");
@@ -370,8 +368,8 @@ export function excursions(api) {
       { retry },
     );
   }
-  function ride(id) {
-    if (api.ride(id)) close();
+  function ride(service, online) {
+    if (api.ride(serviceOffer(service, online))) close();
     else empty("Service departed", menu);
   }
   function music() {
@@ -433,7 +431,7 @@ export function excursions(api) {
     const actions = { refresh: desk };
     const body = cards
       .map(({ v, title, note, metric }, i) => {
-        actions[i] = () => ride(v.id);
+        actions[i] = () => ride(v, online);
         return button(
           i,
           `<span><small>${title}</small>${label(v)} · ${metric === "delay" ? offsetText(v.delay) : speed(v)}<em>${esc(v.to)}</em><small>${note}</small></span>${icon(ChevronRight)}`,
@@ -452,9 +450,10 @@ export function excursions(api) {
   }
 
   function derby() {
-    const { vehicles, time, online } = api.state();
-    const race = createRace(vehicles, time);
-    if (!race) return empty("The 15-second derby", derby);
+    const sample = api.state();
+    const { online } = sample;
+    const race = createRace(sample);
+    if (!race) return empty(derbyTitle, derby);
     let pick;
     const dots = {},
       history = { a: [], b: [] };
@@ -498,7 +497,7 @@ export function excursions(api) {
       const pair = keys
         .map((k) => {
           const v = race[k];
-          actions[k] = () => (done ? ride(v.id) : begin(k));
+          actions[k] = () => (done ? ride(v, online) : begin(k));
           const info = done || pick ? Math.round(v.distance) + " m" : speed(v);
           return `<button class="racer" data-go="${k}" style="--ink:${colours[k]}" ${pick && !done ? "disabled" : ""}>
           <b>${k.toUpperCase()}</b><span>${label(v)}${k === pick ? " · Your pick" : ""}<small>${esc(v.to)}</small></span><strong>${info}</strong><i></i></button>`;
@@ -507,12 +506,12 @@ export function excursions(api) {
       const intro = done
         ? `<h3>${title}</h3><div class="quip">${keys.includes(done) ? label(race[done]) + " wins. " : ""}${race.comment}</div>`
         : pick
-          ? `<h3 id="countdown" role="timer">15.0 s</h3>`
-          : '<h3>Who goes farther?</h3><div class="quip">Pick a service. We’ll measure how far each travels in the next 15 seconds. Stops count as standing still.</div>';
+          ? `<h3 id="countdown" role="timer">${raceSeconds.toFixed(1)} s</h3>`
+          : `<h3>Who goes farther?</h3><div class="quip">Pick a service. We’ll measure how far each travels in the next ${raceSeconds} seconds. Stops count as standing still.</div>`;
       // Only replace the card on a pick or result. The same SVG and pins
       // must survive until the next round, including the result frame.
       panel(
-        "The 15-second derby",
+        derbyTitle,
         `<div class="trip-kicker">${feed(online)} positions · ${wins} / ${rounds} correct</div>${intro}${pair}
        ${done ? "<small>Tap a service to follow it.</small>" : ""}
        <div class="trip-actions">${button("fit", icon(Target) + " Centre", "secondary")}${!pick || done ? button("again", done ? "Play again" : "New pair", done ? "primary" : "secondary") : ""}</div>`,
@@ -523,16 +522,8 @@ export function excursions(api) {
         const state = api.state();
         if (!done && now - last >= 150) {
           last = now;
-          if (state.online !== online) {
-            race.result = "void";
-            race.comment =
-              "The feed changed mid-race. Nobody has been disqualified.";
-          } else if (pick) updateRace(race, state.vehicles, state.time);
-          else
-            for (const k of keys) {
-              const v = state.vehicles.find((v) => v.id === race[k].id);
-              if (v) Object.assign(race[k], { x: v.x, z: v.z, speed: v.speed });
-            }
+          if (pick) updateRace(race, state);
+          else previewRace(race, state);
           if (pick)
             for (const k of keys) history[k].push([race[k].x, race[k].z]);
           if (race.result) {
@@ -545,7 +536,7 @@ export function excursions(api) {
             return;
           }
           if (pick)
-            $("#countdown").textContent = (15 - race.elapsed).toFixed(1) + " s";
+            $("#countdown").textContent = (raceSeconds - race.elapsed).toFixed(1) + " s";
           for (const k of keys) {
             const r = root.querySelector('[data-go="' + k + '"]');
             r.querySelector("strong").textContent = pick
@@ -594,10 +585,7 @@ export function excursions(api) {
       if (pick || race.result) return;
       const state = api.state();
       pick = k;
-      if (state.online !== online) {
-        race.result = "void";
-        race.comment = "The feed changed. Please pick a fresh pair.";
-      } else if (startRace(race, state.vehicles, state.time)) fit();
+      if (startRace(race, state)) fit();
       render();
     }
     clear();
@@ -793,8 +781,7 @@ export function excursions(api) {
     peek();
   }
   function machine() {
-    const { vehicles, selected, time, online } = api.state();
-    const current = vehicles.find((v) => v.id === selected);
+    const { vehicles, observed: current, time, online } = api.state();
     const collected = new Set(book.tickets.map((t) => t.mode));
     const actions = { book: collection, sheet };
     const options = [];
@@ -918,7 +905,7 @@ export function excursions(api) {
       return !root.hidden;
     },
     get water() { return feature.active?.water; },
-    open({ kind, seed }) {
+    open({ kind, seed, ticket }) {
       root.hidden = false;
       toggle.setAttribute("aria-expanded", "true");
       document.body.classList.add("on-trip");
@@ -926,9 +913,7 @@ export function excursions(api) {
       if (kind === "sheet") return sheet();
       if (kind === "challenge") return lost(0, 0, null, seed);
       if (kind === "ticket") {
-        const { selected, vehicles, online, time } = api.state();
-        const current = vehicles.find((v) => v.id === selected);
-        if (current) issue(souvenir(current, online, time, book.serial + 1));
+        if (ticket) issue(souvenir(ticket.vehicle, ticket.online, ticket.time, book.serial + 1));
         else machine();
       } else menu();
     },

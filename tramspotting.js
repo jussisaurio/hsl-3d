@@ -1,3 +1,4 @@
+import { serviceIdentity, sameService } from "./domain/service.js";
 // Fixed eyes on surveyed platform islands. Directions are optical axes,
 // independent of which track a vehicle serves. Never infer an HSL arrival.
 export const platforms = [
@@ -37,10 +38,11 @@ export function spot(view, state, current) {
     const distance = Math.round(Math.hypot(ahead, side));
     const moving = v.speed > 0.8;
     const rank = distance + (moving || distance < 35 ? 0 : 140);
-    if (v.id !== current && rank >= score) continue;
+    const preferred = current && sameService(v, current);
+    if (!preferred && rank >= score) continue;
     score = rank;
-    best = { id: v.id, line: v.line, to: v.to, distance, moving };
-    if (v.id === current) break;
+    best = { ...serviceIdentity(v), distance, moving };
+    if (preferred) break;
   }
   return best;
 }

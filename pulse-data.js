@@ -1,3 +1,4 @@
+import { sameService } from "./domain/service.js";
 import { regionalMap } from "./domain/map-frame.js";
 import { terminus } from "./stop-search.js";
 export const width = 600,
@@ -56,13 +57,7 @@ export function summary(state, view, mode) {
   return { rows, late, moving, timed };
 }
 export function match(v, pick) {
-  return (
-    !!pick &&
-    v.id === pick.id &&
-    v.line === pick.line &&
-    v.to === pick.to &&
-    v.mode === pick.mode
-  );
+  return !!pick && sameService(v, pick);
 }
 export function nearest(rows, view, x, z, radius = 24) {
   const [cx, cz, span] = view;

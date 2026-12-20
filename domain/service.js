@@ -25,6 +25,21 @@ export function continuesService(mode, previous, next) {
 // Recorded services use the recording clock, independent of live connectivity.
 export function currentReport(feed, vehicle) {
   if (!vehicle) return false;
-  return !feed.online || (feed.connected &&
-    (feed.time - vehicle.time <= 12 || feed.time < vehicle.sampleUntil));
+  return (
+    !feed.online ||
+    (feed.connected &&
+      (feed.time - vehicle.time <= 12 || feed.time < vehicle.sampleUntil))
+  );
+}
+
+// A displayed offer must still describe the same service on the same
+// source at activation. A feed pose can be reused between those moments.
+export function serviceOffer(vehicle, online) {
+  return { service: serviceIdentity(vehicle), online };
+}
+
+export function resolveOffer(offer, feed) {
+  if (!offer || offer.online !== feed.online) return;
+  const vehicle = feed.vehicles.find((v) => sameService(v, offer.service));
+  if (currentReport(feed, vehicle)) return vehicle;
 }
