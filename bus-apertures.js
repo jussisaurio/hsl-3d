@@ -1,9 +1,9 @@
 import { BufferAttribute } from "three";
 
-// Excise two apertures during mesh construction, never using a fragment
+// Excise boarding apertures during mesh construction, never using a fragment
 // discard. A flat face can span both doors. Interpolate all channels to
 // preserve corner normals and continuous livery coordinates.
-export function cutBusWalls(body, centres, step) {
+export function cutBoardingBays(body, centres, step, inner) {
   const keys = ["position", "normal", "uv", "coat"];
   const half = step * 0.5 - 0.034;
   for (const centre of centres) {
@@ -53,7 +53,7 @@ export function cutBusWalls(body, centres, step) {
       if (
         coat.getW(i) >= 64 ||
         Math.max(p[j], p[j + 3], p[j + 6]) < -1.4 ||
-        Math.min(p[j], p[j + 3], p[j + 6]) >= -1.11 ||
+        Math.min(p[j], p[j + 3], p[j + 6]) >= inner ||
         Math.max(p[j + 1], p[j + 4], p[j + 7]) <= 0.6261 ||
         Math.min(p[j + 1], p[j + 4], p[j + 7]) >= 2.59 ||
         Math.max(p[j + 2], p[j + 5], p[j + 8]) <= centre - half ||
@@ -71,7 +71,7 @@ export function cutBusWalls(body, centres, step) {
       if (rest.length) rest = clip(rest, 2, centre + half, -1);
       if (rest.length) rest = clip(rest, 1, 0.6261, 1);
       if (rest.length) rest = clip(rest, 1, 2.59, -1);
-      if (rest.length) clip(rest, 0, -1.11, -1);
+      if (rest.length) clip(rest, 0, inner, -1);
     }
     copy(position.count);
     let offset = 0;

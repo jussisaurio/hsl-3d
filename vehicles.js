@@ -235,7 +235,7 @@ const paintShader = new T.ShaderMaterial({
  #endif
  uniform float waveTime;
  attribute vec4 coat;
- #ifdef BUS_BODY
+ #if defined(BUS_BODY) || defined(ARTICULATED)
  attribute float doorSlide;
  #endif
  #ifdef CARRIAGE
@@ -288,11 +288,20 @@ const paintShader = new T.ShaderMaterial({
  roofCast=-vec2(dot(m[0].xz,vec2(.72,.54)),dot(m[2].xz,vec2(.72,.54)));
  #endif
  vec3 p=position,nn=normal;
- #ifdef BUS_BODY
+ #if defined(BUS_BODY) || defined(ARTICULATED)
  if(coat.a>=64.){
    bool leading=coat.a>=128.;
-   p.x-=(leading?.235:.105)*smoothstep(0.,.26,doorSlide);
-   p.z+=(leading?1.408:.741)*smoothstep(.24,1.,doorSlide);
+   // Split plug doors except at the cab where both leaves telescope aft.
+   #ifdef ARTICULATED
+   if(coat.a>=192.){
+     p.x-=.145*smoothstep(0.,.26,doorSlide);
+     p.z+=(coat.a>=256.?-.696:.696)*smoothstep(.24,1.,doorSlide);
+   }else
+   #endif
+   {
+     p.x-=(leading?.235:.105)*smoothstep(0.,.26,doorSlide);
+     p.z+=(leading?1.408:.741)*smoothstep(.24,1.,doorSlide);
+   }
  }
  #endif
  #ifdef CABIN
@@ -404,7 +413,7 @@ const paintShader = new T.ShaderMaterial({
    if(identity.x==11.||identity.x==13.||identity.x==15.)tint=mix(tint,vec3(.143,.132,.107),.78);
  }
  #endif
- #if defined(BUS_BODY) || defined(PREVIEW)
+ #if defined(BUS_BODY) || defined(ARTICULATED) || defined(PREVIEW)
  if(coat.a>=64.)finish=mod(coat.a,64.);
  #endif
  gl_Position=projectionMatrix*viewMatrix*wp;
@@ -1263,7 +1272,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   const busPaint = paintShader.clone();
   busPaint.uniforms = paintShader.uniforms;
   busPaint.defines = { ROUTE_SIGN: 1, BUS_BODY: 1 };
-  // Distant buses share the program but have no movable leaves.
+  // Distant buses and trams share the program but have no movable leaves.
+  tramPaint.defaultAttributeValues.doorSlide = [0];
   busPaint.defaultAttributeValues.doorSlide = [0];
   const trainPaint = paintShader.clone();
   trainPaint.uniforms = {
@@ -1395,7 +1405,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
                 : paintShader,
         1024,
       );
-      if (mode === "bus" && near)
+      if ((mode === "bus" || mode === "tram") && near)
         mesh.geometry.setAttribute("doorSlide",new T.InstancedBufferAttribute(new Float32Array(1024),1).setUsage(T.DynamicDrawUsage));
       if (mode === "tram")
         mesh.geometry.setAttribute(

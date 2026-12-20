@@ -1,4 +1,4 @@
-import { cutBusWalls } from "./bus-apertures.js";
+import { cutBoardingBays } from "./bus-apertures.js";
 import { vehicleFront } from "./vehicle-front.js";
 import { cabin, boardingBay } from "./cabin.js";
 import { busWheel } from "./bus-wheel.js";
@@ -85,6 +85,7 @@ export function model(mode, near, glazing = null) {
   const [length, w, n, paint, accent] = specs[mode];
   const pieces = [], boxes = new Map();
   const apertures = [];
+  let doorStep;
   let leaf = 0;
   function part(g, x, y, z, c, finish = 0, sx = 1, sy = 1, sz = 1) {
     const piece = { g, x, y, z, c, finish:finish+leaf, sx, sy, sz };
@@ -235,22 +236,25 @@ export function model(mode, near, glazing = null) {
         for (let i = 0; i < panes; i++) {
           const a = z - d / 2 + 0.23 + (i + 0.5) * step;
           const door = boardingBay(bus, j, i, s);
-          if (door && bus) {
-            // HFP reports any door. Both simulated bays use telescopic
-            // leaves that first unplug, then slide aft clear of the nose.
+          if (door && (bus || tram)) {
+            // HFP reports any door. Simulate all curbside bays together.
+            doorStep = step;
+            const rim = tram ? accent : ink;
             apertures.push(a);
             const x=flank+s*.075;
             for (const dir of [-1,1]) {
               const centre=a+dir*step*.243;
               const span=step*.474;
-              leaf=dir<0?128:64;
+              // Whole leaves must share the same path, including trim and glass.
+              const split = tram && (j !== 0 || i !== 0);
+              leaf = (split ? 128 : 0) + (dir < 0 ? 128 : 64);
               box(x-s*.043,.844,centre,.032,1.05,step*.49,ink);
               const g=new T.PlaneGeometry(span-.058,1.971).rotateY(s*Math.PI/2);
               part(g,x,1.5405,centre,glass,open?13:1);
               for (const lip of [-1,1])
-                box(x,1.515,centre+lip*(span/2-.031),.055,2.258,.071,ink);
-              box(x,2.587,centre,.061,.142,span,ink);
-              box(x,.465,centre,.061,.188,span,ink);
+                box(x,1.515,centre+lip*(span/2-.031),.055,2.258,.071,rim);
+              box(x,2.587,centre,.061,.142,span,rim);
+              box(x,.465,centre,.061,.188,span,rim);
               box(x+s*.033,1.164,centre,.022,.046,span,accent);
               box(x,.377,centre,.053,.059,span,"#ffb128",0,2);
               if(dir<0)box(x,1.52,a,.05,2.36,.053,ink);
@@ -264,7 +268,7 @@ export function model(mode, near, glazing = null) {
             // The medium shell has no seats. A dark vestibule fills
             // its recess while the interior batch resolves.
             if(!open)box(-1.07,1.6,a,.025,2.02,step,ink);
-            box(-1.23,.599,a,.29,.052,step-.052,"#ffb128");
+            box(-side+.045,.599,a,.29,.052,step-.052,"#ffb128");
             continue;
           }
           if (open) {
@@ -420,7 +424,8 @@ export function model(mode, near, glazing = null) {
               );
         }
         for (const sign of [-1, 1]) {
-          const wheelZ = z + sign * (d * 0.5 - (bus ? 2.54 : 1.75));
+          // Keep the middle bogies out of the low-floor door wells.
+          const wheelZ = z + sign * (d * 0.5 - (bus ? 2.54 : tram && j === 1 ? .96 : 1.75));
           const tire = (r, depth, offset, c) =>
             part(
               new T.CylinderGeometry(r, r, depth, 24).rotateZ(Math.PI / 2),
@@ -485,7 +490,7 @@ export function model(mode, near, glazing = null) {
         vehicleFront({ bus, w, end, open, paint, accent, box, part });
     }
   const body=assemble(pieces, mode);
-  return bus && near ? cutBusWalls(body,apertures,(length-.46)/Math.round(length/1.49)) : body;
+  return apertures.length ? cutBoardingBays(body, apertures, doorStep, open ? -w / 2 + .165 : -1.11) : body;
 }
 
 export function closeModel(mode) {

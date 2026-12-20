@@ -3,7 +3,7 @@ import { Box3, Frustum, Matrix4, Vector3 } from "three";
 // Consecutive fittings and seats usually occupy the same part of a car.
 // Keep the original triangle order, including light chart seams.
 const run = 128 * 3;
-export function carriageBounds(position, index, busFinish) {
+export function carriageBounds(position, index, finishCodes, tram = false) {
   const boxes = new Float32Array(Math.ceil(index.length / run) * 6);
   const box = new Box3();
   for (let i = 0, k = 0; i < index.length; i += run, k += 6) {
@@ -12,19 +12,26 @@ export function carriageBounds(position, index, busFinish) {
     for (let j = i; j < end; j++) {
       const v = index[j];
       point.fromBufferAttribute(position, v);
-      const finish = busFinish?.getW(v);
+      const finish = finishCodes?.getW(v);
       // Bound the complete spin, including partial rotation of sleeves.
       // Other cabin animation moves vertices by less than the 10 cm pad.
       if (finish >= 64) {
         box.expandByPoint(point);
-        point.x-=.235;
-        point.z+=1.408;
-      } else if (finish === 14) {
+        // Include both plug and travel phases. The front pair stacks
+        // aft, while the other tram doors slide apart.
+        if (finish >= 192) {
+          point.x -= 0.145;
+          point.z += finish >= 256 ? -0.696 : 0.696;
+        } else {
+          point.x -= 0.235;
+          point.z += 1.408;
+        }
+      } else if (!tram && finish === 14) {
         const axle = Math.sign(point.z) * 3.86;
         const r = Math.hypot(point.y - 0.512, point.z - axle);
         box.expandByPoint(point.set(point.x, 0.512 - r, axle - r));
         point.set(point.x, 0.512 + r, axle + r);
-      } else if (finish >= 26 && finish <= 28) {
+      } else if (!tram && finish >= 26 && finish <= 28) {
         const r = Math.sqrt(point.distanceToSquared(hub));
         box.expandByPoint(point.copy(hub).addScalar(-r));
         point.copy(hub).addScalar(r);

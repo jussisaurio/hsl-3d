@@ -246,16 +246,24 @@ export function streetSound(ctx, out) {
         pan = balance(dx, dz);
       const old = moving.get(id);
       const level = (v.alpha ?? 1) / (1 + d2 / 270);
-      if (v.mode === "bus" && v.doors != null && d2 < 625) {
+      if ((v.mode === "bus" || v.mode === "tram") && v.doors != null && d2 < 625) {
         const previous = doors.get(id);
         const change = doorChange(previous, v);
         currentDoors.set(id, previous?.time === v.time ? previous :
           {time:v.time, doors:v.doors, line:v.line, to:v.to});
         if (change && t >= nextDoor) {
           const closing = change === "close";
-          accent(t, closing ? 1120 : 1620, 0.19 * level, 0.48, pan, 1.2);
-          accent(t + (closing ? 0.34 : 0.23), closing ? 185 : 280,
-            0.17 * level, 0.19, pan, 2.8);
+          if (v.mode === "tram") {
+            // Short electric drive and latch, one cue per vehicle.
+            accent(t, closing ? 720 : 930, .11 * level, .88, pan, 4);
+            accent(t + (closing ? .84 : .99), 215, .16 * level, .17, pan, 2.4);
+            if (closing) for (const delay of [0, .23])
+              accent(t + delay, 1175, .033 * level, .19, pan);
+          } else {
+            accent(t, closing ? 1120 : 1620, 0.19 * level, 0.48, pan, 1.2);
+            accent(t + (closing ? 0.34 : 0.23), closing ? 185 : 280,
+              0.17 * level, 0.19, pan, 2.8);
+          }
           nextDoor = t + 0.45;
         }
       }

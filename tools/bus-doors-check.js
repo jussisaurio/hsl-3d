@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 // Exercise the bundled live feed, camera, shaders, and both cabin batches.
 // Only the position worker is replaced. Its two distant signals keep HFP
 // online without putting another bus in either close-detail instance buffer.
+const tram = process.argv.includes("--tram");
 const remote = process.argv.includes("--live");
 const server = remote
   ? null
@@ -107,7 +108,7 @@ try {
      if(t<=last)return;
      last=t;
      postMessage([
-       [t,"bus","fixture","67","Torpparinmäki",lat,lon,0,0,0,1020105,doors,0],
+       [t,${tram ? '"tram","fixture","7","Länsiterminaali"' : '"bus","fixture","67","Torpparinmäki"'},lat,lon,0,0,0,1020105,doors,0],
        [t,"bus","other0","65","Rautatientori",60.189,24.955,0,0,0,1020106,null,null],
        [t,"bus","other1","65","Rautatientori",60.192,24.955,0,0,0,1020106,null,null]
      ]);
@@ -125,8 +126,8 @@ try {
         () => document.querySelector("#status").textContent === "Live",
       );
       await page.click("#search");
-      await page.fill("#finder input", "67");
-      await page.click("#results [data-mode=bus]");
+      await page.fill("#finder input", tram ? "7" : "67");
+      await page.click(tram ? "#results [data-mode=tram]" : "#results [data-mode=bus]");
       await page.waitForSelector("#info");
       if (
         !(await page.isVisible("#alongside")) &&
@@ -140,7 +141,7 @@ try {
       await page.waitForTimeout(1400);
       const shot = (label) =>
         page.screenshot({
-          path: "/tmp/doors-" + engine.name() + "-" + label + ".png",
+          path: (tram ? "/tmp/tram-doors-" : "/tmp/doors-") + engine.name() + "-" + label + ".png",
         });
       await shot("closed");
       for (const [state, label] of [
