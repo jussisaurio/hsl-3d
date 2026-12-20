@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 // Short, aggregate-only live probe. Count each bus/stop pair once at each
 // eligibility stage. No passenger counts, individual records or log files.
 import { readFileSync } from "node:fs";
@@ -5,7 +6,7 @@ import { listenHfp } from "../hfp-stream.js";
 import { batchReports } from "../hfp-batch.js";
 import { interpolate } from "../timeline.js";
 import { stableOpening } from "../simulation/bus-transfer.js";
-const stops = JSON.parse(readFileSync("public/stops.json"));
+const stops = decodeStops(JSON.parse(readFileSync("public/stops.json")));
 const streams = new Map(),
   near = new Set(),
   stable = new Set(),
@@ -57,12 +58,12 @@ setInterval(() => {
       continue;
     v.doors = 1;
     open.add(v.id);
-    for (const [x, z, a, flags, code, , lines] of stops) {
+    for (const { x, z, angle: a, mode, code, services } of stops) {
       if (
-        flags & 1 ||
+        mode !== "bus" ||
         Math.abs(x - v.x) > 11 ||
         Math.abs(z - v.z) > 11 ||
-        !lines.split(" ").includes(v.line)
+        !services.includes(v.line)
       )
         continue;
       const key = v.id + ":" + code;

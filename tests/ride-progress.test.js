@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
@@ -93,11 +94,11 @@ const rail = {
 };
 assert.equal(current({ ...train, to: "Lentoasema" }, 1, rail).next, 1);
 assert.equal(current({ ...train, to: "Helsinki" }, 1, rail).next, 4);
-const rows = [
+const rows = decodeStops([
   [2, 0, 0, 1, "a", "Start", "1 2 4"],
   [2, 0, 0, 0, "b", "Start", "1 84 14 84"],
   [1000, 0, 0, 0, "c", "Start", "7"],
-];
+]);
 assert.deepEqual(connectingLines(route.stops[0], rows, bus), {
   tram: ["1", "2", "4"],
   bus: ["14", "84"],

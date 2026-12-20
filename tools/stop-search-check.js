@@ -1,3 +1,4 @@
+import { searchRows } from "../street-stop-codec.js";
 import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -5,7 +6,6 @@ import { createHash } from "node:crypto";
 import { readFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 mkdirSync("previews", { recursive: true });
-import { searchRows } from "../stop-search.js";
 const rows = searchRows(
   JSON.parse(readFileSync("public/stops.json")),
   JSON.parse(readFileSync("public/stop-ids.json")),
@@ -26,6 +26,9 @@ try {
     const page = await browser.newPage({
       viewport: { width, height: 844 },
       hasTouch: width < 500,
+      // Let the desktop case exercise the real service worker. Mobile
+      // must intercept the stop pack before it can reach the finder.
+      serviceWorkers: width === 390 ? "block" : "allow",
     });
     const errors = [];
     let loads = 0;
@@ -46,11 +49,12 @@ try {
     assert.equal(loads, 0);
     if (width === 390) {
       // Let the first stop query finish after the user switches to a line.
-      let resume;
+      let resume, held = false;
       const hold = new Promise((resolve) => {
         resume = resolve;
       });
       await page.route("**/" + hash + ".pack", async (route) => {
+        held = true;
         await hold;
         await route.continue();
       });
@@ -58,6 +62,7 @@ try {
       await page.fill("input", "Lasipalatsi");
       await sent;
       await page.keyboard.press("Enter");
+      assert(held, "Stop request escaped the delayed-response fixture");
       await page.fill("input", "7");
       resume();
     }
@@ -165,6 +170,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
+    serviceWorkers: "block",
   });
   await page.route("**/hfp.worker-*.js", (route) =>
     route.fulfill({

@@ -1,3 +1,4 @@
+import { searchRows } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
@@ -5,7 +6,6 @@ import {
   fold,
   sightings,
   stopIndex,
-  searchRows,
   siblings,
   wantsStops,
 } from "../stop-search.js";

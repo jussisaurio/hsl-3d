@@ -1,8 +1,9 @@
+import { decodeStop } from "../street-stop-codec.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { collectSeats, placeShelters } from "../shelter-life.js";
 function setup() {
-  const seat = [0, 0, -Math.PI / 2, 6, "H2044", "Rautatientori", "23", 0, 0];
+  const seat = decodeStop([0, 0, -Math.PI / 2, 6, "H2044", "Rautatientori", "23", 0, 0]);
   seat.poleId = 1020116;
   placeShelters([seat], () => 0);
   const v = {

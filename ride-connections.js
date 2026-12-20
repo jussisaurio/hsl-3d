@@ -19,8 +19,8 @@ export function connections(
     const age = Math.floor(time) - v.time;
     if (!(age >= 0 && age <= 9)) continue;
     let best, next;
-    for (const [x, z, , flags, code, , lines] of poles) {
-      if ((flags & 1 ? "tram" : "bus") !== v.mode) continue;
+    for (const { x, z, mode, code, services } of poles) {
+      if (mode !== v.mode) continue;
       const distance = Math.hypot(x - v.x, z - v.z);
       if (!(distance <= 1000)) continue;
       if (online && ids && next === undefined)
@@ -28,7 +28,7 @@ export function connections(
       const exact = !!next && ids.get(code) === next;
       if (
         !exact &&
-        (distance > 500 || !lines.split(" ").includes(String(v.line)))
+        (distance > 500 || !services.includes(String(v.line)))
       )
         continue;
       if (

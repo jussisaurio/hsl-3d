@@ -404,8 +404,8 @@ function endTrail(text = "") {
     const row = destination;
     trail = {
       row,
-      x: row[0],
-      z: row[1],
+      x: row.x,
+      z: row.z,
       text: "Bearing only",
       update(x, z) {
         this.distance = Math.round(Math.hypot(x - this.x, z - this.z));
@@ -419,7 +419,7 @@ function endTrail(text = "") {
     wanted.arrived = true;
   } else wanted = null;
   destination = null;
-  noticeCode = trail?.row[4];
+  noticeCode = trail?.row.code;
   trail?.close?.();
   trail = null;
   nextScan = 0;
@@ -441,8 +441,8 @@ async function openTimes({ row, mode }, line) {
   const pick = (pinned = {
     row,
     mode,
-    x: row[0],
-    z: row[1],
+    x: row.x,
+    z: row.z,
     wanted: line,
     to: wanted?.to,
   });
@@ -467,7 +467,7 @@ async function openTimes({ row, mode }, line) {
       };
       nextScan = 0;
     });
-    const close = readWalkTimes(row[4], display.render);
+    const close = readWalkTimes(row.code, display.render);
     closeTimes = () => {
       close();
       display.close();
@@ -486,7 +486,7 @@ export function guidingPast(options, online, filter) {
     if (
       online !== wanted.online ||
       (filter && filter !== mode) ||
-      (arrived && Math.hypot(walkX - row[0], walkZ - row[1]) > 35)
+      (arrived && Math.hypot(walkX - row.x, walkZ - row.z) > 35)
     ) {
       hideTimes();
       endTrail();
@@ -495,7 +495,7 @@ export function guidingPast(options, online, filter) {
     const direction = terminus(wanted.to);
     const match = options.findIndex(
       ({ pole, v }) =>
-        pole?.[4] === row[4] &&
+        pole?.code === row.code &&
         v.mode === mode &&
         v.line === line &&
         (!direction || terminus(v.to) === direction),
@@ -508,7 +508,7 @@ export function guidingPast(options, online, filter) {
     return false;
   }
   if (!destination) return false;
-  if (!options.some((o) => o.pole?.[4] === destination[4])) return true;
+  if (!options.some((o) => o.pole?.code === destination.code)) return true;
   endTrail();
   return false;
 }
@@ -520,11 +520,11 @@ export function walkTo(row, line, online) {
       row,
       line,
       online,
-      mode: row[3] & 1 ? "tram" : "bus",
-      x: row[0],
-      z: row[1],
+      mode: row.mode,
+      x: row.x,
+      z: row.z,
     };
-    if (Math.hypot(walkX - row[0], walkZ - row[1]) < 10) {
+    if (Math.hypot(walkX - row.x, walkZ - row.z) < 10) {
       wanted.arrived = true;
       return;
     }
@@ -535,7 +535,7 @@ export function walkTo(row, line, online) {
 async function startPath(row) {
   const token = ++request;
   const angle = walkYaw;
-  trail = { row, x: row[0], z: row[1], text: "Finding path…" };
+  trail = { row, x: row.x, z: row.z, text: "Finding path…" };
   nextScan = 0;
   try {
     const { beginTrail } = await import("./walk-trail.js");
@@ -640,22 +640,22 @@ function scan(
   )
     hideTimes();
   if (trail) {
-    if (filter && filter !== (trail.row[3] & 1 ? "tram" : "bus")) endTrail();
+    if (filter && filter !== trail.row.mode) endTrail();
     else trail.update?.(x, z);
     if (trail) {
       current = trail;
-      write(heading, (wanted ? wanted.line + " · " : "") + trail.row[5]);
+      write(heading, (wanted ? wanted.line + " · " : "") + trail.row.name);
       const cue =
         trail.text === "Est. walk" && !holdingGuide
           ? "Hold to follow"
           : trail.text;
-      write(detail, cue + " · " + trail.row[4]);
+      write(detail, cue + " · " + trail.row.code);
       write(range, trail.distance != null ? "≈" + trail.distance + " m" : "");
       guide.title =
         (trail.text === "Bearing only"
           ? "Face the stop at "
           : "Face the path to ") +
-        trail.row[5] +
+        trail.row.name +
         (trail.progress != null ? " · Hold to follow estimated path" : "");
       if (guide.getAttribute("aria-label") !== guide.title)
         guide.setAttribute("aria-label", guide.title);
@@ -680,20 +680,20 @@ function scan(
       )[0];
     const vehicle = nearest?.next ? nearest.v : null;
     incoming = vehicle?.id;
-    wanted.x = vehicle?.x ?? row[0];
-    wanted.z = vehicle?.z ?? row[1];
+    wanted.x = vehicle?.x ?? row.x;
+    wanted.z = vehicle?.z ?? row.z;
     const mode = wanted.mode === "tram" ? "Tram" : "Bus";
-    let destinationName = vehicle?.to || wanted.to || row[5];
+    let destinationName = vehicle?.to || wanted.to || row.name;
     write(
       detail,
       vehicle
-        ? mode + " · " + row[4] + " next"
-        : (online ? "Waiting · " : "Replay · ") + row[4],
+        ? mode + " · " + row.code + " next"
+        : (online ? "Waiting · " : "Replay · ") + row.code,
     );
     let wait;
     if (!online) {
       const window = replayWindow();
-      if (wanted.until !== window.until && rows.some((p) => p[4] === row[4])) {
+      if (wanted.until !== window.until && rows.some((p) => p.code === row.code)) {
         wanted.until = window.until;
         wanted.wait = recordedWait(wanted, rows, window);
       }
@@ -723,9 +723,9 @@ function scan(
         : wait >= 120 ? "≈" + Math.round(wait / 60) + " min" : "≈" + wait + " s",
     );
     const title = vehicle
-      ? "Face " + mode + " " + line + " · Reports " + row[4] + " next"
+      ? "Face " + mode + " " + line + " · Reports " + row.code + " next"
       : "Face " +
-        row[5] +
+        row.name +
         " · Waiting for " +
         line +
         (wait == null ? "" : " · Replay stop in about " + wait + " seconds");
@@ -743,12 +743,12 @@ function scan(
     streetTarget(vehicles, time, x, z, rows, filter, target, lastExit, blocked);
   if (!current) return;
   const { row, id, mode, line, to } = current;
-  const [, , , , code, name, lines] = row;
+  const { code, name, lines } = row;
   if (online && id && time - current.time < 4) departure.remember(current, row);
   current.times = !!(
     online &&
     endpoint &&
-    (current.departedLine || Math.hypot(row[0] - x, row[1] - z) < 10)
+    (current.departedLine || Math.hypot(row.x - x, row.z - z) < 10)
   );
   const next = !id && online && nextDeparture(code);
   const title = id ? line + " · " + (to || name) : name;
@@ -838,7 +838,7 @@ export function update(
     if (guide.hidden === !!target) sign.hidden = guide.hidden = !target;
 
     if (target) {
-      const [a, b] = target.row;
+      const { x: a, z: b } = target.row;
       const hidden =
         !wanted && !trail && !target.times && Math.hypot(a - x, b - z) < 10;
       if (pathButton.hidden !== hidden) pathButton.hidden = hidden;
@@ -851,10 +851,10 @@ export function update(
         : pinned
           ? "Close departures"
           : target.times
-            ? "Show departures at " + target.row[4]
+            ? "Show departures at " + target.row.code
             : trail
               ? "Cancel walking path"
-              : "Show estimated walking path to " + target.row[5];
+              : "Show estimated walking path to " + target.row.name;
       if (pathButton.title !== action) {
         pathButton.title = action;
         pathButton.setAttribute("aria-label", action);

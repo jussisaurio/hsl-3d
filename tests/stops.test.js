@@ -1,8 +1,10 @@
+import { streetRegister } from "../street-register.js";
+import { decodeStop } from "../street-stop-codec.js";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { createCanvas } from "@napi-rs/canvas";
 import { Scene, Object3D, Color } from "three";
-import { installStops, updateStops, nearbyStops } from "../stops.js";
+import { installStops, updateStops } from "../stops.js";
 import { boardUniforms, updateGuides } from "../boards.js";
 import { stopLift } from "../islands.js";
 import { heightAt, loadTerrain } from "../terrain.js";
@@ -22,8 +24,8 @@ global.fetch = async (p) => new Response(p === "/stops.json"
   ? JSON.stringify([...stops, ...interchange]) : fs.readFileSync("public" + p));
 await loadTerrain();
 // Moving away before the upload turn must leave no blank guide texture.
-const row = stops.find((s) => s[3] & 2);
-const [, , , , , , , sx, sz] = row;
+const row = decodeStop(stops.find((s) => s[3] & 2));
+const { x: sx, z: sz } = row.shelter;
 updateGuides([row], sx, sz, 50);
 assert.equal(boardUniforms.guideSheet.value, null);
 updateGuides([], sx, sz, 1500);
@@ -35,6 +37,7 @@ await new Promise(setImmediate);
 assert.equal(boardUniforms.guideSlots.value.x, 0);
 assert.equal(boardUniforms.guideSheet.value.image.width, 1024);
 const scene = new Scene();
+await streetRegister.load();
 installStops(scene);
 await new Promise(setImmediate);
 const group = scene.children[0];
@@ -47,7 +50,7 @@ for (const [x, z] of [
   [-40000, -40000],
 ]) {
   updateStops(x, z, 80);
-  if (x === 40000) assert.deepEqual(nearbyStops.map(row => row[4]), interchange.map(row => row[4]));
+  if (x === 40000) assert.deepEqual(streetRegister.nearby(x,z).map(row => row.code), interchange.map(row => row[4]));
   assert.equal(group.children.length, 5);
   for (const mesh of group.children) {
     assert.ok(mesh.count <= mesh.instanceMatrix.count);
@@ -125,14 +128,14 @@ const colors = new Map(),
   scratch = new Uint32Array(16387);
 const central = stops.filter(([x, z]) => x * x + z * z <= 2700 ** 2);
 const layers = central.map((row) =>
-  packLabel(paintLabel(context, row), colors, scratch),
+  packLabel(paintLabel(context, decodeStop(row)), colors, scratch),
 );
 const palette = Uint32Array.from(colors.keys());
 const words = new Uint32Array(3 * 16384).fill(0x12345678);
 for (const [i, row] of central.entries()) {
   restoreLabel(words, 16384, layers[i], palette);
   const bytes = new Uint8ClampedArray(words.buffer, 65536, 65536);
-  assert.deepEqual(bytes, paintLabel(context, row));
+  assert.deepEqual(bytes, paintLabel(context, decodeStop(row)));
   assert.equal(words[16383], 0x12345678);
   assert.equal(words[32768], 0x12345678);
 }
@@ -156,7 +159,7 @@ const nearest = stops.reduce((a, b) =>
 );
 assert.deepEqual(
   texture.image.data.subarray(start, start + 65536),
-  new Uint8Array(paintLabel(context, nearest)),
+  new Uint8Array(paintLabel(context, decodeStop(nearest))),
 );
 texture.clearLayerUpdates();
 updateStops(127, 441, 120);

@@ -14,11 +14,12 @@ const site = await createServer({
     import {streetTarget} from "./walk-guide.js";
     window.moveToStreet=(a,b)=>{steer('walk');x=a;z=b;lastTiles=-Infinity};
     window.sightlines=()=>{
+      const nearbyStops=streetRegister.nearby(x,z);
       let samples=0,hidden=0,other=0,solid=0,example,changed=0;
       for(let a=x-150;a<=x+150;a+=6)for(let b=z-150;b<=z+150;b+=6){
         const eye={x:a,y:freeCameraGround(a,b)+1.7,z:b};
         if(walkRoof(a,b)>eye.y){solid++;continue}
-        const options=nearbyStops.map(([u,v,,flags,code,name])=>({u,v,code,name,d:Math.hypot(u-a,v-b)}))
+        const options=nearbyStops.map(({x:u,z:v,code,name})=>({u,v,code,name,d:Math.hypot(u-a,v-b)}))
           .filter(p=>p.d<=180).sort((l,r)=>l.d-r.d);
         if(!options.length)continue;
         samples++;

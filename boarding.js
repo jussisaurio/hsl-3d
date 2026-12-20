@@ -6,10 +6,10 @@ export function servedStop(v, stops, route) {
     let name,
       best = mode === "bus" ? 27 : 32;
     for (const row of stops) {
-      const [u, w, , flags, , label, lines] = row;
-      if (!!(flags & 1) !== (mode === "tram")) continue;
+      const { x: u, z: w, name: label, services } = row;
+      if (row.mode !== mode) continue;
       const d = Math.hypot(u - x, w - z);
-      if (d < best && lines.split(" ").includes(v.line)) {
+      if (d < best && services.includes(v.line)) {
         best = d;
         name = { label, row };
       }

@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
@@ -146,7 +147,7 @@ walkers(tile, lanes);
 daylight.value = !daylight.value;
 assert.equal(sample(sleepy).people, quiet.people);
 walkers(tile);
-placeShelters(JSON.parse(fs.readFileSync("public/stops.json")), () => 0);
+placeShelters(decodeStops(JSON.parse(fs.readFileSync("public/stops.json"))), () => 0);
 function seats(level) {
   const found = [];
   collectSeats(found, [1], eye, 0, 0, 50000, level);

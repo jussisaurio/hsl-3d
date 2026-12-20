@@ -1,3 +1,4 @@
+import { connectionRadius } from "./domain/street.js";
 // Project in local map metres. A repeated stretch can be kilometres apart
 // along the service, so prefer continuity over a marginally closer rail.
 function locate(shape, x, z, min, max, previous, heading) {
@@ -166,15 +167,14 @@ export function progressTracker() {
 // Same-name stops on different sides of a street can have different services.
 // The local register only covers road modes. Don't infer timetabled connections.
 export function connectingPoles([x,z,name], rows) {
-  return rows.filter(([a,b,,, ,label])=>label === name && (a-x)**2 + (b-z)**2 <= 100**2);
+  return rows.filter(({ x: a, z: b, name: label })=>label === name && (a-x)**2 + (b-z)**2 <= connectionRadius**2);
 }
 
 export function connectingLines(stop, rows, v) {
   const bus = new Set(),
     tram = new Set();
-  for (const [, , , flags, , , served] of connectingPoles(stop,rows)) {
-    const mode = flags & 1 ? "tram" : "bus";
-    for (const line of served.split(" "))
+  for (const { mode, services } of connectingPoles(stop,rows)) {
+    for (const line of services)
       if (line && !(mode === v.mode && line === v.line))
         (mode === "bus" ? bus : tram).add(line);
   }

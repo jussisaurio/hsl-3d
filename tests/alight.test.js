@@ -1,3 +1,4 @@
+import { decodeStops, decodeStop } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { project } from "../domain/grid.js";
@@ -6,7 +7,7 @@ import { onIsland } from "../island-profile.js";
 import { dimensions } from "../vehicle-model.js";
 import outlines from "../central-platforms.json" with { type: "json" };
 const data = (name) => JSON.parse(readFileSync("public/" + name + ".json"));
-const rows = data("stops"),
+const rows = decodeStops(data("stops")),
   islands = data("islands"),
   decks = data("harbor").decks;
 const onPlatform = (x, z) => islands.some((p) => onIsland(p, x, z));
@@ -89,7 +90,7 @@ for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
   const [x, z] = project(lat, lon);
   const v = { mode: "ferry", id, line, x, z, angle, speed };
   const gate = leave(v);
-  assert.equal(gate.onward.row[4], "H0431");
+  assert.equal(gate.onward.row.code, "H0431");
   assert.deepEqual([gate.x, gate.z], [923.7, 777.1]);
   assert.equal(leave({ ...v, speed: 1 }), undefined);
   assert.equal(leave({ ...v, time: 69 }), undefined);
@@ -104,11 +105,11 @@ for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
   const v = { ...bus, mode: "ferry", x: 931, z: 785, angle: 0 };
   const connection = { mode: "tram", line: "9", pole: "H7771" };
   const access = { gates: [{ x: 919, z: 780, connection }], decks: [] };
-  const row = [800, 700, 0, 1, "H7771", "Other stop", "19 9"];
+  const row = decodeStop([800, 700, 0, 1, "H7771", "Other stop", "19 9"]);
   const exit = (pole, clear = () => true) =>
     landing(v, 80, [v], [pole], route, dimensions, clear, onPlatform, access);
   assert.deepEqual(exit(row).onward, { mode: "tram", line: "9", row });
   assert.equal(exit(row, () => false), undefined);
-  assert.equal(exit([...row.slice(0, 6), "19"]).onward, undefined);
-  assert.equal(exit(row.with(3, 0)).onward, undefined);
+  assert.equal(exit({...row,lines:"19",services:["19"]}).onward, undefined);
+  assert.equal(exit({...row,mode:"bus"}).onward, undefined);
 }

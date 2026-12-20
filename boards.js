@@ -17,10 +17,10 @@ let data,
 export function printGuide(
   c,
   slot,
-  [, , , flags, code, name, routes],
+  { mode, code, name, lines: routes },
   details,
 ) {
-  const accent = flags & 1 ? "#007957" : "#0078b6",
+  const accent = mode === "tram" ? "#007957" : "#0078b6",
     ink = "#09264a";
   c.save();
   c.translate(512 * (slot % 2), 512 * (slot >> 1));
@@ -117,18 +117,18 @@ export function updateGuides(rows, x, z, dist, cells = rows) {
   const ids = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    if (row[3] & 2 && Math.hypot(x - row[7], z - row[8]) < 62) ids.push(i);
+    if (row.shelter && Math.hypot(x - row.shelter.x, z - row.shelter.z) < 62) ids.push(i);
   }
   ids.sort(
     (a, b) =>
-      Math.hypot(x - rows[a][7], z - rows[a][8]) -
-      Math.hypot(x - rows[b][7], z - rows[b][8]),
+      Math.hypot(x - rows[a].shelter.x, z - rows[a].shelter.z) -
+      Math.hypot(x - rows[b].shelter.x, z - rows[b].shelter.z),
   );
   ids.splice(4);
   const key =
     Number(!!data) +
     ":" +
-    ids.map((i) => cells.indexOf(rows[i]) + ":" + rows[i][4]).join();
+    ids.map((i) => cells.indexOf(rows[i]) + ":" + rows[i].code).join();
   if (lastKey === key) return;
   lastKey = key;
   boardUniforms.guideSlots.value.set(-1, -1, -1, -1);
@@ -147,7 +147,7 @@ export function updateGuides(rows, x, z, dist, cells = rows) {
     }
     for (const [slot, i] of ids.entries()) {
       const row = rows[i];
-      const lines = data?.boards[row[4]]?.map((line) =>
+      const lines = data?.boards[row.code]?.map((line) =>
         line.map((j) => data.words[j]),
       );
       printGuide(context, slot, row, lines);

@@ -1,6 +1,7 @@
+import { searchRows } from "./street-stop-codec.js";
 import files from "./asset-index.js";
 import { assetFetch } from "./asset-url.js";
-import { searchRows, stopIndex } from "./stop-search.js";
+import { stopIndex } from "./stop-search.js";
 
 let request;
 export function loadStops() {

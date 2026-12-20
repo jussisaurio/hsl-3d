@@ -124,7 +124,7 @@ export function beginTrail(row, scene, ground, roof, x, z, finish) {
     closed = false,
     follow,
     shortfall = 0;
-  const [u, v] = row;
+  const { x: u, z: v } = row;
   const trip = {
     row,
     text: "Finding path…",

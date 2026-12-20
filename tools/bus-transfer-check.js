@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import { unproject } from "../domain/grid.js";
 import { coaches } from "../domain/coach.js";
 import { createServer } from "vite";
@@ -8,8 +9,9 @@ import assert from "node:assert/strict";
 // Mapped Rautatientori platform, simulated reports and one sidewalk walker.
 // Freeze the report clock between captures. Use a fixed camera, no other traffic, real terrain,
 // safety checks, door animation, lazy import, transfer and crowd draw path.
-const [u, w, a] = JSON.parse(readFileSync("public/stops.json")).find(
-  (row) => row[4] === "H2139",
+const poles = decodeStops(JSON.parse(readFileSync("public/stops.json")));
+const { x: u, z: w, angle: a } = poles.find(
+  (row) => row.code === "H2139",
 );
 const heading = a + Math.PI / 2,
   c = Math.cos(heading),
@@ -65,8 +67,8 @@ const fixture = {
 };
 // Skip the moving section between Rautatientori and Kaisaniemenpuisto.
 // At the second stop the rider must independently find the sidewalk.
-const [u2, w2, a2] = JSON.parse(readFileSync("public/stops.json")).find(
-  (row) => row[4] === "H2061",
+const { x: u2, z: w2, angle: a2 } = poles.find(
+  (row) => row.code === "H2061",
 );
 const heading2 = a2 + Math.PI / 2,
   c2 = Math.cos(heading2),

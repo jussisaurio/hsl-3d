@@ -1,8 +1,9 @@
+import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { boardingOptions } from "../boarding.js";
 import { dimensions } from "../vehicle-model.js";
-const stops = JSON.parse(readFileSync("public/stops.json"));
+const stops = decodeStops(JSON.parse(readFileSync("public/stops.json")));
 const base = {
   mode: "bus",
   line: "67",

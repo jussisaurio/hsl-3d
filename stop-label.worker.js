@@ -7,7 +7,7 @@ self.onmessage = ({ data }) => {
   const colors = new Map(),
     scratch = new Uint32Array(16387);
   const layers = data.map((row) => [
-    row[4],
+    row.code,
     packLabel(paintLabel(ctx, row), colors, scratch),
   ]);
   const palette = Uint32Array.from(colors.keys());

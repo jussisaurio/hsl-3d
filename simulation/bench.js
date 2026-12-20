@@ -2,7 +2,7 @@
 // Re-evaluate the visible side of the feed buffer a few times per second.
 function notice(state, p, world) {
   const { row } = state;
-  const mode = row[3] & 1 ? "tram" : "bus";
+  const { mode } = row;
   let best = Infinity;
   const previous = state.target,
     previousLine = state.line;

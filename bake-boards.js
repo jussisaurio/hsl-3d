@@ -1,3 +1,5 @@
+import { project } from "./domain/grid.js";
+import { decodeStops } from "./street-stop-codec.js";
 import fs from "node:fs";
 const read = (p) => JSON.parse(fs.readFileSync("public/" + p));
 const routes = new Map();
@@ -7,11 +9,7 @@ for (const name of fs.readdirSync("public/routes")) {
     if (!stops) continue;
     for (let i = 0; i < stops.length - 1; i++) {
       const [lat, lon, label] = stops[i];
-      const x = 1216 * ((lon / 360) * 16384 + 8192 - 9327),
-        z =
-          1216 *
-          (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-            4742);
+      const [x,z] = project(lat,lon);
       const id = name.slice(0, -5) + "|" + label;
       if (!routes.has(id)) routes.set(id, []);
       routes.get(id).push({ x, z, to, stops, i });
@@ -19,11 +17,11 @@ for (const name of fs.readdirSync("public/routes")) {
   }
 }
 const boards = {};
-for (const [x, z, , flags, code, label, lines] of read("stops.json")) {
-  if (!(flags & 2)) continue;
+for (const { x, z, mode, code, name: label, services, shelter } of decodeStops(read("stops.json"))) {
+  if (!shelter) continue;
   const details = [];
-  for (const line of lines.split(" ", 7)) {
-    const group = routes.get((flags & 1 ? "tram" : "bus") + line + "|" + label);
+  for (const line of services.slice(0,7)) {
+    const group = routes.get(mode + line + "|" + label);
     if (!group) continue;
     let best = null,
       dist = 13;

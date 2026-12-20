@@ -47,11 +47,10 @@ export function streetTarget(
   // A direct view beats a slightly shorter bearing through a building.
   // Limit the detour, especially when the nearest stop is just round a corner.
   for (const row of poles) {
-    const [a, b, , flags, code] = row;
-    const mode = flags & 1 ? "tram" : "bus";
+    const { x: a, z: b, mode, code } = row;
     if (filter && filter !== mode) continue;
     const d = Math.hypot(a - x, b - z);
-    const rank = d - (previous?.row[4] === code ? 5 : 0);
+    const rank = d - (previous?.row.code === code ? 5 : 0);
     if (!(d <= 180 && rank < score)) continue;
     const obscured = blocked(a, b);
     const cost = obscured ? rank * 1.35 + 20 : rank;

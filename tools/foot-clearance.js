@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { fitPavement } from "../walk-corridor.js";
 import { readFileSync as file, existsSync } from "node:fs";
@@ -97,7 +98,7 @@ let adjusted = 0,
   after = 0,
   lost = 0;
 const gained = new Set();
-for (const [x, z, , , code] of JSON.parse(file("public/stops.json"))) {
+for (const { x, z, code } of decodeStops(JSON.parse(file("public/stops.json")))) {
   if (!["0_0", "-1_0", "0_-1", "-1_-1"].includes(sheetFor(x, z).join("_")))
     continue;
   for (let i = 0; i < 8; i++) {

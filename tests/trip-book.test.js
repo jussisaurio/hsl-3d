@@ -1,3 +1,4 @@
+import { searchRows } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readBook, souvenir } from "../trip-book.js";
 const v = {
@@ -62,7 +63,7 @@ import { inspectionRound } from "../inspection-round.js";
 import { stopIndex } from "../stop-search.js";
 import { readFileSync } from "node:fs";
 const names = JSON.parse(readFileSync("stop-names-sv.json"));
-const stops = stopIndex(JSON.parse(readFileSync("public/stops.json")));
+const stops = stopIndex(searchRows(JSON.parse(readFileSync("public/stops.json"))));
 let seed = 1973;
 const random = () =>
   (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;

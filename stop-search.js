@@ -1,3 +1,4 @@
+import { decodeSearch } from "./street-stop-codec.js";
 export function fold(text) {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
 }
@@ -11,25 +12,13 @@ export function wantsStops(term) {
   );
 }
 
-// The finder needs pole IDs but never shelter coordinates. Keep the street
-// renderer's paged register independent of this on-demand lookup.
-export function searchRows(stops, ids) {
-  return stops.map((row) => [...row.slice(0, 7), ids[row[4]] || 0]);
-}
-
 export function stopIndex(rows) {
-  return rows.map(([x, z, angle, flags, code, name, lines, id]) => ({
-    x,
-    z,
-    angle,
-    id,
-    code,
-    name,
-    lines,
-    mode: flags & 1 ? "tram" : "bus",
-    key: fold(name),
-    pole: fold(code),
-  }));
+  return rows.map(source=>{
+    const stop=decodeSearch(source);
+    stop.key=fold(stop.name);
+    stop.pole=fold(stop.code);
+    return stop;
+  });
 }
 
 export function findStops(stops, term, x, z, aliases) {

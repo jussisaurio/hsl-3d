@@ -1,3 +1,4 @@
+import { decodeStop, stopFlags, hasShelter } from "./street-stop-codec.js";
 import { benchSeed, stopRadius } from "./domain/street.js";
 // The street renderer uses a 540 m radius. Start fetching a neighbouring
 // page more than a kilometre before the first sign can enter that radius.
@@ -9,51 +10,101 @@ const path = (i, j) => "/stops/" + i + "_" + j + ".pack";
 export function stopPages(stops, ids = {}) {
   const pages = new Map(),
     previous = new Map();
-  stops.forEach((stop, rank) => {
-    const key = path(column(stop[0]), row(stop[1]));
-    if (!pages.has(key)) pages.set(key, Array.from({length:8}, () => []));
-    // Stable distance ties must be independent of network completion order.
-    const columns = pages.get(key);
+  stops.forEach((source, rank) => {
+    const stop = decodeStop(source, rank);
+    const key = path(column(stop.x), row(stop.z));
+    if (!pages.has(key))
+      pages.set(
+        key,
+        Array.from({ length: 8 }, () => []),
+      );
+    const [ranks, dx, dz, angles, flags, names, routes, shelters] =
+      pages.get(key);
     const last = previous.get(key);
-    const x = Math.round(stop[0] * 100),
-      z = Math.round(stop[1] * 100);
-    // Group like values so gzip can reuse names and complete line lists
-    // without carrying unrelated angle and coordinate bytes in each match.
-    columns[0].push(rank - (last?.rank ?? 0));
-    columns[1].push(x - (last?.x ?? 0));
-    columns[2].push(z - (last?.z ?? 0));
-    columns[3].push(Math.round(stop[2] * 10000));
-    columns[4].push(stop[3]);
-    columns[5].push(stop[4] + " " + stop[5]);
-    columns[6].push(stop[6]);
-    if (stop[3] & 2) {
-      const shelter = [Math.round(stop[7] * 100) - x, Math.round(stop[8] * 100) - z];
-      if ((stop[3] & 4) && ids[stop[4]] && benchSeed(stop[4]))
-        shelter.push(ids[stop[4]]);
-      columns[7].push(shelter);
+    const x = Math.round(stop.x * 100),
+      z = Math.round(stop.z * 100);
+    ranks.push(rank - (last?.rank ?? 0));
+    dx.push(x - (last?.x ?? 0));
+    dz.push(z - (last?.z ?? 0));
+    angles.push(Math.round(stop.angle * 10000));
+    flags.push(stopFlags(stop));
+    names.push(stop.code + " " + stop.name);
+    routes.push(stop.lines);
+    if (stop.shelter) {
+      const shelter = [
+        Math.round(stop.shelter.x * 100) - x,
+        Math.round(stop.shelter.z * 100) - z,
+      ];
+      if (stop.shelter.bench && ids[stop.code] && benchSeed(stop.code))
+        shelter.push(ids[stop.code]);
+      shelters.push(shelter);
     }
     previous.set(key, { x, z, rank });
   });
   return pages;
 }
-// Source coordinates use centimetres and angles use 1/10000 radians.
-export function readStops([ranks, dx, dz, angles, flags, names, routes, shelters]) {
-  let x = 0, z = 0, rank = 0, next = 0;
-  return names.map((name, i) => {
+
+// Pages use delta-coded centimetres and 1/10000 radians. Decode the
+// complete page before publishing any records to the street.
+export function readStops([
+  ranks,
+  dx,
+  dz,
+  angles,
+  flags,
+  names,
+  routes,
+  shelters,
+]) {
+  if (
+    ![ranks, dx, dz, angles, flags, names, routes].every(
+      (a) => Array.isArray(a) && a.length === names.length,
+    ) ||
+    !Array.isArray(shelters)
+  )
+    throw Error("Inconsistent stop page columns");
+  let x = 0,
+    z = 0,
+    rank = 0,
+    next = 0;
+  const stops = names.map((name, i) => {
+    if (
+      ![ranks[i], dx[i], dz[i], angles[i]].every(Number.isSafeInteger) ||
+      ranks[i] < (i ? 1 : 0)
+    )
+      throw Error("Invalid stop page delta");
     rank += ranks[i];
     x += dx[i];
     z += dz[i];
     const split = name.indexOf(" ");
-    const stop = [x / 100, z / 100, angles[i] / 10000, flags[i],
-      name.slice(0, split), name.slice(split + 1), routes[i]];
-    if (flags[i] & 2) {
-      const shelter = shelters[next++];
-      stop.push((x + shelter[0]) / 100, (z + shelter[1]) / 100);
-      if (shelter[2]) stop.poleId = shelter[2];
-    }
-    stop.rank = rank;
-    return stop;
+    if (split <= 0) throw Error("Missing stop code");
+    const shelter = hasShelter(flags[i]) ? shelters[next++] : null;
+    if (
+      hasShelter(flags[i]) &&
+      (!Array.isArray(shelter) ||
+        ![2, 3].includes(shelter.length) ||
+        !shelter.every(Number.isSafeInteger))
+    )
+      throw Error("Invalid shelter offsets");
+    const [u, w, poleId] = shelter ?? [];
+    return decodeStop(
+      [
+        x / 100,
+        z / 100,
+        angles[i] / 10000,
+        flags[i],
+        name.slice(0, split),
+        name.slice(split + 1),
+        routes[i],
+        shelter ? (x + u) / 100 : undefined,
+        shelter ? (z + w) / 100 : undefined,
+      ],
+      rank,
+      poleId,
+    );
   });
+  if (next !== shelters.length) throw Error("Unexpected stop shelter count");
+  return stops;
 }
 export function stopGrid(load, changed) {
   const pages = new Map();

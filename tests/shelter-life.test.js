@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
@@ -35,7 +36,7 @@ assert.deepEqual(
   boards.H2044[0].slice(0, 4).map((i) => words[i]),
   ["23", "Pirkkola", "Kaisaniemenpuisto", "Hakaniemi"],
 );
-placeShelters(rows, () => 0);
+placeShelters(decodeStops(rows), () => 0);
 const seats = [];
 collectSeats(seats, [1], { x: 0, y: 0, z: 0 }, 0, 0, 50000);
 assert.ok(seats.length > 400);
@@ -51,7 +52,7 @@ for (const p of seats) {
   }
 }
 for (const angle of [0, 0.5, -1.6226, Math.PI * 0.87]) {
-  placeShelters([[0, 0, angle, 2, "H0010", "", "", 0, 0]], () => 0);
+  placeShelters(decodeStops([[0, 0, angle, 2, "H0010", "Test", "", 0, 0]]), () => 0);
   for (const yaw of [angle, angle + Math.PI / 2, angle - 0.389]) {
     let last;
     for (let i = -500; i <= 500; i++) {

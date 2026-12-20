@@ -1,8 +1,9 @@
+import { streetRegister } from "./street-register.js";
 import { boardContexts } from "./alert-match.js";
 import { attachNotices } from "./service-notices.js";
 import { apiPost } from "./api-client.js";
 import { endpoint } from "./transit-endpoint.js";
-import { setStopBoard, nearbyStops } from "./stops.js";
+import { setStopBoard } from "./stops.js";
 import { loadStops } from "./stop-register.js";
 const clock = new Intl.DateTimeFormat("fi-FI", {
   timeZone: "Europe/Helsinki",
@@ -342,12 +343,12 @@ export function walkBoards(position) {
     if (here && !document.getElementById("stop-watch")) {
       if (walkPick) nearest = walkPick.code;
       else
-        for (const row of nearbyStops) {
-          if (!(row[3] & 8)) continue;
-          const d = (row[0] - here.x) ** 2 + (row[1] - here.z) ** 2;
+        for (const row of streetRegister.nearby(here.x, here.z)) {
+          if (!row.shelter?.display) continue;
+          const d = (row.x - here.x) ** 2 + (row.z - here.z) ** 2;
           if (d < range) {
             range = d;
-            nearest = row[4];
+            nearest = row.code;
           }
         }
     }

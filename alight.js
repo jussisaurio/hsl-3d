@@ -1,3 +1,4 @@
+import { insideShelter } from "./domain/street-stop.js";
 import { ferryAccess, resolveConnection } from "./domain/landings.js";
 import { servedStop, stationary } from "./boarding.js";
 import outlines from "./central-platforms.json" with { type: "json" };
@@ -5,18 +6,11 @@ import { section } from "./platform-profile.js";
 
 // Bench and pole coordinates come from the same register as stops.js.
 function furniture(x, z, rows) {
-  for (const [a, b, angle, flags, , , , sx, sz] of rows) {
+  for (const row of rows) {
+    const { x: a, z: b } = row;
     if (Math.abs(x - a) > 9 || Math.abs(z - b) > 9) continue;
     if ((a - x) ** 2 + (b - z) ** 2 < 1.45 ** 2) return true;
-    if (flags & 2) {
-      const c = Math.cos(angle),
-        s = Math.sin(angle);
-      if (
-        Math.abs((x - sx) * c + (z - sz) * s) < 2.7 &&
-        Math.abs((z - sz) * c - (x - sx) * s) < 1.32
-      )
-        return true;
-    }
+    if (insideShelter(row,x,z,2.7,1.32)) return true;
   }
   return false;
 }
@@ -85,7 +79,7 @@ export function landing(
       if (best) break;
     }
   } else if (stop.row) {
-    const [x, z, a] = stop.row;
+    const { x, z, angle: a } = stop.row;
     const c = Math.cos(a),
       s = Math.sin(a);
     const raised = island(x, z);

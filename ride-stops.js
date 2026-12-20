@@ -1,5 +1,6 @@
+import { connectionRadius } from "./domain/street.js";
 import { reminderPanel } from "./ride-reminder.js";
-import { stopCount, stopsAt } from "./stops.js";
+import { streetRegister } from "./street-register.js";
 import { linkRides } from "./ride-links.js";
 import {
   progressTracker,
@@ -81,11 +82,11 @@ export function installRideStops(container, refresh, state) {
         .catch(() => {});
     }
     const end = Math.min(next + 4, stops.length);
-    if (shown !== stops || from !== next || register !== stopCount()) {
+    if (shown !== stops || from !== next || register !== streetRegister.revision) {
       if (shown !== stops) list.replaceChildren();
       shown = stops;
       from = next;
-      register = stopCount();
+      register = streetRegister.revision;
       const expanded = new Set(
         [...list.querySelectorAll("details[open]")].map(
           (el) => el.dataset.index,
@@ -95,7 +96,7 @@ export function installRideStops(container, refresh, state) {
       links.length = 0;
       for (let i = next; i < end; i++) {
         const li = document.createElement("li"),
-          rows = stopsAt(stops[i][0], stops[i][1]),
+          rows = streetRegister.candidates(stops[i][0], stops[i][1], connectionRadius, true),
           lines = connectingLines(stops[i], rows, v);
         li.innerHTML = "<b></b><span></span>";
         li.firstChild.textContent = stops[i][2];

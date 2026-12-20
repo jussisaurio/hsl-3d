@@ -1,4 +1,5 @@
-import { walkingProfile } from "./domain/street.js";
+import { streetRegister } from "./street-register.js";
+import { walkingProfile, crowdRange } from "./domain/street.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
 import { mapRange, flightHeight, walkLens, rideLens } from "./application/gestures.js";
 import { placeLink } from "./application/place-link.js";
@@ -48,7 +49,7 @@ import { harbor } from "./harbor.js";
 import { renderCity, cityCompileTarget, compileCity } from "./optics.js";
 import { installCrowd, updateCrowd, forwardCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
-import { installStops, updateStops, primeStops, nearbyStops } from "./stops.js";
+import { installStops, updateStops, primeStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { lineHops } from "./line-hops.js";
 import { flyover } from "./flyover.js";
@@ -126,6 +127,7 @@ scene.background = new T.Color("#314b70");
 
 streetLights(terrainLayer);
 const drawRoute = installRoute(scene);
+streetRegister.load();
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene, true);
 function receiveCrowd(near, far) {
@@ -494,7 +496,8 @@ function updateExit(inside) {
       () => {
         const current = session.alongside && session.observed;
         const v = (session.seated || current?.mode === "ferry" || (session.cab && current?.mode === "train")) && current;
-        return {v, vehicles, time:feedTime, rows:nearbyStops, online, history, board, frame:renderer.info.render.frame};
+        const rows = v ? streetRegister.nearby(v.x, v.z) : [];
+        return { v, vehicles, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
       },
       dimensions, route,
       (a,b) => {
@@ -732,6 +735,7 @@ function obscured(a,b) {
 }
 function walkChoices(guide) {
   if (sprint || !session.walking || session.selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
+  const nearbyStops = streetRegister.nearby(x,z);
   const choices = walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
   if (guide && walkHud.guidingPast(choices, online, filter)) choices.length = 0;
   if (!choices.length && guide) {
@@ -1132,10 +1136,10 @@ function loadFinder(){
       navigation,
       cities, colors, limits, project, goToPlace, board,
       myLocation, showStationBoard,
-      walkingStops: () => session.walking && !sprint && walkHud ? nearbyStops : [],
+      walkingStops: () => session.walking && !sprint && walkHud ? streetRegister.nearby(x,z) : [],
       walkTo(row, line) {
         if (!session.walking || sprint || !walkHud) return;
-        if (filter && filter !== (row[3] & 1 ? "tram" : "bus")) setFilter("");
+        if (filter && filter !== row.mode) setFilter("");
         walkHud.walkTo(row, line, online);
         wake();
       },
@@ -1840,7 +1844,11 @@ function frame(now) {
     // @frame stops
     updateStops(street.x, street.z, street.range);
   }
-  platform.sample(feed, now * 0.001, regional ? Infinity : street.range, nearbyStops);
+  const localRange = regional ? Infinity : street.range;
+  const transferStops = localRange < crowdRange
+    ? streetRegister.nearby(street.x, street.z)
+    : undefined;
+  platform.sample(feed, now * 0.001, localRange, transferStops);
   if (!regional) {
     updateSignals(street.x, street.z, street.range, signalPoles);
     // Include offscreen actors only on frames that redraw a visible pane.

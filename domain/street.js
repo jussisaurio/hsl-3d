@@ -8,6 +8,11 @@ export const walkingProfile = Object.freeze({
 
 // Both distances are in metres. Only the stop radius affects page coverage.
 export const stopRadius = 540;
+// Reuse the local set across small movements. Keep the 350 m Walk
+// search radius covered everywhere inside that movement allowance.
+export const stopRefreshDistance = 68;
+export const walkSearchRadius = 350;
+export const connectionRadius = 100;
 export const crowdRange = 540;
 
 // The same seeded occupation decision is used when paging the pole IDs

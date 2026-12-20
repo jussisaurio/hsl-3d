@@ -50,7 +50,7 @@ if (instrumented) {
           if (optics) return opticsLab(src, id);
           if (stages) return gpuStages(src, id);
           if (id.endsWith("/stops.js"))
-            return src.replace("const cached = prepared.get(row[4]);", `$&
+            return src.replace("const cached = prepared.get(row.code);", `$&
               const stats = window.labelStats ??= [];
               const entry = stats[window.starts?.length ?? 0] ??= [0,0];
               entry[cached ? 0 : 1]++;`);

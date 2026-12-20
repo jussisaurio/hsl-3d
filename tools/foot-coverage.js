@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { footRoute, footGraph, sheetFor } from "../foot-route.js";
@@ -34,7 +35,7 @@ function completed(path, offset) {
 const offsets = [0, 2, 3, -3],
   arrivals = offsets.map(() => 0);
 const sheets = new Map();
-for (const [x, z, , , code] of JSON.parse(readFileSync("public/stops.json"))) {
+for (const { x, z, code } of decodeStops(JSON.parse(readFileSync("public/stops.json")))) {
   const key = sheetFor(x, z).join("_");
   if (!sheets.has(key)) sheets.set(key, []);
   sheets.get(key).push([x, z, code]);

@@ -15,7 +15,7 @@ export const ferryAccess = {
 export function resolveConnection(connection, rows) {
   if (!connection) return;
   const { mode, pole, line } = connection;
-  const row = rows.find(r => r[4] === pole &&
-    (r[3] & 1 ? "tram" : "bus") === mode && r[6].split(" ").includes(line));
+  const row = rows.find(r => r.code === pole &&
+    r.mode === mode && r.services.includes(line));
   if (row) return { mode, line, row };
 }

@@ -1,9 +1,9 @@
-import { stopRadius } from "./domain/street.js";
+import { streetRegister } from "./street-register.js";
+import { nearestStops } from "./domain/street-stop.js";
+import { stopRadius, stopRefreshDistance } from "./domain/street.js";
 import { paintDepartures } from "./stop-led.js";
 import { paintLabel, restoreLabel } from "./stop-label.js";
 import { uploadInstances } from "./fleet-buffers.js";
-import files from "./asset-index.js";
-import { stopGrid } from "./stop-grid.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail } from "./visibility.js";
 import {primeHiddenMesh} from "./prime-mesh.js";
@@ -28,13 +28,9 @@ export function hasMap(x, z) {
   return Math.abs(x) < 1170 && Math.abs(z) < 1550;
 }
 let nearby = [];
-export let nearbyStops = [];
-// The onboard list can read ahead without moving the street renderer's window.
-export const stopCount = () => grid ? loaded : index.length;
-export const stopsAt = (x,z) => grid ? grid.nearby(x,z,100,true) : index;
+let paintRevision=-1;
 const labels = new Array(maximum);
-let grid, loaded = 0, index = [],
-  previousX = Infinity,
+let previousX = Infinity,
   previousZ = Infinity,
   group,
   atlas, words,
@@ -229,30 +225,6 @@ export function installStops(scene) {
       previousX = Infinity;
     })
     .catch((e) => console.warn("Platform detail unavailable", e));
-  if (files) {
-    grid = stopGrid(async path => {
-      if (!files[path]) return [];
-      const response = await fetch(path);
-      if (!response.ok) throw Error(response.status);
-      return response.json();
-    }, count => {
-      loaded += count;
-      previousX = Infinity;
-    });
-    return;
-  }
-  fetch("/stops.json")
-    .then((res) => res.json())
-    .then((data) => {
-      index = data;
-      previousX = Infinity;
-      // Development serves unpacked stops. Pages embeds the occupied pole IDs.
-      return fetch("/stop-ids.json").then(r => r.json()).then(ids => {
-        for (const row of data) row.poleId = ids[row[4]];
-        previousX = Infinity;
-      });
-    })
-    .catch((e) => console.warn("Stop detail unavailable", e));
 }
 
 // Keep the GPU working set at 64 signs. Prepare the next neighbourhood
@@ -261,7 +233,7 @@ const prepared = new Map();
 let busy = false, unavailable = false, warmed = false;
 let warmX = Infinity, warmZ = Infinity, warmCount = -1;
 function prepareLabels(x, z, dist, warm) {
-  const count = grid ? loaded : index.length;
+  const count = streetRegister.count;
   if (!count || busy || unavailable || dist > 1600 ||
       !globalThis.OffscreenCanvas || !globalThis.Worker ||
       !globalThis.requestIdleCallback) return;
@@ -282,12 +254,12 @@ function prepareLabels(x, z, dist, warm) {
     const central = !compact && x*x+z*z < 900**2;
     const reach = central ? 2700 : 1400;
     const a = central ? 0 : x, b = central ? 0 : z;
-    const range = r => (r[0]-a)**2+(r[1]-b)**2;
-    const rows = grid ? grid.nearby(a,b,reach) : index;
+    const range = r => (r.x-a)**2+(r.z-b)**2;
+    const rows = streetRegister.candidates(a,b,reach);
     const limit = compact ? 128 : 448;
     const next = rows.filter(r => range(r) <= reach**2)
       .sort((l,r) => range(l)-range(r)).slice(0,limit);
-    const batch = next.filter(r => !prepared.has(r[4]));
+    const batch = next.filter(r => !prepared.has(r.code));
     if (!batch.length) return;
     let worker;
     function done() {
@@ -304,7 +276,7 @@ function prepareLabels(x, z, dist, warm) {
       worker.onmessage = ({data}) => {
         // Refresh recency for retained signs before admitting newcomers.
         for (const row of next) {
-          const code = row[4], stored = prepared.get(code);
+          const code = row.code, stored = prepared.get(code);
           if (!stored) continue;
           prepared.delete(code);
           prepared.set(code, stored);
@@ -326,23 +298,23 @@ export const nextDeparture = code => liveBoards.get(code)?.next;
 export function setStopBoard(code,lines,next) {
   if(lines)liveBoards.set(code,{lines,next});
   else liveBoards.delete(code);
-  const slot=labels.findIndex(row=>row?.[4]===code && (row[3]&8));
+  const slot=labels.findIndex(row=>row?.code===code && row.shelter?.display);
   if(slot<0)return;
   label(slot,labels[slot]);
   atlas.needsUpdate=true;
 }
 function label(i,row) {
-  const cached = prepared.get(row[4]);
+  const cached = prepared.get(row.code);
   const start = i*128*128;
   if (cached) restoreLabel(words,start,cached.layer,cached.palette);
   else atlas.image.data.set(paintLabel(ctx,row), start*4);
-  const departures=liveBoards.get(row[4])?.lines;
+  const departures=liveBoards.get(row.code)?.lines;
   if(departures)paintDepartures(words.subarray(start,start+16384),departures);
   atlas.addLayerUpdate(i);
 }
 
 function furniture(row, slot) {
-  const [x, z, a, flags, , , , sx, sz] = row;
+  const { x, z, angle: a, shelter } = row;
   const c = Math.cos(a),
     s = Math.sin(a);
   let ox = x,
@@ -390,18 +362,19 @@ function furniture(row, slot) {
   pole(0, 0.29, 0, 0.076, 0.75, 0x596062);
   pole(0, 3.31, 0, 0.071, 0.084, steel);
   box(0, 2.95, 0, 0.092, 0.535, 0.72, steel);
-  box(0, 3.31, 0, 0.091, 0.171, 0.72, flags & 1 ? 0x00985f : 0x007ac9);
+  box(0, 3.31, 0, 0.091, 0.171, 0.72, row.mode === "tram" ? 0x00985f : 0x007ac9);
   for (const sign of [-1, 1])
     panel(sign * 0.049, 2.95, 0, 0.685, 0.48, 2, (sign * Math.PI) / 2);
   box(0, 1.56, 0, 0.28, 0.515, 0.14, steel);
   box(0, 1.56, -0.075, 0.248, 0.476, 0.017, enamel);
-  if (flags & 16) {
+  if (row.bin) {
     pole(0.25, 0.68, 0.18, 0.174, 0.61, steel);
     pole(0.25, 1, 0.18, 0.187, 0.055, trim);
     pole(0.25, 1.027, 0.18, 0.141, 0.009, dark);
     pole(0.25, 0.498, 0.18, 0.176, 0.039, trim);
   }
-  if (!(flags & 2)) return;
+  if (!shelter) return;
+  const { x: sx, z: sz } = shelter;
   ox = sx;
   oz = sz;
   ground = heightAt(sx, sz) + stopLift(sx, sz);
@@ -444,12 +417,12 @@ function furniture(row, slot) {
   box(-1.28, 1.422, 0.51, 0.787, 1.14, 0.116, steel);
   box(-1.28, 1.42, 0.445, 0.736, 1.073, 0.023, 0xe2e1cd, 1);
   panel(-1.28, 1.42, 0.427, 0.721, 1.06, 7);
-  if (flags & 8) {
+  if (shelter.display) {
     box(1.11, 2.129, -0.581, 1.44, 0.392, 0.11, dark);
     panel(1.11, 2.129, -0.644, 1.339, 0.348, 3);
     box(1.11, 2.365, -0.581, 0.094, 0.291, 0.094, steel);
   }
-  if (flags & 4) {
+  if (shelter.bench) {
     for (const x of [-0.372, 1.27]) {
       box(x, 0.306, 0.23, 0.087, 0.45, 0.315, steel);
       box(x, 0.679, 0.45, 0.069, 0.573, 0.052, steel);
@@ -484,7 +457,7 @@ function preparePoster(dist) {
   });
 }
 export function primeStops(renderer, scene, camera, x, z, dist) {
-  if (!(loaded || index.length) || !group || group.visible) return false;
+  if (!streetRegister.count || !group || group.visible) return false;
   warmRenderer = renderer;
   updateStops(x,z,dist,true);
   if (print.value) renderer.initTexture(print.value);
@@ -494,7 +467,7 @@ export function primeStops(renderer, scene, camera, x, z, dist) {
 }
 export function updateStops(x, z, dist, warm=false) {
   if (!group) return;
-  grid?.prepare(x, z);
+  streetRegister.prepare(x,z);
   prepareLabels(x,z,dist,warm);
   updateIslands(x, z, dist);
   const visible = withinDetail(dist, 540, group.visible, 55);
@@ -504,22 +477,17 @@ export function updateStops(x, z, dist, warm=false) {
   if (!group.visible && !warm) return;
   // The resident stop set spans 540 m. Keep its GPU label sheet while
   // crossing intermediate scales and repaint once the user settles.
-  const shift = Math.hypot(previousX - x, previousZ - z);
+  const shift = paintRevision === streetRegister.revision ? Math.hypot(previousX - x, previousZ - z) : Infinity;
   if (!warm && zooming() && shift < 245) return;
-  if (shift < 68) {
+  if (shift < stopRefreshDistance) {
     updateGuides(nearby, x, z, dist, labels);
     return;
   }
   previousX = x;
   previousZ = z;
-  nearbyStops = (grid ? grid.nearby(x,z) : index)
-    .filter(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < stopRadius ** 2)
-    .sort(
-      (a, b) =>
-        (a[0] - x) ** 2 + (a[1] - z) ** 2 - (b[0] - x) ** 2 - (b[1] - z) ** 2 || (a.rank ?? 0) - (b.rank ?? 0),
-    );
+  paintRevision = streetRegister.revision;
   // The GPU label sheet limits furniture, never boarding or walking routes.
-  nearby = nearbyStops.slice(0, maximum);
+  nearby = nearestStops(streetRegister.candidates(x,z,stopRadius),x,z,stopRadius).slice(0,maximum);
   // Keep the old cell for every stop still in range. Only paint newcomers.
   const next = new Set(nearby);
   const fresh = nearby.filter(row => !labels.includes(row));
@@ -534,8 +502,9 @@ export function updateStops(x, z, dist, warm=false) {
   }
   updateGuides(nearby, x, z, dist, labels);
   const mirrors = [];
-  for (const [, , angle, flags, , , , sx, sz] of nearby) {
-    if (!(flags & 2)) continue;
+  for (const { angle, shelter } of nearby) {
+    if (!shelter) continue;
+    const { x: sx, z: sz } = shelter;
     const c = Math.cos(angle),
       s = Math.sin(angle),
       ground = heightAt(sx, sz) + stopLift(sx, sz);

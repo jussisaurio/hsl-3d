@@ -46,7 +46,7 @@ export function installExit(state, dimensions, route, clear, island, walk) {
     offered = point && { service: serviceIdentity(v), ...point };
     if (point?.onward) {
       const { mode, line, row } = point.onward;
-      const text = `Get off & walk to ${mode} ${line} · ${row[4]}`;
+      const text = `Get off & walk to ${mode} ${line} · ${row.code}`;
       if (transfer.textContent !== text) transfer.textContent = text;
     }
     if (transfer.hidden !== !point?.onward) transfer.hidden = !point?.onward;

@@ -1,10 +1,10 @@
+import { searchRows } from "../street-stop-codec.js";
 import { preview } from "vite";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { searchRows } from "../stop-search.js";
 const rows = searchRows(
   JSON.parse(readFileSync("public/stops.json")),
   JSON.parse(readFileSync("public/stop-ids.json")),

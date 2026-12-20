@@ -28,7 +28,7 @@ export function watchDeparture() {
         age > 20 ||
         w.id === lastExit ||
         (filter && filter !== w.mode) ||
-        Math.hypot(w.row[0] - x, w.row[1] - z) > 100
+        Math.hypot(w.row.x - x, w.row.z - z) > 100
       ) {
         watched = null;
         return;
@@ -65,8 +65,8 @@ export function watchDeparture() {
       return {
         row: w.row,
         mode: w.mode,
-        x: w.row[0],
-        z: w.row[1],
+        x: w.row.x,
+        z: w.row.z,
         departedLine: w.line,
       };
     },

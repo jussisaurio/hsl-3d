@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import { createStreetPlatform } from "../application/street-platform.js";
 import { coachDesigns } from "../domain/coach-designs.js";
 import { crowdDrawList } from "../crowd-draw.js";
@@ -44,7 +45,7 @@ function fixture() {
     open: [v],
     vehicles: [v],
     history: () => stream,
-    stops: [[3, -2, -Math.PI / 2, 0, "H1234", "Test", "67 69"]],
+    stops: decodeStops([[3, -2, -Math.PI / 2, 0, "H1234", "Test", "67 69"]]),
     cars: [],
     obstacles: () => [],
     roof: () => -Infinity,
@@ -114,10 +115,10 @@ test("reject unsafe approaches, obstacles, opposite platforms and cars entering 
   assert.ok(candidate(v, [p], world));
   for (const patch of [
     { stops: [] },
-    { stops: [[3, 0, Math.PI / 2, 0, "H", "", "67"]] },
-    { stops: [[3, 0, -Math.PI / 2, 0, "H", "", "167"]] },
-    { stops: [[2, door, -Math.PI / 2, 0, "H", "", "67"]] },
-    { stops: [[3, -2, -Math.PI / 2, 2, "H", "", "67", 2.4, door]] },
+    { stops: decodeStops([[3, 0, Math.PI / 2, 0, "H", "Test", "67"]]) },
+    { stops: decodeStops([[3, 0, -Math.PI / 2, 0, "H", "Test", "167"]]) },
+    { stops: decodeStops([[2, door, -Math.PI / 2, 0, "H", "Test", "67"]]) },
+    { stops: decodeStops([[3, -2, -Math.PI / 2, 2, "H", "Test", "67", 2.4, door]]) },
     { cars: undefined },
     { roof: (x) => (x > 1 && x < 2 ? 5 : -Infinity) },
     { obstacles: () => [-0.5, 0, 0.1] },
@@ -197,7 +198,7 @@ function nextStop() {
   v.x = eye.x = 60;
   v.time = world.time = 80;
   stream.points = [80, 81, 82, 83].map((time) => ({ ...v, time }));
-  world.stops = [[63, -2, -Math.PI / 2, 0, "H1235", "Next", "67"]];
+  world.stops = decodeStops([[63, -2, -Math.PI / 2, 0, "H1235", "Next", "67"]]);
   const lane = pedestrian({
     x: 62.5,
     z: -5,
@@ -252,7 +253,7 @@ test("a rider gets off at a later opening and walks on the new street's own cloc
 });
 test("no alighting at the same stop, through a closing door, into cars or without a clear walking route", () => {
   for (const block of [
-    ({ world }) => (world.stops[0][4] = "H1234"),
+    ({ world }) => (world.stops[0].code = "H1234"),
     ({ stream }) => (stream.points[2].doors = 0),
     ({ lane }) => (lane.x = 65),
     ({ lane }) => {
@@ -263,7 +264,7 @@ test("no alighting at the same stop, through a closing door, into cars or withou
     ({ lane }) => (lane.locked = true),
     ({ world }) => (world.cars = [{ x: 62.4, z: -10, dx: 0, dz: 1, speed: 6 }]),
     ({ world }) => (world.obstacles = () => [0, 0, 0.4]),
-    ({ world }) => (world.stops[0][3] = 1),
+    ({ world }) => (world.stops[0].mode = "tram"),
     ({ world }) => (world.roof = () => 12),
   ]) {
     const fixture = nextStop();

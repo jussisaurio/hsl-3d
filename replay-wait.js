@@ -7,7 +7,7 @@ export function recordedWait(target, poles, { streams, from, until }) {
   const { row, mode, line } = target;
   const direction = terminus(target.to);
   const hits = [];
-  if (!(until > from) || !poles.some((p) => p[4] === row[4])) return;
+  if (!(until > from) || !poles.some((p) => p.code === row.code)) return;
   for (const stream of streams.values()) {
     if (stream.mode !== mode) continue;
     for (const p of stream.points) {
@@ -16,11 +16,11 @@ export function recordedWait(target, poles, { streams, from, until }) {
         p.time >= until ||
         p.line !== line ||
         !stationary(p, p.time) ||
-        Math.hypot(p.x - row[0], p.z - row[1]) > 15 ||
+        Math.hypot(p.x - row.x, p.z - row.z) > 15 ||
         (direction && terminus(p.to) !== direction)
       )
         continue;
-      if (servedStop({ ...p, mode }, poles, () => null)?.row?.[4] === row[4])
+      if (servedStop({ ...p, mode }, poles, () => null)?.row?.code === row.code)
         hits.push(p.time);
     }
   }

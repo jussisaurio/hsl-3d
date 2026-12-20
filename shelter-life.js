@@ -13,8 +13,9 @@ export function placeShelters(rows, height) {
   shelterRoofs.length = 0;
   seats.length = 0;
   for (const row of rows) {
-    const [, , angle, flags, code, , , x, z] = row;
-    if (!(flags & 2)) continue;
+    const { angle, code, shelter } = row;
+    if (!shelter) continue;
+    const { x, z } = shelter;
     const c = Math.cos(angle),
       s = Math.sin(angle);
     const item = { x, z, c, s, base: height(x, z) };
@@ -25,7 +26,7 @@ export function placeShelters(rows, height) {
         if (!grid.has(key)) grid.set(key, []);
         grid.get(key).push(item);
       }
-    if (!(flags & 4)) continue;
+    if (!shelter.bench) continue;
     let seed = benchSeed(code);
     if (!seed) continue;
     const rank = seed;
@@ -63,7 +64,7 @@ export function placeShelters(rows, height) {
       });
       // Seated people have no carried prop. Reuse its four instance lanes.
       person.grip = new Float32Array(4);
-      person.bench = { row, c, s, lines: row[6].split(" "), last: -Infinity };
+      person.bench = { row, c, s, lines: row.services, last: -Infinity };
       seats.push(person);
     }
   }

@@ -1,3 +1,4 @@
+import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
 import { originX, originZ } from "./domain/grid.js";
 import { packWindows } from "./window-records.js";
@@ -10,7 +11,6 @@ import { packHarbor } from "./pack-harbor.js";
 import {compactIndex, detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
-import {searchRows} from "./stop-search.js";
 import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
 import {openingRegions} from "./opening-region.js";

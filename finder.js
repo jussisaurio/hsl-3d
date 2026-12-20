@@ -1,3 +1,4 @@
+import { walkSearchRadius } from "./domain/street.js";
 import { createElement, MapPin, Route, Bell, TrainFront } from "lucide";
 import { searchablePlaces, focusPlace } from "./places.js";
 import { endpoint } from "./transit-endpoint.js";
@@ -195,10 +196,10 @@ export function createFinder({
     // straight-line until the walker requests a route.
     const options = [];
     for (const row of rows) {
-      const [a, b, , flags, code, name, lines] = row;
+      const { x: a, z: b, mode, code, name, lines } = row;
       const distance = Math.round(Math.hypot(a - x, b - z));
-      if (distance > 350 || !lines) continue;
-      const line = term && lines.split(" ").find((n) => fold(n) === term);
+      if (distance > walkSearchRadius || !lines) continue;
+      const line = term && row.services.find((n) => fold(n) === term);
       if (distance < 10 && !line) continue;
       if (
         term &&
@@ -208,7 +209,7 @@ export function createFinder({
         !line
       )
         continue;
-      options.push({ row, line, distance, mode: flags & 1 ? "tram" : "bus" });
+      options.push({ row, line, distance, mode });
     }
     if (!options.length) return;
     options.sort((a, b) => a.distance - b.distance);
@@ -226,7 +227,7 @@ export function createFinder({
     // A short line number can also occur in many unrelated stop codes.
     const matches = exact ? options.filter(o => o.line) : options;
     for (const { row, line, distance, mode } of matches.slice(0, 3)) {
-      const [, , , , code, name, lines] = row;
+      const { code, name, lines } = row;
       const button = element("button");
       button.dataset.walk = code;
       const label = element("span", name);

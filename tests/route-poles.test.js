@@ -1,8 +1,9 @@
+import { searchRows } from "../street-stop-codec.js";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { supplement, routePoles } from "../route-poles.js";
 import { platforms } from "../platform-search.js";
-import { stopIndex, searchRows, findStops, fold } from "../stop-search.js";
+import { stopIndex, findStops, fold } from "../stop-search.js";
 const read = (path) => JSON.parse(readFileSync(path));
 const project = (lat, lon) => [
   ((lon / 360) * 16384 + 8192 - 9327) * 1216,

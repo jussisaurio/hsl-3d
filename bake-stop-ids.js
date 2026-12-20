@@ -1,3 +1,5 @@
+import { project } from "./domain/grid.js";
+import { decodeStops } from "./street-stop-codec.js";
 import { readFileSync, writeFileSync } from "node:fs";
 process.loadEnvFile(".env.local");
 const response = await fetch(
@@ -20,16 +22,12 @@ for (const s of data.stops) {
   codes.get(s.code).push(s);
 }
 const ids = {};
-for (const [x, z, , flags, code] of JSON.parse(
+for (const { x, z, mode, code } of decodeStops(JSON.parse(
   readFileSync("public/stops.json"),
-)) {
+))) {
   const matches = codes.get(code)?.filter((s) => {
-    if (s.vehicleMode !== (flags & 1 ? "TRAM" : "BUS")) return false;
-    const u = ((s.lon / 360) * 16384 + 8192 - 9327) * 1216;
-    const v =
-      (8192 * (1 - Math.asinh(Math.tan((s.lat * Math.PI) / 180)) / Math.PI) -
-        4742) *
-      1216;
+    if (s.vehicleMode !== mode.toUpperCase()) return false;
+    const [u,v] = project(s.lat,s.lon);
     // The pole bake accepts a 60 m platform offset and shifts at most 3.5 m.
     return Math.hypot(u - x, v - z) < 64;
   });

@@ -1,3 +1,4 @@
+import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -7,6 +8,7 @@ import { stopPages, readStops, stopGrid } from "../stop-grid.js";
 
 const rows = JSON.parse(readFileSync("public/stops.json"));
 const ids = JSON.parse(readFileSync("public/stop-ids.json"));
+const decoded = decodeStops(JSON.parse(JSON.stringify(rows)));
 const pages = stopPages(rows, ids);
 const bytes = (data) => gzipSync(JSON.stringify(data), { level: 9 }).length;
 let total = 0;
@@ -14,14 +16,14 @@ const restored = [];
 for (const data of pages.values()) {
   total += bytes(data);
   for (const stop of readStops(JSON.parse(JSON.stringify(data)))) {
-    const occupied = (stop[3] & 6) === 6 && benchSeed(stop[4]);
-    assert.equal(stop.poleId, occupied ? ids[stop[4]] || undefined : undefined);
+    const occupied = stop.shelter?.bench && benchSeed(stop.code);
+    assert.equal(stop.poleId, occupied ? ids[stop.code] || undefined : undefined);
     assert(!restored[stop.rank]);
-    restored[stop.rank] = [...stop];
+    restored[stop.rank] = {...stop,poleId:undefined};
   }
 }
 // Match the deployed JSON serialization, which canonicalizes signed zero.
-assert.deepEqual(restored, JSON.parse(JSON.stringify(rows)));
+assert.deepEqual(restored, decoded);
 assert(total < 155000);
 const requests = new Set();
 let loaded = 0;
@@ -45,14 +47,14 @@ for (const [x, z] of [
 ]) {
   grid.prepare(x, z);
   await new Promise(setImmediate);
-  const d = ([u, v]) => (u - x) ** 2 + (v - z) ** 2;
+  const d = ({x:u,z:v}) => (u - x) ** 2 + (v - z) ** 2;
   const nearest = (stops) =>
     stops
       .filter((s) => d(s) < 540 ** 2)
       .sort((a, b) => d(a) - d(b) || (a.rank ?? 0) - (b.rank ?? 0))
       .slice(0, 64)
-      .map((s) => s[4]);
-  assert.deepEqual(nearest(grid.nearby(x, z)), nearest(rows));
+      .map((s) => s.code);
+  assert.deepEqual(nearest(grid.nearby(x, z)), nearest(decoded));
 }
 assert(loaded <= rows.length);
 console.log(

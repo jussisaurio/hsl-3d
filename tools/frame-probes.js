@@ -115,7 +115,7 @@ export const rideStages = {
       : id.endsWith("/stops.js")
         ? [
             "updateIslands(x, z, dist);",
-            "nearbyStops = (grid ?",
+            "nearby = nearestStops(",
             "const next = new Set(nearby);",
             "updateGuides(nearby, x, z, dist, labels);\n  const mirrors",
             "setGlass(group, mirrors);",

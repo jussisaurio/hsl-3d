@@ -1,3 +1,4 @@
+import { insideShelter } from "../domain/street-stop.js";
 import { sameService, serviceIdentity } from "../domain/service.js";
 import { coaches } from "../domain/coach.js";
 import { coachGrade } from "../domain/coach-grade.js";
@@ -47,15 +48,15 @@ export function stableOpening(v, stream, time) {
   return false;
 }
 function platform(v, c, s, stops) {
-  for (const [x, z, angle, flags, id, , lines] of stops) {
-    if (flags & 1 || Math.abs(x - v.x) > 11 || Math.abs(z - v.z) > 11) continue;
+  for (const { x, z, angle, mode, code: id, services } of stops) {
+    if (mode !== "bus" || Math.abs(x - v.x) > 11 || Math.abs(z - v.z) > 11) continue;
     const side = dot(x - v.x, z - v.z, c, s);
     // The stop faces the roadway. Reject the pole for the other direction.
     if (
       side >= 1.8 &&
       side < 3.5 &&
       s * Math.cos(angle) - c * Math.sin(angle) > 0.83 &&
-      lines.split(" ").includes(v.line)
+      services.includes(v.line)
     )
       return id;
   }
@@ -84,17 +85,10 @@ function safe(p, v, c, s, bay, side, along, list, world) {
         (posts[j + 2] + 0.42) ** 2
       )
         return false;
-    for (const [u, w, a, flags, , , , sx, sz] of world.stops) {
+    for (const stop of world.stops) {
+      const { x: u, z: w } = stop;
       if ((x - u) ** 2 + (z - w) ** 2 < 0.77 ** 2) return false;
-      if (flags & 2 && Math.abs(x - sx) < 3 && Math.abs(z - sz) < 3) {
-        const cos = Math.cos(a),
-          sin = Math.sin(a);
-        if (
-          Math.abs(dot(x - sx, z - sz, cos, sin)) < 2.43 &&
-          Math.abs(dot(x - sx, z - sz, -sin, cos)) < 1.13
-        )
-          return false;
-      }
+      if (insideShelter(stop,x,z,2.43,1.13)) return false;
     }
     for (const q of list)
       if (q !== p && (q.px - x) ** 2 + (q.pz - z) ** 2 < 0.78 ** 2)

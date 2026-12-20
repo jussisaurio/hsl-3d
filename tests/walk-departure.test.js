@@ -1,7 +1,8 @@
+import { decodeStop } from "../street-stop-codec.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { watchDeparture } from "../walk-departure.js";
-const row = [0, 0, 0, 0, "H2041", "Rautatientori", "78"];
+const row = decodeStop([0, 0, 0, 0, "H2041", "Rautatientori", "78"]);
 const stopped = {
   id: "a",
   mode: "bus",
