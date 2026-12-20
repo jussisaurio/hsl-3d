@@ -86,6 +86,10 @@ try {
       if (mobile) {
         await page.tap("#close");
         assert(await page.isVisible("body.chasing.seated #ride-open"));
+        assert.equal(await page.locator("#info.ride-mini").count(), 0);
+        await page.keyboard.press("h");
+        assert(await page.isVisible("#operator"));
+        await page.tap("#close");
         await page.tap("#ride-open");
         assert(await page.isVisible("#operator"));
         await page.tap("#close");

@@ -93,10 +93,11 @@ try {
       true,
     );
     const Original = window.Worker;
-    window.Worker = class {
+    window.Worker = class extends EventTarget {
       constructor(url, options) {
         if (!String(url).includes("hfp.worker"))
           return new Original(url, options);
+        super();
         window.fakeFeed = this;
       }
       terminate() {

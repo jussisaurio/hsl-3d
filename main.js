@@ -520,20 +520,21 @@ function updateExit(inside) {
   if (rideExit) return rideExit.refresh();
   if (!inside || loadingExit) return;
   loadingExit = import("./ride-exit.js").then(({installExit}) => {
-    rideExit = installExit(
-      () => {
+    rideExit = installExit({
+      rideControls,
+      state: () => {
         const ride = session.stopRide;
         const v = ride && session.observed;
         const rows = v ? streetRegister.nearby(v.x, v.z) : [];
         return { v, ride, request: session.request, passenger: session.passenger, ...serviceState(), cars: platform.cars, rows, history, board, frame: renderer.info.render.frame };
       },
       route,
-      (a,b) => {
+      clear: (a,b) => {
         const y = freeCameraGround(a,b) + walkingProfile.eyeHeight;
         return roofFloor(a,b,walkRoof,y,freeCameraGround) <= y;
       },
-      stopLift,
-      point => {
+      island: stopLift,
+      walk: point => {
         used("alight");
         steer("walk");
         lastExit = point.service.id;
@@ -548,12 +549,12 @@ function updateExit(inside) {
         }
         wake();
       },
-    );
+    });
     rideExit.refresh();
   }).catch(error => { loadingExit = null; console.warn("Stop exit unavailable", error); });
 }
-const rideControls = installRideControls(session, touchScreen, trackCamera);
-function syncRide(wasChasing, wasSeated) {
+const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => choose(null)});
+function syncRide(wasChasing, wasSeated, options) {
   const enabled = session.chasing;
   centreRide();
   if (enabled && (!wasChasing || (session.seated && !wasSeated))) {
@@ -563,17 +564,17 @@ function syncRide(wasChasing, wasSeated) {
   }
   if (wasChasing !== enabled) travel.clear();
   camera.userData.riding = enabled;
-  rideControls.render(wasChasing);
+  rideControls.render(options);
   updateExit(session.stopRide);
 }
-function trackCamera(view) {
+function trackCamera(view, options) {
   const v = session.pose;
   if (!v || !session.canTrack(view)) return;
   if (session.steering) steer("pan");
   const wasChasing = session.chasing, wasSeated = session.seated;
   const toggle = session.request?.button === view || session.view === view;
   if (!session.track(toggle ? "follow" : view)) return;
-  syncRide(wasChasing, wasSeated);
+  syncRide(wasChasing, wasSeated, options);
   if (!session.chasing) {
     focus(v);
     return;
@@ -696,19 +697,6 @@ $("#tilt").onclick = () => {
     targetDist = 1800;
     el = 0.76;
   } else el = el > 1.5 ? 0.76 : 1.5707;
-};
-$("#ride-open").onclick = () => {
-  const panel = $("#info");
-  if (panel.classList.contains("ride-mini")) $("#ride-fold")?.click();
-  panel.classList.remove("ride-pocket");
-  panel.scrollTop = 0;
-};
-$("#ride-leave").onclick = () => choose(null);
-$("#close").onclick = () => {
-  if (!session.chasing || (!touchScreen && !$("#info").classList.contains("hop-ride"))) return choose(null);
-  $("#info").classList.add("ride-pocket");
-  const stops = $("#ride-stops");
-  if (stops) stops.open = false;
 };
 function untrack() {
   const wasChasing = session.chasing, wasSeated = session.seated;
@@ -1192,12 +1180,11 @@ function enterRide(v, { pass, onFoot }) {
   freeEye = false;
   setFilter("");
   choose(v.id);
-  if (pass) $("#info").classList.add("hop-ride");
   search.hide();
   $("#source").hidden = true;
   lastTiles = -Infinity;
   rideFrame = 1;
-  trackCamera("passenger");
+  trackCamera("passenger", {pass});
   dist = targetDist;
 }
 shuffle.onclick = () => board();

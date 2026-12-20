@@ -4,7 +4,7 @@ import { landing } from "./alight.js";
 import "./ride-exit.css";
 import { installRideStops } from "./ride-stops.js";
 
-export function installExit(state, route, clear, island, walk) {
+export function installExit({ state, route, clear, island, walk, rideControls }) {
   const button = document.createElement("button");
   button.id = "alight";
   button.hidden = true;
@@ -17,7 +17,7 @@ export function installExit(state, route, clear, island, walk) {
   button.after(transfer);
   const stops = installRideStops(button.parentNode, refresh, state);
   const label = button.lastChild;
-  const camera = rideCamera(state);
+  const camera = rideCamera(state, rideControls);
   let offered, last, notices, loading;
   function watchRide(v, online, history, time) {
     if (!online || !v) {
@@ -67,6 +67,10 @@ export function installExit(state, route, clear, island, walk) {
   }
   button.onclick = () => exit();
   transfer.onclick = () => exit(true);
-  Object.defineProperty(camera, "nextStop", { get: () => stops.nextStop });
-  return Object.assign(camera, { refresh, exit });
+  return {
+    refresh,
+    exit,
+    control: camera.control,
+    get nextStop() { return stops.nextStop; },
+  };
 }

@@ -17,10 +17,11 @@ try {
     const clock = Date.now;
     window.elapsed = 0;
     Date.now = () => clock() + window.elapsed;
-    window.Worker = class {
+    window.Worker = class extends EventTarget {
       constructor(url, options) {
         if (!String(url).includes("hfp.worker"))
           return new Worker(url, options);
+        super();
         window.hfp = this;
       }
       // The operator view subscribes to the same worker as the fleet.
@@ -87,6 +88,9 @@ try {
       document.querySelector("#status").textContent,
     ]);
   await page.waitForFunction(() => window.hfp?.radio?.id === "resume-bus");
+  await page.keyboard.press("h");
+  const folded = page.locator("#info.ride-mini");
+  await folded.waitFor();
   console.log("before", await state());
   // Playwright forces page focus even in background tabs. Exercise the
   // visibility handlers explicitly. Time, worker expiry and rendering are real.
@@ -112,6 +116,7 @@ try {
   await page.evaluate(() => (window.elapsed += 180000));
   await page.evaluate(() => window.report(false));
   await page.waitForTimeout(400);
+  assert.equal(await folded.count(), 1);
   console.log("other services", await state());
   assert.deepEqual(await state(), [true, "resume-bus", "Reconnecting"]);
   assert.equal(
@@ -121,6 +126,7 @@ try {
   await page.evaluate(() => window.report());
   await page.waitForTimeout(950);
   await page.waitForFunction(() => window.hfp?.radio?.id === "resume-bus");
+  assert.equal(await folded.count(), 1);
   console.log("reconnected", await state());
   assert.deepEqual(await state(), [true, "resume-bus", "Live"]);
   assert.equal(
