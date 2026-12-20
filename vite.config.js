@@ -1,3 +1,4 @@
+import { transitOperation } from "./api-contract.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
 import { cityPack } from "./city-pack.js";
@@ -15,9 +16,7 @@ export default defineConfig({
         );
         const route = journeyApi(DIGITRANSIT_KEY);
         server.middlewares.use((req, res, next) =>
-          ["/api/journey", "/api/departures", "/api/alerts"].includes(
-            req.url.split("?")[0],
-          )
+          transitOperation(req.url.split("?")[0])
             ? route(req, res)
             : next(),
         );

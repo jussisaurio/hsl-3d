@@ -353,7 +353,7 @@ export function journey({
     note.textContent = "Looking up departures…";
     try {
       const routes = await apiPost(
-        endpoint,
+        endpoint, "journey",
         points.flatMap(coords),
         controller.signal,
       );

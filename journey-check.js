@@ -58,7 +58,7 @@ export function boardingCheck({
     refresh();
     try {
       const board = await apiPost(
-        endpoint.replace(/journey$/, "departures"),
+        endpoint, "departures",
         Number(stop),
         controller.signal,
       );

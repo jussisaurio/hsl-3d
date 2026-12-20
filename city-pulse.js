@@ -447,7 +447,7 @@ export function pulse(
     txt(gap, "Checking the next stop…");
     try {
       const data = await apiPost(
-        endpoint.replace(/journey$/, "departures"),
+        endpoint, "departures",
         key,
         controller.signal,
       );

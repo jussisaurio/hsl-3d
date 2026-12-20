@@ -1,22 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { worker, JourneyGate } from "./worker-fixture.js";
 
-// Exercise the deployed entry point, stubbing only the Cloudflare base
-// class. No live calls, credentials or Durable Object storage.
-const file = new URL("../journey-worker.js", import.meta.url);
-const js = readFileSync(file, "utf8")
-  .replace(
-    'import { DurableObject } from "cloudflare:workers";',
-    "class DurableObject {}",
-  )
-  .replaceAll(
-    /from "(\.\/[^"]+)"/g,
-    (_, s) => 'from "' + new URL(s, file).href + '"',
-  );
-const { default: worker, JourneyGate } = await import(
-  "data:text/javascript;base64," + Buffer.from(js).toString("base64")
-);
 test("Worker preflight, version gate, privacy and one shared HSL request", async (t) => {
   const site = "https://jussisaurio.github.io";
   const actor = new JourneyGate({}, { DIGITRANSIT_KEY: "fixture" });

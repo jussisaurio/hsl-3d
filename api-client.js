@@ -1,8 +1,7 @@
-import { apiVersion } from "./api-contract.js";
+import { apiVersion, transitURL } from "./api-contract.js";
 
-export async function apiPost(endpoint, data, signal) {
-  const url = new URL(endpoint, location.href);
-  url.searchParams.set("api", apiVersion);
+export async function apiPost(endpoint, operation, data, signal) {
+  const url = transitURL(endpoint, operation, location.href);
   const response = await fetch(url, {
     method: "POST",
     credentials: "omit",

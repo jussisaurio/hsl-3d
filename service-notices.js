@@ -33,7 +33,7 @@ function tick() {
     controller = new AbortController();
     const current = controller,
       url = listeners.values().next().value.url;
-    apiPost(url, locale, current.signal)
+    apiPost(url, "alerts", locale, current.signal)
       .then((data) => {
         if (current !== controller) return;
         if (
@@ -82,10 +82,7 @@ function tick() {
     timer = setTimeout(tick, Math.max(100, wake - now + 20));
 }
 function listen(endpoint, paint) {
-  const url = new URL(endpoint, location.href);
-  url.pathname = url.pathname.replace(/journey\/?$/, "alerts");
-  url.search = url.hash = "";
-  const viewer = { url: url.href, paint };
+  const viewer = { url: endpoint, paint };
   listeners.add(viewer);
   if (listeners.size === 1) document.addEventListener("visibilitychange", tick);
   tick();

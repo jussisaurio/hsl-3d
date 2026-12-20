@@ -1,11 +1,10 @@
+import { countsPath, workerOrigin } from "../api-contract.js";
+const countsURL = workerOrigin + countsPath;
 if (!process.env.COUNTS_READ_KEY) process.loadEnvFile(".env.counts");
-const response = await fetch(
-  "https://hsl-3d-journey.hsl3d.workers.dev/api/counts",
-  {
-    redirect: "error",
-    headers: { Authorization: "Bearer " + process.env.COUNTS_READ_KEY },
-  },
-);
+const response = await fetch(countsURL, {
+  redirect: "error",
+  headers: { Authorization: "Bearer " + process.env.COUNTS_READ_KEY },
+});
 if (!response.ok) throw Error("Read failed " + response.status);
 const rows = await response.json();
 console.log("UTC day totals · features counted once per page load");
@@ -19,14 +18,10 @@ if (process.argv.includes("--visits")) {
   let after = 0;
   const reports = [];
   for (;;) {
-    const page = await fetch(
-      "https://hsl-3d-journey.hsl3d.workers.dev/api/counts?visits&after=" +
-        after,
-      {
-        redirect: "error",
-        headers: { Authorization: "Bearer " + process.env.COUNTS_READ_KEY },
-      },
-    );
+    const page = await fetch(countsURL + "?visits&after=" + after, {
+      redirect: "error",
+      headers: { Authorization: "Bearer " + process.env.COUNTS_READ_KEY },
+    });
     if (!page.ok) throw Error("Visit read failed " + page.status);
     const batch = await page.json();
     if (!batch.length) break;

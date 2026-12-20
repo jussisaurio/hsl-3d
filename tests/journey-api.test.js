@@ -14,6 +14,7 @@ test("fixed routing backend filters input and limits upstream requests", async (
   });
   async function send(data, site = origin, method = "POST") {
     const req = Object.assign([JSON.stringify(data)], {
+      url: "/api/journey",
       method,
       headers: { origin: site, "content-type": "application/json" },
     });

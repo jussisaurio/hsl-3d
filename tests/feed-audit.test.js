@@ -6,7 +6,7 @@ import { marineSnapshot } from "../ais-feed.js";
 import { observations } from "../weather-state.mjs";
 import { stationCache } from "../station-cache.mjs";
 import { apiPost } from "../api-client.js";
-import { readFileSync } from "node:fs";
+import { worker } from "./worker-fixture.js";
 const start = Date.parse("2026-12-18T10:00:00Z");
 test("Concurrent stop readers share a single upstream response, also through failure and clock changes", async (t) => {
   let time = start;
@@ -23,7 +23,7 @@ test("Concurrent stop readers share a single upstream response, also through fai
   });
   const router = journeyRouter("fixture");
   const send = () =>
-    router(["1234567"], (status, data) => ({ status, data }), true);
+    router(["1234567"], (status, data) => ({ status, data }), "departures");
   for (const status of [429, 200]) {
     const replies = await Promise.all([send(), send(), send()]);
     assert.equal(replies[0].status, status);
@@ -111,19 +111,6 @@ test("AIS discovery latency does not skip the next poll and future snapshots are
 test("API client suppresses credentials and referrers, and actor receives only a fixed path and body", async (t) => {
   globalThis.location = new URL("https://example.org/hsl-3d/?stop=1234567");
   t.after(() => delete globalThis.location);
-  const file = new URL("../journey-worker.js", import.meta.url);
-  const js = readFileSync(file, "utf8")
-    .replace(
-      'import { DurableObject } from "cloudflare:workers";',
-      "class DurableObject {}",
-    )
-    .replaceAll(
-      /from "(\.\/[^"]+)"/g,
-      (_, s) => 'from "' + new URL(s, file).href + '"',
-    );
-  const { default: worker } = await import(
-    "data:text/javascript;base64," + Buffer.from(js).toString("base64")
-  );
   const env = {
     JOURNEY_ORIGIN: location.origin,
     JOURNEYS: {
@@ -154,7 +141,7 @@ test("API client suppresses credentials and referrers, and actor receives only a
   });
   assert.deepEqual(
     await apiPost(
-      "https://api.example.org/api/departures?private=1",
+      "https://api.example.org/api/journey?private=1", "departures",
       1234567,
       new AbortController().signal,
     ),

@@ -1,6 +1,7 @@
+import { apiVersion, countsPath, pagesOrigin, workerOrigin } from "./api-contract.js";
 import { events, metricNames } from "./metric-names.js";
 const production =
-  !navigator.webdriver && location.origin === "https://jussisaurio.github.io";
+  !navigator.webdriver && location.origin === pagesOrigin;
 const preference = "hsl-counts-off";
 const restricted =
   navigator.globalPrivacyControl === true || navigator.doNotTrack === "1";
@@ -100,7 +101,7 @@ function flush(state = "actions") {
   });
   pending.clear();
   path = [];
-  fetch("https://hsl-3d-journey.hsl3d.workers.dev/api/counts?api=1", {
+  fetch(workerOrigin + countsPath + "?api=" + apiVersion, {
     method: "POST",
     credentials: "omit",
     referrerPolicy: "no-referrer",

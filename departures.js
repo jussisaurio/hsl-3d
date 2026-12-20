@@ -280,7 +280,7 @@ export function watchBoard(stop, node, filter, onDraw) {
       draw();
       try {
         const data = await apiPost(
-          endpoint.replace(/journey$/, "departures"),
+          endpoint, "departures",
           id,
           controller.signal,
         );

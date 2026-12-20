@@ -178,7 +178,7 @@ test("shared rate limiter reserves journey capacity and backs off after upstream
     async () => new Response(null, { status: 429 }),
   );
   const router = journeyRouter("x");
-  const call = () => router(['"en"'], (s) => s, false, true);
+  const call = () => router(['"en"'], (s) => s, "alerts");
   assert.equal(await call(), 429);
   clock += 30000;
   assert.equal(await call(), 429);
@@ -187,8 +187,8 @@ test("shared rate limiter reserves journey capacity and backs off after upstream
   assert.equal(await call(), 429);
   assert.equal(f.mock.callCount(), 2);
   const second = journeyRouter("x");
-  for (let i = 0; i < 3; i++) await second(["[60,24,60,25]"], (s) => s);
-  assert.equal(await second(['"en"'], (s) => s, false, true), 429);
+  for (let i = 0; i < 3; i++) await second(["[60,24,60,25]"], (s) => s, "journey");
+  assert.equal(await second(['"en"'], (s) => s, "alerts"), 429);
   assert.equal(f.mock.callCount(), 5);
 });
 
@@ -265,19 +265,18 @@ test("board and planner preserve selectors without sending them to alerts", asyn
   });
   const router = journeyRouter("test");
   t.mock.method(Date, "now", () => now);
-  const post = (body, b = false, a = false) =>
+  const post = (body, operation) =>
     router(
       [JSON.stringify(body)],
       (status, data) => {
         assert.equal(status, 200);
         return data;
       },
-      b,
-      a,
+      operation,
     );
-  const b = await post(1234567, true),
-    [j] = await post([60, 24, 60, 25]),
-    notices = await post("en", false, true);
+  const b = await post(1234567, "departures"),
+    [j] = await post([60, 24, 60, 25], "journey"),
+    notices = await post("en", "alerts");
   assert.equal(calls, 3);
   const board = boardContexts(1234567, b.rows, now),
     planner = legContexts(j.legs[0]);

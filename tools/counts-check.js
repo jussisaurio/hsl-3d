@@ -40,7 +40,7 @@ try {
           headers: { "Access-Control-Allow-Origin": site },
         });
       }
-      if (["/metrics.js", "/metric-names.js"].includes(path))
+      if (["/metrics.js", "/metric-names.js", "/api-contract.js"].includes(path))
         return route.fulfill({
           body: await readFile("." + path),
           contentType: "text/javascript",
