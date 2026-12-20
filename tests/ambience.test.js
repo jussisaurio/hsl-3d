@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { synthesize, durations, sampleRate } from "../ambience-synth.js";
-import { soundField } from "../ambience.js";
-import { loadTerrain } from "../terrain.js";
+import { synthesize } from "../ambience-synth.js";
+import { durations, sampleRate } from "../domain/sound-layers.js";
+import { soundField } from "../simulation/sound-field.js";
+import { loadTerrain, heightAt } from "../terrain.js";
 import { readFile } from "node:fs/promises";
 
 for (const name in durations) {
@@ -26,9 +27,20 @@ const camera = (x, y, z, side = 1) => ({
 });
 const square = camera(141, 10, 405),
   sea = camera(1610, 10, 2150);
-const daytime = soundField(square, [], [], 1);
-const offshore = soundField(sea, [], [], 1);
-const flight = soundField(camera(141, 700, 405), [], [], 1);
+function mix(camera, vehicles, cars, activity) {
+  const { x, y, z } = camera.position;
+  const [rightX, , rightZ] = camera.matrixWorld.elements;
+  return soundField(
+    { x, y, z, rightX, rightZ },
+    vehicles,
+    cars,
+    activity,
+    heightAt,
+  );
+}
+const daytime = mix(square, [], [], 1);
+const offshore = mix(sea, [], [], 1);
+const flight = mix(camera(141, 700, 405), [], [], 1);
 assert.ok(
   daytime.city[0] > 0.08 &&
     daytime.city[0] < 0.12 &&
@@ -40,19 +52,20 @@ assert.ok(offshore.surf[0] > 0.36 && offshore.city[0] < 0.1);
 assert.ok(
   flight.wind[0] > 0.08 && flight.wind[0] < 0.11 && flight.city[0] < 0.03,
 );
-assert.ok(soundField(square, [], [], 0.1).city[0] < daytime.city[0]);
+assert.ok(mix(square, [], [], 0.1).city[0] < daytime.city[0]);
 const car = { x: 154, z: 405, speed: 14, alpha: 1 };
-const right = soundField(square, [], [car], 1);
-const left = soundField(camera(141, 10, 405, -1), [], [car], 1);
+const right = mix(square, [], [car], 1);
+const left = mix(camera(141, 10, 405, -1), [], [car], 1);
 assert.ok(right.wheels[1] > 0.5 && left.wheels[1] < -0.5);
 assert.ok(right.wheels[0] > 0 && right.motor[0] > 0);
-assert.equal(soundField(square, [], [{ ...car, speed: 0 }], 1).wheels[0], 0);
-assert.ok(soundField(square, [{ ...car, mode: "tram" }], [], 1).rail[0] > 0);
-assert.equal(soundField(square, [{ ...car, mode: "metro" }], [], 1).rail[0], 0);
+assert.equal(mix(square, [], [{ ...car, speed: 0 }], 1).wheels[0], 0);
+assert.ok(mix(square, [{ ...car, mode: "tram" }], [], 1).rail[0] > 0);
+assert.equal(mix(square, [{ ...car, mode: "metro" }], [], 1).rail[0], 0);
 console.log(
   "9 sound beds, Helsinki terrain, traffic, camera panning, altitude and activity verified",
 );
-import { announcements, streetSound } from "../street-sound.js";
+import { announcements } from "../presentation/announcements.js";
+import { streetSound } from "../street-sound.js";
 const messages = [];
 const host = {
   SpeechSynthesisUtterance: class {

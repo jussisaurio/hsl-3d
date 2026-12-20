@@ -3,7 +3,7 @@ import { hingeLane, railGrades } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
 import {doorShader,finishStride} from "./coach-doors.js";
 import { coaches, driverSlot, axleHeight } from "./domain/coach.js";
-import { slowing } from "./vehicle-instruments.js";
+import { slowing } from "./domain/vehicle-instruments.js";
 import { clipCarriage } from "./carriage-view.js";
 import { cabinWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";

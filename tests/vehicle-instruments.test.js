@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorLabel, doorChange, slowing } from "../vehicle-instruments.js";
+import { doorLabel, doorChange, slowing } from "../domain/vehicle-instruments.js";
 import { instrumentTrace } from "../recorder-data.js";
 const a = {
   time: 1,
@@ -19,6 +19,8 @@ test("bus door cues require a fresh transition on the same service", () => {
   for (const bad of [
     { time: 1 },
     { time: 5 },
+    { id: "replacement" },
+    { mode: "tram" },
     { line: "9" },
     { to: "B" },
     { doors: null },

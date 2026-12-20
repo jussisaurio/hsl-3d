@@ -1714,7 +1714,10 @@ function frame(now) {
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, crossings, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
   }
-  updateAmbience(now, camera, displayed, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop, activeWeather);
+  updateAmbience(now, camera, {
+    vehicles: displayed, cars, pedestrians, regional, seated,
+    ride: session.announcementRide, stop: rideExit?.nextStop, weather: activeWeather,
+  });
   // @frame lights
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   // @frame sun

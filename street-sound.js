@@ -1,86 +1,7 @@
-import { airport } from "./domain/rail-network.js";
-import { doorChange } from "./vehicle-instruments.js";
+import { announcements } from "./presentation/announcements.js";
+import { streetAudio } from "./simulation/street-audio.js";
 import { heightAt } from "./terrain.js";
 
-// Only the next line is submitted to the browser. Muting, changing rides
-// or losing the stop also discards any remaining languages.
-export function announcements(host, translations = {}) {
-  let current,
-    rideId,
-    previous,
-    spoken,
-    retry = 0,
-    pending = [];
-  function cancel() {
-    pending = [];
-    if (current) host.speechSynthesis?.cancel();
-    current = null;
-  }
-  return (time, ride, name) => {
-    if (!ride || ride.id !== rideId || previous !== name) {
-      if (current || pending.length) cancel();
-      if (!ride || ride.id !== rideId) spoken = undefined;
-      rideId = ride?.id;
-      previous = name;
-
-      retry = time + 1.4;
-      return;
-    }
-    if (
-      !name ||
-      time < retry ||
-      current ||
-      (!pending.length && spoken === name)
-    )
-      return;
-    try {
-      const speech = host.speechSynthesis;
-      if (!speech || speech.speaking || speech.pending) {
-        retry = time + 1;
-        return;
-      }
-      if (!pending.length) {
-        const voices = speech.getVoices().filter((v) => v.localService);
-        const train = ride.mode === "train";
-        const sv = translations[name];
-        const add = (code, text) => {
-          const voice = voices.find(
-            (v) => v.lang.toLowerCase().split(/[-_]/)[0] === code,
-          );
-          if (voice) pending.push({ voice, text: text + "." });
-        };
-        add("fi", train ? "Seuraavana, " + name : name);
-        if (sv && (sv !== name || train || !pending.length))
-          add("sv", train ? "Nästa, " + sv : sv);
-        if (train)
-          add(
-            "en",
-            "The next stop, " + (name === airport.name ? airport.english : name),
-          );
-        if (!pending.length) {
-          retry = time + 3;
-          return;
-        }
-        spoken = name;
-      }
-      const { voice, text } = pending.shift();
-      const line = new host.SpeechSynthesisUtterance(text);
-      line.voice = voice;
-      line.lang = voice.lang;
-      line.volume = 0.53;
-      line.rate = 0.96;
-      line.onend = line.onerror = () => {
-        if (current === line) current = null;
-      };
-      current = line;
-      speech.speak(line);
-    } catch {
-      current = null;
-      pending = [];
-      retry = time + 3;
-    }
-  };
-}
 export function streetSound(ctx, out) {
   const translations = {};
   let loading = false;
@@ -103,13 +24,10 @@ export function streetSound(ctx, out) {
     source.start();
     return { source, gain, pan };
   });
-  let nextHorn = 0,
-    nextChat = 0,
+  const traffic = streetAudio();
+  let nextChat = 0,
     reply,
-    nextStep = 0,
-    nextBrake = 0,
-    nextBell = 0;
-  let moving = new Map(), doors = new Map(), nextDoor = 0;
+    nextStep = 0;
   function accent(t, hz, volume, duration, balance, q) {
     const gain = ctx.createGain(),
       pan = ctx.createStereoPanner();
@@ -214,8 +132,7 @@ export function streetSound(ctx, out) {
   function quiet() {
     reply = undefined;
     say(ctx.currentTime);
-    moving.clear();
-    doors.clear();
+    traffic.reset();
     for (const e of engines) {
       e.id = undefined;
       e.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.015);
@@ -235,70 +152,47 @@ export function streetSound(ctx, out) {
     const right = camera.matrixWorld.elements;
     const balance = (dx, dz) =>
       (dx * right[0] + dz * right[2]) / Math.sqrt(9 + dx * dx + dz * dz);
-    const near = [],
-      now = new Map(), currentDoors = new Map();
-    function visit(v) {
-      const dx = v.x - x,
-        dz = v.z - z,
-        d2 = dx * dx + dz * dz + h * h;
-      if (!(d2 < 2500) || v.mode === "metro" || v.mode === "ferry") return;
-      const id = v.id ?? v,
-        speed = v.speed || 0,
-        pan = balance(dx, dz);
-      const old = moving.get(id);
-      const level = (v.alpha ?? 1) / (1 + d2 / 270);
-      if ((v.mode === "bus" || v.mode === "tram") && v.doors != null && d2 < 625) {
-        const previous = doors.get(id);
-        const change = doorChange(previous, v);
-        currentDoors.set(id, previous?.time === v.time ? previous :
-          {time:v.time, doors:v.doors, line:v.line, to:v.to});
-        if (change && t >= nextDoor) {
-          const closing = change === "close";
-          if (v.mode === "tram") {
-            // Short electric drive and latch, one cue per vehicle.
-            accent(t, closing ? 720 : 930, .11 * level, .88, pan, 4);
-            accent(t + (closing ? .84 : .99), 215, .16 * level, .17, pan, 2.4);
-            if (closing) for (const delay of [0, .23])
-              accent(t + delay, 1175, .033 * level, .19, pan);
-          } else {
-            accent(t, closing ? 1120 : 1620, 0.19 * level, 0.48, pan, 1.2);
-            accent(t + (closing ? 0.34 : 0.23), closing ? 185 : 280,
-              0.17 * level, 0.19, pan, 2.8);
-          }
-          nextDoor = t + 0.45;
+    const { engines: near, cues } = traffic.sample(
+      t,
+      { x, z, height: h },
+      vehicles,
+      cars,
+    );
+    for (const { kind, change, v, level, dx, dz } of cues) {
+      const pan = balance(dx, dz);
+      if (kind === "door") {
+        const closing = change === "close";
+        if (v.mode === "tram") {
+          // Short electric drive and latch, one cue per vehicle.
+          accent(t, closing ? 720 : 930, 0.11 * level, 0.88, pan, 4);
+          accent(
+            t + (closing ? 0.84 : 0.99),
+            215,
+            0.16 * level,
+            0.17,
+            pan,
+            2.4,
+          );
+          if (closing)
+            for (const delay of [0, 0.23])
+              accent(t + delay, 1175, 0.033 * level, 0.19, pan);
+        } else {
+          accent(t, closing ? 1120 : 1620, 0.19 * level, 0.48, pan, 1.2);
+          accent(
+            t + (closing ? 0.34 : 0.23),
+            closing ? 185 : 280,
+            0.17 * level,
+            0.19,
+            pan,
+            2.8,
+          );
         }
-      }
-      if (
-        !v.mode &&
-        v.braking &&
-        old &&
-        speed <= 0.5 &&
-        t >= nextHorn &&
-        d2 < 1225 &&
-        level > 0.15
-      ) {
+      } else if (kind === "horn") {
         honk(t, pan, level);
-        nextHorn = t + 22 + Math.random() * 28;
-      }
-      now.set(id, speed > 2 || (!!old && speed > 0.5));
-      if (
-        v.mode === "bus" &&
-        old &&
-        speed <= 0.5 &&
-        t >= nextBrake &&
-        d2 < 900
-      ) {
+      } else if (kind === "brake") {
         accent(t, 1800, 0.38 * level, 0.72, pan, 0.7);
         accent(t + 0.09, 530, 0.23 * level, 0.49, pan, 2);
-        nextBrake = t + 3;
-      }
-      if (
-        v.mode === "tram" &&
-        old === false &&
-        speed > 2 &&
-        t >= nextBell &&
-        d2 < 1200
-      ) {
+      } else if (kind === "bell") {
         for (const delay of [0, 0.16])
           for (const [hz, amp] of [
             [978, 0.046],
@@ -306,18 +200,8 @@ export function streetSound(ctx, out) {
             [2630, 0.011],
           ])
             accent(t + delay, hz, amp * level, 0.88, pan);
-        nextBell = t + 16;
       }
-      if (!v.mode || v.mode === "bus")
-        near.push({ id, v, d2, dx, dz, pan, level, speed });
     }
-    if (h < 50) {
-      vehicles.forEach(visit);
-      cars?.forEach(visit);
-    }
-    moving = now;
-    doors = currentDoors;
-    near.sort((a, b) => a.d2 - b.d2);
     near.length = Math.min(near.length, engines.length);
     for (const e of engines) {
       if (!near.some((n) => n.id === e.id)) {
@@ -337,9 +221,10 @@ export function streetSound(ctx, out) {
       const hz =
         (v.mode ? 35 : 48 + 12 * (v.paint || 0)) + Math.min(19, speed) * 2.9;
       e.source.frequency.setTargetAtTime((hz * 343) / (343 + radial), t, 0.08);
-      e.pan.pan.setTargetAtTime(n.pan, t, 0.045);
+      e.pan.pan.setTargetAtTime(balance(dx, dz), t, 0.045);
       e.gain.gain.setTargetAtTime(
-        n.level * (0.025 + 0.002 * Math.min(16, speed)) *
+        n.level *
+          (0.025 + 0.002 * Math.min(16, speed)) *
           (1 + Math.max(-0.25, Math.min(0.35, (v.acceleration || 0) * 0.15))),
         t,
         0.07,

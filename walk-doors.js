@@ -1,4 +1,4 @@
-import { doorLabel } from "./vehicle-instruments.js";
+import { doorLabel } from "./domain/vehicle-instruments.js";
 
 // Only use observations on the displayed side of the three-second buffer.
 // HFP says at least one door was open, without identifying a particular leaf.

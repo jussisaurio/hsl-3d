@@ -1,20 +1,9 @@
 // Short, decorrelated beds are synthesised once in a worker. No audio files,
 // permission requests or per-sample work in the animation loop.
-export const sampleRate = 22050;
-export const durations = {
-  wind: 13.41,
-  surf: 16.23,
-  swell: 11.97,
-  city: 10.37,
-  wheels: 4.12,
-  motor: 3.27,
-  rail: 4.91,
-  rain: 6.73,
-  patter: 5.57,
-};
+import { sampleCount, sampleRate, soundGroups } from "./domain/sound-layers.js";
 
 export function synthesize(name) {
-  const size = Math.round(durations[name] * sampleRate);
+  const size = sampleCount(name);
   // Overlap-add across the loop boundary to avoid clicks, even on low drones.
   const blend = 2048;
   const pcm = new Float32Array(size + blend);
@@ -152,9 +141,7 @@ if (
   typeof WorkerGlobalScope !== "undefined" &&
   self instanceof WorkerGlobalScope
 ) {
-  for (const name in durations) {
-    if ((name === "rain" || name === "patter") !== (self.name === "rain"))
-      continue;
+  for (const name of Object.keys(soundGroups[self.name])) {
     const pcm = synthesize(name);
     self.postMessage({ name, pcm, sampleRate }, [pcm.buffer]);
   }

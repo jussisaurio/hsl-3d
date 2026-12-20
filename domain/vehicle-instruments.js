@@ -1,3 +1,15 @@
+import { sameService } from "./service.js";
+
+// A repeated sample can still animate a pose, but cannot create a door edge.
+export function continuousReport(previous, next) {
+  return (
+    previous &&
+    sameService(previous, next) &&
+    ((previous.time === undefined && next.time === undefined) ||
+      (next.time >= previous.time && next.time - previous.time <= 3))
+  );
+}
+
 // HFP drst is aggregate. A one means at least one door is open.
 export function doorLabel(value) {
   return value === 1 ? "Door open" : value === 0 ? "Doors closed" : "";
@@ -7,10 +19,8 @@ export function doorLabel(value) {
 // interval or when the same vehicle begins a different service.
 export function doorChange(previous, v) {
   if (
-    !previous ||
-    previous.line !== v.line ||
-    previous.to !== v.to ||
-    !(v.time > previous.time && v.time - previous.time <= 3) ||
+    !continuousReport(previous, v) ||
+    !(v.time > previous.time) ||
     !(v.speed >= 0 && v.speed <= 1) ||
     !Number.isFinite(v.speed)
   )

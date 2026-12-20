@@ -1,4 +1,4 @@
-import { doorChange, doorLabel } from "./vehicle-instruments.js";
+import { continuousReport, doorChange, doorLabel } from "./domain/vehicle-instruments.js";
 import { active, match } from "./pulse-data.js";
 
 export const signals = {
@@ -97,13 +97,7 @@ export function activity(state, history, view, mode, clip, offset) {
           row.opened = after.time;
           break;
         }
-        if (
-          before.doors !== 1 ||
-          before.line !== p.line ||
-          before.to !== p.to ||
-          after.time - before.time > 3
-        )
-          break;
+        if (before.doors !== 1 || !continuousReport(before, after)) break;
       }
     }
     rows.push(row);

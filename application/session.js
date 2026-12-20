@@ -81,6 +81,11 @@ export class Session {
     return !this.loss && this.request?.stops
       ? this.#target : undefined;
   }
+  // Announcements follow the requested ride through mesh substitutions.
+  // A held transform can keep the camera steady but cannot confirm a stop.
+  get announcementRide() {
+    return this.inside && this.stopRide ? this.observed : undefined;
+  }
   get seated() {
     return this.operator || this.passenger;
   }

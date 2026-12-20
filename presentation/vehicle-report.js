@@ -1,6 +1,6 @@
 import { observedStream } from "../application/recorder-request.js";
 import { reports, linked, reportSeconds } from "../domain/report-window.js";
-import { doorLabel } from "../vehicle-instruments.js";
+import { doorLabel } from "../domain/vehicle-instruments.js";
 
 export function offsetText(seconds) {
   if (!Number.isFinite(seconds)) return "No timing";
