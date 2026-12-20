@@ -1,4 +1,6 @@
-// North-up, in the same 1216-unit tiles as the city. Bake from the bundled
+import { mapFrame, rasterTiles } from "./domain/map-frame.js";
+import { tileSize, originX, originZ } from "./domain/grid.js";
+// North-up, in the same tiles as the city. Bake from the bundled
 // OpenStreetMap / OpenFreeMap tiles, no external map requests at runtime.
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -10,17 +12,19 @@ const size = 1024,
   canvas = createCanvas(size, size),
   ctx = canvas.getContext("2d");
 const scale = size / span,
-  unit = 1216 * scale;
+  unit = tileSize * scale;
 ctx.fillStyle = "#223f50";
 ctx.fillRect(0, 0, size, size);
-for (let x = 9325; x <= 9330; x++)
-  for (let y = 4740; y <= 4745; y++) {
+const frame = mapFrame(east - span / 2, south - span / 2, span);
+const bounds = rasterTiles(frame);
+for (let x = bounds.west; x < bounds.east; x++)
+  for (let y = bounds.north; y < bounds.south; y++) {
     const data = readFileSync("public/tiles/" + x + "-" + y + ".pbf");
     const { layers } = new VectorTile(new PbfReader(data));
     ctx.save();
     // Buffered vector tiles overlap. Clip to integer screen edges.
-    const l = size / 2 + ((x - 9327) * 1216 - east) * scale;
-    const t = size / 2 + ((y - 4742) * 1216 - south) * scale;
+    const l = size / 2 + ((x - originX) * tileSize - east) * scale;
+    const t = size / 2 + ((y - originZ) * tileSize - south) * scale;
     ctx.beginPath();
     ctx.rect(
       Math.round(l),

@@ -1,3 +1,4 @@
+import { tileSize, tileKey, project } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -26,20 +27,20 @@ c.clip();
 c.translate(512, 784);
 c.scale(scale, scale);
 c.fillStyle = "#f1ede4";
-c.fillRect(-1216, -1600, 2432, 3200);
+c.fillRect(-tileSize, -1600, 2 * tileSize, 3200);
 for (let i = -1; i <= 0; i++)
   for (let j = -2; j <= 1; j++) {
     const layers = new VectorTile(
       new PbfReader(
         fs.readFileSync(
-          "public/tiles/" + (9327 + i) + "-" + (4742 + j) + ".pbf",
+          "public/tiles/" + tileKey(i, j) + ".pbf",
         ),
       ),
     ).layers;
     c.save();
-    c.translate(i * 1216, j * 1216);
+    c.translate(i * tileSize, j * tileSize);
     c.beginPath();
-    c.rect(0, 0, 1216, 1216);
+    c.rect(0, 0, tileSize, tileSize);
     c.clip();
     for (let [key, color] of [
       ["landcover", "#c3dca5"],
@@ -51,7 +52,7 @@ for (let i = -1; i <= 0; i++)
       for (let k = 0; k < layer?.length; k++) {
         let f = layer.feature(k),
           p = new Path2D(),
-          s = 1216 / f.extent;
+          s = tileSize / f.extent;
         for (const ring of f.loadGeometry())
           ring.forEach(({ x, y }, n) =>
             p[n ? "lineTo" : "moveTo"](x * s, y * s),
@@ -78,12 +79,7 @@ for (let i = -1; i <= 0; i++)
     c.restore();
   }
 function xy([lat, lon]) {
-  return [
-    1216 * ((lon / 360) * 16384 + 8192 - 9327),
-    1216 *
-      (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-        4742),
-  ];
+  return project(lat, lon);
 }
 const occupied = [],
   symbols = [];
@@ -102,7 +98,7 @@ for (const [mode, color] of [
       for (let stop of route.stops ?? []) {
         let [x, y] = xy(stop);
         if (
-          Math.abs(x) > 1216 ||
+          Math.abs(x) > tileSize ||
           Math.abs(y) > 1600 ||
           symbols.some(([a, b]) => Math.hypot(x - a, y - b) < 30)
         )

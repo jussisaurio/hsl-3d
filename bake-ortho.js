@@ -1,3 +1,6 @@
+import { mercatorTile } from "./domain/mercator.js";
+import { bundledKeys, bundledTile } from "./domain/map-source.js";
+import { tileSize, stationTile, localTile } from "./domain/grid.js";
 // Bake licensed City of Helsinki imagery for all bundled map tiles.
 // Usage: node bake-ortho.js /path/to/jpeg-cache [tile ...]
 import { execFileSync } from "node:child_process";
@@ -17,9 +20,7 @@ import { PbfReader } from "pbf";
 
 const cache = process.argv[2] || mkdtempSync(join(tmpdir(), "hsl-ortho-"));
 const output = "public/ortho";
-const tiles = [];
-for (let x=9323;x<=9330;x++)
-  for(let y=4739;y<=4745;y++) tiles.push(x+"-"+y);
+const tiles = bundledKeys();
 tiles.sort((a, b) => resolution(b) - resolution(a));
 const requested = process.argv.slice(3);
 for (const key of requested)
@@ -27,16 +28,13 @@ for (const key of requested)
 mkdirSync(cache, { recursive: true });
 mkdirSync(join(output, "low"), { recursive: true });
 function resolution(key) {
-  const [x, y] = key.split("-").map(Number);
-  return x >= 9326 && x <= 9327 && y >= 4741 && y <= 4742 ? 4096 : 3072;
+  const [x, y] = localTile(key);
+  return x >= -1 && x <= 0 && y >= -1 && y <= 0 ? 4096 : 3072;
 }
 function download(key) {
   const dest = join(cache, key + ".jpg");
   if (existsSync(dest)) return dest;
-  const [x, y] = key.split("-").map(Number);
-  const bbox = [x - 8192, 8192 - y - 1, x + 1 - 8192, 8192 - y]
-    .map((a) => (a * 40075016.68557849) / 16384)
-    .join(",");
+  const bbox = mercatorTile(key).join(",");
   const n = resolution(key);
   const url =
     "https://kartta.hel.fi/ws/geoserver/avoindata/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Ortoilmakuva_2025_5cm&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX=" +
@@ -73,7 +71,7 @@ function mask(key) {
   const canvas = createCanvas(side + 2 * margin, side + 2 * margin);
   const c = canvas.getContext("2d");
   c.translate(margin, margin);
-  c.scale(side / 1216, side / 1216);
+  c.scale(side / tileSize, side / tileSize);
   c.lineJoin = c.lineCap = "round";
   const layers = new VectorTile(
     new PbfReader(readFileSync("public/tiles/" + key + ".pbf")),
@@ -86,7 +84,7 @@ function mask(key) {
       if (p.brunnel === "tunnel" || p.layer < 0) continue;
       const w = width(p);
       if (!w) continue;
-      const k = 1216 / f.extent;
+      const k = tileSize / f.extent;
       const path = new Path2D();
       for (const ring of f.loadGeometry()) {
         for (let j = 0; j < ring.length; j++) {
@@ -120,25 +118,25 @@ function mask(key) {
   };
   draw(layers.transportation, (p) => widths[p.class] || 0);
   // Open-air parking alongside the Old Market Hall extends well beyond the POI.
-  if (key === "9327-4742") c.fillRect(760, 964, 62, 81);
-  const [x, y] = key.split("-").map(Number);
+  if (key === stationTile) c.fillRect(760, 964, 62, 81);
+  const [x, y] = localTile(key);
   for (const [edge, [enabled, start]] of [
-    [!tiles.includes((x-1)+"-"+y), true],
-    [!tiles.includes((x+1)+"-"+y), false],
-    [!tiles.includes(x+"-"+(y-1)), true],
-    [!tiles.includes(x+"-"+(y+1)), false],
+    [!bundledTile(x - 1, y), true],
+    [!bundledTile(x + 1, y), false],
+    [!bundledTile(x, y - 1), true],
+    [!bundledTile(x, y + 1), false],
   ].entries()) {
     if (!enabled) continue;
     const vertical = edge > 1;
-    const from = start ? 0 : 1216,
-      to = start ? 76 : 1140;
+    const from = start ? 0 : tileSize,
+      to = start ? 76 : tileSize - 76;
     const g = vertical
       ? c.createLinearGradient(0, from, 0, to)
       : c.createLinearGradient(from, 0, to, 0);
     g.addColorStop(0, "#000");
     g.addColorStop(1, "#0000");
     c.fillStyle = g;
-    c.fillRect(-20, -20, 1256, 1256);
+    c.fillRect(-20, -20, tileSize + 40, tileSize + 40);
   }
   const soft = createCanvas(side, side),
     ctx = soft.getContext("2d");

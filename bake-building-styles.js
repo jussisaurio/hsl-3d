@@ -1,3 +1,6 @@
+import { projectMercator, mercatorBounds } from "./domain/mercator.js";
+import { bundledBounds } from "./domain/map-source.js";
+import { tileSize, localTile } from "./domain/grid.js";
 // Join Helsinki's open building register to the map offline. Nothing
 // identifying an address, household or person goes into the app.
 import {
@@ -11,8 +14,9 @@ import earcut from "earcut";
 import { fitWalls } from "./wall-height.js";
 import { buildingStyle, alphabet } from "./building-style.js";
 
+const bbox = mercatorBounds(bundledBounds).map(Math.round).join(",");
 const url =
-  "https://kartta.hel.fi/ws/geoserver/avoindata/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoindata:Rakennukset_alue_rekisteritiedot&outputFormat=application/json&srsName=EPSG:3857&propertyName=geom,c_julkisivu,c_rakeaine,c_kayttark,c_valmpvm,i_kerrlkm&bbox=2766409,8428864,2785977,8445986,EPSG:3857&count=90000";
+  "https://kartta.hel.fi/ws/geoserver/avoindata/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=avoindata:Rakennukset_alue_rekisteritiedot&outputFormat=application/json&srsName=EPSG:3857&propertyName=geom,c_julkisivu,c_rakeaine,c_kayttark,c_valmpvm,i_kerrlkm&bbox=" + bbox + ",EPSG:3857&count=90000";
 const data = process.argv[2]
   ? JSON.parse(read(process.argv[2]))
   : await (await fetch(url)).json();
@@ -21,8 +25,7 @@ if (
   !data.crs.properties.name.endsWith("3857")
 )
   throw Error("Incomplete building register");
-const grid = new Map(),
-  scale = 8192 / (Math.PI * 6378137);
+const grid = new Map();
 const cell = (x, z) => Math.floor(x / 32) + 4096 * Math.floor(z / 32);
 for (const { geometry, properties: p } of data.features) {
   if (
@@ -40,10 +43,7 @@ for (const { geometry, properties: p } of data.features) {
     ? [geometry.coordinates]
     : geometry.coordinates) {
     const rings = poly.map((ring) =>
-      ring.map(([x, z]) => [
-        (x * scale - 1135) * 1216,
-        (3450 - z * scale) * 1216,
-      ]),
+      ring.map(([x, z]) => projectMercator(x, z)),
     );
     const x = rings[0].map((a) => a[0]),
       z = rings[0].map((a) => a[1]);
@@ -109,7 +109,7 @@ function bakeFootprints() {
   for (const file of ls("public/tiles").sort()) {
     if (!file.endsWith(".pbf")) continue;
     const key = file.slice(0, -4),
-      [a, b] = key.split("-").map(Number);
+      [a, b] = localTile(key);
     const layer = new VectorTile(new PbfReader(read("public/tiles/" + file)))
       .layers.building;
     let codes = "";
@@ -125,8 +125,8 @@ function bakeFootprints() {
           if (points.length) holes.push(points.length / 2);
           for (const p of ring.slice(0, -1))
             points.push(
-              (a - 9327 + p.x / f.extent) * 1216,
-              (b - 4742 + p.y / f.extent) * 1216,
+              (a + p.x / f.extent) * tileSize,
+              (b + p.y / f.extent) * tileSize,
             );
         }
         const indices = earcut(points, holes),

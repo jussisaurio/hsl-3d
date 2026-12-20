@@ -1,3 +1,5 @@
+import { fleetCapacity } from "../fleet-instances.js";
+import { unproject } from "../domain/grid.js";
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
@@ -36,7 +38,7 @@ try {
           errors.push(m.text().slice(0, 800));
       });
       page.setDefaultTimeout(20000);
-      await page.addInitScript(() => {
+      await page.addInitScript((capacity) => {
         window.Worker = class extends window.Worker {
           constructor(url, options) {
             super(url, options);
@@ -87,7 +89,7 @@ try {
               target === this.ARRAY_BUFFER &&
               object &&
               array instanceof Float32Array &&
-              array.length === 1024
+              array.length === capacity
             ) {
               contents.set(object, array[0]);
               if (doorBuffers.has(object)) values.push(array[0]);
@@ -95,13 +97,12 @@ try {
             return update.apply(this, arguments);
           };
         }
-      });
+      }, fleetCapacity);
       await page.route("**/hfp.worker-*.js", (r) =>
         r.fulfill({
           contentType: "application/javascript",
           body: `
-    const lat=Math.atan(Math.sinh(Math.PI*(1-(4742+298/1216)/8192)))*180/Math.PI;
-    const lon=((245/1216+9327-8192)*360)/16384;
+    const [lat,lon]=${JSON.stringify(unproject(245, 298))};
     let doors=0,last=0;
     function send(){
      const t=Math.floor(Date.now()/1000)-3;

@@ -1,3 +1,4 @@
+import { stationTile } from "./domain/grid.js";
 import {
   readFileSync as read,
   writeFileSync,
@@ -17,7 +18,7 @@ for (const [key, { parts }] of Object.entries(
 )) {
   const meshes = Array.from({ length: parts }, (_, i) => floats(key + "-" + i));
   const pages = JSON.parse(
-    read(city + "detail/" + (key === "9327-4742" ? "index" : key) + ".json"),
+    read(city + "detail/" + (key === stationTile ? "index" : key) + ".json"),
   );
   const packed = [];
   for (const page of pages) {

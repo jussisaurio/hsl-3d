@@ -1,3 +1,4 @@
+import { project } from "../domain/grid.js";
 import { decodeStops } from "../street-stop-codec.js";
 // Short, aggregate-only live probe. Count each bus/stop pair once at each
 // eligibility stage. No passenger counts, individual records or log files.
@@ -32,11 +33,7 @@ listenHfp(
       doors,
     ] of rows) {
       if (mode !== "bus") continue;
-      const x = ((lon / 360) * 16384 + 8192 - 9327) * 1216;
-      const z =
-        (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-          4742) *
-        1216;
+      const [x, z] = project(lat, lon);
       if (!streams.has(id)) streams.set(id, { id, mode, pose: {}, points: [] });
       const { points } = streams.get(id);
       if (points.length && points.at(-1).time >= time) continue;

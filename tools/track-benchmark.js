@@ -1,3 +1,4 @@
+import { tileSize, localTile, project, keyAt, stationTile } from "../domain/grid.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -12,10 +13,10 @@ let count = 0;
 for (const f of readdirSync("public/tiles")) {
   if (!/^\d+-\d+\.pbf$/.test(f)) continue;
   const key = f.slice(0, -4),
-    [a, b] = key.split("-").map(Number);
+    [a, b] = localTile(key);
   const layer = new VectorTile(new PbfReader(readFileSync("public/tiles/" + f)))
     .layers.transportation;
-  if (key === "9327-4742") platforms = stationTracks(layer, 1216);
+  if (key === stationTile) platforms = stationTracks(layer, tileSize);
   const tram = [],
     rail = [];
   for (let i = 0; i < layer?.length; i++) {
@@ -33,15 +34,15 @@ for (const f of readdirSync("public/tiles")) {
       for (let j = 1; j < line.length; j++) {
         for (const point of [line[j - 1], line[j]])
           dest.push(
-            (point.x * 1216) / way.extent,
-            (point.y * 1216) / way.extent,
+            (point.x * tileSize) / way.extent,
+            (point.y * tileSize) / way.extent,
           );
       }
   }
   keys.add(key);
   count += (tram.length + rail.length) / 4;
   tramTile(
-    { key, x: a - 9327, y: b - 4742 },
+    { key, x: a, y: b },
     new Float32Array(tram),
     new Float32Array(rail),
   );
@@ -52,12 +53,10 @@ for (const [time, mode, id, , , lat, lon, angle] of JSON.parse(
   readFileSync("public/replay.json"),
 )) {
   if (!["train", "tram"].includes(mode)) continue;
-  const a = 8192 + (lon * 16384) / 360,
-    b = 8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI);
-  if (keys.has(Math.floor(a) + "-" + Math.floor(b))) {
+  const [x, z] = project(lat, lon);
+  if (keys.has(keyAt(x, z))) {
     samples.push({
-      x: (a - 9327) * 1216,
-      z: (b - 4742) * 1216,
+      x, z,
       angle: angle || 0,
       id,
       mode,

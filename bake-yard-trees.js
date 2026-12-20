@@ -1,3 +1,5 @@
+import { mercatorTile } from "./domain/mercator.js";
+import { tileSize, localTile } from "./domain/grid.js";
 // Download only the four HSY canopy classes. One pixel per map metre.
 import {
   readFileSync as read,
@@ -17,29 +19,26 @@ const cache = process.argv[2] || "/tmp/hsl-canopy";
 mkdirSync(cache, { recursive: true });
 const finishes = JSON.parse(read("building-styles.json"));
 const tiles = Object.keys(finishes).filter((key) => {
-  const [x, y] = key.split("-").map(Number);
+  const [x, y] = localTile(key);
   return (
-    groundPack(x - 9327, y - 4742) !== coreGround &&
+    groundPack(x, y) !== coreGround &&
     [...finishes[key]].filter((c) => alphabet.indexOf(c) % 9 === 4).length >= 35
   );
 });
 const layers = ["2_10m", "10_15m", "15_20m", "yli20m"]
   .map((h) => "asuminen_ja_maankaytto:latvuspeitto_puusto_" + h + "_2024")
   .join(",");
-const n = 1216;
+const n = tileSize;
 for (const key of tiles) {
   const file = join(cache, key + ".png");
   if (existsSync(file)) continue;
-  const [x, y] = key.split("-").map(Number);
-  const box = [x - 8192, 8192 - y - 1, x - 8191, 8192 - y]
-    .map((a) => (a * 40075016.68557849) / 16384)
-    .join(",");
+  const box = mercatorTile(key).join(",");
   const url =
     "https://kartta.hsy.fi/geoserver/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=" +
     layers +
     "&FORMAT=image/png&STYLES=&SRS=EPSG:3857&BBOX=" +
     box +
-    "&WIDTH=1216&HEIGHT=1216&TRANSPARENT=true";
+    `&WIDTH=${n}&HEIGHT=${n}&TRANSPARENT=true`;
   execFileSync("curl", [
     "-fsSL",
     "--max-time",

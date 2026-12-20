@@ -1,3 +1,4 @@
+import { stationTile } from "../domain/grid.js";
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import { readdir } from "node:fs/promises";
@@ -649,7 +650,7 @@ try {
 // Count a fixed set of resources regardless of how many neighbouring
 // tiles have started streaming by the time the screenshot is taken.
 function checkStationTraffic(rows) {
-  const key = "9327-4742";
+  const key = stationTile;
   const required = [
     `/tiles/${key}.pbf`,
     `/low/${key}.webp`,

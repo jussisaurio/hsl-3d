@@ -39,3 +39,14 @@ export function keyAt(x, z) {
   return tileKey(Math.floor(x / tileSize), Math.floor(z / tileSize));
 }
 export const stationTile = tileKey(0, 0);
+
+// Asset names use absolute XYZ indices. A local row increases southward.
+export function localTile(key) {
+  const match = /^(\d+)-(\d+)$/.exec(key);
+  if (!match) throw new RangeError("Invalid tile key " + key);
+  const x = Number(match[1]),
+    y = Number(match[2]);
+  if (x >= tilesAcross || y >= tilesAcross)
+    throw new RangeError("Tile outside grid " + key);
+  return [x - originX, y - originZ];
+}

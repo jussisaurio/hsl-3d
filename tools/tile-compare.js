@@ -1,3 +1,4 @@
+import { stationTile } from "../domain/grid.js";
 // Pass the directory of a previous Pages build. Compare real worker
 // outputs in one browser, alternating which build renders each tile first.
 import assert from "node:assert/strict";
@@ -86,7 +87,7 @@ try {
     );
   }
   const times = [[], []];
-  for (const [i, key] of ["9327-4742", ...keys].entries()) {
+  for (const [i, key] of [stationTile, ...keys].entries()) {
     const pair = [];
     for (const index of i % 2 ? [1, 0] : [0, 1]) {
       const { hashes, ms } = await pages[index].evaluate(

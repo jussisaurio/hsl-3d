@@ -1,3 +1,4 @@
+import { stationTile } from "../domain/grid.js";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -93,7 +94,7 @@ try {
     "/ortho/",
     "/city/detail/",
     "/roofs/kaivokatu.jpg",
-    "/roofs/9327-4742.json",
+    "/roofs/" + stationTile + ".json",
     "/traffic.json",
     "/stops.json",
     "/harbor.json",

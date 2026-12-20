@@ -1,3 +1,4 @@
+import { stationTile } from "../domain/grid.js";
 // Rotate over the forecourt with a counter-rotating mirror. Compare the same camera with
 // and without access to the four screen edges, keeping the exact sphere test.
 import assert from "node:assert/strict";
@@ -22,8 +23,8 @@ assert(heightAt(141, 405) > 1);
 const scene = new T.Scene();
 installCrowd(scene);
 walkers(
-  { x: 0, y: 0, concourse: [], key: "9327-4742" },
-  footways(null, "9327-4742"),
+  { x: 0, y: 0, concourse: [], key: stationTile },
+  footways(null, stationTile),
 );
 const camera = new T.PerspectiveCamera(45, 1.6, 0.1, 1500);
 const mirror = new T.Frustum(),

@@ -1,3 +1,4 @@
+import { unproject } from "../domain/grid.js";
 import { createServer } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
@@ -41,8 +42,7 @@ try {
         r.fulfill({
           contentType: "application/javascript",
           body: `
- const lat=Math.atan(Math.sinh(Math.PI*(1-(4742+417/1216)/8192)))*180/Math.PI;
- const lon=((244/1216+9327-8192)*360)/16384;
+ const [lat,lon]=${JSON.stringify(unproject(244, 417))};
  let routeId="1078",nextPole=1020105,doors=null,last=0,moving=0,arrive=false,incoming=false;
  function send(){
   const time=Math.floor(Date.now()/1000)-3;

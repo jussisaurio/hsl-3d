@@ -1,3 +1,4 @@
+import { tileSize } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -19,9 +20,9 @@ for (let file of fs.readdirSync("public/tiles")) {
   let n = 1536,
     canvas = createCanvas(n, n),
     c = canvas.getContext("2d");
-  c.scale(n / 1216, n / 1216);
+  c.scale(n / tileSize, n / tileSize);
   c.fillStyle = "#283146";
-  c.fillRect(0, 0, 1216, 1216);
+  c.fillRect(0, 0, tileSize, tileSize);
   function paths(key, fn) {
     let l = layers[key];
     for (let i = 0; i < l?.length; i++) {
@@ -30,8 +31,8 @@ for (let file of fs.readdirSync("public/tiles")) {
         a = f.loadGeometry();
       for (let ring of a) {
         for (let [j, v] of ring.entries()) {
-          v.x *= 1216 / f.extent;
-          v.y *= 1216 / f.extent;
+          v.x *= tileSize / f.extent;
+          v.y *= tileSize / f.extent;
           p[j ? "lineTo" : "moveTo"](v.x, v.y);
         }
       }
@@ -53,12 +54,12 @@ for (let file of fs.readdirSync("public/tiles")) {
     for (let i = 0; i < ((w - x) * (h - y)) / 48; i++) {
       let u = x + rand() * (w - x),
         v = y + rand() * (h - y);
-      if (!c.isPointInPath(p, (u * n) / 1216, (v * n) / 1216)) continue;
+      if (!c.isPointInPath(p, (u * n) / tileSize, (v * n) / tileSize)) continue;
       if (
         u > 0 &&
         v > 0 &&
-        u < 1216 &&
-        v < 1216 &&
+        u < tileSize &&
+        v < tileSize &&
         rand() < (s.class === "grass" ? 0.19 : 0.62)
       )
         grove.push(Math.round(u), Math.round(v));
@@ -126,7 +127,7 @@ for (let file of fs.readdirSync("public/tiles")) {
           for (let k = 6; k < d; k += 22 + rand() * 16) {
             let u = x + (dx * k - dy * w * 0.45) / d,
               v = y + (dy * k + dx * w * 0.45) / d;
-            if (u > 0 && v > 0 && u < 1216 && v < 1216)
+            if (u > 0 && v > 0 && u < tileSize && v < tileSize)
               lamps.push(
                 Math.round(u),
                 Math.round(v),

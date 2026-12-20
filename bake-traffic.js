@@ -1,3 +1,4 @@
+import { tileSize, tileKey } from "./domain/grid.js";
 // Derive plausible right-hand traffic from mapped carriageways. These paths
 // are decorative simulation data and are independent of the HSL live feed.
 import { readFile, writeFile } from "node:fs/promises";
@@ -28,17 +29,21 @@ function link(a, b, grade, one) {
 }
 for (let tx = -2; tx < 2; tx++)
   for (let tz = -2; tz < 2; tz++) {
-    const id = 9327 + tx + "-" + (4742 + tz);
+    const id = tileKey(tx, tz);
     const map = new VectorTile(
       new PbfReader(await readFile("public/tiles/" + id + ".pbf")),
     );
     const layer = map.layers.transportation;
-    if (tx >= -1 && tx <= 0 && tz >= -1 && tz <= 0)
+    if (tx >= -1 && tx <= 0 && tz >= -1 && tz <= 0) {
+      const data = await readFile("public/city/" + id + ".mask");
+      const side = Math.sqrt(data.length);
+      if (!side || !Number.isInteger(side)) throw Error("Invalid traffic mask " + id);
       masks.push({
-        x: tx * 1216,
-        z: tz * 1216,
-        data: await readFile("public/city/" + id + ".mask"),
+        x: tx * tileSize,
+        z: tz * tileSize,
+        data, side, scale: side / tileSize,
       });
+    }
     for (let i = 0; i < layer?.length; i++) {
       const f = layer.feature(i),
         p = f.properties;
@@ -53,13 +58,13 @@ for (let tx = -2; tx < 2; tx++)
         p.surface === "unpaved"
       )
         continue;
-      const k = 1216 / f.extent;
+      const k = tileSize / f.extent;
       for (const ring of f.loadGeometry()) {
         for (let j = 1; j < ring.length; j++) {
           const a = ring[j - 1],
             b = ring[j];
-          const u = [tx * 1216 + a.x * k, tz * 1216 + a.y * k],
-            v = [tx * 1216 + b.x * k, tz * 1216 + b.y * k];
+          const u = [tx * tileSize + a.x * k, tz * tileSize + a.y * k],
+            v = [tx * tileSize + b.x * k, tz * tileSize + b.y * k];
           if (
             a.x + b.x < 0 ||
             a.y + b.y < 0 ||
@@ -99,8 +104,8 @@ function blocked(x, z) {
   for (const m of masks) {
     const u = x - m.x,
       v = z - m.z;
-    if (u >= 0 && u < 1216 && v >= 0 && v < 1216)
-      return m.data[Math.floor(u / 2) + 608 * Math.floor(v / 2)] > 0;
+    if (u >= 0 && u < tileSize && v >= 0 && v < tileSize)
+      return m.data[Math.floor(u * m.scale) + m.side * Math.floor(v * m.scale)] > 0;
   }
   return false;
 }

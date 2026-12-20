@@ -4,6 +4,8 @@ import {
   project,
   unproject,
   keyAt,
+  localTile,
+  tileKey,
   stationTile,
   limits,
   tileSize,
@@ -33,6 +35,8 @@ test("tile addresses floor west and north of the origin", () => {
 
 import {
   bundledTile,
+  bundledBounds,
+  bundledKeys,
   regionalTileURL,
   overviewSource,
 } from "../domain/map-source.js";
@@ -45,6 +49,7 @@ test("street, packaging and overview agree on tile coverage and URLs", () => {
       name.endsWith(".pbf"),
     ),
   );
+  assert.deepEqual(new Set(bundledKeys().map((key) => key + ".pbf")), local);
   for (let x = -5; x <= 4; x++)
     for (let z = -4; z <= 4; z++) {
       const [column, row] = keyAt(x * tileSize, z * tileSize).split("-");
@@ -109,4 +114,33 @@ test("guess and archive coordinates round trip even for a shifted rectangular fr
     mapTiles(mapFrame(-tileSize, 0, tileSize * 2, tileSize)).map((t) => t.key),
     ["9326-4742", "9327-4742"],
   );
+});
+
+import {
+  mercatorBounds,
+  mercatorTile,
+  projectMercator,
+} from "../domain/mercator.js";
+
+test("municipal imagery and building polygons use the same tile edges", () => {
+  // Published register query in EPSG:3857, independent of the XYZ conversion.
+  assert.deepEqual(
+    mercatorBounds(bundledBounds).map(Math.round),
+    [2766409, 8428864, 2785977, 8445986],
+  );
+  for (const key of bundledKeys()) {
+    const [x, z] = localTile(key);
+    assert.equal(tileKey(x, z), key);
+    const [left, bottom, right, top] = mercatorTile(key);
+    assert.equal(right, mercatorTile(tileKey(x + 1, z))[0]);
+    assert.equal(bottom, mercatorTile(tileKey(x, z + 1))[3]);
+    const [west, north] = projectMercator(left, top);
+    const [east, south] = projectMercator(right, bottom);
+    assert.ok(Math.hypot(west - x * tileSize, north - z * tileSize) < 1e-6);
+    assert.ok(
+      Math.hypot(east - west - tileSize, south - north - tileSize) < 1e-6,
+    );
+  }
+  for (const key of ["", "1-2.bin", "-4-3", "999999-2", "12-3-4"])
+    assert.throws(() => localTile(key), RangeError);
 });

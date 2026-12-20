@@ -1,3 +1,4 @@
+import { unproject } from "../domain/grid.js";
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
@@ -64,9 +65,7 @@ try {
      setInterval(()=>{
        const t=Math.floor(Date.now()/1000)-3;
        if(t<=last)return;last=t;
-       const z=[381,381,357,346][stage];
-       const lat=Math.atan(Math.sinh(Math.PI*(1-(4742+z/1216)/8192)))*180/Math.PI;
-       const lon=((208.5/1216+9327-8192)*360)/16384;
+       const [lat,lon]=${JSON.stringify([381,381,357,346].map(z=>unproject(208.5,z)))}[stage];
        postMessage([
          [t,"bus","fixture","23","Ruskeasuo",lat,lon,0,stage===2?0:6,0,stage===1?1020116:1020115,stage===2?1:0,0,"1023"],
          [t,"bus","a","65","Rautatientori",60.189,24.955,0,0,0,1020106,null,null],

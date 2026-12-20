@@ -1,3 +1,4 @@
+import { unproject } from "../domain/grid.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { preview } from "vite";
 import { chromium, webkit } from "playwright";
@@ -50,8 +51,7 @@ try {
         r.fulfill({
           contentType: "application/javascript",
           body: `
-    const lat=Math.atan(Math.sinh(Math.PI*(1-(4742+298/1216)/8192)))*180/Math.PI;
-    const lon=((245/1216+9327-8192)*360)/16384;
+    const [lat,lon]=${JSON.stringify(unproject(245, 298))};
     let acc=0,last=0;
     function send(){
      const t=Math.floor(Date.now()/1000)-3;
