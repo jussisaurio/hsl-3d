@@ -22,8 +22,8 @@ function inject(src, id) {
       src,
       "const online = rideSource ?? connected;",
       `const online = rideSource ?? connected;
-   if(!online && start && window.seekRide!=null){
-    origin=now-1000*(window.seekRide-start-4);window.seekRide=null;
+   if(!online && playback && window.seekRide!=null){
+    origin=now-1000*(window.seekRide-playback.from);window.seekRide=null;
    }`,
     );
   if (id !== resolve("main.js")) return;

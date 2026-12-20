@@ -97,9 +97,7 @@ export function recorder(stream, now, online, route, color, current) {
   });
   for (const [cx, cy] of xy)
     shape($(".dots"), "circle", { cx, cy, r: 2.5, fill: "#fff" });
-  const signals =
-    online &&
-    rows.some((p) => doorLabel(p.doors) || Number.isFinite(p.acceleration));
+  const signals = rows.some((p) => doorLabel(p.doors) || Number.isFinite(p.acceleration));
   let gauge, pointer, chart;
   if (signals) {
     const wrap = document.createElement("div");

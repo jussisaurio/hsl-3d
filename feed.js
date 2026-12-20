@@ -1,4 +1,7 @@
-import { project, limits } from "./domain/grid.js";
+import { introRide, replaySpan, replaySecond, recordingStart, rideSpan, crossingChapter } from "./domain/replay.js";
+import { sampleTelemetry } from "./domain/observation.js";
+export { modes } from "./domain/observation.js";
+import { appendLive, appendRecorded } from "./infrastructure/vehicle-stream.js";
 import { onSuspension } from "./suspension.js";
 import { warmRoutes } from "./route-data.js";
 import { seedHours } from "./helsinki-time.js";
@@ -10,58 +13,15 @@ import { openReplay } from "./replay-codec.js";
 import {idleFleet, outsideIdleView} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { interpolate } from "./timeline.js";
-import { deckHeading, mooredUntil, sailing, wakeBend } from "./ferry-motion.js";
+import { mooredUntil, sailing, wakeBend } from "./ferry-motion.js";
 import { alignStream } from "./tram.js";
 const live = new Map(),
   recorded = new Map();
 let liveBatch = 0,
   last = -Infinity,
   receivedAt = -Infinity,
-  start,
-  end,
+  playback,
   origin;
-export const modes = ["bus", "tram", "train", "metro", "ferry"];
-function append(
-  store,
-  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop, doors, acceleration, routeId, ais,
-) {
-  if (!modes.includes(mode) || !line || line === "000" || !lat || !lon) return;
-  const [x, z] = project(lat, lon);
-  if (x < limits[0] || x > limits[1] || z < limits[2] || z > limits[3]) return;
-  let v = store.get(id);
-  if (!v) {
-    // Keep a common pose layout for all five modes. Track alignment and
-    // ferry motion can fill their optional channels without changing the
-    // object shape used by sampling, projection and label placement.
-    const pose = { id, mode, line, to, x, z, time, angle: -0, speed, delay,
-      bend: -0, hinges: undefined, railOffsets: undefined };
-    v = { mode, id, points: [], pose,
-      from: null, until: null, dx: -0, dz: -0, turn: -0, duration: -0 };
-    store.set(id, v);
-  }
-  const latest = v.points.at(-1);
-  if (latest?.time >= time) {
-    // HSL can resume just after the same sample arrived through AIS.
-    // Replace the supplemental point so the new trip owns this timestamp.
-    if (ais || !latest.ais || latest.time !== time || mode !== "ferry") return;
-    v.points.pop();
-  }
-
-  const point = { line, to, x, z, time, angle: angle || 0, speed, delay, nextStop };
-  if (store === live) {
-    if (mode === "ferry") {
-      if (ais) point.ais = true;
-      else v.hfp = point;
-      if (Number.isFinite(angle)) deckHeading(point, v.points.at(-1));
-    }
-    point.routeId = routeId;
-    point.doors = doors;
-    point.acceleration = acceleration;
-  }
-  v.points.push(point);
-  if (store === live && v.points.length > 45) v.points.shift();
-  return true;
-}
 let request, notify, watchWorker, token = 0;
 export function watchEvents(stream, line, update) {
   const item = request = { id: stream.id, mode: stream.mode, line, token: ++token };
@@ -109,7 +69,7 @@ function subscribe() {
       const seconds = Date.now() / 1000;
       let fresh = false;
       for (const row of data)
-        if (append(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
+        if (appendLive(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
       if (fresh) {
         if (!liveBatch) warmRoutes();
         liveBatch++;
@@ -147,7 +107,7 @@ export function hasReports() {
   return recorded.size>0 || live.size>2;
 }
 let crossingReplay = false, reverseAt;
-export async function connect(crossing = false, rideId = null, chapter) {
+export async function connect(crossing = false, ride = null, chapter) {
   // Do not race through a recorded departure while the tab is suspended.
   let hiddenAt = null;
   function pauseReplay() {
@@ -159,7 +119,7 @@ export async function connect(crossing = false, rideId = null, chapter) {
     hiddenAt = null;
   }
   onSuspension(pauseReplay, resumeReplay);
-  if (!crossing && !rideId) subscribe();
+  if (!crossing && !ride) subscribe();
   const primeReplay = primeHours();
   if (!crossing && files?.["/replay-start.pack"]) {
     const load = async path => {
@@ -173,63 +133,57 @@ export async function connect(crossing = false, rideId = null, chapter) {
     const head = openReplay(await opening ?? await load(path));
     const first = head.metadata;
     seedHours(first.hours);
-    const add = append.bind(null, recorded);
+    const add = appendRecorded.bind(null, recorded);
     primeReplay?.(first.start,first.end);
     // Deep links seek beyond the first window. Don't publish the fleet
     // until their requested departure is available.
-    if (!rideId) {
+    if (!ride) {
       head.read(add);
-      start = first.start;
-      end = first.cutoff;
+      playback = replaySpan(first.start, first.cutoff);
       origin = performance.now();
     }
     const tail = await pending;
     if (tail.error) throw tail.error;
-    const detail = await extendReplay(recorded, rideId ? head : null, openReplay(tail.bytes), append);
+    const detail = await extendReplay(recorded, ride ? head : null, openReplay(tail.bytes), appendRecorded);
     performance.mark("hsl-replay-ready", { detail });
-    if (!rideId) {
+    if (!ride) {
       // Preserve the clock if a slow fetch already looped the short replay.
-      const period = 1000*(end-start-5);
-      origin = expandedOrigin(origin, period, hiddenAt ?? performance.now());
-      end = first.end;
+      if (playback.period) origin = expandedOrigin(origin, playback.period * 1000, hiddenAt ?? performance.now());
+      playback = replaySpan(first.start, first.end);
       return;
     }
-    end = first.end;
+    playback = replaySpan(first.start, first.end);
   } else {
     const data = await (await fetch(crossing ? "/crossing.json" : "/replay.json")).json();
     const rows = data.rows ?? data;
-    rows.forEach((row) => append(recorded, ...row));
-    crossingReplay = crossing && !!data.rows;
-    reverseAt = data.reverse;
-    start = crossingReplay
-      ? chapter === "island" ? rows[0][0] : chapter === "arrival" ? data.arrival - 24 : data.approach
-      : rows[Math.floor(rows.length * 0.005)][0];
-    end = rows.at(-1)[0];
-    primeReplay?.(start,end);
-  }
-  // Keep the surrounding fleet on the original timeline for side views.
-  if (rideId) {
-    const points = recorded.get(rideId).points;
-    // Begin at the bus departure, skipping the initial terminal layover.
-    const from =
-      rideId === "90-1020"
-        ? 1797190573
-        : rideId === "6-1082"
-          ? 1797190558
-          : tramDeparture;
-    start = points.find((p) => p.time >= from).time;
-    end = points.at(-1).time;
+    rows.forEach((row) => appendRecorded(recorded, ...row));
+    playback = replaySpan(recordingStart(rows), rows.at(-1)[0]);
+    origin = performance.now();
+    if (crossing) {
+      const voyage = crossingChapter(data.rows ? data : { rows, approach: playback.start }, chapter);
+      playback = voyage.span;
+      crossingReplay = true;
+      reverseAt = voyage.reverse;
+      primeReplay?.(playback.start, playback.end);
+      return voyage;
+    }
+    primeReplay?.(playback.start, playback.end);
   }
   origin = performance.now();
+  if (ride) {
+    const span = rideSpan(ride, recorded);
+    if (!span) throw Error("Requested ride unavailable in this recording");
+    playback = span;
+    return ride;
+  }
 }
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
 const vehicles = [], nearby = idleFleet();
 // Reuse the full recording already fetched for offline operation. Never seek
 // while the short opening pack is still being extended.
-const tramDeparture = 1797190533;
 export function replayWindow() {
-  return { streams: recorded, from: start + 4, until: end - 1, crossing: crossingReplay };
+  return { streams: recorded, from: playback?.from, until: playback?.until, crossing: crossingReplay };
 }
 // Seek the whole recording, including the vessel. Never shift Live or
 // the normal offline fleet. Leave the final approach to watch in real time.
@@ -242,16 +196,18 @@ export function watchArrival(wait) {
   return true;
 }
 function replayTime(now) {
-  return start + 4 + (((now - origin) / 1000) % (end - start - 5));
+  return replaySecond(playback, (now - origin) / 1000);
 }
-export function canReplayTram() {
-  return end >= tramDeparture + 35 && start <= tramDeparture &&
-    recorded.get("40-422")?.points.at(-1)?.time >= tramDeparture + 35;
+export function canReplayIntro() {
+  if (!playback || playback.start > introRide.departure ||
+      playback.end < introRide.departure + introRide.minimumSeconds) return false;
+  const span = rideSpan(introRide, recorded);
+  return !!span && span.start === introRide.departure && span.end >= span.start + introRide.minimumSeconds;
 }
-export function replayTram(now) {
-  if (!canReplayTram()) return;
-  origin = now - (tramDeparture - start) * 1000;
-  return "40-422";
+export function replayIntro(now) {
+  if (!canReplayIntro()) return;
+  origin = now - (introRide.departure - playback.start) * 1000;
+  return introRide;
 }
 export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideSource, ferry) {
   // A followed vehicle belongs to one timeline. In particular a recording
@@ -273,20 +229,13 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
       const fix = ferry(v, seconds);
       if (fix) {
         const {line, to, routeId} = v.hfp;
-        append(live, fix.time, "ferry", v.id, line, to, fix.lat, fix.lon,
+        appendLive(live, fix.time, "ferry", v.id, line, to, fix.lat, fix.lon,
           fix.heading, fix.speed, null, null, null, null, routeId, true);
       }
     }
     const vehicle = interpolate(v, time, online);
     if (!vehicle) continue;
-    if (online) {
-      // Discrete state follows the displayed report, never the next
-      // interpolation endpoint. Drop stale readings during a dropout.
-      const point = v.points[v.cursor];
-      const fresh = time >= point.time && time - point.time < 4;
-      vehicle.doors = fresh ? point.doors : null;
-      vehicle.acceleration = fresh ? point.acceleration : null;
-    }
+    sampleTelemetry(vehicle, v.points[v.cursor], time);
     if (v.mode === "ferry") {
       const p = v.points,
         i = v.cursor;

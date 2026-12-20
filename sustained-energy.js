@@ -1,3 +1,5 @@
+import { rideFor, rideSpan } from "./domain/replay.js";
+import { appendRecorded } from "./infrastructure/vehicle-stream.js";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -176,11 +178,11 @@ if (
       thermal: [...new Set(host?.map((r) => r[1]))],
     }),
   );
-  // Same departure, stream end and five-second guard as feed.js.
-  const points = JSON.parse(readFileSync("public/replay.json", "utf8")).filter(
-    ([t, , id]) => id === "6-1082" && t >= 1797190558,
-  );
-  const periodMs = 1000 * (points.at(-1)[0] - points[0][0] - 5);
+  const ride = rideFor("bus");
+  const streams = new Map();
+  for (const row of JSON.parse(readFileSync("public/replay.json", "utf8")))
+    if (row[2] === ride.id) appendRecorded(streams, ...row);
+  const periodMs = 1000 * rideSpan(ride, streams).period;
   // Report absolute cadence changes separately. Comparisons requiring
   // identical target FPS and width must not hide a quality drop.
   for (let i = 0; i < frames.length; i += 12) {

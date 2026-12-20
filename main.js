@@ -1,3 +1,5 @@
+import { homeView } from "./domain/home-view.js";
+import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
 import { sameService, serviceIdentity } from "./domain/service.js";
@@ -104,7 +106,7 @@ import {
 } from "./world.js";
 import { pickRide, offsetText, speedTrace } from "./ride.js";
 import { doorLabel } from "./vehicle-instruments.js";
-import { connect, read, canReplayTram, replayTram, modes, history, hasReports } from "./feed.js";
+import { connect, read, canReplayIntro, replayIntro, modes, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 const colors = {
   bus: "#39adff",
@@ -189,7 +191,9 @@ const streetTour = streetLight === "night" || streetLight === "day";
 const stationLight = streetTour ? streetLight : query.get("station");
 const replayCrossing = crossing === "day" || crossing === "night";
 const ride = replayCrossing ? null : query.get("ride");
-const rideId = ride === "ferry" ? "60-4" : ride === "bus" ? "6-1082" : ride === "tram" ? (query.get("line") === "12" ? "40-633" : "40-422") : ride === "train" ? "90-1020" : null;
+const ridePlan = rideFor(ride, query.get("line"));
+const rideId = ridePlan?.id;
+let initialService;
 const coachRide = !!rideId && ride !== "train" && ride !== "ferry";
 const trainRide = ride === "train" ? query.get("view") : null;
 const initialView = query.get("view");
@@ -229,7 +233,16 @@ switchLight.onclick = () => {
     localStorage.setItem("hsl3d-light", day ? "day" : "night");
   } catch {}
 };
-connect(replayCrossing, rideId, query.get("from")).catch(console.error);
+connect(replayCrossing, ridePlan, query.get("from")).then(service => {
+  initialService = service;
+  if (ride && !ridePlan) popup("This ride is unavailable in the recording.");
+}).catch(error => {
+  console.error(error);
+  if (startRide) {
+    startRide = false;
+    popup("This ride is unavailable in the recording.");
+  }
+});
 const canvas = $("#overlay"),
   ctx = canvas.getContext("2d");
 const compact = compactDevice();
@@ -400,11 +413,11 @@ let subject = null,
 function home() {
   freeEye = false;
   subject = null;
-  x = 185;
-  z = 515;
-  targetDist = dist = 1370;
-  el = 0.55;
-  yaw = -2.38;
+  x = homeView.x;
+  z = homeView.z;
+  targetDist = dist = homeView.distance;
+  el = homeView.elevation;
+  yaw = homeView.yaw;
   follow = false;
 }
 home();
@@ -548,12 +561,12 @@ function updateExit(inside) {
       point => {
         used("alight");
         steer(true,true);
-        lastExit = point.id;
+        lastExit = point.service.id;
         x = point.x;
         z = point.z;
         yaw = point.yaw;
         if (point.onward) {
-          if (filter && filter !== "tram") setFilter("");
+          if (filter && filter !== point.onward.mode) setFilter("");
           onward = point.onward;
           yaw = 0;
           walkPitch = -.24;
@@ -1458,7 +1471,7 @@ const hops = lineHops($("#hop"), names, offer => {
   }
   const v = vehicles.find(a => sameService(a, offer));
   if (v && feedSecond - v.time <= 9 && !pendingBoard) board(v, true);
-}, canReplayTram, touchScreen);
+}, canReplayIntro, touchScreen);
 function board(service, hopping = false) {
   navigation.cancel();
   sprint?.close();
@@ -1905,7 +1918,7 @@ function frame(now) {
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   const flyingFree = steering && !walking;
   if (flyingFree) positionFly();
-  const intro = replayRequested && !selected && !pendingBoard && !steering && replayTram(now);
+  const intro = replayRequested && !selected && !pendingBoard && !steering && replayIntro(now);
   replayRequested = false;
   const localView = !intro && !pendingBoard && dist < 2000 && !regional && !selected && !trips?.active &&
     !startRide && $("#finder").hidden;
@@ -1944,22 +1957,25 @@ function frame(now) {
   }
   monitor?.mark(3);
   if (intro) {
-    const tram = vehicles.find(a => a.id === intro && a.line === "7");
-    if (tram) {
+    const service = vehicles.find(a => sameService(a, intro));
+    if (service) {
       replayVisit = true;
-      board(tram, true);
+      board(service, true);
     }
   }
-  if (startRide && vehicles.length) {
+  if (startRide && initialService) {
     startRide = false;
-    choose(rideId || (replayCrossing && vehicles.find(a => a.mode === "ferry")?.id) || vehicles[0].id);
-    trackCamera(
-      !!rideId || startSeat || (replayCrossing && query.get("view") === "deck"),
-      startDriver,
-      startSeat,
-      startOperator,
-    );
-    dist = targetDist;
+    const target = vehicles.find(v => replayCrossing
+      ? v.mode === initialService.mode && v.id === initialService.id
+      : sameService(v, initialService));
+    if (target) {
+      choose(target.id);
+      trackCamera(
+        !!rideId || startSeat || (replayCrossing && initialView === "deck"),
+        startDriver, startSeat, startOperator,
+      );
+      dist = targetDist;
+    } else popup("This ride is unavailable in the recording.");
   }
   let v = vehicles.find((a) => a.id === selected);
   if (replayCrossing && selected && (crossingRestart || !v)) {
@@ -2243,7 +2259,7 @@ function frame(now) {
   if (walking) {
     walkHud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
     if (onward && walkHud) {
-      walkHud.walkTo(onward, "2", online);
+      walkHud.walkTo(onward.row, onward.line, online);
       onward = undefined;
     }
     camera.position.set(x, freeCameraGround(x,z) + 1.7, z);

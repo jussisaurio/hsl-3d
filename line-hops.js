@@ -1,3 +1,5 @@
+import { homeView } from "./domain/home-view.js";
+import { introRide } from "./domain/replay.js";
 // Pick a real, moving service near the map centre. Once aboard, only offer
 // jumps within sighting distance. This is a camera cut, never a walking link.
 export function candidate(fleet, time, x, z, filter, lines, previous) {
@@ -157,8 +159,8 @@ export function lineHops(button, names, board, canReplay, touch = false) {
         count ||
         !online ||
         filter ||
-        x !== 185 ||
-        z !== 515 ||
+        x !== homeView.x ||
+        z !== homeView.z ||
         !canReplay?.()
       )
         return hide();
@@ -168,8 +170,8 @@ export function lineHops(button, names, board, canReplay, touch = false) {
         button.hidden = true;
         return;
       }
-      offer = { replay: true, line: "7" };
-      return show(offer, "Replay tram 7", "Snellmaninkatu", false);
+      offer = { replay: true, line: introRide.line };
+      return show(offer, "Replay " + introRide.mode + " " + introRide.line, introRide.stop, false);
     }
     quietSince = undefined;
     // Poses are mutated in place by the feed. Keep the advertised identity.

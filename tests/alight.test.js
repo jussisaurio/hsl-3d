@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { project } from "../domain/grid.js";
 import { landing } from "../alight.js";
 import { onIsland } from "../island-profile.js";
 import { dimensions } from "../vehicle-model.js";
@@ -85,14 +86,10 @@ const atGate = data("replay").filter(
 );
 assert(atGate.length >= 2);
 for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
-  const x = ((lon / 360) * 16384 + 8192 - 9327) * 1216;
-  const z =
-    (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-      4742) *
-    1216;
+  const [x, z] = project(lat, lon);
   const v = { mode: "ferry", id, line, x, z, angle, speed };
   const gate = leave(v);
-  assert.equal(gate.onward[4], "H0431");
+  assert.equal(gate.onward.row[4], "H0431");
   assert.deepEqual([gate.x, gate.z], [923.7, 777.1]);
   assert.equal(leave({ ...v, speed: 1 }), undefined);
   assert.equal(leave({ ...v, time: 69 }), undefined);
@@ -100,4 +97,18 @@ for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
     leave(v, () => false),
     undefined,
   );
+}
+
+// A second terminal configuration must work without changing the solver.
+{
+  const v = { ...bus, mode: "ferry", x: 931, z: 785, angle: 0 };
+  const connection = { mode: "tram", line: "9", pole: "H7771" };
+  const access = { gates: [{ x: 919, z: 780, connection }], decks: [] };
+  const row = [800, 700, 0, 1, "H7771", "Other stop", "19 9"];
+  const exit = (pole, clear = () => true) =>
+    landing(v, 80, [v], [pole], route, dimensions, clear, onPlatform, access);
+  assert.deepEqual(exit(row).onward, { mode: "tram", line: "9", row });
+  assert.equal(exit(row, () => false), undefined);
+  assert.equal(exit([...row.slice(0, 6), "19"]).onward, undefined);
+  assert.equal(exit(row.with(3, 0)).onward, undefined);
 }

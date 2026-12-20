@@ -1,3 +1,4 @@
+import { ferryAccess, resolveConnection } from "./domain/landings.js";
 import { servedStop, stationary } from "./boarding.js";
 import outlines from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
@@ -43,6 +44,7 @@ export function landing(
   dimensions,
   clear,
   island,
+  access = ferryAccess,
 ) {
   if (!stationary(v, time)) return;
   const stop = servedStop(v, rows, route);
@@ -96,32 +98,20 @@ export function landing(
       }
     }
   } else if (v.mode === "ferry") {
-    // Market Square ferry terminal 563881952. Place the passenger on
-    // the public side of the fence, facing the vessel beyond the gate.
-    if (
-      Math.hypot(923.7 - stop.point[0], 777.1 - stop.point[1]) < 40 &&
-      Math.hypot(v.x - 923.7, v.z - 777.1) < 30
-    ) {
-      tryPoint(923.7, 777.1, 25);
+    for (const { x, z, connection } of access.gates) {
+      if (Math.hypot(x - stop.point[0], z - stop.point[1]) >= 40 ||
+          Math.hypot(v.x - x, v.z - z) >= 30) continue;
+      tryPoint(x, z, 25);
       if (best) {
-        best.onward = rows.find(
-          (row) =>
-            row[4] === "H0431" && row[3] & 1 && row[6].split(" ").includes("2"),
-        );
+        best.onward = resolveConnection(connection, rows);
         return best;
       }
     }
-    // Surveyed landing decks 443717286, 443717287 and 117426287.
-    for (const [x, z] of [
-      [914, 820],
-      [915, 834],
-      [879, 820],
-      [880, 834],
-      [2492, 2787],
-      [2494, 2786],
-    ]) {
-      if (Math.hypot(x - stop.point[0], z - stop.point[1]) < 75)
-        tryPoint(x, z, 32);
+    for (const deck of access.decks) {
+      for (const [x, z] of deck.points) {
+        if (Math.hypot(x - stop.point[0], z - stop.point[1]) < 75)
+          tryPoint(x, z, 32);
+      }
     }
   }
   return best;

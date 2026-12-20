@@ -126,7 +126,7 @@ const edits = {
     [
       "const connected = now - last < 12000 && live.size > 2 && Math.abs(seconds - receivedAt) < 12;",
       `
-    if(!live.size) for(const row of window.bt.reports) append(live,...row);
+    if(!live.size) for(const row of window.bt.reports) appendLive(live,...row);
     const connected=true;`,
     ],
     ["? seconds - 3", "? window.bt.time"],

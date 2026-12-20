@@ -1,3 +1,4 @@
+import { sameService, serviceIdentity } from "./domain/service.js";
 import { rideCamera } from "./ride-camera.js";
 import { landing } from "./alight.js";
 import "./ride-exit.css";
@@ -13,7 +14,6 @@ export function installExit(state, dimensions, route, clear, island, walk) {
   const transfer = document.createElement("button");
   transfer.id = "quay-transfer";
   transfer.hidden = true;
-  transfer.textContent = "Get off & walk to tram 2 · H0431";
   button.after(transfer);
   const stops = installRideStops(button.parentNode, refresh, state);
   const label = button.lastChild;
@@ -43,7 +43,12 @@ export function installExit(state, dimensions, route, clear, island, walk) {
     const point =
       v && landing(v, time, vehicles, rows, route, dimensions, clear, island);
     stops(v, time, v && route(v), point);
-    offered = point && { id: v.id, ...point };
+    offered = point && { service: serviceIdentity(v), ...point };
+    if (point?.onward) {
+      const { mode, line, row } = point.onward;
+      const text = `Get off & walk to ${mode} ${line} · ${row[4]}`;
+      if (transfer.textContent !== text) transfer.textContent = text;
+    }
     if (transfer.hidden !== !point?.onward) transfer.hidden = !point?.onward;
     if (button.hidden !== !point) button.hidden = !point;
     if (point && label.textContent !== point.stop)
@@ -53,8 +58,9 @@ export function installExit(state, dimensions, route, clear, island, walk) {
     const old = offered;
     if (!old) return false;
     refresh();
-    if (old.id !== offered?.id || old.stop !== offered.stop) return false;
-    if (connect && (!old.onward || old.onward !== offered.onward)) return false;
+    if (!offered || !sameService(old.service, offered.service) || old.stop !== offered.stop) return false;
+    if (connect && (!old.onward || old.onward.row !== offered.onward?.row ||
+        old.onward.mode !== offered.onward.mode || old.onward.line !== offered.onward.line)) return false;
     walk(connect ? offered : { ...offered, onward: undefined });
     return true;
   }
