@@ -16,7 +16,7 @@ for (const name of packed) {
   }
 }
 const files = readdirSync("tests")
-  .filter((name) => name.endsWith(".test.js") && !packed.has(name))
+  .filter((name) => /\.test\.m?js$/.test(name) && !packed.has(name))
   .sort()
   .map((name) => "tests/" + name);
 console.log("Offline test files", files.length);

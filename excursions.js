@@ -1,3 +1,4 @@
+import { createFeatureSlot } from "./application/feature-slot.js";
 import { pinMap } from "./pin-map.js";
 import "./excursions.css";
 import { tripMenu } from "./trip-menu.mjs";
@@ -93,24 +94,17 @@ export function excursions(api) {
       storage = null;
     }
   }
-  let player,
-    quiet = false,
-    onFrame,
-    marine,
-    lastTrip,
-    menuScroll = 0,
-    serial = 0;
+  const feature = createFeatureSlot();
+  let quiet = false, lastTrip, menuScroll = 0;
   const markers = document.createElement("div");
   markers.id = "rivals";
   root.before(markers);
+  function animate(frame) {
+    feature.replace(() => ({ frame }));
+  }
   function clear() {
-    serial++;
-    player?.dispose();
-    player = null;
+    feature.clear();
     quiet = false;
-    onFrame = null;
-    marine?.dispose();
-    marine = null;
     markers.replaceChildren();
     root.onclick = null;
   }
@@ -235,81 +229,25 @@ export function excursions(api) {
         quiz: () => quiz(),
         inspect: inspection,
         print: () => machine(),
-        async timeMachine() {
-          page("Time machine", "<h3>Opening the archive…</h3>");
-          const token = serial;
-          try {
-            const { timeMachine } = await import("./history/time-machine.mjs");
-            if (serial === token) player = timeMachine(api, { page, button });
-          } catch (error) {
-            if (serial === token) empty("Archive unavailable", menu);
-            console.warn("Time machine unavailable", error);
-          }
-        },
+        timeMachine: archive,
         async album(b) {
-          const token=serial;
+          const token=feature.revision();
           b.disabled=true;
           try{
             const {album}=await import("./postcard-album.js");
-            if(serial===token) await album();
+            if(feature.revision()===token) await album();
           }catch{
-            if(serial===token)b.querySelector("small").textContent="Album unavailable · Try again";
+            if(feature.revision()===token)b.querySelector("small").textContent="Album unavailable · Try again";
           }finally{
             b.disabled=false;
-            if(serial===token) b.focus({preventScroll:true});
+            if(feature.revision()===token) b.focus({preventScroll:true});
           }
         },
-        async beat() {
-          page("Beat the tram", "<h3>Checking the pavements…</h3>");
-          const token = serial;
-          try {
-            const { beat } = await import("./beat/beat.mjs");
-            if (serial !== token) return;
-            onFrame = beat(api, { page, button });
-          } catch (error) {
-            if (serial === token) empty("No heats available", menu);
-            console.warn("Tram race unavailable", error);
-          }
-        },
+        beat: tramRace,
         weather: weatherRoom,
-        async reach() {
-          page("How far can I get?", "<h3>Opening the timetable…</h3>");
-          const token = serial;
-          try {
-            const { reach } = await import("./reach/reach.mjs");
-            if (serial === token) player = reach(api, { page, button });
-          } catch (error) {
-            if (serial === token || root.classList.contains("reach"))
-              empty("Timetable unavailable", menu);
-            console.warn("Reach map unavailable", error);
-          }
-        },
-        async pulse() {
-          page("City pulse", "<h3>Reading the network…</h3>");
-          const token = serial;
-          try {
-            const { pulse } = await import("./city-pulse.js");
-            if (serial !== token) return;
-            player = pulse(api, { page, button, labels, ride, speed, weatherRoom, harbourWatch });
-            onFrame = player.frame;
-          } catch (error) {
-            if (serial === token || root.classList.contains("city-pulse"))
-              empty("City pulse unavailable", menu);
-            console.warn("City pulse unavailable", error);
-          }
-        },
-        async radar() {
-          page("Fleet radar", "<h3>Warming up the antenna…</h3>");
-          const token = serial;
-          try {
-            const { radar } = await import("./fleet-radar.js");
-            if (serial !== token) return;
-            onFrame = radar(api, { page, button, ride, labels, speed, icon });
-          } catch (error) {
-            if (serial === token) empty("Radar offline", menu);
-            console.warn("Radar unavailable", error);
-          }
-        },
+        reach: reachMap,
+        pulse: cityPulse,
+        radar: fleetRadar,
         ships: harbourWatch,
         radio: desk,
         music,
@@ -324,38 +262,64 @@ export function excursions(api) {
       recent.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }
-  async function weatherRoom() {
-    page("Weather room", "<h3>Opening the weather room…</h3>");
-    const token = serial;
-    try {
-      const { atmosphere } = await import("./atmosphere.mjs");
-      if (serial !== token) return;
-      player = atmosphere(api, { page, button, close });
-    } catch (error) {
-      if (serial === token) empty("Weather unavailable", menu);
-      console.warn("Weather unavailable", error);
-    }
+  // The loading page owns its lifecycle. Rendering the loaded content
+  // updates that same panel without clearing its request or event handlers.
+  function lazyPage(title, loading, failure, load, mount) {
+    return function open() {
+      page(title, "<h3>" + loading + "</h3>");
+      return feature.open(load, mount, error => {
+        console.warn(title + " unavailable", error);
+        empty(failure, open);
+      });
+    };
   }
-  async function harbourWatch() {
-    page("Harbour watch", "<h3>Tuning in to marine traffic…</h3>");
-    const token = serial;
-    try {
-      const {watch} = await import("./harbour-watch.js");
-      if (serial !== token) return;
-      marine = watch(api, {page,button,markers,close});
-    } catch (error) {
-      console.warn("Harbour unavailable",error);
-      if (serial === token) empty("Port office closed", harbourWatch);
-    }
-  }
+  const controls = { page: panel, button };
+  const archive = lazyPage(
+    "Time machine", "Opening the archive…", "Archive unavailable",
+    () => import("./history/time-machine.mjs"),
+    ({ timeMachine }) => timeMachine(api, controls),
+  );
+  const tramRace = lazyPage(
+    "Beat the tram", "Checking the pavements…", "No heats available",
+    () => import("./beat/beat.mjs"),
+    ({ beat }) => ({ frame: beat(api, controls) }),
+  );
+  const reachMap = lazyPage(
+    "How far can I get?", "Opening the timetable…", "Timetable unavailable",
+    () => import("./reach/reach.mjs"),
+    ({ reach }) => reach(api, controls),
+  );
+  const cityPulse = lazyPage(
+    "City pulse", "Reading the network…", "City pulse unavailable",
+    () => import("./city-pulse.js"),
+    ({ pulse }) => pulse(api, { ...controls, labels, ride, speed, weatherRoom, harbourWatch }),
+  );
+  const fleetRadar = lazyPage(
+    "Fleet radar", "Warming up the antenna…", "Radar offline",
+    () => import("./fleet-radar.js"),
+    ({ radar }) => ({ frame: radar(api, { ...controls, ride, labels, speed, icon }) }),
+  );
+  const weatherRoom = lazyPage(
+    "Weather room", "Opening the weather room…", "Weather unavailable",
+    () => import("./atmosphere.mjs"),
+    ({ atmosphere }) => atmosphere(api, { ...controls, close }),
+  );
+  const harbourWatch = lazyPage(
+    "Harbour watch", "Tuning in to marine traffic…", "Port office closed",
+    () => import("./harbour-watch.js"),
+    ({ watch }) => {
+      const harbour = watch(api, { ...controls, markers, close });
+      return { water: harbour.update, dispose: harbour.dispose };
+    },
+  );
   async function inspection() {
     page("Stamp Duty", "<h3>Sorting the paperwork…</h3>");
-    const token = serial;
+    const token = feature.revision();
     try {
       const { shift, inspect } = await import("./inspection.js");
-      if (token !== serial) return;
+      if (token !== feature.revision()) return;
       const cards = await shift();
-      if (token !== serial) return;
+      if (token !== feature.revision()) return;
       inspect(cards, {
         page,
         button,
@@ -372,17 +336,17 @@ export function excursions(api) {
           );
           pin.textContent = stop.code;
           markers.append(pin);
-          onFrame = () => {
+          animate(() => {
             const p = api.project(stop.x, stop.z);
             pin.hidden = !p.visible;
             pin.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-100%)`;
-          };
+          });
         },
         machine,
         again: inspection,
       });
     } catch (error) {
-      if (token === serial) {
+      if (token === feature.revision()) {
         console.warn("Sign inspection unavailable", error);
         empty("Sign office closed", inspection);
       }
@@ -456,11 +420,11 @@ export function excursions(api) {
             : "A short course in patience"),
       );
     }
-    onFrame = (now) => {
+    animate((now) => {
       if (now - last < 300) return;
       last = now;
       refresh();
-    };
+    });
     refresh();
   }
   function empty(title, retry) {
@@ -476,6 +440,7 @@ export function excursions(api) {
     else empty("Service departed", menu);
   }
   function music() {
+    let player;
     const actions = {
       play: (b) => {
         const on = player.toggle();
@@ -503,7 +468,7 @@ export function excursions(api) {
       "studio",
     );
     const channels = Array.from(root.querySelectorAll(".channel"));
-    player = station(
+    feature.replace(() => player = station(
       api,
       (parts, step, muted, bpm, online) => {
         $("#fm-state").textContent =
@@ -524,7 +489,7 @@ export function excursions(api) {
         }
       },
       () => empty("Audio unavailable", music),
-    );
+    ));
   }
   function desk() {
     const { vehicles, time, online } = api.state();
@@ -619,7 +584,7 @@ export function excursions(api) {
         actions,
       );
       let last = -Infinity;
-      onFrame = (now) => {
+      animate((now) => {
         const state = api.state();
         if (!done && now - last >= 150) {
           last = now;
@@ -663,7 +628,7 @@ export function excursions(api) {
           }
         }
         projectRacers();
-      };
+      });
       projectRacers();
     }
     function projectRacers() {
@@ -969,10 +934,10 @@ export function excursions(api) {
   }
   async function sheet() {
     page("Stamp sheet", "<h3>Finding the perforator…</h3>");
-    const token = serial;
+    const token = feature.revision();
     try {
       const { stampSheet } = await import("./stamp-sheet.js");
-      if (token === serial)
+      if (token === feature.revision())
         stampSheet({
           page, button, book, file, machine,
           state: api.state,
@@ -981,20 +946,20 @@ export function excursions(api) {
         });
     } catch (error) {
       console.warn("Stamp sheet unavailable", error);
-      if (token === serial) empty("Printer offline", machine);
+      if (token === feature.revision()) empty("Printer offline", machine);
     }
   }
   async function issue(ticket, existing = false, fromSheet = false) {
     page("Ticket machine", "<h3>Printing…</h3>");
-    const token = serial;
+    const token = feature.revision();
     let drawTicket;
     try {
       ({ drawTicket } = await import("./souvenir.js"));
     } catch {
-      if (token === serial) empty("Printer offline", machine);
+      if (token === feature.revision()) empty("Printer offline", machine);
       return;
     }
-    if (token !== serial) return;
+    if (token !== feature.revision()) return;
     const art = document.createElement("canvas");
     if (!existing) file(ticket);
     drawTicket(art, ticket);
@@ -1034,7 +999,7 @@ export function excursions(api) {
     get active() {
       return !root.hidden;
     },
-    get water() { return marine?.update; },
+    get water() { return feature.active?.water; },
     open(ticket, challenge, showSheet, ships) {
       root.hidden = false;
       toggle.setAttribute("aria-expanded", "true");
@@ -1051,7 +1016,7 @@ export function excursions(api) {
     },
     close,
     frame(now) {
-      onFrame?.(now);
+      feature.active?.frame?.(now);
     },
   };
 }

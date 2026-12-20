@@ -18,7 +18,7 @@ const server = await createServer({
       if (id.endsWith("/places.js")) {
         return source + "\nif (location.search.includes('holdPreset')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
-      if (!/\/(excursions|rail-board|journey)\.js$/.test(id)) return;
+      if (!/\/(excursions|rail-board|journey|city-pulse)\.js$/.test(id)) return;
       return source + "\nawait new Promise(resolve => { window.finishImport = resolve; });";
     },
   }],
@@ -48,6 +48,16 @@ try {
   await page.keyboard.press("Escape");
   await page.click("#trips");
   await page.waitForSelector("#excursion");
+  await page.click('#excursion [data-go="pulse"]');
+  await page.waitForFunction(() => !!window.finishImport);
+  await page.click('#excursion [data-go="back"]');
+  await page.click('#excursion [data-go="radar"]');
+  await page.waitForSelector(".radar-status");
+  await release();
+  assert(await page.isVisible(".radar-status"), "late City pulse replaced Fleet radar");
+  await page.click('#excursion [data-go="back"]');
+  await page.click('#excursion [data-go="pulse"]');
+  await page.waitForSelector("#excursion.city-pulse");
   await page.keyboard.press("Escape");
   await page.click("#station-board");
   await page.waitForFunction(() => !!window.finishImport);
