@@ -1,3 +1,6 @@
+import { movementFeatures } from "./application/movement-features.js";
+import { walkObstacles } from "./walk-clearance.js";
+import { boardingOptions } from "./boarding.js";
 import { central, inBoardRange } from "./domain/rail-network.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
@@ -683,7 +686,6 @@ $("#plus").onclick = () => zoom(0.7);
 $("#minus").onclick = () => zoom(1.43);
 const mac = /Mac/.test(navigator.platform);
 const travel = travelKeys();
-let walkBoards;
 let walkPitch = 0, walkZoom = 1;
 // Fly owns a world-space eye. The map focus is derived from it for
 // streaming and picking, never used to steer the camera back to ground.
@@ -691,7 +693,19 @@ const eye = new T.Vector3();
 let altitudeScale = 1, flyFov = 45;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
-let walkHud, touchStick, sprint, lastExit, onward;
+let sprint, lastExit, onward;
+const movement = movementFeatures({
+  touch: touchScreen, scene, ground: freeCameraGround, roof: walkRoof,
+  loadHud: () => import("./walk-hud.js"),
+  loadStick: () => import("./touch-stick.js"),
+  loadBoards: () => import("./departures.js"),
+  position: () => online && !finder?.watchingStop && { x, z },
+  failed(feature, error) {
+    console.warn("Movement feature unavailable", feature, error);
+    if (feature === "stick") popup("Movement stick unavailable. Switch to Pan and try again.");
+    if (feature === "hud") popup("Walk controls unavailable. Switch to Pan and try again.");
+  },
+});
 function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
 const walkEye = {x:0, y:0, z:0};
 function obscured(a,b) {
@@ -700,8 +714,8 @@ function obscured(a,b) {
 function walkChoices(guide) {
   if (sprint || !session.walking || session.selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
   const nearbyStops = streetRegister.nearby(x,z);
-  const choices = walkHud.boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
-  if (guide && walkHud.guidingPast(choices, online, filter)) choices.length = 0;
+  const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
+  if (guide && movement.hud.guidingPast(choices, online, filter)) choices.length = 0;
   if (!choices.length && guide) {
     walkEye.x = x;
     walkEye.z = z;
@@ -786,26 +800,8 @@ function steer(mode) {
   if (enabled) used(onFoot ? "walk" : "fly");
   session.navigate(mode);
   lastExit = onward = undefined;
-  if (session.walking && !walkBoards) import("./departures.js").then(module=>{
-    walkBoards=module.walkBoards;
-    if(session.walking)walkBoards(()=>online && {x,z});
-  }).catch(()=>{});
-  else walkBoards?.(session.walking ? ()=>online && {x,z} : null);
-  if (session.walking && !walkHud) import("./walk-hud.js").then(m => {
-    walkHud = m;
-    m.trailScene(scene, freeCameraGround, walkRoof);
-  }).catch(() => {});
-  if (!session.walking) walkHud?.update();
+  movement.setMode(mode);
   freeEye = false;
-  if (touchScreen) {
-    if (enabled && !touchStick) import("./touch-stick.js").then(({stick}) => {
-      touchStick = stick;
-      stick.show(session.steering);
-    }).catch(() => {
-      if (session.steering) popup("Movement stick unavailable. Switch to Pan and try again.");
-    });
-    else touchStick?.show(enabled);
-  }
   $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
   $("#mode-fly").setAttribute("aria-pressed", String(enabled && !session.walking));
   $("#mode-walk").setAttribute("aria-pressed", String(session.walking));
@@ -882,7 +878,7 @@ function moveGround(dx, dy) {
     foot.z = z;
   }
   const safe = session.walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkHud?.walkObstacles(foot, destination, vehicles, filter, dimensions, platform.cars), freeCameraGround);
+    walkObstacles(foot, destination, vehicles, filter, dimensions, platform.cars), freeCameraGround);
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
@@ -961,16 +957,18 @@ const gestures = installMapGestures(canvas, {
   },
 });
 function resetCameraInput() {
-  walkHud?.releaseGuide();
+  movement.hud?.releaseGuide();
   gestures.reset();
   travel.clear();
 }
 window.addEventListener("blur", resetCameraInput);
 onSuspension(() => {
+  movement.suspend(true);
   resetCameraInput();
   sprint?.pause();
 }, () => {
   syncViewport();
+  movement.suspend(false);
   // Give the worker a full reconnect window after each suspension.
   session.resume(performance.now());
 });
@@ -1100,11 +1098,11 @@ function loadFinder(){
       navigation,
       cities, colors, limits, project, goToPlace, board,
       myLocation, showStationBoard,
-      walkingStops: () => session.walking && !sprint && walkHud ? streetRegister.nearby(x,z) : [],
+      walkingStops: () => session.walking && !sprint && movement.hud ? streetRegister.nearby(x,z) : [],
       walkTo(row, line) {
-        if (!session.walking || sprint || !walkHud) return;
+        if (!session.walking || sprint || !movement.hud) return;
         if (filter && filter !== row.mode) setFilter("");
-        walkHud.walkTo(row, line, online);
+        movement.hud.walkTo(row, line, online);
         wake();
       },
       state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
@@ -1300,14 +1298,14 @@ installMapKeyboard(window, {
     },
     inTrips: () => !!trips?.active,
     panelOpen: () => !$("#finder").hidden || !$("#source").hidden,
-    walkCode: key => walkHud?.enterCode(key),
+    walkCode: key => movement.hud?.enterCode(key),
     rideControl: action => rideExit?.control(action),
     hop() {
       if (!$("#hop").getClientRects().length) return false;
       $("#hop").click();
       return true;
     },
-    boardNearby: () => !sprint && walkHud?.boardNearest(),
+    boardNearby: () => !sprint && movement.hud?.boardNearest(),
     exitRide: () => rideExit?.exit(),
     manual() {
       navigation.cancel();
@@ -1366,7 +1364,7 @@ let view = { angle: 0, lift: 0 },
 function frame(now) {
   // @frame begin
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = (session.walking && walkHud?.holdingGuide) || shipView?.track.speed > 0 || sprint?.running || travel.active || touchStick?.active || flight !== null || session.follow || gestures.active ||
+  const moving = (session.walking && movement.hud?.holdingGuide) || shipView?.track.speed > 0 || sprint?.running || travel.active || movement.stick?.active || flight !== null || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1381,11 +1379,11 @@ function frame(now) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   gestures.step(now - viewTime);
-  if (session.walking && walkHud?.heldPointer != null) walkHud.followGuide(now, now - viewTime, moveGround,
-    touchStick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || !$("#finder").hidden || !$("#source").hidden);
-  if (touchStick?.active) {
+  if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, now - viewTime, moveGround,
+    movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || !$("#finder").hidden || !$("#source").hidden);
+  if (movement.stick?.active) {
     gestureWork(now);
-    touchStick.move(Math.min(50, now - viewTime), sprint ? raceMove : session.walking ? moveGround : moveFly, session.walking, dist);
+    movement.stick.move(Math.min(50, now - viewTime), sprint ? raceMove : session.walking ? moveGround : moveFly, session.walking, dist);
   }
   if (travel.active) {
     gestureWork(now);
@@ -1626,9 +1624,9 @@ function frame(now) {
   const heading = session.alongside ? (-v.angle * Math.PI) / 180 : 0;
   const offset = rideAim(ride?.bearing, v, yaw, range * Math.cos(elevation), w / h, dimensions);
   if (session.walking) {
-    walkHud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
-    if (onward && walkHud) {
-      walkHud.walkTo(onward.row, onward.line, online);
+    movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
+    if (onward && movement.hud) {
+      movement.hud.walkTo(onward.row, onward.line, online);
       onward = undefined;
     }
     camera.position.set(x, freeCameraGround(x,z) + walkingProfile.eyeHeight, z);
@@ -1790,7 +1788,7 @@ function frame(now) {
   }
   pinchStart = undefined;
   monitor?.mark('render');
-  const incoming = session.walking && walkHud?.incoming;
+  const incoming = session.walking && movement.hud?.incoming;
   // @frame overlay
   overlay.draw({
     path: activePath, vehicle: v, inRange, ribbon, filter, finder,
@@ -1801,7 +1799,7 @@ function frame(now) {
   if (sprint) {
     if (!session.walking || session.selected || !$("#finder").hidden || !$("#source").hidden) sprint.close();
     else if (sprint.running)
-      sprint.frame(x, z, ctx, screen, raceStreetReady(x,z) && (!touchScreen || !!touchStick));
+      sprint.frame(x, z, ctx, screen, raceStreetReady(x,z) && (!touchScreen || !!movement.stick));
   }
   if (trips?.active) trips.frame(now);
   monitor?.mark('overlay');

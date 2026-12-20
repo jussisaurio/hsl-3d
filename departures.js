@@ -1,3 +1,4 @@
+import { walkDepartures } from "./application/walk-departures.js";
 import { streetRegister } from "./street-register.js";
 import { boardContexts } from "./alert-match.js";
 import { attachNotices } from "./service-notices.js";
@@ -316,85 +317,12 @@ export function watchBoard(stop, node, filter, onDraw) {
   };
 }
 
-// A manually selected pole and the automatic electronic sign share one
-// reader, including an in-flight request if the same sign is already nearby.
-let endWalk, checkWalk, walkPick, walkFrame;
-export function readWalkTimes(code, show) {
-  const pick = (walkPick = { code, show });
-  checkWalk?.();
-  if (walkFrame?.code === code)
-    show(walkFrame.rows, walkFrame.message, walkFrame.stop);
-  return () => {
-    if (walkPick !== pick) return;
-    walkPick = null;
-    checkWalk?.();
-  };
-}
+const reader = walkDepartures({
+  nearby: (x,z) => streetRegister.nearby(x,z),
+  loadStops,
+  watch: (stop, draw) => watchBoard(stop, null, null, draw),
+});
+export const readWalkTimes = reader.select;
 export function walkBoards(position) {
-  endWalk?.();
-  if (!endpoint || !position) return;
-  let selected,
-    close,
-    revision = 0;
-  function check() {
-    const here = !document.hidden && position();
-    let nearest,
-      range = 32 * 32;
-    if (here && !document.getElementById("stop-watch")) {
-      if (walkPick) nearest = walkPick.code;
-      else
-        for (const row of streetRegister.nearby(here.x, here.z)) {
-          if (!row.shelter?.display) continue;
-          const d = (row.x - here.x) ** 2 + (row.z - here.z) ** 2;
-          if (d < range) {
-            range = d;
-            nearest = row.code;
-          }
-        }
-    }
-    if (nearest === selected) return;
-    selected = nearest;
-    walkFrame = null;
-    close?.();
-    close = null;
-    const token = ++revision;
-    if (nearest)
-      loadStops()
-        .then((stops) => {
-          if (revision !== token) return;
-          const s = stops.find((s) => s.code === nearest);
-          if (s?.id)
-            close = watchBoard(s, null, null, (rows, message) => {
-              if (revision !== token) return;
-              walkFrame = { code: nearest, rows, message, stop: s };
-              if (walkPick?.code === nearest) walkPick.show(rows, message, s);
-            });
-          else {
-            walkFrame = {
-              code: nearest,
-              rows: [],
-              message: "No timetable for this pole",
-            };
-            if (walkPick?.code === nearest)
-              walkPick.show([], walkFrame.message);
-          }
-        })
-        .catch(() => {
-          if (revision === token) {
-            selected = null;
-            if (walkPick?.code === nearest)
-              walkPick.show([], "Departures unavailable");
-          }
-        });
-  }
-  checkWalk = check;
-  const timer = setInterval(check, 3000);
-  if (walkPick) check();
-  endWalk = () => {
-    clearInterval(timer);
-    revision++;
-    close?.();
-    checkWalk = walkFrame = null;
-    endWalk = null;
-  };
+  return endpoint ? reader.start(position) : () => {};
 }

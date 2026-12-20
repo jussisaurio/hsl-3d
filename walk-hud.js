@@ -1,4 +1,3 @@
-export { walkObstacles } from "./walk-clearance.js";
 // Original low-resolution commuter portrait. Only loaded on foot.
 const hud = document.createElement("button");
 hud.id = "walk-hud";
@@ -257,7 +256,6 @@ export function enterCode(key) {
   return false;
 }
 let closed = false;
-export { boardingOptions } from "./boarding.js";
 import "./boarding.css";
 import { replayWindow, watchArrival } from "./feed.js";
 import { recordedWait } from "./replay-wait.js";
@@ -791,6 +789,22 @@ function scan(
   );
 }
 
+export function close() {
+  nextScan = 0;
+  endTrail();
+  departure.clear();
+  hideTimes();
+  sign.hidden = guide.hidden = true;
+  incoming = undefined;
+  target = current = null;
+  showOptions([]);
+  active = false;
+  hud.hidden = true;
+  hud.style.display = "none";
+  code = message = "";
+  world = undefined;
+}
+
 export function update(
   now,
   x,
@@ -802,21 +816,6 @@ export function update(
   history,
   time,
 ) {
-  if (now === undefined) {
-    nextScan = 0;
-    endTrail();
-    departure.clear();
-    hideTimes();
-    sign.hidden = guide.hidden = true;
-    incoming = undefined;
-    target = current = null;
-    showOptions([]);
-    active = false;
-    hud.hidden = true;
-    hud.style.display = "none";
-    code = message = "";
-    return;
-  }
   walkX = x;
   walkZ = z;
   walkYaw = yaw;

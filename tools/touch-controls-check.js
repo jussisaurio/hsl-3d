@@ -13,6 +13,10 @@ const server = live
           name: "test-navigation-pose",
           enforce: "pre",
           transform(src, id) {
+            if (id.endsWith("/walk-hud.js"))
+              return "await new Promise(resolve => window.finishWalkHud = resolve);\n" + src;
+            if (id.endsWith("/walk-clearance.js"))
+              return src.replace(/export function walkObstacles[^{]+\{/, "$& window.walkSweeps = (window.walkSweeps || 0) + 1;");
             if (id.endsWith("/main.js"))
               return (
                 src +
@@ -85,14 +89,30 @@ try {
       await tap("#mode-walk");
       await page.waitForSelector("#walk-stick");
       await page.waitForTimeout(750);
-      await shot("walk");
+      if (!live) {
+        await page.waitForFunction(() => !!window.finishWalkHud);
+        assert.equal(await page.locator("#walk-hud").count(), 0);
+      } else await shot("walk");
       await stickMotion("Walk");
+      if (!live && cdp)
+        assert(await page.evaluate(() => window.walkSweeps > 0),
+          "Walk must check collisions while the HUD is still loading");
       const walkingPose = !live && await page.evaluate(() => window.testPose());
       await tap("#mode-fly");
       await page.waitForTimeout(500);
       if (!live) {
         const flyingPose = await page.evaluate(() => window.testPose());
         assert.deepEqual(flyingPose, walkingPose, "Fly jumped away from walking pose");
+      }
+      if (!live) {
+        await page.evaluate(() => window.finishWalkHud());
+        await page.waitForSelector("#walk-hud", {state:"attached"});
+        assert(await page.isHidden("#walk-hud"));
+        await tap("#mode-walk");
+        await page.waitForSelector("#walk-hud");
+        assert.equal(await page.locator("#walk-stick").count(),1);
+        await shot("walk");
+        await tap("#mode-fly");
       }
       await shot("fly");
       await stickMotion("Fly");

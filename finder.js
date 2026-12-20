@@ -950,6 +950,9 @@ export function createFinder({
     },
     clear,
     draw,
+    get watchingStop() {
+      return !!watch;
+    },
     get map() {
       return map;
     },
