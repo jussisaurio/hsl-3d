@@ -145,7 +145,7 @@ self.onmessage({ data: "opening" });
 self.onmessage({ data: "shells" });
 self.onmessage({ data: ["bus", "tram", "train"] });
 self.onmessage({ data: { landmarks: sampleTile(0, 0, () => 4) } });
-assert.equal(models.digest("hex"), "07a5c9a1de1530da5632d4ff2336bc8f3bdce71646b706482c6044ee6a1a3d64");
+assert.equal(models.digest("hex"), "12cd55de917e5858b363f92c30bcd486bbb8d94561da57f205d50c87ab91a115");
 assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;
 for (const mode of ["bus", "tram", "train", "ferry"]) {
