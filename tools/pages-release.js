@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
-  overlap,
+  planRetention,
   readManifest,
   workerSource,
 } from "../infrastructure/pages-manifest.js";
@@ -66,12 +66,15 @@ try {
   const candidate = input === "--build" ? stageBuild() : input;
   const current = inspect(candidate);
   const previous = parent && inspect(parent);
-  const { retained, bytes } = overlap(current, previous);
+  const { retained, bytes, generations } = planRetention(current, previous);
   const source = readFileSync(
     new URL("../pages-sw.js", import.meta.url),
     "utf8",
   );
-  const worker = workerSource({ ...current.manifest, retained }, source);
+  const worker = workerSource(
+    { ...current.manifest, retained, generations },
+    source,
+  );
   const sw = git(["hash-object", "-w", "--stdin"], worker).trim();
   const updates = retained.map(
     (path) => "100644 " + previous.files.get(path).id + "\t" + path,
@@ -90,6 +93,8 @@ try {
   );
   console.error(
     "Pages overlap",
+    generations.length,
+    "prior releases,",
     retained.length,
     "files,",
     bytes,

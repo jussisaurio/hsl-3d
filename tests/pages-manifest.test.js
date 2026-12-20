@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   workerSource,
   readManifest,
-  overlap,
+  planRetention,
 } from "../infrastructure/pages-manifest.js";
 const shared = "assets/three-L0iWqGT8.js";
 const first = "assets/game-A1A1A1A1.js",
@@ -26,7 +26,11 @@ function release(features, retained = []) {
 }
 test("a cold build has no overlap and reads the legacy worker format", () => {
   const site = release([first]);
-  assert.deepEqual(overlap(site), { retained: [], bytes: 0 });
+  assert.deepEqual(planRetention(site), {
+    retained: [],
+    bytes: 0,
+    generations: [],
+  });
   const old = workerSource(site.manifest, "// old").replace(
     "const retained = [];\n",
     "",
@@ -34,29 +38,37 @@ test("a cold build has no overlap and reads the legacy worker format", () => {
   assert.deepEqual(readManifest(old), site.manifest);
 });
 
-test("only the prior generation survives, including unseen data and no extra bootstrap", () => {
+test("legacy retained assets survive a second upgrade without extra bootstrap", () => {
   const a = release([first, texture]),
     b = release([second]),
     c = release([third]);
-  const carry = overlap(b, a);
-  assert.deepEqual(carry, { retained: [first, texture], bytes: 24 });
+  const carry = planRetention(b, a);
+  assert.deepEqual(carry, {
+    retained: [first, texture],
+    bytes: 24,
+    generations: [2],
+  });
   const published = release([second], carry.retained);
   assert.deepEqual(published.manifest.bootstrap, [shared]);
-  assert.deepEqual(overlap(c, published), { retained: [second], bytes: 12 });
-  assert.deepEqual(overlap(b, published), { retained: [], bytes: 0 });
-  assert.deepEqual(overlap(a, published), { retained: [second], bytes: 12 });
-  assert.throws(() => overlap(published, a), /fresh/);
+  assert.deepEqual(planRetention(c, published).retained, [
+    second,
+    first,
+    texture,
+  ]);
+  assert.deepEqual(planRetention(b, published).retained, [first, texture]);
+  assert.deepEqual(planRetention(a, published).retained, [second]);
+  assert.throws(() => planRetention(published, a), /fresh/);
 });
 
 test("a reused immutable URL must still identify the same regular file", () => {
   const previous = release([first], [texture]),
     current = release([second, texture]);
   current.files.get(texture).id = "replacement";
-  assert.throws(() => overlap(current, previous), /changed bytes/);
+  assert.throws(() => planRetention(current, previous), /changed bytes/);
   previous.files.get(first).mode = "120000";
-  assert.throws(() => overlap(current, previous), /nonregular/);
+  assert.throws(() => planRetention(current, previous), /nonregular/);
   previous.files.delete(first);
-  assert.throws(() => overlap(current, previous), /Missing/);
+  assert.throws(() => planRetention(current, previous), /Missing/);
 });
 
 test("malformed manifests cannot retain arbitrary files or preload retired entries", () => {
@@ -79,4 +91,81 @@ test("malformed manifests cannot retain arbitrary files or preload retired entri
       ),
     ),
   );
+});
+
+test("older releases remain complete or age out together, even across a shared build", () => {
+  const oldest = release([first, texture]);
+  const publish = (next, previous, policy) => {
+    const plan = planRetention(next, previous, policy);
+    const site = release(next.manifest.paths.slice(1), plan.retained);
+    site.manifest = readManifest(
+      workerSource({ ...site.manifest, ...plan }, "// worker"),
+    );
+    return site;
+  };
+  const middle = publish(release([second, texture]), oldest);
+  const recent = publish(release([third]), middle);
+  assert.deepEqual(recent.manifest.retained, [second, texture, first]);
+  assert.deepEqual(recent.manifest.generations, [2, 1]);
+  const same = publish(release([third]), recent, { depth: 2, bytes: 100 });
+  assert.deepEqual(same.manifest.generations, [0, 2]);
+  assert.deepEqual(same.manifest.retained, [second, texture]);
+  const rollback = publish(release([first]), recent);
+  assert.deepEqual(rollback.manifest.retained, [third, second, texture]);
+  assert.deepEqual(rollback.manifest.bootstrap, [shared]);
+});
+
+test("a budget never splits a generation or drops the immediate parent", () => {
+  const parent = release([second], [first, texture]);
+  const current = release([third]);
+  const plan = (bytes) => planRetention(current, parent, { depth: 3, bytes });
+  assert.deepEqual(plan(0).retained, [second]);
+  assert.deepEqual(plan(35).retained, [second]);
+  assert.deepEqual(plan(36).retained, [second, first, texture]);
+  assert.equal(plan(36).bytes, 36);
+  for (const generations of [[1], [-1, 3], [2.5], ["2"], null]) {
+    assert.throws(
+      () =>
+        readManifest(
+          workerSource({ ...parent.manifest, generations }, "// worker"),
+        ),
+      /generation/,
+    );
+  }
+});
+
+test("every retained version keeps its entire dependency set through repeated releases and rollbacks", () => {
+  const versions = [
+    [first, texture],
+    [second],
+    [third, texture],
+    [second, first],
+    [first],
+    [],
+    [third],
+    [texture, second],
+    [second],
+    [third],
+  ];
+  for (const bytes of [0, 24, 36, Infinity]) {
+    let previous;
+    const history = [];
+    for (const paths of versions) {
+      const current = release(paths);
+      const plan = planRetention(current, previous, { depth: 4, bytes });
+      assert(plan.generations.length <= 4);
+      if (previous) assert(plan.generations.length >= 1);
+      const expected = new Set(
+        history.slice(0, plan.generations.length).flat(),
+      );
+      for (const path of paths) expected.delete(path);
+      assert.deepEqual(new Set(plan.retained), expected);
+      if (plan.generations.length > 1) assert(plan.bytes <= bytes);
+      previous = release(paths, plan.retained);
+      previous.manifest = readManifest(
+        workerSource({ ...previous.manifest, ...plan }, "// worker"),
+      );
+      history.unshift(paths);
+    }
+  }
 });

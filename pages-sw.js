@@ -1,4 +1,4 @@
-// The previous build stays available on demand for tabs still running it.
+// Retained builds stay available on demand for tabs still running it.
 // HTML, the service worker itself and live traffic always use the network.
 const scope = self.registration.scope;
 const name = "hsl-immutable-v1:" + scope;

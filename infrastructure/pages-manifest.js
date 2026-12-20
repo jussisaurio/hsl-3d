@@ -1,16 +1,24 @@
-// The first two records predate release overlap. Keep ownership separate
-// from retention so a second upgrade cannot inherit its grandparent's files.
-export function workerSource({ paths, bootstrap, retained = [] }, source) {
+// Retained paths are grouped by their newest owner, newest first. Only
+// counts go in the header. The worker needs only the flat list at runtime.
+const header = "// retention-generations ";
+function legacy(retained) {
+  return retained.length ? [retained.length] : [];
+}
+export function workerSource(
+  { paths, bootstrap, retained = [], generations = legacy(retained) },
+  source,
+) {
   return [
     "const paths = " + JSON.stringify(paths) + ";",
     "const bootstrap = " + JSON.stringify(bootstrap) + ";",
     "const retained = " + JSON.stringify(retained) + ";",
+    header + JSON.stringify(generations),
     source,
   ].join("\n");
 }
 
 export function readManifest(worker) {
-  const lines = worker.split("\n", 3);
+  const lines = worker.split("\n", 4);
   function record(index, name) {
     const prefix = "const " + name + " = ";
     const line = lines[index];
@@ -44,13 +52,23 @@ export function readManifest(worker) {
     )
   )
     throw Error("Invalid immutable Pages path");
-  return { paths, bootstrap, retained };
+  const generations = lines[3]?.startsWith(header)
+    ? JSON.parse(lines[3].slice(header.length))
+    : legacy(retained);
+  if (
+    !Array.isArray(generations) ||
+    generations.some((n) => !Number.isSafeInteger(n) || n < 0) ||
+    generations.reduce((total, n) => total + n, 0) !== retained.length
+  )
+    throw Error("Invalid retention generations");
+  return { paths, bootstrap, retained, generations };
 }
 
 // Entries are indexed by the exact published path and Git blob identity.
 // Never merge mutable roots (HTML, worker, .nojekyll) or unlisted files.
-export function overlap(current, previous) {
-  if (current.manifest.retained.length)
+const retentionPolicy = { depth: 4, bytes: 64 * 1024 * 1024 };
+export function planRetention(current, previous, policy = retentionPolicy) {
+  if (current.manifest.retained.length || current.manifest.generations.length)
     throw Error("Expected a fresh Pages build");
   const retained = [];
   let bytes = 0;
@@ -65,10 +83,27 @@ export function overlap(current, previous) {
         throw Error("Immutable Pages asset changed bytes at " + path);
     }
   }
-  for (const path of previous?.manifest.paths ?? []) {
-    if (current.files.has(path)) continue;
-    retained.push(path);
-    bytes += previous.files.get(path).size;
+  const generations = [];
+  if (previous) {
+    const { paths, retained: older, generations: counts } = previous.manifest;
+    // The parent is guaranteed. Older clients need every dependency,
+    // including assets shared with intervening releases. Stop at the first
+    // group that won't fit, even if a still older group would be smaller.
+    let offset = 0;
+    for (let age = 0; age <= counts.length && age < policy.depth; age++) {
+      const group =
+        age === 0 ? paths : older.slice(offset, offset + counts[age - 1]);
+      if (age) offset += group.length;
+      const extra = group.filter((path) => !current.files.has(path));
+      const size = extra.reduce(
+        (n, path) => n + previous.files.get(path).size,
+        0,
+      );
+      if (age && bytes + size > policy.bytes) break;
+      generations.push(extra.length);
+      bytes += size;
+      for (const path of extra) retained.push(path);
+    }
   }
-  return { retained, bytes };
+  return { retained, bytes, generations };
 }

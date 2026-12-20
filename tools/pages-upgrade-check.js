@@ -14,9 +14,13 @@ import { extname, join } from "node:path";
 import { once } from "node:events";
 import { chromium, webkit } from "playwright";
 
-// Serve two complete Pages trees on one origin. No SPA fallback or network
+// Serve consecutive Pages trees on one origin. No SPA fallback or network
 // caches can conceal an asset dropped by the publication step.
-const [before, after] = process.argv.slice(2);
+const revisions = process.argv.slice(2);
+assert(
+  revisions.length >= 2,
+  "Supply the starting Pages revision and each upgrade",
+);
 const work = mkdtempSync(join(tmpdir(), "hsl-upgrade-"));
 function checkout(ref, name) {
   const dir = join(work, name);
@@ -65,11 +69,9 @@ const server = createServer((req, res) => {
   stream.pipe(res);
 });
 try {
-  const previous = checkout(before, "previous");
-  const current = checkout(after, "current");
-  const changedWorker = !readFileSync(join(previous, "sw.js")).equals(
-    readFileSync(join(current, "sw.js")),
-  );
+  const sites = revisions.map((ref, index) => checkout(ref, String(index)));
+  const previous = sites[0],
+    current = sites.at(-1);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const url =
@@ -97,26 +99,37 @@ try {
         !seen.some((path) => feature.test(path)),
         "Feature already downloaded",
       );
-      active = current;
-      await page.evaluate(async (changedWorker) => {
+      await page.evaluate(() => {
         window.upgradeMarker = true;
-        const registration = await navigator.serviceWorker.ready;
-        const changed = new Promise((resolve) =>
-          navigator.serviceWorker.addEventListener(
-            "controllerchange",
-            () => resolve(),
-            { once: true },
-          ),
+      });
+      for (const next of sites.slice(1)) {
+        const changedWorker = !readFileSync(join(active, "sw.js")).equals(
+          readFileSync(join(next, "sw.js")),
         );
-        await registration.update();
-        if (changedWorker)
-          await Promise.race([
-            changed,
-            new Promise((_, reject) =>
-              setTimeout(() => reject(Error("Activation timeout")), 15000),
+        active = next;
+        await page.evaluate(async (changedWorker) => {
+          const registration = await navigator.serviceWorker.ready;
+          const changed = new Promise((resolve) =>
+            navigator.serviceWorker.addEventListener(
+              "controllerchange",
+              () => resolve(),
+              { once: true },
             ),
-          ]);
-      }, changedWorker);
+          );
+          await registration.update();
+          if (changedWorker)
+            await Promise.race([
+              changed,
+              new Promise((_, reject) =>
+                setTimeout(() => reject(Error("Activation timeout")), 15000),
+              ),
+            ]);
+        }, changedWorker);
+      }
+      assert(
+        !seen.some((path) => feature.test(path)),
+        "Upgrade preloaded the lazy feature",
+      );
       const currentStart = seen.length;
       await page.click("#trips", { timeout: 8000 });
       await page.waitForSelector("#excursion", { timeout: 8000 });
@@ -154,7 +167,9 @@ try {
       assert.deepEqual(missing, []);
       console.log(
         engine.name(),
-        "old and new tabs opened Side Trips after upgrade",
+        "old and new tabs opened Side Trips after",
+        sites.length - 1,
+        "upgrades",
         lazy,
       );
     } catch (error) {
