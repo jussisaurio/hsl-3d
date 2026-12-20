@@ -216,13 +216,15 @@ const sharedCabin = {
   },
   load(id) {
     if (!id.endsWith("/cabin-loader.js")) return;
-    const worker = this.emitFile({
-      type: "chunk", id: id.replace("cabin-loader.js", "cabin.worker.js"),
-      name: "cabin.worker",
-    });
-    return `export function cabinWorker() {
-      return new Worker(import.meta.ROLLUP_FILE_URL_${worker}, {type:"module"});
-    }`;
+    return ["exterior", "cabin"].map(role => {
+      const name = role + ".worker";
+      const worker = this.emitFile({
+        type: "chunk", id: id.replace("cabin-loader.js", name + ".js"), name,
+      });
+      return `export function ${role}Worker() {
+        return new Worker(import.meta.ROLLUP_FILE_URL_${worker}, {type:"module"});
+      }`;
+    }).join("\n");
   },
 };
 const { output: bundle } = await build({
@@ -251,8 +253,13 @@ for (const [path, key] of Object.entries(files)) {
 const chunks = await readdir(out + "/assets");
 const engine = chunks.find(f => f.startsWith("three-") && f.endsWith(".js"));
 if (!engine) throw Error("Missing renderer module");
-const shellWorker = chunks.find(f => f.startsWith("cabin.worker-") && f.endsWith(".js"));
-if (!shellWorker) throw Error("Missing cabin worker");
+function fleetEntry(role) {
+  const entries = chunks.filter(f => f.startsWith(role + ".worker-") && f.endsWith(".js"));
+  if (entries.length !== 1) throw Error("Expected one " + role + " worker");
+  return entries[0];
+}
+const shellWorker = fleetEntry("exterior");
+const cabinWorker = fleetEntry("cabin");
 // Follow static imports so the cache and byte budget include new shared
 // chunks even when Rollup renames them. Dynamic trips stay on demand.
 const modules = new Map(bundle.filter(file => file.type === "chunk")
@@ -269,12 +276,23 @@ function dependencies(entry) {
 }
 const workerScripts = dependencies("assets/" + shellWorker);
 const pageScripts = dependencies(bundle.find(file => file.facadeModuleId?.endsWith("/index.html")).fileName);
-if (workerScripts.has("assets/" + engine)) throw Error("DOM renderer imported in cabin worker");
+const cabinScripts = dependencies("assets/" + cabinWorker);
+for (const group of [workerScripts, cabinScripts])
+  if (group.has("assets/" + engine)) throw Error("DOM renderer imported in fleet worker");
 const harborWorker = chunks.find(f => f.startsWith("harbor.worker-") && f.endsWith(".js"));
 if (!harborWorker) throw Error("Missing harbour worker");
 const feedWorker = chunks.find(f => f.startsWith("hfp.worker-") && f.endsWith(".js"));
 if (!feedWorker) throw Error("Missing live feed worker");
 const scripts = new Set([...pageScripts, ...workerScripts, "assets/" + harborWorker, "assets/" + feedWorker, index]);
+// Inspect emitted chunks too. A harmless source import can pull an entire
+// shared chunk back into the opening graph after Rollup groups modules.
+for (const path of scripts) {
+  const chunk = modules.get(path);
+  if (!chunk) continue;
+  for (const id of chunk.moduleIds)
+    if (/\/(cabin-model|cabin|carriage|coach-seat|bus-wheel|carriage-atlas)\.js$/.test(id))
+      throw Error("Deferred interior in opening chunk " + path + ": " + id);
+}
 let scriptBytes = 0;
 for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");

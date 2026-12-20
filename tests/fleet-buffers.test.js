@@ -7,7 +7,8 @@ import { carModel } from "../car-model.js";
 import { assemblePerson, person } from "../pedestrian-model.js";
 import assert from "node:assert/strict";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
-import { model, closeModel } from "../vehicle-model.js";
+import { closeModel } from "../cabin-model.js";
+import { model } from "../vehicle-model.js";
 import { layoutCarriage } from "../carriage-atlas.js";
 import { mirrorFleet, mirrorRadius, indexVehicle, unpackVehicle, uploadInstances } from "../fleet-buffers.js";
 
@@ -138,18 +139,30 @@ globalThis.self = {
     for (const [role,geometry] of Object.entries(expected)) verify(geometry, unpackVehicle(parts[role]));
   },
 };
-if (process.argv.includes("--pages")) {
-  const { readdir } = await import("node:fs/promises");
-  const entries = (await readdir("dist-pages/assets")).filter(name => /^cabin\.worker-.*\.js$/.test(name));
-  assert.equal(entries.length, 1);
-  // A worker has no DOM. Exercise the exact bundled geometry code against
-  // the source models and fail if it ever imports the page renderer.
-  await import("../dist-pages/assets/" + entries[0]);
-} else await import("../cabin.worker.js");
-self.onmessage({ data: openingRequest });
-self.onmessage({ data: shellRequest });
-self.onmessage({ data: {kind:"cabin", modes:Object.values(cabinGroups).flat()} });
-self.onmessage({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
+async function loadWorker(role) {
+  if (process.argv.includes("--pages")) {
+    const { readFile } = await import("node:fs/promises");
+    const { readManifest } = await import("../infrastructure/pages-manifest.js");
+    const { paths, bootstrap } = readManifest(await readFile("dist-pages/sw.js", "utf8"));
+    const entries = paths.filter(
+      name => name.startsWith("assets/" + role + ".worker-") && name.endsWith(".js"),
+    );
+    assert.equal(entries.length, 1);
+    assert.equal(bootstrap.includes(entries[0]), role === "exterior");
+    // Bundled workers must load without a page or renderer.
+    await import("../dist-pages/" + entries[0]);
+  } else await import("../" + role + ".worker.js");
+  return self.onmessage;
+}
+const exterior = await loadWorker("exterior");
+const cabin = await loadWorker("cabin");
+const interiors = {kind:"cabin", modes:Object.values(cabinGroups).flat()};
+assert.throws(() => exterior({ data: interiors }), /Unexpected exterior/);
+assert.throws(() => cabin({ data: shellRequest }), /Unexpected cabin/);
+exterior({ data: openingRequest });
+exterior({ data: shellRequest });
+cabin({ data: interiors });
+exterior({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
   "bus/cabin": "f1dfd94a4670e00871716bb2a7dcfd84c32e05a6fdd4262f3edc2b03c86450a1",

@@ -1,7 +1,8 @@
 // Isolate model generation from the atlas, welding and WebGL stages.
 import { openingRequest, shellRequest, cabinGroups } from "../domain/fleet-assets.js";
 import assert from "node:assert/strict";
-import { model, closeModel } from "../vehicle-model.js";
+import { closeModel } from "../cabin-model.js";
+import { model } from "../vehicle-model.js";
 if (process.argv.includes("--pages")) {
   await profileWorkers();
 } else {
@@ -36,8 +37,10 @@ async function profileWorkers() {
   const { preview } = await import("vite");
   const { chromium } = await import("playwright");
   const { readdir } = await import("node:fs/promises");
-  const [entry] = (await readdir("dist-pages/assets")).filter(f => f.startsWith("cabin.worker-"));
-  assert(entry);
+  const files = await readdir("dist-pages/assets");
+  const cabin = files.find(f => f.startsWith("cabin.worker-"));
+  const exterior = files.find(f => f.startsWith("exterior.worker-"));
+  assert(cabin && exterior);
   const server = await preview({
     configFile: false, base: "/hsl-3d/", build: {outDir: "dist-pages"},
     preview: { host: "127.0.0.1", port: 4198 },
@@ -47,8 +50,8 @@ async function profileWorkers() {
     browser = await chromium.launch({ channel: "chrome" });
     const page = await browser.newPage({ serviceWorkers: "block" });
     await page.goto(server.resolvedUrls.local[0] + "credits.html");
-    const runs = await page.evaluate(async ({entry,openingRequest,shellRequest,cabinGroups}) => {
-      async function run(commands, modes) {
+    const runs = await page.evaluate(async ({cabin,exterior,openingRequest,shellRequest,cabinGroups}) => {
+      async function run(entry, commands, modes) {
         const times = {};
         const start = performance.now();
         const worker = new Worker("assets/" + entry, { type: "module" });
@@ -74,13 +77,13 @@ async function profileWorkers() {
       }
       const result = [];
       for (let i = 0; i < 8; i++) {
-        const opening = await run([openingRequest, shellRequest], ["opening-ferry", "pedestrians"]);
-        const road = await run([{kind:"cabin", modes:cabinGroups.street}], ["bus", "tram"]);
-        const rail = await run([{kind:"cabin", modes:cabinGroups.rail}], ["train"]);
+        const opening = await run(exterior, [openingRequest, shellRequest], ["opening-ferry", "pedestrians"]);
+        const road = await run(cabin, [{kind:"cabin", modes:cabinGroups.street}], ["bus", "tram"]);
+        const rail = await run(cabin, [{kind:"cabin", modes:cabinGroups.rail}], ["train"]);
         if (i) result.push({ ...opening, ...road, ...rail });
       }
       return result;
-    }, {entry,openingRequest,shellRequest,cabinGroups});
+    }, {cabin,exterior,openingRequest,shellRequest,cabinGroups});
     for (const mode of Object.keys(runs[0])) {
       const ms = runs.map(r => +r[mode].toFixed(1)).sort((a,b) => a-b);
       console.log(mode, "median", ms[3], "ms", ms.join(","));

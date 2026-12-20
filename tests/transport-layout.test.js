@@ -5,6 +5,7 @@ import { train, sm5Design, compileTrain } from "../domain/train.js";
 import { ferryLayout, ferryDesign, compileFerry } from "../domain/ferry.js";
 import { deckView, roofView } from "../cab-view.js";
 import { ferryPose } from "../ferry-motion.js";
+import { carriage } from "../carriage.js";
 import { sm5 } from "../sm5.js";
 import { ferry } from "../ferry.js";
 
@@ -48,7 +49,7 @@ for (const layout of [train, changedTrain])
         const actual = [];
         sm5({
           near: true,
-          open,
+          furnish: open ? carriage : undefined,
           layout,
           box(x, y, z, w, h, d, c) {
             if (x > 0 && c === "#ffd964") actual.push(z);

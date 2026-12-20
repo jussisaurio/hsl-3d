@@ -1,5 +1,5 @@
 import { train } from "./domain/train.js";
-import { closeModel } from "./vehicle-model.js";
+import { closeModel } from "./cabin-model.js";
 import { layoutCarriage } from "./carriage-atlas.js";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";

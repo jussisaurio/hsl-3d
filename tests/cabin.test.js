@@ -1,7 +1,8 @@
 import { fleetBodies } from "../domain/fleet.js";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { closeModel, model } from "../vehicle-model.js";
+import { closeModel } from "../cabin-model.js";
+import { model } from "../vehicle-model.js";
 import { coaches, driverSlot } from "../domain/coach.js";
 
 for (const mode of ["bus", "tram"]) {

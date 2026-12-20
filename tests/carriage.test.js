@@ -2,7 +2,7 @@ import { train } from "../domain/train.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { fleetBodies } from "../domain/fleet.js";
-import { closeModel } from "../vehicle-model.js";
+import { closeModel } from "../cabin-model.js";
 import { roofView } from "../cab-view.js";
 const { body, glass } = closeModel("train");
 const count = body.attributes.position.count / 3;

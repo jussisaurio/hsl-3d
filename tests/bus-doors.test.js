@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as T from "three";
-import { model, closeModel } from "../vehicle-model.js";
+import { closeModel } from "../cabin-model.js";
+import { model } from "../vehicle-model.js";
 import { aperture } from "../simulation/bus-door-motion.js";
 import { coaches } from "../domain/coach.js";
 import { carriageBounds } from "../carriage-view.js";

@@ -9,57 +9,92 @@ const retryDelay = 15_000;
 // later than the shells. Each request owns its own completion condition.
 export function exteriorStream({ spawn, preloaded, receive }) {
   const waiting = new Set(shellRequest.modes);
-  let worker, timer, landmarkResult, finish;
-  function stop(result = null) {
+  let worker, timer, landmarkResult, finish, request;
+  let retried = false,
+    deliveredLandmarks = false;
+
+  function retire() {
     clearTimeout(timer);
     worker?.terminate();
     worker = undefined;
-    waiting.clear();
-    landmarkResult = undefined;
+  }
+  function settle(result) {
     finish?.(result);
-    finish = undefined;
+    finish = request = landmarkResult = undefined;
+    deliveredLandmarks = true;
+  }
+  function fail() {
+    retire();
+    // Vehicle shells have synchronous fallbacks. Cars and pedestrians
+    // have none. Give unfinished work one new owner without delaying
+    // fallback rendering or retrying a permanently unavailable worker.
+    if (!retried && (waiting.size || finish)) {
+      retried = true;
+      start();
+      return;
+    }
+    waiting.clear();
+    settle(null);
   }
   function arm() {
     clearTimeout(timer);
-    timer = setTimeout(() => stop(), responseTimeout);
+    if (waiting.size || finish)
+      timer = setTimeout(() => {
+        // The landmark caller already waited its full fallback deadline.
+        if (finish) settle(null);
+        fail();
+      }, responseTimeout);
+    else if (deliveredLandmarks) retire();
   }
   function message({ data }) {
-    if (!worker) return;
     if (data.kind === "landmarks") {
-      if (finish) stop(data);
+      if (!finish) return;
+      settle(data);
+    } else if (data.kind === "opening") {
+      receive(data);
       return;
+    } else {
+      if (data.kind !== "shell" || !waiting.has(data.mode)) return;
+      receive(data);
+      waiting.delete(data.mode);
     }
-    if (data.kind === "opening") return receive(data);
-    if (data.kind !== "shell" || !waiting.delete(data.mode)) return;
-    if (waiting.size || finish) arm();
-    else clearTimeout(timer);
-    receive(data);
-  }
-  try {
-    worker = preloaded ?? spawn();
-    workerErrors(worker, () => stop());
-    worker.onmessage = message;
-    for (const data of worker.opening ?? []) message({ data });
-    worker.opening = null;
     arm();
-    worker.postMessage(shellRequest);
-  } catch {
-    stop();
   }
+  function start(existing) {
+    try {
+      const current = (worker = existing ?? spawn());
+      workerErrors(current, () => {
+        if (worker === current) fail();
+      });
+      current.onmessage = (event) => {
+        if (worker === current) message(event);
+      };
+      for (const data of current.opening ?? []) message({ data });
+      current.opening = null;
+      arm();
+      if (waiting.size)
+        current.postMessage({ kind: shellRequest.kind, modes: [...waiting] });
+      if (request && worker === current) current.postMessage(request);
+    } catch {
+      fail();
+    }
+  }
+  start(preloaded);
   return {
-    waitingFor: (mode) => waiting.has(mode),
+    waitingFor: (mode) => !retried && waiting.has(mode),
     landmarks(grid) {
       if (landmarkResult) return landmarkResult;
-      if (!worker) return null;
+      if (!worker || deliveredLandmarks) return null;
       const pending = new Promise((resolve) => {
         finish = resolve;
       });
       landmarkResult = pending;
+      request = { kind: "landmarks", grid };
       arm();
       try {
-        worker.postMessage({ kind: "landmarks", grid });
+        worker.postMessage(request);
       } catch {
-        stop();
+        fail();
       }
       return pending;
     },

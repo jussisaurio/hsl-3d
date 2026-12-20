@@ -1,5 +1,5 @@
 import { fleetBodies } from "./domain/fleet.js";
-import { closeModel } from "./vehicle-model.js";
+import { closeModel } from "./cabin-model.js";
 import { gzipSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
 

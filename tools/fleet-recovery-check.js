@@ -3,8 +3,8 @@ import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import { openingRequest, shellRequest } from "../domain/fleet-assets.js";
 
-// Exercise the Pages bootstrap and the renderer together. Deliver the bus,
-// then lose the worker before it can return the tram. Keep the real cooldown.
+// Lose the last exterior and the second street interior independently.
+// Both replacements must retain already delivered work.
 const site = await preview({
   base: "/hsl-3d/",
   build: { outDir: "dist-pages" },
@@ -41,21 +41,26 @@ async function check(browser) {
     const trace = (window.fleetTrace = {
       requests: [],
       delivered: [],
-      fault: false,
+      retired: {},
     });
     window.Worker = class extends Worker {
       constructor(url, options) {
         super(url, options);
-        if (!String(url).includes("cabin.worker-")) return;
+        const match = String(url).match(/\/(cabin|exterior)\.worker-/);
+        if (!match) return;
+        this.role = match[1];
         this.fleetWorker = true;
 
         this.addEventListener("message", (event) => {
           const { data } = event;
-          if (!trace.fault && data.kind === "cabin" && data.mode === "tram") {
-            trace.fault = true;
+          if (
+            !(this.role in trace.retired) &&
+            ((data.kind === "cabin" && data.mode === "tram") ||
+              (data.kind === "shell" && data.mode === "pedestrians"))
+          ) {
             event.stopImmediatePropagation();
             this.dispatchEvent(new MessageEvent("messageerror"));
-            trace.retiredImmediately = this.stopped === true;
+            trace.retired[this.role] = this.stopped === true;
             return;
           }
           trace.delivered.push(
@@ -68,8 +73,11 @@ async function check(browser) {
         super.terminate();
       }
       postMessage(data, ...args) {
-        if (this.fleetWorker)
+        if (this.fleetWorker) {
+          const expected = data.kind === "cabin" ? "cabin" : "exterior";
+          if (this.role !== expected) throw Error("Misrouted " + data.kind);
           trace.requests.push({ kind: data.kind, modes: data.modes });
+        }
         super.postMessage(data, ...args);
       }
     };
@@ -79,7 +87,10 @@ async function check(browser) {
   );
   try {
     await page.waitForFunction(
-      () => window.fleetTrace.delivered.includes("cabin:tram"),
+      () =>
+        ["cabin:tram", "shell:pedestrians", "landmarks"].every((name) =>
+          window.fleetTrace.delivered.includes(name),
+        ),
       null,
       { timeout: 45000 },
     );
@@ -90,14 +101,21 @@ async function check(browser) {
       errors,
     );
   }
-  const { requests, delivered, fault, retiredImmediately } =
-    await page.evaluate(() => window.fleetTrace);
-  assert(fault);
-  assert(
-    retiredImmediately,
+  const { requests, delivered, retired } = await page.evaluate(
+    () => window.fleetTrace,
+  );
+  assert.deepEqual(
+    retired,
+    { cabin: true, exterior: true },
     "messageerror must release the worker without waiting for a timeout",
   );
   assert.deepEqual(requests.slice(0, 2), [openingRequest, shellRequest]);
+  assert.deepEqual(
+    requests.filter((r) => r.kind === "shell").map((r) => r.modes),
+    [shellRequest.modes, ["pedestrians"]],
+  );
+  for (const mode of shellRequest.modes)
+    assert.equal(delivered.filter((x) => x === "shell:" + mode).length, 1);
   assert.deepEqual(
     requests
       .filter((r) => r.kind === "cabin" && r.modes.includes("tram"))

@@ -1,4 +1,4 @@
-import { closeModel } from "../vehicle-model.js";
+import { closeModel } from "../cabin-model.js";
 import { chromium } from "playwright";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";

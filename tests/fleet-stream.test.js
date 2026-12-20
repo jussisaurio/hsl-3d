@@ -153,3 +153,47 @@ test("adopting the Pages worker replaces the bootstrap error handler", (t) => {
   assert.equal(worker.stops, 1);
   assert.equal(stream.waitingFor("bus"), false);
 });
+
+test("exterior failure retries only undelivered geometry and preserves landmark demand", async (t) => {
+  const f = fixture(t);
+  const stream = exteriorStream(f);
+  const [first] = f.workers;
+  const pending = stream.landmarks("grid");
+  for (const mode of shellRequest.modes)
+    if (mode !== "pedestrians") first.send("shell", mode);
+  first.dispatchEvent(new Event("messageerror"));
+  assert.equal(first.stops, 1);
+  assert.equal(f.workers.length, 2);
+  const retry = f.workers[1];
+  assert.deepEqual(retry.requests, [
+    { kind: "shell", modes: ["pedestrians"] },
+    { kind: "landmarks", grid: "grid" },
+  ]);
+  first.send("shell", "pedestrians");
+  first.onerror();
+  assert(!f.received.includes("pedestrians"));
+  const landmark = { kind: "landmarks", meshes: [] };
+  retry.onmessage({ data: landmark });
+  assert.equal(await pending, landmark);
+  assert.equal(retry.stops, 0);
+  retry.send("shell", "pedestrians");
+  assert.equal(retry.stops, 1);
+  assert.deepEqual(f.received, shellRequest.modes);
+});
+
+test("persistent failure frees local fallbacks and settles requests once", async (t) => {
+  const f = fixture(t);
+  const stream = exteriorStream(f);
+  const pending = stream.landmarks("grid");
+  f.workers[0].onerror();
+  assert.equal(stream.waitingFor("bus"), false);
+  assert.equal(f.workers.length, 2);
+  f.workers[1].onerror();
+  assert.equal(await pending, null);
+  assert.equal(stream.landmarks("grid"), null);
+  t.mock.timers.runAll();
+  assert.deepEqual(
+    f.workers.map((w) => w.stops),
+    [1, 1],
+  );
+});

@@ -91,6 +91,17 @@ console.log({
 });
 for (const component of components)
   violations.push("Static import cycle: " + component);
+// The page can construct fallback shells. Only the cabin worker builds
+// interiors, and only the exterior worker builds the other street actors.
+for (const [root, forbidden] of [
+  [page, ["cabin-model.js"]],
+  ["exterior.worker.js", ["cabin-model.js", "carriage-atlas.js"]],
+  ["cabin.worker.js", ["landmark-meshes.js", "car-model.js", "pedestrian-model.js"]],
+]) {
+  for (const file of forbidden)
+    if (closures.get(root)?.has(file))
+      violations.push(root + " eagerly imports " + file);
+}
 for (const root of ["feed.js", "path.js", api, ...workers]) {
   const deps = reachable(root, ["static", "lazy"]);
   for (const scene of [page, "world.js", "vehicles.js"]) {

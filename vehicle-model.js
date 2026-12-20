@@ -3,8 +3,6 @@ import {leafTag} from "./coach-doors.js";
 import {coaches} from "./domain/coach.js";
 import { cutBoardingBays } from "./bus-apertures.js";
 import { vehicleFront } from "./vehicle-front.js";
-import { cabin } from "./cabin.js";
-import { busWheel } from "./bus-wheel.js";
 import { ferry } from "./ferry.js";
 import { roofEquipment } from "./vehicle-roofs.js";
 import * as T from "three";
@@ -81,8 +79,15 @@ function assemble(parts, mode) {
 }
 
 let cube;
-export function model(mode, near, glazing = null, layout = coaches[mode]) {
-  const open = !!glazing;
+export function model(mode, near) {
+  return buildVehicle(mode, { near }).body;
+}
+
+// The same shell owns apertures and glass seams at every detail level.
+// Only the interior worker supplies the fittings for the open body.
+export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
+  const open = !!interior;
+  const glazing = open ? [] : null;
   const { paint, accent } = liveries[mode];
   const { length, width: w, sections: n } = layout ? bodySize(layout) : fleetBodies[mode];
   const pieces = [], boxes = new Map();
@@ -119,7 +124,7 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
     tram = mode === "tram",
     boat = mode === "ferry";
   const segment = length / n;
-  if (mode === "train") sm5({ box, part, near, open, layout });
+  if (mode === "train") sm5({ box, part, near, furnish: interior?.carriage, layout });
   else if (boat) ferry({ part, box, near, layout });
   else
     for (let j = 0; j < n; j++) {
@@ -178,7 +183,7 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
         }
         coach(2.825, w + 0.026, 0.301, d + 0.031, ink, 0.068);
         coach(3.017, w, 0.206, d, paint, 0.07);
-        if(layout)cabin({ part, box, layout, j, bus });
+        interior.cabin({ part, box, layout, j, bus });
       } else {
         coach(1.69, w, 2.85, d, paint, 0.23);
         coach(2.07, w + 0.026, 1.84, d + 0.035, ink, 0.21);
@@ -355,7 +360,7 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
             continue;
           }
           if (open && bus) {
-            busWheel(part, s, side, wheelZ, sign < 0, gear);
+            interior.busWheel(part, s, side, wheelZ, sign < 0, gear);
             continue;
           }
           tire(gear.radius, 0.11, 0.01, "#09101a");
@@ -402,12 +407,9 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
       if (tram || bus)
         vehicleFront({ bus, w, end, open, paint, accent, box, part });
     }
-  const body=assemble(pieces, mode);
-  return apertures.length ? cutBoardingBays(body, apertures, doorStep, open ? -w / 2 + .165 : -1.11) : body;
-}
-
-export function closeModel(mode, layout = coaches[mode]) {
-  const panes = [];
-  const body = model(mode, true, panes, layout);
-  return { body, glass: assemble(panes, mode) };
+  const shell = assemble(pieces, mode);
+  const body = apertures.length
+    ? cutBoardingBays(shell, apertures, doorStep, open ? -w / 2 + .165 : -1.11)
+    : shell;
+  return open ? { body, glass: assemble(glazing, mode) } : { body };
 }

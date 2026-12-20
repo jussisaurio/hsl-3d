@@ -8,7 +8,7 @@ import {doorShader,finishStride} from "./coach-doors.js";
 import { coaches, driverSlot } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
 import { clipCarriage } from "./carriage-view.js";
-import { cabinWorker } from "./cabin-loader.js";
+import { cabinWorker, exteriorWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
 import {carriageLighting} from "./carriage-light.js";
@@ -1202,7 +1202,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const shells = new Map(), distant = new Map();
   const batchKey = (mode, tier) => mode + tier;
   const exteriors = exteriorStream({
-    spawn: cabinWorker,
+    spawn: exteriorWorker,
     preloaded: globalThis.__hslShell,
     receive({ kind, mode, parts }) {
       if (kind === "opening") {
@@ -1214,7 +1214,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           receiveCrowd(models);
           performance.mark("hsl-crowd");
         }
-      } else shells.set(mode, unpackVehicle(parts.body));
+      } else if (!batches.has(batchKey(mode, detail.exterior))) {
+        // A selected vehicle may already own a synchronous fallback.
+        shells.set(mode, unpackVehicle(parts.body));
+      }
     },
   });
   globalThis.__hslShell = null;

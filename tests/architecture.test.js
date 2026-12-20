@@ -38,7 +38,11 @@ test("dependency checks catch transitive violations and respect worker boundarie
   const clean = check();
   assert.equal(clean.status, 0, clean.stderr);
   write("domain/location.js", 'import "../world.js";');
-  write("world.js", 'import "./path.js";');
+  write("world.js", 'import "./path.js"; import "./cabin-model.js"; new Worker(new URL("./cabin.worker.js", import.meta.url)); new Worker(new URL("./exterior.worker.js", import.meta.url));');
+  write("cabin-model.js");
+  write("cabin.worker.js", 'import "./car-model.js";');
+  write("car-model.js");
+  write("exterior.worker.js", 'import "./cabin-model.js";');
   write("live.js", 'import("./world.js");');
   write("simulation/doors.js", 'import("../world.js");');
   write("application/session.js", 'import "../simulation/doors.js"; import("../world.js");');
@@ -48,6 +52,9 @@ test("dependency checks catch transitive violations and respect worker boundarie
   assert.match(broken.stderr, /imports outside simulation/);
   assert.match(broken.stderr, /imports outside application/);
   assert.match(broken.stderr, /Static import cycle/);
+  assert.match(broken.stderr, /main.js eagerly imports cabin-model.js/);
+  assert.match(broken.stderr, /exterior.worker.js eagerly imports cabin-model.js/);
+  assert.match(broken.stderr, /cabin.worker.js eagerly imports car-model.js/);
   assert.match(broken.stderr, /live.js imports world.js transitively/);
   assert.match(broken.stderr, /path.js imports world.js transitively/);
 });

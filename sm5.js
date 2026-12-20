@@ -1,4 +1,3 @@
-import { carriage } from "./carriage.js";
 import * as T from "three";
 import { train } from "./domain/train.js";
 
@@ -153,7 +152,7 @@ export function cabPaint(g) {
   }
 }
 
-export function sm5({ box, part, near, open = false, layout = train }) {
+export function sm5({ box, part, near, furnish, layout = train }) {
   const white = "#ebedf4",
     purple = "#8147af",
     carbon = "#202533",
@@ -209,8 +208,8 @@ export function sm5({ box, part, near, open = false, layout = train }) {
       box(0, y, z, w, h, len, color, 0, material);
     }
     layer(0.507, 2.92, 0.454, carbon);
-    if (open) {
-      carriage({ box, part, car });
+    if (furnish) {
+      furnish({ box, part, car });
       layer(3.35, 3.18, 0.48, white);
       layer(3.64, 3.1, 0.1, purple);
       layer(3.83, 2.87, 0.28, metal);
