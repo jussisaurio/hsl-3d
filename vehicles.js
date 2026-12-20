@@ -29,9 +29,10 @@ import { outsideView } from "./visibility.js";
 import { waveTime } from "./look.js";
 import { cabPaint } from "./sm5.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
-import { alphabet, routeCode } from "./vehicle-shell.js";
+import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
+import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
 import { drawEnd } from "./vehicle-ends.js";
-import { cityCompileTarget, compileCity, displayMaterial, renderPortrait } from "./optics.js";
+import { cityCompileTarget, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
 import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
@@ -185,16 +186,8 @@ const condenser = surface(256, 512, (g) => {
 
 const busBack = surface(768, 896, (g) => drawEnd(g, "bus"));
 const tramBack = surface(768, 896, (g) => drawEnd(g, "tram"));
-const digits = surface(512, 384, (g) => {
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, 512, 384);
-  g.font = "bold 54px Arial";
-  g.textBaseline = "middle";
-  g.textAlign = "center";
-  g.fillStyle = "#fff";
-  for (let i = 1; i < alphabet.length; i++)
-    g.fillText(alphabet[i], (i % 8) * 64 + 32, Math.floor(i / 8) * 64 + 34, 53);
-});
+const digits = digitSurface(surface);
+const sign = signShader();
 const railFit = railShader(trainLayout.rail);
 const paintShader = new T.ShaderMaterial({
   uniforms: {
@@ -339,12 +332,12 @@ const paintShader = new T.ShaderMaterial({
  #endif
  #ifdef CARRIAGE
  restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-22.25);
- float seatSeed=fract(floor(uv.x)*.618034+(service.x>=128.?0.:.328));
+ float seatSeed=fract(floor(uv.x)*.618034+(${sign.active}?0.:.328));
  float phase=waveTime*(.219+.084*seatSeed)+seatSeed*23.;
  identity=vec2(floor(16.*seatSeed),1.-smoothstep(.004,.023,abs(fract(phase)-.5)));
  if(coat.a==23.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
  if((coat.a>=22.&&coat.a<=25.)||coat.a==41.){
-   if(service.x<128. && seatSeed<.41){gl_Position=vec4(0.,0.,2.,1.);return;}
+   if(!${sign.active} && seatSeed<.41){gl_Position=vec4(0.,0.,2.,1.);return;}
    float weight=coat.a==41.?smoothstep(.14,.55,uv.y):1.;
    p.z+=.013*weight*sin(phase*4.);
    p.x+=.008*weight*cos(phase*6.);
@@ -646,7 +639,7 @@ const paintShader = new T.ShaderMaterial({
    vec3 shine=env*(daylight?.72:.194);
    float alpha=(daylight?.46:.275)+.39*edgeFade;
    if(!gl_FrontFacing){alpha=.73;shine*=.29;}
-   bool onboard=service.x>=128. && length(V)<1.9 && !gl_FrontFacing;
+   bool onboard=${sign.active} && length(V)<1.9 && !gl_FrontFacing;
    if(onboard){alpha=.085+.14*edgeFade;shine*=.24;}
    vec3 coated=tintGlass+shine*(.47+.53*edgeFade)+strip*.31*beam;
    #if defined(ARTICULATED) || defined(BUS_BODY)
@@ -755,7 +748,7 @@ const paintShader = new T.ShaderMaterial({
  }else if(finish==2.){
    c=tint*(daylight?.76:1.75);
    #if defined(BUS_BODY) || defined(ARTICULATED)
-   if(local.z>0. && tint.r>tint.g*6. && mod(service.x,128.)>=64.)
+   if(local.z>0. && tint.r>tint.g*6. && ${sign.braking})
      c+=vec3(.92,.08,.026);
    #endif
  }
@@ -810,7 +803,7 @@ const paintShader = new T.ShaderMaterial({
    }
    if(finish==16.){
      c=albedo*(daylight?1.:1.55);
-     if(riding&&service.x>=128.&&h<2.1&&coachNormal.z>.71){
+     if(riding&&${sign.active}&&h<2.1&&coachNormal.z>.71){
        #ifdef ARTICULATED
        float band=abs(local.x)<.21?2.:local.x>0.?1.:0.;
        #else
@@ -885,14 +878,14 @@ const paintShader = new T.ShaderMaterial({
     // Keep roof clearance lights constant. The centre bar is dark
     // between decelerations and the side clusters retain running lights.
     if(rear && mapUV.y<.59){
-      bool brake=mod(service.x,128.)>=64.;
+      bool brake=${sign.braking};
       power*=brake?2.45:(abs(mapUV.x-.5)<.2?.14:.74);
       if(brake)albedo*=vec3(1.,.72,.59);
     }
     #endif
     c=mix(c,albedo*power,emission);
     #ifdef EMU
-    if(service.x>=128.){
+    if(${sign.active}){
       // Conform the destination matrix to the curved glass on both cabs.
       vec2 uv=(mapUV-vec2(.5,.869))/vec2(.462,.077)+.5;
       vec3 signColour=texture2D(trainDisplay,clamp(uv,.0,1.)).rgb;
@@ -910,9 +903,7 @@ const paintShader = new T.ShaderMaterial({
       c=vec3(.002,.004,.006);
     }
     if(finish==21.)grid=(mapUV-.5)*vec2(4.,1.)+vec2(.5*count,.5);
-    float id=mod(service[clamp(int(floor(grid.x)),0,3)],64.);
-    vec2 st=(vec2(mod(id,8.),5.-floor(id/8.))+fract(grid))/vec2(8.,6.);
-    float led=textureGrad(digits,st,dFdx(grid)/vec2(8.,6.),dFdy(grid)/vec2(8.,6.)).r;
+    ${sign.digits}
     if(grid.x>=0.&&grid.x<count&&grid.y>=0.&&grid.y<1.){
       if(finish==21.){
         #ifdef ARTICULATED
@@ -935,7 +926,7 @@ const paintShader = new T.ShaderMaterial({
     #ifdef PREVIEW
       bool selectedFront=true;
     #else
-      bool selectedFront=service.x>=128.;
+      bool selectedFront=${sign.active};
     #endif
     bool readable=selectedFront;
     #ifdef CABIN
@@ -946,7 +937,7 @@ const paintShader = new T.ShaderMaterial({
       vec3 pixels;
       #ifdef CABIN
       if(!selectedFront){
-        vec2 st=vec2(uv.x,(15.-row+clamp(uv.y,.042,.958))/16.);
+        vec2 st=${sign.nearby};
         pixels=texture2D(nearbyDisplay,st).rgb;
       }else
       #endif
@@ -1070,10 +1061,10 @@ const paintShader = new T.ShaderMaterial({
    if(finish==43.){
      vec2 q=vec2(mapUV.x,(mapUV.y*2.+1.)/3.);
      vec3 screen=texture2D(instruments,q).rgb;
-     c=service.x>=128. && riding?screen*screen*(daylight?1.:.76):vec3(.012,.026,.034);
+     c=${sign.active} && riding?screen*screen*(daylight?1.:.76):vec3(.012,.026,.034);
      c+=.02*fres;
    }
-   if(finish==42.)c=service.x>=128.?texture2D(trainDisplay,mapUV).rgb*1.48:vec3(.008);
+   if(finish==42.)c=${sign.active}?texture2D(trainDisplay,mapUV).rgb*1.48:vec3(.008);
  }
  #endif
  #ifndef PREVIEW
@@ -1095,68 +1086,6 @@ const paintShader = new T.ShaderMaterial({
  #endif` : ""}
  }`,
 });
-function destination(v) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 96;
-  paintSign(canvas.getContext("2d"), v);
-  const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
-function paintSign(c, v) {
-  c.fillStyle = "#070d13";
-  c.fillRect(0, 0, 512, 96);
-  c.fillStyle = v.mode === "bus" ? "#effaff" : "#ffbd48";
-  c.font = "bold 76px Arial";
-  c.fillText(v.line, 8, 76, 145);
-  c.font = "bold 52px Arial";
-  if (v.mode === "train") {
-    c.font = "bold 62px Arial";
-    c.fillText((v.to || "").toUpperCase(), 94, 70, 410);
-  } else c.fillText(v.to || "", 155, 66, 344);
-}
-
-// Nearby vehicles share a single small atlas. A row is never evicted during
-// the frame that references it. Distant or overflow vehicles retain digits.
-function nearbySigns() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 48 * 16;
-  const ctx = canvas.getContext("2d");
-  const texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
-  const slots = Array.from({ length: 16 }, () => ({ last: -1 }));
-  let frame = 0;
-  return {
-    texture,
-    begin() {
-      frame++;
-    },
-    index(v) {
-      const key = v.mode + " " + v.line + " " + v.to;
-      let i = slots.findIndex((s) => s.key === key);
-      if (i < 0) {
-        let oldest = frame;
-        slots.forEach((s, j) => {
-          if (s.last < oldest) {
-            oldest = s.last;
-            i = j;
-          }
-        });
-        if (i < 0) return -1;
-        slots[i].key = key;
-        ctx.setTransform(0.5, 0, 0, 0.5, 0, 48 * i);
-        paintSign(ctx, v);
-        texture.needsUpdate = true;
-      }
-      slots[i].last = frame;
-      return i;
-    },
-  };
-}
-
 // Allow an initial empty draw to warm buffers and shaders before a zoom.
 // Afterwards hide empty batches before Three sorts and binds materials.
 function registerBatch(scene, mesh) {
@@ -1242,11 +1171,6 @@ function roadLight(scene) {
 export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, quality }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
-  // Three defines USE_INSTANCING only in the vertex program. A separate
-  // fragment define keeps scene shadow and reflection maps out of previews.
-  const previewPaint = paintShader.clone();
-  previewPaint.uniforms = paintShader.uniforms;
-  previewPaint.defines = { PREVIEW: 1 };
   const tramPaint = paintShader.clone();
   tramPaint.uniforms = paintShader.uniforms;
   tramPaint.defines = { ARTICULATED: 1, ROUTE_SIGN: 1 };
@@ -1398,94 +1322,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     }
     return batches.get(id);
   }
-  const preview = new T.Scene(),
-    camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  preview.background = new T.Color("#0d192b");
-  // The unlit clear colour follows the renderer transfer function.
-  if (renderer.outputColorSpace === T.LinearSRGBColorSpace)
-    preview.background.convertLinearToSRGB();
-  let shownId, shownLine, shownMode, shownTo, shownLight, copied, display, trainSign;
-
-  function updateSign(v) {
-    shownId = v?.id;
-    shownLine = v?.line;
-    shownMode = v?.mode;
-    shownTo = v?.to;
-    shownLight = daylight.value;
-    copied = false;
-    if (display) {
-      if (trainSign) trainSign.material.map = null;
-      display.dispose();
-      trainPaint.uniforms.trainDisplay.value = null;
-      paintShader.uniforms.frontDisplay.value = null;
-      display = null;
-    }
-    preview.clear();
-    if (!v) return;
-
-    if (v.mode !== "ferry") {
-      display = destination(v);
-      if (v.mode === "train") {
-        if (!trainSign) {
-          trainSign = new T.Mesh(
-            new T.PlaneGeometry(1.39, 0.269),
-            displayMaterial({ map: display }),
-          );
-          trainSign.position.set(0, 3.535, -trainLayout.length / 2 + 1.44);
-          trainSign.rotation.set(0.59, Math.PI, 0);
-        }
-        trainSign.material.map = display;
-        preview.add(trainSign);
-        trainPaint.uniforms.trainDisplay.value = display;
-      } else paintShader.uniforms.frontDisplay.value = display;
-    }
-  }
-  function show(v, hidden) {
-    if (v?.id !== shownId || v?.line !== shownLine || v?.to !== shownTo ||
-        v?.mode !== shownMode || daylight.value !== shownLight) updateSign(v);
-    // Keep the physical sign in sync even when the preview is folded.
-    // Reopening the same selection can reuse the existing canvas pixels.
-    if (!v || hidden || copied) return;
-    copied = true;
-    const road = v.mode === "bus" || v.mode === "tram";
-    const subject = new T.Mesh(batch(v.mode, detail.exterior).geometry, previewPaint);
-    if (road) subject.scale.x = -1;
-    preview.add(subject);
-    const { length: l, width: w } = fleetBodies[v.mode];
-    const target = l <= 34 ? 0 : -l / 2 + 10;
-    const centerY = v.mode === "ferry" ? 4 : 1.75;
-    camera.position.set(road ? 29 : -29, centerY + 9, target - 22);
-    camera.lookAt(0, centerY, target);
-    const span = (l <= 34 ? l : 21) * 0.87 + w * 0.76 + 1;
-    const pw = Math.min(660, renderer.domElement.width),
-      ph = Math.floor(pw * 0.43),
-      ratio = renderer.getPixelRatio();
-    camera.left = -span / 2;
-    camera.right = span / 2;
-    camera.top = span * 0.215;
-    camera.bottom = -camera.top;
-    camera.updateProjectionMatrix();
-    // Capture from the same GPU context once per selection, before drawing the city.
-    renderer.setViewport(0, 0, pw / ratio, ph / ratio);
-    renderPortrait(renderer, preview, camera, pw, ph);
-    card.width = pw;
-    card.height = ph;
-    card
-      .getContext("2d")
-      .drawImage(
-        renderer.domElement,
-        0,
-        renderer.domElement.height - ph,
-        pw,
-        ph,
-        0,
-        0,
-        pw,
-        ph,
-      );
-    const view = renderer.getSize(new T.Vector2());
-    renderer.setViewport(0, 0, view.x, view.y);
-  }
+  const camera = new T.OrthographicCamera();
+  const syncDisplay = selectedSign(paintShader.uniforms.frontDisplay, trainPaint.uniforms.trainDisplay);
+  const show = vehiclePortrait({
+    renderer, card, paintShader,
+    geometry: mode => batch(mode, detail.exterior).geometry,
+  });
   const zero = trainLayout.rail.stations.map(() => 0), grades = zero.slice();
   function fit(mesh, offsets) {
     mesh.geometry.attributes.offsets.setXYZW(mesh.count, ...offsets);
@@ -1526,9 +1368,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     if (dist < 500 || selected || lens?.position.y < 130) prepareCabins("street");
     const selectedGroup = vehicleProfiles[selected?.mode]?.cabin;
     if (selectedGroup && selectedGroup !== "street") prepareCabins(selectedGroup);
-    const metro = vehicleProfiles[selected?.mode]?.family === "marker";
-    if (card.hidden !== metro) card.hidden = metro;
-    show(metro ? undefined : selected, hidePreview);
+    const family = vehicleProfiles[selected?.mode]?.family;
+    const display = syncDisplay(selected, family);
+    show(selected, family, display, daylight.value, hidePreview);
     if (regional) return;
     signs.begin();
     const railDetail = detailedTrains(vehicles,selected,x,z,dist,!!mount?.interior);
@@ -1667,11 +1509,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           );
         if (v.mode === "train") fit(mesh, offsets);
         if (mesh.geometry.attributes.lineCode)
-          routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking);
-        if (v === selected && mesh.geometry.attributes.lineCode) {
-          const codes = mesh.geometry.attributes.lineCode;
-          codes.setX(mesh.count, codes.getX(mesh.count) + 128);
-        }
+          routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected);
         if (mesh.scale.x < 0) {
           // S (S M S) = M S. Keep instance determinants positive and
           // translations correct, including when clipping cabin ranges.
