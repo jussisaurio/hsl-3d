@@ -1,3 +1,4 @@
+import {finishStride} from "./coach-doors.js";
 import { BufferAttribute } from "three";
 
 // Excise boarding apertures during mesh construction, never using a fragment
@@ -51,7 +52,7 @@ export function cutBoardingBays(body, centres, step, inner) {
     for (let i = 0; i < position.count; i += 3) {
       const j = 3 * i;
       if (
-        coat.getW(i) >= 64 ||
+        coat.getW(i) >= finishStride ||
         Math.max(p[j], p[j + 3], p[j + 6]) < -1.4 ||
         Math.min(p[j], p[j + 3], p[j + 6]) >= inner ||
         Math.max(p[j + 1], p[j + 4], p[j + 7]) <= 0.6261 ||

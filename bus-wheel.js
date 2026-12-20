@@ -1,3 +1,4 @@
+import { axleHeight } from "./domain/coach.js";
 import * as T from "three";
 
 // Revolve the tyre and rim around a local +X axle. The front wheel has
@@ -114,6 +115,6 @@ export function busWheel(part, side, flank, z, front) {
     if (side < 0) g.rotateY(Math.PI);
     // The arch and its lip stay on the chassis as the rest spins.
     const fixed = color === "#0c1118" || color === "#43474a";
-    part(g, side * flank, 0.512, z, color, fixed ? 0 : 14);
+    part(g, side * flank, axleHeight, z, color, fixed ? 0 : 14);
   }
 }

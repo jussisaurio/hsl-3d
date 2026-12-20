@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import * as T from "three";
 import { closeModel, model, specs } from "../vehicle-model.js";
-import { boardingBay } from "../cabin.js";
+import { coaches, driverSlot } from "../domain/coach.js";
 
 for (const mode of ["bus", "tram"]) {
   const bus = mode === "bus";
@@ -9,6 +9,7 @@ for (const mode of ["bus", "tram"]) {
   const [length, w, n] = specs[mode];
   const d = length / n - (bus ? 0 : 0.46);
   const bays = Math.round(d / 1.49);
+  const layout = coaches[mode];
   const triangles = body.attributes.position.count / 3;
   assert(triangles < (bus ? 27000 : 49000));
   assert(glass.attributes.position.count / 3 < 400);
@@ -35,7 +36,7 @@ for (const mode of ["bus", "tram"]) {
     const finish = Math.floor(coat.getW(i));
     if (finish < 22 || finish > 25) continue;
     const id = Math.floor(uv.getX(i));
-    assert(id === 200 || (id >= 0 && id < 156));
+    assert(id === driverSlot || (id >= 0 && id < driverSlot));
     if (!seatHeads.has(id)) seatHeads.set(id, new Set());
     seatHeads.get(id).add(finish);
     if (finish === 22) {
@@ -51,8 +52,9 @@ for (const mode of ["bus", "tram"]) {
       );
     }
   }
-  assert(!seatHeads.has(12) && seatHeads.has(14), "Player seat occupied");
-  assert(seatHeads.size > 12 && seatHeads.has(200));
+  assert(!seatHeads.has(layout.windowSeat.slot), "Player seat occupied");
+  assert.deepEqual(new Set(seatHeads.keys()), new Set([driverSlot,...layout.seats.filter(s=>s.occupied).map(s=>s.slot)]));
+  assert(seatHeads.size > 12 && seatHeads.has(driverSlot));
   for (const parts of seatHeads.values()) {
     for (const k of [22, 23, 24]) assert(parts.has(k));
   }
@@ -66,7 +68,7 @@ for (const mode of ["bus", "tram"]) {
     assert.equal(coat.getW(hits[0].face.a), 23);
     const skin = hits.find((h) => coat.getW(h.face.a) !== 23);
     assert.equal(Math.floor(coat.getW(skin.face.a)), 22);
-    assert(Math.abs(skin.uv.x - 200.5 + side * 0.032) < 0.003);
+    assert(Math.abs(skin.uv.x - (driverSlot+.5) + side * 0.032) < 0.003);
     assert(Math.abs(skin.uv.y - 1.665) < 0.004);
   }
   let doors = 0,
@@ -75,7 +77,7 @@ for (const mode of ["bus", "tram"]) {
     const z = ((j - (n - 1) * 0.5) * length) / n;
     for (let i = 0; i < bays; i++) {
       const centre = z - d * 0.5 + 0.23 + ((i + 0.5) * (d - 0.46)) / bays;
-      const door = boardingBay(bus, j, i, -1);
+      const door = layout.cars[j].bays[i].door;
       // Verify the visible gap between the cushion and floor. An opaque
       // solid sill used to span the full width of every section.
       if (j || i) {
@@ -105,7 +107,7 @@ for (const mode of ["bus", "tram"]) {
         }
       }
       if (door) doors++;
-      assert(!boardingBay(bus, j, i, 1));
+
       const ray = new T.Raycaster(
         new T.Vector3(-3, 2.184, centre + (door ? 0.23 : 0)),
         new T.Vector3(1, 0, 0),
@@ -224,7 +226,7 @@ for (const mode of ["bus", "tram"]) {
         hinge.position.z = -length / 6;
         hinge.rotation.y = bus ? 0 : bend;
         coach.add(hinge);
-        const orbit = cabView(v, length, portrait, ground);
+        const orbit = cabView(v, portrait, ground);
         const camera = new T.PerspectiveCamera(
           45,
           portrait ? 390 / 844 : 1.6,
@@ -280,7 +282,6 @@ for (const mode of ["bus", "tram"]) {
   for (const portrait of [false, true]) {
     const passenger = cabView(
       { mode, x: 0, z: 0, angle: 0 },
-      specs[mode][0],
       portrait,
       () => 0,
       true,
@@ -324,7 +325,6 @@ for (const mode of ["bus", "tram"]) {
   }
   const seat = cabView(
     { mode, x: 0, z: 0, angle: 0 },
-    specs[mode][0],
     false,
     () => 0,
     true,
@@ -350,7 +350,7 @@ for (const mode of ["bus", "tram"]) {
   for (const angle of [0, 78, 180, 302]) {
     for (const bend of [-0.3, 0, 0.3]) {
       const v = { mode, angle, hinges: [bend], x: 20, z: 200 };
-      const cab = cabView(v, specs[mode][0], false, () => 0, true);
+      const cab = cabView(v, false, () => 0, true);
       const p = new T.Vector3().setFromSphericalCoords(
         cab.distance,
         Math.PI / 2 - cab.pitch,

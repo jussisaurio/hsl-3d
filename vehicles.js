@@ -1,3 +1,5 @@
+import {doorShader,finishStride} from "./coach-doors.js";
+import { coaches, driverSlot, axleHeight } from "./domain/coach.js";
 import { slowing } from "./vehicle-instruments.js";
 import { aperture } from "./bus-door-motion.js";
 import { clipCarriage } from "./carriage-view.js";
@@ -289,27 +291,14 @@ const paintShader = new T.ShaderMaterial({
  #endif
  vec3 p=position,nn=normal;
  #if defined(BUS_BODY) || defined(ARTICULATED)
- if(coat.a>=64.){
-   bool leading=coat.a>=128.;
-   // Split plug doors except at the cab where both leaves telescope aft.
-   #ifdef ARTICULATED
-   if(coat.a>=192.){
-     p.x-=.145*smoothstep(0.,.26,doorSlide);
-     p.z+=(coat.a>=256.?-.696:.696)*smoothstep(.24,1.,doorSlide);
-   }else
-   #endif
-   {
-     p.x-=(leading?.235:.105)*smoothstep(0.,.26,doorSlide);
-     p.z+=(leading?1.408:.741)*smoothstep(.24,1.,doorSlide);
-   }
- }
+ ${doorShader}
  #endif
  #ifdef CABIN
  coachNormal=normal;
  row=motion.z;
  if(coat.a==21.)service=fleetCode;
  if(coat.a==14.){
-   vec2 axle=vec2(.512,sign(p.z)*3.86);
+   vec2 axle=vec2(${axleHeight},sign(p.z)*${coaches.bus.cars[0].axle.toFixed(4)});
    float cs=cos(motion.x),sn=sin(motion.x);
    mat2 roll=mat2(cs,sn,-sn,cs);
    p.yz=axle+roll*(p.yz-axle);
@@ -320,7 +309,7 @@ const paintShader = new T.ShaderMaterial({
  // Blend the sleeves back to the fixed elbows.
  if(coat.a==26.||coat.a==27.||coat.a==28.){
    vec3 axis=vec3(0.,sin(.83),cos(.83));
-   vec3 hub=vec3(.614,1.585,-5.907);
+   vec3 hub=vec3(${coaches.bus.wheel.x},${coaches.bus.wheel.y},${coaches.bus.wheel.z.toFixed(4)});
    float angle=motion.w*(coat.a==28.?smoothstep(.085,.297,-p.z-5.49):1.);
    float c=cos(angle),s=sin(angle);
    vec3 q=p-hub;
@@ -335,18 +324,18 @@ const paintShader = new T.ShaderMaterial({
  float blinkPhase=waveTime*(.217+.093*seed)+seed*31.7;
  identity=vec2(min(15.,floor(seed*16.)),1.-smoothstep(.004,.023,abs(fract(blinkPhase)-.5)));
  if(coat.a==23.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
- if(head&&seat==200.){
+ if(head&&seat==${driverSlot}.){
    #ifdef ARTICULATED
-   vec2 pivotHead=vec2(0.,-12.89);
+   vec2 pivotHead=vec2(${coaches.tram.driver.x.toFixed(3)},${coaches.tram.driver.headZ.toFixed(3)});
    #else
-   vec2 pivotHead=vec2(.614,-5.52);
+   vec2 pivotHead=vec2(${coaches.bus.driver.x.toFixed(3)},${coaches.bus.driver.headZ.toFixed(3)});
    #endif
    float turn=.049*sin(waveTime*.87+seed*51.)+.104*pow(max(0.,sin(waveTime*.54+seed*7.)),18.);
    mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
    p.xz=pivotHead+rot*(p.xz-pivotHead);
    nn.xz=rot*nn.xz;
  }
- if(coat.a==19.||(head&&seat<200.)){
+ if(coat.a==19.||(head&&seat<${driverSlot}.)){
    if(seed<.14){gl_Position=vec4(0.,0.,2.,1.);return;}
    float tilt=head?.94:smoothstep(.22,.96,uv.y);
    p.z+=.028*tilt*sin(waveTime*(.81+seed)+seed*31.);
@@ -380,7 +369,7 @@ const paintShader = new T.ShaderMaterial({
    nn.xz+=sign(nn.z)*vec2(.45,.56)*uv.x*cos(phase);
  }
  #if defined(ARTICULATED) && defined(USE_INSTANCING)
- float pivot=sign(p.z)*4.6666667;
+ float pivot=sign(p.z)*${(coaches.tram.segment/2).toFixed(7)};
  float bend=(p.z<0.?hinges.x:hinges.y)*smoothstep(4.44,4.89,abs(p.z));
  float cs=cos(bend),sn=sin(bend);
  mat2 joint=mat2(cs,-sn,sn,cs);
@@ -414,7 +403,7 @@ const paintShader = new T.ShaderMaterial({
  }
  #endif
  #if defined(BUS_BODY) || defined(ARTICULATED) || defined(PREVIEW)
- if(coat.a>=64.)finish=mod(coat.a,64.);
+ if(coat.a>=${finishStride}.)finish=mod(coat.a,${finishStride}.);
  #endif
  gl_Position=projectionMatrix*viewMatrix*wp;
  }`,
@@ -551,11 +540,11 @@ const paintShader = new T.ShaderMaterial({
  if(rear&&(glassFraction<=.48||mapUV.y<=.32||mapUV.y>=.815))discard;
  #endif
  if(finish==3.) {
-   vec2 panelUV=vec2(local.z/12.8+.5,(h-.32)/.72);
+   vec2 panelUV=vec2(local.z/${coaches.bus.length.toFixed(3)}+.5,(h-.32)/.72);
    if(local.x<0. && abs(panelUV.x-.365)<.065)panelUV.x=.73-panelUV.x;
    albedo=texture2D(panel,panelUV).rgb;
    albedo*=albedo;
-   float wheel=distance(vec2(abs(local.z),h),vec2(3.86,.512));
+   float wheel=distance(vec2(abs(local.z),h),vec2(${coaches.bus.cars[0].axle.toFixed(4)},${axleHeight}));
    albedo*=.19+.81*smoothstep(.57,.71,wheel);
  }
  #ifdef ROAD_FRONT
@@ -674,7 +663,7 @@ const paintShader = new T.ShaderMaterial({
      float y=h-v.y*reach/across;
      float z=local.z-lateralView*reach/(length(V)*across);
      #ifdef ARTICULATED
-     float bay=abs(mod(z+4.66667,9.33333)-4.66667);
+     float bay=abs(mod(z+${(coaches.tram.segment/2).toFixed(5)},${coaches.tram.segment.toFixed(5)})-${(coaches.tram.segment/2).toFixed(5)});
      float inside=1.-smoothstep(4.19,4.35,bay);
      #else
      float inside=1.-smoothstep(6.17,6.32,abs(z));

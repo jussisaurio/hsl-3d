@@ -1,3 +1,4 @@
+import { driverSlot } from "./domain/coach.js";
 import { head as sculptedHead } from "./pedestrian-head.js";
 import * as T from "three";
 
@@ -271,7 +272,7 @@ export function rider(
     }
     if (driver && close)
       for (let i = 0; i < g.attributes.uv.count; i++)
-        g.attributes.uv.setXY(i, 200, 0);
+        g.attributes.uv.setXY(i, driverSlot, 0);
     g.translate(0, -0.651, 0)
       .rotateX(pitch)
       .rotateY(swivel)

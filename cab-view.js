@@ -1,3 +1,4 @@
+import { coaches } from "./domain/coach.js";
 import { Euler, Vector3 } from "three";
 // Shared rigid-body pose for the coach model and its close-up camera.
 export function coachGrade(v, yaw, length, ground, level) {
@@ -20,21 +21,22 @@ export function coachGrade(v, yaw, length, ground, level) {
 // terrain lifting still work when the tram turns at a junction.
 export function cabView(
   v,
-  length,
   portrait,
   ground,
   seated = false,
   passenger = false,
+  layout = coaches[v.mode],
 ) {
+  const { length } = layout;
   const bus = v.mode === "bus",
     yaw = (-v.angle * Math.PI) / 180;
   const surface = ground(v.x, v.z);
   const { slope, bank, level } = coachGrade(v, yaw, length, ground, surface);
   const rotation = new Euler(slope, yaw, bank, "YXZ");
   const bend = bus ? 0 : (v.hinges?.[0] ?? 0),
-    pivot = -length / 6;
+    pivot = layout.cars[0].centre + layout.segment / 2;
   function point(x, y, z) {
-    // Seat 12 is authored on -X and faces the curb after mirroring.
+    // The reserved window faces the curb after mirroring.
     // The driver and the exterior portrait remain on the opposite side.
     if (!passenger) x = -x;
     const c = Math.cos(bend),
@@ -49,20 +51,20 @@ export function cabView(
   }
   // Place the lens just in front of the face. Both eye and gaze follow
   // the leading section through turns rather than the centre bogie.
-  const nose = -length * 0.5 + (bus ? 0 : 0.23);
-  // Empty window seat in the first passenger bay (cabin.js, i=1,
-  // row=1, negative side, seat 12). Keep lens and aim in the front section.
-  const bay = bus ? (length - 0.46) / 9 : (length / 3 - 0.92) / 6;
-  const row = nose + 0.23 + 1.75 * bay;
+  const { nose, eye: windowEye, driver, windowSeat } = layout;
   const eye = passenger
-    ? point(bus ? 0.9 : 0.82, 1.88, row - 0.035)
+    ? point(windowEye.x, windowEye.y, windowEye.z)
     : seated
-      ? point(bus ? 0.614 : 0, 1.966, nose + 0.842)
+      ? point(driver.x, 1.966, nose + 0.842)
       : point(bus ? 0.35 : 0.64, 2.035, -length / 2 - (portrait ? 2.16 : 1.55));
   const aim = passenger
-    ? point(4.85, portrait ? 1.65 : 1.84, row - (portrait ? 3.86 : 3.48))
+    ? point(
+        4.85,
+        portrait ? 1.65 : 1.84,
+        windowSeat.z - (portrait ? 3.86 : 3.48),
+      )
     : seated
-      ? point(bus ? 0.614 : 0, portrait ? 0.344 : -0.48, nose - 7.5)
+      ? point(driver.x, portrait ? 0.344 : -0.48, nose - 7.5)
       : point(bus ? 0.56 : 0, 1.935, -length / 2 + (bus ? 0.91 : 1.14));
   return {
     yaw: Math.atan2(eye.x, eye.z),
@@ -97,9 +99,9 @@ export function deckView(v, time, surface, view = "deck", portrait = false) {
       ? point(7.5, -23)
       : bench
         ? point(5.55, -15, -11.2)
-        // See over the benches towards the skyline. Portrait has a
-        // narrow horizontal field, so frame the starboard rail and city.
-        : point(5.8, -21, portrait ? 6.4 : 1.8),
+        : // See over the benches towards the skyline. Portrait has a
+          // narrow horizontal field, so frame the starboard rail and city.
+          point(5.8, -21, portrait ? 6.4 : 1.8),
   };
 }
 

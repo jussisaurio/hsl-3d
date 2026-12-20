@@ -1,6 +1,8 @@
+import {leafTag} from "./coach-doors.js";
+import {coaches} from "./domain/coach.js";
 import { cutBoardingBays } from "./bus-apertures.js";
 import { vehicleFront } from "./vehicle-front.js";
-import { cabin, boardingBay } from "./cabin.js";
+import { cabin } from "./cabin.js";
 import { busWheel } from "./bus-wheel.js";
 import { ferry } from "./ferry.js";
 import { roofEquipment } from "./vehicle-roofs.js";
@@ -9,9 +11,10 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { trainLength } from "./station.js";
 import { sm5 } from "./sm5.js";
 import { rearShell } from "./vehicle-shell.js";
+const dimensionsOf = ({length,width,cars}) => [length,width,cars.length];
 export const specs = {
-  bus: [12.8, 2.55, 1, "#0074d0", "#f4faff"],
-  tram: [28, 2.4, 3, "#006c50", "#fbc038"],
+  bus: [...dimensionsOf(coaches.bus), "#0074d0", "#f4faff"],
+  tram: [...dimensionsOf(coaches.tram), "#006c50", "#fbc038"],
   train: [trainLength, 3.2, 4, "#7345b9", "#e9edfa"],
   metro: [65, 3.15, 3, "#fa590b", "#ff7620"],
   ferry: [33.8, 8.5, 1, "#124067", "#f6f7fa"],
@@ -80,9 +83,10 @@ function assemble(parts, mode) {
 }
 
 let cube;
-export function model(mode, near, glazing = null) {
+export function model(mode, near, glazing = null, layout = coaches[mode]) {
   const open = !!glazing;
-  const [length, w, n, paint, accent] = specs[mode];
+  const [l, width, count, paint, accent] = specs[mode];
+  const [length,w,n] = layout ? dimensionsOf(layout) : [l,width,count];
   const pieces = [], boxes = new Map();
   const apertures = [];
   let doorStep;
@@ -121,8 +125,9 @@ export function model(mode, near, glazing = null) {
   else if (boat) ferry({ part, box, near });
   else
     for (let j = 0; j < n; j++) {
-      const z = (j - (n - 1) / 2) * segment,
-        d = segment - (n === 1 ? 0 : 0.46);
+      const car = layout?.cars[j];
+      const z = car?.centre ?? (j - (n - 1) / 2) * segment,
+        d = layout?.depth ?? segment - (n === 1 ? 0 : 0.46);
       const side = w / 2;
       const coach = (y, width, height, depth, c, r = 0, finish = 0) =>
         box(0, y, z, width, height, depth, c, r, finish);
@@ -136,7 +141,7 @@ export function model(mode, near, glazing = null) {
         coach(.3, w-.34, .23, d-.57, ink);
         for (const sign of [-1,1]) {
           const tyre = new T.CylinderGeometry(.39,.39,w+.015,8).rotateZ(Math.PI/2);
-          part(tyre, 0, .39, z + sign * (bus ? 3.86 : d*.3), "#1c2026");
+          part(tyre, 0, .39, z + sign * (car?.axle ?? d*.3), "#1c2026");
         }
         coach(0.65, w, 0.84, d, paint);
         coach(1.165, w, 0.19, d, accent);
@@ -148,8 +153,8 @@ export function model(mode, near, glazing = null) {
       }
       if (open) coach(0.418, w - 0.12, 0.296, d - 0.13, ink);
       else coach(0.59, w - 0.24, 0.64, d - 0.3, ink, 0.18);
-      const panes = Math.round(d / 1.49);
-      const step = (d - 0.46) / panes;
+      const panes = car?.bays.length ?? Math.round(d / 1.49);
+      const step = layout?.pitch ?? (d - 0.46) / panes;
       if (open) {
         // Open the lower body all the way to the aisle. Preserve the
         // exterior radii and trim but leave out horizontal caps above
@@ -172,7 +177,7 @@ export function model(mode, near, glazing = null) {
         }
         coach(2.825, w + 0.026, 0.301, d + 0.031, ink, 0.068);
         coach(3.017, w, 0.206, d, paint, 0.07);
-        cabin({ part, box, w, d, z, j, bus, panes, step });
+        if(layout)cabin({ part, box, layout, j, bus });
       } else {
         coach(1.69, w, 2.85, d, paint, 0.23);
         coach(2.07, w + 0.026, 1.84, d + 0.035, ink, 0.21);
@@ -234,9 +239,10 @@ export function model(mode, near, glazing = null) {
         const flank = s * (side + 0.04);
 
         for (let i = 0; i < panes; i++) {
-          const a = z - d / 2 + 0.23 + (i + 0.5) * step;
-          const door = boardingBay(bus, j, i, s);
-          if (door && (bus || tram)) {
+          const bay = car?.bays[i];
+          const a = bay?.z ?? z - d / 2 + 0.23 + (i + 0.5) * step;
+          const door = s < 0 && bay?.door;
+          if (door) {
             // HFP reports any door. Simulate all curbside bays together.
             doorStep = step;
             const rim = tram ? accent : ink;
@@ -246,8 +252,7 @@ export function model(mode, near, glazing = null) {
               const centre=a+dir*step*.243;
               const span=step*.474;
               // Whole leaves must share the same path, including trim and glass.
-              const split = tram && (j !== 0 || i !== 0);
-              leaf = (split ? 128 : 0) + (dir < 0 ? 128 : 64);
+              leaf = leafTag(bay.split,dir);
               box(x-s*.043,.844,centre,.032,1.05,step*.49,ink);
               const g=new T.PlaneGeometry(span-.058,1.971).rotateY(s*Math.PI/2);
               part(g,x,1.5405,centre,glass,open?13:1);
@@ -272,115 +277,22 @@ export function model(mode, near, glazing = null) {
             continue;
           }
           if (open) {
-            const rim = tram ? accent : ink;
-            const pane = (center, width, low, high, x) => {
-              const g = new T.PlaneGeometry(width, high - low).rotateY(
-                (s * Math.PI) / 2,
-              );
-              part(g, x, (low + high) * 0.5, center, glass, 13);
-            };
-            if (door) {
-              box(flank, 0.844, a, 0.1, 1.05, step - 0.04, ink);
-              const x = flank + s * 0.075;
-              for (const dir of [-1, 1]) {
-                const centre = a + dir * step * 0.243;
-                const span = step * 0.474;
-                pane(centre, span - 0.058, 0.555, 2.526, x);
-                for (const lip of [-1, 1])
-                  box(
-                    x,
-                    1.515,
-                    centre + lip * (span / 2 - 0.031),
-                    0.055,
-                    2.258,
-                    0.071,
-                    rim,
-                  );
-                box(x, 2.587, centre, 0.061, 0.142, span, rim);
-                box(x, 0.465, centre, 0.061, 0.188, span, rim);
-                box(x + s * 0.033, 1.164, centre, 0.022, 0.046, span, accent);
-                box(x, 0.377, centre, 0.053, 0.059, span, "#ffb128", 2);
-              }
-              box(x, 1.52, a, 0.05, 2.36, 0.053, ink);
-              box(x, 2.663, a, 0.091, 0.092, step, ink);
-              for (const dir of [-1, 1])
-                box(
-                  flank,
-                  1.526,
-                  a + dir * (step / 2 - 0.016),
-                  0.135,
-                  2.424,
-                  0.076,
-                  ink,
-                );
-              const button = new T.CylinderGeometry(
-                0.062,
-                0.062,
-                0.025,
-                12,
-              ).rotateZ(Math.PI / 2);
+            const pane = new T.PlaneGeometry(step, 2.701-1.36).rotateY(s*Math.PI/2);
+            part(pane,flank,(1.36+2.701)*.5,a,glass,13);
+            if (bay?.display && s < 0) {
+              box(flank + 0.047, 2.426, a, 0.085, 0.38, 0.882, ink);
               part(
-                button,
-                x + s * 0.049,
-                1.295,
-                a + step * 0.5 - 0.056,
-                "#62e492",
-                2,
-              );
-            } else {
-              pane(a, step, 1.36, 2.701, flank);
-              if (i === 1 && j === 0 && s < 0) {
-                box(flank + 0.047, 2.426, a, 0.085, 0.38, 0.882, ink);
-                part(
-                  new T.PlaneGeometry(0.831, 0.342).rotateY(-Math.PI / 2),
-                  flank - 0.003,
-                  2.426,
-                  a,
-                  ink,
-                  18,
-                );
-              }
-              box(flank, 2.04, a - step / 2, 0.055, 1.51, 0.086, ink);
-              box(flank, 1.372, a, 0.064, 0.061, step, ink);
-              box(flank, 2.677, a, 0.063, 0.071, step, ink);
-            }
-            continue;
-          }
-          if (door) {
-            box(flank, 1.52, a, 0.09, 2.4, step - 0.04, ink);
-            for (let sign of [-1, 1]) {
-              box(
-                flank + s * 0.052,
-                1.6,
-                a + sign * step * 0.238,
-                0.028,
-                2.02,
-                step * 0.41,
-                glass,
-                0,
-                1,
-              );
-              box(
-                flank + s * 0.07,
-                1.16,
-                a + sign * step * 0.238,
-                0.035,
-                0.068,
-                step * 0.43,
-                accent,
-              );
-              box(
-                flank + s * 0.07,
-                0.374,
-                a + sign * step * 0.238,
-                0.035,
-                0.07,
-                step * 0.43,
-                "#ffb32c",
-                0,
-                2,
+                new T.PlaneGeometry(0.831, 0.342).rotateY(-Math.PI / 2),
+                flank - 0.003,
+                2.426,
+                a,
+                ink,
+                18,
               );
             }
+            box(flank, 2.04, a - step / 2, 0.055, 1.51, 0.086, ink);
+            box(flank, 1.372, a, 0.064, 0.061, step, ink);
+            box(flank, 2.677, a, 0.063, 0.071, step, ink);
           } else {
             box(flank, 2.07, a - step / 2, 0.055, 1.69, 0.105, ink);
             box(
@@ -425,7 +337,7 @@ export function model(mode, near, glazing = null) {
         }
         for (const sign of [-1, 1]) {
           // Keep the middle bogies out of the low-floor door wells.
-          const wheelZ = z + sign * (d * 0.5 - (bus ? 2.54 : tram && j === 1 ? .96 : 1.75));
+          const wheelZ = z + sign * (car?.axle ?? d * 0.5 - 1.75);
           const tire = (r, depth, offset, c) =>
             part(
               new T.CylinderGeometry(r, r, depth, 24).rotateZ(Math.PI / 2),
@@ -493,8 +405,8 @@ export function model(mode, near, glazing = null) {
   return apertures.length ? cutBoardingBays(body, apertures, doorStep, open ? -w / 2 + .165 : -1.11) : body;
 }
 
-export function closeModel(mode) {
+export function closeModel(mode, layout = coaches[mode]) {
   const panes = [];
-  const body = model(mode, true, panes);
+  const body = model(mode, true, panes, layout);
   return [body, assemble(panes, mode)];
 }

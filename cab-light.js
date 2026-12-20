@@ -1,3 +1,4 @@
+import { coaches } from "./domain/coach.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import * as T from "three";
 export function lightVolume(data) {
@@ -43,11 +44,11 @@ export const cabLightingGLSL = `
  varying vec3 coachNormal;
  vec3 insideLight(vec3 c,vec3 albedo,vec3 pos,vec3 normal,vec3 v,float key,float kind){
    #ifdef ARTICULATED
-   float depth=pos.z+13.77;
-   float seat=0.;
+   float depth=pos.z+${(-coaches.tram.nose).toFixed(3)};
+   float seat=${coaches.tram.driver.x.toFixed(3)};
    #else
-   float depth=pos.z+6.4;
-   float seat=.614;
+   float depth=pos.z+${(-coaches.bus.nose).toFixed(3)};
+   float seat=${coaches.bus.driver.x.toFixed(3)};
    #endif
    if(!litCab||depth>=1.875||kind==16.)return c;
    vec3 N=normalize(coachNormal);

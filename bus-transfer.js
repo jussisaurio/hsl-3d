@@ -1,10 +1,7 @@
+import { coaches } from "./domain/coach.js";
 import { coachGrade } from "./cab-view.js";
 import { pedestrian } from "./pedestrian-state.js";
 
-// Model space before the vehicle's right-hand traffic mirror has doors on
-// negative X. These are the two authored door centres, measured aft.
-const step = 12.34 / 9;
-const bays = [-4 * step, step];
 const duration = 1.65;
 const smooth = (t) => {
   t = Math.min(1, Math.max(0, t));
@@ -134,6 +131,7 @@ function safe(p, v, c, s, bay, side, along, list, world) {
   return true;
 }
 export function candidate(v, list, world, used, released) {
+  const layout = world.busLayout ?? coaches.bus;
   const angle = (v.angle * Math.PI) / 180,
     c = Math.cos(angle),
     s = Math.sin(angle);
@@ -152,8 +150,8 @@ export function candidate(v, list, world, used, released) {
       p.raise > 0.18 ||
       !p.dt ||
       !p.length ||
-      Math.abs(p.px - v.x) > 8 ||
-      Math.abs(p.pz - v.z) > 8
+      Math.abs(p.px - v.x) > layout.length/2 + 1.6 ||
+      Math.abs(p.pz - v.z) > layout.length/2 + 1.6
     )
       continue;
     const side = dot(p.px - v.x, p.pz - v.z, c, s);
@@ -161,7 +159,7 @@ export function candidate(v, list, world, used, released) {
     // lane, traverse a shelter, or pull in a walker from the far side.
     if (side < 2.04 || side > 2.86 || Math.abs(dot(p.dx, p.dz, c, s)) > 0.35)
       continue;
-    for (const bay of bays) {
+    for (const bay of layout.doors) {
       const along = dot(p.px - v.x, p.pz - v.z, -s, c) - bay;
       if (
         Math.abs(along) > Math.min(0.88, (side - 1.6) * 0.84) ||
@@ -315,7 +313,7 @@ export function advance(r, world) {
   const grade = coachGrade(
     v,
     -angle,
-    12.8,
+    (world.busLayout ?? coaches.bus).length,
     world.height,
     world.height(v.x, v.z),
   );

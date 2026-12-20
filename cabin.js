@@ -1,19 +1,10 @@
 import * as T from "three";
 import { rider } from "./passengers.js";
 
-// Local -Z is forward. The fleet mirrors authored -X to the curb side.
-// Bay indices agree with both the outside frames and the aisle clearances.
-export function boardingBay(bus, j, i, s) {
-  if (s > 0) return false;
-  return bus
-    ? i === 0 || i === 5
-    : j === 0
-      ? i === 0 || i === 3
-      : j === 1
-        ? i === 1 || i === 4
-        : i === 2;
-}
-export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
+import { addSeat } from "./coach-seat.js";
+export function cabin({ part, box, layout, j, bus }) {
+  const { width: w, depth: d, pitch: step, design } = layout;
+  const { centre: z, bays } = layout.cars[j];
   const side = w / 2;
   const pillar = "#18212b",
     gold = bus ? "#fdba38" : "#e6b431",
@@ -66,75 +57,19 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
     let block = fixtures.get(key);
     if (!block) {
       block = new T.BoxGeometry(width, height, depth);
-      block.setIndex(Array.from(block.index.array).filter(
-        (_, i) => i < (omitTop ? 12 : 18) || i >= 24,
-      ));
+      block.setIndex(
+        Array.from(block.index.array).filter(
+          (_, i) => i < (omitTop ? 12 : 18) || i >= 24,
+        ),
+      );
       fixtures.set(key, block);
     }
     part(block, x, y, z + t, colour, 29);
   }
-  function seat(x, t, index, facing, occupied, y) {
-    const blue = bus ? "#25568a" : "#187087";
-    const shell = bus ? "#728597" : "#6c8387";
-    fixture(x, y - 0.05, t, 0.414, 0.109, 0.456, blue);
-    fixture(
-      x,
-      y + 0.284,
-      t - 0.225 * facing,
-      0.439,
-      0.661,
-      0.084,
-      shell,
-      15,
-      -0.096 * facing,
-    );
-    fixture(
-      x,
-      y + 0.292,
-      t - 0.184 * facing,
-      0.384,
-      0.567,
-      0.062,
-      blue,
-      17,
-      -0.096 * facing,
-    );
-    if (index === 8) {
-      // The seat directly ahead of the passenger lens fills the foreground.
-      // Keep these parts in the existing worker-built cabin draw.
-      const contour = new T.Shape();
-      contour.moveTo(-.19, -.04);
-      contour.lineTo(.19, -.04);
-      contour.lineTo(.2, -.03);
-      contour.lineTo(.2, .019);
-      contour.lineTo(.183, .036);
-      contour.lineTo(-.183, .036);
-      contour.lineTo(-.2, .019);
-      contour.lineTo(-.2, -.03);
-      contour.closePath();
-      const pad = new T.ExtrudeGeometry(contour, {
-        depth: .098, bevelThickness: .009, bevelSize: .009, bevelSegments: 1,
-      });
-      const back = z + t + .253;
-      part(pad, x, y + .624, back - .049, bus ? "#244e7a" : "#8a4037", 32);
-      const path = new T.CatmullRomCurve3([
-        [-.134, .646], [-.134, .696], [-.114, .724],
-        [0, .73], [.114, .724], [.134, .696], [.134, .646],
-      ].map(([u, v]) => new T.Vector3(u, v, 0)));
-      part(new T.TubeGeometry(path, 10, .016, 6), x, y, back, "#a9b5b9", 31);
-    } else {
-      fixture(
-        x,
-        y + 0.624,
-        t - 0.253 * facing,
-        0.419,
-        0.087,
-        0.114,
-        bus ? "#264b74" : "#944438",
-      );
-      mount(x, y + 0.681, t - 0.247 * facing, 0.279, 0.033, 0.055, metal);
-    }
-    if (occupied)
+  function seat(place) {
+    addSeat(part, place, design.seat);
+    const { slot: index, x, y, z: at, facing } = place;
+    if (place.occupied)
       rider(
         (g, a, b, c, colour, finish) => {
           // Encode seat identity and height for subtle independent motion
@@ -146,7 +81,7 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
         },
         x,
         y,
-        z + t,
+        at,
         facing,
         index,
         false,
@@ -155,10 +90,10 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
   }
   // Seats sit behind the dark window sill. Leave the articulation, door
   // pockets and driver partition clear of passengers.
-  for (let i = 0; i < panes; i++) {
-    const t = start + 0.23 + (i + 0.5) * step;
+  for (const [i, bay] of bays.entries()) {
+    const { local: t, plinth, rows } = bay;
     for (const s of [-1, 1]) {
-      const door = boardingBay(bus, j, i, s);
+      const door = s < 0 && bay.door;
       if (door) {
         for (const dir of [-1, 1]) {
           fixture(
@@ -193,13 +128,13 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
         );
         continue;
       }
-      if (i === 0 && j === 0) continue;
+      if (bay.cab) continue;
       if (i % 2 === 0) {
         fixture(0.47 * s, 1.602, t - 0.21, 0.037, 1.966, 0.037, gold);
         fixture(0.47 * s, 2.345, t - 0.21, 0.073, 0.065, 0.069, pillar);
         fixture(0.47 * s, 1.542, t - 0.21, 0.068, 0.107, 0.081, "#bd3431");
       }
-      const plinth = bus && t > 2 ? 1.125 : 0.977;
+
       // Half-height wheel housings stop below knee height. The aisle
       // between the two banks remains open through each section.
       const rise = plinth - 0.977;
@@ -213,10 +148,7 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
           step - 0.003,
           "#394656",
         );
-      for (let row = 0; row < 2; row++) {
-        const a = t + (row - 0.5) * step * 0.5;
-        const facing = !bus && i % 3 === 2 ? 1 : -1;
-        const y = plinth + 0.097;
+      for (const { t: a, banks } of rows) {
         mount(
           s * (side - 0.51),
           plinth - 0.18,
@@ -227,21 +159,13 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
           "#253341",
           true,
         );
-        const k = j * 52 + i * 8 + row * 4 + (s > 0 ? 2 : 0);
-        for (let n = 0; n < 2; n++) {
-          const x = s * (side - 0.287 - n * 0.452);
-          // Reserve the curb-side window for the camera, moving its
-          // passenger to the otherwise empty seat across the aisle.
-          const id = k + n;
-          const occupied = id === 14 || (id !== 12 && (id * 37 + 3) % 17 < (n ? 4 : 9));
-          seat(x, a, id, facing, occupied, y);
-        }
+        for (const place of banks[s]) seat(place);
       }
     }
   }
   if (!j) {
-    const x = bus ? 0.614 : 0,
-      t = start + 0.91;
+    const { x } = layout.driver,
+      t = layout.driver.z - z;
     const graphite = "#202932",
       surround = "#374552",
       trim = "#526372";
@@ -350,8 +274,8 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
       part(
         new T.TorusGeometry(0.193, 0.018, 6, 24).rotateX(-0.83),
         x,
-        1.585,
-        z + t - 0.417,
+        layout.wheel.y,
+        layout.wheel.z,
         pillar,
         15,
       );
@@ -360,8 +284,8 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
       const wheelPart = (a, b, h, sx, sy, sz, color, kind = 27) =>
         fixture(
           x + a,
-          1.585 + b * Math.cos(0.83) + h * Math.sin(0.83),
-          t - 0.417 - b * Math.sin(0.83) + h * Math.cos(0.83),
+          layout.wheel.y + b * Math.cos(0.83) + h * Math.sin(0.83),
+          layout.wheel.z - z - b * Math.sin(0.83) + h * Math.cos(0.83),
           sx,
           sy,
           sz,

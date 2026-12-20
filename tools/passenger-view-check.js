@@ -57,6 +57,12 @@ try {
         await capture("window");
         await page.waitForTimeout(3400);
         await capture("street");
+        // Look past the window seat toward the aisle, including reverse rows.
+        await page.locator("#overlay").dispatchEvent("wheel", {
+          deltaX: 670, deltaY: 41, bubbles: true, cancelable: true,
+        });
+        await page.waitForTimeout(600);
+        await capture("aisle");
         assert(await page.isVisible("body.seated #line"));
         assert.deepEqual(errors, []);
         console.log(mode, engine.name(), "passenger view");

@@ -1,6 +1,5 @@
 import { decodeSections } from "../sightlines.js";
 import { cabView } from "../cab-view.js";
-import { dimensions } from "../vehicle-model.js";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import * as T from "three";
@@ -312,7 +311,7 @@ async function run(id, enabled, flight, { buffered, horizon, seat } = {}) {
     camera.position.set(x - 20 * Math.sin(h), 12, z + 20 * Math.cos(h));
     camera.lookAt(x, 4, z);
     if (seat) {
-      const cab = cabView(v, dimensions(v.mode)[0], true, () => 0, true);
+      const cab = cabView(v, true, () => 0, true);
       const reach = cab.distance * Math.cos(cab.pitch);
       camera.position.set(
         x + Math.sin(cab.yaw) * reach,

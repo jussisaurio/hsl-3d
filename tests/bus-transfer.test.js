@@ -275,3 +275,13 @@ test("an interrupted display cannot drag a landed rider off the kerb", () => {
   assert.ok(Math.abs(body.pz - door) < 1e-8);
   assert.equal(update.released[0], body);
 });
+
+import { compileCoach, coachDesigns } from "../domain/coach.js";
+test("boarding follows a relocated door in the coach layout", () => {
+  const {p,v,world}=fixture();
+  const busLayout=compileCoach({...coachDesigns.bus,sections:[{doors:[0,6],axleInset:2.54}]});
+  world.busLayout=busLayout;
+  assert.equal(candidate(v,[p],world),undefined);
+  p.pz=busLayout.doors.at(-1)-.4;
+  assert.equal(candidate(v,[p],world)?.bay,busLayout.doors.at(-1));
+});

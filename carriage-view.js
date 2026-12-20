@@ -1,3 +1,5 @@
+import {finishStride,leafMotion} from "./coach-doors.js";
+import { coaches, axleHeight } from "./domain/coach.js";
 import { Box3, Frustum, Matrix4, Vector3 } from "three";
 
 // Consecutive fittings and seats usually occupy the same part of a car.
@@ -15,22 +17,16 @@ export function carriageBounds(position, index, finishCodes, tram = false) {
       const finish = finishCodes?.getW(v);
       // Bound the complete spin, including partial rotation of sleeves.
       // Other cabin animation moves vertices by less than the 10 cm pad.
-      if (finish >= 64) {
+      if (finish >= finishStride) {
         box.expandByPoint(point);
-        // Include both plug and travel phases. The front pair stacks
-        // aft, while the other tram doors slide apart.
-        if (finish >= 192) {
-          point.x -= 0.145;
-          point.z += finish >= 256 ? -0.696 : 0.696;
-        } else {
-          point.x -= 0.235;
-          point.z += 1.408;
-        }
+        const {unplug,travel} = leafMotion(finish);
+        point.x -= unplug;
+        point.z += travel;
       } else if (!tram && finish === 14) {
-        const axle = Math.sign(point.z) * 3.86;
-        const r = Math.hypot(point.y - 0.512, point.z - axle);
-        box.expandByPoint(point.set(point.x, 0.512 - r, axle - r));
-        point.set(point.x, 0.512 + r, axle + r);
+        const axle = Math.sign(point.z) * coaches.bus.cars[0].axle;
+        const r = Math.hypot(point.y - axleHeight, point.z - axle);
+        box.expandByPoint(point.set(point.x, axleHeight - r, axle - r));
+        point.set(point.x, axleHeight + r, axle + r);
       } else if (!tram && finish >= 26 && finish <= 28) {
         const r = Math.sqrt(point.distanceToSquared(hub));
         box.expandByPoint(point.copy(hub).addScalar(-r));
@@ -48,7 +44,7 @@ export function carriageBounds(position, index, finishCodes, tram = false) {
 }
 
 const point = new Vector3(),
-  hub = new Vector3(0.614, 1.585, -5.907);
+  hub = new Vector3().copy(coaches.bus.wheel);
 export function clipCarriage(mesh, boxes) {
   const g = mesh.geometry;
   const clip = new Matrix4(),

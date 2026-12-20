@@ -2196,7 +2196,7 @@ function frame(now) {
   const cab = onTrain ? roofView(v, dimensions(v.mode)[0], heightAt, w < h, seated ? (operatorSeat ? "driver" : seatRide ? "seat" : "window") : trainRide==="side"?"side":"roof") : onDeck
     ? deckView(v, waveTime.value, surface, seated ? (operatorSeat ? "bridge" : "bench") : "deck", w < h)
     : driverRide && v
-      ? cabView(v, dimensions(v.mode)[0], w < h, heightAt, seated, seated && !operatorSeat)
+      ? cabView(v, w < h, heightAt, seated, seated && !operatorSeat)
       : null;
   if (cab) yaw = cab.yaw;
   view =
