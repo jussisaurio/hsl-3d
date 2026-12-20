@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { Frustum, Matrix4, PerspectiveCamera, Sphere } from "three";
-import {
-  outsideView,
-  withinDetail,
-  fleetTier,
-  streetFocus,
-  tileDistance,
-  retireSurplus,
-} from "../visibility.js";
+import { withinDetail, fleetTier } from "../domain/fleet-detail.js";
+import { outsideView, streetFocus, tileDistance, retireSurplus } from "../visibility.js";
 
 let tier = fleetTier(32, 0, true, false);
 assert.equal(tier, 2);

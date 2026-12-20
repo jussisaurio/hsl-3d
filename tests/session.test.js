@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Session, initialRideView } from "../application/session.js";
+import { initialRideView } from "../application/ride-view.js";
+import { Session } from "../application/session.js";
 import { interpolate } from "../timeline.js";
 
 const bus = {

@@ -20,7 +20,8 @@ import { loadPortraits, portraits, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
 import { steering, updateWheel } from "./wheel-motion.js";
 import { shadeDeck, deckLight } from "./deck-light.js";
-import { fleetTier, outsideView } from "./visibility.js";
+import { cabinRange, fleetTier } from "./domain/fleet-detail.js";
+import { outsideView } from "./visibility.js";
 import { waveTime } from "./look.js";
 import { cabPaint } from "./sm5.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
@@ -1582,7 +1583,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
   const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false, hidePreview=false) => {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
-    if (dist < 105) loadPortraits();
+    if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
     if (dist < 500 || selected || lens?.position.y < 130) prepareCabins();

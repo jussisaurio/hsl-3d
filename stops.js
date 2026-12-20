@@ -5,7 +5,7 @@ import { paintDepartures } from "./stop-led.js";
 import { paintLabel, restoreLabel } from "./stop-label.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import { assetFetch as fetch } from "./asset-url.js";
-import { withinDetail } from "./visibility.js";
+import { withinDetail } from "./domain/fleet-detail.js";
 import {primeHiddenMesh} from "./prime-mesh.js";
 import { navigating, zooming } from "./uploads.js";
 import { compactDevice } from "./device.js";

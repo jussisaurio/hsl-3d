@@ -9,7 +9,9 @@ import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { transitModes, colors, labels as names } from "./presentation/transit-modes.js";
 import { tripLink } from "./application/trip-link.js";
 import { installRideControls } from "./presentation/ride-controls.js";
-import { Session, initialRideView } from "./application/session.js";
+import { cabinRange } from "./domain/fleet-detail.js";
+import { activeMount, initialRideView } from "./application/ride-view.js";
+import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
@@ -38,7 +40,8 @@ import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
 import { market } from "./market.js";
-import { cabView, deckView, roofView, trainChase } from "./cab-view.js";
+import { rideCut, rideBearing, rideAim, mountView } from "./ride-framing.js";
+import { trainChase } from "./cab-view.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { installRoute } from "./route-line.js";
 import { primeHiddenMesh } from "./prime-mesh.js";
@@ -58,8 +61,6 @@ import { daylight } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
-  chaseBearing,
-  sideAim,
   hiddenByBuilding,
   landmarkAim,
   orbitPitch,
@@ -184,7 +185,6 @@ function radioReading(v, time) {
     .then(m => { cabSignal = m.cabSignal; })
     .catch(() => setTimeout(() => { radioLoading = null; }, 30000));
 }
-const frontAngle = 2.99;
 // A URL can describe both a camera and a planner recovery. Keep the two
 // together until the feed supplies a service or user input cancels the link.
 const updateToken = query.get("appUpdate");
@@ -473,7 +473,6 @@ for (const name of ["resize", "pageshow", "focus"])
   window.addEventListener(name, syncViewport);
 for (const name of ["resize", "scroll"])
   window.visualViewport?.addEventListener(name, syncViewport);
-const ferryOffset = () => (innerWidth < 600 ? 0.225 : 0.41);
 
 // Keep the lens on the vehicle. Apply head movement after the vehicle's
 // pose so a turn in the road carries the current view through the turn.
@@ -498,7 +497,7 @@ function updateExit(inside) {
         const ride = session.stopRide;
         const v = ride && session.observed;
         const rows = v ? streetRegister.nearby(v.x, v.z) : [];
-        return { v, ride, passenger: session.passenger, vehicles, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
+        return { v, ride, request: session.request, passenger: session.passenger, vehicles, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
       },
       dimensions, route,
       (a,b) => {
@@ -544,48 +543,14 @@ function trackCamera(view) {
   if (!v || !session.canTrack(view)) return;
   if (session.steering) steer("pan");
   const wasChasing = session.chasing, wasSeated = session.seated;
-  const toggle = session.view === view ||
-    (view === "alongside" && session.alongside && !session.cab);
+  const toggle = session.request?.button === view || session.view === view;
   if (!session.track(toggle ? "follow" : view)) return;
   syncRide(wasChasing, wasSeated);
   if (!session.chasing) {
     focus(v);
     return;
   }
-  if (session.alongside) {
-    if (v.mode === "train") {
-      targetDist = 6.2;
-      el = 1.04;
-      return;
-    }
-    if (v.mode === "ferry") {
-      targetDist = 8.35;
-      el = 0.9;
-      yaw = (-v.angle * Math.PI) / 180 + Math.PI;
-      return;
-    }
-    if (session.view === "front" || session.cab) {
-      targetDist =
-        dimensions(v.mode)[0] / 2 +
-        (session.cab ? (w < h ? 2.16 : 1.55) : w / h < 0.8 ? 11 : 6.4);
-      el = Math.asin(2.05 / targetDist);
-      yaw = (-v.angle * Math.PI) / 180 - frontAngle;
-      return;
-    }
-    targetDist = v.mode === "bus" ? 14.9 : 25.5;
-    el = Math.asin(2.73 / targetDist);
-    yaw = (-v.angle * Math.PI) / 180 - 2.13;
-    return;
-  }
-  targetDist = dimensions(v.mode)[0] * 0.5 + (v.mode === "bus" ? 15 : 22);
-  if (v.mode === "train") targetDist -= 24;
-  el = v.mode === "train" ? 0.215 : 0.19;
-  if (v.mode === "ferry") {
-    targetDist = innerWidth < 600 ? 63 : 48;
-    el = 0.255;
-  }
-  yaw =
-    (-v.angle * Math.PI) / 180 + (v.mode === "ferry" ? ferryOffset() : 0.095);
+  ({ targetDist, el, yaw } = rideCut(session.request, v, w, h, dimensions(v.mode)[0], yaw));
 }
 const overlay = createMapOverlay({
   ctx, screen, stopLift, dimensions,
@@ -1557,32 +1522,13 @@ function frame(now) {
     }
   }
   const activePath = route(v);
-  const priority = radioReading(online && session.cab && !session.held && (!session.seated || session.operator) ? v : null, feedTime);
+  const ride = session.request;
+  const priority = radioReading(online && ride?.radio ? session.observed : null, feedTime);
   // Read the HUD and physical instrument screens from the same feed sample.
   const tick = Math.floor(now / 250);
   if (v) {
     if (session.follow) {
-      if (session.chasing && !session.cab && !(session.alongside && (v.mode === "ferry" || v.mode === "train"))) {
-        const direction = (-v.angle * Math.PI) / 180;
-        const aim =
-          v.mode === "ferry"
-            ? direction + ferryOffset()
-            : session.view === "front"
-              ? direction - frontAngle
-              : chaseBearing(
-                  session.alongside ? direction + 2.225 : direction,
-                  yaw,
-                  targetDist,
-                  nearbyObstacles(v.x, v.z, targetDist, session.alongside),
-                  session.alongside
-                    ? (dx, dz) => Number.isFinite(roofAt(v.x + dx, v.z + dz))
-                    : undefined,
-                );
-        const difference = aim - yaw;
-        const turn = Math.atan2(Math.sin(difference), Math.cos(difference));
-        const dt = clamp((now - viewTime) * 0.001, 0, 0.1);
-        yaw += clamp(turn * (1 - Math.exp(-dt * 5)), -1.7 * dt, 1.7 * dt);
-      }
+      yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, (now - viewTime) * 0.001, nearbyObstacles, roofAt);
       x = v.x;
       z = v.z;
       if (session.chasing && !session.alongside && v.mode === "train")
@@ -1596,7 +1542,7 @@ function frame(now) {
       vehicleTick = tick;
       // Do not carry a previous Get off offer across a report gap,
       // even if both poses fall within the same 250 ms update.
-      if (session.cab || (session.alongside && v.mode === "ferry")) rideExit?.refresh(wasWaiting !== session.held ? undefined : tick);
+      if (ride?.stops) rideExit?.refresh(wasWaiting !== session.held ? undefined : tick);
       const line = $("#line"), name = names[v.mode] + "  " + v.line;
       if (line.dataset.id !== v.id) line.dataset.id = v.id;
       if (line.textContent !== name) {
@@ -1609,13 +1555,7 @@ function frame(now) {
       if (touchScreen && line.dataset.speed !== speed) line.dataset.speed = speed;
       const detail = priority ? speed + " · " + priority.text : speed + "   ·   Vehicle " +
         v.id +
-        (session.cab
-          ? session.seated && !session.operator ? " · Passenger"
-            : v.mode === "ferry" ? " · Bridge"
-            : v.mode === "train" && !session.operator ? " · Simulated carriage" : " · Simulated driver"
-          : activePath
-            ? " · Estimated route"
-            : "");
+        (ride?.caption ? " · " + ride.caption : activePath ? " · Estimated route" : "");
       if (report.textContent !== detail) report.textContent = detail;
       setHidden("#info", false);
     }
@@ -1666,10 +1606,10 @@ function frame(now) {
   }
   if (!regional && overview && (idleLocal || needsOverview())) overview.resume();
   // Compose above the vehicle panel without moving the tracked ground point.
-  const onTrain = session.alongside && v?.mode === "train";
-  const onRoof = onTrain && !session.cab;
-  const onDeck = session.alongside && v?.mode === "ferry";
-  const seated = session.inside && v && (onDeck || models.ready(v.mode)) && dist < 105;
+  const mount = activeMount(ride, dist, session.inside && v && models.ready(v.mode));
+  const onRoof = mount?.family === "rail" && !mount.interior;
+  const onDeck = mount?.family === "ferry";
+  const seated = !!mount?.interior;
   if (session.walking) {
     const landing = walkLanding(x, z, walkRoof, freeCameraGround);
     if (landing === false) {
@@ -1714,14 +1654,10 @@ function frame(now) {
   // destination sideways while the approach travels past other buildings.
   freeEye = free && (freeEye || Math.abs(targetDist - dist) < 0.01);
   const surface = regional ? 0 : heightAt(x, z);
-  const cab = onTrain ? roofView(v, heightAt, w < h, seated ? (session.operator ? "driver" : session.seated ? "seat" : "window") : session.view === "railSide"?"side":"roof") : onDeck
-    ? deckView(v, waveTime.value, surface, seated ? (session.operator ? "bridge" : "bench") : "deck", w < h)
-    : session.cab && v
-      ? cabView(v, w < h, heightAt, seated, seated && !session.operator)
-      : null;
+  const cab = mountView(mount, v, heightAt, w < h, waveTime.value, surface);
   if (cab) yaw = cab.yaw;
   view =
-    session.steering ? {angle: session.walking ? -walkPitch : el, range: dist, lift: 0} : onTrain || onDeck || seated
+    session.steering ? {angle: session.walking ? -walkPitch : el, range: dist, lift: 0} : onRoof || onDeck || seated
       ? { angle: cab.pitch, range: cab.distance, lift: 0 }
       : clearView(
           x,
@@ -1749,21 +1685,7 @@ function frame(now) {
   // Centre the projected ends of an oblique vehicle. The end nearest
   // the lens otherwise fills a disproportionate part of the frame.
   const heading = session.alongside ? (-v.angle * Math.PI) / 180 : 0;
-  const offset = cab
-    ? 0
-    : session.view === "front"
-      ? 1.6 - dimensions(v.mode)[0] / 2
-      : session.alongside
-        ? sideAim(
-            yaw - heading,
-            range * Math.cos(elevation),
-            w / h,
-            dimensions(v.mode)[0],
-            // The mirrors and tram bumper project beyond the nominal body.
-            v.mode === "bus" ? 3.37 : dimensions(v.mode)[1],
-            v.mode === "bus" ? 0.34 : 0.65,
-          )
-        : 0;
+  const offset = rideAim(ride?.bearing, v, yaw, range * Math.cos(elevation), w / h, dimensions);
   if (session.walking) {
     walkHud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
     if (onward && walkHud) {
@@ -1861,7 +1783,7 @@ function frame(now) {
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
   monitor?.mark('street');
-  const windscreen = session.cab && !seated && !onDeck && !onTrain && cab;
+  const windscreen = mount?.view === "windscreen";
   updateVehicleEnvironment(
     renderer,
     scene,
@@ -1874,7 +1796,7 @@ function frame(now) {
     !!windscreen,
   );
   // @frame fleet
-  models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25, priority?.label);
+  models.instruments(seated || (v?.mode==="train" && dist<cabinRange) ? v : null, activePath, tick * 0.25, priority?.label);
   models(inRange, filter, v, x, z, dist, seated, camera, regional, session.chasing || rideControls.folded || h <= 650);
   const ribbon = !session.chasing && activePath && !regional && dist < 850 && v.mode !== "metro";
   drawRoute(

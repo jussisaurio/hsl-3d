@@ -32,10 +32,7 @@ export function installRideControls(session, touchScreen, trackCamera) {
     const inside = session.inside;
     document.body.classList.toggle("seated", inside);
     $("#seat-selector").hidden = !inside;
-    $("#passenger").setAttribute(
-      "aria-pressed",
-      String(session.passenger),
-    );
+    $("#passenger").setAttribute("aria-pressed", String(session.passenger));
     $("#operator").setAttribute("aria-pressed", String(session.operator));
     $("#operator").textContent = mode === "ferry" ? "Captain" : "Driver";
     $("#seat").setAttribute("aria-pressed", String(session.seated));
@@ -44,22 +41,16 @@ export function installRideControls(session, touchScreen, trackCamera) {
       ? "Return to orbit"
       : "Take a passenger seat";
     $("#line").dataset.id = "";
-    const atSide = session.alongside && !session.cab;
+    const active = session.request?.button;
+    const atSide = active === "alongside";
     if (mode === "train" && !session.seated)
       $("#seat").title = "Ride in the passenger compartment";
     const ferry = mode === "ferry";
-    $("#cab").setAttribute(
-      "aria-pressed",
-      String(session.cab && !session.seated),
-    );
+    $("#cab").setAttribute("aria-pressed", String(active === "cab"));
     $("#cab").textContent =
-      session.cab && !session.seated
-        ? "Orbit"
-        : mode === "train"
-          ? "Window"
-          : "Cab";
+      active === "cab" ? "Orbit" : mode === "train" ? "Window" : "Cab";
     $("#cab").title =
-      session.cab && !session.seated
+      active === "cab"
         ? "Return to orbit"
         : mode === "train"
           ? "Look out of the passenger window"
@@ -91,11 +82,8 @@ export function installRideControls(session, touchScreen, trackCamera) {
       $("#close").setAttribute("aria-label", $("#close").title);
     }
     document.body.classList.toggle("chasing", enabled);
-    $("#chase").setAttribute(
-      "aria-pressed",
-      String(enabled && !session.alongside),
-    );
-    $("#chase").textContent = enabled && !session.alongside ? "Orbit" : "Chase";
+    $("#chase").setAttribute("aria-pressed", String(active === "chase"));
+    $("#chase").textContent = active === "chase" ? "Orbit" : "Chase";
   }
   $("#chase").onclick = () => trackCamera("chase");
   $("#alongside").onclick = () => trackCamera("alongside");

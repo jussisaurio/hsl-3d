@@ -1,3 +1,4 @@
+import { cabinRange } from "./domain/fleet-detail.js";
 import * as T from "three";
 import { train } from "./domain/train.js";
 import { trainCushion } from "./train-cushion.js";
@@ -285,7 +286,7 @@ export function carriage({ box, part, car }) {
 // The centre of a 75 m train can be well outside a window camera's
 // normal culling radius. Rank the nearest point on its centreline.
 export function detailedTrains(vehicles, selected, x, z, range, seated) {
-  if (range >= 105 || (selected && selected.mode !== "train")) return [];
+  if (range >= cabinRange || (selected && selected.mode !== "train")) return [];
   const picks = [];
   if (selected && Math.hypot(selected.x - x, selected.z - z) < 68)
     picks.push(selected);

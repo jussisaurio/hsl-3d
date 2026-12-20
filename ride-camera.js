@@ -1,3 +1,4 @@
+import { postcardRequest, postcardState } from "./application/ride-view.js";
 import "./ride-camera.css";
 
 export function rideCamera(state) {
@@ -41,8 +42,7 @@ export function rideCamera(state) {
       cancelAnimationFrame(shutter);
       if (info.classList.contains("ride-mini")) compact(false);
     },
-    capture(source, v, time, online) {
-      if (!v || !document.body.classList.contains("seated")) return;
+    capture(source, { v, time, online }, ticket) {
       busy = true;
       photo.disabled = true;
       // WebGL discards the buffer after presentation. Copy this one frame
@@ -55,13 +55,13 @@ export function rideCamera(state) {
         copy
           .getContext("2d", { alpha: false })
           .drawImage(source, 0, 0, copy.width, copy.height);
-        const { id, mode, line, to } = v;
+        const { mode, line, to } = v;
         import("./ride-postcard.js")
           .then(({ preview }) =>
             preview(
               copy,
               { mode, line, to, time, online },
-              () => state().v?.id === id,
+              () => postcardState(ticket, state()) === "capture",
             ),
           )
           .catch(failed)
@@ -89,22 +89,19 @@ export function rideCamera(state) {
   photo.onclick = () => {
     if (busy) return;
     cancelAnimationFrame(shutter);
-    const { frame, v } = state();
+    const ticket = postcardRequest(state());
+    if (!ticket) return;
     // The animation loop has already queued its next callback. Run immediately
     // after it, waiting through any ticks skipped by the frame rate limiter.
     function afterRender() {
       const current = state();
-      if (!current.v || current.v.id !== v?.id) return;
-      if (frame === current.frame) {
+      const action = postcardState(ticket, current);
+      if (action === "cancel") return;
+      if (action === "wait") {
         shutter = requestAnimationFrame(afterRender);
         return;
       }
-      controller.capture(
-        document.querySelector("#city"),
-        current.v,
-        current.time,
-        current.online,
-      );
+      controller.capture(document.querySelector("#city"), current, ticket);
     }
     shutter = requestAnimationFrame(afterRender);
   };

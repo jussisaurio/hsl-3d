@@ -1,4 +1,4 @@
-import { withinDetail } from "./visibility.js";
+import { withinDetail } from "./domain/fleet-detail.js";
 import * as T from "three";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL, waveTime } from "./look.js";

@@ -1,29 +1,9 @@
+import { rideView } from "./ride-view.js";
 import { continuesService } from "../domain/service.js";
 
 // One camera owner at a time. A selection can exist without taking the
 // camera, for example when inspecting a vehicle from the pavement.
 const free = new Set(["pan", "walk", "fly"]);
-const exterior = ["follow", "chase", "alongside"];
-const interior = ["passenger", "operator"];
-const coachViews = new Set([...exterior, ...interior, "front", "cab"]);
-const availableViews = new Map([
-  ["bus", coachViews],
-  ["tram", coachViews],
-  ["train", new Set([...exterior, ...interior, "cab", "railSide"])],
-  ["ferry", new Set([...exterior, ...interior])],
-  ["metro", new Set(["follow"])],
-]);
-
-export function initialRideView(mode, view, crossing = false) {
-  const coach = mode === "tram" || mode === "bus";
-  if (view === "operator" || (coach && view === "seat")) return "operator";
-  if (view === "seat" || view === "passenger") return "passenger";
-  if (coach && view === "front") return "front";
-  if (mode === "train" && view === "side") return "railSide";
-  if ((mode === "train" && view === "window") || (coach && view === "driver"))
-    return "cab";
-  return crossing && view !== "deck" ? "chase" : "alongside";
-}
 
 // The sampler mutates the same pose and articulation arrays in place.
 // Preserve the last accepted transform independently of the feed.
@@ -84,6 +64,9 @@ export class Session {
   get alongside() {
     return this.chasing && this.view !== "chase";
   }
+  get request() {
+    return rideView(this.mode, this.view);
+  }
   get operator() {
     return this.view === "operator";
   }
@@ -92,17 +75,14 @@ export class Session {
   }
   // Selection identity survives a feed gap but changes on reboarding.
   get stopRide() {
-    return !this.loss && (this.inside || (this.alongside && this.mode === "ferry"))
+    return !this.loss && this.request?.stops
       ? this.#target : undefined;
   }
   get seated() {
     return this.operator || this.passenger;
   }
-  get cab() {
-    return this.seated || this.view === "cab";
-  }
   get inside() {
-    return this.seated || (this.mode === "train" && this.cab);
+    return !!this.request?.mount?.interior;
   }
   get held() {
     return this.#waiting !== undefined;
@@ -126,7 +106,7 @@ export class Session {
   }
 
   canTrack(view) {
-    return availableViews.get(this.mode)?.has(view) ?? false;
+    return !!rideView(this.mode, view);
   }
 
   track(view) {

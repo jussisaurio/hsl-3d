@@ -1,4 +1,4 @@
-import { withinDetail } from "./visibility.js";
+import { withinDetail } from "./domain/fleet-detail.js";
 import { roadUniforms, coachGLSL } from "./road-light.js";
 import { pavingUniforms, pavingGLSL } from "./paving.js";
 import { minerals } from "./landmarks.js";
