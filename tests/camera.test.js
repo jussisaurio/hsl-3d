@@ -1,3 +1,4 @@
+import { wheelInput, trackpadZoom, twoFingerMotion } from "../application/gestures.js";
 import { travelKeys, travelHint } from "../application/travel.js";
 import assert from "node:assert/strict";
 import {
@@ -5,9 +6,6 @@ import {
   landmarkAim,
   orbitPitch,
   groundOffset,
-  wheelInput,
-  trackpadZoom,
-  twoFingerMotion,
 } from "../camera.js";
 import { PerspectiveCamera, Vector3 } from "three";
 assert.equal(travelHint(new Map([["KeyW","z"],["KeyA","q"],["KeyS","s"],["KeyD","d"]])), "ZQSD");

@@ -1,3 +1,5 @@
+import { installMapGestures } from "./presentation/map-gestures.js";
+import { mapRange, flightHeight, walkLens, rideLens } from "./application/gestures.js";
 import { placeLink } from "./application/place-link.js";
 import { travelKeys, travelHint } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
@@ -62,11 +64,8 @@ import {
   slideEye,
   roofFloor,
   groundOffset,
-  trackpadZoom,
   translateGround,
   walkLanding,
-  wheelInput,
-  twoFingerMotion,
 } from "./camera.js";
 import { fleet, dimensions, skyline } from "./vehicles.js";
 import * as T from "three";
@@ -701,20 +700,19 @@ $("#follow").onclick = () => {
   if (v) followVehicle(v);
 };
 function zoom(f) {
-  if (session.walking) { walkZoom = clamp(walkZoom * f, .45, 1.3); return; }
-  if (session.chasing) { rideZoom = clamp(rideZoom * f, 0.45, 1.25); return; }
+  if (session.walking) { walkZoom = clamp(walkZoom * f, walkLens.min, walkLens.max); return; }
+  if (session.chasing) { rideZoom = clamp(rideZoom * f, rideLens.min, rideLens.max); return; }
   zoomWork(performance.now());
   if (session.steering) {
     const ground = freeCameraGround(eye.x,eye.z);
     eye.y = ground + (eye.y - ground) * f;
     return;
   }
-  targetDist = clamp(targetDist * f, 5.5, 32000);
+  targetDist = clamp(targetDist * f, mapRange.min, mapRange.max);
 }
 $("#plus").onclick = () => zoom(0.7);
 $("#minus").onclick = () => zoom(1.43);
 const mac = /Mac/.test(navigator.platform);
-let classify = wheelInput(mac);
 const travel = travelKeys();
 let walkBoards;
 let walkPitch = 0, walkZoom = 1;
@@ -788,11 +786,11 @@ function steer(mode) {
       x = camera.position.x;
       z = camera.position.z;
     }
-    dist = targetDist = 5.5;
+    dist = targetDist = mapRange.min;
     lastTiles = -Infinity;
   } else if (session.walking && !enabled) {
     // Only Pan needs an orbit centre on the ground.
-    dist = targetDist = 5.5;
+    dist = targetDist = mapRange.min;
     el = Math.asin(1.7 / dist);
     x -= Math.sin(yaw) * dist * Math.cos(el);
     z -= Math.cos(yaw) * dist * Math.cos(el);
@@ -812,10 +810,10 @@ function steer(mode) {
     targetDist = dist;
   } else if (!enabled && session.steering && !session.walking && !regional) {
     // Rejoin the ground orbit at the current eye, even after looking up.
-    const rise = Math.max(1.4, eye.y - heightAt(x,z));
+    const rise = Math.max(flightHeight.min, eye.y - heightAt(x,z));
     const reach = dist * Math.cos(el);
     el = Math.atan2(rise, reach);
-    dist = targetDist = Math.max(5.5, Math.hypot(reach,rise));
+    dist = targetDist = Math.max(mapRange.min, Math.hypot(reach,rise));
   }
   if (enabled) used(onFoot ? "walk" : "fly");
   session.navigate(mode);
@@ -840,8 +838,6 @@ function steer(mode) {
     });
     else touchStick?.show(enabled);
   }
-  // A mode switch takes effect even during trackpad momentum.
-  classify = wheelInput(mac);
   $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
   $("#mode-fly").setAttribute("aria-pressed", String(enabled && !session.walking));
   $("#mode-walk").setAttribute("aria-pressed", String(session.walking));
@@ -892,11 +888,11 @@ function positionFly() {
   const floor = roofFloor(eye.x, eye.z, roofAt);
   if (coveredTakeoff && (floor <= ground + 1.7 || ceiling >= camera.position.y))
     coveredTakeoff = false;
-  eye.y = coveredTakeoff ? clamp(eye.y, ground + 1.4, ground + 1.8)
+  eye.y = coveredTakeoff ? clamp(eye.y, ground + flightHeight.min, ground + 1.8)
     : camera.position.y <= ceiling
-    ? clamp(eye.y, ground + 1.4, Math.min(32000, ceiling))
-    : clamp(eye.y, Math.max(ground + 1.4, floor), 32000);
-  dist = targetDist = clamp((eye.y - ground) / altitudeScale, 5.5, 32000);
+    ? clamp(eye.y, ground + flightHeight.min, Math.min(flightHeight.max, ceiling))
+    : clamp(eye.y, Math.max(ground + flightHeight.min, floor), flightHeight.max);
+  dist = targetDist = clamp((eye.y - ground) / altitudeScale, mapRange.min, mapRange.max);
   if (dist >= regionalStart) el = 1.5707;
   const reach = dist * Math.cos(el);
   x = eye.x - reach * Math.sin(yaw);
@@ -949,7 +945,7 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   endY -= viewportY;
   const before = groundOffset(px, py, w, h, yaw, pitch(), camera.fov);
   yaw += rotation;
-  targetDist = clamp(dist * factor, 5.5, 32000);
+  targetDist = clamp(dist * factor, mapRange.min, mapRange.max);
   if (!session.follow && !shipView) {
     const after = groundOffset(
       endX,
@@ -965,93 +961,41 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   }
   dist = targetDist;
 }
-const magnify = trackpadZoom(pinch);
 for (const name of ["pointerdown","wheel","gesturestart"])
   window.addEventListener(name,navigation.cancel,{capture:true,passive:true});
-for (const name of ["pointerdown", "keydown", "gesturestart"])
-  window.addEventListener(name, magnify.flush, true);
-let gesture = null;
-canvas.addEventListener(
-  "wheel",
-  (e) => {
-    e.preventDefault();
-    if (gesture) return;
-    const mode = classify(e, session.steering);
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? h : 1;
-    const dx = e.deltaX * unit,
-      dy = e.deltaY * unit;
-    if (session.chasing) {
-      if (e.ctrlKey || e.metaKey) zoom(Math.exp(dy * .01));
-      else look(-dx * .004, -dy * .004);
-      return;
-    }
-    if (mode === "pinch") {
-      magnify.push(dy * 0.01, e.clientX, e.clientY, dist);
-      return;
-    }
-    magnify.flush();
-    if (mode === "look" || (session.steering && mode === "orbit")) turnCamera(dx * .008, -dy * .003);
-    else if (mode === "orbit") {
-      yaw += dx * 0.004;
-      el = orbitPitch(el, -dy * 0.003);
-    } else if (mode === "pan") pan(dx, dy);
-    else zoom(Math.exp(dy * 0.0018));
+const gestures = installMapGestures(canvas, {
+  mac, session,
+  view: {
+    get width() { return w; },
+    get height() { return h; },
+    get left() { return viewportX; },
+    get top() { return viewportY; },
+    get distance() { return dist; },
+    get altitude() { return Math.max(flightHeight.min, eye.y - freeCameraGround(eye.x, eye.z)); },
+    get walkZoom() { return walkZoom; },
+    get rideZoom() { return rideZoom; },
   },
-  { passive: false },
-);
-// WebKit reports trackpad magnification and rotation as cumulative gestures.
-const captureGesture = { passive: false, capture: true };
-window.addEventListener(
-  "gesturestart",
-  (e) => {
-    if (
-      e.target !== canvas &&
-      e.target !== document &&
-      e.target !== document.body
-    )
-      return;
-    e.preventDefault();
-    if (pointers.size >= 2 || [...pointers.values()].some(p=>p.pointerType==="touch")) return;
-    gesture = {
-      scale: 1,
-      rotation: 0,
-      x: e.clientX ?? w / 2,
-      y: e.clientY ?? h / 2,
-    };
+  actions: {
+    pinch, pan, zoom, look, turn: turnCamera, tap: tapMap,
+    orbit(horizontal, vertical) {
+      yaw += horizontal;
+      el = orbitPitch(el, vertical);
+    },
+    start() {
+      $("#finder").hidden = $("#source").hidden = true;
+    },
+    hover(event) {
+      const target = hit(event);
+      canvas.style.cursor = target ? "pointer" : "grab";
+      const hint = target?.stop ? target.stop[2] + " · Watch stop" : "";
+      if (canvas.title !== hint) canvas.title = hint;
+    },
   },
-  captureGesture,
-);
-window.addEventListener(
-  "gesturechange",
-  (e) => {
-    if (!gesture) return;
-    e.preventDefault();
-    const scale = e.scale > 0 ? e.scale : gesture.scale;
-    const rotation = Number.isFinite(e.rotation)
-      ? e.rotation
-      : gesture.rotation;
-    magnify.push(Math.log(gesture.scale / scale), gesture.x, gesture.y, dist);
-    if (rotation !== gesture.rotation)
-      pinch(1, gesture.x, gesture.y, ((rotation - gesture.rotation) * Math.PI) / 180);
-    gesture.scale = scale;
-    gesture.rotation = rotation;
-  },
-  captureGesture,
-);
-window.addEventListener("gestureend", () => (gesture = null), true);
-canvas.oncontextmenu = (e) => e.preventDefault();
-let pointers = new Map(),
-  moved = 0;
+});
 function resetCameraInput() {
   walkHud?.releaseGuide();
-  // A suspended WebKit pinch may never send gestureend, blocking all wheels.
-  gesture = null;
-  for (const id of pointers.keys())
-    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-  pointers.clear();
+  gestures.reset();
   travel.clear();
-  magnify.flush();
-  classify = wheelInput(mac);
 }
 window.addEventListener("blur", resetCameraInput);
 onSuspension(() => {
@@ -1062,61 +1006,6 @@ onSuspension(() => {
   // Give the worker a full reconnect window after each suspension.
   session.resume(performance.now());
 });
-// The map already opts out of browser panning via touch-action. A
-// cancelable touch listener makes Chromium wait for a main-thread reply
-// on every move. Keep explicit cancellation for WebKit gesture handling
-// and browsers without the CSS controls. System edge gestures remain native.
-if ("GestureEvent" in window || !CSS.supports("touch-action", "none") ||
-    !CSS.supports("overscroll-behavior", "none")) {
-  canvas.addEventListener("touchmove", e => {
-    if (e.cancelable) e.preventDefault();
-  }, { passive: false });
-  canvas.addEventListener("touchstart", e => {
-    if (e.touches.length > 1 && e.cancelable) e.preventDefault();
-  }, { passive: false });
-}
-canvas.onpointerdown = (e) => {
-  if(canvas.title)canvas.title="";
-  if(e.pointerType==="touch") gesture=null;
-  canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId, e);
-  moved = pointers.size>1 ? 10 : 0;
-  $("#finder").hidden = $("#source").hidden = true;
-};
-canvas.onpointermove = (e) => {
-  const old = pointers.get(e.pointerId);
-  if (!old) {
-    if(e.pointerType==="touch") return;
-    const target=hit(e);
-    canvas.style.cursor = target ? "pointer" : "grab";
-    const hint=target?.stop ? target.stop[2]+" · Watch stop" : "";
-    if(canvas.title!==hint)canvas.title=hint;
-    return;
-  }
-  let dx = e.clientX - old.clientX,
-    dy = e.clientY - old.clientY;
-  moved += Math.abs(dx) + Math.abs(dy);
-  if (pointers.size > 1) {
-    if (pointers.size > 2) { pointers.set(e.pointerId,e); return; }
-    let p;
-    for(const point of pointers.values()) if(point!==old) p=point;
-    const motion = twoFingerMotion(old, p, e, p);
-    if (motion && !gesture) {
-      const { scale, rotation, startX, startY, endX, endY } = motion;
-      pinch(scale, startX, startY, rotation, endX, endY);
-    }
-    moved += 10;
-  } else if (session.chasing) {
-    look(dx * .005, dy * .005);
-  } else if (!session.steering && e.pointerType!=="touch" && (e.buttons === 2 || e.shiftKey)) {
-    yaw -= dx * 0.006;
-    el = orbitPitch(el, dy * 0.005);
-  } else {
-    if (session.steering) turnCamera(-dx * .005, dy * .005);
-    else pan(-dx, -dy);
-  }
-  pointers.set(e.pointerId, e);
-};
 function markStop(x,y,stop,label){
   const m=routeMarks[routeCount]??={};
   m.x=x;m.y=y;m.stop=stop;m.label=label?Math.min(69,stop[2].length*3.1):0;
@@ -1170,24 +1059,18 @@ function followShip(create, vessel, tracks, view) {
   shipView = create(vessel, tracks, leaveShip);
   wake();
 }
-canvas.onpointerup = (e) => {
-  if(!pointers.delete(e.pointerId)) return;
-  if (moved < 6 && !e.button) {
-    const target = session.chasing ? null : hit(e);
-    if (!target && !regional && !shipView && (!trips?.active || trips.water) && !sprint &&
-        sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
-    if (session.chasing) return;
-    if(target?.stop&&!trips?.active)return inspectStop(target);
-    const id = target?.id;
-    if (id && typeof id === "object") return finder.pick(id);
-    if (trips?.active && !id) return;
-    if (id) trips?.close();
-    choose(id);
-  }
-};
-canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
-  if(pointers.delete(e.pointerId)) moved=10;
-};
+function tapMap(e) {
+  const target = session.chasing ? null : hit(e);
+  if (!target && !regional && !shipView && (!trips?.active || trips.water) && !sprint &&
+      sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
+  if (session.chasing) return;
+  if(target?.stop&&!trips?.active)return inspectStop(target);
+  const id = target?.id;
+  if (id && typeof id === "object") return finder.pick(id);
+  if (trips?.active && !id) return;
+  if (id) trips?.close();
+  choose(id);
+}
 function popup(content) {
   let s = $("#source");
   s.hidden = !s.hidden && s.textContent === content;
@@ -1739,7 +1622,7 @@ let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = (session.walking && walkHud?.holdingGuide) || shipView?.track.speed > 0 || sprint?.running || travel.active || touchStick?.active || flight !== null || session.follow || pointers.size > 0 || gesture !== null ||
+  const moving = (session.walking && walkHud?.holdingGuide) || shipView?.track.speed > 0 || sprint?.running || travel.active || touchStick?.active || flight !== null || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1753,9 +1636,9 @@ function frame(now) {
   // One animation instant for the ferry camera, vehicle poses,
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
-  magnify.step(now - viewTime);
+  gestures.step(now - viewTime);
   if (session.walking && walkHud?.heldPointer != null) walkHud.followGuide(now, now - viewTime, moveGround,
-    touchStick?.active || travel.active || pointers.size || sprint || trips?.active || session.selected || !$("#finder").hidden || !$("#source").hidden);
+    touchStick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || !$("#finder").hidden || !$("#source").hidden);
   if (touchStick?.active) {
     gestureWork(now);
     touchStick.move(Math.min(50, now - viewTime), sprint ? raceMove : session.walking ? moveGround : moveFly, session.walking, dist);
@@ -2247,7 +2130,7 @@ function frame(now) {
     // needs a separate depth resolve and raised street p95 in both views.
     const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
     const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
-      !session.follow && flight === null && !travel.active && !gesture && !pointers.size;
+      !session.follow && flight === null && !travel.active && !gestures.active;
     activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false, roadView, cars, !filter || filter === "bus" ? inRange : null);
     try {
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
