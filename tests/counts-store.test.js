@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { summarize } from "../visit-report.js";
 import { CountDays, estimateIPs } from "../counts-store.js";
 
 function fixture(t) {
@@ -31,6 +32,8 @@ function fixture(t) {
     },
     alarm: () => days.alarm(),
     state: () => storage.sql.exec("SELECT * FROM ip_day").toArray(),
+    visits: async () =>
+      (await days.fetch(new Request("https://internal/?visits"))).json(),
     read: async () =>
       (await days.fetch(new Request("https://internal/"))).json(),
     async post(ip, batch = ["loads"]) {
@@ -106,4 +109,86 @@ test("distinct loads are estimated with collision correction", async (t) => {
   assert.ok(row.uniqueIPsEstimate > 490 && row.uniqueIPsEstimate <= 512);
   assert.equal(estimateIPs(32768, 50000), 45426);
   assert.equal(estimateIPs(65536, 100000), 100000);
+});
+
+test("private visit reports preserve order through retries, restart and midnight and expire with totals", async (t) => {
+  let now = Date.parse("2026-01-01T23:59:45Z");
+  t.mock.method(Date, "now", () => now);
+  const f = fixture(t);
+  const id = crypto.randomUUID();
+  const first = {
+    id,
+    seq: 0,
+    seconds: 10,
+    state: "actions",
+    counts: ["loads", "search", "active_under_30"],
+    path: [[2, "search"]],
+  };
+  const second = {
+    id,
+    seq: 1,
+    seconds: 30,
+    state: "actions",
+    counts: ["tram", "board"],
+    path: [
+      [18, "board"],
+      [18, "tram"],
+    ],
+  };
+  const last = {
+    id,
+    seq: 2,
+    seconds: 90,
+    state: "exit",
+    counts: ["walk", "alight"],
+    path: [
+      [32, "alight"],
+      [32, "walk"],
+      [72, "board"],
+    ],
+  };
+  for (const invalid of [
+    { extra: 42 },
+    { path: [[0, "address"]] },
+    { id: "192.0.2.1" },
+    { seq: -1 },
+    { seconds: 1 },
+    { state: "free text" },
+    { counts: ["H001"] },
+    {
+      path: [
+        [2, "walk"],
+        [1, "fly"],
+      ],
+    },
+  ])
+    assert.equal(await f.post(null, { ...first, ...invalid }), 400);
+  assert.deepEqual(await f.visits(), []);
+  assert.equal(await f.post("192.0.2.1", first), 204);
+  await f.post("192.0.2.1", first);
+  f.restart();
+  now += 90000;
+  await f.post(null, last);
+  assert.equal(summarize(await f.visits())[0].partial, 1);
+  await f.post(null, second);
+  const rows = await f.visits();
+  assert.equal(rows.length, 3);
+  assert(!JSON.stringify(rows).includes("192.0.2.1"));
+  const [day] = summarize(rows);
+  assert.equal(day.date, "2026-01-01");
+  assert.equal(day.partial, 0);
+  assert.equal(day.transfers, 1);
+  assert.equal(day.first.search, 1);
+  assert.equal(day.ends.board, 1);
+  assert.deepEqual(day.fps.active_under_30, { sampled: 1, minute: 1 });
+  assert.equal(day.features.board, 1);
+  assert.equal(day.visible[60], 1);
+  assert.equal((await f.read())[1].loads, 1);
+  now += 30 * 86400000;
+  assert.deepEqual(await f.visits(), []);
+  await f.alarm();
+  assert.deepEqual(
+    f.storage.sql.exec("SELECT * FROM visit_batches").toArray(),
+    [],
+  );
 });

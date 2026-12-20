@@ -33,12 +33,12 @@ export function candidate(fleet, time, x, z, filter, lines, previous) {
   return best;
 }
 
-export function lineHops(button, names, board) {
+export function lineHops(button, names, board, canReplay, touch = false) {
   const lines = new Set();
   const badge = button.querySelector("b"),
     title = button.querySelector("strong");
   const detail = button.querySelector("small");
-  let offer, rider, source, tick, lastFilter, since;
+  let offer, rider, source, tick, lastFilter, since, quietSince;
   function show(v, label, caption, disabled) {
     if (button.hidden) button.hidden = false;
     if (button.disabled !== disabled) button.disabled = disabled;
@@ -48,10 +48,25 @@ export function lineHops(button, names, board) {
     if (detail.textContent !== caption) detail.textContent = caption;
   }
   function hide() {
+    quietSince = undefined;
     offer = null;
     if (!button.hidden) button.hidden = true;
   }
-  button.onclick = () => {
+  // A fresh report can replace a replay offer between touch-down and click.
+  let pressed;
+  button.onpointerdown = () => {
+    pressed = offer;
+  };
+  button.onclick = (event) => {
+    if (
+      event?.detail &&
+      pressed &&
+      (pressed.replay !== offer?.replay ||
+        pressed.id !== offer?.id ||
+        pressed.line !== offer?.line ||
+        pressed.to !== offer?.to)
+    )
+      return;
     if (offer) board(offer);
   };
   let walked;
@@ -91,7 +106,13 @@ export function lineHops(button, names, board) {
       return hide();
     }
     if (tick === time && source === online && lastFilter === filter) return;
-    if (source !== online || time < tick || time - tick > 3) hide();
+    if (
+      source !== online ||
+      lastFilter !== filter ||
+      time < tick ||
+      time - tick > 3
+    )
+      hide();
     tick = time;
     lastFilter = filter;
     source = online;
@@ -102,7 +123,7 @@ export function lineHops(button, names, board) {
       if (time - since < 5) {
         const quip =
           count === 1
-            ? "Jump when a new line passes"
+            ? "Get off at a stop to walk"
             : walked
               ? "A transfer using actual legs."
               : count === 2
@@ -114,7 +135,11 @@ export function lineHops(button, names, board) {
                     : "Destination still optional.";
         return show(
           aboard,
-          count === 1 ? "You’re aboard" : count + " lines ridden",
+          count === 1
+            ? touch
+              ? "Swipe to look around"
+              : "Drag to look around"
+            : count + " lines ridden",
           quip,
           true,
         );
@@ -123,7 +148,28 @@ export function lineHops(button, names, board) {
       z = aboard.z;
     }
     const v = candidate(fleet, time, x, z, filter, lines, offer);
-    if (!v) return hide();
+    if (!v) {
+      // Only offer the recorded introduction on the unfiltered home view.
+      // Let the live fleet populate first, including after a reconnect.
+      if (
+        count ||
+        !online ||
+        filter ||
+        x !== 185 ||
+        z !== 515 ||
+        !canReplay?.()
+      )
+        return hide();
+      offer = null;
+      quietSince ??= time;
+      if (time - quietSince < 5) {
+        button.hidden = true;
+        return;
+      }
+      offer = { replay: true, line: "7" };
+      return show(offer, "Replay tram 7", "Snellmaninkatu", false);
+    }
+    quietSince = undefined;
     // Poses are mutated in place by the feed. Keep the advertised identity.
     offer = { id: v.id, line: v.line, mode: v.mode, to: v.to };
     const mode = names[v.mode].toLowerCase();

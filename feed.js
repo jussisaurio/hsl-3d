@@ -199,7 +199,7 @@ export async function connect(crossing = false, rideId = null) {
         ? 1797190573
         : rideId === "6-1082"
           ? 1797190558
-          : 1797190533;
+          : tramDeparture;
     start = points.find((p) => p.time >= from).time;
     end = points.at(-1).time;
   }
@@ -208,6 +208,18 @@ export async function connect(crossing = false, rideId = null) {
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
 const vehicles = [], nearby = idleFleet();
+// Reuse the full recording already fetched for offline operation. Never seek
+// while the short opening pack is still being extended.
+const tramDeparture = 1797190533;
+export function canReplayTram() {
+  return end >= tramDeparture + 35 && start <= tramDeparture &&
+    recorded.get("40-422")?.points.at(-1)?.time >= tramDeparture + 35;
+}
+export function replayTram(now) {
+  if (!canReplayTram()) return;
+  origin = now - (tramDeparture - start) * 1000;
+  return "40-422";
+}
 export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideSource) {
   // A followed vehicle belongs to one timeline. In particular a recording
   // can contain the very same fleet number on a completely different trip.

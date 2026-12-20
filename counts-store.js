@@ -1,4 +1,4 @@
-import { metricNames } from "./metric-names.js";
+import { events, metricNames } from "./metric-names.js";
 
 export function addCounts(previous, batch) {
   if (
@@ -12,6 +12,38 @@ export function addCounts(previous, batch) {
   const totals = { ...previous };
   for (const name of batch) totals[name] = (totals[name] || 0) + 1;
   return totals;
+}
+// Keep legacy array reports working while previously opened tabs are active.
+export const maxBytes = 2048;
+const natural = (value) => Number.isSafeInteger(value) && value >= 0;
+export function reportCounts(report) {
+  if (Array.isArray(report)) return addCounts({}, report) ? report : null;
+  if (!report || typeof report !== "object" || Object.keys(report).length !== 6)
+    return null;
+  const { id, seq, seconds, state, counts, path } = report;
+  if (
+    typeof id !== "string" ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+      id,
+    ) ||
+    !natural(seq) ||
+    !natural(seconds) ||
+    !["actions", "hidden", "visible", "exit"].includes(state) ||
+    !Array.isArray(counts) ||
+    (counts.length && !addCounts({}, counts)) ||
+    !Array.isArray(path) ||
+    path.some(
+      (step, i) =>
+        !Array.isArray(step) ||
+        step.length !== 2 ||
+        !natural(step[0]) ||
+        step[0] > seconds ||
+        (i && step[0] < path[i - 1][0]) ||
+        !events.has(step[1]),
+    )
+  )
+    return null;
+  return counts;
 }
 const dayMs = 86400000;
 const slots = 65536;
@@ -40,6 +72,12 @@ export class CountDays {
     this.storage = storage;
     this.sql = storage.sql;
     this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS visit_batches(day INTEGER NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL, report TEXT NOT NULL, PRIMARY KEY(id,seq))",
+    );
+    this.sql.exec(
+      "CREATE INDEX IF NOT EXISTS visit_days ON visit_batches(day)",
+    );
+    this.sql.exec(
       "CREATE TABLE IF NOT EXISTS totals(day INTEGER PRIMARY KEY, counts TEXT NOT NULL)",
     );
     this.sql.exec(
@@ -49,6 +87,26 @@ export class CountDays {
   async fetch(request) {
     if (request.method === "GET") {
       const today = Math.floor(Date.now() / dayMs);
+      const params = new URL(request.url).searchParams;
+      if (params.has("visits")) {
+        const after = Number(params.get("after"));
+        if (!natural(after)) return new Response(null, { status: 400 });
+        const rows = this.sql
+          .exec(
+            "SELECT rowid AS cursor,day,report FROM visit_batches WHERE day > ? AND rowid > ? ORDER BY rowid LIMIT 256",
+            today - 30,
+            after,
+          )
+          .toArray();
+        return Response.json(
+          rows.map((r) => ({
+            cursor: r.cursor,
+            date: new Date(r.day * dayMs).toISOString().slice(0, 10),
+            ...JSON.parse(r.report),
+          })),
+          { headers: { "Cache-Control": "no-store" } },
+        );
+      }
       return Response.json(
         this.sql
           .exec(
@@ -64,9 +122,11 @@ export class CountDays {
       );
     }
     const length = Number(request.headers.get("content-length"));
-    if (!length || length > 1024) return new Response(null, { status: 413 });
-    const batch = await request.json().catch(() => null);
-    if (!addCounts({}, batch)) return new Response(null, { status: 400 });
+    if (!length || length > maxBytes)
+      return new Response(null, { status: 413 });
+    const report = await request.json().catch(() => null);
+    const batch = reportCounts(report);
+    if (!batch) return new Response(null, { status: 400 });
     const started = Date.now();
     const today = Math.floor(started / dayMs);
     const address =
@@ -91,10 +151,25 @@ export class CountDays {
     }
     // Reads and writes below run synchronously, after signing, so requests
     // that finish in a different order cannot overwrite one another.
+    if (!Array.isArray(report)) {
+      // The client may retry or deliver the exit before earlier batches.
+      // Keep sequence numbers and count each batch only once.
+      const added = this.sql
+        .exec(
+          "INSERT OR IGNORE INTO visit_batches VALUES(?,?,?,?) RETURNING seq",
+          today,
+          report.id,
+          report.seq,
+          JSON.stringify(report),
+        )
+        .toArray();
+      if (!added.length) return new Response(null, { status: 204 });
+    }
     const last = this.sql
       .exec("SELECT counts FROM totals WHERE day=?", today)
       .toArray()[0];
-    const totals = addCounts(last ? JSON.parse(last.counts) : {}, batch);
+    const previous = last ? JSON.parse(last.counts) : {};
+    const totals = batch.length ? addCounts(previous, batch) : previous;
     if (index !== undefined) {
       const row = this.sql
         .exec("SELECT bits, occupied FROM ip_day WHERE day=?", today)
@@ -130,6 +205,7 @@ export class CountDays {
     const today = Math.floor(Date.now() / dayMs);
     this.sql.exec("DELETE FROM ip_day WHERE day < ?", today);
     this.sql.exec("DELETE FROM totals WHERE day<=?", today - 30);
+    this.sql.exec("DELETE FROM visit_batches WHERE day<=?", today - 30);
     if (this.sql.exec("SELECT 1 FROM totals LIMIT 1").toArray().length)
       await this.storage.setAlarm((today + 1) * dayMs);
   }

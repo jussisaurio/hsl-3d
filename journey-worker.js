@@ -1,4 +1,4 @@
-import { CountDays, addCounts } from "./counts-store.js";
+import { CountDays, maxBytes, reportCounts } from "./counts-store.js";
 import { incompatible } from "./api-contract.js";
 import { DurableObject } from "cloudflare:workers";
 import { journeyRouter } from "./journey-api.js";
@@ -36,7 +36,9 @@ export default {
       const auth = request.headers.get("Authorization");
       if (!env.COUNTS_READ_KEY || auth !== "Bearer " + env.COUNTS_READ_KEY)
         return new Response(null, { status: 403 });
-      return env.COUNTS.getByName("daily").fetch("https://internal/");
+      return env.COUNTS.getByName("daily").fetch(
+        "https://internal/" + url.search,
+      );
     }
     const origin = env.JOURNEY_ORIGIN;
     if (!origin || request.headers.get("Origin") !== origin)
@@ -61,7 +63,7 @@ export default {
         return new Response(null, { status: 409, headers });
       let body = "";
       for await (const part of request.body) {
-        if (body.length + part.length > 1024)
+        if (body.length + part.length > maxBytes)
           return new Response(null, { status: 413, headers });
         body += new TextDecoder().decode(part);
       }
@@ -69,17 +71,17 @@ export default {
       try {
         batch = JSON.parse(body);
       } catch {}
-      if (!addCounts({}, batch))
-        return new Response(null, { status: 400, headers });
+      const counts = reportCounts(batch);
+      if (!counts) return new Response(null, { status: 400, headers });
       // Drop all caller headers. Only a page load needs the address that
-      // Cloudflare supplies. Never accept a client-specified deduplication ID.
+      // Cloudflare supplies. Visit IDs play no part in the IP estimate.
       if (
         request.headers.get("DNT") === "1" ||
         request.headers.get("Sec-GPC") === "1"
       )
         return new Response(null, { status: 204, headers });
       const address =
-        batch.includes("loads") && request.headers.get("CF-Connecting-IP");
+        counts.includes("loads") && request.headers.get("CF-Connecting-IP");
       const result = await env.COUNTS.getByName("daily").fetch(
         "https://internal/",
         {

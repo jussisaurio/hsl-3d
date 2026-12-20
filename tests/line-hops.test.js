@@ -62,3 +62,40 @@ test("only completed boarding counts and clearing the camera ends a chain", () =
   hops.update([bus, tram], 107, true, 0, 0, "");
   assert.equal(hops.suggested, tram.id);
 });
+test("only quiet unfiltered home offers a ready replay and a live arrival wins", () => {
+  const parts = { b: {}, strong: {}, small: {} };
+  const button = { querySelector: (s) => parts[s] };
+  let choice,
+    ready = false;
+  const hops = lineHops(
+    button,
+    { bus: "Bus" },
+    (v) => (choice = v),
+    () => ready,
+  );
+  for (let t = 0; t < 25; t++) {
+    if (t === 6) ready = true;
+    hops.update(
+      [],
+      t,
+      true,
+      t < 12 && ready ? 186 : 185,
+      515,
+      t >= 12 && t < 20 ? "bus" : "",
+    );
+    assert.equal(button.hidden, true);
+  }
+  hops.update([], 25, true, 185, 515, "");
+  assert.equal(parts.strong.textContent, "Replay tram 7");
+  button.onclick();
+  assert.equal(choice.replay, true);
+  button.onpointerdown();
+  hops.update([{ ...bus, time: 26 }], 26, true, 185, 515, "");
+  button.onclick({ detail: 1 });
+  assert.equal(choice.replay, true);
+  button.onpointerdown();
+  button.onclick({ detail: 1 });
+  assert.equal(choice.id, bus.id);
+  for (let t = 27; t < 34; t++) hops.update([], t, false, 185, 515, "");
+  assert.equal(button.hidden, true);
+});

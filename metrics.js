@@ -1,4 +1,4 @@
-import { metricNames } from "./metric-names.js";
+import { events, metricNames } from "./metric-names.js";
 const production =
   !navigator.webdriver && location.origin === "https://jussisaurio.github.io";
 const preference = "hsl-counts-off";
@@ -15,19 +15,91 @@ let active = allowed(),
   timer;
 const counted = new Set(),
   pending = new Set();
-// Count a feature once per page load, even if a rider switches seats repeatedly.
-export function used(feature) {
-  if (!active || !metricNames.has(feature) || counted.has(feature)) return;
-  counted.add(feature);
-  pending.add(feature);
-  timer ??= setTimeout(flush, 15000);
+// A fresh random ID for this page only. Nothing written to browser storage.
+let id,
+  sequence,
+  visibleSince,
+  elapsed,
+  deadline,
+  path = [];
+const milestones = [15, 60, 300, 600];
+function seconds() {
+  return Math.floor(
+    (elapsed + (visibleSince == null ? 0 : performance.now() - visibleSince)) /
+      1000,
+  );
 }
-function flush() {
+export function used(feature) {
+  if (!active || !metricNames.has(feature)) return;
+  if (events.has(feature)) {
+    path.push([seconds(), feature]);
+  } else if (counted.has(feature)) return;
+  if (!counted.has(feature)) {
+    counted.add(feature);
+    pending.add(feature);
+  }
+  timer ??= setTimeout(flush, 15000);
+  // Flush bursts early so even rapid repeated actions fit the endpoint.
+  if (path.length >= 16) flush();
+}
+function advance() {
+  clearTimeout(deadline);
+  if (!active) return;
+  const now = performance.now();
+  if (visibleSince != null) elapsed += now - visibleSince;
+  visibleSince = document.hidden ? undefined : now;
+  const next = milestones.find((s) => s * 1000 > elapsed);
+  if (next && !document.hidden)
+    deadline = setTimeout(
+      () => {
+        advance();
+        flush("visible");
+      },
+      Math.ceil(next * 1000 - elapsed),
+    );
+}
+function begin() {
+  if (!active) return;
+  if (!crypto.randomUUID) {
+    active = false;
+    return;
+  }
+  id = crypto.randomUUID();
+  elapsed = sequence = 0;
+  advance();
+  used("loads");
+  if (matchMedia("(pointer:coarse)").matches) used("touch");
+}
+function reset() {
+  active = allowed();
+  clearTimeout(deadline);
+  clearTimeout(timer);
+  timer = visibleSince = id = undefined;
+  path = [];
+  pending.clear();
+  counted.clear();
+  sampled = false;
+  begin();
+}
+function flush(state = "actions") {
   clearTimeout(timer);
   timer = undefined;
-  if (!pending.size || !allowed()) return;
-  const body = JSON.stringify([...pending].sort());
+  if (
+    !active ||
+    !allowed() ||
+    (!pending.size && !path.length && state === "actions")
+  )
+    return;
+  const body = JSON.stringify({
+    id,
+    seq: sequence++,
+    seconds: seconds(),
+    state,
+    counts: [...pending].sort(),
+    path,
+  });
   pending.clear();
+  path = [];
   fetch("https://hsl-3d-journey.hsl3d.workers.dev/api/counts?api=1", {
     method: "POST",
     credentials: "omit",
@@ -38,12 +110,16 @@ function flush() {
   }).catch(() => {});
 }
 if (production) {
-  used("loads");
-  if (matchMedia("(pointer:coarse)").matches) used("touch");
+  begin();
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) flush();
+    advance();
+    if (document.hidden) flush("hidden");
   });
-  window.addEventListener("pagehide", flush);
+  window.addEventListener("pagehide", (event) => {
+    if (!active) return;
+    advance();
+    if (!event.persisted) flush("exit");
+  });
   window.addEventListener("error", () => used("script_error"));
   document.addEventListener(
     "webglcontextlost",
@@ -54,14 +130,16 @@ if (production) {
     "click",
     (e) => {
       const row = e.target.closest?.("#excursion .trip-row");
-      if (row) used(row.dataset.go);
+      if (row) {
+        used("side_trips");
+        used(row.dataset.go);
+      }
     },
     true,
   );
   window.addEventListener("storage", (e) => {
     if (e.key === preference || e.key === null) {
-      active = allowed();
-      if (!active) pending.clear();
+      if (active !== allowed()) reset();
     }
   });
 }
@@ -103,9 +181,7 @@ export function countsControl(panel) {
     try {
       if (active) localStorage.setItem(preference, "1");
       else localStorage.removeItem(preference);
-      active = allowed();
-      if (!active) pending.clear();
-      else used("loads");
+      reset();
       paint();
     } catch {
       control.disabled = true;
@@ -113,6 +189,6 @@ export function countsControl(panel) {
   };
   paint();
   note.textContent =
-    "We count loads, features, speed and errors. A daily secret helps estimate distinct IPs without saving addresses or individual hashes. We keep totals for 30 days.";
+    "A random ID links actions, visible time, speed and errors within this page load. No search text, locations or personal IDs are sent. A daily secret helps estimate distinct IPs without saving addresses or individual hashes. We keep visits and totals for 30 days.";
   panel.append(control, note);
 }

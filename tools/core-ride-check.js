@@ -2,6 +2,7 @@ import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 
+const quiet = process.argv.includes("--quiet");
 const before = process.argv.includes("--before");
 const remote = before || process.argv.includes("--live");
 const server = remote
@@ -39,6 +40,46 @@ try {
             engine.name() +
             ".jpg",
         });
+      if (quiet) {
+        // A connected network with three stationary reports, one sharing
+        // the replay tram's fleet ID. Do not mix the two timelines.
+        await page.route("**/hfp.worker*.js*", (route) =>
+          route.fulfill({
+            contentType: "application/javascript",
+            body: `function send() {
+            const t = Math.floor(Date.now()/1000)-3;
+            postMessage(["40-422","idle1","idle2"].map(id =>
+              [t,"tram",id,"9","Pasila",60.17,24.94,0,0,0]));
+          } send();setInterval(send,1000);`,
+          }),
+        );
+        const started = Date.now();
+        await page.goto(url);
+        const tap = (id) => (phone ? page.tap(id) : page.click(id));
+        await page.waitForSelector("#status.live");
+        await page
+          .locator("#hop")
+          .filter({ hasText: "Replay tram 7" })
+          .waitFor();
+        await shot("quiet");
+        await tap("#hop");
+        await page.waitForSelector("body.seated #request-stop");
+        assert.match(await page.innerText("#status"), /Replay/i);
+        assert.match(await page.innerText("#hop"), phone ? /Swipe/ : /Drag/);
+        await tap("#request-stop");
+        await shot("quiet-seat");
+        await page.waitForSelector("#alight.requested", { timeout: 30000 });
+        assert.match(await page.innerText("#alight"), /Snellmaninkatu/);
+        await tap("#alight");
+        await page.waitForSelector("#mode-walk[aria-pressed=true]");
+        await page.waitForSelector("#status.live");
+        await shot("quiet-street");
+        const ms = Date.now() - started;
+        console.log(engine.name(), "Home to street", ms, "ms");
+        assert(ms < 60000);
+        assert.deepEqual(errors, []);
+        continue;
+      }
       await page.goto(url + (before ? "" : "?recording"));
       await page.waitForTimeout(5000);
       if (!before) await page.waitForSelector("#hop:enabled");

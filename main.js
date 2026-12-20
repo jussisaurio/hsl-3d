@@ -101,7 +101,7 @@ import {
 } from "./world.js";
 import { pickRide, offsetText, speedTrace } from "./ride.js";
 import { doorLabel } from "./vehicle-instruments.js";
-import { connect, read, modes, history, hasReports } from "./feed.js";
+import { connect, read, canReplayTram, replayTram, modes, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 const colors = {
   bus: "#39adff",
@@ -542,6 +542,7 @@ function updateExit(inside) {
       },
       stopLift,
       point => {
+        used("alight");
         steer(true,true);
         lastExit = point.id;
         x = point.x;
@@ -575,10 +576,15 @@ function setChase(enabled, side = false, cab = false, seated = false, operator =
   centreRide();
   $("#north").title = enabled ? "Centre ride view" : "Face north";
   $("#follow").title = enabled ? "Unlock camera · Esc to leave ride" : "";
+  const wasSeated = seatRide;
   seatRide = enabled && cab && seated;
   const mode = vehicles.find((a) => a.id === selected)?.mode;
   $("#info").classList.toggle("rail",mode==="train");
-  if (enabled) { used("ride"); used(mode); }
+  if (enabled && (!chasing || (seatRide && !wasSeated))) {
+    used("ride");
+    if (seatRide) used("board");
+    used(mode);
+  }
   operatorSeat = seatRide && operator;
   const inside = seatRide || (mode === "train" && enabled && cab);
   document.body.classList.toggle("seated", inside);
@@ -1430,11 +1436,16 @@ function cancelBoard() {
 function readyToBoard(v) {
   return v.mode === "ferry" || (models.ready(v.mode) && !streetPending(v.x, v.z));
 }
+let replayRequested = false;
 const hops = lineHops($("#hop"), names, offer => {
+  if (offer.replay) {
+    replayRequested = true;
+    return;
+  }
   const v = vehicles.find(a => a.id === offer.id && a.line === offer.line &&
     a.mode === offer.mode && a.to === offer.to);
   if (v && feedSecond - v.time <= 9 && !pendingBoard) board(v, true);
-});
+}, canReplayTram, touchScreen);
 function board(service, hopping = false) {
   sprint?.close();
   cancelBoard();
@@ -1889,13 +1900,15 @@ function frame(now) {
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   const flyingFree = steering && !walking;
   if (flyingFree) positionFly();
-  const localView = !pendingBoard && dist < 2000 && !regional && !selected && !trips?.active &&
+  const intro = replayRequested && !selected && !pendingBoard && !steering && replayTram(now);
+  replayRequested = false;
+  const localView = !intro && !pendingBoard && dist < 2000 && !regional && !selected && !trips?.active &&
     !startRide && $("#finder").hidden;
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
   const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
-    pendingBoard?.online ?? (follow && selected ? online : undefined));
+    intro ? false : pendingBoard?.online ?? (follow && selected ? online : undefined));
   const inRange=feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
@@ -1915,6 +1928,10 @@ function frame(now) {
     }
   }
   monitor?.mark(3);
+  if (intro) {
+    const tram = vehicles.find(a => a.id === intro && a.line === "7");
+    if (tram) board(tram, true);
+  }
   if (startRide && vehicles.length) {
     startRide = false;
     choose(rideId || vehicles[0].id);

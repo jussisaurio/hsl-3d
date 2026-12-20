@@ -1,5 +1,8 @@
-// The same closed vocabulary at both ends. No event properties or identifiers.
+// The same closed vocabulary at both ends. No event properties.
 export const metricNames = new Set([
+  "board",
+  "alight",
+  "side_trips",
   "loads",
   "touch",
   "walk",
@@ -35,3 +38,13 @@ export const metricNames = new Set([
   "context_lost",
   "script_error",
 ]);
+
+// Repeated interactions retain their order. Diagnostics are once per load.
+export const events = new Set(
+  [...metricNames].filter(
+    (name) =>
+      !/^(loads|touch|live|active_|skyline_|context_lost|script_error)/.test(
+        name,
+      ),
+  ),
+);
