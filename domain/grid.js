@@ -1,17 +1,10 @@
 // The source tile set is Web Mercator. Scene coordinates are metres
 // east (+X) and south (+Z) of the Central Station tile's NW corner.
 // Local tile ranges are half-open. Asset names use absolute tile indices.
-export const zoom = 14;
-export const originX = 9327,
-  originZ = 4742;
-export const tileSize = 1216;
+import grid from "./grid.json" with { type: "json" };
+export const { zoom, originX, originZ, tileSize } = grid;
 export const halfTile = tileSize / 2;
-export const bounds = Object.freeze({
-  west: -23,
-  east: 17,
-  north: -22,
-  south: 10,
-});
+export const bounds = Object.freeze(grid.bounds);
 export const limits = Object.freeze([
   bounds.west * tileSize,
   bounds.east * tileSize,

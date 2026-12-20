@@ -1,0 +1,26 @@
+{
+  "islands": [
+    {"east":{"ref":1,"buffer":6774004924},"west":{"ref":2,"buffer":6774004923}},
+    {"east":{"ref":3,"buffer":6774004922},"west":{"ref":4,"buffer":6585929466}},
+    {"east":{"ref":5,"buffer":6585929465},"west":{"ref":6,"buffer":6585929467}},
+    {"east":{"ref":7,"buffer":6585929468},"west":{"ref":8,"buffer":6585929469}},
+    {"east":{"ref":9,"buffer":6585929470},"west":{"ref":10,"buffer":6585935888}},
+    {"east":{"ref":11,"buffer":6585935889},"west":{"ref":12,"buffer":6585935902}},
+    {"east":{"ref":13,"buffer":6585935901},"west":{"ref":14,"buffer":9939961684}},
+    {"east":{"ref":15,"buffer":9939961685},"west":{"ref":16,"buffer":9939961686}},
+    {"east":{"ref":17,"buffer":9939961687},"west":{"ref":18,"buffer":6585935896}},
+    {"east":{"ref":19,"buffer":6585935895}}
+  ],
+  "survey":{"west":0,"east":205,"north":-140,"south":335},
+  "railEnds":{"east":200,"north":110,"south":340,"approach":0},
+  "gantry":{
+    "rows":[16,80,144],
+    "west":{"ref":19,"inset":2},
+    "east":{"ref":1,"offset":4.55,"sampleOffset":-8},
+    "supports":[
+      {"ref":13,"inset":0.35,"sampleOffset":-2.64},
+      {"ref":7,"inset":0.35,"sampleOffset":-5.28},
+      {"ref":1,"inset":0.35,"sampleOffset":-7.92}
+    ]
+  }
+}

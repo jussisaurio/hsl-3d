@@ -1,12 +1,13 @@
 import { crossAt, wireSpans, skew } from "./station-wire.js";
 import * as T from "three";
 import outlines from "./central-platforms.json" with { type: "json" };
-import { section, orderedTracks, platformSpan } from "./platform-profile.js";
+import { faces, gantry } from "./central-layout.js";
+import { section, platformSpan } from "./platform-profile.js";
 
 // Shared transverse cuts keep the adjoining halves of an island flush.
 // Pigment alpha 3 flags granite paving, 4 the ribbed safety strip.
 export function platforms(box, solid, tracks, part, heightAt) {
-  const rails = orderedTracks(tracks);
+  const rails = new Map(tracks.map((track) => [track.platform, track]));
   const xyz = [],
     colors = [];
   function quad(a, b, c, d, p) {
@@ -18,8 +19,10 @@ export function platforms(box, solid, tracks, part, heightAt) {
   const steel = [0.228, 0.255, 0.253],
     zinc = [0.45, 0.49, 0.5],
     lamp = [1, 0.845, 0.583, 1];
-  for (const [ref, points] of Object.entries(outlines)) {
-    const east = ref % 2;
+  for (const { ref, side, island } of faces.values()) {
+    const points = outlines[ref];
+    if (!points) continue;
+    const east = side === "east";
     const low = Math.ceil(Math.min(...points.map((p) => p[1]))),
       high = Math.floor(Math.max(...points.map((p) => p[1])));
     const cuts = [low];
@@ -27,7 +30,7 @@ export function platforms(box, solid, tracks, part, heightAt) {
     cuts.push(high);
     let last;
     for (const z of cuts) {
-      const span = platformSpan(points, z, rails[ref - 1], east);
+      const span = platformSpan(points, z, rails.get(ref), east);
       if (!span || span[1] - span[0] < 0.63) {
         last = null;
         continue;
@@ -75,11 +78,14 @@ export function platforms(box, solid, tracks, part, heightAt) {
       );
     }
     // A row of paired luminaires shared between adjoining faces.
-    if (east)
+    if (east || !island.east)
       for (let z = -113; z < high; z += 32) {
         const span = section(points, z);
         if (!span || span[1] - span[0] < 2) continue;
-        const x = +ref === 19 ? (span[0] + span[1]) / 2 : span[0] + 0.35,
+        const x =
+            island.east && island.west
+              ? span[0] + 0.35
+              : (span[0] + span[1]) / 2,
           y = heightAt(x, z);
         box(x, y + 4.32, z, 0.18, 7.65, 0.18, steel);
         box(x, y + 8.13, z, 3.8, 0.18, 0.38, zinc);
@@ -88,14 +94,15 @@ export function platforms(box, solid, tracks, part, heightAt) {
         if (z + 8 < high) {
           box(x, y + 4.82, z, 2.25, 0.092, 0.13, steel);
           for (const side of [-1, 1]) {
-            const number = Number(ref) + (side < 0 ? 1 : 0);
+            const number = (side < 0 ? island.west : island.east)?.ref;
             if (!outlines[number] || !section(outlines[number], z)) continue;
             const px = x + side * 0.78,
               pz = z - side * 0.042;
             box(px, y + 4.36, pz, 0.86, 0.86, 0.18, [0.052, 0.101, 0.181]);
             for (const face of [-1, 1]) {
-              const g = new T.PlaneGeometry(0.8, 0.8)
-                .rotateY(face < 0 ? Math.PI : 0);
+              const g = new T.PlaneGeometry(0.8, 0.8).rotateY(
+                face < 0 ? Math.PI : 0,
+              );
               part(g, px + face * 0.005, y + 4.36, pz + face * 0.098, [
                 number % 5,
                 Math.floor(number / 5),
@@ -131,10 +138,11 @@ export function platforms(box, solid, tracks, part, heightAt) {
       quad(from[i], from[j], to[j], to[i], [...tint, 0]);
     }
   }
-  const portals = [16, 80, 144].map((z) => ({
+  const { west, east, supports } = gantry;
+  const portals = gantry.rows.map((z) => ({
     z,
-    l: section(outlines[19], z)[0] + 2,
-    r: section(outlines[1], z - 8)[1] + 4.55,
+    l: section(outlines[west.ref], z)[0] + west.inset,
+    r: section(outlines[east.ref], z + east.sampleOffset)[1] + east.offset,
   }));
   for (const t of tracks) {
     wireSpans(t, portals, heightAt, (a, b, w, kind) =>
@@ -188,14 +196,11 @@ export function platforms(box, solid, tracks, part, heightAt) {
       box(x, h + 0.86, pz, 1.34, 0.069, 0.076, steel);
       bar([x - 0.61, h + 0.86, at(x - 0.61)], [x, h + 1.62, pz], 0.052, zinc);
     }
-    for (const ref of [19, 13, 7, 1, 0]) {
-      let px = r;
-      if (ref) {
-        px =
-          section(outlines[ref], z - (19 - ref) * 0.44)[0] +
-          (ref === 19 ? 2 : 0.35);
-        px = section(outlines[ref], at(px))[0] + (ref === 19 ? 2 : 0.35);
-      }
+    const posts = supports.map(({ ref, inset, sampleOffset }) => {
+      const edge = (z) => section(outlines[ref], z)[0] + inset;
+      return edge(at(edge(z + sampleOffset)));
+    });
+    for (const px of [l, ...posts, r]) {
       const pz = at(px),
         base = heightAt(px, pz);
       box(px, (y + base + 0.9) / 2, pz, 0.302, y - base + 0.96, 0.302, steel);

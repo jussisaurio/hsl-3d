@@ -6,8 +6,12 @@
 
 import json
 
+import sys
+import osmium as osm
+from central_survey import layout, point, verify
+
+area = layout["survey"]
 outlines = {}
-import osmium as osm, math, sys
 
 for w in (
     osm.FileProcessor(sys.argv[1])
@@ -18,23 +22,13 @@ for w in (
     if not w.nodes or not w.nodes[0].location.valid():
         continue
 
-    def p(n):
-        return (
-            round((n.lon / 360 * 16384 + 8192 - 9327) * 1216, 2),
-            round(
-                (
-                    8192 * (1 - math.asinh(math.tan(math.radians(n.lat))) / math.pi)
-                    - 4742
-                )
-                * 1216,
-                2,
-            ),
-        )
-
-    x, z = p(w.nodes[0])
-    if 0 < x < 205 and -140 < z < 335 and w.tags.get("railway") == "platform":
-        outlines[int(w.tags["ref"])] = [p(n) for n in w.nodes]
-assert sorted(outlines) == list(range(1, 20))
+    x, z = point(w.nodes[0])
+    if area["west"] < x < area["east"] and area["north"] < z < area["south"]:
+        ref = int(w.tags["ref"])
+        if ref in outlines:
+            raise ValueError(f"Duplicate platform {ref}")
+        outlines[ref] = [point(n) for n in w.nodes]
+verify(outlines, "ref")
 with open("central-platforms.json", "w") as f:
     json.dump(outlines, f, sort_keys=True)
 # Publish the unmodified outlines alongside the other ODbL downloads.

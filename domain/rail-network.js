@@ -7,8 +7,20 @@ export const central = {
   code: "HKI",
   name: "Helsinki",
   label: "Helsinki Central",
+  // Include the forecourt and approaches in the station board prompt.
+  board: { west: -40, east: 275, north: -35, south: 485, maxDistance: 260 },
   platforms: { west: 12, east: 205, north: 0, south: 348 },
 };
+export function inBoardRange(station, x, z, distance) {
+  const { west, east, north, south, maxDistance } = station.board;
+  return (
+    distance <= maxDistance &&
+    x >= west &&
+    x <= east &&
+    z >= north &&
+    z <= south
+  );
+}
 export function atCentralPlatform({ mode, x, z }) {
   const { west, east, north, south } = central.platforms;
   return mode === "train" && x >= west && x <= east && z >= north && z <= south;

@@ -1,7 +1,8 @@
 import { atCentralPlatform } from "./domain/rail-network.js";
 import { train } from "./domain/train.js";
 import buffers from "./central-buffers.json" with { type: "json" };
-import { orderedTracks } from "./platform-profile.js";
+import { faces, railEnds as ends } from "./central-layout.js";
+import { registerTracks } from "./domain/platform-layout.js";
 // The same straight platform tracks used by the street texture, in local metres.
 export function stationTracks(layer, size) {
   const tracks = [];
@@ -15,10 +16,10 @@ export function stationTracks(layer, size) {
         b = line.at(-1);
       const [north, south] = a.y < b.y ? [a, b] : [b, a];
       if (
-        south.x * k > 200 ||
-        south.y * k < 110 ||
-        south.y * k > 340 ||
-        north.y * k > 0
+        south.x * k > ends.east ||
+        south.y * k < ends.north ||
+        south.y * k > ends.south ||
+        north.y * k > ends.approach
       )
         continue;
       const dx = (south.x - north.x) * k,
@@ -33,22 +34,10 @@ export function stationTracks(layer, size) {
       });
     }
   }
-  // The mapped buffer face and the very end of the steel are different
-  // points. Project each stop onto its own rendered centreline.
-  if (tracks.length === buffers.length) {
-    orderedTracks(tracks).forEach((t, i) => {
-      const [id, x, z] = buffers[i];
-      const tail = (t.x - x) * t.ux + (t.z - z) * t.uz;
-      const miss = Math.abs((t.x - x) * t.uz - (t.z - z) * t.ux);
-      if (miss < 0.5 && tail > 0 && tail < 35)
-        t.stop = { id, tail, x: t.x - tail * t.ux, z: t.z - tail * t.uz };
-    });
-  }
-  return tracks;
+  return registerTracks(tracks, buffers, faces);
 }
 export function alignTrain(v, tracks, previous) {
-  if (!atCentralPlatform(v))
-    return;
+  if (!atCentralPlatform(v)) return;
   let best,
     bestAlong,
     score = Infinity;

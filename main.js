@@ -1,3 +1,4 @@
+import { central, inBoardRange } from "./domain/rail-network.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
@@ -1536,7 +1537,7 @@ function frame(now) {
   if (now - stamp > 500 || !stamp) {
     stamp = now;
     setHidden("#station-board", !!session.selected || regional || flight !== null ||
-      dist > 260 || x < -40 || x > 275 || z < -35 || z > 485);
+      !inBoardRange(central, x, z, dist));
 
     if (feed.time) {
       const clockText = timeText(feed.time * 1000);

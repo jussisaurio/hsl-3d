@@ -1,6 +1,6 @@
 import { train } from "../domain/train.js";
 import { clipSurvey } from "../survey-view.js";
-import { platformSpan, orderedTracks } from "../platform-profile.js";
+import { platformSpan } from "../platform-profile.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -17,7 +17,7 @@ const track = alignTrain(z, tracks);
 assert.ok(z.angle > 176 && z.angle < 178);
 // The original fix was past the buffer on track 5. Check the nose,
 // since the carriage centre moves sideways on this inclined track.
-assert.equal(track, orderedTracks(tracks)[4]);
+assert.equal(track.platform, 5);
 assert.equal(track.stop.id, 6585929465);
 assert.ok(Math.abs(z.x + (track.ux * train.length) / 2 - 156.5) < 0.1);
 assert.ok(Math.abs(z.z + (track.uz * train.length) / 2 - 294.59) < 0.02);
@@ -38,7 +38,7 @@ assert.equal(alignTrain({ ...z, z: -400 }, tracks), undefined);
 
 const faces = JSON.parse(readFileSync("central-platforms.json"));
 assert.equal(Object.keys(faces).length, 19);
-const ordered = orderedTracks(tracks);
+const ordered = tracks.toSorted((a,b)=>a.platform-b.platform);
 for (const [i, t] of ordered.entries()) {
   const face = faces[i + 1];
   assert.deepEqual(face[0], face.at(-1));
@@ -72,7 +72,7 @@ const ends = trackEnds(tracks, { value: null });
 assert(ends.geometry.attributes.position.array.every(Number.isFinite));
 assert(ends.geometry.attributes.position.count / 3 < 25000);
 for (const [i, t] of ordered.entries()) {
-  const [id, x, z] = raw[i];
+  const [id, x, z] = raw.find(([node])=>node===t.stop.id);
   assert.equal(t.stop.id, id);
   assert(Math.hypot(x - t.stop.x, z - t.stop.z) < 0.35);
   assert(t.stop.tail > 22 && t.stop.tail < 27.2);
