@@ -1,5 +1,12 @@
+import { hopRange } from "./domain/ride-candidates.js";
 import { fleetHorizon, vehicleProfiles } from "./domain/fleet-assets.js";
 import { outsideView } from "./visibility.js";
+
+const motionGuard = 300;
+const interactionRange = Math.max(
+  hopRange.first.retain,
+  hopRange.aboard.retain,
+);
 
 // Only between full fleet samples, at a stationary aerial camera. Keep
 // street traffic's entire interaction area, ferry wakes and a 300 m guard
@@ -7,8 +14,8 @@ import { outsideView } from "./visibility.js";
 export function outsideIdleView(v, x, z, planes) {
   return (
     !vehicleProfiles[v.mode]?.openWater &&
-    (v.x - x) ** 2 + (v.z - z) ** 2 > 1500 ** 2 &&
-    outsideView(planes, v.x, v.z, 2, 300)
+    (v.x - x) ** 2 + (v.z - z) ** 2 > (interactionRange + motionGuard) ** 2 &&
+    outsideView(planes, v.x, v.z, 2, motionGuard)
   );
 }
 
@@ -18,8 +25,7 @@ export function outsideIdleView(v, x, z, planes) {
 const horizon = (d) => fleetHorizon(d) + d;
 
 export function idleFleet() {
-  const local = [],
-    poses = [];
+  const local = [];
   let previous,
     sampled = -Infinity,
     revision,
@@ -29,7 +35,9 @@ export function idleFleet() {
     cz,
     range;
   return {
-    poses,
+    invalidate() {
+      previous = undefined;
+    },
     begin(streams, time, x, z, distance, moving = false, batch = 0) {
       // Reuse a moving view only while its entire horizon remains inside
       // the original disk. Reserve 180 m for transit motion and alignment.
@@ -38,7 +46,7 @@ export function idleFleet() {
         distance &&
         streams === previous &&
         streams.size === size &&
-        (!moving || batch === revision) &&
+        batch === revision &&
         time >= sampled &&
         time - sampled < (moving ? 0.2 : 0.5) &&
         (moving
@@ -49,11 +57,11 @@ export function idleFleet() {
       previous = distance ? streams : null;
       revision = batch;
       size = streams.size;
-      radius = horizon(distance) + 300;
+      radius = Math.max(horizon(distance), interactionRange) + motionGuard;
       cx = x;
       cz = z;
       range = distance;
-      poses.length = local.length = 0;
+      local.length = 0;
       sampled = time;
       return null;
     },
@@ -64,8 +72,9 @@ export function idleFleet() {
         (vehicle.x - cx) ** 2 + (vehicle.z - cz) ** 2 <= radius * radius
       ) {
         local.push(stream);
-        poses.push(vehicle);
+        return true;
       }
+      return false;
     },
   };
 }

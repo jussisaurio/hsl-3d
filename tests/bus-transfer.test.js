@@ -372,7 +372,7 @@ test("a landed passenger belongs to the destination sidewalk until it unloads", 
 
 test("street transfer loading retries without changing door state or reviving an old feed", async () => {
   const { world, v } = fixture();
-  const live = { online: true, time: world.time, local: [v] };
+  const live = { online: true, time: world.time, actors: [v] };
   const replay = { ...live, online: false };
   let requests = 0;
   const platform = createStreetPlatform(world, async () => {
@@ -394,6 +394,8 @@ test("street transfer loading retries without changing door state or reviving an
   assert.equal(requests, 2);
   platform.sample(replay, 71, Infinity, []);
   assert.equal(platform.online, false);
+  assert.deepEqual(platform.open, []);
+  assert.equal(platform.doors.value(v), 0);
   assert.equal(platform.transfers.released.length, 0);
 });
 
@@ -401,7 +403,7 @@ test("street traffic sees a grounded walker without changing the audiovisual cro
   const platform = createStreetPlatform({ height: () => 10 });
   const crowd = Object.freeze([{ px: 1, pz: 2 }]);
   function step(clock, x, y = 11.7, range = 50) {
-    platform.sample({ local: [], online: false }, clock, range, []);
+    platform.sample({ actors: [], online: false }, clock, range, []);
     if (Number.isFinite(range))
       return platform.trafficPeople(crowd, x == null ? null : { x, y, z: 3 });
   }
@@ -423,4 +425,22 @@ test("street traffic sees a grounded walker without changing the audiovisual cro
   assert.equal(platform.cars, undefined);
   step(1.55, 31);
   assert.equal(walker.vx, 0);
+});
+
+test("door motion cannot cross a missing sample or a reassigned service", () => {
+  const { v } = fixture();
+  const doors = createDoorMotion();
+  assert.deepEqual(doors.sample([v], 0), [v]);
+  doors.sample([], 0.1);
+  assert.equal(doors.value(v), 0);
+  v.doors = 0;
+  doors.sample([v], 0.2);
+  assert.equal(doors.value(v), 0);
+  v.doors = 1;
+  doors.sample([v], 0.3);
+  assert(doors.value(v) > 0);
+  v.to = "Another trip";
+  v.doors = 0;
+  doors.sample([v], 0.4);
+  assert.equal(doors.value(v), 0);
 });

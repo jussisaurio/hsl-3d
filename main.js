@@ -1359,8 +1359,11 @@ function frame(now) {
   // introductory tram. Fleet IDs can be reused on unrelated live trips.
   const visiting = replayVisit && session.walking && lastExit != null && !session.selected;
   // @frame feed
-  const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
-    intro || visiting ? false : boarding.online ?? (session.follow ? session.online : undefined), sea.ferry);
+  const feed = read(now, {
+    x, z, distance: localView ? dist : 0, moving: !idleLocal, planes: idlePlanes,
+    rideSource: intro || visiting ? false : boarding.online ?? (session.follow ? session.online : undefined),
+    ferry: sea.ferry,
+  });
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
   online = feed.online;
@@ -1414,11 +1417,10 @@ function frame(now) {
     else if (loss === "expired") popup("No new reports from this vehicle. Ride ended.");
     else if (tracked && loss === "reassigned") popup("This vehicle changed service. Ride ended.");
   }
-  // Rendering and spatial sound share the held pose. Commands and
-  // service lookups continue to use only observations from the feed.
-  const displayed = session.display(vehicles);
-  const inRange = session.held ? displayed : feed.local;
-  hops.update(inRange, feedSecond, online, x, z, filter, session.seated && v,
+  // A held pose is visual only. Sound, traffic and boarding must not
+  // treat the last camera position as a fresh transit observation.
+  const inRange = session.display(feed.draw);
+  hops.update(feed.actors, feedSecond, online, x, z, filter, session.seated && v,
     !!(boarding.pending || session.held || session.steering || (session.selected && !session.seated) || regional ||
       flight !== null || subject || trips?.active || sprint?.running),
     session.walking ? lastExit : undefined);
@@ -1642,11 +1644,11 @@ function frame(now) {
     pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online), filter);
     // @frame traffic
     const crossings = platform.trafficPeople(pedestrians, session.walking ? camera.position : null);
-    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, crossings, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
+    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, feed.actors, camera.position, crossings, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
   }
   updateAmbience(now, camera, {
-    vehicles: displayed, cars, pedestrians, regional, seated,
+    vehicles: feed.actors, cars, pedestrians, regional, seated,
     ride: session.announcementRide, stop: rideExit?.nextStop, weather: activeWeather,
   });
   // @frame lights

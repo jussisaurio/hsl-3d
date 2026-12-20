@@ -37,10 +37,18 @@ export function lineKey(v) {
   return v.mode + "/" + v.line;
 }
 
+// The idle sampler must cover an already offered service even when
+// the camera faces away from it.
+export const hopRange = {
+  first: { acquire: 1250, retain: 1800 },
+  aboard: { acquire: 110, retain: 165 },
+};
+
 // A jump is a camera cut. Distance is measured from the current vehicle
 // after boarding, or from the centre of the map before the first ride.
 export function hopCandidate(fleet, time, x, z, filter, lines, previous) {
   const aboard = lines.size > 0;
+  const range = aboard ? hopRange.aboard : hopRange.first;
   let best,
     score = Infinity;
   for (const v of fleet) {
@@ -48,7 +56,7 @@ export function hopCandidate(fleet, time, x, z, filter, lines, previous) {
     const keep = previous && sameService(v, previous);
     if (!moving(v, time, keep)) continue;
     const d = Math.hypot(v.x - x, v.z - z);
-    if (!(d <= (aboard ? (keep ? 165 : 110) : keep ? 1800 : 1250))) continue;
+    if (!(d <= (keep ? range.retain : range.acquire))) continue;
     if (aboard && lines.has(lineKey(v))) continue;
     if (keep) return v;
     // Prefer a tram for the introduction in the city centre.

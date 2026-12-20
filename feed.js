@@ -11,7 +11,7 @@ import { primeHours } from "./prime-hours.js";
 import files from "./asset-index.js";
 import { extendReplay, expandedOrigin } from "./replay-stream.js";
 import { openReplay } from "./replay-codec.js";
-import {idleFleet, outsideIdleView} from "./idle-fleet.js";
+import { createFleetSampler } from "./infrastructure/fleet-sampler.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { interpolate } from "./timeline.js";
 import { mooredUntil, sailing, wakeBend } from "./ferry-motion.js";
@@ -180,7 +180,7 @@ export async function connect(crossing = false, ride = null, chapter) {
 }
 // Render state belongs to each stream. Search handlers retain the vehicle
 // identity, while the history and its recorded coordinates stay immutable.
-const vehicles = [], nearby = idleFleet();
+const sampleFleet = createFleetSampler(observe);
 // Reuse the full recording already fetched for offline operation. Never seek
 // while the short opening pack is still being extended.
 export function replayWindow() {
@@ -210,7 +210,8 @@ export function replayIntro(now) {
   origin = now - (introRide.departure - playback.start) * 1000;
   return introRide;
 }
-export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideSource, ferry) {
+export function read(now, view) {
+  const { rideSource, ferry } = view;
   // A followed vehicle belongs to one timeline. In particular a recording
   // can contain the very same fleet number on a completely different trip.
   // On some devices performance.now() pauses during system sleep.
@@ -221,55 +222,46 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
   const time = online
     ? seconds - 3
     : replayTime(now);
-  const streams=online?live:recorded;
-  const local = nearby.begin(streams, time, x, z, localDistance, moving, online ? liveBatch : 0);
-  let active = 0;
-  for (const v of local || streams.values()) {
-    if (local && idlePlanes && outsideIdleView(v.pose, x, z, idlePlanes)) continue;
-    if (v.mode === "ferry" && connected && online && ferry) {
-      const fix = ferry(v, seconds);
-      if (fix) {
-        const {line, to, routeId} = v.hfp;
-        appendLive(live, fix.time, "ferry", v.id, line, to, fix.lat, fix.lon,
-          fix.heading, fix.speed, null, null, null, null, routeId, true);
-      }
-    }
-    const vehicle = interpolate(v, time, online);
-    if (!vehicle) continue;
-    sampleTelemetry(vehicle, v.points[v.cursor], time);
-    if (v.mode === "ferry") {
-      const p = v.points,
-        i = v.cursor;
-      if (online) {
-        vehicle.reverse = p[i].reverse;
-        vehicle.ais = p[i].ais;
-        v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
-      }
-      if (crossingReplay) vehicle.reverse = time >= reverseAt;
-      if (online || crossingReplay) {
-        // Live also has a three-second buffer. Only use an actual second
-        // report, never a prediction, to bridge a stationary interval.
-        const next = p[i + 1]?.time - p[i].time <= 25 ? p[i + 1] : null;
-        vehicle.sampleUntil = next?.time;
-        vehicle.reportedSpeed = p[i].speed;
-        vehicle.mooredUntil = mooredUntil(p[i - 1], p[i], next);
-      }
-      vehicle.bend = wakeBend(vehicle, p, i);
-    }
-    if (v.mode === "tram" || v.mode === "train")
-      alignStream(v, vehicle, time);
-    if (local) {
-      // A stream can expire during the cache window. Do not retain its
-      // previous pose in the draw list after sample() returns null.
-      nearby.poses[active++] = vehicle;
-    } else {
-      vehicles[active++] = vehicle;
-      if (localDistance) nearby.add(v,vehicle);
+  return sampleFleet(online ? live : recorded, {
+    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0,
+  }, view);
+}
+
+// One interpolation and alignment per stream, shared by every consumer.
+function observe(v, { online, connected, time, seconds, ferry }) {
+  if (v.mode === "ferry" && connected && online && ferry) {
+    const fix = ferry(v, seconds);
+    if (fix) {
+      const {line, to, routeId} = v.hfp;
+      appendLive(live, fix.time, "ferry", v.id, line, to, fix.lat, fix.lon,
+        fix.heading, fix.speed, null, null, null, null, routeId, true);
     }
   }
-  if (local) nearby.poses.length = active;
-  else vehicles.length = active;
-  return { online, connected, time, vehicles, local: localDistance ? nearby.poses : vehicles };
+  const vehicle = interpolate(v, time, online);
+  if (!vehicle) return;
+  sampleTelemetry(vehicle, v.points[v.cursor], time);
+  if (v.mode === "ferry") {
+    const p = v.points,
+      i = v.cursor;
+    if (online) {
+      vehicle.reverse = p[i].reverse;
+      vehicle.ais = p[i].ais;
+      v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
+    }
+    if (crossingReplay) vehicle.reverse = time >= reverseAt;
+    if (online || crossingReplay) {
+      // Live also has a three-second buffer. Only use an actual second
+      // report, never a prediction, to bridge a stationary interval.
+      const next = p[i + 1]?.time - p[i].time <= 25 ? p[i + 1] : null;
+      vehicle.sampleUntil = next?.time;
+      vehicle.reportedSpeed = p[i].speed;
+      vehicle.mooredUntil = mooredUntil(p[i - 1], p[i], next);
+    }
+    vehicle.bend = wakeBend(vehicle, p, i);
+  }
+  if (v.mode === "tram" || v.mode === "train")
+    alignStream(v, vehicle, time);
+  return vehicle;
 }
 
 // Requested by open vehicle and stop cards at feed-second cadence.

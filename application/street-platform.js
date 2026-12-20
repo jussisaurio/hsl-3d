@@ -6,6 +6,7 @@ import { createDoorMotion } from "../simulation/bus-door-motion.js";
 export function createStreetPlatform({ history, height, obstacles, roof },
   loadTransfers = () => import("../simulation/bus-transfer.js")) {
   const doors = createDoorMotion();
+  const offscreen = [];
   let loading = false, retryAt = 0;
   const platform = {
     history, height, obstacles, roof,
@@ -49,15 +50,16 @@ export function createStreetPlatform({ history, height, obstacles, roof },
     platform.online = feed.online;
     platform.time = feed.time;
     platform.clock = clock;
-    platform.vehicles = feed.local;
+    platform.vehicles = feed.actors;
     platform.stops = stops;
+    const local = Number.isFinite(range);
+    platform.open = doors.sample(local ? feed.actors : offscreen, clock);
     platform.transfers?.begin(platform);
-    if (!Number.isFinite(range)) {
+    if (!local) {
       resetWalk();
       platform.cars = undefined;
       return;
     }
-    platform.open = doors.sample(feed.local, clock);
     if (platform.transfers || loading || clock < retryAt ||
         !feed.online || range >= crowdRange || !platform.open.length) return;
     loading = true;
