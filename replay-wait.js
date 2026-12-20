@@ -1,4 +1,4 @@
-import { servedStop, stationary } from "./boarding.js";
+import { servedStop, stationary } from "./domain/boarding.js";
 import { terminus } from "./stop-search.js";
 
 // Project the next recorded stationary fix onto the same loop as feed.read.

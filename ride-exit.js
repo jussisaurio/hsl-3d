@@ -4,7 +4,7 @@ import { landing } from "./alight.js";
 import "./ride-exit.css";
 import { installRideStops } from "./ride-stops.js";
 
-export function installExit(state, dimensions, route, clear, island, walk) {
+export function installExit(state, route, clear, island, walk) {
   const button = document.createElement("button");
   button.id = "alight";
   button.hidden = true;
@@ -42,7 +42,7 @@ export function installExit(state, dimensions, route, clear, island, walk) {
     watchRide(v, online, history, time);
     if (!v) camera.reset();
     const point =
-      v && landing(v, time, vehicles, rows, route, dimensions, clear, island);
+      v && landing(v, time, vehicles, rows, route, clear, island);
     stops(snapshot, v && route(v), point);
     offered = point && { service: serviceIdentity(v), ...point };
     if (point?.onward) {

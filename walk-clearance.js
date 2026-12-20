@@ -1,3 +1,4 @@
+import { fleetBodies } from "./domain/fleet.js";
 import { bodyGap } from "./domain/vehicle-footprint.js";
 import { pasilaPiers, pierRows, west, north } from "./pasila.js";
 
@@ -25,7 +26,7 @@ function occupied(x, z) {
   for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
   return false;
 }
-export function walkObstacles(eye, end, vehicles, filter, dimensions, cars) {
+export function walkObstacles(eye, end, vehicles, filter, cars) {
   count = 0;
   const range = 50 + Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
   for (const v of vehicles) {
@@ -38,11 +39,11 @@ export function walkObstacles(eye, end, vehicles, filter, dimensions, cars) {
     )
       continue;
     const body = (nearby[count] ??= {});
-    const size = dimensions(v.mode);
+    const size = fleetBodies[v.mode];
     body.x = v.x;
     body.z = v.z;
-    body.half = size[0] * 0.5;
-    body.width = size[1] * 0.5 + 0.32;
+    body.half = size.length * 0.5;
+    body.width = size.width * 0.5 + 0.32;
     body.c = Math.cos((v.angle * Math.PI) / 180);
     body.s = Math.sin((v.angle * Math.PI) / 180);
     body.vehicle = v;

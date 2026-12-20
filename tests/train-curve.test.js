@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boardingOptions } from "../boarding.js";
-import { dimensions } from "../vehicle-model.js";
+import { boardingOptions } from "../domain/boarding.js";
 import { train } from "../domain/train.js";
 
 const vehicle = {
@@ -22,7 +21,6 @@ test("boarding at a curved rear carriage follows the rendered side", () => {
       vehicle.x + x,
       vehicle.z + train.length / 2,
       [],
-      dimensions,
       () => null,
     );
   }
@@ -81,7 +79,7 @@ for (const layout of [train, reordered])
           ground(target.x, target.z) - ground(v.x, v.z),
         );
         if (layout === train)
-          close(vehicleClearance(v, target.x, target.z, dimensions), 0);
+          close(vehicleClearance(v, target.x, target.z), 0);
         const pose = roofView(v, ground, false, "driver", layout);
         const depth = -layout.length / 2 - 18;
         const lateral = 1 + (3 * 18) / segment;

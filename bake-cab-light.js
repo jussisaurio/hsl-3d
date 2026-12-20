@@ -1,4 +1,5 @@
-import { closeModel, specs } from "./vehicle-model.js";
+import { fleetBodies } from "./domain/fleet.js";
+import { closeModel } from "./vehicle-model.js";
 import { gzipSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
 
@@ -11,7 +12,7 @@ const W = 88,
   total = plane * D;
 const scale = 32;
 for (const mode of ["bus", "tram"]) {
-  const start = -specs[mode][0] / 2 + (mode === "tram" ? 0.23 : 0);
+  const start = -fleetBodies[mode].length / 2 + (mode === "tram" ? 0.23 : 0);
   const { position, coat } = closeModel(mode)[0].attributes;
   const solid = new Uint8Array(total);
   const point = (i) => [

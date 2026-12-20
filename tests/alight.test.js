@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { project } from "../domain/grid.js";
 import { landing } from "../alight.js";
 import { onIsland } from "../island-profile.js";
-import { dimensions } from "../vehicle-model.js";
 import outlines from "../central-platforms.json" with { type: "json" };
 const data = (name) => JSON.parse(readFileSync("public/" + name + ".json"));
 const rows = decodeStops(data("stops")),
@@ -35,7 +34,6 @@ function leave(variant, clear = () => true, others = []) {
     [v, ...others],
     rows,
     route,
-    dimensions,
     clear,
     onPlatform,
   );
@@ -107,7 +105,7 @@ for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
   const access = { gates: [{ x: 919, z: 780, connection }], decks: [] };
   const row = decodeStop([800, 700, 0, 1, "H7771", "Other stop", "19 9"]);
   const exit = (pole, clear = () => true) =>
-    landing(v, 80, [v], [pole], route, dimensions, clear, onPlatform, access);
+    landing(v, 80, [v], [pole], route, clear, onPlatform, access);
   assert.deepEqual(exit(row).onward, { mode: "tram", line: "9", row });
   assert.equal(exit(row, () => false), undefined);
   assert.equal(exit({...row,lines:"19",services:["19"]}).onward, undefined);

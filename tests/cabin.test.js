@@ -1,12 +1,13 @@
+import { fleetBodies } from "../domain/fleet.js";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { closeModel, model, specs } from "../vehicle-model.js";
+import { closeModel, model } from "../vehicle-model.js";
 import { coaches, driverSlot } from "../domain/coach.js";
 
 for (const mode of ["bus", "tram"]) {
   const bus = mode === "bus";
   const [body, glass] = closeModel(mode);
-  const [length, w, n] = specs[mode];
+  const { length, width: w, sections: n } = fleetBodies[mode];
   const d = length / n - (bus ? 0 : 0.46);
   const bays = Math.round(d / 1.49);
   const layout = coaches[mode];
@@ -151,7 +152,7 @@ assert.ok(
 // Face-on sweep. The first intersection at eye height must be curved
 // glass, with continuous opaque belts above and below the aperture.
 for (const mode of ["bus", "tram"]) {
-  const [length] = specs[mode];
+  const { length } = fleetBodies[mode];
   const [body, glass] = closeModel(mode).map(
     (g) => new T.Mesh(g, new T.MeshBasicMaterial()),
   );
@@ -204,7 +205,7 @@ for (const mode of ["bus", "tram"]) {
 import { cabView } from "../cab-view.js";
 import { coachGrade } from "../domain/coach-grade.js";
 for (const mode of ["bus", "tram"]) {
-  const length = specs[mode][0];
+  const length = fleetBodies[mode].length;
   const bus = mode === "bus";
   for (const angle of [0, 87, 181, 359])
     for (const bend of [-0.31, 0, 0.31])

@@ -1,35 +1,182 @@
+import { createBoarding } from "../application/boarding.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { requestBoarding, resolveBoarding } from "../domain/boarding-request.js";
+import {
+  requestBoarding,
+  resolveBoarding,
+} from "../domain/boarding-request.js";
 
-const pose = { id: "6-1082", line: "67", mode: "bus", to: "Torpparinmäki", x: 1 };
+const pose = {
+  id: "6-1082",
+  line: "67",
+  mode: "bus",
+  to: "Torpparinmäki",
+  x: 1,
+};
 
 test("a recycled pose cannot redirect a pending board, even on timeout", () => {
-  for (const hopping of [false, true, "walk"]) {
-    for (const change of [{ id: "other" }, { line: "68" }, { mode: "tram" }, { to: "Rautatientori" }]) {
+  for (const origin of ["direct", "hop", "walk", "transfer"]) {
+    for (const change of [
+      { id: "other" },
+      { line: "68" },
+      { mode: "tram" },
+      { to: "Rautatientori" },
+    ]) {
       const current = { ...pose };
-      const request = requestBoarding(current, true, hopping, 100);
+      const request = requestBoarding(current, true, origin, 100);
       Object.assign(current, change);
-      assert.equal(resolveBoarding(request, { online: true, vehicles: [current] }, 2200, assert.fail).state, "cancel");
+      assert.equal(
+        resolveBoarding(
+          request,
+          { online: true, vehicles: [current] },
+          2200,
+          assert.fail,
+        ).state,
+        "cancel",
+      );
     }
   }
 });
 
 test("cancel on missing report or changed source", () => {
-  const request = requestBoarding(pose, false, false, 0);
-  for (const sample of [{ online: false, vehicles: [] }, { online: true, vehicles: [pose] }])
-    assert.equal(resolveBoarding(request, sample, 100, assert.fail).state, "cancel");
+  const request = requestBoarding(pose, false, "direct", 0);
+  for (const sample of [
+    { online: false, vehicles: [] },
+    { online: true, vehicles: [pose] },
+  ])
+    assert.equal(
+      resolveBoarding(request, sample, 100, assert.fail).state,
+      "cancel",
+    );
 });
 
 test("commit the current sample once ready or the detail wait expires", () => {
   const request = requestBoarding(pose, false, "walk", 500);
   const vehicle = { ...pose, x: 5 };
   const sample = { online: false, vehicles: [vehicle] };
-  assert.equal(resolveBoarding(request, sample, 2499, () => false).state, "waiting");
-  for (const result of [resolveBoarding(request, sample, 1000, v => v.x === 5),
-    resolveBoarding(request, sample, 2500, assert.fail)]) {
+  assert.equal(
+    resolveBoarding(
+      request,
+      sample,
+      2499,
+      () => false,
+      () => true,
+    ).state,
+    "waiting",
+  );
+  for (const result of [
+    resolveBoarding(
+      request,
+      sample,
+      1000,
+      (v) => v.x === 5,
+      () => true,
+    ),
+    resolveBoarding(request, sample, 2500, assert.fail, () => true),
+  ]) {
     assert.equal(result.state, "commit");
     assert.equal(result.vehicle, vehicle);
-    assert.equal(result.hopping, "walk");
+    assert(result.onFoot);
+    assert(!result.pass);
   }
+});
+
+function fixture() {
+  const events = [];
+  let warm = false;
+  const boarding = createBoarding({
+    ready: () => warm,
+    reachable: (v, feed) => v.speed === 0 && v.x === feed.playerX,
+    prepare(v) {
+      events.push("prepare " + v.id);
+      return () => events.push("release " + v.id);
+    },
+    enter(v, result) {
+      assert(!boarding.pending);
+      events.push({
+        id: v.id,
+        pass: result.pass,
+        onFoot: result.onFoot,
+        x: v.x,
+      });
+    },
+  });
+  return {
+    boarding,
+    events,
+    warm() {
+      warm = true;
+    },
+  };
+}
+const live = (v, changes = {}) => ({
+  online: true,
+  connected: true,
+  time: 101,
+  vehicles: [{ ...pose, time: 100, speed: 0, ...v }],
+  playerX: 1,
+  ...changes,
+});
+
+test("deferred Walk boarding requires access on every sample, even after timeout", () => {
+  for (const origin of ["walk", "transfer"]) {
+    for (const sample of [
+      live({ speed: 1 }),
+      live({}, { playerX: 30 }),
+      live({}, { connected: false }),
+      live({ time: 10 }),
+    ]) {
+      const { boarding, events } = fixture();
+      boarding.begin(pose, true, origin, 0);
+      assert.equal(boarding.online, true);
+      boarding.sample(live(), 1);
+      assert(boarding.pending);
+      boarding.sample(sample, 3000);
+      assert(!boarding.pending);
+      assert.equal(boarding.online, undefined);
+      assert.deepEqual(events, ["prepare 6-1082", "release 6-1082"]);
+    }
+  }
+});
+
+test("warm and cold commands use the same current observation and enter at most once", () => {
+  for (const warm of [true, false]) {
+    for (const origin of ["direct", "hop", "walk", "transfer"]) {
+      const f = fixture();
+      if (warm) f.warm();
+      f.boarding.begin(pose, true, origin, 0);
+      assert(f.boarding.pending);
+      const onFoot = origin === "walk" || origin === "transfer";
+      const sample = live({ speed: onFoot ? 0 : 8, x: 3 }, { playerX: 3 });
+      f.boarding.sample(sample, 1);
+      f.warm();
+      f.boarding.sample(sample, 2);
+      f.boarding.sample(sample, 3);
+      assert.deepEqual(f.events, [
+        ...(warm ? [] : ["prepare 6-1082", "release 6-1082"]),
+        {
+          id: pose.id,
+          x: 3,
+          onFoot,
+          pass: origin === "transfer" || origin === "hop",
+        },
+      ]);
+    }
+  }
+});
+
+test("replacing or cancelling an intent releases only its own preparation", () => {
+  const { boarding, events } = fixture();
+  boarding.begin(pose, true, "direct", 0);
+  boarding.begin({ ...pose, id: "other" }, false, "hop", 1);
+  assert.equal(boarding.online, false);
+  boarding.cancel();
+  boarding.cancel();
+  boarding.sample(live(), 10000);
+  assert.deepEqual(events, [
+    "prepare 6-1082",
+    "release 6-1082",
+    "prepare other",
+    "release other",
+  ]);
 });

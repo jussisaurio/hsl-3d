@@ -13,7 +13,7 @@ const site = await createServer({
           src +
           `
     window.footPosition=()=>[x,z];
-    window.startPass=()=>board(vehicles.find(v=>v.id==="6-1082"),true);
+    window.startPass=()=>board(vehicles.find(v=>v.id==="6-1082"),"hop");
     window.approach=(a=240,b=385)=>{
       steer('walk');
       x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
@@ -26,20 +26,24 @@ const site = await createServer({
       v.speed=old;
       return !session.walking && session.chasing && session.selected===v.id;
     };
-    window.deferBoarding=()=>{
+    window.deferBoarding=(walkAway=false)=>{
       const ready = readyToBoard;
       readyToBoard = () => false;
       try {
-        document.querySelector('#boarding [data-vehicle="6-1082"]').click();
-        if (!session.walking || session.selected || !pendingBoard) return false;
-        // The next sample has the same fleet number and a different destination.
-        pendingBoard.service.to = "Previous trip";
+        if (walkAway) {
+          document.querySelector('#boarding [data-vehicle="6-1082"]').click();
+          x += 75;
+        } else {
+          const v = vehicles.find(v => v.id === "6-1082");
+          board({...v, to: "Previous trip"}, "walk");
+        }
+        if (!session.walking || session.selected || !boarding.pending) return false;
         return true;
       } finally {
         readyToBoard = ready;
       }
     };
-    window.boardingSettled=()=>!pendingBoard && session.walking && !session.selected;
+    window.boardingSettled=()=>!boarding.pending && session.walking && !session.selected;
     window.attemptLateBoarding=()=>{
       const v=vehicles.find(v=>v.id==="6-1082");
       const speed=v.speed;
@@ -110,6 +114,11 @@ try {
     assert(await page.evaluate(() => window.attemptLateBoarding()));
     assert(await page.evaluate(() => window.deferBoarding()));
     await page.waitForFunction(() => window.boardingSettled(), null, { timeout: 3000 });
+    await board.waitFor();
+    assert(await page.evaluate(() => window.deferBoarding(true)));
+    await page.waitForFunction(() => window.boardingSettled(), null, { timeout: 3000 });
+    await page.evaluate(() => window.approach());
+    await board.waitFor();
     const guide = page.locator("#walk-bearing");
     assert(await guide.isHidden());
     await page.evaluate(() => window.approach(210, 385));

@@ -1,3 +1,4 @@
+import { fleetBodies } from "./fleet.js";
 import { train } from "./train.js";
 import { coaches } from "./coach.js";
 import { hingeLane, railShift } from "./rail-profile.js";
@@ -28,8 +29,8 @@ export function bodyGap(v, dx, dz, c, s, half, width, radial = false) {
     : Math.max(end, side);
 }
 
-export function vehicleClearance(v, x, z, dimensions) {
-  const [length, width] = dimensions(v.mode);
+export function vehicleClearance(v, x, z) {
+  const { length, width } = fleetBodies[v.mode];
   const a = (v.angle * Math.PI) / 180;
   return bodyGap(
     v,

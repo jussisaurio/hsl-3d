@@ -1,3 +1,4 @@
+import { fleetBodies } from "./domain/fleet.js";
 import { latitude, longitude } from "./domain/grid.js";
 import * as T from "three";
 import { rainCover } from "./rain-cover.mjs";
@@ -188,7 +189,7 @@ export function precipitation({ compact = false } = {}) {
     width,
     height,
     altitude,
-    { indoor = false, cabin = null, dimensions = null, day = true } = {},
+    { indoor = false, cabin = null, day = true } = {},
   ) {
     const amount = density(weather?.rate);
     mesh.visible = false;
@@ -219,6 +220,7 @@ export function precipitation({ compact = false } = {}) {
     u.flurry.value = (tau * (now % 8000)) / 8000;
     u.mixSnow.value += (weather.snow - u.mixSnow.value) * approach;
     if (cabin) {
+      const dimensions = fleetBodies[cabin.mode];
       if (
         !dimensions ||
         !Number.isFinite(cabin.angle) ||
@@ -231,8 +233,8 @@ export function precipitation({ compact = false } = {}) {
       u.cabinBox.value.set(
         cabin.x,
         cabin.z,
-        dimensions[0] * 0.5 + 0.25,
-        dimensions[1] * 0.5 + 0.25,
+        dimensions.length * 0.5 + 0.25,
+        dimensions.width * 0.5 + 0.25,
       );
     } else u.cabinBox.value.z = 0;
     u.exclusion.value = cabin ? 1.15 : 0.65;

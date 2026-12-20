@@ -119,7 +119,7 @@ test("a fresh through call preserves the ride but never satisfies a pending exac
     };
     const next = { ...first, x: x + 8, time: 12, to: "Helsinki" };
     assert(!sameService(first, next));
-    const request = requestBoarding(first, true, false, 0);
+    const request = requestBoarding(first, true, "direct", 0);
     const feed = { online: true, vehicles: [next] };
     assert.equal(resolveBoarding(request, feed, 1, () => true).state, "cancel");
     const stream = { id: first.id, mode: "train", points: [first, next] };

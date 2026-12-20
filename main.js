@@ -1,7 +1,7 @@
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { walkObstacles } from "./walk-clearance.js";
-import { boardingOptions } from "./boarding.js";
+import { boardingOption, boardingOptions } from "./domain/boarding.js";
 import { central, inBoardRange } from "./domain/rail-network.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
@@ -21,7 +21,7 @@ import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
 import { sameService, serviceIdentity } from "./domain/service.js";
-import { requestBoarding, resolveBoarding } from "./domain/boarding-request.js";
+import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { onSuspension } from "./suspension.js";
@@ -75,7 +75,8 @@ import {
   translateGround,
   walkLanding,
 } from "./camera.js";
-import { fleet, dimensions, skyline } from "./vehicles.js";
+import { fleetBodies } from "./domain/fleet.js";
+import { fleet, skyline } from "./vehicles.js";
 import * as T from "three";
 import {
   createElement,
@@ -246,7 +247,28 @@ let w,
   vehicles = [],
   online = false,
   stamp = 0;
-let pendingBoard;
+const boarding = createBoarding({
+  ready: v => readyToBoard(v),
+  reachable(v, feed) {
+    return session.walking && !session.selected && !sprint &&
+      boardingOption(v, feed.time, x, z, streetRegister.nearby(x,z), route);
+  },
+  prepare(v) {
+    models.warmCabins();
+    search.hide();
+    const panel = $("#source");
+    const message = document.createTextNode("Boarding " + names[v.mode] + " " + v.line + "…");
+    panel.replaceChildren(message);
+    panel.hidden = false;
+    return () => {
+      if (message.parentNode === panel) {
+        message.remove();
+        panel.hidden = true;
+      }
+    };
+  },
+  enter: enterRide,
+});
 const regionalStart = 3900;
 let regional = false,
   overview, mountOverview,
@@ -367,7 +389,7 @@ function focus(v) {
     el = 1.5707;
     return;
   }
-  const fit = (dimensions(v.mode)[0] * h) / (0.69 * w);
+  const fit = (fleetBodies[v.mode].length * h) / (0.69 * w);
   targetDist = Math.max(v.mode === "bus" ? 53 : 125, fit);
   el = 0.64;
   yaw = -2.24 - (v.angle * Math.PI) / 180;
@@ -434,7 +456,7 @@ function interruptTour() {
 for (const event of ["pointerdown", "wheel", "gesturestart", "click"]) {
   document.addEventListener(event, e => {
     if (e.target.closest?.("#flyover,#lighting")) return;
-    cancelBoard();
+    boarding.cancel();
     interruptTour();
   }, { capture: true, passive: true });
 }
@@ -503,7 +525,7 @@ function updateExit(inside) {
         const rows = v ? streetRegister.nearby(v.x, v.z) : [];
         return { v, ride, request: session.request, passenger: session.passenger, vehicles, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
       },
-      dimensions, route,
+      route,
       (a,b) => {
         const y = freeCameraGround(a,b) + walkingProfile.eyeHeight;
         return roofFloor(a,b,walkRoof,y,freeCameraGround) <= y;
@@ -554,10 +576,10 @@ function trackCamera(view) {
     focus(v);
     return;
   }
-  ({ targetDist, el, yaw } = rideCut(session.request, v, w, h, dimensions(v.mode)[0], yaw));
+  ({ targetDist, el, yaw } = rideCut(session.request, v, w, h, yaw));
 }
 const overlay = createMapOverlay({
-  ctx, screen, stopLift, dimensions,
+  ctx, screen, stopLift,
   obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
 });
 const navigation = createNavigation();
@@ -593,7 +615,7 @@ const search = installSearchPanel({
 });
 function choose(id) {
   leaveShip();
-  cancelBoard();
+  boarding.cancel();
   overlay.clear();
   navigation.cancel();
   search.finder?.clear();
@@ -744,7 +766,7 @@ function obscured(a,b) {
 function walkChoices(guide) {
   if (sprint || !session.walking || session.selected || trips?.active || search.visible || !$("#source").hidden) return [];
   const nearbyStops = streetRegister.nearby(x,z);
-  const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
+  const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, route, filter);
   if (guide && movement.hud.guidingPast(choices, online, filter)) choices.length = 0;
   if (!choices.length && guide) {
     walkEye.x = x;
@@ -772,14 +794,14 @@ function getOn(id, line, to, mode) {
     choose(id);
     followVehicle(v);
   } else {
-    board(v, transfer ? "walk" : false);
+    board(v, transfer ? "transfer" : "walk");
   }
 }
 let coveredTakeoff = false;
 function steer(mode) {
   const enabled = mode !== "pan", onFoot = mode === "walk";
   navigation.cancel();
-  cancelBoard();
+  boarding.cancel();
   if (enabled) leaveShip();
   if (!onFoot) sprint?.close();
   if (session.steering === enabled && session.walking === onFoot) return;
@@ -908,7 +930,7 @@ function moveGround(dx, dy) {
     foot.z = z;
   }
   const safe = session.walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkObstacles(foot, destination, vehicles, filter, dimensions, platform.cars), freeCameraGround);
+    walkObstacles(foot, destination, vehicles, filter, platform.cars), freeCameraGround);
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
@@ -1122,17 +1144,12 @@ let feedSecond, feedTime;
 const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
-function cancelBoard() {
-  if (!pendingBoard) return;
-  if ($("#source").textContent === pendingBoard.message) $("#source").hidden = true;
-  pendingBoard = null;
-}
 function readyToBoard(v) {
   return v.mode === "ferry" || (models.ready(v.mode) && !streetPending(v.x, v.z));
 }
 let replayRequested = false, replayVisit = false;
 $("#back-live").onclick = () => {
-  if (!replayVisit || !session.walking || pendingBoard || session.selected) return;
+  if (!replayVisit || !session.walking || boarding.pending || session.selected) return;
   replayVisit = false;
   lastExit = undefined;
   stamp = 0;
@@ -1144,12 +1161,12 @@ const hops = lineHops($("#hop"), names, offer => {
     return;
   }
   const v = vehicles.find(a => sameService(a, offer));
-  if (v && feedSecond - v.time <= 9 && !pendingBoard) board(v, true);
+  if (v && feedSecond - v.time <= 9 && !boarding.pending) board(v, "hop");
 }, canReplayIntro, touchScreen);
-function board(service, hopping = false) {
+function board(service, origin = "direct") {
   navigation.cancel();
   sprint?.close();
-  cancelBoard();
+  boarding.cancel();
   trips?.close();
   const v = service ?? pickRide(vehicles, feedSecond, session.observed);
   if (!v) {
@@ -1158,25 +1175,15 @@ function board(service, hopping = false) {
     return;
   }
   interruptTour();
-  // Keep the current view rendering while the cabin links. Cutting to the
-  // closed shell first exposes a second camera cut and lens change.
-  if (!readyToBoard(v)) {
-    models.warmCabins();
-    const message = "Boarding " + names[v.mode] + " " + v.line + "…";
-    pendingBoard = { ...requestBoarding(v, online, hopping, performance.now()), message };
-    search.hide();
-    $("#source").textContent = message;
-    $("#source").hidden = false;
-    return;
-  }
-  enterRide(v, hopping);
+  boarding.begin(v, online, origin, performance.now());
+  wake();
 }
-function enterRide(v, hopping) {
-  if (hopping) hops.boarded(v, online, feedSecond, hopping === "walk");
+function enterRide(v, { pass, onFoot }) {
+  if (pass) hops.boarded(v, online, feedSecond, onFoot);
   freeEye = false;
   setFilter("");
   choose(v.id);
-  if (hopping) $("#info").classList.add("hop-ride");
+  if (pass) $("#info").classList.add("hop-ride");
   search.hide();
   $("#source").hidden = true;
   lastTiles = -Infinity;
@@ -1202,7 +1209,7 @@ function openTrips(request = { kind: "menu" }) {
       weatherBounds: limits,
       weather(create) {
         return weatherTool ??= create({
-          skyNoise, scene, camera, renderer, heightAt, roofAt, dimensions, daylight, compact, wake,
+          skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
           live: () => online,
           attach: tool => { activeWeather = tool; },
         });
@@ -1293,7 +1300,7 @@ installMapKeyboard(window, {
     exitRide: () => rideExit?.exit(),
     manual() {
       navigation.cancel();
-      cancelBoard();
+      boarding.cancel();
       interruptTour();
     },
     steer(mode) {
@@ -1306,9 +1313,9 @@ installMapKeyboard(window, {
 });
 function dismissForeground() {
   // Dismissing an unfinished request must leave the panel underneath intact.
-  if (navigation.pending || pendingBoard) {
+  if (navigation.pending || boarding.pending) {
     navigation.cancel();
-    cancelBoard();
+    boarding.cancel();
     return;
   }
   navigation.cancel();
@@ -1384,9 +1391,9 @@ function frame(now) {
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
   if (launch && navigation.revision() !== launch.intent) launch = null;
-  const intro = replayRequested && !session.selected && !pendingBoard && !session.steering && replayIntro(now);
+  const intro = replayRequested && !session.selected && !boarding.pending && !session.steering && replayIntro(now);
   replayRequested = false;
-  const localView = !intro && !pendingBoard && dist < 2000 && !regional && !session.selected && !trips?.active &&
+  const localView = !intro && !boarding.pending && dist < 2000 && !regional && !session.selected && !trips?.active &&
     !launch && !search.visible;
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
@@ -1396,7 +1403,7 @@ function frame(now) {
   const visiting = replayVisit && session.walking && lastExit != null && !session.selected;
   // @frame feed
   const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
-    intro || visiting ? false : pendingBoard?.online ?? (session.follow ? session.online : undefined), sea.ferry);
+    intro || visiting ? false : boarding.online ?? (session.follow ? session.online : undefined), sea.ferry);
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
   online = feed.online;
@@ -1404,11 +1411,7 @@ function frame(now) {
   const crossingRestart = replayCrossing && feed.time < feedTime;
   feedTime = feed.time;
   feedSecond = Math.floor(feedTime);
-  if (pendingBoard) {
-    const next = resolveBoarding(pendingBoard, feed, now, readyToBoard);
-    if (next.state === "cancel") cancelBoard();
-    else if (next.state === "commit") enterRide(next.vehicle, next.hopping);
-  }
+  boarding.sample(feed, now);
   // Advance the followed hull once, before the camera and reflection passes.
   const trackingShip = !!shipView;
   if (trackingShip) {
@@ -1426,7 +1429,7 @@ function frame(now) {
     const service = vehicles.find(a => sameService(a, intro));
     if (service) {
       replayVisit = true;
-      board(service, true);
+      board(service, "hop");
     }
   }
   if (launch && (launch.service || launch.failed)) {
@@ -1458,7 +1461,7 @@ function frame(now) {
   const displayed = session.display(vehicles);
   const inRange = session.held ? displayed : feed.local;
   hops.update(inRange, feedSecond, online, x, z, filter, session.seated && v,
-    !!(pendingBoard || session.held || session.steering || (session.selected && !session.seated) || regional ||
+    !!(boarding.pending || session.held || session.steering || (session.selected && !session.seated) || regional ||
       flight !== null || subject || trips?.active || sprint?.running),
     session.walking ? lastExit : undefined);
   if (wasWaiting !== session.held) stamp = 0;
@@ -1471,7 +1474,7 @@ function frame(now) {
       const clockText = timeText(feed.time * 1000);
       if ($("time").textContent !== clockText) $("time").textContent = clockText;
       const status = online ? (session.held ? "Reconnecting" : v?.ais ? "Live · AIS" : "Live") : "Replay";
-      setHidden("#back-live", !(visiting && feed.connected && !pendingBoard));
+      setHidden("#back-live", !(visiting && feed.connected && !boarding.pending));
       if ($("#status").textContent !== status) $("#status").textContent = status;
       $("#status").classList.toggle("live", online && !session.held);
       $("#status").classList.toggle("waiting", online && session.held);
@@ -1602,7 +1605,7 @@ function frame(now) {
   // Centre the projected ends of an oblique vehicle. The end nearest
   // the lens otherwise fills a disproportionate part of the frame.
   const heading = session.alongside ? (-v.angle * Math.PI) / 180 : 0;
-  const offset = rideAim(ride?.bearing, v, yaw, range * Math.cos(elevation), w / h, dimensions);
+  const offset = rideAim(ride?.bearing, v, yaw, range * Math.cos(elevation), w / h);
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
     if (onward && movement.hud) {

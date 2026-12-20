@@ -47,7 +47,6 @@ test("outside cab, train window and ferry deck differ in exit and radio eligibil
 
 import { postcardRequest, postcardState } from "../application/ride-view.js";
 import { rideCut, rideBearing, mountView } from "../ride-framing.js";
-import { dimensions } from "../vehicle-model.js";
 import { train } from "../domain/train.js";
 
 test("the shutter cannot follow a fleet ID across a seat change, missing report or reboarding", () => {
@@ -90,7 +89,7 @@ test("every supported camera cut resolves a finite frame on both sides of the de
         [1400, 900],
       ]) {
         const request = session.request;
-        const cut = rideCut(request, v, w, h, dimensions(mode)[0], 0);
+        const cut = rideCut(request, v, w, h, 0);
         assert(Object.values(cut).every(Number.isFinite));
         if (mode === "train" && view === "chase")
           assert.equal(cut.targetDist + train.chaseZ, train.length / 2 + 22);

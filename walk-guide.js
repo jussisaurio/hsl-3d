@@ -1,4 +1,4 @@
-import { servedStop, stationary } from "./boarding.js";
+import { servedStop, stationary } from "./domain/boarding.js";
 
 // The arrow gives a bearing, not a pedestrian route. Only match the street
 // poles we can actually see in the register. A passing line alone is not

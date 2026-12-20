@@ -1,3 +1,4 @@
+import { fleetBodies } from "./domain/fleet.js";
 import { train } from "./domain/train.js";
 import { cabView, deckView, roofView } from "./cab-view.js";
 import { chaseBearing, sideAim } from "./camera.js";
@@ -8,7 +9,8 @@ const direction = (v) => (-v.angle * Math.PI) / 180;
 
 // A cut establishes the orbit once. Mounted cameras take over once
 // the frame has a pose and can sample local terrain.
-export function rideCut(request, v, width, height, length, yaw) {
+export function rideCut(request, v, width, height, yaw) {
+  const { length } = fleetBodies[v.mode];
   const heading = direction(v);
   if (request.mount?.family === "rail")
     return { targetDist: 6.2, el: 1.04, yaw };
@@ -88,10 +90,10 @@ export function rideBearing(
   );
 }
 
-export function rideAim(bearing, v, yaw, radius, aspect, dimensions) {
-  if (bearing === "front") return 1.6 - dimensions(v.mode)[0] / 2;
+export function rideAim(bearing, v, yaw, radius, aspect) {
+  if (bearing === "front") return 1.6 - fleetBodies[v.mode].length / 2;
   if (bearing !== "side") return 0;
-  const [length, width] = dimensions(v.mode);
+  const { length, width } = fleetBodies[v.mode];
   // Coach mirrors and bumper project beyond the nominal body.
   const bus = v.mode === "bus";
   return sideAim(

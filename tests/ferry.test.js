@@ -5,7 +5,7 @@ import { ferry } from "../ferry.js";
 import { deckView } from "../cab-view.js";
 import { sailing, wakeBend, ferryPose, mooredUntil } from "../ferry-motion.js";
 import { updateWakes, wakeUniforms } from "../look.js";
-import { stationary } from "../boarding.js";
+import { stationary } from "../domain/boarding.js";
 
 for (const near of [false, true]) {
   const bounds = new T.Box3();

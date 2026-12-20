@@ -1,5 +1,5 @@
 import { rideView } from "./ride-view.js";
-import { continuesService } from "../domain/service.js";
+import { continuesService, currentReport } from "../domain/service.js";
 
 // One camera owner at a time. A selection can exist without taking the
 // camera, for example when inspecting a vehicle from the pavement.
@@ -162,13 +162,7 @@ export class Session {
       this.loss = "source";
       return;
     }
-    if (
-      this.follow &&
-      (!v ||
-        (feed.online &&
-          (!feed.connected ||
-            (feed.time - v.time > 12 && !(feed.time < v.sampleUntil)))))
-    ) {
+    if (this.follow && !currentReport(feed, v)) {
       this.#waiting ??= now;
       if (feed.online && now - this.#waiting >= 60000) {
         this.loss = "expired";

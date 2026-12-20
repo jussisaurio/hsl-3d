@@ -1,4 +1,4 @@
-import { ferryLayout } from "./domain/ferry.js";
+import { bodySize, fleetBodies } from "./domain/fleet.js";
 import {leafTag} from "./coach-doors.js";
 import {coaches} from "./domain/coach.js";
 import { cutBoardingBays } from "./bus-apertures.js";
@@ -9,22 +9,19 @@ import { ferry } from "./ferry.js";
 import { roofEquipment } from "./vehicle-roofs.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { train } from "./domain/train.js";
 import { sm5 } from "./sm5.js";
 import { rearShell } from "./vehicle-shell.js";
-const dimensionsOf = ({length,width,cars}) => [length,width,cars.length];
-export const specs = {
-  bus: [...dimensionsOf(coaches.bus), "#0074d0", "#f4faff"],
-  tram: [...dimensionsOf(coaches.tram), "#006c50", "#fbc038"],
-  train: [...dimensionsOf(train), "#7345b9", "#e9edfa"],
-  metro: [65, 3.15, 3, "#fa590b", "#ff7620"],
-  ferry: [ferryLayout.length, ferryLayout.width, 1, "#124067", "#f6f7fa"],
+const liveries = {
+  bus: { paint: "#0074d0", accent: "#f4faff" },
+  tram: { paint: "#006c50", accent: "#fbc038" },
+  train: { paint: "#7345b9", accent: "#e9edfa" },
+  metro: { paint: "#fa590b", accent: "#ff7620" },
+  ferry: { paint: "#124067", accent: "#f6f7fa" },
 };
 const steel = "#95a7b6",
   ink = "#101928",
   glass = "#244059",
   silver = "#dbe6f5";
-export const dimensions = (mode) => specs[mode];
 // Keep primitive indices until this final expansion. The train light atlas
 // depends on triangle order, including repeated corners between chart edges.
 function assemble(parts, mode) {
@@ -86,8 +83,8 @@ function assemble(parts, mode) {
 let cube;
 export function model(mode, near, glazing = null, layout = coaches[mode]) {
   const open = !!glazing;
-  const [l, width, count, paint, accent] = specs[mode];
-  const [length,w,n] = layout?.cars ? dimensionsOf(layout) : [l,width,count];
+  const { paint, accent } = liveries[mode];
+  const { length, width: w, sections: n } = layout ? bodySize(layout) : fleetBodies[mode];
   const pieces = [], boxes = new Map();
   const apertures = [];
   let doorStep;

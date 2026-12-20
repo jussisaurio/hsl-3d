@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { walkObstacles } from "../walk-clearance.js";
 import { slideEye } from "../camera.js";
-const dimensions = (mode) =>
-  ({ bus: [12.8, 2.55], tram: [28, 2.4], train: [75.2, 3.2] })[mode];
 const train = { mode: "train", x: 0, z: 0, angle: 0 };
 function move(start, end, vehicle, filter = "") {
   const eye = { x: start[0], z: start[1], y: 1.7 },
     target = { x: end[0], z: end[1] };
-  const obstacles = walkObstacles(eye, target, [vehicle], filter, dimensions);
+  const obstacles = walkObstacles(eye, target, [vehicle], filter);
   return slideEye(eye, ...end, () => 0, null, obstacles) ?? target;
 }
 for (const sign of [-1, 1]) {
@@ -38,7 +36,6 @@ pasilaPiers(pierRows.flat(), (u, v) => {
     { x: x + 2, z },
     [],
     "",
-    dimensions,
   );
   assert.ok(blocked(x, z));
   assert.ok(!blocked(x + 1, z));
@@ -59,7 +56,6 @@ for (const angle of [0, Math.PI / 2, 1.7, -2.1]) {
     { x: 0, z: 0 },
     [],
     "train",
-    dimensions,
     [car],
   );
   assert(check(car.dx * 3, car.dz * 3));
@@ -67,7 +63,7 @@ for (const angle of [0, Math.PI / 2, 1.7, -2.1]) {
   assert(check(-car.dz * 1.6, car.dx * 1.6));
   assert(!check(-car.dz * 2, car.dx * 2));
   assert.equal(
-    walkObstacles({ x: 0, z: 0 }, { x: 5, z: 5 }, [], "", dimensions, [car]),
+    walkObstacles({ x: 0, z: 0 }, { x: 5, z: 5 }, [], "", [car]),
     null,
   );
 }

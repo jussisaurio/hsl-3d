@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createStreetRegister } from "../street-register.js";
 import { decodeSearch, decodeStop, searchRows } from "../street-stop-codec.js";
 import { readStops, stopPages } from "../stop-grid.js";
-import { boardingOptions } from "../boarding.js";
+import { boardingOptions } from "../domain/boarding.js";
 import { insideShelter, nearestStops } from "../domain/street-stop.js";
 import { stopIndex } from "../stop-search.js";
 
@@ -96,7 +96,6 @@ test("street queries work without a renderer and refresh when their page arrives
     79,
     0,
     local,
-    () => [12, 3],
     () => null,
   );
   assert.equal(picks[0].pole.code, "S79");

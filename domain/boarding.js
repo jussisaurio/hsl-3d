@@ -1,12 +1,23 @@
-import { vehicleClearance } from "./domain/vehicle-footprint.js";
-import { central, atCentralPlatform } from "./domain/rail-network.js";
+import { vehicleClearance } from "./vehicle-footprint.js";
+import { central, atCentralPlatform } from "./rail-network.js";
+
+// Distances in metres from the body, platform pole and route stop respectively.
+const access = {
+  bus: { reach: 6, poleRadius: 27, routeRadius: 18 },
+  tram: { reach: 6, poleRadius: 32, routeRadius: 18 },
+  train: { reach: 6, routeRadius: 90 },
+  ferry: { reach: 15, routeRadius: 50 },
+  metro: { reach: 12, routeRadius: 45 },
+};
+
 // HFP replay has speed and position, not door state. Require both a
 // stationary report and a stop served by the vehicle's line.
 export function servedStop(v, stops, route) {
   const { mode, x, z } = v;
-  if (mode === "bus" || mode === "tram") {
+  const { poleRadius, routeRadius } = access[mode];
+  if (poleRadius) {
     let name,
-      best = mode === "bus" ? 27 : 32;
+      best = poleRadius;
     for (const row of stops) {
       const { x: u, z: w, name: label, services } = row;
       if (row.mode !== mode) continue;
@@ -20,10 +31,8 @@ export function servedStop(v, stops, route) {
   }
   // The GTFS point for Helsinki Central can be over a train length
   // from the actual buffers. Use the same platform limits as alignTrain.
-  if (atCentralPlatform(v))
-    return { label: central.label, central: true };
-  let best =
-    mode === "train" ? 90 : mode === "ferry" ? 50 : mode === "metro" ? 45 : 18;
+  if (atCentralPlatform(v)) return { label: central.label, central: true };
+  let best = routeRadius;
   let name;
   for (const [u, w, label] of route(v)?.stops ?? []) {
     const d = Math.hypot(u - x, w - z);
@@ -46,28 +55,21 @@ export function stationary(v, time) {
   );
 }
 
-export function boardingOptions(
-  vehicles,
-  time,
-  x,
-  z,
-  stops,
-  dimensions,
-  route,
-  filter,
-) {
+export function boardingOption(v, time, x, z, stops, route) {
+  if (!stationary(v, time)) return;
+  const distance = vehicleClearance(v, x, z);
+  const { reach } = access[v.mode];
+  if (!(distance <= reach)) return;
+  const stop = servedStop(v, stops, route);
+  if (stop) return { v, stop: stop.label, pole: stop.row, distance };
+}
+
+export function boardingOptions(vehicles, time, x, z, stops, route, filter) {
   const options = [];
   for (const v of vehicles) {
-    if ((filter && v.mode !== filter) || !stationary(v, time)) continue;
-    const dx = x - v.x,
-      dz = z - v.z;
-    if (Math.abs(dx) > 55 || Math.abs(dz) > 55) continue;
-    // Measure to the carriage, so either end of a long train is usable.
-    const distance = vehicleClearance(v,x,z,dimensions);
-    if (!(distance <= (v.mode === "ferry" ? 15 : v.mode === "metro" ? 12 : 6)))
-      continue;
-    const stop = servedStop(v, stops, route);
-    if (stop) options.push({ v, stop: stop.label, pole: stop.row, distance });
+    if (filter && v.mode !== filter) continue;
+    const option = boardingOption(v, time, x, z, stops, route);
+    if (option) options.push(option);
   }
   return options.sort(
     (a, b) => a.distance - b.distance || a.v.id.localeCompare(b.v.id),

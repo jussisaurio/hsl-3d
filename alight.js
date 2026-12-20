@@ -1,7 +1,7 @@
 import { vehicleClearance } from "./domain/vehicle-footprint.js";
 import { insideShelter } from "./domain/street-stop.js";
 import { ferryAccess, resolveConnection } from "./domain/landings.js";
-import { servedStop, stationary } from "./boarding.js";
+import { servedStop, stationary } from "./domain/boarding.js";
 import outlines from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
 
@@ -23,7 +23,6 @@ export function landing(
   vehicles,
   rows,
   route,
-  dimensions,
   clear,
   island,
   access = ferryAccess,
@@ -34,7 +33,7 @@ export function landing(
   let best,
     score = Infinity;
   function tryPoint(x, z, maxDistance) {
-    const d = vehicleClearance(v, x, z, dimensions);
+    const d = vehicleClearance(v, x, z);
     if (
       !(d >= 1.15 && d <= maxDistance) ||
       d >= score ||
@@ -50,7 +49,7 @@ export function landing(
         Math.abs(other.z - z) > 43
       )
         continue;
-      if (!(vehicleClearance(other, x, z, dimensions) >= 1)) return;
+      if (!(vehicleClearance(other, x, z) >= 1)) return;
     }
     score = d;
     best = { x, z, yaw: Math.atan2(x - v.x, z - v.z), stop: stop.label };

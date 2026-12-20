@@ -1,8 +1,7 @@
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { boardingOptions } from "../boarding.js";
-import { dimensions } from "../vehicle-model.js";
+import { boardingOptions } from "../domain/boarding.js";
 const stops = decodeStops(JSON.parse(readFileSync("public/stops.json")));
 const base = {
   mode: "bus",
@@ -15,7 +14,7 @@ const base = {
   angle: 176,
 };
 const options = (vehicles, x = 240, z = 385, route = () => null, filter = "") =>
-  boardingOptions(vehicles, 80, x, z, stops, dimensions, route, filter);
+  boardingOptions(vehicles, 80, x, z, stops, route, filter);
 assert.equal(options([base])[0].stop, "Rautatientori");
 for (const change of [
   { speed: 0.6 },

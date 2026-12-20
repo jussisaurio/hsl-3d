@@ -1,7 +1,8 @@
 import { train } from "../domain/train.js";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { closeModel, dimensions } from "../vehicle-model.js";
+import { fleetBodies } from "../domain/fleet.js";
+import { closeModel } from "../vehicle-model.js";
 import { roofView } from "../cab-view.js";
 const [body, glass] = closeModel("train");
 const count = body.attributes.position.count / 3;
@@ -233,7 +234,7 @@ for (const line of ["I", "P"]) {
 
 // Match the tangent of the leading bogies on both curves and gradients.
 for (const angle of [0, 70, 180, 341]) {
-  const length = dimensions("train")[0],
+  const length = fleetBodies.train.length,
     quarter = length / 4;
   const pose = roofView(
     { x: 0, z: 0, angle, railOffsets: [3, 1, 0, 0] },

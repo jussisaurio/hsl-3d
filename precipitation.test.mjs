@@ -1,3 +1,4 @@
+import { streetStop } from "./domain/street-stop.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { atEye, conditions, density, precipitation } from "./precipitation.mjs";
@@ -63,9 +64,11 @@ test("camera-independent drift, bounded density, phase reset, occlusion and disp
   assert.equal(m.uniforms.cycle.value, 0);
   assert.equal(m.uniforms.drift.value.x, -5);
   assert(
-    step(45000, { cabin: { x: 1, z: 2, angle: 90 }, dimensions: [12.8, 2.55] }),
+    step(45000, { cabin: { mode: "bus", x: 1, z: 2, angle: 90 } }),
   );
   assert.equal(m.uniforms.cabinBox.value.x, 1);
+  assert.equal(m.uniforms.cabinBox.value.z, 6.65);
+  assert.equal(m.uniforms.cabinBox.value.w, 1.525);
   assert.equal(m.uniforms.forwardDir.value.x, 1);
   assert.equal(m.uniforms.drift.value.x, -10);
   assert(!step(46000, { cabin: true }));
@@ -163,7 +166,11 @@ test("Rain and snow cover follows rotated shelter footprints and streamed roof c
     data[
       Math.floor(4 * (z - origin.y)) * width + Math.floor(4 * (x - origin.x))
     ];
-  const row = [0, 0, Math.PI / 2, 2, "H2044", "", "", -4, 3];
+  const row = streetStop({
+    x: 0, z: 0, angle: Math.PI / 2, mode: "bus",
+    code: "H2044", name: "Test shelter", lines: "",
+    shelter: { x: -4, z: 3 },
+  });
   placeShelters([row], () => 2);
   let queries = 0;
   const roof = (x) => (++queries, x < -8 ? 12 : -Infinity);

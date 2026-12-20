@@ -20,3 +20,11 @@ export function continuesService(mode, previous, next) {
       (mode === "train" && throughCall(previous, next)))
   );
 }
+
+// A known following fix can bracket a longer interval on a moored ferry.
+// Recorded services use the recording clock, independent of live connectivity.
+export function currentReport(feed, vehicle) {
+  if (!vehicle) return false;
+  return !feed.online || (feed.connected &&
+    (feed.time - vehicle.time <= 12 || feed.time < vehicle.sampleUntil));
+}

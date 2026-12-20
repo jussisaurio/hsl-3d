@@ -12,7 +12,6 @@ export function createWeather(
     renderer,
     heightAt,
     roofAt,
-    dimensions,
     daylight,
     compact,
     wake,
@@ -194,7 +193,6 @@ export function createWeather(
       spray.update(now, wet, water, daylight.value, p, view, cars, buses);
     }
     opts.cabin = cabin;
-    opts.dimensions = cabin ? dimensions(cabin.mode) : null;
     opts.day = daylight.value;
     const { width, height } = renderer.domElement;
     rain.cover.refresh(now, p, roofAt);

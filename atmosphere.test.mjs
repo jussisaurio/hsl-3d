@@ -104,7 +104,6 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
       heightAt: () => 2,
       roofAt: (x, z, entries, pedestrian) =>
         indoor || (canopy && !pedestrian && x < pos.x + 1) ? 30 : -Infinity,
-      dimensions: () => [13, 3],
       daylight: { value: true },
       compact: true,
       wake() {},
@@ -198,7 +197,6 @@ test("Tab hide terminates live worker, resume respects cooldown, dry sample neve
       renderer: { domElement: { width: 800, height: 600 } },
       heightAt: () => 2,
       roofAt: () => -Infinity,
-      dimensions: () => [13, 3],
       daylight: { value: false },
       compact: false,
       wake() {},

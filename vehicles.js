@@ -1,3 +1,4 @@
+import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
@@ -33,9 +34,8 @@ import { heightAt } from "./terrain.js";
 import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
-import { specs, model } from "./vehicle-model.js";
+import { model } from "./vehicle-model.js";
 import { indexVehicle, unpackVehicle, uploadInstances, mirrorFleet, mirrorRadius } from "./fleet-buffers.js";
-export { dimensions } from "./vehicle-model.js";
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
 function surface(width, height, paint) {
@@ -1514,7 +1514,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
     const subject = new T.Mesh(batch(v.mode, true).geometry, previewPaint);
     if (road) subject.scale.x = -1;
     preview.add(subject);
-    const [l, w, n] = specs[v.mode];
+    const { length: l, width: w } = fleetBodies[v.mode];
     const target = l <= 34 ? 0 : -l / 2 + 10;
     const centerY = v.mode === "ferry" ? 4 : 1.75;
     camera.position.set(road ? 29 : -29, centerY + 9, target - 22);
@@ -1608,7 +1608,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
     for (const v of vehicles) {
       if (v.mode === "metro" || (filter && v.mode !== filter)) continue;
       if (dist > 5800) continue;
-      const length = specs[v.mode][0];
+      const length = fleetBodies[v.mode].length;
       const dx = v.x - (eye?.x ?? x), dz = v.z - (eye?.z ?? z);
       const horizontal2 = dx * dx + dz * dz;
       // Beyond the local streets only the inexpensive exterior is needed.
@@ -1651,7 +1651,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         ({ slope, bank, level } = coachGrade(
           v,
           yaw,
-          specs[v.mode][0],
+          fleetBodies[v.mode].length,
           heightAt,
           level,
         ));
@@ -1668,11 +1668,11 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         shadeDeck(renderer, mesh.geometry, obj);
       const braking = slowing(v);
       if (nearby.includes(v))
-        projectCoach(v, yaw, level, slope, bank, specs[v.mode][0], braking);
+        projectCoach(v, yaw, level, slope, bank, fleetBodies[v.mode].length, braking);
       else if (d < 850 && v.mode !== "ferry" && effects.count < 1024) {
         lightTransform.position.set(v.x, level + 0.12, v.z);
         lightTransform.rotation.copy(obj.rotation);
-        lightTransform.scale.set(12, 1, 24 + specs[v.mode][0]);
+        lightTransform.scale.set(12, 1, 24 + fleetBodies[v.mode].length);
         lightTransform.updateMatrix();
         if (v.mode === "train") {
           fit(effects, offsets);

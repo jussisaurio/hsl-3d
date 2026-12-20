@@ -1,3 +1,4 @@
+import { fleetBodies } from "../domain/fleet.js";
 import { MathUtils } from "three";
 import { project } from "../domain/grid.js";
 import { colors, transitModes } from "./transit-modes.js";
@@ -36,7 +37,6 @@ export function createMapOverlay({
   ctx,
   screen,
   stopLift,
-  dimensions,
   obscured,
 }) {
   const targets = createMapTargets();
@@ -203,7 +203,7 @@ export function createMapOverlay({
           (active && v.mode !== "metro"
             ? Math.max(
                 57,
-                Math.min(h * 0.32, (h * dimensions(v.mode)[0] * 0.63) / dist),
+                Math.min(h * 0.32, (h * fleetBodies[v.mode].length * 0.63) / dist),
               )
             : 37),
         r = badgeRadius(v.line);
