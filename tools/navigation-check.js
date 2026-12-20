@@ -12,7 +12,7 @@ const site = await createServer({
       enforce: "pre",
       transform(src, id) {
         if (!id.endsWith("/main.js")) return;
-        const hook = "  monitor?.mark(4);";
+        const hook = "  monitor?.mark('camera');";
         assert(src.includes(hook));
         return src.replace(
           hook,

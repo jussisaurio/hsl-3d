@@ -36,8 +36,8 @@ function inject(src, id) {
   );
   return replace(
     src,
-    "monitor?.mark(8);",
-    `monitor?.mark(8);
+    "monitor?.mark('render');",
+    `monitor?.mark('render');
  const {selected,follow,chasing,operator:operatorSeat,seated:seatRide,held:heldPose}=session;
  window.ageWait ??= () => session.resume(performance.now()-70000);
  if(window.captureFirst&&window.rideKey&&selected===window.focusRide){

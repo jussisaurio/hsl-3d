@@ -1,3 +1,4 @@
+import { readFrames } from "./frame-csv.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
@@ -87,13 +88,8 @@ try {
   const download = page.waitForEvent("download");
   await page.click("#frame-monitor");
   const csv = await readFile(await (await download).path(), "utf8");
-  const data = csv
-    .trim()
-    .split("\n")
-    .slice(1)
-    .map((s) => s.split(",").map(Number))
-    .filter((r) => r[0] >= start && r[0] < end);
-  assert(data.length >= 170 && data.every((r) => r[16] === 1));
+  const data = readFrames(csv).filter((r) => r.timestamp >= start && r.timestamp < end);
+  assert(data.length >= 170 && data.every((r) => r.regional === 1));
   assert.deepEqual(errors, []);
   assert(tiles.size > 0, "No bundled regional vector tiles loaded");
   let raw = 0,
@@ -104,15 +100,8 @@ try {
   }
   console.log("Regional vector tile bytes", { tiles: tiles.size, raw, packed });
   assert(packed < raw, "Regional map shipped unused layers");
-  for (const [name, index] of Object.entries({
-    gap: 1,
-    feed: 3,
-    camera: 4,
-    fleet: 7,
-    overlay: 9,
-    cpu: 10,
-  })) {
-    const values = data.map((r) => r[index]).sort((a, b) => a - b);
+  for (const name of ["gap","feed","camera","fleet","overlay","cpu"]) {
+    const values = data.map((r) => r[name]).sort((a, b) => a - b);
     const ceilings = {
       gap: 18,
       feed: 0.65,
@@ -139,16 +128,16 @@ try {
     );
   }
   assert(
-    data.filter((r) => r[1] > 25).length <= 3,
+    data.filter((r) => r.gap > 25).length <= 3,
     "Regional pan dropped frames",
   );
   console.log(
     "frames",
     data.length,
     "in-motion gaps",
-    data.filter((r, i) => i > 0 && r[1] > 25).length,
+    data.filter((r, i) => i > 0 && r.gap > 25).length,
     "initial interval including pre-input idle",
-    data[0][1],
+    data[0].gap,
   );
 } finally {
   await browser.close();

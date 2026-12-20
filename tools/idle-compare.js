@@ -1,3 +1,5 @@
+import { readFrames } from "./frame-csv.js";
+import { framePhases } from "../frame-schema.js";
 // Alternate actual Pages builds in one Chrome launch. Use separate contexts
 // to keep HTTP and service-worker caches cold for every navigation.
 import { energyStats } from "../gpu-residency.js";
@@ -65,20 +67,15 @@ try {
     await page.waitForTimeout(500);
     const capture = page.waitForEvent("download");
     await page.click("#frame-monitor");
-    const rows = (await readFile(await (await capture).path(), "utf8"))
-      .trim()
-      .split("\n")
-      .slice(1)
-      .map((s) => s.split(",").map((v) => (v === "" ? NaN : Number(v))))
-      .filter((r) => r[0] >= start && r[0] < end);
+    const rows = readFrames(await readFile(await (await capture).path(), "utf8")).filter((r) => r.timestamp >= start && r.timestamp < end);
     assert.deepEqual(errors, []);
     assert(
-      rows.length >= 95 && rows.every((r) => r[15] >= 1766 && r[18] === 12),
+      rows.length >= 95 && rows.every((r) => r.width >= 1766 && r.targetFPS === 12),
     );
     const result = {
       frames: rows.length,
-      textures: rows.at(-1)[13],
-      geometries: rows.at(-1)[14],
+      textures: rows.at(-1).textures,
+      geometries: rows.at(-1).geometries,
     };
     const dir = process.env.HSL_GPU_TRACE_DIR;
     if (dir) {
@@ -97,19 +94,9 @@ try {
     for (const name of ["TaskDuration", "ThreadTime", "ScriptDuration"]) {
       result[name] = ((b[name] - a[name]) * 1000) / (b.Timestamp - a.Timestamp);
     }
-    for (const [i, key] of [
-      "feed",
-      "camera",
-      "tiles",
-      "street",
-      "fleet",
-      "render",
-      "overlay",
-      "cpu",
-      "gpu",
-    ].entries()) {
+    for (const key of [...framePhases, "cpu", "gpu"]) {
       result[key] =
-        (rows.reduce((s, r) => s + r[i + 3], 0) * 1000) / (end - start);
+        (rows.reduce((s, r) => s + r[key], 0) * 1000) / (end - start);
     }
     for (const k in result) {
       assert(Number.isFinite(result[k]), k);

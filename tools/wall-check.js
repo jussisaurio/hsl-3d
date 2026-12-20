@@ -265,7 +265,7 @@ function frame(now) {
     "camera.updateMatrixWorld();",
     "x=wx;z=wz;wallProbe.place();camera.updateMatrixWorld();",
   );
-  replace("monitor?.mark(8);", "monitor?.mark(8);wallProbe.sample(now);");
+  replace("monitor?.mark('render');", "monitor?.mark('render');wallProbe.sample(now);");
   return src;
 }
 

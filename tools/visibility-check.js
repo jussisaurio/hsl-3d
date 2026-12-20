@@ -17,7 +17,7 @@ const server = await createServer({
             );
         if (id.endsWith("/main.js"))
           return src.replace(
-            "monitor?.mark(7);",
+            "monitor?.mark('fleet');",
             `if(window.audit){
  const result=window.audit;
  result.frames++;
@@ -35,7 +35,7 @@ const server = await createServer({
  if(d>dist*3)result.beyond++;
  result.modes[v.mode]=(result.modes[v.mode]||0)+1;
  }
- } monitor?.mark(7);`,
+ } monitor?.mark('fleet');`,
           );
       },
     },

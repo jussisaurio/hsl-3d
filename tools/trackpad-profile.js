@@ -1,3 +1,4 @@
+import { readFrames } from "./frame-csv.js";
 import { frameStages, trackpadProbe } from "./frame-probes.js";
 import { previewDir, timing } from "../release-timing.js";
 import { opticsLab, reportOptics } from "../optics-lab.js";
@@ -394,47 +395,36 @@ try {
       writeFileSync("/tmp/trackpad-load.csv", joinLoad(csv, draws, device));
       console.log("GPU workload", draws.length, "frames,", device.length, "device samples");
     }
-    const [header, ...lines] = csv.trim().split("\n");
-    const columns = header.split(",");
-    const distance = columns.indexOf("distance");
-    assert.ok(distance > 0);
-    const samples = new Map(
-      lines.map((line) => {
-        const fields = line.split(",");
-        return [Number(fields[0]).toFixed(2), Number(fields[distance])];
-      }),
-    );
+    const frames = readFrames(csv);
+    const samples = new Map(frames.map(frame => [frame.timestamp.toFixed(2), frame.distance]));
     if (costs.length) {
       const starts = new Set(rows.filter(r => r.phase === "pan" || r.phase === "back").map(r => r.t.toFixed(3)));
-      const active = lines.map(line => line.split(",").map(Number))
-        .filter(row => starts.has(row[0].toFixed(3)));
+      const active = frames
+        .filter(row => starts.has(row.timestamp.toFixed(3)));
       assert(active.length >= 156, "Missing aerial pan frames");
       await reportOptics(page, active, "opening pan");
       if (slow) {
         const far = new Set(rows.filter(r => r.phase && r.phase !== "pan" &&
           r.phase !== "back").map(r => r.t.toFixed(3)));
-        const wide = lines.map(line => line.split(",").map(Number))
-          .filter(row => far.has(row[0].toFixed(3)) && !row[16] && row[distance] > 850);
+        const wide = frames
+          .filter(row => far.has(row.timestamp.toFixed(3)) && !row.regional && row.distance > 850);
         await reportOptics(page, wide, "wide zoom");
         if (handoff) {
           const phases = new Set(["region", "return", "repeat", "reenter"]);
           const times = new Set(rows.filter(r => phases.has(r.phase)).map(r => r.t.toFixed(3)));
-          await reportOptics(page, wide.filter(r => times.has(r[0].toFixed(3))), "3D handoff");
+          await reportOptics(page, wide.filter(r => times.has(r.timestamp.toFixed(3))), "3D handoff");
         }
       }
     }
     if (stageTiming) {
       const frameStage = new Map(await page.evaluate(() =>
         window.stageLog.map(([t,k]) => [t.toFixed(3), k])));
-      const gpuColumn = columns.indexOf("gpu");
-      assert(gpuColumn > 0);
       const gestures = new Map(rows.filter(r => r.phase).map(r => [r.t.toFixed(3), r.phase]));
       const groups = new Map();
-      for (const line of lines) {
-        const fields = line.split(",");
-        const t = Number(fields[0]).toFixed(3), gpu = Number(fields[gpuColumn]);
+      for (const {timestamp, gpu} of frames) {
+        const t = timestamp.toFixed(3);
         const label = gestures.get(t), k = frameStage.get(t);
-        if (!label || k === undefined || !fields[gpuColumn] || !Number.isFinite(gpu)) continue;
+        if (!label || k === undefined || !Number.isFinite(gpu)) continue;
         if (!groups.has(label)) groups.set(label, stageNames.map(() => []));
         groups.get(label)[k].push(gpu);
       }

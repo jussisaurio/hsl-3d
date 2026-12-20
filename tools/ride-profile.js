@@ -1,3 +1,6 @@
+import { ridePasses } from "./frame-probes.js";
+import { readFrames } from "./frame-csv.js";
+import { framePhases } from "../frame-schema.js";
 import { previewDir, timing } from "../release-timing.js";
 import { rideRenderLab, reportRideRender } from "../ride-render-lab.js";
 import { opticsLab, reportOptics } from "../optics-lab.js";
@@ -80,61 +83,7 @@ if (instrumented) {
               );
           }
           if (!id.endsWith("/main.js")) return;
-          let code = src.replace(
-            "  let cars;\n  if (!regional) {",
-            `  let cars;
-  const timings = rideFrame && !regional ? {} : null;
-    let passStamp = performance.now();
-    function lap(key) {
-      if (!timings) return;
-      const end = performance.now();
-      timings[key] = +(end-passStamp).toFixed(2);
-      passStamp = end;
-    }
-    if(timings) (window.rideTimings ??= []).push(timings);
-  if (!regional) {`,
-          );
-          for (const [key, needle] of Object.entries({
-            stops: "updateSignals(street.",
-            signals: "const mirrorView = planGlazing",
-            glassPlan: "const pedestrians = updateCrowd",
-            crowd: "cars = updateTraffic",
-            traffic: "updateAmbience(now, camera",
-            sound: "if (!regional) updateStreet",
-            lights: "if (!regional) updateSun",
-            sun: "monitor?.mark(6)",
-            fleet: "monitor?.mark(7)",
-            birds: "updateReflection(\n      renderer",
-            water: "renderGlazing(renderer",
-            glass: "forwardCrowd();",
-            tiles: "renderCity(renderer, scene, camera, quality, parked",
-            city: "monitor?.mark(8)",
-          })) {
-            assert.equal(code.split(needle).length, 2, needle);
-            code = code.replace(needle, `lap("${key}"); ` + needle);
-          }
-          return code.replace(
-            "function frame(now) {",
-            `
-            const submit = renderer.renderBufferDirect;
-            renderer.renderBufferDirect = function(camera,scene,geometry,material,object,group) {
-              if (!window.rideDraws || window.rideDraws.length >= 32)
-                return submit.apply(this, arguments);
-              const t = performance.now();
-              const ret = submit.apply(this, arguments);
-              const elapsed = performance.now()-t;
-              if(elapsed >= .25) window.rideDraws.push([
-                +(elapsed.toFixed(2)),object.name || material.type,
-                Object.keys(geometry.attributes).join(","),
-                Object.keys(material.uniforms || {}).slice(0,5).join(",")
-              ]);
-              return ret;
-            };
-            function frame(now) {
-              window.rideDraws = null;
-              if (rideFrame === 1) (window.firstDraws ??= []).push(window.rideDraws=[]);
-          `,
-          );
+          return ridePasses(src);
         },
       },
     ],
@@ -410,24 +359,20 @@ try {
     const file = page.waitForEvent("download");
     await page.click("#frame-monitor");
     const csv = await readFile(await (await file).path(), "utf8");
-    const rows = csv
-      .trim()
-      .split("\n")
-      .slice(1)
-      .map((s) => s.split(",").map((v) => (v === "" ? NaN : Number(v))));
+    const rows = readFrames(csv);
     // The animation clock can predate the keydown even for the first
     // submitted ride frame. Use the actual camera cut, not a time guess.
-    const cuts = rows.filter((r) => r[23] === 1);
+    const cuts = rows.filter((r) => r.rideFrame === 1);
     assert.equal(cuts.length, starts.length, "Missing boarding frame");
     for (const [i, t] of starts.entries()) {
       const active = rows
         .slice(rows.indexOf(cuts[i]))
-        .filter((r) => r[0] < t + 2800 && r[18] === 60);
+        .filter((r) => r.timestamp < t + 2800 && r.targetFPS === 60);
       assert.equal(active[0], cuts[i], "Boarding frame missed the ride window");
-      const gaps = active.slice(1).map((r) => r[1]);
+      const gaps = active.slice(1).map((r) => r.gap);
       // rAF timestamps describe the animation clock. Include callback
       // delay and CPU time to see when JS actually submits each frame.
-      const submitted = active.map((r) => r[0] + r[24] + r[10] - t);
+      const submitted = active.map((r) => r.timestamp + r.callbackDelay + r.cpu - t);
       const intervals = submitted.slice(1).map((end, j) => end - submitted[j]);
       const longest = Math.max(...intervals);
       if (trace) {
@@ -475,11 +420,11 @@ try {
       if (train || tram || bus || gaps.some((g) => g > 25) || longest > 25) {
         const timings = active.flatMap((r, j) =>
           j < 5 ||
-          r[1] > 25 ||
+          r.gap > 25 ||
           gaps[j] > 25 ||
           intervals[j - 1] > 25 ||
           intervals[j] > 25
-            ? [[j, +(r[0] - t).toFixed(1), r[1], r[24], r[10], r[11]]]
+            ? [[j, +(r.timestamp - t).toFixed(1), r.gap, r.callbackDelay, r.cpu, r.gpu]]
             : [],
         );
         console.log(
@@ -489,7 +434,7 @@ try {
       }
       if (energyDir) {
         const origin = await page.evaluate(() => performance.timeOrigin);
-        const frames = active.map(r => [origin + r[0], r[11]]);
+        const frames = active.map(r => [origin + r.timestamp, r.gpu]);
         await appendFile(join(energyDir, "rides.jsonl"),
           JSON.stringify({name:names[i],frames})+"\n");
       }
@@ -504,8 +449,8 @@ try {
       if (stages) {
         const phases = new Map(await page.evaluate(() => window.stageLog.map(([t,k]) => [t.toFixed(3), k])));
         for (const [k, label] of stageNames.entries()) {
-          const values = active.filter(r => phases.get(r[0].toFixed(3)) === k && r[11] >= 0)
-            .map(r => r[11]).sort((a,b) => a-b);
+          const values = active.filter(r => phases.get(r.timestamp.toFixed(3)) === k && r.gpu >= 0)
+            .map(r => r.gpu).sort((a,b) => a-b);
           assert(values.length >= 36, "Missing " + label + " GPU samples");
           console.log("GPU stage", names[i], label, values.length, values[Math.floor(values.length*.5)], values[Math.floor(values.length*.95)]);
         }
@@ -515,11 +460,11 @@ try {
         const groups = new Map(),
           samples = new Map(await page.evaluate(() => window.rideTargets));
         for (const row of active) {
-          if (!(row[11] > 0)) continue;
-          const key = samples.get(row[0].toFixed(2));
+          if (!(row.gpu > 0)) continue;
+          const key = samples.get(row.timestamp.toFixed(2));
           assert.notEqual(key, undefined);
           if (!groups.has(key)) groups.set(key, []);
-          groups.get(key).push(row[11]);
+          groups.get(key).push(row.gpu);
         }
         for (const [key, values] of groups) {
           values.sort((a, b) => a - b);
@@ -538,8 +483,8 @@ try {
           .map((r) => r[j])
           .filter(Number.isFinite)
           .sort((a, b) => a - b)[Math.floor(0.95 * active.length)];
-      const worstCPU = Math.max(...active.map((r) => r[10]));
-      const firstCPU = active[0]?.[10];
+      const worstCPU = Math.max(...active.map((r) => r.cpu));
+      const firstCPU = active[0]?.cpu;
       const late = gaps.filter((g) => g > 25).length;
       console.log(
         seed,
@@ -555,7 +500,7 @@ try {
         "maxInterval",
         +longest.toFixed(1),
         "firstStreet",
-        active[0][6],
+        active[0].street,
         "firstCPU",
         firstCPU,
         "late",
@@ -563,24 +508,24 @@ try {
         "max",
         Math.max(...gaps),
         "cpu/gpu95",
-        p95(10),
-        p95(11),
+        p95("cpu"),
+        p95("gpu"),
         "worst",
         active
           .slice()
-          .sort((a, b) => b[10] - a[10])
+          .sort((a, b) => b.cpu - a.cpu)
           .slice(0, 3)
-          .map((r) => [Math.round(r[0] - t), ...r.slice(3, 12)].join(" ")),
+          .map((r) => [Math.round(r.timestamp - t), ...framePhases.map(name => r[name]), r.cpu, r.gpu].join(" ")),
       );
       if (gate) {
         assert(names[i] && names[i] !== names[i - 1], "Ride did not switch");
         assert(
           active.length >= 162 &&
-            active.every((r) => r[15] >= 1766 && r[17] < 100),
+            active.every((r) => r.width >= 1766 && r.distance < 100),
           "Incomplete or downscaled ride",
         );
         assert(
-          active.filter((r) => r[11] > 0).length >= 0.95 * active.length,
+          active.filter((r) => r.gpu > 0).length >= 0.95 * active.length,
           "Insufficient GPU coverage",
         );
         assert(
@@ -593,12 +538,12 @@ try {
         );
         assert(longest <= 45, "Ride submissions stalled");
         assert(
-          active[0][6] <= (i ? 5.5 : 8),
+          active[0].street <= (i ? 5.5 : 8),
           "Boarding street update regression",
         );
         assert(late <= 2 && Math.max(...gaps) <= 34, "Ride stalled");
-        timing(names[i] + ".cpu95", p95(10), 9);
-        timing(names[i] + ".gpu95", p95(11), 10);
+        timing(names[i] + ".cpu95", p95("cpu"), 9);
+        timing(names[i] + ".gpu95", p95("gpu"), 10);
       }
     }
     if (passes) {

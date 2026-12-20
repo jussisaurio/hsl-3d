@@ -1,3 +1,4 @@
+import { readFrames, frameTable } from "./frame-csv.js";
 import { beginTrace, finishTrace } from "./gesture-trace.js";
 import { previewDir, timing } from "../release-timing.js";
 import assert from "node:assert/strict";
@@ -363,22 +364,17 @@ try {
   const csv = await readFile(await (await file).path(), "utf8");
   if (load) {
     const draws = await page.evaluate(() => window.cityDraws);
-    const [header, ...lines] = joinLoad(csv, draws, device).trim().split("\n");
+    const {header, lines, timestamp} = frameTable(joinLoad(csv, draws, device));
     const measured = lines.filter(line => {
-      const t = Number(line.split(",",1)[0]);
+      const t = timestamp(line);
       return t >= start && t < end;
     });
     assert(measured.length >= 1180, "Incomplete street draw samples");
     await writeFile("/tmp/hsl-street-load.csv", [header,...measured,""].join("\n"));
   }
-  const rows = csv
-    .trim()
-    .split("\n")
-    .slice(1)
-    .map((s) => s.split(","))
-    .filter((r) => +r[0] >= start && +r[0] < end);
+  const rows = readFrames(csv).filter((r) => +r.timestamp >= start && +r.timestamp < end);
   if (inspect || tracing) {
-    for (const [t, gap] of rows)
+    for (const {timestamp:t, gap} of rows)
       if (+gap > 25)
         console.log(
           "Late frame (ms from motion start)",
@@ -388,19 +384,15 @@ try {
         );
   }
   if (tracing) {
-    const delay = csv.split("\n", 1)[0].split(",").indexOf("callbackDelay");
-    assert(
-      delay > 0 &&
-        rows.every((r) => r[delay] !== "" && Number.isFinite(+r[delay])),
-    );
+    assert(rows.every((r) => Number.isFinite(r.callbackDelay)));
     await finishTrace(
       dev,
       cdp,
       traceOrigin,
       rows.map((r) => ({
         phase: "street",
-        t: +r[0],
-        start: +r[0] + Number(r[delay]),
+        t: +r.timestamp,
+        start: +r.timestamp + Number(r.callbackDelay),
       })),
     );
   }
@@ -411,7 +403,7 @@ try {
     assert(header.startsWith("fromMs,toMs,gpuNanojoules,OFF,P1"));
     const samples = lines.map(line => line.split(",").map(Number));
     const origin = await page.evaluate(() => performance.timeOrigin);
-    const frames = rows.map(r => [origin + Number(r[0]), Number(r[11])]);
+    const frames = rows.map(r => [origin + Number(r.timestamp), Number(r.gpu)]);
     const energy = rideStats(samples, frames);
     assert(energy.sampledMs >= end-start-900, "Partial street energy trace");
     await writeFile(trace+"/"+trial+".json", JSON.stringify({origin,start,end,energy,frames}));
@@ -441,11 +433,11 @@ try {
     );
     const groups = new Map();
     for (const row of rows) {
-      if (!row[11]) continue;
-      const key = passes.get(Number(row[0]).toFixed(2));
+      if (!row.gpu) continue;
+      const key = passes.get(Number(row.timestamp).toFixed(2));
       assert.notEqual(key, undefined, "Unmatched GPU sample");
       if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(+row[11]);
+      groups.get(key).push(+row.gpu);
     }
     for (const [mask, values] of groups) {
       values.sort((a, b) => a - b);
@@ -462,7 +454,7 @@ try {
   assert.deepEqual(errors, []);
   const q = (i, p) => {
     const a = rows
-      .filter((r) => r[i] !== "")
+      .filter((r) => Number.isFinite(r[i]))
       .map((r) => +r[i])
       .sort((a, b) => a - b);
     return a[Math.floor((a.length - 1) * p)];
@@ -470,26 +462,26 @@ try {
   const mean = (i) =>
     +(rows.reduce((s, r) => s + Number(r[i]), 0) / rows.length).toFixed(3);
   const travel = Math.hypot(
-    q(21, 0.99) - q(21, 0.01),
-    q(22, 0.99) - q(22, 0.01),
+    q("focusX", 0.99) - q("focusX", 0.01),
+    q("focusZ", 0.99) - q("focusZ", 0.01),
   );
   const stats = {
     before,
     after,
     travel,
     frames: rows.length,
-    pan: rows.filter((r) => r[19] === "pan").length,
-    distance: q(17, 0.5),
-    width: q(15, 0.01),
-    gaps: rows.filter((r) => +r[1] > 25).length,
-    cpu95: q(10, 0.95),
-    gpu95: q(11, 0.95),
-    feed: mean(3),
-    street: mean(6),
-    fleet: mean(7),
-    render: mean(8),
-    overlay: mean(9),
-    cpu: mean(10),
+    pan: rows.filter((r) => r.gesture === "pan").length,
+    distance: q("distance", 0.5),
+    width: q("width", 0.01),
+    gaps: rows.filter((r) => +r.gap > 25).length,
+    cpu95: q("cpu", 0.95),
+    gpu95: q("gpu", 0.95),
+    feed: mean("feed"),
+    street: mean("street"),
+    fleet: mean("fleet"),
+    render: mean("render"),
+    overlay: mean("overlay"),
+    cpu: mean("cpu"),
   };
   console.log(stats);
   assert(
@@ -500,11 +492,11 @@ try {
   if (process.argv.includes("--gate")) {
     assert(!profile, "Sampling overhead invalidates the production budget");
     assert(
-      rows.every((r) => +r[18] === 60 && +r[15] >= (desktop ? 1766 : 1131)),
+      rows.every((r) => +r.targetFPS === 60 && +r.width >= (desktop ? 1766 : 1131)),
       "Reduced render target",
     );
     assert(
-      rows.filter((r) => +r[11] > 0).length > 1150,
+      rows.filter((r) => +r.gpu > 0).length > 1150,
       "Insufficient GPU coverage",
     );
     assert(
@@ -512,7 +504,7 @@ try {
         stats.feed <= (desktop ? 0.35 : 0.6),
       "Street or feed CPU regression",
     );
-    assert(stats.gaps <= 4 && q(1, 1) <= 51, "Sustained frame stalls");
+    assert(stats.gaps <= 4 && q("gap", 1) <= 51, "Sustained frame stalls");
     timing("street.cpu95", stats.cpu95, desktop ? 5 : 10);
     timing("street.gpu95", stats.gpu95, desktop ? 7 : 4.5);
     assert(

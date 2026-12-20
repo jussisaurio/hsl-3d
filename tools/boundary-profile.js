@@ -1,3 +1,4 @@
+import { readFrames } from "./frame-csv.js";
 // Repeat a deep pinch across the map boundary at full desktop resolution.
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -32,14 +33,13 @@ try {
     });
     const file = page.waitForEvent("download");
     await page.click("#frame-monitor");
-    const trace = (await readFile(await (await file).path(), "utf8")).trim().split("\n")
-      .slice(1).map(s => s.split(",").map(Number)).filter(r => r[0] > start);
-    const returns = trace.filter((r,i) => !r[16] && trace[i-1]?.[16]);
+    const trace = readFrames(await readFile(await (await file).path(), "utf8")).filter(r => r.timestamp > start);
+    const returns = trace.filter((r,i) => !r.regional && trace[i-1]?.regional);
     assert.deepEqual(errors, []);
     assert.equal(returns.length, 6);
-    assert(trace.length >= 700 && trace.every(r => r[15] >= 1766));
-    assert(returns.every(r => r[11] > 0));
-    console.log("First city GPU (ms)", returns.map(r => r[11]));
+    assert(trace.length >= 700 && trace.every(r => r.width >= 1766));
+    assert(returns.every(r => r.gpu > 0));
+    console.log("First city GPU (ms)", returns.map(r => r.gpu));
     rows.push(...trace);
     await page.close();
   }
@@ -48,9 +48,9 @@ try {
     return [.5,.95,.99,1].map(q => sorted[Math.floor(q * (values.length-1))]);
   };
   console.log("Median, p95, p99 and max (ms)", {
-    frames: rows.length, gaps: rows.filter(r=>r[1]>25).length,
-    cityGPU: summary(rows.filter(r=>r[11]>0).map(r=>r[11])),
-    returnGPU: summary(rows.filter((r,i)=>!r[16] && rows[i-1]?.[16]).map(r=>r[11])),
+    frames: rows.length, gaps: rows.filter(r=>r.gap>25).length,
+    cityGPU: summary(rows.filter(r=>r.gpu>0).map(r=>r.gpu)),
+    returnGPU: summary(rows.filter((r,i)=>!r.regional && rows[i-1]?.regional).map(r=>r.gpu)),
   });
 } finally {
   await browser.close();

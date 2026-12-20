@@ -1,3 +1,4 @@
+import { readFrames } from "./frame-csv.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { readFile } from "node:fs/promises";
@@ -133,14 +134,13 @@ try {
   await page.keyboard.press("Escape");
   const file = page.waitForEvent("download");
   await page.click("#frame-monitor");
-  const rows = (await readFile(await (await file).path(), "utf8"))
-    .trim().split("\n").slice(1).map(line => line.split(",").map(Number));
-  const at = time => rows.filter(row => row[0] <= time).at(-1);
+  const rows = readFrames(await readFile(await (await file).path(), "utf8"));
+  const at = time => rows.filter(row => row.timestamp <= time).at(-1);
   if (mac) {
-    assert.equal(at(turnEnd)[17], at(turnStart)[17], "Turning preserves zoom");
+    assert.equal(at(turnEnd).distance, at(turnStart).distance, "Turning preserves zoom");
   }
-  assert(at(start)[22] > at(stop)[22], "W moves north");
-  assert.equal(at(stop)[22], at(end)[22], "blur stops travel");
+  assert(at(start).focusZ > at(stop).focusZ, "W moves north");
+  assert.equal(at(stop).focusZ, at(end).focusZ, "blur stops travel");
   await page.click("#help");
   assert.match(await page.innerText("#source"), /Hold .+ to move relative/);
   await page.click("#help");

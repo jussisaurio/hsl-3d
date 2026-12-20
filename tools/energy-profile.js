@@ -1,3 +1,4 @@
+import { readIntervals } from "./frame-csv.js";
 import { chromium, webkit, devices } from "playwright";
 import { preview } from "vite";
 import { spawn, execFile } from "node:child_process";
@@ -100,11 +101,11 @@ try {
   await writeFile(join(path, "frames.csv"), csv);
   const rows = csv.trim().split("\n").slice(1);
   assert(rows.length >= Math.floor(seconds / 6));
-  const measured = rows.map((row) => row.split(","));
+  const measured = readIntervals(csv);
   assert(
     measured.every(
       (r) =>
-        Number(r[2]) > 0 && Number(r[10]) > 0 && Number(r[10]) <= Number(r[11]),
+        r.frames > 0 && r.minWidth > 0 && r.minWidth <= r.maxWidth,
     ),
   );
   assert.deepEqual(errors, []);

@@ -1,3 +1,4 @@
+import { exposeFrameLab } from "./tools/frame-probes.js";
 // Local production-build ablations. The probe is injected at build time,
 // so Pages and the normal Vite build have no benchmark hooks.
 import { build, preview } from "vite";
@@ -61,7 +62,7 @@ const plugin = {
           updateSun(renderer,scene,x+128*(sx*.6-sy*.8*Math.sqrt(1.81)),z+128*(-sx*.8-sy*.6*Math.sqrt(1.81)),dist);
         }`).replace("const parked = targetRate", "const parked = false && targetRate");
       src = src.replace("if (!regional) updateSun(", "if (!regional && !window.surfaceCheck) updateSun(")
-        .replace("  monitor?.mark(6);", "  window.sunWork = counts.tri + window.batchTriangles; $&");
+        .replace("  monitor?.mark('street');", "  window.sunWork = counts.tri + window.batchTriangles; $&");
     }
     if (borderPair && id.endsWith("/optics.js")) {
       const match = "const extra = portrait || reconstruct";
@@ -314,14 +315,11 @@ const plugin = {
           'if(window.cut!=="city") renderCity(renderer, scene, camera, window.cut==="post"?0:quality,0,',
         )
         .replace(
-          "  draw(activePath, v, inRange);",
-          '  if(window.cut!=="overlay") draw(activePath, v, inRange); window.work = [window.sunWork||0,counts.draws+window.batchDraws,Math.round((counts.tri+window.batchTriangles)/1000)];',
+          "  overlay.draw({",
+          '  window.work = {sunWork:window.sunWork||0,draws:counts.draws+window.batchDraws,triangles:Math.round((counts.tri+window.batchTriangles)/1000)}; if(window.cut!=="overlay") overlay.draw({',
         );
     if (id.endsWith("/frame-monitor.js"))
-      return src.replace(
-        "  function event(e) {",
-        "  window.lab = () => ({n, ring, stride}); function event(e) {",
-      );
+      return exposeFrameLab(src);
     if (id.endsWith("/optics.js") && passes) {
       // Amplify small passes without interrupting the GPU timer. Read back
       // only once, outside the measured interval, from identical inputs.
@@ -657,6 +655,7 @@ try {
       continue;
     }
     const summary = await page.evaluate(async ({order, paddingPair, settlePair, verify, batchPair, panPair, cadence, atlasPair, sunPair, sunSteps, reverseAtlas}) => {
+      const { sampleFrame, framePhases } = window.lab();
       const groups = {}; let reused=0;
       const wait = async (n) => {
         while (n-- > 0) await new Promise(requestAnimationFrame);
@@ -680,9 +679,8 @@ try {
           }
         }
         await wait(8);
-        const {ring,stride}=window.lab();
         for(const [key,i,work] of samples)
-          (groups[key] ??= []).push([...ring.slice(i*stride,(i+1)*stride),...work]);
+          (groups[key] ??= []).push({...sampleFrame(i), ...work});
         if (Object.keys(groups).length!==2 || Object.values(groups).some(rows=>rows.length<(panPair ? 180 : 225)))
           throw Error("Insufficient paired frames");
       } else for (const key of [...order, ...order.slice().reverse()]) {
@@ -700,17 +698,13 @@ try {
         } else await wait(order.length > 1 ? 34 : 90);
         const end = window.lab().n;
         await wait(5);
-        const { ring, stride } = window.lab();
         const rows = (groups[key] ??= []);
         for (let i = start; i < end; i++)
-          rows.push([
-            ...ring.slice(i * stride, (i + 1) * stride),
-            ...(paddingPair ? [ages[i-start]] : []), ...window.work,
-          ]);
+          rows.push({...sampleFrame(i), age: ages[i-start], ...window.work});
       }
       const result = {};
       for (const [key, rows] of Object.entries(groups)) {
-        if (verify && rows.filter(r => r[11] > 0).length < .9 * rows.length)
+        if (verify && rows.filter(r => r.gpu > 0).length < .9 * rows.length)
           throw Error("Insufficient GPU coverage for " + key);
         const q = (i, k = 0.5) => {
           const a = rows
@@ -720,18 +714,10 @@ try {
           return +a[Math.floor(a.length * k)]?.toFixed(2);
         };
         result[key] = [
-          q(11), q(11, 0.95), q(17),
-          q(10),
-          q(10, 0.95),
-          q(rows[0].length - 2),
-          q(rows[0].length - 1),
-          ...Array.from(
-            { length: 7 },
-            (_, i) =>
-              +(rows.reduce((s, r) => s + r[i + 3], 0) / rows.length).toFixed(
-                2,
-              ),
-          ),
+          q("gpu"), q("gpu", 0.95), q("distance"),
+          q("cpu"), q("cpu", 0.95), q("draws"), q("triangles"),
+          ...framePhases.map(name =>
+            +(rows.reduce((s, r) => s + r[name], 0) / rows.length).toFixed(2)),
         ];
       }
       if (paddingPair) {
@@ -740,31 +726,31 @@ try {
           const extra = key==="full" ? 48 : 0;
           result[key].push((width+extra)*(height+extra));
           for (const age of [0,1]) {
-            const subset = rows.filter(r=>r.at(-4)===age && r[11]>0);
+            const subset = rows.filter(r=>r.age===age && r.gpu>0);
             if (subset.length<25) throw Error("Too few padding samples");
-            result[key].push(subset.length, +(subset.reduce((s,r)=>s+r[11],0)/subset.length).toFixed(3));
+            result[key].push(subset.length, +(subset.reduce((s,r)=>s+r.gpu,0)/subset.length).toFixed(3));
           }
         }
       }
       if(atlasPair || settlePair) {
         for (const [key, rows] of Object.entries(groups)) {
-          const gpu = rows.map(r => r[11]).filter(x => x > 0);
+          const gpu = rows.map(r => r.gpu).filter(x => x > 0);
           result[key].push(+(gpu.reduce((a,b)=>a+b,0)/gpu.length).toFixed(3));
         }
       }
       if (sunPair) {
         for (const [key,rows] of Object.entries(groups)) {
-          const draws = rows.filter(r => r.at(-3)>0 && r[11]>0);
+          const draws = rows.filter(r => r.sunWork>0 && r.gpu>0);
           if (draws.length<10) throw Error("Insufficient shadow updates");
-          const mean = col => +(draws.reduce((sum,r) => sum+r.at(col),0)/draws.length).toFixed(3);
-          result[key].push(draws.length,mean(-3),mean(11));
+          const mean = col => +(draws.reduce((sum,r) => sum+r[col],0)/draws.length).toFixed(3);
+          result[key].push(draws.length,mean("sunWork"),mean("gpu"));
         }
       }
       if(panPair){
         if (reused < 75) throw Error("Too few reconstructed frames");
         result.reused=[reused];
         for(const [key,rows] of Object.entries(groups)){
-          const gpu=rows.map(r=>r[11]).filter(Number.isFinite);
+          const gpu=rows.map(r=>r.gpu).filter(Number.isFinite);
           result[key].push(+(gpu.reduce((a,b)=>a+b,0)/gpu.length).toFixed(3));
         }
       }

@@ -1,3 +1,6 @@
+import { rideStages } from "./frame-probes.js";
+import { readFrames } from "./frame-csv.js";
+import { framePhases } from "../frame-schema.js";
 import { webkit, chromium, devices } from "playwright";
 import { build, preview } from "vite";
 import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
@@ -22,53 +25,7 @@ if (passes)
     logLevel: "error",
     build: { outDir, emptyOutDir: true },
     plugins: [
-      {
-        name: "ride-stages",
-        enforce: "pre",
-        transform(src, id) {
-          const stages = id.endsWith("/main.js")
-            ? [
-                "streetFocus(street,",
-                "updateStops(street.",
-                "updateSignals(street.",
-                "const mirrorView = planGlazing",
-                "const pedestrians = updateCrowd",
-                "cars = updateTraffic",
-                "updateAmbience(now, camera",
-                "if (!regional) updateStreet",
-                "if (!regional) updateSun",
-                "monitor?.mark(6)",
-                "models.instruments(",
-                "models(inRange,",
-                "monitor?.mark(7)",
-                "bindTile(renderer, camera)",
-                "monitor?.mark(8)",
-              ]
-            : id.endsWith("/stops.js")
-              ? [
-                  "updateIslands(x, z, dist);",
-                  "nearby = (grid ?",
-                  "const next = new Set(nearby);",
-                  "updateGuides(nearby, x, z, dist, labels);\n  const mirrors",
-                  "setGlass(group, mirrors);",
-                  "for (const row of nearby) furniture",
-                  "if (changed) atlas.needsUpdate",
-                ]
-              : null;
-          if (!stages) return;
-          for (const stage of stages) {
-            assert.equal(src.split(stage).length, 2, stage);
-            src = src.replace(
-              stage,
-              "if (window.phaseTimes.length < 110) window.phaseTimes.push([" +
-                JSON.stringify(stage.slice(0, 23)) +
-                ",performance.now()]); " +
-                stage,
-            );
-          }
-          return src;
-        },
-      },
+      rideStages,
     ],
   });
 const server = await preview({
@@ -222,9 +179,10 @@ try {
     }));
     await writeFile(join(out, "frames.csv"), csv);
     await writeFile(join(out, "events.json"), JSON.stringify(trace));
-    const [fields, ...data] = csv.trim().split("\n");
-    const frames = data.map((line) => line.split(",").map(Number));
-    assert(frames.length >= 2 && frames[0][1] === 0, "Missing first frame");
+    const frames = readFrames(csv);
+    const fields = ["timestamp","gap","inputAge",...framePhases,"cpu"];
+    const summary = row => fields.map(name => row[name]).join(",");
+    assert(frames.length >= 2 && frames[0].gap === 0, "Missing first frame");
     if (passes)
       console.log(
         trace.phases
@@ -239,24 +197,24 @@ try {
       "start",
       run,
       control ? "control" : "current",
-      frames[0].slice(0, 11).join(","),
-      frames[1][1],
-      frames.filter((row) => row[1] > 25).length,
+      summary(frames[0]),
+      frames[1].gap,
+      frames.filter((row) => row.gap > 25).length,
     );
     for (let i = 1; i < frames.length; i++) {
       const prev = frames[i - 1],
         row = frames[i];
-      if (row[1] < 29 && prev[10] < 25) continue;
-      const near = ([t]) => t >= prev[0] - 1 && t < row[0] + row[24];
+      if (row.gap < 29 && prev.cpu < 25) continue;
+      const near = ([t]) => t >= prev.timestamp - 1 && t < row.timestamp + row.callbackDelay;
       console.log(
         "gap",
-        row[1],
+        row.gap,
         "previous",
-        prev.slice(0, 11).join(","),
+        summary(prev),
         "delay",
-        row[24],
+        row.callbackDelay,
         "at",
-        prev.slice(21, 23).join(","),
+        [prev.focusX,prev.focusZ].join(","),
         JSON.stringify(
           trace.calls
             .filter(near)

@@ -1,3 +1,4 @@
+import { exposeFrameLab } from "./frame-probes.js";
 import { build, preview } from "vite";
 import { chromium } from "playwright";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -120,7 +121,7 @@ const plugin = {
         const hook = "renderCity(renderer, scene, camera, quality,";
         assert(
           src.includes(hook) &&
-            src.includes("  pinchStart = undefined;\n  monitor?.mark(8);"),
+            src.includes("  pinchStart = undefined;\n  monitor?.mark('render');"),
         );
         src = src
           .replace(
@@ -128,7 +129,7 @@ const plugin = {
             "renderCity(renderer, scene, camera, cut===7 ? 0 : quality,",
           )
           .replace(
-            "  pinchStart = undefined;\n  monitor?.mark(8);",
+            "  pinchStart = undefined;\n  monitor?.mark('render');",
             `
   if (!regional) {
     const hidden = window.streetHidden;
@@ -136,17 +137,14 @@ const plugin = {
     hidden.length=0;
   }
   pinchStart = undefined;
-  monitor?.mark(8);`,
+  monitor?.mark('render');`,
           );
       }
       injected = true;
       return src.replace(match, replacement);
     }
     if (id.endsWith("/frame-monitor.js"))
-      return src.replace(
-        "  function event(e) {",
-        "  window.lab = () => ({n,ring,stride,fields}); function event(e) {",
-      );
+      return exposeFrameLab(src);
   },
 };
 let browser, site;
@@ -211,7 +209,7 @@ try {
         }
         results.push([ctrl, start, window.lab().n]);
       }
-      const { ring, stride, fields } = window.lab();
+      const { sampleFrame } = window.lab();
       if (adjacent) {
         const byTime = new Map(
           window.streetCuts.map(([t, k]) => [t.toFixed(3), k]),
@@ -219,31 +217,17 @@ try {
         const samples = [];
         for (const [, start, end] of results.slice(1)) {
           for (let i = start; i < end - 10; i++) {
-            const base = (i % (ring.length / stride)) * stride;
-            const time = ring[base],
-              gpu = ring[base + fields.indexOf("gpu")];
-            const k = byTime.get(time.toFixed(3));
+            const {timestamp, gpu, width, focusZ} = sampleFrame(i);
+            const k = byTime.get(timestamp.toFixed(3));
             if (Number.isFinite(gpu) && k !== undefined)
-              samples.push([
-                k,
-                gpu,
-                ring[base + fields.indexOf("width")],
-                ring[base + fields.indexOf("focusZ")],
-              ]);
+              samples.push([k, gpu, width, focusZ]);
           }
         }
         return samples;
       }
       return results.slice(1).map(([ctrl, start, end]) => {
-        const val = (k) =>
-          Array.from(
-            { length: end - start - 10 },
-            (_, i) =>
-              ring[
-                ((start + i) % (ring.length / stride)) * stride +
-                  fields.indexOf(k)
-              ],
-          )
+        const samples = Array.from({ length: end - start - 10 }, (_, i) => sampleFrame(start + i));
+        const val = (k) => samples.map(row => row[k])
             .filter(Number.isFinite)
             .sort((a, b) => a - b);
         const stats = (k) => {

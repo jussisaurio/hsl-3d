@@ -1,3 +1,4 @@
+import { frameTable } from "./tools/frame-csv.js";
 import { execFile } from "node:child_process";
 import { gpuLoad } from "./energy-sample.js";
 
@@ -113,10 +114,10 @@ export function sampleDevice(origin) {
 
 export function joinLoad(csv, draws, device) {
   const lookup = new Map(draws.map(([t, ...values]) => [Math.round(t * 1000), values]));
-  const [header, ...lines] = csv.trim().split("\n");
+  const {header, lines, timestamp} = frameTable(csv);
   const joined = [header + ",calls,triangles,sunCalls,sunTriangles,devicePct,rendererPct,tilerPct"];
   for (const line of lines) {
-    const t = Number(line.split(",", 1)[0]);
+    const t = timestamp(line);
     const work = lookup.get(Math.round(t * 1000));
     if (!work) continue;
     let nearest, delta = 125;

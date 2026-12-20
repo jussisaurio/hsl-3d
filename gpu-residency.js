@@ -1,3 +1,4 @@
+import { readFrames, readIntervals } from "./tools/frame-csv.js";
 import assert from "node:assert/strict";
 import { copyFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -117,10 +118,8 @@ if (
       console.log("Ride energy", name, JSON.stringify(result));
     }
   } else if (!load) {
-    const [fields, ...windows] = read(replay);
-    assert(fields.startsWith("startUnixMs,elapsedMs,frames,fps,"));
-    for (const window of windows) {
-      const [start, elapsed, , fps] = window.split(",").map(Number);
+    for (const {startUnixMs: start, elapsedMs: elapsed, fps} of readIntervals(readFileSync(replay, "utf8"))) {
+      assert(elapsed > 0 && fps > 0);
       if (elapsed < 4900) continue;
       console.log(
         start,
@@ -132,18 +131,10 @@ if (
     }
   } else {
     const { timeOrigin, rows } = JSON.parse(readFileSync(replay, "utf8"));
-    const [header, ...data] = read(load);
-    const names = header.split(",");
+    const frames = readFrames(readFileSync(load, "utf8"));
     for (const key of ["timestamp", "calls", "triangles", "gpu"])
-      assert(names.includes(key));
-    const frames = data.map((line) => {
-      const values = line.split(",");
-      const f = Object.fromEntries(
-        names.map((name, i) => [name, Number(values[i])]),
-      );
-      f.timestamp += timeOrigin;
-      return f;
-    });
+      assert(frames.length && Object.hasOwn(frames[0], key));
+    for (const frame of frames) frame.timestamp += timeOrigin;
     const spans = new Map();
     for (const { phase, t } of rows) {
       if (!phase) continue;
@@ -160,16 +151,7 @@ if (
 // Restrict the comparison to continuous city rendering. The zoom out
 // and regional handoff have a separate WebGL context without these timers.
 export function gestureEnergy(samples, { timeOrigin, rows }, csv) {
-  const [header, ...lines] = csv.trim().split("\n");
-  const names = header.split(","),
-    gpu = names.indexOf("gpu");
-  assert(names[0] === "timestamp" && gpu > 0);
-  const timers = new Map(
-    lines.map((line) => {
-      const f = line.split(",");
-      return [Number(f[0]).toFixed(2), Number(f[gpu])];
-    }),
-  );
+  const timers = new Map(readFrames(csv).map(frame => [frame.timestamp.toFixed(2), frame.gpu]));
   function window(first, last) {
     const from = rows.findIndex((r) => r.phase === first);
     const end = rows.findLastIndex((r) => r.phase === last);

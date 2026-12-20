@@ -1,3 +1,4 @@
+import { exposeFrameLab } from "./frame-probes.js";
 import { build, preview } from "vite";
 import { chromium } from "playwright";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -26,10 +27,7 @@ const plugin = {
         .replace("clockRate.rate(now, moving, dist)", "60")
         .replace("if (next !== quality && !navigating())", "if (false)");
     if (id.endsWith("/frame-monitor.js"))
-      return src.replace(
-        "  function event(e) {",
-        "  window.lab = () => ({n,ring,stride}); function event(e) {",
-      );
+      return exposeFrameLab(src);
     if (id.endsWith("/temporal.js")) {
       if (pair) {
         assert(src.includes("renderer.render(combine, camera);"));
@@ -162,9 +160,9 @@ try {
           await wait(36);
           const end = lab().n;
           await wait(6);
-          const { ring, stride } = lab();
+          const { sampleFrame } = lab();
           for (let i = first; i < end; i++) {
-            const value = ring[i * stride + 11];
+            const value = sampleFrame(i).gpu;
             if (value > 0) samples[mode].push(value);
           }
         }

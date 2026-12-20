@@ -247,14 +247,14 @@ export async function reportOptics(page, active, name) {
     ),
   );
   assert.equal(
-    new Set(active.map((row) => row[15])).size,
+    new Set(active.map((row) => row.width)).size,
     1,
     "Resolution changed during ride",
   );
   for (const [k, label] of variants.entries()) {
     const values = active
-      .filter((r) => log.get(r[0].toFixed(3)) === k && r[11] > 0)
-      .map((r) => r[11])
+      .filter((r) => log.get(r.timestamp.toFixed(3)) === k && r.gpu > 0)
+      .map((r) => r.gpu)
       .sort((a, b) => a - b);
     assert(
       values.length >= Math.floor(144 / variants.length),

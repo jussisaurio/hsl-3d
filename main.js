@@ -1489,7 +1489,7 @@ function frame(now) {
       targetDist = Math.max(targetDist, shipView.minRange);
     }
   }
-  monitor?.mark(3);
+  monitor?.mark('feed');
   if (intro) {
     const service = vehicles.find(a => sameService(a, intro));
     if (service) {
@@ -1798,7 +1798,7 @@ function frame(now) {
     camera.quaternion.setFromEuler(head);
   }
   camera.updateMatrixWorld();
-  monitor?.mark(4);
+  monitor?.mark('camera');
   // Keep the worker pump responsive during initial streaming. A settled
   // aerial camera only needs to check asynchronous upgrades periodically.
   const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
@@ -1812,7 +1812,7 @@ function frame(now) {
     finishPrediction(now);
     lastTiles = now;
   }
-  monitor?.mark(5);
+  monitor?.mark('tiles');
   // @frame hud
   const bearing = cab
     ? Math.atan2(
@@ -1858,7 +1858,7 @@ function frame(now) {
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
-  monitor?.mark(6);
+  monitor?.mark('street');
   const windscreen = session.cab && !seated && !onDeck && !onTrain && cab;
   updateVehicleEnvironment(
     renderer,
@@ -1883,7 +1883,7 @@ function frame(now) {
   // Spread a hard camera cut across consecutive draws. Rebuild local
   // shadows and tile visibility first, then resume environment probes.
   if (rideFrame && ++rideFrame > 2) rideFrame = 0;
-  monitor?.mark(7);
+  monitor?.mark('fleet');
   if (!trackingShip) sea.update(now, vehicles, online, regional, x, z);
   if (regional) {
     activeWeather?.update(now, null, online, true);
@@ -1926,7 +1926,7 @@ function frame(now) {
     }
   }
   pinchStart = undefined;
-  monitor?.mark(8);
+  monitor?.mark('render');
   const incoming = session.walking && walkHud?.incoming;
   // @frame overlay
   overlay.draw({
@@ -1941,7 +1941,7 @@ function frame(now) {
       sprint.frame(x, z, ctx, screen, raceStreetReady(x,z) && (!touchScreen || !!touchStick));
   }
   if (trips?.active) trips.frame(now);
-  monitor?.mark(9);
+  monitor?.mark('overlay');
   monitor?.finish(regional, dist, x, z);
   // @frame end
   if (now > 2700 && !regional) {

@@ -1,3 +1,4 @@
+import { readFrames } from "./tools/frame-csv.js";
 import assert from "node:assert/strict";
 const phases = [
   "pan",
@@ -32,20 +33,7 @@ export function gestureGpu(rendered, limit) {
 }
 export function measure({ rows, assets, errors, heapStart, heapEnd }, csv, report) {
   assert.deepEqual(errors, []);
-  const [header, ...lines] = csv.trim().split("\n");
-  const columns = header.split(",");
-  const frames = new Map(
-    lines.map((line) => {
-      const row = line.split(",");
-      const sample = Object.fromEntries(
-        columns.map((key, i) => [
-          key,
-          row[i] === "" ? undefined : Number(row[i]),
-        ]),
-      );
-      return [sample.timestamp.toFixed(2), sample];
-    }),
-  );
+  const frames = new Map(readFrames(csv).map(frame => [frame.timestamp.toFixed(2), frame]));
   // Integrate the unapplied log scale over time. Each of the six deep
   // sweeps travels 2.85 log units without reaching either camera stop.
   let backlog = 0, scale = 0, changes = 0, steps = 0;

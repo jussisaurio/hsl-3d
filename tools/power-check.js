@@ -1,3 +1,5 @@
+import { readFrames } from "./frame-csv.js";
+import { framePhases } from "../frame-schema.js";
 import { previewDir, timing } from "../release-timing.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -76,17 +78,13 @@ try {
     await page.waitForTimeout(400);
     const file = page.waitForEvent("download");
     await page.click("#frame-monitor");
-    const rows = (await readFile(await (await file).path(), "utf8"))
-      .trim()
-      .split("\n")
-      .slice(1)
-      .map((s) => s.split(",").map((v) => (v === "" ? NaN : Number(v))));
+    const rows = readFrames(await readFile(await (await file).path(), "utf8"));
     for (const [phase, from, to] of [
       ["startup", 0, 3000],
       ["idle", start, active],
       ["pan", active, end],
     ]) {
-      const sample = rows.filter((r) => r[0] >= from && r[0] < to);
+      const sample = rows.filter((r) => r.timestamp >= from && r.timestamp < to);
       const median = (i) => {
         const values = sample.map((r) => r[i]).filter(Number.isFinite);
         return (
@@ -106,24 +104,24 @@ try {
         phase,
         rate,
         "FPS",
-        median(10),
-        median(11),
+        median("cpu"),
+        median("gpu"),
         "median CPU/GPU",
-        perSecond(10),
+        perSecond("cpu"),
         "CPU ms/s",
-        perSecond(11),
+        perSecond("gpu"),
         "GPU ms/s",
         "width",
-        sample.at(-1)?.[15],
+        sample.at(-1)?.width,
         "first frame",
-        Math.round(sample[0]?.[0] - from),
+        Math.round(sample[0]?.timestamp - from),
       );
-      if (phase!=="startup") console.log(phase, "CPU ms/s (feed, camera, tiles, street, fleet, draw, overlay)", [3,4,5,6,7,8,9].map(perSecond).join(" "));
+      if (phase!=="startup") console.log(phase, "CPU ms/s (feed, camera, tiles, street, fleet, draw, overlay)", framePhases.map(perSecond).join(" "));
       if (process.argv.includes("--gate")) {
         const compact = mode === "compact";
-        const age = sample[0][0] - from;
+        const age = sample[0].timestamp - from;
         assert(
-          sample.at(-1)[15] >= (compact ? 1131 : 1766),
+          sample.at(-1).width >= (compact ? 1131 : 1766),
           "Resolution regression",
         );
         if (phase === "startup")
@@ -132,18 +130,18 @@ try {
           const expected = compact ? 10 : 12;
           assert(Math.abs(rate - expected) <= 1, "Unexpected idle cadence");
           assert(
-            perSecond(10) <= 42 && perSecond(11) <= (compact ? 38 : 82),
+            perSecond("cpu") <= 42 && perSecond("gpu") <= (compact ? 38 : 82),
             "Idle CPU/GPU budget exceeded or unavailable",
           );
         }
         if (phase === "pan") {
           assert(rate >= 58 && age < 42, "Delayed wake or missed pan frames");
-          timing(mode + ".pan.cpu50", median(10), 2);
-          timing(mode + ".pan.gpu50", median(11), compact ? 3 : 5.7);
+          timing(mode + ".pan.cpu50", median("cpu"), 2);
+          timing(mode + ".pan.gpu50", median("gpu"), compact ? 3 : 5.7);
         }
       }
       if (!baseline && phase === "idle") assert(rate <= 18);
-      if (!baseline && phase === "pan") assert(sample[0][0] - from < 100);
+      if (!baseline && phase === "pan") assert(sample[0].timestamp - from < 100);
     }
     assert.deepEqual(errors, []);
     if (pair) {

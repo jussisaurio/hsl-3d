@@ -59,3 +59,137 @@ test("missing and duplicate frame boundaries cannot silently mislabel samples", 
     frameStages(main.replace("// @frame sun", "// @frame lights")),
   );
 });
+
+import {
+  exposeFrameLab,
+  ridePasses,
+  rideStages,
+} from "../tools/frame-probes.js";
+import { loadingLab } from "../loading-lab.js";
+import { gpuStages } from "../gpu-stages.js";
+import { framePhases } from "../frame-schema.js";
+const source = (name) =>
+  readFileSync(new URL("../" + name + ".js", import.meta.url), "utf8");
+
+test("loading and ride probes instrument current source without executing a benchmark", () => {
+  for (const file of [
+    "main",
+    "municipal",
+    "streets",
+    "world",
+    "infrastructure/tile-residency",
+  ]) {
+    const code = loadingLab().transform(source(file), "/" + file + ".js");
+    assert.match(code, /window.loadTrace/);
+    parseAst(code);
+  }
+  for (const file of ["main", "stops"]) {
+    const code = rideStages.transform(source(file), "/" + file + ".js");
+    assert.match(code, /window.phaseTimes/);
+    parseAst(code);
+  }
+  parseAst(ridePasses(main));
+  parseAst(exposeFrameLab(source("frame-monitor")));
+  parseAst(gpuStages(source("frame-monitor"), "/frame-monitor.js"));
+  const staged = gpuStages(main, "/main.js");
+  assert.match(staged, /window.stage\(4\)/);
+  parseAst(staged);
+  assert.deepEqual(
+    [...main.matchAll(/monitor\?\.mark\('([a-z]+)'\)/g)].map((m) => m[1]),
+    framePhases,
+  );
+});
+
+import { readFrames, frameTable } from "../tools/frame-csv.js";
+import { fields, lateFrame } from "../frame-schema.js";
+
+test("CSV import follows headings, preserves gesture names and keeps missing GPU samples distinct from zero", () => {
+  const csv =
+    "gesture,gpu,timestamp,cpu,extension\r\npan,,12,4,8\r\nidle,0,13,2,9";
+  const table = frameTable(csv);
+  assert.deepEqual(table.lines.map(table.timestamp), [12, 13]);
+  assert.deepEqual(readFrames(csv), [
+    { gesture: "pan", gpu: undefined, timestamp: 12, cpu: 4, extension: 8 },
+    { gesture: "idle", gpu: 0, timestamp: 13, cpu: 2, extension: 9 },
+  ]);
+  assert.throws(() => readFrames("timestamp,cpu,cpu\n1,2,3"));
+  assert.throws(() => readFrames("timestamp,cpu\n,4"));
+  assert.throws(() => readFrames("timestamp,cpu\n1"));
+  assert.throws(() => readFrames("timestamp,cpu\n1,x"));
+  assert.equal(lateFrame(55, 60, 12), false);
+  assert.equal(lateFrame(55, 12, 60), false);
+  assert.equal(lateFrame(55, 60, 60), true);
+});
+
+test("frame lab reads by name through wrap and resolves delayed GPU samples to the submitting frame", async () => {
+  // Load the real dev transform with a synthetic GL clock. No browser timing.
+  const code = exposeFrameLab(source("frame-monitor")).replaceAll(
+    'from "./',
+    'from "' + new URL("../", import.meta.url).href,
+  );
+  const { frameMonitor } = await import(
+    "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+  );
+  const button = { style: {} };
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), {
+    createElement: () => button,
+    querySelector: () => ({ append() {} }),
+  });
+  const gl = {
+    getExtension: () => ({}),
+    getParameter: () => false,
+    isContextLost: () => false,
+    createQuery: () => ({}),
+    beginQuery() {},
+    endQuery() {},
+    QUERY_RESULT_AVAILABLE: 1,
+    QUERY_RESULT: 2,
+    getQueryParameter: (_, field) => (field === 1 ? true : 3500000),
+  };
+  Object.assign(globalThis, {
+    window,
+    document,
+    location: { search: "?perf" },
+  });
+  try {
+    const monitor = frameMonitor({
+      getContext: () => gl,
+      info: { memory: { textures: 6, geometries: 9 } },
+      domElement: { width: 1860 },
+    });
+    monitor.begin(100, 30, 2);
+    for (const phase of framePhases) monitor.mark(phase);
+    monitor.gpu();
+    monitor.finish(false, 456, 78, 91);
+    const { sampleFrame, capacity } = window.lab();
+    assert(Number.isNaN(sampleFrame(0).gpu));
+    monitor.begin(132, 30);
+    monitor.finish(true, 4000, 30, 40);
+    const row = sampleFrame(0);
+    assert.deepEqual(Object.keys(row), fields);
+    assert(framePhases.every((name) => Number.isFinite(row[name])));
+    assert.equal(row.gpu, 3.5);
+    assert.equal(row.rideFrame, 2);
+    assert.equal(row.focusX, 78);
+    assert.equal(row.focusZ, 91);
+    assert.equal(row.distance, 456);
+    assert.equal(row.width, 1860);
+    assert.equal(row.textures, 6);
+    assert.equal(row.geometries, 9);
+    assert.equal(sampleFrame(1).gap, 32);
+    assert.equal(sampleFrame(1).regional, 1);
+    assert(Number.isNaN(sampleFrame(1).gpu));
+    for (let i = 2; i <= capacity; i++) {
+      monitor.begin(100 + i * 32);
+      monitor.finish(false, 90, 0, 0);
+    }
+    assert.throws(() => sampleFrame(0));
+    assert.equal(sampleFrame(capacity).timestamp, 100 + capacity * 32);
+    assert.throws(() => sampleFrame(capacity + 1));
+  } finally {
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.location;
+  }
+});

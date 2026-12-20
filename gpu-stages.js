@@ -28,7 +28,7 @@ ${src.slice(start, end)}
         };
         window.stage(0);
       }`).replace("    renderCity(renderer, scene, camera, quality,", "    window.stage(1); renderCity(renderer, scene, camera, quality,")
-        .replace("  monitor?.mark(8);", "  if (!regional) window.stage(4); monitor?.mark(8);");
+        .replace("  monitor?.mark('render');", "  if (!regional) window.stage(4); monitor?.mark('render');");
   if (id.endsWith("/optics.js"))
     return src.replace("renderer.setRenderTarget(half);", "window.stage(2); renderer.setRenderTarget(half);")
       .replace("if (reconstruct) return uniforms;", "window.stage(3); if (reconstruct) return uniforms;");
