@@ -1,3 +1,4 @@
+import { createNavigation } from "./application/navigation.js";
 import { requestBoarding, resolveBoarding, sameService, serviceIdentity } from "./domain/boarding-request.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
@@ -701,13 +702,14 @@ function trackCamera(side, cab = false, seated = false, operator = false) {
     (-v.angle * Math.PI) / 180 + (v.mode === "ferry" ? ferryOffset() : 0.095);
 }
 const routeMarks=[];
-let routeCount=0, routeIntent=0;
+const navigation = createNavigation();
+let routeCount=0;
 let finder, pendingFinder, rideStream, waitingSince, heldPose;
 function choose(id) {
   leaveShip();
   cancelBoard();
   routeCount=0;
-  routeIntent++;
+  navigation.cancel();
   finder?.clear();
   if (id) subject = null;
   if (heldPose) stamp = 0;
@@ -882,6 +884,7 @@ function getOn(id, line, to, mode) {
 }
 let coveredTakeoff = false;
 function steer(enabled, onFoot = false) {
+  navigation.cancel();
   cancelBoard();
   if (enabled) leaveShip();
   if (!onFoot) sprint?.close();
@@ -1080,7 +1083,7 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
 }
 const magnify = trackpadZoom(pinch);
 for (const name of ["pointerdown","wheel","keydown","gesturestart"])
-  window.addEventListener(name,()=>routeIntent++,{capture:true,passive:true});
+  window.addEventListener(name,navigation.cancel,{capture:true,passive:true});
 for (const name of ["pointerdown", "keydown", "gesturestart"])
   window.addEventListener(name, magnify.flush, true);
 let gesture = null;
@@ -1245,7 +1248,8 @@ function routeHit(e){
   return nearest;
 }
 async function inspectStop(target){
-  const intent=++routeIntent;
+  navigation.cancel();
+  const intent = navigation.revision();
   const service=vehicles.find(v=>v.id===selected);
   if(!service)return;
   const targetService = serviceIdentity(service);
@@ -1256,10 +1260,10 @@ async function inspectStop(target){
     if(m!==target&&Math.hypot(m.x-target.x,m.y-target.y)<7)group.push(m.stop);
   }
   if(!finder)await loadFinder();
-  const current=()=>intent===routeIntent&&selected===id&&vehicles.some(v=>sameService(v,targetService));
+  const current=()=>intent===navigation.revision()&&selected===id&&vehicles.some(v=>sameService(v,targetService));
   if(!current())return;
   if(!finder)return popup("Stop data unavailable. Try again.");
-  finder.inspect(group,mode,line,()=>routeIntent);
+  finder.inspect(group,mode,line,navigation.revision);
 }
 function hit(e) {
   return pins.find(
@@ -1340,11 +1344,9 @@ $("#help").onclick = () => {
 };
 $("#status").onclick = () =>
   popup(helpText(rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay"));
-async function showStationBoard(event) {
+function showStationBoard(event) {
   const button = event.currentTarget;
-  button.setAttribute("aria-busy", "true");
-  try {
-    const { openRailBoard } = await import("./rail-board.js");
+  return navigation.open(() => import("./rail-board.js"), ({ openRailBoard }) => {
     if (!button.isConnected || !button.getClientRects().length) return;
     openRailBoard((...view) => {
       $("#finder").hidden = true;
@@ -1352,14 +1354,11 @@ async function showStationBoard(event) {
       finder?.clear();
       goToPlace(...view);
     });
-  } catch {
-    popup("Station board unavailable. Try again.");
-  } finally {
-    button.removeAttribute("aria-busy");
-  }
+  }, () => popup("Station board unavailable. Try again."), button);
 }
 $("#station-board").onclick = showStationBoard;
 $("#search").onclick = () => {
+  navigation.cancel();
   sea.dismiss();
   used("search");
   finder?.clear();
@@ -1418,19 +1417,18 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   lastTiles = -Infinity;
 }
 let feedSecond, feedTime, lastReport, reportId, reportOnline;
-$(".speed-history").onclick = async () => {
+$(".speed-history").onclick = () => {
   const id = selected, source = online;
-  try {
-    const { recorder } = await import("./recorder.js");
+  return navigation.open(() => import("./recorder.js"), ({ recorder }) => {
     if (selected !== id || online !== source || heldPose) return;
     const stream = history(id, source);
     if (!stream || document.querySelector("#recorder")) return;
     recorder(stream, feedSecond, source, route(stream.pose), colors[stream.mode],
       line => online && selected === id && !heldPose && history(id, true)?.pose.line === line);
-  } catch (error) {
+  }, error => {
     console.error(error);
     popup("Trip recorder unavailable");
-  }
+  });
 };
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
@@ -1460,6 +1458,7 @@ const hops = lineHops($("#hop"), names, offer => {
   if (v && feedSecond - v.time <= 9 && !pendingBoard) board(v, true);
 }, canReplayTram, touchScreen);
 function board(service, hopping = false) {
+  navigation.cancel();
   sprint?.close();
   cancelBoard();
   trips?.close();
@@ -1498,21 +1497,19 @@ function enterRide(v, hopping) {
 }
 shuffle.onclick = () => board();
 // Keep games, print artwork and the quiz bank out of the map's startup bundle.
-let trips, opening = false;
+let trips;
 const tripsButton = $("#trips");
-async function openTrips(ticket = false, challenge, sheet = false, ships = false) {
+function openTrips(ticket = false, challenge, sheet = false, ships = false) {
   sea.dismiss();
   sprint?.close();
   if (trips?.active && !ticket) return trips.close();
-  if (opening) return;
   finder?.clear();
-  opening = true;
-  tripsButton.setAttribute("aria-busy", "true");
   $("#finder").hidden = $("#source").hidden = true;
   $("input").blur();
   interruptTour();
-  try {
-    trips ??= (await import("./excursions.js")).excursions({
+  if (trips) return trips.open(ticket, challenge, sheet, ships);
+  return navigation.open(() => import("./excursions.js"), ({ excursions }) => {
+    trips = excursions({
       weatherBounds: limits,
       weather(create) {
         return weatherTool ??= create({
@@ -1576,13 +1573,10 @@ async function openTrips(ticket = false, challenge, sheet = false, ships = false
       board: () => board(),
     });
     trips.open(ticket,challenge,sheet,ships);
-  } catch (error) {
+  }, error => {
     console.error(error);
     popup("Side trips could not load. Please reload the map.");
-  } finally {
-    opening = false;
-    tripsButton.removeAttribute("aria-busy");
-  }
+  }, tripsButton);
 }
 tripsButton.onclick = () => openTrips();
 $("#punch").onclick = () => openTrips(true);
@@ -2466,12 +2460,12 @@ if (
   (stationLight === "day" || stationLight === "night")
 ) {
   // Only an explicit camera link needs the search catalogue at startup.
-  visit = import("./places.js").then(({preset}) => {
+  visit = navigation.open(() => import("./places.js"), ({preset}) => {
     const place = preset(query.get("view"), harborTour, districtTour, streetTour, w, h);
     goToPlace(...place.slice(1));
     dist = targetDist;
     aimHeight = landmarkAim(subject, x, z, dist);
-  }).catch(() => console.warn("Camera preset unavailable"));
+  }, () => console.warn("Camera preset unavailable"));
 }
 const initialTerrain = loadTerrain();
 (visit ? Promise.all([visit, initialTerrain]) : initialTerrain).then(startMap);
