@@ -1,5 +1,7 @@
 # Helsinki transit in 3D
 
+[Architecture and migration plan](ARCHITECTURE.md)
+
 [Open the live map](https://jussisaurio.github.io/hsl-3d/) · [Central Station at street level](https://jussisaurio.github.io/hsl-3d/?station=day&view=shelter) · [Data and image credits](https://jussisaurio.github.io/hsl-3d/credits.html)
 
 Explore Helsinki by following live buses, trams, trains and ferries through a 3D reconstruction of the city. This independent visualization combines HSL vehicle reports with municipal building models, orthophotos, elevation data and OpenStreetMap. People and cars are simulated. See the [credits](public/credits.html) for third-party licenses and attribution.

@@ -2,7 +2,11 @@
 
 A rider at a Helsinki stop should recognise the scene outside their window. A visitor should be able to explore how the city works, play with it and tell what is happening now, what was recorded and what the app has inferred.
 
-## Active scope · Helsimki launch criteria
+## Active engineering goal
+
+The current goal is the [app-wide architecture overhaul](ARCHITECTURE.md). Use its migration order and verification criteria for ongoing engineering. Preserve the existing launch journeys as regression scenarios. The feature roadmap below is parked during this work.
+
+## Helsimki launch criteria
 
 The owner limited ongoing work on 19 December 2026 to these three outcomes and standard engineering quality. This decision supersedes the older priority list, independent research directions and outstanding suggestions in the history below. Preserve existing features. Leave unrelated additions and experiments parked unless the owner explicitly changes scope.
 
