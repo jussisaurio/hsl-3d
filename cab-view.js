@@ -55,12 +55,12 @@ export function cabView(
   const bay = bus ? (length - 0.46) / 9 : (length / 3 - 0.92) / 6;
   const row = nose + 0.23 + 1.75 * bay;
   const eye = passenger
-    ? point(bus ? 0.94 : 0.86, 1.83, row - 0.06)
+    ? point(bus ? 0.9 : 0.82, 1.88, row - 0.035)
     : seated
       ? point(bus ? 0.614 : 0, 1.966, nose + 0.842)
       : point(bus ? 0.35 : 0.64, 2.035, -length / 2 - (portrait ? 2.16 : 1.55));
   const aim = passenger
-    ? point(4.2, 1.54, row - (portrait ? 3.2 : 3.75))
+    ? point(4.85, portrait ? 1.65 : 1.84, row - (portrait ? 3.86 : 3.48))
     : seated
       ? point(bus ? 0.614 : 0, portrait ? 0.344 : -0.48, nose - 7.5)
       : point(bus ? 0.56 : 0, 1.935, -length / 2 + (bus ? 0.91 : 1.14));

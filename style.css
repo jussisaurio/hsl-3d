@@ -709,12 +709,17 @@ body.seated .tracking button { height: 33px; }
   header i { display: none; }
 }
 /* Allow room for the longer Replay label next to the flyover button. */
-@container (max-width: 410px) {
+@container (max-width: 445px) {
   header strong { font-size: 16px; }
   #status { font-size: 10px; padding: 0 2px; gap: 5px; }
 }
-@container (max-width: 388px) {
-  header > svg { display: none; }
+@container (max-width: 389px) {
+  header strong { font-size: 14px; }
+  header { padding: 0 4px; }
+  #top button { min-width: 40px; padding: 0 6px; }
+}
+@container (max-width: 620px) {
+  header:has(#status.waiting) > :is(strong,i,svg) {display:none}
 }
 @container (max-width: 350px) {
   header strong { font-size: 14px; }
@@ -1100,9 +1105,12 @@ body.seated #punch {height:28px;align-self:end}
 @container (max-width:1000px) {
   #search kbd, #search em, #clock b {display:none}
 }
-@container (max-width:455px) {
+@container (max-width:540px) {
   header > svg {display:none}
   #top #search {gap:5px;padding:0 9px;font-size:13px}
+}
+@container (max-width:389px) {
+  #top #search {gap:3px;padding:0 6px}
 }
 @container (max-width:365px) {
   #search span {display:none}
@@ -1131,6 +1139,8 @@ body.seated #punch {height:28px;align-self:end}
 }
 #hop[hidden], body.on-trip #hop,
 #viewport:has(#finder:not([hidden]), #source:not([hidden]), #stop-watch, #excursion:not([hidden])) #hop {display:none}
+/* Keep the stop request in focus until the rider gets off or cancels. */
+body.seated #viewport:has(#ride-reminder:not([hidden]), #alight.requested) #hop { display:none }
 #hop:enabled:hover {background:#ffe9a7}
 #hop b {
   min-width:38px;

@@ -54,6 +54,10 @@ test("only completed boarding counts and clearing the camera ends a chain", () =
   hops.boarded(tram, true, 100);
   hops.update([bus, tram], 101, true, 0, 0, "", tram);
   assert.equal(button.disabled, true);
+  hops.lookedAround();
+  assert(button.hidden);
+  hops.update([bus, tram], 102, true, 0, 0, "", tram);
+  assert(button.hidden);
   hops.update([bus, tram], 105, true, 0, 0, "", tram);
   assert.equal(hops.suggested, bus.id);
   hops.boarded(bus, true, 105);

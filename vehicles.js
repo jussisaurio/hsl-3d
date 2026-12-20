@@ -656,6 +656,26 @@ const paintShader = new T.ShaderMaterial({
    bool onboard=service.x>=128. && length(V)<1.9 && !gl_FrontFacing;
    if(onboard){alpha=.085+.14*edgeFade;shine*=.24;}
    vec3 coated=tintGlass+shine*(.47+.53*edgeFade)+strip*.31*beam;
+   #if defined(ARTICULATED) || defined(BUS_BODY)
+   // Trace the inner pane back to the opposite ceiling diffuser. The
+   // reflection stays with the cabin as the scenery moves past the lens.
+   if(onboard && !rear && abs(n.y)<.2 && abs(local.x)>1.){
+     float across=max(.12,incidence);
+     float reach=abs(local.x)+.59;
+     float y=h-v.y*reach/across;
+     float z=local.z-lateralView*reach/(length(V)*across);
+     #ifdef ARTICULATED
+     float bay=abs(mod(z+4.66667,9.33333)-4.66667);
+     float inside=1.-smoothstep(4.19,4.35,bay);
+     #else
+     float inside=1.-smoothstep(6.17,6.32,abs(z));
+     #endif
+     float d=abs(y-2.59);
+     float tube=1.-smoothstep(.013,.041,d);
+     float glow=1.-smoothstep(0.,.21,d);
+     coated+=inside*vec3(1.,.84,.63)*(daylight?.45:1.28)*(.55*tube+.15*glow);
+   }
+   #endif
    #ifdef EMU
    if(!gl_FrontFacing){
      // Reflect the ceiling lamps and luggage shelves in the inner glazing.
@@ -808,6 +828,25 @@ const paintShader = new T.ShaderMaterial({
        c=lcd*lcd*(daylight?1.06:.86)+vec3(.003,.008,.012);
        c+=vec3(.024,.037,.052)*pow(1.-abs(dot(v,n)),2.);
      }
+   }
+   if(finish==31.){
+     // Brushed grab rail. Broad window and narrow ceiling reflections.
+     float sky=smoothstep(-.4,.15,r.y);
+     float strip=1.-smoothstep(.025,.11,abs(r.y-.67));
+     float sill=1.-smoothstep(.04,.19,abs(r.y+.26));
+     float collar=smoothstep(1.74,1.752,h);
+     c=fill*(vec3(.055,.058,.062)+sky*albedo*.56+strip*.48+sill*.14+.22*fres)*collar;
+   }
+   if(finish==32.){
+     // Woven two-tone lozenges. Fade threads below pixel resolution.
+     vec2 q=vec2(local.x+local.y,local.x-local.y);
+     vec2 yarn=q*1440.;
+     float thread=(1.-smoothstep(1.,3.,length(fwidth(yarn))))*sin(yarn.x)*sin(yarn.y);
+     vec2 motif=q*30.;
+     float mark=length(fract(motif)-.5);
+     float dotAA=min(.18,length(fwidth(motif)));
+     c*=.93+.26*thread;
+     c+=fill*.08*(1.-smoothstep(.085-dotAA,.14+dotAA,mark))*(1.-smoothstep(.06,.18,dotAA));
    }
    if(finish==30.){
      // Scuffed rubber aisle, warmer reflection below each light strip.

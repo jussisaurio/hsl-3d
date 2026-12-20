@@ -193,6 +193,8 @@ The camera selects nearby zoom-14 tiles by distance and visibility. Three web wo
 
 Press **R** or open **Search → Surprise ride** to board a moving service within 5.5 km of the centre. Repeat to try another service. On mobile the ride starts with a small strip. Tap the next stop to see upcoming stops, set a reminder or switch rides. Tap **Controls** for the full panel. **×** hides the controls while you stay aboard. **Leave** returns to the map.
 
+In the [tram window seat](https://jussisaurio.github.io/hsl-3d/?ride=tram&view=passenger&light=night) or on [bus 67](https://jussisaurio.github.io/hsl-3d/?ride=bus&view=passenger&light=day), drag or swipe to look out along the street. The upholstery, grab rail and ceiling light reflected in the glass are simulated. On rides started from the map ticket, looking around dismisses the introductory hint. Requesting a stop or setting a reminder hides line jumps so you can stay focused on the stop.
+
 Boarding starts in **Passenger**. Switch to **Driver** or **Captain** and back without leaving the vehicle. Train and ferry operator views look ahead from the nose and bridge. Buses and trams have working instrument displays. The view switches between street vehicles, trains and ferries as reports allow. Esc returns to free navigation. The Live or Replay badge stays visible.
 
 Open **Next → Set a stop reminder** to choose any remaining stop on the estimated route. The reminder counts down in both seating views, including with the panel folded. When your stop is next and within about 180 m, it lights up and plays a two-note chime if environmental sound is on. **Here** requires a valid **Get off** location. Tap × to cancel. This is a simulation and sends no request to the vehicle.

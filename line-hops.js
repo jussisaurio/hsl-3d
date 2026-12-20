@@ -69,12 +69,13 @@ export function lineHops(button, names, board, canReplay, touch = false) {
       return;
     if (offer) board(offer);
   };
-  let walked;
+  let walked, looked;
   function continuing(id, online) {
     return rider != null && id === rider && source === online;
   }
   function boarded(v, online, time, onFoot = false) {
     walked = onFoot;
+    looked = false;
     if (source !== online) lines.clear();
     rider = v.id;
     source = online;
@@ -121,6 +122,7 @@ export function lineHops(button, names, board, canReplay, touch = false) {
       if (!(time >= aboard.time && time - aboard.time <= 9)) return hide();
       if (time < since) since = time;
       if (time - since < 5) {
+        if (count === 1 && looked) return hide();
         const quip =
           count === 1
             ? "Get off at a stop to walk"
@@ -187,6 +189,12 @@ export function lineHops(button, names, board, canReplay, touch = false) {
   return {
     update,
     continuing,
+    lookedAround() {
+      if (!looked && lines.size === 1 && button.disabled) {
+        looked = true;
+        hide();
+      }
+    },
     boarded,
     get suggested() {
       return offer?.id;

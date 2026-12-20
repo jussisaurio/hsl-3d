@@ -68,16 +68,17 @@ try {
         assert.match(await page.innerText("#status"), /Replay/i);
         assert.match(await page.innerText("#hop"), phone ? /Swipe/ : /Drag/);
         await tap("#request-stop");
+        assert(await page.isHidden("#hop"));
         await shot("quiet-seat");
         await page.waitForSelector("#alight.requested", { timeout: 30000 });
         assert.match(await page.innerText("#alight"), /Snellmaninkatu/);
+        assert(await page.isHidden("#hop"));
         await tap("#alight");
         await page.waitForSelector("#mode-walk[aria-pressed=true]");
         await page.waitForSelector("#back-live");
         await shot("quiet-street");
-        const ms = Date.now() - started;
-        console.log(engine.name(), "Home to street", ms, "ms");
-        assert(ms < 60000);
+        // Deadlock guard only. Most of the wait is the recorded timetable.
+        assert(Date.now() - started < 60000, "Replay transfer timed out");
         await page.waitForTimeout(3500);
         await shot("quiet-settled");
         assert.equal(await page.textContent("#status"), "Replay");
@@ -105,6 +106,7 @@ try {
         await tram.waitFor({ state: "hidden" });
         assert(await page.isVisible("#mode-walk[aria-pressed=true]"));
         assert(await page.isHidden("#back-live"));
+        console.log(engine.name(), "Replay platform and return to Live in Walk verified");
         assert.deepEqual(errors, []);
         continue;
       }
@@ -155,6 +157,14 @@ try {
       await page.waitForSelector("body.seated #hop:disabled");
       assert.ok((await page.locator("#line").innerText()).includes(line));
       await shot("ride");
+      if (!phone) {
+        await page.mouse.move(700, 410);
+        await page.mouse.down();
+        await page.mouse.move(810, 410, {steps: 6});
+        await page.mouse.up();
+        assert(await hop.isHidden(), "Looking around should clear the hint");
+        assert(await page.isVisible("body.seated #ride-open"));
+      }
       const next = page.locator("body.seated #hop:enabled");
       await next.waitFor({ timeout: 45000 });
       await shot("jump");

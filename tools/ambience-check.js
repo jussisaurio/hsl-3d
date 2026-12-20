@@ -87,7 +87,7 @@ try {
   await page.waitForFunction(() => window.audio.state === "suspended");
   assert.equal(await button.getAttribute("aria-pressed"), "false");
   for (const width of [
-    320, 340, 351, 360, 375, 390, 412, 430, 486, 690, 691, 768, 851, 1320, 1400,
+    320, 340, 351, 360, 366, 375, 390, 412, 430, 439, 446, 456, 486, 541, 690, 691, 768, 851, 1320, 1400,
     1451, 1561, 1570,
   ]) {
     await page.setViewportSize({ width, height: 840 });

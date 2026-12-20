@@ -523,6 +523,7 @@ function centreRide() {
 function look(horizontal, vertical) {
   lookYaw += horizontal;
   lookPitch = clamp(lookPitch + vertical, -1.18, 1.18);
+  if (Math.abs(lookYaw) + Math.abs(lookPitch) > .08) hops.lookedAround();
 }
 let rideExit, loadingExit;
 function updateExit(inside) {
@@ -2007,6 +2008,7 @@ function frame(now) {
       setHidden("#back-live", !(visiting && feed.connected && !pendingBoard));
       if ($("#status").textContent !== status) $("#status").textContent = status;
       $("#status").classList.toggle("live", online && !heldPose);
+      $("#status").classList.toggle("waiting", online && !!heldPose);
       for (const mode of modes) modeCounts[mode] = 0;
       for (const vehicle of vehicles) modeCounts[vehicle.mode]++;
       for (const b of $("nav").children) {

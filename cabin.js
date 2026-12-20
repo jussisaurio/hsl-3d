@@ -99,16 +99,41 @@ export function cabin({ part, box, w, d, z, j, bus, panes, step }) {
       17,
       -0.096 * facing,
     );
-    fixture(
-      x,
-      y + 0.624,
-      t - 0.253 * facing,
-      0.419,
-      0.087,
-      0.114,
-      bus ? "#264b74" : "#944438",
-    );
-    mount(x, y + 0.681, t - 0.247 * facing, 0.279, 0.033, 0.055, metal);
+    if (index === 8) {
+      // The seat directly ahead of the passenger lens fills the foreground.
+      // Keep these parts in the existing worker-built cabin draw.
+      const contour = new T.Shape();
+      contour.moveTo(-.19, -.04);
+      contour.lineTo(.19, -.04);
+      contour.lineTo(.2, -.03);
+      contour.lineTo(.2, .019);
+      contour.lineTo(.183, .036);
+      contour.lineTo(-.183, .036);
+      contour.lineTo(-.2, .019);
+      contour.lineTo(-.2, -.03);
+      contour.closePath();
+      const pad = new T.ExtrudeGeometry(contour, {
+        depth: .098, bevelThickness: .009, bevelSize: .009, bevelSegments: 1,
+      });
+      const back = z + t + .253;
+      part(pad, x, y + .624, back - .049, bus ? "#244e7a" : "#8a4037", 32);
+      const path = new T.CatmullRomCurve3([
+        [-.134, .646], [-.134, .696], [-.114, .724],
+        [0, .73], [.114, .724], [.134, .696], [.134, .646],
+      ].map(([u, v]) => new T.Vector3(u, v, 0)));
+      part(new T.TubeGeometry(path, 10, .016, 6), x, y, back, "#a9b5b9", 31);
+    } else {
+      fixture(
+        x,
+        y + 0.624,
+        t - 0.253 * facing,
+        0.419,
+        0.087,
+        0.114,
+        bus ? "#264b74" : "#944438",
+      );
+      mount(x, y + 0.681, t - 0.247 * facing, 0.279, 0.033, 0.055, metal);
+    }
     if (occupied)
       rider(
         (g, a, b, c, colour, finish) => {

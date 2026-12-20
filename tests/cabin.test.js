@@ -300,6 +300,27 @@ for (const mode of ["bus", "tram"]) {
       first && first.object.geometry === pane && first.distance > 0.169,
       mode + " passenger window obstructed",
     );
+    // Protect the frame as well as the centre ray. Both materials should
+    // sit to one side with enough of the rail in view to read as a grip.
+    const lens = new T.PerspectiveCamera(
+      portrait ? 86 : 74, portrait ? 390 / 844 : 1400 / 860, .169, 200,
+    );
+    lens.position.copy(origin);
+    lens.lookAt(origin.clone().add(direction));
+    lens.updateMatrixWorld();
+    const seen = new Set();
+    const {position, coat} = body.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const finish = coat.getW(i);
+      if (finish !== 31 && finish !== 32) continue;
+      const p = new T.Vector3().fromBufferAttribute(position, i);
+      p.x = -p.x;
+      p.project(lens);
+      if (Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) > 1) continue;
+      assert(p.x < -.08, mode + " trim blocks centre");
+      seen.add(finish);
+    }
+    assert.deepEqual(seen, new Set([31,32]));
   }
   const seat = cabView(
     { mode, x: 0, z: 0, angle: 0 },
