@@ -23,7 +23,7 @@ for (const ride of recordedRides) test("recording opens the advertised " + ride.
   const { from, until } = feed.replayWindow();
   assert.equal(from, ride.departure + 4);
   assert(until > from);
-  const sample = feed.read(performance.now(), 0, 0);
+  const sample = feed.read(performance.now(), { x: 0, z: 0 });
   assert.equal(sample.online, false);
   const pose = sample.vehicles.find(v => sameService(v, target));
   assert(pose);
@@ -34,7 +34,7 @@ for (const ride of recordedRides) test("recording opens the advertised " + ride.
 test("missing requested trip leaves the rest of the replay playable", async t => {
   const feed = await loadFeed(t);
   await assert.rejects(feed.connect(false, { ...rideFor("bus"), id: "missing" }), /unavailable/);
-  const frame = feed.read(performance.now(), 0, 0);
+  const frame = feed.read(performance.now(), { x: 0, z: 0 });
   assert(Number.isFinite(frame.time) && frame.vehicles.length);
 });
 
@@ -73,13 +73,13 @@ test("the public replay reader samples recorded instruments without claiming to 
   const target = await feed.connect(false,
     { mode: "bus", id: "replay", line: "A", to: "Town", departure: 100 });
   const now = performance.now();
-  const frame = feed.read(now, 0, 0);
+  const frame = feed.read(now, { x: 0, z: 0 });
   assert.equal(frame.online, false);
   assert.equal(frame.vehicles[0].doors, 1);
   assert.equal(frame.vehicles[0].acceleration, -0.5);
   assert.equal(feed.history(target.id, false).points[0].routeId, "001");
   assert.equal(feed.history(target.id, false).points[0].nextStop, 123);
-  const stale = feed.read(now + 4500, 0, 0);
+  const stale = feed.read(now + 4500, { x: 0, z: 0 });
   assert.equal(stale.vehicles[0].doors, null);
   assert.equal(stale.vehicles[0].acceleration, null);
 });
@@ -92,5 +92,5 @@ for (const ambiguous of [false, true]) test("raw crossing with " +
   const feed = await loadFeed(t, rows);
   if (ambiguous) await assert.rejects(feed.connect(true), /ambiguous/);
   else assert.equal((await feed.connect(true)).id, "a");
-  assert(Number.isFinite(feed.read(performance.now(), 0, 0).time));
+  assert(Number.isFinite(feed.read(performance.now(), { x: 0, z: 0 }).time));
 });

@@ -60,7 +60,7 @@ global.fetch = async (path) => {
 };
 const { connect, read } = await import("../feed.js");
 await connect();
-const sample = (pin) => read(now, 0, 0, 0, false, undefined, pin);
+const sample = (rideSource) => read(now, { x: 0, z: 0, rideSource });
 const report = (worker) =>
   worker.onmessage({
     data: [1, 2, 3].map((id) => [
