@@ -1,10 +1,11 @@
-import { walkingProfile } from "./domain/street.js";
+import { mapSpan, metresPerPixel, overheadPitch } from "./projection.js";
+import { walkingProfile } from "./street.js";
 import { passageCeiling } from "./passage.js";
 
 // Intersect the pointer ray with the ground for a unit camera distance.
 // Near the horizon fall back to a bounded offset to avoid large camera jumps.
 export function groundOffset(px, py, w, h, yaw, el, fov) {
-  const scale = (2 * Math.tan((fov * Math.PI) / 360)) / h;
+  const scale = metresPerPixel(1, h, fov);
   const u = (px - w / 2) * scale,
     v = (py - h / 2) * scale;
   const depth = Math.max(0.15, Math.sin(el) + v * Math.cos(el));
@@ -173,9 +174,9 @@ export function chaseBearing(heading, current, range, obstacles, obstructed) {
 }
 
 // A horizontal drag at a street preset must leave its pitch unchanged.
-// Keep the eye above the pavement at the minimum 30 m orbit radius.
+// Keep the orbit above the horizon. Local clearance is resolved separately.
 export function orbitPitch(current, delta) {
-  return Math.min(1.5707, Math.max(0.05, current + delta));
+  return Math.min(overheadPitch, Math.max(0.05, current + delta));
 }
 
 // Keep an elevated subject centred through a rotation. Ease back to the
@@ -223,7 +224,7 @@ export function sideAim(delta, radius, aspect, length, width, nose = 0) {
   const corner = (x) =>
     Math.atan2((f + nose) * s + x * c, radius - (f + nose) * c + x * s);
   const span = Math.max(corner(-width / 2), corner(width / 2));
-  const halfView = Math.atan(0.84 * aspect * Math.tan(Math.PI / 8));
+  const halfView = Math.atan(0.84 * aspect * (mapSpan / 2));
   const t = Math.tan(Math.max(0, span - halfView));
   return -Math.max(
     centred,

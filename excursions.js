@@ -1,3 +1,4 @@
+import { metresPerPixel, rangeForScale, overheadPitch } from "./domain/projection.js";
 import { sameService, serviceOffer } from "./domain/service.js";
 import { modes } from "./domain/observation.js";
 import { labels } from "./presentation/transit-modes.js";
@@ -469,14 +470,14 @@ export function excursions(api) {
         dx / Math.max(180, w - left - 96),
         dz / Math.max(190, h - bottom - 100),
       );
-      const d = Math.min(3800, Math.max(590, (unit * h) / 0.828));
-      const k = (d * 0.828) / h;
+      const d = Math.min(3800, Math.max(590, rangeForScale(unit, h)));
+      const k = metresPerPixel(d, h);
       api.view(
         (a.x + b.x) / 2 - ((left - 60) * k) / 2,
         (a.z + b.z) / 2 + ((bottom - 90) * k) / 2,
         d,
         0,
-        1.5707,
+        overheadPitch,
         0,
       );
     }

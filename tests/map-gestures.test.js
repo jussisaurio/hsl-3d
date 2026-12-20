@@ -1,3 +1,4 @@
+import { mapRange, flightHeight, WalkLens, RideLens } from "../application/camera-lens.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { installMapGestures } from "../presentation/map-gestures.js";
@@ -42,10 +43,12 @@ function scene(viewName = "pan") {
     top: 15,
     width: 500,
     height: 300,
-    distance: 5.5,
-    altitude: 2.8,
-    walkZoom: 1,
-    rideZoom: 1,
+    targets: {
+      map: { value: 5.5, limits: mapRange },
+      fly: { value: 2.8, limits: flightHeight },
+      walk: new WalkLens(),
+      ride: new RideLens(),
+    },
   };
   const input = installMapGestures(canvas, {
     mac: true,

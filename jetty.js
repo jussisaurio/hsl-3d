@@ -3,7 +3,7 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
-import { gate, gateOrigin, gateAngle } from "./passage.js";
+import { gate, gateOrigin, gateAngle } from "./domain/passage.js";
 export { gateOrigin, gateAngle };
 export const jettyGLSL = `
 #ifdef SUOMENLINNA

@@ -6,8 +6,8 @@ import { PbfReader } from "pbf";
 import { sampleTile, localHeight } from "../surface.js";
 import { unpack, columns } from "../terrain-grid.js";
 import { extrude } from "../buildings.js";
-import { gateAngle, gateOrigin, passageCeiling } from "../passage.js";
-import { slideEye, walkLanding, roofFloor } from "../camera.js";
+import { gateAngle, gateOrigin, passageCeiling } from "../domain/passage.js";
+import { slideEye, walkLanding, roofFloor } from "../domain/camera.js";
 
 const key = "9329-4744";
 const { layers } = new VectorTile(

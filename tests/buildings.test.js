@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { extrude, cells } from "../buildings.js";
-import { clearView } from "../camera.js";
+import { clearView } from "../domain/camera.js";
 function box(x, height, min = 0) {
   return {
     extent: 1216,

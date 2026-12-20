@@ -11,56 +11,56 @@ const site = await createServer({
       enforce: "pre",
       transform(src, id) {
         if (id.endsWith("/main.js")) {
-          assert(src.includes("if (flyingFree) positionFly();"));
-          return src.replace(
-            "if (flyingFree) positionFly();",
-            `
-          if(flyingFree){
+          return src + `
+          const resolveFlight = flyCamera.resolve.bind(flyCamera);
+          flyCamera.resolve = (previous, heading, elevation) => {
+            yaw = heading;
+            el = elevation;
+            const {eye}=flyCamera;
             if (window.dive) {
               const [tx,tz,heading,pitch]=window.dive;
               window.dive=null;
               yaw=heading;
               el=pitch;
-              altitudeScale=Math.sin(el);
+              flyCamera.altitudeScale=Math.sin(el);
               const reach=290*Math.cos(el);
               eye.x=tx+Math.sin(yaw)*reach;
               eye.z=tz+Math.cos(yaw)*reach;
-              eye.y=freeCameraGround(eye.x,eye.z)+290*altitudeScale;
+              eye.y=freeCameraGround(eye.x,eye.z)+290*flyCamera.altitudeScale;
               window.started=true;
             } else if (!window.started) {
               window.started=true;
-              eye.set(15,86,405);
+              Object.assign(eye,{x:15,y:86,z:405});
               yaw=-Math.PI/2;
               el=0;
-              altitudeScale=.8;
+              flyCamera.altitudeScale=.8;
             }
-            positionFly();
-            window.distance=eye.x;window.range=dist;
-          }
-        `,
-          );
+            const focus = resolveFlight(previous, yaw, el);
+            window.distance = eye.x;
+            window.range = focus.distance;
+            return focus;
+          };
+        `;
         }
         if (id.endsWith("/city-detail.js")) {
-          assert(src.includes("ahead.take(page)"));
-          return src
-            .replace(
-              "const task = ahead.take(page);",
-              `
-          const task = ahead.take(page);
-          if(window.started)window.events.push(["demand",page.key,performance.now(),!!task]);
-        `,
-            )
-            .replace(
-              "function readPair(page, state, signal) {",
-              `$&
-          if(signal && window.started)window.events.push(["early",page.key,performance.now(),false,!!future?.distance]);
-        `,
-            )
-            .replace(
-              "ahead.update(now,",
-              `if(window.started)window.scans[Number(ranked)]++;
-          ahead.update(now,`,
-            );
+          // Observe the actual scheduler interface without matching call-site text.
+          return src + `
+          const takePage = ahead.take.bind(ahead);
+          ahead.take = page => {
+            const task = takePage(page);
+            if (window.started) window.events.push(["demand", page.key, performance.now(), !!task]);
+            return task;
+          };
+          const updateAhead = ahead.update.bind(ahead);
+          ahead.update = (now, state, page, read, ...rest) => {
+            if (window.started) window.scans[Number(ranked)]++;
+            return updateAhead(now, state, page, (page, state, signal) => {
+              if (signal && window.started)
+                window.events.push(["early",page.key,performance.now(),false,!!future?.distance]);
+              return read(page,state,signal);
+            }, ...rest);
+          };
+        `;
         }
       },
     },

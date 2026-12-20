@@ -1,6 +1,6 @@
 import { estimated } from "./domain/footpath.js";
 import { walkingProfile } from "./domain/street.js";
-import { roofFloor } from "./camera.js";
+import { roofFloor } from "./domain/camera.js";
 
 // The OSM way is a centreline. Try a parallel line on the same pavement
 // before rejecting a long edge because of a post or the padded roof grid.

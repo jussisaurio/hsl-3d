@@ -1,3 +1,4 @@
+import { cabinLens, roofLens } from "../domain/projection.js";
 import {
   vehicleProfiles,
   vehicleFamilies,
@@ -8,11 +9,11 @@ import { cabinRange } from "../domain/fleet-detail.js";
 // A requested seat survives streaming. The active mount may temporarily
 // be outside, where projection and clearance must match the exterior.
 const windscreen = { family: "coach", view: "windscreen" };
-const roof = { family: "rail", view: "roof" };
-const deck = { family: "ferry", view: "deck" };
+const roof = { family: "rail", view: "roof", fixed: true, lens: roofLens };
+const deck = { family: "ferry", view: "deck", fixed: true };
 
 function inside(fallback, view) {
-  return { family: fallback.family, view, interior: true, fallback };
+  return { family: fallback.family, view, interior: true, fixed: true, lens: cabinLens, fallback };
 }
 const follow = {};
 const chase = { bearing: "chase", label: "Chase", title: "Follow from behind" };
@@ -68,7 +69,7 @@ const rail = {
     label: "Roof",
     title: "Follow the overhead wire from the train roof",
   },
-  railSide: { toggle: "alongside", mount: { family: "rail", view: "side" } },
+  railSide: { toggle: "alongside", mount: { family: "rail", view: "side", fixed: true, lens: roofLens } },
   cab: {
     label: "Window",
     title: "Look out of the passenger window",

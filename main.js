@@ -1,3 +1,5 @@
+import { mapLens, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
+import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
 import { vehicleProfiles, interiorReady, supportsRide } from "./domain/fleet-assets.js";
 import { installSearchPanel } from "./presentation/search-panel.js";
@@ -9,7 +11,8 @@ import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
-import { mapRange, flightHeight, walkLens, rideLens } from "./application/gestures.js";
+import { mapRange, WalkLens, RideLens, zoomTarget, projectLens } from "./application/camera-lens.js";
+import { FlightCamera } from "./application/flight-camera.js";
 import { placeLink } from "./application/place-link.js";
 import { installMapNotices } from "./presentation/map-notices.js";
 import { travelKeys } from "./application/travel.js";
@@ -29,7 +32,6 @@ import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { onSuspension } from "./suspension.js";
-import { passageCeiling } from "./passage.js";
 import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
@@ -77,7 +79,7 @@ import {
   groundOffset,
   translateGround,
   walkLanding,
-} from "./camera.js";
+} from "./domain/camera.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { fleet, skyline } from "./vehicles.js";
 import * as T from "three";
@@ -132,7 +134,7 @@ for (const [id, icon] of Object.entries({
 }))
   $("#" + id).append(createElement(icon));
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(45, 1, 1, 90000);
+  camera = new T.PerspectiveCamera(mapLens.fov, 1, mapLens.near, 90000);
 scene.background = new T.Color("#314b70");
 
 streetLights(terrainLayer);
@@ -378,7 +380,7 @@ function focus(v) {
   if (v.mode === "metro") {
     steer("pan");
     targetDist = 720;
-    el = 1.5707;
+    el = overheadPitch;
     return;
   }
   const fit = (fleetBodies[v.mode].length * h) / (0.69 * w);
@@ -485,18 +487,27 @@ for (const name of ["resize", "pageshow", "focus"])
 for (const name of ["resize", "scroll"])
   window.visualViewport?.addEventListener(name, syncViewport);
 
-// Keep the lens on the vehicle. Apply head movement after the vehicle's
-// pose so a turn in the road carries the current view through the turn.
-let lookYaw = 0, lookPitch = 0, rideZoom = 1;
+const instruments = mapInstruments($("#north svg"), $("#tilt"), $("#scale"));
 const head = new T.Euler(0, 0, 0, "YXZ");
-function centreRide() {
-  lookYaw = lookPitch = 0;
-  rideZoom = 1;
-}
+const walkLens = new WalkLens();
+const rideLens = new RideLens();
+const flyCamera = new FlightCamera({
+  ground: freeCameraGround, roof: roofAt, walkRoof, entrance: entranceFloor, regionalStart,
+});
+const targets = {
+  walk: walkLens,
+  ride: rideLens,
+  fly: flyCamera,
+  map: {
+    limits: mapRange,
+    get value() { return dist; },
+    zoom(factor) {
+      targetDist = clamp(targetDist * factor, mapRange.min, mapRange.max);
+    },
+  },
+};
 function look(horizontal, vertical) {
-  lookYaw += horizontal;
-  lookPitch = clamp(lookPitch + vertical, -1.18, 1.18);
-  if (Math.abs(lookYaw) + Math.abs(lookPitch) > .08) hops.lookedAround();
+  if (rideLens.turn(horizontal, vertical)) hops.lookedAround();
 }
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 const rideExit = ridePanelResource({
@@ -526,7 +537,7 @@ const rideExit = ridePanelResource({
         if (filter && filter !== point.onward.mode) setFilter("");
         onward = point.onward;
         yaw = 0;
-        walkPitch = -.24;
+        walkLens.faceStop(true);
       }
       wake();
     },
@@ -537,7 +548,7 @@ const rideExit = ridePanelResource({
 });
 function syncRide(wasChasing, wasSeated, options) {
   const enabled = session.chasing;
-  centreRide();
+  rideLens.centre();
   if (enabled && (!wasChasing || (session.seated && !wasSeated))) {
     used("ride");
     if (session.seated) used("board");
@@ -661,7 +672,7 @@ $("#region").onclick = () => {
   subject = null;
   selectVehicle(null);
   yaw = 0;
-  el = 1.5707;
+  el = overheadPitch;
   x = -2800;
   z = -7800;
   targetDist = dist = 30000;
@@ -685,14 +696,12 @@ function rotate(direction) {
 }
 $("#left").onclick = () => rotate(-1);
 $("#right").onclick = () => rotate(1);
-$("#north").onclick = () => session.chasing ? centreRide() : session.steering ? turnCamera(-yaw, 0) : (yaw = 0);
+$("#north").onclick = () => session.chasing ? rideLens.centre() : session.steering ? turnCamera(-yaw, 0) : (yaw = 0);
 $("#tilt").onclick = () => {
   steer("pan");
   if (session.chasing) untrack();
-  if (regional) {
-    targetDist = 1800;
-    el = 0.76;
-  } else el = el > 1.5 ? 0.76 : 1.5707;
+  if (regional) targetDist = 1800;
+  el = overheadView(el, regional) ? obliquePitch : overheadPitch;
 };
 function untrack() {
   const wasChasing = session.chasing, wasSeated = session.seated;
@@ -719,25 +728,14 @@ $("#follow").onclick = () => {
   const v = session.observed;
   if (v) followVehicle(v);
 };
-function zoom(f) {
-  if (session.walking) { walkZoom = clamp(walkZoom * f, walkLens.min, walkLens.max); return; }
-  if (session.chasing) { rideZoom = clamp(rideZoom * f, rideLens.min, rideLens.max); return; }
-  zoomWork(performance.now());
-  if (session.steering) {
-    const ground = freeCameraGround(eye.x,eye.z);
-    eye.y = ground + (eye.y - ground) * f;
-    return;
-  }
-  targetDist = clamp(targetDist * f, mapRange.min, mapRange.max);
+function zoom(factor) {
+  const target = zoomTarget(session, targets);
+  if (target === targets.map || target === flyCamera) zoomWork(performance.now());
+  target.zoom(factor);
 }
 $("#plus").onclick = () => zoom(0.7);
 $("#minus").onclick = () => zoom(1.43);
 const travel = travelKeys();
-let walkPitch = 0, walkZoom = 1;
-// Fly owns a world-space eye. The map focus is derived from it for
-// streaming and picking, never used to steer the camera back to ground.
-const eye = new T.Vector3();
-let altitudeScale = 1, flyFov = 45;
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
 let sprint, lastExit, onward;
@@ -774,7 +772,7 @@ function walkChoices(guide) {
 function faceStop(angle, path) {
   if (!session.walking || sprint || session.selected || trips?.active) return;
   yaw -= angle;
-  walkPitch = path ? -.24 : 0;
+  walkLens.faceStop(path);
   wake();
 }
 function getOn(offer) {
@@ -783,7 +781,6 @@ function getOn(offer) {
   if (!supportsRide(v.mode)) return followService(v);
   board(v, hops.continuing(lastExit, online) ? "transfer" : "walk");
 }
-let coveredTakeoff = false;
 function steer(mode) {
   const enabled = mode !== "pan", onFoot = mode === "walk";
   navigation.cancel();
@@ -792,15 +789,12 @@ function steer(mode) {
   if (!onFoot) sprint?.close();
   if (session.steering === enabled && session.walking === onFoot) return;
   if (!enabled) travel.clear();
-  coveredTakeoff = enabled && !onFoot && session.walking &&
-    roofFloor(x, z, roofAt) > freeCameraGround(x,z) + walkingProfile.eyeHeight;
   if (onFoot) {
     interruptTour();
     selectVehicle(null);
     subject = null;
     aimHeight = 0;
-    walkPitch = 0;
-    walkZoom = 1;
+    walkLens.reset();
     // Land at the map centre from above, or at the existing eye nearby.
     if (dist < 50 || (dist < 150 && camera.position.y - freeCameraGround(camera.position.x, camera.position.z) < 15)) {
       x = camera.position.x;
@@ -821,19 +815,13 @@ function steer(mode) {
     if (session.follow) selectVehicle(null);
     subject = null;
     aimHeight = 0;
-    eye.copy(camera.position);
-    // Fly takes over the rendered eye and lens. Walk and Fly use
-    // opposite pitch signs but the same yaw and YXZ rotation order.
-    el = session.walking ? -walkPitch : Math.asin(clamp(camera.matrixWorld.elements[9], -1, 1));
-    flyFov = session.walking ? camera.fov : 45;
-    altitudeScale = clamp((eye.y - freeCameraGround(eye.x, eye.z)) / dist, .02, 4);
+    el = flyCamera.enter(camera, dist, session.walking ? walkLens : null);
     targetDist = dist;
   } else if (!enabled && session.steering && !session.walking && !regional) {
     // Rejoin the ground orbit at the current eye, even after looking up.
-    const rise = Math.max(flightHeight.min, eye.y - heightAt(x,z));
-    const reach = dist * Math.cos(el);
-    el = Math.atan2(rise, reach);
-    dist = targetDist = Math.max(mapRange.min, Math.hypot(reach,rise));
+    const orbit = flyCamera.orbit(heightAt(x,z), dist, el);
+    el = orbit.elevation;
+    dist = targetDist = orbit.distance;
   }
   if (enabled) used(onFoot ? "walk" : "fly");
   session.navigate(mode);
@@ -852,53 +840,21 @@ function turnCamera(dx, dy) {
   session.releaseFollow();
   if (session.walking) {
     yaw += dx;
-    walkPitch = clamp(walkPitch - dy, -1.45, 1.45);
+    walkLens.turn(-dy);
     return;
   }
   yaw += dx;
-  el = clamp(el + dy, -1.5707, 1.5707);
+  el = clamp(el + dy, -overheadPitch, overheadPitch);
 }
 function moveFly(right, back) {
-  // Local +Z points backwards. Pitch rotates that axis, but strafing
-  // always uses the level right vector, including during a turn.
-  // Keep even boosted, shallow flight inside the collision sweep budget.
-  // Regional views have no nearby geometry.
-  if (eye.y < 150 && Math.hypot(right, back) > 180) {
-    const scale = 180 / Math.hypot(right, back);
-    right *= scale;
-    back *= scale;
-  }
-  translateGround(eye, yaw, right, back * Math.cos(el));
-  const rise = back * Math.sin(el);
-  // Only an explicit zoom-out switches a 3D flight to the regional map.
-  eye.y += rise;
-  if (!regional && rise > 0) eye.y = Math.min(eye.y,
-    freeCameraGround(eye.x, eye.z) + (regionalStart - 1) * altitudeScale);
+  flyCamera.move(yaw, el, right, back, regional);
 }
 function positionFly() {
-  eye.x = clamp(eye.x, limits[0] + 100, limits[1] - 100);
-  eye.z = clamp(eye.z, limits[2] + 100, limits[3] - 100);
-  // Walk can stand beneath a shelter or closer to a facade than Fly.
-  // Leave through the same clear corridor before allowing a vertical rise.
-  const safe = coveredTakeoff
-    ? slideEye(camera.position, eye.x, eye.z, walkRoof, entranceFloor, null, freeCameraGround)
-    : eye.y < 150 && slideEye(camera.position, eye.x, eye.z, roofAt, entranceFloor);
-  if (safe) { eye.x = safe.x; eye.z = safe.z; }
-  const ground = freeCameraGround(eye.x,eye.z);
-  // Keep the eye on its original side of a covered passage's ceiling.
-  const ceiling = passageCeiling(eye.x, eye.z);
-  const floor = roofFloor(eye.x, eye.z, roofAt);
-  if (coveredTakeoff && (floor <= ground + walkingProfile.eyeHeight || ceiling >= camera.position.y))
-    coveredTakeoff = false;
-  eye.y = coveredTakeoff ? clamp(eye.y, ground + flightHeight.min, ground + 1.8)
-    : camera.position.y <= ceiling
-    ? clamp(eye.y, ground + flightHeight.min, Math.min(flightHeight.max, ceiling))
-    : clamp(eye.y, Math.max(ground + flightHeight.min, floor), flightHeight.max);
-  dist = targetDist = clamp((eye.y - ground) / altitudeScale, mapRange.min, mapRange.max);
-  if (dist >= regionalStart) el = 1.5707;
-  const reach = dist * Math.cos(el);
-  x = eye.x - reach * Math.sin(yaw);
-  z = eye.z - reach * Math.cos(yaw);
+  const focus = flyCamera.resolve(camera.position, yaw, el);
+  x = focus.x;
+  z = focus.z;
+  el = focus.elevation;
+  dist = targetDist = focus.distance;
 }
 function walkRoof(x, z, centre) {
   return underPasila(x,z) ? -Infinity : roofAt(x,z,false,true,centre);
@@ -924,7 +880,7 @@ let lastPan = -Infinity, pinchStart;
 function pan(dx, dy) {
   lastPan = performance.now();
   if (dx*dx+dy*dy > 16) gestureWork(performance.now());
-  const k = (2 * dist * Math.tan((camera.fov * Math.PI) / 360)) / h;
+  const k = metresPerPixel(dist, h, camera.fov);
   dy /= Math.max(0.22, Math.sin(pitch()));
   moveGround(dx * k, dy * k);
 }
@@ -975,10 +931,7 @@ const gestures = installMapGestures(canvas, {
     get height() { return h; },
     get left() { return viewportX; },
     get top() { return viewportY; },
-    get distance() { return dist; },
-    get altitude() { return Math.max(flightHeight.min, eye.y - freeCameraGround(eye.x, eye.z)); },
-    get walkZoom() { return walkZoom; },
-    get rideZoom() { return rideZoom; },
+    targets,
   },
   actions: {
     pinch, pan, zoom, look, turn: turnCamera, tap: tapMap,
@@ -1072,7 +1025,7 @@ function showStationBoard(event) {
 $("#station-board").onclick = showStationBoard;
 function myLocation() {
   const ride = session.follow && session.pose;
-  const point = ride || (session.steering && !session.walking ? eye : { x, z });
+  const point = ride || (session.steering && !session.walking ? flyCamera.eye : { x, z });
   const source = ride ? ride.mode + " " + ride.line : session.walking ? "on foot" : session.steering ? "below camera" : "map centre";
   return { x: point.x, z: point.z, name: "My location · " + source };
 }
@@ -1085,7 +1038,7 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   targetDist = d;
   subject = aim ? { x: a, z: b, height: aim } : null;
   if (angle !== undefined) yaw = angle;
-  el = elevation ?? (angle === undefined ? 0.76 : 0.39);
+  el = elevation ?? (angle === undefined ? obliquePitch : 0.39);
   lastTiles = -Infinity;
 }
 let feedSecond, feedTime, feedConnected;
@@ -1186,8 +1139,7 @@ function openTrips(request = { kind: "menu" }) {
       sprint(run) {
         sprint = run;
         if (run) {
-          walkPitch = 0;
-          walkZoom = 1;
+          walkLens.reset();
           travel.clear();
           wake();
         }
@@ -1209,10 +1161,7 @@ function openTrips(request = { kind: "menu" }) {
         if (!lens) trips.close();
         setFilter("");
         steer("walk");
-        if (lens) {
-          walkPitch = lens.pitch;
-          walkZoom = lens.fov / 68;
-        }
+        if (lens) walkLens.reset(lens);
         x = a;
         z = b;
         yaw = angle;
@@ -1483,7 +1432,6 @@ function frame(now) {
   if (!regional && overview && (idleLocal || needsOverview())) overview.resume();
   // Compose above the vehicle panel without moving the tracked ground point.
   const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
-  const onRoof = mount?.family === "rail" && !mount.interior;
   const onDeck = mount?.family === "ferry";
   const seated = !!mount?.interior;
   if (session.walking) {
@@ -1497,15 +1445,9 @@ function frame(now) {
     }
   }
   const flyingFree = session.view === "fly";
-  const fov = session.walking ? 68 * walkZoom : flyingFree ? flyFov : (onRoof ? 54 : seated ? (w < h ? 86 : 74) : 45) * rideZoom;
-  const near = session.walking || (flyingFree && dist < 30) ? .12 : seated || onRoof ? 0.169 : 1;
-  if (camera.fov !== fov || camera.near !== near) {
-    camera.fov = fov;
-    camera.near = near;
-    camera.updateProjectionMatrix();
-  }
+  projectLens(camera, session, targets, mount, dist, w < h);
   const shift =
-    !session.steering && !seated && !onRoof && !onDeck && session.selected && !regional && w < 660 && h > w
+    !session.steering && !mount?.fixed && session.selected && !regional && w < 660 && h > w
       ? Math.min(h * 0.19, 154)
       : 0;
   if (shift && !camera.view?.enabled)
@@ -1533,7 +1475,7 @@ function frame(now) {
   const cab = mountView(mount, v, heightAt, w < h, waveTime.value, surface);
   if (cab) yaw = cab.yaw;
   view =
-    session.steering ? {angle: session.walking ? -walkPitch : el, range: dist, lift: 0} : onRoof || onDeck || seated
+    session.steering ? {angle: session.walking ? -walkLens.pitch : el, range: dist, lift: 0} : mount?.fixed
       ? { angle: cab.pitch, range: cab.distance, lift: 0 }
       : clearView(
           x,
@@ -1569,9 +1511,9 @@ function frame(now) {
       onward = undefined;
     }
     camera.position.set(x, freeCameraGround(x,z) + walkingProfile.eyeHeight, z);
-    camera.rotation.set(walkPitch, yaw, 0, "YXZ");
+    camera.rotation.set(walkLens.pitch, yaw, 0, "YXZ");
   } else if (flyingFree) {
-    camera.position.copy(eye);
+    camera.position.copy(flyCamera.eye);
     camera.rotation.set(-el, yaw, 0, "YXZ");
   } else if (cab) camera.lookAt(x + cab.aim.x, surface + cab.aim.y, z + cab.aim.z);
   else
@@ -1580,10 +1522,9 @@ function frame(now) {
       surface + rideAimHeight(ride, v, aimHeight),
       z + Math.cos(heading) * offset,
     );
-  if (session.chasing && (lookYaw || lookPitch)) {
+  if (session.chasing && (rideLens.yaw || rideLens.pitch)) {
     head.setFromQuaternion(camera.quaternion, "YXZ");
-    head.y += lookYaw;
-    head.x = clamp(head.x + lookPitch, -1.52, 1.52);
+    rideLens.orient(head);
     camera.quaternion.setFromEuler(head);
   }
   camera.updateMatrixWorld();
@@ -1609,19 +1550,8 @@ function frame(now) {
         camera.position.z - z - cab.aim.z,
       )
     : yaw;
-  $("#north svg").style.transform = "rotate(" + (bearing + lookYaw) + "rad)";
-  const toggle = regional || el > 1.5 ? "3D" : "2D";
-  if ($("#tilt").textContent !== toggle) $("#tilt").textContent = toggle;
-  let unit = (range * 0.828) / h,
-    meters =
-      [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find(
-        (n) => n / unit > 45,
-      ) || 1000;
-  // Quantize subpixel changes so the footer needn't reflow every frame.
-  const scaleWidth = Math.round(meters / unit) + "px";
-  if ($("#scale").style.width !== scaleWidth) $("#scale").style.width = scaleWidth;
-  const legend = meters < 1000 ? meters + " m" : meters / 1000 + " km";
-  if ($("#scale").textContent !== legend) $("#scale").textContent = legend;
+  instruments(bearing + rideLens.yaw, overheadView(el, regional), range, h,
+    regional ? mapLens.fov : camera.fov);
   if (!regional) monitor?.gpu();
   let cars, pedestrians;
   if (!regional) {

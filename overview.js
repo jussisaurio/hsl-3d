@@ -1,3 +1,4 @@
+import { metresPerPixel } from "./domain/projection.js";
 import { overviewSource } from "./domain/map-source.js";
 import { unproject, tileSize, tilesAcross } from "./domain/grid.js";
 import { routeData } from "./route-data.js";
@@ -115,7 +116,7 @@ export async function loadOverview(container, needed, idle) {
       scale = dist;
       bearing = yaw;
       const zoom = Math.log2(
-        (tileSize * tilesAcross * h) / (512 * 2 * dist * Math.tan(Math.PI / 8)),
+        (tileSize * tilesAcross) / (512 * metresPerPixel(dist, h)),
       );
       if (resized) {
         margin = overscan(w, h);

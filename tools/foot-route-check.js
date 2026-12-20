@@ -11,7 +11,7 @@ const site = await createServer({
         if (!id.endsWith("/main.js")) return;
         return (
           src +
-          "\nwindow.here=()=>[x,z];window.pose=()=>[...camera.position.toArray(),coveredTakeoff];window.stand=(a,b)=>{steer('walk');x=a;z=b;lastTiles=-Infinity;};"
+          "\nwindow.here=()=>[x,z];window.pose=()=>[...camera.position.toArray(),flyCamera.covered];window.stand=(a,b)=>{steer('walk');x=a;z=b;lastTiles=-Infinity;};"
         );
       },
     },

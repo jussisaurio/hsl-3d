@@ -5,7 +5,7 @@ const { VectorTile } = await import(
   base + "/node_modules/@mapbox/vector-tile/index.js"
 );
 const { PbfReader } = await import(base + "/node_modules/pbf/index.js");
-const { roofFloor } = await import(base + "/camera.js");
+const { roofFloor } = await import(base + "/domain/camera.js");
 const { sampleTile } = await import(base + "/surface.js");
 const { footways } = await import(base + "/footways.js");
 const { roads } = await import(base + "/road-strips.js");

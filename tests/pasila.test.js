@@ -9,7 +9,7 @@ import { unpack, columns } from "../terrain-grid.js";
 import { sampleTile, localHeight } from "../surface.js";
 import { extrude } from "../buildings.js";
 import { roads } from "../road-strips.js";
-import { walkLanding, slideEye } from "../camera.js";
+import { walkLanding, slideEye } from "../domain/camera.js";
 import { pasilaPart, underPasila } from "../pasila.js";
 
 const key = "9326-4739";

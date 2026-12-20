@@ -13,7 +13,7 @@ import { unpack, columns } from "../terrain-grid.js";
 import { extrude } from "../buildings.js";
 import { walkingHeight } from "../walk-height.js";
 import { footRoute, footGraph, sheetFor } from "../foot-route.js";
-import { roofFloor } from "../camera.js";
+import { roofFloor } from "../domain/camera.js";
 const canopies = JSON.parse(file("public/canopies.json"));
 const { heights } = unpack(gunzipSync(file("public/terrain.bin")));
 const cache = new Map();

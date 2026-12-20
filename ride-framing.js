@@ -1,7 +1,7 @@
 import { fleetBodies } from "./domain/fleet.js";
 import { train } from "./domain/train.js";
 import { cabView, deckView, roofView, trainChase } from "./cab-view.js";
-import { chaseBearing, sideAim } from "./camera.js";
+import { chaseBearing, sideAim } from "./domain/camera.js";
 
 const frontAngle = 2.99;
 const ferryOffset = (width) => (width < 600 ? 0.225 : 0.41);

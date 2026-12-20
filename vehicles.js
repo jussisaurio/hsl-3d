@@ -1,3 +1,4 @@
+import { mapSpan, verticalSpan } from "./domain/projection.js";
 import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
@@ -1532,7 +1533,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     signs.begin();
     const railDetail = detailedTrains(vehicles,selected,x,z,dist,!!mount?.interior);
     const eye = lens?.position;
-    const lensScale = lens ? Math.tan(lens.fov * Math.PI / 360) / Math.tan(Math.PI / 8) : 1;
+    const lensScale = lens ? verticalSpan(lens.fov) / mapSpan : 1;
     const nearby = selectCoaches(vehicles, filter, selected, x, z, dist, eye);
     effects.count = 0;
     let trainEffects = 0;

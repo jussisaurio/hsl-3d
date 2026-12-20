@@ -21,7 +21,7 @@ const { roads } = await import(base + "/road-strips.js");
 const { tramTile, alignStream } = await import(base + "/tram.js");
 const { travelKeys } = await import(base + "/application/travel.js");
 const { translateGround, slideEye, walkLanding } = await import(
-  base + "/camera.js"
+  base + "/domain/camera.js"
 );
 const { extrude } = await import(base + "/buildings.js");
 const { sampleTile } = await import(base + "/surface.js");

@@ -49,7 +49,7 @@ function inject(src, id) {
  }
  if(window.rideTrace.length<2400)window.rideTrace.push({
   now,submitted:performance.now(),time:feedTime,id:selected,online,follow,chasing,operatorSeat,seatRide,seated:!!seated,held:!!heldPose,staleExit:!!heldPose&&document.querySelector("#alight")?.hidden===false,
-  fov:camera.fov,p:camera.position.toArray(),q:camera.quaternion.toArray(),lookYaw,lookPitch,
+  fov:camera.fov,p:camera.position.toArray(),q:camera.quaternion.toArray(),lookYaw:rideLens.yaw,lookPitch:rideLens.pitch,
   station:atCentralStation(),v:v&&[v.x,v.z,v.angle],key:window.rideKey
  });`,
   );

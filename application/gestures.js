@@ -1,11 +1,4 @@
-// The orbit value is a distance in metres. Walk and ride values are
-// field-of-view multipliers, independent of the map distance.
-export const mapRange = Object.freeze({ min: 5.5, max: 32000 });
-// Flight changes altitude above terrain, even when streaming range is
-// already at its minimum. The camera collision pass enforces local ceilings.
-export const flightHeight = Object.freeze({ min: 1.4, max: 32000 });
-export const walkLens = Object.freeze({ min: 0.45, max: 1.3 });
-export const rideLens = Object.freeze({ min: 0.45, max: 1.25 });
+import { mapRange } from "./camera-lens.js";
 
 export function wheelInput(mac) {
   let last = -Infinity,

@@ -1,8 +1,5 @@
+import { zoomTarget } from "../application/camera-lens.js";
 import {
-  mapRange,
-  flightHeight,
-  walkLens,
-  rideLens,
   trackpadZoom,
   twoFingerMotion,
   wheelInput,
@@ -46,12 +43,8 @@ export function installMapGestures(canvas, { mac, session, view, actions }) {
     magnify.flush();
   }
   function queueScale(logScale, x, y) {
-    if (session.walking) magnify.push(logScale, x, y, view.walkZoom, walkLens);
-    else if (session.chasing)
-      magnify.push(logScale, x, y, view.rideZoom, rideLens);
-    else if (session.view === "fly")
-      magnify.push(logScale, x, y, view.altitude, flightHeight);
-    else magnify.push(logScale, x, y, view.distance, mapRange);
+    const target = zoomTarget(session, view.targets);
+    magnify.push(logScale, x, y, target.value, target.limits);
   }
   for (const name of ["pointerdown", "keydown", "gesturestart"])
     listen(host, name, flush, true, true);

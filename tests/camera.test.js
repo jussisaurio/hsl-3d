@@ -6,7 +6,7 @@ import {
   landmarkAim,
   orbitPitch,
   groundOffset,
-} from "../camera.js";
+} from "../domain/camera.js";
 import { PerspectiveCamera, Vector3 } from "three";
 assert.equal(travelHint(new Map([["KeyW","z"],["KeyA","q"],["KeyS","s"],["KeyD","d"]])), "ZQSD");
 assert.equal(travelHint(new Map()), travelHint());
@@ -77,7 +77,7 @@ assert.equal(
   twoFingerMotion(left, right, point(30, 50), point(70, 50)).scale,
   2,
 );
-import { chaseBearing } from "../camera.js";
+import { chaseBearing } from "../domain/camera.js";
 assert.equal(chaseBearing(0, 0.095, 36, []), 0.095);
 assert.ok(chaseBearing(0, 0.095, 36, [2.5, 31, 2, 2.5, 18, 2]) < 0);
 assert.ok(Math.abs(chaseBearing(0, 0, 36, [3, 31, 2, -3, 31, 2])) < 0.01);
@@ -103,7 +103,7 @@ const clear = () => false;
 const blocked = (x, z) => z > 10 && Math.abs(x) < 4;
 assert.ok(Math.abs(chaseBearing(0, 0.095, 25, [], blocked)) > 0.3);
 assert.notEqual(chaseBearing(0, 0.095, 25, [2, 22, 0.09], clear), 0.095);
-import { sideAim } from "../camera.js";
+import { sideAim } from "../domain/camera.js";
 for (const [length, width, r] of [
   [12.8, 2.55, 14.65],
   [28, 2.4, 25.35],
@@ -178,7 +178,7 @@ for (const rate of [60, 120]) {
   }
 }
 
-const { slideEye } = await import("../camera.js");
+const { slideEye } = await import("../domain/camera.js");
 const testFacade = (x, z) => (x >= 5 && x < 7 ? 22 : -Infinity);
 const eye = { x: 0, z: 0, y: 3 };
 const along = slideEye(eye, 40, 11, testFacade);
@@ -213,7 +213,7 @@ travel.clear();
 travel.press({code: "KeyW", repeat:true});
 assert(!travel.active);
 
-const { translateGround, walkLanding } = await import("../camera.js");
+const { translateGround, walkLanding } = await import("../domain/camera.js");
 for(let i=-16;i<=16;i++) {
   camera.rotation.set(.13,i*Math.PI/8,0,"YXZ");
   const heading = camera.getWorldDirection(new Vector3());

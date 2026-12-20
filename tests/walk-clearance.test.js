@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createWalkSweep } from "../walk-clearance.js";
-import { slideEye } from "../camera.js";
+import { slideEye } from "../domain/camera.js";
 const walkObstacles = createWalkSweep();
 const train = { mode: "train", x: 0, z: 0, angle: 0 };
 function move(start, end, vehicle, filter = "") {
