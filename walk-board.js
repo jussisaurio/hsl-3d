@@ -2,6 +2,30 @@ import { boardContexts } from "./alert-match.js";
 import { attachNotices } from "./service-notices.js";
 import { terminus } from "./stop-search.js";
 
+function forecast(row) {
+  return row.cancelled
+    ? "Cancelled " + row.cancelledAt
+    : (row.live ? "Live " : "Sched. ") + row.when;
+}
+
+// Only collapse a board with one unambiguous direction. A later short
+// turn isn't a replacement for a cancelled through service.
+function waitPreview(matches, next) {
+  const first = matches[0];
+  const end = terminus(first?.to);
+  if (!end || matches.some((row) => terminus(row.to) !== end)) return "";
+  const name = first.to.split(/\s+via\s+/i, 1)[0];
+  if (!first.cancelled) return name + " · " + forecast(first);
+
+  return (
+    name +
+    " · " +
+    forecast(first) +
+    " · " +
+    (next ? "Next " + forecast(next) : "No later departure listed")
+  );
+}
+
 // Keep one timetable reader while changing direction. The public feed
 // doesn't consistently identify a trip, so a pick follows the destination.
 export function walkBoard(host, endpoint, pick, choose) {
@@ -30,7 +54,19 @@ export function walkBoard(host, endpoint, pick, choose) {
       preventScroll: true,
     });
   };
-  host.replaceChildren(reset, list, others, hint, alerts);
+  const toggle = document.createElement("button");
+  toggle.className = "wait-preview";
+  toggle.setAttribute("aria-live", "polite");
+  const details = document.createElement("div");
+  details.className = "wait-details";
+  details.append(reset, list, others);
+  let expanded = !pick.wanted;
+  toggle.onclick = () => {
+    expanded = !expanded;
+    render(...frame);
+    host.scrollTop = 0;
+  };
+  host.replaceChildren(toggle, details, hint, alerts);
   let frame,
     notices,
     shown = [];
@@ -58,16 +94,33 @@ export function walkBoard(host, endpoint, pick, choose) {
         (!pick.wanted || String(row.line) === pick.wanted) &&
         (!destination || terminus(row.to) === destination),
     );
-    shown = browsing ? different : matches.slice(0, 3);
+    const next =
+      !browsing &&
+      pick.wanted &&
+      matches[0]?.cancelled &&
+      matches.find(
+        (row) =>
+          !row.cancelled &&
+          row.at > matches[0].at &&
+          terminus(row.to) === terminus(matches[0].to),
+      );
+    const preview = !browsing && pick.wanted && waitPreview(matches, next);
+    toggle.hidden = !preview;
+    details.hidden = !!preview && !expanded;
+    toggle.setAttribute("aria-expanded", String(!details.hidden));
+    toggle.textContent = details.hidden ? preview + "  ›" : "Hide timetable";
+    toggle.classList.toggle(
+      "interrupted",
+      !!matches[0]?.cancelled && details.hidden,
+    );
+    shown = browsing ? different : pick.wanted ? matches : matches.slice(0, 3);
     const focus =
       list.contains(document.activeElement) &&
       document.activeElement.dataset.service;
     list.replaceChildren();
     for (const row of shown) {
       const button = document.createElement("button");
-      const when = row.cancelled
-        ? "Cancelled"
-        : (row.live ? "Live " : "Sched. ") + row.when;
+      const when = forecast(row);
       for (const text of [row.line, row.to || "—", when]) {
         const cell = document.createElement("span");
         cell.textContent = text;
@@ -98,6 +151,7 @@ export function walkBoard(host, endpoint, pick, choose) {
           browsing = false;
           pick.wanted = String(row.line);
           pick.to = row.to;
+          expanded = true;
           choose(pick);
           render(...frame);
           reset.focus({ preventScroll: true });
@@ -113,8 +167,11 @@ export function walkBoard(host, endpoint, pick, choose) {
         : message;
     if (browsing) list.prepend("Other lines · check your destination");
     hint.textContent =
-      (list.querySelector("button:enabled") ? "Tap to wait · " : "") +
-      "Helsinki time · © Digitransit";
+      (details.hidden
+        ? "Show times · "
+        : list.querySelector("button:enabled")
+          ? "Tap to wait · "
+          : "") + "Helsinki time · © Digitransit";
     if (stop?.id) {
       if (!notices)
         notices = attachNotices(alerts, endpoint, (now) =>

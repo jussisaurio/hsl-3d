@@ -189,6 +189,55 @@ try {
           document.querySelector("#status").textContent === "Live" &&
           performance.getEntriesByName("hsl-station").length,
       );
+      if (!live && direction) {
+        const states = await page.evaluate(async () => {
+          const { walkBoard } = await import("/walk-board.js");
+          const host = document.createElement("section");
+          const pick = { wanted: "2", to: "Messukeskus" };
+          const board = walkBoard(host, "", pick, () => {
+            throw Error("changed wait");
+          });
+          const line = {
+            line: "2",
+            to: "Messukeskus via Lasipalatsi",
+            at: 1,
+            live: true,
+            when: "2 min",
+          };
+          const cancelled = { ...line, cancelled: true, cancelledAt: "20:43" };
+          const short = { ...line, at: 2, to: "Pasila" };
+          const later = { ...line, at: 5, live: false, when: "20:54" };
+          const result = [];
+          for (const rows of [
+            [line, short],
+            [cancelled, short],
+            [
+              cancelled,
+              short,
+              { ...cancelled, at: 3 },
+              { ...cancelled, at: 4 },
+              later,
+            ],
+            [],
+            [line],
+          ]) {
+            board.render(rows, "Departures unavailable");
+            const preview = host.querySelector(".wait-preview");
+            result.push(
+              preview.hidden
+                ? host.querySelector(".wait-details").textContent
+                : preview.textContent,
+            );
+          }
+          board.close();
+          return result;
+        });
+        assert.match(states[0], /Messukeskus · Live 2 min/);
+        assert.match(states[1], /Cancelled 20:43 · No later departure listed/);
+        assert.match(states[2], /Cancelled 20:43 · Next Sched. 20:54/);
+        assert.match(states[3], /Departures unavailable/);
+        assert.equal(states[4], states[0]);
+      }
       await page.click("#mode-walk");
       const board = page.locator('#boarding [data-vehicle="fixture"]');
       await board.waitFor();
@@ -244,6 +293,12 @@ try {
         await page.waitForTimeout(300);
         console.log(engine.name(), await panel.innerText(), requests);
         if (!actual) {
+          if (!direction) {
+            const preview = panel.locator(".wait-preview");
+            assert.match(await preview.innerText(), /Latokartano · Live 2 min/);
+            assert.equal(await preview.getAttribute("aria-expanded"), "false");
+            await preview.click();
+          }
           assert.match(await panel.innerText(), /Live 2 min/);
           assert.equal(await panel.locator("button[data-state]").count(), 3);
           assert.match(await panel.innerText(), /Cancelled/);

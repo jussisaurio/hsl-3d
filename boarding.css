@@ -343,6 +343,17 @@
   font-size: 13px;
   color: #91f5de;
 }
+#walk-times .wait-preview {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px;
+  font: 650 13px/1.35 system-ui;
+  color: #a4ffe3;
+}
+#walk-times .wait-preview.interrupted {
+  color: #ffbf9d;
+}
+#walk-times .wait-preview[hidden],
 #walk-times .other-lines[hidden],
 #walk-times .all-headsigns[hidden] {
   display: none;

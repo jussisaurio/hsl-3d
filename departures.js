@@ -99,6 +99,9 @@ export function watchBoard(stop, node, filter, onDraw) {
         values.push({
           ...r,
           minutes,
+          cancelledAt: r.cancelled
+            ? hhmm((r.scheduledAt ?? r.at) * 1000)
+            : undefined,
           when: r.cancelled
             ? "Cancelled"
             : r.live
