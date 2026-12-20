@@ -34,7 +34,7 @@ const generated = new Map();
 let wallTiles;
 const payloads = new Set();
 let input = 0, output = 0;
-const centralPages = new Set(JSON.parse(await readFile("public/city/detail/index.json")).map(p=>p.key));
+
 const entries = await readdir("public", {recursive:true, withFileTypes:true});
 for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   (a.parentPath+"/"+a.name).localeCompare(b.parentPath+"/"+b.name,"en"))) {
@@ -80,7 +80,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   const survey = path.match(/^\/city\/(\d+-\d+)-\d+\.bin$/);
   const detail = path.match(/^\/city\/detail\/([0-9-]+)\.bin$/);
   if (detail) {
-    bytes = gzipSync(await compileDetail(bytes, detail[1], centralPages.has(detail[1])), {level:9});
+    bytes = gzipSync(await compileDetail(bytes, detail[1]), {level:9});
     ext = ".pack";
   }
   if (survey) {

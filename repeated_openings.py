@@ -284,8 +284,16 @@ def _regular(cols, edges):
     while i < len(cols):
         a, b, s, ok = cols[i]
         i += 1
-        if s < max(0.31 * score, 55):
+        if s < 55:
             continue
+        if s < 0.31 * score:
+            # Wider ornamental bays can score below the dominant narrow
+            # windows. Require two strong jambs on three floors and
+            # opposite edge directions on at least one of those floors.
+            left, right = edges[:, a], edges[:, b]
+            strong = np.minimum(abs(left), abs(right)) >= 8
+            if strong.sum() < 3 or not (strong & (left * right < 0)).any():
+                continue
         if regular:
             # Merge a tightly spaced pair of half-width lights when this
             # matches the other bays on the same elevation.
@@ -344,7 +352,9 @@ def repeated_windows(rgb, mask, clearance=64):
             if not m[y:v, x:u].all():
                 continue
             if not ok[i]:
-                contrast = np.abs(dx[y + 2 : v - 2, [x, u]].mean(axis=0))
+                # Reflections can reverse polarity along a single jamb.
+                # A median rejects isolated strong edges across the pane.
+                contrast = np.median(abs(dx[y + 2 : v - 2, [x, u]]), axis=0)
                 horizontal = np.minimum(
                     abs(dy[y - 3 : y + 4, x + 2 : u - 1]).max(axis=0), 48
                 ).mean()

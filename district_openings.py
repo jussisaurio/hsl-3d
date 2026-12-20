@@ -123,22 +123,21 @@ def ruusulankatu():
                 yield x - 13, y - 10, 26, 22
 
 
+station_front = json.loads((Path(__file__).parent / "domain/station-front.json").read_text())
+
+
 def station_bays(patch):
-    # Three-light windows at the station. Contrast detection often locks
-    # onto a single light or the shadow of the adjoining stone pier.
-    if patch == 258:
-        for i in range(18):
-            x = round(51 + i * 59.9)
-            yield x, 77, 34, 30
-            yield x, 137, 34, 30
-            if i in (0, 17):
-                continue  # end entrances
-            if i in (8, 9):
-                yield x + 1, 186, 34, 19  # transoms above the double doors
-            elif i in (7, 10):
-                yield x + 1, 186, 34, 52
-            else:
-                yield x + 1, 198, 34, 40
+    front = station_front
+    if patch == front["triangle"]:
+        assert pixels == front["pixelsPerMetre"]
+        for i, name in enumerate(front["bays"]):
+            x = round(front["firstLeftPx"] + i * front["pitchPx"])
+            for y, h in front["upperLightsPx"]:
+                yield x, y, front["widthPx"], h
+            lower = front["profiles"][name].get("lowerLightPx")
+            if lower:
+                y, h = lower
+                yield x + 1, y, front["widthPx"], h
     elif patch == 21:
         for i in range(8):
             x = 13 + 56 * i
@@ -189,7 +188,7 @@ def process(name, inspect=False, repeated=False):
         if name == "9326-4741-15-18652-9482" and i == 256:
             assert rgb.shape[:2] == (338, 776)
             found = list(ruusulankatu())
-        elif name == "18-149234-75875" and i in (21, 258, 279, 656):
+        elif name == station_front["page"] and i in (21, station_front["triangle"], 279, 656):
             found = list(station_bays(i))
         elif len(found) >= 4:
             found.extend(recover(rgb, mask, found))

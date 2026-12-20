@@ -53,7 +53,7 @@ try {
     const { flatDetail } = await import("/detail-flat.js");
     const key = "17-74617-37940";
     const source = await (await fetch("/city/detail/" + key + ".bin")).blob();
-    const raw = await preparePage({ source, key, centre: true });
+    const raw = await preparePage({ source, key });
     const groups = (await (await fetch("/city/walls/index.json")).json())[key];
     async function texture(path) {
       const bitmap = await createImageBitmap(await (await fetch(path)).blob());

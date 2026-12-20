@@ -1,10 +1,8 @@
-import { stationTile } from "./domain/grid.js";
 import { faceNormals } from "./survey-normals.js";
 import { indexSurvey } from "./survey-index.js";
 import { surveyBounds } from "./survey-view.js";
 import { unpackSurvey } from "./survey-codec.js";
-import { openWestHall } from "./west-hall.js";
-import { clearCanopy } from "./kiosk-footprint.js";
+import { repairOpenings } from "./survey-openings.js";
 import styles from "./survey-styles.json" with { type: "json" };
 import { fitWalls } from "./wall-height.js";
 export function prepareMesh(v, packed = false) {
@@ -30,10 +28,7 @@ export function prepareMesh(v, packed = false) {
 
 export function repairSheet(vertices, key, record, path) {
   fitWalls(vertices, record, styles[path]);
-  if (key === stationTile) {
-    clearCanopy(vertices);
-    openWestHall(vertices);
-  }
+  repairOpenings(vertices, key, "tile");
   return prepareMesh(vertices, true);
 }
 

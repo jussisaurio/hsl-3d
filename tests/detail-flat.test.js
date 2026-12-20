@@ -7,7 +7,6 @@ const first = process.argv.includes("--first");
 const json = (path) =>
   JSON.parse(readFileSync("public/city/" + path + ".json"));
 const walls = { ...json("walls/index"), ...json("walls/blocks") };
-const central = new Set(json("detail/index").map((p) => p.key));
 let pages = 0,
   corners = 0,
   used = 0,
@@ -20,7 +19,7 @@ for (const file of readdirSync("public/city/detail")) {
   const key = file.slice(0, -4),
     groups = walls[key] ?? [];
   const source = new Blob([readFileSync("public/city/detail/" + file)]);
-  const mesh = await preparePage({ source, key, centre: central.has(key) });
+  const mesh = await preparePage({ source, key });
   const { indices, vertices, normals } = flatDetail(mesh, first);
   const owners = new Uint32Array(indices.length);
   const slots = new Int32Array(vertices.length / 5).fill(-1);

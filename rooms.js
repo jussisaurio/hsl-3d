@@ -2,6 +2,8 @@ import { tileSize } from "./domain/grid.js";
 import { printLayout, usePrints } from "./retail-print.js";
 import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
+import { frontageFor, westHall } from "./domain/survey-sites.js";
+import { openingType, needsHardware } from "./domain/openings.js";
 import {excludeOfficeWindows} from "./west-hall.js";
 import { roomVariation } from "./night-room.js";
 import {
@@ -396,7 +398,7 @@ function fillWindows(panes, data, eye) {
     c.fromArray(roomVariation(x, y, z));
     if (data[i] < 0) {
       // Low bits of the complemented group encode display, sign, door or lobby.
-      const type = ~data[i] & 3;
+      const type = openingType(data[i]);
       c.g += 1 + type;
       const tile = panes.userData.layout?.[i/8];
       if (tile) {
@@ -446,12 +448,6 @@ export function disposeWindows(mesh) {
   }
   delete mesh.userData.windowJob;
 }
-const doorPages = new Set([
-  "9327-4740-15-18655-9481", "9327-4741-15-18655-9482",
-  "9326-4741-15-18652-9482", "9326-4741-15-18652-9483", "9326-4742-15-18652-9484",
-  "18-149234-75875", "17-74617-37943", "17-74619-37942", "17-74620-37941",
-]);
-
 export function updateWindows(mesh, distance, eye) {
   if (distance > 131) {
     disposeWindows(mesh);
@@ -486,10 +482,11 @@ export function updateWindows(mesh, distance, eye) {
       await uploadSlot();
       if (signal.aborted) return;
       job.data = readWindows(bytes);
-      if(mesh.name==="17-74616-37937")job.data=excludeOfficeWindows(job.data,1);
+      const front = frontageFor(mesh.name);
+      if (mesh.name === westHall.page) job.data = excludeOfficeWindows(job.data, 1);
       job.panes = windows(job.data, uniforms, eye);
       mesh.add(job.panes);
-      if (uniforms.grain && doorPages.has(mesh.name)) {
+      if (uniforms.grain && needsHardware(job.data, front)) {
         // Keep the market canopy independent if the hardware chunk fails.
         import("./doorway.js").then(({ doorwayDetails }) => {
           if (signal.aborted) return;
@@ -499,7 +496,7 @@ export function updateWindows(mesh, distance, eye) {
           if (!signal.aborted) console.warn("Door details unavailable", e);
         });
       }
-      if (mesh.name === "17-74619-37942") {
+      if (front?.market) {
         const { marketFront } = await import("./market-front.js");
         if (signal.aborted) return;
         job.front = marketFront();

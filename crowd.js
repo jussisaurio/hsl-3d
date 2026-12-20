@@ -1,3 +1,4 @@
+import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
 import { crowdDrawList } from "./crowd-draw.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -229,6 +230,7 @@ const shader = new T.ShaderMaterial({
  ${sunlightGLSL}
  ${lampGLSL}
 ${passingLightGLSL}
+${bookshopFrame}
  ${atmosphereGLSL}
  ${crowdFade}
  void main(){
@@ -310,7 +312,7 @@ ${passingLightGLSL}
   if(!daylight){
     key+=localLamp(wPos,n,normalize(eye),.12)+passingLight(wPos,n);
     if(wPos.x>232.&&wPos.x<278.&&wPos.z>722.&&wPos.z<736.){
-      float z=wPos.z-727.2268+(wPos.x-234.878)*.04933;
+      float z=shopCoords(wPos.xz).y;
       float bounce=smoothstep(-3.,.0,z)*(1.-smoothstep(.0,7.,z));
       key+=vec3(.69,.46,.263)*bounce*max(.0,.32-.61*n.z+.24*n.y);
     }

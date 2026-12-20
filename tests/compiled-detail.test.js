@@ -15,9 +15,6 @@ const table = (
   )
 ).default;
 const files = JSON.parse(gunzipSync(read(dir + table[detailIndex])));
-const central = new Set(
-  JSON.parse(read("public/city/detail/index.json")).map((p) => p.key),
-);
 const pages = [];
 let bytes = 0,
   baseline = 0,
@@ -59,9 +56,8 @@ for (const file of readdirSync("public/city/detail").sort()) {
   const old = zipped.length < raw.length * 0.95 ? zipped : raw;
   const packed = read(dir + files[path]);
   const unpacked = gunzipSync(packed);
-  const centre = central.has(key);
-  const page = { key, centre, source: new Blob([unpacked]) };
-  const expected = await original({ key, centre, source: new Blob([raw]) });
+  const page = { key, source: new Blob([unpacked]) };
+  const expected = await original({ key, source: new Blob([raw]) });
   output = null;
   await self.onmessage({ data: { page } });
   assert.deepEqual(output, expected, key);
@@ -93,7 +89,7 @@ for (const file of readdirSync("public/city/detail").sort()) {
   bytes += packed.length;
   expanded += unpacked.length;
   rawBytes += raw.length;
-  pages.push({ key, centre, old, packed });
+  pages.push({ key, old, packed });
 }
 const hash = digest.digest("hex");
 console.log({
@@ -135,12 +131,11 @@ if (process.argv.includes("--profile")) {
       global.gc?.();
       const start = performance.now();
       let count = 0;
-      for (const { key, centre, old, packed } of pages) {
+      for (const { key, old, packed } of pages) {
         const b = k ? packed : old;
         const data = b[0] === 31 && b[1] === 139 ? gunzipSync(b) : b;
         const result = await (k ? compiled : original)({
           key,
-          centre,
           source: new Blob([data]),
         });
         count += result.vertices.length;

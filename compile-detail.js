@@ -4,9 +4,9 @@ import { packSurvey } from "./survey-codec.js";
 
 // Run the same municipal wall fitting and site-specific openings as the
 // raw-data viewer. Keep triangle order for native window and shop ranges.
-export async function compileDetail(bytes, key, centre) {
+export async function compileDetail(bytes, key) {
   const { vertices, boxes, bookshop, min, max, center, radius } =
-    await preparePage({ source: new Blob([bytes]), key, centre });
+    await preparePage({ source: new Blob([bytes]), key });
   const header = new ArrayBuffer(headerSize);
   new Uint32Array(header, 0, 4).set([
     magic,

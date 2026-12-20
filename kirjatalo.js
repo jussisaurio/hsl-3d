@@ -1,3 +1,4 @@
+import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import {streetPhoto} from "./street-photo.js";
 import * as T from "three";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
@@ -6,7 +7,7 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
 import { facade, setGlass, glazingUniforms, glazingGLSL } from "./glazing.js";
 
-import { nx, nz, point } from "./arcade.js";
+import { nx, nz, point, piers, upper, aisle, entrance, shopfronts, shopBays } from "./domain/bookshop.js";
 export { shopPage, openArcade } from "./arcade.js";
 
 export function fittings() {
@@ -60,13 +61,13 @@ export function fittings() {
   const patina = [0.34, 0.372, 0.338],
     frame = [0.746, 0.745, 0.678];
   box(0.01, 40.04, 10.72, 31.12, 0.025, 0.213, patina);
-  for (let i = 0; i < 15; i++) {
-    const a = 0.24 + i * 2.777;
+  for (let i = 0; i <= upper.bays; i++) {
+    const a = upper.start + i * upper.pitch;
     box(a - 0.097, a + 0.097, 10.72, 31.12, 0.202, 0.443, bronze);
     box(a - 0.052, a + 0.052, 10.72, 31.12, 0.438, 0.46, patina);
-    if (i === 14) continue;
-    for (let j = 0; j < 5; j++) {
-      const b = 11.42 + j * 4.038;
+    if (i === upper.bays) continue;
+    for (let j = 0; j < upper.rows; j++) {
+      const b = upper.sill + j * upper.rise;
       box(a + 0.114, a + 2.665, b, b + 2.91, 0.222, 0.278, frame);
       box(a + 0.21, a + 2.569, b + 0.111, b + 2.806, 0.276, 0.29, dark, 6);
       box(a + 0.108, a + 2.67, b - 0.066, b + 0.04, 0.242, 0.447, patina);
@@ -76,11 +77,11 @@ export function fittings() {
   }
   // Clear a central aisle through the shelf line to a deeper, lit hall.
   for (const [a, b] of [
-    [0, 25.44],
-    [30.9, 40.09],
+    [0, aisle.left],
+    [aisle.right, 40.09],
   ])
     box(a, b, 4.98, 10.72, -6.45, -6.32, linen);
-  box(25.44, 30.9, 9.12, 10.72, -6.45, -6.32, linen);
+  box(aisle.left, aisle.right, 9.12, 10.72, -6.45, -6.32, linen);
   box(25.4, 31, 5.1, 9.42, -12.1, -11.99, oak);
   box(25.4, 31, 9.15, 9.34, -12, -6.34, linen);
   box(25.4, 31, 5.08, 6.35, -12, -6.4, stone, 4);
@@ -152,18 +153,15 @@ export function fittings() {
       );
     }
   }
-  for (let i = 0; i < 6; i++)
-    pane(0.17 + i * 2.78, 0.17 + (i + 1) * 2.78, 6.93, 0.041);
   box(16.85, 17.04, 6.1, 10, -3.32, 0.19, bronze);
-  for (let i = 0; i < 8; i++)
-    pane(
-      17.06 + i * 2.85,
-      17.06 + (i + 1) * 2.85,
-      6.098,
-      -3.14,
-      i === 3 || i === 4,
-    );
-  for (const x of [22.47, 33.47]) {
+  const stands = [];
+  for (const run of shopfronts) {
+    for (const { left, right, door, stand } of shopBays(run)) {
+      pane(left, right, run.base, run.depth, door);
+      if (stand) stands.push(stand);
+    }
+  }
+  for (const x of piers) {
     box(x - 0.31, x + 0.31, 5.12, 9.96, -0.73, -0.125, stone);
     box(x - 0.32, x + 0.32, 5.11, 6.46, -0.75, -0.1, dark);
     box(x - 0.32, x + 0.32, 9.74, 9.96, -0.75, -0.1, bronze);
@@ -178,9 +176,9 @@ export function fittings() {
   // Rows of spines use one strip per shelf. Display books have independent
   // covers and page blocks for parallax through street glass.
   for (let i = 0; i < 22; i++) {
-    if (i >= 14 && i <= 16) continue;
     const x = 0.25 + i * 1.8,
       z = -5.85 + (i % 3) * 0.07;
+    if (x + 1.79 > aisle.left && x < aisle.right) continue;
     box(x, x + 0.045, 6.16, 9.14, -6.28, z + 0.04, oak);
     for (let j = 0; j < 7; j++) {
       const y = 6.25 + j * 0.407;
@@ -194,11 +192,7 @@ export function fittings() {
     }
     box(x, x + 1.79, 9.13, 9.2, -6.3, z + 0.1, oak);
   }
-  for (let i = 0; i < 11; i++) {
-    const x =
-      i < 6 ? 0.61 + i * 2.78 : 17.65 + (i - 6) * 2.84 + (i >= 9 ? 5.7 : 0);
-    const z = i < 6 ? -0.43 : -3.7,
-      y = i < 6 ? 6.96 : 6.23;
+  for (const [i, { x, y, z }] of stands.entries()) {
     box(x, x + 1.85, y, y + 0.52, z - 0.91, z, oak);
     for (let j = 0; j < 3; j++) {
       const h = y + 0.52 + j * 0.32,
@@ -225,6 +219,7 @@ export function fittings() {
   return { solids, glass };
 }
 const vertexShader = `
+ ${bookshopFrame}
  attribute float kind;
  attribute vec4 crop;
  varying vec3 p,n,base;
@@ -235,7 +230,7 @@ const vertexShader = `
   if(kind==4.&&p.y>6.){
     // Use the same sloping plane across the full width of every slab.
     // The aisle rises slightly toward the rear to clear the terrain.
-    float depth=dot(p.xz-vec2(234.87806,727.2268),vec2(.04933181,.99878245));
+    float depth=shopCoords(p.xz).y;
     p.y=6.404-.016*(p.x-251.88)+.089*clamp(-depth/3.15,0.,1.);
   }
   n=normalize(mat3(instanceMatrix)*normal);
@@ -245,6 +240,7 @@ const vertexShader = `
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`;
 const fragmentShader = `
+ ${bookshopFrame}
  uniform bool daylight,ready;
  uniform sampler2D grain,ink;
  varying vec3 p,n,base;
@@ -257,10 +253,9 @@ const fragmentShader = `
  void main(){
   vec3 eye=cameraPosition-p;
   vec3 v=normalize(eye);
-  vec2 rel=p.xz-vec2(234.87806,727.2268);
-  vec2 axis=vec2(.04933181,.99878245);
-  float x=dot(rel,vec2(axis.y,-axis.x)),z=dot(rel,axis);
-  float facing=dot(axis,n.xz);
+  vec2 localShop=shopCoords(p.xz);
+  float x=localShop.x,z=localShop.y;
+  float facing=dot(shopAxis,n.xz);
   float inside=1.-smoothstep(-.57,.14,z);
   float y=p.y;
   vec2 coord=vec2(x+z,y+z);
@@ -270,23 +265,23 @@ const fragmentShader = `
   float alpha=1.;
   if(k>5.5){
     vec3 ray=reflect(-v,n);
-    float row=floor((y-11.)/4.038);
-    float col=floor((x-.24)/2.777);
+    float row=floor((y-11.)/${upper.rise});
+    float col=floor((x-${upper.start})/${upper.pitch});
     float seed=fract(sin(row*13.+col*43.)*328.18);
-    float blind=smoothstep(.57,.61,seed)*smoothstep(.0,.045,y-(12.2+row*4.038+seed*1.6)-.16*v.y);
+    float blind=smoothstep(.57,.61,seed)*smoothstep(.0,.045,y-(12.2+row*${upper.rise}+seed*1.6)-.16*v.y);
     float sky=smoothstep(.12,.58,ray.y);
     vec3 env=streetImage(mix(daylight?vec3(.21,.26,.25):vec3(.049,.061,.099),horizonColor(ray),sky),p,n,vec2(.004*seed));
     float light=step(.73,fract(seed*7.));
     vec3 room=daylight?vec3(.16,.18,.184):mix(vec3(.061,.083,.127),vec3(.94,.677,.375),light);
     // Trace an inward ray to the ceiling grid or a back partition.
-    float localY=y-(11.42+4.038*row);
+    float localY=y-(${upper.sill}+${upper.rise}*row);
     float slope=max(.02,-v.y);
     float ceiling=(3.24-localY)/slope;
-    float back=4.8/max(.05,dot(axis,v.xz));
+    float back=4.8/max(.05,dot(shopAxis,v.xz));
     float t=min(ceiling,back);
-    float across=x-t*dot(vec2(axis.y,-axis.x),v.xz);
-    float inward=t*dot(axis,v.xz);
-    float cell=fract((across-.24)/2.777);
+    float across=x-t*dot(vec2(shopAxis.y,-shopAxis.x),v.xz);
+    float inward=t*dot(shopAxis,v.xz);
+    float cell=fract((across-${upper.start})/${upper.pitch});
     float band=fract(inward/2.4);
     float panel=1.-smoothstep(.0,.06,min(min(cell,1.-cell),min(band,1.-band)));
     float tube=(1.-smoothstep(.19,.225,abs(cell-.5)))*(1.-smoothstep(.05,.074,abs(band-.5)));
@@ -310,7 +305,7 @@ const fragmentShader = `
     float edge=pow(1.-clamp(dot(n,v),0.,1.),4.);
     color=env*vec3(.88,.975,1.);
     alpha=(daylight?.37:.16)+.54*edge;
-    if(z< -3. && abs(y-7.34)<.023 && abs(x-28.46)<2.84){
+    if(z< -3. && abs(y-7.34)<.023 && abs(x-${entrance.center})<${entrance.width / 2 - 0.01}){
       alpha=.63;color=vec3(.88,.87,.803);
     }
   }else{
@@ -347,7 +342,7 @@ const fragmentShader = `
       vec2 joint=min(tile,1.-tile);
       color*=.72+.28*smoothstep(.0,.012,min(joint.x,joint.y));
       color+=warm*.17*spots;
-      color*=1.-.52*exp(-2.7*abs(z+.44)-2.4*min(abs(x-22.47),abs(x-33.47)));
+      color*=1.-.52*exp(-2.7*abs(z+.44)-2.4*shopPierDistance(x));
     }
   }
   gl_FragColor=vec4(airlight(eye,color),alpha);
@@ -407,9 +402,11 @@ export function installBookshop(parent, grain, { ink, ready } = bookshopPrint())
     group.add(mesh);
   }
   setGlass(group, [
-    facade(...point(20, 0.29), nx, nz, 39.2, 11.42, 30.52, 0.62),
-    facade(...point(8.5, 0.041), nx, nz, 16.7, 6.93, 9.91),
-    facade(...point(28.46, -3.14), nx, nz, 22.8, 6.18, 9.91),
+    facade(...point(20, 0.29), nx, nz, 39.2, upper.sill, 30.52, 0.62),
+    ...shopfronts.map(({ start, pitch, bays, depth, base }) => {
+      const span = pitch * bays;
+      return facade(...point(start + span / 2, depth), nx, nz, span, base, 9.91);
+    }),
   ]);
   return () => {
     setGlass(group, null);

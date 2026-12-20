@@ -131,6 +131,12 @@ assert(ledges.layers.isEnabled(1));
 import { heightAt, loadTerrain } from "../terrain.js";
 import { doorwayDetails } from "../doorway.js";
 import { setTimeout as wait } from "node:timers/promises";
+const originalBitmap = globalThis.createImageBitmap;
+let openPrints = 0;
+globalThis.createImageBitmap = async () => {
+  openPrints++;
+  return { close() { openPrints--; } };
+};
 global.fetch = async (url) => new Response(read("public" + url));
 try {
   await loadTerrain();
@@ -178,6 +184,15 @@ try {
   updateWindows(wall, 140);
   await wait(10);
   assert.equal(wall.children.length, 0);
+  // These pages carry a surveyed door each without bespoke frontage metadata.
+  for (const page of ["9327-4743-17-74616-37944", "9327-4743-17-74617-37945"]) {
+    wall.name = page;
+    updateWindows(wall, 12);
+    for (let i = 0; i < 50 && !wall.userData.windowJob.doors; i++) await wait(2);
+    assert.equal(wall.getObjectByName("Street doors")?.count, 8, page);
+    updateWindows(wall, 140);
+    assert.equal(wall.children.length, 0);
+  }
   for (const [name, count] of [
     ["17-74617-37943", 8],
     ["17-74619-37942", 27],
@@ -188,6 +203,9 @@ try {
     });
     assert.equal(detail.count, count);
   }
+  assert.equal(openPrints, 0);
 } finally {
+  if (originalBitmap) globalThis.createImageBitmap = originalBitmap;
+  else delete globalThis.createImageBitmap;
   global.fetch = prev;
 }

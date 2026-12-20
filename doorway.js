@@ -1,3 +1,5 @@
+import { frontageFor, awningColor, stationBays } from "./domain/survey-sites.js";
+import { openingType, openingTriangle, openingStride, door as doorType, display } from "./domain/openings.js";
 import * as T from "three";
 import { heightAt } from "./terrain.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -81,21 +83,15 @@ export function doorwayDetails(name, data, grain) {
     box(x, y, depth + 0.092, 0.035, 0.68, 0.038, metal, 2);
   }
 
-  if (name === "18-149234-75875") {
-    // Triangle 258, rectified to 16 px/m. The oblique survey projects the
-    // pavement onto the wall. Extend the plinth to the local terrain.
-    const nx = 0.99862672,
-      nz = -0.05238971,
-      x = 192.55645,
-      z = 323.1119;
+  const front = frontageFor(name);
+  if (front?.stationFront) {
+    const { normal: [nx, nz], originMetres: [x, z] } = front.stationFront;
     const box = wall(x, z, nx, nz);
-    for (let i = 0; i < 18; i++) {
-      const u = (68 + 59.9 * i) / 16;
+    for (const { u, pitch, head, pier: hasPier } of stationBays(front.stationFront)) {
       const base = heightAt(x + nz * u, z - nx * u);
-      const door = i === 0 || i === 8 || i === 9 || i === 17;
+      const door = head !== undefined;
       // Carry the pier bases below the uneven pavement. The 25 mm skin
       // replaces the baked pavement and shadows behind the 48 mm glass.
-      const pitch = 59.9 / 16;
       box(u, 7.36, 0.002, pitch, 11.16, 0.046, stone, 4);
       if (!door) box(u, 6.0, 0.101, 2.4, 0.108, 0.223, stone);
       box(u, 10.43, 0.094, 2.32, 0.092, 0.205, stone);
@@ -111,7 +107,7 @@ export function doorwayDetails(name, data, grain) {
             granite,
           );
       }
-      if (i) {
+      if (hasPier) {
         const pier = u - pitch / 2;
         box(pier, 8.52, 0.118, 0.854, 8.69, 0.258, stone);
         box(pier, 8.57, 0.246, 0.625, 8.41, 0.054, [0.745, 0.695, 0.598]);
@@ -120,7 +116,6 @@ export function doorwayDetails(name, data, grain) {
         box(pier, 8.52, 0.273, 0.044, 8.4, 0.026, stone);
       }
       if (!door) continue;
-      const head = i === 0 || i === 17 ? 8.23 : 8.1;
       const sill = base + 0.05,
         lintel = sill + 2.64;
       box(
@@ -195,33 +190,21 @@ export function doorwayDetails(name, data, grain) {
   } else {
     // Sliding supermarket doors get a rail and guides. Fit pulls only
     // to the hinged street doors, with a matching kick plate on each leaf.
-    for (let i = 0; i < data.length; i += 8) {
+    for (let i = 0; i < data.length; i += openingStride) {
       if (data[i] >= 0) continue;
-      const [tag, x, y, z, nx, nz, w, h] = data.subarray(i, i + 8);
-      const style = ~tag & 3,
-        patch = ~tag >> 2;
-      if (style === 0) {
-        // Image extents exclude uncovered displays on the same elevation.
-        const hanken =
-          name === "9326-4742-15-18652-9484" && patch === 1246 && x < -722;
-        const toolo =
-          name === "9326-4741-15-18652-9482" && patch === 646 && z < -658;
-        const south =
-          name === "9326-4741-15-18652-9483" && patch === 597 && z > -597;
-        if (hanken || toolo || south) {
+      const [tag, x, y, z, nx, nz, w, h] = data.subarray(i, i + openingStride);
+      const style = openingType(tag);
+      if (style === display) {
+        const color = awningColor(front?.awning, openingTriangle(tag), x, z);
+        if (color) {
           const top = Math.max(y + h / 2 + 0.19, heightAt(x, z) + 3.02);
-          const canvas = hanken
-            ? [0.68, 0.22, 0.17]
-            : toolo
-              ? [0.74, 0.35, 0.23]
-              : [0.25, 0.285, 0.28];
-          shade(wall(x, z, nx, nz), top, w + 0.055, canvas);
+          shade(wall(x, z, nx, nz), top, w + 0.055, color);
         }
       }
-      if (style !== 2) continue;
+      if (style !== doorType) continue;
       const box = wall(x, z, nx, nz);
       const foot = Math.max(y - h / 2, heightAt(x, z) + 0.015),
-        slide = name === "17-74619-37942";
+        slide = front?.sliding;
       box(0, foot + 0.112, 0.098, w - 0.053, 0.15, 0.082, steel, 2);
       box(0, y + h * 0.31, 0.146, w, 0.11, 0.114, granite, 2);
       if (slide) {

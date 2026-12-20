@@ -1,8 +1,7 @@
 import { repairSheet } from "./survey-sheet.js";
 import { packSurvey } from "./survey-codec.js";
 import { magic, headerSize } from "./compiled-sheet.js";
-import { clearCanopy } from "./kiosk-footprint.js";
-import { openWestHall } from "./west-hall.js";
+import { repairOpenings } from "./survey-openings.js";
 
 // Store a run of triangles and two shared heights, not a unique pair of
 // texture coordinates per vertex. This preserves the atlas dictionary.
@@ -40,9 +39,7 @@ export function compileSheet(raw, key, path) {
   );
   // Bake station openings. Reject future edits that would also change
   // a fitted wall, since those require the opposite operation order.
-  if (key === "9327-4742") {
-    clearCanopy(source);
-    openWestHall(source);
+  if (repairOpenings(source, key, "tile")) {
     for (let i = 0; i < runs.length; i += 3)
       for (let j = runs[i] * 15; j < runs[i + 1] * 15; j += 5)
         if (

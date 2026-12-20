@@ -1,0 +1,22 @@
+{
+  "page": "18-149234-75875",
+  "triangle": 258,
+  "originMetres": [192.55645, 323.1119],
+  "normal": [0.99862672, -0.05238971],
+  "pixelsPerMetre": 16,
+  "firstLeftPx": 51,
+  "pitchPx": 59.9,
+  "widthPx": 34,
+  "upperLightsPx": [[77, 30], [137, 30]],
+  "profiles": {
+    "endEntrance": { "doorHeadMetres": 8.23 },
+    "window": { "lowerLightPx": [198, 40] },
+    "tallWindow": { "lowerLightPx": [186, 52] },
+    "pairedEntrance": { "doorHeadMetres": 8.1, "lowerLightPx": [186, 19] }
+  },
+  "bays": [
+    "endEntrance", "window", "window", "window", "window", "window", "window", "tallWindow",
+    "pairedEntrance", "pairedEntrance",
+    "tallWindow", "window", "window", "window", "window", "window", "window", "endEntrance"
+  ]
+}

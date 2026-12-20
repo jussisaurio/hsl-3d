@@ -3,7 +3,7 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
-export const balconyPage = "9326-4741-15-18652-9482";
+export { balconyPage } from "./domain/survey-sites.js";
 
 // Rectified elevation of survey triangles 256 and 257. Dimensions along
 // the wall are in photo pixels (16 per metre), projection is estimated.

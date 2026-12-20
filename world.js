@@ -1,3 +1,4 @@
+import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
@@ -85,15 +86,15 @@ ${atmosphereGLSL}
 ${sunlightGLSL}
 #ifdef STATION
 ${palacePaving}
+${bookshopFrame}
 vec3 shopLight(vec3 c,vec2 at,float grit){
  if(at.x<232.||at.x>278.||at.y<721.||at.y>736.)return c;
- vec2 v=at-vec2(234.87806,727.2268);
- float x=dot(v,vec2(.99878245,-.04933181));
- float z=dot(v,vec2(.04933181,.99878245));
+ vec2 localShop=shopCoords(at);
+ float x=localShop.x,z=localShop.y;
  float side=smoothstep(-1.,1.,x)*(1.-smoothstep(39.,41.,x));
  float d=max(.0,z);
  float reach=side*exp(-d*.65)*smoothstep(-3.6,-2.5,z);
- float pier=min(abs(x-22.47),abs(x-33.47));
+ float pier=shopPierDistance(x);
  c*=1.-.52*reach*exp(-1.7*pier);
  if(!daylight){
    float col=.72+.28*cos((x-.86)*3.785);

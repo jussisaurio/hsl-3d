@@ -1,7 +1,7 @@
 """Reproject real street imagery so the bake tests need no duplicate fixtures."""
 import unittest
 import numpy as np
-from district_openings import patches, project, root, cv
+from district_openings import patches, project, root, cv, station_bays, station_front
 from district_fronts import iso, viis
 from repeated_openings import regular_grid, repeated_windows
 
@@ -15,12 +15,24 @@ class TestProposals(unittest.TestCase):
             rgb, mask, *_ = project(vertices, (0, len(vertices), 1, 1, 0, 0), photo)
             boxes = repeated_windows(rgb, mask)
             self.assertEqual(len(boxes), count)
+            # A spurious detection elsewhere must not make up the count
+            # for the broad ornamental bay or the partly reflected jamb.
+            if name == viis and patch == 486:
+                self.assertEqual(sum(x <= 436 < x+w for x, y, w, h in boxes), 3)
+            if name == iso and patch == 372:
+                self.assertEqual(sum(x <= 94 < x+w for x, y, w, h in boxes), 4)
             seen = np.zeros_like(mask)
             for x, y, w, h in boxes:
                 rect = np.s_[y:y+h, x:x+w]
                 self.assertFalse(seen[rect].any())
                 self.assertTrue(mask[rect].all())
                 seen[rect] = 1
+
+    def test_station_entrances(self):
+        lights = list(station_bays(station_front["triangle"]))
+        self.assertEqual(len(lights), 52)
+        self.assertEqual([x for x, _, _, h in lights if h == 19], [531, 591])
+        self.assertEqual(sum(h == 52 for _, _, _, h in lights), 2)
 
     def test_empty(self):
         rgb = np.full((300, 200, 3), 200, np.uint8)
