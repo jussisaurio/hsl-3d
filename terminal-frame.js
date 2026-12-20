@@ -1,10 +1,11 @@
+import { terminal } from "./domain/survey-landmarks.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
 // Measured in the local survey frame, including its small scale correction.
-const scale = 1 / (0.883 ** 2 + 0.469 ** 2);
+const scale = 1 / (terminal.east ** 2 + terminal.south ** 2);
 const metal = 0x9ca6ad,
   edge = 0xd4d8da,
   dark = 0x37434d,
@@ -13,13 +14,13 @@ export function terminalParts() {
   const parts = [];
   function beam(x, y, z, w, h, d, color, angle = 0, slope = 0, emit = 0) {
     const q = new T.Quaternion().setFromEuler(
-      new T.Euler(0, -Math.atan2(0.469, 0.883) - angle, slope, "YXZ"),
+      new T.Euler(0, -Math.atan2(terminal.south, terminal.east) - angle, slope, "YXZ"),
     );
     const mat = new T.Matrix4().compose(
       new T.Vector3(
-        -1357 + (0.883 * x - 0.469 * z) * scale,
+        terminal.x + (terminal.east * x - terminal.south * z) * scale,
         y,
-        2730 + (0.469 * x + 0.883 * z) * scale,
+        terminal.z + (terminal.south * x + terminal.east * z) * scale,
       ),
       q,
       new T.Vector3(w, h, d),

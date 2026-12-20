@@ -51,7 +51,10 @@ import { mountCatenary } from "./catenary.js";
 import { orthoGLSL, orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
-import { surveyVariant, prepareStationPart, stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
+import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
+import { compactStages, desktopStages } from "./domain/station-staging.js";
+import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
+import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, regionSteps, regionGrid, terrainReady, terrainPending } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -575,7 +578,7 @@ function groundMesh(entry, data, tex) {
     terrainGeometry(data.terrain),
     new T.ShaderMaterial({
       defines: key === stationTile ? { STATION: 1 }
-          : key==="9325-4744"?{PORT_APRON:1}:{},
+          : key===portTile?{PORT_APRON:1}:{},
       vertexShader:
         "varying vec3 terrainNormal;\n" +
         vertexShader.replace(
@@ -742,7 +745,7 @@ function groundMesh(entry, data, tex) {
  }
  // Paving under the former flower stand. The diagonal hot counter
  // casts light past the roof, with contact at each measured support.
- vec2 booth=mat2(.99833,.05783,-.05783,.99833)*(p-vec2(219.56,399.54));
+ vec2 booth=mat2(${Math.cos(kiosk.yaw)},${Math.sin(kiosk.yaw)},-${Math.sin(kiosk.yaw)},${Math.cos(kiosk.yaw)})*(p-vec2(${kiosk.x},${kiosk.z}));
  float canopyEdge=max(abs(booth.x),abs(booth.y));
  if(canopyEdge<7. && dist<180.){
    vec2 grill=mat2(.7071,.7071,-.7071,.7071)*booth;
@@ -836,6 +839,9 @@ function assembleTile(entry, data, tex) {
   entry.openings = data.openings;
   if (data.parts.length) {
     if (!entry.city) mountMunicipal(entry, data.parts, map, atlas);
+    // Staging is optional. Complete the registry before publication,
+    // including new landmarks without a dedicated upload slot.
+    mountLandmarks(entry);
     mountRoofs(entry);
     if (data.landmarks) {
       if (tracks && !entry.concourse) concourse(entry, tracks, data.station, data.extras);
@@ -1004,38 +1010,40 @@ function prepareTile(entry, data, tex, renderer, camera) {
     if (!parallel || !data.horizon) return;
     // Resident materials retain Three's shared programs. Reuse them without
     // starting another compile pass. Once evicted, the next tile warms again.
-    const variant = entry.key === "9325-4744" ? "port" :
+    const variant = entry.key === portTile ? "port" :
       data.parts.length ? surveyVariant(entry.key) : "fallback";
     entry.tileProgram = variant;
     for (const tile of active.values())
       if (tile.tileProgram === variant && tile.quality === entry.quality) return;
+    const stages = desktopStages(data.station && entry.first, data.parts.length);
     function stage(step) {
-      // Spread the station setup over its eight transfers. Keep the scene
-      // and the live street indexes unchanged until the tile is complete.
-      const split = data.station && entry.first && data.parts.length === 8;
-      if (!step) {
+      const phase = stages[step] ?? {};
+      if (phase.start) {
         entry.group = new T.Group();
         groundMesh(entry, data, tex);
         const map = horizonMap(entry, data);
-        if (data.parts.length) mountMunicipal(entry, data.parts, map, atlas);
+        if (data.parts.length) {
+          mountMunicipal(entry, data.parts, map, atlas);
+          mountLandmarks(entry);
+        }
         prepareBuildings(entry, data, map);
       }
       if (data.station) {
-        if (step === (split ? 1 : 0)) concourse(entry,data.tracks,data.station,data.extras);
-        if (step === 2) data.graph = prepareRails(entry,data.rails,data.railway);
-        if (step === 3) data.people = prepareWalkers(entry,data.walks);
-        if (step === 4 && entry.marketLight) renderer.initTexture(entry.marketLight);
-        if (step === 5) entry.updateLawn = lawn(entry,data.lawn);
-        if (step === 6 && data.grove.length) plant(entry,data);
-        if (split && step === 2) {
+        if (phase.concourse) concourse(entry,data.tracks,data.station,data.extras);
+        if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
+        if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+        if (phase.market && entry.marketLight) renderer.initTexture(entry.marketLight);
+        if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
+        if (phase.trees && data.grove.length) plant(entry,data);
+        if (phase.bind) {
           pendingTile = entry;
           entry.staging = cityCompileTarget(renderer, entry.quality);
           entry.linear = !!entry.staging;
-          entry.bindings = [...entry.concourse, entry.ground, entry.city[0], entry.city[1]];
+          entry.bindings = [...entry.concourse, entry.ground, ...entry.city.slice(0, step)];
         }
         entry.bindings?.push(entry.city[step]);
       }
-      if (step !== (split ? 2 : 0)) return;
+      if (!phase.compile) return;
       entry.linking = true;
       compileCity(renderer, entry.group, camera, entry.quality, scene)
         .then(() => { entry.linking = false; });
@@ -1049,10 +1057,12 @@ function prepareTile(entry, data, tex, renderer, camera) {
     renderer.compile(object, camera, scene);
     if (entry.bindings && object.isMesh) entry.bindings.push(object);
   }
+  const stages = compactStages(parallel && data.landmarks && data.horizon, data.parts.length);
   return (step) => {
-    if (!step) {
+    const phase = stages[step] ?? {};
+    if (phase.start) {
       entry.group = new T.Group();
-      if (parallel && data.landmarks && data.horizon && data.parts.length === 8) {
+      if (phase.bind) {
         pendingTile = entry;
         entry.bindings = [];
       }
@@ -1061,35 +1071,30 @@ function prepareTile(entry, data, tex, renderer, camera) {
       link(entry.ground);
       link(entry.street);
     } else if (data.landmarks) {
-      // Keep façade construction separate from the station interior.
-      if (step <= 4 && !(entry.bindings && step === 3))
-        link(prepareStationPart(entry, step-1));
-      if (entry.bindings && step === 5) link(prepareStationPart(entry, 2));
-      if (step === 1) data.graph = prepareRails(entry,data.rails,data.railway);
-      // On the eight-sheet station path the early slots are occupied by
-      // building and concourse programs. Use the last two for CPU setup.
-      if (step === (entry.bindings ? 6 : 2)) data.people = prepareWalkers(entry,data.walks);
-      if (step === (entry.bindings ? 7 : 3)) entry.updateLawn = lawn(entry,data.lawn);
+      if (phase.landmark) link(mountLandmark(entry, phase.landmark));
+      if (phase.rails) data.graph = prepareRails(entry,data.rails,data.railway);
+      if (phase.walkers) data.people = prepareWalkers(entry,data.walks);
+      if (phase.lawn) entry.updateLawn = lawn(entry,data.lawn);
     }
-    if (data.station && step === (entry.bindings ? 3 : 5)) {
+    if (data.station && phase.concourse) {
       concourse(entry,data.tracks,data.station,data.extras);
       for (const mesh of entry.concourse) link(mesh);
     }
     if (entry.bindings) {
       // Bind only sheets whose matching texture has reached the GPU.
-      if (step === 0) {
+      if (phase.start) {
         mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
-      if (step === 1) prepareSupplements(data.landmarks, link);
-      if (step === 5 && data.lamps?.length) prepareStreet(link);
-      if (step === 2) {
+      if (phase.supplements) prepareSupplements(data.landmarks, link);
+      if (phase.street && data.lamps?.length) prepareStreet(link);
+      if (phase.buildings) {
         prepareBuildings(entry,data,entry.shadow);
         link(entry.buildings);
         link(entry.roofs);
       }
-      if (step === 4 && data.grove.length) {
+      if (phase.trees && data.grove.length) {
         // Select the real coverage variant before compilation. Staging skips draw hooks.
         checkSamples(renderer);
         plant(entry,data,link);

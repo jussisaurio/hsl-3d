@@ -1,3 +1,5 @@
+import { surveyVariant } from "./domain/survey-landmarks.js";
+import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
 import {facadeGLSL} from "./facade-shader.js";
 import { prepareAtlas } from "./aerial-atlas.js";
@@ -6,18 +8,13 @@ import { groundGLSL, stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {streetPhoto} from "./street-photo.js";
 import {westOfficesGLSL} from "./west-hall.js";
-import { jettyArch,jettyGLSL } from "./jetty.js";
-import { churchGLSL, churchCrown, churchRotation, centre as churchCentre } from "./island-church.js";
-import { terminalFrame } from "./terminal-frame.js";
+import { jettyGLSL } from "./jetty.js";
+import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";
 import {roofSurveyGLSL,roofSurveyUniforms} from "./roof-survey.js";
 import { updateNightWindows, disposeNightWindows } from "./night-windows.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
-import { stationGrill } from "./grilli.js";
-import { frontage } from "./pohjoisesplanadi.js";
-import { palaceFacade } from "./palace.js";
 import { decodeMap } from "./decode-map.js";
-import { kaivokatu } from "./roofs.js";
 import { retainZoom, uploadSlot } from "./uploads.js";
 import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -350,38 +347,10 @@ export async function stageMunicipal(parts, renderer, wanted, prepare, opening) 
   }
 }
 
-export function prepareStationPart(entry, i) {
-  const name = ["grill","palace","frontage","lattice"][i];
-  if (entry[name]) return;
-  const grain = entry.ground.material.uniforms.grain;
-  const mesh = [stationGrill,palaceFacade,frontage,kaivokatu][i](grain);
-  entry[name] = mesh;
-  entry.group.add(mesh);
-  return mesh;
-}
-
-// Shared by the material and the streaming scheduler. The port also
-// has a distinct ground shader, even within the western terminal area.
-export function surveyVariant(key) {
-  if (key === stationTile) return "WEST_OFFICES";
-  if (key === "9329-4744") return "SUOMENLINNA";
-  return /^932[56]-474[34]$/.test(key) ? "WEST_TERMINAL" : "";
-}
 export function mountMunicipal(entry, parts, map, atlas) {
   const variant = surveyVariant(entry.key);
   if (entry.key === stationTile) {
     entry.copper = streetPhoto("/roofs/kaivokatu.jpg", false, null, 8);
-    if (!entry.bindings) for(let i=0;i<4;i++) prepareStationPart(entry,i);
-  }
-  if (entry.key === "9325-4744") {
-    entry.terminalFrame = terminalFrame();
-    entry.group.add(entry.terminalFrame);
-  }
-  if (entry.key === "9329-4744") {
-    entry.jetty = jettyArch();
-    entry.group.add(entry.jetty);
-    entry.church = churchCrown();
-    entry.group.add(entry.church);
   }
   // The compact station builds materials before all eight upload slots.
   // Reserve texture identities here, leaving GPU allocation to stageMunicipal.
@@ -436,39 +405,9 @@ export function mountMunicipal(entry, parts, map, atlas) {
 }
 export function disposeMunicipal(entry) {
   disposeNightWindows(entry);
-  entry.church?.release();
-  if(entry.jetty){
-    entry.jetty.removeFromParent();
-    entry.jetty.geometry.dispose();
-    entry.jetty.material.dispose();
-  }
+  disposeLandmarks(entry);
   disposeCityDetail(entry);
   entry.copper?.dispose();
-  if(entry.grill){
-    entry.grill.removeFromParent();
-    entry.grill.release();
-  }
-  if (entry.terminalFrame) {
-    entry.terminalFrame.removeFromParent();
-    entry.terminalFrame.geometry.dispose();
-    entry.terminalFrame.material.dispose();
-    entry.terminalFrame.dispose();
-  }
-  if (entry.frontage) {
-    entry.frontage.removeFromParent();
-    entry.frontage.geometry.dispose();
-    entry.frontage.material.dispose();
-  }
-  if (entry.palace) {
-    entry.palace.removeFromParent();
-    entry.palace.geometry.dispose();
-    entry.palace.material.dispose();
-  }
-  if (entry.lattice) {
-    entry.lattice.removeFromParent();
-    entry.lattice.geometry.dispose();
-    entry.lattice.dispose();
-  }
   for (const mesh of entry.city || []) {
     mesh.userData.fetch?.abort();
     mesh.userData.source = null;
@@ -488,16 +427,7 @@ export function photoDetail(entry, x, z, distance, camera, frustum, renderer, ba
   if (!entry.city) return;
   prepareAtlas(entry, renderer, camera, baseReady);
   updateNightWindows(entry);
-  if(entry.grill && Math.hypot(x-219.56,z-399.54,distance)<390)entry.grill.updatePhoto();
-  if (entry.terminalFrame)
-    entry.terminalFrame.visible = Math.hypot(x + 1357, z - 2730, distance) < 730;
-  if (entry.frontage)
-    entry.frontage.visible = Math.hypot(x - 854, z - 696, distance) < 1200;
-  if (entry.palace)
-    entry.palace.visible = Math.hypot(x - 743, z - 1003, distance) < 1200;
-  if (entry.lattice)
-    entry.lattice.visible =
-      distance < 590 && Math.hypot(x - 152, z - 463) < 575;
+  updateLandmarks(entry,x,z,distance);
   updateCityDetail(entry, x, z, distance, camera, frustum, renderer);
   const full = entry.compact ? 1024 : 2048;
   for (const mesh of entry.city) {

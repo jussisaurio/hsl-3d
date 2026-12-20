@@ -1,3 +1,4 @@
+import { kiosk, counterYaw } from "./domain/survey-landmarks.js";
 import {streetPhoto} from "./street-photo.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -12,11 +13,11 @@ export function grillGeometry(height) {
     nrm = [],
     uv = [],
     paint = [];
-  const base = height(219.56, 399.54);
+  const base = height(kiosk.x, kiosk.z);
   const box = new T.BoxGeometry(),
     cylinder = new T.CylinderGeometry(0.5, 0.5, 1, 12);
-  const frame = 0.05786,
-    counter = frame + Math.PI / 4;
+  const frame = kiosk.yaw,
+    counter = counterYaw;
   const a = new T.Vector3(),
     n = new T.Vector3(),
     rot = new T.Euler();
@@ -24,8 +25,8 @@ export function grillGeometry(height) {
   function put(g, x, y, z, w, h, d, kind, pitch = 0) {
     const cs = Math.cos(yaw),
       sn = Math.sin(yaw);
-    const cx = 219.56 + x * cs + z * sn,
-      cz = 399.54 + z * cs - x * sn;
+    const cx = kiosk.x + x * cs + z * sn,
+      cz = kiosk.z + z * cs - x * sn;
     rot.set(pitch, yaw, 0, "YXZ");
     for (const i of g.index.array) {
       a.fromBufferAttribute(g.attributes.position, i);
@@ -161,7 +162,7 @@ export function stationGrill(grain) {
        c+=vec3(.151,.182,.208)*fres;
      }else if(id==6.)c=daylight?vec3(.953,.917,.832):vec3(1.84,1.644,1.21);
      if(!daylight&&id<3.5){
-       vec2 q=mat2(.665,.747,-.747,.665)*(world.xz-vec2(219.56,399.54));
+       vec2 q=mat2(${Math.cos(counterYaw)},${Math.sin(counterYaw)},-${Math.sin(counterYaw)},${Math.cos(counterYaw)})*(world.xz-vec2(${kiosk.x},${kiosk.z}));
        float glow=exp(-.64*length(vec3(q.x*.63,q.y-1.35,world.y-4.9)));
        c+=vec3(.352,.231,.107)*glow;
      }

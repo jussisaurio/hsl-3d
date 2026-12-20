@@ -17,7 +17,10 @@ const server = await createServer({
             if (child !== entry.group) return;
             terrainLayer.removeEventListener("childadded", fault);
             const images = [data.bitmap, data.sun, ...data.parts.map(p => p.bitmap)].filter(Boolean);
+            const models = [...entry.surveyModels.values()].map(item => item.mesh);
             window.failedTile = () => ({
+              models: models.length,
+              modelsReleased: !entry.surveyModels && models.every(mesh => !mesh.parent),
               detached: !entry.group.parent && !terrainLayer.children.includes(entry.group),
               removed: active.get(stationTile) !== entry,
               released: !entry.grid && !workers.some(slot => slot.entry === entry),
@@ -50,12 +53,16 @@ try {
     browser = await engine.launch(engine === chromium ? { channel: "chrome" } : {});
     const page = await browser.newPage();
     const errors = [];
+    page.on("console", message => {
+      if (/Shader Error|VALIDATE_STATUS|GL_INVALID/.test(message.text())) errors.push(message.text());
+    });
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(server.resolvedUrls.local[0] + "?recording&station=day&view=junction");
     await page.waitForFunction(() => window.stationError);
     assert.equal(await page.evaluate(() => window.stationError), "Injected station publication failure");
     const state = await page.evaluate(() => window.failedTile());
     assert(state.detached && state.removed && state.released);
+    assert(state.modelsReleased && state.models > 0);
     assert(state.images > 0);
     assert.equal(state.closed, state.images);
     await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length);

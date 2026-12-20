@@ -1,3 +1,4 @@
+import { terminalView } from "./domain/survey-landmarks.js";
 import { towerView } from "./domain/island-church.js";
 // Fixed shots from the station, Esplanadi, harbour and district tours.
 export const fieldNotes = [
@@ -136,7 +137,7 @@ export const fieldNotes = [
   {
     id: "terminal",
     title: "West Terminal 2",
-    view: [-1357, 2730, 219, 0.93, 0.32, 13],
+    view: terminalView,
     question: "What pulls a ferry snug against the quay at this terminal’s automated berth?",
     answer: "Vacuum pads",
     distractors: ["Electromagnets", "A large number of interns"],

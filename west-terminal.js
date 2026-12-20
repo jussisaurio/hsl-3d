@@ -1,3 +1,4 @@
+import { terminal } from "./domain/survey-landmarks.js";
 // Local axes follow the two surveyed boarding galleries. Only the four
 // intersecting tiles compile this material, including replacement meshes.
 export const westTerminalGLSL = `
@@ -8,7 +9,7 @@ float jointAt(float x,float halfWidth,float pixel){
    min(1.,2.*halfWidth/p)*(1.-smoothstep(.42,1.3,p));
 }
 vec3 westFinish(vec3 base,vec3 p,vec3 n,vec3 view,float sun,float sky){
- vec2 uv=mat2(.883,-.469,.469,.883)*(p.xz-vec2(-1357.,2730.));
+ vec2 uv=mat2(${terminal.east},-${terminal.south},${terminal.south},${terminal.east})*(p.xz-vec2(${terminal.x},${terminal.z}));
  float across=uv.x-10.4, along=uv.y, h=p.y;
  bool hall=abs(across)<50.&&along> -67.&&along<70.;
  bool gallery=(uv.x>59.&&uv.x<111.&&along<151.&&along> -546.)||
@@ -17,7 +18,7 @@ vec3 westFinish(vec3 base,vec3 p,vec3 n,vec3 view,float sun,float sky){
  if(!(hall||gallery||apron)||abs(n.y)>.48)return base;
  // Measure bay spacing along the real plane, including the diagonal wings.
  vec3 tangent=normalize(vec3(-n.z,0.,n.x));
- float u=dot(p-vec3(-1357.,0.,2730.),tangent);
+ float u=dot(p-vec3(${terminal.x},0.,${terminal.z}),tangent);
  float px=max(.002,fwidth(u)),py=max(.002,fwidth(h));
  float head=along< -46.?19.55:26.7-abs(across)*.154;
  float metal=jointAt(u/1.48,.008,px/1.48);

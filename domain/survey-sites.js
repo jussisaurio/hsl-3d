@@ -1,10 +1,11 @@
 import stationFront from "./station-front.json" with { type: "json" };
-import { stationTile } from "./grid.js";
+import { kiosk } from "./survey-landmarks.js";
+import { stationTile, keyAt } from "./grid.js";
 
 // IDs in public/city/detail. A coarse sheet can cover several of these
 // sites, so each correction has both a source page and a parent tile.
 export const westHall = { page: "17-74616-37937", tile: stationTile };
-export const grill = { page: "17-74617-37938", tile: stationTile };
+export const grill = { page: "17-74617-37938", tile: keyAt(kiosk.x,kiosk.z) };
 export const shopPage = "17-74617-37940";
 export const balconyPage = "9326-4741-15-18652-9482";
 

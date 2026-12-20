@@ -1,7 +1,9 @@
+import { surveyLandmarks } from "./domain/survey-landmarks.js";
 // The surveyed recess starts at the north face. The arch lining and
 // municipal shader cut two more openings along the same local axis.
-export const gateOrigin = [2558.06, 2825.84],
-  gateAngle = Math.atan2(0.0609, 0.99814);
+export const gate = surveyLandmarks.jetty;
+export const gateOrigin = [gate.x, gate.z],
+  gateAngle = Math.atan2(gate.south, gate.east);
 const c = Math.cos(gateAngle),
   s = Math.sin(gateAngle);
 

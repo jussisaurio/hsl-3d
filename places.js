@@ -1,3 +1,4 @@
+import { kiosk, terminalView } from "./domain/survey-landmarks.js";
 import { centre as churchCentre, towerView } from "./domain/island-church.js";
 // The same camera description powers shared URLs and search results.
 function place(id, name, x, z, distance = 1200, yaw, pitch, aim) {
@@ -320,7 +321,7 @@ function districtViews(w, h) {
       0.14,
       16,
     ),
-    place("terminal", "Länsiterminaali 2", -1357, 2730, 219, 0.93, 0.32, 13),
+    place("terminal", "Länsiterminaali 2", ...terminalView),
     place("port", "Länsisatama", -1337, 2707, 580, 0.65, 0.56, 10),
     place("beacon", "Suomenlinnan kirkko · Tower", ...towerView),
     place(
@@ -580,8 +581,8 @@ function stationViews(w, h) {
     place(
       "grilli",
       "Rautatieaseman grilli",
-      219.56,
-      399.54,
+      kiosk.x,
+      kiosk.z,
       w < h ? 10.3 : 7.4,
       1.18,
       0.046,

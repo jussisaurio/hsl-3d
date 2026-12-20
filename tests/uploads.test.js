@@ -164,7 +164,7 @@ for (const limit of [3, 8]) {
 // A skipped idle draw must not transfer two newly assigned aerial previews
 // on the first input frame. Compiling a material alone does not bind the tile’s base texture.
 const {updateOrtho,orthoUniforms,disposeOrtho}=await import("../ortho.js");
-const {surveyVariant}=await import("../municipal.js");
+const {surveyVariant}=await import("../domain/survey-landmarks.js");
 assert.equal(surveyVariant("9327-4742"), "WEST_OFFICES");
 assert.equal(surveyVariant("9329-4744"), "SUOMENLINNA");
 assert.equal(surveyVariant("9326-4743"), "WEST_TERMINAL");
