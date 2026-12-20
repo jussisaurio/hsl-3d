@@ -180,7 +180,16 @@ try {
         await tap(summary);
         await tap("#ride-stops li:first-child summary");
         const panel = await box("#info");
-        assert(panel.y + panel.height <= (await box("#trips")).y);
+        // Landscape uses separate columns. The two controls must never overlap.
+        const trips = await box("#trips");
+        console.log("Sheet and Side Trips", size, panel, trips);
+        assert(
+          panel.y + panel.height <= trips.y ||
+          panel.x + panel.width <= trips.x ||
+          trips.x + trips.width <= panel.x,
+          "ride sheet covers Side Trips",
+        );
+        await page.locator("#trips").tap({ trial: true, timeout: 3000 });
         await page
           .locator("#ride-stops")
           .evaluate((el) => (el.scrollTop = el.scrollHeight));

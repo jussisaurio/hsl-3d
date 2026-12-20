@@ -262,7 +262,11 @@ body.seated #info:has(#ride-stops[open]) {
 @media all {
   body.chasing #info.ride-pocket:has(#ride-stops:not([hidden])) {
     width: min(276px, calc(100cqw - 24px));
-    grid-template-columns: minmax(0, 1fr) 70px 52px;
+    --ride-leave-width: 52px;
+    --ride-gap: 4px;
+    --ride-actions: calc(var(--ride-controls-width, 70px) + var(--ride-leave-width) + 2 * var(--ride-gap));
+    gap: var(--ride-gap);
+    grid-template-columns: minmax(0, 1fr) var(--ride-controls-width, 70px) var(--ride-leave-width);
     align-items: start;
   }
   #info.ride-pocket:has(#ride-stops:not([hidden])) #ride-leave span {
@@ -297,7 +301,7 @@ body.seated #info:has(#ride-stops[open]) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 12px;
     grid-template-rows: 18px 20px;
-    width: calc(100% - 130px);
+    width: calc(100% - var(--ride-actions));
     gap: 0;
     height: 38px;
     padding: 0;
@@ -397,7 +401,7 @@ body.chasing #info.ride-pocket:has(#request-stop:not([hidden])) {
   width: min(330px, calc(100cqw - 24px));
 }
 #info.ride-pocket #request-stop:not([hidden]) + #ride-stops > summary {
-  width: calc(100% - 184px);
+  width: calc(100% - var(--ride-actions) - 54px);
   padding-right: 0;
 }
 body.chasing #info.ride-pocket:has(#request-stop:not([hidden])) #line {
@@ -455,4 +459,18 @@ body.seated #info #ride-notices p {
   background: #a9f3dc;
   color: #062437;
   font: 700 13px system-ui;
+}
+
+/* Keep the line, distance and bell alongside full-size touch targets. */
+@container (max-width: 355px) {
+  body.chasing #info.ride-pocket:has(#request-stop:not([hidden])) {
+    --ride-controls-width: 44px;
+  }
+  body.chasing #info.ride-pocket:has(#request-stop:not([hidden])) #ride-open {
+    font-size: 0;
+  }
+  body.chasing #info.ride-pocket:has(#request-stop:not([hidden])) #ride-open::before {
+    content: "•••";
+    font-size: 15px;
+  }
 }
