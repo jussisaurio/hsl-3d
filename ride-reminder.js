@@ -1,3 +1,4 @@
+import { bindOffer } from "./presentation/offer-button.js";
 import { StopReminder } from "./application/stop-reminder.js";
 export function reminderPanel(panel, refresh) {
   const select = document.createElement("select");
@@ -26,11 +27,10 @@ export function reminderPanel(panel, refresh) {
     refresh();
     panel.querySelector("summary").focus({ preventScroll: true });
   }
-  bell.onclick = () => {
-    const seen = upcoming;
+  bindOffer(bell, () => upcoming, (seen) => {
     refresh();
     if (reminder.request(seen)) confirm();
-  };
+  });
   function cancel() {
     reminder.cancel();
     refresh();

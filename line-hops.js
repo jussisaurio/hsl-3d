@@ -1,3 +1,4 @@
+import { bindOffer } from "./presentation/offer-button.js";
 import { homeView } from "./domain/home-view.js";
 import { introRide } from "./domain/replay.js";
 import { hopCandidate, lineKey, recentRide } from "./domain/ride-candidates.js";
@@ -30,20 +31,9 @@ export function lineHops(button, names, board, canReplay, touch = false) {
     offer = null;
     if (!button.hidden) button.hidden = true;
   }
-  // A fresh report can replace a replay offer between touch-down and click.
-  let pressed;
-  button.onpointerdown = () => {
-    pressed = offer;
-  };
-  button.onpointercancel = () => {
-    pressed = undefined;
-  };
-  button.onclick = (event) => {
-    const start = pressed;
-    pressed = undefined;
-    if (event?.detail && start && !sameChoice(start, offer)) return;
-    if (offer) board(offer);
-  };
+  bindOffer(button, () => offer, (pressed) => {
+    if (sameChoice(pressed, offer)) board(offer);
+  });
   let walked, looked;
   function continuing(id, online) {
     return rider != null && id === rider && source === online;

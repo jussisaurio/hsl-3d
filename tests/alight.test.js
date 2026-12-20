@@ -35,6 +35,16 @@ function leave(variant, clear = () => true, others = [], cars = []) {
 }
 const foot = leave({});
 assert.equal(foot.stop, "Rautatientori");
+// A stop name can cover a whole square. Changing the pole must
+// invalidate an offer even if the safe ground happens to be the same.
+{
+  const alternate = landing(
+    { v: bus, time: 80, vehicles: [bus], rows: rows.map(row => ({ ...row, code: row.code + "-alternate" })) },
+    { route, clear: () => true, island: onPlatform },
+  );
+  assert.equal(alternate.stop, foot.stop);
+  assert.notEqual(alternate.station, foot.station);
+}
 assert(Math.hypot(foot.x - 237.95, foot.z - 357.31) < 7);
 assert.equal(
   leave({}, () => false),
@@ -115,6 +125,7 @@ for (const [, , id, line, , lat, lon, angle, speed] of atGate) {
   assert.equal(leave({}, onlyHere, [], [car]), undefined);
   const alternative = leave({}, () => true, [], [car]);
   assert.ok(alternative);
+  assert.equal(alternative.station, foot.station);
   assert.ok(Math.abs(alternative.x-car.x) >= 1.75 || Math.abs(alternative.z-car.z) >= 3.27);
   assert.deepEqual(leave({}, onlyHere, [], [{...car, alpha: 0}]), foot);
 }

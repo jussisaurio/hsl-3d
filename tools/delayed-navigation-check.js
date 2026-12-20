@@ -24,6 +24,9 @@ const server = await createServer({
           } else if (launch) launch.service = service;
         `);
       }
+      if (id.endsWith("/ride-exit.js")) {
+        return source + "\nif (location.search.includes('holdExit')) await new Promise(resolve => { window.finishImport = resolve; });";
+      }
       if (id.endsWith("/finder.js")) {
         return source + "\nif (location.search.includes('holdFinder')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
@@ -94,6 +97,18 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.querySelector("#status").textContent === "Replay");
   await release();
+  await page.goto(server.resolvedUrls.local[0] + "?ride=bus&view=passenger&holdExit");
+  await page.waitForFunction(() => !!window.finishImport);
+  assert(await page.locator("body.chasing").count());
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await page.waitForSelector('#mode-fly[aria-pressed=true]', { state: "attached" });
+  await release();
+  assert.equal(await page.locator("#alight, #ride-fold, #ride-stops").count(), 0,
+    "leaving a ride during loading installed stale controls");
+  await page.keyboard.press("r");
+  await page.waitForSelector("#ride-fold", { state: "attached" });
+  assert.equal(await page.locator("#alight").count(), 1);
   await page.goto(server.resolvedUrls.local[0] + "?ride=bus&view=passenger&holdRide");
   await page.waitForFunction(() => !!window.finishImport);
   await page.keyboard.press("l");

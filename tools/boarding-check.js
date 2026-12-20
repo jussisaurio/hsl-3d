@@ -18,6 +18,21 @@ const site = await createServer({
       steer('walk');
       x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
     };
+    window.replaceExitDuringPress=()=>{
+      const v=session.observed;
+      const button=document.querySelector("#alight");
+      const to=v.to;
+      button.dispatchEvent(new PointerEvent("pointerdown",{pointerId:17,isPrimary:true}));
+      try {
+        v.to="Replacement destination";
+        rideExit.active.refresh();
+        button.dispatchEvent(new MouseEvent("click",{detail:1}));
+        return session.chasing && !session.walking;
+      } finally {
+        v.to=to;
+        rideExit.active.refresh();
+      }
+    };
     window.attemptLateExit=()=>{
       const v=vehicles.find(a=>a.id===session.selected);
       const old=v.speed;
@@ -174,6 +189,8 @@ try {
     const exit = page.locator("#alight");
     await exit.waitFor({ timeout: 5000 });
     assert.match(await exit.innerText(), /Rautatientori/);
+    assert(await page.evaluate(() => window.replaceExitDuringPress()),
+      "a press on the original exit accepted a replacement service");
     assert(await page.evaluate(() => window.attemptLateExit()));
     await exit.waitFor({ timeout: 3000 });
     await page.screenshot({ path: "/tmp/exit" + mobile + ".jpg" });

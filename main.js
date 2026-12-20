@@ -1,3 +1,4 @@
+import { ridePanelResource } from "./application/mode-resource.js";
 import { vehicleProfiles, interiorReady, supportsRide } from "./domain/fleet-assets.js";
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
@@ -497,45 +498,43 @@ function look(horizontal, vertical) {
   lookPitch = clamp(lookPitch + vertical, -1.18, 1.18);
   if (Math.abs(lookYaw) + Math.abs(lookPitch) > .08) hops.lookedAround();
 }
-let rideExit, loadingExit;
-function updateExit(inside) {
-  if (rideExit) return rideExit.refresh();
-  if (!inside || loadingExit) return;
-  loadingExit = import("./ride-exit.js").then(({installExit}) => {
-    rideExit = installExit({
-      rideControls,
-      state: () => {
-        const ride = session.stopRide;
-        const v = ride && session.observed;
-        const rows = v ? streetRegister.nearby(v.x, v.z) : [];
-        return { v, ride, request: session.request, passenger: session.passenger, ...serviceState(), cars: platform.cars, rows, history, board, frame: renderer.info.render.frame };
-      },
-      route,
-      clear: (a,b) => {
-        const y = freeCameraGround(a,b) + walkingProfile.eyeHeight;
-        return roofFloor(a,b,walkRoof,y,freeCameraGround) <= y;
-      },
-      island: stopLift,
-      walk: point => {
-        used("alight");
-        steer("walk");
-        lastExit = point.service.id;
-        x = point.x;
-        z = point.z;
-        yaw = point.yaw;
-        if (point.onward) {
-          if (filter && filter !== point.onward.mode) setFilter("");
-          onward = point.onward;
-          yaw = 0;
-          walkPitch = -.24;
-        }
-        wake();
-      },
-    });
-    rideExit.refresh();
-  }).catch(error => { loadingExit = null; console.warn("Stop exit unavailable", error); });
-}
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
+const rideExit = ridePanelResource({
+  load: () => import("./ride-exit.js"),
+  install: ({ installExit }) => installExit({
+    rideControls,
+    state: () => {
+      const ride = session.stopRide;
+      const v = ride && session.observed;
+      const rows = v ? streetRegister.nearby(v.x, v.z) : [];
+      return { v, ride, request: session.request, passenger: session.passenger, ...serviceState(), cars: platform.cars, rows, history, board, frame: renderer.info.render.frame };
+    },
+    route,
+    clear: (a,b) => {
+      const y = freeCameraGround(a,b) + walkingProfile.eyeHeight;
+      return roofFloor(a,b,walkRoof,y,freeCameraGround) <= y;
+    },
+    island: stopLift,
+    walk: point => {
+      used("alight");
+      steer("walk");
+      lastExit = point.service.id;
+      x = point.x;
+      z = point.z;
+      yaw = point.yaw;
+      if (point.onward) {
+        if (filter && filter !== point.onward.mode) setFilter("");
+        onward = point.onward;
+        yaw = 0;
+        walkPitch = -.24;
+      }
+      wake();
+    },
+  }),
+  refresh: panel => panel.refresh(),
+  clear: panel => panel.reset(),
+  failed: error => console.warn("Stop exit unavailable", error),
+});
 function syncRide(wasChasing, wasSeated, options) {
   const enabled = session.chasing;
   centreRide();
@@ -547,7 +546,7 @@ function syncRide(wasChasing, wasSeated, options) {
   if (wasChasing !== enabled) travel.clear();
   camera.userData.riding = enabled;
   rideControls.render(options);
-  updateExit(session.stopRide);
+  rideExit.sync(session.stopRide);
 }
 function trackCamera(view, options) {
   const v = session.pose;
@@ -1246,14 +1245,14 @@ installMapKeyboard(window, {
     inTrips: () => !!trips?.active,
     panelOpen: () => search.visible || notices.visible,
     walkCode: key => movement.hud?.enterCode(key),
-    rideControl: action => rideExit?.control(action),
+    rideControl: action => rideExit.active?.control(action),
     hop() {
       if (!$("#hop").getClientRects().length) return false;
       $("#hop").click();
       return true;
     },
     boardNearby: () => !sprint && movement.hud?.boardNearest(),
-    exitRide: () => rideExit?.exit(),
+    exitRide: () => rideExit.active?.exit(),
     manual() {
       navigation.cancel();
       boarding.cancel();
@@ -1458,7 +1457,7 @@ function frame(now) {
       ({ x, z } = rideAnchor(ride, v));
     }
     // Refresh immediately across a feed gap even inside a single tick.
-    if (ride?.stops) rideExit?.refresh(wasWaiting !== session.held ? undefined : tick);
+    if (ride?.stops) rideExit.active?.refresh(wasWaiting !== session.held ? undefined : tick);
     vehiclePanel.update(tick, feedSecond, activePath, priority);
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);
@@ -1649,7 +1648,7 @@ function frame(now) {
   }
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, seated,
-    ride: session.announcementRide, stop: rideExit?.nextStop, weather: activeWeather,
+    ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather,
   });
   // @frame lights
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);

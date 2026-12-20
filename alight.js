@@ -25,6 +25,10 @@ export function landing(
   if (!stationary(v, time)) return;
   const stop = servedStop(v, rows, route);
   if (!stop) return;
+  // Names repeat across opposite poles. Keep identity independent of the
+  // safe foot position, which may shift when another vehicle passes.
+  const station = stop.central ? "central" : stop.row
+    ? "pole:" + stop.row.code : "quay:" + stop.point.join(",");
   let best,
     score = Infinity;
   function tryPoint(x, z, maxDistance) {
@@ -47,7 +51,7 @@ export function landing(
       if (!(vehicleClearance(other, x, z) >= 1)) return;
     }
     score = d;
-    best = { x, z, yaw: Math.atan2(x - v.x, z - v.z), stop: stop.label };
+    best = { x, z, yaw: Math.atan2(x - v.x, z - v.z), stop: stop.label, station };
   }
   if (stop.central) {
     for (const dz of [0, 7, -7, 16, -16, 26, -26]) {
