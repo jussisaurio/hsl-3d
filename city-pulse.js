@@ -16,7 +16,7 @@ import { highlights, marineLabel, temperatureLabel } from "./pulse-insights.js";
 import { apiPost } from "./api-client.js";
 import { endpoint } from "./transit-endpoint.js";
 import { reportedStop } from "./stop-search.js";
-import { offsetText } from "./ride.js";
+import { offsetText } from "./presentation/vehicle-report.js";
 import {
   summary,
   views,

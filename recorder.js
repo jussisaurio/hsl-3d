@@ -1,6 +1,7 @@
+import { reports, linked } from "./domain/report-window.js";
 import { createDialog } from "./presentation/dialog.js";
 import { doorLabel, slowing } from "./vehicle-instruments.js";
-import { reports, plot, linked, instrumentTrace } from "./recorder-data.js";
+import { plot, instrumentTrace } from "./recorder-data.js";
 import { eventPanel } from "./event-panel.js";
 import { watchRadio } from "./vehicle-radio.js";
 import "./recorder.css";

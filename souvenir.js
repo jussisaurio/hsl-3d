@@ -1,4 +1,4 @@
-import { offsetText } from "./ride.js";
+import { offsetText } from "./presentation/vehicle-report.js";
 
 // Three printing inks per service over a warm paper stock. The first is
 // the vehicle livery, the second is for trim and the third is the sky.

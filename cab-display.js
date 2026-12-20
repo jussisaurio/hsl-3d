@@ -1,3 +1,4 @@
+import { serviceIdentity, sameService } from "./domain/service.js";
 import { nearestStop } from "./domain/route-stops.js";
 import * as T from "three";
 
@@ -20,7 +21,10 @@ export function cabDisplay() {
   }
   function update(v, path, time, priority) {
     active.value = !!v;
-    if (!v) return;
+    if (!v) {
+      previous = undefined;
+      return;
+    }
     if (!g) {
       const c = document.createElement("canvas");
       c.width = 512;
@@ -30,15 +34,23 @@ export function cabDisplay() {
       texture.anisotropy = 4;
       sheet.value = texture;
     }
-    if (time - at < 0.25 && previous?.id === v.id) return;
-    at = time;
     const speed =
       v.speed == null ? "–" : Math.max(0, Math.round(v.speed * 3.6));
     const rail = v.mode === "train";
+    // A branch change can preserve both the destination and the index.
+    // Throttle only movement within an otherwise unchanged reading.
+    const stops = path?.id === v.id ? path.stops : undefined;
+    const unchanged =
+      previous &&
+      sameService(previous.service, v) &&
+      previous.stops === stops &&
+      previous.speed === speed &&
+      previous.priority === priority;
+    if (unchanged && time >= at && time - at < 0.25) return;
+    at = time;
     const nearest = nearestStop(v, path);
-    const key = [v.id, v.mode, v.line, v.to, speed, nearest, priority].join("/");
-    if (previous?.key === key) return;
-    previous = { key, id: v.id };
+    if (unchanged && previous.nearest === nearest) return;
+    previous = { service: serviceIdentity(v), stops, speed, nearest, priority };
     if (rail) {
       // A square inset on the same display sheet used by the road cabs.
       rect(0, 0, 512, 768, "#edf1ee");

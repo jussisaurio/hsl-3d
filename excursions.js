@@ -20,7 +20,7 @@ import {
   key,
   souvenir,
 } from "./trip-book.js";
-import { offsetText } from "./ride.js";
+import { offsetText } from "./presentation/vehicle-report.js";
 import { fieldNotes } from "./field-notes.js";
 import {
   createElement,

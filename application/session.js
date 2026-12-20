@@ -40,6 +40,9 @@ export class Session {
   get view() {
     return this.#view;
   }
+  get selection() {
+    return this.#target;
+  }
   get selected() {
     return this.#target?.id;
   }

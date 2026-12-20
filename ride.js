@@ -19,30 +19,3 @@ export function pickRide(vehicles, time, current, random = Math.random) {
   const choose = list => list[Math.floor(random() * list.length)];
   return choose(choose([...groups.values()]));
 }
-
-export function offsetText(seconds) {
-  if (!Number.isFinite(seconds)) return "No timing";
-  if (seconds === 0) return "On time";
-  const n = Math.abs(seconds);
-  return (n < 60 ? n + "s" : Math.floor(n / 60) + "m " + n % 60 + "s") +
-    (seconds < 0 ? " late" : " early");
-}
-
-// Use only actual HFP speed samples. Keep holes in sparse histories,
-// and never reach into future replay rows or the previous line.
-export function speedTrace(points, cursor, now) {
-  const end = points[cursor];
-  let path = "", last, peak = 0;
-  for (let i = cursor; i >= 0; i--) {
-    const p = points[i];
-    if (p.time < now - 40 || p.line !== end.line || p.to !== end.to) break;
-    if (p.time > now || !Number.isFinite(p.speed) || p.speed < 0) continue;
-    const x = 120 - (now - p.time) * 3;
-    const speed = p.speed * 3.6;
-    peak = Math.max(peak, speed);
-    path += (last === undefined || last - p.time > 5 ? "M" : "L") +
-      x + " " + speed.toFixed(1) + "h-.1";
-    last = p.time;
-  }
-  return { path, scale: Math.max(40, Math.ceil(peak / 20) * 20) };
-}

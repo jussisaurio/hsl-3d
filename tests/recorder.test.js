@@ -1,5 +1,6 @@
+import { reports, linked } from "../domain/report-window.js";
 import assert from "node:assert/strict";
-import { reports, plot, linked } from "../recorder-data.js";
+import { plot } from "../recorder-data.js";
 const fix = (time, x = time) => ({
   time,
   x,

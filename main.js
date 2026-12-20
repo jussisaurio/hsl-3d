@@ -107,8 +107,8 @@ import {
   nearbyObstacles,
   setDaylight,
 } from "./world.js";
-import { pickRide, offsetText, speedTrace } from "./ride.js";
-import { doorLabel } from "./vehicle-instruments.js";
+import { pickRide } from "./ride.js";
+import { installVehiclePanel } from "./presentation/vehicle-panel.js";
 import { connect, read, canReplayIntro, replayIntro, modes, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 for (const [id, icon] of Object.entries({
@@ -241,8 +241,7 @@ let w,
   filter = "",
   vehicles = [],
   online = false,
-  stamp = 0,
-  vehicleTick = -1;
+  stamp = 0;
 let pendingBoard;
 const regionalStart = 3900;
 let regional = false,
@@ -557,6 +556,7 @@ const overlay = createMapOverlay({
   obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
 });
 const navigation = createNavigation();
+const vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
 let finder, pendingFinder;
 function choose(id) {
   leaveShip();
@@ -571,8 +571,7 @@ function choose(id) {
   syncRide(wasChasing, wasSeated);
   // The selection can change between frames. Publish the panel with the
   // new pose, never the last rider's line, destination or Get off action.
-  $("#info").hidden = true;
-  vehicleTick = -1;
+  vehiclePanel.hide();
 }
 function setFilter(m) {
   filter = m;
@@ -1133,20 +1132,7 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   el = elevation ?? (angle === undefined ? 0.76 : 0.39);
   lastTiles = -Infinity;
 }
-let feedSecond, feedTime, lastReport, reportId, reportOnline;
-$(".speed-history").onclick = () => {
-  const id = session.selected, source = online;
-  return navigation.open(() => import("./recorder.js"), ({ recorder }) => {
-    if (session.selected !== id || online !== source || session.held) return;
-    const stream = history(id, source);
-    if (!stream || document.querySelector("#recorder")) return;
-    recorder(stream, feedSecond, source, route(stream.pose), colors[stream.mode],
-      line => online && session.selected === id && !session.held && history(id, true)?.pose.line === line);
-  }, error => {
-    console.error(error);
-    popup("Trip recorder unavailable");
-  });
-};
+let feedSecond, feedTime;
 const shuffle = $("#shuffle");
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
@@ -1433,7 +1419,6 @@ function frame(now) {
   // @frame feed
   const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
     intro || visiting ? false : pendingBoard?.online ?? (session.follow ? session.online : undefined), sea.ferry);
-  let inRange = feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
   online = feed.online;
@@ -1490,15 +1475,15 @@ function frame(now) {
     else if (loss === "expired") popup("No new reports from this vehicle. Ride ended.");
     else if (tracked && loss === "reassigned") popup("This vehicle changed service. Ride ended.");
   }
-  if (session.held) inRange = session.display(feed.vehicles);
+  // Rendering and spatial sound share the held pose. Commands and
+  // service lookups continue to use only observations from the feed.
+  const displayed = session.display(vehicles);
+  const inRange = session.held ? displayed : feed.local;
   hops.update(inRange, feedSecond, online, x, z, filter, session.seated && v,
     !!(pendingBoard || session.held || session.steering || (session.selected && !session.seated) || regional ||
       flight !== null || subject || trips?.active || sprint?.running),
     session.walking ? lastExit : undefined);
-  if (wasWaiting !== session.held) {
-    stamp = 0;
-    lastReport = vehicleTick = -1;
-  }
+  if (wasWaiting !== session.held) stamp = 0;
   if (now - stamp > 500 || !stamp) {
     stamp = now;
     setHidden("#station-board", !!session.selected || regional || flight !== null ||
@@ -1534,55 +1519,9 @@ function frame(now) {
       if (session.chasing && !session.alongside && v.mode === "train")
         ({x,z} = trainChase(v));
     }
-    if (
-      vehicleTick !== tick ||
-      !$("#line").textContent ||
-      $("#line").dataset.id !== v.id
-    ) {
-      vehicleTick = tick;
-      // Do not carry a previous Get off offer across a report gap,
-      // even if both poses fall within the same 250 ms update.
-      if (ride?.stops) rideExit?.refresh(wasWaiting !== session.held ? undefined : tick);
-      const line = $("#line"), name = names[v.mode] + "  " + v.line;
-      if (line.dataset.id !== v.id) line.dataset.id = v.id;
-      if (line.textContent !== name) {
-        line.textContent = name;
-        line.style.color = colors[v.mode];
-      }
-      const heading = $("#info h2"), report = $("#info p");
-      if (heading.textContent !== v.to) heading.textContent = v.to;
-      const speed = (v.speed == null ? "—" : Math.round(v.speed * 3.6)) + " km/h";
-      if (touchScreen && line.dataset.speed !== speed) line.dataset.speed = speed;
-      const detail = priority ? speed + " · " + priority.text : speed + "   ·   Vehicle " +
-        v.id +
-        (ride?.caption ? " · " + ride.caption : activePath ? " · Estimated route" : "");
-      if (report.textContent !== detail) report.textContent = detail;
-      setHidden("#info", false);
-    }
-    if (session.held && !wasWaiting) {
-      $("#telemetry").hidden = false;
-      $(".speed-history").disabled = true;
-      $("#speed-path").setAttribute("d", "");
-      $(".timing strong").textContent = "Last known position";
-      $(".timing small").textContent = online ? "Waiting for a report" : "Between recorded reports";
-    }
-    if (!session.held && (lastReport !== feedSecond || reportId !== v.id || reportOnline !== online)) {
-      lastReport = feedSecond;
-      reportId = v.id;
-      reportOnline = online;
-      const stream = history(v.id, online);
-      const chart = speedTrace(stream.points, stream.cursor, feedSecond);
-      const age = feedSecond - v.time;
-      $("#telemetry").hidden = !chart.path && !Number.isFinite(v.delay);
-      $(".speed-history").disabled = !chart.path;
-      $(".speed-history").style.color = colors[v.mode];
-      $("#speed-path").setAttribute("d", chart.path);
-      $("#speed-path").setAttribute("transform", "translate(2 23) scale(1 " + (-20/chart.scale) + ")");
-      $(".timing strong").textContent = age > 9 ? "Stale report" : age < 0 ? "Awaiting data" : offsetText(v.delay);
-      $(".timing small").textContent = age > 9 ? age + " s behind" : doorLabel(v.doors) || "vs schedule";
-    }
-    const prompt = session.chasing ? "Unlock" : session.follow ? "Stop following" : "Follow vehicle";
-    if ($("#follow").textContent !== prompt) $("#follow").textContent = prompt;
+    // Refresh immediately across a feed gap even inside a single tick.
+    if (ride?.stops) rideExit?.refresh(wasWaiting !== session.held ? undefined : tick);
+    vehiclePanel.update(tick, feedSecond, activePath, priority);
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);
   z = clamp(z, limits[2] + 100, limits[3] - 100);
@@ -1777,7 +1716,7 @@ function frame(now) {
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, crossings, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
   }
-  updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop, activeWeather);
+  updateAmbience(now, camera, displayed, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop, activeWeather);
   // @frame lights
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   // @frame sun

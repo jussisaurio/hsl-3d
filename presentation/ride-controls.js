@@ -40,7 +40,6 @@ export function installRideControls(session, touchScreen, trackCamera) {
     $("#seat").title = session.seated
       ? "Return to orbit"
       : "Take a passenger seat";
-    $("#line").dataset.id = "";
     const active = session.request?.button;
     const atSide = active === "alongside";
     if (mode === "train" && !session.seated)
