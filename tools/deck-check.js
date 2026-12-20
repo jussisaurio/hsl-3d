@@ -9,6 +9,8 @@ try {
     const mobile = mode === "mobile",
       fallback = mode === "fallback";
     const page = await browser.newPage({
+      hasTouch: mobile,
+      isMobile: mobile,
       viewport: mobile
         ? { width: 390, height: 844 }
         : { width: 1400, height: 900 },
@@ -44,7 +46,9 @@ try {
       if (files.test(r.url()) && r.ok()) assets.push(new URL(r.url()).pathname);
     });
     await page.goto(server.resolvedUrls.local[0] + "?crossing=day&view=deck");
-    await page.waitForSelector('#alongside[aria-pressed="true"]');
+    await page.waitForSelector('#alongside[aria-pressed="true"]', {
+      state: "attached",
+    });
     await page.waitForTimeout(4300);
     assert.deepEqual(
       assets.sort(),
@@ -82,7 +86,8 @@ try {
       [...city].filter((name) => name.endsWith(".webp")),
     );
     assert.equal(city.has("sections.bin"), !fallback);
-    assert.equal(city.has("17-74620-37941.webp"), !fallback);
+    assert.equal(city.has("17-74621-37940.webp"), !fallback);
+    if (mobile) await page.tap("#ride-open");
     await page.click("#alongside");
     assert.equal(await page.locator("#alongside").innerText(), "Deck");
     assert.deepEqual(errors, []);

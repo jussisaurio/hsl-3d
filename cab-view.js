@@ -74,7 +74,7 @@ export function cabView(
 
 import { ferryPose } from "./ferry-motion.js";
 // On the centre aisle just forward of the stair tower, 1.66m above deck.
-export function deckView(v, time, surface, view = "deck") {
+export function deckView(v, time, surface, view = "deck", portrait = false) {
   const { level, slope, bank } = ferryPose(v, time);
   const rotation = new Euler(slope, (-v.angle * Math.PI) / 180, bank, "YXZ");
   function point(y, z, x = 0) {
@@ -97,7 +97,9 @@ export function deckView(v, time, surface, view = "deck") {
       ? point(7.5, -23)
       : bench
         ? point(5.55, -15, -11.2)
-        : point(5.1, -21),
+        // See over the benches towards the skyline. Portrait has a
+        // narrow horizontal field, so frame the starboard rail and city.
+        : point(5.8, -21, portrait ? 6.4 : 1.8),
   };
 }
 

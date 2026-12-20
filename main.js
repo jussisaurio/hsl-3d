@@ -226,7 +226,7 @@ switchLight.onclick = () => {
     localStorage.setItem("hsl3d-light", day ? "day" : "night");
   } catch {}
 };
-connect(replayCrossing, rideId).catch(console.error);
+connect(replayCrossing, rideId, query.get("from")).catch(console.error);
 const canvas = $("#overlay"),
   ctx = canvas.getContext("2d");
 const compact = compactDevice();
@@ -1931,6 +1931,7 @@ function frame(now) {
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
   online = feed.online;
   if (online) replayVisit = false;
+  const crossingRestart = replayCrossing && feed.time < feedTime;
   feedTime = feed.time;
   feedSecond = Math.floor(feedTime);
   // Advance the followed hull once, before the camera and reflection passes.
@@ -1955,7 +1956,7 @@ function frame(now) {
   }
   if (startRide && vehicles.length) {
     startRide = false;
-    choose(rideId || vehicles[0].id);
+    choose(rideId || (replayCrossing && vehicles.find(a => a.mode === "ferry")?.id) || vehicles[0].id);
     trackCamera(
       !!rideId || startSeat || (replayCrossing && query.get("view") === "deck"),
       startDriver,
@@ -1965,6 +1966,11 @@ function frame(now) {
     dist = targetDist;
   }
   let v = vehicles.find((a) => a.id === selected);
+  if (replayCrossing && selected && (crossingRestart || !v)) {
+    choose(null);
+    v = null;
+    popup("End of recorded ride");
+  }
   const wasWaiting = !!heldPose;
   if (follow && selected && rideStream &&
       (!v || (online && (!feed.connected || feedTime - v.time > 12)))) {
@@ -2187,7 +2193,7 @@ function frame(now) {
   }
   const surface = regional ? 0 : heightAt(x, z);
   const cab = onTrain ? roofView(v, dimensions(v.mode)[0], heightAt, w < h, seated ? (operatorSeat ? "driver" : seatRide ? "seat" : "window") : trainRide==="side"?"side":"roof") : onDeck
-    ? deckView(v, waveTime.value, surface, seated ? (operatorSeat ? "bridge" : "bench") : "deck")
+    ? deckView(v, waveTime.value, surface, seated ? (operatorSeat ? "bridge" : "bench") : "deck", w < h)
     : driverRide && v
       ? cabView(v, dimensions(v.mode)[0], w < h, heightAt, seated, seated && !operatorSeat)
       : null;

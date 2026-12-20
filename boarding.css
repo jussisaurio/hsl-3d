@@ -192,6 +192,7 @@
   padding: 0 9px;
   text-align: left;
 }
+#walk-skip,
 #walk-path {
   min-width: 42px;
   padding: 0 8px;
@@ -201,6 +202,21 @@
   color: #0d2439;
   background: #91f5de;
 }
+#walk-skip {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 5px);
+  color: #ffdc76;
+  background: #0b1c31ed;
+  padding: 0 14px;
+}
+@media (pointer: coarse) {
+  #walk-skip {
+    bottom: auto;
+    top: calc(100% + 5px);
+  }
+}
+#walk-skip[hidden],
 #walk-path[hidden],
 #walk-bearing[hidden] {
   display: none;

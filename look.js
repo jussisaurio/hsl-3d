@@ -160,7 +160,7 @@ export function updateWakes(vehicles, filter, x, z) {
   if (!filter || filter === "ferry")
     for (const v of vehicles) {
       if (v.mode !== "ferry" || Math.hypot(x - v.x, z - v.z) > 3800) continue;
-      const a = (v.angle * Math.PI) / 180;
+      const a = ((v.angle + (v.reverse ? 180 : 0)) * Math.PI) / 180;
       wakeUniforms.ferries.value[i].set(v.x, v.z, -Math.sin(a), Math.cos(a));
       wakeUniforms.bends.value[i]=v.bend||0;
       wakeUniforms.speeds.value[i] = T.MathUtils.smoothstep(

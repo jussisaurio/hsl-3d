@@ -42,7 +42,7 @@ export function sailing(v, last, fix, time, latest) {
 // Curvature from the recent track. Fit lateral displacement in the current
 // vessel frame, rejecting reversals and fixes behind a sharp turn.
 export function wakeBend(v, points, index) {
-  const bearing = (v.angle * Math.PI) / 180,
+  const bearing = ((v.angle + (v.reverse ? 180 : 0)) * Math.PI) / 180,
     s = Math.sin(bearing),
     c = Math.cos(bearing);
   for (let i = index; i >= 0; i--) {

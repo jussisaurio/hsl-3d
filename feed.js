@@ -135,7 +135,8 @@ function subscribe() {
 export function hasReports() {
   return recorded.size>0 || live.size>2;
 }
-export async function connect(crossing = false, rideId = null) {
+let crossingReplay = false, reverseAt;
+export async function connect(crossing = false, rideId = null, chapter) {
   // Do not race through a recorded departure while the tab is suspended.
   let hiddenAt = null;
   function pauseReplay() {
@@ -184,9 +185,14 @@ export async function connect(crossing = false, rideId = null) {
     }
     end = first.end;
   } else {
-    const rows = await (await fetch(crossing ? "/crossing.json" : "/replay.json")).json();
+    const data = await (await fetch(crossing ? "/crossing.json" : "/replay.json")).json();
+    const rows = data.rows ?? data;
     rows.forEach((row) => append(recorded, ...row));
-    start = rows[Math.floor(rows.length * 0.005)][0];
+    crossingReplay = crossing && !!data.rows;
+    reverseAt = data.reverse;
+    start = crossingReplay
+      ? chapter === "island" ? rows[0][0] : chapter === "arrival" ? data.arrival - 24 : data.approach
+      : rows[Math.floor(rows.length * 0.005)][0];
     end = rows.at(-1)[0];
     primeReplay?.(start,end);
   }
@@ -212,7 +218,20 @@ const vehicles = [], nearby = idleFleet();
 // while the short opening pack is still being extended.
 const tramDeparture = 1797190533;
 export function replayWindow() {
-  return { streams: recorded, from: start + 4, until: end - 1 };
+  return { streams: recorded, from: start + 4, until: end - 1, crossing: crossingReplay };
+}
+// Seek the whole recording, including the vessel. Never shift Live or
+// the normal offline fleet. Leave the final approach to watch in real time.
+export function watchArrival(wait) {
+  if (!crossingReplay || !wait || document.hidden) return;
+  const now = performance.now();
+  const seconds = wait(replayTime(now));
+  if (!(seconds > 60)) return false;
+  origin -= (seconds - 25) * 1000;
+  return true;
+}
+function replayTime(now) {
+  return start + 4 + (((now - origin) / 1000) % (end - start - 5));
 }
 export function canReplayTram() {
   return end >= tramDeparture + 35 && start <= tramDeparture &&
@@ -233,7 +252,7 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
   const online = rideSource ?? connected;
   const time = online
     ? seconds - 3
-    : start + 4 + (((now - origin) / 1000) % (end - start - 5));
+    : replayTime(now);
   const streams=online?live:recorded;
   const local = nearby.begin(streams, time, x, z, localDistance, moving, online ? liveBatch : 0);
   let active = 0;
@@ -253,6 +272,16 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
       const p = v.points,
         i = v.cursor;
       if (online) v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
+      if (crossingReplay) {
+        vehicle.reverse = time >= reverseAt;
+        // The hull is interpolated between recorded fixes. Only the
+        // second stationary observation can confirm a continued stop.
+        const next = p[i + 1];
+        vehicle.replayUntil = next?.time;
+        vehicle.reportedSpeed = p[i].speed;
+        vehicle.mooredUntil = next && next.speed <= .35 && p[i].speed <= .35
+          ? next.time : undefined;
+      }
       vehicle.bend = wakeBend(vehicle, p, i);
     }
     if (v.mode === "tram" || v.mode === "train")

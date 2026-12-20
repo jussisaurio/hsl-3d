@@ -38,8 +38,9 @@ export function stationary(v, time) {
     Number.isFinite(v.speed) &&
     v.speed >= 0 &&
     v.speed <= 0.35 &&
+    (v.reportedSpeed === undefined || v.reportedSpeed <= 0.35) &&
     time >= v.time &&
-    time - v.time <= 10
+    (time - v.time <= 10 || (v.mode === "ferry" && time < v.mooredUntil))
   );
 }
 

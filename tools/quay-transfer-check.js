@@ -2,6 +2,7 @@ import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 const hold = process.argv.includes("--hold");
+const crossing = process.argv.includes("--crossing");
 const thumbs = hold || process.argv.includes("--touch");
 const site = process.argv.includes("--live")
   ? null
@@ -32,9 +33,25 @@ try {
         });
       const click = (selector) =>
         phone ? page.tap(selector) : page.click(selector);
-      await page.goto(base + "?ride=ferry&view=deck&light=day");
+      await page.goto(
+        base +
+          (crossing
+            ? "?crossing=day&view=deck&from=arrival"
+            : "?ride=ferry&view=deck&light=day"),
+      );
       try {
-        await page.waitForSelector("#quay-transfer:not([hidden])");
+        if (crossing) {
+          await page.waitForSelector('#alongside[aria-pressed="true"]', {
+            state: "attached",
+          });
+          await page.waitForTimeout(3600);
+          assert.equal(await page.textContent("#status"), "Replay");
+          assert(await page.isHidden("#alight"));
+          await shot("approach");
+        }
+        await page.waitForSelector("#quay-transfer:not([hidden])", {
+          timeout: 45000,
+        });
         await page.waitForTimeout(1200);
         await shot("deck");
         assert.match(await page.innerText("#alight"), /Kauppatori/);
@@ -51,6 +68,10 @@ try {
         await shot("walk");
         assert.match(await bearing.innerText(), /H0431/);
         assert.doesNotMatch(await bearing.innerText(), /Bearing only/);
+        if (crossing && process.argv.includes("--landing")) {
+          assert.deepEqual(errors, []);
+          continue;
+        }
         const distance = async () =>
           parseInt(
             (await bearing.locator("em").innerText()).replace(/\D/g, ""),
@@ -161,6 +182,15 @@ try {
           await shot("arrived");
           assert.match(await bearing.innerText(), /Replay.*H0431/);
           if (process.argv.includes("--board")) {
+            if (crossing) {
+              await click("#walk-skip");
+              await page.waitForFunction(() =>
+                /^≈2\d s$/.test(
+                  document.querySelector("#walk-bearing em").textContent,
+                ),
+              );
+            }
+            if (crossing) await shot("incoming");
             const predicted = await bearing.locator("em").innerText();
             assert.match(predicted, /^≈\d+ s$/);
             const waiting = Date.now();
@@ -183,6 +213,19 @@ try {
             await page.waitForSelector("body.seated #line");
             assert.match(await page.innerText("#line"), /2/);
             await shot("aboard");
+            if (crossing && process.argv.includes("--senate")) {
+              const next = page
+                .locator("#alight")
+                .filter({ hasText: "Senaatintori" });
+              await next.waitFor({ timeout: 210000 });
+              await shot("senate");
+              await click("#alight");
+              await page.waitForSelector("#mode-walk[aria-pressed=true]");
+              await page.waitForTimeout(1500);
+              await shot("street");
+              assert.deepEqual(errors, []);
+              continue;
+            }
             if (phone) await click("#ride-leave");
             else await page.keyboard.press("Escape");
             await page.waitForSelector("#mode-pan[aria-pressed=true]");

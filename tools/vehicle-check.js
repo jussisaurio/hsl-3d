@@ -7,17 +7,18 @@ import { preview } from "vite";
 const alongside = process.argv.includes("--alongside");
 const ferry = process.argv.includes("--ferry"),
   berth = process.argv.includes("--berth");
-const records = JSON.parse(
+const recording = JSON.parse(
   await readFile(
     ferry && !berth ? "public/crossing.json" : "public/replay.json",
     "utf8",
   ),
 );
+const records = recording.rows ?? recording;
 // Compare the same trips on every run. Rebase their clocks together
 // and keep the original GPS samples, speed, bearing and time intervals.
 const trains = process.argv.includes("--train");
 const trips = (
-  ferry ? ["60-4"] : trains ? ["90-1020"] : ["40-633", "6-1082"]
+  ferry ? [berth ? "60-4" : records.find(r => r[1] === "ferry")[2]] : trains ? ["90-1020"] : ["40-633", "6-1082"]
 ).map((id) =>
   records.filter(
     (r) => r[2] === id && r[0] >= (trains ? 1797190573 : 1797190533),

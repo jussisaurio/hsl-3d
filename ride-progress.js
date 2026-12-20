@@ -105,7 +105,7 @@ export function progressTracker() {
       !v ||
       !path ||
       path.id !== v.id ||
-      !(time >= v.time && time - v.time <= 10)
+      !(time >= v.time && (time - v.time <= 10 || time < v.replayUntil))
     ) {
       current = undefined;
       return;

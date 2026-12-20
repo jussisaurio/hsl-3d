@@ -265,7 +265,7 @@ window.addEventListener(
 let closed = false;
 export { boardingOptions } from "./boarding.js";
 import "./boarding.css";
-import { replayWindow } from "./feed.js";
+import { replayWindow, watchArrival } from "./feed.js";
 import { recordedWait } from "./replay-wait.js";
 import { sightings, terminus } from "./stop-search.js";
 import { streetTarget, bearing } from "./walk-guide.js";
@@ -367,7 +367,19 @@ pathButton.textContent = "Path";
 const times = document.createElement("section");
 times.id = "walk-times";
 times.hidden = true;
-sign.append(guide, pathButton, times);
+const skip = document.createElement("button");
+let canSkip = false;
+skip.id = "walk-skip";
+skip.textContent = "Skip wait";
+skip.title = "Jump to the approaching service in this replay";
+skip.hidden = true;
+skip.onclick = () => {
+  if (active && !skip.hidden && wanted?.arrived && target === wanted) {
+    wanted.faceArrival = watchArrival(wanted.wait);
+    skip.hidden = true;
+  }
+};
+sign.append(guide, skip, pathButton, times);
 let pinned, closeTimes;
 function hideTimes() {
   pinned = null;
@@ -677,7 +689,7 @@ function scan(
     wanted.x = vehicle?.x ?? row[0];
     wanted.z = vehicle?.z ?? row[1];
     const mode = wanted.mode === "tram" ? "Tram" : "Bus";
-    write(heading, line + " · " + (vehicle?.to || wanted.to || row[5]));
+    let destinationName = vehicle?.to || wanted.to || row[5];
     write(
       detail,
       vehicle
@@ -692,12 +704,29 @@ function scan(
         wanted.wait = recordedWait(wanted, rows, window);
       }
       wait = wanted.wait?.(time);
+      canSkip = window.crossing && wait > 60;
+      // The crossing has a single connecting tram. Point the guide at
+      // its actual approach instead of the pole behind the shelter.
+      if (window.crossing && wait <= 40) {
+        const tram = vehicles.find(v => v.mode === "tram" && v.line === line);
+        if (tram) {
+          wanted.x = tram.x;
+          wanted.z = tram.z;
+          destinationName = tram.to;
+          if (wanted.faceArrival) {
+            // Leave room on the track side as the tram draws alongside.
+            faceGuide(bearing(tram.x - x, tram.z - z, walkYaw) + 0.16, false);
+            wanted.faceArrival = false;
+          }
+        }
+      }
     }
+    write(heading, line + " · " + destinationName);
     write(
       range,
       wait == null
         ? Math.round(Math.hypot(wanted.x - x, wanted.z - z)) + " m"
-        : "≈" + wait + " s",
+        : wait >= 120 ? "≈" + Math.round(wait / 60) + " min" : "≈" + wait + " s",
     );
     const title = vehicle
       ? "Face " + mode + " " + line + " · Reports " + row[4] + " next"
@@ -801,7 +830,9 @@ export function update(
     nextScan = now + 180;
     current = null;
     incoming = undefined;
+    canSkip = false;
     const options = choices(scan);
+    if (skip.hidden === canSkip) skip.hidden = !canSkip;
     if (!current && pinned) hideTimes();
     if (options.length) {
       if (history && time - options[0].v.time < 4)

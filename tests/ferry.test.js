@@ -5,6 +5,7 @@ import { ferry } from "../ferry.js";
 import { deckView } from "../cab-view.js";
 import { sailing, wakeBend, ferryPose } from "../ferry-motion.js";
 import { updateWakes, wakeUniforms } from "../look.js";
+import { stationary } from "../boarding.js";
 
 for (const near of [false, true]) {
   const bounds = new T.Box3();
@@ -95,3 +96,42 @@ for (const angle of [0, 90, 178, 275]) {
     }
   }
 }
+
+// A replay must have a continuous approach and an actual stop. A
+// reference-end change at the pier must not rotate the physical deck.
+const { rows, arrival, approach, reverse } = JSON.parse(
+  await readFile("public/crossing.json"),
+);
+const ship = rows.filter((r) => r[1] === "ferry");
+assert(ship[0][0] < approach && approach < arrival && arrival < reverse);
+const land = ship.find((r) => r[0] === arrival);
+assert(
+  land[8] <= 0.35 &&
+    Math.hypot((land[5] - 60.16725) * 111000, (land[6] - 24.95579) * 55400) <
+      30,
+);
+for (let i = 1; i < ship.length; i++) {
+  const a = ship[i - 1],
+    b = ship[i];
+  assert(b[0] > a[0] && b[0] - a[0] <= 21);
+  assert(Math.abs(((b[7] - a[7] + 540) % 360) - 180) < 45);
+}
+const outbound = { ...boat, speed: 3, reverse: true, angle: 90 };
+const slow = { mode: "ferry", time: arrival, speed: 0.2 };
+assert(!stationary({ ...slow, reportedSpeed: 0.8 }, arrival + 2));
+assert(!stationary(slow, arrival + 10.5));
+assert(stationary({ ...slow, mooredUntil: arrival + 11 }, arrival + 10.5));
+assert(!stationary({ ...slow, mooredUntil: arrival + 11 }, arrival + 11));
+updateWakes([outbound], null, 0, 0);
+assert(wakeUniforms.ferries.value[0].z > 0.99);
+const onward = rows.find(
+  ([t, k, , line, to, lat, lon, , s]) =>
+    t > arrival &&
+    k === "tram" &&
+    line === "2" &&
+    to === "Messukeskus" &&
+    s != null &&
+    s <= 0.35 &&
+    Math.hypot((lat - 60.167664) * 111000, (lon - 24.95225) * 55400) < 15,
+);
+assert(onward && onward[0] > arrival + 180 && rows.at(-1)[0] > onward[0] + 120);

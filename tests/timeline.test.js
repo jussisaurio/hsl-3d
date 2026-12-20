@@ -40,6 +40,7 @@ function compare(v, time, online) {
 }
 for (const name of ["replay", "crossing"]) {
   const fleet = new Map();
+  const recording = JSON.parse(readFileSync("public/" + name + ".json"));
   for (const [
     time,
     mode,
@@ -51,7 +52,7 @@ for (const name of ["replay", "crossing"]) {
     angle,
     speed,
     delay,
-  ] of JSON.parse(readFileSync("public/" + name + ".json"))) {
+  ] of recording.rows ?? recording) {
     if (!fleet.has(id)) fleet.set(id, { id, mode, points: [] });
     const v = fleet.get(id);
     if (v.points.at(-1)?.time >= time) continue;
