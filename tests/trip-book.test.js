@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readBook, locate, shuffle, souvenir, report } from "../trip-book.js";
+import { readBook, souvenir } from "../trip-book.js";
 const v = {
   id: "42",
   mode: "bus",
@@ -47,7 +47,8 @@ const cards = report(
 assert.equal(cards[0].v.id, "42");
 assert.ok(cards.some((c) => c.title.includes("Same line")));
 assert.equal(report([v], 99).length, 0);
-import { dailySeed, course } from "../trip-book.js";
+import { report } from "../domain/dispatch.js";
+import { dailySeed, course, locate, shuffle } from "../domain/trip-games.js";
 import { fieldNotes } from "../field-notes.js";
 assert.equal(dailySeed(new Date("2026-12-13T22:01:00Z")), "20261214");
 assert.equal(dailySeed(new Date("2026-06-13T21:01:00Z")), "20260614");
@@ -80,5 +81,5 @@ for (let i = 0; i < 40; i++) {
     used.add(printed.stop.name);
   }
 }
-assert.equal(readBook({ getItem: () => '{"inspection":8}' }).inspection, 0);
-assert.equal(readBook({ getItem: () => '{"inspection":7}' }).inspection, 7);
+assert.equal(readBook({ getItem: () => '{"inspection":8}' }).signs[7], undefined);
+assert.equal(readBook({ getItem: () => '{"inspection":7}' }).signs[7], 7);

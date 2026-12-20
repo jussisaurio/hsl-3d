@@ -3,7 +3,7 @@
 }
 #excursion .stamp-grid {
   position: relative;
-  max-width: max(280px, calc((100cqh - 243px) * 1.33333));
+  max-width: max(280px, calc((100cqh - 243px) * var(--sheet-aspect)));
   margin: auto;
 }
 #excursion .stamp-grid canvas {
@@ -14,8 +14,6 @@
 }
 #excursion .stamp-grid button {
   position: absolute;
-  width: 29.7619%;
-  height: 35.7143%;
   padding: 0;
   background: transparent;
   border-radius: 0;

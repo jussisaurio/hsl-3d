@@ -1,56 +1,198 @@
-// Display only installed actions. The menu never has to import an activity.
-const groups = [
-  ["Observe", ["radar", "ships", "weather", "spotting", "pulse", "reach"]],
-  ["Play", ["derby", "lost", "quiz", "inspect", "beat"]],
-  ["Explore", ["ride", "radio", "music", "print", "album", "timeMachine"]],
-];
-const hints = {
-  radar: "Rides nearby",
-  ships: "Live ships · AIS",
-  weather: "FMI · Rain & snow",
-  spotting: "Platform views",
-  pulse: "Movement & delays",
-  reach: "Travel time map",
-  derby: "Pick the winner",
-  lost: "Daily map puzzle",
-  beat: "Sprint in Walk",
-  ride: "Board a service · R",
-  radio: "Fleet awards",
-  music: "Make music",
-  album: "Views & prints",
-  timeMachine: "Archive photos",
-};
+import { signCount, puzzle } from "./domain/trip-games.js";
+import {
+  Trophy,
+  Activity,
+  Stamp,
+  TramFront,
+  Tickets,
+  Images,
+  MapPin,
+  Radio,
+  Radar,
+  Ship,
+  Compass,
+  Shuffle,
+  AudioLines,
+} from "lucide";
+
+// The catalogue contains display data only. Each activity module stays lazy.
+export function activities(book, total) {
+  const score = book.signs[signCount()];
+  const best = score ? `Best ${score} / ${signCount()}` : null;
+  const collected = book.tickets.length;
+  return [
+    {
+      id: "radar",
+      group: "Observe",
+      icon: Radar,
+      name: "Fleet radar",
+      hint: "Rides nearby",
+      description: "Find a ride around your map position",
+    },
+    {
+      id: "ships",
+      group: "Observe",
+      icon: Ship,
+      name: "Harbour watch",
+      hint: "Live ships · AIS",
+      description: "Find real ships · Live AIS",
+    },
+    {
+      id: "weather",
+      group: "Observe",
+      icon: Compass,
+      name: "Weather room",
+      hint: "FMI · Rain & snow",
+      description: "FMI radar · Preview rain or snow",
+    },
+    {
+      id: "spotting",
+      group: "Observe",
+      icon: TramFront,
+      name: "Tramspotting",
+      hint: "Platform views",
+      description: "Watch the tracks from the platform",
+    },
+    {
+      id: "pulse",
+      group: "Observe",
+      icon: Activity,
+      name: "City pulse",
+      hint: "Movement & delays",
+      description: "Track movement and delays",
+    },
+    {
+      id: "reach",
+      group: "Observe",
+      icon: Compass,
+      name: "How far can I get?",
+      hint: "Travel time map",
+      description: "Explore the next hour from here",
+    },
+    {
+      id: "derby",
+      group: "Play",
+      icon: Trophy,
+      name: "The 15-second derby",
+      hint: "Pick the winner",
+      description: "Pick a winner from two moving services",
+    },
+    {
+      id: "lost",
+      group: "Play",
+      icon: MapPin,
+      name: "Lost in Helsinki",
+      hint: "Daily map puzzle",
+      description: `Daily challenge · Pin ${puzzle.views} mystery views`,
+    },
+    {
+      id: "quiz",
+      group: "Play",
+      icon: Compass,
+      name: "Field trip",
+      hint: `${book.stamps.length} / ${total} stamped`,
+      description: `${book.stamps.length} / ${total} sights stamped`,
+    },
+    {
+      id: "inspect",
+      group: "Play",
+      icon: Stamp,
+      name: "Stamp Duty",
+      hint: best ?? "Check stop signs",
+      description: best
+        ? "Inspect bilingual signs · " + best
+        : "Catch the swapped Swedish stop names",
+    },
+    {
+      id: "beat",
+      group: "Play",
+      icon: TramFront,
+      name: "Beat the tram",
+      hint: "Sprint in Walk",
+      description: "A short sprint against a real tram",
+    },
+    {
+      id: "ride",
+      group: "Explore",
+      icon: Shuffle,
+      name: "Surprise ride",
+      hint: "Board a service · R",
+      description: "Board a moving service · R",
+    },
+    {
+      id: "radio",
+      group: "Explore",
+      icon: Radio,
+      name: "Dispatch desk",
+      hint: "Fleet awards",
+      description: "Minor distinctions in public transport",
+    },
+    {
+      id: "music",
+      group: "Explore",
+      icon: AudioLines,
+      name: "Transit FM",
+      hint: "Make music",
+      description: "Make music with the fleet",
+    },
+    {
+      id: "print",
+      group: "Explore",
+      icon: Tickets,
+      name: "Ticket machine",
+      hint: collected ? collected + " collected" : "Print a souvenir",
+      description: collected
+        ? collected + " souvenirs in your collection"
+        : "Print a souvenir from a real service",
+    },
+    {
+      id: "album",
+      group: "Explore",
+      icon: Images,
+      name: "Postcard album",
+      hint: "Views & prints",
+      description: "Collect views · Make a travel print",
+    },
+    {
+      id: "timeMachine",
+      group: "Explore",
+      icon: Images,
+      name: "Time machine",
+      hint: "Archive photos",
+      description: "Match an archive photo to its decade",
+    },
+  ];
+}
+
+export function bindActivities(items, actions) {
+  const bound = Object.create(null);
+  for (const { id } of items) {
+    if (
+      id in bound ||
+      !Object.hasOwn(actions, id) ||
+      typeof actions[id] !== "function"
+    )
+      throw Error("Invalid activity binding: " + id);
+    bound[id] = actions[id];
+  }
+  return bound;
+}
 
 export function tripGroups(items) {
-  const available = new Map(items.map((item) => [item[0], item]));
-  const result = groups.map(([title, ids]) => {
-    const rows = [];
-    for (const id of ids)
-      if (available.has(id)) {
-        rows.push(available.get(id));
-        available.delete(id);
-      }
-    return { title, rows };
-  });
-  // Never strand a newly added action while its category is undecided.
-  result.at(-1).rows.push(...available.values());
-  return result.filter((group) => group.rows.length);
+  const groups = new Map();
+  for (const item of items) {
+    const title = item.group ?? "Explore";
+    if (!groups.has(title)) groups.set(title, { title, rows: [] });
+    groups.get(title).rows.push(item);
+  }
+  return [...groups.values()];
 }
-export function tripMenu(items, { icon, button, esc, book, total, last }) {
-  const progress = {
-    inspect: book.inspection
-      ? "Best " + book.inspection + " / 7"
-      : "Check stop signs",
-    quiz: book.stamps.length + " / " + total + " stamped",
-    print: book.tickets.length
-      ? book.tickets.length + " collected"
-      : "Print a souvenir",
-  };
+export function tripMenu(items, { icon, button, esc, last }) {
   return tripGroups(items)
     .map(({ title, rows }) => {
       const cards = rows
-        .map(([id, i, name, desc]) => {
-          const summary = progress[id] ?? hints[id] ?? desc;
+        .map(({ id, icon: i, name, description: desc, hint }) => {
+          const summary = hint ?? desc;
           return button(
             id,
             icon(i) +
@@ -67,9 +209,9 @@ export function tripMenu(items, { icon, button, esc, book, total, last }) {
         .join("");
       return (
         '<div class="trip-set" role="group" aria-label="' +
-        title +
+        esc(title) +
         '"><div class="trip-group" aria-hidden="true">' +
-        title +
+        esc(title) +
         '</div><div class="trip-tiles">' +
         cards +
         "</div></div>"

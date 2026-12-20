@@ -1,3 +1,5 @@
+import { transitModes, colors, labels as names } from "./presentation/transit-modes.js";
+import { tripLink } from "./application/trip-link.js";
 import { installRideControls } from "./presentation/ride-controls.js";
 import { Session, initialRideView } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
@@ -69,11 +71,6 @@ import { fleet, dimensions, skyline } from "./vehicles.js";
 import * as T from "three";
 import {
   createElement,
-  BusFront,
-  TrainFront,
-  TramFront,
-  TrainFrontTunnel,
-  Ship,
   Search,
   Shuffle,
   Plane,
@@ -110,21 +107,6 @@ import { pickRide, offsetText, speedTrace } from "./ride.js";
 import { doorLabel } from "./vehicle-instruments.js";
 import { connect, read, canReplayIntro, replayIntro, modes, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
-const colors = {
-  bus: "#39adff",
-  tram: "#23ed9a",
-  train: "#ca90ff",
-  metro: "#ff8849",
-  ferry: "#5de5f5",
-};
-const names = {
-  bus: "Bus",
-  tram: "Tram",
-  train: "Train",
-  metro: "Metro",
-  ferry: "Ferry",
-};
-const icons = [BusFront, TramFront, TrainFront, TrainFrontTunnel, Ship];
 for (const [id, icon] of Object.entries({
   search: Search,
   plus: Plus,
@@ -661,11 +643,11 @@ function setHidden(selector, hidden) {
   const button = $(selector);
   if (button.hidden !== hidden) button.hidden = hidden;
 }
-for (let [i, m] of ["", ...modes].entries()) {
+for (const m of ["", ...modes]) {
   let b = document.createElement("button");
   b.dataset.mode = m;
   if (m) {
-    b.append(createElement(icons[i - 1]));
+    b.append(createElement(transitModes[m].icon));
     b.style.setProperty("--color", colors[m]);
     let label = document.createElement("span");
     label.textContent = names[m];
@@ -1435,15 +1417,15 @@ shuffle.onclick = () => board();
 // Keep games, print artwork and the quiz bank out of the map's startup bundle.
 let trips;
 const tripsButton = $("#trips");
-function openTrips(ticket = false, challenge, sheet = false, ships = false) {
+function openTrips(request = { kind: "menu" }) {
   sea.dismiss();
   sprint?.close();
-  if (trips?.active && !ticket) return trips.close();
+  if (trips?.active && request.kind !== "ticket") return trips.close();
   finder?.clear();
   $("#finder").hidden = $("#source").hidden = true;
   $("input").blur();
   interruptTour();
-  if (trips) return trips.open(ticket, challenge, sheet, ships);
+  if (trips) return trips.open(request);
   return navigation.open(() => import("./excursions.js"), ({ excursions }) => {
     trips = excursions({
       weatherBounds: limits,
@@ -1454,7 +1436,7 @@ function openTrips(ticket = false, challenge, sheet = false, ships = false) {
           attach: tool => { activeWeather = tool; },
         });
       },
-      myLocation, history, colors, icons, modes,
+      myLocation, history,
       async checkJourney(request) {
         const intent = navigation.revision();
         await loadFinder();
@@ -1509,22 +1491,14 @@ function openTrips(ticket = false, challenge, sheet = false, ships = false) {
       },
       board: () => board(),
     });
-    trips.open(ticket,challenge,sheet,ships);
+    trips.open(request);
   }, error => {
     console.error(error);
     popup("Side trips could not load. Please reload the map.");
   }, tripsButton);
 }
 tripsButton.onclick = () => openTrips();
-$("#punch").onclick = () => openTrips(true);
-const challenge = query.get("challenge");
-if (/^[a-z0-9]{1,12}$/i.test(challenge ?? "")) {
-  window.addEventListener("load",()=>openTrips(false,challenge),{once:true});
-} else if (query.get("ships") === "1") {
-  window.addEventListener("load",()=>openTrips(false,null,false,true),{once:true});
-} else if (query.get("sheet") === "1") {
-  window.addEventListener("load",()=>openTrips(false,null,true),{once:true});
-}
+$("#punch").onclick = () => openTrips({ kind: "ticket" });
 document.addEventListener("click", e => {
   if (trips?.active && e.target.closest?.("#home,#region,#flyover,#search,nav,#status,#help"))
     trips.close();
@@ -1574,7 +1548,7 @@ window.onkeydown = (e) => {
   }
   if (e.target.tagName !== "INPUT") {
     if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && ["g","t"].includes(e.key.toLowerCase()))
-      return openTrips(e.key.toLowerCase() === "t");
+      return openTrips({ kind: e.key.toLowerCase() === "t" ? "ticket" : "menu" });
     if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) board();
   }
 };
@@ -1902,7 +1876,7 @@ function frame(now) {
       trackCamera(initialRideView(target.mode, query.get("view"), replayCrossing));
       dist = targetDist;
     } else popup("This ride is unavailable in the recording.");
-    if (update) restoreLink(update);
+    restoreLink(update);
   }
   const wasWaiting = session.held;
   const v = session.sample(feed, now, replayCrossing &&
@@ -2374,7 +2348,9 @@ if (
 }
 const initialTerrain = loadTerrain();
 (visit ? Promise.all([visit, initialTerrain]) : initialTerrain).then(startMap);
-function openStopLink() {
+function openLinkedPanel() {
+  const trip = tripLink(query);
+  if (trip) return openTrips(trip);
   const pole = query.get("stop");
   if (pole && (pole === "nearby" || /^\p{L}{1,2}\d{4}(?:-\d{7})?$/u.test(pole)) && !startTour && !rideId && !replayCrossing) {
     $("input").value = pole;
@@ -2393,11 +2369,11 @@ function restoreLink(update) {
       ([record]) => {
         if (record?.feature === "journey" && finder) {
           finder.recover(record).catch(() => popup("Could not restore the journey. Try search."));
-        } else openStopLink();
+        } else openLinkedPanel();
       },
-      openStopLink,
+      openLinkedPanel,
     );
-  } else openStopLink();
+  } else openLinkedPanel();
 }
 function startMap() {
   // A passenger can restore the planner on top of a ride. Let the camera

@@ -1,3 +1,5 @@
+import { modes } from "./domain/observation.js";
+import { transitModes, colors, labels } from "./presentation/transit-modes.js";
 import { scan, trail, direction } from "./radar-scan.js";
 import "./fleet-radar.css";
 
@@ -5,7 +7,7 @@ const ranges = [500, 2000, 10000];
 const units = (m) =>
   m >= 1000 ? +(m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
 const tau = 2 * Math.PI;
-export function radar(api, { page, button, ride, labels, speed, icon }) {
+export function radar(api, { page, button, ride, speed, icon }) {
   let radius = 2000,
     dots = [],
     choice,
@@ -32,7 +34,7 @@ export function radar(api, { page, button, ride, labels, speed, icon }) {
         refresh();
       }),
   );
-  const filters = ["all", ...api.modes];
+  const filters = ["all", ...modes];
   for (const name of filters)
     actions[name] = () => {
       mode = name;
@@ -45,7 +47,7 @@ export function radar(api, { page, button, ride, labels, speed, icon }) {
     <div class="trip-kicker radar-status"></div>
     <canvas width="640" height="640" role="img" aria-label="Nearby vehicles, north up. Use previous and next to select a service."></canvas>
     <div class="radar-ranges">${ranges.map((r) => button(r, units(r))).join("")}</div>
-    <div class="radar-modes">${filters.map((name, i) => button(name, i ? icon(api.icons[i - 1]) : "All")).join("")}</div>
+    <div class="radar-modes">${filters.map(name => button(name, name === "all" ? "All" : icon(transitModes[name].icon))).join("")}</div>
     <div class="radar-picker">${button("previous", "‹")}<div><b></b><small aria-live="polite"></small></div>${button("next", "›")}</div>
     ${button("board", "Ride", "primary")}
     <p>Tap a dot or use the arrows. Trails show the last 20 seconds around your map position.</p>`,
@@ -64,7 +66,7 @@ export function radar(api, { page, button, ride, labels, speed, icon }) {
     const b = el('[data-go="' + name + '"]');
     b.title = labels[name] || "All modes";
     b.setAttribute("aria-label", b.title);
-    b.style.color = api.colors[name] || "white";
+    b.style.color = colors[name] || "white";
   }
   c.setTransform(2, 0, 0, 2, 320, 320);
   const matches = (d) =>
@@ -204,7 +206,7 @@ export function radar(api, { page, button, ride, labels, speed, icon }) {
     for (const d of dots) {
       const x = d.dx * scale,
         y = d.dz * scale;
-      const color = api.colors[d.mode];
+      const color = colors[d.mode];
       c.strokeStyle = c.fillStyle = color;
       c.beginPath();
       c.moveTo(x, y);

@@ -1,5 +1,8 @@
+import { modes } from "./domain/observation.js";
+import { labels, transitModes } from "./presentation/transit-modes.js";
+import { stampLayout } from "./presentation/stamp-layout.js";
 import { printShop } from "./souvenir.js";
-import { modes, labels, souvenir } from "./trip-book.js";
+import { souvenir } from "./trip-book.js";
 import "./stamp-sheet.css";
 
 const {
@@ -14,14 +17,7 @@ const {
   ink,
   sun,
 } = printShop;
-const names = [
-  "Bussi · Buss",
-  "Raitiovaunu · Spårvagn",
-  "Juna · Tåg",
-  "Metro · Metro",
-  "Lautta · Färja",
-  "Lokki · Mås",
-];
+const sheet = stampLayout(modes);
 const stock = "#e8d4a9";
 const date = new Intl.DateTimeFormat("fi-FI", {
   timeZone: "Europe/Helsinki",
@@ -134,10 +130,9 @@ function setting(tools, mode, sky, random) {
   label(night ? paper : ink, "SUOMI · FINLAND", 20, 42, 24, 239, "monospace");
 }
 
-function stamp(tools, i, ticket, complete) {
+function stamp(tools, { mode, kind, number }, ticket, complete) {
   const { c, box, dot, at, label, path } = tools;
-  const mode = modes[i],
-    special = i === 5;
+  const special = kind === "bonus";
   const [paint, accent, sky] = special
     ? ["#b53627", sun, "#90c9cb"]
     : plates[mode];
@@ -152,10 +147,17 @@ function stamp(tools, i, ticket, complete) {
     dot(stock, 500, n, 5);
   }
   const tone = earned ? paint : "#736951";
-  label(tone, names[i].toUpperCase(), 24, 47, 24, 370);
   label(
     tone,
-    special ? "★" : "0" + (i + 1),
+    (special ? "Lokki · Mås" : transitModes[mode].stamp).toUpperCase(),
+    24,
+    47,
+    24,
+    370,
+  );
+  label(
+    tone,
+    special ? "★" : String(number).padStart(2, "0"),
     475,
     48,
     30,
@@ -172,12 +174,21 @@ function stamp(tools, i, ticket, complete) {
           tone,
           "M-36 -30Q-10 -43 0 -12Q10 -43 36 -30Q9 -31 0 2Q-9 -31 -36 -30",
         );
-        label(tone, "5 / 5", 0, 36, 23, 100, "monospace", "center");
+        label(
+          tone,
+          modes.length + " / " + modes.length,
+          0,
+          36,
+          23,
+          100,
+          "monospace",
+          "center",
+        );
       } else path(tone, "M-26 0H26M0 -26V26", 8);
     });
     label(
       tone,
-      special ? "FIVE MODES REQUIRED" : labels[mode].toUpperCase(),
+      special ? "ALL MODES REQUIRED" : labels[mode].toUpperCase(),
       250,
       415,
       26,
@@ -277,29 +288,46 @@ function draw(canvas, tickets) {
   const c = canvas.getContext("2d");
   const tools = printTools(c),
     { box, label, at } = tools;
-  const count = tickets.filter(Boolean).length;
-  box(stock, 0, 0, 1680, 1260);
-  box(ink, 0, 0, 1680, 172);
+  const count = tickets.size;
+  box(stock, 0, 0, sheet.width, sheet.height);
+  box(ink, 0, 0, sheet.width, 172);
   label(paper, "HELSINKI", 60, 117, 105, 535);
   label("#90c9cb", "HELSINGFORS", 602, 117, 73, 650);
-  label(sun, count + " / 5", 1612, 114, 71, 255, "monospace", "right");
-  for (let i = 0; i < 6; i++)
-    at(60 + (i % 3) * 530, 210 + Math.floor(i / 3) * 480, () =>
-      stamp(tools, i, tickets[i], count === 5),
+  label(
+    sun,
+    count + " / " + modes.length,
+    1612,
+    114,
+    71,
+    255,
+    "monospace",
+    "right",
+  );
+  for (const slot of sheet.slots)
+    at(slot.x, slot.y, () =>
+      stamp(tools, slot, tickets.get(slot.mode), count === modes.length),
     );
-  box(ink, 60, 1172, 1560, 3);
-  label(ink, "HSL 3D    /    SUOMI · FINLAND", 60, 1226, 32, 710, "monospace");
+  box(ink, 60, sheet.height - 88, 1560, 3);
+  label(
+    ink,
+    "HSL 3D    /    SUOMI · FINLAND",
+    60,
+    sheet.height - 34,
+    32,
+    710,
+    "monospace",
+  );
   label(
     ink,
     "SOUVENIR   ·   NOT VALID FOR POSTAGE OR TRAVEL",
     1620,
-    1226,
+    sheet.height - 34,
     27,
     830,
     "monospace",
     "right",
   );
-  grain(c, 47, 1680, 1260);
+  grain(c, 47, sheet.width, sheet.height);
 }
 
 export function stampSheet({
@@ -314,12 +342,12 @@ export function stampSheet({
 }) {
   const actions = { machine };
   const canvas = document.createElement("canvas");
-  canvas.width = 1680;
-  canvas.height = 1260;
-  const tickets = [];
-  for (const [i, mode] of modes.entries())
+  canvas.width = sheet.width;
+  canvas.height = sheet.height;
+  const tickets = new Map();
+  for (const mode of modes)
     actions[mode] = () => {
-      if (tickets[i]) return view(tickets[i]);
+      if (tickets.has(mode)) return view(tickets.get(mode));
       const { vehicles, time, online } = state();
       const fresh = vehicles.filter(
         (v) => v.mode === mode && time - v.time >= 0 && time - v.time <= 9,
@@ -376,39 +404,45 @@ export function stampSheet({
   const grid = document.querySelector("#excursion .stamp-grid");
   const status = document.querySelector("#excursion .stamp-note");
   grid.append(canvas);
-  const controls = modes.map((mode, i) => {
+  grid.style.setProperty("--sheet-aspect", sheet.width / sheet.height);
+  const controls = new Map();
+  for (const { mode, kind, style } of sheet.slots) {
+    if (kind !== "service") continue;
     const el = document.createElement("button");
     el.dataset.go = mode;
-    el.style.left = (60 + (i % 3) * 530) / 16.8 + "%";
-    el.style.top = (210 + Math.floor(i / 3) * 480) / 12.6 + "%";
+    Object.assign(el.style, style);
     grid.append(el);
-    return el;
-  });
+    controls.set(mode, el);
+  }
   function update(message) {
+    tickets.clear();
     const descriptions = [];
-    for (const [i, mode] of modes.entries()) {
-      const t = (tickets[i] = book.tickets.find((t) => t.mode === mode));
+    for (const mode of modes) {
+      const t = book.tickets.find((t) => t.mode === mode);
+      if (t) tickets.set(mode, t);
       const desc = labels[mode] + (t ? " " + t.line + " to " + t.to : "");
-      controls[i].title = t
+      controls.get(mode).title = t
         ? "View " + desc
         : "Print a " + desc.toLowerCase() + " ticket";
-      controls[i].setAttribute("aria-label", controls[i].title);
+      controls.get(mode).setAttribute("aria-label", controls.get(mode).title);
       if (t) descriptions.push(desc);
     }
-    const full = descriptions.length === 5;
+    const full = descriptions.length === modes.length;
     canvas.setAttribute(
       "aria-label",
       "Helsinki stamp sheet · " +
         descriptions.length +
-        " of 5. " +
+        " of " +
+        modes.length +
+        ". " +
         descriptions.join(", ") +
         (full ? ". Bonus gull." : ""),
     );
     status.textContent =
       (message ? message + " · " : "") +
       (full
-        ? "All five. The gull has agreed to handle correspondence."
-        : "Tap + to print a ticket. Collect all five for the gull.");
+        ? "All modes collected. The gull has agreed to handle correspondence."
+        : "Tap + to print a ticket. Collect all modes for the gull.");
     if (!saved())
       status.append(" Temporary collection. Save a PNG before leaving.");
     draw(canvas, tickets);

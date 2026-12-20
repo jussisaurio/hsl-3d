@@ -2,19 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tripGroups, tripMenu } from "../trip-menu.mjs";
+import {
+  activities,
+  bindActivities,
+  tripGroups,
+  tripMenu,
+} from "../trip-menu.mjs";
 const require = createRequire(new URL("../package.json", import.meta.url));
 const css = require("postcss").parse(
   readFileSync(new URL("../trip-menu.css", import.meta.url), "utf8"),
 );
-const source = readFileSync(
-  new URL("../excursions.js", import.meta.url),
-  "utf8",
-);
-const tuples = source.split("function menu(")[1].split("tripMenu(items")[0];
-const items = [...tuples.matchAll(/\[\s*"([^"]+)",\s*(\w+),\s*"([^"]+)"/g)].map(
-  ([, id, icon, label]) => [id, icon, label, "Test description"],
-);
+const items = activities({ tickets: [1], stamps: [1, 2], signs: { 7: 5 } }, 30);
 const fixed = [
   "derby",
   "spotting",
@@ -30,34 +28,21 @@ const fixed = [
   "radio",
   "ride",
 ];
-const additions = [
-  ["beat", "TramFront", "Beat the tram"],
-  ["pulse", "Activity", "City pulse"],
-  ["reach", "Compass", "How far can I get?"],
-  ["timeMachine", "Images", "Time machine"],
-];
-const future = items.concat(
-  additions
-    .filter(([id]) => !items.some(([key]) => key === id))
-    .map((row) => [...row, "Upcoming"]),
-);
 const render = (input, last) =>
   tripMenu(input, {
     button: (id, body, css) =>
       '<button data-go="' + id + '" class="' + css + '">' + body + "</button>",
     esc: (s) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;"),
     icon: (s) => '<svg data-icon="' + s + '"></svg>',
-    book: { tickets: [1], stamps: [1, 2], inspection: 5 },
-    total: 30,
     last,
   });
 test("one direct target per installed activity, no premature feature links", () => {
   const html = render(items, "ships");
   const ids = [...html.matchAll(/data-go="([^"]+)"/g)].map((m) => m[1]);
   for (const id of fixed) assert.ok(ids.includes(id), id);
-  assert.deepEqual(ids.sort(), items.map((r) => r[0]).sort());
+  assert.deepEqual(ids.sort(), items.map((r) => r.id).sort());
   assert.equal(new Set(ids).size, ids.length);
-  for (const [id, icon, name] of items)
+  for (const { id, icon, name, description } of items)
     assert.ok(
       html.includes(
         'data-go="' +
@@ -66,19 +51,28 @@ test("one direct target per installed activity, no premature feature links", () 
           (id === "ships" ? " trip-recent" : "") +
           '"><svg data-icon="' +
           icon +
-          '"></svg><span title="Test description"><b>' +
+          '"></svg><span title="' +
+          description +
+          '"><b>' +
           name +
           "</b>",
       ),
     );
-  assert.equal(items.find((i) => i[0] === "radar")[2], "Fleet radar");
+  assert.equal(items.find((i) => i.id === "radar").name, "Fleet radar");
   assert.match(html, /2 \/ 30 stamped/);
   assert.match(html, /Best 5 \/ 7/);
   assert.match(html, /1 collected/);
-  assert.match(source, /recent\.focus\(/);
+  const actions = Object.fromEntries(items.map(({ id }) => [id, () => id]));
+  const bound = bindActivities(items, actions);
+  for (const id of ids) assert.equal(bound[id](), id);
+  assert.throws(() => bindActivities(items, {}), /Invalid activity/);
+  assert.throws(
+    () => bindActivities(items.concat(items), actions),
+    /Invalid activity/,
+  );
 });
 test("planned activities have a stable home and unknown ones stay available", () => {
-  const sets = tripGroups(future);
+  const sets = tripGroups(items);
   assert.deepEqual(
     sets.map((s) => s.title),
     ["Observe", "Play", "Explore"],
@@ -89,9 +83,14 @@ test("planned activities have a stable home and unknown ones stay available", ()
     ["timeMachine", 2],
     ["reach", 0],
   ])
-    assert.ok(sets[column].rows.some((r) => r[0] === id));
+    assert.ok(sets[column].rows.some((r) => r.id === id));
   const html = render(
-    future.concat([["new", "Ticket", "Next", 'A "quoted" activity']]),
+    items.concat({
+      id: "new",
+      icon: "Ticket",
+      name: "Next",
+      description: 'A "quoted" activity',
+    }),
   );
   assert.match(html, /data-go="new"/);
   assert.match(html, /A &quot;quoted&quot; activity/);
@@ -122,7 +121,7 @@ function budget(width, height) {
     variables["--tile-height"],
     Math.ceil(10 + 2 * 1.16 * title + (compact ? 0 : 14.65)),
   );
-  const groups = tripGroups(future),
+  const groups = tripGroups(items),
     rows = phone
       ? groups.reduce((sum, g) => sum + Math.ceil(g.rows.length / 2), 0)
       : Math.max(...groups.map((g) => g.rows.length));

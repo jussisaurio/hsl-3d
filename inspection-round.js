@@ -1,9 +1,14 @@
-import { shuffle } from "./trip-book.js";
+import { shuffle, signCount, inspectionPlan } from "./domain/trip-games.js";
 import { fold } from "./stop-search.js";
 
 // Every sign comes from a distinct, unambiguous entry in the same HSL
 // dictionary as the ride announcements. Never mark a real pairing wrong.
-export function inspectionRound(stops, names, random = Math.random) {
+export function inspectionRound(
+  stops,
+  names,
+  random = Math.random,
+  plan = inspectionPlan,
+) {
   const seen = new Set(),
     pool = [];
   const ambiguous = new Set(),
@@ -31,23 +36,26 @@ export function inspectionRound(stops, names, random = Math.random) {
   // Start in town and work outwards. Half the forms, give or take
   // one, have been through the municipal label-swapping department.
   const centre = shuffle(
-    pool.filter((p) => Math.hypot(p.stop.x, p.stop.z) < 3000),
+    pool.filter((p) => Math.hypot(p.stop.x, p.stop.z) < plan.centreRadius),
     random,
   );
   const outer = shuffle(
-    pool.filter((p) => Math.hypot(p.stop.x, p.stop.z) >= 3000),
+    pool.filter((p) => Math.hypot(p.stop.x, p.stop.z) >= plan.centreRadius),
     random,
   );
-  if (centre.length < 8 || outer.length < 6)
-    throw Error("Insufficient bilingual stops");
-  const valid = shuffle(
-    [true, true, true, false, false, false, random() < 0.5],
-    random,
-  );
+  const total = signCount(plan);
+  const pairs = Math.floor(total / 2);
+  const matches = Array(pairs).fill(true).concat(Array(pairs).fill(false));
+  if (total % 2) matches.push(random() < 0.5);
+  const valid = shuffle(matches, random);
+  const take = (pool) => {
+    if (!pool.length) throw Error("Insufficient bilingual stops");
+    return pool.pop();
+  };
   return valid.map((match, i) => {
-    const source = i < 4 ? centre : outer;
-    const actual = source.pop();
-    const printed = match ? actual : source.pop();
+    const source = i < plan.centre ? centre : outer;
+    const actual = take(source);
+    const printed = match ? actual : take(source);
     return { actual, printed, match };
   });
 }

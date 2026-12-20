@@ -1,8 +1,12 @@
+import { modes } from "./domain/observation.js";
+import { labels } from "./presentation/transit-modes.js";
+import { dailySeed, course, locate, choices, fieldTrip, puzzle } from "./domain/trip-games.js";
+import { report } from "./domain/dispatch.js";
 import { puzzleMap, mapTiles } from "./domain/map-frame.js";
 import { createFeatureSlot } from "./application/feature-slot.js";
 import { pinMap } from "./pin-map.js";
 import "./excursions.css";
-import { tripMenu } from "./trip-menu.mjs";
+import { activities, bindActivities, tripMenu } from "./trip-menu.mjs";
 import "./trip-menu.css";
 import { cameraFor, platformEye, platforms, spot } from "./tramspotting.js";
 import { station, tracks } from "./transit-fm.js";
@@ -10,41 +14,35 @@ import { assetURL } from "./asset-url.js";
 import { createRace, startRace, updateRace } from "./prediction.js";
 import {
   readBook,
-  dailySeed,
-  course,
+  recordScore,
+  ticketLimit,
+  fileTicket,
   key,
-  modes,
-  labels,
   souvenir,
-  shuffle,
-  locate,
-  report,
 } from "./trip-book.js";
 import { offsetText } from "./ride.js";
 import { fieldNotes } from "./field-notes.js";
 import {
   createElement,
-  Trophy,
-  Activity,
   Stamp,
-  TramFront,
   Tickets,
-  Images,
   MapPin,
-  Radio,
-  Radar,
-  Ship,
-  Compass,
-  Shuffle,
   X,
   ChevronRight,
   ArrowLeft,
   Download,
-  AudioLines,
   RotateCcw,
   Target,
 } from "lucide";
 
+function fieldVerdict(score, total) {
+  if (score === total) return "You are now the person tourists ask.";
+  if (!score) return "A fine start to a career in fiction.";
+  if (score + 1 === total) return "One more and we’d have issued a lanyard.";
+  return score >= total / 2
+    ? "The city has agreed to meet you halfway."
+    : "You may now give directions under supervision.";
+}
 const $ = (q) => document.querySelector(q);
 const icon = (i) => createElement(i).outerHTML;
 const esc = (value) =>
@@ -152,108 +150,44 @@ export function excursions(api) {
     root.focus({ preventScroll: true });
   }
   function menu(back = false) {
-    const items = [
-      [
-        "derby",
-        Trophy,
-        "The 15-second derby",
-        "Pick a winner from two moving services",
-      ],
-      ["beat", TramFront, "Beat the tram", "A short sprint against a real tram"],
-      [
-        "spotting",
-        TramFront,
-        "Tramspotting",
-        "Watch the tracks from the platform",
-      ],
-      ["reach", Compass, "How far can I get?", "Explore the next hour from here"],
-      ["pulse", Activity, "City pulse", "Track movement and delays"],
-      [
-        "radar",
-        Radar,
-        "Fleet radar",
-        "Find a ride around your map position",
-      ],
-      [
-        "ships",
-        Ship,
-        "Harbour watch",
-        "Find real ships · Live AIS",
-      ],
-      ["weather", Compass, "Weather room", "FMI radar · Preview rain or snow"],
-      [
-        "lost",
-        MapPin,
-        "Lost in Helsinki",
-        "Daily challenge · Pin three mystery views",
-      ],
-      [
-        "quiz",
-        Compass,
-        "Field trip",
-        book.stamps.length + " / " + fieldNotes.length + " sights stamped",
-      ],
-      [
-        "inspect",
-        Stamp,
-        "Stamp Duty",
-        book.inspection
-          ? "Inspect bilingual signs · Best " + book.inspection + " / 7"
-          : "Catch the swapped Swedish stop names",
-      ],
-      [
-        "print",
-        Tickets,
-        "Ticket machine",
-        book.tickets.length
-          ? book.tickets.length + " souvenirs in your collection"
-          : "Print a souvenir from a real service",
-      ],
-      ["timeMachine", Images, "Time machine", "Match an archive photo to its decade"],
-      ["album", Images, "Postcard album", "Collect views · Make a travel print"],
-      ["music", AudioLines, "Transit FM", "Make music with the fleet"],
-      [
-        "radio",
-        Radio,
-        "Dispatch desk",
-        "Minor distinctions in public transport",
-      ],
-      ["ride", Shuffle, "Surprise ride", "Board a moving service · R"],
-    ];
+    const actions = {
+      derby,
+      spotting: () => spotting(),
+      lost: () => lost(),
+      quiz: () => quiz(),
+      inspect: inspection,
+      print: () => machine(),
+      timeMachine: archive,
+      async album(b) {
+        const token = feature.revision();
+        b.disabled = true;
+        try {
+          const { album } = await import("./postcard-album.js");
+          if (feature.revision() === token) await album();
+        } catch {
+          if (feature.revision() === token)
+            b.querySelector("small").textContent =
+              "Album unavailable · Try again";
+        } finally {
+          b.disabled = false;
+          if (feature.revision() === token) b.focus({ preventScroll: true });
+        }
+      },
+      beat: tramRace,
+      weather: weatherRoom,
+      reach: reachMap,
+      pulse: cityPulse,
+      radar: fleetRadar,
+      ships: harbourWatch,
+      radio: desk,
+      music,
+      ride: api.board,
+    };
+    const items = activities(book, fieldNotes.length);
     page(
       "",
-      tripMenu(items, { icon, button, esc, book, total: fieldNotes.length, last: lastTrip }),
-      {
-        derby,
-        spotting: () => spotting(),
-        lost: () => lost(),
-        quiz: () => quiz(),
-        inspect: inspection,
-        print: () => machine(),
-        timeMachine: archive,
-        async album(b) {
-          const token=feature.revision();
-          b.disabled=true;
-          try{
-            const {album}=await import("./postcard-album.js");
-            if(feature.revision()===token) await album();
-          }catch{
-            if(feature.revision()===token)b.querySelector("small").textContent="Album unavailable · Try again";
-          }finally{
-            b.disabled=false;
-            if(feature.revision()===token) b.focus({preventScroll:true});
-          }
-        },
-        beat: tramRace,
-        weather: weatherRoom,
-        reach: reachMap,
-        pulse: cityPulse,
-        radar: fleetRadar,
-        ships: harbourWatch,
-        radio: desk,
-        music,
-        ride: api.board,
-      },
+      tripMenu(items, { icon, button, esc, last: lastTrip }),
+      bindActivities(items, actions),
       "trip-menu",
     );
     root.scrollTop = menuScroll;
@@ -298,7 +232,7 @@ export function excursions(api) {
   const fleetRadar = lazyPage(
     "Fleet radar", "Warming up the antenna…", "Radar offline",
     () => import("./fleet-radar.js"),
-    ({ radar }) => ({ frame: radar(api, { ...controls, ride, labels, speed, icon }) }),
+    ({ radar }) => ({ frame: radar(api, { ...controls, ride, speed, icon }) }),
   );
   const weatherRoom = lazyPage(
     "Weather room", "Opening the weather room…", "Weather unavailable",
@@ -498,11 +432,11 @@ export function excursions(api) {
     if (!cards.length) return empty("Dispatch desk", desk);
     const actions = { refresh: desk };
     const body = cards
-      .map(({ v, title, note }, i) => {
+      .map(({ v, title, note, metric }, i) => {
         actions[i] = () => ride(v.id);
         return button(
           i,
-          `<span><small>${title}</small>${label(v)} · ${i === 1 && title.includes("schedule") ? offsetText(v.delay) : speed(v)}<em>${esc(v.to)}</em><small>${note}</small></span>${icon(ChevronRight)}`,
+          `<span><small>${title}</small>${label(v)} · ${metric === "delay" ? offsetText(v.delay) : speed(v)}<em>${esc(v.to)}</em><small>${note}</small></span>${icon(ChevronRight)}`,
           "trip-row",
         );
       })
@@ -692,32 +626,24 @@ export function excursions(api) {
     render();
   }
   function quiz(index = 0, score = 0, stops) {
-    if (!stops) {
-      // Uncollected stamps come first on a return visit.
-      const fresh = fieldNotes.filter((n) => !book.stamps.includes(n.id));
-      stops = [
-        ...fresh,
-        ...shuffle(fieldNotes.filter((n) => !fresh.includes(n))),
-      ].slice(0, 4);
-    }
+    stops ??= fieldTrip(fieldNotes, book.stamps);
     const note = stops[index];
     if (!note) {
       page(
         "Field trip",
         `<div class="trip-kicker">End of the line</div><h3>${score} / ${stops.length} correct</h3>
-        <div class="quip">${["A fine start to a career in fiction.", "You may now give directions under supervision.", "The city has agreed to meet you halfway.", "One more and we’d have issued a lanyard.", "You are now the person tourists ask."][score]}</div>
-        ${stampStrip()}${button("more", "Another four stops", "primary")}`,
+        <div class="quip">${fieldVerdict(score, stops.length)}</div>
+        ${stampStrip()}${button("more", "Another field trip", "primary")}`,
         { more: () => quiz() },
       );
       return;
     }
     api.view(...note.view);
-    const top = `<div class="trip-kicker">Stop ${index + 1} / 4 · ${esc(note.title)}</div>`;
+    const top = `<div class="trip-kicker">Stop ${index + 1} / ${stops.length} · ${esc(note.title)}</div>`;
     const actions = { centre: () => api.view(...note.view) };
-    const answers = shuffle(note.answers)
-      .map((text, i) => {
+    const answers = choices(note)
+      .map(({ text, right }, i) => {
         actions[i] = () => {
-          const right = text === note.answers[0];
           if (!book.stamps.includes(note.id)) {
             book.stamps.push(note.id);
             save();
@@ -725,9 +651,9 @@ export function excursions(api) {
           page(
             "Field trip",
             top +
-              `<h3>${right ? "Correct" : "Answer"} · ${esc(note.answers[0])}</h3>
+              `<h3>${right ? "Correct" : "Answer"} · ${esc(note.answer)}</h3>
           <div class="quip">${esc(note.fact)}</div><a href="${esc(note.source)}" target="_blank" rel="noopener noreferrer">${esc(note.sourceName)} ↗</a>
-          ${stampStrip()}${button("next", index === 3 ? "See results" : "Next stop", "primary")}`,
+          ${stampStrip()}${button("next", index + 1 === stops.length ? "See results" : "Next stop", "primary")}`,
             { next: () => quiz(index + 1, score + Number(right), stops) },
           );
         };
@@ -760,18 +686,16 @@ export function excursions(api) {
       ];
       targets = course(sites, seed);
     }
-    if (index === 3) {
-      const record = total > book.best;
-      if (record) {
-        book.best = total;
-        save();
-      }
+    if (index === targets.length) {
+      const maximum = targets.length * puzzle.points;
+      const record = recordScore(book.guesses, total, maximum);
+      if (record) save();
       page(
         "Lost in Helsinki",
-        `<div class="trip-kicker">${record ? "New personal best" : "Personal best · " + book.best}</div>
-        <h3>${total} / 3,000 points</h3><div class="quip">${total > 2400 ? "The map occasionally checks with you." : total > 1200 ? "You have a working relationship with north." : "You have discovered several promising alternative Helsinkis."}</div>
-        ${button("copy", "Copy challenge link", "secondary")}<small id="share-result" role="status">Same three views for a friend. No answers included.</small>
-        ${button("again", "Three new views", "primary")}`,
+        `<div class="trip-kicker">${record ? "New personal best" : "Personal best · " + (book.guesses[maximum] ?? 0)}</div>
+        <h3>${total} / ${maximum.toLocaleString("en-US")} points</h3><div class="quip">${total > maximum * 0.8 ? "The map occasionally checks with you." : total > maximum * 0.4 ? "You have a working relationship with north." : "You have discovered several promising alternative Helsinkis."}</div>
+        ${button("copy", "Copy challenge link", "secondary")}<small id="share-result" role="status">Same views for a friend. No answers included.</small>
+        ${button("again", "New views", "primary")}`,
         {
           again: () =>
             lost(0, 0, null, Math.random().toString(36).slice(2, 10)),
@@ -794,7 +718,7 @@ export function excursions(api) {
       return;
     }
     const site = targets[index];
-    const top = `<div class="trip-kicker">${seed === dailySeed() ? "Daily · " : ""}View ${index + 1} / 3 · ${total} points</div>`;
+    const top = `<div class="trip-kicker">${seed === dailySeed() ? "Daily · " : ""}View ${index + 1} / ${targets.length} · ${total} points</div>`;
     function peek() {
       api.view(...site.view);
       page(
@@ -845,7 +769,7 @@ export function excursions(api) {
               `<b>${esc(site.title)} · +${points}</b><small>Yellow guess · ${metres} m from the blue target</small>`;
             root.querySelector(".trip-actions").innerHTML = button(
               "next",
-              index === 2 ? "See results" : "Next view",
+              index + 1 === targets.length ? "See results" : "Next view",
               "primary",
             );
           },
@@ -895,10 +819,10 @@ export function excursions(api) {
       .join("");
     page(
       "Ticket machine",
-      `<div class="trip-kicker">${feed(online)} · ${collected.size} / 5 modes collected</div>
-      <h3>${collected.size === 5 ? "Full set. Very official." : "Pick a service"}</h3>
+      `<div class="trip-kicker">${feed(online)} · ${collected.size} / ${modes.length} modes collected</div>
+      <h3>${collected.size === modes.length ? "Full set. Very official." : "Pick a service"}</h3>
       <div class="quip">Press T with a service selected for an instant souvenir. Valid for precisely zero journeys.</div>
-      ${button("sheet", icon(Stamp) + " Stamp sheet · " + collected.size + " / 5", "primary")}${button("book", icon(Tickets) + " My tickets · " + book.tickets.length, "secondary")}${list || button("retry", "Try again", "primary")}`,
+      ${button("sheet", icon(Stamp) + " Stamp sheet · " + collected.size + " / " + modes.length, "primary")}${button("book", icon(Tickets) + " My tickets · " + book.tickets.length, "secondary")}${list || button("retry", "Try again", "primary")}`,
       { ...actions, retry: machine },
     );
   }
@@ -916,17 +840,14 @@ export function excursions(api) {
       .join("");
     page(
       "My tickets",
-      `<div class="trip-kicker">${book.tickets.length} / 30 tickets</div><div class="quip">${storage ? "The latest 30 souvenirs stay in this browser." : "Temporary collection. Download tickets before leaving."}</div>` +
+      `<div class="trip-kicker">${book.tickets.length} / ${ticketLimit} tickets</div><div class="quip">${storage ? `The latest ${ticketLimit} souvenirs stay in this browser.` : "Temporary collection. Download tickets before leaving."}</div>` +
         button("print", "Ticket machine", "primary") +
         list,
       actions,
     );
   }
   function file(ticket) {
-    if (book.inspection === 7) ticket.inspector = true;
-    book.serial = ticket.serial;
-    book.tickets.unshift(ticket);
-    book.tickets.length = Math.min(30, book.tickets.length);
+    fileTicket(book, ticket);
     save();
   }
   async function sheet() {
@@ -964,7 +885,7 @@ export function excursions(api) {
       "Ticket machine",
       `<div id="ticket-print"></div>
       <div class="trip-kicker">${label(ticket)} · ${esc(ticket.to)} · ${feed(ticket.online)}</div>
-      <small>${!storage ? "Temporary souvenir · Save a copy before leaving" : existing ? "From your collection" : "Filed in My tickets · " + new Set(book.tickets.map((t) => t.mode)).size + " / 5 modes"}</small>
+      <small>${!storage ? "Temporary souvenir · Save a copy before leaving" : existing ? "From your collection" : "Filed in My tickets · " + new Set(book.tickets.map((t) => t.mode)).size + " / " + modes.length + " modes"}</small>
       <div class="trip-actions">${button("book", fromSheet ? "Stamp sheet" : "My tickets", "secondary")}${button("download", icon(Download) + " Save PNG", "primary")}</div>`,
       {
         book: fromSheet ? sheet : collection,
@@ -997,14 +918,14 @@ export function excursions(api) {
       return !root.hidden;
     },
     get water() { return feature.active?.water; },
-    open(ticket, challenge, showSheet, ships) {
+    open({ kind, seed }) {
       root.hidden = false;
       toggle.setAttribute("aria-expanded", "true");
       document.body.classList.add("on-trip");
-      if (ships) return harbourWatch();
-      if (showSheet) return sheet();
-      if (challenge) return lost(0, 0, null, challenge);
-      if (ticket) {
+      if (kind === "ships") return harbourWatch();
+      if (kind === "sheet") return sheet();
+      if (kind === "challenge") return lost(0, 0, null, seed);
+      if (kind === "ticket") {
         const { selected, vehicles, online, time } = api.state();
         const current = vehicles.find((v) => v.id === selected);
         if (current) issue(souvenir(current, online, time, book.serial + 1));

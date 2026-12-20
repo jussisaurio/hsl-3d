@@ -3,7 +3,7 @@ import { fieldNotes } from "../field-notes.js";
 
 assert.ok(fieldNotes.length >= 10);
 const ids = new Set(), views = new Set();
-for (const { id, title, view, question, answers, fact, source, sourceName } of fieldNotes) {
+for (const { id, title, view, question, answer, distractors, fact, source, sourceName } of fieldNotes) {
   assert.match(id, /^[a-z][a-z0-9-]*$/);
   assert(!ids.has(id), id);
   ids.add(id);
@@ -17,7 +17,8 @@ for (const { id, title, view, question, answers, fact, source, sourceName } of f
   views.add(view.join(","));
   assert(title.trim() && sourceName.trim(), id);
   assert(question.endsWith("?") && question.length <= 90, id);
-  assert.equal(answers.length, 3, id);
+  const answers = [answer, ...distractors];
+  assert.ok(distractors.length > 0, id);
   assert.equal(new Set(answers).size, answers.length, id);
   assert(answers.every(a => a.trim() && a.length <= 40), id);
   assert(fact.trim() && fact.length <= 160, id);

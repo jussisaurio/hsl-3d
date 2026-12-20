@@ -1,8 +1,9 @@
+import { modes } from "../domain/observation.js";
 import { chromium, webkit } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { key, modes } from "../trip-book.js";
+import { key } from "../trip-book.js";
 const live = process.argv.includes("--live");
 const server = live
   ? null
@@ -69,7 +70,7 @@ try {
         );
       }
       await shot("full");
-      assert.match(await p.innerText(".stamp-note"), /All five/);
+      assert.match(await p.innerText(".stamp-note"), /All modes collected/);
       assert(
         await p
           .locator("#excursion")
@@ -92,7 +93,7 @@ try {
       assert.equal(original.length, 5);
       await p.reload();
       await p.waitForSelector(".stamp-grid canvas");
-      assert.match(await p.innerText(".stamp-note"), /All five/);
+      assert.match(await p.innerText(".stamp-note"), /All modes collected/);
       assert.deepEqual(await tickets(), original);
       assert.deepEqual(errors, []);
       console.log(
