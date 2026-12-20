@@ -1,3 +1,4 @@
+import { workerSource } from "./infrastructure/pages-manifest.js";
 import { originX, originZ } from "./domain/grid.js";
 import { packWindows } from "./window-records.js";
 import {groundPack,coreGround} from "./ground-grid.js";
@@ -276,7 +277,6 @@ const scripts = new Set([...pageScripts, ...workerScripts, "assets/" + harborWor
 let scriptBytes = 0;
 for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
-if (scriptBytes > 430000) throw Error("Opening JavaScript exceeded 430000 gzip bytes");
 const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
@@ -325,6 +325,8 @@ const bootstrap = [
   ...openingPaths.map(path => files[path]),
   files["/surround.bin"],
 ];
-await writeFile(out + "/sw.js", "const paths = " + JSON.stringify(paths) +
-  ";\nconst bootstrap = " + JSON.stringify(bootstrap) + ";\n" + await readFile("pages-sw.js","utf8"));
+await writeFile(out + "/sw.js", workerSource({ paths, bootstrap }, await readFile("pages-sw.js", "utf8")));
 console.log(Object.keys(files).length, "files,", paths.length-assets.length, "unique payloads,", input, "→", output, "bytes");
+// Finish the local artifact for functional checks even when the size gate
+// rejects it. A nonzero exit still stops the deployment script.
+if (scriptBytes > 430000) throw Error("Opening JavaScript exceeded 430000 gzip bytes");

@@ -151,6 +151,10 @@ Source lives on `main`. GitHub Pages serves the root of `gh-pages`. Run `npm run
 
 The Pages build deduplicates files, minifies JSON and gzip-packs suitable binary data. Data filenames use the first 96 bits of SHA-256 over the served bytes. A shared lookup table resolves URLs in the main thread and workers. Vite fingerprints scripts, workers and styles. An HTTPS service worker caches these resources as they are requested and removes obsolete entries on activation. HTML and live updates bypass this cache. Browsers can evict locally stored assets. A cold visit downloads only the assets requested by the scene.
 
+Publication retains the previous release’s immutable scripts, styles, workers and data for one upgrade. An open tab can request a feature for the first time after deployment. Only the new release supplies HTML and startup hints. The next publication drops assets that neither it nor its immediate predecessor owns. A tab that spans multiple upgrades may still need a refresh.
+
+After the release checks, `tools/pages-release.js` combines the tested build and the pinned Pages parent in a temporary Git index. It rejects missing files, unlisted files and changed bytes at an immutable URL. The deployment runs `node tools/pages-upgrade-check.js <parent-commit> <candidate-tree>` before pushing. This serves both local snapshots on one origin and tests an existing passenger session plus a fresh tab in Chrome and WebKit. The check needs temporary disk space for both trees.
+
 The Vite and Pages builds specialize Three.js for the materials referenced by the app. `renderer-shaders.js` follows shader includes, including references in lazy modules, and leaves development builds untouched. Reference built-in materials and shader names directly in source so the build can retain them. Computed names assembled at runtime can evade this check. Run `node tests/shader-build.test.js` when changing materials or updating Three.js.
 
 ## Kirjatalo

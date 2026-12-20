@@ -18,14 +18,12 @@ test -z "$(git status --porcelain)"
 npm run test:mobile
 test "$tested" = "$(git rev-parse HEAD)"
 test -z "$(git status --porcelain)"
-touch dist-pages/.nojekyll
-scratch=$(mktemp -d)
-trap 'rm -f "$scratch/index"; rmdir "$scratch"' EXIT
-export GIT_INDEX_FILE="$scratch/index"
-git read-tree --empty
-git --work-tree="$PWD/dist-pages" add -f -A -- .
-git ls-files --error-unmatch index.html sw.js .nojekyll
-tree=$(git write-tree)
+tree=$(node tools/pages-release.js --build "$parent")
+if test -n "$parent"; then
+  node tools/pages-upgrade-check.js "$parent" "$tree"
+fi
+test "$tested" = "$(git rev-parse HEAD)"
+test -z "$(git status --porcelain)"
 # Keep the deployed control fixed through the entire suite.
 remote=$(git ls-remote origin refs/heads/main refs/heads/gh-pages)
 test "$parent" = "$(printf '%s\n' "$remote" | awk '$2=="refs/heads/gh-pages"{print $1}')"

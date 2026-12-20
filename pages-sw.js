@@ -1,8 +1,9 @@
-// The build supplies paths. Only cache this deployment's immutable URLs.
+// The previous build stays available on demand for tabs still running it.
 // HTML, the service worker itself and live traffic always use the network.
 const scope = self.registration.scope;
 const name = "hsl-immutable-v1:" + scope;
 const eligible = new Set(paths.map(path => scope + path));
+for (const path of retained) eligible.add(scope + path);
 const store = caches.open(name);
 self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
 self.addEventListener("activate", event => event.waitUntil((async () => {
