@@ -1,5 +1,5 @@
 import { createElement, MapPin, Route, Bell, TrainFront } from "lucide";
-import {stationViews, harborViews, districtViews, streetViews} from "./places.js";
+import { searchablePlaces, focusPlace } from "./places.js";
 import { endpoint } from "./transit-endpoint.js";
 import { used } from "./metrics.js";
 import { assetFetch } from "./asset-url.js";
@@ -596,28 +596,14 @@ export function createFinder({
         );
       }
     }
-    for (const [name, a, b, d = 1200, angle, elevation, aim = 0] of [
-      ["Central Station", 153, 337, 203, 0.43],
-      ["Helsinki Cathedral", 731, 402, 245, 0.14],
-      ["Market Square", 783, 760, 435, 1.96],
-      ["South Harbour", 925, 858, 340, 0.42, 0.235],
-      ...stationViews(w, h),
-      ["Station platforms", 105, 118, 120, 3.48, 0.29],
-      ["Olympic Stadium", -683, -1450, 435, 0.6, 0.48],
-      ["Hietalahti Market Hall", -522, 1264, 195, 2.45, 0.41],
-      ["Kaapelitehdas", -1996, 1438, 320, -1.5, 0.4],
-      ["Esplanadi", 460, 740, 368, 1.48],
-      ...harborViews().map(([, ...place]) => place),
-      ...districtViews.map(([, ...place]) => place),
-      ...streetViews.map(([, ...place]) => place),
-      ...cities,
-    ]) {
+    for (const place of searchablePlaces(w, h, cities)) {
+      const { name } = place;
       if (!fold(name).includes(term)) continue;
       const button = document.createElement("button");
       button.className = "place";
       button.textContent = name;
       button.onclick = () => {
-        goToPlace(a, b, d, angle, elevation, aim);
+        focusPlace(place, goToPlace);
         hide();
       };
       list.append(button);

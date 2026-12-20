@@ -1,3 +1,4 @@
+import { placeLink } from "./application/place-link.js";
 import { travelKeys, travelHint } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { transitModes, colors, labels as names } from "./presentation/transit-modes.js";
@@ -166,13 +167,7 @@ if(query.has("perf"))
   import("./frame-monitor.js").then(({frameMonitor})=>{ monitor=frameMonitor(renderer); });
 const tourLight = query.get("flyover");
 const crossing = query.get("crossing");
-const harborLight = query.get("harbor");
-const harborTour = harborLight === "day" || harborLight === "night";
-const districtLight = query.get("district");
-const districtTour = districtLight === "night" || districtLight === "day";
-const streetLight = harborTour ? harborLight : districtTour ? districtLight : query.get("esplanadi");
-const streetTour = streetLight === "night" || streetLight === "day";
-const stationLight = streetTour ? streetLight : query.get("station");
+const linkedPlace = placeLink(query);
 const replayCrossing = crossing === "day" || crossing === "night";
 const ride = replayCrossing ? null : query.get("ride");
 const ridePlan = rideFor(ride, query.get("line"));
@@ -199,9 +194,9 @@ lighting(
       ? crossing === "day"
       : startTour
         ? tourLight === "day"
-        : stationLight === "night"
+        : linkedPlace?.light === "night"
           ? false
-          : stationLight === "day" || query.has("sunset") || savedDay,
+          : linkedPlace?.light === "day" || query.has("sunset") || savedDay,
 );
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
@@ -2300,12 +2295,11 @@ if (
   !startTour &&
   !replayCrossing &&
   !rideId &&
-  (stationLight === "day" || stationLight === "night")
+  linkedPlace
 ) {
   // Only an explicit camera link needs the search catalogue at startup.
-  visit = navigation.open(() => import("./places.js"), ({preset}) => {
-    const place = preset(query.get("view"), harborTour, districtTour, streetTour, w, h);
-    goToPlace(...place.slice(1));
+  visit = navigation.open(() => import("./places.js"), ({preset, focusPlace}) => {
+    focusPlace(preset(linkedPlace, w, h), goToPlace);
     dist = targetDist;
     aimHeight = landmarkAim(subject, x, z, dist);
   }, () => console.warn("Camera preset unavailable"));
