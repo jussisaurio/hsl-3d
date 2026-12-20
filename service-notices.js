@@ -1,3 +1,4 @@
+import { createDialog } from "./presentation/dialog.js";
 import { apiPost } from "./api-client.js";
 import { applicable } from "./alert-match.js";
 import "./service-notices.css";
@@ -220,7 +221,7 @@ export function attachNotices(node, endpoint, contexts) {
     },
   };
 }
-export function openNotices(endpoint, stops, visit) {
+export function openNotices(endpoint, stops, visit, opener) {
   if (document.getElementById("hsl-notices")) return;
   const panel = element("dialog");
   panel.id = "hsl-notices";
@@ -242,8 +243,6 @@ export function openNotices(endpoint, stops, visit) {
     status = element("h6", "Checking notices…");
   status.setAttribute("role", "status");
   panel.append(close, heading, options, access, status, list);
-  document.body.append(panel);
-  panel.showModal();
   const map = {
     stops: new Map(
       (stops || [])
@@ -251,7 +250,7 @@ export function openNotices(endpoint, stops, visit) {
         .map((s) => ["HSL:" + s.id, s]),
     ),
     visit(stop) {
-      panel.close();
+      dialog.close();
       visit(stop);
     },
   };
@@ -304,11 +303,11 @@ export function openNotices(endpoint, stops, visit) {
     tick();
     panel.scrollTop = 0;
   };
-  panel.onkeydown = (e) => e.stopPropagation();
-  close.onclick = () => panel.close();
-  const stop = listen(endpoint, paint);
-  panel.onclose = () => {
-    stop();
-    panel.remove();
-  };
+  let stop;
+  const dialog = createDialog(panel, {
+    closeButton: close,
+    dispose: () => stop?.(),
+  });
+  dialog.open(opener);
+  stop = listen(endpoint, paint);
 }

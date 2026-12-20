@@ -9,16 +9,16 @@ const server = await createServer({
     name: "delayed-navigation",
     transform(source, id) {
       if (id.endsWith("/main.js")) {
-        return source.replace("initialService = service;", `
+        return source.replace("if (launch) launch.service = service;", `
           if (location.search.includes("holdRide")) {
-            window.finishImport = () => { initialService = service; };
-          } else initialService = service;
+            window.finishImport = () => { if (launch) launch.service = service; };
+          } else if (launch) launch.service = service;
         `);
       }
       if (id.endsWith("/places.js")) {
         return source + "\nif (location.search.includes('holdPreset')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
-      if (!/\/(excursions|rail-board)\.js$/.test(id)) return;
+      if (!/\/(excursions|rail-board|journey)\.js$/.test(id)) return;
       return source + "\nawait new Promise(resolve => { window.finishImport = resolve; });";
     },
   }],
@@ -86,8 +86,21 @@ try {
   assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true");
   await page.keyboard.press("Escape");
   assert.equal(await page.getAttribute("#mode-pan", "aria-pressed"), "true");
+  await page.goto(server.resolvedUrls.local[0] + "?stop=H0070&recording");
+  const plan = page.locator("#stop-watch .plan-journey").first();
+  await plan.click();
+  await page.waitForFunction(() => !!window.finishImport);
+  await page.keyboard.press("Escape");
+  await release();
+  assert(await page.isHidden("#journey"), "cancelled planner opened over the map");
+  assert(await plan.isVisible(), "Escape also dismissed the originating stop");
+  await plan.click();
+  await page.waitForSelector("#journey[open]");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#journey", {state:"detached"});
+  assert(await plan.evaluate(el => document.activeElement === el), "planner lost opener focus");
   assert.deepEqual(errors, []);
-  console.log("Delayed Side Trips and station board cancelled and reopened, cancelled preset unblocked startup");
+  console.log("Cancelled and reopened Side Trips, board and planner. Verified camera ownership and focus return.");
 } finally {
   await browser?.close();
   await server.close();

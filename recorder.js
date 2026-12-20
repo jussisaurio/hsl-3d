@@ -1,3 +1,4 @@
+import { createDialog } from "./presentation/dialog.js";
 import { doorLabel, slowing } from "./vehicle-instruments.js";
 import { reports, plot, linked, instrumentTrace } from "./recorder-data.js";
 import { eventPanel } from "./event-panel.js";
@@ -214,13 +215,11 @@ export function recorder(stream, now, online, route, color, current) {
   const dispose = online && current
     ? eventPanel(panel, stream, last.line, current, watchRadio)
     : null;
-  panel.onkeydown = (e) => e.stopPropagation();
-  $("button").onclick = () => panel.close();
-  panel.onclose = () => {
-    pause();
-    dispose?.();
-    panel.remove();
-  };
-  document.body.append(panel);
-  panel.showModal();
+  createDialog(panel, {
+    closeButton: $("button"),
+    dispose() {
+      pause();
+      dispose?.();
+    },
+  }).open();
 }

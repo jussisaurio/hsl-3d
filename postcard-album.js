@@ -1,3 +1,4 @@
+import { createDialog } from "./presentation/dialog.js";
 import {used} from "./metrics.js";
 import {
   capacity,
@@ -98,7 +99,7 @@ export function album() {
     if (!cards.length) {
       note.textContent = "0 / " + capacity + " · Stored only in this browser";
       photos.innerHTML = `<div class="empty-album"><b>Nothing to declare.</b><p>Board a vehicle and use the camera or press P. Choose <strong>Keep in album</strong> to file your first postcard.</p></div>`;
-      actions.append(button("Back", () => panel.close()));
+      actions.append(button("Back", () => dialog.close()));
       return;
     }
     const print = button("Make travel print", async () => {
@@ -182,13 +183,17 @@ export function album() {
     }
     update();
   }
-  $("button").onclick = () => panel.close();
-  panel.onkeydown = (e) => e.stopPropagation();
-  panel.onclick = (e) => {
-    if (e.target === panel) panel.close();
-  };
-  document.body.append(panel);
-  panel.showModal();
+  let finish;
+  const closed = new Promise(resolve => { finish = resolve; });
+  const dialog = createDialog(panel, {
+    closeButton: $("button"),
+    backdrop: true,
+    dispose() {
+      release();
+      finish(removed);
+    },
+  });
+  dialog.open();
   used("album");
   listCards()
     .then((rows) => {
@@ -201,12 +206,5 @@ export function album() {
       note.textContent =
         "Album storage is unavailable in this browser. You can still download individual postcards.";
     });
-  return new Promise(
-    (resolve) =>
-      (panel.onclose = () => {
-        release();
-        panel.remove();
-        resolve(removed);
-      }),
-  );
+  return closed;
 }

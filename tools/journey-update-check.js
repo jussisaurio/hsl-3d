@@ -68,6 +68,24 @@ try {
   assert(!p.url().includes("appUpdate"));
   assert.match(await p.locator("#journey input").first().inputValue(), /H0070/);
   assert.match(await p.locator("#journey input").last().inputValue(), /H0072/);
+  // A passenger can open the planner from search on a recorded ride.
+  // Restoring that planner must not cancel the underlying link to the seat.
+  await p.goto(server.resolvedUrls.local[0] + "?ride=bus&view=passenger");
+  await p.waitForSelector("body.seated");
+  const link = await p.evaluate(() => {
+    const token = crypto.randomUUID();
+    sessionStorage.setItem("hsl-api-recovery", JSON.stringify({
+      token, time: Date.now(), feature: "journey", minimum: 2,
+      data: [{ x: 0, z: 0, name: "First" }, { x: 500, z: 500, name: "Second" }],
+    }));
+    return location.href + "&appUpdate=" + token;
+  });
+  await p.goto(link);
+  await p.getByText("No journeys found.", { exact: false }).waitFor();
+  await p.keyboard.press("Escape");
+  await p.waitForSelector("#journey", {state:"detached"});
+  await p.waitForSelector('body.seated #passenger[aria-pressed=true]', {state: "attached", timeout: 5000});
+  assert.equal(calls, 4);
   assert.deepEqual(errors, []);
   console.log(
     "Server behind, client behind, stale HTML and upgraded client passed. Both stops restored, one retry.",

@@ -1,3 +1,4 @@
+import { createDialog } from "./presentation/dialog.js";
 import {used} from "./metrics.js";
 import { timeText } from "./helsinki-time.js";
 import "./ride-postcard.css";
@@ -120,7 +121,6 @@ export async function preview(source, ride, current) {
     ".jpg";
   const url = URL.createObjectURL(blob);
   image.src = link.href = url;
-  panel.querySelector("button").onclick = () => panel.close();
   const keep = panel.querySelector("#keep-card"),
     note = panel.querySelector("small");
   let saved = false;
@@ -154,23 +154,18 @@ export async function preview(source, ride, current) {
       if (panel.open) keep.focus({ preventScroll: true });
     }
   };
-  panel.onkeydown = (e) => e.stopPropagation();
-  panel.onclick = (e) => {
-    if (e.target === panel) panel.close();
-  };
-  function dispose() {
-    panel.remove();
-    URL.revokeObjectURL(url);
-  }
-  panel.onclose = dispose;
+  const dispose = () => URL.revokeObjectURL(url);
   try {
     await image.decode();
     if (!current()) return dispose();
-    document.body.append(panel);
-    panel.showModal();
-    used("photo");
   } catch (error) {
     dispose();
     throw error;
   }
+  createDialog(panel, {
+    closeButton: panel.querySelector("button"),
+    backdrop: true,
+    dispose,
+  }).open();
+  used("photo");
 }

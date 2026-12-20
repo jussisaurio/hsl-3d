@@ -26,6 +26,7 @@ function element(tag, text) {
   return node;
 }
 export function createFinder({
+  navigation,
   myLocation,
   cities,
   colors,
@@ -133,50 +134,42 @@ export function createFinder({
   }
   let stopBoard;
   let itinerary;
-  async function openJourney({ start, destination, current, onInspect, recovery, leaveNow }) {
-    const [{ journey }, stops] = await Promise.all([
-      import("./journey.js"),
-      ensureIndex(),
-      names(),
-    ]);
-    if (!current()) return;
-    if (!stops) throw Error();
-    journey({
-      recovery,
-      leaveNow,
-      start,
-      destination,
-      myLocation,
-      stops,
-      aliases,
-      inspectStop(s, saved) {
-        onInspect?.();
-        itinerary = saved;
-        watchStop(s, false, saved.boarding);
+  function openJourney({ start, destination, current, onInspect, recovery, leaveNow, opener }) {
+    return navigation.open(
+      () => Promise.all([import("./journey.js"), ensureIndex(), names()]),
+      ([{ journey }, stops]) => {
+        if (!current()) return;
+        if (!stops) throw Error("Stops unavailable");
+        journey({
+          opener, recovery, leaveNow, start, destination, myLocation, stops, aliases,
+          inspectStop(s, saved) {
+            onInspect?.();
+            itinerary = saved;
+            watchStop(s, false, saved.boarding);
+          },
+          endpoint,
+        });
       },
-      endpoint,
-    });
+      error => {
+        if (!current()) return;
+        if (!opener) throw error;
+        opener.textContent = "Planner unavailable · Retry";
+      },
+      opener,
+    );
   }
-  function planner(stop, recovery, previous) {
+  function planner(stop, previous) {
     const b = element("button", stop ? "Plan from here" : "Plan a journey");
     b.className = "plan-journey";
-    async function open(destination) {
-      b.disabled = true;
-      const start = destination ? previous : stop || myLocation();
-      try {
-        await openJourney({
-          start,
-          destination,
-          recovery,
-          current: () => recovery || (b.isConnected && (stop || !$("#finder").hidden)),
-        });
-      } catch {
-        b.textContent = "Planner unavailable · Retry";
-      } finally {
-        b.disabled = false;
-      }
+    function open(opener, destination) {
+      return openJourney({
+        opener,
+        start: destination ? previous : stop || myLocation(),
+        destination,
+        current: () => opener.isConnected && (stop || !$("#finder").hidden),
+      });
     }
-    b.onclick = () => open();
+    b.onclick = () => open(b);
     const toHere =
       previous && Math.hypot(previous.x - stop.x, previous.z - stop.z) > 75;
     if (!itinerary && !toHere) return b;
@@ -185,7 +178,7 @@ export function createFinder({
       const to = element("button", "Plan to here");
       to.className = "plan-journey";
       to.title = "From your position before opening this stop";
-      to.onclick = () => open(stop);
+      to.onclick = () => open(to, stop);
       group.className = "journey-directions";
       group.append(to);
     }
@@ -193,7 +186,7 @@ export function createFinder({
     if (!itinerary) return group;
     const back = element("button", "Back to journey · " + itinerary.label);
     back.className = "plan-journey resume-journey";
-    back.onclick = () => itinerary.open();
+    back.onclick = () => itinerary.open(back);
     group.prepend(back);
     return group;
   }
@@ -539,21 +532,15 @@ export function createFinder({
           const notices = element("button", "HSL service notices");
           notices.className = "service-bulletins";
           notices.setAttribute("aria-haspopup", "dialog");
-          notices.onclick = async () => {
-            notices.disabled = true;
-            try {
-              const [{ openNotices }, stops] = await Promise.all([
-                import("./service-notices.js"),
-                ensureIndex(),
-              ]);
+          notices.onclick = () => navigation.open(
+            () => Promise.all([import("./service-notices.js"), ensureIndex()]),
+            ([{ openNotices }, stops]) => {
               if (notices.isConnected && !$("#finder").hidden)
-                openNotices(endpoint, stops, (stop) => watchStop(stop));
-            } catch {
-              notices.textContent = "Notices unavailable · Retry";
-            } finally {
-              notices.disabled = false;
-            }
-          };
+                openNotices(endpoint, stops, stop => watchStop(stop), notices);
+            },
+            () => { notices.textContent = "Notices unavailable · Retry"; },
+            notices,
+          );
           const plan = planner();
           plan.prepend(createElement(Route));
           notices.prepend(createElement(Bell));
@@ -828,7 +815,7 @@ export function createFinder({
     if (endpoint) {
       const board = element("div");
       board.className = "next-departures";
-      plan = planner(s, null, beforeStop);
+      plan = planner(s, beforeStop);
       card.append(board, controls, plan);
       if (s.id)
         import("./departures.js")
@@ -959,11 +946,12 @@ export function createFinder({
   }
   return {
     checkJourney: openJourney,
-    async recover(token) {
-      const { recoverApp } = await import("./api-client.js");
-      const record = recoverApp(token);
-      if (endpoint && record?.feature === "journey")
-        planner(record.data[0], record).click();
+    recover(record) {
+      return openJourney({
+        start: record.data[0],
+        recovery: record,
+        current: () => true,
+      });
     },
     inspect,
     results,

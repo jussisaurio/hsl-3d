@@ -1,3 +1,4 @@
+import { createDialog } from "./presentation/dialog.js";
 import { unproject } from "./domain/grid.js";
 import { boardingCheck } from "./journey-check.js";
 import { legContexts } from "./alert-match.js";
@@ -34,6 +35,7 @@ function button(label, click) {
 }
 export function journey({
   recovery,
+  opener,
   myLocation,
   destination,
   leaveNow,
@@ -281,7 +283,7 @@ export function journey({
           if (!stop) continue;
           const link = button(role + " · " + stop.code + track(stop), () => {
             const scroll = panel.scrollTop;
-            panel.close();
+            dialog.close();
             inspectStop(stop, {
               label: points[1].name,
               boarding:
@@ -293,9 +295,8 @@ export function journey({
                       scheduledAt: Date.parse(l.start.scheduledTime) / 1000,
                     }
                   : null,
-              open() {
-                document.body.append(panel);
-                panel.showModal();
+              open(button) {
+                dialog.open(button);
                 resume();
                 link.focus({ preventScroll: true });
                 panel.scrollTop = scroll;
@@ -387,17 +388,14 @@ export function journey({
       if (!controller.signal.aborted) submit.disabled = false;
     }
   };
-  panel.onkeydown = (e) => e.stopPropagation();
-  $(".journey-title button").onclick = () => panel.close();
-  panel.onclose = () => {
-    pending?.abort();
-    if (!panel.open) {
+  const dialog = createDialog(panel, {
+    closeButton: $(".journey-title button"),
+    dispose() {
+      pending?.abort();
       pause();
-      panel.remove();
-    }
-  };
-  document.body.append(panel);
-  panel.showModal();
+    },
+  });
+  dialog.open(opener);
   function offerUpdate(minimum, waiting = false) {
     note.textContent = waiting
       ? "The new app is still rolling out. Your stops are here. Try again shortly."

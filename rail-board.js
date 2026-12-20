@@ -1,3 +1,4 @@
+import { createDialog } from "./presentation/dialog.js";
 import { clock, compareArrivals, platformView } from "./rail-data.js";
 import { createRailFeed, refreshMs, expireMs } from "./rail-feed.js";
 import "./rail-board.css";
@@ -150,7 +151,7 @@ export function openRailBoard(showTrack) {
       const map = el("button", "", "View track " + row.track + " ↗");
       map.dataset.focus = "map";
       map.onclick = () => {
-        modal.close();
+        dialog.close();
         showTrack(...view);
       };
       top.append(map);
@@ -454,19 +455,16 @@ export function openRailBoard(showTrack) {
     tick = setInterval(sync, 1000);
     update();
   }
-  $(".rb-head button").onclick = () => modal.close();
-  modal.onkeydown = (e) => e.stopPropagation();
-  modal.onclick = (e) => {
-    if (e.target === modal) modal.close();
-  };
-  modal.onclose = () => {
-    clearTimeout(expiry);
-    stop();
-    document.removeEventListener("visibilitychange", visibility);
-    modal.remove();
-  };
-  document.body.append(modal);
-  modal.showModal();
+  const dialog = createDialog(modal, {
+    closeButton: $(".rb-head button"),
+    backdrop: true,
+    dispose() {
+      clearTimeout(expiry);
+      stop();
+      document.removeEventListener("visibilitychange", visibility);
+    },
+  });
+  dialog.open();
   document.addEventListener("visibilitychange", visibility);
   visibility();
 }

@@ -195,7 +195,6 @@ const replayCrossing = crossing === "day" || crossing === "night";
 const ride = replayCrossing ? null : query.get("ride");
 const ridePlan = rideFor(ride, query.get("line"));
 const rideId = ridePlan?.id;
-let initialService;
 const session = new Session();
 let cabSignal, radioLoading;
 function radioReading(v, time) {
@@ -206,8 +205,11 @@ function radioReading(v, time) {
     .catch(() => setTimeout(() => { radioLoading = null; }, 30000));
 }
 const frontAngle = 2.99;
-let startRide = replayCrossing || !!rideId;
-const startTour = !startRide && (tourLight === "day" || tourLight === "night");
+// A URL can describe both a camera and a planner recovery. Keep the two
+// together until the feed supplies a service or user input cancels the link.
+const updateToken = query.get("appUpdate");
+let launch = replayCrossing || rideId ? { update: updateToken } : null;
+const startTour = !launch && (tourLight === "day" || tourLight === "night");
 lighting(
   rideId
     ? query.get("light") !== "night"
@@ -227,14 +229,11 @@ switchLight.onclick = () => {
   } catch {}
 };
 connect(replayCrossing, ridePlan, query.get("from")).then(service => {
-  initialService = service;
+  if (launch) launch.service = service;
   if (ride && !ridePlan) popup("This ride is unavailable in the recording.");
 }).catch(error => {
   console.error(error);
-  if (startRide) {
-    startRide = false;
-    popup("This ride is unavailable in the recording.");
-  }
+  if (launch) launch.failed = true;
 });
 const canvas = $("#overlay"),
   ctx = canvas.getContext("2d");
@@ -678,7 +677,7 @@ for (let [i, m] of ["", ...modes].entries()) {
   $("nav").append(b);
 }
 setFilter("");
-const initialIntent = navigation.revision();
+if (launch) launch.intent = navigation.revision();
 $("#region").onclick = () => {
   steer("pan");
   subject = null;
@@ -1318,6 +1317,7 @@ function myLocation() {
 function loadFinder(){
   return pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
     finder = createFinder({
+      navigation,
       cities, colors, limits, project, goToPlace, board,
       myLocation, showStationBoard,
       walkingStops: () => session.walking && !sprint && walkHud ? nearbyStops : [],
@@ -1456,7 +1456,9 @@ function openTrips(ticket = false, challenge, sheet = false, ships = false) {
       },
       myLocation, history, colors, icons, modes,
       async checkJourney(request) {
+        const intent = navigation.revision();
         await loadFinder();
+        if (!request.current() || intent !== navigation.revision()) return;
         return finder.checkJourney({ ...request, onInspect: () => trips.close() });
       },
       sprint(run) {
@@ -1843,11 +1845,11 @@ function frame(now) {
     targetDist = dist;
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
-  if (startRide && navigation.revision() !== initialIntent) startRide = false;
+  if (launch && navigation.revision() !== launch.intent) launch = null;
   const intro = replayRequested && !session.selected && !pendingBoard && !session.steering && replayIntro(now);
   replayRequested = false;
   const localView = !intro && !pendingBoard && dist < 2000 && !regional && !session.selected && !trips?.active &&
-    !startRide && $("#finder").hidden;
+    !launch && $("#finder").hidden;
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
@@ -1889,16 +1891,18 @@ function frame(now) {
       board(service, true);
     }
   }
-  if (startRide && initialService) {
-    startRide = false;
-    const target = vehicles.find(v => replayCrossing
-      ? v.mode === initialService.mode && v.id === initialService.id
-      : sameService(v, initialService));
+  if (launch && (launch.service || launch.failed)) {
+    const { service, update } = launch;
+    launch = null;
+    const target = service && vehicles.find(v => replayCrossing
+      ? v.mode === service.mode && v.id === service.id
+      : sameService(v, service));
     if (target) {
       choose(target.id);
       trackCamera(initialRideView(target.mode, query.get("view"), replayCrossing));
       dist = targetDist;
     } else popup("This ride is unavailable in the recording.");
+    if (update) restoreLink(update);
   }
   const wasWaiting = session.held;
   const v = session.sample(feed, now, replayCrossing &&
@@ -2370,15 +2374,35 @@ if (
 }
 const initialTerrain = loadTerrain();
 (visit ? Promise.all([visit, initialTerrain]) : initialTerrain).then(startMap);
-function startMap() {
+function openStopLink() {
   const pole = query.get("stop");
-  const update=query.get("appUpdate");
-  if(update)loadFinder().then(()=>finder?.recover(update));
   if (pole && (pole === "nearby" || /^\p{L}{1,2}\d{4}(?:-\d{7})?$/u.test(pole)) && !startTour && !rideId && !replayCrossing) {
     $("input").value = pole;
     $("#finder").hidden = false;
     results();
   }
+}
+
+function restoreLink(update) {
+  // A planner refresh may retain its original stop URL. Resolve the saved
+  // request before allowing a stop link to take ownership of navigation.
+  if (update) {
+    const recovery = import("./api-client.js").then(({ recoverApp }) => recoverApp(update));
+    navigation.open(
+      () => Promise.all([recovery, loadFinder()]),
+      ([record]) => {
+        if (record?.feature === "journey" && finder) {
+          finder.recover(record).catch(() => popup("Could not restore the journey. Try search."));
+        } else openStopLink();
+      },
+      openStopLink,
+    );
+  } else openStopLink();
+}
+function startMap() {
+  // A passenger can restore the planner on top of a ride. Let the camera
+  // commit first, since selecting a vehicle invalidates pending requests.
+  if (!launch) restoreLink(updateToken);
   if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
