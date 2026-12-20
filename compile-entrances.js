@@ -1,7 +1,7 @@
 // Offline pavement topology for the two surveyed metro stairwells.
 // Retain each original grid diagonal and split edges only at actual crossings.
 import earcut from "earcut";
-import { portals } from "./entry-geometry.js";
+import { portals } from "./domain/station-entrances.js";
 import { localTerrain } from "./terrain-blocks.js";
 import { writeFileSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";

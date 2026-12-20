@@ -280,12 +280,13 @@ assert(sectionBytes < 6550000, "Excessive station geometry");
 // Compare the new worker output to the original local constructors after
 // transfer. The worker samples the Float32 tile instead of the NLS doubles.
 import { stationExtras } from "../station-meshes.js";
-import { portals as entrancePortals, entryGeometry } from "../entry-geometry.js";
+import { portals as entrancePortals } from "../domain/station-entrances.js";
+import { entryGeometry } from "../entry-geometry.js";
 const extraBuffers = [];
 const extras = structuredClone(stationExtras(tracks, sampleTile(0,0,heightAt), extraBuffers), {transfer:extraBuffers});
-for(const [i,p] of entrancePortals.entries()){
-  for(const [j,g] of entryGeometry(p).entries()){
-    const section = extras.entries[i][j];
+for(const p of entrancePortals.toReversed()){
+  for(const [role,g] of Object.entries(entryGeometry(p))){
+    const section = extras.entries[p.code][role];
     assert(section.radius>0);
     for(const [key,attr] of Object.entries(g.attributes))
       assert.deepEqual(section.attributes[key].array,attr.array);

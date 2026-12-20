@@ -25,6 +25,7 @@ export function pedestrian(p) {
     seller: !!p.seller,
     locked: !!p.locked,
     riding: false,
+    entrance: undefined,
     crosses: false,
     detailed: false,
     fine: false,

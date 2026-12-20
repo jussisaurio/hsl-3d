@@ -25,9 +25,9 @@ import {
 import {
   commuters,
   sampleCommuter,
-  syncSteps,
-  reflectCommuter,
+  nearCommuters,
 } from "./station-flow.js";
+import { syncSteps, reflectCommuter } from "./subway-entry.js";
 import { person } from "./pedestrian-model.js";
 import { headPaint } from "./pedestrian-head.js";
 import { wardrobeGLSL, outerwearGLSL } from "./wardrobe.js";
@@ -679,8 +679,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
         continue;
       if (
         tile.concourse &&
-        Math.abs(x - 140) < radius + 65 &&
-        Math.abs(z - 399) < radius + 14
+        nearCommuters(x,z,radius)
       ) {
         tile.riders ??= commuters(coat);
         for (const p of tile.riders) {

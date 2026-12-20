@@ -2,14 +2,16 @@ import { pedestrian } from "./simulation/pedestrian-state.js";
 import { attendance } from "./crowd-hours.js";
 import { CatmullRomCurve3, Vector3 } from "three";
 import { heightAt } from "./terrain.js";
-import { portals, treadPhase, reflections } from "./subway-entry.js";
+import {
+  entrances,
+  forecourtRoutes,
+  belt as steps,
+} from "./domain/station-entrances.js";
 
-// The public concourse connects both entrances. Above ground we route
-// through the forecourt. Below ground the ends hide behind the divider.
-const [west, east] = portals;
 const period = 216,
-  stepTime = 0.76,
-  ride = 20;
+  spacing = 12;
+const { seconds: stepTime, steps: ride, top } = steps;
+const bottom = top + ride * steps.pitch;
 const clamp = (t) => Math.max(0, Math.min(1, t));
 function smooth(t) {
   const u = clamp(t);
@@ -21,59 +23,70 @@ const point = (p, x, d) =>
     0,
     p.z - x * Math.sin(p.yaw) - d * Math.cos(p.yaw),
   );
-const top = 1.61,
-  bottom = 9.21;
 function lane(p, down) {
-  return down ? 0.995 : p === west ? -0.995 : 1.835;
+  return (down ? p.lanes.down : p.lanes.up).center;
 }
 function floor(p) {
   return heightAt(p.x, p.z) + 0.01;
 }
-function route(p) {
+export function commuterRoute({ from, to, via, duration }, sites = entrances) {
+  const p = sites[from],
+    destination = sites[to];
+  if (!p?.lanes.up || !destination?.lanes.down || !(duration > 0))
+    throw Error("Invalid commuter route");
   const x = lane(p, false);
-  const mid =
-    p === west
-      ? [
-          [96, 398.3],
-          [92, 400.5],
-          [93, 404],
-          [96, 404.6],
-        ]
-      : [
-          [182, 394.2],
-          [187, 397],
-          [187, 401],
-          [181, 405],
-          [151, 407],
-          [125, 406],
-          [101, 407],
-        ];
+  const y = lane(destination, true);
   const path = new CatmullRomCurve3([
     point(p, x, top),
     point(p, x, 0.15),
     point(p, x, -3.3),
-    ...mid.map(([x, z]) => new Vector3(x, 0, z)),
-    point(west, 0.995, -6.8),
-    point(west, 0.995, -3.6),
-    point(west, 0.995, 0.15),
-    point(west, 0.995, top),
+    ...via.map(([x, z]) => new Vector3(x, 0, z)),
+    point(destination, y, -6.8),
+    point(destination, y, -3.6),
+    point(destination, y, 0.15),
+    point(destination, y, top),
   ]);
   path.arcLengthDivisions = 512;
-  return { path, length: path.getLength(), p };
+  return { path, length: path.getLength(), origin: p, destination, duration };
 }
-const short = route(west),
-  long = route(east);
+const routes = forecourtRoutes.map((spec) => commuterRoute(spec));
+const bounds = routes.reduce(
+  (box, { path }) => {
+    for (const { x, z } of path.points) {
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x);
+      box.top = Math.min(box.top, z);
+      box.bottom = Math.max(box.bottom, z);
+    }
+    return box;
+  },
+  { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
+);
+const passageDepth = Math.max(
+  ...routes.map((r) => Math.max(r.origin.lower, r.destination.lower)),
+);
+export function nearCommuters(x, z, radius) {
+  // Allow for the underground landings, curve overshoot and shoulders.
+  const reach = radius + passageDepth + 5;
+  return (
+    x >= bounds.left - reach &&
+    x <= bounds.right + reach &&
+    z >= bounds.top - reach &&
+    z <= bounds.bottom + reach
+  );
+}
 const start = new Vector3(),
   end = new Vector3(),
   pos = new Vector3();
 export function commuters(coats) {
-  return Array.from({ length: period / 12 }, (_, i) => {
-    const index = (i * 7) % 18;
+  return Array.from({ length: period / spacing }, (_, i) => {
+    const index = (i * 7) % (period / spacing);
+    const route = routes[i % routes.length];
     return pedestrian({
       attendance: attendance(i),
-      route: i % 2 ? long : short,
-      offset: 12 * i + [0, -2, 1, 2, -1, 0][i % 6],
-      duration: i % 2 ? 108 : 32,
+      route,
+      offset: spacing * i + [0, -2, 1, 2, -1, 0][i % 6],
+      duration: route.duration,
       size: 0.9 + 0.008 * index,
       skin: 0.38 + 0.033 * index,
       hair: (0.37 + i * 0.618) % 1,
@@ -89,14 +102,14 @@ function travel(t, speed) {
   return 0.5 * t + (speed - 0.5) * (t - u + (u * u) / (2 * ramp));
 }
 function surface(r, t) {
-  const { path, length, p } = r.route;
+  const { path, length, origin, destination } = r.route;
   const duration = r.duration * stepTime;
   const speed = (length - 0.41) / (duration - 0.82);
   const remaining = duration - t;
   const d =
     t < duration / 2 ? travel(t, speed) : length - travel(remaining, speed);
   const edge = Math.min(d, length - d);
-  const entry = d < length / 2 ? p : west;
+  const entry = d < length / 2 ? origin : destination;
   const depth = top - edge;
   path.getPointAt(clamp(d / length), pos);
   path.getPointAt(clamp((d - 0.05) / length), start);
@@ -118,14 +131,16 @@ function surface(r, t) {
   r.locked = edge < 3.3;
   r.ground = fade;
   r.riding = false;
+  r.entrance = undefined;
   r.raise = 0;
 }
-function belt(r, p, down, steps) {
-  const j = down ? steps : ride - steps;
-  const distance = top + 0.38 * j;
+function belt(r, p, down, elapsed) {
+  const j = down ? elapsed : ride - elapsed;
+  const distance = top + steps.pitch * j;
   const x = lane(p, down);
-  const tread = 0.069 - (3.863 * Math.min(20, j)) / 20;
+  const tread = steps.landing - (steps.drop * Math.min(ride, j)) / ride;
   r.riding = j <= ride;
+  r.entrance = r.riding ? p : undefined;
   r.locked = true;
   r.ground = 0;
   r.walk = 0;
@@ -137,7 +152,7 @@ function belt(r, p, down, steps) {
   let yaw = p.yaw + (down ? Math.PI : 0);
   if (!r.riding) {
     const seconds = (j - ride) * stepTime;
-    const rear = p === west ? 11.55 : 14.15;
+    const rear = p.lower;
     const span = travel(seconds, 1.21);
     const turn = smooth((span + bottom - rear - 1.92) / 1.52);
     offset = (x + shift * (1 - smooth(span / 1.55))) * (1 - turn);
@@ -149,14 +164,17 @@ function belt(r, p, down, steps) {
   }
   // Centre the sole rather than the ankle on the tread.
   if (r.riding) {
-    const hand = p === west ? 1 : -1;
+    const hand = Math.sign(x) * (down ? 1 : -1);
+    const railOffset = (down ? p.lanes.down : p.lanes.up).railOffset;
     const reach = down ? 0.085 : 0.146;
     const railHeight =
-      -0.978 +
+      steps.railY +
       0.055 +
-      (5.508 - distance - (down ? 1 : -1) * (reach - 0.05 * r.size)) * 0.5;
-    r.grip[0] = hand * smooth((j - 0.25) / 1.47) * smooth((19.92 - j) / 1.47);
-    r.grip[1] = (hand * ((p === west ? 0.846 : 0.876) - 0.435)) / r.size;
+      (steps.railDepth - distance - (down ? 1 : -1) * (reach - 0.05 * r.size)) *
+        0.5;
+    r.grip[0] =
+      hand * smooth((j - 0.25) / 1.47) * smooth((ride - 0.08 - j) / 1.47);
+    r.grip[1] = (hand * (railOffset - 0.435)) / r.size;
     r.grip[2] = (railHeight + 0.034 - tread) / r.size;
     r.grip[3] = reach / r.size;
   }
@@ -180,9 +198,9 @@ export function sampleCommuter(r, time) {
   if (elapsed > period / 3) elapsed -= period;
   const up = elapsed + r.duration + ride;
   if (elapsed >= 0) {
-    if (!belt(r, west, true, elapsed)) return false;
+    if (!belt(r, r.route.destination, true, elapsed)) return false;
   } else if (up <= ride) {
-    if (!belt(r, r.route.p, false, up)) return false;
+    if (!belt(r, r.route.origin, false, up)) return false;
   } else surface(r, (elapsed + r.duration) * stepTime);
   const dt = time - r.time;
   r.dt = dt > 0 && dt < 0.2 ? dt : 0;
@@ -202,27 +220,4 @@ export function sampleCommuter(r, time) {
   }
   r.avoidX = r.avoidZ = 0;
   return true;
-}
-export function reflectCommuter(r) {
-  if (!r.riding) return;
-  const i = r.px < 140 ? 0 : 1;
-  const p = portals[i],
-    data = reflections[i],
-    n = data.occupants.value;
-  if (n >= 5) return;
-  data.occupants.value++;
-  const x = r.px - p.x,
-    z = r.pz - p.z,
-    c = Math.cos(p.yaw),
-    s = Math.sin(p.yaw);
-  const a = data.riders.value;
-  a[4 * n] = x * c - z * s;
-  a[4 * n + 1] = r.y - floor(p);
-  a[4 * n + 2] = x * s + z * c;
-  a[4 * n + 3] = r.size;
-  data.coats.value.set(r.coat, n * 3);
-}
-export function syncSteps(time) {
-  for (const entry of reflections) entry.occupants.value = 0;
-  treadPhase.value = (time / stepTime) % 1;
 }

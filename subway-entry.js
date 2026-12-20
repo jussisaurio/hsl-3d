@@ -1,46 +1,18 @@
 import * as T from "three";
-import { portals } from "./entry-geometry.js";
-export { entryGeometry, portals } from "./entry-geometry.js";
+import { portals, belt } from "./domain/station-entrances.js";
+import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
-// Local +Z points out to the pavement. Door centres, footprint widths and
-// directions from the HSL OSM extract, ways 86361765 and 86361769.
-// Only the occupants of a single shaft affect its brushed stainless panels.
-export const reflections = Array.from({ length: 2 }, () => ({
-  riders: { value: new Float32Array(20) },
-  coats: { value: new Float32Array(15) },
+// Each shaft reflects only the people on its own escalators.
+const capacity = 5;
+export const reflections = Object.fromEntries(portals.map(({code}) => [code, {
+  riders: { value: new Float32Array(4 * capacity) },
+  coats: { value: new Float32Array(3 * capacity) },
   occupants: { value: 0 },
-}));
+}]));
 export const treadPhase = { value: 0 };
-// Signed horizontal distance in each oriented footprint's frame.
-// Use the continuous distance for the free camera, including at corners.
-export function entryDistance(x, z) {
-  if (x < 100 || x > 182 || z < 385 || z > 409) return Infinity;
-  let nearest = Infinity;
-  for (const p of portals) {
-    const dx = x - p.x,
-      dz = z - p.z,
-      c = Math.cos(p.yaw),
-      s = Math.sin(p.yaw);
-    const along = Math.abs(-dx * s - dz * c - 4.85) - 4.85;
-    const across = Math.abs(c * dx - s * dz) - p.width / 2;
-    nearest = Math.min(
-      nearest,
-      Math.hypot(Math.max(0, along), Math.max(0, across)) +
-        Math.min(0, Math.max(along, across)),
-    );
-  }
-  return nearest;
-}
-export function entryAt(x, z, margin = 0) {
-  return entryDistance(x, z) <= margin;
-}
-export function entryLift(x, z) {
-  const t = Math.max(0, Math.min(1, (2.5 - entryDistance(x, z)) / 1.48));
-  return 4.93 * t * t * (3 - 2 * t);
-}
 let sheet;
 function signs() {
   if (sheet) return sheet;
@@ -49,8 +21,8 @@ function signs() {
   canvas.height = 512;
   const g = canvas.getContext("2d");
   g.textBaseline = "middle";
-  for (const [i, p] of portals.entries()) {
-    const y = i * 128;
+  for (const p of portals) {
+    const y = p.signY;
     g.fillStyle = "#f1f0e9";
     g.fillRect(0, y, 1024, 128);
     g.fillStyle = "#cf1525";
@@ -118,16 +90,17 @@ function signs() {
   sheet.anisotropy = 4;
   return sheet;
 }
-export function mountEntries(entry, heightAt, meshes) {
-  for (const [i,p] of portals.entries()) {
-    meshes[i].forEach((geometry, index) => {
-      const panes = index === 1;
+export function mountEntries(entry, ground, meshes, unpack) {
+  for (const p of portals) {
+    for (const role of ["solid", "glass"]) {
+      const geometry = unpack(meshes[p.code][role]);
+      const panes = role === "glass";
       const material = new T.ShaderMaterial({
         uniforms: {
           daylight,
           ...sunUniforms,
           treadPhase,
-          ...reflections[p.code === "K" ? 0 : 1],
+          ...reflections[p.code],
           signs: { value: signs() },
         },
         transparent: panes,
@@ -144,11 +117,11 @@ export function mountEntries(entry, heightAt, meshes) {
       local=position;
       if(paint.a==5.||paint.a==6.){
         float shift=treadPhase*(paint.a==5.?-1.:1.);
-        float stepIndex=round((-position.z-1.61)/.38);
-        local.zy-=vec2(.38,.19)*shift;
-        local.z=clamp(local.z,-9.38,-1.622);
-        float j=clamp(stepIndex+shift,0.,20.);
-        local.y=position.y+stepIndex*.19-.0025+.069-j*(3.863/20.);
+        float stepIndex=round((-position.z-${belt.top})/${belt.pitch});
+        local.zy-=vec2(${belt.pitch},${belt.rise})*shift;
+        local.z=clamp(local.z,-${belt.top + belt.pitch * belt.steps + 0.17},-${belt.top + 0.012});
+        float j=clamp(stepIndex+shift,0.,${belt.steps.toFixed(1)});
+        local.y=position.y+stepIndex*${belt.rise}-.0025+${belt.landing}-j*(${belt.drop}/${belt.steps.toFixed(1)});
       }
       P=(modelMatrix*vec4(local,1.)).xyz;
       toEye=(cameraPosition-P)*mat3(modelMatrix);
@@ -157,8 +130,8 @@ export function mountEntries(entry, heightAt, meshes) {
     }`,
         fragmentShader: `
     uniform sampler2D signs;
-    uniform vec4 riders[5];
-    uniform vec3 coats[5];
+    uniform vec4 riders[${capacity}];
+    uniform vec3 coats[${capacity}];
     uniform int occupants;
     uniform bool daylight;
     varying vec4 tint;
@@ -243,7 +216,7 @@ export function mountEntries(entry, heightAt, meshes) {
           c*=1.-.26*detail*(1.-smoothstep(.001,.008+fwidth(seam),seam));
           // Trace to an upright, blurred silhouette in the mirror plane.
           vec2 slope=toEye.yz/max(.015,abs(toEye.x));
-          for(int i=0;i<5;i++){
+          for(int i=0;i<${capacity};i++){
             if(i>=occupants)break;
             vec4 r=riders[i];
             float dx=r.x-local.x;
@@ -264,10 +237,33 @@ export function mountEntries(entry, heightAt, meshes) {
       material.forceSinglePass = true;
       const mesh = new T.Mesh(geometry, material);
       mesh.rotation.y = p.yaw;
-      mesh.position.set(p.x, heightAt(p.x, p.z) + 0.01, p.z);
+      mesh.position.set(p.x, ground(p.x, p.z) + 0.01, p.z);
       if (!panes) mesh.layers.enable(1);
       entry.group.add(mesh);
       entry.concourse.push(mesh);
-    });
+    }
   }
+}
+
+export function reflectCommuter(r) {
+  if (!r.riding) return;
+  const p = r.entrance,
+    data = reflections[p.code],
+    n = data.occupants.value;
+  if (n >= capacity) return;
+  data.occupants.value++;
+  const x = r.px - p.x,
+    z = r.pz - p.z,
+    c = Math.cos(p.yaw),
+    s = Math.sin(p.yaw);
+  const a = data.riders.value;
+  a[4 * n] = x * c - z * s;
+  a[4 * n + 1] = r.y - (heightAt(p.x, p.z) + 0.01);
+  a[4 * n + 2] = x * s + z * c;
+  a[4 * n + 3] = r.size;
+  data.coats.value.set(r.coat, n * 3);
+}
+export function syncSteps(time) {
+  for (const entry of Object.values(reflections)) entry.occupants.value = 0;
+  treadPhase.value = (time / belt.seconds) % 1;
 }

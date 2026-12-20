@@ -34,7 +34,7 @@ import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn } from "./meadow.js";
 import { decodeTexture } from "./decode-map.js";
-import { entryAt, entryLift } from "./subway-entry.js";
+import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {
   requestPaving,
   pavingUniforms,

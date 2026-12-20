@@ -1,4 +1,4 @@
-import { entryAt } from "../subway-entry.js";
+import { entryAt } from "../domain/station-entrances.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { readFile } from "node:fs/promises";

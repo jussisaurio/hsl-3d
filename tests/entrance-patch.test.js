@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { BufferAttribute, Mesh, Raycaster, Vector3, DoubleSide } from "three";
-import { portals } from "../entry-geometry.js";
+import { portals } from "../domain/station-entrances.js";
 import {
   localTerrain,
   prepareTerrain,

@@ -372,5 +372,5 @@ ${sunlightGLSL}
   entry.trackEnds=ends;
   entry.group.add(ends);
   entry.concourse.push(ends);
-  mountEntries(entry, heightAt, extras.entries.map(pair => pair.map(unpackSection)));
+  mountEntries(entry, heightAt, extras.entries, unpackSection);
 }

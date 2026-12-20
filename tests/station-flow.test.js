@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadTerrain, heightAt } from "../terrain.js";
-import { commuters, sampleCommuter, syncSteps } from "../station-flow.js";
+import { commuters, sampleCommuter, commuterRoute } from "../station-flow.js";
+import { entryGeometry } from "../entry-geometry.js";
 import {
   entryDistance,
-  entryGeometry,
   portals,
+  entrances,
+  forecourtRoutes,
+  entrance,
+  belt,
+} from "../domain/station-entrances.js";
+import {
+  reflectCommuter,
   treadPhase,
+  syncSteps,
   reflections,
 } from "../subway-entry.js";
 import { steer } from "../walk-cycle.js";
@@ -21,7 +29,7 @@ try {
 // The underground passage must not break through the paving beyond
 // the end of each pavilion, including where the terrain slopes away.
 for (const p of portals) {
-  const [solid] = entryGeometry(p);
+  const { solid } = entryGeometry(p);
   const position = solid.attributes.position;
   const s = Math.sin(p.yaw),
     c = Math.cos(p.yaw);
@@ -33,6 +41,30 @@ for (const p of portals) {
     const pavement = heightAt(p.x + c * u + s * v, p.z - s * u + c * v);
     assert(worldY < pavement - 0.05, p.code + " underground mesh above grade");
   }
+}
+// Reverse the registry, move the short loop across the old reflection
+// boundary and change the width. The belt, handrail and reflection travel together.
+{
+  const K = entrance({ ...entrances.K, x: 168, width: 5.42 });
+  const sites = { L: entrances.L, K };
+  for (const spec of forecourtRoutes) {
+    const path = commuterRoute(spec, sites);
+    assert.equal(path.origin.code, spec.from);
+    assert.equal(path.destination, K);
+  }
+  const short = forecourtRoutes.find((spec) => spec.from === "K");
+  const rider = commuters([[1, 0, 0]])[0];
+  rider.route = commuterRoute(short, sites);
+  const time = (rider.offset + 5) * belt.seconds;
+  syncSteps(time);
+  assert(sampleCommuter(rider, time));
+  assert.equal(rider.entrance, K);
+  reflectCommuter(rider);
+  assert.equal(reflections.K.occupants.value, 1);
+  assert.equal(reflections.L.occupants.value, 0);
+  assert(Math.abs(reflections.K.riders.value[0] - (1.145 - 0.435)) < 1e-5);
+  assert.throws(() => commuterRoute({ ...short, to: "L" }, sites));
+  assert.throws(() => entrance({ ...K, split: K.width }));
 }
 const people = commuters([1]);
 let worst = 0,
@@ -66,7 +98,8 @@ for (let frame = 0; frame < 10000; frame++) {
     }
     if (!p.riding) continue;
     rides++;
-    const portal = portals[x < 140 ? 0 : 1];
+    const portal = p.entrance;
+    assert.equal(portal.code, x < 140 ? "K" : "L");
     const c = Math.cos(portal.yaw),
       s = Math.sin(portal.yaw);
     const a = x - portal.x,
@@ -125,7 +158,7 @@ for (let frame = 0; frame < 10000; frame++) {
   updateCrowd(141, 405, 30, frame / 60, eye, 1);
   assert.equal(near.count + far.count, shadows.count);
   assert.equal(
-    reflections[0].occupants.value + reflections[1].occupants.value,
+    reflections.K.occupants.value + reflections.L.occupants.value,
     tile.riders.filter((p) => p.riding && p.time === frame / 60).length,
   );
   peak = Math.max(peak, near.count);

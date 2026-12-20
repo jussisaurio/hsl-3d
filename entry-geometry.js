@@ -1,10 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export const portals = [
-  { code: "K", x: 106.22, z: 399.13, width: 4.82, yaw: 0.054 - Math.PI / 2 },
-  { code: "L", x: 175.14, z: 395.48, width: 6.56, yaw: 0.054 + Math.PI / 2 },
-];
+import { belt } from "./domain/station-entrances.js";
 const metal = [0.28, 0.302, 0.317],
   brass = [0.599, 0.467, 0.297],
   light = [1, 0.87, 0.61, 1],
@@ -15,11 +12,10 @@ const metal = [0.28, 0.302, 0.317],
   silver = [0.671, 0.703, 0.71],
   dark = [0.136, 0.16, 0.154],
   yellow = [0.967, 0.716, 0.12];
-export function entryGeometry({ code, width }) {
+export function entryGeometry({ width, lower, divider, lanes, signY }) {
   const opaque = [],
     transparent = [],
-    half = width / 2,
-    k = code === "K";
+    half = width / 2;
   const part = (g, x, y, d, color) => {
     if (g.index) g = g.toNonIndexed();
     g.translate(x, y, -d);
@@ -47,7 +43,6 @@ export function entryGeometry({ code, width }) {
   box(0, -2.62, 1.43, width, 4.76, 0.18, dark);
   // Continue under the slab to the mapped lower landings. The glimpse
   // into the connecting passage is architectural scenery.
-  const lower = k ? 11.55 : 14.15;
   const rear = lower + 5;
   box(0, -2.26, rear, width, 4.28, 0.25, stone);
   box(0, -0.191, (rear + 9.13) / 2, width, 0.142, rear - 9.13, stone);
@@ -79,13 +74,13 @@ export function entryGeometry({ code, width }) {
     box(0, -0.403, d, width - 0.6, 0.308, 0.21, metal);
     box(0, -0.575, d, width - 1.45, 0.048, 0.125, light);
   }
-  box(0, -2.05, lower + 1.33, k ? 1.07 : 1.81, 3.83, 0.195, stone);
+  box(0, -2.05, lower + 1.33, divider, 3.83, 0.195, stone);
   box(0, -1.69, lower + 1.218, 0.73, 0.789, 0.041, metal);
   sign(0, -1.69, lower + 1.184, 0.702, 0.751, 0, [1, 257, 253, 254]);
   box(0, -1.47, lower, width - 1.65, 0.53, 0.158, dark);
   sign(0, -1.47, lower - 0.085, width - 1.7, 0.492, 0, [
     3,
-    k ? 2 : 130,
+    signY + 2,
     1018,
     124,
   ]);
@@ -128,7 +123,7 @@ export function entryGeometry({ code, width }) {
     box(0, 2.805, d + 0.22, width - 0.745, 0.043, 0.097, light);
   }
   box(0, 2.62, -0.062, width - 0.08, 0.532, 0.151, rubber);
-  sign(0, 2.62, -0.146, width - 0.17, 0.497, 0, [3, k ? 2 : 130, 1018, 124]);
+  sign(0, 2.62, -0.146, width - 0.17, 0.497, 0, [3, signY + 2, 1018, 124]);
   for (const s of [-1, 1]) {
     const x = s * (half - 0.141);
     box(x, -1.96, 5.13, 0.561, 4.73, 8.47, stone);
@@ -166,17 +161,10 @@ export function entryGeometry({ code, width }) {
     box(s * (half - 0.431), 1.041, 5.092, 0.214, 0.133, 8.117, metal);
   }
   // Treads advance as rigid steps, with level comb plates at the landings.
-  const clear = half - 0.42,
-    split = k ? 0 : 0.81;
-  for (const side of [-1, 1]) {
-    const escalator = k || side === 1;
-    const lane = side < 0 ? (split - clear) / 2 : (split + clear) / 2;
-    const span = clear + side * -split;
-    const w = span - (escalator ? 0.474 : 0.224);
-    const dir = k && side > 0 ? 1 : -1;
+  for (const { center: lane, span, width: w, escalator, direction: dir, railOffset } of Object.values(lanes)) {
     box(lane, 0.04, 1.431, span, 0.058, 0.489, [0.55, 0.59, 0.63, 8]);
     for (const sign of [-1, 1]) {
-      const x = lane + sign * (w / 2 + 0.088);
+      const x = lane + sign * railOffset;
       const angle = -Math.atan(0.5);
       box(
         x,
@@ -188,7 +176,7 @@ export function entryGeometry({ code, width }) {
         escalator ? metal : stone,
         angle,
       );
-      box(x, -0.978, 5.508, 0.115, 0.098, 8.208, rubber, angle);
+      box(x, belt.railY, belt.railDepth, 0.115, 0.098, 8.208, rubber, angle);
       box(x, 0.91, 1.463, 0.111, 0.096, 0.857, rubber);
       box(x, 0.46, 1.411, 0.103, 0.902, 0.621, metal);
       box(x, 0.836, 1.11, 0.087, 0.127, 0.067, light);
@@ -213,17 +201,17 @@ export function entryGeometry({ code, width }) {
     }
     for (
       let j = escalator ? -1 : 0;
-      j < (escalator && dir < 0 ? 22 : 21);
+      j <= belt.steps + (escalator && dir < 0 ? 1 : 0);
       j++
     ) {
-      const d = 1.61 + j * 0.38;
+      const d = belt.top + j * belt.pitch;
       box(
         lane,
-        -0.11 - j * 0.19,
+        -0.11 - j * belt.rise,
         d,
         w,
         0.225,
-        0.3799,
+        belt.pitch - 0.0001,
         escalator ? [0.395, 0.426, 0.433, dir < 0 ? 5 : 6] : stone,
       );
     }
@@ -234,5 +222,5 @@ export function entryGeometry({ code, width }) {
     box(0, 0.036, 0.509 + j * 0.063, width - 0.88, 0.014, 0.028, yellow);
   box(0, 1.415, 9.223, width - 0.55, 1.265, 0.08, dark);
   sign(0, 1.415, 9.17, width - 0.694, 1.145, 0, [258, 258, 764, 252]);
-  return [mergeGeometries(opaque), mergeGeometries(transparent)];
+  return { solid: mergeGeometries(opaque), glass: mergeGeometries(transparent) };
 }

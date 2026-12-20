@@ -1,7 +1,8 @@
 import { surfacePalette } from "./surface-palette.js";
 import { surveyBounds } from "./survey-view.js";
 import { indexVehicle } from "./fleet-buffers.js";
-import { entryGeometry, portals } from "./entry-geometry.js";
+import { portals } from "./domain/station-entrances.js";
+import { entryGeometry } from "./entry-geometry.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
 import { stationBays } from "./station-bays.js";
 import { portal } from "./station-portal.js";
@@ -227,7 +228,10 @@ export function stationExtras(tracks, grid, transfer) {
   const ends = trackEndGeometry(tracks, (x, z) => localHeight(grid, x, z));
   return {
     ends: pack(ends, transfer),
-    entries: portals.map((p) => entryGeometry(p).map((g) => pack(g, transfer))),
+    entries: Object.fromEntries(portals.map(p => {
+      const { solid, glass } = entryGeometry(p);
+      return [p.code, { solid: pack(solid, transfer), glass: pack(glass, transfer) }];
+    })),
   };
 }
 

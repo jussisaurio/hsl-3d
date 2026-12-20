@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import * as T from "three";
-import { entryGeometry, entryAt, entryLift, portals } from "../subway-entry.js";
+import { entryGeometry } from "../entry-geometry.js";
+import { entryAt, entryLift, portals } from "../domain/station-entrances.js";
 import { stationBays } from "../station-bays.js";
 
 for (const p of portals) {
@@ -14,7 +15,7 @@ for (const p of portals) {
     last = lift;
   }
   assert(last > 4.9);
-  const [solid, glass] = entryGeometry(p);
+  const {solid, glass} = entryGeometry(p);
   let triangles = 0;
   for (const mesh of [solid, glass]) {
     for (const name of ["position", "normal", "uv", "paint"])
