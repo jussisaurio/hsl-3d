@@ -9,7 +9,7 @@ import { openReplay } from "./replay-codec.js";
 import {idleFleet, outsideIdleView} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { interpolate } from "./timeline.js";
-import { sailing, wakeBend } from "./ferry-motion.js";
+import { deckHeading, sailing, wakeBend } from "./ferry-motion.js";
 import { alignStream } from "./tram.js";
 import { project, platforms, limits } from "./world.js";
 const live = new Map(),
@@ -23,7 +23,7 @@ let liveBatch = 0,
 export const modes = ["bus", "tram", "train", "metro", "ferry"];
 function append(
   store,
-  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop, doors, acceleration, routeId,
+  time, mode, id, line, to, lat, lon, angle, speed, delay, nextStop, doors, acceleration, routeId, ais,
 ) {
   if (!modes.includes(mode) || !line || line === "000" || !lat || !lon) return;
   const [x, z] = project(lat, lon);
@@ -43,6 +43,11 @@ function append(
 
   const point = { line, to, x, z, time, angle: angle || 0, speed, delay, nextStop };
   if (store === live) {
+    if (mode === "ferry") {
+      if (ais) point.ais = true;
+      else v.hfp = point;
+      if (Number.isFinite(angle)) deckHeading(point, v.points.at(-1));
+    }
     point.routeId = routeId;
     point.doors = doors;
     point.acceleration = acceleration;
@@ -242,7 +247,7 @@ export function replayTram(now) {
   origin = now - (tramDeparture - start) * 1000;
   return "40-422";
 }
-export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideSource) {
+export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideSource, ferry) {
   // A followed vehicle belongs to one timeline. In particular a recording
   // can contain the very same fleet number on a completely different trip.
   // On some devices performance.now() pauses during system sleep.
@@ -258,6 +263,14 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
   let active = 0;
   for (const v of local || streams.values()) {
     if (local && idlePlanes && outsideIdleView(v.pose, x, z, idlePlanes)) continue;
+    if (v.mode === "ferry" && connected && online && ferry) {
+      const fix = ferry(v, seconds);
+      if (fix) {
+        const {line, to, routeId} = v.hfp;
+        append(live, fix.time, "ferry", v.id, line, to, fix.lat, fix.lon,
+          fix.heading, fix.speed, null, null, null, null, routeId, true);
+      }
+    }
     const vehicle = interpolate(v, time, online);
     if (!vehicle) continue;
     if (online) {
@@ -271,7 +284,12 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
     if (v.mode === "ferry") {
       const p = v.points,
         i = v.cursor;
-      if (online) v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
+      if (online) {
+        vehicle.reverse = p[i].reverse;
+        vehicle.ais = p[i].ais;
+        vehicle.reportedSpeed = p[i].speed;
+        v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
+      }
       if (crossingReplay) {
         vehicle.reverse = time >= reverseAt;
         // The hull is interpolated between recorded fixes. Only the

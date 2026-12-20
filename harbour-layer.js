@@ -1,5 +1,6 @@
 import { startAIS } from "./ais-feed.js";
 import { createShips } from "./ais-ships.js";
+import { ferryLink } from "./ferry-link.js";
 
 // The map owns a single AIS subscription and model pool. Panels only
 // borrow the tracks and remember the selected vessel across visits.
@@ -22,6 +23,7 @@ export function harbourLayer(
   }
   const layer = {
     ships,
+    ferry: ferryLink(ships.tracks, project),
     status: "waiting",
     panel: false,
     id: null,

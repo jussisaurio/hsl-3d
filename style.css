@@ -721,6 +721,9 @@ body.seated .tracking button { height: 33px; }
 @container (max-width: 620px) {
   header:has(#status.waiting) > :is(strong,i,svg) {display:none}
 }
+@container (max-width: 400px) {
+  header:has(#status.marine) > :is(strong,i,svg) {display:none}
+}
 @container (max-width: 350px) {
   header strong { font-size: 14px; }
   header { padding: 0 4px; }

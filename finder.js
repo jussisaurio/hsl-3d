@@ -42,7 +42,7 @@ export function createFinder({
   const list = $("#results"),
     input = $("#finder input"),
     shuffle = $("#shuffle");
-  let index, request, watch, timer, card, map, refreshWalk;
+  let index, request, watch, timer, card, map, refreshResults;
   const keys = finderKeys(input, list);
   let aliases, translations, languageRequest;
   function names() {
@@ -76,7 +76,7 @@ export function createFinder({
   }
   let positions;
   async function inspect(dots, mode, line, intent) {
-    refreshWalk = null;
+    refreshResults = null;
     const requestId = intent();
     keys.reset();
     refreshSaved = null;
@@ -653,10 +653,38 @@ export function createFinder({
     // can otherwise push its walking choices dozens of rows below the fold.
     // The Walk module and streamed signs can arrive in either order after
     // typing. Keep the vehicle buttons, keyboard selection and input intact.
-    const firstVehicle = exactLines.firstChild;
-    refreshWalk = () => {
+    let firstVehicle;
+    function insertExact() {
+      firstVehicle = exactLines.firstChild;
+      if (firstVehicle && onFoot?.isConnected) {
+        onFoot.before(firstVehicle);
+        onFoot.after(exactLines);
+      } else list.prepend(exactLines);
+    }
+    insertExact();
+    refreshResults = () => {
+      if (fold(input.value) !== term) return;
+      // The first HFP batch rarely contains the entire fleet. A partial
+      // result like 619 must not hide a later exact match for 19. Insert
+      // it without replacing the button selected with the arrow keys.
+      if (!firstVehicle && term) {
+        const snapshot = state();
+        for (const v of snapshot.vehicles) {
+          if (String(v.line).toLowerCase() !== term) continue;
+          exactLines.append(serviceRow(v, snapshot.online));
+          if (exactLines.childElementCount === 60) break;
+        }
+        if (exactLines.firstChild) {
+          const top = list.scrollTop;
+          const height = top ? list.scrollHeight : 0;
+          if (list.firstChild?.nodeType === Node.TEXT_NODE) list.firstChild.remove();
+          insertExact();
+          if (top) list.scrollTop = top + list.scrollHeight - height;
+          else list.querySelector("[aria-current]")?.scrollIntoView({block:"nearest"});
+        }
+      }
       const current = walkingStops();
-      if (!current.length || current === rows || fold(input.value) !== term) return;
+      if (!current.length || current === rows) return;
       rows = current;
       const point = state();
       const next = connections(term, point.x, point.z, rows);
@@ -668,10 +696,6 @@ export function createFinder({
       if (firstVehicle?.isConnected) firstVehicle.after(next);
       else list.prepend(next);
     };
-    if (onFoot && exactLines.firstChild) {
-      onFoot.before(exactLines.firstChild);
-      onFoot.after(exactLines);
-    } else list.prepend(exactLines);
     if (
       !list.children.length ||
       (!stops.textContent && !list.querySelector("button"))
@@ -946,7 +970,7 @@ export function createFinder({
     // Existing once-per-second refresh while the finder is visible.
     refreshSaved() {
       refreshSaved?.();
-      refreshWalk?.();
+      refreshResults?.();
     },
     clear,
     draw,

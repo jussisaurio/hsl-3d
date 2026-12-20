@@ -1,9 +1,22 @@
+// A double-ended ferry changes its operating end at the berth. Preserve
+// the physical axis for both the hull and the rider's camera.
+export function deckHeading(point, previous) {
+  if (!previous || point.line !== "19" || previous.line !== "19") return;
+  const heading = (point.angle + (previous.reverse ? 180 : 0)) % 360;
+  const flip = point.time - previous.time < 240 &&
+    point.speed <= .5 && previous.speed <= .5 &&
+    Math.hypot(point.x - previous.x, point.z - previous.z) < 10 &&
+    Math.cos((heading - previous.angle) * Math.PI / 180) < -.94;
+  point.reverse = flip ? !previous.reverse : !!previous.reverse;
+  if (point.reverse) point.angle = (point.angle + 180) % 360;
+}
+
 // Sparse HFP samples can be 9–11 seconds apart. Preserve fixes and bridge
 // late updates with bounded dead reckoning while waiting for the next GPS fix.
 export function sailing(v, last, fix, time, latest) {
   const age = time - fix.time;
   if (fix === latest && age > 0 && Number.isFinite(fix.angle)) {
-    const course = (fix.angle * Math.PI) / 180;
+    const course = ((fix.angle + (fix.reverse ? 180 : 0)) * Math.PI) / 180;
     const ahead = Math.min(9, age) * Math.max(0, fix.speed ?? 0);
     v.x += Math.sin(course) * ahead;
     v.z -= Math.cos(course) * ahead;

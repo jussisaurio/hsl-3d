@@ -65,5 +65,5 @@ export function marineMap(
     if (regional) dismiss();
     else layer.update(camera, vehicles);
   }
-  return { enable, off, update, inspect, dismiss };
+  return { enable, off, update, inspect, dismiss, get ferry() { return layer?.ferry; } };
 }

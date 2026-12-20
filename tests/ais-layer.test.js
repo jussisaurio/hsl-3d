@@ -226,3 +226,68 @@ test("Ship taps select the nearest drawn hull, respect occlusion and drop stale 
   assert.equal(ships.pick(camera, 0, 0), undefined);
   ships.dispose();
 });
+
+import { ferryLink } from "../ferry-link.js";
+import { deckHeading, sailing } from "../ferry-motion.js";
+
+test("terminal handover requires matching ferry and fresh, plausible reports", () => {
+  const id = 230985490;
+  const track = { gpsX: 0, gpsZ: 10 };
+  const tracks = new Map([[id, track]]);
+  const link = ferryLink(tracks, (lat) =>
+    lat > 60.16 ? [0, 0] : [1000, 1000],
+  );
+  const stream = { points: [] };
+  function report(time, x = 0) {
+    stream.hfp = { time, x, z: 10, line: "19", to: "Kauppatori" };
+    stream.points.push(stream.hfp);
+    track.fix = { time, heading: 355, speed: 1 };
+    return link(stream, time + 2);
+  }
+  report(100);
+  track.fix = { time: 104, heading: 355, speed: 1 };
+  assert.equal(link(stream, 106), undefined);
+  report(110);
+  const next = (track.fix = { time: 114, heading: 355, speed: 1 });
+  assert.equal(link(stream, 114), undefined);
+  assert.equal(link(stream, 116), undefined);
+  assert.equal(link(stream, 118), next);
+  stream.hfp.to = "Suomenlinna, päälait";
+  assert.equal(link(stream, 119), undefined);
+  stream.hfp.to = "Kauppatori";
+  assert.equal(link(stream, 127), undefined);
+  track.fix = { ...next, time: 128, speed: null };
+  assert.equal(link(stream, 130), undefined);
+  track.fix = { ...next, time: 130, heading: null };
+  assert.equal(link(stream, 132), undefined);
+  track.fix = { ...next, time: 132 };
+  track.gpsX = 75;
+  assert.equal(link(stream, 134), undefined);
+  track.gpsX = 0;
+  track.interrupted = true;
+  assert.equal(link(stream, 135), undefined);
+  track.interrupted = false;
+  report(136, 20);
+  track.fix = { ...next, time: 139 };
+  assert.equal(link(stream, 141), undefined);
+  report(142);
+  report(146);
+  track.fix = { ...next, time: 190 };
+  assert.equal(link(stream, 192), undefined);
+});
+test("operating end changes at rest without spinning the deck or reversing prediction", () => {
+  const a = { line: "19", angle: 357, time: 90, x: 10, z: 5, speed: 0 };
+  const b = { ...a, time: 100, angle: 177 };
+  deckHeading(b, a);
+  assert.equal(b.angle, 357);
+  assert.equal(b.reverse, true);
+  const c = { ...a, time: 110, angle: 180, speed: 2 };
+  deckHeading(c, b);
+  assert.equal(c.angle, 0);
+  const pose = { ...c };
+  sailing(pose, null, c, 113, c);
+  assert.equal(pose.z, 11);
+  const d = { ...a, time: 112, angle: 180, speed: 2 };
+  deckHeading(d, a);
+  assert.equal(d.angle, 180);
+});

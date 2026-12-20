@@ -1925,7 +1925,7 @@ function frame(now) {
   // introductory tram. Fleet IDs can be reused on unrelated live trips.
   const visiting = replayVisit && walking && lastExit != null && !selected;
   const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
-    intro || visiting ? false : pendingBoard?.online ?? (follow && selected ? online : undefined));
+    intro || visiting ? false : pendingBoard?.online ?? (follow && selected ? online : undefined), sea.ferry);
   const inRange=feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
@@ -2010,11 +2010,12 @@ function frame(now) {
     if (feed.time) {
       const clockText = timeText(feed.time * 1000);
       if ($("time").textContent !== clockText) $("time").textContent = clockText;
-      const status = online ? (heldPose ? "Reconnecting" : "Live") : "Replay";
+      const status = online ? (heldPose ? "Reconnecting" : v?.ais ? "Live · AIS" : "Live") : "Replay";
       setHidden("#back-live", !(visiting && feed.connected && !pendingBoard));
       if ($("#status").textContent !== status) $("#status").textContent = status;
       $("#status").classList.toggle("live", online && !heldPose);
       $("#status").classList.toggle("waiting", online && !!heldPose);
+      $("#status").classList.toggle("marine", status === "Live · AIS");
       for (const mode of modes) modeCounts[mode] = 0;
       for (const vehicle of vehicles) modeCounts[vehicle.mode]++;
       for (const b of $("nav").children) {
