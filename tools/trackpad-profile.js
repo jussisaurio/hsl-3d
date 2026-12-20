@@ -1,3 +1,4 @@
+import { frameStages, trackpadProbe } from "./frame-probes.js";
 import { previewDir, timing } from "../release-timing.js";
 import { opticsLab, reportOptics } from "../optics-lab.js";
 import { countDraws, sampleDevice, joinLoad } from "../gesture-load.js";
@@ -86,45 +87,11 @@ if (packaged) {
   for (const [name, path] of Object.entries({...paths, ...photos}))
     aliases.set("/hsl-3d/" + path, name);
 }
+const stages = frameStages(readFileSync(new URL("../main.js", import.meta.url), "utf8"));
 const server = profile
   ? await createServer({
       server: { port: 4186, hmr: false },
-      plugins: [
-        {
-          name: "measure-map",
-          enforce: "pre",
-          transform(src, id) {
-            if (!id.endsWith("/main.js")) return;
-            const marks = [
-              "const feed = read(now,",
-              "const wasWaiting = session.held;",
-              "if (rideFrame !== 1 && now - lastTiles > tileInterval)",
-              "const bearing = cab",
-              "updateStops(street.x, street.z, street.range);",
-              "const pedestrians = updateCrowd(street.x",
-              "cars = updateTraffic",
-              "if (!regional) updateStreet",
-              "if (!regional) updateSun",
-              "models.instruments(",
-              "renderCity(renderer",
-              "draw(activePath, v, inRange);",
-              "if (now > 2700",
-            ];
-            const start = src.indexOf("function frame(now) {");
-            let body = src
-              .slice(start)
-              .replace(
-                "function frame(now) {",
-                "function frame(now) {const point=window.markStage;point(0);",
-              );
-            marks.forEach((s, i) => {
-              assert.ok(body.includes(s), s);
-              body = body.replace(s, "point(" + (i + 1) + ");" + s);
-            });
-            return src.slice(0, start) + body;
-          },
-        },
-      ],
+      plugins: [trackpadProbe(stages)],
     })
   : await preview({
       ...(packaged ? { configFile: false, base: "/hsl-3d/", plugins: [transferMeter] } : {}),
@@ -225,9 +192,9 @@ try {
         };
       }
     }
-    window.markStage = (n) => {
+    window.markStage = (n, count) => {
       const t = performance.now();
-      if (!n) current = new Array(14).fill(0);
+      if (!n) current = new Array(count).fill(0);
       else current[n - 1] = +(t - previous).toFixed(2);
       previous = t;
     };
@@ -524,21 +491,6 @@ try {
       console.log(phase, "distance", start, end, "held frames", held);
     }
   }
-  const stages = [
-    "begin",
-    "feed",
-    "camera",
-    "tiles",
-    "hud",
-    "stops",
-    "crowd",
-    "traffic",
-    "lights",
-    "sun",
-    "fleet",
-    "render",
-    "overlay",
-  ];
   for (const phase of new Set(rows.map((r) => r.phase))) {
     if (!phase) continue;
     const list = rows

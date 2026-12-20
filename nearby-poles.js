@@ -112,7 +112,8 @@ export function poleMap({ index, colors, goToPlace, open, clear, x, z, w, h }) {
   let cx = x,
     cz = z;
   const pos = {};
-  function draw(ctx, screen, stopLift, w, h, x, z, pins, addHit) {
+  function draw(ctx, screen, stopLift, w, h, x, z, targets) {
+    const pins = targets.poles;
     if ((cx - x) ** 2 + (cz - z) ** 2 > 4) {
       candidates = nearest(index, x, z);
       cx = x;
@@ -136,8 +137,7 @@ export function poleMap({ index, colors, goToPlace, open, clear, x, z, w, h }) {
         py = Math.round(pos.y);
       const y = badgeY(pins, px, py, w, h);
       if (y === undefined) continue;
-      addHit(pins, px, y, 37, s, 22);
-      pins[pins.length - 1].anchor = py;
+      targets.pole(px, y, py, s);
       ctx.fillStyle = colors[s.mode];
       ctx.fillRect(px - 1, y, 2, py - y);
       ctx.beginPath();
@@ -150,10 +150,10 @@ export function poleMap({ index, colors, goToPlace, open, clear, x, z, w, h }) {
       ctx.fillStyle = "#091728";
       ctx.fill();
       ctx.lineWidth = 1.6;
-      ctx.strokeStyle = colors[p.id.mode];
+      ctx.strokeStyle = colors[p.pole.mode];
       ctx.stroke();
       ctx.fillStyle = "white";
-      ctx.fillText(p.id.code, p.x, p.y);
+      ctx.fillText(p.pole.code, p.x, p.y);
     }
     ctx.restore();
   }

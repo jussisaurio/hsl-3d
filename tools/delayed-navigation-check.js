@@ -9,11 +9,20 @@ const server = await createServer({
     name: "delayed-navigation",
     transform(source, id) {
       if (id.endsWith("/main.js")) {
+        if (source.includes("function inspectStop(target)")) source += `
+          window.inspectFirstBusStop = () => {
+            choose(vehicles.find(v => v.mode === "bus").id);
+            inspectStop({ stop: { name: "Rautatientori" } });
+          };
+        `;
         return source.replace("if (launch) launch.service = service;", `
           if (location.search.includes("holdRide")) {
             window.finishImport = () => { if (launch) launch.service = service; };
           } else if (launch) launch.service = service;
         `);
+      }
+      if (id.endsWith("/finder.js")) {
+        return source + "\nif (location.search.includes('holdFinder')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
       if (id.endsWith("/places.js")) {
         return source + "\nif (location.search.includes('holdPreset')) await new Promise(resolve => { window.finishImport = resolve; });";
@@ -106,6 +115,15 @@ try {
   assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true");
   await page.keyboard.press("Escape");
   assert.equal(await page.getAttribute("#mode-pan", "aria-pressed"), "true");
+  await page.goto(server.resolvedUrls.local[0] + "?recording&station=day&view=junction&holdFinder");
+  await page.waitForFunction(() => document.querySelector("#status").textContent === "Replay");
+  await page.evaluate(() => window.inspectFirstBusStop());
+  await page.waitForFunction(() => !!window.finishImport);
+  await page.waitForSelector("#info");
+  await page.keyboard.press("Escape");
+  await release();
+  assert(await page.isHidden("#finder"), "late import opened stop search");
+  assert(await page.isVisible("#info"), "Escape also dismissed the selected bus");
   await page.goto(server.resolvedUrls.local[0] + "?stop=H0070&recording");
   const plan = page.locator("#stop-watch .plan-journey").first();
   await plan.click();

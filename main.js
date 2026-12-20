@@ -24,7 +24,7 @@ import { timeText } from "./helsinki-time.js";
 import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
-import { orderMarkers, markerArt, placeOffset, markerOverlap } from "./markers.js";
+import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import { beginPrediction, finishPrediction } from "./city-detail.js";
 import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
@@ -88,7 +88,7 @@ import {
 } from "lucide";
 import { primeStreetField, streetLights, updateStreet } from "./streets.js";
 import { landmarks } from "./landmarks.js";
-import { route, trace } from "./path.js";
+import { route } from "./path.js";
 import {
   build,
   bindTile,
@@ -236,7 +236,6 @@ let w,
   z,
   filter = "",
   vehicles = [],
-  pins = [],
   online = false,
   stamp = 0,
   vehicleTick = -1;
@@ -584,14 +583,16 @@ function trackCamera(view) {
   yaw =
     (-v.angle * Math.PI) / 180 + (v.mode === "ferry" ? ferryOffset() : 0.095);
 }
-const routeMarks=[];
+const overlay = createMapOverlay({
+  ctx, screen, stopLift, dimensions,
+  obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
+});
 const navigation = createNavigation();
-let routeCount=0;
 let finder, pendingFinder;
 function choose(id) {
   leaveShip();
   cancelBoard();
-  routeCount=0;
+  overlay.clear();
   navigation.cancel();
   finder?.clear();
   if (id) subject = null;
@@ -987,7 +988,7 @@ const gestures = installMapGestures(canvas, {
     hover(event) {
       const target = hit(event);
       canvas.style.cursor = target ? "pointer" : "grab";
-      const hint = target?.stop ? target.stop[2] + " · Watch stop" : "";
+      const hint = target?.kind === "route-stop" ? target.stop[2] + " · Watch stop" : "";
       if (canvas.title !== hint) canvas.title = hint;
     },
   },
@@ -1006,44 +1007,19 @@ onSuspension(() => {
   // Give the worker a full reconnect window after each suspension.
   session.resume(performance.now());
 });
-function markStop(x,y,stop,label){
-  const m=routeMarks[routeCount]??={};
-  m.x=x;m.y=y;m.stop=stop;m.label=label?Math.min(69,stop[2].length*3.1):0;
-  routeCount++;
-}
-function routeHit(e){
-  let nearest, best=e.pointerType==="touch"?20:11;
-  for(let i=0;i<routeCount;i++){
-    const m=routeMarks[i], dx=Math.abs(m.x-e.clientX+viewportX),dy=e.clientY-viewportY-m.y;
-    const d=m.label&&dx<m.label&&Math.abs(dy-17)<8?Math.min(7,Math.abs(dy-17)+dx*.06):Math.hypot(dx,dy);
-    if(d<best){nearest=m;best=d;}
-  }
-  return nearest;
-}
-async function inspectStop(target){
-  navigation.cancel();
-  const intent = navigation.revision();
-  const service=session.observed;
-  if(!service)return;
-  const targetService = serviceIdentity(service);
-  const {mode,line}=targetService;
-  const group=[target.stop];
-  for(let i=0;i<routeCount;i++){
-    const m=routeMarks[i];
-    if(m!==target&&Math.hypot(m.x-target.x,m.y-target.y)<7)group.push(m.stop);
-  }
-  if(!finder)await loadFinder();
-  const current = () => intent === navigation.revision() && session.observed && sameService(session.observed, targetService);
-  if(!current())return;
-  if(!finder)return popup("Stop data unavailable. Try again.");
-  finder.inspect(group,mode,line,navigation.revision);
+function inspectStop(target) {
+  if (!session.observed) return;
+  const service = serviceIdentity(session.observed);
+  const group = overlay.routeGroup(target);
+  const unavailable = () => popup("Stop data unavailable. Try again.");
+  return navigation.open(loadFinder, () => {
+    if (!session.observed || !sameService(session.observed, service)) return;
+    if (!finder) return unavailable();
+    finder.inspect(group, service.mode, service.line, navigation.revision);
+  }, unavailable);
 }
 function hit(e) {
-  return pins.find(
-    (p) =>
-      Math.abs(p.x - e.clientX + viewportX) < p.w &&
-      Math.abs(p.y - e.clientY + viewportY) < (p.h || 20),
-  ) ?? routeHit(e);
+  return overlay.hit(e.clientX - viewportX, e.clientY - viewportY, e.pointerType === "touch");
 }
 function shielded(eye, p) {
   return hiddenByBuilding(eye, p.x, p.y, p.z, roofAt);
@@ -1064,12 +1040,18 @@ function tapMap(e) {
   if (!target && !regional && !shipView && (!trips?.active || trips.water) && !sprint &&
       sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
   if (session.chasing) return;
-  if(target?.stop&&!trips?.active)return inspectStop(target);
-  const id = target?.id;
-  if (id && typeof id === "object") return finder.pick(id);
-  if (trips?.active && !id) return;
-  if (id) trips?.close();
-  choose(id);
+  switch (target?.kind) {
+    case "route-stop":
+      if (!trips?.active) return inspectStop(target);
+      return;
+    case "pole":
+      return finder.pick(target.pole);
+    case "vehicle":
+      trips?.close();
+      return choose(target.vehicleId);
+    default:
+      if (!trips?.active) choose(null);
+  }
 }
 function popup(content) {
   let s = $("#source");
@@ -1307,7 +1289,7 @@ function openTrips(request = { kind: "menu" }) {
         leaveShip,
       },
       state: () => ({ vehicles, selected: session.selected, online, time: feedTime, w, h }),
-      project: (a,b) => screen(a,b,heightAt(a,b)+5),
+      project: (a,b) => screen(a,b,5),
       view: (...place) => {
         goToPlace(...place);
         dist = targetDist;
@@ -1418,199 +1400,6 @@ function screen(x, z, y = 4, out = {}) {
   out.visible = vector.z < 1 && vector.z > 0;
   return out;
 }
-const cities = [
-  ["HELSINKI", 60.17, 24.94],
-  ["ESPOO", 60.205, 24.656],
-  ["VANTAA", 60.293, 25.04],
-  ["TAPIOLA", 60.176, 24.805],
-  ["VUOSAARI", 60.207, 25.144],
-  ["LEPPÄVAARA", 60.22, 24.81],
-  ["AIRPORT", 60.317, 24.969],
-].map(([n, a, b]) => [n, ...project(a, b)]);
-const districts = [
-  ["KAMPPI", 60.1679, 24.9304],
-  ["KLUUVI", 60.1717, 24.9453],
-  ["KAARTINKAUPUNKI", 60.1651, 24.9488],
-  ["KRUUNUNHAKA", 60.1739, 24.956],
-  ["PUNAVUORI", 60.1615, 24.936],
-  ["KATAJANOKKA", 60.1667, 24.9695],
-  ["ETU-TÖÖLÖ", 60.176, 24.924],
-  ["KALLIO", 60.184, 24.95],
-  ["ULLANLINNA", 60.158, 24.951],
-  ["RUOHOLAHTI", 60.163, 24.914],
-].map(([n, a, b]) => [n, ...project(a, b)]);
-function useRibbon(v) {
-  return !regional && dist < 850 && v.mode !== "metro";
-}
-const artwork = markerArt();
-let overlayEmpty = true;
-const visible = [], dots = [], places = [], markerPool = [], hitPool = [];
-const previousLabels = new Set();
-const regionalColors = {bus:"#027ac0",tram:"#008455",metro:"#e75d18",train:"#7342b2",ferry:"#027b93"};
-const lineWidth = new Map();
-function badgeRadius(line) {
-  let r = lineWidth.get(line);
-  if (r === undefined) {
-    r = Math.max(18, ctx.measureText(line).width / 2 + 10);
-    if (lineWidth.size >= 1024) lineWidth.clear();
-    lineWidth.set(line,r);
-  }
-  return r;
-}
-function addHit(list, x,y,w,id,h) {
-  const box = hitPool[pins.length+dots.length] ??= {};
-  box.x=x;box.y=y;box.w=w;box.h=h;box.id=id;
-  list.push(box);
-}
-function draw(activePath, vehicle, inRange) {
-  routeCount=0;
-  if (session.chasing || trips?.quiet || flight !== null || paused !== null) {
-    if (!overlayEmpty) {
-      ctx.clearRect(0, 0, w, h);
-      pins.length = 0;
-      previousLabels.clear();
-      overlayEmpty = true;
-    }
-    return;
-  }
-  overlayEmpty = false;
-  ctx.clearRect(0, 0, w, h);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  places.length = 0;
-  if (finder?.map) {
-    pins.length = visible.length = dots.length = 0;
-    previousLabels.clear();
-    return finder.map.draw(ctx, screen, stopLift, w, h, x, z, pins, addHit);
-  }
-  if (dist > 720) {
-    for (let [n, a, b] of regional ? cities : districts) {
-      let p = screen(a, b, 35);
-      if (p.visible && p.x >= -130 && p.x < w+130 && p.y >= -60 && p.y < h+60) {
-        if (!regional) artwork.district(ctx, p.x, p.y, n);
-        places.push({ ...p, name: n });
-      }
-    }
-  }
-  if (activePath) {
-    trace(
-      ctx,
-      screen,
-      activePath,
-      colors[vehicle.mode],
-      dist,
-      useRibbon(vehicle),
-      w, h, markStop,
-    );
-  }
-  pins.length = dots.length = 0;
-  let count = 0;
-  const incoming = session.walking && walkHud?.incoming;
-  const suggested = incoming || hops.suggested;
-  const labelRadius = Math.max(130, dist * 1.35);
-  const radiusSquared = labelRadius ** 2;
-  const dotOpacity = T.MathUtils.smoothstep(dist, 215, 285);
-  for (let v of inRange) {
-    if (filter && v.mode !== filter) continue;
-    // Foreshortened streets used to collect hundreds of pins on the skyline.
-    const gap2 = (v.x - x) ** 2 + (v.z - z) ** 2;
-    const visibleRadius = v.id === incoming ? 260 ** 2 : radiusSquared;
-    if (!regional && v.id !== session.selected && gap2 > visibleRadius) continue;
-    const marker = markerPool[count] ??= {p:{},v:null,index:count,priority:0,opacity:1};
-    const p = screen(v.x, v.z, 4, marker.p);
-    if (!p.visible || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
-    if (
-      dist < 220 &&
-      v.id !== session.selected &&
-      v.mode !== "metro" &&
-      hiddenByBuilding(
-        camera.position,
-        v.x,
-        heightAt(v.x, v.z) + 4,
-        v.z,
-        roofAt,
-      )
-    )
-      continue;
-    // Retain a readable badge when two services exchange depth order.
-    marker.priority = v.id === session.selected || v.id === suggested ? 2 : Number(previousLabels.has(v.id));
-    marker.opacity = regional || v.id === session.selected ? 1 :
-      1 - T.MathUtils.smoothstep(gap2 / visibleRadius, .62, 1);
-    if (marker.opacity < .05) continue;
-    marker.v = v;
-    count++;
-    const c = colors[v.mode];
-    if (regional) {
-      artwork.regional(ctx, p.x, p.y, regionalColors[v.mode]);
-      addHit(dots,p.x,p.y,6.5,v.id,6.5);
-      continue;
-    }
-    if (v.mode === "metro") {
-      ctx.globalAlpha = marker.opacity;
-      const radius = v.id === session.selected ? 9 : 6;
-      ctx.fillStyle = c;
-      ctx.strokeStyle = "white";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      addHit(dots,p.x,p.y,radius+3,v.id,radius+3);
-      continue;
-    }
-    if (!dotOpacity) continue;
-    ctx.globalAlpha = marker.opacity * dotOpacity;
-    artwork.dot(ctx, p.x, p.y, c);
-  }
-  ctx.globalAlpha = 1;
-  if (regional) {
-    for (const place of places) {
-      place.y += placeOffset(place,dots);
-      artwork.city(ctx, place.x, place.y, place.name);
-    }
-  }
-  previousLabels.clear();
-  orderMarkers(visible,markerPool,count);
-  ctx.font = "bold 14px Arial";
-  for (let { v, p, opacity } of visible) {
-    const c = v.id === incoming ? "#77f4d0" : v.id === suggested ? "#ffdc76" : colors[v.mode],
-      active = v.id === session.selected;
-    let x = p.x,
-      y =
-        p.y -
-        (active && v.mode !== "metro"
-          ? Math.max(
-              57,
-              Math.min(h * 0.32, (h * dimensions(v.mode)[0] * 0.63) / dist),
-            )
-          : 37),
-      r = badgeRadius(v.line);
-    if (!active && markerOverlap(places,pins,x,y,r,dist>5000)) continue;
-    if (
-      y < 20 ||
-      x < r ||
-      x > w - r ||
-      (!active &&
-        ((y < 100 && (x < 280 || x > w - 285)) ||
-          (y > h - 110 && Math.abs(x - w / 2) < 340) ||
-          (x > w - 96 && Math.abs(y - h / 2) < 238)))
-    )
-      continue;
-    if (!regional) ctx.globalAlpha = opacity;
-    previousLabels.add(v.id);
-    addHit(pins,x,y,r,v.id);
-    const metro = v.mode === "metro";
-    if (!regional || active) {
-      ctx.fillStyle = c;
-      const end = metro ? p.y - 6 : T.MathUtils.lerp(y + 22, p.y, dotOpacity);
-      ctx.fillRect(x - .8, y, 1.6, end - y);
-    }
-    artwork.badge(ctx, x, y, r, c, active || v.id === suggested, regional, v.line, metro);
-  }
-  ctx.globalAlpha = 1;
-  if (!regional) finder?.draw(ctx, screen, stopLift);
-  pins.push(...dots);
-}
 // Reuse the last street draw's cars and fully open, detailed bus cabins.
 const platform = createStreetPlatform({ history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt });
 const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare, platform.doors, () => quality);
@@ -1621,6 +1410,7 @@ let frames = 0,
 let view = { angle: 0, lift: 0 },
   viewTime = 0;
 function frame(now) {
+  // @frame begin
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
   const moving = (session.walking && walkHud?.holdingGuide) || shipView?.track.speed > 0 || sprint?.running || travel.active || touchStick?.active || flight !== null || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
@@ -1672,6 +1462,7 @@ function frame(now) {
   // Keep the entire recorded street together after stepping off the
   // introductory tram. Fleet IDs can be reused on unrelated live trips.
   const visiting = replayVisit && session.walking && lastExit != null && !session.selected;
+  // @frame feed
   const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
     intro || visiting ? false : pendingBoard?.online ?? (session.follow ? session.online : undefined), sea.ferry);
   let inRange = feed.local;
@@ -1720,6 +1511,7 @@ function frame(now) {
     } else popup("This ride is unavailable in the recording.");
     restoreLink(update);
   }
+  // @frame camera
   const wasWaiting = session.held;
   const v = session.sample(feed, now, replayCrossing &&
     (crossingRestart || !vehicles.some(a => a.id === session.selected)));
@@ -2011,6 +1803,7 @@ function frame(now) {
   // Keep the worker pump responsive during initial streaming. A settled
   // aerial camera only needs to check asynchronous upgrades periodically.
   const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
+  // @frame tiles
   if (rideFrame !== 1 && now - lastTiles > tileInterval) {
     const fastFly = beginPrediction(
       now, x, z, dist, session.follow ? v : null, activePath, flyingFree ? camera : null,
@@ -2021,6 +1814,7 @@ function frame(now) {
     lastTiles = now;
   }
   monitor?.mark(5);
+  // @frame hud
   const bearing = cab
     ? Math.atan2(
         camera.position.x - x - cab.aim.x,
@@ -2044,6 +1838,7 @@ function frame(now) {
   let cars, pedestrians;
   if (!regional) {
     streetFocus(street, x, z, range, camera.position);
+    // @frame stops
     updateStops(street.x, street.z, street.range);
   }
   platform.sample(feed, now * 0.001, regional ? Infinity : street.range, nearbyStops);
@@ -2052,6 +1847,7 @@ function frame(now) {
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const mirrorView = planGlazing(camera, dist, quality, now);
+    // @frame crowd
     pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online), filter);
     // Include the player in the traffic solver only. Do not generate a
     // second avatar, footsteps or a shadow in the rendered pedestrian list.
@@ -2067,12 +1863,15 @@ function frame(now) {
       playerTime = now;
       pedestrians.push(player);
     } else playerTime = -Infinity;
+    // @frame traffic
     cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
     if (onStreet) pedestrians.pop();
     platform.cars = cars;
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop, activeWeather);
+  // @frame lights
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
+  // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
   monitor?.mark(6);
   const windscreen = session.cab && !seated && !onDeck && !onTrain && cab;
@@ -2087,10 +1886,12 @@ function frame(now) {
     !rideFrame && session.follow && v && !regional && v.mode !== "metro",
     !!windscreen,
   );
+  // @frame fleet
   models.instruments(seated || (v?.mode==="train" && dist<105) ? v : null, activePath, tick * 0.25, priority?.label);
   models(inRange, filter, v, x, z, dist, seated, camera, regional, session.chasing || rideControls.folded || h <= 650);
+  const ribbon = !session.chasing && activePath && !regional && dist < 850 && v.mode !== "metro";
   drawRoute(
-    !session.chasing && activePath && useRibbon(v) ? activePath : null,
+    ribbon ? activePath : null,
     v && colors[v.mode],
     renderer.domElement.height / h,
   );
@@ -2133,6 +1934,7 @@ function frame(now) {
       !session.follow && flight === null && !travel.active && !gestures.active;
     activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false, roadView, cars, !filter || filter === "bus" ? inRange : null);
     try {
+      // @frame render
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
     } finally {
       activeWeather?.hide();
@@ -2140,7 +1942,14 @@ function frame(now) {
   }
   pinchStart = undefined;
   monitor?.mark(8);
-  draw(activePath, v, inRange);
+  const incoming = session.walking && walkHud?.incoming;
+  // @frame overlay
+  overlay.draw({
+    path: activePath, vehicle: v, inRange, ribbon, filter, finder,
+    hidden: session.chasing || trips?.quiet || flight !== null || paused !== null,
+    selected: session.selected, incoming, suggested: incoming || hops.suggested,
+    regional, dist, x, z, w, h,
+  });
   if (sprint) {
     if (!session.walking || session.selected || !$("#finder").hidden || !$("#source").hidden) sprint.close();
     else if (sprint.running)
@@ -2149,6 +1958,7 @@ function frame(now) {
   if (trips?.active) trips.frame(now);
   monitor?.mark(9);
   monitor?.finish(regional, dist, x, z);
+  // @frame end
   if (now > 2700 && !regional) {
     const next = budget.sample(now, targetRate < 60);
     if (next !== quality && !navigating()) {

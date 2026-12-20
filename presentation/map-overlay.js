@@ -1,0 +1,253 @@
+import { MathUtils } from "three";
+import { project } from "../domain/grid.js";
+import { colors, transitModes } from "./transit-modes.js";
+import {
+  orderMarkers,
+  markerArt,
+  placeOffset,
+  markerOverlap,
+} from "../markers.js";
+import { trace } from "./route-overlay.js";
+import { createMapTargets } from "./map-targets.js";
+
+export const cities = [
+  ["HELSINKI", 60.17, 24.94],
+  ["ESPOO", 60.205, 24.656],
+  ["VANTAA", 60.293, 25.04],
+  ["TAPIOLA", 60.176, 24.805],
+  ["VUOSAARI", 60.207, 25.144],
+  ["LEPPÄVAARA", 60.22, 24.81],
+  ["AIRPORT", 60.317, 24.969],
+].map(([n, a, b]) => [n, ...project(a, b)]);
+const districts = [
+  ["KAMPPI", 60.1679, 24.9304],
+  ["KLUUVI", 60.1717, 24.9453],
+  ["KAARTINKAUPUNKI", 60.1651, 24.9488],
+  ["KRUUNUNHAKA", 60.1739, 24.956],
+  ["PUNAVUORI", 60.1615, 24.936],
+  ["KATAJANOKKA", 60.1667, 24.9695],
+  ["ETU-TÖÖLÖ", 60.176, 24.924],
+  ["KALLIO", 60.184, 24.95],
+  ["ULLANLINNA", 60.158, 24.951],
+  ["RUOHOLAHTI", 60.163, 24.914],
+].map(([n, a, b]) => [n, ...project(a, b)]);
+
+export function createMapOverlay({
+  ctx,
+  screen,
+  stopLift,
+  dimensions,
+  obscured,
+}) {
+  const targets = createMapTargets();
+  const artwork = markerArt();
+  let overlayEmpty = true;
+  const visible = [],
+    places = [],
+    markerPool = [];
+  const { badges, dots } = targets;
+  const previousLabels = new Set();
+  const lineWidth = new Map();
+  function badgeRadius(line) {
+    let r = lineWidth.get(line);
+    if (r === undefined) {
+      r = Math.max(18, ctx.measureText(line).width / 2 + 10);
+      if (lineWidth.size >= 1024) lineWidth.clear();
+      lineWidth.set(line, r);
+    }
+    return r;
+  }
+  function draw({
+    path: activePath,
+    vehicle,
+    inRange,
+    hidden,
+    regional,
+    dist,
+    x,
+    z,
+    w,
+    h,
+    filter,
+    selected,
+    incoming,
+    suggested,
+    ribbon,
+    finder,
+  }) {
+    targets.clear();
+    if (hidden) {
+      if (!overlayEmpty) {
+        ctx.clearRect(0, 0, w, h);
+        previousLabels.clear();
+        overlayEmpty = true;
+      }
+      return;
+    }
+    overlayEmpty = false;
+    ctx.clearRect(0, 0, w, h);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    places.length = 0;
+    if (finder?.map) {
+      visible.length = 0;
+      previousLabels.clear();
+      return finder.map.draw(ctx, screen, stopLift, w, h, x, z, targets);
+    }
+    if (dist > 720) {
+      for (let [n, a, b] of regional ? cities : districts) {
+        let p = screen(a, b, 35);
+        if (
+          p.visible &&
+          p.x >= -130 &&
+          p.x < w + 130 &&
+          p.y >= -60 &&
+          p.y < h + 60
+        ) {
+          if (!regional) artwork.district(ctx, p.x, p.y, n);
+          places.push({ ...p, name: n });
+        }
+      }
+    }
+    if (activePath) {
+      trace(
+        ctx,
+        screen,
+        activePath,
+        colors[vehicle.mode],
+        dist,
+        ribbon,
+        w,
+        h,
+        targets.routeStop,
+      );
+    }
+    let count = 0;
+    const labelRadius = Math.max(130, dist * 1.35);
+    const radiusSquared = labelRadius ** 2;
+    const dotOpacity = MathUtils.smoothstep(dist, 215, 285);
+    for (let v of inRange) {
+      if (filter && v.mode !== filter) continue;
+      // Foreshortened streets used to collect hundreds of pins on the skyline.
+      const gap2 = (v.x - x) ** 2 + (v.z - z) ** 2;
+      const visibleRadius = v.id === incoming ? 260 ** 2 : radiusSquared;
+      if (!regional && v.id !== selected && gap2 > visibleRadius) continue;
+      const marker = (markerPool[count] ??= {
+        p: {},
+        v: null,
+        index: count,
+        priority: 0,
+        opacity: 1,
+      });
+      const p = screen(v.x, v.z, 4, marker.p);
+      if (!p.visible || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
+      if (dist < 220 && v.id !== selected && v.mode !== "metro" && obscured(v))
+        continue;
+      // Retain a readable badge when two services exchange depth order.
+      marker.priority =
+        v.id === selected || v.id === suggested
+          ? 2
+          : Number(previousLabels.has(v.id));
+      marker.opacity =
+        regional || v.id === selected
+          ? 1
+          : 1 - MathUtils.smoothstep(gap2 / visibleRadius, 0.62, 1);
+      if (marker.opacity < 0.05) continue;
+      marker.v = v;
+      count++;
+      const c = colors[v.mode];
+      if (regional) {
+        artwork.regional(ctx, p.x, p.y, transitModes[v.mode].regional);
+        targets.dot(p.x, p.y, 6.5, v.id);
+        continue;
+      }
+      if (v.mode === "metro") {
+        ctx.globalAlpha = marker.opacity;
+        const radius = v.id === selected ? 9 : 6;
+        ctx.fillStyle = c;
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        targets.dot(p.x, p.y, radius + 3, v.id);
+        continue;
+      }
+      if (!dotOpacity) continue;
+      ctx.globalAlpha = marker.opacity * dotOpacity;
+      artwork.dot(ctx, p.x, p.y, c);
+      if (ctx.globalAlpha >= 0.05) targets.dot(p.x, p.y, 6.5, v.id);
+    }
+    ctx.globalAlpha = 1;
+    if (regional) {
+      for (const place of places) {
+        place.y += placeOffset(place, dots);
+        artwork.city(ctx, place.x, place.y, place.name);
+      }
+    }
+    previousLabels.clear();
+    orderMarkers(visible, markerPool, count);
+    ctx.font = "bold 14px Arial";
+    for (let { v, p, opacity } of visible) {
+      const c =
+          v.id === incoming
+            ? "#77f4d0"
+            : v.id === suggested
+              ? "#ffdc76"
+              : colors[v.mode],
+        active = v.id === selected;
+      let x = p.x,
+        y =
+          p.y -
+          (active && v.mode !== "metro"
+            ? Math.max(
+                57,
+                Math.min(h * 0.32, (h * dimensions(v.mode)[0] * 0.63) / dist),
+              )
+            : 37),
+        r = badgeRadius(v.line);
+      if (!active && markerOverlap(places, badges, x, y, r, dist > 5000))
+        continue;
+      if (
+        y < 20 ||
+        x < r ||
+        x > w - r ||
+        (!active &&
+          ((y < 100 && (x < 280 || x > w - 285)) ||
+            (y > h - 110 && Math.abs(x - w / 2) < 340) ||
+            (x > w - 96 && Math.abs(y - h / 2) < 238)))
+      )
+        continue;
+      if (!regional) ctx.globalAlpha = opacity;
+      previousLabels.add(v.id);
+      targets.badge(x, y, r, v.id);
+      const metro = v.mode === "metro";
+      if (!regional || active) {
+        ctx.fillStyle = c;
+        const end = metro ? p.y - 6 : MathUtils.lerp(y + 22, p.y, dotOpacity);
+        ctx.fillRect(x - 0.8, y, 1.6, end - y);
+      }
+      artwork.badge(
+        ctx,
+        x,
+        y,
+        r,
+        c,
+        active || v.id === suggested,
+        regional,
+        v.line,
+        metro,
+      );
+    }
+    ctx.globalAlpha = 1;
+    if (!regional) finder?.draw(ctx, screen, stopLift);
+  }
+
+  return {
+    draw,
+    clear: targets.clear,
+    hit: targets.at,
+    routeGroup: targets.routeGroup,
+  };
+}

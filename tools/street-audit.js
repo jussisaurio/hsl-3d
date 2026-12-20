@@ -1,24 +1,10 @@
+import { streetProbe } from "./frame-probes.js";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 const server = await createServer({
   server: { port: 4191, hmr: false },
-  plugins: [
-    {
-      name: "street-audit",
-      enforce: "pre",
-      transform(src, id) {
-        if (id.endsWith("/main.js")) {
-          const hook = "monitor?.finish(regional, dist, x, z);";
-          assert(src.includes(hook), "Missing camera audit hook");
-          const actors = "const pedestrians = updateCrowd(";
-          assert(src.includes(actors), "Missing pedestrian audit hook");
-          return src.replace(actors, "const pedestrians = window.people = updateCrowd(")
-            .replace(hook, "window.sample(camera.position, view.lift, cars, vehicles, pins); $&");
-        }
-      },
-    },
-  ],
+  plugins: [streetProbe],
 });
 await server.listen();
 const browser = await chromium.launch({ channel: "chrome" });
@@ -47,7 +33,7 @@ try {
       hidden: 0,
     };
     let last;
-    window.sample = (eye, lift, cars, vehicles, pins) => {
+    window.sample = (eye, lift, cars, vehicles, people) => {
       const s = stats;
       if (!window.record) return;
       s.frames++;
@@ -60,7 +46,7 @@ try {
       const box = document.querySelector("#north").getBoundingClientRect();
       if (!box.width || box.right > innerWidth || box.bottom > innerHeight)
         s.hidden++;
-      if (!cars || !people.length) return;
+      if (!cars || !people?.length) return;
       s.walkers = Math.max(s.walkers, people.length);
       s.cars = Math.max(s.cars, cars.length);
       const overlap = (v, dx, dz, half, width, key) => {

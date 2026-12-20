@@ -129,7 +129,7 @@ test("mode labels, print artwork and filter icons resolve by feed ID", () => {
   assert.deepEqual(Object.keys(transitModes).sort(), [...modes].sort());
   for (const id of modes.toReversed()) {
     const style = transitModes[id];
-    assert.ok(style.icon && style.stamp && style.label);
+    assert.ok(style.icon && style.stamp && style.label && style.regional);
     assert.equal(colors[id], style.color);
     assert.equal(labels[id], style.label);
   }

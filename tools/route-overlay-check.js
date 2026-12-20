@@ -1,3 +1,4 @@
+import { routeProbe } from "./frame-probes.js";
 // Alternate glow styles inside the same Chrome session. A one-pixel
 // readback forces deferred canvas work to finish. It includes synchronization
 // and is not an estimate of GPU time or whole-frame latency.
@@ -8,30 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const site = await createServer({
   server: { host: "127.0.0.1", port: 4196, hmr: false },
-  plugins: [
-    {
-      name: "route-overlay",
-      enforce: "pre",
-      transform(src, id) {
-        if (id.endsWith("/path.js")) {
-          const hook = "strokeRoute(ctx);";
-          assert(src.includes(hook));
-          return src.replace(
-            hook,
-            `if(window.useBlur){
-            ctx.shadowColor=color; ctx.shadowBlur=9;
-            ctx.lineWidth=3.5; ctx.stroke(); ctx.shadowBlur=0;
-          }else{strokeRoute(ctx);}`,
-          );
-        }
-        if (!id.endsWith("/main.js")) return;
-        return (
-          src +
-          `\nwindow.overlayTest={project,screen,camera,trace,get regional(){return regional},set regional(value){regional=value}};`
-        );
-      },
-    },
-  ],
+  plugins: [routeProbe],
 });
 
 function measure({ data, range, angle, dpr, blur }) {
