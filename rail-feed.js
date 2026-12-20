@@ -1,7 +1,8 @@
+import { central } from "./domain/rail-network.js";
 import { departures, formation, validId } from "./rail-data.js";
 const base = "https://rata.digitraffic.fi/api/v1/";
 const station =
-  "live-trains/station/HKI?arrived_trains=0&arriving_trains=0&departed_trains=0&departing_trains=16&include_nonstopping=false&train_categories=Commuter,Long-distance";
+  "live-trains/station/" + central.code + "?arrived_trains=0&arriving_trains=0&departed_trains=0&departing_trains=16&include_nonstopping=false&train_categories=Commuter,Long-distance";
 export const refreshMs = 35000;
 export const expireMs = 90000;
 // Only compare consecutive, fresh boards. A ring train can have

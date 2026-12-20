@@ -1,11 +1,9 @@
+import { measureRoute } from "../domain/route-stops.js";
+import { progressTracker } from "../simulation/route-progress.js";
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import {
-  measureRoute,
-  progressTracker,
-  connectingLines,
-} from "../ride-progress.js";
+import { connectingLines, connectingPoles } from "../ride-connections.js";
 import { stopGrid } from "../stop-grid.js";
 
 const project = ([lat, lon, name]) => [
@@ -162,7 +160,7 @@ loop.distance = 3600;
 assert.equal(reminderStatus(returnTrip, loop), "Passed");
 
 import { connections } from "../ride-connections.js";
-import { connectingPoles } from "../ride-progress.js";
+
 {
   const poles = connectingPoles(route.stops[0], rows);
   assert.deepEqual(poles, rows.slice(0, 2));

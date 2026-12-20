@@ -1,3 +1,4 @@
+import { atCentralPlatform } from "./domain/rail-network.js";
 import { train } from "./domain/train.js";
 import buffers from "./central-buffers.json" with { type: "json" };
 import { orderedTracks } from "./platform-profile.js";
@@ -46,7 +47,7 @@ export function stationTracks(layer, size) {
   return tracks;
 }
 export function alignTrain(v, tracks, previous) {
-  if (v.mode !== "train" || v.x < 12 || v.x > 205 || v.z < 0 || v.z > 348)
+  if (!atCentralPlatform(v))
     return;
   let best,
     bestAlong,

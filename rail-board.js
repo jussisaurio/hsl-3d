@@ -1,3 +1,4 @@
+import { central, airport, destinationLabel } from "./domain/rail-network.js";
 import { createDialog } from "./presentation/dialog.js";
 import { clock, compareArrivals, platformView } from "./rail-data.js";
 import { createRailFeed, refreshMs, expireMs } from "./rail-feed.js";
@@ -43,7 +44,7 @@ export function openRailBoard(showTrack) {
   // Only static strings go through HTML. All upstream fields use textContent.
   modal.innerHTML = `
  <div class="rb-head">
-  <div><h2 id="rb-title">Helsinki Central</h2><span>Lähtevät · Avgående · Departures</span></div>
+  <div><h2 id="rb-title">${central.label}</h2><span>Lähtevät · Avgående · Departures</span></div>
   <span class="rb-time"></span><button aria-label="Close train departures" autofocus>×</button>
  </div>
  <div class="rb-tools"><div role="group" aria-label="Filter departures"></div><span class="rb-stamp" role="status">Connecting…</span></div>
@@ -68,10 +69,10 @@ export function openRailBoard(showTrack) {
     const stops = new Map();
     for (const row of rows)
       for (const call of row.arrivals)
-        if (call.code !== "HKI")
+        if (call.code !== central.code)
           stops.set(
             call.code,
-            call.code === "LEN" ? "Lentoasema · Airport" : call.name,
+            call.code === airport.code ? destinationLabel(airport) : call.name,
           );
     // Keep a selected station through feed outages and rolling departures.
     if (code && !stops.has(code))
@@ -185,7 +186,7 @@ export function openRailBoard(showTrack) {
         route.append(header);
         const now = Date.now();
         for (const [i, visit] of row.arrivals.entries()) {
-          const compare = visit.code !== "HKI";
+          const compare = visit.code !== central.code;
           const line = el(compare ? "button" : "div", "rb-call");
           if (compare) {
             line.dataset.focus = row.key + "/" + i + "/" + visit.code;
@@ -236,7 +237,7 @@ export function openRailBoard(showTrack) {
       }
     } else
       box.append(
-        el("div", "rb-warning", "Departure cancelled at Helsinki Central"),
+        el("div", "rb-warning", "Departure cancelled at " + central.label),
       );
     return box;
   }
@@ -289,7 +290,7 @@ export function openRailBoard(showTrack) {
       const dest = el("span", "rb-dest", row.destination);
       if (call && !row.cancelled) {
         const via = row.via
-          ? (code === "LEN" ? "via " : "toward ") + row.via
+          ? (code === airport.code ? "via " : "toward ") + row.via
           : "→ " + row.destination;
         dest.textContent = "";
         if (call.skipped)

@@ -1,12 +1,12 @@
+import { progressTracker } from "./simulation/route-progress.js";
 import { connectionRadius } from "./domain/street.js";
 import { reminderPanel } from "./ride-reminder.js";
 import { streetRegister } from "./street-register.js";
 import { linkRides } from "./ride-links.js";
 import {
-  progressTracker,
   connectingLines,
   connectingPoles,
-} from "./ride-progress.js";
+} from "./ride-connections.js";
 function metres(distance) {
   return distance >= 1000
     ? (distance / 1000).toFixed(1) + " km"

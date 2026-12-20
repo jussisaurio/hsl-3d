@@ -1,4 +1,4 @@
-import { continuesService, serviceIdentity } from "../domain/service.js";
+import { continuesService } from "../domain/service.js";
 
 // One camera owner at a time. A selection can exist without taking the
 // camera, for example when inspecting a vehicle from the pavement.
@@ -102,7 +102,7 @@ export class Session {
 
   select(vehicle, online) {
     if (this.follow) this.#view = "pan";
-    this.#target = vehicle && { ...serviceIdentity(vehicle), online };
+    this.#target = vehicle && { id:vehicle.id, mode:vehicle.mode, online };
     this.#observed = vehicle ?? undefined;
     this.#last = vehicle && {};
     if (vehicle) remember(this.#last, vehicle);
@@ -184,7 +184,7 @@ export class Session {
       return held;
     }
     if (!v) return;
-    if (v.mode !== target.mode || !continuesService(target.mode, target, v)) {
+    if (v.mode !== target.mode || !continuesService(target.mode, this.#last, v)) {
       this.loss = "reassigned";
       return;
     }

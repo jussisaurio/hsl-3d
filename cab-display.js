@@ -1,3 +1,4 @@
+import { nearestStop } from "./domain/route-stops.js";
 import * as T from "three";
 
 // A single shared display sheet for the vehicle being ridden. Redraw
@@ -34,7 +35,7 @@ export function cabDisplay() {
     const speed =
       v.speed == null ? "–" : Math.max(0, Math.round(v.speed * 3.6));
     const rail = v.mode === "train";
-    const nearest = rail ? nearestRailStop(v, path) : nearestStop(v, path);
+    const nearest = nearestStop(v, path);
     const key = [v.id, v.mode, v.line, v.to, speed, nearest, priority].join("/");
     if (previous?.key === key) return;
     previous = { key, id: v.id };
@@ -115,32 +116,4 @@ export function cabDisplay() {
     sheet.value.needsUpdate = true;
   }
   return { uniforms: { instruments: sheet, riding: active }, update };
-}
-export function nearestStop(v, path) {
-  let index = -1,
-    dist = Infinity;
-  if (path?.id !== v.id) return -1;
-  for (const [i, [x, z]] of path.stops.entries()) {
-    const d = (v.x - x) ** 2 + (v.z - z) ** 2;
-    if (d < dist) {
-      dist = d;
-      index = i;
-    }
-  }
-  return index;
-}
-
-// The airport loop serves Helsinki and Pasila twice. On the first half
-// the train displays Lentoasema. The return half displays Helsinki.
-export function nearestRailStop(v, path) {
-  if (!path?.stops?.length || path.id !== v.id) return -1;
-  const stops = path.stops;
-  const airport = stops.findIndex((s) => s[2] === "Lentoasema");
-  if (airport < 1 || stops[0][2] !== stops.at(-1)[2])
-    return nearestStop(v, path);
-  const returning = v.to === stops.at(-1)[2];
-  if (!returning && v.to !== "Lentoasema") return nearestStop(v, path);
-  const start = returning ? airport : 0;
-  const slice = stops.slice(start, returning ? undefined : airport + 1);
-  return start + nearestStop(v, { id: v.id, stops: slice });
 }

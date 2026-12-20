@@ -3,7 +3,6 @@ import { readFileSync as read, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { packRoute, routeIndex, unpackRoute } from "../route-codec.js";
-import { matchRoute } from "../route-match.js";
 
 const dir = "dist-pages/";
 const file = readdirSync(dir + "assets").find((k) => k.startsWith("data-"));
@@ -70,55 +69,3 @@ assert.throws(
   /delta/,
 );
 assert.throws(() => unpackRoute(Buffer.from("[]"), xy), /header/);
-
-// A rejected location is safe to reuse only inside its distance margin.
-let scans = 0;
-const patterns = [
-  {
-    to: "A",
-    get line() {
-      scans++;
-      return [
-        [0, 0],
-        [0, 0],
-        [0, 5],
-      ];
-    },
-    stops: [],
-  },
-];
-const vehicle = { id: 1, to: "A", x: 300, z: 3 };
-const at = (x) => matchRoute({ ...vehicle, x }, "bus1", patterns);
-assert.equal(at(300), null);
-for (let x = 299; x > 100; x--) assert.equal(at(x), null);
-assert.equal(scans, 1);
-assert.equal(at(100), null);
-assert.equal(scans, 2);
-const match = at(99.99);
-assert.equal(match.id, 1);
-assert.equal(at(98), match);
-assert.equal(scans, 3);
-const other = [
-  {
-    to: "A",
-    line: [
-      [1, 0],
-      [1, 5],
-    ],
-  },
-  {
-    to: "B",
-    line: [
-      [31, 0],
-      [31, 5],
-    ],
-  },
-];
-assert.equal(
-  matchRoute({ ...vehicle, id: 2, x: 0, to: "B" }, "bus1", other).line,
-  other[1].line,
-);
-assert.equal(
-  matchRoute({ ...vehicle, id: 2, x: 0 }, "bus1", other).line,
-  other[0].line,
-);

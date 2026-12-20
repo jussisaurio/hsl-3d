@@ -1,3 +1,4 @@
+import { central, railDeparture } from "./domain/rail-network.js";
 import names from "./rail-names.json" with { type: "json" };
 import platforms from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
@@ -40,7 +41,7 @@ function departure(t, now) {
   const rows = t.timeTableRows;
   const i = rows.findIndex(
     (r) =>
-      r?.stationShortCode === "HKI" &&
+      r?.stationShortCode === central.code &&
       r.type === "DEPARTURE" &&
       r.commercialStop === true &&
       r.trainStopping !== false,
@@ -66,13 +67,8 @@ function departure(t, now) {
     );
   const stops = cancelled ? arrivals : arrivals.filter((r) => !r.cancelled);
   const codes = stops.map((r) => clean(r.stationShortCode));
-  const loop = codes.at(-1) === "HKI" && codes.includes("LEN");
-  const firstHalf = loop ? codes.slice(0, codes.indexOf("LEN")) : [];
-  const via = firstHalf.find((k) => k === "TKL" || k === "MYR");
-  const end = station(codes.at(-1));
-  const destination = loop
-    ? "Lentoasema · Airport"
-    : end || "Destination unconfirmed";
+  const ring = railDeparture(codes);
+  const destination = ring?.destination || station(codes.at(-1)) || "Destination unconfirmed";
   const number = t.trainNumber;
   const category = t.trainCategory;
   const label =
@@ -97,8 +93,8 @@ function departure(t, now) {
     track,
     sector: track ? clean(d.stopSector) : "",
     destination,
-    via: station(via),
-    loop,
+    via: station(ring?.via),
+    loop: !!ring,
     calls: codes.map(station),
     arrivals: arrivals.flatMap((r) => {
       const code = clean(r.stationShortCode);
@@ -146,7 +142,7 @@ export function departures(trains, now) {
 // A ring train can call at Pasila twice. Count each departure once and
 // prefer its first usable call, even if an earlier call was cancelled.
 export function compareArrivals(rows, code, ready) {
-  if (code === "HKI") return [];
+  if (code === central.code) return [];
   const options = [];
   for (const row of rows) {
     if (row.at < ready) continue;
@@ -183,7 +179,7 @@ export function formation(data, row) {
   const part = data.journeySections.find((s) => {
     const begin = s?.beginTimeTableRow;
     return (
-      begin?.stationShortCode === "HKI" &&
+      begin?.stationShortCode === central.code &&
       begin.type === "DEPARTURE" &&
       Date.parse(begin.scheduledTime) === row.scheduled
     );

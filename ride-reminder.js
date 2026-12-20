@@ -1,3 +1,4 @@
+import { atCall, passedMargin } from "./domain/route-stops.js";
 // Use the occurrence in this ordered pattern, not the name. The airport
 // loop visits several stations twice, sometimes on the same pair of rails.
 export function reminderStatus(target, position, point) {
@@ -8,14 +9,12 @@ export function reminderStatus(target, position, point) {
   const remaining = marks[index] - distance;
   const name = stops[index][2];
   if (
-    Math.abs(remaining) < 120 &&
-    (point?.stop === name ||
-      (point?.stop === "Helsinki Central" && name === "Helsinki")) &&
+    atCall(point, name, remaining) &&
     (index === next || index === next - 1)
   )
     return "Here";
   if (remaining < -80 || next > index + 1) return "Passed";
-  if (remaining <= 3 || index < next) return "Nearby";
+  if (remaining <= passedMargin || index < next) return "Nearby";
   if (index <= next && remaining <= 180) return "Approaching";
   return index <= next ? "Next stop" : index - next + 1 + " stops";
 }

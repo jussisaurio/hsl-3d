@@ -1,3 +1,4 @@
+import { central } from "./domain/rail-network.js";
 import { walkSearchRadius } from "./domain/street.js";
 import { createElement, MapPin, Route, Bell, TrainFront } from "lucide";
 import { searchablePlaces, focusPlace } from "./places.js";
@@ -289,7 +290,7 @@ export function createFinder({
     return button;
   }
   function railButton() {
-    const button = element("button", "Helsinki Central · Train departures");
+    const button = element("button", central.label + " · Train departures");
     button.setAttribute("aria-haspopup", "dialog");
     button.className = "rail-shortcut";
     button.prepend(createElement(TrainFront));

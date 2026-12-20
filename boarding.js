@@ -1,3 +1,4 @@
+import { central, atCentralPlatform } from "./domain/rail-network.js";
 // HFP replay has speed and position, not door state. Require both a
 // stationary report and a stop served by the vehicle's line.
 export function servedStop(v, stops, route) {
@@ -18,8 +19,8 @@ export function servedStop(v, stops, route) {
   }
   // The GTFS point for Helsinki Central can be over a train length
   // from the actual buffers. Use the same platform limits as alignTrain.
-  if (mode === "train" && x >= 12 && x <= 205 && z >= 0 && z <= 348)
-    return { label: "Helsinki Central", central: true };
+  if (atCentralPlatform(v))
+    return { label: central.label, central: true };
   let best =
     mode === "train" ? 90 : mode === "ferry" ? 50 : mode === "metro" ? 45 : 18;
   let name;

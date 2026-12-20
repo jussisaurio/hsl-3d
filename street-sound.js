@@ -1,3 +1,4 @@
+import { airport } from "./domain/rail-network.js";
 import { doorChange } from "./vehicle-instruments.js";
 import { heightAt } from "./terrain.js";
 
@@ -54,7 +55,7 @@ export function announcements(host, translations = {}) {
         if (train)
           add(
             "en",
-            "The next stop, " + (name === "Lentoasema" ? "Airport" : name),
+            "The next stop, " + (name === airport.name ? airport.english : name),
           );
         if (!pending.length) {
           retry = time + 3;

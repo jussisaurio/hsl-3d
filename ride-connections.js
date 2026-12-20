@@ -1,3 +1,4 @@
+import { connectionRadius } from "./domain/street.js";
 import { reportedStop } from "./stop-search.js";
 
 // Keep one row per line and direction even if a vehicle matches more than
@@ -26,10 +27,7 @@ export function connections(
       if (online && ids && next === undefined)
         next = reportedStop(v, history) || 0;
       const exact = !!next && ids.get(code) === next;
-      if (
-        !exact &&
-        (distance > 500 || !services.includes(String(v.line)))
-      )
+      if (!exact && (distance > 500 || !services.includes(String(v.line))))
         continue;
       if (
         !best ||
@@ -54,4 +52,30 @@ export function connections(
     if (results.length === 3) break;
   }
   return results;
+}
+
+// Same-name stops on different sides of a street can have different services.
+// The local register only covers road modes. Don't infer timetabled connections.
+export function connectingPoles([x, z, name], rows) {
+  return rows.filter(
+    ({ x: a, z: b, name: label }) =>
+      label === name && (a - x) ** 2 + (b - z) ** 2 <= connectionRadius ** 2,
+  );
+}
+
+export function connectingLines(stop, rows, v) {
+  const bus = new Set(),
+    tram = new Set();
+  for (const { mode, services } of connectingPoles(stop, rows)) {
+    for (const line of services)
+      if (line && !(mode === v.mode && line === v.line))
+        (mode === "bus" ? bus : tram).add(line);
+  }
+  const ordered = (lines) =>
+    [...lines].sort(
+      (a, b) =>
+        (parseInt(a) || Infinity) - (parseInt(b) || Infinity) ||
+        a.localeCompare(b),
+    );
+  return { bus: ordered(bus), tram: ordered(tram) };
 }

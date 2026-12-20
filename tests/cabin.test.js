@@ -269,7 +269,7 @@ for (const mode of ["bus", "tram"]) {
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { lightVolume } from "../cab-light.js";
-import { nearestStop } from "../cab-display.js";
+import { nearestStop } from "../domain/route-stops.js";
 for (const mode of ["bus", "tram"]) {
   const bus = mode === "bus";
   const [body, pane] = closeModel(mode);

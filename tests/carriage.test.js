@@ -162,7 +162,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { layoutCarriage } from "../carriage-atlas.js";
 import { decodeCarriageLight } from "../carriage-light.js";
-import { nearestRailStop } from "../cab-display.js";
+import { nearestStop } from "../domain/route-stops.js";
 const mapped = closeModel("train")[0];
 const charts = [];
 const layout = layoutCarriage(mapped, (chart) => charts.push(chart));
@@ -223,11 +223,12 @@ for (const line of ["I", "P"]) {
     x: stops[first][0],
     z: stops[first][1],
     id: path.id,
+    mode: "train",
     to: "Lentoasema",
   };
-  assert.equal(nearestRailStop(sample, path), first);
-  assert.equal(nearestRailStop({ ...sample, to: "Helsinki" }, path), last);
-  assert.equal(nearestRailStop(sample, null), -1);
+  assert.equal(nearestStop(sample, path), first);
+  assert.equal(nearestStop({ ...sample, to: "Helsinki" }, path), last);
+  assert.equal(nearestStop(sample, null), -1);
 }
 
 // Match the tangent of the leading bogies on both curves and gradients.
