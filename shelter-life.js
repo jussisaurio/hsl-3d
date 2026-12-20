@@ -1,3 +1,4 @@
+import { thigh, shin as shinLength, setLeg } from "./domain/pedestrian-rig.js";
 import { benchSeed } from "./domain/street.js";
 import { observeArrival } from "./simulation/bench.js";
 import { pedestrian } from "./simulation/pedestrian-state.js";
@@ -62,9 +63,10 @@ export function placeShelters(rows, height) {
         hair: rand(),
         choice: rand(),
       });
-      // Seated people have no carried prop. Reuse its four instance lanes.
-      person.grip = new Float32Array(4);
-      person.bench = { row, c, s, lines: row.services, last: -Infinity };
+      person.bench = {
+        row, c, s, lines: row.services, last: -Infinity,
+        pose: { turn: 0, focus: 0, open: 0 },
+      };
       seats.push(person);
     }
   }
@@ -87,11 +89,8 @@ export function sit(p) {
   p.lift = pelvis - 0.93;
   for (let leg = 0; leg < 2; leg++) {
     const shin = leg ? -0.268 : 0.096;
-    const hip = -Math.acos((pelvis - 0.078 - 0.411 * Math.cos(shin)) / 0.441);
-    const i = leg * 3;
-    p.angles[i] = hip;
-    p.angles[i + 1] = shin - hip;
-    p.angles[i + 2] = -shin;
+    const hip = -Math.acos((pelvis - 0.078 - shinLength * Math.cos(shin)) / thigh);
+    setLeg(p.angles, leg, hip, shin - hip, -shin);
   }
 }
 export function skirtShelter(p) {

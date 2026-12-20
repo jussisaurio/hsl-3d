@@ -31,7 +31,9 @@ for (const transition of [
 const scene = new Scene(),
   eye = new Vector3(110, 6, 400);
 installCrowd(scene);
-const [far, near, shadows] = scene.children;
+const far = scene.getObjectByName("far");
+const near = scene.getObjectByName("near");
+const shadows = scene.getObjectByName("shadow");
 const tile = { x: 0, y: 0, concourse: [], key: "9327-4742" };
 const lanes = footways(null, tile.key);
 const prepared = prepareWalkers(tile, lanes);
@@ -41,7 +43,7 @@ walkers(tile, lanes, prepared);
 assert(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
 function sample(level) {
   updateCrowd(141, 405, 30, 12.25, eye, level);
-  assert.equal(near.count + far.count + (scene.children[3]?.count ?? 0), shadows.count);
+  assert.equal(near.count + far.count + (scene.getObjectByName("middle")?.count ?? 0), shadows.count);
   for(const mesh of scene.children) assert.equal(mesh.visible,mesh.count>0);
   return {
     people: shadows.count,
@@ -65,7 +67,7 @@ const expected = poses([near]);
 const bytes = fs.readFileSync("walker-mid.bin");
 const ids = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.length/2);
 installMiddle(ids);
-const middle = scene.children[3];
+const middle = scene.getObjectByName("middle");
 // A single shared upload per batch, with no gaps or duplicate fields.
 for (const mesh of scene.children) {
   const { stream, geometry } = mesh;

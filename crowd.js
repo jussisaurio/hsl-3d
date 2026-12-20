@@ -1,3 +1,5 @@
+import { CrowdBatch, closeLimit, crowdLimit, pedestrianFrame, writePedestrian } from "./presentation/crowd-instances.js";
+import { hipHeight, kneeHeight, ankleHeight, thigh, shin } from "./domain/pedestrian-rig.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
 import { crowdDrawList } from "./crowd-draw.js";
@@ -38,7 +40,6 @@ import { daylight } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
 
-const limit = 460;
 const coat = [
   [0.11, 0.16, 0.22],
   [0.36, 0.34, 0.29],
@@ -151,10 +152,10 @@ const shader = new T.ShaderMaterial({
      }
      if(kind==6.){
         pigment=style<.35?vec3(.44,.45,.43):vec3(.103,.091,.084);
-        bend(p,n,.096,joint.y>0.?shoes.x:shoes.y);
+        bend(p,n,${ankleHeight},joint.y>0.?shoes.x:shoes.y);
      }
-     if(kind>4.)bend(p,n,.507,angles.y);
-     bend(p,n,.948,angles.x);
+     if(kind>4.)bend(p,n,${kneeHeight},angles.y);
+     bend(p,n,${hipHeight},angles.x);
    }else{
      if(checking&&joint.y>0.&&((kind>=7.&&kind<=9.)||device)){
        float forearm=clamp((1.16-position.y)/.32,0.,1.);
@@ -207,7 +208,7 @@ const shader = new T.ShaderMaterial({
      float free=1.-abs(grip.x)*step(.1,grip.x*joint.y);
      p.y+=idle*.004*breath*smoothstep(1.,1.4,p.y)*free;
      p.x+=weight*smoothstep(.86,1.54,p.y)*free;
-     bend(p,n,.948,(.044+.026*gait.w+.016*idle*breath+(seated?.095*grip.w:0.))*free);
+     bend(p,n,${hipHeight},(.044+.026*gait.w+.016*idle*breath+(seated?.095*grip.w:0.))*free);
    }
    p.y+=shoes.z;
    p.x+=.018*sin(gait.x)*gait.y*smoothstep(.15,.83,position.y);
@@ -360,14 +361,14 @@ const shade = new T.ShaderMaterial({
    size=length(forward);
    vec2 sun=vec2(-.72,-.54)*size;
    vec2 side=vec2(axisScale.x,-axisScale.y)*.091;
-   vec2 hip=sun*(.948+pavement.z);
-   knees.xy=hip+side-.441*(forward*sin(legs.x)+sun*cos(legs.x));
-   knees.zw=hip-side-.441*(forward*sin(legs.z)+sun*cos(legs.z));
-   ankles.xy=knees.xy-.411*(forward*sin(legs.x+legs.y)+sun*cos(legs.x+legs.y));
-   ankles.zw=knees.zw-.411*(forward*sin(legs.z+legs.w)+sun*cos(legs.z+legs.w));
+   vec2 hip=sun*(${hipHeight}+pavement.z);
+   knees.xy=hip+side-${thigh}*(forward*sin(legs.x)+sun*cos(legs.x));
+   knees.zw=hip-side-${thigh}*(forward*sin(legs.z)+sun*cos(legs.z));
+   ankles.xy=knees.xy-${shin}*(forward*sin(legs.x+legs.y)+sun*cos(legs.x+legs.y));
+   ankles.zw=knees.zw-${shin}*(forward*sin(legs.z+legs.w)+sun*cos(legs.z+legs.w));
    vec2 thighAngle=legs.xz;
    vec2 shinAngle=legs.xz+legs.yw;
-   vec2 elevation=vec2(.948+pavement.z)-.441*cos(thighAngle)-.411*cos(shinAngle);
+   vec2 elevation=vec2(${hipHeight}+pavement.z)-${thigh}*cos(thighAngle)-${shin}*cos(shinAngle);
    // Remove the cast shadow displacement from each ankle. The planted
    // sole darkens only its own footprint, independent of sun direction.
    soles=ankles-vec4(sun*elevation.x,sun*elevation.y);
@@ -421,7 +422,6 @@ const shade = new T.ShaderMaterial({
    gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*smoothstep(1.42,2.24,length(toBody)));
  }`,
 });
-const closeLimit = 64;
 let closeWalker, middleWalker, walker, shadows, crowdScene, batches;
 let requestedMiddle = false;
 
@@ -433,7 +433,7 @@ export function installMiddle(indices) {
   for (const name of ["position", "normal", "joint"])
     g.setAttribute(name, closeWalker.geometry.attributes[name]);
   g.setIndex(new T.BufferAttribute(indices, 1));
-  middleWalker = bodyBatch(g, closeLimit);
+  middleWalker = new CrowdBatch(g, shader, "middle");
   batches.push(middleWalker);
   crowdScene.add(middleWalker);
 }
@@ -453,73 +453,21 @@ function requestMiddle() {
     })
     .catch(() => {}); // Full detail is already resident.
 }
-// Match the old yaw-only matrices exactly, including their independently
-// rounded vertical scale. Bodies and shadows share the first 12 floats.
-const common = { origin: 3, axisScale: 3, legs: 4 };
-const body = { ...common, grade: 2, coatTint: 3, gait: 4, shoes: 4, grip: 4 };
-const shadow = { ...common, pavement: 3 };
-class CrowdBatch extends T.Mesh {
-  constructor(source, material, capacity, layout) {
-    const g = source.isInstancedBufferGeometry
-      ? source
-      : new T.InstancedBufferGeometry();
-    if (g !== source) {
-      g.setIndex(source.index);
-      for (const [name, attr] of Object.entries(source.attributes))
-        g.setAttribute(name, attr);
-      g.boundingSphere = source.boundingSphere;
-    }
-    super(g, material);
-    const stride = Object.values(layout).reduce((a, b) => a + b, 0);
-    const stream = (this.stream = new T.InstancedInterleavedBuffer(
-      new Float32Array(capacity * stride),
-      stride,
-    ).setUsage(T.DynamicDrawUsage));
-    let offset = 0;
-    for (const [name, size] of Object.entries(layout)) {
-      g.setAttribute(
-        name,
-        new T.InterleavedBufferAttribute(stream, size, offset),
-      );
-      offset += size;
-    }
-    this.range = { start: 0, count: 0 };
-    this.frustumCulled = this.visible = false;
-    this.count = 0;
-  }
-  get count() {
-    return this.geometry.instanceCount;
-  }
-  set count(n) {
-    this.geometry.instanceCount = n;
-  }
-  upload() {
-    this.visible = this.count > 0;
-    if (!this.visible) return;
-    const stream = this.stream;
-    this.range.count = this.count * stream.stride;
-    stream.updateRanges[0] = this.range;
-    stream.needsUpdate = true;
-  }
-}
-function bodyBatch(geometry, capacity) {
-  return new CrowdBatch(geometry, shader, capacity, body);
-}
 function createCrowd(near, far) {
-  closeWalker = bodyBatch(near, closeLimit);
-  walker = bodyBatch(far, limit);
+  closeWalker = new CrowdBatch(near, shader, "near");
+  walker = new CrowdBatch(far, shader, "far");
   shadows = new CrowdBatch(
     new T.PlaneGeometry(2.4, 2.4)
       .rotateX(-Math.PI / 2)
       .translate(-0.52, 0.012, -0.42),
     shade,
-    limit,
-    shadow,
+    "shadow",
   );
   batches = [walker, closeWalker, shadows];
   crowdScene.add(walker, closeWalker, shadows);
 }
-const position = new T.Vector3();
+const frame = pedestrianFrame();
+const { position, footing } = frame;
 const paths = new Map();
 export function installCrowd(scene, background = false) {
   crowdScene = scene;
@@ -698,7 +646,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
     collectSeats(actors, coat, eye, x, z, radius, level, platform, time);
     steer(actors, false);
     transfers?.step(actors, platform);
-    crowdDrawList(visible, actors, limit, filter, eye);
+    crowdDrawList(visible, actors, crowdLimit, filter, eye);
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
     if (dist < 175 && visible.some(p => p.distance < 72 ** 2)) {
@@ -713,7 +661,6 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
 
 // Separate the per-tile scan from per-instance animation and buffer writes.
 // The latter is only hot at street level.
-const footing = new Float64Array(3);
 function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
   let n = 0,
     near = 0,
@@ -756,8 +703,10 @@ function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
     position.set(px, base + 0.002, pz);
     // Yaw and uniform scale only. Reuse the same transform for shadows.
     const yaw = p.dir + p.lean;
-    const c = Math.cos(yaw) * p.size,
-      s = Math.sin(yaw) * p.size;
+    frame.c = Math.cos(yaw) * p.size;
+    frame.s = Math.sin(yaw) * p.size;
+    frame.ground = ground;
+    frame.time = time;
     const distance = eye.distanceTo(position);
     const close =
       near + middle < closeLimit && withinDetail(distance, 52, p.detailed, 7);
@@ -768,39 +717,10 @@ function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
     const mid = close && middleWalker && !p.fine;
     const batch = mid ? middleWalker : close ? closeWalker : walker,
       i = mid ? middle++ : close ? near++ : far++;
-    const data = batch.stream.array,
-      o = i * batch.stream.stride;
-    const shadeData = shadows.stream.array,
-      h = n * shadows.stream.stride;
-    const angles = p.angles;
-    data[o] = shadeData[h] = px;
-    data[o + 1] = shadeData[h + 1] = position.y;
-    data[o + 2] = shadeData[h + 2] = pz;
-    data[o + 3] = shadeData[h + 3] = c;
-    data[o + 4] = shadeData[h + 4] = s;
-    data[o + 5] = shadeData[h + 5] = p.size;
-    data[o + 6] = shadeData[h + 6] = angles[0];
-    data[o + 7] = shadeData[h + 7] = angles[1];
-    data[o + 8] = shadeData[h + 8] = angles[3];
-    data[o + 9] = shadeData[h + 9] = angles[4];
-    data[o + 10] = shadeData[h + 10] = ground ? footing[1] * ground : 0;
-    data[o + 11] = shadeData[h + 11] = ground ? footing[2] * ground : 0;
-    data[o + 21] = shadeData[h + 12] = p.lift;
-    data[o + 12] = p.coat[0];
-    data[o + 13] = p.coat[1];
-    data[o + 14] = p.coat[2];
-    data[o + 15] = p.phase * Math.PI * 2;
-    data[o + 16] = p.walk;
-    data[o + 17] = p.skin;
-    data[o + 18] = p.hair;
-    data[o + 19] = angles[2];
-    data[o + 20] = angles[5];
-    data[o + 22] = time * 0.76;
-    const grip = p.grip ?? umbrellas?.carry(p, position.y, c, s, eye);
-    data[o + 23] = grip?.[0] ?? 0;
-    data[o + 24] = grip?.[1] ?? 0;
-    data[o + 25] = grip?.[2] ?? 0;
-    data[o + 26] = grip?.[3] ?? 0;
+    frame.grip = p.bench
+      ? null
+      : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye);
+    writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
       frontNear = near;
       frontMiddle = middle;
@@ -824,9 +744,8 @@ function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
   }
 }
 function trimMirror(batch, view) {
-  const { array: data, stride } = batch.stream;
   while (batch.count) {
-    pedestrianBounds.center.fromArray(data, (batch.count - 1) * stride);
+    pedestrianBounds.center.fromBufferAttribute(batch.geometry.attributes.origin, batch.count - 1);
     pedestrianBounds.center.y += 1;
     if (view.intersectsSphere(pedestrianBounds)) break;
     batch.count--;

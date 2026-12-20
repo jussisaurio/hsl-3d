@@ -44,32 +44,32 @@ function setup() {
         (clock += 1 / 60),
       );
     }
-    return list[0].grip;
+    return list[0].bench.pose;
   }
   return { v, point, world, tick };
 }
 test("a bench follows the displayed next pole, tracks an arrival and relaxes on departure", () => {
   const { v, point, tick } = setup();
-  assert.equal(tick()[2], 0);
+  assert.equal(tick().focus, 0);
   point.nextStop = 1020116;
   const start = tick(18);
-  assert(start[2] > 0 && start[2] < 1);
+  assert(start.focus > 0 && start.focus < 1);
   const look = tick();
-  assert(look[1] < -1 && look[2] > 0.99 && look[3] === 0);
+  assert(look.turn < -1 && look.focus > 0.99 && look.open === 0);
   v.speed = 0;
   v.z = -2;
   v.doors = 1;
   point.nextStop = 1020117;
-  assert(tick()[1] > 0 && look[3] > 0.99);
+  assert(tick().turn > 0 && look.open > 0.99);
   v.doors = 0;
   v.speed = 4;
-  assert(tick(150)[2] < 0.01 && look[3] < 0.01);
+  assert(tick(150).focus < 0.01 && look.open < 0.01);
 });
 test("attention ignores display filters", () => {
   const { v, point, world, tick } = setup();
   point.nextStop = 1020116;
   world.filter = "tram";
-  assert(tick()[2] > 0.99);
+  assert(tick().focus > 0.99);
 });
 test("reject stale or unrelated traffic", () => {
   const { v, point, world, tick } = setup();
@@ -85,13 +85,13 @@ test("reject stale or unrelated traffic", () => {
   ]) {
     const initial = { ...v };
     Object.assign(v, patch);
-    assert.equal(tick()[2], 0);
+    assert.equal(tick().focus, 0);
     Object.assign(v, initial);
   }
   world.online = false;
   v.z = 10;
   v.line = "23N";
-  assert.equal(tick()[2], 0);
+  assert.equal(tick().focus, 0);
   v.line = "23";
-  assert(tick()[2] > 0.99);
+  assert(tick().focus > 0.99);
 });

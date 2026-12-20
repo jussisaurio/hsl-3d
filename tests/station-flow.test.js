@@ -146,7 +146,9 @@ import { installCrowd, walkers, updateCrowd } from "../crowd.js";
 const scene = new T.Scene(),
   eye = new T.Vector3(110, 6, 400);
 installCrowd(scene);
-const [far, near, shadows] = scene.children;
+const far = scene.getObjectByName("far");
+const near = scene.getObjectByName("near");
+const shadows = scene.getObjectByName("shadow");
 const tile = { x: 0, y: 0, concourse: [] };
 walkers(tile, footways(null, "9327-4742"));
 const v = new T.Vector3();

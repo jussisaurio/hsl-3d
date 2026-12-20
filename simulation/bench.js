@@ -54,7 +54,8 @@ function notice(state, p, world) {
 
 export function observeArrival(state, p, world, clock) {
   const dt = clock - state.last;
-  if (!(dt >= 0 && dt < 1)) p.grip.fill(0);
+  const pose = state.pose;
+  if (!(dt >= 0 && dt < 1)) pose.turn = pose.focus = pose.open = 0;
   if (
     !(dt >= 0 && dt < 1) ||
     clock >= state.next ||
@@ -72,8 +73,7 @@ export function observeArrival(state, p, world, clock) {
     Math.exp(
       -Math.min(0.1, Math.max(0, dt)) * (state.focus ? 4.5 + 2 * p.phase : 2.8),
     );
-  const pose = p.grip;
-  pose[1] += (state.turn - pose[1]) * blend;
-  pose[2] += (state.focus - pose[2]) * blend;
-  pose[3] += (state.open - pose[3]) * blend;
+  pose.turn += (state.turn - pose.turn) * blend;
+  pose.focus += (state.focus - pose.focus) * blend;
+  pose.open += (state.open - pose.open) * blend;
 }

@@ -1,9 +1,8 @@
+import { thigh, shin, hipHeight, setLeg } from "./domain/pedestrian-rig.js";
 import { sit, clearShelter } from "./shelter-life.js";
 // Feet travel backwards at ground speed during stance. Solve the knee
 // and hip in the sagittal plane, then rotate the shoe around its ankle.
-const thigh = 0.441,
-  shin = 0.411,
-  stance = 0.53,
+const stance = 0.53,
   cycle = 1.27;
 const tau = Math.PI * 2;
 const clamp = (t) => Math.max(0, Math.min(1, t));
@@ -38,7 +37,7 @@ export function pose(p) {
     const sole = angle > 0 ? 0.2 : -0.099;
     const ankle =
       0.078 * Math.cos(angle) + 0.018 + sole * Math.sin(angle) + y * amount;
-    const drop = 0.948 + lift - ankle;
+    const drop = hipHeight + lift - ankle;
     const r2 = z * z + drop * drop;
     const knee = Math.acos(
       Math.max(
@@ -49,10 +48,7 @@ export function pose(p) {
     const hip =
       -Math.atan2(z, drop) -
       Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
-    const k = side * 3;
-    p.angles[k] = hip;
-    p.angles[k + 1] = knee;
-    p.angles[k + 2] = angle - knee - hip;
+    setLeg(p.angles, side, hip, knee, angle - knee - hip);
   }
 }
 
