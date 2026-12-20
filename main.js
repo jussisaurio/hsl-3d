@@ -1,3 +1,4 @@
+import { requestBoarding, resolveBoarding, sameService, serviceIdentity } from "./domain/boarding-request.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { onSuspension } from "./suspension.js";
@@ -864,7 +865,8 @@ function faceStop(angle, path) {
   wake();
 }
 function getOn(id, line, to, mode) {
-  const match = walkChoices().find(({v}) => v.id === id && v.line === line && v.to === to && v.mode === mode);
+  const target = { id, line, to, mode };
+  const match = walkChoices().find(({v}) => sameService(v, target));
   if (!match) return;
   const {v} = match;
   const transfer = hops.continuing(lastExit, online);
@@ -876,11 +878,11 @@ function getOn(id, line, to, mode) {
     focus(v);
   } else {
     board(v, transfer ? "walk" : false);
-    if (pendingBoard) steer(false);
   }
 }
 let coveredTakeoff = false;
 function steer(enabled, onFoot = false) {
+  cancelBoard();
   if (enabled) leaveShip();
   if (!onFoot) sprint?.close();
   if (steering === enabled && walking === onFoot) return;
@@ -1246,14 +1248,15 @@ async function inspectStop(target){
   const intent=++routeIntent;
   const service=vehicles.find(v=>v.id===selected);
   if(!service)return;
-  const {mode,line,id}=service;
+  const targetService = serviceIdentity(service);
+  const {mode,line,id}=targetService;
   const group=[target.stop];
   for(let i=0;i<routeCount;i++){
     const m=routeMarks[i];
     if(m!==target&&Math.hypot(m.x-target.x,m.y-target.y)<7)group.push(m.stop);
   }
   if(!finder)await loadFinder();
-  const current=()=>intent===routeIntent&&selected===id&&service.line===line;
+  const current=()=>intent===routeIntent&&selected===id&&vehicles.some(v=>sameService(v,targetService));
   if(!current())return;
   if(!finder)return popup("Stop data unavailable. Try again.");
   finder.inspect(group,mode,line,()=>routeIntent);
@@ -1453,8 +1456,7 @@ const hops = lineHops($("#hop"), names, offer => {
     replayRequested = true;
     return;
   }
-  const v = vehicles.find(a => a.id === offer.id && a.line === offer.line &&
-    a.mode === offer.mode && a.to === offer.to);
+  const v = vehicles.find(a => sameService(a, offer));
   if (v && feedSecond - v.time <= 9 && !pendingBoard) board(v, true);
 }, canReplayTram, touchScreen);
 function board(service, hopping = false) {
@@ -1473,7 +1475,7 @@ function board(service, hopping = false) {
   if (!readyToBoard(v)) {
     models.warmCabins();
     const message = "Boarding " + names[v.mode] + " " + v.line + "…";
-    pendingBoard = { id: v.id, online, hopping, from: lastExit, line: v.line, message, until: performance.now() + 2000 };
+    pendingBoard = { ...requestBoarding(v, online, hopping, performance.now()), message };
     $("#finder").hidden = true;
     $("#source").textContent = message;
     $("#source").hidden = false;
@@ -1876,12 +1878,6 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
-  if (pendingBoard) {
-    const next = vehicles.find(a => a.id === pendingBoard.id);
-    // A report can disappear or the source can change during preparation.
-    if (!next || online !== pendingBoard.online || (pendingBoard.hopping && next.line !== pendingBoard.line)) cancelBoard();
-    else if (readyToBoard(next) || now >= pendingBoard.until) enterRide(next, pendingBoard.hopping);
-  }
   budget.tick(now, false);
   monitor?.begin(now, targetRate, rideFrame);
   // One animation instant for the ferry camera, vehicle poses,
@@ -1933,6 +1929,11 @@ function frame(now) {
   const crossingRestart = replayCrossing && feed.time < feedTime;
   feedTime = feed.time;
   feedSecond = Math.floor(feedTime);
+  if (pendingBoard) {
+    const next = resolveBoarding(pendingBoard, feed, now, readyToBoard);
+    if (next.state === "cancel") cancelBoard();
+    else if (next.state === "commit") enterRide(next.vehicle, next.hopping);
+  }
   // Advance the followed hull once, before the camera and reflection passes.
   const trackingShip = !!shipView;
   if (trackingShip) {
@@ -1997,7 +1998,7 @@ function frame(now) {
   hops.update(inRange, feedSecond, online, x, z, filter, seatRide && v,
     !!(pendingBoard || heldPose || steering || (selected && !seatRide) || regional ||
       flight !== null || subject || trips?.active || sprint?.running),
-    walking ? lastExit : pendingBoard?.hopping === "walk" ? pendingBoard.from : undefined);
+    walking ? lastExit : undefined);
   if (wasWaiting !== !!heldPose) {
     stamp = 0;
     lastReport = vehicleTick = -1;

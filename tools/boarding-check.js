@@ -26,6 +26,20 @@ const site = await createServer({
       v.speed=old;
       return !walking && chasing && selected===v.id;
     };
+    window.deferBoarding=()=>{
+      const ready = readyToBoard;
+      readyToBoard = () => false;
+      try {
+        document.querySelector('#boarding [data-vehicle="6-1082"]').click();
+        if (!walking || selected || !pendingBoard) return false;
+        // The next sample has the same fleet number and a different destination.
+        pendingBoard.service.to = "Previous trip";
+        return true;
+      } finally {
+        readyToBoard = ready;
+      }
+    };
+    window.boardingSettled=()=>!pendingBoard && walking && !selected;
     window.attemptLateBoarding=()=>{
       const v=vehicles.find(v=>v.id==="6-1082");
       const speed=v.speed;
@@ -94,6 +108,8 @@ try {
       );
     }
     assert(await page.evaluate(() => window.attemptLateBoarding()));
+    assert(await page.evaluate(() => window.deferBoarding()));
+    await page.waitForFunction(() => window.boardingSettled(), null, { timeout: 3000 });
     const guide = page.locator("#walk-bearing");
     assert(await guide.isHidden());
     await page.evaluate(() => window.approach(210, 385));

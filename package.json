@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "architecture": "node tools/architecture.js",
-    "test:contracts": "npm run architecture && node --experimental-sqlite --test tests/architecture.test.js tests/grid.test.js tests/coach-layout.test.js tests/bus-transfer.test.js tests/cabin.test.js tests/journey-api.test.js tests/counts-store.test.js tests/alerts-worker.test.js",
+    "test:contracts": "npm run architecture && node --experimental-sqlite --test tests/architecture.test.js tests/boarding-request.test.js tests/grid.test.js tests/coach-layout.test.js tests/bus-transfer.test.js tests/cabin.test.js tests/journey-api.test.js tests/counts-store.test.js tests/alerts-worker.test.js",
     "test:ride-continuity": "node tools/ride-continuity-check.js",
     "test:wall-camera": "node tools/wall-check.js",
     "test:station": "node --test tests/rail-board.test.js tests/pasila.test.js tests/bus-transfer.test.js tests/bus-doors.test.js tests/railway.test.js && npm run build && node tools/rail-board-check.js && node tools/bus-transfer-check.js",
