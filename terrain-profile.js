@@ -1,3 +1,4 @@
+import { tileSize, halfTile } from "./domain/grid.js";
 import {
   prepareTerrain,
   terrainGeometry,
@@ -26,8 +27,8 @@ function old(packet) {
     hi = Math.max(hi, y);
   }
   g.boundingSphere = new Sphere(
-    new Vector3(608, (lo + hi) / 2, 608),
-    Math.hypot(1216, 1216, hi - lo) / 2 + 0.001,
+    new Vector3(halfTile, (lo + hi) / 2, halfTile),
+    Math.hypot(tileSize, tileSize, hi - lo) / 2 + 0.001,
   );
   g.setAttribute("normal", new BufferAttribute(packet.normal, 3));
   const m = new Mesh(g, null);

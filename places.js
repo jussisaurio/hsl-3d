@@ -1,3 +1,4 @@
+import { centre as churchCentre, towerView } from "./domain/island-church.js";
 export function harborViews() {
   const fit = Math.max(1, (1.47 * innerHeight) / innerWidth);
   return [
@@ -232,14 +233,9 @@ export const districtViews = [
   [
     "beacon",
     "Suomenlinnan kirkko · Tower",
-    2622.58,
-    2941.96,
-    56,
-    -2.14,
-    0.68,
-    31,
+    ...towerView,
   ],
-  ["church", "Suomenlinnan kirkko", 2622.58, 2941.96, 103, 0.08, 0.29, 19],
+  ["church", "Suomenlinnan kirkko", ...churchCentre, 103, 0.08, 0.29, 19],
   [
     "gate",
     "Suomenlinna · Rantakasarmi",

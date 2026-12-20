@@ -1,3 +1,4 @@
+import { latitude, longitude } from "./domain/grid.js";
 import * as T from "three";
 import { rainCover } from "./rain-cover.mjs";
 import { intensity } from "./fmi-weather.mjs";
@@ -41,10 +42,7 @@ export function conditions(grid, station, latitude, longitude, now, preview) {
 }
 
 export function atEye(grid, station, eye, now = Date.now(), preview = null) {
-  const lat =
-    (Math.atan(Math.sinh(Math.PI * (1 - (4742 + eye.z / 1216) / 8192))) * 180) /
-    Math.PI;
-  const lon = ((eye.x / 1216 + 9327 - 8192) * 360) / 16384;
+  const lat = latitude(eye.z), lon = longitude(eye.x);
   return conditions(grid, station, lat, lon, now, preview);
 }
 

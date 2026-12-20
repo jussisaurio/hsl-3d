@@ -1,4 +1,4 @@
-import { tileSize } from "./domain/grid.js";
+import { halfTile, tileSize } from "./domain/grid.js";
 import { groundPack, coreGround } from "./ground-grid.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { decodeMap } from "./decode-map.js";
@@ -80,7 +80,7 @@ export function updateOrtho(s, x, z, distance, renderer) {
     Math.max(
       Math.abs((s.x + 0.5) * tileSize - x),
       Math.abs((s.y + 0.5) * tileSize - z),
-    ) - 608;
+    ) - halfTile;
   const current = s.photoSize || 0;
   const width = radius > 1750 ? 512 : 1024;
   if (

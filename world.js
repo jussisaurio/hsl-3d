@@ -1,3 +1,6 @@
+import { lighthouseHeight } from "./domain/island-church.js";
+import { landmarkHeight } from "./domain/landmarks.js";
+import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileSlot } from "./infrastructure/tile-slot.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { bundledTile, regionalTileURL } from "./domain/map-source.js";
@@ -800,7 +803,7 @@ function groundMesh(entry, data, tex) {
 }
 
 function horizonMap(entry, data) {
-  const map = new T.DataTexture(data.horizon, 608, 608, T.RedFormat);
+  const map = new T.DataTexture(data.horizon, roofCells, roofCells, T.RedFormat);
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
   entry.shadow = map;
@@ -1357,22 +1360,12 @@ export function roofAt(x, z, includeEntries = true, pedestrian = false, centre =
   }
   const tile = active.get(roofKey);
   const u = x - a * size, v = z - b * size;
-  const cell = Math.floor(v / 2) * 608 + Math.floor(u / 2);
+  const cell = roofCell(u, v);
   const height = pedestrian ? walkingHeight(tile, cell, u, v, centre) : tile?.heights?.[cell] || -Infinity;
-  const church = Math.max(Math.abs(x - 731), Math.abs(z - 437));
-  const landmark =
-    church < 9
-      ? 60
-      : church < 18
-        ? 37
-        : church < 30
-          ? 26
-          : Math.max(Math.abs(x - 190), Math.abs(z - 362)) < 6
-            ? 53
-            : 0;
+  const landmark = landmarkHeight(x, z);
   return Math.max(
     landmark ? heightAt(x, z) + landmark : -Infinity,
-    Math.abs(x - 2622.58) < 1.8 && Math.hypot(x - 2622.58, z - 2941.96) < 1.8 ? 56.15 : -Infinity,
+    lighthouseHeight(x, z),
     height,
   );
 }

@@ -1,3 +1,4 @@
+import { keyAt } from "./domain/grid.js";
 import { heightAt, cellFooting } from "./terrain.js";
 
 import { spans, profile } from "./bridge-model.js";
@@ -6,11 +7,7 @@ export { spans };
 // Replace the base map's painted road with water only under the open span.
 export function spanWater(key, road = false) {
   return spans
-    .filter(
-      (s) =>
-        Math.floor(s.x / 1216) + 9327 === +key.slice(0, 4) &&
-        Math.floor(s.z / 1216) + 4742 === +key.slice(-4),
-    )
+    .filter(s => keyAt(s.x, s.z) === key)
     .map(
       (s) => `{
  vec2 axis=vec2(${s.u},${s.v});

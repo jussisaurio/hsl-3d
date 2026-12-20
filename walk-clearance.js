@@ -1,8 +1,8 @@
-import { pasilaPiers, pierRows } from "./pasila.js";
+import { pasilaPiers, pierRows, west, north } from "./pasila.js";
 
 // Cache the same support centres that the station mesh uses.
 const piers = [];
-pasilaPiers(pierRows.flat(), (x, z) => piers.push(x - 1216, z - 3648));
+pasilaPiers(pierRows.flat(), (x, z) => piers.push(x + west, z + north));
 let nearStation = false;
 
 // Sweep visible street vehicles and station piers. The camera steps at most 75 cm per

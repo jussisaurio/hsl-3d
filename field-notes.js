@@ -1,3 +1,4 @@
+import { towerView } from "./domain/island-church.js";
 // Fixed shots from the station, Esplanadi, harbour and district tours.
 // The first answer is the key. Shuffle a copy when presenting the choices.
 export const fieldNotes = [
@@ -114,7 +115,7 @@ export const fieldNotes = [
   {
     id: "beacon",
     title: "Suomenlinna church",
-    view: [2622.58, 2941.96, 56, -2.14, 0.68, 31],
+    view: [...towerView],
     question: "The church tower flashes four short pulses. What’s it spelling in Morse?",
     answers: ["H for Helsinki", "S for Suomenlinna", "A very small SOS"],
     fact: "Four dots make H. The church doubles as a lighthouse for ships and aircraft. At night, watch the tower repeat its entire vocabulary.",

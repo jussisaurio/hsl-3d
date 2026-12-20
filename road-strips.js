@@ -1,5 +1,5 @@
 import { stationTile } from "./domain/grid.js";
-import { pasilaRail } from "./pasila.js";
+import { pasilaTile, pasilaRail } from "./pasila.js";
 import { stationPaint, tracedCrossing, crossingRails } from "./station-paint.js";
 import { markCrossings } from "./crossings.js";
 import { roadClearance } from "./road-clearance.js";
@@ -28,7 +28,7 @@ export function roads(layer, lamps, key) {
       p = f.properties;
     if (f.type !== 2) continue;
     const tunnel = p.brunnel === "tunnel";
-    if (tunnel && (key !== "9326-4739" || p.class !== "rail" || p.subclass !== "rail"))
+    if (tunnel && (key !== pasilaTile || p.class !== "rail" || p.subclass !== "rail"))
       continue;
     const tram =
       p.class === "transit" &&

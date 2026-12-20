@@ -1,4 +1,4 @@
-import { tileSize, originX, originZ } from "./domain/grid.js";
+import { halfTile, tileSize, originX, originZ } from "./domain/grid.js";
 import { branchView } from "./branch-view.js";
 import { groveView } from "./grove-view.js";
 import { prepareOnce } from "./prepare.js";
@@ -315,9 +315,9 @@ function closeGrove(parent, source, x, z) {
     const visibleRadius = radius - (fineMaterial.alphaToCoverage ? 1.98 : 9.1);
     for (let k = 0; k < selectedCount; k++) {
       const i = previous[k], p = i * 16;
-      const cx = matrices[p+12] + x + 608;
+      const cx = matrices[p+12] + x + halfTile;
       const cy = matrices[p+13];
-      const cz = matrices[p+14] + z + 608;
+      const cz = matrices[p+14] + z + halfTile;
       // Beyond the end of the fade every leaf and trunk is discarded.
       const far = (cx - camera.position.x) ** 2 + (cy - camera.position.y) ** 2 +
         (cz - camera.position.z) ** 2 > visibleRadius * visibleRadius;
@@ -343,11 +343,11 @@ function closeGrove(parent, source, x, z) {
     }
   }
   function select(camera) {
-    dx = camera.position.x - x - 608;
+    dx = camera.position.x - x - halfTile;
     dy = camera.position.y;
-    dz = camera.position.z - z - 608;
+    dz = camera.position.z - z - halfTile;
     near.length = 0;
-    if (dy < reach + 95 && Math.abs(dx) < 608 + reach && Math.abs(dz) < 608 + reach) {
+    if (dy < reach + 95 && Math.abs(dx) < halfTile + reach && Math.abs(dz) < halfTile + reach) {
       // Reuse a conservative neighbourhood while moving. The exact test
       // and the nearest-tree cap still follow the eye on every frame.
       if (anchor.distanceToSquared(camera.position) >= guard * guard) {
@@ -681,7 +681,7 @@ export function vegetation(
     const sky = irradiance[i / 5] / 255;
     const direct = 0.69 + 0.31 * sky;
     const hue = 0.023 * Math.sin(u * 1.81 + v * 0.45);
-    obj.position.set(u - 608, heightAt(x + u, z + v) + scale * 1.143, v - 608);
+    obj.position.set(u - halfTile, heightAt(x + u, z + v) + scale * 1.143, v - halfTile);
     centres.expandByPoint(obj.position);
     obj.scale.set(r, scale, r);
     obj.rotation.y = i;
@@ -732,8 +732,8 @@ export function vegetation(
   // The cutoffs match the ends of the per-tree fades in the shader.
   const lod = new T.LOD();
   lod.add(planted,far);
-  centres.translate(new T.Vector3(x+608,0,z+608));
-  lod.position.set(x + 608, 0, z + 608);
+  centres.translate(new T.Vector3(x+halfTile,0,z+halfTile));
+  lod.position.set(x + halfTile, 0, z + halfTile);
   scene.add(lod);
   const mirrored=reflectGrove(lod, far);
   const branches = branchBatch(near, far, lod.position);

@@ -1,3 +1,4 @@
+import { puzzleMap, mapTiles } from "./domain/map-frame.js";
 import { createFeatureSlot } from "./application/feature-slot.js";
 import { pinMap } from "./pin-map.js";
 import "./excursions.css";
@@ -814,14 +815,10 @@ export function excursions(api) {
       marked: false,
     };
     function guess() {
-      let tiles = "";
-      for (let j = -2; j <= 2; j++)
-        for (let i = -2; i <= 2; i++) {
-          const url = assetURL(
-            "/low/" + (9327 + i) + "-" + (4742 + j) + ".webp",
-          );
-          tiles += `<img alt="" draggable="false" src="${url}" style="left:${(2150 + 1216 * i) / 52}%;top:${(1800 + 1216 * j) / 52}%">`;
-        }
+      const tiles = mapTiles(puzzleMap).map(({ key, u, v, width, height }) => {
+        const url = assetURL("/low/" + key + ".webp");
+        return `<img alt="" draggable="false" src="${url}" style="left:${100*u}%;top:${100*v}%;width:calc(${100*width}% + 0.5px);height:calc(${100*height}% + 0.5px)">`;
+      }).join("");
       const map = `<button id="pin-map" aria-label="Map of Helsinki. Tap or use arrow keys to position your guess. Use plus and minus to zoom."><span class="pin-world">${tiles}
         <span style="left:19%;top:16%">Töölö</span><span style="left:61%;top:14%">Kallio</span>
         <span style="left:20%;top:62%">Jätkäsaari</span><span style="left:76%;top:92%">Suomenlinna</span>
@@ -839,8 +836,8 @@ export function excursions(api) {
             finish();
             const { u, v } = guessView;
             const { points, metres } = locate(site.view, u, v);
-            const x = (site.view[0] + 2150) / 52,
-              y = (site.view[1] + 1800) / 52;
+            const x = puzzleMap.u(site.view[0]) * 100,
+              y = puzzleMap.v(site.view[1]) * 100;
             put($("#answer-pin"), { cx: x, cy: y, r: 2.1 });
             put($("#pin-map line"), { x1: u * 100, y1: v * 100, x2: x, y2: y });
             $("#pin-map").disabled = true;
@@ -863,7 +860,7 @@ export function excursions(api) {
         "locate",
       );
       quiet = true;
-      const finish = pinMap($("#pin-map"), guessView);
+      const finish = pinMap($("#pin-map"), guessView, puzzleMap.width);
       function put(el, attrs) {
         for (const [k, value] of Object.entries(attrs))
           el.setAttribute(k, value);

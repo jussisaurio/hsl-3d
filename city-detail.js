@@ -1,4 +1,4 @@
-import { stationTile } from "./domain/grid.js";
+import { tileSize, stationTile } from "./domain/grid.js";
 import { descentForecast, motionForecast, pageLookahead } from "./page-lookahead.js";
 import { clipSurvey, setSurveyCuts } from "./survey-view.js";
 import { compileCity } from "./optics.js";
@@ -239,11 +239,11 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   if (!entry.city?.length) return;
   const centre = entry.key === stationTile;
   const extent = centre ? 390 : 480;
-  const dx = x - (entry.x ?? 0) * 1216,
-    dz = z - (entry.y ?? 0) * 1216;
+  const dx = x - (entry.x ?? 0) * tileSize,
+    dz = z - (entry.y ?? 0) * tileSize;
   const margin = Math.hypot(
-    Math.max(-dx, dx - 1216, 0),
-    Math.max(-dz, dz - 1216, 0),
+    Math.max(-dx, dx - tileSize, 0),
+    Math.max(-dz, dz - tileSize, 0),
   );
   if (distance > extent + 100 && margin < 340 && retainZoom()) return;
   if (distance > extent + 100 || margin > 190) {
@@ -258,7 +258,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   // no visible walls. Use the same section grid as the harbour view.
   const harbour = x > 550 && z > 670;
   const street = !harbour && entry.compact && distance <= 30 &&
-    eye && eye.x >= 0 && eye.z >= 0 && eye.x < 1216 && eye.z < 1216;
+    eye && eye.x >= 0 && eye.z >= 0 && eye.x < tileSize && eye.z < tileSize;
   // Keep the normal street and aerial rankings when the horizon is offscreen.
   const scan =
     centre &&

@@ -1,3 +1,4 @@
+import { roofCell } from "./domain/roof-grid.js";
 import { localHeight, span } from "./surface.js";
 
 // Recover the unshifted route from the two edges of each road or rail band.
@@ -62,7 +63,7 @@ export function catenaryData(raw, grid, heights, curb = []) {
   }
   const floor = (x, z) => localHeight(grid, x, z);
   const roof = (x, z) =>
-    heights?.[Math.floor(x / 2) + 608 * Math.floor(z / 2)] || 0;
+    heights?.[roofCell(x, z)] || 0;
   const inside = (x, z, pad = 0) =>
     x >= pad && z >= pad && x < span - pad && z < span - pad;
   const emit = (a, b, width, kind = 0) => out.push(...a, ...b, width, kind);

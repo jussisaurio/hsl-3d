@@ -1,3 +1,5 @@
+import { xOf, zOf, tileSize, tilesAcross, unproject } from "../domain/grid.js";
+import { regionalMap } from "../domain/map-frame.js";
 import { deadline } from "./deadline.mjs";
 import { suggestions } from "./meeting.mjs";
 import { endpoint } from "../transit-endpoint.js";
@@ -11,12 +13,6 @@ const date = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
 });
-const tile = 1216;
-const xOf = (lon) => ((lon * 16384) / 360 + 8192 - 9327) * tile;
-const yOf = (lat) =>
-  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
-  tile;
-
 const time = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Helsinki",
   hour: "2-digit",
@@ -31,13 +27,8 @@ const hubs = [
   9040501, 1541603, 1040601, 1520702,
 ];
 function locationOf({ x, z, name }) {
-  return {
-    lat:
-      (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
-      Math.PI,
-    lon: ((x / 1216 + 9327 - 8192) * 360) / 16384,
-    name,
-  };
+  const [lat, lon] = unproject(x, z);
+  return { lat, lon, name };
 }
 export function reach(api, { page, button }) {
   let origin = locationOf(api.myLocation()),
@@ -136,8 +127,8 @@ export function reach(api, { page, button }) {
       b.disabled = true;
       b.textContent = "Opening…";
       try {
-        const fixed = { x: xOf(from.lon), z: yOf(from.lat), name: from.name };
-        const stop = { x: xOf(lon), z: yOf(lat), name, code };
+        const fixed = { x: xOf(from.lon), z: zOf(from.lat), name: from.name };
+        const stop = { x: xOf(lon), z: zOf(lat), name, code };
         await api.checkJourney({
           start: reverse ? stop : fixed,
           destination: reverse ? fixed : stop,
@@ -670,13 +661,13 @@ export function reach(api, { page, button }) {
     clear();
     list = [];
     ox = xOf(origin.lon);
-    oy = yOf(origin.lat);
+    oy = zOf(origin.lat);
     mapScale =
-      (360 * 111.32 * Math.cos((origin.lat * Math.PI) / 180)) / (16384 * tile);
+      (360 * 111.32 * Math.cos((origin.lat * Math.PI) / 180)) / (tilesAcross * tileSize);
     const now = Date.now();
     for (let i = 0; i < stops.length; i++) {
       x[i] = (xOf(stops[i][4]) - ox) * mapScale;
-      y[i] = (yOf(stops[i][3]) - oy) * mapScale;
+      y[i] = (zOf(stops[i][3]) - oy) * mapScale;
       if (
         arrivals[i] >= 0 &&
         arrivals[i] <= minutes * 60 &&
@@ -879,10 +870,10 @@ export function reach(api, { page, button }) {
       ctx.globalAlpha = 0.72;
       ctx.drawImage(
         map,
-        X(-1) - (27968 + ox) * px,
-        Y(-1) - (26752 + oy) * px,
-        map.naturalWidth * 30.4 * px,
-        map.naturalHeight * 30.4 * px,
+        X(-1) + (regionalMap.west - ox) * px,
+        Y(-1) + (regionalMap.north - oy) * px,
+        regionalMap.width * px,
+        regionalMap.height * px,
       );
       ctx.globalAlpha = 1;
     }
@@ -920,7 +911,7 @@ export function reach(api, { page, button }) {
         for (const [lat, lon] of points) {
           ctx.lineTo(
             X(-1) + (xOf(lon) - ox) * mapScale * scale,
-            Y(-1) + (yOf(lat) - oy) * mapScale * scale,
+            Y(-1) + (zOf(lat) - oy) * mapScale * scale,
           );
         }
       ctx.lineTo(X(i), Y(i));

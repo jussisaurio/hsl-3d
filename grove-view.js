@@ -1,7 +1,8 @@
+import { tileSize, halfTile } from "./domain/grid.js";
 import { Box3, DynamicDrawUsage, Frustum, InstancedBufferAttribute, Matrix4, Vector3 } from "three";
 
 const planes = new Frustum(), matrix = new Matrix4(), point = new Vector3();
-const side = 6, size = 1216 / side;
+const side = 6, size = tileSize / side;
 // Avoid rearranging translucent crowns. Each tile retains the source used
 // by reflections and shadows. Compact in source order only at cell changes.
 export function groveView(source, origin, near, partial) {
@@ -9,8 +10,8 @@ export function groveView(source, origin, near, partial) {
   const transforms = source.instanceMatrix;
   for (let i = 0; i < source.count; i++) {
     point.fromArray(transforms.array, 16 * i + 12);
-    const x = Math.max(0, Math.min(side - 1, Math.floor((point.x + 608) / size)));
-    const z = Math.max(0, Math.min(side - 1, Math.floor((point.z + 608) / size)));
+    const x = Math.max(0, Math.min(side - 1, Math.floor((point.x + halfTile) / size)));
+    const z = Math.max(0, Math.min(side - 1, Math.floor((point.z + halfTile) / size)));
     const k = cells[i] = x + side * z;
     (boxes[k] ??= new Box3()).expandByPoint(point.add(origin));
   }

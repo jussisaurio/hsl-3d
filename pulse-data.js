@@ -1,10 +1,11 @@
+import { regionalMap } from "./domain/map-frame.js";
 import { terminus } from "./stop-search.js";
 export const width = 600,
   height = 400;
 export const views = {
   core: [0, 0, 8400],
   city: [1000, -2750, 20100],
-  region: [-3648, -7296, 48640],
+  region: [regionalMap.x(0.5), regionalMap.z(0.5), regionalMap.width],
 };
 export const colours = {
   bus: "#66c5ff",

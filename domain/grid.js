@@ -5,6 +5,7 @@ export const zoom = 14;
 export const originX = 9327,
   originZ = 4742;
 export const tileSize = 1216;
+export const halfTile = tileSize / 2;
 export const bounds = Object.freeze({
   west: -23,
   east: 17,
@@ -20,21 +21,23 @@ export const limits = Object.freeze([
 export const tilesAcross = 2 ** zoom;
 const half = tilesAcross / 2;
 
+export const xOf = (lon) =>
+  ((lon / 360) * tilesAcross + half - originX) * tileSize;
+export const zOf = (lat) =>
+  (half * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
+    originZ) *
+  tileSize;
+export const latitude = (z) =>
+  (Math.atan(Math.sinh(Math.PI * (1 - (originZ + z / tileSize) / half))) *
+    180) /
+  Math.PI;
+export const longitude = (x) =>
+  ((x / tileSize + originX - half) * 360) / tilesAcross;
 export function project(lat, lon) {
-  return [
-    ((lon / 360) * tilesAcross + half - originX) * tileSize,
-    (half * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-      originZ) *
-      tileSize,
-  ];
+  return [xOf(lon), zOf(lat)];
 }
 export function unproject(x, z) {
-  return [
-    (Math.atan(Math.sinh(Math.PI * (1 - (originZ + z / tileSize) / half))) *
-      180) /
-      Math.PI,
-    ((x / tileSize + originX - half) * 360) / tilesAcross,
-  ];
+  return [latitude(z), longitude(x)];
 }
 export function tileKey(column, row) {
   return originX + column + "-" + (originZ + row);

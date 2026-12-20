@@ -1,6 +1,6 @@
 import { crowdRange } from "./domain/street.js";
 import { crowdDrawList } from "./crowd-draw.js";
-import { stationTile } from "./domain/grid.js";
+import { tileSize, stationTile } from "./domain/grid.js";
 import { pedestrian } from "./simulation/pedestrian-state.js";
 import { outsideView, withinDetail } from "./visibility.js";
 import { attendance, crowdLevel } from "./crowd-hours.js";
@@ -558,8 +558,8 @@ export function prepareWalkers(entry, lanes) {
       people.push(pedestrian({
         corridor, attendance: attendance(baseRank + people.length),
         market: i >= original,
-        x: x + entry.x * 1216,
-        z: z + entry.y * 1216,
+        x: x + entry.x * tileSize,
+        z: z + entry.y * tileSize,
         dx: (u - x) / length,
         dz: (v - z) / length,
         yaw,
@@ -670,7 +670,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
     for (const [tile, people] of paths) {
       if (
-        Math.hypot((tile.x + 0.5) * 1216 - x, (tile.y + 0.5) * 1216 - z) >
+        Math.hypot((tile.x + 0.5) * tileSize - x, (tile.y + 0.5) * tileSize - z) >
         radius + 870
       )
         continue;

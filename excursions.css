@@ -330,8 +330,6 @@ body.on-trip #info {
 }
 #pin-map img {
   position: absolute;
-  width: 23.43%;
-  height: 23.43%;
   filter: brightness(1.45) saturate(0.72);
   pointer-events: none;
 }

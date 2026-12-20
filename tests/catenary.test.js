@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { Group } from "three";
+import { Group, Vector3 } from "three";
 import { sampleTile, localHeight } from "../surface.js";
 import { catenaryData } from "../catenary.worker.js";
 import { mountCatenary } from "../catenary.js";
@@ -48,6 +48,10 @@ assert.ok(poles > 55 && poles <= 72);
 const entry = { x: 0, y: 0, group: new Group() };
 mountCatenary(entry, wires);
 assert.equal(entry.wires.geometry.instanceCount, wires.length / 8);
+const sphere = entry.wires.geometry.boundingSphere;
+for (let i = 0; i < wires.length; i += 8)
+  for (const offset of [0, 3])
+    assert.ok(sphere.containsPoint(new Vector3().fromArray(wires, i + offset)));
 entry.wires.geometry.dispose();
 
 const read = (name) => readFile(new URL("../public/" + name, import.meta.url));

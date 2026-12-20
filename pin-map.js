@@ -1,6 +1,6 @@
 // The saved guess and viewport live in fractions of the original map
 // square. Reopening after Look again never changes the scored position.
-export function pinMap(tile, view, extent = 5200) {
+export function pinMap(tile, view, extent) {
   const world = tile.querySelector(".pin-world");
   const pin = tile.querySelector("#guess-pin");
   const controls = document.querySelector("#pin-zoom");

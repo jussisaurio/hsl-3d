@@ -1,14 +1,13 @@
+import { archiveMap, regionalMap } from "../domain/map-frame.js";
 import { point } from "./time-machine-core.mjs";
 import { pinMap } from "../pin-map.js";
 
 // The same projected metres and backdrop extent as City pulse. Use a
 // wider square than Lost in Helsinki so Myllypuro is inside the map.
-export const extent = 12000;
-const west = -3600,
-  north = -7800;
+export const extent = archiveMap.width;
 export function pin(record) {
   const { x, z } = point(record);
-  return { u: (x - west) / extent, v: (z - north) / extent };
+  return { u: archiveMap.u(x), v: archiveMap.v(z) };
 }
 export function archiveRound(items, current, random = Math.random) {
   const key = (r) => r.lat + "," + r.lon;
@@ -79,11 +78,11 @@ export function challengeMap(root, url) {
     world = tile.querySelector(".pin-world");
   world.style.backgroundImage = 'url("' + url + '")';
   world.style.backgroundSize =
-    (48640 * 100) / extent + "% " + (38912 * 100) / extent + "%";
+    (regionalMap.width * 100) / extent + "% " + (regionalMap.height * 100) / extent + "%";
   world.style.backgroundPosition =
-    ((west + 27968) * 100) / (48640 - extent) +
+    ((archiveMap.west - regionalMap.west) * 100) / (regionalMap.width - extent) +
     "% " +
-    ((north + 26752) * 100) / (38912 - extent) +
+    ((archiveMap.north - regionalMap.north) * 100) / (regionalMap.height - extent) +
     "%";
   const view = { zoom: 1, left: 0, top: 0, u: 0.5, v: 0.5, marked: false };
   const finish = pinMap(tile, view, extent);

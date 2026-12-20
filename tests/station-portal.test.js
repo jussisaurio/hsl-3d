@@ -93,7 +93,9 @@ console.log("Central Station entrance checked", triangles, "triangles");
 // Test both elevated and horizontal lines of sight against the supplement
 // alone so baked survey artefacts cannot mask a gap in the new cladding.
 const scene = new T.Scene();
-await landmarks(scene);
+const { landmarkMeshes } = await import("../landmark-meshes.js");
+// Mesh emission order need not match the survey manifest.
+await landmarks(scene, grid => landmarkMeshes(grid).reverse());
 const tower = scene.children.find(
   (m) => Math.abs(m.position.x - 190.34) < 0.01,
 );
@@ -122,12 +124,19 @@ for (let i = 0; i < 32; i++) {
 // Preparing the real geometry must not reveal it until the tile commits.
 const { prepareSupplements, showFallbacks } = await import("../landmarks.js");
 const staged = [];
-prepareSupplements([40, 50], mesh => staged.push(mesh));
+const { cathedral, clockTower } = await import("../domain/landmarks.js");
+const both = { [cathedral.id]: true, [clockTower.id]: true };
+prepareSupplements(both, mesh => staged.push(mesh));
 assert.equal(staged.length, 2);
 assert(staged.every(mesh => !mesh.parent));
 assert(staged.some(mesh => mesh.geometry === tower.geometry && mesh.material === tower.material));
 assert.equal(tower.visible, false);
-showFallbacks([40, 50]);
+const dome = scene.children.find(m => m.position.x === cathedral.survey.x);
+showFallbacks({ [cathedral.id]: true });
+assert(dome.visible && !tower.visible);
+showFallbacks({ [clockTower.id]: true });
+assert(!dome.visible && tower.visible);
+showFallbacks(both);
 assert.equal(tower.visible, true);
 showFallbacks();
 assert.equal(tower.visible, false);

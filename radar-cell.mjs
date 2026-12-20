@@ -1,3 +1,4 @@
+import { latitude, longitude, xOf, zOf } from "./domain/grid.js";
 // Fixed 128² FMI CRS:84 grid. Edges are west/north inclusive.
 export function cellAt(lat, lon) {
   if (!(lat > 59.8 && lat <= 60.7 && lon >= 24 && lon < 25.8)) return -1;
@@ -6,21 +7,10 @@ export function cellAt(lat, lon) {
   return col < 128 && row < 128 ? row * 128 + col : -1;
 }
 export function cameraCell(x, z) {
-  const lat =
-    (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
-    Math.PI;
-  const lon = ((x / 1216 + 9327 - 8192) * 360) / 16384;
-  return cellAt(lat, lon);
+  return cellAt(latitude(z), longitude(x));
 }
-export const worldX = (col) =>
-  (((24 + (col * 1.8) / 128) / 360) * 16384 + 8192 - 9327) * 1216;
-export const worldZ = (row) =>
-  (8192 *
-    (1 -
-      Math.asinh(Math.tan(((60.7 - (row * 0.9) / 128) * Math.PI) / 180)) /
-        Math.PI) -
-    4742) *
-  1216;
+export const worldX = col => xOf(24 + (col * 1.8) / 128);
+export const worldZ = row => zOf(60.7 - (row * 0.9) / 128);
 export function destination(cell, limits) {
   if (!limits || !Number.isInteger(cell) || cell < 0 || cell >= 16384)
     return null;

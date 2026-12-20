@@ -1,3 +1,4 @@
+import { tileSize } from "./domain/grid.js";
 import { uploadSlot } from "./uploads.js";
 import { localHour } from "./helsinki-time.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -145,7 +146,7 @@ ${sunlightGLSL}
         col*=1.+.14*wear+.08*dirt;
         if(!upper)col*=.72+.28*smoothstep(.0,3.8,31.43-abs(q.x));
       }else if(kind>4.5){
-        vec4 photo=texture2D(aerial,vec2(p.x,1216.-p.z)/1216.);
+        vec4 photo=texture2D(aerial,vec2(p.x,${tileSize}.-p.z)/${tileSize}.);
         float luma=dot(photo.rgb,vec3(.27,.63,.1));
         if(kind>5.5){
           float gutter=blocks(q*vec2(.82,1.58),vec2(.006,.011));
@@ -231,22 +232,20 @@ export function updateClock() {
   );
 }
 
-const fallbacks = [],
-  supplements = [];
-let survey = [];
+const parts = [];
+let survey = {};
 // A detached mesh shares geometry, material and vertex bindings with its
 // hidden counterpart without revealing details over the opening skyline.
-export function prepareSupplements(heights, link) {
-  supplements.forEach((mesh, i) => {
-    if (heights[i] > 25 && !mesh.visible)
+export function prepareSupplements(coverage, link) {
+  for (const { site, mesh, detail } of parts)
+    if (detail && coverage[site] && !mesh.visible)
       link(new T.Mesh(mesh.geometry, mesh.material));
-  });
 }
-export function showFallbacks(heights = [], aerial = orthoSlot()) {
-  survey = heights;
+export function showFallbacks(coverage = {}, aerial = orthoSlot()) {
+  survey = coverage;
   material.uniforms.aerial = aerial;
-  fallbacks.forEach((mesh, i) => (mesh.visible = !(heights[i] > 25)));
-  supplements.forEach((mesh, i) => (mesh.visible = heights[i] > 25));
+  for (const { site, mesh, detail } of parts)
+    mesh.visible = detail === !!coverage[site];
 }
 
 export async function landmarks(scene, generate) {
@@ -277,10 +276,9 @@ export async function landmarks(scene, generate) {
     mesh.position.set(part.x, part.y, part.z);
     mesh.layers.enable(1);
     if (part.clock) mesh.onBeforeRender = updateClock;
-    const group = part.detail ? supplements : fallbacks;
-    // The survey can arrive before this worker or be evicted during a ride.
-    mesh.visible = part.detail === survey[group.length] > 25;
-    group.push(mesh);
+    // Coverage can arrive before this worker or be evicted during a ride.
+    mesh.visible = part.detail === !!survey[part.site];
+    parts.push({ site: part.site, detail: part.detail, mesh });
     scene.add(mesh);
   }
   performance.mark("hsl-landmarks");

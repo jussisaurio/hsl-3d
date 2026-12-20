@@ -1,17 +1,19 @@
-import { stationTile } from "./domain/grid.js";
+import { roofCell } from "./domain/roof-grid.js";
+import { stationTile, tileSize, tileKey } from "./domain/grid.js";
 import outlines from "./central-platforms.json" with { type: "json" };
 import { section } from "./platform-profile.js";
+const northStationTile = tileKey(0, -1);
 // Bake walking corridors in tile-local metres. Never generate routes from the
 // live feed. Endpoints stop short of carriageway crossings and building walls.
 export function footways(layer, key, heights) {
   const lanes = [];
   function route(x, z, u, v, density = 1, raise = 0, forced = false) {
     const length = Math.hypot(u - x, v - z);
-    if (length < 11 || Math.min(x, z, u, v) < 0 || Math.max(x, z, u, v) > 1216)
+    if (length < 11 || Math.min(x, z, u, v) < 0 || Math.max(x, z, u, v) > tileSize)
       return;
     if (!forced) {
       // The elevated islands have their own surveyed walking lanes below.
-      if (key === "9327-4741" && Math.min(x, u) < 190 && Math.max(z, v) > 1040)
+      if (key === northStationTile && Math.min(x, u) < 190 && Math.max(z, v) > 1040)
         return;
       if (key === stationTile && Math.min(x, u) < 185 && Math.min(z, v) < 330)
         return;
@@ -24,7 +26,7 @@ export function footways(layer, key, heights) {
       for (let k = 2; k < length - 1; k += 3) {
         const a = x + ((u - x) * k) / length,
           b = z + ((v - z) * k) / length;
-        if (heights?.[Math.floor(b / 2) * 608 + Math.floor(a / 2)]) return;
+        if (heights?.[roofCell(a, b)]) return;
       }
     }
     lanes.push(x, z, u, v, density, raise);
@@ -39,7 +41,7 @@ export function footways(layer, key, heights) {
       !["pedestrian", "footway", "platform"].includes(p.subclass)
     )
       continue;
-    const scale = 1216 / f.extent;
+    const scale = tileSize / f.extent;
     for (const ring of f.loadGeometry()) {
       let start = 0;
       for (let j = 1; j < ring.length; j++) {
@@ -79,8 +81,8 @@ export function footways(layer, key, heights) {
     walk(768, 507, 732, 557, 1.8, 0.19);
     walk(687, 559, 719, 503, 2.6, 0.19);
   }
-  if (key === "9327-4741" || key === stationTile) {
-    const north = key === "9327-4741";
+  if (key === northStationTile || key === stationTile) {
+    const north = key === northStationTile;
     for (const points of Object.values(outlines)) {
       const zs = points.map((p) => p[1]);
       const low = north ? Math.min(...zs) + 8 : 3;
@@ -91,7 +93,7 @@ export function footways(layer, key, heights) {
           ? (bounds[0] + bounds[1]) / 2
           : null;
       };
-      const offset = north ? 1216 : 0;
+      const offset = north ? tileSize : 0;
       for (let z = low; z < high; z += 32) {
         const end = Math.min(z + 32, high);
         const x = centre(z),

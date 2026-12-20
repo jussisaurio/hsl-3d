@@ -1,3 +1,5 @@
+import { project } from "./domain/grid.js";
+import { regionalMap, rasterTiles } from "./domain/map-frame.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { PbfReader } from "pbf";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -5,18 +7,20 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 // Same projected grid as world.js, spanning the complete regional tiles.
 // All inputs are local HSL route geometry and the project's OSM vector tiles.
 const root = process.argv[2] || "public";
+const level = 11;
+const { west, north, east, south, size: metres } = rasterTiles(regionalMap, level);
 const size = 320,
-  canvas = createCanvas(5 * size, 4 * size),
+  canvas = createCanvas((east - west) * size, (south - north) * size),
   ctx = canvas.getContext("2d");
 ctx.fillStyle = "#10273a";
 ctx.fillRect(0, 0, canvas.width, canvas.height);
-for (let x = 1163; x <= 1167; x++)
-  for (let y = 590; y <= 593; y++) {
+for (let x = west; x < east; x++)
+  for (let y = north; y < south; y++) {
     const layers = new VectorTile(
-      new PbfReader(readFileSync(root + "/vector/11/" + x + "-" + y + ".pbf")),
+      new PbfReader(readFileSync(root + "/vector/" + level + "/" + x + "-" + y + ".pbf")),
     ).layers;
     ctx.save();
-    ctx.translate((x - 1163) * size, (y - 590) * size);
+    ctx.translate((x - west) * size, (y - north) * size);
     ctx.beginPath();
     ctx.rect(0, 0, size, size);
     ctx.clip();
@@ -69,8 +73,8 @@ for (let x = 1163; x <= 1167; x++)
             const p = f.loadGeometry()[0][0];
             console.log(
               name,
-              Math.round((x * 8 - 9327 + (p.x / f.extent) * 8) * 1216),
-              Math.round((y * 8 - 4742 + (p.y / f.extent) * 8) * 1216),
+              Math.round(regionalMap.west + (x - west + p.x / f.extent) * metres),
+              Math.round(regionalMap.north + (y - north + p.y / f.extent) * metres),
             );
           }
           continue;
@@ -112,11 +116,9 @@ for (const file of readdirSync(root + "/routes").sort()) {
   for (const { line } of JSON.parse(readFileSync(root + "/routes/" + file))) {
     let px, pz;
     for (const [lat, lon] of line) {
-      const x = ((lon / 360) * 2048 + 1024 - 1163) * size,
-        z =
-          (1024 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-            590) *
-          size;
+      const [sceneX, sceneZ] = project(lat, lon);
+      const x = regionalMap.u(sceneX) * canvas.width,
+        z = regionalMap.v(sceneZ) * canvas.height;
       if (Math.abs(x - px) + Math.abs(z - pz) < 0.5) continue;
       path[px === undefined ? "moveTo" : "lineTo"](x, z);
       px = x;

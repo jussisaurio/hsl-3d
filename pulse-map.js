@@ -1,3 +1,4 @@
+import { regionalMap } from "./domain/map-frame.js";
 import { signals } from "./pulse-activity.js";
 import { width, height, colours, heat, timing, trace } from "./pulse-data.js";
 // Label anchors extracted from the project's zoom-11 OSM tiles.
@@ -38,10 +39,10 @@ export function background(
   if (image?.width)
     ctx.drawImage(
       image,
-      (x - span / 2 + 27968) / 30.4,
-      (z - span / 3 + 26752) / 30.4,
-      span / 30.4,
-      span / 45.6,
+      regionalMap.u(x - span / 2) * image.width,
+      regionalMap.v(z - height / (2 * scale)) * image.height,
+      span / regionalMap.width * image.width,
+      height / scale / regionalMap.height * image.height,
       0,
       0,
       width,
@@ -54,12 +55,12 @@ export function background(
   ctx.beginPath();
   const unit = span > 30000 ? 5000 : span > 10000 ? 2000 : 1000;
   for (let i = -7; i <= 7; i++) {
-    const u = (i * unit - x) * scale + 300,
-      v = (i * unit - z) * scale + 200;
+    const u = (i * unit - x) * scale + width / 2,
+      v = (i * unit - z) * scale + height / 2;
     ctx.moveTo(u, 0);
-    ctx.lineTo(u, 400);
+    ctx.lineTo(u, height);
     ctx.moveTo(0, v);
-    ctx.lineTo(600, v);
+    ctx.lineTo(width, v);
   }
   ctx.stroke();
   const sz = small ? 17 : 13;
@@ -68,8 +69,8 @@ export function background(
   ctx.lineJoin = "round";
   const occupied = [];
   for (const [name, a, b] of labels) {
-    const u = (a - x) * scale + 300,
-      origin = (b - z) * scale + 200;
+    const u = (a - x) * scale + width / 2,
+      origin = (b - z) * scale + height / 2;
     ctx.font =
       (name === name.toUpperCase() ? "700 " : "500 ") + sz + "px Arial";
     const reach = ctx.measureText(name).width * 0.5 + 7;
@@ -89,8 +90,8 @@ export function background(
             ) &&
             !rows.some(
               (dot) =>
-                Math.abs((dot.x - x) * scale + 300 - u) < reach &&
-                Math.abs((dot.z - z) * scale + 200 - candidate) < sz * 0.72,
+                Math.abs((dot.x - x) * scale + width / 2 - u) < reach &&
+                Math.abs((dot.z - z) * scale + height / 2 - candidate) < sz * 0.72,
             ),
         );
       layout.set(name, y);
@@ -168,8 +169,8 @@ export function markers(
     ctx.beginPath();
     for (const v of activity ? activity.groups[key] : rows) {
       if (!activity && (delays ? timing(v) : v.mode) !== key) continue;
-      const a = (v.x - x) * scale + 300,
-        b = (v.z - z) * scale + 200;
+      const a = (v.x - x) * scale + width / 2,
+        b = (v.z - z) * scale + height / 2;
       ctx.moveTo(a + r, b);
       ctx.arc(a, b, r, 0, Math.PI * 2);
     }
@@ -189,8 +190,8 @@ export function markers(
       if (t < 0 || t >= 1) continue;
       ctx.beginPath();
       ctx.arc(
-        (v.x - x) * scale + 300,
-        (v.z - z) * scale + 200,
+        (v.x - x) * scale + width / 2,
+        (v.z - z) * scale + height / 2,
         r + 3 + 16 * t,
         0,
         Math.PI * 2,
@@ -210,8 +211,8 @@ export function markers(
     ctx.textBaseline = "middle";
     for (const k of ["a", "b"]) {
       const v = pair[k].v;
-      const u = (v.x - x) * scale + 300,
-        t = (v.z - z) * scale + 200;
+      const u = (v.x - x) * scale + width / 2,
+        t = (v.z - z) * scale + height / 2;
       const cx = Math.max(
         size + 2,
         Math.min(598 - size, u + ((k === "a") === left ? -1 : 1) * size * 2.35),
@@ -242,8 +243,8 @@ export function markers(
     ctx.restore();
   }
   if (!chosen) return;
-  const a = (chosen.x - x) * scale + 300,
-    b = (chosen.z - z) * scale + 200;
+  const a = (chosen.x - x) * scale + width / 2,
+    b = (chosen.z - z) * scale + height / 2;
   ctx.beginPath();
   ctx.arc(a, b, 10 + phase * 12, 0, Math.PI * 2);
   ctx.lineWidth = 1.5;

@@ -1,4 +1,4 @@
-import { stationTile } from "./domain/grid.js";
+import { tileSize, stationTile } from "./domain/grid.js";
 import {facadeGLSL} from "./facade-shader.js";
 import { prepareAtlas } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
@@ -7,7 +7,7 @@ import { assetFetch as fetch } from "./asset-url.js";
 import {streetPhoto} from "./street-photo.js";
 import {westOfficesGLSL} from "./west-hall.js";
 import { jettyArch,jettyGLSL } from "./jetty.js";
-import { churchGLSL, churchCrown } from "./island-church.js";
+import { churchGLSL, churchCrown, churchRotation, centre as churchCentre } from "./island-church.js";
 import { terminalFrame } from "./terminal-frame.js";
 import { westTerminalGLSL } from "./west-terminal.js";
 import {roofSurveyGLSL,roofSurveyUniforms} from "./roof-survey.js";
@@ -78,7 +78,7 @@ void main(){
  vec3 albedo=texture2D(photo,st).rgb;
  float luma=dot(albedo,vec3(.26,.65,.09));
  float vertical=1.-smoothstep(.15,.55,abs(n.y));
- vec2 coord=(world.xz-origin+1.6*n.xz)/1216.;
+ vec2 coord=(world.xz-origin+1.6*n.xz)/${tileSize}.;
  float blocker=textureLod(horizon,coord,0.).r*255.;
  float openSky=smoothstep(-1.5,2.,world.y+2.-blocker);
  // Back-facing surfaces cannot receive direct sun. Skip all four depth taps.
@@ -112,9 +112,9 @@ void main(){
    lamp=face.a*vertical;
    vec3 facade=face.rgb;
    vec3 roofing=mix(vec3(.37,.39,.395),vec3(.32,.425,.416),seed*.25);
-   vec2 uv=(world.xz-origin)/1216.;
+   vec2 uv=(world.xz-origin)/${tileSize}.;
    vec4 ortho=vec4(0.);
-   if(n.y>.15)ortho=groundImage(vec2(uv.x,1.-uv.y),gx*vec2(1.,-1.)/1216.,gy*vec2(1.,-1.)/1216.);
+   if(n.y>.15)ortho=groundImage(vec2(uv.x,1.-uv.y),gx*vec2(1.,-1.)/${tileSize}.,gy*vec2(1.,-1.)/${tileSize}.);
    roofing=mix(roofing,ortho.rgb*1.08+.03,ortho.a*.92*smoothstep(.15,.55,n.y));
    albedo=mix(roofing,facade,vertical);
    luma=dot(albedo,vec3(.26,.65,.09));
@@ -280,7 +280,7 @@ void main(){
      // Glass sees more sky above the opposite roofline as the observer
      // moves down the street. Preserve the photographed transoms.
      vec3 ray=reflect(-view,n);
-     float skyline=textureLod(horizon,(world.xz-origin+ray.xz*32.)/1216.,0.).r*255.;
+     float skyline=textureLod(horizon,(world.xz-origin+ray.xz*32.)/${tileSize}.,0.).r*255.;
      float sky=smoothstep(-3.,8.,world.y+32.*ray.y-skyline);
      vec3 env=mix(vec3(.185,.218,.243),horizonColor(ray)*vec3(.68,.77,.88),sky);
      float amount=nearWall*paneMask*(.30+.47*fresnel);
@@ -318,7 +318,7 @@ void main(){
  #endif
  #ifdef SUOMENLINNA
  c=jettyWall(c,world,n,view,sun);
- vec2 parish=mat2(.88,-.475,.475,.88)*(world.xz-vec2(2622.58,2941.96));
+ vec2 parish=${churchRotation}*(world.xz-vec2(${churchCentre.join(",")}));
  if(placeholder&&dot(parish,parish)<24.*24.&&world.y>11.8)
    c=churchFinish(parish,world.y,n,view,sun);
  #endif
@@ -421,7 +421,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
           pageTable: entry.ground.material.uniforms.pageTable,
           resident: entry.ground.material.uniforms.resident,
           horizon: { value: map },
-          origin: { value: new T.Vector2(entry.x * 1216, entry.y * 1216) },
+          origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
         },
       });
       const mesh = new T.Mesh(geo, mat);

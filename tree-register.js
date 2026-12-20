@@ -1,3 +1,4 @@
+import { roofCell } from "./domain/roof-grid.js";
 import files from "./asset-index.js";
 import { assetFetch as fetch } from "./asset-url.js";
 let index;
@@ -44,7 +45,7 @@ export function plantTrees(
   const bins = new Map();
   const code = (i, j) => i + 256 * j;
   const building = (x, z) =>
-    buildings?.[Math.floor(x / 2) + 608 * Math.floor(z / 2)];
+    buildings?.[roofCell(x, z)];
   if (register)
     for (let i = 0; i < register.byteLength; i += 6) {
       const x = register.getUint16(i, true) / 50,

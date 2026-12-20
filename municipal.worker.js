@@ -1,3 +1,4 @@
+import { roofArea } from "./domain/roof-grid.js";
 import { stationTile } from "./domain/grid.js";
 import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
@@ -32,7 +33,7 @@ export async function municipal(key, compact, progress) {
     if (!count) return;
     async function readMask() {
       mask = new Uint8Array(await unpackBlock(await get(key + ".mask")));
-      if (mask.length !== 608 * 608) throw Error("Invalid coverage mask");
+      if (mask.length !== roofArea) throw Error("Invalid coverage mask");
     }
     // Keep the sheet order stable for detail-page triangle indices.
     async function readPart(i) {

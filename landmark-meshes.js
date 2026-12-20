@@ -1,3 +1,4 @@
+import { cathedral, clockTower } from "./domain/landmarks.js";
 import { surfacePalette } from "./surface-palette.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -36,7 +37,8 @@ export function landmarkMeshes(grid) {
     g.translate(x, y, z);
     parts.push(g);
   }
-  function finish(x, z, detail = false) {
+  function finish(site, detail = false) {
+    const {x, z, yaw} = detail ? site.survey : site.fallback;
     const g = mergeGeometries(parts);
     g.computeBoundingSphere();
     const attributes = {};
@@ -46,7 +48,8 @@ export function landmarkMeshes(grid) {
       x,
       y: detail ? 0 : heightAt(x, z),
       z,
-      yaw: 0.055,
+      yaw,
+      site: site.id,
       detail,
       index: g.index.array,
       attributes,
@@ -218,7 +221,7 @@ export function landmarkMeshes(grid) {
       tube(x, 29.89, z, 3.42, 1.42, shade, 3.42, 24);
       dome(x, z, 30.5, 3.62);
     }
-  finish(731, 437);
+  finish(cathedral);
 
   // Central railway station clock tower, in the mapped ten-metre footprint.
   box(0, 18.5, 0, 9.8, 37, 9.8, granite);
@@ -268,12 +271,10 @@ export function landmarkMeshes(grid) {
   tube(0, 50.43, 0, 2.36, 1.84, copper, 1.86, 16);
   tube(0, 51.72, 0, 2.05, 0.86, bronze, 0.54, 16);
   tube(0, 52.64, 0, 0.24, 1.14, gold);
-  finish(190, 362).clock = true;
+  finish(clockTower).clock = true;
   // The municipal mesh is in absolute N2000 elevations. The centre and
   // rotation follow its drum and the long southern portico edge.
-  const cx = 730.96,
-    cz = 437.06,
-    yaw = 0.05274;
+  const { x: cx, z: cz, yaw } = cathedral.survey;
   const cos = Math.cos(yaw),
     sin = Math.sin(yaw);
   const surface = (x, z) =>
@@ -493,9 +494,7 @@ export function landmarkMeshes(grid) {
       97,
       monument,
     );
-  const church = finish(cx, cz, true);
-  church.yaw = yaw;
-  church.clock = true;
+  finish(cathedral, true).clock = true;
 
   // Four square boxes around the round dials. The measured east-west
   // span of the tower is half a metre narrower than the other axis.
@@ -674,8 +673,6 @@ export function landmarkMeshes(grid) {
     }
   }
   tube(0, 52.12, 0, 0.155, 0.091, trim, 0.08, 8);
-  const station = finish(190.34, 361.61, true);
-  station.yaw = 0.057;
-  station.clock = true;
+  finish(clockTower, true).clock = true;
   return output;
 }

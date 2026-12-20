@@ -1,3 +1,4 @@
+import { latitude, longitude } from "./domain/grid.js";
 import { destination } from "./radar-cell.mjs";
 import { intensity } from "./fmi-weather.mjs";
 const minute = 60000,
@@ -13,10 +14,7 @@ export function sample(mode, cache, pos, now, online) {
     demo = demos[mode];
   const station = live ? fresh(cache.station, 30, now) : null;
   const grid = live ? fresh(cache.grid, 20, now) : null;
-  const lat =
-    (Math.atan(Math.sinh(Math.PI * (1 - (4742 + pos.z / 1216) / 8192))) * 180) /
-    Math.PI;
-  const lon = ((pos.x / 1216 + 9327 - 8192) * 360) / 16384;
+  const lat = latitude(pos.z), lon = longitude(pos.x);
   const rate = demo?.rate ?? intensity(grid, lat, lon, now);
   const reading = demo || station;
   const vis = reading?.vis,

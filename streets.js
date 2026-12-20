@@ -1,3 +1,4 @@
+import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, relight } from "./street-irradiance.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
@@ -134,14 +135,14 @@ export function streetLights(scene) {
 export function setLamps(key, a, b, pts) {
   // Distant tile arrivals must not rebuild every street light near the camera.
   const old = props.get(key);
-  const dx = Math.max(0, Math.abs(prevX - (old?.x ?? (a + 0.5) * 1216)) - 608);
-  const dz = Math.max(0, Math.abs(prevZ - (old?.z ?? (b + 0.5) * 1216)) - 608);
+  const dx = Math.max(0, Math.abs(prevX - (old?.x ?? (a + 0.5) * tileSize)) - halfTile);
+  const dz = Math.max(0, Math.abs(prevZ - (old?.z ?? (b + 0.5) * tileSize)) - halfTile);
   if (dx * dx + dz * dz <= (range + 100) ** 2) prevX = Infinity;
   if (!pts) {
     props.delete(key);
     return;
   }
-  props.set(key, { batch: pts, x: (a + 0.5) * 1216, z: (b + 0.5) * 1216 });
+  props.set(key, { batch: pts, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
 let prevX = Infinity,
   prevZ = Infinity,
@@ -204,8 +205,8 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     )
       continue;
     const batch = tile.batch;
-    const left = tile.x - 608,
-      top = tile.z - 608;
+    const left = tile.x - halfTile,
+      top = tile.z - halfTile;
     for (let i = 0; i < batch.length; i += 3) {
       const a = left + batch[i],
         b = top + batch[i + 1],

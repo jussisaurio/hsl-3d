@@ -1,3 +1,9 @@
+import { tileSize, tileKey } from "./domain/grid.js";
+
+// Pasila station concourse and its rail approaches use one local origin.
+const column = -1, row = -3;
+export const pasilaTile = tileKey(column, row);
+export const west = column * tileSize, north = row * tileSize;
 // North face of Pasila station. Origin is the NW corner of the central
 // concourse, in tile metres. The platform tracks run 13° east of south.
 // Station geometry is an approximation based on the bundled vector tile.
@@ -106,8 +112,8 @@ export function pasilaRail(ring, scale) {
 // pedestrian under the open station deck can ignore its roof sample.
 export function underPasila(x, z) {
   if (x < -393 || x > -250 || z < -2817 || z > -2686) return false;
-  const u = x + 1216 - X,
-    v = z + 3648 - Z;
+  const u = x - west - X,
+    v = z - north - Z;
   const a = u * C - v * S,
     d = u * S + v * C;
   return a > -27 && a < 88.5 && d > -44 && d < 57;

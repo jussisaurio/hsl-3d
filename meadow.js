@@ -99,7 +99,7 @@ export function lawn(entry, mask) {
    vec2 cell=instanceMatrix[3].xz;
    vec2 t=fract(position.xz+instanceMatrix[1].xy);
    vec2 point=cell+2.*t;
-   vec2 st=vec2(point.x,1216.-point.y)/1216.;
+   vec2 st=vec2(point.x,${span}.-point.y)/${span}.;
    vec3 field=textureLod(dayMap,st,0.).rgb;
    float green=field.g-max(field.r,field.b);
    vec4 h=instanceMatrix[0];
@@ -166,7 +166,7 @@ export function lawn(entry, mask) {
       let n = 0;
       for (let i = cx - side / 2; i < cx + side / 2; i++)
         for (let j = cz - side / 2; j < cz + side / 2; j++) {
-          if (i < 0 || j < 0 || i >= 608 || j >= 608) continue;
+          if (i < 0 || j < 0 || i >= span / 2 || j >= span / 2) continue;
           if ((i - cx) ** 2 + (j - cz) ** 2 > (reach / 2 + 2) ** 2) continue;
           const u = i * 2,
             v = j * 2;

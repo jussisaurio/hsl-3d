@@ -1,3 +1,4 @@
+import { tileSize } from "./domain/grid.js";
 import { printLayout, usePrints } from "./retail-print.js";
 import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -289,7 +290,7 @@ const fragmentShader = `
      vec3 reflected=reflect(-v,n);
      vec3 pos=cameraPosition-eye;
      vec3 opposite=pos+reflected*(32./max(.3,ray.z));
-     float skyline=textureLod(horizon,(opposite.xz-origin)/1216.,0.).r*255.;
+     float skyline=textureLod(horizon,(opposite.xz-origin)/${tileSize}.,0.).r*255.;
      float sky=smoothstep(-3.,4.,opposite.y-skyline);
      vec2 uv=vec2(dot(tangent,opposite),opposite.y)/vec2(23.,20.);
      vec3 buildings=textureGrad(facades,fract(uv)*.328+vec2(.336,.669),dFdx(uv)*.328,dFdy(uv)*.328).rgb;

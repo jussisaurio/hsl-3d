@@ -1,7 +1,8 @@
+import { roofCells as size, roofStep } from "./domain/roof-grid.js";
 // Plan sections of the downtown survey. One byte per occupied 2 m cell
 // identifies the page containing the intersected facade.
 export const levels = [8, 16, 24];
-export const size = 608;
+export { size };
 export async function decodeSections(response, pages) {
   const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
   const bytes = await new Response(stream).arrayBuffer();
@@ -40,8 +41,8 @@ export function frontage(grid, camera, street = false, view = camera.matrixWorld
       dz = az * step;
     let pending = (1 << levels.length) - 1;
     for (let d = 1; d <= reach && pending; d++) {
-      const a = Math.floor((x + d * dx) * 0.5),
-        b = Math.floor((z + d * dz) * 0.5);
+      const a = Math.floor((x + d * dx) / roofStep),
+        b = Math.floor((z + d * dz) / roofStep);
       if (a < 0 || b < 0 || a >= size || b >= size) continue;
       for (let j = 0; j < levels.length; j++) {
         if (!(pending & (1 << j))) continue;

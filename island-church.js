@@ -1,11 +1,13 @@
+import { centre, axis, bearing } from "./domain/island-church.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
-export const centre = [2622.58, 2941.96];
-export const bearing = Math.atan2(0.475, 0.88);
+export { centre, bearing };
+const [east, south] = axis;
+export const churchRotation = `mat2(${east},-${south},${south},${east})`;
 
 // The city provides the full dome in level 17 but constant UVs on all
 // church faces. Use local metre coordinates on both sets of triangles.
@@ -15,7 +17,7 @@ float churchLine(float d,float w,float pixel){
  return 1.-smoothstep(w-.5*pixel,w+.5*pixel,abs(d));
 }
 vec3 churchFinish(vec2 q,float y,vec3 n,vec3 view,float sun){
- vec2 N=mat2(.88,-.475,.475,.88)*n.xz;
+ vec2 N=${churchRotation}*n.xz;
  float px=max(.003,length(fwidth(q))*.68);
  float py=max(.003,fwidth(y));
  vec3 light=daylight?vec3(.69,.754,.84)+vec3(.45,.37,.28)*sun:vec3(.19,.254,.415);

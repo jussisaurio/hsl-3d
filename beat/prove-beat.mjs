@@ -30,26 +30,23 @@ const { interpolate } = await import(base + "/timeline.js");
 const { splitReplay } = await import(base + "/replay-columns.js");
 const { packReplay, openReplay } = await import(base + "/replay-codec.js");
 const read = (p) => readFileSync(base + "/public/" + p);
-const project = (lat, lon) => [
-  ((lon / 360) * 16384 + 8192 - 9327) * 1216,
-  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
-    1216,
-];
+const { roofCell } = await import(base + "/domain/roof-grid.js");
+const { project, tileSize, originX, originZ, stationTile, tileKey } = await import(base + "/domain/grid.js");
 for (const file of readdirSync(base + "/public/tiles")
   .filter((f) => f.endsWith(".pbf"))
   .sort()) {
   const [a, b] = file.slice(0, -4).split("-").map(Number);
-  if (quick && file !== "9327-4742.pbf") continue;
+  if (quick && file !== stationTile + ".pbf") continue;
   const layer = new VectorTile(new PbfReader(read("tiles/" + file))).layers
     .transportation;
   const { rails } = roads(layer, []);
-  tramTile({ x: a - 9327, y: b - 4742 }, rails, []);
+  tramTile({ x: a - originX, y: b - originZ }, rails, []);
 }
 const canopies = JSON.parse(read("canopies.json"));
 function mask(c) {
-  const tx = Math.floor(c.x / 1216),
-    tz = Math.floor(c.z / 1216);
-  const key = tx + 9327 + "-" + (tz + 4742);
+  const tx = Math.floor(c.x / tileSize),
+    tz = Math.floor(c.z / tileSize);
+  const key = tileKey(tx, tz);
   if (!footprints.has(key)) {
     const tile = new VectorTile(new PbfReader(read("tiles/" + key + ".pbf")));
     const props = JSON.parse(read("props/" + key + ".json"));
@@ -66,8 +63,7 @@ function mask(c) {
       key,
       (x, z) =>
         heights[
-          Math.floor((z - tz * 1216) / 2) * 608 +
-            Math.floor((x - tx * 1216) / 2)
+          roofCell(x - tx * tileSize, z - tz * tileSize)
         ] || -Infinity,
     );
   }

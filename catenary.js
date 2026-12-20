@@ -1,3 +1,4 @@
+import { tileSize } from "./domain/grid.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 
@@ -61,9 +62,18 @@ export function mountCatenary(entry, wires) {
   g.setAttribute("startPoint", new T.InterleavedBufferAttribute(data, 3, 0));
   g.setAttribute("endPoint", new T.InterleavedBufferAttribute(data, 3, 3));
   g.setAttribute("gauge", new T.InterleavedBufferAttribute(data, 2, 6));
-  g.boundingSphere = new T.Sphere(new T.Vector3(608, 55, 608), 870);
+  // The position attribute describes a unit quad. Cull by the wire runs,
+  // including segments that continue beyond the tile edge.
+  const bounds = new T.Box3().setFromBufferAttribute(g.attributes.startPoint);
+  bounds.union(new T.Box3().setFromBufferAttribute(g.attributes.endPoint));
+  let diameter = 0;
+  for (let i = 0; i < g.instanceCount; i++)
+    diameter = Math.max(diameter, g.attributes.gauge.getX(i));
+  g.boundingSphere = bounds
+    .expandByScalar(diameter / 2)
+    .getBoundingSphere(new T.Sphere());
   const mesh = new T.Mesh(g, material);
-  mesh.position.set(entry.x * 1216, 0, entry.y * 1216);
+  mesh.position.set(entry.x * tileSize, 0, entry.y * tileSize);
   mesh.onBeforeRender = (renderer) => renderer.getDrawingBufferSize(viewport);
   mesh.visible = false;
   entry.group.add(mesh);

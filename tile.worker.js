@@ -1,3 +1,4 @@
+import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
 import { tileSize as size, stationTile } from "./domain/grid.js";
 import { packBuildings } from "./building-mesh.js";
@@ -362,7 +363,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const parts = city?.parts || [];
     const landmarks =
       city && key === stationTile
-        ? [city.mask[218 * 608 + 365], city.mask[181 * 608 + 95]]
+        ? landmarkCoverage(city.mask)
         : null;
     const tracks =
       key === stationTile ? stationTracks(layers.transportation, size) : null;

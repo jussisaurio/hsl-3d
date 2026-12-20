@@ -1,3 +1,4 @@
+import { regionalMap } from "./domain/map-frame.js";
 import { cellAt, destination, worldX, worldZ } from "./radar-cell.mjs";
 
 const city = [50, 52, 32],
@@ -43,10 +44,10 @@ export function radar(canvas, actions, api, close, el, put) {
         const z = worldZ(top + y);
         g.drawImage(
           image,
-          (worldX(left) + 27968) / 30.4,
-          (z + 26752) / 30.4,
-          (worldX(left + size) - worldX(left)) / 30.4,
-          (worldZ(top + y + 1) - z) / 30.4,
+          regionalMap.u(worldX(left)) * image.naturalWidth,
+          regionalMap.v(z) * image.naturalHeight,
+          (worldX(left + size) - worldX(left)) / regionalMap.width * image.naturalWidth,
+          (worldZ(top + y + 1) - z) / regionalMap.height * image.naturalHeight,
           0,
           y * scale,
           256,

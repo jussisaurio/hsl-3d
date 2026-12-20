@@ -11,11 +11,8 @@ const { footways } = await import(base + "/footways.js");
 const { roads } = await import(base + "/road-strips.js");
 const { extrude } = await import(base + "/buildings.js");
 const read = (p) => readFileSync(base + "/public/" + p);
-const project = ([lat, lon]) => [
-  ((lon / 360) * 16384 + 8192 - 9327) * 1216,
-  (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) - 4742) *
-    1216,
-];
+const { roofCell } = await import(base + "/domain/roof-grid.js");
+const { project, tileSize, originX, originZ } = await import(base + "/domain/grid.js");
 const patterns = new Map();
 for (const file of readdirSync(base + "/public/routes").filter((s) =>
   /^tram.*\.json$/.test(s),
@@ -23,7 +20,7 @@ for (const file of readdirSync(base + "/public/routes").filter((s) =>
   const line = file.slice(4, -5);
   const spans = [];
   for (const route of JSON.parse(read("routes/" + file))) {
-    const coords = route.line.map(project);
+    const coords = route.line.map(([lat, lon]) => project(lat, lon));
     for (let i = 1; i < coords.length; i++) {
       const [x, z] = coords[i - 1],
         [u, v] = coords[i],
@@ -102,13 +99,13 @@ for (const file of readdirSync(base + "/public/tiles")
       props.ridges,
     ).heights;
   const roof = (x, z) =>
-    heights?.[Math.floor(z / 2) * 608 + Math.floor(x / 2)] || -Infinity;
+    heights?.[roofCell(x, z)] || -Infinity;
   function blocked(px, pz, dx, dz) {
     for (let j = 0; j <= 4; j++) {
       const x = px - dx * 0.25 * j,
         z = pz - dz * 0.25 * j;
       if (
-        Math.min(x, z, 1216 - x, 1216 - z) < 4 ||
+        Math.min(x, z, tileSize - x, tileSize - z) < 4 ||
         occupied(x, z, 0.65) ||
         roofFloor(x, z, roof) > 1.7
       )
@@ -136,8 +133,8 @@ for (const file of readdirSync(base + "/public/tiles")
         safe++;
         if (safe < 27 || k - last < 10) continue;
         last = k;
-        const fx = px + 1216 * (a - 9327),
-          fz = pz + 1216 * (b - 4742);
+        const fx = px + tileSize * (a - originX),
+          fz = pz + tileSize * (b - originZ);
         const length = Math.min(48, safe - 2);
         const lines = [];
         let side;

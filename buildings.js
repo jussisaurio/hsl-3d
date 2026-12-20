@@ -1,12 +1,13 @@
-import { stationTile } from "./domain/grid.js";
-import { pasilaPart, pasilaPiers } from "./pasila.js";
+import { replacesBuilding } from "./domain/landmarks.js";
+import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
+import { stationTile, tileSize as size } from "./domain/grid.js";
+import { pasilaTile, pasilaPart, pasilaPiers } from "./pasila.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { classifyRings } from "@mapbox/vector-tile";
 import { localHeight } from "./surface.js";
 import { alphabet } from "./building-style.js";
 import earcut from "earcut";
-const size = 1216;
-export const cells = size / 2;
+export { cells };
 // A compact 2 m roof grid for camera collision. Rasterize the same triangles
 // that are drawn, so courtyards stay open and stacked parts use the highest roof.
 function raster(heights, a, b, c, h, visit) {
@@ -16,11 +17,11 @@ function raster(heights, a, b, c, h, visit) {
     [c, a],
   ];
   for (
-    let j = Math.max(0, Math.ceil((Math.min(a.y, b.y, c.y) - 1) / 2));
-    j < cells && 2 * j + 1 < Math.max(a.y, b.y, c.y);
+    let j = Math.max(0, Math.ceil((Math.min(a.y, b.y, c.y) - roofStep / 2) / roofStep));
+    j < cells && (j + 0.5) * roofStep < Math.max(a.y, b.y, c.y);
     j++
   ) {
-    const y = 2 * j + 1;
+    const y = (j + 0.5) * roofStep;
     let left = Infinity,
       right = -Infinity;
     for (const [p, q] of edges) {
@@ -30,12 +31,12 @@ function raster(heights, a, b, c, h, visit) {
       right = Math.max(right, x);
     }
     for (
-      let i = Math.max(0, Math.ceil((left - 1) / 2));
-      i < cells && 2 * i + 1 < right;
+      let i = Math.max(0, Math.ceil((left - roofStep / 2) / roofStep));
+      i < cells && (i + 0.5) * roofStep < right;
       i++
     ) {
       const index = j * cells + i;
-      if (visit) visit(index, i * 2 + 1, y);
+      if (visit) visit(index, (i + 0.5) * roofStep, y);
       heights[index] = Math.max(heights[index], Math.min(255, Math.ceil(h)));
     }
   }
@@ -57,8 +58,8 @@ function covered(points, triangles, mask) {
       [b, c, a],
       [c, a, b],
     ]) {
-      const x = Math.floor((2 * p.x + q.x + r.x) / 8),
-        z = Math.floor((2 * p.y + q.y + r.y) / 8);
+      const x = Math.floor((2 * p.x + q.x + r.x) / (4 * roofStep)),
+        z = Math.floor((2 * p.y + q.y + r.y) / (4 * roofStep));
       if (x < 0 || x >= cells || z < 0 || z >= cells) continue;
       total += area;
       if (mask[z * cells + x]) overlap += area;
@@ -146,14 +147,10 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     if (r.hide_3d || sourceHeight <= sourceBase) continue;
     // Consume every polygon's finish, even if a station replacement
     // or the survey mask will suppress its geometry.
-    const stationPart =
-      key === stationTile &&
-      ((String(f.id).startsWith("1542850") &&
-        Math.abs((f.loadGeometry()[0][0].x * size) / f.extent - 731) < 43) ||
-        f.id === 3963733702);
+    const stationPart = replacesBuilding(key, f.id);
 
     for (let rings of classifyRings(f.loadGeometry())) {
-      const station = key === "9326-4739"
+      const station = key === pasilaTile
         ? pasilaPart(f.id, rings, size / f.extent)
         : undefined;
       let points = [],
@@ -453,13 +450,13 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       const x = supports[k],
         z = supports[k + 1];
       for (
-        let j = Math.max(0, Math.floor((z - 0.55) / 2));
-        j < cells && j * 2 <= z + 0.55;
+        let j = Math.max(0, Math.floor((z - 0.55) / roofStep));
+        j < cells && j * roofStep <= z + 0.55;
         j++
       )
         for (
-          let i = Math.max(0, Math.floor((x - 0.55) / 2));
-          i < cells && i * 2 <= x + 0.55;
+          let i = Math.max(0, Math.floor((x - 0.55) / roofStep));
+          i < cells && i * roofStep <= x + 0.55;
           i++
         ) {
           const index = j * cells + i;
@@ -485,11 +482,11 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
           heights[(j - 1) * cells + i - 1] >= h)
       )
         continue;
-      for (let k = 1; k <= i && k * 0.75 <= j && (k * 2) / 0.72 < h; k++) {
+      for (let k = 1; k <= i && k * 0.75 <= j && (k * roofStep) / 0.72 < h; k++) {
         const index = (j - Math.round(k * 0.75)) * cells + i - k;
         horizon[index] = Math.max(
           horizon[index],
-          Math.round(h - (k * 2) / 0.72),
+          Math.round(h - (k * roofStep) / 0.72),
         );
       }
     }

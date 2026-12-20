@@ -1,3 +1,4 @@
+import { puzzleMap } from "./domain/map-frame.js";
 // One entry per vehicle and departure snapshot. No account or remote storage.
 export const labels = {
   bus: "Bus",
@@ -62,8 +63,8 @@ export function shuffle(items, random = Math.random) {
   return result;
 }
 export function locate(view, u, v) {
-  const x = u * 5200 - 2150,
-    z = v * 5200 - 1800;
+  const x = puzzleMap.x(u),
+    z = puzzleMap.z(v);
   const metres = Math.round(Math.hypot(view[0] - x, view[1] - z));
   const points = Math.round(1000 * Math.exp(-metres / 650));
   return { metres, points };

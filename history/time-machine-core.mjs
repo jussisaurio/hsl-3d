@@ -1,11 +1,6 @@
+import { xOf, zOf } from "../domain/grid.js";
 export function point({ lat, lon }) {
-  return {
-    x: 1216 * ((lon / 360) * 16384 + 8192 - 9327),
-    z:
-      1216 *
-      (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-        4742),
-  };
+  return { x: xOf(lon), z: zOf(lat) };
 }
 export function nearest(records, { x, z }) {
   let best = Infinity,
