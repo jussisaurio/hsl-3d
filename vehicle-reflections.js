@@ -45,15 +45,18 @@ export function updateVehicleEnvironment(
   // frame free between faces at 60 Hz and stop on adaptive downshift.
   if (compact && now - faceTime < 25) return;
   const eye = probeEye.value;
-  if (lastDay !== daylight.value || Math.hypot(x - eye.x, z - eye.z) > 26) {
+  const travel = Math.hypot(x - eye.x, z - eye.z);
+  if (lastDay !== daylight.value || travel > 26) {
     next = 0;
     probeWeight.value = 0;
   }
   if (
     next === 0 &&
     probeWeight.value > 0 &&
-    now - last < 420 &&
-    Math.hypot(x - eye.x, z - eye.z) < 1.5
+    // Layer 1 excludes moving traffic. While parked, keep the same nearby
+    // buildings and refresh once a second for streamed detail and signals.
+    now - last < (travel < 0.25 ? 1000 : 420) &&
+    travel < 1.5
   )
     return;
   if (!probe) {

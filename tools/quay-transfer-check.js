@@ -59,7 +59,10 @@ try {
         await shot("aisle");
         console.log("progress", before, await distance());
         assert((await distance()) < before - 3);
-        if (process.argv.includes("--through")) {
+        if (
+          process.argv.includes("--through") ||
+          process.argv.includes("--board")
+        ) {
           await page.keyboard.down("Shift");
           await page.keyboard.down("w");
           let best = await distance(),
@@ -79,6 +82,35 @@ try {
           console.log("arrived", await bearing.innerText());
           await shot("arrived");
           assert.match(await bearing.innerText(), /Replay.*H0431/);
+          if (process.argv.includes("--board")) {
+            const predicted = await bearing.locator("em").innerText();
+            assert.match(predicted, /^≈\d+ s$/);
+            const waiting = Date.now();
+            const match = page.locator("#boarding button[data-requested]");
+            await match.waitFor({ timeout: 95000 });
+            console.log(
+              "waited",
+              Date.now() - waiting,
+              await match.innerText(),
+            );
+            const seconds = (Date.now() - waiting) / 1000;
+            assert(
+              Math.abs(parseInt(predicted.slice(1)) - seconds) < 3,
+              predicted + " vs " + seconds,
+            );
+            await shot("boarding");
+            assert.match(await match.innerText(), /Messukeskus/);
+            if (phone) await match.tap();
+            else await page.keyboard.press("e");
+            await page.waitForSelector("body.seated #line");
+            assert.match(await page.innerText("#line"), /2/);
+            await shot("aboard");
+            if (phone) await click("#ride-leave");
+            else await page.keyboard.press("Escape");
+            await page.waitForSelector("#mode-pan[aria-pressed=true]");
+            assert.deepEqual(errors, []);
+            continue;
+          }
         }
         await click("#search");
         await page.fill("#finder input", "19");

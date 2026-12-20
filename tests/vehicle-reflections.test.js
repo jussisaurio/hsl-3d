@@ -59,3 +59,9 @@ assert.equal(frame(710, 0.77, false), 0);
 console.log(
   "Compact reflection budget, camera cuts and lighting changes verified",
 );
+faces.length = 0;
+for (let frameNumber = 0; frameNumber < 180; frameNumber++)
+  frame(1000 + (frameNumber * 1000) / 60, 0.77, true, 80);
+assert.deepEqual(faces, [0, 4, 1, 5, 0, 4, 1, 5, 0, 4, 1, 5]);
+frame(4010, 0.77, true, 80.5);
+assert.equal(faces.length, 13);

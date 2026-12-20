@@ -265,6 +265,8 @@ window.addEventListener(
 let closed = false;
 export { boardingOptions } from "./boarding.js";
 import "./boarding.css";
+import { replayWindow } from "./feed.js";
+import { recordedWait } from "./replay-wait.js";
 import { sightings, terminus } from "./stop-search.js";
 import { streetTarget, bearing } from "./walk-guide.js";
 import { nextDeparture } from "./stops.js";
@@ -611,10 +613,22 @@ function scan(
         ? mode + " · " + row[4] + " next"
         : (online ? "Waiting · " : "Replay · ") + row[4],
     );
-    write(range, Math.round(Math.hypot(wanted.x - x, wanted.z - z)) + " m");
+    let wait;
+    if (!online) {
+      const window = replayWindow();
+      if (wanted.until !== window.until && rows.some(p => p[4] === row[4])) {
+        wanted.until = window.until;
+        wanted.wait = recordedWait(wanted, rows, window);
+      }
+      wait = wanted.wait?.(time);
+    }
+    write(range, wait == null
+      ? Math.round(Math.hypot(wanted.x - x, wanted.z - z)) + " m"
+      : "≈" + wait + " s");
     const title = vehicle
       ? "Face " + mode + " " + line + " · Reports " + row[4] + " next"
-      : "Face " + row[5] + " · Waiting for " + line;
+      : "Face " + row[5] + " · Waiting for " + line +
+        (wait == null ? "" : " · Replay stop in about " + wait + " seconds");
     if (guide.title !== title) {
       guide.title = title;
       guide.setAttribute("aria-label", title);

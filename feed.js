@@ -211,6 +211,9 @@ const vehicles = [], nearby = idleFleet();
 // Reuse the full recording already fetched for offline operation. Never seek
 // while the short opening pack is still being extended.
 const tramDeparture = 1797190533;
+export function replayWindow() {
+  return { streams: recorded, from: start + 4, until: end - 1 };
+}
 export function canReplayTram() {
   return end >= tramDeparture + 35 && start <= tramDeparture &&
     recorded.get("40-422")?.points.at(-1)?.time >= tramDeparture + 35;

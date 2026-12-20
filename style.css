@@ -876,7 +876,7 @@ body.seated #punch {height:28px;align-self:end}
   }
 }
 
-  body.chasing #info.ride-pocket {
+  body.chasing #info.ride-pocket:not([hidden]) {
     display: grid;
     grid-template-columns: minmax(0,1fr) auto auto;
     align-items: center;

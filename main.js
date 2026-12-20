@@ -715,7 +715,10 @@ function choose(id) {
   waitingSince = heldPose = null;
   setChase(false);
   follow = false;
-  $("#info").hidden = !id;
+  // The selection can change between frames. Publish the panel with the
+  // new pose, never the last rider's line, destination or Get off action.
+  $("#info").hidden = true;
+  vehicleTick = -1;
 }
 function setFilter(m) {
   filter = m;
@@ -2067,6 +2070,7 @@ function frame(now) {
             ? " · Estimated route"
             : "");
       if (report.textContent !== detail) report.textContent = detail;
+      setHidden("#info", false);
     }
     if (heldPose && !wasWaiting) {
       $("#telemetry").hidden = false;
