@@ -113,7 +113,7 @@ The Worker stores daily totals and separate private visit batches for 30 UTC day
 
 ## First ride
 
-When live service is quiet on the unfiltered home map for five seconds and the recording is ready, **Replay tram 7** offers a recorded trip to Snellmaninkatu. Tap the ticket, look around, press the simulated **STOP**, then **Get off**. Leaving the replay restores live service if connected. Moving the map away, selecting a mode filter or getting a fresh moving service clears the offer. Test with `node tools/core-ride-check.js --quiet`.
+When live service is quiet on the unfiltered home map for five seconds and the recording is ready, **Replay tram 7** offers a recorded trip to Snellmaninkatu. Tap the ticket, look around, press the simulated **STOP**, then **Get off**. The street stays in Replay when you get off. You can board again or watch the recorded tram leave. Tap **Go live** when connected to return to current service without moving from the platform. Leaving Walk for Pan also releases the recording. Moving the map away, selecting a mode filter or getting a fresh moving service clears the offer. Test with `node tools/core-ride-check.js --quiet --depart`.
 
 ## Side trips
 

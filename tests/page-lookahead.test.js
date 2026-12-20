@@ -1,3 +1,4 @@
+import { decodeSections } from "../sightlines.js";
 import { cabView } from "../cab-view.js";
 import { dimensions } from "../vehicle-model.js";
 import assert from "node:assert/strict";
@@ -151,6 +152,27 @@ globalThis.createImageBitmap = async () => {
   return { close() {} };
 };
 Object.defineProperty(navigator, "onLine", { value: true });
+// Across Snellmaninkatu from the recorded tram, two narrow seam pages
+// fill the phone view. The camera itself sits inside a much larger page.
+{
+  const pages = JSON.parse(read("/city/detail/index.json"));
+  const sections = await decodeSections(new Response(read("/city/detail/sections.bin")), pages);
+  const state = {
+    pages, active: new Map(), failed: new Set(), sections,
+    sectionsRequested: true, loading: true,
+  };
+  const entry = {key: "9327-4742", city: [{}], compact: true, detailPhotos: state};
+  const camera = new T.PerspectiveCamera(70, 390/844, 0.1, 1500);
+  camera.position.set(731.8, 11, 31.4);
+  camera.lookAt(740.8, 11, 27);
+  camera.updateMatrixWorld();
+  const frustum = new T.Frustum().setFromProjectionMatrix(
+    new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  updateCityDetail(entry, 731.8, 31.4, 5.5, camera, frustum);
+  assert.deepEqual([...state.wanted].map(p => p.key).sort(),
+    ["17-74620-37935", "17-74621-37935"]);
+}
 // A buffered quarter-turn near a district wall ranks the same resident
 // page twice. The predicted camera only carries a world matrix.
 {

@@ -21,12 +21,15 @@ export function signature(pages) {
 
 // Project horizontal rays through the screen. Count the first wall in
 // each section, rather than counting a whole block through its neighbours.
-export function frontage(grid, camera) {
-  const { x, z } = camera.position;
-  const m = camera.matrixWorld.elements,
+export function frontage(grid, camera, street = false, view = camera.matrixWorld, shiftX = 0, shiftZ = 0) {
+  const m = view.elements,
+    x = m[12] + shiftX, z = m[14] + shiftZ,
     projection = camera.projectionMatrix.elements;
   const votes = new Map();
-  const columns = 49;
+  // Compact street views have only two detail slots. Cast a short fan
+  // through the actual phone viewport, including the wall beside the stop.
+  const columns = street ? 25 : 49;
+  const reach = street ? 46 : 470;
   for (let i = 0; i < columns; i++) {
     const u = ((i + 0.5) * 2) / columns - 1;
     const lateral = (u + projection[8]) / projection[0];
@@ -36,7 +39,7 @@ export function frontage(grid, camera) {
     const dx = ax * step,
       dz = az * step;
     let pending = (1 << levels.length) - 1;
-    for (let d = 1; d <= 470 && pending; d++) {
+    for (let d = 1; d <= reach && pending; d++) {
       const a = Math.floor((x + d * dx) * 0.5),
         b = Math.floor((z + d * dz) * 0.5);
       if (a < 0 || b < 0 || a >= size || b >= size) continue;
@@ -45,13 +48,13 @@ export function frontage(grid, camera) {
         const id = grid[a + (b + j * size) * size];
         if (!id) continue;
         pending &= ~(1 << j);
-        if (d < 95) continue;
+        if (!street && d < 95) continue;
         // Retain the quay in front of taller blocks. The low slice
         // covers the ground floor and the visually prominent waterline.
         const weight =
           (j === 0 ? 1.95 : j === 1 ? 0.79 : 0.46) *
           (1 - 0.68 * u * u) *
-          (1 - 0.00155 * d);
+          (street ? 2 * (1 - d / 60) : 1 - 0.00155 * d);
         votes.set(id - 1, (votes.get(id - 1) || 0) + weight);
       }
     }

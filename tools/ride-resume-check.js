@@ -7,7 +7,10 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => {
+    console.error(e);
+    errors.push(e.message);
+  });
   page.setDefaultTimeout(12000);
   await page.addInitScript(() => {
     const Worker = window.Worker;
@@ -19,6 +22,16 @@ try {
         if (!String(url).includes("hfp.worker"))
           return new Worker(url, options);
         window.hfp = this;
+      }
+      // The operator view subscribes to the same worker as the fleet.
+      postMessage(request) {
+        this.radio = request;
+        if (request)
+          queueMicrotask(() =>
+            this.onmessage?.({
+              data: { token: request.token, status: "listening" },
+            }),
+          );
       }
       terminate() {
         window.hfp = null;
@@ -73,6 +86,7 @@ try {
       document.querySelector("#line").dataset.id,
       document.querySelector("#status").textContent,
     ]);
+  await page.waitForFunction(() => window.hfp?.radio?.id === "resume-bus");
   console.log("before", await state());
   // Playwright forces page focus even in background tabs. Exercise the
   // visibility handlers explicitly. Time, worker expiry and rendering are real.
@@ -106,6 +120,7 @@ try {
   );
   await page.evaluate(() => window.report());
   await page.waitForTimeout(950);
+  await page.waitForFunction(() => window.hfp?.radio?.id === "resume-bus");
   console.log("reconnected", await state());
   assert.deepEqual(await state(), [true, "resume-bus", "Live"]);
   assert.equal(

@@ -133,6 +133,19 @@ i {
   text-transform: uppercase;
   color: #ffd18a;
 }
+#back-live[hidden] {display:none}
+#back-live {
+  height: 36px;
+  padding: 0 9px;
+  background: #b0f4dc;
+  color: #072b2c;
+  font-size: 12px;
+  border-radius: 9px;
+}
+@container (max-width: 640px) {
+  header:has(#back-live:not([hidden])) > :is(strong,i,svg) {display:none}
+  header:has(#back-live:not([hidden])) {gap:4px;padding:0 4px}
+}
 #status.live {
   color: #56edb2;
 }

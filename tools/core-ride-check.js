@@ -61,6 +61,7 @@ try {
           .locator("#hop")
           .filter({ hasText: "Replay tram 7" })
           .waitFor();
+        assert(await page.isHidden("#back-live"));
         await shot("quiet");
         await tap("#hop");
         await page.waitForSelector("body.seated #request-stop");
@@ -72,11 +73,38 @@ try {
         assert.match(await page.innerText("#alight"), /Snellmaninkatu/);
         await tap("#alight");
         await page.waitForSelector("#mode-walk[aria-pressed=true]");
-        await page.waitForSelector("#status.live");
+        await page.waitForSelector("#back-live");
         await shot("quiet-street");
         const ms = Date.now() - started;
         console.log(engine.name(), "Home to street", ms, "ms");
         assert(ms < 60000);
+        await page.waitForTimeout(3500);
+        await shot("quiet-settled");
+        assert.equal(await page.textContent("#status"), "Replay");
+        const tram = page.locator('#boarding [data-vehicle="40-422"]');
+
+        await tram.waitFor();
+        assert.match(await tram.innerText(), /Snellmaninkatu/);
+        for (const width of phone ? [320, 360, 390] : [800, 1400]) {
+          await page.setViewportSize({ width, height: phone ? 844 : 880 });
+          const header = await page.locator("header").boundingBox();
+          const tools = await page.locator("#top").boundingBox();
+          assert(
+            header.x + header.width <= tools.x,
+            JSON.stringify({ width, header, tools }),
+          );
+        }
+        if (process.argv.includes("--depart")) {
+          await tram.waitFor({ state: "hidden", timeout: 36000 });
+          await page.waitForTimeout(4200);
+          await shot("quiet-departure");
+          assert.equal(await page.textContent("#status"), "Replay");
+        }
+        await tap("#back-live");
+        await page.waitForSelector("#status.live");
+        await tram.waitFor({ state: "hidden" });
+        assert(await page.isVisible("#mode-walk[aria-pressed=true]"));
+        assert(await page.isHidden("#back-live"));
         assert.deepEqual(errors, []);
         continue;
       }

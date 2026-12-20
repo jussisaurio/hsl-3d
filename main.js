@@ -1440,7 +1440,14 @@ function cancelBoard() {
 function readyToBoard(v) {
   return v.mode === "ferry" || (models.ready(v.mode) && !streetPending(v.x, v.z));
 }
-let replayRequested = false;
+let replayRequested = false, replayVisit = false;
+$("#back-live").onclick = () => {
+  if (!replayVisit || !walking || pendingBoard || selected) return;
+  replayVisit = false;
+  lastExit = undefined;
+  stamp = 0;
+  wake();
+};
 const hops = lineHops($("#hop"), names, offer => {
   if (offer.replay) {
     replayRequested = true;
@@ -1913,12 +1920,16 @@ function frame(now) {
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
+  // Keep the entire recorded street together after stepping off the
+  // introductory tram. Fleet IDs can be reused on unrelated live trips.
+  const visiting = replayVisit && walking && lastExit != null && !selected;
   const feed = read(now, x, z, localView ? dist : 0, !idleLocal, idlePlanes,
-    intro ? false : pendingBoard?.online ?? (follow && selected ? online : undefined));
+    intro || visiting ? false : pendingBoard?.online ?? (follow && selected ? online : undefined));
   const inRange=feed.local;
   vehicles = feed.vehicles;
   if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
   online = feed.online;
+  if (online) replayVisit = false;
   feedTime = feed.time;
   feedSecond = Math.floor(feedTime);
   // Advance the followed hull once, before the camera and reflection passes.
@@ -1936,7 +1947,10 @@ function frame(now) {
   monitor?.mark(3);
   if (intro) {
     const tram = vehicles.find(a => a.id === intro && a.line === "7");
-    if (tram) board(tram, true);
+    if (tram) {
+      replayVisit = true;
+      board(tram, true);
+    }
   }
   if (startRide && vehicles.length) {
     startRide = false;
@@ -1990,6 +2004,7 @@ function frame(now) {
       const clockText = timeText(feed.time * 1000);
       if ($("time").textContent !== clockText) $("time").textContent = clockText;
       const status = online ? (heldPose ? "Reconnecting" : "Live") : "Replay";
+      setHidden("#back-live", !(visiting && feed.connected && !pendingBoard));
       if ($("#status").textContent !== status) $("#status").textContent = status;
       $("#status").classList.toggle("live", online && !heldPose);
       for (const mode of modes) modeCounts[mode] = 0;

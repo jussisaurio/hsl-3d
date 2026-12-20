@@ -253,7 +253,11 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   const state = entry.detailPhotos || start(entry);
   if (!state.pages) return;
   const eye = camera?.position;
-  // Only horizontal, low views can see distant walls across the harbour.
+  // At street height a page whose bounds enclose the camera may have
+  // no visible walls. Use the same section grid as the harbour view.
+  const harbour = x > 550 && z > 670;
+  const street = !harbour && entry.compact && distance <= 30 &&
+    eye && eye.x >= 0 && eye.z >= 0 && eye.x < 1216 && eye.z < 1216;
   // Keep the normal street and aerial rankings when the horizon is offscreen.
   const scan =
     centre &&
@@ -262,8 +266,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
     distance < 120 &&
     eye.y < 22 &&
     Math.abs(camera.matrixWorld.elements[9]) < 0.32 &&
-    x > 550 &&
-    z > 670;
+    (harbour || street);
   if (scan && !state.sectionsRequested) {
     state.sectionsRequested = true;
     get("sections.bin", state)
@@ -277,7 +280,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
       });
   }
   const visible =
-    scan && state.sections ? frontage(state.sections, camera) : null;
+    scan && state.sections ? frontage(state.sections, camera, street) : null;
   ranked = true;
   const priority = rankPages(entry,state,x,z,distance,camera,frustum,centre,margin,visible);
   state.wanted = new Set(priority.map((p) => p.page));
@@ -308,7 +311,7 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
   if (state.loading) return;
   const next = priority.find((p) => !state.active.has(p.page));
   if (!next) {
-    if (future && !scan && margin === 0) {
+    if (future && (!scan || street) && margin === 0) {
       // Rotate both the lens offset and the view around the vehicle.
       // This scratch view is only used below the aerial roof-ranking range.
       const turn = future.turn && distance < 112 && camera && frustum;
@@ -319,11 +322,16 @@ export function updateCityDetail(entry, x, z, distance, camera, frustum, rendere
           .multiply(camera.matrixWorld);
         rotated.setFromProjectionMatrix(work.copy(m).invert().premultiply(camera.projectionMatrix));
       }
+      const dx = future.dx ?? future.x - x;
+      const dz = future.dz ?? future.z - z;
+      const upcoming = visible && street
+        ? frontage(state.sections, camera, true, turn ? virtual.matrixWorld : camera.matrixWorld,
+            turn ? 0 : dx, turn ? 0 : dz)
+        : null;
       const predicted = turn
-        ? rankPages(entry, state, future.x, future.z, distance, virtual, rotated, centre, margin, null)
+        ? rankPages(entry, state, future.x, future.z, distance, virtual, rotated, centre, margin, upcoming)
         : rankPages(entry, state, future.x, future.z, future.distance ?? distance,
-            camera, frustum, centre, margin, null,
-            future.dx ?? future.x-x, future.dz ?? future.z-z, future.dy ?? 0);
+            camera, frustum, centre, margin, upcoming, dx, dz, future.dy ?? 0);
       const incoming = predicted.find(p => !state.active.has(p.page));
       if (incoming) offer = {state,page:incoming.page};
     }
