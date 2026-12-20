@@ -40,6 +40,16 @@ try {
   }
   await page.click("#trips");
   await page.waitForFunction(() => !!window.finishImport);
+  // Key repeats, modifier transitions and composition are not new map actions.
+  await page.keyboard.press("Shift");
+  await page.evaluate(() => {
+    for (const flags of [{repeat:true}, {isComposing:true}]) {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", {
+        bubbles:true, key:"w", code:"KeyW", ...flags,
+      }));
+    }
+  });
+  assert.equal(await page.getAttribute("#trips","aria-busy"), "true");
   await page.click("#search");
   await release();
   assert(await page.isHidden("#excursion"), "stale Side Trips replaced search");

@@ -30,6 +30,13 @@ export function rideCamera(state) {
   fold.onclick = () => compact(!info.classList.contains("ride-mini"));
   let busy = false;
   const controller = {
+    control(action) {
+      if (info.hidden) return false;
+      const button = { fold, photo }[action];
+      if (!button || button.disabled) return false;
+      button.click();
+      return true;
+    },
     reset() {
       cancelAnimationFrame(shutter);
       if (info.classList.contains("ride-mini")) compact(false);
@@ -101,27 +108,5 @@ export function rideCamera(state) {
     }
     shutter = requestAnimationFrame(afterRender);
   };
-  window.addEventListener("keydown", (event) => {
-    if (
-      event.defaultPrevented ||
-      event.isComposing ||
-      event.repeat ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey ||
-      event.shiftKey ||
-      !document.body.classList.contains("seated") ||
-      info.hidden ||
-      document.body.classList.contains("on-trip") ||
-      !document.querySelector("#finder").hidden ||
-      !document.querySelector("#source").hidden ||
-      event.target.closest?.("input,textarea,select,dialog,[contenteditable]")
-    )
-      return;
-    if (event.code === "KeyH") fold.click();
-    else if (event.code === "KeyP") photo.click();
-    else return;
-    event.preventDefault();
-  });
   return controller;
 }

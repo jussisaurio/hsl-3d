@@ -1,3 +1,5 @@
+import { travelKeys, travelHint } from "./application/travel.js";
+import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { transitModes, colors, labels as names } from "./presentation/transit-modes.js";
 import { tripLink } from "./application/trip-link.js";
 import { installRideControls } from "./presentation/ride-controls.js";
@@ -60,10 +62,8 @@ import {
   roofFloor,
   groundOffset,
   trackpadZoom,
-  travelKeys,
   translateGround,
   walkLanding,
-  travelHint,
   wheelInput,
   twoFingerMotion,
 } from "./camera.js";
@@ -430,33 +430,12 @@ function interruptTour() {
   paused = null;
   tourState(false);
 }
-for (const event of [
-  "pointerdown",
-  "wheel",
-  "gesturestart",
-  "keydown",
-  "click",
-]) {
-  document.addEventListener(
-    event,
-    (e) => {
-      if (
-        (e.type !== "keydown" && e.target.closest?.("#flyover,#lighting")) ||
-        (e.type === "keydown" &&
-          ![
-            "Escape",
-            "ArrowLeft",
-            "ArrowRight",
-            "ArrowUp",
-            "ArrowDown",
-          ].includes(e.key))
-      )
-        return;
-      cancelBoard();
-      interruptTour();
-    },
-    { capture: true, passive: true },
-  );
+for (const event of ["pointerdown", "wheel", "gesturestart", "click"]) {
+  document.addEventListener(event, e => {
+    if (e.target.closest?.("#flyover,#lighting")) return;
+    cancelBoard();
+    interruptTour();
+  }, { capture: true, passive: true });
 }
 const viewport = $("#viewport");
 let viewportX = 0,
@@ -992,14 +971,6 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   dist = targetDist;
 }
 const magnify = trackpadZoom(pinch);
-// Escape belongs to the pending action before it reaches the view underneath.
-window.addEventListener("keydown", event => {
-  if (event.key === "Escape" && (navigation.pending || pendingBoard)) {
-    event.preventDefault();
-    travel.clear();
-  }
-  navigation.cancel();
-}, true);
 for (const name of ["pointerdown","wheel","gesturestart"])
   window.addEventListener(name,navigation.cancel,{capture:true,passive:true});
 for (const name of ["pointerdown", "keydown", "gesturestart"])
@@ -1503,56 +1474,49 @@ document.addEventListener("click", e => {
   if (trips?.active && e.target.closest?.("#home,#region,#flyover,#search,nav,#status,#help"))
     trips.close();
 }, true);
-window.addEventListener("keyup", travel.release);
-window.addEventListener("focusin", travel.clear, true);
-window.onkeydown = (e) => {
-  if (e.defaultPrevented || e.isComposing || e.target.isContentEditable ||
-      e.target.matches?.("textarea,select")) return;
-  if (e.key === "Escape" || e.metaKey || e.ctrlKey || e.altKey) travel.clear();
-  if (e.key === "Escape" && e.repeat) return;
-  if (e.key === "Escape") {
-    e.preventDefault();
-    return dismissForeground();
-  }
-  if (!e.repeat && !e.altKey && e.target.tagName !== "INPUT" &&
-      ((e.key === "/" && !e.metaKey && !e.ctrlKey) || ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "k"))) {
-    e.preventDefault();
-    if ($("#finder").hidden) $("#search").click();
-    $("input").focus();
-    $("input").select();
+installMapKeyboard(window, {
+  session,
+  travel,
+  actions: {
+    dismiss: dismissForeground,
+    search() {
+      if ($("#finder").hidden) $("#search").click();
+      $("input").focus();
+      $("input").select();
+    },
+    inTrips: () => !!trips?.active,
+    panelOpen: () => !$("#finder").hidden || !$("#source").hidden,
+    walkCode: key => walkHud?.enterCode(key),
+    rideControl: action => rideExit?.control(action),
+    hop() {
+      if (!$("#hop").getClientRects().length) return false;
+      $("#hop").click();
+      return true;
+    },
+    boardNearby: () => !sprint && walkHud?.boardNearest(),
+    exitRide: () => rideExit?.exit(),
+    manual() {
+      navigation.cancel();
+      cancelBoard();
+      interruptTour();
+    },
+    steer(mode) {
+      $("#source").hidden = true;
+      steer(mode);
+    },
+    trips: openTrips,
+    surprise: () => board(),
+  },
+});
+function dismissForeground() {
+  // Dismissing an unfinished request must leave the panel underneath intact.
+  if (navigation.pending || pendingBoard) {
+    navigation.cancel();
+    cancelBoard();
     return;
   }
-  if (e.target.closest?.("#finder")) return;
-  if (!trips?.active && e.target.tagName !== "INPUT" &&
-      !e.altKey && !e.metaKey && !e.ctrlKey) {
-    if (e.code === "KeyJ" && !e.repeat && $("#hop").getClientRects().length) {
-      $("#hop").click();
-      return;
-    }
-    if (e.code === "KeyE" && !e.repeat && $("#finder").hidden && $("#source").hidden &&
-        (session.walking ? !sprint && walkHud?.boardNearest() : session.chasing && rideExit?.exit())) {
-      e.preventDefault();
-      return;
-    }
-    if (travel.press(e, session.chasing)) {
-      if (!e.repeat && !session.steering && !session.chasing && !e.code.startsWith("Arrow")) steer("fly");
-      interruptTour();
-      e.preventDefault();
-      return;
-    }
-    if (!session.chasing && e.key.toLowerCase() === "l" && !e.repeat) {
-      interruptTour();
-      $("#source").hidden = true;
-      return steer(session.steering ? "pan" : "fly");
-    }
-  }
-  if (e.target.tagName !== "INPUT") {
-    if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat && ["g","t"].includes(e.key.toLowerCase()))
-      return openTrips({ kind: e.key.toLowerCase() === "t" ? "ticket" : "menu" });
-    if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) board();
-  }
-};
-function dismissForeground() {
+  navigation.cancel();
+  interruptTour();
   if (!$("#finder").hidden) {
     $("#finder").hidden = true;
     $("#search").focus({preventScroll:true});

@@ -317,52 +317,6 @@ export function trackpadZoom(apply) {
   };
 }
 
-// Physical key positions keep the same hand shape on e.g. AZERTY.
-const travelCodes = ["KeyW", "KeyA", "KeyS", "KeyD"];
-export function travelHint(layout) {
-  const keys = travelCodes.map(code => layout?.get(code));
-  return keys.every(key => key?.length === 1 && key.trim())
-    ? keys.join("").toUpperCase()
-    : "WASD (ZQSD on AZERTY)";
-}
-
-const arrows = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
-export function travelKeys() {
-  const keys = new Set();
-  return {
-    press(e, locked = false) {
-      if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
-        if (!e.repeat) keys.add(e.code);
-        return false;
-      }
-      if (!arrows.includes(e.code) && (locked || !travelCodes.includes(e.code))) return false;
-      if (!e.repeat) keys.add(e.code);
-      return true;
-    },
-    release(e) { keys.delete(e.code); },
-    clear() { keys.clear(); },
-    get active() {
-      return keys.size > Number(keys.has("ShiftLeft")) + Number(keys.has("ShiftRight"));
-    },
-    step(ms, distance, move, turn, walking = false) {
-      const dt = Math.min(50, Math.max(0, ms)) * .001;
-      const left = keys.has("ArrowLeft") - keys.has("ArrowRight");
-      const up = keys.has("ArrowUp") - keys.has("ArrowDown");
-      if (left || up) turn(left * dt * Math.PI * .65, up * dt * Math.PI * .4);
-      const right = keys.has("KeyD") - keys.has("KeyA");
-      const back = keys.has("KeyS") - keys.has("KeyW");
-      if (!right && !back) return;
-      const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
-      // Cover one camera range per second, with enough speed to cross a
-      // block at street level. Shift also works when pressed before W.
-      const speed = walking ? (running ? 5 : 1.7) : Math.max(20, distance) * (running ? 3 : 1);
-      const step = speed * dt;
-      const k = right && back ? step * Math.SQRT1_2 : step;
-      move(right * k, back * k);
-    },
-  };
-}
-
 // Use the same yaw convention as Three's YXZ camera. Positive local Z
 // is backwards. Pan and keyboard travel must share the same ground axes.
 export function translateGround(point, yaw, right, back) {

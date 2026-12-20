@@ -38,7 +38,9 @@ try {
   await page.addInitScript(() => {
     globalThis.__HSL_REPLAY__ = true;
   });
-  await page.goto(site.resolvedUrls.local[0] + "?station=day&view=junction");
+  // Measure free travel in a pedestrian square. On the junction preset
+  // a simulated car can legitimately stop the walker on the first step.
+  await page.goto(site.resolvedUrls.local[0] + "?harbor=day&view=market");
   await page.waitForFunction(() => window.pose && performance.now() > 4500);
   const position = () => page.evaluate(() => window.pose);
   for (const mode of ["walk", "fly"]) {

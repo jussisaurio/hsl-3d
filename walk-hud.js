@@ -222,46 +222,40 @@ hud.onclick = () => {
   message = "";
   dirty = true;
 };
-window.addEventListener(
-  "keydown",
-  (e) => {
-    if (
-      !active ||
-      e.defaultPrevented ||
-      e.isComposing ||
-      e.ctrlKey ||
-      e.metaKey ||
-      e.altKey ||
-      e.target.isContentEditable ||
-      e.target.matches?.("input,textarea,select")
-    )
-      return;
-    const now = performance.now();
-    if (now > expiry) code = "";
-    if (e.repeat) return;
-    const next = code + e.key.toLowerCase();
-    if (!["iddqd", "idkfa"].some((c) => c.startsWith(next))) {
-      code = e.key.toLowerCase() === "i" ? "i" : "";
-      expiry = now + 1800;
-      return;
-    }
-    e.preventDefault();
-    expiry = now + 1800;
-    code = next;
-    if (code.length < 5) return;
-    if (code === "iddqd") {
-      sisu = !sisu;
-      message = sisu ? "INFINITE" : "NORMAL";
-    } else {
-      pass = !pass;
-      message = pass ? "HSL 365" : "PASS RETURNED";
-    }
-    code = "";
+const walkCodes = new Map([
+  ["iddqd", () => {
+    sisu = !sisu;
+    return sisu ? "INFINITE" : "NORMAL";
+  }],
+  ["idkfa", () => {
+    pass = !pass;
+    return pass ? "HSL 365" : "PASS RETURNED";
+  }],
+]);
+
+export function enterCode(key) {
+  if (!active) return false;
+  const now = performance.now();
+  if (now > expiry) code = "";
+  const next = code + key;
+  expiry = now + 1800;
+  const run = walkCodes.get(next);
+  if (run) {
+    message = run();
     until = now + 3000;
     dirty = true;
-  },
-  true,
-);
+    code = "";
+    return true;
+  }
+  for (const sequence of walkCodes.keys()) {
+    if (sequence.startsWith(next)) {
+      code = next;
+      return true;
+    }
+  }
+  code = "";
+  return false;
+}
 let closed = false;
 export { boardingOptions } from "./boarding.js";
 import "./boarding.css";

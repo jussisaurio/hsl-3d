@@ -19,7 +19,8 @@ const { VectorTile } = await import(
 const { PbfReader } = await import(base + "/node_modules/pbf/index.js");
 const { roads } = await import(base + "/road-strips.js");
 const { tramTile, alignStream } = await import(base + "/tram.js");
-const { travelKeys, translateGround, slideEye, walkLanding } = await import(
+const { travelKeys } = await import(base + "/application/travel.js");
+const { translateGround, slideEye, walkLanding } = await import(
   base + "/camera.js"
 );
 const { extrude } = await import(base + "/buildings.js");

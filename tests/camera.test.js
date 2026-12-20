@@ -1,3 +1,4 @@
+import { travelKeys, travelHint } from "../application/travel.js";
 import assert from "node:assert/strict";
 import {
   hiddenByBuilding,
@@ -5,8 +6,6 @@ import {
   orbitPitch,
   groundOffset,
   wheelInput,
-  travelKeys,
-  travelHint,
   trackpadZoom,
   twoFingerMotion,
 } from "../camera.js";
