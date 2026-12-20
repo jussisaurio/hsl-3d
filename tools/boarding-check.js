@@ -44,6 +44,17 @@ const site = await createServer({
       }
     };
     window.boardingSettled=()=>!boarding.pending && session.walking && !session.selected;
+    window.attemptSourceChange=()=>{
+      const previous = { online, feedConnected };
+      try {
+        online = !online;
+        feedConnected = true;
+        document.querySelector('#boarding [data-vehicle="6-1082"]').click();
+        return session.walking && !session.selected && !boarding.pending;
+      } finally {
+        ({ online, feedConnected } = previous);
+      }
+    };
     window.attemptLateBoarding=()=>{
       const v=vehicles.find(v=>v.id==="6-1082");
       const speed=v.speed;
@@ -111,6 +122,7 @@ try {
         "Walk pad did not move",
       );
     }
+    assert(await page.evaluate(() => window.attemptSourceChange()));
     assert(await page.evaluate(() => window.attemptLateBoarding()));
     assert(await page.evaluate(() => window.deferBoarding()));
     await page.waitForFunction(() => window.boardingSettled(), null, { timeout: 3000 });

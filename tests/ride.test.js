@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { reports } from "../domain/report-window.js";
 import { offsetText, speedTrace } from "../presentation/vehicle-report.js";
-import { pickRide } from "../ride.js";
+import { pickRide } from "../domain/ride-candidates.js";
 const bus = {mode:"bus",time:50,id:"1",speed:10,x:130,z:40,line:"7",to:"A"};
 const tram = {...bus,mode:"tram",id:"2"};
 const stale = {...bus,time:40};

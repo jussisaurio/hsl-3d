@@ -14,6 +14,12 @@ export const vehicleProfiles = {
   metro: vehicleFamilies.marker,
 };
 
+// Eligibility is independent of whether the interior is streamed yet.
+export function supportsRide(mode) {
+  const profile = vehicleProfiles[mode];
+  return !!(profile?.deck || profile?.cabin);
+}
+
 export function interiorReady(profile, linked) {
   return !!(profile?.deck || (profile?.cabin && linked));
 }

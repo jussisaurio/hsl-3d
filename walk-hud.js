@@ -1,3 +1,5 @@
+import { serviceOffer, matchesOffer } from "./domain/service.js";
+import { supportsRide } from "./domain/fleet-assets.js";
 import { arrivalMetres } from "./domain/footpath.js";
 // Original low-resolution commuter portrait. Only loaded on foot.
 const hud = document.createElement("button");
@@ -277,19 +279,17 @@ let nextScan = 0,
 const cards = new Map();
 const shortcut = document.createElement("kbd");
 shortcut.textContent = "E";
-function showOptions(options, getOn, history, time) {
+function clearOptions() {
+  nearest = undefined;
+  shortcut.remove();
+  cards.clear();
+  prompt.replaceChildren();
+}
+function showOptions(options, getOn, history, { online, time }) {
   // Keep the pointer target and keyboard focus while reports change.
   // Existing services keep their slots even when their distances swap.
   for (const [id, card] of cards) {
-    if (
-      !options.some(
-        ({ v }) =>
-          v.id === id &&
-          v.line === card.line &&
-          v.to === card.to &&
-          v.mode === card.mode,
-      )
-    ) {
+    if (!options.some(({ v }) => matchesOffer(card.offer, v, online))) {
       card.button.remove();
       cards.delete(id);
     }
@@ -311,10 +311,11 @@ function showOptions(options, getOn, history, time) {
       status.className = "door-status";
       label.append(where, status);
       const action = document.createElement("strong");
-      action.textContent = mode === "metro" ? "Follow" : "Board";
+      action.textContent = supportsRide(mode) ? "Board" : "Follow";
       button.append(badge, label, action);
-      card = { button, where, status, action, line, to, mode };
-      button.onclick = () => getOn(id, line, to, mode);
+      const offer = serviceOffer(v, online);
+      card = { button, where, status, action, offer };
+      button.onclick = () => getOn(offer);
       cards.set(id, card);
       prompt.append(button);
     }
@@ -800,7 +801,7 @@ export function close() {
   sign.hidden = guide.hidden = true;
   incoming = undefined;
   target = current = null;
-  showOptions([]);
+  clearOptions();
   active = false;
   hud.hidden = true;
   hud.style.display = "none";
@@ -818,7 +819,7 @@ export function update(
   getOn,
   faceStop,
   history,
-  time,
+  feed,
 ) {
   walkX = x;
   walkZ = z;
@@ -832,11 +833,11 @@ export function update(
     if (skip.hidden === canSkip) skip.hidden = !canSkip;
     if (!current && pinned) hideTimes();
     if (options.length) {
-      if (history && time - options[0].v.time < 4)
+      if (feed.online && feed.time - options[0].v.time < 4)
         departure.remember(options[0].v, options[0].pole);
       else departure.clear();
     }
-    showOptions(options, getOn, history, time);
+    showOptions(options, getOn, feed.online ? history : null, feed);
     target = current;
     if (guide.hidden === !!target) sign.hidden = guide.hidden = !target;
 

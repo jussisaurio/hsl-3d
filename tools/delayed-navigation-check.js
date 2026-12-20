@@ -11,7 +11,7 @@ const server = await createServer({
       if (id.endsWith("/main.js")) {
         if (source.includes("function inspectStop(target)")) source += `
           window.inspectFirstBusStop = () => {
-            choose(vehicles.find(v => v.mode === "bus").id);
+            selectVehicle(vehicles.find(v => v.mode === "bus"));
             inspectStop({ stop: { name: "Rautatientori" } });
           };
         `;

@@ -1,4 +1,4 @@
-import { serviceOffer, resolveOffer, sameService } from "./domain/service.js";
+import { serviceOffer, resolveOffer, matchesOffer } from "./domain/service.js";
 import { connections } from "./ride-connections.js";
 
 // Only consult the full pole IDs when a rider asks for live sightings.
@@ -23,7 +23,7 @@ export function linkRides(details, poles, state, refresh) {
   const title = document.createElement("small");
   section.append(title);
   const offers = new WeakMap();
-  let second, live, register;
+  let second, live, register, selection;
   details.ontoggle = () => {
     second = undefined;
     if (details.open && details.isConnected) {
@@ -35,6 +35,11 @@ export function linkRides(details, poles, state, refresh) {
     if (!details.open) return;
     const snapshot = state();
     const now = Math.floor(snapshot.time);
+    if (selection !== snapshot.ride) {
+      selection = snapshot.ride;
+      second = undefined;
+      section.replaceChildren(title);
+    }
     if (now === second && live === snapshot.online && register === ids) return;
     if (snapshot.online && !live) requestIds();
     second = now;
@@ -50,12 +55,7 @@ export function linkRides(details, poles, state, refresh) {
     for (const [i, { v, code, distance, exact }] of rows.entries()) {
       const { line, to, mode } = v;
       let button = Array.from(section.children).find((el) => {
-        const offer = offers.get(el);
-        return (
-          offer &&
-          offer.online === snapshot.online &&
-          sameService(v, offer.service)
-        );
+        return matchesOffer(offers.get(el), v, snapshot.online);
       });
       if (!button) {
         const offer = serviceOffer(v, snapshot.online);

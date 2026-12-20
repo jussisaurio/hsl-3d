@@ -1,3 +1,4 @@
+import { supportsRide } from "./domain/fleet-assets.js";
 import { sameService } from "./domain/service.js";
 import { modes } from "./domain/observation.js";
 import { transitModes, colors, labels } from "./presentation/transit-modes.js";
@@ -156,7 +157,7 @@ export function radar(api, { page, button, ride, speed, icon }) {
     text(
       board,
       current
-        ? (current.mode === "metro" ? "Follow" : "Ride") +
+        ? (supportsRide(current.mode) ? "Ride" : "Follow") +
             " " +
             current.line +
             " · " +

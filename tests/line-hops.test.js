@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { candidate, lineHops } from "../line-hops.js";
+import { hopCandidate as candidate } from "../domain/ride-candidates.js";
+import { lineHops } from "../line-hops.js";
 
 const bus = {
   id: "a",
@@ -50,7 +51,7 @@ test("only completed boarding counts and clearing the camera ends a chain", () =
   );
   hops.update([tram], 100, true, 0, 0, "");
   button.onclick();
-  assert.equal(choice.id, tram.id);
+  assert.equal(choice.service.id, tram.id);
   hops.boarded(tram, true, 100);
   hops.update([bus, tram], 101, true, 0, 0, "", tram);
   assert.equal(button.disabled, true);
@@ -99,7 +100,40 @@ test("only quiet unfiltered home offers a ready replay and a live arrival wins",
   assert.equal(choice.replay, true);
   button.onpointerdown();
   button.onclick({ detail: 1 });
-  assert.equal(choice.id, bus.id);
+  assert.equal(choice.service.id, bus.id);
   for (let t = 27; t < 34; t++) hops.update([], t, false, 185, 515, "");
   assert.equal(button.hidden, true);
+});
+
+test("a pointer press cannot change service or switch between replay and live", () => {
+  for (const [change, online] of [
+    [{ mode: "tram" }, true],
+    [{ id: "different" }, true],
+    [{ to: "other end" }, true],
+    [{ line: "68" }, true],
+    [{}, false],
+  ]) {
+    const button = { querySelector: () => ({}) };
+    const choices = [];
+    const hops = lineHops(button, { bus: "Bus", tram: "Tram" }, (offer) =>
+      choices.push(offer),
+    );
+    const pose = { ...bus };
+    hops.update([pose], 100, true, 0, 0, "");
+    button.onpointerdown();
+    Object.assign(pose, change);
+    hops.update([pose], 101, online, 0, 0, "");
+    button.onclick({ detail: 1 });
+    assert.equal(choices.length, 0);
+    button.onpointerdown();
+    pose.x++;
+    hops.update([pose], 102, online, 0, 0, "");
+    button.onclick({ detail: 1 });
+    assert.equal(choices.length, 1);
+    assert.equal(choices[0].online, online);
+    assert.equal(choices[0].service.mode, pose.mode);
+    const line = pose.line;
+    pose.line = "changed";
+    assert.equal(choices[0].service.line, line);
+  }
 });

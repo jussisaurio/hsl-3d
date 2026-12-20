@@ -1,3 +1,4 @@
+import { recentRide } from "./domain/ride-candidates.js";
 import { connectionRadius } from "./domain/street.js";
 import { reportedStop } from "./stop-search.js";
 
@@ -9,6 +10,7 @@ export function connections(
   ids,
 ) {
   if (!current) return [];
+  const second = Math.floor(time);
   const matches = [];
   for (const v of vehicles) {
     if (
@@ -17,8 +19,7 @@ export function connections(
     )
       continue;
     if (v.mode !== "bus" && v.mode !== "tram") continue;
-    const age = Math.floor(time) - v.time;
-    if (!(age >= 0 && age <= 9)) continue;
+    if (!recentRide(v, second)) continue;
     let best, next;
     for (const { x, z, mode, code, services } of poles) {
       if (mode !== v.mode) continue;

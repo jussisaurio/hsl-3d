@@ -1,38 +1,14 @@
 import { homeView } from "./domain/home-view.js";
 import { introRide } from "./domain/replay.js";
-// Pick a real, moving service near the map centre. Once aboard, only offer
-// jumps within sighting distance. This is a camera cut, never a walking link.
-export function candidate(fleet, time, x, z, filter, lines, previous) {
-  const aboard = lines.size > 0;
-  let best,
-    score = Infinity;
-  for (const v of fleet) {
-    if (
-      !v.line ||
-      v.mode === "metro" ||
-      (filter && v.mode !== filter) ||
-      !(time >= v.time && time - v.time <= 9)
-    )
-      continue;
-    const keep =
-      previous &&
-      v.id === previous.id &&
-      v.mode === previous.mode &&
-      v.line === previous.line &&
-      v.to === previous.to;
-    if (!keep && !(v.speed > 1.5)) continue;
-    const d = Math.hypot(v.x - x, v.z - z);
-    if (!(d <= (aboard ? (keep ? 165 : 110) : keep ? 1800 : 1250))) continue;
-    if (aboard && lines.has(v.mode + "/" + v.line)) continue;
-    if (keep) return v;
-    // Trams give a good street-level introduction in the centre.
-    const rank = d - (!aboard && v.mode === "tram" ? 260 : 0);
-    if (rank < score) {
-      best = v;
-      score = rank;
-    }
-  }
-  return best;
+import { hopCandidate, lineKey, recentRide } from "./domain/ride-candidates.js";
+import { matchesOffer, serviceOffer } from "./domain/service.js";
+
+function sameChoice(previous, current) {
+  if (previous?.replay) return !!current?.replay;
+  return (
+    !!current?.service &&
+    matchesOffer(previous, current.service, current.online)
+  );
 }
 
 export function lineHops(button, names, board, canReplay, touch = false) {
@@ -59,16 +35,13 @@ export function lineHops(button, names, board, canReplay, touch = false) {
   button.onpointerdown = () => {
     pressed = offer;
   };
+  button.onpointercancel = () => {
+    pressed = undefined;
+  };
   button.onclick = (event) => {
-    if (
-      event?.detail &&
-      pressed &&
-      (pressed.replay !== offer?.replay ||
-        pressed.id !== offer?.id ||
-        pressed.line !== offer?.line ||
-        pressed.to !== offer?.to)
-    )
-      return;
+    const start = pressed;
+    pressed = undefined;
+    if (event?.detail && start && !sameChoice(start, offer)) return;
     if (offer) board(offer);
   };
   let walked, looked;
@@ -81,7 +54,7 @@ export function lineHops(button, names, board, canReplay, touch = false) {
     if (source !== online) lines.clear();
     rider = v.id;
     source = online;
-    lines.add(v.mode + "/" + v.line);
+    lines.add(lineKey(v));
     since = time;
     tick = undefined;
     hide();
@@ -121,7 +94,7 @@ export function lineHops(button, names, board, canReplay, touch = false) {
     source = online;
     const count = lines.size;
     if (count) {
-      if (!(time >= aboard.time && time - aboard.time <= 9)) return hide();
+      if (!recentRide(aboard, time)) return hide();
       if (time < since) since = time;
       if (time - since < 5) {
         if (count === 1 && looked) return hide();
@@ -151,7 +124,7 @@ export function lineHops(button, names, board, canReplay, touch = false) {
       x = aboard.x;
       z = aboard.z;
     }
-    const v = candidate(fleet, time, x, z, filter, lines, offer);
+    const v = hopCandidate(fleet, time, x, z, filter, lines, offer?.service);
     if (!v) {
       // Only offer the recorded introduction on the unfiltered home view.
       // Let the live fleet populate first, including after a reconnect.
@@ -171,11 +144,16 @@ export function lineHops(button, names, board, canReplay, touch = false) {
         return;
       }
       offer = { replay: true, line: introRide.line };
-      return show(offer, "Replay " + introRide.mode + " " + introRide.line, introRide.stop, false);
+      return show(
+        offer,
+        "Replay " + introRide.mode + " " + introRide.line,
+        introRide.stop,
+        false,
+      );
     }
     quietSince = undefined;
     // Poses are mutated in place by the feed. Keep the advertised identity.
-    offer = { id: v.id, line: v.line, mode: v.mode, to: v.to };
+    offer = serviceOffer(v, online);
     const mode = names[v.mode].toLowerCase();
     show(
       v,
@@ -199,7 +177,7 @@ export function lineHops(button, names, board, canReplay, touch = false) {
     },
     boarded,
     get suggested() {
-      return offer?.id;
+      return offer?.service?.id;
     },
   };
 }

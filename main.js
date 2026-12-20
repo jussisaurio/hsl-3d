@@ -1,4 +1,4 @@
-import { vehicleProfiles, interiorReady } from "./domain/fleet-assets.js";
+import { vehicleProfiles, interiorReady, supportsRide } from "./domain/fleet-assets.js";
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
@@ -112,7 +112,7 @@ import {
   nearbyObstacles,
   setDaylight,
 } from "./world.js";
-import { pickRide } from "./ride.js";
+import { pickRide, recentRide } from "./domain/ride-candidates.js";
 import { installVehiclePanel } from "./presentation/vehicle-panel.js";
 import { connect, read, canReplayIntro, replayIntro, modes, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
@@ -552,7 +552,7 @@ function updateExit(inside) {
     rideExit.refresh();
   }).catch(error => { loadingExit = null; console.warn("Stop exit unavailable", error); });
 }
-const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => choose(null)});
+const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 function syncRide(wasChasing, wasSeated, options) {
   const enabled = session.chasing;
   centreRide();
@@ -606,32 +606,31 @@ const search = installSearchPanel({
         wake();
       },
       state: () => ({ ...serviceState(), x, z, w, h, history }),
-      followService(v) {
-        setFilter("");
-        choose(v.id);
-        followVehicle(v);
-      },
+      followService,
     });
   },
 });
-function choose(id) {
+function selectVehicle(vehicle) {
   leaveShip();
   boarding.cancel();
   overlay.clear();
   navigation.cancel();
   search.finder?.clear();
-  if (id) subject = null;
+  if (vehicle) subject = null;
   if (session.held) stamp = 0;
   const wasChasing = session.chasing, wasSeated = session.seated;
-  session.select(id ? vehicles.find(a => a.id === id) : null, online);
+  session.select(vehicle, online);
   syncRide(wasChasing, wasSeated);
   // The selection can change between frames. Publish the panel with the
   // new pose, never the last rider's line, destination or Get off action.
   vehiclePanel.hide();
 }
 function setFilter(m) {
+  applyFilter(m);
+  selectVehicle(null);
+}
+function applyFilter(m) {
   filter = m;
-  choose(null);
   document
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
@@ -661,7 +660,7 @@ if (launch) launch.intent = navigation.revision();
 $("#region").onclick = () => {
   steer("pan");
   subject = null;
-  choose(null);
+  selectVehicle(null);
   yaw = 0;
   el = 1.5707;
   x = -2800;
@@ -700,6 +699,16 @@ function untrack() {
   const wasChasing = session.chasing, wasSeated = session.seated;
   session.navigate("pan");
   syncRide(wasChasing, wasSeated);
+}
+// Commit the resolved observation directly. Clearing the filter must not
+// publish a second, empty selection or look the vehicle up again by ID.
+function revealService(v) {
+  if (filter) applyFilter("");
+  selectVehicle(v);
+}
+function followService(v) {
+  revealService(v);
+  followVehicle(v);
 }
 function followVehicle(v) {
   if (session.steering) steer("pan");
@@ -770,20 +779,11 @@ function faceStop(angle, path) {
   walkPitch = path ? -.24 : 0;
   wake();
 }
-function getOn(id, line, to, mode) {
-  const target = { id, line, to, mode };
-  const match = walkChoices().find(({v}) => sameService(v, target));
-  if (!match) return;
-  const {v} = match;
-  const transfer = hops.continuing(lastExit, online);
-  if (v.mode === "metro") {
-    steer("pan");
-    setFilter("");
-    choose(id);
-    followVehicle(v);
-  } else {
-    board(v, transfer ? "transfer" : "walk");
-  }
+function getOn(offer) {
+  const v = resolveOffer(offer, serviceState());
+  if (!v || !walkChoices().some(option => option.v === v)) return;
+  if (!supportsRide(v.mode)) return followService(v);
+  board(v, hops.continuing(lastExit, online) ? "transfer" : "walk");
 }
 let coveredTakeoff = false;
 function steer(mode) {
@@ -798,7 +798,7 @@ function steer(mode) {
     roofFloor(x, z, roofAt) > freeCameraGround(x,z) + walkingProfile.eyeHeight;
   if (onFoot) {
     interruptTour();
-    choose(null);
+    selectVehicle(null);
     subject = null;
     aimHeight = 0;
     walkPitch = 0;
@@ -820,7 +820,7 @@ function steer(mode) {
   }
   if (enabled && !onFoot) {
     interruptTour();
-    if (session.follow) choose(null);
+    if (session.follow) selectVehicle(null);
     subject = null;
     aimHeight = 0;
     eye.copy(camera.position);
@@ -1053,9 +1053,9 @@ function tapMap(e) {
       return search.finder?.pick(target.pole);
     case "vehicle":
       trips?.close();
-      return choose(target.vehicleId);
+      return selectVehicle(vehicles.find(v => v.id === target.vehicleId) ?? null);
     default:
-      if (!trips?.active) choose(null);
+      if (!trips?.active) selectVehicle(null);
   }
 }
 function popup(content) {
@@ -1155,8 +1155,8 @@ const hops = lineHops($("#hop"), names, offer => {
     replayRequested = true;
     return;
   }
-  const v = vehicles.find(a => sameService(a, offer));
-  if (v && feedSecond - v.time <= 9 && !boarding.pending) board(v, "hop");
+  const v = resolveOffer(offer, serviceState());
+  if (v && recentRide(v, feedSecond) && !boarding.pending) board(v, "hop");
 }, canReplayIntro, touchScreen);
 function board(service, origin = "direct") {
   navigation.cancel();
@@ -1176,8 +1176,7 @@ function board(service, origin = "direct") {
 function enterRide(v, { pass, onFoot }) {
   if (pass) hops.boarded(v, online, feedSecond, onFoot);
   freeEye = false;
-  setFilter("");
-  choose(v.id);
+  revealService(v);
   search.hide();
   $("#source").hidden = true;
   lastTiles = -Infinity;
@@ -1263,11 +1262,8 @@ function openTrips(request = { kind: "menu" }) {
       ride: offer => {
         const v = resolveOffer(offer, serviceState());
         if (!v) return false;
-        if (v.mode === "metro") {
-          setFilter("");
-          choose(v.id);
-          followVehicle(v);
-        } else board(v);
+        if (supportsRide(v.mode)) board(v);
+        else followService(v);
         return true;
       },
       board: () => board(),
@@ -1332,7 +1328,7 @@ function dismissForeground() {
   if (sprint) return sprint.close();
   if (trips?.active) return trips.close();
   steer("pan");
-  choose(null);
+  selectVehicle(null);
 }
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
@@ -1447,7 +1443,7 @@ function frame(now) {
       ? v.mode === service.mode && v.id === service.id
       : sameService(v, service));
     if (target) {
-      choose(target.id);
+      selectVehicle(target);
       trackCamera(initialRideView(target.mode, query.get("view"), replayCrossing));
       dist = targetDist;
     } else popup("This ride is unavailable in the recording.");
@@ -1459,7 +1455,7 @@ function frame(now) {
     (crossingRestart || !vehicles.some(a => a.id === session.selected)));
   if (session.selected && !v) {
     const loss = session.loss, tracked = session.follow;
-    choose(null);
+    selectVehicle(null);
     if (loss === "crossing") popup("End of recorded ride");
     else if (loss === "expired") popup("No new reports from this vehicle. Ride ended.");
     else if (tracked && loss === "reassigned") popup("This vehicle changed service. Ride ended.");
@@ -1612,7 +1608,7 @@ function frame(now) {
   const offset = rideAim(ride?.bearing, v, yaw, range * Math.cos(elevation), w / h);
   const heading = offset ? (-v.angle * Math.PI) / 180 : 0;
   if (session.walking) {
-    movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, online ? history : null, feedTime);
+    movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, history, feed);
     if (onward && movement.hud) {
       movement.hud.walkTo(onward.row, onward.line, online);
       onward = undefined;

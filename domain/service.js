@@ -38,6 +38,12 @@ export function serviceOffer(vehicle, online) {
   return { service: serviceIdentity(vehicle), online };
 }
 
+export function matchesOffer(offer, vehicle, online) {
+  return (
+    !!offer && offer.online === online && sameService(vehicle, offer.service)
+  );
+}
+
 export function resolveOffer(offer, feed) {
   if (!offer || offer.online !== feed.online) return;
   const vehicle = feed.vehicles.find((v) => sameService(v, offer.service));

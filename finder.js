@@ -1,4 +1,5 @@
-import { serviceOffer, resolveOffer, sameService } from "./domain/service.js";
+import { supportsRide } from "./domain/fleet-assets.js";
+import { serviceOffer, resolveOffer, matchesOffer } from "./domain/service.js";
 import { central } from "./domain/rail-network.js";
 import { walkSearchRadius } from "./domain/street.js";
 import { createElement, MapPin, Route, Bell, TrainFront } from "lucide";
@@ -352,7 +353,7 @@ export function createFinder({
     }
     followButton.onclick = () => open(false);
     row.append(followButton);
-    if (mode !== "metro") {
+    if (supportsRide(mode)) {
       const ride = element("button", "Ride");
       ride.className = "ride-direct";
       ride.setAttribute("aria-label", "Ride " + description);
@@ -870,7 +871,7 @@ export function createFinder({
       for (const [i, { v, d, next: inbound }] of matches.entries()) {
         let button = rows.children[i]?.firstElementChild;
         const offer = offers.get(button);
-        if (!offer || offer.online !== snapshot.online || !sameService(v, offer.service)) {
+        if (!matchesOffer(offer, v, snapshot.online)) {
           const row = serviceRow(
             v,
             snapshot.online,

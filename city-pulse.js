@@ -1,3 +1,4 @@
+import { supportsRide } from "./domain/fleet-assets.js";
 import { serviceIdentity } from "./domain/service.js";
 import { closePairs, drawGap } from "./pulse-pairs.js";
 import {
@@ -660,7 +661,7 @@ export function pulse(
     root.classList.toggle("by-delay", delays);
     for (const k of ["previous", "next"]) control(k).disabled = !rows.length;
     control("ride").disabled = !selected || !!clip;
-    txt(control("ride"), selected?.mode === "metro" ? "Follow" : "Ride");
+    txt(control("ride"), supportsRide(selected?.mode) ? "Ride" : "Follow");
     txt(
       title,
       selected
