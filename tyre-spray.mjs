@@ -1,6 +1,7 @@
 import { roadCar, lengthScale } from "./domain/road-car.js";
-import { coaches, busTread } from "./domain/coach.js";
+import { coaches } from "./domain/coach.js";
 
+const busTread = coaches.bus.runningGear;
 const busHalfTrack = coaches.bus.width / 2 + (busTread.inner + busTread.outer) / 2;
 const carHalfTrack = roadCar.halfTrack * roadCar.widthScale;
 import * as T from "three";

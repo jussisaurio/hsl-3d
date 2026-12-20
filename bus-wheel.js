@@ -1,12 +1,15 @@
-import { axleHeight, busTread } from "./domain/coach.js";
 import * as T from "three";
 
 // Revolve the tyre and rim around a local +X axle. The front wheel has
 // a convex cap, the rear wheel a dished centre. Offsets are measured
 // from the body side, so even the recessed dish clears the livery.
-export function busWheel(part, side, flank, z, front) {
-  const mats = new Map();
-  function triangle(color, a, b, c) {
+export function busWheel(part, side, flank, z, front, gear) {
+  // Reference mesh dimensions in metres. Scale radial features together.
+  const nominalRadius = 0.533;
+  const rolling = new Map(),
+    arch = new Map();
+  const scale = gear.radius / nominalRadius;
+  function triangle(color, a, b, c, mats = rolling) {
     if (!mats.has(color)) mats.set(color, []);
     mats.get(color).push(...a, ...b, ...c);
   }
@@ -19,11 +22,11 @@ export function busWheel(part, side, flank, z, front) {
   const lip = front ? 0.132 : 0.143;
   // Radius, lateral offset, finish of the band leading to the next ring.
   const section = [
-    [0.533, busTread.inner, "#242326"],
-    [0.533, busTread.outer, "#09090a"],
+    [nominalRadius, gear.inner, "#242326"],
+    [nominalRadius, gear.outer, "#09090a"],
     [0.523, 0.014, "#19191a"],
-    [0.533, 0.023, "#28282a"],
-    [0.533, 0.049, "#212125"],
+    [nominalRadius, 0.023, "#28282a"],
+    [nominalRadius, 0.049, "#212125"],
     [0.512, 0.093, "#393839"],
     [0.461, 0.107, "#29292d"],
     [0.348, 0.104, "#15161b"],
@@ -49,24 +52,24 @@ export function busWheel(part, side, flank, z, front) {
     }
     triangle(
       "#13151a",
-      radial(0.533, -0.204, b),
-      radial(0.533, -0.204, a),
-      [-0.204, 0, 0],
+      radial(nominalRadius, gear.inner, b),
+      radial(nominalRadius, gear.inner, a),
+      [gear.inner, 0, 0],
     );
     const [r, d, material] = section.at(-1);
     triangle(material, radial(r, d, a), radial(r, d, b), [d, 0, 0]);
     // Shadowed wheel well with a narrow turned-over rubber lip.
-    if (i < 5 || i >= 15) {
+    if (i < sectors / 4 || i >= (3 * sectors) / 4) {
       const p = radial(0.6, 0.026, a),
         q = radial(0.6, 0.026, b);
       const u = radial(0.519, 0.025, a),
         v = radial(0.519, 0.025, b);
-      triangle("#0c1118", p, q, u);
-      triangle("#0c1118", q, v, u);
+      triangle("#0c1118", p, q, u, arch);
+      triangle("#0c1118", q, v, u, arch);
       const f = radial(0.593, 0.045, a),
         g = radial(0.593, 0.045, b);
-      triangle("#43474a", p, q, f);
-      triangle("#43474a", q, g, f);
+      triangle("#43474a", p, q, f, arch);
+      triangle("#43474a", q, g, f, arch);
     }
   }
   // Dark ventilation apertures and alternating
@@ -104,17 +107,21 @@ export function busWheel(part, side, flank, z, front) {
       }
     }
   }
-  for (const [color, vertices] of mats) {
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
-    g.setAttribute(
-      "uv",
-      new T.BufferAttribute(new Float32Array((2 * vertices.length) / 3), 2),
-    );
-    g.computeVertexNormals();
-    if (side < 0) g.rotateY(Math.PI);
-    // The arch and its lip stay on the chassis as the rest spins.
-    const fixed = color === "#0c1118" || color === "#43474a";
-    part(g, side * flank, axleHeight, z, color, fixed ? 0 : 14);
+  emit(rolling, 14);
+  emit(arch, 0);
+  function emit(mats, finish) {
+    for (const [color, vertices] of mats) {
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+      g.setAttribute(
+        "uv",
+        new T.BufferAttribute(new Float32Array((2 * vertices.length) / 3), 2),
+      );
+      g.scale(1, scale, scale);
+      g.computeVertexNormals();
+      if (side < 0) g.rotateY(Math.PI);
+      // The arch and its lip stay on the chassis as the rest spins.
+      part(g, side * flank, gear.height, z, color, finish);
+    }
   }
 }

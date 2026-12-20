@@ -1,11 +1,11 @@
 import {finishStride,leafMotion} from "./coach-doors.js";
-import { coaches, axleHeight } from "./domain/coach.js";
 import { Box3, Frustum, Matrix4, Vector3 } from "three";
 
 // Consecutive fittings and seats usually occupy the same part of a car.
 // Keep the original triangle order, including light chart seams.
 const run = 128 * 3;
-export function carriageBounds(position, index, finishCodes, tram = false) {
+export function carriageBounds(position, index, finishCodes, layout) {
+  const hub = layout?.wheel ? new Vector3().copy(layout.wheel) : null;
   const boxes = new Float32Array(Math.ceil(index.length / run) * 6);
   const box = new Box3();
   for (let i = 0, k = 0; i < index.length; i += run, k += 6) {
@@ -22,12 +22,13 @@ export function carriageBounds(position, index, finishCodes, tram = false) {
         const {unplug,travel} = leafMotion(finish);
         point.x -= unplug;
         point.z += travel;
-      } else if (!tram && finish === 14) {
-        const axle = Math.sign(point.z) * coaches.bus.cars[0].axle;
+      } else if (hub && finish === 14) {
+        const axleHeight = layout.runningGear.height;
+        const axle = Math.sign(point.z) * layout.cars[0].axle;
         const r = Math.hypot(point.y - axleHeight, point.z - axle);
         box.expandByPoint(point.set(point.x, axleHeight - r, axle - r));
         point.set(point.x, axleHeight + r, axle + r);
-      } else if (!tram && finish >= 26 && finish <= 28) {
+      } else if (hub && finish >= 26 && finish <= 28) {
         const r = Math.sqrt(point.distanceToSquared(hub));
         box.expandByPoint(point.copy(hub).addScalar(-r));
         point.copy(hub).addScalar(r);
@@ -43,8 +44,7 @@ export function carriageBounds(position, index, finishCodes, tram = false) {
   return boxes;
 }
 
-const point = new Vector3(),
-  hub = new Vector3().copy(coaches.bus.wheel);
+const point = new Vector3();
 export function clipCarriage(mesh, boxes) {
   const g = mesh.geometry;
   const clip = new Matrix4(),

@@ -135,17 +135,19 @@ for (const mode of ["bus", "tram"]) {
   );
 }
 
-import { updateWheel } from "../wheel-motion.js";
+import { updateWheel } from "../simulation/wheel-motion.js";
 const wheel = { angle: 0 };
-const quarter = (0.533 * Math.PI) / 2;
-assert.equal(updateWheel(wheel, 0, 0, 0), 0);
-assert.equal(updateWheel(wheel, 0, -quarter, 0), -Math.PI / 2);
-assert.equal(updateWheel(wheel, 0, -quarter, 0), -Math.PI / 2);
-assert.equal(updateWheel(wheel, 1, -quarter, 0), -Math.PI / 2);
-assert.equal(updateWheel(wheel, 1, 0, 0), 0);
-assert.equal(updateWheel(wheel, 1, 80, 0), 0);
+const radius = coaches.bus.runningGear.radius;
+const quarter = (radius * Math.PI) / 2;
+const roll = (...args) => updateWheel(...args, radius);
+assert.equal(roll(wheel, 0, 0, 0), 0);
+assert.equal(roll(wheel, 0, -quarter, 0), -Math.PI / 2);
+assert.equal(roll(wheel, 0, -quarter, 0), -Math.PI / 2);
+assert.equal(roll(wheel, 1, -quarter, 0), -Math.PI / 2);
+assert.equal(roll(wheel, 1, 0, 0), 0);
+assert.equal(roll(wheel, 1, 80, 0), 0);
 assert.ok(
-  Math.abs(updateWheel(wheel, 1 - quarter, 80, Math.PI / 2) + Math.PI / 2) <
+  Math.abs(roll(wheel, 1 - quarter, 80, Math.PI / 2) + Math.PI / 2) <
     1e-10,
 );
 
@@ -403,7 +405,7 @@ console.log(
   "Forward cab sightlines, articulation, lighting and display data verified",
 );
 
-import { steering } from "../wheel-motion.js";
+import { steering } from "../simulation/wheel-motion.js";
 for (const sign of [-1, 1]) {
   const state = {};
   assert.equal(steering(state, sign * (Math.PI - 0.01), 0, NaN), 0);

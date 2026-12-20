@@ -109,3 +109,59 @@ test("reject invalid plans before constructing geometry", () => {
     );
   }
 });
+
+import { createWheelMotion } from "../simulation/wheel-motion.js";
+import { carriageBounds } from "../carriage-view.js";
+import { indexVehicle } from "../fleet-buffers.js";
+
+test("a replacement tyre drives the mesh, rotation, arch and clipping envelope", () => {
+  const runningGear = {
+    ...coachDesigns.bus.runningGear,
+    radius: 0.478,
+    height: 0.46,
+  };
+  const bus = compileCoach({ ...coachDesigns.bus, runningGear, length: 13.6 });
+  const motion = createWheelMotion({ bus });
+  const v = { mode: "bus", id: "a-123", angle: 0, x: 0, z: 0 };
+  motion.sample([v], 0, true);
+  v.z = (-runningGear.radius * Math.PI) / 2;
+  motion.sample([v], 0.1, true);
+  assert(Math.abs(motion.value(v).angle + Math.PI / 2) < 1e-10);
+  const { body } = closeModel("bus", bus);
+  const geo = indexVehicle(body);
+  const { position, coat } = geo.attributes;
+  const idx = geo.index.array;
+  const boxes = carriageBounds(position, idx, coat, bus);
+  let largest = 0;
+  for (let j = 0; j < idx.length; j++) {
+    const i = idx[j];
+    if (coat.getW(i) !== 14) continue;
+    const axle = Math.sign(position.getZ(i)) * bus.rearAxle;
+    const r = Math.hypot(
+      position.getY(i) - runningGear.height,
+      position.getZ(i) - axle,
+    );
+    largest = Math.max(largest, r);
+    const k = Math.floor(j / 384) * 6;
+    assert(
+      boxes[k + 1] <= runningGear.height - r &&
+        boxes[k + 4] >= runningGear.height + r,
+    );
+    assert(boxes[k + 2] <= axle - r && boxes[k + 5] >= axle + r);
+  }
+  assert(Math.abs(largest - runningGear.radius) < 1e-5);
+});
+
+test("reject invalid physical and operator data before building meshes", () => {
+  const { runningGear, operator } = coachDesigns.bus;
+  for (const change of [
+    { runningGear: { ...runningGear, radius: 0 } },
+    { runningGear: { ...runningGear, inner: runningGear.outer } },
+    { operator: { ...operator, columnPitch: undefined } },
+    { operator: { ...operator, control: "unknown" } },
+  ])
+    assert.throws(
+      () => compileCoach({ ...coachDesigns.bus, ...change }),
+      /running gear/,
+    );
+});

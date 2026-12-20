@@ -1,4 +1,4 @@
-import { openingRequest, shellRequest } from "../domain/fleet-assets.js";
+import { openingRequest, shellRequest, cabinGroups } from "../domain/fleet-assets.js";
 import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
@@ -57,7 +57,7 @@ const verify = (expected, actual) => {
 };
 
 // Exercise the real worker message and transfer contracts in Node.
-const models = createHash("sha256");
+const snapshots = {};
 let landmarksChecked = false;
 globalThis.self = {
   postMessage(message, transfer) {
@@ -109,6 +109,7 @@ globalThis.self = {
     const expected = kind === "cabin" ? closeModel(mode) : {body:model(mode, kind === "shell")};
     // Keep a snapshot of the verified fleet geometry. The worker and the
     // unindexed comparison below both use the same primitive assembler.
+    const models = createHash("sha256");
     for (const part of Object.values(expected))
       for (const key of ["position", "normal", "uv", "coat"])
         models.update(part.attributes[key].array);
@@ -119,6 +120,9 @@ globalThis.self = {
       checkCarriage(unpackVehicle(parts.body), parts.body.boxes);
       models.update(JSON.stringify(layout));
     }
+    const key = mode + "/" + kind;
+    assert(!Object.hasOwn(snapshots, key), "Duplicate worker reply " + key);
+    snapshots[key] = models.digest("hex");
     for (const geometry of Object.values(expected)) {
       const positions = geometry.attributes.position.array;
       for (let i = 0; i < positions.length; i += 3) {
@@ -144,9 +148,22 @@ if (process.argv.includes("--pages")) {
 } else await import("../cabin.worker.js");
 self.onmessage({ data: openingRequest });
 self.onmessage({ data: shellRequest });
-self.onmessage({ data: {kind:"cabin", modes:["bus", "tram", "train"]} });
+self.onmessage({ data: {kind:"cabin", modes:Object.values(cabinGroups).flat()} });
 self.onmessage({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
-assert.equal(models.digest("hex"), "588d73032ddb6ceefa090ccc87ace7c9864da6373413bc283dd8a87d27c431fc");
+// Check each tier independently of worker scheduling and delivery order.
+assert.deepEqual(snapshots, {
+  "bus/cabin": "f1dfd94a4670e00871716bb2a7dcfd84c32e05a6fdd4262f3edc2b03c86450a1",
+  "bus/opening": "e4305beaf64f1d41a1e5e440c9593fd5484e9df2449688191db08eaac0162512",
+  "bus/shell": "253501dba4db509b25b09c823c0b8f638cb5cd9a4d79ed2dc4a70b03df2279b9",
+  "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
+  "ferry/shell": "c50918c46834f3000c75e70b686f4528b077dcad133127ab7638c2364227283f",
+  "train/cabin": "54440af6c99e949121ef7b42e7c2b0d90ca245860a41e00df89c1bdde2f33921",
+  "train/opening": "367eb85560b78cd6c28a58c75e33f622e50194ac24e5d9bf24948808aea786a1",
+  "train/shell": "196dae0045a4ada14568e640d94ea76118502da78d280379baa6909cc30d3a39",
+  "tram/cabin": "5aab4fde61a33acf0cdfa38eae34fd9fa602f1b3229718e34c6527191bb76c5a",
+  "tram/opening": "e56c9fe3a1708757d688c989498e1a434872ab5dd451c0ecd2172498b12fc957",
+  "tram/shell": "59e84a0e81a9b4778cbdf8c93fb0a3f76bab6d3b937952f14a0f89498c3136a7"
+});
 assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;
 for (const mode of ["bus", "tram", "train", "ferry"]) {

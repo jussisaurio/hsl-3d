@@ -124,6 +124,8 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
   else
     for (let j = 0; j < n; j++) {
       const car = layout?.cars[j];
+      // The marker-only metro has no compiled road layout.
+      const gear = layout?.runningGear ?? coaches.bus.runningGear;
       const z = car?.centre ?? (j - (n - 1) / 2) * segment,
         d = layout?.depth ?? segment - (n === 1 ? 0 : 0.46);
       const side = w / 2;
@@ -138,8 +140,9 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
         // street views. One cylinder spans both tyres at each axle.
         coach(.3, w-.34, .23, d-.57, ink);
         for (const sign of [-1,1]) {
-          const tyre = new T.CylinderGeometry(.39,.39,w+.015,8).rotateZ(Math.PI/2);
-          part(tyre, 0, .39, z + sign * (car?.axle ?? d*.3), "#1c2026");
+          const radius = gear.radius;
+          const tyre = new T.CylinderGeometry(radius,radius,w+.015,8).rotateZ(Math.PI/2);
+          part(tyre, 0, gear.height, z + sign * (car?.axle ?? d*.3), "#1c2026");
         }
         coach(0.65, w, 0.84, d, paint);
         coach(1.165, w, 0.19, d, accent);
@@ -340,7 +343,7 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
             part(
               new T.CylinderGeometry(r, r, depth, 24).rotateZ(Math.PI / 2),
               s * (side + offset),
-              0.512,
+              gear.height,
               wheelZ,
               c,
             );
@@ -348,18 +351,18 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
             // A low skirt conceals most of the bogie on a low-floor tram.
             box(flank, 0.602, wheelZ, 0.075, 0.53, 1.96, paint, 0.036);
             box(flank + s * 0.042, 0.395, wheelZ, 0.028, 0.067, 1.95, ink);
-            tire(0.346, 0.078, -0.15, ink);
+            tire(gear.radius, 0.078, -0.15, ink);
             continue;
           }
           if (open && bus) {
-            busWheel(part, s, side, wheelZ, sign < 0);
+            busWheel(part, s, side, wheelZ, sign < 0, gear);
             continue;
           }
-          tire(0.533, 0.11, 0.01, "#09101a");
-          tire(0.51, 0.19, 0.012, "#171a22");
-          tire(0.31, 0.22, 0.015, steel);
-          tire(0.22, 0.235, 0.018, "#445166");
-          tire(0.12, 0.25, 0.02, silver);
+          tire(gear.radius, 0.11, 0.01, "#09101a");
+          tire(gear.radius * 0.957, 0.19, 0.012, "#171a22");
+          tire(gear.radius * 0.582, 0.22, 0.015, steel);
+          tire(gear.radius * 0.413, 0.235, 0.018, "#445166");
+          tire(gear.radius * 0.225, 0.25, 0.02, silver);
           box(
             flank,
             0.62,

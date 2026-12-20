@@ -5,7 +5,7 @@ import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
 import {doorShader,finishStride} from "./coach-doors.js";
-import { coaches, driverSlot, axleHeight } from "./domain/coach.js";
+import { coaches, driverSlot } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
 import { clipCarriage } from "./carriage-view.js";
 import { cabinWorker } from "./cabin-loader.js";
@@ -22,7 +22,6 @@ import { ferryPose } from "./ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
 import { loadPortraits, portraits, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
-import { steering, updateWheel } from "./wheel-motion.js";
 import { shadeDeck, deckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
@@ -286,7 +285,7 @@ const paintShader = new T.ShaderMaterial({
  row=motion.z;
  if(coat.a==21.)service=fleetCode;
  if(coat.a==14.){
-   vec2 axle=vec2(${axleHeight},sign(p.z)*${coaches.bus.cars[0].axle.toFixed(4)});
+   vec2 axle=vec2(${coaches.bus.runningGear.height},sign(p.z)*${coaches.bus.cars[0].axle.toFixed(4)});
    float cs=cos(motion.x),sn=sin(motion.x);
    mat2 roll=mat2(cs,sn,-sn,cs);
    p.yz=axle+roll*(p.yz-axle);
@@ -296,9 +295,9 @@ const paintShader = new T.ShaderMaterial({
  // Rotate the hands and spokes about the pitched steering column.
  // Blend the sleeves back to the fixed elbows.
  if(coat.a==26.||coat.a==27.||coat.a==28.){
-   vec3 axis=vec3(0.,sin(.83),cos(.83));
+   vec3 axis=vec3(0.,sin(${coaches.bus.wheel.pitch}),cos(${coaches.bus.wheel.pitch}));
    vec3 hub=vec3(${coaches.bus.wheel.x},${coaches.bus.wheel.y},${coaches.bus.wheel.z.toFixed(4)});
-   float angle=motion.w*(coat.a==28.?smoothstep(.085,.297,-p.z-5.49):1.);
+   float angle=motion.w*(coat.a==28.?smoothstep(.085,.297,${coaches.bus.driver.z.toFixed(5)}-p.z):1.);
    float c=cos(angle),s=sin(angle);
    vec3 q=p-hub;
    p=hub+c*q+s*cross(axis,q)+(1.-c)*axis*dot(axis,q);
@@ -532,7 +531,7 @@ const paintShader = new T.ShaderMaterial({
    if(local.x<0. && abs(panelUV.x-.365)<.065)panelUV.x=.73-panelUV.x;
    albedo=texture2D(panel,panelUV).rgb;
    albedo*=albedo;
-   float wheel=distance(vec2(abs(local.z),h),vec2(${coaches.bus.cars[0].axle.toFixed(4)},${axleHeight}));
+   float wheel=distance(vec2(abs(local.z),h),vec2(${coaches.bus.cars[0].axle.toFixed(4)},${coaches.bus.runningGear.height}));
    albedo*=.19+.81*smoothstep(.57,.71,wheel);
  }
  #ifdef ROAD_FRONT
@@ -1168,7 +1167,7 @@ function roadLight(scene) {
   return mesh;
 }
 
-export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, quality }) {
+export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   const tramPaint = paintShader.clone();
@@ -1197,7 +1196,6 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const signs = nearbySigns();
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
   const cabins = new Map(),
-    wheels = new Map(),
     ready = new Set();
   // Build curved body panels in parallel with terrain loading. Draw the
   // low-detail shell until the full model is ready, including on cold pans.
@@ -1383,8 +1381,6 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
-    for (const [id, wheel] of wheels)
-      if (waveTime.value - wheel.last > 15) wheels.delete(id);
     if (dist <= 5800) visitFleet(vehicles, filter, selected, v => {
       const profile = vehicleProfiles[v.mode];
       const length = fleetBodies[v.mode].length;
@@ -1468,37 +1464,15 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           const value = doors.value(v);
           slide.setX(mesh.count, value);
         }
-        if (open && v.mode!=="train") {
-          let state = wheels.get(v.id);
-          if (!state) {
-            let hash = 0;
-            for (const char of v.id)
-              hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-            hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
-            const number = v.id.split("-").at(-1);
-            state = {
-              number: /^[0-9]{1,4}$/.test(number) ? number : "",
-              seed: (hash >>> 0) / 4294967296,
-              angle: 0,
-            };
-            wheels.set(v.id, state);
-          }
-          routeCode(
-            mesh.geometry.attributes.fleetCode,
-            mesh.count,
-            state.number,
-          );
-          state.last = waveTime.value;
-          const turn = v.mode === "bus"
-            ? steering(state, yaw, waveTime.value, Math.hypot(v.x-state.x,v.z-state.z))
-            : 0;
-          const spin = updateWheel(state, v.x, v.z, yaw);
+        if (open && profile.family === "coach") {
+          const state = wheels.value(v);
+          routeCode(mesh.geometry.attributes.fleetCode, mesh.count, state.number);
           mesh.geometry.attributes.motion.setXYZW(
             mesh.count,
-            spin,
+            state.angle,
             state.seed,
             v === selected ? -1 : signs.index(v),
-            -turn,
+            -state.steer,
           );
         }
         if (v.mode === "tram")

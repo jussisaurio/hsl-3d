@@ -273,8 +273,7 @@ export function carriage({ box, part, car }) {
           z,
           f,
           id,
-          false,
-          true,
+          { close: true },
         );
       }
     }

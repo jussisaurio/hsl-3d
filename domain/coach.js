@@ -14,12 +14,25 @@ const slotsPerBay = rowOffsets.length * sides.length * bankInsets.length;
 function passengerPresent(slot, window) {
   return (slot * 37 + 3) % 17 < (window ? 9 : 4);
 }
-export const axleHeight = 0.512;
-// Tread edges are relative to the body flank, in metres.
-export const busTread = Object.freeze({ inner: -0.204, outer: 0.006 });
 export function compileCoach(design) {
   const { length, width, sections, bayCount, jointGap, endMargin, driverX } =
     design;
+  const { runningGear, operator } = design;
+  const columnPitch = operator?.columnPitch;
+  if (
+    !["wheel", "lever"].includes(operator?.control) ||
+    !Number.isInteger(operator.seed) ||
+    !runningGear ||
+    ![runningGear.radius, runningGear.height].every(
+      (n) => Number.isFinite(n) && n > 0,
+    ) ||
+    (operator.control === "wheel" &&
+      (!Number.isFinite(columnPitch) ||
+        !Number.isFinite(runningGear.inner) ||
+        !Number.isFinite(runningGear.outer) ||
+        !(runningGear.inner < runningGear.outer)))
+  )
+    throw Error("Invalid coach running gear");
   const segment = length / sections.length;
   const depth = segment - jointGap;
   const pitch = (depth - 2 * endMargin) / bayCount;
@@ -114,12 +127,20 @@ export function compileCoach(design) {
   if (!windowSeat)
     throw Error("No forward curbside passenger window in the leading car");
   windowSeat.occupied = false;
-  const driver = { x: driverX, z: nose + 0.91, headZ: nose + 0.88 };
+  const driver = {
+    ...operator,
+    y: 1.263,
+    x: driverX,
+    z: nose + 0.91,
+    headZ: nose + 0.88,
+  };
   const tail = cars.at(-1);
   return {
     design,
+    runningGear,
     rearAxle: tail.centre + tail.axle,
-    rail: sections.length === 3 ? railSamples(length / 2, segment / 2) : undefined,
+    rail:
+      sections.length === 3 ? railSamples(length / 2, segment / 2) : undefined,
     length,
     width,
     depth,
@@ -131,7 +152,10 @@ export function compileCoach(design) {
     doors,
     windowSeat,
     driver,
-    wheel: { x: driverX, y: 1.585, z: driver.z - 0.417 },
+    wheel:
+      operator.control === "wheel"
+        ? { pitch: columnPitch, x: driverX, y: 1.585, z: driver.z - 0.417 }
+        : null,
     eye: {
       x: -windowSeat.x - 0.09,
       y: windowSeat.y + 0.806,

@@ -1,3 +1,4 @@
+import { coaches } from "./domain/coach.js";
 import { carriageBounds } from "./carriage-view.js";
 import { meshSphere } from "./mesh-sphere.js";
 import { carModel } from "./car-model.js";
@@ -54,7 +55,7 @@ self.onmessage = ({ data: { kind, modes, grid } }) => {
               geometry.attributes.position,
               index,
               mode === "train" ? null : geometry.attributes.coat,
-              mode === "tram",
+              coaches[mode],
             )
           : null;
       if (boxes) transfer.push(boxes.buffer);

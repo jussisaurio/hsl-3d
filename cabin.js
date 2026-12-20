@@ -84,8 +84,7 @@ export function cabin({ part, box, layout, j, bus }) {
         at,
         facing,
         index,
-        false,
-        true,
+        { close: true },
       );
   }
   // Seats sit behind the dark window sill. Leave the articulation, door
@@ -216,7 +215,10 @@ export function cabin({ part, box, layout, j, bus }) {
       graphite,
     );
     fixture(x, 1.508, start + 0.27, bus ? 0.78 : 1.333, 0.047, 0.46, surround);
-    rider(part, x, 1.263, z + t, -1, bus ? 88 : 17, true, true, !bus);
+    rider(part, x, layout.driver.y, z + t, -1, layout.driver.seed, {
+      operator: layout.driver,
+      close: true,
+    });
     // Display faces turn towards the operator. From the street the
     // monitor backs show their mount, edge trim and ventilation slots.
     function monitor(a, b, c, width, height) {
@@ -257,7 +259,7 @@ export function cabin({ part, box, layout, j, bus }) {
           -0.194,
         );
     }
-    if (bus) {
+    if (layout.wheel) {
       monitor(x - 0.333, 1.746, start + 0.411, 0.209, 0.183);
       fixture(x, 1.58, start + 0.37, 0.298, 0.078, 0.009, "#254559", 16, -0.24);
       fixture(
@@ -272,7 +274,7 @@ export function cabin({ part, box, layout, j, bus }) {
         -0.24,
       );
       part(
-        new T.TorusGeometry(0.193, 0.018, 6, 24).rotateX(-0.83),
+        new T.TorusGeometry(0.193, 0.018, 6, 24).rotateX(-layout.wheel.pitch),
         x,
         layout.wheel.y,
         layout.wheel.z,
@@ -284,14 +286,14 @@ export function cabin({ part, box, layout, j, bus }) {
       const wheelPart = (a, b, h, sx, sy, sz, color, kind = 27) =>
         fixture(
           x + a,
-          layout.wheel.y + b * Math.cos(0.83) + h * Math.sin(0.83),
-          layout.wheel.z - z - b * Math.sin(0.83) + h * Math.cos(0.83),
+          layout.wheel.y + b * Math.cos(layout.wheel.pitch) + h * Math.sin(layout.wheel.pitch),
+          layout.wheel.z - z - b * Math.sin(layout.wheel.pitch) + h * Math.cos(layout.wheel.pitch),
           sx,
           sy,
           sz,
           color,
           kind,
-          -0.83,
+          -layout.wheel.pitch,
         );
       wheelPart(0, 0, -0.116, 0.074, 0.072, 0.191, pillar, 15);
       wheelPart(0, 0, 0, 0.389, 0.036, 0.035, graphite);

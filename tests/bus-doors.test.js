@@ -3,6 +3,7 @@ import { test } from "node:test";
 import * as T from "three";
 import { model, closeModel } from "../vehicle-model.js";
 import { aperture } from "../simulation/bus-door-motion.js";
+import { coaches } from "../domain/coach.js";
 import { carriageBounds } from "../carriage-view.js";
 import { indexVehicle } from "../fleet-buffers.js";
 
@@ -102,7 +103,7 @@ for (const mode of ["bus", "tram"]) {
     const g = indexVehicle(closeModel(mode).body);
     const { position, coat } = g.attributes;
     const idx = g.index.array;
-    const boxes = carriageBounds(position, idx, coat, tram);
+    const boxes = carriageBounds(position, idx, coat, coaches[mode]);
     let n = 0;
     for (let j = 0; j < idx.length; j++) {
       const i = idx[j],

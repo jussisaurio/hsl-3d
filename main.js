@@ -1245,7 +1245,7 @@ const platform = createStreetPlatform({ history, height: heightAt, obstacles: ne
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
-  doors: platform.doors, quality: () => quality,
+  doors: platform.doors, wheels: platform.wheels, quality: () => quality,
 });
 const street = {};
 let lastTiles = -Infinity, firstFlightFrame;

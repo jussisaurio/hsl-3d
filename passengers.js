@@ -83,7 +83,9 @@ function loft(rows, count, point, openBase = false) {
 
 // Tube rings follow each knuckle. Keep one transverse axis along
 // the handle so a bent finger does not twist at the fingertip.
-function grip(emit, skin, side, tram) {
+function grip(emit, skin, side, operator) {
+  const pitch = operator.columnPitch;
+  const tram = operator.control === "lever";
   function finger(rows, axis) {
     const points = rows.map(([x, y, z]) => new T.Vector3(side * x, y, z));
     const sections = points.map((p, i) => {
@@ -143,10 +145,10 @@ function grip(emit, skin, side, tram) {
         new T.Vector3(1, 0, 0),
       );
     } else {
-      // At three and nine o'clock the wheel tangent is inclined by
-      // the same 0.83 rad as the steering column.
-      const y = 0.324 - f * 0.014,
-        z = 0.417 - f * 0.0154;
+      // At three and nine o'clock the fingers follow the rim tangent.
+      const spacing = f * 0.0208;
+      const y = 0.324 - spacing * Math.cos(pitch),
+        z = 0.417 - spacing * Math.sin(pitch);
       finger(
         [
           [0.219, y + 0.004, z - 0.012, r],
@@ -154,7 +156,7 @@ function grip(emit, skin, side, tram) {
           [0.179, y - 0.018, z + 0.021, r * 0.92],
           [0.165, y - 0.01, z + 0.007, r * 0.72],
         ],
-        new T.Vector3(0, 0.675, 0.738),
+        new T.Vector3(0, Math.cos(pitch), Math.sin(pitch)),
       );
     }
   }
@@ -199,10 +201,10 @@ export function rider(
   z,
   facing,
   index,
-  driver = false,
-  close = false,
-  tram = false,
+  { operator, close = false } = {},
 ) {
+  const driver = !!operator;
+  const tram = operator?.control === "lever";
   let seed = Math.imul(index + 1, 0x9e3779b1) >>> 0;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -501,7 +503,7 @@ export function rider(
       driver && close && !tram ? 28 : 15,
     );
     if (driver && close) {
-      grip(emit, skin, side, tram);
+      grip(emit, skin, side, operator);
       continue;
     }
     if (close) {

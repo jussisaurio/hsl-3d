@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import * as T from "three";
+import { coaches } from "../domain/coach.js";
 import { rider } from "../passengers.js";
 
 function inspect(index, facing, driver) {
@@ -24,7 +25,7 @@ function inspect(index, facing, driver) {
     0,
     facing,
     index,
-    driver,
+    { operator: driver ? coaches.bus.driver : undefined },
   );
   assert(tris <= 500);
   assert(bounds.max.x <= 0.23 && bounds.min.x >= -0.23);
@@ -47,6 +48,7 @@ assert.deepEqual(inspect(1, -1, true), inspect(1, -1, true));
 console.log("Passenger poses and driver orientation verified");
 
 for (const tram of [false, true]) {
+  const operator = coaches[tram ? "tram" : "bus"].driver;
   const hands = [[], []];
   rider(
     (g, x, y, z, color, finish) => {
@@ -67,13 +69,11 @@ for (const tram of [false, true]) {
       }
     },
     0,
-    1.263,
+    operator.y,
     0,
     -1,
-    tram ? 17 : 88,
-    true,
-    true,
-    tram,
+    operator.seed,
+    { operator, close: true },
   );
   for (const [palm, ...fingers] of hands) {
     assert.equal(fingers.length, 5);

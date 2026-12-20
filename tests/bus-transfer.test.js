@@ -444,3 +444,59 @@ test("door motion cannot cross a missing sample or a reassigned service", () => 
   doors.sample([v], 0.4);
   assert.equal(doors.value(v), 0);
 });
+
+test("street motion advances with no draws and rebases across gaps, feed changes and reused vehicle IDs", () => {
+  const platform = createStreetPlatform({});
+  const hidden = createStreetPlatform({});
+  const v = {
+    id: "6-1101",
+    mode: "bus",
+    line: "67",
+    to: "A",
+    angle: 0,
+    x: 0,
+    z: 0,
+    time: 0,
+  };
+  const feed = { actors: [v], online: true };
+  for (let i = 0; i < 15; i++) {
+    v.z -= 0.15;
+    v.angle += 0.8;
+    v.time = i * 0.05;
+    for (const p of [platform, hidden]) p.sample(feed, v.time, 100, []);
+    const shown = platform.wheels.value(v);
+    const before = shown.angle;
+    assert.equal(platform.wheels.value(v).angle, before);
+  }
+  const moving = platform.wheels.value(v);
+  assert.equal(moving.number, "1101");
+  assert(Math.abs(moving.steer) > 0.01);
+  assert(Math.abs(moving.angle) > 1);
+  assert.deepEqual(hidden.wheels.value(v), moving);
+  const previous = moving.angle;
+  platform.sample({ ...feed, actors: [] }, 0.75, 100, []);
+  v.z -= 0.5;
+  platform.sample(feed, 0.8, 100, []);
+  assert.equal(moving.angle, previous);
+  assert.equal(moving.steer, 0);
+  v.z -= 0.5;
+  feed.online = false;
+  platform.sample(feed, 0.85, 100, []);
+  assert.equal(moving.angle, previous);
+  v.time -= 30;
+  v.z -= 0.5;
+  platform.sample(feed, 0.9, 100, []);
+  assert.equal(moving.angle, previous);
+  v.to = "B";
+  platform.sample(feed, 0.95, 100, []);
+  const fresh = platform.wheels.value(v);
+  assert.equal(fresh.angle, 0);
+  assert.equal(fresh.seed, moving.seed);
+  assert.equal(fresh.steer, 0);
+  v.mode = "tram";
+  platform.sample(feed, 1, 100, []);
+  v.angle += 3;
+  v.z -= 0.25;
+  platform.sample(feed, 1.05, 100, []);
+  assert.equal(platform.wheels.value(v).steer, 0);
+});
