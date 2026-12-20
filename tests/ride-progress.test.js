@@ -123,7 +123,7 @@ assert.equal(
 assert.equal(depart({ ...bus, x: 14 }, 2, route).next, 2);
 assert.equal(depart({ ...bus, x: 14 }, 1, route).next, 1);
 
-import { reminderStatus } from "../ride-reminder.js";
+import { reminderStatus } from "../application/stop-reminder.js";
 const end = current(
   { ...train, x: 0, z: 5, to: "Helsinki" },
   2,

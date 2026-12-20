@@ -37,12 +37,13 @@ export function installExit(state, dimensions, route, clear, island, walk) {
   function refresh(tick) {
     if (tick !== undefined && tick === last) return;
     last = tick;
-    const { v, time, vehicles, rows, online, history } = state();
+    const snapshot = state();
+    const { v, time, vehicles, rows, online, history } = snapshot;
     watchRide(v, online, history, time);
     if (!v) camera.reset();
     const point =
       v && landing(v, time, vehicles, rows, route, dimensions, clear, island);
-    stops(v, time, v && route(v), point);
+    stops(snapshot, v && route(v), point);
     offered = point && { service: serviceIdentity(v), ...point };
     if (point?.onward) {
       const { mode, line, row } = point.onward;

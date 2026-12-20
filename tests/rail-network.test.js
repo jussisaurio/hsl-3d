@@ -15,7 +15,7 @@ import { nearestStop } from "../domain/route-stops.js";
 import { progressTracker } from "../simulation/route-progress.js";
 import { Session } from "../application/session.js";
 import { sample } from "../timeline.js";
-import { reminderStatus } from "../ride-reminder.js";
+import { reminderStatus } from "../application/stop-reminder.js";
 
 const read = (file) => JSON.parse(readFileSync(file));
 const loops = ["I", "P"];

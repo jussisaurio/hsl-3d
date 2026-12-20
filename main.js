@@ -494,10 +494,10 @@ function updateExit(inside) {
   loadingExit = import("./ride-exit.js").then(({installExit}) => {
     rideExit = installExit(
       () => {
-        const current = session.alongside && session.observed;
-        const v = (session.seated || current?.mode === "ferry" || (session.cab && current?.mode === "train")) && current;
+        const ride = session.stopRide;
+        const v = ride && session.observed;
         const rows = v ? streetRegister.nearby(v.x, v.z) : [];
-        return { v, vehicles, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
+        return { v, ride, passenger: session.passenger, vehicles, time: feedTime, rows, online, history, board, frame: renderer.info.render.frame };
       },
       dimensions, route,
       (a,b) => {
@@ -536,8 +536,7 @@ function syncRide(wasChasing, wasSeated) {
   if (wasChasing !== enabled) travel.clear();
   camera.userData.riding = enabled;
   rideControls.render(wasChasing);
-  updateExit(session.inside ||
-    (session.alongside && session.mode === "ferry"));
+  updateExit(session.stopRide);
 }
 function trackCamera(view) {
   const v = session.pose;

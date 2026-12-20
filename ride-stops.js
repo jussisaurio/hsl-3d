@@ -28,9 +28,9 @@ export function installRideStops(container, refresh, state) {
   container.append(panel);
   const remind = reminderPanel(panel, refresh);
   panel.ontoggle = () => {
-    if (panel.open || vehicle !== undefined) refresh();
+    if (panel.open || activeRide !== undefined) refresh();
   };
-  let vehicle, shown, from, register, swedish, lastTime;
+  let activeRide, shown, from, register, swedish;
   function showTranslations() {
     if (!swedish) return;
     for (const li of list.children) {
@@ -51,14 +51,13 @@ export function installRideStops(container, refresh, state) {
     links.length = 0;
     list.replaceChildren();
   }
-  function update(v, time, path, point) {
-    const changed = vehicle !== v?.id;
+  function update({ ride, passenger, v, time }, path, point) {
+    const changed = activeRide !== ride;
     if (changed) reset();
-    vehicle = v?.id;
+    activeRide = ride;
     const pos = progress(v, time, path, point, true);
     update.nextStop = pos?.stops[pos.next]?.[2];
-    remind(pos, point, changed || time < lastTime - 2, v?.mode);
-    lastTime = time;
+    remind(ride, passenger, time, pos, point);
     if (!pos || pos.next === pos.stops.length) {
       if (!panel.hidden) reset();
       return;

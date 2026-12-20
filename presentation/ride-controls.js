@@ -34,7 +34,7 @@ export function installRideControls(session, touchScreen, trackCamera) {
     $("#seat-selector").hidden = !inside;
     $("#passenger").setAttribute(
       "aria-pressed",
-      String(session.seated && !session.operator),
+      String(session.passenger),
     );
     $("#operator").setAttribute("aria-pressed", String(session.operator));
     $("#operator").textContent = mode === "ferry" ? "Captain" : "Driver";

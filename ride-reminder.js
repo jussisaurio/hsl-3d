@@ -1,24 +1,4 @@
-import { atCall, passedMargin } from "./domain/route-stops.js";
-// Use the occurrence in this ordered pattern, not the name. The airport
-// loop visits several stations twice, sometimes on the same pair of rails.
-export function reminderStatus(target, position, point) {
-  if (!position) return "Signal lost";
-  const { stops, marks, distance, next } = position;
-  const { index } = target;
-  if (stops !== target.stops) return "Route changed";
-  const remaining = marks[index] - distance;
-  const name = stops[index][2];
-  if (
-    atCall(point, name, remaining) &&
-    (index === next || index === next - 1)
-  )
-    return "Here";
-  if (remaining < -80 || next > index + 1) return "Passed";
-  if (remaining <= passedMargin || index < next) return "Nearby";
-  if (index <= next && remaining <= 180) return "Approaching";
-  return index <= next ? "Next stop" : index - next + 1 + " stops";
-}
-
+import { StopReminder } from "./application/stop-reminder.js";
 export function reminderPanel(panel, refresh) {
   const select = document.createElement("select");
   select.setAttribute("aria-label", "Set a stop reminder");
@@ -39,124 +19,77 @@ export function reminderPanel(panel, refresh) {
   const chime = () =>
     document.querySelector("#ambience")?.dispatchEvent(new Event("stop-chime"));
   const exit = document.getElementById("alight");
-  let target, available, start, timer, upcoming, arrived;
+  const reminder = new StopReminder();
+  let available, upcoming;
+  function confirm() {
+    panel.open = false;
+    refresh();
+    panel.querySelector("summary").focus({ preventScroll: true });
+  }
   bell.onclick = () => {
     const seen = upcoming;
-    if (!seen || target) return;
-    // A report may have advanced the pattern since the last paint.
     refresh();
-    if (
-      !upcoming ||
-      upcoming.stops !== seen.stops ||
-      upcoming.index !== seen.index
-    )
-      return;
-    target = { ...seen, requested: true, rang: true };
-    name.textContent = seen.stops[seen.index][2];
-    banner.hidden = false;
-    banner.classList.add("requested");
-    panel.open = false;
-    chime();
-    refresh();
-    panel.querySelector("summary").focus({ preventScroll: true });
+    if (reminder.request(seen)) confirm();
   };
   function cancel() {
-    clearTimeout(timer);
-    timer = undefined;
-    target = undefined;
-    banner.hidden = true;
-    banner.classList.remove("requested");
-    select.value = "";
+    reminder.cancel();
+    refresh();
   }
-  banner.querySelector("button").onclick = () => {
-    cancel();
-    refresh();
-  };
+  banner.querySelector("button").onclick = cancel;
   select.onchange = () => {
-    if (!select.value) {
-      cancel();
-      refresh();
-      return;
-    }
-    const index = Number(select.value);
-    cancel();
-    target = { stops: available, index };
-    name.textContent = available[index][2];
-    banner.hidden = false;
-    panel.open = false;
-    panel.querySelector("summary").focus({ preventScroll: true });
+    if (!select.value) return cancel();
+    const seen = available,
+      index = Number(select.value);
     refresh();
+    if (reminder.choose(seen, index)) confirm();
   };
-  return function update(position, point, reset, mode) {
-    if (reset) cancel();
-    if (arrived && (reset || point?.stop !== arrived)) {
-      arrived = undefined;
-      exit.classList.remove("requested");
-    }
+  return function update(ride, passenger, time, position, point) {
+    const {
+      choices,
+      bell: offer,
+      target,
+      status,
+      urgent,
+      arrived,
+      chime: ring,
+    } = reminder.update(
+      ride,
+      passenger,
+      time,
+      position,
+      point,
+      performance.now(),
+    );
+    if (ring) chime();
+    exit.classList.toggle("requested", !!arrived);
+    if (banner.hidden === !!target) banner.hidden = !target;
+    banner.classList.toggle("requested", !!target?.requested);
+    banner.classList.toggle("urgent", urgent && !!target && !target.requested);
     if (target) {
-      const status = reminderStatus(target, position, point);
-      if (target.requested && status === "Here") {
-        arrived = point.stop;
-        exit.classList.add("requested");
-        cancel();
-      } else if (status === "Route changed") cancel();
-      else {
-        const urgent =
-          status === "Here" || status === "Approaching" || status === "Nearby";
-        const caption = target.requested
-          ? status === "Passed"
-            ? "Stop passed"
-            : status === "Signal lost"
-              ? status
-              : "Pysähtyy · Simulated"
-          : status;
-        if (caption !== label.textContent) {
-          label.textContent = caption;
-        }
-        banner.classList.toggle("urgent", urgent && !target.requested);
-        if (urgent && !target.rang) {
-          target.rang = true;
-          chime();
-        }
-        if (status === "Passed")
-          timer ??= setTimeout(() => {
-            timer = undefined;
-            cancel();
-          }, 8000);
-        else if (timer) {
-          clearTimeout(timer);
-          timer = undefined;
-        }
-      }
+      const stop = target.stops[target.index][2];
+      if (name.textContent !== stop) name.textContent = stop;
+      const caption = target.requested
+        ? status === "Passed"
+          ? "Stop passed"
+          : status === "Signal lost"
+            ? status
+            : "Pysähtyy · Simulated"
+        : status;
+      if (label.textContent !== caption) label.textContent = caption;
     }
-    const passenger =
-      document.querySelector("#passenger")?.getAttribute("aria-pressed") ===
-      "true";
-    const eligible =
-      passenger &&
-      (mode === "bus" || mode === "tram") &&
-      !target &&
-      position &&
-      position.next < position.stops.length;
-    if (eligible) {
-      if (
-        upcoming?.stops !== position.stops ||
-        upcoming.index !== position.next
-      ) {
-        upcoming = { stops: position.stops, index: position.next };
-        bell.title =
-          "Request next stop · " +
-          position.stops[position.next][2] +
-          " · Simulation only";
-        bell.setAttribute("aria-label", bell.title);
-      }
-    } else upcoming = null;
-    if (bell.hidden === !!eligible) bell.hidden = !eligible;
-    if (!panel.open || !position) return;
-    const { stops, next } = position;
-    if (available !== stops || start !== next) {
-      start = next;
-      available = stops;
+    if (offer && offer !== upcoming) {
+      bell.title =
+        "Request next stop · " +
+        offer.stops[offer.next][2] +
+        " · Simulation only";
+      bell.setAttribute("aria-label", bell.title);
+    }
+    upcoming = offer;
+    if (bell.hidden === !!offer) bell.hidden = !offer;
+    if (!panel.open || !choices) return;
+    const { stops, next } = choices;
+    if (available !== choices) {
+      available = choices;
       const options = [new Option("Set a stop reminder…", "")];
       for (let i = next; i < stops.length; i++)
         options.push(new Option(i - next + 1 + " · " + stops[i][2], String(i)));
