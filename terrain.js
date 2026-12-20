@@ -1,3 +1,4 @@
+import { workerJob } from "./infrastructure/worker-job.js";
 import { bounds } from "./domain/grid.js";
 import { openingBytes } from "./boot-assets.js";
 import {
@@ -20,21 +21,14 @@ export { regionSteps } from "./terrain-grid.js";
 let regions;
 async function prepare(bytes) {
   if (typeof Worker === "undefined") return unpack(bytes);
-  let worker;
   try {
-    worker = new Worker(new URL("./terrain.worker.js", import.meta.url), {
-      type: "module",
-    });
-    return await new Promise((resolve, reject) => {
-      worker.onmessage = ({ data }) => resolve(data);
-      worker.onerror = worker.onmessageerror = reject;
-      worker.postMessage(bytes, [bytes]);
-    });
+    return await workerJob(
+      () => new Worker(new URL("./terrain.worker.js", import.meta.url), { type: "module" }),
+      bytes, [bytes],
+    );
   } catch {
     // A worker startup failure may already have transferred the input.
     return bytes.byteLength ? unpack(bytes) : unpack(await readHeights());
-  } finally {
-    worker?.terminate();
   }
 }
 

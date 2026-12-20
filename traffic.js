@@ -1,3 +1,4 @@
+import { workerJob } from "./infrastructure/worker-job.js";
 import { uploadSlot } from "./uploads.js";
 import {carMatrix} from "./car-matrix.js";
 import { uploadInstances } from "./fleet-buffers.js";
@@ -182,23 +183,13 @@ const shadow = new T.ShaderMaterial({
 
 async function sampleRoutes(request) {
   await Promise.resolve();
-  let worker;
   try {
-    return await new Promise((resolve, reject) => {
-      worker = new Worker(new URL("./traffic.worker.js", import.meta.url), {
-        type: "module",
-      });
-      worker.onmessage = ({ data }) => resolve(data);
-      worker.onerror = worker.onmessageerror = () => {
-        reject(Error("Traffic worker unavailable"));
-      };
-      request.then((routes) => worker?.postMessage(routes)).catch(reject);
-    });
+    return await workerJob(
+      () => new Worker(new URL("./traffic.worker.js", import.meta.url), { type: "module" }),
+      request,
+    );
   } catch {
     return makeCars(await request, false);
-  } finally {
-    worker?.terminate();
-    worker = undefined;
   }
 }
 

@@ -1,3 +1,4 @@
+import { workerJob } from "./infrastructure/worker-job.js";
 import { streetRegister } from "./street-register.js";
 import { nearestStops } from "./domain/street-stop.js";
 import { stopRadius, stopRefreshDistance } from "./domain/street.js";
@@ -243,7 +244,7 @@ function prepareLabels(x, z, dist, warm) {
   warmed ||= warm || dist < 540;
   if ((compact && !warmed) || navigating()) return;
   busy = true;
-  requestIdleCallback(() => {
+  requestIdleCallback(async () => {
     busy = false;
     if (document.hidden || navigating()) return;
     warmX = x;
@@ -261,35 +262,28 @@ function prepareLabels(x, z, dist, warm) {
       .sort((l,r) => range(l)-range(r)).slice(0,limit);
     const batch = next.filter(r => !prepared.has(r.code));
     if (!batch.length) return;
-    let worker;
-    function done() {
-      worker?.terminate();
+    busy = true;
+    try {
+      const data = await workerJob(
+        () => new Worker(new URL("./stop-label.worker.js", import.meta.url), { type: "module" }),
+        batch,
+      );
+      // Refresh recency for retained signs before admitting newcomers.
+      for (const row of next) {
+        const code = row.code, stored = prepared.get(code);
+        if (!stored) continue;
+        prepared.delete(code);
+        prepared.set(code, stored);
+      }
+      for (const [code,layer] of data.layers) {
+        if (prepared.size >= limit) prepared.delete(prepared.keys().next().value);
+        prepared.set(code,{layer,palette:data.palette});
+      }
+    } catch {
+      unavailable = true;
+    } finally {
       busy = false;
     }
-    function failed() {
-      unavailable = true;
-      done();
-    }
-    try {
-      busy = true;
-      worker = new Worker(new URL("./stop-label.worker.js", import.meta.url), {type:"module"});
-      worker.onmessage = ({data}) => {
-        // Refresh recency for retained signs before admitting newcomers.
-        for (const row of next) {
-          const code = row.code, stored = prepared.get(code);
-          if (!stored) continue;
-          prepared.delete(code);
-          prepared.set(code, stored);
-        }
-        for (const [code,layer] of data.layers) {
-          if (prepared.size >= limit) prepared.delete(prepared.keys().next().value);
-          prepared.set(code,{layer,palette:data.palette});
-        }
-        done();
-      };
-      worker.onerror = worker.onmessageerror = failed;
-      worker.postMessage(batch);
-    } catch { failed(); }
   });
 }
 

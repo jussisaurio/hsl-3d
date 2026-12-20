@@ -1,3 +1,4 @@
+import { workerJob } from "./infrastructure/worker-job.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import * as T from "three";
 import { heightAt, loadCentre, centreSnapshot } from "./terrain.js";
@@ -83,20 +84,13 @@ export function mountHarbor(scene, part) {
 }
 
 async function prepare(bytes) {
-  const worker = new Worker(new URL("./harbor.worker.js", import.meta.url), {
-    type: "module",
-  });
-  try {
-    const heights = centreSnapshot();
-    return await new Promise((resolve, reject) => {
-      worker.onmessage = ({ data }) => resolve(data);
-      worker.onerror = worker.onmessageerror = reject;
-      // Retain the small source file for recovery if worker startup fails.
-      worker.postMessage({ bytes, heights }, [heights.buffer]);
-    });
-  } finally {
-    worker.terminate();
-  }
+  const heights = centreSnapshot();
+  // Retain the small source file for recovery if worker startup fails.
+  return workerJob(
+    () => new Worker(new URL("./harbor.worker.js", import.meta.url), { type: "module" }),
+    { bytes, heights },
+    [heights.buffer],
+  );
 }
 
 export async function harbor(scene) {

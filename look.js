@@ -1,3 +1,4 @@
+import { workerJob } from "./infrastructure/worker-job.js";
 import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
 import { facadeMask } from "./facade-mask.js";
@@ -78,18 +79,13 @@ export function facadeTexture() {
       }, undefined, failed);
     }
     if (typeof OffscreenCanvas === "undefined") return fallback();
-    fetch(path).then(r => r.blob()).then(blob => {
-      const worker = new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }) => {
-        worker.terminate();
-        if (data) apply(data, blob);
-        else fallback();
-      };
-      worker.onerror = () => {
-        worker.terminate();
-        fallback();
-      };
-      worker.postMessage(blob);
+    fetch(path).then(r => r.blob()).then(async blob => {
+      const data = await workerJob(
+        () => new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" }),
+        blob,
+      );
+      if (data) apply(data, blob);
+      else fallback();
     }).catch(fallback);
   }
   atlas.userData.upgrade = () => {
@@ -307,16 +303,9 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
 // Keep the baked version as a fallback for blocked module workers.
 async function waterTexture() {
   try {
-    return await new Promise((resolve, reject) => {
-      const worker = new Worker(new URL("./sea.worker.js", import.meta.url), {
-        type: "module",
-      });
-      worker.onmessage = ({ data }) => resolve(data);
-      worker.onerror = worker.onmessageerror = () => {
-        worker.terminate();
-        reject(Error("Sea worker unavailable"));
-      };
-    });
+    return await workerJob(
+      () => new Worker(new URL("./sea.worker.js", import.meta.url), { type: "module" }),
+    );
   } catch {
     const response = await fetch("/waves.bin");
     if (!response.ok) throw Error(response.status);
