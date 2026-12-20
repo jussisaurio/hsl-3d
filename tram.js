@@ -1,7 +1,9 @@
 import { tileSize, stationTile } from "./domain/grid.js";
 // Short walks along the same mapped polylines as the visible rails. Avoid
 // extrapolating across disconnected rails or pulling a distant GPS fix onto one.
-import { trainLength, alignTrain } from "./station.js";
+import { train as trainLayout } from "./domain/train.js";
+import { coaches } from "./domain/coach.js";
+import { alignTrain } from "./station.js";
 // Station tracks belong to the rail index, independent of the scene.
 // Keep the last station survey when its render tile leaves the view.
 let stationTracks = [];
@@ -185,8 +187,8 @@ function match(tiles, v, previous, train, out) {
   if (!front) return;
   // Read continuity before updating the reusable stream position.
   // Axle coordinates never escape this synchronous calculation.
-  const half = train ? trainLength / 2 : 14;
-  const inner = train ? half / 2 : half / 3;
+  const half = (train ? trainLayout.length : coaches.tram.length) / 2;
+  const inner = train ? trainLayout.segment : coaches.tram.segment / 2;
   const a = axle(front, along, half, 0),
     b = axle(front, along, inner, 1),
     c = axle(front, along, -inner, 2),

@@ -1,19 +1,10 @@
 import * as T from "three";
 import { rider } from "./passengers.js";
 
-// Outward-facing bench row, lateral seat position and wardrobe seed.
-// Keep the central walkway and the end rail clear on both promenades.
-const seats = [
-  [1, 4, -2.72, 22],
-  [1, 4, -2.04, 8],
-  [1, 2, 1.36, 34],
-  [1, 1, 2.67, 25],
-  [-1, 3, 2.7, 17],
-  [-1, 3, 2.03, 30],
-];
-function promenade(part) {
-  for (const [direction, row, x, seed] of seats) {
-    const z = direction * (6.82 + row * 1.44);
+import { ferryLayout } from "./domain/ferry.js";
+
+function promenade(part, riders) {
+  for (const { direction, x, y, z, slot: seed } of riders) {
     const trousers = seed % 2 ? "#424855" : "#354761";
     function seated(g, px, py, pz, colour) {
       // UV is unused on cloth. It carries a common phase for each person.
@@ -21,7 +12,7 @@ function promenade(part) {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, seed, 0);
       part(g, px, py, pz, colour, 15);
     }
-    rider(seated, x, 5.355, z, direction, seed);
+    rider(seated, x, y, z, direction, seed);
     for (const side of [-1, 1]) {
       const leg = x + side * 0.094;
       seated(
@@ -29,7 +20,7 @@ function promenade(part) {
           (-direction * Math.PI) / 2,
         ),
         leg,
-        5.406,
+        y + 0.051,
         z + direction * 0.187,
         trousers,
       );
@@ -38,14 +29,14 @@ function promenade(part) {
           direction * 0.09,
         ),
         leg,
-        5.129,
+        y - 0.226,
         z + direction * 0.37,
         trousers,
       );
       seated(
         new T.BoxGeometry(0.106, 0.092, 0.257),
         leg,
-        4.899,
+        y - 0.456,
         z + direction * 0.426,
         "#25252a",
       );
@@ -103,7 +94,13 @@ function shell(a, b, top) {
   return g;
 }
 
-export function ferry({ part, box, near }) {
+export function ferry({ part, box, near, layout = ferryLayout }) {
+  const {
+    length,
+    width,
+    deck: { height, towerEnd, sideRail, endRail },
+    bridge,
+  } = layout;
   const sides = [-1, 1];
   function stack(start, rows) {
     for (let i = 0; i < rows.length; i++) {
@@ -118,8 +115,8 @@ export function ferry({ part, box, near }) {
       ["#342c2b", [0.12, 3.91, 16.3, 1.68]],
       [rubber, [0.37, 4.03, 16.55, 1.63]],
       ["#aebabc", [0.61, 4.05, 16.68, 1.63]],
-      [rubber, [0.69, 4.25, 16.9, 1.62]],
-      [rubber, [0.99, 4.25, 16.9, 1.62]],
+      [rubber, [0.69, width / 2, length / 2, 1.62]],
+      [rubber, [0.99, width / 2, length / 2, 1.62]],
       [seal, [1.06, 4.09, 16.73, 1.57]],
       [white, [1.95, 4.09, 16.73, 1.57]],
       [deck, [2, 4.08, 16.72, 1.56]],
@@ -138,21 +135,21 @@ export function ferry({ part, box, near }) {
       [shade, [4.47, 3.69, 12.76, 0.66]],
       [seal, [4.5, 4.06, 14.28, 0.91]],
       [white, [4.82, 4.06, 14.28, 0.91]],
-      [deck, [4.85, 4.05, 14.27, 0.91], 29],
+      [deck, [height, 4.05, 14.27, 0.91], 29],
     ],
   );
   // Central wheelhouse projects over the narrower stair tower.
   stack(
-    [4.84, 2.38, 4.34, 0.5],
+    [4.84, 2.38, towerEnd, 0.5],
     [
-      [shade, [5.2, 2.38, 4.34, 0.5]],
-      [white, [5.82, 2.38, 4.34, 0.5]],
-      [glass, [6.96, 2.38, 4.34, 0.5], 10],
-      [shade, [7.22, 2.38, 4.34, 0.5]],
+      [shade, [5.2, 2.38, towerEnd, 0.5]],
+      [white, [5.82, 2.38, towerEnd, 0.5]],
+      [glass, [6.96, 2.38, towerEnd, 0.5], 10],
+      [shade, [7.22, 2.38, towerEnd, 0.5]],
       [shade, [7.54, 3.56, 3.42, 0.85]],
       [white, [8.22, 3.56, 3.42, 0.85]],
-      [seal, [8.3, 3.56, 3.42, 0.85]],
-      [glass, [9.55, 3.81, 3.67, 0.85], 1],
+      [seal, [bridge.sill, 3.56, 3.42, 0.85]],
+      [glass, [9.55, 3.81, bridge.glazingEnd, 0.85], 1],
       [seal, [9.63, 3.92, 3.79, 0.87]],
       [white, [9.89, 3.92, 3.79, 0.87]],
       ["#b2bdbd", [9.94, 3.87, 3.74, 0.87]],
@@ -162,7 +159,36 @@ export function ferry({ part, box, near }) {
   box(0, 11.51, 0, 3.4, 0.12, 0.17, white);
   box(0, 13.07, 0, 0.18, 0.21, 0.18, lamp, 0, 2);
   if (!near) return;
-  promenade(part);
+  promenade(part, layout.riders);
+
+  for (const { x, y, z, direction, width: span } of layout.benches) {
+    box(x, y - 0.285, z, span - 0.31, 0.43, 0.34, "#35484c");
+    for (const dz of [-0.17, 0, 0.17])
+      box(x, y - 0.035, z + dz, span - 0.02, 0.075, 0.148, "#b28b60", 0, 28);
+    box(
+      x,
+      y + 0.225,
+      z - direction * 0.26,
+      span - 0.01,
+      0.56,
+      0.091,
+      "#916e4a",
+      0,
+      27,
+      -direction * 0.14,
+    );
+    box(
+      x,
+      y + 0.512,
+      z - direction * 0.299,
+      span,
+      0.047,
+      0.099,
+      "#b18a62",
+      0,
+      28,
+    );
+  }
 
   // Straight guardrails with separate midrails and teak cap.
   function fence(x, y, z, length, side) {
@@ -191,8 +217,8 @@ export function ferry({ part, box, near }) {
       );
   }
   for (const s of sides) {
-    fence(s * 3.93, 4.85, 0, 26.64, true);
-    fence(0, 4.85, s * 14.12, 6.32, false);
+    fence(s * sideRail, height, 0, 26.64, true);
+    fence(0, height, s * endRail, 6.32, false);
     fence(s * 3.93, 2, s * 13.85, 2.4, true);
     fence(-s * 3.93, 2, s * 13.85, 2.4, true);
     fence(0, 2, 16.5 * s, 4.94, false);
@@ -203,7 +229,7 @@ export function ferry({ part, box, near }) {
         part(
           new T.BoxGeometry(1.12, 0.059, 0.068).rotateY((q * s * Math.PI) / 4),
           q * 3.545,
-          4.85 + h,
+          height + h,
           s * 13.72,
           color,
         );
@@ -304,31 +330,9 @@ export function ferry({ part, box, near }) {
     for (const q of sides) {
       box(0.54 * q, 3.34, s * 12.97, 0.91, 1.57, 0.048, glass, 0, 10);
       box(0.22 * q, 3.03, s * 13.02, 0.051, 0.48, 0.063, rail);
-      box(q * 1.49, 6.41, s * 4.34, 0.13, 1.24, 0.11, shade);
+      box(q * 1.49, 6.41, s * towerEnd, 0.13, 1.24, 0.11, shade);
     }
     box(0, 4.27, s * 13, 1.37, 0.11, 0.08, lamp, 0, 2);
-    // Twin banks of open promenade seats with clear centre aisle.
-    for (let j = 0; j < 5; j++)
-      for (const q of sides) {
-        const z = s * (6.82 + j * 1.44),
-          x = 2.04 * q;
-        box(x, 5.07, z, 2.29, 0.43, 0.34, "#35484c");
-        for (let k = -1; k <= 1; k++)
-          box(x, 5.32, z + k * 0.17, 2.58, 0.075, 0.148, "#b28b60", 0, 28);
-        box(
-          x,
-          5.58,
-          z - s * 0.26,
-          2.59,
-          0.56,
-          0.091,
-          "#916e4a",
-          0,
-          27,
-          -s * 0.14,
-        );
-        box(x, 5.867, z - s * 0.299, 2.6, 0.047, 0.099, "#b18a62", 0, 28);
-      }
     // Ventilation louvres, exhaust pipes and mast aerials.
     box(s * 2.26, 10.36, 0, 1.18, 0.92, 1.97, white, 0.09);
     for (let j = 0; j < 5; j++)

@@ -1,3 +1,4 @@
+import { ferryLayout } from "./domain/ferry.js";
 import {doorShader,finishStride} from "./coach-doors.js";
 import { coaches, driverSlot, axleHeight } from "./domain/coach.js";
 import { slowing } from "./vehicle-instruments.js";
@@ -28,7 +29,7 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
 import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
 import * as T from "three";
-import { trainLength } from "./station.js";
+import { train as trainLayout } from "./domain/train.js";
 import { specs, model } from "./vehicle-model.js";
 import { indexVehicle, unpackVehicle, uploadInstances, mirrorFleet, mirrorRadius } from "./fleet-buffers.js";
 export { dimensions } from "./vehicle-model.js";
@@ -191,12 +192,12 @@ const digits = surface(512, 384, (g) => {
 const railFit = `
  attribute vec4 offsets,grades;
  vec2 railPair(vec4 values,float z){
-   float q=abs(z)/${(trainLength / 4).toFixed(3)};
+   float q=abs(z)/${trainLayout.segment.toFixed(3)};
    vec2 ends=z<0.?values.yx:values.zw;
    return q<1.?vec2(0.,ends.x):ends;
  }
  float railShift(vec2 pair,float z){
-   float q=abs(z)/${(trainLength / 4).toFixed(3)};
+   float q=abs(z)/${trainLayout.segment.toFixed(3)};
    return mix(pair.x,pair.y,q<1.?q:q-1.);
  }
 `;
@@ -356,7 +357,7 @@ const paintShader = new T.ShaderMaterial({
  #endif
  #ifdef DECK
  if(coat.a==15.){
-   float lean=smoothstep(5.43,6.21,p.y);
+   float lean=smoothstep(0.58,1.36,p.y-${ferryLayout.deck.height.toFixed(3)});
    p.x+=.025*lean*sin(waveTime*.89+uv.x);
    p.z+=.021*lean*cos(waveTime*1.19+uv.x*2.7);
  }
@@ -378,7 +379,7 @@ const paintShader = new T.ShaderMaterial({
  #if defined(EMU) && defined(USE_INSTANCING)
  // Lateral offsets at the five bogie stations. Linearly interpolate
  // along each car, with the centre bogie as the local origin.
- float wheelbase=${(trainLength / 4).toFixed(3)};
+ float wheelbase=${trainLayout.segment.toFixed(3)};
  vec2 lateral=railPair(offsets,p.z),vertical=railPair(grades,p.z);
  p.x+=railShift(lateral,p.z);
  p.y+=railShift(vertical,p.z);
@@ -1501,7 +1502,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
             new T.PlaneGeometry(1.39, 0.269),
             displayMaterial({ map: display }),
           );
-          trainSign.position.set(0, 3.535, -trainLength / 2 + 1.44);
+          trainSign.position.set(0, 3.535, -trainLayout.length / 2 + 1.44);
           trainSign.rotation.set(0.59, Math.PI, 0);
         }
         trainSign.material.map = display;
@@ -1656,7 +1657,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         const dx = Math.sin(yaw),
           dz = Math.cos(yaw);
         for (let i = 0; i < 4; i++) {
-          const along = (stations[i] * trainLength) / 4;
+          const along = stations[i] * trainLayout.segment;
           grades[i] =
             heightAt(
               v.x + along * dx + offsets[i] * dz,

@@ -1,3 +1,4 @@
+import { ferryLayout } from "./domain/ferry.js";
 import {leafTag} from "./coach-doors.js";
 import {coaches} from "./domain/coach.js";
 import { cutBoardingBays } from "./bus-apertures.js";
@@ -8,16 +9,16 @@ import { ferry } from "./ferry.js";
 import { roofEquipment } from "./vehicle-roofs.js";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { trainLength } from "./station.js";
+import { train } from "./domain/train.js";
 import { sm5 } from "./sm5.js";
 import { rearShell } from "./vehicle-shell.js";
 const dimensionsOf = ({length,width,cars}) => [length,width,cars.length];
 export const specs = {
   bus: [...dimensionsOf(coaches.bus), "#0074d0", "#f4faff"],
   tram: [...dimensionsOf(coaches.tram), "#006c50", "#fbc038"],
-  train: [trainLength, 3.2, 4, "#7345b9", "#e9edfa"],
+  train: [...dimensionsOf(train), "#7345b9", "#e9edfa"],
   metro: [65, 3.15, 3, "#fa590b", "#ff7620"],
-  ferry: [33.8, 8.5, 1, "#124067", "#f6f7fa"],
+  ferry: [ferryLayout.length, ferryLayout.width, 1, "#124067", "#f6f7fa"],
 };
 const steel = "#95a7b6",
   ink = "#101928",
@@ -86,7 +87,7 @@ let cube;
 export function model(mode, near, glazing = null, layout = coaches[mode]) {
   const open = !!glazing;
   const [l, width, count, paint, accent] = specs[mode];
-  const [length,w,n] = layout ? dimensionsOf(layout) : [l,width,count];
+  const [length,w,n] = layout?.cars ? dimensionsOf(layout) : [l,width,count];
   const pieces = [], boxes = new Map();
   const apertures = [];
   let doorStep;
@@ -121,8 +122,8 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
     tram = mode === "tram",
     boat = mode === "ferry";
   const segment = length / n;
-  if (mode === "train") sm5({ box, part, near, open });
-  else if (boat) ferry({ part, box, near });
+  if (mode === "train") sm5({ box, part, near, open, layout });
+  else if (boat) ferry({ part, box, near, layout });
   else
     for (let j = 0; j < n; j++) {
       const car = layout?.cars[j];

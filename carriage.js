@@ -1,12 +1,24 @@
 import * as T from "three";
-import { trainLength } from "./station.js";
+import { train } from "./domain/train.js";
+import { trainCushion } from "./train-cushion.js";
 import { rider } from "./passengers.js";
 
 // Approximate the three-plus-two bays in Kallerna's 2020 Sm5 photographs.
 // The outer shell, internal wall liners and glazing share the same openings.
-export function carriage({ box, part, lo, hi, j, doors }) {
-  const center = (lo + hi) / 2,
-    len = hi - lo;
+export function carriage({ box, part, car }) {
+  const {
+    lo,
+    hi,
+    centre: center,
+    doors,
+    cab,
+    joint,
+    rows,
+    banks,
+    monitor,
+    doorWidth,
+  } = car;
+  const len = hi - lo;
   const stone = "#d4d1c9",
     grey = "#898688",
     inox = "#a7a5a0",
@@ -14,11 +26,26 @@ export function carriage({ box, part, lo, hi, j, doors }) {
     plum = "#792635";
   const slab = (x, y, z, w, h, d, c, k = 31, rx = 0, rz = 0) =>
     box(x, y, z, w, h, d, c, 0, k, rx, rz);
-  function cushion(x, y, z, w, h, d, c, mat, rx = 0) {
-    // Concentrate the bevels within sight of the interior camera.
-    if (z < -2 && z > -9) {
-      box(x, y, z, w, h, d, c, 0.032, mat, rx);
-    } else slab(x, y, z, w, h, d, c, mat, rx);
+  // Terminate both ends inside the headrest mount. Spend the same
+  // tessellation on the exposed arc on both sides of every aisle.
+  const handles = new Map();
+  const arc = 1.4 * Math.PI;
+  for (const side of [-1, 1])
+    handles.set(
+      side,
+      new T.TorusGeometry(0.081, 0.012, 5, 14, arc).rotateZ(
+        (side < 0 ? Math.PI : 0) - arc / 2,
+      ),
+    );
+  const pads = new Map();
+  for (const facing of [-1, 1]) {
+    const orient = (g) => (facing > 0 ? g : g.rotateY(Math.PI));
+    pads.set(facing, {
+      seat: orient(trainCushion(0.454, 0.456, 0.102, -Math.PI / 2)),
+      back: orient(trainCushion(0.457, 0.677, 0.067, -0.113)),
+      head: orient(trainCushion(0.326, 0.263, 0.119, -0.085)),
+      seam: orient(new T.PlaneGeometry(0.358, 0.008)),
+    });
   }
   const tubes = new Map();
   function tube(x, y, z, r, h, c = inox) {
@@ -84,7 +111,7 @@ export function carriage({ box, part, lo, hi, j, doors }) {
       slab(s * 1.621, 3.265, z, 0.046, 0.069, 1.6, "#98a2aa", 0);
     }
     let a = lo;
-    for (const end of [...doors.map((z) => z - 0.81), hi]) {
+    for (const end of [...doors.map((z) => z - doorWidth / 2), hi]) {
       const span = end - a,
         mid = (a + end) / 2;
       const n = Math.max(1, Math.round(span / 1.94));
@@ -102,14 +129,14 @@ export function carriage({ box, part, lo, hi, j, doors }) {
         slab(s * 1.34, 2.766, u, 0.044, 0.154, 0.04, inox, 35, 0, -s * 0.33);
         slab(s * 1.427, 2.71, u, 0.113, 0.09, 0.132, "#58595a", 35);
       }
-      a = end + 1.62;
+      a = end + doorWidth;
     }
     slab(s * 1.389, 4.031, center, 0.082, 0.071, len, "#ebedf4", 0);
   }
   // Ceiling-hung route monitors over the three-seat side. The passenger
   // face points back towards its own bay, clear of the overhead shelves.
   for (const s of [-1, 1]) {
-    const z = center + s * (j === 1 || j === 2 ? 3.56 : 1.04);
+    const z = center + s * monitor;
     const x = -s * 0.673;
     for (const dx of [-0.126, 0.126]) tube(x + dx, 2.911, z, 0.017, 0.24, inox);
     slab(x, 2.607, z, 0.537, 0.502, 0.087, "#757776", 31);
@@ -180,8 +207,8 @@ export function carriage({ box, part, lo, hi, j, doors }) {
     }
   }
   for (const end of [lo, hi]) {
-    const cab = Math.abs(end) > 34;
-    if (cab) slab(0, 1.932, end, 3.11, 2.16, 0.114, stone);
+    if (cab && Math.sign(end - center) === cab)
+      slab(0, 1.932, end, 3.11, 2.16, 0.114, stone);
     else {
       for (const s of [-1, 1]) {
         slab(s * 1.047, 1.962, end, 0.997, 2.187, 0.085, stone);
@@ -190,8 +217,8 @@ export function carriage({ box, part, lo, hi, j, doors }) {
       slab(0, 2.935, end, 1.114, 0.213, 0.129, grey);
     }
   }
-  if (j) {
-    const u = lo - 0.21;
+  if (joint != null) {
+    const u = joint;
     for (const s of [-1, 1]) {
       slab(s * 1.031, 2.015, u, 0.898, 3.373, 0.448, rubber, 40);
       for (const k of [-1, 0, 1])
@@ -201,67 +228,40 @@ export function carriage({ box, part, lo, hi, j, doors }) {
     slab(0, 3.232, u, 1.21, 0.86, 0.46, grey);
   }
   // Facing pairs of benches leave the door pockets and the gangways clear.
-  const rows =
-    j === 1 || j === 2
-      ? [
-          -7.3, -5.95, -5.17, -3.82, -3.04, -1.69, 1.69, 3.04, 3.82, 5.17, 5.95,
-          7.3,
-        ]
-      : j === 0
-        ? [-6.36, -5.01, -1.22, 0.13, 0.91, 2.26]
-        : [-2.26, -0.91, -0.13, 1.22, 5.01, 6.36];
-  for (const [i, t] of rows.entries()) {
-    const z = center + t,
-      f = i % 2 ? -1 : 1;
-    for (const [x, w] of [
-      [-0.757, 1.414],
-      [0.99, 0.936],
-    ]) {
-      slab(x, 1.139, z, w, 0.16, 0.41, "#373941");
-      slab(x, 1.014, z, w * 0.62, 0.303, 0.205, "#48484c");
-      slab(x, 1.581, z - f * 0.223, w, 0.765, 0.068, "#bcbabe", 31, -f * 0.113);
-    }
-    for (const [col, x] of [-1.23, -0.76, -0.29, 0.755, 1.225].entries()) {
-      const id = 100 * j + i * 5 + col;
-      cushion(x, 1.25, z, 0.454, 0.102, 0.456, "#606073", 33);
-      cushion(
+  for (const { z, y, facing: f, places } of rows) {
+    for (const { x, w } of banks) {
+      slab(x, y - 0.165, z, w, 0.16, 0.41, "#373941");
+      slab(x, y - 0.29, z, w * 0.62, 0.303, 0.205, "#48484c");
+      slab(
         x,
-        1.612,
-        z - 0.174 * f,
-        0.457,
-        0.677,
-        0.067,
-        "#747382",
-        33,
+        y + 0.277,
+        z - f * 0.223,
+        w,
+        0.765,
+        0.068,
+        "#bcbabe",
+        31,
         -f * 0.113,
       );
-      cushion(
-        x,
-        1.947,
-        z - 0.157 * f,
-        0.326,
-        0.263,
-        0.119,
-        plum,
-        34,
-        -f * 0.085,
-      );
-      slab(x, 1.955, z - 0.22 * f, 0.321, 0.254, 0.052, plum, 34);
-      if (j === 1 && i >= 6 && i <= 9) {
-        slab(x, 1.748, z - 0.119 * f, 0.358, 0.008, 0.009, "#525263", 33);
-      }
-      slab(x, 1.989, z - 0.252 * f, 0.294, 0.166, 0.064, "#bab8b4");
-      if ((col === 2 || col === 3) && j === 1) {
+    }
+    const pad = pads.get(f);
+    for (const { x, slot: id, handle: side, occupied } of places) {
+      part(pad.seat, x, y - 0.054, z, "#606073", 33);
+      part(pad.back, x, y + 0.308, z - 0.174 * f, "#747382", 33);
+      part(pad.head, x, y + 0.643, z - 0.157 * f, plum, 34);
+      slab(x, y + 0.651, z - 0.22 * f, 0.321, 0.254, 0.052, plum, 34);
+      part(pad.seam, x, y + 0.444, z - 0.119 * f, "#525263", 33);
+      slab(x, y + 0.685, z - 0.252 * f, 0.294, 0.166, 0.064, "#bab8b4");
+      if (side)
         part(
-          new T.TorusGeometry(0.081, 0.012, 7, i === 7 ? 32 : 14),
-          x + (col === 2 ? 0.18 : -0.18),
-          1.944,
+          handles.get(side),
+          x + side * 0.18,
+          y + 0.64,
           z - 0.22 * f,
           inox,
           35,
         );
-      }
-      if (id === 140 || id % 17 === 2 || id % 23 === 1) {
+      if (occupied) {
         rider(
           (g, a, b, c, colour, finish) => {
             const uv = g.attributes.uv;
@@ -270,7 +270,7 @@ export function carriage({ box, part, lo, hi, j, doors }) {
             part(g, a, b, c, colour, finish === 15 ? 41 : finish);
           },
           x,
-          1.304,
+          y,
           z,
           f,
           id,
@@ -302,8 +302,8 @@ export function detailedTrains(vehicles, selected, x, z, range, seated) {
     if (Math.abs(dx) > 68 || Math.abs(dz) > 68) continue;
     const a = (-v.angle * Math.PI) / 180;
     const along = Math.max(
-      -trainLength / 2,
-      Math.min(trainLength / 2, dx * Math.sin(a) + dz * Math.cos(a)),
+      -train.length / 2,
+      Math.min(train.length / 2, dx * Math.sin(a) + dz * Math.cos(a)),
     );
     const u = dx - along * Math.sin(a),
       w = dz - along * Math.cos(a);

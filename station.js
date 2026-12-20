@@ -1,7 +1,7 @@
+import { train } from "./domain/train.js";
 import buffers from "./central-buffers.json" with { type: "json" };
 import { orderedTracks } from "./platform-profile.js";
 // The same straight platform tracks used by the street texture, in local metres.
-export const trainLength = 75.2;
 export function stationTracks(layer, size) {
   const tracks = [];
   for (let i = 0; i < layer.length; i++) {
@@ -71,7 +71,7 @@ export function alignTrain(v, tracks, previous) {
   if (!best) return;
   const t = best,
     along = bestAlong;
-  const offset = Math.max((t.stop?.tail ?? 0) + trainLength / 2 + 1, along);
+  const offset = Math.max((t.stop?.tail ?? 0) + train.length / 2 + 1, along);
   v.x = t.x - t.ux * offset;
   v.z = t.z - t.uz * offset;
   const heading = (Math.atan2(t.ux, -t.uz) * 180) / Math.PI;

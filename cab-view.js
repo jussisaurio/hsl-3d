@@ -1,3 +1,6 @@
+import { ferryPose } from "./ferry-motion.js";
+import { ferryLayout } from "./domain/ferry.js";
+import { train } from "./domain/train.js";
 import { coachGrade } from "./domain/coach-grade.js";
 import { coaches } from "./domain/coach.js";
 import { Euler, Vector3 } from "three";
@@ -59,45 +62,50 @@ export function cabView(
   };
 }
 
-import { ferryPose } from "./ferry-motion.js";
 // On the centre aisle just forward of the stair tower, 1.66m above deck.
-export function deckView(v, time, surface, view = "deck", portrait = false) {
+export function deckView(
+  v,
+  time,
+  surface,
+  view = "deck",
+  portrait = false,
+  layout = ferryLayout,
+) {
   const { level, slope, bank } = ferryPose(v, time);
   const rotation = new Euler(slope, (-v.angle * Math.PI) / 180, bank, "YXZ");
-  function point(y, z, x = 0) {
+  function point({ x, y, z }) {
     const p = new Vector3(x, y, z).applyEuler(rotation);
     p.y += level + 0.025 - surface;
     return p;
   }
-  const bridge = view === "bridge",
-    bench = view === "bench";
-  const eye = bridge
-    ? point(9.08, -3.86)
-    : bench
-      ? point(6.1, -8.3, -2.04)
-      : point(6.51, -5.18);
+  const mount = layout.views[view];
+  const eye = point(mount.eye);
   return {
     yaw: Math.atan2(eye.x, eye.z),
     pitch: Math.atan2(eye.y, Math.hypot(eye.x, eye.z)),
     distance: eye.length(),
-    aim: bridge
-      ? point(7.5, -23)
-      : bench
-        ? point(5.55, -15, -11.2)
-        : // See over the benches towards the skyline. Portrait has a
-          // narrow horizontal field, so frame the starboard rail and city.
-          point(5.8, -21, portrait ? 6.4 : 1.8),
+    aim: point(
+      portrait && mount.portraitX != null
+        ? { ...mount.aim, x: mount.portraitX }
+        : mount.aim,
+    ),
   };
 }
 
 // Mount on the second coach. Match the two bogie offsets interpolated by
 // the EMU vertex shader, so the collector stays framed through switches.
-export function roofView(v, length, ground, portrait = false, view = "roof") {
+export function roofView(
+  v,
+  ground,
+  portrait = false,
+  view = "roof",
+  layout = train,
+) {
   const yaw = (-v.angle * Math.PI) / 180;
   const s = Math.sin(yaw),
     c = Math.cos(yaw);
   const x = v.railOffsets?.[1] ?? 0,
-    z = -length / 4;
+    z = -layout.segment;
   const dx = x * c + z * s,
     dz = z * c - x * s;
   const dh = ground(v.x + dx, v.z + dz) - ground(v.x, v.z);
@@ -128,10 +136,17 @@ export function roofView(v, length, ground, portrait = false, view = "roof") {
       aim: forward(18, 1.3),
     };
   }
+  const { seat, window } = layout;
   const angles = {
     side: [at(2.2, 4.8, 2.15), at(5.8, 1.5, 2.04)],
-    seat: [at(3.67, 0.23, 2.126), at(9.4, portrait ? -0.75 : 0.18, 2.22)],
-    window: [at(4.65, 1.01, 2.05), at(5.48, 2.4, 2.015)],
+    seat: [
+      at(-seat.z, seat.x, seat.y),
+      at(-layout.saloon.centre, portrait ? -0.75 : 0.18, 2.22),
+    ],
+    window: [
+      at(-window.z, window.x, window.y),
+      at(-window.z + 0.83, window.x + 1.39, window.y - 0.035),
+    ],
     roof: [
       at(portrait ? 1.04 : 2.94, 1.14, 5.34),
       at(8.35, portrait ? 0.24 : 0.04, portrait ? 4.35 : 5.14),

@@ -1,6 +1,6 @@
 import { carriage } from "./carriage.js";
 import * as T from "three";
-import { trainLength } from "./station.js";
+import { train } from "./domain/train.js";
 
 // Coordinates are metres above the rail, depth behind the coupler,
 // half-width. The closing return down each side joins the first coach.
@@ -153,14 +153,13 @@ export function cabPaint(g) {
   }
 }
 
-export function sm5({ box, part, near, open = false }) {
+export function sm5({ box, part, near, open = false, layout = train }) {
   const white = "#ebedf4",
     purple = "#8147af",
     carbon = "#202533",
     wind = "#193047",
     metal = "#a9b0ba";
-  const half = trainLength / 2,
-    d = trainLength / 4;
+  const half = layout.length / 2;
   for (const sign of [-1, 1]) {
     const cab = cabGeometry(near);
     if (sign < 0) cab.rotateY(Math.PI);
@@ -203,19 +202,15 @@ export function sm5({ box, part, near, open = false }) {
       );
     }
   }
-  for (let j = 0; j < 4; j++) {
-    const lo = -half + j * d + (j === 0 ? 2.91 : 0.21),
-      hi = -half + (j + 1) * d - (j === 3 ? 2.91 : 0.21);
-    const z = (hi + lo) / 2,
-      len = hi - lo;
+  for (const car of layout.cars) {
+    const { lo, hi, centre: z, doors, joint, doorWidth } = car;
+    const len = hi - lo;
     function layer(y, w, h, color, material = 0) {
       box(0, y, z, w, h, len, color, 0, material);
     }
     layer(0.507, 2.92, 0.454, carbon);
     if (open) {
-      const doors =
-        j === 0 ? [lo + 4.85, hi - 2.6] : j === 3 ? [lo + 2.6, hi - 4.85] : [z];
-      carriage({ box, part, lo, hi, j, doors });
+      carriage({ box, part, car });
       layer(3.35, 3.18, 0.48, white);
       layer(3.64, 3.1, 0.1, purple);
       layer(3.83, 2.87, 0.28, metal);
@@ -228,8 +223,7 @@ export function sm5({ box, part, near, open = false }) {
       layer(3.35, 3.18, 0.48, white);
       layer(3.64, 3.1, 0.1, purple);
       layer(3.83, 2.87, 0.28, metal);
-      if (j) {
-        const joint = lo - 0.21;
+      if (joint != null) {
         box(0, 2.02, joint, 2.95, 3.35, 0.49, carbon);
         if (near)
           for (const t of [-0.14, 0, 0.14])
@@ -238,14 +232,8 @@ export function sm5({ box, part, near, open = false }) {
       for (const s of [-1, 1]) {
         box(s * 1.432, 3.846, z, 0.31, 0.375, len, white, 0, 0, 0, s * 0.31);
         if (!near) continue;
-        const doors =
-          j === 0
-            ? [lo + 4.85, hi - 2.6]
-            : j === 3
-              ? [lo + 2.6, hi - 4.85]
-              : [z];
         for (const door of doors) {
-          box(s * 1.593, 1.92, door, 0.038, 2.59, 1.62, carbon);
+          box(s * 1.593, 1.92, door, 0.038, 2.59, doorWidth, carbon);
           for (const k of [-1, 1]) {
             box(s * 1.615, 1.916, door + k * 0.395, 0.02, 2.51, 0.755, purple);
             box(
@@ -277,7 +265,7 @@ export function sm5({ box, part, near, open = false }) {
       box(0, 4.058, a, 2.38, 0.22, 3.21, "#818995");
       if (!near) continue;
       box(0, 4.2, a, 2.26, 0.17, 3.08, "#bdc5cc");
-      if (j < 2 === k < 0) {
+      if (Math.sign(z) === k) {
         for (const side of [-1, 1]) {
           box(0.49 * side, 4.323, a, 0.942, 0.085, 2.77, "#99a3b0");
           box(0.49 * side, 4.373, a, 0.748, 0.018, 2.42, "#aeb5bd");
@@ -300,7 +288,7 @@ export function sm5({ box, part, near, open = false }) {
   }
   collector(box, part, near);
   if (!near) return;
-  for (const z of [-half + 3.06, -d, 0, d, half - 3.06]) {
+  for (const z of layout.bogies) {
     box(0, 0.453, z, 2.67, 0.49, 3.65, carbon);
     for (const k of [-1, 1])
       for (const s of [-1, 1]) {

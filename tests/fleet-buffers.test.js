@@ -1,3 +1,4 @@
+import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
 import { sampleTile } from "../surface.js";
@@ -106,7 +107,7 @@ globalThis.self = {
       return;
     }
     const expected = parts.length === 1 ? [model(mode, !opening)] : closeModel(mode);
-    // Keep an independent pre-refactor reference. The worker and the
+    // Keep a snapshot of the verified fleet geometry. The worker and the
     // unindexed comparison below both use the same primitive assembler.
     for (const part of expected)
       for (const key of ["position", "normal", "uv", "coat"])
@@ -127,7 +128,7 @@ globalThis.self = {
           ? Math.hypot(y, pivot + Math.hypot(x, z - pivot))
           : Math.hypot(x, y, z);
         assert(radius + 1 <= mirrorRadius[mode], mode);
-        if (mode === "train") assert(z <= 37.6);
+        if (mode === "train") assert(z <= train.length / 2);
       }
     }
     parts.forEach((part, i) => verify(expected[i], unpackVehicle(part)));
@@ -145,7 +146,7 @@ self.onmessage({ data: "opening" });
 self.onmessage({ data: "shells" });
 self.onmessage({ data: ["bus", "tram", "train"] });
 self.onmessage({ data: { landmarks: sampleTile(0, 0, () => 4) } });
-assert.equal(models.digest("hex"), "34640cebe4f44643d111a8b42ce9bfdc365084da141bb232840f7dd71bfe3543");
+assert.equal(models.digest("hex"), "588d73032ddb6ceefa090ccc87ace7c9864da6373413bc283dd8a87d27c431fc");
 assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;
 for (const mode of ["bus", "tram", "train", "ferry"]) {

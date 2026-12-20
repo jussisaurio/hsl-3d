@@ -2206,7 +2206,7 @@ function frame(now) {
     }
   }
   const surface = regional ? 0 : heightAt(x, z);
-  const cab = onTrain ? roofView(v, dimensions(v.mode)[0], heightAt, w < h, seated ? (operatorSeat ? "driver" : seatRide ? "seat" : "window") : trainRide==="side"?"side":"roof") : onDeck
+  const cab = onTrain ? roofView(v, heightAt, w < h, seated ? (operatorSeat ? "driver" : seatRide ? "seat" : "window") : trainRide==="side"?"side":"roof") : onDeck
     ? deckView(v, waveTime.value, surface, seated ? (operatorSeat ? "bridge" : "bench") : "deck", w < h)
     : driverRide && v
       ? cabView(v, w < h, heightAt, seated, seated && !operatorSeat)

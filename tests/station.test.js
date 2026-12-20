@@ -1,10 +1,11 @@
+import { train } from "../domain/train.js";
 import { clipSurvey } from "../survey-view.js";
 import { platformSpan, orderedTracks } from "../platform-profile.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { alignTrain, stationTracks, trainLength } from "../station.js";
+import { alignTrain, stationTracks } from "../station.js";
 const tile = new VectorTile(
   new PbfReader(readFileSync("public/tiles/9327-4742.pbf")),
 );
@@ -18,13 +19,13 @@ assert.ok(z.angle > 176 && z.angle < 178);
 // since the carriage centre moves sideways on this inclined track.
 assert.equal(track, orderedTracks(tracks)[4]);
 assert.equal(track.stop.id, 6585929465);
-assert.ok(Math.abs(z.x + (track.ux * trainLength) / 2 - 156.5) < 0.1);
-assert.ok(Math.abs(z.z + (track.uz * trainLength) / 2 - 294.59) < 0.02);
+assert.ok(Math.abs(z.x + (track.ux * train.length) / 2 - 156.5) < 0.1);
+assert.ok(Math.abs(z.z + (track.uz * train.length) / 2 - 294.59) < 0.02);
 for (const t of tracks) {
   for (const angle of [0, 198]) {
     const v = { mode: "train", x: t.x, z: t.z, angle };
     assert.equal(alignTrain(v, tracks), t);
-    for (const end of [-trainLength / 2, trainLength / 2]) {
+    for (const end of [-train.length / 2, train.length / 2]) {
       const x = v.x + end * Math.sin((v.angle * Math.PI) / 180);
       const y = v.z - end * Math.cos((v.angle * Math.PI) / 180);
       assert.ok(y < t.z && y > 0);
@@ -79,7 +80,7 @@ for (const [i, t] of ordered.entries()) {
     const v = { mode: "train", x, z, angle };
     assert.equal(alignTrain(v, tracks), t);
     const gap =
-      (t.stop.x - v.x) * t.ux + (t.stop.z - v.z) * t.uz - trainLength / 2;
+      (t.stop.x - v.x) * t.ux + (t.stop.z - v.z) * t.uz - train.length / 2;
     assert(Math.abs(gap - 1) < 0.001);
   }
   for (const side of [-0.762, 0.762]) {
@@ -196,7 +197,7 @@ for (const angle of [0, 42, 90, 201, 313])
       const a = (-angle * Math.PI) / 180;
       const v = { angle, x: 36, z: 110, railOffsets: [0, offset, 0, 0] };
       const ground = (x, z) => 3 + 0.02 * x - 0.01 * z;
-      const view = roofView(v, trainLength, ground, portrait);
+      const view = roofView(v, ground, portrait);
       const eye = new T.Vector3().setFromSphericalCoords(
         view.distance,
         Math.PI / 2 - view.pitch,
@@ -205,16 +206,16 @@ for (const angle of [0, 42, 90, 201, 313])
       const depth = portrait ? 1.04 : 2.94;
       const local = eye.clone().applyAxisAngle(new T.Vector3(0, 1, 0), -a);
       assert.ok(
-        Math.abs(local.x - 1.14 - (offset * depth) / (trainLength / 4)) < 1e-6,
+        Math.abs(local.x - 1.14 - (offset * depth) / (train.length / 4)) < 1e-6,
       );
       assert.ok(Math.abs(local.z + depth) < 1e-6);
-      const axle = new T.Vector3(offset, 0, -trainLength / 4).applyAxisAngle(
+      const axle = new T.Vector3(offset, 0, -train.length / 4).applyAxisAngle(
         new T.Vector3(0, 1, 0),
         a,
       );
       const rise = ground(v.x + axle.x, v.z + axle.z) - ground(v.x, v.z);
       assert.ok(
-        Math.abs(eye.y - 5.365 - (rise * depth) / (trainLength / 4)) < 1e-6,
+        Math.abs(eye.y - 5.365 - (rise * depth) / (train.length / 4)) < 1e-6,
       );
     }
 

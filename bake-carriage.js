@@ -1,3 +1,4 @@
+import { train } from "./domain/train.js";
 import { closeModel } from "./vehicle-model.js";
 import { layoutCarriage } from "./carriage-atlas.js";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -39,10 +40,14 @@ try {
   writeFileSync(
     input,
     new Float32Array(
-      [width, height, faces.length / 10, charts.length / 28].concat(
-        faces,
-        charts,
-      ),
+      [
+        width,
+        height,
+        faces.length / 10,
+        charts.length / 28,
+        train.saloon.lo,
+        train.saloon.hi,
+      ].concat(faces, charts),
     ),
   );
   execFileSync("c++", [

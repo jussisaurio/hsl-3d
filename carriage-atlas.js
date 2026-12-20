@@ -1,3 +1,4 @@
+import { train } from "./domain/train.js";
 // Allocate independent charts for pairs of triangles on the hard fittings.
 // Each UV rectangle ends on texel centres, so linear filtering never samples
 // the next chart. Do not generate mipmaps across these unrelated faces.
@@ -33,7 +34,11 @@ export function layoutCarriage(geometry, emit = () => {}) {
       throw Error("Carriage light chart topology changed");
     const z = (p.getZ(i) + p.getZ(i + 4)) / 2;
     const density =
-      z < 0 && z > -18.8 ? (kind === 33 || kind === 34 ? 52 : 32) : 10;
+      z < train.saloon.hi && z > train.saloon.lo
+        ? kind === 33 || kind === 34
+          ? 52
+          : 32
+        : 10;
     const a =
       1 + Math.ceil(Math.max(dist(i, i + 1), dist(i + 2, i + 4)) * density);
     const b =

@@ -1,9 +1,10 @@
+import { train } from "../domain/train.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { tramTile, alignRailway } from "../tram.js";
-import { stationTracks, alignTrain, trainLength } from "../station.js";
+import { stationTracks, alignTrain } from "../station.js";
 import { approachWires } from "../railway-wires.js";
 import { sampleTile, localHeight } from "../surface.js";
 import { sm5 } from "../sm5.js";
@@ -115,7 +116,7 @@ for (const near of [false, true]) {
   assert.equal(doors, near ? 12 : 0);
   assert.ok(bounds.max.x < 1.69 && bounds.min.x > -1.69);
   assert.ok(
-    bounds.min.z >= -trainLength / 2 && bounds.max.z <= trainLength / 2,
+    bounds.min.z >= -train.length / 2 && bounds.max.z <= train.length / 2,
   );
   assert.ok(Math.abs(bounds.max.y + 0.025 - 5.83) < 0.005);
   console.log(near ? "Near" : "Far", "Sm5 triangles", triangles);

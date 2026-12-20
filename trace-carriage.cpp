@@ -136,8 +136,9 @@ Light shade(Vec o,Vec n,int samples){
 int main(int argc,char** argv){
  if(argc!=3)return 1;
  ifstream in(argv[1],ios::binary);
- float meta[4];in.read((char*)meta,sizeof meta);
+ float meta[6];in.read((char*)meta,sizeof meta);
  int width=meta[0],height=meta[1];
+ const float saloonStart=meta[4],saloonEnd=meta[5];
  faces.resize(meta[2]);
  vector<Chart> charts(meta[3]);
  in.read((char*)faces.data(),faces.size()*sizeof(Face));
@@ -163,7 +164,7 @@ int main(int argc,char** argv){
        n=n.unit();
        Light l{.35f,.32f};
        if(p.y>.8f&&p.y<3.12f&&abs(p.x)<1.59f)
-         l=shade(p+n*.004f,n,p.z<0&&p.z>-18.8f?60:24);
+         l=shade(p+n*.004f,n,p.z>saloonStart&&p.z<saloonEnd?60:24);
        int index=2*((int(c.y)+y)*width+int(c.x)+x);
        texture[index]=roundf(l.sky*255);texture[index+1]=roundf(l.lamp*255);
      }

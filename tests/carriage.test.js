@@ -1,3 +1,4 @@
+import { train } from "../domain/train.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { closeModel, dimensions } from "../vehicle-model.js";
@@ -41,13 +42,7 @@ const aisle = new T.Raycaster(
 assert.equal(aisle.intersectObject(interior).length, 0, "blocked gangway");
 for (const portrait of [false, true])
   for (const view of ["seat", "window"]) {
-    const v = roofView(
-      { angle: 0, x: 0, z: 0 },
-      dimensions("train")[0],
-      () => 0,
-      portrait,
-      view,
-    );
+    const v = roofView({ angle: 0, x: 0, z: 0 }, () => 0, portrait, view);
     const eye = new T.Vector3().setFromSphericalCoords(
       v.distance,
       Math.PI / 2 - v.pitch,
@@ -104,14 +99,30 @@ console.log(
 );
 // The bottom of a hair mesh must stay open in front of the passenger's
 // face. Trace the aisle camera to both eye markers, ignoring fallback ink.
-const origin = new T.Vector3(0.23, 2.126, -3.67);
+const origin = new T.Vector3().copy(train.seat);
+const visible = train.seats.filter(
+  (p) =>
+    p.occupied &&
+    p.facing > 0 &&
+    p.z > train.saloon.doors[0] &&
+    p.z < origin.z &&
+    p.x < 0,
+);
+assert(visible.length, "No passenger facing the aisle camera");
+const nearest = visible.sort((a, b) => b.z - a.z)[0];
 const attr = body.attributes;
+// Height and phone pose vary per passenger. Separate the eye markers
+// from the lower mouth marker in this head's own coordinate range.
+let highest = -Infinity;
+for (let i = 0; i < attr.position.count; i++)
+  if (attr.coat.getW(i) === 23 && attr.uv.getX(i) === nearest.slot)
+    highest = Math.max(highest, attr.position.getY(i));
 let eyes = 0;
 for (let i = 0; i < attr.position.count; i++) {
   if (
     attr.coat.getW(i) !== 23 ||
-    attr.uv.getX(i) !== 140 ||
-    attr.position.getY(i) < 2.08
+    attr.uv.getX(i) !== nearest.slot ||
+    attr.position.getY(i) < highest - 0.025
   )
     continue;
   const target = new T.Vector3().fromBufferAttribute(attr.position, i);
@@ -225,7 +236,6 @@ for (const angle of [0, 70, 180, 341]) {
     quarter = length / 4;
   const pose = roofView(
     { x: 0, z: 0, angle, railOffsets: [3, 1, 0, 0] },
-    length,
     (x, z) => x * 0.01 + z * 0.02,
     false,
     "driver",
