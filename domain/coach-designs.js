@@ -30,3 +30,6 @@ export const coachDesigns = {
     seat: { fabric: "#187087", shell: "#6c8387", pad: "#8a4037" },
   },
 };
+
+// Street transit types participating in the road solver and its worker.
+export const roadModes = Object.freeze(Object.keys(coachDesigns));

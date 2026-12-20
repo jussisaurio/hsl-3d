@@ -15,7 +15,7 @@ import { skirtShelter, collectSeats } from "./shelter-life.js";
 import {
   stalls,
   marketLanes,
-  obstructed,
+  clearMarketStalls,
   crossesStalls,
 } from "./market-layout.js";
 import {
@@ -645,6 +645,7 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
       collectWalkers(transfers.released, x, z, radius, time, eye, level, transfers.used);
     collectSeats(actors, coat, eye, x, z, radius, level, platform, time);
     steer(actors, false);
+    clearMarketStalls(actors);
     transfers?.step(actors, platform);
     crowdDrawList(visible, actors, crowdLimit, filter, eye);
     // The head and clothing sheets only contribute to the 52 m batch.
@@ -671,10 +672,6 @@ function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
   for (let index = 0; index < visible.length + reflectedOnly.length; index++) {
     const front = index < visible.length;
     const p = front ? visible[index] : reflectedOnly[index - visible.length];
-    if (p.market && !p.seller && obstructed(p.px, p.pz)) {
-      p.px = p.ax;
-      p.pz = p.az;
-    }
     const px = p.px,
       pz = p.pz;
     if (front && p.riding) reflectCommuter(p);

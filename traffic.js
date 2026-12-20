@@ -1,3 +1,4 @@
+import { roadCar } from "./domain/road-car.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { uploadSlot } from "./uploads.js";
 import {carMatrix} from "./car-matrix.js";
@@ -12,7 +13,8 @@ import { vehicleEnvironment } from "./vehicle-reflections.js";
 import * as T from "three";
 import { carModel } from "./car-model.js";
 export { carModel };
-import { makeCars, advanceTraffic } from "./simulation/traffic-motion.js";
+import { streetTraffic, trafficRange } from "./application/street-traffic.js";
+import { makeCars } from "./simulation/traffic-routes.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -123,7 +125,7 @@ void main(){
    c=mix(c,ink*(daylight?.84:.68),detail);
  }
  if(side>.927&&y<.69){
-   vec2 hub=vec2(y-.338,z-(z<0.?-1.4:1.39));
+   vec2 hub=vec2(y-${roadCar.hubHeight},z-(z<0.?${roadCar.rear}:${roadCar.front}));
    float r=length(hub);
    float angle=atan(hub.y,hub.x)-idSpin.y;
    float ring=cos(angle*5.);
@@ -194,7 +196,7 @@ async function sampleRoutes(request) {
 }
 
 export function roadTraffic(scene, skyline, renderer, camera) {
-  let draw, models, prepared = false;
+  let draw, sample, models, prepared = false;
   // Start the tiny sampler before survey downloads fill the request queue.
   const routes = fetch("/traffic.json").then((r) => r.json());
   const sampled = sampleRoutes(routes);
@@ -211,20 +213,31 @@ export function roadTraffic(scene, skyline, renderer, camera) {
     renderer.initTexture(paint.uniforms.registration.value);
     return { group, animate };
   });
-  Promise.all([preparedGroup, sampled])
-    .then(async ([{ group, animate }, cars]) => {
+  Promise.all([preparedGroup, sampled, routes])
+    .then(async ([{ group, animate }, cars, routes]) => {
       await uploadSlot(32);
+      const loadPrediction = async (advance) => {
+        if (navigator.connection?.saveData) return;
+        const { ahead } = await import("./traffic-ahead.js");
+        return ahead(routes, cars, { advance });
+      };
+      sample = streetTraffic(cars, loadPrediction);
+      draw = animate(cars.length);
       scene.add(group);
-      draw = animate(cars, await routes);
       performance.mark("hsl-traffic", { detail: cars.length });
     })
     .catch((e) => console.warn("Simulated traffic unavailable", e));
-  const update = (x,z,dist,now,vehicles,eye,people,frustum,mirrorView,period) =>
-    draw?.(x,z,dist,now,vehicles,eye,people,frustum,mirrorView,period);
-  update.prepare = (meshes) => {
-    if (!prepared) models = meshes;
+  return {
+    prepare(meshes) {
+      if (!prepared) models = meshes;
+    },
+    sample(street, platform, people, period) {
+      return sample?.(street, platform, people, period);
+    },
+    draw(actors, range, eye, frustum, mirror) {
+      draw?.(actors, range, eye, frustum, mirror);
+    },
   };
-  return update;
 }
 function installCars(scene, skyline, models) {
   paint.uniforms.skyline = skyline;
@@ -257,7 +270,6 @@ function installCars(scene, skyline, models) {
   const numbers = new T.CanvasTexture(sheet);
   numbers.anisotropy = 4;
   paint.uniforms.registration = { value: numbers };
-  let last = 0;
   function batch(close) {
     const bodies = new T.InstancedMesh(models?.[close ? "near" : "far"] ?? carModel(close), paint, capacity);
     const shadows = new T.InstancedMesh(
@@ -287,70 +299,54 @@ function installCars(scene, skyline, models) {
   const limit = compactDevice() ? 47 : 76;
   const position = new T.Vector3(), color = new T.Color();
   const carBounds = new T.Sphere(position, 6);
-  const shown = [];
-  let predict, started = false;
-  return (cars, routes) => (x, z, dist, now, vehicles, eye, people, frustum, mirrorView, period) => {
-    const dt = now - last;
-    last = now;
-    for (const { bodies, shadows } of batches) {
-      bodies.count = shadows.count = 0;
-      bodies.visible = shadows.visible = false;
-    }
-    if (dist >= 1550 || !cars.length) {
-      predict?.();
-      return;
-    }
-    if (period && dist > 850 && !started && now > 6 && !navigator.connection?.saveData) {
-      started = true;
-      import("./traffic-ahead.js").then(({ ahead }) => {
-        predict = ahead(routes, cars);
-      }).catch(() => {}); // The synchronous path also handles offline use.
-    }
-    const radius = Math.min(930, Math.max(600, 350 + dist * 0.73));
-    let total = 0;
-    // Reuse an already warm worker for the 60 Hz aerial pan. Keep
-    // loading and route construction off the first interactive sweep.
-    const tick = dist > 850 && !people?.length ? period || (dt > .014 && dt < .019 ? 1/60 : 0) : 0;
-    const visible = predict?.(x, z, radius, now, tick, vehicles, dt) ??
-      advanceTraffic(cars, x, z, radius, dt, vehicles, now, people, shown);
-    for (const car of visible) {
-      if (total >= capacity) break;
-      const x = car.x,
-        z = car.z;
-      if (frustum?.planes && outsideView(frustum.planes, x, z, .035, 6) &&
-          (!mirrorView || (mirrorView.planes && outsideView(mirrorView.planes, x, z, .035, 6)))) continue;
-      const front = heightAt(x + 1.4 * car.dx, z + 1.4 * car.dz),
-        rear = heightAt(x - 1.4 * car.dx, z - 1.4 * car.dz);
-      position.set(x, (front + rear) / 2 + 0.035, z);
-      if (frustum && !frustum.intersectsSphere(carBounds) &&
-          !mirrorView?.intersectsSphere(carBounds)) continue;
-      total++;
-      const left = heightAt(x - 0.88 * car.dz, z + 0.88 * car.dx),
-        right = heightAt(x + 0.88 * car.dz, z - 0.88 * car.dx);
-      car.detailed = withinDetail(position.distanceTo(eye), limit, car.detailed, 14);
-      const { bodies, style } = car.detailed ? near : far;
-      const n = bodies.count++;
-      carMatrix(bodies.instanceMatrix.array, n * 16, position, car, rear-front, right-left);
-      bodies.setColorAt(
-        n,
-        color.setRGB(...colors[Math.floor(car.paint * colors.length)]),
-      );
-      style.setXYZW(
-        n,
-        car.shape,
-        car.alpha * Math.min(1, (1550 - dist) / 350),
-        +car.braking,
-        (car.t / 0.337) % (Math.PI * 2),
-      );
-    }
-    for (const { bodies, shadows, style } of batches) {
-      shadows.count = bodies.count;
-      if (!bodies.count) continue;
-      bodies.visible = shadows.visible = true;
-      uploadInstances(style, bodies.count);
-      uploadInstances(bodies.instanceMatrix, bodies.count);
-      uploadInstances(bodies.instanceColor, bodies.count);
-    }
-    return visible;
+  const longitudinal = roadCar.supportLength / 2, lateral = roadCar.supportWidth / 2;
+  return (population) => {
+    const detailed = new Uint8Array(population);
+    return function draw(actors, dist, eye, frustum, mirrorView) {
+      for (const { bodies, shadows } of batches) {
+        bodies.count = shadows.count = 0;
+        bodies.visible = shadows.visible = false;
+      }
+      if (!actors) return;
+      let total = 0;
+      for (const car of actors) {
+        if (total >= capacity) break;
+        const x = car.x,
+          z = car.z;
+        if (frustum?.planes && outsideView(frustum.planes, x, z, .035, 6) &&
+            (!mirrorView || (mirrorView.planes && outsideView(mirrorView.planes, x, z, .035, 6)))) continue;
+        const front = heightAt(x + longitudinal * car.dx, z + longitudinal * car.dz),
+          rear = heightAt(x - longitudinal * car.dx, z - longitudinal * car.dz);
+        position.set(x, (front + rear) / 2 + 0.035, z);
+        if (frustum && !frustum.intersectsSphere(carBounds) &&
+            !mirrorView?.intersectsSphere(carBounds)) continue;
+        total++;
+        const left = heightAt(x - lateral * car.dz, z + lateral * car.dx),
+          right = heightAt(x + lateral * car.dz, z - lateral * car.dx);
+        detailed[car.id] = +withinDetail(position.distanceTo(eye), limit, detailed[car.id], 14);
+        const { bodies, style } = detailed[car.id] ? near : far;
+        const n = bodies.count++;
+        carMatrix(bodies.instanceMatrix.array, n * 16, position, car, rear-front, right-left);
+        bodies.setColorAt(
+          n,
+          color.setRGB(...colors[Math.floor(car.paint * colors.length)]),
+        );
+        style.setXYZW(
+          n,
+          car.shape,
+          car.alpha * Math.min(1, (trafficRange - dist) / 350),
+          +car.braking,
+          (car.t / roadCar.tyreRadius) % (Math.PI * 2),
+        );
+      }
+      for (const { bodies, shadows, style } of batches) {
+        shadows.count = bodies.count;
+        if (!bodies.count) continue;
+        bodies.visible = shadows.visible = true;
+        uploadInstances(style, bodies.count);
+        uploadInstances(bodies.instanceMatrix, bodies.count);
+        uploadInstances(bodies.instanceColor, bodies.count);
+      }
+    };
   };
 }

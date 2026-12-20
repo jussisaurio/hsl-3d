@@ -1,39 +1,159 @@
-// The solver's only cross-frame dependencies. Recompute all pose, grid,
-// collision and braking fields from these four scalars on the next step.
+import { roadModes } from "../domain/coach-designs.js";
+
+// One transfer buffer travels in both directions. Its prefix holds the
+// complete solver checkpoint. The suffix alternates between transit reports
+// on the way out and an indexed list of active road poses on the way back.
+function layout(...names) {
+  return {
+    ...Object.fromEntries(names.map((name, i) => [name, i])),
+    stride: names.length,
+  };
+}
+const car = layout("t", "speed", "alpha", "waiting");
+const pose = layout("id", "x", "z", "dx", "dz", "braking");
+const report = layout("mode", "angle", "speed", "x", "z");
+export const transitStride = report.stride;
+
+export function checkpointSize(count) {
+  return count * car.stride;
+}
 export function snapshot(cars, state) {
   let k = 0;
   for (const c of cars) {
-    state[k++] = c.t;
-    state[k++] = c.speed;
-    state[k++] = c.alpha;
-    state[k++] = c.waiting;
+    state[k + car.t] = c.t;
+    state[k + car.speed] = c.speed;
+    state[k + car.alpha] = c.alpha;
+    state[k + car.waiting] = c.waiting;
+    k += car.stride;
   }
 }
-export function restore(cars, state) {
+function restore(cars, state) {
   let k = 0;
   for (const c of cars) {
-    c.t = state[k++];
-    c.speed = state[k++];
-    c.alpha = state[k++];
-    c.waiting = state[k++];
+    c.t = state[k + car.t];
+    c.speed = state[k + car.speed];
+    c.alpha = state[k + car.alpha];
+    c.waiting = state[k + car.waiting];
+    c.shown = false;
+    k += car.stride;
   }
 }
 
-// Vehicle type is explicit on the wire. Dimensions can vary independently.
-const modes = ["bus", "tram"];
-export const transitStride = 5;
 export function writeTransit(state, i, v) {
-  state[i++] = modes.indexOf(v.mode);
-  state[i++] = v.angle;
-  state[i++] = v.speed;
-  state[i++] = v.x;
-  state[i] = v.z;
+  state[i + report.mode] = roadModes.indexOf(v.mode);
+  state[i + report.angle] = v.angle;
+  state[i + report.speed] = v.speed;
+  state[i + report.x] = v.x;
+  state[i + report.z] = v.z;
 }
 export function readTransit(state, i, v, dt) {
-  v.mode = modes[state[i++]];
-  v.angle = state[i++];
-  v.speed = state[i++];
-  const distance = v.speed * dt, angle = v.angle * Math.PI / 180;
-  v.x = state[i++] + distance * Math.sin(angle);
-  v.z = state[i] - distance * Math.cos(angle);
+  v.mode = roadModes[state[i + report.mode]];
+  v.angle = state[i + report.angle];
+  v.speed = state[i + report.speed];
+  const distance = v.speed * dt,
+    angle = (v.angle * Math.PI) / 180;
+  v.x = state[i + report.x] + distance * Math.sin(angle);
+  v.z = state[i + report.z] - distance * Math.cos(angle);
+}
+
+export function trafficStep(cars) {
+  const base = checkpointSize(cars.length);
+  const size =
+    base + Math.max(512 * report.stride, 1 + pose.stride * cars.length);
+  const transitCapacity = Math.floor((size - base) / report.stride);
+  const pool = [],
+    vehicles = [];
+  function readRequest({ state, count, reset, dt }) {
+    if (reset) restore(cars, state);
+    vehicles.length = count;
+    for (let i = 0; i < count; i++) {
+      const v = (pool[i] ??= {});
+      readTransit(state, base + i * report.stride, v, dt);
+      vehicles[i] = v;
+    }
+    return vehicles;
+  }
+  function writeRequest(state, obstacles, count, reset) {
+    if (reset) snapshot(cars, state);
+    for (let i = 0; i < count; i++)
+      writeTransit(state, base + i * report.stride, obstacles[i]);
+  }
+  function writeResult(state, actors) {
+    snapshot(cars, state);
+    state[base] = actors.length;
+    let k = base + 1;
+    for (const c of actors) {
+      state[k + pose.id] = c.id;
+      state[k + pose.x] = c.x;
+      state[k + pose.z] = c.z;
+      state[k + pose.dx] = c.dx;
+      state[k + pose.dz] = c.dz;
+      state[k + pose.braking] = +c.braking;
+      k += pose.stride;
+    }
+  }
+  // Reject malformed or duplicate indices before mutating the last accepted
+  // step. The solver publishes active cars in their original route order.
+  function validResult(state) {
+    if (!(state instanceof Float64Array) || state.length !== size) return false;
+    const count = state[base];
+    if (!Number.isInteger(count) || count < 0 || count > cars.length)
+      return false;
+    for (let k = 0; k < base; k += car.stride) {
+      const t = state[k + car.t],
+        speed = state[k + car.speed],
+        alpha = state[k + car.alpha],
+        waiting = state[k + car.waiting];
+      if (!(
+        t >= 0 &&
+        t < cars[k / car.stride].length &&
+        speed >= 0 &&
+        alpha >= 0 &&
+        alpha <= 1 &&
+        waiting >= 0 &&
+        Number.isFinite(speed + waiting)
+      ))
+        return false;
+    }
+    let last = -1;
+    for (let i = 0, k = base + 1; i < count; i++, k += pose.stride) {
+      const id = state[k + pose.id];
+      if (!Number.isInteger(id) || id <= last || id >= cars.length)
+        return false;
+      if (
+        !Number.isFinite(
+          state[k + pose.x] +
+            state[k + pose.z] +
+            state[k + pose.dx] +
+            state[k + pose.dz],
+        )
+      )
+        return false;
+      last = id;
+    }
+    return true;
+  }
+  function accept(state, actors) {
+    restore(cars, state);
+    actors.length = state[base];
+    for (let i = 0, k = base + 1; i < actors.length; i++, k += pose.stride) {
+      const c = cars[state[k + pose.id]];
+      c.x = state[k + pose.x];
+      c.z = state[k + pose.z];
+      c.dx = state[k + pose.dx];
+      c.dz = state[k + pose.dz];
+      c.braking = !!state[k + pose.braking];
+      c.shown = true;
+      actors[i] = c;
+    }
+  }
+  return {
+    allocate: () => new Float64Array(size),
+    transitCapacity,
+    readRequest,
+    writeRequest,
+    writeResult,
+    validResult,
+    accept,
+  };
 }

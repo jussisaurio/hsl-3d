@@ -15,6 +15,8 @@ function passengerPresent(slot, window) {
   return (slot * 37 + 3) % 17 < (window ? 9 : 4);
 }
 export const axleHeight = 0.512;
+// Tread edges are relative to the body flank, in metres.
+export const busTread = Object.freeze({ inner: -0.204, outer: 0.006 });
 export function compileCoach(design) {
   const { length, width, sections, bayCount, jointGap, endMargin, driverX } =
     design;
@@ -113,8 +115,10 @@ export function compileCoach(design) {
     throw Error("No forward curbside passenger window in the leading car");
   windowSeat.occupied = false;
   const driver = { x: driverX, z: nose + 0.91, headZ: nose + 0.88 };
+  const tail = cars.at(-1);
   return {
     design,
+    rearAxle: tail.centre + tail.axle,
     rail: sections.length === 3 ? railSamples(length / 2, segment / 2) : undefined,
     length,
     width,

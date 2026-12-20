@@ -1,15 +1,16 @@
+import { roadCar, lengthScale } from "./domain/road-car.js";
 // YXZ basis from the unit road tangent and wheel contact slopes.
 // Write columns directly, without Euler, quaternion and matrix conversions.
 export function carMatrix(out, i, position, car, rise, bank) {
-  const pitch = 1 / Math.sqrt(2.8 * 2.8 + rise * rise);
-  const roll = 1 / Math.sqrt(1.76 * 1.76 + bank * bank);
-  const a = 2.8 * pitch, b = rise * pitch;
+  const pitch = 1 / Math.sqrt(roadCar.supportLength * roadCar.supportLength + rise * rise);
+  const roll = 1 / Math.sqrt(roadCar.supportWidth * roadCar.supportWidth + bank * bank);
+  const a = roadCar.supportLength * pitch, b = rise * pitch;
   const c = car.dz, d = car.dx;
-  const e = 1.76 * roll, f = bank * roll;
-  const length = 0.91 + 0.17 * car.shape;
-  out[i] = (c * e + d * f * b) * 0.98;
-  out[i + 1] = a * f * 0.98;
-  out[i + 2] = (c * f * b - d * e) * 0.98;
+  const e = roadCar.supportWidth * roll, f = bank * roll;
+  const length = lengthScale(car.shape);
+  out[i] = (c * e + d * f * b) * roadCar.widthScale;
+  out[i + 1] = a * f * roadCar.widthScale;
+  out[i + 2] = (c * f * b - d * e) * roadCar.widthScale;
   out[i + 3] = 0;
   out[i + 4] = d * e * b - c * f;
   out[i + 5] = a * e;

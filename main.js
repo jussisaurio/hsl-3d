@@ -152,7 +152,7 @@ function receiveCrowd({ near, far }) {
       for (const batch of batches) linkStreetMaterial(batch, cityCompileTarget(renderer, quality), true);
   });
 }
-const updateTraffic = roadTraffic(scene, skyline, renderer, camera);
+const traffic = roadTraffic(scene, skyline, renderer, camera);
 const updateSignals = signals(scene);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
@@ -1244,7 +1244,7 @@ function screen(x, z, y = 4, out = {}) {
 const platform = createStreetPlatform({ history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt });
 const models = fleet({
   scene, renderer, card: $("#portrait"),
-  receiveCrowd, receiveCars: updateTraffic.prepare,
+  receiveCrowd, receiveCars: traffic.prepare,
   doors: platform.doors, quality: () => quality,
 });
 const street = {};
@@ -1573,8 +1573,9 @@ function frame(now) {
     pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online), filter);
     // @frame traffic
     const crossings = platform.trafficPeople(pedestrians, session.walking ? camera.position : null);
-    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, feed.actors, camera.position, crossings, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
+    cars = traffic.sample(street, platform, crossings, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
+    traffic.draw(cars, street.range, camera.position, roadView, mirrorView);
   }
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, seated,
@@ -1646,7 +1647,7 @@ function frame(now) {
     const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
     const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
       !session.follow && flight === null && !travel.active && !gestures.active;
-    activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false, roadView, cars, !filter || filter === "bus" ? inRange : null);
+    activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false, roadView, cars, !filter || filter === "bus" ? feed.actors : null);
     try {
       // @frame render
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);

@@ -6,7 +6,7 @@ const phases = {
     ["tiles", "if (rideFrame !== 1 && now - lastTiles > tileInterval)"],
     ["street", "if (!regional) monitor?.gpu();"],
     ["crowd", "pedestrians = updateCrowd(street.x"],
-    ["cars", "cars = updateTraffic(street.x"],
+    ["cars", "cars = traffic.sample(street"],
     ["lampsUpdate", "if (!regional) updateStreet(street.x"],
     ["sun", "if (!regional) updateSun(renderer,"],
     ["fleet", "monitor?.mark('street');"],

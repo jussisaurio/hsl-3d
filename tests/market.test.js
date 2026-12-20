@@ -6,6 +6,7 @@ import {
   stalls,
   obstructed,
   crossesStalls,
+  clearMarketStalls,
 } from "../market-layout.js";
 import { market } from "../market.js";
 import { memorial } from "../keisarinnankivi.js";
@@ -44,6 +45,16 @@ assert.ok(
     offset: 0,
   }),
 );
+// The shopper may be outside the draw budget. The crossing solver must
+// already see the corrected position, while the seller stays in the stall.
+{
+  const {x,z}=stalls[0];
+  const shopper={market:true,px:x,pz:z,ax:x+4,az:z-4};
+  const seller={...shopper,seller:true};
+  clearMarketStalls([shopper,seller]);
+  assert.deepEqual([shopper.px,shopper.pz],[shopper.ax,shopper.az]);
+  assert.deepEqual([seller.px,seller.pz],[x,z]);
+}
 daylight.value = true;
 const scene = new T.Scene(),
   lod = market(scene),

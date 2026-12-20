@@ -1,3 +1,4 @@
+import { roadCar, axleStations } from "./domain/road-car.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -105,19 +106,19 @@ export function carModel(close = true) {
       trim(3, side * 0.61, 0.677, 2.179, 0.31, 0.099, 0.063);
       trim(4, side * 0.602, 0.741, -2.16, 0.403, 0.094, 0.052);
       trim(2, side * 0.788, 1.16, -0.28, 0.074, 0.53, 0.085);
-      for (const z of [-1.4, 1.39]) {
+      for (const z of axleStations) {
         piece(
-          new T.CylinderGeometry(0.337, 0.337, 0.203, 9).rotateZ(Math.PI / 2),
+          new T.CylinderGeometry(roadCar.tyreRadius, roadCar.tyreRadius, roadCar.tyreWidth, 9).rotateZ(Math.PI / 2),
           2,
-          0.835 * side,
-          0.338,
+          roadCar.halfTrack * side,
+          roadCar.hubHeight,
           z,
         );
         piece(
           new T.CircleGeometry(0.21, 9).rotateY((side * Math.PI) / 2),
           5,
           0.948 * side,
-          0.338,
+          roadCar.hubHeight,
           z,
         );
       }
@@ -145,19 +146,19 @@ export function carModel(close = true) {
     trim(2, side * 0.562, 1.425, -0.405, 0.033, 0.051, 1.605);
 
     trim(2, side * 0.87, 0.249, 0, 0.065, 0.114, 2.34);
-    for (const z of [-1.4, 1.39]) {
+    for (const z of axleStations) {
       piece(
-        new T.CylinderGeometry(0.337, 0.337, 0.203, 22).rotateZ(Math.PI / 2),
+        new T.CylinderGeometry(roadCar.tyreRadius, roadCar.tyreRadius, roadCar.tyreWidth, 22).rotateZ(Math.PI / 2),
         2,
-        0.835 * side,
-        0.338,
+        roadCar.halfTrack * side,
+        roadCar.hubHeight,
         z,
       );
       piece(
         new T.CylinderGeometry(0.225, 0.225, 0.024, 20).rotateZ(Math.PI / 2),
         5,
         0.949 * side,
-        0.338,
+        roadCar.hubHeight,
         z,
       );
       trim(5, side * 0.9, 0.77, z * 0.55, 0.014, 0.032, 0.17);

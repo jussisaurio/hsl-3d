@@ -1,3 +1,8 @@
+import { roadCar, lengthScale } from "./domain/road-car.js";
+import { coaches, busTread } from "./domain/coach.js";
+
+const busHalfTrack = coaches.bus.width / 2 + (busTread.inner + busTread.outer) / 2;
+const carHalfTrack = roadCar.halfTrack * roadCar.widthScale;
 import * as T from "three";
 
 // One instance per rear contact patch. The quads share fixed random seeds.
@@ -110,7 +115,7 @@ export function tyreSpray(compact, heightAt, roofAt) {
       const dx = bus ? Math.sin(angle) : actor.dx,
         dz = bus ? -Math.cos(angle) : actor.dz;
       if (!Number.isFinite(dx + dz)) continue;
-      const rear = bus ? 3.86 : 1.4 * (0.91 + 0.17 * actor.shape);
+      const rear = bus ? coaches.bus.rearAxle : -roadCar.rear * lengthScale(actor.shape);
       const ax = x - rear * dx,
         az = z - rear * dz;
       const ground = heightAt(ax, az);
@@ -126,7 +131,7 @@ export function tyreSpray(compact, heightAt, roofAt) {
         Math.min(1, (range - distance) / 14) *
         (bus ? 1 : actor.alpha);
       if (!(power > 0.01)) continue;
-      const half = bus ? 1.13 : 0.77;
+      const half = bus ? busHalfTrack : carHalfTrack;
       const phase = bus ? 1.25 : 0.1 + 0.8 * actor.paint;
       for (let side = -1; side <= 1; side += 2) {
         const px = ax - dz * side * half,

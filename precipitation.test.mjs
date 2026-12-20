@@ -126,6 +126,8 @@ test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed ca
     run([car], [bus]);
     assert.equal(geometry.instanceCount, 4);
     assert.equal(p.getX(0), -p.getX(1));
+    assert.ok(Math.abs(Math.abs(p.getX(0)) - 1.176) < 1e-5);
+    assert.ok(Math.abs(Math.abs(p.getZ(2)) - 0.835 * 0.98) < 1e-5);
     assert.ok(Math.abs(p.getZ(0) - 3.86) < 1e-5);
     assert.ok(Math.abs(p.getY(0) - 3.925) < 1e-5);
     assert.equal(d.getY(0), -1);

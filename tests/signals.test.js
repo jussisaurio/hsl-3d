@@ -1,10 +1,12 @@
+import { makeCars } from "../simulation/traffic-routes.js";
 import { createHash } from "node:crypto";
 import { signalVertices } from "../signal-geometry.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { signalGeometry } from "../signals.js";
 import { sites } from "../signal-sites.js";
-import { advanceTraffic, makeCars } from "../simulation/traffic-motion.js";
+import { createTrafficSolver } from "../simulation/traffic-motion.js";
+const advanceTraffic = createTrafficSolver();
 import { phase, stopLines } from "../simulation/signal-cycle.js";
 import {
   stationPaint,
@@ -43,8 +45,10 @@ indices.forEach((v, i) => {
   assert(v < data.length / stride);
   expanded.set(data.subarray(v * stride, (v + 1) * stride), i * stride);
 });
-assert.equal(createHash("sha256").update(expanded).digest("hex"),
-  "bfe8f7f365ae8830358679de44f963be6be4915351915f6ec81f05e7ecaa28ba");
+assert.equal(
+  createHash("sha256").update(expanded).digest("hex"),
+  "bfe8f7f365ae8830358679de44f963be6be4915351915f6ec81f05e7ecaa28ba",
+);
 console.log("Signal mesh bytes", bytes, "vertices", data.length / stride);
 assert.equal(new Set(sites.map((p) => p[0])).size, 40);
 const f = poles.attributes.fixture;
@@ -63,7 +67,7 @@ for (const [id, x, z, , motor, walk, tram] of sites) {
   ])
     if (angle != null) assert(kinds.has(k), id);
 }
-const cars = makeCars(JSON.parse(readFileSync("public/traffic.json")));
+const cars = makeCars(JSON.parse(readFileSync("public/traffic.json")), true);
 const paths = new Set(cars.map((c) => c.path));
 for (const path of paths) {
   for (const p of path) {
@@ -95,14 +99,25 @@ for (const [x, z, yaw, offset] of stopLines) {
   for (let j = 0; j < 440; j++) {
     const now = start + j * 0.05;
     assert(phase(now, offset) >= 26);
-    assert.equal(advanceTraffic([c], x, z, 200, 0.05, [], now).length, 1);
+    assert.equal(
+      advanceTraffic([c], { x, z, radius: 200, dt: 0.05, vehicles: [], now })
+        .length,
+      1,
+    );
   }
   const gap = (x - c.x) * Math.cos(yaw) + (z - c.z) * Math.sin(yaw) - c.half;
   assert(gap > 0.6 && gap < 1.3, JSON.stringify({ x, z, gap }));
   assert(c.speed < 0.01 && c.braking);
   const stop = c.t;
   for (let j = 0; j < 60; j++)
-    advanceTraffic([c], x, z, 200, 0.05, [], start + 22 + j * 0.05);
+    advanceTraffic([c], {
+      x,
+      z,
+      radius: 200,
+      dt: 0.05,
+      vehicles: [],
+      now: start + 22 + j * 0.05,
+    });
   assert(c.t - stop > 6);
 }
 const paint = stationPaint();

@@ -1,4 +1,4 @@
-import { axleHeight } from "./domain/coach.js";
+import { axleHeight, busTread } from "./domain/coach.js";
 import * as T from "three";
 
 // Revolve the tyre and rim around a local +X axle. The front wheel has
@@ -19,8 +19,8 @@ export function busWheel(part, side, flank, z, front) {
   const lip = front ? 0.132 : 0.143;
   // Radius, lateral offset, finish of the band leading to the next ring.
   const section = [
-    [0.533, -0.204, "#242326"],
-    [0.533, 0.006, "#09090a"],
+    [0.533, busTread.inner, "#242326"],
+    [0.533, busTread.outer, "#09090a"],
     [0.523, 0.014, "#19191a"],
     [0.533, 0.023, "#28282a"],
     [0.533, 0.049, "#212125"],

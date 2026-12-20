@@ -1,14 +1,16 @@
+import { makeCars } from "../simulation/traffic-routes.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { ahead } from "../traffic-ahead.js";
-import { makeCars, advanceTraffic } from "../simulation/traffic-motion.js";
-import { snapshot } from "../infrastructure/traffic-step.js";
+import { createTrafficSolver } from "../simulation/traffic-motion.js";
+const advanceTraffic = createTrafficSolver();
+import { snapshot, checkpointSize } from "../infrastructure/traffic-step.js";
 
 const routes = JSON.parse(await readFile("public/traffic.json"));
 const reference = makeCars(routes, false);
 const cars = makeCars(routes, false);
 const checkpoint = (c) => {
-  const out = new Float64Array(c.length * 4);
+  const out = new Float64Array(checkpointSize(c.length));
   snapshot(c, out);
   return out;
 };
@@ -33,7 +35,7 @@ function deliver() {
   request = null;
   channel.onmessage({ data: response });
 }
-const predict = ahead(routes, cars, channel);
+const predict = ahead(routes, cars, { worker: channel });
 deliver();
 const describe = (c) => [
   c.paint,
@@ -57,9 +59,17 @@ for (let i = 1; i <= 360; i++) {
     { mode: "bus", x: 130, z: 443, speed: 0, angle: 88 },
     { mode: "tram", x: 295, z: 420, speed: 0, angle: 180 },
   ];
-  const expected = advanceTraffic(reference, x, z, 930, dt, vehicles, now);
-  const list = predict(x, z, 930, now, period, vehicles, dt);
-  const actual = list ?? advanceTraffic(cars, x, z, 930, dt, vehicles, now);
+  const expected = advanceTraffic(reference, {
+    x,
+    z,
+    radius: 930,
+    dt,
+    vehicles,
+    now,
+  });
+  const list = predict({ x, z, radius: 930, now, period, vehicles, dt });
+  const actual =
+    list ?? advanceTraffic(cars, { x, z, radius: 930, dt, vehicles, now });
   if (request && !request.reset) hits++;
   assert.deepEqual(actual.map(describe), expected.map(describe), "frame " + i);
   if (request && i % 43 !== 0) deliver();
@@ -82,10 +92,17 @@ for (let i = 1; i <= 240; i++) {
   const now = 30 + i * step;
   const period = i === 115 ? 0 : step;
   const vehicles = [{ mode: "bus", x: 130, z: 443, speed: 0, angle: 88 }];
-  const expected = advanceTraffic(reference, x, z, 930, step, vehicles, now);
+  const expected = advanceTraffic(reference, {
+    x,
+    z,
+    radius: 930,
+    dt: step,
+    vehicles,
+    now,
+  });
   const actual =
-    predict(x, z, 930, now, period, vehicles, step) ??
-    advanceTraffic(cars, x, z, 930, step, vehicles, now);
+    predict({ x, z, radius: 930, now, period, vehicles, dt: step }) ??
+    advanceTraffic(cars, { x, z, radius: 930, dt: step, vehicles, now });
   if (request && !request.reset) panHits++;
   if (i === 81 || i === 161) assert(request.reset);
   assert.deepEqual(
@@ -100,13 +117,66 @@ assert.deepEqual(checkpoint(cars), checkpoint(reference));
 assert(panHits > 225);
 console.log("Steady and interrupted pan hits", panHits, "of 240");
 // A fresh HSL fix can arrive on top of a predicted car.
-const v = predict(-200, 515, 930, 31, dt, [], dt);
+const v = predict({
+  x: -200,
+  z: 515,
+  radius: 930,
+  now: 31,
+  period: dt,
+  vehicles: [],
+  dt,
+});
 deliver();
 const car = v.find((c) => c.alpha > 0.8);
 assert(car);
 const jump = [{ mode: "tram", x: car.x, z: car.z, angle: 0, speed: 0 }];
-const moved = predict(-200, 515, 930, 31 + dt, dt, jump, dt);
+const moved = predict({
+  x: -200,
+  z: 515,
+  radius: 930,
+  now: 31 + dt,
+  period: dt,
+  vehicles: jump,
+  dt,
+});
 assert(!moved.includes(car));
+assert(request.reset, "the next worker step must see the live correction");
+assert(!car.shown);
+const acceptedAlpha = car.alpha;
 channel.onerror();
-assert.equal(predict(-200, 515, 930, 31 + 2 * dt, dt, jump, dt), undefined);
+assert.equal(
+  predict({
+    x: -200,
+    z: 515,
+    radius: 930,
+    now: 31 + 2 * dt,
+    period: dt,
+    vehicles: jump,
+    dt,
+  }),
+  undefined,
+);
+assert.equal(
+  car.alpha,
+  acceptedAlpha,
+  "worker failure rolled back the live overlap correction",
+);
+assert.equal(car.alpha, 0, "an overlapping car must be hidden");
+// A late reply cannot resurrect a failed channel or touch the accepted cars.
+const stopped = checkpoint(cars);
+deliver();
+assert.equal(
+  predict({
+    x: -200,
+    z: 515,
+    radius: 930,
+    now: 31 + 3 * dt,
+    period: dt,
+    vehicles: jump,
+    dt,
+  }),
+  undefined,
+);
+assert.deepEqual(checkpoint(cars), stopped);
+assert.equal(request, null);
 delete globalThis.self;

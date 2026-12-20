@@ -1,4 +1,4 @@
-import { makeCars } from "./simulation/traffic-motion.js";
+import { makeCars } from "./simulation/traffic-routes.js";
 
 self.onmessage = ({ data }) => {
   const cars = makeCars(data, false);
