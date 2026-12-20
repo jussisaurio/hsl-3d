@@ -1,3 +1,4 @@
+import { vehicleClearance } from "./domain/vehicle-footprint.js";
 import { insideShelter } from "./domain/street-stop.js";
 import { ferryAccess, resolveConnection } from "./domain/landings.js";
 import { servedStop, stationary } from "./boarding.js";
@@ -14,19 +15,6 @@ function furniture(x, z, rows) {
   }
   return false;
 }
-function clearance(v, x, z, dimensions) {
-  const [length, width] = dimensions(v.mode);
-  const a = (v.angle * Math.PI) / 180,
-    c = Math.cos(a),
-    s = Math.sin(a);
-  const u = x - v.x,
-    w = z - v.z;
-  return Math.hypot(
-    Math.max(0, Math.abs(u * s - w * c) - length / 2),
-    Math.max(0, Math.abs(u * c + w * s) - width / 2),
-  );
-}
-
 // Only offer a landing on known geometry. The GTFS point alone can be in
 // the middle of a road, in the sea, or between two railway tracks.
 export function landing(
@@ -46,7 +34,7 @@ export function landing(
   let best,
     score = Infinity;
   function tryPoint(x, z, maxDistance) {
-    const d = clearance(v, x, z, dimensions);
+    const d = vehicleClearance(v, x, z, dimensions);
     if (
       !(d >= 1.15 && d <= maxDistance) ||
       d >= score ||
@@ -62,7 +50,7 @@ export function landing(
         Math.abs(other.z - z) > 43
       )
         continue;
-      if (!(clearance(other, x, z, dimensions) >= 1)) return;
+      if (!(vehicleClearance(other, x, z, dimensions) >= 1)) return;
     }
     score = d;
     best = { x, z, yaw: Math.atan2(x - v.x, z - v.z), stop: stop.label };

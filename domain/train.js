@@ -1,3 +1,4 @@
+import { railProfile } from "./rail-profile.js";
 // Nominal Sm5, metres above rail, -Z forward. Three-plus-two seating
 // approximated from Kallerna's 2020 interior photographs. Pair centres are
 // relative to the usable saloon, mirrored for the rear driving car.
@@ -8,6 +9,7 @@ const middle = {
 };
 export const sm5Design = {
   length: 75.2,
+  chaseInset: 5.2,
   width: 3.2,
   cabDepth: 2.91,
   gap: 0.42,
@@ -47,6 +49,7 @@ export function compileTrain(design) {
   ];
   const segment = length / sections.length;
   const half = length / 2;
+  const rail = railProfile(segment, design.railOrder);
   if (
     ![
       length,
@@ -61,6 +64,7 @@ export function compileTrain(design) {
     ].every(Number.isFinite) ||
     !(
       width > 0 &&
+      design.chaseInset >= 0 && design.chaseInset <= segment &&
       gap > 0 &&
       cabDepth > 0 &&
       seatPitch >= 0.46 &&
@@ -202,6 +206,8 @@ export function compileTrain(design) {
     length,
     width,
     segment,
+    rail,
+    chaseZ: rail.anchors.rearJoint + design.chaseInset,
     cars,
     seats,
     bogies,

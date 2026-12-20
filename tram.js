@@ -1,3 +1,4 @@
+import { hingeLane } from "./domain/rail-profile.js";
 import { tileSize, stationTile } from "./domain/grid.js";
 // Short walks along the same mapped polylines as the visible rails. Avoid
 // extrapolating across disconnected rails or pulling a distant GPS fix onto one.
@@ -101,7 +102,7 @@ function buildIndex({ x, y }, data, margin) {
 }
 // Only scalar results escape match(). Reuse the four sample locations
 // during each synchronous alignment instead of making arrays per axle.
-const positions = Array.from({ length: 4 }, () => new Float64Array(2));
+const positions = trainLayout.rail.stations.map(() => new Float64Array(2));
 function walk(e, s, out) {
   for (let i = 0; i < 24 && s > e.length && e.next; i++) {
     s -= e.length;
@@ -187,30 +188,28 @@ function match(tiles, v, previous, train, out) {
   if (!front) return;
   // Read continuity before updating the reusable stream position.
   // Axle coordinates never escape this synchronous calculation.
-  const half = (train ? trainLayout.length : coaches.tram.length) / 2;
-  const inner = train ? trainLayout.segment : coaches.tram.segment / 2;
-  const a = axle(front, along, half, 0),
-    b = axle(front, along, inner, 1),
-    c = axle(front, along, -inner, 2),
-    d = axle(front, along, -half, 3);
-  const yaw = angle(b, c);
+  const { stations, lanes } = train ? trainLayout.rail : coaches.tram.rail;
+  for (let i=0; i<stations.length; i++) axle(front, along, -stations[i], i);
+  const b = positions[lanes.frontJoint], c = positions[lanes.rearJoint];
+  const yaw = angle(b,c);
   if (train) {
     v.x = front.a + along * front.dx;
     v.z = front.b + along * front.dz;
     const cos = Math.cos(yaw),
       sin = Math.sin(yaw);
-    const offsets = out?.bends ?? [0, 0, 0, 0];
-    for (let i = 0; i < 4; i++) {
+    const offsets = out?.bends ?? new Array(stations.length);
+    for (let i = 0; i < stations.length; i++) {
       const point = positions[i];
       offsets[i] = (point[0] - v.x) * cos - (point[1] - v.z) * sin;
     }
     v.railOffsets = offsets;
   } else {
+    const a = positions[lanes.nose], d = positions[lanes.tail];
     v.x = (b[0] + c[0]) * 0.5;
     v.z = (b[1] + c[1]) * 0.5;
     const hinges = out?.bends ?? [0, 0];
-    hinges[0] = turn(angle(a, b), yaw);
-    hinges[1] = turn(angle(c, d), yaw);
+    hinges[hingeLane.front] = turn(angle(a, b), yaw);
+    hinges[hingeLane.rear] = turn(angle(c, d), yaw);
     v.hinges = hinges;
   }
   v.angle = (360 - (yaw * 180) / Math.PI) % 360;
@@ -236,7 +235,7 @@ export function alignStream(v, vehicle, time, platforms = stationTracks) {
     x: -0,
     z: -0,
     angle: -0,
-    bends: train ? [-0, -0, -0, -0] : [-0, -0],
+    bends: train ? trainLayout.rail.stations.map(() => -0) : [-0, -0],
     rawX: -0,
     rawZ: -0,
     rawAngle: -0,

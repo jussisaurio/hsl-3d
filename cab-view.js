@@ -1,3 +1,4 @@
+import { hingeLane, railGrades, railShift } from "./domain/rail-profile.js";
 import { ferryPose } from "./ferry-motion.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { train } from "./domain/train.js";
@@ -21,8 +22,8 @@ export function cabView(
   const surface = ground(v.x, v.z);
   const { slope, bank, level } = coachGrade(v, yaw, length, ground, surface);
   const rotation = new Euler(slope, yaw, bank, "YXZ");
-  const bend = bus ? 0 : (v.hinges?.[0] ?? 0),
-    pivot = layout.cars[0].centre + layout.segment / 2;
+  const bend = bus ? 0 : (v.hinges?.[hingeLane.front] ?? 0),
+    pivot = layout.rail?.anchors.frontJoint ?? 0;
   function point(x, y, z) {
     // The reserved window faces the curb after mirroring.
     // The driver and the exterior portrait remain on the opposite side.
@@ -92,8 +93,20 @@ export function deckView(
   };
 }
 
-// Mount on the second coach. Match the two bogie offsets interpolated by
-// the EMU vertex shader, so the collector stays framed through switches.
+// Chase the centreline at the actual framing point inside the last car.
+export function trainChase(v, layout = train) {
+  const yaw = (-v.angle * Math.PI) / 180;
+  const z = layout.chaseZ;
+  const x = railShift(layout.rail, v.railOffsets, z);
+  return {
+    x: v.x + Math.sin(yaw) * z + Math.cos(yaw) * x,
+    z: v.z + Math.cos(yaw) * z - Math.sin(yaw) * x,
+  };
+}
+
+// Camera coordinates are relative to the pose origin, matching the
+// instanced carriage shader on both curves and gradients.
+const grades = train.rail.stations.map(() => 0);
 export function roofView(
   v,
   ground,
@@ -104,55 +117,38 @@ export function roofView(
   const yaw = (-v.angle * Math.PI) / 180;
   const s = Math.sin(yaw),
     c = Math.cos(yaw);
-  const x = v.railOffsets?.[1] ?? 0,
-    z = -layout.segment;
-  const dx = x * c + z * s,
-    dz = z * c - x * s;
-  const dh = ground(v.x + dx, v.z + dz) - ground(v.x, v.z);
-  const at = (depth, side, h) => {
-    const t = -depth / z;
+  const { rail, seat, window } = layout;
+  railGrades(rail, v, ground, ground(v.x, v.z), s, c, grades);
+  const at = (z, side, h) => {
+    const x = side + railShift(rail, v.railOffsets, z);
     return {
-      x: t * dx + c * side,
-      y: t * dh + h + 0.025,
-      z: t * dz - s * side,
+      x: x * c + z * s,
+      y: h + 0.025 + railShift(rail, grades, z),
+      z: z * c - x * s,
     };
   };
-  if (view === "driver") {
-    // The front bogie pair defines the nose tangent, even through switches.
-    const tip = v.railOffsets?.[0] ?? 0;
-    const endX = tip * c + 2 * z * s,
-      endZ = 2 * z * c - tip * s;
-    const endY = ground(v.x + endX, v.z + endZ) - ground(v.x, v.z);
-    const forward = (m, h) => ({
-      x: endX + ((endX - dx) * m) / -z,
-      y: endY + ((endY - dh) * m) / -z + h + 0.025,
-      z: endZ + ((endZ - dz) * m) / -z,
-    });
-    const eye = forward(0.18, 2.64);
-    return {
-      yaw: Math.atan2(eye.x, eye.z),
-      pitch: Math.atan2(eye.y, Math.hypot(eye.x, eye.z)),
-      distance: Math.hypot(eye.x, eye.y, eye.z),
-      aim: forward(18, 1.3),
-    };
+  let eye, aim;
+  switch (view) {
+    case "driver":
+      eye = at(rail.anchors.nose - 0.18, 0, 2.64);
+      aim = at(rail.anchors.nose - 18, 0, 1.3);
+      break;
+    case "side":
+      eye = at(-2.2, 4.8, 2.15);
+      aim = at(-5.8, 1.5, 2.04);
+      break;
+    case "seat":
+      eye = at(seat.z, seat.x, seat.y);
+      aim = at(layout.saloon.centre, portrait ? -0.75 : 0.18, 2.22);
+      break;
+    case "window":
+      eye = at(window.z, window.x, window.y);
+      aim = at(window.z - 0.83, window.x + 1.39, window.y - 0.035);
+      break;
+    default:
+      eye = at(portrait ? -1.04 : -2.94, 1.14, 5.34);
+      aim = at(-8.35, portrait ? 0.24 : 0.04, portrait ? 4.35 : 5.14);
   }
-  const { seat, window } = layout;
-  const angles = {
-    side: [at(2.2, 4.8, 2.15), at(5.8, 1.5, 2.04)],
-    seat: [
-      at(-seat.z, seat.x, seat.y),
-      at(-layout.saloon.centre, portrait ? -0.75 : 0.18, 2.22),
-    ],
-    window: [
-      at(-window.z, window.x, window.y),
-      at(-window.z + 0.83, window.x + 1.39, window.y - 0.035),
-    ],
-    roof: [
-      at(portrait ? 1.04 : 2.94, 1.14, 5.34),
-      at(8.35, portrait ? 0.24 : 0.04, portrait ? 4.35 : 5.14),
-    ],
-  };
-  const [eye, aim] = angles[view];
   return {
     yaw: Math.atan2(eye.x, eye.z),
     pitch: Math.atan2(eye.y, Math.hypot(eye.x, eye.z)),

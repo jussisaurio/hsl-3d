@@ -1,3 +1,5 @@
+import { railShader } from "./rail-shader.js";
+import { hingeLane, railGrades } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
 import {doorShader,finishStride} from "./coach-doors.js";
 import { coaches, driverSlot, axleHeight } from "./domain/coach.js";
@@ -189,18 +191,7 @@ const digits = surface(512, 384, (g) => {
   for (let i = 1; i < alphabet.length; i++)
     g.fillText(alphabet[i], (i % 8) * 64 + 32, Math.floor(i / 8) * 64 + 34, 53);
 });
-const railFit = `
- attribute vec4 offsets,grades;
- vec2 railPair(vec4 values,float z){
-   float q=abs(z)/${trainLayout.segment.toFixed(3)};
-   vec2 ends=z<0.?values.yx:values.zw;
-   return q<1.?vec2(0.,ends.x):ends;
- }
- float railShift(vec2 pair,float z){
-   float q=abs(z)/${trainLayout.segment.toFixed(3)};
-   return mix(pair.x,pair.y,q<1.?q:q-1.);
- }
-`;
+const railFit = railShader(trainLayout.rail);
 const paintShader = new T.ShaderMaterial({
   uniforms: {
     daylight,
@@ -369,8 +360,8 @@ const paintShader = new T.ShaderMaterial({
    nn.xz+=sign(nn.z)*vec2(.45,.56)*uv.x*cos(phase);
  }
  #if defined(ARTICULATED) && defined(USE_INSTANCING)
- float pivot=sign(p.z)*${(coaches.tram.segment/2).toFixed(7)};
- float bend=(p.z<0.?hinges.x:hinges.y)*smoothstep(4.44,4.89,abs(p.z));
+ float pivot=sign(p.z)*${coaches.tram.rail.anchors.rearJoint.toFixed(7)};
+ float bend=(p.z<0.?hinges.x:hinges.y)*smoothstep(-${(coaches.tram.design.jointGap/2).toFixed(7)},${(coaches.tram.design.jointGap/2).toFixed(7)},abs(p.z)-abs(pivot));
  float cs=cos(bend),sn=sin(bend);
  mat2 joint=mat2(cs,-sn,sn,cs);
  p.xz=joint*(p.xz-vec2(0.,pivot))+vec2(0.,pivot);
@@ -379,7 +370,7 @@ const paintShader = new T.ShaderMaterial({
  #if defined(EMU) && defined(USE_INSTANCING)
  // Lateral offsets at the five bogie stations. Linearly interpolate
  // along each car, with the centre bogie as the local origin.
- float wheelbase=${trainLayout.segment.toFixed(3)};
+ float wheelbase=railSegment;
  vec2 lateral=railPair(offsets,p.z),vertical=railPair(grades,p.z);
  p.x+=railShift(lateral,p.z);
  p.y+=railShift(vertical,p.z);
@@ -1557,9 +1548,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
     const view = renderer.getSize(new T.Vector2());
     renderer.setViewport(0, 0, view.x, view.y);
   }
-  const zero = [0, 0, 0, 0],
-    grades = [0, 0, 0, 0],
-    stations = [-2, -1, 1, 2];
+  const zero = trainLayout.rail.stations.map(() => 0), grades = zero.slice();
   function fit(mesh, offsets) {
     mesh.geometry.attributes.offsets.setXYZW(mesh.count, ...offsets);
     mesh.geometry.attributes.grades.setXYZW(mesh.count, ...grades);
@@ -1654,16 +1643,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         bank = 0;
       const offsets = v.railOffsets ?? zero;
       if (v.mode === "train") {
-        const dx = Math.sin(yaw),
-          dz = Math.cos(yaw);
-        for (let i = 0; i < 4; i++) {
-          const along = stations[i] * trainLayout.segment;
-          grades[i] =
-            heightAt(
-              v.x + along * dx + offsets[i] * dz,
-              v.z + along * dz - offsets[i] * dx,
-            ) - level;
-        }
+        railGrades(trainLayout.rail, v, heightAt, level, Math.sin(yaw), Math.cos(yaw), grades);
       } else if (v.mode === "ferry") {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
       } else if (d < 1050) {
@@ -1741,8 +1721,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         if (v.mode === "tram")
           mesh.geometry.attributes.hinges.setXY(
             mesh.count,
-            -(v.hinges?.[0] || 0),
-            -(v.hinges?.[1] || 0),
+            -(v.hinges?.[hingeLane.front] || 0),
+            -(v.hinges?.[hingeLane.rear] || 0),
           );
         if (v.mode === "train") fit(mesh, offsets);
         if (mesh.geometry.attributes.lineCode)

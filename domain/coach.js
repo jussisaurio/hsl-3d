@@ -1,3 +1,4 @@
+import { railSamples } from "./rail-profile.js";
 import { coachDesigns } from "./coach-designs.js";
 
 // UV.x packs a seat slot and a fractional face coordinate. Keep a
@@ -114,6 +115,7 @@ export function compileCoach(design) {
   const driver = { x: driverX, z: nose + 0.91, headZ: nose + 0.88 };
   return {
     design,
+    rail: sections.length === 3 ? railSamples(length / 2, segment / 2) : undefined,
     length,
     width,
     depth,

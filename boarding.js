@@ -1,3 +1,4 @@
+import { vehicleClearance } from "./domain/vehicle-footprint.js";
 import { central, atCentralPlatform } from "./domain/rail-network.js";
 // HFP replay has speed and position, not door state. Require both a
 // stationary report and a stop served by the vehicle's line.
@@ -62,13 +63,7 @@ export function boardingOptions(
       dz = z - v.z;
     if (Math.abs(dx) > 55 || Math.abs(dz) > 55) continue;
     // Measure to the carriage, so either end of a long train is usable.
-    const [length, width] = dimensions(v.mode);
-    const angle = (v.angle * Math.PI) / 180,
-      s = Math.sin(angle),
-      c = Math.cos(angle);
-    const along = Math.max(0, Math.abs(dx * s - dz * c) - length / 2);
-    const side = Math.max(0, Math.abs(dx * c + dz * s) - width / 2);
-    const distance = Math.hypot(along, side);
+    const distance = vehicleClearance(v,x,z,dimensions);
     if (!(distance <= (v.mode === "ferry" ? 15 : v.mode === "metro" ? 12 : 6)))
       continue;
     const stop = servedStop(v, stops, route);

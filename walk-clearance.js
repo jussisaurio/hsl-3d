@@ -1,3 +1,4 @@
+import { bodyGap } from "./domain/vehicle-footprint.js";
 import { pasilaPiers, pierRows, west, north } from "./pasila.js";
 
 // Cache the same support centres that the station mesh uses.
@@ -13,26 +14,7 @@ let count = 0;
 function inside(body, x, z) {
   const dx = x - body.x,
     dz = z - body.z;
-  let across = dx * body.c + dz * body.s;
-  let along = -dx * body.s + dz * body.c;
-  const v = body.vehicle;
-  if (v.railOffsets) {
-    // Match railPair and railShift in the fleet shader.
-    const q = (Math.abs(along) * 2) / body.half;
-    const offsets = v.railOffsets;
-    const inner = offsets[along < 0 ? 1 : 2];
-    const end = offsets[along < 0 ? 0 : 3];
-    across -= q < 1 ? q * inner : inner + (q - 1) * (end - inner);
-  } else if (v.hinges && Math.abs(along) > body.half / 3) {
-    const pivot = (Math.sign(along) * body.half) / 3;
-    const angle = v.hinges[along < 0 ? 0 : 1] || 0;
-    const c = Math.cos(angle),
-      s = Math.sin(angle),
-      dz = along - pivot;
-    along = pivot + dz * c + across * s;
-    across = across * c - dz * s;
-  }
-  return Math.abs(across) < body.width && Math.abs(along) < body.half + 0.32;
+  return bodyGap(body.vehicle,dx,dz,body.c,body.s,body.half+0.32,body.width)<0;
 }
 function occupied(x, z) {
   if (nearStation) {

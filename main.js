@@ -38,7 +38,7 @@ import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
 import { market } from "./market.js";
-import { cabView, deckView, roofView } from "./cab-view.js";
+import { cabView, deckView, roofView, trainChase } from "./cab-view.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { installRoute } from "./route-line.js";
 import { primeHiddenMesh } from "./prime-mesh.js";
@@ -1585,14 +1585,8 @@ function frame(now) {
       }
       x = v.x;
       z = v.z;
-      // Keep the trailing cab above the control strip. Aim into the last
-      // coach and follow its actual lateral displacement on curves.
-      if (session.chasing && !session.alongside && v.mode === "train") {
-        const dir = (-v.angle * Math.PI) / 180;
-        const offset = v.railOffsets?.[2] ?? 0;
-        x += Math.sin(dir) * 24 + Math.cos(dir) * offset;
-        z += Math.cos(dir) * 24 - Math.sin(dir) * offset;
-      }
+      if (session.chasing && !session.alongside && v.mode === "train")
+        ({x,z} = trainChase(v));
     }
     if (
       vehicleTick !== tick ||
