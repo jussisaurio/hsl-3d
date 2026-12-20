@@ -197,11 +197,11 @@ export function createFinder({
     group.prepend(back);
     return group;
   }
-  function connections(term, x, z) {
+  function connections(term, x, z, rows) {
     // Use only poles already loaded in the street scene. Distances are
     // straight-line until the walker requests a route.
     const options = [];
-    for (const row of walkingStops()) {
+    for (const row of rows) {
       const [a, b, , flags, code, name, lines] = row;
       const distance = Math.round(Math.hypot(a - x, b - z));
       if (distance > 350 || !lines) continue;
@@ -529,7 +529,8 @@ export function createFinder({
     list.replaceChildren();
     list.scrollTop = 0;
     shuffle.hidden = !!term;
-    let onFoot = connections(term, x, z);
+    let rows = walkingStops();
+    let onFoot = connections(term, x, z, rows);
     if (!term || term === "nearby") {
       $("#shuffle small").textContent = "Board a moving service";
       const button = nearby();
@@ -654,9 +655,11 @@ export function createFinder({
     // typing. Keep the vehicle buttons, keyboard selection and input intact.
     const firstVehicle = exactLines.firstChild;
     refreshWalk = () => {
-      if ($("#finder").hidden || fold(input.value) !== term) return;
+      const current = walkingStops();
+      if (!current.length || current === rows || fold(input.value) !== term) return;
+      rows = current;
       const point = state();
-      const next = connections(term, point.x, point.z);
+      const next = connections(term, point.x, point.z, rows);
       if (onFoot?.isConnected) onFoot.remove();
       onFoot = next;
       if (!next) return;
@@ -940,11 +943,10 @@ export function createFinder({
     },
     inspect,
     results,
-    refreshWalk() {
-      refreshWalk?.();
-    },
+    // Existing once-per-second refresh while the finder is visible.
     refreshSaved() {
       refreshSaved?.();
+      refreshWalk?.();
     },
     clear,
     draw,
