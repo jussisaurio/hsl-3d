@@ -1,0 +1,78 @@
+import { Texture } from "three";
+
+// A tile object is one residency. A replacement at the same address never
+// inherits its predecessor's upload, retry deadline or texture.
+export function createNightGround({
+  decode,
+  uploadSlot,
+  now = () => performance.now(),
+}) {
+  const tiles = new WeakMap();
+  const maxUploads = 2;
+  const retentionMetres = 1850;
+  let pending = 0;
+
+  async function load(tile, state, renderer) {
+    const controller = (state.request = new AbortController());
+    const { signal } = controller;
+    pending++;
+    let image, texture;
+    try {
+      image = await decode("/ground/" + tile.key + ".webp", signal);
+      if (signal.aborted) return;
+      await uploadSlot();
+      if (signal.aborted) return;
+      texture = new Texture(image);
+      texture.anisotropy = 4;
+      texture.needsUpdate = true;
+      const base = tile.ground.material.uniforms.base;
+      if (renderer.properties.has(base.value)) renderer.initTexture(texture);
+      if (signal.aborted) return;
+      base.value = state.texture = texture;
+    } catch (error) {
+      if (!signal.aborted) {
+        state.retryAt = now() + 30000;
+        console.warn("Night ground detail unavailable", tile.key, error);
+      }
+    } finally {
+      pending--;
+      state.request = undefined;
+      if (!texture || texture !== state.texture) {
+        texture?.dispose();
+        image?.close();
+      }
+    }
+  }
+
+  function lighting(tile, day) {
+    const state = tiles.get(tile);
+    if (day) state?.request?.abort();
+    tile.ground.material.uniforms.base.value = day
+      ? tile.sun
+      : (state?.texture ?? tile.tex);
+  }
+
+  function release(tile) {
+    const state = tiles.get(tile);
+    if (!state) return;
+    tiles.delete(tile);
+    state.request?.abort();
+    if (state.texture) {
+      const base = tile.ground.material.uniforms.base;
+      if (base.value === state.texture) base.value = tile.tex;
+      state.texture.dispose();
+      state.texture.image.close();
+    }
+  }
+
+  function update(tile, range, quality, day, renderer) {
+    if (range > retentionMetres) return release(tile);
+    if (day || range >= (quality < 0.8 ? 950 : 1520) || pending >= maxUploads)
+      return;
+    let state = tiles.get(tile);
+    if (!state) tiles.set(tile, (state = {}));
+    if (state.texture || state.request || state.retryAt > now()) return;
+    return load(tile, state, renderer);
+  }
+  return { update, lighting, release };
+}

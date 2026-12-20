@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createNightGround } from "../presentation/night-ground.js";
+
+function fixture() {
+  const base = { value: {} };
+  const tile = {
+    key: "block",
+    sun: {},
+    tex: base.value,
+    ground: { material: { uniforms: { base } } },
+  };
+  const renderer = { properties: { has: () => true }, initTexture() {} };
+  const images = [];
+  let time = 0;
+  const ground = createNightGround({
+    now: () => time,
+    decode: async (_, signal) => {
+      const image = {
+        signal,
+        closed: 0,
+        close() {
+          this.closed++;
+        },
+      };
+      images.push(image);
+      return image;
+    },
+    uploadSlot: async () => {},
+  });
+  const update = (range = 0) => ground.update(tile, range, 1, false, renderer);
+  return {
+    ground,
+    tile,
+    base,
+    renderer,
+    images,
+    update,
+    advance() {
+      time += 30000;
+    },
+  };
+}
+
+test("eviction during upload cannot replace a new tile at the same address", async () => {
+  const { ground, tile, base, images, update } = fixture();
+  const first = update();
+  await Promise.resolve();
+  ground.release(tile);
+  const replacement = { ...tile };
+  await Promise.all([
+    first,
+    ground.update(replacement, 0, 1, false, {
+      properties: { has: () => false },
+    }),
+  ]);
+  assert.equal(images[0].closed, 1);
+  assert.equal(base.value.image, images[1]);
+  ground.release(replacement);
+  assert.equal(images[1].closed, 1);
+});
+
+test("day cancels work, preserves cached detail and stays selected through eviction", async () => {
+  const { ground, tile, base, images, update } = fixture();
+  const first = update();
+  ground.lighting(tile, true);
+  await first;
+  assert.equal(images[0].signal.aborted, true);
+  assert.equal(images[0].closed, 1);
+  assert.equal(base.value, tile.sun);
+  ground.lighting(tile, false);
+  await update();
+  ground.lighting(tile, true);
+  ground.lighting(tile, false);
+  assert.equal(base.value.image, images[1]);
+  ground.lighting(tile, true);
+  update(2000);
+  ground.release(tile);
+  assert.equal(base.value, tile.sun);
+  assert.equal(images[1].closed, 1);
+});
+
+test("failed GL upload releases both resources and retries after backoff", async (t) => {
+  const { tile, base, images, renderer, update, advance } = fixture();
+  const warn = t.mock.method(console, "warn", () => {});
+  let disposed = 0;
+  renderer.initTexture = (texture) => {
+    texture.addEventListener("dispose", () => disposed++);
+    throw Error("upload failed");
+  };
+  await update();
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(disposed, 1);
+  assert.equal(images[0].closed, 1);
+  assert.equal(base.value, tile.tex);
+  await update();
+  assert.equal(images.length, 1);
+  advance();
+  renderer.initTexture = () => {};
+  await update();
+  assert.equal(base.value.image, images[1]);
+  update(2000);
+  assert.equal(base.value, tile.tex);
+});

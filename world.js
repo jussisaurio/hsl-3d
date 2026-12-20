@@ -22,7 +22,7 @@ import {terrainLayer, lockTile} from "./aerial-cache.js";
 import {takeBoot,openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
-import { assetFetch as fetch } from "./asset-url.js";
+import { createNightGround } from "./presentation/night-ground.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
@@ -32,7 +32,7 @@ import {updateRoofSurvey} from "./roof-survey.js";
 import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn } from "./meadow.js";
-import { decodeMap, decodeTexture } from "./decode-map.js";
+import { decodeTexture } from "./decode-map.js";
 import { entryAt, entryLift } from "./subway-entry.js";
 import {
   requestPaving,
@@ -910,8 +910,8 @@ const workers = [];
 let firstTile = true;
 let scene,
   queue = [],
-  wanted = new Set(),
-  pending = 0;
+  wanted = new Set();
+const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
 async function firstBlocks(){
@@ -1104,6 +1104,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
 // A worker packet owns its bitmaps until the corresponding texture or
 // survey mesh takes over. Staged and resident tiles share one teardown.
 function disposeTile(entry, packet) {
+  nightGround.release(entry);
   disposeRoofs(entry);
   disposeMunicipal(entry);
   if (entry.ground) disposeOrtho(entry);
@@ -1119,10 +1120,8 @@ function disposeTile(entry, packet) {
   entry.marketLight?.dispose();
   entry.sun?.dispose();
   entry.tex?.dispose();
-  entry.hi?.dispose();
   (entry.sun?.image ?? packet?.sun)?.close();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
-  entry.hi?.image.close();
   // Municipal meshes take ownership in packet order, including when a
   // later sheet fails during construction.
   const parts = packet?.parts;
@@ -1533,56 +1532,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
-    if (!s.local) continue;
-    if (range > 1850 && s.hi) {
-      if (!daylight.value) s.ground.material.uniforms.base.value = s.tex;
-      s.hi.image.close();
-      s.hi.dispose();
-      s.hi = null;
-    }
-    if (
-      range < (quality < 0.8 ? 950 : 1520) &&
-      !daylight.value &&
-      !s.hi &&
-      !(s.retryNight > performance.now()) &&
-      !s.loading &&
-      pending < 2
-    ) {
-      pending++;
-      s.loading = true;
-      // Decode the night map before its first draw. Use the same admission
-      // queue as the orthophotos so changing light cannot upload a pair
-      // of full-resolution maps together with arriving facade textures.
-      fetch("/ground/" + s.key + ".webp")
-        .then((response) => {
-          if (!response.ok) throw Error("Ground HTTP " + response.status);
-          return response.blob();
-        })
-        .then((blob) => decodeMap(blob, { imageOrientation: "flipY" }))
-        .then(async (bitmap) => {
-          await uploadSlot();
-          if (active.get(s.key) !== s || daylight.value) {
-            bitmap.close();
-            return;
-          }
-          const tex = new T.Texture(bitmap);
-          tex.anisotropy = 4;
-          tex.needsUpdate = true;
-          // An idle frame can skip the scene. Bind upgrades for already
-          // drawn tiles now, before the next gesture wakes them together.
-          if (renderer.properties.has(s.ground.material.uniforms.base.value)) renderer.initTexture(tex);
-          s.hi = tex;
-          s.ground.material.uniforms.base.value = tex;
-        })
-        .catch((e) => {
-          s.retryNight = performance.now() + 30000;
-          console.warn("Night ground detail unavailable", s.key, e);
-        })
-        .finally(() => {
-          pending--;
-          s.loading = false;
-        });
-    }
+    if (s.local) nightGround.update(s, range, quality, daylight.value, renderer);
   }
   if (closeRequest || (nearBlocks && !moving && !compactDevice() && !navigator.connection?.saveData))
     facadeRange(renderer, nearBlocks);
@@ -1594,7 +1544,7 @@ export function setDaylight(day) {
   scene.background.set(day ? "#c2daea" : "#314b70");
   ventMaterial.color.setScalar(day ? 2.45 : 1);
   for (const s of active.values())
-    s.ground.material.uniforms.base.value = day ? s.sun : s.hi || s.tex;
+    nightGround.lighting(s, day);
 }
 
 const obstacles = [];

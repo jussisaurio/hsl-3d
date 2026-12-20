@@ -28,11 +28,13 @@ export function decodeMap(source, options = {}, page) {
       }
       worker.onmessage = ({ data: { id, image, mesh, error } }) => {
         const task = pending.get(id);
+        if (!task) return image?.close();
         pending.delete(id);
         if (error) task.reject(new Error(error));
         else task.resolve(mesh ? { image, mesh } : image);
       };
-      worker.onerror = () => {
+      worker.onmessageerror = worker.onerror = () => {
+        if (disabled) return;
         disabled = true;
         worker.terminate();
         for (const task of pending.values()) task.fallback();

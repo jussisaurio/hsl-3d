@@ -32,7 +32,12 @@ try {
   assert.equal((await decodeMap("bad clone")).source, "bad clone");
   const c = decodeMap("c", options),
     d = decodeMap("d");
+  mock.onmessageerror();
+  assert(mock.stopped);
   mock.onerror();
+  let closed = 0;
+  mock.onmessage({ data: { id: requests.at(-1).id, image: { close() { closed++; } } } });
+  assert.equal(closed, 1);
   assert(mock.stopped);
   assert.deepEqual(await c, { source: "c", options });
   assert.equal((await d).source, "d");
@@ -71,6 +76,15 @@ try {
   assert.equal(mesh.boxes.length,6);
   assert.deepEqual(mesh.center, [2.5, 4, 0]);
   assert(mesh.vertices[3] < 0);
+  let closed = 0;
+  globalThis.createImageBitmap = async () => ({ close() { closed++; } });
+  self.postMessage = data => {
+    if (data.image) throw Error("transfer failed");
+    posted = data;
+  };
+  await self.onmessage({ data: { id: 9 } });
+  assert.equal(closed, 1);
+  assert.match(posted.error, /transfer failed/);
   assert.deepEqual(Array.from(mesh.normals), [0, 0, 1, 0, 0, 1, 0, 0, 1]);
 } finally {
   globalThis.self = previousSelf;
