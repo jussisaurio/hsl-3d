@@ -10,6 +10,9 @@ const server = await createServer({
     transform(source, id) {
       if (id.endsWith("/main.js")) {
         if (source.includes("function inspectStop(target)")) source += `
+          window.showBoarding = () => {
+            window.endBoarding = notices.boarding("Boarding test");
+          };
           window.inspectFirstBusStop = () => {
             selectVehicle(vehicles.find(v => v.mode === "bus"));
             inspectStop({ stop: { name: "Rautatientori" } });
@@ -109,9 +112,39 @@ try {
   await page.keyboard.press("Escape");
   assert(await page.isHidden("#excursion"));
   assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true", "closing Side Trips left Fly");
+  await page.evaluate(() => window.showBoarding());
   await page.click("#help");
+  await page.evaluate(() => window.endBoarding());
+  assert(await page.isVisible("#source"), "late boarding cleanup closed Help");
+  await page.click("#help");
+  // The keyboard layout lookup belongs to its original help panel.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "keyboard", { configurable: true, value: {
+      getLayoutMap: () => new Promise(resolve => { window.finishLayout = resolve; }),
+    }});
+  });
+  await page.focus("#help");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#source:focus");
+  assert.equal(await page.getAttribute("#help","aria-expanded"), "true");
+  await page.click("#status");
+  assert.equal(await page.getAttribute("#help","aria-expanded"), "false");
+  assert.equal(await page.getAttribute("#status","aria-expanded"), "true");
+  const description = await page.innerText("#source");
+  await page.evaluate(() => window.finishLayout(new Map([["KeyW","z"],["KeyA","q"],["KeyS","s"],["KeyD","d"]])));
+  assert.equal(await page.innerText("#source"), description);
+  await page.keyboard.press("Escape");
+  assert(await page.locator("#status:focus").count());
+  await page.click("#help");
+  await page.keyboard.press("/");
+  assert(await page.isHidden("#source"));
+  assert(await page.isVisible("#finder"));
+  await page.click("#help");
+  assert(await page.isHidden("#finder"));
+  await page.focus("#source button");
   await page.keyboard.press("Escape");
   assert(await page.isHidden("#source"));
+  assert(await page.locator("#help:focus").count());
   assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true");
   await page.keyboard.press("Escape");
   assert.equal(await page.getAttribute("#mode-pan", "aria-pressed"), "true");

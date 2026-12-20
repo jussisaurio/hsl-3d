@@ -6,10 +6,12 @@ import { boardingOption, boardingOptions } from "./domain/boarding.js";
 import { central, inBoardRange } from "./domain/rail-network.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
+import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
 import { mapRange, flightHeight, walkLens, rideLens } from "./application/gestures.js";
 import { placeLink } from "./application/place-link.js";
-import { travelKeys, travelHint } from "./application/travel.js";
+import { installMapNotices } from "./presentation/map-notices.js";
+import { travelKeys } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { transitModes, colors, labels as names } from "./presentation/transit-modes.js";
 import { linkedPanel, prepareMap } from "./application/map-launch.js";
@@ -229,9 +231,6 @@ delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
 const sea = marineMap(scene, camera, project, wake);
-for (const name of ["pointerdown", "wheel", "keydown", "gesturechange", "click", "resize", "visibilitychange"])
-  window.addEventListener(name, wake, {capture:true, passive:true});
-window.addEventListener("pointermove", e => { if (e.buttons) wake(); }, {passive:true});
 const flightStep = flightClock();
 let quality = budget.ceiling;
 let w,
@@ -257,16 +256,7 @@ const boarding = createBoarding({
   prepare(v) {
     models.warmCabins();
     search.hide();
-    const panel = $("#source");
-    const message = document.createTextNode("Boarding " + names[v.mode] + " " + v.line + "…");
-    panel.replaceChildren(message);
-    panel.hidden = false;
-    return () => {
-      if (message.parentNode === panel) {
-        message.remove();
-        panel.hidden = true;
-      }
-    };
+    return notices.boarding("Boarding " + names[v.mode] + " " + v.line + "…");
   },
   enter: enterRide,
 });
@@ -445,7 +435,7 @@ tour.onclick = () => {
   }
   setFilter("");
   search.hide();
-  $("#source").hidden = true;
+  notices.close();
   tourState(true);
   lastTiles = -Infinity;
 };
@@ -453,13 +443,6 @@ function interruptTour() {
   if (flight === null && paused === null) return;
   paused = null;
   tourState(false);
-}
-for (const event of ["pointerdown", "wheel", "gesturestart", "click"]) {
-  document.addEventListener(event, e => {
-    if (e.target.closest?.("#flyover,#lighting")) return;
-    boarding.cancel();
-    interruptTour();
-  }, { capture: true, passive: true });
 }
 const viewport = $("#viewport");
 let viewportX = 0,
@@ -584,9 +567,26 @@ const overlay = createMapOverlay({
   obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
 });
 const navigation = createNavigation();
+const mac = /Mac/.test(navigator.platform);
+const notices = installMapNotices({
+  panel: $("#source"), help: $("#help"), status: $("#status"),
+  session, mac, steer, countsControl,
+  source: () => rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay",
+  onOpen() {
+    navigation.cancel();
+    boarding.cancel();
+    search.hide();
+    sea.dismiss();
+  },
+});
+const popup = notices.message;
 const vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
 const search = installSearchPanel({
   root: $("#finder"), trigger: $("#search"), navigation,
+  onShow() {
+    boarding.cancel();
+    notices.close();
+  },
   onToggle() {
     sea.dismiss();
     used("search");
@@ -733,7 +733,6 @@ function zoom(f) {
 }
 $("#plus").onclick = () => zoom(0.7);
 $("#minus").onclick = () => zoom(1.43);
-const mac = /Mac/.test(navigator.platform);
 const travel = travelKeys();
 let walkPitch = 0, walkZoom = 1;
 // Fly owns a world-space eye. The map focus is derived from it for
@@ -761,7 +760,7 @@ function obscured(a,b) {
   return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
 }
 function walkChoices(guide) {
-  if (sprint || !session.walking || session.selected || trips?.active || search.visible || !$("#source").hidden) return [];
+  if (sprint || !session.walking || session.selected || trips?.active || search.visible || notices.visible) return [];
   const nearbyStops = streetRegister.nearby(x,z);
   const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, route, filter);
   if (guide && movement.hud.guidingPast(choices, online, filter)) choices.length = 0;
@@ -965,8 +964,11 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   }
   dist = targetDist;
 }
-for (const name of ["pointerdown","wheel","gesturestart"])
-  window.addEventListener(name,navigation.cancel,{capture:true,passive:true});
+installMapActivity(window, {
+  wake, cancelNavigation: navigation.cancel, cancelBoarding: boarding.cancel,
+  interruptTour, resetCameraInput,
+  closeTrips() { if (trips?.active) trips.close(); },
+});
 const gestures = installMapGestures(canvas, {
   mac, session,
   view: {
@@ -987,7 +989,7 @@ const gestures = installMapGestures(canvas, {
     },
     start() {
       search.hide();
-      $("#source").hidden = true;
+      notices.close();
     },
     hover(event) {
       const target = hit(event);
@@ -1002,7 +1004,6 @@ function resetCameraInput() {
   gestures.reset();
   travel.clear();
 }
-window.addEventListener("blur", resetCameraInput);
 onSuspension(() => {
   movement.suspend(true);
   resetCameraInput();
@@ -1058,46 +1059,6 @@ function tapMap(e) {
       if (!trips?.active) selectVehicle(null);
   }
 }
-function popup(content) {
-  let s = $("#source");
-  s.hidden = !s.hidden && s.textContent === content;
-  s.textContent = content;
-}
-const helpText = id => $("#help-" + id).content.textContent;
-$("#help").onclick = () => {
-  const panel = $("#source");
-  if (!panel.hidden && panel.querySelector("button")) return panel.hidden = true;
-  const touch = matchMedia("(pointer: coarse)").matches;
-  const drag = session.chasing || session.steering ? "look around" : "pan";
-  popup([
-    helpText(touch ? "touch" : mac ? "mac" : "mouse").replace("ACTION", drag),
-    touch && !session.chasing && "Choose Walk or Fly. Use the left stick to move and swipe the view to look around. Push the stick fully to speed up.",
-    !touch && !session.chasing && helpText("move").replace("KEYS", travelHint()),
-    !touch && helpText("keys"),
-    helpText(session.chasing ? "ride" : "map"),
-    helpText("counts"),
-  ].filter(Boolean).join(" "));
-  if (touch && !session.walking && !session.chasing) {
-    const walk = document.createElement("button");
-    walk.textContent = "Walk at street level";
-    walk.onclick = () => { panel.hidden = true; steer("walk"); };
-    panel.prepend(walk);
-  }
-  if (!touch && !session.chasing) {
-    // Update only this help text, even if the user has since opened another panel.
-    const hint = panel.firstChild;
-    navigator.keyboard?.getLayoutMap?.().then(layout => {
-      hint.data = hint.data.replace(travelHint(), () => travelHint(layout));
-    }).catch(() => {});
-  }
-  const toggle = document.createElement("button");
-  toggle.textContent = session.steering ? "Switch to pan" : "Look around";
-  toggle.onclick = () => { steer(session.steering ? "pan" : "fly"); panel.hidden = true; };
-  if (!session.chasing) panel.prepend(toggle);
-  countsControl(panel);
-};
-$("#status").onclick = () =>
-  popup(helpText(rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay"));
 function showStationBoard(event) {
   const button = event.currentTarget;
   return navigation.open(() => import("./rail-board.js"), ({ openRailBoard }) => {
@@ -1178,7 +1139,7 @@ function enterRide(v, { pass, onFoot }) {
   freeEye = false;
   revealService(v);
   search.hide();
-  $("#source").hidden = true;
+  notices.close();
   lastTiles = -Infinity;
   rideFrame = 1;
   trackCamera("passenger", {pass});
@@ -1203,7 +1164,7 @@ function openTrips(request = { kind: "menu" }) {
   if (trips?.active && request.kind !== "ticket") return trips.close();
   search.finder?.clear();
   search.hide();
-  $("#source").hidden = true;
+  notices.close();
   interruptTour();
   if (trips) return trips.open(request);
   return navigation.open(() => import("./excursions.js"), ({ excursions }) => {
@@ -1276,10 +1237,6 @@ function openTrips(request = { kind: "menu" }) {
 }
 tripsButton.onclick = () => openTrips();
 $("#punch").onclick = () => openTrips({ kind: "ticket" });
-document.addEventListener("click", e => {
-  if (trips?.active && e.target.closest?.("#home,#region,#flyover,#search,nav,#status,#help"))
-    trips.close();
-}, true);
 installMapKeyboard(window, {
   session,
   travel,
@@ -1287,7 +1244,7 @@ installMapKeyboard(window, {
     dismiss: dismissForeground,
     search: search.focus,
     inTrips: () => !!trips?.active,
-    panelOpen: () => search.visible || !$("#source").hidden,
+    panelOpen: () => search.visible || notices.visible,
     walkCode: key => movement.hud?.enterCode(key),
     rideControl: action => rideExit?.control(action),
     hop() {
@@ -1303,7 +1260,7 @@ installMapKeyboard(window, {
       interruptTour();
     },
     steer(mode) {
-      $("#source").hidden = true;
+      notices.close();
       steer(mode);
     },
     trips: openTrips,
@@ -1319,11 +1276,8 @@ function dismissForeground() {
   }
   navigation.cancel();
   interruptTour();
+  if (notices.close(true)) return;
   if (search.visible) return search.hide(true);
-  if (!$("#source").hidden) {
-    $("#source").hidden = true;
-    return;
-  }
   if (sea.dismiss()) return;
   if (sprint) return sprint.close();
   if (trips?.active) return trips.close();
@@ -1370,7 +1324,7 @@ function frame(now) {
   waveTime.value = now * 0.001;
   gestures.step(now - viewTime);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, now - viewTime, moveGround,
-    movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || search.visible || !$("#source").hidden);
+    movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || search.visible || notices.visible);
   if (movement.stick?.active) {
     gestureWork(now);
     movement.stick.move(Math.min(50, now - viewTime), sprint ? raceMove : session.walking ? moveGround : moveFly, session.walking, dist);
@@ -1780,7 +1734,7 @@ function frame(now) {
     regional, dist, x, z, w, h,
   });
   if (sprint) {
-    if (!session.walking || session.selected || search.visible || !$("#source").hidden) sprint.close();
+    if (!session.walking || session.selected || search.visible || notices.visible) sprint.close();
     else if (sprint.running)
       sprint.frame(x, z, ctx, screen, raceStreetReady(x,z) && (!touchScreen || !!movement.stick));
   }

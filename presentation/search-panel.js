@@ -5,6 +5,7 @@ export function installSearchPanel({
   trigger,
   navigation,
   onToggle,
+  onShow,
   create,
 }) {
   const input = root.querySelector("input");
@@ -27,6 +28,7 @@ export function installSearchPanel({
   }
 
   function show() {
+    onShow?.();
     ++revision;
     root.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
