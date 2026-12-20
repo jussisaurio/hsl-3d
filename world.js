@@ -1,3 +1,5 @@
+import { createTileSlot } from "./infrastructure/tile-slot.js";
+import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { bundledTile, regionalTileURL } from "./domain/map-source.js";
 import { bounds, tileSize as size, tileKey, keyAt, stationTile, originX, originZ } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
@@ -552,7 +554,6 @@ function gridSphere(geometry, position, grid, span) {
 }
 function groundMesh(entry, data, tex) {
   const { key, x, y, group } = entry;
-  entry.tex = tex;
   if (data.marketLight) {
     const light = new T.DataTexture(data.marketLight, 1280, 512, T.RGFormat);
     light.generateMipmaps = true;
@@ -811,19 +812,9 @@ function plant(entry,data,link) {
     data.streetMask,data.irradiance,data.lightCells,link);
 }
 
-function mount(scene, entry, data, tex) {
-  const { key, x, y } = entry;
-  if (entry.range < 1600) {
-    invalidateSun();
-    invalidateReflection();
-  }
-  const { tracks, grove, lamps } = data;
-  if (data.poles) signalPoles ??= data.poles;
+function assembleTile(entry, data, tex) {
+  const { tracks, grove } = data;
   const group = entry.group ??= new T.Group();
-  scene.add(group);
-  setLamps(key, x, y, lamps);
-  walkers(entry, data.walks, data.people);
-  tramTile(entry, data.rails, data.railway, data.graph, tracks);
   mountCatenary(entry, data.wires);
   entry.grove = grove;
   entry.posts = data.posts;
@@ -842,7 +833,6 @@ function mount(scene, entry, data, tex) {
     if (!entry.city) mountMunicipal(entry, data.parts, map, atlas);
     mountRoofs(entry);
     if (data.landmarks) {
-      showFallbacks(data.landmarks, ground.material.uniforms.aerial);
       if (tracks && !entry.concourse) concourse(entry, tracks, data.station, data.extras);
     }
   }
@@ -907,8 +897,10 @@ for (let i = 0; i < 24; i++) {
   values.push(tone, tone * 1.1, tone * 1.28);
 }
 ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
-const active = new Map(),
-  overview = new Map(),
+const { active, publish, evict } = createTileResidency({
+  layer: terrainLayer, setLamps, walkers, tramTile, showFallbacks, dispose: disposeTile,
+});
+const overview = new Map(),
   failures = new Map();
 const workers = [];
 let firstTile = true;
@@ -1105,19 +1097,35 @@ function prepareTile(entry, data, tex, renderer, camera) {
   };
 }
 
-function discardStaged(entry) {
-  entry.group.traverse(o=>{ if(o.isInstancedMesh)o.dispose(); });
+// A worker packet owns its bitmaps until the corresponding texture or
+// survey mesh takes over. Staged and resident tiles share one teardown.
+function disposeTile(entry, packet) {
+  disposeRoofs(entry);
+  disposeMunicipal(entry);
+  if (entry.ground) disposeOrtho(entry);
+  entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
   entry.blades?.material.dispose();
-  entry.buildings?.geometry.dispose();
-  entry.buildings?.material.dispose();
-  for(const mesh of [entry.ground,entry.street,...(entry.concourse || [])]) {
+  entry.decks?.geometry.dispose();
+  entry.wires?.geometry.dispose();
+  for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
     mesh?.material.dispose();
   }
   entry.shadow?.dispose();
-  entry.sun?.dispose();
   entry.marketLight?.dispose();
-  disposeMunicipal(entry);
+  entry.sun?.dispose();
+  entry.tex?.dispose();
+  entry.hi?.dispose();
+  (entry.sun?.image ?? packet?.sun)?.close();
+  (entry.tex?.image ?? packet?.bitmap)?.close?.();
+  entry.hi?.image.close();
+  // Municipal meshes take ownership in packet order, including when a
+  // later sheet fails during construction.
+  const parts = packet?.parts;
+  if (parts) for (let i = entry.city?.length ?? 0; i < parts.length; i++) {
+    parts[i].photo?.dispose();
+    parts[i].bitmap.close();
+  }
 }
 
 export function build(root, renderer, camera) {
@@ -1128,71 +1136,62 @@ export function build(root, renderer, camera) {
   openingStream.begin(compactDevice() && files && !location.search);
   openingStream.ready.then(pump);
   for (let i = 0; i < concurrency; i++) {
-    const worker = new Worker(new URL("./tile.worker.js", import.meta.url), {
-      type: "module",
-    });
-    workers.push(worker);
-    worker.onmessage = async ({ data }) => {
-      const entry = worker.entry;
-      if (data.openingProgress) return openingStream.progress();
-      if (data.openingDownloaded) return openingStream.downloaded();
-      // Each worker owns a single height grid. Keep it through the last
-      // reflection read, including async uploads, then reuse it on dispatch.
-      entry.grid = data.grid;
-      openingStream.release();
-      let tex;
-      try {
-        if (data.error) throw Error(data.error);
-        const stillWanted = () => wanted.has(entry.key);
-        if (!stillWanted()) return;
-        tex = new T.Texture(data.bitmap);
-        tex.needsUpdate = true;
-        await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
-        if (!stillWanted()) return;
-        // A single-sheet tile has no other uploads to hide a cold shader
-        // link behind. Avoid forcing the driver's result on the first pan.
-        for (let i=0; entry.linking && i<24 && stillWanted(); i++)
-          await new Promise(requestAnimationFrame);
-        await uploadSlot(125, entry.first);
-        // Keep the opening mesh until the frame loop has staged the last
-        // VAOs. Bound the wait if a browser never reports shader readiness.
-        for (let i = 0; i < 8 && entry.bindings?.length && stillWanted(); i++)
-          await new Promise(requestAnimationFrame);
-        if (!stillWanted()) return;
-        mount(terrainLayer, entry, data, tex);
-        lockTile(entry.group);
-        retireOpening(entry.key);
-        active.set(entry.key, entry);
-        if (entry.key === stationTile)
-          performance.mark("hsl-station", { detail: data.parts.length });
-      } catch (e) {
+    workers.push(createTileSlot({
+      spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
+      sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
+      opening: openingStream,
+      consume: (entry, data) => stageTile(entry, data, renderer, camera),
+      failed(entry, error) {
         failures.set(entry.key, performance.now() + 30000);
-        console.warn("Tile unavailable", entry.key, e);
-      } finally {
-        if (pendingTile === entry) {
-          pendingTile = undefined;
-          entry.staging?.dispose();
-          entry.staging = undefined;
-          entry.bindings = undefined;
-        }
-        if (active.get(entry.key) !== entry) {
-          if (entry.group && !entry.group.parent) discardStaged(entry);
-          tex?.dispose();
-          data.bitmap?.close();
-          data.sun?.close();
-          if (!entry.city) for (const p of data.parts || []) {
-            p.photo?.dispose();
-            p.bitmap.close();
-          }
-        }
-        worker.grid = entry.grid;
-        entry.grid = undefined;
-        worker.entry = null;
-        pump();
-      }
-    };
+        console.warn("Tile unavailable", entry.key, error);
+      },
+      wake: pump,
+    }));
   }
 }
+
+async function stageTile(entry, data, renderer, camera) {
+  let tex;
+  try {
+    if (data.error) throw Error(data.error);
+    const stillWanted = () => wanted.has(entry.key);
+    if (!stillWanted()) return;
+    tex = entry.tex = new T.Texture(data.bitmap);
+    tex.needsUpdate = true;
+    await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
+    if (!stillWanted()) return;
+    // A single-sheet tile has no other uploads to hide a cold shader
+    // link behind. Avoid forcing the driver's result on the first pan.
+    for (let i=0; entry.linking && i<24 && stillWanted(); i++)
+      await new Promise(requestAnimationFrame);
+    await uploadSlot(125, entry.first);
+    // Keep the opening mesh until the frame loop has staged the last
+    // VAOs. Bound the wait if a browser never reports shader readiness.
+    for (let i = 0; i < 8 && entry.bindings?.length && stillWanted(); i++)
+      await new Promise(requestAnimationFrame);
+    if (!stillWanted()) return;
+    assembleTile(entry, data, tex);
+    lockTile(entry.group);
+    publish(entry, data);
+    if (data.poles) signalPoles ??= data.poles;
+    if (entry.range < 1600) {
+      invalidateSun();
+      invalidateReflection();
+    }
+    retireOpening(entry.key);
+    if (entry.key === stationTile)
+      performance.mark("hsl-station", { detail: data.parts.length });
+  } finally {
+    if (pendingTile === entry) pendingTile = undefined;
+    try {
+      entry.staging?.dispose();
+    } finally {
+      entry.staging = entry.bindings = undefined;
+      if (active.get(entry.key) !== entry) disposeTile(entry, data);
+    }
+  }
+}
+
 function pump() {
   for (const worker of workers) {
     if (worker.entry) continue;
@@ -1212,51 +1211,17 @@ function pump() {
         queue.unshift(entry);
         return;
       }
-      entry.grid = sampleTile(entry.x, entry.y, heightAt, worker.grid);
-      worker.entry = entry;
       entry.opening = openingStream.pending;
-      worker.postMessage(entry, [entry.grid.buffer]);
+      worker.dispatch(entry);
       entry.first = firstTile && !entry.compact;
       firstTile = false;
       break;
     }
   }
 }
-function drop(s) {
+function drop(entry) {
   invalidateSun();
-  terrainLayer.remove(s.group);
-  s.group.traverse((o) => {
-    if (o.isInstancedMesh) o.dispose();
-  });
-  s.street?.geometry.dispose();
-  s.street?.material.dispose();
-  s.buildings?.geometry.dispose();
-  s.decks?.geometry.dispose();
-  for (const mesh of s.concourse || []) {
-    mesh.geometry.dispose();
-    mesh.material.dispose();
-  }
-  disposeRoofs(s);
-  disposeMunicipal(s);
-  disposeOrtho(s);
-  s.shadow?.dispose();
-  if (s.key === stationTile) showFallbacks();
-  s.buildings?.material.dispose();
-  s.blades.material.dispose();
-  s.ground.geometry.dispose();
-  s.ground.material.dispose();
-  s.marketLight?.dispose();
-  s.sun.dispose();
-  s.sun.image.close();
-  s.tex.dispose();
-  s.tex.image?.close?.();
-  s.hi?.image.close();
-  s.hi?.dispose();
-  setLamps(s.key);
-  walkers(s);
-  tramTile(s);
-  s.wires?.geometry.dispose();
-  active.delete(s.key);
+  evict(entry);
 }
 function backdrop(x, z, dist) {
   for (let a = 1163; a <= 1167; a++)

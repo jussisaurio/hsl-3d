@@ -21,15 +21,17 @@ const phases = {
     ["prefix", "updatePrefix(bulbs, m);"],
   ],
   "world.js": [
-    ["mount", "mount(terrainLayer, entry, data, tex);"],
-    ["lamps", "setLamps(key, x, y, lamps);"],
-    ["rails", "tramTile(entry, data.rails,"],
+    ["mount", "assembleTile(entry, data, tex);"],
     ["wires", "mountCatenary(entry, data.wires);"],
     ["bank", "reflectBank(group,ground,entry.grid);"],
     ["roofs", "mountRoofs(entry);"],
-    ["fallbacks", "showFallbacks(data.landmarks,"],
-    ["matrix", "entry.group.updateMatrixWorld(true);"],
+    ["matrix", "lockTile(entry.group);"],
     ["retire", "retireOpening(entry.key);"],
+  ],
+  "tile-residency.js": [
+    ["lamps", "setLamps(key, x, y, data.lamps);"],
+    ["rails", "tramTile(entry, data.rails,"],
+    ["fallbacks", "showFallbacks(data.landmarks,"],
     ["mounted", "active.set(entry.key, entry);"],
   ],
 };

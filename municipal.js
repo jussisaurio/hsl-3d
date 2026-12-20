@@ -386,8 +386,8 @@ export function mountMunicipal(entry, parts, map, atlas) {
   // The compact station builds materials before all eight upload slots.
   // Reserve texture identities here, leaving GPU allocation to stageMunicipal.
   for (const part of parts) part.photo ??= aerialTexture(part.bitmap);
-  entry.city = parts.map(
-    ({ vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo }, part) => {
+  entry.city = [];
+  for (const [part, { vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo }] of parts.entries()) {
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
       geo.setDrawRange(0, indices.length);
@@ -430,10 +430,9 @@ export function mountMunicipal(entry, parts, map, atlas) {
       mesh.userData.source = blob;
       if(small) mesh.userData.upgrade="/city/base/"+entry.key+"-"+part+".webp";
       mesh.userData.original = "/city/"+entry.key+"-"+part+".webp";
+      entry.city.push(mesh);
       entry.group.add(mesh);
-      return mesh;
-    },
-  );
+  }
 }
 export function disposeMunicipal(entry) {
   disposeNightWindows(entry);

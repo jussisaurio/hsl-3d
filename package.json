@@ -4,7 +4,7 @@
   "description": "",
   "scripts": {
     "architecture": "node tools/architecture.js",
-    "test:contracts": "npm run architecture && node --experimental-sqlite --test tests/architecture.test.js tests/navigation.test.js tests/boarding-request.test.js tests/grid.test.js tests/coach-layout.test.js tests/bus-transfer.test.js tests/cabin.test.js tests/journey-api.test.js tests/counts-store.test.js tests/alerts-worker.test.js",
+    "test:contracts": "npm run architecture && node --experimental-sqlite --test tests/architecture.test.js tests/tile-residency.test.js tests/tile-slot.test.js tests/navigation.test.js tests/boarding-request.test.js tests/grid.test.js tests/coach-layout.test.js tests/bus-transfer.test.js tests/cabin.test.js tests/journey-api.test.js tests/counts-store.test.js tests/alerts-worker.test.js",
     "test:ride-continuity": "node tools/ride-continuity-check.js",
     "test:wall-camera": "node tools/wall-check.js",
     "test:station": "node --test tests/rail-board.test.js tests/pasila.test.js tests/bus-transfer.test.js tests/bus-doors.test.js tests/railway.test.js && npm run build && node tools/rail-board-check.js && node tools/bus-transfer-check.js",
@@ -49,7 +49,7 @@
     "test:horizon": "node tests/terrain.test.js && node tests/reflection.test.js && npm run build && node tools/horizon-check.js && node tools/horizon-check.js --compact && node tools/roof-survey-check.js span landing islands && node tools/deck-check.js",
     "bake:atlases": "node bake-atlases.js",
     "test:visibility": "node tests/visibility.test.js && node tests/city-detail.test.js && node tests/native-walls.test.js && node tools/visibility-check.js",
-    "test:navigation": "node tests/camera.test.js && node tests/traffic.test.js && node tools/street-audit.js && npm run build && node tools/controls-check.js && node tools/navigation-check.js && node tools/delayed-navigation-check.js && node tools/finder-keys-check.js && node tools/route-poles-check.js",
+    "test:navigation": "node tests/camera.test.js && node tests/traffic.test.js && node tools/street-audit.js && npm run build && node tools/controls-check.js && node tools/navigation-check.js && node tools/delayed-navigation-check.js && node tools/tile-recovery-check.js && node tools/finder-keys-check.js && node tools/route-poles-check.js",
     "test:trackpad": "npm run build && node tools/trackpad-profile.js --deep --inspect desktop && node tools/trackpad-profile.js --deep --slow --inspect compact",
     "test:smooth": "npm run build && node tools/smooth-check.js day slow phone pan night",
     "perf:route": "node tools/route-overlay-check.js",

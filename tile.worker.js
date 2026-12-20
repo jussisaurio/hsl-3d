@@ -1,3 +1,4 @@
+import { tileImages } from "./infrastructure/tile-images.js";
 import { tileSize as size, stationTile } from "./domain/grid.js";
 import { packBuildings } from "./building-mesh.js";
 import { surveyBounds } from "./survey-view.js";
@@ -328,10 +329,11 @@ async function groundImage(key) {
   });
 }
 
-self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) => {
+self.onmessage = async ({ data: { key, local, url, grid, compact, opening, generation } }) => {
+  const images = tileImages();
   try {
     const packed = local && files?.[url]?.endsWith(".pack");
-    const progress = opening ? () => self.postMessage({ openingProgress: true }) : undefined;
+    const progress = opening ? () => self.postMessage({ key, generation, openingProgress: true }) : undefined;
     const [bytes,city,canopies,register,crossings,streetProps,ground] = await Promise.all([
       fetch(url, { signal: AbortSignal.timeout(12000) }).then(async response => {
         if (!response.ok) throw Error(response.status);
@@ -339,16 +341,16 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
         progress?.();
         return vector;
       }),
-      local ? municipal(key, compact, progress) : null,
+      local ? municipal(key, compact, progress).then(images.survey) : null,
       packed ? null : loadCanopies(),
       packed ? null : streetTrees(key),
       packed ? null : (crossingData ??= fetch("/crossings.json", {
         signal: AbortSignal.timeout(6000),
       }).then(r=>r.json()).catch(()=>({}))),
-      local && !packed ? fetch("/props/" + key + ".json").then(r=>r.json()) : null,
-      local ? groundImage(key) : null,
+      local && !packed ? fetch("/props/" + key + ".json", { signal: AbortSignal.timeout(15000) }).then(r=>r.json()) : null,
+      local ? groundImage(key).then(images.keep) : null,
     ]);
-    if (opening) self.postMessage({ openingDownloaded: true });
+    if (opening) self.postMessage({ key, generation, openingDownloaded: true });
     const { vector, props, trees } = packed ? unpackTile(bytes) :
       { vector: new Uint8Array(bytes), props: streetProps, trees: register };
     const canopy = packed ? props.canopies : canopies[key];
@@ -371,7 +373,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
 
       grove = props.grove;
       lamps = props.lamps;
-    } else bitmap = await paint(layers, 768, grove, lamps);
+    } else bitmap = await paint(layers, 768, grove, lamps).then(images.keep);
     const buildingIndex = geometry.xyz && packBuildings(geometry);
     const buildingBoxes = geometry.xyz && surveyBounds(geometry.xyz, 3, buildingIndex);
     const transfer = geometry.xyz
@@ -415,7 +417,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       lightCells.buffer,
     );
     const lawn = new Uint8Array((768 * 768) / 8);
-    const sun = await paint(layers, 768, grove, curb, true, lawn);
+    const sun = await paint(layers, 768, grove, curb, true, lawn).then(images.keep);
     const poles = tracks ? signalVertices((x,z)=>localHeight(grid,x,z), transfer) : null;
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
@@ -439,7 +441,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
     if (bitmap) transfer.push(bitmap);
     self.postMessage(
       {
-        key,
+        key, generation,
         ...geometry,
         grid,
         buildingIndex, buildingBoxes,
@@ -469,6 +471,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening } }) =
       transfer,
     );
   } catch (error) {
-    self.postMessage({ key, grid, error: String(error) }, [grid.buffer]);
+    images.discard();
+    self.postMessage({ key, generation, grid, error: String(error) }, [grid.buffer]);
   }
 };
