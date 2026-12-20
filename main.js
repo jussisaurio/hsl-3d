@@ -1973,7 +1973,8 @@ function frame(now) {
   }
   const wasWaiting = !!heldPose;
   if (follow && selected && rideStream &&
-      (!v || (online && (!feed.connected || feedTime - v.time > 12)))) {
+      (!v || (online && (!feed.connected ||
+        (feedTime - v.time > 12 && !(feedTime < v.sampleUntil)))))) {
     // The background worker sleeps after 20 seconds. Reports arrive in
     // arbitrary order when it reconnects, and pruning can remove the old
     // stream. Hold just this vehicle at its last sampled location.

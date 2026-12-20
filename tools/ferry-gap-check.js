@@ -12,6 +12,16 @@ const ship = rows.filter(
 );
 const real = process.argv.includes("--observed");
 const island = real && process.argv.includes("--island");
+// Stress the live sampler with a twelve-second gap immediately followed
+// by two close packets. Dropping the first one causes a false disconnect.
+if (process.argv.includes("--burst")) {
+  for (const [from, to] of [
+    [10, 12],
+    [20, 14],
+  ]) {
+    ship.find((r) => r[0] === arrival + from)[0] = arrival + to;
+  }
+}
 // Simulate resumption of the outbound HSL journey after the heading
 // change. Use the same docked positions as AIS for these test packets.
 const hfp = ship
@@ -203,6 +213,18 @@ setInterval(()=>{
           },
         );
         await shot("moored");
+        if (!real)
+          await page.evaluate(() => {
+            window.lostLanding = false;
+            const button = document.querySelector("#quay-transfer");
+            new MutationObserver(() => {
+              console.log("Landing visibility", !button.hidden, Date.now());
+              if (button.hidden) window.lostLanding = true;
+            }).observe(button, {
+              attributes: true,
+              attributeFilter: ["hidden"],
+            });
+          });
         await page.waitForTimeout(34000);
         await shot("reversed");
         if (!real) {
@@ -218,6 +240,8 @@ setInterval(()=>{
         const states = await page.evaluate(() => window.states);
         console.log("states", states);
         assert(!states.includes("Reconnecting") && !states.includes("Replay"));
+        if (!real)
+          assert.equal(await page.evaluate(() => window.lostLanding), false);
         if (island) {
           assert.match(await page.innerText("#alight"), /Suomenlinna/);
           await tap("#alight");

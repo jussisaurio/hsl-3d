@@ -1,12 +1,39 @@
+// Docked AIS reports can be 12 seconds apart. A second low-speed report
+// at the same berth confirms the interval. Never extend a lone fix or use
+// the predicted speed, which decays to zero even during a radio outage.
+export function mooredUntil(previous, current, next) {
+  if (!(current.speed != null && current.speed >= 0 && current.speed <= 0.35))
+    return;
+  if (sameBerth(current, next)) return next.time;
+  if (!next && current.ais && sameBerth(previous, current))
+    return current.time + 12;
+}
+function sameBerth(a, b) {
+  return (
+    a &&
+    b &&
+    a.speed != null &&
+    a.speed >= 0 &&
+    a.speed <= 0.35 &&
+    b.speed != null &&
+    b.speed >= 0 &&
+    b.speed <= 0.35 &&
+    b.time - a.time <= 15 &&
+    Math.hypot(b.x - a.x, b.z - a.z) < 4
+  );
+}
+
 // A double-ended ferry changes its operating end at the berth. Preserve
 // the physical axis for both the hull and the rider's camera.
 export function deckHeading(point, previous) {
   if (!previous || point.line !== "19" || previous.line !== "19") return;
   const heading = (point.angle + (previous.reverse ? 180 : 0)) % 360;
-  const flip = point.time - previous.time < 240 &&
-    point.speed <= .5 && previous.speed <= .5 &&
+  const flip =
+    point.time - previous.time < 240 &&
+    point.speed <= 0.5 &&
+    previous.speed <= 0.5 &&
     Math.hypot(point.x - previous.x, point.z - previous.z) < 10 &&
-    Math.cos((heading - previous.angle) * Math.PI / 180) < -.94;
+    Math.cos(((heading - previous.angle) * Math.PI) / 180) < -0.94;
   point.reverse = flip ? !previous.reverse : !!previous.reverse;
   if (point.reverse) point.angle = (point.angle + 180) % 360;
 }

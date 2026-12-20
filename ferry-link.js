@@ -50,11 +50,11 @@ export function ferryLink(tracks, project) {
     const last = stream.points.at(-1),
       age = now - f.time;
     // At the pier AIS can publish between consecutive HFP reports. Wait
-    // two typical 3–4 second intervals before taking over, then use the
-    // normal display buffer to allow HSL to reclaim the next report.
+    // two typical 3–4 second intervals before taking over. Once the feed
+    // is missing, collect each fix immediately into the display buffer.
     if (
       now - hsl.time < 8 ||
-      age < 2.5 ||
+      age < 0 ||
       age > 12 ||
       f.time <= last.time ||
       f.time - last.time > 25

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { ferry } from "../ferry.js";
 import { deckView } from "../cab-view.js";
-import { sailing, wakeBend, ferryPose } from "../ferry-motion.js";
+import { sailing, wakeBend, ferryPose, mooredUntil } from "../ferry-motion.js";
 import { updateWakes, wakeUniforms } from "../look.js";
 import { stationary } from "../boarding.js";
 
@@ -118,6 +118,18 @@ for (let i = 1; i < ship.length; i++) {
 }
 const outbound = { ...boat, speed: 3, reverse: true, angle: 90 };
 const slow = { mode: "ferry", time: arrival, speed: 0.2 };
+const tied = { ...slow, ais: true, x: 1, z: 1 };
+const again = { ...tied, time: arrival + 12, x: 1.5 };
+assert.equal(mooredUntil(undefined, tied, again), again.time);
+assert.equal(mooredUntil(tied, again), again.time + 12);
+assert.equal(mooredUntil(undefined, again), undefined);
+assert.equal(mooredUntil(tied, { ...again, speed: null }), undefined);
+assert.equal(mooredUntil(tied, { ...again, x: 7 }), undefined);
+assert.equal(mooredUntil(tied, { ...again, ais: false }), undefined);
+assert.equal(
+  mooredUntil(tied, again, { ...again, time: again.time + 3, speed: 1 }),
+  undefined,
+);
 assert(!stationary({ ...slow, reportedSpeed: 0.8 }, arrival + 2));
 assert(!stationary(slow, arrival + 10.5));
 assert(stationary({ ...slow, mooredUntil: arrival + 11 }, arrival + 10.5));

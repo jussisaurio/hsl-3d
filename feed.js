@@ -9,7 +9,7 @@ import { openReplay } from "./replay-codec.js";
 import {idleFleet, outsideIdleView} from "./idle-fleet.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { interpolate } from "./timeline.js";
-import { deckHeading, sailing, wakeBend } from "./ferry-motion.js";
+import { deckHeading, mooredUntil, sailing, wakeBend } from "./ferry-motion.js";
 import { alignStream } from "./tram.js";
 import { project, platforms, limits } from "./world.js";
 const live = new Map(),
@@ -39,7 +39,13 @@ function append(
       from: null, until: null, dx: -0, dz: -0, turn: -0, duration: -0 };
     store.set(id, v);
   }
-  if (v.points.at(-1)?.time >= time) return;
+  const latest = v.points.at(-1);
+  if (latest?.time >= time) {
+    // HSL can resume just after the same sample arrived through AIS.
+    // Replace the supplemental point so the new trip owns this timestamp.
+    if (ais || !latest.ais || latest.time !== time || mode !== "ferry") return;
+    v.points.pop();
+  }
 
   const point = { line, to, x, z, time, angle: angle || 0, speed, delay, nextStop };
   if (store === live) {
@@ -287,18 +293,16 @@ export function read(now, x, z, localDistance=0, moving=false, idlePlanes, rideS
       if (online) {
         vehicle.reverse = p[i].reverse;
         vehicle.ais = p[i].ais;
-        vehicle.reportedSpeed = p[i].speed;
         v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
       }
-      if (crossingReplay) {
-        vehicle.reverse = time >= reverseAt;
-        // The hull is interpolated between recorded fixes. Only the
-        // second stationary observation can confirm a continued stop.
-        const next = p[i + 1];
-        vehicle.replayUntil = next?.time;
+      if (crossingReplay) vehicle.reverse = time >= reverseAt;
+      if (online || crossingReplay) {
+        // Live also has a three-second buffer. Only use an actual second
+        // report, never a prediction, to bridge a stationary interval.
+        const next = p[i + 1]?.time - p[i].time <= 25 ? p[i + 1] : null;
+        vehicle.sampleUntil = next?.time;
         vehicle.reportedSpeed = p[i].speed;
-        vehicle.mooredUntil = next && next.speed <= .35 && p[i].speed <= .35
-          ? next.time : undefined;
+        vehicle.mooredUntil = mooredUntil(p[i - 1], p[i], next);
       }
       vehicle.bend = wakeBend(vehicle, p, i);
     }
