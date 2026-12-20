@@ -395,3 +395,31 @@ test("street transfer loading retries without changing door state or reviving an
   assert.equal(platform.online, false);
   assert.equal(platform.transfers.released.length, 0);
 });
+
+test("street traffic sees a grounded walker without changing the audiovisual crowd", () => {
+  const platform = createStreetPlatform({ height: () => 10 });
+  const crowd = Object.freeze([{ px: 1, pz: 2 }]);
+  function step(clock, x, y = 11.7, range = 50) {
+    platform.sample({ local: [], online: false }, clock, range, []);
+    if (Number.isFinite(range))
+      return platform.trafficPeople(crowd, x == null ? null : { x, y, z: 3 });
+  }
+  const people = step(1, 0);
+  assert.equal(people.length, 2);
+  assert.equal(people[0], crowd[0]);
+  const walker = people.find(p => p.player);
+  assert.equal(walker.vx, 0);
+  assert.equal(step(1.125, 0.5), people);
+  assert.equal(walker.vx, 4);
+  step(1.25, 30);
+  assert.equal(walker.vx, 0, "jump");
+  assert.equal(step(1.3, 30, 16), crowd, "elevated walkway");
+  step(1.375, 30.5);
+  assert.equal(walker.vx, 0, "back on street");
+  assert.equal(step(1.4, null), crowd, "left Walk");
+  platform.cars = [{}];
+  step(1.5, 31, 11.7, Infinity);
+  assert.equal(platform.cars, undefined);
+  step(1.55, 31);
+  assert.equal(walker.vx, 0);
+});

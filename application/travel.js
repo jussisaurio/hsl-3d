@@ -1,3 +1,4 @@
+import { walkingProfile } from "../domain/street.js";
 // Physical key positions keep the same hand shape on e.g. AZERTY.
 const movement = { forward: "KeyW", left: "KeyA", back: "KeyS", right: "KeyD" };
 const rotation = {
@@ -57,8 +58,8 @@ export function travelKeys() {
       // block at street level. Shift also works when pressed before W.
       const speed = walking
         ? running
-          ? 5
-          : 1.7
+          ? walkingProfile.runSpeed
+          : walkingProfile.speed
         : Math.max(20, distance) * (running ? 3 : 1);
       const step = speed * dt;
       const k = right && back ? step * Math.SQRT1_2 : step;

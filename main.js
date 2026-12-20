@@ -1,3 +1,4 @@
+import { walkingProfile } from "./domain/street.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
 import { mapRange, flightHeight, walkLens, rideLens } from "./application/gestures.js";
 import { placeLink } from "./application/place-link.js";
@@ -497,7 +498,7 @@ function updateExit(inside) {
       },
       dimensions, route,
       (a,b) => {
-        const y = freeCameraGround(a,b) + 1.7;
+        const y = freeCameraGround(a,b) + walkingProfile.eyeHeight;
         return roofFloor(a,b,walkRoof,y,freeCameraGround) <= y;
       },
       stopLift,
@@ -726,8 +727,6 @@ const foot = {x:0, y:0, z:0};
 let walkHud, touchStick, sprint, lastExit, onward;
 function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
 const walkEye = {x:0, y:0, z:0};
-const player = {player:true,px:0,pz:0,vx:0,vz:0};
-let playerTime = -Infinity;
 function obscured(a,b) {
   return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
 }
@@ -738,7 +737,7 @@ function walkChoices(guide) {
   if (!choices.length && guide) {
     walkEye.x = x;
     walkEye.z = z;
-    walkEye.y = freeCameraGround(x,z) + 1.7;
+    walkEye.y = freeCameraGround(x,z) + walkingProfile.eyeHeight;
     guide(vehicles, feedTime, x, z, nearbyStops, filter, online, lastExit, obscured, history);
   }
   return choices;
@@ -774,7 +773,7 @@ function steer(mode) {
   if (session.steering === enabled && session.walking === onFoot) return;
   if (!enabled) travel.clear();
   coveredTakeoff = enabled && !onFoot && session.walking &&
-    roofFloor(x, z, roofAt) > freeCameraGround(x,z) + 1.7;
+    roofFloor(x, z, roofAt) > freeCameraGround(x,z) + walkingProfile.eyeHeight;
   if (onFoot) {
     interruptTour();
     choose(null);
@@ -792,7 +791,7 @@ function steer(mode) {
   } else if (session.walking && !enabled) {
     // Only Pan needs an orbit centre on the ground.
     dist = targetDist = mapRange.min;
-    el = Math.asin(1.7 / dist);
+    el = Math.asin(walkingProfile.eyeHeight / dist);
     x -= Math.sin(yaw) * dist * Math.cos(el);
     z -= Math.cos(yaw) * dist * Math.cos(el);
     view = {angle:el, lift:0};
@@ -887,7 +886,7 @@ function positionFly() {
   // Keep the eye on its original side of a covered passage's ceiling.
   const ceiling = passageCeiling(eye.x, eye.z);
   const floor = roofFloor(eye.x, eye.z, roofAt);
-  if (coveredTakeoff && (floor <= ground + 1.7 || ceiling >= camera.position.y))
+  if (coveredTakeoff && (floor <= ground + walkingProfile.eyeHeight || ceiling >= camera.position.y))
     coveredTakeoff = false;
   eye.y = coveredTakeoff ? clamp(eye.y, ground + flightHeight.min, ground + 1.8)
     : camera.position.y <= ceiling
@@ -911,7 +910,7 @@ function moveGround(dx, dy) {
   translateGround(destination, yaw, dx, dy);
   if (session.walking) {
     foot.x = x;
-    foot.y = freeCameraGround(x,z) + 1.7;
+    foot.y = freeCameraGround(x,z) + walkingProfile.eyeHeight;
     foot.z = z;
   }
   const safe = session.walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
@@ -1773,7 +1772,7 @@ function frame(now) {
       walkHud.walkTo(onward.row, onward.line, online);
       onward = undefined;
     }
-    camera.position.set(x, freeCameraGround(x,z) + 1.7, z);
+    camera.position.set(x, freeCameraGround(x,z) + walkingProfile.eyeHeight, z);
     camera.rotation.set(walkPitch, yaw, 0, "YXZ");
   } else if (flyingFree) {
     camera.position.copy(eye);
@@ -1849,23 +1848,9 @@ function frame(now) {
     const mirrorView = planGlazing(camera, dist, quality, now);
     // @frame crowd
     pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online), filter);
-    // Include the player in the traffic solver only. Do not generate a
-    // second avatar, footsteps or a shadow in the rendered pedestrian list.
-    const onStreet = session.walking && Math.abs(camera.position.y - heightAt(x,z) - 1.7) < 1;
-    if (onStreet) {
-      const dt = now - playerTime;
-      const scale = dt > 0 && dt < 250 ? 1000 / dt : 0;
-      player.vx = (x - player.px) * scale;
-      player.vz = (z - player.pz) * scale;
-      if (player.vx ** 2 + player.vz ** 2 > 36) player.vx = player.vz = 0;
-      player.px = x;
-      player.pz = z;
-      playerTime = now;
-      pedestrians.push(player);
-    } else playerTime = -Infinity;
     // @frame traffic
-    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, pedestrians, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
-    if (onStreet) pedestrians.pop();
+    const crossings = platform.trafficPeople(pedestrians, session.walking ? camera.position : null);
+    cars = updateTraffic(street.x, street.z, street.range, now * 0.001, inRange, camera.position, crossings, roadView, mirrorView, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
   }
   updateAmbience(now, camera, vehicles, seated, regional, cars, pedestrians, seated && v, rideExit?.nextStop, activeWeather);

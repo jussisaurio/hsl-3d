@@ -1,3 +1,4 @@
+import { walkingProfile } from "./domain/street.js";
 import { roofFloor } from "./camera.js";
 
 // The OSM way is a centreline. Try a parallel line on the same pavement
@@ -12,7 +13,7 @@ export function fitPavement(path, ground, roof) {
     for (let k = 1; k <= steps; k++) {
       const x = a[0] + (dx * k) / steps,
         z = a[1] + (dz * k) / steps,
-        y = ground(x, z) + 1.7;
+        y = ground(x, z) + walkingProfile.eyeHeight;
       budget--;
       if (roofFloor(x, z, roof, y, ground) > y) return [x, z];
     }
@@ -49,7 +50,7 @@ export function fitPavement(path, ground, roof) {
       b[2] ||
       length < 8 ||
       budget < 0 ||
-      roof(hit[0], hit[1], false) > ground(...hit) + 1.7
+      roof(hit[0], hit[1], false) > ground(...hit) + walkingProfile.eyeHeight
     )
       return hit;
     const ux = dx / length,

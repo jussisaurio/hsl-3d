@@ -1,3 +1,4 @@
+import { walkingProfile } from "./domain/street.js";
 import { passageCeiling } from "./passage.js";
 
 // Intersect the pointer ray with the ground for a unit camera distance.
@@ -23,7 +24,7 @@ export function roofFloor(x, z, roof, eyeY, walkGround) {
     const cap = passageCeiling(x, z);
     // A long downhill sweep must use local terrain at the arch, not
     // the walker's eye height at the top of the hill. Fly keeps its Y.
-    if (cap > -Infinity && (walkGround ? walkGround(x, z) + 1.7 : eyeY) <= cap)
+    if (cap > -Infinity && (walkGround ? walkGround(x, z) + walkingProfile.eyeHeight : eyeY) <= cap)
       return -Infinity;
   }
   let floor = -Infinity;
@@ -242,7 +243,7 @@ export function translateGround(point, yaw, right, back) {
 // pointer. A newly streamed building can also cover a previous landing.
 export function walkLanding(x, z, roof, ground) {
   function clear(a, b) {
-    const y = ground(a,b) + 1.7;
+    const y = ground(a,b) + walkingProfile.eyeHeight;
     return roofFloor(a, b, roof, y, ground) <= y;
   }
   if (clear(x, z)) return null;

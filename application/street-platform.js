@@ -1,4 +1,4 @@
-import { crowdRange } from "../domain/street.js";
+import { crowdRange, walkingProfile } from "../domain/street.js";
 import { createDoorMotion } from "../simulation/bus-door-motion.js";
 
 // The local street simulation has a bounded footprint. Door state and
@@ -9,10 +9,41 @@ export function createStreetPlatform({ history, height, obstacles, roof },
   let loading = false, retryAt = 0;
   const platform = {
     history, height, obstacles, roof,
-    doors, sample,
+    doors, sample, trafficPeople,
     transfers: null,
     cars: undefined,
   };
+
+  // The solver borrows this list for one step. Audio and rendering keep
+  // the original crowd, which never contains the first-person observer.
+  const crossings = [];
+  const player = { player: true, px: 0, pz: 0, vx: 0, vz: 0 };
+  let lastWalk = -Infinity;
+  function resetWalk() {
+    crossings.length = 0;
+    lastWalk = -Infinity;
+  }
+  function trafficPeople(crowd, eye) {
+    if (!eye || Math.abs(eye.y - height(eye.x, eye.z) - walkingProfile.eyeHeight) >= walkingProfile.streetTolerance) {
+      resetWalk();
+      return crowd;
+    }
+    const dt = platform.clock - lastWalk;
+    // Ignore pauses and jumps beyond running speed with a little headroom
+    // for corrections when sliding along a wall.
+    const scale = dt > 0 && dt < 0.25 ? 1 / dt : 0;
+    player.vx = (eye.x - player.px) * scale;
+    player.vz = (eye.z - player.pz) * scale;
+    if (player.vx ** 2 + player.vz ** 2 > (walkingProfile.runSpeed * 1.2) ** 2)
+      player.vx = player.vz = 0;
+    player.px = eye.x;
+    player.pz = eye.z;
+    lastWalk = platform.clock;
+    crossings.length = crowd.length + 1;
+    for (let i = 0; i < crowd.length; i++) crossings[i] = crowd[i];
+    crossings[crowd.length] = player;
+    return crossings;
+  }
 
   function sample(feed, clock, range, stops) {
     platform.online = feed.online;
@@ -21,7 +52,11 @@ export function createStreetPlatform({ history, height, obstacles, roof },
     platform.vehicles = feed.local;
     platform.stops = stops;
     platform.transfers?.begin(platform);
-    if (!Number.isFinite(range)) return;
+    if (!Number.isFinite(range)) {
+      resetWalk();
+      platform.cars = undefined;
+      return;
+    }
     platform.open = doors.sample(feed.local, clock);
     if (platform.transfers || loading || clock < retryAt ||
         !feed.online || range >= crowdRange || !platform.open.length) return;

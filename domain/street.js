@@ -1,3 +1,11 @@
+// Walk dimensions in metres and speeds in metres per second.
+export const walkingProfile = Object.freeze({
+  eyeHeight: 1.7,
+  speed: 1.7,
+  runSpeed: 5,
+  streetTolerance: 1,
+});
+
 // Both distances are in metres. Only the stop radius affects page coverage.
 export const stopRadius = 540;
 export const crowdRange = 540;
