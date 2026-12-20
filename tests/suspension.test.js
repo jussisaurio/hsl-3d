@@ -43,8 +43,9 @@ global.document = Object.assign(new EventTarget(), {
   createElementNS: () => new EventTarget(),
 });
 global.window = new EventTarget();
-global.Worker = class {
+global.Worker = class extends EventTarget {
   constructor(url) {
+    super();
     if (!String(url).includes("hfp.worker")) throw Error("No clock worker");
     source = this;
   }

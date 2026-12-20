@@ -42,7 +42,7 @@ for (const mode of ["bus", "tram"]) {
             28 / 3 - 0.5 * pitch,
           ]
         : [-4 * step, step];
-      const [body, glass] = closeModel(mode);
+      const { body, glass } = closeModel(mode);
       const shell = model(mode, true);
       for (const geo of [body, glass, shell]) {
         const { position, coat } = geo.attributes;
@@ -99,7 +99,7 @@ for (const mode of ["bus", "tram"]) {
   );
 
   test(mode + " cabin multi-draw bounds include both leaf paths", () => {
-    const g = indexVehicle(closeModel(mode)[0]);
+    const g = indexVehicle(closeModel(mode).body);
     const { position, coat } = g.attributes;
     const idx = g.index.array;
     const boxes = carriageBounds(position, idx, coat, tram);

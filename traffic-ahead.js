@@ -1,3 +1,4 @@
+import { workerErrors } from "./infrastructure/worker-errors.js";
 import { restore, snapshot, transitStride, writeTransit } from "./infrastructure/traffic-step.js";
 import { advanceTraffic, clearance, transitObstacle } from "./simulation/traffic-motion.js";
 
@@ -38,7 +39,7 @@ export function ahead(
     ready = valid = false;
     worker.terminate();
   }
-  worker.onerror = worker.onmessageerror = fail;
+  workerErrors(worker, fail);
   worker.postMessage({ routes });
   function reset() {
     valid = false;

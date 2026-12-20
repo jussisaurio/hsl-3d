@@ -7,36 +7,34 @@ import { layoutCarriage } from "./carriage-atlas.js";
 import { closeModel, model } from "./vehicle-model.js";
 import { indexVehicle } from "./fleet-buffers.js";
 
-self.onmessage = ({ data: modes }) => {
-  if (modes.landmarks) {
-    const meshes = landmarkMeshes(modes.landmarks);
-    const transfers = [meshes[0].palette.buffer];
+function build(kind, mode) {
+  if (kind === "cabin") return closeModel(mode);
+  if (mode === "cars") return { near: carModel(true), far: carModel(false) };
+  if (mode === "pedestrians") return { near: person(true), far: person() };
+  return { body: model(mode, kind === "shell") };
+}
+
+self.onmessage = ({ data: { kind, modes, grid } }) => {
+  if (kind === "landmarks") {
+    const { meshes, palette } = landmarkMeshes(grid);
+    const transfers = [palette.buffer];
     for (const mesh of meshes) {
       transfers.push(mesh.index.buffer);
       for (const attr of Object.values(mesh.attributes))
         transfers.push(attr.array.buffer);
     }
-    self.postMessage(meshes, transfers);
+    self.postMessage({ kind, meshes, palette }, transfers);
     return;
   }
-  const opening = modes === "opening";
-  const shells = modes === "shells" || opening;
-  for (const mode of opening
-    ? ["bus", "tram", "train", "ferry"]
-    : shells
-      ? ["train", "tram", "bus", "ferry", "cars", "pedestrians"]
-      : modes) {
+  for (const mode of modes) {
     const transfer = [];
-    const pair =
-      mode === "cars"
-        ? [carModel(true), carModel(false)]
-        : mode === "pedestrians"
-          ? [person(true), person()]
-          : shells
-            ? [model(mode, !opening)]
-            : closeModel(mode);
-    const layout = !shells && mode === "train" ? layoutCarriage(pair[0]) : null;
-    const parts = pair.map((geometry) => {
+    const geometryByRole = build(kind, mode);
+    const layout =
+      kind === "cabin" && mode === "train"
+        ? layoutCarriage(geometryByRole.body)
+        : null;
+    const parts = {};
+    for (const [role, geometry] of Object.entries(geometryByRole)) {
       const index = (
         mode === "pedestrians" && geometry.index
           ? geometry.index
@@ -50,13 +48,23 @@ self.onmessage = ({ data: modes }) => {
         packed[name] = { array, itemSize };
         transfer.push(array.buffer);
       }
-      const cabin = !shells && (mode === "bus" || mode === "tram" || mode === "train");
-      const boxes = cabin && geometry === pair[0]
-        ? carriageBounds(geometry.attributes.position, index, mode === "train" ? null : geometry.attributes.coat, mode === "tram")
-        : null;
+      const boxes =
+        kind === "cabin" && role === "body"
+          ? carriageBounds(
+              geometry.attributes.position,
+              index,
+              mode === "train" ? null : geometry.attributes.coat,
+              mode === "tram",
+            )
+          : null;
       if (boxes) transfer.push(boxes.buffer);
-      return { boxes, index, attributes: packed, bounds: meshSphere(packed.position.array, 3) };
-    });
-    self.postMessage({ mode, parts, layout, opening }, transfer);
+      parts[role] = {
+        boxes,
+        index,
+        attributes: packed,
+        bounds: meshSphere(packed.position.array, 3),
+      };
+    }
+    self.postMessage({ kind, mode, parts, layout }, transfer);
   }
 };

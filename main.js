@@ -137,7 +137,7 @@ const drawRoute = installRoute(scene);
 streetRegister.load();
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene, true);
-function receiveCrowd(near, far) {
+function receiveCrowd({ near, far }) {
   const batches = installWalkers(near, far);
   // Worker completion can miss the one-time material scan. Resolve the
   // pedestrian body and shadow uniforms before the first close draw.

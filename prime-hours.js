@@ -1,3 +1,4 @@
+import { workerErrors } from "./infrastructure/worker-errors.js";
 import { seedHours } from "./helsinki-time.js";
 export function primeHours() {
   // Load the formatter while waiting for the network. A slow, unsupported
@@ -13,7 +14,7 @@ export function primeHours() {
     worker = new Worker(new URL("./clock.worker.js", import.meta.url), {
       type: "module",
     });
-    worker.onerror = close;
+    workerErrors(worker, close);
     timer = setTimeout(close, 15000);
     worker.onmessage = ({ data }) => {
       seedHours(data.hours);

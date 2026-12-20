@@ -5,8 +5,9 @@ const { Worker, createImageBitmap } = globalThis;
 let mock;
 const requests = [];
 globalThis.createImageBitmap = async (source, options) => ({ source, options });
-globalThis.Worker = class {
+globalThis.Worker = class extends EventTarget {
   constructor() {
+    super();
     mock = this;
   }
   postMessage(data) {
@@ -32,7 +33,7 @@ try {
   assert.equal((await decodeMap("bad clone")).source, "bad clone");
   const c = decodeMap("c", options),
     d = decodeMap("d");
-  mock.onmessageerror();
+  mock.dispatchEvent(new Event("messageerror"));
   assert(mock.stopped);
   mock.onerror();
   let closed = 0;

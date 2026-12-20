@@ -1,3 +1,4 @@
+import { workerErrors } from "./worker-errors.js";
 // A slot owns one transferable height grid. A successful reply leases the
 // grid to the renderer until staging, publication and cleanup have finished.
 export function createTileSlot({ spawn, sample, opening, consume, failed, wake }) {
@@ -48,8 +49,8 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
   function connect() {
     const source = spawn();
     source.onmessage = event => receive(source, event.data);
-    source.onerror = event => retire(source, Error(event.message || "Tile worker failed"));
-    source.onmessageerror = () => retire(source, Error("Unreadable tile response"));
+    workerErrors(source, event => retire(source, Error(event.type === "messageerror"
+      ? "Unreadable tile response" : event.message || "Tile worker failed")));
     return source;
   }
 

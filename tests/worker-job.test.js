@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { workerJob } from "../infrastructure/worker-job.js";
 
 function fixture() {
-  return {
+  return Object.assign(new EventTarget(), {
     posts: [],
     terminations: 0,
     postMessage(data, transfer) {
@@ -12,7 +12,7 @@ function fixture() {
     terminate() {
       this.terminations++;
     },
-  };
+  });
 }
 
 test("transfer happens immediately and only the first result wins", async () => {
@@ -65,6 +65,8 @@ for (const failure of ["onerror", "onmessageerror", "timeout"]) {
       const result = workerJob(() => worker, routes.promise);
       const late = worker.onmessage;
       if (failure === "timeout") t.mock.timers.runAll();
+      else if (failure === "onmessageerror")
+        worker.dispatchEvent(new Event("messageerror"));
       else worker[failure](Error(failure));
       await assert.rejects(result);
       routes.resolve([]);
@@ -132,7 +134,7 @@ test("an unreadable façade reply falls back to painting the atlas once", async 
     fallback.resolve(path);
   });
   worker.postMessage = () =>
-    queueMicrotask(() => worker.onmessageerror(Error("unreadable")));
+    queueMicrotask(() => worker.dispatchEvent(new Event("messageerror")));
   const atlas = facadeTexture();
   assert.equal(await fallback.promise, "/facades.webp");
   assert.equal(loader.mock.callCount(), 1);

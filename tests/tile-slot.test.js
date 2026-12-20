@@ -7,11 +7,11 @@ function fixture(consume = () => {}) {
   const sources = [], failures = [], grids = [], events = [];
   const slot = createTileSlot({
     spawn() {
-      const worker = {
+      const worker = Object.assign(new EventTarget(), {
         terminate() { this.dead = true; },
         postMessage(message, transfer) { this.request = structuredClone(message, { transfer }); },
         send(fields = {}) { return this.onmessage({ data: { ...this.request, ...fields } }); },
-      };
+      });
       sources.push(worker);
       return worker;
     },
@@ -34,7 +34,8 @@ function fixture(consume = () => {}) {
 for (const event of ["onerror", "onmessageerror"]) test(event + " releases capacity and replaces worker", async () => {
   const { slot, sources, failures, events } = fixture();
   slot.dispatch({ key: "first" });
-  sources[0][event]({ message: "lost" });
+  if (event === "onmessageerror") sources[0].dispatchEvent(new Event("messageerror"));
+  else sources[0][event]({ message: "lost" });
   await Promise.resolve();
   assert.equal(slot.entry, undefined);
   assert(sources[0].dead);

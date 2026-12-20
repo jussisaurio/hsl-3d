@@ -1,3 +1,4 @@
+import { openingRequest } from "./domain/fleet-assets.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
 import { originX, originZ } from "./domain/grid.js";
@@ -304,11 +305,14 @@ for (const page of ["index.html","credits.html"]) {
         return decoded.arrayBuffer();
       }).catch(()=>null)
     ]));
-    globalThis.__hslShell=new Worker(${JSON.stringify(base+"assets/"+shellWorker)},{type:"module"});
-    globalThis.__hslShell.opening=[];
-    globalThis.__hslShell.onmessage=event=>event.target.opening.push(event.data);
-    globalThis.__hslShell.postMessage("opening");
-    globalThis.__hslShell.onerror=()=>{globalThis.__hslShell=null};
+    try {
+      const worker=globalThis.__hslShell=new Worker(${JSON.stringify(base+"assets/"+shellWorker)},{type:"module"});
+      worker.opening=[];
+      worker.onmessage=event=>worker.opening.push(event.data);
+      worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
+      worker.addEventListener("messageerror",worker.onerror);
+      worker.postMessage(${JSON.stringify(openingRequest)});
+    } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     </script>`
   ];
   const renderer = `<script type="module" crossorigin src="${base}assets/${engine}"></script>`;

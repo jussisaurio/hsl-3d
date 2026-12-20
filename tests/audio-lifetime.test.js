@@ -152,7 +152,7 @@ function fixture() {
     createStereoPanner: node,
   };
   const bank = soundLayers(ctx, {}, () => {
-    const worker = {
+    const worker = Object.assign(new EventTarget(), {
       terminate() {
         this.stopped = true;
       },
@@ -161,7 +161,7 @@ function fixture() {
           data: { name, sampleRate, pcm: new Float32Array(sampleCount(name)) },
         });
       },
-    };
+    });
     workers.push(worker);
     return worker;
   });
@@ -187,7 +187,7 @@ test("unreadable rain fails independently and stale replies cannot publish on re
   const rain = load("rain");
   rain.send("rain");
   assert.deepEqual([...bank.layers.keys()], names);
-  rain.onmessageerror(Error("unreadable"));
+  rain.dispatchEvent(new Event("messageerror"));
   assert(rain.stopped);
   assert(nodes.slice(-3).every((n) => n.disconnected));
   const retry = load("rain");

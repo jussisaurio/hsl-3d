@@ -15,13 +15,13 @@ const checkpoint = (c) => {
 // Exercise the actual worker with real transfer semantics and deterministic
 // scheduling. Delay a result to model a blocked browser thread.
 let request, response;
-const channel = {
+const channel = Object.assign(new EventTarget(), {
   postMessage(data, transfer) {
     assert(!request, "At most one prediction in flight");
     request = structuredClone(data, { transfer });
   },
   terminate() {},
-};
+});
 globalThis.self = {
   postMessage(data, transfer) {
     response = structuredClone(data, { transfer });

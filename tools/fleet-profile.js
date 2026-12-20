@@ -1,4 +1,5 @@
 // Isolate model generation from the atlas, welding and WebGL stages.
+import { openingRequest, shellRequest, cabinGroups } from "../domain/fleet-assets.js";
 import assert from "node:assert/strict";
 import { model, closeModel } from "../vehicle-model.js";
 if (process.argv.includes("--pages")) {
@@ -12,8 +13,8 @@ function profileBuilders() {
   const profiles = {
     opening: () => ["bus", "tram", "train", "ferry"].map(mode => model(mode, false)),
     shells: () => ["train", "tram", "bus", "ferry"].map(mode => model(mode, true)),
-    road: () => [...closeModel("bus"), ...closeModel("tram")],
-    rail: () => closeModel("train"),
+    road: () => [...Object.values(closeModel("bus")), ...Object.values(closeModel("tram"))],
+    rail: () => Object.values(closeModel("train")),
   };
   for (const [name, build] of Object.entries(profiles)) {
     const times = [];
@@ -46,7 +47,7 @@ async function profileWorkers() {
     browser = await chromium.launch({ channel: "chrome" });
     const page = await browser.newPage({ serviceWorkers: "block" });
     await page.goto(server.resolvedUrls.local[0] + "credits.html");
-    const runs = await page.evaluate(async entry => {
+    const runs = await page.evaluate(async ({entry,openingRequest,shellRequest,cabinGroups}) => {
       async function run(commands, modes) {
         const times = {};
         const start = performance.now();
@@ -55,10 +56,11 @@ async function profileWorkers() {
         try {
           await new Promise((resolve, reject) => {
             timer = setTimeout(() => reject(Error("Timed out waiting for " + modes.join(","))), 10000);
-            worker.onerror = worker.onmessageerror = () => reject(Error("Fleet worker failed"));
-            worker.onmessage = ({ data: { mode, opening, parts } }) => {
-              if (!parts[0]?.index.length) return reject(Error("Empty vehicle"));
-              const key = opening ? "opening-" + mode : mode;
+            worker.onerror = () => reject(Error("Fleet worker failed"));
+            worker.addEventListener("messageerror", worker.onerror);
+            worker.onmessage = ({ data: { mode, kind, parts } }) => {
+              if (!Object.values(parts).every(part => part.index.length)) return reject(Error("Empty vehicle"));
+              const key = kind === "opening" ? "opening-" + mode : mode;
               if (modes.includes(key)) times[key] = performance.now() - start;
               if (Object.keys(times).length === modes.length) resolve();
             };
@@ -72,13 +74,13 @@ async function profileWorkers() {
       }
       const result = [];
       for (let i = 0; i < 8; i++) {
-        const opening = await run(["opening", "shells"], ["opening-ferry", "pedestrians"]);
-        const road = await run([["bus", "tram"]], ["bus", "tram"]);
-        const rail = await run([["train"]], ["train"]);
+        const opening = await run([openingRequest, shellRequest], ["opening-ferry", "pedestrians"]);
+        const road = await run([{kind:"cabin", modes:cabinGroups.street}], ["bus", "tram"]);
+        const rail = await run([{kind:"cabin", modes:cabinGroups.rail}], ["train"]);
         if (i) result.push({ ...opening, ...road, ...rail });
       }
       return result;
-    }, entry);
+    }, {entry,openingRequest,shellRequest,cabinGroups});
     for (const mode of Object.keys(runs[0])) {
       const ms = runs.map(r => +r[mode].toFixed(1)).sort((a,b) => a-b);
       console.log(mode, "median", ms[3], "ms", ms.join(","));

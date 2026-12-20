@@ -1,3 +1,4 @@
+import { workerErrors } from "./infrastructure/worker-errors.js";
 import { introRide, replaySpan, replaySecond, recordingStart, rideSpan, crossingChapter } from "./domain/replay.js";
 import { sampleTelemetry } from "./domain/observation.js";
 export { modes } from "./domain/observation.js";
@@ -55,11 +56,11 @@ function subscribe() {
     ));
     watchWorker = source;
     if (request) source.postMessage(request);
-    source.onerror = () => {
+    workerErrors(source, () => {
       if (worker !== source) return;
       stop();
       timer = setTimeout(start, 15000);
-    };
+    });
     source.onmessage = ({ data }) => {
       if (worker !== source) return;
       if (!Array.isArray(data)) {

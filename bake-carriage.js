@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 
-const geometry = closeModel("train")[0];
+const geometry = closeModel("train").body;
 const { position, coat } = geometry.attributes;
 const faces = [],
   charts = [];

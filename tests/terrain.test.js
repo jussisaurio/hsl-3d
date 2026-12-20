@@ -185,7 +185,7 @@ try {
   const fetch = globalThis.fetch;
   try {
     let requests = 0;
-    globalThis.Worker = class {
+    globalThis.Worker = class extends EventTarget {
       postMessage() {
         requests++;
         this.onmessage({ data: packet });

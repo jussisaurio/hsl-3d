@@ -53,7 +53,6 @@ export function landmarkMeshes(grid) {
       detail,
       index: g.index.array,
       attributes,
-      palette,
       clock: false,
       center: g.boundingSphere.center.toArray(),
       radius: g.boundingSphere.radius,
@@ -674,5 +673,5 @@ export function landmarkMeshes(grid) {
   }
   tube(0, 52.12, 0, 0.155, 0.091, trim, 0.08, 8);
   finish(clockTower, true).clock = true;
-  return output;
+  return { meshes: output, palette };
 }

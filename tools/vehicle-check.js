@@ -47,7 +47,7 @@ try {
   const errors = [];
   const counts = alongside
     ? ["bus", "tram"].flatMap((m) =>
-        closeModel(m).map((g) => g.attributes.position.count),
+        Object.values(closeModel(m)).map((g) => g.attributes.position.count),
       )
     : [];
   await page.addInitScript((counts) => {

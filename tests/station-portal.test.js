@@ -95,7 +95,7 @@ console.log("Central Station entrance checked", triangles, "triangles");
 const scene = new T.Scene();
 const { landmarkMeshes } = await import("../landmark-meshes.js");
 // Mesh emission order need not match the survey manifest.
-await landmarks(scene, grid => landmarkMeshes(grid).reverse());
+await landmarks(scene, grid => { const result = landmarkMeshes(grid); result.meshes.reverse(); return result; });
 const tower = scene.children.find(
   (m) => Math.abs(m.position.x - 190.34) < 0.01,
 );

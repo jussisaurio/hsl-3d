@@ -17,7 +17,7 @@ function fixture({ failure, obstruction = () => undefined } = {}) {
         failure = undefined;
         throw Error("offline");
       }
-      const source = {
+      const source = Object.assign(new EventTarget(), {
         stopped: 0,
         terminate() {
           this.stopped++;
@@ -32,7 +32,7 @@ function fixture({ failure, obstruction = () => undefined } = {}) {
         reply(data = { path }) {
           this.onmessage({ data: { id: this.query.id, ...data } });
         },
-      };
+      });
       sources.push(source);
       return source;
     },
@@ -83,7 +83,7 @@ test("worker faults and deadlines release the failed source and allow immediate 
     const pending = f.router.route({});
     const first = f.sources[0];
     if (failure === "error") first.onerror();
-    if (failure === "messageerror") first.onmessageerror();
+    if (failure === "messageerror") first.dispatchEvent(new Event("messageerror"));
     if (failure === "timeout") f.expire();
     if (failure === "sheet") first.reply({ failed: true });
     await assert.rejects(pending);

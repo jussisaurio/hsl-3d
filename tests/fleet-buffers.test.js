@@ -1,3 +1,4 @@
+import { openingRequest, shellRequest } from "../domain/fleet-assets.js";
 import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
@@ -61,12 +62,11 @@ let landmarksChecked = false;
 globalThis.self = {
   postMessage(message, transfer) {
     const result = structuredClone(message, { transfer });
-    if (Array.isArray(result)) {
+    if (result.kind === "landmarks") {
       const hash = createHash("sha256");
-      const palette = result[0].palette;
+      const {palette} = result;
       let bytes = palette.byteLength;
-      for (const mesh of result) {
-        assert.equal(mesh.palette, palette);
+      for (const mesh of result.meshes) {
         const ids = mesh.attributes.finishId.array;
         assert(ids instanceof Uint8Array);
         bytes += ids.byteLength;
@@ -84,42 +84,42 @@ globalThis.self = {
       console.log("Landmark finish bytes", bytes);
       return;
     }
-    const { mode, parts, layout, opening } = result;
-    for (const part of parts) {
+    const { mode, parts, layout, kind } = result;
+    for (const part of Object.values(parts)) {
       const geometry = unpackVehicle(part);
       const sphere = geometry.boundingSphere.clone();
       geometry.computeBoundingSphere();
       assert.deepEqual(sphere, geometry.boundingSphere);
     }
     if (mode === "cars") {
-      assert.equal(parts.length, 2);
-      parts.forEach((part, i) => verify(carModel(i === 0), unpackVehicle(part)));
+      verify(carModel(true), unpackVehicle(parts.near));
+      verify(carModel(false), unpackVehicle(parts.far));
       return;
     }
     if (mode === "pedestrians") {
-      const near = person(true), copy = unpackVehicle(parts[0]);
+      const near = person(true), copy = unpackVehicle(parts.near);
       assert.deepEqual(copy.index.array,near.index.array);
       for (const [name,attr] of Object.entries(near.attributes))
         assert.deepEqual(copy.getAttribute(name).array,attr.array);
-      const far = person(), decoded = unpackVehicle(parts[1]).toNonIndexed();
+      const far = person(), decoded = unpackVehicle(parts.far).toNonIndexed();
       for (const [name,attr] of Object.entries(far.attributes))
         assert.deepEqual(decoded.getAttribute(name).array,attr.array);
       return;
     }
-    const expected = parts.length === 1 ? [model(mode, !opening)] : closeModel(mode);
+    const expected = kind === "cabin" ? closeModel(mode) : {body:model(mode, kind === "shell")};
     // Keep a snapshot of the verified fleet geometry. The worker and the
     // unindexed comparison below both use the same primitive assembler.
-    for (const part of expected)
+    for (const part of Object.values(expected))
       for (const key of ["position", "normal", "uv", "coat"])
         models.update(part.attributes[key].array);
-    if ((mode === "bus" || mode === "tram") && parts.length === 2)
-      checkCarriage(unpackVehicle(parts[0]), parts[0].boxes, mode);
-    if (mode === "train" && parts.length === 2) {
-      assert.deepEqual(layout, layoutCarriage(expected[0]));
-      checkCarriage(unpackVehicle(parts[0]), parts[0].boxes);
+    if ((mode === "bus" || mode === "tram") && kind === "cabin")
+      checkCarriage(unpackVehicle(parts.body), parts.body.boxes, mode);
+    if (mode === "train" && kind === "cabin") {
+      assert.deepEqual(layout, layoutCarriage(expected.body));
+      checkCarriage(unpackVehicle(parts.body), parts.body.boxes);
       models.update(JSON.stringify(layout));
     }
-    for (const geometry of expected) {
+    for (const geometry of Object.values(expected)) {
       const positions = geometry.attributes.position.array;
       for (let i = 0; i < positions.length; i += 3) {
         const x = positions[i], y = positions[i+1], z = Math.abs(positions[i+2]);
@@ -131,7 +131,7 @@ globalThis.self = {
         if (mode === "train") assert(z <= train.length / 2);
       }
     }
-    parts.forEach((part, i) => verify(expected[i], unpackVehicle(part)));
+    for (const [role,geometry] of Object.entries(expected)) verify(geometry, unpackVehicle(parts[role]));
   },
 };
 if (process.argv.includes("--pages")) {
@@ -142,10 +142,10 @@ if (process.argv.includes("--pages")) {
   // the source models and fail if it ever imports the page renderer.
   await import("../dist-pages/assets/" + entries[0]);
 } else await import("../cabin.worker.js");
-self.onmessage({ data: "opening" });
-self.onmessage({ data: "shells" });
-self.onmessage({ data: ["bus", "tram", "train"] });
-self.onmessage({ data: { landmarks: sampleTile(0, 0, () => 4) } });
+self.onmessage({ data: openingRequest });
+self.onmessage({ data: shellRequest });
+self.onmessage({ data: {kind:"cabin", modes:["bus", "tram", "train"]} });
+self.onmessage({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
 assert.equal(models.digest("hex"), "588d73032ddb6ceefa090ccc87ace7c9864da6373413bc283dd8a87d27c431fc");
 assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;

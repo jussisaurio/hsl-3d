@@ -1,3 +1,4 @@
+import { workerErrors } from "./infrastructure/worker-errors.js";
 import { assetFetch } from "./asset-url.js";
 import { mapPixels } from "./map-pixels.js";
 
@@ -60,7 +61,7 @@ export function createMapDecoder(spawn, local = mapPixels) {
         try {
           worker = spawn();
           worker.onmessage = receive;
-          worker.onerror = worker.onmessageerror = retire;
+          workerErrors(worker, retire);
         } catch {
           retire();
           return retry();

@@ -254,11 +254,10 @@ export async function landmarks(scene, generate) {
   for (let z = 0; z <= subdivisions; z++)
     for (let x = 0; x <= subdivisions; x++)
       grid[k++] = heightAt(x * step, z * step);
-  const meshes = (await generate?.(grid)) ??
+  const { meshes, palette: data } = (await generate?.(grid)) ??
     (await import("./landmark-meshes.js")).landmarkMeshes(grid);
   await uploadSlot(32);
   // The uniform-array variant changed clock tower shading on Apple GPUs.
-  const data = meshes[0].palette;
   const finishes = new T.DataTexture(data, data.length / 4, 1, T.RGBAFormat, T.FloatType);
   finishes.needsUpdate = true;
   material.uniforms.landmarkFinishes.value = finishes;

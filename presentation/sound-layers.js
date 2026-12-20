@@ -1,3 +1,4 @@
+import { workerErrors } from "../infrastructure/worker-errors.js";
 import {
   sampleCount,
   sampleRate,
@@ -40,9 +41,9 @@ export function soundLayers(ctx, output, spawn) {
     try {
       const expected = new Set(Object.keys(soundGroups[group]));
       const worker = (job.worker = spawn(group));
-      worker.onerror = worker.onmessageerror = (error) => {
+      workerErrors(worker, (error) => {
         if (current()) reject(error);
-      };
+      });
       worker.onmessage = (event) => {
         if (!current()) return;
         try {

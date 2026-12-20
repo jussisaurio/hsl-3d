@@ -259,7 +259,7 @@ function installCars(scene, skyline, models) {
   paint.uniforms.registration = { value: numbers };
   let last = 0;
   function batch(close) {
-    const bodies = new T.InstancedMesh(models?.[close ? 0 : 1] ?? carModel(close), paint, capacity);
+    const bodies = new T.InstancedMesh(models?.[close ? "near" : "far"] ?? carModel(close), paint, capacity);
     const shadows = new T.InstancedMesh(
       new T.PlaneGeometry(7, 13).rotateX(-Math.PI / 2).translate(0, 0.068, 2.6),
       shadow,

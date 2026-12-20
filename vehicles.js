@@ -1,3 +1,4 @@
+import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades } from "./domain/rail-profile.js";
@@ -1278,62 +1279,32 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
   // Build curved body panels in parallel with terrain loading. Draw the
   // low-detail shell until the full model is ready, including on cold pans.
   const shells = new Map(), distant = new Map();
-  let preparing = true;
-  // Pages starts this fetch before the station survey fills the network queue.
-  const worker = globalThis.__hslShell ?? cabinWorker();
-  globalThis.__hslShell = null;
-  // The worker can finish before this module runs. Use the existing
-  // synchronous builder only if the camera beats a particular mesh.
   const batchKey = (mode, near, open) => mode + near + open;
-  function receiveOpening({mode,parts}) {
-    if (!batches.has(batchKey(mode,false,false))) distant.set(mode,unpackVehicle(parts[0]));
-  }
-  for(const item of worker.opening ?? []) receiveOpening(item);
-  worker.opening = null;
-  let shellFailed = false, finishLandmarks;
-  worker.onmessage = ({ data }) => {
-    if (Array.isArray(data)) {
-      worker.terminate();
-      finishLandmarks(data);
-      finishLandmarks = undefined;
-      return;
-    }
-    const {mode, parts, opening} = data;
-    if(opening) return receiveOpening({mode,parts});
-    if (mode === "cars") {
-      receiveCars(parts.map(unpackVehicle));
-      return;
-    }
-    if (mode === "pedestrians") {
-      receiveCrowd(...parts.map(unpackVehicle));
-      performance.mark("hsl-crowd");
-      return;
-    }
-    shells.set(mode, unpackVehicle(parts[0]));
-    if (shells.size === 4) preparing = false;
-  };
-  worker.onerror = worker.onmessageerror = () => {
-    worker.terminate();
-    shellFailed = true;
-    finishLandmarks?.(null);
-    finishLandmarks = undefined;
-    preparing = false;
-  };
-  worker.postMessage("shells");
-  const started = new Set();
-  function prepareCabins(rail = false) {
-    if (started.has(rail)) return;
-    started.add(rail);
-    const modes = rail ? ["train"] : ["bus","tram"];
-    let pending = modes.length;
-    const worker = cabinWorker();
-    worker.onmessage = ({ data: { mode, parts, layout } }) => {
-      const meshes = parts.map(unpackVehicle);
-      if(layout)meshes[0].userData.layout=layout;
-      cabins.set(mode, meshes);
-      if (--pending === 0) worker.terminate();
+  const exteriors = exteriorStream({
+    spawn: cabinWorker,
+    preloaded: globalThis.__hslShell,
+    receive({ kind, mode, parts }) {
+      if (kind === "opening") {
+        if (!batches.has(batchKey(mode,false,false))) distant.set(mode,unpackVehicle(parts.body));
+      } else if (mode === "cars" || mode === "pedestrians") {
+        const models = { near: unpackVehicle(parts.near), far: unpackVehicle(parts.far) };
+        if (mode === "cars") receiveCars(models);
+        else {
+          receiveCrowd(models);
+          performance.mark("hsl-crowd");
+        }
+      } else shells.set(mode, unpackVehicle(parts.body));
+    },
+  });
+  globalThis.__hslShell = null;
+  const prepareCabins = cabinStream({
+    spawn: cabinWorker,
+    receive({mode, parts, layout}) {
+      const body = unpackVehicle(parts.body);
+      if (layout) body.userData.layout = layout;
+      cabins.set(mode, { body, glass: unpackVehicle(parts.glass) });
       const mesh = batch(mode, true, true);
-      if (parts[0].boxes) clipCarriage(mesh, parts[0].boxes);
+      if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes);
       // Link both programs before replacing the opaque fallback. This
       // avoids synchronously waiting on the first frame of a tracking shot.
       // Empty draws also query shader diagnostics. Keep both layers out
@@ -1356,13 +1327,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
           target.dispose();
         }
       }
-    };
-    worker.postMessage(modes);
-    worker.onerror = () => {
-      worker.terminate();
-      console.warn("Cabin detail unavailable");
-    };
-  }
+    },
+  });
   function batch(mode, near, open = false) {
     if (surfaces.length) {
       for (const ensure of surfaces) ensure();
@@ -1373,7 +1339,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
       if(mode==="ferry" && near)loadTimber();
       const pair = open ? cabins.get(mode) : null;
       const mesh = new T.InstancedMesh(
-        pair ? pair[0] : (near ? shells : distant).get(mode) || indexVehicle(model(mode, near)),
+        pair ? pair.body : (near ? shells : distant).get(mode) || indexVehicle(model(mode, near)),
         mode === "train"
           ? trainPaint
           : mode === "tram"
@@ -1427,7 +1393,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         glassMat.depthWrite = false;
         glassMat.side = T.DoubleSide;
         glassMat.forceSinglePass = true;
-        const transparent = new T.InstancedMesh(pair[1], glassMat, 1);
+        const transparent = new T.InstancedMesh(pair.glass, glassMat, 1);
         transparent.instanceMatrix = mesh.instanceMatrix;
         for (const name of ["lineCode", "hinges","offsets","grades","doorSlide"]) {
           const attr = mesh.geometry.attributes[name];
@@ -1586,8 +1552,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
-    if (dist < 500 || selected || lens?.position.y < 130) prepareCabins();
-    if(selected?.mode==="train")prepareCabins(true);
+    if (dist < 500 || selected || lens?.position.y < 130) prepareCabins("street");
+    if(selected?.mode==="train")prepareCabins("rail");
     const metro = selected?.mode === "metro";
     if (card.hidden !== metro) card.hidden = metro;
     show(metro ? undefined : selected, hidePreview);
@@ -1628,14 +1594,14 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         reach.radius = length * .5 + 21;
         if (!view.intersectsSphere(reach)) continue;
       }
-      if (v.mode === "train" && d < 145 && !selected) prepareCabins(true);
+      if (v.mode === "train" && d < 145 && !selected) prepareCabins("rail");
       const apparent = Math.max(0, d - length * .25) * lensScale;
       const cabin = ready.has(v.mode) && (v.mode === "bus" || v.mode === "tram");
       const tier = closeTrain && ready.has("train") ? 2 :
         fleetTier(apparent, tiers.get(v), cabin, v === selected);
       tiers.set(v, tier);
       const open = tier === 2;
-      const detailed = !preparing || shells.has(v.mode) || v === selected;
+      const detailed = !exteriors.waitingFor(v.mode) || v === selected;
       const mesh = batch(v.mode, open || (detailed && tier > 0), open);
       if(open)mesh.loadLight?.();
       const yaw = (-v.angle * Math.PI) / 180;
@@ -1782,16 +1748,10 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
   };
   // Queue once behind the startup shells. Ride interiors have separate
   // workers, so they never have to wait for the station or cathedral.
-  drawFleet.openingLandmarks = (grid) => {
-    if (shellFailed) return null;
-    return new Promise((resolve) => {
-      finishLandmarks = resolve;
-      worker.postMessage({ landmarks: grid });
-    });
-  };
+  drawFleet.openingLandmarks = exteriors.landmarks;
   drawFleet.warmCabins=()=>{
-    prepareCabins();
-    prepareCabins(true);
+    prepareCabins("street");
+    prepareCabins("rail");
   };
   drawFleet.instruments=dashboard.update;
   drawFleet.ready=(mode)=>ready.has(mode);

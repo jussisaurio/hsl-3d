@@ -5,7 +5,7 @@ import { createMapDecoder } from "../decode-map.js";
 function fixture() {
   const posts = [],
     recovered = [];
-  const worker = {
+  const worker = Object.assign(new EventTarget(), {
     stops: 0,
     postMessage(data) {
       posts.push(data);
@@ -16,7 +16,7 @@ function fixture() {
     reply(index, image) {
       this.onmessage({ data: { id: posts[index].id, image } });
     },
-  };
+  });
   const decode = createMapDecoder(
     () => worker,
     async ({ source }) => {

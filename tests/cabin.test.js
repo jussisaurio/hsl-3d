@@ -6,7 +6,7 @@ import { coaches, driverSlot } from "../domain/coach.js";
 
 for (const mode of ["bus", "tram"]) {
   const bus = mode === "bus";
-  const [body, glass] = closeModel(mode);
+  const { body, glass } = closeModel(mode);
   const { length, width: w, sections: n } = fleetBodies[mode];
   const d = length / n - (bus ? 0 : 0.46);
   const bays = Math.round(d / 1.49);
@@ -153,9 +153,9 @@ assert.ok(
 // glass, with continuous opaque belts above and below the aperture.
 for (const mode of ["bus", "tram"]) {
   const { length } = fleetBodies[mode];
-  const [body, glass] = closeModel(mode).map(
-    (g) => new T.Mesh(g, new T.MeshBasicMaterial()),
-  );
+  const geometry = closeModel(mode);
+  const body = new T.Mesh(geometry.body, new T.MeshBasicMaterial());
+  const glass = new T.Mesh(geometry.glass, new T.MeshBasicMaterial());
   for (const mesh of [body, glass]) {
     mesh.scale.x = -1;
     mesh.updateMatrixWorld();
@@ -273,7 +273,7 @@ import { lightVolume } from "../cab-light.js";
 import { nearestStop } from "../domain/route-stops.js";
 for (const mode of ["bus", "tram"]) {
   const bus = mode === "bus";
-  const [body, pane] = closeModel(mode);
+  const {body, glass: pane} = closeModel(mode);
   const mat = new T.MeshBasicMaterial({ side: T.DoubleSide });
   const meshes = [new T.Mesh(body, mat), new T.Mesh(pane, mat)];
   for (const mesh of meshes) {

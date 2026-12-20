@@ -406,5 +406,5 @@ export function model(mode, near, glazing = null, layout = coaches[mode]) {
 export function closeModel(mode, layout = coaches[mode]) {
   const panes = [];
   const body = model(mode, true, panes, layout);
-  return [body, assemble(panes, mode)];
+  return { body, glass: assemble(panes, mode) };
 }

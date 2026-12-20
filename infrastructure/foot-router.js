@@ -1,3 +1,4 @@
+import { workerErrors } from "./worker-errors.js";
 // One outstanding path per Walk session. A healthy worker retains its
 // district graph between directions. Retire a failed or busy worker before
 // replacing it so a late reply cannot touch the next route.
@@ -18,7 +19,8 @@ export function createFootRouter({
     const previous = pending;
     pending = undefined;
     if (worker) {
-      worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      worker.onmessage = null;
+      workerErrors(worker, null);
       worker.terminate();
       worker = undefined;
     }
@@ -31,9 +33,9 @@ export function createFootRouter({
   function connect() {
     const source = spawn();
     worker = source;
-    source.onerror = source.onmessageerror = () => {
+    workerErrors(source, () => {
       if (worker === source) retire(Error("Foot route worker unavailable"));
-    };
+    });
     source.onmessage = ({ data }) => {
       if (worker !== source || !pending || data?.id !== pending.id) return;
       if (data.failed) return retire(Error("Foot route sheet unavailable"));

@@ -19,7 +19,7 @@ for (const [name, layout] of Object.entries({ ...coaches, variant })) {
   test(
     name + " renders a pad and handrail at every occupied or empty seat",
     () => {
-      const [body, glass] = closeModel(mode, layout);
+      const { body, glass } = closeModel(mode, layout);
       assert.equal(
         new Set(layout.seats.map((s) => s.slot)).size,
         layout.seats.length,

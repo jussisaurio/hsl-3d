@@ -13,7 +13,7 @@ const W = 88,
 const scale = 32;
 for (const mode of ["bus", "tram"]) {
   const start = -fleetBodies[mode].length / 2 + (mode === "tram" ? 0.23 : 0);
-  const { position, coat } = closeModel(mode)[0].attributes;
+  const { position, coat } = closeModel(mode).body.attributes;
   const solid = new Uint8Array(total);
   const point = (i) => [
     position.getX(i) * scale + W * 0.5,
