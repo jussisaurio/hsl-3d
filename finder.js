@@ -28,6 +28,7 @@ function element(tag, text) {
   return node;
 }
 export function createFinder({
+  panel,
   navigation,
   myLocation,
   cities,
@@ -42,9 +43,7 @@ export function createFinder({
   walkingStops,
   walkTo,
 }) {
-  const list = $("#results"),
-    input = $("#finder input"),
-    shuffle = $("#shuffle");
+  const { list, input, shuffle, hide } = panel;
   let index, request, watch, timer, card, map, refreshResults;
   const keys = finderKeys(input, list);
   let aliases, translations, languageRequest;
@@ -78,9 +77,9 @@ export function createFinder({
       }));
   }
   let positions;
-  async function inspect(dots, mode, line, intent) {
+  async function inspect(dots, mode, line, sameRide) {
     refreshResults = null;
-    const requestId = intent();
+    const requestId = navigation.revision();
     keys.reset();
     refreshSaved = null;
     const pending = element("div", "Finding " + dots[0][2] + "…");
@@ -88,10 +87,10 @@ export function createFinder({
     list.scrollTop = 0;
     shuffle.hidden = true;
     input.value = dots[0][2];
-    $("#finder").hidden = false;
+    panel.show();
     const current = () => {
-      if (!pending.isConnected || $("#finder").hidden) return false;
-      if (requestId !== intent()) {
+      if (!pending.isConnected || !panel.visible) return false;
+      if (requestId !== navigation.revision() || !sameRide()) {
         hide();
         return false;
       }
@@ -130,7 +129,7 @@ export function createFinder({
     } catch (error) {
       if (!current()) return;
       const retry = element("button", "Stops unavailable · Retry");
-      retry.onclick = () => inspect(dots, mode, line, intent);
+      retry.onclick = () => inspect(dots, mode, line, sameRide);
       list.replaceChildren(retry);
     }
   }
@@ -168,7 +167,7 @@ export function createFinder({
         opener,
         start: destination ? previous : stop || myLocation(),
         destination,
-        current: () => opener.isConnected && (stop || !$("#finder").hidden),
+        current: () => opener.isConnected && (stop || panel.visible),
       });
     }
     b.onclick = () => open(b);
@@ -268,10 +267,16 @@ export function createFinder({
     button.prepend(createElement(MapPin));
     list.append(button);
     button.onclick = async () => {
+      const intent = navigation.revision();
       button.textContent = "Finding stops…";
       button.disabled = true;
       await ensureIndex();
-      if (!button.isConnected || $("#finder").hidden) return;
+      if (!button.isConnected || !panel.visible) return;
+      if (intent !== navigation.revision()) {
+        button.disabled = false;
+        button.textContent = "Stops near map centre";
+        return;
+      }
       if (!index) {
         button.disabled = false;
         button.textContent = "Stops unavailable · Retry";
@@ -296,12 +301,6 @@ export function createFinder({
     button.prepend(createElement(TrainFront));
     button.onclick = showStationBoard;
     return button;
-  }
-  function hide() {
-    // A clicked result can still receive the first ride shortcut while
-    // the browser is applying the hidden style to the search panel.
-    if ($("#finder").contains(document.activeElement)) document.activeElement.blur();
-    $("#finder").hidden = true;
   }
   function follow(v) {
     hide();
@@ -440,14 +439,14 @@ export function createFinder({
   window.addEventListener("storage", (e) => {
     if (e.key !== null && e.key !== saved.key) return;
     if (watch) updateStar();
-    if (!$("#finder").hidden && !fold(input.value)) results();
+    if (panel.visible && !fold(input.value)) results();
   });
   async function savedList(codes) {
     const group = element("div", "Loading saved stops…");
     group.id = "saved-stops";
     list.append(group);
     if (!index) await ensureIndex();
-    if (!group.isConnected || $("#finder").hidden) return;
+    if (!group.isConnected || !panel.visible) return;
     if (!index) {
       const retry = element("button", "Saved stops unavailable · Retry");
       retry.onclick = () => results();
@@ -517,6 +516,7 @@ export function createFinder({
     page();
   }
   function results(autoOpen) {
+    const intent = navigation.revision();
     const term = fold(input.value);
     const { vehicles, x, z, online, w, h } = state();
     keys.reset();
@@ -537,7 +537,7 @@ export function createFinder({
           notices.onclick = () => navigation.open(
             () => Promise.all([import("./service-notices.js"), ensureIndex()]),
             ([{ openNotices }, stops]) => {
-              if (notices.isConnected && !$("#finder").hidden)
+              if (notices.isConnected && panel.visible)
                 openNotices(endpoint, stops, stop => watchStop(stop), notices);
             },
             () => { notices.textContent = "Notices unavailable · Retry"; },
@@ -579,15 +579,18 @@ export function createFinder({
           autoOpen && matches.find((s) => fold(s.ref ?? s.code) === term);
         if (
           autoOpen &&
-          !$("#finder").hidden &&
+          intent === navigation.revision() &&
+          panel.visible &&
           input.value === autoOpen &&
           linked
         )
-          watchStop(linked, true);
+          return watchStop(linked, true);
         stops.replaceChildren(...stopResults(matches, term));
       };
-      if (index && (!byName || aliases)) render();
-      else {
+      if (index && (!byName || aliases)) {
+        render();
+        if (!panel.visible) return;
+      } else {
         stops.textContent = "Finding stops…";
         keys.wait(
           Promise.all([ensureIndex(), byName && names()]).then(() => {
@@ -943,6 +946,10 @@ export function createFinder({
     },
     inspect,
     results,
+    resetResults() {
+      keys.reset();
+      refreshSaved = refreshResults = null;
+    },
     // Existing once-per-second refresh while the finder is visible.
     refreshSaved() {
       refreshSaved?.();

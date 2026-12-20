@@ -124,6 +124,15 @@ try {
   await release();
   assert(await page.isHidden("#finder"), "late import opened stop search");
   assert(await page.isVisible("#info"), "Escape also dismissed the selected bus");
+  // A URL is a one-shot intent, even if the new query is textually identical.
+  await page.goto(server.resolvedUrls.local[0] + "?stop=H0070&recording&holdFinder");
+  await page.waitForFunction(() => !!window.finishImport);
+  await page.keyboard.press("Escape");
+  await page.click("#search");
+  await release();
+  await page.waitForSelector("#results [data-stop=H0070]", { state: "attached", timeout: 5000 });
+  assert(await page.isVisible("#finder"), "reopening search replayed the initial stop link");
+  assert(await page.isHidden("#stop-watch"), "a superseded link moved the camera");
   await page.goto(server.resolvedUrls.local[0] + "?stop=H0070&recording");
   const plan = page.locator("#stop-watch .plan-journey").first();
   await plan.click();

@@ -86,6 +86,12 @@ try {
   await p.waitForSelector("#journey", {state:"detached"});
   await p.waitForSelector('body.seated #passenger[aria-pressed=true]', {state: "attached", timeout: 5000});
   assert.equal(calls, 4);
+  // Expired or unknown recovery tokens must still honor the original stop.
+  await p.goto(server.resolvedUrls.local[0] + "?stop=H0070&appUpdate=expired");
+  await p.waitForSelector("#stop-watch");
+  assert.equal(await p.getAttribute("#stop-watch a", "href"), "?stop=H0070");
+  assert(!p.url().includes("appUpdate"));
+  assert.equal(calls, 4);
   assert.deepEqual(errors, []);
   console.log(
     "Server behind, client behind, stale HTML and upgraded client passed. Both stops restored, one retry.",

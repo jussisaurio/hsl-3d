@@ -1,3 +1,4 @@
+import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { walkObstacles } from "./walk-clearance.js";
 import { boardingOptions } from "./boarding.js";
@@ -10,7 +11,7 @@ import { placeLink } from "./application/place-link.js";
 import { travelKeys, travelHint } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { transitModes, colors, labels as names } from "./presentation/transit-modes.js";
-import { tripLink } from "./application/trip-link.js";
+import { linkedPanel, prepareMap } from "./application/map-launch.js";
 import { installRideControls } from "./presentation/ride-controls.js";
 import { cabinRange } from "./domain/fleet-detail.js";
 import { activeMount, initialRideView } from "./application/ride-view.js";
@@ -420,7 +421,8 @@ tour.onclick = () => {
     return;
   }
   setFilter("");
-  $("#finder").hidden = $("#source").hidden = true;
+  search.hide();
+  $("#source").hidden = true;
   tourState(true);
   lastTiles = -Infinity;
 };
@@ -560,13 +562,41 @@ const overlay = createMapOverlay({
 });
 const navigation = createNavigation();
 const vehiclePanel = installVehiclePanel(session, { touchScreen, navigation, history, route, popup });
-let finder, pendingFinder;
+const search = installSearchPanel({
+  root: $("#finder"), trigger: $("#search"), navigation,
+  onToggle() {
+    sea.dismiss();
+    used("search");
+  },
+  async create(panel) {
+    const { createFinder } = await import("./finder.js");
+    return createFinder({
+      panel,
+      navigation,
+      cities, colors, limits, project, goToPlace, board,
+      myLocation, showStationBoard,
+      walkingStops: () => session.walking && !sprint && movement.hud ? streetRegister.nearby(x,z) : [],
+      walkTo(row, line) {
+        if (!session.walking || sprint || !movement.hud) return;
+        if (filter && filter !== row.mode) setFilter("");
+        movement.hud.walkTo(row, line, online);
+        wake();
+      },
+      state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
+      followService(v) {
+        setFilter("");
+        choose(v.id);
+        followVehicle(v);
+      },
+    });
+  },
+});
 function choose(id) {
   leaveShip();
   cancelBoard();
   overlay.clear();
   navigation.cancel();
-  finder?.clear();
+  search.finder?.clear();
   if (id) subject = null;
   if (session.held) stamp = 0;
   const wasChasing = session.chasing, wasSeated = session.seated;
@@ -699,7 +729,7 @@ const movement = movementFeatures({
   loadHud: () => import("./walk-hud.js"),
   loadStick: () => import("./touch-stick.js"),
   loadBoards: () => import("./departures.js"),
-  position: () => online && !finder?.watchingStop && { x, z },
+  position: () => online && !search.finder?.watchingStop && { x, z },
   failed(feature, error) {
     console.warn("Movement feature unavailable", feature, error);
     if (feature === "stick") popup("Movement stick unavailable. Switch to Pan and try again.");
@@ -712,7 +742,7 @@ function obscured(a,b) {
   return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
 }
 function walkChoices(guide) {
-  if (sprint || !session.walking || session.selected || trips?.active || !$("#finder").hidden || !$("#source").hidden) return [];
+  if (sprint || !session.walking || session.selected || trips?.active || search.visible || !$("#source").hidden) return [];
   const nearbyStops = streetRegister.nearby(x,z);
   const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, dimensions, route, filter);
   if (guide && movement.hud.guidingPast(choices, online, filter)) choices.length = 0;
@@ -946,7 +976,8 @@ const gestures = installMapGestures(canvas, {
       el = orbitPitch(el, vertical);
     },
     start() {
-      $("#finder").hidden = $("#source").hidden = true;
+      search.hide();
+      $("#source").hidden = true;
     },
     hover(event) {
       const target = hit(event);
@@ -977,10 +1008,9 @@ function inspectStop(target) {
   const service = serviceIdentity(session.observed);
   const group = overlay.routeGroup(target);
   const unavailable = () => popup("Stop data unavailable. Try again.");
-  return navigation.open(loadFinder, () => {
-    if (!session.observed || !sameService(session.observed, service)) return;
-    if (!finder) return unavailable();
-    finder.inspect(group, service.mode, service.line, navigation.revision);
+  const current = () => session.observed && sameService(session.observed, service);
+  return navigation.open(search.load, finder => {
+    if (current()) finder.inspect(group, service.mode, service.line, current);
   }, unavailable);
 }
 function hit(e) {
@@ -1010,7 +1040,7 @@ function tapMap(e) {
       if (!trips?.active) return inspectStop(target);
       return;
     case "pole":
-      return finder.pick(target.pole);
+      return search.finder?.pick(target.pole);
     case "vehicle":
       trips?.close();
       return choose(target.vehicleId);
@@ -1063,60 +1093,18 @@ function showStationBoard(event) {
   return navigation.open(() => import("./rail-board.js"), ({ openRailBoard }) => {
     if (!button.isConnected || !button.getClientRects().length) return;
     openRailBoard((...view) => {
-      $("#finder").hidden = true;
-      $("input").blur();
-      finder?.clear();
+      search.hide();
+      search.finder?.clear();
       goToPlace(...view);
     });
   }, () => popup("Station board unavailable. Try again."), button);
 }
 $("#station-board").onclick = showStationBoard;
-$("#search").onclick = () => {
-  navigation.cancel();
-  sea.dismiss();
-  used("search");
-  finder?.clear();
-  $("#finder").hidden = !$("#finder").hidden;
-  if ($("#finder").hidden) return;
-  $("input").focus();
-  results();
-};
-$("input").oninput = results;
-function results() {
-  if (finder) return finder.results();
-  loadFinder();
-}
 function myLocation() {
   const ride = session.follow && session.pose;
   const point = ride || (session.steering && !session.walking ? eye : { x, z });
   const source = ride ? ride.mode + " " + ride.line : session.walking ? "on foot" : session.steering ? "below camera" : "map centre";
   return { x: point.x, z: point.z, name: "My location · " + source };
-}
-function loadFinder(){
-  return pendingFinder ??= import("./finder.js").then(({ createFinder }) => {
-    finder = createFinder({
-      navigation,
-      cities, colors, limits, project, goToPlace, board,
-      myLocation, showStationBoard,
-      walkingStops: () => session.walking && !sprint && movement.hud ? streetRegister.nearby(x,z) : [],
-      walkTo(row, line) {
-        if (!session.walking || sprint || !movement.hud) return;
-        if (filter && filter !== row.mode) setFilter("");
-        movement.hud.walkTo(row, line, online);
-        wake();
-      },
-      state: () => ({ vehicles, time: feedTime, online, x, z, w, h, history }),
-      followService(v) {
-        setFilter("");
-        choose(v.id);
-        followVehicle(v);
-      },
-    });
-    if (!$("#finder").hidden) finder.results(query.get("stop"));
-  }).catch(() => {
-    pendingFinder = null;
-    $("#results").textContent = "Search unavailable. Try again.";
-  });
 }
 function goToPlace(a, b, d, angle, elevation, aim) {
   steer("pan");
@@ -1131,7 +1119,7 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   lastTiles = -Infinity;
 }
 let feedSecond, feedTime;
-const shuffle = $("#shuffle");
+const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
 function cancelBoard() {
@@ -1165,7 +1153,7 @@ function board(service, hopping = false) {
   trips?.close();
   const v = service ?? pickRide(vehicles, feedSecond, session.observed);
   if (!v) {
-    if (shuffle.hidden || $("#finder").hidden) popup("No moving services near central Helsinki right now.");
+    if (shuffle.hidden || !search.visible) popup("No moving services near central Helsinki right now.");
     else $("#shuffle small").textContent = "No nearby rides yet · Try again";
     return;
   }
@@ -1176,7 +1164,7 @@ function board(service, hopping = false) {
     models.warmCabins();
     const message = "Boarding " + names[v.mode] + " " + v.line + "…";
     pendingBoard = { ...requestBoarding(v, online, hopping, performance.now()), message };
-    $("#finder").hidden = true;
+    search.hide();
     $("#source").textContent = message;
     $("#source").hidden = false;
     return;
@@ -1189,8 +1177,8 @@ function enterRide(v, hopping) {
   setFilter("");
   choose(v.id);
   if (hopping) $("#info").classList.add("hop-ride");
-  $("#finder").hidden = $("#source").hidden = true;
-  $("input").blur();
+  search.hide();
+  $("#source").hidden = true;
   lastTiles = -Infinity;
   rideFrame = 1;
   trackCamera("passenger");
@@ -1204,9 +1192,9 @@ function openTrips(request = { kind: "menu" }) {
   sea.dismiss();
   sprint?.close();
   if (trips?.active && request.kind !== "ticket") return trips.close();
-  finder?.clear();
-  $("#finder").hidden = $("#source").hidden = true;
-  $("input").blur();
+  search.finder?.clear();
+  search.hide();
+  $("#source").hidden = true;
   interruptTour();
   if (trips) return trips.open(request);
   return navigation.open(() => import("./excursions.js"), ({ excursions }) => {
@@ -1222,7 +1210,7 @@ function openTrips(request = { kind: "menu" }) {
       myLocation, history,
       async checkJourney(request) {
         const intent = navigation.revision();
-        await loadFinder();
+        const finder = await search.load();
         if (!request.current() || intent !== navigation.revision()) return;
         return finder.checkJourney({ ...request, onInspect: () => trips.close() });
       },
@@ -1291,13 +1279,9 @@ installMapKeyboard(window, {
   travel,
   actions: {
     dismiss: dismissForeground,
-    search() {
-      if ($("#finder").hidden) $("#search").click();
-      $("input").focus();
-      $("input").select();
-    },
+    search: search.focus,
     inTrips: () => !!trips?.active,
-    panelOpen: () => !$("#finder").hidden || !$("#source").hidden,
+    panelOpen: () => search.visible || !$("#source").hidden,
     walkCode: key => movement.hud?.enterCode(key),
     rideControl: action => rideExit?.control(action),
     hop() {
@@ -1329,11 +1313,7 @@ function dismissForeground() {
   }
   navigation.cancel();
   interruptTour();
-  if (!$("#finder").hidden) {
-    $("#finder").hidden = true;
-    $("#search").focus({preventScroll:true});
-    return;
-  }
+  if (search.visible) return search.hide(true);
   if (!$("#source").hidden) {
     $("#source").hidden = true;
     return;
@@ -1380,7 +1360,7 @@ function frame(now) {
   waveTime.value = now * 0.001;
   gestures.step(now - viewTime);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, now - viewTime, moveGround,
-    movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || !$("#finder").hidden || !$("#source").hidden);
+    movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || search.visible || !$("#source").hidden);
   if (movement.stick?.active) {
     gestureWork(now);
     movement.stick.move(Math.min(50, now - viewTime), sprint ? raceMove : session.walking ? moveGround : moveFly, session.walking, dist);
@@ -1407,7 +1387,7 @@ function frame(now) {
   const intro = replayRequested && !session.selected && !pendingBoard && !session.steering && replayIntro(now);
   replayRequested = false;
   const localView = !intro && !pendingBoard && dist < 2000 && !regional && !session.selected && !trips?.active &&
-    !launch && $("#finder").hidden;
+    !launch && !search.visible;
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
@@ -1794,13 +1774,13 @@ function frame(now) {
   const incoming = session.walking && movement.hud?.incoming;
   // @frame overlay
   overlay.draw({
-    path: activePath, vehicle: v, inRange, ribbon, filter, finder,
+    path: activePath, vehicle: v, inRange, ribbon, filter, finder: search.finder,
     hidden: session.chasing || trips?.quiet || flight !== null || paused !== null,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
     regional, dist, x, z, w, h,
   });
   if (sprint) {
-    if (!session.walking || session.selected || !$("#finder").hidden || !$("#source").hidden) sprint.close();
+    if (!session.walking || session.selected || search.visible || !$("#source").hidden) sprint.close();
     else if (sprint.running)
       sprint.frame(x, z, ctx, screen, raceStreetReady(x,z) && (!touchScreen || !!movement.stick));
   }
@@ -1825,60 +1805,46 @@ function frame(now) {
       warmPhotos(x, z, dist, () => !document.hidden && !navigating() && flight === null && !session.follow && !regional);
     frames = 0;
     last = now;
-    if (!$("#finder").hidden) {
-      if (!$("#results").children.length) results();
-      else finder?.refreshSaved();
-    }
+    search.refresh();
   }
   requestAnimationFrame(frame);
 }
-let visit;
-if (
-  !startTour &&
-  !replayCrossing &&
-  !rideId &&
-  linkedPlace
-) {
-  // Only an explicit camera link needs the search catalogue at startup.
-  visit = navigation.open(() => import("./places.js"), ({preset, focusPlace}) => {
-    focusPlace(preset(linkedPlace, w, h), goToPlace);
+const openingPanel = linkedPanel(query, startTour || rideId || replayCrossing);
+const initialPlace = !startTour && !replayCrossing && !rideId && linkedPlace;
+prepareMap(navigation, loadTerrain(), initialPlace && {
+  load: () => import("./places.js"),
+  apply({ preset, focusPlace }) {
+    focusPlace(preset(initialPlace, w, h), goToPlace);
     dist = targetDist;
     aimHeight = landmarkAim(subject, x, z, dist);
-  }, () => console.warn("Camera preset unavailable"));
-}
-const initialTerrain = loadTerrain();
-(visit ? Promise.all([visit, initialTerrain]) : initialTerrain).then(startMap);
+  },
+  failed: () => console.warn("Camera preset unavailable"),
+}).then(startMap);
 function openLinkedPanel() {
-  const trip = tripLink(query);
-  if (trip) return openTrips(trip);
-  const pole = query.get("stop");
-  if (pole && (pole === "nearby" || /^\p{L}{1,2}\d{4}(?:-\d{7})?$/u.test(pole)) && !startTour && !rideId && !replayCrossing) {
-    $("input").value = pole;
-    $("#finder").hidden = false;
-    results();
-  }
+  if (openingPanel?.trip) return openTrips(openingPanel.trip);
+  if (openingPanel?.stop) search.openLink(openingPanel.stop);
 }
 
 function restoreLink(update) {
-  // A planner refresh may retain its original stop URL. Resolve the saved
-  // request before allowing a stop link to take ownership of navigation.
-  if (update) {
-    const recovery = import("./api-client.js").then(({ recoverApp }) => recoverApp(update));
-    navigation.open(
-      () => Promise.all([recovery, loadFinder()]),
-      ([record]) => {
-        if (record?.feature === "journey" && finder) {
-          finder.recover(record).catch(() => popup("Could not restore the journey. Try search."));
-        } else openLinkedPanel();
-      },
-      openLinkedPanel,
-    );
-  } else openLinkedPanel();
+  if (!update) return openLinkedPanel();
+  // Consuming a recovery token changes the URL and session storage. Only
+  // do it while this intent still owns navigation. A valid journey wins
+  // over any older stop link, including if its view fails to load.
+  const failed = () => popup("Could not restore the journey. Try search.");
+  return navigation.open(
+    () => import("./api-client.js"),
+    ({ recoverApp }) => {
+      const record = recoverApp(update);
+      if (record?.feature !== "journey") return openLinkedPanel();
+      navigation.open(search.load, finder => finder.recover(record).catch(failed), failed);
+    },
+    failed,
+  );
 }
-function startMap() {
+function startMap(restore) {
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
-  if (!launch) restoreLink(updateToken);
+  if (restore && !launch) restoreLink(updateToken);
   if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
