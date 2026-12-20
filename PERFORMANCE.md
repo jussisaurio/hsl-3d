@@ -652,7 +652,7 @@ Counted opening JS grew from 427,180 to 428,084 gzip bytes. The local Pages buil
 
 The Pages build now compiles 305 close-up municipal meshes. The compiler joins placeholder walls, bakes facade coordinates, cuts the Kirjatalo arcade, removes solid canopy walls, opens the station hall and computes all visibility boxes and global bounds. The HSD1 header stores the bookshop flag and Float64 bounds. Float32 culling boxes precede an HSL4 stream preserving every corrected vertex and UV in original triangle order. Native window and wall ranges therefore remain valid. The worker reconstructs flat normals directly from the decoded triangles. A trial storing one exact normal per triangle in transposed byte lanes added 6.66 MB compressed. Applying only the baked UV and site edits to the opening base atlas also increased its station payload from 1,029,248 to 1,078,662 bytes, so the opening atlas keeps its current encoding.
 
-After `npm run build:pages`, run `node --expose-gc tests/compiled-detail.test.js --profile`. The release test loads every hashed file through the emitted decoder with bitmap creation stubbed, compares each field and the transfer list, and checks a reference digest from 83d6da7 across 694,975 triangles. It also checks malformed files, 10 MB compressed and 14.5 MB inflated input ceilings. Run `node tools/detail-pages-check.js` with and without `--fallback` to verify the Kirjatalo shop upload in Chrome using the decoder worker or an injected mesh message failure.
+After `npm run build:pages`, run `node --expose-gc tests/packed/compiled-detail.test.js --profile`. The release test loads every hashed file through the emitted decoder with bitmap creation stubbed, compares each field and the transfer list, and checks a reference digest from 83d6da7 across 694,975 triangles. It also checks malformed files, 10 MB compressed and 14.5 MB inflated input ceilings. Run `node tools/detail-pages-check.js` with and without `--fallback` to verify the Kirjatalo shop upload in Chrome using the decoder worker or an injected mesh message failure.
 
 | Local measurement | Original source processing | Offline compilation |
 | --- | ---: | ---: |
@@ -786,7 +786,7 @@ Run `node perf-lab.js --cadence-pair --images` to isolate the extra frame with t
 
 ## Compiled municipal base geometry
 
-Run `npm run build:pages` then `node tests/compiled-sheet.test.js --bench`. The Pages build stores the station openings, whole-sheet bounds and connected facade ranges in each HSM1 payload. The worker applies the shared floor and eaves heights to the original UV dictionary, then builds normals, visibility clusters and the final index. Precomputing the entire indexed stream increased the payload substantially in trials.
+Run `npm run build:pages` then `node tests/packed/compiled-sheet.test.js --bench`. The Pages build stores the station openings, whole-sheet bounds and connected facade ranges in each HSM1 payload. The worker applies the shared floor and eaves heights to the original UV dictionary, then builds normals, visibility clusters and the final index. Precomputing the entire indexed stream increased the payload substantially in trials.
 
 The mobile gate compares every packed sheet with the raw-data path, including vertex order, indices, normals, cluster bounds and sphere. Across 39 sheets (481,127 triangles, including 48,400 fitted wall triangles) the compressed geometry grew from 4,999,433 to 5,041,875 bytes. Station geometry grew from 1,029,248 to 1,035,517 bytes. The test caps total growth at 1% and keeps the original station budgets.
 
@@ -2290,7 +2290,7 @@ cause of the original gap.
 
 ### Indexed detail worker workspace
 
-Run `npm run build:pages`, `node tests/compiled-detail.test.js` and
+Run `npm run build:pages`, `node tests/packed/compiled-detail.test.js` and
 `node tools/detail-decode-profile.js` in a checkout with commit bb179a3.
 The Chrome profile bundles the decode handlers from that revision and
 the current source with the same compiler. Each order gets a new
@@ -2667,7 +2667,7 @@ initial module table shrank from 72,850 to 54,979 source bytes. Across
 the original JSON totals 2,134,481 bytes versus 1,058,495 bytes of
 compiled route payloads. A client only downloads selected routes.
 
-After building Pages run `node tests/route-codec.test.js` for hashes, index
+After building Pages run `node tests/packed/route-codec.test.js` for hashes, index
 coverage, exact round trips, malformed files and route match boundaries.
 Run `node tools/route-pages-check.js` for a direct bus 67 seat load and a
 simulated live 21N selection via the packaged search UI. The test

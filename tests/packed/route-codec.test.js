@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync as read, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { packRoute, routeIndex, unpackRoute } from "../route-codec.js";
+import { packRoute, routeIndex, unpackRoute } from "../../route-codec.js";
 
 const dir = "dist-pages/";
 const file = readdirSync(dir + "assets").find((k) => k.startsWith("data-"));
-const startup = (await import("../" + dir + "assets/" + file)).default;
+const startup = (await import("../../" + dir + "assets/" + file)).default;
 function payload(key) {
   const packed = read(dir + key);
   assert.equal(

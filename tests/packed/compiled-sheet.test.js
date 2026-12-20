@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync as read, readdirSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
-import { readSheet as original } from "../survey-sheet.js";
-import { readSheet as compiled, headerSize } from "../compiled-sheet.js";
-import { packSurvey } from "../survey-codec.js";
+import { readSheet as original } from "../../survey-sheet.js";
+import { readSheet as compiled, headerSize } from "../../compiled-sheet.js";
+import { packSurvey } from "../../survey-codec.js";
 
 const dir = "dist-pages/";
 const index = readdirSync(dir + "assets").find((n) => n.startsWith("data-"));
-const files = (await import("../" + dir + "assets/" + index)).default;
+const files = (await import("../../" + dir + "assets/" + index)).default;
 const sheets = [];
 let input = 0,
   bytes = 0,

@@ -1,17 +1,17 @@
-import { flatDetail } from "../detail-flat.js";
+import { flatDetail } from "../../detail-flat.js";
 import assert from "node:assert/strict";
 import { readFileSync as read, readdirSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { preparePage as original } from "../detail-mesh.js";
-import { preparePage as compiled } from "../compiled-detail.js";
-import { detailIndex } from "../detail-index.js";
+import { preparePage as original } from "../../detail-mesh.js";
+import { preparePage as compiled } from "../../compiled-detail.js";
+import { detailIndex } from "../../detail-index.js";
 
 const dir = "dist-pages/";
 const assets = readdirSync(dir + "assets");
 const table = (
   await import(
-    "../" + dir + "assets/" + assets.find((n) => n.startsWith("data-"))
+    "../../" + dir + "assets/" + assets.find((n) => n.startsWith("data-"))
   )
 ).default;
 const files = JSON.parse(gunzipSync(read(dir + table[detailIndex])));
@@ -42,7 +42,7 @@ globalThis.self = {
 globalThis.createImageBitmap = async () => ({});
 let output;
 await import(
-  "../" +
+  "../../" +
     dir +
     "assets/" +
     assets.find((n) => n.startsWith("decode-map.worker-"))

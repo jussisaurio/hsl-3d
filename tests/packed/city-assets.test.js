@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
 import { parse } from "node:path";
 
-import { readManifest } from "../infrastructure/pages-manifest.js";
+import { readManifest } from "../../infrastructure/pages-manifest.js";
 const { paths, bootstrap, retained } = readManifest(read("dist-pages/sw.js", "utf8"));
 assert.equal(retained.length, 0);
 const opening = new Set(bootstrap);

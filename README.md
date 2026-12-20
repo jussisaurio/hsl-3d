@@ -143,7 +143,17 @@ Run `npm run build:pages` followed by `npm run profile:transfer` to measure the 
 
 ## Development and deployment
 
-Run commands from the repository root. Unit tests live in `tests/`. Browser checks, benchmarks and profiling commands live in `tools/`. Vite starts from `index.html` and `main.js`.
+Run commands from the repository root. Vite starts from `index.html` and `main.js`.
+
+| Command | Scope |
+| --- | --- |
+| `npm run test:contracts` | Fast development checks for module boundaries and selected behaviours |
+| `npm run test:offline` | Architecture check and all offline Node tests, including tests next to feature code |
+| `npm run test:packed` | Tests in `tests/packed/` against an existing `dist-pages/`. Run `npm run build:pages` first for a fresh result |
+| `npm run test:python` | Local schedule and façade compiler fixtures. Requires Python 3.11+, NumPy and OpenCV |
+| `npm run test:inventory` | Counts by group. Use `npm run --silent test:inventory -- --json` for the file list |
+
+Use `*.test.js`, `*.test.mjs` or `*.test.cjs` for deterministic Node checks. Supply local fixtures or mock external services. Put tests that require the Pages build under `tests/packed/`. The inventory lists browser checks, network diagnostics and performance tools separately. These tools have individual setup requirements. Listing them does not launch them.
 
 Use Node 22.12+ and a browser with WebGL 2. Run `npm ci` and `npm run dev` for local development. Run `npm run build` and serve `dist/` at the site root for a static deployment. The runtime needs no API key. A live connection requires access to `wss://mqtt.hsl.fi/`.
 
