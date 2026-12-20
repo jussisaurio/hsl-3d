@@ -113,7 +113,7 @@ async function request(slot, key, compact) {
       premultiplyAlpha: "none",
       resizeWidth: compact ? 1024 : 2048,
       resizeQuality: "high",
-    });
+    }, { signal: controller.signal });
     if (controller.signal.aborted) return;
     recent.delete(key);
     if (blob.size <= 800000) recent.set(key, blob);

@@ -182,6 +182,7 @@ async function load(item, state, compact) {
     compact && item.group.width > 1024
       ? { resizeWidth: 1024, resizeQuality: "high" }
       : {},
+    { signal: state.controller.signal },
   );
   await uploadSlot();
   if (!item.wanted || state.controller.signal.aborted) {

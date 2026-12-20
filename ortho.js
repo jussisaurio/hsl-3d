@@ -135,7 +135,7 @@ export function updateOrtho(s, x, z, distance, renderer) {
         premultiplyAlpha: "none",
         resizeWidth: width,
         resizeQuality: "high",
-      }),
+      }, { signal: ctl.signal }),
     )
     .then(async (image) => {
       await uploadSlot();

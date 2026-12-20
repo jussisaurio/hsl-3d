@@ -20,7 +20,7 @@ export function streetPhoto(url, flipY, ready, anisotropy = 4) {
     const image = await decodeMap(await res.blob(), {
       imageOrientation: flipY ? "flipY" : "none",
       premultiplyAlpha: "none",
-    });
+    }, { signal: controller.signal });
     await uploadSlot();
     if (controller.signal.aborted) {
       image.close();

@@ -1,66 +1,102 @@
 import { assetFetch } from "./asset-url.js";
-import { preparePage } from "./detail-mesh.js";
-// A Blob can be shared across threads. Return ownership of the decoded
-// pixels to the renderer, keeping all resizing off the animation thread.
-let worker,
-  serial = 0,
-  disabled = false;
-const pending = new Map();
-export function decodeMap(source, options = {}, page) {
-  async function local() {
-    const mesh = page && (await preparePage(page));
-    const image = await createImageBitmap(source, options);
-    return page ? { image, mesh } : image;
+import { mapPixels } from "./map-pixels.js";
+
+const decodeTimeoutMs = 30_000;
+
+export function createMapDecoder(spawn, local = mapPixels) {
+  let worker,
+    serial = 0,
+    disabled = false;
+  const pending = new Map();
+
+  function retire() {
+    if (disabled) return;
+    disabled = true;
+    worker?.terminate();
+    worker = undefined;
+    for (const task of pending.values()) task.retry();
   }
-  if (disabled || typeof Worker === "undefined") return local();
-  return new Promise((resolve, reject) => {
-    const fallback = () => local().then(resolve, reject);
-    if (!worker) {
-      try {
-        worker = new Worker(
-          new URL("./decode-map.worker.js", import.meta.url),
-          { type: "module" },
-        );
-      } catch {
-        disabled = true;
-        fallback();
-        return;
-      }
-      worker.onmessage = ({ data: { id, image, mesh, error } }) => {
-        const task = pending.get(id);
-        if (!task) return image?.close();
+
+  function receive({ data: { id, image, mesh, error } }) {
+    const task = pending.get(id);
+    if (!task) return image?.close();
+    if (error) task.fail(new Error(error));
+    else task.accept({ image, mesh });
+  }
+
+  return function decode(source, options = {}, { page, signal } = {}) {
+    return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const id = ++serial;
+      let timer;
+      function release() {
         pending.delete(id);
-        if (error) task.reject(new Error(error));
-        else task.resolve(mesh ? { image, mesh } : image);
-      };
-      worker.onmessageerror = worker.onerror = () => {
-        if (disabled) return;
-        disabled = true;
-        worker.terminate();
-        for (const task of pending.values()) task.fallback();
-        pending.clear();
-      };
-    }
-    const id = ++serial;
-    pending.set(id, { resolve, reject, fallback });
-    try {
-      worker.postMessage({ id, source, options, page });
-    } catch {
-      pending.delete(id);
-      fallback();
-    }
-  });
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
+      }
+      function fail(error) {
+        release();
+        reject(error);
+      }
+      function cancel() {
+        fail(signal.reason);
+      }
+      function accept({ image, mesh }) {
+        release();
+        if (signal?.aborted) return image.close();
+        resolve(mesh ? { image, mesh } : image);
+      }
+      // Blobs are cloned, never transferred. Retain the abort listener
+      // during local recovery so a late bitmap still has an owner.
+      const request = { id, source, options, page };
+      function retry() {
+        pending.delete(id);
+        clearTimeout(timer);
+        local(request, signal).then(accept, fail);
+      }
+      signal?.addEventListener("abort", cancel, { once: true });
+      if (disabled) return retry();
+      if (!worker) {
+        try {
+          worker = spawn();
+          worker.onmessage = receive;
+          worker.onerror = worker.onmessageerror = retire;
+        } catch {
+          retire();
+          return retry();
+        }
+      }
+      pending.set(id, { accept, fail, retry });
+      timer = setTimeout(retire, decodeTimeoutMs);
+      try {
+        worker.postMessage(request);
+      } catch {
+        retry();
+      }
+    });
+  };
 }
+
+export const decodeMap = createMapDecoder(
+  () =>
+    new Worker(new URL("./decode-map.worker.js", import.meta.url), {
+      type: "module",
+    }),
+);
 
 // Avoid decoding an HTMLImageElement synchronously on the first GL upload.
 // Three cannot flip ImageBitmap during upload, so request flipY at decode.
 export async function decodeTexture(url, signal) {
   const response = await assetFetch(url, { signal });
   if (!response.ok) throw Error(url + " HTTP " + response.status);
-  const image = await decodeMap(await response.blob(), {
-    imageOrientation: "flipY",
-    premultiplyAlpha: "none",
-  });
+  const image = await decodeMap(
+    await response.blob(),
+    {
+      imageOrientation: "flipY",
+      premultiplyAlpha: "none",
+    },
+    { signal },
+  );
   if (signal?.aborted) {
     image.close();
     signal.throwIfAborted();

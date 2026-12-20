@@ -124,8 +124,10 @@ async function preparePage(entry, state, page, renderer, camera) {
   const { image: bitmap, mesh: prepared } = await decodeMap(
     blob,
     entry.compact ? { resizeWidth: 1536, resizeQuality: "high" } : {},
-    { source: data, key: page.key,
-      flat: !!program },
+    {
+      page: { source: data, key: page.key, flat: !!program },
+      signal: state.controller.signal,
+    },
   );
   if (prepared.indices) await program;
   await uploadSlot();

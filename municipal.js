@@ -520,24 +520,21 @@ export function photoDetail(entry, x, z, distance, camera, frustum, renderer, ba
     pending++;
     // Compact clients never need the original 2048² survey sheet.
     // Keep an original only while its tile is resident.
-    const source = desired===1024 && data.upgrade ? fetch(data.upgrade,{
-      signal:(data.fetch=new AbortController()).signal
-    }).then(response=>{
+    const { signal } = (data.fetch ??= new AbortController());
+    const source = desired===1024 && data.upgrade ? fetch(data.upgrade, { signal }).then(response=>{
       if(!response.ok) throw Error(response.status);
       return response.blob();
     }).then(blob=>{
       if(data.source){data.source=blob;data.upgrade=null;}
       return blob;
-    }) : desired <= 1024 ? data.source : (data.full ??= fetch(data.original, {
-      signal: (data.fetch = new AbortController()).signal
-    }).then(response => {
+    }) : desired <= 1024 ? data.source : (data.full ??= fetch(data.original, { signal }).then(response => {
       if (!response.ok) throw Error(response.status);
       return response.blob();
     }));
     Promise.resolve(source).then(blob=>decodeMap(blob, {
       resizeWidth: desired,
       resizeQuality: "high",
-    }))
+    }, { signal }))
       .then(async (bitmap) => {
         await uploadSlot();
         if (!data.source) {
@@ -546,7 +543,7 @@ export function photoDetail(entry, x, z, distance, camera, frustum, renderer, ba
         }
         const photo = aerialTexture(bitmap);
         if (renderer && bitmap.width >= 2048 &&
-            !await stagePhoto(renderer, photo, data.fetch.signal, () => !!data.source)) return;
+            !await stagePhoto(renderer, photo, signal, () => !!data.source)) return;
         const old = slot.value;
         slot.value = photo;
         old.image.close();

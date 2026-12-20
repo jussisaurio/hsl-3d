@@ -117,7 +117,7 @@ export function stream(s, renderer) {
         premultiplyAlpha: "none",
         resizeWidth: s.compact ? 528 : 1056,
         resizeQuality: "high",
-      });
+      }, { signal });
       signal.throwIfAborted();
       await uploadSlot();
       signal.throwIfAborted();
