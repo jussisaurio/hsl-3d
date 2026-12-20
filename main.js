@@ -938,6 +938,7 @@ function steer(enabled, onFoot = false) {
   if (walking && !walkHud) import("./walk-hud.js").then(m => {
     walkHud = m;
     m.trailScene(scene, freeCameraGround, walkRoof);
+    if (walking) finder?.refreshWalk();
   }).catch(() => {});
   if (!walking) walkHud?.update();
   freeEye = false;
@@ -2288,7 +2289,9 @@ function frame(now) {
   let cars, pedestrians;
   if (!regional) {
     streetFocus(street, x, z, range, camera.position);
+    const priorStops = nearbyStops;
     updateStops(street.x, street.z, street.range);
+    if (walking && priorStops !== nearbyStops) finder?.refreshWalk();
     updateSignals(street.x, street.z, street.range, signalPoles);
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

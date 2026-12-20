@@ -42,7 +42,7 @@ export function createFinder({
   const list = $("#results"),
     input = $("#finder input"),
     shuffle = $("#shuffle");
-  let index, request, watch, timer, card, map;
+  let index, request, watch, timer, card, map, refreshWalk;
   const keys = finderKeys(input, list);
   let aliases, translations, languageRequest;
   function names() {
@@ -76,6 +76,7 @@ export function createFinder({
   }
   let positions;
   async function inspect(dots, mode, line, intent) {
+    refreshWalk = null;
     const requestId = intent();
     keys.reset();
     refreshSaved = null;
@@ -528,7 +529,7 @@ export function createFinder({
     list.replaceChildren();
     list.scrollTop = 0;
     shuffle.hidden = !!term;
-    const onFoot = connections(term, x, z);
+    let onFoot = connections(term, x, z);
     if (!term || term === "nearby") {
       $("#shuffle small").textContent = "Board a moving service";
       const button = nearby();
@@ -649,6 +650,21 @@ export function createFinder({
     }
     // Keep Enter and Shift+Enter on the first exact vehicle. A busy line
     // can otherwise push its walking choices dozens of rows below the fold.
+    // The Walk module and streamed signs can arrive in either order after
+    // typing. Keep the vehicle buttons, keyboard selection and input intact.
+    const firstVehicle = exactLines.firstChild;
+    refreshWalk = () => {
+      if ($("#finder").hidden || fold(input.value) !== term) return;
+      const point = state();
+      const next = connections(term, point.x, point.z);
+      if (onFoot?.isConnected) onFoot.remove();
+      onFoot = next;
+      if (!next) return;
+      if (list.firstChild?.nodeType === Node.TEXT_NODE)
+        list.firstChild.remove();
+      if (firstVehicle?.isConnected) firstVehicle.after(next);
+      else list.prepend(next);
+    };
     if (onFoot && exactLines.firstChild) {
       onFoot.before(exactLines.firstChild);
       onFoot.after(exactLines);
@@ -924,6 +940,9 @@ export function createFinder({
     },
     inspect,
     results,
+    refreshWalk() {
+      refreshWalk?.();
+    },
     refreshSaved() {
       refreshSaved?.();
     },

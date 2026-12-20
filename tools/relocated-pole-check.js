@@ -33,6 +33,14 @@ try {
           path: "/tmp/new-pole-" + code + "-" + label + ".jpg",
         });
       try {
+        // Simulate a first Walk on a slow connection. Search must recover
+        // without a second keystroke or reopening the finder.
+        let release;
+        const ready = new Promise((resolve) => (release = resolve));
+        await page.route(/\/walk-hud[^/]*\.js(\?.*)?$/, async (route) => {
+          await ready;
+          await route.continue();
+        });
         await page.goto(base + "?stop=" + code);
         const card = page.locator("#stop-watch");
         await card.waitFor();
@@ -63,6 +71,7 @@ try {
         await click("#mode-walk");
         await click("#search");
         await page.fill("#finder input", "623");
+        release();
         await page.waitForSelector("[data-walk=" + code + "]");
         await shot("search");
         await click("[data-walk=" + code + "]");
