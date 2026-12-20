@@ -1,5 +1,10 @@
 import { paintPanel } from "./stop-led.js";
+export function printedLines(routes) {
+  return routes.split(" ", 7).join(" ");
+}
 export function paintLabel(ctx, [, , , flags, code, name, routes]) {
+  // Only the printed plate is space-limited. Keep the full register for boarding.
+  routes = printedLines(routes);
   ctx.fillStyle = "#faf9ed";
   ctx.fillRect(0, 0, 128, 64);
   ctx.fillStyle = flags & 1 ? "#007d59" : "#007ac4";

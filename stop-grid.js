@@ -11,44 +11,46 @@ export function stopPages(stops, ids = {}) {
     previous = new Map();
   stops.forEach((stop, rank) => {
     const key = path(column(stop[0]), row(stop[1]));
-    if (!pages.has(key)) pages.set(key, []);
+    if (!pages.has(key)) pages.set(key, Array.from({length:8}, () => []));
     // Stable distance ties must be independent of network completion order.
-    const rows = pages.get(key);
+    const columns = pages.get(key);
     const last = previous.get(key);
     const x = Math.round(stop[0] * 100),
       z = Math.round(stop[1] * 100);
-    const record = [
-      rank - (last?.rank ?? 0),
-      x - (last?.x ?? 0),
-      z - (last?.z ?? 0),
-      Math.round(stop[2] * 10000),
-      stop[3],
-      stop[4] + " " + stop[5],
-      stop[6],
-    ];
-    if (stop.length === 9)
-      record.push(Math.round(stop[7] * 100) - x, Math.round(stop[8] * 100) - z);
-    if ((stop[3] & 6) === 6 && ids[stop[4]] && benchSeed(stop[4]))
-      record.push(ids[stop[4]]);
-    rows.push(record);
+    // Group like values so gzip can reuse names and complete line lists
+    // without carrying unrelated angle and coordinate bytes in each match.
+    columns[0].push(rank - (last?.rank ?? 0));
+    columns[1].push(x - (last?.x ?? 0));
+    columns[2].push(z - (last?.z ?? 0));
+    columns[3].push(Math.round(stop[2] * 10000));
+    columns[4].push(stop[3]);
+    columns[5].push(stop[4] + " " + stop[5]);
+    columns[6].push(stop[6]);
+    if (stop[3] & 2) {
+      const shelter = [Math.round(stop[7] * 100) - x, Math.round(stop[8] * 100) - z];
+      if ((stop[3] & 4) && ids[stop[4]] && benchSeed(stop[4]))
+        shelter.push(ids[stop[4]]);
+      columns[7].push(shelter);
+    }
     previous.set(key, { x, z, rank });
   });
   return pages;
 }
 // Source coordinates use centimetres and angles use 1/10000 radians.
-export function readStops(rows) {
-  let x = 0,
-    z = 0,
-    rank = 0;
-  return rows.map((row) => {
-    rank += row[0];
-    x += row[1];
-    z += row[2];
-    const i = row[5].indexOf(" ");
-    const stop = [x / 100, z / 100, row[3] / 10000, row[4],
-      row[5].slice(0, i), row[5].slice(i + 1), row[6]];
-    if (row.length >= 9) stop.push((x + row[7]) / 100, (z + row[8]) / 100);
-    if (row[9]) stop.poleId = row[9];
+export function readStops([ranks, dx, dz, angles, flags, names, routes, shelters]) {
+  let x = 0, z = 0, rank = 0, next = 0;
+  return names.map((name, i) => {
+    rank += ranks[i];
+    x += dx[i];
+    z += dz[i];
+    const split = name.indexOf(" ");
+    const stop = [x / 100, z / 100, angles[i] / 10000, flags[i],
+      name.slice(0, split), name.slice(split + 1), routes[i]];
+    if (flags[i] & 2) {
+      const shelter = shelters[next++];
+      stop.push((x + shelter[0]) / 100, (z + shelter[1]) / 100);
+      if (shelter[2]) stop.poleId = shelter[2];
+    }
     stop.rank = rank;
     return stop;
   });

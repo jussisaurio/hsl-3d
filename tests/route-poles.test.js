@@ -40,7 +40,25 @@ console.log(counts, index.length - base.length, mismatch);
 const refs = index.map((s) => s.ref ?? s.code);
 assert.equal(new Set(refs).size, refs.length);
 assert.equal(mismatch, 0);
-assert(index.length - base.length >= 305);
+// Ten former search-only stops now have 3D signs. Preserve coverage
+// across both sources and catch duplicate IDs when a pole changes group.
+const streetIds = index
+  .filter((s) => s.id && (s.mode === "bus" || s.mode === "tram"))
+  .map((s) => s.id);
+assert.equal(new Set(streetIds).size, streetIds.length);
+assert(streetIds.length >= 6485 + 295);
+for (const [code, id, x, z] of [
+  ["H2417", 1220110, 1263.46, -1899.4],
+  ["H2416", 1220111, 1214.2, -1971.98],
+  ["H2420", 1220182, 727.03, -2455.74],
+  ["H2423", 1220282, 808.49, -2409.42],
+  ["E6137", 2613274, -14239.03, -3499.64],
+]) {
+  const pole = base.find((s) => s.id === id);
+  assert.equal(pole.code, code);
+  assert(Math.hypot(pole.x - x, pole.z - z) < 10, code);
+  if (code.startsWith("H")) assert(pole.lines.split(" ").includes("623"));
+}
 const stats = Object.values(counts);
 assert(stats.reduce((sum, c) => sum + c.unknown, 0) <= 19);
 assert(stats.every((c) => c.matched > 0));

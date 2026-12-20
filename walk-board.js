@@ -17,7 +17,20 @@ export function walkBoard(host, endpoint, pick, choose) {
     render(...frame);
     list.querySelector("button:enabled")?.focus({ preventScroll: true });
   };
-  host.replaceChildren(reset, list, hint, alerts);
+  // Inspect the rest of the same pole's board without dropping the
+  // requested ride. Change boarding preference only on an explicit pick.
+  const others = document.createElement("button");
+  others.className = "other-lines";
+  let browsing = false;
+  others.onclick = () => {
+    browsing = !browsing;
+    render(...frame);
+    host.scrollTop = 0;
+    (list.querySelector("button:enabled") || others).focus({
+      preventScroll: true,
+    });
+  };
+  host.replaceChildren(reset, list, others, hint, alerts);
   let frame,
     notices,
     shown = [];
@@ -25,14 +38,27 @@ export function walkBoard(host, endpoint, pick, choose) {
     frame = [rows, message, stop];
     pick.stop = stop;
     const destination = terminus(pick.to);
-    reset.hidden = !destination;
+    const different = rows.filter(
+      (row) =>
+        row.line &&
+        !row.cancelled &&
+        String(row.line) !== pick.wanted &&
+        terminus(row.to),
+    );
+    if (!pick.wanted || !different.length) browsing = false;
+    others.hidden = !pick.wanted || !different.length;
+    others.textContent = browsing
+      ? "← Back to " + pick.wanted
+      : "Other lines here";
+    others.setAttribute("aria-expanded", String(browsing));
+    reset.hidden = browsing || !destination;
     reset.textContent = destination ? "← All directions on " + pick.wanted : "";
     const matches = rows.filter(
       (row) =>
         (!pick.wanted || String(row.line) === pick.wanted) &&
         (!destination || terminus(row.to) === destination),
     );
-    shown = matches.slice(0, 3);
+    shown = browsing ? different : matches.slice(0, 3);
     const focus =
       list.contains(document.activeElement) &&
       document.activeElement.dataset.service;
@@ -59,13 +85,17 @@ export function walkBoard(host, endpoint, pick, choose) {
         row.scheduledAt ?? row.at,
       ]);
       button.disabled =
-        !!destination || !!row.cancelled || !row.line || !terminus(row.to);
+        (!browsing && !!destination) ||
+        !!row.cancelled ||
+        !row.line ||
+        !terminus(row.to);
       if (!button.disabled) {
         const label = row.line + " → " + row.to;
         button.title = "Wait for " + label;
         button.setAttribute("aria-label", button.title + " · " + when);
         button.onclick = () => {
           if (!button.isConnected) return;
+          browsing = false;
           pick.wanted = String(row.line);
           pick.to = row.to;
           choose(pick);
@@ -81,6 +111,7 @@ export function walkBoard(host, endpoint, pick, choose) {
       list.textContent = rows.length
         ? "No matching departure on this board"
         : message;
+    if (browsing) list.prepend("Other lines · check your destination");
     hint.textContent =
       (list.querySelector("button:enabled") ? "Tap to wait · " : "") +
       "Helsinki time · © Digitransit";

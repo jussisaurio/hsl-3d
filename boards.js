@@ -42,7 +42,7 @@ export function printGuide(
   text("Linjat / Linjer", 16, 145, 17, ink, 300, true);
   const lines = details?.length
     ? details
-    : routes.split(" ").map((line) => [line, ""]);
+    : routes.split(" ", 7).map((line) => [line, ""]);
   let y = 171;
   for (const [line, to] of lines) {
     text(line, 16, y, 21, accent, 62, true);

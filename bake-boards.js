@@ -22,7 +22,7 @@ const boards = {};
 for (const [x, z, , flags, code, label, lines] of read("stops.json")) {
   if (!(flags & 2)) continue;
   const details = [];
-  for (const line of lines.split(" ")) {
+  for (const line of lines.split(" ", 7)) {
     const group = routes.get((flags & 1 ? "tram" : "bus") + line + "|" + label);
     if (!group) continue;
     let best = null,

@@ -165,10 +165,13 @@ console.log(
 
 // Guard the electronic display at the exact UV crop used in stops.js.
 const { paintPanel, panelWidth, splitRoutes, supported } = await import("../stop-led.js");
+const { printedLines } = await import("../stop-label.js");
 const display = new Uint32Array(128 * 128);
 let wrapped = 0;
-for (const [, , , , code, name, routes] of stops) {
-  assert(supported(name + routes), code);
+for (const [, , , , code, name, services] of stops) {
+  assert(supported(name + services), code);
+  const routes = printedLines(services);
+  assert.equal(routes, services.split(" ").slice(0,7).join(" "));
   const split = splitRoutes(routes);
   const lines = split < 0 ? [routes] : [routes.slice(0, split), routes.slice(split + 1)];
   assert.equal(lines.join(" "), routes);

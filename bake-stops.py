@@ -99,6 +99,7 @@ def extract(path, stops):
     }
     query = osm.filter.TagFilter(
         ("highway", "bus_stop"),
+        ("highway", "construction"),
         ("public_transport", "platform"),
         ("shelter_type", "public_transport"),
         ("railway", "tram"),
@@ -134,6 +135,10 @@ def extract(path, stops):
             continue
         rail = tags.get("railway") in ("tram", "light_rail")
         width = 1.55 if rail else widths.get(tags.get("highway"))
+        # Construction centre lines are geometry, not evidence that a
+        # road is open. Only use them near a separately confirmed platform.
+        if tags.get("highway") == "construction":
+            width = widths.get(tags.get("construction"))
         shelter = tags.get("shelter_type") == "public_transport"
         if not width and not shelter:
             continue
@@ -205,6 +210,16 @@ def bake(stops, platforms, roads, roofs):
                 for line, rail, _ in adjacent
             )
 
+        # A temporary platform can border both a roadway and tram tracks.
+        # Try a small lateral adjustment, keeping the road and rail margins.
+        if not tram and not clear(sign) and any(rail for _, rail, _ in adjacent):
+            for delta in (0.5, -0.5, 1, -1):
+                candidate = move(sign, out, delta)
+                if (abs(shift + delta) <= 3.5
+                        and math.dist(candidate, nearest(candidate, lane)) >= width + 0.45
+                        and clear(candidate, 0.1)):
+                    sign = candidate
+                    break
         if not clear(sign) or any(
             math.dist(sign, other) < 1.9 for other in nearby(occupied, sign)
         ):
@@ -253,7 +268,7 @@ def bake(stops, platforms, roads, roofs):
             furnishings,
             code,
             name,
-            " ".join(lines[:7]),
+            " ".join(lines),
         ]
         if center:
             row.extend([round(center[0], 2), round(center[1], 2)])

@@ -1,10 +1,10 @@
 # Street-level stop details
 
-The map uses 6,481 bus and tram stops matched between [HSL via Digitransit](https://www.digitransit.fi/en/developers/apis/1-routing-api/stops) and the [OpenStreetMap extract published by HSL](https://www.hsl.fi/hsl/avoin-data). Retrieved 13 December 2026. HSL stop and service metadata are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The derived spatial database in `public/stops.json` is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+The map uses 6,492 bus and tram stops matched between [HSL via Digitransit](https://www.digitransit.fi/en/developers/apis/1-routing-api/stops) and the [OpenStreetMap extract published by HSL](https://www.hsl.fi/hsl/avoin-data). Retrieved 20 December 2026. HSL stop and service metadata are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The derived spatial database in `public/stops.json` is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 Run `uv run bake-stops.py` with Node 22.12+ and a Digitransit key set in the project's `.env.local`. The script downloads the HSL map extract into temporary storage. To reuse an extract, supply its .osm.pbf path as an argument. Run `node tests/stops.test.js` to validate references, placements and batch capacity.
 
-The builder matches active stop codes and checks location proximity. Orientation follows nearby road or tram segments. Signs can move up to 3.5 m toward the pavement to clear the rendered carriageway. The builder omits uncertain or obstructed stops. Shelters require an explicit OSM shelter tag. Of 3,214 shelters, 45 use the nearest compatible mapped roof centre. The rest use estimated offsets along the platform with clearance checks against nearby roads and rails. Bench, bin and electronic display details follow mapped amenities. The shapes, proportions and materials are illustrative. Panels show up to seven line numbers from the data snapshot and do not display departure predictions.
+The builder matches active stop codes and checks location proximity. Orientation follows nearby road or tram segments. A mapped road under construction can supply the bearing at a matched stop. This does not open the road to simulated traffic. Signs can move up to 3.5 m toward the pavement to clear the rendered carriageway. The builder omits uncertain or obstructed stops. Shelters require an explicit OSM shelter tag. Of 3,217 shelters, 45 use the nearest compatible mapped roof centre. The rest use estimated offsets along the platform with clearance checks against nearby roads and rails. Bench, bin and electronic display details follow mapped amenities. The shapes, proportions and materials are illustrative. Search and Walk use the full list of lines. Printed panels show up to seven line numbers from the data snapshot and do not display departure predictions.
 
 Rows contain projected x and z in metres, road bearing in radians measured from the x axis toward increasing z, flags, stop code, name, line numbers and optionally the shelter centre x and z. Flag values are 1 for tram, 2 for shelter, 4 for bench, 8 for electronic display and 16 for bin.
 
@@ -12,7 +12,7 @@ Rows contain projected x and z in metres, road bearing in radians measured from 
 
 The Rautatientori shelter uses [a Helsinki City Museum view of the side glass and mounts](https://www.finna.fi/Record/hkm.bb9759fe-417a-4668-a39d-0653e89b4dfb) and [a view of the bench and canopy](https://www.finna.fi/Record/hkm.26234f67-130b-4b9e-9cb3-e46566451bda) as visual references. Other shelters reuse the proportions. Seating, phone use and foot traffic are simulated. The seat height and leg lengths determine the hip and knee angles. Walkers make a detour around nearby shelter footprints.
 
-Run `npm run bake:boards` after rebuilding the stop and route data. The four nearest shelters within 62 m of the camera target share a single sheet of route panels. Each panel uses a representative route pattern with the same mode, line and stop name within 13 m of the stop position. The snapshot matched 3,030 shelters. The panel lists destinations and as many as eight subsequent stops on the first matched line. Different trips and diversions can have different stop sequences. These are illustrative displays without live departure times.
+Run `npm run bake:boards` after rebuilding the stop and route data. The four nearest shelters within 62 m of the camera target share a single sheet of route panels. Each panel uses a representative route pattern with the same mode, line and stop name within 13 m of the stop position. The snapshot matched 3,031 shelters. The panel lists destinations and as many as eight subsequent stops on the first matched line. Different trips and diversions can have different stop sequences. These are illustrative displays without live departure times.
 
 The reverse face at 128 central shelters shows a shared [street map](public/stop-map.webp) with a red pin at each display location. It uses local OpenFreeMap tiles, © OpenStreetMap contributors, and tram and metro paths from the December 2026 HSL / Digitransit snapshot. The artwork and label selection are original. The actual posters at each stop were not surveyed. The display is for the simulation only.
 
@@ -48,7 +48,7 @@ Run `npm run test:portraits` to capture matching daylight and night poses in Chr
 
 ## Stop Watch and next-stop reports
 
-Run `node bake-stop-ids.js` after rebuilding the stop register. It uses the same local Digitransit configuration and stores only a public pole-code to GTFS stop ID lookup. The snapshot retrieved on 16 December 2026 matches 6,468 of the 6,481 mapped poles to unique IDs by code, mode and location. The distance tolerance includes the original platform matching radius and the pavement adjustment. Ambiguous and unmatched poles keep sightings only. The lookup in `public/stop-ids.json` uses HSL stop metadata under CC BY 4.0. The Pages build combines it with the on-demand stop search data, dropping shelter coordinates from that download. Street rendering continues to use the original spatial pages.
+Run `node bake-stop-ids.js` after rebuilding the stop register. It uses the same local Digitransit configuration and stores only a public pole-code to GTFS stop ID lookup. The snapshot retrieved on 20 December 2026 matches 6,485 of the 6,492 mapped poles to unique IDs by code, mode and location. The distance tolerance includes the original platform matching radius and the pavement adjustment. Ambiguous and unmatched poles keep sightings only. The lookup in `public/stop-ids.json` uses HSL stop metadata under CC BY 4.0. The Pages build combines it with the on-demand stop search data, dropping shelter coordinates from that download. Street rendering continues to use the original spatial pages.
 
 The [HFP v2 topic](https://www.digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/) carries a numeric next-stop ID until the vehicle passes or leaves that stop. Stop Watch uses the same time sample as the displayed vehicle. End-of-line, missing and stale reports cannot produce a next-stop label. The distance is straight-line, not an arrival forecast. Run `npm run test:stop-search` for packaged browser tests including two vehicles at opposite poles.
 
@@ -68,15 +68,15 @@ Some train platforms share a public code. For those, shared links and saved stop
 
 Run `node bake-route-stops.js` with the local Digitransit configuration after
 refreshing routes, platform stops and pole IDs. The source is the HSL routing
-API stop register, queried on 17 December 2026. Match mode, name and the
+API stop register, queried on 20 December 2026. Match mode, name and the
 five-decimal coordinates used in the route files. The first map selection
 loads the hashed coordinate-to-GTFS lookup. This avoids inferring the platform
 from the position of a 3D sign, which can move to clear a road.
 
-Of 29,468 in-bounds route stop entries, 29,362 map to a single ID and 87
-have multiple IDs at the same position. The other 19 open a name search.
+Of 30,518 in-bounds route stop entries, 30,415 map to a single ID and 87
+have multiple IDs at the same position. The other 16 open a name search.
 Several dots can overlap at wide zooms, so a tap may also offer a list of
-nearby platforms. Search and Stop Watch include 305 additional in-bounds
+nearby platforms. Search and Stop Watch include 295 additional in-bounds
 bus and tram stops without modeled signs. Additional stops that share a
 code use an ID suffix to preserve existing links. Run
 `node tests/route-poles.test.js` to audit every pattern and

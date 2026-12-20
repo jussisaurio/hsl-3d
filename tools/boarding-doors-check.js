@@ -273,6 +273,13 @@ try {
           await summary.click();
           await pick.click();
           await summary.filter({ hasText: "1 related" }).waitFor();
+          await panel.locator(".other-lines").click();
+          assert.match(await panel.innerText(), /Jakomäki/);
+          assert.doesNotMatch(await panel.innerText(), /Viikki/);
+          assert.match(await guide.innerText(), /Latokartano/);
+          await panel.locator(".other-lines").click();
+          await summary.filter({ hasText: "1 related" }).waitFor();
+          assert.equal(requests, 1);
           await summary.click();
           assert.match(await panel.innerText(), /Temporary stop/);
           assert.doesNotMatch(await panel.innerText(), /Short turn|Wrong stop/);

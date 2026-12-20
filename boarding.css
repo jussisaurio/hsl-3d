@@ -320,12 +320,14 @@
   background: none;
   cursor: default;
 }
+#walk-times .other-lines,
 #walk-times .all-headsigns {
   width: 100%;
   min-height: 36px;
   font-size: 13px;
   color: #91f5de;
 }
+#walk-times .other-lines[hidden],
 #walk-times .all-headsigns[hidden] {
   display: none;
 }

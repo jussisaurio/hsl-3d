@@ -48,12 +48,14 @@ export function watchBoard(stop, node, filter, onDraw) {
     watched = boarding?.line || "",
     destination = boarding?.to || "",
     selectedTime = boarding?.scheduledAt,
+    selectedTrip,
     lastLed = "";
-  function select(row) {
+  function select(row, replace = false) {
     const previous = selectedTime,
       previousLine = watched;
     boarding = null;
-    watched = row && !watched ? String(row.line) : "";
+    watched = row && (!watched || replace) ? String(row.line) : "";
+    selectedTrip = watched ? row.tripId : undefined;
     destination = watched ? row.to || "" : "";
     selectedTime = watched ? (row.scheduledAt ?? row.at) : undefined;
     filter.change(watched, destination);
@@ -138,7 +140,7 @@ export function watchBoard(stop, node, filter, onDraw) {
         };
         node.append(reload);
       }
-      let shown;
+      let shown, later;
       if (boarding) {
         // Even a later train with an identical headsign is a different
         // departure. Keep the planner time visible outside the board window.
@@ -161,14 +163,29 @@ export function watchBoard(stop, node, filter, onDraw) {
       } else if (watched) {
         const choices = values.filter(
           (row) =>
-            String(row.line) === watched &&
-            (row.to || "") === destination &&
-            !row.cancelled,
+            String(row.line) === watched && (row.to || "") === destination,
         );
-        const picked =
-          choices.find((row) => (row.scheduledAt ?? row.at) === selectedTime) ||
-          choices[0];
-        shown = picked ? [picked] : [];
+        // A live estimate can change. Identify a cancelled departure by its
+        // trip and timetable time, never by its current row on the board.
+        const exact = choices.find(
+          (row) =>
+            (row.scheduledAt ?? row.at) === selectedTime &&
+            (!selectedTrip || row.tripId === selectedTrip),
+        );
+        shown = exact ? [exact] : [];
+        if (current && (!exact || exact.cancelled)) {
+          title.textContent =
+            hhmm(selectedTime * 1000) +
+            (exact ? " departure" : " missing from board") +
+            " · © Digitransit";
+          later = choices.find(
+            (row) =>
+              !row.cancelled &&
+              (row.scheduledAt ?? row.at) > selectedTime &&
+              (!selectedTrip || row.tripId !== selectedTrip),
+          );
+          if (later) shown.push(later);
+        }
       } else shown = values.slice(0, 3);
       services = shown;
       notices.refresh();
@@ -184,6 +201,12 @@ export function watchBoard(stop, node, filter, onDraw) {
         title.textContent =
           "Tap a line · © Digitransit " + hhmm(entry.time) + " Helsinki";
       for (const row of shown) {
+        const alternative = row === later;
+        if (alternative) {
+          const label = document.createElement("small");
+          label.textContent = "Later departure · tap to watch";
+          node.append(label);
+        }
         const line = document.createElement("button");
         line.disabled = !row.line || row.cancelled;
         if (!line.disabled) {
@@ -195,9 +218,9 @@ export function watchBoard(stop, node, filter, onDraw) {
           );
           line.setAttribute(
             "aria-pressed",
-            String(watched === String(row.line)),
+            String(!alternative && watched === String(row.line)),
           );
-          line.onclick = () => select(row);
+          line.onclick = () => select(row, alternative);
         }
         for (const text of [
           row.line,
@@ -212,6 +235,11 @@ export function watchBoard(stop, node, filter, onDraw) {
         node.append(line);
       }
 
+      if (!boarding && watched && shown[0]?.cancelled && !later) {
+        const none = document.createElement("small");
+        none.textContent = "No later match on this board";
+        node.append(none);
+      }
       if (focused?.watchLine) {
         const buttons = Array.from(
           node.querySelectorAll("[data-watch-line]"),
@@ -290,7 +318,8 @@ let endWalk, checkWalk, walkPick, walkFrame;
 export function readWalkTimes(code, show) {
   const pick = (walkPick = { code, show });
   checkWalk?.();
-  if (walkFrame?.code === code) show(walkFrame.rows, walkFrame.message, walkFrame.stop);
+  if (walkFrame?.code === code)
+    show(walkFrame.rows, walkFrame.message, walkFrame.stop);
   return () => {
     if (walkPick !== pick) return;
     walkPick = null;
