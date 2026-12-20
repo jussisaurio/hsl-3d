@@ -11,7 +11,9 @@ test("cancel immediately releases busy state and ignores late success and failur
     const seen = [];
     const result = nav.open(() => pending.promise, value => seen.push(value), err => seen.push(err), button);
     assert.equal(attrs.get("aria-busy"), "true");
+    assert(nav.pending);
     nav.cancel();
+    assert(!nav.pending);
     assert.equal(attrs.size, 0);
     await result;
     if (fail) pending.reject(Error("offline"));
@@ -33,7 +35,9 @@ test("older completion cannot clear a newer request on the same button", async (
   await old;
   assert.equal(attrs.get("aria-busy"), "true");
   pending.resolve("new");
+  assert(nav.pending);
   await next;
+  assert(!nav.pending);
   assert.equal(attrs.size, 0);
   assert.deepEqual(seen, ["new"]);
 });

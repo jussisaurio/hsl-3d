@@ -13,7 +13,7 @@ const site = await createServer({
           "platform.cars = cars;",
           `
     platform.cars = cars;
-    if (walking && cars) {
+    if (session.walking && cars) {
       const probe = window.streetCheck ??= {x,z,nearest:Infinity,frames:0,overlap:0,stopped:0};
       probe.frames++;probe.end=[x,z];
       for(const car of cars){

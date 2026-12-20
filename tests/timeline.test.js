@@ -7,7 +7,8 @@ function compare(v, time, online) {
   let i = p.length - 1;
   while (i > 0 && p[i].time > time) i--;
   const a = p[i],
-    b = p[i + 1] || a;
+    next = p[i + 1],
+    b = !next || next.line !== a.line || (v.mode !== "ferry" && next.to !== a.to) ? a : next;
   const f = Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time || 1)));
   const expected =
     time - a.time > 35 || a.time - time > 4

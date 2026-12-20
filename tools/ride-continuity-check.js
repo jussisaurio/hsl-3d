@@ -38,7 +38,8 @@ function inject(src, id) {
     src,
     "monitor?.mark(8);",
     `monitor?.mark(8);
- window.ageWait ??= () => {waitingSince -= 70000;};
+ const {selected,follow,chasing,operator:operatorSeat,seated:seatRide,held:heldPose}=session;
+ window.ageWait ??= () => session.resume(performance.now()-70000);
  if(window.captureFirst&&window.rideKey&&selected===window.focusRide){
    window.captureFirst=false;
    const canvas=document.createElement("canvas");
@@ -106,7 +107,7 @@ try {
     const clock = Date.now;
     window.later = 0;
     Date.now = () => clock() + window.later;
-    window.report = (active = true) => {
+    window.report = (active = true, destination = "Torpparinmäki") => {
       const t = Date.now() / 1000 - 4.1;
       const data = [1, 2, 3].map((i) => [
         t,
@@ -126,7 +127,7 @@ try {
           "bus",
           "resume-bus",
           "67",
-          "Torpparinmäki",
+          destination,
           60.171,
           24.94,
           15,
@@ -368,6 +369,17 @@ try {
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.report());
   assert(!(await next()).chasing);
+  assert(await page.locator("#info").isHidden());
+  await board("resume-bus", "before-reuse");
+  await page.evaluate(() => {
+    window.later += 180000;
+    window.report(false);
+  });
+  await wait(() => window.rideTrace.at(-1).held);
+  await page.evaluate(() => window.report(true, "Another destination"));
+  await wait(() => !window.rideTrace.at(-1).held);
+  const replaced = await next();
+  assert(!replaced.id && !replaced.chasing, "Reconnected to a different trip under the old fleet number");
   assert(await page.locator("#info").isHidden());
   assert.deepEqual(errors, []);
 } finally {

@@ -29,5 +29,5 @@ export function createNavigation() {
       if (request === revision) clearBusy();
     }
   }
-  return { cancel, open, revision: () => revision };
+  return { cancel, open, revision: () => revision, get pending() { return !!release; } };
 }

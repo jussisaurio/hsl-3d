@@ -1,3 +1,5 @@
+import { continuesService } from "./domain/service.js";
+
 const angleDelta = (a, b) => ((b.angle - a.angle + 540) % 360) - 180;
 
 // Streams are strictly ordered. Usually the last bracket still contains time.
@@ -9,7 +11,8 @@ export function sample(v, time, online, out = {}) {
   while (i + 1 < p.length && p[i + 1].time <= time) i++;
   v.cursor = i;
   const a = p[i],
-    b = p[i + 1] || a;
+    next = p[i + 1],
+    b = next && continuesService(v.mode, a, next) ? next : a;
   if (time - a.time > 35 || a.time - time > 4) return null;
   const f = Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time || 1)));
   // Alignment changes the returned pose. Never mutate a recorded point.
@@ -55,6 +58,7 @@ export function interpolate(v, time, online) {
   if (result && v.mode !== "ferry" && v.cursor + 1 < v.points.length) {
     const from = v.points[v.cursor],
       until = v.points[v.cursor + 1];
+    if (!continuesService(v.mode, from, until)) return result;
     v.from = from;
     v.until = until;
     v.duration = until.time - from.time;

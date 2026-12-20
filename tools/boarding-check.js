@@ -15,23 +15,23 @@ const site = await createServer({
     window.footPosition=()=>[x,z];
     window.startPass=()=>board(vehicles.find(v=>v.id==="6-1082"),true);
     window.approach=(a=240,b=385)=>{
-      steer(true,true);
+      steer('walk');
       x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
     };
     window.attemptLateExit=()=>{
-      const v=vehicles.find(a=>a.id===selected);
+      const v=vehicles.find(a=>a.id===session.selected);
       const old=v.speed;
       v.speed=3;
       document.querySelector('#alight').click();
       v.speed=old;
-      return !walking && chasing && selected===v.id;
+      return !session.walking && session.chasing && session.selected===v.id;
     };
     window.deferBoarding=()=>{
       const ready = readyToBoard;
       readyToBoard = () => false;
       try {
         document.querySelector('#boarding [data-vehicle="6-1082"]').click();
-        if (!walking || selected || !pendingBoard) return false;
+        if (!session.walking || session.selected || !pendingBoard) return false;
         // The next sample has the same fleet number and a different destination.
         pendingBoard.service.to = "Previous trip";
         return true;
@@ -39,14 +39,14 @@ const site = await createServer({
         readyToBoard = ready;
       }
     };
-    window.boardingSettled=()=>!pendingBoard && walking && !selected;
+    window.boardingSettled=()=>!pendingBoard && session.walking && !session.selected;
     window.attemptLateBoarding=()=>{
       const v=vehicles.find(v=>v.id==="6-1082");
       const speed=v.speed;
       v.speed=3;
       document.querySelector('#boarding [data-vehicle="6-1082"]').click();
       v.speed=speed;
-      return walking && !selected;
+      return session.walking && !session.selected;
     };`
         );
       },

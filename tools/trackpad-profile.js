@@ -97,7 +97,7 @@ const server = profile
             if (!id.endsWith("/main.js")) return;
             const marks = [
               "const feed = read(now,",
-              "let v = vehicles.find((a) => a.id === selected);",
+              "const wasWaiting = session.held;",
               "if (rideFrame !== 1 && now - lastTiles > tileInterval)",
               "const bearing = cab",
               "updateStops(street.x, street.z, street.range);",

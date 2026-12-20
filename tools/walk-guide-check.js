@@ -16,13 +16,13 @@ const site = await createServer({
           src
             .replace(
               "vehicles = feed.vehicles;",
-              "vehicles = walking ? [] : feed.vehicles;",
+              "vehicles = session.walking ? [] : feed.vehicles;",
             )
             .replace(
               "online = feed.online;",
-              "online = walking || feed.online;",
+              "online = session.walking || feed.online;",
             ) +
-          "\nwindow.atPole=()=>{steer(true,true);x=-62;z=456;lastTiles=-Infinity;};"
+          "\nwindow.atPole=()=>{steer('walk');x=-62;z=456;lastTiles=-Infinity;};"
         );
       },
     },

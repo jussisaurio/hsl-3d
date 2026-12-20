@@ -1,0 +1,152 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Session, initialRideView } from "../application/session.js";
+import { interpolate } from "../timeline.js";
+
+const bus = {
+  id: "vehicle",
+  line: "67",
+  mode: "bus",
+  to: "Centre",
+  x: 1,
+  z: 2,
+  angle: 30,
+  time: 10,
+  speed: 3,
+};
+const feed = (v, online = true) => ({
+  online,
+  connected: true,
+  time: 10,
+  vehicles: v ? [v] : [],
+});
+function ride(v = bus, online = true) {
+  const session = new Session();
+  session.select(v, online);
+  assert(session.track("operator"));
+  return session;
+}
+
+test("inspection preserves walking until a valid camera takes ownership", () => {
+  const s = new Session();
+  assert(!s.track("passenger"));
+  s.navigate("walk");
+  s.select(bus, true);
+  assert(s.walking);
+  assert(!s.track("railSide"));
+  assert(s.walking);
+  assert(s.track("passenger"));
+  assert(s.seated && s.chasing && !s.steering);
+  s.releaseFollow();
+  assert(s.seated);
+  s.track("follow");
+  s.releaseFollow();
+  assert.equal(s.view, "pan");
+  assert.equal(s.selected, bus.id);
+  s.navigate("walk");
+  assert(!s.selected);
+  assert.throws(() => s.navigate("operator"));
+  s.select({ ...bus, mode: "metro" }, true);
+  assert(!s.track("cab"));
+  assert(s.track("follow"));
+});
+
+test("reused mutable feed objects cannot move a held seat or become a boarding candidate", () => {
+  const v = { ...bus, hinges: [1], railOffsets: [2], doors: 1 };
+  const s = ride(v);
+  v.hinges[0] = 4;
+  v.railOffsets[0] = 6;
+  v.x = 5;
+  const stale = { ...feed(v), connected: false };
+  const held = s.sample(stale, 100);
+  assert.equal(s.observed, undefined);
+  assert.equal(s.pose, held);
+  assert.equal(held.x, 1);
+  assert.deepEqual(held.hinges, [1]);
+  assert.deepEqual(held.railOffsets, [2]);
+  assert.equal(held.doors, null);
+  assert.equal(held.speed, null);
+  const display = s.display(stale.vehicles);
+  assert.deepEqual(display, [held]);
+  assert.deepEqual(stale.vehicles, [v]);
+  assert.equal(v.speed, 3);
+  assert(s.track("passenger"));
+  assert(s.held);
+  assert.equal(s.sample(feed(v), 200), v);
+  assert(!s.held);
+  assert.equal(s.observed, v);
+  assert.equal(s.pose, v);
+  assert.equal(display.length, 1);
+  assert.equal(s.view, "passenger");
+});
+
+test("live reconnect gets a fresh window after suspension, replay can wait across a loop", () => {
+  const s = ride();
+  assert(s.sample(feed(null), 0));
+  s.resume(90000);
+  assert(s.sample(feed(null), 149999));
+  assert.equal(s.sample(feed(null), 150000), undefined);
+  assert.equal(s.loss, "expired");
+  const recorded = ride(bus, false);
+  assert(recorded.sample(feed(null, false), 0));
+  assert(recorded.sample(feed(null, false), 300000));
+  assert.equal(recorded.sample(feed(bus, false), 300001), bus);
+  assert(recorded.operator);
+});
+
+test("a reused fleet number cannot transfer a rider across services or sources", () => {
+  for (const change of [{ line: "68" }, { to: "Depot" }, { mode: "train" }]) {
+    const v = { ...bus };
+    const s = ride(v);
+    s.sample(feed(null), 0);
+    Object.assign(v, change);
+    assert.equal(s.sample(feed(v), 1), undefined);
+    assert.equal(s.loss, "reassigned");
+  }
+  const s = ride();
+  assert.equal(s.sample(feed(bus, false), 0), undefined);
+  assert.equal(s.loss, "source");
+});
+
+test("ferry can turn around on its line until the recording ends", () => {
+  const ferry = { ...bus, mode: "ferry" };
+  const s = ride(ferry, false);
+  const back = { ...ferry, to: "Island" };
+  assert.equal(s.sample(feed(back, false), 0), back);
+  assert.equal(s.sample(feed(back, false), 1, true), undefined);
+  assert.equal(s.loss, "crossing");
+});
+
+test("initial URL views are scoped to one ride", () => {
+  assert.equal(initialRideView("bus", "seat"), "operator");
+  assert.equal(initialRideView("train", "seat"), "passenger");
+  assert.equal(initialRideView("train", "side"), "railSide");
+  assert.equal(initialRideView("ferry", "deck", true), "alongside");
+  assert.equal(initialRideView("ferry", null, true), "chase");
+  assert.equal(initialRideView("tram", "side"), "alongside");
+});
+
+test("cached and uncached motion cannot drift towards a future assignment", () => {
+  const next = { ...bus, time: 20, to: "Depot", x: 300 };
+  const stream = { id: bus.id, mode: bus.mode, pose: {}, points: [bus, next] };
+  for (const time of [10, 14, 19.99, 20, 13]) {
+    const pose = interpolate(stream, time, true);
+    assert.equal(pose.x, time < 20 ? bus.x : next.x);
+    assert.equal(pose.to, time < 20 ? bus.to : next.to);
+  }
+});
+
+test("every reported mode has an orbit and only supported ride commands", async () => {
+  const { modes } = await import("../domain/observation.js");
+  for (const mode of modes) {
+    const s = new Session();
+    s.select({ ...bus, mode }, true);
+    assert(s.canTrack("follow"), mode);
+    assert.equal(s.canTrack("cab"), ["bus", "tram", "train"].includes(mode));
+    assert.equal(s.canTrack("passenger"), mode !== "metro");
+    assert.equal(s.canTrack("railSide"), mode === "train");
+    assert.equal(s.canTrack("front"), ["tram", "bus"].includes(mode));
+    assert(!s.track("unknown"));
+    assert.equal(s.view, "pan");
+  }
+});

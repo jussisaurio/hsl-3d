@@ -8,6 +8,13 @@ const server = await createServer({
   plugins: [{
     name: "delayed-navigation",
     transform(source, id) {
+      if (id.endsWith("/main.js")) {
+        return source.replace("initialService = service;", `
+          if (location.search.includes("holdRide")) {
+            window.finishImport = () => { initialService = service; };
+          } else initialService = service;
+        `);
+      }
       if (id.endsWith("/places.js")) {
         return source + "\nif (location.search.includes('holdPreset')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
@@ -55,6 +62,30 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.querySelector("#status").textContent === "Replay");
   await release();
+  await page.goto(server.resolvedUrls.local[0] + "?ride=bus&view=passenger&holdRide");
+  await page.waitForFunction(() => !!window.finishImport);
+  await page.keyboard.press("l");
+  await page.waitForSelector('#mode-fly[aria-pressed=true]', { state: "attached" });
+  await release();
+  assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true");
+  assert.equal(await page.locator("body.chasing").count(), 0, "delayed ride stole the camera");
+  await page.keyboard.press("g");
+  await page.waitForFunction(() => !!window.finishImport);
+  await page.keyboard.press("Escape");
+  await release();
+  assert(await page.isHidden("#excursion"));
+  assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true", "cancelled import left Fly");
+  await page.keyboard.press("g");
+  await page.waitForSelector("#excursion");
+  await page.keyboard.press("Escape");
+  assert(await page.isHidden("#excursion"));
+  assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true", "closing Side Trips left Fly");
+  await page.click("#help");
+  await page.keyboard.press("Escape");
+  assert(await page.isHidden("#source"));
+  assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getAttribute("#mode-pan", "aria-pressed"), "true");
   assert.deepEqual(errors, []);
   console.log("Delayed Side Trips and station board cancelled and reopened, cancelled preset unblocked startup");
 } finally {
