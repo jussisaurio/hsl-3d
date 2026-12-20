@@ -1,6 +1,4 @@
-import { cabinRange } from "./domain/fleet-detail.js";
 import * as T from "three";
-import { train } from "./domain/train.js";
 import { trainCushion } from "./train-cushion.js";
 import { rider } from "./passengers.js";
 
@@ -281,49 +279,4 @@ export function carriage({ box, part, car }) {
       }
     }
   }
-}
-
-// The centre of a 75 m train can be well outside a window camera's
-// normal culling radius. Rank the nearest point on its centreline.
-export function detailedTrains(vehicles, selected, x, z, range, seated) {
-  if (range >= cabinRange || (selected && selected.mode !== "train")) return [];
-  const picks = [];
-  if (selected && Math.hypot(selected.x - x, selected.z - z) < 68)
-    picks.push(selected);
-  if (range >= 60) return picks;
-  const heading = selected ? (-selected.angle * Math.PI) / 180 : 0;
-  let first,
-    second,
-    score = Infinity,
-    runner = Infinity;
-  for (const v of vehicles) {
-    if (v.mode !== "train" || v === selected) continue;
-    const dx = v.x - x,
-      dz = v.z - z;
-    if (Math.abs(dx) > 68 || Math.abs(dz) > 68) continue;
-    const a = (-v.angle * Math.PI) / 180;
-    const along = Math.max(
-      -train.length / 2,
-      Math.min(train.length / 2, dx * Math.sin(a) + dz * Math.cos(a)),
-    );
-    const u = dx - along * Math.sin(a),
-      w = dz - along * Math.cos(a);
-    let d = Math.hypot(u, w);
-    if (d > (selected ? 20 : 26)) continue;
-    // The window camera looks towards the positive local X side.
-    if (seated && selected && u * Math.cos(heading) - w * Math.sin(heading) < 0)
-      d += 6;
-    if (d < score) {
-      second = first;
-      runner = score;
-      first = v;
-      score = d;
-    } else if (d < runner) {
-      second = v;
-      runner = d;
-    }
-  }
-  if (first) picks.push(first);
-  if (second && picks.length < 2) picks.push(second);
-  return picks;
 }

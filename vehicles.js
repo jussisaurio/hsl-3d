@@ -11,7 +11,8 @@ import { cabinWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
 import {carriageLighting} from "./carriage-light.js";
-import {detailedTrains} from "./carriage.js";
+import { vehicleProfiles, cabinGroups, streetOpening, fleetHorizon } from "./domain/fleet-assets.js";
+import { fleetCapacity, vehicleInstances, uploadVehicle, lightInstances, uploadLights } from "./fleet-instances.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {cabDisplay} from "./cab-display.js";
 import {cabLighting, cabLightingGLSL} from "./cab-light.js";
@@ -22,7 +23,7 @@ import { loadPortraits, portraits, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
 import { steering, updateWheel } from "./wheel-motion.js";
 import { shadeDeck, deckLight } from "./deck-light.js";
-import { cabinRange, fleetTier } from "./domain/fleet-detail.js";
+import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
 import { waveTime } from "./look.js";
 import { cabPaint } from "./sm5.js";
@@ -36,7 +37,7 @@ import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
 import { model } from "./vehicle-model.js";
-import { indexVehicle, unpackVehicle, uploadInstances, mirrorFleet, mirrorRadius } from "./fleet-buffers.js";
+import { indexVehicle, unpackVehicle, mirrorFleet, mirrorRadius } from "./fleet-buffers.js";
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
 function surface(width, height, paint) {
@@ -1166,25 +1167,20 @@ function registerBatch(scene, mesh) {
   scene.add(mesh);
 }
 
-function trainAttributes(geometry) {
-  for (const key of ["offsets", "grades"])
-    geometry.setAttribute(
-      key,
-      new T.InstancedBufferAttribute(new Float32Array(4096), 4),
-    );
-}
 // One transparent draw for contact shadows, dipped beams and rear light spill.
 function roadLight(scene) {
   const geometry = new T.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2);
-  trainAttributes(geometry);
+
   const material = new T.ShaderMaterial({
     uniforms: { daylight },
     transparent: true,
     depthWrite: false,
     vertexShader: `
   ${railFit}
+  attribute vec2 footprint;
   varying vec2 offset;
   varying float halfLength, lightWeight;
+  varying vec2 contactProfile;
   varying vec2 sunCast;
   void main(){
    float depth=length(instanceMatrix[2].xyz);
@@ -1193,7 +1189,8 @@ function roadLight(scene) {
    vec3 shadow=vec3(-.72,0.,-.54)*3.27;
    sunCast=vec2(dot(shadow,instanceMatrix[0].xyz)/12.,dot(shadow,instanceMatrix[2].xyz)/depth);
    vec3 p=position;
-   if(depth>90.){
+   contactProfile=footprint;
+   if(footprint.y>.5){
      if(abs(p.z)<.49)p.z*=3.*halfLength/depth;
      float z=p.z*depth;
      p.x+=railShift(railPair(offsets,z),z)/12.;
@@ -1206,12 +1203,12 @@ function roadLight(scene) {
   uniform bool daylight;
   varying vec2 offset;
   varying float halfLength, lightWeight;
+  varying vec2 contactProfile;
   varying vec2 sunCast;
   void main(){
    float x=abs(offset.x),z=offset.y;
-   // The Sm5 body is 3.2 m wide and tapers at both cab ends.
-   float rail=step(33.,halfLength);
-   float width=1.25+rail*(.35-.26*smoothstep(halfLength-2.,halfLength,abs(z)));
+   float rail=contactProfile.y;
+   float width=contactProfile.x-rail*.26*smoothstep(halfLength-2.,halfLength,abs(z));
    float ao=1.-smoothstep(.0,1.05,length(max(vec2(x-width+.17,abs(z)-halfLength+.25),vec2(0.))));
    float f=-z-halfLength;
    float beam=smoothstep(-.05,.5,f)*(1.-smoothstep(1.,11.,f))*(1.-smoothstep(.0,.85+max(f,0.)*.36,abs(x-.89)));
@@ -1235,12 +1232,13 @@ function roadLight(scene) {
    gl_FragColor=vec4(color,lightWeight*(ao*.79+beam*.48+tail*.36));
   }`,
   });
-  const mesh = new T.InstancedMesh(geometry, material, 1024);
+  const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
+  lightInstances(mesh);
   registerBatch(scene, mesh);
   return mesh;
 }
 
-export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, quality = () => 1) {
+export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, quality }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   // Three defines USE_INSTANCING only in the vertex program. A separate
@@ -1279,13 +1277,13 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
   // Build curved body panels in parallel with terrain loading. Draw the
   // low-detail shell until the full model is ready, including on cold pans.
   const shells = new Map(), distant = new Map();
-  const batchKey = (mode, near, open) => mode + near + open;
+  const batchKey = (mode, tier) => mode + tier;
   const exteriors = exteriorStream({
     spawn: cabinWorker,
     preloaded: globalThis.__hslShell,
     receive({ kind, mode, parts }) {
       if (kind === "opening") {
-        if (!batches.has(batchKey(mode,false,false))) distant.set(mode,unpackVehicle(parts.body));
+        if (!batches.has(batchKey(mode,detail.distant))) distant.set(mode,unpackVehicle(parts.body));
       } else if (mode === "cars" || mode === "pedestrians") {
         const models = { near: unpackVehicle(parts.near), far: unpackVehicle(parts.far) };
         if (mode === "cars") receiveCars(models);
@@ -1303,7 +1301,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
       const body = unpackVehicle(parts.body);
       if (layout) body.userData.layout = layout;
       cabins.set(mode, { body, glass: unpackVehicle(parts.glass) });
-      const mesh = batch(mode, true, true);
+      const mesh = batch(mode, detail.interior);
       if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes);
       // Link both programs before replacing the opaque fallback. This
       // avoids synchronously waiting on the first frame of a tracking shot.
@@ -1329,12 +1327,13 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
       }
     },
   });
-  function batch(mode, near, open = false) {
+  function batch(mode, tier) {
+    const near = tier !== detail.distant, open = tier === detail.interior;
     if (surfaces.length) {
       for (const ensure of surfaces) ensure();
       surfaces.length = 0;
     }
-    const id = batchKey(mode, near, open);
+    const id = batchKey(mode, tier);
     if (!batches.has(id)) {
       if(mode==="ferry" && near)loadTimber();
       const pair = open ? cabins.get(mode) : null;
@@ -1349,34 +1348,9 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
               : mode === "ferry" && near
                 ? vesselPaint
                 : paintShader,
-        1024,
+        fleetCapacity,
       );
-      if ((mode === "bus" || mode === "tram") && near)
-        mesh.geometry.setAttribute("doorSlide",new T.InstancedBufferAttribute(new Float32Array(1024),1).setUsage(T.DynamicDrawUsage));
-      if (mode === "tram")
-        mesh.geometry.setAttribute(
-          "hinges",
-          new T.InstancedBufferAttribute(new Float32Array(2048), 2),
-        );
-      if (mode === "ferry") mesh.layers.enable(2);
-      if (mode === "train") trainAttributes(mesh.geometry);
-      if (mode === "tram" || mode === "bus" || mode === "train")
-        mesh.geometry.setAttribute(
-          "lineCode",
-          new T.InstancedBufferAttribute(new Uint8Array(4096), 4),
-        );
-      if (open && mode !== "train") {
-        mesh.geometry.setAttribute(
-          "motion",
-          new T.InstancedBufferAttribute(new Float32Array(4096), 4).setUsage(
-            T.DynamicDrawUsage,
-          ),
-        );
-        mesh.geometry.setAttribute(
-          "fleetCode",
-          new T.InstancedBufferAttribute(new Uint8Array(4096), 4),
-        );
-      }
+      if (vehicleProfiles[mode].deck) mesh.layers.enable(2);
       if (open) {
         const material = (flag) => {
           const { vertexShader, fragmentShader, uniforms, defines } =
@@ -1394,11 +1368,6 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         glassMat.side = T.DoubleSide;
         glassMat.forceSinglePass = true;
         const transparent = new T.InstancedMesh(pair.glass, glassMat, 1);
-        transparent.instanceMatrix = mesh.instanceMatrix;
-        for (const name of ["lineCode", "hinges","offsets","grades","doorSlide"]) {
-          const attr = mesh.geometry.attributes[name];
-          if (attr) transparent.geometry.setAttribute(name, attr);
-        }
         transparent.frustumCulled = false;
         transparent.renderOrder = 3;
         transparent.count = 0;
@@ -1416,8 +1385,9 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         mesh.loadLight=lighting.load;
         }
       }
+      vehicleInstances(mesh, mode, near, mesh.glazing);
       // Reflect the whole batch so Three flips face culling for both layers.
-      if (mode === "bus" || mode === "tram") {
+      if (vehicleProfiles[mode].family === "coach") {
         mesh.scale.x = -1;
         if (mesh.glazing) mesh.glazing.scale.x = -1;
       }
@@ -1477,7 +1447,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
     if (!v || hidden || copied) return;
     copied = true;
     const road = v.mode === "bus" || v.mode === "tram";
-    const subject = new T.Mesh(batch(v.mode, true).geometry, previewPaint);
+    const subject = new T.Mesh(batch(v.mode, detail.exterior).geometry, previewPaint);
     if (road) subject.scale.x = -1;
     preview.add(subject);
     const { length: l, width: w } = fleetBodies[v.mode];
@@ -1524,8 +1494,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
   // opening street view. Link it before the first pan toward the harbour.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     prepareOnce(() => {
-      if (batches.has(batchKey("ferry", false, false))) return;
-      const mesh = batch("ferry", false);
+      if (batches.has(batchKey("ferry", detail.distant))) return;
+      const mesh = batch("ferry", detail.distant);
       mesh.visible = false;
       mesh.userData.linking = true;
       compileCity(renderer, mesh, camera, quality(), scene).finally(() => {
@@ -1535,9 +1505,9 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
   // Link distant fleet variants separately before the first feed batch.
   // Empty batches upload once, then stay hidden until a vehicle is in view.
   if (compactDevice() && renderer.extensions.has("KHR_parallel_shader_compile")) {
-    for (const mode of ["bus", "tram", "train"])
+    for (const mode of streetOpening)
       prepareOnce(() => {
-        const mesh = batch(mode, false);
+        const mesh = batch(mode, detail.distant);
         if (!renderer.properties.has(mesh.material))
           renderer.compileAsync(mesh, camera, scene).then(() => {
             if (renderer.properties.has(mesh.material))
@@ -1547,19 +1517,20 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
   }
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
-  const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false, hidePreview=false) => {
+  function draw({ vehicles, filter, selected, x, z, dist, mount, lens, regional, hidePreview }) {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
     if (dist < 500 || selected || lens?.position.y < 130) prepareCabins("street");
-    if(selected?.mode==="train")prepareCabins("rail");
-    const metro = selected?.mode === "metro";
+    const selectedGroup = vehicleProfiles[selected?.mode]?.cabin;
+    if (selectedGroup && selectedGroup !== "street") prepareCabins(selectedGroup);
+    const metro = vehicleProfiles[selected?.mode]?.family === "marker";
     if (card.hidden !== metro) card.hidden = metro;
     show(metro ? undefined : selected, hidePreview);
     if (regional) return;
     signs.begin();
-    const railDetail = detailedTrains(vehicles,selected,x,z,dist,seated);
+    const railDetail = detailedTrains(vehicles,selected,x,z,dist,!!mount?.interior);
     const eye = lens?.position;
     const lensScale = lens ? Math.tan(lens.fov * Math.PI / 360) / Math.tan(Math.PI / 8) : 1;
     const nearby = selectCoaches(vehicles, filter, selected, x, z, dist, eye);
@@ -1571,38 +1542,38 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
     }
     for (const [id, wheel] of wheels)
       if (waveTime.value - wheel.last > 15) wheels.delete(id);
-    for (const v of vehicles) {
-      if (v.mode === "metro" || (filter && v.mode !== filter)) continue;
-      if (dist > 5800) continue;
+    if (dist <= 5800) visitFleet(vehicles, filter, selected, v => {
+      const profile = vehicleProfiles[v.mode];
       const length = fleetBodies[v.mode].length;
       const dx = v.x - (eye?.x ?? x), dz = v.z - (eye?.z ?? z);
       const horizontal2 = dx * dx + dz * dz;
       // Beyond the local streets only the inexpensive exterior is needed.
       // Keep ferries along long open water sightlines and leave room for
       // articulated ends, rail curves, lamps and projected shadows.
-      const horizon = Math.max(v.mode === "ferry" ? 8000 : 3600, dist * 2.7);
-      if (horizontal2 > horizon * horizon && v !== selected) continue;
+      const horizon = fleetHorizon(dist, profile);
+      if (horizontal2 > horizon * horizon && v !== selected) return;
       const closeTrain = v.mode === "train" && railDetail.includes(v);
       const cull = lens && !closeTrain && v !== selected &&
-        v.mode !== "ferry" && !nearby.includes(v);
+        !profile.openWater && !nearby.includes(v);
       if (cull && horizontal2 > 85 * 85 &&
-          outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) continue;
+          outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) return;
       const base = heightAt(v.x, v.z);
       const d = Math.sqrt(horizontal2 + ((eye?.y ?? base + dist) - base - 2) ** 2);
       if (cull && d > 85) {
         reach.center.set(v.x, base + 2, v.z);
         reach.radius = length * .5 + 21;
-        if (!view.intersectsSphere(reach)) continue;
+        if (!view.intersectsSphere(reach)) return;
       }
       if (v.mode === "train" && d < 145 && !selected) prepareCabins("rail");
       const apparent = Math.max(0, d - length * .25) * lensScale;
-      const cabin = ready.has(v.mode) && (v.mode === "bus" || v.mode === "tram");
-      const tier = closeTrain && ready.has("train") ? 2 :
-        fleetTier(apparent, tiers.get(v), cabin, v === selected);
+      const tier = vehicleTier({
+        profile, range: apparent, previous: tiers.get(v), linked: ready.has(v.mode),
+        selected: v === selected, mount, closeTrain,
+      });
       tiers.set(v, tier);
-      const open = tier === 2;
-      const detailed = !exteriors.waitingFor(v.mode) || v === selected;
-      const mesh = batch(v.mode, open || (detailed && tier > 0), open);
+      const open = tier === detail.interior;
+      const waiting = tier === detail.exterior && v !== selected && exteriors.waitingFor(v.mode);
+      const mesh = batch(v.mode, waiting ? detail.distant : tier);
       if(open)mesh.loadLight?.();
       const yaw = (-v.angle * Math.PI) / 180;
       let level = base,
@@ -1635,7 +1606,9 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
       const braking = slowing(v);
       if (nearby.includes(v))
         projectCoach(v, yaw, level, slope, bank, fleetBodies[v.mode].length, braking);
-      else if (d < 850 && v.mode !== "ferry" && effects.count < 1024) {
+      else if (d < 850 && v.mode !== "ferry" && effects.count < effects.instanceMatrix.count) {
+        effects.geometry.attributes.footprint.setXY(effects.count,
+          fleetBodies[v.mode].width / 2, profile.family === "rail" ? 1 : 0);
         lightTransform.position.set(v.x, level + 0.12, v.z);
         lightTransform.rotation.copy(obj.rotation);
         lightTransform.scale.set(12, 1, 24 + fleetBodies[v.mode].length);
@@ -1646,7 +1619,7 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         }
         effects.setMatrixAt(effects.count++, lightTransform.matrix);
       }
-      if (mesh.count < 1024) {
+      if (mesh.count < mesh.instanceMatrix.count) {
         const slide=mesh.geometry.attributes.doorSlide;
         if (slide) {
           const value = doors.value(v);
@@ -1710,13 +1683,9 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         }
         mesh.setMatrixAt(mesh.count++, obj.matrix);
       }
-    }
+    });
     effects.visible = effects.count > 0 || !effects.userData.resident;
-    if (trainEffects) {
-      uploadInstances(effects.geometry.attributes.offsets, trainEffects);
-      uploadInstances(effects.geometry.attributes.grades, trainEffects);
-    }
-    if (effects.count) uploadInstances(effects.instanceMatrix, effects.count);
+    uploadLights(effects, trainEffects);
     for (const mesh of batches.values()) {
       const { count, glazing } = mesh;
       mesh.visible = count > 0 || (!mesh.userData.resident && !mesh.userData.linking);
@@ -1724,36 +1693,23 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, q
         glazing.visible = mesh.visible;
         glazing.count = count;
       }
-      if (!count) continue;
-      const a = mesh.geometry.attributes;
-      if(a.doorSlide)uploadInstances(a.doorSlide,count);
-      if (a.motion) {
-        uploadInstances(a.motion, count);
-        uploadInstances(a.fleetCode, count);
-      }
-      if (a.lineCode) uploadInstances(a.lineCode, count);
-      if (a.offsets) {
-        uploadInstances(a.offsets, count);
-        uploadInstances(a.grades, count);
-      }
-      if (a.hinges) uploadInstances(a.hinges, count);
-      uploadInstances(mesh.instanceMatrix, count);
+      if (count) uploadVehicle(mesh);
     }
+  }
+
+  return {
+    draw,
+    mirror: view => mirrorFleet(batches, view),
+    instruments: dashboard.update,
+    cabinLinked: mode => ready.has(mode),
+    // Link signed exteriors alongside the skyline. The unsigned ferry
+    // warms separately before the first pan toward the harbour.
+    prepareOpening() {
+      for (const mode of streetOpening) batch(mode, detail.distant);
+    },
+    openingLandmarks: exteriors.landmarks,
+    warmCabins() {
+      for (const group of Object.keys(cabinGroups)) prepareCabins(group);
+    },
   };
-  drawFleet.mirror = view => mirrorFleet(batches, view);
-  // With the opening reports already in memory, prepare exterior batches
-  // before the scene compile so they are linked alongside the skyline.
-  drawFleet.prepareOpening = () => {
-    for (const mode of ["bus","tram","train"]) batch(mode,false);
-  };
-  // Queue once behind the startup shells. Ride interiors have separate
-  // workers, so they never have to wait for the station or cathedral.
-  drawFleet.openingLandmarks = exteriors.landmarks;
-  drawFleet.warmCabins=()=>{
-    prepareCabins("street");
-    prepareCabins("rail");
-  };
-  drawFleet.instruments=dashboard.update;
-  drawFleet.ready=(mode)=>ready.has(mode);
-  return drawFleet;
 }

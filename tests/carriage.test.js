@@ -135,7 +135,7 @@ for (let i = 0; i < attr.position.count; i++) {
   eyes++;
 }
 assert.equal(eyes, 12);
-import { detailedTrains } from "../carriage.js";
+import { detailedTrains } from "../domain/fleet-detail.js";
 const trains = [0, -5, 9, 13, 39].map((x) => ({
   x,
   z: 0,

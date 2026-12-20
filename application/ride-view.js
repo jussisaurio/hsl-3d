@@ -1,3 +1,8 @@
+import {
+  vehicleProfiles,
+  vehicleFamilies,
+  interiorReady,
+} from "../domain/fleet-assets.js";
 import { cabinRange } from "../domain/fleet-detail.js";
 
 // A requested seat survives streaming. The active mount may temporarily
@@ -59,33 +64,29 @@ const ferry = {
   alongside: { button: "alongside", mount: deck, stops: true },
   ...seats(deck, "bench", "bridge", "Bridge"),
 };
-const views = new Map([
-  ["bus", coach],
-  ["tram", coach],
-  ["train", rail],
-  ["ferry", ferry],
-  ["metro", { follow }],
-]);
+const views = { coach, rail, ferry, marker: { follow } };
 export function rideView(mode, name) {
-  const options = views.get(mode);
+  const options = views[vehicleProfiles[mode]?.family];
   return options && Object.hasOwn(options, name) ? options[name] : undefined;
 }
 
 export function activeMount(request, distance, ready) {
   const mount = request?.mount;
   if (!mount?.interior) return mount;
-  return distance < cabinRange && (mount.family === "ferry" || ready)
+  return distance < cabinRange &&
+    interiorReady(vehicleFamilies[mount.family], ready)
     ? mount
     : mount.fallback;
 }
 
 export function initialRideView(mode, view, crossing = false) {
-  const coach = mode === "tram" || mode === "bus";
+  const family = vehicleProfiles[mode]?.family;
+  const coach = family === "coach";
   if (view === "operator" || (coach && view === "seat")) return "operator";
   if (view === "seat" || view === "passenger") return "passenger";
   if (coach && view === "front") return "front";
-  if (mode === "train" && view === "side") return "railSide";
-  if ((mode === "train" && view === "window") || (coach && view === "driver"))
+  if (family === "rail" && view === "side") return "railSide";
+  if ((family === "rail" && view === "window") || (coach && view === "driver"))
     return "cab";
   return crossing && view !== "deck" ? "chase" : "alongside";
 }

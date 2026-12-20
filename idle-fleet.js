@@ -1,3 +1,4 @@
+import { fleetHorizon, vehicleProfiles } from "./domain/fleet-assets.js";
 import { outsideView } from "./visibility.js";
 
 // Only between full fleet samples, at a stationary aerial camera. Keep
@@ -5,7 +6,7 @@ import { outsideView } from "./visibility.js";
 // for moving vehicles, alignment corrections, model ends and shadows.
 export function outsideIdleView(v, x, z, planes) {
   return (
-    v.mode !== "ferry" &&
+    !vehicleProfiles[v.mode]?.openWater &&
     (v.x - x) ** 2 + (v.z - z) ** 2 > 1500 ** 2 &&
     outsideView(planes, v.x, v.z, 2, 300)
   );
@@ -14,7 +15,7 @@ export function outsideIdleView(v, x, z, planes) {
 // The active map may see far beyond its target on a shallow pitch. Use
 // the same 3D horizon as fleet(), plus one camera radius and 300 m guard.
 // Ferries have their own distant horizon and always stay in the set.
-const horizon = (d) => Math.max(3600, d * 2.7) + d;
+const horizon = (d) => fleetHorizon(d) + d;
 
 export function idleFleet() {
   const local = [],
@@ -59,7 +60,7 @@ export function idleFleet() {
     add(stream, vehicle) {
       if (!range) return;
       if (
-        vehicle.mode === "ferry" ||
+        vehicleProfiles[vehicle.mode]?.openWater ||
         (vehicle.x - cx) ** 2 + (vehicle.z - cz) ** 2 <= radius * radius
       ) {
         local.push(stream);

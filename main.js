@@ -1,3 +1,4 @@
+import { vehicleProfiles, interiorReady } from "./domain/fleet-assets.js";
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
@@ -1151,7 +1152,9 @@ const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
 function readyToBoard(v) {
-  return v.mode === "ferry" || (models.ready(v.mode) && !streetPending(v.x, v.z));
+  const profile = vehicleProfiles[v.mode];
+  return interiorReady(profile, models.cabinLinked(v.mode)) &&
+    (profile.deck || !streetPending(v.x, v.z));
 }
 let replayRequested = false, replayVisit = false;
 $("#back-live").onclick = () => {
@@ -1356,7 +1359,11 @@ function screen(x, z, y = 4, out = {}) {
 }
 // Reuse the last street draw's cars and fully open, detailed bus cabins.
 const platform = createStreetPlatform({ history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt });
-const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare, platform.doors, () => quality);
+const models = fleet({
+  scene, renderer, card: $("#portrait"),
+  receiveCrowd, receiveCars: updateTraffic.prepare,
+  doors: platform.doors, quality: () => quality,
+});
 const street = {};
 let lastTiles = -Infinity, firstFlightFrame;
 let frames = 0,
@@ -1542,7 +1549,7 @@ function frame(now) {
   }
   if (!regional && overview && (idleLocal || needsOverview())) overview.resume();
   // Compose above the vehicle panel without moving the tracked ground point.
-  const mount = activeMount(ride, dist, session.inside && v && models.ready(v.mode));
+  const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
   const onRoof = mount?.family === "rail" && !mount.interior;
   const onDeck = mount?.family === "ferry";
   const seated = !!mount?.interior;
@@ -1736,7 +1743,10 @@ function frame(now) {
   );
   // @frame fleet
   models.instruments(seated || (v?.mode==="train" && dist<cabinRange) ? v : null, activePath, tick * 0.25, priority?.label);
-  models(inRange, filter, v, x, z, dist, seated, camera, regional, session.chasing || rideControls.folded || h <= 650);
+  models.draw({
+    vehicles: inRange, filter, selected: v, x, z, dist, mount, lens: camera, regional,
+    hidePreview: session.chasing || rideControls.folded || h <= 650,
+  });
   const ribbon = !session.chasing && activePath && !regional && dist < 850 && v.mode !== "metro";
   drawRoute(
     ribbon ? activePath : null,
