@@ -1,3 +1,9 @@
+import {
+  estimated,
+  crossing,
+  stairs,
+  arrivalMetres,
+} from "../domain/footpath.js";
 // Match the player to a local stretch of pavement. A nearby leg on the
 // opposite side of a road must not jump us past a distant crossing.
 export function followPath(path) {
@@ -69,7 +75,7 @@ export function followPath(path) {
         i < end &&
         metres >= 2 &&
         metres <= 14 &&
-        !((path[i][2] | path[i + 1][2]) & 4)
+        !((path[i][2] | path[i + 1][2]) & estimated)
       ) {
         const [a, b] = path[i - 1],
           [u, v] = path[i],
@@ -87,11 +93,11 @@ export function followPath(path) {
     result.progress = at;
     result.distance = Math.round(total - at + gap);
     result.text =
-      result.distance < 5
+      result.distance < arrivalMetres
         ? "At stop"
-        : flag & 2
+        : flag & stairs
           ? "Steps ahead"
-          : turn || (flag & 1 ? "Crossing ahead" : "Est. walk");
+          : turn || (flag & crossing ? "Crossing ahead" : "Est. walk");
     return result;
   };
 }

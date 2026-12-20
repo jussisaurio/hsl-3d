@@ -1,3 +1,4 @@
+import { arrivalMetres } from "./domain/footpath.js";
 // Original low-resolution commuter portrait. Only loaded on foot.
 const hud = document.createElement("button");
 hud.id = "walk-hud";
@@ -383,6 +384,7 @@ function hideTimes() {
 }
 hud.before(sign);
 let world,
+  trails,
   trail,
   noticeCode,
   notice,
@@ -391,8 +393,8 @@ let world,
   walkX,
   walkZ,
   walkYaw;
-export function trailScene(...args) {
-  world = args;
+export function trailScene(scene, ground, roof) {
+  world = { scene, ground, roof };
 }
 function endTrail(text = "") {
   releaseGuide();
@@ -407,7 +409,7 @@ function endTrail(text = "") {
       text: "Bearing only",
       update(x, z) {
         this.distance = Math.round(Math.hypot(x - this.x, z - this.z));
-        if (this.distance < 5) endTrail("At stop");
+        if (this.distance < arrivalMetres) endTrail("At stop");
       },
     };
     nextScan = 0;
@@ -536,9 +538,10 @@ async function startPath(row) {
   trail = { row, x: row.x, z: row.z, text: "Finding path…" };
   nextScan = 0;
   try {
-    const { beginTrail } = await import("./walk-trail.js");
+    const { createTrails } = await import("./walk-trail.js");
     if (token !== request) return;
-    trail = beginTrail(row, ...world, walkX, walkZ, endTrail);
+    trails ??= createTrails(world);
+    trail = trails.begin(row, walkX, walkZ, endTrail);
     trail.aim = angle;
   } catch {
     if (token === request) endTrail("Path unavailable");
@@ -802,7 +805,8 @@ export function close() {
   hud.hidden = true;
   hud.style.display = "none";
   code = message = "";
-  world = undefined;
+  trails?.close();
+  trails = world = undefined;
 }
 
 export function update(

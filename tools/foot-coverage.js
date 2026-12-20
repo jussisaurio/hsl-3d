@@ -1,8 +1,10 @@
+import { approaches } from "./foot-probes.js";
+import { crossing, stairs, arrivalMetres } from "../domain/footpath.js";
 import { decodeStops } from "../street-stop-codec.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { footRoute, footGraph, sheetFor } from "../foot-route.js";
-import { followPath } from "../trail-progress.js";
+import { followPath } from "../simulation/trail-progress.js";
 // Replay a walk with a fixed lateral map offset, converging at the pole.
 // Samples cover progress tracking only, without scene collisions or traffic.
 function completed(path, offset) {
@@ -27,7 +29,7 @@ function completed(path, offset) {
         );
       cue = follow(px - (shift * (v - z)) / d, pz + (shift * (u - x)) / d);
       if (!cue) return false;
-      if (cue.distance < 5) return Math.hypot(px - u, pz - v) < 7;
+      if (cue.distance < arrivalMetres) return Math.hypot(px - u, pz - v) < 7;
     }
   }
   return false;
@@ -56,10 +58,7 @@ for (const [key, poles] of sheets) {
   for (const [x, z, code] of poles) {
     const graphTest = footRoute(g, x, z, x, z);
     if (graphTest) possible++;
-    if (!["0_0", "-1_0", "0_-1", "-1_-1"].includes(key)) continue;
-    for (let i = 0; i < 8; i++) {
-      const a = x + 100 * Math.sin((i * Math.PI) / 4),
-        b = z + 100 * Math.cos((i * Math.PI) / 4);
+    for (const [a,b] of approaches(x,z)) {
       const t = performance.now(),
         route = footRoute(g, a, b, x, z);
       times.push(performance.now() - t);
@@ -69,15 +68,15 @@ for (const [key, poles] of sheets) {
       offsets.forEach((offset, k) => {
         if (completed(route, offset)) arrivals[k]++;
       });
-      if (route.some((p) => p[2] & 1)) crossings++;
-      if (route.some((p) => p[2] & 2)) steps++;
-      if (code === "H0102" || code === "H0302")
+      if (route.some((p) => p[2] & crossing)) crossings++;
+      if (route.some((p) => p[2] & stairs)) steps++;
+      if (process.argv.slice(2).includes(code))
         console.log(
           code,
           Math.round(a),
           Math.round(b),
           route.length,
-          route.some((p) => p[2] & 1),
+          route.some((p) => p[2] & crossing),
         );
     }
   }

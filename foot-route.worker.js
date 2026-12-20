@@ -26,6 +26,6 @@ self.onmessage = async ({ data: { id, x, z, u, v, avoid } }) => {
     });
   } catch {
     if (key === name) name = data = undefined;
-    self.postMessage({ id });
+    self.postMessage({ id, failed: true });
   }
 };

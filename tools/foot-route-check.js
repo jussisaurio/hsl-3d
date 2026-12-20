@@ -39,6 +39,13 @@ try {
       page.on("request", (r) => {
         if (r.url().includes("footpaths/")) packs.push(r.url());
       });
+      let launches = 0;
+      if (process.argv.includes("--retry")) {
+        await page.route(/\/foot-route\.worker\.js(?:\?|$)/, (route) => {
+          launches++;
+          return launches === 1 ? route.abort("failed") : route.continue();
+        });
+      }
       await page.goto(
         site.resolvedUrls.local[0] + "?recording&station=day&view=junction",
       );
@@ -74,6 +81,15 @@ try {
       await page.evaluate(() => window.stand(195, 431));
       await button.waitFor();
       assert.equal(packs.length, 0);
+      if (process.argv.includes("--retry")) {
+        await button.click();
+        await guide
+          .locator("small")
+          .filter({ hasText: /No clear path|Path unavailable/ })
+          .waitFor();
+        assert.equal(launches, 1);
+        assert.equal(packs.length, 0);
+      }
       if (process.argv.includes("--search")) {
         await page.click("#search");
         await page.fill("#finder input", "H2041");
@@ -89,6 +105,7 @@ try {
       const before = await guide.innerText();
       console.log(engine.name(), before, packs);
       assert.match(before, /Crossing ahead/);
+      if (process.argv.includes("--retry")) assert.equal(launches, 2);
       assert.equal(packs.length, 1);
       await page.screenshot({
         path: "/tmp/foot-" + engine.name() + "-195.jpg",

@@ -1,0 +1,17 @@
+{
+  "tilesPerSheet": 2,
+  "overlapMetres": 300,
+  "unitsPerMetre": 10,
+  "flags": { "crossing": 1, "stairs": 2, "estimated": 4 },
+  "terminalLinks": [
+    {
+      "area": "457948795",
+      "fromNode": 7840043432,
+      "toNode": 8341108996,
+      "maxSpanMetres": 20,
+      "gate": "563881952",
+      "shelter": "93640909",
+      "via": [[923.7, 762.0]]
+    }
+  ]
+}

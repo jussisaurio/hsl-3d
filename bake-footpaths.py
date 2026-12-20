@@ -15,8 +15,17 @@ import struct
 import sys
 import osmium as osm
 
-size = 2432
-margin = 300
+from scene_grid import project, tile_size
+
+domain = Path(__file__).parent / "domain"
+layout = json.loads((domain / "footpaths.json").read_text())
+gates = {g["osm"]: g for g in json.loads((domain / "landings.json").read_text())["gates"]}
+size = layout["tilesPerSheet"] * tile_size
+margin = layout["overlapMetres"]
+scale = layout["unitsPerMetre"]
+bits = layout["flags"]
+if (size + margin) * scale > 32767:
+    raise ValueError("Footpath sheet exceeds signed 16-bit local coordinates")
 tiles = {}
 for x, z, *_ in json.loads(Path("public/stops.json").read_text()):
     tiles[math.floor(x/size), math.floor(z/size)] = ({}, bytearray(), bytearray())
@@ -29,11 +38,7 @@ def accessible(t):
 
 
 def point(n):
-    return (
-        n.ref,
-        ((n.lon / 360) * 16384 + 8192 - 9327) * 1216,
-        (8192 * (1 - math.asinh(math.tan(math.radians(n.lat))) / math.pi) - 4742) * 1216,
-    )
+    return n.ref, *project(n.lat, n.lon)
 
 
 blocked = set()
@@ -61,13 +66,12 @@ def link(a, b, flags):
             for ref, px, pz in (a,b):
                 if ref not in ids:
                     ids[ref] = len(ids)
-                    nodes.extend(struct.pack("<hh",round((px-i*size)*10), round((pz-j*size)*10)))
+                    nodes.extend(struct.pack("<hh",round((px-i*size)*scale), round((pz-j*size)*scale)))
             edges.extend(struct.pack("<HHB",ids[a[0]],ids[b[0]],flags))
 
 
-# A short estimated walk inside pedestrian area 457948795 at Kauppatori.
-# Connect the terminal footway to the through path across the square.
-market = {7840043432: None, 8341108996: None}
+# Match OSM node identities, including where two nodes quantize to one point.
+anchors = {link[k]: None for link in layout["terminalLinks"] for k in ("fromNode","toNode")}
 for w in osm.FileProcessor(sys.argv[1]).with_locations("sparse_mem_array").with_filter(
     osm.filter.TagFilter(*(("highway", k) for k in types))
 ):
@@ -83,28 +87,39 @@ for w in osm.FileProcessor(sys.argv[1]).with_locations("sparse_mem_array").with_
         continue
     if kind == "cycleway" and t.get("foot") not in allowed:
         continue
-    flag = 2 if kind == "steps" else int(t.get("footway") == "crossing" or t.get("cycleway") == "crossing")
+    flag = 0
+    if kind == "steps":
+        flag = bits["stairs"]
+    elif t.get("footway") == "crossing" or t.get("cycleway") == "crossing":
+        flag = bits["crossing"]
     prev = None
     for n in w.nodes:
         current = point(n) if n.location.valid() and n.ref not in blocked else None
-        if current and n.ref in market:
-            market[n.ref] = current
+        if current and n.ref in anchors:
+            anchors[n.ref] = current
         if prev and current:
             crossing = prev[0] in crossings or current[0] in crossings
-            link(prev, current, flag | int(crossing))
+            link(prev, current, flag | (bits["crossing"] if crossing else 0))
         prev = current
 
-if all(market.values()):
-    a, b = market.values()
-    if math.hypot(a[1]-b[1], a[2]-b[2]) < 20:
-        link(a, b, 4)
-        # Alternate aisle through open shelter 93640909. The padded wall
-        # grid of the ticket office clips the mapped centreline. Use
-        # estimated links and keep the original centreline for routing.
-        gate = (-1, 923.7, 777.1)
-        aisle = (-2, 923.7, 762.0)
-        link(gate, aisle, 4)
-        link(aisle, a, 4)
+# The padded building grid can clip a mapped centreline under an open
+# shelter. Keep the centreline and add a surveyed aisle as an estimated link.
+synthetic = -1
+for patch in layout["terminalLinks"]:
+    a = anchors[patch["fromNode"]]
+    b = anchors[patch["toNode"]]
+    gate = gates[patch["gate"]]
+    if not a or not b or math.dist(a[1:], b[1:]) >= patch["maxSpanMetres"]:
+        continue
+    link(a, b, bits["estimated"])
+    previous = (synthetic, gate["x"], gate["z"])
+    synthetic -= 1
+    for x, z in patch["via"]:
+        point_on_path = (synthetic, x, z)
+        synthetic -= 1
+        link(previous, point_on_path, bits["estimated"])
+        previous = point_on_path
+    link(previous, a, bits["estimated"])
 
 out = Path("footpaths")
 out.mkdir(exist_ok=True)

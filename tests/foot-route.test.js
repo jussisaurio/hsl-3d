@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { footRoute, footGraph, sheetFor } from "../foot-route.js";
-import { followPath } from "../trail-progress.js";
+import { followPath } from "../simulation/trail-progress.js";
 
 function graph(nodes, edges) {
   const bytes = Buffer.alloc(4 + 4 * nodes.length + 5 * edges.length);
@@ -166,4 +166,19 @@ test("Kauppatori routes through the gate, plaza and mapped tram crossing", async
   assert(path.some(([x, z, flag]) => x === 904.9 && z === 756.9 && flag === 4));
   assert(path.some(([x, z, flag]) => x === 737.8 && z === 764 && flag === 1));
   assert.equal(followPath(path)(923.7, 777.1).distance, 225);
+});
+
+test("reject truncated sheets, invalid edge endpoints and unknown flags", () => {
+  assert.throws(() => footGraph(new ArrayBuffer(3), 0, 0), /header/);
+  const bytes = Buffer.alloc(8);
+  bytes.writeUInt32LE(65537);
+  assert.throws(() => footGraph(bytes.buffer, 0, 0), /sheet size/);
+  assert.throws(() => footGraph(new ArrayBuffer(5), 0, 0), /sheet size/);
+  const points = [
+    [0, 0],
+    [10, 0],
+  ];
+  assert.throws(() => graph(points, [[2, 2, 0]]), /edge/);
+  assert.throws(() => graph(points, [[0, 1, 128]]), /edge/);
+  assert.equal(graph(points, [[0, 1, 3]])[0][2], 3);
 });

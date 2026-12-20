@@ -1,3 +1,4 @@
+import { approaches } from "./foot-probes.js";
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { fitPavement } from "../walk-corridor.js";
@@ -5,7 +6,9 @@ import { readFileSync as file, existsSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { sampleTile, localHeight } from "../surface.js";
+import { bounds, tileKey, tileSize } from "../domain/grid.js";
+import { roofCell } from "../domain/roof-grid.js";
+import { sampleTile, localHeight, step, subdivisions } from "../surface.js";
 import { unpack, columns } from "../terrain-grid.js";
 import { extrude } from "../buildings.js";
 import { walkingHeight } from "../walk-height.js";
@@ -15,14 +18,19 @@ const canopies = JSON.parse(file("public/canopies.json"));
 const { heights } = unpack(gunzipSync(file("public/terrain.bin")));
 const cache = new Map();
 function load(x, z) {
-  const i = Math.floor(x / 1216),
-    j = Math.floor(z / 1216),
-    key = 9327 + i + "-" + (4742 + j);
+  const i = Math.floor(x / tileSize),
+    j = Math.floor(z / tileSize),
+    key = tileKey(i, j);
   if (cache.has(key)) return cache.get(key);
   const grid = sampleTile(
     i,
     j,
-    (x, z) => heights[(z / 16 + 22 * 76) * columns + x / 16 + 23 * 76] * 0.1,
+    (x, z) =>
+      heights[
+        (z / step - bounds.north * subdivisions) * columns +
+          x / step -
+          bounds.west * subdivisions
+      ] * 0.1,
   );
   const mask = "public/city/" + key + ".mask";
   const l = new VectorTile(new PbfReader(file("public/tiles/" + key + ".pbf")))
@@ -37,7 +45,7 @@ function load(x, z) {
     p.finishes,
     p.ridges,
   );
-  const tile = { grid, heights: h, openings, x: i * 1216, z: j * 1216 };
+  const tile = { grid, heights: h, openings, x: i * tileSize, z: j * tileSize };
   cache.set(key, tile);
   return tile;
 }
@@ -45,7 +53,7 @@ function roof(x, z, centre, legacy = false) {
   const t = load(x, z),
     u = x - t.x,
     v = z - t.z,
-    k = Math.floor(v / 2) * 608 + Math.floor(u / 2);
+    k = roofCell(u, v);
   return legacy ? t.heights[k] || -Infinity : walkingHeight(t, k, u, v, centre);
 }
 function ground(x, z) {
@@ -98,16 +106,11 @@ let adjusted = 0,
   after = 0,
   lost = 0;
 const gained = new Set();
-for (const { x, z, code } of decodeStops(JSON.parse(file("public/stops.json")))) {
-  if (!["0_0", "-1_0", "0_-1", "-1_-1"].includes(sheetFor(x, z).join("_")))
-    continue;
-  for (let i = 0; i < 8; i++) {
-    const path = route(
-      x + 100 * Math.sin((i * Math.PI) / 4),
-      z + 100 * Math.cos((i * Math.PI) / 4),
-      x,
-      z,
-    );
+for (const { x, z, code } of decodeStops(
+  JSON.parse(file("public/stops.json")),
+)) {
+  for (const [a,b] of approaches(x,z)) {
+    const path = route(a,b,x,z);
     if (!path) continue;
     total++;
     const n = path.length;

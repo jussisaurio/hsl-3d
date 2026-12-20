@@ -1,3 +1,4 @@
+import { estimated } from "./domain/footpath.js";
 import { walkingProfile } from "./domain/street.js";
 import { roofFloor } from "./camera.js";
 
@@ -30,7 +31,7 @@ export function fitPavement(path, ground, roof) {
     // dotted join. Stop within the 5 m arrival radius on this side.
     const pole = path.at(-1);
     if (
-      pole[2] === 4 &&
+      pole[2] === estimated &&
       (b === pole ||
         (i === path.length - 2 &&
           b[2] === 0 &&
@@ -40,7 +41,7 @@ export function fitPavement(path, ground, roof) {
       roof(hit[0], hit[1], true) === Infinity
     ) {
       const t = Math.max(0, 1 - 3.5 / length);
-      const end = [a[0] + t * dx, a[1] + t * dz, 4];
+      const end = [a[0] + t * dx, a[1] + t * dz, estimated];
       if (!obstruction(a, end)) {
         path.splice(i, path.length - i, end);
         return;

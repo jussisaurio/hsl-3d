@@ -1,22 +1,32 @@
-// One sheet covers a 2.432 km district plus a 300 m overlap. OSM node
-// identity, not proximity or line intersection, determines connectivity.
-export const sheetSize = 2432;
+import {
+  crossing,
+  estimated,
+  stairs,
+  sheetSize,
+  unitsPerMetre,
+} from "./domain/footpath.js";
 export function sheetFor(x, z) {
   return [Math.floor(x / sheetSize), Math.floor(z / sheetSize)];
 }
 export function footGraph(buffer, i, j) {
   const view = new DataView(buffer);
+  if (view.byteLength < 4) throw Error("Truncated footpath header");
   const count = view.getUint32(0, true);
+  const links = 4 + count * 4;
+  if (count > 65536 || links > view.byteLength || (view.byteLength - links) % 5)
+    throw Error("Invalid footpath sheet size");
   const points = Array.from({ length: count }, (_, n) => [
-    i * sheetSize + view.getInt16(4 + 4 * n, true) / 10,
-    j * sheetSize + view.getInt16(6 + 4 * n, true) / 10,
+    i * sheetSize + view.getInt16(4 + 4 * n, true) / unitsPerMetre,
+    j * sheetSize + view.getInt16(6 + 4 * n, true) / unitsPerMetre,
     [],
   ]);
   const edges = [];
-  for (let offset = 4 + count * 4; offset < buffer.byteLength; offset += 5) {
+  for (let offset = links; offset < buffer.byteLength; offset += 5) {
     const a = points[view.getUint16(offset, true)],
       b = points[view.getUint16(offset + 2, true)],
       flag = view.getUint8(offset + 4);
+    if (!a || !b || flag & ~(crossing | stairs | estimated))
+      throw Error("Invalid footpath edge");
     if (a === b) continue;
     a[2].push([b, flag]);
     b[2].push([a, flag]);
@@ -89,11 +99,11 @@ export function footRoute(graph, x, z, u, v, avoid) {
       if (!exits.has(node)) exits.set(node, []);
       exits.get(node).push([q, flag]);
     }
-    q[2].push([end, 4]);
+    q[2].push([end, estimated]);
   }
   for (const { edge, q } of from) {
     const [a, b, flag] = edge;
-    start[2].push([q, 4]);
+    start[2].push([q, estimated]);
     q[2].push([a, flag], [b, flag]);
     for (const finish of to)
       if (finish.edge === edge) q[2].push([finish.q, flag]);
@@ -142,7 +152,8 @@ export function footRoute(graph, x, z, u, v, avoid) {
       visit(
         next,
         cur.cost +
-          distance(cur.point, next) * (flag & 4 ? 1.8 : flag & 2 ? 1.3 : 1),
+          distance(cur.point, next) *
+            (flag & estimated ? 1.8 : flag & stairs ? 1.3 : 1),
         cur,
         flag,
       );
