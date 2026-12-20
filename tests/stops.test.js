@@ -2,7 +2,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { createCanvas } from "@napi-rs/canvas";
 import { Scene, Object3D, Color } from "three";
-import { installStops, updateStops } from "../stops.js";
+import { installStops, updateStops, nearbyStops } from "../stops.js";
 import { boardUniforms, updateGuides } from "../boards.js";
 import { stopLift } from "../islands.js";
 import { heightAt, loadTerrain } from "../terrain.js";
@@ -15,7 +15,11 @@ for (const [x, z, a, f, code, name, routes, sx, sz] of stops) {
   if (f & 2) assert.ok(Math.hypot(sx - x, sz - z) < 12);
 }
 global.document = { createElement: () => createCanvas(1024, 1024) };
-global.fetch = async (p) => new Response(fs.readFileSync("public" + p));
+// Deliberately exceed the label atlas at an isolated synthetic interchange.
+const interchange = Array.from({ length: 80 }, (_, i) =>
+  [40000 + i, 40000, 0, 0, "S" + (1000 + i), "Test", "67"]);
+global.fetch = async (p) => new Response(p === "/stops.json"
+  ? JSON.stringify([...stops, ...interchange]) : fs.readFileSync("public" + p));
 await loadTerrain();
 // Moving away before the upload turn must leave no blank guide texture.
 const row = stops.find((s) => s[3] & 2);
@@ -39,9 +43,11 @@ for (const [x, z] of [
   [440, 620],
   [10000, 500],
   [-9421, 520],
+  [40000, 40000],
   [-40000, -40000],
 ]) {
   updateStops(x, z, 80);
+  if (x === 40000) assert.deepEqual(nearbyStops.map(row => row[4]), interchange.map(row => row[4]));
   assert.equal(group.children.length, 5);
   for (const mesh of group.children) {
     assert.ok(mesh.count <= mesh.instanceMatrix.count);

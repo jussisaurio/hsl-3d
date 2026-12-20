@@ -32,14 +32,12 @@ function scan(file) {
         }
     }
     const name = specifier?.value;
-    if (
-      kind &&
-      name &&
-      file.startsWith("domain/") &&
-      (!name.startsWith(".") ||
-        !join(dirname(file), name).startsWith("domain/"))
-    ) {
-      violations.push(file + " imports outside domain: " + name);
+    if (kind && name && (file.startsWith("domain/") || file.startsWith("simulation/"))) {
+      const target = name.startsWith(".") && join(dirname(file), name);
+      const layer = file.split("/")[0];
+      // Simulation may consume pure domain data, never a camera or mesh.
+      if (!target || !(target.startsWith("domain/") || target.startsWith(layer + "/")))
+        violations.push(file + " imports outside " + layer + ": " + name);
     }
     if (kind && name?.startsWith(".") && /\.m?js$/.test(name)) {
       const target = join(dirname(file), name);

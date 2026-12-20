@@ -1,4 +1,4 @@
-import { benchSeed } from "./bench.js";
+import { benchSeed, stopRadius } from "./domain/street.js";
 // The street renderer uses a 540 m radius. Start fetching a neighbouring
 // page more than a kilometre before the first sign can enter that radius.
 const side = 5120,
@@ -100,7 +100,7 @@ export function stopGrid(load, changed) {
       for (let i = w; i <= e; i++)
         for (let j = n; j <= s; j++) request(path(i, j));
     },
-    nearby(x, z, radius = 540, fetchMissing = false) {
+    nearby(x, z, radius = stopRadius, fetchMissing = false) {
       const result = [];
       for (let i = column(x - radius); i <= column(x + radius); i++)
         for (let j = row(z - radius); j <= row(z + radius); j++) {

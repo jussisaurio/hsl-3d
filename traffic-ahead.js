@@ -1,5 +1,5 @@
-import { restore, snapshot } from "./traffic-step.js";
-import { advanceTraffic, clearance } from "./traffic-motion.js";
+import { restore, snapshot, transitStride, writeTransit } from "./infrastructure/traffic-step.js";
+import { advanceTraffic, clearance, transitObstacle } from "./simulation/traffic-motion.js";
 
 // Predict at most one aerial frame. The main thread always owns
 // the last accepted checkpoint and can resume immediately on a camera cut.
@@ -14,7 +14,7 @@ export function ahead(
     columns = new Array(64),
     pool = [];
   const base = cars.length * 4;
-  let state = new Float64Array(base + 1 + Math.max(512 * 5, 6 * cars.length));
+  let state = new Float64Array(base + 1 + Math.max(512 * transitStride, 6 * cars.length));
   let ready = false,
     pending = false,
     valid = false,
@@ -73,23 +73,16 @@ export function ahead(
     for (const v of vehicles) {
       if (v.mode !== "bus" && v.mode !== "tram") continue;
       if ((x - v.x) ** 2 + (z - v.z) ** 2 > (radius + 65) ** 2) continue;
-      if (k + 5 > state.length) {
+      if (k + transitStride > state.length) {
         reset();
         return;
       }
-      const a = (v.angle * Math.PI) / 180;
       const obj = (pool[count++] ??= { hsl: true });
-      obj.x = v.x;
-      obj.z = v.z;
-      obj.dx = Math.sin(a);
-      obj.dz = -Math.cos(a);
-      obj.angle = v.angle;
-      obj.speed = v.speed || 0;
-      obj.half = v.mode === "bus" ? 6.9 : 14.5;
+      transitObstacle(obj, v);
       const col = Math.floor(v.x / 48) & 63;
       obj.next = columns[col];
       columns[col] = obj;
-      k += 5;
+      k += transitStride;
     }
     let result;
     if (!hit) {
@@ -129,12 +122,8 @@ export function ahead(
     }
     k = base;
     for (let i = 0; i < count; i++) {
-      const obj = pool[i];
-      state[k++] = +(obj.half === 14.5);
-      state[k++] = obj.angle;
-      state[k++] = obj.speed;
-      state[k++] = obj.x;
-      state[k++] = obj.z;
+      writeTransit(state, k, pool[i]);
+      k += transitStride;
     }
     lastX = x;
     lastZ = z;

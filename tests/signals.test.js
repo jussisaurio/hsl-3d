@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { signalGeometry } from "../signals.js";
 import { sites } from "../signal-sites.js";
-import { advanceTraffic, makeCars } from "../traffic-motion.js";
-import { phase, stopLines } from "../signal-cycle.js";
+import { advanceTraffic, makeCars } from "../simulation/traffic-motion.js";
+import { phase, stopLines } from "../simulation/signal-cycle.js";
 import {
   stationPaint,
   crossingRails,

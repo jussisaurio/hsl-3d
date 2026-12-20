@@ -201,7 +201,8 @@ for (const mode of ["bus", "tram"]) {
 
 // Reconstruct the camera from the orbit the map receives. Project the eyes
 // independently through a coach and hinge hierarchy, including grades.
-import { cabView, coachGrade } from "../cab-view.js";
+import { cabView } from "../cab-view.js";
+import { coachGrade } from "../domain/coach-grade.js";
 for (const mode of ["bus", "tram"]) {
   const length = specs[mode][0];
   const bus = mode === "bus";

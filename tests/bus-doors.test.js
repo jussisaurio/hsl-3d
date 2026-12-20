@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as T from "three";
 import { model, closeModel } from "../vehicle-model.js";
-import { aperture } from "../bus-door-motion.js";
+import { aperture } from "../simulation/bus-door-motion.js";
 import { carriageBounds } from "../carriage-view.js";
 import { indexVehicle } from "../fleet-buffers.js";
 

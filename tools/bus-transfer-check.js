@@ -1,3 +1,5 @@
+import { unproject } from "../domain/grid.js";
+import { coaches } from "../domain/coach.js";
 import { createServer } from "vite";
 import { chromium, webkit } from "playwright";
 import { readFileSync } from "node:fs";
@@ -14,11 +16,8 @@ const heading = a + Math.PI / 2,
   s = Math.sin(heading);
 const x = u - 2.5 * c,
   z = w - 2.5 * s,
-  bay = 12.34 / 9;
-const lat =
-  (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z / 1216) / 8192))) * 180) /
-  Math.PI;
-const lon = ((x / 1216 + 9327 - 8192) * 360) / 16384;
+  bay = coaches.bus.doors.at(-1);
+const [lat, lon] = unproject(x, z);
 const px = x + 2.55 * c - (bay - 0.32) * s,
   pz = z + 2.55 * s + (bay - 0.32) * c;
 const fixture = {
@@ -74,10 +73,7 @@ const heading2 = a2 + Math.PI / 2,
   s2 = Math.sin(heading2);
 const x2 = u2 - 2.5 * c2 + 5 * s2,
   z2 = w2 - 2.5 * s2 - 5 * c2;
-const lat2 =
-  (Math.atan(Math.sinh(Math.PI * (1 - (4742 + z2 / 1216) / 8192))) * 180) /
-  Math.PI;
-const lon2 = ((x2 / 1216 + 9327 - 8192) * 360) / 16384;
+const [lat2, lon2] = unproject(x2, z2);
 for (let i = 0; i < 11; i++)
   fixture.reports.push([
     170 + i,
@@ -150,25 +146,26 @@ const edits = {
   ],
   "vehicles.js": [
     [
-      "const value = aperture(doorStates, v, waveTime.value);",
-      "const value = aperture(doorStates, v, waveTime.value); if(v.id==='fixture') window.bt.slide=value;",
+      "const value = doors.value(v);",
+      "const value = doors.value(v); if(v.id==='fixture') window.bt.slide=value;",
     ],
   ],
   "crowd.js": [
     [
-      "platform?.update?.(visible, eye, platform);",
+      "transfers?.step(actors, platform);",
       `
     const b=window.bt;
     b.p ??= Object.assign(pedestrian(b.walker),{dt:.016,walk:1,time:1,vx:b.walker.dx,vz:b.walker.dz});
-    const walking=visible.includes(b.body);
-    visible.length=0;
-    if(walking) visible.push(b.body);
-    if(b.moved) visible.push(b.lane);
-    if(!platform?.update?.used.has(b.p)) visible.push(b.p);
+    const walking=actors.includes(b.body);
+    actors.length=0;
+    if(walking) actors.push(b.body);
+    if(b.moved) actors.push(b.lane);
+    if(!platform?.transfers?.used.has(b.p)) actors.push(b.p);
     b.open=platform.open?.length;
-    platform?.update?.(visible, eye, platform);
-    if(b.moved) visible.splice(visible.indexOf(b.lane),1);
-    b.count=visible.length;`,
+    transfers?.step(actors, platform);
+    if(b.moved) actors.splice(actors.indexOf(b.lane),1);
+    b.count=actors.length;
+    b.hiddenRider=filter==="tram" && actors.includes(b.body);`,
     ],
     [
       "poseWalker(p);",
@@ -295,6 +292,13 @@ try {
   const begin = await shot("start", 103.1, true);
   const step = await shot("step", 103.95, true);
   const aboard = await shot("aboard", 105, true);
+  await page.click('nav [data-mode="tram"]');
+  await page.waitForFunction(() => window.bt.hiddenRider);
+  await page.evaluate(() => { window.bt.time = 106; });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert(await page.evaluate(() => window.bt.hiddenRider && window.bt.draw.time !== 106));
+  await page.click('nav [data-mode=""]');
+  await shot("restored", 106, true);
   const closed = await shot("closed", 109.1, true);
   assert.ok(Math.abs(begin.side - curb.side) < 0.001);
   assert.ok(step.side > 1.3 && step.side < 1.8 && step.base > curb.base);

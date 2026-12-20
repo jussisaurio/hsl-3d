@@ -1,3 +1,4 @@
+import { stopRadius } from "./domain/street.js";
 import { paintDepartures } from "./stop-led.js";
 import { paintLabel, restoreLabel } from "./stop-label.js";
 import { uploadInstances } from "./fleet-buffers.js";
@@ -27,7 +28,7 @@ export function hasMap(x, z) {
   return Math.abs(x) < 1170 && Math.abs(z) < 1550;
 }
 let nearby = [];
-export { nearby as nearbyStops };
+export let nearbyStops = [];
 // The onboard list can read ahead without moving the street renderer's window.
 export const stopCount = () => grid ? loaded : index.length;
 export const stopsAt = (x,z) => grid ? grid.nearby(x,z,100,true) : index;
@@ -511,13 +512,14 @@ export function updateStops(x, z, dist, warm=false) {
   }
   previousX = x;
   previousZ = z;
-  nearby = (grid ? grid.nearby(x,z) : index)
-    .filter(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < 540 ** 2)
+  nearbyStops = (grid ? grid.nearby(x,z) : index)
+    .filter(([u, v]) => (u - x) ** 2 + (v - z) ** 2 < stopRadius ** 2)
     .sort(
       (a, b) =>
         (a[0] - x) ** 2 + (a[1] - z) ** 2 - (b[0] - x) ** 2 - (b[1] - z) ** 2 || (a.rank ?? 0) - (b.rank ?? 0),
-    )
-    .slice(0, maximum);
+    );
+  // The GPU label sheet limits furniture, never boarding or walking routes.
+  nearby = nearbyStops.slice(0, maximum);
   // Keep the old cell for every stop still in range. Only paint newcomers.
   const next = new Set(nearby);
   const fresh = nearby.filter(row => !labels.includes(row));

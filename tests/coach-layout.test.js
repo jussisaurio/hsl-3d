@@ -1,7 +1,8 @@
+import { coachDesigns } from "../domain/coach-designs.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { coaches, coachDesigns, compileCoach } from "../domain/coach.js";
+import { coaches, compileCoach } from "../domain/coach.js";
 import { closeModel } from "../vehicle-model.js";
 import { cabView } from "../cab-view.js";
 import { leafMotion } from "../coach-doors.js";

@@ -1,5 +1,7 @@
+import { crowdRange } from "./domain/street.js";
+import { crowdDrawList } from "./crowd-draw.js";
 import { stationTile } from "./domain/grid.js";
-import { pedestrian } from "./pedestrian-state.js";
+import { pedestrian } from "./simulation/pedestrian-state.js";
 import { outsideView, withinDetail } from "./visibility.js";
 import { attendance, crowdLevel } from "./crowd-hours.js";
 import {walkingSurface} from "./island-spans.js";
@@ -526,6 +528,7 @@ export function installCrowd(scene, background = false) {
 }
 export function walkers(entry, lanes, prepared) {
   if (!lanes) {
+    if (entry.corridor) entry.corridor.retired = true;
     paths.delete(entry);
     return;
   }
@@ -535,6 +538,7 @@ export function walkers(entry, lanes, prepared) {
 export function prepareWalkers(entry, lanes) {
   let seed = 997 + (entry.x + 26) * 263 + (entry.y + 23) * 151;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const corridor = entry.corridor = { retired: false };
   const people = [];
   const baseRank = seed;
   const original = lanes.length,
@@ -552,7 +556,7 @@ export function prepareWalkers(entry, lanes) {
     const n = Math.floor((length * density) / 24 + random());
     for (let j = 0; j < n; j++) {
       people.push(pedestrian({
-        attendance: attendance(baseRank + people.length),
+        corridor, attendance: attendance(baseRank + people.length),
         market: i >= original,
         x: x + entry.x * 1216,
         z: z + entry.y * 1216,
@@ -577,7 +581,7 @@ export function prepareWalkers(entry, lanes) {
     for (const s of stalls) {
       if (random() < 0.18) continue;
       people.push(pedestrian({
-        attendance: attendance(baseRank + people.length),
+        corridor, attendance: attendance(baseRank + people.length),
         market: true,
         seller: true,
         locked: true,
@@ -606,10 +610,7 @@ export function prepareWalkers(entry, lanes) {
   }
   return people;
 }
-// Return small integers even when distances are fractional.
-function byDistance(a, b) {
-  return a.distance < b.distance ? -1 : a.distance > b.distance ? 1 : 0;
-}
+const actors = [];
 const visible = [];
 const reflectedOnly = [];
 let frontNear=0,frontMiddle=0,frontFar=0;
@@ -650,25 +651,23 @@ function collectWalkers(people, x, z, radius, time, eye, level, used) {
       continue;
     }
     p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2;
-    visible.push(p);
+    actors.push(p);
   }
 }
-export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, platform, umbrellas) {
+export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, platform, umbrellas, filter) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
-  visible.length = 0;
+  actors.length = visible.length = 0;
   if (!walker) {
     // If a street-level launch beats the worker, build once on demand.
-    if (dist >= 540 || !paths.size) return visible;
+    if (dist >= crowdRange || !paths.size) return actors;
     createCrowd(person(true), person());
   }
-  if (dist < 540) {
+  if (dist < crowdRange) {
     level ??= crowdLevel();
     syncSteps(time);
-  }
-  if (dist < 540) {
     const radius = Math.min(455, Math.max(245, dist * 1.65 + 60));
-    crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,540));
+    crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
     for (const [tile, people] of paths) {
       if (
         Math.hypot((tile.x + 0.5) * 1216 - x, (tile.y + 0.5) * 1216 - z) >
@@ -686,41 +685,28 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
           if (!sampleCommuter(p, time)) continue;
           if ((p.ax - x) ** 2 + (p.az - z) ** 2 > radius * radius) continue;
           p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2;
-          visible.push(p);
+          actors.push(p);
         }
       }
-      collectWalkers(people, x, z, radius, time, eye, level, platform?.update?.used);
+      collectWalkers(people, x, z, radius, time, eye, level, platform?.transfers?.used);
     }
-    if (platform?.update) {
-      platform.clock = time;
-      const returned = platform.update.released;
-      if (platform.live && returned.length) {
-        for (let i = returned.length - 1; i >= 0; i--) {
-          const p = returned[i];
-          if ((p.px - eye.x) ** 2 + (p.pz - eye.z) ** 2 > 140 ** 2) returned.splice(i, 1);
-        }
-        collectWalkers(returned, x, z, radius, time, eye, level, platform.update.used);
-      }
-    }
-    collectSeats(visible, coat, eye, x, z, radius, level, platform, time);
+    const transfers = platform?.transfers;
+    if (transfers?.released.length)
+      collectWalkers(transfers.released, x, z, radius, time, eye, level, transfers.used);
+    collectSeats(actors, coat, eye, x, z, radius, level, platform, time);
+    steer(actors, false);
+    transfers?.step(actors, platform);
+    crowdDrawList(visible, actors, limit, filter, eye);
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
     if (dist < 175 && visible.some(p => p.distance < 72 ** 2)) {
       loadPortraits();
       requestMiddle();
     }
-    visible.sort(byDistance);
-    if (visible.length > limit) {
-      for (let j = limit; j < visible.length; j++) visible[j].time = undefined;
-      visible.length = limit;
-    }
-    steer(visible, false);
-    if (platform) platform.capacity = limit;
-    platform?.update?.(visible, eye, platform);
   }
   writeCrowd(time, eye, frustum, mirrorView, umbrellas);
   umbrellas?.finish();
-  return visible;
+  return actors;
 }
 
 // Separate the per-tile scan from per-instance animation and buffer writes.

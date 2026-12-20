@@ -4,6 +4,8 @@
 export function pedestrian(p) {
   return {
     attendance: p.attendance,
+    corridor: p.corridor,
+    vehicleMode: p.vehicleMode,
     size: p.size,
     skin: p.skin,
     hair: p.hair,

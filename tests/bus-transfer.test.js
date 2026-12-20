@@ -1,14 +1,25 @@
+import { createStreetPlatform } from "../application/street-platform.js";
+import { coachDesigns } from "../domain/coach-designs.js";
+import { crowdDrawList } from "../crowd-draw.js";
+import { createDoorMotion } from "../simulation/bus-door-motion.js";
+import { coaches, compileCoach } from "../domain/coach.js";
 import { locate, steer } from "../walk-cycle.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pedestrian } from "../pedestrian-state.js";
+import { pedestrian } from "../simulation/pedestrian-state.js";
 import {
   stableOpening,
   candidate,
   advance,
   transfers,
-} from "../bus-transfer.js";
-const door = 12.34 / 9;
+} from "../simulation/bus-transfer.js";
+const door = coaches.bus.doors.at(-1);
+
+function frame(update, actors, eye, world) {
+  update.begin(world);
+  update.step(actors, world);
+  return crowdDrawList([], actors, world.capacity ?? Infinity, world.filter, eye);
+}
 function fixture() {
   const v = {
     mode: "bus",
@@ -29,7 +40,7 @@ function fixture() {
   const world = {
     time: 10,
     clock: 1,
-    live: true,
+    online: true,
     open: [v],
     vehicles: [v],
     history: () => stream,
@@ -86,16 +97,16 @@ test("a full street batch keeps nearby riders and drops them when the line chang
   const near = { distance: 0.1, px: 0, pz: 0 };
   const far = { distance: 100, px: 10, pz: 0 };
   let list = [p, far];
-  update(list, eye, world);
+  list = frame(update, list, eye, world);
   const rider = list[0];
   assert.notEqual(rider, p);
   world.time += 2;
   list = [near, far];
-  update(list, eye, world);
+  list = frame(update, list, eye, world);
   assert.deepEqual(list, [near, rider]);
   v.line = "68";
   list = [near];
-  update(list, eye, world);
+  list = frame(update, list, eye, world);
   assert.deepEqual(list, [near]);
 });
 test("reject unsafe approaches, obstacles, opposite platforms and cars entering corridor", () => {
@@ -132,7 +143,7 @@ test("reject unsafe approaches, obstacles, opposite platforms and cars entering 
   }
 });
 test("continuous pose, sill and travel in both bays without spawning extra people", () => {
-  for (const bay of [door, -4 * door]) {
+  for (const bay of coaches.bus.doors) {
     const { v, world, p } = fixture();
     p.pz = bay - 0.34;
     const r = candidate(v, [p], world);
@@ -162,15 +173,15 @@ test("continuous pose, sill and travel in both bays without spawning extra peopl
   const update = transfers();
   const eye = { x: 0, z: 0 };
   for (let i = 0; i < 200; i++) {
-    const list = update.used.has(p) ? [] : [p];
+    let list = update.used.has(p) ? [] : [p];
     world.time = 10 + i / 60;
-    update(list, eye, world);
+    list = frame(update, list, eye, world);
     assert.equal(list.length, 1);
     assert.notEqual(list[0], p);
   }
-  world.live = false;
-  const list = [p];
-  update(list, eye, world);
+  world.online = false;
+  let list = [p];
+  list = frame(update, list, eye, world);
   assert.deepEqual(list, [p]);
 });
 
@@ -178,11 +189,11 @@ function nextStop() {
   const { world, v, stream, p } = fixture(),
     update = transfers();
   const eye = { x: 0, z: 0 };
-  const list = [p];
-  update(list, eye, world);
+  let list = [p];
+  list = frame(update, list, eye, world);
   const body = list[0];
   world.time = 12;
-  update([], eye, world);
+  frame(update, [], eye, world);
   v.x = eye.x = 60;
   v.time = world.time = 80;
   stream.points = [80, 81, 82, 83].map((time) => ({ ...v, time }));
@@ -206,8 +217,8 @@ test("a rider gets off at a later opening and walks on the new street's own cloc
   for (let i = 0; i <= 99; i++) {
     world.time = 80 + i / 60;
     world.clock = 21546 + i / 60;
-    const list = [lane];
-    update(list, eye, world);
+    let list = [lane];
+    list = frame(update, list, eye, world);
     assert.equal(list.length, 2);
     assert.equal(list[0], body);
     if (before)
@@ -233,10 +244,10 @@ test("a rider gets off at a later opening and walks on the new street's own cloc
     assert.ok(Math.abs(body.pz - door - (1.16 * i) / 60) < 1e-8);
   }
   const after = [lane, body];
-  update(after, eye, world);
+  frame(update, after, eye, world);
   assert.equal(after.length, 2);
-  world.live = false;
-  update([], eye, world);
+  world.online = false;
+  frame(update, [], eye, world);
   assert.equal(update.released.length, 0);
 });
 test("no alighting at the same stop, through a closing door, into cars or without a clear walking route", () => {
@@ -258,25 +269,24 @@ test("no alighting at the same stop, through a closing door, into cars or withou
     const fixture = nextStop();
     block(fixture);
     const { world, eye, lane, body, update } = fixture;
-    update([lane], eye, world);
+    frame(update, [lane], eye, world);
     world.time += 2;
-    update([lane], eye, world);
+    frame(update, [lane], eye, world);
     assert.equal(body.px, 60.68, String(block));
     assert.equal(update.released.length, 0);
   }
 });
 test("an interrupted display cannot drag a landed rider off the kerb", () => {
   const { world, v, eye, lane, body, update } = nextStop();
-  update([lane], eye, world);
+  frame(update, [lane], eye, world);
   v.x += 12;
   world.time += 3;
-  update([lane], eye, world);
+  frame(update, [lane], eye, world);
   assert.equal(body.px, 62.5);
   assert.ok(Math.abs(body.pz - door) < 1e-8);
   assert.equal(update.released[0], body);
 });
 
-import { compileCoach, coachDesigns } from "../domain/coach.js";
 test("boarding follows a relocated door in the coach layout", () => {
   const {p,v,world}=fixture();
   const busLayout=compileCoach({...coachDesigns.bus,sections:[{doors:[0,6],axleInset:2.54}]});
@@ -284,4 +294,104 @@ test("boarding follows a relocated door in the coach layout", () => {
   assert.equal(candidate(v,[p],world),undefined);
   p.pz=busLayout.doors.at(-1)-.4;
   assert.equal(candidate(v,[p],world)?.bay,busLayout.doors.at(-1));
+});
+
+test("door simulation advances before rendering and returns only fully open buses", () => {
+  const { v } = fixture();
+  const tram = { ...v, mode: "tram" };
+  const doors = createDoorMotion();
+  v.doors = 0;
+  assert.deepEqual(doors.sample([v, tram], 0), []);
+  assert.equal(doors.value(tram), 1);
+  v.doors = 1;
+  for (const t of [0.3, 0.6, 0.9]) {
+    assert.deepEqual(doors.sample([v], t), []);
+    assert(doors.value(v) > 0 && doors.value(v) < 1);
+  }
+  assert.deepEqual(doors.sample([v], 1.2), [v]);
+  v.doors = 0;
+  assert.deepEqual(doors.sample([v], 1.3), []);
+});
+
+test("filter, camera, missing local sample and a zero draw budget preserve a single rider", () => {
+  const { world, v, p, stream } = fixture();
+  const update = transfers();
+  const eye = { x: 0, z: 0 };
+  const actors = [p];
+  world.filter = "tram";
+  assert.deepEqual(frame(update, actors, eye, world), []);
+  const [rider] = actors;
+  assert.notEqual(rider, p);
+  assert.equal(rider.vehicleMode, "bus");
+  world.filter = "";
+  world.capacity = 0;
+  world.time += 0.8;
+  const mid = [];
+  assert.deepEqual(frame(update, mid, eye, world), []);
+  assert.equal(mid[0], rider);
+  assert(rider.px < p.px);
+  world.open = [];
+  world.vehicles = [];
+  world.time = 35;
+  stream.points.push({ ...v, time: 35 });
+  assert.deepEqual(frame(update, [], eye, world), []);
+  assert(update.used.has(p));
+  world.capacity = 1;
+  v.time = 35;
+  world.vehicles.push(v);
+  assert.equal(frame(update, [], { x: 500, z: 0 }, world)[0], rider);
+  assert.equal(frame(update, [], eye, world)[0], rider);
+  v.to = "Another service";
+  assert.deepEqual(frame(update, [], eye, world), []);
+  assert(!update.used.has(p));
+});
+
+test("leaving live mode resets claimed walkers before the next crowd collection", () => {
+  const { world, p } = fixture();
+  const update = transfers();
+  frame(update, [p], { x: 0, z: 0 }, world);
+  assert(update.used.has(p));
+  world.online = false;
+  update.begin(world);
+  assert(!update.used.has(p));
+});
+
+test("a landed passenger belongs to the destination sidewalk until it unloads", () => {
+  const { world, eye, lane, body, update } = nextStop();
+  lane.corridor = { retired: false };
+  frame(update, [lane], eye, world);
+  world.time += 2;
+  frame(update, [lane], eye, world);
+  assert.deepEqual(update.released, [body]);
+  assert.equal(body.vehicleMode, undefined);
+  lane.corridor.retired = true;
+  update.begin(world);
+  assert.deepEqual(update.released, []);
+});
+
+test("street transfer loading retries without changing door state or reviving an old feed", async () => {
+  const { world, v } = fixture();
+  const live = { online: true, time: world.time, local: [v] };
+  const replay = { ...live, online: false };
+  let requests = 0;
+  const platform = createStreetPlatform(world, async () => {
+    if (++requests === 1) throw Error("offline");
+    return { transfers };
+  });
+  const flush = () => new Promise(setImmediate);
+  platform.sample(replay, 0, 10, world.stops);
+  platform.sample(live, 1, 2000, world.stops);
+  assert.equal(requests, 0);
+  platform.sample(live, 2, 10, world.stops);
+  platform.sample(live, 3, 10, world.stops);
+  await flush();
+  platform.sample(live, 4, 10, world.stops);
+  assert.equal(requests, 1);
+  assert.equal(platform.doors.value(v), 1);
+  platform.sample(live, 70, 10, world.stops);
+  await flush();
+  assert.equal(requests, 2);
+  platform.sample(replay, 71, Infinity, []);
+  assert.equal(platform.online, false);
+  assert.equal(platform.transfers.released.length, 0);
 });

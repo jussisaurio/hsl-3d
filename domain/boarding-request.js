@@ -1,11 +1,4 @@
-// Feed poses are mutable and fleet numbers can be reused between trips.
-export function serviceIdentity({ id, line, mode, to }) {
-  return { id, line, mode, to };
-}
-
-export function sameService(a, b) {
-  return a.id === b.id && a.line === b.line && a.mode === b.mode && a.to === b.to;
-}
+import { sameService, serviceIdentity } from "./service.js";
 
 export function requestBoarding(service, online, hopping, now) {
   return { service: serviceIdentity(service), online, hopping, deadline: now + 2000 };

@@ -1,7 +1,6 @@
 import {doorShader,finishStride} from "./coach-doors.js";
 import { coaches, driverSlot, axleHeight } from "./domain/coach.js";
 import { slowing } from "./vehicle-instruments.js";
-import { aperture } from "./bus-door-motion.js";
 import { clipCarriage } from "./carriage-view.js";
 import { cabinWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
@@ -13,7 +12,7 @@ import {cabDisplay} from "./cab-display.js";
 import {cabLighting, cabLightingGLSL} from "./cab-light.js";
 import {loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./ferry-motion.js";
-import { coachGrade } from "./cab-view.js";
+import { coachGrade } from "./domain/coach-grade.js";
 import { loadPortraits, portraits, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
 import { steering, updateWheel } from "./wheel-motion.js";
@@ -1247,7 +1246,7 @@ function roadLight(scene) {
   return mesh;
 }
 
-export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality = () => 1) {
+export function fleet(scene, renderer, card, receiveCrowd, receiveCars, doors, quality = () => 1) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
   // Three defines USE_INSTANCING only in the vertex program. A separate
@@ -1282,7 +1281,6 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
   const cabins = new Map(),
     wheels = new Map(),
-    doorStates = new WeakMap(),
     ready = new Set();
   // Build curved body panels in parallel with terrain loading. Draw the
   // low-detail shell until the full model is ready, including on cold pans.
@@ -1593,7 +1591,6 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
   const drawFleet=(vehicles, filter, selected, x, z, dist,seated=false, lens, regional=false, hidePreview=false) => {
-    drawFleet.openBuses.length = 0;
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < 105) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1704,9 +1701,8 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
       if (mesh.count < 1024) {
         const slide=mesh.geometry.attributes.doorSlide;
         if (slide) {
-          const value = aperture(doorStates, v, waveTime.value);
+          const value = doors.value(v);
           slide.setX(mesh.count, value);
-          if (open && v.mode === "bus" && value === 1 && d < 42) drawFleet.openBuses.push(v);
         }
         if (open && v.mode!=="train") {
           let state = wheels.get(v.id);
@@ -1817,6 +1813,5 @@ export function fleet(scene, renderer, card, receiveCrowd, receiveCars, quality 
   };
   drawFleet.instruments=dashboard.update;
   drawFleet.ready=(mode)=>ready.has(mode);
-  drawFleet.openBuses = [];
   return drawFleet;
 }

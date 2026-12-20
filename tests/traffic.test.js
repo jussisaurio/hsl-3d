@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { makeCars, advanceTraffic } from "../traffic-motion.js";
+import { readTransit, writeTransit, transitStride } from "../infrastructure/traffic-step.js";
+import { makeCars, advanceTraffic, transitObstacle } from "../simulation/traffic-motion.js";
 const routes = JSON.parse(await readFile("public/traffic.json"));
 const cars = makeCars(routes);
 let transferred;
@@ -191,19 +192,33 @@ for (let i = 0; i < 1000; i++) {
 }
 
 // A player steps out right at the front bumper. Keep the vehicle in view,
-// then release it once the player has crossed.
-{
+// then release it once the player has crossed. No list position is special.
+for (const index of [0, 1, 2]) {
   const c = crossingCar();
   const walker = {px: 31, pz:-48, player:true};
+  const people = [{px: 80, pz: 0}, {px: 90, pz: 0}];
+  people.splice(index, 0, walker);
   advanceTraffic([c],48,-48,150,0,[],1,[]);
   walker.px = c.x + c.half + 0.9;
   for(let i=0;i<60;i++){
-    advanceTraffic([c],48,-48,150,0.05,[],1+i*.05,[walker]);
+    advanceTraffic([c],48,-48,150,0.05,[],1+i*.05,people);
     assert(c.shown && c.alpha > .95);
     assert(walker.px - c.x - c.half >= .81);
   }
   assert(c.speed < .1);
   walker.pz += 4;
-  for(let i=0;i<70;i++)advanceTraffic([c],48,-48,150,0.05,[],4+i*.05,[walker]);
+  for(let i=0;i<70;i++)advanceTraffic([c],48,-48,150,0.05,[],4+i*.05,people);
   assert(c.x>walker.px+3);
+}
+
+// Equal lengths must not collapse distinct service types on the worker wire.
+const designs = { bus: { length: 28 }, tram: { length: 28 } };
+const packet = new Float64Array(transitStride);
+for (const mode of Object.keys(designs)) {
+  const obstacle = {}, predicted = {};
+  transitObstacle(obstacle, { x: 10, z: 20, angle: 90, speed: 5, mode }, designs);
+  assert.equal(obstacle.half, 14.5);
+  writeTransit(packet, 0, obstacle);
+  readTransit(packet, 0, predicted, 0.2);
+  assert.deepEqual(predicted, { x: 11, z: 20, angle: 90, speed: 5, mode });
 }

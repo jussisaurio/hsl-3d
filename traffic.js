@@ -10,7 +10,7 @@ import { vehicleEnvironment } from "./vehicle-reflections.js";
 import * as T from "three";
 import { carModel } from "./car-model.js";
 export { carModel };
-import { makeCars, advanceTraffic } from "./traffic-motion.js";
+import { makeCars, advanceTraffic } from "./simulation/traffic-motion.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";

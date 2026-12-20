@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { ahead } from "../traffic-ahead.js";
-import { makeCars, advanceTraffic } from "../traffic-motion.js";
-import { snapshot } from "../traffic-step.js";
+import { makeCars, advanceTraffic } from "../simulation/traffic-motion.js";
+import { snapshot } from "../infrastructure/traffic-step.js";
 
 const routes = JSON.parse(await readFile("public/traffic.json"));
 const reference = makeCars(routes, false);

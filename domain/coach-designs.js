@@ -1,0 +1,32 @@
+// Nominal metres in the unmirrored model. -Z is forward, -X is the curb.
+// A section's bays have equal pitch. A door takes the curb bank only.
+// The occupied driver partition replaces the first offside bank.
+export const coachDesigns = {
+  bus: {
+    length: 12.8,
+    width: 2.55,
+    bayCount: 9,
+    jointGap: 0,
+    endMargin: 0.23,
+    driverX: 0.614,
+    raisedAfter: 2,
+    doorStyle: "stack",
+    sections: [{ doors: [0, 5], axleInset: 2.54 }],
+    seat: { fabric: "#25568a", shell: "#728597", pad: "#244e7a" },
+  },
+  tram: {
+    length: 28,
+    width: 2.4,
+    bayCount: 6,
+    jointGap: 0.46,
+    endMargin: 0.23,
+    driverX: 0,
+    doorStyle: "split",
+    sections: [
+      { doors: [0, 3], reverse: [2, 5], axleInset: 1.75 },
+      { doors: [1, 4], reverse: [2, 5], axleInset: 0.96 },
+      { doors: [2], reverse: [2, 5], axleInset: 1.75 },
+    ],
+    seat: { fabric: "#187087", shell: "#6c8387", pad: "#8a4037" },
+  },
+};

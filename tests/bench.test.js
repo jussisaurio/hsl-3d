@@ -64,12 +64,15 @@ test("a bench follows the displayed next pole, tracks an arrival and relaxes on 
   v.speed = 4;
   assert(tick(150)[2] < 0.01 && look[3] < 0.01);
 });
-test("no attention through a filter, stale report, opposite direction, wrong mode or behind the seat", () => {
+test("attention ignores display filters", () => {
   const { v, point, world, tick } = setup();
   point.nextStop = 1020116;
   world.filter = "tram";
-  assert.equal(tick()[2], 0);
-  world.filter = "";
+  assert(tick()[2] > 0.99);
+});
+test("reject stale or unrelated traffic", () => {
+  const { v, point, world, tick } = setup();
+  point.nextStop = 1020116;
   for (const patch of [
     { x: 4 },
     { mode: "tram" },

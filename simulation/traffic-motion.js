@@ -1,3 +1,4 @@
+import { coachDesigns } from "../domain/coach-designs.js";
 import { signalLimit, laneCentre } from "./signal-cycle.js";
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.
@@ -199,15 +200,18 @@ function scan(c, overlaps) {
 const walkers = new Int32Array(4096);
 let links = new Int32Array(512);
 function indexPeople(people) {
+  let player = null;
   walkers.fill(-1);
   if (links.length < people.length) links = new Int32Array(people.length);
   for (let i = 0; i < people.length; i++) {
     const p = people[i];
+    if (p.player) player = p;
     if (p.riding || p.ground === 0 || p.raise > 0.6) continue;
     const k = key(Math.floor(p.px / 48), Math.floor(p.pz / 48));
     links[i] = walkers[k];
     walkers[k] = i;
   }
+  return player;
 }
 function yieldToPeople(c, people) {
   const x = Math.floor(c.x / 48),
@@ -244,6 +248,20 @@ function yieldToPeople(c, people) {
       }
   return nearest;
 }
+// The prediction worker and street solver share the same half-metre
+// buffer around the nominal coach body.
+export function transitObstacle(out, v, designs = coachDesigns) {
+  const angle = (v.angle * Math.PI) / 180;
+  out.x = v.x;
+  out.z = v.z;
+  out.dx = Math.sin(angle);
+  out.dz = -Math.cos(angle);
+  out.angle = v.angle;
+  out.speed = v.speed || 0;
+  out.mode = v.mode;
+  out.half = designs[v.mode].length / 2 + 0.5;
+}
+
 export function advanceTraffic(
   cars,
   x,
@@ -259,24 +277,16 @@ export function advanceTraffic(
     near = nearbyCars;
   let used = 0, count = 0, visible = 0;
   while (occupiedCount) cells[occupied[--occupiedCount]] = null;
-  if (people?.length) indexPeople(people);
+  const player = people?.length ? indexPeople(people) : null;
   for (const v of vehicles) {
     if (v.mode !== "bus" && v.mode !== "tram") continue;
     if ((x - v.x) ** 2 + (z - v.z) ** 2 > (radius + 55) ** 2) continue;
-    const a = (v.angle * Math.PI) / 180;
     const obstacle = (transit[used++] ??= { hsl: true });
-    obstacle.x = v.x;
-    obstacle.z = v.z;
-    obstacle.dx = Math.sin(a);
-    obstacle.dz = -Math.cos(a);
-    obstacle.speed = v.speed || 0;
-    obstacle.half = v.mode === "bus" ? 6.9 : 14.5;
+    transitObstacle(obstacle, v);
     insert(obstacle);
   }
   // Walk can step into a lane later than a normal braking distance.
   // Limit travel before advancing the path so an oncoming car stays solid.
-  const tail = people?.[people.length - 1];
-  const player = tail?.player ? tail : null;
   for (const c of cars) {
     if (player && dt > 0 && c.alpha > 0.25) {
       const dx = player.px - c.x, dz = player.pz - c.z;

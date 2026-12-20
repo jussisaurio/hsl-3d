@@ -10,6 +10,7 @@ test("dependency checks catch transitive violations and respect worker boundarie
   const cwd = mkdtempSync(join(tmpdir(), "hsl-imports-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   mkdirSync(join(cwd, "domain"));
+  mkdirSync(join(cwd, "simulation"));
   const write = (file, source = "") => writeFileSync(join(cwd, file), source);
   const check = () =>
     spawnSync(
@@ -19,7 +20,7 @@ test("dependency checks catch transitive violations and respect worker boundarie
     );
   write(
     "main.js",
-    'import "./feed.js"; import("./path.js"); import "./world.js";',
+    'import "./feed.js"; import("./path.js"); import "./world.js"; import "./simulation/doors.js";',
   );
   write("path.js", 'export * from "./domain/location.js";');
   write("feed.js", 'new Worker(new URL("./live.js", import.meta.url));');
@@ -31,14 +32,17 @@ test("dependency checks catch transitive violations and respect worker boundarie
     "pages-sw.js",
   ])
     write(file);
+  write("simulation/doors.js", 'import "../domain/location.js";');
   const clean = check();
   assert.equal(clean.status, 0, clean.stderr);
   write("domain/location.js", 'import "../world.js";');
   write("world.js", 'import "./path.js";');
   write("live.js", 'import("./world.js");');
+  write("simulation/doors.js", 'import("../world.js");');
   const broken = check();
   assert.notEqual(broken.status, 0);
   assert.match(broken.stderr, /imports outside domain/);
+  assert.match(broken.stderr, /imports outside simulation/);
   assert.match(broken.stderr, /Static import cycle/);
   assert.match(broken.stderr, /live.js imports world.js transitively/);
   assert.match(broken.stderr, /path.js imports world.js transitively/);

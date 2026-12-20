@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { listenHfp } from "../hfp-stream.js";
 import { batchReports } from "../hfp-batch.js";
 import { interpolate } from "../timeline.js";
-import { stableOpening } from "../bus-transfer.js";
+import { stableOpening } from "../simulation/bus-transfer.js";
 const stops = JSON.parse(readFileSync("public/stops.json"));
 const streams = new Map(),
   near = new Set(),

@@ -1,5 +1,6 @@
-import { benchSeed, observeArrival } from "./bench.js";
-import { pedestrian } from "./pedestrian-state.js";
+import { benchSeed } from "./domain/street.js";
+import { observeArrival } from "./simulation/bench.js";
+import { pedestrian } from "./simulation/pedestrian-state.js";
 import { attendance } from "./crowd-hours.js";
 // Fixed geometry in the same local axes as stops.js. Rebuild only with
 // the stop batches. Keep the chosen side independent of gait and camera.
@@ -31,7 +32,7 @@ export function placeShelters(rows, height) {
     let index = 0;
     const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const probability = rand();
-    for (const u of probability < 0.095
+    for (const u of probability < 0.19
       ? [-0.194, 1.008]
       : [0.121 + rand() * 0.687]) {
       const px = x + u * c - 0.174 * s,

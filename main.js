@@ -1,5 +1,7 @@
+import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
-import { requestBoarding, resolveBoarding, sameService, serviceIdentity } from "./domain/boarding-request.js";
+import { sameService, serviceIdentity } from "./domain/service.js";
+import { requestBoarding, resolveBoarding } from "./domain/boarding-request.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
 import { onSuspension } from "./suspension.js";
@@ -1853,8 +1855,8 @@ function draw(activePath, vehicle, inRange) {
   pins.push(...dots);
 }
 // Reuse the last street draw's cars and fully open, detailed bus cabins.
-const platform = { history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt };
-const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare, () => quality);
+const platform = createStreetPlatform({ history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt });
+const models = fleet(scene, renderer, $("#portrait"), receiveCrowd, updateTraffic.prepare, platform.doors, () => quality);
 const street = {};
 let lastTiles = -Infinity, firstFlightFrame;
 let frames = 0,
@@ -2308,30 +2310,14 @@ function frame(now) {
   if (!regional) {
     streetFocus(street, x, z, range, camera.position);
     updateStops(street.x, street.z, street.range);
+  }
+  platform.sample(feed, now * 0.001, regional ? Infinity : street.range, nearbyStops);
+  if (!regional) {
     updateSignals(street.x, street.z, street.range, signalPoles);
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const mirrorView = planGlazing(camera, dist, quality, now);
-    const liveBus = online && (!filter || filter === "bus") && !heldPose;
-    if (liveBus && models.openBuses.length && !platform.loading && !(platform.retry > now)) {
-      platform.loading = true;
-      import("./bus-transfer.js").then(({ transfers }) => {
-        platform.update = transfers();
-      }).catch(() => {
-        platform.loading = false;
-        platform.retry = performance.now() + 60000;
-      });
-    }
-    platform.online = online;
-    platform.filter = filter;
-    platform.vehicles = inRange;
-    platform.time = feedTime;
-    if (platform.update) {
-      platform.live = liveBus;
-      platform.open = models.openBuses;
-      platform.stops = nearbyStops;
-    }
-    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online));
+    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online), filter);
     // Include the player in the traffic solver only. Do not generate a
     // second avatar, footsteps or a shadow in the rendered pedestrian list.
     const onStreet = walking && Math.abs(camera.position.y - heightAt(x,z) - 1.7) < 1;

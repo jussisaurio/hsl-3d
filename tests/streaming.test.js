@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { benchSeed } from "../bench.js";
+import { benchSeed } from "../domain/street.js";
 import { seaField } from "../sea-spectrum.js";
 import { stopPages, readStops, stopGrid } from "../stop-grid.js";
 

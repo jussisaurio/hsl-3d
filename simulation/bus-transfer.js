@@ -1,5 +1,6 @@
-import { coaches } from "./domain/coach.js";
-import { coachGrade } from "./cab-view.js";
+import { sameService, serviceIdentity } from "../domain/service.js";
+import { coaches } from "../domain/coach.js";
+import { coachGrade } from "../domain/coach-grade.js";
 import { pedestrian } from "./pedestrian-state.js";
 
 const duration = 1.65;
@@ -106,11 +107,12 @@ function safe(p, v, c, s, bay, side, along, list, world) {
         dc = Math.cos(a),
         ds = Math.sin(a);
       const ahead = dot(x - other.x, z - other.z, ds, -dc);
-      const half = other.mode === "tram" ? 15 : 7;
+      const layout = other.mode === "bus" && world.busLayout || coaches[other.mode];
+      const half = layout.length / 2 + 0.6;
       if (
         ahead > -half &&
         ahead < half + duration * Math.max(0, other.speed || 0) &&
-        Math.abs(dot(x - other.x, z - other.z, dc, ds)) < 1.88
+        Math.abs(dot(x - other.x, z - other.z, dc, ds)) < layout.width / 2 + 0.68
       )
         return false;
     }
@@ -167,11 +169,11 @@ export function candidate(v, list, world, used, released) {
       )
         continue;
       if (!safe(p, v, c, s, bay, side, along, list, world)) continue;
-      const body = pedestrian({ ...p, locked: true, ground: 0 });
+      const body = pedestrian({ ...p, locked: true, ground: 0, vehicleMode: v.mode });
       body.dir = p.dir + p.lean;
       return {
         v,
-        line: v.line,
+        service: serviceIdentity(v),
         origin,
         originX: v.x,
         originZ: v.z,
@@ -259,6 +261,7 @@ function exitLane(r, list, world) {
       z: direction > 0 ? p.z : p.z + p.dz * p.length,
       dx,
       dz,
+      corridor: p.corridor,
       yaw: Math.atan2(dx, dz),
       length: p.length,
       at: direction > 0 ? at : p.length - at,
@@ -268,6 +271,8 @@ function exitLane(r, list, world) {
 }
 function rejoin(q, lane, clock) {
   q.locked = false;
+  q.vehicleMode = undefined;
+  q.corridor = lane.corridor;
   q.ground = 1;
   q.attendance = 0;
   q.x = lane.x;
@@ -341,16 +346,38 @@ export function advance(r, world) {
 }
 
 export function transfers() {
-  const released = [],
-    aboard = new Map(),
-    used = new WeakSet();
-  let next = 0;
-  function update(list, eye, world) {
-    if (!world.live) {
-      aboard.clear();
-      released.length = 0;
+  const released = [], aboard = new Map();
+  let next = 0, used = new WeakSet(), live = false;
+
+  // Run even when the street is offscreen. The local pose list may omit
+  // a valid stream, so consult its latest report before expiring a rider.
+  function begin(world) {
+    if (!world.online) {
+      if (live) {
+        live = false;
+        used = new WeakSet();
+        aboard.clear();
+        released.length = next = 0;
+      }
       return;
     }
+    live = true;
+    for (let i = released.length - 1; i >= 0; i--) {
+      if (released[i].corridor?.retired) released.splice(i, 1);
+    }
+    for (const [v, r] of aboard) {
+      const stream = world.history(v.id, true);
+      if (stream?.pose !== v || !sameService(r.service, v) ||
+          world.time < r.start - 0.2 ||
+          world.time - Math.max(v.time, stream.points.at(-1)?.time ?? -Infinity) > 12) {
+        aboard.delete(v);
+        used.delete(r.p);
+      }
+    }
+  }
+
+  function step(list, world) {
+    if (!live) return;
     if (world.open.length && (world.time >= next || world.time < next - 1)) {
       next = world.time + 0.22;
       for (const v of world.open) {
@@ -359,7 +386,6 @@ export function transfers() {
           if (
             !rider.exit &&
             world.time - rider.start >= duration &&
-            rider.line === v.line &&
             (v.x - rider.originX) ** 2 + (v.z - rider.originZ) ** 2 > 45 ** 2 &&
             stableOpening(v, world.history(v.id, true), world.time)
           ) {
@@ -389,38 +415,15 @@ export function transfers() {
       }
     }
     for (const [v, r] of aboard) {
-      if (
-        world.history(v.id, true)?.pose !== v ||
-        r.line !== v.line ||
-        world.time - v.time > 12 ||
-        !world.vehicles.includes(v) ||
-        (v.x - eye.x) ** 2 + (v.z - eye.z) ** 2 > 140 ** 2 ||
-        world.time < r.start - 0.2
-      ) {
-        aboard.delete(v);
-        continue;
-      }
-      // The street list is distance-sorted and already capped. Preserve
-      // the nearby rider when another walker enters a full batch.
+      if (!world.vehicles.includes(v)) continue;
       const body = advance(r, world);
       if (r.exit && world.time - r.start >= duration) {
         rejoin(body, r.exit, world.clock);
         released.push(body);
         aboard.delete(v);
       }
-      body.distance = (body.px - eye.x) ** 2 + (body.pz - eye.z) ** 2;
-      const last = list.at(-1);
-      if (list.length === world.capacity) {
-        if (last.distance <= body.distance) continue;
-        list.pop();
-      }
-      let i = list.length;
-      while (i && list[i - 1].distance > body.distance) i--;
-      for (let j = list.length; j > i; j--) list[j] = list[j - 1];
-      list[i] = body;
+      list.push(body);
     }
   }
-  update.released = released;
-  update.used = used;
-  return update;
+  return { begin, step, released, get used() { return used; } };
 }

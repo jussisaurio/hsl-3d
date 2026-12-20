@@ -1,13 +1,3 @@
-// The same seeded occupation decision is used when paging the pole IDs
-// and when creating seated figures. Time of day can thin this set further.
-export function benchSeed(code) {
-  let seed = 127;
-  for (const ch of code) seed = (seed * 173 + ch.charCodeAt(0)) % 2147483647;
-  return code === "H2044" || (seed * 16807) % 2147483647 <= 0.49 * 2147483647
-    ? seed
-    : 0;
-}
-
 // A visual reaction, not an assertion that the person intends to board.
 // Re-evaluate the visible side of the feed buffer a few times per second.
 function notice(state, p, world) {
@@ -18,7 +8,6 @@ function notice(state, p, world) {
     previousLine = state.line;
   state.target = null;
   state.focus = state.turn = state.open = 0;
-  if (world.filter && world.filter !== mode) return;
   for (const v of world.vehicles) {
     if (v.mode !== mode || !(world.time >= v.time && world.time - v.time < 4))
       continue;
