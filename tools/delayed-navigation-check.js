@@ -103,7 +103,18 @@ try {
   await page.click("#station-board");
   await page.waitForFunction(() => !!window.finishImport);
   await page.keyboard.press("Escape");
+  assert.equal(await page.getAttribute("#station-board", "aria-busy"), null);
+  // A keyboard shortcut has no pointerdown to cancel an older request.
+  // Reopen against the same suspended module after the first Escape.
+  await page.click("#station-board");
+  await page.keyboard.press("g");
+  await page.waitForSelector("#excursion");
+  assert.equal(await page.getAttribute("#station-board", "aria-busy"), null,
+    "cached Side Trips left the station board pending");
   await release();
+  assert(await page.isHidden("#rail-board"), "station dialog superseded Side Trips");
+  assert(await page.isVisible("#excursion"));
+  await page.keyboard.press("Escape");
   assert(await page.isHidden("#rail-board"), "station dialog opened after Escape");
   assert.equal(await page.getAttribute("#station-board", "aria-busy"), null);
   await page.click("#station-board");

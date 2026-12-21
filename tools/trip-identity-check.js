@@ -20,7 +20,7 @@ const site = await createServer({
           const v = transit.current.vehicles.find(v => v.mode === "bus");
           const original = {...v, to: "Original destination"};
           session.select(original, transit.current.online);
-          openTrips({ kind: "ticket" });
+          trips.open({ kind: "ticket" });
           original.to = "Another destination";
           session.select(null);
         };

@@ -35,7 +35,8 @@ import { homeView } from "./domain/home-view.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
-import { serviceIdentity, resolveOffer } from "./domain/service.js";
+import { createSideTrips } from "./application/side-trips.js";
+import { resolveOffer } from "./domain/service.js";
 import { createRideSelection } from "./application/ride-selection.js";
 import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
@@ -242,14 +243,14 @@ const walkAccess = createWalkAccess({
   position: () => session.walking && !session.selected && !sprint && { x, z },
   nearby: (x, z) => streetRegister.nearby(x, z),
   route,
-  guidance: () => !trips?.active && !search.visible && !notices.visible &&
+  guidance: () => !trips.active && !search.visible && !notices.visible &&
     movement.hud?.guidance(transitControls.filter),
 });
 const boarding = createBoarding({
   supersede() {
     navigation.cancel();
     sprint?.close();
-    trips?.close();
+    trips.close();
     interruptTour();
   },
   ready: v => readyToBoard(v),
@@ -580,7 +581,7 @@ function walkSurvey(feed) {
   return { ...result, lastExit: session.lastExit, blocked: obscured };
 }
 function faceStop(angle, path) {
-  if (!session.walking || sprint || session.selected || trips?.active) return;
+  if (!session.walking || sprint || session.selected || trips.active) return;
   yaw -= angle;
   walkLens.faceStop(path);
   wake();
@@ -652,7 +653,7 @@ installMapActivity(window, {
   wake: () => { warmup.cancel(); wake(); },
   cancelNavigation: navigation.cancel, cancelBoarding: boarding.cancel,
   interruptTour, resetCameraInput,
-  closeTrips() { if (trips?.active) trips.close(); },
+  closeTrips: () => trips.close(),
 });
 const mapSelection = createMapSelection({ session, navigation, feed: serviceState });
 const gestures = installMapGestures(canvas, {
@@ -722,20 +723,20 @@ function tapMap(e, press) {
   const target = mapSelection.resolve(press);
   switch (target?.kind) {
     case "route-stop":
-      if (!trips?.active) return inspectStop(target);
+      if (!trips.active) return inspectStop(target);
       return;
     case "pole":
       if (search.finder?.map === target.map) return search.finder.pick(target.pole);
       return;
     case "vehicle":
-      trips?.close();
+      trips.close();
       return selectVehicle(target.vehicle);
     case "unavailable":
       return popup("Service changed or unavailable. Tap a current marker.");
     case "background":
-      if (!regional && !mapFocus.tracking && (!trips?.active || trips.water) && !sprint &&
+      if (!regional && !mapFocus.tracking && (!trips.active || trips.water) && !sprint &&
           sea.inspect(mapView.ndcX(e), mapView.ndcY(e), shielded, followShip)) return;
-      if (!trips?.active) selectVehicle(null);
+      if (!trips.active) selectVehicle(null);
   }
 }
 function showStationBoard(event) {
@@ -789,7 +790,9 @@ const hops = lineHops($("#hop"), names, offer => {
   if (v && recentRide(v, transit.second) && !boarding.pending) board(v, "hop");
 }, canReplayIntro, touchScreen);
 function board(service, origin = "direct", station) {
-  if (boarding.begin(service, transit.current, origin, performance.now(), station)) wake();
+  const accepted = boarding.begin(service, transit.current, origin, performance.now(), station);
+  if (accepted) wake();
+  return accepted;
 }
 function surpriseRide() {
   if (boarding.surprise(transit.current, session.observed, performance.now())) return wake();
@@ -807,93 +810,68 @@ function enterRide(v, options) {
   dist = targetDist;
 }
 shuffle.onclick = surpriseRide;
-// Keep games, print artwork and the quiz bank out of the map's startup bundle.
-let trips;
 const tripsButton = $("#trips");
-function openTrips(request = { kind: "menu" }) {
-  // Capture the printed service before loading Side Trips. The selection
-  // and its pose may change while the chunk is in flight.
-  if (request.kind === "ticket" && session.observed) {
-    const { speed, delay } = session.observed;
-    request = { ...request, ticket: {
-      vehicle: { ...serviceIdentity(session.observed), speed, delay },
-      online: transit.current.online, time: transit.current.time,
-    }};
-  }
-  sea.dismiss();
-  sprint?.close();
-  if (trips?.active && request.kind !== "ticket") return trips.close();
-  search.finder?.clear();
-  search.hide();
-  notices.close();
-  interruptTour();
-  if (trips) return trips.open(request);
-  return navigation.open(() => import("./excursions.js"), ({ excursions }) => {
-    trips = excursions({
-      weatherBounds: limits,
-      weather(create) {
-        return weatherTool ??= create({
-          skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
-          shelters: platform.shelters,
-          live: () => transit.current.online,
-          attach: tool => { activeWeather = tool; },
-        });
-      },
-      myLocation, history,
-      async checkJourney(request) {
-        const intent = navigation.revision();
-        const finder = await search.load();
-        if (!request.current() || intent !== navigation.revision()) return;
-        return finder.checkJourney({ ...request, onInspect: () => trips.close() });
-      },
-      sprint(run) {
-        sprint = run;
-        if (run) {
-          walkLens.reset();
-          travel.clear();
-          wake();
-        }
-      },
-      sea: {
-        ...sea, pin: screen, eye: camera.position,
-        track: followShip,
-        leaveShip,
-      },
-      state: () => ({ ...serviceState(), observed: session.observed, w: mapView.width, h: mapView.height }),
-      project: (a,b) => screen(a,b,5),
-      view: (...place) => {
-        goToPlace(...place);
-        dist = targetDist;
-        wake();
-      },
-      walk: (a, b, angle, lens) => {
-        if (!lens) trips.close();
-        resetSelection();
-        steer("walk");
-        if (lens) walkLens.reset(lens);
-        x = a;
-        z = b;
-        yaw = angle;
-        cutCamera();
-        wake();
-      },
-      ride: offer => {
-        const v = resolveOffer(offer, serviceState());
-        if (!v) return false;
-        if (supportsRide(v.mode)) board(v);
-        else followService(v);
-        return true;
-      },
-      board: surpriseRide,
-    });
-    trips.open(request);
-  }, error => {
+const trips = createSideTrips({
+  navigation, boarding, search, session, transit, trigger: tripsButton,
+  load: () => import("./excursions.js"),
+  board, follow: followService,
+  dismissForeground() {
+    sea.dismiss();
+    sprint?.close();
+    notices.close();
+    interruptTour();
+  },
+  failed(error) {
     console.error(error);
-    popup("Side trips could not load. Please reload the map.");
-  }, tripsButton);
-}
-tripsButton.onclick = () => openTrips();
-$("#punch").onclick = () => openTrips({ kind: "ticket" });
+    popup("Side trips could not load. Try again.");
+  },
+  adapters: () => ({
+    weatherBounds: limits,
+    weather(create) {
+      return weatherTool ??= create({
+        skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
+        shelters: platform.shelters,
+        live: () => transit.current.online,
+        attach: tool => { activeWeather = tool; },
+      });
+    },
+    myLocation, history,
+    sprint(run) {
+      sprint = run;
+      if (run) {
+        walkLens.reset();
+        travel.clear();
+        wake();
+      }
+    },
+    sea: {
+      ...sea, pin: screen, eye: camera.position,
+      track: followShip,
+      leaveShip,
+    },
+    state: () => ({ ...serviceState(), observed: session.observed, w: mapView.width, h: mapView.height }),
+    project: (a,b) => screen(a,b,5),
+    view: (...place) => {
+      goToPlace(...place);
+      dist = targetDist;
+      wake();
+    },
+    walk: (a, b, angle, lens) => {
+      if (!lens) trips.close();
+      resetSelection();
+      steer("walk");
+      if (lens) walkLens.reset(lens);
+      x = a;
+      z = b;
+      yaw = angle;
+      cutCamera();
+      wake();
+    },
+    board: surpriseRide,
+  }),
+});
+tripsButton.onclick = () => trips.open();
+$("#punch").onclick = () => trips.open({ kind: "ticket" });
 installMapKeyboard(window, {
   session,
   travel,
@@ -903,7 +881,7 @@ installMapKeyboard(window, {
       session, interruptTour, steer, selectVehicle,
     }),
     search: search.focus,
-    inTrips: () => !!trips?.active,
+    inTrips: () => !!trips.active,
     panelOpen: () => search.visible || notices.visible,
     walkCode: key => movement.hud?.enterCode(key),
     rideControl: action => rideExit.active?.control(action),
@@ -923,7 +901,7 @@ installMapKeyboard(window, {
       notices.close();
       steer(mode);
     },
-    trips: openTrips,
+    trips: trips.open,
     surprise: surpriseRide,
   },
 });
@@ -947,7 +925,7 @@ const models = fleet({
 });
 const street = {};
 function requestedRate(now) {
-  if (travel.active && (mapFocus.playing || trips?.active)) travel.clear();
+  if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
   const moving = (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
@@ -962,7 +940,7 @@ function frame(now, elapsed, targetRate, rate) {
   waveTime.value = now * 0.001;
   gestures.step(elapsed);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, moveGround,
-    movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || search.visible || notices.visible);
+    movement.stick?.active || travel.active || gestures.active || sprint || trips.active || session.selected || search.visible || notices.visible);
   if (travel.active || movement.stick?.active) {
     gestureWork(now);
     travel.step(elapsed, travelControls);
@@ -977,7 +955,7 @@ function frame(now, elapsed, targetRate, rate) {
   const sampling = streetSampling({
     distance: dist, elevation: el, targetRate, regional, planes: roadView.planes,
     pending: entry.pending || boarding.pending, selected: session.selected,
-    exploring: trips?.active || search.visible,
+    exploring: trips.active || search.visible,
   });
   const idleLocal = !sampling.moving;
   // @frame feed
@@ -1011,7 +989,7 @@ function frame(now, elapsed, targetRate, rate) {
   const inRange = session.display(feed.draw, filter);
   hops.update(feed.actors, feedSecond, online, x, z, filter, session.seated && v,
     !!(boarding.pending || session.held || session.steering || (session.selected && !session.seated) || regional ||
-      mapFocus.playing || mapFocus.subject || trips?.active || sprint?.running),
+      mapFocus.playing || mapFocus.subject || trips.active || sprint?.running),
     session.lastExit);
   const showLive = session.canReturnLive(feed.connected, boarding.pending);
   if (backLive.hidden === showLive) backLive.hidden = !showLive;
@@ -1166,7 +1144,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
   else {
     updateWakes(inRange, x, z);
-    trips?.water?.(now, vehicles);
+    trips.water?.(now, vehicles);
     updateGulls(camera, now * 0.001);
     // @ride reflection
     updateReflection(
@@ -1208,7 +1186,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame overlay
   overlay.draw({
     online, path: activePath, vehicle: v, inRange, ribbon, finder: search.finder,
-    hidden: session.chasing || trips?.quiet || mapFocus.playing || mapFocus.paused,
+    hidden: session.chasing || trips.quiet || mapFocus.playing || mapFocus.paused,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
     regional, dist, x, z, w, h,
   });
@@ -1217,7 +1195,7 @@ function frame(now, elapsed, targetRate, rate) {
     else if (sprint.running)
       sprint.frame(x, z, ctx, screen, raceStreetReady(x,z) && (!touchScreen || !!movement.stick));
   }
-  if (trips?.active) trips.frame(now);
+  trips.frame(now);
   monitor?.mark('overlay');
   monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
@@ -1245,7 +1223,7 @@ prepareMap(navigation, loadTerrain(), initialPlace && {
   failed: () => console.warn("Camera preset unavailable"),
 }).then(startMap);
 function openLinkedPanel() {
-  if (openingPanel?.trip) return openTrips(openingPanel.trip);
+  if (openingPanel?.trip) return trips.open(openingPanel.trip);
   if (openingPanel?.stop) search.openLink(openingPanel.stop);
 }
 
