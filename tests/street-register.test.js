@@ -257,3 +257,20 @@ test("published search packs stay lazy and independent of spatial pages", async 
   );
   await assert.rejects(broken.page("/stops/0_0.pack"), /Empty stop page/);
 });
+
+test("furniture and boarding share only exact stop queries at the same revision", () => {
+  const page = { rows: [decodeStop(source)], revision: 1 };
+  const registry = registerSource(page);
+  const local = registry.nearest(120, 410);
+  assert.equal(registry.nearby(120, 410), local);
+  assert.notEqual(registry.nearest(121, 410), local);
+  assert.deepEqual(registry.nearest(2000, 410), []);
+  assert.equal(registry.nearby(121, 410), local);
+  const before = registry.nearest(120, 410);
+  page.rows = [];
+  page.revision++;
+  const after = registry.nearest(120, 410);
+  assert.notEqual(before, after);
+  assert.equal(registry.nearby(120, 410), after);
+  assert.deepEqual(after, []);
+});

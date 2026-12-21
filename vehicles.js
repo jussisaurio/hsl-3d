@@ -1273,6 +1273,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           }).catch(() => {});
       });
   }
+  const grade = { slope: -0, bank: -0, level: -0 };
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
   const forward = new T.Vector3();
@@ -1359,6 +1360,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           fleetBodies[v.mode].length,
           heightAt,
           level,
+          grade,
         ));
       }
       obj.rotation.set(slope, yaw, bank, "YXZ");

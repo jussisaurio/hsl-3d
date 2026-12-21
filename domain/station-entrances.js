@@ -122,8 +122,20 @@ export function entryDistance(x, z) {
   }
   return nearest;
 }
+// Camera and label rays ask about thousands of points outside the station.
+// Reject those before evaluating the oriented footprints. The bound is
+// measured from each portal mouth to its farthest corner.
+const bounds = portals.map(p => ({
+  x: p.x, z: p.z, radius: Math.hypot(p.width / 2, p.depth),
+}));
 export function entryAt(x, z, margin = 0) {
-  return entryDistance(x, z) <= margin;
+  for (let i = 0; i < bounds.length; i++) {
+    const {x: cx, z: cz, radius} = bounds[i];
+    const reach = radius + Math.max(0, margin);
+    if (Math.abs(x - cx) <= reach && Math.abs(z - cz) <= reach)
+      return entryDistance(x, z) <= margin;
+  }
+  return false;
 }
 export function entryLift(x, z) {
   const t = Math.max(0, Math.min(1, (2.5 - entryDistance(x, z)) / 1.48));

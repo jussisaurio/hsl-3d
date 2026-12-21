@@ -67,3 +67,12 @@ stationBays((x, y, z, w, h, d, color, yaw) => {
 });
 assert(count * 12 < 6400);
 console.log("Station bays", count * 12, "triangles");
+
+import { entryDistance } from "../domain/station-entrances.js";
+for (const portal of portals)
+  for (const margin of [-0.5, 0, 0.32, 2])
+    for (let dx = -15; dx <= 15; dx += 0.5)
+      for (let dz = -15; dz <= 15; dz += 0.5) {
+        const x = portal.x + dx, z = portal.z + dz;
+        assert.equal(entryAt(x, z, margin), entryDistance(x, z) <= margin);
+      }

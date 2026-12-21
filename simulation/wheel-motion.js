@@ -89,7 +89,8 @@ export function createWheelMotion(layouts = coaches) {
         dt >= 0 &&
         dt < pause
       ) {
-        const travel = Math.hypot(v.x - state.x, v.z - state.z);
+        const dx = v.x - state.x, dz = v.z - state.z;
+        const travel = Math.sqrt(dx * dx + dz * dz);
         if (layout.wheel) steering(state, yaw, clock, travel);
         if (travel < snapDistance)
           updateWheel(state, v.x, v.z, yaw, layout.runningGear.radius);

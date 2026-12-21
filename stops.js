@@ -7,7 +7,6 @@ import { stopReference } from "./domain/stop-reference.js";
 import { stopLabelCache } from "./presentation/stop-label-cache.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { streetRegister } from "./street-register.js";
-import { nearestStops } from "./domain/street-stop.js";
 import { stopRadius, stopRefreshDistance } from "./domain/street.js";
 import { paintDepartures } from "./stop-led.js";
 import { stopCard } from "./presentation/stop-card.js";
@@ -339,7 +338,7 @@ export function updateStops(x, z, dist, warm=false) {
   paintRevision = streetRegister.revision;
   // The GPU label sheet limits furniture, never boarding or walking routes.
   // @ride nearest
-  nearby = nearestStops(streetRegister.candidates(x,z,stopRadius),x,z,stopRadius).slice(0,maximum);
+  nearby = streetRegister.nearest(x, z).slice(0, maximum);
   // Keep the old cell for every stop still in range. Only paint newcomers.
   // @ride labels
   const next = new Set(nearby);

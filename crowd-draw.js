@@ -32,5 +32,7 @@ export function createCrowdDrawList() {
 }
 
 function byDistance(a, b) {
-  return a.distance - b.distance;
+  // Return small integers. Returning a floating-point delta through the
+  // native sort callback boxed a number for almost every comparison.
+  return a.distance < b.distance ? -1 : a.distance > b.distance ? 1 : 0;
 }

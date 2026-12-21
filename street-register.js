@@ -36,13 +36,27 @@ export function createStreetRegister(source) {
   function candidates(x, z, radius, request = false) {
     return grid ? grid.nearby(x, z, radius, request) : source.rows;
   }
+  // Rendering and boarding often refresh on the same camera cut. They
+  // can share an exact query without moving each other's refresh centre.
+  let exactX, exactZ, exactRevision, exactRows;
+  function nearest(x, z) {
+    const current = revision();
+    if (exactRows && x === exactX && z === exactZ && current === exactRevision)
+      return exactRows;
+    const rows = nearestStops(candidates(x, z, stopRadius), x, z, stopRadius);
+    exactX = x;
+    exactZ = z;
+    exactRevision = current;
+    exactRows = rows;
+    return rows;
+  }
   function nearby(x, z) {
     prepare(x, z);
     if (
       localRevision !== revision() ||
       Math.hypot(centerX - x, centerZ - z) >= stopRefreshDistance
     ) {
-      local = nearestStops(candidates(x, z, stopRadius), x, z, stopRadius);
+      local = nearest(x, z);
       centerX = x;
       centerZ = z;
       localRevision = revision();
@@ -53,6 +67,7 @@ export function createStreetRegister(source) {
     load,
     prepare,
     candidates,
+    nearest,
     nearby,
     get count() {
       return grid ? count : source.rows.length;
