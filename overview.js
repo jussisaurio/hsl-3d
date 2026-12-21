@@ -1,3 +1,4 @@
+import { bundledVector } from "./domain/region-grid.js";
 import { metresPerPixel } from "./domain/projection.js";
 import { overviewSource } from "./domain/map-source.js";
 import { unproject, tileSize, tilesAcross } from "./domain/grid.js";
@@ -63,13 +64,10 @@ export async function loadOverview(container, needed, idle) {
       trackResize: false,
       fadeDuration: 0,
       transformRequest(url) {
-        const match = url.match(/\/(10|11)\/(\d+)\/(\d+)\.pbf$/);
+        const match = url.match(/\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
         if (match) {
           const [, z, x, y] = match.map(Number);
-          if (
-            (z === 10 && x >= 581 && x <= 583 && y >= 295 && y <= 296) ||
-            (z === 11 && x >= 1163 && x <= 1167 && y >= 590 && y <= 593)
-          )
+          if (bundledVector(z, x, y))
             return {
               url:
                 location.origin +

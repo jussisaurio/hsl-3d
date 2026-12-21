@@ -12,7 +12,7 @@ class TerrainLayer extends T.Group {
 }
 export const terrainLayer = new TerrainLayer();
 let version = 0;
-function invalidateAerial() {
+export function invalidateAerial() {
   version++;
 }
 terrainLayer.addEventListener("childadded", invalidateAerial);

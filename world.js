@@ -5,7 +5,7 @@ import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileSlot } from "./infrastructure/tile-slot.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { bundledTile, regionalTileURL } from "./domain/map-source.js";
-import { bounds, tileSize as size, tileKey, keyAt, stationTile, originX, originZ } from "./domain/grid.js";
+import { bounds, tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
 import { facadeRelief } from "./facade-relief.js";
 import { balconyBays } from "./balcony-bays.js";
@@ -14,13 +14,11 @@ import { updateCityDetail } from "./city-detail.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
-import { flatRegion, flatSteps, mapRegion } from "./opening-region.js";
+import { regionalBackdrop } from "./presentation/regional-backdrop.js";
 import { stageDraw } from "./stage-draw.js";
-import { terrainMesh } from "./terrain-mesh.js";
-import { clipRelief } from "./relief-view.js";
 import { terrainGeometry } from "./terrain-blocks.js";
-import {terrainLayer, lockTile} from "./aerial-cache.js";
-import {takeBoot,openingBytes} from "./boot-assets.js";
+import {terrainLayer, lockTile, invalidateAerial} from "./aerial-cache.js";
+import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
@@ -56,7 +54,7 @@ import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
-import { heightAt, regionSteps, regionGrid, terrainReady, terrainPending } from "./terrain.js";
+import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight } from "./lighting.js";
 import {
@@ -254,15 +252,6 @@ void main(){
  gl_FragColor=atmosphere(col);
 }`,
 });
-function regionalRelief(dx,dz) {
-  const geo = terrainMesh(size*8, regionSteps, true);
-  const values=regionGrid(dx,dz);
-  const position=geo.getAttribute("position");
-  gridSphere(geo, position, values, size*8);
-  return { geo, trim: clipRelief(geo, values, regionSteps, size * 8) };
-}
-
-
 // A single filtered octave source shared by all tiles. Mipmaps integrate the
 // grain over the pixel footprint so it stays stable during motion.
 const grain = (() => {
@@ -546,20 +535,6 @@ function asphalt(entry, vertices, index, bounds, boxes) {
   entry.street = mesh;
 }
 
-// Enclose the rectangular terrain prism during the height write itself.
-function gridSphere(geometry, position, grid, span) {
-  let min = Infinity, max = -Infinity;
-  for (let i = 0; i < grid.length; i++) {
-    const y = grid[i];
-    position.setY(i, y);
-    min = Math.min(min, y);
-    max = Math.max(max, y);
-  }
-  geometry.boundingSphere = new T.Sphere(
-    new T.Vector3(span/2, (min+max)/2, span/2),
-    Math.hypot(span,span,max-min)/2 + .001,
-  );
-}
 function groundMesh(entry, data, tex) {
   const { key, x, y, group } = entry;
   if (data.marketLight) {
@@ -911,8 +886,7 @@ ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
 const { active, publish, evict } = createTileResidency({
   layer: terrainLayer, setLamps, walkers, tramTile, showFallbacks, dispose: disposeTile,
 });
-const overview = new Map(),
-  failures = new Map();
+const failures = new Map();
 const workers = [];
 let firstTile = true;
 let scene,
@@ -1232,58 +1206,14 @@ function drop(entry) {
   invalidateSun();
   evict(entry);
 }
-function backdrop(x, z, dist) {
-  for (let a = 1163; a <= 1167; a++)
-    for (let b = 590; b <= 593; b++) {
-      const key = a + "-" + b,
-        dx = a * 8 - originX,
-        dz = b * 8 - originZ;
-      const region = overview.get(key);
-      const range = Math.hypot((dx + 4) * size - x, (dz + 4) * size - z);
-      if (range < 9000 + dist * 1.6 && !region) {
-        const map = new T.Texture();
-        const controller = new AbortController();
-        const { signal } = controller;
-        const path="/region/"+key+".webp";
-        const partial = terrainPending();
-        const {geo, trim} = partial ? {geo: flatRegion(size*8)} : regionalRelief(dx,dz);
-        const preview=takeBoot("/opening/"+key+".webp");
-        const boot=preview ?? takeBoot(path);
-        function install(image,small) {
-          if (signal.aborted) return image.close();
-          if (map.image) {
-            map.dispose();
-            map.image.close();
-          }
-          if (small || ground.userData.preview) {
-            ground.userData.preview = small ? key : undefined;
-            mapRegion(ground.geometry, ground.userData.partial ? flatSteps : regionSteps, ground.userData.preview);
-          }
-          map.image=image;
-          map.needsUpdate=true;
-        }
-        // Already decoded boot images must be bound synchronously. A
-        // promise continuation here would leave a blank first frame.
-        async function streamRegion() {
-          const image=boot?.image ?? (boot && await boot);
-          if(image) {
-            install(image,!!preview);
-            if(!preview || signal.aborted) return;
-            await openingStream.imagery;
-            if (signal.aborted) return;
-          }
-          const full=await decodeTexture(path,signal);
-          await uploadSlot();
-          install(full,false);
-        }
-        const ground = new T.Mesh(
-          geo,
-          new T.ShaderMaterial({
-            vertexShader,
-            uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },
-            fragmentShader:
-              common +
-              `
+const backdrop = regionalBackdrop({
+  layer: terrainLayer, imagery: openingStream.imagery, invalidate: invalidateAerial,
+  material: map => new T.ShaderMaterial({
+    vertexShader,
+    uniforms: { daylight, base: { value: map },waveTime, waveField:wakeUniforms.waveField },
+    fragmentShader:
+      common +
+      `
  uniform sampler2D base,waveField;
  uniform float waveTime;
  void main(){
@@ -1309,36 +1239,8 @@ function backdrop(x, z, dist) {
  gl_FragColor=atmosphere(mix(c,water,sea));
  }
  `,
-          }),
-        );
-        ground.position.set(dx * size, 0, dz * size);
-        if (trim) ground.onBeforeRender = trim;
-        ground.userData.partial=partial;
-        ground.userData.request = controller;
-        ground.renderOrder=2;
-        terrainLayer.add(ground);
-        overview.set(key, ground);
-        streamRegion().catch(error => {
-          if (!signal.aborted) console.warn("Regional photo unavailable", key, error);
-        });
-      } else if (region?.userData.partial && !terrainPending()) {
-        const {geo, trim} = regionalRelief(dx,dz);
-        if (region.userData.preview) mapRegion(geo,regionSteps,region.userData.preview);
-        region.geometry.dispose();
-        region.geometry = geo;
-        region.onBeforeRender = trim;
-        region.userData.partial=false;
-      } else if (range > 12000 + dist * 1.6 && region) {
-        terrainLayer.remove(region);
-        region.userData.request.abort();
-        region.material.uniforms.base.value.image?.close();
-        region.material.uniforms.base.value.dispose();
-        region.material.dispose();
-        region.geometry.dispose();
-        overview.delete(key);
-      }
-    }
-}
+  }),
+});
 // Include entrance canopies in horizontal collision checks without treating
 // ordinary sloped terrain as a wall.
 export function entranceFloor(x, z) {

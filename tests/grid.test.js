@@ -144,3 +144,39 @@ test("municipal imagery and building polygons use the same tile edges", () => {
   for (const key of ["", "1-2.bin", "-4-3", "999999-2", "12-3-4"])
     assert.throws(() => localTile(key), RangeError);
 });
+
+import {
+  regionZoom,
+  regionSheets,
+  regionTiles,
+  bundledVector,
+} from "../domain/region-grid.js";
+
+test("the 3D terrain and both overview levels agree with every shipped regional tile", () => {
+  const sheets = regionSheets();
+  assert.deepEqual(
+    new Set(sheets.map((s) => s.key + ".webp")),
+    new Set(readdirSync("public/region").filter((f) => f.endsWith(".webp"))),
+  );
+  for (const { key, dx, dz } of sheets) {
+    const [x, y] = key.split("-").map(Number);
+    assert.deepEqual(localTile(x * regionTiles + "-" + y * regionTiles), [
+      dx,
+      dz,
+    ]);
+  }
+  for (const level of [regionZoom, regionZoom - 1]) {
+    const files = new Set(
+      readdirSync("public/vector/" + level).filter((f) => f.endsWith(".pbf")),
+    );
+    const box = rasterTiles(regionalMap, level);
+    for (let x = box.west - 1; x <= box.east; x++)
+      for (let y = box.north - 1; y <= box.south; y++)
+        assert.equal(
+          bundledVector(level, x, y),
+          files.delete(x + "-" + y + ".pbf"),
+        );
+    assert.equal(files.size, 0);
+  }
+  assert(!bundledVector(regionZoom + 1, 0, 0));
+});

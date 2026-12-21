@@ -10,6 +10,7 @@ import {
   flatRegion,
   flatSteps,
   openingRegions,
+  openingPhotos,
   mapRegion,
   regionAxis,
 } from "../opening-region.js";
@@ -72,6 +73,11 @@ console.log(
   "exact samples",
   comparisons,
 );
+assert.deepEqual(openingRegions, {"1165-592":[-2,-3],"1166-592":[1,-3]});
+assert.deepEqual(openingPhotos(), [
+  "/opening/1165-592.webp", "/opening/1166-592.webp",
+  "/region/1165-593.webp", "/region/1166-593.webp",
+]);
 let bytes = 0;
 for (const [key, axes] of Object.entries(openingRegions)) {
   const source = readFileSync("public/region/" + key + ".webp");

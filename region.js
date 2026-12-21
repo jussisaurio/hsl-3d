@@ -1,14 +1,16 @@
+import { regionPixels, regionSheets } from "./domain/region-grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import fs from "node:fs";
-for (const file of fs.readdirSync("region")) {
-  const l = new VectorTile(new PbfReader(fs.readFileSync("region/" + file)))
-    .layers;
-  const canvas = createCanvas(1024, 1024),
+for (const { key } of regionSheets()) {
+  const l = new VectorTile(
+    new PbfReader(fs.readFileSync("region/" + key + ".pbf")),
+  ).layers;
+  const canvas = createCanvas(regionPixels, regionPixels),
     c = canvas.getContext("2d");
   c.fillStyle = "#19273b";
-  c.fillRect(0, 0, 1024, 1024);
+  c.fillRect(0, 0, regionPixels, regionPixels);
   for (const key of ["landuse", "landcover", "water", "transportation"]) {
     for (let i = 0; i < l[key]?.length; i++) {
       const f = l[key].feature(i),
@@ -17,8 +19,8 @@ for (const file of fs.readdirSync("region")) {
       for (const line of f.loadGeometry())
         line.forEach(({ x, y }, j) =>
           p[j ? "lineTo" : "moveTo"](
-            (x * 1024) / f.extent,
-            (y * 1024) / f.extent,
+            (x * regionPixels) / f.extent,
+            (y * regionPixels) / f.extent,
           ),
         );
       if (key === "transportation") {
@@ -51,7 +53,7 @@ for (const file of fs.readdirSync("region")) {
     }
   }
   fs.writeFileSync(
-    "public/region/" + file.replace("pbf", "webp"),
+    "public/region/" + key + ".webp",
     canvas.toBuffer("image/webp", 90),
   );
 }

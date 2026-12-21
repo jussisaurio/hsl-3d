@@ -14,7 +14,7 @@ import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
 import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
-import {openingRegions} from "./opening-region.js";
+import {openingRegions,openingPhotos} from "./opening-region.js";
 import { packTile } from "./pack-tile.js";
 import { compileDetail } from "./compile-detail.js";
 import { compileSheet } from "./compile-sheet.js";
@@ -296,7 +296,7 @@ for (const path of scripts) {
 let scriptBytes = 0;
 for (const path of scripts) scriptBytes += gzipSync(await readFile(out + "/" + path), {level:9}).length;
 console.log("Opening JavaScript", scripts.size, "modules,", scriptBytes, "gzip bytes");
-const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack","/opening/1165-592.webp","/opening/1166-592.webp","/region/1165-593.webp","/region/1166-593.webp"];
+const openingPaths = ["/centre.bin","/skyline.bin","/replay-start.pack",...openingPhotos()];
 for (const page of ["index.html","credits.html"]) {
   const html = await readFile((page === "index.html" ? out : "public") + "/" + page,"utf8");
   const linked = html.replace(/href="(\/[^"]*)"/g,(match, path) => {

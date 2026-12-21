@@ -1,3 +1,4 @@
+import { regionSheets, regionTiles } from "./domain/region-grid.js";
 import { bounds } from "./domain/grid.js";
 import { subdivisions } from "./surface.js";
 
@@ -22,9 +23,8 @@ export function unpack(bytes) {
   }
   if (p !== residual.length) throw Error("Unexpected elevation grid size");
   const regions = new Map();
-  for (let z = bounds.north; z < bounds.south; z += 8)
-    for (let x = bounds.west; x < bounds.east; x += 8)
-      regions.set(x + "," + z, coarse(heights, x, z));
+  for (const { dx, dz } of regionSheets())
+    regions.set(dx + "," + dz, coarse(heights, dx, dz));
   return { heights, regions };
 }
 
@@ -32,7 +32,7 @@ export function unpack(bytes) {
 // all 16 m triangles touching its four coarse cells from below. Consequently
 // the entire coarse triangle stays below every fine triangle that covers it,
 // including steep shores and joins between two 9.7 km background patches.
-export const regionSteps = (subdivisions * 8) / 4;
+export const regionSteps = (subdivisions * regionTiles) / 4;
 export function coarse(grid, dx, dz, blocks) {
   const count = regionSteps + 1;
   const result = new Float32Array(count * count);

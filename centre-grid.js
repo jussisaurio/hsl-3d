@@ -1,15 +1,19 @@
+import { regionSheets, regionTiles } from "./domain/region-grid.js";
 import { bounds } from "./domain/grid.js";
 import { subdivisions } from "./surface.js";
 import { columns, regionSteps } from "./terrain-grid.js";
-export const half = 4 * subdivisions + 4;
+const radius = 4;
+export const half = radius * subdivisions + 4;
 export const side = half * 2 + 1;
 export const origin =
-  (-bounds.north * subdivisions - half) * columns + -bounds.west * subdivisions - half;
+  (-bounds.north * subdivisions - half) * columns +
+  -bounds.west * subdivisions -
+  half;
 
 // Independent rectangles let the first 4 × 4 tiles render without the
 // rest of the city. Half-open bounds ensure every sample travels once.
 export const coreTiles = 2;
-const margin = (4 - coreTiles) * subdivisions;
+const margin = (radius - coreTiles) * subdivisions;
 const edge = side - margin;
 export const core = [[margin, margin, edge, edge]];
 export const surround = [
@@ -49,29 +53,33 @@ export function centreRegions(heights) {
   const regions = new Map();
   const count = regionSteps + 1;
   const flat = new Float32Array(count * count).fill(-2);
-  for (let dz = -22; dz < 10; dz += 8)
-    for (let dx = -23; dx < 17; dx += 8) {
-      // Patches are read-only and replaced together on expansion.
-      if (dx >= 4 || dx + 8 <= -4 || dz >= 4 || dz + 8 <= -4) {
-        regions.set(dx + "," + dz, flat);
-        continue;
-      }
-      const values = flat.slice();
-      regions.set(dx + "," + dz, values);
-      for (let j = 0; j < count; j++) {
-        const z = dz * subdivisions + j * 4;
-        if (Math.abs(z) > half - 4) continue;
-        for (let i = 0; i < count; i++) {
-          const x = dx * subdivisions + i * 4;
-          if (Math.abs(x) > half - 4) continue;
-          let h = 32767;
-          for (let r = -4; r <= 4; r++) {
-            const k = (half + z + r) * side + half + x;
-            for (let q = k - 4; q <= k + 4; q++) h = Math.min(h, heights[q]);
-          }
-          values[j * count + i] = h * 0.1 - 2;
+  for (const { dx, dz } of regionSheets()) {
+    // Patches are read-only and replaced together on expansion.
+    if (
+      dx >= radius ||
+      dx + regionTiles <= -radius ||
+      dz >= radius ||
+      dz + regionTiles <= -radius
+    ) {
+      regions.set(dx + "," + dz, flat);
+      continue;
+    }
+    const values = flat.slice();
+    regions.set(dx + "," + dz, values);
+    for (let j = 0; j < count; j++) {
+      const z = dz * subdivisions + j * 4;
+      if (Math.abs(z) > half - 4) continue;
+      for (let i = 0; i < count; i++) {
+        const x = dx * subdivisions + i * 4;
+        if (Math.abs(x) > half - 4) continue;
+        let h = 32767;
+        for (let r = -4; r <= 4; r++) {
+          const k = (half + z + r) * side + half + x;
+          for (let q = k - 4; q <= k + 4; q++) h = Math.min(h, heights[q]);
         }
+        values[j * count + i] = h * 0.1 - 2;
       }
     }
+  }
   return regions;
 }

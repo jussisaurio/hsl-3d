@@ -1,14 +1,46 @@
+import {
+  regionPixels,
+  regionSheets,
+  regionTiles,
+} from "./domain/region-grid.js";
 import { terrainMesh } from "./terrain-mesh.js";
-// Each 1024 px backdrop spans 8 x 8 local tiles. Keep the 3 x 3 town
-// centre at original texel density and shrink only the surrounding strips.
+// Keep the central 3 × 3 tiles at native density. Shrink the outer strips.
 // Cuts sit on tile boundaries, which are also 64 m relief grid lines.
-export const openingRegions = {
-  "1165-592": [-2, -3],
-  "1166-592": [1, -3],
-};
+// A signed strip width keeps native pixels at the low (+) or high (-)
+// edge. If the centre lies inside a sheet, use the whole image instead
+// of applying a two-piece transform to a three-piece crop.
+const first = -1,
+  end = 2;
+function nativeStrip(start) {
+  const low = Math.max(first, start);
+  const high = Math.min(end, start + regionTiles);
+  if (low >= high) return 0;
+  if (low === start) return high - low;
+  if (high === start + regionTiles) return low - high;
+  return null;
+}
+export const openingRegions = {};
+export function openingPhotos() {
+  const paths = [];
+  // The opening camera also sees the first strip south of the centre.
+  for (const { key, dx, dz } of regionSheets()) {
+    if (nativeStrip(dx) === 0 || dz >= end + 1 || dz + regionTiles <= first)
+      continue;
+    if (!openingRegions[key]) paths.push("/region/" + key + ".webp");
+  }
+  return [
+    ...Object.keys(openingRegions).map((key) => "/opening/" + key + ".webp"),
+    ...paths,
+  ];
+}
+for (const { key, dx, dz } of regionSheets()) {
+  const x = nativeStrip(dx),
+    z = nativeStrip(dz);
+  if (x && z) openingRegions[key] = [x, z];
+}
 // Before the regional survey arrives every sample is exactly -2 m.
 // Tile boundaries are also the only places where preview UV slopes change.
-export const flatSteps = 8;
+export const flatSteps = regionTiles;
 export function flatRegion(span) {
   const geo = terrainMesh(span, flatSteps);
   const position = geo.attributes.position;
@@ -16,8 +48,8 @@ export function flatRegion(span) {
   return geo;
 }
 export function regionAxis(native) {
-  const full = Math.abs(native) * 128;
-  const outer = 1024 - full;
+  const full = Math.abs(native) * (regionPixels / regionTiles);
+  const outer = regionPixels - full;
   const size = full + outer / 8;
   const split = native > 0 ? full : outer;
   const edge = native > 0 ? full : outer / 8;
@@ -33,11 +65,12 @@ function axisTable(axis, steps) {
     if (!axis) values[i] = u;
     else {
       const { split, edge, size } = axis;
-      const pixel = u * 1024;
+      const pixel = u * regionPixels;
       values[i] =
         (pixel <= split
           ? (pixel * edge) / split
-          : edge + ((pixel - split) * (size - edge)) / (1024 - split)) / size;
+          : edge + ((pixel - split) * (size - edge)) / (regionPixels - split)) /
+        size;
     }
   }
   return values;
