@@ -113,3 +113,21 @@ test("a disconnected seat can render a held pose without simulating an open bus"
     ["held"],
   );
 });
+
+test("a future live pose can draw but cannot act or move a reconnecting rider", () => {
+  const stream = bus("ahead", 10, 102);
+  const { read } = fixture(stream);
+  const session = new Session();
+  const original = { ...stream.points[0], x: 1, time: 99, id: stream.id, mode: stream.mode };
+  session.select(original, true);
+  session.track("passenger");
+  const early = read(100);
+  assert.deepEqual(ids(early.draw), ["ahead"]);
+  assert.deepEqual(early.actors, []);
+  assert.equal(session.sample(early, 0).x, 1);
+  assert.equal(session.observed, undefined);
+  const current = read(102);
+  assert.deepEqual(ids(current.actors), ["ahead"]);
+  assert.equal(session.sample(current, 2000).x, 10);
+  assert.equal(session.observed, stream.pose);
+});

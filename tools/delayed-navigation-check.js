@@ -1,20 +1,26 @@
+import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
 // Hold the actual module evaluation until the user has changed their mind.
+// Hold only the UI entry point. Its domain module can share a basename
+// and must finish evaluation before the UI can reach its own barrier.
+const delayed = new Set(
+  ["excursions.js", "rail-board.js", "journey.js", "city-pulse.js"].map(file => resolve(file)),
+);
 const server = await createServer({
   server: { host: "127.0.0.1", port: 4193, hmr: false },
   plugins: [{
     name: "delayed-navigation",
     transform(source, id) {
-      if (id.endsWith("/main.js")) {
+      if (id === resolve("main.js")) {
         return source + `
           window.showBoarding = () => {
             window.endBoarding = notices.boarding("Boarding test");
           };
           window.inspectFirstBusStop = () => {
-            const bus = vehicles.find(v => v.mode === "bus");
+            const bus = transit.current.vehicles.find(v => v.mode === "bus");
             selectVehicle(bus);
             const selection = session.selection;
             inspectStop({
@@ -25,16 +31,16 @@ const server = await createServer({
           };
         `;
       }
-      if (id.endsWith("/ride-exit.js")) {
+      if (id === resolve("ride-exit.js")) {
         return source + "\nif (location.search.includes('holdExit')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
-      if (id.endsWith("/finder.js")) {
+      if (id === resolve("finder.js")) {
         return source + "\nif (location.search.includes('holdFinder')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
-      if (id.endsWith("/places.js")) {
+      if (id === resolve("places.js")) {
         return source + "\nif (location.search.includes('holdPreset')) await new Promise(resolve => { window.finishImport = resolve; });";
       }
-      if (!/\/(excursions|rail-board|journey|city-pulse)\.js$/.test(id)) return;
+      if (!delayed.has(id)) return;
       return source + "\nawait new Promise(resolve => { window.finishImport = resolve; });";
     },
   }],

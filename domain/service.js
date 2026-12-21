@@ -34,6 +34,7 @@ export function currentReport(feed, vehicle) {
   return (
     !feed.online ||
     (feed.connected &&
+      feed.time >= vehicle.time &&
       (feed.time - vehicle.time <= 12 || feed.time < vehicle.sampleUntil))
   );
 }

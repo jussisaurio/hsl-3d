@@ -13,7 +13,7 @@ const site = await createServer({
           src +
           `
     window.footPosition=()=>[x,z];
-    window.startPass=()=>board(vehicles.find(v=>v.id==="6-1082"),"hop");
+    window.startPass=()=>board(transit.current.vehicles.find(v=>v.id==="6-1082"),"hop");
     window.approach=(a=240,b=385)=>{
       steer('walk');
       x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
@@ -34,7 +34,7 @@ const site = await createServer({
       }
     };
     window.attemptLateExit=()=>{
-      const v=vehicles.find(a=>a.id===session.selected);
+      const v=transit.current.vehicles.find(a=>a.id===session.selected);
       const old=v.speed;
       v.speed=3;
       document.querySelector('#alight').click();
@@ -49,7 +49,7 @@ const site = await createServer({
           document.querySelector('#boarding [data-vehicle="6-1082"]').click();
           x += 75;
         } else {
-          const v = vehicles.find(v => v.id === "6-1082");
+          const v = transit.current.vehicles.find(v => v.id === "6-1082");
           board({...v, to: "Previous trip"}, "walk");
         }
         if (!session.walking || session.selected || !boarding.pending) return false;
@@ -60,18 +60,19 @@ const site = await createServer({
     };
     window.boardingSettled=()=>!boarding.pending && session.walking && !session.selected;
     window.attemptSourceChange=()=>{
-      const previous = { online, feedConnected };
+      const feed = transit.current;
+      const {online, connected} = feed;
       try {
-        online = !online;
-        feedConnected = true;
+        feed.online = !online;
+        feed.connected = true;
         document.querySelector('#boarding [data-vehicle="6-1082"]').click();
         return session.walking && !session.selected && !boarding.pending;
       } finally {
-        ({ online, feedConnected } = previous);
+        Object.assign(feed, {online, connected});
       }
     };
     window.attemptLateBoarding=()=>{
-      const v=vehicles.find(v=>v.id==="6-1082");
+      const v=transit.current.vehicles.find(v=>v.id==="6-1082");
       const speed=v.speed;
       v.speed=3;
       document.querySelector('#boarding [data-vehicle="6-1082"]').click();

@@ -17,22 +17,23 @@ function replace(src, key, code) {
   return src.replace(key, () => code);
 }
 function inject(src, id) {
-  if (id === resolve("feed.js"))
+  if (id === resolve("application/replay.js"))
     return replace(
       src,
-      "const online = rideSource ?? connected;",
-      `const online = rideSource ?? connected;
-   if(!online && playback && window.seekRide!=null){
-    origin=now-1000*(window.seekRide-playback.from);window.seekRide=null;
-   }`,
+      "function time(now) {",
+      `function time(now) {
+        if (span && window.seekRide != null) {
+          origin = now - 1000 * (window.seekRide - span.from);
+          window.seekRide = null;
+        }`,
     );
   if (id !== resolve("main.js")) return;
   // Use real keyboard handling, filtering, camera math and cabin rendering.
   // Restrict only the pool the random chooser can draw from.
   src = replace(
     src,
-    "pickRide(vehicles, feedSecond,",
-    "pickRide(window.focusRide?vehicles.filter(a=>a.id===window.focusRide):vehicles, feedSecond,",
+    "pickRide(transit.current.vehicles, transit.second,",
+    "pickRide(window.focusRide?transit.current.vehicles.filter(a=>a.id===window.focusRide):transit.current.vehicles, transit.second,",
   );
   return replace(
     src,

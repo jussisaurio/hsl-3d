@@ -190,3 +190,9 @@ test("only the requested intro creates a recorded platform on commit", () => {
     assert.equal(result.pass, origin !== "direct");
   }
 });
+
+test("a future live report cannot commit a queued ride", () => {
+  const request = requestBoarding(pose, true, "direct", 0);
+  const sample = { online: true, connected: true, time: 20, vehicles: [{ ...pose, time: 21 }] };
+  assert.equal(resolveBoarding(request, sample, 2200, () => true).state, "cancel");
+});

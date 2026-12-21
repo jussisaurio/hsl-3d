@@ -23,6 +23,7 @@ import { linkedPanel, prepareMap } from "./application/map-launch.js";
 import { installRideControls } from "./presentation/ride-controls.js";
 import { cabinRange } from "./domain/fleet-detail.js";
 import { dismissMap } from "./application/map-dismissal.js";
+import { createTransitFrame } from "./application/transit-frame.js";
 import { createRideEntry } from "./application/ride-entry.js";
 import { activeMount } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
@@ -242,8 +243,6 @@ let w,
   x,
   z,
   filter = "",
-  vehicles = [],
-  online = false,
   stamp = 0;
 const walkObstacles = createWalkSweep();
 const boarding = createBoarding({
@@ -533,11 +532,27 @@ const overlay = createMapOverlay({
   obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
 });
 const navigation = createNavigation();
+const entry = createRideEntry(navigation, replayIntro, launch);
+const transit = createTransitFrame({
+  read, entry, boarding, session, crossing: replayCrossing, arrive,
+});
+const { serviceState } = transit;
+function arrive(arrival) {
+  if (arrival.kind === "intro") board(arrival.vehicle, "intro");
+  else if (arrival.kind === "link") {
+    if (arrival.vehicle) {
+      selectVehicle(arrival.vehicle);
+      trackCamera(arrival.view);
+      dist = targetDist;
+    } else popup("This ride is unavailable in the recording.");
+    restoreLink(arrival.update);
+  }
+}
 const mac = /Mac/.test(navigator.platform);
 const notices = installMapNotices({
   panel: $("#source"), help: $("#help"), status: $("#status"),
   session, mac, steer, countsControl,
-  source: () => rideId ? "recording" : replayCrossing ? "crossing" : online ? "live" : "replay",
+  source: () => rideId ? "recording" : replayCrossing ? "crossing" : transit.current.online ? "live" : "replay",
   onOpen() {
     navigation.cancel();
     boarding.cancel();
@@ -568,7 +583,7 @@ const search = installSearchPanel({
       walkTo(row, line) {
         if (!session.walking || sprint || !movement.hud) return;
         if (filter && filter !== row.mode) setFilter("");
-        movement.hud.walkTo(row, line, online);
+        movement.hud.walkTo(row, line, transit.current.online);
         wake();
       },
       state: () => ({ ...serviceState(), x, z, w, h, history }),
@@ -585,7 +600,7 @@ function selectVehicle(vehicle, options) {
   if (vehicle) mapFocus.clear();
   if (session.held) stamp = 0;
   const wasChasing = session.chasing, wasSeated = session.seated;
-  session.select(vehicle, online, options);
+  session.select(vehicle, transit.current.online, options);
   syncRide(wasChasing, wasSeated);
   // The selection can change between frames. Publish the panel with the
   // new pose, never the last rider's line, destination or Get off action.
@@ -621,8 +636,10 @@ for (const m of ["", ...modes]) {
   b.onclick = () => setFilter(filter === m ? "" : m);
   $("nav").append(b);
 }
-setFilter("");
-const entry = createRideEntry(navigation, replayIntro, launch);
+// Initial paint is not navigation. A ride link already owns this launch.
+applyFilter(filter);
+rideControls.render();
+vehiclePanel.hide();
 recordingReady.then(service => {
   entry.loaded(service);
   if (ride && !ridePlan) popup("This ride is unavailable in the recording.");
@@ -702,7 +719,7 @@ const movement = movementFeatures({
   loadHud: () => import("./walk-hud.js"),
   loadStick: () => import("./touch-stick.js"),
   loadBoards: () => import("./departures.js"),
-  position: () => online && !search.finder?.watchingStop && { x, z },
+  position: () => transit.current.online && !search.finder?.watchingStop && { x, z },
   failed(feature, error) {
     console.warn("Movement feature unavailable", feature, error);
     if (feature === "stick") popup("Movement stick unavailable. Switch to Pan and try again.");
@@ -717,6 +734,7 @@ function obscured(a,b) {
 function walkChoices(guide) {
   if (sprint || !session.walking || session.selected || trips?.active || search.visible || notices.visible) return [];
   const nearbyStops = streetRegister.nearby(x,z);
+  const { vehicles, online, time: feedTime } = transit.current;
   const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, route, filter);
   if (guide && movement.hud.guidingPast(choices, online, filter)) choices.length = 0;
   if (!choices.length && guide) {
@@ -737,7 +755,7 @@ function getOn(offer) {
   const v = resolveOffer(offer, serviceState());
   if (!v || !walkChoices().some(option => option.v === v)) return;
   if (!supportsRide(v.mode)) return followService(v);
-  board(v, hops.continuing(session.lastExit, online) ? "transfer" : "walk");
+  board(v, hops.continuing(session.lastExit, transit.current.online) ? "transfer" : "walk");
 }
 function steer(mode, exit) {
   const enabled = mode !== "pan", onFoot = mode === "walk";
@@ -806,7 +824,7 @@ function moveGround(dx, dy) {
     foot.z = z;
   }
   const safe = session.walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkObstacles(foot, destination, vehicles, filter, platform.cars), freeCameraGround);
+    walkObstacles(foot, destination, transit.current.vehicles, filter, platform.cars), freeCameraGround);
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
@@ -973,12 +991,6 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   el = elevation ?? (angle === undefined ? obliquePitch : 0.39);
   lastTiles = -Infinity;
 }
-let feedSecond, feedTime, feedConnected;
-// Borrow the current sample only for synchronous UI queries. Long-lived
-// buttons keep a serviceOffer instead of retaining the vehicle population.
-function serviceState() {
-  return { vehicles, online, connected: feedConnected, time: feedTime };
-}
 const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
 let rideFrame = 0;
@@ -989,7 +1001,7 @@ function readyToBoard(v) {
 }
 const backLive = $("#back-live");
 backLive.onclick = () => {
-  if (!session.returnLive(feedConnected, boarding.pending)) return;
+  if (!session.returnLive(transit.current.connected, boarding.pending)) return;
   onward = undefined;
   stamp = 0;
   wake();
@@ -1001,26 +1013,26 @@ const hops = lineHops($("#hop"), names, offer => {
     return;
   }
   const v = resolveOffer(offer, serviceState());
-  if (v && recentRide(v, feedSecond) && !boarding.pending) board(v, "hop");
+  if (v && recentRide(v, transit.second) && !boarding.pending) board(v, "hop");
 }, canReplayIntro, touchScreen);
 function board(service, origin = "direct") {
   navigation.cancel();
   sprint?.close();
   boarding.cancel();
   trips?.close();
-  const v = service ?? pickRide(vehicles, feedSecond, session.observed);
+  const v = service ?? pickRide(transit.current.vehicles, transit.second, session.observed);
   if (!v) {
     if (shuffle.hidden || !search.visible) popup("No moving services near central Helsinki right now.");
     else $("#shuffle small").textContent = "No nearby rides yet · Try again";
     return;
   }
   interruptTour();
-  boarding.begin(v, online, origin, performance.now());
+  boarding.begin(v, transit.current.online, origin, performance.now());
   wake();
 }
 function enterRide(v, options) {
   const { pass, onFoot } = options;
-  if (pass) hops.boarded(v, online, feedSecond, onFoot);
+  if (pass) hops.boarded(v, transit.current.online, transit.second, onFoot);
   rig.cut();
   revealService(v, options);
   search.hide();
@@ -1041,7 +1053,7 @@ function openTrips(request = { kind: "menu" }) {
     const { speed, delay } = session.observed;
     request = { ...request, ticket: {
       vehicle: { ...serviceIdentity(session.observed), speed, delay },
-      online, time: feedTime,
+      online: transit.current.online, time: transit.current.time,
     }};
   }
   sea.dismiss();
@@ -1058,7 +1070,7 @@ function openTrips(request = { kind: "menu" }) {
       weather(create) {
         return weatherTool ??= create({
           skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
-          live: () => online,
+          live: () => transit.current.online,
           attach: tool => { activeWeather = tool; },
         });
       },
@@ -1205,26 +1217,19 @@ function frame(now) {
     targetDist = dist;
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
-  const rideSource = entry.source(now, session, boarding);
   const localView = !entry.pending && !boarding.pending && dist < 2000 && !regional &&
     !session.selected && !trips?.active && !search.visible;
   const idleLocal = targetRate <= 12 && localView;
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
   // @frame feed
-  const feed = read(now, {
+  const { feed, vehicle: v, waitingChanged, refresh } = transit.sample(now, {
     x, z, distance: localView ? dist : 0, moving: !idleLocal, planes: idlePlanes,
-    rideSource,
     ferry: sea.ferry,
   });
-  vehicles = feed.vehicles;
-  if (feed.online !== online || (!feedTime && feed.time)) stamp = 0;
-  online = feed.online;
-  const crossingRestart = replayCrossing && feed.time < feedTime;
-  feedTime = feed.time;
-  feedConnected = feed.connected;
-  feedSecond = Math.floor(feedTime);
-  boarding.sample(feed, now);
+  const { vehicles, online, time: feedTime } = feed;
+  const feedSecond = transit.second;
+  if (refresh || waitingChanged) stamp = 0;
   // Advance the followed hull once, before the camera and reflection passes.
   const trackingShip = mapFocus.tracking;
   if (trackingShip) {
@@ -1239,20 +1244,7 @@ function frame(now) {
   }
   mapFocus.moved(x, z);
   monitor?.mark('feed');
-  const arrival = entry.resolve(feed);
-  if (arrival?.kind === "intro") board(arrival.vehicle, "intro");
-  else if (arrival?.kind === "link") {
-    if (arrival.vehicle) {
-      selectVehicle(arrival.vehicle);
-      trackCamera(arrival.view);
-      dist = targetDist;
-    } else popup("This ride is unavailable in the recording.");
-    restoreLink(arrival.update);
-  }
   // @frame camera
-  const wasWaiting = session.held;
-  const v = session.sample(feed, now, replayCrossing &&
-    (crossingRestart || !vehicles.some(a => a.id === session.selected)));
   if (session.selected && !v) {
     const loss = session.loss, tracked = session.follow;
     selectVehicle(null);
@@ -1269,7 +1261,6 @@ function frame(now) {
     session.lastExit);
   const showLive = session.canReturnLive(feed.connected, boarding.pending);
   if (backLive.hidden === showLive) backLive.hidden = !showLive;
-  if (wasWaiting !== session.held) stamp = 0;
   if (now - stamp > 500 || !stamp) {
     stamp = now;
     setHidden("#station-board", !!session.selected || regional || mapFocus.playing ||
@@ -1302,7 +1293,7 @@ function frame(now) {
       ({ x, z } = rideAnchor(ride, v));
     }
     // Refresh immediately across a feed gap even inside a single tick.
-    if (ride?.stops) rideExit.active?.refresh(wasWaiting !== session.held ? undefined : tick);
+    if (ride?.stops) rideExit.active?.refresh(waitingChanged ? undefined : tick);
     vehiclePanel.update(tick, feedSecond, activePath, priority);
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);

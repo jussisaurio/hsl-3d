@@ -12,16 +12,17 @@ const site = await createServer({
       enforce: "pre",
       transform(src, id) {
         if (!id.endsWith("/main.js")) return;
+        const binding = "read, entry, boarding, session, crossing: replayCrossing";
+        assert(src.includes(binding));
         return (
-          src
-            .replace(
-              "vehicles = feed.vehicles;",
-              "vehicles = session.walking ? [] : feed.vehicles;",
-            )
-            .replace(
-              "online = feed.online;",
-              "online = session.walking || feed.online;",
-            ) +
+          src.replace(
+            binding,
+            `read(now, view) {
+              const feed = read(now, view);
+              if (!session.walking) return feed;
+              return {...feed, vehicles: [], draw: [], actors: [], online: true, connected: true};
+            }, entry, boarding, session, crossing: replayCrossing`,
+          ) +
           "\nwindow.atPole=()=>{steer('walk');x=-62;z=456;lastTiles=-Infinity;};"
         );
       },

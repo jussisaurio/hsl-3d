@@ -16,25 +16,25 @@ const site = await createServer({
           source +
           `
         window.printSnapshot = () => {
-          const v = vehicles.find(v => v.mode === "bus");
+          const v = transit.current.vehicles.find(v => v.mode === "bus");
           const original = {...v, to: "Original destination"};
-          session.select(original, online);
+          session.select(original, transit.current.online);
           openTrips({ kind: "ticket" });
           original.to = "Another destination";
           session.select(null);
         };
-        window.readySnapshot = () => vehicles.some(v => v.mode === "bus");
+        window.readySnapshot = () => transit.current.vehicles.some(v => v.mode === "bus");
         window.useSnapshot = change => {
-          const previous = vehicles, source = online;
+          const feed = transit.current;
+          const {vehicles, online} = feed;
           if (change === "service")
-            vehicles = vehicles.map(v => ({...v, to: "Another destination"}));
-          if (change === "source") online = !online;
+            feed.vehicles = vehicles.map(v => ({...v, to: "Another destination"}));
+          if (change === "source") feed.online = !online;
           try {
             document.querySelector('#excursion [data-go="0"]').click();
             return {pending: boarding.pending, active: trips.active};
           } finally {
-            vehicles = previous;
-            online = source;
+            Object.assign(feed, {vehicles, online});
           }
         };
       `

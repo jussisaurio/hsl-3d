@@ -12,7 +12,7 @@ const site = await createServer({
         return (
           src +
           `
-   const trainZ=()=>vehicles.find(v=>v.id==="90-6328");
+   const trainZ=()=>transit.current.vehicles.find(v=>v.id==="90-6328");
    window.boardZ=()=>{const v=trainZ(); if(!v || v.speed>.35) return false; board(v);return true;};
    window.railDistance=()=>{
      const v=trainZ(),a=v.angle*Math.PI/180;
