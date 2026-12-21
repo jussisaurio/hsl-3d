@@ -17,7 +17,7 @@ function button(title, action) {
   return el;
 }
 const label = (c) => c.mode.toUpperCase() + " " + c.line + " · " + c.to;
-export function album() {
+export function album(signal) {
   const panel = document.createElement("dialog");
   panel.id = "postcards";
   panel.setAttribute("aria-label", "Postcard album");
@@ -193,7 +193,7 @@ export function album() {
       finish(removed);
     },
   });
-  dialog.open();
+  dialog.open(undefined, signal);
   used("album");
   listCards()
     .then((rows) => {

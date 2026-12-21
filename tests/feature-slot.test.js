@@ -64,3 +64,59 @@ test("synchronous navigation while mounting disposes the superseded feature", as
   assert.equal(disposed, 1);
   assert.equal(feature.active.name, "second");
 });
+
+test("navigation from a disposer wins over the replacement that triggered it", async () => {
+  for (const asyncOpen of [false, true]) {
+    const feature = createFeatureSlot();
+    feature.replace(() => ({
+      dispose: () => feature.replace(() => ({ name: "newest" })),
+    }));
+    if (asyncOpen) await feature.open(assert.fail, assert.fail, assert.fail);
+    else feature.replace(assert.fail);
+    assert.equal(feature.active.name, "newest");
+  }
+});
+
+test("one lifetime covers loading, mounted work and disposal", async () => {
+  const feature = createFeatureSlot();
+  const events = [];
+  const old = feature.signal;
+  await feature.open(
+    (signal) => {
+      assert(old.aborted);
+      signal.addEventListener("abort", () => events.push("aborted"));
+      return signal;
+    },
+    (original, signal) => {
+      assert.equal(original, signal);
+      assert.equal(signal, feature.signal);
+      return { dispose: () => events.push("disposed") };
+    },
+    assert.fail,
+  );
+  assert(!feature.signal.aborted);
+  feature.clear();
+  feature.clear();
+  assert.deepEqual(events, ["aborted", "disposed"]);
+});
+
+test("cancelling an intermediate import prevents the second load", async () => {
+  const feature = createFeatureSlot();
+  const gate = Promise.withResolvers();
+  let started = false,
+    lifetime;
+  const opening = feature.open(
+    async (signal) => {
+      lifetime = signal;
+      await gate.promise;
+      if (!signal.aborted) started = true;
+    },
+    assert.fail,
+    assert.fail,
+  );
+  feature.clear();
+  assert(lifetime.aborted);
+  gate.resolve();
+  await opening;
+  assert(!started);
+});

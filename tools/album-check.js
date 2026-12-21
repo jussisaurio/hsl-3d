@@ -107,6 +107,13 @@ try {
       assert(await page.isVisible("#excursion"));
       await click("[data-go=album]");
       await count(2);
+      // A map action can retire the parent without a user pressing Escape
+      // on the topmost native dialog.
+      await page.evaluate(() =>
+        document.querySelector('#excursion [data-go="close"]').click(),
+      );
+      await page.waitForSelector("#postcards", { state: "detached" });
+      assert(await page.isHidden("#excursion"));
       assert.deepEqual(errors, []);
       console.log(
         name,

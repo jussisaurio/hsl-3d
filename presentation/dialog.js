@@ -4,10 +4,13 @@ export function createDialog(
   panel,
   { closeButton, backdrop = false, dispose },
 ) {
-  let mounted = false;
+  let mounted = false,
+    parent;
   function detach() {
     if (!mounted || panel.open) return;
     mounted = false;
+    parent?.removeEventListener("abort", close);
+    parent = undefined;
     panel.remove();
     dispose();
   }
@@ -15,7 +18,8 @@ export function createDialog(
     panel.close();
     detach();
   }
-  function open(opener) {
+  function open(opener, signal) {
+    signal?.throwIfAborted();
     if (mounted) {
       if (panel.open) return;
       detach();
@@ -23,8 +27,11 @@ export function createDialog(
     // Safari doesn't always focus a tapped button. Give the native dialog
     // a return target before it takes focus, including for nested dialogs.
     if (opener?.isConnected) opener.focus({ preventScroll: true });
+    signal?.throwIfAborted();
     document.body.append(panel);
     mounted = true;
+    parent = signal;
+    parent?.addEventListener("abort", close, { once: true });
     try {
       panel.showModal();
     } catch (error) {

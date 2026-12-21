@@ -67,3 +67,20 @@ test("native close and failed mounting both release exactly once", (t) => {
   assert(!panel.connected);
   assert.equal(stats.disposed, 2);
 });
+
+test("a parent dismisses its own dialog, never a later occupant", (t) => {
+  const { panel, stats, dialog } = fixture(t);
+  const old = new AbortController();
+  dialog.open(null, old.signal);
+  dialog.close();
+  const current = new AbortController();
+  dialog.open(null, current.signal);
+  old.abort();
+  assert(panel.open);
+  current.abort();
+  assert(!panel.open);
+  panel.onclose();
+  assert.equal(stats.disposed, 2);
+  assert.throws(() => dialog.open(null, old.signal), { name: "AbortError" });
+  assert(!panel.connected);
+});

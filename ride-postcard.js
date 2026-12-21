@@ -123,6 +123,7 @@ export async function preview(source, ride, current) {
   image.src = link.href = url;
   const keep = panel.querySelector("#keep-card"),
     note = panel.querySelector("small");
+  const lifetime = new AbortController();
   let saved = false;
   keep.onclick = async () => {
     panel.querySelector("button").focus({ preventScroll: true });
@@ -131,7 +132,8 @@ export async function preview(source, ride, current) {
       const { keepPhoto, album } = await import("./postcard-album.js");
       if (!panel.open) return;
       if (keep.dataset.open) {
-        const removed = await album();
+        const removed = await album(lifetime.signal);
+        if (!panel.open) return;
         if (!saved || removed.has(saved)) {
           delete keep.dataset.open;
           keep.textContent = "Keep in album";
@@ -154,7 +156,10 @@ export async function preview(source, ride, current) {
       if (panel.open) keep.focus({ preventScroll: true });
     }
   };
-  const dispose = () => URL.revokeObjectURL(url);
+  const dispose = () => {
+    lifetime.abort();
+    URL.revokeObjectURL(url);
+  };
   try {
     await image.decode();
     if (!current()) return dispose();

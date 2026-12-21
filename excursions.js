@@ -106,7 +106,11 @@ export function excursions(api) {
     feature.replace(() => ({ frame }));
   }
   function clear() {
-    feature.clear();
+    if (!feature.clear()) return false;
+    resetPanel();
+    return true;
+  }
+  function resetPanel() {
     quiet = false;
     markers.replaceChildren();
     root.onclick = null;
@@ -115,7 +119,7 @@ export function excursions(api) {
     if (root.hidden) return;
     const focus = root.contains(document.activeElement);
     if (root.classList.contains("trip-menu")) menuScroll = root.scrollTop;
-    clear();
+    if (!clear()) return;
     root.hidden = true;
     root.replaceChildren();
     document.body.classList.remove("on-trip");
@@ -123,7 +127,7 @@ export function excursions(api) {
     if (focus) toggle.focus({ preventScroll: true });
   }
   function page(title, body, actions = {}, css = "") {
-    clear();
+    if (!clear()) return;
     panel(title, body, actions, css);
   }
   function panel(title, body, actions, css = "") {
@@ -163,18 +167,18 @@ export function excursions(api) {
       print: () => machine(),
       timeMachine: archive,
       async album(b) {
-        const token = feature.revision();
+        const { signal } = feature;
         b.disabled = true;
         try {
           const { album } = await import("./postcard-album.js");
-          if (feature.revision() === token) await album();
+          if (!signal.aborted) await album(signal);
         } catch {
-          if (feature.revision() === token)
+          if (!signal.aborted)
             b.querySelector("small").textContent =
               "Album unavailable · Try again";
         } finally {
           b.disabled = false;
-          if (feature.revision() === token) b.focus({ preventScroll: true });
+          if (!signal.aborted) b.focus({ preventScroll: true });
         }
       },
       beat: tramRace,
@@ -203,62 +207,72 @@ export function excursions(api) {
   }
   // The loading page owns its lifecycle. Rendering the loaded content
   // updates that same panel without clearing its request or event handlers.
+  function loadPage(title, loading, load, mount, failed) {
+    return feature.open(signal => {
+      resetPanel();
+      panel(title, "<h3>" + loading + "</h3>");
+      return load(signal);
+    }, mount, failed);
+  }
   function lazyPage(title, loading, failure, load, mount) {
     return function open() {
-      page(title, "<h3>" + loading + "</h3>");
-      return feature.open(load, mount, error => {
+      return loadPage(title, loading, load, (module, signal) => mount(module, {
+        button,
+        page(...args) {
+          if (!signal.aborted) panel(...args);
+        },
+      }), error => {
         console.warn(title + " unavailable", error);
         empty(failure, open);
       });
     };
   }
-  const controls = { page: panel, button };
   const archive = lazyPage(
     "Time machine", "Opening the archive…", "Archive unavailable",
     () => import("./history/time-machine.mjs"),
-    ({ timeMachine }) => timeMachine(api, controls),
+    ({ timeMachine }, controls) => timeMachine(api, controls),
   );
   const tramRace = lazyPage(
     "Beat the tram", "Checking the pavements…", "No heats available",
     () => import("./beat/beat.mjs"),
-    ({ beat }) => ({ frame: beat(api, controls) }),
+    ({ beat }, controls) => ({ frame: beat(api, controls) }),
   );
   const reachMap = lazyPage(
     "How far can I get?", "Opening the timetable…", "Timetable unavailable",
     () => import("./reach/reach.mjs"),
-    ({ reach }) => reach(api, controls),
+    ({ reach }, controls) => reach(api, controls),
   );
   const cityPulse = lazyPage(
     "City pulse", "Reading the network…", "City pulse unavailable",
     () => import("./city-pulse.js"),
-    ({ pulse }) => pulse(api, { ...controls, labels, ride, speed, weatherRoom, harbourWatch }),
+    ({ pulse }, controls) => pulse(api, { ...controls, labels, ride, speed, weatherRoom, harbourWatch }),
   );
   const fleetRadar = lazyPage(
     "Fleet radar", "Warming up the antenna…", "Radar offline",
     () => import("./fleet-radar.js"),
-    ({ radar }) => ({ frame: radar(api, { ...controls, ride, speed, icon }) }),
+    ({ radar }, controls) => ({ frame: radar(api, { ...controls, ride, speed, icon }) }),
   );
   const weatherRoom = lazyPage(
     "Weather room", "Opening the weather room…", "Weather unavailable",
     () => import("./atmosphere.mjs"),
-    ({ atmosphere }) => atmosphere(api, { ...controls, close }),
+    ({ atmosphere }, controls) => atmosphere(api, { ...controls, close }),
   );
   const harbourWatch = lazyPage(
     "Harbour watch", "Tuning in to marine traffic…", "Port office closed",
     () => import("./harbour-watch.js"),
-    ({ watch }) => {
+    ({ watch }, controls) => {
       const harbour = watch(api, { ...controls, markers, close });
       return { water: harbour.update, dispose: harbour.dispose };
     },
   );
-  async function inspection() {
-    page("Stamp Duty", "<h3>Sorting the paperwork…</h3>");
-    const token = feature.revision();
-    try {
+  const inspection = lazyPage(
+    "Stamp Duty", "Sorting the paperwork…", "Sign office closed",
+    async signal => {
       const { shift, inspect } = await import("./inspection.js");
-      if (token !== feature.revision()) return;
-      const cards = await shift();
-      if (token !== feature.revision()) return;
+      signal.throwIfAborted();
+      return { inspect, cards: await shift() };
+    },
+    ({ inspect, cards }) => {
       inspect(cards, {
         page,
         button,
@@ -284,13 +298,8 @@ export function excursions(api) {
         machine,
         again: inspection,
       });
-    } catch (error) {
-      if (token === feature.revision()) {
-        console.warn("Sign inspection unavailable", error);
-        empty("Sign office closed", inspection);
-      }
-    }
-  }
+    },
+  );
   function spotting(index = cameraFor(api.state())) {
     const view = platforms[index];
     let last = -Infinity,
@@ -588,7 +597,7 @@ export function excursions(api) {
       if (startRace(race, state)) fit();
       render();
     }
-    clear();
+    if (!clear()) return;
     quiet = true;
     markers.innerHTML =
       '<svg width="100%" height="100%" aria-hidden="true">' +
@@ -836,42 +845,36 @@ export function excursions(api) {
     save();
     return ticket;
   }
-  async function sheet() {
-    page("Stamp sheet", "<h3>Finding the perforator…</h3>");
-    const token = feature.revision();
-    try {
-      const { stampSheet } = await import("./stamp-sheet.js");
-      if (token === feature.revision())
-        stampSheet({
-          page, button, book, file, machine,
-          state: api.state,
-          saved: () => !!storage,
-          view: (ticket) => issue(ticket, true, true),
+  const sheet = lazyPage(
+    "Stamp sheet", "Finding the perforator…", "Printer offline",
+    () => import("./stamp-sheet.js"),
+    ({ stampSheet }, { page }) => stampSheet({
+      page, button, book, file, machine,
+      state: api.state,
+      saved: () => !!storage,
+      view: (ticket) => issue(ticket, true, true),
+    }),
+  );
+  function issue(snapshot, existing = false, fromSheet = false) {
+    return loadPage("Ticket machine", "Printing…",
+      () => import("./souvenir.js"),
+      ({ drawTicket }) => {
+        const art = document.createElement("canvas");
+        let ticket = snapshot;
+        if (existing) drawTicket(art, snapshot);
+        else ticket = file(snapshot, (issued) => drawTicket(art, issued));
+        showTicket(ticket, art, existing, fromSheet);
+      },
+      error => {
+        console.warn("Ticket unavailable", error);
+        page("Ticket machine", "<h3>Printer offline</h3>" + button("retry", "Try again", "primary"), {
+          retry: () => issue(snapshot, existing, fromSheet),
         });
-    } catch (error) {
-      console.warn("Stamp sheet unavailable", error);
-      if (token === feature.revision()) empty("Printer offline", machine);
-    }
+      },
+    );
   }
-  async function issue(snapshot, existing = false, fromSheet = false) {
-    page("Ticket machine", "<h3>Printing…</h3>");
-    const token = feature.revision();
-    let ticket = snapshot;
-    const art = document.createElement("canvas");
-    try {
-      const { drawTicket } = await import("./souvenir.js");
-      if (token !== feature.revision()) return;
-      if (existing) drawTicket(art, snapshot);
-      else ticket = file(snapshot, (issued) => drawTicket(art, issued));
-    } catch (error) {
-      if (token !== feature.revision()) return;
-      console.warn("Ticket unavailable", error);
-      page("Ticket machine", "<h3>Printer offline</h3>" + button("retry", "Try again", "primary"), {
-        retry: () => issue(snapshot, existing, fromSheet),
-      });
-      return;
-    }
-    page(
+  function showTicket(ticket, art, existing, fromSheet) {
+    panel(
       "Ticket machine",
       `<div id="ticket-print"></div>
       <div class="trip-kicker">${label(ticket)} · ${esc(ticket.to)} · ${feed(ticket.online)}</div>
