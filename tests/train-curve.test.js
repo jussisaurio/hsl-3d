@@ -30,7 +30,7 @@ test("boarding at a curved rear carriage follows the rendered side", () => {
 
 import { trainChase, roofView } from "../cab-view.js";
 import { compileTrain, sm5Design } from "../domain/train.js";
-import { railShift, railGrades } from "../domain/rail-profile.js";
+import { railShift, railGrades, nearestRailPoint } from "../domain/rail-profile.js";
 import { railShader } from "../rail-shader.js";
 import { vehicleClearance } from "../domain/vehicle-footprint.js";
 
@@ -55,6 +55,16 @@ for (const layout of [train, reordered])
       offsets[frontJoint] = -2;
       offsets[rearJoint] = 2;
       offsets[tail] = 6;
+      for (const fraction of [-1, -0.75, -0.25, 0, 0.25, 0.75, 1]) {
+        const z = fraction * layout.length / 2;
+        const x = railShift(rail, offsets, z);
+        const point = nearestRailPoint(rail, offsets, x, z, {});
+        close(point.x, x);
+        close(point.z, z);
+      }
+      const beyond = nearestRailPoint(rail, offsets, 12, layout.length, {});
+      close(beyond.z, layout.length / 2);
+      close(beyond.x, offsets[tail]);
       const ground = (x, z) => 3 + x * 0.02 - z * 0.03;
       const shader = railShader(rail);
       assert(

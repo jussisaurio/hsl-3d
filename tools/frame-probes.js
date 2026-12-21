@@ -106,7 +106,6 @@ export const rideStages = {
           "if (!regional) updateStreet",
           "if (!regional) updateSun",
           "monitor?.mark('street')",
-          "models.instruments(",
           "models.draw({",
           "monitor?.mark('fleet')",
           "bindTile(renderer, camera)",

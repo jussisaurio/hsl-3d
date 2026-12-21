@@ -16,6 +16,8 @@ import {
   interiorReady,
   shellRequest,
   openingModes,
+  deferredOpening,
+  streetOpening,
 } from "../domain/fleet-assets.js";
 import {
   vehicleInstances,
@@ -26,6 +28,8 @@ import {
 
 test("worker requests and ride options agree with the vehicle profile", () => {
   assert.deepEqual(openingModes, ["bus", "tram", "train", "ferry"]);
+  assert.deepEqual([...streetOpening, ...deferredOpening].sort(), [...openingModes].sort());
+  assert(deferredOpening.every(mode => !vehicleProfiles[mode].cabin));
   assert.deepEqual(shellRequest.modes, [
     "train",
     "tram",
@@ -73,7 +77,15 @@ test("a mounted camera keeps a usable model even at extreme apparent distance", 
     }
   }
   const train = { mode: "train", angle: 0, x: 900, z: 500 };
-  assert.deepEqual(detailedTrains([train], train, 0, 0, 20, true), [train]);
+  assert.deepEqual(
+    detailedTrains([train], {
+      selected: train,
+      eye: { x: 0, z: 0 },
+      range: 20,
+      seated: true,
+    }),
+    [train],
+  );
 });
 
 test("selection survives a saturated batch, filtering and a handover between local lists", () => {
@@ -288,5 +300,35 @@ test("fleet surfaces agree with world bodies, Walk collisions and street sound",
     const mix = soundField(eye, [v], [], 1, () => 0);
     assert.equal(mix.rail[0] > 0, surface === "rail", mode);
     assert.equal(mix.motor[0] > 0, surface === "road", mode);
+  }
+});
+
+test("inspecting another mode does not close nearby carriages", () => {
+  const local = { mode: "train", x: 4, z: 0, angle: 0 };
+  const bus = { mode: "bus", x: 80, z: 10, angle: 0 };
+  assert.deepEqual(
+    detailedTrains([local, bus], {
+      selected: bus,
+      eye: { x: 0, z: 0 },
+      range: 10,
+    }),
+    [local],
+  );
+});
+
+test("a carriage bending toward the platform outranks a nearer train centre at any bearing", () => {
+  for (const angle of [0, 43, 90, 237]) {
+    const a = (angle * Math.PI) / 180;
+    const c = Math.cos(a),
+      s = Math.sin(a);
+    const straight = (x) => ({ mode: "train", x: x * c, z: x * s, angle });
+    const bent = { ...straight(13), railOffsets: [-11, -4, 0, 0] };
+    const near = straight(-4),
+      other = straight(8);
+    const eye = { x: 37 * s, z: -37 * c };
+    assert.deepEqual(detailedTrains([near, other, bent], { eye, range: 8 }), [
+      bent,
+      near,
+    ]);
   }
 });

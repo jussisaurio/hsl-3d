@@ -38,6 +38,42 @@ export function railShift(profile, values, z) {
   return joint + (q - 1) * (end - joint);
 }
 
+// The shader interpolates each pair of neighbouring samples linearly.
+// Project an eye in train-local coordinates onto those same bounded spans.
+// Packed lane order is independent of the order along the track.
+export function nearestRailPoint({ anchors, lanes }, offsets, x, z, out) {
+  if (!offsets) {
+    out.x = 0;
+    out.z = Math.max(anchors.nose, Math.min(anchors.tail, z));
+    return out;
+  }
+  let best = Infinity;
+  let ax = offsets[lanes.nose],
+    az = anchors.nose;
+  for (const name of railEnds) {
+    const bx = name ? offsets[lanes[name]] : 0;
+    const bz = name ? anchors[name] : 0;
+    const dx = bx - ax,
+      dz = bz - az;
+    const t = Math.max(
+      0,
+      Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)),
+    );
+    const px = ax + t * dx,
+      pz = az + t * dz;
+    const d2 = (x - px) ** 2 + (z - pz) ** 2;
+    if (d2 < best) {
+      best = d2;
+      out.x = px;
+      out.z = pz;
+    }
+    ax = bx;
+    az = bz;
+  }
+  return out;
+}
+const railEnds = ["frontJoint", null, "rearJoint", "tail"];
+
 // Write the terrain rise at the same sample points as lateral bending.
 // A view can extrapolate past the nose along the front car's tangent.
 export function railGrades(profile, v, ground, level, s, c, out) {

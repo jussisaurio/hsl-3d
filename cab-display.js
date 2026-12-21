@@ -1,3 +1,4 @@
+import { vehicleProfiles } from "./domain/fleet-assets.js";
 import { serviceIdentity, sameService } from "./domain/service.js";
 import { nearestStop } from "./domain/route-stops.js";
 import * as T from "three";
@@ -36,7 +37,8 @@ export function cabDisplay() {
     }
     const speed =
       v.speed == null ? "–" : Math.max(0, Math.round(v.speed * 3.6));
-    const rail = v.mode === "train";
+    const profile = vehicleProfiles[v.mode];
+    const rail = profile.family === "rail";
     // A branch change can preserve both the destination and the index.
     // Throttle only movement within an otherwise unchanged reading.
     const stops = path?.id === v.id ? path.stops : undefined;
@@ -79,8 +81,7 @@ export function cabDisplay() {
       sheet.value.needsUpdate = true;
       return;
     }
-    const tram = v.mode === "tram",
-      accent = tram ? "#45ddba" : "#51caff";
+    const accent = profile.surface === "rail" ? "#45ddba" : "#51caff";
     rect(0, 0, 512, 768, "#08151e");
     rect(8, 8, 496, 45, "#253d4d");
     text("LINJA", 20, 39, 23);

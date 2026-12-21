@@ -142,20 +142,23 @@ const trains = [0, -5, 9, 13, 39].map((x) => ({
   angle: 0,
   mode: "train",
 }));
-assert.deepEqual(detailedTrains(trains, trains[0], 0, 0, 6, true), [
-  trains[0],
-  trains[2],
-]);
-assert.deepEqual(detailedTrains(trains, trains[0], 0, 0, 6, false), [
-  trains[0],
-  trains[1],
-]);
+const carriageView = { selected: trains[0], eye: { x: 0, z: 0 }, range: 6 };
+for (const x of [1, -1]) {
+  const picks = detailedTrains(trains, {
+    ...carriageView,
+    seated: true,
+    forward: { x, z: 0 },
+  });
+  assert.deepEqual(picks, [trains[0], x > 0 ? trains[2] : trains[1]]);
+}
+assert.deepEqual(detailedTrains(trains, carriageView), [trains[0], trains[1]]);
 assert.deepEqual(
-  detailedTrains(trains, null, 0, 46, 16, false),
+  detailedTrains(trains, { eye: { x: 0, z: 46 }, range: 16 }),
   trains.slice(0, 2),
 );
-assert.deepEqual(detailedTrains(trains, null, 0, 0, 95, false), []);
-assert.deepEqual(detailedTrains(trains, trains[2], 0, 0, 95, false), [
+const highView = { eye: { x: 0, z: 0 }, range: 95 };
+assert.deepEqual(detailedTrains(trains, highView), []);
+assert.deepEqual(detailedTrains(trains, { ...highView, selected: trains[2] }), [
   trains[2],
 ]);
 

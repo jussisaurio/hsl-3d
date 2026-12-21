@@ -1,5 +1,6 @@
 import { train } from "./train.js";
-import { hasBody } from "./fleet-assets.js";
+import { nearestRailPoint } from "./rail-profile.js";
+import { hasBody, vehicleProfiles } from "./fleet-assets.js";
 export const detail = Object.freeze({ distant: 0, exterior: 1, interior: 2 });
 export const cabinRange = 105;
 // A detail threshold is not a visibility threshold. Once a finer model
@@ -21,12 +22,7 @@ export function fleetTier(range, previous, cabinAvailable, selected) {
     )
   )
     return detail.interior;
-  return withinDetail(
-    range,
-    302,
-    previous > detail.distant,
-    60,
-  )
+  return withinDetail(range, 302, previous > detail.distant, 60)
     ? detail.exterior
     : detail.distant;
 }
@@ -63,41 +59,52 @@ export function visitFleet(vehicles, selected, draw) {
   }
 }
 
-// The centre of a 75 m train can be well outside a window camera's
-// normal culling radius. Rank the nearest point on its centreline.
-export function detailedTrains(vehicles, selected, x, z, range, seated) {
-  if (range >= cabinRange || (selected && selected.mode !== "train")) return [];
+// Reserve an interior for the mounted train, then rank carriages by
+// distance to the eye. A vehicle inspection does not move the eye.
+const isCarriage = (v) => vehicleProfiles[v?.mode]?.family === "rail";
+export function detailedTrains(
+  vehicles,
+  { selected, eye, range, seated, forward },
+) {
+  if (range >= cabinRange) return [];
+  const subject = isCarriage(selected) ? selected : undefined;
   const picks = [];
-  const sideRange = selected ? 20 : 26;
-  const reach = train.length / 2 + sideRange;
   if (
-    selected &&
+    subject &&
     (seated ||
-      Math.hypot(selected.x - x, selected.z - z) < train.length / 2 + 30)
+      Math.hypot(subject.x - eye.x, subject.z - eye.z) < train.length / 2 + 30)
   )
-    picks.push(selected);
+    picks.push(subject);
   if (range >= 60) return picks;
-  const heading = selected ? (-selected.angle * Math.PI) / 180 : 0;
+  const sideRange = subject ? 20 : 26;
+  const reach = train.length / 2 + sideRange;
+  const point = {};
   let first,
     second,
     score = Infinity,
     runner = Infinity;
   for (const v of vehicles) {
-    if (v.mode !== "train" || v === selected) continue;
-    const dx = v.x - x,
-      dz = v.z - z;
-    if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
-    const a = (-v.angle * Math.PI) / 180;
-    const along = Math.max(
-      -train.length / 2,
-      Math.min(train.length / 2, dx * Math.sin(a) + dz * Math.cos(a)),
-    );
-    const u = dx - along * Math.sin(a),
-      w = dz - along * Math.cos(a);
+    if (!isCarriage(v) || picks.includes(v)) continue;
+    const dx = eye.x - v.x,
+      dz = eye.z - v.z;
+    if (!v.railOffsets && (Math.abs(dx) > reach || Math.abs(dz) > reach))
+      continue;
+    const a = (v.angle * Math.PI) / 180;
+    const c = Math.cos(a),
+      s = Math.sin(a);
+    const x = c * dx + s * dz,
+      z = -s * dx + c * dz;
+    nearestRailPoint(train.rail, v.railOffsets, x, z, point);
+    const u = point.x - x,
+      w = point.z - z;
     let d = Math.hypot(u, w);
     if (d > sideRange) continue;
-    // The window camera looks towards the positive local X side.
-    if (seated && selected && u * Math.cos(heading) - w * Math.sin(heading) < 0)
+    // Prefer what the passenger can actually see after turning their head.
+    if (
+      seated &&
+      forward &&
+      (u * c - w * s) * forward.x + (u * s + w * c) * forward.z < 0
+    )
       d += 6;
     if (d < score) {
       second = first;

@@ -55,6 +55,9 @@ for (const [mode, profile] of Object.entries(vehicleProfiles)) {
 export const streetOpening = openingModes.filter(
   (mode) => vehicleProfiles[mode].cabin,
 );
+export const deferredOpening = openingModes.filter(
+  (mode) => !streetOpening.includes(mode),
+);
 export const openingRequest = { kind: "opening", modes: openingModes };
 // Build rail and articulated shells first while the common silhouettes
 // above are available. Order only determines scheduling, never identity.

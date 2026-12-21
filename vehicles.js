@@ -13,7 +13,7 @@ import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
 import { cabinWorker, exteriorWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
-import { vehicleProfiles, cabinGroups, streetOpening, fleetHorizon } from "./domain/fleet-assets.js";
+import { vehicleProfiles, vehicleFamilies, cabinGroups, streetOpening, deferredOpening, fleetHorizon } from "./domain/fleet-assets.js";
 import { fleetCapacity, uploadVehicle, lightInstances, uploadLights } from "./fleet-instances.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {cabDisplay} from "./cab-display.js";
@@ -1192,7 +1192,6 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const signs = nearbySigns();
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
   const camera = new T.OrthographicCamera();
-  paints.train = trainPaint;
   const batches = fleetBatches({
     scene, dashboard,
     link: staging => linkCity(renderer, staging, camera, quality(), scene),
@@ -1201,6 +1200,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         for (const ensure of surfaces) ensure();
         surfaces.length = 0;
       }
+      if (vehicleProfiles[mode].family === "rail") return trainPaint;
       if (vehicleProfiles[mode].deck && near) {
         loadTimber();
         return vesselPaint;
@@ -1236,18 +1236,20 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     mesh.geometry.attributes.offsets.setXYZW(mesh.count, ...offsets);
     mesh.geometry.attributes.grades.setXYZW(mesh.count, ...grades);
   }
-  // The unsigned ferry is the only distant variant missing from the
-  // opening street view. Link it before the first pan toward the harbour.
-  if (renderer.extensions.has("KHR_parallel_shader_compile"))
-    prepareOnce(() => {
-      if (batches.has("ferry", detail.distant)) return;
-      const mesh = batch("ferry", detail.distant);
-      mesh.visible = false;
-      mesh.userData.linking = true;
-      compileCity(renderer, mesh, camera, quality(), scene).finally(() => {
-        mesh.userData.linking = false;
+  // Link remaining silhouettes separately from the opening street view.
+  if (renderer.extensions.has("KHR_parallel_shader_compile")) {
+    for (const mode of deferredOpening) {
+      prepareOnce(() => {
+        if (batches.has(mode, detail.distant)) return;
+        const mesh = batch(mode, detail.distant);
+        mesh.visible = false;
+        mesh.userData.linking = true;
+        compileCity(renderer, mesh, camera, quality(), scene).finally(() => {
+          mesh.userData.linking = false;
+        });
       });
-    });
+    }
+  }
   // Link distant fleet variants separately before the first feed batch.
   // Empty batches upload once, then stay hidden until a vehicle is in view.
   if (compactDevice() && renderer.extensions.has("KHR_parallel_shader_compile")) {
@@ -1263,21 +1265,27 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   }
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
-  function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview }) {
+  const forward = new T.Vector3();
+  function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview, path, instrumentTime, priority }) {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
     // an approach without building seats and cab shaders on the opening map.
-    if (dist < 500 || selected || lens?.position.y < 130) prepareCabins("street");
+    const streetGroup = vehicleFamilies.coach.cabin;
+    if (dist < 500 || selected || lens?.position.y < 130) prepareCabins(streetGroup);
     const selectedGroup = vehicleProfiles[selected?.mode]?.cabin;
-    if (selectedGroup && selectedGroup !== "street") prepareCabins(selectedGroup);
+    if (selectedGroup && selectedGroup !== streetGroup) prepareCabins(selectedGroup);
     const family = vehicleProfiles[selected?.mode]?.family;
     const display = syncDisplay(selected, family);
     show(selected, family, display, daylight.value, hidePreview);
-    if (regional) return;
+    if (regional) return dashboard.update(null);
     signs.begin();
-    const railDetail = detailedTrains(vehicles,selected,x,z,dist,!!mount?.interior);
     const eye = lens?.position;
+    const railDetail = detailedTrains(vehicles, {
+      selected, eye: eye ?? {x,z}, range: dist, seated: mount?.interior,
+      forward: mount?.interior ? lens?.getWorldDirection(forward) : undefined,
+    });
+    let instrumentVehicle = null;
     const lensScale = lens ? verticalSpan(lens.fov) / mapSpan : 1;
     const nearby = selectCoaches(vehicles, selected, x, z, dist, eye);
     effects.count = 0;
@@ -1296,7 +1304,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       // articulated ends, rail curves, lamps and projected shadows.
       const horizon = fleetHorizon(dist, profile);
       if (horizontal2 > horizon * horizon && v !== selected) return;
-      const closeTrain = v.mode === "train" && railDetail.includes(v);
+      const rail = profile.family === "rail";
+      const closeTrain = railDetail.includes(v);
       const cull = lens && !closeTrain && v !== selected &&
         profile.surface !== "water" && !nearby.includes(v);
       if (cull && horizontal2 > 85 * 85 &&
@@ -1308,7 +1317,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         reach.radius = length * .5 + 21;
         if (!view.intersectsSphere(reach)) return;
       }
-      if (v.mode === "train" && d < 145 && !selected) prepareCabins("rail");
+      if (rail && d < 145 && profile.cabin !== selectedGroup) prepareCabins(profile.cabin);
       const apparent = Math.max(0, d - length * .25) * lensScale;
       const tier = vehicleTier({
         profile, range: apparent, previous: tiers.get(v), linked: cabinLinked(v.mode),
@@ -1318,15 +1327,18 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const open = tier === detail.interior;
       const waiting = tier === detail.exterior && v !== selected && exteriors.waitingFor(v.mode);
       const mesh = batch(v.mode, waiting ? detail.distant : tier);
-      if(open)mesh.loadLight?.();
+      if (open) {
+        mesh.loadLight?.();
+        if (v === selected && (rail || mount?.interior)) instrumentVehicle = v;
+      }
       const yaw = (-v.angle * Math.PI) / 180;
       let level = base,
         slope = 0,
         bank = 0;
       const offsets = v.railOffsets ?? zero;
-      if (v.mode === "train") {
+      if (rail) {
         railGrades(trainLayout.rail, v, heightAt, level, Math.sin(yaw), Math.cos(yaw), grades);
-      } else if (v.mode === "ferry") {
+      } else if (profile.deck) {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
       } else if (d < 1050) {
         ({ slope, bank, level } = coachGrade(
@@ -1350,14 +1362,14 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const braking = slowing(v);
       if (nearby.includes(v))
         projectCoach(v, yaw, level, slope, bank, fleetBodies[v.mode].length, braking);
-      else if (d < 850 && v.mode !== "ferry" && effects.count < effects.instanceMatrix.count) {
+      else if (d < 850 && profile.surface !== "water" && effects.count < effects.instanceMatrix.count) {
         effects.geometry.attributes.footprint.setXY(effects.count,
-          fleetBodies[v.mode].width / 2, profile.family === "rail" ? 1 : 0);
+          fleetBodies[v.mode].width / 2, rail ? 1 : 0);
         lightTransform.position.set(v.x, level + 0.12, v.z);
         lightTransform.rotation.copy(obj.rotation);
         lightTransform.scale.set(12, 1, 24 + fleetBodies[v.mode].length);
         lightTransform.updateMatrix();
-        if (v.mode === "train") {
+        if (rail) {
           fit(effects, offsets);
           trainEffects = effects.count + 1;
         }
@@ -1386,7 +1398,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
             -(v.hinges?.[hingeLane.front] || 0),
             -(v.hinges?.[hingeLane.rear] || 0),
           );
-        if (v.mode === "train") fit(mesh, offsets);
+        if (rail) fit(mesh, offsets);
         if (mesh.geometry.attributes.lineCode)
           routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected);
         if (mesh.scale.x < 0) {
@@ -1402,6 +1414,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         mesh.setMatrixAt(mesh.count++, obj.matrix);
       }
     });
+    dashboard.update(instrumentVehicle, path, instrumentTime, priority);
     effects.visible = effects.count > 0 || !effects.userData.resident;
     uploadLights(effects, trainEffects);
     for (const mesh of batches.values()) {
@@ -1418,10 +1431,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   return {
     draw,
     mirror: view => mirrorFleet(batches, view),
-    instruments: dashboard.update,
     cabinLinked,
-    // Link signed exteriors alongside the skyline. The unsigned ferry
-    // warms separately before the first pan toward the harbour.
+    // Link signed exteriors alongside the skyline.
     prepareOpening() {
       for (const mode of streetOpening) batch(mode, detail.distant);
     },

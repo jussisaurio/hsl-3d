@@ -23,7 +23,6 @@ import { installMapKeyboard } from "./presentation/map-keyboard.js";
 import { colors, labels as names } from "./presentation/transit-modes.js";
 import { linkedPanel, prepareMap } from "./application/map-launch.js";
 import { installRideControls } from "./presentation/ride-controls.js";
-import { cabinRange } from "./domain/fleet-detail.js";
 import { dismissMap } from "./application/map-dismissal.js";
 import { createTransitFrame } from "./application/transit-frame.js";
 import { createRideEntry } from "./application/ride-entry.js";
@@ -1357,8 +1356,8 @@ function frame(now) {
     !!windscreen,
   );
   // @frame fleet
-  models.instruments(seated || (v?.mode==="train" && dist<cabinRange) ? v : null, activePath, tick * 0.25, priority?.label);
   models.draw({
+    path: activePath, instrumentTime: tick * 0.25, priority: priority?.label,
     vehicles: inRange, selected: v, x, z, dist, mount, lens: camera, regional,
     hidePreview: session.chasing || rideControls.folded || h <= 650,
   });
