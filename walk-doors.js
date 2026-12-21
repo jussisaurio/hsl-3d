@@ -1,5 +1,9 @@
 import { displayedReport } from "./domain/report-window.js";
-import { doorLabel } from "./domain/vehicle-instruments.js";
+import {
+  doorLabel,
+  sameInstrumentRun,
+  stoppedSpeed,
+} from "./domain/vehicle-instruments.js";
 
 // Only use observations on the displayed side of the three-second buffer.
 // HFP says at least one door was open, without identifying a particular leaf.
@@ -14,12 +18,9 @@ export function boardingDoors(v, stream, time) {
   for (let i = cursor - 1; i >= 0; i--) {
     const prev = points[i];
     if (
-      prev.line !== v.line ||
-      prev.to !== v.to ||
+      !sameInstrumentRun(prev, p) ||
       !(p.time > prev.time && p.time - prev.time <= 2) ||
-      !Number.isFinite(prev.speed) ||
-      prev.speed < 0 ||
-      prev.speed > 0.35 ||
+      !stoppedSpeed(prev.speed) ||
       Math.hypot(prev.x - v.x, prev.z - v.z) > 5
     )
       break;

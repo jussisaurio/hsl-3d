@@ -52,3 +52,13 @@ test("no timing across movement, reporting gaps, different journeys or missing d
   assert.equal(read([fix(1), fix(3)]), "Door open · 2s+");
   assert.equal(boardingDoors(fix(2), { points: [fix(1)], cursor: 0 }, 2), "");
 });
+
+test("the open duration resets when the same line starts another route", () => {
+  assert.equal(
+    read([
+      { ...fix(1), routeId: "day" },
+      { ...fix(2), routeId: "night" },
+    ]),
+    "Door open",
+  );
+});

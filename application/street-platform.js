@@ -56,7 +56,7 @@ export function createStreetPlatform({ history, height, obstacles, roof },
     platform.stops = stops;
     const local = Number.isFinite(range);
     wheels.sample(local ? feed.actors : offscreen, clock, feed.online);
-    platform.open = doors.sample(local ? feed.actors : offscreen, clock);
+    platform.open = doors.sample(local ? feed.actors : offscreen, clock, feed.online);
     platform.transfers?.begin(platform);
     if (!local) {
       resetWalk();

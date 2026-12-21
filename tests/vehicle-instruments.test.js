@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { doorLabel, doorChange, slowing } from "../domain/vehicle-instruments.js";
+import { reports } from "../domain/report-window.js";
 import { instrumentTrace } from "../recorder-data.js";
 const a = {
   time: 1,
@@ -61,4 +62,13 @@ test("brake lights require moving road transit and a finite deceleration", () =>
     for (const other of ["train", "metro", "ferry"])
       assert(!slowing(fix, other));
   }
+});
+
+test("route reassignments cannot synthesize a chime or connect recorder traces", () => {
+  const first = { ...a, routeId: "0067" };
+  const next = { ...b, routeId: "0067B" };
+  assert.equal(doorChange(first, next), undefined);
+  assert.deepEqual(reports({ points: [first, next], cursor: 1 }, 2), [next]);
+  const trace = instrumentTrace([{ ...first, doors: 1 }, next]);
+  assert(!trace.doors.includes("H"));
 });

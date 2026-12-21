@@ -42,7 +42,10 @@ function append(live, store,
     store.set(id, v);
   }
   const point = {
-    line, to, x, z, time, angle: angle || 0, speed, delay,
+    // Keep an orientation for interpolation without treating a missing
+    // measurement as evidence of a stable north-facing doorway.
+    line, to, x, z, time, angle: Number.isFinite(angle) ? angle : 0,
+    headingKnown: Number.isFinite(angle), speed, delay,
     nextStop: nextStop ?? null, routeId: routeId ?? null,
     doors: doors === 0 || doors === 1 ? doors : null,
     acceleration: Number.isFinite(acceleration) ? acceleration : null,

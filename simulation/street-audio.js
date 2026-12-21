@@ -1,6 +1,9 @@
 import { isCoach, onLand, vehicleProfiles } from "../domain/fleet-assets.js";
-import { serviceIdentity } from "../domain/service.js";
-import { continuousReport, doorChange } from "../domain/vehicle-instruments.js";
+import {
+  continuousReport,
+  doorChange,
+  instrumentSample,
+} from "../domain/vehicle-instruments.js";
 
 // Listen to the simulation before selecting engine voices. The history is
 // independent of channel count, render mesh allocation and viewing direction.
@@ -39,11 +42,7 @@ export function streetAudio(random = Math.random) {
       const dx = v.x - x,
         dz = v.z - z;
       const d2 = dx * dx + dz * dz + height * height;
-      if (
-        !(d2 < ranges.engine ** 2) ||
-        (v.mode && !onLand(v.mode))
-      )
-        return;
+      if (!(d2 < ranges.engine ** 2) || (v.mode && !onLand(v.mode))) return;
       const id = v.mode ? (v.id ?? v) : v;
       const speed = v.speed || 0;
       const level = (v.alpha ?? 1) / (1 + d2 / 270);
@@ -55,24 +54,20 @@ export function streetAudio(random = Math.random) {
       const prior = previous.get(id);
       const connected = prior && (!v.mode || continuousReport(prior, v));
       const moving = connected ? prior.moving : undefined;
-      const state = v.mode ? serviceIdentity(v) : {};
+      const state = v.mode ? instrumentSample(v) : {};
       state.moving = speed > 2 || (!!moving && speed > 0.5);
       history.set(id, state);
 
-      if (v.mode) {
-        state.time = v.time;
-        if (d2 < ranges.door ** 2 && v.doors != null) {
-          state.doors = v.doors;
-          const change = doorChange(prior, v);
-          if (change) offer("door", source, change);
-        }
+      if (v.mode && d2 < ranges.door ** 2 && v.doors != null) {
+        state.doors = v.doors;
+        const change = doorChange(prior, v);
+        if (change) offer("door", source, change);
       }
       if (moving && speed <= 0.5) {
         if (v.mode && road) offer("brake", source);
         else if (!v.mode && v.braking && level > 0.15) offer("horn", source);
       }
-      if (!road && moving === false && speed > 2)
-        offer("bell", source);
+      if (!road && moving === false && speed > 2) offer("bell", source);
     }
 
     if (height < ranges.engine) {

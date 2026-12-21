@@ -1,5 +1,8 @@
 import { displayedReport } from "../domain/report-window.js";
-import { sameService, serviceIdentity } from "../domain/service.js";
+import {
+  instrumentSample,
+  sameInstrumentRun,
+} from "../domain/vehicle-instruments.js";
 
 // A visual reaction, not an assertion that the person intends to board.
 // Re-evaluate the visible side of the feed buffer a few times per second.
@@ -37,7 +40,7 @@ function notice(state, p, world) {
           stopped &&
           v.doors === 1 &&
           previous === v &&
-          sameService(state.service, v)
+          sameInstrumentRun(state.service, v)
         )
       )
         continue;
@@ -56,7 +59,8 @@ function notice(state, p, world) {
       Math.min(1.17, Math.atan2(dx * state.c + dz * state.s, front)),
     );
   }
-  if (state.target) state.service = serviceIdentity(state.target, state.service);
+  if (state.target)
+    state.service = instrumentSample(state.target, state.service);
 }
 
 export function observeArrival(state, p, world, clock) {

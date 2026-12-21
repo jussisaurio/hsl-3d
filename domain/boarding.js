@@ -1,3 +1,4 @@
+import { stoppedSpeed } from "./vehicle-instruments.js";
 import { vehicleClearance, nearBody } from "./vehicle-footprint.js";
 import { central, atCentralPlatform } from "./rail-network.js";
 
@@ -46,10 +47,8 @@ export function servedStop(v, stops, route) {
 
 export function stationary(v, time) {
   return (
-    Number.isFinite(v.speed) &&
-    v.speed >= 0 &&
-    v.speed <= 0.35 &&
-    (v.reportedSpeed === undefined || v.reportedSpeed <= 0.35) &&
+    stoppedSpeed(v.speed) &&
+    (v.reportedSpeed === undefined || stoppedSpeed(v.reportedSpeed)) &&
     time >= v.time &&
     (time - v.time <= 10 || (v.mode === "ferry" && time < v.mooredUntil))
   );

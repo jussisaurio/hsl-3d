@@ -1,3 +1,4 @@
+import { stoppedSpeed } from "../domain/vehicle-instruments.js";
 import { ferryServices } from "../domain/ferry-services.js";
 import { continuesService } from "../domain/service.js";
 
@@ -29,7 +30,7 @@ export function sampleFerry(stream, vehicle, time, online, crossing) {
 // at the same berth confirms the interval. Never extend a lone fix or use
 // the predicted speed, which decays to zero even during a radio outage.
 export function mooredUntil(previous, current, next) {
-  if (!slow(current, 0.35)) return;
+  if (!stoppedSpeed(current.speed)) return;
   if (sameBerth(current, next)) return next.time;
   if (!next && current.ais && sameBerth(previous, current))
     return current.time + 12;
@@ -40,8 +41,8 @@ function sameBerth(a, b) {
     b &&
     a.line === b.line &&
     b.time > a.time &&
-    slow(a, 0.35) &&
-    slow(b, 0.35) &&
+    stoppedSpeed(a.speed) &&
+    stoppedSpeed(b.speed) &&
     b.time - a.time <= 15 &&
     Math.hypot(b.x - a.x, b.z - a.z) < 4
   );

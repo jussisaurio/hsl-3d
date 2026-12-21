@@ -137,7 +137,8 @@ assert.equal(
   mooredUntil(tied, again, { ...again, time: again.time + 3, speed: 1 }),
   undefined,
 );
-assert(!stationary({ ...slow, reportedSpeed: 0.8 }, arrival + 2));
+for (const reportedSpeed of [0.8, null, -1, NaN])
+  assert(!stationary({ ...slow, reportedSpeed }, arrival + 2));
 assert(!stationary(slow, arrival + 10.5));
 assert(stationary({ ...slow, mooredUntil: arrival + 11 }, arrival + 10.5));
 assert(!stationary({ ...slow, mooredUntil: arrival + 11 }, arrival + 11));

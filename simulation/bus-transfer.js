@@ -1,5 +1,10 @@
 import { insideShelter } from "../domain/street-stop.js";
-import { sameService, serviceIdentity } from "../domain/service.js";
+import { displayedReport } from "../domain/report-window.js";
+import {
+  sameInstrumentRun,
+  instrumentSample,
+  stoppedSpeed,
+} from "../domain/vehicle-instruments.js";
 import { coaches } from "../domain/coach.js";
 import { coachGrade } from "../domain/coach-grade.js";
 import { pedestrian } from "./pedestrian-state.js";
@@ -14,39 +19,42 @@ const dot = (x, z, c, s) => x * c + z * s;
 // The display intentionally runs three seconds behind HFP. Only start crossing
 // if already-buffered reports cover the *entire* step into the vestibule.
 export function stableOpening(v, stream, time) {
+  const first = displayedReport(v, stream);
   if (
-    !stream ||
-    !Number.isFinite(time) ||
-    !Number.isFinite(v.angle) ||
+    !first ||
     stream.pose !== v ||
+    !(time >= first.time) ||
+    !Number.isFinite(v.angle) ||
     v.doors !== 1 ||
-    !Number.isFinite(v.speed) ||
-    !(v.speed >= 0 && v.speed <= 0.35)
+    !stoppedSpeed(v.speed)
   )
     return false;
-  let previous = time;
+  let previous;
   for (let i = stream.cursor; i < stream.points.length; i++) {
     const p = stream.points[i];
     if (
-      p.line !== v.line ||
+      !p ||
+      !sameInstrumentRun(first, p) ||
       !Number.isFinite(p.time) ||
+      (previous
+        ? !(p.time > previous.time && p.time - previous.time <= 1.5)
+        : time - p.time > 1.5) ||
       !Number.isFinite(p.angle) ||
+      p.headingKnown === false ||
       !Number.isFinite(p.x) ||
       !Number.isFinite(p.z) ||
       p.doors !== 1 ||
-      !Number.isFinite(p.speed) ||
-      p.speed < 0 ||
-      p.speed > 0.35 ||
+      !stoppedSpeed(p.speed) ||
       Math.hypot(p.x - v.x, p.z - v.z) > 0.12 ||
-      Math.cos(((p.angle - v.angle) * Math.PI) / 180) < 0.99985 ||
-      Math.abs(previous - p.time) > 1.5
+      Math.cos(((p.angle - v.angle) * Math.PI) / 180) < 0.99985
     )
       return false;
     if (p.time >= time + duration) return true;
-    previous = p.time;
+    previous = p;
   }
   return false;
 }
+
 function platform(v, c, s, stops) {
   for (const { x, z, angle, mode, code: id, services } of stops) {
     if (mode !== "bus" || Math.abs(x - v.x) > 11 || Math.abs(z - v.z) > 11) continue;
@@ -167,7 +175,7 @@ export function candidate(v, list, world, used, released) {
       body.dir = p.dir + p.lean;
       return {
         v,
-        service: serviceIdentity(v),
+        service: instrumentSample(v),
         origin,
         originX: v.x,
         originZ: v.z,
@@ -361,7 +369,7 @@ export function transfers() {
     }
     for (const [v, r] of aboard) {
       const stream = world.history(v.id, true);
-      if (stream?.pose !== v || !sameService(r.service, v) ||
+      if (stream?.pose !== v || !sameInstrumentRun(r.service, v) ||
           world.time < r.start - 0.2 ||
           world.time - Math.max(v.time, stream.points.at(-1)?.time ?? -Infinity) > 12) {
         aboard.delete(v);

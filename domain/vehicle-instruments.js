@@ -1,10 +1,31 @@
-import { sameService } from "./service.js";
+import { sameService, serviceIdentity } from "./service.js";
+
+// A vehicle can keep its line and destination across a route assignment.
+// Instrument histories must start over there, even if a rider stays seated.
+export function instrumentSample(vehicle, out = {}) {
+  serviceIdentity(vehicle, out);
+  out.routeId = vehicle.routeId;
+  out.time = vehicle.time;
+  return out;
+}
+export function sameInstrumentRun(a, b) {
+  return sameService(a, b) && (a.routeId ?? null) === (b.routeId ?? null);
+}
+
+// Speeds in m/s. A moving leaf may be visible during a slow roll, while a
+// person crossing the sill needs a stationary vehicle.
+export function stoppedSpeed(speed) {
+  return Number.isFinite(speed) && speed >= 0 && speed <= 0.35;
+}
+export function doorMotionSpeed(speed) {
+  return Number.isFinite(speed) && speed >= 0 && speed <= 1;
+}
 
 // A repeated sample can still animate a pose, but cannot create a door edge.
 export function continuousReport(previous, next) {
   return (
     previous &&
-    sameService(previous, next) &&
+    sameInstrumentRun(previous, next) &&
     ((previous.time === undefined && next.time === undefined) ||
       (next.time >= previous.time && next.time - previous.time <= 3))
   );
@@ -21,8 +42,7 @@ export function doorChange(previous, v) {
   if (
     !continuousReport(previous, v) ||
     !(v.time > previous.time) ||
-    !(v.speed >= 0 && v.speed <= 1) ||
-    !Number.isFinite(v.speed)
+    !doorMotionSpeed(v.speed)
   )
     return;
   if (previous.doors === 0 && v.doors === 1) return "open";

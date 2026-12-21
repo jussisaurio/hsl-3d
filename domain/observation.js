@@ -16,6 +16,7 @@ export function reportRow({ time, mode, id, line, to, lat, lon, angle, speed,
 // A stale or missing value is unknown, even when the last value was zero.
 export function sampleTelemetry(pose, point, time) {
   const fresh = time >= point.time && time - point.time < 4;
+  pose.routeId = point.routeId;
   pose.doors = fresh ? point.doors ?? null : null;
   pose.acceleration = fresh ? point.acceleration ?? null : null;
 }

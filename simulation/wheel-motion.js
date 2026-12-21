@@ -1,6 +1,9 @@
 import { coaches } from "../domain/coach.js";
-import { sameService, serviceIdentity } from "../domain/service.js";
-import { continuousReport } from "../domain/vehicle-instruments.js";
+import {
+  continuousReport,
+  instrumentSample,
+  sameInstrumentRun,
+} from "../domain/vehicle-instruments.js";
 
 const snapDistance = 4;
 const pause = 0.4;
@@ -44,7 +47,7 @@ function identity(v) {
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
   const number = id.split("-").at(-1);
   return {
-    service: serviceIdentity(v),
+    service: instrumentSample(v),
     number: /^[0-9]{1,4}$/.test(number) ? number : "",
     seed: (hash >>> 0) / 4294967296,
     angle: 0,
@@ -59,7 +62,7 @@ export function createWheelMotion(layouts = coaches) {
   let frame = 0;
   function value(v) {
     let state = states.get(v);
-    if (!state || !sameService(state.service, v)) {
+    if (!state || !sameInstrumentRun(state.service, v)) {
       state = identity(v);
       states.set(v, state);
     }

@@ -108,3 +108,35 @@ test("recorded mode conflicts and orphaned AIS cannot rewrite a stream", () => {
   assert.equal(ships.get("F").points.length, 2);
   assert.equal(ships.get("F").points.at(-1), ships.get("F").hfp);
 });
+
+test("a missing heading cannot establish a stationary north-facing doorway", async () => {
+  const { stableOpening } = await import("../simulation/bus-transfer.js");
+  for (const heading of [null, 0]) {
+    const store = new Map();
+    for (let time = 10; time <= 13; time++)
+      appendLive(
+        store,
+        time,
+        "bus",
+        "fixture",
+        "67",
+        "Harbour",
+        60.17,
+        24.94,
+        time === 11 ? heading : 0,
+        0,
+        0,
+        1020444,
+        1,
+        0,
+        "0067",
+      );
+    const stream = store.get("fixture");
+    const pose = interpolate(stream, 10, true);
+    sampleTelemetry(pose, stream.points[stream.cursor], 10);
+    assert.equal(pose.routeId, "0067");
+    assert.equal(stableOpening(pose, stream, 10), heading === 0);
+    pose.routeId = "0067B";
+    assert.equal(stableOpening(pose, stream, 10), false);
+  }
+});

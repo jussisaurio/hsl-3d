@@ -34,7 +34,7 @@ function fixture() {
     time: 10,
   };
   const stream = {
-    pose: v,
+    id: v.id, mode: v.mode, pose: v,
     cursor: 0,
     points: [10, 11, 12, 13].map((time) => ({ ...v, time })),
   };
@@ -499,4 +499,40 @@ test("street motion advances with no draws and rebases across gaps, feed changes
   v.z -= 0.25;
   platform.sample(feed, 1.05, 100, []);
   assert.equal(platform.wheels.value(v).steer, 0);
+});
+
+test("passengers never cross an open doorway using another service's buffered reports", () => {
+  for (const patch of [{ to: "Depot" }, { routeId: "night" }, { time: 10 }]) {
+    const { v, stream, p, world } = fixture();
+    v.routeId = "day";
+    for (const point of stream.points) point.routeId = "day";
+    Object.assign(stream.points[1], patch);
+    const update = transfers();
+    frame(update, [p], { x: 0, z: 0 }, world);
+    assert(!update.used.has(p), JSON.stringify(patch));
+  }
+});
+
+test("future or mismatched reports cannot start a crossing", () => {
+  const { v, stream } = fixture();
+  assert.equal(stableOpening(v, stream, 9.9), false);
+  assert.equal(stableOpening(v, { ...stream, cursor: 1 }, 11), false);
+  assert.equal(stableOpening(v, { ...stream, id: "another" }, 10), false);
+});
+
+test("door animation rebases across replay seeks and changes of feed", () => {
+  const { v } = fixture();
+  const platform = createStreetPlatform({});
+  const feed = { actors: [v], online: true, time: v.time };
+  platform.sample(feed, 0, 10, []);
+  assert.equal(platform.doors.value(v), 1);
+  v.doors = 0;
+  platform.sample({ ...feed, online: false }, 0.1, 10, []);
+  assert.equal(platform.doors.value(v), 0);
+  v.time = 1;
+  v.doors = 1;
+  platform.sample({ ...feed, online: false, time: 1 }, 0.2, 10, []);
+  assert.equal(platform.doors.value(v), 1);
+  v.to = "Reassigned";
+  assert.equal(platform.doors.value(v), 0);
 });
