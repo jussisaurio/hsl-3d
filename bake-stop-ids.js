@@ -1,3 +1,4 @@
+import { stopId } from "./domain/stop-id.js";
 import { project } from "./domain/grid.js";
 import { decodeStops } from "./street-stop-codec.js";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -17,7 +18,7 @@ if (!response.ok) throw Error("Stops HTTP " + response.status);
 const { data } = await response.json();
 const codes = new Map();
 for (const s of data.stops) {
-  if (!s.code || !/^HSL:\d+$/.test(s.gtfsId)) continue;
+  if (!s.code || !stopId(s.gtfsId)) continue;
   if (!codes.has(s.code)) codes.set(s.code, []);
   codes.get(s.code).push(s);
 }
@@ -31,7 +32,7 @@ for (const { x, z, mode, code } of decodeStops(JSON.parse(
     // The pole bake accepts a 60 m platform offset and shifts at most 3.5 m.
     return Math.hypot(u - x, v - z) < 64;
   });
-  if (matches?.length === 1) ids[code] = Number(matches[0].gtfsId.slice(4));
+  if (matches?.length === 1) ids[code] = stopId(matches[0].gtfsId);
 }
 const count = Object.keys(ids).length;
 console.log(

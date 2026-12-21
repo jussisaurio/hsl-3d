@@ -1,3 +1,4 @@
+import { gtfsStop } from "./domain/stop-id.js";
 // Match stop-specific advisories only at the corresponding visit. A
 // boarding-pole closure 20 minutes after departure does not affect that leg.
 export function legContexts(leg) {
@@ -19,7 +20,9 @@ export function legContexts(leg) {
   return contexts;
 }
 export function boardContexts(id, rows, now) {
-  const stops = ["HSL:" + id];
+  const ref = gtfsStop(id);
+  if (!ref) return [];
+  const stops = [ref];
   const general = { stops, from: now, to: now, current: true };
   return [
     general,

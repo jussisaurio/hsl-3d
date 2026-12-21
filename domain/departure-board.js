@@ -2,12 +2,17 @@
 // seconds. A trip can revisit a pole and can run on multiple service days.
 export const boardLifetime = 90000;
 const futureTolerance = 10000;
+export function freshBoardTime(time, now) {
+  return (
+    Number.isFinite(time) &&
+    time <= now + futureTolerance &&
+    now < time + boardLifetime
+  );
+}
 export function currentBoard(board, code, now) {
   return (
     Array.isArray(board?.rows) &&
-    Number.isFinite(board.time) &&
-    board.time <= now + futureTolerance &&
-    now < board.time + boardLifetime &&
+    freshBoardTime(board.time, now) &&
     (!code || code === board.code)
   );
 }

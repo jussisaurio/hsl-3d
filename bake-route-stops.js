@@ -1,3 +1,4 @@
+import { stopId } from "./domain/stop-id.js";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 process.loadEnvFile(".env.local");
 const response = await fetch(
@@ -39,9 +40,8 @@ for (const s of data.stops) {
     lat = +s.lat.toFixed(5),
     lon = +s.lon.toFixed(5);
   if (!patterns.has([mode, lat, lon, s.name].join(","))) continue;
-  if (!/^HSL:\d{7}$/.test(s.gtfsId) || !s.code)
-    throw Error("Invalid route stop");
-  const id = Number(s.gtfsId.slice(4));
+  const id = stopId(s.gtfsId);
+  if (!id || !s.code) throw Error("Invalid route stop");
   points.push([lat, lon, id]);
   if (known.has(id)) continue;
   if (mode !== "bus" && mode !== "tram")

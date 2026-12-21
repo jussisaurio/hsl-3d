@@ -1,3 +1,4 @@
+import { gtfsStop } from "./domain/stop-id.js";
 import { createDialog } from "./presentation/dialog.js";
 import { apiPost } from "./api-client.js";
 import { applicable } from "./alert-match.js";
@@ -246,8 +247,8 @@ export function openNotices(endpoint, stops, visit, opener) {
   const map = {
     stops: new Map(
       (stops || [])
-        .filter((s) => s.id && s.code)
-        .map((s) => ["HSL:" + s.id, s]),
+        .filter((s) => s.code && gtfsStop(s.id))
+        .map((s) => [gtfsStop(s.id), s]),
     ),
     visit(stop) {
       dialog.close();

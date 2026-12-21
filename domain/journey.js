@@ -1,4 +1,4 @@
-import { currentBoard, matchVisit } from "./domain/departure-board.js";
+import { currentBoard, matchVisit } from "./departure-board.js";
 export const at = (point) =>
   Date.parse(point.estimated?.time || point.scheduledTime);
 
@@ -29,21 +29,39 @@ export function transferLabel({ margin, walking }) {
   return (minutes ? minutes + " min" : "Under 1 min") + " to spare" + suffix;
 }
 
+// A planner stop link and an explicit board check must refer to the
+// same scheduled visit even after an estimate has changed.
+export function boardingVisit(leg) {
+  const scheduledAt = Date.parse(leg.start.scheduledTime) / 1000;
+  if (!Number.isFinite(scheduledAt)) return;
+  return {
+    scheduledAt,
+    tripId: leg.trip?.gtfsId,
+    line: String(leg.route?.shortName ?? ""),
+    to: leg.headsign || "",
+  };
+}
+
+export const tightTransfer = 120000;
+export function revisedTransfer(change, reading) {
+  if (change && reading?.state === "estimated")
+    return { ...change, margin: change.margin + reading.delta };
+}
+
 // A GTFS trip can recur on successive service days, or visit a pole twice.
 // Only the scheduled instant at the requested pole identifies this visit.
 export function departureCheck(leg, board, now) {
-  const scheduled = Date.parse(leg.start.scheduledTime);
-  const trip = leg.trip?.gtfsId;
-  if (!trip || !Number.isFinite(scheduled) || !currentBoard(board, leg.from.stop?.code, now))
+  const visit = boardingVisit(leg);
+  if (!visit?.tripId || !currentBoard(board, leg.from.stop?.code, now))
     return { state: "unavailable" };
-  const match = matchVisit(board.rows, { tripId: trip, scheduledAt: scheduled / 1000 });
+  const match = matchVisit(board.rows, visit);
   const time = board.time;
   if (match.state === "absent") return { state: "absent", time };
   if (match.state !== "found") return { state: "unavailable" };
   const row = match.row;
   if (row.cancelled === true) return { state: "cancelled", time };
   if (row.live !== true)
-    return { state: "scheduled", time, departure: scheduled };
+    return { state: "scheduled", time, departure: visit.scheduledAt * 1000 };
   if (!Number.isFinite(row.at)) return { state: "unavailable" };
   const departure = row.at * 1000;
   return {

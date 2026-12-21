@@ -1,12 +1,20 @@
 import { createDialog } from "./presentation/dialog.js";
 import { unproject } from "./domain/grid.js";
-import { boardingCheck } from "./journey-check.js";
+import { boardingCheck } from "./presentation/journey-check.js";
+import { journeyProgress } from "./application/journey-check.js";
+import { stopId } from "./domain/stop-id.js";
 import { legContexts } from "./alert-match.js";
 import { attachNotices } from "./service-notices.js";
 import { used } from "./metrics.js";
 import { apiPost, refreshApp } from "./api-client.js";
 import { fold, findStops } from "./stop-search.js";
-import { at, transfers, transferLabel } from "./journey-timing.js";
+import {
+  at,
+  boardingVisit,
+  tightTransfer,
+  transfers,
+  transferLabel,
+} from "./domain/journey.js";
 import "./journey.css";
 const clock = new Intl.DateTimeFormat("fi-FI", {
   timeZone: "Europe/Helsinki",
@@ -82,27 +90,11 @@ export function journey({
     if (!panel.open || document.hidden || !snapshots.length) return;
     const now = Date.now();
     let next = Infinity;
-    for (const { flag, start, board, checks, first } of snapshots) {
-      for (const check of checks) next = Math.min(next, check.tick(now));
-      const departure =
-        first?.current?.state === "estimated" ? first.current.departure : board;
-      const cancelled = checks.find(
-        (check) => check.current?.state === "cancelled",
-      );
-      const missed = checks.find((check) => check.missed);
-      const message = cancelled
-        ? cancelled.line + " cancelled"
-        : missed
-          ? "Transfer to " + missed.line + " no longer fits the plan"
-          : now >= departure
-            ? "Boarding time passed"
-            : now >= start
-              ? "Start time passed"
-              : "";
-      flag.hidden = !message;
-      flag.textContent = message;
-      if (start > now) next = Math.min(next, start);
-      if (departure > now) next = Math.min(next, departure);
+    for (const plan of snapshots) {
+      const progress = journeyProgress(plan, now);
+      next = Math.min(next, progress.next);
+      plan.flag.hidden = !progress.message;
+      plan.flag.textContent = progress.message;
     }
     if (Number.isFinite(next)) timer = setTimeout(markTimes, next - now + 20);
   }
@@ -249,7 +241,7 @@ export function journey({
       if (change) {
         const margin = document.createElement("div");
         margin.className = "journey-margin";
-        if (change.margin < 120000) margin.classList.add("tight");
+        if (change.margin < tightTransfer) margin.classList.add("tight");
         margin.textContent = transferLabel(change);
         row.append(margin);
       }
@@ -274,27 +266,19 @@ export function journey({
       if (!walk) {
         const links = document.createElement("div");
         links.className = "journey-stops";
-        for (const [role, place] of [
-          ["Board", l.from],
-          ["Exit", l.to],
+        for (const [role, place, boarding] of [
+          ["Board", l.from, l.route?.shortName ? boardingVisit(l) : null],
+          ["Exit", l.to, null],
         ]) {
-          const id = place.stop?.gtfsId?.match(/^HSL:(\d+)$/)?.[1];
-          const stop = id && stops.find((s) => s.id === Number(id));
+          const id = stopId(place.stop?.gtfsId);
+          const stop = id && stops.find((s) => s.id === id);
           if (!stop) continue;
           const link = button(role + " · " + stop.code + track(stop), () => {
             const scroll = panel.scrollTop;
             dialog.close();
             inspectStop(stop, {
               label: points[1].name,
-              boarding:
-                role === "Board" && l.route?.shortName
-                  ? {
-                      tripId: l.trip?.gtfsId,
-                      line: String(l.route.shortName),
-                      to: l.headsign || "",
-                      scheduledAt: Date.parse(l.start.scheduledTime) / 1000,
-                    }
-                  : null,
+              boarding,
               open(button) {
                 dialog.open(button);
                 resume();
@@ -354,7 +338,8 @@ export function journey({
     note.textContent = "Looking up departures…";
     try {
       const routes = await apiPost(
-        endpoint, "journey",
+        endpoint,
+        "journey",
         points.flatMap(coords),
         controller.signal,
       );

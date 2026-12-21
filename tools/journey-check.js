@@ -51,7 +51,9 @@ try {
         );
         await p.keyboard.press("Escape");
         assert.equal(await suggestions.count(), 0);
-        assert(await destination.evaluate((el) => el === document.activeElement));
+        assert(
+          await destination.evaluate((el) => el === document.activeElement),
+        );
         await destination.fill("Pasila");
         await destination.press("ArrowUp");
         assert(
@@ -215,9 +217,11 @@ try {
           if (path.endsWith("/api/departures")) {
             if (Number(opts.body) === 1250501) {
               window.checkedBus = (window.checkedBus || 0) + 1;
+              if (window.checkedBus === 4)
+                return Promise.resolve(new Response(null, { status: 503 }));
               return Promise.resolve(
                 Response.json({
-                  time: Date.now(),
+                  time: Date.now() - (window.checkedBus === 3 ? 60000 : 0),
                   rows: [
                     {
                       tripId: "HSL:other",
@@ -295,6 +299,21 @@ try {
       await p.screenshot({
         path: "/tmp/check-departure-" + engine.name() + ".png",
       });
+      for (const [reason, feedback] of [
+        ["older estimate", "Older report ignored"],
+        ["failed request", "Board unavailable"],
+      ]) {
+        await check.click();
+        await reading.filter({ hasText: feedback }).waitFor();
+        assert.equal(
+          await p.innerText(".journey-elapsed"),
+          "55 cancelled",
+          reason,
+        );
+        assert.match(await reading.innerText(), /Departure cancelled/);
+        assert(await alternative.isVisible());
+        assert(await p.isHidden(".journey-margin"));
+      }
       await p.click(".journey-stops button");
       const board = p.locator(".next-departures");
       await board.locator("[aria-pressed=true]").waitFor();
