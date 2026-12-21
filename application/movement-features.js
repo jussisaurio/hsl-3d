@@ -2,6 +2,7 @@ import { resource } from "./mode-resource.js";
 
 export function movementFeatures({
   touch,
+  viewport,
   loadHud,
   loadStick,
   loadBoards,
@@ -15,10 +16,7 @@ export function movementFeatures({
     suspended = false;
   const hud = resource(
     loadHud,
-    (api) => {
-      api.trailScene(scene, ground, roof);
-      return () => api.close();
-    },
+    (api) => api.mountWalkHud(viewport, { scene, ground, roof }),
     (error) => failed("hud", error),
   );
   const boards = resource(
@@ -26,11 +24,15 @@ export function movementFeatures({
     (api) => api.walkBoards(position),
     (error) => failed("boards", error),
   );
+  let pad;
   const stick = resource(
     loadStick,
-    ({ stick }) => {
-      stick.show(true);
-      return () => stick.show(false);
+    ({ installStick }) => {
+      pad = installStick(viewport);
+      return () => {
+        pad.dispose();
+        pad = undefined;
+      };
     },
     (error) => failed("stick", error),
   );
@@ -39,25 +41,25 @@ export function movementFeatures({
     // Stop polling before the HUD releases any pinned timetable.
     const signs = boards.enable(walking && !suspended);
     const display = hud.enable(walking);
-    const pad = stick.enable(touch && mode !== "pan");
-    return Promise.all([signs, display, pad]);
+    const controls = stick.enable(touch && mode !== "pan");
+    return Promise.all([signs, display, controls]);
   }
   return {
     setMode(next) {
-      if (mode !== next && next !== "pan") stick.active?.stick.reset();
+      if (mode !== next && next !== "pan") pad?.reset();
       mode = next;
       return sync();
     },
     suspend(value) {
       suspended = value;
-      if (value) stick.active?.stick.reset();
+      if (value) pad?.reset();
       return boards.enable(mode === "walk" && !suspended);
     },
     get hud() {
       return hud.active;
     },
     get stick() {
-      return stick.active?.stick;
+      return pad;
     },
   };
 }

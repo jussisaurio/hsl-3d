@@ -200,15 +200,15 @@ const travel = travelKeys();
 let dx = 0, dz = 0;
 const move = (x, z) => { dx += x; dz += z; };
 travel.press({code: "KeyW", key: "z"});
-for (let i = 0; i < 60; i++) travel.step(1000/60, 100, move);
+for (let i = 0; i < 60; i++) travel.step(1000/60, { mode: "fly", distance: 100, move });
 assert(Math.abs(dz + 100) < 1e-8);
 dx = dz = 0;
 travel.press({code: "KeyD"});
-travel.step(500, 100, move);
+travel.step(500, { mode: "fly", distance: 100, move });
 assert(dx > 0 && dz < 0 && Math.abs(Math.hypot(dx, dz) - 5) < 1e-8);
 travel.release({code: "KeyD"});
 travel.press({code: "KeyS"});
-travel.step(10, 100, () => assert.fail("opposite keys"));
+travel.step(10, { mode: "fly", distance: 100, move: () => assert.fail("opposite keys") });
 travel.clear();
 travel.press({code: "KeyW", repeat:true});
 assert(!travel.active);
@@ -235,8 +235,11 @@ for (const fps of [30, 60, 120]) {
   let angle = 0, tilt = 0, metres = 0;
   function tick(walk = true) {
     for (let i = 0; i < fps; i++)
-      keys.step(1000/fps, 100, (x,z) => metres += Math.hypot(x,z),
-        (a,b) => { angle += a; tilt += b; }, walk);
+      keys.step(1000/fps, {
+        mode: walk ? "walk" : "fly", distance: 100,
+        move: (x,z) => metres += Math.hypot(x,z),
+        turn: (a,b) => { angle += a; tilt += b; },
+      });
   }
   const down = code => keys.press({code});
   const up = code => keys.release({code});
@@ -262,7 +265,7 @@ for(const fps of [30,60,120]){
   keys.press({code:"KeyW"});
   const fly = (distance, expected) => {
     let dz=0;
-    for(let i=0;i<fps;i++) keys.step(1000/fps,distance,(x,z)=>{assert.equal(x,0);dz+=z;});
+    for(let i=0;i<fps;i++) keys.step(1000/fps,{mode:"fly", distance, move:(x,z)=>{assert.equal(x,0);dz+=z;}});
     assert(Math.abs(dz+expected)<1e-6);
   };
   fly(5.5,20);

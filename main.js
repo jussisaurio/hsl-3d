@@ -683,7 +683,7 @@ const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
 let sprint, onward;
 const movement = movementFeatures({
-  touch: touchScreen, scene, ground: freeCameraGround, roof: walkRoof,
+  touch: touchScreen, viewport, scene, ground: freeCameraGround, roof: walkRoof,
   loadHud: () => import("./walk-hud.js"),
   loadStick: () => import("./touch-stick.js"),
   loadBoards: () => import("./departures.js"),
@@ -694,7 +694,17 @@ const movement = movementFeatures({
     if (feature === "hud") popup("Walk controls unavailable. Switch to Pan and try again.");
   },
 });
-function raceMove(dx,dy) { sprint.stick(dx,dy,moveGround); }
+const travelControls = {
+  get mode() { return session.view; },
+  get distance() { return dist; },
+  get stick() { return movement.stick; },
+  turn: cameraInput.turnView,
+  move(right, back) {
+    if (session.view === "fly") flyCamera.move(yaw, el, right, back, regional);
+    else if (sprint && movement.stick?.active) sprint.stick(right, back, moveGround);
+    else moveGround(right, back);
+  },
+};
 const walkEye = {x:0, y:0, z:0};
 function obscured(a,b) {
   return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
@@ -749,9 +759,6 @@ function steer(mode, exit) {
   movement.setMode(mode);
   cutCamera();
   cameraControls.render(mode);
-}
-function moveFly(right, back) {
-  flyCamera.move(yaw, el, right, back, regional);
 }
 function positionFly() {
   const focus = flyCamera.resolve(camera.position, yaw, el);
@@ -1095,13 +1102,9 @@ function frame(now) {
   gestures.step(now - viewTime);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, now - viewTime, moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || search.visible || notices.visible);
-  if (movement.stick?.active) {
+  if (travel.active || movement.stick?.active) {
     gestureWork(now);
-    movement.stick.move(Math.min(50, now - viewTime), sprint ? raceMove : session.walking ? moveGround : moveFly, session.walking, dist);
-  }
-  if (travel.active) {
-    gestureWork(now);
-    travel.step(now - viewTime, dist, session.walking ? moveGround : moveFly, cameraInput.turnView, session.walking);
+    travel.step(now - viewTime, travelControls);
   }
 
   if (mapFocus.playing) {

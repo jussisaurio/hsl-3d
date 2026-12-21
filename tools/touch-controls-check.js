@@ -14,7 +14,7 @@ const server = live
           enforce: "pre",
           transform(src, id) {
             if (id.endsWith("/walk-hud.js"))
-              return "await new Promise(resolve => window.finishWalkHud = resolve);\n" + src;
+              return "await new Promise(resolve => window.finishWalkHud = resolve);\n" + src + "\nwindow.walkHudLoaded = true;";
             if (id.endsWith("/walk-clearance.js"))
               return src.replace(/function walkObstacles[^{]+\{/, "$& window.walkSweeps = (window.walkSweeps || 0) + 1;");
             if (id.endsWith("/main.js"))
@@ -106,8 +106,8 @@ try {
       }
       if (!live) {
         await page.evaluate(() => window.finishWalkHud());
-        await page.waitForSelector("#walk-hud", {state:"attached"});
-        assert(await page.isHidden("#walk-hud"));
+        await page.waitForFunction(() => window.walkHudLoaded);
+        assert.equal(await page.locator("#walk-hud, #walk-sign, #boarding").count(), 0);
         await tap("#mode-walk");
         await page.waitForSelector("#walk-hud");
         assert.equal(await page.locator("#walk-stick").count(),1);
@@ -120,6 +120,14 @@ try {
       assert(await page.isHidden("#walk-hud"));
       await tap("#mode-pan");
       assert(await page.isHidden("#walk-stick"));
+      if (!live) {
+        assert.equal(await page.locator("#walk-stick, #walk-hud, #walk-sign, #boarding").count(), 0);
+        await tap("#mode-walk");
+        await page.waitForSelector("#walk-hud");
+        assert.equal(await page.locator("#walk-stick, #walk-hud, #walk-sign, #boarding").count(), 4);
+        await tap("#mode-pan");
+        assert.equal(await page.locator("#walk-stick, #walk-hud, #walk-sign, #boarding").count(), 0);
+      }
       await page.goto(url + "?challenge=touch123");
       await tap('[data-go="map"]');
       await page.waitForTimeout(1500);

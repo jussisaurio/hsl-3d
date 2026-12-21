@@ -1,3 +1,4 @@
+import { guideStep } from "./application/travel.js";
 import { serviceOffer, matchesOffer } from "./domain/service.js";
 import { supportsRide } from "./domain/fleet-assets.js";
 import { arrivalMetres } from "./domain/footpath.js";
@@ -12,7 +13,6 @@ canvas.height = 40;
 canvas.style.cssText =
   "position:static;image-rendering:pixelated;width:100%;height:auto";
 hud.append(canvas);
-document.querySelector("#viewport").append(hud);
 const ctx = canvas.getContext("2d");
 const dark = "#171420",
   light = "#f4e3ba";
@@ -274,7 +274,6 @@ const prompt = document.createElement("div");
 prompt.id = "boarding";
 prompt.setAttribute("role", "group");
 prompt.setAttribute("aria-label", "Stopped services nearby");
-hud.before(prompt);
 let nextScan = 0,
   nearest;
 const cards = new Map();
@@ -384,7 +383,6 @@ function hideTimes() {
   times.replaceChildren();
   nextScan = 0;
 }
-hud.before(sign);
 let world,
   trails,
   trail,
@@ -395,8 +393,10 @@ let world,
   walkX,
   walkZ,
   walkYaw;
-export function trailScene(scene, ground, roof) {
+export function mountWalkHud(viewport, { scene, ground, roof }) {
+  viewport.append(prompt, sign, hud);
   world = { scene, ground, roof };
+  return close;
 }
 function endTrail(text = "") {
   releaseGuide();
@@ -565,7 +565,9 @@ let pressedAt, consumed;
 export let holdingGuide = false;
 export function releaseGuide() {
   if (heldPointer == null) return;
+  const id = heldPointer;
   heldPointer = undefined;
+  if (guide.hasPointerCapture(id)) guide.releasePointerCapture(id);
   holdingGuide = false;
   guide.classList.remove("following");
 }
@@ -612,12 +614,7 @@ export function followGuide(now, elapsed, move, blocked) {
     consumed = true;
     guide.classList.add("following");
   }
-  const dt = Math.min(50, elapsed) / 1000;
-  // Turn in place before moving behind the player. Keep ordinary sidewalk
-  // collision and decelerate through sharp bends.
-  const limit = 3.2 * dt;
-  faceGuide(Math.max(-limit, Math.min(limit, direction)), true);
-  move(0, -5 * dt * Math.max(0, Math.cos(direction)));
+  guideStep(elapsed, direction, faceGuide, move);
 }
 function write(el, value) {
   if (el.textContent !== value) el.textContent = value;
@@ -794,7 +791,7 @@ function scan(
   );
 }
 
-export function close() {
+function close() {
   nextScan = 0;
   endTrail();
   departure.clear();
@@ -808,7 +805,10 @@ export function close() {
   hud.style.display = "none";
   code = message = "";
   trails?.close();
-  trails = world = undefined;
+  trails = world = faceGuide = undefined;
+  prompt.remove();
+  sign.remove();
+  hud.remove();
 }
 
 export function update(

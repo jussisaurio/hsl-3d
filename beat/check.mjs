@@ -21,23 +21,23 @@ function transform(source, id) {
     assert.equal(source.split(key).length, 2, "hook drift " + key);
     return source.replace(key, () => key + "\n" + code);
   };
-  if (id === resolve("feed.js"))
+  if (id === resolve("application/replay.js"))
     return insert(
-      "const online = rideSource ?? connected;",
-      "if(!online && start && window.holdOpening) origin = now;",
+      "function time(now) {",
+      "if(span && window.holdOpening) origin = pausedAt ?? now;",
     );
   if (id === resolve("main.js")) {
     // Limit R to the actual recorded tram near the opening camera.
     source = source.replace(
-      "pickRide(vehicles, feedSecond,",
-      'pickRide(vehicles.filter(v=>v.id==="40-633"), feedSecond,',
+      "pickRide(transit.current.vehicles, transit.second,",
+      'pickRide(transit.current.vehicles.filter(v=>v.id==="40-633"), transit.second,',
     );
     return insert(
-      "draw(activePath, v, inRange);",
+      "// @frame overlay",
       `
-   window.raceProbe={time:feedTime,count:vehicles.length,walking,chasing,selected,
-   seated:!!seated, active:!!sprint?.running, online,
-   ready:walking && raceStreetReady(x,z) && (!touchScreen || !!touchStick)};
+   window.raceProbe={time:feedTime,count:vehicles.length,walking:session.walking,chasing:session.chasing,selected:session.selected,
+   seated:session.seated, active:!!sprint?.running, online,
+   ready:session.walking && raceStreetReady(x,z) && (!touchScreen || !!movement.stick)};
  `,
     );
   }

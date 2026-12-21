@@ -45,25 +45,47 @@ export function travelKeys() {
         keys.size > Number(keys.has(shiftLeft)) + Number(keys.has(shiftRight))
       );
     },
-    step(ms, distance, move, turn, walking = false) {
-      const dt = Math.min(50, Math.max(0, ms)) * 0.001;
+    step(ms, { mode, distance, move, turn, stick }) {
+      const dt = travelSeconds(ms);
       const left = keys.has(rotation.left) - keys.has(rotation.right);
       const up = keys.has(rotation.up) - keys.has(rotation.down);
       if (left || up) turn(left * dt * Math.PI * 0.65, up * dt * Math.PI * 0.4);
-      const right = keys.has(movement.right) - keys.has(movement.left);
-      const back = keys.has(movement.back) - keys.has(movement.forward);
+      if (!dt || (mode !== "walk" && mode !== "fly")) return;
+
+      // A captured thumb owns translation until release. Keep arrow turns
+      // independent, but never integrate two displacements in one frame.
+      const analog = stick?.active;
+      const right = analog
+        ? stick.right
+        : keys.has(movement.right) - keys.has(movement.left);
+      const back = analog
+        ? stick.back
+        : keys.has(movement.back) - keys.has(movement.forward);
       if (!right && !back) return;
-      const running = keys.has(shiftLeft) || keys.has(shiftRight);
-      // Cover one camera range per second, with enough speed to cross a
-      // block at street level. Shift also works when pressed before W.
-      const speed = walking
-        ? running
-          ? walkingProfile.runSpeed
-          : walkingProfile.speed
-        : Math.max(20, distance) * (running ? 3 : 1);
-      const step = speed * dt;
-      const k = right && back ? step * Math.SQRT1_2 : step;
-      move(right * k, back * k);
+      const magnitude = Math.hypot(right, back);
+      const running = analog
+        ? magnitude > 0.94
+        : keys.has(shiftLeft) || keys.has(shiftRight);
+      const speed =
+        mode === "walk"
+          ? running
+            ? walkingProfile.runSpeed
+            : walkingProfile.speed
+          : Math.max(20, distance) * (running ? 3 : 1);
+      const scale = (speed * dt) / Math.max(1, magnitude);
+      move(right * scale, back * scale);
     },
   };
+}
+
+function travelSeconds(ms) {
+  return Math.min(50, Math.max(0, ms)) * 0.001;
+}
+
+export function guideStep(ms, direction, turn, move) {
+  const dt = travelSeconds(ms);
+  // Turn in place before following a path behind the player.
+  const limit = 3.2 * dt;
+  turn(Math.max(-limit, Math.min(limit, direction)), true);
+  move(0, -walkingProfile.runSpeed * dt * Math.max(0, Math.cos(direction)));
 }

@@ -13,16 +13,21 @@ function scene(touch = true) {
       loads++;
       await gate.promise;
       return {
-        trailScene: () => events.push("hud"),
-        close: () => events.push("hide"),
+        mountWalkHud() {
+          events.push("hud");
+          return () => events.push("hide");
+        },
       };
     },
     loadStick: async () => {
       await gate.promise;
       return {
-        stick: {
-          show: (show) => events.push(show ? "stick" : "off"),
-          reset: () => events.push("reset"),
+        installStick() {
+          events.push("stick");
+          return {
+            dispose: () => events.push("off"),
+            reset: () => events.push("reset"),
+          };
         },
       };
     },
@@ -102,4 +107,92 @@ test("a failed import only reports for current controls and can be retried", asy
   await f.movement.setMode("walk");
   assert.equal(f.loads, 2);
   assert.equal(f.events.filter((x) => x === "failed hud").length, 1);
+});
+
+import { installStick } from "../presentation/travel-stick.js";
+import { guideStep, travelKeys } from "../application/travel.js";
+import { walkingProfile } from "../domain/street.js";
+import { stickSurface } from "./travel-stick-fixture.js";
+
+test("a captured stick owns translation, keyboard turning continues and releasing restores held keys", () => {
+  const surface = stickSurface();
+  const stick = installStick(surface.parent);
+  const keys = travelKeys();
+  for (const code of ["KeyW", "ShiftLeft", "ArrowLeft"]) keys.press({ code });
+  const commands = [];
+  let yaw = 0;
+  const controls = {
+    stick,
+    mode: "walk",
+    distance: 45,
+    turn: (left) => {
+      yaw += left;
+    },
+    move: (right, back) => commands.push([right, back]),
+  };
+  surface.send("pointerdown", 39, 0);
+  keys.step(50, controls);
+  assert.deepEqual(commands, [[0, -walkingProfile.runSpeed * 0.05]]);
+  assert(yaw > 0);
+  surface.send("pointermove", 78, 39);
+  surface.send("pointerdown", 0, 0, 2);
+  surface.send("pointerup", 0, 0, 2);
+  keys.step(500, controls);
+  assert.deepEqual(commands[1], [walkingProfile.runSpeed * 0.05, 0]);
+  surface.send("pointermove", 39, 39);
+  keys.step(50, controls);
+  assert.equal(commands.length, 2);
+  surface.send("pointercancel", 39, 39);
+  keys.step(50, controls);
+  assert.deepEqual(commands[2], commands[0]);
+  assert.equal(surface.captured.size, 0);
+  for (const mode of ["pan", "passenger", "follow"]) {
+    controls.mode = mode;
+    keys.step(50, controls);
+  }
+  assert.equal(commands.length, 3);
+  stick.dispose();
+});
+
+test("analog movement and guidance share physical speeds and clamp delayed frame intervals", () => {
+  const surface = stickSurface();
+  const stick = installStick(surface.parent);
+  const keys = travelKeys();
+  const steps = [];
+  const move = (r, b) => steps.push(Math.hypot(r, b));
+  surface.send("pointerdown", 39, 25);
+  keys.step(40, { mode: "walk", stick, move });
+  surface.send("pointermove", 39, 0);
+  keys.step(1000, { mode: "fly", distance: 100, stick, move });
+  keys.step(-10, { mode: "walk", stick, move });
+  guideStep(500, 0, () => {}, move);
+  guideStep(20, Math.PI, () => {}, move);
+  assert.deepEqual(steps, [
+    walkingProfile.speed * 0.02,
+    15,
+    walkingProfile.runSpeed * 0.05,
+    0,
+  ]);
+  stick.dispose();
+});
+
+test("touch controls release capture on blur, mode changes, teardown and remount", () => {
+  const f = stickSurface();
+  for (let i = 0; i < 3; i++) {
+    const stick = installStick(f.parent);
+    assert.equal(f.children.size, 1);
+    for (const stop of [
+      () => f.host.dispatchEvent(new Event("blur")),
+      stick.reset,
+      stick.dispose,
+    ]) {
+      f.send("pointerdown", 50, 20);
+      assert(stick.active && f.captured.has(1));
+      stop();
+      assert(!stick.active && !f.captured.size);
+      assert.equal(stick.right, 0);
+      assert.equal(stick.back, 0);
+    }
+    assert.equal(f.children.size, 0);
+  }
 });

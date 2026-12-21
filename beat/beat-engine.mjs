@@ -1,3 +1,5 @@
+import { walkingProfile } from "../domain/street.js";
+const { runSpeed } = walkingProfile;
 const countdown = 3;
 function remaining(c, p) {
   return (c.fx - p.x) * c.dx + (c.fz - p.z) * c.dz;
@@ -62,15 +64,15 @@ export function choose(
       if (tram < 36 || tram > 118 || !aligned(c, v)) continue;
       const available = tram / speed - countdown;
       if (available < 5.7 || available > 13.5) continue;
-      const length = Math.min(c.max, Math.floor((available - 1.35) * 5));
-      if (length < 23 || length / 5 < available - 3.1) continue;
+      const length = Math.min(c.max, Math.floor((available - 1.35) * runSpeed));
+      if (length < 23 || length / runSpeed < available - 3.1) continue;
       const x = c.fx - c.dx * length,
         z = c.fz - c.dz * length;
       const distance = Math.hypot(x - origin.x, z - origin.z);
       const quality =
         distance +
         Math.abs(trend) * 180 +
-        Math.abs(available - length / 5 - 1.25) * 210 +
+        Math.abs(available - length / runSpeed - 1.25) * 210 +
         Math.abs(length - 35) * 15 +
         Math.abs(c.side) * 4;
       if (distance > limit || quality >= score) continue;
@@ -138,16 +140,16 @@ export function heat(c) {
     if (!(Math.abs(cross(c, pos)) <= 1.8) || p > c.length + 2)
       return finish("lane");
     if (
-      c.length - p > Math.max(0, time - go) * 5 + 0.12 ||
+      c.length - p > Math.max(0, time - go) * runSpeed + 0.12 ||
       Math.hypot(pos.x - priorX, pos.z - priorZ) >
-        Math.max(0.5, (time - prior) * 5.5 + 0.2)
+        Math.max(0.5, (time - prior) * runSpeed * 1.1 + 0.2)
     )
       return finish("lane");
     if (!started) {
       if (d < 5) return finish("early");
       if (time >= go) {
         if (!ready || time - go > 0.3) return finish("loading");
-        if (d / Math.max(3, rival.speed) < c.length / 5 + 0.25)
+        if (d / Math.max(3, rival.speed) < c.length / runSpeed + 0.25)
           return finish("early");
         started = true;
       }

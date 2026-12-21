@@ -6,6 +6,7 @@ const { VectorTile } = await import(
 );
 const { PbfReader } = await import(base + "/node_modules/pbf/index.js");
 const { roofFloor } = await import(base + "/domain/camera.js");
+const { walkingProfile } = await import(base + "/domain/street.js");
 const { sampleTile } = await import(base + "/surface.js");
 const { footways } = await import(base + "/footways.js");
 const { roads } = await import(base + "/road-strips.js");
@@ -107,7 +108,7 @@ for (const file of readdirSync(base + "/public/tiles")
       if (
         Math.min(x, z, tileSize - x, tileSize - z) < 4 ||
         occupied(x, z, 0.65) ||
-        roofFloor(x, z, roof) > 1.7
+        roofFloor(x, z, roof) > walkingProfile.eyeHeight
       )
         return true;
     }

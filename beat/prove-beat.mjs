@@ -1,4 +1,4 @@
-import { pathToFileURL } from "node:url";
+import { stickSurface } from "../tests/travel-stick-fixture.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
@@ -24,6 +24,7 @@ const { translateGround, slideEye, walkLanding } = await import(
   base + "/domain/camera.js"
 );
 const { extrude } = await import(base + "/buildings.js");
+const { walkingProfile } = await import(base + "/domain/street.js");
 const { sampleTile } = await import(base + "/surface.js");
 const testGrid = sampleTile(0, 0, () => 0);
 const footprints = new Map();
@@ -96,29 +97,11 @@ keys.press({ code: "KeyW" });
 keys.press({ code: "ShiftLeft" });
 const walker = travelKeys();
 walker.press({ code: "KeyW" });
-// Exercise the actual touch-pad input mapping without a browser.
-const pad = {
-  firstChild: { style: {} },
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 78, height: 78 }),
-  setPointerCapture() {},
-};
-globalThis.document = {
-  createElement: () => pad,
-  querySelector: () => ({ append() {} }),
-  addEventListener() {},
-};
-globalThis.window = { addEventListener() {} };
-const source = readFileSync(base + "/touch-stick.js", "utf8")
-  .replace('import "./touch-stick.css";', "")
-  .replace(
-    '"./suspension.js"',
-    JSON.stringify(pathToFileURL(base + "/suspension.js").href),
-  );
-const { stick } = await import(
-  "data:text/javascript;base64," + Buffer.from(source).toString("base64")
-);
-stick.show(true);
-pad.onpointerdown({ pointerId: 1, clientX: 43, clientY: 2 });
+const { installStick } = await import(base + "/presentation/travel-stick.js");
+const surface = stickSurface();
+const stick = installStick(surface.parent);
+surface.send("pointerdown", 43, 2);
+const touch = travelKeys();
 function race(c, run = "shift", dt = 1 / 30) {
   const game = heat(c),
     point = { x: c.x, z: c.z },
@@ -129,7 +112,7 @@ function race(c, run = "shift", dt = 1 / 30) {
     null,
   );
   const move = (r, b) => {
-    const foot = { x: point.x, z: point.z, y: 1.7 };
+    const foot = { x: point.x, z: point.z, y: walkingProfile.eyeHeight };
     translateGround(point, c.yaw, r, b);
     const slide = slideEye(foot, point.x, point.z, roof);
     assert.equal(slide, null);
@@ -139,15 +122,11 @@ function race(c, run = "shift", dt = 1 / 30) {
     if (t >= meta.end - 1) return "wrap";
     if (!game.locked) {
       if (run === "touch")
-        stick.move(1000 * dt, (r, b) => raceStick(r, b, move), true, 5.5);
+        touch.step(1000 * dt, {
+          mode: "walk", stick, move: (r, b) => raceStick(r, b, move),
+        });
       else if (run !== "wait" && (run !== "late" || t > game.go + 0.8))
-        (run === "walk" ? walker : keys).step(
-          1000 * dt,
-          5.5,
-          move,
-          () => {},
-          true,
-        );
+        (run === "walk" ? walker : keys).step(1000 * dt, { mode: "walk", move });
     }
     const result = game.update(
       { vehicles: [vehicle(s, t)].filter(Boolean), time: t, online: false },
