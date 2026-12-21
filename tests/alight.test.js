@@ -2,6 +2,7 @@ import { decodeStops, decodeStop } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { project } from "../domain/grid.js";
+import { boardingOption } from "../domain/boarding.js";
 import { landing } from "../alight.js";
 import { onIsland } from "../island-profile.js";
 import outlines from "../central-platforms.json" with { type: "json" };
@@ -35,6 +36,7 @@ function leave(variant, clear = () => true, others = [], cars = []) {
 }
 const foot = leave({});
 assert.equal(foot.stop, "Rautatientori");
+assert.equal(foot.station, boardingOption(bus, 80, 240, 385, rows, route).station);
 // A stop name can cover a whole square. Changing the pole must
 // invalidate an offer even if the safe ground happens to be the same.
 {

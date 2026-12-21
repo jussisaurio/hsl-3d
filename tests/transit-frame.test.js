@@ -24,7 +24,7 @@ function fixture({ crossing = false, link, seek = assert.fail } = {}) {
   const boarding = createBoarding({
     ready: () => true,
     prepare: assert.fail,
-    reachable: () => session.walking,
+    reachable: () => session.walking && { station: "pole:H2041" },
     enter(v, options) {
       // Selection and the transfer UI query the published sample synchronously.
       const state = transit.serviceState();
@@ -110,7 +110,7 @@ test("a crossing link takes ownership after waiting for the recording", () => {
 test("a held rider and the street both see the same reconnect boundary", () => {
   const f = fixture();
   f.session.navigate("walk");
-  f.boarding.begin(vehicle, true, "walk", 900);
+  f.boarding.begin(vehicle, true, "walk", 900, "pole:H2041");
   const first = f.sample(10, [vehicle], true);
   assert.equal(first.vehicle, vehicle);
   const gap = f.sample(11, [], true, false);

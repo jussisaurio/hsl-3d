@@ -1,6 +1,6 @@
 import { createWalkTimetable } from "./application/walk-timetable.js";
 import { guideStep } from "./application/travel.js";
-import { serviceOffer, matchesOffer } from "./domain/service.js";
+import { streetOffer, matchesStreetOffer, guidedBoarding } from "./domain/street-boarding.js";
 import { supportsRide } from "./domain/fleet-assets.js";
 import { arrivalMetres } from "./domain/footpath.js";
 // Original low-resolution commuter portrait. Only loaded on foot.
@@ -265,7 +265,6 @@ import { replayWindow, watchArrival } from "./feed.js";
 import { labels } from "./presentation/transit-modes.js";
 import { recordedConnection } from "./application/recorded-connection.js";
 import { sightings } from "./stop-search.js";
-import { terminus } from "./domain/gtfs.js";
 import { streetTarget, bearing } from "./walk-guide.js";
 import { nextDeparture } from "./stops.js";
 import { boardingDoors } from "./walk-doors.js";
@@ -291,13 +290,14 @@ function showOptions(options, getOn, history, { online, time }) {
   // Keep the pointer target and keyboard focus while reports change.
   // Existing services keep their slots even when their distances swap.
   for (const [id, card] of cards) {
-    if (!options.some(({ v }) => matchesOffer(card.offer, v, online))) {
+    if (!options.some((option) => matchesStreetOffer(card.offer, option, online))) {
       card.button.remove();
       cards.delete(id);
     }
   }
   nearest = undefined;
-  for (const { v, stop, requested } of options) {
+  for (const option of options) {
+    const { v, stop, requested } = option;
     const { id, line, to, mode } = v;
     let card = cards.get(id);
     if (!card) {
@@ -315,7 +315,7 @@ function showOptions(options, getOn, history, { online, time }) {
       const action = document.createElement("strong");
       action.textContent = supportsRide(mode) ? "Board" : "Follow";
       button.append(badge, label, action);
-      const offer = serviceOffer(v, online);
+      const offer = streetOffer(option, online);
       card = { button, where, status, action, offer };
       button.onclick = () => getOn(offer);
       cards.set(id, card);
@@ -463,37 +463,18 @@ pathButton.onclick = () => {
 // path visible until they can board at the requested pole or cancel it.
 let destination, wanted;
 export let incoming;
-export function guidingPast(options, online, filter) {
-  if (wanted) {
-    const { row, mode, line, arrived } = wanted;
-    if (
-      online !== wanted.online ||
-      (filter && filter !== mode) ||
-      (arrived && Math.hypot(walkX - row.x, walkZ - row.z) > 35)
-    ) {
+export function streetChoices(options, context, scanning) {
+  const result = guidedBoarding(options, { ...context, wanted, destination });
+  // Rechecking a click must not advance or cancel a walking path.
+  if (scanning) {
+    if (result.cancel) {
       hideTimes();
       endTrail();
-      return false;
-    }
-    const direction = terminus(wanted.to);
-    const match = options.findIndex(
-      ({ pole, v }) =>
-        pole?.code === row.code &&
-        v.mode === mode &&
-        v.line === line &&
-        (!direction || terminus(v.to) === direction),
-    );
-    if (match < 0) return true;
-    if (!arrived) endTrail("At stop");
-    if (match) options.unshift(...options.splice(match, 1));
-    options[0].requested = true;
-    incoming = options[0].v.id;
-    return false;
+    } else if (result.arrived) endTrail(wanted ? "At stop" : "");
+    const first = result.options[0];
+    if (first?.requested) incoming = first.v.id;
   }
-  if (!destination) return false;
-  if (!options.some((o) => o.pole?.code === destination.code)) return true;
-  endTrail();
-  return false;
+  return result.options;
 }
 export function walkTo(row, line, online) {
   hideTimes();

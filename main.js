@@ -7,6 +7,7 @@ import { vehicleProfiles, hasBody, isCoach, interiorReady, supportsRide } from "
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
+import { matchesStreetOffer } from "./domain/street-boarding.js";
 import { boardingOption, boardingOptions } from "./domain/boarding.js";
 import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
@@ -714,8 +715,8 @@ function walkChoices(guide) {
   const nearbyStops = streetRegister.nearby(x,z);
   const { vehicles, online, time: feedTime } = transit.current;
   const { filter } = transitControls;
-  const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, route, filter);
-  if (guide && movement.hud.guidingPast(choices, online, filter)) choices.length = 0;
+  const options = boardingOptions(vehicles, feedTime, x, z, nearbyStops, route, filter);
+  const choices = movement.hud.streetChoices(options, { online, filter, x, z }, !!guide);
   if (!choices.length && guide) {
     walkEye.x = x;
     walkEye.z = z;
@@ -732,9 +733,11 @@ function faceStop(angle, path) {
 }
 function getOn(offer) {
   const v = resolveOffer(offer, serviceState());
-  if (!v || !walkChoices().some(option => option.v === v)) return;
+  if (!v || !walkChoices().some(option =>
+    option.v === v && matchesStreetOffer(offer, option, transit.current.online)
+  )) return;
   if (!supportsRide(v.mode)) return followService(v);
-  board(v, hops.continuing(session.lastExit, transit.current.online) ? "transfer" : "walk");
+  board(v, hops.continuing(session.lastExit, transit.current.online) ? "transfer" : "walk", offer.station);
 }
 function steer(mode, exit) {
   const enabled = mode !== "pan", onFoot = mode === "walk";
@@ -918,7 +921,7 @@ const hops = lineHops($("#hop"), names, offer => {
   const v = resolveOffer(offer, serviceState());
   if (v && recentRide(v, transit.second) && !boarding.pending) board(v, "hop");
 }, canReplayIntro, touchScreen);
-function board(service, origin = "direct") {
+function board(service, origin = "direct", station) {
   navigation.cancel();
   sprint?.close();
   boarding.cancel();
@@ -930,7 +933,7 @@ function board(service, origin = "direct") {
     return;
   }
   interruptTour();
-  boarding.begin(v, transit.current.online, origin, performance.now());
+  boarding.begin(v, transit.current.online, origin, performance.now(), station);
   wake();
 }
 function enterRide(v, options) {

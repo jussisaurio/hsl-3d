@@ -10,11 +10,13 @@ const actions = new Map([
   ["transfer", { onFoot: true, pass: true }],
 ]);
 
-export function requestBoarding(service, online, origin, now) {
+export function requestBoarding(service, online, origin, now, station) {
   const action = actions.get(origin);
   if (!action) throw Error("Unknown boarding origin");
+  if (action.onFoot && !station) throw Error("Street boarding requires a stop");
   return {
     ...serviceOffer(service, online),
+    station: action.onFoot ? station : undefined,
     ...action,
     deadline: now + 2000,
   };
@@ -25,7 +27,8 @@ export function requestBoarding(service, online, origin, now) {
 export function resolveBoarding(request, sample, now, ready, reachable) {
   const vehicle = resolveOffer(request, sample);
   if (!vehicle) return { state: "cancel" };
-  if (request.onFoot && !reachable(vehicle, sample)) return { state: "cancel" };
+  if (request.onFoot && reachable(vehicle, sample)?.station !== request.station)
+    return { state: "cancel" };
   if (now < request.deadline && !ready(vehicle)) return { state: "waiting" };
   return {
     state: "commit",

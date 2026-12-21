@@ -58,7 +58,7 @@ const site = await createServer({
           x += 75;
         } else {
           const v = transit.current.vehicles.find(v => v.id === "6-1082");
-          board({...v, to: "Previous trip"}, "walk");
+          board({...v, to: "Previous trip"}, "walk", walkChoices().find(o => o.v === v).station);
         }
         if (!session.walking || session.selected || !boarding.pending) return false;
         return true;
@@ -67,6 +67,18 @@ const site = await createServer({
       }
     };
     window.boardingSettled=()=>!boarding.pending && session.walking && !session.selected;
+    window.attemptPoleChange=()=>{
+      const {pole} = walkChoices().find(o=>o.v.id==="6-1082");
+      const code = pole.code;
+      try {
+        pole.code = "replacement";
+        if (walkChoices().find(o=>o.v.id==="6-1082")?.pole?.code !== pole.code) return false;
+        document.querySelector('#boarding [data-vehicle="6-1082"]').click();
+        return session.walking && !session.selected && !boarding.pending;
+      } finally {
+        pole.code = code;
+      }
+    };
     window.attemptSourceChange=()=>{
       const feed = transit.current;
       const {online, connected} = feed;
@@ -146,6 +158,7 @@ try {
         "Walk pad did not move",
       );
     }
+    assert(await page.evaluate(() => window.attemptPoleChange()));
     assert(await page.evaluate(() => window.attemptSourceChange()));
     assert(await page.evaluate(() => window.attemptLateBoarding()));
     assert(await page.evaluate(() => window.deferBoarding()));

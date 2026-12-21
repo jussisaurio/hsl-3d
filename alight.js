@@ -26,10 +26,7 @@ export function landing(
   if (!stationary(v, time)) return;
   const stop = servedStop(v, rows, route);
   if (!stop) return;
-  // Names repeat across opposite poles. Keep identity independent of the
-  // safe foot position, which may shift when another vehicle passes.
-  const station = stop.central ? "central" : stop.row
-    ? "pole:" + stop.row.code : "quay:" + stop.point.join(",");
+  const { station } = stop;
   let best,
     score = Infinity;
   function tryPoint(x, z, maxDistance) {

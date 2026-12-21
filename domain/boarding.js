@@ -13,6 +13,8 @@ const access = {
 
 // HFP replay has speed and position, not door state. Require both a
 // stationary report and a stop served by the vehicle's line.
+// Boarding and alighting share an identity independent of translated names
+// and of the safe foot position. Route-only stops have no pole code.
 export function servedStop(v, stops, route) {
   const { mode, x, z } = v;
   const { poleRadius, routeRadius } = access[mode];
@@ -25,21 +27,26 @@ export function servedStop(v, stops, route) {
       const d = Math.hypot(u - x, w - z);
       if (d < best && services.includes(v.line)) {
         best = d;
-        name = { label, row };
+        name = { label, row, station: "pole:" + row.code };
       }
     }
     if (name) return name;
   }
   // The GTFS point for Helsinki Central can be over a train length
   // from the actual buffers. Use the same platform limits as alignTrain.
-  if (atCentralPlatform(v)) return { label: central.label, central: true };
+  if (atCentralPlatform(v))
+    return {
+      label: central.label,
+      central: true,
+      station: "rail:" + central.code,
+    };
   let best = routeRadius;
   let name;
   for (const [u, w, label] of route(v)?.stops ?? []) {
     const d = Math.hypot(u - x, w - z);
     if (d < best) {
       best = d;
-      name = { label, point: [u, w] };
+      name = { label, point: [u, w], station: "route:" + u + "," + w };
     }
   }
   return name;
@@ -61,7 +68,14 @@ export function boardingOption(v, time, x, z, stops, route) {
   const distance = vehicleClearance(v, x, z);
   if (!(distance <= reach)) return;
   const stop = servedStop(v, stops, route);
-  if (stop) return { v, stop: stop.label, pole: stop.row, distance };
+  if (!stop) return;
+  return {
+    v,
+    stop: stop.label,
+    pole: stop.row,
+    station: stop.station,
+    distance,
+  };
 }
 
 export function boardingOptions(vehicles, time, x, z, stops, route, filter) {

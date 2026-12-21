@@ -14,9 +14,9 @@ export function createBoarding({ ready, reachable, prepare, enter }) {
     dispose?.();
   }
 
-  function begin(vehicle, online, origin, now) {
+  function begin(vehicle, online, origin, now, station) {
     cancel();
-    const next = requestBoarding(vehicle, online, origin, now);
+    const next = requestBoarding(vehicle, online, origin, now, station);
     if (!ready(vehicle)) release = prepare(vehicle);
     request = next;
   }

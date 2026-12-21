@@ -11,7 +11,7 @@ function fixture() {
     v: { id: "boat", mode: "ferry", line: "19", to: "Kauppatori" },
   };
   const point = {
-    station: "quay:931,785",
+    station: "route:931,785",
     stop: "Kauppatori",
     x: 1,
     z: 2,
@@ -29,7 +29,7 @@ test("a press is bound to the ride, source, service and physical stop", () => {
     ({ snapshot }) => (snapshot.online = false),
     ({ snapshot }) => (snapshot.v.to = "Suomenlinna"),
     ({ snapshot }) => (snapshot.v.id = "sister ship"),
-    ({ point }) => (point.station = "quay:930,785"),
+    ({ point }) => (point.station = "route:930,785"),
     ({ point }) => (point.stop = "Other stop"),
   ]) {
     const f = fixture();

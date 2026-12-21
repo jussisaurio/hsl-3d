@@ -6,6 +6,7 @@ import {
   resolveBoarding,
 } from "../domain/boarding-request.js";
 
+const pole = { station: "pole:H2041" };
 const pose = {
   id: "6-1082",
   line: "67",
@@ -23,7 +24,7 @@ test("a recycled pose cannot redirect a pending board, even on timeout", () => {
       { to: "Rautatientori" },
     ]) {
       const current = { ...pose };
-      const request = requestBoarding(current, true, origin, 100);
+      const request = requestBoarding(current, true, origin, 100, pole.station);
       Object.assign(current, change);
       assert.equal(
         resolveBoarding(
@@ -51,7 +52,7 @@ test("cancel on missing report or changed source", () => {
 });
 
 test("commit the current sample once ready or the detail wait expires", () => {
-  const request = requestBoarding(pose, false, "walk", 500);
+  const request = requestBoarding(pose, false, "walk", 500, pole.station);
   const vehicle = { ...pose, x: 5 };
   const sample = { online: false, vehicles: [vehicle] };
   assert.equal(
@@ -60,7 +61,7 @@ test("commit the current sample once ready or the detail wait expires", () => {
       sample,
       2499,
       () => false,
-      () => true,
+      () => pole,
     ).state,
     "waiting",
   );
@@ -70,9 +71,9 @@ test("commit the current sample once ready or the detail wait expires", () => {
       sample,
       1000,
       (v) => v.x === 5,
-      () => true,
+      () => pole,
     ),
-    resolveBoarding(request, sample, 2500, assert.fail, () => true),
+    resolveBoarding(request, sample, 2500, assert.fail, () => pole),
   ]) {
     assert.equal(result.state, "commit");
     assert.equal(result.vehicle, vehicle);
@@ -86,7 +87,7 @@ function fixture() {
   let warm = false;
   const boarding = createBoarding({
     ready: () => warm,
-    reachable: (v, feed) => v.speed === 0 && v.x === feed.playerX,
+    reachable: (v, feed) => v.speed === 0 && v.x === feed.playerX && pole,
     prepare(v) {
       events.push("prepare " + v.id);
       return () => events.push("release " + v.id);
@@ -127,7 +128,7 @@ test("deferred Walk boarding requires access on every sample, even after timeout
       live({ time: 10 }),
     ]) {
       const { boarding, events } = fixture();
-      boarding.begin(pose, true, origin, 0);
+      boarding.begin(pose, true, origin, 0, pole.station);
       assert.equal(boarding.online, true);
       boarding.sample(live(), 1);
       assert(boarding.pending);
@@ -144,7 +145,7 @@ test("warm and cold commands use the same current observation and enter at most 
     for (const origin of ["direct", "hop", "walk", "transfer"]) {
       const f = fixture();
       if (warm) f.warm();
-      f.boarding.begin(pose, true, origin, 0);
+      f.boarding.begin(pose, true, origin, 0, pole.station);
       assert(f.boarding.pending);
       const onFoot = origin === "walk" || origin === "transfer";
       const sample = live({ speed: onFoot ? 0 : 8, x: 3 }, { playerX: 3 });
@@ -195,4 +196,14 @@ test("a future live report cannot commit a queued ride", () => {
   const request = requestBoarding(pose, true, "direct", 0);
   const sample = { online: true, connected: true, time: 20, vehicles: [{ ...pose, time: 21 }] };
   assert.equal(resolveBoarding(request, sample, 2200, () => true).state, "cancel");
+});
+
+test("a reachable vehicle at a different pole cannot take over a pending street ride", () => {
+  for (const origin of ["walk", "transfer"]) {
+    const request = requestBoarding(pose, true, origin, 0, "pole:H2041");
+    const access = () => ({ station: "pole:H2042" });
+    for (const time of [1, 3000]) {
+      assert.equal(resolveBoarding(request, live(), time, () => true, access).state, "cancel");
+    }
+  }
 });
