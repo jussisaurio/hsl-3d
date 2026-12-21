@@ -211,6 +211,18 @@ try {
                     },
                   ],
                 },
+                {
+                  duration: 300,
+                  legs: [
+                    {
+                      mode: "RAIL",
+                      start: { scheduledTime: iso(800) },
+                      end: { scheduledTime: iso(1100) },
+                      from: { name: "Helsinki" },
+                      to: { name: "Käpylä" },
+                    },
+                  ],
+                },
               ]),
             );
           }
@@ -265,8 +277,15 @@ try {
         await p.innerText(".journey-margin"),
         "2 min to spare after walking",
       );
+      assert.match(
+        await p
+          .locator("#journey .options > details > summary")
+          .last()
+          .innerText(),
+        /RAIL/,
+      );
       const check = p
-        .locator(".journey-ride")
+        .locator("details[open] .journey-ride")
         .last()
         .getByRole("button", { name: "Check departure" });
       const reading = p.locator(".journey-check").last();

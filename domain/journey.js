@@ -88,3 +88,43 @@ export function changeLabel(delta) {
     " than plan"
   );
 }
+
+// Compile the whole response before mounting any departure checks or
+// advisory subscriptions. A missing line number does not imply walking.
+export function itinerary({ legs, duration }) {
+  if (!Array.isArray(legs) || !Number.isFinite(duration) || duration < 0)
+    throw Error("Invalid itinerary");
+  if (!legs.length) return null;
+  const changes = transfers(legs);
+  const steps = legs.map((leg, index) => {
+    const walk = leg.mode === "WALK";
+    const start = at(leg.start),
+      end = at(leg.end);
+    if (
+      !leg.mode ||
+      !leg.from ||
+      !leg.to ||
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      (walk && !Number.isFinite(leg.distance))
+    )
+      throw Error("Invalid journey leg");
+    return {
+      leg,
+      start,
+      end,
+      walk,
+      line: walk ? null : leg.route?.shortName || leg.mode,
+      change: changes[index],
+    };
+  });
+  const rides = steps.filter((step) => !step.walk);
+  return {
+    duration,
+    steps,
+    start: steps[0].start,
+    end: steps.at(-1).end,
+    firstRide: rides[0],
+    lines: rides.map((step) => step.line),
+  };
+}

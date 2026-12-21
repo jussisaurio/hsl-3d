@@ -660,7 +660,6 @@ export function createFinder({
     checkJourney: openJourney,
     recover(record) {
       return openJourney({
-        start: record.data[0],
         recovery: record,
         current: () => true,
       });

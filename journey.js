@@ -1,5 +1,5 @@
 import { createDialog } from "./presentation/dialog.js";
-import { unproject } from "./domain/grid.js";
+import { createJourneySearch } from "./application/journey-search.js";
 import { boardingCheck } from "./presentation/journey-check.js";
 import { journeyProgress } from "./application/journey-check.js";
 import { stopId } from "./domain/stop-id.js";
@@ -9,10 +9,8 @@ import { used } from "./metrics.js";
 import { apiPost, refreshApp } from "./api-client.js";
 import { fold, findStops } from "./stop-search.js";
 import {
-  at,
   boardingVisit,
   tightTransfer,
-  transfers,
   transferLabel,
 } from "./domain/journey.js";
 import "./journey.css";
@@ -22,17 +20,11 @@ const clock = new Intl.DateTimeFormat("fi-FI", {
   minute: "2-digit",
   hourCycle: "h23",
 });
-const time = (t) =>
-  clock
-    .format(new Date(t.estimated?.time || t.scheduledTime))
-    .replace(".", ":");
+const time = (ms) => clock.format(ms).replace(".", ":");
 // Some platform pairs share a code. Keep their track numbers visible
 // after selection and when a walk links two platforms at the same station.
 function track(s) {
   return s.platform ? " · track " + s.platform : "";
-}
-function coords({ x, z }) {
-  return unproject(x, z);
 }
 function button(label, click) {
   const el = document.createElement("button");
@@ -58,19 +50,24 @@ export function journey({
   panel.id = "journey";
   panel.setAttribute("aria-label", "Journey planner");
   panel.innerHTML = `<div class="journey-title"><strong>Journey planner</strong><button aria-label="Close planner">×</button></div>
-  <form><label>From<input autocomplete="off" placeholder="Stop or station"></label>
+  <form><label>From<input name="from" autocomplete="off" placeholder="Stop or station"></label>
   <button type="button" aria-label="Swap stops">⇅</button>
-  <label>To<input autocomplete="off" placeholder="Stop or station"></label>
+  <label>To<input name="to" autocomplete="off" placeholder="Stop or station"></label>
   <div class="matches"></div><div class="journey-actions"><button type="button" class="locate">◎ My location</button><button type="submit">Leave now</button></div></form>
   <small role="status"></small><div class="options"></div>`;
   const $ = (q) => panel.querySelector(q);
-  const fields = [...panel.querySelectorAll("input")],
-    points = [start, null],
+  const search = createJourneySearch({
+    start,
+    destination,
+    recovery,
+    request: (data, signal) => apiPost(endpoint, "journey", data, signal),
+  });
+  const fields = { from: $('input[name="from"]'), to: $('input[name="to"]') },
     matches = $(".matches"),
     note = $("small"),
     output = $(".options"),
     submit = $("[type=submit]");
-  let pending, editing, timer;
+  let editing, timer;
   const snapshots = [],
     noticeRows = [];
   function pause() {
@@ -109,49 +106,51 @@ export function journey({
     markTimes();
   }
   function reset() {
-    pending?.abort();
-    pending = null;
     pause();
     snapshots.length = noticeRows.length = 0;
     matches.replaceChildren();
     output.replaceChildren();
-    submit.disabled = !points.every(Boolean);
+    submit.disabled = !search.ready();
     note.textContent = "HSL · Current local time in Helsinki, even in replay";
   }
-  function choose(i, s) {
-    points[i] = s;
-    fields[i].value = s
-      ? s.name + (s.code ? " · " + s.code : "") + track(s)
-      : "";
+  function syncFields() {
+    for (const [side, field] of Object.entries(fields)) {
+      const s = search[side];
+      field.value = s ? s.name + (s.code ? " · " + s.code : "") + track(s) : "";
+    }
     reset();
   }
-  choose(0, start);
+  syncFields();
   $(".locate").onclick = () => {
-    choose(0, myLocation());
+    search.select("from", myLocation());
+    syncFields();
     note.textContent = "Starting from your current position in the 3D map.";
-    (points[1] ? submit : fields[1]).focus();
+    (search.to ? submit : fields.to).focus();
   };
-  fields.forEach((field, i) => {
+  for (const [side, field] of Object.entries(fields)) {
+    const other = side === "from" ? "to" : "from";
     field.onfocus = () => {
       if (editing !== field) matches.replaceChildren();
       editing = field;
       field.select();
     };
     field.oninput = () => {
-      points[i] = null;
+      search.select(side, null);
       reset();
       const term = fold(field.value);
       if (!term) return;
-      const { x, z } = points[1 - i] || start;
+      const { x, z } = search[other] || search.origin;
       for (const s of findStops(stops, term, x, z, aliases).slice(0, 10)) {
         matches.append(
           button(
             [s.name, s.code, s.mode, s.platform && "track " + s.platform]
               .filter(Boolean)
               .join(" · "),
-            () => {
-              choose(i, s);
-              (points[1 - i] ? submit : fields[1 - i]).focus();
+            (event) => {
+              if (!matches.contains(event.currentTarget)) return;
+              search.select(side, s);
+              syncFields();
+              (search[other] ? submit : fields[other]).focus();
             },
           ),
         );
@@ -182,7 +181,7 @@ export function journey({
         matches.replaceChildren();
       }
     };
-  });
+  }
   matches.onkeydown = (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
     if (e.key === "Escape") {
@@ -199,21 +198,22 @@ export function journey({
     }
   };
   $("[aria-label='Swap stops']").onclick = () => {
-    const [a, b] = points;
-    choose(0, b);
-    choose(1, a);
-    if (!b) fields[0].focus();
+    search.swap();
+    syncFields();
+    if (!search.from) fields.from.focus();
   };
-  function render({ legs, duration }, i) {
-    if (!legs.length) return;
+  function render(
+    { steps, duration, lines, start, end, firstRide },
+    i,
+    target,
+  ) {
     const item = document.createElement("details"),
       summary = document.createElement("summary");
     item.open = i === 0;
-    const lines = legs.map((l) => l.route?.shortName).filter(Boolean);
     summary.textContent =
-      time(legs[0].start) +
+      time(start) +
       " – " +
-      time(legs.at(-1).end) +
+      time(end) +
       " · " +
       Math.round(duration / 60) +
       " min · " +
@@ -221,23 +221,20 @@ export function journey({
     const flag = document.createElement("b");
     flag.className = "journey-elapsed";
     summary.append(flag);
-    const firstRide = legs.find((l) => l.mode !== "WALK");
     const plan = {
       checks: [],
       flag,
-      start: at(legs[0].start),
-      board: firstRide ? at(firstRide.start) : Infinity,
+      start,
+      board: firstRide?.start ?? Infinity,
     };
     snapshots.push(plan);
-    const changes = transfers(legs);
     item.append(summary);
-    for (const [index, l] of legs.entries()) {
+    for (const step of steps) {
+      const { leg: l, walk, line, change } = step;
       const row = document.createElement("div"),
         title = document.createElement("strong"),
         sub = document.createElement("span");
-      const walk = l.mode === "WALK";
       row.className = walk ? "journey-walk" : "journey-ride";
-      const change = changes[index];
       if (change) {
         const margin = document.createElement("div");
         margin.className = "journey-margin";
@@ -246,21 +243,19 @@ export function journey({
         row.append(margin);
       }
       title.textContent =
-        time(l.start) +
+        time(step.start) +
         " · " +
         (walk
           ? "Walk " + Math.round(l.distance) + " m"
-          : (l.route?.shortName || l.mode) +
-            " → " +
-            (l.headsign || l.to.name)) +
+          : line + " → " + (l.headsign || l.to.name)) +
         (l.start.estimated?.time ? " · estimated" : "");
       sub.textContent =
         (walk ? "" : l.from.name + " → ") +
         (l.to.name === "Destination"
-          ? points[1].name + track(points[1])
+          ? target.name + track(target)
           : l.to.name) +
         " · " +
-        time(l.end) +
+        time(step.end) +
         (l.end.estimated?.time ? " estimated" : "");
       row.append(title, sub);
       if (!walk) {
@@ -277,7 +272,7 @@ export function journey({
             const scroll = panel.scrollTop;
             dialog.close();
             inspectStop(stop, {
-              label: points[1].name,
+              label: target.name,
               boarding,
               open(button) {
                 dialog.open(button);
@@ -306,7 +301,7 @@ export function journey({
           row,
           endpoint,
           button,
-          format: (ms) => clock.format(ms).replace(".", ":"),
+          format: time,
           refresh: markTimes,
           replan() {
             $("form").requestSubmit();
@@ -319,7 +314,7 @@ export function journey({
         });
         if (check) {
           plan.checks.push(check);
-          if (l === firstRide) plan.first = check;
+          if (step === firstRide) plan.first = check;
         }
         if (links.childElementCount)
           row.insertBefore(links, row.querySelector("output"));
@@ -331,52 +326,44 @@ export function journey({
   }
   $("form").onsubmit = async (e) => {
     e.preventDefault();
-    if (submit.disabled) return;
+    if (!search.ready()) return;
     reset();
-    const controller = (pending = new AbortController());
     submit.disabled = true;
     note.textContent = "Looking up departures…";
+    const result = await search.search();
+    if (!result || !panel.open) return;
+    submit.disabled = !search.ready();
+    const { routes, target, failure, minimum } = result;
+    if (minimum || failure) {
+      used("route_error");
+      if (minimum) return offerUpdate(minimum);
+      note.textContent = {
+        limited: "Too many requests. Please retry shortly.",
+        updating: "The planner service is updating. Try again shortly.",
+        unavailable: "Journey search unavailable. Please try again later.",
+      }[failure];
+      return;
+    }
     try {
-      const routes = await apiPost(
-        endpoint,
-        "journey",
-        points.flatMap(coords),
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      used(routes.length ? "route" : "no_route");
-      routes.forEach(render);
+      routes.forEach((route, i) => render(route, i, target));
       if (snapshots.length) resume();
-      note.textContent = routes.length
+      used(snapshots.length ? "route" : "no_route");
+      note.textContent = snapshots.length
         ? "Scheduled unless estimated · © Digitransit · " +
           new Date().toLocaleString("en-GB", { timeZone: "Europe/Helsinki" }) +
           " Helsinki"
         : "No journeys found. Try another stop.";
     } catch (error) {
-      if (controller.signal.aborted) return;
+      reset();
       used("route_error");
-      if (error.minimum) {
-        offerUpdate(error.minimum);
-        return;
-      }
-      if (error.message === "update_server") {
-        note.textContent =
-          "The planner service is updating. Try again shortly.";
-        return;
-      }
-      if (!controller.signal.aborted)
-        note.textContent =
-          error.message === "429"
-            ? "Too many requests. Please retry shortly."
-            : "Journey search unavailable. Please try again later.";
-    } finally {
-      if (!controller.signal.aborted) submit.disabled = false;
+      note.textContent = "Journey search unavailable. Please try again later.";
+      console.error(error);
     }
   };
   const dialog = createDialog(panel, {
     closeButton: $(".journey-title button"),
     dispose() {
-      pending?.abort();
+      search.cancel();
       pause();
     },
   });
@@ -388,11 +375,7 @@ export function journey({
     output.replaceChildren(
       button("Update app", () => {
         try {
-          refreshApp(
-            "journey",
-            minimum,
-            points.map(({ x, z, name, code }) => ({ x, z, name, code })),
-          );
+          refreshApp("journey", minimum, search.recoveryData());
         } catch {
           note.textContent =
             "This browser cannot save your stops for a reload. Refresh manually to update.";
@@ -401,14 +384,12 @@ export function journey({
     );
   }
   if (recovery) {
-    choose(1, recovery.data[1]);
     if (recovery.ready) $("form").requestSubmit();
     else offerUpdate(recovery.minimum, true);
   } else if (destination) {
-    choose(1, destination);
     if (leaveNow) return $("form").requestSubmit();
     note.textContent =
       "From your position before opening this stop · Helsinki time";
     submit.focus();
-  } else fields[1].focus();
+  } else fields.to.focus();
 }

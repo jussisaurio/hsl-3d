@@ -9,6 +9,7 @@ const browser = await chromium.launch({ channel: "chrome" });
 try {
   const p = await browser.newPage();
   p.setDefaultTimeout(15000);
+  const queries = [];
   let status = "server",
     calls = 0,
     loads = 0,
@@ -29,6 +30,7 @@ try {
   await p.route("**/api/journey?*", async (route) => {
     const version = new URL(route.request().url()).searchParams.get("api");
     calls++;
+    queries.push(route.request().postDataJSON());
     assert.equal(version, upgraded ? "2" : "1");
     await route.fulfill(
       status === "ok"
@@ -46,6 +48,12 @@ try {
   await p.click("#stop-watch .plan-journey");
   await p.fill("#journey label:nth-of-type(2) input", "H0072");
   await p.click("#journey .matches button");
+  const selected = () =>
+    p
+      .locator("#journey input")
+      .evaluateAll((fields) => fields.map((field) => field.value));
+  const original = await selected();
+  for (const label of original) assert.match(label, /track /);
   await p.click("#journey [type=submit]");
   await p
     .getByText("The planner service is updating.", { exact: false })
@@ -59,12 +67,15 @@ try {
     .waitFor();
   assert.equal(calls, 2);
   assert.equal(loads, 1);
+  assert.deepEqual(await selected(), original);
   upgraded = true;
   status = "ok";
   await p.getByText("Update app", { exact: true }).click();
   await p.getByText("No journeys found.", { exact: false }).waitFor();
   assert.equal(calls, 3);
   assert.equal(loads, 2);
+  assert.deepEqual(queries.slice(1), [queries[0], queries[0]]);
+  assert.deepEqual(await selected(), original);
   assert(!p.url().includes("appUpdate"));
   assert.match(await p.locator("#journey input").first().inputValue(), /H0070/);
   assert.match(await p.locator("#journey input").last().inputValue(), /H0072/);
@@ -74,17 +85,29 @@ try {
   await p.waitForSelector("body.seated");
   const link = await p.evaluate(() => {
     const token = crypto.randomUUID();
-    sessionStorage.setItem("hsl-api-recovery", JSON.stringify({
-      token, time: Date.now(), feature: "journey", minimum: 2,
-      data: [{ x: 0, z: 0, name: "First" }, { x: 500, z: 500, name: "Second" }],
-    }));
+    sessionStorage.setItem(
+      "hsl-api-recovery",
+      JSON.stringify({
+        token,
+        time: Date.now(),
+        feature: "journey",
+        minimum: 2,
+        data: [
+          { x: 0, z: 0, name: "First" },
+          { x: 500, z: 500, name: "Second" },
+        ],
+      }),
+    );
     return location.href + "&appUpdate=" + token;
   });
   await p.goto(link);
   await p.getByText("No journeys found.", { exact: false }).waitFor();
   await p.keyboard.press("Escape");
-  await p.waitForSelector("#journey", {state:"detached"});
-  await p.waitForSelector('body.seated #passenger[aria-pressed=true]', {state: "attached", timeout: 5000});
+  await p.waitForSelector("#journey", { state: "detached" });
+  await p.waitForSelector("body.seated #passenger[aria-pressed=true]", {
+    state: "attached",
+    timeout: 5000,
+  });
   assert.equal(calls, 4);
   // Expired or unknown recovery tokens must still honor the original stop.
   await p.goto(server.resolvedUrls.local[0] + "?stop=H0070&appUpdate=expired");
