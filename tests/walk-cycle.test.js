@@ -1,11 +1,12 @@
+import { walkers } from "../street-population.js";
 import { entryAt } from "../domain/station-entrances.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { readFile } from "node:fs/promises";
 import { heightAt, loadTerrain } from "../terrain.js";
-import { locate, pose, steer } from "../walk-cycle.js";
+import { locate, pose, steer } from "../simulation/walk-cycle.js";
 import { footways } from "../footways.js";
-import { installCrowd, walkers, updateCrowd } from "../crowd.js";
+import { installCrowd, updateCrowd } from "../crowd.js";
 
 // Reconstruct ankle positions from exactly the angles sent to the GPU.
 let maxError = 0,

@@ -12,7 +12,7 @@ import { navigating, zooming } from "./uploads.js";
 import { compactDevice } from "./device.js";
 import {streetPhoto} from "./street-photo.js";
 import { boardUniforms, updateGuides } from "./boards.js";
-import { placeShelters } from "./shelter-life.js";
+import { placeShelters } from "./simulation/shelter-life.js";
 import { glazingUniforms, glazingGLSL, setGlass, facade } from "./glazing.js";
 import { installIslands, updateIslands, stopLift } from "./islands.js";
 import { heightAt, loadCentre } from "./terrain.js";

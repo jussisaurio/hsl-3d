@@ -1,5 +1,5 @@
 import * as T from "three";
-import { shelterRoofs } from "./shelter-life.js";
+import { shelterRoofs } from "./simulation/shelter-life.js";
 
 // Match the world's 2 m raster, with a finer quarter-metre mask for the
 // narrow, rotated stop roofs. The 22 m particle cube has 5 m of guard band.

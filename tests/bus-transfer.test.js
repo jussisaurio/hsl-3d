@@ -4,7 +4,7 @@ import { coachDesigns } from "../domain/coach-designs.js";
 import { crowdDrawList } from "../crowd-draw.js";
 import { createDoorMotion } from "../simulation/bus-door-motion.js";
 import { coaches, compileCoach } from "../domain/coach.js";
-import { locate, steer } from "../walk-cycle.js";
+import { locate, steer } from "../simulation/walk-cycle.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pedestrian } from "../simulation/pedestrian-state.js";

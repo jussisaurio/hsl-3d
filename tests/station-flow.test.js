@@ -1,3 +1,5 @@
+import { stationTile } from "../domain/grid.js";
+import { walkers } from "../street-population.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { loadTerrain, heightAt } from "../terrain.js";
@@ -17,7 +19,7 @@ import {
   syncSteps,
   reflections,
 } from "../subway-entry.js";
-import { steer } from "../walk-cycle.js";
+import { steer } from "../simulation/walk-cycle.js";
 const original = globalThis.fetch;
 try {
   globalThis.fetch = async () =>
@@ -142,15 +144,15 @@ assert(
 );
 import * as T from "three";
 import { footways } from "../footways.js";
-import { installCrowd, walkers, updateCrowd } from "../crowd.js";
+import { installCrowd, updateCrowd } from "../crowd.js";
 const scene = new T.Scene(),
   eye = new T.Vector3(110, 6, 400);
 installCrowd(scene);
 const far = scene.getObjectByName("far");
 const near = scene.getObjectByName("near");
 const shadows = scene.getObjectByName("shadow");
-const tile = { x: 0, y: 0, concourse: [] };
-walkers(tile, footways(null, "9327-4742"));
+const tile = { x: 0, y: 0, key: stationTile };
+const group=walkers(tile, footways(null, stationTile));
 const v = new T.Vector3();
 let minimum = Infinity,
   touch = 0,
@@ -161,13 +163,13 @@ for (let frame = 0; frame < 10000; frame++) {
   assert.equal(near.count + far.count, shadows.count);
   assert.equal(
     reflections.K.occupants.value + reflections.L.occupants.value,
-    tile.riders.filter((p) => p.riding && p.time === frame / 60).length,
+    group.riders.filter((p) => p.riding && p.time === frame / 60).length,
   );
   peak = Math.max(peak, near.count);
   for (let i = 0; i < near.count; i++) {
     v.fromBufferAttribute(near.geometry.attributes.origin, i);
     if (Math.abs(near.geometry.attributes.grip.getX(i)) > 0.99) touch++;
-    for (const p of tile.riders) {
+    for (const p of group.riders) {
       if (
         p.time !== frame / 60 ||
         p.y < 3 ||

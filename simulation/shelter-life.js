@@ -1,8 +1,8 @@
-import { thigh, shin as shinLength, setLeg } from "./domain/pedestrian-rig.js";
-import { benchSeed } from "./domain/street.js";
-import { observeArrival } from "./simulation/bench.js";
-import { pedestrian } from "./simulation/pedestrian-state.js";
-import { attendance } from "./crowd-hours.js";
+import { thigh, shin as shinLength, setLeg } from "../domain/pedestrian-rig.js";
+import { benchSeed } from "../domain/street.js";
+import { observeArrival } from "./bench.js";
+import { pedestrian } from "./pedestrian-state.js";
+import { attendance } from "../domain/attendance.js";
 // Fixed geometry in the same local axes as stops.js. Rebuild only with
 // the stop batches. Keep the chosen side independent of gait and camera.
 export const shelterRoofs = [];
@@ -71,13 +71,12 @@ export function placeShelters(rows, height) {
     }
   }
 }
-export function collectSeats(list, coat, eye, x, z, radius, level = 1, world, clock) {
+export function collectSeats(list, coat, x, z, radius, level = 1, world, clock) {
   for (const p of seats) {
     if (p.attendance >= level) continue;
     if ((p.ax - x) ** 2 + (p.az - z) ** 2 > radius * radius) continue;
-    p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2 + (p.y - eye.y) ** 2;
     p.coat = coat[Math.floor(p.choice * coat.length)];
-    if (world?.vehicles && p.distance < 55 ** 2)
+    if (world?.vehicles)
       observeArrival(p.bench, p, world, clock);
     list.push(p);
   }

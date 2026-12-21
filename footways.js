@@ -1,3 +1,4 @@
+import { appendFootway } from "./domain/footway.js";
 import { roofCell } from "./domain/roof-grid.js";
 import { stationTile, tileSize, tileKey } from "./domain/grid.js";
 import outlines from "./central-platforms.json" with { type: "json" };
@@ -29,7 +30,7 @@ export function footways(layer, key, heights) {
         if (heights?.[roofCell(a, b)]) return;
       }
     }
-    lanes.push(x, z, u, v, density, raise);
+    appendFootway(lanes,x,z,u,v,density,raise);
   }
   for (let i = 0; i < layer?.length; i++) {
     const f = layer.feature(i),

@@ -1,5 +1,5 @@
 import { pedestrian } from "./simulation/pedestrian-state.js";
-import { attendance } from "./crowd-hours.js";
+import { attendance } from "./domain/attendance.js";
 import { CatmullRomCurve3, Vector3 } from "three";
 import { heightAt } from "./terrain.js";
 import {

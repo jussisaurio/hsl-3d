@@ -7,7 +7,7 @@ import {
   skirtShelter,
   clearShelter,
   sit,
-} from "../shelter-life.js";
+} from "../simulation/shelter-life.js";
 import { hasMap } from "../stops.js";
 const rows = JSON.parse(fs.readFileSync("public/stops.json"));
 const { boards, words } = JSON.parse(
@@ -38,7 +38,7 @@ assert.deepEqual(
 );
 placeShelters(decodeStops(rows), () => 0);
 const seats = [];
-collectSeats(seats, [1], { x: 0, y: 0, z: 0 }, 0, 0, 50000);
+collectSeats(seats, [1], 0, 0, 50000);
 assert.ok(seats.length > 400);
 for (const p of seats) {
   sit(p);

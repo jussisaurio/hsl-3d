@@ -1,10 +1,13 @@
+import { stationTile } from "../domain/grid.js";
+import { prepareWalkers } from "../simulation/foot-traffic.js";
+import { walkers } from "../street-population.js";
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
 import { crowdLevel } from "../crowd-hours.js";
-import { installMiddle, prepareWalkers, installCrowd, updateCrowd, walkers, forwardCrowd } from "../crowd.js";
-import { placeShelters, collectSeats } from "../shelter-life.js";
+import { installMiddle, installCrowd, updateCrowd, forwardCrowd } from "../crowd.js";
+import { placeShelters, collectSeats } from "../simulation/shelter-life.js";
 import { footways } from "../footways.js";
 import { daylight } from "../lighting.js";
 
@@ -34,12 +37,12 @@ installCrowd(scene);
 const far = scene.getObjectByName("far");
 const near = scene.getObjectByName("near");
 const shadows = scene.getObjectByName("shadow");
-const tile = { x: 0, y: 0, concourse: [], key: "9327-4742" };
+const tile = { x: 0, y: 0, key: stationTile };
 const lanes = footways(null, tile.key);
 const prepared = prepareWalkers(tile, lanes);
 assert.equal(updateCrowd(141,405,30,12.25,eye,rush).length,0);
 assert(scene.children.every(mesh => !mesh.visible));
-walkers(tile, lanes, prepared);
+let group=walkers(tile, lanes, prepared);
 assert(scene.children.every(mesh => !mesh.visible && mesh.count === 0));
 function sample(level) {
   updateCrowd(141, 405, 30, 12.25, eye, level);
@@ -47,7 +50,7 @@ function sample(level) {
   for(const mesh of scene.children) assert.equal(mesh.visible,mesh.count>0);
   return {
     people: shadows.count,
-    riders: tile.riders.filter((r) => r.time === 12.25).length,
+    riders: group.riders.filter((r) => r.time === 12.25).length,
   };
 }
 const quiet = sample(sleepy);
@@ -145,14 +148,14 @@ try {
   Date.now = now;
 }
 walkers(tile);
-walkers(tile, lanes);
+group=walkers(tile, lanes);
 daylight.value = !daylight.value;
 assert.equal(sample(sleepy).people, quiet.people);
 walkers(tile);
 placeShelters(decodeStops(JSON.parse(fs.readFileSync("public/stops.json"))), () => 0);
 function seats(level) {
   const found = [];
-  collectSeats(found, [1], eye, 0, 0, 50000, level);
+  collectSeats(found, [1], 0, 0, 50000, level);
   return new Set(found);
 }
 const night = seats(sleepy),

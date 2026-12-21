@@ -1,11 +1,13 @@
+import { displayedReport } from "../domain/report-window.js";
+import { sameService, serviceIdentity } from "../domain/service.js";
+
 // A visual reaction, not an assertion that the person intends to board.
 // Re-evaluate the visible side of the feed buffer a few times per second.
 function notice(state, p, world) {
   const { row } = state;
   const { mode } = row;
   let best = Infinity;
-  const previous = state.target,
-    previousLine = state.line;
+  const previous = state.target;
   state.target = null;
   state.focus = state.turn = state.open = 0;
   for (const v of world.vehicles) {
@@ -26,12 +28,17 @@ function notice(state, p, world) {
       continue;
     if (world.online) {
       const stream = world.history(v.id, true);
-      const point = stream?.points[stream.cursor];
-      if (!point || point.time !== v.time || point.line !== v.line) continue;
+      const point = displayedReport(v, stream);
+      if (!point) continue;
       // The next-stop field can advance while a bus is still at the pole.
       if (
         !(row.poleId && point.nextStop === row.poleId) &&
-        !(stopped && v.doors === 1 && previous === v && previousLine === v.line)
+        !(
+          stopped &&
+          v.doors === 1 &&
+          previous === v &&
+          sameService(state.service, v)
+        )
       )
         continue;
     } else if (
@@ -42,7 +49,6 @@ function notice(state, p, world) {
       continue;
     best = d2;
     state.target = v;
-    state.line = v.line;
     state.focus = Math.min(1, (42 - Math.sqrt(d2)) / 15);
     state.open = stopped && v.doors === 1 ? 1 : 0;
     state.turn = Math.max(
@@ -50,6 +56,7 @@ function notice(state, p, world) {
       Math.min(1.17, Math.atan2(dx * state.c + dz * state.s, front)),
     );
   }
+  if (state.target) state.service = serviceIdentity(state.target, state.service);
 }
 
 export function observeArrival(state, p, world, clock) {

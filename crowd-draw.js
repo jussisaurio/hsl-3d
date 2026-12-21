@@ -8,8 +8,8 @@ export function crowdDrawList(out, actors, limit, filter, eye) {
   out.length = 0;
   for (const actor of actors) {
     if (filter && actor.vehicleMode && actor.vehicleMode !== filter) continue;
-    if (actor.vehicleMode || actor.distance == null)
-      actor.distance = (actor.px - eye.x) ** 2 + (actor.pz - eye.z) ** 2;
+    actor.distance = (actor.px - eye.x) ** 2 + (actor.pz - eye.z) ** 2 +
+      (actor.seated ? (actor.y - eye.y) ** 2 : 0);
     out.push(actor);
   }
   out.sort(byDistance);

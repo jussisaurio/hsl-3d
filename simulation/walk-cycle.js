@@ -1,4 +1,4 @@
-import { thigh, shin, hipHeight, setLeg } from "./domain/pedestrian-rig.js";
+import { thigh, shin, hipHeight, setLeg } from "../domain/pedestrian-rig.js";
 import { sit, clearShelter } from "./shelter-life.js";
 // Feet travel backwards at ground speed during stance. Solve the knee
 // and hip in the sagittal plane, then rotate the shoe around its ankle.

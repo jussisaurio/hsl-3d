@@ -159,7 +159,7 @@ test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed ca
 });
 
 test("Rain and snow cover follows rotated shelter footprints and streamed roof cells", async () => {
-  const { placeShelters } = await import("./shelter-life.js");
+  const { placeShelters } = await import("./simulation/shelter-life.js");
   const layer = precipitation();
   const { texture, origin, refresh, sound } = layer.cover;
   const eye = { x: -4, y: 3.7, z: 3 };

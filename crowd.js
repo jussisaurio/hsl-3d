@@ -1,55 +1,32 @@
+import { samplePedestrians } from "./street-population.js";
 import { CrowdBatch, closeLimit, crowdLimit, pedestrianFrame, writePedestrian } from "./presentation/crowd-instances.js";
 import { hipHeight, kneeHeight, ankleHeight, thigh, shin } from "./domain/pedestrian-rig.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
 import { crowdDrawList } from "./crowd-draw.js";
-import { tileSize } from "./domain/grid.js";
-import { pedestrian } from "./simulation/pedestrian-state.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
-import { attendance, crowdLevel } from "./crowd-hours.js";
+import { crowdLevel } from "./crowd-hours.js";
 import {walkingSurface} from "./island-spans.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
-import { skirtShelter, collectSeats } from "./shelter-life.js";
-import { kauppatori } from "./domain/kauppatori.js";
-import { clearMarketStalls } from "./simulation/market.js";
 import {
   loadPortraits,
   portraits,
   portraitVertex,
   portraitFragment,
 } from "./portrait.js";
-import {
-  commuters,
-  sampleCommuter,
-  nearCommuters,
-} from "./station-flow.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
 import { person } from "./pedestrian-model.js";
 import { headPaint } from "./pedestrian-head.js";
 import { wardrobeGLSL, outerwearGLSL } from "./wardrobe.js";
-import { locate, poseWalker, steer } from "./walk-cycle.js";
+import { poseWalker } from "./simulation/walk-cycle.js";
 import * as T from "three";
 
 import { daylight } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
 
-const coat = [
-  [0.11, 0.16, 0.22],
-  [0.36, 0.34, 0.29],
-  [0.102, 0.106, 0.13],
-  [0.15, 0.235, 0.32],
-  [0.36, 0.22, 0.21],
-  [0.214, 0.22, 0.237],
-  [0.36, 0.45, 0.44],
-  [0.718, 0.32, 0.16],
-  [0.616, 0.594, 0.526],
-  [0.096, 0.28, 0.28],
-  [0.77, 0.57, 0.13],
-  [0.5, 0.12, 0.17],
-];
 // Keep the shadow and body on the same coverage ramp.
 const crowdExtent = { value: new T.Vector4() };
 const crowdFade = `
@@ -464,7 +441,6 @@ function createCrowd(near, far) {
 }
 const frame = pedestrianFrame();
 const { position, footing } = frame;
-const paths = new Map();
 export function installCrowd(scene, background = false) {
   crowdScene = scene;
   if (!background) createCrowd(person(true), person());
@@ -473,85 +449,6 @@ export function installCrowd(scene, background = false) {
     return [shadows, walker];
   };
 }
-export function walkers(entry, lanes, prepared) {
-  if (!lanes) {
-    if (entry.corridor) entry.corridor.retired = true;
-    paths.delete(entry);
-    return;
-  }
-  paths.set(entry, prepared ?? prepareWalkers(entry, lanes));
-}
-
-export function prepareWalkers(entry, lanes) {
-  let seed = 997 + (entry.x + 26) * 263 + (entry.y + 23) * 151;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const corridor = entry.corridor = { retired: false };
-  const people = [];
-  const baseRank = seed;
-  function populate(x, z, u, v, density, raise, market) {
-    const length = Math.hypot(u - x, v - z),
-      yaw = Math.atan2(u - x, v - z);
-    const n = Math.floor((length * density) / 24 + random());
-    for (let j = 0; j < n; j++) {
-      people.push(pedestrian({
-        corridor, attendance: attendance(baseRank + people.length),
-        market,
-        x: market ? x : x + entry.x * tileSize,
-        z: market ? z : z + entry.y * tileSize,
-        dx: (u - x) / length,
-        dz: (v - z) / length,
-        yaw,
-        length,
-        raise,
-        start: random() * 2 * length,
-        speed: 0.88 + random() * 0.72,
-        offset:
-          (random() - 0.5) * (market ? 0.65 : density > 2 ? 2.54 : 0.85),
-        size: 0.856 + random() * 0.198,
-        skin: Math.sqrt(random()),
-        hair: random(),
-        coat: coat[Math.floor(random() * coat.length)],
-      }));
-    }
-  }
-  for (let i = 0; i < lanes.length; i += 6)
-    populate(...lanes.subarray(i, i + 6), false);
-  if (entry.key === kauppatori.tile) {
-    for (const p of people) p.crosses = kauppatori.crossesStalls(p);
-    for (const lane of kauppatori.lanes) populate(...lane, true);
-    for (const s of kauppatori.stalls) {
-      if (random() < 0.18) continue;
-      people.push(pedestrian({
-        corridor, attendance: attendance(baseRank + people.length),
-        market: true,
-        seller: true,
-        locked: true,
-        walk: 0,
-        dx: 0,
-        dz: 0,
-        vx: 0,
-        vz: 0,
-        dt: 0,
-        px: s.x,
-        pz: s.z,
-        ax: s.x,
-        az: s.z,
-        x: s.x,
-        z: s.z,
-        length: 0,
-        raise: 0,
-        yaw: s.heading,
-        phase: random(),
-        size: 0.88 + random() * 0.17,
-        skin: Math.sqrt(random()),
-        hair: random(),
-        coat: coat[Math.floor(random() * coat.length)],
-      }));
-    }
-  }
-  return people;
-}
-const actors = [];
 const visible = [];
 const reflectedOnly = [];
 let frontNear=0,frontMiddle=0,frontFar=0;
@@ -569,74 +466,22 @@ export function forwardCrowd(){
   shadows.visible = shadows.count > 0;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
-function collectWalkers(people, x, z, radius, time, eye, level, used) {
-  for (const p of people) {
-    if (p.attendance >= level || used?.has(p)) continue;
-    if (
-      Math.abs(p.x - x) > radius + p.length ||
-      Math.abs(p.z - z) > radius + p.length
-    )
-      continue;
-    if (daylight.value ? p.crosses : p.market) continue;
-    if (p.seller) {
-      p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
-      p.avoidX = p.avoidZ = 0;
-    } else {
-      locate(p, time);
-      if (!p.market) skirtShelter(p);
-    }
-    const dx = p.ax - x,
-      dz = p.az - z;
-    if (dx * dx + dz * dz > radius * radius) {
-      p.time = undefined;
-      continue;
-    }
-    p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2;
-    actors.push(p);
-  }
-}
 export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, platform, umbrellas, filter) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
-  actors.length = visible.length = 0;
+  visible.length = 0;
+  const radius = dist < crowdRange ? Math.min(455, Math.max(245, dist * 1.65 + 60)) : 0;
+  if (radius) syncSteps(time);
+  const actors = samplePedestrians(x,z,radius,time,daylight.value,level ?? crowdLevel(),platform);
   if (!walker) {
-    // If a street-level launch beats the worker, build once on demand.
-    if (dist >= crowdRange || !paths.size) return actors;
+    if (!actors.length) {
+      umbrellas?.finish();
+      return actors;
+    }
     createCrowd(person(true), person());
   }
-  if (dist < crowdRange) {
-    level ??= crowdLevel();
-    syncSteps(time);
-    const radius = Math.min(455, Math.max(245, dist * 1.65 + 60));
+  if (radius) {
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
-    for (const [tile, people] of paths) {
-      if (
-        Math.hypot((tile.x + 0.5) * tileSize - x, (tile.y + 0.5) * tileSize - z) >
-        radius + 870
-      )
-        continue;
-      if (
-        tile.concourse &&
-        nearCommuters(x,z,radius)
-      ) {
-        tile.riders ??= commuters(coat);
-        for (const p of tile.riders) {
-          if (p.attendance >= level) continue;
-          if (!sampleCommuter(p, time)) continue;
-          if ((p.ax - x) ** 2 + (p.az - z) ** 2 > radius * radius) continue;
-          p.distance = (p.ax - eye.x) ** 2 + (p.az - eye.z) ** 2;
-          actors.push(p);
-        }
-      }
-      collectWalkers(people, x, z, radius, time, eye, level, platform?.transfers?.used);
-    }
-    const transfers = platform?.transfers;
-    if (transfers?.released.length)
-      collectWalkers(transfers.released, x, z, radius, time, eye, level, transfers.used);
-    collectSeats(actors, coat, eye, x, z, radius, level, platform, time);
-    steer(actors, false);
-    clearMarketStalls(actors);
-    transfers?.step(actors, platform);
     crowdDrawList(visible, actors, crowdLimit, filter, eye);
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.

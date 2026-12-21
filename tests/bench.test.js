@@ -1,12 +1,23 @@
 import { decodeStop } from "../street-stop-codec.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectSeats, placeShelters } from "../shelter-life.js";
+import { collectSeats, placeShelters } from "../simulation/shelter-life.js";
 function setup() {
-  const seat = decodeStop([0, 0, -Math.PI / 2, 6, "H2044", "Rautatientori", "23", 0, 0]);
+  const seat = decodeStop([
+    0,
+    0,
+    -Math.PI / 2,
+    6,
+    "H2044",
+    "Rautatientori",
+    "23",
+    0,
+    0,
+  ]);
   seat.poleId = 1020116;
   placeShelters([seat], () => 0);
   const v = {
+    id: "bench-bus",
     mode: "bus",
     line: "23",
     x: -4,
@@ -18,6 +29,8 @@ function setup() {
   };
   const point = { line: v.line, time: 11, nextStop: 1020115 };
   const stream = {
+    id: v.id,
+    mode: v.mode,
     cursor: 0,
     points: [point, { ...point, time: 12, nextStop: 1020116 }],
   };
@@ -32,17 +45,7 @@ function setup() {
     const list = [];
     for (let i = 0; i < frames; i++) {
       list.length = 0;
-      collectSeats(
-        list,
-        [[1, 1, 1]],
-        { x: 0, z: 0, y: 2 },
-        0,
-        0,
-        50,
-        1,
-        world,
-        (clock += 1 / 60),
-      );
+      collectSeats(list, [[1, 1, 1]], 0, 0, 50, 1, world, (clock += 1 / 60));
     }
     return list[0].bench.pose;
   }
@@ -94,4 +97,15 @@ test("reject stale or unrelated traffic", () => {
   assert.equal(tick().focus, 0);
   v.line = "23";
   assert(tick().focus > 0.99);
+});
+test("an open door on a reassigned run cannot inherit the last arrival", () => {
+  const { v, point, tick } = setup();
+  point.nextStop = 1020116;
+  assert(tick().focus > 0.99);
+  v.speed = 0;
+  v.z = -2;
+  v.doors = 1;
+  v.to = point.to = "Depot";
+  point.nextStop = 1020117;
+  assert(tick(150).focus < 0.01);
 });

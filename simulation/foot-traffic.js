@@ -1,0 +1,213 @@
+import { forEachFootway } from "../domain/footway.js";
+import { tileSize } from "../domain/grid.js";
+import { attendance } from "../domain/attendance.js";
+import { kauppatori } from "../domain/kauppatori.js";
+import { pedestrian } from "./pedestrian-state.js";
+import { locate, steer } from "./walk-cycle.js";
+import { collectSeats, skirtShelter } from "./shelter-life.js";
+import { clearMarketStalls } from "./market.js";
+
+const maxOffset = 1.27;
+const coat = [
+  [0.11, 0.16, 0.22],
+  [0.36, 0.34, 0.29],
+  [0.102, 0.106, 0.13],
+  [0.15, 0.235, 0.32],
+  [0.36, 0.22, 0.21],
+  [0.214, 0.22, 0.237],
+  [0.36, 0.45, 0.44],
+  [0.718, 0.32, 0.16],
+  [0.616, 0.594, 0.526],
+  [0.096, 0.28, 0.28],
+  [0.77, 0.57, 0.13],
+  [0.5, 0.12, 0.17],
+];
+
+// The packed lane format is produced by footways in tile-local metres.
+// Preparing a replacement must not affect the lifetime of a mounted group.
+export function prepareWalkers(entry, lanes) {
+  let seed = 997 + (entry.x + 26) * 263 + (entry.y + 23) * 151;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const corridor = { retired: false };
+  const people = [];
+  const baseRank = seed;
+  function populate(x, z, u, v, density, raise, market) {
+    const length = Math.hypot(u - x, v - z),
+      yaw = Math.atan2(u - x, v - z);
+    const n = Math.floor((length * density) / 24 + random());
+    for (let j = 0; j < n; j++) {
+      people.push(
+        pedestrian({
+          corridor,
+          attendance: attendance(baseRank + people.length),
+          market,
+          x: market ? x : x + entry.x * tileSize,
+          z: market ? z : z + entry.y * tileSize,
+          dx: (u - x) / length,
+          dz: (v - z) / length,
+          yaw,
+          length,
+          raise,
+          start: random() * 2 * length,
+          speed: 0.88 + random() * 0.72,
+          offset:
+            (random() - 0.5) *
+            (market ? 0.65 : density > 2 ? maxOffset * 2 : 0.85),
+          size: 0.856 + random() * 0.198,
+          skin: Math.sqrt(random()),
+          hair: random(),
+          coat: coat[Math.floor(random() * coat.length)],
+        }),
+      );
+    }
+  }
+  forEachFootway(lanes, populate);
+  if (entry.key === kauppatori.tile) {
+    for (const p of people) p.crosses = kauppatori.crossesStalls(p);
+    for (const lane of kauppatori.lanes) populate(...lane, true);
+    for (const s of kauppatori.stalls) {
+      if (random() < 0.18) continue;
+      people.push(
+        pedestrian({
+          corridor,
+          attendance: attendance(baseRank + people.length),
+          market: true,
+          seller: true,
+          locked: true,
+          walk: 0,
+          dx: 0,
+          dz: 0,
+          vx: 0,
+          vz: 0,
+          dt: 0,
+          px: s.x,
+          pz: s.z,
+          ax: s.x,
+          az: s.z,
+          x: s.x,
+          z: s.z,
+          length: 0,
+          raise: 0,
+          yaw: s.heading,
+          phase: random(),
+          size: 0.88 + random() * 0.17,
+          skin: Math.sqrt(random()),
+          hair: random(),
+          coat: coat[Math.floor(random() * coat.length)],
+        }),
+      );
+    }
+  }
+  return { entry, people, corridor };
+}
+
+function collectWalkers(
+  actors,
+  people,
+  x,
+  z,
+  radius,
+  time,
+  daylight,
+  level,
+  used,
+) {
+  for (const p of people) {
+    if (p.attendance >= level || used?.has(p)) continue;
+    if (
+      Math.abs(p.x - x) > radius + p.length + Math.abs(p.offset) ||
+      Math.abs(p.z - z) > radius + p.length + Math.abs(p.offset)
+    )
+      continue;
+    if (daylight ? p.crosses : p.market) continue;
+    if (p.seller) {
+      p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
+      p.avoidX = p.avoidZ = 0;
+    } else {
+      locate(p, time);
+      if (!p.market) skirtShelter(p);
+    }
+    const dx = p.ax - x,
+      dz = p.az - z;
+    if (dx * dx + dz * dz > radius * radius) {
+      p.time = undefined;
+      continue;
+    }
+    actors.push(p);
+  }
+}
+
+// A frame borrows the actor array until the next sample. Frustum, camera,
+// vehicle filters and instance limits are exclusively presentation inputs.
+export function createFootTraffic(stations = new Map()) {
+  const paths = new Map();
+  const actors = [];
+  function walkers(entry, lanes, prepared) {
+    const current = paths.get(entry);
+    const group = lanes
+      ? (prepared ?? prepareWalkers(entry, lanes))
+      : undefined;
+    if (current === group) return group;
+    if (group && group.entry !== entry)
+      throw Error("Walking lanes belong to a different tile");
+    if (group?.corridor.retired)
+      throw Error("Cannot publish retired walking lanes");
+    if (current) current.corridor.retired = true;
+    if (group) {
+      group.station = stations.get(entry.key);
+      paths.set(entry, group);
+    } else paths.delete(entry);
+    return group;
+  }
+  function sample(x, z, radius, time, daylight, level, platform) {
+    actors.length = 0;
+    if (!(radius > 0)) return actors;
+    const transfers = platform?.transfers;
+    for (const [tile, group] of paths) {
+      if (group.station?.near(x, z, radius)) {
+        group.riders ??= group.station.create(coat);
+        for (const p of group.riders) {
+          if (p.attendance >= level || !group.station.sample(p, time)) continue;
+          if ((p.ax - x) ** 2 + (p.az - z) ** 2 <= radius * radius)
+            actors.push(p);
+        }
+      }
+      // Footway endpoints are inside their tile. Include lateral offsets.
+      const reach = radius + tileSize / 2 + maxOffset;
+      if (
+        Math.abs((tile.x + 0.5) * tileSize - x) > reach ||
+        Math.abs((tile.y + 0.5) * tileSize - z) > reach
+      )
+        continue;
+      collectWalkers(
+        actors,
+        group.people,
+        x,
+        z,
+        radius,
+        time,
+        daylight,
+        level,
+        transfers?.used,
+      );
+    }
+    if (transfers?.released.length)
+      collectWalkers(
+        actors,
+        transfers.released,
+        x,
+        z,
+        radius,
+        time,
+        daylight,
+        level,
+        transfers.used,
+      );
+    collectSeats(actors, coat, x, z, radius, level, platform, time);
+    steer(actors, false);
+    clearMarketStalls(actors);
+    transfers?.step(actors, platform);
+    return actors;
+  }
+  return { walkers, sample };
+}

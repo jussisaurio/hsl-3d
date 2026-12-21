@@ -149,7 +149,7 @@ const edits = {
       "const value = doors.value(v); if(v.id==='fixture') window.bt.slide=value;",
     ],
   ],
-  "crowd.js": [
+  "foot-traffic.js": [
     [
       "transfers?.step(actors, platform);",
       `
@@ -164,7 +164,14 @@ const edits = {
     transfers?.step(actors, platform);
     if(b.moved) actors.splice(actors.indexOf(b.lane),1);
     b.count=actors.length;
-    b.hiddenRider=filter==="tram" && actors.includes(b.body);`,
+    `,
+    ],
+  ],
+  "crowd.js": [
+    [
+      "crowdDrawList(visible, actors, crowdLimit, filter, eye);",
+      `window.bt.hiddenRider=filter==="tram" && actors.includes(window.bt.body);
+      crowdDrawList(visible, actors, crowdLimit, filter, eye);`,
     ],
     [
       "poseWalker(p);",

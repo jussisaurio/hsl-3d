@@ -1,3 +1,5 @@
+import { forEachFootway } from "../domain/footway.js";
+import { tileSize, stationTile, tileKey, project } from "../domain/grid.js";
 import { train } from "../domain/train.js";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -12,11 +14,11 @@ import * as T from "three";
 
 const tracks = [];
 for (const y of [0, -1]) {
-  const key = "9327-" + (4742 + y);
+  const key = tileKey(0, y);
   const layer = new VectorTile(
     new PbfReader(readFileSync("public/tiles/" + key + ".pbf")),
   ).layers.transportation;
-  if (!y) tracks.push(...stationTracks(layer, 1216));
+  if (!y) tracks.push(...stationTracks(layer, tileSize));
   const rail = [];
   for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i);
@@ -29,7 +31,7 @@ for (const y of [0, -1]) {
     for (const ring of f.loadGeometry())
       for (let j = 1; j < ring.length; j++) {
         for (const p of [ring[j - 1], ring[j]])
-          rail.push((p.x * 1216) / f.extent, (p.y * 1216) / f.extent);
+          rail.push((p.x * tileSize) / f.extent, (p.y * tileSize) / f.extent);
       }
   }
   tramTile({ key, x: 0, y }, null, rail);
@@ -71,11 +73,7 @@ for (let i = 1; i < rows.length; i++)
       lat = mix(5),
       lon = mix(6),
       mode = "train";
-    const x = ((lon / 360) * 16384 + 8192 - 9327) * 1216,
-      z =
-        (8192 * (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) -
-          4742) *
-        1216;
+    const [x, z] = project(lat, lon);
     const v = { mode, x, z, angle };
     track = alignTrain(v, tracks, track);
     rail = track ? { x: v.x, z: v.z } : alignRailway(v, rail);
@@ -127,14 +125,13 @@ const outlines = Object.values(
   JSON.parse(readFileSync("central-platforms.json")),
 );
 for (const north of [false, true]) {
-  const paths = footways(null, north ? "9327-4741" : "9327-4742");
+  const paths = footways(null, north ? tileKey(0, -1) : stationTile);
   let checked = 0;
-  for (let i = 0; i < paths.length; i += 6) {
-    const [x, z, u, v, , h] = paths.subarray(i, i + 6);
-    if (Math.abs(h - 0.55) > 0.001) continue;
+  forEachFootway(paths, (x, z, u, v, density, h) => {
+    if (Math.abs(h - 0.55) > 0.001) return;
     for (let k = 0; k <= 20; k++) {
       const a = x + ((u - x) * k) / 20,
-        b = z + ((v - z) * k) / 20 - (north ? 1216 : 0);
+        b = z + ((v - z) * k) / 20 - (north ? tileSize : 0);
       assert.ok(
         outlines.some((points) => {
           const span = section(points, b);
@@ -144,7 +141,7 @@ for (const north of [false, true]) {
       );
     }
     checked++;
-  }
+  });
   assert.ok(checked > 20);
   console.log("Verified", checked, "platform paths");
 }
