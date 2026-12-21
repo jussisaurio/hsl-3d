@@ -24,7 +24,8 @@ export function cabin({ part, box, layout, car, bus }) {
   for (const s of [-1, 1]) {
     // Ceiling coves, inset light diffusers and grab rails.
     fixture(0.84 * s, 2.628, 0, 0.49, 0.136, d - 0.16, "#b5bdbe");
-    fixture(0.59 * s, 2.625, 0, 0.106, 0.066, d - 0.18, "#ffeecd", 16);
+    const light = layout.diffuser;
+    fixture(light.offset * s, light.height, 0, light.width, light.thickness, light.length, "#ffeecd", 16);
     const clearCab = car.cab ? 1.27 : 0;
     fixture(
       0.47 * s,

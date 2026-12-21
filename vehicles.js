@@ -5,7 +5,8 @@ import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades } from "./domain/rail-profile.js";
 import { ferryLayout } from "./domain/ferry.js";
-import {doorShader,finishStride} from "./coach-doors.js";
+import { finishStride } from "./domain/coach-doors.js";
+import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches, driverSlot } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
@@ -284,19 +285,19 @@ const paintShader = new T.ShaderMaterial({
  row=motion.z;
  if(coat.a==21.)service=fleetCode;
  if(coat.a==14.){
-   vec2 axle=vec2(${coaches.bus.runningGear.height},sign(p.z)*${coaches.bus.cars[0].axle.toFixed(4)});
+   vec2 axle=vec2(AXLE_HEIGHT,sign(p.z)*AXLE_OFFSET);
    float cs=cos(motion.x),sn=sin(motion.x);
    mat2 roll=mat2(cs,sn,-sn,cs);
    p.yz=axle+roll*(p.yz-axle);
    nn.yz=roll*nn.yz;
  }
- #ifndef ARTICULATED
+ #ifdef STEERING_HUB
  // Rotate the hands and spokes about the pitched steering column.
  // Blend the sleeves back to the fixed elbows.
  if(coat.a==26.||coat.a==27.||coat.a==28.){
-   vec3 axis=vec3(0.,sin(${coaches.bus.wheel.pitch}),cos(${coaches.bus.wheel.pitch}));
-   vec3 hub=vec3(${coaches.bus.wheel.x},${coaches.bus.wheel.y},${coaches.bus.wheel.z.toFixed(4)});
-   float angle=motion.w*(coat.a==28.?smoothstep(.085,.297,${coaches.bus.driver.z.toFixed(5)}-p.z):1.);
+   vec3 axis=vec3(0.,sin(STEERING_PITCH),cos(STEERING_PITCH));
+   vec3 hub=STEERING_HUB;
+   float angle=motion.w*(coat.a==28.?smoothstep(.085,.297,DRIVER_Z-p.z):1.);
    float c=cos(angle),s=sin(angle);
    vec3 q=p-hub;
    p=hub+c*q+s*cross(axis,q)+(1.-c)*axis*dot(axis,q);
@@ -311,11 +312,7 @@ const paintShader = new T.ShaderMaterial({
  identity=vec2(min(15.,floor(seed*16.)),1.-smoothstep(.004,.023,abs(fract(blinkPhase)-.5)));
  if(coat.a==23.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
  if(head&&seat==${driverSlot}.){
-   #ifdef ARTICULATED
-   vec2 pivotHead=vec2(${coaches.tram.driver.x.toFixed(3)},${coaches.tram.driver.headZ.toFixed(3)});
-   #else
-   vec2 pivotHead=vec2(${coaches.bus.driver.x.toFixed(3)},${coaches.bus.driver.headZ.toFixed(3)});
-   #endif
+   vec2 pivotHead=DRIVER_PIVOT;
    float turn=.049*sin(waveTime*.87+seed*51.)+.104*pow(max(0.,sin(waveTime*.54+seed*7.)),18.);
    mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
    p.xz=pivotHead+rot*(p.xz-pivotHead);
@@ -355,8 +352,8 @@ const paintShader = new T.ShaderMaterial({
    nn.xz+=sign(nn.z)*vec2(.45,.56)*uv.x*cos(phase);
  }
  #if defined(ARTICULATED) && defined(USE_INSTANCING)
- float pivot=sign(p.z)*${coaches.tram.rail.anchors.rearJoint.toFixed(7)};
- float bend=(p.z<0.?hinges.x:hinges.y)*smoothstep(-${(coaches.tram.design.jointGap/2).toFixed(7)},${(coaches.tram.design.jointGap/2).toFixed(7)},abs(p.z)-abs(pivot));
+ float pivot=sign(p.z)*HINGE_PIVOT;
+ float bend=(p.z<0.?hinges.x:hinges.y)*smoothstep(-HINGE_BLEND,HINGE_BLEND,abs(p.z)-abs(pivot));
  float cs=cos(bend),sn=sin(bend);
  mat2 joint=mat2(cs,-sn,sn,cs);
  p.xz=joint*(p.xz-vec2(0.,pivot))+vec2(0.,pivot);
@@ -412,6 +409,9 @@ const paintShader = new T.ShaderMaterial({
  flat varying vec2 identity;
  ${portraitFragment}
  #endif
+ #endif
+ #ifdef PREVIEW
+ uniform vec3 previewPanel;
  #endif
  #if defined(PREVIEW) || (defined(ROUTE_SIGN) && !defined(EMU))
  #define ROAD_FRONT
@@ -525,14 +525,21 @@ const paintShader = new T.ShaderMaterial({
  #ifdef GLAZING
  if(rear&&(glassFraction<=.48||mapUV.y<=.32||mapUV.y>=.815))discard;
  #endif
+ #if defined(PREVIEW) || defined(BUS_BODY) || defined(ARTICULATED)
  if(finish==3.) {
-   vec2 panelUV=vec2(local.z/${coaches.bus.length.toFixed(3)}+.5,(h-.32)/.72);
+   #ifdef PREVIEW
+   vec3 dimensions=previewPanel;
+   #else
+   vec3 dimensions=vec3(BODY_LENGTH,AXLE_OFFSET,AXLE_HEIGHT);
+   #endif
+   vec2 panelUV=vec2(local.z/dimensions.x+.5,(h-.32)/.72);
    if(local.x<0. && abs(panelUV.x-.365)<.065)panelUV.x=.73-panelUV.x;
    albedo=texture2D(panel,panelUV).rgb;
    albedo*=albedo;
-   float wheel=distance(vec2(abs(local.z),h),vec2(${coaches.bus.cars[0].axle.toFixed(4)},${coaches.bus.runningGear.height}));
+   float wheel=distance(vec2(abs(local.z),h),dimensions.yz);
    albedo*=.19+.81*smoothstep(.57,.71,wheel);
  }
+ #endif
  #ifdef ROAD_FRONT
  if(finish==20.){
    vec3 logo=texture2D(panel,mapUV).rgb;
@@ -645,16 +652,17 @@ const paintShader = new T.ShaderMaterial({
    // reflection stays with the cabin as the scenery moves past the lens.
    if(onboard && !rear && abs(n.y)<.2 && abs(local.x)>1.){
      float across=max(.12,incidence);
-     float reach=abs(local.x)+.59;
+     vec3 tubeMount=CEILING_LIGHT;
+     float reach=abs(local.x)+tubeMount.x;
      float y=h-v.y*reach/across;
      float z=local.z-lateralView*reach/(length(V)*across);
      #ifdef ARTICULATED
-     float bay=abs(mod(z+${(coaches.tram.segment/2).toFixed(5)},${coaches.tram.segment.toFixed(5)})-${(coaches.tram.segment/2).toFixed(5)});
-     float inside=1.-smoothstep(4.19,4.35,bay);
+     float bay=abs(mod(z+(CAR_LENGTH*.5),CAR_LENGTH)-(CAR_LENGTH*.5));
      #else
-     float inside=1.-smoothstep(6.17,6.32,abs(z));
+     float bay=abs(z);
      #endif
-     float d=abs(y-2.59);
+     float inside=1.-smoothstep(tubeMount.z-.15,tubeMount.z,bay);
+     float d=abs(y-tubeMount.y);
      float tube=1.-smoothstep(.013,.041,d);
      float glow=1.-smoothstep(0.,.21,d);
      coated+=inside*vec3(1.,.84,.63)*(daylight?.45:1.28)*(.55*tube+.15*glow);
@@ -1159,15 +1167,15 @@ function roadLight(scene) {
 export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors, wheels, quality }) {
   const effects = roadLight(scene),
     lightTransform = new T.Object3D();
-  const tramPaint = paintShader.clone();
-  tramPaint.uniforms = paintShader.uniforms;
-  tramPaint.defines = { ARTICULATED: 1, ROUTE_SIGN: 1 };
-  const busPaint = paintShader.clone();
-  busPaint.uniforms = paintShader.uniforms;
-  busPaint.defines = { ROUTE_SIGN: 1, BUS_BODY: 1 };
-  // Distant buses and trams share the program but have no movable leaves.
-  tramPaint.defaultAttributeValues.doorSlide = [0];
-  busPaint.defaultAttributeValues.doorSlide = [0];
+  const paints = {};
+  for (const [mode, layout] of Object.entries(coaches)) {
+    const paint = paintShader.clone();
+    paint.uniforms = paintShader.uniforms;
+    paint.defines = coachDefines(layout);
+    // Distant models share the program but have no movable leaves.
+    paint.defaultAttributeValues.doorSlide = [0];
+    paints[mode] = paint;
+  }
   const trainPaint = paintShader.clone();
   trainPaint.uniforms = {
     ...paintShader.uniforms,
@@ -1184,7 +1192,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const signs = nearbySigns();
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
   const camera = new T.OrthographicCamera();
-  const paints = { bus: busPaint, tram: tramPaint, train: trainPaint };
+  paints.train = trainPaint;
   const batches = fleetBatches({
     scene, dashboard,
     link: staging => linkCity(renderer, staging, camera, quality(), scene),

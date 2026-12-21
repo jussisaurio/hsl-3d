@@ -1,3 +1,5 @@
+import { coaches, driverSlot } from "../domain/coach.js";
+import { leafMotion } from "../domain/coach-doors.js";
 import { train } from "../domain/train.js";
 import assert from "node:assert/strict";
 import {
@@ -35,10 +37,12 @@ export function checkCarriage(geometry, boxes, mode = "train") {
     new Matrix4().makeRotationY(Math.PI - 0.05).setPosition(5, 0.2, 1),
   ];
   transforms.forEach((m, i) => mesh.setMatrixAt(i, m));
-  clipCarriage(mesh, boxes);
+  const layout = coaches[mode];
+  clipCarriage(mesh, boxes, layout);
   const point = new Vector3();
-  const axis = new Vector3(0, Math.sin(0.83), Math.cos(0.83));
-  const hub = new Vector3(0.614, 1.585, -5.907);
+  const wheel = layout?.wheel;
+  const axis = wheel && new Vector3(0, Math.sin(wheel.pitch), Math.cos(wheel.pitch));
+  const hub = wheel && new Vector3().copy(wheel);
   const x = mode === "train" ? train.views.window.eye.x : mode === "tram" ? 0 : 0.65;
   const z = mode === "train" ? train.views.window.eye.z : mode === "tram" ? -12.6 : -5.2;
   const { coat, uv } = geometry.attributes;
@@ -127,31 +131,36 @@ export function checkCarriage(geometry, boxes, mode = "train") {
             } else {
               const kind = coat.getW(j);
               const spin = a * 1.13;
-              if (kind === 14) {
-                const axle = Math.sign(point.z) * 3.86;
-                const y = point.y - 0.512,
+              const leaf = leafMotion(kind, layout);
+              if (leaf) {
+                // Check fully open doors on one instance and closed on the other.
+                point.x -= i * leaf.unplug;
+                point.z += i * leaf.travel;
+              } else if (kind === 14) {
+                const axle = Math.sign(point.z) * layout.cars[0].axle;
+                const { height } = layout.runningGear;
+                const y = point.y - height,
                   dz = point.z - axle;
-                point.y = 0.512 + y * Math.cos(spin) - dz * Math.sin(spin);
+                point.y = height + y * Math.cos(spin) - dz * Math.sin(spin);
                 point.z = axle + dz * Math.cos(spin) + y * Math.sin(spin);
-              } else if (mode === "bus" && kind >= 26 && kind <= 28) {
+              } else if (wheel && kind >= 26 && kind <= 28) {
                 point.sub(hub).applyAxisAngle(axis, spin).add(hub);
               } else if (kind === 19 || (kind >= 22 && kind <= 25)) {
-                if (Math.floor(uv.getX(j)) === 200) {
-                  const cx = mode === "tram" ? 0 : 0.614;
-                  const cz = mode === "tram" ? -12.89 : -5.52;
+                if (Math.floor(uv.getX(j)) === driverSlot) {
+                  const { x: cx, headZ: cz } = layout.driver;
                   assert(Math.hypot(point.x - cx, point.z - cz) * 0.153 < 0.1);
                 }
                 point.x += 0.03 * Math.cos(spin);
                 point.z += 0.03 * Math.sin(spin);
               }
-              if (mode === "tram") {
-                const pivot = (Math.sign(point.z) * 14) / 3;
+              if (layout.rail) {
+                const pivot = Math.sign(point.z) * layout.rail.anchors.rearJoint;
                 const dx = point.x,
                   dz = point.z - pivot;
-                assert(Math.hypot(dx, dz) <= 10.1);
+                const gap = layout.design.jointGap;
                 const t = Math.min(
                   1,
-                  Math.max(0, (Math.abs(point.z) - 4.44) / 0.45),
+                  Math.max(0, (Math.abs(point.z) - Math.abs(pivot)) / gap + 0.5),
                 );
                 const angle =
                   hinges[2 * i + Number(point.z >= 0)] * t * t * (3 - 2 * t);

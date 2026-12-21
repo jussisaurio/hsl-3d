@@ -1,3 +1,4 @@
+import { coaches } from "../domain/coach.js";
 import * as T from "three";
 import { vehicleProfiles } from "../domain/fleet-assets.js";
 import { detail } from "../domain/fleet-detail.js";
@@ -5,7 +6,8 @@ import { clipCarriage } from "../carriage-view.js";
 import { carriageLighting } from "../carriage-light.js";
 import { cabLighting } from "../cab-light.js";
 import { fleetCapacity, vehicleInstances } from "../fleet-instances.js";
-import { mirrorRadius, indexVehicle, unpackVehicle } from "../fleet-buffers.js";
+import { mirrorRadius } from "../fleet-envelope.js";
+import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
 import { model } from "../vehicle-model.js";
 
 // Keep empty batches available for one initial upload. Subsequent empty
@@ -18,7 +20,7 @@ export function warmBatch(mesh) {
   });
 }
 
-function configure(mesh, mode, near) {
+function configure(mesh, mode, near, body, glass) {
   vehicleInstances(mesh, mode, near, mesh.glazing);
   const profile = vehicleProfiles[mode];
   if (profile.deck) mesh.layers.enable(2);
@@ -26,7 +28,15 @@ function configure(mesh, mode, near) {
     mesh.scale.x = -1;
     if (mesh.glazing) mesh.glazing.scale.x = -1;
   }
-  mesh.userData.mirrorRadius = mirrorRadius[mode];
+  // Workers measure both parts before transferring their geometry.
+  // The synchronous opening fallback has no worker packet.
+  mesh.userData.mirrorRadius = Math.max(
+    body?.mirrorRadius ?? mirrorRadius(mesh.geometry.attributes, coaches[mode]),
+    mesh.glazing
+      ? (glass?.mirrorRadius ??
+          mirrorRadius(mesh.glazing.geometry.attributes, coaches[mode]))
+      : 0,
+  );
   warmBatch(mesh);
 }
 
@@ -66,7 +76,7 @@ export function fleetBatches({ scene, paint, link, dashboard }) {
       : indexVehicle(model(mode, near));
     const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
     try {
-      configure(mesh, mode, near);
+      configure(mesh, mode, near, packet);
       scene.add(mesh);
       active.set(id, mesh);
       shells.delete(id);
@@ -115,8 +125,8 @@ export function fleetBatches({ scene, paint, link, dashboard }) {
         ...dashboard.uniforms,
       };
       mesh.loadLight = lighting.load;
-      configure(mesh, mode, true);
-      if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes);
+      configure(mesh, mode, true, parts.body, parts.glass);
+      if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes, coaches[mode]);
       staging.add(mesh, glass);
 
       await Promise.race([

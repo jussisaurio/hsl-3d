@@ -1,3 +1,4 @@
+import { coaches } from "../domain/coach.js";
 import * as T from "three";
 import { displayMaterial, renderPortrait } from "../optics.js";
 import { fleetBodies } from "../domain/fleet.js";
@@ -7,7 +8,8 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
   // Three defines USE_INSTANCING only in the vertex program. A separate
   // fragment define keeps scene shadow and reflection maps out of previews.
   const previewPaint = paintShader.clone();
-  previewPaint.uniforms = paintShader.uniforms;
+  const panel = new T.Vector3();
+  previewPaint.uniforms = { ...paintShader.uniforms, previewPanel: { value: panel } };
   previewPaint.defines = { PREVIEW: 1 };
   const preview = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
@@ -52,7 +54,11 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
     }
     const road = family === "coach";
     const subject = new T.Mesh(geometry(v.mode), previewPaint);
-    if (road) subject.scale.x = -1;
+    if (road) {
+      const layout = coaches[v.mode];
+      panel.set(layout.length, layout.cars[0].axle, layout.runningGear.height);
+      subject.scale.x = -1;
+    }
     preview.add(subject);
     const { length: l, width: w } = fleetBodies[v.mode];
     const target = l <= 34 ? 0 : -l / 2 + 10;

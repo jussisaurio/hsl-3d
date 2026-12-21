@@ -83,9 +83,6 @@ export function uploadInstances(attribute, count) {
   attribute.needsUpdate = true;
 }
 
-// Bounds about the unscaled instance origin. Include the articulated
-// ends at full rotation, moving passengers, wheels, flags and antennas.
-export const mirrorRadius = { bus: 10, tram: 17, train: 40, ferry: 20 };
 const bounds = new Sphere();
 function reflectedCount(mesh, view) {
   const { offsets, grades } = mesh.geometry.attributes;

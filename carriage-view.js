@@ -1,4 +1,4 @@
-import {finishStride,leafMotion} from "./coach-doors.js";
+import {finishStride,leafMotion} from "./domain/coach-doors.js";
 import { Box3, Frustum, Matrix4, Vector3 } from "three";
 
 // Consecutive fittings and seats usually occupy the same part of a car.
@@ -19,7 +19,7 @@ export function carriageBounds(position, index, finishCodes, layout) {
       // Other cabin animation moves vertices by less than the 10 cm pad.
       if (finish >= finishStride) {
         box.expandByPoint(point);
-        const {unplug,travel} = leafMotion(finish);
+        const {unplug,travel} = leafMotion(finish, layout);
         point.x -= unplug;
         point.z += travel;
       } else if (hub && finish === 14) {
@@ -45,7 +45,23 @@ export function carriageBounds(position, index, finishCodes, layout) {
 }
 
 const point = new Vector3();
-export function clipCarriage(mesh, boxes) {
+// Include the complete door sweep in the lever arm. Each vertex bends
+// about the joint on its own side of the centre. The farthest X and Z
+// of a cluster need not belong to the same vertex, so this is conservative.
+export function hingeRadius(boxes, rail) {
+  const pivot = rail.anchors.rearJoint;
+  let squared = 0;
+  for (let k = 0; k < boxes.length; k += 6) {
+    const x = Math.max(Math.abs(boxes[k]), Math.abs(boxes[k + 3]));
+    const z = Math.max(Math.abs(boxes[k + 2]), Math.abs(boxes[k + 5]));
+    const arm = Math.max(pivot, z - pivot);
+    squared = Math.max(squared, x * x + arm * arm);
+  }
+  return Math.sqrt(squared);
+}
+
+export function clipCarriage(mesh, boxes, layout) {
+  const radius = layout?.rail ? hingeRadius(boxes, layout.rail) : 0;
   const g = mesh.geometry;
   const clip = new Matrix4(),
     local = new Matrix4(),
@@ -80,10 +96,9 @@ export function clipCarriage(mesh, boxes) {
       view.setFromProjectionMatrix(local.premultiply(clip));
       const { offsets, grades, hinges } = g.attributes;
       if (hinges) {
-        // Articulated sections rotate around pivots at ±14/3 m.
         // Arc length bounds chord length, including the joint blend.
         const displacement =
-          10.1 * Math.max(Math.abs(hinges.getX(i)), Math.abs(hinges.getY(i)));
+          radius * Math.max(Math.abs(hinges.getX(i)), Math.abs(hinges.getY(i)));
         for (const plane of view.planes) plane.constant += displacement;
       }
       // The vertex shader linearly interpolates from the centre bogie

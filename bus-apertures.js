@@ -1,4 +1,4 @@
-import { finishStride } from "./coach-doors.js";
+import { finishStride } from "./domain/coach-doors.js";
 import { BufferAttribute } from "three";
 
 // Excise boarding apertures during mesh construction, never using a fragment

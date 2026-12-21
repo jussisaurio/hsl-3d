@@ -1,3 +1,5 @@
+import { mirrorRadius } from "./fleet-envelope.js";
+import { coaches } from "./domain/coach.js";
 import { meshSphere } from "./mesh-sphere.js";
 import { indexVehicle } from "./fleet-buffers.js";
 
@@ -26,6 +28,10 @@ export function sendFleetParts(
     if (boxes) transfer.push(boxes.buffer);
     parts[role] = {
       boxes,
+      mirrorRadius:
+        role === "body" || role === "glass"
+          ? mirrorRadius(geometry.attributes, coaches[mode])
+          : undefined,
       index,
       attributes,
       bounds: meshSphere(attributes.position.array, 3),

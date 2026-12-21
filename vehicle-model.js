@@ -1,6 +1,6 @@
 import { hasBody, isCoach, vehicleProfiles } from "./domain/fleet-assets.js";
 import { bodySize, fleetBodies } from "./domain/fleet.js";
-import {leafTag} from "./coach-doors.js";
+import {leafTag} from "./domain/coach-doors.js";
 import {coaches} from "./domain/coach.js";
 import { cutBoardingBays } from "./bus-apertures.js";
 import { vehicleFront } from "./vehicle-front.js";

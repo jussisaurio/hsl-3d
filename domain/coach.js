@@ -1,3 +1,4 @@
+import { doorMotions } from "./coach-doors.js";
 import { railSamples } from "./rail-profile.js";
 import { coachDesigns } from "./coach-designs.js";
 
@@ -174,10 +175,18 @@ export function compileCoach(design) {
       flank: width / 2,
       landing: width / 2 - 0.595,
       sillDepth: 0.29,
+      motions: doorMotions(pitch),
       halfOpening: pitch / 2 - 0.034,
       lintel: 2.59,
       shellCut: -width / 2 + recess,
       cabinCut: -width / 2 + 0.165,
+    },
+    diffuser: {
+      offset: 0.59,
+      height: 2.625,
+      thickness: 0.066,
+      width: 0.106,
+      length: depth - 0.18,
     },
     rearAxle: tail.centre + tail.axle,
     rail:

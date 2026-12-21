@@ -5,7 +5,7 @@ import * as T from "three";
 import { coaches, compileCoach } from "../domain/coach.js";
 import { closeModel } from "../cabin-model.js";
 import { cabView } from "../cab-view.js";
-import { leafMotion } from "../coach-doors.js";
+import { leafMotion } from "../domain/coach-doors.js";
 
 // The first passenger bay becomes a doorway. Move the rear door, change
 // spacing and turn a seating bank around without touching the renderer.
@@ -74,7 +74,7 @@ for (const [name, layout] of Object.entries({ ...coaches, variant })) {
       const glassCoat = glass.attributes.coat;
       const centres = new Set();
       for (let i = 0; i < glassCoat.count; i += 6) {
-        if (!leafMotion(glassCoat.getW(i))) continue;
+        if (!leafMotion(glassCoat.getW(i), layout)) continue;
         const z = glass.attributes.position.getZ(i);
         const door = layout.doors.find(
           (d) => Math.abs(d - z) < layout.pitch / 2,

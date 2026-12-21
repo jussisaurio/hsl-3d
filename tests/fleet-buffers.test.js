@@ -1,3 +1,6 @@
+import { coaches } from "../domain/coach.js";
+import { leafMotion } from "../domain/coach-doors.js";
+import { mirrorRadius } from "../fleet-envelope.js";
 import { openingRequest, shellRequest, cabinGroups } from "../domain/fleet-assets.js";
 import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
@@ -10,7 +13,7 @@ import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three
 import { closeModel } from "../cabin-model.js";
 import { model } from "../vehicle-model.js";
 import { layoutCarriage } from "../carriage-atlas.js";
-import { mirrorFleet, mirrorRadius, indexVehicle, unpackVehicle, uploadInstances } from "../fleet-buffers.js";
+import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fleet-buffers.js";
 
 // Compare the posed mesh inputs independently of the worker packing path.
 // Retain all original triangles except those with two identical skinning inputs.
@@ -124,16 +127,24 @@ globalThis.self = {
     const key = mode + "/" + kind;
     assert(!Object.hasOwn(snapshots, key), "Duplicate worker reply " + key);
     snapshots[key] = models.digest("hex");
-    for (const geometry of Object.values(expected)) {
-      const positions = geometry.attributes.position.array;
-      for (let i = 0; i < positions.length; i += 3) {
-        const x = positions[i], y = positions[i+1], z = Math.abs(positions[i+2]);
-        const pivot = 14 / 3;
-        const radius = mode === "tram"
-          ? Math.hypot(y, pivot + Math.hypot(x, z - pivot))
-          : Math.hypot(x, y, z);
-        assert(radius + 1 <= mirrorRadius[mode], mode);
-        if (mode === "train") assert(z <= train.length / 2);
+    for (const [role, geometry] of Object.entries(expected)) {
+      const coach = coaches[mode];
+      const {position, coat} = geometry.attributes;
+      const limit = parts[role].mirrorRadius;
+      assert.equal(limit, mirrorRadius(geometry.attributes, coach));
+      for (let i = 0; i < position.count; i++) {
+        const leaf = coach && leafMotion(coat.getW(i),coach);
+        const y = position.getY(i);
+        for (let phase = 0; phase <= (leaf ? 2 : 0); phase++) {
+          const x = position.getX(i) - (phase ? leaf.unplug : 0);
+          const z = Math.abs(position.getZ(i) + (phase === 2 ? leaf.travel : 0));
+          const pivot = coach?.rail?.anchors.rearJoint;
+          const radius = pivot
+            ? Math.hypot(y, pivot + Math.hypot(x, z - pivot))
+            : Math.hypot(x, y, z);
+          assert(radius + 1 <= limit + 1e-6, mode);
+          if (mode === "train") assert(z <= train.length / 2);
+        }
       }
     }
     for (const [role,geometry] of Object.entries(expected)) verify(geometry, unpackVehicle(parts[role]));
@@ -151,6 +162,15 @@ async function loadWorker(role) {
     assert.equal(bootstrap.includes(entries[0]), role === "exterior");
     // Bundled workers must load without a page or renderer.
     await import("../dist-pages/" + entries[0]);
+  } else if (process.argv.includes("--dist")) {
+    // A standard local Vite build has no Pages service worker manifest.
+    const { readdir } = await import("node:fs/promises");
+    const directory = new URL("../dist/assets/", import.meta.url);
+    const entries = (await readdir(directory)).filter(
+      name => name.startsWith(role + ".worker-") && name.endsWith(".js"),
+    );
+    assert.equal(entries.length, 1, "Expected one bundled " + role + " worker");
+    await import(new URL(entries[0], directory));
   } else await import("../" + role + ".worker.js");
   return self.onmessage;
 }
@@ -196,10 +216,10 @@ for (const size of [2, 4, 16]) {
 
 const view = new Frustum().setFromProjectionMatrix(new Matrix4());
 const batch = new InstancedMesh(undefined, undefined, 3);
-batch.userData.mirrorRadius = mirrorRadius.bus;
+batch.userData.mirrorRadius = mirrorRadius(model("bus", true).attributes, coaches.bus);
 batch.glazing = new InstancedMesh(undefined, undefined, 3);
 batch.setMatrixAt(0, new Matrix4().makeTranslation(-100, 0, 0));
-batch.setMatrixAt(1, new Matrix4().makeTranslation(10, 0, 0));
+batch.setMatrixAt(1, new Matrix4().makeTranslation(batch.userData.mirrorRadius, 0, 0));
 batch.setMatrixAt(2, new Matrix4().makeTranslation(49, 0, 0));
 const empty = new InstancedMesh(undefined, undefined, 0);
 const batches = [batch, empty];
@@ -230,7 +250,9 @@ batch.scale.x = 1;
 view.setFromProjectionMatrix(new Matrix4());
 batch.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
 checkMirror(0);
-batch.userData.mirrorRadius = mirrorRadius.train;
+batch.userData.mirrorRadius = mirrorRadius(model("train", true).attributes);
+// Only the combination of the 6 m bend and 3 m grade reaches the frustum.
+batch.setMatrixAt(2, new Matrix4().makeTranslation(batch.userData.mirrorRadius + 9, 0, 0));
 for (const name of ["offsets", "grades"])
   batch.geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(12), 4));
 checkMirror(0);
