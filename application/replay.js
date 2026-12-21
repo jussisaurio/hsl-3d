@@ -1,13 +1,25 @@
-import { introRide, replaySecond, rideSpan } from "../domain/replay.js";
+import {
+  arrivalSkip,
+  introRide,
+  replaySecond,
+  rideSpan,
+} from "../domain/replay.js";
 
 // The frame clock is in milliseconds. Recording timestamps are HFP seconds.
 // All streams share one playhead, including during a seek from the pavement.
 export function createReplay(streams) {
   let span, origin, pausedAt, voyage;
+  let playback = Object.freeze({ streams, crossing: false });
 
   function start(interval, now, crossing) {
     span = interval;
     voyage = crossing;
+    playback = Object.freeze({
+      streams,
+      from: span.from,
+      until: span.until,
+      crossing: !!voyage,
+    });
     origin = pausedAt ?? now;
   }
 
@@ -52,12 +64,18 @@ export function createReplay(streams) {
     return introRide;
   }
 
-  function watchArrival(wait, now) {
-    if (!voyage || !wait || pausedAt !== undefined) return;
-    const seconds = wait(time(now));
-    if (!(seconds > 60)) return false;
-    // Keep the final approach visible in real time.
-    origin -= (seconds - 25) * 1000;
+  function watchArrival(cue, now) {
+    if (!voyage || cue?.window !== playback || pausedAt !== undefined) return;
+    const current = time(now);
+    const seconds = cue.due - current;
+    // Recheck the advertised call at activation. Never seek into another
+    // loop because a button survived a chapter change or a long pause.
+    if (
+      current < cue.observed ||
+      !(seconds > arrivalSkip.minimumWait && seconds <= span.period)
+    )
+      return false;
+    origin -= (seconds - arrivalSkip.lead) * 1000;
     return true;
   }
 
@@ -71,11 +89,6 @@ export function createReplay(streams) {
     watchArrival,
     canReplayIntro: () => !!intro(),
     crossingFor: (id) => (voyage?.id === id ? voyage : undefined),
-    window: () => ({
-      streams,
-      from: span?.from,
-      until: span?.until,
-      crossing: !!voyage,
-    }),
+    window: () => playback,
   };
 }

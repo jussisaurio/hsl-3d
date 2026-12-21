@@ -190,7 +190,14 @@ try {
                 ),
               );
             }
-            if (crossing) await shot("incoming");
+            if (crossing) {
+              await page.waitForFunction(() =>
+                document.querySelector("#walk-bearing")?.getAttribute("aria-label")
+                  ?.includes("Face Tram 2 · Replay stop at H0431"),
+              );
+              assert.match(await bearing.innerText(), /Messukeskus/);
+              await shot("incoming");
+            }
             const predicted = await bearing.locator("em").innerText();
             assert.match(predicted, /^≈\d+ s$/);
             const waiting = Date.now();

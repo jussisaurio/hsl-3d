@@ -57,6 +57,13 @@ export function rideSpan(ride, streams) {
   return replaySpan(points[first].time, points[last].time);
 }
 
+// Seconds on the recording clock. Leave the final approach visible.
+export const arrivalSkip = Object.freeze({
+  minimumWait: 60,
+  lead: 25,
+  approach: 40,
+});
+
 export function crossingChapter(data, chapter) {
   const { rows, arrival, approach, reverse, ferryId } = data;
   const ids = new Set();

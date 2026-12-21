@@ -261,7 +261,8 @@ export function enterCode(key) {
 let closed = false;
 import "./boarding.css";
 import { replayWindow, watchArrival } from "./feed.js";
-import { recordedWait } from "./replay-wait.js";
+import { labels } from "./presentation/transit-modes.js";
+import { recordedConnection } from "./application/recorded-connection.js";
 import { sightings } from "./stop-search.js";
 import { terminus } from "./domain/gtfs.js";
 import { streetTarget, bearing } from "./walk-guide.js";
@@ -369,7 +370,7 @@ skip.title = "Jump to the approaching service in this replay";
 skip.hidden = true;
 skip.onclick = () => {
   if (active && !skip.hidden && wanted?.arrived && target === wanted) {
-    wanted.faceArrival = watchArrival(wanted.wait);
+    wanted.connection?.skip(watchArrival);
     skip.hidden = true;
   }
 };
@@ -659,7 +660,6 @@ function scan(
         (trail.progress != null ? " · Hold to follow estimated path" : "");
       if (guide.getAttribute("aria-label") !== guide.title)
         guide.setAttribute("aria-label", guide.title);
-      guide.removeAttribute("aria-label");
       return;
     }
   }
@@ -678,43 +678,31 @@ function scan(
         line,
         wanted.to,
       )[0];
-    const vehicle = nearest?.next ? nearest.v : null;
+    let arrival;
+    if (!online) {
+      const window = replayWindow();
+      if (wanted.connection?.window !== window)
+        wanted.connection = recordedConnection(wanted, rows, window);
+      arrival = wanted.connection?.read(time, vehicles);
+      canSkip = !!arrival?.canSkip;
+    }
+    const wait = arrival?.seconds;
+    const vehicle = nearest?.next ? nearest.v : arrival?.vehicle;
     incoming = vehicle?.id;
     wanted.x = vehicle?.x ?? row.x;
     wanted.z = vehicle?.z ?? row.z;
-    const mode = wanted.mode === "tram" ? "Tram" : "Bus";
-    let destinationName = vehicle?.to || wanted.to || row.name;
+    if (arrival?.face) {
+      // Leave room on the track side as the vehicle draws alongside.
+      faceGuide(bearing(wanted.x - x, wanted.z - z, walkYaw) + 0.16, false);
+    }
+    const mode = labels[wanted.mode];
+    const destinationName = vehicle?.to || wanted.to || row.name;
     write(
       detail,
-      vehicle
+      nearest?.next
         ? mode + " · " + row.code + " next"
         : (online ? "Waiting · " : "Replay · ") + row.code,
     );
-    let wait;
-    if (!online) {
-      const window = replayWindow();
-      if (wanted.until !== window.until && rows.some((p) => p.code === row.code)) {
-        wanted.until = window.until;
-        wanted.wait = recordedWait(wanted, rows, window);
-      }
-      wait = wanted.wait?.(time);
-      canSkip = window.crossing && wait > 60;
-      // The crossing has a single connecting tram. Point the guide at
-      // its actual approach instead of the pole behind the shelter.
-      if (window.crossing && wait <= 40) {
-        const tram = vehicles.find(v => v.mode === "tram" && v.line === line);
-        if (tram) {
-          wanted.x = tram.x;
-          wanted.z = tram.z;
-          destinationName = tram.to;
-          if (wanted.faceArrival) {
-            // Leave room on the track side as the tram draws alongside.
-            faceGuide(bearing(tram.x - x, tram.z - z, walkYaw) + 0.16, false);
-            wanted.faceArrival = false;
-          }
-        }
-      }
-    }
     write(heading, line + " · " + destinationName);
     write(
       range,
@@ -723,7 +711,9 @@ function scan(
         : wait >= 120 ? "≈" + Math.round(wait / 60) + " min" : "≈" + wait + " s",
     );
     const title = vehicle
-      ? "Face " + mode + " " + line + " · Reports " + row.code + " next"
+      ? "Face " + mode + " " + line + (online
+        ? " · Reports " + row.code + " next"
+        : " · Replay stop at " + row.code + " in about " + wait + " seconds")
       : "Face " +
         row.name +
         " · Waiting for " +
@@ -759,7 +749,7 @@ function scan(
       name
     : next
       ? next.line + (next.live ? " · Live " : " · Scheduled ") + next.when
-      : (mode === "tram" ? "Tram " : "Bus ") + code + " · " + lines;
+      : labels[mode] + " " + code + " · " + lines;
   write(heading, title);
   const feedback =
     notice && noticeCode === code && performance.now() < noticeUntil;
@@ -769,7 +759,7 @@ function scan(
       ? current.departedLine + " pulled away · " + code
       : feedback
         ? notice === "At stop" && id
-          ? (mode === "tram" ? "To tram · " : "To bus · ") + code
+          ? "To " + labels[mode].toLowerCase() + " · " + code
           : notice
         : current.obscured
           ? "Out of sight · " + code

@@ -84,8 +84,8 @@ const sampleFleet = createFleetSampler(observe);
 export const replayWindow = replay.window;
 export const canReplayIntro = replay.canReplayIntro;
 export const replayIntro = replay.replayIntro;
-export function watchArrival(wait) {
-  return replay.watchArrival(wait, performance.now());
+export function watchArrival(cue) {
+  return replay.watchArrival(cue, performance.now());
 }
 export function read(now, view) {
   const { rideSource, ferry } = view;
