@@ -1,3 +1,4 @@
+import { stopGuide } from "./presentation/stop-guide.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import * as T from "three";
 import { uploadSlot } from "./uploads.js";
@@ -14,12 +15,8 @@ let data,
   lastZ = Infinity;
 
 // The long destination panel runs down the right edge of each square.
-export function printGuide(
-  c,
-  slot,
-  { mode, code, name, lines: routes },
-  details,
-) {
+export function printGuide(c, slot, row, { lines, sequence }) {
+  const { mode, code, name, lines: routes } = row;
   const accent = mode === "tram" ? "#007957" : "#0078b6",
     ink = "#09264a";
   c.save();
@@ -40,20 +37,16 @@ export function printGuide(
   text(name, 16, 104, 33, ink, 307, true);
   rect(15, 119, 311, 2, accent);
   text("Linjat / Linjer", 16, 145, 17, ink, 300, true);
-  const lines = details?.length
-    ? details
-    : routes.split(" ", 7).map((line) => [line, ""]);
   let y = 171;
-  for (const [line, to] of lines) {
+  for (const { line, destination } of lines) {
     text(line, 16, y, 21, accent, 62, true);
-    text(to, 86, y, 17, ink, 238, true);
+    text(destination, 86, y, 17, ink, 238, true);
     y += 25;
   }
-  const [first, , ...sequence] = lines[0];
-  if (sequence.length && y < 379) {
+  if (sequence && y < 379) {
     rect(15, y, 311, 2, "#b7c8ce");
     text(
-      first + "   Seuraavat pysäkit / Följande hållplatser",
+      sequence.line + "   Seuraavat pysäkit / Följande hållplatser",
       16,
       y + 25,
       15,
@@ -62,9 +55,12 @@ export function printGuide(
       true,
     );
     y += 51;
-    const count = Math.min(sequence.length, Math.floor((478 - y) / 26) + 1);
+    const count = Math.min(
+      sequence.stops.length,
+      Math.floor((478 - y) / 26) + 1,
+    );
     rect(24, y - 6, 4, (count - 1) * 26, accent);
-    for (const stop of sequence.slice(0, count)) {
+    for (const stop of sequence.stops.slice(0, count)) {
       c.beginPath();
       c.arc(26, y - 6, 5, 0, Math.PI * 2);
       c.fillStyle = accent;
@@ -74,14 +70,7 @@ export function printGuide(
     }
   }
   rect(0, 483, 344, 29, "#dde8ef");
-  text(
-    "HSL   /   HRT                                    12.2026",
-    17,
-    503,
-    14,
-    ink,
-    303,
-  );
+  text("HSL   /   HRT", 17, 503, 14, ink, 303);
   c.translate(362, 510);
   c.rotate(-Math.PI / 2);
   rect(0, 0, 508, 82, "#fafbf9");
@@ -117,7 +106,8 @@ export function updateGuides(rows, x, z, dist, cells = rows) {
   const ids = [];
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    if (row.shelter && Math.hypot(x - row.shelter.x, z - row.shelter.z) < 62) ids.push(i);
+    if (row.shelter && Math.hypot(x - row.shelter.x, z - row.shelter.z) < 62)
+      ids.push(i);
   }
   ids.sort(
     (a, b) =>
@@ -147,10 +137,7 @@ export function updateGuides(rows, x, z, dist, cells = rows) {
     }
     for (const [slot, i] of ids.entries()) {
       const row = rows[i];
-      const lines = data?.boards[row.code]?.map((line) =>
-        line.map((j) => data.words[j]),
-      );
-      printGuide(context, slot, row, lines);
+      printGuide(context, slot, row, stopGuide(row, data));
       boardUniforms.guideSlots.value.setComponent(slot, cells.indexOf(row));
     }
     boardUniforms.guideSheet.value.needsUpdate = true;

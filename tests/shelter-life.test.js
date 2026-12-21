@@ -14,6 +14,44 @@ const rows = JSON.parse(fs.readFileSync("public/stops.json"));
 const { boards, words } = JSON.parse(
   fs.readFileSync("public/stop-boards.json"),
 );
+import {
+  stopGuide,
+  encodeGuides,
+  printedServices,
+} from "../presentation/stop-guide.js";
+const partial = encodeGuides({
+  test: [
+    { line: "67", destination: "Torpparinmäki", onward: ["A", "B"] },
+    { line: "68", destination: "Viikki", onward: ["C"] },
+  ],
+});
+const fixture = { code: "test", lines: "1 67 68" };
+assert.deepEqual(stopGuide(fixture, partial), {
+  lines: [
+    { line: "1", destination: "" },
+    { line: "67", destination: "Torpparinmäki" },
+    { line: "68", destination: "Viikki" },
+  ],
+  sequence: { line: "67", stops: ["A", "B"] },
+});
+assert.equal(stopGuide(fixture).sequence, undefined);
+assert.deepEqual(stopGuide({ ...fixture, lines: "1 68" }, partial).lines, [
+  { line: "1", destination: "" },
+  { line: "68", destination: "Viikki" },
+]);
+for (const row of decodeStops(rows)) {
+  if (!row.shelter) continue;
+  const guide = stopGuide(row, { boards, words });
+  assert.deepEqual(
+    guide.lines.map((item) => item.line),
+    printedServices(row.lines),
+    row.code,
+  );
+  assert.deepEqual(
+    guide.lines.map((item) => item.line),
+    stopGuide(row).lines.map((item) => item.line),
+  );
+}
 let maps = 0,
   matches = 0;
 for (const [, , angle, flags, id, , lines, x, z] of rows) {

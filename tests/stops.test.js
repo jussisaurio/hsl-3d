@@ -261,19 +261,44 @@ console.log(
 
 // Compare compact worker output with the original RGBA bytes, including
 // the station names, route numbers and both destination panel backgrounds.
-const { paintLabel, packLabel, restoreLabel } =
-  await import("../stop-label.js");
+const { compileCard, stopCard } = await import("../presentation/stop-card.js");
+const { paintLabel } = await import("../stop-label.js");
+// A non-square card crosses the old 14-bit offset boundary. Exercise
+// every address, including the last texel, between two occupied layers.
+{
+  const wide = compileCard({
+    width: 149,
+    height: 139,
+    headerEnd: 31,
+    displayStart: 67,
+  });
+  const source = Uint32Array.from(
+    { length: wide.pixels },
+    (_, i) => 0xff000000 + i,
+  );
+  const target = new Uint32Array(3 * wide.pixels).fill(17);
+  const colors = new Map();
+  const packed = wide.pack(source, colors, wide.scratch());
+  wide.restore(target, wide.pixels, packed, Uint32Array.from(colors.keys()));
+  assert.deepEqual(target.subarray(wide.pixels, 2 * wide.pixels), source);
+  assert.equal(target[wide.pixels - 1], 17);
+  assert.equal(target[wide.pixels * 2], 17);
+  assert.throws(
+    () => wide.pack(source.subarray(1), colors, wide.scratch()),
+    RangeError,
+  );
+}
 const context = createCanvas(128, 128).getContext("2d", { alpha: false });
 const colors = new Map(),
-  scratch = new Uint32Array(16387);
+  scratch = stopCard.scratch();
 const central = stops.filter(([x, z]) => x * x + z * z <= 2700 ** 2);
 const layers = central.map((row) =>
-  packLabel(paintLabel(context, decodeStop(row)), colors, scratch),
+  stopCard.pack(paintLabel(context, decodeStop(row)), colors, scratch),
 );
 const palette = Uint32Array.from(colors.keys());
 const words = new Uint32Array(3 * 16384).fill(0x12345678);
 for (const [i, row] of central.entries()) {
-  restoreLabel(words, 16384, layers[i], palette);
+  stopCard.restore(words, 16384, layers[i], palette);
   const bytes = new Uint8ClampedArray(words.buffer, 65536, 65536);
   assert.deepEqual(bytes, paintLabel(context, decodeStop(row)));
   assert.equal(words[16383], 0x12345678);
@@ -313,10 +338,30 @@ console.log(
 );
 
 // Guard the electronic display at the exact UV crop used in stops.js.
-const { paintPanel, panelWidth, splitRoutes, supported } =
+const { paintPanel, paintDepartures, panelWidth, splitRoutes, supported } =
   await import("../stop-led.js");
 const { printedLines } = await import("../stop-label.js");
 const display = new Uint32Array(128 * 128);
+{
+  const label = stopCard.words(paintLabel(context, decodeStop(nearest)));
+  const boundary = stopCard.displayStart * stopCard.width;
+  const printed = label.slice(0, boundary);
+  paintDepartures(label, ["600  2 MIN", "67  4 MIN"]);
+  assert.deepEqual(label.subarray(0, boundary), printed);
+  assert(label.subarray(boundary).includes(0xffffffff));
+  const blank = (from, to) =>
+    label.subarray(from * 128, to * 128).every((color) => color === 0xff000000);
+  for (const line of ["600 2 MIN", "Ä 12:45"]) {
+    paintDepartures(label, [line, line]);
+    // The shader samples y from .55 to .94, leaving 49 complete rows.
+    assert(blank(64, 71) && blank(120, 128));
+    assert(!blank(71, 95) && !blank(95, 120));
+    const first = label.slice(71 * 128, 95 * 128);
+    paintDepartures(label, [line]);
+    assert.deepEqual(label.subarray(71 * 128, 95 * 128), first);
+    assert(blank(95, 128));
+  }
+}
 let wrapped = 0;
 for (const [, , , , code, name, services] of stops) {
   assert(supported(name + services), code);

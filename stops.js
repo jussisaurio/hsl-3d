@@ -9,7 +9,8 @@ import { streetRegister } from "./street-register.js";
 import { nearestStops } from "./domain/street-stop.js";
 import { stopRadius, stopRefreshDistance } from "./domain/street.js";
 import { paintDepartures } from "./stop-led.js";
-import { paintLabel, restoreLabel } from "./stop-label.js";
+import { stopCard } from "./presentation/stop-card.js";
+import { paintLabel } from "./stop-label.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail } from "./domain/fleet-detail.js";
@@ -108,7 +109,7 @@ function batch(name, geometry, count, transparent = false) {
       if(surface.x==${finish.light}.)base=tint*(daylight?.93:1.55);
       if(surface.x==${finish.pole}.||surface.x==${finish.departure}.){
         vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
-        vec2 custom=surface.x==${finish.pole}.?vec2(.02,.53)+uv*vec2(.96,.45):vec2(.02,.06)+uv*vec2(.96,.39);
+        vec2 custom=surface.x==${finish.pole}.?${stopCard.plate.origin}+uv*${stopCard.plate.scale}:${stopCard.display.origin}+uv*${stopCard.display.scale};
         base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
         if(surface.x==${finish.departure}.)base=vec3(.065,.067,.067)+base*vec3(1.43,.816,.09);
         else if(!daylight)base*=.84;
@@ -116,7 +117,7 @@ function batch(name, geometry, count, transparent = false) {
       if(surface.x==${finish.timetable}.||surface.x==${finish.header}.){
         vec2 uv=gl_FrontFacing?st:vec2(1.-st.x,st.y);
         bool strip=surface.x==${finish.header}.;
-        vec2 custom=vec2(.02,.53)+vec2(uv.x,strip?uv.y:clamp(uv.y*3.-2.,0.,1.))*vec2(.96,.45);
+        vec2 custom=${stopCard.plate.origin}+vec2(uv.x,strip?uv.y:clamp(uv.y*3.-2.,0.,1.))*${stopCard.plate.scale};
         base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
         if(!strip&&uv.y<.666){
           float row=abs(fract(uv.y*22.)-.5);
@@ -190,7 +191,7 @@ function batch(name, geometry, count, transparent = false) {
 }
 
 export function createStopTexture(canvas) {
-  const texture = new T.DataArrayTexture(new Uint8Array(maximum * 128 * 128 * 4), 128, 128, maximum);
+  const texture = new T.DataArrayTexture(new Uint8Array(maximum * stopCard.bytes), stopCard.width, stopCard.height, maximum);
   texture.generateMipmaps = true;
   texture.minFilter = T.LinearMipmapLinearFilter;
   texture.magFilter = T.LinearFilter;
@@ -207,7 +208,8 @@ export function installStops(scene) {
   group = new T.Group();
   scene.add(group);
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
+  canvas.width = stopCard.width;
+  canvas.height = stopCard.height;
   ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   atlas = createStopTexture(document.getElementById?.("city"));
   words = new Uint32Array(atlas.image.data.buffer);
@@ -248,11 +250,11 @@ export function refreshStopBoard(ref) {
 }
 function label(i,row) {
   const cached = prepared.get(row);
-  const start = i*128*128;
-  if (cached) restoreLabel(words,start,cached.layer,cached.palette);
-  else atlas.image.data.set(paintLabel(ctx,row), start*4);
+  const start = i * stopCard.pixels;
+  if (cached) stopCard.restore(words, start, cached.layer, cached.palette);
+  else atlas.image.data.set(paintLabel(ctx,row), i * stopCard.bytes);
   const departures=departureSigns.read(row)?.lines;
-  if(departures)paintDepartures(words.subarray(start,start+16384),departures);
+  if(departures)paintDepartures(words.subarray(start,start + stopCard.pixels),departures);
   atlas.addLayerUpdate(i);
 }
 

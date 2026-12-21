@@ -1,3 +1,6 @@
+import { stopCard } from "./presentation/stop-card.js";
+const { width: stride, displayStart } = stopCard;
+const inset = 5;
 // Five columns per character, low bit at the top. Leave three rows
 // above the capitals for the dots, ring and acute accent.
 const glyphs = {
@@ -45,11 +48,12 @@ const glyphs = {
   ".": [96, 96],
   ",": [64, 32],
   "´": [2, 1],
-  ":": [36,36],
+  ":": [36, 36],
   "?": [2, 1, 81, 9, 6],
 };
+const accentRows = 3;
 for (const columns of Object.values(glyphs))
-  for (let i = 0; i < columns.length; i++) columns[i] <<= 3;
+  for (let i = 0; i < columns.length; i++) columns[i] <<= accentRows;
 for (const [letter, base, marks] of [
   ["Ä", "A", [0, 2, 0, 2, 0]],
   ["Ö", "O", [0, 2, 0, 2, 0]],
@@ -73,7 +77,7 @@ export function supported(text) {
 // amber light and the regular texture mip chain filters distant lettering.
 function panel(words, text, top, scale) {
   text = text.toUpperCase();
-  const pitch = Math.min(scale, 118 / panelWidth(text));
+  const pitch = Math.min(scale, (stride - 2 * inset) / panelWidth(text));
   let u = 0;
   for (let i = 0; i < text.length; i++) {
     const cols = glyphs[text[i]] ?? glyphs["?"];
@@ -81,13 +85,13 @@ function panel(words, text, top, scale) {
       const x = Math.round(u * pitch);
       const n = Math.max(1, Math.round((u + 1) * pitch) - x);
       for (
-        let bits = cols[j], p = top * 128 + 5 + x;
+        let bits = cols[j], p = (displayStart + top) * stride + inset + x;
         bits;
-        bits >>= 1, p += 128 * scale
+        bits >>= 1, p += stride * scale
       ) {
         if (!(bits & 1)) continue;
         for (let y = 0; y < scale; y++) {
-          const k = p + 128 * y;
+          const k = p + stride * y;
           words[k] = 0xffffffff;
           if (n > 1) words[k + 1] = 0xffededed;
           if (n > 2) words[k + 2] = 0xffbdbdbd;
@@ -107,17 +111,39 @@ export function splitRoutes(routes) {
 }
 
 export function paintPanel(words, name, routes) {
-  panel(words, name, 70, 2);
+  panel(words, name, 6, 2);
   const split = splitRoutes(routes);
-  if (split < 0) panel(words, routes, 88, 3);
+  if (split < 0) panel(words, routes, 24, 3);
   else {
-    panel(words, routes.slice(0, split), 85, 2);
-    panel(words, routes.slice(split + 1), 100, 2);
+    panel(words, routes.slice(0, split), 21, 2);
+    panel(words, routes.slice(split + 1), 36, 2);
   }
 }
 
-export function paintDepartures(words,lines) {
-  words.fill(0xff000000,64*128);
-  panel(words,lines[0],71,3);
-  if(lines[1])panel(words,lines[1],96,3);
+// Keep the full seven-row glyph body on screen. Only reserve extra rows
+// when the actual line contains diacritics above the normal baseline.
+export function paintDepartures(words, lines) {
+  words.fill(0xff000000, displayStart * stride);
+  const { firstRow, endRow } = stopCard.display;
+  const rows = 2;
+  const pitch = (endRow - firstRow) / rows;
+  for (let i = 0; i < Math.min(rows, lines.length); i++) {
+    const text = lines[i].toUpperCase();
+    let marks = false;
+    for (const char of text) {
+      if (glyphs[char]?.some((bits) => bits & ((1 << accentRows) - 1))) {
+        marks = true;
+        break;
+      }
+    }
+    const height = 7 + (marks ? accentRows : 0);
+    const scale = Math.min(3, Math.floor((pitch - 2) / height));
+    const top = firstRow + Math.floor(i * pitch + (pitch - height * scale) / 2);
+    panel(
+      words,
+      text,
+      top - displayStart - (marks ? 0 : accentRows * scale),
+      scale,
+    );
+  }
 }
