@@ -1,3 +1,4 @@
+import { shelterLayout } from "./domain/shelter.js";
 import { onLand } from "./domain/fleet-assets.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { bodyGap, nearBody } from "./domain/vehicle-footprint.js";
@@ -50,17 +51,42 @@ function inside(body, x, z) {
 export function createWalkSweep() {
   const nearby = [],
     traffic = [];
-  let count;
-  function occupied(x, z) {
+  const shelters = [];
+  let count, shelterCount, startX, startZ;
+  function occupied(x, z, fromX = startX, fromZ = startZ) {
     if (streetBlocked(x, z, traffic)) return true;
+    for (let i = 0; i < shelterCount; i++)
+      if (crossesShelter(shelters[i], x, z, fromX, fromZ)) return true;
     for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
     return false;
   }
-  return function walkObstacles(eye, end, vehicles, filter, cars) {
+  return function walkObstacles(eye, end, vehicles, filter, cars, stops) {
     count = 0;
     traffic.length = 0;
     const travel = Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
     const padding = walkingProfile.radius;
+    startX = eye.x;
+    startZ = eye.z;
+    shelterCount = 0;
+    const { halfLength, halfDepth } = shelterLayout.walker;
+    const reach = travel + Math.hypot(halfLength, halfDepth);
+    if (stops)
+      for (const { shelter, angle } of stops) {
+        if (
+          !shelter ||
+          Math.abs(eye.x - shelter.x) > reach ||
+          Math.abs(eye.z - shelter.z) > reach
+        )
+          continue;
+        const frame = (shelters[shelterCount++] ??= {});
+        frame.x = shelter.x;
+        frame.z = shelter.z;
+        frame.c = Math.cos(angle);
+        frame.s = Math.sin(angle);
+        frame.boxes = shelter.bench
+          ? shelterLayout.withBench
+          : shelterLayout.barriers;
+      }
     for (const v of vehicles) {
       if (
         (filter && v.mode !== filter) ||
@@ -96,6 +122,32 @@ export function createWalkSweep() {
       Math.min(eye.x, end.x) <= right &&
       Math.max(eye.z, end.z) >= top &&
       Math.min(eye.z, end.z) <= bottom;
-    return count || traffic.length || station ? occupied : null;
+    return count || traffic.length || shelterCount || station ? occupied : null;
   };
+}
+
+// Test each actual slide segment in the shelter frame. A diagonal drag
+// can cross a thin pane between two otherwise unoccupied samples.
+function crossesShelter({ x, z, c, s, boxes }, endX, endZ, fromX, fromZ) {
+  const u = (fromX - x) * c + (fromZ - z) * s;
+  const v = (fromZ - z) * c - (fromX - x) * s;
+  const du = (endX - fromX) * c + (endZ - fromZ) * s;
+  const dv = (endZ - fromZ) * c - (endX - fromX) * s;
+  for (const box of boxes) {
+    const a = u - box.x,
+      b = v - box.z;
+    const w = box.halfLength + walkingProfile.radius;
+    const d = box.halfDepth + walkingProfile.radius;
+    // A newly streamed panel may already cover the player. Permit escape
+    // from that panel while still testing all the others.
+    if (Math.abs(a) < w && Math.abs(b) < d) continue;
+    if (
+      Math.abs(a + du / 2) >= w + Math.abs(du) / 2 ||
+      Math.abs(b + dv / 2) >= d + Math.abs(dv) / 2
+    )
+      continue;
+    if (Math.abs(a * dv - b * du) < w * Math.abs(dv) + d * Math.abs(du))
+      return true;
+  }
+  return false;
 }

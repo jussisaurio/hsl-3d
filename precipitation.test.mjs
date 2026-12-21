@@ -182,7 +182,7 @@ test("Rain and snow cover follows rotated shelter footprints and streamed roof c
   assert.equal(queries, 257);
   assert.equal(read(-9, 2), 12);
   assert.equal(read(-7, 2), -1000);
-  assert(Math.abs(read(-4, 4.82) - 4.58) < 0.001);
+  assert(Math.abs(read(-4, 4.82) - 4.5835) < 0.001);
   assert.equal(read(-3, 3), -1000);
   assert.equal(read(-4, 5.5), -1000);
   const mix = (x, side = 1) => {

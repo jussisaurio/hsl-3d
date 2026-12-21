@@ -1,3 +1,4 @@
+import { shelterLayout } from "../domain/shelter.js";
 import { insideShelter } from "../domain/street-stop.js";
 import { displayedReport } from "../domain/report-window.js";
 import {
@@ -120,7 +121,7 @@ function safe(p, v, path, list, world) {
     for (const stop of world.stops) {
       const { x: u, z: w } = stop;
       if ((x - u) ** 2 + (z - w) ** 2 < 0.77 ** 2) return false;
-      if (insideShelter(stop, x, z, 2.43, 1.13)) return false;
+      if (insideShelter(stop, x, z, shelterLayout.transfer)) return false;
     }
     for (const q of list)
       if (q !== p && (q.px - x) ** 2 + (q.pz - z) ** 2 < 0.78 ** 2)

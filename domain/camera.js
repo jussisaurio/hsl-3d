@@ -50,7 +50,7 @@ export function slideEye(eye, endX, endZ, roof, entrance, occupied, walkGround) 
   const clear = (a, b) =>
     roofFloor(a, b, roof, eye.y, walkGround) <= ceiling &&
     (!entrance || entrance(a, b) <= ceiling) &&
-    (!occupied || !occupied(a,b));
+    (!occupied || !occupied(a, b, x, z));
   if (!clear(x, z)) return null;
   const sx = dx / steps,
     sz = dz / steps;

@@ -1,3 +1,5 @@
+import { shelterLayout } from "../domain/shelter.js";
+import { finish } from "../presentation/stop-surfaces.js";
 import { streetRegister } from "../street-register.js";
 import { decodeStop } from "../street-stop-codec.js";
 import fs from "node:fs";
@@ -18,10 +20,21 @@ for (const [x, z, a, f, code, name, routes, sx, sz] of stops) {
 }
 global.document = { createElement: () => createCanvas(1024, 1024) };
 // Deliberately exceed the label atlas at an isolated synthetic interchange.
-const interchange = Array.from({ length: 80 }, (_, i) =>
-  [40000 + i, 40000, 0, 0, "S" + (1000 + i), "Test", "67"]);
-global.fetch = async (p) => new Response(p === "/stops.json"
-  ? JSON.stringify([...stops, ...interchange]) : fs.readFileSync("public" + p));
+const interchange = Array.from({ length: 80 }, (_, i) => [
+  40000 + i,
+  40000,
+  0,
+  0,
+  "S" + (1000 + i),
+  "Test",
+  "67",
+]);
+global.fetch = async (p) =>
+  new Response(
+    p === "/stops.json"
+      ? JSON.stringify([...stops, ...interchange])
+      : fs.readFileSync("public" + p),
+  );
 await loadTerrain();
 // Moving away before the upload turn must leave no blank guide texture.
 const row = decodeStop(stops.find((s) => s[3] & 2));
@@ -50,7 +63,11 @@ for (const [x, z] of [
   [-40000, -40000],
 ]) {
   updateStops(x, z, 80);
-  if (x === 40000) assert.deepEqual(streetRegister.nearby(x,z).map(row => row.code), interchange.map(row => row[4]));
+  if (x === 40000)
+    assert.deepEqual(
+      streetRegister.nearby(x, z).map((row) => row.code),
+      interchange.map((row) => row[4]),
+    );
   assert.equal(group.children.length, 5);
   for (const mesh of group.children) {
     assert.ok(mesh.count <= mesh.instanceMatrix.count);
@@ -70,6 +87,50 @@ for (const [x, z] of [
   }
   if (x === 126) {
     assert.ok(group.children.every((mesh) => mesh.count > 0));
+    // Recover each real shelter from the rendered slab centre, then
+    // verify its pane transforms and slot without assuming draw order.
+    const shells = streetRegister.nearby(x, z).filter((row) => row.shelter);
+    const frame = group.getObjectByName("stop-frame");
+    const glass = group.getObjectByName("stop-glass");
+    const faces = new Map();
+    for (let i = 0; i < frame.count; i++) {
+      const tag = frame.geometry.attributes.kind;
+      if (![finish.floor, finish.benchFloor].includes(tag.getX(i))) continue;
+      const m = frame.instanceMatrix.array,
+        k = i * 16;
+      const row = shells.find(
+        ({ shelter: s }) =>
+          Math.hypot(s.x - m[k + 12], s.z - m[k + 14]) < 0.001,
+      );
+      assert(row);
+      assert.equal(tag.getX(i) === finish.benchFloor, row.shelter.bench);
+      faces.set(tag.getY(i), {
+        row,
+        panes: new Set(shelterLayout.glass.panes),
+      });
+    }
+    assert(faces.size > 0);
+    for (let i = 0; i < glass.count; i++) {
+      const tag = glass.geometry.attributes.kind;
+      const { row, panes } = faces.get(tag.getY(i));
+      const m = glass.instanceMatrix.array,
+        k = i * 16;
+      const c = Math.cos(row.angle),
+        s = Math.sin(row.angle);
+      const dx = m[k + 12] - row.shelter.x,
+        dz = m[k + 14] - row.shelter.z;
+      const found = [...panes].find(
+        (p) => Math.hypot(dx * c + dz * s - p.x, dz * c - dx * s - p.z) < 0.001,
+      );
+      assert(found);
+      assert.equal(
+        tag.getX(i),
+        found.side ? finish.sideGlass : finish.rearGlass,
+      );
+      assert(Math.abs(Math.hypot(m[k], m[k + 2]) - found.width) < 0.0001);
+      panes.delete(found);
+    }
+    for (const { panes } of faces.values()) assert.equal(panes.size, 0);
     // The first pole and both sign faces belong to the closest stop.
     const distance = ([u, v]) => (u - x) ** 2 + (v - z) ** 2;
     const [u, v, a] = stops.reduce((p, q) =>
@@ -99,10 +160,18 @@ for (const [x, z] of [
         new Float32Array(color.toArray()),
       );
     }
-    compare(group.children[1], 0, 0, 1.52, 0, [0.104, 3.54, 0.104], 0x939fa1);
+    compare(
+      group.getObjectByName("stop-poles"),
+      0,
+      0,
+      1.52,
+      0,
+      [0.104, 3.54, 0.104],
+      0x939fa1,
+    );
     for (const sign of [-1, 1])
       compare(
-        group.children[3],
+        group.getObjectByName("stop-signs"),
         (sign + 1) / 2,
         sign * 0.049,
         2.95,
@@ -122,7 +191,8 @@ console.log(
 
 // Compare compact worker output with the original RGBA bytes, including
 // the station names, route numbers and both destination panel backgrounds.
-const { paintLabel, packLabel, restoreLabel } = await import("../stop-label.js");
+const { paintLabel, packLabel, restoreLabel } =
+  await import("../stop-label.js");
 const context = createCanvas(128, 128).getContext("2d", { alpha: false });
 const colors = new Map(),
   scratch = new Uint32Array(16387);
@@ -143,7 +213,7 @@ const bytes =
   palette.byteLength + layers.reduce((sum, l) => sum + l.byteLength, 0);
 assert(bytes < central.length * 16384);
 console.log("Lossless stop signs", central.length, "bytes", bytes);
-const signs = group.children[3];
+const signs = group.getObjectByName("stop-signs");
 const texture = signs.material.uniforms.labels.value;
 assert(texture.isDataArrayTexture && texture.generateMipmaps && !texture.flipY);
 assert.equal(texture.image.data.byteLength, 64 * 65536);
@@ -173,30 +243,35 @@ console.log(
 );
 
 // Guard the electronic display at the exact UV crop used in stops.js.
-const { paintPanel, panelWidth, splitRoutes, supported } = await import("../stop-led.js");
+const { paintPanel, panelWidth, splitRoutes, supported } =
+  await import("../stop-led.js");
 const { printedLines } = await import("../stop-label.js");
 const display = new Uint32Array(128 * 128);
 let wrapped = 0;
 for (const [, , , , code, name, services] of stops) {
   assert(supported(name + services), code);
   const routes = printedLines(services);
-  assert.equal(routes, services.split(" ").slice(0,7).join(" "));
+  assert.equal(routes, services.split(" ").slice(0, 7).join(" "));
   const split = splitRoutes(routes);
-  const lines = split < 0 ? [routes] : [routes.slice(0, split), routes.slice(split + 1)];
+  const lines =
+    split < 0 ? [routes] : [routes.slice(0, split), routes.slice(split + 1)];
   assert.equal(lines.join(" "), routes);
   for (const text of [name, ...lines]) {
-    assert(text.trim() && panelWidth(text.toUpperCase()) <= 118, code + " " + text);
+    assert(
+      text.trim() && panelWidth(text.toUpperCase()) <= 118,
+      code + " " + text,
+    );
   }
   display.fill(0);
   paintPanel(display, name, routes);
-  assert(display.subarray(70*128,90*128).some(Boolean));
-  assert(display.subarray(91*128,105*128).some(Boolean));
+  assert(display.subarray(70 * 128, 90 * 128).some(Boolean));
+  assert(display.subarray(91 * 128, 105 * 128).some(Boolean));
   if (split >= 0) {
     wrapped++;
-    assert(display.subarray(106*128,120*128).some(Boolean));
+    assert(display.subarray(106 * 128, 120 * 128).some(Boolean));
   }
-  assert(!display.subarray(0,70*128).some(Boolean));
-  assert(!display.subarray(120*128).some(Boolean));
+  assert(!display.subarray(0, 70 * 128).some(Boolean));
+  assert(!display.subarray(120 * 128).some(Boolean));
 }
 assert(wrapped > 0);
 console.log("Electronic panels", stops.length, "two-row route lists", wrapped);

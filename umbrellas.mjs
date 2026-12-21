@@ -1,3 +1,4 @@
+import { shelterLayout } from "./domain/shelter.js";
 import * as T from "three";
 
 // Local origin is the left hand. Tilt the shaft back toward the head.
@@ -105,8 +106,8 @@ export function umbrellas(compact, roofAt) {
         const x = p.px - q.x,
           z = p.pz - q.z;
         if (
-          Math.abs(x * q.c + z * q.s) < 2.68 &&
-          Math.abs(z * q.c - x * q.s) < 1.29
+          Math.abs(x * q.c + z * q.s) < shelterLayout.umbrella.halfLength &&
+          Math.abs(z * q.c - x * q.s) < shelterLayout.umbrella.halfDepth
         )
           return;
       }

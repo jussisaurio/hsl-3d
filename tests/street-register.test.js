@@ -33,9 +33,15 @@ test("search identifiers and street shelter coordinates cannot be interchanged",
   assert.equal(stop.bin, true);
   assert.equal(stop.mode, "tram");
   assert.deepEqual(stop.services, ["4", "14", "114"]);
-  assert.equal(insideShelter(stop, 123, 410, 2.4, 1.1), true);
   assert.equal(
-    insideShelter({ ...stop, angle: Math.PI / 2 }, 123, 410, 2.4, 1.1),
+    insideShelter(stop, 123, 410, { halfLength: 2.4, halfDepth: 1.1 }),
+    true,
+  );
+  assert.equal(
+    insideShelter({ ...stop, angle: Math.PI / 2 }, 123, 410, {
+      halfLength: 2.4,
+      halfDepth: 1.1,
+    }),
     false,
   );
   assert.throws(() => decodeStop(source.slice(0, 7)));

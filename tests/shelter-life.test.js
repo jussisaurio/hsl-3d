@@ -1,3 +1,4 @@
+import { shelterLayout } from "../domain/shelter.js";
 import { angleCount } from "../domain/pedestrian-rig.js";
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
@@ -41,6 +42,15 @@ const seats = [];
 collectSeats(seats, [1], 0, 0, 50000);
 assert.ok(seats.length > 400);
 for (const p of seats) {
+  const { row, c, s } = p.bench;
+  const dx = p.ax - row.shelter.x,
+    dz = p.az - row.shelter.z;
+  const along = dx * c + dz * s,
+    across = dz * c - dx * s;
+  const { bench } = shelterLayout;
+  assert(bench.seats.some((seat) => Math.abs(seat - along) < 1e-8));
+  assert(Math.abs(bench.seatZ - across) < 1e-8);
+  assert(Math.abs(along - bench.x) > 0.3);
   const out = { angles: new Float32Array(angleCount) };
   sit(p, out);
   for (const side of [0, 3]) {
@@ -53,7 +63,10 @@ for (const p of seats) {
   }
 }
 for (const angle of [0, 0.5, -1.6226, Math.PI * 0.87]) {
-  placeShelters(decodeStops([[0, 0, angle, 2, "H0010", "Test", "", 0, 0]]), () => 0);
+  placeShelters(
+    decodeStops([[0, 0, angle, 2, "H0010", "Test", "", 0, 0]]),
+    () => 0,
+  );
   for (const yaw of [angle, angle + Math.PI / 2, angle - 0.389]) {
     let last;
     for (let i = -500; i <= 500; i++) {

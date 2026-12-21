@@ -1,3 +1,5 @@
+import { shelterLayout } from "./domain/shelter.js";
+import { finish, floorGLSL } from "./presentation/stop-surfaces.js";
 import { departureSigns } from "./application/departure-signs.js";
 import { stopReference } from "./domain/stop-reference.js";
 import { stopLabelCache } from "./presentation/stop-label-cache.js";
@@ -22,6 +24,7 @@ import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 
+const { slab, roof, glass, bench } = shelterLayout;
 const maximum = 64;
 const print = { value: null },
   printed = { value: false };
@@ -45,9 +48,8 @@ let metal, poles, glazing, signs, contacts;
 const palette = new Map();
 
 
-// All nearby stops share five draw calls. Surface 1 is an illuminated strip,
-// 2 a printed sign, 3 a departure board and 4 a glass panel.
-function batch(geometry, count, transparent = false) {
+// All nearby stops share five draw calls.
+function batch(name, geometry, count, transparent = false) {
   const kind = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
   geometry.setAttribute("kind", kind);
   const mat = new T.ShaderMaterial({
@@ -101,17 +103,17 @@ function batch(geometry, count, transparent = false) {
       vec3 light=daylight ? vec3(.638,.705,.79)+vec3(.69,.57,.45)*sun : vec3(.38,.47,.61)+max(0.,-N.y)*vec3(.28,.164,.085);
       vec3 base=tint*light+.16*glint;
       float alpha=1.;
-      if(surface.x==1.)base=tint*(daylight?.93:1.55);
-      if(surface.x==2.||surface.x==3.){
+      if(surface.x==${finish.light}.)base=tint*(daylight?.93:1.55);
+      if(surface.x==${finish.pole}.||surface.x==${finish.departure}.){
         vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
-        vec2 custom=surface.x==2.?vec2(.02,.53)+uv*vec2(.96,.45):vec2(.02,.06)+uv*vec2(.96,.39);
+        vec2 custom=surface.x==${finish.pole}.?vec2(.02,.53)+uv*vec2(.96,.45):vec2(.02,.06)+uv*vec2(.96,.39);
         base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
-        if(surface.x==3.)base=vec3(.065,.067,.067)+base*vec3(1.43,.816,.09);
+        if(surface.x==${finish.departure}.)base=vec3(.065,.067,.067)+base*vec3(1.43,.816,.09);
         else if(!daylight)base*=.84;
       }
-      if(surface.x==7.||surface.x==8.){
+      if(surface.x==${finish.timetable}.||surface.x==${finish.header}.){
         vec2 uv=gl_FrontFacing?st:vec2(1.-st.x,st.y);
-        bool strip=surface.x==8.;
+        bool strip=surface.x==${finish.header}.;
         vec2 custom=vec2(.02,.53)+vec2(uv.x,strip?uv.y:clamp(uv.y*3.-2.,0.,1.))*vec2(.96,.45);
         base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
         if(!strip&&uv.y<.666){
@@ -127,11 +129,11 @@ function batch(geometry, count, transparent = false) {
         base*=.98+.02*cos(uv.x*3.86);
         base+=.043*glint;
       }
-      if(surface.x==4.){
+      if(surface.x==${finish.rearGlass}.||surface.x==${finish.sideGlass}.){
         vec3 r=reflect(-view,N);
         float edge=pow(1.-abs(dot(N,view)),3.);
         // Frosted safety ribbon and repeated cutouts at seated eye level.
-        vec2 motif=vec2((st.x-.5)*(surface.y<0.?15.:51.),(st.y-.32)*61.);
+        vec2 motif=vec2((st.x-.5)*(surface.x==${finish.sideGlass}.?15.:51.),(st.y-.32)*61.);
         float stripe=1.-smoothstep(.86,.95+fwidth(motif.y),abs(motif.y));
         float wing=abs(abs(fract(motif.x)-.5)-.238);
         float mark=abs(motif.y-.39+3.1*wing);
@@ -147,7 +149,7 @@ function batch(geometry, count, transparent = false) {
         base+=dust*vec3(.41,.364,.266);
         alpha=min(.91,.18+.48*edge+.52*stripe+dust);
       }
-      if(surface.x==6.){
+      if(surface.x==${finish.map}.){
         // The red dot belongs to this shelter, projected in the same frame
         // as the printed street grid, independent of the viewing angle.
         vec2 uv=gl_FrontFacing?st:vec2(1.-st.x,st.y);
@@ -163,18 +165,8 @@ function batch(geometry, count, transparent = false) {
         base*=.88+.12*smoothstep(0.,.04,min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y)));
         base+=.09*glint;
       }
-      if(surface.x==9.&&N.y>.9){
-        vec2 q=(st-.5)*vec2(4.14,-1.36);
-        float seam=abs(fract(q.x/1.035+.5)-.5);
-        float fine=1.-smoothstep(.007,.009+.6*fwidth(q.x),seam);
-        float grit=fract(52.982*fract(dot(floor(q*245.),vec2(.06711,.00584))))-.5;
-        float cover=exp(-max(0.,abs(q.x-.46)-1.12)*6.-abs(q.y-.25)*3.);
-        vec2 support=abs(vec2(abs(q.x-.449)-.821,q.y-.23));
-        float feet=length(max(support-vec2(.042,.16),0.));
-        base*=1.-.23*fine-.37*cover-.27*exp(-9.*feet)+grit*.17*(1.-smoothstep(.003,.012,fwidth(q.x)));
-        if(!daylight)base+=vec3(.143,.157,.165)*(1.-.8*cover)*(.85+.15*cos(q.x*1.5));
-      }
-      if(surface.x==5.){
+      ${floorGLSL}
+      if(surface.x==${finish.contact}.){
         vec2 q=abs(st*2.-1.);
         alpha=(1.-smoothstep(.52,1.,max(q.x,q.y)))*.5;
         base=vec3(.01,.022,.035);
@@ -183,6 +175,7 @@ function batch(geometry, count, transparent = false) {
     }`,
   });
   const mesh = new T.InstancedMesh(geometry, mat, count);
+  mesh.name = name;
   // Allocate before compileAsync so Three declares instanceColor even
   // while this batch is hidden and has no populated instances.
   mesh.setColorAt(0, new T.Color());
@@ -216,11 +209,12 @@ export function installStops(scene) {
   ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   atlas = createStopTexture(document.getElementById?.("city"));
   words = new Uint32Array(atlas.image.data.buffer);
-  metal = batch(new T.BoxGeometry(), maximum * 90);
-  poles = batch(new T.CylinderGeometry(0.5, 0.5, 1, 10), maximum * 8);
-  glazing = batch(new T.PlaneGeometry(), maximum * 3, true);
-  signs = batch(new T.PlaneGeometry(), maximum * 6);
+  metal = batch("stop-frame", new T.BoxGeometry(), maximum * 90);
+  poles = batch("stop-poles", new T.CylinderGeometry(0.5, 0.5, 1, 10), maximum * 8);
+  glazing = batch("stop-glass", new T.PlaneGeometry(), maximum * glass.panes.length, true);
+  signs = batch("stop-signs", new T.PlaneGeometry(), maximum * 6);
   contacts = batch(
+    "stop-contacts",
     new T.PlaneGeometry().rotateX(-Math.PI / 2),
     maximum * 2,
     true,
@@ -272,7 +266,7 @@ function furniture(row, slot) {
     trim = 0x668781,
     enamel = 0xe6e5d7,
     dark = 0x18272a;
-  function piece(mesh, x, y, z, w, h, d, hex, kind = 0, turn = 0) {
+  function piece(mesh, x, y, z, w, h, d, hex, kind = finish.frame, turn = 0) {
     const n = mesh.count++;
     // Furniture is upright. All the frame pieces share one heading.
     const cos = turn ? Math.cos(turn - a) : c;
@@ -294,13 +288,9 @@ function furniture(row, slot) {
       palette.set(hex, color);
     }
     mesh.setColorAt(n, color);
-    mesh.geometry.attributes.kind.setXY(
-      n,
-      kind,
-      kind === 4 && turn !== 0 ? -1 : slot,
-    );
+    mesh.geometry.attributes.kind.setXY(n, kind, slot);
   }
-  const box = (x, y, z, w, h, d, colour, kind = 0) =>
+  const box = (x, y, z, w, h, d, colour, kind = finish.frame) =>
     piece(metal, x, y, z, w, h, d, colour, kind);
   const pole = (x, y, z, r, h, colour) =>
     piece(poles, x, y, z, r * 2, h, r * 2, colour);
@@ -312,7 +302,7 @@ function furniture(row, slot) {
   box(0, 2.95, 0, 0.092, 0.535, 0.72, steel);
   box(0, 3.31, 0, 0.091, 0.171, 0.72, row.mode === "tram" ? 0x00985f : 0x007ac9);
   for (const sign of [-1, 1])
-    panel(sign * 0.049, 2.95, 0, 0.685, 0.48, 2, (sign * Math.PI) / 2);
+    panel(sign * 0.049, 2.95, 0, 0.685, 0.48, finish.pole, (sign * Math.PI) / 2);
   box(0, 1.56, 0, 0.28, 0.515, 0.14, steel);
   box(0, 1.56, -0.075, 0.248, 0.476, 0.017, enamel);
   if (row.bin) {
@@ -328,68 +318,65 @@ function furniture(row, slot) {
   ground = heightAt(sx, sz) + stopLift(sx, sz);
   // Open toward the roadway. The platform and posts extend into the ground
   // to accommodate mild gradients without levitating the bench.
-  box(0, -0.106, 0, 4.14, 0.36, 1.36, 0x89857e, 9);
-  box(0, 2.528, 0, 4.18, 0.111, 1.42, steel);
+  box(0, slab.top - slab.thickness / 2, 0, slab.length, slab.thickness, slab.depth,
+    0x89857e, shelter.bench ? finish.benchFloor : finish.floor);
+  box(0, roof.y, 0, roof.length, roof.thickness, roof.depth, steel);
   box(0, 2.461, 0, 4.087, 0.026, 1.367, 0xb5b7aa);
   for (const z of [-0.69, 0.69]) box(0, 2.567, z, 4.21, 0.021, 0.058, trim);
   box(0, 2.619, 0, 3.96, 0.053, 1.21, trim);
   box(0, 2.515, -0.722, 4.19, 0.046, 0.026, trim);
   for (const x of [-1.935, -0.645, 0.645, 1.935]) {
-    box(x, 1.276, 0.586, 0.068, 2.404, 0.076, steel);
-    box(x, 0.183, 0.586, 0.093, 0.142, 0.093, trim);
+    box(x, 1.276, glass.back, 0.068, 2.404, 0.076, steel);
+    box(x, 0.183, glass.back, 0.093, 0.142, 0.093, trim);
     box(x, 2.421, 0, 0.069, 0.083, 1.35, steel);
   }
   for (const sign of [-1, 1]) {
-    const x = sign * 1.94;
+    const x = sign * glass.end;
     box(x, 1.3, -0.596, 0.061, 2.41, 0.063, steel);
     for (const z of [-0.529, 0.519])
       for (const y of [0.309, 0.937, 2.239]) {
         box(x, y, z, 0.041, 0.092, 0.081, 0x939fa1);
         box(x, y, z, 0.052, 0.026, 0.026, 0x445252);
       }
-    piece(glazing, x, 1.324, 0, 1.121, 2.14, 1, enamel, 4, Math.PI / 2);
   }
-  piece(glazing, 0, 1.324, 0.586, 3.81, 2.14, 1, enamel, 4);
+  for (const pane of glass.panes)
+    piece(glazing, pane.x, glass.y, pane.z, pane.width, glass.height, 1, enamel,
+      pane.side ? finish.sideGlass : finish.rearGlass, pane.side ? Math.PI / 2 : 0);
   box(0, 0.248, 0.585, 3.9, 0.05, 0.058, steel);
   for (const x of [-1.87, -0.71, -0.58, 0.58, 0.71, 1.87])
-    box(x, 0.937, 0.586, 0.084, 0.093, 0.043, 0xa9aba8);
-  box(0, 2.441, -0.28, 3.34, 0.033, 0.104, 0xffebc3, 1);
+    box(x, 0.937, glass.back, 0.084, 0.093, 0.043, 0xa9aba8);
+  box(0, 2.441, -0.28, 3.34, 0.033, 0.104, 0xffebc3, finish.light);
   box(0, 2.37, -0.742, 1.76, 0.309, 0.065, steel);
-  panel(0, 2.368, -0.779, 1.69, 0.27, 8);
+  panel(0, 2.368, -0.779, 1.69, 0.27, finish.header);
   // Printed district diagram on the outer face of the timetable case.
   if (hasMap(sx, sz)) {
     mapNearby = true;
-    panel(-1.28, 1.422, 0.573, 0.718, 1.077, 6, 0);
+    panel(-1.28, 1.422, 0.573, 0.718, 1.077, finish.map, 0);
   }
   // Backlit timetable with the platform's own name and route numbers.
   box(-1.28, 1.422, 0.51, 0.787, 1.14, 0.116, steel);
-  box(-1.28, 1.42, 0.445, 0.736, 1.073, 0.023, 0xe2e1cd, 1);
-  panel(-1.28, 1.42, 0.427, 0.721, 1.06, 7);
+  box(-1.28, 1.42, 0.445, 0.736, 1.073, 0.023, 0xe2e1cd, finish.light);
+  panel(-1.28, 1.42, 0.427, 0.721, 1.06, finish.timetable);
   if (shelter.display) {
     box(1.11, 2.129, -0.581, 1.44, 0.392, 0.11, dark);
-    panel(1.11, 2.129, -0.644, 1.339, 0.348, 3);
+    panel(1.11, 2.129, -0.644, 1.339, 0.348, finish.departure);
     box(1.11, 2.365, -0.581, 0.094, 0.291, 0.094, steel);
   }
   if (shelter.bench) {
-    for (const x of [-0.372, 1.27]) {
-      box(x, 0.306, 0.23, 0.087, 0.45, 0.315, steel);
+    for (const x of bench.supports) {
+      box(x, 0.306, bench.supportZ, bench.supportWidth, 0.45, bench.supportDepth, steel);
       box(x, 0.679, 0.45, 0.069, 0.573, 0.052, steel);
     }
-    for (let i = 0; i < 4; i++)
+    for (let i = 0; i < bench.slats.length; i++)
       box(
-        0.46,
-        0.538,
-        0.043 + i * 0.097,
-        2.36,
-        0.063,
-        0.078,
+        bench.x, bench.y, bench.slats[i], bench.length, bench.thickness, bench.slatDepth,
         i % 2 ? 0x227260 : 0x276b5b,
       );
     for (let i = 0; i < 3; i++)
-      box(0.46, 0.744 + i * 0.085, 0.42, 2.36, 0.068, 0.054, 0x266555);
-    box(0.46, 0.64, 0.233, 0.038, 0.22, 0.33, steel);
+      box(bench.x, 0.744 + i * 0.085, bench.back, bench.length, 0.068, 0.054, 0x266555);
+    box(bench.x, 0.64, 0.233, 0.038, 0.22, 0.33, steel);
   }
-  piece(contacts, 0, 0.079, 0, 4.13, 1, 1.33, dark, 5);
+  piece(contacts, 0, slab.top + 0.005, 0, slab.length - 0.01, 1, slab.depth - 0.03, dark, finish.contact);
 }
 
 // Priming hidden shelter geometry should not download the full poster
@@ -456,36 +443,16 @@ export function updateStops(x, z, dist, warm=false) {
   for (const { angle, shelter } of nearby) {
     if (!shelter) continue;
     const { x: sx, z: sz } = shelter;
-    const c = Math.cos(angle),
-      s = Math.sin(angle),
-      ground = heightAt(sx, sz) + stopLift(sx, sz);
-    for (const dir of [-1, 1]) {
-      mirrors.push(
-        facade(
-          sx - 0.586 * s,
-          sz + 0.586 * c,
-          -s * dir,
-          c * dir,
-          3.81,
-          ground + 0.254,
-          ground + 2.394,
-          0.83,
-        ),
-      );
-      for (const end of [-1, 1])
-        mirrors.push(
-          facade(
-            sx + 1.94 * c * end,
-            sz + 1.94 * s * end,
-            c * dir,
-            s * dir,
-            1.121,
-            ground + 0.254,
-            ground + 2.394,
-            0.76,
-          ),
-        );
-    }
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const ground = heightAt(sx, sz) + stopLift(sx, sz);
+    for (const dir of [-1, 1])
+      for (const pane of glass.panes)
+        mirrors.push(facade(
+          sx + pane.x*c - pane.z*s,
+          sz + pane.x*s + pane.z*c,
+          (pane.side ? c : -s)*dir, (pane.side ? s : c)*dir,
+          pane.width, ground + glass.bottom, ground + glass.top, pane.density,
+        ));
   }
   // @ride shelter-glass
   setGlass(group, mirrors);

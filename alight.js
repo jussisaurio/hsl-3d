@@ -1,3 +1,4 @@
+import { shelterLayout } from "./domain/shelter.js";
 import { hasBody } from "./domain/fleet-assets.js";
 import { streetBlocked } from "./walk-clearance.js";
 import { vehicleClearance, nearBody } from "./domain/vehicle-footprint.js";
@@ -11,9 +12,8 @@ import { section } from "./platform-profile.js";
 function furniture(x, z, rows) {
   for (const row of rows) {
     const { x: a, z: b } = row;
-    if (Math.abs(x - a) > 9 || Math.abs(z - b) > 9) continue;
     if ((a - x) ** 2 + (b - z) ** 2 < 1.45 ** 2) return true;
-    if (insideShelter(row,x,z,2.7,1.32)) return true;
+    if (insideShelter(row, x, z, shelterLayout.landing)) return true;
   }
   return false;
 }

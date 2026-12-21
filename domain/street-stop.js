@@ -44,20 +44,20 @@ export function streetStop({
   };
 }
 
-export function insideShelter(stop, x, z, halfLength, halfWidth) {
+export function insideShelter(stop, x, z, { halfLength, halfDepth }) {
   if (!stop.shelter) return false;
   const dx = x - stop.shelter.x,
     dz = z - stop.shelter.z;
   if (
-    Math.abs(dx) > halfLength + halfWidth ||
-    Math.abs(dz) > halfLength + halfWidth
+    Math.abs(dx) > halfLength + halfDepth ||
+    Math.abs(dz) > halfLength + halfDepth
   )
     return false;
   const c = Math.cos(stop.angle),
     s = Math.sin(stop.angle);
   return (
     Math.abs(dx * c + dz * s) < halfLength &&
-    Math.abs(dz * c - dx * s) < halfWidth
+    Math.abs(dz * c - dx * s) < halfDepth
   );
 }
 

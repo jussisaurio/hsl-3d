@@ -1,3 +1,4 @@
+import { shelterLayout } from "./domain/shelter.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { roadUniforms, coachGLSL } from "./road-light.js";
 import { pavingUniforms, pavingGLSL } from "./paving.js";
@@ -18,7 +19,7 @@ export function stopLift(x, z) {
       Math.abs(p[0][1] - z) < 160 &&
       onIsland(p, x, z),
   )
-    ? rise - 0.074
+    ? rise - shelterLayout.slab.top
     : 0;
 }
 const material = new T.ShaderMaterial({

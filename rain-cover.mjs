@@ -1,5 +1,11 @@
+import { shelterLayout } from "./domain/shelter.js";
 import * as T from "three";
 const empty = [];
+const { roof: canopy } = shelterLayout;
+// Quarter-metre cells with a small guard around the projected drip edge.
+const along = canopy.halfLength * 4 + 0.25;
+const across = canopy.halfDepth * 4 + 0.25;
+const radius = Math.ceil(Math.hypot(along, across));
 
 // Match the world's 2 m raster, with a finer quarter-metre mask for the
 // narrow, rotated stop roofs. The 22 m particle cube has 5 m of guard band.
@@ -37,18 +43,18 @@ export function rainCover() {
     for (const q of shelterRoofs) {
       const a = (q.x - x) * 4 - 0.5,
         b = (q.z - z) * 4 - 0.5;
-      if (a < -10 || b < -10 || a > side + 10 || b > side + 10) continue;
-      const roof = q.base + 2.58;
+      if (a < -radius || b < -radius || a > side + radius || b > side + radius) continue;
+      const roof = q.base + canopy.top;
       if (roofAt(q.x, q.z, true) <= roof) local.push(q);
-      for (let j = Math.max(0, Math.ceil(b - 10)); j < side && j <= b + 10; j++)
+      for (let j = Math.max(0, Math.ceil(b - radius)); j < side && j <= b + radius; j++)
         for (
-          let i = Math.max(0, Math.ceil(a - 10));
-          i < side && i <= a + 10;
+          let i = Math.max(0, Math.ceil(a - radius));
+          i < side && i <= a + radius;
           i++
         ) {
           const u = (i - a) * q.c + (j - b) * q.s;
           const v = (j - b) * q.c - (i - a) * q.s;
-          if (Math.abs(u) > 8.6 || Math.abs(v) > 3.1) continue;
+          if (Math.abs(u) > along || Math.abs(v) > across) continue;
           const k = j * side + i;
           data[k] = Math.max(data[k], roof);
         }
@@ -63,9 +69,9 @@ export function rainCover() {
     for (const q of local) {
       const dx = q.x - eye.x,
         dz = q.z - eye.z;
-      const u = Math.max(0, Math.abs(dx * q.c + dz * q.s) - 2.09);
-      const v = Math.max(0, Math.abs(dz * q.c - dx * q.s) - 0.71);
-      const d = Math.hypot(u, v, eye.y - q.base - 2.58);
+      const u = Math.max(0, Math.abs(dx * q.c + dz * q.s) - canopy.halfLength);
+      const v = Math.max(0, Math.abs(dz * q.c - dx * q.s) - canopy.halfDepth);
+      const d = Math.hypot(u, v, eye.y - q.base - canopy.top);
       const volume = Math.max(0, 1 - d / 10) ** 2;
       if (volume <= best) continue;
       best = volume;

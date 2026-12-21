@@ -1,8 +1,10 @@
+import { shelterLayout } from "../domain/shelter.js";
 import { thigh, shin as shinLength, setLeg } from "../domain/pedestrian-rig.js";
 import { benchSeed } from "../domain/street.js";
 import { observeArrival } from "./bench.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { attendance } from "../domain/attendance.js";
+const { roof, slab, bench, walker } = shelterLayout;
 const cell = (x, z) => Math.floor(x / 12) + 65536 * Math.floor(z / 12);
 
 function occupants(row, { x, z, c, s }) {
@@ -14,11 +16,14 @@ function occupants(row, { x, z, c, s }) {
   let index = 0;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const probability = rand();
-  for (const u of probability < 0.19
-    ? [-0.194, 1.008]
-    : [0.121 + rand() * 0.687]) {
-    const px = x + u * c - 0.174 * s,
-      pz = z + u * s + 0.174 * c;
+  // A single rider also occupies a proper seat, clear of the divider.
+  const positions =
+    probability < 0.19
+      ? bench.seats
+      : [bench.seats[Math.floor(rand() * bench.seats.length)]];
+  for (const u of positions) {
+    const px = x + u * c - bench.seatZ * s,
+      pz = z + u * s + bench.seatZ * c;
     const person = pedestrian({
       attendance: attendance(rank + index++),
       seated: true,
@@ -93,7 +98,7 @@ export function createShelterLife() {
       if (!shelter.bench) continue;
       const people = benches.get(row) ?? occupants(row, item);
       nextBenches.set(row, people);
-      if (people.length) nextSeats.push({ people, y: item.base + 0.074 });
+      if (people.length) nextSeats.push({ people, y: item.base + slab.top });
     }
     for (const { people, y } of nextSeats)
       for (const person of people) person.y = y;
@@ -124,8 +129,8 @@ export function createShelterLife() {
         side = u * p.dz - v * p.dx;
       const aligned = Math.abs(p.dx * c + p.dz * s),
         cross = Math.abs(p.dz * c - p.dx * s);
-      const reach = 2.1 * aligned + 0.71 * cross + 0.4;
-      const width = 2.1 * cross + 0.71 * aligned + 0.42;
+      const reach = roof.halfLength * aligned + roof.halfDepth * cross + 0.4;
+      const width = roof.halfLength * cross + roof.halfDepth * aligned + 0.42;
       const gap = width - Math.abs(side);
       if (gap <= 0) continue;
       const t = Math.max(
@@ -154,7 +159,7 @@ export function createShelterLife() {
 export function sit(p, out) {
   // Bench top 57 cm, floor 7.4 cm. Fix pelvis height independently
   // of stature and solve hip flexion for two different ankle positions.
-  const pelvis = (0.57 - 0.074) / p.size + 0.099;
+  const pelvis = (bench.top - slab.top) / p.size + 0.099;
   out.lift = pelvis - 0.93;
   for (let leg = 0; leg < 2; leg++) {
     const shin = leg ? -0.268 : 0.096;
@@ -169,8 +174,8 @@ export function clearShelter(p) {
   for (const { x, z, c, s } of p.shelters) {
     const u = (p.px - x) * c + (p.pz - z) * s,
       v = (p.pz - z) * c - (p.px - x) * s;
-    const du = 2.41 - Math.abs(u),
-      dv = 1.03 - Math.abs(v);
+    const du = walker.halfLength - Math.abs(u),
+      dv = walker.halfDepth - Math.abs(v);
     if (du <= 0 || dv <= 0) continue;
     if (du < dv) {
       p.px += Math.sign(u) * du * c;
