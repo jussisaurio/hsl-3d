@@ -1,6 +1,43 @@
-import { terminal } from "./domain/survey-landmarks.js";
-// Local axes follow the two surveyed boarding galleries. Only the four
-// intersecting tiles compile this material, including replacement meshes.
+import { terminal } from "./domain/west-terminal.js";
+
+// Municipal vertices use scene metres. The terrain mesh is translated
+// by its tile origin, so apply the same axes with a tile-local anchor.
+function projection(point, [x, z]) {
+  const { east, south } = terminal;
+  return `mat2(${east},${-south},${south},${east})*(${point}-vec2(${x},${z}))`;
+}
+
+function inside([left, right, near, far]) {
+  return `(uv.x>float(${left})&&uv.x<float(${right})&&uv.y>float(${near})&&uv.y<float(${far}))`;
+}
+
+export const terminalPavingGLSL = `
+ #ifdef PORT_APRON
+ // The survey sees the top of the elevated departure lounge. Keep the
+ // photographed roof off the vehicle lanes and the covered entrance.
+ vec2 hall=${projection("pos.xz", terminal.tileOrigin)}-vec2(${terminal.hallAxis},0.);
+ float lateral=abs(hall.x);
+ float lobby=max(lateral-17.,abs(hall.y+72.)-12.);
+ float wings=max(lateral-float(${terminal.hallHalfWidth}),max(hall.y-53.-.35*lateral,1.+lateral*.69-hall.y));
+ float pavement=min(lobby,wings);
+ if(pavement<5.&&water<.01){
+    vec2 course=hall/(lobby<wings?vec2(.8,.4):vec2(4.,6.));
+    vec2 pixel=max(fwidth(course),vec2(.0001));
+    vec2 gap=smoothstep(.486-.5*pixel,.486+.5*pixel,abs(fract(course)-.5));
+    float joints=max(gap.x,gap.y)*(1.-smoothstep(.15,.85,max(pixel.x,pixel.y)));
+    float fleck=textureGrad(grain,p/5.,dx/5.,dy/5.).r-.5;
+    float shade=1.-smoothstep(-6.,4.,pavement);
+    vec3 tint=daylight?vec3(.46,.463,.47):vec3(.115,.145,.20);
+    tint*=1.+.23*fleck+.14*soil-.23*joints-.34*shade;
+    if(lobby<wings){
+      float glow=exp(-abs(hall.y+66.)*.18)*(.73-.26*cos(hall.x*1.0134));
+      tint+=daylight?vec3(.045):vec3(.45,.32,.18)*glow;
+    }
+    c=mix(c,tint,1.-smoothstep(.3,5.,pavement));
+ }
+ #endif
+`;
+
 export const westTerminalGLSL = `
 #ifdef WEST_TERMINAL
 float jointAt(float x,float halfWidth,float pixel){
@@ -9,12 +46,11 @@ float jointAt(float x,float halfWidth,float pixel){
    min(1.,2.*halfWidth/p)*(1.-smoothstep(.42,1.3,p));
 }
 vec3 westFinish(vec3 base,vec3 p,vec3 n,vec3 view,float sun,float sky){
- vec2 uv=mat2(${terminal.east},-${terminal.south},${terminal.south},${terminal.east})*(p.xz-vec2(${terminal.x},${terminal.z}));
- float across=uv.x-10.4, along=uv.y, h=p.y;
- bool hall=abs(across)<50.&&along> -67.&&along<70.;
- bool gallery=(uv.x>59.&&uv.x<111.&&along<151.&&along> -546.)||
-               (uv.x< -37.&&uv.x> -48.&&along> -18.&&along<154.);
- bool apron=uv.x> -51.&&uv.x<113.&&along> -80.&&along<186.;
+ vec2 uv=${projection("p.xz", [terminal.x, terminal.z])};
+ float across=uv.x-float(${terminal.hallAxis}), along=uv.y, h=p.y;
+ bool hall=${inside(terminal.hall)};
+ bool gallery=${terminal.galleries.map(inside).join("||") || "false"};
+ bool apron=${inside(terminal.apron)};
  if(!(hall||gallery||apron)||abs(n.y)>.48)return base;
  // Measure bay spacing along the real plane, including the diagonal wings.
  vec3 tangent=normalize(vec3(-n.z,0.,n.x));
@@ -41,7 +77,7 @@ vec3 westFinish(vec3 base,vec3 p,vec3 n,vec3 view,float sun,float sky){
    return h<4.2?concrete:aluminium;
  }
  if(upper&&h>head-.69)return aluminium;
- float pitch=ribbon?1.68:1.55;
+ float pitch=ribbon?1.68:float(${terminal.entrance.pitch});
  float sill=ribbon?12.2:entrance?3.2:12.1;
  float bay=floor(u/pitch);
  float fine=jointAt(u/pitch,.026,px/pitch);
@@ -57,11 +93,11 @@ vec3 westFinish(vec3 base,vec3 p,vec3 n,vec3 view,float sun,float sky){
  float back=u-offset*dot(tangent,view);
  float height=h-offset*view.y;
  float columns=jointAt(back/6.2,.027,px/6.2);
- float inner=jointAt(back/1.55,.026,px/1.55);
+ float inner=jointAt(back/float(${terminal.entrance.pitch}),.026,px/float(${terminal.entrance.pitch}));
  float ceiling=ribbon?16.45:entrance?10.8:head-1.;
  float overhead=smoothstep(ceiling-.35,ceiling+.12,height);
  float floorLit=1.-smoothstep(sill-.3,sill+.16,height);
- float fixture=jointAt(back/4.65,.052,px/4.65)*smoothstep(ceiling-1.6,ceiling-.55,height);
+ float fixture=jointAt(back/(3.*float(${terminal.entrance.pitch})),.052,px/4.65)*smoothstep(ceiling-1.6,ceiling-.55,height);
  vec3 pine=vec3(.77,.48,.25)*(.86+.14*cos(back*6.));
  vec3 interior=mix(vec3(.26,.35,.37),pine,overhead);
  interior=mix(interior,vec3(.19,.21,.23),floorLit);

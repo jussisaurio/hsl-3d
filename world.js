@@ -1,3 +1,4 @@
+import { terminalPavingGLSL } from "./west-terminal.js";
 import { marketGround, marketDeclarations, marketPaving } from "./presentation/market-ground.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
@@ -614,30 +615,7 @@ function groundMesh(entry, data, tex) {
  else c*=clamp(1.+relief*.46,.74,1.16);
  c+=soil*.066+field*.035;
  c=harbor(eyeVector,grain,c,water);
- #ifdef PORT_APRON
- // The survey sees the top of the elevated departure lounge. Keep the
- // photographed roof off the vehicle lanes and the covered entrance.
- vec2 hall=mat2(.883,-.469,.469,.883)*(pos.xz-vec2(1075.,298.))-vec2(10.4,0.);
- float lateral=abs(hall.x);
- float lobby=max(lateral-17.,abs(hall.y+72.)-12.);
- float wings=max(lateral-50.,max(hall.y-53.-.35*lateral,1.+lateral*.69-hall.y));
- float pavement=min(lobby,wings);
- if(pavement<5.&&water<.01){
-    vec2 course=hall/(lobby<wings?vec2(.8,.4):vec2(4.,6.));
-    vec2 pixel=max(fwidth(course),vec2(.0001));
-    vec2 gap=smoothstep(.486-.5*pixel,.486+.5*pixel,abs(fract(course)-.5));
-    float joints=max(gap.x,gap.y)*(1.-smoothstep(.15,.85,max(pixel.x,pixel.y)));
-    float fleck=textureGrad(grain,p/5.,dx/5.,dy/5.).r-.5;
-    float shade=1.-smoothstep(-6.,4.,pavement);
-    vec3 tint=daylight?vec3(.46,.463,.47):vec3(.115,.145,.20);
-    tint*=1.+.23*fleck+.14*soil-.23*joints-.34*shade;
-    if(lobby<wings){
-      float glow=exp(-abs(hall.y+66.)*.18)*(.73-.26*cos(hall.x*1.0134));
-      tint+=daylight?vec3(.045):vec3(.45,.32,.18)*glow;
-    }
-    c=mix(c,tint,1.-smoothstep(.3,5.,pavement));
- }
- #endif
+ ${terminalPavingGLSL}
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,soil),pos.xz,soil);
  #endif

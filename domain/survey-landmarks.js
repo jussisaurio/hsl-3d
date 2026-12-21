@@ -1,15 +1,7 @@
-import { keyAt, stationTile, tileSize } from "./grid.js";
+import { keyAt, stationTile } from "./grid.js";
 import { centre } from "./island-church.js";
+import { terminal } from "./west-terminal.js";
 
-// Coordinates are scene metres. Measured axes for Terminal 2 include a
-// small scale correction, so retain both components in the inverse map.
-export const terminal = {
-  x: -1357,
-  z: 2730,
-  east: 0.883,
-  south: 0.469,
-  visibleWithin: 730,
-};
 export const terminalView = [terminal.x, terminal.z, 219, 0.93, 0.32, 13];
 export const kiosk = {
   x: 219.56,
@@ -18,18 +10,12 @@ export const kiosk = {
   photoWithin: 390,
 };
 export const counterYaw = kiosk.yaw + Math.PI / 4;
-export const portTile = keyAt(terminal.x, terminal.z);
+export const portTile = terminal.tile;
 export const islandTile = keyAt(...centre);
-const westTerminal = new Set();
-// The terminal finish extends one tile north and east of the apron.
-for (const dx of [0, tileSize])
-  for (const dz of [0, -tileSize])
-    westTerminal.add(keyAt(terminal.x + dx, terminal.z + dz));
-
 export function surveyVariant(key) {
   if (key === stationTile) return "WEST_OFFICES";
   if (key === islandTile) return "SUOMENLINNA";
-  return westTerminal.has(key) ? "WEST_TERMINAL" : "";
+  return terminal.tiles.has(key) ? "WEST_TERMINAL" : "";
 }
 
 export const surveyLandmarks = {
