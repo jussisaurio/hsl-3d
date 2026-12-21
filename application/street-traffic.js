@@ -1,6 +1,6 @@
 import { createTrafficSolver } from "../simulation/traffic-motion.js";
 
-export const trafficRange = 1550;
+import { aerialRange, trafficRange } from "./street-frame.js";
 export function trafficRadius(range) {
   return Math.min(930, Math.max(600, 350 + range * 0.73));
 }
@@ -13,7 +13,6 @@ export function trafficOpacity(car, street, radius) {
   return Math.max(0, Math.min(car.alpha, edge) * Math.min(1, zoom));
 }
 
-const aerialRange = 850;
 const retrySeconds = 15;
 
 // One authoritative population. Cameras, reflections, audio and weather

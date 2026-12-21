@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   streetTraffic,
-  trafficRange,
   trafficOpacity,
   trafficRadius,
 } from "../application/street-traffic.js";
+import { trafficRange } from "../application/street-frame.js";
 import { trafficStep } from "../infrastructure/traffic-step.js";
 import { ahead } from "../traffic-ahead.js";
 import { makeCars, packPath } from "../simulation/traffic-routes.js";

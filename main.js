@@ -1,4 +1,4 @@
-import { createStreetSchedule } from "./application/street-frame.js";
+import { aerialRange, cityCache, createStreetSchedule, idleRate, streetSampling } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
 import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
@@ -268,7 +268,7 @@ const atlas = createRegionalMap({
   target: () => targetDist,
   clock: () => performance.now(),
   idle: () => !document.hidden && !session.follow && !mapFocus.playing &&
-    dist > 1000 && !navigating() && clockRate.rate(performance.now(), false, dist) <= 12,
+    dist > 1000 && !navigating() && clockRate.rate(performance.now(), false, dist) <= idleRate,
   load: async (needed, idle) => (await import("./overview.js")).loadOverview($("#atlas"), needed, idle),
   report: error => console.warn("Regional map unavailable", error),
 });
@@ -974,15 +974,15 @@ function frame(now, elapsed, targetRate, rate) {
     targetDist = dist;
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
-  const localView = !entry.pending && !boarding.pending && dist < 2000 && !regional &&
-    !session.selected && !trips?.active && !search.visible;
-  const idleLocal = targetRate <= 12 && localView;
-  // Input, camera cuts and resize wake the high-rate path before sampling.
-  const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
+  const sampling = streetSampling({
+    distance: dist, elevation: el, targetRate, regional, planes: roadView.planes,
+    pending: entry.pending || boarding.pending, selected: session.selected,
+    exploring: trips?.active || search.visible,
+  });
+  const idleLocal = !sampling.moving;
   // @frame feed
   const { feed, vehicle: v, waitingChanged, lost } = transit.sample(now, {
-    x, z, distance: localView ? dist : 0, moving: !idleLocal, planes: idlePlanes,
-    ferry: sea.ferry,
+    x, z, ...sampling, ferry: sea.ferry,
   });
   const { vehicles, online, time: feedTime } = feed;
   const feedSecond = transit.second;
@@ -1151,7 +1151,7 @@ function frame(now, elapsed, targetRate, rate) {
     vehicles: inRange, selected: v, x, z, dist, mount, lens: camera, regional,
     hidePreview: session.chasing || rideControls.folded || h <= 650,
   });
-  const ribbon = !session.chasing && activePath && !regional && dist < 850 && hasBody(v.mode);
+  const ribbon = !session.chasing && activePath && !regional && dist < aerialRange && hasBody(v.mode);
   drawRoute(
     ribbon ? activePath : null,
     v && colors[v.mode],
@@ -1182,23 +1182,21 @@ function frame(now, elapsed, targetRate, rate) {
     renderGlazing(renderer, scene, models.mirror);
     // @ride forward
     forwardCrowd();
-    const parked = targetRate <= 12 && dist > 850 && now > 5500;
     // @ride bind
     bindTile(renderer, camera);
-    const panning = cameraInput.panning(now, travel.active) &&
-      !session.follow && !mapFocus.playing && dist > 850;
-    // Keep near glass and walk views native. A multisample refresh also
-    // needs a separate depth resolve and raised street p95 in both views.
-    const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
-    const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
-      !session.follow && !mapFocus.playing && !travel.active && !gestures.active;
+    const { parked, panning, settling, settleAge } = cityCache({
+      now, distance: dist, targetRate, samples: renderer.sceneSamples,
+      tracking: session.follow || mapFocus.playing,
+      pan: cameraInput.panning(now, travel.active),
+      travelling: travel.active, gesturing: gestures.active,
+    });
     activeWeather?.update(now, {
       online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
       cabin: mount?.sheltered ? v : null,
     });
     try {
       // @frame render
-      renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);
+      renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, settleAge);
     } finally {
       activeWeather?.hide();
     }

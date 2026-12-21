@@ -255,3 +255,64 @@ export function adjacentDrawProbe(src) {
   }`,
   );
 }
+
+// Use the same verified lifecycle markers as ride captures. A changed
+// frame signature must never leave the reporting code without counters.
+export function performanceFrame(
+  src,
+  { settlePair, desktopStreet, surface } = {},
+) {
+  const events = {
+    setup: `
+      const counts = {draws:0,tri:0};
+      const submit = renderer.renderBufferDirect;
+      renderer.renderBufferDirect = function(...args) {
+        const material = args[3], object = args[4], geo = args[2];
+        const kind = object.renderOrder === .5 ? "terrain" :
+          (material.uniforms?.foliage || material.uniforms?.bough || material.uniforms?.leaves) ? "trees" :
+          object.isInstancedMesh ? "instances" :
+          material.uniforms?.facades ? "walls" : "rest";
+        if (window.cut === kind) return;
+        counts.draws++;
+        const instances=object.isInstancedMesh ? object.count : geo.isInstancedBufferGeometry ? geo.instanceCount : 1;
+        const vertices=Math.min(geo.drawRange.count,(geo.index || geo.attributes.position)?.count);
+        counts.tri += vertices / 3 * instances;
+        if(window.capture) window.capture.push([Math.round(vertices * instances / 3),kind,instances,vertices,object.name||material.name||material.type,Object.keys(geo.attributes).join(",")]);
+        return submit.apply(this,args);
+      };
+`,
+    begin:
+      "window.batchDraws = window.batchTriangles = counts.draws = counts.tri = 0;",
+    overlay:
+      "window.work = {sunWork:window.sunWork||0,draws:counts.draws+window.batchDraws,triangles:Math.round((counts.tri+window.batchTriangles)/1000)};",
+  };
+  src = instrumentRide(src, Object.keys(events), (name) => events[name]);
+  function replace(source, hook, replacement) {
+    assert.equal(
+      source.split(hook).length,
+      2,
+      "Missing or ambiguous performance hook " + hook,
+    );
+    return source.replace(hook, () => replacement);
+  }
+  src = replace(src, "clockRate.rate(now, moving, dist)", "60");
+  src = replace(src, "if (now > 2700 && !regional)", "if (false)");
+  src = replace(
+    src,
+    "overlay.draw({",
+    'if(window.cut!=="overlay") overlay.draw({',
+  );
+  if (desktopStreet) {
+    // Reproduce the rejected multisample cache experiment.
+    src = replace(src, "samples: renderer.sceneSamples", "samples: 0");
+  }
+  const draw = cityDraw(src);
+  let candidate = replace(
+    draw,
+    "quality, parked ? now : 0",
+    'window.cut==="post"?0:quality, 0',
+  );
+  if (!settlePair) candidate = replace(candidate, "settling ? now : 0", "0");
+  candidate = 'if(window.cut!=="city") ' + candidate;
+  return replace(src, draw, surface ? surface(candidate) : candidate);
+}

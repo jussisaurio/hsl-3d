@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { parseAst } from "vite";
 import {
   frameStages,
+  performanceFrame,
   routeProbe,
   streetProbe,
   trackpadProbe,
@@ -246,4 +247,81 @@ test("street and ride comparisons replace only the city draw", () => {
     );
     parseAst(output);
   }
+});
+
+test("performance counters survive signature changes and reject missing lifecycle hooks", () => {
+  for (const options of [
+    {},
+    { settlePair: true, desktopStreet: true },
+    { surface: (draw) => "if (window.surfaceCheck) {} else { " + draw + " }" },
+  ]) {
+    const output = performanceFrame(main, options);
+    parseAst(output);
+    assert.match(output, /const counts =/);
+    assert.match(output, /window.work =/);
+    assert.equal(output.includes("settling ? now : 0"), !!options.settlePair);
+  }
+  assert.throws(
+    () => performanceFrame(main.replace("// @frame begin", "")),
+    /ride stages/,
+  );
+  const source = `
+    // @ride setup
+    function rate(){ return clockRate.rate(now, moving, dist); }
+    function frame(now,elapsed,anything) {
+      // @frame begin
+      const scene={}, camera={}, quality=1, parked=false, panning=false, settling=false, settleAge=46;
+      ${cityDraw(main)}
+      // @frame overlay
+      overlay.draw({});
+      if (now > 2700 && !regional) {}
+    }
+  `;
+  let draws = 0,
+    overlays = 0;
+  const renderer = {
+    renderBufferDirect() {
+      draws++;
+    },
+  };
+  const window = {};
+  const frame = new Function(
+    "window",
+    "renderer",
+    "overlay",
+    "renderCity",
+    performanceFrame(source) + ";return frame",
+  )(
+    window,
+    renderer,
+    {
+      draw() {
+        overlays++;
+      },
+    },
+    () =>
+      renderer.renderBufferDirect(
+        null,
+        null,
+        {
+          drawRange: { count: Infinity },
+          index: { count: 12000 },
+          attributes: {},
+        },
+        {},
+        { isInstancedMesh: true, count: 3 },
+      ),
+  );
+  for (const cut of ["full", "instances", "city", "overlay"]) {
+    window.cut = cut;
+    frame(10, 16);
+    const drawn = cut === "full" || cut === "overlay";
+    assert.deepEqual(window.work, {
+      sunWork: 0,
+      draws: drawn ? 1 : 0,
+      triangles: drawn ? 12 : 0,
+    });
+  }
+  assert.equal(draws, 2);
+  assert.equal(overlays, 3);
 });

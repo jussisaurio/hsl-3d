@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Session } from "../application/session.js";
-import { createStreetSchedule } from "../application/street-frame.js";
+import {
+  createStreetSchedule,
+  cityCache,
+  streetSampling,
+} from "../application/street-frame.js";
 
 const bus = { id: "bus", mode: "bus", line: "67", to: "Centre", time: 10 };
 function board(session) {
@@ -81,4 +85,72 @@ test("regional transitions and cuts bypass the idle street cadence", () => {
   assert(!frame(7600).tiles);
   assert(frame(7616, false, false).tiles);
   assert(frame(8300).tiles);
+});
+
+test("only settled local frames borrow the prior frustum", () => {
+  const planes = [];
+  const sample = (options) =>
+    streetSampling({
+      distance: 1000,
+      elevation: 0.54,
+      targetRate: 12,
+      planes,
+      ...options,
+    });
+  assert.deepEqual(sample({}), { distance: 1000, moving: false, planes });
+  for (const options of [
+    { distance: 850 },
+    { distance: 1550 },
+    { elevation: 0.53 },
+    { targetRate: 30 },
+  ])
+    assert.equal(sample(options).planes, null);
+  for (const options of [
+    { distance: 2000 },
+    { regional: true },
+    { pending: true },
+    { selected: true },
+    { exploring: true },
+  ])
+    assert.deepEqual(sample(options), {
+      distance: 0,
+      moving: true,
+      planes: null,
+    });
+});
+
+test("city cache uses the submitted camera and keeps near or multisampled streets native", () => {
+  const plan = (options) =>
+    cityCache({
+      now: 6000,
+      distance: 1000,
+      targetRate: 60,
+      samples: 0,
+      tracking: false,
+      pan: false,
+      travelling: false,
+      gesturing: false,
+      ...options,
+    });
+  assert.deepEqual(plan({ targetRate: 12 }), {
+    parked: true,
+    panning: false,
+    settling: false,
+    settleAge: 100,
+  });
+  assert.equal(plan({ distance: 850, targetRate: 12 }).parked, false);
+  assert.equal(plan({ now: 5500 }).settling, false);
+  assert.equal(plan({ distance: 21 }).settling, false);
+  assert.equal(plan({ distance: 22, samples: 4 }).settling, false);
+  assert.equal(plan({ distance: 22, targetRate: 29 }).settling, false);
+  assert.deepEqual(plan({ distance: 22, targetRate: 30 }), {
+    parked: false,
+    panning: false,
+    settling: true,
+    settleAge: 46,
+  });
+  assert.equal(plan({ tracking: true, pan: true }).panning, false);
+  assert.equal(plan({ pan: true, gesturing: true }).panning, true);
+  for (const flag of ["tracking", "travelling", "gesturing"])
+    assert.equal(plan({ [flag]: true }).settling, false);
 });

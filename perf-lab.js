@@ -1,4 +1,4 @@
-import { exposeFrameLab } from "./tools/frame-probes.js";
+import { exposeFrameLab, performanceFrame } from "./tools/frame-probes.js";
 // Local production-build ablations. The probe is injected at build time,
 // so Pages and the normal Vite build have no benchmark hooks.
 import { build, preview } from "vite";
@@ -60,7 +60,7 @@ const plugin = {
         if (!regional && !window.surfaceCheck) {
           const [sx,sy]=[[1,0],[1,1],[0,1],[0,0],[-1,0],[-1,-1],[0,-1],[0,0]][window.sunIndex??7];
           updateSun(renderer,scene,x+128*(sx*.6-sy*.8*Math.sqrt(1.81)),z+128*(-sx*.8-sy*.6*Math.sqrt(1.81)),dist);
-        }`).replace("const parked = targetRate", "const parked = false && targetRate");
+        }`);
       src = src.replace("if (!regional) updateSun(", "if (!regional && !window.surfaceCheck) updateSun(")
         .replace("  monitor?.mark('street');", "  window.sunWork = counts.tri + window.batchTriangles; $&");
     }
@@ -97,12 +97,6 @@ const plugin = {
     if (atlasPair && !sunPair && id.endsWith("/aerial-atlas.js"))
       return src.replace("entry.compact || entry.groundPending", groundPair ? "entry.groundPending" : "entry.compact || entry.groundPending")
         .replace("const hook = far ?", `const hook = far && (terrain!==${groundPair} || (window.cut!=="singleDraws" && (window.uses=(window.uses||0)+1))) ?`);
-    if (streetSettle && desktopSettle && id.endsWith("/main.js")) {
-      // Keep the rejected desktop experiment reproducible.
-      const gate = "const streetCache = !renderer.sceneSamples &&";
-      if (!src.includes(gate)) throw Error("Missing street cache condition");
-      src = src.replace(gate, "const streetCache =");
-    }
     if (desktopSettle && id.endsWith("/optics.js"))
       return src.replace("const still = settling &&", 'const still = window.cut==="cache" && settling &&')
         .replace("false, still ? settleAge : undefined);", `$&
@@ -251,12 +245,11 @@ const plugin = {
     }
     if (id.endsWith("/vegetation.js") && process.argv.includes("--groves"))
       return src.replace("camera === primary", 'camera === primary && window.cut !== "whole"');
-    if ((passes || canvasPair) && id.endsWith("/main.js"))
-      src = src.replace("if (next !== quality && !navigating())", "if (false)");
-    if (surfacePair && id.endsWith("/main.js")) {
-      const hook = "    renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);";
-      if (!src.includes(hook)) throw Error("Missing surface comparison hook");
-      src=src.replace(hook, `
+    if (id.endsWith("/main.js"))
+      return performanceFrame(src, {
+        settlePair,
+        desktopStreet: streetSettle && desktopSettle,
+        surface: surfacePair ? (hook) => `
         if (window.surfaceCheck) {
           ${sunPair ? `
           const [sx,sy]=[[0,0],[1,0],[1,1],[0,1],[0,0],[-1,0],[-1,-1],[0,-1],[0,0]][window.sunStep++];
@@ -279,45 +272,8 @@ const plugin = {
             return counts.tri+window.batchTriangles;
           });
         } else { ${hook} }
-      `);
-    }
-    if (id.endsWith("/main.js") && !settlePair)
-      src = src.replace("settling ? now : 0", "0");
-    if (id.endsWith("/main.js"))
-      return src
-        .replace(
-          "function frame(now) {",
-          `
-      const counts = {draws:0,tri:0};
-      const submit = renderer.renderBufferDirect;
-      renderer.renderBufferDirect = function(...args) {
-        const material = args[3], object = args[4], geo = args[2];
-        const kind = object.renderOrder === .5 ? "terrain" :
-          (material.uniforms?.foliage || material.uniforms?.bough || material.uniforms?.leaves) ? "trees" :
-          object.isInstancedMesh ? "instances" :
-          material.uniforms?.facades ? "walls" : "rest";
-        if (window.cut === kind) return;
-        counts.draws++;
-        const instances=object.isInstancedMesh ? object.count : geo.isInstancedBufferGeometry ? geo.instanceCount : 1;
-        const vertices=Math.min(geo.drawRange.count,(geo.index || geo.attributes.position)?.count);
-        counts.tri += vertices / 3 * instances;
-        if(window.capture) window.capture.push([Math.round(vertices * instances / 3),kind,instances,vertices,object.name||material.name||material.type,Object.keys(geo.attributes).join(",")]);
-        return submit.apply(this,args);
-      };
-      function frame(now) {
-        window.batchDraws = window.batchTriangles = counts.draws = counts.tri = 0;
-      `,
-        )
-        .replace("clockRate.rate(now, moving, dist)", "60")
-        .replace("if (now > 2700 && !regional)", "if (false)")
-        .replace(
-          "renderCity(renderer, scene, camera, quality, parked ? now : 0,",
-          'if(window.cut!=="city") renderCity(renderer, scene, camera, window.cut==="post"?0:quality,0,',
-        )
-        .replace(
-          "  overlay.draw({",
-          '  window.work = {sunWork:window.sunWork||0,draws:counts.draws+window.batchDraws,triangles:Math.round((counts.tri+window.batchTriangles)/1000)}; if(window.cut!=="overlay") overlay.draw({',
-        );
+      ` : undefined,
+      });
     if (id.endsWith("/frame-monitor.js"))
       return exposeFrameLab(src);
     if (id.endsWith("/optics.js") && passes) {
