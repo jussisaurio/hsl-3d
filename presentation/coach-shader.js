@@ -26,6 +26,8 @@ export function coachDefines(layout) {
     STACK_REAR: shift(leafTags.stack.rear),
     STACK_FRONT: shift(leafTags.stack.front),
     DRIVER_PIVOT: vector(driver.x, driver.headZ),
+    CAB_NOSE: number(layout.nose),
+    DRIVER_Z: number(driver.z),
     AXLE_HEIGHT: number(runningGear.height),
     AXLE_OFFSET: number(cars[0].axle),
     BODY_LENGTH: number(layout.length),
@@ -48,7 +50,6 @@ export function coachDefines(layout) {
   if (wheel) {
     defines.STEERING_HUB = vector(wheel.x, wheel.y, wheel.z);
     defines.STEERING_PITCH = number(wheel.pitch);
-    defines.DRIVER_Z = number(driver.z);
   }
   return defines;
 }

@@ -90,7 +90,7 @@ export function cabin({ part, box, layout, car, bus }) {
   }
   // Seats sit behind the dark window sill. Leave the articulation, door
   // pockets and driver partition clear of passengers.
-  for (const [i, bay] of bays.entries()) {
+  for (const bay of bays) {
     const { local: t, plinth, rows } = bay;
     for (const s of [-1, 1]) {
       const door = s < 0 && bay.door;
@@ -129,7 +129,16 @@ export function cabin({ part, box, layout, car, bus }) {
         continue;
       }
       if (bay.cab) continue;
-      if (i % 2 === 0) {
+      if (bay.accessible) {
+        // Wall-mounted support and call button leave a clear path from the door.
+        const wall = side - 0.18;
+        fixture(wall, 1.385, t, 0.038, 0.038, step - 0.24, gold);
+        for (const dir of [-1, 1])
+          fixture(wall + 0.034, 1.385, t + dir * (step / 2 - 0.16), 0.098, 0.052, 0.052, metal);
+        fixture(wall, 1.18, t, 0.065, 0.126, 0.094, "#dc4533");
+        continue;
+      }
+      if (bay.pole) {
         fixture(0.47 * s, 1.602, t - 0.21, 0.037, 1.966, 0.037, gold);
         fixture(0.47 * s, 2.345, t - 0.21, 0.073, 0.065, 0.069, pillar);
         fixture(0.47 * s, 1.542, t - 0.21, 0.068, 0.107, 0.081, "#bd3431");
@@ -137,7 +146,7 @@ export function cabin({ part, box, layout, car, bus }) {
 
       // Half-height wheel housings stop below knee height. The aisle
       // between the two banks remains open through each section.
-      const rise = plinth - 0.977;
+      const { rise } = bay;
       if (rise > 0)
         fixture(
           s * (side - 0.51),

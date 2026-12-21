@@ -1,5 +1,5 @@
 import { doorMotions } from "./coach-doors.js";
-import { railSamples } from "./rail-profile.js";
+import { hingeLane, railSamples } from "./rail-profile.js";
 import { coachDesigns } from "./coach-designs.js";
 
 // UV.x packs a seat slot and a fractional face coordinate. Keep a
@@ -16,6 +16,23 @@ const slotsPerBay = rowOffsets.length * sides.length * bankInsets.length;
 function passengerPresent(slot, window) {
   return (slot * 37 + 3) % 17 < (window ? 9 : 4);
 }
+// Both the camera and footprint use the rigid section at a longitudinal
+// station. The centre section follows the vehicle pose without a bend.
+export function coachJoint(rail, z) {
+  if (!rail) return;
+  if (z < rail.front.pivot) return rail.front;
+  if (z > rail.rear.pivot) return rail.rear;
+}
+
+function articulatedRail(length, segment) {
+  const samples = railSamples(length / 2, segment / 2);
+  return {
+    ...samples,
+    front: { pivot: samples.anchors.frontJoint, lane: hingeLane.front },
+    rear: { pivot: samples.anchors.rearJoint, lane: hingeLane.rear },
+  };
+}
+
 export function compileCoach(design) {
   const { length, width, sections, bayCount, jointGap, endMargin, driverX } =
     design;
@@ -29,7 +46,8 @@ export function compileCoach(design) {
     ![runningGear.radius, runningGear.height].every(
       (n) => Number.isFinite(n) && n > 0,
     ) ||
-    (operator.control === "wheel" && (!Number.isFinite(columnPitch) || !tread)) ||
+    (operator.control === "wheel" &&
+      (!Number.isFinite(columnPitch) || !tread)) ||
     (tread &&
       (!Number.isFinite(runningGear.inner) ||
         !Number.isFinite(runningGear.outer) ||
@@ -70,21 +88,41 @@ export function compileCoach(design) {
   const nose = -length / 2 + jointGap / 2;
   const seats = [],
     doors = [];
+  const view = design.passengerView;
+  const roles = sections.length === 1 ? ["front"] : ["front", "middle", "rear"];
+  if (
+    roles.length !== sections.length ||
+    !roles.includes(view?.section) ||
+    !sides.includes(view.side) ||
+    !sides.includes(view.facing)
+  )
+    throw Error("Invalid coach section or passenger view");
   let windowSeat, display;
   let nextSlot = 0;
   const cars = sections.map(
     (
-      { doors: entries, reverse = [], axleInset, roof = design.defaultRoof },
+      {
+        doors: entries,
+        reverse = [],
+        accessible = [],
+        poles = [],
+        axleInset,
+        roof = design.defaultRoof,
+      },
       section,
     ) => {
       if (!["battery", "frontCooler", "rearCooler", "collector"].includes(roof))
         throw Error("Invalid coach roof equipment");
-      const leading = section === 0;
+      const role = roles[section];
+      const leading = role === "front";
       if (
-        ![...entries, ...reverse].every(
+        ![...entries, ...reverse, ...poles].every(
           (i) => Number.isInteger(i) && i >= 0 && i < bayCount,
         ) ||
-        new Set(entries).size !== entries.length ||
+        [entries, reverse, accessible, poles].some(
+          (plan) => new Set(plan).size !== plan.length,
+        ) ||
+        accessible.some((i) => !entries.includes(i) || (leading && i === 0)) ||
         !(axleInset > 0 && axleInset < depth / 2)
       )
         throw Error("Invalid door or axle placement");
@@ -94,9 +132,12 @@ export function compileCoach(design) {
         const z = centre + local;
         const cab = leading && i === 0;
         const door = entries.includes(i);
+        const clear = accessible.includes(i);
         if (door) doors.push(z);
         const plinth =
           local > (design.raisedAfter ?? Infinity) ? 1.125 : standardPlinth;
+        if (clear && plinth !== standardPlinth)
+          throw Error("Accessible coach bay requires a level floor");
         const facing = reverse.includes(i) ? 1 : -1;
         const rows = rowOffsets.map((offset) => {
           const t = local + offset * pitch;
@@ -104,7 +145,7 @@ export function compileCoach(design) {
           for (const side of sides) {
             const firstSlot = nextSlot;
             nextSlot += bankInsets.length;
-            if (cab || (side < 0 && door)) continue;
+            if (cab || clear || (side < 0 && door)) continue;
             const bank = (banks[side] = []);
             for (const [column, inset] of bankInsets.entries()) {
               const slot = firstSlot + column;
@@ -122,11 +163,11 @@ export function compileCoach(design) {
               bank.push(seat);
               if (
                 !windowSeat &&
-                leading &&
-                side < 0 &&
+                role === view.section &&
+                side === view.side &&
                 window &&
-                offset > 0 &&
-                facing < 0
+                offset * facing < 0 &&
+                facing === view.facing
               )
                 windowSeat = seat;
             }
@@ -137,6 +178,9 @@ export function compileCoach(design) {
         if (hasDisplay) display = true;
         return {
           display: hasDisplay,
+          accessible: clear,
+          pole: poles.includes(i),
+          rise: plinth - standardPlinth,
           local,
           z,
           door,
@@ -147,6 +191,7 @@ export function compileCoach(design) {
         };
       });
       return {
+        section: role,
         centre,
         bays,
         axle: depth / 2 - axleInset,
@@ -156,8 +201,7 @@ export function compileCoach(design) {
       };
     },
   );
-  if (!windowSeat)
-    throw Error("No forward curbside passenger window in the leading car");
+  if (!windowSeat) throw Error("No passenger window matches the coach layout");
   windowSeat.occupied = false;
   const driver = {
     ...operator,
@@ -194,8 +238,7 @@ export function compileCoach(design) {
     tyreHalfTrack: tread
       ? (width + runningGear.inner + runningGear.outer) / 2
       : undefined,
-    rail:
-      sections.length === 3 ? railSamples(length / 2, segment / 2) : undefined,
+    rail: sections.length === 3 ? articulatedRail(length, segment) : undefined,
     length,
     width,
     depth,
@@ -212,16 +255,26 @@ export function compileCoach(design) {
         ? { pitch: columnPitch, x: driverX, y: 1.585, z: driver.z - 0.417 }
         : null,
     // Coordinates in the mounted frame, after mirroring the coach shell.
-    // The leading section rotates both ends of each sightline together.
+    // The supporting section rotates both ends of each sightline together.
     views: {
       passenger: {
         eye: {
-          x: -windowSeat.x - 0.09,
+          x: -windowSeat.x + view.side * 0.09,
           y: windowSeat.y + 0.806,
-          z: windowSeat.z - 0.035,
+          z: windowSeat.z + view.facing * 0.035,
         },
-        aim: { x: 4.85, y: 1.84, z: windowSeat.z - 3.48 },
-        portrait: { aim: { x: 4.85, y: 1.65, z: windowSeat.z - 3.86 } },
+        aim: {
+          x: -view.side * 4.85,
+          y: 1.84,
+          z: windowSeat.z + view.facing * 3.48,
+        },
+        portrait: {
+          aim: {
+            x: -view.side * 4.85,
+            y: 1.65,
+            z: windowSeat.z + view.facing * 3.86,
+          },
+        },
       },
       driver: {
         eye: { x: -driver.x, y: 1.966, z: nose + 0.842 },

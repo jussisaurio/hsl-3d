@@ -192,3 +192,151 @@ test("named mounts follow changed operator and windscreen positions", () => {
     /Unknown camera mount/,
   );
 });
+
+test("the tram passenger sightline rotates with its own section, including backwards seats", () => {
+  const hinges = [0.23, -0.31];
+  for (const [section, bend] of [
+    ["front", hinges[0]],
+    ["middle", 0],
+    ["rear", hinges[1]],
+  ]) {
+    for (const side of [-1, 1])
+      for (const facing of [-1, 1]) {
+        const layout = compileCoach({
+          ...coachDesigns.tram,
+          passengerView: { section, side, facing },
+        });
+        const seat = layout.windowSeat;
+        assert.equal(seat.facing, facing);
+        assert.equal(Math.sign(seat.x), side);
+        assert(!seat.occupied);
+        const car = layout.cars.find((c) => c.section === section);
+        assert(car && Math.abs(seat.z - car.centre) < layout.depth / 2);
+        const { body, glass } = closeModel("tram", layout);
+        const meshes = [body, glass].map((geometry) => {
+          const mesh = new T.Mesh(
+            geometry,
+            new T.MeshBasicMaterial({ side: T.DoubleSide }),
+          );
+          mesh.scale.x = -1;
+          mesh.updateMatrixWorld();
+          return mesh;
+        });
+        const mount = layout.views.passenger;
+        for (const aim of [mount.aim, mount.portrait.aim]) {
+          const ray = new T.Raycaster(
+            new T.Vector3().copy(mount.eye),
+            new T.Vector3().subVectors(aim, mount.eye).normalize(),
+            0,
+            1,
+          );
+          assert.equal(ray.intersectObjects(meshes)[0]?.object.geometry, glass);
+        }
+        assert((mount.aim.x - mount.eye.x) * side < 0);
+        assert((mount.aim.z - mount.eye.z) * facing > 0);
+        const pivot = car.centre / 2;
+        for (const portrait of [false, true]) {
+          const pose = cabView(
+            { mode: "tram", angle: 0, x: 0, z: 0, hinges },
+            portrait,
+            () => 0,
+            "passenger",
+            layout,
+          );
+          const eye = new T.Vector3().setFromSphericalCoords(
+            pose.distance,
+            Math.PI / 2 - pose.pitch,
+            pose.yaw,
+          );
+          for (const [point, actual] of [
+            [mount.eye, eye],
+            [portrait ? mount.portrait.aim : mount.aim, pose.aim],
+          ]) {
+            const expected = new T.Vector3(
+              point.x,
+              0,
+              point.z - pivot,
+            ).applyAxisAngle(new T.Vector3(0, 1, 0), bend);
+            assert(Math.abs(actual.x - expected.x) < 1e-7);
+            assert(Math.abs(actual.z - expected.z - pivot) < 1e-7);
+          }
+        }
+      }
+  }
+});
+
+test("accessible vestibules replace the opposite seats and keep the floor clear", () => {
+  for (const [mode, layout] of Object.entries(coaches)) {
+    const bays = layout.cars.flatMap((car) =>
+      car.bays.filter((b) => b.accessible),
+    );
+    assert(bays.length);
+    const { body } = closeModel(mode, layout);
+    const mesh = new T.Mesh(
+      body,
+      new T.MeshBasicMaterial({ side: T.DoubleSide }),
+    );
+    for (const bay of bays) {
+      assert(bay.door && !bay.cab);
+      assert(bay.rows.every((row) => Object.keys(row.banks).length === 0));
+      for (const dz of [-0.45, 0, 0.45]) {
+        for (const y of [0.75, 1.12, 1.55]) {
+          const ray = new T.Raycaster(
+            new T.Vector3(-0.25, y, bay.z + dz),
+            new T.Vector3(1, 0, 0),
+            0,
+            layout.width / 2 - 0.05,
+          );
+          assert.equal(
+            ray.intersectObject(mesh).length,
+            0,
+            mode + " blocked access at " + bay.z,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("clear bays keep all other seat identities stable and reject invalid placements", () => {
+  const design = coachDesigns.bus;
+  const [section] = design.sections;
+  const change = (patch) =>
+    compileCoach({ ...design, sections: [{ ...section, ...patch }] });
+  const full = change({ accessible: [] });
+  const seats = new Map(full.seats.map((p) => [p.slot, p]));
+  const layout = coaches.bus;
+  assert.equal(full.seats.length - layout.seats.length, 4);
+  for (const seat of layout.seats) assert.deepEqual(seats.get(seat.slot), seat);
+  for (const patch of [
+    { accessible: [0] },
+    { accessible: [4] },
+    { accessible: [5, 5] },
+    { doors: [0, 7], accessible: [7] },
+    { poles: [-1] },
+  ])
+    assert.throws(() => change(patch), /placement|level floor/);
+  assert.throws(
+    () =>
+      compileCoach({
+        ...design,
+        passengerView: { ...design.passengerView, section: "rear" },
+      }),
+    /section/,
+  );
+});
+
+import { coachDefines } from "../presentation/coach-shader.js";
+test("cab light coordinates come from the same layout as the operator", () => {
+  for (const design of Object.values(coachDesigns)) {
+    const layout = compileCoach({
+      ...design,
+      length: design.length + 0.6,
+      driverX: 0.42,
+    });
+    const defines = coachDefines(layout);
+    assert(Math.abs(+defines.CAB_NOSE - layout.nose) < 1e-6);
+    assert(Math.abs(+defines.DRIVER_Z - layout.driver.z) < 1e-6);
+    assert(defines.DRIVER_PIVOT.startsWith("vec2(0.4200000,"));
+  }
+});

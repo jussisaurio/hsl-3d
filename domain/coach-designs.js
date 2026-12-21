@@ -1,5 +1,6 @@
 // Nominal metres in the unmirrored model. -Z is forward, -X is the curb.
-// A section's bays have equal pitch. A door takes the curb bank only.
+// A section's bays have equal pitch. Accessible doors also replace the
+// opposite seats with an illustrative wheelchair and pram space.
 // The occupied driver partition replaces the first offside bank.
 export const coachDesigns = {
   bus: {
@@ -17,8 +18,11 @@ export const coachDesigns = {
     raisedAfter: 2,
     defaultRoof: "battery",
     windscreen: { eyeX: 0.35, aimX: 0.56, aimInset: 0.91 },
+    passengerView: { section: "front", side: -1, facing: -1 },
     doorStyle: "stack",
-    sections: [{ doors: [0, 5], axleInset: 2.54 }],
+    sections: [
+      { doors: [0, 5], accessible: [5], poles: [2, 4, 6, 8], axleInset: 2.54 },
+    ],
     seat: { fabric: "#25568a", shell: "#728597", pad: "#244e7a" },
   },
   tram: {
@@ -32,12 +36,33 @@ export const coachDesigns = {
     jointGap: 0.46,
     endMargin: 0.23,
     driverX: 0,
+    passengerView: { section: "front", side: -1, facing: -1 },
     doorStyle: "split",
     windscreen: { eyeX: 0.64, aimX: 0, aimInset: 1.14 },
     sections: [
-      { roof: "frontCooler", doors: [0, 3], reverse: [2, 5], axleInset: 1.75 },
-      { roof: "collector", doors: [1, 4], reverse: [2, 5], axleInset: 0.96 },
-      { roof: "rearCooler", doors: [2], reverse: [2, 5], axleInset: 1.75 },
+      {
+        roof: "frontCooler",
+        doors: [0, 3],
+        accessible: [3],
+        poles: [2, 4],
+        reverse: [2, 5],
+        axleInset: 1.75,
+      },
+      {
+        roof: "collector",
+        doors: [1, 4],
+        accessible: [1],
+        poles: [0, 2, 4],
+        reverse: [2, 5],
+        axleInset: 0.96,
+      },
+      {
+        roof: "rearCooler",
+        doors: [2],
+        poles: [0, 2, 4],
+        reverse: [2, 5],
+        axleInset: 1.75,
+      },
     ],
     seat: { fabric: "#187087", shell: "#6c8387", pad: "#8a4037" },
   },

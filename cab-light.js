@@ -1,8 +1,9 @@
-import { coaches } from "./domain/coach.js";
+import { cabVolume } from "./domain/cab-volume.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import * as T from "three";
+const { width, height, depth, scale, lower, overhang, halfWidth, end } = cabVolume;
 export function lightVolume(data) {
-  const length = 88 * 56 * 72;
+  const length = cabVolume.cells;
   if (data.length !== length * 2) throw Error("Incorrect coach light volume");
   const rgb = new Uint8Array(length * 4);
   for (let i = 0; i < length; i++) {
@@ -12,7 +13,7 @@ export function lightVolume(data) {
     rgb[4 * i + 1] = Math.round((255 * ((packed >> 5) & 31)) / 31);
     rgb[4 * i + 2] = Math.round((255 * (packed & 31)) / 31);
   }
-  const texture = new T.Data3DTexture(rgb, 88, 56, 72);
+  const texture = new T.Data3DTexture(rgb, width, height, depth);
   texture.format = T.RGBAFormat;
   texture.magFilter = texture.minFilter = T.LinearFilter;
   texture.needsUpdate = true;
@@ -43,17 +44,12 @@ export const cabLightingGLSL = `
  uniform bool litCab;
  varying vec3 coachNormal;
  vec3 insideLight(vec3 c,vec3 albedo,vec3 pos,vec3 normal,vec3 v,float key,float kind){
-   #ifdef ARTICULATED
-   float depth=pos.z+${(-coaches.tram.nose).toFixed(3)};
-   float seat=${coaches.tram.driver.x.toFixed(3)};
-   #else
-   float depth=pos.z+${(-coaches.bus.nose).toFixed(3)};
-   float seat=${coaches.bus.driver.x.toFixed(3)};
-   #endif
-   if(!litCab||depth>=1.875||kind==16.)return c;
+   float depth=pos.z-(CAB_NOSE);
+   float seat=DRIVER_PIVOT.x;
+   if(!litCab||depth>=${end.toFixed(5)}||kind==16.)return c;
    vec3 N=normalize(coachNormal);
-   vec3 cell=vec3(pos.x+1.375,pos.y-1.125,depth+.375);
-   vec3 sampleAt=(cell+N*.048)*32./vec3(88.,56.,72.);
+   vec3 cell=vec3(pos.x+${halfWidth.toFixed(5)},pos.y-${lower.toFixed(5)},depth+${overhang.toFixed(5)});
+   vec3 sampleAt=(cell+N*.048)*${scale}./vec3(${width}.,${height}.,${depth}.);
    vec3 light=texture(cabLight,sampleAt).rgb;
    float ao=smoothstep(.15,.94,light.r);
    float openLight=light.g;
@@ -73,7 +69,7 @@ export const cabLightingGLSL = `
      lighting+=vec3(.084,.282,.541)*exp(-hand*3.48)*(.65+.4*facing);
    }
    vec3 result=albedo*lighting;
-   float mask=1.-smoothstep(1.38,1.87,depth);
+   float mask=1.-smoothstep(1.38,${(end - 0.005).toFixed(5)},depth);
    float rim=pow(1.-clamp(dot(normal,v),0.,1.),3.);
    if(kind==22.||kind==25.||kind==26.){
      // Soft bounce under the brow and the chin from the dash.
@@ -86,7 +82,7 @@ export const cabLightingGLSL = `
      if(kind==17.||kind==24.)result+=.19*c;
      if(kind==15. || kind==28.){
        // Soft creases and a broad textile highlight on the jacket.
-       vec2 centre=vec2(pos.x-seat, depth-.91);
+       vec2 centre=vec2(pos.x-seat, pos.z-(DRIVER_Z));
        bool uniformCoat=abs(centre.x)<.26 && centre.y<.13 && centre.y>-.36 && pos.y<1.92;
        if(uniformCoat){
          float phase=163.*pos.y+28.*abs(centre.x)+84.*depth;

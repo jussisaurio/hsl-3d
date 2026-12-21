@@ -1,24 +1,24 @@
-import { fleetBodies } from "./domain/fleet.js";
+import { cabVolume } from "./domain/cab-volume.js";
+import { coaches } from "./domain/coach.js";
 import { closeModel } from "./cabin-model.js";
 import { gzipSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
 
 // 32 samples/metre. Trace in the straight coach before the front bogie
 // articulates. A rim of empty voxels accommodates the curved windscreen.
-const W = 88,
-  H = 56,
-  D = 72,
-  plane = W * H,
-  total = plane * D;
-const scale = 32;
-for (const mode of ["bus", "tram"]) {
-  const start = -fleetBodies[mode].length / 2 + (mode === "tram" ? 0.23 : 0);
+const { width: W, height: H, depth: D, cells: total, scale, lower, overhang } = cabVolume;
+const plane = W * H;
+for (const [mode, layout] of Object.entries(coaches)) {
+  const start = layout.nose;
+  const { diffuser } = layout;
+  const stripX = diffuser.offset * scale;
+  const stripY = Math.floor((diffuser.height - diffuser.thickness / 2 - lower) * scale);
   const { position, coat } = closeModel(mode).body.attributes;
   const solid = new Uint8Array(total);
   const point = (i) => [
     position.getX(i) * scale + W * 0.5,
-    (position.getY(i) - 1.125) * scale,
-    (position.getZ(i) - start + 0.375) * scale,
+    (position.getY(i) - lower) * scale,
+    (position.getZ(i) - start + overhang) * scale,
   ];
   // Rasterize sub-voxel triangle samples. Ignore glass, fallback eyes
   // and moving wipers. Include the head in its neutral position.
@@ -123,11 +123,11 @@ for (const mode of ["bus", "tram"]) {
           }
         for (const side of [-1, 1])
           for (let i = 0; i < 21; i++) {
-            const u = W * 0.5 + side * 18.88,
-              v = 12 + i * 2.8;
+            const u = W * 0.5 + side * stripX,
+              v = overhang * scale + i * 2.8;
             bar +=
-              visible(x, y, z, u, 46, v) /
-              (1 + ((x - u) ** 2 + (y - 46) ** 2 + (z - v) ** 2) / 1100);
+              visible(x, y, z, u, stripY, v) /
+              (1 + ((x - u) ** 2 + (y - stripY) ** 2 + (z - v) ** 2) / 1100);
           }
         // Low-discrepancy quadrature across the windscreen. A regular
         // grid imprints a staircase of duplicate shadows on the partition.

@@ -1,10 +1,10 @@
 import { bodyLift } from "./domain/vehicle-datum.js";
-import { hingeLane, railGrades, railShift } from "./domain/rail-profile.js";
+import { railGrades, railShift } from "./domain/rail-profile.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { train } from "./domain/train.js";
 import { coachMount } from "./domain/coach-grade.js";
-import { coaches } from "./domain/coach.js";
+import { coachJoint, coaches } from "./domain/coach.js";
 import { Euler, Vector3 } from "three";
 
 // Each family transforms local coordinates differently, but camera selection,
@@ -22,7 +22,7 @@ function mountedOrbit(layout, view, portrait, point) {
   };
 }
 
-// Apply the same front articulation as the vertex shader before pitching
+// Apply the articulation of the section carrying the eye before pitching
 // the whole vehicle onto the road. Return an orbit so roof clearance and
 // terrain lifting still work when the tram turns at a junction.
 export function cabView(
@@ -34,8 +34,10 @@ export function cabView(
 ) {
   const surface = ground(v.x, v.z);
   const mount = coachMount(v, layout, ground, surface);
-  const bend = layout.rail ? (v.hinges?.[hingeLane.front] ?? 0) : 0,
-    pivot = layout.rail?.anchors.frontJoint ?? 0;
+  // Aim points can cross the joint. Both ends belong to the eye's section.
+  const joint = coachJoint(layout.rail, layout.views[view]?.eye?.z);
+  const pivot = joint?.pivot ?? 0;
+  const bend = joint ? (v.hinges?.[joint.lane] ?? 0) : 0;
   function point({ x, y, z }) {
     const c = Math.cos(bend),
       s = Math.sin(bend);

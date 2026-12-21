@@ -1,21 +1,19 @@
 import { fleetBodies } from "./fleet.js";
 import { train } from "./train.js";
-import { coaches } from "./coach.js";
-import { hingeLane, railShift } from "./rail-profile.js";
+import { coachJoint, coaches } from "./coach.js";
+import { railShift } from "./rail-profile.js";
 
 // Transform a world displacement to the local body at that longitudinal
 // station. Walk uses square padded corners, boarding needs a radial gap.
 export function bodyGap(v, dx, dz, c, s, half, width, radial = false) {
   let across = dx * c + dz * s;
   let along = -dx * s + dz * c;
+  const joint = v.hinges && coachJoint(coaches[v.mode]?.rail, along);
   if (v.railOffsets) {
     across -= railShift(train.rail, v.railOffsets, along);
-  } else if (
-    v.hinges &&
-    Math.abs(along) > coaches.tram.rail.anchors.rearJoint
-  ) {
-    const pivot = Math.sign(along) * coaches.tram.rail.anchors.rearJoint;
-    const angle = v.hinges[along < 0 ? hingeLane.front : hingeLane.rear] || 0;
+  } else if (joint) {
+    const { pivot, lane } = joint;
+    const angle = v.hinges[lane] || 0;
     const cos = Math.cos(angle),
       sin = Math.sin(angle),
       depth = along - pivot;
