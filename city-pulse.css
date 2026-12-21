@@ -339,8 +339,7 @@
   font-size: 13px;
   margin-block: 9px;
 }
-.notice-counts b:first-child, .notice-health {color: #ff826e;}
-.notice-counts b:last-child {color: #82e1fa;}
+.notice-health {color: #ff826e;}
 .notice-body {font-size: 13px; overflow-wrap: anywhere;}
 .notice-body p {margin-block: 6px;}
 .notice-body p:last-child {font-size: 11px; color: #acc9dc;}

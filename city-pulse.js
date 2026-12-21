@@ -186,7 +186,7 @@ export function pulse(
       dots.setAttribute(
         "aria-label",
         streetLife
-          ? "Current road notices. Tap a dot or use the previous and next buttons."
+          ? "Current road notices. Tap a dot or line, or use the previous and next buttons."
           : transitLabel,
       );
       layout.clear();
@@ -194,6 +194,10 @@ export function pulse(
       board.clear();
       const { signal } = streetLife;
       overlay.clearRect(0, 0, pulseSize.width, pulseSize.height);
+      el(".notice-counts").replaceChildren();
+      el(".notice-health").textContent = "";
+      for (const key of ["earlier", "later", "visit"])
+        control(key).disabled = true;
       el(".notice-name").textContent = "Checking road notices…";
       el(".notice-info").textContent = "";
       refresh();
@@ -272,7 +276,7 @@ export function pulse(
     "City pulse",
     `
    <div class="pulse-meta"><b></b><span></span>${button("streets", "Streets")}</div>
-   <div class="notice-counts"><b></b><b></b><b></b></div>
+   <div class="notice-counts"></div>
    <div class="pulse-kpis"><div><b></b>Reporting</div><div><b></b>Moving</div><div><b></b>≥2 min late</div></div>
    <div class="pulse-signals">${[
      ["opened", "open", "Door open"],

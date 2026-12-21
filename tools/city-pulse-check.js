@@ -117,15 +117,49 @@ try {
         route.fulfill({ status: 503 }),
       );
       await go("streets");
-      await p.waitForFunction(
-        () =>
-          document.querySelector(".notice-name")?.textContent ===
-          "Testitunneli",
-      ).catch(async (e) => {
-        console.error(await p.innerText("#excursion"), errors);
-        throw e;
-      });
+      await p
+        .waitForFunction(
+          () =>
+            document.querySelector(".notice-name")?.textContent ===
+            "Testitunneli",
+        )
+        .catch(async (e) => {
+          console.error(await p.innerText("#excursion"), errors);
+          throw e;
+        });
       assert.match(await p.innerText(".notice-info"), /Closure notice/);
+      if (!live) {
+        await p
+          .locator(".notice-health")
+          .filter({ hasText: "Unavailable or incomplete · permits" })
+          .waitFor();
+        const counts = () => p.locator(".notice-counts b").allTextContents();
+        assert.deepEqual(await counts(), [
+          "1 alert",
+          "0 work sites",
+          "— permits",
+        ]);
+        const streetRequests = () =>
+          loaded.filter(
+            (url) =>
+              url.includes("/api/traffic-message/") ||
+              url.includes("Tilapainen_liikennejarjestely"),
+          ).length;
+        const initial = streetRequests();
+        await go("streets");
+        await p.waitForSelector(".pulse-pick:visible");
+        await go("streets");
+        await p
+          .locator(".notice-name")
+          .filter({ hasText: "Testitunneli" })
+          .waitFor();
+        assert.deepEqual(await counts(), [
+          "1 alert",
+          "0 work sites",
+          "— permits",
+        ]);
+        assert.equal(streetRequests(), initial);
+      }
       assert(await p.isHidden(".pulse-pick"));
       await go("core");
       await go("visit");
