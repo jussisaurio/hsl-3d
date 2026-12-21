@@ -1,3 +1,4 @@
+import { createStreetSchedule } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
 import { regionalStart, mapLens, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
@@ -364,6 +365,11 @@ const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
 };
 const rig = cameraRig(camera, surfaces);
+const streetSchedule = createStreetSchedule();
+function cutCamera() {
+  rig.cut();
+  streetSchedule.invalidate();
+}
 const mapFocus = createMapFocus(tourButton($("#flyover"), toggleTour));
 const interruptTour = mapFocus.interrupt;
 function leaveShip() {
@@ -371,7 +377,7 @@ function leaveShip() {
   mapFocus.leaveShip();
 }
 function home() {
-  rig.cut();
+  cutCamera();
   mapFocus.clear();
   x = homeView.x;
   z = homeView.z;
@@ -383,7 +389,7 @@ function home() {
 home();
 function playTour() {
   leaveShip();
-  rig.cut();
+  cutCamera();
   mapFocus.play();
 }
 if (startTour) playTour();
@@ -394,7 +400,6 @@ function toggleTour() {
   search.hide();
   notices.close();
   playTour();
-  lastTiles = -Infinity;
 }
 const viewport = $("#viewport");
 let viewportX = 0,
@@ -746,7 +751,6 @@ function steer(mode, exit) {
     interruptTour();
     if (onFoot || session.follow) selectVehicle(null);
     mapFocus.clear();
-    if (onFoot) lastTiles = -Infinity;
     used(mode);
   } else travel.clear();
   ({ x, z, yaw, elevation: el, distance: dist } = pose);
@@ -754,7 +758,7 @@ function steer(mode, exit) {
   session.navigate(mode, exit);
   onward = undefined;
   movement.setMode(mode);
-  rig.cut();
+  cutCamera();
   $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
   $("#mode-fly").setAttribute("aria-pressed", String(enabled && !session.walking));
   $("#mode-walk").setAttribute("aria-pressed", String(session.walking));
@@ -955,7 +959,7 @@ function myLocation() {
 }
 function goToPlace(a, b, d, angle, elevation, aim) {
   steer("pan");
-  rig.cut();
+  cutCamera();
   resetSelection();
   x = a;
   z = b;
@@ -963,11 +967,9 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   mapFocus.place(a, b, aim);
   if (angle !== undefined) yaw = angle;
   el = elevation ?? (angle === undefined ? obliquePitch : 0.39);
-  lastTiles = -Infinity;
 }
 const shuffle = search.shuffle;
 shuffle.prepend(createElement(Shuffle));
-let rideFrame = 0;
 function readyToBoard(v) {
   const profile = vehicleProfiles[v.mode];
   return interiorReady(profile, models.cabinLinked(v.mode)) &&
@@ -1006,12 +1008,10 @@ function board(service, origin = "direct") {
 function enterRide(v, options) {
   const { pass, onFoot } = options;
   if (pass) hops.boarded(v, transit.current.online, transit.second, onFoot);
-  rig.cut();
+  cutCamera();
   revealService(v, options);
   search.hide();
   notices.close();
-  lastTiles = -Infinity;
-  rideFrame = 1;
   trackCamera("passenger", {pass});
   dist = targetDist;
 }
@@ -1082,7 +1082,7 @@ function openTrips(request = { kind: "menu" }) {
         x = a;
         z = b;
         yaw = angle;
-        lastTiles = -Infinity;
+        cutCamera();
         wake();
       },
       ride: offer => {
@@ -1151,7 +1151,6 @@ const models = fleet({
   doors: platform.doors, wheels: platform.wheels, quality: () => quality,
 });
 const street = {};
-let lastTiles = -Infinity;
 let frames = 0,
   last = 0;
 let viewTime = 0;
@@ -1168,7 +1167,7 @@ function frame(now) {
     return;
   }
   budget.tick(now, false);
-  monitor?.begin(now, targetRate, rideFrame);
+  monitor?.begin(now, targetRate);
   // One animation instant for the ferry camera, vehicle poses,
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
@@ -1255,7 +1254,6 @@ function frame(now) {
   if (enabled !== regional) {
     regional = enabled;
     document.body.classList.toggle("regional", regional);
-    lastTiles = -Infinity;
   }
   // Compose above the vehicle panel without moving the tracked ground point.
   const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
@@ -1290,11 +1288,9 @@ function frame(now) {
     }
   }
   monitor?.mark('camera');
-  // Keep the worker pump responsive during initial streaming. A settled
-  // aerial camera only needs to check asynchronous upgrades periodically.
-  const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
   // @frame tiles
-  if (rideFrame !== 1 && now - lastTiles > tileInterval) {
+  const work = streetSchedule.sample(now, session, regional, idleLocal, dist);
+  if (work.tiles) {
     if (regional) suspendStreet(renderer, now);
     else {
       const fastFly = beginPrediction(
@@ -1304,7 +1300,6 @@ function frame(now) {
       detail(x, z, quality, dist, camera, renderer, fastFly);
       finishPrediction(now);
     }
-    lastTiles = now;
   }
   monitor?.mark('tiles');
   // @frame hud
@@ -1342,7 +1337,7 @@ function frame(now) {
   // @frame lights
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   // @frame sun
-  if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);
+  if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
   updateVehicleEnvironment(
@@ -1353,7 +1348,7 @@ function frame(now) {
     dist,
     quality,
     now,
-    !rideFrame && session.follow && v && !regional && hasBody(v.mode),
+    work.reflections && v && hasBody(v.mode),
     !!windscreen,
   );
   // @frame fleet
@@ -1368,9 +1363,6 @@ function frame(now) {
     v && colors[v.mode],
     renderer.domElement.height / h,
   );
-  // Spread a hard camera cut across consecutive draws. Rebuild local
-  // shadows and tile visibility first, then resume environment probes.
-  if (rideFrame && ++rideFrame > 2) rideFrame = 0;
   monitor?.mark('fleet');
   if (!trackingShip) sea.update(now, vehicles, online, regional, x, z);
   if (regional) {
@@ -1430,7 +1422,7 @@ function frame(now) {
   }
   if (trips?.active) trips.frame(now);
   monitor?.mark('overlay');
-  monitor?.finish(regional, dist, x, z);
+  monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
   if (now > 2700 && !regional) {
     const next = budget.sample(now, targetRate < 60);

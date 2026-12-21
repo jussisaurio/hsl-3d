@@ -23,7 +23,7 @@ const site = await createServer({
               return {...feed, vehicles: [], draw: [], actors: [], online: true, connected: true};
             }, entry, boarding, session, crossing: replayCrossing`,
           ) +
-          "\nwindow.atPole=()=>{steer('walk');x=-62;z=456;lastTiles=-Infinity;};"
+          "\nwindow.atPole=()=>{steer('walk');x=-62;z=456;cutCamera();};"
         );
       },
     },

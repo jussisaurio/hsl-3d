@@ -1,3 +1,4 @@
+import { ridePhase } from "../application/street-frame.js";
 import { ridePasses } from "./frame-probes.js";
 import { readFrames } from "./frame-csv.js";
 import { framePhases } from "../frame-schema.js";
@@ -362,7 +363,7 @@ try {
     const rows = readFrames(csv);
     // The animation clock can predate the keydown even for the first
     // submitted ride frame. Use the actual camera cut, not a time guess.
-    const cuts = rows.filter((r) => r.rideFrame === 1);
+    const cuts = rows.filter((r) => r.rideFrame === ridePhase.cut);
     assert.equal(cuts.length, starts.length, "Missing boarding frame");
     for (const [i, t] of starts.entries()) {
       const active = rows

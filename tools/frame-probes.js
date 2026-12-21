@@ -144,7 +144,7 @@ export function ridePasses(src) {
   let code = src.replace(
     "  let cars, pedestrians;\n  if (!regional) {",
     `  let cars, pedestrians;
-  const timings = rideFrame && !regional ? {} : null;
+  const timings = work.rideFrame && !regional ? {} : null;
     let passStamp = performance.now();
     function lap(key) {
       if (!timings) return;
@@ -174,6 +174,10 @@ export function ridePasses(src) {
     assert.equal(code.split(needle).length, 2, needle);
     code = code.replace(needle, `lap("${key}"); ` + needle);
   }
+  assert(code.includes("if (work.tiles) {"));
+  code = code.replace("if (work.tiles) {", `
+    if (work.rideCut) (window.firstDraws ??= []).push(window.rideDraws=[]);
+    if (work.tiles) {`);
   return code.replace(
     "function frame(now) {",
     `
@@ -193,7 +197,6 @@ export function ridePasses(src) {
             };
             function frame(now) {
               window.rideDraws = null;
-              if (rideFrame === 1) (window.firstDraws ??= []).push(window.rideDraws=[]);
           `,
   );
 }

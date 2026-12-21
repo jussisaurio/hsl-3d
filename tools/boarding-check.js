@@ -12,11 +12,19 @@ const site = await createServer({
         return (
           src +
           `
+    window.rideFrames=[];
+    monitor={
+      begin(){},
+      mark(){}, gpu(){},
+      finish(regional,dist,x,z,phase) {
+        if(session.chasing && window.rideFrames.length<3) window.rideFrames.push(phase);
+      }
+    };
     window.footPosition=()=>[x,z];
     window.startPass=()=>board(transit.current.vehicles.find(v=>v.id==="6-1082"),"hop");
     window.approach=(a=240,b=385)=>{
       steer('walk');
-      x=a;z=b;yaw=-1.05;lastTiles=-Infinity;
+      x=a;z=b;yaw=-1.05;cutCamera();
     };
     window.replaceExitDuringPress=()=>{
       const v=session.observed;
@@ -173,6 +181,8 @@ try {
     await page.waitForSelector(
       "body.chasing.seated #passenger[aria-pressed=true]",
     );
+    await page.waitForFunction(() => window.rideFrames.length === 3);
+    assert.deepEqual(await page.evaluate(() => window.rideFrames), [1, 2, 0]);
     await page.click("#operator");
     await page.waitForSelector(
       "body.chasing.seated #operator[aria-pressed=true]",

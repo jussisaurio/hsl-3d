@@ -158,10 +158,10 @@ test("frame lab reads by name through wrap and resolves delayed GPU samples to t
       info: { memory: { textures: 6, geometries: 9 } },
       domElement: { width: 1860 },
     });
-    monitor.begin(100, 30, 2);
+    monitor.begin(100, 30);
     for (const phase of framePhases) monitor.mark(phase);
     monitor.gpu();
-    monitor.finish(false, 456, 78, 91);
+    monitor.finish(false, 456, 78, 91, 2);
     const { sampleFrame, capacity } = window.lab();
     assert(Number.isNaN(sampleFrame(0).gpu));
     monitor.begin(132, 30);

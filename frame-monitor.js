@@ -106,7 +106,7 @@ export function frameMonitor(renderer) {
     worst = 0,
     missed = 0;
   return {
-    begin(now, targetRate = 60, rideFrame = 0) {
+    begin(now, targetRate = 60) {
       start = stamp = performance.now();
       index = (n % count) * stride;
       ring.fill(NaN, index, index + stride);
@@ -114,7 +114,6 @@ export function frameMonitor(renderer) {
       ring[index + column.gap] = previous ? now - previous : 0;
       previous = now;
       ring[index + column.targetFPS] = targetRate;
-      ring[index + column.rideFrame] = rideFrame;
       ring[index + column.callbackDelay] = start - now;
       ring[index + column.gesture] = now - lastEvent < 140 ? kind : gesture.idle;
       if (timer) poll();
@@ -131,7 +130,8 @@ export function frameMonitor(renderer) {
         gl.beginQuery(timer.TIME_ELAPSED_EXT, measuring.q);
       }
     },
-    finish(regional, distance, x, z) {
+    finish(regional, distance, x, z, rideFrame = 0) {
+      ring[index + column.rideFrame] = rideFrame;
       ring[index + column.focusX] = x;
       ring[index + column.focusZ] = z;
       ring[index + column.distance] = distance;

@@ -56,7 +56,7 @@ const plugin = {
         .replace("if (reuse) scrollSun", "if (reuse) window.uses++; if (reuse) scrollSun");
     if (sunPair && id.endsWith("/main.js")) {
       src = 'import * as reference from "./sunlight.js?reference"; import {sunUniforms} from "./sunlight.js";\n' + src;
-      if (sunSteps) src = src.replace("if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || rideFrame === 1);", `
+      if (sunSteps) src = src.replace("if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);", `
         if (!regional && !window.surfaceCheck) {
           const [sx,sy]=[[1,0],[1,1],[0,1],[0,0],[-1,0],[-1,-1],[0,-1],[0,0]][window.sunIndex??7];
           updateSun(renderer,scene,x+128*(sx*.6-sy*.8*Math.sqrt(1.81)),z+128*(-sx*.8-sy*.6*Math.sqrt(1.81)),dist);

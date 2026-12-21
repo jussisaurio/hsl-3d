@@ -12,7 +12,7 @@ const site = await createServer({
           src +
           `
     import {streetTarget} from "./walk-guide.js";
-    window.moveToStreet=(a,b)=>{steer('walk');x=a;z=b;lastTiles=-Infinity};
+    window.moveToStreet=(a,b)=>{steer('walk');x=a;z=b;cutCamera()};
     window.sightlines=()=>{
       const nearbyStops=streetRegister.nearby(x,z);
       let samples=0,hidden=0,other=0,solid=0,example,changed=0;
