@@ -7,16 +7,15 @@ import { ferryLayout } from "./domain/ferry.js";
 import {doorShader,finishStride} from "./coach-doors.js";
 import { coaches, driverSlot } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
-import { clipCarriage } from "./carriage-view.js";
+import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
 import { cabinWorker, exteriorWorker } from "./cabin-loader.js";
 import { compactDevice, textureReadback } from "./device.js";
 import { prepareOnce } from "./prepare.js";
-import {carriageLighting} from "./carriage-light.js";
 import { vehicleProfiles, cabinGroups, streetOpening, fleetHorizon } from "./domain/fleet-assets.js";
-import { fleetCapacity, vehicleInstances, uploadVehicle, lightInstances, uploadLights } from "./fleet-instances.js";
+import { fleetCapacity, uploadVehicle, lightInstances, uploadLights } from "./fleet-instances.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {cabDisplay} from "./cab-display.js";
-import {cabLighting, cabLightingGLSL} from "./cab-light.js";
+import {cabLightingGLSL} from "./cab-light.js";
 import {loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
@@ -31,14 +30,13 @@ import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
 import { drawEnd } from "./vehicle-ends.js";
-import { cityCompileTarget, compileCity } from "./optics.js";
+import { linkCity, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
 import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
-import { model } from "./vehicle-model.js";
-import { indexVehicle, unpackVehicle, mirrorFleet, mirrorRadius } from "./fleet-buffers.js";
+import { unpackVehicle, mirrorFleet } from "./fleet-buffers.js";
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
 function surface(width, height, paint) {
@@ -1085,17 +1083,6 @@ const paintShader = new T.ShaderMaterial({
  #endif` : ""}
  }`,
 });
-// Allow an initial empty draw to warm buffers and shaders before a zoom.
-// Afterwards hide empty batches before Three sorts and binds materials.
-function registerBatch(scene, mesh) {
-  mesh.frustumCulled = false;
-  mesh.count = 0;
-  mesh.geometry.attributes.position.onUpload(() => {
-    mesh.userData.resident = true;
-  });
-  scene.add(mesh);
-}
-
 // One transparent draw for contact shadows, dipped beams and rear light spill.
 function roadLight(scene) {
   const geometry = new T.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2);
@@ -1163,7 +1150,8 @@ function roadLight(scene) {
   });
   const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
   lightInstances(mesh);
-  registerBatch(scene, mesh);
+  warmBatch(mesh);
+  scene.add(mesh);
   return mesh;
 }
 
@@ -1188,142 +1176,47 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const vesselPaint = paintShader.clone();
   vesselPaint.uniforms = { ...paintShader.uniforms, ...promenade, ...deckLight };
   vesselPaint.defines = { DECK: 1 };
-  const batches = new Map(),
-    obj = new T.Object3D();
+  const obj = new T.Object3D();
   // Build once off the animation thread. Until a pair is ready the
   // existing closed model keeps the whole fleet visible and selectable.
   const dashboard=cabDisplay();
   const signs = nearbySigns();
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
-  const cabins = new Map(),
-    ready = new Set();
-  // Build curved body panels in parallel with terrain loading. Draw the
-  // low-detail shell until the full model is ready, including on cold pans.
-  const shells = new Map(), distant = new Map();
-  const batchKey = (mode, tier) => mode + tier;
+  const camera = new T.OrthographicCamera();
+  const paints = { bus: busPaint, tram: tramPaint, train: trainPaint };
+  const batches = fleetBatches({
+    scene, dashboard,
+    link: staging => linkCity(renderer, staging, camera, quality(), scene),
+    paint(mode, near) {
+      if (surfaces.length) {
+        for (const ensure of surfaces) ensure();
+        surfaces.length = 0;
+      }
+      if (vehicleProfiles[mode].deck && near) {
+        loadTimber();
+        return vesselPaint;
+      }
+      return paints[mode] ?? paintShader;
+    },
+  });
+  const { batch } = batches;
+  const cabinLinked = mode => batches.has(mode, detail.interior);
   const exteriors = exteriorStream({
     spawn: exteriorWorker,
     preloaded: globalThis.__hslShell,
-    receive({ kind, mode, parts }) {
-      if (kind === "opening") {
-        if (!batches.has(batchKey(mode,detail.distant))) distant.set(mode,unpackVehicle(parts.body));
-      } else if (mode === "cars" || mode === "pedestrians") {
-        const models = { near: unpackVehicle(parts.near), far: unpackVehicle(parts.far) };
-        if (mode === "cars") receiveCars(models);
-        else {
-          receiveCrowd(models);
-          performance.mark("hsl-crowd");
-        }
-      } else if (!batches.has(batchKey(mode, detail.exterior))) {
-        // A selected vehicle may already own a synchronous fallback.
-        shells.set(mode, unpackVehicle(parts.body));
+    receive(data) {
+      const { mode, parts } = data;
+      if (mode !== "cars" && mode !== "pedestrians") return batches.offerShell(data);
+      const models = { near: unpackVehicle(parts.near), far: unpackVehicle(parts.far) };
+      if (mode === "cars") receiveCars(models);
+      else {
+        receiveCrowd(models);
+        performance.mark("hsl-crowd");
       }
     },
   });
   globalThis.__hslShell = null;
-  const prepareCabins = cabinStream({
-    spawn: cabinWorker,
-    receive({mode, parts, layout}) {
-      const body = unpackVehicle(parts.body);
-      if (layout) body.userData.layout = layout;
-      cabins.set(mode, { body, glass: unpackVehicle(parts.glass) });
-      const mesh = batch(mode, detail.interior);
-      if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes);
-      // Link both programs before replacing the opaque fallback. This
-      // avoids synchronously waiting on the first frame of a tracking shot.
-      // Empty draws also query shader diagnostics. Keep both layers out
-      // of the render list until the city variants finish linking.
-      mesh.userData.linking = true;
-      mesh.visible = mesh.glazing.visible = false;
-      const previous = renderer.getRenderTarget();
-      const target = cityCompileTarget(renderer, quality());
-      try {
-        if (target) renderer.setRenderTarget(target);
-        Promise.all([mesh, mesh.glazing].map(layer =>
-          renderer.compileAsync(layer, camera, scene)
-        )).then(() => {
-          mesh.userData.linking = false;
-          ready.add(mode);
-        }).catch(() => console.warn("Cabin detail unavailable"));
-      } finally {
-        if (target) {
-          renderer.setRenderTarget(previous);
-          target.dispose();
-        }
-      }
-    },
-  });
-  function batch(mode, tier) {
-    const near = tier !== detail.distant, open = tier === detail.interior;
-    if (surfaces.length) {
-      for (const ensure of surfaces) ensure();
-      surfaces.length = 0;
-    }
-    const id = batchKey(mode, tier);
-    if (!batches.has(id)) {
-      if(mode==="ferry" && near)loadTimber();
-      const pair = open ? cabins.get(mode) : null;
-      const mesh = new T.InstancedMesh(
-        pair ? pair.body : (near ? shells : distant).get(mode) || indexVehicle(model(mode, near)),
-        mode === "train"
-          ? trainPaint
-          : mode === "tram"
-            ? tramPaint
-            : mode === "bus"
-              ? busPaint
-              : mode === "ferry" && near
-                ? vesselPaint
-                : paintShader,
-        fleetCapacity,
-      );
-      if (vehicleProfiles[mode].deck) mesh.layers.enable(2);
-      if (open) {
-        const material = (flag) => {
-          const { vertexShader, fragmentShader, uniforms, defines } =
-            mesh.material;
-          return new T.ShaderMaterial({
-            vertexShader,
-            fragmentShader,
-            uniforms,
-            defines: { ...defines, [flag]: 1 },
-          });
-        };
-        const glassMat = material("GLAZING");
-        glassMat.transparent = true;
-        glassMat.depthWrite = false;
-        glassMat.side = T.DoubleSide;
-        glassMat.forceSinglePass = true;
-        const transparent = new T.InstancedMesh(pair.glass, glassMat, 1);
-        transparent.frustumCulled = false;
-        transparent.renderOrder = 3;
-        transparent.count = 0;
-        scene.add(transparent);
-        mesh.glazing = transparent;
-        if(mode==="train"){
-          mesh.material=material("CARRIAGE");
-          const lighting=carriageLighting(mesh.geometry.userData.layout);
-          mesh.material.uniforms={...mesh.material.uniforms,...lighting.uniforms,...dashboard.uniforms};
-          mesh.loadLight=lighting.load;
-        }else{
-        mesh.material = material("CABIN");
-        const lighting=cabLighting(mode);
-        mesh.material.uniforms={...mesh.material.uniforms,...lighting.uniforms,...dashboard.uniforms};
-        mesh.loadLight=lighting.load;
-        }
-      }
-      vehicleInstances(mesh, mode, near, mesh.glazing);
-      // Reflect the whole batch so Three flips face culling for both layers.
-      if (vehicleProfiles[mode].family === "coach") {
-        mesh.scale.x = -1;
-        if (mesh.glazing) mesh.glazing.scale.x = -1;
-      }
-      mesh.userData.mirrorRadius = mirrorRadius[mode];
-      registerBatch(scene, mesh);
-      batches.set(id, mesh);
-    }
-    return batches.get(id);
-  }
-  const camera = new T.OrthographicCamera();
+  const prepareCabins = cabinStream({spawn: cabinWorker, receive: batches.install});
   const syncDisplay = selectedSign(paintShader.uniforms.frontDisplay, trainPaint.uniforms.trainDisplay);
   const show = vehiclePortrait({
     renderer, card, paintShader,
@@ -1338,7 +1231,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   // opening street view. Link it before the first pan toward the harbour.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     prepareOnce(() => {
-      if (batches.has(batchKey("ferry", detail.distant))) return;
+      if (batches.has("ferry", detail.distant)) return;
       const mesh = batch("ferry", detail.distant);
       mesh.visible = false;
       mesh.userData.linking = true;
@@ -1409,7 +1302,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       if (v.mode === "train" && d < 145 && !selected) prepareCabins("rail");
       const apparent = Math.max(0, d - length * .25) * lensScale;
       const tier = vehicleTier({
-        profile, range: apparent, previous: tiers.get(v), linked: ready.has(v.mode),
+        profile, range: apparent, previous: tiers.get(v), linked: cabinLinked(v.mode),
         selected: v === selected, mount, closeTrain,
       });
       tiers.set(v, tier);
@@ -1517,7 +1410,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     draw,
     mirror: view => mirrorFleet(batches, view),
     instruments: dashboard.update,
-    cabinLinked: mode => ready.has(mode),
+    cabinLinked,
     // Link signed exteriors alongside the skyline. The unsigned ferry
     // warms separately before the first pan toward the harbour.
     prepareOpening() {

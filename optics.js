@@ -229,12 +229,17 @@ function usesPipeline(renderer, quality) {
 export function cityCompileTarget(renderer, quality) {
   return renderer.sceneSamples || usesPipeline(renderer, quality) ? new T.WebGLRenderTarget(1, 1) : null;
 }
-export function compileCity(renderer, object, camera, quality, scene) {
+// Speculative warmups can fall back to first draw. A caller installing a
+// required resource must instead observe rejection and release its staging.
+export function compileCity(...args) {
+  return linkCity(...args).catch(() => {});
+}
+export function linkCity(renderer, object, camera, quality, scene) {
   const target = cityCompileTarget(renderer, quality);
   const previous = renderer.getRenderTarget();
   try {
     if (target) renderer.setRenderTarget(target);
-    return renderer.compileAsync(object, camera, scene).catch(() => {});
+    return renderer.compileAsync(object, camera, scene);
   } finally {
     if (target) {
       renderer.setRenderTarget(previous);

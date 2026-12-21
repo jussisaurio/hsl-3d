@@ -1,0 +1,143 @@
+import * as T from "three";
+import { vehicleProfiles } from "../domain/fleet-assets.js";
+import { detail } from "../domain/fleet-detail.js";
+import { clipCarriage } from "../carriage-view.js";
+import { carriageLighting } from "../carriage-light.js";
+import { cabLighting } from "../cab-light.js";
+import { fleetCapacity, vehicleInstances } from "../fleet-instances.js";
+import { mirrorRadius, indexVehicle, unpackVehicle } from "../fleet-buffers.js";
+import { model } from "../vehicle-model.js";
+
+// Keep empty batches available for one initial upload. Subsequent empty
+// draws hide the batch before Three sorts and binds materials.
+export function warmBatch(mesh) {
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  mesh.geometry.attributes.position.onUpload(() => {
+    mesh.userData.resident = true;
+  });
+}
+
+function configure(mesh, mode, near) {
+  vehicleInstances(mesh, mode, near, mesh.glazing);
+  const profile = vehicleProfiles[mode];
+  if (profile.deck) mesh.layers.enable(2);
+  if (profile.family === "coach") {
+    mesh.scale.x = -1;
+    if (mesh.glazing) mesh.glazing.scale.x = -1;
+  }
+  mesh.userData.mirrorRadius = mirrorRadius[mode];
+  warmBatch(mesh);
+}
+
+function variant({ vertexShader, fragmentShader, uniforms, defines }, flag) {
+  return new T.ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    uniforms,
+    defines: { ...defines, [flag]: 1 },
+  });
+}
+
+// Pending programs and partial meshes never appear in the render list.
+// A successful publication is also the only signal the camera needs.
+export function fleetBatches({ scene, paint, link, dashboard }) {
+  const active = new Map(),
+    pending = new Set(),
+    shells = new Map();
+  const key = (mode, tier) => mode + ":" + tier;
+  const has = (mode, tier) => active.has(key(mode, tier));
+  function offerShell({ kind, mode, parts }) {
+    const tier = kind === "opening" ? detail.distant : detail.exterior;
+    const id = key(mode, tier);
+    if (!active.has(id) && !shells.has(id)) shells.set(id, parts.body);
+  }
+  function batch(mode, tier) {
+    const id = key(mode, tier);
+    const resident = active.get(id);
+    if (resident) return resident;
+    if (tier === detail.interior)
+      throw Error("Cabin still unavailable: " + mode);
+    const near = tier === detail.exterior;
+    const packet = shells.get(id);
+    const material = paint(mode, near);
+    const geometry = packet
+      ? unpackVehicle(packet)
+      : indexVehicle(model(mode, near));
+    const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
+    try {
+      configure(mesh, mode, near);
+      scene.add(mesh);
+      active.set(id, mesh);
+      shells.delete(id);
+      return mesh;
+    } catch (error) {
+      mesh.removeFromParent();
+      mesh.dispose();
+      geometry.dispose();
+      throw error;
+    }
+  }
+
+  async function install({ mode, parts, layout }) {
+    const id = key(mode, detail.interior);
+    if (active.has(id) || pending.has(id)) return;
+    pending.add(id);
+    const staging = new T.Group();
+    const resources = [];
+    function own(resource) {
+      resources.push(resource);
+      return resource;
+    }
+    let timer;
+    try {
+      const rail = vehicleProfiles[mode].family === "rail";
+      const base = paint(mode, true);
+      const body = own(unpackVehicle(parts.body));
+      const pane = own(unpackVehicle(parts.glass));
+      const material = own(variant(base, rail ? "CARRIAGE" : "CABIN"));
+      const transparent = own(variant(base, "GLAZING"));
+      transparent.transparent = true;
+      transparent.depthWrite = false;
+      transparent.side = T.DoubleSide;
+      transparent.forceSinglePass = true;
+
+      const mesh = own(new T.InstancedMesh(body, material, fleetCapacity));
+      const glass = own(new T.InstancedMesh(pane, transparent, 1));
+      glass.frustumCulled = false;
+      glass.renderOrder = 3;
+      glass.count = 0;
+      mesh.glazing = glass;
+      const lighting = rail ? carriageLighting(layout) : cabLighting(mode);
+      material.uniforms = {
+        ...material.uniforms,
+        ...lighting.uniforms,
+        ...dashboard.uniforms,
+      };
+      mesh.loadLight = lighting.load;
+      configure(mesh, mode, true);
+      if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes);
+      staging.add(mesh, glass);
+
+      await Promise.race([
+        link(staging),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(Error("Cabin link timed out: " + mode)),
+            30000,
+          );
+        }),
+      ]);
+      scene.add(staging);
+      active.set(id, mesh);
+    } catch (error) {
+      staging.removeFromParent();
+      for (const resource of resources.reverse()) resource.dispose();
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      pending.delete(id);
+    }
+  }
+  return { batch, has, offerShell, install, values: () => active.values() };
+}

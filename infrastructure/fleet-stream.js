@@ -101,46 +101,69 @@ export function exteriorStream({ spawn, preloaded, receive }) {
   };
 }
 
-// A failed tram build must not discard a bus already delivered by the
-// same worker. Retry only missing modes on the next demand after cooldown.
-export function cabinStream({ spawn, receive, now = () => performance.now() }) {
+// A worker owns the undelivered packets. Each delivery hands ownership
+// to the renderer until its layers are published or rolled back. Retiring
+// the worker must never cancel an unrelated shader link.
+export function cabinStream({
+  spawn,
+  receive,
+  now = () => performance.now(),
+  onFailure = (mode, error) =>
+    console.warn("Cabin detail unavailable", mode, error),
+}) {
   const groups = new Map();
   return function prepare(group) {
+    const modes = cabinGroups[group];
+    if (!modes) return;
     let state = groups.get(group);
     if (!state) {
-      state = { missing: new Set(cabinGroups[group]), retryAfter: 0 };
+      state = { due: new Map(modes.map((mode) => [mode, 0])), busy: false };
       groups.set(group, state);
     }
-    if (!state.missing.size || state.busy || now() < state.retryAfter) return;
+    if (state.busy || !state.due.size) return;
+    const time = now();
+    const waiting = new Set();
+    for (const [mode, after] of state.due) if (time >= after) waiting.add(mode);
+    if (!waiting.size) return;
+    for (const mode of waiting) state.due.delete(mode);
     state.busy = true;
     let worker,
       timer,
       stopped = false;
+    function retry(mode) {
+      state.due.set(mode, now() + retryDelay);
+    }
     function stop() {
       if (stopped) return;
       stopped = true;
       clearTimeout(timer);
       worker?.terminate();
+      for (const mode of waiting) retry(mode);
       state.busy = false;
-      if (state.missing.size) state.retryAfter = now() + retryDelay;
+    }
+    function failed(mode, error) {
+      retry(mode);
+      onFailure(mode, error);
     }
     try {
       worker = spawn();
       workerErrors(worker, stop);
       worker.onmessage = ({ data }) => {
-        if (stopped || data.kind !== "cabin" || !state.missing.has(data.mode))
+        if (stopped || data.kind !== "cabin" || !waiting.delete(data.mode))
           return;
+        if (!waiting.size) stop();
         try {
-          receive(data);
-          state.missing.delete(data.mode);
-          if (!state.missing.size) stop();
+          const published = receive(data);
+          if (published)
+            Promise.resolve(published).catch((error) =>
+              failed(data.mode, error),
+            );
         } catch (error) {
-          stop();
-          throw error;
+          failed(data.mode, error);
         }
       };
       timer = setTimeout(stop, responseTimeout);
-      worker.postMessage({ kind: "cabin", modes: [...state.missing] });
+      worker.postMessage({ kind: "cabin", modes: [...waiting] });
     } catch {
       stop();
     }

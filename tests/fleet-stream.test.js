@@ -197,3 +197,74 @@ test("persistent failure frees local fallbacks and settles requests once", async
     [1, 1],
   );
 });
+
+test("failed cabin setup is retryable without losing a sibling delivery", (t) => {
+  const f = fixture(t);
+  const failures = [];
+  let first = true;
+  const prepare = cabinStream({
+    ...f,
+    receive(data) {
+      if (first) {
+        first = false;
+        throw Error("malformed body");
+      }
+      f.receive(data);
+    },
+    onFailure: (mode, error) => failures.push([mode, error.message]),
+  });
+  prepare("street");
+  const [worker] = f.workers;
+  worker.send("cabin", "bus");
+  worker.send("cabin", "bus");
+  worker.send("cabin", "tram");
+  assert.equal(worker.stops, 1);
+  assert.deepEqual(failures, [["bus", "malformed body"]]);
+  assert.deepEqual(f.received, ["tram"]);
+  prepare("street");
+  assert.equal(f.workers.length, 1);
+  f.advance();
+  prepare("street");
+  const retry = f.workers.at(-1);
+  assert.deepEqual(retry.requests, [{ kind: "cabin", modes: ["bus"] }]);
+  retry.send("cabin", "bus");
+  assert.deepEqual(f.received, ["tram", "bus"]);
+});
+
+test("late link failure cannot resubmit a sibling that is still linking", async (t) => {
+  const f = fixture(t);
+  const links = {},
+    failures = [];
+  const prepare = cabinStream({
+    ...f,
+    receive({ mode }) {
+      const link = (links[mode] = Promise.withResolvers());
+      return link.promise;
+    },
+    onFailure: (mode) => failures.push(mode),
+  });
+  prepare("street");
+  const [worker] = f.workers;
+  worker.send("cabin", "bus");
+  worker.send("cabin", "tram");
+  assert.equal(worker.stops, 1);
+  f.advance();
+  prepare("street");
+  assert.equal(f.workers.length, 1);
+  links.bus.reject(Error("link failed"));
+  await Promise.resolve();
+  assert.deepEqual(failures, ["bus"]);
+  prepare("street");
+  assert.equal(f.workers.length, 1);
+  f.advance();
+  prepare("street");
+  const retry = f.workers.at(-1);
+  assert.deepEqual(retry.requests, [{ kind: "cabin", modes: ["bus"] }]);
+  retry.send("cabin", "bus");
+  links.tram.resolve();
+  links.bus.resolve();
+  await Promise.resolve();
+  f.advance();
+  prepare("street");
+  assert.equal(f.workers.length, 2);
+});

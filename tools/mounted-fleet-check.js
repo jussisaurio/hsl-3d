@@ -13,6 +13,27 @@ const server = await createServer({
       name: "mounted-fleet",
       enforce: "pre",
       transform(source, id) {
+        if (id.endsWith("/renderer.js"))
+          return (
+            source +
+            `
+          if (new URLSearchParams(location.search).get("ride") === "bus") {
+            const probe = window.cabinRecovery = { attempts: 0, disposed: 0, publishedEarly: false };
+            const compile = renderer.compileAsync.bind(renderer);
+            renderer.compileAsync = function(object,...rest) {
+              const bus = object.children.find(child =>
+                child.material?.defines?.BUS_BODY && child.material.defines.CABIN);
+              if (!bus || ++probe.attempts !== 1) return compile(object,...rest);
+              for (const layer of [bus,bus.glazing])
+                for (const resource of [layer,layer.material,layer.geometry])
+                  resource.addEventListener("dispose",()=>probe.disposed++);
+              return compile(object,...rest).then(()=>{
+                probe.publishedEarly = !!object.parent;
+                throw Error("Injected link rejection");
+              });
+            };
+          }`
+          );
         if (!id.endsWith("/vehicles.js")) return;
         assert.equal(source.split("range: apparent,").length, 2);
         return source
@@ -65,8 +86,16 @@ try {
             : {},
         );
         const errors = [];
+        let expectedFailures = 0;
         page.on("pageerror", (error) => errors.push(error.message));
         page.on("console", (msg) => {
+          if (
+            mode === "bus" &&
+            msg.text().includes("Cabin detail unavailable bus")
+          ) {
+            expectedFailures++;
+            return;
+          }
           if (
             /Shader Error|VALIDATE_STATUS|GL_INVALID|Cabin detail unavailable|WebGL: INVALID/.test(
               msg.text(),
@@ -88,9 +117,19 @@ try {
               window.mounted?.body >= 3 &&
               (!glass || window.mounted.glass >= 3),
             !!vehicleProfiles[mode].cabin,
-            { timeout: 20000 },
+            { timeout: 45000 },
           );
           const result = await page.evaluate(() => window.mounted);
+          if (mode === "bus") {
+            assert.equal(expectedFailures, 1);
+            const recovery = await page.evaluate(() => window.cabinRecovery);
+            assert.deepEqual(recovery, {
+              attempts: 2,
+              disposed: 6,
+              publishedEarly: false,
+            });
+            console.log(engine.name(), "bus cabin rollback", recovery);
+          }
           assert.equal(result.mode, mode);
           assert.deepEqual(result.faults, []);
           assert.deepEqual(errors, []);

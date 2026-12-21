@@ -137,3 +137,122 @@ test("shadow batches upload all footprints but only the active rail prefix", () 
   assert.equal(offsets.updateRanges[0].count, 2 * offsets.itemSize);
   assert.equal(lights.instanceMatrix.updateRanges[0].count, 4 * 16);
 });
+
+import { Scene, ShaderMaterial } from "three";
+import { fleetBatches } from "../presentation/fleet-batches.js";
+import { linkCity } from "../optics.js";
+
+function cabinFixture(link) {
+  const scene = new Scene(),
+    base = new ShaderMaterial();
+  const batches = fleetBatches({
+    scene,
+    paint: () => base,
+    link,
+    dashboard: { uniforms: {} },
+  });
+  function part() {
+    return {
+      index: new Uint16Array([0, 1, 2]),
+      bounds: [0, 0, 0, 1],
+      attributes: { position: { array: new Float32Array(9), itemSize: 3 } },
+    };
+  }
+  const packet = { mode: "bus", parts: { body: part(), glass: part() } };
+  return { scene, base, batches, packet };
+}
+
+test("cabin is absent from both drawing passes until both layers link", async () => {
+  const ready = Promise.withResolvers();
+  let calls = 0;
+  const { scene, batches, packet } = cabinFixture((group) => {
+    calls++;
+    assert.equal(group.parent, null);
+    assert.equal(group.children.length, 2);
+    return ready.promise;
+  });
+  const result = batches.install(packet);
+  await batches.install(packet);
+  assert.equal(calls, 1);
+  assert.equal(batches.has("bus", detail.interior), false);
+  assert.equal(scene.children.length, 0);
+  assert.deepEqual([...batches.values()], []);
+  assert.throws(() => batches.batch("bus", detail.interior), /unavailable/);
+  batches.offerShell({ ...packet, kind: "shell" });
+  const fallback = batches.batch("bus", detail.exterior);
+  assert.equal(fallback.parent, scene);
+  ready.resolve();
+  await result;
+  const body = batches.batch("bus", detail.interior);
+  assert.equal(body.parent.parent, scene);
+  assert.equal(body.glazing.parent, body.parent);
+  assert.equal(body.instanceMatrix, body.glazing.instanceMatrix);
+  assert.equal(body.glazing.scale.x, body.scale.x);
+  assert.deepEqual([...batches.values()], [fallback, body]);
+  await batches.install(packet);
+  assert.equal(calls, 1);
+});
+
+for (const failure of ["timeout", "publish", "compile"]) {
+  test("cabin rollback and clean retry after " + failure, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const delayed = Promise.withResolvers();
+    const released = new Set();
+    let fail = true;
+    const { scene, base, batches, packet } = cabinFixture((group) => {
+      if (!fail) return;
+      for (const layer of group.children)
+        for (const resource of [layer, layer.geometry, layer.material])
+          resource.addEventListener("dispose", () => released.add(resource));
+      if (failure === "timeout") return delayed.promise;
+      if (failure === "compile") throw Error("compile");
+    });
+    let sharedDisposals = 0;
+    base.addEventListener("dispose", () => sharedDisposals++);
+    scene.addEventListener("childadded", () => {
+      if (fail && failure === "publish") throw Error("publish");
+    });
+    const first = batches.install(packet);
+    if (failure === "timeout") t.mock.timers.runAll();
+    await assert.rejects(
+      first,
+      failure === "timeout" ? /timed out/ : new RegExp(failure),
+    );
+    assert.equal(released.size, 6);
+    assert.equal(sharedDisposals, 0);
+    assert.equal(scene.children.length, 0);
+    assert.equal(batches.has("bus", detail.interior), false);
+    fail = false;
+    await batches.install(packet);
+    const current = batches.batch("bus", detail.interior);
+    delayed.resolve();
+    await Promise.resolve();
+    t.mock.timers.runAll();
+    assert.equal(scene.children.length, 1);
+    assert.equal(batches.batch("bus", detail.interior), current);
+  });
+}
+
+test("required linking restores the render target before waiting and propagates failure", async () => {
+  const prior = {},
+    pending = Promise.withResolvers();
+  let target = prior,
+    disposed = 0;
+  const renderer = {
+    sceneSamples: 2,
+    getRenderTarget: () => target,
+    setRenderTarget: (t) => {
+      target = t;
+    },
+    compileAsync() {
+      assert.notEqual(target, prior);
+      target.addEventListener("dispose", () => disposed++);
+      return pending.promise;
+    },
+  };
+  const link = linkCity(renderer, {}, {}, 1, {});
+  assert.equal(target, prior);
+  assert.equal(disposed, 1);
+  pending.reject(Error("link rejected"));
+  await assert.rejects(link, /link rejected/);
+});
