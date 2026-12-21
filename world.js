@@ -7,6 +7,7 @@ import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
 import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
+import { signals } from "./signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
@@ -557,8 +558,11 @@ for (let i = 0; i < 24; i++) {
   values.push(tone, tone * 1.1, tone * 1.28);
 }
 ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
+const signalLayer = new T.Group();
+export const trafficSignals = signals(signalLayer);
 const { active, publish, evict } = createTileResidency({
   layer: terrainLayer, setLamps, walkers, tramTile, showFallbacks, dispose: disposeTile,
+  signalTile: trafficSignals.register,
 });
 let scene;
 const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
@@ -787,7 +791,7 @@ function disposeTile(entry, packet) {
 
 export function build(root, renderer, camera) {
   scene = root;
-  root.add(terrainLayer);
+  root.add(terrainLayer, signalLayer);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
   openingStream.begin(compactDevice() && files && !location.search);
@@ -821,7 +825,6 @@ async function stageTile(entry, data, renderer, camera) {
     assembleTile(entry, data, tex);
     lockTile(entry.group);
     publish(entry, data);
-    if (data.poles) signalPoles ??= data.poles;
     if (entry.range < 1600) {
       invalidateSun();
       invalidateReflection();
@@ -915,7 +918,6 @@ export function roofAt(x, z, includeEntries = true, pedestrian = false, centre =
     height,
   );
 }
-export let signalPoles;
 // Do not cut into a blank street while its base sheet is already in
 // flight. A distant ride outside this queue still needs the cut to load.
 export function raceStreetReady(x, z) {

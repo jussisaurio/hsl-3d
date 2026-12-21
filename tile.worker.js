@@ -338,7 +338,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     );
     const lawn = new Uint8Array((768 * 768) / 8);
     const sun = await paint(layers, 768, grove, curb, true, lawn).then(images.keep);
-    const poles = tracks ? signalVertices((x,z)=>localHeight(grid,x,z), transfer) : null;
+    const poles = signalVertices(key, (x,z)=>localHeight(grid,x,z), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
     const marketLight = key === kauppatori.tile ? bakeMarketLight(kauppatori) : null;

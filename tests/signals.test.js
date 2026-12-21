@@ -1,14 +1,27 @@
-import { strip, stripCode, stripType, stripWidth } from "../domain/street-strips.js";
+import {
+  strip,
+  stripCode,
+  stripType,
+  stripWidth,
+} from "../domain/street-strips.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { Group } from "three";
+import { fixture } from "../domain/signal-plan.js";
+import { stationTile, tileSize, tileKey } from "../domain/grid.js";
 import { signalVertices } from "../signal-geometry.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { signalGeometry } from "../signals.js";
-import { sites } from "../signal-sites.js";
+import { signalGeometry, signals } from "../signals.js";
+import { sites, groupSignals } from "../signal-sites.js";
 import { createTrafficSolver } from "../simulation/traffic-motion.js";
 const advanceTraffic = createTrafficSolver();
-import { phase, stopLines } from "../simulation/signal-cycle.js";
+import {
+  phase,
+  stopLines,
+  compileStopLines,
+} from "../simulation/signal-cycle.js";
 import {
   stationPaint,
   crossingRails,
@@ -29,7 +42,11 @@ assert.deepEqual(
   })),
 );
 const transfer = [];
-const source = signalVertices((x, z) => 0.02 * x + 0.001 * z, transfer);
+const source = signalVertices(
+  stationTile,
+  (x, z) => 0.02 * x + 0.001 * z,
+  transfer,
+);
 const poles = signalGeometry(structuredClone(source, { transfer }));
 assert.equal(source.vertices.byteLength + source.index.byteLength, 0);
 const { array: indices } = poles.index;
@@ -134,7 +151,8 @@ for (let i = 0; i < bands.length; i += 6)
 assert(tracedCrossing([223.42, 419.57]));
 assert(!tracedCrossing([16.79, 337.51]));
 const rail = new Float32Array(36);
-for (let i = 0; i < 36; i += 6) rail.set([224, 0, 430, 0, 0, stripCode(strip.tram, 0.83)], i);
+for (let i = 0; i < 36; i += 6)
+  rail.set([224, 0, 430, 0, 0, stripCode(strip.tram, 0.83)], i);
 const result = crossingRails(rail);
 assert.equal(result.length, rail.length);
 assert.equal(stripType(result[5]), strip.exposedTram);
@@ -164,3 +182,73 @@ for (const close of [false, true]) {
     );
   }
 }
+
+test("lights follow their survey tile, including zero bearings and a new generation", () => {
+  const x = 2 * tileSize + 8,
+    z = -tileSize + 19;
+  const tiles = groupSignals([
+    [11, x, z, -6, null, 0, 0],
+    [12, 3, 5, 6, 0],
+  ]);
+  assert.equal(signalVertices(tileKey(1, -1), null, [], tiles), null);
+  const height = (u, v) => {
+    assert.deepEqual([u, v], [8, 19]);
+    return 17;
+  };
+  const entry = { key: tileKey(2, -1) };
+  const packet = signalVertices(entry.key, height, [], tiles);
+  const central = signalVertices(stationTile, () => 0, [], tiles);
+  const layer = new Group();
+  const lights = signals(layer);
+  lights.register(entry, packet);
+  lights.register({ key: stationTile }, central);
+  lights.warm(x, z, (mesh) => assert(!mesh.visible));
+  assert.equal(layer.children.length, 1);
+  const [mesh] = layer.children;
+  const { position, fixture: tags } = mesh.geometry.attributes;
+  const kinds = new Set();
+  for (let i = 0; i < tags.count; i++) {
+    kinds.add(tags.getX(i));
+    assert(Math.abs(position.getX(i) - x) < 1);
+    assert(Math.abs(position.getZ(i) - z) < 1);
+    assert(position.getY(i) >= 17);
+  }
+  assert(kinds.has(fixture.walk) && kinds.has(fixture.tramGo));
+  assert(!kinds.has(fixture.green));
+  lights.update(x, z, 90, 48 * 100000 + 12.25);
+  assert.equal(mesh.material.uniforms.junctionTime.value, 12.25);
+  assert(mesh.visible);
+  lights.update(x, z, 510, 48 * 100000 + 12.25);
+  assert(mesh.visible);
+  lights.update(x, z, 600, 48 * 100000 + 12.25);
+  assert(!mesh.visible);
+  let releases = 0;
+  mesh.geometry.addEventListener("dispose", () => releases++);
+  lights.register(entry);
+  assert.equal(layer.children.length, 0);
+  assert.equal(releases, 1);
+  lights.register({ ...entry }, signalVertices(entry.key, height, [], tiles));
+  lights.register(entry);
+  lights.update(x, z, 90, 48 * 100000 + 12.25);
+  assert.equal(layer.children.length, 1);
+  assert.notEqual(layer.children[0], mesh);
+  assert.equal(releases, 1);
+  lights.update(3, 5, 90, 48 * 100000 + 12.25);
+  assert(!layer.children[0].visible && layer.children[1].visible);
+});
+
+test("translated approaches follow the main and side phases across cycle boundaries", () => {
+  const x = -2 * tileSize,
+    z = 3 * tileSize;
+  const car = { x: x - 6, z, dx: 1, dz: 0, speed: 2, half: 2, desired: 10 };
+  const main = compileStopLines([[x, z, 0, 12]]);
+  const side = compileStopLines([[x, z, 0, -12]]);
+  for (const base of [-36, 12, 60]) {
+    assert.equal(main({ ...car }, base), false);
+    assert.equal(main({ ...car }, base + 26), true);
+    assert.equal(side({ ...car }, base + 30.99), true);
+    assert.equal(side({ ...car }, base + 31), false);
+    assert.equal(side({ ...car }, base + 42), true);
+    assert.equal(main({ ...car }, base + 47.99), true);
+  }
+});

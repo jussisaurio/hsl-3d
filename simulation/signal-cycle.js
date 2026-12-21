@@ -1,3 +1,5 @@
+import { signalPlan, signalTick } from "../domain/signal-plan.js";
+
 // A simulated coordinated corridor. Seconds into a 48 s cycle.
 // Main road green 0–26, amber 26–29, side road green 31–42.
 // Offset adjacent intersections to release a platoon along Kaivokatu.
@@ -15,33 +17,56 @@ export const stopLines = [
 ];
 
 export function phase(time, offset) {
-  return (time + 48 - offset) % 48;
+  const tick = signalTick(time);
+  const local = tick - Math.abs(offset) - (offset < 0 ? signalPlan.sideStart : 0);
+  const t = local % signalPlan.period;
+  return t < 0 ? t + signalPlan.period : t;
 }
 
 // Only the generated traffic follows these phases. Radio observations
 // retain priority even when a bus arrives against a simulated red light.
-export function signalLimit(c, now) {
-  if (now === undefined || c.x < 20 || c.x > 365 || c.z < 335 || c.z > 470)
+export function compileStopLines(rows) {
+  const approach = 36;
+  let minX = Infinity,
+    minZ = Infinity,
+    maxX = -Infinity,
+    maxZ = -Infinity;
+  const lines = rows.map(([x, z, yaw, offset]) => {
+    minX = Math.min(minX, x - approach);
+    maxX = Math.max(maxX, x + approach);
+    minZ = Math.min(minZ, z - approach);
+    maxZ = Math.max(maxZ, z + approach);
+    const green = offset < 0 ? signalPlan.sideGreen : signalPlan.mainGreen;
+    return { x, z, offset, green, u: Math.cos(yaw), v: Math.sin(yaw) };
+  });
+  return function limit(c, now) {
+    if (
+      now === undefined ||
+      c.x < minX ||
+      c.x > maxX ||
+      c.z < minZ ||
+      c.z > maxZ
+    )
+      return false;
+    for (const { x, z, offset, green, u, v } of lines) {
+      const dx = x - c.x,
+        dz = z - c.z;
+      if (Math.abs(dx) > approach || Math.abs(dz) > approach) continue;
+      if (phase(now, offset) < green) continue;
+      if (u * c.dx + v * c.dz < 0.86 || Math.abs(v * dx - u * dz) > 4.4)
+        continue;
+      const remaining = dx * u + dz * v - c.half - 0.95;
+      if (remaining < -0.45 || remaining > 31) continue;
+      // Do not demand impossible braking or halt a nose inside a junction.
+      if (remaining < (c.speed * c.speed) / 10 - 0.45) continue;
+      const gap = Math.max(0, remaining);
+      c.desired = Math.min(c.desired, Math.sqrt(6 * gap), 1.85 * gap);
+      return true;
+    }
     return false;
-  for (const [x, z, yaw, offset] of stopLines) {
-    const dx = x - c.x,
-      dz = z - c.z;
-    if (Math.abs(dx) > 36 || Math.abs(dz) > 36) continue;
-    const t = phase(now, offset);
-    if (t < 26) continue;
-    const u = Math.cos(yaw),
-      v = Math.sin(yaw);
-    if (u * c.dx + v * c.dz < 0.86 || Math.abs(v * dx - u * dz) > 4.4) continue;
-    const remaining = dx * u + dz * v - c.half - 0.95;
-    if (remaining < -0.45 || remaining > 31) continue;
-    // Do not demand impossible braking or halt a nose inside a junction.
-    if (remaining < (c.speed * c.speed) / 10 - 0.45) continue;
-    const gap = Math.max(0, remaining);
-    c.desired = Math.min(c.desired, Math.sqrt(6 * gap), 1.85 * gap);
-    return true;
-  }
-  return false;
+  };
 }
+export const signalLimit = compileStopLines(stopLines);
 
 // Through lanes surveyed at painted arrows and stop bars. Only deform
 // the two centreline routes that traverse this part of Kaivokatu.

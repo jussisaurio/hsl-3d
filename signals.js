@@ -1,12 +1,18 @@
+import {
+  fixture as part,
+  signalPlan as cycle,
+  signalTick,
+  signalStride,
+} from "./domain/signal-plan.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import * as T from "three";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { atmosphereGLSL, waveTime } from "./look.js";
+import { atmosphereGLSL } from "./look.js";
 import { daylight } from "./lighting.js";
 
 export function signalGeometry({ vertices, index }) {
   const geo = new T.BufferGeometry(),
-    buf = new T.InterleavedBuffer(vertices, 10);
+    buf = new T.InterleavedBuffer(vertices, signalStride);
   geo.setIndex(new T.BufferAttribute(index, 1));
   for (const [name, n, i] of [
     ["position", 3, 0],
@@ -18,8 +24,9 @@ export function signalGeometry({ vertices, index }) {
 }
 
 export function signals(scene) {
+  const junctionTime = { value: 0 };
   const material = new T.ShaderMaterial({
-    uniforms: { daylight, waveTime, ...sunUniforms },
+    uniforms: { daylight, junctionTime, ...sunUniforms },
     side: T.DoubleSide,
     vertexShader: `
   attribute vec4 fixture;
@@ -31,7 +38,7 @@ export function signals(scene) {
   }`,
     fragmentShader: `
   uniform bool daylight;
-  uniform float waveTime;
+  uniform float junctionTime;
   varying vec4 lamp;
   varying vec3 vNormal,world;
   ${sunlightGLSL}
@@ -52,25 +59,30 @@ export function signals(scene) {
     float k=floor(lamp.x+.5),d=length(eye);
     float shade=daylight?exposureAt(world,n,1.):0.;
     float light=daylight?.59+.54*max(0.,dot(n,sunVector))*shade+.11*n.y:.24+.13*n.y;
-    vec3 c=k==0.?vec3(.49,.53,.55):k==2.?vec3(.87,.86,.81):k==11.?vec3(.91,.594,.056):vec3(.093,.116,.135);
+    vec3 c=k==${part.metal}.?vec3(.49,.53,.55):k==${part.trim}.?vec3(.87,.86,.81):k==${part.button}.?vec3(.91,.594,.056):vec3(.093,.116,.135);
     c*=light;
-    if(k==0.)c+=.21*shade*pow(max(0.,dot(normalize(eye),reflect(-sunVector,n))),26.);
-    if(k>=3.&&k<=10.){
+    if(k==${part.metal}.)c+=.21*shade*pow(max(0.,dot(normalize(eye),reflect(-sunVector,n))),26.);
+    bool tram=k==${part.tramStop}.||k==${part.tramReady}.||k==${part.tramGo}.;
+    bool pedestrian=k==${part.wait}.||k==${part.walk}.;
+    bool motor=k==${part.red}.||k==${part.amber}.||k==${part.green}.;
+    if(motor||tram||pedestrian){
       if(!gl_FrontFacing)discard;
-      float t=mod(waveTime-abs(lamp.y),48.);
-      if(lamp.y<0.)t=mod(t+17.,48.);
-      float stop=lamp.y<0.?11.:26.;
-      bool red=t>=stop+3.,amber=(t>=stop&&t<stop+3.)||t>47.,green=t<stop;
-      bool go=t>=stop+4.&&t<44.;
-      bool on=k==3.||k==8.?red:k==4.||k==9.?amber:k==5.||k==10.?green:k==6.?!go:go;
-      vec3 tint=k>=8.?vec3(1.,.959,.86):k==3.||k==6.?vec3(1.,.061,.014):k==4.?vec3(1.,.588,.013):vec3(.025,.96,.548);
+      const float period=float(${cycle.period});
+      bool side=lamp.y<0.;
+      float t=mod(junctionTime-abs(lamp.y)-(side?float(${cycle.sideStart}):0.),period);
+      float stop=side?float(${cycle.sideGreen}):float(${cycle.mainGreen});
+      bool red=t>=stop+float(${cycle.amber});
+      bool amber=(t>=stop&&!red)||t>period-float(${cycle.ready});
+      bool go=t>=stop+float(${cycle.pedestrianDelay})&&t<period-float(${cycle.pedestrianClearance});
+      bool on=k==${part.red}.||k==${part.tramStop}.?red:k==${part.amber}.||k==${part.tramReady}.?amber:pedestrian?(k==${part.walk}.?go:!go):t<stop;
+      vec3 tint=tram?vec3(1.,.959,.86):k==${part.red}.||k==${part.wait}.?vec3(1.,.061,.014):k==${part.amber}.?vec3(1.,.588,.013):vec3(.025,.96,.548);
       vec2 p=lamp.zw;
       float near=1.-smoothstep(15.,52.,d);
       float icon=1.;
-      if(k==6.||k==7.)icon=1.-smoothstep(-.063,.063,person(p,k-6.));
-      if(k==9.)icon=1.-smoothstep(.059,.16,abs(p.y));
-      if(k==10.)icon=1.-smoothstep(.059,.16,abs(p.x));
-      if(k==8.){
+      if(pedestrian)icon=1.-smoothstep(-.063,.063,person(p,k==${part.walk}.?1.:0.));
+      if(k==${part.tramReady}.)icon=1.-smoothstep(.059,.16,abs(p.y));
+      if(k==${part.tramGo}.)icon=1.-smoothstep(.059,.16,abs(p.x));
+      if(k==${part.tramStop}.){
         vec2 q=p*sign(p.y);
         icon=1.-smoothstep(.07,.17,abs(length(q-vec2(0.,.306))-.297)+step(.105,q.x)*step(.32,q.y));
       }
@@ -81,18 +93,64 @@ export function signals(scene) {
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
   });
-  let mesh;
-  return (x, z, dist, buffers, warm = false) => {
-    const visible =
-      withinDetail(dist, 495, mesh?.visible, 50) &&
-      withinDetail(Math.abs(x - 195), 528, mesh?.visible, 55) &&
-      withinDetail(Math.abs(z - 413), 390, mesh?.visible, 40);
-    if ((visible || warm) && !mesh && buffers) {
-      mesh = new T.Mesh(signalGeometry(buffers), material);
+
+  // Animated lights must stay outside the cached terrain pass. Their
+  // lifetime still belongs to the exact tile generation that published them.
+  const batches = new Map();
+  function register(entry, packet) {
+    if (packet) {
+      batches.set(entry, { packet });
+      return;
+    }
+    const mesh = batches.get(entry)?.mesh;
+    batches.delete(entry);
+    if (mesh) {
+      try {
+        scene.remove(mesh);
+      } finally {
+        mesh.geometry.dispose();
+      }
+    }
+  }
+  function ensure(batch) {
+    if (!batch.mesh) {
+      const mesh = new T.Mesh(signalGeometry(batch.packet), material);
       mesh.layers.enable(1);
+      mesh.visible = false;
+      batch.mesh = mesh;
       scene.add(mesh);
     }
-    if (mesh) mesh.visible = visible;
-    return mesh;
-  };
+    return batch.mesh;
+  }
+  function update(x, z, distance, clock) {
+    junctionTime.value = signalTick(clock);
+    for (const batch of batches.values()) {
+      const active = batch.mesh?.visible;
+      const visible =
+        withinDetail(distance, 495, active, 50) &&
+        withinDetail(
+          distanceToSites(batch.packet.bounds, x, z),
+          350,
+          active,
+          55,
+        );
+      if (visible) ensure(batch).visible = true;
+      else if (batch.mesh) batch.mesh.visible = false;
+    }
+  }
+  function warm(x, z, prime) {
+    for (const batch of batches.values()) {
+      if (batch.mesh || distanceToSites(batch.packet.bounds, x, z) > 700)
+        continue;
+      prime(ensure(batch));
+    }
+  }
+  return { register, update, warm };
+}
+
+function distanceToSites({ minX, minZ, maxX, maxZ }, x, z) {
+  return Math.hypot(
+    Math.max(minX - x, 0, x - maxX),
+    Math.max(minZ - z, 0, z - maxZ),
+  );
 }

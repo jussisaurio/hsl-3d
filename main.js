@@ -63,7 +63,6 @@ import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { installRoute } from "./route-line.js";
 import { primeHiddenMesh } from "./prime-mesh.js";
-import { signals } from "./signals.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
 import { installGulls } from "./gulls.js";
@@ -113,7 +112,7 @@ import {
   bindTile,
   atCentralStation,
   streetPending,
-  signalPoles,
+  trafficSignals,
   detail,
   suspendStreet,
   roofAt,
@@ -159,7 +158,6 @@ function receiveCrowd({ near, far }) {
   });
 }
 const traffic = roadTraffic(scene, skyline, renderer, camera);
-const updateSignals = signals(scene);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 const skyNoise = installLook(scene);
@@ -354,14 +352,11 @@ function warmNavigation(deadline) {
   if (dist >= 540 && dist < 1600) {
     if (!compact) primeStreetField(deadline);
     if (!materialsPrimed) primeStreetMaterials();
+    trafficSignals.warm(x, z, mesh => primeHiddenMesh(renderer, scene, camera, mesh));
     models.warmCabins();
   }
   if (!stopsPrimed && dist >= 540 && dist < 1600) {
     stopsPrimed = primeStops(renderer, scene, camera, x, z, dist);
-    if (stopsPrimed && signalPoles && Math.hypot(x - 195, z - 413) < 850) {
-      const signalsMesh = updateSignals(x, z, dist, signalPoles, true);
-      primeHiddenMesh(renderer, scene, camera, signalsMesh);
-    }
     return;
   }
   // A low-core laptop can cross into the regional map in a single
@@ -1180,7 +1175,7 @@ function frame(now, elapsed, targetRate, rate) {
   platform.sample(feed, now * 0.001, localRange, transferStops);
   if (!regional) {
     // @ride signals
-    updateSignals(street.x, street.z, street.range, signalPoles);
+    trafficSignals.update(street.x, street.z, street.range, platform.clock);
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // @ride glazing

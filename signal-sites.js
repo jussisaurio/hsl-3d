@@ -1,3 +1,5 @@
+import { keyAt } from "./domain/grid.js";
+
 // OSM pole node IDs and projected positions (HSL extract). Tags identify
 // the heads present. Facing angles in degrees from +Z towards +X and
 // cycle offsets are estimates from the local crossings and stop lines.
@@ -44,3 +46,15 @@ export const sites = [
   [3044516552, 322.66, 428.74, 24, -58, 30],
   [3170187265, 75.16, 453.79, 0, -87],
 ];
+
+// Decode survey rows once, in the worker. Head bearings can be zero.
+export function groupSignals(rows) {
+  const tiles = new Map();
+  for (const [node, x, z, offset, motor, pedestrian, tram] of rows) {
+    const key = keyAt(x, z);
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key).push({ node, x, z, offset, motor, pedestrian, tram });
+  }
+  return tiles;
+}
+export const signalTiles = groupSignals(sites);
