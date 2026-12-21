@@ -1,12 +1,12 @@
+import { buildingFootprints } from "./building-footprints.js";
 // Offline only. Sample the highest municipal surface at 1 m centres.
 // Use the vector footprint itself as the mask, so mismatched outlines,
 // adjacent buildings and gardens aren't assumed to belong to one house.
 import { readFileSync as read, writeFileSync as save } from "node:fs";
-import { VectorTile, classifyRings } from "@mapbox/vector-tile";
+import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { pitch } from "./pitched-roof.js";
 import { fitProfile } from "./roof-profile.js";
-import { alphabet } from "./building-style.js";
 
 import { bundledBounds, localTile, tileSize } from "./domain/grid.js";
 import { bundledTile } from "./domain/map-source.js";
@@ -126,40 +126,38 @@ for (const [key, codes] of Object.entries(
   const layer = new VectorTile(
     new PbfReader(read("public/tiles/" + key + ".pbf")),
   ).layers.building;
-  let j = 0;
   const ridges = {};
-  for (let i = 0; i < layer.length; i++) {
-    const f = layer.feature(i),
-      r = f.properties,
-      height = r.render_height || 9;
-    if (r.hide_3d || height <= (r.render_min_height || 0)) continue;
-    for (const rings of classifyRings(f.loadGeometry())) {
-      const id = j++;
-      if (
-        r.render_min_height ||
-        rings.length !== 1 ||
-        height < 3.8 ||
-        height > 30 ||
-        rings[0].length > 65
-      )
-        continue;
-      const p = rings[0].slice(0, -1).map(({ x, y }) => ({
-        x: (x * tileSize) / f.extent,
-        y: (y * tileSize) / f.extent,
-      }));
-      const old = pitch(p, height, alphabet.indexOf(codes[id]) % 9);
-      const result = fit(p, x * tileSize - west, z * tileSize - north, height);
-      if (result === undefined || (!result && !old)) continue;
-      if (result) {
-        gables++;
-        if (!old) added++;
-      } else {
-        flat++;
-      }
-      ridges[id] = result;
+  for (const {
+    id,
+    feature: f,
+    height,
+    base,
+    rings,
+    finish,
+  } of buildingFootprints(layer, { key, finishes: codes })) {
+    if (
+      base ||
+      rings.length !== 1 ||
+      height < 3.8 ||
+      height > 30 ||
+      rings[0].length > 65
+    )
+      continue;
+    const p = rings[0].slice(0, -1).map(({ x, y }) => ({
+      x: (x * tileSize) / f.extent,
+      y: (y * tileSize) / f.extent,
+    }));
+    const old = pitch(p, height, finish.family);
+    const result = fit(p, x * tileSize - west, z * tileSize - north, height);
+    if (result === undefined || (!result && !old)) continue;
+    if (result) {
+      gables++;
+      if (!old) added++;
+    } else {
+      flat++;
     }
+    ridges[id] = result;
   }
-  if (j !== codes.length) throw Error(key);
   const file = "public/props/" + key + ".json",
     props = JSON.parse(read(file));
   props.ridges = Object.keys(ridges).length ? ridges : undefined;

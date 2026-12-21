@@ -1,3 +1,4 @@
+import { buildingFootprints } from "./building-footprints.js";
 import { projectMercator, mercatorBounds } from "./domain/mercator.js";
 import { bundledBounds } from "./domain/map-source.js";
 import { tileSize, localTile } from "./domain/grid.js";
@@ -8,11 +9,11 @@ import {
   writeFileSync as save,
   readdirSync as ls,
 } from "node:fs";
-import { VectorTile, classifyRings } from "@mapbox/vector-tile";
+import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import earcut from "earcut";
 import { fitWalls } from "./wall-height.js";
-import { buildingStyle, alphabet } from "./building-style.js";
+import { buildingStyle, alphabet, familyCount } from "./building-style.js";
 
 const bbox = mercatorBounds(bundledBounds).map(Math.round).join(",");
 const url =
@@ -85,7 +86,7 @@ function classify(kind, votes, x, z, h) {
     total: 0,
     matched: 0,
     material: 0,
-    styles: Array(9).fill(0),
+    styles: Array(familyCount).fill(0),
   });
   counts.total++;
   const [p, weight] = [...votes].sort((a, b) => b[1] - a[1])[0] || [];
@@ -94,7 +95,7 @@ function classify(kind, votes, x, z, h) {
   if (match && kind === "footprints") distinct.add(match.tietopalvelu_id);
   if (+match?.c_julkisivu > 0 && +match.c_julkisivu < 7) counts.material++;
   const style = buildingStyle(match, x, z, h);
-  counts.styles[style % 9]++;
+  counts.styles[style % familyCount]++;
   return alphabet[style];
 }
 function vote(votes, p, w) {
@@ -113,50 +114,44 @@ function bakeFootprints() {
     const layer = new VectorTile(new PbfReader(read("public/tiles/" + file)))
       .layers.building;
     let codes = "";
-    for (let i = 0; i < layer?.length; i++) {
-      const f = layer.feature(i),
-        r = f.properties,
-        height = r.render_height || 9;
-      if (r.hide_3d || height <= (r.render_min_height || 0)) continue;
-      for (const rings of classifyRings(f.loadGeometry())) {
-        const points = [],
-          holes = [];
-        for (const ring of rings) {
-          if (points.length) holes.push(points.length / 2);
-          for (const p of ring.slice(0, -1))
-            points.push(
-              (a + p.x / f.extent) * tileSize,
-              (b + p.y / f.extent) * tileSize,
-            );
-        }
-        const indices = earcut(points, holes),
-          votes = new Map();
-        let x = 0,
-          z = 0,
-          total = 0;
-        for (let j = 0; j < indices.length; j += 3) {
-          const corners = indices
-            .slice(j, j + 3)
-            .map((n) => [points[2 * n], points[2 * n + 1]]);
-          const [[ax, az], [bx, bz], [cx, cz]] = corners;
-          const area = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
-          for (const [u, v] of corners) {
-            const px = (ax + bx + cx + 2 * u) / 5,
-              pz = (az + bz + cz + 2 * v) / 5;
-            vote(votes, find(px, pz), area);
-            total += area;
-            x += px * area;
-            z += pz * area;
-          }
-        }
-        codes += classify(
-          "footprints",
-          votes,
-          x / (total || 1),
-          z / (total || 1),
-          height,
-        );
+    for (const { feature: f, height, rings } of buildingFootprints(layer)) {
+      const points = [],
+        holes = [];
+      for (const ring of rings) {
+        if (points.length) holes.push(points.length / 2);
+        for (const p of ring.slice(0, -1))
+          points.push(
+            (a + p.x / f.extent) * tileSize,
+            (b + p.y / f.extent) * tileSize,
+          );
       }
+      const indices = earcut(points, holes),
+        votes = new Map();
+      let x = 0,
+        z = 0,
+        total = 0;
+      for (let j = 0; j < indices.length; j += 3) {
+        const corners = indices
+          .slice(j, j + 3)
+          .map((n) => [points[2 * n], points[2 * n + 1]]);
+        const [[ax, az], [bx, bz], [cx, cz]] = corners;
+        const area = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
+        for (const [u, v] of corners) {
+          const px = (ax + bx + cx + 2 * u) / 5,
+            pz = (az + bz + cz + 2 * v) / 5;
+          vote(votes, find(px, pz), area);
+          total += area;
+          x += px * area;
+          z += pz * area;
+        }
+      }
+      codes += classify(
+        "footprints",
+        votes,
+        x / (total || 1),
+        z / (total || 1),
+        height,
+      );
     }
     if (codes) styles[key] = codes;
     const filename = "public/props/" + key + ".json";

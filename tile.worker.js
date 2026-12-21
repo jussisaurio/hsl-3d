@@ -30,6 +30,7 @@ import { stationTracks } from "./station.js";
 
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
+import { defaultBuildingHeight } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
@@ -223,7 +224,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     ink.stroke();
     paths("building", (p, s, rings) => {
       if (s.hide_3d) return;
-      const height = s.render_height || 9;
+      const height = s.render_height || defaultBuildingHeight;
       const dx = -0.72 * height,
         dy = -0.54 * height;
       ink.save();

@@ -1,10 +1,17 @@
+import { facade } from "./building-style.js";
+
 // Pick a ridge along the long axis of the tightest enclosing rectangle.
 // Avoid inventing roofs over courtyards, broad halls and clipped fragments.
-export function pitch(points, height, family = 4) {
+export function pitch(points, height, family) {
   // A missing family is normal on streamed vector tiles outside Helsinki.
   // For those, use footprint proportions as the only evidence of a house.
-  const timber = family === 4;
-  if (family === 5 || family === 7 || family === 8) return;
+  const timber = family === facade.timber;
+  if (
+    family === facade.glazed ||
+    family === facade.factory ||
+    family === facade.modernBrick
+  )
+    return;
   if (points.length > 40 || height < 3.8 || height > (timber ? 14 : 11)) return;
   let best = Infinity,
     axis;

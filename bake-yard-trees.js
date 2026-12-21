@@ -1,3 +1,4 @@
+import { buildingFootprints } from "./building-footprints.js";
 import { mercatorTile } from "./domain/mercator.js";
 import { tileSize, localTile } from "./domain/grid.js";
 // Download only the four HSY canopy classes. One pixel per map metre.
@@ -11,9 +12,9 @@ import {
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { loadImage, createCanvas, Path2D } from "@napi-rs/canvas";
-import { VectorTile, classifyRings } from "@mapbox/vector-tile";
+import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { alphabet } from "./building-style.js";
+import { facade, readFinish } from "./building-style.js";
 import { groundPack, coreGround } from "./ground-grid.js";
 const cache = process.argv[2] || "/tmp/hsl-canopy";
 mkdirSync(cache, { recursive: true });
@@ -22,7 +23,9 @@ const tiles = Object.keys(finishes).filter((key) => {
   const [x, y] = localTile(key);
   return (
     groundPack(x, y) !== coreGround &&
-    [...finishes[key]].filter((c) => alphabet.indexOf(c) % 9 === 4).length >= 35
+    [...finishes[key]].filter(
+      (c, i) => readFinish(c, key, i).family === facade.timber,
+    ).length >= 35
   );
 });
 const layers = ["2_10m", "10_15m", "15_20m", "yli20m"]
@@ -77,21 +80,16 @@ function yards(key) {
     return path;
   }
   const walls = [];
-  let index = 0;
   ctx.strokeStyle = "white";
   ctx.lineWidth = 36;
-  for (let i = 0; i < layers.building.length; i++) {
-    const f = layers.building.feature(i),
-      p = f.properties;
-    if (p.hide_3d || (p.render_height || 9) <= (p.render_min_height || 0))
-      continue;
-    for (const rings of classifyRings(f.loadGeometry())) {
-      const path = trace(rings, n / f.extent);
-      walls.push(path);
-      if (alphabet.indexOf(finishes[key][index++]) % 9 === 4) ctx.stroke(path);
-    }
+  for (const { feature: f, rings, finish } of buildingFootprints(
+    layers.building,
+    { key, finishes: finishes[key] },
+  )) {
+    const path = trace(rings, n / f.extent);
+    walls.push(path);
+    if (finish.family === facade.timber) ctx.stroke(path);
   }
-  if (index !== finishes[key].length) throw Error(key);
   ctx.strokeStyle = "black";
   ctx.lineWidth = 9;
   for (const path of walls) {

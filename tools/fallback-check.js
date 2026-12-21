@@ -5,23 +5,6 @@ const balconies = process.argv.includes("--balconies");
 const prefix = process.argv[2] || "fallback";
 const site = await createServer({
   server: { port: 4185, hmr: false },
-  plugins: [
-    {
-      name: "expose-fallback",
-      enforce: "pre",
-      transform(source, id) {
-        if (
-          !balconies &&
-          !process.argv.includes("--real") &&
-          id.includes("/tile.worker.js")
-        )
-          return source.replace(
-            "local ? municipal(key, compact, progress) : null",
-            "null",
-          );
-      },
-    },
-  ],
 });
 await site.listen();
 const browser = await chromium.launch({ channel: "chrome" });
@@ -51,6 +34,14 @@ try {
       return draw.apply(this, args);
     };
   });
+  const fallback = !balconies && !process.argv.includes("--real");
+  let manifestRequests = 0;
+  if (fallback) {
+    await page.route("**/city/index.json*", route => {
+      manifestRequests++;
+      return route.fulfill({ json: {} });
+    });
+  }
   let municipal = false;
   page.on("request", (r) => {
     if (/city\/\d+-\d+-\d+.bin/.test(r.url())) municipal = true;
@@ -67,6 +58,7 @@ try {
           "jatkasaari",
           "toolo",
         ]) {
+    const before = manifestRequests;
     await page.goto(site.resolvedUrls.local[0] + "?district=day&view=" + view);
     await page.waitForTimeout(3500);
     assert.deepEqual(errors, []);
@@ -74,7 +66,10 @@ try {
       await page.waitForFunction(() => window.bayCount > 0, null, {
         timeout: 6000,
       });
-    } else if (!process.argv.includes("--real")) assert(!municipal);
+    } else if (fallback) {
+      assert(manifestRequests > before, "Missing fallback manifest request for " + view);
+      assert(!municipal, "Loaded municipal geometry for " + view);
+    }
     await page.addStyleTag({
       content: "#viewport > :not(canvas){visibility:hidden!important}",
     });

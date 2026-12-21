@@ -1,3 +1,4 @@
+import { buildingFootprints } from "./building-footprints.js";
 import { regionPixels } from "./domain/region-grid.js";
 import { tileKey, tileSize, bounds } from "./domain/grid.js";
 import { openingRegions, regionAxis } from "./opening-region.js";
@@ -8,7 +9,6 @@ import { core, surround, origin } from "./centre-grid.js";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import earcut from "earcut";
-import { classifyRings } from "@mapbox/vector-tile";
 import { localHeight } from "./surface.js";
 import { subdivisions } from "./surface.js";
 import { readFileSync } from "node:fs";
@@ -73,63 +73,54 @@ export function cityStart() {
         );
     const layer = tile.layers.building;
     const records = [];
-    for (let i = 0; i < layer.length; i++) {
-      const f = layer.feature(i),
-        props = f.properties;
-      if (
-        props.hide_3d ||
-        props.render_min_height > 0 ||
-        props.render_height < 5
-      )
-        continue;
-      const scale = tileSize / f.extent;
-      for (const rings of classifyRings(f.loadGeometry())) {
-        const points = [],
-          holes = [];
-        let level = 0,
-          count = 0;
-        for (const ring of rings) {
-          const out = [];
-          for (let j = 0; j < ring.length - 1; j++) {
-            const p = ring[j],
-              a = out.at(-1),
-              b = ring[j + 1];
-            if (a) {
-              const area = Math.abs(
-                (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x),
-              );
-              if (area * scale < 2.3 * Math.hypot(b.x - a.x, b.y - a.y))
-                continue;
-            }
-            out.push(p);
-          }
-          if (out.length < 3) {
-            if (!points.length) break;
-            continue;
-          }
-          if (points.length) holes.push(points.length / 2);
-          for (const p of out) {
-            points.push(
-              Math.round(p.x * scale * 4),
-              Math.round(p.y * scale * 4),
+    for (const { feature, height, base, rings } of buildingFootprints(layer)) {
+      if (base > 0 || feature.properties.render_height < 5) continue;
+      const scale = tileSize / feature.extent;
+      const points = [],
+        holes = [];
+      let level = 0,
+        count = 0;
+      for (const ring of rings) {
+        const out = [];
+        for (let j = 0; j < ring.length - 1; j++) {
+          const p = ring[j],
+            a = out.at(-1),
+            b = ring[j + 1];
+          if (a) {
+            const area = Math.abs(
+              (p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x),
             );
-            level += localHeight(grid, p.x * scale, p.y * scale);
-            count++;
+            if (area * scale < 2.3 * Math.hypot(b.x - a.x, b.y - a.y))
+              continue;
           }
+          out.push(p);
         }
-        if (!count) continue;
-        const tris = earcut(points, holes);
-        if (!tris.length) continue;
-        records.push(
-          count,
-          tris.length,
-          holes.length,
-          Math.round((level / count + (props.render_height || 9)) * 4),
-          ...points,
-          ...holes,
-          ...tris,
-        );
+        if (out.length < 3) {
+          if (!points.length) break;
+          continue;
+        }
+        if (points.length) holes.push(points.length / 2);
+        for (const p of out) {
+          points.push(
+            Math.round(p.x * scale * 4),
+            Math.round(p.y * scale * 4),
+          );
+          level += localHeight(grid, p.x * scale, p.y * scale);
+          count++;
+        }
       }
+      if (!count) continue;
+      const tris = earcut(points, holes);
+      if (!tris.length) continue;
+      records.push(
+        count,
+        tris.length,
+        holes.length,
+        Math.round((level / count + height) * 4),
+        ...points,
+        ...holes,
+        ...tris,
+      );
     }
     const data = Int16Array.from(records);
     parts.push(

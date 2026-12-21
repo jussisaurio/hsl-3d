@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
-import { alphabet, buildingStyle } from "../building-style.js";
+import { buildingFootprints } from "../building-footprints.js";
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
+import {
+  alphabet,
+  buildingStyle,
+  facade,
+  readFinish,
+} from "../building-style.js";
 import { packedFinish } from "../wall-style.js";
 import {
   pitch,
@@ -46,8 +54,20 @@ for (const [key, codes] of Object.entries(styles)) {
     JSON.parse(read("public/props/" + key + ".json")).finishes,
     codes,
   );
-  for (const ch of codes)
-    assert(alphabet.indexOf(ch) >= 0 && alphabet.indexOf(ch) < 63);
+  const layer = new VectorTile(
+    new PbfReader(read("public/tiles/" + key + ".pbf")),
+  ).layers.building;
+  const { ridges } = JSON.parse(read("public/props/" + key + ".json"));
+  const remaining = new Set(Object.keys(ridges || {}));
+  for (const { id, finish, ridge } of buildingFootprints(layer, {
+    key,
+    finishes: codes,
+    ridges,
+  })) {
+    assert.equal(alphabet[finish.code], codes[id]);
+    if (ridge !== undefined) remaining.delete(String(id));
+  }
+  assert.equal(remaining.size, 0, "orphan ridge in " + key);
   count += codes.length;
 }
 assert(count > 17000);
@@ -57,11 +77,11 @@ const rect = [
   [34, 20],
   [10, 20],
 ].map(([x, y]) => ({ x, y }));
-const r = pitch(rect, 9);
+const r = pitch(rect, 9, facade.timber);
 assert.equal(r.width, 10);
-for (const family of [-1, 0, 1, 2, 3, 6]) assert(pitch(rect, 9, family));
+for (const family of [undefined, 0, 1, 2, 3, 6]) assert(pitch(rect, 9, family));
 for (const family of [5, 7, 8]) assert.equal(pitch(rect, 9, family), undefined);
-assert.equal(pitch(rect, 14, -1), undefined);
+assert.equal(pitch(rect, 14), undefined);
 assert.equal(
   pitch(
     rect.map((p) => ({ ...p, x: p.x * 2 })),
@@ -168,6 +188,50 @@ const layer = {
     ],
   }),
 };
+// A hidden feature, an empty vertical span and a courtyard consume no
+// extra slots. A replacement still owns its slot, even if never drawn.
+{
+  const skipped = [
+    { properties: { hide_3d: true } },
+    { properties: { render_height: 7, render_min_height: 7 } },
+  ];
+  const source = layer.feature();
+  const [first, second] = source.loadGeometry();
+  const hole = first
+    .map(({ x, y }) => ({ x: 10 + x / 2, y: 7 + y / 2 }))
+    .reverse();
+  const features = [
+    ...skipped,
+    { ...source, id: 45, loadGeometry: () => [first, hole, second] },
+    { ...source, id: 46, loadGeometry: () => [second] },
+  ];
+  const fixture = { length: features.length, feature: (i) => features[i] };
+  const decode = (finishes) => [
+    ...buildingFootprints(fixture, {
+      key: "fixture",
+      finishes,
+      ridges: { 1: 0, 2: 731 },
+    }),
+  ];
+  const parts = decode("ECA");
+  assert.deepEqual(
+    parts.map((p) => [
+      p.id,
+      p.feature.id,
+      p.rings.length,
+      p.finish.family,
+      p.ridge,
+    ]),
+    [
+      [0, 45, 2, facade.timber, undefined],
+      [1, 45, 1, facade.brick, 0],
+      [2, 46, 1, facade.classic, 731],
+    ],
+  );
+  assert.throws(() => decode("EC"), /Invalid building finish fixture at 2/);
+  assert.throws(() => decode("ECAA"), /Mismatched building finishes/);
+  assert.throws(() => readFinish("_"), /Invalid building finish/);
+}
 const model = extrude(
   layer,
   "fixture",

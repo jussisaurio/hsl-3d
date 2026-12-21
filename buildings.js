@@ -1,11 +1,11 @@
+import { buildingFootprints, defaultBuildingHeight } from "./building-footprints.js";
 import { replacesBuilding } from "./domain/landmarks.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
-import { classifyRings } from "@mapbox/vector-tile";
 import { localHeight } from "./surface.js";
-import { alphabet } from "./building-style.js";
+import { facade, facadeVariant, floorCount } from "./building-style.js";
 import earcut from "earcut";
 export { cells };
 // A compact 2 m roof grid for camera collision. Rasterize the same triangles
@@ -93,7 +93,6 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
   // Composite open shelters last. Only cells with no other building below
   // the roof can be opened, regardless of polygon order or survey overlap.
   const shelters = [], supports = [];
-  let polygon = 0;
   const xyz = [],
     uv = [],
     styles = [],
@@ -139,216 +138,200 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       point(l, base);
     }
   }
-  for (let i = 0; i < l.length; i++) {
-    const f = l.feature(i),
-      r = f.properties,
-      sourceHeight = r.render_height || 9,
-      sourceBase = r.render_min_height || 0;
-    if (r.hide_3d || sourceHeight <= sourceBase) continue;
-    // Consume every polygon's finish, even if a station replacement
-    // or the survey mask will suppress its geometry.
-    const stationPart = replacesBuilding(key, f.id);
+  for (const {
+    feature: f, rings, height: sourceHeight, base: sourceBase, finish, ridge,
+  } of buildingFootprints(l, { key, finishes, ridges })) {
+    if (replacesBuilding(key, f.id)) continue;
+    const station = key === pasilaTile
+      ? pasilaPart(f.id, rings, size / f.extent)
+      : undefined;
+    let points = [],
+      holes = [],
+      flat = [];
+    for (let ring of rings) {
+      if (points.length) holes.push(points.length);
+      ring.pop();
+      for (let p of ring) {
+        p.x *= size / f.extent;
+        p.y *= size / f.extent;
+        points.push(p);
+        flat.push(p.x, p.y);
+      }
+    }
+    if (station?.skip) continue;
+    const bottom = station?.bottom ?? sourceBase,
+      height = station?.height ?? sourceHeight;
+    const seed =
+      Math.abs(
+        Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
+      ) % 1;
+    variant = facadeVariant(finish, height, seed);
+    // The short station entrance overhangs are open copper canopies.
+    if (
+      mask &&
+      key === stationTile &&
+      height <= 4 &&
+      points.every((p) => p.x > 102 && p.x < 195 && p.y > 385 && p.y < 403)
+    )
+      continue;
+    const triangles = earcut(flat, holes);
+    if (!triangles.length || (mask && covered(points, triangles, mask)))
+      continue;
+    let level = 0,
+      low = Infinity;
+    if (grid) {
+      for (const p of rings[0]) {
+        const y = localHeight(grid, p.x, p.y);
+        level += y;
+        low = Math.min(low, y);
+      }
+      level = Math.round((level / rings[0].length) * 2) * 0.5;
+    }
+    const open =
+      bottom === 0 &&
+      height >= 2 &&
+      height <= 9 &&
+      (station?.shelter || openRoof(rings[0], canopies));
+    const h = level + (open && (height === defaultBuildingHeight || station?.shelter) ? 3.3 : height),
+      min = open ? h - 0.24 : level + bottom;
+    if (open) {
+      // Inset columns along longer sides keep waiting areas and sight lines open.
+      const ring = rings[0];
+      const centre = ring.reduce(
+        (c, p) => [c[0] + p.x / ring.length, c[1] + p.y / ring.length],
+        [0, 0],
+      );
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i],
+          b = ring[(i + 1) % ring.length];
+        const length = Math.hypot(a.x - b.x, a.y - b.y);
+        if (length < 1.6) continue;
+        const count = Math.ceil(length / 5.5);
+        for (let j = 0; j < count; j++) {
+          const t = (j + 0.5) / count;
+          const x = centre[0] * 0.15 + 0.85 * (a.x + (b.x - a.x) * t),
+            y = centre[1] * 0.15 + 0.85 * (a.y + (b.y - a.y) * t);
+          supports.push(x, y);
+          column(x, y, 0.069, level - 1, min, h);
+        }
+      }
+      nx = nz = 0;
+    }
+    if (station?.piers) {
+      pasilaPiers(station.piers, (x, y) => {
+        const base = grid ? localHeight(grid, x, y) : level;
+        column(x, y, pierRadius, base - 0.5, min, h);
+      });
+      nx = nz = 0;
+    }
+    const roof =
+      !bottom &&
+      !open &&
+      rings.length === 1 &&
+      (ridge === undefined
+        ? pitch(points, height, finish?.family)
+        : measuredRoof(points, height, ridge));
+    top = h;
+    for (const ring of rings) {
+      for (let j = 0; j < ring.length; j++) {
+        let a = ring[j],
+          b = ring[(j + 1) % ring.length],
+          d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (!d) continue;
+        const forward = a.x < b.x || (a.x === b.x && a.y < b.y);
+        const id = forward
+          ? [a.x, a.y, b.x, b.y].join()
+          : [b.x, b.y, a.x, a.y].join();
+        if (!edges.has(id)) edges.set(id, []);
+        edges.get(id).push({
+          a,
+          b,
+          d,
+          forward,
+          min,
+          h: roof ? h - roof.rise : h,
+          roof,
+          variant,
+          open: open || station?.fascia,
+          foundation:
+            !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
+        });
+      }
+    }
 
-    for (let rings of classifyRings(f.loadGeometry())) {
-      const station = key === pasilaTile
-        ? pasilaPart(f.id, rings, size / f.extent)
-        : undefined;
-      let points = [],
-        holes = [],
-        flat = [];
-      for (let ring of rings) {
-        if (points.length) holes.push(points.length);
-        ring.pop();
-        for (let p of ring) {
-          p.x *= size / f.extent;
-          p.y *= size / f.extent;
-          points.push(p);
-          flat.push(p.x, p.y);
-        }
-      }
-      const code = finishes ? alphabet.indexOf(finishes[polygon]) : -1;
-      polygon++;
-      if (stationPart || station?.skip) continue;
-      const bottom = station?.bottom ?? sourceBase,
-        height = station?.height ?? sourceHeight;
-      const seed =
-        Math.abs(
-          Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
-        ) % 1;
-      variant =
-        code < 0
-          ? (height < 8 ? 4 : Math.floor(seed * 4)) + seed
-          : (code % 9) + (Math.floor(code / 9) + seed) / 7;
-      // The short station entrance overhangs are open copper canopies.
-      if (
-        mask &&
-        key === stationTile &&
-        height <= 4 &&
-        points.every((p) => p.x > 102 && p.x < 195 && p.y > 385 && p.y < 403)
-      )
-        continue;
-      const triangles = earcut(flat, holes);
-      if (!triangles.length || (mask && covered(points, triangles, mask)))
-        continue;
-      let level = 0,
-        low = Infinity;
-      if (grid) {
-        for (const p of rings[0]) {
-          const y = localHeight(grid, p.x, p.y);
-          level += y;
-          low = Math.min(low, y);
-        }
-        level = Math.round((level / rings[0].length) * 2) * 0.5;
-      }
-      const open =
-        bottom === 0 &&
-        height >= 2 &&
-        height <= 9 &&
-        (station?.shelter || openRoof(rings[0], canopies));
-      const h = level + (open && (height === 9 || station?.shelter) ? 3.3 : height),
-        min = open ? h - 0.24 : level + bottom;
-      if (open) {
-        // Inset columns along longer sides keep waiting areas and sight lines open.
-        const ring = rings[0];
-        const centre = ring.reduce(
-          (c, p) => [c[0] + p.x / ring.length, c[1] + p.y / ring.length],
-          [0, 0],
-        );
-        for (let i = 0; i < ring.length; i++) {
-          const a = ring[i],
-            b = ring[(i + 1) % ring.length];
-          const length = Math.hypot(a.x - b.x, a.y - b.y);
-          if (length < 1.6) continue;
-          const count = Math.ceil(length / 5.5);
-          for (let j = 0; j < count; j++) {
-            const t = (j + 0.5) / count;
-            const x = centre[0] * 0.15 + 0.85 * (a.x + (b.x - a.x) * t),
-              y = centre[1] * 0.15 + 0.85 * (a.y + (b.y - a.y) * t);
-            supports.push(x, y);
-            column(x, y, 0.069, level - 1, min, h);
+    // Map y becomes world z. Reverse the roof winding and seal overhangs underneath.
+    for (let j = 0; j < triangles.length; j += 3) {
+      const a = points[triangles[j]],
+        b = points[triangles[j + 1]],
+        c = points[triangles[j + 2]];
+      if (roof) {
+        let lastSide = 0;
+        slopes(a, c, b, roof, (p, dy, side, gradient) => {
+          if (side !== lastSide) {
+            ny = 1 / Math.hypot(1, gradient);
+            nx = side * roof.x * gradient * ny;
+            nz = side * roof.z * gradient * ny;
+            lastSide = side;
           }
-        }
-        nx = nz = 0;
-      }
-      if (station?.piers) {
-        pasilaPiers(station.piers, (x, y) => {
-          const base = grid ? localHeight(grid, x, y) : level;
-          column(x, y, pierRadius, base - 0.5, min, h);
+          point(p, h + dy);
         });
         nx = nz = 0;
+        ny = 1;
+        raster(heights, a, b, c, h);
+        continue;
       }
-      const roof =
-        !bottom &&
-        !open &&
-        rings.length === 1 &&
-        (ridges?.[polygon - 1] === undefined
-          ? pitch(points, height, code % 9)
-          : measuredRoof(points, height, ridges[polygon - 1]));
-      top = h;
-      for (const ring of rings) {
-        for (let j = 0; j < ring.length; j++) {
-          let a = ring[j],
-            b = ring[(j + 1) % ring.length],
+      ny = 1;
+      point(a, h);
+      point(c, h);
+      point(b, h);
+      if (bottom > 0 || open) {
+        ny = -1;
+        point(a, min);
+        point(b, min);
+        point(c, min);
+      }
+      if (open && grid) shelters.push([a,b,c,h,min]);
+      else raster(heights, a, b, c, h);
+    }
+    if (roof && height >= 6) {
+      const stack = flue(points, roof);
+      if (stack) {
+        // The flue extends 31 cm across either side of the ridge.
+        const steepest = Math.max(roof.slope, roof.negativeSlope || 0);
+        const base = h - Math.max(0.36, 0.31 * steepest + 0.04);
+        ny = 0;
+        for (let j = 0; j < 4; j++) {
+          const a = stack[j],
+            b = stack[(j + 1) % 4],
             d = Math.hypot(a.x - b.x, a.y - b.y);
-          if (!d) continue;
-          const forward = a.x < b.x || (a.x === b.x && a.y < b.y);
-          const id = forward
-            ? [a.x, a.y, b.x, b.y].join()
-            : [b.x, b.y, a.x, a.y].join();
-          if (!edges.has(id)) edges.set(id, []);
-          edges.get(id).push({
-            a,
-            b,
-            d,
-            forward,
-            min,
-            h: roof ? h - roof.rise : h,
-            roof,
-            variant,
-            open: open || station?.fascia,
-            foundation:
-              !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
-          });
+          nx = (b.y - a.y) / d;
+          nz = (a.x - b.x) / d;
+          point(a, base, 0, -0.3);
+          point(a, h + 0.89, 0, -0.3);
+          point(b, h + 0.89, 0, -0.3);
+          point(b, h + 0.89, 0, -0.3);
+          point(b, base, 0, -0.3);
+          point(a, base, 0, -0.3);
         }
+        nx = nz = 0;
+        ny = 1;
+        for (const j of [0, 2, 1, 0, 3, 2])
+          point(stack[j], h + 0.89, 0, -0.3);
       }
-
-      // Map y becomes world z. Reverse the roof winding and seal overhangs underneath.
+    }
+    if (!roof && height > 9 && bottom === 0) {
       for (let j = 0; j < triangles.length; j += 3) {
         const a = points[triangles[j]],
           b = points[triangles[j + 1]],
           c = points[triangles[j + 2]];
-        if (roof) {
-          let lastSide = 0;
-          slopes(a, c, b, roof, (p, dy, side, gradient) => {
-            if (side !== lastSide) {
-              ny = 1 / Math.hypot(1, gradient);
-              nx = side * roof.x * gradient * ny;
-              nz = side * roof.z * gradient * ny;
-              lastSide = side;
-            }
-            point(p, h + dy);
-          });
-          nx = nz = 0;
-          ny = 1;
-          raster(heights, a, b, c, h);
-          continue;
-        }
-        ny = 1;
-        point(a, h);
-        point(c, h);
-        point(b, h);
-        if (bottom > 0 || open) {
-          ny = -1;
-          point(a, min);
-          point(b, min);
-          point(c, min);
-        }
-        if (open && grid) shelters.push([a,b,c,h,min]);
-        else raster(heights, a, b, c, h);
-      }
-      if (roof && height >= 6) {
-        const stack = flue(points, roof);
-        if (stack) {
-          // The flue extends 31 cm across either side of the ridge.
-          const steepest = Math.max(roof.slope, roof.negativeSlope || 0);
-          const base = h - Math.max(0.36, 0.31 * steepest + 0.04);
-          ny = 0;
-          for (let j = 0; j < 4; j++) {
-            const a = stack[j],
-              b = stack[(j + 1) % 4],
-              d = Math.hypot(a.x - b.x, a.y - b.y);
-            nx = (b.y - a.y) / d;
-            nz = (a.x - b.x) / d;
-            point(a, base, 0, -0.3);
-            point(a, h + 0.89, 0, -0.3);
-            point(b, h + 0.89, 0, -0.3);
-            point(b, h + 0.89, 0, -0.3);
-            point(b, base, 0, -0.3);
-            point(a, base, 0, -0.3);
-          }
-          nx = nz = 0;
-          ny = 1;
-          for (const j of [0, 2, 1, 0, 3, 2])
-            point(stack[j], h + 0.89, 0, -0.3);
-        }
-      }
-      if (!roof && height > 9 && bottom === 0) {
-        for (let j = 0; j < triangles.length; j += 3) {
-          const a = points[triangles[j]],
-            b = points[triangles[j + 1]],
-            c = points[triangles[j + 2]];
-          const area = Math.abs(
-            (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x),
-          );
-          if (area > 190)
-            vents.push([(a.x + b.x + c.x) / 3, h, (a.y + b.y + c.y) / 3]);
-        }
+        const area = Math.abs(
+          (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x),
+        );
+        if (area > 190)
+          vents.push([(a.x + b.x + c.x) / 3, h, (a.y + b.y + c.y) / 3]);
       }
     }
   }
-
-  if (finishes && finishes.length !== polygon)
-    throw Error("Mismatched building finishes " + key);
   // Split party walls at every height transition. Opposing spans are
   // internal, while duplicate exterior spans need only one owner.
   for (const walls of edges.values()) {
@@ -394,13 +377,10 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         point(b, y, u, -0.2);
         point(a, y, 0, -0.2);
       }
-      const floors = Math.max(
-        1,
-        Math.round((h - min) / (Math.floor(variant) === 6 ? 3.8 : 3.25)),
-      );
+      const floors = floorCount(h - min, Math.floor(variant));
       const v0 = ((lo - min) * floors) / (h - min),
         v1 = ((hi - min) * floors) / (h - min);
-      const start = u && u <= 0.5 && Math.floor(variant) === 4 ? 0.5 : 0;
+      const start = u && u <= 0.5 && Math.floor(variant) === facade.timber ? 0.5 : 0;
       point(a, lo, start, v0);
       point(a, hi, start, v1);
       point(b, hi, start + u, v1);
