@@ -237,3 +237,19 @@ test("Follow fits the vehicle or keeps the map heading for a service without a b
     }
   }
 });
+
+test("rain shielding follows the active camera while cabins stream", () => {
+  function shield(mode, view, linked) {
+    return !!activeMount(ride(mode, view).request, 5, linked)?.sheltered;
+  }
+  for (const mode of ["bus", "tram"]) {
+    assert(shield(mode, "cab", false));
+    assert(shield(mode, "passenger", false));
+    assert(shield(mode, "operator", true));
+    assert(!shield(mode, "chase", true));
+  }
+  assert(!shield("train", "passenger", false));
+  assert(shield("train", "passenger", true));
+  assert(!shield("ferry", "passenger", true));
+  assert(!shield("ferry", "alongside", true));
+});

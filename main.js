@@ -1258,7 +1258,6 @@ function frame(now) {
   }
   // Compose above the vehicle panel without moving the tracked ground point.
   const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
-  const onDeck = mount?.family === "ferry";
   const seated = !!mount?.interior;
   if (session.walking) {
     const landing = walkLanding(x, z, walkRoof, freeCameraGround);
@@ -1372,7 +1371,7 @@ function frame(now) {
   monitor?.mark('fleet');
   if (!trackingShip) sea.update(now, vehicles, online, regional, x, z);
   if (regional) {
-    activeWeather?.update(now, null, online, true);
+    activeWeather?.update(now, { online, regional });
     atlas.draw(x, z, yaw, w, h);
   }
   else {
@@ -1403,7 +1402,10 @@ function frame(now) {
     const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
     const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
       !session.follow && !mapFocus.playing && !travel.active && !gestures.active;
-    activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false, roadView, cars, !filter || filter === "bus" ? feed.actors : null);
+    activeWeather?.update(now, {
+      online, regional, view: roadView, cars, actors: feed.actors, filter, pinned: v,
+      cabin: mount?.sheltered ? v : null,
+    });
     try {
       // @frame render
       renderCity(renderer, scene, camera, quality, parked ? now : 0, panning ? now : 0, settling ? now : 0, dist > 850 ? 100 : 46);

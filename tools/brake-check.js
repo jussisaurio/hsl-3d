@@ -86,6 +86,23 @@ try {
           };
           gl.drawElementsInstanced = function (...args) {
             if (this.testingSpray) {
+              // Check the fixture bus itself. Passing cars also kick up spray.
+              if (window.readContacts && !window.busContact) {
+                const program = this.getParameter(this.CURRENT_PROGRAM);
+                const index = this.getAttribLocation(program, "sprayPattern");
+                const binding = (field) => this.getVertexAttrib(index, field);
+                const previous = this.getParameter(this.ARRAY_BUFFER_BINDING);
+                const buffer = binding(this.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING);
+                const width = binding(this.VERTEX_ATTRIB_ARRAY_SIZE);
+                const patterns = new Float32Array(args[4] * width);
+                this.bindBuffer(this.ARRAY_BUFFER, buffer);
+                this.getBufferSubData(this.ARRAY_BUFFER, 0, patterns);
+                this.bindBuffer(this.ARRAY_BUFFER, previous);
+                // The second component is the coach wake, independent of speed.
+                window.busContact = patterns.some(
+                  (value, i) => i % width === 1 && value > 0,
+                );
+              }
               window.sprays++;
               window.tyres = args[4];
               if (window.suppressSpray) return;
@@ -130,6 +147,22 @@ try {
           tyres: window.tyres,
         }));
         console.log(engine.name(), { sprays, tyres });
+        await page.evaluate(() => {
+          window.readContacts = true;
+        });
+        await page.waitForFunction(() => window.busContact, null, {
+          timeout: 3000,
+        });
+        await page.click('nav [data-mode="tram"]');
+        await page.waitForSelector(
+          'body.chasing nav [data-mode="tram"][aria-pressed=true]',
+        );
+        await page.evaluate(() => {
+          window.busContact = false;
+        });
+        await page.waitForFunction(() => window.busContact, null, {
+          timeout: 3000,
+        });
         for (const state of ["wet", "control"]) {
           await page.screenshot({
             path: "/tmp/spray-" + engine.name() + "-" + state + ".png",

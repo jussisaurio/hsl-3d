@@ -21,6 +21,7 @@ export function compileCoach(design) {
     design;
   const { runningGear, operator, floor, recess } = design;
   const columnPitch = operator?.columnPitch;
+  const tread = runningGear?.inner != null || runningGear?.outer != null;
   if (
     !["wheel", "lever"].includes(operator?.control) ||
     !Number.isInteger(operator.seed) ||
@@ -28,11 +29,12 @@ export function compileCoach(design) {
     ![runningGear.radius, runningGear.height].every(
       (n) => Number.isFinite(n) && n > 0,
     ) ||
-    (operator.control === "wheel" &&
-      (!Number.isFinite(columnPitch) ||
-        !Number.isFinite(runningGear.inner) ||
+    (operator.control === "wheel" && (!Number.isFinite(columnPitch) || !tread)) ||
+    (tread &&
+      (!Number.isFinite(runningGear.inner) ||
         !Number.isFinite(runningGear.outer) ||
-        !(runningGear.inner < runningGear.outer)))
+        !(runningGear.inner < runningGear.outer) ||
+        !(width / 2 + runningGear.inner > 0)))
   )
     throw Error("Invalid coach running gear");
   const { windscreen } = design;
@@ -189,6 +191,9 @@ export function compileCoach(design) {
       length: depth - 0.18,
     },
     rearAxle: tail.centre + tail.axle,
+    tyreHalfTrack: tread
+      ? (width + runningGear.inner + runningGear.outer) / 2
+      : undefined,
     rail:
       sections.length === 3 ? railSamples(length / 2, segment / 2) : undefined,
     length,

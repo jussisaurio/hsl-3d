@@ -1,3 +1,5 @@
+import { visibleVehicle } from "./domain/fleet-assets.js";
+
 // Each renderer remembers its own detail thresholds. The records live only
 // as long as their actors, even when tiles leave the simulation.
 export function createCrowdDrawList() {
@@ -7,14 +9,8 @@ export function createCrowdDrawList() {
     visible.length = 0;
     for (const actor of actors) {
       if (
-        filter &&
         actor.vehicleMode &&
-        actor.vehicleMode !== filter &&
-        !(
-          pinned &&
-          actor.vehicleId === pinned.id &&
-          actor.vehicleMode === pinned.mode
-        )
+        !visibleVehicle(actor.vehicleMode, actor.vehicleId, filter, pinned)
       )
         continue;
       let record = records.get(actor);

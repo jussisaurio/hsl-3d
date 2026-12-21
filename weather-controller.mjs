@@ -151,7 +151,8 @@ export function createWeather(
     canopies.begin(strength, daylight.value);
     return canopies;
   }
-  function update(now, cabin, online, regional, view, cars, buses) {
+  function update(now, frame) {
+    const { cabin, online, regional, view, cars, actors } = frame;
     audible = 0;
     roadUniforms.roadFilm.value = 0;
     if (doc.hidden || mode === "off") return;
@@ -184,13 +185,13 @@ export function createWeather(
       strength > 0 &&
       water > 0.02 &&
       altitude < 60 &&
-      (cars?.length || buses?.length)
+      (cars?.length || actors?.length)
     ) {
       if (!spray) {
         spray = precipitation.tyreSpray(compact, heightAt, roofAt);
         scene.add(spray.mesh);
       }
-      spray.update(now, wet, water, daylight.value, p, view, cars, buses);
+      spray.update(now, wet, water, daylight.value, p, frame);
     }
     opts.cabin = cabin;
     opts.day = daylight.value;

@@ -120,7 +120,7 @@ test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed ca
       (x) => (x > 16 ? 99 : -Infinity),
     );
     const run = (cars, buses, water = 0.8) =>
-      spray.update(60001, wet, water, true, eye, view, cars, buses);
+      spray.update(60001, wet, water, true, eye, { view, cars, actors: buses });
     const { geometry } = spray.mesh;
     const { patchSpeed: p, direction: d } = geometry.attributes;
     run([car], [bus]);
@@ -213,4 +213,41 @@ test("Rain and snow cover follows rotated shelter footprints and streamed roof c
   texture.addEventListener("dispose", () => (disposed = true));
   layer.dispose();
   assert(disposed);
+});
+
+test("spray uses the current actor and compiled tyre contacts of a pinned road vehicle", async () => {
+  const { tyreSpray } = await import("./tyre-spray.mjs");
+  const { compileCoach } = await import("./domain/coach.js");
+  const { coachDesigns } = await import("./domain/coach-designs.js");
+  const shuttle = compileCoach({
+    ...coachDesigns.bus,
+    width: 2.6,
+    length: 13.6,
+    runningGear: { ...coachDesigns.bus.runningGear, inner: -0.24, outer: 0.02 },
+  });
+  const spray = tyreSpray(false, () => 0, () => -Infinity, { shuttle });
+  const { geometry } = spray.mesh;
+  const { patchSpeed, sprayPattern, direction } = geometry.attributes;
+  const vehicle = { id: "a", mode: "shuttle", x: 4, z: 1, angle: 90, speed: 10 };
+  const frame = {
+    view: { intersectsSphere: () => true },
+    actors: [{ ...vehicle, id: "b" }, vehicle],
+    filter: "tram",
+  };
+  const update = () => spray.update(100, {windX:0, windZ:0}, 1, true, {x:0,y:2,z:0}, frame);
+  update();
+  assert.equal(geometry.instanceCount, 0);
+  frame.pinned = { ...vehicle, x: 10 };
+  update();
+  assert.equal(geometry.instanceCount, 2);
+  for (const [i, side] of [-1, 1].entries()) {
+    assert.equal(direction.getZ(i), side);
+    assert.equal(sprayPattern.getY(i), 1);
+    assert.ok(Math.abs(patchSpeed.getX(i) - (vehicle.x - shuttle.rearAxle)) < 1e-5);
+    assert.ok(Math.abs(patchSpeed.getZ(i) - (vehicle.z + side * 1.19)) < 1e-5);
+  }
+  frame.actors = [];
+  update();
+  assert.equal(geometry.instanceCount, 0, "a held camera pose cannot create spray");
+  spray.dispose();
 });

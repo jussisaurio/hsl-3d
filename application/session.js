@@ -1,3 +1,4 @@
+import { visibleVehicle } from "../domain/fleet-assets.js";
 import { rideView } from "./ride-view.js";
 import { continuesService, currentReport } from "../domain/service.js";
 
@@ -168,7 +169,7 @@ export class Session {
     if (pinned) this.#display[count++] = pinned;
     for (const v of vehicles) {
       if (pinned && v.id === pinned.id) continue;
-      if (!filter || v.mode === filter) this.#display[count++] = v;
+      if (visibleVehicle(v.mode, v.id, filter, pinned)) this.#display[count++] = v;
     }
     this.#display.length = count;
     return this.#display;

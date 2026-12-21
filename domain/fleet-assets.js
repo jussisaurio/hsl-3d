@@ -14,6 +14,13 @@ export const vehicleProfiles = {
   metro: vehicleFamilies.marker,
 };
 
+// A followed vehicle and its attached effects survive a map filter.
+// This never promotes a retained camera pose to a fresh observation.
+export function visibleVehicle(mode, id, filter, pinned) {
+  return !filter || mode === filter ||
+    (pinned != null && id === pinned.id && mode === pinned.mode);
+}
+
 // Surface describes where the simulated body exists. A map-only report
 // can have a proximity footprint without a mesh, collision or sound.
 export function hasBody(mode) {

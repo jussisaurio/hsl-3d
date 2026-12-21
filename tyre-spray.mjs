@@ -1,16 +1,15 @@
+import * as T from "three";
 import { roadCar, lengthScale } from "./domain/road-car.js";
 import { coaches } from "./domain/coach.js";
-
-const busTread = coaches.bus.runningGear;
-const busHalfTrack = coaches.bus.width / 2 + (busTread.inner + busTread.outer) / 2;
+import { visibleVehicle } from "./domain/fleet-assets.js";
 const carHalfTrack = roadCar.halfTrack * roadCar.widthScale;
-import * as T from "three";
 
 // One instance per rear contact patch. The quads share fixed random seeds.
 // A droplet keeps some forward velocity, so the axle pulls away as it falls.
 const vertexShader = `
 attribute vec4 patchSpeed;
 attribute vec4 direction;
+attribute vec2 sprayPattern;
 attribute vec4 seed;
 uniform float seconds;
 uniform vec2 wind;
@@ -19,21 +18,21 @@ varying float alpha;
 void main(){
   float speed=patchSpeed.w;
   vec2 forward=direction.xy;
-  vec2 outwards=vec2(-forward.y,forward.x)*sign(direction.z);
-  float bus=step(1.,abs(direction.z));
+  vec2 outwards=vec2(-forward.y,forward.x)*direction.z;
+  float wake=sprayPattern.y;
   float power=smoothstep(1.7,13.,speed);
   // Buses have a long rear overhang. Turbulent mist hangs in the wake
   // longer than coarse drops thrown directly from the tread.
   float mist=step(.33,seed.y);
-  float cycles=seed.w-bus*(.65+.35*mist);
-  float t=fract(seconds*cycles+seed.x+abs(direction.z));
+  float cycles=seed.w-wake*(.65+.35*mist);
+  float t=fract(seconds*cycles+seed.x+sprayPattern.x);
   float age=t/cycles;
   float behind=age*speed*(.62+.36*seed.z);
   float spread=age*(.36+power*1.65)*seed.y;
   vec3 p=patchSpeed.xyz;
   p.xz+=outwards*spread-forward*behind+wind*age*age*.17;
-  p.y+=4.*t*(1.-t)*(.06+(.18+.21*seed.z)*power)*(1.+.31*bus);
-  float radius=mix(.015+.018*t,.12+t*(.28+.18*seed.y),mist)*(1.+.22*bus);
+  p.y+=4.*t*(1.-t)*(.06+(.18+.21*seed.z)*power)*(1.+.31*wake);
+  float radius=mix(.015+.018*t,.12+t*(.28+.18*seed.y),mist)*(1.+.22*wake);
   vec4 view=viewMatrix*vec4(p,1.);
   view.xy+=position.xy*radius;
   gl_Position=projectionMatrix*view;
@@ -49,7 +48,7 @@ void main(){
   gl_FragColor=vec4(tint,alpha*edge*edge);
 }`;
 
-export function tyreSpray(compact, heightAt, roofAt) {
+export function tyreSpray(compact, heightAt, roofAt, layouts = coaches) {
   const capacity = compact ? 24 : 48,
     count = compact ? 24 : 36,
     range = compact ? 42 : 66;
@@ -74,17 +73,18 @@ export function tyreSpray(compact, heightAt, roofAt) {
   geometry.setIndex(indices);
   geometry.setAttribute("position", new T.Float32BufferAttribute(xy, 3));
   geometry.setAttribute("seed", new T.Float32BufferAttribute(seeds, 4));
-  function buffer(name) {
+  function buffer(name, width = 4) {
     const attr = new T.InstancedBufferAttribute(
-      new Float32Array(capacity * 4),
-      4,
+      new Float32Array(capacity * width),
+      width,
     );
     attr.setUsage(T.DynamicDrawUsage);
     geometry.setAttribute(name, attr);
     return attr;
   }
   const patch = buffer("patchSpeed"),
-    direction = buffer("direction");
+    direction = buffer("direction"),
+    pattern = buffer("sprayPattern", 2);
   const uniforms = {
     seconds: { value: 0 },
     wind: { value: new T.Vector2() },
@@ -103,20 +103,28 @@ export function tyreSpray(compact, heightAt, roofAt) {
   geometry.instanceCount = 0;
   let used = 0;
   const bounds = new T.Sphere(new T.Vector3(), 7);
-  function collect(items, bus, eye, view, strength) {
+  function collect(items, transit, eye, view, strength, filter, pinned) {
     if (!items) return;
     for (let i = 0; i < items.length && used < capacity; i++) {
       const actor = items[i];
-      if (bus && actor.mode !== "bus") continue;
+      const layout = transit ? layouts[actor.mode] : undefined;
+      if (
+        transit &&
+        (!layout?.tyreHalfTrack ||
+          !visibleVehicle(actor.mode, actor.id, filter, pinned))
+      )
+        continue;
       if (!(actor.speed > 1.7) || !Number.isFinite(actor.speed)) continue;
       const { x, z } = actor;
       const d2 = (x - eye.x) ** 2 + (z - eye.z) ** 2;
       if (d2 >= range * range) continue;
-      const angle = bus ? (actor.angle * Math.PI) / 180 : 0;
-      const dx = bus ? Math.sin(angle) : actor.dx,
-        dz = bus ? -Math.cos(angle) : actor.dz;
+      const angle = layout ? (actor.angle * Math.PI) / 180 : 0;
+      const dx = layout ? Math.sin(angle) : actor.dx,
+        dz = layout ? -Math.cos(angle) : actor.dz;
       if (!Number.isFinite(dx + dz)) continue;
-      const rear = bus ? coaches.bus.rearAxle : -roadCar.rear * lengthScale(actor.shape);
+      const rear = layout
+        ? layout.rearAxle
+        : -roadCar.rear * lengthScale(actor.shape);
       const ax = x - rear * dx,
         az = z - rear * dz;
       const ground = heightAt(ax, az);
@@ -130,26 +138,34 @@ export function tyreSpray(compact, heightAt, roofAt) {
         strength *
         Math.min(1, (speed - 1.7) / 8) *
         Math.min(1, (range - distance) / 14) *
-        (bus ? 1 : actor.alpha);
+        (layout ? 1 : actor.alpha);
       if (!(power > 0.01)) continue;
-      const half = bus ? busHalfTrack : carHalfTrack;
-      const phase = bus ? 1.25 : 0.1 + 0.8 * actor.paint;
+      const half = layout ? layout.tyreHalfTrack : carHalfTrack;
+      const phase = layout ? 1.25 : 0.1 + 0.8 * actor.paint;
       for (let side = -1; side <= 1; side += 2) {
         const px = ax - dz * side * half,
           pz = az + dx * side * half;
         patch.setXYZW(used, px, heightAt(px, pz) + 0.065, pz, speed);
-        direction.setXYZW(used++, dx, dz, side * (phase + side * 0.08), power);
+        direction.setXYZW(used, dx, dz, side, power);
+        pattern.setXY(used++, phase + side * 0.08, layout ? 1 : 0);
       }
     }
   }
-  function update(now, wet, strength, day, eye, view, cars, buses) {
+  function update(
+    now,
+    wet,
+    strength,
+    day,
+    eye,
+    { view, cars, actors, filter, pinned },
+  ) {
     used = 0;
-    collect(buses, true, eye, view, strength);
+    collect(actors, true, eye, view, strength, filter, pinned);
     collect(cars, false, eye, view, strength);
     geometry.instanceCount = used;
     mesh.visible = used > 0;
     if (!used) return;
-    patch.needsUpdate = direction.needsUpdate = true;
+    patch.needsUpdate = direction.needsUpdate = pattern.needsUpdate = true;
     uniforms.seconds.value = (now % 60000) / 1000;
     uniforms.wind.value.set(wet.windX, wet.windZ);
     uniforms.tint.value.set(0.79, 0.86, 0.92).multiplyScalar(day ? 1 : 0.56);

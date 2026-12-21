@@ -8,12 +8,12 @@ import { cabinRange } from "../domain/fleet-detail.js";
 
 // A requested seat survives streaming. The active mount may temporarily
 // be outside, where projection and clearance must match the exterior.
-const windscreen = { family: "coach", view: "windscreen" };
+const windscreen = { family: "coach", view: "windscreen", sheltered: true };
 const roof = { family: "rail", view: "roof", fixed: true, lens: roofLens };
 const deck = { family: "ferry", view: "deck", fixed: true };
 
-function inside(fallback, view) {
-  return { family: fallback.family, view, interior: true, fixed: true, lens: cabinLens, fallback };
+function inside(fallback, view, sheltered = true) {
+  return { family: fallback.family, view, interior: true, sheltered, fixed: true, lens: cabinLens, fallback };
 }
 const follow = { orbit: true };
 const chase = { bearing: "chase", label: "Chase", title: "Follow from behind" };
@@ -27,18 +27,19 @@ function seats(
     caption = "Simulated driver",
     title = "Take a passenger seat",
     radio = false,
+    sheltered = true,
   } = {},
 ) {
   return {
     passenger: {
       title,
-      mount: inside(fallback, passenger),
+      mount: inside(fallback, passenger, sheltered),
       caption: "Passenger",
       stops: true,
     },
     operator: {
       label: role,
-      mount: inside(fallback, operator),
+      mount: inside(fallback, operator, sheltered),
       caption,
       radio,
       stops: true,
@@ -90,7 +91,7 @@ const ferry = {
     label: "Deck",
     title: "Look forward from the upper deck",
   },
-  ...seats(deck, "bench", "bridge", { role: "Captain", caption: "Bridge" }),
+  ...seats(deck, "bench", "bridge", { role: "Captain", caption: "Bridge", sheltered: false }),
 };
 
 // Keep old recording URLs stable. In particular, "seat" was the driver's
