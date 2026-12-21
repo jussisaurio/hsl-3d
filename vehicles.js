@@ -1332,6 +1332,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const open = tier === detail.interior;
       const waiting = tier === detail.exterior && v !== selected && exteriors.waitingFor(v.mode);
       const mesh = batch(v.mode, waiting ? detail.distant : tier);
+      // A body and its lighting share one admission decision.
+      if (mesh.count >= mesh.instanceMatrix.count) return;
       if (open) {
         mesh.loadLight?.();
         if (v === selected && (rail || mount?.interior)) instrumentVehicle = v;
@@ -1380,44 +1382,42 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         }
         effects.setMatrixAt(effects.count++, lightTransform.matrix);
       }
-      if (mesh.count < mesh.instanceMatrix.count) {
-        const slide=mesh.geometry.attributes.doorSlide;
-        if (slide) {
-          const value = doors.value(v);
-          slide.setX(mesh.count, value);
-        }
-        if (open && profile.family === "coach") {
-          const state = wheels.value(v);
-          routeCode(mesh.geometry.attributes.fleetCode, mesh.count, state.number);
-          mesh.geometry.attributes.motion.setXYZW(
-            mesh.count,
-            state.angle,
-            state.seed,
-            v === selected ? -1 : signs.index(v),
-            -state.steer,
-          );
-        }
-        if (profile.articulated)
-          mesh.geometry.attributes.hinges.setXY(
-            mesh.count,
-            -(v.hinges?.[hingeLane.front] || 0),
-            -(v.hinges?.[hingeLane.rear] || 0),
-          );
-        if (rail) fit(mesh, offsets);
-        if (mesh.geometry.attributes.lineCode)
-          routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected);
-        if (mesh.scale.x < 0) {
-          // S (S M S) = M S. Keep instance determinants positive and
-          // translations correct, including when clipping cabin ranges.
-          const e = obj.matrix.elements;
-          e[1] *= -1;
-          e[2] *= -1;
-          e[4] *= -1;
-          e[8] *= -1;
-          e[12] *= -1;
-        }
-        mesh.setMatrixAt(mesh.count++, obj.matrix);
+      const slide=mesh.geometry.attributes.doorSlide;
+      if (slide) {
+        const value = doors.value(v);
+        slide.setX(mesh.count, value);
       }
+      if (open && profile.family === "coach") {
+        const state = wheels.value(v);
+        routeCode(mesh.geometry.attributes.fleetCode, mesh.count, state.number);
+        mesh.geometry.attributes.motion.setXYZW(
+          mesh.count,
+          state.angle,
+          state.seed,
+          v === selected ? -1 : signs.index(v),
+          -state.steer,
+        );
+      }
+      if (profile.articulated)
+        mesh.geometry.attributes.hinges.setXY(
+          mesh.count,
+          -(v.hinges?.[hingeLane.front] || 0),
+          -(v.hinges?.[hingeLane.rear] || 0),
+        );
+      if (rail) fit(mesh, offsets);
+      if (mesh.geometry.attributes.lineCode)
+        routeCode(mesh.geometry.attributes.lineCode, mesh.count, v.line, braking, v === selected);
+      if (mesh.scale.x < 0) {
+        // S (S M S) = M S. Keep instance determinants positive and
+        // translations correct, including when clipping cabin ranges.
+        const e = obj.matrix.elements;
+        e[1] *= -1;
+        e[2] *= -1;
+        e[4] *= -1;
+        e[8] *= -1;
+        e[12] *= -1;
+      }
+      mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
     dashboard.update(instrumentVehicle, path, instrumentTime, priority);
     effects.visible = effects.count > 0 || !effects.userData.resident;

@@ -36,16 +36,29 @@ const server = await createServer({
           );
         if (!id.endsWith("/vehicles.js")) return;
         assert.equal(source.split("range: apparent,").length, 2);
+        // A second actor at the same location has a saturated batch.
+        // It must exit before any shadow or lamp projection.
+        assert.equal(source.split("const braking = slowing(v);").length, 2);
         return source
           .replace(
             "range: apparent,",
             "range: v === selected ? Infinity : apparent,",
           )
           .replace(
-            "if (mesh.count < mesh.instanceMatrix.count) {",
+            "visitFleet(vehicles, selected, v => {",
+            `visitFleet(mount?.interior && selected
+              ? [{...selected, overflowProbe:true}, ...vehicles]
+              : vehicles, selected, v => {`,
+          )
+          .replace(
+            "const mesh = batch(v.mode, waiting ? detail.distant : tier);",
             `
+          const mesh = v.overflowProbe
+            ? {count:1, instanceMatrix:{count:1}}
+            : batch(v.mode, waiting ? detail.distant : tier);
+          if (v.overflowProbe) window.mounted.probes++;
           if (v === selected && mount?.interior) {
-            const state = window.mounted ??= {mode:v.mode, body:0, glass:0, faults:[]};
+            const state = window.mounted ??= {mode:v.mode, probes:0, body:0, glass:0, faults:[]};
             if (mesh.count !== 0 || waiting || (profile.cabin && !open) ||
                 (profile.deck && mesh.material !== vesselPaint)) state.faults.push(mount.view);
             function observe(layer,key) {
@@ -61,7 +74,12 @@ const server = await createServer({
             observe(mesh,"body");
             if (mesh.glazing) observe(mesh.glazing,"glass");
           }
-          if (mesh.count < mesh.instanceMatrix.count) {`,
+          `,
+          )
+          .replace(
+            "const braking = slowing(v);",
+            `if (v.overflowProbe) throw Error("Full batch reached lighting");
+             const braking = slowing(v);`,
           );
       },
     },
@@ -131,6 +149,7 @@ try {
             console.log(engine.name(), "bus cabin rollback", recovery);
           }
           assert.equal(result.mode, mode);
+          assert.ok(result.probes > 0, "exercised full batch");
           assert.deepEqual(result.faults, []);
           assert.deepEqual(errors, []);
           console.log(engine.name(), mode, result);
