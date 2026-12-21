@@ -1,3 +1,4 @@
+import { pagePath, pageCount, pageDirectory } from "./domain/ortho-pages.js";
 import { packPhotos, orthoPages } from "./ortho-pack.js";
 import { regionalPack } from "./regional-pack.js";
 import { readFile, readdir } from "node:fs/promises";
@@ -24,7 +25,7 @@ export function cityPack() {
         ))
           this.emitFile({
             type: "asset",
-            fileName: "ortho/pages/" + name.slice(0, -5) + "-" + id + ".webp",
+            fileName: pagePath(name.slice(0, -5), id).slice(1),
             source,
           });
       }
@@ -41,9 +42,9 @@ export function cityPack() {
       }
     },
     configureServer(server) {
-      server.middlewares.use("/ortho/pages/", async (req, res, next) => {
+      server.middlewares.use(pageDirectory, async (req, res, next) => {
         const match = req.url.match(/^\/(\d+-\d+)-(\d+)\.webp$/);
-        if (!match || +match[2] > 15) return next();
+        if (!match || +match[2] >= pageCount) return next();
         try {
           const image = await readFile(
             join(root, "..", "ortho", match[1] + ".webp"),

@@ -136,3 +136,18 @@ disposeOrtho(preview);
 assert.equal(live.size,0);
 assert.equal(preview.previewBlob,null);
 console.log("Four preview LOD switches, one request, no retained bitmap or source after disposal");
+
+// A cancelled dynamic import cannot restore a retired detail stream.
+for (const dispose of [true, false]) {
+  const tile = {
+    x: 0, y: 0, key: "9327-4742", photoSize: 1024,
+    ground: { material: { uniforms: orthoUniforms() } },
+  };
+  updateOrtho(tile, 608, 608, 100, renderer);
+  assert(tile.loadingPatches);
+  if (dispose) disposeOrtho(tile);
+  else updateOrtho(tile, 608, 608, 1000, renderer);
+  await tick();
+  assert(!tile.patchUpdate);
+  assert(!tile.loadingPatches);
+}

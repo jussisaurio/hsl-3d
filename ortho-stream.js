@@ -1,3 +1,4 @@
+import { paddedWidth, pageId, pagePath, pageSize, pagesAcross, tableIndex } from "./domain/ortho-pages.js";
 import { groundPack } from "./ground-grid.js";
 import {
   Texture,
@@ -28,9 +29,7 @@ export function windowStart(value, previous) {
     ? previous
     : Math.round(value) - 1;
 }
-export function pagePath(key, id) {
-  return "/ortho/pages/" + key + "-" + id + ".webp";
-}
+
 
 // Each physical layer has one owner even while the old tile is still
 // resident. Unpublish the old mapping before overwriting any of its pixels.
@@ -115,7 +114,7 @@ export function stream(s, renderer) {
       bitmap = await decodeMap(blob, {
         imageOrientation: "flipY",
         premultiplyAlpha: "none",
-        resizeWidth: s.compact ? 528 : 1056,
+        resizeWidth: paddedWidth(s.compact ? 512 : 1024),
         resizeQuality: "high",
       }, { signal });
       signal.throwIfAborted();
@@ -124,7 +123,7 @@ export function stream(s, renderer) {
       owners[i]?.evict();
       upload(renderer, i, bitmap);
       renderer.domElement.addEventListener("webglcontextrestored", restore);
-      slot.index = (3 - (id >> 2)) * 4 + (id % 4);
+      slot.index = tableIndex(id);
       slot.bitmap = bitmap;
       slot.renderer = renderer;
       slot.evict = () => release(i);
@@ -147,12 +146,12 @@ export function stream(s, renderer) {
       for (let i = 0; i < 4; i++) release(i);
       return;
     }
-    worldX = windowStart(x / 304, worldX);
-    worldZ = windowStart(z / 304, worldZ);
-    const left = worldX - 4 * s.x,
-      top = worldZ - 4 * s.y;
-    x = x / 304 - 4 * s.x;
-    z = z / 304 - 4 * s.y;
+    worldX = windowStart(x / pageSize, worldX);
+    worldZ = windowStart(z / pageSize, worldZ);
+    const left = worldX - pagesAcross * s.x,
+      top = worldZ - pagesAcross * s.y;
+    x = x / pageSize - pagesAcross * s.x;
+    z = z / pageSize - pagesAcross * s.y;
     // Parity fixes a page's physical slot while its neighbours change.
     const firstX = x < left + 1 ? 0 : 1,
       firstZ = z < top + 1 ? 0 : 1;
@@ -160,7 +159,7 @@ export function stream(s, renderer) {
       const a = left + (firstX ^ (n & 1)),
         b = top + (firstZ ^ (n >> 1));
       const i = (a & 1) + 2 * (b & 1);
-      const id = a < 0 || b < 0 || a >= 4 || b >= 4 ? -1 : a + 4 * b;
+      const id = pageId(a, b);
       if (slots[i]?.id === id) continue;
       release(i);
       if (id >= 0 && pending < 2) load(i, id);

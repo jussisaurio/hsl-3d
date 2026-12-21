@@ -1,3 +1,4 @@
+import { pagePath } from "./domain/ortho-pages.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
@@ -51,7 +52,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   if (path.startsWith("/props/") || path === "/replay.json" || path === "/stop-ids.json") continue;
   if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) {
     for(const [id,page] of await packPhotos(bytes))
-      add("/ortho/pages/"+entry.name.slice(0,-5)+"-"+id+".webp",page);
+      add(pagePath(entry.name.slice(0,-5), id),page);
     continue;
   }
   if (path === "/trees/index.json") continue; // Packed with regional tree hashes below.

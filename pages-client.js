@@ -1,4 +1,9 @@
-import { tileKey, tileSize } from "./domain/grid.js";
+import {
+  detailDistance,
+  pageSize,
+  worldPagePath,
+} from "./domain/ortho-pages.js";
+import { tileSize } from "./domain/grid.js";
 import { DefaultLoadingManager } from "three";
 import { assetURL } from "./asset-url.js";
 
@@ -37,23 +42,16 @@ if (
 
 // Warm just the page under the target and its closest neighbour.
 export function nearbyPhotos(x, z, distance) {
-  if (distance < 610) return [];
-  const pageSize = tileSize / 4;
+  if (distance < detailDistance) return [];
   const a = Math.floor(x / pageSize),
     b = Math.floor(z / pageSize);
   const u = x / pageSize - a,
     v = z / pageSize - b;
-  const key = (i, j) =>
-    "/ortho/pages/" +
-    tileKey(Math.floor(i / 4), Math.floor(j / 4)) +
-    "-" +
-    ((i & 3) + 4 * (j & 3)) +
-    ".webp";
   return [
-    key(a, b),
+    worldPagePath(a, b),
     Math.abs(u - 0.5) > Math.abs(v - 0.5)
-      ? key(a + (u < 0.5 ? -1 : 1), b)
-      : key(a, b + (v < 0.5 ? -1 : 1)),
+      ? worldPagePath(a + (u < 0.5 ? -1 : 1), b)
+      : worldPagePath(a, b + (v < 0.5 ? -1 : 1)),
   ];
 }
 
@@ -63,7 +61,7 @@ let previous,
 export function warmPhotos(x, z, distance, idle) {
   const connection = navigator.connection;
   if (
-    distance < 610 ||
+    distance < detailDistance ||
     queued ||
     sent >= 2 ||
     !window.requestIdleCallback ||
@@ -74,7 +72,7 @@ export function warmPhotos(x, z, distance, idle) {
     (connection?.downlink && connection.downlink < 5)
   )
     return;
-  const cell = [Math.round(x / 40), Math.round(z / 40), distance >= 610].join();
+  const cell = [Math.round(x / 40), Math.round(z / 40)].join();
   if (previous !== cell) {
     previous = cell;
     return;

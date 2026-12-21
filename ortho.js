@@ -1,3 +1,4 @@
+import { detailDistance, interiorUnits, paddedUnits, pageCount, pagesAcross } from "./domain/ortho-pages.js";
 import { halfTile, tileSize } from "./domain/grid.js";
 import { groundPack, coreGround } from "./ground-grid.js";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -14,7 +15,7 @@ export function orthoUniforms() {
   return {
     aerial: orthoSlot(),
     resident: { value: 0 },
-    pageTable: { value: new Float32Array(16) },
+    pageTable: { value: new Float32Array(pageCount) },
     patches: { value: null },
   };
 }
@@ -26,12 +27,13 @@ uniform int resident;
 vec4 groundImage(vec2 uv,vec2 dx,vec2 dy){
  // Table rows use the same flipped Y as the base image.
  if(resident!=0){
-   vec2 p=clamp(uv*4.,0.,3.99999);
+   const float side=${pagesAcross}.;
+   vec2 p=clamp(uv*side,0.,side-.00001);
    ivec2 cell=ivec2(p);
    float layer=pageTable[cell.y][cell.x];
    if(layer>0.){
-     const float k=64./66.;
-     return textureGrad(patches,vec3((fract(p)-.5)*k+.5,layer-1.),dx*(4.*k),dy*(4.*k));
+     const float k=${interiorUnits}./${paddedUnits}.;
+     return textureGrad(patches,vec3((fract(p)-.5)*k+.5,layer-1.),dx*(side*k),dy*(side*k));
    }
  }
  return textureGrad(aerial,uv,dx,dy);
@@ -63,8 +65,24 @@ function dispose(tex) {
   tex.image.close();
   tex.dispose();
 }
-export function disposeOrtho(s) {
+function retirePatches(s) {
+  s.loadingPatches = null;
   s.patchUpdate?.();
+  s.patchUpdate = null;
+}
+async function startPatches(s, renderer) {
+  const request = (s.loadingPatches = import("./ortho-stream.js"));
+  try {
+    const module = await request;
+    if (s.loadingPatches === request) s.patchUpdate = module.stream(s, renderer);
+  } catch {
+    // Stay on the preview and allow a later retry.
+  } finally {
+    if (s.loadingPatches === request) s.loadingPatches = null;
+  }
+}
+export function disposeOrtho(s) {
+  retirePatches(s);
   s.orthoFetch?.abort();
   s.previewBlob = null;
   dispose(s.ground.material.uniforms.aerial.value);
@@ -73,7 +91,7 @@ export function disposeOrtho(s) {
 // Request smaller images first so the ground can render during decoding.
 export function updateOrtho(s, x, z, distance, renderer) {
   const pack = groundPack(s.x, s.y);
-  if (!pack || pending >= 3 || s.orthoFetch || s.noPhoto) return;
+  if (!pack) return;
   const slot = s.ground.material.uniforms.aerial;
   const radius = Math.hypot((s.x + 0.5) * tileSize - x, (s.y + 0.5) * tileSize - z);
   const gap =
@@ -87,21 +105,14 @@ export function updateOrtho(s, x, z, distance, renderer) {
     current &&
     renderer &&
     gap < 190 &&
-    distance < (s.patchUpdate ? 790 : 610)
+    distance < (s.patchUpdate ? 790 : detailDistance)
   ) {
-    if (!s.patchUpdate) {
-      if (!s.loadingPatches) {
-        s.loadingPatches = true;
-        import("./ortho-stream.js")
-          .then((m) => (s.patchUpdate = m.stream(s, renderer)))
-          .catch(() => (s.loadingPatches = false));
-      }
-    } else s.patchUpdate(x, z);
-  } else if (s.patchUpdate && !(gap < 340 && retainZoom())) {
-    s.patchUpdate();
-    s.patchUpdate = null;
-    s.loadingPatches = false;
+    if (s.patchUpdate) s.patchUpdate(x, z);
+    else if (!s.loadingPatches) startPatches(s, renderer);
+  } else if (s.loadingPatches || (s.patchUpdate && !(gap < 340 && retainZoom()))) {
+    retirePatches(s);
   }
+  if (pending >= 3 || s.orthoFetch || s.noPhoto) return;
   // Beyond the core only stream previews close to the camera. Do this
   // after page retirement so moving back downtown releases all four slots.
   // Street cameras need the same margin as the detail window. Expand
