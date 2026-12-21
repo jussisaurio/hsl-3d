@@ -10,32 +10,15 @@ import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { heightAt } from "./terrain.js";
 
-let plates;
-const granitePhoto = { value: null },
-  graniteReady = { value: false };
-let requested = false;
-function updateEntrance(renderer, scene, camera) {
-  updateClock();
-  if (
-    requested ||
-    Math.hypot(
-      camera.position.x - 194,
-      camera.position.y - 10,
-      camera.position.z - 361,
-    ) > 300
-  )
-    return;
-  requested = true;
-  streetPhoto("/ravintola.jpg", true, (texture) => {
-    granitePhoto.value = texture;
-    graniteReady.value = true;
-  });
+function distance(eye, anchor) {
+  return Math.hypot(eye.x - anchor.x, eye.y - anchor.y, eye.z - anchor.z);
 }
-function platformSigns() {
-  if (plates) return plates;
+
+function platformSigns({ columns, rows, cells }) {
+  const size = 128;
   const c = document.createElement("canvas");
-  c.width = 640;
-  c.height = 512;
+  c.width = columns * size;
+  c.height = rows * size;
   const g = c.getContext("2d");
   g.fillStyle = "#072453";
   g.fillRect(0, 0, c.width, c.height);
@@ -43,14 +26,14 @@ function platformSigns() {
   g.textBaseline = "middle";
   g.font = "bold 89px Arial";
   g.fillStyle = "#f1f8ff";
-  for (let i = 1; i <= 19; i++)
+  for (const [ref, { column, row }] of cells)
     g.fillText(
-      String(i),
-      128 * (i % 5) + 64,
-      128 * Math.floor(i / 5) + 70,
+      String(ref),
+      size * (column + 0.5),
+      size * (row + 0.5) + 6,
       109,
     );
-  plates = new T.CanvasTexture(c);
+  const plates = new T.CanvasTexture(c);
   plates.anisotropy = 4;
   return plates;
 }
@@ -63,8 +46,22 @@ function unpackSection({index,attributes,center,radius}) {
     return geometry;
 }
 export function concourse(entry, tracks, sections, extras) {
-  entry.concourse = sections.map((section, index) => {
-    const translucent = index === 1;
+  const signs = platformSigns(extras.signs);
+  const plateGrid = new T.Vector2(extras.signs.columns, extras.signs.rows);
+  const details = [];
+  entry.concourse = [];
+  entry.updateConcourse = eye => {
+    ends.visible = eye.distanceToSquared(ends.geometry.boundingSphere.center) < 900 ** 2;
+    for (const { mesh, detail } of details)
+      mesh.visible = distance(eye, detail) < detail.visibleWithin;
+  };
+  entry.releaseConcourse = () => {
+    signs.dispose();
+    for (const item of details) item.texture?.dispose();
+  };
+  for (const section of sections) {
+    const { translucent, detail } = section;
+    const granitePhoto = { value: null }, graniteReady = { value: false };
     const geometry = unpackSection(section);
     const mat = new T.ShaderMaterial({
       uniforms: {
@@ -75,16 +72,18 @@ export function concourse(entry, tracks, sections, extras) {
         ...glazingUniforms,
         granitePhoto,
         graniteReady,
-        signs: { value: platformSigns() },
+        signs: { value: signs },
+        plateGrid: { value: plateGrid },
         finishes: { value: section.palette },
       },
       transparent: translucent,
       depthWrite: !translucent,
       vertexShader: `
+ uniform vec2 plateGrid;
  uniform vec4 finishes[64];
  attribute float surfaceId;
  varying vec2 plate;varying vec4 tint;varying vec3 N,P;
- void main(){vec4 pigment=finishes[int(surfaceId)];plate=pigment.w==6.?uv:pigment.w>10.5?uv*2.-1.:(uv+vec2(pigment.x,3.-pigment.y))/vec2(5.,4.); tint=pigment;P=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ void main(){vec4 pigment=finishes[int(surfaceId)];plate=pigment.w==6.?uv:pigment.w>10.5?uv*2.-1.:(uv+vec2(pigment.x,plateGrid.y-1.-pigment.y))/plateGrid; tint=pigment;P=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
  uniform sampler2D signs,minerals,granitePhoto; uniform bool graniteReady; uniform vec4 hands; varying vec2 plate; uniform bool daylight; varying vec4 tint; varying vec3 N,P;
  ${atmosphereGLSL}
@@ -360,17 +359,29 @@ ${sunlightGLSL}
  gl_FragColor=vec4(airlight(eye,c),${translucent ? ".43" : "1."});}`,
     });
     const mesh = new T.Mesh(geometry, mat);
-    if (index === 2) entry.entrance = mesh;
+    entry.concourse.push(mesh);
+    let before = updateClock;
+    if (detail) {
+      const item = { mesh, detail };
+      details.push(item);
+      const { photo } = detail;
+      if (photo) before = (renderer, scene, camera) => {
+        updateClock();
+        if (item.texture || distance(camera.position, photo) > photo.within) return;
+        item.texture = streetPhoto(photo.url, true, texture => {
+          granitePhoto.value = texture;
+          graniteReady.value = true;
+        });
+      };
+    }
     if (!translucent) {
       mesh.layers.enable(1);
-      clipSurvey(mesh, section.boxes, index === 2 ? updateEntrance : updateClock, true);
+      clipSurvey(mesh, section.boxes, before, true);
     }
     entry.group.add(mesh);
-    return mesh;
-  });
+  }
   const ends=trackEnds(tracks,entry.ground.material.uniforms.grain,unpackSection(extras.ends));
-  entry.trackEnds=ends;
-  entry.group.add(ends);
   entry.concourse.push(ends);
+  entry.group.add(ends);
   mountEntries(entry, heightAt, extras.entries, unpackSection);
 }

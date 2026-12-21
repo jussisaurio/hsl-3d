@@ -1,7 +1,7 @@
 import { crossAt, wireSpans, skew } from "./station-wire.js";
 import * as T from "three";
 import outlines from "./central-platforms.json" with { type: "json" };
-import { faces, gantry } from "./central-layout.js";
+import { faces, gantry, signs } from "./central-layout.js";
 import { section, platformSpan } from "./platform-profile.js";
 
 // Shared transverse cuts keep the adjoining halves of an island flush.
@@ -99,13 +99,14 @@ export function platforms(box, solid, tracks, part, heightAt) {
             const px = x + side * 0.78,
               pz = z - side * 0.042;
             box(px, y + 4.36, pz, 0.86, 0.86, 0.18, [0.052, 0.101, 0.181]);
+            const { column, row } = signs.cells.get(number);
             for (const face of [-1, 1]) {
               const g = new T.PlaneGeometry(0.8, 0.8).rotateY(
                 face < 0 ? Math.PI : 0,
               );
               part(g, px + face * 0.005, y + 4.36, pz + face * 0.098, [
-                number % 5,
-                Math.floor(number / 5),
+                column,
+                row,
                 0,
                 5,
               ]);

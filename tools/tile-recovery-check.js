@@ -11,14 +11,29 @@ const server = await createServer({
     enforce: "pre",
     transform(source, id) {
       if (!id.endsWith("/world.js")) return;
-      return source.replace("    publish(entry, data);", `
+      // Change the draw order before mounting. Material and visibility must
+      // follow the worker records through both rollback and re-entry.
+      return source.replace("    if (data.error) throw Error(data.error);", `
+        if (data.error) throw Error(data.error);
+        if (data.station) data.station.push(data.station.shift());
+      `).replace("    publish(entry, data);", `
         if (entry.key === stationTile && !window.failedTile) {
           function fault({ child }) {
             if (child !== entry.group) return;
             terrainLayer.removeEventListener("childadded", fault);
             const images = [data.bitmap, data.sun, ...data.parts.map(p => p.bitmap)].filter(Boolean);
             const models = [...entry.surveyModels.values()].map(item => item.mesh);
+            let signsReleased = 0;
+            const plates = entry.concourse[0].material.uniforms.signs.value;
+            plates.addEventListener("dispose", () => signsReleased++);
+            entry.updateConcourse(new T.Vector3(5000, 0, 5000));
+            const sectionRoles = data.station.every((section, i) => {
+              const mesh = entry.concourse[i];
+              return mesh.material.transparent === (section.role === "glazing")
+                && mesh.visible === (section.role !== "entrance");
+            });
             window.failedTile = () => ({
+              sectionRoles, signsReleased,
               models: models.length,
               modelsReleased: !entry.surveyModels && models.every(mesh => !mesh.parent),
               detached: !entry.group.parent && !terrainLayer.children.includes(entry.group),
@@ -61,6 +76,8 @@ try {
     await page.waitForFunction(() => window.stationError);
     assert.equal(await page.evaluate(() => window.stationError), "Injected station publication failure");
     const state = await page.evaluate(() => window.failedTile());
+    assert(state.sectionRoles);
+    assert.equal(state.signsReleased, 1);
     assert(state.detached && state.removed && state.released);
     assert(state.modelsReleased && state.models > 0);
     assert(state.images > 0);

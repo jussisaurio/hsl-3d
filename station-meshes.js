@@ -1,3 +1,4 @@
+import { signs } from "./central-layout.js";
 import { surfacePalette } from "./surface-palette.js";
 import { surveyBounds } from "./survey-view.js";
 import { indexVehicle } from "./fleet-buffers.js";
@@ -100,9 +101,14 @@ export function stationMeshes(tracks, grid, transfer) {
       box(x + d, y + 4.16, z - d * 0.054, 0.032, 0.085, depth, frame);
     box(x + 0.11, y + 3.61, z + depth * 0.45, w - 0.4, 0.09, 0.11, lamp);
   }
+  // Main portal survey frame and the east wing photograph, in scene metres.
+  const detail = {
+    x: 140.5, y: 12, z: 395.5, visibleWithin: 950,
+    photo: { x: 194, y: 10, z: 361, within: 300, url: "/ravintola.jpg" },
+  };
   const start = solid.length;
-  const east = (x, z) => 140.5 + 0.998542 * x + 0.053974 * z;
-  const south = (x, z) => 395.5 - 0.053974 * x + 0.998542 * z;
+  const east = (x, z) => detail.x + 0.998542 * x + 0.053974 * z;
+  const south = (x, z) => detail.z - 0.053974 * x + 0.998542 * z;
   portal(
     (g, x, y, z, tint) => part(g, east(x, z), y, south(x, z), tint),
     (x, y, z, w, h, d, tint) => box(east(x, z), y, south(x, z), w, h, d, tint),
@@ -134,7 +140,11 @@ export function stationMeshes(tracks, grid, transfer) {
     wing(x, 4.37, 0.59, 3.32, 0.31, 0.89, red);
     wing(x, 14.34, 0.51, 3.22, 0.16, 0.68, red);
   }
-  return [solid, panes, entrance].map((parts) => {
+  return [
+    { role: "structure", parts: solid },
+    { role: "glazing", parts: panes, translucent: true },
+    { role: "entrance", parts: entrance, detail },
+  ].map(({ parts, role, translucent = false, detail }) => {
     // Preserve seams and provoking vertices. Only generated triangle lists
     // need welding. The boxes and most curved parts already have indices.
     const { merged, index, palette } = assemble(parts);
@@ -145,9 +155,12 @@ export function stationMeshes(tracks, grid, transfer) {
       merged.setAttribute("uv", new T.BufferAttribute(new Uint8Array(uv), 2));
     merged.setIndex(new T.BufferAttribute(index, 1));
     const section = pack(merged, transfer);
+    section.role = role;
+    section.translucent = translucent;
+    section.detail = detail;
     section.palette = palette;
     transfer.push(palette.buffer);
-    if (parts !== panes) {
+    if (!translucent) {
       section.boxes = surveyBounds(section.attributes.position.array, 3, index);
       transfer.push(section.boxes.buffer);
     }
@@ -227,6 +240,7 @@ function assemble(parts) {
 export function stationExtras(tracks, grid, transfer) {
   const ends = trackEndGeometry(tracks, (x, z) => localHeight(grid, x, z));
   return {
+    signs,
     ends: pack(ends, transfer),
     entries: Object.fromEntries(portals.map(p => {
       const { solid, glass } = entryGeometry(p);

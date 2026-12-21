@@ -240,7 +240,15 @@ stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
 assert.equal(streamHash(terrainTransfers), "9daf5f4d6d0673105fdc4e780dfe3b485408746c81a2182d9583031c34145a40");
 assert.equal(sections.length, 3);
 const restored = structuredClone(sections, { transfer: transfers });
-assert.deepEqual(restored.map((s) => s.index.length), [151050, 1152, 126939]);
+const roles = new Map([...restored].reverse().map(section => [section.role, section]));
+assert.equal(roles.get("structure").index.length, 151050);
+assert.equal(roles.get("glazing").index.length, 1152);
+assert.equal(roles.get("entrance").index.length, 126939);
+for (const [role, section] of roles) {
+  assert.equal(section.translucent, role === "glazing");
+  assert.equal(Boolean(section.boxes), !section.translucent);
+  assert.equal(Boolean(section.detail), role === "entrance");
+}
 // Full-precision pigment and UV streams captured before palette packing
 // for the flat station fixture, in platform, canopy and entrance order.
 import { createHash } from "node:crypto";
@@ -312,8 +320,7 @@ console.log("Track end maximum error (m)",error);
   );
   const box = new T.Box3(), point = new T.Vector3();
   let skipped = 0;
-  assert.equal(restored[1].boxes, undefined);
-  for (const { index, attributes, boxes } of [restored[0], restored[2]]) {
+  for (const { index, attributes, boxes } of restored.filter(section => !section.translucent)) {
     const g = new T.BufferGeometry(), mesh = new T.Mesh(g);
     const pos = attributes.position.array;
     g.setAttribute("position", new T.BufferAttribute(pos, 3));

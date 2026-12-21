@@ -103,3 +103,22 @@ test("station board range includes the forecourt and respects the selected stati
   assert(inBoardRange(remote, 940, 0, 120));
   assert(!inBoardRange(remote, 111, 408, 12));
 });
+
+import { platformAtlas } from "../domain/platform-layout.js";
+
+test("platform plates pack sparse references densely and survive a worker transfer", () => {
+  const refs = [31, 2, 900, 14, 8, 24];
+  const atlas = structuredClone(platformAtlas(refs));
+  assert.deepEqual(atlas, platformAtlas([...refs].reverse()));
+  assert.equal(atlas.columns, 3);
+  assert.equal(atlas.rows, 3);
+  const used = new Set([0]);
+  for (const ref of refs) {
+    const { column, row } = atlas.cells.get(ref);
+    assert(column >= 0 && column < atlas.columns && row >= 0 && row < atlas.rows);
+    const cell = row * atlas.columns + column;
+    assert(!used.has(cell));
+    used.add(cell);
+  }
+  assert.throws(() => platformAtlas([1, 1]), /Duplicate/);
+});

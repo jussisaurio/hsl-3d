@@ -48,3 +48,19 @@ export function registerTracks(tracks, buffers, faces) {
   }
   return tracks;
 }
+
+// Reserve the first cell for an unlettered plate. Keep survey order and
+// platform numbering independent of the atlas dimensions.
+export function platformAtlas(refs) {
+  const labels = [...refs].sort((a, b) => a - b);
+  const count = labels.length + 1;
+  const columns = Math.ceil(Math.sqrt(count));
+  const cells = new Map();
+  for (const ref of labels) {
+    if (!Number.isSafeInteger(ref) || ref < 1) throw Error("Invalid platform " + ref);
+    if (cells.has(ref)) throw Error("Duplicate platform " + ref);
+    const slot = cells.size + 1;
+    cells.set(ref, { column: slot % columns, row: Math.floor(slot / columns) });
+  }
+  return { columns, rows: Math.ceil(count / columns), cells };
+}

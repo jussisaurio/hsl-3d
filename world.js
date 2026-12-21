@@ -1097,6 +1097,7 @@ function disposeTile(entry, packet) {
     mesh?.material.dispose();
   }
   entry.shadow?.dispose();
+  entry.releaseConcourse?.();
   entry.marketLight?.dispose();
   entry.sun?.dispose();
   entry.tex?.dispose();
@@ -1422,12 +1423,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
       photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
     } else if (fastFly) updateCityDetail(s, x, z, dist, camera, frustum, renderer);
-    if(s.trackEnds)s.trackEnds.visible = camera.position.distanceToSquared(s.trackEnds.geometry.boundingSphere.center)<900*900;
-    if (s.entrance) {
-      const eye = camera.position;
-      s.entrance.visible =
-        Math.hypot(eye.x - 140, eye.y - 12, eye.z - 396) < 950;
-    }
+    s.updateConcourse?.(camera.position);
     // Tile centres and the camera target are both poor proxies for the
     // foreground, especially looking down a road across a tile boundary.
     const edge = tileDistance(camera.position, s, size);
