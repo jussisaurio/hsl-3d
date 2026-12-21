@@ -194,3 +194,14 @@ test("a replaced wrapper keeps dwell state and an off-route gap clears it", () =
     "Here",
   );
 });
+
+test("the train board shortcut covers all and only Central's registered platforms", () => {
+  const expected = [], actual = [];
+  for (const [lat, lon, code, name, mode] of read("platform-stops.json")) {
+    const [x, z] = project(lat, lon);
+    if (mode === "train" && name === ringRail.terminal.name) expected.push(code);
+    if (atCentralPlatform({ mode, x, z })) actual.push(code);
+  }
+  assert(expected.length > 0);
+  assert.deepEqual(actual, expected);
+});

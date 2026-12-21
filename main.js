@@ -22,6 +22,7 @@ import { transitModes, colors, labels as names } from "./presentation/transit-mo
 import { linkedPanel, prepareMap } from "./application/map-launch.js";
 import { installRideControls } from "./presentation/ride-controls.js";
 import { cabinRange } from "./domain/fleet-detail.js";
+import { dismissMap } from "./application/map-dismissal.js";
 import { createRideEntry } from "./application/ride-entry.js";
 import { activeMount } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
@@ -1120,7 +1121,10 @@ installMapKeyboard(window, {
   session,
   travel,
   actions: {
-    dismiss: dismissForeground,
+    dismiss: () => dismissMap({
+      navigation, boarding, notices, search, sea, sprint, trips,
+      session, interruptTour, steer, selectVehicle,
+    }),
     search: search.focus,
     inTrips: () => !!trips?.active,
     panelOpen: () => search.visible || notices.visible,
@@ -1146,23 +1150,6 @@ installMapKeyboard(window, {
     surprise: () => board(),
   },
 });
-function dismissForeground() {
-  // Dismissing an unfinished request must leave the panel underneath intact.
-  if (navigation.pending || boarding.pending) {
-    navigation.cancel();
-    boarding.cancel();
-    return;
-  }
-  navigation.cancel();
-  interruptTour();
-  if (notices.close(true)) return;
-  if (search.visible) return search.hide(true);
-  if (sea.dismiss()) return;
-  if (sprint) return sprint.close();
-  if (trips?.active) return trips.close();
-  steer("pan");
-  selectVehicle(null);
-}
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
   vector.set(x, regional ? 0 : heightAt(x, z) + y, z).project(camera);

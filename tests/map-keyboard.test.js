@@ -1,3 +1,5 @@
+import { dismissMap } from "../application/map-dismissal.js";
+import { Session } from "../application/session.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { travelKeys } from "../application/travel.js";
@@ -149,4 +151,58 @@ test("releasing keys, focus changes and disposal all stop held travel", () => {
   send("keydown");
   assert.ok(!travel.active);
   assert.equal(events.length, 3);
+});
+
+test("Escape unwinds one foreground layer before releasing the camera", () => {
+  const events = [];
+  const session = new Session();
+  session.navigate("walk");
+  session.select({ id: "bus", mode: "bus" }, true);
+  const layers = ["notice", "search", "ship", "run", "trips", "stop"];
+  function close(name) {
+    if (layers[0] !== name) return false;
+    events.push(layers.shift());
+    return true;
+  }
+  const options = {
+    session,
+    navigation: { pending: true, cancel() { this.pending = false; } },
+    boarding: { pending: false, cancel() { this.pending = false; } },
+    notices: { close: focus => focus && close("notice") },
+    search: {
+      get visible() { return layers[0] === "search"; },
+      hide: focus => focus && close("search"),
+      finder: { clear: () => close("stop") },
+    },
+    sea: { dismiss: () => close("ship") },
+    get sprint() { return layers[0] === "run" && { close: () => close("run") }; },
+    trips: { active: false, close: () => close("trips") },
+    interruptTour() {},
+    steer(mode) { session.navigate(mode); },
+    selectVehicle(vehicle) { session.select(vehicle, true); },
+  };
+  dismissMap(options);
+  options.boarding.pending = true;
+  dismissMap(options);
+  assert.deepEqual(events, []);
+  for (const layer of [...layers]) {
+    options.trips.active = layer === "trips";
+    dismissMap(options);
+    assert.equal(events.at(-1), layer);
+    assert.equal(session.selected, "bus");
+    assert(session.walking);
+  }
+  dismissMap(options);
+  assert(!session.selected);
+  assert(session.walking);
+  dismissMap(options);
+  assert.equal(session.view, "pan");
+  for (const view of ["fly", "passenger", "follow"]) {
+    if (view === "fly") session.navigate(view);
+    session.select({ id: "bus", mode: "bus" }, true);
+    if (view !== "fly") assert(session.track(view));
+    dismissMap(options);
+    assert.equal(session.view, view === "fly" ? "fly" : "pan");
+    assert(!session.selected);
+  }
 });

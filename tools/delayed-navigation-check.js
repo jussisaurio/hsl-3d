@@ -9,20 +9,21 @@ const server = await createServer({
     name: "delayed-navigation",
     transform(source, id) {
       if (id.endsWith("/main.js")) {
-        if (source.includes("function inspectStop(target)")) source += `
+        return source + `
           window.showBoarding = () => {
             window.endBoarding = notices.boarding("Boarding test");
           };
           window.inspectFirstBusStop = () => {
-            selectVehicle(vehicles.find(v => v.mode === "bus"));
-            inspectStop({ stop: { name: "Rautatientori" } });
+            const bus = vehicles.find(v => v.mode === "bus");
+            selectVehicle(bus);
+            const selection = session.selection;
+            inspectStop({
+              offer: { service: bus },
+              group: [[0, 0, "Rautatientori"]],
+              current: () => session.selection === selection,
+            });
           };
         `;
-        return source.replace("if (launch) launch.service = service;", `
-          if (location.search.includes("holdRide")) {
-            window.finishImport = () => { if (launch) launch.service = service; };
-          } else if (launch) launch.service = service;
-        `);
       }
       if (id.endsWith("/ride-exit.js")) {
         return source + "\nif (location.search.includes('holdExit')) await new Promise(resolve => { window.finishImport = resolve; });";
@@ -109,12 +110,26 @@ try {
   await page.keyboard.press("r");
   await page.waitForSelector("#ride-fold", { state: "attached" });
   assert.equal(await page.locator("#alight").count(), 1);
+  // Hold the real recording response, independent of how the application
+  // stores and resolves the pending ride.
+  await page.addInitScript(() => {
+    if (!location.search.includes("holdRide")) return;
+    const fetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await fetch(...args);
+      if (response.url.endsWith("/replay.json"))
+        await new Promise(resolve => { window.finishImport = resolve; });
+      return response;
+    };
+  });
   await page.goto(server.resolvedUrls.local[0] + "?ride=bus&view=passenger&holdRide");
   await page.waitForFunction(() => !!window.finishImport);
   await page.keyboard.press("l");
   await page.waitForSelector('#mode-fly[aria-pressed=true]', { state: "attached" });
   await release();
   assert.equal(await page.getAttribute("#mode-fly", "aria-pressed"), "true");
+  await page.waitForFunction(() => document.querySelector("#status").textContent === "Replay" &&
+    document.querySelector("time").textContent.includes(":"));
   assert.equal(await page.locator("body.chasing").count(), 0, "delayed ride stole the camera");
   await page.keyboard.press("g");
   await page.waitForFunction(() => !!window.finishImport);
@@ -194,6 +209,18 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForSelector("#journey", {state:"detached"});
   assert(await plan.evaluate(el => document.activeElement === el), "planner lost opener focus");
+  // Replacing a stop retires its controls even when a queued action still
+  // has a reference to the old card. Escape should dismiss the new one.
+  await page.waitForSelector("#stop-watch .rail-shortcut");
+  const retired = await page.locator("#stop-watch .pole").elementHandle();
+  await page.locator("#stop-watch .other-poles button").first().click();
+  const next = await page.getAttribute("#stop-watch .pole", "title");
+  assert.notEqual(next, await retired.getAttribute("title"));
+  await retired.evaluate(button => button.click());
+  assert.equal(await page.getAttribute("#stop-watch .pole", "title"), next);
+  assert.equal(await page.locator("#stop-watch").count(), 1);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#stop-watch").count(), 0);
   assert.deepEqual(errors, []);
   console.log("Cancelled and reopened Side Trips, board and planner. Verified camera ownership and focus return.");
 } finally {

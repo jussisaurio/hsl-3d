@@ -98,7 +98,10 @@ try {
         await page.waitForSelector("#info #line", { timeout: 5000 });
         assert.equal(await page.getAttribute("#line", "data-id"), introRide.id);
         await page.waitForSelector("#back-live", { state: "hidden" });
-        await tap("#close");
+        if (phone) await tap("#close");
+        else await page.keyboard.press("Escape");
+        assert.equal(await page.getAttribute("#mode-walk", "aria-pressed"), "true",
+          "Dismissing the inspection also exited Walk");
         await page.waitForSelector("#back-live", { timeout: 5000 });
         assert.equal(await page.textContent("#status"), "Replay");
         assert(await page.isVisible("#mode-walk[aria-pressed=true]"));
