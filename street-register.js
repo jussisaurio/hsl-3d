@@ -1,68 +1,51 @@
-import files from "./asset-index.js";
-import { assetFetch } from "./asset-url.js";
-import { decodeStops } from "./street-stop-codec.js";
-import { stopGrid } from "./stop-grid.js";
+import { stopSource } from "./stop-source.js";
+import { stopGrid, stopRetryMs } from "./stop-grid.js";
 import { nearestStops } from "./domain/street-stop.js";
 import { stopRadius, stopRefreshDistance } from "./domain/street.js";
 
 // The renderer can retain old signs through zoom and hide distant furniture.
 // Boarding and guidance must still use the current walking or riding position.
 // Read-ahead for connections and label preparation never moves this window.
-export function createStreetRegister(manifest, fetch) {
-  let index = [],
-    count = 0,
-    revision = 0,
-    loading;
+export function createStreetRegister(source) {
+  let count = 0,
+    pageRevision = 0,
+    retryAt = Infinity;
   let local = [],
     localRevision = -1,
     centerX,
     centerZ;
-  async function json(path) {
-    const response = await fetch(path);
-    if (!response.ok) throw Error(path + " " + response.status);
-    return response.json();
-  }
   const grid =
-    manifest &&
-    stopGrid(
-      (path) => (manifest[path] ? json(path) : Promise.resolve([])),
-      (n) => {
-        count += n;
-        revision++;
-      },
-    );
-  async function unpacked() {
-    const rows = decodeStops(await json("/stops.json"));
-    index = rows;
-    count = rows.length;
-    revision++;
-    const ids = await json("/stop-ids.json");
-    for (const stop of rows) stop.poleId = ids[stop.code];
-    revision++;
-  }
+    source.page &&
+    stopGrid(source.page, (n) => {
+      count += n;
+      pageRevision++;
+    });
+  const revision = () => (grid ? pageRevision : source.revision);
   function load() {
-    if (!grid)
-      return (loading ??= unpacked().catch((error) => {
-        loading = undefined;
-        console.warn("Stop detail unavailable", error);
-      }));
+    if (grid) return;
+    retryAt = Infinity;
+    return source.load().catch((error) => {
+      retryAt = performance.now() + stopRetryMs;
+      console.warn("Stop detail unavailable", error);
+    });
   }
   function prepare(x, z) {
-    grid?.prepare(x, z);
+    if (grid) grid.prepare(x, z);
+    else if (retryAt !== Infinity && performance.now() >= retryAt) load();
   }
   function candidates(x, z, radius, request = false) {
-    return grid ? grid.nearby(x, z, radius, request) : index;
+    return grid ? grid.nearby(x, z, radius, request) : source.rows;
   }
   function nearby(x, z) {
     prepare(x, z);
     if (
-      localRevision !== revision ||
+      localRevision !== revision() ||
       Math.hypot(centerX - x, centerZ - z) >= stopRefreshDistance
     ) {
       local = nearestStops(candidates(x, z, stopRadius), x, z, stopRadius);
       centerX = x;
       centerZ = z;
-      localRevision = revision;
+      localRevision = revision();
     }
     return local;
   }
@@ -72,12 +55,12 @@ export function createStreetRegister(manifest, fetch) {
     candidates,
     nearby,
     get count() {
-      return count;
+      return grid ? count : source.rows.length;
     },
     get revision() {
-      return revision;
+      return revision();
     },
   };
 }
 
-export const streetRegister = createStreetRegister(files, assetFetch);
+export const streetRegister = createStreetRegister(stopSource);

@@ -61,11 +61,14 @@ export function hasShelter(flags) {
 
 // Search serves a compact parallel index. The final field is always a GTFS
 // pole number, including a zero sentinel for unmapped or ambiguous codes.
+export function searchRow(stop, poleId) {
+  const { x, z, angle, code, name, lines } = stop;
+  return [x, z, angle, stopFlags(stop), code, name, lines, poleId ?? 0];
+}
 export function searchRows(stops, ids = {}) {
   return stops.map((source) => {
     const stop = decodeStop(source);
-    const { x, z, angle, code, name, lines } = stop;
-    return [x, z, angle, stopFlags(stop), code, name, lines, ids[code] || 0];
+    return searchRow(stop, ids[stop.code]);
   });
 }
 export function decodeSearch(row) {

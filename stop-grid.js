@@ -106,28 +106,54 @@ export function readStops([
   if (next !== shelters.length) throw Error("Unexpected stop shelter count");
   return stops;
 }
-export function stopGrid(load, changed) {
+export const stopRetryMs = 15000;
+export function stopGrid(
+  load,
+  changed,
+  {
+    now = () => performance.now(),
+    retryMs = stopRetryMs,
+    warn = console.warn,
+  } = {},
+) {
   const pages = new Map();
+  const failures = new Map();
   let west,
     east,
     north,
     south,
     retryAt = Infinity;
+  // Both the camera window and ride read-ahead request the same pages.
+  // retryAt only wakes a stationary camera. Each page owns its deadline.
+  async function fetchPage(key) {
+    let stops;
+    try {
+      const rows = await load(key);
+      if (Array.isArray(rows) && rows.length === 0) return;
+      stops = readStops(rows);
+    } catch (error) {
+      pages.delete(key);
+      const due = now() + retryMs;
+      failures.set(key, due);
+      retryAt = Math.min(retryAt, due);
+      warn("Stop detail unavailable", key, error);
+      return;
+    }
+    pages.set(key, stops);
+    changed(stops.length);
+  }
   function request(key) {
     if (pages.has(key)) return;
+    const due = failures.get(key);
+    if (due !== undefined) {
+      if (now() < due) {
+        retryAt = Math.min(retryAt, due);
+        return;
+      }
+      failures.delete(key);
+    }
     pages.set(key, []);
-    load(key)
-      .then((rows) => {
-        if (!rows.length) return;
-        const stops = readStops(rows);
-        pages.set(key, stops);
-        changed(stops.length);
-      })
-      .catch((error) => {
-        console.warn("Stop detail unavailable", key, error);
-        pages.delete(key);
-        retryAt = Math.min(retryAt, performance.now() + 15000);
-      });
+    fetchPage(key);
   }
   return {
     prepare(x, z) {
@@ -140,7 +166,7 @@ export function stopGrid(load, changed) {
         e === east &&
         n === north &&
         s === south &&
-        (retryAt === Infinity || performance.now() < retryAt)
+        (retryAt === Infinity || now() < retryAt)
       )
         return;
       west = w;

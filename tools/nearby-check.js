@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 mkdirSync("previews", { recursive: true });
 const dev = process.argv.includes("--dev");
 const server = dev
-  ? await createServer({ server: { host: "127.0.0.1", port: 4191 } })
+  ? await createServer({ server: { host: "127.0.0.1", port: 4191, hmr: false } })
   : await preview({
       configFile: false,
       base: "/hsl-3d/",
@@ -43,15 +43,19 @@ try {
       };
     });
     const url = server.resolvedUrls.local[0];
+    const gate = dev && width === 1360 ? Promise.withResolvers() : null;
+    let identityRequests = 0;
+    if (gate) {
+      await page.route("**/stop-ids.json", async route => {
+        identityRequests++;
+        await gate.promise;
+        await route.continue();
+      });
+    }
     await page.goto(url + (width === 390 ? "?stop=nearby" : ""));
     if (width !== 390) {
       await page.click("#search");
-      if (dev && width === 1360) {
-        const gate = Promise.withResolvers();
-        await page.route("**/stop-ids.json", async route => {
-          await gate.promise;
-          await route.continue();
-        });
+      if (gate) {
         try {
           await page.click("#nearby");
           await page.waitForSelector("#nearby[aria-busy=true]");
@@ -66,6 +70,7 @@ try {
       await page.click("#nearby");
     }
     await page.waitForSelector("#nearby-poles");
+    if (gate) assert.equal(identityRequests, 1);
     await page.waitForTimeout(3600);
     const codes = () =>
       page
