@@ -1,5 +1,8 @@
 // HFP observations use Unix seconds, WGS84 degrees, metres/second,
 // seconds of delay and metres/second². Identifiers remain strings.
+// A stream drops out of the timeline after this much silence. Recorded
+// chapters must stop before a gap that would leave their rider without a pose.
+export const maxPoseAge = 35;
 export const modes = ["bus", "tram", "train", "metro", "ferry"];
 export const legacyFields = 10, reportFields = 14;
 

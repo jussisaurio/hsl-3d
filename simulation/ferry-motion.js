@@ -5,16 +5,16 @@ function slow(fix, limit) {
   return Number.isFinite(fix.speed) && fix.speed >= 0 && fix.speed <= limit;
 }
 
-export function sampleFerry(stream, vehicle, time, online, replayReverseAt) {
+export function sampleFerry(stream, vehicle, time, online, crossing) {
   const { points, cursor: i } = stream;
   const fix = points[i],
     next = points[i + 1];
-  vehicle.reverse = online ? fix.reverse : time >= replayReverseAt;
+  vehicle.reverse = online ? fix.reverse : time >= crossing?.reverse;
   vehicle.ais = online && fix.ais;
   if (online)
     stream.sailing = sailing(vehicle, stream.sailing, fix, time, points.at(-1));
   // Only another report on this service can bracket a gap.
-  if (online || replayReverseAt !== undefined) {
+  if (online || crossing) {
     vehicle.sampleUntil =
       next && continuesService("ferry", fix, next) && next.time - fix.time <= 25
         ? next.time

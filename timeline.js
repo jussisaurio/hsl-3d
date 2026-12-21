@@ -1,3 +1,4 @@
+import { maxPoseAge } from "./domain/observation.js";
 import { continuesService } from "./domain/service.js";
 
 const angleDelta = (a, b) => ((b.angle - a.angle + 540) % 360) - 180;
@@ -13,7 +14,7 @@ export function sample(v, time, online, out = {}) {
   const a = p[i],
     next = p[i + 1],
     b = next && continuesService(v.mode, a, next) ? next : a;
-  if (time - a.time > 35 || a.time - time > 4) return null;
+  if (time - a.time > maxPoseAge || a.time - time > 4) return null;
   const f = Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time || 1)));
   // Alignment changes the returned pose. Never mutate a recorded point.
   out.id = v.id;
@@ -46,7 +47,7 @@ export function interpolate(v, time, online) {
     v.points[v.cursor] === a &&
     v.points[v.cursor + 1] === b
   ) {
-    if (time - a.time > 35) return null;
+    if (time - a.time > maxPoseAge) return null;
     const f = (time - a.time) / v.duration;
     pose.x = a.x + v.dx * f;
     pose.z = a.z + v.dz * f;

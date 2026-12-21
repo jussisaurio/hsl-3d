@@ -1,3 +1,5 @@
+import { maxPoseAge } from "./observation.js";
+
 // Editorial entry points into public/replay.json, expressed in HFP seconds.
 // A ride may only use the contiguous run of the advertised service.
 export const introRide = {
@@ -41,13 +43,14 @@ export function rideSpan(ride, streams) {
   const stream = streams.get(ride.id);
   if (!stream || stream.mode !== ride.mode) return;
   const points = stream.points;
-  const first = points.findIndex(p => p.time >= ride.departure &&
+  const first = points.findIndex(p => p.time === ride.departure &&
     p.line === ride.line && p.to === ride.to);
   if (first < 0) return;
   let last = first;
   while (last + 1 < points.length) {
     const next = points[last + 1];
-    if (next.line !== ride.line || next.to !== ride.to) break;
+    if (next.line !== ride.line || next.to !== ride.to ||
+        next.time - points[last].time > maxPoseAge) break;
     last++;
   }
   if (points[last].time - points[first].time <= 5) return;

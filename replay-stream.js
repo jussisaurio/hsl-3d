@@ -27,9 +27,3 @@ export async function extendReplay(recorded, head, tail, append, pause = yieldIn
   }
   return { slices, peak: Math.max(peak, performance.now() - start), reports: tail.count };
 }
-
-// When the long recording arrives, retain the position in the short
-// loop. The opening itself may also have loaded during suspension.
-export function expandedOrigin(origin, period, activeUntil) {
-  return origin + Math.floor(Math.max(0, activeUntil - origin) / period) * period;
-}

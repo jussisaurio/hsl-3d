@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock } from "node:test";
-import { expandedOrigin } from "../replay-stream.js";
+import { createReplay } from "../application/replay.js";
+import { replaySpan } from "../domain/replay.js";
 import { onSuspension } from "../suspension.js";
 
 const event = (target, type) => target.dispatchEvent(new Event(type));
@@ -30,8 +31,17 @@ assert.equal(calls.join(" "), "pause resume pause resume");
 // The Pages opening loops after seven seconds. With 11s watched and the
 // tail arriving at 40s while hidden, the expanded replay should resume at
 // second four. A launch while hidden should start at zero on first show.
-assert.equal(expandedOrigin(1000, 7000, 12000), 8000);
-assert.equal(expandedOrigin(1000, 7000, 100), 1000);
+for (const hidden of [100, 12000]) {
+  const opening = createReplay(new Map());
+  if (hidden < 1000) opening.pause(hidden);
+  opening.start(replaySpan(100, 112), 1000);
+  if (hidden >= 1000) opening.pause(hidden);
+  opening.extend(replaySpan(100, 220), 40000);
+  const expected = hidden < 1000 ? 104 : 108;
+  assert.equal(opening.time(60000), expected);
+  opening.resume(70000);
+  assert.equal(opening.time(71000), expected + 1);
+}
 
 let slept = 0,
   now = 1000,
@@ -86,6 +96,7 @@ const queued = old.onmessage;
 event(window, "pagehide");
 assert(old.stopped);
 now += 71000;
+assert.equal(sample(false).time, replay, "a late frame during pagehide moved the replay");
 event(window, "pageshow");
 assert.notEqual(source, old);
 assert.equal(old.onmessage, null);
