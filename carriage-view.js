@@ -1,3 +1,4 @@
+import { coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
 import {finishStride,leafMotion} from "./domain/coach-doors.js";
 import { Box3, Frustum, Matrix4, Vector3 } from "three";
 
@@ -22,13 +23,13 @@ export function carriageBounds(position, index, finishCodes, layout) {
         const {unplug,travel} = leafMotion(finish, layout);
         point.x -= unplug;
         point.z += travel;
-      } else if (hub && finish === 14) {
+      } else if (hub && finish === coachFinish.wheel) {
         const axleHeight = layout.runningGear.height;
         const axle = Math.sign(point.z) * layout.cars[0].axle;
         const r = Math.hypot(point.y - axleHeight, point.z - axle);
         box.expandByPoint(point.set(point.x, axleHeight - r, axle - r));
         point.set(point.x, axleHeight + r, axle + r);
-      } else if (hub && finish >= 26 && finish <= 28) {
+      } else if (hub && steeringParts.includes(finish)) {
         const r = Math.sqrt(point.distanceToSquared(hub));
         box.expandByPoint(point.copy(hub).addScalar(-r));
         point.copy(hub).addScalar(r);

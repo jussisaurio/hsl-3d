@@ -2,7 +2,7 @@ import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
 import { hasBody, isCoach, vehicleProfiles } from "./domain/fleet-assets.js";
 import { bodySize, fleetBodies } from "./domain/fleet.js";
-import {leafTag} from "./domain/coach-doors.js";
+import { coachDoor } from "./coach-door.js";
 import {coaches} from "./domain/coach.js";
 import { cutBoardingBays } from "./bus-apertures.js";
 import { vehicleFront } from "./vehicle-front.js";
@@ -42,7 +42,7 @@ function assemble(parts, mode) {
     // Road vehicles are mirrored into right-hand traffic. Correct printed
     // signs and LCDs once when building the mesh in the fleet worker.
     const flip = mirrored && (finish === 6 || finish === 7 ||
-      finish === 12 || finish === coachFinish.diffuser || finish === coachFinish.sideDisplay || finish === 20 || finish === 21);
+      finish === coachFinish.frontDisplay || finish === coachFinish.diffuser || finish === coachFinish.sideDisplay || finish === coachFinish.badge || finish === coachFinish.fleetNumber);
     rgb.set(c);
     for (let j = 0; j < length; j++, dst++) {
       const i = index ? index[j] : j;
@@ -95,33 +95,41 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
   const { paint, accent } = liveries[mode];
   const { length, width: w } = layout ? bodySize(layout) : fleetBodies[mode];
   const pieces = [], boxes = new Map();
-  let leaf = 0;
-  function part(g, x, y, z, c, finish = 0, sx = 1, sy = 1, sz = 1) {
-    const piece = { g, x, y, z, c, finish:finish+leaf, sx, sy, sz };
-    if (open && (finish === 6 || finish === 7)) glazing.push(piece);
-    if (finish === vehicleFinish.glazing) glazing.push(piece);
-    else pieces.push(piece);
-  }
-  function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) {
-    // A unit cube has exact half-size coordinates and axis normals.
-    // Round dimensions before translating as in Three's BoxGeometry.
-    if (!(near && r) && !rx && !rz && a > 0 && b > 0 && d > 0) {
-      cube ??= new T.BoxGeometry();
-      part(cube, x, y, z, c, finish, Math.fround(a), Math.fround(b), Math.fround(d));
-      return;
+  // Writers share primitive caches, but only a leaf writer tags its geometry.
+  const writers = new Map();
+  function writer(tag = 0) {
+    if (writers.has(tag)) return writers.get(tag);
+    function part(g, x, y, z, c, finish = 0, sx = 1, sy = 1, sz = 1) {
+      const piece = { g, x, y, z, c, finish: finish + tag, sx, sy, sz };
+      if (open && (finish === 6 || finish === 7)) glazing.push(piece);
+      if (finish === vehicleFinish.glazing) glazing.push(piece);
+      else pieces.push(piece);
     }
-    const key = a + "/" + b + "/" + d + "/" + r + "/" + rx + "/" + rz;
-    let g = boxes.get(key);
-    if (!g) {
-      g = near && r
-        ? new RoundedBoxGeometry(a, b, d, 1, r)
-        : new T.BoxGeometry(a, b, d);
-      if (rx) g.rotateX(rx);
-      if (rz) g.rotateZ(rz);
-      boxes.set(key, g);
+    function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) {
+      // A unit cube has exact half-size coordinates and axis normals.
+      // Round dimensions before translating as in Three's BoxGeometry.
+      if (!(near && r) && !rx && !rz && a > 0 && b > 0 && d > 0) {
+        cube ??= new T.BoxGeometry();
+        part(cube, x, y, z, c, finish, Math.fround(a), Math.fround(b), Math.fround(d));
+        return;
+      }
+      const key = a + "/" + b + "/" + d + "/" + r + "/" + rx + "/" + rz;
+      let g = boxes.get(key);
+      if (!g) {
+        g = near && r
+          ? new RoundedBoxGeometry(a, b, d, 1, r)
+          : new T.BoxGeometry(a, b, d);
+        if (rx) g.rotateX(rx);
+        if (rz) g.rotateZ(rz);
+        boxes.set(key, g);
+      }
+      part(g, x, y, z, c, finish);
     }
-    part(g, x, y, z, c, finish);
+    const api = { box, part };
+    writers.set(tag, api);
+    return api;
   }
+  const { box, part } = writer();
   const bus = profile.surface === "road",
     tram = profile.surface === "rail";
   if (profile.family === "rail") sm5({ box, part, near, furnish: interior?.carriage, layout });
@@ -148,7 +156,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         }
         coach(0.65, w, 0.84, d, paint);
         coach(1.165, w, 0.19, d, accent);
-        coach(2.07, w, 1.62, d, glass, 0, 1);
+        coach(2.07, w, 1.62, d, glass, 0, vehicleFinish.window);
         coach(3.045, w, 0.33, d, accent);
         for (const sign of [-1, 1])
           box(0, 3.32, z + sign * d * 0.21, 1.53, 0.32, 2.4, "#8997a7");
@@ -182,7 +190,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       } else {
         coach(1.69, w, 2.85, d, paint, 0.23);
         coach(2.07, w + 0.026, 1.84, d + 0.035, ink, 0.21);
-        coach(2.11, w + 0.048, 1.26, d - 0.44, glass, 0.11, near ? 5 : 1);
+        coach(2.11, w + 0.048, 1.26, d - 0.44, glass, 0.11, near ? 5 : vehicleFinish.window);
       }
       coach(3.05, w - 0.018, 0.25, d - 0.04, accent, 0.12);
       if (open) {
@@ -215,38 +223,11 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
 
         for (const [i, bay] of car.bays.entries()) {
           const a = bay.z;
-          const door = s < 0 && bay.door;
-          if (door) {
-            // HFP reports any door. Simulate all curbside bays together.
-            const rim = tram ? accent : ink;
-            const { floor, shellCut } = layout.entrance;
-            const x=flank+s*.075;
-            for (const dir of [-1,1]) {
-              const centre=a+dir*step*.243;
-              const span=step*.474;
-              // Whole leaves must share the same path, including trim and glass.
-              leaf = leafTag(bay.split,dir);
-              box(x-s*.043,.844,centre,.032,1.05,step*.49,ink);
-              const g=new T.PlaneGeometry(span-.058,1.971).rotateY(s*Math.PI/2);
-              part(g,x,1.5405,centre,glass,open?vehicleFinish.glazing:1);
-              for (const lip of [-1,1])
-                box(x,1.515,centre+lip*(span/2-.031),.055,2.258,.071,rim);
-              box(x,2.587,centre,.061,.142,span,rim);
-              box(x,.465,centre,.061,.188,span,rim);
-              box(x+s*.033,1.164,centre,.022,.046,span,accent);
-              box(x,.377,centre,.053,.059,span,"#ffb128",0,2);
-              if(dir<0)box(x,1.52,a,.05,2.36,.053,ink);
-              leaf=0;
-            }
-            box(x,2.663,a,.091,.092,step,ink);
-            for(const dir of [-1,1])
-              box(flank,1.526,a+dir*(step/2-.016),.135,2.424,.076,ink);
-            const button=new T.CylinderGeometry(.062,.062,.025,12).rotateZ(Math.PI/2);
-            part(button,x+s*.049,1.295,a+step*.5-.056,"#62e492",2);
-            // The medium shell has no seats. A dark vestibule fills
-            // its recess while the interior batch resolves.
-            if(!open)box(shellCut + 0.04,1.6,a,.025,2.02,step,ink);
-            box(-side+.045,floor - 0.027,a,layout.entrance.sillDepth,.052,step-.052,"#ffb128");
+          if (s < 0 && bay.leaves) {
+            coachDoor({
+              writer, bay, flank, side, open, layout, ink, glass, accent,
+              rim: tram ? accent : ink,
+            });
             continue;
           }
           if (open) {
@@ -277,7 +258,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
               step - 0.08,
               i % 4 ? "#fce5b5" : "#eaf6ff",
               0,
-              2,
+              vehicleFinish.lamp,
             );
 
             box(flank, 1.98, a + 0.24, 0.055, 0.86, 0.036, "#c7a86c");
@@ -344,7 +325,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             0.18,
             "#ffad38",
             0,
-            2,
+            vehicleFinish.lamp,
           );
         }
       }
@@ -363,7 +344,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             0.1,
             s < 0 ? "#d8fbff" : "#ff2528",
             0,
-            2,
+            s < 0 ? vehicleFinish.lamp : vehicleFinish.brakeLamp,
           );
         continue;
       }

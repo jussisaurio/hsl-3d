@@ -1,3 +1,4 @@
+import { vehicleFinish, coachFinish } from "../domain/vehicle-finishes.js";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { coaches } from "../domain/coach.js";
@@ -14,7 +15,7 @@ function inspect(index, facing, driver) {
         assert.equal(a.count, g.attributes.position.count);
         assert(a.array.every(Number.isFinite));
       }
-      assert.equal(finish, 15);
+      assert.equal(finish, vehicleFinish.matte);
       tris += (g.index?.count ?? g.attributes.position.count) / 3;
       g.computeBoundingBox();
       bounds.union(g.boundingBox.translate(new T.Vector3(x, y, z)));
@@ -52,7 +53,7 @@ for (const tram of [false, true]) {
   const hands = [[], []];
   rider(
     (g, x, y, z, color, finish) => {
-      if (finish !== 26) return;
+      if (finish !== coachFinish.hand) return;
       const p = g.attributes.position;
       assert(p.array.every(Number.isFinite));
       assert(g.attributes.normal.array.every(Number.isFinite));

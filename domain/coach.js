@@ -1,4 +1,4 @@
-import { doorMotions } from "./coach-doors.js";
+import { doorMotions, doorLeaves, leafTags } from "./coach-doors.js";
 import { hingeLane, railSamples } from "./rail-profile.js";
 import { coachDesigns } from "./coach-designs.js";
 
@@ -105,7 +105,7 @@ export function compileCoach(design) {
       jointGap >= 0 &&
       endMargin >= 0
     ) ||
-    !["stack", "split"].includes(design.doorStyle) ||
+    !Object.hasOwn(leafTags, design.doorStyle) ||
     sections.length * bayCount * slotsPerBay > driverSlot
   )
     throw Error("Unsupported coach dimensions or seat capacity");
@@ -211,7 +211,7 @@ export function compileCoach(design) {
           cab,
           rows,
           plinth,
-          split: design.doorStyle === "split" && !cab,
+          leaves: door ? doorLeaves(design.doorStyle, cab, z, pitch) : null,
         };
       });
       return {

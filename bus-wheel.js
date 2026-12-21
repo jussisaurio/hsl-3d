@@ -1,3 +1,4 @@
+import { coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 
 // Revolve the tyre and rim around a local +X axle. The front wheel has
@@ -107,7 +108,7 @@ export function busWheel(part, side, flank, z, front, gear) {
       }
     }
   }
-  emit(rolling, 14);
+  emit(rolling, coachFinish.wheel);
   emit(arch, 0);
   function emit(mats, finish) {
     for (const [color, vertices] of mats) {

@@ -293,7 +293,7 @@ export function cabin({ part, box, layout, car, bus }) {
       );
       // Fit the column behind the hub. Work in the tilted wheel plane
       // so switch caps stay attached as the spokes rotate.
-      const wheelPart = (a, b, h, sx, sy, sz, color, kind = 27) =>
+      const wheelPart = (a, b, h, sx, sy, sz, color, kind = coachFinish.spoke) =>
         fixture(
           x + a,
           layout.wheel.y + b * Math.cos(layout.wheel.pitch) + h * Math.sin(layout.wheel.pitch),

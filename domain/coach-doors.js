@@ -7,9 +7,13 @@ export const leafTags = {
   split: { rear: 3 * finishStride, front: 4 * finishStride },
 };
 
-export function leafTag(separating, direction) {
-  const pair = separating ? leafTags.split : leafTags.stack;
-  return direction < 0 ? pair.front : pair.rear;
+// A front cab has no forward pocket. Both leaves stack behind the opening.
+export function doorLeaves(style, cab, z, pitch) {
+  const tags = leafTags[cab ? "stack" : style];
+  return [
+    { tag: tags.front, centre: z - pitch * 0.243, post: true },
+    { tag: tags.rear, centre: z + pitch * 0.243, post: false },
+  ];
 }
 
 // Distances in metres. Stacking leaves slide past the rear jamb on two

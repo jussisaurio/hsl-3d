@@ -1,5 +1,5 @@
 import { carriageFinish as railFinish, chartFinishes, rackSlots } from "./domain/carriage-materials.js";
-import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
+import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
 import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
 import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
@@ -43,6 +43,7 @@ import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
 import { unpackVehicle, mirrorFleet } from "./fleet-buffers.js";
 
+const steeringVertex = steeringParts.map(id => "coat.a==" + id + ".").join("||");
 const bakedCarriage = chartFinishes.map(id => "finish==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
@@ -290,8 +291,8 @@ const paintShader = new T.ShaderMaterial({
  #ifdef CABIN
  coachNormal=normal;
  row=motion.z;
- if(coat.a==21.)service=fleetCode;
- if(coat.a==14.){
+ if(coat.a==${coachFinish.fleetNumber}.)service=fleetCode;
+ if(coat.a==${coachFinish.wheel}.){
    vec2 axle=vec2(AXLE_HEIGHT,sign(p.z)*AXLE_OFFSET);
    float cs=cos(motion.x),sn=sin(motion.x);
    mat2 roll=mat2(cs,sn,-sn,cs);
@@ -301,10 +302,10 @@ const paintShader = new T.ShaderMaterial({
  #ifdef STEERING_HUB
  // Rotate the hands and spokes about the pitched steering column.
  // Blend the sleeves back to the fixed elbows.
- if(coat.a==26.||coat.a==27.||coat.a==28.){
+ if(${steeringVertex}){
    vec3 axis=vec3(0.,sin(STEERING_PITCH),cos(STEERING_PITCH));
    vec3 hub=STEERING_HUB;
-   float angle=motion.w*(coat.a==28.?smoothstep(.085,.297,DRIVER_Z-p.z):1.);
+   float angle=motion.w*(coat.a==${coachFinish.sleeve}.?smoothstep(.085,.297,DRIVER_Z-p.z):1.);
    float c=cos(angle),s=sin(angle);
    vec3 q=p-hub;
    p=hub+c*q+s*cross(axis,q)+(1.-c)*axis*dot(axis,q);
@@ -547,7 +548,7 @@ const paintShader = new T.ShaderMaterial({
  }
  #endif
  #ifdef ROAD_FRONT
- if(finish==20.){
+ if(finish==${coachFinish.badge}.){
    vec3 logo=texture2D(panel,mapUV).rgb;
    albedo=mix(tint,vec3(.94),smoothstep(.17,.91,logo.r));
  }
@@ -607,7 +608,7 @@ const paintShader = new T.ShaderMaterial({
  if(finish==${vehicleFinish.matte}.)spec*=.1;
  #endif
  c+=vec3(.69,.75,.81)*pow(spec,58.)*.6;
- if(finish==${vehicleFinish.glazing}. || finish==1. || finish==10. || finish==5. || glassFraction>.001){
+ if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==10. || finish==5. || glassFraction>.001){
    // Parallax between the glass, interior fittings and reflected skyline.
    vec2 st=vec2(atan(r.x,r.z)*.63662,.48+r.y*.54+.12*(h-2.));
    #ifdef GLAZING
@@ -737,7 +738,7 @@ const paintShader = new T.ShaderMaterial({
    c=albedo*(rear?1.06:.25)+(finish==5.?cabin*light:vec3(.003));
    #if defined(ROUTE_SIGN) && !defined(EMU)
    // Resolve window bays on the cheap exterior without individual panes.
-   if(finish==1. && abs(n.y)<.5){
+   if(finish==${vehicleFinish.window}. && abs(n.y)<.5){
      float bay=local.z/1.49;
      float mullion=1.-smoothstep(.035,.035+max(.01,fwidth(bay)),abs(fract(bay)-.5));
      c+=cabin*light*(1.-mullion)*.58;
@@ -759,10 +760,10 @@ const paintShader = new T.ShaderMaterial({
    c=mix(c,env*(daylight?.83:.25),.34+.56*fres);
    c+=.013*vec3(.7,.95,1.)+.43*pow(spec,120.);
    if(rear)c=mix(original,c,glassFraction);
- }else if(finish==2.){
+ }else if(finish==${vehicleFinish.lamp}. || finish==${vehicleFinish.brakeLamp}.){
    c=tint*(daylight?.76:1.75);
    #if defined(BUS_BODY) || defined(ARTICULATED)
-   if(local.z>0. && tint.r>tint.g*6. && ${sign.braking})
+   if(finish==${vehicleFinish.brakeLamp}. && ${sign.braking})
      c+=vec3(.92,.08,.026);
    #endif
  }
@@ -782,7 +783,7 @@ const paintShader = new T.ShaderMaterial({
    float diffuse=.57+.32*n.y+.24*falloff+.19*lightBar;
    c=albedo*fill*diffuse;
    if(daylight)c+=albedo*key*.23;
-   if(finish==${headFinish.skin}.||finish==${headFinish.ear}.||finish==26.) {
+   if(finish==${headFinish.skin}.||finish==${headFinish.ear}.||finish==${coachFinish.hand}.) {
      c*=vec3(1.09,1.08,1.06);
      if(!daylight)c+=albedo*vec3(.14,.211,.342)*max(0.,-n.y+.34);
    }
@@ -886,7 +887,7 @@ const paintShader = new T.ShaderMaterial({
    }
  }
  #endif
- if(rear||finish==${coachFinish.sideDisplay}.||finish==12.||finish==21.){
+ if(rear||finish==${coachFinish.sideDisplay}.||finish==${coachFinish.frontDisplay}.||finish==${coachFinish.fleetNumber}.){
     float power=daylight?1.13:2.14;
     #if defined(BUS_BODY) || defined(ARTICULATED)
     // Keep roof clearance lights constant. The centre bar is dark
@@ -912,14 +913,14 @@ const paintShader = new T.ShaderMaterial({
       grid=(mapUV-.5)*vec2(4.32,1.08)+vec2(.5*count,.5);
       c=vec3(.003,.005,.006);
     }
-    if(finish==12.){
+    if(finish==${coachFinish.frontDisplay}.){
       grid=(mapUV-.5)*vec2(10.,1.24)+vec2(.5*count,.5);
       c=vec3(.002,.004,.006);
     }
-    if(finish==21.)grid=(mapUV-.5)*vec2(4.,1.)+vec2(.5*count,.5);
+    if(finish==${coachFinish.fleetNumber}.)grid=(mapUV-.5)*vec2(4.,1.)+vec2(.5*count,.5);
     ${sign.digits}
     if(grid.x>=0.&&grid.x<count&&grid.y>=0.&&grid.y<1.){
-      if(finish==21.){
+      if(finish==${coachFinish.fleetNumber}.){
         #ifdef ARTICULATED
         c=mix(c,vec3(.009,.025,.02),led);
         #else
@@ -928,7 +929,7 @@ const paintShader = new T.ShaderMaterial({
       }else{
         vec3 hue=vec3(1.,.51,.068);
         #if !defined(ARTICULATED) && !defined(EMU)
-        if(finish==12.||finish==${coachFinish.sideDisplay}.)hue=vec3(.87,.97,1.);
+        if(finish==${coachFinish.frontDisplay}.||finish==${coachFinish.sideDisplay}.)hue=vec3(.87,.97,1.);
         #endif
         c+=led*hue*(daylight?1.:1.65);
       }
@@ -946,7 +947,7 @@ const paintShader = new T.ShaderMaterial({
     #ifdef CABIN
     readable=readable || row>=0.;
     #endif
-    if(finish==12. && readable){
+    if(finish==${coachFinish.frontDisplay}. && readable){
       vec2 uv=clamp(mapUV*1.07-.035,.0,1.);
       vec3 pixels;
       #ifdef CABIN

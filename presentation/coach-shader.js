@@ -1,5 +1,11 @@
 import { finishStride, leafTags } from "../domain/coach-doors.js";
 
+const tracks = Object.entries(leafTags).flatMap(([style, tags]) =>
+  Object.entries(tags).map(([side, tag]) => ({
+    tag,
+    define: (style + "_" + side).toUpperCase(),
+  })),
+);
 const number = (value) => value.toFixed(7);
 const vector = (...values) =>
   `vec${values.length}(${values.map(number).join(",")})`;
@@ -23,8 +29,6 @@ export function coachDefines(layout) {
   };
   const defines = {
     ROUTE_SIGN: 1,
-    STACK_REAR: shift(leafTags.stack.rear),
-    STACK_FRONT: shift(leafTags.stack.front),
     DRIVER_PIVOT: vector(driver.x, driver.headZ),
     CAB_NOSE: number(layout.nose),
     DRIVER_Z: number(driver.z),
@@ -37,10 +41,12 @@ export function coachDefines(layout) {
       diffuser.length / 2,
     ),
   };
-  if (cars.some((car) => car.bays.some((bay) => bay.door && bay.split))) {
-    defines.SPLIT_REAR = shift(leafTags.split.rear);
-    defines.SPLIT_FRONT = shift(leafTags.split.front);
-  }
+  const active = new Set();
+  for (const car of cars)
+    for (const bay of car.bays)
+      if (bay.leaves) for (const leaf of bay.leaves) active.add(leaf.tag);
+  for (const { tag, define } of tracks)
+    if (active.has(tag)) defines[define] = shift(tag);
   if (rail) {
     defines.ARTICULATED = 1;
     defines.HINGE_PIVOT = number(rail.anchors.rearJoint);
@@ -56,10 +62,16 @@ export function coachDefines(layout) {
 
 export const doorShader = `
  if(coat.a>=${finishStride}.){
-   vec2 shift=coat.a>=${leafTags.stack.front}. ? STACK_FRONT : STACK_REAR;
-   #ifdef SPLIT_REAR
-   if(coat.a>=${leafTags.split.rear}.)
-     shift=coat.a>=${leafTags.split.front}. ? SPLIT_FRONT : SPLIT_REAR;
+   float track=floor(coat.a/${finishStride}.);
+   vec2 shift=vec2(0.);
+   ${tracks
+     .map(
+       ({ tag, define }) => `
+   #ifdef ${define}
+   if(track==${tag / finishStride}.)shift=${define};
    #endif
+   `,
+     )
+     .join("\n")}
    p.xz+=shift*vec2(smoothstep(0.,.26,doorSlide),smoothstep(.24,1.,doorSlide));
  }`;

@@ -206,3 +206,28 @@ test("long articulated cabins bound open leaves all the way around each pivot", 
   assert.ok(required > 10.1);
   assert.ok(radius >= required && radius < required + 1);
 });
+
+test("only installed door tracks are compiled into the shader", () => {
+  for (const doors of [[0], [5], [0, 5]]) {
+    const layout = compileCoach({
+      ...coaches.bus.design,
+      doorStyle: "split",
+      sections: [{ doors, axleInset: 2.54 }],
+    });
+    const defines = coachDefines(layout);
+    for (const side of ["FRONT", "REAR"]) {
+      assert.equal("STACK_" + side in defines, doors.includes(0));
+      assert.equal("SPLIT_" + side in defines, doors.includes(5));
+    }
+    for (const bay of layout.cars[0].bays) {
+      if (!bay.door) assert.equal(bay.leaves, null);
+      else {
+        const [front, rear] = bay.leaves;
+        assert(front.post && !rear.post);
+        assert(front.centre < bay.z && rear.centre > bay.z);
+        assert.equal(leafMotion(front.tag, layout).travel > 0, bay.cab);
+        assert(leafMotion(rear.tag, layout).travel > 0);
+      }
+    }
+  }
+});

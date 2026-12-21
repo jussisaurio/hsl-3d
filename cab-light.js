@@ -1,3 +1,5 @@
+import { headFinish } from "./domain/head-parts.js";
+import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { cabVolume } from "./domain/cab-volume.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import * as T from "three";
@@ -46,7 +48,7 @@ export const cabLightingGLSL = `
  vec3 insideLight(vec3 c,vec3 albedo,vec3 pos,vec3 normal,vec3 v,float key,float kind){
    float depth=pos.z-(CAB_NOSE);
    float seat=DRIVER_PIVOT.x;
-   if(!litCab||depth>=${end.toFixed(5)}||kind==16.)return c;
+   if(!litCab||depth>=${end.toFixed(5)}||kind==${coachFinish.diffuser}.)return c;
    vec3 N=normalize(coachNormal);
    vec3 cell=vec3(pos.x+${halfWidth.toFixed(5)},pos.y-${lower.toFixed(5)},depth+${overhang.toFixed(5)});
    vec3 sampleAt=(cell+N*.048)*${scale}./vec3(${width}.,${height}.,${depth}.);
@@ -71,7 +73,7 @@ export const cabLightingGLSL = `
    vec3 result=albedo*lighting;
    float mask=1.-smoothstep(1.38,${(end - 0.005).toFixed(5)},depth);
    float rim=pow(1.-clamp(dot(normal,v),0.,1.),3.);
-   if(kind==22.||kind==25.||kind==26.){
+   if(kind==${headFinish.skin}.||kind==${headFinish.ear}.||kind==${coachFinish.hand}.){
      // Soft bounce under the brow and the chin from the dash.
      result*=daylight?vec3(1.04,.89,.79):vec3(1.29,1.24,1.21);
      result+=albedo*vec3(.094,.133,.188)*(.44+.56*facing)*(1.-openLight);
@@ -79,8 +81,8 @@ export const cabLightingGLSL = `
    }else{
      float edge=pow(max(0.,dot(reflect(-v,normal),vec3(.37,.891,.26))),18.);
      result+=vec3(.079,.091,.111)*(rim*.44+edge)*(.11+openLight+strip);
-     if(kind==17.||kind==24.)result+=.19*c;
-     if(kind==15. || kind==28.){
+     if(kind==${coachFinish.upholstery}.||kind==${headFinish.hair}.)result+=.19*c;
+     if(kind==${vehicleFinish.matte}. || kind==${coachFinish.sleeve}.){
        // Soft creases and a broad textile highlight on the jacket.
        vec2 centre=vec2(pos.x-seat, pos.z-(DRIVER_Z));
        bool uniformCoat=abs(centre.x)<.26 && centre.y<.13 && centre.y>-.36 && pos.y<1.92;

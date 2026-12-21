@@ -1,3 +1,4 @@
+import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 
 // Local Z runs toward the rear. A transverse loft joins the belts of the
@@ -188,7 +189,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
     );
     liner.setIndex(indices);
     liner.computeVertexNormals();
-    part(liner, 0, 0, end, "#26333e", 15);
+    part(liner, 0, 0, end, "#26333e", vehicleFinish.matte);
   }
   const panes = [
     [sill, depth(sill)],
@@ -197,7 +198,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
   skin(
     panes,
     "#223849",
-    open ? 13 : 1,
+    open ? vehicleFinish.glazing : vehicleFinish.window,
     cols.filter((u) => Math.abs(u) <= edge),
   );
   for (const s of [-1, 1]) {
@@ -223,7 +224,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
       [2.98, depth(2.98)],
     ],
     black,
-    12,
+    coachFinish.frontDisplay,
     cols.filter((u) => Math.abs(u) <= edge),
   );
   for (const s of [-1, 1])
@@ -283,17 +284,17 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
     const x = s * lamp.offset;
     if (bus) {
       lens(x, 0.709, 0.265, 0.133, black, 0, 0.148);
-      lens(x, 0.709, 0.273, 0.114, "#edfaff", 2, 0.148);
+      lens(x, 0.709, 0.273, 0.114, "#edfaff", vehicleFinish.lamp, 0.148);
       lens(x, 0.709, 0.281, 0.092, "#162331", 0, 0.148);
       for (const offset of lamp.offsets) {
         const cx = s * offset;
         lens(cx, lamp.height, 0.288, 0.079, chrome);
         lens(cx, lamp.height, 0.295, 0.064, "#344354");
-        lens(cx, lamp.height, 0.302, 0.048, "#e7f8ff", 2);
+        lens(cx, lamp.height, 0.302, 0.048, "#e7f8ff", vehicleFinish.lamp);
       }
       lens(x, 0.594, 0.288, 0.061, "#576775");
       lens(x, 0.594, 0.294, 0.046, "#17212b");
-      lens(x, 0.46, 0.297, 0.022, "#ff9b23", 2);
+      lens(x, 0.46, 0.297, 0.022, "#ff9b23", vehicleFinish.lamp);
       strip(
         [s * 0.004, 0.949, -0.262],
         [s * 0.686, 0.949, -0.241],
@@ -319,7 +320,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         0.022,
         "#64869b",
         0.01,
-        1,
+        vehicleFinish.window,
       );
     } else {
       const xs = [0.34, 0.46, 0.56, 0.66, 0.74, 0.797, 0.843]
@@ -347,17 +348,17 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         const cx = s * offset;
         lens(cx, lamp.height, 0.479, 0.074, chrome);
         lens(cx, lamp.height, 0.49, 0.057, "#203043");
-        lens(cx, lamp.height, 0.5, 0.041, "#e2f5ff", 2);
+        lens(cx, lamp.height, 0.5, 0.041, "#e2f5ff", vehicleFinish.lamp);
       }
       strip(
         [s * 0.8, 1.16, -0.374],
         [s * 0.976, 1.16, -0.309],
         "#faffff",
         0.018,
-        2,
+        vehicleFinish.lamp,
       );
       box(s * 1.254, 2.738, end + 0.396, 0.142, 0.094, 0.222, accent, 0.043);
-      box(s * 1.312, 0.867, end + 0.374, 0.019, 0.052, 0.109, "#ff9212", 0, 2);
+      box(s * 1.312, 0.867, end + 0.374, 0.019, 0.052, 0.109, "#ff9212", 0, vehicleFinish.lamp);
     }
     // A parked blade follows the curvature at three stations.
     const tip = bus ? s * 0.93 : s * 0.139 - 0.63;
@@ -380,7 +381,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
           [1.101, 0.258],
         ],
         paint,
-        21,
+        coachFinish.fleetNumber,
         [-0.88, -0.8, -0.71, -0.64],
       );
     else
@@ -390,7 +391,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
           [1.043, 0.475],
         ],
         accent,
-        21,
+        coachFinish.fleetNumber,
         [-0.117, 0, 0.117],
       );
   }
@@ -417,6 +418,6 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         (604 + uv.getX(i) * 227) / 2048,
         0.5 + (uv.getY(i) - 0.5) * 0.705,
       );
-    part(g, 0, 0.751, end - 0.261, paint, 20);
+    part(g, 0, 0.751, end - 0.261, paint, coachFinish.badge);
   }
 }

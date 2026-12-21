@@ -1,4 +1,4 @@
-import { vehicleFinish } from "./domain/vehicle-finishes.js";
+import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { driverSlot } from "./domain/coach.js";
 import { head as sculptedHead } from "./pedestrian-head.js";
@@ -108,7 +108,7 @@ function grip(emit, skin, side, operator) {
           .toArray(),
       ),
       skin,
-      26,
+      coachFinish.hand,
     );
   }
   const palm = tram
@@ -129,7 +129,7 @@ function grip(emit, skin, side, operator) {
   emit(
     loft(palm, 8, ([x, y, z, w, h], s, c) => [side * x + w * s, y - h * c, z]),
     skin,
-    26,
+    coachFinish.hand,
   );
   for (let i = 0; i < 4; i++) {
     const f = i - 1.5,
@@ -492,7 +492,7 @@ export function rider(
         },
       ),
       coat,
-      driver && close && !tram ? 28 : vehicleFinish.matte,
+      driver && close && !tram ? coachFinish.sleeve : vehicleFinish.matte,
     );
     if (driver && close) {
       grip(emit, skin, side, operator);

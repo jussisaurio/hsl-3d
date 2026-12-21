@@ -1,3 +1,5 @@
+import { vehicleFinish, coachFinish } from "../domain/vehicle-finishes.js";
+import { headFinish, faceDepthOrigin } from "../domain/head-parts.js";
 import { fleetBodies } from "../domain/fleet.js";
 import assert from "node:assert/strict";
 import * as T from "three";
@@ -39,15 +41,15 @@ for (const mode of ["bus", "tram"]) {
   const seatHeads = new Map();
   for (let i = 0; i < coat.count; i++) {
     const finish = Math.floor(coat.getW(i));
-    if (finish < 22 || finish > 25) continue;
+    if (finish < headFinish.skin || finish > headFinish.ear) continue;
     const id = Math.floor(uv.getX(i));
     assert(id === driverSlot || (id >= 0 && id < driverSlot));
     if (!seatHeads.has(id)) seatHeads.set(id, new Set());
     seatHeads.get(id).add(finish);
-    if (finish === 22) {
+    if (finish === headFinish.skin) {
       const x = uv.getX(i) - id - 0.5,
         y = uv.getY(i),
-        depth = coat.getW(i) - 22.25;
+        depth = coat.getW(i) - faceDepthOrigin;
       assert(
         Math.abs(x) < 0.1 &&
           y > 1.44 &&
@@ -61,7 +63,7 @@ for (const mode of ["bus", "tram"]) {
   assert.deepEqual(new Set(seatHeads.keys()), new Set([driverSlot,...layout.seats.filter(s=>s.occupied).map(s=>s.slot)]));
   assert(seatHeads.size > 12 && seatHeads.has(driverSlot));
   for (const parts of seatHeads.values()) {
-    for (const k of [22, 23, 24]) assert(parts.has(k));
+    for (const k of [headFinish.skin, headFinish.fallback, headFinish.hair]) assert(parts.has(k));
   }
   for (const side of [-1, 1]) {
     const ray = new T.Raycaster(
@@ -70,9 +72,9 @@ for (const mode of ["bus", "tram"]) {
     );
     const hits = ray.intersectObject(closed);
     assert(ray.intersectObject(windows)[0].distance < hits[0].distance);
-    assert.equal(coat.getW(hits[0].face.a), 23);
-    const skin = hits.find((h) => coat.getW(h.face.a) !== 23);
-    assert.equal(Math.floor(coat.getW(skin.face.a)), 22);
+    assert.equal(coat.getW(hits[0].face.a), headFinish.fallback);
+    const skin = hits.find((h) => coat.getW(h.face.a) !== headFinish.fallback);
+    assert.equal(Math.floor(coat.getW(skin.face.a)), headFinish.skin);
     assert(Math.abs(skin.uv.x - (driverSlot+.5) + side * 0.032) < 0.003);
     assert(Math.abs(skin.uv.y - 1.665) < 0.004);
   }
@@ -90,7 +92,7 @@ for (const mode of ["bus", "tram"]) {
         const first = down.intersectObject(closed)[0];
         assert.equal(
           coat.getW(first.face.a),
-          30,
+          coachFinish.floor,
           mode + " obstructed aisle at " + centre + " " + first.point.y,
         );
         assert(Math.abs(first.point.y - 0.626) < 1e-5);
@@ -178,7 +180,7 @@ for (const mode of ["bus", "tram"]) {
   for (const x of [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9]) {
     assert.equal(hit(x, 2.469).object, glass);
     const header = hit(x, 2.76);
-    assert.equal(header.finish, 12);
+    assert.equal(header.finish, coachFinish.frontDisplay);
     assert.ok(header.face.normal.z < -0.6);
     assert.equal(hit(x, 0.678).object, body);
   }
@@ -196,7 +198,7 @@ for (const mode of ["bus", "tram"]) {
             x + 0.102 * Math.cos(a),
             0.709 + 0.102 * dy + 0.148 * Math.sign(dy),
           ).finish,
-          2,
+          vehicleFinish.lamp,
         );
       }
     }
@@ -317,7 +319,7 @@ for (const mode of ["bus", "tram"]) {
     const {position, coat} = body.attributes;
     for (let i = 0; i < position.count; i++) {
       const finish = coat.getW(i);
-      if (finish !== 31 && finish !== 32) continue;
+      if (finish !== coachFinish.grip && finish !== coachFinish.pad) continue;
       const p = new T.Vector3().fromBufferAttribute(position, i);
       p.x = -p.x;
       p.project(lens);
@@ -325,7 +327,7 @@ for (const mode of ["bus", "tram"]) {
       assert(p.x < -.08, mode + " trim blocks centre");
       seen.add(finish);
     }
-    assert.deepEqual(seen, new Set([31,32]));
+    assert.deepEqual(seen, new Set([coachFinish.grip, coachFinish.pad]));
   }
   const seat = cabView(
     { mode, x: 0, z: 0, angle: 0 },

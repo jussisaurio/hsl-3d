@@ -1,3 +1,4 @@
+import { vehicleFinish, coachFinish } from "../domain/vehicle-finishes.js";
 import { coachDesigns } from "../domain/coach-designs.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,20 +27,20 @@ for (const [name, layout] of Object.entries({ ...coaches, variant })) {
       );
       assert.equal(layout.windowSeat.occupied, false);
       const { position, coat } = body.attributes;
-      const trim = new Map(layout.seats.map((s) => [s, [0, 0]]));
+      const trim = new Map(layout.seats.map((s) => [s, { grip: 0, pad: 0 }]));
       for (let i = 0; i < position.count; i++) {
         const finish = coat.getW(i);
-        if (finish !== 31 && finish !== 32) continue;
+        if (finish !== coachFinish.grip && finish !== coachFinish.pad) continue;
         const seat = layout.seats.find(
           (s) =>
             Math.abs(s.x - position.getX(i)) < 0.22 &&
             Math.abs(s.z - 0.253 * s.facing - position.getZ(i)) < 0.06,
         );
         assert(seat, "unowned trim vertex");
-        trim.get(seat)[finish - 31]++;
+        trim.get(seat)[finish === coachFinish.grip ? "grip" : "pad"]++;
       }
       const reference = trim.get(layout.windowSeat);
-      assert(reference.every((n) => n > 0));
+      assert(reference.grip > 0 && reference.pad > 0);
       for (const counts of trim.values()) assert.deepEqual(counts, reference);
       const { distance, pitch, yaw, aim } = cabView(
         { mode, x: 0, z: 0, angle: 0 },
@@ -134,7 +135,7 @@ test("a replacement tyre drives the mesh, rotation, arch and clipping envelope",
   let largest = 0;
   for (let j = 0; j < idx.length; j++) {
     const i = idx[j];
-    if (coat.getW(i) !== 14) continue;
+    if (coat.getW(i) !== coachFinish.wheel) continue;
     const axle = Math.sign(position.getZ(i)) * bus.rearAxle;
     const r = Math.hypot(
       position.getY(i) - runningGear.height,
@@ -351,5 +352,29 @@ test("cab light coordinates come from the same layout as the operator", () => {
     assert(Math.abs(+defines.CAB_NOSE - layout.nose) < 1e-6);
     assert(Math.abs(+defines.DRIVER_Z - layout.driver.z) < 1e-6);
     assert(defines.DRIVER_PIVOT.startsWith("vec2(0.4200000,"));
+  }
+});
+
+import { model } from "../vehicle-model.js";
+import { headFinish } from "../domain/head-parts.js";
+import { finishStride } from "../domain/coach-doors.js";
+
+test("coach materials occupy distinct slots below the first door motion band", () => {
+  const ids = [vehicleFinish, coachFinish, headFinish].flatMap(Object.values);
+  assert.equal(new Set(ids).size, ids.length);
+  assert(ids.every((id) => Number.isInteger(id) && id > 0 && id < finishStride));
+});
+
+test("distant coaches use brake lamps only at the two rear light mounts", () => {
+  for (const [mode, layout] of Object.entries(coaches)) {
+    const { position, coat } = model(mode, false).attributes;
+    const sides = new Set();
+    for (let i = 0; i < position.count; i++) {
+      if (coat.getW(i) !== vehicleFinish.brakeLamp) continue;
+      assert(position.getZ(i) > layout.length / 2 - 0.01);
+      assert(Math.abs(position.getY(i) - layout.lamps.rear.height) < 0.1);
+      sides.add(Math.sign(position.getX(i)));
+    }
+    assert.deepEqual(sides, new Set([-1, 1]));
   }
 });

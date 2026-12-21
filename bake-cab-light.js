@@ -1,3 +1,5 @@
+import { headFinish } from "./domain/head-parts.js";
+import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import { cabVolume } from "./domain/cab-volume.js";
 import { coaches } from "./domain/coach.js";
 import { closeModel } from "./cabin-model.js";
@@ -20,11 +22,11 @@ for (const [mode, layout] of Object.entries(coaches)) {
     (position.getY(i) - lower) * scale,
     (position.getZ(i) - start + overhang) * scale,
   ];
-  // Rasterize sub-voxel triangle samples. Ignore glass, fallback eyes
-  // and moving wipers. Include the head in its neutral position.
+  // Rasterize sub-voxel triangle samples. Ignore glass and fallback eyes.
+  // Include the head in its neutral position.
   for (let i = 0; i < position.count; i += 3) {
     const k = Math.floor(coat.getW(i));
-    if (k === 23 || k === 13) continue;
+    if (k === headFinish.fallback || k === vehicleFinish.glazing) continue;
     const a = point(i),
       b = point(i + 1),
       c = point(i + 2);
