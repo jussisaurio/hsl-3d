@@ -1263,7 +1263,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   }
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
-  function draw({ vehicles, filter, selected, x, z, dist, mount, lens, regional, hidePreview }) {
+  function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview }) {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1279,14 +1279,14 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     const railDetail = detailedTrains(vehicles,selected,x,z,dist,!!mount?.interior);
     const eye = lens?.position;
     const lensScale = lens ? verticalSpan(lens.fov) / mapSpan : 1;
-    const nearby = selectCoaches(vehicles, filter, selected, x, z, dist, eye);
+    const nearby = selectCoaches(vehicles, selected, x, z, dist, eye);
     effects.count = 0;
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
     for (const mesh of batches.values()) {
       mesh.count = 0;
     }
-    if (dist <= 5800) visitFleet(vehicles, filter, selected, v => {
+    if (dist <= 5800) visitFleet(vehicles, selected, v => {
       const profile = vehicleProfiles[v.mode];
       const length = fleetBodies[v.mode].length;
       const dx = v.x - (eye?.x ?? x), dz = v.z - (eye?.z ?? z);

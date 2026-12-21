@@ -1,3 +1,4 @@
+import { Session } from "../application/session.js";
 import assert from "node:assert/strict";
 import { selectCoaches, projectCoach, roadUniforms } from "../road-light.js";
 const fleet = [
@@ -9,21 +10,28 @@ const fleet = [
   "tram",
   "ferry",
   "bus",
-].map((mode, i) => ({ mode, x: 1216 + i, z: -5 }));
+].map((mode, i) => ({ id: String(i), mode, x: 1216 + i, z: -5 }));
 const pick = (filter, selected, range = 20) =>
-  selectCoaches(fleet, filter, selected, 1216, -5, range).map((v) =>
+  selectCoaches(new Session().display(fleet, filter), selected, 1216, -5, range).map((v) =>
     fleet.indexOf(v),
   );
 assert.deepEqual(pick(), [1, 2, 4]);
 assert.deepEqual(pick("", fleet[7]), [7, 1, 2]);
-assert.deepEqual(pick("tram", fleet[7]), [1, 5]);
+assert.deepEqual(pick("tram"), [1, 5]);
+const rider = new Session();
+rider.select(fleet[7], true);
+rider.track("passenger");
+assert.deepEqual(
+  selectCoaches(rider.display(fleet, "tram"), rider.pose, 1216, -5, 20),
+  [fleet[7], fleet[1], fleet[5]],
+);
 assert.deepEqual(pick("train", fleet[3]), []);
 assert.deepEqual(pick("bus", null, 1), [2]);
 assert.deepEqual(pick("", null, 150), []);
 const { coachPose: p, coachGrade: g, coachCount: n } = roadUniforms;
 for (let angle = 0; angle < 360; angle += 15) {
   const yaw = (-angle * Math.PI) / 180;
-  const chosen = selectCoaches(fleet, "", fleet[5], 1216, -5, 20);
+  const chosen = selectCoaches(fleet, fleet[5], 1216, -5, 20);
   for (const v of chosen)
     projectCoach(
       v,
@@ -62,12 +70,12 @@ console.log(
 );
 
 // A close orbit should not shrink the light budget to a few metres.
-assert.deepEqual(selectCoaches(fleet,"",null,1200,-5,2,{x:1180,z:-5}).map(v=>fleet.indexOf(v)),[1,2,4]);
+assert.deepEqual(selectCoaches(fleet,null,1200,-5,2,{x:1180,z:-5}).map(v=>fleet.indexOf(v)),[1,2,4]);
 
 // Two adjacent vehicles can decelerate independently. Reusing the same
 // slots must clear the old lamp intensities without changing either grade.
 for (const braking of [true, false]) {
-  selectCoaches(fleet, "", null, 1216, -5, 20);
+  selectCoaches(fleet, null, 1216, -5, 20);
   projectCoach(fleet[1], 0, 0, 0, 0, 28, braking);
   projectCoach(fleet[2], 0, 0, 0, 0, 12.8, !braking);
   assert.equal(g.value[0], 14);

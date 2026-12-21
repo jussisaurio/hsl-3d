@@ -1,3 +1,4 @@
+import { Session } from "../application/session.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
@@ -67,11 +68,16 @@ sailing(boat, null, fix, 30, fix);
 assert.equal(boat.x, 36);
 assert.equal(boat.speed, 0);
 assert(wakeBend(boat, [{ x: -18, z: -5 }], 0) < 0);
-updateWakes([boat], null, 0, 0);
+updateWakes([boat], 0, 0);
 assert.equal(wakeUniforms.boatCount.value, 1);
 assert.equal(wakeUniforms.speeds.value[0], 0);
-updateWakes([boat], "bus", 0, 0);
+updateWakes(new Session().display([boat], "bus"), 0, 0);
 assert.equal(wakeUniforms.boatCount.value, 0);
+const onDeck = new Session();
+onDeck.select(boat, false);
+onDeck.track("passenger");
+updateWakes(onDeck.display([boat], "bus"), 0, 0);
+assert.equal(wakeUniforms.boatCount.value, 1);
 const field = await readFile("public/waves.bin");
 assert.equal(field.length, 256 * 256 * 4);
 assert(field.some((v) => v > 200) && field.some((v) => v < 55));
@@ -142,7 +148,7 @@ for (const reportedSpeed of [0.8, null, -1, NaN])
 assert(!stationary(slow, arrival + 10.5));
 assert(stationary({ ...slow, mooredUntil: arrival + 11 }, arrival + 10.5));
 assert(!stationary({ ...slow, mooredUntil: arrival + 11 }, arrival + 11));
-updateWakes([outbound], null, 0, 0);
+updateWakes([outbound], 0, 0);
 assert(wakeUniforms.ferries.value[0].z > 0.99);
 const onward = rows.find(
   ([t, k, , line, to, lat, lon, , s]) =>

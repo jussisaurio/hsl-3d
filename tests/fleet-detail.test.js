@@ -1,3 +1,4 @@
+import { Session } from "../application/session.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { InstancedMesh, BufferGeometry } from "three";
@@ -80,13 +81,16 @@ test("selection survives a saturated batch, filtering and a handover between loc
   const buses = Array.from({ length: 1100 }, (_, id) => ({ mode: "bus", id }));
   const reports = [...buses, { mode: "metro" }, { mode: "unknown" }, selected];
   const order = [];
-  visitFleet(reports, "", selected, (v) => order.push(v));
+  visitFleet(reports, selected, (v) => order.push(v));
   assert.equal(order[0], selected);
   assert.deepEqual(order.slice(1), buses);
   const local = [];
-  visitFleet(buses, "tram", selected, (v) => local.push(v));
+  const session = new Session();
+  session.select(selected,true);
+  visitFleet(session.display(buses, "tram"), selected, (v) => local.push(v));
   assert.deepEqual(local, [selected]);
-  visitFleet(reports, "tram", { mode: "metro" }, (v) => local.push(v));
+  session.select(null);
+  visitFleet(session.display(reports, "tram"), { mode: "metro" }, (v) => local.push(v));
   assert.deepEqual(local, [selected]);
 });
 
@@ -273,7 +277,7 @@ test("fleet surfaces agree with world bodies, Walk collisions and street sound",
     assert([null, "road", "rail", "water"].includes(surface), mode);
     const v = { mode, angle: 0, x: 0, z: 0, speed: 5 };
     const drawn = [];
-    visitFleet([v], "", null, (body) => drawn.push(body));
+    visitFleet([v], null, (body) => drawn.push(body));
     assert.equal(drawn.length, Number(surface !== null), mode);
     const occupied = sweep(eye, { x: 20, z: 0 }, [v], "", []);
     assert.equal(

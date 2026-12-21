@@ -89,7 +89,6 @@ export function createMapOverlay({
     z,
     w,
     h,
-    filter,
     selected,
     incoming,
     suggested,
@@ -152,7 +151,6 @@ export function createMapOverlay({
     const radiusSquared = labelRadius ** 2;
     const dotOpacity = MathUtils.smoothstep(dist, 215, 285);
     for (let v of inRange) {
-      if (filter && v.mode !== filter) continue;
       // Foreshortened streets used to collect hundreds of pins on the skyline.
       const gap2 = (v.x - x) ** 2 + (v.z - z) ** 2;
       const visibleRadius = v.id === incoming ? 260 ** 2 : radiusSquared;

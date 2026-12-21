@@ -212,3 +212,25 @@ test("an automatic offline fallback cannot exclude a live vehicle with the same 
   s.sample(feed(bus), 10);
   assert.equal(s.lastExit, undefined);
 });
+
+test("filtering a ride pins only its own vehicle without changing actors or selection", () => {
+  const s = ride();
+  const tram = { ...bus, mode: "tram", id: "tram" };
+  const other = { ...bus, id: "another" };
+  const actors = [other, tram, bus];
+  const selection = s.selection;
+  assert.deepEqual(s.display(actors, "tram"), [bus, tram]);
+  assert.deepEqual(s.display([tram], "train"), [bus]);
+  assert.deepEqual(actors, [other, tram, bus]);
+  assert.equal(s.selection, selection);
+  assert(s.operator);
+
+  const changed = { ...bus, mode: "tram", x: 500 };
+  const held = s.sample({ ...feed(changed), connected: false }, 0);
+  assert.deepEqual(s.display([changed, tram], "tram"), [held, tram]);
+  assert.equal(s.observed, undefined);
+  assert.equal(s.sample(feed(bus), 1), bus);
+  assert.equal(s.display(actors, ""), actors);
+  s.select(null);
+  assert.deepEqual(s.display(actors, "tram"), [tram]);
+});

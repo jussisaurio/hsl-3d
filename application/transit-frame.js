@@ -22,8 +22,6 @@ export function createTransitFrame({
     const selection = session.selection;
     const rideSource = entry.source(now, session, boarding);
     current = read(now, { ...view, rideSource });
-    const refresh =
-      previous.online !== current.online || (!previous.time && !!current.time);
 
     const arrival = entry.resolve(current);
     if (arrival) arrive(arrival, now);
@@ -43,7 +41,6 @@ export function createTransitFrame({
       feed: current,
       vehicle,
       waitingChanged: waiting !== session.held,
-      refresh,
     };
   }
 

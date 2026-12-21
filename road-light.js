@@ -11,18 +11,14 @@ export const roadUniforms = {
 };
 const near = [],
   scores = new Float64Array(limit);
-export function selectCoaches(vehicles, filter, selected, x, z, range, eye) {
+export function selectCoaches(vehicles, selected, x, z, range, eye) {
   near.length = 0;
   roadUniforms.coachCount.value = 0;
   if (range > 140) return near;
   const radius = (eye ? 75 : Math.min(75, range * 2.7)) ** 2;
   if (eye) { x = eye.x; z = eye.z; }
   for (const v of vehicles) {
-    if (
-      (!isCoach(v.mode)) ||
-      (filter && filter !== v.mode)
-    )
-      continue;
+    if (!isCoach(v.mode)) continue;
     let d = (v.x - x) ** 2 + (v.z - z) ** 2;
     if (!(d <= radius)) continue;
     if (v === selected) d = -1;

@@ -112,7 +112,7 @@ test("a held rider and the street both see the same reconnect boundary", () => {
   f.session.navigate("walk");
   f.boarding.begin(vehicle, true, "walk", 900);
   const first = f.sample(10, [vehicle], true);
-  assert.ok(first.refresh);
+  assert.equal(first.vehicle, vehicle);
   const gap = f.sample(11, [], true, false);
   assert.ok(gap.waitingChanged);
   assert.equal(f.session.observed, undefined);

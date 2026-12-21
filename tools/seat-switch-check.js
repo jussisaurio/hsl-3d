@@ -33,6 +33,15 @@ try {
       );
       await page.waitForTimeout(2600);
       const vehicle = await page.locator("#line").innerText();
+      // A filter changes the surrounding fleet without throwing the rider out.
+      const other = mode === "bus" ? "tram" : "bus";
+      const choice = 'nav [data-mode="' + other + '"]';
+      await press(choice);
+      assert.equal(await page.locator("body.chasing.seated").count(), 1);
+      assert.equal(await page.locator("#line").innerText(), vehicle);
+      assert.equal(await page.getAttribute(choice, "aria-pressed"), "true");
+      await press(choice);
+      assert.equal(await page.getAttribute('nav [data-mode=""]', "aria-pressed"), "true");
       for (const seat of ["passenger", "operator", "passenger"]) {
         await press("#" + seat);
         await page.waitForSelector(

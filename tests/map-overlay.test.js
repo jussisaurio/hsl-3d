@@ -96,7 +96,7 @@ test("a visible dot without a badge stays selectable, while filtered, obscured a
   assert.ok(ctx.getImageData(60, 60, 1, 1).data[3] > 0);
   assert.equal(overlay.hit(60, 60).service.id, "a");
   assert.equal(overlay.hit(60, 23), undefined);
-  for (const change of [{ filter: "tram" }, { dist: 100 }, { hidden: true }]) {
+  for (const change of [{ inRange: new Session().display([v], "tram") }, { dist: 100 }, { hidden: true }]) {
     overlay.draw(frame);
     overlay.draw({ ...frame, ...change });
     assert.equal(overlay.hit(60, 60), undefined);

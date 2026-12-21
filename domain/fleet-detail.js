@@ -55,10 +55,10 @@ export function vehicleTier({
 
 // A crowded batch may omit distant vehicles. Give the camera subject the
 // first slot, including on the first frame after a remote ride is chosen.
-export function visitFleet(vehicles, filter, selected, draw) {
+export function visitFleet(vehicles, selected, draw) {
   if (selected && hasBody(selected.mode)) draw(selected);
   for (const v of vehicles) {
-    if (v === selected || (filter && v.mode !== filter)) continue;
+    if (v === selected) continue;
     if (hasBody(v.mode)) draw(v);
   }
 }

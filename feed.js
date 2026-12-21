@@ -3,7 +3,6 @@ import { liveSubscription } from "./infrastructure/live-subscription.js";
 import { createReplay } from "./application/replay.js";
 import { replaySpan, recordingStart, rideSpan, crossingChapter } from "./domain/replay.js";
 import { sampleTelemetry } from "./domain/observation.js";
-export { modes } from "./domain/observation.js";
 import { appendLive, appendRecorded } from "./infrastructure/vehicle-stream.js";
 import { onSuspension } from "./suspension.js";
 import { warmRoutes } from "./route-data.js";

@@ -156,14 +156,20 @@ export class Session {
     if (this.#display.length) this.#display = [];
   }
 
-  // This method never inserts a synthetic vehicle into an observation list.
-  // A held pose belongs to presentation only and cannot offer boarding.
-  display(vehicles) {
-    if (!this.held) return vehicles;
+  // One borrowed list for meshes, lights, wakes and selectable markers.
+  // Never write a retained pose into the observation or simulation arrays.
+  display(vehicles, filter = "") {
+    if (!filter && !this.held) {
+      if (this.#display.length) this.#display.length = 0;
+      return vehicles;
+    }
+    const pinned = this.pose;
     let count = 0;
-    for (const v of vehicles)
-      if (v.id !== this.selected) this.#display[count++] = v;
-    this.#display[count++] = this.#last;
+    if (pinned) this.#display[count++] = pinned;
+    for (const v of vehicles) {
+      if (pinned && v.id === pinned.id) continue;
+      if (!filter || v.mode === filter) this.#display[count++] = v;
+    }
     this.#display.length = count;
     return this.#display;
   }

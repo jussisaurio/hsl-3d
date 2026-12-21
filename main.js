@@ -6,7 +6,7 @@ import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
 import { boardingOption, boardingOptions } from "./domain/boarding.js";
-import { central, inBoardRange } from "./domain/rail-network.js";
+import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
 import { installMapActivity } from "./presentation/map-activity.js";
@@ -18,7 +18,7 @@ import { placeLink } from "./application/place-link.js";
 import { installMapNotices } from "./presentation/map-notices.js";
 import { travelKeys } from "./application/travel.js";
 import { installMapKeyboard } from "./presentation/map-keyboard.js";
-import { transitModes, colors, labels as names } from "./presentation/transit-modes.js";
+import { colors, labels as names } from "./presentation/transit-modes.js";
 import { linkedPanel, prepareMap } from "./application/map-launch.js";
 import { installRideControls } from "./presentation/ride-controls.js";
 import { cabinRange } from "./domain/fleet-detail.js";
@@ -39,7 +39,6 @@ import { onSuspension } from "./suspension.js";
 import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
-import { timeText } from "./helsinki-time.js";
 import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
@@ -121,7 +120,7 @@ import {
 } from "./world.js";
 import { pickRide, recentRide } from "./domain/ride-candidates.js";
 import { installVehiclePanel } from "./presentation/vehicle-panel.js";
-import { connect, read, canReplayIntro, replayIntro, modes, history, hasReports } from "./feed.js";
+import { connect, read, canReplayIntro, replayIntro, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
 for (const [id, icon] of Object.entries({
   search: Search,
@@ -241,9 +240,7 @@ let w,
   el,
   yaw,
   x,
-  z,
-  filter = "",
-  stamp = 0;
+  z;
 const walkObstacles = createWalkSweep();
 const boarding = createBoarding({
   ready: v => readyToBoard(v),
@@ -402,7 +399,7 @@ if (startTour) playTour();
 function toggleTour() {
   steer("pan");
   if (mapFocus.playing) return mapFocus.pause();
-  setFilter("");
+  resetSelection();
   search.hide();
   notices.close();
   playTour();
@@ -493,7 +490,7 @@ const rideExit = ridePanelResource({
       z = point.z;
       yaw = point.yaw;
       if (point.onward) {
-        if (filter && filter !== point.onward.mode) setFilter("");
+        if (transitControls.filter !== point.onward.mode) transitControls.select("");
         onward = point.onward;
         yaw = 0;
         walkLens.faceStop(true);
@@ -582,7 +579,7 @@ const search = installSearchPanel({
       walkingStops: () => session.walking && !sprint && movement.hud ? streetRegister.nearby(x,z) : [],
       walkTo(row, line) {
         if (!session.walking || sprint || !movement.hud) return;
-        if (filter && filter !== row.mode) setFilter("");
+        if (transitControls.filter !== row.mode) transitControls.select("");
         movement.hud.walkTo(row, line, transit.current.online);
         wake();
       },
@@ -598,7 +595,6 @@ function selectVehicle(vehicle, options) {
   navigation.cancel();
   search.finder?.clear();
   if (vehicle) mapFocus.clear();
-  if (session.held) stamp = 0;
   const wasChasing = session.chasing, wasSeated = session.seated;
   session.select(vehicle, transit.current.online, options);
   syncRide(wasChasing, wasSeated);
@@ -606,38 +602,25 @@ function selectVehicle(vehicle, options) {
   // new pose, never the last rider's line, destination or Get off action.
   vehiclePanel.hide();
 }
-function setFilter(m) {
-  applyFilter(m);
+const transitControls = installTransitControls({
+  nav: $("nav"), status: $("#status"), clock: $("#clock time"), station: $("#station-board"),
+  openBoard: showStationBoard,
+  change(mode) {
+    // A view filter must not terminate a ride, an in-flight boarding,
+    // a walking route or a followed ship. Only retire a hidden inspection.
+    if (mode && session.selected && !session.follow && !boarding.pending && session.mode !== mode)
+      selectVehicle(null);
+    else {
+      navigation.cancel();
+      overlay.clear();
+    }
+    wake();
+  },
+});
+function resetSelection() {
+  transitControls.select("");
   selectVehicle(null);
 }
-function applyFilter(m) {
-  filter = m;
-  document
-    .querySelectorAll("nav button")
-    .forEach((b) => b.classList.toggle("active", b.dataset.mode === m));
-}
-const modeCounts = Object.create(null);
-function setHidden(selector, hidden) {
-  const button = $(selector);
-  if (button.hidden !== hidden) button.hidden = hidden;
-}
-for (const m of ["", ...modes]) {
-  let b = document.createElement("button");
-  b.dataset.mode = m;
-  if (m) {
-    b.append(createElement(transitModes[m].icon));
-    b.style.setProperty("--color", colors[m]);
-    let label = document.createElement("span");
-    label.textContent = names[m];
-    b.append(label);
-    b.title = names[m];
-  } else b.textContent = "All";
-  b.append(document.createElement("small"));
-  b.onclick = () => setFilter(filter === m ? "" : m);
-  $("nav").append(b);
-}
-// Initial paint is not navigation. A ride link already owns this launch.
-applyFilter(filter);
 rideControls.render();
 vehiclePanel.hide();
 recordingReady.then(service => {
@@ -660,7 +643,7 @@ $("#region").onclick = () => {
 $("#home").onclick = () => {
   steer("pan");
   home();
-  setFilter("");
+  resetSelection();
 };
 // Positive yaw turns the view left. Positive pitch looks upwards.
 function turnView(left, up) {
@@ -691,7 +674,7 @@ function untrack() {
 // Commit the resolved observation directly. Clearing the filter must not
 // publish a second, empty selection or look the vehicle up again by ID.
 function revealService(v, options) {
-  if (filter) applyFilter("");
+  if (transitControls.filter) transitControls.select("");
   selectVehicle(v, options);
 }
 function followService(v) {
@@ -735,6 +718,7 @@ function walkChoices(guide) {
   if (sprint || !session.walking || session.selected || trips?.active || search.visible || notices.visible) return [];
   const nearbyStops = streetRegister.nearby(x,z);
   const { vehicles, online, time: feedTime } = transit.current;
+  const { filter } = transitControls;
   const choices = boardingOptions(vehicles, feedTime, x, z, nearbyStops, route, filter);
   if (guide && movement.hud.guidingPast(choices, online, filter)) choices.length = 0;
   if (!choices.length && guide) {
@@ -824,7 +808,7 @@ function moveGround(dx, dy) {
     foot.z = z;
   }
   const safe = session.walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkObstacles(foot, destination, transit.current.vehicles, filter, platform.cars), freeCameraGround);
+    walkObstacles(foot, destination, transit.current.vehicles, transitControls.filter, platform.cars), freeCameraGround);
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
@@ -972,7 +956,6 @@ function showStationBoard(event) {
     });
   }, () => popup("Station board unavailable. Try again."), button);
 }
-$("#station-board").onclick = showStationBoard;
 function myLocation() {
   const ride = session.follow && session.pose;
   const point = ride || (session.steering && !session.walking ? flyCamera.eye : { x, z });
@@ -982,7 +965,7 @@ function myLocation() {
 function goToPlace(a, b, d, angle, elevation, aim) {
   steer("pan");
   rig.cut();
-  setFilter("");
+  resetSelection();
   x = a;
   z = b;
   targetDist = d;
@@ -1003,7 +986,6 @@ const backLive = $("#back-live");
 backLive.onclick = () => {
   if (!session.returnLive(transit.current.connected, boarding.pending)) return;
   onward = undefined;
-  stamp = 0;
   wake();
 };
 const hops = lineHops($("#hop"), names, offer => {
@@ -1103,7 +1085,7 @@ function openTrips(request = { kind: "menu" }) {
       },
       walk: (a, b, angle, lens) => {
         if (!lens) trips.close();
-        setFilter("");
+        resetSelection();
         steer("walk");
         if (lens) walkLens.reset(lens);
         x = a;
@@ -1223,13 +1205,12 @@ function frame(now) {
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
   // @frame feed
-  const { feed, vehicle: v, waitingChanged, refresh } = transit.sample(now, {
+  const { feed, vehicle: v, waitingChanged } = transit.sample(now, {
     x, z, distance: localView ? dist : 0, moving: !idleLocal, planes: idlePlanes,
     ferry: sea.ferry,
   });
   const { vehicles, online, time: feedTime } = feed;
   const feedSecond = transit.second;
-  if (refresh || waitingChanged) stamp = 0;
   // Advance the followed hull once, before the camera and reflection passes.
   const trackingShip = mapFocus.tracking;
   if (trackingShip) {
@@ -1254,34 +1235,15 @@ function frame(now) {
   }
   // A held pose is visual only. Sound, traffic and boarding must not
   // treat the last camera position as a fresh transit observation.
-  const inRange = session.display(feed.draw);
+  const { filter } = transitControls;
+  const inRange = session.display(feed.draw, filter);
   hops.update(feed.actors, feedSecond, online, x, z, filter, session.seated && v,
     !!(boarding.pending || session.held || session.steering || (session.selected && !session.seated) || regional ||
       mapFocus.playing || mapFocus.subject || trips?.active || sprint?.running),
     session.lastExit);
   const showLive = session.canReturnLive(feed.connected, boarding.pending);
   if (backLive.hidden === showLive) backLive.hidden = !showLive;
-  if (now - stamp > 500 || !stamp) {
-    stamp = now;
-    setHidden("#station-board", !!session.selected || regional || mapFocus.playing ||
-      !inBoardRange(central, x, z, dist));
-
-    if (feed.time) {
-      const clockText = timeText(feed.time * 1000);
-      if ($("time").textContent !== clockText) $("time").textContent = clockText;
-      const status = online ? (session.held ? "Reconnecting" : v?.ais ? "Live · AIS" : "Live") : "Replay";
-      if ($("#status").textContent !== status) $("#status").textContent = status;
-      $("#status").classList.toggle("live", online && !session.held);
-      $("#status").classList.toggle("waiting", online && session.held);
-      $("#status").classList.toggle("marine", status === "Live · AIS");
-      for (const mode of modes) modeCounts[mode] = 0;
-      for (const vehicle of vehicles) modeCounts[vehicle.mode]++;
-      for (const b of $("nav").children) {
-        const count = String(b.dataset.mode ? modeCounts[b.dataset.mode] : vehicles.length);
-        if (b.lastChild.textContent !== count) b.lastChild.textContent = count;
-      }
-    }
-  }
+  transitControls.update(now, feed, session);
   const activePath = route(v);
   const ride = session.request;
   const priority = radioReading(online && ride?.radio ? session.observed : null, feedTime);
@@ -1341,6 +1303,7 @@ function frame(now) {
   viewTime = now;
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
+  transitControls.place(x, z, dist, !!session.selected || regional || mapFocus.playing);
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, history, feed);
     if (onward && movement.hud) {
@@ -1415,7 +1378,7 @@ function frame(now) {
   // @frame fleet
   models.instruments(seated || (v?.mode==="train" && dist<cabinRange) ? v : null, activePath, tick * 0.25, priority?.label);
   models.draw({
-    vehicles: inRange, filter, selected: v, x, z, dist, mount, lens: camera, regional,
+    vehicles: inRange, selected: v, x, z, dist, mount, lens: camera, regional,
     hidePreview: session.chasing || rideControls.folded || h <= 650,
   });
   const ribbon = !session.chasing && activePath && !regional && dist < 850 && hasBody(v.mode);
@@ -1434,7 +1397,7 @@ function frame(now) {
     overview(x, z, dist, yaw, w, h, true);
   }
   else {
-    updateWakes(inRange, filter, x, z);
+    updateWakes(inRange, x, z);
     trips?.water?.(now, vehicles);
     updateGulls(camera, now * 0.001);
     updateReflection(
@@ -1474,7 +1437,7 @@ function frame(now) {
   const incoming = session.walking && movement.hud?.incoming;
   // @frame overlay
   overlay.draw({
-    online, path: activePath, vehicle: v, inRange, ribbon, filter, finder: search.finder,
+    online, path: activePath, vehicle: v, inRange, ribbon, finder: search.finder,
     hidden: session.chasing || trips?.quiet || mapFocus.playing || mapFocus.paused,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
     regional, dist, x, z, w, h,

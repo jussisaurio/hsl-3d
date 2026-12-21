@@ -151,21 +151,20 @@ export const wakeUniforms = {
   speeds: { value: new Float32Array(4) },
   boatCount: { value: 0 },
 };
-export function updateWakes(vehicles, filter, x, z) {
+export function updateWakes(vehicles, x, z) {
   let i = 0;
-  if (!filter || filter === "ferry")
-    for (const v of vehicles) {
-      if (v.mode !== "ferry" || Math.hypot(x - v.x, z - v.z) > 3800) continue;
-      const a = ((v.angle + (v.reverse ? 180 : 0)) * Math.PI) / 180;
-      wakeUniforms.ferries.value[i].set(v.x, v.z, -Math.sin(a), Math.cos(a));
-      wakeUniforms.bends.value[i]=v.bend||0;
-      wakeUniforms.speeds.value[i] = T.MathUtils.smoothstep(
-        v.speed || 0,
-        0.35,
-        5.6,
-      );
-      if (++i === 4) break;
-    }
+  for (const v of vehicles) {
+    if (v.mode !== "ferry" || Math.hypot(x - v.x, z - v.z) > 3800) continue;
+    const a = ((v.angle + (v.reverse ? 180 : 0)) * Math.PI) / 180;
+    wakeUniforms.ferries.value[i].set(v.x, v.z, -Math.sin(a), Math.cos(a));
+    wakeUniforms.bends.value[i]=v.bend||0;
+    wakeUniforms.speeds.value[i] = T.MathUtils.smoothstep(
+      v.speed || 0,
+      0.35,
+      5.6,
+    );
+    if (++i === wakeUniforms.ferries.value.length) break;
+  }
   wakeUniforms.boatCount.value = i;
 }
 export const skyUniforms = {
