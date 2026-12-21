@@ -24,11 +24,17 @@ export function requestBoarding(service, online, origin, now, station) {
 
 // Only detail readiness can time out. Service, signal and street access
 // must still be valid on the frame that takes ownership of the camera.
-export function resolveBoarding(request, sample, now, ready, reachable) {
+export function boardingVehicle(request, sample, reachable) {
   const vehicle = resolveOffer(request, sample);
-  if (!vehicle) return { state: "cancel" };
+  if (!vehicle) return;
   if (request.onFoot && reachable(vehicle, sample)?.station !== request.station)
-    return { state: "cancel" };
+    return;
+  return vehicle;
+}
+
+export function resolveBoarding(request, sample, now, ready, reachable) {
+  const vehicle = boardingVehicle(request, sample, reachable);
+  if (!vehicle) return { state: "cancel" };
   if (now < request.deadline && !ready(vehicle)) return { state: "waiting" };
   return {
     state: "commit",

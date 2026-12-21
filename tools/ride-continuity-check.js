@@ -27,14 +27,14 @@ function inject(src, id) {
           window.seekRide = null;
         }`,
     );
+  // Keep the real keyboard, command validation, camera and cabin rendering.
+  if (id === resolve("domain/ride-candidates.js"))
+    return replace(
+      src,
+      "const groups = new Map();",
+      "if (window.focusRide) vehicles = vehicles.filter(v => v.id === window.focusRide); const groups = new Map();",
+    );
   if (id !== resolve("main.js")) return;
-  // Use real keyboard handling, filtering, camera math and cabin rendering.
-  // Restrict only the pool the random chooser can draw from.
-  src = replace(
-    src,
-    "pickRide(transit.current.vehicles, transit.second,",
-    "pickRide(window.focusRide?transit.current.vehicles.filter(a=>a.id===window.focusRide):transit.current.vehicles, transit.second,",
-  );
   return replace(
     src,
     "monitor?.mark('render');",

@@ -123,7 +123,7 @@ import {
   nearbyObstacles,
   setDaylight,
 } from "./world.js";
-import { pickRide, recentRide } from "./domain/ride-candidates.js";
+import { recentRide } from "./domain/ride-candidates.js";
 import { installVehiclePanel } from "./presentation/vehicle-panel.js";
 import { connect, read, canReplayIntro, replayIntro, history, hasReports } from "./feed.js";
 const $ = (q) => document.querySelector(q);
@@ -248,6 +248,12 @@ let w,
   z;
 const walkObstacles = createWalkSweep();
 const boarding = createBoarding({
+  supersede() {
+    navigation.cancel();
+    sprint?.close();
+    trips?.close();
+    interruptTour();
+  },
   ready: v => readyToBoard(v),
   reachable(v, feed) {
     return session.walking && !session.selected && !sprint &&
@@ -908,19 +914,13 @@ const hops = lineHops($("#hop"), names, offer => {
   if (v && recentRide(v, transit.second) && !boarding.pending) board(v, "hop");
 }, canReplayIntro, touchScreen);
 function board(service, origin = "direct", station) {
-  navigation.cancel();
-  sprint?.close();
-  boarding.cancel();
-  trips?.close();
-  const v = service ?? pickRide(transit.current.vehicles, transit.second, session.observed);
-  if (!v) {
-    if (shuffle.hidden || !search.visible) popup("No moving services near central Helsinki right now.");
-    else $("#shuffle small").textContent = "No nearby rides yet · Try again";
-    return;
-  }
-  interruptTour();
-  boarding.begin(v, transit.current.online, origin, performance.now(), station);
-  wake();
+  if (boarding.begin(service, transit.current, origin, performance.now(), station)) wake();
+}
+function surpriseRide() {
+  if (boarding.surprise(transit.current, session.observed, performance.now())) return wake();
+  if (boarding.pending) return;
+  if (shuffle.hidden || !search.visible) popup("No moving services near central Helsinki right now.");
+  else $("#shuffle small").textContent = "No nearby rides yet · Try again";
 }
 function enterRide(v, options) {
   const { pass, onFoot } = options;
@@ -931,7 +931,7 @@ function enterRide(v, options) {
   notices.close();
   dist = targetDist;
 }
-shuffle.onclick = () => board();
+shuffle.onclick = surpriseRide;
 // Keep games, print artwork and the quiz bank out of the map's startup bundle.
 let trips;
 const tripsButton = $("#trips");
@@ -1009,7 +1009,7 @@ function openTrips(request = { kind: "menu" }) {
         else followService(v);
         return true;
       },
-      board: () => board(),
+      board: surpriseRide,
     });
     trips.open(request);
   }, error => {
@@ -1049,7 +1049,7 @@ installMapKeyboard(window, {
       steer(mode);
     },
     trips: openTrips,
-    surprise: () => board(),
+    surprise: surpriseRide,
   },
 });
 const vector = new T.Vector3();

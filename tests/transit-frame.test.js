@@ -63,7 +63,7 @@ function fixture({
     },
     arrive(arrival, now) {
       if (arrival.kind === "intro")
-        boarding.begin(arrival.vehicle, transit.current.online, "intro", now);
+        boarding.begin(arrival.vehicle, transit.current, "intro", now);
       else {
         rides.selectVehicle(arrival.vehicle, { view: arrival.view });
       }
@@ -114,7 +114,7 @@ test("only the selection that crossed the end of a recording can expire there", 
   f.session.select(vehicle, false);
   f.session.track("passenger");
   f.sample(45, [vehicle]);
-  f.boarding.begin(vehicle, false, "direct", 1050);
+  f.boarding.begin(vehicle, { online: false, vehicles: [vehicle] }, "direct", 1050);
   const next = { ...vehicle, x: 3 };
   assert.equal(f.sample(10, [next]).vehicle, next);
   assert.equal(f.session.loss, undefined);
@@ -136,7 +136,7 @@ test("a crossing link takes ownership after waiting for the recording", () => {
 test("a held rider and the street both see the same reconnect boundary", () => {
   const f = fixture();
   f.session.navigate("walk");
-  f.boarding.begin(vehicle, true, "walk", 900, "pole:H2041");
+  f.boarding.begin(vehicle, { online: true, connected: true, time: 10, vehicles: [vehicle] }, "walk", 900, "pole:H2041");
   const first = f.sample(10, [vehicle], true);
   assert.equal(first.vehicle, vehicle);
   const gap = f.sample(11, [], true, false);
@@ -161,7 +161,7 @@ test("service loss retires only the old visit while another boarding warms", () 
   const next = { ...vehicle, id: "another" };
   f.rides.selectVehicle(vehicle);
   f.rides.trackCamera("passenger");
-  f.boarding.begin(next, false, "direct", 900);
+  f.boarding.begin(next, { online: false, vehicles: [next] }, "direct", 900);
   const reassigned = { ...vehicle, to: "Depot" };
   const { lost } = f.sample(11, [reassigned, next]);
   assert.equal(lost.reason, "reassigned");
@@ -240,7 +240,7 @@ test("a replay crossing loss is reported only once", () => {
 test("boarding publishes one final camera state and retains a recorded Walk transfer", () => {
   const f = fixture();
   f.session.navigate("walk", { id: "previous", visit: true, online: false });
-  f.boarding.begin(vehicle, false, "transfer", 900, "pole:H2041");
+  f.boarding.begin(vehicle, { online: false, vehicles: [vehicle] }, "transfer", 900, "pole:H2041");
   f.sample(10, [vehicle]);
   assert.equal(f.updates.length, 1);
   assert(f.updates[0].enteredRide && f.updates[0].options.pass);

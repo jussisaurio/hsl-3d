@@ -128,7 +128,7 @@ test("deferred Walk boarding requires access on every sample, even after timeout
       live({ time: 10 }),
     ]) {
       const { boarding, events } = fixture();
-      boarding.begin(pose, true, origin, 0, pole.station);
+      boarding.begin(pose, live(), origin, 0, pole.station);
       assert.equal(boarding.online, true);
       boarding.sample(live(), 1);
       assert(boarding.pending);
@@ -145,7 +145,7 @@ test("warm and cold commands use the same current observation and enter at most 
     for (const origin of ["direct", "hop", "walk", "transfer"]) {
       const f = fixture();
       if (warm) f.warm();
-      f.boarding.begin(pose, true, origin, 0, pole.station);
+      f.boarding.begin(pose, live(), origin, 0, pole.station);
       assert(f.boarding.pending);
       const onFoot = origin === "walk" || origin === "transfer";
       const sample = live({ speed: onFoot ? 0 : 8, x: 3 }, { playerX: 3 });
@@ -168,8 +168,8 @@ test("warm and cold commands use the same current observation and enter at most 
 
 test("replacing or cancelling an intent releases only its own preparation", () => {
   const { boarding, events } = fixture();
-  boarding.begin(pose, true, "direct", 0);
-  boarding.begin({ ...pose, id: "other" }, false, "hop", 1);
+  boarding.begin(pose, live(), "direct", 0);
+  boarding.begin({ ...pose, id: "other" }, live({ id: "other" }, { online: false }), "hop", 1);
   assert.equal(boarding.online, false);
   boarding.cancel();
   boarding.cancel();
@@ -206,4 +206,43 @@ test("a reachable vehicle at a different pole cannot take over a pending street 
       assert.equal(resolveBoarding(request, live(), time, () => true, access).state, "cancel");
     }
   }
+});
+
+test("failed replacement commands preserve the pending ride and foreground work", () => {
+  const { boarding, events } = fixture();
+  const feed = live({ x: 1 });
+  boarding.begin(pose, feed, "walk", 0, pole.station);
+  for (const invalid of [
+    live({}, { connected: false }),
+    live({ time: 70 }),
+    live({ to: "other" }),
+    live({ x: 4 }),
+  ]) {
+    assert.equal(boarding.begin(pose, invalid, "walk", 1, pole.station), false);
+    assert.equal(boarding.pending, true);
+    assert.deepEqual(events, ["prepare 6-1082"]);
+  }
+  assert.equal(boarding.surprise(feed, null, 2), false);
+  assert.equal(boarding.surprise(live({ speed: 10, z: 1 }, { connected: false }), null, 3), false);
+  assert.deepEqual(events, ["prepare 6-1082"]);
+  boarding.sample(feed, 2001);
+  assert.equal(events.at(-1).onFoot, true);
+});
+
+test("Surprise Ride supersedes foreground work only for a valid city service", () => {
+  const events = [];
+  const boarding = createBoarding({
+    supersede: () => events.push("supersede"),
+    ready: () => true,
+    prepare: assert.fail,
+    enter: (v) => events.push(v.x),
+  });
+  const city = live({ x: 4200, z: 0, speed: 10 }, { draw: [], actors: [] });
+  assert.equal(boarding.surprise(city, pose, 0), false);
+  assert.deepEqual(events, []);
+  assert.equal(boarding.surprise(city, null, 1), true);
+  assert.deepEqual(events, ["supersede"]);
+  assert.equal(boarding.surprise(city, pose, 2), false);
+  boarding.sample(live({ x: 4201, z: 0, speed: 10 }), 3);
+  assert.deepEqual(events, ["supersede", 4201]);
 });

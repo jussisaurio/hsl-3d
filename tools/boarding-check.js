@@ -58,7 +58,17 @@ const site = await createServer({
           x += 75;
         } else {
           const v = transit.current.vehicles.find(v => v.id === "6-1082");
-          board({...v, to: "Previous trip"}, "walk", walkChoices().find(o => o.v === v).station);
+          const station = walkChoices().find(o => o.v === v).station;
+          board({...v, to: "Previous trip"}, "walk", station);
+          if (boarding.pending) return false;
+          // Accept a valid request, then reassign its mutable pose before commit.
+          const to = v.to;
+          try {
+            v.to = "Previous trip";
+            board(v, "walk", station);
+          } finally {
+            v.to = to;
+          }
         }
         if (!session.walking || session.selected || !boarding.pending) return false;
         return true;
