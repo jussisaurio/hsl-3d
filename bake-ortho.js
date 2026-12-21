@@ -1,3 +1,4 @@
+import { clearedRoadWidth } from "./domain/street-strips.js";
 import { mercatorTile } from "./domain/mercator.js";
 import { bundledKeys, bundledTile } from "./domain/map-source.js";
 import { tileSize, stationTile, localTile } from "./domain/grid.js";
@@ -106,17 +107,9 @@ function mask(key) {
   draw(layers.water, () => 0.5);
   draw(layers.landuse, (p) => (p.class === "bus_station" ? 2 : 0));
   draw(layers.poi, (p) => (p.class === "parking" ? 20 : 0));
-  const widths = {
-    motorway: 17,
-    trunk: 16,
-    primary: 15,
-    secondary: 13,
-    tertiary: 12,
-    minor: 10,
-    service: 6,
-    rail: 3.3,
-  };
-  draw(layers.transportation, (p) => widths[p.class] || 0);
+  draw(layers.transportation, (p) =>
+    p.class === "rail" ? 3.3 : clearedRoadWidth(p.class) ?? 0,
+  );
   // Open-air parking alongside the Old Market Hall extends well beyond the POI.
   if (key === stationTile) c.fillRect(760, 964, 62, 81);
   const [x, y] = localTile(key);

@@ -1,3 +1,4 @@
+import { strip, stripAxis, stripType, stripStride } from "./domain/street-strips.js";
 import { contactHeight } from "./domain/vehicle-datum.js";
 import { roofCell } from "./domain/roof-grid.js";
 import { localHeight, span } from "./surface.js";
@@ -6,26 +7,11 @@ import { localHeight, span } from "./surface.js";
 // The six-vertex quads have already been filtered for tunnel segments.
 function segments(raw) {
   const result = [];
-  for (let i = 0; i < raw.length; i += 36) {
-    const width = raw[i + 5];
-    if (width <= 0) continue;
-    const x = (raw[i] + raw[i + 24]) * 0.5,
-      z = (raw[i + 2] + raw[i + 26]) * 0.5;
-    const u = (raw[i + 6] + raw[i + 12]) * 0.5,
-      v = (raw[i + 8] + raw[i + 14]) * 0.5;
-    const length = Math.hypot(u - x, v - z);
-    if (length < 0.1) continue;
-    result.push({
-      x,
-      z,
-      u,
-      v,
-      length,
-      width,
-      t: raw[i + 4],
-      dx: (u - x) / length,
-      dz: (v - z) / length,
-    });
+  for (let i = 0; i < raw.length; i += stripStride) {
+    const kind = stripType(raw[i + 5]);
+    if (kind !== strip.road && kind !== strip.tram && kind !== strip.railway) continue;
+    const axis = {kind};
+    if (stripAxis(raw,i,axis)) result.push(axis);
   }
   return result;
 }
@@ -40,7 +26,7 @@ function near(s, x, z, r) {
 
 export function catenaryData(raw, grid, heights, curb = []) {
   const lines = segments(raw);
-  const tracks = lines.filter((s) => s.width < 1);
+  const tracks = lines.filter((s) => s.kind === strip.tram);
   if (!tracks.length) return new Float32Array();
   const out = [];
   const roads = new Map();
@@ -145,7 +131,7 @@ export function catenaryData(raw, grid, heights, curb = []) {
     // cross-span intersects its mapped track.
     for (const q of streets) {
       const dot = q.dx * s.dx + q.dz * s.dz;
-      if (q.width >= 1 || Math.abs(dot) < 0.89) continue;
+      if (q.kind !== strip.tram || Math.abs(dot) < 0.89) continue;
       const t = ((x - q.x) * s.dx + (z - q.z) * s.dz) / dot;
       if (t < 0 || t >= q.length) continue;
       const u = q.x + t * q.dx,

@@ -1,6 +1,16 @@
+import {
+  roadWidths,
+  strip,
+  stripCode,
+  tracks,
+} from "./domain/street-strips.js";
 import { stationTile } from "./domain/grid.js";
 import { pasilaTile, pasilaRail } from "./pasila.js";
-import { stationPaint, tracedCrossing, crossingRails } from "./station-paint.js";
+import {
+  stationPaint,
+  tracedCrossing,
+  crossingRails,
+} from "./station-paint.js";
 import { markCrossings } from "./crossings.js";
 import { roadClearance } from "./road-clearance.js";
 import { railCurves } from "./rail-curves.js";
@@ -12,30 +22,32 @@ export function roads(layer, lamps, key) {
     railway = [];
   // Render each surface in deterministic order over the depth-tested ground.
   // Continuous miter joins keep curves watertight, including the outer kerb.
-  const surfaces = Array.from({ length: 10 }, () => []),
+  const tracksLayer = 1 + Math.ceil(Math.max(...Object.values(roadWidths)) / 2);
+  const surfaces = Array.from({ length: tracksLayer + 1 }, () => []),
     segments = [];
-  const widths = {
-    motorway: 14,
-    trunk: 13,
-    primary: 12,
-    secondary: 10,
-    tertiary: 9,
-    minor: 7,
-    service: 4,
-  };
   for (let i = 0; i < layer?.length; i++) {
     const f = layer.feature(i),
       p = f.properties;
     if (f.type !== 2) continue;
     const tunnel = p.brunnel === "tunnel";
-    if (tunnel && (key !== pasilaTile || p.class !== "rail" || p.subclass !== "rail"))
+    if (
+      tunnel &&
+      (key !== pasilaTile || p.class !== "rail" || p.subclass !== "rail")
+    )
       continue;
     const tram =
       p.class === "transit" &&
       (p.subclass === "tram" || p.subclass === "light_rail");
     const rail = p.class === "rail" || tram;
-    const half = rail ? (tram ? 0.83 : 1.55) : widths[p.class] / 2;
+    const half = rail
+      ? (tram ? tracks.tram : tracks.railway).halfWidth
+      : roadWidths[p.class] / 2;
     if (!half) continue;
+    const code = stripCode(
+      tram ? strip.tram : rail ? strip.railway : strip.road,
+      half,
+    );
+    const pavement = stripCode(strip.pavement, half);
     const k = size / f.extent;
     for (const path of f.loadGeometry()) {
       const ring = tunnel ? pasilaRail(path, k) : path;
@@ -89,10 +101,10 @@ export function roads(layer, lamps, key) {
           vertex(0, left, start);
         }
         if (!rail && half >= 3.5 && half <= 6) {
-          band(surfaces[0], -half - 1.95, -half, -half);
-          band(surfaces[0], half, half + 1.95, -half);
+          band(surfaces[0], -half - 1.95, -half, pavement);
+          band(surfaces[0], half, half + 1.95, pavement);
         }
-        band(surfaces[rail ? 9 : Math.ceil(half)], -half, half, half);
+        band(surfaces[rail ? tracksLayer : Math.ceil(half)], -half, half, code);
       }
     }
   }
@@ -123,13 +135,16 @@ export function roads(layer, lamps, key) {
 
 export function markedStrips(raw, key, points) {
   const station = key === stationTile;
-  const marked = markCrossings(raw, station
-    ? points?.filter(point => !tracedCrossing(point))
-    : points);
+  const marked = markCrossings(
+    raw,
+    station ? points?.filter((point) => !tracedCrossing(point)) : points,
+  );
   if (!station) return marked;
   const paint = stationPaint();
   const steel = crossingRails(raw);
-  const combined = new Float32Array(marked.length + paint.length + steel.length);
+  const combined = new Float32Array(
+    marked.length + paint.length + steel.length,
+  );
   combined.set(marked);
   combined.set(paint, marked.length);
   combined.set(steel, marked.length + paint.length);

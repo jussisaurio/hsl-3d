@@ -1,3 +1,10 @@
+import {
+  strip,
+  stripCode,
+  stripAxis,
+  stripType,
+  stripStride,
+} from "./domain/street-strips.js";
 // Project surveyed crossing nodes onto the actual road strips. The encoded
 // band is appended after the catenary pass so it cannot change pole placement.
 export function markCrossings(raw, points) {
@@ -10,17 +17,11 @@ export function markCrossings(raw, points) {
     buckets.get(k).push(point);
   }
   const nearest = new Map();
-  for (let i = 0; i < raw.length; i += 36) {
-    const half = raw[i + 5];
-    if (half < 2) continue;
-    const x = (raw[i] + raw[i + 24]) * 0.5,
-      z = (raw[i + 2] + raw[i + 26]) * 0.5;
-    const u = (raw[i + 6] + raw[i + 12]) * 0.5,
-      v = (raw[i + 8] + raw[i + 14]) * 0.5;
-    const length = Math.hypot(u - x, v - z);
-    if (length < 0.1) continue;
-    const dx = (u - x) / length,
-      dz = (v - z) / length;
+  const axis = {};
+  for (let i = 0; i < raw.length; i += stripStride) {
+    if (stripType(raw[i + 5]) !== strip.road || !stripAxis(raw, i, axis))
+      continue;
+    const { x, z, u, v, length, dx, dz, width: half } = axis;
     for (
       let a = Math.floor((Math.min(x, u) - 2) / 32);
       a <= Math.floor((Math.max(x, u) + 2) / 32);
@@ -60,10 +61,11 @@ export function markCrossings(raw, points) {
     used.push([cx, cz]);
     const width = half >= 5 ? 2.08 : 1.6;
     const span = half - 0.28;
+    const code = stripCode(strip.zebra, half);
     function vertex(side, long) {
       const s = span * side,
         l = width * long;
-      out.push(cx - dz * s + dx * l, 0, cz + dx * s + dz * l, s, l, -20 - half);
+      out.push(cx - dz * s + dx * l, 0, cz + dx * s + dz * l, s, l, code);
     }
     vertex(1, -1);
     vertex(1, 1);

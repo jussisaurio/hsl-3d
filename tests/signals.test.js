@@ -1,3 +1,4 @@
+import { strip, stripCode, stripType, stripWidth } from "../domain/street-strips.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 import { createHash } from "node:crypto";
 import { signalVertices } from "../signal-geometry.js";
@@ -133,10 +134,11 @@ for (let i = 0; i < bands.length; i += 6)
 assert(tracedCrossing([223.42, 419.57]));
 assert(!tracedCrossing([16.79, 337.51]));
 const rail = new Float32Array(36);
-for (let i = 0; i < 36; i += 6) rail.set([224, 0, 430, 0, 0, 0.83], i);
+for (let i = 0; i < 36; i += 6) rail.set([224, 0, 430, 0, 0, stripCode(strip.tram, 0.83)], i);
 const result = crossingRails(rail);
 assert.equal(result.length, rail.length);
-assert.equal(result[5], -45);
+assert.equal(stripType(result[5]), strip.exposedTram);
+assert.equal(stripWidth(result[5]), 0.83);
 assert.equal(crossingRails(paint).length, 0);
 console.log(
   "Verified mapped signals, braking, release, terrain and lane clearance",

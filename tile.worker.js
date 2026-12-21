@@ -1,3 +1,4 @@
+import { paintStreets } from "./street-raster.js";
 import { kauppatori } from "./domain/kauppatori.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
@@ -128,46 +129,8 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     stroke(p, 1.15, day ? "#7a786e" : "#1c2835");
     fill(p, day ? "#4786a3" : "#081e38");
   });
-  let roads = [];
-  paths("transportation", (p, s, a, t) => {
-    if (s.class === "pier") stroke(p, 2.1, day ? "#897f70" : "#283143");
-    if (s.brunnel === "tunnel" || s.class === "ferry") return;
-    let w = {
-      motorway: 14,
-      trunk: 13,
-      primary: 12,
-      secondary: 10,
-      tertiary: 9,
-      minor: 7,
-      service: 4,
-      path: 2,
-      rail: 3,
-      transit: 2,
-    }[s.class];
-    if (w) roads.push({ p, w, a });
-  });
-  c.lineJoin = c.lineCap = "round";
+  paintStreets({ c, paths, stroke, day, lamps, rand });
   if (day) {
-    for (const { p, w } of roads) if (w > 5) stroke(p, w + 5, "#dbd7ca");
-    for (const { p, w } of roads) {
-      stroke(
-        p,
-        w,
-        w === 3
-          ? "#726960"
-          : w === 2
-            ? "#dfd4bd"
-            : w === 4
-              ? "#aaa69e"
-              : "#808486",
-      );
-      if (w === 3) stroke(p, 0.75, "#d4cfc5");
-      if (w > 7) {
-        c.setLineDash([4, 5]);
-        stroke(p, 0.45, "#faf5dc");
-        c.setLineDash([]);
-      }
-    }
     // A one-bit coarse admission mask. The vertex shader checks exact
     // colour at each blade so neighbouring roads and paths stay clear.
     const pixels = c.getImageData(0, 0, n, n).data;
@@ -250,52 +213,6 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     c.drawImage(mask, 0, 0);
     return createImageBitmap(canvas, { imageOrientation: "flipY" });
   }
-  for (let { p, w } of roads)
-    if (w > 5) {
-      stroke(p, w + 26, "#ff994514");
-      stroke(p, w + 10, "#ffac551c");
-      stroke(p, w + 2, "#bd855da0");
-    }
-  for (let { p, w } of roads) {
-    stroke(
-      p,
-      w,
-      w >= 9 ? "#674a41" : w > 5 ? "#483d3c" : w === 3 ? "#131a23" : "#434151",
-    );
-    if (w === 3) stroke(p, 1, "#ac9890");
-    if (w > 7) {
-      c.setLineDash([4, 5]);
-      stroke(p, 0.75, "#ffd891");
-      c.setLineDash([]);
-    }
-  }
-  for (let { a, w } of roads)
-    if (w > 5)
-      for (let ring of a)
-        for (let j = 1; j < ring.length; j++) {
-          let { x, y } = ring[j - 1],
-            dx = ring[j].x - x,
-            dy = ring[j].y - y,
-            d = Math.hypot(dx, dy);
-          for (let k = 6; k < d; k += 22 + rand() * 16) {
-            let u = x + (dx * k - dy * w * 0.45) / d,
-              v = y + (dy * k + dx * w * 0.45) / d;
-            if (u > 0 && v > 0 && u < size && v < size)
-              lamps.push(
-                Math.round(u),
-                Math.round(v),
-                Math.round(Math.atan2(dx, dy) * 100),
-              );
-            let g = c.createRadialGradient(u, v, 0, u, v, 10);
-            g.addColorStop(0, "#ffffbe");
-            g.addColorStop(0.12, "#ffc05fb5");
-            g.addColorStop(1, "#ff851100");
-            c.fillStyle = g;
-            c.fillRect(u - 13, v - 13, 26, 26);
-            c.fillStyle = "#fff5cb";
-            c.fillRect(u - 1, v - 1, 2, 2);
-          }
-        }
   paths("building", (p, s) => {
     if (!s.render_min_height) {
       c.save();

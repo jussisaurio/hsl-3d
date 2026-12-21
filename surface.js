@@ -1,3 +1,4 @@
+import { vertexStride, stripStride } from "./domain/street-strips.js";
 import { tileSize as span, terrainStep as step } from "./domain/grid.js";
 // The ground, road mesh and moving objects use the same diagonal in each cell.
 // A bilinear lookup here would float above or cut into the rendered triangles.
@@ -88,7 +89,7 @@ export function drape(road, grid, indexed = false) {
       reference(p.vertex);
       return;
     }
-    if (end + 6 > output.length) {
+    if (end + vertexStride > output.length) {
       const larger = new Float32Array(output.length * 2);
       larger.set(output);
       output = larger;
@@ -107,19 +108,19 @@ export function drape(road, grid, indexed = false) {
       const slot = hash >>> 23;
       const at = recent[slot] - 1;
       // Limit reuse to 128 nearby records for GPU vertex cache locality.
-      if (at >= 0 && end - at <= 128 * 6 &&
+      if (at >= 0 && end - at <= 128 * vertexStride &&
           words[at] === words[end] && words[at + 1] === words[end + 1] &&
           words[at + 2] === words[end + 2] && words[at + 3] === words[end + 3] &&
           words[at + 4] === words[end + 4] && words[at + 5] === words[end + 5]) {
-        p.vertex = at / 6;
+        p.vertex = at / vertexStride;
         reference(p.vertex);
         return;
       }
       recent[slot] = end + 1;
-      p.vertex = end / 6;
+      p.vertex = end / vertexStride;
       reference(p.vertex);
     }
-    end += 6;
+    end += vertexStride;
   }
   function value(p, axis) {
     return axis === 0 ? p.x : axis === 1 ? p.z : p.x + p.z;
@@ -171,12 +172,12 @@ export function drape(road, grid, indexed = false) {
     split(high, h, axis, depth + 2);
   }
   const poly = [];
-  for (let i = 0; i < road.length; i += 36) {
+  for (let i = 0; i < road.length; i += stripStride) {
     used = 0;
     const a = poly[0] = corner(i);
-    const b = poly[1] = corner(i + 6);
-    const c = poly[2] = corner(i + 12);
-    const d = poly[3] = corner(i + 24);
+    const b = poly[1] = corner(i + vertexStride);
+    const c = poly[2] = corner(i + 2 * vertexStride);
+    const d = poly[3] = corner(i + 4 * vertexStride);
     // Tight miters can invert an edge, so preserve the original triangulation.
     const dx = c.x - a.x, dz = c.z - a.z;
     if ((dx * (b.z - a.z) - dz * (b.x - a.x)) *

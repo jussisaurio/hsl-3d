@@ -1,3 +1,4 @@
+import { strip, stripType, stripWidth } from "../domain/street-strips.js";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -55,6 +56,24 @@ for (const n of [1, Math.ceil((36 * 17000) / paint.length)]) {
 
 // Reference captured from the pre-pooling worker (7b03fc8). Use an uneven,
 // reproducible grid and check every corner, including crossing and rail paint.
+// Compare to the original six-float buffer byte for byte. Only this
+// compatibility fixture reconstructs the former width/tag conventions.
+function referenceLane(word) {
+  const width = stripWidth(word);
+  switch (stripType(word)) {
+    case strip.road:
+    case strip.tram:
+    case strip.railway: return width;
+    case strip.pavement: return -width;
+    case strip.zebra: return -20 - width;
+    case strip.line: return -40;
+    case strip.hatch: return -41;
+    case strip.border: return -42;
+    case strip.speed30: return -43;
+    case strip.exposedTram: return -45;
+    default: throw Error("Unexpected road material");
+  }
+}
 const terrain = sampleTile(0, 0, (x, z) => ((x * 3 + z * 7) % 211) / 8);
 const crossings = JSON.parse(readFileSync("public/crossings.json"));
 const hash = createHash("sha256");
@@ -70,6 +89,7 @@ for (const name of readdirSync("public/tiles").sort()) {
   for (let i = 0; i < index.length; i++) {
     for (let j = 0; j < 6; j++) expanded[6 * i + j] = road[6 * index[i] + j];
   }
+  for (let i = 5; i < expanded.length; i += 6) expanded[i] = referenceLane(expanded[i]);
   hash.update(expanded);
   bytes += road.byteLength + index.byteLength;
   vertices += road.length / 6;

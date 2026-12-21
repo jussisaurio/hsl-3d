@@ -1,3 +1,12 @@
+import {
+  strip,
+  stripCode,
+  stripStride,
+  stripType,
+  stripWidth,
+  vertexStride,
+} from "./domain/street-strips.js";
+
 // Digitized from Helsinki Ortoilmakuva_2025_5cm, EPSG:3857.
 // 5120 x 3520, 10 pixels per simulation metre, north-west (0,304).
 // Coordinates below are metres in tile 9327-4742. Keep the line work
@@ -10,7 +19,7 @@ export function stationPaint() {
   function quad(a, b, c, d, k) {
     for (const p of [a, b, c, c, d, a]) vertex(...p, k);
   }
-  function line(x, z, u, v, width = 0.12, k = -40) {
+  function line(x, z, u, v, width = 0.12, k = stripCode(strip.line)) {
     const l = Math.hypot(u - x, v - z);
     const dx = (v - z) / l,
       dz = (x - u) / l,
@@ -41,7 +50,7 @@ export function stationPaint() {
         [e, f, -half, next],
         [g, h, half, next],
         [c, d, half, length],
-        half,
+        stripCode(strip.road, half),
       );
       length = next;
     }
@@ -168,14 +177,21 @@ export function stationPaint() {
     [260.6, 423.65],
   ];
   const xy = box.map(([x, z]) => [x, z, x - 251.9, z - 415]);
-  quad(...xy, -41);
-  for (let i = 0; i < 4; i++) line(...box[i], ...box[(i + 1) % 4], 0.17, -42);
+  quad(...xy, stripCode(strip.hatch));
+  for (let i = 0; i < 4; i++)
+    line(...box[i], ...box[(i + 1) % 4], 0.17, stripCode(strip.border));
   // Speed roundels. The SDF uses local metres, elongated along travel.
   function roundel(x, z, angle) {
     const a = Math.cos(angle),
       b = Math.sin(angle);
     const p = (s, t) => [x + a * s - b * t, z + b * s + a * t, s, t];
-    quad(p(-1.48, -1.92), p(1.48, -1.92), p(1.48, 1.92), p(-1.48, 1.92), -43);
+    quad(
+      p(-1.48, -1.92),
+      p(1.48, -1.92),
+      p(1.48, 1.92),
+      p(-1.48, 1.92),
+      stripCode(strip.speed30),
+    );
   }
   for (const z of [416.95, 419.82, 422.7]) roundel(246.7, z, -1.616);
   for (const x of [323.6, 326.9]) roundel(x, 307.4, Math.PI - 0.044);
@@ -189,7 +205,13 @@ export function stationPaint() {
         0,
         1,
       ];
-      quad(v(0, 0), v(-1.85, 0.49), v(-1.85, -0.49), v(0, 0), -40);
+      quad(
+        v(0, 0),
+        v(-1.85, 0.49),
+        v(-1.85, -0.49),
+        v(0, 0),
+        stripCode(strip.line),
+      );
     }
     line(...point(-2.5, 0), ...point(straight ? 1 : 0.32, 0), 0.23);
     if (straight) head(2.5, 0, 1, 0);
@@ -230,8 +252,8 @@ export function tracedCrossing([x, z]) {
 // Only the two steel bands survive in the final road shader pass.
 export function crossingRails(raw) {
   const out = [];
-  for (let i = 0; i < raw.length; i += 36) {
-    if (Math.abs(raw[i + 5] - 0.83) > 0.001) continue;
+  for (let i = 0; i < raw.length; i += stripStride) {
+    if (stripType(raw[i + 5]) !== strip.tram) continue;
     const a = raw[i],
       b = raw[i + 2],
       c = raw[i + 12],
@@ -243,8 +265,9 @@ export function crossingRails(raw) {
       Math.min(b, d) > 455
     )
       continue;
-    for (let j = i; j < i + 36; j += 6)
-      out.push(raw[j], raw[j + 1], raw[j + 2], raw[j + 3], raw[j + 4], -45);
+    const steel = stripCode(strip.exposedTram, stripWidth(raw[i + 5]));
+    for (let j = i; j < i + stripStride; j += vertexStride)
+      out.push(raw[j], raw[j + 1], raw[j + 2], raw[j + 3], raw[j + 4], steel);
   }
   return new Float32Array(out);
 }

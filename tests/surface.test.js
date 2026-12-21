@@ -1,3 +1,4 @@
+import { strip, stripCode } from "../domain/street-strips.js";
 import {
   sampleTile,
   localHeight,
@@ -17,7 +18,7 @@ for (let z = 0; z <= span; z += 0.75) {
     ) < 0.00001,
   );
 }
-const lane = (x, z) => [x, 0, z, z, x, 4];
+const lane = (x, z) => [x, 0, z, z, x, stripCode(strip.road, 4)];
 const a = lane(5, 10),
   b = lane(321, 10),
   c = lane(321, 22),

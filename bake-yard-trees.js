@@ -1,3 +1,4 @@
+import { clearedRoadWidth } from "./domain/street-strips.js";
 import { buildingFootprints } from "./building-footprints.js";
 import { mercatorTile } from "./domain/mercator.js";
 import { tileSize, localTile } from "./domain/grid.js";
@@ -102,19 +103,8 @@ function yards(key) {
         p = f.properties;
       if (p.brunnel === "tunnel") continue;
       const path = trace(f.loadGeometry(), n / f.extent);
-      ctx.lineWidth =
-        {
-          motorway: 17,
-          trunk: 16,
-          primary: 15,
-          secondary: 13,
-          tertiary: 12,
-          minor: 10,
-          service: 6,
-          path: 3,
-          rail: 5,
-        }[p.class] ?? 5;
-      ctx.lineWidth += 5;
+      const width = clearedRoadWidth(p.class) ?? (p.class === "path" ? 3 : 5);
+      ctx.lineWidth = width + 5;
       ctx.stroke(path);
       if (f.type === 3) ctx.fill(path, "evenodd");
     }

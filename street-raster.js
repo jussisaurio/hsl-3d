@@ -1,0 +1,99 @@
+import { mapWidths } from "./domain/street-strips.js";
+import { tileSize } from "./domain/grid.js";
+
+// Shared between the offline canvas and the browser's worker canvas.
+// The bake adds small highlights using its own seeded random sequence.
+export function paintStreets({
+  c,
+  paths,
+  stroke,
+  day = false,
+  lamps,
+  rand,
+  highlight,
+}) {
+  const roads = [];
+  paths("transportation", (p, s, a) => {
+    if (s.class === "pier") stroke(p, 2.1, day ? "#897f70" : "#283143");
+    if (s.brunnel === "tunnel" || s.class === "ferry") return;
+    const w = mapWidths[s.class];
+    if (w) roads.push({ p, w, a, type: s.class });
+  });
+  c.lineJoin = c.lineCap = "round";
+  if (day) {
+    for (const { p, w } of roads) if (w > 5) stroke(p, w + 5, "#dbd7ca");
+    for (const { p, w, type } of roads) {
+      stroke(
+        p,
+        w,
+        type === "rail"
+          ? "#726960"
+          : type === "path" || type === "transit"
+            ? "#dfd4bd"
+            : type === "service"
+              ? "#aaa69e"
+              : "#808486",
+      );
+      if (type === "rail") stroke(p, 0.75, "#d4cfc5");
+      if (w > 7) {
+        c.setLineDash([4, 5]);
+        stroke(p, 0.45, "#faf5dc");
+        c.setLineDash([]);
+      }
+    }
+    return;
+  }
+  for (const { p, w } of roads)
+    if (w > 5) {
+      stroke(p, w + 26, "#ff994514");
+      stroke(p, w + 10, "#ffac551c");
+      stroke(p, w + 2, "#bd855da0");
+    }
+  for (const { p, w, type } of roads) {
+    stroke(
+      p,
+      w,
+      w >= 9
+        ? "#674a41"
+        : w > 5
+          ? "#483d3c"
+          : type === "rail"
+            ? "#131a23"
+            : "#434151",
+    );
+    if (type === "rail") stroke(p, 1, "#ac9890");
+    if (w > 7) {
+      c.setLineDash([4, 5]);
+      stroke(p, 0.75, "#ffd891");
+      c.setLineDash([]);
+    }
+  }
+  for (const { a, w } of roads)
+    if (w > 5)
+      for (const ring of a)
+        for (let j = 1; j < ring.length; j++) {
+          let { x, y } = ring[j - 1],
+            dx = ring[j].x - x,
+            dy = ring[j].y - y,
+            d = Math.hypot(dx, dy);
+          for (let k = 6; k < d; k += 22 + rand() * 16) {
+            let u = x + (dx * k - dy * w * 0.45) / d,
+              v = y + (dy * k + dx * w * 0.45) / d;
+            if (u > 0 && v > 0 && u < tileSize && v < tileSize)
+              lamps.push(
+                Math.round(u),
+                Math.round(v),
+                Math.round(Math.atan2(dx, dy) * 100),
+              );
+            let g = c.createRadialGradient(u, v, 0, u, v, 10);
+            g.addColorStop(0, "#ffffbe");
+            g.addColorStop(0.12, "#ffc05fb5");
+            g.addColorStop(1, "#ff851100");
+            c.fillStyle = g;
+            c.fillRect(u - 13, v - 13, 26, 26);
+            c.fillStyle = "#fff5cb";
+            c.fillRect(u - 1, v - 1, 2, 2);
+            highlight?.(u, v);
+          }
+        }
+}

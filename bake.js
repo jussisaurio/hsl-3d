@@ -1,3 +1,4 @@
+import { paintStreets } from "./street-raster.js";
 import { tileSize } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -76,77 +77,15 @@ for (let file of fs.readdirSync("public/tiles")) {
     stroke(p, 1.15, "#1c2835");
     fill(p, "#081e38");
   });
-  paths("transportation", (p, s, a, t) => {
-    if (s.class === "pier") stroke(p, 2.1, "#283143");
+  paintStreets({
+    c, paths, stroke, lamps, rand,
+    highlight(u, v) {
+      if (rand() < 0.4) {
+        c.fillStyle = rand() < 0.5 ? "#ff5335" : "#ffffff";
+        c.fillRect(u + 3, v + 3, 2, 1.5);
+      }
+    },
   });
-  c.lineJoin = c.lineCap = "round";
-  let roads = [];
-  paths("transportation", (p, s, a, t) => {
-    if (s.brunnel === "tunnel" || s.class === "ferry") return;
-    let w = {
-      motorway: 14,
-      trunk: 13,
-      primary: 12,
-      secondary: 10,
-      tertiary: 9,
-      minor: 7,
-      service: 4,
-      path: 2,
-      rail: 3,
-      transit: 2,
-    }[s.class];
-    if (w) roads.push({ p, w, a });
-  });
-  for (let { p, w } of roads)
-    if (w > 5) {
-      stroke(p, w + 26, "#ff994514");
-      stroke(p, w + 10, "#ffac551c");
-      stroke(p, w + 2, "#bd855da0");
-    }
-  for (let { p, w } of roads) {
-    stroke(
-      p,
-      w,
-      w >= 9 ? "#674a41" : w > 5 ? "#483d3c" : w === 3 ? "#131a23" : "#434151",
-    );
-    if (w === 3) stroke(p, 1, "#ac9890");
-    if (w > 7) {
-      c.setLineDash([4, 5]);
-      stroke(p, 0.75, "#ffd891");
-      c.setLineDash([]);
-    }
-  }
-  for (let { a, w } of roads)
-    if (w > 5)
-      for (let ring of a)
-        for (let j = 1; j < ring.length; j++) {
-          let { x, y } = ring[j - 1],
-            dx = ring[j].x - x,
-            dy = ring[j].y - y,
-            d = Math.hypot(dx, dy);
-          for (let k = 6; k < d; k += 22 + rand() * 16) {
-            let u = x + (dx * k - dy * w * 0.45) / d,
-              v = y + (dy * k + dx * w * 0.45) / d;
-            if (u > 0 && v > 0 && u < tileSize && v < tileSize)
-              lamps.push(
-                Math.round(u),
-                Math.round(v),
-                Math.round(Math.atan2(dx, dy) * 100),
-              );
-            let g = c.createRadialGradient(u, v, 0, u, v, 10);
-            g.addColorStop(0, "#ffffbe");
-            g.addColorStop(0.12, "#ffc05fb5");
-            g.addColorStop(1, "#ff851100");
-            c.fillStyle = g;
-            c.fillRect(u - 13, v - 13, 26, 26);
-            c.fillStyle = "#fff5cb";
-            c.fillRect(u - 1, v - 1, 2, 2);
-            if (rand() < 0.4) {
-              c.fillStyle = rand() < 0.5 ? "#ff5335" : "#ffffff";
-              c.fillRect(u + 3, v + 3, 2, 1.5);
-            }
-          }
-        }
   paths("building", (p, s) => {
     if (!s.render_min_height) {
       c.save();
