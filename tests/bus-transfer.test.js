@@ -536,3 +536,48 @@ test("door animation rebases across replay seeks and changes of feed", () => {
   v.to = "Reassigned";
   assert.equal(platform.doors.value(v), 0);
 });
+
+test("boarding lands on the actual rotated floor of a wider coach", async () => {
+  const { Euler, Vector3 } = await import("three");
+  const { coachGrade } = await import("../domain/coach-grade.js");
+  const { bodyLift } = await import("../domain/vehicle-datum.js");
+  const { v, p, world } = fixture();
+  const width = 2.85;
+  const floor = 0.695;
+  world.busLayout = compileCoach({ ...coachDesigns.bus, width, floor });
+  world.height = (x, z) => 0.12 * x - 0.09 * z;
+  const r = candidate(v, [p], world);
+  assert.ok(r);
+  world.time += 2;
+  for (const heading of [0, 37, 135]) {
+    v.angle = heading;
+    const yaw = (-heading * Math.PI) / 180;
+    const { level, slope, bank } = coachGrade(
+      v,
+      yaw,
+      world.busLayout.length,
+      world.height,
+      0,
+    );
+    const foot = new Vector3(width / 2 - 0.595, floor, r.bay).applyEuler(
+      new Euler(slope, yaw, bank, "YXZ"),
+    );
+    const q = advance(r, world);
+    assert.ok(
+      Math.hypot(
+        q.px - foot.x,
+        q.pz - foot.z,
+        q.y - level - bodyLift - foot.y,
+      ) < 1e-6,
+    );
+  }
+});
+
+test("a wider flank excludes a walker too close to the moving leaves", () => {
+  const { v, p, world } = fixture();
+  p.px = 2.1;
+  p.pz = door;
+  assert.ok(candidate(v, [p], world));
+  world.busLayout = compileCoach({ ...coachDesigns.bus, width: 2.85 });
+  assert.equal(candidate(v, [p], world), undefined);
+});

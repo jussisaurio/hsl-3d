@@ -3,7 +3,7 @@ import { hingeLane, railGrades, railShift } from "./domain/rail-profile.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { train } from "./domain/train.js";
-import { coachGrade } from "./domain/coach-grade.js";
+import { coachMount } from "./domain/coach-grade.js";
 import { coaches } from "./domain/coach.js";
 import { Euler, Vector3 } from "three";
 
@@ -32,22 +32,20 @@ export function cabView(
   view = "windscreen",
   layout = coaches[v.mode],
 ) {
-  const { length } = layout;
-  const yaw = (-v.angle * Math.PI) / 180;
   const surface = ground(v.x, v.z);
-  const { slope, bank, level } = coachGrade(v, yaw, length, ground, surface);
-  const rotation = new Euler(slope, yaw, bank, "YXZ");
+  const mount = coachMount(v, layout, ground, surface);
   const bend = layout.rail ? (v.hinges?.[hingeLane.front] ?? 0) : 0,
     pivot = layout.rail?.anchors.frontJoint ?? 0;
   function point({ x, y, z }) {
     const c = Math.cos(bend),
       s = Math.sin(bend);
-    const p = new Vector3(
+    const p = mount(
       c * x + s * (z - pivot),
       y,
       pivot + c * (z - pivot) - s * x,
-    ).applyEuler(rotation);
-    p.y += level - surface + bodyLift;
+      new Vector3(),
+    );
+    p.y -= surface;
     return p;
   }
   return mountedOrbit(layout, view, portrait, point);

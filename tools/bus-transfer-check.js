@@ -1,3 +1,4 @@
+import { Matrix4, Vector3 } from "three";
 import { decodeStops } from "../street-stop-codec.js";
 import { unproject } from "../domain/grid.js";
 import { coaches } from "../domain/coach.js";
@@ -146,7 +147,12 @@ const edits = {
   "vehicles.js": [
     [
       "const value = doors.value(v);",
-      "const value = doors.value(v); if(v.id==='fixture') window.bt.slide=value;",
+      `const value = doors.value(v);
+      if(v.id==='fixture') {
+        window.bt.slide=value;
+        window.bt.coach=obj.matrix.toArray();
+        window.bt.coachTime=window.bt.time;
+      }`,
     ],
   ],
   "foot-traffic.js": [
@@ -235,7 +241,7 @@ try {
     try {
       await page.waitForFunction(
         ([t, b]) =>
-          window.bt.draw?.time === t && window.bt.draw.transferred === b,
+          window.bt.draw?.time === t && window.bt.draw.transferred === b && window.bt.coachTime === t,
         [time, transferred],
       );
     } catch (error) {
@@ -248,9 +254,17 @@ try {
     );
     if (label === "curb") await page.waitForTimeout(1300); // settle street textures
     const sample = await page.evaluate(() => {
-      const { draw, events, count, open } = window.bt;
-      return { ...draw, events, count, open };
+      const { draw, events, count, open, coach } = window.bt;
+      return { ...draw, events, count, open, coach };
     });
+    // The mounted frame precedes the shell mirror. The road can bank
+    // differently at each stop, shifting even a stationary passenger.
+    const { landing, floor } = coaches.bus.entrance;
+    const target = new Vector3(landing, floor, bay).applyMatrix4(
+      new Matrix4().fromArray(sample.coach),
+    );
+    sample.floorError = target.distanceTo(new Vector3(sample.px, sample.base, sample.pz));
+    delete sample.coach;
     console.log(label, sample);
     assert.equal(sample.count, 1);
     assert.equal(sample.events, +transferred);
@@ -308,10 +322,8 @@ try {
   const closed = await shot("closed", 109.1, true);
   assert.ok(Math.abs(begin.side - curb.side) < 0.001);
   assert.ok(step.side > 1.3 && step.side < 1.8 && step.base > curb.base);
-  assert.ok(
-    Math.abs(aboard.side - 0.68) < 0.01 &&
-      Math.abs(aboard.side - closed.side) < 0.01,
-  );
+  assert.ok(aboard.floorError < 0.01);
+  assert.ok(closed.floorError < 0.01);
   assert.equal(closed.open, 0);
   const arrival = await shot("arrival", 170.1, true);
   await page.waitForTimeout(1000);
@@ -321,7 +333,7 @@ try {
   await page.waitForTimeout(900);
   const walking = await shot("walking", 174.8, true);
   console.log({ arrival, exit, landing, walking });
-  assert.ok(Math.abs(arrival.side - 0.68) < 0.01);
+  assert.ok(arrival.floorError < 0.01);
   assert.ok(exit.side > 1.3 && exit.side < 1.9);
   assert.ok(Math.abs(landing.side - 2.5) < 0.02 && landing.base < arrival.base);
   assert.ok(Math.hypot(walking.px - landing.px, walking.pz - landing.pz) > 0.7);

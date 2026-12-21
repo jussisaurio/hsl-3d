@@ -4,6 +4,7 @@ import { coachDesigns } from "./coach-designs.js";
 // UV.x packs a seat slot and a fractional face coordinate. Keep a
 // distinct slot for the operator through CPU mesh creation and GLSL.
 export const driverSlot = 200;
+const standardPlinth = 0.977;
 const bankInsets = [0.287, 0.739];
 const rowOffsets = [-0.25, 0.25];
 const sides = [-1, 1];
@@ -17,7 +18,7 @@ function passengerPresent(slot, window) {
 export function compileCoach(design) {
   const { length, width, sections, bayCount, jointGap, endMargin, driverX } =
     design;
-  const { runningGear, operator } = design;
+  const { runningGear, operator, floor, recess } = design;
   const columnPitch = operator?.columnPitch;
   if (
     !["wheel", "lever"].includes(operator?.control) ||
@@ -47,6 +48,12 @@ export function compileCoach(design) {
   if (
     ![length, width, jointGap, endMargin, driverX].every(Number.isFinite) ||
     !(
+      Number.isFinite(floor) &&
+      floor > 0 &&
+      floor < standardPlinth &&
+      Number.isFinite(recess) &&
+      recess > 0 &&
+      recess < width / 2 &&
       pitch >= 1.2 &&
       width >= 2.2 &&
       Number.isInteger(bayCount) &&
@@ -85,7 +92,8 @@ export function compileCoach(design) {
         const cab = leading && i === 0;
         const door = entries.includes(i);
         if (door) doors.push(z);
-        const plinth = local > (design.raisedAfter ?? Infinity) ? 1.125 : 0.977;
+        const plinth =
+          local > (design.raisedAfter ?? Infinity) ? 1.125 : standardPlinth;
         const facing = reverse.includes(i) ? 1 : -1;
         const rows = rowOffsets.map((offset) => {
           const t = local + offset * pitch;
@@ -159,6 +167,18 @@ export function compileCoach(design) {
   return {
     design,
     runningGear,
+    // The shell is built on -X and mirrored in the street. Distances
+    // from the centreline are positive towards the pavement in simulation.
+    entrance: {
+      floor,
+      flank: width / 2,
+      landing: width / 2 - 0.595,
+      sillDepth: 0.29,
+      halfOpening: pitch / 2 - 0.034,
+      lintel: 2.59,
+      shellCut: -width / 2 + recess,
+      cabinCut: -width / 2 + 0.165,
+    },
     rearAxle: tail.centre + tail.axle,
     rail:
       sections.length === 3 ? railSamples(length / 2, segment / 2) : undefined,

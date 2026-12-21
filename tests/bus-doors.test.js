@@ -3,8 +3,9 @@ import { test } from "node:test";
 import * as T from "three";
 import { closeModel } from "../cabin-model.js";
 import { model } from "../vehicle-model.js";
+import { finishStride } from "../coach-doors.js";
 import { aperture } from "../simulation/bus-door-motion.js";
-import { coaches } from "../domain/coach.js";
+import { coaches, compileCoach } from "../domain/coach.js";
 import { carriageBounds } from "../carriage-view.js";
 import { indexVehicle } from "../fleet-buffers.js";
 
@@ -125,3 +126,34 @@ for (const mode of ["bus", "tram"]) {
     assert(n > 0);
   });
 }
+
+test("an altered entrance moves the cabin floor, sill and shell opening together", () => {
+  for (const floor of [0.605, 0.695]) {
+    const layout = compileCoach({ ...coaches.bus.design, width: 2.85, floor });
+    const { body } = closeModel("bus", layout);
+    const mesh = new T.Mesh(
+      body,
+      new T.MeshBasicMaterial({ side: T.DoubleSide }),
+    );
+    for (const z of layout.doors) {
+      for (const x of [-0.75, -layout.width / 2 - 0.03]) {
+        const ray = new T.Raycaster(
+          new T.Vector3(x, 1, z),
+          new T.Vector3(0, -1, 0),
+        );
+        const hit = ray.intersectObject(mesh)[0];
+        assert.ok(hit && Math.abs(hit.point.y - floor) < 0.002, hit?.point.y);
+      }
+      const ray = new T.Raycaster(
+        new T.Vector3(-2, floor + 0.01, z),
+        new T.Vector3(1, 0, 0),
+        0,
+        1.1,
+      );
+      const fixed = ray
+        .intersectObject(mesh)
+        .filter((hit) => body.attributes.coat.getW(hit.face.a) < finishStride);
+      assert.equal(fixed.length, 0);
+    }
+  }
+});

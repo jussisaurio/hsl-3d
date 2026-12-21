@@ -6,10 +6,11 @@ import {
   stoppedSpeed,
 } from "../domain/vehicle-instruments.js";
 import { coaches } from "../domain/coach.js";
-import { coachGrade } from "../domain/coach-grade.js";
+import { coachMount } from "../domain/coach-grade.js";
 import { pedestrian } from "./pedestrian-state.js";
 
 const duration = 1.65;
+const maxPavementGap = 1.58;
 const smooth = (t) => {
   t = Math.min(1, Math.max(0, t));
   return t * t * (3 - 2 * t);
@@ -55,14 +56,39 @@ export function stableOpening(v, stream, time) {
   return false;
 }
 
-function platform(v, c, s, stops) {
+// Use the same path for collision probes and both directions of travel.
+// Blend onto the coach's YXZ transform before the leading foot meets the
+// sill. At the pavement end, stay on the original walking corridor.
+function crossing(v, layout, world, bay, side, along) {
+  const { floor, flank, landing } = layout.entrance;
+  const mount = coachMount(v, layout, world.height, world.height(v.x, v.z));
+  const point = {};
+  // Complete the step with 40 cm left for the leading foot.
+  const start = Math.min(side, flank + 1.12);
+  const rise = start - flank - 0.4;
+  return (f, pavement, out) => {
+    const lateral = side + (landing - side) * f;
+    const aft = bay + along * (1 - smooth(f / 0.33));
+    const lift = smooth((start - lateral) / rise);
+    mount(lateral, floor, aft, point, lift);
+    out.px = v.x + point.x;
+    out.pz = v.z + point.z;
+    out.y = pavement + lift * (point.y - pavement);
+  };
+}
+
+function platform(v, c, s, stops, layout) {
   for (const { x, z, angle, mode, code: id, services } of stops) {
-    if (mode !== "bus" || Math.abs(x - v.x) > 11 || Math.abs(z - v.z) > 11) continue;
-    const side = dot(x - v.x, z - v.z, c, s);
+    if (
+      mode !== v.mode ||
+      Math.abs(dot(x - v.x, z - v.z, -s, c)) > layout.length / 2 + 4.6
+    )
+      continue;
+    const gap = dot(x - v.x, z - v.z, c, s) - layout.entrance.flank;
     // The stop faces the roadway. Reject the pole for the other direction.
     if (
-      side >= 1.8 &&
-      side < 3.5 &&
+      gap >= 0.52 &&
+      gap < 2.22 &&
       s * Math.cos(angle) - c * Math.sin(angle) > 0.83 &&
       services.includes(v.line)
     )
@@ -71,14 +97,12 @@ function platform(v, c, s, stops) {
   return null;
 }
 
-function safe(p, v, c, s, bay, side, along, list, world) {
+function safe(p, v, path, list, world) {
   const posts = world.obstacles(p.px, p.pz, 4, true);
+  const probe = {};
   for (let i = 0; i <= 8; i++) {
-    const f = i / 8;
-    const lateral = side + (0.68 - side) * f;
-    const aft = bay + along * (1 - smooth(f / 0.33));
-    const x = v.x + lateral * c - aft * s,
-      z = v.z + lateral * s + aft * c;
+    path(i / 8, 0, probe);
+    const { px: x, pz: z } = probe;
     if (
       Number.isFinite(world.roof(x, z)) ||
       Number.isFinite(world.roof(x + 0.4, z)) ||
@@ -96,7 +120,7 @@ function safe(p, v, c, s, bay, side, along, list, world) {
     for (const stop of world.stops) {
       const { x: u, z: w } = stop;
       if ((x - u) ** 2 + (z - w) ** 2 < 0.77 ** 2) return false;
-      if (insideShelter(stop,x,z,2.43,1.13)) return false;
+      if (insideShelter(stop, x, z, 2.43, 1.13)) return false;
     }
     for (const q of list)
       if (q !== p && (q.px - x) ** 2 + (q.pz - z) ** 2 < 0.78 ** 2)
@@ -109,12 +133,14 @@ function safe(p, v, c, s, bay, side, along, list, world) {
         dc = Math.cos(a),
         ds = Math.sin(a);
       const ahead = dot(x - other.x, z - other.z, ds, -dc);
-      const layout = other.mode === "bus" && world.busLayout || coaches[other.mode];
+      const layout =
+        (other.mode === "bus" && world.busLayout) || coaches[other.mode];
       const half = layout.length / 2 + 0.6;
       if (
         ahead > -half &&
         ahead < half + duration * Math.max(0, other.speed || 0) &&
-        Math.abs(dot(x - other.x, z - other.z, dc, ds)) < layout.width / 2 + 0.68
+        Math.abs(dot(x - other.x, z - other.z, dc, ds)) <
+          layout.width / 2 + 0.68
       )
         return false;
     }
@@ -139,7 +165,7 @@ export function candidate(v, list, world, used, released) {
   const angle = (v.angle * Math.PI) / 180,
     c = Math.cos(angle),
     s = Math.sin(angle);
-  const origin = platform(v, c, s, world.stops);
+  const origin = platform(v, c, s, world.stops, layout);
   if (!world.cars || !origin) return;
   for (const p of list) {
     if (
@@ -154,27 +180,39 @@ export function candidate(v, list, world, used, released) {
       p.raise > 0.18 ||
       !p.dt ||
       !p.length ||
-      Math.abs(p.px - v.x) > layout.length/2 + 1.6 ||
-      Math.abs(p.pz - v.z) > layout.length/2 + 1.6
+      Math.abs(p.px - v.x) > layout.length / 2 + 1.6 ||
+      Math.abs(p.pz - v.z) > layout.length / 2 + 1.6
     )
       continue;
     const side = dot(p.px - v.x, p.pz - v.z, c, s);
+    const gap = side - layout.entrance.flank;
     // A sidewalk walker already alongside the bus. Never cross a traffic
     // lane, traverse a shelter, or pull in a walker from the far side.
-    if (side < 2.04 || side > 2.86 || Math.abs(dot(p.dx, p.dz, c, s)) > 0.35)
+    if (
+      gap < 0.76 ||
+      gap > maxPavementGap ||
+      Math.abs(dot(p.dx, p.dz, c, s)) > 0.35
+    )
       continue;
     for (const bay of layout.doors) {
       const along = dot(p.px - v.x, p.pz - v.z, -s, c) - bay;
       if (
-        Math.abs(along) > Math.min(0.88, (side - 1.6) * 0.84) ||
+        Math.abs(along) > Math.min(0.88, (gap - 0.32) * 0.84) ||
         along * dot(p.vx, p.vz, -s, c) > 0.17
       )
         continue;
-      if (!safe(p, v, c, s, bay, side, along, list, world)) continue;
-      const body = pedestrian({ ...p, locked: true, ground: 0, vehicleMode: v.mode });
+      const path = crossing(v, layout, world, bay, side, along);
+      if (!safe(p, v, path, list, world)) continue;
+      const body = pedestrian({
+        ...p,
+        locked: true,
+        ground: 0,
+        vehicleMode: v.mode,
+      });
       body.dir = p.dir + p.lean;
       return {
         v,
+        layout,
         service: instrumentSample(v),
         origin,
         originX: v.x,
@@ -199,11 +237,11 @@ export function candidate(v, list, world, used, released) {
 // Never infer a pavement from the pole alone.
 function exitLane(r, list, world) {
   let checks = 0;
-  const { v, bay } = r;
+  const { v, bay, layout } = r;
   const a = (v.angle * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a);
-  const stop = platform(v, c, s, world.stops);
+  const stop = platform(v, c, s, world.stops, layout);
   if (!stop || stop === r.origin || !world.cars) return;
   const x = v.x - bay * s,
     z = v.z + bay * c;
@@ -221,7 +259,8 @@ function exitLane(r, list, world) {
       continue;
     const cross = c * p.dz - s * p.dx;
     const side = ((p.x - x) * p.dz - (p.z - z) * p.dx) / cross;
-    if (!(side >= 2.1 && side <= 2.86)) continue;
+    const gap = side - layout.entrance.flank;
+    if (!(gap >= 0.82 && gap <= maxPavementGap)) continue;
     const px = x + c * side,
       pz = z + s * side;
     const at = dot(px - p.x, pz - p.z, p.dx, p.dz);
@@ -255,7 +294,8 @@ function exitLane(r, list, world) {
       })
     )
       continue;
-    if (!safe({ px, pz }, v, c, s, bay, side, 0, list, world)) continue;
+    const path = crossing(v, layout, world, bay, side, 0);
+    if (!safe({ px, pz }, v, path, list, world)) continue;
     return {
       side,
       floor,
@@ -296,16 +336,12 @@ function rejoin(q, lane, clock) {
 }
 
 export function advance(r, world) {
-  const { v, body: q, bay, along, side } = r;
-  const angle = (v.angle * Math.PI) / 180,
-    c = Math.cos(angle),
-    s = Math.sin(angle);
+  const { v, body: q, bay, along, side, layout } = r;
+  const angle = (v.angle * Math.PI) / 180;
   const t = Math.max(0, Math.min(1, (world.time - r.start) / duration));
   const travel = r.exit ? Math.max(0, (t - 0.22) / 0.78) : t;
   const progress = travel * travel * (3 - 2 * travel);
   const f = r.exit ? 1 - progress : progress;
-  const lateral = side + (0.68 - side) * f,
-    aft = bay + along * (1 - smooth(f / 0.33));
   const yaw = -angle - Math.PI / 2;
   const delta = yaw - r.angle;
   q.dir =
@@ -317,39 +353,27 @@ export function advance(r, world) {
       Math.PI * smooth(t / 0.32) +
       Math.atan2(Math.sin(turn), Math.cos(turn)) * smooth((t - 0.72) / 0.28);
   }
-  const grade = coachGrade(
-    v,
-    -angle,
-    (world.busLayout ?? coaches.bus).length,
-    world.height,
-    world.height(v.x, v.z),
-  );
-  const floor =
-    grade.level +
-    0.651 +
-    lateral * Math.sin(grade.bank) -
-    aft * Math.sin(grade.slope);
-  // Raise before the leading foot reaches the yellow sill.
-  const lift = smooth(
-    (Math.min(side, 2.4) - lateral) / Math.min(0.78, side - 1.68),
-  );
-  q.y = r.floor + (floor - r.floor) * lift;
-  const x = v.x + lateral * c - aft * s,
-    z = v.z + lateral * s + aft * c;
+  crossing(v, layout, world, bay, side, along)(f, r.floor, q);
   q.walk =
     (1 - smooth((t - 0.72) / 0.28)) *
     (r.pace + (0.79 - r.pace) * smooth(t / 0.35));
 
   if (r.exit) q.walk = smooth((t - 0.16) / 0.27);
-  q.phase = (r.phase + (progress * (side - 0.68)) / (1.27 * q.size)) % 1;
-  q.ax = q.px = x;
-  q.az = q.pz = z;
+  q.phase =
+    (r.phase +
+      (progress * (side - layout.entrance.landing)) / (1.27 * q.size)) %
+    1;
+  q.ax = q.px;
+  q.az = q.pz;
   return q;
 }
 
 export function transfers() {
-  const released = [], aboard = new Map();
-  let next = 0, used = new WeakSet(), live = false;
+  const released = [],
+    aboard = new Map();
+  let next = 0,
+    used = new WeakSet(),
+    live = false;
 
   // Run even when the street is offscreen. The local pose list may omit
   // a valid stream, so consult its latest report before expiring a rider.
@@ -369,9 +393,13 @@ export function transfers() {
     }
     for (const [v, r] of aboard) {
       const stream = world.history(v.id, true);
-      if (stream?.pose !== v || !sameInstrumentRun(r.service, v) ||
-          world.time < r.start - 0.2 ||
-          world.time - Math.max(v.time, stream.points.at(-1)?.time ?? -Infinity) > 12) {
+      if (
+        stream?.pose !== v ||
+        !sameInstrumentRun(r.service, v) ||
+        world.time < r.start - 0.2 ||
+        world.time - Math.max(v.time, stream.points.at(-1)?.time ?? -Infinity) >
+          12
+      ) {
         aboard.delete(v);
         used.delete(r.p);
       }
@@ -427,5 +455,12 @@ export function transfers() {
       list.push(body);
     }
   }
-  return { begin, step, released, get used() { return used; } };
+  return {
+    begin,
+    step,
+    released,
+    get used() {
+      return used;
+    },
+  };
 }

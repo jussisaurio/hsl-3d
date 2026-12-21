@@ -1,13 +1,16 @@
-import {finishStride} from "./coach-doors.js";
+import { finishStride } from "./coach-doors.js";
 import { BufferAttribute } from "three";
 
 // Excise boarding apertures during mesh construction, never using a fragment
 // discard. A flat face can span both doors. Interpolate all channels to
 // preserve corner normals and continuous livery coordinates.
-export function cutBoardingBays(body, centres, step, inner) {
+export function cutBoardingBays(body, { doors, entrance }, open) {
   const keys = ["position", "normal", "uv", "coat"];
-  const half = step * 0.5 - 0.034;
-  for (const centre of centres) {
+  const { floor, lintel, halfOpening: half, cabinCut, shellCut } = entrance;
+  // Retain the floor triangles and sill at the lower clipping plane.
+  const bottom = floor + 0.0001;
+  const inner = open ? cabinCut : shellCut;
+  for (const centre of doors) {
     const attrs = keys.map((k) => body.attributes[k]);
     const [position, , , coat] = attrs;
     const chunks = [];
@@ -53,10 +56,10 @@ export function cutBoardingBays(body, centres, step, inner) {
       const j = 3 * i;
       if (
         coat.getW(i) >= finishStride ||
-        Math.max(p[j], p[j + 3], p[j + 6]) < -1.4 ||
+        Math.max(p[j], p[j + 3], p[j + 6]) < shellCut - entrance.sillDepth ||
         Math.min(p[j], p[j + 3], p[j + 6]) >= inner ||
-        Math.max(p[j + 1], p[j + 4], p[j + 7]) <= 0.6261 ||
-        Math.min(p[j + 1], p[j + 4], p[j + 7]) >= 2.59 ||
+        Math.max(p[j + 1], p[j + 4], p[j + 7]) <= bottom ||
+        Math.min(p[j + 1], p[j + 4], p[j + 7]) >= lintel ||
         Math.max(p[j + 2], p[j + 5], p[j + 8]) <= centre - half ||
         Math.min(p[j + 2], p[j + 5], p[j + 8]) >= centre + half
       )
@@ -70,8 +73,8 @@ export function cutBoardingBays(body, centres, step, inner) {
         1,
       );
       if (rest.length) rest = clip(rest, 2, centre + half, -1);
-      if (rest.length) rest = clip(rest, 1, 0.6261, 1);
-      if (rest.length) rest = clip(rest, 1, 2.59, -1);
+      if (rest.length) rest = clip(rest, 1, bottom, 1);
+      if (rest.length) rest = clip(rest, 1, lintel, -1);
       if (rest.length) clip(rest, 0, inner, -1);
     }
     copy(position.count);

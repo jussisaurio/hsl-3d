@@ -93,8 +93,6 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
   const { paint, accent } = liveries[mode];
   const { length, width: w } = layout ? bodySize(layout) : fleetBodies[mode];
   const pieces = [], boxes = new Map();
-  const apertures = [];
-  let doorStep;
   let leaf = 0;
   function part(g, x, y, z, c, finish = 0, sx = 1, sy = 1, sz = 1) {
     const piece = { g, x, y, z, c, finish:finish+leaf, sx, sy, sz };
@@ -218,9 +216,8 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           const door = s < 0 && bay.door;
           if (door) {
             // HFP reports any door. Simulate all curbside bays together.
-            doorStep = step;
             const rim = tram ? accent : ink;
-            apertures.push(a);
+            const { floor, shellCut } = layout.entrance;
             const x=flank+s*.075;
             for (const dir of [-1,1]) {
               const centre=a+dir*step*.243;
@@ -246,8 +243,8 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             part(button,x+s*.049,1.295,a+step*.5-.056,"#62e492",2);
             // The medium shell has no seats. A dark vestibule fills
             // its recess while the interior batch resolves.
-            if(!open)box(-1.07,1.6,a,.025,2.02,step,ink);
-            box(-side+.045,.599,a,.29,.052,step-.052,"#ffb128");
+            if(!open)box(shellCut + 0.04,1.6,a,.025,2.02,step,ink);
+            box(-side+.045,floor - 0.027,a,layout.entrance.sillDepth,.052,step-.052,"#ffb128");
             continue;
           }
           if (open) {
@@ -375,8 +372,8 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
     }
   } else throw new Error("Missing body builder for " + mode);
   const shell = assemble(pieces, mode);
-  const body = apertures.length
-    ? cutBoardingBays(shell, apertures, doorStep, open ? -w / 2 + .165 : -1.11)
+  const body = near && isCoach(mode) && layout.doors.length
+    ? cutBoardingBays(shell, layout, open)
     : shell;
   return open ? { body, glass: assemble(glazing, mode) } : { body };
 }

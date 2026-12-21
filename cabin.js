@@ -14,7 +14,7 @@ export function cabin({ part, box, layout, car, bus }) {
     box(x, y, z + t, a, b, c, colour, 0, finish === 15 ? 29 : finish, angle);
   const start = -d * 0.5,
     end = d * 0.5;
-  const floor = 0.626;
+  const { floor } = layout.entrance;
   fixture(0, floor - 0.036, 0, w - 0.08, 0.072, d - 0.04, "#333f4d", 30);
   for (const s of [-1, 1]) {
     fixture(s * (side - 0.078), 0.965, 0, 0.112, 0.84, d - 0.09, "#485767");
