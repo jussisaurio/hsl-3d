@@ -1,3 +1,4 @@
+import { stopRadius, stopPreparationRange } from "../domain/street.js";
 import { linkCity } from "../optics.js";
 import { primeHiddenMesh } from "../prime-mesh.js";
 
@@ -169,7 +170,7 @@ export function navigationWarmup({
   function overview(deadline) {
     const { x, z, distance, now } = view();
     if (compact && !stationReady() && now < 9500) return;
-    if (distance >= 540 && distance < 1600) {
+    if (distance >= stopRadius && distance < stopPreparationRange) {
       if (!compact) field(deadline);
       if (!scanned && !scanning) offer(scan);
       signals.warm(x, z, prime);

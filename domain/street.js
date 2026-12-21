@@ -9,6 +9,8 @@ export const walkingProfile = Object.freeze({
 
 // Both distances are in metres. Only the stop radius affects page coverage.
 export const stopRadius = 540;
+export const stopPreparationRange = 1600;
+export const centralRideRadius = 2150;
 // Reuse the local set across small movements. Keep the 350 m Walk
 // search radius covered everywhere inside that movement allowance.
 export const stopRefreshDistance = 68;

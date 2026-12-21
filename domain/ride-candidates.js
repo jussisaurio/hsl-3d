@@ -1,3 +1,4 @@
+import { centralRideRadius } from "./street.js";
 import { supportsRide } from "./fleet-assets.js";
 import { sameService } from "./service.js";
 
@@ -19,7 +20,7 @@ export function pickRide(vehicles, time, current, random = Math.random) {
     if (v.id === current?.id || !moving(v, time)) continue;
     const d = Math.hypot(v.x, v.z);
     if (d > 5500) continue;
-    const central = d < 2150;
+    const central = d < centralRideRadius;
     let group = groups.get(v.mode);
     if (!group || (central && !group.central)) {
       group = { central, vehicles: [] };

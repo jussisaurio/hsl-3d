@@ -142,3 +142,27 @@ test("an unreadable façade reply falls back to painting the atlas once", async 
   assert.deepEqual([...atlas.image.data], [1, 2, 3, 0, 4, 5, 6, 255]);
   atlas.dispose();
 });
+
+test("aborting a job retires its worker and ignores late inputs", async () => {
+  const worker = fixture();
+  const controller = new AbortController();
+  const routes = Promise.withResolvers();
+  const result = workerJob(() => worker, routes.promise, [], controller.signal);
+  controller.abort();
+  routes.resolve([1, 2]);
+  await assert.rejects(result, { name: "AbortError" });
+  assert.equal(worker.terminations, 1);
+  assert.equal(worker.onmessage, null);
+  assert.deepEqual(worker.posts, []);
+  await assert.rejects(
+    workerJob(
+      () => {
+        throw Error("spawned");
+      },
+      undefined,
+      [],
+      controller.signal,
+    ),
+    { name: "AbortError" },
+  );
+});

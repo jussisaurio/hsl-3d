@@ -71,7 +71,7 @@ import { renderCity, compileCity } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
-import { installStops, updateStops, primeStops, benchVisible } from "./stops.js";
+import { installStops, updateStops, primeStops, benchVisible, cancelStopLabels } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -682,6 +682,7 @@ const mapLoop = mountMapLoop({
   idle() { if (!regional) bindTile(renderer, camera, true); },
   pause() {
     warmup.cancel();
+    cancelStopLabels();
     movement.suspend(true);
     resetCameraInput();
     sprint?.pause();
@@ -1029,6 +1030,7 @@ function frame(now, elapsed, targetRate, rate) {
   const enabled = atlas.update(x, z, yaw, w, h, idleLocal);
   if (enabled !== regional) {
     regional = enabled;
+    if (regional) cancelStopLabels();
     document.body.classList.toggle("regional", regional);
   }
   // Compose above the vehicle panel without moving the tracked ground point.

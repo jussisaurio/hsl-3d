@@ -1,5 +1,6 @@
 import { departureSigns } from "./application/departure-signs.js";
 import { stopReference } from "./domain/stop-reference.js";
+import { stopLabelCache } from "./presentation/stop-label-cache.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { streetRegister } from "./street-register.js";
 import { nearestStops } from "./domain/street-stop.js";
@@ -232,64 +233,17 @@ export function installStops(scene) {
     .catch((e) => console.warn("Platform detail unavailable", e));
 }
 
-// Keep the GPU working set at 64 signs. Prepare the next neighbourhood
-// from already loaded records without initiating speculative map fetches.
-const prepared = new Map();
-let busy = false, unavailable = false, warmed = false;
-let warmX = Infinity, warmZ = Infinity, warmCount = -1;
-function prepareLabels(x, z, dist, warm) {
-  const count = streetRegister.count;
-  if (!count || busy || unavailable || dist > 1600 ||
-      !globalThis.OffscreenCanvas || !globalThis.Worker ||
-      !globalThis.requestIdleCallback) return;
-  if (warmCount === count && (x-warmX)**2+(z-warmZ)**2 < 700**2) return;
-  // Do not race the mobile opening meshes. primeStops runs on idle.
-  const compact = compactDevice();
-  warmed ||= warm || dist < 540;
-  if ((compact && !warmed) || navigating()) return;
-  busy = true;
-  requestIdleCallback(async () => {
-    busy = false;
-    if (document.hidden || navigating()) return;
-    warmX = x;
-    warmZ = z;
-    warmCount = count;
-    // The central overview is the departure point for random rides.
-    // The ride selector prefers vehicles within 2150 m of the origin.
-    const central = !compact && x*x+z*z < 900**2;
-    const reach = central ? 2700 : 1400;
-    const a = central ? 0 : x, b = central ? 0 : z;
-    const range = r => (r.x-a)**2+(r.z-b)**2;
-    const rows = streetRegister.candidates(a,b,reach);
-    const limit = compact ? 128 : 448;
-    const next = rows.filter(r => range(r) <= reach**2)
-      .sort((l,r) => range(l)-range(r)).slice(0,limit);
-    const batch = next.filter(r => !prepared.has(r.code));
-    if (!batch.length) return;
-    busy = true;
-    try {
-      const data = await workerJob(
-        () => new Worker(new URL("./stop-label.worker.js", import.meta.url), { type: "module" }),
-        batch,
-      );
-      // Refresh recency for retained signs before admitting newcomers.
-      for (const row of next) {
-        const code = row.code, stored = prepared.get(code);
-        if (!stored) continue;
-        prepared.delete(code);
-        prepared.set(code, stored);
-      }
-      for (const [code,layer] of data.layers) {
-        if (prepared.size >= limit) prepared.delete(prepared.keys().next().value);
-        prepared.set(code,{layer,palette:data.palette});
-      }
-    } catch {
-      unavailable = true;
-    } finally {
-      busy = false;
-    }
-  });
-}
+const prepared = stopLabelCache({
+  registry: streetRegister,
+  compact: compactDevice,
+  available: () => globalThis.OffscreenCanvas && globalThis.Worker,
+  idle: () => !document.hidden && !navigating(),
+  paint: (rows, signal) => workerJob(
+    () => new Worker(new URL("./stop-label.worker.js", import.meta.url), { type: "module" }),
+    rows, [], signal,
+  ),
+});
+export const cancelStopLabels = prepared.cancel;
 
 export function refreshStopBoard(ref) {
   const slot = labels.findIndex(row => row?.shelter?.display && stopReference(row) === ref);
@@ -298,7 +252,7 @@ export function refreshStopBoard(ref) {
   atlas.needsUpdate=true;
 }
 function label(i,row) {
-  const cached = prepared.get(row.code);
+  const cached = prepared.get(row);
   const start = i*128*128;
   if (cached) restoreLabel(words,start,cached.layer,cached.palette);
   else atlas.image.data.set(paintLabel(ctx,row), start*4);
@@ -461,10 +415,10 @@ export function primeStops(renderer, x, z, dist) {
 export function updateStops(x, z, dist, warm=false) {
   if (!group) return;
   streetRegister.prepare(x,z);
-  prepareLabels(x,z,dist,warm);
+  prepared.prepare(x,z,dist,warm);
   // @ride islands
   updateIslands(x, z, dist);
-  const visible = withinDetail(dist, 540, group.visible, 55);
+  const visible = withinDetail(dist, stopRadius, group.visible, 55);
   if (group.visible !== visible) invalidateSun();
   group.visible = visible;
   if (!requestedMap) preparePoster(dist);
