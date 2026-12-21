@@ -193,3 +193,27 @@ test("frame lab reads by name through wrap and resolves delayed GPU samples to t
     delete globalThis.location;
   }
 });
+
+import { adjacentDrawProbe, cityDraw } from "../tools/frame-probes.js";
+import { rideRenderTransform } from "../ride-render-lab.js";
+
+test("street and ride comparisons replace only the city draw", () => {
+  const draw = cityDraw(main);
+  assert.match(draw, /^renderCity\(/);
+  assert.throws(() => cityDraw(main.replace(draw, "")), /one city draw/);
+  assert.throws(() => cityDraw(main + draw), /one city draw/);
+  const adjacent = adjacentDrawProbe(main);
+  assert.match(adjacent, /cut===7/);
+  parseAst(adjacent);
+  for (const fine of [false, true]) {
+    const transform = rideRenderTransform({ main, images: true, fine });
+    const output = transform(main, "/main.js");
+    assert.match(output, /if\(!session.follow\)/);
+    assert.equal(output.split("cameraInput.endFrame()").length, 2);
+    assert.match(
+      output,
+      fine ? /window.oldStride=true/ : /controlCity\(renderer/,
+    );
+    parseAst(output);
+  }
+});

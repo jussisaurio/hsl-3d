@@ -405,3 +405,123 @@ test("Fly to Pan uses the terrain below the focus when rejoining the orbit", () 
   close(pose.elevation, Math.atan2(80, 60));
   close(pose.distance, 100);
 });
+
+import { createCameraInput } from "../application/camera-input.js";
+import { mapPitch } from "../domain/projection.js";
+import { installCameraControls } from "../presentation/camera-controls.js";
+
+function controls(distance = 1000) {
+  const { session, targets } = scene();
+  const viewport = { width: 390, height: 844, fov: 51, top: 87, left: 18, shiftX: 24, shiftY: -41 };
+  const orbit = {
+    x: 8, z: 17, yaw: -1.3, elevation: 0.84, distance, targetDistance: distance,
+    shift(dx, dz) { this.x += dx; this.z += dz; },
+  };
+  const work = [];
+  let ship = false;
+  const input = createCameraInput({
+    ...targets, session, viewport, orbit,
+    shipTracked: () => ship, now: () => 10,
+    moveGround: (x, z) => work.push([x, z]),
+    gestureWork: () => work.push("gesture"),
+    zoomWork: () => work.push("zoom"),
+    lookedAround: () => work.push("look"),
+  });
+  return { input, session, viewport, orbit, work, followShip() { ship = true; } };
+}
+
+test("pinching and twisting keep the same ground point under the moving midpoint across regional tilt and zoom limits", () => {
+  for (const [distance, factor] of [[6, .3], [1800, 1.65], [3650, .45], [29000, 2]]) {
+    const { input, viewport, orbit } = controls(distance);
+    const { width, height, left, top, fov, shiftX, shiftY } = viewport;
+    const camera = new PerspectiveCamera(fov, width / height, 1, 90000);
+    camera.setViewOffset(width, height, shiftX, shiftY, width, height);
+    function place() {
+      const { distance, yaw, elevation, x, z } = orbit;
+      const pitch = mapPitch(elevation, distance);
+      const reach = distance * Math.cos(pitch);
+      camera.position.set(x + reach * Math.sin(yaw), distance * Math.sin(pitch), z + reach * Math.cos(yaw));
+      camera.lookAt(x, 0, z);
+      camera.updateMatrixWorld();
+    }
+    place();
+    const ray = new Vector3(.3, -.2, 0).unproject(camera).sub(camera.position);
+    const point = camera.position.clone().addScaledVector(ray, -camera.position.y / ray.y);
+    input.gestures.pinch(factor, left + .65 * width, top + .6 * height, 1.2,
+                         left + .35 * width, top + .55 * height);
+    place();
+    point.project(camera);
+    assert(Math.abs(point.x + .3) < 1e-6);
+    assert(Math.abs(point.y + .1) < 1e-6);
+    const { min, max } = input.targets.map.limits;
+    close(orbit.distance, Math.min(max, Math.max(min, distance * factor)));
+    close(orbit.targetDistance, orbit.distance);
+  }
+});
+
+test("tracked subjects keep the centre and seat gestures stay inside the ride", () => {
+  for (const mode of ["ship", "follow", "passenger"]) {
+    const { session, input, orbit, followShip, work } = controls();
+    if (mode === "ship") followShip();
+    else {
+      session.select({ id: "fixture", mode: "bus" }, true);
+      session.track(mode);
+    }
+    input.gestures.pinch(.8, 24, 91, .2, 56, 103);
+    assert.deepEqual([orbit.x, orbit.z], [8, 17]);
+    if (mode === "passenger") {
+      assert.deepEqual(work, ["look"]);
+      close(input.targets.ride.yaw, .328);
+      close(input.targets.ride.pitch, .048);
+      close(input.targets.ride.value, .8);
+      close(orbit.distance, 1000);
+      input.centre();
+      close(input.targets.ride.yaw, 0);
+      close(input.targets.ride.value, 1);
+    } else {
+      close(orbit.distance, 800);
+      assert.deepEqual(work, ["zoom"]);
+    }
+  }
+});
+
+test("render motion hints use net pinch per frame and retire on suspension", () => {
+  const { input } = controls();
+  input.gestures.pinch(1.2, 300, 410);
+  assert(!input.panning(10, true));
+  input.gestures.pinch(1 / 1.2, 300, 410);
+  assert(input.panning(10, false));
+  input.endFrame();
+  assert(!input.panning(10, false));
+  input.gestures.pan(10, 4);
+  assert(input.panning(15, false));
+  input.reset();
+  assert(!input.panning(15, false));
+});
+
+test("mode buttons, compass and zoom release their handlers on teardown", () => {
+  const buttons = new Map();
+  function find(id) {
+    if (!buttons.has(id)) buttons.set(id, Object.assign(new EventTarget(), {
+      setAttribute(name, value) { this[name] = value; },
+    }));
+    return buttons.get(id);
+  }
+  const { input, orbit } = controls();
+  const modes = [];
+  const toolbar = installCameraControls(find, {
+    input, steer: mode => modes.push(mode), tilt: () => modes.push("tilt"),
+  });
+  toolbar.render("walk");
+  assert.equal(find("#mode-walk")["aria-pressed"], "true");
+  assert.equal(find("#mode-fly")["aria-pressed"], "false");
+  assert.equal(find("#steer").hidden, false);
+  const click = name => find("#" + name).dispatchEvent(new Event("click"));
+  for (const id of ["mode-walk", "steer", "mode-fly", "tilt", "north", "plus"]) click(id);
+  close(orbit.yaw, 0);
+  close(orbit.targetDistance, 700);
+  toolbar.dispose();
+  for (const id of buttons.keys()) click(id.slice(1));
+  assert.deepEqual(modes, ["walk", "pan", "fly", "tilt"]);
+  close(orbit.targetDistance, 700);
+});

@@ -1,6 +1,6 @@
 import { createStreetSchedule } from "./application/street-frame.js";
 import { createRegionalMap } from "./application/regional-map.js";
-import { regionalStart, mapLens, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
+import { regionalStart, mapLens, mapPitch, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
 import { vehicleProfiles, hasBody, isCoach, interiorReady, supportsRide } from "./domain/fleet-assets.js";
@@ -13,7 +13,9 @@ import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
-import { mapRange, WalkLens, RideLens, zoomTarget } from "./application/camera-lens.js";
+import { createCameraInput } from "./application/camera-input.js";
+import { installCameraControls } from "./presentation/camera-controls.js";
+import { WalkLens, RideLens } from "./application/camera-lens.js";
 import { navigationPose } from "./application/navigation-pose.js";
 import { FlightCamera } from "./application/flight-camera.js";
 import { placeLink } from "./application/place-link.js";
@@ -79,10 +81,8 @@ import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
   hiddenByBuilding,
-  orbitPitch,
   slideEye,
   roofFloor,
-  groundOffset,
   translateGround,
   walkLanding,
 } from "./domain/camera.js";
@@ -356,10 +356,6 @@ function warmNavigation(deadline) {
   // trackpad swipe. Prepare its second GL context in idle time too.
   atlas.warm(navigator.connection?.saveData);
 }
-function pitch(distance = dist) {
-  const t = clamp((distance - 2300) / (regionalStart - 2300), 0, 1);
-  return el + (Math.PI / 2 - 0.000001 - el) * t * t * (3 - 2 * t);
-}
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
@@ -447,21 +443,33 @@ const rideLens = new RideLens();
 const flyCamera = new FlightCamera({
   ground: freeCameraGround, roof: roofAt, walkRoof, entrance: entranceFloor, regionalStart,
 });
-const targets = {
-  walk: walkLens,
-  ride: rideLens,
-  fly: flyCamera,
-  map: {
-    limits: mapRange,
-    get value() { return dist; },
-    zoom(factor) {
-      targetDist = clamp(targetDist * factor, mapRange.min, mapRange.max);
-    },
-  },
+const inputViewport = {
+  get width() { return w; },
+  get height() { return h; },
+  get left() { return viewportX; },
+  get top() { return viewportY; },
+  get fov() { return camera.fov; },
+  get shiftX() { return camera.view?.enabled ? camera.view.offsetX : 0; },
+  get shiftY() { return camera.view?.enabled ? camera.view.offsetY : 0; },
 };
-function look(horizontal, vertical) {
-  if (rideLens.turn(horizontal, vertical)) hops.lookedAround();
-}
+const cameraInput = createCameraInput({
+  session, viewport: inputViewport, walk: walkLens, ride: rideLens, fly: flyCamera,
+  now: () => performance.now(), gestureWork, zoomWork, moveGround,
+  shipTracked: () => mapFocus.tracking,
+  lookedAround: () => hops.lookedAround(),
+  orbit: {
+    get yaw() { return yaw; },
+    set yaw(angle) { yaw = angle; },
+    get elevation() { return el; },
+    set elevation(angle) { el = angle; },
+    get distance() { return dist; },
+    set distance(value) { dist = value; },
+    get targetDistance() { return targetDist; },
+    set targetDistance(value) { targetDist = value; },
+    shift(dx, dz) { x += dx; z += dz; },
+  },
+});
+const { targets } = cameraInput;
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 const rideExit = ridePanelResource({
   load: () => import("./ride-exit.js"),
@@ -641,27 +649,15 @@ $("#home").onclick = () => {
   home();
   resetSelection();
 };
-// Positive yaw turns the view left. Positive pitch looks upwards.
-function turnView(left, up) {
-  if (session.chasing) look(left, up);
-  else if (session.steering) turnCamera(left, -up);
-  else {
-    yaw += left;
-    if (up) el = orbitPitch(el, -up);
-  }
-}
-function rotate(direction) {
-  turnView(-direction * Math.PI / 12, 0);
-}
-$("#left").onclick = () => rotate(-1);
-$("#right").onclick = () => rotate(1);
-$("#north").onclick = () => session.chasing ? rideLens.centre() : session.steering ? turnCamera(-yaw, 0) : (yaw = 0);
-$("#tilt").onclick = () => {
-  steer("pan");
-  if (session.chasing) untrack();
-  if (regional) targetDist = 1800;
-  el = overheadView(el, regional) ? obliquePitch : overheadPitch;
-};
+const cameraControls = installCameraControls($, {
+  input: cameraInput, steer,
+  tilt() {
+    steer("pan");
+    if (session.chasing) untrack();
+    if (regional) targetDist = 1800;
+    el = overheadView(el, regional) ? obliquePitch : overheadPitch;
+  },
+});
 function untrack() {
   const wasChasing = session.chasing, wasSeated = session.seated;
   session.navigate("pan");
@@ -682,13 +678,6 @@ $("#follow").onclick = () => {
   if (session.follow) return session.releaseFollow();
   if (session.observed) trackCamera("follow");
 };
-function zoom(factor) {
-  const target = zoomTarget(session, targets);
-  if (target === targets.map || target === flyCamera) zoomWork(performance.now());
-  target.zoom(factor);
-}
-$("#plus").onclick = () => zoom(0.7);
-$("#minus").onclick = () => zoom(1.43);
 const travel = travelKeys();
 const destination = {x:0, z:0};
 const foot = {x:0, y:0, z:0};
@@ -759,23 +748,7 @@ function steer(mode, exit) {
   onward = undefined;
   movement.setMode(mode);
   cutCamera();
-  $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
-  $("#mode-fly").setAttribute("aria-pressed", String(enabled && !session.walking));
-  $("#mode-walk").setAttribute("aria-pressed", String(session.walking));
-  $("#steer").hidden = !enabled;
-}
-$("#mode-pan").onclick = $("#steer").onclick = () => steer("pan");
-$("#mode-fly").onclick = () => steer("fly");
-$("#mode-walk").onclick = () => steer("walk");
-function turnCamera(dx, dy) {
-  session.releaseFollow();
-  if (session.walking) {
-    yaw += dx;
-    walkLens.turn(-dy);
-    return;
-  }
-  yaw += dx;
-  el = clamp(el + dy, -overheadPitch, overheadPitch);
+  cameraControls.render(mode);
 }
 function moveFly(right, back) {
   flyCamera.move(yaw, el, right, back, regional);
@@ -807,49 +780,6 @@ function moveGround(dx, dy) {
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
-let lastPan = -Infinity, pinchStart;
-function pan(dx, dy) {
-  lastPan = performance.now();
-  if (dx*dx+dy*dy > 16) gestureWork(performance.now());
-  const k = metresPerPixel(dist, h, camera.fov);
-  dy /= Math.max(0.22, Math.sin(pitch()));
-  moveGround(dx * k, dy * k);
-}
-function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
-  if (session.steering) { zoom(factor); yaw += rotation; return; }
-  if (session.chasing) {
-    zoom(factor);
-    look(rotation + (endX - px) * .004, (endY - py) * .004);
-    return;
-  }
-  if (factor !== 1) pinchStart ??= dist;
-  if (Math.abs(factor - 1) > .001) zoomWork(performance.now());
-  else if (Math.abs(rotation) > .004) gestureWork(performance.now());
-  px -= viewportX;
-  py -= viewportY;
-  const offset = camera.view?.enabled ? camera.view.offsetY : 0;
-  py += offset;
-  endY += offset;
-  endX -= viewportX;
-  endY -= viewportY;
-  const before = groundOffset(px, py, w, h, yaw, pitch(), camera.fov);
-  yaw += rotation;
-  targetDist = clamp(dist * factor, mapRange.min, mapRange.max);
-  if (!session.follow && !mapFocus.tracking) {
-    const after = groundOffset(
-      endX,
-      endY,
-      w,
-      h,
-      yaw,
-      pitch(targetDist),
-      camera.fov,
-    );
-    x += before[0] * dist - after[0] * targetDist;
-    z += before[1] * dist - after[1] * targetDist;
-  }
-  dist = targetDist;
-}
 installMapActivity(window, {
   wake, cancelNavigation: navigation.cancel, cancelBoarding: boarding.cancel,
   interruptTour, resetCameraInput,
@@ -858,23 +788,13 @@ installMapActivity(window, {
 const mapSelection = createMapSelection({ session, navigation, feed: serviceState });
 const gestures = installMapGestures(canvas, {
   mac, session,
-  view: {
-    get width() { return w; },
-    get height() { return h; },
-    get left() { return viewportX; },
-    get top() { return viewportY; },
-    targets,
-  },
+  view: inputViewport, targets,
   actions: {
-    pinch, pan, zoom, look, turn: turnCamera, tap: tapMap,
+    ...cameraInput.gestures, tap: tapMap,
     captureTap(e) {
       return mapSelection.capture(overlay.capture(
         e.clientX - viewportX, e.clientY - viewportY, e.pointerType === "touch",
       ));
-    },
-    orbit(horizontal, vertical) {
-      yaw += horizontal;
-      el = orbitPitch(el, vertical);
     },
     start() {
       search.hide();
@@ -891,6 +811,7 @@ const gestures = installMapGestures(canvas, {
 function resetCameraInput() {
   movement.hud?.releaseGuide();
   gestures.reset();
+  cameraInput.reset();
   travel.clear();
 }
 onSuspension(() => {
@@ -1180,7 +1101,7 @@ function frame(now) {
   }
   if (travel.active) {
     gestureWork(now);
-    travel.step(now - viewTime, dist, session.walking ? moveGround : moveFly, turnView, session.walking);
+    travel.step(now - viewTime, dist, session.walking ? moveGround : moveFly, cameraInput.turnView, session.walking);
   }
 
   if (mapFocus.playing) {
@@ -1272,7 +1193,7 @@ function frame(now) {
   const view = rig.place({
     session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
     travelling: mapFocus.tracking || mapFocus.playing,
-    x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: pitch(),
+    x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
     width: w, height: h, time: waveTime.value, elapsed: (now - viewTime) * .001,
   });
   viewTime = now;
@@ -1390,11 +1311,7 @@ function frame(now) {
     forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
     bindTile(renderer, camera);
-    // Check net motion across all touch events in this frame. Above
-    // 2300 m the camera also tilts as it transitions to the regional map.
-    const slowPinch = pinchStart !== undefined && dist < 2300 &&
-      Math.abs(dist - pinchStart) <= .002 * pinchStart;
-    const panning = (pinchStart !== undefined ? slowPinch : travel.active || now - lastPan < 55) &&
+    const panning = cameraInput.panning(now, travel.active) &&
       !session.follow && !mapFocus.playing && dist > 850;
     // Keep near glass and walk views native. A multisample refresh also
     // needs a separate depth resolve and raised street p95 in both views.
@@ -1412,7 +1329,7 @@ function frame(now) {
       activeWeather?.hide();
     }
   }
-  pinchStart = undefined;
+  cameraInput.endFrame();
   monitor?.mark('render');
   const incoming = session.walking && movement.hud?.incoming;
   // @frame overlay

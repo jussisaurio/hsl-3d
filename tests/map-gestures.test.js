@@ -54,6 +54,7 @@ function scene(viewName = "pan", captureTap = () => undefined) {
   const input = installMapGestures(canvas, {
     mac: true,
     session,
+    targets: view.targets,
     actions,
     view,
   });

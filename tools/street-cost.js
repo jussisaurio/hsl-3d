@@ -1,4 +1,4 @@
-import { exposeFrameLab } from "./frame-probes.js";
+import { adjacentDrawProbe, exposeFrameLab } from "./frame-probes.js";
 import { build, preview } from "vite";
 import { chromium } from "playwright";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -117,29 +117,7 @@ const plugin = {
     }
     if (id.endsWith("/" + file)) {
       assert(src.includes(match));
-      if (stage === "adjacent") {
-        const hook = "renderCity(renderer, scene, camera, quality,";
-        assert(
-          src.includes(hook) &&
-            src.includes("  pinchStart = undefined;\n  monitor?.mark('render');"),
-        );
-        src = src
-          .replace(
-            hook,
-            "renderCity(renderer, scene, camera, cut===7 ? 0 : quality,",
-          )
-          .replace(
-            "  pinchStart = undefined;\n  monitor?.mark('render');",
-            `
-  if (!regional) {
-    const hidden = window.streetHidden;
-    for (let i=0; i<hidden.length; i+=2) hidden[i].layers.mask=hidden[i+1];
-    hidden.length=0;
-  }
-  pinchStart = undefined;
-  monitor?.mark('render');`,
-          );
-      }
+      if (stage === "adjacent") src = adjacentDrawProbe(src);
       injected = true;
       return src.replace(match, replacement);
     }

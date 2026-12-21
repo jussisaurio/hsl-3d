@@ -1,3 +1,4 @@
+import { parseAst } from "vite";
 import assert from "node:assert/strict";
 
 // Dev-only Vite transforms. Stage comments are erased from the normal build.
@@ -174,9 +175,12 @@ export function ridePasses(src) {
     code = code.replace(needle, `lap("${key}"); ` + needle);
   }
   assert(code.includes("if (work.tiles) {"));
-  code = code.replace("if (work.tiles) {", `
+  code = code.replace(
+    "if (work.tiles) {",
+    `
     if (work.rideCut) (window.firstDraws ??= []).push(window.rideDraws=[]);
-    if (work.tiles) {`);
+    if (work.tiles) {`,
+  );
   return code.replace(
     "function frame(now) {",
     `
@@ -197,5 +201,48 @@ export function ridePasses(src) {
             function frame(now) {
               window.rideDraws = null;
           `,
+  );
+}
+
+// Render probes replace one draw statement. Preserve the surrounding
+// simulation, motion hints and weather clean-up for both treatments.
+export function cityDraw(src) {
+  const calls = [];
+  function visit(node) {
+    if (!node?.type) return;
+    if (
+      node.type === "ExpressionStatement" &&
+      node.expression.type === "CallExpression" &&
+      node.expression.callee.name === "renderCity"
+    )
+      calls.push(node);
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) child.forEach(visit);
+      else if (typeof child === "object") visit(child);
+    }
+  }
+  visit(parseAst(src));
+  assert.equal(calls.length, 1, "Expected one city draw");
+  const [call] = calls;
+  return src.slice(call.start, call.end);
+}
+
+export function adjacentDrawProbe(src) {
+  const draw = cityDraw(src);
+  const hook = "renderCity(renderer, scene, camera, quality,";
+  assert(draw.includes(hook));
+  const treatment = draw.replace(
+    hook,
+    "renderCity(renderer, scene, camera, cut===7 ? 0 : quality,",
+  );
+  return src.replace(
+    draw,
+    `try {
+    ${treatment}
+  } finally {
+    const hidden = window.streetHidden;
+    for (let i=0; i<hidden.length; i+=2) hidden[i].layers.mask=hidden[i+1];
+    hidden.length=0;
+  }`,
   );
 }

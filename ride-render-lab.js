@@ -1,3 +1,4 @@
+import { cityDraw } from "./tools/frame-probes.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
@@ -12,15 +13,13 @@ export function rideRenderLab(revision, images) {
   git("merge-base", "--is-ancestor", revision, "HEAD");
   const source = (file) => git("show", revision + ":" + file);
   const old = source("optics.js");
-  const extract = (src) => {
-    const start = src.indexOf("    const panning = ");
-    const end = src.indexOf("\n  }\n  pinchStart = undefined;", start);
-    assert(start > 0 && end > start, "Missing ride render hook");
-    return src.slice(start, end);
-  };
+  return rideRenderTransform({ fine, old, images, main: fine ? null : source("main.js") });
+}
+
+export function rideRenderTransform({ fine, old, images, main }) {
   const control = fine
     ? null
-    : extract(source("main.js")).replace("renderCity(", "controlCity(");
+    : cityDraw(main).replace("renderCity(", "controlCity(");
   assert(fine || control.includes("controlCity("));
   return (src, id) => {
     if (fine && id.endsWith("/survey-view.js")) {
@@ -35,7 +34,7 @@ export function rideRenderLab(revision, images) {
       assert(src.includes("if (next !== quality && !navigating())"));
       src = src.replace("if (next !== quality && !navigating())", "if(false)");
     }
-    const body = extract(src);
+    const body = cityDraw(src);
     const reference = fine ? "window.oldStride=true;\n" + body : control;
     const candidate = fine ? "window.oldStride=false;\n" + body : body;
     return (
@@ -43,19 +42,19 @@ export function rideRenderLab(revision, images) {
 import {controlCity} from "./optics.js?ride-reference";
 const referenceLog=window.referenceLog=[];
 const compareFrames=window.compareFrames=[];
-let boarding=0;
+let comparedBoarding=0;
 ` +
       src.replace(
         body,
         `
-    if(!follow){
+    if(!session.follow){
       ${candidate}
     }else{
       const k=referenceLog.length%4;
       const control=k===0||k===3;
       referenceLog.push([now,Number(control)]);
-      if(window.starts.length!==boarding){
-        boarding=window.starts.length;
+      if(window.starts.length!==comparedBoarding){
+        comparedBoarding=window.starts.length;
         window.rideIndex=0;
       }
       const frame=window.rideIndex++;
@@ -86,7 +85,7 @@ let boarding=0;
           for(let k=0;k<3;k++)if(buffers[k][i]!==buffers[k+1][i])changed[k]++;
           if(i%4!==3 && buffers[0][i]>60)bright++;
         }
-        compareFrames.push({boarding,frame,changed,bright,work,width,height});
+        compareFrames.push({boarding:comparedBoarding,frame,changed,bright,work,width,height});
       }else if(control){
         ${reference}
       }else{

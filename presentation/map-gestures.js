@@ -7,7 +7,7 @@ import {
 
 // The canvas owns contacts until up, cancellation, capture loss or suspension.
 // WebKit can also emit native gestures for the same two fingers.
-export function installMapGestures(canvas, { mac, session, view, actions }) {
+export function installMapGestures(canvas, { mac, session, view, targets, actions }) {
   const doc = canvas.ownerDocument;
   const host = doc.defaultView;
   const listeners = [];
@@ -45,7 +45,7 @@ export function installMapGestures(canvas, { mac, session, view, actions }) {
     magnify.flush();
   }
   function queueScale(logScale, x, y) {
-    const target = zoomTarget(session, view.targets);
+    const target = zoomTarget(session, targets);
     magnify.push(logScale, x, y, target.value, target.limits);
   }
   for (const name of ["pointerdown", "keydown", "gesturestart"])

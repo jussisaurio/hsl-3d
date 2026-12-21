@@ -22,3 +22,17 @@ export function rangeForScale(scale, height, fov = mapLens.fov) {
 export const overheadPitch = 1.5707;
 export const obliquePitch = 0.76;
 export const overheadView = (pitch, regional) => regional || pitch > 1.5;
+
+// Tilt progressively into the overhead regional view.
+// Leave a horizontal component so the compass still has a bearing.
+export const regionalTiltStart = 2300;
+export function mapPitch(elevation, distance) {
+  const t = Math.min(
+    1,
+    Math.max(
+      0,
+      (distance - regionalTiltStart) / (regionalStart - regionalTiltStart),
+    ),
+  );
+  return elevation + (Math.PI / 2 - 0.000001 - elevation) * t * t * (3 - 2 * t);
+}
