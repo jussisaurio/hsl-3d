@@ -287,3 +287,122 @@ test("the train camera moves to another row when a post covers its sightline", (
     /glazing/,
   );
 });
+
+test("ferry deck edges, rails, life rings, lamps and mast follow a resized vessel", () => {
+  const layout = compileFerry({
+    ...ferryDesign,
+    length: 36.2,
+    width: 9.1,
+    deck: { height: 5.25, sideRail: 4.23, endRail: 15.32, towerEnd: 4.45 },
+    bridge: { sill: 8.7, glazingEnd: 3.8 },
+    pitch: 1.53,
+    firstRow: 7.1,
+    benchWidth: 2.8,
+  });
+  const { height, sideRail, endRail } = layout.deck;
+  for (const near of [false, true]) {
+    const rings = [],
+      rails = [],
+      lights = [],
+      decks = [],
+      masts = [];
+    ferry({
+      near,
+      layout,
+      part(g, x, y, z, c, k) {
+        if (k === 29) {
+          g.computeBoundingBox();
+          decks.push(g.boundingBox.max);
+        }
+        if (g.type === "TorusGeometry") rings.push({ x, y, z });
+      },
+      box(x, y, z, w, h, d, c, r, k) {
+        if (c === "#947357" && y > height) rails.push({ x, y, z, w, d });
+        if (k === 2 && y > 12) masts.push(y);
+        if (k === 2 && w === 0.48) lights.push({ x, y, z });
+      },
+    });
+    assert.equal(decks.length, 1);
+    close(decks[0].x, sideRail + 0.13);
+    close(decks[0].z, endRail + 0.16);
+    close(decks[0].y, height);
+    close(masts[0], layout.bridge.sill + 4.77);
+    if (!near) continue;
+    assert.equal(rings.length, 4);
+    for (const ring of rings) {
+      close(ring.y, height + 0.61);
+      close(Math.abs(ring.z), endRail + 0.09);
+    }
+    assert.equal(rails.length, 4);
+    for (const rail of rails) {
+      if (rail.x) close(rail.d, 2 * (endRail - 0.8));
+      else close(rail.w, 2 * (sideRail - 0.77));
+    }
+    assert.equal(lights.length, 4);
+    for (const lamp of lights) {
+      close(lamp.y, height - 0.44);
+      close(Math.abs(lamp.z), endRail - 0.55);
+    }
+  }
+});
+
+import { ferryDefines } from "../promenade.js";
+import { createDeckLight } from "../deck-light.js";
+import { BoxGeometry, Object3D } from "three";
+
+test("the ferry shader follows the bench plan and lamp positions", () => {
+  for (const layout of [ferryLayout, reverse]) {
+    const d = ferryDefines(layout);
+    const { benches, deck } = layout;
+    const rows = new Set(benches.map((b) => Math.abs(b.z)));
+    assert.equal(+d.LAST_ROW, rows.size - 1);
+    for (const b of benches) {
+      close(Math.abs(b.x), +d.BENCH_X);
+      const row = (Math.abs(b.z) - +d.ROW_START) / +d.ROW_PITCH;
+      close(row, Math.round(row));
+      close(b.width - 0.01, +d.BACK_WIDTH);
+    }
+    const coords = d.DECK_LAMP.slice(5, -1).split(",").map(Number);
+    assert.deepEqual(
+      coords,
+      [deck.lamp.x, deck.lamp.y, deck.lamp.z].map((n) => +n.toFixed(7)),
+    );
+  }
+});
+
+test("deck shadows refresh after a mesh swap and retry a failed render", () => {
+  const { shade: shadeDeck } = createDeckLight();
+  const vessel = new Object3D(),
+    original = new BoxGeometry(8, 11, 33);
+  const larger = new BoxGeometry(10, 14, 52);
+  let frame,
+    draws = 0,
+    target = "scene",
+    fail = false;
+  const renderer = {
+    getRenderTarget: () => target,
+    setRenderTarget(next) {
+      target = next;
+    },
+    render(mesh, camera) {
+      draws++;
+      if (fail) throw Error("interrupted");
+      frame = { geometry: mesh.geometry, radius: camera.right };
+    },
+  };
+  shadeDeck(renderer, original, vessel);
+  vessel.position.z += 2;
+  shadeDeck(renderer, original, vessel);
+  assert.equal(draws, 1);
+  shadeDeck(renderer, larger, vessel);
+  assert.equal(draws, 2);
+  assert.equal(frame.geometry, larger);
+  assert(frame.radius >= 26);
+  vessel.rotation.y += 0.5;
+  fail = true;
+  assert.throws(() => shadeDeck(renderer, larger, vessel), /interrupted/);
+  assert.equal(target, "scene");
+  fail = false;
+  shadeDeck(renderer, larger, vessel);
+  assert.equal(draws, 4);
+});

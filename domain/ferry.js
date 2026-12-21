@@ -15,6 +15,23 @@ export const ferryDesign = {
   passengerView: { direction: -1, side: -1, rowsBehind: 1 },
 };
 
+// End and side runs share endpoints with the clipped corner. The same
+// rail profile serves both the boarding deck and the upper promenade.
+function guardrail(x, z, cutX, cutZ) {
+  return {
+    x,
+    z,
+    sideEnd: z - cutZ,
+    endWidth: 2 * (x - cutX),
+    corner: {
+      x: x - cutX / 2,
+      z: z - cutZ / 2,
+      length: Math.hypot(cutX, cutZ),
+      angle: Math.atan2(cutZ, cutX),
+    },
+  };
+}
+
 export function compileFerry(design) {
   const {
     length,
@@ -31,6 +48,44 @@ export function compileFerry(design) {
     passengerView,
   } = design;
   const { height, sideRail, endRail, towerEnd } = deck;
+  const halfWidth = width / 2,
+    halfLength = length / 2;
+  const lower = {
+    height: 2,
+    halfWidth,
+    halfLength,
+    rail: guardrail(halfWidth - 0.32, halfLength - 0.4, 1.46, 1.45),
+  };
+  const saloon = {
+    side: sideRail - 0.24,
+    end: endRail - 1.36,
+    sill: lower.height + 0.81,
+    lintel: height - 0.68,
+  };
+  const promenade = {
+    ...deck,
+    rail: guardrail(sideRail, endRail, 0.77, 0.8),
+    edge: { x: sideRail + 0.13, z: endRail + 0.16 },
+    lamp: { x: sideRail - 0.94, y: height - 0.44, z: endRail - 0.55 },
+    raft: { x: sideRail - 0.52, z: towerEnd + 0.91 },
+    ring: { x: sideRail - 1.39, y: height + 0.61, z: endRail + 0.09 },
+  };
+  const wheelhouse = {
+    ...bridge,
+    base: bridge.sill - 0.76,
+    side: sideRail - 0.37,
+    end: bridge.glazingEnd - 0.25,
+  };
+  const seating = {
+    rows,
+    firstRow,
+    pitch,
+    bankOffset,
+    baseWidth: benchWidth - 0.31,
+    baseDepth: 0.34,
+    backWidth: benchWidth - 0.01,
+    aisle: bankOffset - benchWidth / 2,
+  };
   if (
     ![
       length,
@@ -48,19 +103,20 @@ export function compileFerry(design) {
       bridge.glazingEnd,
     ].every(Number.isFinite) ||
     !(
-      height > 0 &&
-      sideRail < width / 2 &&
-      endRail < length / 2 &&
-      bridge.sill > height &&
+      saloon.lintel > saloon.sill &&
+      promenade.edge.x < halfWidth &&
+      promenade.edge.z < halfLength &&
+      lower.rail.sideEnd > saloon.end &&
+      wheelhouse.base > height + 2.37 &&
       towerEnd > bridge.glazingEnd &&
-      bridge.glazingEnd > 0 &&
+      wheelhouse.end > 0.85 &&
       Number.isInteger(rows) &&
       rows > 0 &&
       pitch >= 1.05 &&
-      firstRow > towerEnd + 1.9 &&
+      firstRow > promenade.raft.z + 1.17 &&
       firstRow + (rows - 1) * pitch < endRail - 0.8 &&
       bankOffset + benchWidth / 2 < sideRail - 0.2 &&
-      bankOffset - benchWidth / 2 >= 0.6 &&
+      seating.aisle >= 0.6 &&
       seatPitch >= 0.55 &&
       seatPitch + 0.26 < benchWidth / 2
     )
@@ -130,14 +186,26 @@ export function compileFerry(design) {
     },
     deck: {
       eye: { x: 0, y: height + 1.66, z: -towerEnd - 0.84 },
-      aim: { x: 1.8, y: height + 0.95, z: -21 },
-      portrait: { aim: { x: 6.4, y: height + 0.95, z: -21 } },
+      aim: { x: 1.8, y: height + 0.95, z: -halfLength - 4.1 },
+      portrait: { aim: { x: 6.4, y: height + 0.95, z: -halfLength - 4.1 } },
     },
     bridge: {
       eye: { x: 0, y: bridge.sill + 0.78, z: -bridge.glazingEnd - 0.19 },
-      aim: { x: 0, y: bridge.sill - 0.8, z: -23 },
+      aim: { x: 0, y: bridge.sill - 0.8, z: -halfLength - 6.1 },
     },
   };
-  return { length, width, deck, bridge, views, benches, riders, seats };
+  return {
+    length,
+    width,
+    lower,
+    saloon,
+    deck: promenade,
+    bridge: wheelhouse,
+    seating,
+    views,
+    benches,
+    riders,
+    seats,
+  };
 }
 export const ferryLayout = compileFerry(ferryDesign);

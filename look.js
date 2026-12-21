@@ -1,3 +1,4 @@
+import { ferryLayout } from "./domain/ferry.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
@@ -144,11 +145,12 @@ vec3 airlight(vec3 eye, vec3 color) {
 
 export const waveTime = { value: 0 };
 // Position and direction are shared across water tiles, including at the seam.
+const wakeCapacity = 4;
 export const wakeUniforms = {
   waveField: { value: null },
-  ferries: { value: Array.from({ length: 4 }, () => new T.Vector4()) },
-  bends: { value:new Float32Array(4) },
-  speeds: { value: new Float32Array(4) },
+  ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
+  bends: { value:new Float32Array(wakeCapacity) },
+  speeds: { value: new Float32Array(wakeCapacity) },
   boatCount: { value: 0 },
 };
 export function updateWakes(vehicles, x, z) {
@@ -205,8 +207,8 @@ vec3 photographedSky(vec3 ray,float lod){
 `;
 export const waterGLSL = `
 uniform int boatCount;
-uniform vec4 ferries[4];
-uniform float speeds[4],bends[4];
+uniform vec4 ferries[${wakeCapacity}];
+uniform float speeds[${wakeCapacity}],bends[${wakeCapacity}];
 uniform float waveTime,shoreStrength;
 uniform sampler2D shoreImage,waveField;
 uniform mat4 shoreProject;
@@ -272,24 +274,25 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
    vec2 delta=p-ferries[i].xy;
    vec2 aft=ferries[i].zw;
    float along=dot(delta,aft);
-   float track=max(0.,along-15.);
+   const float halfLength=${ferryLayout.lower.halfLength.toFixed(6)};
+   const float halfBeam=${ferryLayout.lower.halfWidth.toFixed(6)};
+   float track=max(0.,along-(halfLength-1.9));
    float across=abs(dot(delta,vec2(aft.y,-aft.x))-bends[i]*track*track);
    float s=speeds[i];
-   float t=along+16.;
+   float t=along+halfLength-.9;
    float lengthM=54.+112.*s;
    if(t< -9.||t>lengthM||across>62.)continue;
-   float gap=length(vec2(across,max(0.,abs(along)-12.)))-4.25;
+   float gap=length(vec2(across,max(0.,abs(along)-(halfLength-halfBeam-.65))))-halfBeam;
    sea*=1.-.56*exp(-max(0.,gap)*.57);
    if(s==0.||t<0.)continue;
    vec2 local=vec2(dot(delta,vec2(aft.y,-aft.x)),along-waveTime*2.4);
    float foam=textureGrad(noise,local*.048,dx*.048,dy*.048).r;
    float bubbles=textureGrad(noise,local*.016,dx*.016,dy*.016).r;
    float rough=chop.z+.54*longWave.z+.5*fine.w;
-   float crest=across-min(3.2,t*1.25)-t*.30+(.87+.033*t)*rough;
+   float crest=across-min(halfBeam-1.05,t*1.25)-t*.30+(.87+.033*t)*rough;
    float wash=exp(-abs(crest)/(.64+.023*t))*(.67+.33*cos(crest*3.1));
-   float wake=max(0.,along-15.);
-   float trail=across-1.68+rough*(1.2+.034*wake);
-   float churn=exp(-abs(trail)/(1.46+.085*wake))*smoothstep(14.,17.,along);
+   float trail=across-(halfBeam-2.57)+rough*(1.2+.034*track);
+   float churn=exp(-abs(trail)/(1.46+.085*track))*smoothstep(halfLength-2.9,halfLength+.1,along);
    float froth=clamp(foam+bubbles*.63+rough*.5-.24,.0,1.3);
    float run=s*smoothstep(.0,3.,t)*(1.-smoothstep(26.,lengthM,t));
    sea+=vec3(.045,.21,.185)*(daylight?1.:.32)*churn*run;

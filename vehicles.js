@@ -19,12 +19,12 @@ import { fleetCapacity, uploadVehicle, lightInstances, uploadLights } from "./fl
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {cabDisplay} from "./cab-display.js";
 import {cabLightingGLSL} from "./cab-light.js";
-import {loadTimber,promenade,promenadeGLSL} from "./promenade.js";
+import {ferryDefines,loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
 import { loadPortraits, portraits, portraitProfile, cabinHair, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
-import { shadeDeck, deckLight } from "./deck-light.js";
+import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
 import { waveTime } from "./look.js";
@@ -343,7 +343,7 @@ const paintShader = new T.ShaderMaterial({
  #endif
  #ifdef DECK
  if(coat.a==15.){
-   float lean=smoothstep(0.58,1.36,p.y-${ferryLayout.deck.height.toFixed(3)});
+   float lean=smoothstep(0.58,1.36,p.y-DECK_HEIGHT);
    p.x+=.025*lean*sin(waveTime*.89+uv.x);
    p.z+=.021*lean*cos(waveTime*1.19+uv.x*2.7);
  }
@@ -584,11 +584,13 @@ const paintShader = new T.ShaderMaterial({
  #ifdef DECK
  albedo=promenadeSurface(albedo,local,finish,mapUV);
  vec2 side=abs(local.xz);
- float ceiling=clamp(min(4.0-side.x,14.22-side.y)*2.,0.,1.)*smoothstep(2.,4.6,h)*(1.-step(4.65,h));
- float bridge=clamp(min(3.55-side.x,3.8-side.y),0.,1.)*smoothstep(4.8,7.5,h)*(1.-step(7.5,h));
+ vec2 underDeck=DECK_EDGE-side-.06;
+ vec2 underBridge=BRIDGE_EDGE-side+vec2(-.01,.13);
+ float ceiling=clamp(min(underDeck.x,underDeck.y)*2.,0.,1.)*smoothstep(LOWER_DECK,DECK_HEIGHT-.25,h)*(1.-step(DECK_HEIGHT-.2,h));
+ float bridge=clamp(min(underBridge.x,underBridge.y),0.,1.)*smoothstep(DECK_HEIGHT-.05,BRIDGE_BASE-.04,h)*(1.-step(BRIDGE_BASE-.04,h));
  ambient*=1.-.53*ceiling-.45*bridge;
  if(!daylight){
-   float glow=length(vec3(abs(side.x-2.99),h-4.41,side.y-13.57));
+   float glow=length(vec3(side.x,h,side.y)-DECK_LAMP);
    ambient+=vec3(.82,.53,.23)*exp(-1.28*glow);
  }
  #endif
@@ -1184,9 +1186,10 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     trainDisplay: { value: null },
   };
   trainPaint.defines = { EMU: 1, ROUTE_SIGN: 1 };
+  const { uniforms: deckLight, shade: shadeDeck } = createDeckLight();
   const vesselPaint = paintShader.clone();
   vesselPaint.uniforms = { ...paintShader.uniforms, ...promenade, ...deckLight };
-  vesselPaint.defines = { DECK: 1 };
+  vesselPaint.defines = ferryDefines(ferryLayout);
   const obj = new T.Object3D();
   // Build once off the animation thread. Until a pair is ready the
   // existing closed model keeps the whole fleet visible and selectable.

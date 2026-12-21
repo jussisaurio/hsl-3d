@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
 
+const functional = process.argv.includes("--functional");
 const server = await preview({ preview: { port: 4194 } });
 const browser = await chromium.launch({ channel: "chrome" });
 try {
@@ -59,21 +60,27 @@ try {
     assert.equal(warnings.length, fallback ? 2 : 0);
     assert.equal(await page.locator("#status").textContent(), "Replay");
     for (const light of ["day", "night"]) {
-      const stats = await page.evaluate(async () => {
-        const t = [];
-        for (let i = 0; i < 151; i++)
-          t.push(await new Promise(requestAnimationFrame));
-        const dt = t
-          .slice(1)
-          .map((v, i) => v - t[i])
-          .sort((a, b) => a - b);
-        return {
-          fps: 150000 / (t.at(-1) - t[0]),
-          p95: dt[142],
-          max: dt.at(-1),
-        };
-      });
-      console.log(mode, light, stats);
+      if (!functional) {
+        const stats = await page.evaluate(async () => {
+          const t = [];
+          for (let i = 0; i < 151; i++)
+            t.push(await new Promise(requestAnimationFrame));
+          const dt = t
+            .slice(1)
+            .map((v, i) => v - t[i])
+            .sort((a, b) => a - b);
+          return {
+            fps: 150000 / (t.at(-1) - t[0]),
+            p95: dt[142],
+            max: dt.at(-1),
+          };
+        });
+        console.log(mode, light, stats);
+      } else
+        await page.waitForFunction(
+          (day) => document.body.classList.contains("day") === day,
+          light === "day",
+        );
       await page.screenshot({
         path: "/tmp/" + mode + "-promenade-" + light + ".jpg",
         quality: 96,
