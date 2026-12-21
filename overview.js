@@ -128,6 +128,7 @@ export async function loadOverview(container, needed, idle) {
       if (visible) map.redraw();
     }
     update.resume = repaint;
+    update.dispose = () => map.remove();
     return update;
   };
 }

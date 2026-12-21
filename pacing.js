@@ -1,3 +1,5 @@
+import { regionalStart } from "./domain/projection.js";
+
 // Adapt to sustained missed refreshes, not a single shader compile. Stay
 // within the compact device budget even after long stretches of empty sea.
 export function pacing(compact, opening = []) {
@@ -76,7 +78,7 @@ export function cadence(compact) {
     },
     rate(now, moving, distance) {
       if (moving || now < awakeUntil) return 60;
-      if (distance > 3900) return 8;
+      if (distance > regionalStart) return 8;
       if (!compact && distance < 110) return 60;
       if (distance < 500) return 30;
       return compact ? 10 : 12;

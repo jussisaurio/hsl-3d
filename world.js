@@ -1277,30 +1277,32 @@ function facadeRange(renderer, near) {
     }
   }
 }
-export function detail(x, z, quality, dist, camera, renderer, fastFly) {
+const streetGraceMs = () => compactDevice() ? 4000 : 8000;
+export function suspendStreet(renderer, now) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
   // Stop queueing new work immediately. Keep resident blocks for the return
   // gesture, then retire one per update to bound disposal stalls.
-  const graceMs = compactDevice() ? 4000 : 8000;
-  if (dist >= 3900) {
-    if (closeRequest) facadeRange(renderer, false);
-    openingStream.release();
-    if (overviewSince == null) {
-      overviewSince = performance.now();
-      queue.length = 0;
-      wanted.clear();
-      for (const slot of workers) slot.reconcile(wanted, graceMs);
-    }
-    if (performance.now() - overviewSince > graceMs && active.size)
-      drop(active.values().next().value);
-    return;
+  const graceMs = streetGraceMs();
+  if (closeRequest) facadeRange(renderer, false);
+  openingStream.release();
+  if (overviewSince == null) {
+    overviewSince = now;
+    queue.length = 0;
+    wanted.clear();
+    for (const slot of workers) slot.reconcile(wanted, graceMs);
   }
+  if (now - overviewSince > graceMs && active.size)
+    drop(active.values().next().value);
+}
+
+export function detail(x, z, quality, dist, camera, renderer, fastFly) {
+  const graceMs = streetGraceMs();
   overviewSince = undefined;
   const moving = deferDetail();
   if (!moving) updateRoofSurvey(camera,dist);
   if (dist < 850) atlas.userData.upgrade();
   requestPaving(dist);
-  if (dist < 3900) backdrop(x, z, dist);
+  backdrop(x, z, dist);
   const radius = quality < 0.8 ? 2450 : 3650;
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(
@@ -1309,49 +1311,47 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
     ),
   );
   queue = [];
-  if (dist < 3900) {
-    for (let a = Math.floor(x / size) - 4; a <= Math.floor(x / size) + 4; a++)
-      for (
-        let b = Math.floor(z / size) - 4;
-        b <= Math.floor(z / size) + 4;
-        b++
-      ) {
-        if (
-          a < bounds.west ||
-          a >= bounds.east ||
-          b < bounds.north ||
-          b >= bounds.south
-        )
-          continue;
-        const cx = (a + 0.5) * size,
-          cz = (b + 0.5) * size;
-        const range = Math.hypot(cx - x, cz - z);
-        if (
-          range > radius ||
-          (range > 1300 &&
-            !frustum.intersectsSphere(
-              new T.Sphere(new T.Vector3(cx, 25, cz), 960),
-            ))
-        )
-          continue;
-        if (!terrainReady(a,b)) continue;
-        const key = tileKey(a, b);
-        const local = bundledTile(a, b);
-        queue.push({
-          key,
-          x: a,
-          y: b,
-          range,
-          quality,
-          local,
-          compact:
-            compactDevice(),
-          url: local
-            ? "/tiles/" + key + ".pbf"
-            : regionalTileURL(a, b),
-        });
-      }
-  }
+  for (let a = Math.floor(x / size) - 4; a <= Math.floor(x / size) + 4; a++)
+    for (
+      let b = Math.floor(z / size) - 4;
+      b <= Math.floor(z / size) + 4;
+      b++
+    ) {
+      if (
+        a < bounds.west ||
+        a >= bounds.east ||
+        b < bounds.north ||
+        b >= bounds.south
+      )
+        continue;
+      const cx = (a + 0.5) * size,
+        cz = (b + 0.5) * size;
+      const range = Math.hypot(cx - x, cz - z);
+      if (
+        range > radius ||
+        (range > 1300 &&
+          !frustum.intersectsSphere(
+            new T.Sphere(new T.Vector3(cx, 25, cz), 960),
+          ))
+      )
+        continue;
+      if (!terrainReady(a,b)) continue;
+      const key = tileKey(a, b);
+      const local = bundledTile(a, b);
+      queue.push({
+        key,
+        x: a,
+        y: b,
+        range,
+        quality,
+        local,
+        compact:
+          compactDevice(),
+        url: local
+          ? "/tiles/" + key + ".pbf"
+          : regionalTileURL(a, b),
+      });
+    }
   queue.sort((a, b) => a.range - b.range);
   openingStream.focus(queue[0]?.key);
   wanted = new Set(queue.map((s) => s.key));

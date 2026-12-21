@@ -1,4 +1,5 @@
-import { mapLens, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
+import { createRegionalMap } from "./application/regional-map.js";
+import { regionalStart, mapLens, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
 import { vehicleProfiles, hasBody, isCoach, interiorReady, supportsRide } from "./domain/fleet-assets.js";
@@ -111,6 +112,7 @@ import {
   streetPending,
   signalPoles,
   detail,
+  suspendStreet,
   roofAt,
   raceStreetReady,
   freeCameraGround,
@@ -255,28 +257,20 @@ const boarding = createBoarding({
   },
   enter: enterRide,
 });
-const regionalStart = 3900;
-let regional = false,
-  overview, mountOverview,
-  overviewLoading = false;
-const needsOverview = () => regional || dist > 2700 || targetDist >= regionalStart;
-const idleOverview = () => !document.hidden && !session.follow && !mapFocus.playing &&
-  dist > 1000 && !navigating() && clockRate.rate(performance.now(), false, dist) <= 12;
-function prepareOverview() {
-  if (overviewLoading) return;
-  overviewLoading = true;
-  import("./overview.js")
-    .then((m) => m.loadOverview($("#atlas"), needsOverview, idleOverview))
-    .then((fn) => {
-      mountOverview = fn;
-    })
-    .catch(error => {
-      console.warn("Regional map unavailable", error);
-    });
-}
+let regional = false;
+const atlas = createRegionalMap({
+  touch: touchScreen,
+  distance: () => dist,
+  target: () => targetDist,
+  clock: () => performance.now(),
+  idle: () => !document.hidden && !session.follow && !mapFocus.playing &&
+    dist > 1000 && !navigating() && clockRate.rate(performance.now(), false, dist) <= 12,
+  load: async (needed, idle) => (await import("./overview.js")).loadOverview($("#atlas"), needed, idle),
+  report: error => console.warn("Regional map unavailable", error),
+});
 // At an idle city overview, prepare the stop buffers and first regional view
 // before the gesture crosses the boundary and reveals the map.
-let stopsPrimed = false, regionPrimed = false;
+let stopsPrimed = false;
 // The first terrain pass misses meshes installed later by workers. Link
 // their hidden street materials one at a time while the overview is idle.
 let materialsPrimed = false;
@@ -359,10 +353,7 @@ function warmNavigation(deadline) {
   }
   // A low-core laptop can cross into the regional map in a single
   // trackpad swipe. Prepare its second GL context in idle time too.
-  if (!regionPrimed && !overviewLoading && dist > (touchScreen ? 1800 : 1000) && !navigator.connection?.saveData) {
-    regionPrimed = true;
-    prepareOverview();
-  }
+  atlas.warm(navigator.connection?.saveData);
 }
 function pitch(distance = dist) {
   const t = clamp((distance - 2300) / (regionalStart - 2300), 0, 1);
@@ -1260,25 +1251,12 @@ function frame(now) {
   }
   x = clamp(x, limits[0] + 100, limits[1] - 100);
   z = clamp(z, limits[2] + 100, limits[3] - 100);
-  if (dist > 2700 || targetDist >= (touchScreen ? 1800 : regionalStart)) prepareOverview();
-  // A ride or gesture may have begun while the module was loading.
-  if (mountOverview && (needsOverview() || (idleLocal && idleOverview()))) {
-    try {
-      overview = mountOverview();
-      if (dist < regionalStart) overview(x, z, regionalStart, yaw, w, h);
-    } catch (error) {
-      console.warn("Regional map unavailable", error);
-    }
-    mountOverview = null;
-  }
-  // Keep the current map through small pinch reversals at the boundary.
-  const enabled = dist >= regionalStart + (regional ? 0 : 100) && !!overview;
+  const enabled = atlas.update(x, z, yaw, w, h, idleLocal);
   if (enabled !== regional) {
     regional = enabled;
     document.body.classList.toggle("regional", regional);
     lastTiles = -Infinity;
   }
-  if (!regional && overview && (idleLocal || needsOverview())) overview.resume();
   // Compose above the vehicle panel without moving the tracked ground point.
   const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
   const onDeck = mount?.family === "ferry";
@@ -1317,12 +1295,15 @@ function frame(now) {
   const tileInterval = idleLocal && dist>850 && now>6500 ? 640 : 180;
   // @frame tiles
   if (rideFrame !== 1 && now - lastTiles > tileInterval) {
-    const fastFly = beginPrediction(
-      now, x, z, dist, session.follow ? v : null, activePath, flyingFree ? camera : null,
-      session.follow && cab && v && !session.held ? history(v.id, online) : null, feedTime,
-    );
-    detail(x, z, quality, regional ? dist : Math.min(dist,regionalStart-1), camera, renderer, fastFly);
-    finishPrediction(now);
+    if (regional) suspendStreet(renderer, now);
+    else {
+      const fastFly = beginPrediction(
+        now, x, z, dist, session.follow ? v : null, activePath, flyingFree ? camera : null,
+        session.follow && cab && v && !session.held ? history(v.id, online) : null, feedTime,
+      );
+      detail(x, z, quality, dist, camera, renderer, fastFly);
+      finishPrediction(now);
+    }
     lastTiles = now;
   }
   monitor?.mark('tiles');
@@ -1394,7 +1375,7 @@ function frame(now) {
   if (!trackingShip) sea.update(now, vehicles, online, regional, x, z);
   if (regional) {
     activeWeather?.update(now, null, online, true);
-    overview(x, z, dist, yaw, w, h, true);
+    atlas.draw(x, z, yaw, w, h);
   }
   else {
     updateWakes(inRange, x, z);
@@ -1462,7 +1443,7 @@ function frame(now) {
     const rate = Math.round((frames * 1000) / (now - last));
     if (targetRate >= 60) sampleCounts(rate,online);
     $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
-    if (now>1500 && (!stopsPrimed || !regionPrimed || !materialsPrimed) && !regional)
+    if (now>1500 && (!stopsPrimed || !atlas.prepared || !materialsPrimed) && !regional)
       window.requestIdleCallback?.(warmNavigation);
     if (!compact && now > 5000 && rate >= 11 && targetRate === 12 && dist < 1750 && !regional && !navigating())
       warmPhotos(x, z, dist, () => !document.hidden && !navigating() && !mapFocus.playing && !session.follow && !regional);

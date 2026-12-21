@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRegionalMap } from "../application/regional-map.js";
+import { regionalStart } from "../domain/projection.js";
+
+function fixture(load, touch = false) {
+  const view = { range: regionalStart * 2, idle: false, now: 0, errors: [] };
+  const atlas = createRegionalMap({
+    load,
+    touch,
+    idle: () => view.idle,
+    distance: () => view.range,
+    target: () => view.range,
+    clock: () => view.now,
+    report: (error) => view.errors.push(error),
+  });
+  const pose = [10, 20, 0.5, 800, 400];
+  view.update = () => atlas.update(...pose, view.idle);
+  view.draw = () => atlas.draw(...pose);
+  view.warm = atlas.warm;
+  return view;
+}
+
+test("single loading attempt across frames, bounded retry after failure, sticky regional boundary", async () => {
+  let attempts = 0;
+  const paints = [];
+  const map = Object.assign((...args) => paints.push(args), { resume() {} });
+  const view = fixture(async () => {
+    if (++attempts === 1) throw Error("offline");
+    return () => map;
+  });
+  assert.equal(view.update(), false);
+  assert.equal(view.update(), false);
+  await view.warm();
+  assert.equal(view.errors.length, 1);
+  view.now = 1999;
+  assert.equal(view.update(), false);
+  await view.warm();
+  assert.equal(attempts, 1);
+  view.now++;
+  await view.warm();
+  assert.equal(attempts, 2);
+  assert.equal(view.update(), true);
+  view.draw();
+  view.range = regionalStart + 1;
+  assert.equal(view.update(), true);
+  view.range = regionalStart - 1;
+  assert.equal(view.update(), false);
+  view.draw();
+  view.range = regionalStart + 1;
+  assert.equal(view.update(), false);
+  assert.deepEqual(paints, [[10, 20, regionalStart * 2, 0.5, 800, 400, true]]);
+});
+
+test("a ride starting during import defers mounting until idle", async () => {
+  const ready = Promise.withResolvers();
+  let mounts = 0,
+    resumes = 0;
+  const paints = [];
+  const view = fixture(() => ready.promise);
+  const loaded = view.warm();
+  view.range = 5;
+  ready.resolve(() => {
+    mounts++;
+    return Object.assign((...args) => paints.push(args), {
+      resume() {
+        resumes++;
+      },
+    });
+  });
+  await loaded;
+  assert.equal(view.update(), false);
+  assert.equal(mounts, 0);
+  view.range = 1500;
+  view.idle = true;
+  assert.equal(view.update(), false);
+  assert.equal(mounts, 1);
+  assert.equal(resumes, 1);
+  assert.deepEqual(paints, [[10, 20, regionalStart, 0.5, 800, 400, false]]);
+});
+
+test("failed hidden paint removes its context before another mount", async () => {
+  let disposed = 0;
+  const view = fixture(
+    () => () =>
+      Object.assign(
+        () => {
+          throw Error("paint");
+        },
+        {
+          dispose() {
+            disposed++;
+          },
+        },
+      ),
+  );
+  view.range = 1500;
+  view.idle = true;
+  await view.warm(true);
+  view.update();
+  assert.equal(view.errors.length, 0);
+  await view.warm(false);
+  assert.equal(view.update(), false);
+  assert.equal(view.errors.length, 1);
+  assert.equal(disposed, 1);
+});

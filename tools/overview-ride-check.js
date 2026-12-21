@@ -38,6 +38,11 @@ try {
   page.on("response", (r) => {
     if (r.ok() && held.has(r.url())) received.add(r.url());
   });
+  // An unavailable route during idle warmup must not disable the atlas.
+  let attempts = 0;
+  await page.route("**/routes/metroM1.json", (route) =>
+    ++attempts === 1 ? route.fulfill({ status: 503 }) : route.continue(),
+  );
   await page.goto(site.resolvedUrls.local[0] + "?perf");
   await page.waitForSelector("#frame-monitor");
   await page.waitForFunction(() =>
@@ -46,6 +51,8 @@ try {
   await page.waitForFunction(
     () => atlasPaints > 0 && !document.body.classList.contains("regional"),
   );
+  assert.equal(attempts, 2, "Expected recovery from one failed warmup");
+  assert.equal(await page.locator("#atlas canvas").count(), 1);
   const firstTile = page.waitForRequest("**/vector/**/*.pbf");
   await page.click("#region");
   await firstTile;

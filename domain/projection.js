@@ -1,4 +1,5 @@
 // Vertical field of view in degrees. Near clipping planes and ranges in metres.
+export const regionalStart = 3900;
 export const mapLens = Object.freeze({ fov: 45, near: 1 });
 export const cabinLens = Object.freeze({ fov: 74, portrait: 86, near: 0.169 });
 export const roofLens = Object.freeze({ fov: 54, near: 0.169 });
