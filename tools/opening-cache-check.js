@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 // Check before the first reload. A second visit would let the service
 // worker intercept modules it missed when the initial page was parsed.
 export async function checkOpeningCache(page, requests) {
-  const { required, cached, scope } = await page.evaluate(async () => {
+  const { required, scope } = await page.evaluate(async () => {
     const { scope } = await navigator.serviceWorker.ready;
-    const cache = await caches.open("hsl-immutable-v1:" + scope);
     const links = document.querySelectorAll(
       "script[src], link[rel=modulepreload], link[rel=stylesheet]",
     );
@@ -18,11 +17,22 @@ export async function checkOpeningCache(page, requests) {
       if (/\/assets\/(cabin\.worker|landmark-meshes)-.*\.js$/.test(name)) required.add(name);
     return {
       required: [...required],
-      cached: (await cache.keys()).map((r) => r.url),
       scope,
     };
   });
   assert(required.length >= 11, "Incomplete opening inventory");
+  // controllerchange schedules retention 3.5 s later. Fast station draws
+  // can finish before that task starts. Never reload or fetch to prime it.
+  const cached = await page.evaluate(async ({ scope, required }) => {
+    const cache = await caches.open("hsl-immutable-v1:" + scope);
+    const deadline = performance.now() + 5000;
+    for (;;) {
+      const urls = (await cache.keys()).map((r) => r.url);
+      if (required.every((u) => urls.includes(u)) || performance.now() >= deadline)
+        return urls;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }, { scope, required });
   for (const asset of required) {
     assert(cached.includes(asset), "Missing first-visit cache entry " + asset);
     if (requests)

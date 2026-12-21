@@ -80,9 +80,10 @@ const cachePreview = {
   name: "pages-cache-preview",
   configurePreviewServer(server) {
     server.middlewares.use((req, res, next) => {
-      if (audit) {
+      if (audit || (workerCache && req.url.endsWith(".webp"))) {
         const entry = {path:req.url.slice("/hsl-3d/".length), bytes:0};
         visits.push(entry);
+        res.once("finish", () => { entry.status = res.statusCode; });
         for (const name of ["write","end"]) {
           const send = res[name];
           res[name] = function(chunk,...args) {
@@ -665,8 +666,18 @@ function checkStationTraffic(rows) {
   for (const path of required) {
     const matches = rows.filter((r) => r[5] === path);
     assert.equal(matches.length, 1, "Missing or duplicate " + path);
-    assert(matches[0][2] && matches[0][4], "Expected worker payload " + path);
-    bytes += matches[0][4];
+    const [, , worker, , encoded] = matches[0];
+    let payload = encoded;
+    // Chrome can report zero encodedBodySize for service-worker images.
+    // Require a single completed origin response as independent evidence.
+    if (!encoded && workerCache && pagesCache && path.endsWith(".webp")) {
+      const responses = visits.filter((v) => paths.get(v.path) === path);
+      assert.equal(responses.length, 1, "Missing or duplicate origin request " + path);
+      assert.equal(responses[0].status, 200, "Incomplete origin response " + path);
+      payload = responses[0].bytes;
+    }
+    assert(worker && payload > 0, "Expected worker payload " + path);
+    bytes += payload;
     last = Math.max(last, matches[0][1]);
   }
   console.log("Station payload bytes", bytes);
