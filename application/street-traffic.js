@@ -1,6 +1,18 @@
 import { createTrafficSolver } from "../simulation/traffic-motion.js";
 
 export const trafficRange = 1550;
+export function trafficRadius(range) {
+  return Math.min(930, Math.max(600, 350 + range * 0.73));
+}
+
+// Fade the edge of the local population only when submitting to the GPU.
+// The solver must see the same drivable gap as the camera moves past it.
+export function trafficOpacity(car, street, radius) {
+  const edge = (radius - Math.hypot(street.x - car.x, street.z - car.z)) / 64;
+  const zoom = (trafficRange - street.range) / 350;
+  return Math.max(0, Math.min(car.alpha, edge) * Math.min(1, zoom));
+}
+
 const aerialRange = 850;
 const retrySeconds = 15;
 
@@ -48,7 +60,7 @@ export function streetTraffic(cars, loadPrediction) {
       loadPrediction
     )
       requestPrediction();
-    const radius = Math.min(930, Math.max(600, 350 + range * 0.73));
+    const radius = trafficRadius(range);
     // Reuse a warm predictor during steady aerial travel. A pedestrian
     // entering the simulation always invalidates the outstanding forecast.
     const tick = aerial ? period || (dt > 0.014 && dt < 0.019 ? 1 / 60 : 0) : 0;

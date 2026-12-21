@@ -35,9 +35,9 @@ export function ahead(
       valid = false;
       return;
     }
-    // Only project a single display step. A 25 cm miss changes the
-    // 64 m outer fade by less than one level out of 255. Larger errors
-    // (including reversals) resume from the last accepted checkpoint.
+    // Project one display step within the outer simulation buffer.
+    // Larger errors resume from the last accepted checkpoint. The renderer
+    // always applies the edge fade at the actual street focus.
     const active = period <= 0.025;
     const dx = x - lastX,
       dz = z - lastZ;

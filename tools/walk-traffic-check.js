@@ -12,8 +12,8 @@ const site = await createServer({
         return src + `
     const drawCars = traffic.draw.bind(traffic);
     const hiddenView = { intersectsSphere() { window.streetCheck.rejected++; return false; } };
-    traffic.draw = (cars, range, eye, view, mirror) => {
-      if (!session.walking || !cars) return drawCars(cars, range, eye, view, mirror);
+    traffic.draw = (cars, street, eye, view, mirror) => {
+      if (!session.walking || !cars) return drawCars(cars, street, eye, view, mirror);
       const probe = window.streetCheck ??= {x,z,nearest:Infinity,frames:0,overlap:0,stopped:0,hiddenStops:0,rejected:0};
       const hide = probe.hiddenStops < 3;
       let yielding = false;
@@ -32,7 +32,7 @@ const site = await createServer({
         if (hide) probe.hiddenStops++;
         else probe.stopped++;
       }
-      drawCars(cars, range, eye, hide ? hiddenView : view, hide ? null : mirror);
+      drawCars(cars, street, eye, hide ? hiddenView : view, hide ? null : mirror);
     };`;
       },
     },

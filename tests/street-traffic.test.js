@@ -1,10 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { streetTraffic, trafficRange } from "../application/street-traffic.js";
+import {
+  streetTraffic,
+  trafficRange,
+  trafficOpacity,
+  trafficRadius,
+} from "../application/street-traffic.js";
 import { trafficStep } from "../infrastructure/traffic-step.js";
 import { ahead } from "../traffic-ahead.js";
-import { makeCars } from "../simulation/traffic-routes.js";
-import { createTrafficSolver } from "../simulation/traffic-motion.js";
+import { makeCars, packPath } from "../simulation/traffic-routes.js";
+import {
+  createTrafficSolver,
+  clearance,
+} from "../simulation/traffic-motion.js";
 const advanceTraffic = createTrafficSolver();
 
 const routes = [[2, [0, 0, 5000, 0]]];
@@ -303,4 +311,151 @@ test("a deliberate prediction opt-out is respected on every later demand", async
     await Promise.resolve();
   }
   assert.equal(attempts, 1);
+});
+
+test("route order and unrelated road additions cannot reseed existing lanes", () => {
+  const east = [2, [0, 0, 5000, 0]];
+  const south = [2, [0, 100, 0, 5000]];
+  const west = [2, [5000, 0, 0, 0]];
+  const lanes = [east, south, west];
+  const cars = makeCars(lanes);
+  assert.deepEqual(makeCars(lanes.toReversed()), cars);
+  const ownLane = makeCars([east]);
+  const same = cars.filter(
+    (c) =>
+      c.samples[0] === ownLane[0].samples[0] &&
+      c.samples[1] === ownLane[0].samples[1],
+  );
+  const withoutSlot = ({ id, ...rest }) => rest;
+  assert.deepEqual(same.map(withoutSlot), ownLane.map(withoutSlot));
+  assert.deepEqual(
+    cars.map((c) => c.id),
+    cars.map((_, i) => i),
+  );
+});
+
+function approach(id, dx, dz, priority, paint) {
+  return {
+    id,
+    priority,
+    paint,
+    grade: 2,
+    half: 2.45,
+    t: 42,
+    length: 100,
+    speed: 8,
+    alpha: 1,
+    waiting: 0,
+    samples: packPath(
+      Array.from({ length: 51 }, (_, i) => ({
+        x: (2 * i - 50) * dx,
+        z: (2 * i - 50) * dz,
+        dx,
+        dz,
+        speed: 8,
+      })),
+    ),
+  };
+}
+
+test("equal-grade crossing priority survives paint changes and deterministic ties", () => {
+  for (const paint of [0.2, 0.5, 0.8]) {
+    for (const priority of [0.1, 0.5]) {
+      const first = approach(0, 1, 0, priority, paint);
+      const second = approach(1, 0, 1, 0.5, 0.5);
+      advanceTraffic([first, second], {
+        x: 0,
+        z: 0,
+        radius: 600,
+        vehicles: [],
+        now: 1,
+        dt: 0.1,
+      });
+      assert(first.speed < 8);
+      assert.equal(second.speed, 8);
+    }
+  }
+});
+
+test("camera edge fading cannot erase a driver's right of way", () => {
+  function crossing(x) {
+    const cars = [approach(0, 1, 0, 0.1, 0.2), approach(1, 0, 1, 0.5, 0.5)];
+    const street = { x, z: 0, range: 100 };
+    const radius = trafficRadius(street.range);
+    const advance = createTrafficSolver();
+    for (let i = 0; i < 8; i++) {
+      advance(cars, { x, z: 0, radius, vehicles: [], now: i / 10, dt: 0.1 });
+    }
+    const opacity = trafficOpacity(cars[1], street, radius);
+    return { cars, opacity };
+  }
+  const centre = crossing(0);
+  const edge = crossing(595);
+  assert.equal(centre.opacity, 1);
+  assert(edge.opacity > 0 && edge.opacity < 0.25);
+  assert.deepEqual(edge.cars, centre.cars);
+  const hidden = crossing(605);
+  assert.equal(hidden.opacity, 0);
+  assert.deepEqual(hidden.cars, centre.cars);
+});
+
+test("late crossing conflicts brake before overlap and both drivers clear the junction", () => {
+  for (const degrees of [45, 60, 90, 120, 135]) {
+    const theta = (degrees * Math.PI) / 180;
+    for (const dt of [0.1, 1 / 60]) {
+      const first = approach(0, 1, 0, 0.1, 0.8);
+      const second = approach(1, Math.cos(theta), Math.sin(theta), 0.5, 0.2);
+      const advance = createTrafficSolver();
+      for (let i = 0; i < 5 / dt; i++) {
+        const cars = advance([first, second], {
+          x: 0,
+          z: 0,
+          radius: 600,
+          vehicles: [],
+          now: i * dt,
+          dt,
+        });
+        assert.equal(cars.length, 2);
+        assert(first.alpha > 0.999 && second.alpha > 0.999);
+        assert(
+          clearance(first, second, second.x - first.x, second.z - first.z) > 0,
+        );
+      }
+      assert(first.t > 50 && second.t > 50);
+    }
+  }
+});
+
+test("anti-gridlock restart cannot drive through a long occupied crossing", () => {
+  const waiting = approach(0, 1, 0, 0.1, 0.8);
+  const blocking = approach(1, 0, 1, 0.5, 0.2);
+  blocking.t = 51;
+  const advance = createTrafficSolver();
+  blocking.speed = 0;
+  // The driver crossing our path must wait for a pedestrian.
+  const people = [{ px: 0, pz: 4.7 }];
+  for (let i = 0; i < 100; i++) {
+    advance([waiting, blocking], {
+      x: 0,
+      z: 0,
+      radius: 600,
+      vehicles: [],
+      people,
+      now: i / 10,
+      dt: 0.1,
+    });
+    assert(blocking.alpha > 0.99 && blocking.speed === 0);
+    assert(waiting.alpha > 0.99);
+    assert(waiting.x < -waiting.half);
+  }
+  for (let i = 100; i < 150; i++)
+    advance([waiting, blocking], {
+      x: 0,
+      z: 0,
+      radius: 600,
+      vehicles: [],
+      now: i / 10,
+      dt: 0.1,
+    });
+  assert(waiting.x > waiting.half);
 });

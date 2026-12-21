@@ -13,7 +13,7 @@ import { vehicleEnvironment } from "./vehicle-reflections.js";
 import * as T from "three";
 import { carModel } from "./car-model.js";
 export { carModel };
-import { streetTraffic, trafficRange } from "./application/street-traffic.js";
+import { streetTraffic, trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { makeCars } from "./simulation/traffic-routes.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
@@ -234,8 +234,8 @@ export function roadTraffic(scene, skyline, renderer, camera) {
     sample(street, platform, people, period) {
       return sample?.(street, platform, people, period);
     },
-    draw(actors, range, eye, frustum, mirror) {
-      draw?.(actors, range, eye, frustum, mirror);
+    draw(actors, street, eye, frustum, mirror) {
+      draw?.(actors, street, eye, frustum, mirror);
     },
   };
 }
@@ -302,12 +302,13 @@ function installCars(scene, skyline, models) {
   const longitudinal = roadCar.supportLength / 2, lateral = roadCar.supportWidth / 2;
   return (population) => {
     const detailed = new Uint8Array(population);
-    return function draw(actors, dist, eye, frustum, mirrorView) {
+    return function draw(actors, street, eye, frustum, mirrorView) {
       for (const { bodies, shadows } of batches) {
         bodies.count = shadows.count = 0;
         bodies.visible = shadows.visible = false;
       }
       if (!actors) return;
+      const radius = trafficRadius(street.range);
       let total = 0;
       for (const car of actors) {
         if (total >= capacity) break;
@@ -315,6 +316,8 @@ function installCars(scene, skyline, models) {
           z = car.z;
         if (frustum?.planes && outsideView(frustum.planes, x, z, .035, 6) &&
             (!mirrorView || (mirrorView.planes && outsideView(mirrorView.planes, x, z, .035, 6)))) continue;
+        const opacity = trafficOpacity(car, street, radius);
+        if (opacity <= 0.01) continue;
         const front = heightAt(x + longitudinal * car.dx, z + longitudinal * car.dz),
           rear = heightAt(x - longitudinal * car.dx, z - longitudinal * car.dz);
         position.set(x, (front + rear) / 2 + 0.035, z);
@@ -334,7 +337,7 @@ function installCars(scene, skyline, models) {
         style.setXYZW(
           n,
           car.shape,
-          car.alpha * Math.min(1, (trafficRange - dist) / 350),
+          opacity,
           +car.braking,
           (car.t / roadCar.tyreRadius) % (Math.PI * 2),
         );

@@ -1259,7 +1259,7 @@ function frame(now) {
     const crossings = platform.trafficPeople(pedestrians, session.walking ? camera.position : null);
     cars = traffic.sample(street, platform, crossings, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
-    traffic.draw(cars, street.range, camera.position, roadView, mirrorView);
+    traffic.draw(cars, street, camera.position, roadView, mirrorView);
   }
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, seated,

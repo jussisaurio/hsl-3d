@@ -25,13 +25,43 @@ function interpolate(samples, a, b, offset, f) {
   return from + (samples[b + offset] - from) * f;
 }
 
+// A directed lane is identified by its packed decimetre centreline. Keep
+// transport slots dense and deterministic even if the input is reordered.
+function laneRecords(routes) {
+  return routes
+    .map(([grade, xy]) => {
+      let seed = 2166136261;
+      for (const coordinate of xy)
+        seed = Math.imul(seed ^ coordinate, 16777619);
+      return { grade, xy, seed: seed >>> 0 };
+    })
+    .sort((a, b) => {
+      const order =
+        a.seed - b.seed || a.grade - b.grade || a.xy.length - b.xy.length;
+      if (order) return order;
+      for (let i = 0; i < a.xy.length; i++) {
+        const delta = a.xy[i] - b.xy[i];
+        if (delta) return delta;
+      }
+      return 0;
+    });
+}
+
+// Independent streams keep cosmetic variation out of spawn and right-of-way.
+function stream(seed) {
+  let state = 1 + ((seed >>> 0) % 2147483646);
+  return () => (state = (state * 16807) % 2147483647) / 2147483647;
+}
+
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.
 export function makeCars(routes, retainPaths = false) {
-  let seed = 38127;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const cars = [];
-  for (const [grade, xy] of routes) {
+  for (const { grade, xy, seed } of laneRecords(routes)) {
+    const motion = stream(seed);
+    const appearance = stream(~seed);
+    const priority = stream(seed ^ 0x9e3779b9);
+    const engine = stream(seed ^ 0x85ebca6b);
     const n = xy.length / 2,
       dist = new Float32Array(n);
     for (let i = 1; i < n; i++)
@@ -68,7 +98,7 @@ export function makeCars(routes, retainPaths = false) {
         dz: (d - b) / len,
       });
     }
-    const pace = 5.7 + grade * 1.04 + rand() * 0.45;
+    const pace = 5.7 + grade * 1.04 + motion() * 0.45;
     for (let i = 0; i < path.length; i++) {
       const a = path[Math.max(0, i - 2)],
         b = path[Math.min(path.length - 1, i + 5)];
@@ -78,7 +108,7 @@ export function makeCars(routes, retainPaths = false) {
     const samples = packPath(path);
     const count = Math.max(1, Math.floor(length / (grade >= 3 ? 128 : 172)));
     const gap = length / count,
-      phase = rand();
+      phase = motion();
     for (let i = 0; i < count; i++) {
       cars.push({
         id: cars.length,
@@ -86,12 +116,15 @@ export function makeCars(routes, retainPaths = false) {
         samples,
         grade,
         length,
-        t: (gap * (i + phase + rand() * 0.35)) % length,
+        t: (gap * (i + phase + motion() * 0.35)) % length,
         speed: pace,
-        paint: rand(),
-        shape: rand(),
+        priority: priority(),
+        engine: engine(),
+        paint: appearance(),
+        shape: appearance(),
         alpha: 0,
         waiting: 0,
+        crossingRoom: Infinity,
         half: roadCar.halfEnvelope,
         // Establish one layout for active and distant cars. Start pose
         // fields as doubles before the first sub-metre interpolation.

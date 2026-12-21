@@ -219,7 +219,7 @@ export function streetSound(ctx, out) {
       const radial =
         (((v.dx || 0) * dx + (v.dz || 0) * dz) * speed) / Math.sqrt(9 + d2);
       const hz =
-        (v.mode ? 35 : 48 + 12 * (v.paint || 0)) + Math.min(19, speed) * 2.9;
+        (v.mode ? 35 : 48 + 12 * (v.engine || 0)) + Math.min(19, speed) * 2.9;
       e.source.frequency.setTargetAtTime((hz * 343) / (343 + radial), t, 0.08);
       e.pan.pan.setTargetAtTime(balance(dx, dz), t, 0.045);
       e.gain.gain.setTargetAtTime(

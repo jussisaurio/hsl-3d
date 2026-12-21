@@ -2,16 +2,20 @@ import { samplePose } from "./traffic-routes.js";
 import { roadClearance } from "../domain/street.js";
 import { coachDesigns, roadModes } from "../domain/coach-designs.js";
 import { signalLimit } from "./signal-cycle.js";
+const brakingRate = 5; // metres per second squared
+const carHalfWidth = 1.04;
+const clearGap = 1.35; // full separation between padded envelopes
+
 // Separating axes for two oriented vehicles, expanded by a safety margin.
 export function clearance(a, b, x, z) {
   const cos = Math.abs(a.dx * b.dx + a.dz * b.dz),
     sin = Math.abs(a.dx * b.dz - a.dz * b.dx);
-  const side = b.hsl ? 1.57 : 1.04;
+  const side = b.hsl ? 1.57 : carHalfWidth;
   return Math.max(
     Math.abs(x * a.dx + z * a.dz) - a.half - cos * b.half - sin * side,
-    Math.abs(x * a.dz - z * a.dx) - 1.04 - sin * b.half - cos * side,
-    Math.abs(x * b.dx + z * b.dz) - b.half - cos * a.half - sin * 1.04,
-    Math.abs(x * b.dz - z * b.dx) - side - sin * a.half - cos * 1.04,
+    Math.abs(x * a.dz - z * a.dx) - carHalfWidth - sin * b.half - cos * side,
+    Math.abs(x * b.dx + z * b.dz) - b.half - cos * a.half - sin * carHalfWidth,
+    Math.abs(x * b.dz - z * b.dx) - side - sin * a.half - cos * carHalfWidth,
   );
 }
 function yieldTo(a, b) {
@@ -30,7 +34,10 @@ function yieldTo(a, b) {
   if (
     !b.hsl &&
     along < 0.8 &&
-    (a.grade > b.grade || (a.grade === b.grade && a.paint > b.paint))
+    (a.grade > b.grade ||
+      (a.grade === b.grade &&
+        (a.priority > b.priority ||
+          (a.priority === b.priority && a.id > b.id))))
   )
     return;
   const gap = clearance(a, b, x, z);
@@ -40,6 +47,16 @@ function yieldTo(a, b) {
         ? Math.max(0, (gap - 2) * 0.75 + 0.6 * b.speed)
         : Math.max(0, (gap - 2) * 0.41);
     a.desired = Math.min(a.desired, limit);
+    // Stop short of the crossing lane even when an actor first appears
+    // inside normal braking distance. Project both bodies onto its normal.
+    const across = a.dx * b.dz - a.dz * b.dx;
+    const offset = x * b.dz - z * b.dx;
+    if (!b.hsl && Math.abs(along) < 0.8 && offset * across > 0) {
+      const width = carHalfWidth * (1 + Math.abs(along));
+      const room =
+        (Math.abs(offset) - width - clearGap) / Math.abs(across) - a.half;
+      a.crossingRoom = Math.min(a.crossingRoom, Math.max(0, room));
+    }
   }
 }
 
@@ -52,7 +69,7 @@ const overlapRange = cellSize / 2;
 const cell = (value) => Math.floor(value / cellSize);
 const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
-const opacityForGap = (gap) => Math.max(0, gap / 1.35);
+const opacityForGap = (gap) => Math.max(0, gap / clearGap);
 function nearTransit(v, x, z, radius) {
   return (
     roadModes.includes(v.mode) &&
@@ -244,6 +261,7 @@ export function createTrafficSolver() {
         c.waiting = 0;
         continue;
       }
+      c.crossingRoom = Infinity;
       insert(c);
       near[count++] = c;
     }
@@ -253,9 +271,20 @@ export function createTrafficSolver() {
       const clearance = people?.length ? yieldToPeople(c, people) : Infinity;
       const held =
         signalLimit(c, now) ||
+        c.crossingRoom < Infinity ||
         (c.desired < 1.1 && people?.length && clearance < 3);
       const braking = c.speed - c.desired > 1;
-      c.speed += Math.max(-5 * dt, Math.min(2.1 * dt, c.desired - c.speed));
+      c.speed += Math.max(
+        -brakingRate * dt,
+        Math.min(2.1 * dt, c.desired - c.speed),
+      );
+      if (dt > 0 && c.crossingRoom < Infinity) {
+        // Reserve the next integration step before braking to a standstill.
+        const step = brakingRate * dt;
+        const safe =
+          Math.sqrt(step * step + 2 * brakingRate * c.crossingRoom) - step;
+        c.speed = Math.min(c.speed, safe);
+      }
       c.waiting = !held && c.speed < 1.1 ? c.waiting + dt : 0;
       if (c.waiting > 5) c.speed = 5;
       c.braking = braking || c.speed < 1.2;
@@ -265,7 +294,6 @@ export function createTrafficSolver() {
         1,
         c.t / 15,
         (c.length - c.t) / 15,
-        (radius - Math.hypot(x - c.x, z - c.z)) / 64,
         opacityForGap(gap),
         c.waiting > 4 ? 0 : 1,
       );
