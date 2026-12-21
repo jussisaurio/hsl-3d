@@ -4,7 +4,7 @@ import { Vector3 } from "three";
 import { train, sm5Design, compileTrain } from "../domain/train.js";
 import { ferryLayout, ferryDesign, compileFerry } from "../domain/ferry.js";
 import { deckView, roofView } from "../cab-view.js";
-import { ferryPose } from "../ferry-motion.js";
+import { ferryPose } from "../simulation/ferry-motion.js";
 import { carriage } from "../carriage.js";
 import { sm5 } from "../sm5.js";
 import { ferry } from "../ferry.js";

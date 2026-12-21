@@ -1,9 +1,35 @@
+import { ferryServices } from "../domain/ferry-services.js";
+import { continuesService } from "../domain/service.js";
+
+function slow(fix, limit) {
+  return Number.isFinite(fix.speed) && fix.speed >= 0 && fix.speed <= limit;
+}
+
+export function sampleFerry(stream, vehicle, time, online, replayReverseAt) {
+  const { points, cursor: i } = stream;
+  const fix = points[i],
+    next = points[i + 1];
+  vehicle.reverse = online ? fix.reverse : time >= replayReverseAt;
+  vehicle.ais = online && fix.ais;
+  if (online)
+    stream.sailing = sailing(vehicle, stream.sailing, fix, time, points.at(-1));
+  // Only another report on this service can bracket a gap.
+  if (online || replayReverseAt !== undefined) {
+    vehicle.sampleUntil =
+      next && continuesService("ferry", fix, next) && next.time - fix.time <= 25
+        ? next.time
+        : undefined;
+    vehicle.reportedSpeed = fix.speed;
+    vehicle.mooredUntil = mooredUntil(points[i - 1], fix, next);
+  }
+  vehicle.bend = wakeBend(vehicle, points, i);
+}
+
 // Docked AIS reports can be 12 seconds apart. A second low-speed report
 // at the same berth confirms the interval. Never extend a lone fix or use
 // the predicted speed, which decays to zero even during a radio outage.
 export function mooredUntil(previous, current, next) {
-  if (!(current.speed != null && current.speed >= 0 && current.speed <= 0.35))
-    return;
+  if (!slow(current, 0.35)) return;
   if (sameBerth(current, next)) return next.time;
   if (!next && current.ais && sameBerth(previous, current))
     return current.time + 12;
@@ -12,12 +38,10 @@ function sameBerth(a, b) {
   return (
     a &&
     b &&
-    a.speed != null &&
-    a.speed >= 0 &&
-    a.speed <= 0.35 &&
-    b.speed != null &&
-    b.speed >= 0 &&
-    b.speed <= 0.35 &&
+    a.line === b.line &&
+    b.time > a.time &&
+    slow(a, 0.35) &&
+    slow(b, 0.35) &&
     b.time - a.time <= 15 &&
     Math.hypot(b.x - a.x, b.z - a.z) < 4
   );
@@ -26,12 +50,18 @@ function sameBerth(a, b) {
 // A double-ended ferry changes its operating end at the berth. Preserve
 // the physical axis for both the hull and the rider's camera.
 export function deckHeading(point, previous) {
-  if (!previous || point.line !== "19" || previous.line !== "19") return;
+  if (
+    !previous ||
+    previous.line !== point.line ||
+    !ferryServices.get(point.line)?.doubleEnded
+  )
+    return;
   const heading = (point.angle + (previous.reverse ? 180 : 0)) % 360;
   const flip =
+    point.time > previous.time &&
     point.time - previous.time < 240 &&
-    point.speed <= 0.5 &&
-    previous.speed <= 0.5 &&
+    slow(point, 0.5) &&
+    slow(previous, 0.5) &&
     Math.hypot(point.x - previous.x, point.z - previous.z) < 10 &&
     Math.cos(((heading - previous.angle) * Math.PI) / 180) < -0.94;
   point.reverse = flip ? !previous.reverse : !!previous.reverse;
@@ -51,8 +81,21 @@ export function sailing(v, last, fix, time, latest) {
   }
   // Release small corrections over 1.5 s starting when a new message
   // actually arrives. A large discontinuity should snap to the new fix.
-  const state = { latest, time, dx: 0, dz: 0, turn: 0, start: time };
-  if (last && time >= last.time && time - last.time < 0.5) {
+  const state = {
+    latest,
+    line: fix.line,
+    time,
+    dx: 0,
+    dz: 0,
+    turn: 0,
+    start: time,
+  };
+  if (
+    last &&
+    last.line === fix.line &&
+    time >= last.time &&
+    time - last.time < 0.5
+  ) {
     if (last.latest !== latest) {
       const dx = last.x - v.x,
         dz = last.z - v.z;
@@ -86,6 +129,7 @@ export function wakeBend(v, points, index) {
     s = Math.sin(bearing),
     c = Math.cos(bearing);
   for (let i = index; i >= 0; i--) {
+    if (points[i].line !== points[index].line) break;
     const dx = points[i].x - v.x,
       dz = points[i].z - v.z;
     const run = dz * c - dx * s;

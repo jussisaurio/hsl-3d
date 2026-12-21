@@ -1,6 +1,6 @@
 import { bodyLift } from "./domain/vehicle-datum.js";
 import { hingeLane, railGrades, railShift } from "./domain/rail-profile.js";
-import { ferryPose } from "./ferry-motion.js";
+import { ferryPose } from "./simulation/ferry-motion.js";
 import { ferryLayout } from "./domain/ferry.js";
 import { train } from "./domain/train.js";
 import { coachGrade } from "./domain/coach-grade.js";

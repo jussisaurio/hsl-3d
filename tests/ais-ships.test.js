@@ -74,6 +74,7 @@ test("large ferry, cargo, tanker, tug, launch, sailing and utility profiles have
 });
 test("reject missing dimensions, unreliable orientation, and duplicate ferries", () => {
   assert.equal(shipClass(meta), "liner");
+  assert.equal(shipClass(meta, 230985490), undefined);
   assert.equal(shipClass({ ...meta, width: null }), undefined);
   for (const name of [
     "TOR",

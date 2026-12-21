@@ -3,7 +3,14 @@ import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { ferry } from "../ferry.js";
 import { deckView } from "../cab-view.js";
-import { sailing, wakeBend, ferryPose, mooredUntil } from "../ferry-motion.js";
+import { currentReport } from "../domain/service.js";
+import {
+  sampleFerry,
+  sailing,
+  wakeBend,
+  ferryPose,
+  mooredUntil,
+} from "../simulation/ferry-motion.js";
 import { updateWakes, wakeUniforms } from "../look.js";
 import { stationary } from "../domain/boarding.js";
 
@@ -147,3 +154,23 @@ const onward = rows.find(
     Math.hypot((lat - 60.167664) * 111000, (lon - 24.95225) * 55400) < 15,
 );
 assert(onward && onward[0] > arrival + 180 && rows.at(-1)[0] > onward[0] + 120);
+
+assert.equal(
+  mooredUntil(undefined, { ...tied, line: "19" }, { ...again, line: "20" }),
+  undefined,
+);
+
+const origin = { ...tied, line: "19", to: "Kauppatori", angle: 90 };
+const observation = { online: true, connected: true, time: origin.time + 13 };
+for (const line of ["19", "20"]) {
+  const next = { ...origin, time: origin.time + 15, line, to: "Suomenlinna" };
+  const pose = { ...origin };
+  sampleFerry(
+    { points: [origin, next], cursor: 0 },
+    pose,
+    observation.time,
+    true,
+  );
+  assert.equal(currentReport(observation, pose), line === origin.line);
+  assert.equal(pose.mooredUntil, line === origin.line ? next.time : undefined);
+}

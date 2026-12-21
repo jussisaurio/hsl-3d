@@ -18,7 +18,7 @@ import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {cabDisplay} from "./cab-display.js";
 import {cabLightingGLSL} from "./cab-light.js";
 import {loadTimber,promenade,promenadeGLSL} from "./promenade.js";
-import { ferryPose } from "./ferry-motion.js";
+import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
 import { loadPortraits, portraits, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";

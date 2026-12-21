@@ -1,6 +1,6 @@
 import { project, limits } from "../domain/grid.js";
 import { modes } from "../domain/observation.js";
-import { deckHeading } from "../ferry-motion.js";
+import { deckHeading } from "../simulation/ferry-motion.js";
 
 // The packed reader calls these directly without allocating a row per fix.
 // Live history rolls forward. Recorded history must remain seekable.
@@ -15,6 +15,22 @@ function append(live, store,
   const [x, z] = project(lat, lon);
   if (x < limits[0] || x > limits[1] || z < limits[2] || z > limits[3]) return;
   let v = store.get(id);
+  // Supplemental positions cannot establish or reassign a service.
+  if (ais && (!live || mode !== "ferry" || !v?.hfp || v.hfp.line !== line)) return;
+  const latest = v?.points.at(-1);
+  if (latest?.time >= time) {
+    // HSL can resume just after the same sample arrived through AIS.
+    // Replace the supplemental point so the new trip owns this timestamp.
+    if (ais || !latest.ais || latest.time !== time || mode !== "ferry") return;
+    v.points.pop();
+  }
+
+  if (v && v.mode !== mode) {
+    // A replay cursor must remain seekable in both directions. Its mode
+    // is fixed by the recording. A new live assignment gets a fresh pose.
+    if (!live) return;
+    v = undefined;
+  }
   if (!v) {
     // Keep a common pose layout for all five modes. Track alignment and
     // ferry motion can fill their optional channels without changing the
@@ -25,14 +41,6 @@ function append(live, store,
       from: null, until: null, dx: -0, dz: -0, turn: -0, duration: -0 };
     store.set(id, v);
   }
-  const latest = v.points.at(-1);
-  if (latest?.time >= time) {
-    // HSL can resume just after the same sample arrived through AIS.
-    // Replace the supplemental point so the new trip owns this timestamp.
-    if (ais || !latest.ais || latest.time !== time || mode !== "ferry") return;
-    v.points.pop();
-  }
-
   const point = {
     line, to, x, z, time, angle: angle || 0, speed, delay,
     nextStop: nextStop ?? null, routeId: routeId ?? null,

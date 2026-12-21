@@ -227,8 +227,8 @@ test("Ship taps select the nearest drawn hull, respect occlusion and drop stale 
   ships.dispose();
 });
 
-import { ferryLink } from "../ferry-link.js";
-import { deckHeading, sailing } from "../ferry-motion.js";
+import { ferryLink } from "../simulation/ferry-link.js";
+import { deckHeading, sailing } from "../simulation/ferry-motion.js";
 
 test("terminal handover requires matching ferry and fresh, plausible reports", () => {
   const id = 230985490;
@@ -290,4 +290,62 @@ test("operating end changes at rest without spinning the deck or reversing predi
   const d = { ...a, time: 112, angle: 180, speed: 2 };
   deckHeading(d, a);
   assert.equal(d.angle, 180);
+});
+
+test("a terminal cannot identify an ambiguous hull by insertion order", () => {
+  for (const reversed of [true, false]) {
+    const candidates = [
+      [230985490, { gpsX: 0, gpsZ: 0 }],
+      [230000001, { gpsX: 1, gpsZ: 0, meta: { name: "SUOKKI" } }],
+    ];
+    const tracks = new Map(reversed ? candidates.reverse() : candidates);
+    const link = ferryLink(tracks, () => [0, 0]);
+    const stream = { points: [] };
+    for (const time of [100, 105, 110]) {
+      for (const t of tracks.values()) t.fix = { time, heading: 90, speed: 0 };
+      if (time !== 110) {
+        stream.hfp = { time, line: "19", to: "Kauppatori", x: 0, z: 0 };
+        stream.points.push(stream.hfp);
+      }
+      assert.equal(link(stream, time + 3), undefined);
+    }
+  }
+});
+
+test("unknown speeds cannot establish a stationary change of operating end", () => {
+  const previous = { line: "19", angle: 90, speed: null, x: 2, z: 3, time: 100 };
+  const next = { ...previous, time: 104, angle: 270 };
+  deckHeading(next, previous);
+  assert.equal(next.angle, 270);
+});
+
+test("returning to a tab requires fresh agreement even if AIS recovered before the next frame", () => {
+  const doc = new EventTarget();
+  const layer = harbourLayer(new Scene(), () => [0, 0], doc, () => () => {});
+  const track = { gpsX: 0, gpsZ: 0 };
+  layer.ships.tracks.set(230985490, track);
+  const stream = { points: [] };
+  const sample = layer.ferry;
+  function report(time) {
+    stream.hfp = { time, x: 0, z: 0, line: "19", to: "Kauppatori" };
+    stream.points.push(stream.hfp);
+    track.fix = { time, heading: 90, speed: 0 };
+    sample(stream, time);
+  }
+  report(100);
+  report(105);
+  doc.hidden = true;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  doc.hidden = false;
+  doc.dispatchEvent(new Event("visibilitychange"));
+  track.interrupted = false;
+  track.fix = { time: 114, heading: 90, speed: 0 };
+  assert.equal(sample(stream, 114), undefined);
+  report(115);
+  report(120);
+  track.fix = { time: 129, heading: 90, speed: 0 };
+  assert.equal(sample(stream, 129), track.fix);
+  layer.ships.tracks.set(230985490, { ...track });
+  assert.equal(sample(stream, 130), undefined);
+  layer.dispose();
 });

@@ -1,6 +1,6 @@
 import { startAIS } from "./ais-feed.js";
 import { createShips } from "./ais-ships.js";
-import { ferryLink } from "./ferry-link.js";
+import { ferryLink } from "./simulation/ferry-link.js";
 
 // The map owns a single AIS subscription and model pool. Panels only
 // borrow the tracks and remember the selected vessel across visits.
@@ -11,6 +11,7 @@ export function harbourLayer(
   subscribe = startAIS,
 ) {
   const ships = createShips(scene, project);
+  let link = ferryLink(ships.tracks, project);
   let stop,
     disposed = false;
   let selected, card;
@@ -23,7 +24,7 @@ export function harbourLayer(
   }
   const layer = {
     ships,
-    ferry: ferryLink(ships.tracks, project),
+    ferry: (stream, now) => link(stream, now),
     status: "waiting",
     panel: false,
     id: null,
@@ -72,6 +73,8 @@ export function harbourLayer(
     },
   };
   function interrupt() {
+    // AIS can resume and clear the trail flag before the next frame.
+    link = ferryLink(ships.tracks, project);
     for (const track of ships.tracks.values()) track.interrupted = true;
   }
   function visibility() {

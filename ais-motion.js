@@ -1,17 +1,9 @@
+import { publicFerry } from "./domain/ferry-services.js";
 import { previousFix } from "./ais-trail.js";
 const rad = Math.PI / 180;
-// https://suomenlinnanliikenne.fi/kalusto/ lists the public ferry fleet.
-// Ignore both Finnish and AIS ASCII spellings. HSL already owns these models.
-export function publicFerry(name = "") {
-  name = name
-    .toUpperCase()
-    .replace(/^M\/?S\s+/, "")
-    .trim();
-  return /^(SUOMENLINNA (II|2)|SUOKKI|EHRENSV(A|Ä|AE)RD|TOR)$/.test(name);
-}
-export function shipClass(meta) {
+export function shipClass(meta, mmsi = meta.mmsi) {
   const { length: L, width: W, type } = meta;
-  if (publicFerry(meta.name)) return;
+  if (publicFerry(mmsi, meta.name)) return;
   if (
     !L ||
     !W ||

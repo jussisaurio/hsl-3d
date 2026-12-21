@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { initialRideView } from "../application/ride-view.js";
 import { Session } from "../application/session.js";
+import { appendLive } from "../infrastructure/vehicle-stream.js";
 import { interpolate } from "../timeline.js";
 
 const bus = {
@@ -93,6 +94,18 @@ test("live reconnect gets a fresh window after suspension, replay can wait acros
   assert(recorded.sample(feed(null, false), 300000));
   assert.equal(recorded.sample(feed(bus, false), 300001), bus);
   assert(recorded.operator);
+});
+
+test("a live reassignment reaches the rider even when line and destination are unchanged", () => {
+  const streams = new Map();
+  function sample(time, mode) {
+    appendLive(streams, time, mode, bus.id, bus.line, bus.to, 60.17, 24.94, 30, 2);
+    return interpolate(streams.get(bus.id), time, true);
+  }
+  const session = ride(sample(10, "bus"));
+  session.sample(feed(null), 0);
+  assert.equal(session.sample({ ...feed(sample(11, "tram")), time: 11 }, 1), undefined);
+  assert.equal(session.loss, "reassigned");
 });
 
 test("a reused fleet number cannot transfer a rider across services or sources", () => {

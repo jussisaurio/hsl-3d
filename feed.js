@@ -14,7 +14,7 @@ import { openReplay } from "./replay-codec.js";
 import { createFleetSampler } from "./infrastructure/fleet-sampler.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { interpolate } from "./timeline.js";
-import { mooredUntil, sailing, wakeBend } from "./ferry-motion.js";
+import { sampleFerry } from "./simulation/ferry-motion.js";
 import { alignStream } from "./tram.js";
 const live = new Map(),
   recorded = new Map();
@@ -184,25 +184,8 @@ function observe(v, { online, connected, time, seconds, ferry }) {
   const vehicle = interpolate(v, time, online);
   if (!vehicle) return;
   sampleTelemetry(vehicle, v.points[v.cursor], time);
-  if (v.mode === "ferry") {
-    const p = v.points,
-      i = v.cursor;
-    if (online) {
-      vehicle.reverse = p[i].reverse;
-      vehicle.ais = p[i].ais;
-      v.sailing = sailing(vehicle, v.sailing, p[i], time, p.at(-1));
-    }
-    if (crossingReplay) vehicle.reverse = time >= reverseAt;
-    if (online || crossingReplay) {
-      // Live also has a three-second buffer. Only use an actual second
-      // report, never a prediction, to bridge a stationary interval.
-      const next = p[i + 1]?.time - p[i].time <= 25 ? p[i + 1] : null;
-      vehicle.sampleUntil = next?.time;
-      vehicle.reportedSpeed = p[i].speed;
-      vehicle.mooredUntil = mooredUntil(p[i - 1], p[i], next);
-    }
-    vehicle.bend = wakeBend(vehicle, p, i);
-  }
+  if (v.mode === "ferry")
+    sampleFerry(v, vehicle, time, online, crossingReplay ? reverseAt : undefined);
   if (v.mode === "tram" || v.mode === "train")
     alignStream(v, vehicle, time);
   return vehicle;

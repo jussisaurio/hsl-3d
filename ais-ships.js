@@ -145,7 +145,7 @@ export function createShips(scene, project) {
       if (!m) continue;
       if (t.model !== m) {
         t.model = m;
-        t.kind = shipClass(m);
+        t.kind = shipClass(m, id);
         t.length = m.length;
         t.width = m.width;
         t.changed = true;

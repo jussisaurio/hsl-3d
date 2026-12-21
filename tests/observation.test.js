@@ -75,3 +75,36 @@ test("HFR1 bytes from the pre-telemetry packer remain readable", () => {
   openReplay(Uint8Array.from(bytes).buffer).read((...row) => rows.push(row));
   assert.deepEqual(rows, [report(10, 0, 0).slice(0, 10)]);
 });
+
+test("a newer live assignment in another mode starts an independent stream", () => {
+  const store = new Map();
+  const publish = (time, mode) =>
+    appendLive(store, time, mode, "same", "67", "Harbour", 60.17, 24.94, 30, 2);
+  assert(publish(10, "bus"));
+  const bus = store.get("same");
+  assert(!publish(9, "tram"));
+  assert.equal(store.get("same"), bus);
+  assert(publish(11, "tram"));
+  const tram = store.get("same");
+  assert.equal(tram.mode, "tram");
+  assert.equal(interpolate(tram, 11, true).mode, "tram");
+  assert.equal(tram.points.length, 1);
+  assert.equal(bus.points.length, 1);
+});
+
+test("recorded mode conflicts and orphaned AIS cannot rewrite a stream", () => {
+  const store = new Map();
+  const fix = [60.17, 24.94, 30, 2];
+  assert(appendRecorded(store, 10, "bus", "same", "67", "Harbour", ...fix));
+  assert(!appendRecorded(store, 11, "tram", "same", "7", "Harbour", ...fix));
+  assert.equal(store.get("same").points.length, 1);
+  const ships = new Map();
+  const ais = (time) => appendLive(ships, time, "ferry", "F", "19", "Kauppatori",
+    ...fix, null, null, null, null, null, true);
+  assert(!ais(10));
+  assert(appendLive(ships, 11, "ferry", "F", "19", "Kauppatori", ...fix));
+  assert(ais(12));
+  assert(appendLive(ships, 12, "ferry", "F", "19", "Suomenlinna", ...fix));
+  assert.equal(ships.get("F").points.length, 2);
+  assert.equal(ships.get("F").points.at(-1), ships.get("F").hfp);
+});
