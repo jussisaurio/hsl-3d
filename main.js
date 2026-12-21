@@ -51,7 +51,7 @@ import { windowTemplate } from "./rooms.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import { beginPrediction, finishPrediction } from "./city-detail.js";
 import { createPhotoWarmup } from "./pages-client.js";
-import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
+import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
 import { compactDevice, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
@@ -1050,6 +1050,7 @@ function frame(now, elapsed, targetRate, rate) {
   monitor?.mark('camera');
   // @frame tiles
   const work = streetSchedule.sample(now, session, regional, idleLocal, dist);
+  if (work.rideCut) rideUploadCut(now);
   // @ride scheduled
   if (work.tiles) {
     if (regional) suspendStreet(renderer, now);

@@ -228,3 +228,38 @@ try {
 } finally {
   delete global.requestAnimationFrame;
 }
+
+const { rideUploadCut } = await import("../uploads.js");
+global.requestAnimationFrame = (f) => frames.push(f);
+try {
+  const started = [];
+  const transfer = (name, initial = false) =>
+    uploadSlot(125, initial).then(() => started.push(name));
+  const pending = [transfer("street"), transfer("photo"), transfer("roof")];
+  rideUploadCut(15000);
+  const step = async (now) => {
+    assert.equal(frames.length, 1);
+    frames.shift()(now);
+    await Promise.resolve();
+  };
+  await step(15000);
+  assert.deepEqual(started, []);
+  pending.push(transfer("opening", true));
+  await step(15016);
+  await step(15160);
+  assert.deepEqual(started, ["opening"]);
+  await step(15181);
+  await step(15220);
+  assert.deepEqual(started, ["opening", "street"]);
+  await step(15310);
+  assert.deepEqual(started, ["opening", "street", "photo"]);
+  for (const t of [15400, 15500, 15600, 15700, 15800]) {
+    rideUploadCut(t);
+    await step(t);
+  }
+  assert.equal(frames.length, 0);
+  await Promise.all(pending);
+  assert.equal(started.at(-1), "roof");
+} finally {
+  delete global.requestAnimationFrame;
+}

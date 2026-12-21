@@ -17,13 +17,26 @@ export function deferDetail(now = performance.now()) {
   nextDetail = now + 330;
   return false;
 }
+// A ride cut uploads and links a new set of visible geometry. Keep the
+// transfer queue clear during that burst, then pace it as during a pan.
+// Repeated vehicle changes must still let queued scenery make progress.
+let cutAt = -Infinity;
+export function rideUploadCut(now) {
+  cutAt = now;
+}
 function admit(now) {
   // Leave the active part of a gesture to camera updates. Still let one
   // producer through every 125 ms so a sustained pan cannot starve the map.
   // Small foreground sheets can overlap program linking every three frames.
   const next = waiting[0];
-  if ((!next.opening && zooming(now)) ||
-      (navigating(now) && now - last < next.interval)) {
+  const sinceCut = now - cutAt;
+  const paced = navigating(now) || sinceCut < 550;
+  next.waitingSince ??= now;
+  const boarding = sinceCut < 180 && now - next.waitingSince < 360;
+  if (
+    (!next.opening && (zooming(now) || boarding)) ||
+    (paced && now - last < next.interval)
+  ) {
     requestAnimationFrame(admit);
     return;
   }
