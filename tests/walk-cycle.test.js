@@ -1,3 +1,5 @@
+import { angleCount } from "../domain/pedestrian-rig.js";
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { walkers } from "../street-population.js";
 import { entryAt } from "../domain/station-entrances.js";
 import assert from "node:assert/strict";
@@ -6,21 +8,22 @@ import { readFile } from "node:fs/promises";
 import { heightAt, loadTerrain } from "../terrain.js";
 import { locate, pose, steer } from "../simulation/walk-cycle.js";
 import { footways } from "../footways.js";
-import { installCrowd, updateCrowd } from "../crowd.js";
+import { installCrowd } from "../crowd.js";
 
 // Reconstruct ankle positions from exactly the angles sent to the GPU.
 let maxError = 0,
   clearance = 0;
 for (let i = 0; i < 1000; i++) {
-  const p = { phase: i / 1000, walk: 1, angles: new Float32Array(6) };
-  pose(p);
+  const p = { phase: i / 1000, walk: 1 };
+  const out = { angles: new Float32Array(angleCount) };
+  pose(p, out);
   for (let k = 0; k < 2; k++) {
-    const [hip, knee, shoe] = p.angles.subarray(3 * k, 3 * k + 3);
+    const [hip, knee, shoe] = out.angles.subarray(3 * k, 3 * k + 3);
     const pitch = hip + knee + shoe,
       t = (p.phase + 0.5 * k) % 1;
     const sole =
       0.948 +
-      p.lift -
+      out.lift -
       0.441 * Math.cos(hip) -
       0.411 * Math.cos(hip + knee) -
       0.078 * Math.cos(pitch) -
@@ -50,7 +53,6 @@ const make = (x, z, dx, dz) => ({
   raise: 0,
   speed: 1.26,
   start: 0,
-  angles: new Float32Array(6),
 });
 for (const pair of [
   [make(-5, 0, 1, 0), make(5, 0, -1, 0)],

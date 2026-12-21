@@ -208,6 +208,7 @@ export function candidate(v, list, world, used, released) {
         locked: true,
         ground: 0,
         vehicleMode: v.mode,
+        vehicleId: v.id,
       });
       body.dir = p.dir + p.lean;
       return {
@@ -313,7 +314,7 @@ function exitLane(r, list, world) {
 }
 function rejoin(q, lane, clock) {
   q.locked = false;
-  q.vehicleMode = undefined;
+  q.vehicleMode = q.vehicleId = undefined;
   q.corridor = lane.corridor;
   q.ground = 1;
   q.attendance = 0;

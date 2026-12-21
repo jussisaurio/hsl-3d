@@ -1,12 +1,10 @@
-import { samplePedestrians } from "./street-population.js";
 import { CrowdBatch, closeLimit, crowdLimit, pedestrianFrame, writePedestrian } from "./presentation/crowd-instances.js";
 import { hipHeight, kneeHeight, ankleHeight, thigh, shin } from "./domain/pedestrian-rig.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
-import { crowdDrawList } from "./crowd-draw.js";
+import { createCrowdDrawList } from "./crowd-draw.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
-import { crowdLevel } from "./crowd-hours.js";
 import {walkingSurface} from "./island-spans.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
@@ -449,7 +447,7 @@ export function installCrowd(scene, background = false) {
     return [shadows, walker];
   };
 }
-const visible = [];
+const selectCrowd = createCrowdDrawList();
 const reflectedOnly = [];
 let frontNear=0,frontMiddle=0,frontFar=0;
 export function forwardCrowd(){
@@ -466,23 +464,21 @@ export function forwardCrowd(){
   shadows.visible = shadows.count > 0;
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
-export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, platform, umbrellas, filter) {
+export function drawCrowd({x, z, range: dist, time, radius, actors},
+  {eye, frustum, mirrorView, umbrellas, filter, pinned}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
-  visible.length = 0;
-  const radius = dist < crowdRange ? Math.min(455, Math.max(245, dist * 1.65 + 60)) : 0;
   if (radius) syncSteps(time);
-  const actors = samplePedestrians(x,z,radius,time,daylight.value,level ?? crowdLevel(),platform);
+  const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned);
   if (!walker) {
     if (!actors.length) {
       umbrellas?.finish();
-      return actors;
+      return;
     }
     createCrowd(person(true), person());
   }
   if (radius) {
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
-    crowdDrawList(visible, actors, crowdLimit, filter, eye);
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
     if (dist < 175 && visible.some(p => p.distance < 72 ** 2)) {
@@ -490,14 +486,13 @@ export function updateCrowd(x, z, dist, time, eye, level, frustum, mirrorView, p
       requestMiddle();
     }
   }
-  writeCrowd(time, eye, frustum, mirrorView, umbrellas);
+  writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas);
   umbrellas?.finish();
-  return actors;
 }
 
 // Separate the per-tile scan from per-instance animation and buffer writes.
 // The latter is only hot at street level.
-function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
+function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas) {
   let n = 0,
     near = 0,
     middle = 0,
@@ -506,7 +501,8 @@ function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
   // instance data, with a single upload covering their union.
   for (let index = 0; index < visible.length + reflectedOnly.length; index++) {
     const front = index < visible.length;
-    const p = front ? visible[index] : reflectedOnly[index - visible.length];
+    const record = front ? visible[index] : reflectedOnly[index - visible.length];
+    const p = record.actor;
     const px = p.px,
       pz = p.pz;
     if (front && p.riding) reflectCommuter(p);
@@ -527,11 +523,11 @@ function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
       pedestrianBounds.center.set(px, base + 1, pz);
       if (!frustum.intersectsSphere(pedestrianBounds)) {
         if (mirrorView?.intersectsSphere(pedestrianBounds))
-          reflectedOnly.push(p);
+          reflectedOnly.push(record);
         continue;
       }
     }
-    poseWalker(p);
+    poseWalker(p, frame);
     position.set(px, base + 0.002, pz);
     // Yaw and uniform scale only. Reuse the same transform for shadows.
     const yaw = p.dir + p.lean;
@@ -541,12 +537,12 @@ function writeCrowd(time, eye, frustum, mirrorView, umbrellas) {
     frame.time = time;
     const distance = eye.distanceTo(position);
     const close =
-      near + middle < closeLimit && withinDetail(distance, 52, p.detailed, 7);
-    p.detailed = close;
+      near + middle < closeLimit && withinDetail(distance, 52, record.detailed, 7);
+    record.detailed = close;
     // A six-millimetre simplification error projects to about a third
     // of a pixel at 25 m with the standard 45-degree lens and 1103 rows.
-    p.fine = close && withinDetail(distance, 25, p.fine, 5);
-    const mid = close && middleWalker && !p.fine;
+    record.fine = close && withinDetail(distance, 25, record.fine, 5);
+    const mid = close && middleWalker && !record.fine;
     const batch = mid ? middleWalker : close ? closeWalker : walker,
       i = mid ? middle++ : close ? near++ : far++;
     frame.grip = p.bench

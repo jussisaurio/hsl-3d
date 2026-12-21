@@ -1,3 +1,4 @@
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { walkers } from "../street-population.js";
 import assert from "node:assert/strict";
 import * as T from "three";
@@ -163,7 +164,7 @@ for (const s of stalls) {
 assert.equal(map[sample(755, 754)], 0);
 console.log("Counter occlusion and canopy bounce verified");
 
-import { installCrowd, updateCrowd } from "../crowd.js";
+import { installCrowd } from "../crowd.js";
 const crowdScene = new T.Scene();
 installCrowd(crowdScene);
 const tile = { x: 0, y: 0, key: kauppatori.tile };

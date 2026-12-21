@@ -1,4 +1,3 @@
-import { angleCount } from "../domain/pedestrian-rig.js";
 // A single shape for walkers, commuters, sellers and seated passengers.
 // Allocate motion fields with the tile instead of growing each object on
 // its first simulation tick. No animation state is shared between people.
@@ -7,6 +6,7 @@ export function pedestrian(p) {
     attendance: p.attendance,
     corridor: p.corridor,
     vehicleMode: p.vehicleMode,
+    vehicleId: p.vehicleId,
     size: p.size,
     skin: p.skin,
     hair: p.hair,
@@ -28,19 +28,15 @@ export function pedestrian(p) {
     riding: false,
     entrance: undefined,
     crosses: false,
-    detailed: false,
-    fine: false,
     shelters: undefined,
     next: null,
     grip: p.grip,
     bench: undefined,
-    angles: new Float32Array(angleCount),
     time: undefined,
     // These fields receive fractional values on the first step. Start
     // with floating-point zeros so switching to motion does not force
     // the engine to migrate every existing pedestrian object at once.
     dt: -0,
-    distance: -0,
     dx: p.dx ?? -0,
     dz: p.dz ?? -0,
     vx: -0,
@@ -61,7 +57,6 @@ export function pedestrian(p) {
     dir: p.dir ?? -0,
     lean: -0,
     walk: -0,
-    lift: -0,
     phase: p.phase ?? -0,
   };
 }

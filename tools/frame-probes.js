@@ -100,7 +100,7 @@ export const rideStages = {
           "updateStops(street.",
           "updateSignals(street.",
           "const mirrorView = planGlazing",
-          "pedestrians = updateCrowd",
+          "const crowd = sampleCrowd",
           "cars = traffic.sample",
           "updateAmbience(now, camera",
           "if (!regional) updateStreet",
@@ -158,7 +158,7 @@ export function ridePasses(src) {
   for (const [key, needle] of Object.entries({
     stops: "updateSignals(street.",
     signals: "const mirrorView = planGlazing",
-    glassPlan: "pedestrians = updateCrowd",
+    glassPlan: "const crowd = sampleCrowd",
     crowd: "cars = traffic.sample",
     traffic: "updateAmbience(now, camera",
     sound: "if (!regional) updateStreet",

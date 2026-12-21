@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BufferGeometry } from "three";
-import { angleCount, setLeg } from "../domain/pedestrian-rig.js";
+import { setLeg } from "../domain/pedestrian-rig.js";
 import {
   CrowdBatch,
   pedestrianFrame,
@@ -30,18 +30,17 @@ for (const role of ["near", "middle", "far"]) {
         [origin.offset, axisScale.offset] = [axisScale.offset, origin.offset];
       }
       const p = {
-        angles: new Float32Array(angleCount),
         size: 1.25,
         coat: [1, 0, 0.5],
         phase: 0,
         walk: 1,
         skin: 0.25,
         hair: 0.5,
-        lift: -0.25,
       };
-      setLeg(p.angles, 0, 1, 2, 3);
-      setLeg(p.angles, 1, 4, 5, 6);
       const frame = pedestrianFrame();
+      frame.lift = -0.25;
+      setLeg(frame.angles, 0, 1, 2, 3);
+      setLeg(frame.angles, 1, 4, 5, 6);
       frame.position.set(7, 8, 9);
       frame.c = 1;
       frame.s = -0.75;

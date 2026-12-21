@@ -1,7 +1,7 @@
 import { decodeStops } from "../street-stop-codec.js";
 import { createStreetPlatform } from "../application/street-platform.js";
 import { coachDesigns } from "../domain/coach-designs.js";
-import { crowdDrawList } from "../crowd-draw.js";
+import { createCrowdDrawList } from "../crowd-draw.js";
 import { createDoorMotion } from "../simulation/bus-door-motion.js";
 import { coaches, compileCoach } from "../domain/coach.js";
 import { locate, steer } from "../simulation/walk-cycle.js";
@@ -16,10 +16,11 @@ import {
 } from "../simulation/bus-transfer.js";
 const door = coaches.bus.doors.at(-1);
 
+const select = createCrowdDrawList();
 function frame(update, actors, eye, world) {
   update.begin(world);
   update.step(actors, world);
-  return crowdDrawList([], actors, world.capacity ?? Infinity, world.filter, eye);
+  return select(actors, world.capacity ?? Infinity, world.filter, eye).map(row => row.actor);
 }
 function fixture() {
   const v = {
@@ -209,7 +210,6 @@ function nextStop() {
     pz: 9,
     speed: 1.2,
   });
-  lane.distance = 100;
   return { world, stream, eye, lane, body, update, v };
 }
 test("a rider gets off at a later opening and walks on the new street's own clock", () => {
@@ -235,13 +235,15 @@ test("a rider gets off at a later opening and walks on the new street's own cloc
   }
   assert.deepEqual(update.released, [body]);
   assert.equal(body.locked, false);
+  assert.equal(body.vehicleId, undefined);
+  assert.equal(body.vehicleMode, undefined);
   assert.equal(body.ground, 1);
   assert.equal(body.px, 62.5);
   assert.ok(Math.abs(body.pz - door) < 1e-8);
   assert.equal(body.y, 0);
   for (let i = 1; i <= 60; i++) {
     locate(body, world.clock + i / 60);
-    steer([body], false);
+    steer([body]);
     assert.ok(Math.abs(body.pz - door - (1.16 * i) / 60) < 1e-8);
   }
   const after = [lane, body];
@@ -324,6 +326,9 @@ test("filter, camera, missing local sample and a zero draw budget preserve a sin
   const [rider] = actors;
   assert.notEqual(rider, p);
   assert.equal(rider.vehicleMode, "bus");
+  assert.equal(rider.vehicleId, v.id);
+  assert.equal(select(actors, 1, "tram", eye, v)[0].actor, rider);
+  assert.equal(select(actors, 1, "tram", eye, {...v,id:"other"}).length, 0);
   world.filter = "";
   world.capacity = 0;
   world.time += 0.8;

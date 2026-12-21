@@ -81,15 +81,15 @@ export function collectSeats(list, coat, x, z, radius, level = 1, world, clock) 
     list.push(p);
   }
 }
-export function sit(p) {
+export function sit(p, out) {
   // Bench top 57 cm, floor 7.4 cm. Fix pelvis height independently
   // of stature and solve hip flexion for two different ankle positions.
   const pelvis = (0.57 - 0.074) / p.size + 0.099;
-  p.lift = pelvis - 0.93;
+  out.lift = pelvis - 0.93;
   for (let leg = 0; leg < 2; leg++) {
     const shin = leg ? -0.268 : 0.096;
     const hip = -Math.acos((pelvis - 0.078 - shinLength * Math.cos(shin)) / thigh);
-    setLeg(p.angles, leg, hip, shin - hip, -shin);
+    setLeg(out.angles, leg, hip, shin - hip, -shin);
   }
 }
 export function skirtShelter(p) {

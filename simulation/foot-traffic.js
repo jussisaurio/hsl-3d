@@ -204,7 +204,7 @@ export function createFootTraffic(stations = new Map()) {
         transfers.used,
       );
     collectSeats(actors, coat, x, z, radius, level, platform, time);
-    steer(actors, false);
+    steer(actors);
     clearMarketStalls(actors);
     transfers?.step(actors, platform);
     return actors;

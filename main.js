@@ -66,7 +66,8 @@ import { updateReflection } from "./reflection.js";
 import { installGulls } from "./gulls.js";
 import { harbor } from "./harbor.js";
 import { renderCity, cityCompileTarget, compileCity } from "./optics.js";
-import { installCrowd, updateCrowd, forwardCrowd } from "./crowd.js";
+import { sampleCrowd } from "./street-population.js";
+import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
@@ -1323,7 +1324,12 @@ function frame(now) {
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const mirrorView = planGlazing(camera, dist, quality, now);
     // @frame crowd
-    pedestrians = updateCrowd(street.x, street.z, street.range, now * 0.001, camera.position, undefined, roadView, mirrorView, platform, activeWeather?.prepareCrowd(now, online), filter);
+    const crowd = sampleCrowd(street, now * 0.001, daylight.value, platform);
+    pedestrians = crowd.actors;
+    drawCrowd(crowd, {
+      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v,
+      umbrellas: activeWeather?.prepareCrowd(now, online),
+    });
     // @frame traffic
     const crossings = platform.trafficPeople(pedestrians, session.walking ? camera.position : null);
     cars = traffic.sample(street, platform, crossings, idleLocal ? 1/targetRate : 0);

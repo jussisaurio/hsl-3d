@@ -175,14 +175,14 @@ const edits = {
   ],
   "crowd.js": [
     [
-      "crowdDrawList(visible, actors, crowdLimit, filter, eye);",
+      "const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned);",
       `window.bt.hiddenRider=filter==="tram" && actors.includes(window.bt.body);
-      crowdDrawList(visible, actors, crowdLimit, filter, eye);`,
+      const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned);`,
     ],
     [
-      "poseWalker(p);",
+      "poseWalker(p, frame);",
       `if(p===window.bt.p || p===window.bt.body) window.bt.draw={time:window.bt.time,px,pz,base,transferred:p===window.bt.body};
-    poseWalker(p);`,
+    poseWalker(p, frame);`,
     ],
   ],
   "bus-transfer.js": [

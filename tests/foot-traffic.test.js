@@ -5,7 +5,7 @@ import {
   prepareWalkers,
 } from "../simulation/foot-traffic.js";
 import { appendFootway } from "../domain/footway.js";
-import { crowdDrawList } from "../crowd-draw.js";
+import { createCrowdDrawList } from "../crowd-draw.js";
 import { tileKey, tileSize } from "../domain/grid.js";
 
 const tile = Object.freeze({ x: -1, y: 0, key: tileKey(-1, 0) });
@@ -47,7 +47,7 @@ test("street trajectories and transfer input survive camera, filter and draw bud
     const traffic = createFootTraffic();
     traffic.walkers(tile, lanes);
     const frames = [],
-      draw = [];
+      select = createCrowdDrawList();
     const platform = {
       transfers: {
         released: [],
@@ -67,7 +67,7 @@ test("street trajectories and transfer input survive camera, filter and draw bud
         1,
         platform,
       );
-      crowdDrawList(draw, actors, limit, filter, eye);
+      const draw = select(actors, limit, filter, eye);
       assert.equal(draw.length, Math.min(limit, actors.length));
     }
     assert.equal(frames.length, 60);
@@ -95,4 +95,23 @@ test("a station can supply commuters without mounting a concourse mesh", () => {
   for (let i = 0; i < 3; i++)
     traffic.sample(110 - tileSize, 100, 100, i, true, 1);
   assert.equal(created, 1);
+});
+
+test("separate views neither overwrite detail history nor reorder the street", () => {
+  const east = createCrowdDrawList(), west = createCrowdDrawList();
+  const a = Object.freeze({ px: 0, pz: 0 });
+  const b = Object.freeze({ px: 10, pz: 0 });
+  const actors = Object.freeze([a, b]);
+  const first = east(actors, 1, "", { x: 9, z: 0 })[0];
+  assert.equal(first.actor, b);
+  first.detailed = true;
+  const other = west(actors, 2, "", { x: 0, z: 0 });
+  assert.equal(other[0].actor, a);
+  assert.equal(other[1].actor, b);
+  assert.equal(other[1].detailed, false);
+  assert.equal(first.distance, 1);
+  const resumed = east(actors, 2, "", { x: 0, z: 0 });
+  assert.equal(resumed[1], first);
+  assert.equal(resumed[1].detailed, true);
+  assert.equal(resumed[1].distance, 100);
 });

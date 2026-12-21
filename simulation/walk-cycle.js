@@ -10,12 +10,12 @@ function smooth(t) {
   const u = clamp(t);
   return u * u * (3 - 2 * u);
 }
-export function pose(p) {
+export function pose(p, out) {
   const phase = p.phase % 1,
     amount = p.walk;
   const dip = 0.5 + 0.5 * Math.cos(tau * 2 * (phase - 0.022));
   const lift = -0.008 - 0.046 * dip * amount;
-  p.lift = lift;
+  out.lift = lift;
   for (let side = 0; side < 2; side++) {
     const t = (phase + 0.5 * side) % 1;
     let z, y, angle;
@@ -48,7 +48,7 @@ export function pose(p) {
     const hip =
       -Math.atan2(z, drop) -
       Math.atan2(shin * Math.sin(knee), thigh + shin * Math.cos(knee));
-    setLeg(p.angles, side, hip, knee, angle - knee - hip);
+    setLeg(out.angles, side, hip, knee, angle - knee - hip);
   }
 }
 
@@ -147,12 +147,12 @@ function separate(a, b) {
 
 const left = [],
   right = [];
-export function poseWalker(p) {
-  if (p.seated) sit(p);
-  else pose(p);
+export function poseWalker(p, out) {
+  if (p.seated) sit(p, out);
+  else pose(p, out);
 }
 
-export function steer(people, animate = true) {
+export function steer(people) {
   let used = 0, pairs = 0;
   for (const p of people) {
     const x = Math.floor(p.ax / 4), z = Math.floor(p.az / 4);
@@ -209,6 +209,5 @@ export function steer(people, animate = true) {
       );
       p.lean += (correction * p.walk - p.lean) * (1 - Math.exp(-p.dt * 7));
     } else p.lean = 0;
-    if (animate) poseWalker(p);
   }
 }

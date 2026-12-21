@@ -5,7 +5,7 @@ const phases = {
     ["frame", "monitor?.begin(now, targetRate);"],
     ["tiles", "const work = streetSchedule.sample("],
     ["street", "if (!regional) monitor?.gpu();"],
-    ["crowd", "pedestrians = updateCrowd(street.x"],
+    ["crowd", "const crowd = sampleCrowd(street,"],
     ["cars", "cars = traffic.sample(street"],
     ["lampsUpdate", "if (!regional) updateStreet(street.x"],
     ["sun", "if (!regional) updateSun(renderer,"],

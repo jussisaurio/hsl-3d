@@ -1,5 +1,5 @@
 import * as T from "three";
-import { legs } from "../domain/pedestrian-rig.js";
+import { angleCount, legs } from "../domain/pedestrian-rig.js";
 const common = { origin: 3, axisScale: 3, legs: 4 };
 const body = { ...common, grade: 2, coatTint: 3, gait: 4, shoes: 4, grip: 4 };
 const shadow = { ...common, pavement: 3 };
@@ -70,10 +70,9 @@ export class CrowdBatch extends T.Mesh {
 }
 
 const [positive, negative] = legs;
-function place(attrs, i, position, c, s, actor) {
+function place(attrs, i, position, c, s, actor, a) {
   attrs.origin.setXYZ(i, position.x, position.y, position.z);
   attrs.axisScale.setXYZ(i, c, s, actor.size);
-  const a = actor.angles;
   attrs.legs.setXYZW(
     i,
     a[positive.hip],
@@ -87,6 +86,8 @@ function place(attrs, i, position, c, s, actor) {
 export function pedestrianFrame() {
   return {
     position: new T.Vector3(),
+    angles: new Float32Array(angleCount),
+    lift: 0,
     footing: new Float64Array(3),
     c: 0,
     s: 0,
@@ -99,19 +100,19 @@ export function writePedestrian(batch, i, shadows, h, p, frame) {
   const { position, c, s, ground, footing, time, grip } = frame;
   const body = batch.geometry.attributes,
     shadow = shadows.geometry.attributes;
-  place(body, i, position, c, s, p);
-  place(shadow, h, position, c, s, p);
+  place(body, i, position, c, s, p, frame.angles);
+  place(shadow, h, position, c, s, p, frame.angles);
   const dx = ground ? footing[1] * ground : 0,
     dz = ground ? footing[2] * ground : 0;
   body.grade.setXY(i, dx, dz);
-  shadow.pavement.setXYZ(h, dx, dz, p.lift);
+  shadow.pavement.setXYZ(h, dx, dz, frame.lift);
   body.coatTint.setXYZ(i, p.coat[0], p.coat[1], p.coat[2]);
   body.gait.setXYZW(i, p.phase * Math.PI * 2, p.walk, p.skin, p.hair);
   body.shoes.setXYZW(
     i,
-    p.angles[positive.ankle],
-    p.angles[negative.ankle],
-    p.lift,
+    frame.angles[positive.ankle],
+    frame.angles[negative.ankle],
+    frame.lift,
     time * 0.76,
   );
   // A seated actor has no carried prop. Only the GPU shares these lanes.

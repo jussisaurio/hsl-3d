@@ -1,12 +1,13 @@
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";
 import { prepareWalkers } from "../simulation/foot-traffic.js";
-import { walkers } from "../street-population.js";
+import { walkers, sampleCrowd } from "../street-population.js";
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { Scene, Vector3 } from "three";
 import { crowdLevel } from "../crowd-hours.js";
-import { installMiddle, installCrowd, updateCrowd, forwardCrowd } from "../crowd.js";
+import { installMiddle, installCrowd, drawCrowd, forwardCrowd } from "../crowd.js";
 import { placeShelters, collectSeats } from "../simulation/shelter-life.js";
 import { footways } from "../footways.js";
 import { daylight } from "../lighting.js";
@@ -96,22 +97,32 @@ const outside = { intersectsSphere: () => false };
 const hidden = updateCrowd(141, 405, 30, 12.25, eye, rush, outside);
 assert.equal(hidden.length, full.people);
 assert.equal(shadows.count, 0);
-for (const p of hidden) p.angles.fill(NaN);
-updateCrowd(141, 405, 30, 12.26, eye, rush, outside);
-assert(hidden.every(p => p.angles.every(Number.isNaN)));
+// A second view can draw a read-only sample without advancing the simulation.
+const snapshot = sampleCrowd({x:141,z:405,range:30},12.26,daylight.value,undefined,rush);
+const actors = Object.freeze(snapshot.actors.map(p => Object.freeze({...p})));
+const draw = mirrorView => drawCrowd({...snapshot,actors},{eye,frustum:outside,mirrorView});
+const legs = shadows.geometry.attributes.legs;
+function posed() {
+  let count = 0;
+  for(let i=0;i<full.people;i++) if(Number.isFinite(legs.getX(i))) count++;
+  return count;
+}
+for(let i=0;i<full.people;i++) legs.setX(i,NaN);
+draw();
+assert.equal(posed(),0);
 const partial = { intersectsSphere: sphere => sphere.center.x < 140 };
-const subset = updateCrowd(141, 405, 30, 12.27, eye, rush, outside, partial);
-assert.equal(subset.length, full.people);
+draw(partial);
+assert.equal(actors.length, full.people);
 assert(shadows.count > 0 && shadows.count < full.people);
-assert.equal(subset.filter(p => p.angles.every(Number.isFinite)).length, shadows.count);
+assert.equal(posed(),shadows.count);
 const mirror = { intersectsSphere: () => true };
-const people = updateCrowd(141, 405, 30, 12.28, eye, rush, outside, mirror);
-assert(people.every(p => p.angles.every(Number.isFinite)));
+draw(mirror);
+assert.equal(posed(),full.people);
 assert.equal(shadows.count, full.people);
 forwardCrowd();
 assert(scene.children.every(mesh => !mesh.visible));
 assert.equal(near.count + middle.count + far.count + shadows.count, 0);
-assert.equal(people.length, full.people);
+assert.equal(actors.length, full.people);
 // A mirror facing away from the entire main crowd should draw nothing.
 // Restoring the main counts must not force another upload.
 for (const reflected of [outside, partial, mirror]) {

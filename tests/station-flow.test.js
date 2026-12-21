@@ -1,3 +1,4 @@
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { stationTile } from "../domain/grid.js";
 import { walkers } from "../street-population.js";
 import assert from "node:assert/strict";
@@ -144,7 +145,7 @@ assert(
 );
 import * as T from "three";
 import { footways } from "../footways.js";
-import { installCrowd, updateCrowd } from "../crowd.js";
+import { installCrowd } from "../crowd.js";
 const scene = new T.Scene(),
   eye = new T.Vector3(110, 6, 400);
 installCrowd(scene);

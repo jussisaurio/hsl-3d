@@ -1,3 +1,4 @@
+import { angleCount } from "../domain/pedestrian-rig.js";
 import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -41,13 +42,14 @@ const seats = [];
 collectSeats(seats, [1], 0, 0, 50000);
 assert.ok(seats.length > 400);
 for (const p of seats) {
-  sit(p);
+  const out = { angles: new Float32Array(angleCount) };
+  sit(p, out);
   for (const side of [0, 3]) {
-    const [hip, knee, shoe] = p.angles.subarray(side, side + 3);
+    const [hip, knee, shoe] = out.angles.subarray(side, side + 3);
     assert.ok(Math.abs(hip + knee + shoe) < 1e-6);
     const thigh = 0.441 * Math.cos(hip),
       shin = 0.411 * Math.cos(hip + knee);
-    const ankle = 0.948 + p.lift - thigh - shin;
+    const ankle = 0.948 + out.lift - thigh - shin;
     assert.ok(Math.abs(ankle - 0.096) < 1e-6);
   }
 }

@@ -1,3 +1,4 @@
+import { updateCrowd } from "../tools/crowd-fixture.js";
 import { walkers } from "../street-population.js";
 import { stationTile } from "../domain/grid.js";
 // Rotate over the forecourt with a counter-rotating mirror. Compare the same camera with
@@ -10,7 +11,7 @@ import { createHash } from "node:crypto";
 import * as T from "three";
 import { footways } from "../footways.js";
 import { heightAt, loadTerrain } from "../terrain.js";
-import { installCrowd, updateCrowd, forwardCrowd } from "../crowd.js";
+import { installCrowd, forwardCrowd } from "../crowd.js";
 
 const fetch = globalThis.fetch;
 try {
