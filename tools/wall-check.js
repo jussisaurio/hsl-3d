@@ -248,11 +248,10 @@ export function inject(src) {
     assert.equal(src.split(anchor).length, 2, "camera hook drift: " + anchor);
     src = src.replace(anchor, () => code);
   };
+  replace("// @ride setup", "// @ride setup\nlet wallProbe, wallCase;");
   replace(
-    "function frame(now) {",
-    `
-let wallProbe, wallCase;
-function frame(now) {
+    "// @frame begin",
+    `// @frame begin
  if (wallCase!==window.wallCase) {
    wallCase=window.wallCase;
    wallProbe=(${probe.toString()})(T,scene,camera,renderer,heightAt,roofAt);

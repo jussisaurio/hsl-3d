@@ -11,6 +11,7 @@ import { createWalkAccess } from "./application/walk-access.js";
 import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
+import { mountMapViewport } from "./presentation/map-viewport.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
 import { createCameraInput } from "./application/camera-input.js";
@@ -39,7 +40,7 @@ import { createRideSelection } from "./application/ride-selection.js";
 import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
-import { onSuspension } from "./suspension.js";
+import { mountMapLoop } from "./presentation/map-loop.js";
 import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
@@ -154,7 +155,7 @@ function receiveCrowd({ near, far }) {
   window.requestIdleCallback?.((deadline) => {
     if (!document.hidden && (!navigating() || deadline.timeRemaining() > 8) &&
         !session.follow && !regional && renderer.extensions.has("KHR_parallel_shader_compile"))
-      for (const batch of batches) linkStreetMaterial(batch, cityCompileTarget(renderer, quality), true);
+      for (const batch of batches) linkStreetMaterial(batch, cityCompileTarget(renderer, mapView.quality), true);
   });
 }
 const traffic = roadTraffic(scene, skyline, renderer, camera);
@@ -235,11 +236,11 @@ delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
 const sea = marineMap(scene, camera, project, wake);
-let quality = budget.ceiling;
-let w,
-  h,
-  pixel,
-  dist,
+const viewport = $("#viewport");
+const mapView = mountMapViewport({
+  root: viewport, renderer, camera, context: ctx, compact, initialQuality: budget.ceiling, wake,
+});
+let dist,
   targetDist,
   el,
   yaw,
@@ -327,7 +328,7 @@ function primeStreetMaterials() {
   scene.traverse(object => {
     if (object.parent !== scene || !instanced(object)) enqueue(object);
   });
-  const target = cityCompileTarget(renderer, quality);
+  const target = cityCompileTarget(renderer, mapView.quality);
   function next(deadline) {
     if (document.hidden || navigating() || regional || mapFocus.playing || session.follow) {
       target?.dispose();
@@ -408,63 +409,14 @@ function toggleTour() {
   notices.close();
   playTour();
 }
-const viewport = $("#viewport");
-let viewportX = 0,
-  viewportY = 0;
-function syncViewport() {
-  const v = window.visualViewport;
-  viewportX = v?.offsetLeft || 0;
-  viewportY = v?.offsetTop || 0;
-  viewport.style.left = viewportX + "px";
-  viewport.style.top = viewportY + "px";
-  const width = Math.round(v?.width || innerWidth),
-    height = Math.round(v?.height || innerHeight);
-  if (width < 1 || height < 1 || (width === w && height === h)) return;
-  w = width;
-  h = height;
-  viewport.style.width = w + "px";
-  viewport.style.height = h + "px";
-  resize();
-}
-function resize() {
-  pixel = Math.min(devicePixelRatio, 1.6);
-  renderer.setPixelRatio(
-    quality * Math.min(pixel, Math.sqrt((compact ? 1350000 : 1950000) / (w * h))),
-  );
-  renderer.setSize(w, h);
-  if (canvas.width === Math.floor(w * pixel) && canvas.height === Math.floor(h * pixel)) return;
-  canvas.width = w * pixel;
-  canvas.height = h * pixel;
-  canvas.style.width = w + "px";
-  canvas.style.height = h + "px";
-  ctx.setTransform(pixel, 0, 0, pixel, 0, 0);
-  camera.clearViewOffset();
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-}
-syncViewport();
-for (const name of ["resize", "pageshow", "focus"])
-  window.addEventListener(name, syncViewport);
-for (const name of ["resize", "scroll"])
-  window.visualViewport?.addEventListener(name, syncViewport);
-
 const instruments = mapInstruments($("#north svg"), $("#tilt"), $("#scale"));
 const walkLens = new WalkLens();
 const rideLens = new RideLens();
 const flyCamera = new FlightCamera({
   ground: freeCameraGround, roof: roofAt, walkRoof, entrance: entranceFloor, regionalStart,
 });
-const inputViewport = {
-  get width() { return w; },
-  get height() { return h; },
-  get left() { return viewportX; },
-  get top() { return viewportY; },
-  get fov() { return camera.fov; },
-  get shiftX() { return camera.view?.enabled ? camera.view.offsetX : 0; },
-  get shiftY() { return camera.view?.enabled ? camera.view.offsetY : 0; },
-};
 const cameraInput = createCameraInput({
-  session, viewport: inputViewport, walk: walkLens, ride: rideLens, fly: flyCamera,
+  session, viewport: mapView, walk: walkLens, ride: rideLens, fly: flyCamera,
   now: () => performance.now(), gestureWork, zoomWork, moveGround,
   shipTracked: () => mapFocus.tracking,
   lookedAround: () => hops.lookedAround(),
@@ -545,7 +497,7 @@ function syncRide({ selectionChanged, chasingChanged, enteredRide, options }) {
   rideControls.render(options);
   rideExit.sync(session.stopRide);
   if (session.follow)
-    ({ targetDist, el, yaw } = rideCut(session.request, session.pose, w, h, yaw));
+    ({ targetDist, el, yaw } = rideCut(session.request, session.pose, mapView.width, mapView.height, yaw));
 }
 const overlay = createMapOverlay({
   ctx, screen, stopLift,
@@ -604,7 +556,7 @@ const search = installSearchPanel({
         movement.hud.walkTo(row, line, transit.current.online);
         wake();
       },
-      state: () => ({ ...serviceState(), x, z, w, h, history }),
+      state: () => ({ ...serviceState(), x, z, w: mapView.width, h: mapView.height, history }),
       followService,
     });
   },
@@ -784,12 +736,12 @@ installMapActivity(window, {
 const mapSelection = createMapSelection({ session, navigation, feed: serviceState });
 const gestures = installMapGestures(canvas, {
   mac, session,
-  view: inputViewport, targets,
+  view: mapView, targets,
   actions: {
     ...cameraInput.gestures, tap: tapMap,
     captureTap(e) {
       return mapSelection.capture(overlay.capture(
-        e.clientX - viewportX, e.clientY - viewportY, e.pointerType === "touch",
+        mapView.localX(e), mapView.localY(e), e.pointerType === "touch",
       ));
     },
     start() {
@@ -810,15 +762,21 @@ function resetCameraInput() {
   cameraInput.reset();
   travel.clear();
 }
-onSuspension(() => {
-  movement.suspend(true);
-  resetCameraInput();
-  sprint?.pause();
-}, () => {
-  syncViewport();
-  movement.suspend(false);
-  // Give the worker a full reconnect window after each suspension.
-  session.resume(performance.now());
+const mapLoop = mountMapLoop({
+  clock: clockRate, budget, targetRate: requestedRate, render: frame,
+  idle() { if (!regional) bindTile(renderer, camera, true); },
+  pause() {
+    movement.suspend(true);
+    resetCameraInput();
+    sprint?.pause();
+  },
+  resume() {
+    mapView.sync();
+    movement.suspend(false);
+    // Give the worker a full reconnect window after each suspension.
+    session.resume(performance.now());
+    wake();
+  },
 });
 function inspectStop({ offer: { service }, group, current }) {
   return navigation.open(search.load, finder => {
@@ -826,7 +784,7 @@ function inspectStop({ offer: { service }, group, current }) {
   }, () => popup("Stop data unavailable. Try again."));
 }
 function hit(e) {
-  return overlay.hit(e.clientX - viewportX, e.clientY - viewportY, e.pointerType === "touch");
+  return overlay.hit(mapView.localX(e), mapView.localY(e), e.pointerType === "touch");
 }
 function shielded(eye, p) {
   return hiddenByBuilding(eye, p.x, p.y, p.z, roofAt);
@@ -853,7 +811,7 @@ function tapMap(e, press) {
       return popup("Service changed or unavailable. Tap a current marker.");
     case "background":
       if (!regional && !mapFocus.tracking && (!trips?.active || trips.water) && !sprint &&
-          sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
+          sea.inspect(mapView.ndcX(e), mapView.ndcY(e), shielded, followShip)) return;
       if (!trips?.active) selectVehicle(null);
   }
 }
@@ -978,7 +936,7 @@ function openTrips(request = { kind: "menu" }) {
         track: followShip,
         leaveShip,
       },
-      state: () => ({ ...serviceState(), observed: session.observed, w, h }),
+      state: () => ({ ...serviceState(), observed: session.observed, w: mapView.width, h: mapView.height }),
       project: (a,b) => screen(a,b,5),
       view: (...place) => {
         goToPlace(...place);
@@ -1049,8 +1007,8 @@ installMapKeyboard(window, {
 const vector = new T.Vector3();
 function screen(x, z, y = 4, out = {}) {
   vector.set(x, regional ? 0 : heightAt(x, z) + y, z).project(camera);
-  out.x = ((1 + vector.x) * w) / 2;
-  out.y = ((1 - vector.y) * h) / 2;
+  out.x = ((1 + vector.x) * mapView.width) / 2;
+  out.y = ((1 - vector.y) * mapView.height) / 2;
   out.visible = vector.z < 1 && vector.z > 0;
   return out;
 }
@@ -1062,43 +1020,36 @@ const platform = createStreetPlatform({
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
-  doors: platform.doors, wheels: platform.wheels, quality: () => quality,
+  doors: platform.doors, wheels: platform.wheels, quality: () => mapView.quality,
 });
 const street = {};
-let frames = 0,
-  last = 0;
-let viewTime = 0;
-// @ride setup
-function frame(now) {
-  // @frame begin
-  if (travel.active && (mapFocus.playing || trips?.active || document.hidden)) travel.clear();
+function requestedRate(now) {
+  if (travel.active && (mapFocus.playing || trips?.active)) travel.clear();
   const moving = (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
-  const targetRate = clockRate.rate(now, moving, dist);
-  if (document.hidden || !clockRate.ready(now, targetRate)) {
-    budget.tick(now, !document.hidden);
-    if (!document.hidden && !regional) bindTile(renderer, camera, true);
-    requestAnimationFrame(frame);
-    return;
-  }
-  budget.tick(now, false);
+  return clockRate.rate(now, moving, dist);
+}
+// @ride setup
+function frame(now, elapsed, targetRate, rate) {
+  const { width: w, height: h, quality } = mapView;
+  // @frame begin
   monitor?.begin(now, targetRate);
   // One animation instant for the ferry camera, vehicle poses,
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
-  gestures.step(now - viewTime);
-  if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, now - viewTime, moveGround,
+  gestures.step(elapsed);
+  if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips?.active || session.selected || search.visible || notices.visible);
   if (travel.active || movement.stick?.active) {
     gestureWork(now);
-    travel.step(now - viewTime, travelControls);
+    travel.step(elapsed, travelControls);
   }
 
   if (mapFocus.playing) {
     ({ x, z, distance: dist, elevation: el, yaw } =
       mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h));
     targetDist = dist;
-  } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
+  } else dist += (1 - Math.exp(-11.9 * Math.min(.09, elapsed * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
   const localView = !entry.pending && !boarding.pending && dist < 2000 && !regional &&
     !session.selected && !trips?.active && !search.visible;
@@ -1149,7 +1100,7 @@ function frame(now) {
   const tick = Math.floor(now / 250);
   if (v) {
     if (session.follow) {
-      yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, (now - viewTime) * 0.001, nearbyObstacles, roofAt);
+      yaw = rideBearing(ride.bearing, v, yaw, targetDist, w, elapsed * 0.001, nearbyObstacles, roofAt);
       ({ x, z } = rideAnchor(ride, v));
     }
     // Refresh immediately across a feed gap even inside a single tick.
@@ -1182,9 +1133,8 @@ function frame(now) {
     session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
     travelling: mapFocus.tracking || mapFocus.playing,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
-    width: w, height: h, time: waveTime.value, elapsed: (now - viewTime) * .001,
+    width: w, height: h, time: waveTime.value, elapsed: elapsed * .001,
   });
-  viewTime = now;
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
   transitControls.place(x, z, dist, !!session.selected || regional || mapFocus.playing);
@@ -1352,30 +1302,25 @@ function frame(now) {
   if (now > 2700 && !regional) {
     const next = budget.sample(now, targetRate < 60);
     if (next !== quality && !navigating()) {
-      quality = next;
-      resize();
+      mapView.setQuality(next);
     }
   }
-  if (++frames && now - last > 1000) {
-    const rate = Math.round((frames * 1000) / (now - last));
+  if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
     $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
     if (now>1500 && (!stopsPrimed || !atlas.prepared || !materialsPrimed) && !regional)
       window.requestIdleCallback?.(warmNavigation);
     if (!compact && now > 5000 && rate >= 11 && targetRate === 12 && dist < 1750 && !regional && !navigating())
       warmPhotos(x, z, dist, () => !document.hidden && !navigating() && !mapFocus.playing && !session.follow && !regional);
-    frames = 0;
-    last = now;
     search.refresh();
   }
-  requestAnimationFrame(frame);
 }
 const openingPanel = linkedPanel(query, startTour || rideId || replayCrossing);
 const initialPlace = !startTour && !replayCrossing && !rideId && linkedPlace;
 prepareMap(navigation, loadTerrain(), initialPlace && {
   load: () => import("./places.js"),
   apply({ preset, focusPlace }) {
-    focusPlace(preset(initialPlace, w, h), goToPlace);
+    focusPlace(preset(initialPlace, mapView.width, mapView.height), goToPlace);
     dist = targetDist;
   },
   failed: () => console.warn("Camera preset unavailable"),
@@ -1408,12 +1353,11 @@ function startMap(restore) {
   if (hasReports()) models.prepareOpening();
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
-    compileCity(renderer, scene, camera, quality);
+    compileCity(renderer, scene, camera, mapView.quality);
   window.requestIdleCallback?.(() => { if (!document.hidden && !navigating()) models.warmCabins(); });
   landmarks(terrainLayer, models.openingLandmarks);
   harbor(terrainLayer);
-  requestAnimationFrame(now => {
-    frame(now);
+  mapLoop.start(() => {
     prepareAssets();
     setTimeout(() => { bazaar = market(terrainLayer); }, 0);
     setTimeout(() => { terrainLayer.add(memorial()); }, 0);

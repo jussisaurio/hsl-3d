@@ -135,8 +135,8 @@ const edits = {
   ],
   "main.js": [
     [
-      "function frame(now) {",
-      `function frame(now) {
+      "// @frame begin",
+      `// @frame begin
     if(window.bt.time>=170 && !window.bt.moved){window.bt.moved=true;goToPlace(...window.bt.camera2);dist=targetDist;}
     if(!window.bt.started){ window.bt.started=true; goToPlace(...window.bt.camera); dist=targetDist; }`,
     ],

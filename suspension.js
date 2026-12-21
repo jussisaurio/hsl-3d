@@ -12,29 +12,34 @@ export function pageActivity(change, doc = document, win = window) {
     state = next;
     change(state);
   }
-  doc.addEventListener("visibilitychange", update);
-  doc.addEventListener("freeze", () => {
+  const lifetime = new AbortController();
+  function listen(target, name, handler) {
+    target.addEventListener(name, handler, { signal: lifetime.signal });
+  }
+  listen(doc, "visibilitychange", update);
+  listen(doc, "freeze", () => {
     frozen = true;
     update();
   });
-  doc.addEventListener("resume", () => {
+  listen(doc, "resume", () => {
     frozen = false;
     update();
   });
-  win.addEventListener("pagehide", () => {
+  listen(win, "pagehide", () => {
     away = true;
     update();
   });
-  win.addEventListener("pageshow", () => {
+  listen(win, "pageshow", () => {
     away = false;
     update();
   });
   update();
+  return () => lifetime.abort();
 }
 
 export function onSuspension(pause, resume, doc, win) {
   let paused = false;
-  pageActivity(
+  return pageActivity(
     (state) => {
       const next = state !== "active";
       if (paused === next) return;
