@@ -1,3 +1,10 @@
+import { createDepartureFeed } from "./application/departure-feed.js";
+import {
+  boardSelection,
+  departureSelection,
+  scheduledTime,
+  visitKey,
+} from "./domain/departure-board.js";
 import { walkDepartures } from "./application/walk-departures.js";
 import { streetRegister } from "./street-register.js";
 import { boardContexts } from "./alert-match.js";
@@ -13,314 +20,172 @@ const clock = new Intl.DateTimeFormat("fi-FI", {
   hourCycle: "h23",
 });
 const hhmm = (ms) => clock.format(ms).replace(".", ":");
-const cache = new Map();
-let displayed, owner;
-function paint(key, code, lines, next) {
-  if (displayed && (code !== displayed || !lines.length)) {
-    setStopBoard(displayed);
-    displayed = null;
-  }
-  if (lines.length) {
-    owner = key;
-    displayed = code;
-    setStopBoard(code, lines, next);
-  }
-}
-export function watchBoard(stop, node, filter, onDraw) {
-  const key = {},
-    controller = new AbortController();
-  const id = stop.id;
-  let next = 0,
-    pending = false,
-    last,
-    drawnAt = 0,
-    redrawAt = 0,
-    minimum;
-  if (!endpoint || !id) return () => {};
-  let notices,
-    services = [];
-  if (node) {
-    const host = document.createElement("aside");
-    node.after(host);
-    notices = attachNotices(host, endpoint, (now) =>
-      boardContexts(id, services, now),
-    );
-  }
-  let boarding = filter?.boarding,
-    watched = boarding?.line || "",
-    destination = boarding?.to || "",
-    selectedTime = boarding?.scheduledAt,
-    selectedTrip,
-    lastLed = "";
+const feed = createDepartureFeed({
+  document,
+  format: hhmm,
+  request: (id, signal) => apiPost(endpoint, "departures", id, signal),
+  display: setStopBoard,
+});
+
+export function watchBoard(stop, node, filter) {
+  if (!endpoint || !stop.id) return () => {};
+  let services = [],
+    frame,
+    disposed = false;
+  const host = document.createElement("aside");
+  node.after(host);
+  const notices = attachNotices(host, endpoint, (now) =>
+    boardContexts(stop.id, services, now),
+  );
+  let selected = filter.boarding,
+    planned = !!selected;
   function select(row, replace = false) {
-    const previous = selectedTime,
-      previousLine = watched;
-    boarding = null;
-    watched = row && (!watched || replace) ? String(row.line) : "";
-    selectedTrip = watched ? row.tripId : undefined;
-    destination = watched ? row.to || "" : "";
-    selectedTime = watched ? (row.scheduledAt ?? row.at) : undefined;
-    filter.change(watched, destination);
-    redrawAt = 0;
-    draw();
-    if (watched) filter.clear.focus({ preventScroll: true });
+    if (disposed || !frame) return;
+    const previous = selected;
+    planned = false;
+    selected =
+      row && (!selected || replace) ? departureSelection(row) : undefined;
+    filter.change(selected?.line || "", selected?.to || "");
+    draw(frame);
+    if (selected) filter.clear.focus({ preventScroll: true });
     else {
       const buttons = Array.from(node.querySelectorAll("[data-watch-line]"));
       (
         buttons.find(
-          (b) =>
-            b.dataset.at === String(previous) &&
-            b.dataset.watchLine === previousLine,
+          (b) => previous && b.dataset.visit === visitKey(previous),
         ) || buttons[0]
       )?.focus({ preventScroll: true });
     }
   }
-  if (filter) filter.clear.onclick = () => select(null);
-  if (boarding) filter.change(watched, destination);
-  function draw() {
-    const now = Date.now(),
-      entry = cache.get(id);
-    const current =
-      entry && entry.time <= now + 10000 && now - entry.time < 90000;
-    // Cache entries are replaced, never mutated. Skip formatting and DOM
-    // work until a countdown, departure expiry or board status can change.
-    const state = current ? entry : minimum || pending;
-    if (state === last && now >= drawnAt && now < redrawAt) return;
-    last = state;
-    drawnAt = now;
-    redrawAt = current ? entry.time + 90000 : Infinity;
-    const values = [];
-    if (current)
-      for (const r of entry.rows) {
-        const ms = r.at * 1000;
-        if (ms + 15000 < now) continue;
-        redrawAt = Math.min(redrawAt, ms + 15001);
-        const minutes = Math.max(0, Math.ceil((ms - now) / 60000));
-        if (r.live && !r.cancelled && minutes)
-          redrawAt = Math.min(redrawAt, ms - (minutes - 1) * 60000);
-        values.push({
-          ...r,
-          minutes,
-          cancelledAt: r.cancelled
-            ? hhmm((r.scheduledAt ?? r.at) * 1000)
-            : undefined,
-          when: r.cancelled
-            ? "Cancelled"
-            : r.live
-              ? minutes + " min"
-              : hhmm(ms),
-        });
-      }
-    onDraw?.(
-      values,
-      current
-        ? "No upcoming departures"
-        : minimum
-          ? "Update app to see departures"
-          : pending
-            ? "Checking departures…"
-            : "Departures unavailable",
+  filter.clear.onclick = () => select(null);
+  if (selected) filter.change(selected.line, selected.to || "");
+
+  function draw(entry) {
+    frame = entry;
+    const current = entry.time !== undefined,
+      minimum = entry.minimum;
+    const watched = selected?.line;
+    const title = document.createElement("small");
+    title.textContent = current
+      ? "Departures · © Digitransit " + hhmm(entry.time) + " · Helsinki"
+      : entry.message;
+    const focused = node.contains(document.activeElement)
+      ? document.activeElement.dataset
+      : null;
+    node.replaceChildren(title);
+    if (minimum) {
+      const reload = document.createElement("button");
+      reload.textContent = "Update app";
+      reload.onclick = () => {
+        const url = new URL(location.href);
+        url.searchParams.set("stop", stop.ref || stop.code);
+        url.searchParams.set("appUpdate", crypto.randomUUID());
+        location.replace(url);
+      };
+      node.append(reload);
+    }
+    const { shown, later, missing, conflict } = boardSelection(
+      entry,
+      selected,
+      planned,
     );
-    if (node) {
-      const title = document.createElement("small");
-      title.textContent = current
-        ? "Departures · © Digitransit " + hhmm(entry.time) + " · Helsinki"
-        : minimum
-          ? "Update app to see departures"
-          : pending
-            ? "Checking departures…"
-            : "Departures unavailable";
-      const focused = node.contains(document.activeElement)
-        ? document.activeElement.dataset
-        : null;
-      node.replaceChildren(title);
-      if (minimum) {
-        const reload = document.createElement("button");
-        reload.textContent = "Update app";
-        reload.onclick = () => {
-          const url = new URL(location.href);
-          url.searchParams.set("stop", stop.ref || stop.code);
-          url.searchParams.set("appUpdate", crypto.randomUUID());
-          location.replace(url);
-        };
-        node.append(reload);
-      }
-      let shown, later;
-      if (boarding) {
-        // Even a later train with an identical headsign is a different
-        // departure. Keep the planner time visible outside the board window.
-        shown = values
-          .filter(
-            (row) =>
-              (boarding.tripId
-                ? row.tripId === boarding.tripId
-                : String(row.line) === watched &&
-                  (!destination || !row.to || row.to === destination)) &&
-              (row.scheduledAt ?? row.at) === selectedTime,
-          )
-          .slice(0, 1);
-        if (Number.isFinite(selectedTime))
-          title.textContent =
-            "Planned " +
-            hhmm(selectedTime * 1000) +
-            " · " +
-            (current ? "© Digitransit · Helsinki" : title.textContent);
-      } else if (watched) {
-        const choices = values.filter(
-          (row) =>
-            String(row.line) === watched && (row.to || "") === destination,
-        );
-        // A live estimate can change. Identify a cancelled departure by its
-        // trip and timetable time, never by its current row on the board.
-        const exact = choices.find(
-          (row) =>
-            (row.scheduledAt ?? row.at) === selectedTime &&
-            (!selectedTrip || row.tripId === selectedTrip),
-        );
-        shown = exact ? [exact] : [];
-        if (current && (!exact || exact.cancelled)) {
-          title.textContent =
-            hhmm(selectedTime * 1000) +
-            (exact ? " departure" : " missing from board") +
-            " · © Digitransit";
-          later = choices.find(
-            (row) =>
-              !row.cancelled &&
-              (row.scheduledAt ?? row.at) > selectedTime &&
-              (!selectedTrip || row.tripId !== selectedTrip),
-          );
-          if (later) shown.push(later);
-        }
-      } else shown = values.slice(0, 3);
-      services = shown;
-      notices.refresh();
-      if (current && !shown.length)
-        node.append(
-          boarding
+    if (planned && Number.isFinite(selected.scheduledAt))
+      title.textContent =
+        "Planned " +
+        hhmm(selected.scheduledAt * 1000) +
+        " · " +
+        (current ? "© Digitransit · Helsinki" : title.textContent);
+    else if (
+      current &&
+      !conflict &&
+      selected &&
+      (missing || shown[0]?.cancelled)
+    )
+      title.textContent =
+        hhmm(selected.scheduledAt * 1000) +
+        (missing ? " missing from board" : " departure") +
+        " · © Digitransit";
+    services = shown;
+    notices.refresh();
+    if (current && !shown.length)
+      node.append(
+        conflict
+          ? "Conflicting departure reports"
+          : planned
             ? "Planned departure not on this board"
             : watched
               ? "No matching departure on board"
-              : "No upcoming departures",
-        );
-      if (shown.length && !watched)
-        title.textContent =
-          "Tap a line · © Digitransit " + hhmm(entry.time) + " Helsinki";
-      for (const row of shown) {
-        const alternative = row === later;
-        if (alternative) {
-          const label = document.createElement("small");
-          label.textContent = "Later departure · tap to watch";
-          node.append(label);
-        }
-        const line = document.createElement("button");
-        line.disabled = !row.line || row.cancelled;
-        if (!line.disabled) {
-          line.dataset.watchLine = row.line;
-          line.dataset.at = row.scheduledAt ?? row.at;
-          line.setAttribute(
-            "aria-label",
-            "Watch line " + row.line + " · " + row.to + " · " + row.when,
-          );
-          line.setAttribute(
-            "aria-pressed",
-            String(!alternative && watched === String(row.line)),
-          );
-          line.onclick = () => select(row, alternative);
-        }
-        for (const text of [
-          row.line,
-          row.to,
-          row.when,
-          row.cancelled ? "" : row.live ? "Live" : "Sched.",
-        ]) {
-          const field = document.createElement("span");
-          field.textContent = text;
-          line.append(field);
-        }
-        node.append(line);
+              : entry.message,
+      );
+    if (shown.length && !watched)
+      title.textContent =
+        "Tap a line · © Digitransit " + hhmm(entry.time) + " Helsinki";
+    for (const row of shown) {
+      const alternative = row === later;
+      if (alternative) {
+        const label = document.createElement("small");
+        label.textContent = "Later departure · tap to watch";
+        node.append(label);
       }
+      const line = document.createElement("button");
+      line.disabled = !row.line || row.cancelled;
+      if (!line.disabled) {
+        line.dataset.watchLine = row.line;
+        line.dataset.at = scheduledTime(row);
+        line.dataset.visit = visitKey(row);
+        line.setAttribute(
+          "aria-label",
+          "Watch line " + row.line + " · " + row.to + " · " + row.when,
+        );
+        line.setAttribute(
+          "aria-pressed",
+          String(!alternative && watched === String(row.line)),
+        );
+        line.onclick = () => {
+          if (node.contains(line)) select(row, alternative);
+        };
+      }
+      for (const text of [
+        row.line,
+        row.to,
+        row.when,
+        row.cancelled ? "" : row.live ? "Live" : "Sched.",
+      ]) {
+        const field = document.createElement("span");
+        field.textContent = text;
+        line.append(field);
+      }
+      node.append(line);
+    }
 
-      if (!boarding && watched && shown[0]?.cancelled && !later) {
-        const none = document.createElement("small");
-        none.textContent = "No later match on this board";
-        node.append(none);
-      }
-      if (focused?.watchLine) {
-        const buttons = Array.from(
-          node.querySelectorAll("[data-watch-line]"),
-        ).filter((b) => b.dataset.watchLine === focused.watchLine);
-        (buttons.find((b) => b.dataset.at === focused.at) || buttons[0])?.focus(
-          { preventScroll: true },
-        );
-      }
+    if (!planned && watched && shown[0]?.cancelled && !later) {
+      const none = document.createElement("small");
+      none.textContent = "No later match on this board";
+      node.append(none);
     }
-    const departures = values
-      .slice(0, 3)
-      .filter((r) => !r.cancelled)
-      .slice(0, 2);
-    const led = departures.map(
-      (r) => r.line + " " + (r.live ? r.minutes + " MIN" : r.when),
-    );
-    const text = led.join("|");
-    if (text !== lastLed && (led.length || owner === key))
-      paint(key, stop.code, led, departures[0]);
-    lastLed = text;
-  }
-  async function tick() {
-    if (document.hidden) return;
-    const now = Date.now();
-    if (
-      !pending &&
-      !minimum &&
-      (now >= next || next > now + 40000) &&
-      (!cache.has(id) ||
-        cache.get(id).time > now + 10000 ||
-        now - cache.get(id).time >= 35000)
-    ) {
-      pending = true;
-      next = now + 40000;
-      draw();
-      try {
-        const data = await apiPost(
-          endpoint, "departures",
-          id,
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        if (
-          data.code === stop.code &&
-          Number.isFinite(data.time) &&
-          data.time <= Date.now() + 10000 &&
-          data.time > Date.now() - 90000 &&
-          Array.isArray(data.rows)
-        ) {
-          if (cache.size >= 64) cache.delete(cache.keys().next().value);
-          cache.set(id, data);
-        }
-      } catch (e) {
-        minimum = e.minimum;
-      } finally {
-        pending = false;
-      }
+    if (focused?.watchLine) {
+      const sameVisit = Array.from(
+        node.querySelectorAll("[data-watch-line]"),
+      ).find((button) => button.dataset.visit === focused.visit);
+      sameVisit?.focus({ preventScroll: true });
     }
-    if (!controller.signal.aborted) draw();
   }
-  tick();
-  const timer = setInterval(tick, 2000);
-  document.addEventListener("visibilitychange", tick);
+  const release = feed.watch(stop, draw);
   return () => {
-    clearInterval(timer);
-    notices?.dispose();
-    controller.abort();
-    document.removeEventListener("visibilitychange", tick);
-    if (owner === key) paint(key, stop.code, []);
+    if (disposed) return;
+    disposed = true;
+    filter.clear.onclick = null;
+    release();
+    notices.dispose();
+    host.remove();
   };
 }
 
 const reader = walkDepartures({
-  nearby: (x,z) => streetRegister.nearby(x,z),
+  nearby: (x, z) => streetRegister.nearby(x, z),
   loadStops,
-  watch: (stop, draw) => watchBoard(stop, null, null, draw),
+  watch: (stop, draw) =>
+    feed.watch(stop, (frame) => draw(frame.rows, frame.message)),
 });
 export const readWalkTimes = reader.select;
 export function walkBoards(position) {

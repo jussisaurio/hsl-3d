@@ -1,3 +1,4 @@
+import { laterDeparture, visitKey } from "./domain/departure-board.js";
 import { boardContexts } from "./alert-match.js";
 import { attachNotices } from "./service-notices.js";
 import { terminus } from "./stop-search.js";
@@ -98,12 +99,7 @@ export function walkBoard(host, endpoint, pick, choose) {
       !browsing &&
       pick.wanted &&
       matches[0]?.cancelled &&
-      matches.find(
-        (row) =>
-          !row.cancelled &&
-          row.at > matches[0].at &&
-          terminus(row.to) === terminus(matches[0].to),
-      );
+      laterDeparture(matches, matches[0], terminus);
     const preview = !browsing && pick.wanted && waitPreview(matches, next);
     toggle.hidden = !preview;
     details.hidden = !!preview && !expanded;
@@ -131,12 +127,7 @@ export function walkBoard(host, endpoint, pick, choose) {
         : row.live
           ? "live"
           : "scheduled";
-      button.dataset.service = JSON.stringify([
-        row.line,
-        row.to,
-        row.tripId,
-        row.scheduledAt ?? row.at,
-      ]);
+      button.dataset.service = visitKey(row);
       button.disabled =
         (!browsing && !!destination) ||
         !!row.cancelled ||

@@ -34,122 +34,125 @@ try {
           requests++;
         assert(!r.url().includes("api.digitransit.fi"));
       });
-      await p.goto(root + "?stop=H0070");
-      await p.click("#stop-watch .plan-journey");
-      const destination = p.locator("#journey input").last();
-      const suggestions = p.locator("#journey .matches button");
-      await destination.fill("Pasila");
-      assert((await suggestions.count()) > 1);
-      await destination.press("ArrowDown");
-      await p.keyboard.press("ArrowDown");
-      assert(
-        await suggestions
-          .nth(1)
-          .evaluate((el) => el === document.activeElement),
-      );
-      await p.keyboard.press("Escape");
-      assert.equal(await suggestions.count(), 0);
-      assert(await destination.evaluate((el) => el === document.activeElement));
-      await destination.fill("Pasila");
-      await destination.press("ArrowUp");
-      assert(
-        await suggestions
-          .last()
-          .evaluate((el) => el === document.activeElement),
-      );
-      await p.keyboard.press("ArrowUp");
-      const choice = await p.evaluate(() => {
-        const [name, code, , track] =
-          document.activeElement.innerText.split(" · ");
-        return [name, code, track].filter(Boolean).join(" · ");
-      });
-      await p.keyboard.press("Enter");
-      assert.equal(await destination.inputValue(), choice);
-      await destination.fill("H0072");
-      await p.locator("#journey input").first().focus();
-      assert.equal(await suggestions.count(), 0);
-      await destination.fill("H0072");
-      await p.click("#journey .matches button");
-      const swap = p.locator("#journey [aria-label='Swap stops']");
-      await swap.click();
-      assert.match(
-        await p.locator("#journey input").first().inputValue(),
-        /H0072/,
-      );
-      await swap.click();
-      assert.equal(requests, 0);
-      await p.click("#journey [type=submit]");
-      await p.waitForFunction(
-        () => !document.querySelector("#journey [type=submit]").disabled,
-      );
-      console.log(engine.name(), await p.innerText("#journey"));
-      assert.equal(requests, 1);
-      assert((await p.locator("#journey details").count()) > 0);
-      assert(
-        await p
-          .locator("#journey")
-          .evaluate((el) => el.scrollWidth <= el.clientWidth),
-      );
-      assert(
-        await p.locator("#journey").evaluate((el) => {
-          const box = (q) => el.querySelector(q).getBoundingClientRect();
-          return (
-            box(".journey-title").bottom <= box("form").top &&
-            box("summary").top >= box("small").bottom &&
-            box("summary").bottom <= el.getBoundingClientRect().bottom
-          );
-        }),
-      );
-      const checkLive = p
-        .locator("#journey details[open] .journey-stops button")
-        .filter({ hasText: "Check departure" })
-        .first();
-      await checkLive.click();
-      const liveReading = p
-        .locator("#journey details[open] .journey-check")
-        .first();
-      await p.waitForFunction(() =>
-        document
-          .querySelector("#journey details[open] .journey-check")
-          .textContent.includes("Stop board ·"),
-      );
-      console.log("Exact departure check", await liveReading.innerText());
-      await p.screenshot({ path: "/tmp/plan-" + engine.name() + ".jpg" });
-      const itineraryText = () =>
-        p.locator("#journey").evaluate((el) => {
-          const copy = el.cloneNode(true);
-          copy
-            .querySelectorAll(".journey-elapsed")
-            .forEach((flag) => flag.remove());
-          return copy.textContent;
+      if (!process.argv.includes("--fixture")) await checkLiveJourney();
+      async function checkLiveJourney() {
+        await p.goto(root + "?stop=H0070");
+        await p.click("#stop-watch .plan-journey");
+        const destination = p.locator("#journey input").last();
+        const suggestions = p.locator("#journey .matches button");
+        await destination.fill("Pasila");
+        assert((await suggestions.count()) > 1);
+        await destination.press("ArrowDown");
+        await p.keyboard.press("ArrowDown");
+        assert(
+          await suggestions
+            .nth(1)
+            .evaluate((el) => el === document.activeElement),
+        );
+        await p.keyboard.press("Escape");
+        assert.equal(await suggestions.count(), 0);
+        assert(await destination.evaluate((el) => el === document.activeElement));
+        await destination.fill("Pasila");
+        await destination.press("ArrowUp");
+        assert(
+          await suggestions
+            .last()
+            .evaluate((el) => el === document.activeElement),
+        );
+        await p.keyboard.press("ArrowUp");
+        const choice = await p.evaluate(() => {
+          const [name, code, , track] =
+            document.activeElement.innerText.split(" · ");
+          return [name, code, track].filter(Boolean).join(" · ");
         });
-      const original = await itineraryText();
-      for (const role of ["Board", "Exit"]) {
-        const target = p
-          .locator("#journey details[open] button")
-          .filter({ hasText: role })
-          .first();
-        const code = (await target.innerText()).split(" · ")[1];
-        await target.click();
-        await p.waitForSelector("#journey", { state: "detached" });
-        await p.waitForSelector("#stop-watch");
-        assert((await p.innerText("#stop-watch .pole-tools")).includes(code));
-        if (role === "Board") {
-          await p.waitForSelector("#stop-watch .clear-line");
-          assert.match(
-            await p.innerText(".next-departures"),
-            /Planned \d\d:\d\d/,
-          );
-          console.log("Board", await p.innerText("#stop-watch"));
-          await p.screenshot({
-            path: "/tmp/boarding-" + engine.name() + ".jpg",
-          });
-        } else {
-          assert(await p.isHidden("#stop-watch .clear-line"));
-        }
-        await p.click("#stop-watch .resume-journey");
-        assert.equal(await itineraryText(), original);
+        await p.keyboard.press("Enter");
+        assert.equal(await destination.inputValue(), choice);
+        await destination.fill("H0072");
+        await p.locator("#journey input").first().focus();
+        assert.equal(await suggestions.count(), 0);
+        await destination.fill("H0072");
+        await p.click("#journey .matches button");
+        const swap = p.locator("#journey [aria-label='Swap stops']");
+        await swap.click();
+        assert.match(
+          await p.locator("#journey input").first().inputValue(),
+          /H0072/,
+        );
+        await swap.click();
+        assert.equal(requests, 0);
+        await p.click("#journey [type=submit]");
+        await p.waitForFunction(
+          () => !document.querySelector("#journey [type=submit]").disabled,
+        );
+        console.log(engine.name(), await p.innerText("#journey"));
         assert.equal(requests, 1);
+        assert((await p.locator("#journey details").count()) > 0);
+        assert(
+          await p
+            .locator("#journey")
+            .evaluate((el) => el.scrollWidth <= el.clientWidth),
+        );
+        assert(
+          await p.locator("#journey").evaluate((el) => {
+            const box = (q) => el.querySelector(q).getBoundingClientRect();
+            return (
+              box(".journey-title").bottom <= box("form").top &&
+              box("summary").top >= box("small").bottom &&
+              box("summary").bottom <= el.getBoundingClientRect().bottom
+            );
+          }),
+        );
+        const checkLive = p
+          .locator("#journey details[open] .journey-stops button")
+          .filter({ hasText: "Check departure" })
+          .first();
+        await checkLive.click();
+        const liveReading = p
+          .locator("#journey details[open] .journey-check")
+          .first();
+        await p.waitForFunction(() =>
+          document
+            .querySelector("#journey details[open] .journey-check")
+            .textContent.includes("Stop board ·"),
+        );
+        console.log("Exact departure check", await liveReading.innerText());
+        await p.screenshot({ path: "/tmp/plan-" + engine.name() + ".jpg" });
+        const itineraryText = () =>
+          p.locator("#journey").evaluate((el) => {
+            const copy = el.cloneNode(true);
+            copy
+              .querySelectorAll(".journey-elapsed")
+              .forEach((flag) => flag.remove());
+            return copy.textContent;
+          });
+        const original = await itineraryText();
+        for (const role of ["Board", "Exit"]) {
+          const target = p
+            .locator("#journey details[open] button")
+            .filter({ hasText: role })
+            .first();
+          const code = (await target.innerText()).split(" · ")[1];
+          await target.click();
+          await p.waitForSelector("#journey", { state: "detached" });
+          await p.waitForSelector("#stop-watch");
+          assert((await p.innerText("#stop-watch .pole-tools")).includes(code));
+          if (role === "Board") {
+            await p.waitForSelector("#stop-watch .clear-line");
+            assert.match(
+              await p.innerText(".next-departures"),
+              /Planned \d\d:\d\d/,
+            );
+            console.log("Board", await p.innerText("#stop-watch"));
+            await p.screenshot({
+              path: "/tmp/boarding-" + engine.name() + ".jpg",
+            });
+          } else {
+            assert(await p.isHidden("#stop-watch .clear-line"));
+          }
+          await p.click("#stop-watch .resume-journey");
+          assert.equal(await itineraryText(), original);
+          assert.equal(requests, 1);
+        }
       }
       // The requested departure is not the first one on its line. Simulate
       // updated predictions, cancellation and finally removal from the board.

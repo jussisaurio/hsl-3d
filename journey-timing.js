@@ -1,3 +1,4 @@
+import { currentBoard, matchVisit } from "./domain/departure-board.js";
 export const at = (point) =>
   Date.parse(point.estimated?.time || point.scheduledTime);
 
@@ -33,23 +34,13 @@ export function transferLabel({ margin, walking }) {
 export function departureCheck(leg, board, now) {
   const scheduled = Date.parse(leg.start.scheduledTime);
   const trip = leg.trip?.gtfsId;
-  if (
-    !trip ||
-    !Number.isFinite(scheduled) ||
-    !Array.isArray(board?.rows) ||
-    !Number.isFinite(board.time) ||
-    board.time > now + 10000 ||
-    now >= board.time + 90000 ||
-    (leg.from.stop?.code && leg.from.stop.code !== board.code)
-  )
+  if (!trip || !Number.isFinite(scheduled) || !currentBoard(board, leg.from.stop?.code, now))
     return { state: "unavailable" };
-  const rows = board.rows.filter(
-    (row) => row?.tripId === trip && row.scheduledAt * 1000 === scheduled,
-  );
+  const match = matchVisit(board.rows, { tripId: trip, scheduledAt: scheduled / 1000 });
   const time = board.time;
-  if (!rows.length) return { state: "absent", time };
-  if (rows.length !== 1) return { state: "unavailable" };
-  const row = rows[0];
+  if (match.state === "absent") return { state: "absent", time };
+  if (match.state !== "found") return { state: "unavailable" };
+  const row = match.row;
   if (row.cancelled === true) return { state: "cancelled", time };
   if (row.live !== true)
     return { state: "scheduled", time, departure: scheduled };

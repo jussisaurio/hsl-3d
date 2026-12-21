@@ -54,6 +54,7 @@ try {
             code: "H2417",
             time: now + 41000 * n,
             rows: [
+              ...(n === 4 ? [{ ...service("next", 360), cancelled: true }] : []),
               ...(n < 3
                 ? [
                     {
@@ -100,6 +101,13 @@ try {
         String(start + 360),
       );
       assert.doesNotMatch(await board.innerText(), /Cancelled/);
+      // Two conflicting reports for a single visit must not choose a
+      // cancellation or a departure according to server row order.
+      await page.evaluate(() => window.nextBoard());
+      await board.getByText("Conflicting departure reports").waitFor();
+      assert.equal(await board.locator("button").count(), 0);
+      await page.evaluate(() => window.nextBoard());
+      await board.locator("[aria-pressed=true]").waitFor();
       console.log(
         engine.name(),
         "cancellation, no match, later scheduled service and selection passed",

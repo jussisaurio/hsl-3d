@@ -290,8 +290,13 @@ function prepareLabels(x, z, dist, warm) {
 const liveBoards=new Map();
 export const nextDeparture = code => liveBoards.get(code)?.next;
 export function setStopBoard(code,lines,next) {
-  if(lines)liveBoards.set(code,{lines,next});
-  else liveBoards.delete(code);
+  const previous = liveBoards.get(code);
+  if (lines) {
+    // Identical LED text can describe a different trip after a refresh.
+    liveBoards.set(code, { lines, next });
+    if (previous && previous.lines.length === lines.length &&
+        lines.every((line, i) => line === previous.lines[i])) return;
+  } else if (!liveBoards.delete(code)) return;
   const slot=labels.findIndex(row=>row?.code===code && row.shelter?.display);
   if(slot<0)return;
   label(slot,labels[slot]);
