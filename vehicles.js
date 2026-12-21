@@ -1289,7 +1289,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       if (horizontal2 > horizon * horizon && v !== selected) return;
       const closeTrain = v.mode === "train" && railDetail.includes(v);
       const cull = lens && !closeTrain && v !== selected &&
-        !profile.openWater && !nearby.includes(v);
+        profile.surface !== "water" && !nearby.includes(v);
       if (cull && horizontal2 > 85 * 85 &&
           outsideView(view.planes, v.x, v.z, 2, length * .5 + 21)) return;
       const base = heightAt(v.x, v.z);
@@ -1371,7 +1371,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
             -state.steer,
           );
         }
-        if (v.mode === "tram")
+        if (profile.articulated)
           mesh.geometry.attributes.hinges.setXY(
             mesh.count,
             -(v.hinges?.[hingeLane.front] || 0),

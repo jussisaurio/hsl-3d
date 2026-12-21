@@ -1,3 +1,4 @@
+import { hasBody, isCoach, vehicleProfiles } from "./domain/fleet-assets.js";
 import { bodySize, fleetBodies } from "./domain/fleet.js";
 import {leafTag} from "./coach-doors.js";
 import {coaches} from "./domain/coach.js";
@@ -13,7 +14,6 @@ const liveries = {
   bus: { paint: "#0074d0", accent: "#f4faff" },
   tram: { paint: "#006c50", accent: "#fbc038" },
   train: { paint: "#7345b9", accent: "#e9edfa" },
-  metro: { paint: "#fa590b", accent: "#ff7620" },
   ferry: { paint: "#124067", accent: "#f6f7fa" },
 };
 const steel = "#95a7b6",
@@ -23,7 +23,7 @@ const steel = "#95a7b6",
 // Keep primitive indices until this final expansion. The train light atlas
 // depends on triangle order, including repeated corners between chart edges.
 function assemble(parts, mode) {
-  const mirrored = mode === "tram" || mode === "bus";
+  const mirrored = isCoach(mode);
   let count = 0;
   for (const { g } of parts) count += g.index?.count ?? g.attributes.position.count;
   const position = new Float32Array(count * 3);
@@ -86,6 +86,8 @@ export function model(mode, near) {
 // The same shell owns apertures and glass seams at every detail level.
 // Only the interior worker supplies the fittings for the open body.
 export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
+  if (!hasBody(mode)) throw new Error("No 3D body for " + mode);
+  const profile = vehicleProfiles[mode];
   const open = !!interior;
   const glazing = open ? [] : null;
   const { paint, accent } = liveries[mode];
@@ -120,19 +122,16 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
     }
     part(g, x, y, z, c, finish);
   }
-  const bus = mode === "bus",
-    tram = mode === "tram",
-    boat = mode === "ferry";
+  const bus = profile.surface === "road",
+    tram = profile.surface === "rail";
   const segment = length / n;
-  if (mode === "train") sm5({ box, part, near, furnish: interior?.carriage, layout });
-  else if (boat) ferry({ part, box, near, layout });
-  else
+  if (profile.family === "rail") sm5({ box, part, near, furnish: interior?.carriage, layout });
+  else if (profile.family === "ferry") ferry({ part, box, near, layout });
+  else if (isCoach(mode)) {
     for (let j = 0; j < n; j++) {
-      const car = layout?.cars[j];
-      // The marker-only metro has no compiled road layout.
-      const gear = layout?.runningGear ?? coaches.bus.runningGear;
-      const z = car?.centre ?? (j - (n - 1) / 2) * segment,
-        d = layout?.depth ?? segment - (n === 1 ? 0 : 0.46);
+      const car = layout.cars[j];
+      const { runningGear: gear, depth: d, pitch: step } = layout;
+      const z = car.centre;
       const side = w / 2;
       const coach = (y, width, height, depth, c, r = 0, finish = 0) =>
         box(0, y, z, width, height, depth, c, r, finish);
@@ -147,7 +146,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         for (const sign of [-1,1]) {
           const radius = gear.radius;
           const tyre = new T.CylinderGeometry(radius,radius,w+.015,8).rotateZ(Math.PI/2);
-          part(tyre, 0, gear.height, z + sign * (car?.axle ?? d*.3), "#1c2026");
+          part(tyre, 0, gear.height, z + sign * car.axle, "#1c2026");
         }
         coach(0.65, w, 0.84, d, paint);
         coach(1.165, w, 0.19, d, accent);
@@ -159,8 +158,6 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       }
       if (open) coach(0.418, w - 0.12, 0.296, d - 0.13, ink);
       else coach(0.59, w - 0.24, 0.64, d - 0.3, ink, 0.18);
-      const panes = car?.bays.length ?? Math.round(d / 1.49);
-      const step = layout?.pitch ?? (d - 0.46) / panes;
       if (open) {
         // Open the lower body all the way to the aisle. Preserve the
         // exterior radii and trim but leave out horizontal caps above
@@ -214,40 +211,13 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             box(s * (side - 0.01), 0.78, z, 0.055, 0.035, d - 0.12, accent);
         else coach(0.78, w + 0.035, 0.035, d - 0.12, accent);
       }
-      if (bus || tram) roofEquipment({ box, part, mode, w, d, z, j });
-      else {
-        // Separate rooftop air handling units and grilles.
-        for (let k = -d / 2 + 2; k < d / 2 - 1; k += 5.5) {
-          box(0, 3.24, z + k, 1.78, 0.07, 2.64, "#566575", 0.03);
-          box(0, 3.35, z + k, 1.67, 0.37, 2.52, "#b3c2d0", 0.13);
-          box(0, 3.544, z + k, 1.34, 0.04, 1.9, "#354759");
-          for (let l = -0.8; l < 0.87; l += 0.17)
-            box(0, 3.58, z + k + l, 1.3, 0.04, 0.05, steel);
-        }
-        if (mode !== "metro" && j === 1) {
-          for (const s of [-1, 1])
-            box(
-              0,
-              s === 1 ? 3.96 : 4.71,
-              z,
-              0.09,
-              0.09,
-              2.25,
-              ink,
-              0,
-              0,
-              s * 0.34,
-            );
-          box(0, 5.08, z - 1.05, 1.64, 0.1, 0.09, steel);
-        }
-      }
+      roofEquipment({ box, part, mode, w, d, z, j });
       for (let s of [-1, 1]) {
         const flank = s * (side + 0.04);
 
-        for (let i = 0; i < panes; i++) {
-          const bay = car?.bays[i];
-          const a = bay?.z ?? z - d / 2 + 0.23 + (i + 0.5) * step;
-          const door = s < 0 && bay?.door;
+        for (const [i, bay] of car.bays.entries()) {
+          const a = bay.z;
+          const door = s < 0 && bay.door;
           if (door) {
             // HFP reports any door. Simulate all curbside bays together.
             doorStep = step;
@@ -285,7 +255,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           if (open) {
             const pane = new T.PlaneGeometry(step, 2.701-1.36).rotateY(s*Math.PI/2);
             part(pane,flank,(1.36+2.701)*.5,a,glass,13);
-            if (bay?.display && s < 0) {
+            if (bay.display && s < 0) {
               box(flank + 0.047, 2.426, a, 0.085, 0.38, 0.882, ink);
               part(
                 new T.PlaneGeometry(0.831, 0.342).rotateY(-Math.PI / 2),
@@ -343,7 +313,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         }
         for (const sign of [-1, 1]) {
           // Keep the middle bogies out of the low-floor door wells.
-          const wheelZ = z + sign * (car?.axle ?? d * 0.5 - 1.75);
+          const wheelZ = z + sign * car.axle;
           const tire = (r, depth, offset, c) =>
             part(
               new T.CylinderGeometry(r, r, depth, 24).rotateZ(Math.PI / 2),
@@ -382,7 +352,6 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         }
       }
     }
-  if (!boat && mode !== "train")
     for (const s of [-1, 1]) {
       const end = s * length * 0.5;
       if (!near) {
@@ -400,13 +369,13 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           );
         continue;
       }
-      if (s > 0 && (tram || bus)) {
+      if (s > 0) {
         part(rearShell(w, tram), 0, 0, end, paint, tram ? 6 : 7);
         continue;
       }
-      if (tram || bus)
-        vehicleFront({ bus, w, end, open, paint, accent, box, part });
+      vehicleFront({ bus, w, end, open, paint, accent, box, part });
     }
+  } else throw new Error("Missing body builder for " + mode);
   const shell = assemble(pieces, mode);
   const body = apertures.length
     ? cutBoardingBays(shell, apertures, doorStep, open ? -w / 2 + .165 : -1.11)

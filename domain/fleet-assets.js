@@ -1,18 +1,33 @@
 // The ferry carries its usable deck and seats on the near hull. Street and
 // rail vehicles stream a separate cabin. Metro is selectable on the map.
 export const vehicleFamilies = {
-  coach: { family: "coach", cabin: "street" },
-  rail: { family: "rail", cabin: "rail" },
-  ferry: { family: "ferry", deck: true, openWater: true },
-  marker: { family: "marker" },
+  coach: { family: "coach", surface: "road", cabin: "street" },
+  rail: { family: "rail", surface: "rail", cabin: "rail" },
+  ferry: { family: "ferry", surface: "water", deck: true },
+  marker: { family: "marker", surface: null },
 };
 export const vehicleProfiles = {
   bus: vehicleFamilies.coach,
-  tram: { ...vehicleFamilies.coach, articulated: true },
+  tram: { ...vehicleFamilies.coach, surface: "rail", articulated: true },
   train: vehicleFamilies.rail,
   ferry: vehicleFamilies.ferry,
   metro: vehicleFamilies.marker,
 };
+
+// Surface describes where the simulated body exists. A map-only report
+// can have a proximity footprint without a mesh, collision or sound.
+export function hasBody(mode) {
+  return vehicleProfiles[mode]?.surface != null;
+}
+
+export function onLand(mode) {
+  const surface = vehicleProfiles[mode]?.surface;
+  return surface === "rail" || surface === "road";
+}
+
+export function isCoach(mode) {
+  return vehicleProfiles[mode]?.family === "coach";
+}
 
 // Eligibility is independent of whether the interior is streamed yet.
 export function supportsRide(mode) {
@@ -27,7 +42,7 @@ export function interiorReady(profile, linked) {
 export const openingModes = [];
 export const cabinGroups = {};
 for (const [mode, profile] of Object.entries(vehicleProfiles)) {
-  if (profile.family !== "marker") openingModes.push(mode);
+  if (hasBody(mode)) openingModes.push(mode);
   if (profile.cabin) (cabinGroups[profile.cabin] ??= []).push(mode);
 }
 export const streetOpening = openingModes.filter(
@@ -55,5 +70,5 @@ export const shellRequest = {
 // Planar range in metres from the eye. The idle feed adds its own motion
 // allowance and keeps open-water traffic for wakes beyond the map target.
 export function fleetHorizon(distance, profile) {
-  return Math.max(profile?.openWater ? 8000 : 3600, distance * 2.7);
+  return Math.max(profile?.surface === "water" ? 8000 : 3600, distance * 2.7);
 }

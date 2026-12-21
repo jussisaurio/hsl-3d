@@ -15,7 +15,7 @@ const deck = { family: "ferry", view: "deck", fixed: true };
 function inside(fallback, view) {
   return { family: fallback.family, view, interior: true, fixed: true, lens: cabinLens, fallback };
 }
-const follow = {};
+const follow = { orbit: true };
 const chase = { bearing: "chase", label: "Chase", title: "Follow from behind" };
 const exterior = { follow, chase };
 function seats(

@@ -1,5 +1,5 @@
 import { train } from "./train.js";
-import { vehicleProfiles } from "./fleet-assets.js";
+import { hasBody } from "./fleet-assets.js";
 export const detail = Object.freeze({ distant: 0, exterior: 1, interior: 2 });
 export const cabinRange = 105;
 // A detail threshold is not a visibility threshold. Once a finer model
@@ -53,18 +53,13 @@ export function vehicleTier({
   );
 }
 
-function drawable(vehicle) {
-  const profile = vehicleProfiles[vehicle.mode];
-  return profile?.cabin || profile?.deck;
-}
-
 // A crowded batch may omit distant vehicles. Give the camera subject the
 // first slot, including on the first frame after a remote ride is chosen.
 export function visitFleet(vehicles, filter, selected, draw) {
-  if (selected && drawable(selected)) draw(selected);
+  if (selected && hasBody(selected.mode)) draw(selected);
   for (const v of vehicles) {
     if (v === selected || (filter && v.mode !== filter)) continue;
-    if (drawable(v)) draw(v);
+    if (hasBody(v.mode)) draw(v);
   }
 }
 

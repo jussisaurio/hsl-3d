@@ -1,3 +1,4 @@
+import { hasBody } from "../domain/fleet-assets.js";
 import { fleetBodies } from "../domain/fleet.js";
 import { MathUtils } from "three";
 import { project } from "../domain/grid.js";
@@ -141,7 +142,7 @@ export function createMapOverlay({
       });
       const p = screen(v.x, v.z, 4, marker.p);
       if (!p.visible || p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
-      if (dist < 220 && v.id !== selected && v.mode !== "metro" && obscured(v))
+      if (dist < 220 && v.id !== selected && hasBody(v.mode) && obscured(v))
         continue;
       // Retain a readable badge when two services exchange depth order.
       marker.priority =
@@ -161,7 +162,7 @@ export function createMapOverlay({
         targets.dot(p.x, p.y, 6.5, v.id);
         continue;
       }
-      if (v.mode === "metro") {
+      if (!hasBody(v.mode)) {
         ctx.globalAlpha = marker.opacity;
         const radius = v.id === selected ? 9 : 6;
         ctx.fillStyle = c;
@@ -200,7 +201,7 @@ export function createMapOverlay({
       let x = p.x,
         y =
           p.y -
-          (active && v.mode !== "metro"
+          (active && hasBody(v.mode)
             ? Math.max(
                 57,
                 Math.min(h * 0.32, (h * fleetBodies[v.mode].length * 0.63) / dist),
@@ -222,10 +223,10 @@ export function createMapOverlay({
       if (!regional) ctx.globalAlpha = opacity;
       previousLabels.add(v.id);
       targets.badge(x, y, r, v.id);
-      const metro = v.mode === "metro";
+      const mapOnly = !hasBody(v.mode);
       if (!regional || active) {
         ctx.fillStyle = c;
-        const end = metro ? p.y - 6 : MathUtils.lerp(y + 22, p.y, dotOpacity);
+        const end = mapOnly ? p.y - 6 : MathUtils.lerp(y + 22, p.y, dotOpacity);
         ctx.fillRect(x - 0.8, y, 1.6, end - y);
       }
       artwork.badge(
@@ -237,7 +238,7 @@ export function createMapOverlay({
         active || v.id === suggested,
         regional,
         v.line,
-        metro,
+        mapOnly,
       );
     }
     ctx.globalAlpha = 1;

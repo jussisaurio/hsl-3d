@@ -5,12 +5,15 @@ import { closeModel } from "../cabin-model.js";
 import { model } from "../vehicle-model.js";
 import { coaches, driverSlot } from "../domain/coach.js";
 
+for (const near of [true, false]) {
+  assert.throws(() => model("metro", near), /No 3D body/);
+  assert.throws(() => model("unknown", near), /No 3D body/);
+}
+
 for (const mode of ["bus", "tram"]) {
   const bus = mode === "bus";
   const { body, glass } = closeModel(mode);
-  const { length, width: w, sections: n } = fleetBodies[mode];
-  const d = length / n - (bus ? 0 : 0.46);
-  const bays = Math.round(d / 1.49);
+  const { length, width: w } = fleetBodies[mode];
   const layout = coaches[mode];
   const triangles = body.attributes.position.count / 3;
   assert(triangles < (bus ? 27000 : 49000));
@@ -75,14 +78,11 @@ for (const mode of ["bus", "tram"]) {
   }
   let doors = 0,
     clear = 0;
-  for (let j = 0; j < n; j++) {
-    const z = ((j - (n - 1) * 0.5) * length) / n;
-    for (let i = 0; i < bays; i++) {
-      const centre = z - d * 0.5 + 0.23 + ((i + 0.5) * (d - 0.46)) / bays;
-      const door = layout.cars[j].bays[i].door;
+  for (const car of layout.cars) {
+    for (const { z: centre, door, cab } of car.bays) {
       // Verify the visible gap between the cushion and floor. An opaque
       // solid sill used to span the full width of every section.
-      if (j || i) {
+      if (!cab) {
         const down = new T.Raycaster(
           new T.Vector3(0, 1.8, centre),
           new T.Vector3(0, -1, 0),

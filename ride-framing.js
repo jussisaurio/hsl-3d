@@ -1,3 +1,5 @@
+import { hasBody } from "./domain/fleet-assets.js";
+import { overheadPitch } from "./domain/projection.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { train } from "./domain/train.js";
 import { cabView, deckView, roofView, trainChase } from "./cab-view.js";
@@ -19,6 +21,7 @@ function rear(body, clearance, elevation, { inset = 0, anchor } = {}) {
 }
 const framing = {
   bus: {
+    minimumRange: 53,
     chase: rear(fleetBodies.bus, 15, 0.19),
     // Include mirrors and the bumper beyond the nominal body.
     side: { distance: 14.9, width: 3.37, nose: 0.34 },
@@ -55,9 +58,22 @@ export function rideAimHeight(request, v, orbitHeight) {
   return request?.mount || request?.bearing ? 1.35 : orbitHeight;
 }
 
+// Follow fits the nominal body to the viewport. Map-only services have
+// no reliable world heading, so keep north relative to the existing map.
+function followCut(v, width, height, yaw) {
+  if (!hasBody(v.mode)) return { targetDist: 720, el: overheadPitch, yaw };
+  const fit = fleetBodies[v.mode].length * height / (0.69 * width);
+  return {
+    targetDist: Math.max(framing[v.mode].minimumRange ?? 125, fit),
+    el: 0.64,
+    yaw: direction(v) - 2.24,
+  };
+}
+
 // A cut establishes the orbit once. Mounted cameras take over once
 // the frame has a pose and can sample local terrain.
 export function rideCut(request, v, width, height, yaw) {
+  if (request.orbit) return followCut(v, width, height, yaw);
   const { length } = fleetBodies[v.mode];
   const heading = direction(v);
   if (request.mount?.family === "rail")

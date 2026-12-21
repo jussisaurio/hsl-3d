@@ -1,3 +1,4 @@
+import { onLand } from "./domain/fleet-assets.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { bodyGap, nearBody } from "./domain/vehicle-footprint.js";
 import { walkingProfile, carBlocks, roadClearance } from "./domain/street.js";
@@ -63,8 +64,7 @@ export function createWalkSweep() {
     for (const v of vehicles) {
       if (
         (filter && v.mode !== filter) ||
-        v.mode === "metro" ||
-        v.mode === "ferry" ||
+        !onLand(v.mode) ||
         !nearBody(v, eye.x, eye.z, travel + 2 * padding)
       )
         continue;

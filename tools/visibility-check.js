@@ -22,7 +22,7 @@ const server = await createServer({
  const result=window.audit;
  result.frames++;
  for (const v of vehicles) {
- if(v.mode==='metro') continue;
+ if(!hasBody(v.mode)) continue;
  const d=Math.hypot(v.x-camera.position.x,v.z-camera.position.z);
  if(d>900) continue;
  const p=screen(v.x,v.z,2);

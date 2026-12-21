@@ -106,3 +106,14 @@ test("a visible dot without a badge stays selectable, while filtered, obscured a
   overlay.clear();
   assert.equal(overlay.hit(60, 60), undefined);
 });
+
+test("map-only reports remain tappable over buildings without a street model", (t) => {
+  const ctx = createCanvas(800, 600).getContext("2d");
+  globalThis.document = { createElement: () => createCanvas(1, 1) };
+  t.after(() => delete globalThis.document);
+  const overlay = createMapOverlay({ ctx, screen, obscured: () => true });
+  const v = { mode: "metro", line: "M1", id: "m", x: 400, z: 300 };
+  overlay.draw({ x: 400, z: 300, w: 800, h: 600, dist: 100, inRange: [v] });
+  assert.equal(overlay.hit(400, 300)?.vehicleId, "m");
+  assert.equal(overlay.hit(400, 263)?.vehicleId, "m");
+});

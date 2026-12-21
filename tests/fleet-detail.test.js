@@ -256,3 +256,33 @@ test("required linking restores the render target before waiting and propagates 
   pending.reject(Error("link rejected"));
   await assert.rejects(link, /link rejected/);
 });
+
+import { fleetBodies } from "../domain/fleet.js";
+import { soundField } from "../simulation/sound-field.js";
+import { createWalkSweep } from "../walk-clearance.js";
+import { transitModes } from "../presentation/transit-modes.js";
+
+test("fleet surfaces agree with world bodies, Walk collisions and street sound", () => {
+  const modes = Object.keys(vehicleProfiles).sort();
+  for (const registry of [fleetBodies, transitModes])
+    assert.deepEqual(Object.keys(registry).sort(), modes);
+  const sweep = createWalkSweep();
+  const eye = { x: -20, y: 1.7, z: 0, rightX: 1, rightZ: 0 };
+  for (const mode of modes) {
+    const { surface } = vehicleProfiles[mode];
+    assert([null, "road", "rail", "water"].includes(surface), mode);
+    const v = { mode, angle: 0, x: 0, z: 0, speed: 5 };
+    const drawn = [];
+    visitFleet([v], "", null, (body) => drawn.push(body));
+    assert.equal(drawn.length, Number(surface !== null), mode);
+    const occupied = sweep(eye, { x: 20, z: 0 }, [v], "", []);
+    assert.equal(
+      !!occupied?.(0, 0),
+      surface === "road" || surface === "rail",
+      mode,
+    );
+    const mix = soundField(eye, [v], [], 1, () => 0);
+    assert.equal(mix.rail[0] > 0, surface === "rail", mode);
+    assert.equal(mix.motor[0] > 0, surface === "road", mode);
+  }
+});

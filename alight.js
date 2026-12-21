@@ -1,3 +1,4 @@
+import { hasBody } from "./domain/fleet-assets.js";
 import { streetBlocked } from "./walk-clearance.js";
 import { vehicleClearance, nearBody } from "./domain/vehicle-footprint.js";
 import { insideShelter } from "./domain/street-stop.js";
@@ -44,7 +45,7 @@ export function landing(
     for (const other of vehicles) {
       if (
         other === v ||
-        other.mode === "metro" ||
+        !hasBody(other.mode) ||
         !nearBody(other, x, z, 1)
       )
         continue;

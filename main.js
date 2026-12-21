@@ -1,7 +1,7 @@
 import { mapLens, metresPerPixel, obliquePitch, overheadPitch, overheadView } from "./domain/projection.js";
 import { mapInstruments } from "./presentation/map-instruments.js";
 import { ridePanelResource } from "./application/mode-resource.js";
-import { vehicleProfiles, interiorReady, supportsRide } from "./domain/fleet-assets.js";
+import { vehicleProfiles, hasBody, isCoach, interiorReady, supportsRide } from "./domain/fleet-assets.js";
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
@@ -80,7 +80,6 @@ import {
   translateGround,
   walkLanding,
 } from "./domain/camera.js";
-import { fleetBodies } from "./domain/fleet.js";
 import { fleet, skyline } from "./vehicles.js";
 import * as T from "three";
 import {
@@ -190,7 +189,7 @@ const session = new Session();
 let cabSignal, radioLoading;
 function radioReading(v, time) {
   if (cabSignal) return cabSignal(v, time);
-  if (!v || radioLoading || (v.mode !== "bus" && v.mode !== "tram")) return;
+  if (!v || radioLoading || !isCoach(v.mode)) return;
   radioLoading = import("./vehicle-radio.js")
     .then(m => { cabSignal = m.cabSignal; })
     .catch(() => setTimeout(() => { radioLoading = null; }, 30000));
@@ -376,18 +375,6 @@ function pitch(distance = dist) {
   const t = clamp((distance - 2300) / (regionalStart - 2300), 0, 1);
   return el + (Math.PI / 2 - 0.000001 - el) * t * t * (3 - 2 * t);
 }
-function focus(v) {
-  if (v.mode === "metro") {
-    steer("pan");
-    targetDist = 720;
-    el = overheadPitch;
-    return;
-  }
-  const fit = (fleetBodies[v.mode].length * h) / (0.69 * w);
-  targetDist = Math.max(v.mode === "bus" ? 53 : 125, fit);
-  el = 0.64;
-  yaw = -2.24 - (v.angle * Math.PI) / 180;
-}
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
@@ -568,10 +555,6 @@ function trackCamera(view, options) {
   const wasChasing = session.chasing, wasSeated = session.seated;
   if (!session.track(view)) return;
   syncRide(wasChasing, wasSeated, options);
-  if (!session.chasing) {
-    focus(v);
-    return;
-  }
   ({ targetDist, el, yaw } = rideCut(session.request, v, w, h, yaw));
 }
 const overlay = createMapOverlay({
@@ -718,17 +701,12 @@ function revealService(v) {
 }
 function followService(v) {
   revealService(v);
-  followVehicle(v);
-}
-function followVehicle(v) {
-  if (session.steering) steer("pan");
-  if (session.track("follow")) focus(v);
+  trackCamera("follow");
 }
 $("#follow").onclick = () => {
   if (session.chasing) return untrack();
   if (session.follow) return session.releaseFollow();
-  const v = session.observed;
-  if (v) followVehicle(v);
+  if (session.observed) trackCamera("follow");
 };
 function zoom(factor) {
   const target = zoomTarget(session, targets);
@@ -1497,7 +1475,7 @@ function frame(now) {
     dist,
     quality,
     now,
-    !rideFrame && session.follow && v && !regional && v.mode !== "metro",
+    !rideFrame && session.follow && v && !regional && hasBody(v.mode),
     !!windscreen,
   );
   // @frame fleet
@@ -1506,7 +1484,7 @@ function frame(now) {
     vehicles: inRange, filter, selected: v, x, z, dist, mount, lens: camera, regional,
     hidePreview: session.chasing || rideControls.folded || h <= 650,
   });
-  const ribbon = !session.chasing && activePath && !regional && dist < 850 && v.mode !== "metro";
+  const ribbon = !session.chasing && activePath && !regional && dist < 850 && hasBody(v.mode);
   drawRoute(
     ribbon ? activePath : null,
     v && colors[v.mode],
@@ -1532,7 +1510,7 @@ function frame(now) {
       dist,
       quality,
       now,
-      session.chasing && v?.mode === "ferry",
+      session.chasing && vehicleProfiles[v?.mode]?.surface === "water",
     );
     renderGlazing(renderer, scene, models.mirror);
     forwardCrowd();

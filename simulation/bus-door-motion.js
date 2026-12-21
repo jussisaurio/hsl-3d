@@ -1,3 +1,4 @@
+import { isCoach } from "../domain/fleet-assets.js";
 import { sameService, serviceIdentity } from "../domain/service.js";
 
 // Feed reports are discrete and may skip states on first sight or resume.
@@ -36,7 +37,7 @@ export function createDoorMotion() {
     ++frame;
     open.length = 0;
     for (const v of vehicles) {
-      if (v.mode !== "bus" && v.mode !== "tram") continue;
+      if (!isCoach(v.mode)) continue;
       const value = aperture(states, v, now, frame);
       if (v.mode === "bus" && value === 1 && v.doors === 1) open.push(v);
     }

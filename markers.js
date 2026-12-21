@@ -85,9 +85,9 @@ export function markerArt() {
       });
       ctx.drawImage(image, x - 21, y - 21, 42, 42);
     },
-    badge(ctx, x, y, radius, color, selected, regional, line, metro) {
+    badge(ctx, x, y, radius, color, selected, regional, line, mapOnly) {
       const key =
-        color + (selected ? "s" : "n") + (regional ? (metro ? "m" : "r") : "l") + line;
+        color + (selected ? "s" : "n") + (regional ? (mapOnly ? "m" : "r") : "l") + line;
       // Regional badges have a fixed tether unless tracked. Cache the
       // stem under its badge, preserving the original drawing order.
       const fixed = regional && !selected;
@@ -95,7 +95,7 @@ export function markerArt() {
       const image = sprite(key, 2 * radius + 36, 64, (c) => {
         if (fixed) {
           c.fillStyle = color;
-          c.fillRect(-.8, 0, 1.6, metro ? 31 : 37);
+          c.fillRect(-.8, 0, 1.6, mapOnly ? 31 : 37);
         }
         c.shadowColor = "#030819";
         c.shadowBlur = regional ? 4 : 12;

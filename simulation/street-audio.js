@@ -1,3 +1,4 @@
+import { isCoach, onLand, vehicleProfiles } from "../domain/fleet-assets.js";
 import { serviceIdentity } from "../domain/service.js";
 import { continuousReport, doorChange } from "../domain/vehicle-instruments.js";
 
@@ -40,16 +41,16 @@ export function streetAudio(random = Math.random) {
       const d2 = dx * dx + dz * dz + height * height;
       if (
         !(d2 < ranges.engine ** 2) ||
-        v.mode === "metro" ||
-        v.mode === "ferry"
+        (v.mode && !onLand(v.mode))
       )
         return;
       const id = v.mode ? (v.id ?? v) : v;
       const speed = v.speed || 0;
       const level = (v.alpha ?? 1) / (1 + d2 / 270);
       const source = { id, v, speed, dx, dz, d2, level };
-      if (!v.mode || v.mode === "bus") engines.push(source);
-      if (v.mode && v.mode !== "bus" && v.mode !== "tram") return;
+      const road = !v.mode || vehicleProfiles[v.mode].surface === "road";
+      if (road) engines.push(source);
+      if (v.mode && !isCoach(v.mode)) return;
 
       const prior = previous.get(id);
       const connected = prior && (!v.mode || continuousReport(prior, v));
@@ -67,10 +68,10 @@ export function streetAudio(random = Math.random) {
         }
       }
       if (moving && speed <= 0.5) {
-        if (v.mode === "bus") offer("brake", source);
+        if (v.mode && road) offer("brake", source);
         else if (!v.mode && v.braking && level > 0.15) offer("horn", source);
       }
-      if (v.mode === "tram" && moving === false && speed > 2)
+      if (!road && moving === false && speed > 2)
         offer("bell", source);
     }
 

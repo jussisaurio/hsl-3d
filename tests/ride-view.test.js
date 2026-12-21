@@ -210,3 +210,30 @@ test("alternate angles share their exterior toggle, invalid links stay supported
   assert.equal(initialRideView("bus", "driver"), "cab");
   assert.equal(initialRideView("train", "window"), "cab");
 });
+
+test("Follow fits the vehicle or keeps the map heading for a service without a body", () => {
+  for (const [mode, minimum] of [
+    ["bus", 53],
+    ["tram", 125],
+    ["train", 125],
+    ["ferry", 125],
+    ["metro", 720],
+  ]) {
+    const session = ride(mode, "follow");
+    const yaw = 0.73;
+    const vehicle = { mode, angle: mode === "metro" ? undefined : 90 };
+    const wide = rideCut(session.request, vehicle, 1600, 800, yaw);
+    const narrow = rideCut(session.request, vehicle, 360, 844, yaw);
+    assert.equal(wide.targetDist, minimum, mode);
+    if (mode === "metro") {
+      assert.deepEqual(wide, narrow);
+      assert.equal(wide.yaw, yaw);
+      assert(wide.el > 1.57);
+    } else {
+      assert.equal(wide.yaw, -Math.PI / 2 - 2.24);
+      assert.equal(wide.el, 0.64);
+      assert(narrow.targetDist >= wide.targetDist);
+      if (mode === "train") assert(narrow.targetDist > wide.targetDist);
+    }
+  }
+});

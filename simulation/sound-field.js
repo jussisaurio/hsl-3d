@@ -1,3 +1,4 @@
+import { onLand, vehicleProfiles } from "../domain/fleet-assets.js";
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const offsets = [];
 for (const radius of [18, 54, 118]) {
@@ -55,7 +56,7 @@ export function soundField(listener, vehicles, cars, activity, ground) {
     c[2] += weight * (rate - c[2]);
   }
   function vehicle(v) {
-    if (v.mode === "metro" || v.mode === "ferry") return;
+    if (v.mode && !onLand(v.mode)) return;
     const dx = v.x - x,
       dz = v.z - z,
       d2 = dx * dx + dz * dz;
@@ -63,7 +64,7 @@ export function soundField(listener, vehicles, cars, activity, ground) {
     const direction = pan(dx, dz),
       speed = clamp((v.speed || 0) / 16);
     const level = (v.alpha ?? 1) / (1 + (d2 + height * height) / 420);
-    if (v.mode === "train" || v.mode === "tram") {
+    if (vehicleProfiles[v.mode]?.surface === "rail") {
       add(
         "rail",
         level * (0.075 + speed * 0.63),

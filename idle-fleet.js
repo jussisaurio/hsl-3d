@@ -13,7 +13,7 @@ const interactionRange = Math.max(
 // for moving vehicles, alignment corrections, model ends and shadows.
 export function outsideIdleView(v, x, z, planes) {
   return (
-    !vehicleProfiles[v.mode]?.openWater &&
+    vehicleProfiles[v.mode]?.surface !== "water" &&
     (v.x - x) ** 2 + (v.z - z) ** 2 > (interactionRange + motionGuard) ** 2 &&
     outsideView(planes, v.x, v.z, 2, motionGuard)
   );
@@ -68,7 +68,7 @@ export function idleFleet() {
     add(stream, vehicle) {
       if (!range) return;
       if (
-        vehicleProfiles[vehicle.mode]?.openWater ||
+        vehicleProfiles[vehicle.mode]?.surface === "water" ||
         (vehicle.x - cx) ** 2 + (vehicle.z - cz) ** 2 <= radius * radius
       ) {
         local.push(stream);

@@ -1,3 +1,4 @@
+import { isCoach } from "./domain/fleet-assets.js";
 // Nearest buses and trams illuminate the actual terrain triangles. Bound
 // the number of fragment evaluations regardless of fleet size.
 const limit = 3;
@@ -18,7 +19,7 @@ export function selectCoaches(vehicles, filter, selected, x, z, range, eye) {
   if (eye) { x = eye.x; z = eye.z; }
   for (const v of vehicles) {
     if (
-      (v.mode !== "bus" && v.mode !== "tram") ||
+      (!isCoach(v.mode)) ||
       (filter && filter !== v.mode)
     )
       continue;

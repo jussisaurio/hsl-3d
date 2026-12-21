@@ -1,3 +1,4 @@
+import { isCoach } from "./domain/fleet-assets.js";
 import { recentRide } from "./domain/ride-candidates.js";
 import { connectionRadius } from "./domain/street.js";
 import { reportedStop } from "./stop-search.js";
@@ -18,7 +19,7 @@ export function connections(
       (v.mode === current.mode && v.line === current.line)
     )
       continue;
-    if (v.mode !== "bus" && v.mode !== "tram") continue;
+    if (!isCoach(v.mode)) continue;
     if (!recentRide(v, second)) continue;
     let best, next;
     for (const { x, z, mode, code, services } of poles) {
