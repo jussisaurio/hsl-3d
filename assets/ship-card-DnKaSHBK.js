@@ -1,0 +1,8 @@
+import{s as v,r as w,b as q,c as S}from"./ship-details-BSH8brhH.js";import"./ais-feed-CrXzDH7w.js";function A(c,g,C,x,y){const t=document.createElement("aside");t.className="glass ship-card",t.setAttribute("aria-label","Vessel identification"),t.innerHTML=`
+    <div><small></small><strong></strong></div>
+    <button aria-label="Close vessel details">×</button>
+    <span></span>
+    <details><summary>Helsinki port call</summary><div role="status"></div></details>
+    <div class="ship-actions"><a href="https://www.digitraffic.fi/en/marine-traffic/" target="_blank" rel="noopener noreferrer">Digitraffic</a>
+    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+    <button>Follow ship ›</button></div>`;const p=t.querySelector("strong"),d=t.querySelector("small"),m=t.querySelector("span");t.querySelector("button").onclick=C,t.querySelector(".ship-actions button").onclick=()=>x(v(c,y)),document.querySelector("#viewport").append(t);const a=t.querySelector("details"),f=a.querySelector("div");let b=0,s=0,e,l;function u(){if(!a.open||e)return;const o=Date.now();if(o>=s){e=new AbortController;const{signal:n}=e;s=o+5e3,l||(f.textContent="Checking port calls…"),w(n).then(r=>{n.aborted||(l=r,r&&(s=Math.max(s,r.checked+12e4)))}).catch(()=>{n.aborted||(l=null)}).finally(()=>{n.aborted||(e=null,u())});return}const i=q(l,c,o);f.textContent!==i&&(f.textContent=i)}a.ontoggle=u;function h(){const o=performance.now();if(o<b)return;b=o+500,u();const{label:i,size:n,line:r}=S(c,g.position);p.textContent!==i&&(p.textContent=i),d.textContent!==n&&(d.textContent=n),m.textContent!==r&&(m.textContent=r)}return h(),{update:h,dispose(){a.ontoggle=null,e==null||e.abort(),t.remove()}}}export{A as shipCard};

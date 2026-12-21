@@ -5,13 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
-    <script type="module" crossorigin src="/hsl-3d/assets/three-DsUvJ50G.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-DelMalMk.js"></script>
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-p8pmgOef.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-DsUvJ50G.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/vehicle-model-DWGnDLwQ.js">
-    <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-C0JuUaDX.css">
-  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-1b7561eebd8802d15f487db5.js">
+    <script type="module" crossorigin src="/hsl-3d/assets/three-DyrxqdTD.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-B9x9lNtP.js"></script>
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-CVm3kkks.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-b44kti3V.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/surface-CTfowg72.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-DyrxqdTD.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-BHFT2z7r.js">
+    <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-BQthXB1R.css">
+  <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-d52cd71bd946897896d005d0.js">
     <script>
     const openingFiles=["/hsl-3d/data/c616e3477d33d9795ec4c4fe.bin","/hsl-3d/data/40aaacd113a5b6ffa8148092.bin","/hsl-3d/data/db35e949894be479213871c6.pack","/hsl-3d/data/085e8779c763391aa2176b58.webp","/hsl-3d/data/f08a87d160180caca26ecc86.webp","/hsl-3d/data/0a8e59933cedfe4102f44a51.webp","/hsl-3d/data/9edba89047390d1fbbaa01ed.webp"];
     if(location.search) openingFiles.push("/hsl-3d/data/4ce5b7ff7751129d49ef76a1.bin");
@@ -28,11 +30,14 @@
         return decoded.arrayBuffer();
       }).catch(()=>null)
     ]));
-    globalThis.__hslShell=new Worker("/hsl-3d/assets/cabin.worker-DmqeajXr.js",{type:"module"});
-    globalThis.__hslShell.opening=[];
-    globalThis.__hslShell.onmessage=event=>event.target.opening.push(event.data);
-    globalThis.__hslShell.postMessage("opening");
-    globalThis.__hslShell.onerror=()=>{globalThis.__hslShell=null};
+    try {
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-CNYnZ0zI.js",{type:"module"});
+      worker.opening=[];
+      worker.onmessage=event=>worker.opening.push(event.data);
+      worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
+      worker.addEventListener("messageerror",worker.onerror);
+      worker.postMessage({"kind":"opening","modes":["bus","tram","train","ferry"]});
+    } catch {globalThis.__hslShell?.terminate();globalThis.__hslShell=null}
     </script>
   </head>
   <body>
@@ -85,7 +90,7 @@
           </svg>
         </button>
         <button
-          id="search"
+          id="search" aria-controls="finder" aria-expanded="false"
           class="glass"
           title="Find a stop, place, line or destination (/)" aria-keyshortcuts="/ Meta+k Control+k" aria-label="Search stops, lines and places or plan a journey"
         ><span>Search<em> &amp; plan</em></span><kbd>/</kbd></button>
@@ -154,12 +159,12 @@
         </button></div>
         <p></p>
         <div id="telemetry" hidden>
-          <button class="speed-history" aria-haspopup="dialog" title="Inspect the last 40 seconds of motion and listen for live stop and traffic priority events">
+          <button class="speed-history" aria-haspopup="dialog">
             <svg viewBox="0 0 124 26" aria-hidden="true">
               <path d="M2 23H122 M32 20v5 M62 20v5 M92 20v5" stroke="currentColor" opacity=".3"/>
               <path id="speed-path" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" vector-effect="non-scaling-stroke"/>
             </svg>
-            <small>Trip recorder · 40 s ↗</small>
+            <small>Trip recorder</small>
           </button>
           <div class="timing"><strong></strong><small></small></div>
         </div>
@@ -190,6 +195,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
         </button>
       </section>
+      <template id="help-stick">Choose Walk or Fly. Use the left stick to move and swipe the view to look around. Push the stick fully to speed up.</template>
       <template id="help-touch">Drag with one finger to ACTION. Pinch to zoom. Twist to rotate. Start away from screen edges.</template>
       <template id="help-mac">Two-finger scroll to ACTION. Pinch to zoom. Twist where supported or use Option-scroll to turn or tilt.</template>
       <template id="help-mouse">Drag to ACTION. Scroll or pinch to zoom.</template>
