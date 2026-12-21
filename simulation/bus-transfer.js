@@ -236,46 +236,37 @@ export function candidate(v, list, world, used, released) {
 // Use a real walking corridor at the *new* stop. Intersect the line out
 // of the door with an existing sidewalk, leaving room to turn either way.
 // Never infer a pavement from the pole alone.
-function exitLane(r, list, world) {
-  let checks = 0;
+function exitLane(r, list, world, nearbySidewalks) {
   const { v, bay, layout } = r;
   const a = (v.angle * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a);
   const stop = platform(v, c, s, world.stops, layout);
-  if (!stop || stop === r.origin || !world.cars) return;
+  if (!nearbySidewalks || !stop || stop === r.origin || !world.cars) return;
   const x = v.x - bay * s,
     z = v.z + bay * c;
-  for (const p of list) {
+  for (const lane of nearbySidewalks(x, z, layout.entrance.flank + maxPavementGap)) {
     if (
-      p.locked ||
-      p.market ||
-      p.seated ||
-      p.route ||
-      p.riding ||
-      p.crosses ||
-      !(p.length >= 6 && p.speed > 0 && p.raise <= 0.18) ||
-      Math.abs(dot(p.dx, p.dz, c, s)) > 0.2
+      lane.corridor.retired ||
+      !(lane.length >= 6 && lane.raise <= 0.18) ||
+      Math.abs(dot(lane.dx, lane.dz, c, s)) > 0.2
     )
       continue;
-    const cross = c * p.dz - s * p.dx;
-    const side = ((p.x - x) * p.dz - (p.z - z) * p.dx) / cross;
+    const cross = c * lane.dz - s * lane.dx;
+    const side = ((lane.x - x) * lane.dz - (lane.z - z) * lane.dx) / cross;
     const gap = side - layout.entrance.flank;
     if (!(gap >= 0.82 && gap <= maxPavementGap)) continue;
     const px = x + c * side,
       pz = z + s * side;
-    const at = dot(px - p.x, pz - p.z, p.dx, p.dz);
-    if (!(at >= 1 && at <= p.length - 1)) continue;
-    const direction = at < p.length / 2 ? 1 : -1;
-    const dx = p.dx * direction,
-      dz = p.dz * direction;
+    const at = dot(px - lane.x, pz - lane.z, lane.dx, lane.dz);
+    if (!(at >= 1 && at <= lane.length - 1)) continue;
+    const direction = at < lane.length / 2 ? 1 : -1;
+    const dx = lane.dx * direction,
+      dz = lane.dz * direction;
     // Leave the curb in the direction with more space. Reject lanes
     // angled back into the bus and walkers approaching the landing.
     if (dot(dx, dz, c, s) < -0.06) continue;
-    // A dense platform may have many people following the same line.
-    // Bound the full collision scans on each 220 ms eligibility check.
-    if (++checks > 3) break;
-    const floor = world.height(px, pz) + p.raise;
+    const floor = world.height(px, pz) + lane.raise;
     if (Math.abs(floor - world.height(v.x, v.z)) > 0.46) continue;
     if (
       list.some((q) => {
@@ -298,17 +289,20 @@ function exitLane(r, list, world) {
     const path = crossing(v, layout, world, bay, side, 0);
     if (!safe({ px, pz }, v, path, list, world)) continue;
     return {
+      start: world.time,
+      phase: r.body.phase,
+      along: 0,
       side,
       floor,
-      x: direction > 0 ? p.x : p.x + p.dx * p.length,
-      z: direction > 0 ? p.z : p.z + p.dz * p.length,
+      x: direction > 0 ? lane.x : lane.x + lane.dx * lane.length,
+      z: direction > 0 ? lane.z : lane.z + lane.dz * lane.length,
       dx,
       dz,
-      corridor: p.corridor,
+      corridor: lane.corridor,
       yaw: Math.atan2(dx, dz),
-      length: p.length,
-      at: direction > 0 ? at : p.length - at,
-      raise: p.raise,
+      length: lane.length,
+      at: direction > 0 ? at : lane.length - at,
+      raise: lane.raise,
     };
   }
 }
@@ -337,9 +331,10 @@ function rejoin(q, lane, clock) {
 }
 
 export function advance(r, world) {
-  const { v, body: q, bay, along, side, layout } = r;
+  const { v, body: q, bay, layout } = r;
+  const { along, side, floor, phase, start } = r.exit ?? r;
   const angle = (v.angle * Math.PI) / 180;
-  const t = Math.max(0, Math.min(1, (world.time - r.start) / duration));
+  const t = Math.max(0, Math.min(1, (world.time - start) / duration));
   const travel = r.exit ? Math.max(0, (t - 0.22) / 0.78) : t;
   const progress = travel * travel * (3 - 2 * travel);
   const f = r.exit ? 1 - progress : progress;
@@ -354,14 +349,14 @@ export function advance(r, world) {
       Math.PI * smooth(t / 0.32) +
       Math.atan2(Math.sin(turn), Math.cos(turn)) * smooth((t - 0.72) / 0.28);
   }
-  crossing(v, layout, world, bay, side, along)(f, r.floor, q);
+  crossing(v, layout, world, bay, side, along)(f, floor, q);
   q.walk =
     (1 - smooth((t - 0.72) / 0.28)) *
     (r.pace + (0.79 - r.pace) * smooth(t / 0.35));
 
   if (r.exit) q.walk = smooth((t - 0.16) / 0.27);
   q.phase =
-    (r.phase +
+    (phase +
       (progress * (side - layout.entrance.landing)) / (1.27 * q.size)) %
     1;
   q.ax = q.px;
@@ -393,11 +388,13 @@ export function transfers() {
       if (released[i].corridor?.retired) released.splice(i, 1);
     }
     for (const [v, r] of aboard) {
+      // A tile can retire while the passenger is crossing the threshold.
+      if (r.exit?.corridor.retired) r.exit = undefined;
       const stream = world.history(v.id, true);
       if (
         stream?.pose !== v ||
         !sameInstrumentRun(r.service, v) ||
-        world.time < r.start - 0.2 ||
+        world.time < (r.exit?.start ?? r.start) - 0.2 ||
         world.time - Math.max(v.time, stream.points.at(-1)?.time ?? -Infinity) >
           12
       ) {
@@ -407,7 +404,7 @@ export function transfers() {
     }
   }
 
-  function step(list, world) {
+  function step(list, world, nearbySidewalks) {
     if (!live) return;
     if (world.open.length && (world.time >= next || world.time < next - 1)) {
       next = world.time + 0.22;
@@ -420,15 +417,7 @@ export function transfers() {
             (v.x - rider.originX) ** 2 + (v.z - rider.originZ) ** 2 > 45 ** 2 &&
             stableOpening(v, world.history(v.id, true), world.time)
           ) {
-            const lane = exitLane(rider, list, world);
-            if (lane) {
-              rider.exit = lane;
-              rider.side = lane.side;
-              rider.along = 0;
-              rider.floor = lane.floor;
-              rider.start = world.time;
-              rider.phase = rider.body.phase;
-            }
+            rider.exit = exitLane(rider, list, world, nearbySidewalks);
           }
           continue;
         }
@@ -448,7 +437,7 @@ export function transfers() {
     for (const [v, r] of aboard) {
       if (!world.vehicles.includes(v)) continue;
       const body = advance(r, world);
-      if (r.exit && world.time - r.start >= duration) {
+      if (r.exit && world.time - r.exit.start >= duration) {
         rejoin(body, r.exit, world.clock);
         released.push(body);
         aboard.delete(v);

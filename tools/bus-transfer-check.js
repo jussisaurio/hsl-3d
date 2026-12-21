@@ -109,9 +109,7 @@ fixture.lane = {
   dz: c2,
   length: 16,
   raise: 0,
-  speed: 1.2,
-  px: u2,
-  pz: w2 + 5,
+  corridor: { retired: false },
 };
 const edits = {
   "world.js": [
@@ -157,27 +155,25 @@ const edits = {
   ],
   "foot-traffic.js": [
     [
-      "transfers?.step(actors, platform);",
+      "transfers?.step(actors, platform, nearbySidewalks);",
       `
     const b=window.bt;
     b.p ??= Object.assign(pedestrian(b.walker),{dt:.016,walk:1,time:1,vx:b.walker.dx,vz:b.walker.dz});
     const walking=actors.includes(b.body);
     actors.length=0;
     if(walking) actors.push(b.body);
-    if(b.moved) actors.push(b.lane);
     if(!platform?.transfers?.used.has(b.p)) actors.push(b.p);
     b.open=platform.open?.length;
-    transfers?.step(actors, platform);
-    if(b.moved) actors.splice(actors.indexOf(b.lane),1);
+    transfers?.step(actors, platform, () => b.moved ? [b.lane] : []);
     b.count=actors.length;
     `,
     ],
   ],
   "crowd.js": [
     [
-      "const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned);",
+      "const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned, benchVisible);",
       `window.bt.hiddenRider=filter==="tram" && actors.includes(window.bt.body);
-      const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned);`,
+      const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned, benchVisible);`,
     ],
     [
       "poseWalker(p, frame);",

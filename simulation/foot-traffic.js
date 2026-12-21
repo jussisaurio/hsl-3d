@@ -28,6 +28,7 @@ const coat = [
 export function prepareWalkers(entry, lanes) {
   const corridor = { retired: false };
   const people = [];
+  const sidewalks = [];
   // Use world millimetres so an unrelated tile or lane insertion cannot
   // move a walker. Attendance, movement and clothing evolve independently.
   function seedAt(...coordinates) {
@@ -41,6 +42,12 @@ export function prepareWalkers(entry, lanes) {
     const look = stream(~seed);
     const length = Math.hypot(u - x, v - z),
       yaw = Math.atan2(u - x, v - z);
+    const dx = (u - x) / length, dz = (v - z) / length;
+    if (!market) {
+      const lane = { x: originX, z: originZ, dx, dz, length, raise, corridor };
+      if (entry.key !== kauppatori.tile || !kauppatori.crossesStalls({ ...lane, offset: 0 }))
+        sidewalks.push(lane);
+    }
     const n = Math.floor((length * density) / 24 + random());
     for (let j = 0; j < n; j++) {
       people.push(
@@ -50,8 +57,8 @@ export function prepareWalkers(entry, lanes) {
           market,
           x: originX,
           z: originZ,
-          dx: (u - x) / length,
-          dz: (v - z) / length,
+          dx,
+          dz,
           yaw,
           length,
           raise,
@@ -142,7 +149,7 @@ export function prepareWalkers(entry, lanes) {
       );
     }
   }
-  return { entry, people, corridor };
+  return { entry, people, corridor, sidewalks };
 }
 
 function collectWalkers(
@@ -206,6 +213,14 @@ export function createFootTraffic(stations = new Map()) {
     } else paths.delete(entry);
     return group;
   }
+  function* nearbySidewalks(x, z, reach) {
+    const extent = reach + tileSize / 2;
+    for (const { entry, sidewalks } of ordered) {
+      if (Math.abs((entry.x + 0.5) * tileSize - x) > extent ||
+          Math.abs((entry.y + 0.5) * tileSize - z) > extent) continue;
+      yield* sidewalks;
+    }
+  }
   function sample(x, z, radius, time, daylight, level, platform) {
     actors.length = 0;
     if (!(radius > 0)) return actors;
@@ -268,7 +283,7 @@ export function createFootTraffic(stations = new Map()) {
     );
     steer(actors);
     clearMarketStalls(actors);
-    transfers?.step(actors, platform);
+    transfers?.step(actors, platform, nearbySidewalks);
     return actors;
   }
   return { walkers, sample };
