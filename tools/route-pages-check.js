@@ -43,7 +43,14 @@ try {
   await page.route("**/hfp.worker-*.js", (r) =>
     r.fulfill({
       contentType: "application/javascript",
-      body: `setInterval(()=>postMessage([1,2,3].map(id=>[Date.now()/1000,"bus","fixture-"+id,"21N",${JSON.stringify(to)},${lat},${lon},0,0,0])),300)`,
+      // Bracket the three-second live interpolation delay from the first
+      // batch. A future-only fix cannot be selected as a current service.
+      body: `
+        const reports = t => [1,2,3].map(id =>
+          [t,"bus","fixture-"+id,"21N",${JSON.stringify(to)},${lat},${lon},0,0,0]);
+        const now = Date.now()/1000;
+        postMessage([...reports(now-4), ...reports(now)]);
+        setInterval(()=>postMessage(reports(Date.now()/1000)),300);`,
     }),
   );
   const indexReady = page.waitForResponse(
