@@ -1,3 +1,4 @@
+import { shelterPoster } from "../domain/shelter-poster.js";
 import { shelterLayout } from "../domain/shelter.js";
 
 // Instance attribute shared by the shelter builder and its shader.
@@ -37,3 +38,7 @@ export const floorGLSL = `
         base*=1.-.23*fine-.37*cover-.27*exp(-9.*feet)+grit*.17*(1.-smoothstep(.003,.012,fwidth(q.x)));
         if(!daylight)base+=vec3(.143,.157,.165)*(1.-.8*cover)*(.85+.15*cos(q.x*1.5));
       }`;
+
+// Convert the fragment's bottom-up UV to a displacement in print pixels.
+const paper=shelterPoster;
+export const posterPinGLSL = `(uv*vec2(${paper.width},${paper.height})-vec2(${paper.x(0)},${paper.height-paper.y(0)}))-world.xz*vec2(${paper.scale},-${paper.scale})`;

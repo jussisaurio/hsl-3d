@@ -1,14 +1,15 @@
+import { pulseLevel, routeFiles } from "./tools/route-artwork.js";
 import { parseRouteFile } from "./domain/route-assets.js";
 import { project } from "./domain/grid.js";
 import { regionalMap, rasterTiles } from "./domain/map-frame.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { PbfReader } from "pbf";
 import { VectorTile } from "@mapbox/vector-tile";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 // Same projected grid as world.js, spanning the complete regional tiles.
 // All inputs are local HSL route geometry and the project's OSM vector tiles.
 const root = process.argv[2] || "public";
-const level = 11;
+const level = pulseLevel;
 const { west, north, east, south, size: metres } = rasterTiles(regionalMap, level);
 const size = 320,
   canvas = createCanvas((east - west) * size, (south - north) * size),
@@ -109,7 +110,7 @@ for (let x = west; x < east; x++)
     ctx.restore();
   }
 const networks = new Map();
-for (const file of readdirSync(root + "/routes").sort()) {
+for (const file of routeFiles(root)) {
   const mode = parseRouteFile(file)?.mode;
   if (!mode) continue;
   if (!networks.has(mode)) networks.set(mode, new Path2D());

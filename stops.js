@@ -1,6 +1,7 @@
 import { compileStopFurniture } from "./presentation/stop-furniture.js";
 import { shelterLayout } from "./domain/shelter.js";
-import { finish, floorGLSL } from "./presentation/stop-surfaces.js";
+import { shelterPoster } from "./domain/shelter-poster.js";
+import { finish, floorGLSL, posterPinGLSL } from "./presentation/stop-surfaces.js";
 import { departureSigns } from "./application/departure-signs.js";
 import { stopReference } from "./domain/stop-reference.js";
 import { stopLabelCache } from "./presentation/stop-label-cache.js";
@@ -31,9 +32,6 @@ const maximum = 64;
 const print = { value: null },
   printed = { value: false };
 let requestedMap = false, mapNearby = false, warmRenderer;
-export function hasMap(x, z) {
-  return Math.abs(x) < 1170 && Math.abs(z) < 1550;
-}
 let nearby = [];
 const furnished = new Set();
 export function benchVisible(row) {
@@ -156,7 +154,7 @@ function batch(name, geometry, count, transparent = false) {
         // The red dot belongs to this shelter, projected in the same frame
         // as the printed street grid, independent of the viewing angle.
         vec2 uv=gl_FrontFacing?st:vec2(1.-st.x,st.y);
-        vec2 pin=(uv*vec2(1024.,1536.)-vec2(512.,752.))-world.xz*vec2(.4,-.4);
+        vec2 pin=${posterPinGLSL};
         float d=length(pin);
         float aa=max(1.,fwidth(d));
         vec3 paper=printed?texture2D(board,uv).rgb:vec3(.152,.299,.268);
@@ -263,7 +261,7 @@ function furniture(row, slot) {
   const c = Math.cos(angle), s = Math.sin(angle);
   place(hardware.pole(row), row, slot, angle, c, s);
   if (!shelter) return;
-  const map = hasMap(shelter.x, shelter.z);
+  const map = shelterPoster.covers(shelter.x, shelter.z);
   if (map) mapNearby = true;
   place(hardware.shelter(shelter, map), shelter, slot, angle, c, s);
 }

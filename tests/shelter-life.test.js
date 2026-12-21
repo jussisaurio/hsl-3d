@@ -8,7 +8,7 @@ import {
   clearShelter,
   sit,
 } from "../simulation/shelter-life.js";
-import { hasMap } from "../stops.js";
+import { shelterPoster } from "../domain/shelter-poster.js";
 const { placeShelters, collectSeats, skirtShelter } = createShelterLife();
 const rows = JSON.parse(fs.readFileSync("public/stops.json"));
 const { boards, words } = JSON.parse(
@@ -56,7 +56,7 @@ let maps = 0,
   matches = 0;
 for (const [, , angle, flags, id, , lines, x, z] of rows) {
   if (!(flags & 2)) continue;
-  if (hasMap(x, z)) maps++;
+  if (shelterPoster.covers(x, z)) maps++;
   if (boards[id]) {
     matches++;
     assert.ok(boards[id][0].length >= 3);

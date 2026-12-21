@@ -1,3 +1,4 @@
+import { routeFiles } from "./tools/route-artwork.js";
 import { streetMode } from "./domain/transit-modes.js";
 import { parseRouteFile, routeKey } from "./domain/route-assets.js";
 import { encodeGuides, printedServices } from "./presentation/stop-guide.js";
@@ -6,7 +7,7 @@ import { decodeStops } from "./street-stop-codec.js";
 import fs from "node:fs";
 const read = (p) => JSON.parse(fs.readFileSync("public/" + p));
 const routes = new Map();
-for (const name of fs.readdirSync("public/routes")) {
+for (const name of routeFiles()) {
   const route = parseRouteFile(name);
   if (!streetMode(route?.mode)) continue;
   for (const { to, stops } of read("routes/" + name)) {

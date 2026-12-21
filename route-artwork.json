@@ -1,0 +1,36 @@
+{
+  "inputs": {
+    "routes": "aedc7fb14664455f943063d6b106c373254accd00808a86a317013e6be94a52c",
+    "stops": "aa734d93f7cc844fa1ee8e92b83a6b1fb39e5008e0ff23d36d2487c383fea1ac",
+    "district": "b932ca61e90adb79613c95c20f0cc16663341884a218c84b39911f9454ee7145",
+    "region": "14734b632894ecdf3f70566cb8632266dcabadf5f35ee48c6cb51558d06b8dde",
+    "projection": {
+      "regionalMap": {
+        "west": -27968,
+        "north": -26752,
+        "width": 48640,
+        "height": 38912
+      },
+      "shelterPoster": {
+        "width": 1024,
+        "height": 1536,
+        "left": 26,
+        "top": 144,
+        "mapWidth": 972,
+        "mapHeight": 1280,
+        "scale": 0.4,
+        "frame": {
+          "west": -1215,
+          "north": -1600,
+          "width": 2430,
+          "height": 3200
+        }
+      }
+    }
+  },
+  "outputs": {
+    "pulse-map.webp": "404b7ba67981c391f0caab2b6dbebe44ed0654bf1b8cfc8e09bf66dadc4eebac",
+    "public/stop-map.webp": "dc235073749af0f27b31893653da29c9ddf0233acfac4bf7fd3a3afeeb195b1e",
+    "public/stop-boards.json": "ecaf46efe502a61df559bef1670a326c0bc306326f28d5b6edda9cb38d3c18d3"
+  }
+}
