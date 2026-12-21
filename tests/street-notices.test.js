@@ -1,3 +1,4 @@
+import { views, pulseView } from "../domain/pulse-view.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -9,7 +10,7 @@ import {
   streets,
 } from "../street-notices.js";
 const at = Date.parse("2026-12-18T21:59:59Z");
-const core = [0, 0, 8400];
+const core = views.core;
 const site = [24.94, 60.17];
 function collection(features, now = at) {
   return {
@@ -83,7 +84,10 @@ test("Bulletins preserve separate road sections, reject lane-only and scheduled 
   assert.equal(visible(rows, core, at - 1).length, 0);
   assert.equal(visible(rows, core, at).length, 1);
   assert.equal(visible(rows, core, at + 60000).length, 0);
-  assert.equal(visible(rows, [8000, 2000, 8400], at).length, 0);
+  assert.equal(
+    visible(rows, pulseView({ x: 8000, z: 2000, span: 8400 }), at).length,
+    0,
+  );
   assert.doesNotMatch(
     decode(collection([report("Ajokaista suljettu liikenteeltä")]), 0, at)
       .rows[0].detail,
@@ -137,7 +141,7 @@ test("Independent HTTP failures, cooldown, map selection, camera target and expi
   layer.draw(ctx, core, Date.now(), true);
   assert.equal(el(".notice-name").textContent, "Tie 103");
   const [x, z] = snapshot(Date.now()).rows[0].lines[1][0];
-  layer.tap((x * 600) / core[2] + 300, (z * 600) / core[2] + 200);
+  layer.tap((x * 600) / core.span + 300, (z * 600) / core.span + 200);
   layer.visit();
   assert.deepEqual(camera.slice(0, 2), [x, z]);
   layer.draw(ctx, core, Date.now() + 70000, false);

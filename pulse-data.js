@@ -1,13 +1,4 @@
 import { sameService } from "./domain/service.js";
-import { regionalMap } from "./domain/map-frame.js";
-import { terminus } from "./stop-search.js";
-export const width = 600,
-  height = 400;
-export const views = {
-  core: [0, 0, 8400],
-  city: [1000, -2750, 20100],
-  region: [regionalMap.x(0.5), regionalMap.z(0.5), regionalMap.width],
-};
 export const colours = {
   bus: "#66c5ff",
   tram: "#34efae",
@@ -26,14 +17,12 @@ export const heat = {
   unknown: "#93a1bd",
 };
 export function active(v, time, view, mode) {
-  const [x, z, span] = view;
   return (
     (!mode || v.mode === mode) &&
     Object.hasOwn(colours, v.mode) &&
     time >= v.time &&
     time - v.time <= 10 &&
-    Math.abs(v.x - x) <= span * 0.5 &&
-    Math.abs(v.z - z) <= span / 3
+    view.contains(v.x, v.z)
   );
 }
 export function summary(state, view, mode) {
@@ -60,13 +49,9 @@ export function match(v, pick) {
   return !!pick && sameService(v, pick);
 }
 export function nearest(rows, view, x, z, radius = 24) {
-  const [cx, cz, span] = view;
   let choice;
   for (const v of rows) {
-    const d = Math.hypot(
-      ((v.x - cx) * width) / span + width / 2 - x,
-      ((v.z - cz) * width) / span + height / 2 - z,
-    );
+    const d = Math.hypot(view.screenX(v.x) - x, view.screenY(v.z) - z);
     if (d < radius) {
       radius = d;
       choice = v;
@@ -95,44 +80,4 @@ export function trace(path, stream, v, time) {
     } else path.moveTo(p.x, p.z);
     last = p;
   }
-}
-export function headway(data, vehicle, now) {
-  if (
-    !data ||
-    !Array.isArray(data.rows) ||
-    !Number.isFinite(data.time) ||
-    now - data.time >= 90000 ||
-    data.time - now > 10000
-  )
-    return;
-  const target = terminus(vehicle.to);
-  if (!target) return;
-  const rows = data.rows
-    .filter(
-      (r) =>
-        !r.cancelled &&
-        Number.isFinite(r.at) &&
-        r.at * 1000 >= now &&
-        String(r.line) === String(vehicle.line) &&
-        terminus(r.to) === target,
-    )
-    .sort((a, b) => a.at - b.at);
-  const [a, b] = rows;
-  if (
-    !b ||
-    (a.routeId && b.routeId && a.routeId !== b.routeId) ||
-    (a.tripId && a.tripId === b.tripId)
-  )
-    return;
-  return {
-    seconds: b.at - a.at,
-    from: a.at,
-    to: b.at,
-    source:
-      a.live && b.live
-        ? "Predicted"
-        : a.live || b.live
-          ? "Mixed estimate & timetable"
-          : "Scheduled",
-  };
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { journeyRouter } from "../journey-api.js";
-import { headway } from "../pulse-data.js";
+import { headway } from "../domain/departure-board.js";
 import { marineSnapshot } from "../ais-feed.js";
 import { observations } from "../weather-state.mjs";
 import { stationCache } from "../station-cache.mjs";

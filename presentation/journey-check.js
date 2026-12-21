@@ -6,7 +6,7 @@ import {
   tightTransfer,
   transferLabel,
 } from "../domain/journey.js";
-import { stopId } from "../domain/stop-id.js";
+import { stopId } from "../domain/gtfs.js";
 
 const messages = {
   expired: "Board reading expired. Check again.",

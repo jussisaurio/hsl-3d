@@ -1,4 +1,4 @@
-import { stopId } from "./domain/stop-id.js";
+import { stopId } from "./domain/gtfs.js";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 process.loadEnvFile(".env.local");
 const response = await fetch(

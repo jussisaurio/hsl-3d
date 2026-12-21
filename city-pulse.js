@@ -1,3 +1,4 @@
+import { views, pulseSize } from "./domain/pulse-view.js";
 import { supportsRide } from "./domain/fleet-assets.js";
 import { serviceIdentity } from "./domain/service.js";
 import { closePairs, drawGap } from "./pulse-pairs.js";
@@ -17,14 +18,12 @@ import { fetchStation } from "./fmi-weather.mjs";
 import { highlights, marineLabel, temperatureLabel } from "./pulse-insights.js";
 import { apiPost } from "./api-client.js";
 import { endpoint } from "./transit-endpoint.js";
-import { reportedStop } from "./stop-search.js";
+import { createHeadwayCheck, headwayTarget } from "./application/headway.js";
 import { offsetText } from "./presentation/vehicle-report.js";
 import {
   summary,
-  views,
   match,
   nearest,
-  headway,
   colours,
   heat,
   active,
@@ -106,11 +105,7 @@ export function pulse(
     selected,
     rows = [],
     last = -Infinity,
-    lastScan = -Infinity,
-    pending,
-    stopId,
-    validUntil = 0,
-    nextRequest = 0;
+    lastScan = -Infinity;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const image = new Image(),
     layout = new Map();
@@ -137,7 +132,7 @@ export function pulse(
     scrub.value = String(duration);
     root.classList.toggle("by-activity", enabled);
     if (enabled) delays = false;
-    cancel();
+    board.clear();
   }
   function focusSignal(key) {
     const target = cycle(snapshot?.groups[key], pick);
@@ -196,9 +191,9 @@ export function pulse(
       );
       layout.clear();
       if (!streetLife) return refresh();
-      cancel();
+      board.clear();
       const { signal } = streetLife;
-      overlay.clearRect(0, 0, 600, 400);
+      overlay.clearRect(0, 0, pulseSize.width, pulseSize.height);
       el(".notice-name").textContent = "Checking road notices…";
       el(".notice-info").textContent = "";
       refresh();
@@ -236,7 +231,7 @@ export function pulse(
       if (found) ride(found, source);
       else refresh();
     },
-    headway: readBoard,
+    headway: () => board.check(),
     colour() {
       if (showActivity) setActivity(false);
       delays = !delays;
@@ -365,12 +360,14 @@ export function pulse(
       1,
       Math.min(
         2,
-        Math.ceil(((land.clientWidth * devicePixelRatio) / 600) * 2) / 2,
+        Math.ceil(
+          ((land.clientWidth * devicePixelRatio) / pulseSize.width) * 2,
+        ) / 2,
       ),
     );
     for (const c of [land, dots]) {
-      c.width = 600 * ratio;
-      c.height = 400 * ratio;
+      c.width = pulseSize.width * ratio;
+      c.height = pulseSize.height * ratio;
       c.getContext("2d").scale(ratio, ratio);
     }
     layout.clear();
@@ -388,22 +385,15 @@ export function pulse(
   control("previous").setAttribute("aria-label", "Previous service");
   control("next").setAttribute("aria-label", "Next service");
   control("colour").setAttribute("aria-label", "Colour by delay");
-  function cancel() {
-    pending?.abort();
-    pending = null;
-    validUntil = 0;
-    stopId = undefined;
-    gap.textContent = "";
-  }
   function reset() {
     pinned = null;
-    cancel();
+    board.clear();
     pick = selected = null;
   }
   function choose(v) {
     pinned = null;
     if (!v) return;
-    cancel();
+    board.clear();
     pick = serviceIdentity(v);
   }
   function step(d) {
@@ -413,86 +403,80 @@ export function pulse(
     refresh();
   }
   dots.onclick = (e) => {
-    const rect = dots.getBoundingClientRect();
-    if (streetLife)
-      return notices?.tap(
-        ((e.clientX - rect.left) * 600) / rect.width,
-        ((e.clientY - rect.top) * 400) / rect.height,
-      );
-    if (pair && !streetLife) {
-      const x = ((e.clientX - rect.left) * 600) / rect.width,
-        y = ((e.clientY - rect.top) * 400) / rect.height;
+    const view = views[scope];
+    const { x, y } = view.pointer(e, dots.getBoundingClientRect());
+    if (streetLife) return notices?.tap(x, y);
+    if (pair) {
       for (const k of ["a", "b"])
         if (
           Math.hypot(pair[k].labelX - x, pair[k].labelY - y) < (small ? 25 : 17)
         )
           return showPair(pair, k);
     }
-    const v = nearest(
-      rows,
-      views[scope],
-      ((e.clientX - rect.left) * 600) / rect.width,
-      ((e.clientY - rect.top) * 400) / rect.height,
-    );
+    const v = nearest(rows, view, x, y);
     if (v) {
       choose(v);
       refresh();
     }
   };
-  async function readBoard() {
-    if (read.disabled || !stopId || !pick || !source || disposed) return;
-    const key = stopId,
-      target = pick,
-      controller = (pending = new AbortController());
-    nextRequest = Date.now() + 5000;
-    read.disabled = true;
-    txt(gap, "Checking the next stop…");
-    try {
-      const data = await apiPost(
-        endpoint, "departures",
-        key,
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
+  function boardTarget(state, vehicle) {
+    if (
+      disposed ||
+      streetLife ||
+      showActivity ||
+      !endpoint ||
+      !state.online ||
+      !vehicle ||
+      !active(vehicle, state.time, views[scope], mode)
+    )
+      return;
+    return headwayTarget(vehicle, api.history(vehicle.id, true));
+  }
+  const board = createHeadwayCheck({
+    request: (id, signal) => apiPost(endpoint, "departures", id, signal),
+    resolve() {
       const state = api.state();
-      const current = state.vehicles.find((v) => match(v, target));
-      if (
-        !current ||
-        !active(current, state.time, views[scope], mode) ||
-        !state.online ||
-        reportedStop(current, api.history) !== key
-      ) {
-        cancel();
-        return;
-      }
-      const result = headway(data, target, Date.now());
-      const code = data.code || "Stop " + key;
-      txt(
-        gap,
-        result
-          ? code +
-              " · " +
-              result.source +
+      return boardTarget(
+        state,
+        state.vehicles.find((v) => match(v, pick)),
+      );
+    },
+    paint({ stop, enabled, pending, reading, status }) {
+      read.disabled = !enabled;
+      let text = !source
+        ? "Headways require the live feed."
+        : !endpoint
+          ? "Boards unavailable here."
+          : stop
+            ? "Next stop · " + stop
+            : "No next stop reported.";
+      if (reading) {
+        const { data, result } = reading;
+        const code = data.code || "Stop " + stop;
+        text =
+          code +
+          " · " +
+          (result
+            ? result.source +
               " gap " +
               span(result.seconds) +
               " · " +
               clock.format(result.from * 1000) +
               " → " +
               clock.format(result.to * 1000)
-          : code + " · Fewer than two matching departures or no fresh board.",
-      );
-      validUntil = result
-        ? Math.min(data.time + 90000, result.from * 1000)
-        : Date.now() + 30000;
-    } catch {
-      if (!controller.signal.aborted) {
-        txt(gap, "Board unavailable. Try again shortly.");
-        validUntil = Date.now() + 20000;
+            : "No reliable pair of matching departures.");
       }
-    } finally {
-      if (pending === controller) pending = null;
-    }
-  }
+      const note = pending
+        ? "Checking the next stop…"
+        : {
+            older: "Older report ignored.",
+            update: "Update app to see departures.",
+            limited: "Too many requests. Try again shortly.",
+            failed: "Board unavailable. Try again shortly.",
+          }[status];
+      txt(gap, note ? (reading ? text + " · " + note : note) : text);
+    },
+  });
   function scanPairs(state) {
     pairs =
       source && !snapshot
@@ -597,39 +581,15 @@ export function pulse(
     if (!pick && rows.length)
       choose(
         rows.find((v) => match(v, state.observed)) ??
-          nearest(rows, view, 300, 200, Infinity),
+          nearest(rows, view, view.width / 2, view.height / 2, Infinity),
       );
     selected = rows.find((v) => match(v, pick));
     scanPairs(state);
-    if ((!selected || !source) && stopId) cancel();
-    const next =
-      selected && source && endpoint && !showActivity
-        ? reportedStop(selected, api.history)
-        : undefined;
-    if (next !== stopId) {
-      cancel();
-      stopId = next;
-    }
+    board.sync(boardTarget(state, selected));
     const now = Date.now();
     refreshCity(now);
     const picks = snapshot ? {} : highlights(rows);
     for (const key of ["express", "late"]) control(key).disabled = !picks[key];
-    if (validUntil && now >= validUntil) {
-      validUntil = 0;
-      gap.textContent = "";
-    }
-    read.disabled = !stopId || !!pending || now < nextRequest;
-    if (!validUntil && !pending)
-      txt(
-        gap,
-        !source
-          ? "Headways require the live feed."
-          : !endpoint
-            ? "Boards unavailable here."
-            : stopId
-              ? "Next stop · " + stopId
-              : "No next stop reported.",
-      );
     txt(
       status,
       playAt
@@ -779,7 +739,7 @@ export function pulse(
       image.onload = null;
       scrub.oninput = null;
       dots.onclick = null;
-      cancel();
+      board.clear();
     },
   };
 }

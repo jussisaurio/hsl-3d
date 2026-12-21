@@ -143,7 +143,7 @@ export function decode(data, i, now) {
     partial: data.numberMatched > data.features.length,
   };
 }
-export function visible(rows, [x, z, span], now) {
+export function visible(rows, view, now) {
   const today = day.format(now);
   const result = [];
   for (const item of rows) {
@@ -156,7 +156,7 @@ export function visible(rows, [x, z, span], now) {
     let anchor;
     for (const line of item.lines) {
       for (const p of line)
-        if (Math.abs(p[0] - x) <= span / 2 && Math.abs(p[1] - z) <= span / 3) {
+        if (view.contains(p[0], p[1])) {
           anchor = p;
           break;
         }
@@ -242,15 +242,14 @@ export function streets({ el, control, api, signal, refresh }) {
     },
     tap(u, v) {
       if (!view) return;
-      const [x, z, span] = view;
       let best = 24,
         hit;
       for (const item of rows)
         for (const line of item.lines)
           for (const p of line) {
             const d = Math.hypot(
-              ((p[0] - x) * 600) / span + 300 - u,
-              ((p[1] - z) * 600) / span + 200 - v,
+              view.screenX(p[0]) - u,
+              view.screenY(p[1]) - v,
             );
             if (d < best) {
               best = d;
@@ -284,12 +283,10 @@ export function streets({ el, control, api, signal, refresh }) {
       rows = fresh;
       const old = selected;
       selected = rows.find((a) => a.key === old?.key) ?? rows[0];
-      const [x, z, span] = view;
       if (
         old &&
         old.key === selected?.key &&
-        Math.abs(old.anchor[0] - x) <= span / 2 &&
-        Math.abs(old.anchor[1] - z) <= span / 3 &&
+        view.contains(...old.anchor) &&
         selected.lines === old.lines
       )
         selected.anchor = old.anchor;
@@ -326,9 +323,8 @@ export function streets({ el, control, api, signal, refresh }) {
         control(key).disabled = rows.length < 2;
       control("visit").disabled = !selected;
       ctx.save();
-      ctx.clearRect(0, 0, 600, 400);
-      const X = (n) => ((n - x) * 600) / span + 300,
-        Z = (n) => ((n - z) * 600) / span + 200;
+      ctx.clearRect(0, 0, view.width, view.height);
+      const { screenX: X, screenY: Z } = view;
       ctx.lineJoin = ctx.lineCap = "round";
       function plot(item) {
         ctx.strokeStyle = ctx.fillStyle = palette[item.kind];

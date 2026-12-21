@@ -1,13 +1,13 @@
+import { views, pulseView } from "../domain/pulse-view.js";
+import { headway } from "../domain/departure-board.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCanvas, Path2D, loadImage } from "@napi-rs/canvas";
 import { fileURLToPath } from "node:url";
 import {
   summary,
-  views,
   match,
   nearest,
-  headway,
   timing,
   active,
   trace,
@@ -138,8 +138,8 @@ test("local projected map and focus markers line up in both palettes", async () 
         Path2D,
       );
       markers(ctx, [v], view, v, delays, 0, false);
-      const x = Math.round(300 - (600 * view[0]) / view[2]),
-        z = Math.round(200 - (600 * view[1]) / view[2]);
+      const x = Math.round(300 - (600 * view.x) / view.span),
+        z = Math.round(200 - (600 * view.z) / view.span);
       const rgba = ctx.getImageData(x, z, 1, 1).data;
       assert.equal(rgba[3], 255);
       assert.equal(rgba[0] > rgba[1], delays);
@@ -358,4 +358,167 @@ test("A pinned pair can separate. Do not join traces across destination changes 
   d = 810;
   assert.equal(closePairs(rows, history, 100).length, 0);
   assert.equal(closePairs(rows, history, 100, pair.id)[0].metres, 810);
+});
+
+test("headways do not turn conflicting cancellations into a measured gap", () => {
+  const first = {
+    line: "4",
+    to: v.to,
+    at: 110,
+    scheduledAt: 110,
+    tripId: "HSL:a",
+    live: true,
+  };
+  const second = { ...first, at: 410, scheduledAt: 410, tripId: "HSL:b" };
+  assert.equal(
+    headway(
+      { time: 98000, rows: [first, { ...first, cancelled: true }, second] },
+      v,
+      100000,
+    ),
+    undefined,
+  );
+});
+
+test("two matching board rows on another route cannot describe the selected vehicle", () => {
+  const first = {
+    line: "4",
+    to: v.to,
+    routeId: "HSL:1004T",
+    at: 110,
+    tripId: "HSL:a",
+  };
+  const second = { ...first, at: 410, tripId: "HSL:b" };
+  assert.equal(
+    headway(
+      { time: 98000, rows: [first, second] },
+      { ...v, routeId: "HSL:1004" },
+      100000,
+    ),
+    undefined,
+  );
+});
+
+import { createHeadwayCheck, headwayTarget } from "../application/headway.js";
+
+test("a portrait map uses the same geographic extent for rendered dots, selection and a scaled tap", () => {
+  const view = pulseView(
+    { x: 100, z: 200, span: 800 },
+    { width: 400, height: 800 },
+  );
+  const vehicle = { ...v, x: 300, z: 800 };
+  assert(active(vehicle, 100, view));
+  assert.equal(active({ ...vehicle, z: 1001 }, 100, view), false);
+  const tap = view.pointer(
+    { clientX: 160, clientY: 370 },
+    { left: 10, top: 20, width: 200, height: 400 },
+  );
+  assert.deepEqual(tap, { x: 300, y: 700 });
+  assert.equal(nearest([vehicle], view, tap.x, tap.y), vehicle);
+  const ctx = createCanvas(400, 800).getContext("2d");
+  markers(ctx, [vehicle], view, vehicle, false, 0, false);
+  assert(ctx.getImageData(tap.x, tap.y, 1, 1).data[3] > 0);
+});
+
+function boardFixture() {
+  let time = 100000;
+  const stream = {
+    id: v.id,
+    mode: v.mode,
+    cursor: 0,
+    points: [{ ...v, routeId: "1004", nextStop: 1020105 }],
+  };
+  const resolve = () => headwayTarget(v, stream);
+  const frames = [],
+    jobs = [];
+  const controller = createHeadwayCheck({
+    resolve,
+    now: () => time,
+    paint: (frame) => frames.push(frame),
+    request(stop, signal) {
+      const job = Promise.withResolvers();
+      jobs.push({ ...job, stop, signal });
+      return job.promise;
+    },
+  });
+  const sync = () => controller.sync(resolve());
+  sync();
+  const data = {
+    time,
+    rows: [200, 500].map((at) => ({
+      at,
+      routeId: "HSL:1004",
+      line: v.line,
+      to: v.to,
+      live: true,
+    })),
+  };
+  return {
+    controller,
+    frames,
+    jobs,
+    sync,
+    point: stream.points[0],
+    data,
+    advance(ms) {
+      time += ms;
+      sync();
+    },
+  };
+}
+
+test("a changed route at the same pole invalidates both successful and failed headway checks", async () => {
+  for (const failed of [false, true]) {
+    const { controller, frames, jobs, point, data } = boardFixture();
+    const pending = controller.check();
+    await controller.check();
+    assert.equal(jobs.length, 1);
+    point.routeId = "1004T";
+    if (failed) jobs[0].reject(Error("503"));
+    else jobs[0].resolve(data);
+    await pending;
+    assert.equal(frames.at(-1).reading, undefined);
+    assert.equal(frames.at(-1).status, undefined);
+  }
+});
+test("a late board cannot overwrite a new pole and closing cancels work", async () => {
+  const { controller, frames, jobs, point, data, sync, advance } =
+    boardFixture();
+  point.nextStop++;
+  await controller.check();
+  assert.equal(jobs.length, 0);
+  const old = controller.check();
+  point.nextStop++;
+  sync();
+  assert(jobs[0].signal.aborted);
+  advance(5000);
+  const next = controller.check();
+  assert.equal(jobs[1].stop, point.nextStop);
+  jobs[0].resolve(data);
+  await old;
+  assert(frames.at(-1).pending);
+  controller.clear();
+  assert(jobs[1].signal.aborted);
+  const count = frames.length;
+  jobs[1].resolve(data);
+  await next;
+  assert.equal(frames.length, count);
+});
+test("a failed or older retry cannot replace a headway or extend the original board lifetime", async () => {
+  const { controller, frames, jobs, data, advance } = boardFixture();
+  const first = controller.check();
+  jobs[0].resolve(data);
+  await first;
+  for (const status of ["older", "limited"]) {
+    advance(5000);
+    const retry = controller.check();
+    const job = jobs.at(-1);
+    if (status === "older") job.resolve({ time: data.time - 1, rows: [] });
+    else job.reject(Error("429"));
+    await retry;
+    assert.equal(frames.at(-1).status, status);
+    assert.equal(frames.at(-1).reading.result.seconds, 300);
+  }
+  advance(80000);
+  assert(!frames.at(-1).reading);
 });

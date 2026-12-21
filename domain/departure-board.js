@@ -1,3 +1,4 @@
+import { terminus } from "./gtfs.js";
 // The board timestamp is in milliseconds. GTFS visit times are Unix
 // seconds. A trip can revisit a pole and can run on multiple service days.
 export const boardLifetime = 90000;
@@ -103,11 +104,7 @@ export function departureFrame(board, now, format) {
     conflicts = [];
   for (const r of board.rows) {
     if (!r || !Number.isFinite(r.at)) continue;
-    if (
-      r.tripId &&
-      Number.isFinite(r.scheduledAt) &&
-      matchVisit(board.rows, r).state === "conflict"
-    ) {
+    if (conflictingVisit(board.rows, r)) {
       conflicts.push(r);
       continue;
     }
@@ -137,5 +134,56 @@ export function departureFrame(board, now, format) {
     led,
     next: departures[0],
     time: board.time,
+  };
+}
+
+function conflictingVisit(rows, row) {
+  return (
+    row.tripId &&
+    Number.isFinite(row.scheduledAt) &&
+    matchVisit(rows, row).state === "conflict"
+  );
+}
+
+// Do not skip a disputed visit and report the resulting longer interval.
+// A line can have multiple routes serving the same destination.
+export function headway(data, vehicle, now) {
+  if (!currentBoard(data, undefined, now)) return;
+  const target = terminus(vehicle.to);
+  if (!target) return;
+  const rows = [];
+  for (const row of data.rows) {
+    if (
+      !row ||
+      row.cancelled ||
+      !Number.isFinite(row.at) ||
+      row.at * 1000 < now ||
+      String(row.line) !== String(vehicle.line) ||
+      (vehicle.routeId && row.routeId !== vehicle.routeId) ||
+      terminus(row.to) !== target
+    )
+      continue;
+    rows.push(row);
+  }
+  rows.sort((a, b) => a.at - b.at);
+  const [a, b] = rows;
+  if (
+    !b ||
+    conflictingVisit(data.rows, a) ||
+    conflictingVisit(data.rows, b) ||
+    (a.routeId && b.routeId && a.routeId !== b.routeId) ||
+    (a.tripId && a.tripId === b.tripId)
+  )
+    return;
+  return {
+    seconds: b.at - a.at,
+    from: a.at,
+    to: b.at,
+    source:
+      a.live && b.live
+        ? "Predicted"
+        : a.live || b.live
+          ? "Mixed estimate & timetable"
+          : "Scheduled",
   };
 }

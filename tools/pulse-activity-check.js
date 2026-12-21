@@ -1,11 +1,17 @@
-import { preview } from "vite";
+import { createServer, preview } from "vite";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 const remote = process.argv.includes("--live");
 const fixture = !process.argv.includes("--hsl");
+const headway = fixture && !remote && process.argv.includes("--headway");
 const server = remote
   ? null
-  : await preview({ preview: { host: "127.0.0.1", port: 4195 } });
+  : headway
+    ? await createServer({
+        server: { host: "127.0.0.1", port: 4195, hmr: false },
+      })
+    : await preview({ preview: { host: "127.0.0.1", port: 4195 } });
+if (headway) await server.listen();
 try {
   for (const engine of [chromium, webkit]) {
     const phone = engine === webkit;
@@ -22,7 +28,7 @@ try {
       const errors = [];
       p.on("pageerror", (e) => errors.push(e.message));
       if (fixture)
-        await p.route("**/hfp.worker-*.js", (r) =>
+        await p.route("**/hfp.worker*.js*", (r) =>
           r.fulfill({
             contentType: "application/javascript",
             body: `
@@ -32,7 +38,7 @@ try {
     const rows=[];
     while(last<t){
      last++;
-     for(let i=0;i<4;i++)rows.push([last,i===3?"tram":"bus","sample-"+i,String(60+i),"Pasila",60.17+i*.008,24.924+i*.014,0,i===0?0:8,0,0,i===0?1:0,[0,-1.2,1.1,null][i]]);
+     for(let i=0;i<4;i++)rows.push([last,i===3?"tram":"bus","sample-"+i,String(60+i),"Pasila",60.17+i*.008,24.924+i*.014,0,i===0?0:8,0,1020105+i,i===0?1:0,[0,-1.2,1.1,null][i],"10"+(60+i)]);
      for(let i=0;i<4;i++)rows.push([last,"bus","pair-"+i,i<2?"42":"43","Kamppi",60.17,24.935+i*.002,90,4+i,0,i<2?123:125+i,0,0]);
     }
     if(rows.length)postMessage(rows);
@@ -40,6 +46,24 @@ try {
    send();setInterval(send,200);`,
           }),
         );
+      let requests = 0;
+      if (headway)
+        await p.route("**/api/departures?*", (route) => {
+          requests++;
+          assert.equal(route.request().postDataJSON(), 1020108);
+          const time = Date.now(),
+            at = Math.floor(time / 1000) + 120;
+          const rows = ["1063X", "1063X", "1063", "1063"].map((id, i) => ({
+            routeId: "HSL:" + id,
+            tripId: "HSL:" + i,
+            line: "63",
+            to: "Pasila",
+            live: true,
+            at: at + [0, 60, 90, 390][i],
+            scheduledAt: at + [0, 60, 90, 390][i],
+          }));
+          return route.fulfill({ json: { code: "H0108", time, rows } });
+        });
       await p.goto(
         server?.resolvedUrls.local[0] ??
           "https://jussisaurio.github.io/hsl-3d/",
@@ -47,6 +71,28 @@ try {
       const go = (id) => p.click('.city-pulse [data-go="' + id + '"]');
       await p.click("#trips");
       await p.click('[data-go="pulse"]');
+      if (headway) {
+        await go("tram");
+        await p.waitForSelector(".city-pulse [data-go=headway]:enabled");
+        assert.equal(requests, 0);
+        await go("headway");
+        await p
+          .locator(".pulse-gap output")
+          .filter({ hasText: "Predicted gap 5 min" })
+          .waitFor();
+        await go("bus");
+        await p
+          .locator(".pulse-gap output")
+          .filter({ hasText: /Next stop|No next stop/ })
+          .waitFor();
+        assert.equal(requests, 1);
+        assert.deepEqual(errors, []);
+        console.log(
+          engine.name(),
+          "Headway used the reported route and cleared when switching modes.",
+        );
+        continue;
+      }
       if (fixture) {
         await p.waitForSelector(".city-pulse [data-go=pairs]:enabled");
         await go("pairs");

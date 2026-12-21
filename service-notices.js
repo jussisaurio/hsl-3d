@@ -1,6 +1,6 @@
 import { createNoticeFeed } from "./application/notice-feed.js";
 import { transitURL } from "./api-contract.js";
-import { gtfsStop } from "./domain/stop-id.js";
+import { gtfsStop } from "./domain/gtfs.js";
 import { createDialog } from "./presentation/dialog.js";
 import { apiPost } from "./api-client.js";
 import { applicable } from "./domain/notices.js";

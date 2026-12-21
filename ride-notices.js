@@ -1,4 +1,4 @@
-import { gtfsStop } from "./domain/stop-id.js";
+import { gtfsRoute, gtfsStop } from "./domain/gtfs.js";
 import { displayedReport } from "./domain/report-window.js";
 import { attachNotices } from "./service-notices.js";
 import { endpoint } from "./transit-endpoint.js";
@@ -17,7 +17,7 @@ export function rideNotices(container) {
         current: true,
         from: now,
         to: now,
-        route: route ? "HSL:" + route : undefined,
+        route: gtfsRoute(route),
         stops: stop ? [stop] : [],
       },
     ];

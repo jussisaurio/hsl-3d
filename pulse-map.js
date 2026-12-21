@@ -1,6 +1,6 @@
 import { regionalMap } from "./domain/map-frame.js";
 import { signals } from "./pulse-activity.js";
-import { width, height, colours, heat, timing, trace } from "./pulse-data.js";
+import { colours, heat, timing, trace } from "./pulse-data.js";
 // Label anchors extracted from the project's zoom-11 OSM tiles.
 const labels = [
   ["HELSINKI", 254, 855],
@@ -32,17 +32,16 @@ export function background(
   rows = [],
   layout = new Map(),
 ) {
-  const [x, z, span] = view,
-    scale = width / span;
+  const { width, height, span, scale, frame, screenX, screenY } = view;
   ctx.fillStyle = "#071a2c";
   ctx.fillRect(0, 0, width, height);
   if (image?.width)
     ctx.drawImage(
       image,
-      regionalMap.u(x - span / 2) * image.width,
-      regionalMap.v(z - height / (2 * scale)) * image.height,
-      span / regionalMap.width * image.width,
-      height / scale / regionalMap.height * image.height,
+      regionalMap.u(frame.west) * image.width,
+      regionalMap.v(frame.north) * image.height,
+      (span / regionalMap.width) * image.width,
+      (frame.height / regionalMap.height) * image.height,
       0,
       0,
       width,
@@ -54,13 +53,21 @@ export function background(
   ctx.strokeStyle = "#95d7ef14";
   ctx.beginPath();
   const unit = span > 30000 ? 5000 : span > 10000 ? 2000 : 1000;
-  for (let i = -7; i <= 7; i++) {
-    const u = (i * unit - x) * scale + width / 2,
-      v = (i * unit - z) * scale + height / 2;
-    ctx.moveTo(u, 0);
-    ctx.lineTo(u, height);
-    ctx.moveTo(0, v);
-    ctx.lineTo(width, v);
+  for (
+    let east = Math.ceil(frame.west / unit) * unit;
+    east <= frame.x(1);
+    east += unit
+  ) {
+    ctx.moveTo(screenX(east), 0);
+    ctx.lineTo(screenX(east), height);
+  }
+  for (
+    let south = Math.ceil(frame.north / unit) * unit;
+    south <= frame.z(1);
+    south += unit
+  ) {
+    ctx.moveTo(0, screenY(south));
+    ctx.lineTo(width, screenY(south));
   }
   ctx.stroke();
   const sz = small ? 17 : 13;
@@ -69,8 +76,8 @@ export function background(
   ctx.lineJoin = "round";
   const occupied = [];
   for (const [name, a, b] of labels) {
-    const u = (a - x) * scale + width / 2,
-      origin = (b - z) * scale + height / 2;
+    const u = screenX(a),
+      origin = screenY(b);
     ctx.font =
       (name === name.toUpperCase() ? "700 " : "500 ") + sz + "px Arial";
     const reach = ctx.measureText(name).width * 0.5 + 7;
@@ -90,8 +97,8 @@ export function background(
             ) &&
             !rows.some(
               (dot) =>
-                Math.abs((dot.x - x) * scale + width / 2 - u) < reach &&
-                Math.abs((dot.z - z) * scale + height / 2 - candidate) < sz * 0.72,
+                Math.abs(screenX(dot.x) - u) < reach &&
+                Math.abs(screenY(dot.z) - candidate) < sz * 0.72,
             ),
         );
       layout.set(name, y);
@@ -108,19 +115,18 @@ export function background(
   ctx.strokeStyle = "#b6cedb";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(14, 374);
-  ctx.lineTo(14, 381);
-  ctx.lineTo(14 + unit * scale, 381);
-  ctx.lineTo(14 + unit * scale, 374);
+  ctx.moveTo(14, height - 26);
+  ctx.lineTo(14, height - 19);
+  ctx.lineTo(14 + unit * scale, height - 19);
+  ctx.lineTo(14 + unit * scale, height - 26);
   ctx.stroke();
   ctx.fillStyle = "#e0f6ff";
   ctx.font = "bold " + sz + "px Arial";
-  ctx.fillText(unit / 1000 + " km", 14 + (unit * scale) / 2, 363);
-  ctx.fillText("N ↑", 565, 375);
+  ctx.fillText(unit / 1000 + " km", 14 + (unit * scale) / 2, height - 37);
+  ctx.fillText("N ↑", width - 35, height - 25);
 }
 export function tails(ctx, rows, view, state, history, delays, Path = Path2D) {
-  const [x, z, span] = view,
-    scale = width / span;
+  const { x, z, width, height, scale } = view;
   const palette = delays ? heat : colours;
   const paths = {};
   ctx.save();
@@ -159,8 +165,7 @@ export function markers(
   activity,
   pair,
 ) {
-  const [x, z, span] = view,
-    scale = width / span;
+  const { width, height, span, screenX, screenY } = view;
   const r = (small ? 1.26 : 1) * (span > 30000 ? 2.05 : 2.9);
   const palette = activity ? signals : delays ? heat : colours;
   ctx.clearRect(0, 0, width, height);
@@ -169,8 +174,8 @@ export function markers(
     ctx.beginPath();
     for (const v of activity ? activity.groups[key] : rows) {
       if (!activity && (delays ? timing(v) : v.mode) !== key) continue;
-      const a = (v.x - x) * scale + width / 2,
-        b = (v.z - z) * scale + height / 2;
+      const a = screenX(v.x),
+        b = screenY(v.z);
       ctx.moveTo(a + r, b);
       ctx.arc(a, b, r, 0, Math.PI * 2);
     }
@@ -189,13 +194,7 @@ export function markers(
       const t = ((activity.animationTime ?? activity.time) - v.opened) / 4;
       if (t < 0 || t >= 1) continue;
       ctx.beginPath();
-      ctx.arc(
-        (v.x - x) * scale + width / 2,
-        (v.z - z) * scale + height / 2,
-        r + 3 + 16 * t,
-        0,
-        Math.PI * 2,
-      );
+      ctx.arc(screenX(v.x), screenY(v.z), r + 3 + 16 * t, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(255,215,100," + (0.9 - 0.8 * t) + ")";
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -211,15 +210,18 @@ export function markers(
     ctx.textBaseline = "middle";
     for (const k of ["a", "b"]) {
       const v = pair[k].v;
-      const u = (v.x - x) * scale + width / 2,
-        t = (v.z - z) * scale + height / 2;
+      const u = screenX(v.x),
+        t = screenY(v.z);
       const cx = Math.max(
         size + 2,
-        Math.min(598 - size, u + ((k === "a") === left ? -1 : 1) * size * 2.35),
+        Math.min(
+          width - 2 - size,
+          u + ((k === "a") === left ? -1 : 1) * size * 2.35,
+        ),
       );
       const cy = Math.max(
         size + 2,
-        Math.min(398 - size, t + (k === "a" ? -1 : 1) * size * 1.65),
+        Math.min(height - 2 - size, t + (k === "a" ? -1 : 1) * size * 1.65),
       );
       pair[k].labelX = cx;
       pair[k].labelY = cy;
@@ -243,8 +245,8 @@ export function markers(
     ctx.restore();
   }
   if (!chosen) return;
-  const a = (chosen.x - x) * scale + width / 2,
-    b = (chosen.z - z) * scale + height / 2;
+  const a = screenX(chosen.x),
+    b = screenY(chosen.z);
   ctx.beginPath();
   ctx.arc(a, b, 10 + phase * 12, 0, Math.PI * 2);
   ctx.lineWidth = 1.5;

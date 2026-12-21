@@ -1,5 +1,5 @@
 import { servedStop, stationary } from "./domain/boarding.js";
-import { terminus } from "./stop-search.js";
+import { terminus } from "./domain/gtfs.js";
 
 // Project the next recorded stationary fix onto the same loop as feed.read.
 // This is a replay cue, never a timetable or a prediction of open doors.

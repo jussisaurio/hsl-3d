@@ -92,7 +92,7 @@ import {
   journeyProgress,
 } from "../application/journey-check.js";
 import { boardLifetime } from "../domain/departure-board.js";
-import { gtfsStop, stopId } from "../domain/stop-id.js";
+import { gtfsStop, stopId } from "../domain/gtfs.js";
 import { readFileSync } from "node:fs";
 
 test("pole IDs round-trip through the route and platform registers", () => {

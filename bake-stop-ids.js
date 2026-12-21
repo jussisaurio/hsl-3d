@@ -1,4 +1,4 @@
-import { stopId } from "./domain/stop-id.js";
+import { stopId } from "./domain/gtfs.js";
 import { project } from "./domain/grid.js";
 import { decodeStops } from "./street-stop-codec.js";
 import { readFileSync, writeFileSync } from "node:fs";

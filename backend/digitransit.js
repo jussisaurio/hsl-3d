@@ -1,4 +1,4 @@
-import { gtfsStop } from "../domain/stop-id.js";
+import { gtfsStop } from "../domain/gtfs.js";
 import { alertQuery, normalizeAlerts, translateAlerts } from "../alert-api.js";
 
 const query = `query Journey($a: CoordinateValue!, $b: CoordinateValue!, $c: CoordinateValue!, $d: CoordinateValue!) {

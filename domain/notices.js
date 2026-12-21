@@ -1,5 +1,5 @@
 import { at as journeyTime } from "./journey.js";
-import { gtfsStop } from "./stop-id.js";
+import { gtfsStop } from "./gtfs.js";
 // Match stop-specific advisories only at the corresponding visit. A
 // boarding-pole closure 20 minutes after departure does not affect that leg.
 export function legContexts(leg) {

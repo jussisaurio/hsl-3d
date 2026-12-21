@@ -1,3 +1,4 @@
+import { terminus } from "./domain/gtfs.js";
 import { displayedReport } from "./domain/report-window.js";
 import { decodeSearch } from "./street-stop-codec.js";
 export function fold(text) {
@@ -64,17 +65,6 @@ export function findStops(stops, term, x, z, aliases) {
 // A rendered pose can lag the newest feed point by several seconds.
 export function reportedStop(v, history) {
   return displayedReport(v, history(v.id, true))?.nextStop;
-}
-
-// HFP often omits the board’s intermediate waypoint. Keep Finnish letters
-// distinct and avoid prefix matches between different termini.
-export function terminus(text) {
-  return (text || "")
-    .normalize("NFC")
-    .trim()
-    .toLowerCase()
-    .split(/\s+via\s+/, 1)[0]
-    .replace(/\s+/g, " ");
 }
 
 export function sightings(
