@@ -1,3 +1,4 @@
+import { kauppatori } from "./domain/kauppatori.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
 import { tileSize as size, stationTile } from "./domain/grid.js";
@@ -422,8 +423,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const poles = tracks ? signalVertices((x,z)=>localHeight(grid,x,z), transfer) : null;
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
-    const marketLight = key === stationTile ? bakeMarketLight() : null;
-    if (marketLight) transfer.push(marketLight.buffer);
+    const marketLight = key === kauppatori.tile ? bakeMarketLight(kauppatori) : null;
+    if (marketLight) transfer.push(marketLight.values.buffer);
     const terrain = prepareTerrain(grid,
       station && geometry.horizon && parts.length ? entrances : null, transfer);
     transfer.push(lawn.buffer);

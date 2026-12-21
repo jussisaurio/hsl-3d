@@ -1,5 +1,6 @@
 import { stand } from "../market.js";
-import { stalls } from "../market-layout.js";
+import { kauppatori } from "../domain/kauppatori.js";
+const { stalls } = kauppatori;
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";

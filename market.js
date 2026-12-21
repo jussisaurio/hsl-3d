@@ -1,6 +1,7 @@
 import {streetPhoto} from "./street-photo.js";
 import * as T from "three";
-import { stalls } from "./market-layout.js";
+import { kauppatori } from "./domain/kauppatori.js";
+const { stalls } = kauppatori;
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { waveTime, atmosphereGLSL } from "./look.js";
@@ -107,7 +108,7 @@ export function stand(close) {
       box(x, 1.329, -0.854, 0.038, 1.112, 0.044, 20);
     for (let i = 0; i < 5; i++) {
       const x = (i - 2) * 0.522;
-      // White-roofed stalls display textiles on the back rail and table.
+      // Textile sellers display textiles on the back rail and table.
       // Collapse the unused variant in the vertex shader to keep one batch.
       for (let j = 0; j < 3; j++)
         box(
@@ -171,22 +172,23 @@ export function market(scene) {
     uniforms: { waveTime, signs, ready, ...sunUniforms },
     side: T.DoubleSide,
     vertexShader: `
+  attribute float textiles;
   uniform float waveTime;
   attribute vec3 detail;
   varying vec3 p,local;
   varying vec2 uv0;
   flat varying vec3 cloth;
-  flat varying float kind,seed;
+  flat varying float kind,seed,knit;
   void main(){
     vec3 a=position;
     seed=fract(instanceMatrix[3].x*.4781+instanceMatrix[3].z*.1547);
     cloth=instanceColor*(.91+.14*seed);
     kind=detail.z;uv0=detail.xy;
-    bool knit=instanceColor.b>.41;
-    if(knit && ((kind>=5.&&kind<=11.)||(kind==4.&&a.y>1.)))a=vec3(0.);
-    if(!knit&&kind>=16.)a=vec3(0.);
-    if(knit&&kind==19.)a.y+=.16*sin(floor(a.x/.522+.5)*7.+seed*21.)*(1.-uv0.y);
-    if(knit&&kind==14.)a.y+=.135;
+    knit=textiles;
+    if(knit>.5 && ((kind>=5.&&kind<=11.)||(kind==4.&&a.y>1.)))a=vec3(0.);
+    if(knit<.5&&kind>=16.)a=vec3(0.);
+    if(knit>.5&&kind==19.)a.y+=.16*sin(floor(a.x/.522+.5)*7.+seed*21.)*(1.-uv0.y);
+    if(knit>.5&&kind==14.)a.y+=.135;
     if(kind==13.)a.z+=.033*sin(a.x*12.+seed*4.)*(1.-uv0.y);
     if(kind==11.)a.y+=.05*sin(seed*30.+a.x*6.);
     if(kind==1.){
@@ -206,7 +208,7 @@ export function market(scene) {
   varying vec3 p,local;
   varying vec2 uv0;
   flat varying vec3 cloth;
-  flat varying float kind,seed;
+  flat varying float kind,seed,knit;
   ${atmosphereGLSL}
   ${sunlightGLSL}
   float hash(vec2 p){return fract(sin(dot(p,vec2(57.21,3.98)))*4381.5);}
@@ -244,7 +246,7 @@ export function market(scene) {
       if(kind==12.)c=vec3(.175,.179,.17);
       if(kind==2.)c+=.23*pow(max(0.,dot(normalize(normalize(eye)+sunVector),n)),15.);
       if(kind==14.||kind==15.){
-        if(cloth.b>.41)style=6.+floor(seed*2.);
+        if(knit>.5)style=6.+floor(seed*2.);
         if((kind==15.&&mod(style,3.)==0.)||!ready) discard;
         vec2 uv=vec2(.252+.746*uv0.x,(7.-style+uv0.y)*.125);
         c=texture2D(signs,uv).rgb;
@@ -292,27 +294,22 @@ export function market(scene) {
   }`,
   });
   const lod = new T.LOD(),
-    centre = new T.Vector3(825, 0, 755);
+    { x, z, width, depth } = kauppatori.frame,
+    centre = new T.Vector3(x + width / 2, 0, z + depth / 2);
   lod.position.copy(centre);
   for (const close of [true, false]) {
     const batch = new T.InstancedMesh(stand(close), mat, stalls.length);
+    batch.geometry.setAttribute("textiles", new T.InstancedBufferAttribute(
+      Uint8Array.from(stalls, s => Number(s.canopy.goods === "textiles")), 1,
+    ));
     batch.position.copy(centre).multiplyScalar(-1);
     const obj = new T.Object3D();
     for (const [i, s] of stalls.entries()) {
       obj.position.set(s.x, heightAt(s.x, s.z), s.z);
-      obj.rotation.y = s.yaw + (s.front < 0 ? Math.PI : 0);
+      obj.rotation.y = s.heading;
       obj.updateMatrix();
       batch.setMatrixAt(i, obj.matrix);
-      batch.setColorAt(
-        i,
-        new T.Color(
-          ...(s.tone === "w"
-            ? [0.94, 0.935, 0.914]
-            : s.tone === "c"
-              ? [0.954, 0.779, 0.496]
-              : [0.996, 0.464, 0.092]),
-        ),
-      );
+      batch.setColorAt(i, new T.Color(...s.canopy.color));
     }
     if (close)
       batch.onBeforeRender = () => {

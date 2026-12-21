@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import * as T from "three";
 import { readFileSync } from "node:fs";
-import {
-  marketLanes,
-  stalls,
-  obstructed,
-  crossesStalls,
-  clearMarketStalls,
-} from "../market-layout.js";
+import { kauppatori, survey } from "../domain/kauppatori.js";
+import { compileMarket } from "../domain/market.js";
+import { clearMarketStalls } from "../simulation/market.js";
+import { marketGround } from "../presentation/market-ground.js";
+import { createHash } from "node:crypto";
+const { lanes: marketLanes, stalls, obstructed, crossesStalls } = kauppatori;
 import { market } from "../market.js";
 import { memorial } from "../keisarinnankivi.js";
 import { heightAt, loadTerrain } from "../terrain.js";
@@ -45,6 +44,14 @@ assert.ok(
     offset: 0,
   }),
 );
+// A diagonal crossing can enter and leave the clearance box between samples.
+const west = stalls.reduce((a, b) => a.x < b.x ? a : b);
+const corner = {
+  x: west.x - 2.55, z: west.z - 2.24, length: 0.5,
+  dx: Math.SQRT1_2, dz: -Math.SQRT1_2, offset: 0,
+};
+assert(crossesStalls(corner));
+assert(!crossesStalls({ ...corner, z: corner.z - 0.02 }));
 // The shopper may be outside the draw budget. The crossing solver must
 // already see the corrected position, while the seller stays in the stall.
 {
@@ -67,6 +74,7 @@ for (const { object } of lod.levels.slice(0, 2)) {
   assert.equal(object.count, 94);
   const m = new T.Matrix4();
   for (const [i, s] of stalls.entries()) {
+    assert.equal(object.geometry.attributes.textiles.getX(i), Number(s.canopy.goods === "textiles"));
     object.getMatrixAt(i, m);
     m.premultiply(object.matrixWorld);
     const v = new T.Vector3().applyMatrix4(m);
@@ -136,7 +144,10 @@ console.log(
 );
 
 import { bakeMarketLight } from "../market-light.js";
-const map = bakeMarketLight();
+const baked = bakeMarketLight(kauppatori);
+const map = baked.values;
+assert.equal(createHash("sha256").update(map).digest("hex"),
+  "0ba2efd7270f5e97aa75ece1c0a89b84d8e4f829bec0c6b09d2db67c6f58fbe0");
 assert.equal(map.length, 1280 * 512 * 2);
 const sample = (x, z) =>
   2 * (Math.floor((z - 726) * 8) * 1280 + Math.floor((x - 750) * 8));
@@ -146,7 +157,7 @@ for (const s of stalls) {
     s.z + Math.cos(s.yaw) * s.front,
   );
   assert.ok(map[i] > 120);
-  if (s.tone === "o") assert.ok(map[i + 1] > 120);
+  if (s.canopy.goods === "produce") assert.ok(map[i + 1] > 120);
 }
 assert.equal(map[sample(755, 754)], 0);
 console.log("Counter occlusion and canopy bounce verified");
@@ -154,7 +165,7 @@ console.log("Counter occlusion and canopy bounce verified");
 import { installCrowd, walkers, updateCrowd } from "../crowd.js";
 const crowdScene = new T.Scene();
 installCrowd(crowdScene);
-const tile = { x: 0, y: 0, key: "9327-4742" };
+const tile = { x: 0, y: 0, key: kauppatori.tile };
 walkers(tile, new Float32Array(0));
 const eye = new T.Vector3(825, 3, 750);
 const [far, near, shadows] = crowdScene.children;
@@ -191,3 +202,32 @@ daylight.value = false;
 updateCrowd(825, 750, 95, 16, eye);
 assert.equal(shadows.count, 0);
 walkers(tile);
+
+// A second crop with different origin, pitch, signs and light density.
+{
+  const alternate = {
+    ...survey, yaw: 0, pitchX: 4,
+    crop: { x: -300, z: 50, pixelsWide: 200, pixelsHigh: 100, metresPerPixel: 0.2 },
+    groups: [[100, 50, "ow", "north"]],
+    apron: { x: -280, z: 60, patches: [[0, 0, 15, 8]] },
+    lanes: [[-297, 55, -265, 55, 5, 0]],
+  };
+  const site = compileMarket(alternate);
+  assert.notEqual(site.tile, kauppatori.tile);
+  assert.deepEqual(site.stalls.map(s => [s.x, s.z, s.heading]), [
+    [-282, 60, Math.PI], [-278, 60, Math.PI],
+  ]);
+  assert(site.obstructed(-282, 60));
+  assert(site.crossesStalls({ x: -295, z: 55, dx: 1, dz: 0, length: 20, offset: -5 }));
+  const packet = bakeMarketLight(site, 4);
+  const surface = marketGround(structuredClone(packet, { transfer: [packet.values.buffer] }));
+  assert.equal(packet.values.byteLength, 0);
+  assert.deepEqual(surface.uniforms.marketFrame.value, [-300, 50, 40, 20]);
+  assert.equal(surface.defines.MARKET_PATCHES, 1);
+  const { width, height, data } = surface.light.image;
+  assert.deepEqual([width, height], [160, 80]);
+  assert(data[2 * (36 * width + 72)] > 120);
+  surface.light.dispose();
+  assert.throws(() => compileMarket({ ...alternate, groups: [[100, 50, "?"]] }), /design/);
+  assert.throws(() => compileMarket({ ...alternate, groups: [[500, 50, "c"]] }), /outside/);
+}

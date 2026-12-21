@@ -3,7 +3,7 @@ import { hipHeight, kneeHeight, ankleHeight, thigh, shin } from "./domain/pedest
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
 import { crowdDrawList } from "./crowd-draw.js";
-import { tileSize, stationTile } from "./domain/grid.js";
+import { tileSize } from "./domain/grid.js";
 import { pedestrian } from "./simulation/pedestrian-state.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
@@ -12,12 +12,8 @@ import {walkingSurface} from "./island-spans.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import { skirtShelter, collectSeats } from "./shelter-life.js";
-import {
-  stalls,
-  marketLanes,
-  clearMarketStalls,
-  crossesStalls,
-} from "./market-layout.js";
+import { kauppatori } from "./domain/kauppatori.js";
+import { clearMarketStalls } from "./simulation/market.js";
 import {
   loadPortraits,
   portraits,
@@ -492,25 +488,16 @@ export function prepareWalkers(entry, lanes) {
   const corridor = entry.corridor = { retired: false };
   const people = [];
   const baseRank = seed;
-  const original = lanes.length,
-    central = entry.key === stationTile;
-  if (central) {
-    const both = new Float32Array(original + marketLanes.length * 6);
-    both.set(lanes);
-    both.set(marketLanes.flat(), original);
-    lanes = both;
-  }
-  for (let i = 0; i < lanes.length; i += 6) {
-    const [x, z, u, v, density, raise] = lanes.subarray(i, i + 6);
+  function populate(x, z, u, v, density, raise, market) {
     const length = Math.hypot(u - x, v - z),
       yaw = Math.atan2(u - x, v - z);
     const n = Math.floor((length * density) / 24 + random());
     for (let j = 0; j < n; j++) {
       people.push(pedestrian({
         corridor, attendance: attendance(baseRank + people.length),
-        market: i >= original,
-        x: x + entry.x * tileSize,
-        z: z + entry.y * tileSize,
+        market,
+        x: market ? x : x + entry.x * tileSize,
+        z: market ? z : z + entry.y * tileSize,
         dx: (u - x) / length,
         dz: (v - z) / length,
         yaw,
@@ -519,7 +506,7 @@ export function prepareWalkers(entry, lanes) {
         start: random() * 2 * length,
         speed: 0.88 + random() * 0.72,
         offset:
-          (random() - 0.5) * (i >= original ? 0.65 : density > 2 ? 2.54 : 0.85),
+          (random() - 0.5) * (market ? 0.65 : density > 2 ? 2.54 : 0.85),
         size: 0.856 + random() * 0.198,
         skin: Math.sqrt(random()),
         hair: random(),
@@ -527,9 +514,12 @@ export function prepareWalkers(entry, lanes) {
       }));
     }
   }
-  if (central) {
-    for (const p of people) if (!p.market) p.crosses = crossesStalls(p);
-    for (const s of stalls) {
+  for (let i = 0; i < lanes.length; i += 6)
+    populate(...lanes.subarray(i, i + 6), false);
+  if (entry.key === kauppatori.tile) {
+    for (const p of people) p.crosses = kauppatori.crossesStalls(p);
+    for (const lane of kauppatori.lanes) populate(...lane, true);
+    for (const s of kauppatori.stalls) {
       if (random() < 0.18) continue;
       people.push(pedestrian({
         corridor, attendance: attendance(baseRank + people.length),
@@ -550,7 +540,7 @@ export function prepareWalkers(entry, lanes) {
         z: s.z,
         length: 0,
         raise: 0,
-        yaw: s.yaw + (s.front < 0 ? Math.PI : 0),
+        yaw: s.heading,
         phase: random(),
         size: 0.88 + random() * 0.17,
         skin: Math.sqrt(random()),

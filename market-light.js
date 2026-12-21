@@ -1,23 +1,25 @@
-import { stalls } from "./market-layout.js";
-
-// Eight samples per metre. The RG channels hold sky occlusion and warm
-// bounced light. This shares ground UVs so it follows the actual terrain.
-export function bakeMarketLight() {
-  const width = 1280,
-    height = 512,
-    values = new Uint8Array(width * height * 2);
+// RG channels hold sky occlusion and warm bounced light. Return the
+// actual raster dimensions with the transferable pixels.
+export function bakeMarketLight({ frame, stalls, apron, yaw: skew }, samples = 8) {
+  const width = Math.round(frame.width * samples);
+  const height = Math.round(frame.depth * samples);
+  if (!(width > 0 && height > 0)) throw Error("Invalid market resolution");
+  const sx = width / frame.width, sz = height / frame.depth;
+  const values = new Uint8Array(width * height * 2);
+  const radius = 3.35;
+  const rx = Math.ceil(radius * sx), rz = Math.ceil(radius * sz);
   const attenuation = (distance, k) => 1 / (1 + Math.max(0, distance) ** 2 * k);
-  for (const { x, z, front, yaw, tone } of stalls) {
-    const mx = (x - 750) * 8 - 0.5,
-      my = (z - 726) * 8 - 0.5;
+  for (const { x, z, front, yaw, canopy } of stalls) {
+    const mx = (x - frame.x) * sx - 0.5,
+      my = (z - frame.z) * sz - 0.5;
     const c = Math.cos(yaw),
       s = Math.sin(yaw);
-    const fabric = tone === "o" ? 1 : tone === "c" ? 0.49 : 0.08;
-    for (let j = Math.ceil(my - 27); j <= my + 27; j++)
-      for (let i = Math.ceil(mx - 27); i <= mx + 27; i++) {
+    const fabric = canopy.bounce;
+    for (let j = Math.ceil(my - rz); j <= my + rz; j++)
+      for (let i = Math.ceil(mx - rx); i <= mx + rx; i++) {
         if (i < 0 || j < 0 || i >= width || j >= height) continue;
-        const a = (i - mx) * 0.125,
-          b = (j - my) * 0.125;
+        const a = (i - mx) / sx,
+          b = (j - my) / sz;
         const u = Math.abs(a * c - b * s),
           v = (a * s + b * c) * front;
         const roof = attenuation(Math.max(u, Math.abs(v)) - 0.87, 1.55);
@@ -33,7 +35,7 @@ export function bakeMarketLight() {
           Math.max(u - 1.19, Math.abs(v + 1.19) - 0.24),
           25,
         );
-        const edge = Math.max(0, Math.min(1, 3.35 - Math.max(u, Math.abs(v))));
+        const edge = Math.max(0, Math.min(1, radius - Math.max(u, Math.abs(v))));
         const k = 2 * (j * width + i);
         const contact = Math.max(counter, foot, back);
         values[k] = Math.min(
@@ -46,5 +48,5 @@ export function bakeMarketLight() {
         );
       }
   }
-  return values;
+  return { width, height, values, frame, apron, skew };
 }

@@ -1,3 +1,4 @@
+import { marketGround, marketDeclarations, marketPaving } from "./presentation/market-ground.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
@@ -537,14 +538,8 @@ function asphalt(entry, vertices, index, bounds, boxes) {
 
 function groundMesh(entry, data, tex) {
   const { key, x, y, group } = entry;
-  if (data.marketLight) {
-    const light = new T.DataTexture(data.marketLight, 1280, 512, T.RGFormat);
-    light.generateMipmaps = true;
-    light.minFilter = T.LinearMipmapLinearFilter;
-    light.magFilter = T.LinearFilter;
-    light.needsUpdate = true;
-    entry.marketLight = light;
-  }
+  const market = data.marketLight && marketGround(data.marketLight);
+  entry.marketLight = market?.light;
   entry.sun = new T.Texture(data.sun);
   entry.sun.anisotropy = 4;
   entry.sun.needsUpdate = true;
@@ -552,8 +547,11 @@ function groundMesh(entry, data, tex) {
   const ground = new T.Mesh(
     terrainGeometry(data.terrain),
     new T.ShaderMaterial({
-      defines: key === stationTile ? { STATION: 1 }
-          : key===portTile?{PORT_APRON:1}:{},
+      defines: {
+        ...(key === stationTile && { STATION: 1 }),
+        ...(key === portTile && { PORT_APRON: 1 }),
+        ...market?.defines,
+      },
       vertexShader:
         "varying vec3 terrainNormal;\n" +
         vertexShader.replace(
@@ -570,7 +568,7 @@ function groundMesh(entry, data, tex) {
         ...skyUniforms,
         ...reflectionUniforms,
         ...sunUniforms,
-        marketLight: { value: entry.marketLight ?? null },
+        ...market?.uniforms,
         ...orthoUniforms(),
         base: { value: daylight.value ? entry.sun : tex },
       },
@@ -583,9 +581,7 @@ function groundMesh(entry, data, tex) {
  ${coachGLSL}
  ${waterGLSL}
  ${orthoGLSL}
- #ifdef STATION
- uniform sampler2D marketLight;
- #endif
+ ${marketDeclarations}
  varying vec3 terrainNormal;
  void main(){
  vec3 c=texture2D(base,st).rgb;
@@ -644,32 +640,9 @@ function groundMesh(entry, data, tex) {
  #endif
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,soil),pos.xz,soil);
- // Mask the photographed canopies and their baked shadows, including after closing.
- vec2 mp=pos.xz-vec2(825.,749.);
- mp.y+=mp.x*.046;
- float apron=min(max(abs(mp.x)-75.,abs(mp.y+2.)-18.),max(abs(mp.x-48.)-41.,abs(mp.y-21.)-23.));
- if(apron<0. && water<.01){
-   vec2 st=mp*vec2(4.5,6.6);
-   vec2 fw=max(fwidth(st),vec2(.001));
-   st.x+=mod(floor(st.y),2.)*.5;
-   vec2 line=smoothstep(.467-fw*.5,.467+fw*.5,abs(fract(st)-.5));
-   float stoneColor=textureLod(grain,(floor(st)+.5)/256.,0.).r-.5;
-   float fade=1.-smoothstep(.21,.98,max(fw.x,fw.y));
-   vec3 setts=daylight?vec3(.612,.58,.539):vec3(.164,.177,.212);
-   if(!daylight){
-     float wash=exp(-abs(mp.y+18.)*.108)*(.68+.32*cos(mp.x*.32));
-     float lamp=exp(-.094*length(mp-vec2(-34.,28.)))+exp(-.131*length(mp-vec2(31.,-8.)));
-     setts+=vec3(.417,.258,.115)*(wash+.72*lamp);
-   }
-   setts*=1.+soil*.33+field*.18+(textureGrad(grain,p/6.,dx/6.,dy/6.).r-.5)*.17+fade*(stoneColor*.28-.31*max(line.x,line.y));
-   if(daylight){
-     vec2 size=vec2(160.,64.);
-     vec2 shade=textureGrad(marketLight,(p-vec2(750.,726.))/size,dx/size,dy/size).rg;
-     setts*=1.-shade.r;
-     setts+=shade.g*vec3(.118,.038,-.014)*(1.-shade.r);
-   }
-   c=mix(c,setts,1.-smoothstep(-4.3,0.,apron));
- }
+ #endif
+ ${marketPaving}
+ #ifdef STATION
  #ifndef AERIAL_ATLAS
  // Railway Square granite setts, with a larger perimeter paving course.
  vec2 square=mat2(.9985,.054,-.054,.9985)*(pos.xz-vec2(274.,350.));
