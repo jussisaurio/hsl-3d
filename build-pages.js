@@ -1,3 +1,4 @@
+import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
 import { pagePath } from "./domain/ortho-pages.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { searchRows } from "./street-stop-codec.js";
@@ -62,6 +63,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     continue;
   }
   if(path.startsWith("/routes/")){
+    if (!parseRouteFile(path.slice("/routes/".length))) throw Error("Invalid route asset " + path);
     add(path, gzipSync(packRoute(JSON.parse(bytes)), {level:9}), ".pack");
     continue;
   }
@@ -129,8 +131,7 @@ for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.jso
 add("/skyline.bin",cityStart());
 add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));
 const replay=JSON.parse(await readFile("public/replay.json"));
-const directRoutes=new Set(["/routes/metroM1.json","/routes/metroM2.json"]);
-for(const [,mode,,line] of replay) directRoutes.add("/routes/"+mode+line+".json");
+const directRoutes=directRoutePaths(replay);
 const deferredRoutes=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith("/routes/")&&!directRoutes.has(path)));
 add(routeIndex,gzipSync(JSON.stringify(deferredRoutes),{level:9}));
 const [{columns, ...opening},remaining] = splitReplay(replay);

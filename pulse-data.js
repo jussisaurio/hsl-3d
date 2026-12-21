@@ -1,11 +1,5 @@
+import { modes } from "./domain/transit-modes.js";
 import { sameService } from "./domain/service.js";
-export const colours = {
-  bus: "#66c5ff",
-  tram: "#34efae",
-  train: "#c7a2ff",
-  metro: "#ff994c",
-  ferry: "#f3d577",
-};
 export function timing(v) {
   if (!Number.isFinite(v.delay)) return "unknown";
   return v.delay <= -120 ? "late" : v.delay >= 120 ? "early" : "near";
@@ -19,7 +13,7 @@ export const heat = {
 export function active(v, time, view, mode) {
   return (
     (!mode || v.mode === mode) &&
-    Object.hasOwn(colours, v.mode) &&
+    modes.includes(v.mode) &&
     time >= v.time &&
     time - v.time <= 10 &&
     view.contains(v.x, v.z)

@@ -1,4 +1,5 @@
-import { modes, reportRow } from "./domain/observation.js";
+import { modes } from "./domain/transit-modes.js";
+import { reportRow } from "./domain/observation.js";
 
 export function hfpReport(topic, message, observe) {
   let v;

@@ -1,4 +1,4 @@
-import { modes } from "./domain/observation.js";
+import { modes } from "./domain/transit-modes.js";
 import { labels, transitModes } from "./presentation/transit-modes.js";
 import { stampLayout } from "./presentation/stamp-layout.js";
 import { printShop } from "./souvenir.js";

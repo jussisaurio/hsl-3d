@@ -1,3 +1,4 @@
+import { streetMode } from "./domain/transit-modes.js";
 // A moving report is evidence that the vehicle moved, not confirmation
 // that the scheduled trip departed or that anyone missed it.
 export function watchDeparture() {
@@ -7,7 +8,7 @@ export function watchDeparture() {
       watched = null;
     },
     remember(v, row) {
-      if (!row || !v || !["bus", "tram"].includes(v.mode)) return;
+      if (!row || !v || !streetMode(v.mode)) return;
       if (
         watched?.id === v.id &&
         watched.time === v.time &&

@@ -1,3 +1,5 @@
+import { streetMode } from "./domain/transit-modes.js";
+import { parseRouteFile, routeKey } from "./domain/route-assets.js";
 import { encodeGuides, printedServices } from "./presentation/stop-guide.js";
 import { project } from "./domain/grid.js";
 import { decodeStops } from "./street-stop-codec.js";
@@ -5,13 +7,14 @@ import fs from "node:fs";
 const read = (p) => JSON.parse(fs.readFileSync("public/" + p));
 const routes = new Map();
 for (const name of fs.readdirSync("public/routes")) {
-  if (!/^(bus|tram).*\.json$/.test(name)) continue;
+  const route = parseRouteFile(name);
+  if (!streetMode(route?.mode)) continue;
   for (const { to, stops } of read("routes/" + name)) {
     if (!stops) continue;
     for (let i = 0; i < stops.length - 1; i++) {
       const [lat, lon, label] = stops[i];
       const [x, z] = project(lat, lon);
-      const id = name.slice(0, -5) + "|" + label;
+      const id = route.key + "|" + label;
       if (!routes.has(id)) routes.set(id, []);
       routes.get(id).push({ x, z, to, stops, i });
     }
@@ -24,7 +27,7 @@ for (const { x, z, mode, code, name: label, lines, shelter } of decodeStops(
   if (!shelter) continue;
   const details = [];
   for (const line of printedServices(lines)) {
-    const group = routes.get(mode + line + "|" + label);
+    const group = routes.get(routeKey(mode, line) + "|" + label);
     if (!group) continue;
     let best = null,
       dist = 13;

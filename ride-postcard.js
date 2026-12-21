@@ -1,14 +1,9 @@
+import { transitModes } from "./presentation/transit-modes.js";
 import { createDialog } from "./presentation/dialog.js";
 import {used} from "./metrics.js";
 import { timeText } from "./helsinki-time.js";
 import "./ride-postcard.css";
 
-const modes = {
-  bus: ["BUS", "#006ab8"],
-  tram: ["TRAM", "#007152"],
-  train: ["TRAIN", "#7346ac"],
-  ferry: ["FERRY", "#007b97"],
-};
 function print(source, { mode, line, to, time, online }) {
   const card = document.createElement("canvas");
   const width = source.width,
@@ -23,7 +18,8 @@ function print(source, { mode, line, to, time, online }) {
   const navy = "#132c42",
     paper = "#fff9e9",
     ink = "#466172";
-  const [type, colour] = modes[mode];
+  const { label, postcard: colour } = transitModes[mode];
+  const type = label.toUpperCase();
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, card.width, card.height);
   ctx.drawImage(source, edge, edge);

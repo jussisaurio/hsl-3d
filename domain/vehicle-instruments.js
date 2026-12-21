@@ -1,3 +1,4 @@
+import { isCoach } from "./fleet-assets.js";
 import { sameService, serviceIdentity } from "./service.js";
 
 // A vehicle can keep its line and destination across a route assignment.
@@ -53,7 +54,7 @@ export function doorChange(previous, v) {
 // The live sampler already clears acceleration for stale and future fixes.
 export function slowing(v, mode = v.mode) {
   return (
-    (mode === "bus" || mode === "tram") &&
+    isCoach(mode) &&
     Number.isFinite(v.speed) &&
     v.speed >= 0.7 &&
     Number.isFinite(v.acceleration) &&

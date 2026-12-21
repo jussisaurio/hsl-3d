@@ -1,3 +1,4 @@
+import { streetMode } from "./transit-modes.js";
 // One physical pole. The timetable may give other poles the same name.
 // Local coordinates are metres. Angle is the pavement heading in radians.
 export function streetStop({
@@ -23,7 +24,7 @@ export function streetStop({
     !Number.isSafeInteger(rank) ||
     rank < 0 ||
     (poleId !== undefined && (!Number.isSafeInteger(poleId) || poleId <= 0)) ||
-    !["bus", "tram"].includes(mode) ||
+    !streetMode(mode) ||
     typeof lines !== "string" ||
     (shelter && ![shelter.x, shelter.z].every(Number.isFinite))
   )

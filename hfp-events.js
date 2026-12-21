@@ -1,3 +1,4 @@
+import { modes } from "./domain/transit-modes.js";
 // Fixed filters on the *owner* and number in a live HFP position topic.
 // The operator running this trip (oper, used by the app's stream id)
 // can be a subcontractor. Never build an MQTT filter from user input.
@@ -130,7 +131,7 @@ export function hfpEvents(post) {
         watch.id !== id ||
         t[6] !== watch.mode ||
         watch.line !== v.desi ||
-        !/^(tram|bus|train|metro|ferry)$/.test(t[6]) ||
+        !modes.includes(t[6]) ||
         !/^\d{1,6}$/.test(t[7]) ||
         !/^\d{1,6}$/.test(t[8]) ||
         +t[8] !== v.veh ||

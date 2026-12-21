@@ -1,6 +1,6 @@
 import { metresPerPixel, rangeForScale, overheadPitch } from "./domain/projection.js";
 import { sameService, serviceOffer } from "./domain/service.js";
-import { modes } from "./domain/observation.js";
+import { modes } from "./domain/transit-modes.js";
 import { labels } from "./presentation/transit-modes.js";
 import { dailySeed, course, locate, choices, fieldTrip, puzzle } from "./domain/trip-games.js";
 import { report } from "./domain/dispatch.js";

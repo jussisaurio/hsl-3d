@@ -1,3 +1,4 @@
+import { routePath } from "./domain/route-assets.js";
 import { assetFetch } from "./asset-url.js";
 import files from "./asset-index.js";
 import { detailLoader } from "./detail-index.js";
@@ -18,7 +19,7 @@ export function warmRoutes() {
 }
 const geographic = (lat, lon) => [lat, lon];
 export async function routeData(key, project = geographic) {
-  const path = "/routes/" + key + ".json";
+  const path = routePath(key);
   if (load && !files[path]) {
     await load();
     if (!files[path]) return [];

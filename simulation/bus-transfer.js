@@ -1,3 +1,4 @@
+import { isCoach } from "../domain/fleet-assets.js";
 import { shelterLayout } from "../domain/shelter.js";
 import { insideShelter } from "../domain/street-stop.js";
 import { displayedReport } from "../domain/report-window.js";
@@ -127,7 +128,7 @@ function safe(p, v, path, list, world) {
       if (q !== p && (q.px - x) ** 2 + (q.pz - z) ** 2 < 0.78 ** 2)
         return false;
     for (const other of world.vehicles) {
-      if (other === v || (other.mode !== "tram" && other.mode !== "bus"))
+      if (other === v || !isCoach(other.mode))
         continue;
       if (Math.abs(x - other.x) > 48 || Math.abs(z - other.z) > 48) continue;
       const a = (other.angle * Math.PI) / 180,

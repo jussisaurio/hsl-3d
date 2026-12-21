@@ -1,3 +1,4 @@
+import { streetMode } from "./domain/transit-modes.js";
 // Measure separation only at common HFP seconds. A vehicle's map pose
 // may have been interpolated or snapped to a rail and can change in place.
 function recent(v, history, now) {
@@ -54,7 +55,7 @@ export function closePairs(rows, history, now, pinned) {
   const groups = new Map(),
     pairs = [];
   for (const v of rows) {
-    if (!["bus", "tram"].includes(v.mode) || !v.to?.trim() || !v.line) continue;
+    if (!streetMode(v.mode) || !v.to?.trim() || !v.line) continue;
     const key = JSON.stringify([v.mode, v.line, v.to]);
     if (!groups.has(key)) groups.set(key, []);
     const member = recent(v, history, now);

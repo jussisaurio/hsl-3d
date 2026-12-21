@@ -1,3 +1,4 @@
+import { routeKey } from "../domain/route-assets.js";
 import { routeMatcher } from "../domain/route-match.js";
 
 // One request per line, shared by the picker, ride and map. A confirmed
@@ -7,8 +8,8 @@ export function createRouteStore(load, clock, retryMs = 15000) {
   const routes = new Map();
   return function route(vehicle) {
     if (!vehicle) return;
-    const key = vehicle.mode + vehicle.line;
-    if (!/^[a-z0-9]+$/i.test(key)) return;
+    const key = routeKey(vehicle.mode, vehicle.line);
+    if (!key) return;
     const entry = routes.get(key);
     if (entry?.match) return entry.match(vehicle);
     if (entry && (entry.loading || clock() < entry.retryAt)) return;

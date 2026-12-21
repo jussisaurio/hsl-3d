@@ -1,5 +1,5 @@
 import { sameService } from "./domain/service.js";
-import { modes } from "./domain/observation.js";
+import { modes } from "./domain/transit-modes.js";
 export const ticketLimit = 30;
 // One entry per vehicle and departure snapshot. No account or remote storage.
 export const key = "hsl3d-side-trips-v1";

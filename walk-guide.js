@@ -1,3 +1,4 @@
+import { streetMode } from "./domain/transit-modes.js";
 import { servedStop, stationary } from "./domain/boarding.js";
 
 // The arrow gives a bearing, not a pedestrian route. Only match the street
@@ -21,7 +22,7 @@ export function streetTarget(
       v.id === lastExit ||
       (filter && filter !== v.mode) ||
       !stationary(v, time) ||
-      (v.mode !== "tram" && v.mode !== "bus")
+      !streetMode(v.mode)
     )
       continue;
     const d = Math.hypot(v.x - x, v.z - z);

@@ -1,3 +1,5 @@
+import { pulseColors as colours } from "./presentation/transit-modes.js";
+import { modes as transitModes } from "./domain/transit-modes.js";
 import { views, pulseSize } from "./domain/pulse-view.js";
 import { supportsRide } from "./domain/fleet-assets.js";
 import { serviceIdentity } from "./domain/service.js";
@@ -24,7 +26,6 @@ import {
   summary,
   match,
   nearest,
-  colours,
   heat,
   active,
 } from "./pulse-data.js";
@@ -242,7 +243,7 @@ export function pulse(
       refresh();
     },
   };
-  const modes = ["", ...Object.keys(colours)];
+  const modes = ["", ...transitModes];
   const buttons = modes
     .map((key) => {
       actions[key || "all"] = () => {

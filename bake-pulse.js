@@ -1,3 +1,4 @@
+import { parseRouteFile } from "./domain/route-assets.js";
 import { project } from "./domain/grid.js";
 import { regionalMap, rasterTiles } from "./domain/map-frame.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
@@ -109,8 +110,8 @@ for (let x = west; x < east; x++)
   }
 const networks = new Map();
 for (const file of readdirSync(root + "/routes").sort()) {
-  const mode = file.match(/^(bus|tram|metro|train|ferry)/)?.[0];
-  if (!mode || !file.endsWith(".json")) continue;
+  const mode = parseRouteFile(file)?.mode;
+  if (!mode) continue;
   if (!networks.has(mode)) networks.set(mode, new Path2D());
   const path = networks.get(mode);
   for (const { line } of JSON.parse(readFileSync(root + "/routes/" + file))) {

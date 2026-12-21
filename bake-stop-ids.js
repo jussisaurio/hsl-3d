@@ -1,3 +1,4 @@
+import { transitMode } from "./domain/transit-modes.js";
 import { stopId } from "./domain/gtfs.js";
 import { project } from "./domain/grid.js";
 import { decodeStops } from "./street-stop-codec.js";
@@ -27,7 +28,7 @@ for (const { x, z, mode, code } of decodeStops(JSON.parse(
   readFileSync("public/stops.json"),
 ))) {
   const matches = codes.get(code)?.filter((s) => {
-    if (s.vehicleMode !== mode.toUpperCase()) return false;
+    if (transitMode(s.vehicleMode) !== mode) return false;
     const [u,v] = project(s.lat,s.lon);
     // The pole bake accepts a 60 m platform offset and shifts at most 3.5 m.
     return Math.hypot(u - x, v - z) < 64;

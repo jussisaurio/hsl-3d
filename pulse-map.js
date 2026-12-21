@@ -1,6 +1,7 @@
+import { pulseColors as colours } from "./presentation/transit-modes.js";
 import { regionalMap } from "./domain/map-frame.js";
 import { signals } from "./pulse-activity.js";
-import { colours, heat, timing, trace } from "./pulse-data.js";
+import { heat, timing, trace } from "./pulse-data.js";
 // Label anchors extracted from the project's zoom-11 OSM tiles.
 const labels = [
   ["HELSINKI", 254, 855],

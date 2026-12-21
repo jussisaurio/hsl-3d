@@ -1,3 +1,12 @@
+import { readFileSync, readdirSync } from "node:fs";
+import {
+  parseRouteFile,
+  routeKey,
+  routePath,
+  directRoutePaths,
+  overviewRoutes,
+} from "../domain/route-assets.js";
+import { modes } from "../domain/transit-modes.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { routeMatcher } from "../domain/route-match.js";
@@ -151,4 +160,54 @@ test("route loads are shared per line and temporary failures retry on demand", a
   assert.equal(route(tram), null);
   await tick();
   assert.deepEqual(loads, ["bus7", "bus7", "tram7"]);
+});
+
+test("unknown modes cannot alias a real route and missing lines never fetch", async () => {
+  const keys = [];
+  const route = createRouteStore(
+    async (key) => {
+      keys.push(key);
+      return [];
+    },
+    () => 0,
+  );
+  route({ mode: "bu", line: "s7" });
+  route({ mode: "bus" });
+  route({ mode: "bus", line: null });
+  route({ mode: "bus", line: "" });
+  route({ mode: "constructor", line: "7" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(keys, []);
+});
+
+test("every baked route round trips and the startup index retains replay and trunk lines", () => {
+  const keys = new Set();
+  for (const name of readdirSync("public/routes")) {
+    const route = parseRouteFile(name);
+    assert(route, name);
+    assert.equal(
+      routePath(routeKey(route.mode, route.line)),
+      "/routes/" + name,
+    );
+    assert(!keys.has(route.key));
+    keys.add(route.key);
+  }
+  for (const mode of modes)
+    for (const other of modes)
+      if (mode !== other)
+        assert(!mode.startsWith(other), "Ambiguous route prefix " + mode);
+  const replay = JSON.parse(readFileSync("public/replay.json"));
+  const direct = new Set(["/routes/metroM1.json", "/routes/metroM2.json"]);
+  for (const [, mode, , line] of replay)
+    direct.add("/routes/" + mode + line + ".json");
+  assert.deepEqual(directRoutePaths(replay), direct);
+  for (const key of overviewRoutes) assert(keys.has(key));
+  for (const name of [
+    "tram.json",
+    "bus7.json.old",
+    "bus../7.json",
+    "unknown7.json",
+    "metroM1.JSON",
+  ])
+    assert.equal(parseRouteFile(name), undefined);
 });

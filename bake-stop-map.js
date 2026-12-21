@@ -1,3 +1,4 @@
+import { parseRouteFile } from "./domain/route-assets.js";
 import { tileSize, tileKey, project } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -91,7 +92,7 @@ for (const [mode, color] of [
   const path = new Path2D();
   for (const file of fs
     .readdirSync("public/routes")
-    .filter((f) => f.startsWith(mode))) {
+    .filter((f) => parseRouteFile(f)?.mode === mode)) {
     const variants = JSON.parse(fs.readFileSync("public/routes/" + file));
     for (const route of variants) {
       route.line.forEach((v, n) => path[n ? "lineTo" : "moveTo"](...xy(v)));

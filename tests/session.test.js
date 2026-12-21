@@ -151,7 +151,7 @@ test("cached and uncached motion cannot drift towards a future assignment", () =
 });
 
 test("every reported mode has an orbit and only supported ride commands", async () => {
-  const { modes } = await import("../domain/observation.js");
+  const { modes } = await import("../domain/transit-modes.js");
   for (const mode of modes) {
     const s = new Session();
     s.select({ ...bus, mode }, true);

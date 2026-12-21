@@ -1,3 +1,4 @@
+import { overviewRoutes } from "./domain/route-assets.js";
 import { bundledVector } from "./domain/region-grid.js";
 import { metresPerPixel } from "./domain/projection.js";
 import { overviewSource } from "./domain/map-source.js";
@@ -29,8 +30,8 @@ function network(patterns, stops) {
 }
 export async function loadOverview(container, needed, idle) {
   const patterns = await Promise.all(
-    ["M1", "M2"].map(async (name) => {
-      const data = await routeData("metro" + name);
+    overviewRoutes.map(async (key) => {
+      const data = await routeData(key);
       return data.sort((a, b) => b.stops.length - a.stops.length)[0];
     }),
   );

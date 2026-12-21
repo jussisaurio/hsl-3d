@@ -1,3 +1,5 @@
+import { streetMode, transitMode } from "./domain/transit-modes.js";
+import { parseRouteFile } from "./domain/route-assets.js";
 import { stopId } from "./domain/gtfs.js";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 process.loadEnvFile(".env.local");
@@ -20,23 +22,17 @@ const read = (path) => JSON.parse(readFileSync(path));
 const ids = read("public/stop-ids.json");
 const rails = read("platform-stops.json");
 const known = new Set([...Object.values(ids), ...rails.map((r) => r[7])]);
-const modes = {
-  SUBWAY: "metro",
-  BUS: "bus",
-  RAIL: "train",
-  TRAM: "tram",
-  FERRY: "ferry",
-};
 const patterns = new Set();
 for (const file of readdirSync("public/routes")) {
-  const mode = /^(bus|tram|train|metro|ferry)/.exec(file)[0];
+  const mode = parseRouteFile(file)?.mode;
+  if (!mode) continue;
   for (const p of read("public/routes/" + file))
     for (const [a, b, n] of p.stops) patterns.add([mode, a, b, n].join(","));
 }
 const points = [],
   extras = [];
 for (const s of data.stops) {
-  const mode = modes[s.vehicleMode],
+  const mode = transitMode(s.vehicleMode),
     lat = +s.lat.toFixed(5),
     lon = +s.lon.toFixed(5);
   if (!patterns.has([mode, lat, lon, s.name].join(","))) continue;
@@ -44,7 +40,7 @@ for (const s of data.stops) {
   if (!id || !s.code) throw Error("Invalid route stop");
   points.push([lat, lon, id]);
   if (known.has(id)) continue;
-  if (mode !== "bus" && mode !== "tram")
+  if (!streetMode(mode))
     throw Error("Rebuild platform-stops.json first");
   const lines = [...new Set(s.routes.map((r) => r.shortName))]
     .sort((a, b) => a.localeCompare(b, "fi", { numeric: true }))

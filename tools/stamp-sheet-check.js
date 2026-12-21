@@ -1,4 +1,4 @@
-import { modes } from "../domain/observation.js";
+import { modes } from "../domain/transit-modes.js";
 import { chromium, webkit } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";

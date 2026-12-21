@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { modes } from "../domain/observation.js";
+import { modes } from "../domain/transit-modes.js";
 import { drawTicket } from "../souvenir.js";
 
 // Canvas commands are recorded rather than rasterized. Verify the print

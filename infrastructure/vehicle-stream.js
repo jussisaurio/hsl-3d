@@ -1,5 +1,5 @@
 import { project, limits } from "../domain/grid.js";
-import { modes } from "../domain/observation.js";
+import { modes } from "../domain/transit-modes.js";
 import { deckHeading } from "../simulation/ferry-motion.js";
 
 // The packed reader calls these directly without allocating a row per fix.

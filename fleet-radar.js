@@ -1,6 +1,6 @@
 import { supportsRide } from "./domain/fleet-assets.js";
 import { sameService } from "./domain/service.js";
-import { modes } from "./domain/observation.js";
+import { modes } from "./domain/transit-modes.js";
 import { transitModes, colors, labels } from "./presentation/transit-modes.js";
 import { scan, trail, direction } from "./radar-scan.js";
 import "./fleet-radar.css";

@@ -1,3 +1,4 @@
+import { modes } from "./domain/transit-modes.js";
 import { stopReference } from "./domain/stop-reference.js";
 import { terminus } from "./domain/gtfs.js";
 import { displayedReport } from "./domain/report-window.js";
@@ -11,7 +12,7 @@ export function wantsStops(term) {
     /^\d{4}$/.test(term) ||
     (term.length >= 2 &&
       /^\p{L}/u.test(term) &&
-      !/^(bus|tram|train|metro|ferry)( |$)/.test(term))
+      !modes.includes(term.split(" ", 1)[0]))
   );
 }
 

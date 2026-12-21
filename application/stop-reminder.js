@@ -1,3 +1,4 @@
+import { streetMode } from "../domain/transit-modes.js";
 import { atCall, passedMargin } from "../domain/route-stops.js";
 // Use the occurrence in this ordered pattern, not the name. The airport
 // loop visits several stations twice, sometimes on the same pair of rails.
@@ -90,7 +91,7 @@ export class StopReminder {
     this.#bell =
       passenger &&
       !this.#target &&
-      (ride?.mode === "bus" || ride?.mode === "tram")
+      streetMode(ride?.mode)
         ? this.#choices
         : undefined;
     return {

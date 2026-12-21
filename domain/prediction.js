@@ -1,9 +1,9 @@
+import { hasBody } from "./fleet-assets.js";
 import { sameService, serviceIdentity } from "./service.js";
 // The finish line is a time, not a place. Score the same interpolated map
 // positions the viewer sees, including turns and stops, in local metres.
 export const raceSeconds = 15;
 export const derbyTitle = `The ${raceSeconds}-second derby`;
-const modes = new Set(["bus", "tram", "train", "ferry"]);
 const lost = "A signal has gone missing. The inquiry will be held on a bus.";
 
 function fresh(v, time) {
@@ -28,7 +28,7 @@ export function createRace({ vehicles, time, online }, random = Math.random) {
     if (
       !fresh(v, time) ||
       time - v.time > 5 ||
-      !modes.has(v.mode) ||
+      !hasBody(v.mode) ||
       !v.id ||
       !v.line ||
       !Number.isFinite(v.speed) ||

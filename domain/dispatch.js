@@ -1,3 +1,4 @@
+import { streetMode } from "./transit-modes.js";
 export function report(vehicles, time) {
   const fresh = vehicles.filter(
     (v) => time - v.time >= 0 && time - v.time <= 6 && Number.isFinite(v.speed),
@@ -5,7 +6,7 @@ export function report(vehicles, time) {
   const fast = fresh
     .filter((v) => v.speed > 0)
     .sort((a, b) => b.speed - a.speed);
-  const road = fast.filter((v) => v.mode === "bus" || v.mode === "tram");
+  const road = fast.filter((v) => streetMode(v.mode));
   const punctual = road
     .filter((v) => Number.isFinite(v.delay))
     .sort((a, b) => Math.abs(a.delay) - Math.abs(b.delay));

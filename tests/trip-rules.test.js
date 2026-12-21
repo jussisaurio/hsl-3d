@@ -19,7 +19,8 @@ import {
 } from "../trip-book.js";
 import { stampLayout } from "../presentation/stamp-layout.js";
 
-import { modes } from "../domain/observation.js";
+import { modes, streetMode, transitMode } from "../domain/transit-modes.js";
+import { supportsRide, vehicleProfiles } from "../domain/fleet-assets.js";
 import { transitModes, colors, labels } from "../presentation/transit-modes.js";
 import { tripLink } from "../application/trip-link.js";
 import { Ship, TrainFrontTunnel } from "lucide";
@@ -135,10 +136,19 @@ test("stamp hit targets follow the artwork across row breaks and reordered modes
 });
 
 test("mode labels, print artwork and filter icons resolve by feed ID", () => {
+  assert.deepEqual(Object.keys(vehicleProfiles).sort(), [...modes].sort());
+  assert.deepEqual(
+    ["BUS", "TRAM", "RAIL", "SUBWAY", "FERRY"].map(transitMode),
+    modes,
+  );
+  assert.equal(transitMode("constructor"), undefined);
+  assert.deepEqual(modes.filter(streetMode), ["bus", "tram"]);
   assert.deepEqual(Object.keys(transitModes).sort(), [...modes].sort());
   for (const id of modes.toReversed()) {
     const style = transitModes[id];
     assert.ok(style.icon && style.stamp && style.label && style.regional);
+    assert.match(style.pulse, /^#[0-9a-f]{6}$/i);
+    assert.equal(!!style.postcard, supportsRide(id));
     assert.equal(colors[id], style.color);
     assert.equal(labels[id], style.label);
   }

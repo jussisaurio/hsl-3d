@@ -1,3 +1,5 @@
+import { routeKey, routePath } from "./domain/route-assets.js";
+import { transitMode } from "./domain/transit-modes.js";
 import fs from "node:fs";
 process.loadEnvFile(".env.local");
 const res = await fetch("https://api.digitransit.fi/routing/v2/hsl/gtfs/v1", {
@@ -18,17 +20,10 @@ const inside = (p) =>
   p.lat > 60.07 && p.lat < 60.42 && p.lon > 24.43 && p.lon < 25.32;
 const coords = (p) => [+p.lat.toFixed(5), +p.lon.toFixed(5)];
 for (const r of result.data.routes) {
-  const mode = {
-    SUBWAY: "metro",
-    BUS: "bus",
-    RAIL: "train",
-    TRAM: "tram",
-    FERRY: "ferry",
-  }[r.mode];
-  if (!mode) continue;
+  const key = routeKey(transitMode(r.mode), r.shortName);
+  if (!key) continue;
   for (const p of r.patterns) {
     if (!p.geometry?.some(inside)) continue;
-    const key = mode + r.shortName;
     const paths = (output[key] ??= []);
     const stops = p.stops.filter(inside).map((s) => [...coords(s), s.name]);
     const line = p.geometry.map(coords);
@@ -38,5 +33,4 @@ for (const r of result.data.routes) {
 console.log(Object.keys(output).length);
 fs.mkdirSync("public/routes", { recursive: true });
 for (const [key, paths] of Object.entries(output))
-  if (/^[a-z0-9]+$/i.test(key))
-    fs.writeFileSync("public/routes/" + key + ".json", JSON.stringify(paths));
+  fs.writeFileSync("public" + routePath(key), JSON.stringify(paths));

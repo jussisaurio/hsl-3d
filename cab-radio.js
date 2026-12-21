@@ -1,3 +1,4 @@
+import { streetMode } from "./domain/transit-modes.js";
 // The recorder and the driver can be open at once. Keep the existing
 // single worker subscription until both leave the selected journey.
 export function sharedRadio(connect) {
@@ -85,7 +86,7 @@ export function priorityDisplay(watch, page) {
     if (events.length > 32) events.shift();
   }
   return (v, time) => {
-    if (!v || page.hidden || (v.mode !== "tram" && v.mode !== "bus")) {
+    if (!v || page.hidden || !streetMode(v.mode)) {
       if (off) clear();
       return;
     }
