@@ -52,7 +52,7 @@ import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import { beginPrediction, finishPrediction } from "./city-detail.js";
 import { createPhotoWarmup } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
-import { streetFocus } from "./visibility.js";
+import { streetFocus, walkerDetailRange } from "./visibility.js";
 import { compactDevice, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
@@ -1096,6 +1096,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
+      fineRange: walkerDetailRange(renderer.domElement.height, camera.projectionMatrix.elements[5]),
       eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible,
       umbrellas: activeWeather?.prepareCrowd(now, online),
     });

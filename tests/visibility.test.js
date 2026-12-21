@@ -78,3 +78,19 @@ for (const aspect of [0.46, 1.6]) {
 }
 assert(rejected > 100000 && visible > 100000);
 console.log({ rejected, visible });
+
+import { walkerDetailRange, walkerMeshError, walkerWardrobeRange } from "../visibility.js";
+for (const height of [707, 1103]) {
+  const lens = new PerspectiveCamera(45, 1.6, 0.1, 200);
+  const range = walkerDetailRange(height, lens.projectionMatrix.elements[5]);
+  const errorPx = (metres) => walkerMeshError * height * lens.projectionMatrix.elements[5] / (2 * metres);
+  assert(Math.abs(errorPx(range) - 1 / 3) < 1e-8);
+  assert.equal(withinDetail(20, range, false, range * 0.2), height === 1103);
+  assert(withinDetail(range * 1.1, range, true, range * 0.2));
+  lens.fov = 80;
+  lens.updateProjectionMatrix();
+  assert(walkerDetailRange(height, lens.projectionMatrix.elements[5]) < range);
+}
+assert.equal(walkerWardrobeRange(25), 52);
+assert.equal(walkerWardrobeRange(5), 36);
+assert(Math.abs(walkerWardrobeRange(walkerDetailRange(800, 2.5)) - 43.75) < 1e-8);

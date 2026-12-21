@@ -4,7 +4,7 @@ import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
 import { createCrowdDrawList } from "./crowd-draw.js";
 import { withinDetail } from "./domain/fleet-detail.js";
-import { outsideView } from "./visibility.js";
+import { outsideView, walkerWardrobeRange } from "./visibility.js";
 import {walkingSurface} from "./island-spans.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
@@ -467,7 +467,7 @@ export function forwardCrowd(){
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors},
-  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible}) {
+  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
@@ -488,17 +488,18 @@ export function drawCrowd({x, z, range: dist, time, radius, actors},
       requestMiddle();
     }
   }
-  writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas);
+  writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRange);
   umbrellas?.finish();
 }
 
 // Separate the per-tile scan from per-instance animation and buffer writes.
 // The latter is only hot at street level.
-function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas) {
+function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRange) {
   let n = 0,
     near = 0,
     middle = 0,
     far = 0;
+  const wardrobeRange = walkerWardrobeRange(fineRange);
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
   for (let index = 0; index < visible.length + reflectedOnly.length; index++) {
@@ -539,11 +540,10 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas) {
     frame.time = time;
     const distance = eye.distanceTo(position);
     const close =
-      near + middle < closeLimit && withinDetail(distance, 52, record.detailed, 7);
+      near + middle < closeLimit && withinDetail(distance, wardrobeRange, record.detailed, 7);
     record.detailed = close;
-    // A six-millimetre simplification error projects to about a third
-    // of a pixel at 25 m with the standard 45-degree lens and 1103 rows.
-    record.fine = close && withinDetail(distance, 25, record.fine, 5);
+    const range = fineRange * p.size;
+    record.fine = close && withinDetail(distance, range, record.fine, range * 0.2);
     const mid = close && middleWalker && !record.fine;
     const batch = mid ? middleWalker : close ? closeWalker : walker,
       i = mid ? middle++ : close ? near++ : far++;

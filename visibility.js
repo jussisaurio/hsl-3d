@@ -47,3 +47,19 @@ export function streetFocus(out, x, z, range, eye) {
   out.range = range + (Math.min(range, height * 2 + 35) - range) * blend;
   return out;
 }
+
+// The intermediate walker mesh is built with a 6 mm absolute error limit.
+// Keep its projected error below a third of a pixel on approach. The 20%
+// exit margin keeps small changes in camera position from switching meshes.
+export const walkerMeshError = 0.006;
+export function walkerDetailRange(height, projectionY) {
+  const focalPixels = 0.5 * height * projectionY;
+  return 3 * walkerMeshError * focalPixels;
+}
+
+// Keep the full silhouette and wardrobe for figures over 40 pixels tall.
+// Bound the transition to the existing street band at either extreme.
+export function walkerWardrobeRange(fineRange) {
+  const focalPixels = fineRange / (3 * walkerMeshError);
+  return Math.min(52, Math.max(36, (1.75 * focalPixels) / 40));
+}

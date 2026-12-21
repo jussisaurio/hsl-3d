@@ -1,3 +1,4 @@
+import { walkerMeshError } from "./visibility.js";
 import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -25,10 +26,10 @@ for (let start = 0, end; start < source.length; start = end) {
     [0.002, 0.002, 0.002],
     null,
     Math.ceil((end - start) / 30) * 3,
-    0.006,
+    walkerMeshError,
     ["Sparse", "ErrorAbsolute"],
   );
-  assert(error <= 0.00601 && indices.length > 0);
+  assert(error <= walkerMeshError + 0.00001 && indices.length > 0);
   assert(indices.every((i) => i < position.count && part(i) === id));
   result.push(...indices);
 }
