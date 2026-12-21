@@ -213,8 +213,33 @@ export function compileTrain(design) {
     bogies,
     saloon,
     windowSeat,
-    window,
-    seat,
+    views: {
+      driver: {
+        eye: { x: 0, y: 2.64, z: rail.anchors.nose - 0.18 },
+        aim: { x: 0, y: 1.3, z: rail.anchors.nose - 18 },
+      },
+      side: {
+        eye: { x: 4.8, y: 2.15, z: -2.2 },
+        aim: { x: 1.5, y: 2.04, z: -5.8 },
+      },
+      seat: {
+        eye: seat,
+        aim: { x: 0.18, y: 2.22, z: saloon.centre },
+        portrait: { aim: { x: -0.75, y: 2.22, z: saloon.centre } },
+      },
+      window: {
+        eye: window,
+        aim: { x: window.x + 1.39, y: window.y - 0.035, z: window.z - 0.83 },
+      },
+      roof: {
+        eye: { x: 1.14, y: 5.34, z: -2.94 },
+        aim: { x: 0.04, y: 5.14, z: -8.35 },
+        portrait: {
+          eye: { x: 1.14, y: 5.34, z: -1.04 },
+          aim: { x: 0.24, y: 4.35, z: -8.35 },
+        },
+      },
+    },
   };
 }
 

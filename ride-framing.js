@@ -1,5 +1,6 @@
 import { hasBody } from "./domain/fleet-assets.js";
 import { overheadPitch } from "./domain/projection.js";
+import { coaches } from "./domain/coach.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { train } from "./domain/train.js";
 import { cabView, deckView, roofView, trainChase } from "./cab-view.js";
@@ -81,14 +82,12 @@ export function rideCut(request, v, width, height, yaw) {
   if (request.mount?.family === "ferry")
     return { targetDist: 8.35, el: 0.9, yaw: heading + Math.PI };
   if (request.mount || request.bearing === "front") {
-    const distance = request.mount
-      ? width < height
-        ? 2.16
-        : 1.55
-      : width / height < 0.8
-        ? 11
-        : 6.4;
-    const targetDist = length / 2 + distance;
+    // Approach the same exterior that will be shown while a seat loads.
+    const outside = request.mount?.fallback ?? request.mount;
+    const mount = outside && coaches[v.mode].views[outside.view];
+    const targetDist = mount
+      ? -(width < height ? mount.portrait?.eye ?? mount.eye : mount.eye).z
+      : length / 2 + (width / height < 0.8 ? 11 : 6.4);
     return {
       targetDist,
       el: Math.asin(2.05 / targetDist),
@@ -169,13 +168,7 @@ export function mountView(mount, v, heightAt, portrait, time, surface) {
     case "ferry":
       return deckView(v, time, surface, mount.view, portrait);
     case "coach":
-      return cabView(
-        v,
-        portrait,
-        heightAt,
-        !!mount.interior,
-        mount.view === "passenger",
-      );
+      return cabView(v, portrait, heightAt, mount.view);
     default:
       return null;
   }

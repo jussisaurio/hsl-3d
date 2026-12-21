@@ -311,7 +311,7 @@ async function run(id, enabled, flight, { buffered, horizon, seat } = {}) {
     camera.position.set(x - 20 * Math.sin(h), 12, z + 20 * Math.cos(h));
     camera.lookAt(x, 4, z);
     if (seat) {
-      const cab = cabView(v, true, () => 0, true);
+      const cab = cabView(v, true, () => 0, "driver");
       const reach = cab.distance * Math.cos(cab.pitch);
       camera.position.set(
         x + Math.sin(cab.yaw) * reach,

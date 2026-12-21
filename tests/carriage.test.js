@@ -100,7 +100,7 @@ console.log(
 );
 // The bottom of a hair mesh must stay open in front of the passenger's
 // face. Trace the aisle camera to both eye markers, ignoring fallback ink.
-const origin = new T.Vector3().copy(train.seat);
+const origin = new T.Vector3().copy(train.views.seat.eye);
 const visible = train.seats.filter(
   (p) =>
     p.occupied &&

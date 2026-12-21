@@ -1,3 +1,4 @@
+import { contactHeight } from "./domain/vehicle-datum.js";
 import { roofCell } from "./domain/roof-grid.js";
 import { localHeight, span } from "./surface.js";
 
@@ -67,7 +68,7 @@ export function catenaryData(raw, grid, heights, curb = []) {
   const inside = (x, z, pad = 0) =>
     x >= pad && z >= pad && x < span - pad && z < span - pad;
   const emit = (a, b, width, kind = 0) => out.push(...a, ...b, width, kind);
-  const contact = (x, z) => [x, floor(x, z) + 5.5, z];
+  const contact = (x, z) => [x, floor(x, z) + contactHeight, z];
   const anchors = [],
     supports = [],
     unique = new Set();

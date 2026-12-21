@@ -289,8 +289,7 @@ for (const mode of ["bus", "tram"]) {
       { mode, x: 0, z: 0, angle: 0 },
       portrait,
       () => 0,
-      true,
-      true,
+      "passenger",
     );
     const origin = new T.Vector3().setFromSphericalCoords(
       passenger.distance,
@@ -332,7 +331,7 @@ for (const mode of ["bus", "tram"]) {
     { mode, x: 0, z: 0, angle: 0 },
     false,
     () => 0,
-    true,
+    "driver",
   );
   const eye = new T.Vector3().setFromSphericalCoords(
     seat.distance,
@@ -355,7 +354,7 @@ for (const mode of ["bus", "tram"]) {
   for (const angle of [0, 78, 180, 302]) {
     for (const bend of [-0.3, 0, 0.3]) {
       const v = { mode, angle, hinges: [bend], x: 20, z: 200 };
-      const cab = cabView(v, false, () => 0, true);
+      const cab = cabView(v, false, () => 0, "driver");
       const p = new T.Vector3().setFromSphericalCoords(
         cab.distance,
         Math.PI / 2 - cab.pitch,

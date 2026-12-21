@@ -1,5 +1,6 @@
 import { mapSpan, verticalSpan } from "./domain/projection.js";
 import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
+import { bodyLift } from "./domain/vehicle-datum.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { railShader } from "./rail-shader.js";
 import { hingeLane, railGrades } from "./domain/rail-profile.js";
@@ -1329,7 +1330,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         ));
       }
       obj.rotation.set(slope, yaw, bank, "YXZ");
-      obj.position.set(v.x, level + 0.025, v.z);
+      obj.position.set(v.x, level + bodyLift, v.z);
       obj.updateMatrix();
       if (
         mesh.material === vesselPaint &&

@@ -2,9 +2,9 @@ import * as T from "three";
 import { rider } from "./passengers.js";
 
 import { addSeat } from "./coach-seat.js";
-export function cabin({ part, box, layout, j, bus }) {
+export function cabin({ part, box, layout, car, bus }) {
   const { width: w, depth: d, pitch: step, design } = layout;
-  const { centre: z, bays } = layout.cars[j];
+  const { centre: z, bays } = car;
   const side = w / 2;
   const pillar = "#18212b",
     gold = bus ? "#fdba38" : "#e6b431",
@@ -25,7 +25,7 @@ export function cabin({ part, box, layout, j, bus }) {
     // Ceiling coves, inset light diffusers and grab rails.
     fixture(0.84 * s, 2.628, 0, 0.49, 0.136, d - 0.16, "#b5bdbe");
     fixture(0.59 * s, 2.625, 0, 0.106, 0.066, d - 0.18, "#ffeecd", 16);
-    const clearCab = j === 0 ? 1.27 : 0;
+    const clearCab = car.cab ? 1.27 : 0;
     fixture(
       0.47 * s,
       2.368,
@@ -162,7 +162,7 @@ export function cabin({ part, box, layout, j, bus }) {
       }
     }
   }
-  if (!j) {
+  if (car.cab) {
     const { x } = layout.driver,
       t = layout.driver.z - z;
     const graphite = "#202932",

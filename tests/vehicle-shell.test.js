@@ -11,10 +11,12 @@ import {
   digitSurface,
 } from "../presentation/vehicle-signs.js";
 import { rearShell } from "../vehicle-shell.js";
+import { coaches, compileCoach } from "../domain/coach.js";
 import { roofEquipment } from "../vehicle-roofs.js";
 for (const mode of ["tram", "bus"]) {
   const tram = mode === "tram";
-  const w = tram ? 2.4 : 2.55;
+  const layout = coaches[mode];
+  const w = layout.width;
   const body = rearShell(w, tram);
   const { position, normal, uv } = body.attributes;
   assert.ok(uv.array.every((v) => Number.isFinite(v) && v >= 0 && v <= 1));
@@ -31,16 +33,7 @@ for (const mode of ["tram", "bus"]) {
     triangles += (g.index?.count || g.attributes.position.count) / 3;
   }
   const box = (x, y, z, w, h, d) => part(new T.BoxGeometry(w, h, d), x, y, z);
-  for (let j = 0; j < (tram ? 3 : 1); j++)
-    roofEquipment({
-      part,
-      box,
-      mode,
-      j,
-      w,
-      d: tram ? 28 / 3 - 0.46 : 12.8,
-      z: tram ? ((j - 1) * 28) / 3 : 0,
-    });
+  for (const car of layout.cars) roofEquipment({ part, box, layout, car });
   assert.ok(triangles < 3000);
   assert.ok(extent.min.x >= -w / 2 && extent.max.x <= w / 2);
   if (tram) assert.ok(Math.abs(extent.max.y + 0.025 - 5.5) < 0.001);
@@ -187,4 +180,42 @@ test("failed portrait capture restores the viewport, releases its scene and can 
   show(v, "rail", display, false, false);
   assert.equal(copies, 3);
   assert.deepEqual(viewport, original);
+});
+
+test("the contact strips move with the specified collector section", () => {
+  const { design } = coaches.tram;
+  const [front, middle, rear] = design.sections;
+  const layout = compileCoach({
+    ...design,
+    sections: [
+      { ...front, roof: middle.roof },
+      { ...middle, roof: front.roof },
+      rear,
+    ],
+  });
+  const contacts = [];
+  for (const car of layout.cars) {
+    roofEquipment({
+      layout,
+      car,
+      part(g) {
+        g.dispose();
+      },
+      box(x, y, z, w, h) {
+        if (Math.abs(y + h / 2 + 0.025 - 5.5) < 1e-6) contacts.push(z);
+      },
+    });
+  }
+  assert.equal(contacts.length, 2);
+  assert(
+    Math.abs((contacts[0] + contacts[1]) / 2 - layout.cars[0].centre) < 1e-8,
+  );
+  assert.throws(
+    () =>
+      compileCoach({
+        ...design,
+        sections: [front, { ...middle, roof: "unknown" }, rear],
+      }),
+    /roof equipment/,
+  );
 });

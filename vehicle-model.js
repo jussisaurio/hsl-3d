@@ -91,7 +91,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
   const open = !!interior;
   const glazing = open ? [] : null;
   const { paint, accent } = liveries[mode];
-  const { length, width: w, sections: n } = layout ? bodySize(layout) : fleetBodies[mode];
+  const { length, width: w } = layout ? bodySize(layout) : fleetBodies[mode];
   const pieces = [], boxes = new Map();
   const apertures = [];
   let doorStep;
@@ -124,19 +124,17 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
   }
   const bus = profile.surface === "road",
     tram = profile.surface === "rail";
-  const segment = length / n;
   if (profile.family === "rail") sm5({ box, part, near, furnish: interior?.carriage, layout });
   else if (profile.family === "ferry") ferry({ part, box, near, layout });
   else if (isCoach(mode)) {
-    for (let j = 0; j < n; j++) {
-      const car = layout.cars[j];
+    for (const car of layout.cars) {
       const { runningGear: gear, depth: d, pitch: step } = layout;
       const z = car.centre;
       const side = w / 2;
       const coach = (y, width, height, depth, c, r = 0, finish = 0) =>
         box(0, y, z, width, height, depth, c, r, finish);
-      if (j)
-        box(0, 1.71, z - segment / 2, w - 0.22, 2.58, 0.65, "#303742", 0.12);
+      if (car.joint != null)
+        box(0, 1.71, car.joint, w - 0.22, 2.58, 0.65, "#303742", 0.12);
       if (!near) {
         // Stack the visible bands so millimetre-scale trim never competes
         // for the same depth sample in a high-altitude view.
@@ -180,7 +178,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         }
         coach(2.825, w + 0.026, 0.301, d + 0.031, ink, 0.068);
         coach(3.017, w, 0.206, d, paint, 0.07);
-        interior.cabin({ part, box, layout, j, bus });
+        interior.cabin({ part, box, layout, car, bus });
       } else {
         coach(1.69, w, 2.85, d, paint, 0.23);
         coach(2.07, w + 0.026, 1.84, d + 0.035, ink, 0.21);
@@ -211,7 +209,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             box(s * (side - 0.01), 0.78, z, 0.055, 0.035, d - 0.12, accent);
         else coach(0.78, w + 0.035, 0.035, d - 0.12, accent);
       }
-      roofEquipment({ box, part, mode, w, d, z, j });
+      roofEquipment({ box, part, layout, car });
       for (let s of [-1, 1]) {
         const flank = s * (side + 0.04);
 
@@ -299,12 +297,12 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
               ink,
             );
           box(flank, 2.869, z, 0.05, 0.192, d - 0.12, accent);
-          if (j)
+          if (car.joint != null)
             for (let k = 0; k < 8; k++)
               box(
                 s * (side - 0.072),
                 1.68,
-                z - segment / 2 + (k - 3.5) * 0.051,
+                car.joint + (k - 3.5) * 0.051,
                 0.109,
                 2.63,
                 0.036,

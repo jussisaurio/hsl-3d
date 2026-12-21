@@ -1,3 +1,4 @@
+import { bodyLift, contactHeight } from "./domain/vehicle-datum.js";
 import * as T from "three";
 
 // Materials use the vehicle paint shader's sRGB inputs. All fittings are
@@ -64,10 +65,9 @@ function enclosure(width, height, depth) {
   return g;
 }
 
-export function roofEquipment({ box, part, mode, w, d, z, j }) {
-  const bus = mode === "bus",
-    tram = mode === "tram";
-  if (!bus && !tram) return;
+export function roofEquipment({ box, part, layout, car }) {
+  const { width: w, depth: d } = layout;
+  const { centre: z, roof } = car;
   // Offsets are coach-local, with negative longitudinal coordinates forward.
   function block(x, y, t, width, h, depth, tint) {
     box(x, y, z + t, width, h, depth, tint);
@@ -121,7 +121,7 @@ export function roofEquipment({ box, part, mode, w, d, z, j }) {
       block(0, h + 0.024, t + s * fan * 0.5, 0.135, 0.04, 0.135, edge);
     }
   }
-  if (bus) {
+  if (roof === "battery") {
     // Electric bus. A long equipment fairing houses the battery cassettes,
     // with an independent twin-fan pack aft and a clear front escape hatch.
     const h = hood(0, -0.55, 1.93, 0.268, 4.52, cover);
@@ -152,8 +152,8 @@ export function roofEquipment({ box, part, mode, w, d, z, j }) {
     for (const t of [-3, -1, 1, 3])
       block(s * 0.872, 3.318, t, 0.13, 0.048, 0.077, edge);
   }
-  if (j !== 1) {
-    const end = j === 0 ? -1 : 1;
+  if (roof !== "collector") {
+    const end = roof === "frontCooler" ? -1 : 1;
     cooler(end * 1.33, 1.57, 2.66, 1.02);
     const h = hood(0, -end * 2.08, 1.51, 0.224, 2.73, alloy);
     block(0, h + 0.013, -end * 2.08, 1.29, 0.033, 2.47, iron);
@@ -162,12 +162,12 @@ export function roofEquipment({ box, part, mode, w, d, z, j }) {
       block(x, h + 0.04, -end * 2.08, 0.585, 0.035, 2.32, casing);
       block(x, h + 0.066, -end * 1.41, 0.4, 0.026, 0.376, edge);
     }
-    if (j === 0) radio(-3.64);
+    if (end < 0) radio(-3.64);
     else hood(0.1, 3.544, 0.93, 0.108, 0.65);
     return;
   }
 
-  // Centre coach. The lower arm folds back from the base to the elbow.
+  // Current collector. The lower arm folds back from the base to the elbow.
   // The upper fork returns to the centreline so bends do not offset the shoe.
   for (const s of [-1, 1]) {
     hood(0, s * 3.077, 1.46, 0.206, 1.58);
@@ -194,11 +194,11 @@ export function roofEquipment({ box, part, mode, w, d, z, j }) {
   }
   strut([-0.343, 5.287, 0], [0.343, 5.287, 0], 0.046, iron);
   strut([-0.325, 4.46, 1.056], [0.325, 5.067, 0.281], 0.024, edge);
-  // The body sits 25 mm above the terrain. Both carbon strips finish at
-  // the 5.50 m contact wire with the coach on level track.
+  // Reference the contact face of each carbon strip to the overhead wire.
+  const shoe = contactHeight - bodyLift;
   for (const t of [-0.141, 0.141]) {
-    block(0, 5.435, t, 1.535, 0.044, 0.058, alloy);
-    block(0, 5.465, t, 1.485, 0.02, 0.061, cable);
+    block(0, shoe - 0.04, t, 1.535, 0.044, 0.058, alloy);
+    block(0, shoe - 0.01, t, 1.485, 0.02, 0.061, cable);
     for (const side of [-1, 1]) {
       strut([side * 0.753, 5.438, t], [side * 0.908, 5.393, t], 0.03, edge);
       strut([side * 0.908, 5.393, t], [side * 1.007, 5.234, t], 0.025, edge);

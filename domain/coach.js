@@ -33,6 +33,14 @@ export function compileCoach(design) {
         !(runningGear.inner < runningGear.outer)))
   )
     throw Error("Invalid coach running gear");
+  const { windscreen } = design;
+  if (
+    !sections.length ||
+    ![windscreen?.eyeX, windscreen?.aimX, windscreen?.aimInset].every(
+      Number.isFinite,
+    )
+  )
+    throw Error("Missing coach section or windscreen");
   const segment = length / sections.length;
   const depth = segment - jointGap;
   const pitch = (depth - 2 * endMargin) / bayCount;
@@ -55,7 +63,13 @@ export function compileCoach(design) {
   let windowSeat, display;
   let nextSlot = 0;
   const cars = sections.map(
-    ({ doors: entries, reverse = [], axleInset }, section) => {
+    (
+      { doors: entries, reverse = [], axleInset, roof = design.defaultRoof },
+      section,
+    ) => {
+      if (!["battery", "frontCooler", "rearCooler", "collector"].includes(roof))
+        throw Error("Invalid coach roof equipment");
+      const leading = section === 0;
       if (
         ![...entries, ...reverse].every(
           (i) => Number.isInteger(i) && i >= 0 && i < bayCount,
@@ -68,7 +82,7 @@ export function compileCoach(design) {
       const bays = Array.from({ length: bayCount }, (_, i) => {
         const local = (i - (bayCount - 1) / 2) * pitch;
         const z = centre + local;
-        const cab = section === 0 && i === 0;
+        const cab = leading && i === 0;
         const door = entries.includes(i);
         if (door) doors.push(z);
         const plinth = local > (design.raisedAfter ?? Infinity) ? 1.125 : 0.977;
@@ -97,7 +111,7 @@ export function compileCoach(design) {
               bank.push(seat);
               if (
                 !windowSeat &&
-                section === 0 &&
+                leading &&
                 side < 0 &&
                 window &&
                 offset > 0 &&
@@ -121,7 +135,14 @@ export function compileCoach(design) {
           split: design.doorStyle === "split" && !cab,
         };
       });
-      return { centre, bays, axle: depth / 2 - axleInset };
+      return {
+        centre,
+        bays,
+        axle: depth / 2 - axleInset,
+        roof,
+        cab: leading,
+        joint: leading ? null : centre - segment / 2,
+      };
     },
   );
   if (!windowSeat)
@@ -156,10 +177,34 @@ export function compileCoach(design) {
       operator.control === "wheel"
         ? { pitch: columnPitch, x: driverX, y: 1.585, z: driver.z - 0.417 }
         : null,
-    eye: {
-      x: -windowSeat.x - 0.09,
-      y: windowSeat.y + 0.806,
-      z: windowSeat.z - 0.035,
+    // Coordinates in the mounted frame, after mirroring the coach shell.
+    // The leading section rotates both ends of each sightline together.
+    views: {
+      passenger: {
+        eye: {
+          x: -windowSeat.x - 0.09,
+          y: windowSeat.y + 0.806,
+          z: windowSeat.z - 0.035,
+        },
+        aim: { x: 4.85, y: 1.84, z: windowSeat.z - 3.48 },
+        portrait: { aim: { x: 4.85, y: 1.65, z: windowSeat.z - 3.86 } },
+      },
+      driver: {
+        eye: { x: -driver.x, y: 1.966, z: nose + 0.842 },
+        aim: { x: -driver.x, y: -0.48, z: nose - 7.5 },
+        portrait: { aim: { x: -driver.x, y: 0.344, z: nose - 7.5 } },
+      },
+      windscreen: {
+        eye: { x: -windscreen.eyeX, y: 2.035, z: -length / 2 - 1.55 },
+        aim: {
+          x: -windscreen.aimX,
+          y: 1.935,
+          z: -length / 2 + windscreen.aimInset,
+        },
+        portrait: {
+          eye: { x: -windscreen.eyeX, y: 2.035, z: -length / 2 - 2.16 },
+        },
+      },
     },
   };
 }

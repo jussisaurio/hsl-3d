@@ -39,8 +39,8 @@ export function checkCarriage(geometry, boxes, mode = "train") {
   const point = new Vector3();
   const axis = new Vector3(0, Math.sin(0.83), Math.cos(0.83));
   const hub = new Vector3(0.614, 1.585, -5.907);
-  const x = mode === "train" ? train.window.x : mode === "tram" ? 0 : 0.65;
-  const z = mode === "train" ? train.window.z : mode === "tram" ? -12.6 : -5.2;
+  const x = mode === "train" ? train.views.window.eye.x : mode === "tram" ? 0 : 0.65;
+  const z = mode === "train" ? train.views.window.eye.z : mode === "tram" ? -12.6 : -5.2;
   const { coat, uv } = geometry.attributes;
   const camera = new PerspectiveCamera(65, 1.6, 0.1, 200);
   const frustum = new Frustum();

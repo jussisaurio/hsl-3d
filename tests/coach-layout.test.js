@@ -45,8 +45,7 @@ for (const [name, layout] of Object.entries({ ...coaches, variant })) {
         { mode, x: 0, z: 0, angle: 0 },
         false,
         () => 0,
-        true,
-        true,
+        "passenger",
         layout,
       );
       const eye = new T.Vector3().setFromSphericalCoords(
@@ -164,4 +163,32 @@ test("reject invalid physical and operator data before building meshes", () => {
       () => compileCoach({ ...coachDesigns.bus, ...change }),
       /running gear/,
     );
+});
+
+test("named mounts follow changed operator and windscreen positions", () => {
+  const layout = compileCoach({
+    ...coachDesigns.bus,
+    length: 14.2,
+    driverX: 0.51,
+    windscreen: { eyeX: 0.27, aimX: 0.35, aimInset: 1.13 },
+  });
+  const v = { mode: "bus", x: 0, z: 0, angle: 0 };
+  for (const portrait of [false, true]) {
+    for (const view of ["driver", "windscreen"]) {
+      const pose = cabView(v, portrait, () => 0, view, layout);
+      const eye = new T.Vector3().setFromSphericalCoords(
+        pose.distance,
+        Math.PI / 2 - pose.pitch,
+        pose.yaw,
+      );
+      assert(Math.abs(eye.x + (view === "driver" ? 0.51 : 0.27)) < 1e-8);
+      assert(Math.abs(pose.aim.x + (view === "driver" ? 0.51 : 0.35)) < 1e-8);
+      if (view === "windscreen")
+        assert(Math.abs(eye.z + 7.1 + (portrait ? 2.16 : 1.55)) < 1e-8);
+    }
+  }
+  assert.throws(
+    () => cabView(v, false, () => 0, "missing", layout),
+    /Unknown camera mount/,
+  );
 });

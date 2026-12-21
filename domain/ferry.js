@@ -131,7 +131,7 @@ export function compileFerry(design) {
     deck: {
       eye: { x: 0, y: height + 1.66, z: -towerEnd - 0.84 },
       aim: { x: 1.8, y: height + 0.95, z: -21 },
-      portraitX: 6.4,
+      portrait: { aim: { x: 6.4, y: height + 0.95, z: -21 } },
     },
     bridge: {
       eye: { x: 0, y: bridge.sill + 0.78, z: -bridge.glazingEnd - 0.19 },
