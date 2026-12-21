@@ -12,6 +12,7 @@ function fixture(hidden = false) {
     ready = true;
   const host = Object.assign(new EventTarget(), {
     requestAnimationFrame(fn) {
+      assert.equal(fn[Symbol.for("hsl.mapFrame")], true);
       queued.set(id, fn);
       return id++;
     },

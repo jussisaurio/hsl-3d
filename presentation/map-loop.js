@@ -61,6 +61,10 @@ export function mountMapLoop({
     }
   }
 
+  // The release probe times the entire callback, including skipped draws.
+  // Its identity must survive minification and changes to the HUD.
+  tick[Symbol.for("hsl.mapFrame")] = true;
+
   const detach = onSuspension(
     () => {
       suspended = true;

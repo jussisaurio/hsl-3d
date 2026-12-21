@@ -207,6 +207,7 @@ try {
       },
       { capture: true, passive: true },
     );
+    const mapFrame = Symbol.for("hsl.mapFrame");
     const raf = requestAnimationFrame;
     window.requestAnimationFrame = (f) =>
       raf((t) => {
@@ -214,6 +215,8 @@ try {
         f(t);
         if (
           current ||
+          f[mapFrame] ||
+          // The pinned production control predates the map loop marker.
           (String(f).includes("requestAnimationFrame(") &&
             String(f).includes("#fps"))
         ) {
