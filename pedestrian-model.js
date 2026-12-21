@@ -123,7 +123,11 @@ export function assemblePerson(close) {
       ],
       14,
     );
-    head({ oval, add, indexed: true });
+    head({
+      indexed: true,
+      add: (g, x, y, z, part) => add(g, x, y, z, part.joint),
+      oval: (x, y, z, w, h, d, part) => oval(x, y, z, w, h, d, part.joint),
+    });
     wardrobe({ rings, add });
     // Grip, case and inset display are posed with the right forearm.
     add(

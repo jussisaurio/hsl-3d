@@ -1,23 +1,30 @@
+import { headParts, headFinish } from "./domain/head-parts.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import { decodeMap } from "./decode-map.js";
 import { uploadSlot } from "./uploads.js";
 import * as T from "three";
-// Pupil midpoint (x, y), interpupillary distance, and lip line (y),
-// measured in pixels from the top left of the original 1254 square sheet.
-export const features = new Float32Array([
-  160, 117, 129, 251, 472, 108, 134, 245, 786, 114, 135, 244, 1099, 114, 124,
-  242, 162, 415, 124, 553, 474, 418, 128, 554, 786, 421, 117, 563, 1103, 414,
-  124, 558, 163, 736, 125, 872, 475, 725, 128, 860, 787, 736, 124, 875, 1105,
-  725, 127, 858, 156, 1048, 125, 1183, 473, 1050, 124, 1187, 787, 1056, 123,
-  1190, 1104, 1046, 125, 1185,
-]);
+import { commuterSheet, compilePortraits, hairTone, hairCut } from "./domain/portrait-sheet.js";
+
+const { landmarks, traits, count } = compilePortraits(commuterSheet);
+export const portraitProfile = `
+ uniform vec4 faceTraits[${count}];
+ float faceIndex(float seed) {
+   return clamp(floor(seed*${count}.),0.,${count-1}.);
+ }
+`;
+export const cabinHair = `
+ float tone=faceTraits[int(identity.x)].x;
+ if(tone==${hairTone.dark}.)tint*=.44;
+ if(tone==${hairTone.silver}.)tint=mix(tint,vec3(.143,.132,.107),.78);
+`;
 export const portraits = {
   fabricSheet: { value: null },
   fabricReady: { value: false },
   faceSheet: { value: null },
   faceReady: { value: false },
-  landmarks: { value: features },
+  landmarks: { value: landmarks },
+  faceTraits: { value: traits },
 };
 let requested = false;
 export function loadPortraits() {
@@ -55,20 +62,24 @@ export function loadPortraits() {
   }
 }
 
+const fallbackJoints = Object.values(headParts)
+  .filter(part => part.finish === headFinish.fallback)
+  .map(part => `kind==${part.joint}.`).join("||");
 export const portraitVertex = `
   // Keep the eyes, mouth and skin in the head's rest coordinates, even
   // as the character looks around, bends, blinks or changes expression.
-  float id=min(15.,floor(gait.z*16.));
+  float id=faceIndex(gait.z);
+  vec4 traits=faceTraits[int(id)];
   float timer=shoes.w*(.51+.27*gait.z)+gait.w*21.31;
   float blink=1.-smoothstep(.007,.045,abs(fract(timer)-.5));
   identity=vec2(id,blink);
   if(faceReady){
-    if(id<8.)hair*=vec3(.39,.412,.45);
-    if(id==11.||id==13.||id==15.)hair=mix(hair,vec3(.388,.375,.354),.79);
-    if(id==12.||id==14.)hair=mix(hair,vec3(.484,.346,.229),.38);
-    if(id==9.||id==1.||id==2.||id==11.)haircut=min(.68,haircut);
-    if(id==10.||id==8.||id==14.||id==5.)haircut=haircut<.23?haircut:max(haircut,.78);
-    if(kind>=11.&&kind<=14.&&position.z>.06){
+    if(traits.x==${hairTone.dark}.)hair*=vec3(.39,.412,.45);
+    if(traits.x==${hairTone.silver}.)hair=mix(hair,vec3(.388,.375,.354),.79);
+    if(traits.x==${hairTone.auburn}.)hair=mix(hair,vec3(.484,.346,.229),.38);
+    if(traits.y==${hairCut.short}.)haircut=min(.68,haircut);
+    if(traits.y==${hairCut.long}.)haircut=haircut<.23?haircut:max(haircut,.78);
+    if(${fallbackJoints}){
       gl_Position=vec4(2.,2.,2.,1.);return;
     }
   }
@@ -76,10 +87,16 @@ export const portraitVertex = `
 export const portraitFragment = `
  uniform sampler2D faceSheet;
  uniform bool faceReady;
- uniform vec4 landmarks[16];
+ uniform vec4 landmarks[${count}];
+ uniform vec4 faceTraits[${count}];
+ vec3 cheekColour(float id){
+   return faceTraits[int(id)].w>.5?vec3(.663,.48,.408):vec3(.758,.582,.531);
+ }
  vec3 complexion(vec3 coord,vec3 base,vec2 person){
    vec4 reg=landmarks[int(person.x)];
-   vec2 centre=vec2(mod(person.x,4.),floor(person.x/4.))+.5;
+   const vec2 pixels=vec2(${commuterSheet.width}.,${commuterSheet.height}.);
+   const vec2 grid=vec2(${commuterSheet.columns}.,${commuterSheet.rows}.);
+   vec2 centre=floor(reg.xy*grid/pixels)+.5;
    float x=coord.x;
    float y=coord.y;
    float dx=abs(x);
@@ -93,7 +110,7 @@ export const portraitFragment = `
    vertical-=.14*eye*lift*(1.-smoothstep(.005,.016,abs(lift)));
    vertical+=.008*lid;
    vec2 source=reg.xy+vec2(x*reg.z/.064,-vertical*(reg.w-reg.y)/.061);
-   vec2 uv=clamp(source/1254.,(centre-.474)*.25,(centre+.474)*.25);
+   vec2 uv=clamp(source/pixels,(centre-.474)/grid,(centre+.474)/grid);
    vec3 texel=texture2D(faceSheet,uv).rgb;
    float crease=(1.-smoothstep(.0007,.002+fwidth(y),abs(lift+.0025)))*lid;
    texel*=1.-crease*.63;

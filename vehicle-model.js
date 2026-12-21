@@ -1,3 +1,4 @@
+import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
 import { hasBody, isCoach, vehicleProfiles } from "./domain/fleet-assets.js";
 import { bodySize, fleetBodies } from "./domain/fleet.js";
 import {leafTag} from "./domain/coach-doors.js";
@@ -58,11 +59,11 @@ function assemble(parts, mode) {
       coat[4 * dst] = rgb.r;
       coat[4 * dst + 1] = rgb.g;
       coat[4 * dst + 2] = rgb.b;
-      if (finish === 22) {
+      if (finish === headFinish.skin) {
         // Seat number in integer U, head depth in fractional material ID.
         uv[2 * dst] = tex[2 * i] + 0.5 + portrait.getX(i);
         uv[2 * dst + 1] = portrait.getY(i);
-        coat[4 * dst + 3] = 22.25 + portrait.getZ(i);
+        coat[4 * dst + 3] = faceDepthOrigin + portrait.getZ(i);
       } else {
         uv[2 * dst] = flip ? 1 - tex[2 * i] : tex[2 * i];
         uv[2 * dst + 1] = tex[2 * i + 1];

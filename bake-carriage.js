@@ -1,3 +1,4 @@
+import { headFinish } from "./domain/head-parts.js";
 import { train } from "./domain/train.js";
 import { closeModel } from "./cabin-model.js";
 import { layoutCarriage } from "./carriage-atlas.js";
@@ -7,13 +8,14 @@ import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 
+const movable = new Set([41, ...Object.values(headFinish), 13]);
 const geometry = closeModel("train").body;
 const { position, coat } = geometry.attributes;
 const faces = [],
   charts = [];
 for (let i = 0; i < position.count; i += 3) {
   const k = Math.floor(coat.getW(i));
-  if (k === 41 || k === 22 || k === 23 || k === 24 || k === 13) continue; // passengers can move
+  if (movable.has(k)) continue; // passengers can move
   if (
     [i, i + 1, i + 2].every((j) => position.getY(j) < 0.6) ||
     [i, i + 1, i + 2].every((j) => position.getY(j) > 3.25)

@@ -1,3 +1,4 @@
+import { headParts as parts } from "./domain/head-parts.js";
 import * as T from "three";
 
 // Head sections in millimetres. Concentrate meridians around the eyes and
@@ -80,7 +81,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
         indices.push(a - count, b - count, a, a, b - count, b);
       }
     // Close the scalp and hair crown so top-down cameras see no pinhole.
-    if (kind === 1 || kind === 2) {
+    if (kind.cap) {
       const top = (rows.length - 1) * count;
       for (let i = 1; i < count - 1; i++)
         indices.push(top, top + i, top + i + 1);
@@ -96,7 +97,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     g.computeVertexNormals();
     add(indexed ? g : g.toNonIndexed(), 0, 0, 0, kind);
   }
-  patch(1, profile, true);
+  patch(parts.scalp, profile, true);
   function strip(kind, points, lift = 2) {
     const row = (t) =>
       points.map(([x, y, h]) => [x, y + t * h, surface(x, y + t * h) + lift]);
@@ -111,13 +112,13 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       s * 0.079,
       1.644,
       0.011,
-      1,
+      parts.ear,
     );
-    oval(s * 0.087, 1.645, 0.015, 0.008, 0.02, 0.012, 13);
+    oval(s * 0.087, 1.645, 0.015, 0.008, 0.02, 0.012, parts.innerEar);
     const side = (pts) =>
       s > 0 ? pts : pts.map(([x, y, h]) => [-x, y, h]).reverse();
     strip(
-      14,
+      parts.eye,
       side([
         [17, 1664, 0.5],
         [25, 1665, 3],
@@ -127,7 +128,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       ]),
     );
     strip(
-      11,
+      parts.shadow,
       side([
         [26, 1665, 1.4],
         [29, 1665, 3.9],
@@ -137,7 +138,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       3.7,
     );
     strip(
-      12,
+      parts.brow,
       side([
         [16, 1679, 1.5],
         [26, 1682, 2.4],
@@ -148,7 +149,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       2.6,
     );
     strip(
-      11,
+      parts.shadow,
       side([
         [6, 1627, 0.5],
         [10, 1627, 1.5],
@@ -157,7 +158,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       2.2,
     );
   }
-  strip(13, [
+  strip(parts.lip, [
     [-24, 1604, 0.5],
     [-14, 1603, 3],
     [-5, 1603, 4],
@@ -167,7 +168,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     [24, 1604, 0.5],
   ]);
   strip(
-    11,
+    parts.shadow,
     [
       [-22, 1604, 0.3],
       [0, 1602, 0.88],
@@ -246,7 +247,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       hair[j] = refined;
     }
   }
-  patch(2, hair, true);
+  patch(parts.hair, hair, true);
   // Back and sides of a shoulder-length haircut. The inner return
   // closes the ends of the locks at the nape for upward-looking cameras.
   if (indexed) {
@@ -277,18 +278,18 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       }
       locks.push(row);
     }
-    patch(15, locks);
+    patch(parts.locks, locks);
     patch(
-      15,
+      parts.locks,
       locks.map((row) =>
         row.map(([x, y, z]) => [0.89 * x, y, 0.87 * z]).reverse(),
       ),
     );
-    patch(15, [locks[0].map(([x, y, z]) => [x * 0.89, y, z * 0.87]), locks[0]]);
+    patch(parts.locks, [locks[0].map(([x, y, z]) => [x * 0.89, y, z * 0.87]), locks[0]]);
     for (const side of [0, 26]) {
       const edge = locks.map((row) => row[side]);
       const inner = edge.map(([x, y, z]) => [0.89 * x, y, 0.87 * z]);
-      patch(15, side ? [inner, edge] : [edge, inner]);
+      patch(parts.locks, side ? [inner, edge] : [edge, inner]);
     }
     // Slim rounded frames just in front of the bridge and brows.
     for (const s of [-1, 1]) {
@@ -306,7 +307,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
         );
       }
       const curve = new T.CatmullRomCurve3(rim, true);
-      add(new T.TubeGeometry(curve, 24, 0.00167, 5, true), 0, 0, 0, 17);
+      add(new T.TubeGeometry(curve, 24, 0.00167, 5, true), 0, 0, 0, parts.glasses);
       add(
         new T.TubeGeometry(
           new T.CatmullRomCurve3([
@@ -322,7 +323,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
         0,
         0,
         0,
-        17,
+        parts.glasses,
       );
     }
     add(
@@ -339,7 +340,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       0,
       0,
       0,
-      17,
+      parts.glasses,
     );
   }
   // Turned wool cuff. The vertex shader tucks it away for other styles.
@@ -350,22 +351,28 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     [1718, 88, -84, 127],
   ];
   patch(
-    16,
+    parts.cuff,
     cuff.map((r) => angles.map((a) => section(r, a))),
     true,
   );
 }
 
+// Compile joint membership from the same parts that build the mesh.
+function joints(parts) {
+  return [...new Set(parts.map(part => part.joint))]
+    .map(joint => `kind==${joint}.`).join("||");
+}
+export const isHead = joints(Object.values(parts));
 export const headPaint = `
-   if(kind==1. || kind==2. || (kind>=11. && kind<=17.)){
-      if(kind==17.){
+   if(face){
+      if(kind==${parts.glasses.joint}.){
         float frames=fract(gait.z*5.7+gait.w*3.91);
         if(frames>.38){gl_Position=vec4(2.,2.,2.,1.);return;}
         pigment=mix(vec3(.084,.062,.047),vec3(.295,.251,.18),style);
       }
       float y=position.y;
       float shape=fract(13.45*gait.w+7.82*gait.z);
-      if(kind==1.&&y<1.564)p.x*=1.+.11*(1.-smoothstep(1.51,1.564,y));
+      if(kind==${parts.scalp.joint}.&&y<1.564)p.x*=1.+.11*(1.-smoothstep(1.51,1.564,y));
       float jaw=smoothstep(1.528,1.569,y)*(1.-smoothstep(1.58,1.657,y));
       p.x*=1.+jaw*(shape-.5)*.175;
       p.y+=smoothstep(1.52,1.68,y)*(shape-.5)*.021;
@@ -373,7 +380,7 @@ export const headPaint = `
       float front=smoothstep(.04,.11,position.z);
       float socket=(1.-smoothstep(.0,.022,abs(y-1.665)))*smoothstep(.009,.025,cheek)*(1.-smoothstep(.045,.065,cheek));
       vec3 wool=mix(jacket*.68,vec3(.17,.18,.21),.55);
-      if(kind==1.){
+      if(kind==${parts.scalp.joint}.){
         // Tuck the scalp below the styled crown, including the swept side.
         float scalp=haircut<.23?smoothstep(1.677,1.71,y):haircut>.71?smoothstep(1.697,1.732,y):smoothstep(1.719,1.754,y);
         p.x*=1.-.21*scalp;
@@ -386,11 +393,11 @@ export const headPaint = `
         pigment=mix(pigment,hair*.64,beard*.52*(1.-step(.71,haircut)));
         pigment=mix(pigment,hair,scalp);
       }
-      if(kind==11.)pigment=mix(vec3(.051,.041,.039),skin,y<1.64?.4:.0);
-      if(kind==12.)pigment=hair*.65;
-      if(kind==13.)pigment=skin*vec3(.89,.625,.66);
-      if(kind==14.)pigment=skin*.54+vec3(.224,.219,.205);
-      if(kind==15.){
+      if(kind==${parts.shadow.joint}.)pigment=mix(vec3(.051,.041,.039),skin,y<1.64?.4:.0);
+      if(kind==${parts.brow.joint}.)pigment=hair*.65;
+      if(kind==${parts.lip.joint}.||kind==${parts.innerEar.joint}.)pigment=skin*vec3(.89,.625,.66);
+      if(kind==${parts.eye.joint}.)pigment=skin*.54+vec3(.224,.219,.205);
+      if(kind==${parts.locks.joint}.){
         if(haircut<=.71){gl_Position=vec4(2.,2.,2.,1.);return;}
         pigment=hair*(.67+.26*smoothstep(1.49,1.69,y));
         float loosen=1.-smoothstep(1.49,1.68,y);
@@ -399,11 +406,11 @@ export const headPaint = `
         p.x+=loosen*.013*sin(shoes.w*2.+7.*gait.w);
         p.x*=1.-.097*loosen;
       }
-      if(kind==16.){
+      if(kind==${parts.cuff.joint}.){
         pigment=wool*.82;
         if(haircut>=.23)p=vec3(0.,1.7,0.);
       }
-      if(kind==2.){
+      if(kind==${parts.hair.joint}.){
         float crown=smoothstep(1.654,1.795,y);
         pigment=hair*(.63+.5*crown);
         if(haircut<.23){
@@ -421,7 +428,7 @@ export const headPaint = `
           p.x+=.011*crown*sin(id*9.52);
         }else{
           float frontEdge=smoothstep(.023,.105,position.z);
-          float recede=(id==11.||id==15.)?.015:.004;
+          float recede=traits.z;
           float roots=1.-smoothstep(1.703,1.78,y);
           p.y+=frontEdge*roots*(recede+.006*sin(abs(position.x)*35.));
           p.z-=frontEdge*roots*recede*.15;

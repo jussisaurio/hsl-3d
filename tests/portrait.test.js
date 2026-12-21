@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { headParts, headFinish } from "../domain/head-parts.js";
 import { head } from "../pedestrian-head.js";
-import { features, portraits, loadPortraits } from "../portrait.js";
+import {
+  commuterSheet,
+  compilePortraits,
+  hairTone,
+  hairCut,
+} from "../domain/portrait-sheet.js";
+import { portraits, loadPortraits } from "../portrait.js";
 
 let bytes = 0;
 for (const name of ["commuters", "outerwear"]) {
@@ -9,22 +16,77 @@ for (const name of ["commuters", "outerwear"]) {
     new URL("../public/" + name + ".webp", import.meta.url),
   );
   assert.equal(data.toString("ascii", 8, 16), "WEBPVP8 ");
-  assert.equal(data.readUInt16LE(26), 1254);
-  assert.equal(data.readUInt16LE(28), 1254);
+  assert.equal(
+    data.readUInt16LE(26),
+    name === "commuters" ? commuterSheet.width : 1254,
+  );
+  assert.equal(
+    data.readUInt16LE(28),
+    name === "commuters" ? commuterSheet.height : 1254,
+  );
   bytes += data.length;
 }
 assert(bytes <= 640 * 1024);
-assert.equal(features.length, 64);
-for (let id = 0; id < 16; id++) {
-  const [x, y, spacing, lip] = features.slice(4 * id, 4 * id + 4);
-  const size = 1254 / 4;
-  const localX = x - (id % 4) * size,
-    localY = y - Math.floor(id / 4) * size;
-  assert(localX - spacing / 2 > 8 && localX + spacing / 2 < size - 8);
-  assert(
-    localY > 8 && y + 100 < lip && lip - Math.floor(id / 4) * size < size - 8,
+const { width, height, rows, columns, faces } = commuterSheet;
+const features = portraits.landmarks.value;
+assert.equal(features.length, faces.length * 4);
+assert.equal(portraits.faceTraits.value.length, features.length);
+for (const [i, face] of faces.entries()) {
+  const [x, y, spacing, lip] = features.slice(i * 4, i * 4 + 4);
+  assert.deepEqual(
+    [x, y, spacing, lip],
+    [...face.eyes, face.spacing, face.lip],
   );
+  const w = width / columns,
+    h = height / rows;
+  assert((x % w) - spacing / 2 > 8 && (x % w) + spacing / 2 < w - 8);
+  assert(y % h > 8 && y + 100 < lip && lip % h < h - 8);
 }
+
+// Non-square layout, sparse occupancy and casting order unrelated to UVs.
+const silver = {
+  eyes: [250, 45],
+  spacing: 42,
+  lip: 83,
+  tone: "silver",
+  cut: "short",
+  recessed: true,
+};
+const warm = {
+  eyes: [50, 45],
+  spacing: 32,
+  lip: 72,
+  cheek: "warm",
+  tone: "dark",
+};
+const compile = (...faces) =>
+  compilePortraits({ width: 300, height: 120, rows: 1, columns: 3, faces });
+const cast = compile(silver, warm);
+assert.deepEqual(
+  cast.traits,
+  new Float32Array([
+    hairTone.silver,
+    hairCut.short,
+    0.015,
+    0,
+    hairTone.dark,
+    hairCut.natural,
+    0.004,
+    1,
+  ]),
+);
+assert.deepEqual(
+  compile({ ...silver, eyes: [150, 45] }, warm).traits,
+  cast.traits,
+);
+assert.deepEqual(
+  compile(warm, silver).traits.slice(4),
+  cast.traits.slice(0, 4),
+);
+assert.throws(() => compile(silver, silver), /registration/);
+assert.throws(() => compile({ ...warm, lip: 121 }), /registration/);
+assert.throws(() => compile({ ...silver, spacing: 105 }), /registration/);
+assert.throws(() => compile({ ...silver, tone: "unknown" }), /styling/);
 function meshes(indexed) {
   const shapes = [];
   head({
@@ -38,11 +100,24 @@ function meshes(indexed) {
           normal.array.every(Number.isFinite),
       );
       assert(!g.index || g.index.array.every((i) => i < position.count));
-      shapes.push([kind, g.index?.count ?? position.count, position.count]);
+      shapes.push([
+        kind.joint,
+        g.index?.count ?? position.count,
+        position.count,
+      ]);
     },
   });
   return shapes;
 }
+// A joint hidden by a loaded portrait may never include permanent geometry.
+const fallback = new Set(
+  Object.values(headParts)
+    .filter((part) => part.finish === headFinish.fallback)
+    .map((part) => part.joint),
+);
+for (const part of Object.values(headParts))
+  assert.equal(fallback.has(part.joint), part.finish === headFinish.fallback);
+assert.equal(headParts.innerEar.finish, headFinish.ear);
 const detailed = meshes(true);
 assert.deepEqual(
   detailed.filter(([k]) => k !== 15 && k !== 17).map(([k, n]) => [k, n]),

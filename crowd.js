@@ -11,12 +11,13 @@ import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import {
   loadPortraits,
   portraits,
+  portraitProfile,
   portraitVertex,
   portraitFragment,
 } from "./portrait.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
 import { person } from "./pedestrian-model.js";
-import { headPaint } from "./pedestrian-head.js";
+import { headPaint, isHead } from "./pedestrian-head.js";
 import { wardrobeGLSL, outerwearGLSL } from "./wardrobe.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
 import * as T from "three";
@@ -37,6 +38,7 @@ const shader = new T.ShaderMaterial({
   uniforms: { ...uniforms, ...portraits },
   vertexShader: `
  uniform bool faceReady,fabricReady;
+ ${portraitProfile}
  attribute vec3 origin,axisScale,coatTint;
  attribute vec2 joint;
  attribute vec4 gait,legs,shoes,grip;
@@ -76,7 +78,8 @@ const shader = new T.ShaderMaterial({
    float haircut=fract(4.79*gait.z+17.26*gait.w);
    ${portraitVertex}
    float bulk=.84+.217*fract(17.23*gait.w+7.61*gait.z);
-   p.x*=kind==1.||kind==2.||(kind>=11.&&kind<=17.)?.98+.07*style:bulk;
+   bool face=${isHead};
+   p.x*=face?.98+.07*style:bulk;
    pigment=jacket;
    if(kind==0.){
      if(!seated)p.y-=smoothstep(.59,.62,style)*.158*(1.-smoothstep(.87,1.19,p.y));
@@ -158,7 +161,6 @@ const shader = new T.ShaderMaterial({
        p=mix(p,posed,abs(grip.x));
        n=mix(n,aimDown(normal,bone),abs(grip.x));
      }
-     bool face=kind==1.||kind==2.||(kind>=11.&&kind<=17.);
      if(face){
        float pitch=checking?.32:(.076+.067*sin(shoes.w*1.35+gait.w*54.))*(1.-gait.y);
        bend(p,n,1.535,mix(pitch,-.13,attention));

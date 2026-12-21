@@ -1,3 +1,4 @@
+import { headFinish } from "./domain/head-parts.js";
 import { driverSlot } from "./domain/coach.js";
 import { head as sculptedHead } from "./pedestrian-head.js";
 import * as T from "three";
@@ -264,8 +265,7 @@ export function rider(
   const pitch = phone ? 0.35 : driver ? 0.025 : random() * 0.13 - 0.055;
   const head = (g, color, finish = 15) => {
     // Capture undeformed face coordinates before the rider turns or leans.
-    // 22 is the main skin, 23 the fallback eye and mouth geometry.
-    if (close && finish === 22) {
+    if (close && finish === headFinish.skin) {
       const p = g.attributes.position;
       const coords = new T.BufferAttribute(new Float32Array(p.count * 3), 3);
       for (let i = 0; i < p.count; i++)
@@ -284,16 +284,8 @@ export function rider(
   if (driver && close) {
     // Reuse the pedestrian head at seated eye height. The cabin material
     // uses a baked colour per part, so tuck the scalp under the hair here.
-    function add(g, x, y, z, kind) {
-      if (kind === 15 || kind === 16) return;
-      const colour = {
-        1: skin,
-        2: "#523e34",
-        11: "#21191a",
-        12: "#3a2a27",
-        13: "#985b51",
-        14: "#dbcbaf",
-      }[kind];
+    function add(g, x, y, z, { finish, colour = skin }) {
+      if (finish === undefined) return;
       if (!g.attributes.uv)
         g.setAttribute(
           "uv",
@@ -302,7 +294,7 @@ export function rider(
             2,
           ),
         );
-      if (kind === 1) {
+      if (finish === headFinish.skin) {
         const p = g.attributes.position;
         for (let i = 0; i < p.count; i++) {
           const a = T.MathUtils.smoothstep(p.getY(i), 1.703, 1.746);
@@ -314,7 +306,6 @@ export function rider(
           );
         }
       }
-      const finish = kind === 2 ? 24 : x !== 0 ? 25 : kind === 1 ? 22 : 23;
       head(g.translate(x, y - 0.884, z), colour, finish);
     }
     function oval(x, y, z, a, b, c, k) {
@@ -415,7 +406,7 @@ export function rider(
         ],
       ),
       skin,
-      22,
+      headFinish.skin,
     );
     const crest = 0.906 + random() * 0.026;
     const parting = random() < 0.5 ? 1 : -1;
@@ -442,7 +433,7 @@ export function rider(
         true,
       ), // A cap across the long fringe would cover the eyes.
       hair,
-      24,
+      headFinish.hair,
     );
     // Small eye sockets stop the lit face reading as a featureless sphere.
     for (const side of [-1, 1]) {
@@ -451,13 +442,13 @@ export function rider(
           .rotateY(side * 0.41)
           .translate(0.032 * side, 0.78, 0.112),
         "#372721",
-        23,
+        headFinish.fallback,
       );
     }
     head(
       new T.PlaneGeometry(0.034, 0.005).translate(0, 0.712, 0.116),
       "#895044",
-      23,
+      headFinish.fallback,
     );
   }
   for (const side of [-1, 1]) {

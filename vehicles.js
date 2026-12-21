@@ -1,3 +1,4 @@
+import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
 import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
@@ -21,7 +22,7 @@ import {cabLightingGLSL} from "./cab-light.js";
 import {loadTimber,promenade,promenadeGLSL} from "./promenade.js";
 import { ferryPose } from "./simulation/ferry-motion.js";
 import { coachGrade } from "./domain/coach-grade.js";
-import { loadPortraits, portraits, portraitFragment } from "./portrait.js";
+import { loadPortraits, portraits, portraitProfile, cabinHair, portraitFragment } from "./portrait.js";
 import { selectCoaches, projectCoach } from "./road-light.js";
 import { shadeDeck, deckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
@@ -229,6 +230,7 @@ const paintShader = new T.ShaderMaterial({
  #endif
  #ifdef CARRIAGE
  uniform bool faceReady;
+ ${portraitProfile}
  varying vec3 restHead;
  flat varying vec2 identity;
  #endif
@@ -236,6 +238,7 @@ const paintShader = new T.ShaderMaterial({
  varying vec3 coachNormal;
  attribute vec4 motion;
  uniform bool faceReady;
+ ${portraitProfile}
  varying vec3 restHead;
  flat varying vec2 identity;
  flat varying float row;
@@ -304,13 +307,13 @@ const paintShader = new T.ShaderMaterial({
    nn=c*nn+s*cross(axis,nn)+(1.-c)*axis*dot(axis,nn);
  }
  #endif
- bool head=coat.a>=22.&&coat.a<=25.;
+ bool head=coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.;
  float seat=floor(uv.x);
  float seed=fract(seat*.618034+motion.y);
- restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-22.25);
+ restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-${faceDepthOrigin});
  float blinkPhase=waveTime*(.217+.093*seed)+seed*31.7;
- identity=vec2(min(15.,floor(seed*16.)),1.-smoothstep(.004,.023,abs(fract(blinkPhase)-.5)));
- if(coat.a==23.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
+ identity=vec2(faceIndex(seed),1.-smoothstep(.004,.023,abs(fract(blinkPhase)-.5)));
+ if(coat.a==${headFinish.fallback}.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
  if(head&&seat==${driverSlot}.){
    vec2 pivotHead=DRIVER_PIVOT;
    float turn=.049*sin(waveTime*.87+seed*51.)+.104*pow(max(0.,sin(waveTime*.54+seed*7.)),18.);
@@ -326,12 +329,12 @@ const paintShader = new T.ShaderMaterial({
  }
  #endif
  #ifdef CARRIAGE
- restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-22.25);
+ restHead=vec3(fract(uv.x)-.5,uv.y,coat.a-${faceDepthOrigin});
  float seatSeed=fract(floor(uv.x)*.618034+(${sign.active}?0.:.328));
  float phase=waveTime*(.219+.084*seatSeed)+seatSeed*23.;
- identity=vec2(floor(16.*seatSeed),1.-smoothstep(.004,.023,abs(fract(phase)-.5)));
- if(coat.a==23.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
- if((coat.a>=22.&&coat.a<=25.)||coat.a==41.){
+ identity=vec2(faceIndex(seatSeed),1.-smoothstep(.004,.023,abs(fract(phase)-.5)));
+ if(coat.a==${headFinish.fallback}.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
+ if((coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.)||coat.a==41.){
    if(!${sign.active} && seatSeed<.41){gl_Position=vec4(0.,0.,2.,1.);return;}
    float weight=coat.a==41.?smoothstep(.14,.55,uv.y):1.;
    p.z+=.013*weight*sin(phase*4.);
@@ -380,9 +383,8 @@ const paintShader = new T.ShaderMaterial({
  tint=coat.rgb;finish=coat.a;
  #if defined(CABIN) || defined(CARRIAGE)
  finish=floor(coat.a);
- if(coat.a==24.&&faceReady){
-   if(identity.x<8.)tint*=.44;
-   if(identity.x==11.||identity.x==13.||identity.x==15.)tint=mix(tint,vec3(.143,.132,.107),.78);
+ if(coat.a==${headFinish.hair}.&&faceReady){
+   ${cabinHair}
  }
  #endif
  #if defined(BUS_BODY) || defined(ARTICULATED) || defined(PREVIEW)
@@ -760,11 +762,11 @@ const paintShader = new T.ShaderMaterial({
  }
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
  #ifdef CABIN
- if((finish>=15. && finish<20.)||finish>=22.){
-   if(faceReady&&finish==22.){
+ if((finish>=15. && finish<20.)||finish>=${headFinish.skin}.){
+   if(faceReady&&finish==${headFinish.skin}.){
      // Preserve the base complexion through the transition at the jaw.
      // The neutral values approximate the cheeks on the portrait sheet.
-     vec3 neutral=identity.x<3.?vec3(.663,.48,.408):vec3(.758,.582,.531);
+     vec3 neutral=cheekColour(identity.x);
      vec3 detail=complexion(restHead,neutral,identity)/neutral;
      albedo*=pow(clamp(detail,vec3(.07),vec3(1.68)),vec3(1.87));
    }
@@ -774,12 +776,12 @@ const paintShader = new T.ShaderMaterial({
    float diffuse=.57+.32*n.y+.24*falloff+.19*lightBar;
    c=albedo*fill*diffuse;
    if(daylight)c+=albedo*key*.23;
-   if(finish==22.||finish==25.||finish==26.) {
+   if(finish==${headFinish.skin}.||finish==${headFinish.ear}.||finish==26.) {
      c*=vec3(1.09,1.08,1.06);
      if(!daylight)c+=albedo*vec3(.14,.211,.342)*max(0.,-n.y+.34);
    }
    c=insideLight(c,albedo,local,n,v,key,finish);
-   if(finish==24.) {
+   if(finish==${headFinish.hair}.) {
      // Group fibres into locks that curl away from the crown. Attenuate
      // each frequency separately as its period drops below two pixels.
      #ifdef ARTICULATED
@@ -797,7 +799,7 @@ const paintShader = new T.ShaderMaterial({
      c*=.71+.135*locks+.215*fibre+.22*max(0.,n.y);
      c+=vec3(.018,.016,.014)*satin*(1.+.44*locks+.57*fibre);
    }
-   if(finish==22. && faceReady){
+   if(finish==${headFinish.skin}. && faceReady){
      // Preserve contrast in the eye sockets through tinted laminated glass.
      float x=abs(restHead.x), y=restHead.y;
      float eye=1.-smoothstep(.003,.010,abs(y-1.665));
@@ -957,9 +959,9 @@ const paintShader = new T.ShaderMaterial({
     #endif
  }
  #ifdef CARRIAGE
- if(finish>=31. || (finish>=22.&&finish<=25.)){
-   if(finish==22. && faceReady){
-     vec3 neutral=identity.x<3.?vec3(.663,.48,.408):vec3(.758,.582,.531);
+ if(finish>=31. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.)){
+   if(finish==${headFinish.skin}. && faceReady){
+     vec3 neutral=cheekColour(identity.x);
      albedo*=pow(clamp(complexion(restHead,neutral,identity)/neutral,vec3(.07),vec3(1.68)),vec3(1.87));
    }
    vec3 p=local;
@@ -1022,7 +1024,7 @@ const paintShader = new T.ShaderMaterial({
      surface*=.7+.3*smoothstep(.637,.74,x);
    }
    if(finish==35.)lit*=.21+.84*abs(r.y)+.81*fres;
-   if(finish==41.||finish==22.||finish==24.){
+   if(finish==41.||finish==${headFinish.skin}.||finish==${headFinish.hair}.){
      shadow*=.76+.24*n.y+.13*abs(dot(n,v));
      shadow*=.6+.4*smoothstep(1.3,1.81,h);
    }
@@ -1042,7 +1044,7 @@ const paintShader = new T.ShaderMaterial({
      lit+=vec3(.89,.99,1.21)*(.12*smoothstep(.32,1.5,x)+2.12*key*sunPatch);
    }
    c=surface*lit*shadow;
-   if(finish==24.){
+   if(finish==${headFinish.hair}.){
      float sweep=local.x+.18*local.y+.008*sin(19.*local.y);
      float lock=sin(367.*sweep+sin(595.*sweep))*(1.-smoothstep(.003,.011,fwidth(sweep)));
      c*=.53+.15*lock+.29*max(0.,n.y);
