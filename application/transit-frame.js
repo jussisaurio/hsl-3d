@@ -40,6 +40,14 @@ export function createTransitFrame({
     return {
       feed: current,
       vehicle,
+      lost:
+        !vehicle && session.selection
+          ? {
+              selection: session.selection,
+              reason: session.loss,
+              tracked: session.follow,
+            }
+          : undefined,
       waitingChanged: waiting !== session.held,
     };
   }

@@ -36,6 +36,7 @@ import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
 import { serviceIdentity, resolveOffer } from "./domain/service.js";
+import { createRideSelection } from "./application/ride-selection.js";
 import { createBoarding } from "./application/boarding.js";
 import { project, limits } from "./domain/grid.js";
 import { marineMap } from "./marine-map.js";
@@ -471,6 +472,20 @@ const cameraInput = createCameraInput({
   },
 });
 const { targets } = cameraInput;
+const navigation = createNavigation();
+const rides = createRideSelection({
+  session, boarding, navigation,
+  online: () => transit.current.online,
+  prepareSelection(vehicle) {
+    leaveShip();
+    overlay.clear();
+    search.finder?.clear();
+    if (vehicle) mapFocus.clear();
+  },
+  stopSteering: () => steer("pan"),
+  publish: syncRide,
+});
+const { selectVehicle, trackCamera, untrack } = rides;
 const rideControls = installRideControls({session, touchScreen, trackCamera, leave: () => selectVehicle(null)});
 const rideExit = ridePanelResource({
   load: () => import("./ride-exit.js"),
@@ -507,33 +522,26 @@ const rideExit = ridePanelResource({
   clear: panel => panel.reset(),
   failed: error => console.warn("Stop exit unavailable", error),
 });
-function syncRide(wasChasing, wasSeated, options) {
-  const enabled = session.chasing;
+function syncRide({ selectionChanged, chasingChanged, enteredRide, options }) {
+  // Hide the previous line and actions until the new selection is sampled.
+  if (selectionChanged) vehiclePanel.hide();
   rideLens.centre();
-  if (enabled && (!wasChasing || (session.seated && !wasSeated))) {
+  if (enteredRide) {
     used("ride");
     if (session.seated) used("board");
     used(session.mode);
   }
-  if (wasChasing !== enabled) travel.clear();
-  camera.userData.riding = enabled;
+  if (chasingChanged || (selectionChanged && session.chasing)) travel.clear();
+  camera.userData.riding = session.chasing;
   rideControls.render(options);
   rideExit.sync(session.stopRide);
-}
-function trackCamera(view, options) {
-  const v = session.pose;
-  if (!v || !session.canTrack(view)) return;
-  if (session.steering) steer("pan");
-  const wasChasing = session.chasing, wasSeated = session.seated;
-  if (!session.track(view)) return;
-  syncRide(wasChasing, wasSeated, options);
-  ({ targetDist, el, yaw } = rideCut(session.request, v, w, h, yaw));
+  if (session.follow)
+    ({ targetDist, el, yaw } = rideCut(session.request, session.pose, w, h, yaw));
 }
 const overlay = createMapOverlay({
   ctx, screen, stopLift,
   obscured: v => hiddenByBuilding(camera.position, v.x, heightAt(v.x,v.z)+4, v.z, roofAt),
 });
-const navigation = createNavigation();
 const entry = createRideEntry(navigation, replayIntro, launch);
 const transit = createTransitFrame({
   read, entry, boarding, session, crossing: replayCrossing, arrive,
@@ -543,8 +551,7 @@ function arrive(arrival) {
   if (arrival.kind === "intro") board(arrival.vehicle, "intro");
   else if (arrival.kind === "link") {
     if (arrival.vehicle) {
-      selectVehicle(arrival.vehicle);
-      trackCamera(arrival.view);
+      selectVehicle(arrival.vehicle, { view: arrival.view });
       dist = targetDist;
     } else popup("This ride is unavailable in the recording.");
     restoreLink(arrival.update);
@@ -593,20 +600,6 @@ const search = installSearchPanel({
     });
   },
 });
-function selectVehicle(vehicle, options) {
-  leaveShip();
-  boarding.cancel();
-  overlay.clear();
-  navigation.cancel();
-  search.finder?.clear();
-  if (vehicle) mapFocus.clear();
-  const wasChasing = session.chasing, wasSeated = session.seated;
-  session.select(vehicle, transit.current.online, options);
-  syncRide(wasChasing, wasSeated);
-  // The selection can change between frames. Publish the panel with the
-  // new pose, never the last rider's line, destination or Get off action.
-  vehiclePanel.hide();
-}
 const transitControls = installTransitControls({
   nav: $("nav"), status: $("#status"), clock: $("#clock time"), station: $("#station-board"),
   openBoard: showStationBoard,
@@ -659,11 +652,6 @@ const cameraControls = installCameraControls($, {
     el = overheadView(el, regional) ? obliquePitch : overheadPitch;
   },
 });
-function untrack() {
-  const wasChasing = session.chasing, wasSeated = session.seated;
-  session.navigate("pan");
-  syncRide(wasChasing, wasSeated);
-}
 // Commit the resolved observation directly. Clearing the filter must not
 // publish a second, empty selection or look the vehicle up again by ID.
 function revealService(v, options) {
@@ -671,12 +659,10 @@ function revealService(v, options) {
   selectVehicle(v, options);
 }
 function followService(v) {
-  revealService(v);
-  trackCamera("follow");
+  revealService(v, { view: "follow" });
 }
 $("#follow").onclick = () => {
-  if (session.chasing) return untrack();
-  if (session.follow) return session.releaseFollow();
+  if (session.follow) return untrack();
   if (session.observed) trackCamera("follow");
 };
 const travel = travelKeys();
@@ -940,10 +926,9 @@ function enterRide(v, options) {
   const { pass, onFoot } = options;
   if (pass) hops.boarded(v, transit.current.online, transit.second, onFoot);
   cutCamera();
-  revealService(v, options);
+  revealService(v, { ...options, view: "passenger" });
   search.hide();
   notices.close();
-  trackCamera("passenger", {pass});
   dist = targetDist;
 }
 shuffle.onclick = () => board();
@@ -1127,7 +1112,7 @@ function frame(now) {
   // Input, camera cuts and resize wake the high-rate path before sampling.
   const idlePlanes = idleLocal && dist > 850 && dist < 1550 && el >= .54 ? roadView.planes : null;
   // @frame feed
-  const { feed, vehicle: v, waitingChanged } = transit.sample(now, {
+  const { feed, vehicle: v, waitingChanged, lost } = transit.sample(now, {
     x, z, distance: localView ? dist : 0, moving: !idleLocal, planes: idlePlanes,
     ferry: sea.ferry,
   });
@@ -1148,12 +1133,9 @@ function frame(now) {
   mapFocus.moved(x, z);
   monitor?.mark('feed');
   // @frame camera
-  if (session.selected && !v) {
-    const loss = session.loss, tracked = session.follow;
-    selectVehicle(null);
-    if (loss === "crossing") popup("End of recorded ride");
-    else if (loss === "expired") popup("No new reports from this vehicle. Ride ended.");
-    else if (tracked && loss === "reassigned") popup("This vehicle changed service. Ride ended.");
+  if (lost) {
+    const message = rides.retire(lost);
+    if (message) popup(message);
   }
   // A held pose is visual only. Sound, traffic and boarding must not
   // treat the last camera position as a fresh transit observation.

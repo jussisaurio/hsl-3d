@@ -16,6 +16,11 @@ const server = await createServer({
     transform(source, id) {
       if (id === resolve("main.js")) {
         return source + `
+          window.openTripsDuringLoss = () => {
+            selectVehicle({ id: "departed", mode: "bus", line: "67", x: 0, z: 0 });
+            document.querySelector("#trips").click();
+          };
+          window.hasSelection = () => !!session.selection;
           window.showBoarding = () => {
             window.endBoarding = notices.boarding("Boarding test");
           };
@@ -60,8 +65,12 @@ try {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
   }
-  await page.click("#trips");
-  await page.waitForFunction(() => !!window.finishImport);
+  await page.waitForFunction(() => typeof window.openTripsDuringLoss === "function" &&
+    document.querySelector("#status").textContent === "Replay");
+  await page.evaluate(() => window.openTripsDuringLoss());
+  await page.waitForFunction(() => !!window.finishImport && !window.hasSelection());
+  assert.equal(await page.getAttribute("#trips", "aria-busy"), "true",
+    "expiring an old inspection cancelled the newer menu request");
   // Key repeats, modifier transitions and composition are not new map actions.
   await page.keyboard.press("Shift");
   await page.evaluate(() => {
