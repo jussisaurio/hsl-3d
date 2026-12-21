@@ -9,14 +9,20 @@ export function walkDepartures({
   let reader, pin;
   function select(code, show) {
     const current = (pin = { code, show });
-    reader?.check();
-    const frame = reader?.frame;
-    if (frame?.code === code) show(frame.rows, frame.message, frame.stop);
-    return () => {
+    try {
+      reader?.check();
+      const frame = reader?.frame;
+      if (frame?.code === code) show(frame.rows, frame.message, frame.stop);
+      return release;
+    } catch (error) {
+      release();
+      throw error;
+    }
+    function release() {
       if (pin !== current) return;
       pin = undefined;
       reader?.check();
-    };
+    }
   }
   function start(position) {
     reader?.close();
@@ -85,8 +91,13 @@ export function walkDepartures({
         if (pin?.code === code) pin.show([], "Departures unavailable");
       }
     }
-    check();
-    return close;
+    try {
+      check();
+      return close;
+    } catch (error) {
+      close();
+      throw error;
+    }
   }
   return { start, select };
 }

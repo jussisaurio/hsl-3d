@@ -1,3 +1,4 @@
+import { createWalkTimetable } from "./application/walk-timetable.js";
 import { guideStep } from "./application/travel.js";
 import { serviceOffer, matchesOffer } from "./domain/service.js";
 import { supportsRide } from "./domain/fleet-assets.js";
@@ -375,15 +376,33 @@ skip.onclick = () => {
   }
 };
 sign.append(guide, skip, pathButton, times);
-let pinned, closeTimes;
-function hideTimes() {
-  pinned = null;
-  closeTimes?.();
-  closeTimes = null;
-  times.hidden = true;
-  times.replaceChildren();
-  nextScan = 0;
-}
+const timetable = createWalkTimetable({
+  async load() {
+    const [{ readWalkTimes }, { walkBoard }] = await Promise.all([
+      import("./departures.js"),
+      import("./walk-board.js"),
+    ]);
+    return {
+      watch: readWalkTimes,
+      mount: (pick, choose) => walkBoard(times, endpoint, pick, choose),
+    };
+  },
+  state(phase) {
+    nextScan = 0;
+    times.hidden = phase === "closed";
+    times.textContent =
+      phase === "loading"
+        ? "Checking departures…"
+        : phase === "failed"
+          ? "Departures unavailable"
+          : "";
+  },
+  choose(service) {
+    wanted = service;
+    nextScan = 0;
+  },
+});
+const { open: openTimes, close: hideTimes } = timetable;
 let world,
   trails,
   trail,
@@ -435,50 +454,11 @@ pathButton.onclick = () => {
     hideTimes();
     return;
   }
-  if (pinned) return hideTimes();
+  if (timetable.pinned) return hideTimes();
   if (trail) return endTrail();
   if (target?.times) return openTimes(target);
   if (target) startPath(target.row);
 };
-async function openTimes({ row, mode }, line) {
-  const pick = (pinned = {
-    row,
-    mode,
-    x: row.x,
-    z: row.z,
-    wanted: line,
-    to: wanted?.to,
-  });
-  nextScan = 0;
-  times.hidden = false;
-  times.textContent = "Checking departures…";
-  try {
-    const [{ readWalkTimes }, { walkBoard }] = await Promise.all([
-      import("./departures.js"),
-      import("./walk-board.js"),
-    ]);
-    if (pick !== pinned) return;
-    const display = walkBoard(times, endpoint, pick, (service) => {
-      if (pick !== pinned) return;
-      wanted = {
-        row,
-        mode,
-        online: true,
-        arrived: true,
-        line: service.wanted,
-        to: service.to,
-      };
-      nextScan = 0;
-    });
-    const close = readWalkTimes(row.code, display.render);
-    closeTimes = () => {
-      close();
-      display.close();
-    };
-  } catch {
-    if (pick === pinned) times.textContent = "Departures unavailable";
-  }
-}
 // A rider may still be beside the vehicle they just left. Keep their chosen
 // path visible until they can board at the requested pole or cancel it.
 let destination, wanted;
@@ -634,10 +614,10 @@ function scan(
 ) {
   if (!online) departure.clear();
   if (
-    pinned &&
+    timetable.pinned &&
     (!online ||
-      (filter && filter !== pinned.mode) ||
-      Math.hypot(pinned.x - x, pinned.z - z) > 100)
+      (filter && filter !== timetable.pinned.mode) ||
+      Math.hypot(timetable.pinned.x - x, timetable.pinned.z - z) > 100)
   )
     hideTimes();
   if (trail) {
@@ -666,14 +646,14 @@ function scan(
   if (wanted?.arrived) {
     current = wanted;
     const { row, line } = wanted;
-    if (!pinned && online && endpoint) openTimes(wanted, line);
+    if (!timetable.pinned && online && endpoint) openTimes(wanted, line);
     // Keep an observed vehicle separate from the departure estimate.
     // The line may have multiple trips or directions, even at one pole.
     const nearest =
       online &&
-      pinned?.stop &&
+      timetable.pinned?.stop &&
       sightings(
-        pinned.stop,
+        timetable.pinned.stop,
         { vehicles, time, online, history },
         line,
         wanted.to,
@@ -728,7 +708,7 @@ function scan(
   const moved =
     online && departure.read(vehicles, time, x, z, filter, lastExit);
   current =
-    pinned ||
+    timetable.pinned ||
     moved ||
     streetTarget(vehicles, time, x, z, rows, filter, target, lastExit, blocked);
   if (!current) return;
@@ -753,7 +733,7 @@ function scan(
   write(heading, title);
   const feedback =
     notice && noticeCode === code && performance.now() < noticeUntil;
-  const caption = pinned
+  const caption = timetable.pinned
     ? "Departures · " + code
     : current.departedLine
       ? current.departedLine + " pulled away · " + code
@@ -822,7 +802,7 @@ export function update(
     canSkip = false;
     const options = choices(scan);
     if (skip.hidden === canSkip) skip.hidden = !canSkip;
-    if (!current && pinned) hideTimes();
+    if (!current && timetable.pinned) hideTimes();
     if (options.length) {
       if (feed.online && feed.time - options[0].v.time < 4)
         departure.remember(options[0].v, options[0].pole);
@@ -839,11 +819,11 @@ export function update(
       if (pathButton.hidden !== hidden) pathButton.hidden = hidden;
       write(
         pathButton,
-        wanted || pinned || trail ? "×" : target.times ? "Times" : "Path",
+        wanted || timetable.pinned || trail ? "×" : target.times ? "Times" : "Path",
       );
       const action = wanted?.arrived
         ? "Stop waiting for " + wanted.line
-        : pinned
+        : timetable.pinned
           ? "Close departures"
           : target.times
             ? "Show departures at " + target.row.code

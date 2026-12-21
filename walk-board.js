@@ -29,16 +29,18 @@ function waitPreview(matches, next) {
 
 // Keep one timetable reader while changing direction. The public feed
 // doesn't consistently identify a trip, so a pick follows the destination.
-export function walkBoard(host, endpoint, pick, choose) {
+export function walkBoard(host, endpoint, initial, choose) {
+  const pick = { wanted: initial.wanted, to: initial.to };
+  let closed = false,
+    noticeStop;
   const list = document.createElement("div");
   const hint = document.createElement("small");
-  const alerts = document.createElement("aside");
   const reset = document.createElement("button");
   reset.className = "all-headsigns";
   reset.hidden = true;
   reset.onclick = () => {
     pick.to = "";
-    choose(pick);
+    choose({ ...pick });
     render(...frame);
     list.querySelector("button:enabled")?.focus({ preventScroll: true });
   };
@@ -67,13 +69,13 @@ export function walkBoard(host, endpoint, pick, choose) {
     render(...frame);
     host.scrollTop = 0;
   };
-  host.replaceChildren(toggle, details, hint, alerts);
+  host.replaceChildren(toggle, details, hint);
   let frame,
     notices,
     shown = [];
   function render(rows, message, stop) {
+    if (closed) return;
     frame = [rows, message, stop];
-    pick.stop = stop;
     const destination = terminus(pick.to);
     const different = rows.filter(
       (row) =>
@@ -143,7 +145,7 @@ export function walkBoard(host, endpoint, pick, choose) {
           pick.wanted = String(row.line);
           pick.to = row.to;
           expanded = true;
-          choose(pick);
+          choose({ ...pick });
           render(...frame);
           reset.focus({ preventScroll: true });
         };
@@ -163,13 +165,24 @@ export function walkBoard(host, endpoint, pick, choose) {
         : list.querySelector("button:enabled")
           ? "Tap to wait · "
           : "") + "Helsinki time · © Digitransit";
-    if (stop?.id) {
-      if (!notices)
+    if (noticeStop !== stop?.id) {
+      notices?.dispose();
+      notices = undefined;
+      noticeStop = stop?.id;
+      if (noticeStop) {
+        const alerts = document.createElement("aside");
+        host.append(alerts);
         notices = attachNotices(alerts, endpoint, (now) =>
           boardContexts(stop.id, shown, now),
         );
-      else notices.refresh();
-    }
+      }
+    } else notices?.refresh();
   }
-  return { render, close: () => notices?.dispose() };
+  function close() {
+    if (closed) return;
+    closed = true;
+    notices?.dispose();
+    if (toggle.parentNode === host) host.replaceChildren();
+  }
+  return { render, close };
 }

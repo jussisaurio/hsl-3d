@@ -11,6 +11,7 @@ export function createDepartureFeed({
   display,
   format,
   document,
+  report = (error) => console.warn("Departure subscriber failed", error),
   clock = globalThis,
   now = Date.now,
 }) {
@@ -24,19 +25,25 @@ export function createDepartureFeed({
       source = open(id, code);
       active.set(id, source);
     }
-    const listener = { receive };
+    // Reserve ownership before tick can synchronously notify existing views.
+    // Deliver the initial frame once, with setup errors visible to the caller.
+    const listener = { release };
     source.listeners.add(listener);
-    // A resumed tab may subscribe before its visibility event or next tick.
-    // Re-evaluate the clock before handing the new listener any cached rows.
-    const previous = source.frame;
-    if (document.hidden) source.draw(now());
-    else source.tick();
-    if (previous && source.frame === previous) receive(previous);
-    return () => {
+    function release() {
       if (!source.listeners.delete(listener) || source.listeners.size) return;
       active.delete(id);
       source.close();
-    };
+    }
+    try {
+      if (document.hidden) source.draw(now());
+      else source.tick();
+      listener.receive = receive;
+      if (source.frame) receive(source.frame);
+      return release;
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
 
   function open(id, code) {
@@ -85,7 +92,15 @@ export function createDepartureFeed({
         painted = false;
         display(code);
       }
-      for (const listener of source.listeners) listener.receive(frame);
+      for (const listener of [...source.listeners]) {
+        if (!source.listeners.has(listener)) continue;
+        try {
+          listener.receive?.(frame);
+        } catch (error) {
+          listener.release();
+          report(error);
+        }
+      }
     }
 
     async function tick() {

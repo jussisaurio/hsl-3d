@@ -170,15 +170,25 @@ export function watchBoard(stop, node, filter) {
       sameVisit?.focus({ preventScroll: true });
     }
   }
-  const release = feed.watch(stop, draw);
-  return () => {
+  let release;
+  try {
+    release = feed.watch(stop, draw);
+    return close;
+  } catch (error) {
+    close();
+    throw error;
+  }
+  function close() {
     if (disposed) return;
     disposed = true;
     filter.clear.onclick = null;
-    release();
-    notices.dispose();
-    host.remove();
-  };
+    try {
+      release?.();
+    } finally {
+      notices.dispose();
+      host.remove();
+    }
+  }
 }
 
 const reader = walkDepartures({

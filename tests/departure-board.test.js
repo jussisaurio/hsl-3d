@@ -83,10 +83,12 @@ function fixture() {
   let time = 100000;
   const timers = new Set(),
     requests = [],
+    errors = [],
     signs = [];
   const doc = new EventTarget();
   const feed = createDepartureFeed({
     document: doc,
+    report: (error) => errors.push(error),
     now: () => time,
     format,
     request(id, signal) {
@@ -112,6 +114,7 @@ function fixture() {
     timers,
     requests,
     signs,
+    errors,
     doc,
     advance(delta) {
       time += delta;
@@ -223,4 +226,37 @@ test("independent poles keep their signs when one watch closes", async () => {
       ["B", undefined],
     ],
   );
+});
+
+test("a failing new subscriber cannot keep the shared departure poll alive", async () => {
+  const f = fixture();
+  const leave = f.watch(stop, () => {});
+  f.requests[0].resolve(board([first]));
+  await Promise.resolve();
+  assert.throws(
+    () =>
+      f.watch(stop, () => {
+        throw Error("failed view");
+      }),
+    /failed view/,
+  );
+  leave();
+  assert.equal(f.timers.size, 0);
+  assert(f.requests[0].signal.aborted);
+});
+
+test("an exception on refresh doesn't starve another view or retain the sign", async () => {
+  const f = fixture(),
+    frames = [];
+  f.watch(stop, (frame) => {
+    if (frame.rows.length) throw Error("broken redraw");
+  });
+  const leave = f.watch(stop, (frame) => frames.push(frame));
+  f.requests[0].resolve(board([first]));
+  await Promise.resolve();
+  assert.equal(f.errors[0].message, "broken redraw");
+  assert.equal(frames.at(-1).rows.length, 1);
+  leave();
+  assert.equal(f.timers.size, 0);
+  assert.deepEqual(f.signs.at(-1), [stop.code]);
 });
