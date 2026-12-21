@@ -1,5 +1,5 @@
-import { at as journeyTime } from "./domain/journey.js";
-import { gtfsStop } from "./domain/stop-id.js";
+import { at as journeyTime } from "./journey.js";
+import { gtfsStop } from "./stop-id.js";
 // Match stop-specific advisories only at the corresponding visit. A
 // boarding-pole closure 20 minutes after departure does not affect that leg.
 export function legContexts(leg) {
@@ -77,4 +77,51 @@ export function applicable(rows, now, contexts = null) {
       (rank[a.row.severity] ?? 3) - (rank[b.row.severity] ?? 3) ||
       a.row.title.localeCompare(b.row.title),
   );
+}
+
+export const noticeLifetime = 120000;
+export function freshNotices(data, now) {
+  return (
+    Number.isFinite(data?.time) &&
+    data.time <= now + 10000 &&
+    now < data.time + noticeLifetime
+  );
+}
+
+// Validate the complete translated snapshot before it reaches any viewer.
+// An invalid period would otherwise stop the shared wake-up timer.
+export function validNotices(data, now) {
+  return (
+    freshNotices(data, now) &&
+    Array.isArray(data.rows) &&
+    data.rows.every(
+      (row) =>
+        row?.id &&
+        typeof row.title === "string" &&
+        (row.effect == null || typeof row.effect === "string") &&
+        Array.isArray(row.lines) &&
+        Array.isArray(row.codes) &&
+        Array.isArray(row.scopes) &&
+        row.scopes.every((scope) => scope && typeof scope === "object") &&
+        Array.isArray(row.periods) &&
+        row.periods.length > 0 &&
+        row.periods.every(
+          (p) =>
+            p &&
+            (p.from == null || Number.isFinite(p.from)) &&
+            (p.to == null || Number.isFinite(p.to)) &&
+            (p.from == null || p.to == null || p.from < p.to),
+        ),
+    )
+  );
+}
+
+export function nextNoticeChange(data, now) {
+  let wake = data.time + noticeLifetime;
+  for (const row of data.rows)
+    for (const p of row.periods) {
+      if (p.from > now) wake = Math.min(wake, p.from);
+      if (p.to > now) wake = Math.min(wake, p.to);
+    }
+  return wake;
 }

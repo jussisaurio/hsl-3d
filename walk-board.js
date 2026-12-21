@@ -1,5 +1,5 @@
 import { laterDeparture, visitKey } from "./domain/departure-board.js";
-import { boardContexts } from "./alert-match.js";
+import { boardContexts } from "./domain/notices.js";
 import { attachNotices } from "./service-notices.js";
 import { terminus } from "./stop-search.js";
 

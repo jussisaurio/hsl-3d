@@ -1,3 +1,4 @@
+import { displayedReport } from "../domain/report-window.js";
 import { serviceIdentity, sameService } from "../domain/service.js";
 
 // Lazy recorder startup and its live radio subscription belong to the
@@ -24,14 +25,5 @@ export function observedStream(session, history) {
   const v = session.observed;
   if (!v) return;
   const stream = history(v.id, session.online);
-  const point = stream?.points?.[stream.cursor];
-  if (
-    point &&
-    stream.mode === v.mode &&
-    stream.id === v.id &&
-    point.time === v.time &&
-    point.line === v.line &&
-    point.to === v.to
-  )
-    return stream;
+  if (displayedReport(v, stream)) return stream;
 }

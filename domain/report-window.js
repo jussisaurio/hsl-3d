@@ -20,3 +20,18 @@ export function linked(a, b) {
   const dt = b.time - a.time;
   return dt > 0 && dt <= 5 && Math.hypot(a.x - b.x, a.z - b.z) <= 25 + dt * 65;
 }
+
+// A vehicle ID can be reused and several services can report in the
+// same second. Only the sampled cursor of the displayed run is evidence.
+export function displayedReport(vehicle, stream) {
+  const point = stream?.points?.[stream.cursor];
+  if (
+    point &&
+    stream.id === vehicle.id &&
+    stream.mode === vehicle.mode &&
+    point.time === vehicle.time &&
+    point.line === vehicle.line &&
+    point.to === vehicle.to
+  )
+    return point;
+}

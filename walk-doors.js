@@ -1,3 +1,4 @@
+import { displayedReport } from "./domain/report-window.js";
 import { doorLabel } from "./domain/vehicle-instruments.js";
 
 // Only use observations on the displayed side of the three-second buffer.
@@ -6,15 +7,8 @@ export function boardingDoors(v, stream, time) {
   const label = doorLabel(v.doors);
   if (!label || !stream) return label;
   const { points, cursor } = stream;
-  let p = points[cursor];
-  if (
-    !p ||
-    p.time !== v.time ||
-    p.line !== v.line ||
-    p.to !== v.to ||
-    p.doors !== v.doors ||
-    !(time >= p.time && time - p.time < 4)
-  )
+  let p = displayedReport(v, stream);
+  if (!p || p.doors !== v.doors || !(time >= p.time && time - p.time < 4))
     return "";
   const latest = p.time;
   for (let i = cursor - 1; i >= 0; i--) {

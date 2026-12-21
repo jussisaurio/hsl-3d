@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { boardContexts } from "../alert-match.js";
+import { boardContexts } from "../domain/notices.js";
 
 const file = new URL("../service-notices.js", import.meta.url);
 const js = readFileSync(file, "utf8")
@@ -95,6 +95,15 @@ test("shared alert fetch aborts on hide and expired advisories disappear through
   assert.equal(b.hidden, false);
   time += 65000;
   first.refresh();
+  reply(Response.json({ time: now - 1000, rows: [] }));
+  await settle();
+  assert.equal(
+    a.hidden,
+    false,
+    "an older empty snapshot must not clear a warning",
+  );
+  time += 30000;
+  first.refresh();
   reply(new Response(null, { status: 502 }));
   await settle();
   assert.equal(a.hidden, false);
@@ -102,11 +111,81 @@ test("shared alert fetch aborts on hide and expired advisories disappear through
   second.refresh();
   assert.equal(b.hidden, true);
   assert.equal(a.hidden, true);
+  time += 5000;
+  first.refresh();
   first.dispose();
   const latest = f.mock.calls.at(-1).arguments[1].signal;
   assert.equal(latest.aborted, false);
   second.dispose();
   assert.equal(latest.aborted, true);
   hide(false);
-  assert.equal(f.mock.callCount(), 4);
+  assert.equal(f.mock.callCount(), 5);
+});
+
+import { createNoticeFeed } from "../application/notice-feed.js";
+test("separate notice sources isolate failures, dispose timers and reject retired replies", async () => {
+  const document = new EventTarget();
+  const timers = new Map(),
+    jobs = [],
+    seen = [];
+  let time = 1000000;
+  const watch = createNoticeFeed({
+    document,
+    now: () => time,
+    clock: {
+      setTimeout(fn, delay) {
+        timers.set(fn, delay);
+        return fn;
+      },
+      clearTimeout(fn) {
+        timers.delete(fn);
+      },
+    },
+    request(endpoint, signal) {
+      const job = Promise.withResolvers();
+      jobs.push({ ...job, endpoint, signal });
+      return job.promise;
+    },
+  });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  const view = (name) => (data, now, error) => {
+    seen.push([name, data?.time, error]);
+  };
+  const first = watch("A", view("one")),
+    second = watch("A", view("two")),
+    other = watch("B", view("other"));
+  assert.deepEqual(
+    jobs.map((job) => job.endpoint),
+    ["A", "B"],
+  );
+  first.dispose();
+  assert(!jobs[0].signal.aborted);
+  jobs[1].reject({ minimum: 2 });
+  jobs[0].resolve({ time, rows: [] });
+  await settle();
+  assert.deepEqual(seen.slice(-2), [
+    ["other", undefined, "update"],
+    ["two", time, undefined],
+  ]);
+  assert.equal(timers.size, 2);
+  other.dispose();
+  assert.equal(timers.size, 1);
+  const count = seen.length;
+  first.refresh();
+  assert.equal(seen.length, count);
+  time += 65000;
+  second.refresh();
+  second.dispose();
+  assert(jobs[2].signal.aborted);
+  assert.equal(timers.size, 0);
+  const next = watch("A", view("back"));
+  assert.deepEqual(seen.at(-1), ["back", time - 65000, undefined]);
+  jobs[2].resolve({ time, rows: [] });
+  jobs[3].resolve({ time, rows: [{ id: "bad", title: "incomplete" }] });
+  await settle();
+  assert.deepEqual(seen.at(-1), ["back", time - 65000, "unavailable"]);
+  next.dispose();
+  assert.equal(timers.size, 0);
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(jobs.length, 4);
 });

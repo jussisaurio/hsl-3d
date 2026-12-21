@@ -1,7 +1,9 @@
+import { createNoticeFeed } from "./application/notice-feed.js";
+import { transitURL } from "./api-contract.js";
 import { gtfsStop } from "./domain/stop-id.js";
 import { createDialog } from "./presentation/dialog.js";
 import { apiPost } from "./api-client.js";
-import { applicable } from "./alert-match.js";
+import { applicable } from "./domain/notices.js";
 import "./service-notices.css";
 
 const clock = new Intl.DateTimeFormat("en-GB", {
@@ -15,87 +17,13 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 const stamp = (t) => clock.format(t);
 const lang = globalThis.navigator?.language?.slice(0, 2);
 const locale = ["fi", "sv"].includes(lang) ? lang : "en";
-const listeners = new Set();
-let entry,
-  controller,
-  timer,
-  next = 0,
-  failure;
-function tick() {
-  clearTimeout(timer);
-  if (!listeners.size || document.hidden) {
-    controller?.abort();
-    controller = null;
-    return;
-  }
-  const now = Date.now();
-  // Long backward clock changes should not leave a tab asleep for hours.
-  if (next > now + 65000) next = 0;
-  if (!controller && now >= next) {
-    controller = new AbortController();
-    const current = controller,
-      url = listeners.values().next().value.url;
-    apiPost(url, "alerts", locale, current.signal)
-      .then((data) => {
-        if (current !== controller) return;
-        if (
-          !Array.isArray(data.rows) ||
-          !Number.isFinite(data.time) ||
-          data.time > Date.now() + 10000 ||
-          data.time + 120000 <= Date.now()
-        )
-          throw Error("Invalid service notices");
-        entry = data;
-        failure = null;
-        next = Math.min(
-          Date.now() + 65000,
-          Math.max(Date.now() + 15000, data.time + 62000),
-        );
-      })
-      .catch((e) => {
-        if (current !== controller) return;
-        failure = e.minimum
-          ? "Update app to see HSL notices"
-          : "HSL notices unavailable";
-        next = Date.now() + (e.message === "429" ? 60000 : 30000);
-      })
-      .finally(() => {
-        if (controller === current) {
-          controller = null;
-          tick();
-        }
-      });
-  }
-  let wake = controller ? Infinity : next;
-  const fresh = entry && now - entry.time < 120000 && entry.time <= now + 10000;
-  if (fresh) {
-    wake = Math.min(wake, entry.time + 120000);
-    for (const row of entry.rows)
-      for (const p of row.periods) {
-        if (p.from > now) wake = Math.min(wake, p.from);
-        if (p.to > now) wake = Math.min(wake, p.to);
-      }
-  }
-  for (const v of listeners) {
-    const end = v.paint(fresh ? entry : null, now);
-    if (end > now) wake = Math.min(wake, end);
-  }
-  if (Number.isFinite(wake))
-    timer = setTimeout(tick, Math.max(100, wake - now + 20));
-}
+let watch;
 function listen(endpoint, paint) {
-  const viewer = { url: endpoint, paint };
-  listeners.add(viewer);
-  if (listeners.size === 1) document.addEventListener("visibilitychange", tick);
-  tick();
-  return () => {
-    listeners.delete(viewer);
-    if (listeners.size) return;
-    document.removeEventListener("visibilitychange", tick);
-    clearTimeout(timer);
-    controller?.abort();
-    controller = null;
-  };
+  watch ??= createNoticeFeed({
+    document,
+    request: (url, signal) => apiPost(url, "alerts", locale, signal),
+  });
+  return watch(transitURL(endpoint, "journey", location.href).href, paint);
 }
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -187,7 +115,7 @@ export function attachNotices(node, endpoint, contexts) {
   fold.append(summary, list);
   node.append(fold);
   let signature;
-  const stop = listen(endpoint, (data, now) => {
+  const subscription = listen(endpoint, (data, now) => {
     const targets = contexts(now);
     const items = data ? applicable(data.rows, now, targets) : [];
     const end = Math.min(
@@ -215,9 +143,9 @@ export function attachNotices(node, endpoint, contexts) {
     return end;
   });
   return {
-    refresh: tick,
+    refresh: subscription.refresh,
     dispose() {
-      stop();
+      subscription.dispose();
       node.remove();
     },
   };
@@ -257,7 +185,7 @@ export function openNotices(endpoint, stops, visit, opener) {
   };
   let future = false,
     signature;
-  function paint(data, now) {
+  function paint(data, now, failure) {
     const all = data
       ? applicable(data.rows, now).filter(
           (i) => !check.checked || i.row.effect === "ACCESSIBILITY_ISSUE",
@@ -282,7 +210,11 @@ export function openNotices(endpoint, stops, visit, opener) {
         : items.length
           ? "HSL via Digitransit · Helsinki time. Check the message for service dates."
           : "No " + (future ? "upcoming" : "active") + " notices returned."
-      : failure || "Checking notices…";
+      : failure === "update"
+        ? "Update app to see HSL notices"
+        : failure
+          ? "HSL notices unavailable"
+          : "Checking notices…";
     const key = JSON.stringify([
       data?.time,
       future,
@@ -293,22 +225,22 @@ export function openNotices(endpoint, stops, visit, opener) {
     if (data) cards(list, items, data.time, map);
     else list.replaceChildren();
   }
-  check.onchange = tick;
+  check.onchange = () => subscription.refresh();
   active.onclick = () => {
     future = false;
-    tick();
+    subscription.refresh();
     panel.scrollTop = 0;
   };
   later.onclick = () => {
     future = true;
-    tick();
+    subscription.refresh();
     panel.scrollTop = 0;
   };
-  let stop;
+  let subscription;
   const dialog = createDialog(panel, {
     closeButton: close,
-    dispose: () => stop?.(),
+    dispose: () => subscription?.dispose(),
   });
   dialog.open(opener);
-  stop = listen(endpoint, paint);
+  subscription = listen(endpoint, paint);
 }

@@ -1,3 +1,4 @@
+import { displayedReport } from "./domain/report-window.js";
 import { decodeSearch } from "./street-stop-codec.js";
 export function fold(text) {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
@@ -62,8 +63,7 @@ export function findStops(stops, term, x, z, aliases) {
 
 // A rendered pose can lag the newest feed point by several seconds.
 export function reportedStop(v, history) {
-  return history(v.id, true)?.points.findLast((p) => p.time === v.time)
-    ?.nextStop;
+  return displayedReport(v, history(v.id, true))?.nextStop;
 }
 
 // HFP often omits the board’s intermediate waypoint. Keep Finnish letters

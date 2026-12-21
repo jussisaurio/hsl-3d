@@ -1,3 +1,5 @@
+import { gtfsStop } from "./domain/stop-id.js";
+import { displayedReport } from "./domain/report-window.js";
 import { attachNotices } from "./service-notices.js";
 import { endpoint } from "./transit-endpoint.js";
 
@@ -16,30 +18,28 @@ export function rideNotices(container) {
         from: now,
         to: now,
         route: route ? "HSL:" + route : undefined,
-        stops: stop ? ["HSL:" + stop] : [],
+        stops: stop ? [stop] : [],
       },
     ];
   }
   function update(v, stream, time) {
-    const p = stream?.points[stream.cursor];
+    const p = displayedReport(v, stream);
+    const pole = gtfsStop(p?.nextStop);
     if (
       !endpoint ||
       !p ||
-      p.time !== v.time ||
-      p.line !== v.line ||
-      p.to !== v.to ||
       !(
         time >= p.time &&
         time - p.time < 10 &&
         Date.now() - p.time * 1000 < 15000
       ) ||
-      (!p.routeId && !p.nextStop)
+      (!p.routeId && !pole)
     )
       return clear();
     if (vehicle !== v.id || line !== v.line) clear();
-    if (view && route === p.routeId && stop === p.nextStop) return;
+    if (view && route === p.routeId && stop === pole) return;
     route = p.routeId;
-    stop = p.nextStop;
+    stop = pole;
     line = v.line;
     vehicle = v.id;
     if (view) return view.refresh();

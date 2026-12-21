@@ -7,7 +7,7 @@ import {
 } from "./domain/departure-board.js";
 import { walkDepartures } from "./application/walk-departures.js";
 import { streetRegister } from "./street-register.js";
-import { boardContexts } from "./alert-match.js";
+import { boardContexts } from "./domain/notices.js";
 import { attachNotices } from "./service-notices.js";
 import { apiPost } from "./api-client.js";
 import { endpoint } from "./transit-endpoint.js";

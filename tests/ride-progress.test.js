@@ -196,12 +196,18 @@ import { connections } from "../ride-connections.js";
       service("inexact", 600, "84"),
       service("out", 600, "4", "tram"),
     ],
-    history: (id) => ({
-      points: [
-        { time: 100, nextStop: { report: 1002, far: 1002, out: 1002 }[id] },
-        { time: 101, nextStop: 1002 },
-      ],
-    }),
+    history(id) {
+      const vehicle = snapshot.vehicles.find((v) => v.id === id);
+      return {
+        id,
+        mode: vehicle.mode,
+        cursor: 0,
+        points: [
+          { ...vehicle, nextStop: { report: 1002, far: 1002, out: 1002 }[id] },
+          { ...vehicle, time: 101, nextStop: 1002 },
+        ],
+      };
+    },
   };
   const picks = connections(poles, snapshot, ids);
   assert.deepEqual(

@@ -3,7 +3,7 @@ import { createJourneySearch } from "./application/journey-search.js";
 import { boardingCheck } from "./presentation/journey-check.js";
 import { journeyProgress } from "./application/journey-check.js";
 import { stopId } from "./domain/stop-id.js";
-import { legContexts } from "./alert-match.js";
+import { legContexts } from "./domain/notices.js";
 import { attachNotices } from "./service-notices.js";
 import { used } from "./metrics.js";
 import { apiPost, refreshApp } from "./api-client.js";

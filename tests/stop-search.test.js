@@ -49,9 +49,12 @@ const other = { ...tram, id: "out" };
 const live = {
   online: true,
   history: (id) => ({
+    id,
+    mode: tram.mode,
+    cursor: 0,
     points: [
-      { time: 100, nextStop: id === "in" ? stop.id : ids.H0102 },
-      { time: 101, nextStop: id === "in" ? ids.H0102 : stop.id },
+      { ...tram, time: 100, nextStop: id === "in" ? stop.id : ids.H0102 },
+      { ...tram, time: 101, nextStop: id === "in" ? ids.H0102 : stop.id },
     ],
   }),
   time: 100.6,
@@ -70,7 +73,15 @@ assert.equal(
   false,
 );
 assert.equal(
-  sightings(stop, { ...live, vehicles: [{ ...exact, line: "99X" }] })[0].next,
+  sightings(stop, {
+    ...live,
+    vehicles: [{ ...exact, line: "99X" }],
+    history(id) {
+      const stream = live.history(id);
+      stream.points[0].line = "99X";
+      return stream;
+    },
+  })[0].next,
   true,
 );
 assert.equal(
@@ -195,6 +206,17 @@ console.log(
 
 // A watched line can be missing from the printed sign. Filter before taking
 // three sightings and rank a confirmed approach above closer vehicles.
+for (const patch of [{ line: "99X" }, { to: "Depot" }]) {
+  const [sighting] = sightings(
+    stop,
+    {
+      ...live,
+      vehicles: [{ ...exact, ...patch }],
+    },
+    patch.line || exact.line,
+  );
+  assert.equal(sighting.next, false, "same timestamp on another run");
+}
 const busy = {
   time: 100.6,
   online: true,
@@ -209,7 +231,14 @@ const busy = {
     { ...tram, id: 15, line: "11", x: stop.x + 1001 },
   ],
   history: (id) =>
-    id === 12 ? { points: [{ time: 100, nextStop: stop.id }] } : null,
+    id === 12
+      ? {
+          id,
+          mode: tram.mode,
+          cursor: 0,
+          points: [{ line: "11", time: 100, nextStop: stop.id }],
+        }
+      : null,
 };
 assert.deepEqual(
   sightings(stop, busy, "11").map((r) => [r.v.id, r.next]),
@@ -228,6 +257,11 @@ assert.deepEqual(sightings(stop, busy, "600"), []);
 // displace the wanted destination, even if the wanted vehicle is farther.
 const branches = {
   ...busy,
+  history(id) {
+    const stream = busy.history(id);
+    if (stream) stream.points[0].to = "Pasila";
+    return stream;
+  },
   vehicles: [
     ...["Pasila", "Keskusta", "Lentoasema T2", ""].map((to, i) => ({
       ...tram,

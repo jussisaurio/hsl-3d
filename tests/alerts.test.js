@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeAlerts, translateAlerts } from "../alert-api.js";
-import { applicable, boardContexts, legContexts } from "../alert-match.js";
+import { applicable, boardContexts, legContexts } from "../domain/notices.js";
 import { journeyApi, journeyRouter } from "../journey-api.js";
 const now = Date.parse("2026-12-18T10:00:00+02:00");
 const iso = (s) => new Date(now + s * 1000).toISOString();
