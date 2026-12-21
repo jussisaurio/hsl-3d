@@ -1,3 +1,4 @@
+import { compileStopFurniture } from "./presentation/stop-furniture.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { finish, floorGLSL } from "./presentation/stop-surfaces.js";
 import { departureSigns } from "./application/departure-signs.js";
@@ -24,7 +25,7 @@ import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 
-const { slab, roof, glass, bench } = shelterLayout;
+const { glass } = shelterLayout;
 const maximum = 64;
 const print = { value: null },
   printed = { value: false };
@@ -44,7 +45,8 @@ let previousX = Infinity,
   group,
   atlas, words,
   ctx;
-let metal, poles, glazing, signs, contacts;
+const hardware = compileStopFurniture();
+let batches;
 const palette = new Map();
 
 
@@ -209,16 +211,15 @@ export function installStops(scene) {
   ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   atlas = createStopTexture(document.getElementById?.("city"));
   words = new Uint32Array(atlas.image.data.buffer);
-  metal = batch("stop-frame", new T.BoxGeometry(), maximum * 90);
-  poles = batch("stop-poles", new T.CylinderGeometry(0.5, 0.5, 1, 10), maximum * 8);
-  glazing = batch("stop-glass", new T.PlaneGeometry(), maximum * glass.panes.length, true);
-  signs = batch("stop-signs", new T.PlaneGeometry(), maximum * 6);
-  contacts = batch(
-    "stop-contacts",
-    new T.PlaneGeometry().rotateX(-Math.PI / 2),
-    maximum * 2,
-    true,
-  );
+  const allocate = (name, geometry, transparent = false) =>
+    batch("stop-" + name, geometry, maximum * hardware.capacity[name], transparent);
+  batches = {
+    frame: allocate("frame", new T.BoxGeometry()),
+    poles: allocate("poles", new T.CylinderGeometry(0.5, 0.5, 1, 10)),
+    glass: allocate("glass", new T.PlaneGeometry(), true),
+    signs: allocate("signs", new T.PlaneGeometry()),
+    contacts: allocate("contacts", new T.PlaneGeometry().rotateX(-Math.PI / 2), true),
+  };
   Promise.all([fetch("/islands.json").then((res) => res.json()), loadCentre()])
     .then(async ([polygons]) => {
       await installIslands(scene, polygons);
@@ -256,17 +257,19 @@ function label(i,row) {
 }
 
 function furniture(row, slot) {
-  const { x, z, angle: a, shelter } = row;
-  const c = Math.cos(a),
-    s = Math.sin(a);
-  let ox = x,
-    oz = z,
-    ground = heightAt(x, z) + stopLift(x, z);
-  const steel = 0x205249,
-    trim = 0x668781,
-    enamel = 0xe6e5d7,
-    dark = 0x18272a;
-  function piece(mesh, x, y, z, w, h, d, hex, kind = finish.frame, turn = 0) {
+  const { angle, shelter } = row;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  place(hardware.pole(row), row, slot, angle, c, s);
+  if (!shelter) return;
+  const map = hasMap(shelter.x, shelter.z);
+  if (map) mapNearby = true;
+  place(hardware.shelter(shelter, map), shelter, slot, angle, c, s);
+}
+
+function place(parts, { x: ox, z: oz }, slot, a, c, s) {
+  const ground = heightAt(ox, oz) + stopLift(ox, oz);
+  for (const { batch, x, y, z, w, h, d, hex, kind, turn } of parts) {
+    const mesh = batches[batch];
     const n = mesh.count++;
     // Furniture is upright. All the frame pieces share one heading.
     const cos = turn ? Math.cos(turn - a) : c;
@@ -290,93 +293,6 @@ function furniture(row, slot) {
     mesh.setColorAt(n, color);
     mesh.geometry.attributes.kind.setXY(n, kind, slot);
   }
-  const box = (x, y, z, w, h, d, colour, kind = finish.frame) =>
-    piece(metal, x, y, z, w, h, d, colour, kind);
-  const pole = (x, y, z, r, h, colour) =>
-    piece(poles, x, y, z, r * 2, h, r * 2, colour);
-  const panel = (x, y, z, w, h, kind, rot = Math.PI) =>
-    piece(signs, x, y, z, w, h, 1, enamel, kind, rot);
-  pole(0, 1.52, 0, 0.052, 3.54, 0x939fa1);
-  pole(0, 0.29, 0, 0.076, 0.75, 0x596062);
-  pole(0, 3.31, 0, 0.071, 0.084, steel);
-  box(0, 2.95, 0, 0.092, 0.535, 0.72, steel);
-  box(0, 3.31, 0, 0.091, 0.171, 0.72, row.mode === "tram" ? 0x00985f : 0x007ac9);
-  for (const sign of [-1, 1])
-    panel(sign * 0.049, 2.95, 0, 0.685, 0.48, finish.pole, (sign * Math.PI) / 2);
-  box(0, 1.56, 0, 0.28, 0.515, 0.14, steel);
-  box(0, 1.56, -0.075, 0.248, 0.476, 0.017, enamel);
-  if (row.bin) {
-    pole(0.25, 0.68, 0.18, 0.174, 0.61, steel);
-    pole(0.25, 1, 0.18, 0.187, 0.055, trim);
-    pole(0.25, 1.027, 0.18, 0.141, 0.009, dark);
-    pole(0.25, 0.498, 0.18, 0.176, 0.039, trim);
-  }
-  if (!shelter) return;
-  const { x: sx, z: sz } = shelter;
-  ox = sx;
-  oz = sz;
-  ground = heightAt(sx, sz) + stopLift(sx, sz);
-  // Open toward the roadway. The platform and posts extend into the ground
-  // to accommodate mild gradients without levitating the bench.
-  box(0, slab.top - slab.thickness / 2, 0, slab.length, slab.thickness, slab.depth,
-    0x89857e, shelter.bench ? finish.benchFloor : finish.floor);
-  box(0, roof.y, 0, roof.length, roof.thickness, roof.depth, steel);
-  box(0, 2.461, 0, 4.087, 0.026, 1.367, 0xb5b7aa);
-  for (const z of [-0.69, 0.69]) box(0, 2.567, z, 4.21, 0.021, 0.058, trim);
-  box(0, 2.619, 0, 3.96, 0.053, 1.21, trim);
-  box(0, 2.515, -0.722, 4.19, 0.046, 0.026, trim);
-  for (const x of [-1.935, -0.645, 0.645, 1.935]) {
-    box(x, 1.276, glass.back, 0.068, 2.404, 0.076, steel);
-    box(x, 0.183, glass.back, 0.093, 0.142, 0.093, trim);
-    box(x, 2.421, 0, 0.069, 0.083, 1.35, steel);
-  }
-  for (const sign of [-1, 1]) {
-    const x = sign * glass.end;
-    box(x, 1.3, -0.596, 0.061, 2.41, 0.063, steel);
-    for (const z of [-0.529, 0.519])
-      for (const y of [0.309, 0.937, 2.239]) {
-        box(x, y, z, 0.041, 0.092, 0.081, 0x939fa1);
-        box(x, y, z, 0.052, 0.026, 0.026, 0x445252);
-      }
-  }
-  for (const pane of glass.panes)
-    piece(glazing, pane.x, glass.y, pane.z, pane.width, glass.height, 1, enamel,
-      pane.side ? finish.sideGlass : finish.rearGlass, pane.side ? Math.PI / 2 : 0);
-  box(0, 0.248, 0.585, 3.9, 0.05, 0.058, steel);
-  for (const x of [-1.87, -0.71, -0.58, 0.58, 0.71, 1.87])
-    box(x, 0.937, glass.back, 0.084, 0.093, 0.043, 0xa9aba8);
-  box(0, 2.441, -0.28, 3.34, 0.033, 0.104, 0xffebc3, finish.light);
-  box(0, 2.37, -0.742, 1.76, 0.309, 0.065, steel);
-  panel(0, 2.368, -0.779, 1.69, 0.27, finish.header);
-  // Printed district diagram on the outer face of the timetable case.
-  if (hasMap(sx, sz)) {
-    mapNearby = true;
-    panel(-1.28, 1.422, 0.573, 0.718, 1.077, finish.map, 0);
-  }
-  // Backlit timetable with the platform's own name and route numbers.
-  box(-1.28, 1.422, 0.51, 0.787, 1.14, 0.116, steel);
-  box(-1.28, 1.42, 0.445, 0.736, 1.073, 0.023, 0xe2e1cd, finish.light);
-  panel(-1.28, 1.42, 0.427, 0.721, 1.06, finish.timetable);
-  if (shelter.display) {
-    box(1.11, 2.129, -0.581, 1.44, 0.392, 0.11, dark);
-    panel(1.11, 2.129, -0.644, 1.339, 0.348, finish.departure);
-    box(1.11, 2.365, -0.581, 0.094, 0.291, 0.094, steel);
-  }
-  if (shelter.bench) {
-    for (const x of bench.supports) {
-      box(x, 0.306, bench.supportZ, bench.supportWidth, 0.45, bench.supportDepth, steel);
-      box(x, 0.679, 0.45, 0.069, 0.573, 0.052, steel);
-    }
-    for (let i = 0; i < bench.slats.length; i++)
-      box(
-        bench.x, bench.y, bench.slats[i], bench.length, bench.thickness, bench.slatDepth,
-        i % 2 ? 0x227260 : 0x276b5b,
-      );
-    for (let i = 0; i < 3; i++)
-      box(bench.x, 0.744 + i * 0.085, bench.back, bench.length, 0.068, 0.054, 0x266555);
-    box(bench.x, 0.64, 0.233, 0.038, 0.22, 0.33, steel);
-  }
-  piece(contacts, 0, slab.top + 0.005, 0, slab.length - 0.01, 1, slab.depth - 0.03, dark, finish.contact);
 }
 
 // Priming hidden shelter geometry should not download the full poster

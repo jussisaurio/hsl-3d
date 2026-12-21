@@ -1,4 +1,9 @@
-import { shelterLayout } from "../domain/shelter.js";
+import { compileStopFurniture } from "../presentation/stop-furniture.js";
+import {
+  compileShelter,
+  shelterDesign,
+  shelterLayout,
+} from "../domain/shelter.js";
 import { finish } from "../presentation/stop-surfaces.js";
 import { streetRegister } from "../street-register.js";
 import { decodeStop } from "../street-stop-codec.js";
@@ -10,6 +15,60 @@ import { installStops, updateStops } from "../stops.js";
 import { boardUniforms, updateGuides } from "../boards.js";
 import { stopLift } from "../islands.js";
 import { heightAt, loadTerrain } from "../terrain.js";
+function checkVariants(model) {
+  const peak = {};
+  for (const mode of ["bus", "tram"]) {
+    for (const bin of [false, true]) {
+      const pole = model.pole({ mode, bin });
+      const shelters = [[]];
+      for (const bench of [false, true])
+        for (const display of [false, true])
+          for (const map of [false, true]) {
+            const parts = model.shelter({ bench, display }, map);
+            assert.equal(
+              parts.some((p) => p.kind === finish.map),
+              map,
+            );
+            assert.equal(
+              parts.some((p) => p.kind === finish.departure),
+              display,
+            );
+            assert.equal(
+              parts.some((p) => p.kind === finish.benchFloor),
+              bench,
+            );
+            shelters.push(parts);
+          }
+      for (const shelter of shelters) {
+        const counts = {};
+        for (const { batch } of [...pole, ...shelter])
+          counts[batch] = (counts[batch] ?? 0) + 1;
+        for (const [batch, count] of Object.entries(counts))
+          peak[batch] = Math.max(peak[batch] ?? 0, count);
+      }
+    }
+  }
+  assert.deepEqual(model.capacity, peak);
+}
+const hardware = compileStopFurniture();
+checkVariants(hardware);
+const fineBench = compileStopFurniture(
+  compileShelter({
+    ...shelterDesign,
+    bench: {
+      ...shelterDesign.bench,
+      slats: 24,
+      pitch: 0.014,
+      slatDepth: 0.011,
+    },
+  }),
+);
+checkVariants(fineBench);
+assert.deepEqual(fineBench.capacity, {
+  ...hardware.capacity,
+  frame: hardware.capacity.frame + 24 - shelterDesign.bench.slats,
+});
+
 const stops = JSON.parse(fs.readFileSync("public/stops.json"));
 const codes = new Set();
 for (const [x, z, a, f, code, name, routes, sx, sz] of stops) {
@@ -24,10 +83,12 @@ const interchange = Array.from({ length: 80 }, (_, i) => [
   40000 + i,
   40000,
   0,
-  0,
+  2 | 4 | 8 | 16, // Roof, bench, electronic board and bin
   "S" + (1000 + i),
   "Test",
   "67",
+  40000 + i,
+  40002,
 ]);
 global.fetch = async (p) =>
   new Response(
@@ -70,6 +131,15 @@ for (const [x, z] of [
     );
   assert.equal(group.children.length, 5);
   for (const mesh of group.children) {
+    if (x === 40000) {
+      const batch = mesh.name.slice("stop-".length);
+      assert.equal(mesh.instanceMatrix.count, 64 * hardware.capacity[batch]);
+      // Outside poster coverage, each stop omits just the district map.
+      assert.equal(
+        mesh.count,
+        mesh.instanceMatrix.count - (batch === "signs" ? 64 : 0),
+      );
+    }
     assert.ok(mesh.count <= mesh.instanceMatrix.count);
     assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
     assert.equal(mesh.visible, mesh.count > 0);
