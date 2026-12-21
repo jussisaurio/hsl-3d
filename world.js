@@ -4,10 +4,10 @@ import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
 import { landmarkHeight } from "./domain/landmarks.js";
 import { roofCell, roofCells } from "./domain/roof-grid.js";
-import { createTileSlot } from "./infrastructure/tile-slot.js";
+import { createTileScheduler } from "./infrastructure/tile-scheduler.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
-import { bundledTile, regionalTileURL } from "./domain/map-source.js";
-import { bounds, tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
+import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
+import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
 import { facadeRelief } from "./facade-relief.js";
 import { balconyBays } from "./balcony-bays.js";
@@ -838,15 +838,14 @@ ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
 const { active, publish, evict } = createTileResidency({
   layer: terrainLayer, setLamps, walkers, tramTile, showFallbacks, dispose: disposeTile,
 });
-const failures = new Map();
-const workers = [];
-let firstTile = true;
-let scene,
-  queue = [],
-  wanted = new Set();
+let scene;
 const nightGround = createNightGround({ decode: decodeTexture, uploadSlot });
 const opening=new Map();
 const openingStream = createOpeningStream();
+const tiles = createTileScheduler({
+  active, opening: openingStream, settling: settlingZoom,
+  report: (entry, error) => console.warn("Tile unavailable", entry.key, error),
+});
 async function firstBlocks(){
   if(!files?.["/skyline.bin"])return;
   const bytes=await openingBytes("/skyline.bin");
@@ -1070,26 +1069,17 @@ export function build(root, renderer, camera) {
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
   openingStream.begin(compactDevice() && files && !location.search);
-  openingStream.ready.then(pump);
-  for (let i = 0; i < concurrency; i++) {
-    workers.push(createTileSlot({
-      spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
-      sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
-      opening: openingStream,
-      consume: (entry, data) => stageTile(entry, data, renderer, camera),
-      failed(entry, error) {
-        failures.set(entry.key, performance.now() + 30000);
-        console.warn("Tile unavailable", entry.key, error);
-      },
-      wake: pump,
-    }));
-  }
+  tiles.start(concurrency, {
+    spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
+    sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
+    consume: (entry, data) => stageTile(entry, data, renderer, camera),
+  });
 }
 
 async function stageTile(entry, data, renderer, camera) {
   let tex;
   try {
-    const stillWanted = () => wanted.has(entry.key);
+    const stillWanted = () => tiles.wants(entry.key);
     if (!stillWanted()) return;
     if (data.error) throw Error(data.error);
     tex = entry.tex = new T.Texture(data.bitmap);
@@ -1128,33 +1118,6 @@ async function stageTile(entry, data, renderer, camera) {
   }
 }
 
-function pump() {
-  for (const worker of workers) {
-    if (worker.entry) continue;
-    while (queue.length) {
-      const entry = queue.shift();
-      if (
-        active.has(entry.key) ||
-        workers.some((w) => w.entry?.key === entry.key) ||
-        failures.get(entry.key) > performance.now()
-      )
-        continue;
-      // A reversal often drops the horizon before the worker can finish.
-      // Keep visible resident tiles and complete foreground requests, but
-      // don't start speculative distant city builds until scale settles.
-      if (entry.range > 1800 && settlingZoom()) continue;
-      if (!openingStream.allow(entry.key)) {
-        queue.unshift(entry);
-        return;
-      }
-      entry.opening = openingStream.pending;
-      worker.dispatch(entry);
-      entry.first = firstTile && !entry.compact;
-      firstTile = false;
-      break;
-    }
-  }
-}
 function drop(entry) {
   invalidateSun();
   evict(entry);
@@ -1238,7 +1201,7 @@ export function raceStreetReady(x, z) {
 }
 export function streetPending(x, z) {
   const key = keyAt(x, z);
-  return wanted.has(key) && !active.has(key);
+  return tiles.pending(key);
 }
 export function atCentralStation() {
   return active.has(stationTile);
@@ -1287,9 +1250,7 @@ export function suspendStreet(renderer, now) {
   openingStream.release();
   if (overviewSince == null) {
     overviewSince = now;
-    queue.length = 0;
-    wanted.clear();
-    for (const slot of workers) slot.reconcile(wanted, graceMs);
+    tiles.plan([], graceMs);
   }
   if (now - overviewSince > graceMs && active.size)
     drop(active.values().next().value);
@@ -1303,66 +1264,29 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
   if (dist < 850) atlas.userData.upgrade();
   requestPaving(dist);
   backdrop(x, z, dist);
-  const radius = quality < 0.8 ? 2450 : 3650;
+  const radius = streetRadius(quality);
+  const compact = compactDevice();
   const frustum = new T.Frustum().setFromProjectionMatrix(
     new T.Matrix4().multiplyMatrices(
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     ),
   );
-  queue = [];
-  for (let a = Math.floor(x / size) - 4; a <= Math.floor(x / size) + 4; a++)
-    for (
-      let b = Math.floor(z / size) - 4;
-      b <= Math.floor(z / size) + 4;
-      b++
-    ) {
-      if (
-        a < bounds.west ||
-        a >= bounds.east ||
-        b < bounds.north ||
-        b >= bounds.south
-      )
-        continue;
-      const cx = (a + 0.5) * size,
-        cz = (b + 0.5) * size;
-      const range = Math.hypot(cx - x, cz - z);
-      if (
-        range > radius ||
-        (range > 1300 &&
-          !frustum.intersectsSphere(
-            new T.Sphere(new T.Vector3(cx, 25, cz), 960),
-          ))
-      )
-        continue;
-      if (!terrainReady(a,b)) continue;
-      const key = tileKey(a, b);
-      const local = bundledTile(a, b);
-      queue.push({
-        key,
-        x: a,
-        y: b,
-        range,
-        quality,
-        local,
-        compact:
-          compactDevice(),
-        url: local
-          ? "/tiles/" + key + ".pbf"
-          : regionalTileURL(a, b),
-      });
-    }
-  queue.sort((a, b) => a.range - b.range);
-  openingStream.focus(queue[0]?.key);
-  wanted = new Set(queue.map((s) => s.key));
-  for (const slot of workers) slot.reconcile(wanted, graceMs);
+  const footprint = new T.Sphere(new T.Vector3(), 960);
+  tiles.plan(streetRequests({
+    x, z, radius, quality, compact, terrainReady,
+    visible(cx, cz) {
+      footprint.center.set(cx, 25, cz);
+      return frustum.intersectsSphere(footprint);
+    },
+  }), graceMs);
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
-  const baseReady = !moving && (!compactDevice() || queue.every(s => active.has(s.key)));
+  const baseReady = !moving && (!compact || tiles.ready());
   let nearBlocks = false;
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
-    if (range > radius + 950) {
+    if (range > radius + retirementMargin) {
       drop(s);
       continue;
     }
@@ -1395,7 +1319,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
   }
   if (closeRequest || (nearBlocks && !moving && !compactDevice() && !navigator.connection?.saveData))
     facadeRange(renderer, nearBlocks);
-  pump();
+  tiles.pump();
 }
 
 export function setDaylight(day) {

@@ -10,6 +10,12 @@ const server = await createServer({
     name: "station-fault",
     enforce: "pre",
     transform(source, id) {
+      if (id.endsWith("/infrastructure/tile-scheduler.js")) {
+        return source.replace("const slots = [];", `
+          const slots = [];
+          window.tileHeld = entry => slots.some(slot => slot.entry === entry);
+        `);
+      }
       if (!id.endsWith("/world.js")) return;
       // Change the draw order before mounting. Material and visibility must
       // follow the worker records through both rollback and re-entry.
@@ -38,7 +44,7 @@ const server = await createServer({
               modelsReleased: !entry.surveyModels && models.every(mesh => !mesh.parent),
               detached: !entry.group.parent && !terrainLayer.children.includes(entry.group),
               removed: active.get(stationTile) !== entry,
-              released: !entry.grid && !workers.some(slot => slot.entry === entry),
+              released: !entry.grid && !window.tileHeld(entry),
               images: images.length,
               closed: images.filter(image => image.width === 0).length,
             });
@@ -46,12 +52,14 @@ const server = await createServer({
           }
           terrainLayer.addEventListener("childadded", fault);
         }
-        publish(entry, data);`).replace('console.warn("Tile unavailable", entry.key, error);', `
-          if (entry.key === stationTile) {
-            window.stationError = error.message;
-            failures.delete(stationTile);
-          }
-          console.warn("Tile unavailable", entry.key, error);`) + `
+        publish(entry, data);`).replace("createTileScheduler({", `
+          createTileScheduler({
+            now: () => performance.now() + (window.stationError ? 60000 : 0),
+        `).replace('console.warn("Tile unavailable", entry.key, error)', `
+          {
+            if (entry.key === stationTile) window.stationError = error.message;
+            console.warn("Tile unavailable", entry.key, error);
+          }`) + `
         window.evictStation = () => {
           const entry = active.get(stationTile);
           const images = entry.city.map(m => m.material.uniforms.photo.value.image);

@@ -1,0 +1,87 @@
+import { createTileSlot } from "./tile-slot.js";
+
+// The latest camera plan owns demand. Dispatch consumes a cursor into
+// that plan, while staging and boarding can still ask about every key.
+const retryDelay = 30000;
+const foreground = 1800;
+
+export function createTileScheduler({
+  active,
+  opening,
+  settling,
+  report,
+  now = () => performance.now(),
+}) {
+  const slots = [];
+  const wanted = new Set();
+  const retries = new Map();
+  let requests = [],
+    cursor = 0,
+    first = true;
+
+  function start(count, adapters) {
+    for (let i = 0; i < count; i++) {
+      slots.push(
+        createTileSlot({
+          ...adapters,
+          opening,
+          wake: pump,
+          failed(entry, error) {
+            // A camera cut can retire demand after the worker hands its
+            // packet to the renderer. Only penalize current requests.
+            if (!wanted.has(entry.key)) return;
+            retries.set(entry.key, now() + retryDelay);
+            report(entry, error);
+          },
+        }),
+      );
+    }
+    opening.ready.then(pump);
+  }
+
+  function plan(entries, graceMs) {
+    requests = entries.sort((a, b) => a.range - b.range);
+    cursor = 0;
+    wanted.clear();
+    for (const entry of requests) wanted.add(entry.key);
+    opening.focus(requests[0]?.key);
+    for (const slot of slots) slot.reconcile(wanted, graceMs);
+  }
+
+  function pump() {
+    for (const slot of slots) {
+      if (slot.entry) continue;
+      while (cursor < requests.length) {
+        const entry = requests[cursor++];
+        const { key } = entry;
+        if (active.has(key) || slots.some((s) => s.entry?.key === key))
+          continue;
+        if (retries.has(key)) {
+          if (retries.get(key) > now()) continue;
+          retries.delete(key);
+        }
+        // A pinch reversal often removes the horizon before decode finishes.
+        if (entry.range > foreground && settling()) continue;
+        if (!opening.allow(key)) {
+          cursor--;
+          return;
+        }
+        entry.opening = opening.pending;
+        slot.dispatch(entry);
+        entry.first = first && !entry.compact;
+        first = false;
+        break;
+      }
+    }
+  }
+
+  return {
+    start,
+    plan,
+    pump,
+    wants: (key) => wanted.has(key),
+    // A failed street is still missing, but there is no upload to wait for.
+    pending: (key) => wanted.has(key) && !active.has(key) && !retries.has(key),
+    ready: () => requests.every((entry) => active.has(entry.key)),
+  };
+}
