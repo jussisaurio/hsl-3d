@@ -26,6 +26,25 @@ function remember(out, pose) {
 export class Session {
   #view = "pan";
   #target;
+  #platform;
+  // Only an explicitly requested replay follows the passenger onto the
+  // pavement. Automatic offline fallback can still recover on its own.
+  get lastExit() {
+    return this.#platform?.id;
+  }
+  get rideSource() {
+    if (this.follow) return this.online;
+    if (this.#platform?.visit) return false;
+  }
+  canReturnLive(connected, pending) {
+    return !!(this.#platform?.visit && connected && !pending && !this.selected);
+  }
+  returnLive(connected, pending) {
+    if (!this.canReturnLive(connected, pending)) return false;
+    this.#platform = undefined;
+    return true;
+  }
+
   #last;
   #observed;
   // Only presentation may use a held pose. Actions need an observation.
@@ -93,9 +112,12 @@ export class Session {
     return this.#waiting !== undefined;
   }
 
-  select(vehicle, online) {
+  select(vehicle, online, { visit = false } = {}) {
+    // Capture a transfer before the camera exits Walk and clears the platform.
+    const recordedVisit = !online && !!(visit || this.#platform?.visit ||
+      (this.follow && this.#target?.visit));
     if (this.follow) this.#view = "pan";
-    this.#target = vehicle && Object.freeze({ id:vehicle.id, mode:vehicle.mode, online });
+    this.#target = vehicle && Object.freeze({ id: vehicle.id, mode: vehicle.mode, online, visit: recordedVisit });
     this.#observed = vehicle ?? undefined;
     this.#last = vehicle && {};
     if (vehicle) remember(this.#last, vehicle);
@@ -103,8 +125,9 @@ export class Session {
     this.loss = undefined;
   }
 
-  navigate(view) {
+  navigate(view, exit) {
     if (!free.has(view)) throw Error("Unknown navigation mode");
+    this.#platform = view === "walk" ? exit : undefined;
     if (view === "walk") this.select(null);
     this.#view = view;
     this.#resetWait();
@@ -148,6 +171,8 @@ export class Session {
   sample(feed, now, crossingEnded = false) {
     this.loss = undefined;
     this.#observed = undefined;
+    if (this.#platform && this.#platform.online !== feed.online)
+      this.#platform = undefined;
     const target = this.#target;
     if (!target) return;
     const v = feed.vehicles.find((p) => p.id === target.id);

@@ -164,3 +164,51 @@ test("every reported mode has an orbit and only supported ride commands", async 
     assert.equal(s.view, "pan");
   }
 });
+
+test("inspecting another vehicle cannot replace a recorded platform with Live", () => {
+  const s = new Session();
+  s.select(bus, false, { visit: true });
+  assert(s.track("passenger"));
+  const exit = s.stopRide;
+  s.select(null);
+  s.navigate("walk", exit);
+  assert.equal(s.lastExit, bus.id);
+  assert.equal(s.rideSource, false);
+  s.select({ ...bus, id: "tram", mode: "tram" }, false);
+  assert.equal(s.rideSource, false);
+  assert(!s.returnLive(true, false));
+  s.select(null);
+  assert.equal(s.rideSource, false);
+  assert(!s.returnLive(false, false));
+  assert(!s.returnLive(true, true));
+  assert(s.returnLive(true, false));
+  assert.equal(s.lastExit, undefined);
+  assert.equal(s.rideSource, undefined);
+  assert(s.walking);
+});
+
+test("a transfer carries the platform source but switching to Fly ends the visit", () => {
+  const s = new Session();
+  s.select(bus, false, { visit: true });
+  s.track("passenger");
+  s.navigate("walk", s.stopRide);
+  s.select({ ...bus, id: "next" }, false);
+  s.navigate("pan");
+  s.track("passenger");
+  s.navigate("walk", s.stopRide);
+  assert.equal(s.lastExit, "next");
+  assert.equal(s.rideSource, false);
+  s.navigate("fly");
+  s.navigate("walk");
+  assert.equal(s.lastExit, undefined);
+  assert.equal(s.rideSource, undefined);
+});
+
+test("an automatic offline fallback cannot exclude a live vehicle with the same fleet id", () => {
+  const s = ride(bus, false);
+  s.navigate("walk", s.stopRide);
+  assert.equal(s.lastExit, bus.id);
+  assert.equal(s.rideSource, undefined);
+  s.sample(feed(bus), 10);
+  assert.equal(s.lastExit, undefined);
+});

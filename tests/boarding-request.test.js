@@ -180,3 +180,13 @@ test("replacing or cancelling an intent releases only its own preparation", () =
     "release other",
   ]);
 });
+
+test("only the requested intro creates a recorded platform on commit", () => {
+  for (const origin of ["intro", "hop", "direct"]) {
+    const request = requestBoarding(pose, false, origin, 0);
+    const result = resolveBoarding(request, { online: false, vehicles: [pose] }, 1, () => true);
+    assert.equal(result.state, "commit");
+    assert.equal(result.visit, origin === "intro");
+    assert.equal(result.pass, origin !== "direct");
+  }
+});

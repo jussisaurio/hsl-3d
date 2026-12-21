@@ -5,6 +5,7 @@ import { serviceOffer, resolveOffer } from "./service.js";
 const actions = new Map([
   ["direct", {}],
   ["hop", { pass: true }],
+  ["intro", { pass: true, visit: true }],
   ["walk", { onFoot: true }],
   ["transfer", { onFoot: true, pass: true }],
 ]);
@@ -30,6 +31,7 @@ export function resolveBoarding(request, sample, now, ready, reachable) {
     state: "commit",
     vehicle,
     pass: !!request.pass,
+    visit: !!request.visit,
     onFoot: !!request.onFoot,
   };
 }

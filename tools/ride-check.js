@@ -1,7 +1,9 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { preview } from "vite";
+import { rideFor } from "../domain/replay.js";
 
+const functional = process.argv.includes("--functional");
 const seat = process.argv.includes("--seat");
 const driver = seat || process.argv.includes("--driver");
 const front = driver || process.argv.includes("--front");
@@ -24,6 +26,8 @@ try {
     ["tram", "night", "12"],
     ["bus", "day", "67"],
   ]) {
+    const ride = rideFor(mode, line);
+    assert(ride, "Missing recorded " + mode + " " + line);
     const page = await browser.newPage({
       viewport: compact
         ? { width: 390, height: 844 }
@@ -87,6 +91,7 @@ try {
       server.resolvedUrls.local[0] +
         "?ride=" +
         mode +
+        "&line=" + encodeURIComponent(ride.line) +
         "&light=" +
         light +
         (seat
@@ -111,13 +116,14 @@ try {
       assert(nav.y + nav.height <= credits.y, "Filters overlap credits");
     }
     assert.equal(await page.locator("#status").textContent(), "Replay");
+    assert.equal(await page.locator("#line").getAttribute("data-id"), ride.id);
     assert.ok((await page.locator("#line").textContent()).includes(line));
     assert.equal(
       await page.locator("body.day").count(),
       light === "day" ? 1 : 0,
     );
     await page.screenshot({ path: shot + mode + ".jpg", quality: 96 });
-    console.log(
+    if (!functional) console.log(
       mode,
       await page.evaluate(async () => {
         const t = [];
@@ -140,7 +146,10 @@ try {
       quality: 96,
     });
     if (front) {
-      console.log(
+      if (functional) {
+        await page.click("#lighting");
+        assert.equal(await page.locator("body.day").count(), light === "day" ? 0 : 1);
+      } else console.log(
         mode,
         "lighting switch",
         await page.evaluate(async () => {

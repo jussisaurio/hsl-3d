@@ -1,3 +1,5 @@
+import { observeBadges } from "./rendered-badges.js";
+import { introRide } from "../domain/replay.js";
 import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
@@ -41,6 +43,7 @@ try {
             ".jpg",
         });
       if (quiet) {
+        await observeBadges(page, introRide.line);
         // A connected network with three stationary reports, one sharing
         // the replay tram's fleet ID. Do not mix the two timelines.
         await page.route("**/hfp.worker*.js*", (route) =>
@@ -48,7 +51,7 @@ try {
             contentType: "application/javascript",
             body: `function send() {
             const t = Math.floor(Date.now()/1000)-3;
-            postMessage(["40-422","idle1","idle2"].map(id =>
+            postMessage(["${introRide.id}","idle1","idle2"].map(id =>
               [t,"tram",id,"9","Pasila",60.17,24.94,0,0,0]));
           } send();setInterval(send,1000);`,
           }),
@@ -82,10 +85,24 @@ try {
         await page.waitForTimeout(3500);
         await shot("quiet-settled");
         assert.equal(await page.textContent("#status"), "Replay");
-        const tram = page.locator('#boarding [data-vehicle="40-422"]');
+        const tram = page.locator(`#boarding [data-vehicle="${introRide.id}"]`);
 
         await tram.waitFor();
         assert.match(await tram.innerText(), /Snellmaninkatu/);
+        // Inspect the painted tram while its live namesake is reporting.
+        // Closing the card must preserve both Walk and the platform offer.
+        const badge = await page.waitForFunction(() => window.badge, null, { timeout: 5000 });
+        const { x, y } = await badge.jsonValue();
+        if (phone) await page.touchscreen.tap(x, y);
+        else await page.mouse.click(x, y);
+        await page.waitForSelector("#info #line", { timeout: 5000 });
+        assert.equal(await page.getAttribute("#line", "data-id"), introRide.id);
+        await page.waitForSelector("#back-live", { state: "hidden" });
+        await tap("#close");
+        await page.waitForSelector("#back-live", { timeout: 5000 });
+        assert.equal(await page.textContent("#status"), "Replay");
+        assert(await page.isVisible("#mode-walk[aria-pressed=true]"));
+        await tram.waitFor({ timeout: 5000 });
         for (const width of phone ? [320, 360, 390] : [800, 1400]) {
           await page.setViewportSize({ width, height: phone ? 844 : 880 });
           const header = await page.locator("header").boundingBox();
