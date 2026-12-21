@@ -1136,9 +1136,9 @@ export function build(root, renderer, camera) {
 async function stageTile(entry, data, renderer, camera) {
   let tex;
   try {
-    if (data.error) throw Error(data.error);
     const stillWanted = () => wanted.has(entry.key);
     if (!stillWanted()) return;
+    if (data.error) throw Error(data.error);
     tex = entry.tex = new T.Texture(data.bitmap);
     tex.needsUpdate = true;
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
@@ -1328,6 +1328,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
   // Stop queueing new work immediately. Keep resident blocks for the return
   // gesture, then retire one per update to bound disposal stalls.
+  const graceMs = compactDevice() ? 4000 : 8000;
   if (dist >= 3900) {
     if (closeRequest) facadeRange(renderer, false);
     openingStream.release();
@@ -1335,8 +1336,9 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
       overviewSince = performance.now();
       queue.length = 0;
       wanted.clear();
+      for (const slot of workers) slot.reconcile(wanted, graceMs);
     }
-    if (performance.now() - overviewSince > (compactDevice() ? 4000 : 8000) && active.size)
+    if (performance.now() - overviewSince > graceMs && active.size)
       drop(active.values().next().value);
     return;
   }
@@ -1400,6 +1402,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
   queue.sort((a, b) => a.range - b.range);
   openingStream.focus(queue[0]?.key);
   wanted = new Set(queue.map((s) => s.key));
+  for (const slot of workers) slot.reconcile(wanted, graceMs);
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
   const baseReady = !moving && (!compactDevice() || queue.every(s => active.has(s.key)));

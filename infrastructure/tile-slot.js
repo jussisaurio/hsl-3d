@@ -1,8 +1,34 @@
 import { workerErrors } from "./worker-errors.js";
+
+// Allow another full fetch window for decode and geometry after network I/O.
+const silenceMs = 30000;
+
 // A slot owns one transferable height grid. A successful reply leases the
 // grid to the renderer until staging, publication and cleanup have finished.
 export function createTileSlot({ spawn, sample, opening, consume, failed, wake }) {
   let worker, entry, grid, generation = 0, staging = false;
+  let deadline, eviction;
+
+  function watch(source) {
+    clearTimeout(deadline);
+    deadline = setTimeout(() => retire(source, Error("Tile worker timed out")), silenceMs);
+  }
+
+  function reconcile(wanted, graceMs) {
+    if (!entry || staging) return;
+    if (wanted.has(entry.key)) {
+      if (eviction !== undefined) clearTimeout(eviction);
+      eviction = undefined;
+    } else {
+      eviction ??= setTimeout(() => retire(worker), graceMs);
+    }
+  }
+
+  function stopWatching() {
+    clearTimeout(deadline);
+    clearTimeout(eviction);
+    deadline = eviction = undefined;
+  }
 
   function finish() {
     entry.grid = undefined;
@@ -13,17 +39,23 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
 
   function retire(source, error) {
     if (source !== worker) return;
-    worker?.terminate();
+    if (source) {
+      source.onmessage = null;
+      workerErrors(source, null);
+      source.terminate();
+    }
     worker = undefined;
     // Once the message arrived, the main thread owns the entire packet.
     if (!entry || staging) return;
+    const obsolete = eviction !== undefined;
+    stopWatching();
     opening.release();
-    try { failed(entry, error); }
+    try { if (!obsolete && error) failed(entry, error); }
     finally { finish(); }
   }
 
   async function receive(source, data) {
-    if (worker !== source || !entry || staging || data.generation !== generation) {
+    if (!data || worker !== source || !entry || staging || data.generation !== generation) {
       closePacket(data);
       return;
     }
@@ -31,8 +63,11 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
       closePacket(data);
       return retire(source, Error("Mismatched tile response"));
     }
-    if (data.openingProgress) return opening.progress();
-    if (data.openingDownloaded) return opening.downloaded();
+    if (data.openingProgress || data.openingDownloaded) {
+      watch(source);
+      return data.openingProgress ? opening.progress() : opening.downloaded();
+    }
+    stopWatching();
     staging = true;
     opening.release();
     entry.grid = data.grid;
@@ -61,16 +96,18 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
       worker ??= connect();
       const heights = sample(next, grid);
       grid = undefined;
+      watch(worker);
       worker.postMessage({ ...entry, grid: heights, generation: ++generation }, [heights.buffer]);
     } catch (error) {
       retire(worker, error);
     }
   }
 
-  return { dispatch, get entry() { return entry; } };
+  return { dispatch, reconcile, get entry() { return entry; } };
 }
 
 function closePacket(data) {
+  if (!data) return;
   data.bitmap?.close();
   data.sun?.close();
   for (const part of data.parts || []) part.bitmap.close();

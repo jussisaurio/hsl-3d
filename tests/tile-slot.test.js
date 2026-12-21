@@ -34,6 +34,7 @@ function fixture(consume = () => {}) {
 for (const event of ["onerror", "onmessageerror"]) test(event + " releases capacity and replaces worker", async () => {
   const { slot, sources, failures, events } = fixture();
   slot.dispatch({ key: "first" });
+  const lateError = sources[0].onerror;
   if (event === "onmessageerror") sources[0].dispatchEvent(new Event("messageerror"));
   else sources[0][event]({ message: "lost" });
   await Promise.resolve();
@@ -41,7 +42,8 @@ for (const event of ["onerror", "onmessageerror"]) test(event + " releases capac
   assert(sources[0].dead);
   assert.deepEqual(events, ["release", "wake"]);
   slot.dispatch({ key: "next" });
-  sources[0].onerror({ message: "late" });
+  assert.equal(sources[0].onerror, null);
+  lateError({ message: "late" });
   assert.equal(slot.entry.key, "next");
   await sources[1].send();
   assert.equal(slot.entry, undefined);
@@ -69,6 +71,7 @@ test("grid stays leased through a failed upload even if the worker dies", async 
   slot.dispatch({ key: "next" });
   assert.equal(grids[1], grid);
   assert.equal(grid.byteLength, 0);
+  await sources[1].send();
 });
 
 test("reused key rejects stale packets and closes all their bitmaps", async () => {
@@ -107,4 +110,65 @@ test("worker releases decoded images including survey sheets that finish after a
   images.discard();
   await late;
   assert.deepEqual(closed, ["ground", "sheet", "late"]);
+});
+
+test("only current progress extends a silent worker's lease", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { slot, sources, failures, events } = fixture();
+  slot.dispatch({ key: "station" });
+  const source = sources[0];
+  t.mock.timers.tick(25000);
+  await source.send({ openingProgress: true });
+  t.mock.timers.tick(25000);
+  assert.equal(slot.entry.key, "station");
+  await source.send({ generation: 0, openingDownloaded: true });
+  t.mock.timers.tick(5000);
+  await Promise.resolve();
+  assert.equal(slot.entry, undefined);
+  assert.equal(source.onmessage, null);
+  assert.deepEqual(events, ["progress", "release", "wake"]);
+  assert.deepEqual(failures, [["station", "Tile worker timed out"]]);
+});
+
+test("a brief reversal keeps the job, sustained absence cancels without cooldown", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { slot, sources, failures } = fixture();
+  const absent = new Set(), present = new Set(["station"]);
+  slot.dispatch({ key: "station" });
+  const source = sources[0], late = source.onmessage;
+  slot.reconcile(absent, 4000);
+  t.mock.timers.tick(3500);
+  slot.reconcile(present, 4000);
+  t.mock.timers.tick(1000);
+  assert.equal(slot.entry.key, "station");
+  slot.reconcile(absent, 4000);
+  t.mock.timers.tick(3000);
+  slot.reconcile(absent, 4000);
+  await source.send({ openingDownloaded: true });
+  t.mock.timers.tick(1000);
+  assert(source.dead);
+  slot.dispatch({ key: "station" });
+  let closed = false;
+  await late({ data: { ...source.request, bitmap: { close() { closed = true; } } } });
+  assert(closed);
+  assert.equal(slot.entry.key, "station");
+  await sources[1].send();
+  assert.deepEqual(failures, []);
+});
+
+test("a pending upload outlives both worker deadlines", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const upload = Promise.withResolvers();
+  const { slot, sources, failures } = fixture(() => upload.promise);
+  slot.dispatch({ key: "station" });
+  slot.reconcile(new Set(), 4000);
+  const staged = sources[0].send();
+  slot.reconcile(new Set(), 4000);
+  t.mock.timers.tick(60000);
+  assert.equal(slot.entry.grid.length, 2);
+  assert(!sources[0].dead);
+  upload.resolve();
+  await staged;
+  assert.equal(slot.entry, undefined);
+  assert.deepEqual(failures, []);
 });
