@@ -32,6 +32,7 @@ export const strip = Object.freeze({
   border: 7,
   speed30: 8,
   exposedTram: 9,
+  terminal: 10, // longitudinal coordinate is signed distance from the registered buffer
 });
 export const tracks = Object.freeze({
   tram: { halfWidth: 0.83, gauge: 1 },

@@ -9,7 +9,7 @@ function segments(raw) {
   const result = [];
   for (let i = 0; i < raw.length; i += stripStride) {
     const kind = stripType(raw[i + 5]);
-    if (kind !== strip.road && kind !== strip.tram && kind !== strip.railway) continue;
+    if (kind !== strip.road && kind !== strip.tram && kind !== strip.railway && kind !== strip.terminal) continue;
     const axis = {kind};
     if (stripAxis(raw,i,axis)) result.push(axis);
   }

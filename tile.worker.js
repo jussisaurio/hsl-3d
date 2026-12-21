@@ -315,7 +315,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       curb,
       rails,
       railway,
-    } = roads(layers.transportation, lamps, key);
+    } = roads(layers.transportation, lamps, key, tracks);
     const walks = footways(layers.transportation, key, geometry.heights);
     const wires = approachWires(
       key,

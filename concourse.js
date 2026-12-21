@@ -1,3 +1,4 @@
+import { hallLighting } from "./presentation/station-hall.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
 import {trackEnds} from "./track-ends.js";
@@ -89,6 +90,7 @@ export function concourse(entry, tracks, sections, extras) {
  ${atmosphereGLSL}
  ${glazingGLSL}
 ${sunlightGLSL}
+${hallLighting}
  void main(){
  vec3 eye=cameraPosition-P;
  float sun=max(dot(N,sunVector),0.)*exposureAt(P,N,1.);
@@ -294,11 +296,10 @@ ${sunlightGLSL}
  float pool=abs(mod(P.z+65.,32.)-16.);
  c+=vec3(.29,.187,.08)*exp(-pool*pool*.023);
  }
- vec2 hall=mat2(.9985,.05473,-.05473,.9985)*(P.xz-vec2(92.72,167.45));
- if(hall.x<1.&&hall.x> -64.&&hall.y> -4.&&hall.y<37.){
-   vec2 lamp=vec2(mod(hall.x+8.63,8.)-4.,mod(hall.y-.10,6.04)-3.02);
-   float pool=exp(-dot(lamp,lamp)*.082);
-   c=mix(c,c*(daylight?.59:.77)+vec3(.212,.157,.102)*pool,smoothstep(-4.,3.,hall.y));
+ vec2 hall=westHallPosition(P.xz);
+ float cover=westHallCover(hall);
+ if(cover>0.){
+   c=mix(c,c*(daylight?.59:.77)+vec3(.212,.157,.102)*westHallLight(hall),cover);
  }
  }else if(tint.a>1.5){
    // Project the distant hall behind the glazing and reflect the plaza in front.

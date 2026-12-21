@@ -6,6 +6,7 @@ import { VectorTile } from "@mapbox/vector-tile";
 import { unpackTile } from "../tile-package.js";
 import { tileLayers, layerFields } from "../tile-layers.js";
 import { roads } from "../road-strips.js";
+import { stationTile, tileSize } from "../domain/grid.js";
 import { stationTracks } from "../station.js";
 import { footways } from "../footways.js";
 import { extrude } from "../buildings.js";
@@ -61,13 +62,12 @@ function checkLayers(original, compiled, key, props) {
     const buildings =
       layers.building &&
       extrude(layers.building, key, grid, undefined, props.canopies, props.finishes, props.ridges);
+    const tracks = key === stationTile && stationTracks(layers.transportation, tileSize);
     const { road, curb, rails, railway } = roads(
       layers.transportation,
-      props.lamps,
+      props.lamps, key, tracks,
     );
     const walks = footways(layers.transportation, key, buildings?.heights);
-    const tracks =
-      key === "9327-4742" && stationTracks(layers.transportation, 1216);
     return { buildings, road, curb, rails, railway, walks, tracks };
   }
   assert.deepEqual(geometry(compiled), geometry(original), key);

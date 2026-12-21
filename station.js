@@ -2,7 +2,7 @@ import { atCentralPlatform } from "./domain/rail-network.js";
 import { train } from "./domain/train.js";
 import buffers from "./central-buffers.json" with { type: "json" };
 import { faces, railEnds as ends } from "./central-layout.js";
-import { registerTracks } from "./domain/platform-layout.js";
+import { railAxis, registerTracks } from "./domain/platform-layout.js";
 // The same straight platform tracks used by the street texture, in local metres.
 export function stationTracks(layer, size) {
   const tracks = [];
@@ -12,26 +12,16 @@ export function stationTracks(layer, size) {
       continue;
     const k = size / f.extent;
     for (const line of f.loadGeometry()) {
-      const a = line[0],
-        b = line.at(-1);
-      const [north, south] = a.y < b.y ? [a, b] : [b, a];
+      const track = railAxis(line, k);
       if (
-        south.x * k > ends.east ||
-        south.y * k < ends.north ||
-        south.y * k > ends.south ||
-        north.y * k > ends.approach
+        !track ||
+        track.x > ends.east ||
+        track.z < ends.north ||
+        track.z > ends.south ||
+        Math.min(line[0].y, line.at(-1).y) * k > ends.approach
       )
         continue;
-      const dx = (south.x - north.x) * k,
-        dz = (south.y - north.y) * k;
-      const length = Math.hypot(dx, dz);
-      tracks.push({
-        x: south.x * k,
-        z: south.y * k,
-        ux: dx / length,
-        uz: dz / length,
-        length,
-      });
+      tracks.push(track);
     }
   }
   return registerTracks(tracks, buffers, faces);

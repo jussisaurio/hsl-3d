@@ -7,7 +7,7 @@ import { clipSurvey } from "./survey-view.js";
 import { groundGLSL, stagePhoto } from "./ortho.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {streetPhoto} from "./street-photo.js";
-import {westOfficesGLSL} from "./west-hall.js";
+import { westOfficesGLSL } from "./presentation/station-hall.js";
 import { jettyGLSL } from "./jetty.js";
 import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";

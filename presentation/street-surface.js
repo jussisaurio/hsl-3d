@@ -1,3 +1,5 @@
+import { bufferBody } from "../domain/station-hall.js";
+import { hallLighting } from "./station-hall.js";
 import * as T from "three";
 import { stationTile, tileSize as size } from "../domain/grid.js";
 import {
@@ -57,6 +59,9 @@ export function mountStreetSurface(entry, data, common) {
  ${pavingGLSL}
  ${coachGLSL}
  ${orthoGLSL}
+ #ifdef STATION
+ ${hallLighting}
+ #endif
  float band(float offset, float radius, float footprint){
    float w=max(.001,footprint);
    return clamp((radius+.5*w-abs(offset))/w,0.,min(1.,2.*radius/w));
@@ -69,7 +74,8 @@ export function mountStreetSurface(entry, data, common) {
  bool pavement=kind==${strip.pavement}.;
  bool exposed=kind==${strip.exposedTram}.;
  bool tram=kind==${strip.tram}.||exposed;
- bool railway=kind==${strip.railway}.;
+ bool terminal=kind==${strip.terminal}.;
+ bool railway=terminal||kind==${strip.railway}.;
  bool marking=kind==${strip.zebra}.||kind==${strip.line}.||kind==${strip.hatch}.||
             kind==${strip.border}.||kind==${strip.speed30}.;
  if(pavement||marking||exposed) light=survey(light,vec2(pos.x,${size}.-pos.z)/${size}.,1.);
@@ -191,20 +197,18 @@ export function mountStreetSurface(entry, data, common) {
      c+=vec3(.23,.144,.086)*band(u,.071,aa.x)*scale;
      c+=vec3(.54,.6,.678)*band(u,.037,aa.x)*(scale+.34*lowSun);
      #ifdef STATION
-     // Rail deck contact and the four rows of mapped stops. In this
-     // rotated frame each row is level to within six centimetres.
-     vec2 rail=vec2(pos.x-.054*pos.z,pos.z+.054*pos.x);
-     if(rail.x>26.&&rail.x<175.&&rail.y>103.&&rail.y<332.){
-       float head=rail.x<87.?174.43:rail.x<151.?304.02:rail.x<167.?128.65:116.68;
-       float t=rail.y-head;
-       float contact=exp(-4.3*max(0.,abs(u)-.096)-2.4*max(0.,abs(t-2.25)-2.15));
-       float beam=exp(-.85*abs(t-.57)-1.2*max(0.,x-1.1));
+     if(terminal){
+       // The worker projects the vertex onto its surveyed rail. Zero is
+       // the face of the matching buffer, positive is into the pocket.
+       float t=st.y;
+       float contact=exp(-4.3*max(0.,abs(u)-${bufferBody.shoe.width / 2})-2.4*max(0.,abs(t-${bufferBody.shoe.centre})-${bufferBody.shoe.length / 2}));
+       float beam=exp(-.85*abs(t-${bufferBody.beam.centre})-1.2*max(0.,x-${bufferBody.beam.width / 2}));
        c*=1.-.56*contact-.218*beam;
-       if(rail.x<87.){
-          float covered=smoothstep(-5.,2.,t);
-          float lamp=.5+.5*cos((t-1.1)*1.04);
-          c=mix(c,c*(daylight?.55:.76)+vec3(.133,.102,.069)*(.48+.52*lamp),covered);
-       }
+     }
+     vec2 hall=westHallPosition(pos.xz);
+     float covered=westHallCover(hall);
+     if(covered>0.){
+       c=mix(c,c*(daylight?.55:.76)+vec3(.133,.102,.069)*(.48+.52*westHallLight(hall)),covered);
      }
      #endif
    }

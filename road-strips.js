@@ -4,6 +4,7 @@ import {
   stripCode,
   tracks,
 } from "./domain/street-strips.js";
+import { terminalTrack } from "./domain/platform-layout.js";
 import { stationTile } from "./domain/grid.js";
 import { pasilaTile, pasilaRail } from "./pasila.js";
 import {
@@ -17,7 +18,7 @@ import { railCurves } from "./rail-curves.js";
 import { span as size } from "./surface.js";
 
 // Street-level strips preserve lane markings at zoom levels beyond the base map.
-export function roads(layer, lamps, key) {
+export function roads(layer, lamps, key, platforms) {
   const rails = [],
     railway = [];
   // Render each surface in deterministic order over the depth-tested ground.
@@ -52,6 +53,10 @@ export function roads(layer, lamps, key) {
     for (const path of f.loadGeometry()) {
       const ring = tunnel ? pasilaRail(path, k) : path;
       if (!ring) continue;
+      const terminal =
+        platforms && p.class === "rail" && p.subclass === "rail"
+          ? terminalTrack(platforms, ring, k)
+          : undefined;
       const line = [];
       let length = 0;
       for (let j = 1; j < ring.length; j++) {
@@ -84,14 +89,13 @@ export function roads(layer, lamps, key) {
           end = join(surfaceLine[j + 1]);
         function band(buffer, left, right, kind) {
           function vertex(t, side, m) {
-            buffer.push(
-              x + ux * t + m[0] * side,
-              0.012,
-              y + uy * t + m[1] * side,
-              side,
-              length + t,
-              kind,
-            );
+            const px = x + ux * t + m[0] * side;
+            const pz = y + uy * t + m[1] * side;
+            const along = terminal
+              ? (px - terminal.stop.x) * terminal.ux +
+                (pz - terminal.stop.z) * terminal.uz
+              : length + t;
+            buffer.push(px, 0.012, pz, side, along, kind);
           }
           vertex(0, left, start);
           vertex(d, left, end);
@@ -104,7 +108,12 @@ export function roads(layer, lamps, key) {
           band(surfaces[0], -half - 1.95, -half, pavement);
           band(surfaces[0], half, half + 1.95, pavement);
         }
-        band(surfaces[rail ? tracksLayer : Math.ceil(half)], -half, half, code);
+        band(
+          surfaces[rail ? tracksLayer : Math.ceil(half)],
+          -half,
+          half,
+          terminal ? stripCode(strip.terminal, half) : code,
+        );
       }
     }
   }
