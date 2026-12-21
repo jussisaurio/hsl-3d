@@ -1,3 +1,4 @@
+import { stopReference } from "./domain/stop-reference.js";
 import { serviceLabel } from "./platform-search.js";
 // Only the nearest 48 poles can receive markers. Bound the scratch space
 // even at regional zoom and reuse it across pans.
@@ -90,8 +91,9 @@ export function poleMap({ index, colors, goToPlace, open, clear, x, z, w, h }) {
     for (let i = 0; i < rows.length; i++) {
       const { s, d } = candidates[i];
       const { row, code, name, routes, distance } = rows[i];
-      if (row.dataset.stop !== (s.ref??s.code)) {
-        row.dataset.stop = s.ref??s.code;
+      const ref = stopReference(s);
+      if (row.dataset.stop !== ref) {
+        row.dataset.stop = ref;
         row.title = serviceLabel(s);
         row.onclick = () => open(s);
         code.style.color = colors[s.mode];

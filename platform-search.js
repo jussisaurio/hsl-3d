@@ -1,8 +1,9 @@
+import { qualifiedStop } from "./domain/stop-reference.js";
 import { fold } from "./stop-search.js";
 
-export function platforms(rows, project, [west, east, north, south]) {
+export function platforms(rows, project, [west, east, north, south], reservedCodes) {
   const result = [];
-  const repeats = new Set(),
+  const repeats = new Set(reservedCodes),
     seen = new Set();
   for (const [, , code] of rows) {
     if (seen.has(code)) repeats.add(code);
@@ -15,7 +16,7 @@ export function platforms(rows, project, [west, east, north, south]) {
       x,
       z,
       code,
-      ref: repeats.has(code) ? code + "-" + id : code,
+      ref: repeats.has(code) ? qualifiedStop(code, id) : code,
       name,
       mode,
       platform,

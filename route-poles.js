@@ -4,9 +4,7 @@ import { platforms } from "./platform-search.js";
 // same public code at a different location.
 export function supplement(index, extra, project, limits) {
   const codes = new Set(index.map((s) => s.code));
-  const rows = platforms(extra, project, limits);
-  for (const s of rows) if (codes.has(s.code)) s.ref = s.code + "-" + s.id;
-  return index.concat(rows);
+  return index.concat(platforms(extra, project, limits, codes));
 }
 
 // The route exporter rounds GTFS coordinates to five decimal places.

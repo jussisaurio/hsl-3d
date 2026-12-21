@@ -1,3 +1,4 @@
+import { createDepartureSigns } from "../application/departure-signs.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDepartureFeed } from "../application/departure-feed.js";
@@ -259,4 +260,50 @@ test("an exception on refresh doesn't starve another view or retain the sign", a
   leave();
   assert.equal(f.timers.size, 0);
   assert.deepEqual(f.signs.at(-1), [stop.code]);
+});
+
+test("watching the H0216 bus cannot replace or clear the Itämerenkatu tram sign", async () => {
+  const f = fixture();
+  const tram = { id: 1201430, code: "H0216" };
+  const bus = { id: 1201133, code: "H0216", ref: "H0216-1201133" };
+  const closeTram = f.watch(tram, () => {});
+  const closeBus = f.watch(bus, () => {});
+  assert.deepEqual(
+    f.requests.map((r) => r.id),
+    [tram.id, bus.id],
+  );
+  f.requests[0].resolve({
+    ...board([{ ...first, line: "5" }]),
+    code: tram.code,
+  });
+  f.requests[1].resolve({
+    ...board([{ ...second, line: "105" }]),
+    code: bus.code,
+  });
+  await Promise.resolve();
+  closeBus();
+  closeTram();
+  assert.deepEqual(
+    f.signs.map(([ref, , next]) => [ref, next?.line]),
+    [
+      [tram.code, "5"],
+      [bus.ref, "105"],
+      [bus.ref, undefined],
+      [tram.code, undefined],
+    ],
+  );
+});
+
+test("a replacement visit with identical LED text updates the HUD without repainting", () => {
+  const signs = createDepartureSigns();
+  const tram = { code: "H0216" };
+  const bus = { code: "H0216", ref: "H0216-1201133" };
+  assert.equal(signs.update(tram.code, ["5  2"], first), true);
+  assert.equal(signs.update(bus.ref, ["105  2"], second), true);
+  assert.equal(signs.update(tram.code, ["5  2"], second), false);
+  assert.equal(signs.read(tram).next, second);
+  assert.equal(signs.update(bus.ref), true);
+  assert.equal(signs.read(bus), undefined);
+  assert.deepEqual(signs.read(tram).lines, ["5  2"]);
+  assert.equal(signs.update(bus.ref), false);
 });

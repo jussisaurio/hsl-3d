@@ -1,3 +1,4 @@
+import { stopReference } from "./domain/stop-reference.js";
 import { createDepartureFeed } from "./application/departure-feed.js";
 import {
   boardSelection,
@@ -11,7 +12,8 @@ import { boardContexts } from "./domain/notices.js";
 import { attachNotices } from "./service-notices.js";
 import { apiPost } from "./api-client.js";
 import { endpoint } from "./transit-endpoint.js";
-import { setStopBoard } from "./stops.js";
+import { refreshStopBoard } from "./stops.js";
+import { departureSigns } from "./application/departure-signs.js";
 import { loadStops } from "./stop-register.js";
 const clock = new Intl.DateTimeFormat("fi-FI", {
   timeZone: "Europe/Helsinki",
@@ -24,7 +26,9 @@ const feed = createDepartureFeed({
   document,
   format: hhmm,
   request: (id, signal) => apiPost(endpoint, "departures", id, signal),
-  display: setStopBoard,
+  display(ref, lines, next) {
+    if (departureSigns.update(ref, lines, next)) refreshStopBoard(ref);
+  },
 });
 
 export function watchBoard(stop, node, filter) {
@@ -78,7 +82,7 @@ export function watchBoard(stop, node, filter) {
       reload.textContent = "Update app";
       reload.onclick = () => {
         const url = new URL(location.href);
-        url.searchParams.set("stop", stop.ref || stop.code);
+        url.searchParams.set("stop", stopReference(stop));
         url.searchParams.set("appUpdate", crypto.randomUUID());
         location.replace(url);
       };

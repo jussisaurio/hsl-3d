@@ -1,3 +1,4 @@
+import { stopReference } from "./domain/stop-reference.js";
 import { terminus } from "./domain/gtfs.js";
 import { displayedReport } from "./domain/report-window.js";
 import { decodeSearch } from "./street-stop-codec.js";
@@ -30,7 +31,7 @@ export function findStops(stops, term, x, z, aliases) {
   for (const s of stops) {
     const sv = aliases?.get(s.name);
     const rank =
-      s.pole === term || (qualified && s.ref && fold(s.ref) === term)
+      s.pole === term || (qualified && fold(stopReference(s)) === term)
         ? 0
         : numeric && s.pole.endsWith(term)
           ? 1
@@ -100,7 +101,7 @@ export function siblings(stop, index) {
   return index
     .filter(
       (s) =>
-        (s.ref ?? s.code) !== (stop.ref ?? stop.code) &&
+        stopReference(s) !== stopReference(stop) &&
         s.key === stop.key &&
         distance(s) <= 250,
     )

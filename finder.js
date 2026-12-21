@@ -1,3 +1,4 @@
+import { stopReference } from "./domain/stop-reference.js";
 import { createServiceRows, element } from "./presentation/finder-elements.js";
 import { mountStopWatch } from "./presentation/stop-watch.js";
 import { central } from "./domain/rail-network.js";
@@ -315,7 +316,7 @@ export function createFinder({
   function stopButton(s, term) {
     const button = element("button"),
       code = element("b", s.code);
-    button.dataset.stop = s.ref ?? s.code;
+    button.dataset.stop = stopReference(s);
     code.style.color = colors[s.mode];
     const sv =
       term &&
@@ -364,7 +365,7 @@ export function createFinder({
     );
     for (const s of tracks) {
       const button = element("button");
-      button.dataset.stop = s.ref;
+      button.dataset.stop = stopReference(s);
       if (!s.platform) button.className = "by-code";
       button.title = serviceLabel(s) + " · " + s.code;
       button.setAttribute("aria-label", button.title);
@@ -404,7 +405,7 @@ export function createFinder({
       const rows = [];
       group.replaceChildren(heading);
       for (const code of codes.slice(offset, offset + 4)) {
-        const stop = index.find((s) => (s.ref ?? s.code) === code);
+        const stop = index.find((s) => stopReference(s) === code);
         if (!stop) {
           const remove = element("button", code + " unavailable · Remove");
           remove.onclick = () => {
@@ -520,7 +521,7 @@ export function createFinder({
         // Keep links to an original pole stable when a second, qualified
         // pole with the same code is closer to the startup camera.
         const linked =
-          query.link && matches.find((s) => fold(s.ref ?? s.code) === term);
+          query.link && matches.find((s) => fold(stopReference(s)) === term);
         if (linked) return watchStop(linked, true);
         stops.replaceChildren(...stopResults(matches, term));
       };

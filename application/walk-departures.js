@@ -1,3 +1,4 @@
+import { stopReference } from "../domain/stop-reference.js";
 // The electronic sign and the HUD share a reader. A pin overrides proximity
 // without restarting a request already serving the same physical stop.
 export function walkDepartures({
@@ -7,12 +8,12 @@ export function walkDepartures({
   clock = globalThis,
 }) {
   let reader, pin;
-  function select(code, show) {
-    const current = (pin = { code, show });
+  function select(ref, show) {
+    const current = (pin = { ref, show });
     try {
       reader?.check();
       const frame = reader?.frame;
-      if (frame?.code === code) show(frame.rows, frame.message, frame.stop);
+      if (frame?.ref === ref) show(frame.rows, frame.message, frame.stop);
       return release;
     } catch (error) {
       release();
@@ -46,39 +47,39 @@ export function walkDepartures({
     function check() {
       if (reader !== active) return;
       const here = position();
-      let code;
+      let ref;
       if (here) {
-        code = pin?.code;
-        if (!code) {
+        ref = pin?.ref;
+        if (!ref) {
           let range = 32 * 32;
           for (const row of nearby(here.x, here.z)) {
             if (!row.shelter?.display) continue;
             const distance = (row.x - here.x) ** 2 + (row.z - here.z) ** 2;
             if (distance < range) {
               range = distance;
-              code = row.code;
+              ref = stopReference(row);
             }
           }
         }
       }
-      if (code === target?.code) return;
+      if (ref === target?.ref) return;
       retire();
-      if (code) {
-        target = { code };
+      if (ref) {
+        target = { ref };
         open(target);
       }
     }
     async function open(request) {
-      const { code } = request;
+      const { ref } = request;
       function publish(rows, message, stop) {
         if (target !== request) return;
-        active.frame = { code, rows, message, stop };
-        if (pin?.code === code) pin.show(rows, message, stop);
+        active.frame = { ref, rows, message, stop };
+        if (pin?.ref === ref) pin.show(rows, message, stop);
       }
       try {
         const stops = await loadStops();
         if (target !== request) return;
-        const stop = stops.find((s) => s.code === code);
+        const stop = stops.find((s) => stopReference(s) === ref);
         if (!stop?.id) return publish([], "No timetable for this pole");
         const dispose = watch(stop, (rows, message) =>
           publish(rows, message, stop),
@@ -88,7 +89,7 @@ export function walkDepartures({
       } catch {
         if (target !== request) return;
         retire();
-        if (pin?.code === code) pin.show([], "Departures unavailable");
+        if (pin?.ref === ref) pin.show([], "Departures unavailable");
       }
     }
     try {

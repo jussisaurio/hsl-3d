@@ -262,3 +262,18 @@ test("closing from a cached first frame releases the incoming subscription once"
   await panel.open(target);
   assert.deepEqual(events, ["loading", "unmount", "closed", "release"]);
 });
+
+test("the Walk reader resolves a street pole even when a qualified namesake sorts first", async () => {
+  const alternate = { ...rows[0], ref: "near-1234567", id: 1234567 };
+  const { reader, starts } = fixture(async () => [alternate, ...rows]);
+  const close = reader.start(origin);
+  await Promise.resolve();
+  assert.equal(starts[0].stop, rows[0]);
+  const unpin = reader.select(alternate.ref, () => {});
+  await Promise.resolve();
+  assert.equal(starts[1].stop, alternate);
+  unpin();
+  await Promise.resolve();
+  assert.equal(starts[2].stop, rows[0]);
+  close();
+});

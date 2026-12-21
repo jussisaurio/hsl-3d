@@ -1,3 +1,4 @@
+import { stopReference } from "../domain/stop-reference.js";
 import { currentBoard, departureFrame } from "../domain/departure-board.js";
 
 const refreshAfter = 35000;
@@ -22,7 +23,7 @@ export function createDepartureFeed({
     const { id, code } = stop;
     let source = active.get(id);
     if (!source) {
-      source = open(id, code);
+      source = open(id, code, stopReference(stop));
       active.set(id, source);
     }
     // Reserve ownership before tick can synchronously notify existing views.
@@ -46,7 +47,7 @@ export function createDepartureFeed({
     }
   }
 
-  function open(id, code) {
+  function open(id, code, ref) {
     const controller = new AbortController();
     const { signal } = controller;
     const source = { listeners: new Set(), tick, draw, close };
@@ -87,10 +88,10 @@ export function createDepartureFeed({
       source.frame = frame;
       if (frame.led.length) {
         painted = true;
-        display(code, frame.led, frame.next);
+        display(ref, frame.led, frame.next);
       } else if (painted) {
         painted = false;
-        display(code);
+        display(ref);
       }
       for (const listener of [...source.listeners]) {
         if (!source.listeners.has(listener)) continue;
@@ -146,7 +147,7 @@ export function createDepartureFeed({
       clock.clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
       controller.abort();
-      if (painted) display(code);
+      if (painted) display(ref);
     }
     return source;
   }

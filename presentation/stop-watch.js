@@ -1,3 +1,4 @@
+import { stopReference } from "../domain/stop-reference.js";
 import { atCentralPlatform } from "../domain/rail-network.js";
 import { element } from "./finder-elements.js";
 import { sightings, siblings } from "../stop-search.js";
@@ -25,7 +26,7 @@ export function mountStopWatch({
 }) {
   const { code, name, mode, lines, x, z } = s;
   const station = s.platform !== undefined;
-  const ref = s.ref ?? code;
+  const ref = stopReference(s);
   let disposed = false,
     stopBoard;
   const card = element("section");

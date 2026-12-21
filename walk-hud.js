@@ -266,7 +266,7 @@ import { labels } from "./presentation/transit-modes.js";
 import { recordedConnection } from "./application/recorded-connection.js";
 import { sightings } from "./stop-search.js";
 import { streetTarget, bearing } from "./walk-guide.js";
-import { nextDeparture } from "./stops.js";
+import { departureSigns } from "./application/departure-signs.js";
 import { boardingDoors } from "./walk-doors.js";
 import { watchDeparture } from "./walk-departure.js";
 import { endpoint } from "./transit-endpoint.js";
@@ -701,7 +701,7 @@ function scan(
     endpoint &&
     (current.departedLine || Math.hypot(row.x - x, row.z - z) < 10)
   );
-  const next = !id && online && nextDeparture(code);
+  const next = !id && online && departureSigns.read(row)?.next;
   const title = id ? line + " · " + (to || name) : name;
   const subtitle = id
     ? (boardingDoors(current, online ? history(id, true) : null, time) ||

@@ -1,3 +1,5 @@
+import { departureSigns } from "./application/departure-signs.js";
+import { stopReference } from "./domain/stop-reference.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { streetRegister } from "./street-register.js";
 import { nearestStops } from "./domain/street-stop.js";
@@ -290,17 +292,8 @@ function prepareLabels(x, z, dist, warm) {
   });
 }
 
-const liveBoards=new Map();
-export const nextDeparture = code => liveBoards.get(code)?.next;
-export function setStopBoard(code,lines,next) {
-  const previous = liveBoards.get(code);
-  if (lines) {
-    // Identical LED text can describe a different trip after a refresh.
-    liveBoards.set(code, { lines, next });
-    if (previous && previous.lines.length === lines.length &&
-        lines.every((line, i) => line === previous.lines[i])) return;
-  } else if (!liveBoards.delete(code)) return;
-  const slot=labels.findIndex(row=>row?.code===code && row.shelter?.display);
+export function refreshStopBoard(ref) {
+  const slot = labels.findIndex(row => row?.shelter?.display && stopReference(row) === ref);
   if(slot<0)return;
   label(slot,labels[slot]);
   atlas.needsUpdate=true;
@@ -310,7 +303,7 @@ function label(i,row) {
   const start = i*128*128;
   if (cached) restoreLabel(words,start,cached.layer,cached.palette);
   else atlas.image.data.set(paintLabel(ctx,row), start*4);
-  const departures=liveBoards.get(row.code)?.lines;
+  const departures=departureSigns.read(row)?.lines;
   if(departures)paintDepartures(words.subarray(start,start+16384),departures);
   atlas.addLayerUpdate(i);
 }
