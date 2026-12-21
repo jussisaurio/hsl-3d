@@ -213,13 +213,16 @@ export function orbitPitch(current, delta) {
 
 // Keep an elevated subject centred through a rotation. Ease back to the
 // ground as the user navigates away or pulls out to a neighbourhood view.
+export function landmarkFade(target, x, z) {
+  return (Math.hypot(x - target.x, z - target.z) - 8) / 42;
+}
 export function landmarkAim(target, x, z, range) {
   if (!target) return 0;
   const t = Math.min(
     1,
     Math.max(
       0,
-      (Math.hypot(x - target.x, z - target.z) - 8) / 42,
+      landmarkFade(target, x, z),
       (range - 90) / 120,
     ),
   );

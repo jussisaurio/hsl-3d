@@ -43,6 +43,7 @@ export function shipCamera(track, tracks, release, doc = document) {
       return true;
     },
     dispose() {
+      button.onclick = null;
       button.remove();
     },
   };
@@ -60,4 +61,14 @@ export function shipViewpoint(track) {
     0.38,
     Math.min(16, track.length * 0.07),
   ];
+}
+
+// Both a hull tap and Harbour Watch request the same initial camera cut.
+// The DOM and live track registry stay with the lazy harbour feature.
+export function shipFollow(track, tracks) {
+  const [x, z, distance, yaw, elevation, height] = shipViewpoint(track);
+  return {
+    x, z, distance, yaw, elevation, height,
+    mount: release => shipCamera(track, tracks, release),
+  };
 }

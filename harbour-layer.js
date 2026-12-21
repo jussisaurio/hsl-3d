@@ -43,11 +43,11 @@ export function harbourLayer(
       import("./ship-card.js")
         .then(({ shipCard }) => {
           if (selected !== request) return;
-          card = shipCard(vessel, camera, dismiss, (create, view) => {
+          card = shipCard(vessel, camera, dismiss, requestView => {
             if (selected !== request || !vessel.visible) return;
             dismiss();
-            follow(create, vessel, ships.tracks, view);
-          });
+            follow(requestView);
+          }, ships.tracks);
         })
         .catch(() => {
           if (selected === request) dismiss();

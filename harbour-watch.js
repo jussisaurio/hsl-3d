@@ -1,4 +1,4 @@
-import { shipCamera, shipViewpoint } from "./ship-camera.js";
+import { shipFollow, shipViewpoint } from "./ship-camera.js";
 import { revealSpot } from "./trip-reveal.js";
 import { portPanel } from "./port-panel.js";
 import { harbourLayer } from "./harbour-layer.js";
@@ -71,9 +71,8 @@ export function watch(api, { page, button, markers, close }) {
       trackShip() {
         const track = ships.tracks.get(id);
         if (!track?.visible || berth) return;
-        centre(track);
         close();
-        api.sea.track(shipCamera, track, ships.tracks);
+        api.sea.track(shipFollow(track, ships.tracks));
       },
       quay,
       stopShips() {

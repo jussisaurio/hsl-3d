@@ -62,26 +62,6 @@ export function pacing(compact, opening = []) {
   };
 }
 
-// A flyover is a camera animation, independent of the live vehicle clock.
-// Ease into flight after scene startup and avoid jumping across a long task.
-export function flightClock() {
-  let previous,
-    running = 0,
-    period = 1000 / 60;
-  return (now, moving) => {
-    const dt = now - previous;
-    previous = now;
-    if (!moving || !(dt > 0) || dt > 250) {
-      running = 0;
-      return 0;
-    }
-    period += 0.1 * (Math.min(dt, 40) - period);
-    running += Math.min(dt, 20);
-    const t = Math.min(1, running / 650);
-    return 0.001 * period * t * t * (3 - 2 * t);
-  };
-}
-
 // Frame skipping happens before feed sampling, scene updates and draws.
 // Keep listening on every animation tick so input can wake the next frame.
 export function cadence(compact) {

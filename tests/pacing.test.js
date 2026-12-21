@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { pacing, flightClock } from "../pacing.js";
+import { flightClock } from "../simulation/flyover.js";
+import { pacing } from "../pacing.js";
 for (const compact of [false, true]) {
   const meter = pacing(compact);
   let t = 0;

@@ -46,7 +46,7 @@ import { warmPhotos } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
 import { compactDevice, touchScreen } from "./device.js";
-import { cadence, pacing, flightClock } from "./pacing.js";
+import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
@@ -67,7 +67,8 @@ import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { lineHops } from "./line-hops.js";
-import { flyover } from "./flyover.js";
+import { createMapFocus } from "./application/map-focus.js";
+import { tourButton } from "./presentation/tour-button.js";
 import { daylight } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
@@ -86,8 +87,6 @@ import {
   createElement,
   Search,
   Shuffle,
-  Plane,
-  Pause,
   Sun,
   Moon,
   Plus,
@@ -233,7 +232,6 @@ delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
 const sea = marineMap(scene, camera, project, wake);
-const flightStep = flightClock();
 let quality = budget.ceiling;
 let w,
   h,
@@ -267,7 +265,7 @@ let regional = false,
   overview, mountOverview,
   overviewLoading = false;
 const needsOverview = () => regional || dist > 2700 || targetDist >= regionalStart;
-const idleOverview = () => !document.hidden && !session.follow && flight === null &&
+const idleOverview = () => !document.hidden && !session.follow && !mapFocus.playing &&
   dist > 1000 && !navigating() && clockRate.rate(performance.now(), false, dist) <= 12;
 function prepareOverview() {
   if (overviewLoading) return;
@@ -330,7 +328,7 @@ function primeStreetMaterials() {
   });
   const target = cityCompileTarget(renderer, quality);
   function next(deadline) {
-    if (document.hidden || navigating() || regional || flight !== null || session.follow) {
+    if (document.hidden || navigating() || regional || mapFocus.playing || session.follow) {
       target?.dispose();
       materialsPrimed = false;
       return;
@@ -349,7 +347,7 @@ function primeStreetMaterials() {
   if (pending.size) requestIdleCallback(next);
 }
 function warmNavigation(deadline) {
-  if (document.hidden || navigating() || flight !== null || session.follow) return;
+  if (document.hidden || navigating() || mapFocus.playing || session.follow) return;
   if (compact && !atCentralStation() && performance.now() < 9500) return;
   if (dist >= 540 && dist < 1600) {
     if (!compact) primeStreetField(deadline);
@@ -380,16 +378,15 @@ const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
 };
 const rig = cameraRig(camera, surfaces);
-let shipView;
+const mapFocus = createMapFocus(tourButton($("#flyover"), toggleTour));
+const interruptTour = mapFocus.interrupt;
 function leaveShip() {
   sea.dismiss();
-  shipView?.dispose();
-  shipView = null;
+  mapFocus.leaveShip();
 }
-let subject = null;
 function home() {
   rig.cut();
-  subject = null;
+  mapFocus.clear();
   x = homeView.x;
   z = homeView.z;
   targetDist = dist = homeView.distance;
@@ -398,44 +395,20 @@ function home() {
   session.releaseFollow();
 }
 home();
-const tour = $("#flyover");
-
-let flight = null,
-  paused = null;
-function tourState(enabled) {
-  if (enabled) leaveShip();
-  if (enabled) subject = null;
-  if (enabled) rig.cut();
-  flight = enabled ? (paused ?? 0) : null;
-  tour.setAttribute("aria-pressed", String(enabled));
-  tour.title = enabled ? "Pause flyover" : "Fly over Helsinki";
-  tour.setAttribute("aria-label", tour.title);
-  const label = document.createElement("span");
-  label.textContent = enabled
-    ? "Pause"
-    : paused !== null
-      ? "Resume"
-      : "Flyover";
-  tour.replaceChildren(createElement(enabled ? Pause : Plane), label);
+function playTour() {
+  leaveShip();
+  rig.cut();
+  mapFocus.play();
 }
-tourState(startTour);
-tour.onclick = () => {
+if (startTour) playTour();
+function toggleTour() {
   steer("pan");
-  if (flight !== null) {
-    paused = flight;
-    tourState(false);
-    return;
-  }
+  if (mapFocus.playing) return mapFocus.pause();
   setFilter("");
   search.hide();
   notices.close();
-  tourState(true);
+  playTour();
   lastTiles = -Infinity;
-};
-function interruptTour() {
-  if (flight === null && paused === null) return;
-  paused = null;
-  tourState(false);
 }
 const viewport = $("#viewport");
 let viewportX = 0,
@@ -611,7 +584,7 @@ function selectVehicle(vehicle) {
   overlay.clear();
   navigation.cancel();
   search.finder?.clear();
-  if (vehicle) subject = null;
+  if (vehicle) mapFocus.clear();
   if (session.held) stamp = 0;
   const wasChasing = session.chasing, wasSeated = session.seated;
   session.select(vehicle, online);
@@ -654,7 +627,7 @@ setFilter("");
 if (launch) launch.intent = navigation.revision();
 $("#region").onclick = () => {
   steer("pan");
-  subject = null;
+  mapFocus.clear();
   selectVehicle(null);
   yaw = 0;
   el = overheadPitch;
@@ -774,7 +747,7 @@ function steer(mode) {
   if (enabled) {
     interruptTour();
     if (onFoot || session.follow) selectVehicle(null);
-    subject = null;
+    mapFocus.clear();
     if (onFoot) lastTiles = -Infinity;
     used(mode);
   } else travel.clear();
@@ -816,7 +789,7 @@ function walkRoof(x, z, centre) {
   return underPasila(x,z) ? -Infinity : roofAt(x,z,false,true,centre);
 }
 function moveGround(dx, dy) {
-  if (shipView && (dx || dy)) leaveShip();
+  if (mapFocus.tracking && (dx || dy)) leaveShip();
   if (sprint?.locked) return;
   session.releaseFollow();
   destination.x = x;
@@ -860,7 +833,7 @@ function pinch(factor, px, py, rotation = 0, endX = px, endY = py) {
   const before = groundOffset(px, py, w, h, yaw, pitch(), camera.fov);
   yaw += rotation;
   targetDist = clamp(dist * factor, mapRange.min, mapRange.max);
-  if (!session.follow && !shipView) {
+  if (!session.follow && !mapFocus.tracking) {
     const after = groundOffset(
       endX,
       endY,
@@ -938,19 +911,15 @@ function hit(e) {
 function shielded(eye, p) {
   return hiddenByBuilding(eye, p.x, p.y, p.z, roofAt);
 }
-function followShip(create, vessel, tracks, view) {
-  if (view) {
-    interruptTour();
-    goToPlace(...view);
-    dist = targetDist;
-  }
-  leaveShip();
-  shipView = create(vessel, tracks, leaveShip);
+function followShip(request) {
+  goToPlace(request.x, request.z, request.distance, request.yaw, request.elevation);
+  dist = targetDist;
+  mapFocus.follow(request);
   wake();
 }
 function tapMap(e) {
   const target = session.chasing ? null : hit(e);
-  if (!target && !regional && !shipView && (!trips?.active || trips.water) && !sprint &&
+  if (!target && !regional && !mapFocus.tracking && (!trips?.active || trips.water) && !sprint &&
       sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
   if (session.chasing) return;
   switch (target?.kind) {
@@ -991,7 +960,7 @@ function goToPlace(a, b, d, angle, elevation, aim) {
   x = a;
   z = b;
   targetDist = d;
-  subject = aim ? { x: a, z: b, height: aim } : null;
+  mapFocus.place(a, b, aim);
   if (angle !== undefined) yaw = angle;
   el = elevation ?? (angle === undefined ? obliquePitch : 0.39);
   lastTiles = -Infinity;
@@ -1202,14 +1171,14 @@ const models = fleet({
   doors: platform.doors, wheels: platform.wheels, quality: () => quality,
 });
 const street = {};
-let lastTiles = -Infinity, firstFlightFrame;
+let lastTiles = -Infinity;
 let frames = 0,
   last = 0;
 let viewTime = 0;
 function frame(now) {
   // @frame begin
-  if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
-  const moving = (session.walking && movement.hud?.holdingGuide) || shipView?.track.speed > 0 || sprint?.running || travel.active || movement.stick?.active || flight !== null || session.follow || gestures.active ||
+  if (travel.active && (mapFocus.playing || trips?.active || document.hidden)) travel.clear();
+  const moving = (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   const targetRate = clockRate.rate(now, moving, dist);
   if (document.hidden || !clockRate.ready(now, targetRate)) {
@@ -1235,16 +1204,9 @@ function frame(now) {
     travel.step(now - viewTime, dist, session.walking ? moveGround : moveFly, turnView, session.walking);
   }
 
-  // Hold the opening shot while the central tile is constructed. Never
-  // block input or the rest of the city if that request fails.
-  if (flight === null) firstFlightFrame = undefined;
-  else firstFlightFrame ??= now;
-  const flying = flight !== null && (flight > 0 || atCentralStation() || now - firstFlightFrame > 3200);
-  const delta = flightStep(now, flying && !document.hidden);
-  if (flight !== null) {
-    flight += delta;
-    [x, z, dist, el, yaw] = flyover(flight);
-    dist *= clamp((0.85 * h) / w, 1, 1.85);
+  if (mapFocus.playing) {
+    ({ x, z, distance: dist, elevation: el, yaw } =
+      mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h));
     targetDist = dist;
   } else dist += (1 - Math.exp(-11.9 * Math.min(.09, (now - viewTime) * .001))) * (targetDist - dist);
   if (session.view === "fly") positionFly();
@@ -1275,17 +1237,18 @@ function frame(now) {
   feedSecond = Math.floor(feedTime);
   boarding.sample(feed, now);
   // Advance the followed hull once, before the camera and reflection passes.
-  const trackingShip = !!shipView;
+  const trackingShip = mapFocus.tracking;
   if (trackingShip) {
     sea.update(now, vehicles, online, regional, x, z);
-    if (!subject || regional || dist >= regionalStart || !shipView.update(now)) leaveShip();
-    else {
-      x = subject.x = shipView.track.x;
-      z = subject.z = shipView.track.z;
-      dist = Math.max(dist, shipView.minRange);
-      targetDist = Math.max(targetDist, shipView.minRange);
+    const hull = mapFocus.sampleShip(now, regional || dist >= regionalStart);
+    if (hull) {
+      x = hull.track.x;
+      z = hull.track.z;
+      dist = Math.max(dist, hull.minRange);
+      targetDist = Math.max(targetDist, hull.minRange);
     }
   }
+  mapFocus.moved(x, z);
   monitor?.mark('feed');
   if (intro) {
     const service = vehicles.find(a => sameService(a, intro));
@@ -1323,12 +1286,12 @@ function frame(now) {
   const inRange = session.display(feed.draw);
   hops.update(feed.actors, feedSecond, online, x, z, filter, session.seated && v,
     !!(boarding.pending || session.held || session.steering || (session.selected && !session.seated) || regional ||
-      flight !== null || subject || trips?.active || sprint?.running),
+      mapFocus.playing || mapFocus.subject || trips?.active || sprint?.running),
     session.walking ? lastExit : undefined);
   if (wasWaiting !== session.held) stamp = 0;
   if (now - stamp > 500 || !stamp) {
     stamp = now;
-    setHidden("#station-board", !!session.selected || regional || flight !== null ||
+    setHidden("#station-board", !!session.selected || regional || mapFocus.playing ||
       !inBoardRange(central, x, z, dist));
 
     if (feed.time) {
@@ -1399,8 +1362,8 @@ function frame(now) {
   }
   const flyingFree = session.view === "fly";
   const view = rig.place({
-    session, targets, mount, vehicle: v, subject, regional,
-    travelling: !!shipView || flight !== null,
+    session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
+    travelling: mapFocus.tracking || mapFocus.playing,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: pitch(),
     width: w, height: h, time: waveTime.value, elapsed: (now - viewTime) * .001,
   });
@@ -1521,12 +1484,12 @@ function frame(now) {
     const slowPinch = pinchStart !== undefined && dist < 2300 &&
       Math.abs(dist - pinchStart) <= .002 * pinchStart;
     const panning = (pinchStart !== undefined ? slowPinch : travel.active || now - lastPan < 55) &&
-      !session.follow && flight === null && dist > 850;
+      !session.follow && !mapFocus.playing && dist > 850;
     // Keep near glass and walk views native. A multisample refresh also
     // needs a separate depth resolve and raised street p95 in both views.
     const streetCache = !renderer.sceneSamples && dist >= 22 && targetRate >= 30;
     const settling = !parked && (dist > 850 || streetCache) && now > 5500 &&
-      !session.follow && flight === null && !travel.active && !gestures.active;
+      !session.follow && !mapFocus.playing && !travel.active && !gestures.active;
     activeWeather?.update(now, (seated || windscreen) && !onDeck ? v : null, online, false, roadView, cars, !filter || filter === "bus" ? feed.actors : null);
     try {
       // @frame render
@@ -1541,7 +1504,7 @@ function frame(now) {
   // @frame overlay
   overlay.draw({
     path: activePath, vehicle: v, inRange, ribbon, filter, finder: search.finder,
-    hidden: session.chasing || trips?.quiet || flight !== null || paused !== null,
+    hidden: session.chasing || trips?.quiet || mapFocus.playing || mapFocus.paused,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
     regional, dist, x, z, w, h,
   });
@@ -1568,7 +1531,7 @@ function frame(now) {
     if (now>1500 && (!stopsPrimed || !regionPrimed || !materialsPrimed) && !regional)
       window.requestIdleCallback?.(warmNavigation);
     if (!compact && now > 5000 && rate >= 11 && targetRate === 12 && dist < 1750 && !regional && !navigating())
-      warmPhotos(x, z, dist, () => !document.hidden && !navigating() && flight === null && !session.follow && !regional);
+      warmPhotos(x, z, dist, () => !document.hidden && !navigating() && !mapFocus.playing && !session.follow && !regional);
     frames = 0;
     last = now;
     search.refresh();

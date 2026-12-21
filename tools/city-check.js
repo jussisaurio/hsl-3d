@@ -55,6 +55,7 @@ try {
   await snap("flight", 2100);
   await page.click("#flyover");
   assert.equal(await page.locator("#flyover").innerText(), "Resume");
+  assert.equal(await page.locator("#flyover").getAttribute("aria-label"), "Resume flyover");
   await page.click("#flyover");
   await page.click("#lighting");
   assert.equal(

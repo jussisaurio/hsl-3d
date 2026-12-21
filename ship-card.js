@@ -1,9 +1,9 @@
-import { shipCamera, shipViewpoint } from "./ship-camera.js";
+import { shipFollow } from "./ship-camera.js";
 import { readBoard } from "./port-calls.js";
 import { portInfo, shipFacts } from "./ship-details.js";
 import "./ship-card.css";
 
-export function shipCard(track, camera, dismiss, follow) {
+export function shipCard(track, camera, dismiss, follow, tracks) {
   const panel = document.createElement("aside");
   panel.className = "glass ship-card";
   panel.setAttribute("aria-label", "Vessel identification");
@@ -20,7 +20,7 @@ export function shipCard(track, camera, dismiss, follow) {
     detail = panel.querySelector("span");
   panel.querySelector("button").onclick = dismiss;
   panel.querySelector(".ship-actions button").onclick = () =>
-    follow(shipCamera, shipViewpoint(track));
+    follow(shipFollow(track, tracks));
   document.querySelector("#viewport").append(panel);
   const details = panel.querySelector("details"),
     status = details.querySelector("div");

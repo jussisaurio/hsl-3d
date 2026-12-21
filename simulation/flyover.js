@@ -16,9 +16,10 @@ const shots = [
   [196, 417, 480, 0.52, -1.76],
   [147, 277, 339, 0.5, -1.14],
 ];
-export const duration = shots.length * 5;
+const shotSeconds = 5;
+export const duration = shots.length * shotSeconds;
 export function flyover(seconds) {
-  const t = (seconds % duration) / 5;
+  const t = (seconds % duration) / shotSeconds;
   const i = Math.floor(t),
     u = t - i;
   const at = (d) => shots[(i + d + shots.length) % shots.length];
@@ -26,7 +27,7 @@ export function flyover(seconds) {
     b = at(0),
     c = at(1),
     d = at(2);
-  return b.map(
+  const [x, z, distance, elevation, yaw] = b.map(
     (v, k) =>
       v +
       0.5 *
@@ -40,4 +41,25 @@ export function flyover(seconds) {
               d[k] +
               u * (3 * (v - c[k]) + d[k] - a[k]))),
   );
+  return { x, z, distance, elevation, yaw };
+}
+
+// A flyover is a camera animation, independent of the live vehicle clock.
+// Ease into flight after scene startup and avoid jumping across a long task.
+export function flightClock() {
+  let previous,
+    running = 0,
+    period = 1000 / 60;
+  return (now, moving) => {
+    const dt = now - previous;
+    previous = now;
+    if (!moving || !(dt > 0) || dt > 250) {
+      running = 0;
+      return 0;
+    }
+    period += 0.1 * (Math.min(dt, 40) - period);
+    running += Math.min(dt, 20);
+    const t = Math.min(1, running / 650);
+    return 0.001 * period * t * t * (3 - 2 * t);
+  };
 }

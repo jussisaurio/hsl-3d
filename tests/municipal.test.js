@@ -1,3 +1,5 @@
+import { keyAt, localTile, stationTile, tileSize } from "../domain/grid.js";
+import { roofArea, roofCell } from "../domain/roof-grid.js";
 import { gzipSync } from "node:zlib";
 import { prepareMesh } from "../survey-sheet.js";
 import { unpackBlock } from "../municipal.worker.js";
@@ -9,7 +11,7 @@ import { PbfReader } from "pbf";
 import { extrude } from "../buildings.js";
 import { sampleTile } from "../surface.js";
 import { heightAt, loadTerrain } from "../terrain.js";
-import { duration, flyover } from "../flyover.js";
+import { duration, flyover } from "../simulation/flyover.js";
 const read = (path) => readFile(new URL("../public/" + path, import.meta.url));
 const get = globalThis.fetch;
 try {
@@ -22,12 +24,10 @@ const city = JSON.parse(await read("city/index.json"));
 const masks = {};
 let count = 0;
 for (const [key, tile] of Object.entries(city)) {
-  const [a, b] = key.split("-").map(Number),
-    x = a - 9327,
-    z = b - 4742;
+  const [x, z] = localTile(key);
   const mask = new Uint8Array(await read("city/" + key + ".mask"));
   masks[key] = mask;
-  assert.equal(mask.length, 608 * 608);
+  assert.equal(mask.length, roofArea);
   assert.ok(mask.some((p) => p > 0));
   const layers = new VectorTile(
     new PbfReader(await read("tiles/" + key + ".pbf")),
@@ -37,9 +37,9 @@ for (const [key, tile] of Object.entries(city)) {
   const osm = extrude(layers.building, key, grid);
   assert.ok(hybrid.xyz.length < osm.xyz.length);
   assert.ok(hybrid.xyz.every(Number.isFinite));
-  if (key === "9327-4742") {
-    assert.ok(mask[181 * 608 + 95] > 45, "Station");
-    assert.ok(mask[218 * 608 + 365] > 65, "Cathedral");
+  if (key === stationTile) {
+    assert.ok(mask[roofCell(190, 362)] > 45, "Station");
+    assert.ok(mask[roofCell(730, 436)] > 65, "Cathedral");
   }
   for (let i = 0; i < tile.parts; i++) {
     const path = "city/" + key + "-" + i;
@@ -60,9 +60,9 @@ for (const [key, tile] of Object.entries(city)) {
     );
     assert.ok(v.length > 0 && v.length % 15 === 0);
     for (let j = 0; j < v.length; j += 5) {
-      assert.ok(v[j] >= x * 1216 - 0.01 && v[j] <= (x + 1) * 1216 + 0.01);
+      assert.ok(v[j] >= x * tileSize - 0.01 && v[j] <= (x + 1) * tileSize + 0.01);
       assert.ok(
-        v[j + 2] >= z * 1216 - 0.01 && v[j + 2] <= (z + 1) * 1216 + 0.01,
+        v[j + 2] >= z * tileSize - 0.01 && v[j + 2] <= (z + 1) * tileSize + 0.01,
       );
       assert.ok(v[j + 1] >= -10 && v[j + 1] < 200);
       assert.ok(
@@ -94,18 +94,15 @@ for (const [key, tile] of Object.entries(city)) {
 }
 assert.deepEqual(flyover(0), flyover(duration));
 for (let t = 0; t < duration; t += 0.05) {
-  const [x, z, r, el, yaw] = flyover(t);
+  const { x, z, distance: r, elevation: el, yaw } = flyover(t);
   const dx = r * Math.sin(yaw) * Math.cos(el),
     dz = r * Math.cos(yaw) * Math.cos(el);
   const altitude = heightAt(x, z) + r * Math.sin(el);
   assert.ok(altitude - heightAt(x + dx, z + dz) > 35);
-  const a = Math.floor((x + dx) / 1216),
-    b = Math.floor((z + dz) / 1216);
-  const roof =
-    masks[9327 + a + "-" + (4742 + b)]?.[
-      Math.floor((x + dx - 1216 * a) / 2) +
-        608 * Math.floor((z + dz - 1216 * b) / 2)
-    ] || 0;
+  const key = keyAt(x + dx, z + dz);
+  const [col, row] = localTile(key);
+  assert(masks[key], "No roof survey at flyover time " + t);
+  const roof = masks[key][roofCell(x + dx - col * tileSize, z + dz - row * tileSize)];
   assert.ok(altitude - roof > 20);
 }
 console.log(
