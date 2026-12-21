@@ -199,11 +199,12 @@ try {
   });
   await go("tempo");
   await go("remix");
-  await go("0");
+  await go("bus");
   assert.equal(
-    await page.locator(".channel").first().getAttribute("aria-pressed"),
+    await page.locator('.channel[data-go="bus"]').getAttribute("aria-pressed"),
     "false",
   );
+  assert.match(await page.locator("#fm-state").innerText(), /On air/i);
   await shot("music");
   await go("play");
   await page.waitForFunction(

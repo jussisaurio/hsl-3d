@@ -11,7 +11,8 @@ import "./excursions.css";
 import { activities, bindActivities, tripMenu } from "./trip-menu.mjs";
 import "./trip-menu.css";
 import { cameraFor, platformEye, platforms, spot } from "./tramspotting.js";
-import { station, tracks } from "./transit-fm.js";
+import { station } from "./transit-fm.js";
+import { tracks, stepsPerBar } from "./domain/transit-score.js";
 import { assetURL } from "./asset-url.js";
 import { createRace, previewRace, startRace, updateRace, raceSeconds, derbyTitle } from "./domain/prediction.js";
 import {
@@ -376,49 +377,46 @@ export function excursions(api) {
   function music() {
     let player;
     const actions = {
-      play: (b) => {
-        const on = player.toggle();
-        b.textContent = on ? "Pause" : "Play";
-        b.setAttribute("aria-pressed", String(on));
-        if (!on && $("#fm-state"))
-          $("#fm-state").textContent = feed(api.state().online) + " · Paused";
-      },
+      play: () => player.toggle(),
       remix: () => player.refresh(),
       tempo: () => player.tempo(),
     };
     const rows = tracks
-      .map(([mode, name, colour], i) => {
-        actions[i] = () => player.mute(i);
-        return `<button data-go="${i}" class="channel" style="--ink:${colour}" aria-pressed="true" title="Toggle ${labels[mode]}">
-       <span>${name}<small></small></span><span class="steps">${"<span></span>".repeat(8)}</span><em></em></button>`;
+      .map(({ mode, name, colour }) => {
+        actions[mode] = () => player.mute(mode);
+        return `<button data-go="${mode}" class="channel" style="--ink:${colour}" aria-pressed="true" title="Toggle ${labels[mode]}">
+       <span>${name}<small></small></span><span class="steps">${"<span></span>".repeat(stepsPerBar)}</span><em></em></button>`;
       })
       .join("");
     page(
       "Transit FM",
       `<div id="fm-state" class="trip-kicker"></div>
       <div class="quip">Faster services play more notes. Tap a row to mute it. Recast swaps services. The ferry has a horn solo, attendance permitting.</div>${rows}
-      <div class="trip-actions">${button("play", "Play", "primary")}${button("tempo", "92 BPM", "secondary")}${button("remix", "Recast", "secondary")}</div>`,
+      <div class="trip-actions">${button("play", "Play", "primary")}${button("tempo", "Tempo", "secondary")}${button("remix", "Recast", "secondary")}</div>`,
       actions,
       "studio",
     );
-    const channels = Array.from(root.querySelectorAll(".channel"));
+    const channels = new Map(
+      Array.from(root.querySelectorAll(".channel"), row => [row.dataset.go, row]),
+    );
+    const play = root.querySelector('[data-go="play"]');
     feature.replace(() => player = station(
       api,
-      (parts, step, muted, bpm, online) => {
-        $("#fm-state").textContent =
-          feed(online) + " · " + (step < 0 ? "Five tracks" : "On air");
+      ({ parts, beat, muted, bpm, online, playing, started }) => {
+        play.textContent = playing ? "Pause" : "Play";
+        play.setAttribute("aria-pressed", String(playing));
+        const status = playing ? "On air" : started ? "Paused" : parts.length + " tracks";
+        $("#fm-state").textContent = feed(online) + " · " + status;
         root.querySelector('[data-go="tempo"]').textContent = bpm + " BPM";
-        for (const [i, p] of parts.entries()) {
-          const row = channels[i];
-          row.setAttribute("aria-pressed", String(!muted.has(i)));
+        for (const { track, offer, speed, steps } of parts) {
+          const row = channels.get(track.mode);
+          row.setAttribute("aria-pressed", String(!muted.has(track.mode)));
           row.querySelector("small").textContent =
-            labels[tracks[i][0]] + " " + (p.line ?? "–");
-          row.querySelector("em").textContent = p.id
-            ? p.speed + " km/h"
-            : "Rest";
+            labels[track.mode] + " " + (offer?.service.line ?? "–");
+          row.querySelector("em").textContent = offer ? speed + " km/h" : "Rest";
           Array.from(row.querySelector(".steps").children).forEach((el, j) => {
             el.className =
-              (p.steps.includes(j) ? "hit" : "") + (j === step ? " beat" : "");
+              (steps.includes(j) ? "hit" : "") + (j === beat ? " beat" : "");
           });
         }
       },
