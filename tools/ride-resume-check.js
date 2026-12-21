@@ -22,6 +22,10 @@ try {
         if (!String(url).includes("hfp.worker"))
           return new Worker(url, options);
         super();
+        if (!window.failedStart) {
+          window.failedStart = true;
+          throw Error("Injected live worker startup failure");
+        }
         window.hfp = this;
       }
       // The operator view subscribes to the same worker as the fleet.
@@ -69,11 +73,14 @@ try {
     };
   });
   await page.goto(site.resolvedUrls.local[0] + "?station=day");
-  await page.waitForFunction(
-    () =>
-      window.hfp?.onmessage &&
-      document.querySelector("#status").textContent === "Replay",
+  // The replay must be usable while the first live worker is unavailable.
+  await page.waitForFunction(() =>
+    window.failedStart && !window.hfp &&
+    document.querySelector("#status").textContent === "Replay" &&
+    document.querySelector("time").textContent.includes(":")
   );
+  console.log("Replay available before live worker retry");
+  await page.waitForFunction(() => window.hfp?.onmessage, null, {timeout: 20000});
   await page.evaluate(() => window.report());
   await page.waitForFunction(
     () => document.querySelector("#status").textContent === "Live",

@@ -1,4 +1,4 @@
-import { workerErrors } from "./infrastructure/worker-errors.js";
+import { liveSubscription } from "./infrastructure/live-subscription.js";
 import { introRide, replaySpan, replaySecond, recordingStart, rideSpan, crossingChapter } from "./domain/replay.js";
 import { sampleTelemetry } from "./domain/observation.js";
 export { modes } from "./domain/observation.js";
@@ -23,87 +23,29 @@ let liveBatch = 0,
   receivedAt = -Infinity,
   playback,
   origin;
-let request, notify, watchWorker, token = 0;
-export function watchEvents(stream, line, update) {
-  const item = request = { id: stream.id, mode: stream.mode, line, token: ++token };
-  notify = update;
-  watchWorker?.postMessage(item);
-  return () => {
-    if (item !== request) return;
-    request = notify = null;
-    watchWorker?.postMessage(null);
-  };
-}
-function subscribe() {
-  if (globalThis.__HSL_REPLAY__ || new URLSearchParams(globalThis.location?.search).has("recording")) return;
-  let worker,
-    timer,
-    hiddenSince,
-    prune = 0;
-  function stop() {
-    hiddenSince = null;
-    clearTimeout(timer);
-    worker?.terminate();
-    worker = watchWorker = undefined;
-    notify?.({ status: "offline" });
+let prune = 0;
+function receiveReports(data) {
+  const seconds = Date.now() / 1000;
+  let fresh = false;
+  for (const row of data)
+    if (appendLive(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
+  if (fresh) {
+    if (!liveBatch) warmRoutes();
+    liveBatch++;
+    last = performance.now();
+    receivedAt = seconds;
   }
-  function start() {
-    clearTimeout(timer);
-    if (worker || document.hidden) return;
-    const source = (worker = new Worker(
-      new URL("./hfp.worker.js", import.meta.url),
-      { type: "module" },
-    ));
-    watchWorker = source;
-    if (request) source.postMessage(request);
-    workerErrors(source, () => {
-      if (worker !== source) return;
-      stop();
-      timer = setTimeout(start, 15000);
-    });
-    source.onmessage = ({ data }) => {
-      if (worker !== source) return;
-      if (!Array.isArray(data)) {
-        if (request && data.token === request.token) notify(data);
-        return;
-      }
-      const seconds = Date.now() / 1000;
-      let fresh = false;
-      for (const row of data)
-        if (appendLive(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
-      if (fresh) {
-        if (!liveBatch) warmRoutes();
-        liveBatch++;
-        last = performance.now();
-        receivedAt = seconds;
-      }
-      if (seconds > prune) {
-        for (const [id, v] of live)
-          if (seconds - v.points.at(-1).time > 120) live.delete(id);
-        prune = seconds + 15;
-      }
-    };
+  if (seconds > prune) {
+    for (const [id, v] of live)
+      if (seconds - v.points.at(-1).time > 120) live.delete(id);
+    prune = seconds + 15;
   }
-  // Brief tab switches retain the trajectory. Do not leave a city-wide
-  // subscription and a busy parser running indefinitely behind other tabs.
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      hiddenSince ??= Date.now();
-      clearTimeout(timer);
-      timer = setTimeout(stop, 20000);
-    } else {
-      // A suspended timer can still be queued on return. Do not retain
-      // an expired socket until the next MQTT heartbeat.
-      if (worker && hiddenSince != null && Date.now() - hiddenSince >= 20000)
-        stop();
-      hiddenSince = null;
-      start();
-    }
-  });
-  window.addEventListener("pagehide", stop);
-  window.addEventListener("pageshow", start);
-  start();
 }
+const subscription = liveSubscription(
+  () => new Worker(new URL("./hfp.worker.js", import.meta.url), { type: "module" }),
+  receiveReports,
+);
+export const watchEvents = subscription.watch;
 export function hasReports() {
   return recorded.size>0 || live.size>2;
 }
@@ -120,7 +62,9 @@ export async function connect(crossing = false, ride = null, chapter) {
     hiddenAt = null;
   }
   onSuspension(pauseReplay, resumeReplay);
-  if (!crossing && !ride) subscribe();
+  if (!crossing && !ride && !globalThis.__HSL_REPLAY__ &&
+      !new URLSearchParams(globalThis.location?.search).has("recording"))
+    subscription.connect();
   const primeReplay = primeHours();
   if (!crossing && files?.["/replay-start.pack"]) {
     const load = async path => {

@@ -7,7 +7,10 @@ export function primeHours() {
   let worker, timer;
   const close = () => {
     clearTimeout(timer);
-    worker?.terminate();
+    if (!worker) return;
+    workerErrors(worker, null);
+    worker.onmessage = null;
+    worker.terminate();
     worker = undefined;
   };
   try {
@@ -17,10 +20,17 @@ export function primeHours() {
     workerErrors(worker, close);
     timer = setTimeout(close, 15000);
     worker.onmessage = ({ data }) => {
+      if (!worker) return;
       seedHours(data.hours);
       if (data.done) close();
     };
-    return (start, end) => worker?.postMessage([start, end]);
+    return (start, end) => {
+      try {
+        worker?.postMessage([start, end]);
+      } catch {
+        close();
+      }
+    };
   } catch {
     close();
   }
