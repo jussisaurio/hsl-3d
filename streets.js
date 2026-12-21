@@ -142,7 +142,19 @@ export function setLamps(key, a, b, pts) {
     props.delete(key);
     return;
   }
-  props.set(key, { batch: pts, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
+  // Terrain is resident before tile publication. Resolve each fixed
+  // transform once, using the same five lanes as the fixture buffer.
+  const batch = new Float64Array((pts.length / 3) * 5);
+  for (let i = 0, j = 0; i < pts.length; i += 3, j += 5) {
+    const x = a * tileSize + pts[i], z = b * tileSize + pts[i + 1];
+    const yaw = pts[i + 2] / 100;
+    batch[j] = x;
+    batch[j + 1] = heightAt(x, z);
+    batch[j + 2] = z;
+    batch[j + 3] = Math.cos(yaw);
+    batch[j + 4] = Math.sin(yaw);
+  }
+  props.set(key, { batch, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
 let prevX = Infinity,
   prevZ = Infinity,
@@ -205,21 +217,15 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     )
       continue;
     const batch = tile.batch;
-    const left = tile.x - halfTile,
-      top = tile.z - halfTile;
-    for (let i = 0; i < batch.length; i += 3) {
-      const a = left + batch[i],
-        b = top + batch[i + 1],
-        r = batch[i + 2] / 100;
+    for (let i = 0; i < batch.length; i += 5) {
+      const a = batch[i], b = batch[i + 2];
       const d = (a - x) ** 2 + (b - z) ** 2;
       if (d > radius * radius || m >= 6000) continue;
       // Keep the 6000-lamp selection identical across lighting changes.
       // During the day only solid hardware inside 660 m contributes.
       m++;
       if (!night && d > 660 ** 2) continue;
-      const base = heightAt(a, b);
-      const cos = Math.cos(r),
-        sin = Math.sin(r);
+      const base = batch[i + 1], cos = batch[i + 3], sin = batch[i + 4];
       if (night)
         bulbs.setXYZ(m - 1, a + cos * 0.92, base + 6.99, b - sin * 0.92);
       if (d > 660 ** 2) continue;
