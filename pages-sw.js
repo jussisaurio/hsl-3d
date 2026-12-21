@@ -1,70 +1,130 @@
-// Retained builds stay available on demand for tabs still running it.
-// HTML, the service worker itself and live traffic always use the network.
+// The generated manifest contains only immutable paths. HTML, the service
+// worker and live traffic always use the network.
 const scope = self.registration.scope;
 const name = "hsl-immutable-v1:" + scope;
-const eligible = new Set(paths.map(path => scope + path));
+const eligible = new Set(paths.map((path) => scope + path));
 for (const path of retained) eligible.add(scope + path);
-const store = caches.open(name);
-self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
-self.addEventListener("activate", event => event.waitUntil((async () => {
-  await self.clients.claim();
-  const cache = await store;
-  for (const request of await cache.keys()) {
-    if (!eligible.has(request.url)) await cache.delete(request);
-  }
-})()));
-self.addEventListener("message", event => {
-  if (event.data?.type !== "retain-opening") return;
-  event.waitUntil(retainOpening());
-});
-async function retainOpening() {
-  const cache = await store;
-  // The initial HTML starts the renderer and opening downloads before this
-  // worker controls the page. Copy only existing HTTP cache hits. A miss or
-  // unsupported cache mode must never trigger a second network download.
-  for (const path of bootstrap) {
-    const url = scope + path;
-    if (!eligible.has(url)) continue;
-    try {
-      if (await cache.match(url)) continue;
-      const request = new Request(url, {mode:"same-origin", cache:"only-if-cached"});
-      if (request.cache !== "only-if-cached") break;
-      const response = await fetch(request);
-      if (response.status === 200 && !response.redirected)
-        await cache.put(url, response);
-    } catch { /* Leave misses to the regular fetch handler. */ }
+
+// CacheStorage is optional. Concurrent events share an open attempt, but
+// a rejected open or an invalidated handle must not poison future events.
+let opening;
+async function withStore(use) {
+  const attempt = (opening ??= Promise.resolve().then(() => caches.open(name)));
+  try {
+    return await use(await attempt);
+  } catch {
+    if (attempt === opening) opening = undefined;
   }
 }
-self.addEventListener("fetch", event => {
+
+function cacheable(response) {
+  return response.status === 200 && !response.redirected;
+}
+
+self.addEventListener("install", (event) =>
+  event.waitUntil(self.skipWaiting()),
+);
+self.addEventListener("activate", (event) => event.waitUntil(activate()));
+
+async function activate() {
+  await self.clients.claim();
+  await withStore(async (cache) => {
+    for (const request of await cache.keys()) {
+      if (!eligible.has(request.url)) {
+        // Failure to remove one stale entry must not strand the others.
+        await cache.delete(request).catch(() => {});
+      }
+    }
+  });
+}
+
+async function retainOpening(cache) {
+  // The initial HTML starts the renderer before this worker controls the
+  // page. Copy only existing HTTP cache hits, never download a miss.
+  for (const path of bootstrap) {
+    const url = scope + path;
+    if (!eligible.has(url) || (await cache.match(url))) continue;
+    let response;
+    try {
+      const request = new Request(url, {
+        mode: "same-origin",
+        cache: "only-if-cached",
+      });
+      if (request.cache !== "only-if-cached") return;
+      response = await fetch(request);
+    } catch {
+      continue;
+    }
+    if (cacheable(response)) await cache.put(url, response);
+  }
+}
+
+self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET" || !eligible.has(request.url) || request.headers.has("range")) return;
+  if (
+    request.method !== "GET" ||
+    !eligible.has(request.url) ||
+    request.headers.has("range")
+  )
+    return;
   let save;
   const result = (async () => {
-    const hit = await store.then(cache => cache.match(request)).catch(() => undefined);
+    let store;
+    const hit = await withStore(async (cache) => {
+      const match = await cache.match(request);
+      store = cache;
+      return match;
+    });
     if (hit) return hit;
     const response = await fetch(request);
-    if (response.status === 200 && !response.redirected) {
+    if (store && cacheable(response)) {
+      // Clone before responding. The page need not wait for the disk write.
       const copy = response.clone();
-      save = store.then(cache => cache.put(request, copy)).catch(() => {});
+      save = Promise.resolve()
+        .then(() => store.put(request, copy))
+        .catch(() => {});
     }
     return response;
   })();
   event.respondWith(result);
-  event.waitUntil(result.then(() => save, () => {}));
+  event.waitUntil(
+    result.then(
+      () => save,
+      () => {},
+    ),
+  );
 });
 
-// Speculative reads stay in the worker. No image decode, scene mutation
-// or GPU upload until the camera actually needs the texture.
+// Serial, low-priority reads stay in the worker until the camera needs them.
 let warming = Promise.resolve();
-self.addEventListener("message", event => {
-  if (event.data?.type !== "warm-photo") return;
-  const url = new URL(event.data.url, scope).href;
+async function warm(cache, url) {
+  if (await cache.match(url)) return;
+  let response;
+  try {
+    response = await fetch(url, {
+      priority: "low",
+      signal: AbortSignal.timeout(12000),
+    });
+  } catch {
+    return;
+  }
+  if (cacheable(response)) await cache.put(url, response);
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "retain-opening") {
+    event.waitUntil(withStore(retainOpening));
+    return;
+  }
+  if (event.data?.type !== "warm-photo" || typeof event.data.url !== "string")
+    return;
+  let url;
+  try {
+    url = new URL(event.data.url, scope).href;
+  } catch {
+    return;
+  }
   if (!eligible.has(url) || !url.endsWith(".webp")) return;
-  warming = warming.then(async () => {
-    const cache = await store;
-    if (await cache.match(url)) return;
-    const r = await fetch(url, {priority:"low", signal:AbortSignal.timeout(12000)});
-    if (r.status === 200 && !r.redirected) await cache.put(url,r);
-  }).catch(() => {});
+  warming = warming.then(() => withStore((cache) => warm(cache, url)));
   event.waitUntil(warming);
 });
