@@ -55,56 +55,58 @@ export function nearbyPhotos(x, z, distance) {
   ];
 }
 
-let previous,
-  sent = 0,
-  queued = false;
-export function warmPhotos(x, z, distance, idle) {
-  const connection = navigator.connection;
-  if (
-    distance < detailDistance ||
-    queued ||
-    sent >= 2 ||
-    !window.requestIdleCallback ||
-    !navigator.serviceWorker?.controller ||
-    !navigator.onLine ||
-    connection?.saveData ||
-    (connection?.effectiveType && connection.effectiveType !== "4g") ||
-    (connection?.downlink && connection.downlink < 5)
-  )
-    return;
-  const cell = [Math.round(x / 40), Math.round(z / 40)].join();
-  if (previous !== cell) {
-    previous = cell;
-    return;
+// A single map owns its speculative request budget. Check both the view
+// and the connection on every async boundary before starting another fetch.
+export function createPhotoWarmup({
+  client = navigator,
+  load = () => import("./ortho-stream.js"),
+  resolve = assetURL,
+  base = import.meta.env?.BASE_URL,
+} = {}) {
+  const requested = new Set();
+  let previous,
+    loading = false;
+  function eligible() {
+    const link = client.connection;
+    return (
+      client.onLine &&
+      client.serviceWorker?.controller &&
+      !link?.saveData &&
+      (!link?.effectiveType || link.effectiveType === "4g") &&
+      (!link?.downlink || link.downlink >= 5)
+    );
   }
-  queued = true;
-  window.requestIdleCallback(async (deadline) => {
-    try {
-      if (deadline.timeRemaining() < 4 || !idle()) return;
-      await (
-        await import("./ortho-stream.js")
-      ).prepareGround(Math.floor(x / tileSize), Math.floor(z / tileSize));
-      if (!idle()) return;
-    } catch {
+  return async function warmPhotos(x, z, distance, current) {
+    if (
+      loading ||
+      distance < detailDistance ||
+      requested.size >= 2 ||
+      !eligible() ||
+      !current()
+    )
       return;
-    } finally {
-      queued = false;
+    const cell = [Math.round(x / 40), Math.round(z / 40)].join();
+    if (previous !== cell) {
+      previous = cell;
+      return;
     }
-    for (const path of nearbyPhotos(x, z, distance)) {
-      const url = assetURL(path);
-      if (
-        !url.startsWith(import.meta.env.BASE_URL + "data/") ||
-        requested.has(url)
-      )
-        continue;
+    loading = true;
+    try {
+      const { prepareGround } = await load();
+      if (!current() || !eligible()) return;
+      await prepareGround(Math.floor(x / tileSize), Math.floor(z / tileSize));
+      if (!current() || !eligible()) return;
+      // Ground preparation populates the hashed URLs for this region.
+      const url = nearbyPhotos(x, z, distance)
+        .map((path) => resolve(path))
+        .find((url) => url.startsWith(base + "data/") && !requested.has(url));
+      if (!url) return;
+      client.serviceWorker.controller.postMessage({ type: "warm-photo", url });
       requested.add(url);
-      sent++;
-      navigator.serviceWorker.controller?.postMessage({
-        type: "warm-photo",
-        url,
-      });
-      break;
+    } catch {
+      // A new controller or a later idle interval may retry.
+    } finally {
+      loading = false;
     }
-  });
+  };
 }
-const requested = new Set();

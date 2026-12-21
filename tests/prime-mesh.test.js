@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { primeHiddenMesh } from "../prime-mesh.js";
 
 const idle = [];
-globalThis.window = { requestIdleCallback: (f) => idle.push(f) };
 globalThis.document = { hidden: false };
 const initial = {};
 let target = initial,
@@ -25,7 +24,7 @@ const renderer = {
   },
 };
 async function prepare() {
-  primeHiddenMesh(renderer, {}, {}, mesh);
+  primeHiddenMesh(renderer, {}, {}, mesh, (fn) => idle.push(fn));
   await Promise.resolve();
   return idle.shift();
 }
@@ -44,7 +43,11 @@ try {
   mesh.parent = null;
   removed();
   assert.equal(draws, 1);
+  renderer.compileAsync = () => {
+    throw Error("lost context");
+  };
+  assert.equal(await prepare(), undefined);
+  assert.equal(target, initial);
 } finally {
-  delete globalThis.window;
   delete globalThis.document;
 }

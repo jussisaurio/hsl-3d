@@ -1,5 +1,6 @@
 import { Mesh, ShaderMaterial, Vector3 } from "three";
-import { cityCompileTarget } from "./optics.js";
+import { linkCity } from "./optics.js";
+import { navigating } from "./uploads.js";
 
 // Keep the general material's source and defines intact. Close-up photo
 // pages inherit both. Three includes the compile hook in its program key.
@@ -46,21 +47,34 @@ export function prepareTerrainShader(entry, renderer, camera) {
 }
 
 function warmProgram(entry, renderer, camera, source, terrain) {
-  let disposed = false, warm;
-  source.material.addEventListener("dispose", () => {
+  let disposed = false, warm, ticket;
+  const owner = source.material;
+  function release() {
     disposed = true;
+    owner.removeEventListener("dispose", release);
+    if (ticket !== undefined) globalThis.cancelIdleCallback?.(ticket);
     warm?.dispose();
     warm = null;
-  });
-  requestIdleCallback(() => {
-    if (disposed || renderer.getRenderTarget()) return;
+  }
+  owner.addEventListener("dispose", release);
+  ticket = requestIdleCallback(() => {
+    ticket = undefined;
+    if (disposed) return;
+    // The view can change between tile staging and the browser's idle turn.
+    // Leave the tile eligible for a later request if no link was submitted.
+    if (renderer.getRenderTarget() || globalThis.document?.hidden || navigating() ||
+        (terrain ? !highGround(camera, source) :
+          camera.position.y < 627 && !hasDistantSheet(entry.city, camera))) {
+      release();
+      if (terrain) entry.groundPending = false;
+      else entry.atlasPending = false;
+      return;
+    }
     const { defines, uniforms, vertexShader, fragmentShader, side } = source.material;
     warm = new ShaderMaterial({ defines, uniforms, vertexShader, fragmentShader, side });
     warm.onBeforeCompile = aerial;
-    const target = cityCompileTarget(renderer, entry.quality);
     try {
-      if (target) renderer.setRenderTarget(target);
-      renderer.compileAsync(new Mesh(source.geometry, warm), camera).then(() => {
+      linkCity(renderer, new Mesh(source.geometry, warm), camera, entry.quality).then(() => {
         if (disposed) return;
         // Every sheet in a tile shares its program but has its own bounds.
         // Recheck the drawing camera, including reflections and camera cuts.
@@ -78,21 +92,12 @@ function warmProgram(entry, renderer, camera, source, terrain) {
             }
           };
         }
-      }).catch(() => {
-        warm?.dispose();
-        warm = null;
-      });
+      }).catch(release);
     } catch (error) {
       // A context loss or synchronous compile failure must leave the
       // normal survey program usable after the context is restored.
-      warm.dispose();
-      warm = null;
+      release();
       console.warn("Aerial shader unavailable", error);
-    } finally {
-      if (target) {
-        renderer.setRenderTarget(null);
-        target.dispose();
-      }
     }
   });
 }

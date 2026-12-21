@@ -49,7 +49,7 @@ import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import { beginPrediction, finishPrediction } from "./city-detail.js";
-import { warmPhotos } from "./pages-client.js";
+import { createPhotoWarmup } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming} from "./uploads.js";
 import { streetFocus } from "./visibility.js";
 import { compactDevice, touchScreen } from "./device.js";
@@ -62,12 +62,12 @@ import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { installRoute } from "./route-line.js";
-import { primeHiddenMesh } from "./prime-mesh.js";
+import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
 import { installGulls } from "./gulls.js";
 import { harbor } from "./harbor.js";
-import { renderCity, cityCompileTarget, compileCity } from "./optics.js";
+import { renderCity, compileCity } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
@@ -148,14 +148,7 @@ streetRegister.load();
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene, true);
 function receiveCrowd({ near, far }) {
-  const batches = installWalkers(near, far);
-  // Worker completion can miss the one-time material scan. Resolve the
-  // pedestrian body and shadow uniforms before the first close draw.
-  window.requestIdleCallback?.((deadline) => {
-    if (!document.hidden && (!navigating() || deadline.timeRemaining() > 8) &&
-        !session.follow && !regional && renderer.extensions.has("KHR_parallel_shader_compile"))
-      for (const batch of batches) linkStreetMaterial(batch, cityCompileTarget(renderer, mapView.quality), true);
-  });
+  warmup.crowd(installWalkers(near, far));
 }
 const traffic = roadTraffic(scene, skyline, renderer, camera);
 build(scene, renderer, camera);
@@ -279,97 +272,23 @@ const atlas = createRegionalMap({
   load: async (needed, idle) => (await import("./overview.js")).loadOverview($("#atlas"), needed, idle),
   report: error => console.warn("Regional map unavailable", error),
 });
-// At an idle city overview, prepare the stop buffers and first regional view
-// before the gesture crosses the boundary and reveals the map.
-let stopsPrimed = false;
-// The first terrain pass misses meshes installed later by workers. Link
-// their hidden street materials one at a time while the overview is idle.
-let materialsPrimed = false;
-function linkStreetMaterial(object, target, dispose = false) {
-  const m = object.material;
-  const previous = renderer.getRenderTarget();
-  try {
-    if (target) renderer.setRenderTarget(target);
-    renderer.compileAsync(object, camera, scene).then(() => {
-      // Three defers driver diagnostics and uniform discovery to first use.
-      if (renderer.properties.has(m))
-        renderer.properties.get(m).currentProgram?.getUniforms();
-    }).catch(() => {});
-  } finally {
-    if (target) renderer.setRenderTarget(previous);
-    if (dispose) target?.dispose();
-  }
-}
-function primeStreetMaterials() {
-  materialsPrimed = true;
-  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
-  const pending = new Map(), shaders = new Set();
-  const panes = windowTemplate();
-  pending.set(panes.material, panes);
-  function enqueue(object) {
-    const m = object.material;
-    if (object.isMesh && !object.children.length && m?.isMaterial &&
-        !renderer.properties.has(m)) {
-      if (m.isShaderMaterial) {
-        const key = m.vertexShader + m.fragmentShader + JSON.stringify(m.defines) +
-          !!object.isInstancedMesh + !!object.instanceColor + m.side;
-        if (shaders.has(key)) return;
-        shaders.add(key);
-      }
-      pending.set(m, object);
-    }
-  }
-  // Shared traffic and pedestrian batches can appear on any ride. Visit
-  // these before walking the large, location-specific terrain subtree.
-  const instanced = o => o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry;
-  for (const child of scene.children) if (instanced(child)) enqueue(child);
-  scene.traverse(object => {
-    if (object.parent !== scene || !instanced(object)) enqueue(object);
-  });
-  const target = cityCompileTarget(renderer, mapView.quality);
-  function next(deadline) {
-    if (document.hidden || navigating() || regional || mapFocus.playing || session.follow) {
-      target?.dispose();
-      materialsPrimed = false;
-      return;
-    }
-    if (deadline.timeRemaining() > 2) {
-      const [m, object] = pending.entries().next().value;
-      pending.delete(m);
-      if ((object === panes || (object.parent && scene.getObjectById(object.id) === object)) &&
-          object.material === m && !renderer.properties.has(m)) {
-        linkStreetMaterial(object, target);
-      }
-    }
-    if (pending.size) requestIdleCallback(next);
-    else target?.dispose();
-  }
-  if (pending.size) requestIdleCallback(next);
-}
-function warmNavigation(deadline) {
-  if (document.hidden || navigating() || mapFocus.playing || session.follow) return;
-  if (compact && !atCentralStation() && performance.now() < 9500) return;
-  if (dist >= 540 && dist < 1600) {
-    if (!compact) primeStreetField(deadline);
-    if (!materialsPrimed) primeStreetMaterials();
-    trafficSignals.warm(x, z, mesh => primeHiddenMesh(renderer, scene, camera, mesh));
-    models.warmCabins();
-  }
-  if (!stopsPrimed && dist >= 540 && dist < 1600) {
-    stopsPrimed = primeStops(renderer, scene, camera, x, z, dist);
-    return;
-  }
-  // A low-core laptop can cross into the regional map in a single
-  // trackpad swipe. Prepare its second GL context in idle time too.
-  atlas.warm(navigator.connection?.saveData);
-}
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
 };
 const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
+const warmup = navigationWarmup({
+  renderer, scene, camera, compact, atlas, signals: trafficSignals,
+  template: windowTemplate, field: primeStreetField, photos: createPhotoWarmup(), stops: primeStops,
+  stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
+  cabins: () => models.warmCabins(),
+  allowed: () => !document.hidden && !regional && !navigating() &&
+    !mapFocus.playing && !session.follow && !boarding.pending,
+  view: () => ({ x, z, distance: dist, now: performance.now(), quality: mapView.quality }),
+});
 function cutCamera() {
+  warmup.cancel();
   rig.cut();
   streetSchedule.invalidate();
 }
@@ -724,7 +643,8 @@ function moveGround(dx, dy) {
   z = safe ? safe.z : destination.z;
 }
 installMapActivity(window, {
-  wake, cancelNavigation: navigation.cancel, cancelBoarding: boarding.cancel,
+  wake: () => { warmup.cancel(); wake(); },
+  cancelNavigation: navigation.cancel, cancelBoarding: boarding.cancel,
   interruptTour, resetCameraInput,
   closeTrips() { if (trips?.active) trips.close(); },
 });
@@ -761,6 +681,7 @@ const mapLoop = mountMapLoop({
   clock: clockRate, budget, targetRate: requestedRate, render: frame,
   idle() { if (!regional) bindTile(renderer, camera, true); },
   pause() {
+    warmup.cancel();
     movement.suspend(true);
     resetCameraInput();
     sprint?.pause();
@@ -1303,10 +1224,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
     $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
-    if (now>1500 && (!stopsPrimed || !atlas.prepared || !materialsPrimed) && !regional)
-      window.requestIdleCallback?.(warmNavigation);
-    if (!compact && now > 5000 && rate >= 11 && targetRate === 12 && dist < 1750 && !regional && !navigating())
-      warmPhotos(x, z, dist, () => !document.hidden && !navigating() && !mapFocus.playing && !session.follow && !regional);
+    warmup.sample(now, rate, targetRate);
     search.refresh();
   }
 }
@@ -1349,7 +1267,7 @@ function startMap(restore) {
   // Submit static shader variants before generating meshes on the CPU.
   if (renderer.extensions.has("KHR_parallel_shader_compile"))
     compileCity(renderer, scene, camera, mapView.quality);
-  window.requestIdleCallback?.(() => { if (!document.hidden && !navigating()) models.warmCabins(); });
+  warmup.start();
   landmarks(terrainLayer, models.openingLandmarks);
   harbor(terrainLayer);
   mapLoop.start(() => {

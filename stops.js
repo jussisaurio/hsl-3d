@@ -9,7 +9,6 @@ import { paintLabel, restoreLabel } from "./stop-label.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { withinDetail } from "./domain/fleet-detail.js";
-import {primeHiddenMesh} from "./prime-mesh.js";
 import { navigating, zooming } from "./uploads.js";
 import { compactDevice } from "./device.js";
 import {streetPhoto} from "./street-photo.js";
@@ -451,14 +450,13 @@ function preparePoster(dist) {
     printed.value = true;
   });
 }
-export function primeStops(renderer, scene, camera, x, z, dist) {
+export function primeStops(renderer, x, z, dist) {
   if (!streetRegister.count || !group || group.visible) return false;
   warmRenderer = renderer;
   updateStops(x,z,dist,true);
   if (print.value) renderer.initTexture(print.value);
   renderer.initTexture(atlas);
-  primeHiddenMesh(renderer, scene, camera, group);
-  return true;
+  return group;
 }
 export function updateStops(x, z, dist, warm=false) {
   if (!group) return;

@@ -143,6 +143,16 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
     continue;
   }
   assert.equal(idle.length, 1);
+  if (scenario === "ready") {
+    const external = {};
+    bound = external;
+    idle.shift()();
+    assert.equal(bound, external);
+    assert(!finish);
+    bound = null;
+    prepareAtlas(entry, renderer, view, true);
+    assert.equal(idle.length, 1, "busy target can retry");
+  }
   if (scenario === "early") low.dispose();
   idle.shift()();
   assert.equal(bound, null);
@@ -209,6 +219,11 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   view.updateMatrixWorld();
   prepareTerrainShader({ ...entry, compact: true }, renderer, view);
   assert.equal(idle.length, 0);
+  prepareTerrainShader(entry, renderer, view);
+  uniforms.coachCount.value = 1;
+  idle.shift()();
+  assert(!warmed, "nearby headlights cancel queued terrain link");
+  uniforms.coachCount.value = 0;
   prepareTerrainShader(entry, renderer, view);
   prepareTerrainShader(entry, renderer, view);
   assert.equal(idle.length, 1);
