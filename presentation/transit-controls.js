@@ -61,7 +61,7 @@ export function installTransitControls({
     const ready = Number.isFinite(feed.time);
     const second = ready ? Math.floor(feed.time) : undefined;
     const source = !ready ? "Loading" : feed.online ? "Live" : "Replay";
-    const waiting = ready && feed.online && session.held;
+    const waiting = ready && feed.online && session.follow && session.held;
     const live = ready && feed.online && !waiting;
     const marine = live && !!session.observed?.ais;
     const text = waiting ? "Reconnecting" : marine ? "Live · AIS" : source;

@@ -234,3 +234,32 @@ test("filtering a ride pins only its own vehicle without changing actors or sele
   s.select(null);
   assert.deepEqual(s.display(actors, "tram"), [tram]);
 });
+
+test("a held pose only retains service and geometry, never unrelated mutable feed fields", () => {
+  const vessel = { ...bus, mode: "ferry", reverse: true, bend: 1, ais: true,
+    routeId: "1019", nextStop: 555, extra: { speed: 20 } };
+  const s = new Session();
+  s.select(vessel, true);
+  assert(s.track("passenger"));
+  const held = s.sample(feed(null), 0);
+  assert.equal(held.reverse, true);
+  assert.equal(held.routeId, "1019");
+  assert.equal(held.nextStop, undefined);
+  assert.equal(held.extra, undefined);
+  assert.equal(held.ais, undefined);
+  const resumed = { ...bus, mode: "ferry" };
+  s.sample(feed(resumed), 1);
+  const next = s.sample(feed(null), 2);
+  assert.equal(next.reverse, undefined);
+  assert.equal(next.routeId, undefined);
+});
+
+test("an inspection expires with its draw pose, a followed vehicle gets reconnect grace", () => {
+  const session = new Session();
+  session.select(bus, true);
+  assert(session.sample({ ...feed(bus), time: 25 }, 0));
+  assert(session.held);
+  assert.equal(session.sample(feed(null), 10), undefined);
+  assert.equal(session.loss, undefined);
+  assert(ride().sample(feed(null), 10));
+});

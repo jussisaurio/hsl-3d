@@ -1,3 +1,4 @@
+import { rememberPose } from "./held-pose.js";
 import { visibleVehicle } from "../domain/fleet-assets.js";
 import { rideView } from "./ride-view.js";
 import { continuesService, currentReport } from "../domain/service.js";
@@ -5,24 +6,6 @@ import { continuesService, currentReport } from "../domain/service.js";
 // One camera owner at a time. A selection can exist without taking the
 // camera, for example when inspecting a vehicle from the pavement.
 const free = new Set(["pan", "walk", "fly"]);
-
-// The sampler mutates the same pose and articulation arrays in place.
-// Preserve the last accepted transform independently of the feed.
-function copyArray(previous, values) {
-  if (!values) return;
-  const copy = previous ?? [];
-  for (let i = 0; i < values.length; i++) copy[i] = values[i];
-  copy.length = values.length;
-  return copy;
-}
-
-function remember(out, pose) {
-  const hinges = copyArray(out.hinges, pose.hinges);
-  const railOffsets = copyArray(out.railOffsets, pose.railOffsets);
-  Object.assign(out, pose);
-  out.hinges = hinges;
-  out.railOffsets = railOffsets;
-}
 
 export class Session {
   #view = "pan";
@@ -121,7 +104,7 @@ export class Session {
     this.#target = vehicle && Object.freeze({ id: vehicle.id, mode: vehicle.mode, online, visit: recordedVisit });
     this.#observed = vehicle ?? undefined;
     this.#last = vehicle && {};
-    if (vehicle) remember(this.#last, vehicle);
+    if (vehicle) rememberPose(this.#last, vehicle);
     this.#resetWait();
     this.loss = undefined;
   }
@@ -134,8 +117,12 @@ export class Session {
     this.#resetWait();
   }
 
+  get canChangeView() {
+    // Stay on a ride through a dropout, but never start one from a stale card.
+    return !this.loss && (!!this.observed || (this.follow && this.held));
+  }
   canTrack(view) {
-    return !!rideView(this.mode, view);
+    return this.canChangeView && !!rideView(this.mode, view);
   }
 
   track(view) {
@@ -191,25 +178,25 @@ export class Session {
       this.loss = "source";
       return;
     }
-    if (this.follow && !currentReport(feed, v)) {
+    if (!currentReport(feed, v)) {
+      if (!this.follow && !v) {
+        this.#resetWait();
+        return;
+      }
       this.#waiting ??= now;
-      if (feed.online && now - this.#waiting >= 60000) {
+      if (this.follow && feed.online && now - this.#waiting >= 60000) {
         this.loss = "expired";
         return;
       }
-      const held = this.#last;
-      held.speed = held.delay = held.doors = held.acceleration = null;
-      held.mooredUntil = held.sampleUntil = held.reportedSpeed = undefined;
-      return held;
+      return this.#last;
     }
-    if (!v) return;
     if (v.mode !== target.mode || !continuesService(target.mode, this.#last, v)) {
       this.loss = "reassigned";
       return;
     }
     if (this.held) this.#resetWait();
     this.#observed = v;
-    remember(this.#last, v);
+    rememberPose(this.#last, v);
     return v;
   }
 }

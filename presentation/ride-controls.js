@@ -34,6 +34,7 @@ export function installRideControls({
     for (const [id, action] of Object.entries(actions)) {
       const button = $("#" + id);
       button.hidden = !action;
+      button.disabled = !session.canChangeView;
       button.onclick = action?.target ? () => trackCamera(action.target) : null;
       button.setAttribute("aria-pressed", String(!!action?.pressed));
       if (!action) continue;
@@ -75,6 +76,7 @@ export function installRideControls({
     panel.sync(session, options);
     const enabled = session.chasing;
     $("#north").title = enabled ? "Centre ride view" : "Face north";
+    $("#follow").disabled = !session.canChangeView;
     $("#follow").title = enabled ? "Unlock camera · Esc to leave ride" : "";
     document.body.classList.toggle("seated", session.inside);
     document.body.classList.toggle("chasing", enabled);

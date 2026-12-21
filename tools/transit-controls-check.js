@@ -43,7 +43,7 @@ try {
         const bus = nav.querySelector('[data-mode="bus"]');
         const total = nav.querySelector('[data-mode=""] small');
         const feed = { time: 100, online: true, vehicles: [{ mode: "bus" }] };
-        const session = { held: false };
+        const session = { held: false, follow: true };
         const observations = [];
         function observe(now) {
           controls.update(now, feed, session);
@@ -71,9 +71,11 @@ try {
         observe(1);
         session.held = true;
         observe(2);
-        session.held = false;
+        // A stale inspection alone must not mark the city as disconnected.
+        session.follow = false;
         session.observed = null;
         observe(3);
+        session.held = false;
         feed.online = false;
         feed.time++;
         observe(4);

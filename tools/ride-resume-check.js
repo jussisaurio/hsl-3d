@@ -87,7 +87,24 @@ try {
   );
   await page.keyboard.press("r");
   await page.waitForFunction(() => document.body.classList.contains("chasing"));
+  // Unlocking leaves the inspection open. The rest of the city stays
+  // live while this bus alone stops reporting inside the draw window.
+  await page.click("#follow");
+  await page.evaluate(() => {
+    window.elapsed += 15000;
+    window.report(false);
+  });
+  await page.waitForSelector("#info #seat:disabled");
+  assert.equal(await page.textContent("#status"), "Live");
+  assert.equal(await page.textContent(".timing strong"), "Last known position");
+  assert(await page.isDisabled("#follow"));
+  assert(await page.isDisabled("#telemetry .speed-history"));
+  await page.evaluate(() => window.report());
+  await page.waitForSelector("#info #seat:enabled");
+  assert(await page.isEnabled("#follow"));
+  await page.click("#seat");
   await page.click("#operator");
+  console.log("Stale inspection blocked entry and recovered on the next fix");
   const state = () =>
     page.evaluate(() => [
       document.body.classList.contains("chasing"),

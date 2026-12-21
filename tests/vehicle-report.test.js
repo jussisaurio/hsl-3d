@@ -126,3 +126,29 @@ test("HUD and recorder break at the same GPS jump, reject future reports and ign
   assert.equal(chart.path.match(/L/g).length, 1);
   assert.equal(chart.scale, 40);
 });
+
+test("inspection uses the same freshness boundary as the street without starting a held ride", () => {
+  for (const [time, connected] of [[22.01, true], [9, true], [11, false]]) {
+    const s = new Session();
+    const pose = { ...vehicle };
+    s.select(pose, true);
+    const selection = s.selection;
+    const ticket = recorderRequest(s);
+    pose.x = 37;
+    const frame = { online: true, connected, time, vehicles: [pose] };
+    const displayed = s.sample(frame, 0);
+    assert.equal(s.observed, undefined);
+    assert.equal(displayed.x, vehicle.x);
+    assert.equal(displayed.speed, null);
+    assert.equal(s.track("passenger"), false);
+    assert.equal(s.track("follow"), false);
+    assert.equal(recorderRequest(s), undefined);
+    assert.equal(recorderStream(ticket, s, assert.fail), undefined);
+    assert.equal(telemetry(s, time, assert.fail).label, "Last known position");
+    assert.equal(s.selection, selection);
+    const fresh = { ...pose, time: 23 };
+    assert.equal(s.sample({ ...frame, time: 23, connected: true, vehicles: [fresh] }, 200), fresh);
+    assert.equal(s.observed, fresh);
+    assert(s.track("passenger"));
+  }
+});

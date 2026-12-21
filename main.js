@@ -1159,6 +1159,7 @@ function frame(now) {
       ({ x, z } = rideAnchor(ride, v));
     }
     // Refresh immediately across a feed gap even inside a single tick.
+    if (waitingChanged) rideControls.render();
     if (ride?.stops) rideExit.active?.refresh(waitingChanged ? undefined : tick);
     vehiclePanel.update(tick, feedSecond, activePath, priority);
   }
