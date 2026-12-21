@@ -67,6 +67,7 @@ import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { lineHops } from "./line-hops.js";
+import { createMapSelection } from "./application/map-selection.js";
 import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
 import { daylight } from "./lighting.js";
@@ -853,6 +854,7 @@ installMapActivity(window, {
   interruptTour, resetCameraInput,
   closeTrips() { if (trips?.active) trips.close(); },
 });
+const mapSelection = createMapSelection({ session, navigation, feed: serviceState });
 const gestures = installMapGestures(canvas, {
   mac, session,
   view: {
@@ -864,6 +866,11 @@ const gestures = installMapGestures(canvas, {
   },
   actions: {
     pinch, pan, zoom, look, turn: turnCamera, tap: tapMap,
+    captureTap(e) {
+      return mapSelection.capture(overlay.capture(
+        e.clientX - viewportX, e.clientY - viewportY, e.pointerType === "touch",
+      ));
+    },
     orbit(horizontal, vertical) {
       yaw += horizontal;
       el = orbitPitch(el, vertical);
@@ -895,15 +902,10 @@ onSuspension(() => {
   // Give the worker a full reconnect window after each suspension.
   session.resume(performance.now());
 });
-function inspectStop(target) {
-  if (!session.observed) return;
-  const service = serviceIdentity(session.observed);
-  const group = overlay.routeGroup(target);
-  const unavailable = () => popup("Stop data unavailable. Try again.");
-  const current = () => session.observed && sameService(session.observed, service);
+function inspectStop({ offer: { service }, group, current }) {
   return navigation.open(search.load, finder => {
     if (current()) finder.inspect(group, service.mode, service.line, current);
-  }, unavailable);
+  }, () => popup("Stop data unavailable. Try again."));
 }
 function hit(e) {
   return overlay.hit(e.clientX - viewportX, e.clientY - viewportY, e.pointerType === "touch");
@@ -917,21 +919,23 @@ function followShip(request) {
   mapFocus.follow(request);
   wake();
 }
-function tapMap(e) {
-  const target = session.chasing ? null : hit(e);
-  if (!target && !regional && !mapFocus.tracking && (!trips?.active || trips.water) && !sprint &&
-      sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
-  if (session.chasing) return;
+function tapMap(e, press) {
+  const target = mapSelection.resolve(press);
   switch (target?.kind) {
     case "route-stop":
       if (!trips?.active) return inspectStop(target);
       return;
     case "pole":
-      return search.finder?.pick(target.pole);
+      if (search.finder?.map === target.map) return search.finder.pick(target.pole);
+      return;
     case "vehicle":
       trips?.close();
-      return selectVehicle(vehicles.find(v => v.id === target.vehicleId) ?? null);
-    default:
+      return selectVehicle(target.vehicle);
+    case "unavailable":
+      return popup("Service changed or unavailable. Tap a current marker.");
+    case "background":
+      if (!regional && !mapFocus.tracking && (!trips?.active || trips.water) && !sprint &&
+          sea.inspect(2*(e.clientX-viewportX)/w-1, 1-2*(e.clientY-viewportY)/h, shielded, followShip)) return;
       if (!trips?.active) selectVehicle(null);
   }
 }
@@ -1503,7 +1507,7 @@ function frame(now) {
   const incoming = session.walking && movement.hud?.incoming;
   // @frame overlay
   overlay.draw({
-    path: activePath, vehicle: v, inRange, ribbon, filter, finder: search.finder,
+    online, path: activePath, vehicle: v, inRange, ribbon, filter, finder: search.finder,
     hidden: session.chasing || trips?.quiet || mapFocus.playing || mapFocus.paused,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
     regional, dist, x, z, w, h,

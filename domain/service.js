@@ -1,7 +1,13 @@
 import { throughCall } from "./rail-network.js";
 // Feed poses are mutable and fleet numbers can be reused between trips.
-export function serviceIdentity({ id, line, mode, to }) {
-  return { id, line, mode, to };
+// Renderers may reuse private records. Offers use a fresh copy at the
+// input boundary so neither a repainted marker nor a feed update changes it.
+export function serviceIdentity({ id, line, mode, to }, out = {}) {
+  out.id = id;
+  out.line = line;
+  out.mode = mode;
+  out.to = to;
+  return out;
 }
 
 export function sameService(a, b) {

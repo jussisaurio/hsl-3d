@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { installMapGestures } from "../presentation/map-gestures.js";
 
-function scene(viewName = "pan") {
+function scene(viewName = "pan", captureTap = () => undefined) {
   const host = new EventTarget();
   host.CSS = { supports: () => true };
   const canvas = new EventTarget();
@@ -38,6 +38,7 @@ function scene(viewName = "pan") {
       "hover",
     ].map((name) => [name, (...args) => events.push([name, ...args])]),
   );
+  actions.captureTap = captureTap;
   const view = {
     left: 10,
     top: 15,
@@ -162,4 +163,14 @@ test("releasing follow during a pan keeps the drag and disposal removes all hand
   send("gesturestart");
   assert.ok(!input.active);
   assert.equal(events.length, 3);
+});
+
+test("a tap retains the service under the initial contact as vehicles cross", () => {
+  let underFinger = "67";
+  const { pointer, events } = scene("pan", () => underFinger);
+  pointer("pointerdown", 1, 150);
+  underFinger = "550";
+  pointer("pointerup", 1, 151);
+  const [, , captured] = events.at(-1);
+  assert.equal(captured ?? underFinger, "67");
 });

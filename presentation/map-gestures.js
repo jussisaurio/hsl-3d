@@ -15,6 +15,7 @@ export function installMapGestures(canvas, { mac, session, view, actions }) {
   const magnify = trackpadZoom(actions.pinch);
   let classify = wheelInput(mac);
   let gesture = null,
+    tapTarget,
     tapDistance = 0,
     owner = cameraOwner();
   function listen(target, name, handle, capture = false, passive = false) {
@@ -23,6 +24,7 @@ export function installMapGestures(canvas, { mac, session, view, actions }) {
     listeners.push(() => target.removeEventListener(name, handle, options));
   }
   function reset() {
+    tapTarget = undefined;
     gesture = null;
     for (const id of pointers.keys())
       if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
@@ -147,6 +149,8 @@ export function installMapGestures(canvas, { mac, session, view, actions }) {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
     tapDistance = pointers.size === 1 ? 0 : Infinity;
+    // A redraw can put an unrelated marker under the finger before up.
+    tapTarget = pointers.size === 1 && !e.button ? actions.captureTap(e) : undefined;
     actions.start();
   });
   listen(canvas, "pointermove", (e) => {
@@ -189,10 +193,15 @@ export function installMapGestures(canvas, { mac, session, view, actions }) {
     pointers.delete(e.pointerId);
     tapDistance +=
       Math.abs(e.clientX - last.clientX) + Math.abs(e.clientY - last.clientY);
-    if (tapDistance < 6 && !e.button) actions.tap(e);
+    const captured = tapTarget;
+    tapTarget = undefined;
+    if (tapDistance < 6 && !e.button) actions.tap(e, captured);
   });
   function cancel(e) {
-    if (pointers.delete(e.pointerId)) tapDistance = Infinity;
+    if (pointers.delete(e.pointerId)) {
+      tapTarget = undefined;
+      tapDistance = Infinity;
+    }
   }
   listen(canvas, "lostpointercapture", cancel);
   listen(canvas, "pointercancel", cancel);

@@ -1,3 +1,5 @@
+import { serviceIdentity } from "../domain/service.js";
+
 // One set of interactive shapes per painted frame, in viewport CSS pixels.
 // Targets are pooled. Resolve the stop group before awaiting a lazy import.
 export function createMapTargets() {
@@ -14,7 +16,7 @@ export function createMapTargets() {
   function box(layer, kind, x, y, w, h) {
     const target = (boxes[used++] ??= {});
     target.kind = kind;
-    target.anchor = target.pole = target.vehicleId = undefined;
+    target.anchor = target.pole = undefined;
     target.x = x;
     target.y = y;
     target.w = w;
@@ -22,14 +24,17 @@ export function createMapTargets() {
     layer.push(target);
     return target;
   }
-  function badge(x, y, width, id) {
-    box(badges, "vehicle", x, y, width, 20).vehicleId = id;
+  function badge(x, y, width, vehicle) {
+    const target = box(badges, "vehicle", x, y, width, 20);
+    target.service = serviceIdentity(vehicle, target.service);
   }
-  function dot(x, y, radius, id) {
-    box(dots, "vehicle", x, y, radius, radius).vehicleId = id;
+  function dot(x, y, radius, vehicle) {
+    const target = box(dots, "vehicle", x, y, radius, radius);
+    target.service = serviceIdentity(vehicle, target.service);
   }
   function pole(x, y, anchor, stop) {
     const target = box(poles, "pole", x, y, 37, 22);
+    target.service = undefined;
     target.anchor = anchor;
     target.pole = stop;
   }

@@ -1,3 +1,4 @@
+import { serviceIdentity, serviceOffer } from "../domain/service.js";
 import { hasBody } from "../domain/fleet-assets.js";
 import { fleetBodies } from "../domain/fleet.js";
 import { MathUtils } from "three";
@@ -42,7 +43,25 @@ export function createMapOverlay({
 }) {
   const targets = createMapTargets();
   const artwork = markerArt();
-  let overlayEmpty = true;
+  let overlayEmpty = true, source, poleMap;
+  const routeService = {};
+  // Hover borrows the current hit box. A press can span many repaints,
+  // so retain only the command data needed to activate that painted item.
+  function capture(x, y, touch) {
+    const target = targets.at(x, y, touch);
+    switch (target?.kind) {
+      case "vehicle":
+        return { kind: "vehicle", offer: serviceOffer(target.service, source) };
+      case "pole":
+        return { kind: "pole", pole: target.pole, map: poleMap };
+      case "route-stop":
+        return {
+          kind: "route-stop",
+          group: targets.routeGroup(target),
+          offer: serviceOffer(routeService, source),
+        };
+    }
+  }
   const visible = [],
     places = [],
     markerPool = [];
@@ -59,6 +78,7 @@ export function createMapOverlay({
     return r;
   }
   function draw({
+    online,
     path: activePath,
     vehicle,
     inRange,
@@ -77,6 +97,8 @@ export function createMapOverlay({
     finder,
   }) {
     targets.clear();
+    source = online;
+    poleMap = undefined;
     if (hidden) {
       if (!overlayEmpty) {
         ctx.clearRect(0, 0, w, h);
@@ -91,6 +113,7 @@ export function createMapOverlay({
     ctx.textBaseline = "middle";
     places.length = 0;
     if (finder?.map) {
+      poleMap = finder.map;
       visible.length = 0;
       previousLabels.clear();
       return finder.map.draw(ctx, screen, stopLift, w, h, x, z, targets);
@@ -111,6 +134,7 @@ export function createMapOverlay({
       }
     }
     if (activePath) {
+      serviceIdentity(vehicle, routeService);
       trace(
         ctx,
         screen,
@@ -159,7 +183,7 @@ export function createMapOverlay({
       const c = colors[v.mode];
       if (regional) {
         artwork.regional(ctx, p.x, p.y, transitModes[v.mode].regional);
-        targets.dot(p.x, p.y, 6.5, v.id);
+        targets.dot(p.x, p.y, 6.5, v);
         continue;
       }
       if (!hasBody(v.mode)) {
@@ -172,13 +196,13 @@ export function createMapOverlay({
         ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        targets.dot(p.x, p.y, radius + 3, v.id);
+        targets.dot(p.x, p.y, radius + 3, v);
         continue;
       }
       if (!dotOpacity) continue;
       ctx.globalAlpha = marker.opacity * dotOpacity;
       artwork.dot(ctx, p.x, p.y, c);
-      if (ctx.globalAlpha >= 0.05) targets.dot(p.x, p.y, 6.5, v.id);
+      if (ctx.globalAlpha >= 0.05) targets.dot(p.x, p.y, 6.5, v);
     }
     ctx.globalAlpha = 1;
     if (regional) {
@@ -222,7 +246,7 @@ export function createMapOverlay({
         continue;
       if (!regional) ctx.globalAlpha = opacity;
       previousLabels.add(v.id);
-      targets.badge(x, y, r, v.id);
+      targets.badge(x, y, r, v);
       const mapOnly = !hasBody(v.mode);
       if (!regional || active) {
         ctx.fillStyle = c;
@@ -249,6 +273,6 @@ export function createMapOverlay({
     draw,
     clear: targets.clear,
     hit: targets.at,
-    routeGroup: targets.routeGroup,
+    capture,
   };
 }
