@@ -20,12 +20,11 @@ const waitRadius = 35;
 // completion rules. Keep distance order intact for explicit alternatives.
 export function guidedBoarding(
   options,
-  { wanted, destination, online, filter, x, z },
+  { wanted, destination, online, x, z },
 ) {
   const row = wanted?.row ?? destination;
   if (!row) return { options };
   if (
-    (filter && filter !== row.mode) ||
     (wanted && wanted.online !== online) ||
     (wanted?.arrived && Math.hypot(x - row.x, z - row.z) > waitRadius)
   )

@@ -70,10 +70,11 @@ export function reportedStop(v, history) {
 
 export function sightings(
   stop,
-  { vehicles, time, online, history },
+  { vehicles, time, online, connected, history },
   line = "",
   destination = "",
 ) {
+  if (online && !connected) return [];
   const lines = stop.lines.split(" "),
     now = Math.floor(time);
   const nearby = [],

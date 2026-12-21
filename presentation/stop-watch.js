@@ -170,8 +170,9 @@ export function mountStopWatch({
       if (direction.textContent !== label) direction.textContent = label;
     }
     const matches = sightings(s, snapshot, watched, target);
+    const disconnected = snapshot.online && !snapshot.connected;
     const text =
-      (snapshot.online ? "Live" : "Replay") +
+      (disconnected ? "Reconnecting" : snapshot.online ? "Live" : "Replay") +
       (watched ? " · Line " + watched : "") +
       " · 1 km · " +
       (target ? "To " + target : "Both directions");
@@ -184,9 +185,11 @@ export function mountStopWatch({
         rows.replaceChildren(
           element(
             "small",
-            target
-              ? "No matching destination nearby. Try Both ways."
-              : "No recent sightings",
+            disconnected
+              ? "Waiting for vehicle reports"
+              : target
+                ? "No matching destination nearby. Try Both ways."
+                : "No recent sightings",
           ),
         );
       return;

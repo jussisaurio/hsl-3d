@@ -58,7 +58,7 @@ const site = await createServer({
           x += 75;
         } else {
           const v = transit.current.vehicles.find(v => v.id === "6-1082");
-          const station = walkChoices().find(o => o.v === v).station;
+          const station = walkAccess.survey(transit.current).options.find(o => o.v === v).station;
           board({...v, to: "Previous trip"}, "walk", station);
           if (boarding.pending) return false;
           // Accept a valid request, then reassign its mutable pose before commit.
@@ -78,11 +78,11 @@ const site = await createServer({
     };
     window.boardingSettled=()=>!boarding.pending && session.walking && !session.selected;
     window.attemptPoleChange=()=>{
-      const {pole} = walkChoices().find(o=>o.v.id==="6-1082");
+      const {pole} = walkAccess.survey(transit.current).options.find(o=>o.v.id==="6-1082");
       const code = pole.code;
       try {
         pole.code = "replacement";
-        if (walkChoices().find(o=>o.v.id==="6-1082")?.pole?.code !== pole.code) return false;
+        if (walkAccess.survey(transit.current).options.find(o=>o.v.id==="6-1082")?.pole?.code !== pole.code) return false;
         document.querySelector('#boarding [data-vehicle="6-1082"]').click();
         return session.walking && !session.selected && !boarding.pending;
       } finally {
@@ -100,6 +100,23 @@ const site = await createServer({
       } finally {
         Object.assign(feed, {online, connected});
       }
+    };
+    window.signalChanges=()=>{
+      const frame = transit.current;
+      const now = performance.now();
+      const update = sample => {
+        movement.hud.update(now, x, z, yaw, walkSurvey, getOn, faceStop, history, sample);
+        return !!document.querySelector('#boarding [data-vehicle="6-1082"]');
+      };
+      // The old pose is still drawable. Lose and regain the signal within
+      // the same scan interval, without moving or touching the city index.
+      const live = {...frame, online: true, connected: true};
+      return [
+        update(live),
+        update({...live, actors: [], connected: false}),
+        update(live),
+        update(frame),
+      ];
     };
     window.attemptLateBoarding=()=>{
       const v=transit.current.vehicles.find(v=>v.id==="6-1082");
@@ -168,6 +185,7 @@ try {
         "Walk pad did not move",
       );
     }
+    assert.deepEqual(await page.evaluate(() => window.signalChanges()), [true, false, true, true]);
     assert(await page.evaluate(() => window.attemptPoleChange()));
     assert(await page.evaluate(() => window.attemptSourceChange()));
     assert(await page.evaluate(() => window.attemptLateBoarding()));

@@ -48,6 +48,7 @@ const exact = { ...tram, x: stop.x + 880, id: "in" };
 const other = { ...tram, id: "out" };
 const live = {
   online: true,
+  connected: true,
   history: (id) => ({
     id,
     mode: tram.mode,
@@ -220,6 +221,7 @@ for (const patch of [{ line: "99X" }, { to: "Depot" }]) {
 const busy = {
   time: 100.6,
   online: true,
+  connected: true,
   vehicles: [
     tram,
     tram,
@@ -279,3 +281,5 @@ assert.deepEqual(
 assert.equal(sightings(stop, branches, "11", "Pasila")[0].next, true);
 assert.equal(sightings(stop, branches, "11", "Päsilä").length, 0);
 assert.equal(sightings(stop, branches, "11", "").length, 3);
+
+assert.deepEqual(sightings(stop, { ...live, connected: false }), []);

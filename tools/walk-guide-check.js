@@ -94,6 +94,14 @@ try {
       );
       await panel.locator("button[data-state]:enabled").first().click();
       await guide.filter({ hasText: "4 · Munkkiniemi" }).waitFor();
+      const buses = page.locator('nav [data-mode="bus"]');
+      await buses.evaluate(button => button.click());
+      await page.waitForFunction(() => document.querySelector('nav [data-mode="bus"]').getAttribute("aria-pressed") === "true");
+      await page.waitForTimeout(500);
+      assert.match(await guide.innerText(), /4 · Munkkiniemi/);
+      await buses.evaluate(button => button.click());
+      await page.waitForTimeout(500);
+      assert.match(await guide.innerText(), /4 · Munkkiniemi/);
       assert.equal(requests, 1);
       await page.click("#mode-pan");
       await guide.waitFor({ state: "hidden" });

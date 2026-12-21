@@ -7,8 +7,7 @@ import { vehicleProfiles, hasBody, isCoach, interiorReady, supportsRide } from "
 import { installSearchPanel } from "./presentation/search-panel.js";
 import { movementFeatures } from "./application/movement-features.js";
 import { createWalkSweep } from "./walk-clearance.js";
-import { matchesStreetOffer } from "./domain/street-boarding.js";
-import { boardingOption, boardingOptions } from "./domain/boarding.js";
+import { createWalkAccess } from "./application/walk-access.js";
 import { installTransitControls } from "./presentation/transit-controls.js";
 import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
@@ -247,6 +246,13 @@ let w,
   x,
   z;
 const walkObstacles = createWalkSweep();
+const walkAccess = createWalkAccess({
+  position: () => session.walking && !session.selected && !sprint && { x, z },
+  nearby: (x, z) => streetRegister.nearby(x, z),
+  route,
+  guidance: () => !trips?.active && !search.visible && !notices.visible &&
+    movement.hud?.guidance(transitControls.filter),
+});
 const boarding = createBoarding({
   supersede() {
     navigation.cancel();
@@ -255,10 +261,7 @@ const boarding = createBoarding({
     interruptTour();
   },
   ready: v => readyToBoard(v),
-  reachable(v, feed) {
-    return session.walking && !session.selected && !sprint &&
-      boardingOption(v, feed.time, x, z, streetRegister.nearby(x,z), route);
-  },
+  reachable: walkAccess.reachable,
   prepare(v) {
     models.warmCabins();
     search.hide();
@@ -702,20 +705,13 @@ const walkEye = {x:0, y:0, z:0};
 function obscured(a,b) {
   return hiddenByBuilding(walkEye, a, freeCameraGround(a,b) + 2, b, walkRoof);
 }
-function walkChoices(guide) {
-  if (sprint || !session.walking || session.selected || trips?.active || search.visible || notices.visible) return [];
-  const nearbyStops = streetRegister.nearby(x,z);
-  const { vehicles, online, time: feedTime } = transit.current;
-  const { filter } = transitControls;
-  const options = boardingOptions(vehicles, feedTime, x, z, nearbyStops, route, filter);
-  const choices = movement.hud.streetChoices(options, { online, filter, x, z }, !!guide);
-  if (!choices.length && guide) {
-    walkEye.x = x;
-    walkEye.z = z;
-    walkEye.y = freeCameraGround(x,z) + walkingProfile.eyeHeight;
-    guide(vehicles, feedTime, x, z, nearbyStops, filter, online, session.lastExit, obscured, history);
-  }
-  return choices;
+function walkSurvey(feed) {
+  const result = walkAccess.survey(feed);
+  if (!result || result.options.length) return result;
+  walkEye.x = x;
+  walkEye.z = z;
+  walkEye.y = freeCameraGround(x,z) + walkingProfile.eyeHeight;
+  return { ...result, lastExit: session.lastExit, blocked: obscured };
 }
 function faceStop(angle, path) {
   if (!session.walking || sprint || session.selected || trips?.active) return;
@@ -724,10 +720,8 @@ function faceStop(angle, path) {
   wake();
 }
 function getOn(offer) {
-  const v = resolveOffer(offer, serviceState());
-  if (!v || !walkChoices().some(option =>
-    option.v === v && matchesStreetOffer(offer, option, transit.current.online)
-  )) return;
+  const v = walkAccess.resolve(offer, transit.current);
+  if (!v) return;
   if (!supportsRide(v.mode)) return followService(v);
   board(v, hops.continuing(session.lastExit, transit.current.online) ? "transfer" : "walk", offer.station);
 }
@@ -778,7 +772,7 @@ function moveGround(dx, dy) {
     foot.z = z;
   }
   const safe = session.walking && slideEye(foot, destination.x, destination.z, walkRoof, entranceFloor,
-    walkObstacles(foot, destination, transit.current.vehicles, transitControls.filter, platform.cars), freeCameraGround);
+    walkObstacles(foot, destination, transit.current.actors, transitControls.filter, platform.cars), freeCameraGround);
   x = safe ? safe.x : destination.x;
   z = safe ? safe.z : destination.z;
 }
@@ -1195,7 +1189,7 @@ function frame(now) {
   const { range, cab, bearing } = view;
   transitControls.place(x, z, dist, !!session.selected || regional || mapFocus.playing);
   if (session.walking) {
-    movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, history, feed);
+    movement.hud?.update(now, x, z, yaw, walkSurvey, getOn, faceStop, history, feed);
     if (onward && movement.hud) {
       movement.hud.walkTo(onward.row, onward.line, online);
       onward = undefined;

@@ -1,6 +1,6 @@
 import { createWalkTimetable } from "./application/walk-timetable.js";
 import { guideStep } from "./application/travel.js";
-import { streetOffer, matchesStreetOffer, guidedBoarding } from "./domain/street-boarding.js";
+import { streetOffer, matchesStreetOffer } from "./domain/street-boarding.js";
 import { supportsRide } from "./domain/fleet-assets.js";
 import { arrivalMetres } from "./domain/footpath.js";
 // Original low-resolution commuter portrait. Only loaded on foot.
@@ -275,7 +275,7 @@ const prompt = document.createElement("div");
 prompt.id = "boarding";
 prompt.setAttribute("role", "group");
 prompt.setAttribute("aria-label", "Stopped services nearby");
-let nextScan = 0,
+let lastSignal, nextScan = 0,
   nearest;
 const cards = new Map();
 const shortcut = document.createElement("kbd");
@@ -463,18 +463,17 @@ pathButton.onclick = () => {
 // path visible until they can board at the requested pole or cancel it.
 let destination, wanted;
 export let incoming;
-export function streetChoices(options, context, scanning) {
-  const result = guidedBoarding(options, { ...context, wanted, destination });
-  // Rechecking a click must not advance or cancel a walking path.
-  if (scanning) {
-    if (result.cancel) {
-      hideTimes();
-      endTrail();
-    } else if (result.arrived) endTrail(wanted ? "At stop" : "");
-    const first = result.options[0];
-    if (first?.requested) incoming = first.v.id;
-  }
-  return result.options;
+export function guidance(filter) {
+  return { wanted, destination, filter };
+}
+
+function applyGuidance(result) {
+  if (result.cancel) {
+    hideTimes();
+    endTrail();
+  } else if (result.arrived) endTrail(wanted ? "At stop" : "");
+  const first = result.options[0];
+  if (first?.requested) incoming = first.v.id;
 }
 export function walkTo(row, line, online) {
   hideTimes();
@@ -582,28 +581,19 @@ function write(el, value) {
   if (el.textContent !== value) el.textContent = value;
 }
 function scan(
-  vehicles,
-  time,
-  x,
-  z,
-  rows,
-  filter,
-  online,
-  lastExit,
-  blocked,
-  history,
+  { rows, filter, lastExit, blocked },
+  { actors, vehicles, time, online, connected },
+  x, z, history,
 ) {
-  if (!online) departure.clear();
+  if (!online || !connected) departure.clear();
   if (
     timetable.pinned &&
     (!online ||
-      (filter && filter !== timetable.pinned.mode) ||
       Math.hypot(timetable.pinned.x - x, timetable.pinned.z - z) > 100)
   )
     hideTimes();
   if (trail) {
-    if (filter && filter !== trail.row.mode) endTrail();
-    else trail.update?.(x, z);
+    trail.update?.(x, z);
     if (trail) {
       current = trail;
       write(heading, (wanted ? wanted.line + " · " : "") + trail.row.name);
@@ -635,7 +625,7 @@ function scan(
       timetable.pinned?.stop &&
       sightings(
         timetable.pinned.stop,
-        { vehicles, time, online, history },
+        { vehicles: actors, time, online, connected, history },
         line,
         wanted.to,
       )[0];
@@ -687,11 +677,11 @@ function scan(
     return;
   }
   const moved =
-    online && departure.read(vehicles, time, x, z, filter, lastExit);
+    online && departure.read(actors, time, x, z, filter, lastExit);
   current =
     timetable.pinned ||
     moved ||
-    streetTarget(vehicles, time, x, z, rows, filter, target, lastExit, blocked);
+    streetTarget(actors, time, x, z, rows, filter, target, lastExit, blocked);
   if (!current) return;
   const { row, id, mode, line, to } = current;
   const { code, name, lines } = row;
@@ -767,7 +757,7 @@ export function update(
   x,
   z,
   yaw,
-  choices,
+  survey,
   getOn,
   faceStop,
   history,
@@ -776,12 +766,19 @@ export function update(
   walkX = x;
   walkZ = z;
   walkYaw = yaw;
-  if (now >= nextScan) {
+  const signal = feed.online ? feed.connected : undefined;
+  if (signal !== lastSignal || now >= nextScan) {
+    lastSignal = signal;
     nextScan = now + 180;
     current = null;
     incoming = undefined;
     canSkip = false;
-    const options = choices(scan);
+    const result = survey(feed);
+    const options = result?.options ?? [];
+    if (result) {
+      applyGuidance(result);
+      if (!options.length) scan(result, feed, x, z, history);
+    }
     if (skip.hidden === canSkip) skip.hidden = !canSkip;
     if (!current && timetable.pinned) hideTimes();
     if (options.length) {
