@@ -9,6 +9,7 @@ project metres. The coastline is ordered with the water on the right.
 """
 import json
 import math
+import scene_grid as geo
 import sys
 from pathlib import Path
 import osmium as osm
@@ -23,8 +24,7 @@ QUAYS = {
 
 
 def project(lon, lat):
-    return [round(((lon / 360) * 16384 + 8192 - 9327) * 1216, 2),
-            round((8192 * (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) - 4742) * 1216, 2)]
+    return [round(v, 2) for v in geo.project(lat, lon)]
 
 
 def extract(path):

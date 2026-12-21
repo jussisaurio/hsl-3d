@@ -9,18 +9,21 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
+import scene_grid as geo
 import city_import as city
 
 def sources():
     city.remaining = 300 * 1024**2
     city.jobs = {}
-    city.west, city.north, city.east, city.south = [1216*i for i in [-4,-3,4,4]]
+    city.west, city.north, city.east, city.south = geo.metre_bounds(geo.bundled_bounds)
     city.traverse(json.loads(city.get("tileset.json"))["root"], "tileset.json", np.eye(4), min_level=17)
     covered = json.loads(Path("public/city/index.json").read_text())
     jobs = {}
     for key, origin in city.jobs.items():
         level, x, z = map(int, key[:-4].split("/"))
-        scale = 2 ** (level - 14)
+        if level < geo.zoom:
+            raise ValueError(f"Roof source spans multiple scene tiles: {key}")
+        scale = 2 ** (level - geo.zoom)
         tile = f"{x//scale}-{z//scale}"
         if tile not in covered and Path(f"public/tiles/{tile}.pbf").exists():
             jobs[key] = origin

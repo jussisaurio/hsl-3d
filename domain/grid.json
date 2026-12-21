@@ -3,5 +3,8 @@
   "originX": 9327,
   "originZ": 4742,
   "tileSize": 1216,
+  "terrainStep": 16,
+  "roofStep": 2,
+  "bundledBounds": {"west": -4, "east": 4, "north": -3, "south": 4},
   "bounds": {"west": -23, "east": 17, "north": -22, "south": 10}
 }

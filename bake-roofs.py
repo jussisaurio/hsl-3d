@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import math
 import numpy as np
+import scene_grid as geo
 from PIL import Image, ImageFilter
 
 CITY = Path("public/city")
@@ -25,17 +26,16 @@ EXCLUDE = [
 
 
 def points(key, parts):
-    tx, tz = map(int, key.split("-"))
-    origin = np.array([(tx - 9327) * 1216, (tz - 4742) * 1216])
+    origin = np.array(geo.tile_origin(key))
     image = Image.open("public/ortho/" + key + ".webp")
-    scale = image.width / 1216
+    scale = image.width / geo.tile_size
     alpha = np.asarray(image.getchannel("A"))
     luma = image.convert("L")
     small = np.asarray(luma.filter(ImageFilter.BoxBlur(.8)), np.int16)
     mean = np.asarray(luma.filter(ImageFilter.BoxBlur(5)), np.int16)
     contrast = np.abs(small - mean)
     peaks = np.asarray(Image.fromarray(contrast.astype("uint8")).filter(ImageFilter.MaxFilter(5)))
-    survey = np.fromfile(CITY / (key + ".mask"), np.uint8).reshape((608,608))
+    survey = np.fromfile(CITY / (key + ".mask"), np.uint8).reshape((geo.roof_cells, geo.roof_cells))
     xyz = np.concatenate([np.fromfile(CITY / f"{key}-{part}.bin","<f4").reshape(-1,3,5)[:,:,:3] for part in range(parts)])
     normals = np.cross(xyz[:,1]-xyz[:,0], xyz[:,2]-xyz[:,0])
     roof = (normals[:,1]>18) & (normals[:,1]>.884*np.linalg.norm(normals,axis=1)) & (xyz[:,:,1].min(axis=1)>7)
@@ -60,7 +60,7 @@ def points(key, parts):
         clearance = np.minimum.reduce([((x-a[0])*e[1]-(z-a[1])*e[0])/d for a,e,d in zip(p,edges,lengths)])
         sx,sz=-n[[0,2]]/n[1]
         y=tri[0,1]+sx*(x-p[0,0])+sz*(z-p[0,1])
-        valid=(clearance>1.12) & (np.abs(y-survey[((z-origin[1])/2).astype(int),((x-origin[0])/2).astype(int)])<1.6)
+        valid=(clearance>1.12) & (np.abs(y-survey[((z-origin[1])/geo.roof_step).astype(int),((x-origin[0])/geo.roof_step).astype(int)])<1.6)
         for x0,z0,x1,z1 in EXCLUDE:
             valid &= (x<x0)|(x>x1)|(z<z0)|(z>z1)
         if not valid.any():
@@ -107,7 +107,7 @@ def supported(records,key,parts):
     # streams in. Query the highest triangle at the centre and each corner.
     base = [np.fromfile(CITY/f"{key}-{part}.bin","<f4").reshape(-1,5)[:,:3].copy() for part in range(parts)]
     keep = check_mesh(records,np.concatenate(base))
-    detail=CITY/"detail"/("index.json" if key=="9327-4742" else key+".json")
+    detail=CITY/"detail"/("index.json" if key==geo.station_tile else key+".json")
     if detail.is_file():
         for page in json.loads(detail.read_text()):
             for part,start,count in page["ranges"]:

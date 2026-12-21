@@ -4,13 +4,14 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import city_import as city
+import scene_grid as geo
 import city_detail as detail
 
 city.remaining = 96 * 1024**2
 city.jobs = {}
 islands = "--islands" in sys.argv
-city.west, city.east = (2432, 3648) if islands else (-2432, 2432)
-city.north, city.south = 2432, 4864 if islands else 3648
+city.west, city.east = (2 * geo.tile_size, 3 * geo.tile_size) if islands else (-2 * geo.tile_size, 2 * geo.tile_size)
+city.north, city.south = 2 * geo.tile_size, 4 * geo.tile_size if islands else 3 * geo.tile_size
 city.traverse(json.loads(city.get("tileset.json"))["root"], "tileset.json", np.eye(4))
 pages = detail.gather(city.jobs, True)
 with ThreadPoolExecutor(max_workers=3) as pool:
@@ -43,8 +44,8 @@ if islands:
     assert replaced == 1
 tiles = [(2,2),(2,3)] if islands else [(x,2) for x in range(-2,2)]
 for x,z in tiles:
-    key = f"{9327+x}-{4742+z}"
-    origin = (x*1216, z*1216)
+    key = geo.tile_key(x, z)
+    origin = geo.tile_origin(key)
     item = city.export(key, *origin, entries)
     if not item:
         continue

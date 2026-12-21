@@ -14,12 +14,13 @@ from PIL import Image
 
 import city_detail as detail
 import city_import as city
+import scene_grid as geo
 from district_openings import patches
 
 out = Path(os.environ.get("WALL_WORK", Path(__file__).parent))
 key = os.environ.get("WALL_PAGE", "9327-4740-15-18655-9481")
-tile = key[:9]
-origin = (np.array(tile.split("-"), int) - [9327, 4742]) * 1216
+tile = "-".join(key.split("-", 2)[:2])
+origin = np.array(geo.tile_origin(tile))
 base = np.fromfile(detail.out / (key + ".bin"), "<f4").reshape(-1, 5).astype(float)
 tri = base.reshape(-1, 3, 5)
 world = tri[:, :, :3]

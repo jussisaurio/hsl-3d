@@ -180,3 +180,42 @@ test("the 3D terrain and both overview levels agree with every shipped regional 
   }
   assert(!bundledVector(regionZoom + 1, 0, 0));
 });
+
+import { execFileSync } from "node:child_process";
+import { roofCells, roofStep } from "../domain/roof-grid.js";
+
+test("offline map compilers agree with the viewer on tiles, seams and rasters", () => {
+  const script = `
+import json
+import scene_grid as g
+w, n, e, s = g.metre_bounds(g.bundled_bounds)
+keys = [g.tile_key(i,j) for i,j in g.tiles_touching(w,n,e-1,s-1)]
+assert all(g.in_bounds(*g.local_tile(key)) for key in keys)
+assert g.tile_origin(keys[0]) == (w,n)
+assert g.tile_origin(keys[-1]) == (e-g.tile_size,s-g.tile_size)
+assert not g.inside_scene(*g.metre_bounds(g.bounds)[:2])
+for i, j in [(-3,4), (0,0), (1.5,-2.5)]:
+    x, z = g.mercator_tile(*g.mercator_corner(i,j))
+    assert abs(x-i)<1e-9 and abs(z-j)<1e-9
+print(json.dumps([keys, g.project(60.1719,24.9414),
+                  g.terrain_shape, g.roof_cells, list(g.tiles_touching(-1,-1,0,0))]))
+`;
+  const [keys, point, shape, cells, seam] = JSON.parse(
+    execFileSync("python3", ["-B", "-c", script], {
+      cwd: new URL("../", import.meta.url),
+    }),
+  );
+  assert.deepEqual(keys, bundledKeys());
+  const station = project(60.1719, 24.9414);
+  point.forEach((v, i) => assert.ok(Math.abs(v - station[i]) < 1e-7));
+  assert.deepEqual(shape, [rows, columns]);
+  assert.equal(cells, roofCells);
+  assert.equal(tileSize % step, 0);
+  assert.equal(tileSize % (2 * roofStep), 0);
+  assert.deepEqual(seam, [
+    [-1, -1],
+    [-1, 0],
+    [0, -1],
+    [0, 0],
+  ]);
+});

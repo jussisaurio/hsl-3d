@@ -5,7 +5,7 @@
 """Extract marked pedestrian crossings from the HSL OSM PBF."""
 
 import json
-import math
+import scene_grid as geo
 import sys
 from pathlib import Path
 from collections import Counter, defaultdict
@@ -27,12 +27,8 @@ for node in osm.FileProcessor(sys.argv[1], osm.osm.NODE).with_filter(
         continue
     if crossing in ("no", "unmarked") or node.tags.get("foot") == "no":
         continue
-    x = (node.location.lon / 360 * 16384 + 8192 - 9327) * 1216
-    z = (
-        8192 * (1 - math.asinh(math.tan(math.radians(node.location.lat))) / math.pi)
-        - 4742
-    ) * 1216
-    if not (-23 * 1216 < x < 17 * 1216 and -22 * 1216 < z < 10 * 1216):
+    x, z = geo.project(node.location.lat, node.location.lon)
+    if not geo.inside_scene(x, z):
         continue
     candidates[node.id] = (x, z)
 roads = (
@@ -58,10 +54,9 @@ for way in ways:
             continue
         seen.add(n.ref)
         x, z = candidates[n.ref]
-        for i in range(math.floor((x - 8) / 1216), math.floor((x + 8) / 1216) + 1):
-            for j in range(math.floor((z - 8) / 1216), math.floor((z + 8) / 1216) + 1):
-                tiles[f"{9327 + i}-{4742 + j}"].append(
-                    [round(x - i * 1216, 2), round(z - j * 1216, 2)]
-                )
+        for i, j in geo.tiles_touching(x - 8, z - 8, x + 8, z + 8):
+            tiles[geo.tile_key(i, j)].append(
+                [round(x - i * geo.tile_size, 2), round(z - j * geo.tile_size, 2)]
+            )
 print(len(seen), "road crossing nodes", sum(map(len, tiles.values())), "tile entries")
 Path("public/crossings.json").write_text(json.dumps(tiles, separators=(",", ":")))

@@ -3,6 +3,7 @@
 from collections import defaultdict
 import json
 import math
+import scene_grid as geo
 from pathlib import Path
 import struct
 import sys
@@ -55,16 +56,13 @@ for f in data["features"]:
     if p["paatyyppi"] not in ("Katu", "Puisto"):
         continue
     e, n, *_ = f["geometry"]["coordinates"]
-    x, z = (
-        8192 * e / (math.pi * 6378137) + 8192 - 9327,
-        8192 - 4742 - 8192 * n / (math.pi * 6378137),
-    )
+    x, z = geo.mercator_tile(e, n)
     a, b = math.floor(x), math.floor(z)
-    if -23 <= a < 17 and -22 <= b < 10:
-        tiles[f"{9327 + a}-{4742 + b}"].append(
+    if geo.in_bounds(a, b):
+        tiles[geo.tile_key(a, b)].append(
             [
-                round((x - a) * 60800),
-                round((z - b) * 60800),
+                round((x - a) * geo.tile_size * 50),
+                round((z - b) * geo.tile_size * 50),
                 species.get(p["suku"], 0),
                 classes.get(p["kokoluokka"], 0)
                 + (8 if p["paatyyppi"] == "Katu" else 0),
@@ -80,4 +78,4 @@ for key, rows in sorted(tiles.items()):
     )
 (out / "index.json").write_text(json.dumps(counts, separators=(",", ":")))
 print(sum(counts.values()), "trees in", len(counts), "tiles")
-print("center", counts["9327-4742"])
+print("center", counts[geo.station_tile])

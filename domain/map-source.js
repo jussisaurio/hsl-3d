@@ -1,4 +1,4 @@
-import { originX, originZ, tileKey, zoom } from "./grid.js";
+import { bundledBounds, originX, originZ, tileKey, zoom } from "./grid.js";
 
 // Both the overview and street scene must use the same vector tile vintage.
 const vectorBase = "https://tiles.openfreemap.org/planet/20261122_124456_pt";
@@ -9,12 +9,7 @@ export const overviewSource = {
   maxzoom: zoom,
 };
 
-export const bundledBounds = Object.freeze({
-  west: -4,
-  east: 4,
-  north: -3,
-  south: 4,
-});
+export { bundledBounds };
 
 export function bundledKeys() {
   const { west, east, north, south } = bundledBounds;

@@ -2,7 +2,8 @@
 // east (+X) and south (+Z) of the Central Station tile's NW corner.
 // Local tile ranges are half-open. Asset names use absolute tile indices.
 import grid from "./grid.json" with { type: "json" };
-export const { zoom, originX, originZ, tileSize } = grid;
+export const { zoom, originX, originZ, tileSize, terrainStep, roofStep } = grid;
+export const bundledBounds = Object.freeze(grid.bundledBounds);
 export const halfTile = tileSize / 2;
 export const bounds = Object.freeze(grid.bounds);
 export const limits = Object.freeze([

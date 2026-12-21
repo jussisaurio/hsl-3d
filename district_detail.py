@@ -5,12 +5,13 @@ import sys
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 import city_import as city
+import scene_grid as geo
 import city_detail as detail
 
 city.remaining = 512 * 1024**2
 city.jobs = {}
-city.west = city.north = -2432
-city.east = city.south = 2432
+city.west = city.north = -2 * geo.tile_size
+city.east = city.south = 2 * geo.tile_size
 city.traverse(json.loads(city.get("tileset.json"))["root"], "tileset.json", np.eye(4))
 pages = detail.gather(city.jobs, True)
 jobs = sorted({k for p in pages.values() for k in p})
@@ -30,11 +31,10 @@ manifest = json.loads((city.dest / "index.json").read_text())
 for tile in sorted(
     manifest, key=lambda k: k not in ("9326-4740", "9326-4743", "9325-4743")
 ):
-    if tile == "9327-4742" or tile.endswith(("-4744", "-4745")):
+    x, z = geo.local_tile(tile)
+    if tile == geo.station_tile or z in (2, 3):
         continue
-    a, b = map(int, tile.split("-"))
-    x, z = a - 9327, b - 4742
-    origin = (x * 1216, z * 1216)
+    origin = geo.tile_origin(tile)
     source = core if x in (-1, 0) and z in (-1, 0) else entries
     base = detail.ranges(None, pages, tile, origin, source)
     path = detail.out / (tile+".json")

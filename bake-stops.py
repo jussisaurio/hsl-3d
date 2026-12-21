@@ -10,6 +10,7 @@ extract. Source details and licences are recorded in STOPS.md.
 
 from pathlib import Path
 import math
+import scene_grid as geo
 import json
 import sys
 import subprocess
@@ -21,13 +22,6 @@ import osmium as osm
 PBF = "https://karttapalvelu.storage.hsldev.com/hsl.osm/hsl.osm.pbf"
 DIGI = "https://api.digitransit.fi/routing/v2/hsl/gtfs/v1"
 query = "{stops{code name lat lon vehicleMode routes{shortName}}}"
-
-
-def project(lon, lat):
-    return (
-        ((lon / 360) * 16384 + 8192 - 9327) * 1216,
-        (8192 * (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) - 4742) * 1216,
-    )
 
 
 def services():
@@ -117,11 +111,11 @@ def extract(path, stops):
             key = tags.get("ref")
             if key not in stops:
                 continue
-            p = project(way.location.lon, way.location.lat)
-            if not (-23 * 1216 < p[0] < 17 * 1216 and -22 * 1216 < p[1] < 10 * 1216):
+            p = geo.project(way.location.lat, way.location.lon)
+            if not geo.inside_scene(*p):
                 continue
             stop = stops[key]
-            if math.dist(p, project(stop["lon"], stop["lat"])) > 60:
+            if math.dist(p, geo.project(stop["lat"], stop["lon"])) > 60:
                 continue
             if tags.get("tunnel") == "yes" or tags.get("level", "0").startswith("-"):
                 continue
@@ -142,7 +136,7 @@ def extract(path, stops):
         shelter = tags.get("shelter_type") == "public_transport"
         if not width and not shelter:
             continue
-        points = [project(v.lon, v.lat) for v in way.nodes if v.location.valid()]
+        points = [geo.project(v.lat, v.lon) for v in way.nodes if v.location.valid()]
         if shelter:
             # One candidate per footprint, not one for each edge of its roof.
             edges = [segment(a, b) for a, b in zip(points, points[1:])]

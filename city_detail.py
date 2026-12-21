@@ -9,6 +9,7 @@ import json
 import numpy as np
 from PIL import Image, ImageFilter
 import city_import as city
+import scene_grid as geo
 from collections import defaultdict
 
 out = city.dest / "detail"
@@ -56,7 +57,7 @@ def fetch(pages):
             pass
 
 
-def ranges(full, pages, tile="9327-4742", origin=(0, 0), source=None):
+def ranges(full, pages, tile=geo.station_tile, origin=(0, 0), source=None):
     # Mirror the base packer's order and verify every coordinate before creating
     # vertex ranges. Abort if the base tiles have changed since they were built.
     groups = []
@@ -71,7 +72,7 @@ def ranges(full, pages, tile="9327-4742", origin=(0, 0), source=None):
         vertices = v[:, :5]
         groups.append((name, vertices, im.crop((*low, *high))))
         names[id(vertices)] = name
-    packed, _ = city.pack(groups, 8 if tile == "9327-4742" else 2)
+    packed, _ = city.pack(groups, 8 if tile == geo.station_tile else 2)
     result = defaultdict(list)
     for i, page in enumerate(packed):
         base = np.fromfile(city.dest / f"{tile}-{i}.bin", "<f4").reshape(-1, 5)
@@ -191,8 +192,8 @@ def render(name, jobs, ranges, prefix="", origin=(0, 0)):
     data = np.vstack(parts)
     # Round-off at the tile clipping planes can turn floor(-epsilon) into -1.
     local = data[:, [0, 2]] - origin
-    assert local.min() > -1e-6 and local.max() < 1216.000001
-    data[:, [0, 2]] = np.clip(local, 0, 1216) + origin
+    assert local.min() > -1e-6 and local.max() < geo.tile_size + 1e-6
+    data[:, [0, 2]] = np.clip(local, 0, geo.tile_size) + origin
     assert (
         np.isfinite(data).all()
         and (data[:, 3:] >= 0).all()

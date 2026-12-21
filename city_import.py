@@ -11,6 +11,7 @@ import posixpath
 import pathlib
 import subprocess
 import numpy as np
+import scene_grid as geo
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw
 from pyproj import Transformer
@@ -68,9 +69,7 @@ def get(key):
 
 
 def locate(a, b):
-    return (a / math.tau * 16384 + 8192 - 9327) * 1216, (
-        8192 * (1 - np.arcsinh(np.tan(b)) / math.pi) - 4742
-    ) * 1216
+    return geo.project_normalized(a / math.tau, np.arcsinh(np.tan(b)))
 
 
 def traverse(t, key, transform, min_level=15):
@@ -98,7 +97,7 @@ def traverse(t, key, transform, min_level=15):
         target = (
             18
             if station or church
-            else (17 if X > 0 and Z > 0 and x <= 1216 and z <= 1216 else 15)
+            else (17 if X > 0 and Z > 0 and x <= geo.tile_size and z <= geo.tile_size else 15)
         )
         if level >= max(target, min_level) or not t.get("children"):
             jobs[name] = transform[:3, 3].tolist()
@@ -115,8 +114,13 @@ ecef = Transformer.from_crs(4978, 4979, always_xy=True)
 def extend_bases(a, grid):
     # Keep eaves fixed. Move the bottom of the model just below local ground
     # where the 16 m grid slopes away from the much more detailed city model.
-    x, z = a[:, 0] / 16 + 304, a[:, 2] / 16 + 304
-    i, j = np.floor(x).astype(int), np.floor(z).astype(int)
+    if grid.shape != geo.terrain_shape:
+        raise ValueError(f"Unexpected terrain shape {grid.shape}")
+    rows, columns = grid.shape
+    x = np.clip(a[:, 0] / geo.terrain_step - geo.bounds["west"] * geo.subdivisions, 0, columns - 1)
+    z = np.clip(a[:, 2] / geo.terrain_step - geo.bounds["north"] * geo.subdivisions, 0, rows - 1)
+    i = np.minimum(np.floor(x).astype(int), columns - 2)
+    j = np.minimum(np.floor(z).astype(int), rows - 2)
     u, v = x - i, z - j
     b, c = grid[j, i + 1], grid[j + 1, i]
     ground = np.where(
@@ -131,18 +135,21 @@ def extend_bases(a, grid):
     a[feet, 1] = np.minimum(a[feet, 1], ground[feet] - 0.7)
 
 
-def source(jobs, *, geometry_only=False):
+def load_ground():
     sample = """
- import {loadTerrain,heightAt} from './terrain.js'
- import fs from 'node:fs/promises'
- global.fetch=async p=>new Response(await fs.readFile('public'+p))
- await loadTerrain()
- const g=Float32Array.from({length:609*609},(_,i)=>heightAt((i%609-304)*16,(Math.floor(i/609)-304)*16))
- process.stdout.write(Buffer.from(g.buffer))
+ import {unpack} from './terrain-grid.js'
+ import {readFileSync} from 'node:fs'
+ import {gunzipSync} from 'node:zlib'
+ const {heights}=unpack(gunzipSync(readFileSync('public/terrain.bin')))
+ process.stdout.write(Buffer.from(Float32Array.from(heights,h=>h*0.1).buffer))
  """
-    grid = None if geometry_only else np.frombuffer(
+    return np.frombuffer(
         subprocess.check_output(["node", "--input-type=module", "-e", sample]), "<f4"
-    ).reshape(609, 609)
+    ).reshape(geo.terrain_shape)
+
+
+def source(jobs, *, geometry_only=False):
+    grid = None if geometry_only else load_ground()
     proc = subprocess.Popen(
         ["node", "city_decode.cjs", *(str(cache / k) for k in jobs)],
         stdout=subprocess.PIPE,
@@ -204,24 +211,24 @@ def clip(a, x, z):
     hi = tri.max(axis=1)
     full = (
         (lo[:, 0] >= x)
-        & (hi[:, 0] <= x + 1216)
+        & (hi[:, 0] <= x + geo.tile_size)
         & (lo[:, 2] >= z)
-        & (hi[:, 2] <= z + 1216)
+        & (hi[:, 2] <= z + geo.tile_size)
     )
     edge = (
         (hi[:, 0] >= x)
-        & (lo[:, 0] <= x + 1216)
+        & (lo[:, 0] <= x + geo.tile_size)
         & (hi[:, 2] >= z)
-        & (lo[:, 2] <= z + 1216)
+        & (lo[:, 2] <= z + geo.tile_size)
         & ~full
     )
     out = []
     for p in tri[edge]:
         for axis, side, bound in [
             (0, 1, x),
-            (0, -1, x + 1216),
+            (0, -1, x + geo.tile_size),
             (2, 1, z),
-            (2, -1, z + 1216),
+            (2, -1, z + geo.tile_size),
         ]:
             p = cut(p, axis, side, bound)
         for i in range(2, len(p)):
@@ -286,13 +293,13 @@ def export(key, x, z, entries):
         groups.append((name, v[:, :5], im.crop((*low, *high))))
     if not groups:
         return None
-    pages, scale = pack(groups, 8 if key == "9327-4742" else 2)
+    pages, scale = pack(groups, 8 if key == geo.station_tile else 2)
     print(key, len(ids), len(pages), scale, flush=True)
     tri = np.vstack([g[1] for g in groups]).reshape(-1, 3, 5)
-    mask = Image.new("L", (608, 608))
+    mask = Image.new("L", (geo.roof_cells, geo.roof_cells))
     draw = ImageDraw.Draw(mask)
     # Rasterize projected roof triangles in height order.
-    points = (tri[:, :, [0, 2]] - [x, z]) / 2
+    points = (tri[:, :, [0, 2]] - [x, z]) / geo.roof_step
     height = tri[:, :, 1].max(axis=1)
     for i in np.argsort(height):
         draw.polygon(points[i].reshape(-1).tolist(), fill=max(1, math.ceil(height[i])))
@@ -323,14 +330,14 @@ def build(jobs, tiles):
     entries = list(source(jobs))
     manifest = {}
     for i, j in tiles:
-        key = f"{9327 + i}-{4742 + j}"
-        manifest[key] = export(key, i * 1216, j * 1216, entries)
+        key = geo.tile_key(i, j)
+        manifest[key] = export(key, i * geo.tile_size, j * geo.tile_size, entries)
     (dest / "index.json").write_text(json.dumps(manifest, indent=2))
 
 
 if __name__ == "__main__":
     jobs = {}
-    west, east, north, south = -1216, 1216, -1216, 1216
+    west, east, north, south = -geo.tile_size, geo.tile_size, -geo.tile_size, geo.tile_size
     traverse(json.loads(get("tileset.json"))["root"], "tileset.json", np.eye(4))
     print("jobs", len(jobs), flush=True)
     (cache / "full.json").write_text(json.dumps(jobs))

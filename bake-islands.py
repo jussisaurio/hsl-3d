@@ -3,14 +3,12 @@
 # dependencies = ["osmium>=4.0"]
 # ///
 """Mapped boarding islands with explicit tram use."""
-import json, math, sys
+import json, sys
+import scene_grid as geo
 import osmium as osm
 
 def project(n):
-    return [
-        round((n.lon / 360 * 16384 + 8192 - 9327) * 1216, 2),
-        round((8192 * (1 - math.asinh(math.tan(math.radians(n.lat))) / math.pi) - 4742) * 1216, 2),
-    ]
+    return [round(v, 2) for v in geo.project(n.lat, n.lon)]
 
 islands = []
 for w in (

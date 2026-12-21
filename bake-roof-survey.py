@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import cv2 as cv
 import numpy as np
+import scene_grid as geo
 
 city = Path('public/city')
 out = Path('public/roofs/survey')
@@ -14,9 +15,8 @@ size = 4096
 def source(cache,x,z):
     path = cache/f'{x}_{z}.jpg'
     if not path.exists():
-        unit = 40075016.68557849 / 16384
-        west = (9327-8192+x*.5)*unit
-        north = (8192-4742-z*.5)*unit
+        unit = geo.mercator_span
+        west, north = geo.mercator_corner(x / 2, z / 2)
         bbox = ','.join(map(str,[west,north-unit/2,west+unit/2,north]))
         url = ('https://kartta.hel.fi/ws/geoserver/avoindata/wms?SERVICE=WMS&VERSION=1.1.1'
                '&REQUEST=GetMap&LAYERS=Ortoilmakuva_2025_5cm&STYLES=&FORMAT=image/jpeg'
@@ -31,12 +31,14 @@ def source(cache,x,z):
 
 
 def footprint(key, parts, x, z):
+    span = geo.tile_size / 2
+    origin = [span * x, span * z]
     mask = np.zeros((size, size), np.uint8)
     for i in range(parts):
         points = np.fromfile(city/f'{key}-{i}.bin', '<f4').reshape(-1, 3, 5)[:, :, :3]
         n = np.cross(points[:,1]-points[:,0], points[:,2]-points[:,0])
         top = (n[:,1] > .48*np.linalg.norm(n,axis=1)) & (points[:,:,1].min(axis=1)>5)
-        coords = ((points[top][:,:,[0,2]] - [608*x,608*z])*(size/608)).astype('int32')
+        coords = ((points[top][:,:,[0,2]] - origin) * (size / span)).astype('int32')
         keep = (coords.max(axis=1)>=0).all(axis=1) & (coords.min(axis=1)<size).all(axis=1)
         for tri in coords[keep]:
             cv.fillConvexPoly(mask,tri,255)
@@ -104,11 +106,13 @@ if __name__ == '__main__':
     pages=[]
     a.cache.mkdir(parents=True,exist_ok=True)
     for key in region:
-        tx,tz=map(int,key.split('-'))
-        count=(np.fromfile(city/f'{key}.mask','uint8').reshape(2,304,2,304)>6).sum((1,3))
+        tx, tz = geo.local_tile(key)
+        half = geo.roof_cells // 2
+        mask = np.fromfile(city/f'{key}.mask', 'uint8').reshape(2, half, 2, half)
+        count = (mask > 6).sum((1, 3))
         for dz,dx in [(1,0),(0,0),(1,1),(0,1)]:
             if count[dz,dx]<3000:continue
-            x,z=(tx-9327)*2+dx,(tz-4742)*2+dz
+            x,z=tx*2+dx,tz*2+dz
             pages.extend([f'{x*2+i}_{z*2+j}' for i in range(2) for j in range(2)])
             if a.manifest_only:continue
             if a.cached_only and not (a.cache/f'{x}_{z}.jpg').exists():continue

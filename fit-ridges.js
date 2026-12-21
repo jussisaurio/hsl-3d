@@ -8,20 +8,25 @@ import { pitch } from "./pitched-roof.js";
 import { fitProfile } from "./roof-profile.js";
 import { alphabet } from "./building-style.js";
 
-const width = 8 * 1216,
-  depth = 7 * 1216;
+import { bundledBounds, localTile, tileSize } from "./domain/grid.js";
+import { bundledTile } from "./domain/map-source.js";
+
+const west = bundledBounds.west * tileSize,
+  north = bundledBounds.north * tileSize,
+  width = bundledBounds.east * tileSize - west,
+  depth = bundledBounds.south * tileSize - north;
 const surface = new Float32Array(width * depth).fill(-Infinity);
 const raw = read(0);
 if (!raw.length || raw.length % 36) throw Error("Incomplete triangles");
 const data = new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4);
 for (let i = 0; i < data.length; i += 9) {
-  const x = data[i] + 4864,
-    y = data[i + 2] + 3648,
+  const x = data[i] - west,
+    y = data[i + 2] - north,
     h = data[i + 1],
-    u = data[i + 3] + 4864 - x,
-    v = data[i + 5] + 3648 - y,
-    a = data[i + 6] + 4864 - x,
-    b = data[i + 8] + 3648 - y,
+    u = data[i + 3] - west - x,
+    v = data[i + 5] - north - y,
+    a = data[i + 6] - west - x,
+    b = data[i + 8] - north - y,
     det = u * b - v * a;
   if (Math.abs(det) < 0.01) continue;
   const left = Math.max(0, Math.ceil(x + Math.min(0, u, a) - 0.5)),
@@ -60,8 +65,8 @@ function fit(p, x0, z0, height) {
   if (
     left < 0 ||
     start < 0 ||
-    right > 1216 ||
-    end > 1216 ||
+    right > tileSize ||
+    end > tileSize ||
     right - left > 80 ||
     end - start > 80
   )
@@ -116,7 +121,8 @@ for (const [key, codes] of Object.entries(
   JSON.parse(read("building-styles.json")),
 )) {
   if (covered[key]) continue;
-  const [x, z] = key.split("-").map(Number);
+  const [x, z] = localTile(key);
+  if (!bundledTile(x, z)) throw Error("Outside roof raster " + key);
   const layer = new VectorTile(
     new PbfReader(read("public/tiles/" + key + ".pbf")),
   ).layers.building;
@@ -138,11 +144,11 @@ for (const [key, codes] of Object.entries(
       )
         continue;
       const p = rings[0].slice(0, -1).map(({ x, y }) => ({
-        x: (x * 1216) / f.extent,
-        y: (y * 1216) / f.extent,
+        x: (x * tileSize) / f.extent,
+        y: (y * tileSize) / f.extent,
       }));
       const old = pitch(p, height, alphabet.indexOf(codes[id]) % 9);
-      const result = fit(p, (x - 9323) * 1216, (z - 4739) * 1216, height);
+      const result = fit(p, x * tileSize - west, z * tileSize - north, height);
       if (result === undefined || (!result && !old)) continue;
       if (result) {
         gables++;

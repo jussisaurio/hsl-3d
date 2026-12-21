@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 import numpy as np
+import scene_grid as geo
 from rasterio import Affine
 from rasterio.merge import merge
 from rasterio.warp import reproject, Resampling
@@ -37,12 +38,10 @@ def download(cache, path, tile):
 def bake(cache):
     cache.mkdir(parents=True, exist_ok=True)
     # Vertices coincide with every 16th project metre, including both boundaries.
-    span = 40075016.68557849 / 16384
-    pixel = span / 76
-    west = (9327 - 23 - 8192) * span
-    north = (8192 - 4742 + 22) * span
+    pixel = geo.mercator_span / geo.subdivisions
+    west, north = geo.mercator_corner(geo.bounds["west"], geo.bounds["north"])
     affine = Affine(pixel, 0, west - pixel / 2, 0, -pixel, north + pixel / 2)
-    terrain = np.zeros((32 * 76 + 1, 40 * 76 + 1), np.float32)
+    terrain = np.zeros(geo.terrain_shape, np.float32)
     for path, names in [("dem10m/2019", REGIONAL), ("dem2m/2008_latest", CENTRAL)]:
         tiles = [download(cache, path, tile) for tile in names.split()]
         # Mosaic before downsampling so adjacent source sheets blend at the edges.

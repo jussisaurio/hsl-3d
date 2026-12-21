@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from hashlib import sha256
 import city_import as city
+import scene_grid as geo
 import city_detail as detail
 import native_walls
 import district_openings as windows
@@ -49,8 +50,7 @@ def bake(openings_only=False):
     ledger = infill.previous
     for path in sorted(detail.out.glob("93??-47??.json")):
         tile = path.stem
-        a, b = map(int, tile.split("-"))
-        origin = ((a - 9327) * 1216, (b - 4742) * 1216)
+        origin = geo.tile_origin(tile)
         entries = json.loads(path.read_text())
         changed = False
         for item in entries:

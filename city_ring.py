@@ -4,11 +4,12 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import city_import as city
+import scene_grid as geo
 
 city.remaining = 96 * 1024**2
 city.jobs = {}
-city.west = city.north = -2432
-city.east = city.south = 2432
+city.west = city.north = -2 * geo.tile_size
+city.east = city.south = 2 * geo.tile_size
 city.traverse(json.loads(city.get("tileset.json"))["root"], "tileset.json", np.eye(4))
 core = json.loads((city.cache / "full.json").read_text())
 assert core.items() <= city.jobs.items()
@@ -22,8 +23,8 @@ for i in range(-2, 2):
     for j in range(-2, 2):
         if i in (-1, 0) and j in (-1, 0):
             continue
-        key = f"{9327 + i}-{4742 + j}"
-        item = city.export(key, 1216 * i, 1216 * j, entries)
+        key = geo.tile_key(i, j)
+        item = city.export(key, *geo.tile_origin(key), entries)
         if item:
             manifest[key] = item
 index.write_text(json.dumps(manifest, indent=2))

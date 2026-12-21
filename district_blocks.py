@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 import city_detail as detail
 import city_import as city
+import scene_grid as geo
 import native_walls
 
 blocks = {
@@ -30,9 +31,8 @@ def bake():
     native_walls.dest.mkdir(exist_ok=True)
     data = {}
     for key, pairs in blocks.items():
-        tile = key[:9]
-        x, z = map(int, tile.split("-"))
-        origin = ((x - 9327) * 1216, (z - 4742) * 1216)
+        tile = "-".join(key.split("-", 2)[:2])
+        origin = geo.tile_origin(tile)
         root = roots[key]
         jobs = parents[root].copy()
         for x, z in pairs:
