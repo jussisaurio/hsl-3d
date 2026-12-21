@@ -11,7 +11,7 @@ import { streetRegister } from "./street-register.js";
 import { walkingProfile, crowdRange } from "./domain/street.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
-import { mapRange, WalkLens, RideLens, zoomTarget, projectLens } from "./application/camera-lens.js";
+import { mapRange, WalkLens, RideLens, zoomTarget } from "./application/camera-lens.js";
 import { FlightCamera } from "./application/flight-camera.js";
 import { placeLink } from "./application/place-link.js";
 import { installMapNotices } from "./presentation/map-notices.js";
@@ -50,7 +50,8 @@ import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
 import { market } from "./market.js";
-import { rideCut, rideBearing, rideAnchor, rideAim, rideAimHeight, mountView } from "./ride-framing.js";
+import { cameraRig } from "./presentation/camera-rig.js";
+import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { installRoute } from "./route-line.js";
 import { primeHiddenMesh } from "./prime-mesh.js";
@@ -71,9 +72,7 @@ import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
   hiddenByBuilding,
-  landmarkAim,
   orbitPitch,
-  clearView,
   slideEye,
   roofFloor,
   groundOffset,
@@ -389,17 +388,18 @@ function focus(v) {
   yaw = -2.24 - (v.angle * Math.PI) / 180;
 }
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
-let freeEye = false;
+const rig = cameraRig(camera, {
+  terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
+});
 let shipView;
 function leaveShip() {
   sea.dismiss();
   shipView?.dispose();
   shipView = null;
 }
-let subject = null,
-  aimHeight = 0;
+let subject = null;
 function home() {
-  freeEye = false;
+  rig.cut();
   subject = null;
   x = homeView.x;
   z = homeView.z;
@@ -416,6 +416,7 @@ let flight = null,
 function tourState(enabled) {
   if (enabled) leaveShip();
   if (enabled) subject = null;
+  if (enabled) rig.cut();
   flight = enabled ? (paused ?? 0) : null;
   tour.setAttribute("aria-pressed", String(enabled));
   tour.title = enabled ? "Pause flyover" : "Fly over Helsinki";
@@ -488,7 +489,6 @@ for (const name of ["resize", "scroll"])
   window.visualViewport?.addEventListener(name, syncViewport);
 
 const instruments = mapInstruments($("#north svg"), $("#tilt"), $("#scale"));
-const head = new T.Euler(0, 0, 0, "YXZ");
 const walkLens = new WalkLens();
 const rideLens = new RideLens();
 const flyCamera = new FlightCamera({
@@ -793,7 +793,6 @@ function steer(mode) {
     interruptTour();
     selectVehicle(null);
     subject = null;
-    aimHeight = 0;
     walkLens.reset();
     // Land at the map centre from above, or at the existing eye nearby.
     if (dist < 50 || (dist < 150 && camera.position.y - freeCameraGround(camera.position.x, camera.position.z) < 15)) {
@@ -808,13 +807,11 @@ function steer(mode) {
     el = Math.asin(walkingProfile.eyeHeight / dist);
     x -= Math.sin(yaw) * dist * Math.cos(el);
     z -= Math.cos(yaw) * dist * Math.cos(el);
-    view = {angle:el, lift:0};
   }
   if (enabled && !onFoot) {
     interruptTour();
     if (session.follow) selectVehicle(null);
     subject = null;
-    aimHeight = 0;
     el = flyCamera.enter(camera, dist, session.walking ? walkLens : null);
     targetDist = dist;
   } else if (!enabled && session.steering && !session.walking && !regional) {
@@ -827,7 +824,7 @@ function steer(mode) {
   session.navigate(mode);
   lastExit = onward = undefined;
   movement.setMode(mode);
-  freeEye = false;
+  rig.cut();
   $("#mode-pan").setAttribute("aria-pressed", String(!enabled));
   $("#mode-fly").setAttribute("aria-pressed", String(enabled && !session.walking));
   $("#mode-walk").setAttribute("aria-pressed", String(session.walking));
@@ -987,7 +984,6 @@ function followShip(create, vessel, tracks, view) {
     interruptTour();
     goToPlace(...view);
     dist = targetDist;
-    aimHeight = landmarkAim(subject, x, z, dist);
   }
   leaveShip();
   shipView = create(vessel, tracks, leaveShip);
@@ -1031,7 +1027,7 @@ function myLocation() {
 }
 function goToPlace(a, b, d, angle, elevation, aim) {
   steer("pan");
-  freeEye = false;
+  rig.cut();
   setFilter("");
   x = a;
   z = b;
@@ -1088,7 +1084,7 @@ function board(service, origin = "direct") {
 }
 function enterRide(v, { pass, onFoot }) {
   if (pass) hops.boarded(v, online, feedSecond, onFoot);
-  freeEye = false;
+  rig.cut();
   revealService(v);
   search.hide();
   notices.close();
@@ -1154,7 +1150,6 @@ function openTrips(request = { kind: "menu" }) {
       view: (...place) => {
         goToPlace(...place);
         dist = targetDist;
-        aimHeight = landmarkAim(subject, x, z, dist);
         wake();
       },
       walk: (a, b, angle, lens) => {
@@ -1251,8 +1246,7 @@ const street = {};
 let lastTiles = -Infinity, firstFlightFrame;
 let frames = 0,
   last = 0;
-let view = { angle: 0, lift: 0 },
-  viewTime = 0;
+let viewTime = 0;
 function frame(now) {
   // @frame begin
   if (travel.active && (flight !== null || trips?.active || document.hidden)) travel.clear();
@@ -1445,89 +1439,22 @@ function frame(now) {
     }
   }
   const flyingFree = session.view === "fly";
-  projectLens(camera, session, targets, mount, dist, w < h);
-  const shift =
-    !session.steering && !mount?.fixed && session.selected && !regional && w < 660 && h > w
-      ? Math.min(h * 0.19, 154)
-      : 0;
-  if (shift && !camera.view?.enabled)
-    camera.setViewOffset(w, h, 0, shift, w, h);
-  else if (!shift && camera.view?.enabled) camera.clearViewOffset();
-  // Slide the eye and its focus together. Only continuous free navigation
-  // has a previous position. Flights, tracking and destination cuts retain
-  // their own sightline and clearance rules.
-  const free = !session.steering && !session.follow && !shipView && flight === null && dist < 600;
-  if (freeEye && free && dist * Math.sin(el) < 70) {
-    const reach = dist * Math.cos(el);
-    const ex = x + reach * Math.sin(yaw), ez = z + reach * Math.cos(yaw);
-    if (Math.abs(ex - camera.position.x) + Math.abs(ez - camera.position.z) > 1e-5) {
-      const safe = slideEye(camera.position, ex, ez, roofAt, entranceFloor);
-      if (safe) {
-        x += safe.x - ex;
-        z += safe.z - ez;
-      }
-    }
-  }
-  // A search result animates distance for many frames. Avoid sliding its
-  // destination sideways while the approach travels past other buildings.
-  freeEye = free && (freeEye || Math.abs(targetDist - dist) < 0.01);
-  const surface = regional ? 0 : heightAt(x, z);
-  const cab = mountView(mount, v, heightAt, w < h, waveTime.value, surface);
-  if (cab) yaw = cab.yaw;
-  view =
-    session.steering ? {angle: session.walking ? -walkLens.pitch : el, range: dist, lift: 0} : mount?.fixed
-      ? { angle: cab.pitch, range: cab.distance, lift: 0 }
-      : clearView(
-          x,
-          z,
-          yaw,
-          cab?.pitch ?? pitch(),
-          cab?.distance ?? dist,
-          session.follow,
-          (a, b) => Math.max(0, roofAt(a, b, !!session.follow) - surface),
-          view,
-          (now - viewTime) * 0.001,
-          (a, b) => (session.follow ? heightAt : freeCameraGround)(a, b) - surface,
-        );
-  const focusBlend = 1 - Math.exp(-.01046 * Math.min(90, now - viewTime));
+  const view = rig.place({
+    session, targets, mount, vehicle: v, subject, regional,
+    travelling: !!shipView || flight !== null,
+    x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: pitch(),
+    width: w, height: h, time: waveTime.value, elapsed: (now - viewTime) * .001,
+  });
   viewTime = now;
-  const { angle: elevation, range } = view;
-  camera.position.set(
-    x + range * Math.cos(elevation) * Math.sin(yaw),
-    surface + range * Math.sin(elevation),
-    z + range * Math.cos(elevation) * Math.cos(yaw),
-  );
-  const subjectHeight = landmarkAim(subject, x, z, range);
-  aimHeight += (subjectHeight - aimHeight) * focusBlend;
-  if (Math.abs(aimHeight - subjectHeight) < 0.001) aimHeight = subjectHeight;
-  // Centre the projected ends of an oblique vehicle. The end nearest
-  // the lens otherwise fills a disproportionate part of the frame.
-  const offset = rideAim(ride?.bearing, v, yaw, range * Math.cos(elevation), w / h);
-  const heading = offset ? (-v.angle * Math.PI) / 180 : 0;
+  ({ x, z, yaw } = view);
+  const { range, cab, bearing } = view;
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkChoices, getOn, faceStop, history, feed);
     if (onward && movement.hud) {
       movement.hud.walkTo(onward.row, onward.line, online);
       onward = undefined;
     }
-    camera.position.set(x, freeCameraGround(x,z) + walkingProfile.eyeHeight, z);
-    camera.rotation.set(walkLens.pitch, yaw, 0, "YXZ");
-  } else if (flyingFree) {
-    camera.position.copy(flyCamera.eye);
-    camera.rotation.set(-el, yaw, 0, "YXZ");
-  } else if (cab) camera.lookAt(x + cab.aim.x, surface + cab.aim.y, z + cab.aim.z);
-  else
-    camera.lookAt(
-      x + Math.sin(heading) * offset,
-      surface + rideAimHeight(ride, v, aimHeight),
-      z + Math.cos(heading) * offset,
-    );
-  if (session.chasing && (rideLens.yaw || rideLens.pitch)) {
-    head.setFromQuaternion(camera.quaternion, "YXZ");
-    rideLens.orient(head);
-    camera.quaternion.setFromEuler(head);
   }
-  camera.updateMatrixWorld();
   monitor?.mark('camera');
   // Keep the worker pump responsive during initial streaming. A settled
   // aerial camera only needs to check asynchronous upgrades periodically.
@@ -1544,13 +1471,7 @@ function frame(now) {
   }
   monitor?.mark('tiles');
   // @frame hud
-  const bearing = cab
-    ? Math.atan2(
-        camera.position.x - x - cab.aim.x,
-        camera.position.z - z - cab.aim.z,
-      )
-    : yaw;
-  instruments(bearing + rideLens.yaw, overheadView(el, regional), range, h,
+  instruments(bearing, overheadView(el, regional), range, h,
     regional ? mapLens.fov : camera.fov);
   if (!regional) monitor?.gpu();
   let cars, pedestrians;
@@ -1702,7 +1623,6 @@ prepareMap(navigation, loadTerrain(), initialPlace && {
   apply({ preset, focusPlace }) {
     focusPlace(preset(initialPlace, w, h), goToPlace);
     dist = targetDist;
-    aimHeight = landmarkAim(subject, x, z, dist);
   },
   failed: () => console.warn("Camera preset unavailable"),
 }).then(startMap);

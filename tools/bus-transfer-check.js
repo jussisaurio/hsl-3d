@@ -92,11 +92,12 @@ for (let i = 0; i < 11; i++)
     +(i >= 2),
     0,
   ]);
+// Look along the narrow pavement at Kaisaniemenpuisto to keep the eye outside the facade.
 fixture.camera2 = [
   x2 + c2 - s2 * bay,
   z2 + s2 + c2 * bay,
   5.4,
-  Math.atan2(c2, s2) + 0.24,
+  Math.atan2(c2, s2) + 0.83,
   0.32,
   1.15,
 ];
@@ -139,10 +140,6 @@ const edits = {
       `function frame(now) {
     if(window.bt.time>=170 && !window.bt.moved){window.bt.moved=true;goToPlace(...window.bt.camera2);dist=targetDist;}
     if(!window.bt.started){ window.bt.started=true; goToPlace(...window.bt.camera); dist=targetDist; }`,
-    ],
-    [
-      "const { angle: elevation, range } = view;",
-      "const {angle: elevation, range} = {angle:el,range:dist}; aimHeight=1.15;",
     ],
     ["platform.cars = cars;", "platform.cars = [];"],
   ],

@@ -258,12 +258,12 @@ function frame(now) {
    wallProbe=(${probe.toString()})(T,scene,camera,renderer,heightAt,roofAt);
  }
  const [wx,wz,wdx,wdz]=wallProbe.view;
- x=wx;z=wz;dist=targetDist=9;freeEye=false;yaw=Math.atan2(-wdx,-wdz);
+ x=wx;z=wz;dist=targetDist=9;rig.cut();yaw=Math.atan2(-wdx,-wdz);
  `,
   );
   replace(
-    "camera.updateMatrixWorld();",
-    "x=wx;z=wz;wallProbe.place();camera.updateMatrixWorld();",
+    "monitor?.mark('camera');",
+    "x=wx;z=wz;wallProbe.place();camera.updateMatrixWorld();monitor?.mark('camera');",
   );
   replace("monitor?.mark('render');", "monitor?.mark('render');wallProbe.sample(now);");
   return src;

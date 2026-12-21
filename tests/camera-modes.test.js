@@ -165,3 +165,154 @@ test("ride head limits are independent of mount motion and centring restores the
   assert.equal(lens.yaw, 0);
   assert.equal(lens.pitch, 0);
 });
+
+import { cameraRig } from "../presentation/camera-rig.js";
+
+function orbitFixture() {
+  const { camera, session, targets } = scene();
+  const rig = cameraRig(camera, {
+    terrain: () => 0,
+    ground: () => 0,
+    entrance: () => 0,
+    roof: (x) => (x < 10 ? 43 : 0),
+  });
+  const input = {
+    session,
+    targets,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    distance: 18,
+    targetDistance: 18,
+    pitch: 0.35,
+    elevation: 0.35,
+    width: 1200,
+    height: 800,
+    elapsed: 0.016,
+    time: 0,
+  };
+  return { camera, rig, input, session, targets };
+}
+
+test("continuous roof clearance eases down but a camera cut forgets the old roof and aim", () => {
+  const { rig, camera, input } = orbitFixture();
+  const raised = rig.place({
+    ...input,
+    subject: { x: 0, z: 0, height: 25 },
+  }).lift;
+  assert(raised > 40);
+  input.x = 1000;
+  const eased = rig.place(input).lift;
+  assert(eased > 0 && eased < raised);
+  rig.cut();
+  const after = rig.place(input);
+  close(after.range, input.distance);
+  close(after.lift, 0);
+  close(camera.position.y, input.distance * Math.sin(input.pitch));
+  const centre = new Vector3(input.x, 0, input.z).project(camera);
+  close(centre.x, 0);
+  close(centre.y, 0);
+});
+
+test("reselecting a reused fleet ID starts a fresh camera path", () => {
+  const { rig, session, input } = orbitFixture();
+  const v = { mode: "bus", line: "67", id: "bus-1", to: "A", angle: 0 };
+  input.vehicle = v;
+  session.select(v, true);
+  session.track("follow");
+  assert(rig.place(input).lift > 0);
+  input.x = 1000;
+  assert(rig.place(input).lift > 0);
+  session.select({ ...v, to: "B" }, true);
+  session.track("follow");
+  close(rig.place(input).lift, 0);
+});
+
+test("portrait framing follows viewport changes and clears on a fixed mount", () => {
+  const { rig, session, input, camera } = orbitFixture();
+  const v = { mode: "bus", id: "bus-2", angle: 0, x: 1000, z: 0 };
+  session.select(v, true);
+  session.track("passenger");
+  Object.assign(input, {
+    x: v.x,
+    vehicle: v,
+    width: 390,
+    height: 844,
+    mount: activeMount(session.request, 18, false),
+  });
+  rig.place(input);
+  assert(camera.view.enabled);
+  const old = camera.view.offsetY;
+  input.height = 610;
+  input.width = 330;
+  rig.place(input);
+  assert(camera.view.offsetY < old);
+  close(camera.view.fullHeight, input.height);
+  close(camera.view.fullWidth, input.width);
+  input.mount = activeMount(session.request, 18, true);
+  const result = rig.place(input);
+  assert(!camera.view.enabled);
+  assert(result.cab);
+  close(result.lift, 0);
+  close(camera.fov, 86);
+});
+
+test("Walk and Fly own their eye and discard the orbit collision history", () => {
+  const { rig, camera, session, targets, input } = orbitFixture();
+  assert(rig.place(input).lift > 0);
+  session.navigate("walk");
+  input.x = 1000;
+  targets.walk.turn(0.35);
+  const walk = rig.place(input);
+  close(walk.lift, 0);
+  close(camera.position.y, 1.7);
+  const eye = camera.position.clone();
+  const look = camera.getWorldDirection(new Vector3());
+  input.elevation = targets.fly.enter(camera, 18, targets.walk);
+  session.navigate("fly");
+  rig.place(input);
+  close(camera.position.distanceTo(eye), 0);
+  close(camera.getWorldDirection(new Vector3()).distanceTo(look), 0);
+  session.navigate("pan");
+  close(rig.place(input).lift, 0);
+});
+
+test("street orbit shortens at a nearby wall without lifting over it or moving its anchor", () => {
+  const { camera, session, targets } = scene();
+  let wall = true;
+  const rig = cameraRig(camera, {
+    terrain: () => 0,
+    ground: () => 0,
+    entrance: () => 0,
+    roof: (_, z) => (wall && z >= 6 ? 43 : 0),
+  });
+  const input = {
+    session,
+    targets,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    distance: 5.5,
+    targetDistance: 5.5,
+    pitch: 0.32,
+    elevation: 0.32,
+    width: 1200,
+    height: 800,
+    elapsed: 0.016,
+    time: 0,
+  };
+  const first = rig.place(input);
+  close(first.lift, 0);
+  assert(camera.position.z < 4 && camera.position.z > 2);
+  const closeZ = camera.position.z;
+  for (let i = 0; i < 20; i++) {
+    const next = rig.place(input);
+    close(next.z, 0);
+    close(camera.position.z, closeZ);
+  }
+  wall = false;
+  rig.place(input);
+  assert(camera.position.z > closeZ && camera.position.z < 5);
+  for (let i = 0; i < 150; i++) rig.place(input);
+  close(camera.position.z, input.distance * Math.cos(input.pitch));
+});

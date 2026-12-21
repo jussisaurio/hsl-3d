@@ -1,4 +1,4 @@
-import { mapSpan, metresPerPixel, overheadPitch } from "./projection.js";
+import { mapLens, mapSpan, metresPerPixel, overheadPitch } from "./projection.js";
 import { walkingProfile } from "./street.js";
 import { passageCeiling } from "./passage.js";
 
@@ -83,6 +83,7 @@ export function clearView(
   previous,
   seconds,
   ground = () => 0,
+  shorten = false,
 ) {
   if (distance > 600) return { angle: pitch, range: distance, lift: 0 };
   const dx = Math.sin(yaw),
@@ -115,17 +116,48 @@ export function clearView(
     );
   // Keep the eye outside solid geometry even in free orbit. Lifting
   // vertically keeps the ground point centered when directly over a roof.
-  const offset = distance * Math.cos(angle);
-  const ex = x + dx * offset,
-    ez = z + dz * offset;
-  const floor = Math.max(0, roofFloor(ex, ez, roof), ground(ex, ez) + 1.4);
+  const desired = distance * Math.cos(angle);
+  let offset = desired;
   const y = distance * Math.sin(angle);
+  let floor = clearance(offset);
+  function clearance(reach) {
+    const ex = x + dx * reach, ez = z + dz * reach;
+    return Math.max(0, roofFloor(ex, ez, roof), ground(ex, ez) + 1.4);
+  }
+  // On a cut or a late roof arrival there may be no clear previous eye
+  // to slide from. Search a few metres towards the anchor, retaining the
+  // whole safety footprint. Never pull the lens through the target.
+  if (shorten && !following) {
+    const step = 0.5;
+    const limit = Math.max(mapLens.near * 2, desired - 6);
+    if (floor > Math.max(y, 1.4) + 1) {
+      for (let reach = desired - step; reach >= limit; reach -= step) {
+        const next = clearance(reach);
+        if (next > Math.max(y, 1.4) + 1) continue;
+        offset = reach;
+        floor = next;
+        break;
+      }
+    }
+    const easing = (previous.retraction ?? 0) * decay;
+    if (easing > 0.001 && easing > desired - offset) {
+      const reach = Math.max(limit, desired - easing);
+      if (reach < offset) {
+        const next = clearance(reach);
+        if (next <= Math.max(y, 1.4) + 1) {
+          offset = reach;
+          floor = next;
+        }
+      }
+    }
+  }
   const lift = Math.max(0, floor - y, previous.lift * decay);
   return {
     orbit: angle,
     angle: Math.atan2(y + lift, offset),
     range: Math.hypot(y + lift, offset),
     lift,
+    retraction: desired - offset,
   };
 }
 
