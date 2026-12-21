@@ -159,9 +159,11 @@ test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed ca
 });
 
 test("Rain and snow cover follows rotated shelter footprints and streamed roof cells", async () => {
-  const { placeShelters } = await import("./simulation/shelter-life.js");
+  const { createShelterLife } = await import("./simulation/shelter-life.js");
+  const shelters = createShelterLife();
   const layer = precipitation();
-  const { texture, origin, refresh, sound } = layer.cover;
+  const { texture, origin, sound } = layer.cover;
+  const refresh = (now, eye, roof) => layer.cover.refresh(now, eye, roof, shelters.roofs);
   const eye = { x: -4, y: 3.7, z: 3 };
   const { data, width } = texture.image;
   const read = (x, z) =>
@@ -173,7 +175,7 @@ test("Rain and snow cover follows rotated shelter footprints and streamed roof c
     code: "H2044", name: "Test shelter", lines: "",
     shelter: { x: -4, z: 3 },
   });
-  placeShelters([row], () => 2);
+  shelters.placeShelters([row], () => 2);
   let queries = 0;
   const roof = (x) => (++queries, x < -8 ? 12 : -Infinity);
   refresh(0, eye, roof);
@@ -205,8 +207,8 @@ test("Rain and snow cover follows rotated shelter footprints and streamed roof c
   refresh(20, eye, () => 9);
   assert.equal(read(-4, 3), 9);
   assert.equal(mix(-4).patter[0], 0);
-  placeShelters([], () => 0);
-  refresh(521, eye, roof);
+  shelters.placeShelters([], () => 0);
+  refresh(21, eye, roof);
   assert.equal(read(-4, 3), -1000);
   assert.equal(texture.image.data, data);
   let disposed = false;

@@ -5,9 +5,10 @@ import { visibleVehicle } from "./domain/fleet-assets.js";
 export function createCrowdDrawList() {
   const records = new WeakMap();
   const visible = [];
-  return function select(actors, limit, filter, eye, pinned) {
+  return function select(actors, limit, filter, eye, pinned, benchVisible) {
     visible.length = 0;
     for (const actor of actors) {
+      if (actor.bench && benchVisible && !benchVisible(actor.bench.row)) continue;
       if (
         actor.vehicleMode &&
         !visibleVehicle(actor.vehicleMode, actor.vehicleId, filter, pinned)

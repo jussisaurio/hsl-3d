@@ -12,7 +12,6 @@ import { navigating, zooming } from "./uploads.js";
 import { compactDevice } from "./device.js";
 import {streetPhoto} from "./street-photo.js";
 import { boardUniforms, updateGuides } from "./boards.js";
-import { placeShelters } from "./simulation/shelter-life.js";
 import { glazingUniforms, glazingGLSL, setGlass, facade } from "./glazing.js";
 import { installIslands, updateIslands, stopLift } from "./islands.js";
 import { heightAt, loadCentre } from "./terrain.js";
@@ -29,6 +28,10 @@ export function hasMap(x, z) {
   return Math.abs(x) < 1170 && Math.abs(z) < 1550;
 }
 let nearby = [];
+const furnished = new Set();
+export function benchVisible(row) {
+  return group?.visible && furnished.has(row.code);
+}
 let paintRevision=-1;
 const labels = new Array(maximum);
 let previousX = Infinity,
@@ -468,6 +471,7 @@ export function updateStops(x, z, dist, warm=false) {
   if (!group) return;
   streetRegister.prepare(x,z);
   prepareLabels(x,z,dist,warm);
+  // @ride islands
   updateIslands(x, z, dist);
   const visible = withinDetail(dist, 540, group.visible, 55);
   if (group.visible !== visible) invalidateSun();
@@ -486,8 +490,10 @@ export function updateStops(x, z, dist, warm=false) {
   previousZ = z;
   paintRevision = streetRegister.revision;
   // The GPU label sheet limits furniture, never boarding or walking routes.
+  // @ride nearest
   nearby = nearestStops(streetRegister.candidates(x,z,stopRadius),x,z,stopRadius).slice(0,maximum);
   // Keep the old cell for every stop still in range. Only paint newcomers.
+  // @ride labels
   const next = new Set(nearby);
   const fresh = nearby.filter(row => !labels.includes(row));
   let changed = false;
@@ -499,6 +505,7 @@ export function updateStops(x, z, dist, warm=false) {
       changed = true;
     }
   }
+  // @ride guides
   updateGuides(nearby, x, z, dist, labels);
   const mirrors = [];
   for (const { angle, shelter } of nearby) {
@@ -535,13 +542,19 @@ export function updateStops(x, z, dist, warm=false) {
         );
     }
   }
+  // @ride shelter-glass
   setGlass(group, mirrors);
-  placeShelters(nearby, (x, z) => heightAt(x, z) + stopLift(x, z));
+  furnished.clear();
   for (const mesh of group.children) mesh.count = 0;
   mapNearby = false;
-  for (const row of nearby) furniture(row, labels.indexOf(row));
+  // @ride furniture
+  for (const row of nearby) {
+    furniture(row, labels.indexOf(row));
+    if (row.shelter?.bench) furnished.add(row.code);
+  }
   preparePoster(dist);
   invalidateSun();
+  // @ride atlas
   if (changed) atlas.needsUpdate = true;
   for (const mesh of group.children) {
     mesh.visible = mesh.count > 0;

@@ -1,8 +1,9 @@
 import { decodeStop } from "../street-stop-codec.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectSeats, placeShelters } from "../simulation/shelter-life.js";
+import { createShelterLife } from "../simulation/shelter-life.js";
 function setup() {
+  const { collectSeats, placeShelters } = createShelterLife();
   const seat = decodeStop([
     0,
     0,
@@ -108,4 +109,41 @@ test("an open door on a reassigned run cannot inherit the last arrival", () => {
   v.to = point.to = "Depot";
   point.nextStop = 1020117;
   assert(tick(150).focus < 0.01);
+});
+
+test("stop refresh preserves bench state and independent scenes cannot clear it", () => {
+  const a = createShelterLife(),
+    b = createShelterLife();
+  const row = decodeStop([0, 0, 0, 6, "H2044", "Rautatientori", "23", 0, 0]);
+  const second = decodeStop([9, 0, 0, 2, "H0010", "Test", "", 9, 0]);
+  const read = (world) => {
+    const seats = [];
+    world.collectSeats(seats, [1], 0, 0, 50);
+    return seats[0];
+  };
+  a.placeShelters([row], () => 3);
+  const seat = read(a);
+  seat.bench.pose.focus = 0.8;
+  b.placeShelters([row], () => 9);
+  assert.notEqual(read(b), seat);
+  b.placeShelters([], () => 0);
+  assert(!read(b));
+  a.placeShelters([second, row], () => 4);
+  assert.equal(read(a), seat);
+  assert.equal(seat.bench.pose.focus, 0.8);
+  assert.equal(seat.y, 4.074);
+  const roofs = a.roofs;
+  assert.throws(
+    () =>
+      a.placeShelters([row, second], (x) => {
+        if (x === 0) throw Error("terrain");
+        return 10;
+      }),
+    /terrain/,
+  );
+  assert.equal(a.roofs, roofs);
+  assert.equal(read(a), seat);
+  assert.equal(seat.y, 4.074);
+  a.placeShelters([], () => 0);
+  assert(!read(a));
 });

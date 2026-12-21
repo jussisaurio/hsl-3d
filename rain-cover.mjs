@@ -1,5 +1,5 @@
 import * as T from "three";
-import { shelterRoofs } from "./simulation/shelter-life.js";
+const empty = [];
 
 // Match the world's 2 m raster, with a finer quarter-metre mask for the
 // narrow, rotated stop roofs. The 22 m particle cube has 5 m of guard band.
@@ -9,15 +9,17 @@ export function rainCover() {
   const texture = new T.DataTexture(data, side, side, T.RedFormat, T.FloatType);
   const origin = new T.Vector2();
   const local = [];
-  let last = -Infinity;
-  function refresh(now, eye, roofAt) {
+  let last = -Infinity, previousRoofs;
+  function refresh(now, eye, roofAt, shelterRoofs = empty) {
     if (
+      previousRoofs === shelterRoofs &&
       now >= last &&
       now - last < 500 &&
       Math.abs(eye.x - origin.x - 16) < 4 &&
       Math.abs(eye.z - origin.y - 16) < 4
     )
       return;
+    previousRoofs = shelterRoofs;
     last = now;
     const x = 2 * Math.round(eye.x / 2) - 16;
     const z = 2 * Math.round(eye.z / 2) - 16;

@@ -71,7 +71,7 @@ import { renderCity, cityCompileTarget, compileCity } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
-import { installStops, updateStops, primeStops } from "./stops.js";
+import { installStops, updateStops, primeStops, benchVisible } from "./stops.js";
 import { updateSun } from "./sunlight.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -974,6 +974,7 @@ function openTrips(request = { kind: "menu" }) {
       weather(create) {
         return weatherTool ??= create({
           skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
+          shelters: platform.shelters,
           live: () => transit.current.online,
           attach: tool => { activeWeather = tool; },
         });
@@ -1075,7 +1076,10 @@ function screen(x, z, y = 4, out = {}) {
   return out;
 }
 // Reuse the last street draw's cars and fully open, detailed bus cabins.
-const platform = createStreetPlatform({ history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt });
+const platform = createStreetPlatform({
+  history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt,
+  shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
+});
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1085,6 +1089,7 @@ const street = {};
 let frames = 0,
   last = 0;
 let viewTime = 0;
+// @ride setup
 function frame(now) {
   // @frame begin
   if (travel.active && (mapFocus.playing || trips?.active || document.hidden)) travel.clear();
@@ -1216,6 +1221,7 @@ function frame(now) {
   monitor?.mark('camera');
   // @frame tiles
   const work = streetSchedule.sample(now, session, regional, idleLocal, dist);
+  // @ride scheduled
   if (work.tiles) {
     if (regional) suspendStreet(renderer, now);
     else {
@@ -1232,8 +1238,10 @@ function frame(now) {
   instruments(bearing, overheadView(el, regional), range, h,
     regional ? mapLens.fov : camera.fov);
   if (!regional) monitor?.gpu();
+  // @ride passes
   let cars, pedestrians;
   if (!regional) {
+    // @ride focus
     streetFocus(street, x, z, range, camera.position);
     // @frame stops
     updateStops(street.x, street.z, street.range);
@@ -1244,23 +1252,27 @@ function frame(now) {
     : undefined;
   platform.sample(feed, now * 0.001, localRange, transferStops);
   if (!regional) {
+    // @ride signals
     updateSignals(street.x, street.z, street.range, signalPoles);
     // Include offscreen actors only on frames that redraw a visible pane.
     roadView.setFromProjectionMatrix(roadMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // @ride glazing
     const mirrorView = planGlazing(camera, dist, quality, now);
     // @frame crowd
     const crowd = sampleCrowd(street, now * 0.001, daylight.value, platform);
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
-      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v,
+      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible,
       umbrellas: activeWeather?.prepareCrowd(now, online),
     });
     // @frame traffic
     const crossings = platform.trafficPeople(pedestrians, session.walking ? camera.position : null);
+    // @ride cars
     cars = traffic.sample(street, platform, crossings, idleLocal ? 1/targetRate : 0);
     platform.cars = cars;
     traffic.draw(cars, street, camera.position, roadView, mirrorView);
   }
+  // @ride sound
   updateAmbience(now, camera, {
     vehicles: feed.actors, cars, pedestrians, regional, seated,
     ride: session.announcementRide, stop: rideExit.active?.nextStop, weather: activeWeather,
@@ -1269,6 +1281,7 @@ function frame(now) {
   if (!regional) updateStreet(street.x, street.z, street.range, quality, renderer.domElement.height, camera.position);
   // @frame sun
   if (!regional) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut);
+  // @ride street-ready
   monitor?.mark('street');
   const windscreen = mount?.view === "windscreen";
   updateVehicleEnvironment(
@@ -1294,6 +1307,7 @@ function frame(now) {
     v && colors[v.mode],
     renderer.domElement.height / h,
   );
+  // @ride fleet-ready
   monitor?.mark('fleet');
   if (!trackingShip) sea.update(now, vehicles, online, regional, x, z);
   if (regional) {
@@ -1304,6 +1318,7 @@ function frame(now) {
     updateWakes(inRange, x, z);
     trips?.water?.(now, vehicles);
     updateGulls(camera, now * 0.001);
+    // @ride reflection
     updateReflection(
       renderer,
       scene,
@@ -1313,9 +1328,12 @@ function frame(now) {
       now,
       session.chasing && vehicleProfiles[v?.mode]?.surface === "water",
     );
+    // @ride glass
     renderGlazing(renderer, scene, models.mirror);
+    // @ride forward
     forwardCrowd();
     const parked = targetRate <= 12 && dist > 850 && now > 5500;
+    // @ride bind
     bindTile(renderer, camera);
     const panning = cameraInput.panning(now, travel.active) &&
       !session.follow && !mapFocus.playing && dist > 850;
@@ -1336,6 +1354,7 @@ function frame(now) {
     }
   }
   cameraInput.endFrame();
+  // @ride rendered
   monitor?.mark('render');
   const incoming = session.walking && movement.hud?.incoming;
   // @frame overlay

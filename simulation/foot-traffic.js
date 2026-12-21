@@ -1,10 +1,10 @@
+import { laneSeed, stream } from "./street-random.js";
 import { forEachFootway } from "../domain/footway.js";
 import { tileSize } from "../domain/grid.js";
 import { attendance } from "../domain/attendance.js";
 import { kauppatori } from "../domain/kauppatori.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { locate, steer } from "./walk-cycle.js";
-import { collectSeats, skirtShelter } from "./shelter-life.js";
 import { clearMarketStalls } from "./market.js";
 
 const maxOffset = 1.27;
@@ -26,12 +26,19 @@ const coat = [
 // The packed lane format is produced by footways in tile-local metres.
 // Preparing a replacement must not affect the lifetime of a mounted group.
 export function prepareWalkers(entry, lanes) {
-  let seed = 997 + (entry.x + 26) * 263 + (entry.y + 23) * 151;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const corridor = { retired: false };
   const people = [];
-  const baseRank = seed;
+  // Use world millimetres so an unrelated tile or lane insertion cannot
+  // move a walker. Attendance, movement and clothing evolve independently.
+  function seedAt(...coordinates) {
+    return laneSeed(coordinates.map((n) => Math.round(n * 1000)));
+  }
   function populate(x, z, u, v, density, raise, market) {
+    const originX = market ? x : x + entry.x * tileSize;
+    const originZ = market ? z : z + entry.y * tileSize;
+    const seed = seedAt(originX, originZ, u - x, v - z, raise);
+    const random = stream(seed);
+    const look = stream(~seed);
     const length = Math.hypot(u - x, v - z),
       yaw = Math.atan2(u - x, v - z);
     const n = Math.floor((length * density) / 24 + random());
@@ -39,10 +46,10 @@ export function prepareWalkers(entry, lanes) {
       people.push(
         pedestrian({
           corridor,
-          attendance: attendance(baseRank + people.length),
+          attendance: attendance(seed + j),
           market,
-          x: market ? x : x + entry.x * tileSize,
-          z: market ? z : z + entry.y * tileSize,
+          x: originX,
+          z: originZ,
           dx: (u - x) / length,
           dz: (v - z) / length,
           yaw,
@@ -53,24 +60,61 @@ export function prepareWalkers(entry, lanes) {
           offset:
             (random() - 0.5) *
             (market ? 0.65 : density > 2 ? maxOffset * 2 : 0.85),
-          size: 0.856 + random() * 0.198,
-          skin: Math.sqrt(random()),
-          hair: random(),
-          coat: coat[Math.floor(random() * coat.length)],
+          size: 0.856 + look() * 0.198,
+          skin: Math.sqrt(look()),
+          hair: look(),
+          coat: coat[Math.floor(look() * coat.length)],
         }),
       );
     }
   }
-  forEachFootway(lanes, populate);
+  // Steering resolves overlapping neighbours in actor order. Canonicalize
+  // once at preparation, away from the frame loop.
+  const paths = [];
+  forEachFootway(lanes, (x, z, u, v, density, raise) => {
+    if (
+      ![x, z, u, v, density, raise].every(Number.isFinite) ||
+      density < 0 ||
+      (x === u && z === v)
+    )
+      throw Error("Invalid walking lane");
+    paths.push({ x, z, u, v, density, raise });
+  });
+  paths.sort(
+    (a, b) =>
+      a.x - b.x ||
+      a.z - b.z ||
+      a.u - b.u ||
+      a.v - b.v ||
+      a.raise - b.raise ||
+      b.density - a.density,
+  );
+  let previous;
+  for (const path of paths) {
+    const { x, z, u, v, density, raise } = path;
+    if (
+      previous &&
+      previous.x === x &&
+      previous.z === z &&
+      previous.u === u &&
+      previous.v === v &&
+      previous.raise === raise
+    )
+      continue;
+    populate(x, z, u, v, density, raise, false);
+    previous = path;
+  }
   if (entry.key === kauppatori.tile) {
     for (const p of people) p.crosses = kauppatori.crossesStalls(p);
     for (const lane of kauppatori.lanes) populate(...lane, true);
     for (const s of kauppatori.stalls) {
+      const seed = seedAt(s.x, s.z);
+      const random = stream(seed);
       if (random() < 0.18) continue;
       people.push(
         pedestrian({
           corridor,
-          attendance: attendance(baseRank + people.length),
+          attendance: attendance(seed),
           market: true,
           seller: true,
           locked: true,
@@ -111,6 +155,7 @@ function collectWalkers(
   daylight,
   level,
   used,
+  shelters,
 ) {
   for (const p of people) {
     if (p.attendance >= level || used?.has(p)) continue;
@@ -125,7 +170,7 @@ function collectWalkers(
       p.avoidX = p.avoidZ = 0;
     } else {
       locate(p, time);
-      if (!p.market) skirtShelter(p);
+      if (!p.market) shelters?.skirtShelter(p);
     }
     const dx = p.ax - x,
       dz = p.az - z;
@@ -141,6 +186,7 @@ function collectWalkers(
 // vehicle filters and instance limits are exclusively presentation inputs.
 export function createFootTraffic(stations = new Map()) {
   const paths = new Map();
+  let ordered;
   const actors = [];
   function walkers(entry, lanes, prepared) {
     const current = paths.get(entry);
@@ -152,6 +198,7 @@ export function createFootTraffic(stations = new Map()) {
       throw Error("Walking lanes belong to a different tile");
     if (group?.corridor.retired)
       throw Error("Cannot publish retired walking lanes");
+    ordered = undefined;
     if (current) current.corridor.retired = true;
     if (group) {
       group.station = stations.get(entry.key);
@@ -163,7 +210,11 @@ export function createFootTraffic(stations = new Map()) {
     actors.length = 0;
     if (!(radius > 0)) return actors;
     const transfers = platform?.transfers;
-    for (const [tile, group] of paths) {
+    ordered ??= [...paths.values()].sort(
+      (a, b) => a.entry.x - b.entry.x || a.entry.y - b.entry.y,
+    );
+    for (const group of ordered) {
+      const tile = group.entry;
       if (group.station?.near(x, z, radius)) {
         group.riders ??= group.station.create(coat);
         for (const p of group.riders) {
@@ -189,6 +240,7 @@ export function createFootTraffic(stations = new Map()) {
         daylight,
         level,
         transfers?.used,
+        platform?.shelters,
       );
     }
     if (transfers?.released.length)
@@ -202,8 +254,18 @@ export function createFootTraffic(stations = new Map()) {
         daylight,
         level,
         transfers.used,
+        platform.shelters,
       );
-    collectSeats(actors, coat, x, z, radius, level, platform, time);
+    platform?.shelters?.collectSeats(
+      actors,
+      coat,
+      x,
+      z,
+      radius,
+      level,
+      platform,
+      time,
+    );
     steer(actors);
     clearMarketStalls(actors);
     transfers?.step(actors, platform);

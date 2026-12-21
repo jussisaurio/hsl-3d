@@ -3,84 +3,154 @@ import { benchSeed } from "../domain/street.js";
 import { observeArrival } from "./bench.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { attendance } from "../domain/attendance.js";
-// Fixed geometry in the same local axes as stops.js. Rebuild only with
-// the stop batches. Keep the chosen side independent of gait and camera.
-export const shelterRoofs = [];
-const grid = new Map(),
-  seats = [];
 const cell = (x, z) => Math.floor(x / 12) + 65536 * Math.floor(z / 12);
-export function placeShelters(rows, height) {
-  grid.clear();
-  shelterRoofs.length = 0;
-  seats.length = 0;
-  for (const row of rows) {
-    const { angle, code, shelter } = row;
-    if (!shelter) continue;
-    const { x, z } = shelter;
-    const c = Math.cos(angle),
-      s = Math.sin(angle);
-    const item = { x, z, c, s, base: height(x, z) };
-    shelterRoofs.push(item);
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) {
-        const key = cell(x, z) + i + j * 65536;
-        if (!grid.has(key)) grid.set(key, []);
-        grid.get(key).push(item);
-      }
-    if (!shelter.bench) continue;
-    let seed = benchSeed(code);
-    if (!seed) continue;
-    const rank = seed;
-    let index = 0;
-    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const probability = rand();
-    for (const u of probability < 0.19
-      ? [-0.194, 1.008]
-      : [0.121 + rand() * 0.687]) {
-      const px = x + u * c - 0.174 * s,
-        pz = z + u * s + 0.174 * c;
-      const person = pedestrian({
-        attendance: attendance(rank + index++),
-        seated: true,
-        locked: true,
-        walk: 0,
-        dx: 0,
-        dz: 0,
-        vx: 0,
-        vz: 0,
-        dt: 0,
-        px,
-        pz,
-        ax: px,
-        az: pz,
-        raise: 0,
-        ground: 0,
-        y: item.base + 0.074,
-        dir: Math.PI - angle,
-        phase: rand(),
-        size: 0.908 + rand() * 0.13,
-        skin: Math.sqrt(rand()),
-        hair: rand(),
-        choice: rand(),
-      });
-      person.bench = {
-        row, c, s, lines: row.services, last: -Infinity,
-        pose: { turn: 0, focus: 0, open: 0 },
+
+function occupants(row, { x, z, c, s }) {
+  const seats = [];
+  const { code, angle } = row;
+  let seed = benchSeed(code);
+  if (!seed) return [];
+  const rank = seed;
+  let index = 0;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const probability = rand();
+  for (const u of probability < 0.19
+    ? [-0.194, 1.008]
+    : [0.121 + rand() * 0.687]) {
+    const px = x + u * c - 0.174 * s,
+      pz = z + u * s + 0.174 * c;
+    const person = pedestrian({
+      attendance: attendance(rank + index++),
+      seated: true,
+      locked: true,
+      walk: 0,
+      dx: 0,
+      dz: 0,
+      vx: 0,
+      vz: 0,
+      dt: 0,
+      px,
+      pz,
+      ax: px,
+      az: pz,
+      raise: 0,
+      ground: 0,
+      y: 0,
+      dir: Math.PI - angle,
+      phase: rand(),
+      size: 0.908 + rand() * 0.13,
+      skin: Math.sqrt(rand()),
+      hair: rand(),
+      choice: rand(),
+    });
+    person.bench = {
+      row,
+      c,
+      s,
+      lines: row.services,
+      last: -Infinity,
+      pose: { turn: 0, focus: 0, open: 0 },
+    };
+    seats.push(person);
+  }
+  return seats;
+}
+
+// Each platform owns its obstacle grid and the riders waiting at its poles.
+// Rebuilding the label atlas must never reset a rider's arrival reaction.
+export function createShelterLife() {
+  let previous,
+    grid = new Map(),
+    roofs = [],
+    seats = [],
+    benches = new Map();
+  function placeShelters(rows, height) {
+    if (previous === rows) return;
+    const nextGrid = new Map(),
+      nextRoofs = [],
+      nextSeats = [],
+      nextBenches = new Map();
+    const shelters = (rows ?? [])
+      .filter((row) => row.shelter)
+      .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+    for (const row of shelters) {
+      const { angle, shelter } = row;
+      const { x, z } = shelter;
+      const item = {
+        x,
+        z,
+        c: Math.cos(angle),
+        s: Math.sin(angle),
+        base: height(x, z),
       };
-      seats.push(person);
+      nextRoofs.push(item);
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++) {
+          const key = cell(x, z) + i + j * 65536;
+          if (!nextGrid.has(key)) nextGrid.set(key, []);
+          nextGrid.get(key).push(item);
+        }
+      if (!shelter.bench) continue;
+      const people = benches.get(row) ?? occupants(row, item);
+      nextBenches.set(row, people);
+      if (people.length) nextSeats.push({ people, y: item.base + 0.074 });
+    }
+    for (const { people, y } of nextSeats)
+      for (const person of people) person.y = y;
+    seats = nextSeats.flatMap((bench) => bench.people);
+    benches = nextBenches;
+    roofs = nextRoofs;
+    grid = nextGrid;
+    previous = rows;
+  }
+  function collectSeats(list, coat, x, z, radius, level = 1, world, clock) {
+    for (const p of seats) {
+      if (p.attendance >= level) continue;
+      if ((p.ax - x) ** 2 + (p.az - z) ** 2 > radius * radius) continue;
+      p.coat = coat[Math.floor(p.choice * coat.length)];
+      if (world?.vehicles) observeArrival(p.bench, p, world, clock);
+      list.push(p);
     }
   }
-}
-export function collectSeats(list, coat, x, z, radius, level = 1, world, clock) {
-  for (const p of seats) {
-    if (p.attendance >= level) continue;
-    if ((p.ax - x) ** 2 + (p.az - z) ** 2 > radius * radius) continue;
-    p.coat = coat[Math.floor(p.choice * coat.length)];
-    if (world?.vehicles)
-      observeArrival(p.bench, p, world, clock);
-    list.push(p);
+  function skirtShelter(p) {
+    const nearby = grid.get(cell(p.ax, p.az));
+    p.shelters = nearby;
+    if (!nearby || p.raise > 0.42) return;
+    for (const { x, z, c, s } of nearby) {
+      const u = p.ax - x,
+        v = p.az - z;
+      if (u * u + v * v > 100) continue;
+      const along = u * p.dx + v * p.dz,
+        side = u * p.dz - v * p.dx;
+      const aligned = Math.abs(p.dx * c + p.dz * s),
+        cross = Math.abs(p.dz * c - p.dx * s);
+      const reach = 2.1 * aligned + 0.71 * cross + 0.4;
+      const width = 2.1 * cross + 0.71 * aligned + 0.42;
+      const gap = width - Math.abs(side);
+      if (gap <= 0) continue;
+      const t = Math.max(
+        0,
+        Math.min(1, 1 - (Math.abs(along) - reach) / (2.3 + gap * 1.35)),
+      );
+      const shift = (side < -0.0001 ? -1 : 1) * gap * t * t * (3 - 2 * t);
+      p.ax += p.dz * shift;
+      p.az -= p.dx * shift;
+    }
+    if (!p.dt) {
+      p.px = p.ax;
+      p.pz = p.az;
+    }
   }
+  return {
+    placeShelters,
+    collectSeats,
+    skirtShelter,
+    get roofs() {
+      return roofs;
+    },
+  };
 }
+
 export function sit(p, out) {
   // Bench top 57 cm, floor 7.4 cm. Fix pelvis height independently
   // of stature and solve hip flexion for two different ankle positions.
@@ -88,37 +158,10 @@ export function sit(p, out) {
   out.lift = pelvis - 0.93;
   for (let leg = 0; leg < 2; leg++) {
     const shin = leg ? -0.268 : 0.096;
-    const hip = -Math.acos((pelvis - 0.078 - shinLength * Math.cos(shin)) / thigh);
-    setLeg(out.angles, leg, hip, shin - hip, -shin);
-  }
-}
-export function skirtShelter(p) {
-  const nearby = grid.get(cell(p.ax, p.az));
-  p.shelters = nearby;
-  if (!nearby || p.raise > 0.42) return;
-  for (const { x, z, c, s } of nearby) {
-    const u = p.ax - x,
-      v = p.az - z;
-    if (u * u + v * v > 100) continue;
-    const along = u * p.dx + v * p.dz,
-      side = u * p.dz - v * p.dx;
-    const aligned = Math.abs(p.dx * c + p.dz * s),
-      cross = Math.abs(p.dz * c - p.dx * s);
-    const reach = 2.1 * aligned + 0.71 * cross + 0.4;
-    const width = 2.1 * cross + 0.71 * aligned + 0.42;
-    const gap = width - Math.abs(side);
-    if (gap <= 0) continue;
-    const t = Math.max(
-      0,
-      Math.min(1, 1 - (Math.abs(along) - reach) / (2.3 + gap * 1.35)),
+    const hip = -Math.acos(
+      (pelvis - 0.078 - shinLength * Math.cos(shin)) / thigh,
     );
-    const shift = (side < -0.0001 ? -1 : 1) * gap * t * t * (3 - 2 * t);
-    p.ax += p.dz * shift;
-    p.az -= p.dx * shift;
-  }
-  if (!p.dt) {
-    p.px = p.ax;
-    p.pz = p.az;
+    setLeg(out.angles, leg, hip, shin - hip, -shin);
   }
 }
 export function clearShelter(p) {

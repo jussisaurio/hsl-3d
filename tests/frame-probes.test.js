@@ -100,6 +100,35 @@ test("loading and ride probes instrument current source without executing a benc
   );
 });
 
+test("ride probes survive statement changes and reject missing stage markers", () => {
+  const stops = source("stops");
+  const revised = stops.replace(
+    "setGlass(group, mirrors);",
+    "refreshMirrors();",
+  );
+  const code = rideStages.transform(revised, "/stops.js");
+  assert.match(code, /phaseTimes.push\(\["shelter-glass"/);
+  parseAst(code);
+  for (const replacement of [
+    "",
+    "// @ride furniture\n  // @ride furniture",
+    "// @ride atlas",
+  ]) {
+    assert.throws(
+      () =>
+        rideStages.transform(
+          stops.replace("// @ride furniture", replacement),
+          "/stops.js",
+        ),
+      /ride stages/,
+    );
+  }
+  assert.throws(
+    () => ridePasses(main.replace("// @ride scheduled", "")),
+    /ride stages/,
+  );
+});
+
 import { readFrames, frameTable } from "../tools/frame-csv.js";
 import { fields, lateFrame } from "../frame-schema.js";
 

@@ -465,11 +465,11 @@ export function forwardCrowd(){
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors},
-  {eye, frustum, mirrorView, umbrellas, filter, pinned}) {
+  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
-  const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned);
+  const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned, benchVisible);
   if (!walker) {
     if (!actors.length) {
       umbrellas?.finish();

@@ -3,13 +3,12 @@ import { decodeStops } from "../street-stop-codec.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  placeShelters,
-  collectSeats,
-  skirtShelter,
+  createShelterLife,
   clearShelter,
   sit,
 } from "../simulation/shelter-life.js";
 import { hasMap } from "../stops.js";
+const { placeShelters, collectSeats, skirtShelter } = createShelterLife();
 const rows = JSON.parse(fs.readFileSync("public/stops.json"));
 const { boards, words } = JSON.parse(
   fs.readFileSync("public/stop-boards.json"),

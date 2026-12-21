@@ -1,18 +1,20 @@
 import { crowdRange, walkingProfile } from "../domain/street.js";
+import { createShelterLife } from "../simulation/shelter-life.js";
 import { createWheelMotion } from "../simulation/wheel-motion.js";
 import { createDoorMotion } from "../simulation/bus-door-motion.js";
 
 // The local street simulation has a bounded footprint. Door state and
 // existing riders continue across changes in detail and transport filters.
-export function createStreetPlatform({ history, height, obstacles, roof },
+export function createStreetPlatform({ history, height, obstacles, roof, shelterHeight = height },
   loadTransfers = () => import("../simulation/bus-transfer.js")) {
+  const shelters = createShelterLife();
   const wheels = createWheelMotion();
   const doors = createDoorMotion();
   const offscreen = [];
   let loading = false, retryAt = 0;
   const platform = {
     history, height, obstacles, roof,
-    wheels, doors, sample, trafficPeople,
+    wheels, doors, shelters, sample, trafficPeople,
     transfers: null,
     cars: undefined,
   };
@@ -53,6 +55,7 @@ export function createStreetPlatform({ history, height, obstacles, roof },
     platform.time = feed.time;
     platform.clock = clock;
     platform.vehicles = feed.actors;
+    shelters.placeShelters(stops, shelterHeight);
     platform.stops = stops;
     const local = Number.isFinite(range);
     wheels.sample(local ? feed.actors : offscreen, clock, feed.online);

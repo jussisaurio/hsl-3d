@@ -91,99 +91,70 @@ export function exposeFrameLab(src) {
   );
 }
 
+// Named comments let the ride trace and pass timings observe the same
+// boundaries without depending on statement spelling or formatting.
+function instrumentRide(src, stages, emit) {
+  const found = [];
+  const code = src.replace(
+    /^([ \t]*)\/\/ @(?:ride|frame) ([a-z-]+)[ \t]*$/gm,
+    (marker, indent, name) => {
+      if (!stages.includes(name)) return marker;
+      found.push(name);
+      return marker + "\n" + indent + emit(name);
+    },
+  );
+  assert.deepEqual(
+    found,
+    stages,
+    "Missing, duplicated or reordered ride stages",
+  );
+  return code;
+}
+
 export const rideStages = {
   name: "ride-stages",
   enforce: "pre",
   transform(src, id) {
     const stages = id.endsWith("/main.js")
       ? [
-          "streetFocus(street,",
-          "updateStops(street.",
-          "updateSignals(street.",
-          "const mirrorView = planGlazing",
-          "const crowd = sampleCrowd",
-          "cars = traffic.sample",
-          "updateAmbience(now, camera",
-          "if (!regional) updateStreet",
-          "if (!regional) updateSun",
-          "monitor?.mark('street')",
-          "models.draw({",
-          "monitor?.mark('fleet')",
-          "bindTile(renderer, camera)",
-          "monitor?.mark('render')",
+          "focus",
+          "stops",
+          "signals",
+          "glazing",
+          "crowd",
+          "cars",
+          "sound",
+          "lights",
+          "sun",
+          "street-ready",
+          "fleet",
+          "fleet-ready",
+          "bind",
+          "rendered",
         ]
       : id.endsWith("/stops.js")
         ? [
-            "updateIslands(x, z, dist);",
-            "nearby = nearestStops(",
-            "const next = new Set(nearby);",
-            "updateGuides(nearby, x, z, dist, labels);\n  const mirrors",
-            "setGlass(group, mirrors);",
-            "for (const row of nearby) furniture",
-            "if (changed) atlas.needsUpdate",
+            "islands",
+            "nearest",
+            "labels",
+            "guides",
+            "shelter-glass",
+            "furniture",
+            "atlas",
           ]
         : null;
     if (!stages) return;
-    for (const stage of stages) {
-      assert.equal(src.split(stage).length, 2, stage);
-      src = src.replace(
-        stage,
-        "if (window.phaseTimes.length < 110) window.phaseTimes.push([" +
-          JSON.stringify(stage.slice(0, 23)) +
-          ",performance.now()]); " +
-          stage,
-      );
-    }
-    return src;
+    return instrumentRide(
+      src,
+      stages,
+      (name) =>
+        `if (window.phaseTimes.length < 110) window.phaseTimes.push([${JSON.stringify(name)}, performance.now()]);`,
+    );
   },
 };
 
 export function ridePasses(src) {
-  assert(src.includes("  let cars, pedestrians;\n  if (!regional) {"));
-  assert(src.includes("function frame(now) {"));
-  let code = src.replace(
-    "  let cars, pedestrians;\n  if (!regional) {",
-    `  let cars, pedestrians;
-  const timings = work.rideFrame && !regional ? {} : null;
-    let passStamp = performance.now();
-    function lap(key) {
-      if (!timings) return;
-      const end = performance.now();
-      timings[key] = +(end-passStamp).toFixed(2);
-      passStamp = end;
-    }
-    if(timings) (window.rideTimings ??= []).push(timings);
-  if (!regional) {`,
-  );
-  for (const [key, needle] of Object.entries({
-    stops: "updateSignals(street.",
-    signals: "const mirrorView = planGlazing",
-    glassPlan: "const crowd = sampleCrowd",
-    crowd: "cars = traffic.sample",
-    traffic: "updateAmbience(now, camera",
-    sound: "if (!regional) updateStreet",
-    lights: "if (!regional) updateSun",
-    sun: "monitor?.mark('street')",
-    fleet: "monitor?.mark('fleet')",
-    birds: "updateReflection(\n      renderer",
-    water: "renderGlazing(renderer",
-    glass: "forwardCrowd();",
-    tiles: "renderCity(renderer, scene, camera, quality, parked",
-    city: "monitor?.mark('render')",
-  })) {
-    assert.equal(code.split(needle).length, 2, needle);
-    code = code.replace(needle, `lap("${key}"); ` + needle);
-  }
-  assert(code.includes("if (work.tiles) {"));
-  code = code.replace(
-    "if (work.tiles) {",
-    `
-    if (work.rideCut) (window.firstDraws ??= []).push(window.rideDraws=[]);
-    if (work.tiles) {`,
-  );
-  return code.replace(
-    "function frame(now) {",
-    `
+  const setup = `
             const submit = renderer.renderBufferDirect;
             renderer.renderBufferDirect = function(camera,scene,geometry,material,object,group) {
               if (!window.rideDraws || window.rideDraws.length >= 32)
@@ -198,9 +169,45 @@ export function ridePasses(src) {
               ]);
               return ret;
             };
-            function frame(now) {
-              window.rideDraws = null;
-          `,
+  `;
+  const passes = `
+  const timings = work.rideFrame && !regional ? {} : null;
+    let passStamp = performance.now();
+    function lap(key) {
+      if (!timings) return;
+      const end = performance.now();
+      timings[key] = +(end-passStamp).toFixed(2);
+      passStamp = end;
+    }
+    if(timings) (window.rideTimings ??= []).push(timings);
+  `;
+  const completed = {
+    signals: "stops",
+    glazing: "signals",
+    crowd: "glassPlan",
+    cars: "crowd",
+    sound: "traffic",
+    lights: "sound",
+    sun: "lights",
+    "street-ready": "sun",
+    "fleet-ready": "fleet",
+    reflection: "birds",
+    glass: "water",
+    forward: "glass",
+    render: "tiles",
+    rendered: "city",
+  };
+  const hooks = {
+    setup,
+    begin: "window.rideDraws = null;",
+    scheduled:
+      "if (work.rideCut) (window.firstDraws ??= []).push(window.rideDraws=[]);",
+    passes,
+  };
+  return instrumentRide(
+    src,
+    [...Object.keys(hooks), ...Object.keys(completed)],
+    (name) => hooks[name] ?? `lap("${completed[name]}");`,
   );
 }
 

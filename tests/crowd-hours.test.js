@@ -8,7 +8,7 @@ import fs from "node:fs";
 import { Scene, Vector3 } from "three";
 import { crowdLevel } from "../crowd-hours.js";
 import { installMiddle, installCrowd, drawCrowd, forwardCrowd } from "../crowd.js";
-import { placeShelters, collectSeats } from "../simulation/shelter-life.js";
+import { createShelterLife } from "../simulation/shelter-life.js";
 import { footways } from "../footways.js";
 import { daylight } from "../lighting.js";
 
@@ -163,6 +163,7 @@ group=walkers(tile, lanes);
 daylight.value = !daylight.value;
 assert.equal(sample(sleepy).people, quiet.people);
 walkers(tile);
+const { collectSeats, placeShelters } = createShelterLife();
 placeShelters(decodeStops(JSON.parse(fs.readFileSync("public/stops.json"))), () => 0);
 function seats(level) {
   const found = [];

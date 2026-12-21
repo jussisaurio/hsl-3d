@@ -1,3 +1,4 @@
+import { laneSeed, stream } from "./street-random.js";
 import { roadCar } from "../domain/road-car.js";
 import { laneCentre } from "./signal-cycle.js";
 
@@ -30,10 +31,7 @@ function interpolate(samples, a, b, offset, f) {
 function laneRecords(routes) {
   return routes
     .map(([grade, xy]) => {
-      let seed = 2166136261;
-      for (const coordinate of xy)
-        seed = Math.imul(seed ^ coordinate, 16777619);
-      return { grade, xy, seed: seed >>> 0 };
+      return { grade, xy, seed: laneSeed(xy) };
     })
     .sort((a, b) => {
       const order =
@@ -45,12 +43,6 @@ function laneRecords(routes) {
       }
       return 0;
     });
-}
-
-// Independent streams keep cosmetic variation out of spawn and right-of-way.
-function stream(seed) {
-  let state = 1 + ((seed >>> 0) % 2147483646);
-  return () => (state = (state * 16807) % 2147483647) / 2147483647;
 }
 
 // Sparse simulated road users. Transit always has priority, including when
