@@ -15,7 +15,7 @@ export function carriage({ box, part, car }) {
     rows,
     banks,
     monitor,
-    doorWidth,
+    windows,
   } = car;
   const len = hi - lo;
   const stone = "#d4d1c9",
@@ -82,53 +82,46 @@ export function carriage({ box, part, car }) {
     slab(s * 1.59, 1.51, center, 0.018, 0.056, len, "#ebedf4", 0);
     slab(s * 1.59, 2.922, center, 0.02, 0.376, len, rubber, 0);
     slab(s * 1.59, 1.592, center, 0.02, 0.11, len, rubber, 0);
-    for (const z of doors) {
-      for (const k of [-1, 1]) {
-        const u = z + k * 0.395;
-        slab(s * 1.555, 2.092, z + k * 0.78, 0.105, 2.437, 0.111, rubber);
-        slab(s * 1.586, 1.086, u, 0.103, 0.921, 0.77, "#8147af", 0);
-        slab(s * 1.586, 2.96, u, 0.103, 0.435, 0.77, "#8147af", 0);
+    for (const { z, width, leaves, panel, glass, stile, step, drip } of doors) {
+      for (const { z: u, jamb, rail } of leaves) {
+        slab(s * 1.555, 2.092, jamb, 0.105, 2.437, 0.111, rubber);
+        slab(s * 1.586, 1.086, u, 0.103, 0.921, panel, "#8147af", 0);
+        slab(s * 1.586, 2.96, u, 0.103, 0.435, panel, "#8147af", 0);
         for (const f of [-1, 1])
           slab(
             s * 1.58,
             2.143,
-            u + 0.339 * f,
+            u + stile * f,
             0.116,
             1.207,
             0.11,
             "#8147af",
             0,
           );
-        pane(s, 1.618, 2.144, u, 0.575, 1.215);
-        slab(s * 1.491, 1.175, u, 0.049, 0.635, 0.773, "#747b84");
-        tube(s * 1.186, 1.91, z + k * 0.95, 0.023, 2.1, "#e2af39");
-        slab(s * 1.332, 2.49, z + k * 0.95, 0.308, 0.038, 0.038, inox, 35);
+        pane(s, 1.618, 2.144, u, glass, 1.215);
+        slab(s * 1.491, 1.175, u, 0.049, 0.635, panel + 0.003, "#747b84");
+        tube(s * 1.186, 1.91, rail, 0.023, 2.1, "#e2af39");
+        slab(s * 1.332, 2.49, rail, 0.308, 0.038, 0.038, inox, 35);
       }
-      slab(s * 1.501, 2.843, z, 0.131, 0.207, 1.605, stone);
-      slab(s * 1.496, 0.887, z, 0.19, 0.038, 1.57, "#e8c43c");
-      slab(s * 1.608, 0.64, z, 0.074, 0.074, 1.56, "#ffd964", 0);
-      slab(s * 1.621, 3.265, z, 0.046, 0.069, 1.6, "#98a2aa", 0);
+      slab(s * 1.501, 2.843, z, 0.131, 0.207, width - 0.015, stone);
+      slab(s * 1.496, 0.887, z, 0.19, 0.038, width - 0.05, "#e8c43c");
+      slab(s * 1.608, 0.64, z, 0.074, 0.074, step, "#ffd964", 0);
+      slab(s * 1.621, 3.265, z, 0.046, 0.069, drip, "#98a2aa", 0);
     }
-    let a = lo;
-    for (const end of [...doors.map((z) => z - doorWidth / 2), hi]) {
-      const span = end - a,
-        mid = (a + end) / 2;
-      const n = Math.max(1, Math.round(span / 1.94));
-      pane(s, 1.59, 2.193, mid, span, 1.117);
+    for (const { span, mid, posts } of windows) {
+      pane(s, car.glassX, 2.193, mid, span, 1.117);
       slab(s * 1.257, 2.677, mid, 0.506, 0.052, span, "#a6a4a1", 39);
       slab(s * 1.007, 2.679, mid, 0.046, 0.069, span, inox, 35);
       slab(s * 1.003, 2.712, mid, 0.035, 0.019, span, "#6b6964", 35);
       slab(s * 1.471, 2.747, mid, 0.111, 0.051, span, "#44413e", 35);
       slab(s * 1.487, 1.591, mid, 0.11, 0.031, span, "#49484c", 35);
-      for (let i = 0; i <= n; i++) {
-        const u = a + 0.079 + ((span - 0.158) * i) / n;
+      for (const u of posts) {
         slab(s * 1.526, 2.17, u, 0.155, 1.184, 0.157, rubber, 0);
         slab(s * 1.461, 2.186, u, 0.079, 1.203, 0.107, stone);
         slab(s * 1.252, 2.798, u, 0.535, 0.035, 0.038, inox, 35, 0, s * 0.389);
         slab(s * 1.34, 2.766, u, 0.044, 0.154, 0.04, inox, 35, 0, -s * 0.33);
         slab(s * 1.427, 2.71, u, 0.113, 0.09, 0.132, "#58595a", 35);
       }
-      a = end + doorWidth;
     }
     slab(s * 1.389, 4.031, center, 0.082, 0.071, len, "#ebedf4", 0);
   }
@@ -165,9 +158,8 @@ export function carriage({ box, part, car }) {
       );
   }
   // Suspended signs use the actual selected vehicle's destination map.
-  for (const z of doors) {
-    for (const s of [-1, 1]) {
-      const u = z + s * 1.013;
+  for (const { leaves } of doors) {
+    for (const { side: s, partition: u } of leaves) {
       slab(0, 2.923, u, 1.402, 0.139, 0.123, stone);
       slab(0, 2.842, u, 1.358, 0.027, 0.108, inox, 35);
       slab(0, 0.87, u, 1.31, 0.024, 0.316, "#867563", 44);

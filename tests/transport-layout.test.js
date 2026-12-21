@@ -40,7 +40,9 @@ for (const layout of [train, changedTrain])
       layout.seats.length +
       " seats uses the same floor plan for both shells, upholstery, passengers and camera",
     () => {
-      const doorPositions = layout.cars.flatMap((c) => c.doors);
+      const doorPositions = layout.cars.flatMap((c) =>
+        c.doors.map((door) => door.z),
+      );
       const trims = new Map(
         layout.seats.map((s) => [s, { pads: 0, handles: 0 }]),
       );
@@ -167,5 +169,121 @@ test("reject obstructed services before emitting geometry", () => {
   assert.throws(
     () => compileFerry({ ...ferryDesign, passengers: 61 }),
     /passenger count/,
+  );
+});
+
+test("Sm5 door leaves, glazing and window posts stay aligned across detail levels", () => {
+  for (const width of [sm5Design.doorWidth, 1.4]) {
+    const layout = compileTrain({ ...sm5Design, doorWidth: width });
+    const trace = (furnish) => {
+      const posts = [],
+        panes = [],
+        steps = [],
+        rails = [],
+        signs = [];
+      sm5({
+        near: true,
+        layout,
+        furnish,
+        box(x, y, z, w, h, d, colour) {
+          if (x > 0 && colour === "#ffd964") steps.push([z, d]);
+          if ((x === 1.604 && y === 2.39) || (x === 1.526 && y === 2.17))
+            posts.push(z);
+          if (x === 1.629 && y === 2.267) panes.push([z, d]);
+          if (x === 0 && y === 2.923) signs.push(z);
+        },
+        part(g, x, y, z) {
+          if (x === 1.618 && y === 2.144) panes.push([z, g.parameters.width]);
+          if (x === 1.186 && y === 1.91) rails.push(z);
+        },
+      });
+      return { posts, panes, steps, rails, signs };
+    };
+    const shell = trace(),
+      inside = trace(carriage);
+    assert.deepEqual(shell.posts, inside.posts);
+    assert.equal(shell.steps.length, 6);
+    assert.deepEqual(shell.steps, inside.steps);
+    for (const [i, [z, d]] of shell.steps.entries()) {
+      close(d, width - 0.06);
+      for (const [leaf, sign] of [-1, 1].entries()) {
+        const index = i * 2 + leaf;
+        const [centre, glass] = inside.panes[index];
+        close(centre, shell.panes[index][0]);
+        close(centre, z + sign * (width / 4 - 0.01));
+        close(glass, width / 2 - 0.235);
+        close(shell.panes[index][1], glass - 0.012);
+        close(inside.rails[index], z + sign * (width / 2 + 0.14));
+        close(inside.signs[index], z + sign * (width / 2 + 0.203));
+      }
+      assert(shell.posts.every((post) => Math.abs(post - z) > width / 2));
+    }
+  }
+});
+
+test("the Sm5 passenger mount follows the selected saloon, side and facing", () => {
+  for (const saloon of ["front", "rear"])
+    for (const side of [-1, 1])
+      for (const facing of [-1, 1]) {
+        const layout = compileTrain({
+          ...sm5Design,
+          passengerView: { saloon, side, facing },
+        });
+        const { windowSeat: seat, views } = layout;
+        assert.equal(
+          Math.sign(layout.saloon.centre),
+          saloon === "front" ? -1 : 1,
+        );
+        assert.equal(seat.facing, facing);
+        assert.equal(Math.sign(seat.x), side);
+        assert.equal(seat.occupied, false);
+        assert(seat.window);
+        const { eye, aim } = views.window;
+        close(eye.x, seat.x - side * 0.215);
+        close(eye.z, seat.z + facing * 0.42);
+        assert((aim.x - eye.x) * side > 0);
+        assert((aim.z - eye.z) * facing > 0);
+        assert((views.seat.aim.z - views.seat.eye.z) * facing > 0);
+        const z =
+          eye.z + ((aim.z - eye.z) * (side * 1.59 - eye.x)) / (aim.x - eye.x);
+        assert(
+          layout.saloon.windows.some(
+            ({ mid, span, posts }) =>
+              Math.abs(z - mid) < span / 2 &&
+              posts.every((post) => Math.abs(post - z) > 0.08),
+          ),
+        );
+      }
+  assert.throws(
+    () =>
+      compileTrain({
+        ...sm5Design,
+        passengerView: { saloon: "bogus", side: 1, facing: -1 },
+      }),
+    /passenger/,
+  );
+});
+
+test("the train camera moves to another row when a post covers its sightline", () => {
+  const alternate = compileTrain({ ...sm5Design, windowPitch: 1.2 });
+  function blocked({ eye, aim }) {
+    const z =
+      eye.z +
+      ((aim.z - eye.z) * (alternate.saloon.glassX - eye.x)) / (aim.x - eye.x);
+    return alternate.saloon.windows.some((bay) =>
+      bay.posts.some((post) => Math.abs(post - z) < 0.15),
+    );
+  }
+  assert(blocked(train.views.window));
+  assert(!blocked(alternate.views.window));
+  assert.notEqual(alternate.windowSeat.z, train.windowSeat.z);
+  assert(!alternate.windowSeat.occupied);
+  assert.throws(
+    () => compileTrain({ ...sm5Design, windowPitch: 0 }),
+    /dimensions/,
+  );
+  assert.throws(
+    () => compileTrain({ ...sm5Design, doorWidth: 0.48 }),
+    /glazing/,
   );
 });

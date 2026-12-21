@@ -202,7 +202,7 @@ export function sm5({ box, part, near, furnish, layout = train }) {
     }
   }
   for (const car of layout.cars) {
-    const { lo, hi, centre: z, doors, joint, doorWidth } = car;
+    const { lo, hi, centre: z, doors, joint, windows } = car;
     const len = hi - lo;
     function layer(y, w, h, color, material = 0) {
       box(0, y, z, w, h, len, color, 0, material);
@@ -231,29 +231,28 @@ export function sm5({ box, part, near, furnish, layout = train }) {
       for (const s of [-1, 1]) {
         box(s * 1.432, 3.846, z, 0.31, 0.375, len, white, 0, 0, 0, s * 0.31);
         if (!near) continue;
-        for (const door of doors) {
-          box(s * 1.593, 1.92, door, 0.038, 2.59, doorWidth, carbon);
-          for (const k of [-1, 1]) {
-            box(s * 1.615, 1.916, door + k * 0.395, 0.02, 2.51, 0.755, purple);
+        for (const { z: door, width, leaves, outerPanel, outerGlass, step, drip } of doors) {
+          box(s * 1.593, 1.92, door, 0.038, 2.59, width, carbon);
+          for (const leaf of leaves) {
+            box(s * 1.615, 1.916, leaf.z, 0.02, 2.51, outerPanel, purple);
             box(
               s * 1.629,
               2.267,
-              door + k * 0.395,
+              leaf.z,
               0.014,
               1.55,
-              0.563,
+              outerGlass,
               wind,
               0,
               5,
             );
           }
-          box(s * 1.608, 0.64, door, 0.074, 0.074, 1.56, "#ffd964");
-          box(s * 1.621, 3.265, door, 0.046, 0.069, 1.6, "#98a2aa");
+          box(s * 1.608, 0.64, door, 0.074, 0.074, step, "#ffd964");
+          box(s * 1.621, 3.265, door, 0.046, 0.069, drip, "#98a2aa");
         }
-        for (let u = lo + 0.23; u < hi; u += 1.72) {
-          if (doors.some((p) => Math.abs(p - u) < 0.95)) continue;
-          box(s * 1.604, 2.39, u, 0.017, 1.44, 0.125, carbon);
-        }
+        for (const { posts } of windows)
+          for (const u of posts)
+            box(s * 1.604, 2.39, u, 0.017, 1.44, 0.125, carbon);
         for (const y of [1.73, 3.055])
           box(s * 1.6, y, z, 0.014, 0.132, len, carbon);
         box(s * 1.39, 4.031, z, 0.082, 0.071, len, white);

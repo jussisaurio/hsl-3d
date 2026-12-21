@@ -105,7 +105,7 @@ const visible = train.seats.filter(
   (p) =>
     p.occupied &&
     p.facing > 0 &&
-    p.z > train.saloon.doors[0] &&
+    p.z > train.saloon.doors[0].hi &&
     p.z < origin.z &&
     p.x < 0,
 );

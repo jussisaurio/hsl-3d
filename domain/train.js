@@ -20,6 +20,7 @@ export const sm5Design = {
   gangwayDoor: 2.6,
   centreDoor: 0,
   doorWidth: 1.62,
+  windowPitch: 1.94,
   facingPitch: 1.35,
   seatPitch: 0.47,
   banks: [
@@ -27,7 +28,117 @@ export const sm5Design = {
     { x: 0.99, count: 2 },
   ],
   seatHeight: 1.304,
+  passengerView: { saloon: "front", side: 1, facing: -1 },
 };
+
+// Door leaves share the centre seam and keep fixed frame clearances as
+// the opening changes. Coordinates are longitudinal metres in train space.
+function doorway(z, width) {
+  const half = width / 2;
+  const panel = half - 0.04;
+  const glass = panel - 0.195;
+  const outerGlass = glass - 0.012;
+  if (!(outerGlass > 0)) throw Error("Invalid train door glazing");
+  const leaves = [-1, 1].map((side) => ({
+    side,
+    z: z + side * (half / 2 - 0.01),
+    jamb: z + side * (half - 0.03),
+    rail: z + side * (half + 0.14),
+    partition: z + side * (half + 0.203),
+  }));
+  return {
+    z,
+    width,
+    lo: z - half,
+    hi: z + half,
+    leaves,
+    panel,
+    glass,
+    outerPanel: panel - 0.015,
+    outerGlass,
+    stile: panel / 2 - 0.046,
+    step: width - 0.06,
+    drip: width - 0.02,
+  };
+}
+
+function windowBays(lo, hi, doors, pitch) {
+  const windows = [];
+  let start = lo;
+  function spanTo(end) {
+    const span = end - start;
+    // Keep the full end posts and a gap for the vestibule partitions.
+    const inset = 0.079;
+    if (span < 0.55) throw Error("Invalid train window span");
+    const count = Math.max(1, Math.round(span / pitch));
+    const posts = Array.from(
+      { length: count + 1 },
+      (_, i) => start + inset + ((span - 2 * inset) * i) / count,
+    );
+    windows.push({ mid: (start + end) / 2, span, posts });
+  }
+  for (const door of doors) {
+    spanTo(door.lo);
+    start = door.hi;
+  }
+  spanTo(hi);
+  return windows;
+}
+
+// Choose a real window looking towards the vestibule. A new seat pitch
+// or pillar spacing can put the closest candidate behind a window post.
+function passengerMounts(cars, view, aisle) {
+  const { saloon: name, side, facing } = view ?? {};
+  const saloon = name && cars.find((car) => car.saloon === name);
+  if (!saloon || ![-1, 1].includes(side) || ![-1, 1].includes(facing))
+    throw Error("Invalid train passenger view");
+  const [door] = saloon.doors;
+  const target = (door.z + (facing < 0 ? saloon.hi : saloon.lo)) / 2;
+  const rows = saloon.rows
+    .filter((row) => row.facing === facing && (door.z - row.z) * facing > 0)
+    .sort((a, b) => Math.abs(a.z - target) - Math.abs(b.z - target));
+  for (const row of rows) {
+    const windowSeat = row.places.find(
+      (p) => p.window && Math.sign(p.x) === side,
+    );
+    const eye = {
+      x: windowSeat.x - side * 0.215,
+      y: windowSeat.y + 0.746,
+      z: windowSeat.z + facing * 0.42,
+    };
+    const aim = {
+      x: eye.x + side * 1.39,
+      y: eye.y - 0.035,
+      z: eye.z + facing * 0.83,
+    };
+    const z =
+      eye.z +
+      ((aim.z - eye.z) * (side * saloon.glassX - eye.x)) / (aim.x - eye.x);
+    if (
+      !saloon.windows.some(
+        ({ mid, span, posts }) =>
+          Math.abs(z - mid) < span / 2 &&
+          posts.every((post) => Math.abs(post - z) > 0.15),
+      )
+    )
+      continue;
+    return {
+      saloon,
+      windowSeat,
+      window: { eye, aim },
+      seat: {
+        eye: {
+          x: aisle,
+          y: windowSeat.y + 0.822,
+          z: windowSeat.z - facing * 0.56,
+        },
+        aim: { x: 0.18, y: 2.22, z: saloon.centre },
+        portrait: { aim: { x: -0.75, y: 2.22, z: saloon.centre } },
+      },
+    };
+  }
+  throw Error("Missing unobstructed passenger window");
+}
 
 export function compileTrain(design) {
   const {
@@ -43,8 +154,8 @@ export function compileTrain(design) {
   // Four articulated sections share the shader's four non-central rail offsets.
   const sections = [
     { cab: -1, bay: design.driving },
-    { cab: 0, bay: design.middle },
-    { cab: 0, bay: design.middle },
+    { cab: 0, bay: design.middle, saloon: "front" },
+    { cab: 0, bay: design.middle, saloon: "rear" },
     { cab: 1, bay: design.driving },
   ];
   const segment = length / sections.length;
@@ -61,15 +172,18 @@ export function compileTrain(design) {
       seatHeight,
       doorWidth,
       design.bogieInset,
+      design.windowPitch,
     ].every(Number.isFinite) ||
     !(
       width > 0 &&
-      design.chaseInset >= 0 && design.chaseInset <= segment &&
+      design.chaseInset >= 0 &&
+      design.chaseInset <= segment &&
       gap > 0 &&
       cabDepth > 0 &&
       seatPitch >= 0.46 &&
       facingPitch >= 1.2 &&
       doorWidth > 0 &&
+      design.windowPitch >= 0.55 &&
       seatHeight > 1.15 &&
       seatHeight < 1.5 &&
       design.bogieInset > 0 &&
@@ -94,24 +208,24 @@ export function compileTrain(design) {
     throw Error("Invalid train aisle");
   const aisle = (left + right) / 2;
   const seats = [];
-  const cars = sections.map(({ cab, bay }, section) => {
+  const cars = sections.map(({ cab, bay, saloon }, section) => {
     const start = -half + segment * section;
     const lo = start + (cab < 0 ? cabDepth : gap / 2);
     const hi = start + segment - (cab > 0 ? cabDepth : gap / 2);
     const centre = (lo + hi) / 2;
-    const doors = cab
+    const centres = cab
       ? [
           lo + (cab < 0 ? design.cabDoor : design.gangwayDoor),
           hi - (cab > 0 ? design.cabDoor : design.gangwayDoor),
         ]
       : [centre + design.centreDoor];
     if (
-      doors.some(
+      centres.some(
         (z, i) =>
           !(
             z > lo + doorWidth / 2 &&
             z < hi - doorWidth / 2 &&
-            (!i || z - doors[i - 1] > doorWidth)
+            (!i || z - centres[i - 1] > doorWidth)
           ),
       )
     )
@@ -122,6 +236,8 @@ export function compileTrain(design) {
     )
       throw Error("Invalid train monitor");
     if (!bay.pairs.length) throw Error("Missing seating bays");
+    const doors = centres.map((z) => doorway(z, doorWidth));
+    const windows = windowBays(lo, hi, doors, design.windowPitch);
     const rows = [];
     for (const offset of cab > 0 ? [...bay.pairs].reverse() : bay.pairs) {
       const pair = centre + (cab > 0 ? -offset : offset);
@@ -130,7 +246,7 @@ export function compileTrain(design) {
         if (
           !(z > lo + 0.35 && z < hi - 0.35) ||
           (rows.length && z - rows.at(-1).z < 0.67) ||
-          doors.some((door) => Math.abs(z - door) < doorWidth / 2 + 0.56)
+          doors.some((door) => z > door.lo - 0.56 && z < door.hi + 0.56)
         )
           throw Error("Train seats overlap a door, gangway or another row");
         const places = [];
@@ -159,25 +275,23 @@ export function compileTrain(design) {
       lo,
       hi,
       centre,
+      saloon,
       cab,
       doors,
       rows,
       banks,
-      doorWidth,
+      windows,
+      glassX: width / 2 - 0.01,
       monitor: bay.monitor,
       joint: cab < 0 ? null : start,
     };
   });
 
-  // Board the forward intermediate car, in the quieter rear half of its
-  // saloon. Choose an actual forward-facing window beside the aisle view.
-  const saloon = cars.find((car) => !car.cab && car.centre < 0);
-  const target = (saloon.doors[0] + saloon.hi) / 2;
-  const windowSeat = saloon.rows
-    .flatMap((row) => row.places)
-    .filter((p) => p.facing < 0 && p.window && p.x > 0 && p.z > saloon.doors[0])
-    .sort((a, b) => Math.abs(a.z - target) - Math.abs(b.z - target))[0];
-  if (!windowSeat) throw Error("Missing passenger window");
+  const { saloon, windowSeat, window, seat } = passengerMounts(
+    cars,
+    design.passengerView,
+    aisle,
+  );
   // One simulated passenger per facing pair, using a stable hash to distribute
   // window preferences. The chosen window and its neighbour stay free.
   for (const car of cars) {
@@ -185,18 +299,18 @@ export function compileTrain(design) {
       const candidates = car.rows
         .slice(i, i + 2)
         .flatMap((r) => r.places)
-        .filter((p) => p.window && !(p.z === windowSeat.z && p.x > 0));
+        .filter(
+          (p) =>
+            p.window &&
+            !(
+              p.z === windowSeat.z && Math.sign(p.x) === Math.sign(windowSeat.x)
+            ),
+        );
       const seed = Math.imul(candidates[0].slot + 1, 0xc2b2ae35);
       candidates[((seed ^ (seed >>> 16)) >>> 0) % candidates.length].occupied =
         true;
     }
   }
-  const window = {
-    x: windowSeat.x - 0.215,
-    y: windowSeat.y + 0.746,
-    z: windowSeat.z - 0.42,
-  };
-  const seat = { x: aisle, y: windowSeat.y + 0.822, z: windowSeat.z + 0.56 };
   const bogies = [
     -half + design.bogieInset,
     ...cars.flatMap((c) => (c.joint == null ? [] : [c.joint])),
@@ -222,15 +336,8 @@ export function compileTrain(design) {
         eye: { x: 4.8, y: 2.15, z: -2.2 },
         aim: { x: 1.5, y: 2.04, z: -5.8 },
       },
-      seat: {
-        eye: seat,
-        aim: { x: 0.18, y: 2.22, z: saloon.centre },
-        portrait: { aim: { x: -0.75, y: 2.22, z: saloon.centre } },
-      },
-      window: {
-        eye: window,
-        aim: { x: window.x + 1.39, y: window.y - 0.035, z: window.z - 0.83 },
-      },
+      seat,
+      window,
       roof: {
         eye: { x: 1.14, y: 5.34, z: -2.94 },
         aim: { x: 0.04, y: 5.14, z: -8.35 },
