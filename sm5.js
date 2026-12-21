@@ -1,3 +1,4 @@
+import { doorTrim } from "./train-door.js";
 import * as T from "three";
 import { train } from "./domain/train.js";
 
@@ -231,7 +232,8 @@ export function sm5({ box, part, near, furnish, layout = train }) {
       for (const s of [-1, 1]) {
         box(s * 1.432, 3.846, z, 0.31, 0.375, len, white, 0, 0, 0, s * 0.31);
         if (!near) continue;
-        for (const { z: door, width, leaves, outerPanel, outerGlass, step, drip } of doors) {
+        for (const opening of doors) {
+          const { z: door, width, leaves, outerPanel, outerGlass } = opening;
           box(s * 1.593, 1.92, door, 0.038, 2.59, width, carbon);
           for (const leaf of leaves) {
             box(s * 1.615, 1.916, leaf.z, 0.02, 2.51, outerPanel, purple);
@@ -247,8 +249,7 @@ export function sm5({ box, part, near, furnish, layout = train }) {
               5,
             );
           }
-          box(s * 1.608, 0.64, door, 0.074, 0.074, step, "#ffd964");
-          box(s * 1.621, 3.265, door, 0.046, 0.069, drip, "#98a2aa");
+          doorTrim(box, s, opening);
         }
         for (const { posts } of windows)
           for (const u of posts)

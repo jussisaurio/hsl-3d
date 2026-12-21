@@ -1,3 +1,4 @@
+import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
 import { hasBody, isCoach, vehicleProfiles } from "./domain/fleet-assets.js";
 import { bodySize, fleetBodies } from "./domain/fleet.js";
@@ -41,7 +42,7 @@ function assemble(parts, mode) {
     // Road vehicles are mirrored into right-hand traffic. Correct printed
     // signs and LCDs once when building the mesh in the fleet worker.
     const flip = mirrored && (finish === 6 || finish === 7 ||
-      finish === 12 || finish === 16 || finish === 18 || finish === 20 || finish === 21);
+      finish === 12 || finish === coachFinish.diffuser || finish === coachFinish.sideDisplay || finish === 20 || finish === 21);
     rgb.set(c);
     for (let j = 0; j < length; j++, dst++) {
       const i = index ? index[j] : j;
@@ -98,7 +99,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
   function part(g, x, y, z, c, finish = 0, sx = 1, sy = 1, sz = 1) {
     const piece = { g, x, y, z, c, finish:finish+leaf, sx, sy, sz };
     if (open && (finish === 6 || finish === 7)) glazing.push(piece);
-    if (finish === 13) glazing.push(piece);
+    if (finish === vehicleFinish.glazing) glazing.push(piece);
     else pieces.push(piece);
   }
   function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) {
@@ -227,7 +228,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
               leaf = leafTag(bay.split,dir);
               box(x-s*.043,.844,centre,.032,1.05,step*.49,ink);
               const g=new T.PlaneGeometry(span-.058,1.971).rotateY(s*Math.PI/2);
-              part(g,x,1.5405,centre,glass,open?13:1);
+              part(g,x,1.5405,centre,glass,open?vehicleFinish.glazing:1);
               for (const lip of [-1,1])
                 box(x,1.515,centre+lip*(span/2-.031),.055,2.258,.071,rim);
               box(x,2.587,centre,.061,.142,span,rim);
@@ -250,7 +251,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           }
           if (open) {
             const pane = new T.PlaneGeometry(step, 2.701-1.36).rotateY(s*Math.PI/2);
-            part(pane,flank,(1.36+2.701)*.5,a,glass,13);
+            part(pane,flank,(1.36+2.701)*.5,a,glass,vehicleFinish.glazing);
             if (bay.display && s < 0) {
               box(flank + 0.047, 2.426, a, 0.085, 0.38, 0.882, ink);
               part(
@@ -259,7 +260,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
                 2.426,
                 a,
                 ink,
-                18,
+                coachFinish.sideDisplay,
               );
             }
             box(flank, 2.04, a - step / 2, 0.055, 1.51, 0.086, ink);

@@ -1,3 +1,4 @@
+import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { rider } from "./passengers.js";
 
@@ -10,7 +11,7 @@ function promenade(part, riders) {
       // UV is unused on cloth. It carries a common phase for each person.
       const uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, seed, 0);
-      part(g, px, py, pz, colour, 15);
+      part(g, px, py, pz, colour, vehicleFinish.matte);
     }
     rider(seated, x, y, z, direction, seed);
     for (const side of [-1, 1]) {

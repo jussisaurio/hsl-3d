@@ -1,3 +1,4 @@
+import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { driverSlot } from "./domain/coach.js";
 import { head as sculptedHead } from "./pedestrian-head.js";
@@ -189,7 +190,7 @@ function grip(emit, skin, side, operator) {
       ([a, r], s, c) => [x * side + r * s, y - r * c, a],
     ),
     "#a3b8c5",
-    15,
+    vehicleFinish.matte,
   );
 }
 
@@ -222,7 +223,7 @@ export function rider(
   const lean = driver ? 0.038 : phone ? 0.095 : random() * 0.055;
   const swivel = driver ? 0 : (random() - 0.5) * (phone ? 0.18 : 1.04);
   const turn = facing === -1 ? Math.PI : 0;
-  function emit(g, color, finish = 15) {
+  function emit(g, color, finish = vehicleFinish.matte) {
     g.scale(build, height, 1);
     if (turn) g.rotateY(turn);
     part(g, x, seatY, z, color, finish);
@@ -263,7 +264,7 @@ export function rider(
     );
   }
   const pitch = phone ? 0.35 : driver ? 0.025 : random() * 0.13 - 0.055;
-  const head = (g, color, finish = 15) => {
+  const head = (g, color, finish = vehicleFinish.matte) => {
     // Capture undeformed face coordinates before the rider turns or leans.
     if (close && finish === headFinish.skin) {
       const p = g.attributes.position;
@@ -279,7 +280,7 @@ export function rider(
       .rotateX(pitch)
       .rotateY(swivel)
       .translate(0, driver && close ? 0.632 : 0.651, lean - 0.009);
-    emit(g, color, close ? finish : 15);
+    emit(g, color, close ? finish : vehicleFinish.matte);
   };
   if (driver && close) {
     // Reuse the pedestrian head at seated eye height. The cabin material
@@ -491,7 +492,7 @@ export function rider(
         },
       ),
       coat,
-      driver && close && !tram ? 28 : 15,
+      driver && close && !tram ? 28 : vehicleFinish.matte,
     );
     if (driver && close) {
       grip(emit, skin, side, operator);
@@ -526,7 +527,7 @@ export function rider(
           wz + 0.031,
         ),
       skin,
-      15,
+      vehicleFinish.matte,
     );
   }
   if (phone)

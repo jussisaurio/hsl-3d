@@ -1,3 +1,5 @@
+import { carriageFinish as railFinish, chartFinishes, rackSlots } from "./domain/carriage-materials.js";
+import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
 import { exteriorStream, cabinStream } from "./infrastructure/fleet-stream.js";
@@ -40,6 +42,8 @@ import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
 import { unpackVehicle, mirrorFleet } from "./fleet-buffers.js";
+
+const bakedCarriage = chartFinishes.map(id => "finish==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
 function surface(width, height, paint) {
@@ -321,7 +325,7 @@ const paintShader = new T.ShaderMaterial({
    p.xz=pivotHead+rot*(p.xz-pivotHead);
    nn.xz=rot*nn.xz;
  }
- if(coat.a==19.||(head&&seat<${driverSlot}.)){
+ if(coat.a==${coachFinish.passenger}.||(head&&seat<${driverSlot}.)){
    if(seed<.14){gl_Position=vec4(0.,0.,2.,1.);return;}
    float tilt=head?.94:smoothstep(.22,.96,uv.y);
    p.z+=.028*tilt*sin(waveTime*(.81+seed)+seed*31.);
@@ -334,15 +338,15 @@ const paintShader = new T.ShaderMaterial({
  float phase=waveTime*(.219+.084*seatSeed)+seatSeed*23.;
  identity=vec2(faceIndex(seatSeed),1.-smoothstep(.004,.023,abs(fract(phase)-.5)));
  if(coat.a==${headFinish.fallback}.&&faceReady){gl_Position=vec4(0.,0.,2.,1.);return;}
- if((coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.)||coat.a==41.){
+ if((coat.a>=${headFinish.skin}.&&coat.a<=${headFinish.ear}.)||coat.a==${railFinish.passenger}.){
    if(!${sign.active} && seatSeed<.41){gl_Position=vec4(0.,0.,2.,1.);return;}
-   float weight=coat.a==41.?smoothstep(.14,.55,uv.y):1.;
+   float weight=coat.a==${railFinish.passenger}.?smoothstep(.14,.55,uv.y):1.;
    p.z+=.013*weight*sin(phase*4.);
    p.x+=.008*weight*cos(phase*6.);
  }
  #endif
  #ifdef DECK
- if(coat.a==15.){
+ if(coat.a==${vehicleFinish.matte}.){
    float lean=smoothstep(0.58,1.36,p.y-DECK_HEIGHT);
    p.x+=.025*lean*sin(waveTime*.89+uv.x);
    p.z+=.021*lean*cos(waveTime*1.19+uv.x*2.7);
@@ -600,10 +604,10 @@ const paintShader = new T.ShaderMaterial({
  #endif
  float spec=max(0.,dot(r,sun))*beam;
  #ifdef DECK
- if(finish==15.)spec*=.1;
+ if(finish==${vehicleFinish.matte}.)spec*=.1;
  #endif
  c+=vec3(.69,.75,.81)*pow(spec,58.)*.6;
- if(finish==13. || finish==1. || finish==10. || finish==5. || glassFraction>.001){
+ if(finish==${vehicleFinish.glazing}. || finish==1. || finish==10. || finish==5. || glassFraction>.001){
    // Parallax between the glass, interior fittings and reflected skyline.
    vec2 st=vec2(atan(r.x,r.z)*.63662,.48+r.y*.54+.12*(h-2.));
    #ifdef GLAZING
@@ -764,7 +768,7 @@ const paintShader = new T.ShaderMaterial({
  }
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
  #ifdef CABIN
- if((finish>=15. && finish<20.)||finish>=${headFinish.skin}.){
+ if((finish>=${vehicleFinish.matte}. && finish<=${coachFinish.passenger}.)||finish>=${headFinish.skin}.){
    if(faceReady&&finish==${headFinish.skin}.){
      // Preserve the base complexion through the transition at the jaw.
      // The neutral values approximate the cheeks on the portrait sheet.
@@ -811,7 +815,7 @@ const paintShader = new T.ShaderMaterial({
      vec2 shine=vec2(restHead.x-sign(restHead.x)*.032+.002,y-1.667);
      c+=vec3(.55,.64,.76)*eye*(1.-smoothstep(.0005,.0018+fwidth(y)*.44,length(shine)));
    }
-   if(finish==16.){
+   if(finish==${coachFinish.diffuser}.){
      c=albedo*(daylight?1.:1.55);
      if(riding&&${sign.active}&&h<2.1&&coachNormal.z>.71){
        #ifdef ARTICULATED
@@ -825,7 +829,7 @@ const paintShader = new T.ShaderMaterial({
        c+=vec3(.024,.037,.052)*pow(1.-abs(dot(v,n)),2.);
      }
    }
-   if(finish==31.){
+   if(finish==${coachFinish.grip}.){
      // Brushed grab rail. Broad window and narrow ceiling reflections.
      float sky=smoothstep(-.4,.15,r.y);
      float strip=1.-smoothstep(.025,.11,abs(r.y-.67));
@@ -833,7 +837,7 @@ const paintShader = new T.ShaderMaterial({
      float collar=smoothstep(1.74,1.752,h);
      c=fill*(vec3(.055,.058,.062)+sky*albedo*.56+strip*.48+sill*.14+.22*fres)*collar;
    }
-   if(finish==32.){
+   if(finish==${coachFinish.pad}.){
      // Woven two-tone lozenges. Fade threads below pixel resolution.
      vec2 q=vec2(local.x+local.y,local.x-local.y);
      vec2 yarn=q*1440.;
@@ -844,7 +848,7 @@ const paintShader = new T.ShaderMaterial({
      c*=.93+.26*thread;
      c+=fill*.08*(1.-smoothstep(.085-dotAA,.14+dotAA,mark))*(1.-smoothstep(.06,.18,dotAA));
    }
-   if(finish==30.){
+   if(finish==${coachFinish.floor}.){
      // Scuffed rubber aisle, warmer reflection below each light strip.
      float x=abs(local.x), groove=abs(fract(local.z*.71)-.5);
      float joint=1.-smoothstep(.0008,.0018+fwidth(groove),groove);
@@ -852,7 +856,7 @@ const paintShader = new T.ShaderMaterial({
      float bar=exp(-19.*abs(x-.59));
      c=c*(.55+.45*wear-.21*joint)+vec3(.034,.031,.027)*bar*fres;
    }
-   if(finish==29. || finish==17.){
+   if(finish==${coachFinish.moulding}. || finish==${coachFinish.upholstery}.){
      // UV derivatives convert each face to metres without another
      // attribute. Keep the 2 mm rolled edges stable at grazing angles.
      vec2 du=dFdx(mapUV), dv=dFdy(mapUV);
@@ -862,7 +866,7 @@ const paintShader = new T.ShaderMaterial({
      vec2 edge=min(mapUV,1.-mapUV)*size;
      float d=min(edge.x,edge.y);
      float aa=max(.0006,.6*fwidth(d));
-     if(finish==29.){
+     if(finish==${coachFinish.moulding}.){
        float lip=1.-smoothstep(.0012-aa,.0012+aa,d);
        float bevel=min(1.,.0018/aa)*lip;
        float glint=edge.y<edge.x ? mapUV.y : .39;
@@ -882,7 +886,7 @@ const paintShader = new T.ShaderMaterial({
    }
  }
  #endif
- if(rear||finish==18.||finish==12.||finish==21.){
+ if(rear||finish==${coachFinish.sideDisplay}.||finish==12.||finish==21.){
     float power=daylight?1.13:2.14;
     #if defined(BUS_BODY) || defined(ARTICULATED)
     // Keep roof clearance lights constant. The centre bar is dark
@@ -904,7 +908,7 @@ const paintShader = new T.ShaderMaterial({
     #endif
     float count=1.+step(.5,service.y)+step(.5,service.z)+step(.5,service.w);
     vec2 grid=(cab?(mapUV-vec2(.5,.869))*vec2(13.,12.):(mapUV-vec2(.5,.871))*vec2(12.,9.85))+vec2(.5*count,.5);
-    if(finish==18.){
+    if(finish==${coachFinish.sideDisplay}.){
       grid=(mapUV-.5)*vec2(4.32,1.08)+vec2(.5*count,.5);
       c=vec3(.003,.005,.006);
     }
@@ -924,7 +928,7 @@ const paintShader = new T.ShaderMaterial({
       }else{
         vec3 hue=vec3(1.,.51,.068);
         #if !defined(ARTICULATED) && !defined(EMU)
-        if(finish==12.||finish==18.)hue=vec3(.87,.97,1.);
+        if(finish==12.||finish==${coachFinish.sideDisplay}.)hue=vec3(.87,.97,1.);
         #endif
         c+=led*hue*(daylight?1.:1.65);
       }
@@ -961,7 +965,7 @@ const paintShader = new T.ShaderMaterial({
     #endif
  }
  #ifdef CARRIAGE
- if(finish>=31. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.)){
+ if(finish>=${railFinish.lining}. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.)){
    if(finish==${headFinish.skin}. && faceReady){
      vec3 neutral=cheekColour(identity.x);
      albedo*=pow(clamp(complexion(restHead,neutral,identity)/neutral,vec3(.07),vec3(1.68)),vec3(1.87));
@@ -980,7 +984,7 @@ const paintShader = new T.ShaderMaterial({
    vec3 lit=vec3(1.,.817,.614)*warmth*(daylight?.54:1.)+indirect*(daylight?.9:.34);
    // Ray-traced visibility is stored in the undeformed carriage frame.
    // Preserve the dynamic solar patch, passengers and emissive fittings.
-   bool baked=litCarriage&&((finish>=31.&&finish<=34.)||finish==37.||finish==39.||finish==40.||finish==44.||finish==45.);
+   bool baked=litCarriage&&(${bakedCarriage});
    if(baked){
      vec2 energy=textureLod(carriageLight,mapUV,0.).rg;
      vec3 skylight=energy.x*vec3(.89,1.04,1.27);
@@ -989,7 +993,7 @@ const paintShader = new T.ShaderMaterial({
      shadow=.95+.05*shadow;
    }
    vec3 surface=albedo;
-   if(finish==32.){
+   if(finish==${railFinish.floor}.){
      float aisle=1.-smoothstep(.18,.37,abs(p.x-.235));
      float lampDistance=abs(p.x-2.08*acrossView/max(.1,V.y));
      float glint=exp(-lampDistance*5.7);
@@ -1001,7 +1005,7 @@ const paintShader = new T.ShaderMaterial({
      }
      lit+=vec3(.68,.53,.39)*glint;
    }
-   if(finish==33.||finish==34.){
+   if(finish==${railFinish.upholstery}.||finish==${railFinish.headrest}.){
      vec2 weave=vec2(p.x,h+p.z)*116.;
      float fade=1.-smoothstep(.2,.82,length(fwidth(weave)));
      float thread=sin(weave.x*6.28)*sin(weave.y*6.28);
@@ -1009,15 +1013,15 @@ const paintShader = new T.ShaderMaterial({
      if(!baked)surface*=.65+.35*smoothstep(1.28,1.62,h);
      float centre=abs(fract((p.x+(p.x<.18?.29:-.755))/.47+.5)-.5);
      shadow*=1.-.29*smoothstep(.39,.5,centre);
-     if(finish==33.)shadow*=1.-.44*exp(-15.*abs(h-1.809))*(1.-smoothstep(.28,.37,centre));
+     if(finish==${railFinish.upholstery}.)shadow*=1.-.44*exp(-15.*abs(h-1.809))*(1.-smoothstep(.28,.37,centre));
    }
-   if(finish==44.){
+   if(finish==${railFinish.threshold}.){
      vec2 grid=p.xz*48.;
      float d=length(fract(grid)-.5);
      float dim=1.-smoothstep(.26,.86,length(fwidth(grid)));
      surface*=.82+dim*(.17-.56*(1.-smoothstep(.18,.31,d)));
    }
-   if(finish==45.){
+   if(finish==${railFinish.partition}.){
      vec2 q=vec2(x-1.189,h-2.32);
      float seam=max(abs(q.x)-.172,abs(q.y)-.281);
      surface*=1.-.72*(1.-smoothstep(.002,.006+fwidth(seam),abs(seam)));
@@ -1025,17 +1029,17 @@ const paintShader = new T.ShaderMaterial({
      surface*=.995-.64*(1.-smoothstep(.012,.017,latch));
      surface*=.7+.3*smoothstep(.637,.74,x);
    }
-   if(finish==35.)lit*=.21+.84*abs(r.y)+.81*fres;
-   if(finish==41.||finish==${headFinish.skin}.||finish==${headFinish.hair}.){
+   if(finish==${railFinish.metal}.)lit*=.21+.84*abs(r.y)+.81*fres;
+   if(finish==${railFinish.passenger}.||finish==${headFinish.skin}.||finish==${headFinish.hair}.){
      shadow*=.76+.24*n.y+.13*abs(dot(n,v));
      shadow*=.6+.4*smoothstep(1.3,1.81,h);
    }
-   if(finish==37.){
+   if(finish==${railFinish.grille}.){
      float holes=step(.73,fract(p.z*7.))*step(.59,fract(x*84.));
      surface*=1.-.62*holes*(1.-smoothstep(.22,.69,fwidth(x*84.)));
    }
-   if(finish==39. && abs(n.y)>.3 && abs(fract(p.z*10.)-.5)<.303 && x<1.46)discard;
-   if(finish==40.)surface*=.78+.22*cos(p.z*56.);
+   if(finish==${railFinish.rack}. && abs(n.y)>.3 && abs(fract(p.z*${rackSlots.frequency.toFixed(6)})-.5)<${rackSlots.halfGap} && x<${rackSlots.edge})discard;
+   if(finish==${railFinish.bellows}.)surface*=.78+.22*cos(p.z*56.);
    if(daylight){
      // Ray to the sun meets the side glazing or the solid roof.
      float rise=(1.59+sign(roofCast.x)*p.x)/max(.001,abs(roofCast.x));
@@ -1052,29 +1056,29 @@ const paintShader = new T.ShaderMaterial({
      c*=.53+.15*lock+.29*max(0.,n.y);
      c+=vec3(.034,.031,.028)*pow(max(0.,dot(n,normalize(vec3(.39,.75,.49)))),7.);
    }
-   if(finish==34.||finish==35.){
+   if(finish==${railFinish.headrest}.||finish==${railFinish.metal}.){
      // The long centre lamp produces a line highlight on headrest vinyl
      // and a sharper reflection along the polished metal hand loops.
      vec2 axis=normalize(vec2(-p.x,2.947-h)+.0001);
      float alignment=dot(vec2(dot(r,carriageRight),r.y),axis);
-     float band=pow(max(0.,alignment),finish==34.?13.:38.);
-     c+=vec3(.53,.452,.347)*band*(finish==34.?.26:1.04)+vec3(.12,.109,.105)*fres;
-     if(finish==34.){
+     float band=pow(max(0.,alignment),finish==${railFinish.headrest}.?13.:38.);
+     c+=vec3(.53,.452,.347)*band*(finish==${railFinish.headrest}.?.26:1.04)+vec3(.12,.109,.105)*fres;
+     if(finish==${railFinish.headrest}.){
        float top=1.-smoothstep(.0,.053,abs(h-2.059));
        c+=vec3(.039,.022,.018)*top;
      }
    }
-   if(finish==36.){
+   if(finish==${railFinish.lamp}.){
      float grid=cos(426.*p.z)*cos(386.*p.x)*(1.-smoothstep(.003,.013,length(fwidth(p.xz))));
      c=vec3(1.58,1.19,.74)*(1.+.086*grid-.27*smoothstep(.051,.084,x));
    }
-   if(finish==43.){
+   if(finish==${railFinish.monitor}.){
      vec2 q=vec2(mapUV.x,(mapUV.y*2.+1.)/3.);
      vec3 screen=texture2D(instruments,q).rgb;
      c=${sign.active} && riding?screen*screen*(daylight?1.:.76):vec3(.012,.026,.034);
      c+=.02*fres;
    }
-   if(finish==42.)c=${sign.active}?texture2D(trainDisplay,mapUV).rgb*1.48:vec3(.008);
+   if(finish==${railFinish.destination}.)c=${sign.active}?texture2D(trainDisplay,mapUV).rgb*1.48:vec3(.008);
  }
  #endif
  #ifndef PREVIEW

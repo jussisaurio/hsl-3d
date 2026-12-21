@@ -1,4 +1,4 @@
-import { headFinish } from "./domain/head-parts.js";
+import { rackSlots } from "./domain/carriage-materials.js";
 import { train } from "./domain/train.js";
 import { closeModel } from "./cabin-model.js";
 import { layoutCarriage } from "./carriage-atlas.js";
@@ -8,21 +8,9 @@ import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 
-const movable = new Set([41, ...Object.values(headFinish), 13]);
 const geometry = closeModel("train").body;
-const { position, coat } = geometry.attributes;
 const faces = [],
   charts = [];
-for (let i = 0; i < position.count; i += 3) {
-  const k = Math.floor(coat.getW(i));
-  if (movable.has(k)) continue; // passengers can move
-  if (
-    [i, i + 1, i + 2].every((j) => position.getY(j) < 0.6) ||
-    [i, i + 1, i + 2].every((j) => position.getY(j) > 3.25)
-  )
-    continue;
-  faces.push(...position.array.subarray(i * 3, i * 3 + 9), k);
-}
 const { width, height, signature } = layoutCarriage(
   geometry,
   ({ x, y, w, h }, ids, p, n) => {
@@ -32,6 +20,9 @@ const { width, height, signature } = layoutCarriage(
         ...p.array.subarray(i * 3, i * 3 + 3),
         ...n.array.subarray(i * 3, i * 3 + 3),
       );
+  },
+  (vertices, start, albedo, slotted) => {
+    faces.push(...vertices.subarray(start, start + 9), albedo, slotted);
   },
 );
 const scratch = mkdtempSync(join(tmpdir(), "carriage-"));
@@ -45,10 +36,13 @@ try {
       [
         width,
         height,
-        faces.length / 10,
+        faces.length / 11,
         charts.length / 28,
         train.saloon.lo,
         train.saloon.hi,
+        rackSlots.edge,
+        rackSlots.frequency,
+        rackSlots.halfGap,
       ].concat(faces, charts),
     ),
   );

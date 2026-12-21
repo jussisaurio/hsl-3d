@@ -1,3 +1,4 @@
+import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { rider } from "./passengers.js";
 
@@ -9,13 +10,12 @@ export function cabin({ part, box, layout, car, bus }) {
   const pillar = "#18212b",
     gold = bus ? "#fdba38" : "#e6b431",
     metal = "#aeb6ba";
-  const fixture = (x, y, t, a, b, c, colour, finish = 15, angle = 0) =>
-    // Reserve finish 29 for moulded rectangular parts with 0..1 face UVs.
-    box(x, y, z + t, a, b, c, colour, 0, finish === 15 ? 29 : finish, angle);
+  const fixture = (x, y, t, a, b, c, colour, finish = coachFinish.moulding, angle = 0) =>
+    box(x, y, z + t, a, b, c, colour, 0, finish, angle);
   const start = -d * 0.5,
     end = d * 0.5;
   const { floor } = layout.entrance;
-  fixture(0, floor - 0.036, 0, w - 0.08, 0.072, d - 0.04, "#333f4d", 30);
+  fixture(0, floor - 0.036, 0, w - 0.08, 0.072, d - 0.04, "#333f4d", coachFinish.floor);
   for (const s of [-1, 1]) {
     fixture(s * (side - 0.078), 0.965, 0, 0.112, 0.84, d - 0.09, "#485767");
     fixture(0, 0.965, s * (end - 0.078), w - 0.12, 0.84, 0.112, "#374552");
@@ -25,7 +25,7 @@ export function cabin({ part, box, layout, car, bus }) {
     // Ceiling coves, inset light diffusers and grab rails.
     fixture(0.84 * s, 2.628, 0, 0.49, 0.136, d - 0.16, "#b5bdbe");
     const light = layout.diffuser;
-    fixture(light.offset * s, light.height, 0, light.width, light.thickness, light.length, "#ffeecd", 16);
+    fixture(light.offset * s, light.height, 0, light.width, light.thickness, light.length, "#ffeecd", coachFinish.diffuser);
     const clearCab = car.cab ? 1.27 : 0;
     fixture(
       0.47 * s,
@@ -65,7 +65,7 @@ export function cabin({ part, box, layout, car, bus }) {
       );
       fixtures.set(key, block);
     }
-    part(block, x, y, z + t, colour, 29);
+    part(block, x, y, z + t, colour, coachFinish.moulding);
   }
   function seat(place) {
     addSeat(part, place, design.seat);
@@ -78,7 +78,7 @@ export function cabin({ part, box, layout, car, bus }) {
           const uv = g.attributes.uv;
           for (let n = 0; n < uv.count; n++)
             uv.setXY(n, index, g.attributes.position.getY(n));
-          part(g, a, b, c, colour, finish === 15 ? 19 : finish);
+          part(g, a, b, c, colour, finish === vehicleFinish.matte ? coachFinish.passenger : finish);
         },
         x,
         y,
@@ -124,7 +124,7 @@ export function cabin({ part, box, layout, car, bus }) {
           0.025,
           step - 0.14,
           "#fff4d6",
-          16,
+          coachFinish.diffuser,
         );
         continue;
       }
@@ -201,7 +201,7 @@ export function cabin({ part, box, layout, car, bus }) {
       0.819,
       0.116,
       bus ? "#38516c" : "#78363a",
-      17,
+      coachFinish.upholstery,
     );
     fixture(x, 2.051, t + 0.186, 0.344, 0.202, 0.149, graphite);
     fixture(
@@ -212,7 +212,7 @@ export function cabin({ part, box, layout, car, bus }) {
       0.156,
       0.024,
       bus ? "#37526a" : "#82444a",
-      17,
+      coachFinish.upholstery,
     );
     fixture(0, 1.297, start + 0.153, w - 0.16, 0.193, 0.318, "#24303c");
     fixture(
@@ -233,7 +233,7 @@ export function cabin({ part, box, layout, car, bus }) {
     // monitor backs show their mount, edge trim and ventilation slots.
     function monitor(a, b, c, width, height) {
       fixture(a, b - 0.113, c, 0.046, 0.169, 0.054, graphite);
-      fixture(a, b, c, width, height, 0.052, graphite, 15, -0.194);
+      fixture(a, b, c, width, height, 0.052, graphite, coachFinish.moulding, -0.194);
       fixture(
         a,
         b + 0.004,
@@ -242,7 +242,7 @@ export function cabin({ part, box, layout, car, bus }) {
         height - 0.029,
         0.009,
         "#46667b",
-        16,
+        coachFinish.diffuser,
         -0.194,
       );
       fixture(
@@ -253,7 +253,7 @@ export function cabin({ part, box, layout, car, bus }) {
         height * 0.57,
         0.034,
         surround,
-        15,
+        coachFinish.moulding,
         -0.194,
       );
       for (let i = 0; i < 5; i++)
@@ -265,13 +265,13 @@ export function cabin({ part, box, layout, car, bus }) {
           0.04,
           0.008,
           graphite,
-          15,
+          coachFinish.moulding,
           -0.194,
         );
     }
     if (layout.wheel) {
       monitor(x - 0.333, 1.746, start + 0.411, 0.209, 0.183);
-      fixture(x, 1.58, start + 0.37, 0.298, 0.078, 0.009, "#254559", 16, -0.24);
+      fixture(x, 1.58, start + 0.37, 0.298, 0.078, 0.009, "#254559", coachFinish.diffuser, -0.24);
       fixture(
         x,
         1.556,
@@ -280,7 +280,7 @@ export function cabin({ part, box, layout, car, bus }) {
         0.091,
         0.171,
         "#171f27",
-        15,
+        coachFinish.moulding,
         -0.24,
       );
       part(
@@ -289,7 +289,7 @@ export function cabin({ part, box, layout, car, bus }) {
         layout.wheel.y,
         layout.wheel.z,
         pillar,
-        15,
+        vehicleFinish.matte,
       );
       // Fit the column behind the hub. Work in the tilted wheel plane
       // so switch caps stay attached as the spokes rotate.
@@ -305,7 +305,7 @@ export function cabin({ part, box, layout, car, bus }) {
           kind,
           -layout.wheel.pitch,
         );
-      wheelPart(0, 0, -0.116, 0.074, 0.072, 0.191, pillar, 15);
+      wheelPart(0, 0, -0.116, 0.074, 0.072, 0.191, pillar, coachFinish.moulding);
       wheelPart(0, 0, 0, 0.389, 0.036, 0.035, graphite);
       wheelPart(0, -0.106, 0, 0.051, 0.172, 0.028, graphite);
       wheelPart(0, 0, 0.004, 0.116, 0.111, 0.066, surround);
@@ -353,7 +353,7 @@ export function cabin({ part, box, layout, car, bus }) {
         0.111,
         0.008,
         "#254559",
-        16,
+        coachFinish.diffuser,
         -0.155,
       );
       fixture(
@@ -364,7 +364,7 @@ export function cabin({ part, box, layout, car, bus }) {
         0.142,
         0.133,
         graphite,
-        15,
+        coachFinish.moulding,
         -0.155,
       );
     }
@@ -403,7 +403,7 @@ export function cabin({ part, box, layout, car, bus }) {
         0.012,
         0.069,
         "#111925",
-        15,
+        coachFinish.moulding,
         -0.194,
       );
       for (let j = 0; j < 5; j++) {
@@ -416,7 +416,7 @@ export function cabin({ part, box, layout, car, bus }) {
           0.009,
           0.008,
           j === 0 ? "#329e89" : "#4d5866",
-          15,
+          coachFinish.moulding,
           -0.194,
         );
       }

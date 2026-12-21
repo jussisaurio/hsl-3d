@@ -1,3 +1,5 @@
+import { trainStep } from "../train-door.js";
+import { carriageFinish } from "../domain/carriage-materials.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
@@ -41,7 +43,7 @@ for (const layout of [train, changedTrain])
       " seats uses the same floor plan for both shells, upholstery, passengers and camera",
     () => {
       const doorPositions = layout.cars.flatMap((c) =>
-        c.doors.map((door) => door.z),
+        c.doors.map(({ z, step }) => [z, step]),
       );
       const trims = new Map(
         layout.seats.map((s) => [s, { pads: 0, handles: 0 }]),
@@ -53,13 +55,24 @@ for (const layout of [train, changedTrain])
           near: true,
           furnish: open ? carriage : undefined,
           layout,
-          box(x, y, z, w, h, d, c) {
-            if (x > 0 && c === "#ffd964") actual.push(z);
+          box(x, y, z, w, h, d) {
+            if (
+              x === trainStep.offset &&
+              y === trainStep.height &&
+              w === trainStep.size &&
+              h === trainStep.size
+            )
+              actual.push([z, d]);
           },
           part(g, x, y, z, c, kind) {
-            if (kind === 41) passengers.add(g.attributes.uv.getX(0));
-            const handle = g.type === "TorusGeometry";
-            if (!handle && !(kind === 33 && c === "#606073")) return;
+            if (kind === carriageFinish.passenger)
+              passengers.add(g.attributes.uv.getX(0));
+            const handle = g.name === "seat-handle";
+            if (
+              !handle &&
+              !(kind === carriageFinish.upholstery && g.name === "seat")
+            )
+              return;
             const place = layout.seats.find(
               (p) =>
                 Math.abs(p.x + (handle ? p.handle * 0.18 : 0) - x) < 1e-6 &&

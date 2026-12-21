@@ -1,3 +1,4 @@
+import { coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 
 // Build each variant once per worker. The assembler copies these immutable
@@ -90,8 +91,8 @@ export function addSeat(part, { x, y, z, facing }, style) {
   if (!variants.has(facing)) variants.set(facing, templates(facing));
   const { shell, panel, pad, grip } = variants.get(facing);
   const back = z - 0.253 * facing;
-  part(shell, x, y, z, style.shell, 29);
-  part(panel, x, y, z, style.fabric, 17);
-  part(pad, x, y + 0.624, back, style.pad, 32);
-  part(grip, x, y, back, "#a9b5b9", 31);
+  part(shell, x, y, z, style.shell, coachFinish.moulding);
+  part(panel, x, y, z, style.fabric, coachFinish.upholstery);
+  part(pad, x, y + 0.624, back, style.pad, coachFinish.pad);
+  part(grip, x, y, back, "#a9b5b9", coachFinish.grip);
 }

@@ -1,9 +1,15 @@
+import {
+  chartDensity,
+  traceSurface,
+  defaultAlbedo,
+  rackSlots,
+} from "./domain/carriage-materials.js";
 import { train } from "./domain/train.js";
 // Allocate independent charts for pairs of triangles on the hard fittings.
 // Each UV rectangle ends on texel centres, so linear filtering never samples
 // the next chart. Do not generate mipmaps across these unrelated faces.
 export const atlasWidth = 1280;
-export function layoutCarriage(geometry, emit = () => {}) {
+export function layoutCarriage(geometry, emit = () => {}, emitFace) {
   const { position: p, normal: n, coat, uv } = geometry.attributes;
   const charts = [];
   const dist = (i, j) =>
@@ -13,18 +19,36 @@ export function layoutCarriage(geometry, emit = () => {}) {
       p.getZ(i) - p.getZ(j),
     );
   let signature = 2166136261;
+  function mix(value) {
+    signature = Math.imul(signature ^ Math.round(value * 10000), 16777619);
+  }
+  for (const value of [
+    train.saloon.lo,
+    train.saloon.hi,
+    rackSlots.edge,
+    rackSlots.frequency,
+    rackSlots.halfGap,
+  ])
+    mix(value);
+  // Fingerprint the same faces and optical properties sent to the tracer.
+  function face(i, kind) {
+    const surface = traceSurface(kind);
+    if (!surface) return;
+    const a = p.getY(i),
+      b = p.getY(i + 1),
+      c = p.getY(i + 2);
+    if (Math.max(a, b, c) < 0.6 || Math.min(a, b, c) > 3.25) return;
+    const albedo = surface.albedo ?? defaultAlbedo;
+    const slotted = surface.slotted ? 1 : 0;
+    mix(albedo);
+    mix(slotted);
+    for (let j = i * 3; j < i * 3 + 9; j++) mix(p.array[j]);
+    emitFace?.(p.array, i * 3, albedo, slotted);
+  }
   for (let i = 0; i < p.count; i += 3) {
     const kind = coat.getW(i);
-    // The fingerprint also covers occluders that have no lightmap UVs.
-    if (kind !== 41 && !(kind >= 22 && kind <= 24)) {
-      signature = Math.imul(signature ^ Math.floor(kind), 16777619);
-      for (let j = i * 3; j < i * 3 + 9; j++)
-        signature = Math.imul(
-          signature ^ Math.round(p.array[j] * 10000),
-          16777619,
-        );
-    }
-    if (![31, 32, 33, 34, 37, 39, 40, 44, 45].includes(kind)) continue;
+    face(i, kind);
+    if (!chartDensity(kind, false)) continue;
     if (
       i + 5 >= p.count ||
       dist(i + 1, i + 3) > 0.00001 ||
@@ -33,12 +57,11 @@ export function layoutCarriage(geometry, emit = () => {}) {
     )
       throw Error("Carriage light chart topology changed");
     const z = (p.getZ(i) + p.getZ(i + 4)) / 2;
-    const density =
-      z < train.saloon.hi && z > train.saloon.lo
-        ? kind === 33 || kind === 34
-          ? 52
-          : 32
-        : 10;
+    face(i + 3, kind);
+    const density = chartDensity(
+      kind,
+      z < train.saloon.hi && z > train.saloon.lo,
+    );
     const a =
       1 + Math.ceil(Math.max(dist(i, i + 1), dist(i + 2, i + 4)) * density);
     const b =
@@ -46,11 +69,7 @@ export function layoutCarriage(geometry, emit = () => {}) {
     charts.push({ i, w: Math.max(a, b), h: Math.min(a, b), transpose: a < b });
     signature = Math.imul(signature ^ (a * 2048 + b), 16777619);
     for (const j of [i, i + 1, i + 2, i + 4]) {
-      for (let k = 0; k < 3; k++)
-        signature = Math.imul(
-          signature ^ Math.round(p.array[j * 3 + k] * 10000),
-          16777619,
-        );
+      for (let k = 0; k < 3; k++) mix(n.array[j * 3 + k]);
     }
     i += 3;
   }

@@ -18,7 +18,9 @@ struct Vec {
  Vec cross(Vec b)const{return {y*b.z-z*b.y,z*b.x-x*b.z,x*b.y-y*b.x};}
  Vec unit()const{return *this*(1.f/sqrtf(max(1.e-16f,dot(*this))));}
 };
-struct Face {Vec a,b,c; float kind; Vec mean()const{return (a+b+c)*(1.f/3);}};
+struct RackSlots {float edge,frequency,halfGap;} rack;
+struct Face {Vec a,b,c; float albedo,slotted; Vec mean()const{return (a+b+c)*(1.f/3);}};
+static_assert(sizeof(Face)==11*sizeof(float));
 struct Bounds{
  Vec lo{100,100,100},hi{-100,-100,-100};
  int start,end,left=-1,right=-1;
@@ -81,7 +83,7 @@ struct Ray {
      if(w<0||u+w>1)continue;
      float s=g.dot(q)/det;
      if(s<.0002f||s>=t)continue;
-     if(f.kind==39 && abs(o.x+d.x*s)<1.46f && abs(remainderf((o.z+d.z*s)*10-.5f,1.f))<.303f)continue;
+     if(f.slotted && abs(o.x+d.x*s)<rack.edge && abs(remainderf((o.z+d.z*s)*rack.frequency-.5f,1.f))<rack.halfGap)continue;
      t=s;hit=k;
    }
  }
@@ -115,7 +117,7 @@ Light shade(Vec o,Vec n,int samples){
      if(normal.dot(d)>0)normal=normal*(-1.f);
      Vec p=o+d*ray.t+normal*.003f;
      Vec l=Vec{0,2.918f,p.z+1.6f*cosf(a)}-p;
-     float albedo=f.kind==31||f.kind==37?.65f:f.kind==34?.08f:.19f;
+     float albedo=f.albedo;
      float t=normal.dot(l);
      if(t>0)bounce+=albedo*t/(.38f+l.dot(l))*visibility(p,l,.998f);
    }
@@ -136,7 +138,9 @@ Light shade(Vec o,Vec n,int samples){
 int main(int argc,char** argv){
  if(argc!=3)return 1;
  ifstream in(argv[1],ios::binary);
- float meta[6];in.read((char*)meta,sizeof meta);
+ float meta[9];in.read((char*)meta,sizeof meta);
+ if(!in)return 2;
+ rack={meta[6],meta[7],meta[8]};
  int width=meta[0],height=meta[1];
  const float saloonStart=meta[4],saloonEnd=meta[5];
  faces.resize(meta[2]);

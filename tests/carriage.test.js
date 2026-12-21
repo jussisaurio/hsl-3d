@@ -1,3 +1,9 @@
+import { headFinish } from "../domain/head-parts.js";
+import {
+  carriageFinish,
+  chartFinishes,
+  traceSurface,
+} from "../domain/carriage-materials.js";
 import { train } from "../domain/train.js";
 import assert from "node:assert/strict";
 import * as T from "three";
@@ -19,7 +25,7 @@ for (const g of [body, glass]) {
 const { position, coat } = glass.attributes;
 assert.equal(position.count, 44 * 6);
 for (let i = 0; i < position.count; i += 6) {
-  assert.equal(coat.getW(i), 13);
+  assert.equal(coat.getW(i), carriageFinish.glass);
   const right = Math.sign(position.getX(i));
   const z = (position.getZ(i) + position.getZ(i + 2)) / 2;
   const ray = new T.Raycaster(
@@ -62,7 +68,7 @@ for (const portrait of [false, true])
     if (view === "seat") {
       const screen = [];
       for (let i = 0; i < body.attributes.position.count; i++) {
-        if (body.attributes.coat.getW(i) !== 43) continue;
+        if (body.attributes.coat.getW(i) !== carriageFinish.monitor) continue;
         const pt = new T.Vector3().fromBufferAttribute(
           body.attributes.position,
           i,
@@ -116,12 +122,15 @@ const attr = body.attributes;
 // from the lower mouth marker in this head's own coordinate range.
 let highest = -Infinity;
 for (let i = 0; i < attr.position.count; i++)
-  if (attr.coat.getW(i) === 23 && attr.uv.getX(i) === nearest.slot)
+  if (
+    attr.coat.getW(i) === headFinish.fallback &&
+    attr.uv.getX(i) === nearest.slot
+  )
     highest = Math.max(highest, attr.position.getY(i));
 let eyes = 0;
 for (let i = 0; i < attr.position.count; i++) {
   if (
-    attr.coat.getW(i) !== 23 ||
+    attr.coat.getW(i) !== headFinish.fallback ||
     attr.uv.getX(i) !== nearest.slot ||
     attr.position.getY(i) < highest - 0.025
   )
@@ -130,8 +139,8 @@ for (let i = 0; i < attr.position.count; i++) {
   const ray = new T.Raycaster(origin, target.sub(origin).normalize());
   const hit = ray
     .intersectObject(interior)
-    .find((h) => attr.coat.getW(h.face.a) !== 23);
-  assert.equal(Math.floor(attr.coat.getW(hit.face.a)), 22);
+    .find((h) => attr.coat.getW(h.face.a) !== headFinish.fallback);
+  assert.equal(Math.floor(attr.coat.getW(hit.face.a)), headFinish.skin);
   eyes++;
 }
 assert.equal(eyes, 12);
@@ -170,6 +179,32 @@ import { nearestStop } from "../domain/route-stops.js";
 const mapped = closeModel("train").body;
 const charts = [];
 const layout = layoutCarriage(mapped, (chart) => charts.push(chart));
+const ids = Object.values(carriageFinish);
+assert.equal(new Set(ids).size, ids.length);
+for (const tag of [
+  ...Object.values(headFinish),
+  headFinish.skin + 0.25,
+  carriageFinish.passenger,
+  carriageFinish.glass,
+])
+  assert.equal(traceSurface(tag), undefined);
+assert.equal(traceSurface(carriageFinish.rack).slotted, true);
+assert.deepEqual(
+  new Set(charts.map(({ i }) => mapped.attributes.coat.getW(i))),
+  new Set(chartFinishes),
+);
+const altered = mapped.clone();
+const { normal, position: points, coat: tags } = altered.attributes;
+const rider = Array.from(tags.array).findIndex(
+  (value, i) => i % 4 === 3 && value === carriageFinish.passenger,
+);
+assert.ok(rider >= 0);
+const vertex = Math.floor(rider / 4);
+points.setY(vertex, points.getY(vertex) + 0.1);
+assert.deepEqual(layoutCarriage(altered), layout);
+const corner = charts[0].i;
+normal.setX(corner, normal.getX(corner) + 0.1);
+assert.notEqual(layoutCarriage(altered).signature, layout.signature);
 const raw = gunzipSync(readFileSync("public/carriage-light.bin"));
 const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
 const map = decodeCarriageLight(buf, layout);
