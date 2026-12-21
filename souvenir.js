@@ -1,14 +1,23 @@
 import { offsetText } from "./presentation/vehicle-report.js";
 
-// Three printing inks per service over a warm paper stock. The first is
-// the vehicle livery, the second is for trim and the third is the sky.
+// The same plate prints both the full ticket and the miniature stamp.
+function coach(tools, { mode, line, to }, { paint, accent }) {
+  landVehicle(tools, mode, line, to, paint, accent);
+}
+function vessel(tools, { line }, { paint, accent }) {
+  boat(tools, line, paint, accent);
+}
 const plates = {
-  bus: ["#125da1", "#83d1db", "#9dced2", "BUS"],
-  tram: ["#087463", "#ffc947", "#abd8c9", "TRAM"],
-  train: ["#644383", "#d4afd1", "#e7b9ac", "TRAIN"],
-  metro: ["#ce4224", "#fc942b", "#94c3ce", "METRO"],
-  ferry: ["#19728a", "#e45031", "#95d4da", "FERRY"],
+  bus: { paint: "#125da1", accent: "#83d1db", sky: "#9dced2", draw: coach },
+  tram: { paint: "#087463", accent: "#ffc947", sky: "#abd8c9", draw: coach },
+  train: { paint: "#644383", accent: "#d4afd1", sky: "#e7b9ac", draw: coach },
+  metro: { paint: "#ce4224", accent: "#fc942b", sky: "#94c3ce", draw: coach },
+  ferry: { paint: "#19728a", accent: "#e45031", sky: "#95d4da", draw: vessel },
 };
+function plateFor(mode) {
+  if (!Object.hasOwn(plates, mode)) throw RangeError("Unknown print mode");
+  return plates[mode];
+}
 const paper = "#fff1ce",
   ink = "#123447",
   sun = "#ffca45",
@@ -447,18 +456,23 @@ function stub({ c, box, path, label, dot }, data, paint, mode) {
     Number.isFinite(speed) && speed >= 0
       ? Math.round(speed * 3.6) + " km/h"
       : "—";
-  const pairs = [
-    [mode, id],
-    ["SPEED", velocity],
-    ["TIMING", offsetText(delay)],
-    [online ? "LIVE" : "REPLAY", local],
-    [day, "№ " + number],
+  const fieldsToPrint = [
+    { key: mode, value: id },
+    { key: "SPEED", value: velocity },
+    { key: "TIMING", value: offsetText(delay) },
+    { key: online ? "LIVE" : "REPLAY", value: local },
+    { key: day, value: "№ " + number, keyWidth: 156 },
   ];
-  pairs.forEach(([key, value], i) => {
-    const y = 275 + i * 41;
-    label(ink, key, 0, y, 22, i === 4 ? 156 : 90, mono);
-    label(ink, value, 300, y, 23, i === 4 ? 135 : 201, mono, "right");
-    if (i < 4) box("#bcaf8d", 0, y + 11, 300, 1);
+  const top = 275,
+    bottom = 439,
+    width = 300,
+    gap = 9;
+  const spacing = (bottom - top) / Math.max(1, fieldsToPrint.length - 1);
+  fieldsToPrint.forEach(({ key, value, keyWidth = 90 }, i) => {
+    const y = top + i * spacing;
+    label(ink, key, 0, y, 22, keyWidth, mono);
+    label(ink, value, width, y, 23, width - keyWidth - gap, mono, "right");
+    if (i + 1 < fieldsToPrint.length) box("#bcaf8d", 0, y + 11, width, 1);
   });
   c.save();
   c.translate(150, 502);
@@ -540,9 +554,8 @@ function inspector({ c, at, dot, path, box }) {
 
 export function drawTicket(canvas, snapshot) {
   const { mode, serial } = snapshot;
-  const [paint, accent, sky, title] = Object.hasOwn(plates, mode)
-    ? plates[mode]
-    : plates.bus;
+  const plate = plateFor(mode);
+  const { paint, sky } = plate;
   const clean = (s) => String(s ?? "").trim() || "—";
   const data = {
     ...snapshot,
@@ -565,8 +578,7 @@ export function drawTicket(canvas, snapshot) {
     c.clip();
     skyline(tools, sky, random);
     if (snapshot.inspector) inspector(tools);
-    if (mode === "ferry") boat(tools, data.line, paint, accent);
-    else landVehicle(tools, mode, data.line, data.to, paint, accent);
+    plate.draw(tools, data, plate);
     c.globalAlpha = 0.33;
     for (let i = 0; i < 530; i++)
       box(
@@ -577,7 +589,7 @@ export function drawTicket(canvas, snapshot) {
         1 + random() * 1.5,
       );
   });
-  at(920, 34, () => stub(tools, data, paint, title));
+  at(920, 34, () => stub(tools, data, paint, mode.toUpperCase()));
   c.globalCompositeOperation = "destination-out";
   for (let y = 0; y <= 600; y += 15)
     dot(ink, 884, y, y === 0 || y === 600 ? 18 : 4);
@@ -590,6 +602,14 @@ export function drawTicket(canvas, snapshot) {
   return canvas;
 }
 
-
 // The album uses the original printing plates and a separate page layout.
-export const printShop = {printTools, skyline, landVehicle, boat, inspector, grain, plates, paper, ink, sun};
+export const printShop = {
+  printTools,
+  skyline,
+  inspector,
+  grain,
+  plateFor,
+  paper,
+  ink,
+  sun,
+};

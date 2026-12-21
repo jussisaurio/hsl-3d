@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { modes } from "../domain/observation.js";
 import { drawTicket } from "../souvenir.js";
 
 // Canvas commands are recorded rather than rasterized. Verify the print
@@ -58,7 +59,7 @@ const trip = {
   time: Date.UTC(2026, 0, 1, 22, 18, 40) / 1000,
 };
 const plates = new Set();
-for (const mode of ["bus", "tram", "train", "metro", "ferry"]) {
+for (const mode of modes) {
   const commands = print({ ...trip, mode });
   const texts = commands.filter(([k]) => k === "fillText").map(([, s]) => s);
   for (const s of [
@@ -78,7 +79,8 @@ for (const mode of ["bus", "tram", "train", "metro", "ferry"]) {
   plates.add(JSON.stringify(commands.filter(([k]) => k === "fill")));
   assert.deepEqual(print({ ...trip, mode }), commands);
 }
-assert.equal(plates.size, 5);
+assert.equal(plates.size, modes.length);
+assert.throws(() => print({ ...trip, mode: "unknown" }), /Unknown print mode/);
 const replay = print({
   mode: "bus",
   time: Date.UTC(2026, 6, 1, 12) / 1000,

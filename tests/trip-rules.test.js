@@ -10,7 +10,13 @@ import {
   inspectorRank,
 } from "../domain/trip-games.js";
 import { inspectionRound } from "../inspection-round.js";
-import { readBook, fileTicket, ticketLimit, recordScore } from "../trip-book.js";
+import {
+  readBook,
+  fileTicket,
+  ticketCandidate,
+  ticketLimit,
+  recordScore,
+} from "../trip-book.js";
 import { stampLayout } from "../presentation/stamp-layout.js";
 
 import { modes } from "../domain/observation.js";
@@ -90,14 +96,17 @@ test("new tickets respect the same capacity and inspector reward after reload", 
   const book = readBook(null);
   for (let serial = 1; serial <= ticketLimit + 1; serial++) {
     if (serial > ticketLimit) recordScore(book.signs, signCount(), signCount());
-    fileTicket(book, {
-      serial,
-      id: "v",
-      line: "1",
-      mode: "tram",
-      time: 0,
-      to: "Test",
-    });
+    fileTicket(
+      book,
+      {
+        id: "v",
+        line: "1",
+        mode: "tram",
+        time: 0,
+        to: "Test",
+      },
+      () => {},
+    );
   }
   const restored = readBook({ getItem: () => JSON.stringify(book) });
   assert.equal(restored.tickets.length, ticketLimit);
@@ -156,15 +165,67 @@ test("older saves keep scores and rewards when a new round length is introduced"
   assert.equal(book.guesses[3000], 2800);
   assert.ok(recordScore(book.guesses, 900, 1000));
   assert.ok(!recordScore(book.guesses, 899, 1000));
-  const first = { serial: 1 };
-  fileTicket(book, first);
+  const first = fileTicket(book, {}, () => {});
   assert.ok(!first.inspector);
   assert.ok(recordScore(book.signs, 5, 5));
   const saved = load(book);
   assert.deepEqual(saved.signs, { 5: 5, 7: 5 });
-  const next = { serial: 2 };
-  fileTicket(saved, next);
+  const next = fileTicket(saved, {}, () => {});
   assert.ok(next.inspector);
   assert.throws(() => recordScore(book.signs, 6, 5), RangeError);
   assert.deepEqual(load({ signs: { 0: 0, 7: 8, wat: 2 } }).signs, {});
+});
+
+test("failed prints preserve a full book and retry uses the same serial and reward", () => {
+  const snapshot = Object.freeze({
+    mode: "bus",
+    line: "67",
+    id: "a",
+    to: "Torpparinmäki",
+    time: 70,
+  });
+  const tickets = Array.from({ length: ticketLimit }, (_, i) => ({
+    ...snapshot,
+    serial: ticketLimit - i,
+    mode: i === ticketLimit - 1 ? "ferry" : "bus",
+  }));
+  const book = readBook({
+    getItem: () => JSON.stringify({ tickets, serial: 1, signs: { 5: 5 } }),
+  });
+  const before = structuredClone(book);
+  assert.throws(
+    () =>
+      fileTicket(book, snapshot, (ticket, staged) => {
+        assert.equal(ticket.serial, ticketLimit + 1);
+        assert.equal(ticket.inspector, true);
+        assert.equal(staged.length, ticketLimit);
+        assert.equal(staged[0], ticket);
+        assert(!staged.some((t) => t.mode === "ferry"));
+        throw Error("canvas unavailable");
+      }),
+    /canvas unavailable/,
+  );
+  assert.deepEqual(book, before);
+  const retry = fileTicket(book, snapshot, () => {});
+  assert.equal(retry.serial, ticketLimit + 1);
+  assert.equal(retry.inspector, true);
+  assert.equal(book.tickets[0], retry);
+  assert.equal(book.tickets.length, ticketLimit);
+});
+
+test("stamp and ticket candidates ignore future, stale, selected and other-mode reports", () => {
+  const bus = { id: "fresh", mode: "bus", time: 91 };
+  const selected = { ...bus, id: "selected", time: 100 };
+  const vehicles = [
+    { ...bus, time: 101 },
+    { ...bus, time: 90 },
+    { ...selected },
+    { ...bus, mode: "train" },
+    bus,
+  ];
+  assert.equal(
+    ticketCandidate({ vehicles, time: 100 }, "bus", selected, () => 0),
+    bus,
+  );
+  assert.equal(ticketCandidate({ vehicles, time: 100 }, "tram"), undefined);
 });

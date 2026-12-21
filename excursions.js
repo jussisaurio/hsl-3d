@@ -20,6 +20,7 @@ import {
   recordScore,
   ticketLimit,
   fileTicket,
+  ticketCandidate,
   key,
   souvenir,
 } from "./trip-book.js";
@@ -780,21 +781,19 @@ export function excursions(api) {
     peek();
   }
   function machine() {
-    const { vehicles, observed: current, time, online } = api.state();
+    const sample = api.state();
+    const { observed: current, time, online } = sample;
     const collected = new Set(book.tickets.map((t) => t.mode));
     const actions = { book: collection, sheet };
     const options = [];
     if (current) options.push(current);
     for (const mode of modes) {
-      const candidates = vehicles.filter(
-        (v) => v.mode === mode && v !== current && Math.abs(time - v.time) < 10,
-      );
-      if (candidates.length)
-        options.push(candidates[Math.floor(Math.random() * candidates.length)]);
+      const candidate = ticketCandidate(sample, mode, current);
+      if (candidate) options.push(candidate);
     }
     const list = options
       .map((v, i) => {
-        const ticket = souvenir(v, online, time, book.serial + 1);
+        const ticket = souvenir(v, online, time);
         actions[i] = () => issue(ticket);
         return button(
           i,
@@ -832,9 +831,10 @@ export function excursions(api) {
       actions,
     );
   }
-  function file(ticket) {
-    fileTicket(book, ticket);
+  function file(snapshot, render) {
+    const ticket = fileTicket(book, snapshot, render);
     save();
+    return ticket;
   }
   async function sheet() {
     page("Stamp sheet", "<h3>Finding the perforator…</h3>");
@@ -853,20 +853,24 @@ export function excursions(api) {
       if (token === feature.revision()) empty("Printer offline", machine);
     }
   }
-  async function issue(ticket, existing = false, fromSheet = false) {
+  async function issue(snapshot, existing = false, fromSheet = false) {
     page("Ticket machine", "<h3>Printing…</h3>");
     const token = feature.revision();
-    let drawTicket;
+    let ticket = snapshot;
+    const art = document.createElement("canvas");
     try {
-      ({ drawTicket } = await import("./souvenir.js"));
-    } catch {
-      if (token === feature.revision()) empty("Printer offline", machine);
+      const { drawTicket } = await import("./souvenir.js");
+      if (token !== feature.revision()) return;
+      if (existing) drawTicket(art, snapshot);
+      else ticket = file(snapshot, (issued) => drawTicket(art, issued));
+    } catch (error) {
+      if (token !== feature.revision()) return;
+      console.warn("Ticket unavailable", error);
+      page("Ticket machine", "<h3>Printer offline</h3>" + button("retry", "Try again", "primary"), {
+        retry: () => issue(snapshot, existing, fromSheet),
+      });
       return;
     }
-    if (token !== feature.revision()) return;
-    const art = document.createElement("canvas");
-    if (!existing) file(ticket);
-    drawTicket(art, ticket);
     page(
       "Ticket machine",
       `<div id="ticket-print"></div>
@@ -912,7 +916,7 @@ export function excursions(api) {
       if (kind === "sheet") return sheet();
       if (kind === "challenge") return lost(0, 0, null, seed);
       if (kind === "ticket") {
-        if (ticket) issue(souvenir(ticket.vehicle, ticket.online, ticket.time, book.serial + 1));
+        if (ticket) issue(souvenir(ticket.vehicle, ticket.online, ticket.time));
         else machine();
       } else menu();
     },

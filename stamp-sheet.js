@@ -2,21 +2,11 @@ import { modes } from "./domain/observation.js";
 import { labels, transitModes } from "./presentation/transit-modes.js";
 import { stampLayout } from "./presentation/stamp-layout.js";
 import { printShop } from "./souvenir.js";
-import { souvenir } from "./trip-book.js";
+import { souvenir, ticketCandidate } from "./trip-book.js";
 import "./stamp-sheet.css";
 
-const {
-  printTools,
-  skyline,
-  landVehicle,
-  boat,
-  inspector,
-  grain,
-  plates,
-  paper,
-  ink,
-  sun,
-} = printShop;
+const { printTools, skyline, inspector, grain, plateFor, paper, ink, sun } =
+  printShop;
 const sheet = stampLayout(modes);
 const stock = "#e8d4a9";
 const date = new Intl.DateTimeFormat("fi-FI", {
@@ -133,9 +123,8 @@ function setting(tools, mode, sky, random) {
 function stamp(tools, { mode, kind, number }, ticket, complete) {
   const { c, box, dot, at, label, path } = tools;
   const special = kind === "bonus";
-  const [paint, accent, sky] = special
-    ? ["#b53627", sun, "#90c9cb"]
-    : plates[mode];
+  const plate = special ? { paint: "#b53627", sky: "#90c9cb" } : plateFor(mode);
+  const { paint, sky } = plate;
   const earned = special ? complete : !!ticket;
   box(earned ? paper : "#f3e5c4", 0, 0, 500, 450);
   for (let n = 0; n < 500; n += 20) {
@@ -221,10 +210,18 @@ function stamp(tools, { mode, kind, number }, ticket, complete) {
           box(paper, -120, -74, 240, 148);
           path(ink, "M-117 -71L0 19L117 -71M-117 71L-27 0M117 71L27 0", 6);
           dot(paint, 0, 17, 26);
-          label(paper, "5", 0, 30, 37, 42, "monospace", "center");
+          label(
+            paper,
+            String(modes.length),
+            0,
+            30,
+            37,
+            42,
+            "monospace",
+            "center",
+          );
         });
-      } else if (mode === "ferry") boat(tools, ticket.line, paint, accent);
-      else landVehicle(tools, mode, ticket.line, ticket.to, paint, accent);
+      } else plate.draw(tools, ticket, plate);
     },
     456 / 828,
   );
@@ -341,18 +338,27 @@ export function stampSheet({
   saved,
 }) {
   const actions = { machine };
-  const canvas = document.createElement("canvas");
-  canvas.width = sheet.width;
-  canvas.height = sheet.height;
-  const tickets = new Map();
+  let canvas, tickets;
+  function preview(collection) {
+    const next = new Map();
+    for (const ticket of collection)
+      if (!next.has(ticket.mode)) next.set(ticket.mode, ticket);
+    const art = document.createElement("canvas");
+    art.width = sheet.width;
+    art.height = sheet.height;
+    draw(art, next);
+    if (canvas) canvas.replaceWith(art);
+    else grid.prepend(art);
+    canvas = art;
+    tickets = next;
+  }
   for (const mode of modes)
     actions[mode] = () => {
       if (tickets.has(mode)) return view(tickets.get(mode));
-      const { vehicles, time, online } = state();
-      const fresh = vehicles.filter(
-        (v) => v.mode === mode && time - v.time >= 0 && time - v.time <= 9,
-      );
-      if (!fresh.length) {
+      const sample = state();
+      const { time, online } = sample;
+      const vehicle = ticketCandidate(sample, mode);
+      if (!vehicle) {
         status.textContent =
           labels[mode] +
           " · No fresh reports. The stamp office will remain open.";
@@ -368,9 +374,16 @@ export function stampSheet({
         }
         return;
       }
-      const vehicle = fresh[Math.floor(Math.random() * fresh.length)];
-      const ticket = souvenir(vehicle, online, time, book.serial + 1);
-      file(ticket);
+      let ticket;
+      try {
+        ticket = file(souvenir(vehicle, online, time), (_, collection) =>
+          preview(collection),
+        );
+      } catch (error) {
+        console.warn("Stamp unavailable", error);
+        status.textContent = "Printer offline. Tap the stamp to try again.";
+        return;
+      }
       // A full book can lose an older mode on eviction.
       update(
         labels[mode] +
@@ -403,7 +416,6 @@ export function stampSheet({
   );
   const grid = document.querySelector("#excursion .stamp-grid");
   const status = document.querySelector("#excursion .stamp-note");
-  grid.append(canvas);
   grid.style.setProperty("--sheet-aspect", sheet.width / sheet.height);
   const controls = new Map();
   for (const { mode, kind, style } of sheet.slots) {
@@ -415,11 +427,9 @@ export function stampSheet({
     controls.set(mode, el);
   }
   function update(message) {
-    tickets.clear();
     const descriptions = [];
     for (const mode of modes) {
-      const t = book.tickets.find((t) => t.mode === mode);
-      if (t) tickets.set(mode, t);
+      const t = tickets.get(mode);
       const desc = labels[mode] + (t ? " " + t.line + " to " + t.to : "");
       controls.get(mode).title = t
         ? "View " + desc
@@ -445,7 +455,7 @@ export function stampSheet({
         : "Tap + to print a ticket. Collect all modes for the gull.");
     if (!saved())
       status.append(" Temporary collection. Save a PNG before leaving.");
-    draw(canvas, tickets);
   }
+  preview(book.tickets);
   update();
 }

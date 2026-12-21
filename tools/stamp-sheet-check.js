@@ -49,6 +49,34 @@ try {
       assert(!loaded.some((x) => x.includes("stamp-sheet")));
       await open();
       await shot("empty");
+      if (!live) {
+        const before = await p.evaluate((k) => localStorage.getItem(k), key);
+        await p.evaluate(() => {
+          const original = HTMLCanvasElement.prototype.getContext;
+          const sheet = document.querySelector(".stamp-grid canvas");
+          HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+            if (
+              kind === "2d" &&
+              this.width === sheet.width &&
+              this.height === sheet.height
+            ) {
+              HTMLCanvasElement.prototype.getContext = original;
+              return null;
+            }
+            return original.call(this, kind, ...args);
+          };
+        });
+        await go("bus");
+        assert.match(await p.innerText(".stamp-note"), /Printer offline/);
+        assert.equal(
+          await p.evaluate((k) => localStorage.getItem(k), key),
+          before,
+        );
+        assert.match(
+          await p.getAttribute('.stamp-grid [data-go="bus"]', "title"),
+          /^Print/,
+        );
+      }
       for (const mode of modes) {
         if (mode === "ferry") {
           await go("ferry");

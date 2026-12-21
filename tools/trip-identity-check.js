@@ -1,3 +1,4 @@
+import { key } from "../trip-book.js";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
@@ -53,9 +54,30 @@ try {
     site.resolvedUrls.local[0] + "?recording&station=day&view=junction",
   );
   await page.waitForFunction(() => window.readySnapshot?.());
-  await page.evaluate(() => window.printSnapshot());
+  await page.evaluate(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      if (kind === "2d" && this.width === 1260 && this.height === 600) {
+        HTMLCanvasElement.prototype.getContext = original;
+        window.refusedPrint = true;
+        return null;
+      }
+      return original.call(this, kind, ...args);
+    };
+    window.printSnapshot();
+  });
+  await page.waitForFunction(() => window.refusedPrint);
+  const count = () =>
+    page.evaluate(
+      (k) => JSON.parse(localStorage.getItem(k))?.tickets?.length ?? 0,
+      key,
+    );
+  assert.equal(await count(), 0, "failed printing filed a ticket");
+  await page.click('#excursion [data-go="retry"]');
+
   const canvas = page.locator("#ticket-print canvas");
   await canvas.waitFor();
+  assert.equal(await count(), 1);
   assert.match(await canvas.getAttribute("aria-label"), /Original destination/);
   await page.click('#excursion [data-go="close"]');
   await page.click("#trips");

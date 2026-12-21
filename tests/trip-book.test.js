@@ -12,7 +12,7 @@ const v = {
   speed: 5,
   delay: 0,
 };
-const t = souvenir(v, true, 50.9, 1);
+const t = { ...souvenir(v, true, 50.9), serial: 1 };
 v.speed = 18;
 assert.equal(t.speed, 5);
 assert.equal(t.time, 50);
