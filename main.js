@@ -1075,8 +1075,8 @@ function screen(x, z, y = 4, out = {}) {
   out.visible = vector.z < 1 && vector.z > 0;
   return out;
 }
-// Reuse the last street draw's cars and fully open, detailed bus cabins.
 const platform = createStreetPlatform({
+  sampleCars: traffic.sample,
   history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt,
   shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
 });
@@ -1260,16 +1260,15 @@ function frame(now) {
     const mirrorView = planGlazing(camera, dist, quality, now);
     // @frame crowd
     const crowd = sampleCrowd(street, now * 0.001, daylight.value, platform);
+    // @frame traffic
+    // @ride cars
+    cars = platform.resolve(crowd, session.walking ? camera.position : null, idleLocal ? 1/targetRate : 0);
+    // @frame streetdraw
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
       eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible,
       umbrellas: activeWeather?.prepareCrowd(now, online),
     });
-    // @frame traffic
-    const crossings = platform.trafficPeople(pedestrians, session.walking ? camera.position : null);
-    // @ride cars
-    cars = traffic.sample(street, platform, crossings, idleLocal ? 1/targetRate : 0);
-    platform.cars = cars;
     traffic.draw(cars, street, camera.position, roadView, mirrorView);
   }
   // @ride sound

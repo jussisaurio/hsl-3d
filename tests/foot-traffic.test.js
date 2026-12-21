@@ -50,13 +50,12 @@ test("street trajectories and transfer input survive camera, filter and draw bud
     traffic.walkers(tile, lanes);
     const frames = [],
       select = createCrowdDrawList();
-    const platform = {
-      transfers: {
-        released: [],
-        used: new WeakSet(),
-        step(actors) {
-          frames.push(actors.map((p) => [p.px, p.pz, p.vx, p.vz, p.phase]));
-        },
+    const platform = createStreetPlatform({ sampleCars: () => [] });
+    platform.transfers = {
+      released: [],
+      used: new WeakSet(),
+      step(actors) {
+        frames.push(actors.map((p) => [p.px, p.pz, p.vx, p.vz, p.phase]));
       },
     };
     for (let i = 0; i < 60; i++) {
@@ -69,6 +68,7 @@ test("street trajectories and transfer input survive camera, filter and draw bud
         1,
         platform,
       );
+      platform.resolve({ actors, radius: 130, nearbySidewalks: traffic.nearbySidewalks }, null, 0);
       const draw = select(actors, limit, filter, eye);
       assert.equal(draw.length, Math.min(limit, actors.length));
     }

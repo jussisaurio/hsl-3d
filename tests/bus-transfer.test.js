@@ -415,12 +415,21 @@ test("street transfer loading retries without changing door state or reviving an
 });
 
 test("street traffic sees a grounded walker without changing the audiovisual crowd", () => {
-  const platform = createStreetPlatform({ height: () => 10 });
+  let peopleSeen;
+  const platform = createStreetPlatform({
+    height: () => 10,
+    sampleCars(_street, _platform, people) {
+      peopleSeen = people;
+      return [];
+    },
+  });
   const crowd = Object.freeze([{ px: 1, pz: 2 }]);
   function step(clock, x, y = 11.7, range = 50) {
     platform.sample({ actors: [], online: false }, clock, range, []);
-    if (Number.isFinite(range))
-      return platform.trafficPeople(crowd, x == null ? null : { x, y, z: 3 });
+    if (Number.isFinite(range)) {
+      platform.resolve({ actors: crowd, range, radius: 100 }, x == null ? null : { x, y, z: 3 }, 0);
+      return peopleSeen;
+    }
   }
   const people = step(1, 0);
   assert.equal(people.length, 2);
@@ -621,7 +630,9 @@ test("retiring the landing during an exit keeps the passenger aboard until a new
 
 test("an empty mapped sidewalk supports alighting without a passing pedestrian", () => {
   const { world, update, body } = nextStop();
-  world.transfers = update;
+  let cars = [];
+  const platform = createStreetPlatform({ ...world, sampleCars: () => cars });
+  platform.transfers = update;
   const traffic = createFootTraffic();
   const tile = { x: 0, y: 0, key: tileKey(0, 0) };
   const paths = [];
@@ -629,16 +640,26 @@ test("an empty mapped sidewalk supports alighting without a passing pedestrian",
   const group = traffic.walkers(tile, new Float32Array(paths));
   assert.equal(group.people.filter((p) => !p.market).length, 0);
   function sample(time) {
-    world.time = world.clock = time;
-    update.begin(world);
-    return traffic.sample(60, 0, 100, time, true, 1, world);
+    platform.sample({ time, online: true, actors: world.vehicles }, time, 30, world.stops);
+    const actors = traffic.sample(60, 0, 100, time, true, 1, platform);
+    const crowd = { x: 60, z: 0, range: 30, radius: 100, actors, nearbySidewalks: traffic.nearbySidewalks };
+    assert.equal(platform.resolve(crowd, null, 0), cars);
+    return actors;
   }
+  // The old view was clear. Traffic in the new view must block the first
+  // attempt, then a clear reading must allow an immediate retry.
+  platform.cars = [];
+  cars = [{ x: 62.4, z: -10, dx: 0, dz: 1, speed: 6 }];
   assert.deepEqual(sample(80), [body]);
-  assert.deepEqual(sample(82), [body]);
+  sample(80.4);
+  assert.equal(body.px, 60.68);
+  cars = [];
+  sample(80.7);
+  assert.deepEqual(sample(82.4), [body]);
   assert.equal(body.vehicleId, undefined);
   assert.equal(body.corridor, group.corridor);
   assert.deepEqual(update.released, [body]);
-  assert.equal(sample(82.1).length, 1);
+  assert.equal(sample(82.5).length, 1);
   traffic.walkers(tile);
-  assert.equal(sample(82.2).length, 0);
+  assert.equal(sample(82.6).length, 0);
 });

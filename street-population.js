@@ -33,5 +33,5 @@ export function sampleCrowd(
     level,
     platform,
   );
-  return { x, z, range, radius, time, actors };
+  return { x, z, range, radius, time, actors, nearbySidewalks: population.nearbySidewalks };
 }

@@ -24,6 +24,7 @@ test("diagnostic transforms compile against the current frame and route renderer
     "stops",
     "crowd",
     "traffic",
+    "streetdraw",
     "lights",
     "sun",
     "fleet",

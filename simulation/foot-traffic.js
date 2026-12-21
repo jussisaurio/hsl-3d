@@ -213,9 +213,14 @@ export function createFootTraffic(stations = new Map()) {
     } else paths.delete(entry);
     return group;
   }
+  function groups() {
+    return ordered ??= [...paths.values()].sort(
+      (a, b) => a.entry.x - b.entry.x || a.entry.y - b.entry.y,
+    );
+  }
   function* nearbySidewalks(x, z, reach) {
     const extent = reach + tileSize / 2;
-    for (const { entry, sidewalks } of ordered) {
+    for (const { entry, sidewalks } of groups()) {
       if (Math.abs((entry.x + 0.5) * tileSize - x) > extent ||
           Math.abs((entry.y + 0.5) * tileSize - z) > extent) continue;
       yield* sidewalks;
@@ -225,10 +230,7 @@ export function createFootTraffic(stations = new Map()) {
     actors.length = 0;
     if (!(radius > 0)) return actors;
     const transfers = platform?.transfers;
-    ordered ??= [...paths.values()].sort(
-      (a, b) => a.entry.x - b.entry.x || a.entry.y - b.entry.y,
-    );
-    for (const group of ordered) {
+    for (const group of groups()) {
       const tile = group.entry;
       if (group.station?.near(x, z, radius)) {
         group.riders ??= group.station.create(coat);
@@ -283,8 +285,7 @@ export function createFootTraffic(stations = new Map()) {
     );
     steer(actors);
     clearMarketStalls(actors);
-    transfers?.step(actors, platform, nearbySidewalks);
     return actors;
   }
-  return { walkers, sample };
+  return { walkers, sample, nearbySidewalks };
 }

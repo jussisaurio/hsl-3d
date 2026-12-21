@@ -140,7 +140,7 @@ const edits = {
     if(window.bt.time>=170 && !window.bt.moved){window.bt.moved=true;goToPlace(...window.bt.camera2);dist=targetDist;}
     if(!window.bt.started){ window.bt.started=true; goToPlace(...window.bt.camera); dist=targetDist; }`,
     ],
-    ["platform.cars = cars;", "platform.cars = [];"],
+    ["sampleCars: traffic.sample,", "sampleCars: () => [],"],
   ],
   "vehicles.js": [
     [
@@ -153,9 +153,15 @@ const edits = {
       }`,
     ],
   ],
+  "street-population.js": [
+    ["nearbySidewalks: population.nearbySidewalks", "nearbySidewalks: () => window.bt.moved ? [window.bt.lane] : []"],
+  ],
+  "street-platform.js": [
+    ["return platform.cars;", "window.bt.count=crowd.actors.length; return platform.cars;"],
+  ],
   "foot-traffic.js": [
     [
-      "transfers?.step(actors, platform, nearbySidewalks);",
+      "clearMarketStalls(actors);",
       `
     const b=window.bt;
     b.p ??= Object.assign(pedestrian(b.walker),{dt:.016,walk:1,time:1,vx:b.walker.dx,vz:b.walker.dz});
@@ -164,8 +170,7 @@ const edits = {
     if(walking) actors.push(b.body);
     if(!platform?.transfers?.used.has(b.p)) actors.push(b.p);
     b.open=platform.open?.length;
-    transfers?.step(actors, platform, () => b.moved ? [b.lane] : []);
-    b.count=actors.length;
+
     `,
     ],
   ],

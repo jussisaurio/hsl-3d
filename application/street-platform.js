@@ -5,7 +5,7 @@ import { createDoorMotion } from "../simulation/bus-door-motion.js";
 
 // The local street simulation has a bounded footprint. Door state and
 // existing riders continue across changes in detail and transport filters.
-export function createStreetPlatform({ history, height, obstacles, roof, shelterHeight = height },
+export function createStreetPlatform({ history, height, obstacles, roof, shelterHeight = height, sampleCars },
   loadTransfers = () => import("../simulation/bus-transfer.js")) {
   const shelters = createShelterLife();
   const wheels = createWheelMotion();
@@ -14,7 +14,7 @@ export function createStreetPlatform({ history, height, obstacles, roof, shelter
   let loading = false, retryAt = 0;
   const platform = {
     history, height, obstacles, roof,
-    wheels, doors, shelters, sample, trafficPeople,
+    wheels, doors, shelters, sample, resolve,
     transfers: null,
     cars: undefined,
   };
@@ -48,6 +48,17 @@ export function createStreetPlatform({ history, height, obstacles, roof, shelter
     for (let i = 0; i < crowd.length; i++) crossings[i] = crowd[i];
     crossings[crowd.length] = player;
     return crossings;
+  }
+
+  // Cars yield to this frame's ground walkers. Door crossings are only
+  // committed once we know where those cars actually ended up. Keep the
+  // player out of the passenger pool and borrowed draw/audio lists.
+  function resolve(crowd, eye, period) {
+    const crossings = trafficPeople(crowd.actors, eye);
+    platform.cars = sampleCars(crowd, platform, crossings, period);
+    if (crowd.radius > 0)
+      platform.transfers?.step(crowd.actors, platform, crowd.nearbySidewalks);
+    return platform.cars;
   }
 
   function sample(feed, clock, range, stops) {
