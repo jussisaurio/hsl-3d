@@ -20,7 +20,7 @@ const site = await createServer({
         x:camera.position.x, y:camera.position.y, z:camera.position.z, height:camera.position.y-freeCameraGround(camera.position.x,camera.position.z),
         right:camera.matrixWorld.elements[0], rz:camera.matrixWorld.elements[2],
         forward:-camera.matrixWorld.elements[8], fz:-camera.matrixWorld.elements[10],
-        vertical:-camera.matrixWorld.elements[9], range:dist, fov:camera.fov, near:camera.near, now
+        vertical:-camera.matrixWorld.elements[9], range:dist, mode:session.view, head:rideLens.yaw, fov:camera.fov, near:camera.near, now
       };`,
         );
       },
@@ -340,6 +340,23 @@ try {
     stopped.height < 2 &&
       Math.hypot(stopped.x - wall.x, stopped.z - wall.z) < 1,
   );
+  // Capture the last displayed frame and click synchronously so a bus
+  // turning between Playwright commands cannot change the comparison.
+  await page.goto(site.resolvedUrls.local[0] + "?ride=bus&light=day&view=passenger");
+  await page.waitForSelector("body.chasing.seated #passenger[aria-pressed=true]");
+  await page.mouse.move(640, 320);
+  await page.mouse.wheel(-300, -45);
+  await page.waitForFunction(() => Math.abs(window.pose?.head) > 1);
+  const seat = await page.evaluate(() => {
+    const before = window.pose;
+    document.querySelector("#mode-fly").click();
+    return before;
+  });
+  await page.waitForFunction(() => window.pose.mode === "fly");
+  const airborne = await position();
+  const dot = seat.forward * airborne.forward + seat.vertical * airborne.vertical + seat.fz * airborne.fz;
+  console.log("Passenger to Fly alignment", dot);
+  assert(dot > 0.99999);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

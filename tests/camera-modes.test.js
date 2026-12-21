@@ -9,6 +9,7 @@ import {
   zoomTarget,
   projectLens,
 } from "../application/camera-lens.js";
+import { navigationPose } from "../application/navigation-pose.js";
 import { FlightCamera } from "../application/flight-camera.js";
 import { Session } from "../application/session.js";
 import { activeMount } from "../application/ride-view.js";
@@ -40,7 +41,7 @@ test("walk pitch, lens and eye survive takeoff and forward follows the 3D sightl
       projectLens(camera, session, targets, null, 5.5, false);
       camera.rotation.set(pitch, yaw, 0, "YXZ");
       const direction = camera.getWorldDirection(new Vector3());
-      const elevation = fly.enter(camera, 5.5, targets.walk);
+      const elevation = fly.enter(sightline(camera), 5.5, targets.walk);
       session.navigate("fly");
       assert.equal(zoomTarget(session, targets), fly);
       projectLens(camera, session, targets, null, 5.5, false);
@@ -67,7 +68,7 @@ test("walk pitch, lens and eye survive takeoff and forward follows the 3D sightl
 });
 test("flight leaves a covered corridor before gaining altitude", () => {
   const { fly, camera, targets } = scene((x) => (x < 205 ? 18 : 0));
-  const angle = fly.enter(camera, 5.5, targets.walk);
+  const angle = fly.enter(sightline(camera), 5.5, targets.walk);
   fly.resolve(camera.position, 0, angle);
   assert(fly.covered);
   close(fly.eye.y, 4.7);
@@ -85,7 +86,7 @@ test("orbit to flight and back preserves elevation, focus and eye", () => {
   const { fly, camera } = scene();
   camera.position.set(200, 83, 300);
   camera.lookAt(200, 3, 240);
-  const elevation = fly.enter(camera, 100, null);
+  const elevation = fly.enter(sightline(camera), 100, null);
   close(elevation, Math.atan2(80, 60));
   const focus = fly.resolve(camera.position, 0, elevation);
   close(focus.z, 240);
@@ -166,7 +167,7 @@ test("ride head limits are independent of mount motion and centring restores the
   assert.equal(lens.pitch, 0);
 });
 
-import { cameraRig } from "../presentation/camera-rig.js";
+import { cameraRig, sightline } from "../presentation/camera-rig.js";
 
 function orbitFixture() {
   const { camera, session, targets } = scene();
@@ -268,7 +269,7 @@ test("Walk and Fly own their eye and discard the orbit collision history", () =>
   close(camera.position.y, 1.7);
   const eye = camera.position.clone();
   const look = camera.getWorldDirection(new Vector3());
-  input.elevation = targets.fly.enter(camera, 18, targets.walk);
+  input.elevation = targets.fly.enter(sightline(camera), 18, targets.walk);
   session.navigate("fly");
   rig.place(input);
   close(camera.position.distanceTo(eye), 0);
@@ -315,4 +316,92 @@ test("street orbit shortens at a nearby wall without lifting over it or moving i
   assert(camera.position.z > closeZ && camera.position.z < 5);
   for (let i = 0; i < 150; i++) rig.place(input);
   close(camera.position.z, input.distance * Math.cos(input.pitch));
+});
+
+const flat = { terrain: () => 0, ground: () => 0 };
+
+test("leaving a passenger seat for Fly keeps the direction seen through the side window", () => {
+  const { rig, camera, input, session, targets } = orbitFixture();
+  const vehicle = { mode: "bus", id: "bus", angle: 47, x: 1000, z: 0 };
+  session.select(vehicle, true);
+  session.track("passenger");
+  targets.ride.turn(1.25, 0.2);
+  Object.assign(input, {
+    x: vehicle.x,
+    vehicle,
+    mount: activeMount(session.request, 18, true),
+  });
+  const yaw = rig.place(input).yaw;
+  const sight = camera.getWorldDirection(new Vector3());
+  const pose = navigationPose(
+    "fly",
+    session,
+    targets,
+    sightline(camera),
+    flat,
+    { ...input, yaw },
+  );
+  session.select(null);
+  session.navigate("fly");
+  rig.place({ ...input, ...pose, vehicle: null, mount: null });
+  close(camera.getWorldDirection(new Vector3()).distanceTo(sight), 0);
+});
+
+test("Walk lands on the visible street nearby and on the map anchor from altitude", () => {
+  const { session, targets, input, camera } = orbitFixture();
+  const surfaces = { ground: () => 30, terrain: () => 0 };
+  for (const [height, near] of [
+    [37, true],
+    [90, false],
+  ]) {
+    camera.position.set(200, height, 300);
+    targets.walk.turn(0.35);
+    const pose = navigationPose(
+      "walk",
+      session,
+      targets,
+      sightline(camera),
+      surfaces,
+      { ...input, distance: 100 },
+    );
+    close(pose.x, near ? 200 : input.x);
+    close(pose.z, near ? 300 : input.z);
+    close(targets.walk.pitch, 0);
+  }
+});
+
+test("Walk to Pan places the orbit anchor ahead without moving the eye", () => {
+  const { session, targets, rig, camera, input } = orbitFixture();
+  session.navigate("walk");
+  input.x = 1000;
+  input.yaw = -1.24;
+  rig.place(input);
+  const old = camera.position.clone();
+  const pose = navigationPose(
+    "pan",
+    session,
+    targets,
+    sightline(camera),
+    flat,
+    input,
+  );
+  session.navigate("pan");
+  rig.place({ ...input, ...pose, pitch: pose.elevation });
+  close(old.distanceTo(camera.position), 0);
+});
+
+test("Fly to Pan uses the terrain below the focus when rejoining the orbit", () => {
+  const { session, targets, input, camera } = orbitFixture();
+  session.navigate("fly");
+  targets.fly.eye.y = 83;
+  const pose = navigationPose(
+    "pan",
+    session,
+    targets,
+    sightline(camera),
+    { terrain: () => 3, ground: () => 10 },
+    { ...input, distance: 100, elevation: -Math.acos(0.6) },
+  );
+  close(pose.elevation, Math.atan2(80, 60));
+  close(pose.distance, 100);
 });

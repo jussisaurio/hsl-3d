@@ -26,20 +26,16 @@ export class FlightCamera {
     this.entrance = entrance;
     this.regionalStart = regionalStart;
   }
-  enter(camera, distance, walk) {
-    const { x, y, z } = camera.position;
+  enter(view, distance, walk) {
+    const { x, y, z } = view;
     const ground = this.ground(x, z);
     Object.assign(this.eye, { x, y, z });
     this.covered =
       !!walk && roofFloor(x, z, this.roof) > ground + walkingProfile.eyeHeight;
-    this.fov = walk ? camera.fov : mapLens.fov;
+    this.fov = walk ? view.fov : mapLens.fov;
     this.altitudeScale = clamp((y - ground) / distance, 0.02, 4);
     // Walk pitch is positive up. Orbit elevation is positive down.
-    return walk
-      ? -walk.pitch
-      : -Math.asin(
-          clamp(camera.getWorldDirection(camera.position.clone()).y, -1, 1),
-        );
+    return walk ? -walk.pitch : view.elevation;
   }
   get value() {
     const { x, y, z } = this.eye;

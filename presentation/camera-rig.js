@@ -29,6 +29,20 @@ function compose(camera, session, mount, regional, width, height) {
   }
 }
 
+export function sightline(camera) {
+  const { x, y, z } = camera.position;
+  const forward = camera.getWorldDirection(camera.position.clone());
+  const horizontal = Math.hypot(forward.x, forward.z);
+  return {
+    x,
+    y,
+    z,
+    fov: camera.fov,
+    yaw: horizontal > 1e-8 ? Math.atan2(-forward.x, -forward.z) : undefined,
+    elevation: Math.atan2(-forward.y, horizontal),
+  };
+}
+
 // Only poses on one continuous camera path may share a collision sweep,
 // easing or an elevated sightline. The output is borrowed for this frame.
 export function cameraRig(camera, { terrain, ground, roof, entrance }) {

@@ -12,6 +12,7 @@ import { walkingProfile, crowdRange } from "./domain/street.js";
 import { installMapActivity } from "./presentation/map-activity.js";
 import { installMapGestures } from "./presentation/map-gestures.js";
 import { mapRange, WalkLens, RideLens, zoomTarget } from "./application/camera-lens.js";
+import { navigationPose } from "./application/navigation-pose.js";
 import { FlightCamera } from "./application/flight-camera.js";
 import { placeLink } from "./application/place-link.js";
 import { installMapNotices } from "./presentation/map-notices.js";
@@ -50,7 +51,7 @@ import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
 import { memorial } from "./keisarinnankivi.js";
 import { market } from "./market.js";
-import { cameraRig } from "./presentation/camera-rig.js";
+import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { installRoute } from "./route-line.js";
@@ -388,9 +389,10 @@ function focus(v) {
   yaw = -2.24 - (v.angle * Math.PI) / 180;
 }
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
-const rig = cameraRig(camera, {
+const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
-});
+};
+const rig = cameraRig(camera, surfaces);
 let shipView;
 function leaveShip() {
   sea.dismiss();
@@ -788,39 +790,18 @@ function steer(mode) {
   if (enabled) leaveShip();
   if (!onFoot) sprint?.close();
   if (session.steering === enabled && session.walking === onFoot) return;
-  if (!enabled) travel.clear();
-  if (onFoot) {
+  const pose = navigationPose(mode, session, targets, sightline(camera), surfaces, {
+    x, z, yaw, elevation: el, distance: dist, regional,
+  });
+  if (enabled) {
     interruptTour();
-    selectVehicle(null);
+    if (onFoot || session.follow) selectVehicle(null);
     subject = null;
-    walkLens.reset();
-    // Land at the map centre from above, or at the existing eye nearby.
-    if (dist < 50 || (dist < 150 && camera.position.y - freeCameraGround(camera.position.x, camera.position.z) < 15)) {
-      x = camera.position.x;
-      z = camera.position.z;
-    }
-    dist = targetDist = mapRange.min;
-    lastTiles = -Infinity;
-  } else if (session.walking && !enabled) {
-    // Only Pan needs an orbit centre on the ground.
-    dist = targetDist = mapRange.min;
-    el = Math.asin(walkingProfile.eyeHeight / dist);
-    x -= Math.sin(yaw) * dist * Math.cos(el);
-    z -= Math.cos(yaw) * dist * Math.cos(el);
-  }
-  if (enabled && !onFoot) {
-    interruptTour();
-    if (session.follow) selectVehicle(null);
-    subject = null;
-    el = flyCamera.enter(camera, dist, session.walking ? walkLens : null);
-    targetDist = dist;
-  } else if (!enabled && session.steering && !session.walking && !regional) {
-    // Rejoin the ground orbit at the current eye, even after looking up.
-    const orbit = flyCamera.orbit(heightAt(x,z), dist, el);
-    el = orbit.elevation;
-    dist = targetDist = orbit.distance;
-  }
-  if (enabled) used(onFoot ? "walk" : "fly");
+    if (onFoot) lastTiles = -Infinity;
+    used(mode);
+  } else travel.clear();
+  ({ x, z, yaw, elevation: el, distance: dist } = pose);
+  targetDist = dist;
   session.navigate(mode);
   lastExit = onward = undefined;
   movement.setMode(mode);
