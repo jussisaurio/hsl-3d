@@ -45,8 +45,8 @@ function fixture() {
   const requests = [],
     rendered = [];
   const finder = {
-    results(link) {
-      rendered.push({ term: input.value, link });
+    results(query) {
+      rendered.push({ term: input.value, link: query.link });
     },
     clear() {},
     resetResults() {},
@@ -178,4 +178,55 @@ test("activity links own the foreground and stop links respect explicit ride cam
   assert.deepEqual(panel("stop=H0070-1234567"), { stop: "H0070-1234567" });
   assert.deepEqual(panel("stop=nearby"), { stop: "nearby" });
   assert.equal(panel("stop=H0070-12"), undefined);
+});
+
+test("retrying a failed catalogue after navigating cannot revive the startup stop", async () => {
+  for (const stop of ["H0101", "nearby"]) {
+    const { panel, navigation, requests, finder, rendered, list } = fixture();
+    const first = panel.openLink(stop);
+    requests[0].reject(Error("offline"));
+    await first;
+    navigation.cancel();
+    const retry = list.children[0].onclick();
+    requests[1].resolve(finder);
+    await retry;
+    assert.deepEqual(rendered, [{ term: stop, link: undefined }]);
+  }
+});
+
+test("the stop index can retry only its own query and cannot reclaim a cancelled link", async () => {
+  const { panel, navigation, requests, finder, input } = fixture();
+  const queries = [];
+  finder.results = query => queries.push(query);
+  const first = panel.openLink("H0101");
+  requests[0].resolve(finder);
+  await first;
+  assert.equal(queries[0].link, "H0101");
+  queries[0].retry();
+  assert.equal(queries[1].link, "H0101");
+  assert.equal(queries[0].link, undefined);
+  navigation.cancel();
+  assert.equal(queries[1].link, undefined);
+  queries[1].retry();
+  assert.equal(queries[2].link, undefined);
+  input.value = "Pasila";
+  input.oninput();
+  queries[2].retry();
+  assert.equal(queries.length, 4);
+  panel.hide();
+  queries[3].retry();
+  assert.equal(queries.length, 4);
+});
+
+test("a detached module retry cannot supersede a newer link to the same stop", async () => {
+  const { panel, requests, finder, rendered, list } = fixture();
+  const pending = panel.openLink("H0101");
+  requests[0].reject(Error("offline"));
+  await pending;
+  const retry = list.children[0].onclick;
+  const next = panel.openLink("H0101");
+  retry();
+  requests[1].resolve(finder);
+  await next;
+  assert.deepEqual(rendered, [{ term: "H0101", link: "H0101" }]);
 });

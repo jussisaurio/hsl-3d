@@ -48,23 +48,35 @@ export function installSearchPanel({
     if (returnFocus) trigger.focus({ preventScroll: true });
   }
 
-  function render(link) {
+  // Retrying either the module or the stop index may refresh the list.
+  // Only the original link can move the camera, and only while current.
+  function render(link, intent = navigation.revision()) {
+    if (root.hidden) return;
     const request = ++revision;
-    const intent = navigation.revision();
+    const current = () => request === revision && !root.hidden;
+    const query = {
+      get link() {
+        if (current() && intent === navigation.revision() && input.value === link)
+          return link;
+      },
+      retry() {
+        if (current()) return render(link, intent);
+      },
+    };
     function present(api) {
-      if (request !== revision || root.hidden) return;
+      if (!current()) return;
       list.removeAttribute("aria-busy");
-      api.results(intent === navigation.revision() ? link : undefined);
+      api.results(query);
     }
     if (finder) return present(finder);
     list.setAttribute("aria-busy", "true");
     list.textContent = "Loading search…";
     return load().then(present, () => {
-      if (request !== revision || root.hidden) return;
+      if (!current()) return;
       list.removeAttribute("aria-busy");
       const retry = root.ownerDocument.createElement("button");
       retry.textContent = "Search unavailable · Retry";
-      retry.onclick = () => render(link);
+      retry.onclick = query.retry;
       list.replaceChildren(retry);
     });
   }
@@ -91,6 +103,7 @@ export function installSearchPanel({
     show,
     hide,
     load,
+    refreshResults: () => render(),
     get finder() {
       return finder;
     },

@@ -112,7 +112,7 @@ export function createFinder({
       const matches = resolve(dots, mode);
       if (matches.length === 1) return watchStop(matches[0]);
       if (!matches.length) {
-        results();
+        panel.refreshResults();
         const note = element("div", "No exact platform · Search results");
         note.className = "service-change";
         list.prepend(note);
@@ -257,36 +257,40 @@ export function createFinder({
     return group;
   }
   function nearby() {
-    const button = element("button", "Stops near map centre");
+    const label = "Stops near map centre";
+    const button = element("button");
+    const text = document.createTextNode(label);
     button.id = "nearby";
-    button.prepend(createElement(MapPin));
+    button.append(createElement(MapPin), text);
     list.append(button);
     button.onclick = async () => {
-      const intent = navigation.revision();
-      button.textContent = "Finding stops…";
+      text.data = "Finding stops…";
       button.disabled = true;
-      await ensureIndex();
-      if (!button.isConnected || !panel.visible) return;
-      if (intent !== navigation.revision()) {
+      let failed = false;
+      try {
+        await navigation.open(
+          ensureIndex,
+          (stops) => {
+            if (!button.isConnected || !panel.visible) return;
+            if (!stops) throw Error("Stops unavailable");
+            hide();
+            clear();
+            map = poleMap({
+              index: stops,
+              colors,
+              goToPlace,
+              open: watchStop,
+              clear,
+              ...state(),
+            });
+          },
+          () => { failed = true; },
+          button,
+        );
+      } finally {
         button.disabled = false;
-        button.textContent = "Stops near map centre";
-        return;
+        text.data = failed ? "Stops unavailable · Retry" : label;
       }
-      if (!index) {
-        button.disabled = false;
-        button.textContent = "Stops unavailable · Retry";
-        return;
-      }
-      hide();
-      clear();
-      map = poleMap({
-        index,
-        colors,
-        goToPlace,
-        open: watchStop,
-        clear,
-        ...state(),
-      });
     };
     return button;
   }
@@ -301,7 +305,7 @@ export function createFinder({
   const services = createServiceRows({
     state, colors, board, followService, hide,
     stale() {
-      results();
+      panel.refreshResults();
       const notice = element("div", "Service changed · Results refreshed");
       notice.className = "service-change";
       list.prepend(notice);
@@ -380,7 +384,7 @@ export function createFinder({
   window.addEventListener("storage", (e) => {
     if (e.key !== null && e.key !== saved.key) return;
     watch?.updateStar();
-    if (panel.visible && !fold(input.value)) results();
+    if (panel.visible && !fold(input.value)) panel.refreshResults();
   });
   async function savedList(codes) {
     const group = element("div", "Loading saved stops…");
@@ -390,7 +394,7 @@ export function createFinder({
     if (!group.isConnected || !panel.visible) return;
     if (!index) {
       const retry = element("button", "Saved stops unavailable · Retry");
-      retry.onclick = () => results();
+      retry.onclick = () => panel.refreshResults();
       group.replaceChildren(retry);
       return;
     }
@@ -405,7 +409,7 @@ export function createFinder({
           const remove = element("button", code + " unavailable · Remove");
           remove.onclick = () => {
             saved.set(code, false);
-            results();
+            panel.refreshResults();
           };
           group.append(remove);
           continue;
@@ -456,8 +460,7 @@ export function createFinder({
     }
     page();
   }
-  function results(autoOpen) {
-    const intent = navigation.revision();
+  function results(query) {
     const term = fold(input.value);
     const { vehicles, x, z, online, w, h } = state();
     keys.reset();
@@ -492,7 +495,7 @@ export function createFinder({
         const codes = saved.read();
         if (codes.length) savedList(codes);
       }
-      if (autoOpen === "nearby" && term === "nearby") {
+      if (query.link === "nearby" && term === "nearby") {
         input.value = "";
         button.click();
       }
@@ -509,7 +512,7 @@ export function createFinder({
         if (!stops.isConnected) return;
         if (!index) {
           const retry = element("button", "Stops unavailable · Retry");
-          retry.onclick = () => results(autoOpen);
+          retry.onclick = query.retry;
           stops.replaceChildren(retry);
           return;
         }
@@ -517,15 +520,8 @@ export function createFinder({
         // Keep links to an original pole stable when a second, qualified
         // pole with the same code is closer to the startup camera.
         const linked =
-          autoOpen && matches.find((s) => fold(s.ref ?? s.code) === term);
-        if (
-          autoOpen &&
-          intent === navigation.revision() &&
-          panel.visible &&
-          input.value === autoOpen &&
-          linked
-        )
-          return watchStop(linked, true);
+          query.link && matches.find((s) => fold(s.ref ?? s.code) === term);
+        if (linked) return watchStop(linked, true);
         stops.replaceChildren(...stopResults(matches, term));
       };
       if (index && (!byName || aliases)) {

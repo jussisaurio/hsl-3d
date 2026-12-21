@@ -77,6 +77,20 @@ try {
           json: { rows: [], time: now },
         }),
       );
+      if (server) {
+        // A stop link may retry its data after a user action, but the
+        // original camera navigation is spent. The result remains usable.
+        await page.route("**/stops.json", route => route.fulfill({ status: 503 }));
+        await page.goto(base + "?stop=H2417");
+        const retry = page.getByText("Stops unavailable · Retry", { exact: true });
+        await retry.waitFor();
+        await page.unroute("**/stops.json");
+        await click("nav [data-mode=bus]");
+        await retry.click();
+        await page.waitForSelector("#results [data-stop=H2417]");
+        assert.equal(await page.locator("#stop-watch").count(), 0);
+        assert.equal(reads, 0);
+      }
       await page.goto(base + "?stop=H2417");
       const board = page.locator(".next-departures");
       await click(".next-departures [data-watch-line]");

@@ -46,6 +46,23 @@ try {
     await page.goto(url + (width === 390 ? "?stop=nearby" : ""));
     if (width !== 390) {
       await page.click("#search");
+      if (dev && width === 1360) {
+        const gate = Promise.withResolvers();
+        await page.route("**/stop-ids.json", async route => {
+          await gate.promise;
+          await route.continue();
+        });
+        try {
+          await page.click("#nearby");
+          await page.waitForSelector("#nearby[aria-busy=true]");
+          await page.keyboard.press("Escape");
+          await page.waitForSelector("#nearby:enabled:not([aria-busy])");
+          assert.match(await page.innerText("#nearby"), /Stops near map centre/);
+          assert.equal(await page.locator("#nearby-poles").count(), 0);
+        } finally {
+          gate.resolve();
+        }
+      }
       await page.click("#nearby");
     }
     await page.waitForSelector("#nearby-poles");
