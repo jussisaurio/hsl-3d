@@ -1,4 +1,4 @@
-import { workerErrors } from "./infrastructure/worker-errors.js";
+import { trafficChannel } from "./infrastructure/traffic-channel.js";
 import { trafficStep } from "./infrastructure/traffic-step.js";
 import {
   createTrafficSolver,
@@ -20,42 +20,18 @@ export function ahead(
   const visible = [],
     obstacles = forecastObstacles();
   const step = trafficStep(cars);
-  let state = step.allocate(),
-    failed = false;
-  let ready = false,
-    pending = false,
-    valid = false,
+  const channel = trafficChannel(worker, routes, step);
+  let valid = false,
     expected,
     lastX,
     lastZ,
     cx,
     cz,
     range;
-  function fail() {
-    if (failed) return;
-    failed = true;
-    ready = valid = pending = false;
-    worker.terminate();
-  }
-  worker.onmessage = ({ data }) => {
-    if (failed) return;
-    if (data === null && !ready) {
-      ready = true;
-      return;
-    }
-    if (!pending || !step.validResult(data)) return fail();
-    pending = false;
-    state = data;
-  };
-  workerErrors(worker, fail);
-  try {
-    worker.postMessage({ routes });
-  } catch {
-    fail();
-  }
-  return function predict(frame) {
+  function predict(frame) {
     const { x, z, radius, now, period, vehicles } = frame ?? {};
-    if (!period || !ready || pending) {
+    const state = channel.buffer;
+    if (!period || !state) {
       valid = false;
       return;
     }
@@ -94,24 +70,22 @@ export function ahead(
     // Anchor to the last predicted tick so small refresh-rate offsets
     // cannot accumulate into a different simulation clock.
     expected = (active && hit ? expected : now) + period;
-    try {
-      worker.postMessage(
-        {
-          state,
-          x: cx,
-          z: cz,
-          radius,
-          dt: period,
-          now: expected,
-          count,
-          reset,
-        },
-        [state.buffer],
-      );
-      pending = valid = true;
-    } catch {
-      fail();
-    }
+    channel.send({
+      x: cx,
+      z: cz,
+      radius,
+      dt: period,
+      now: expected,
+      count,
+      reset,
+    });
+    valid = !channel.failed;
     return visible;
+  }
+  return {
+    predict,
+    get failed() {
+      return channel.failed;
+    },
   };
 }

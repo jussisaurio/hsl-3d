@@ -118,6 +118,8 @@ export function trafficStep(cars) {
     let last = -1;
     for (let i = 0, k = base + 1; i < count; i++, k += pose.stride) {
       const id = state[k + pose.id];
+      const braking = state[k + pose.braking];
+      if (braking !== 0 && braking !== 1) return false;
       if (!Number.isInteger(id) || id <= last || id >= cars.length)
         return false;
       if (

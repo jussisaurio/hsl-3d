@@ -30,12 +30,12 @@ globalThis.self = {
   },
 };
 await import("../traffic-ahead.worker.js");
-function deliver() {
+function deliver(receive = channel.onmessage) {
   self.onmessage({ data: request });
   request = null;
-  channel.onmessage({ data: response });
+  receive({ data: response });
 }
-const predict = ahead(routes, cars, { worker: channel });
+const {predict} = ahead(routes, cars, { worker: channel });
 deliver();
 const describe = (c) => [
   c.paint,
@@ -143,6 +143,7 @@ assert(!moved.includes(car));
 assert(request.reset, "the next worker step must see the live correction");
 assert(!car.shown);
 const acceptedAlpha = car.alpha;
+const queued = channel.onmessage;
 channel.onerror();
 assert.equal(
   predict({
@@ -164,7 +165,8 @@ assert.equal(
 assert.equal(car.alpha, 0, "an overlapping car must be hidden");
 // A late reply cannot resurrect a failed channel or touch the accepted cars.
 const stopped = checkpoint(cars);
-deliver();
+assert.equal(channel.onmessage, null);
+deliver(queued);
 assert.equal(
   predict({
     x: -200,
