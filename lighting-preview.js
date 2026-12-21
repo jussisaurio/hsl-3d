@@ -13,14 +13,32 @@ export async function lightingPreview(dev) {
       enforce: "pre",
       transform(src, id) {
         if (!id.endsWith("/main.js")) return;
+        // The junction probe measures light on moving subjects. Its ground
+        // lighting is baked, so count actual cars inside the sampled crop.
+        const draw = "traffic.draw(cars, street, camera.position, roadView, mirrorView);";
+        if (!src.includes(draw)) throw Error("Missing traffic draw");
+        src = src.replace(draw, draw + `
+          if (window.lampCrop && cars) {
+            let subjects = 0;
+            for (const car of cars) {
+              if (car.alpha < .95) continue;
+              const p = screen(car.x, car.z, 1);
+              if (p.visible && p.x > 0 && p.x < w && p.y > window.lampCrop.top &&
+                  p.y < window.lampCrop.bottom) subjects++;
+            }
+            window.lampSubjects = subjects;
+          }
+        `);
         const check = "!clockRate.ready(now, targetRate)";
         if (!src.includes(check)) throw Error("Missing frame cadence check");
-        // The aerial cache also keys its refresh to the frozen timestamp.
-        const cached = "parked ? now : 0";
-        if (!src.includes(cached)) throw Error("Missing aerial cache check");
-        return src
-          .replace(cached, "parked && window.frozen === undefined ? now : 0")
-          .replace(check, "(window.frozen === undefined && " + check + ")");
+        // Every cached path uses frame time for expiry. While frozen,
+        // render both sides of the comparison from the current textures.
+        for (const mode of ["parked", "panning", "settling"]) {
+          const cached = mode + " ? now : 0";
+          if (!src.includes(cached)) throw Error("Missing render cache " + mode);
+          src = src.replace(cached, mode + " && window.frozen === undefined ? now : 0");
+        }
+        return src.replace(check, "(window.frozen === undefined && " + check + ")");
       },
     },
   ];

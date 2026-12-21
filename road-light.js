@@ -7,6 +7,9 @@ export const roadUniforms = {
   coachCount: { value: 0 },
   coachPose: { value: new Float32Array(limit * 4) },
   coachGrade: { value: new Float32Array(limit * 4) },
+  coachLamps: { value: new Float32Array(limit * 4) },
+  coachShape: { value: new Float32Array(limit * 4) },
+  coachAxles: { value: new Float32Array(limit * 4) },
   tailPower: { value: new Float32Array(limit) },
 };
 const near = [],
@@ -34,7 +37,7 @@ export function selectCoaches(vehicles, selected, x, z, range, eye) {
   }
   return near;
 }
-export function projectCoach(v, yaw, level, slope, bank, length, braking = false) {
+export function projectCoach(v, yaw, level, slope, bank, layout, braking = false) {
   const i = 4 * roadUniforms.coachCount.value++;
   const p = roadUniforms.coachPose.value,
     g = roadUniforms.coachGrade.value;
@@ -44,12 +47,33 @@ export function projectCoach(v, yaw, level, slope, bank, length, braking = false
   p[i + 3] = Math.sin(yaw);
   // Compute once per coach. The road, pedestrians and traffic share it.
   roadUniforms.tailPower.value[i >> 2] = braking ? 2.45 : 1;
-  g[i] = length * 0.5;
+  const { lamps, cars, width, segment, pitch, wheelHalfTrack } = layout;
+  const lights = roadUniforms.coachLamps.value;
+  lights[i] = lamps.front.offset;
+  lights[i + 1] = lamps.front.height;
+  lights[i + 2] = lamps.rear.offset;
+  lights[i + 3] = lamps.rear.height;
+  const shape = roadUniforms.coachShape.value;
+  shape[i] = width / 2;
+  shape[i + 1] = segment;
+  shape[i + 2] = pitch * cars[0].bays.length;
+  shape[i + 3] = pitch;
+  // compileCoach supports a rigid body or front, middle and rear sections.
+  const axles = roadUniforms.coachAxles.value;
+  for (let section = 0; section < 3; section++)
+    axles[i + section] = cars[section]?.axle ?? 0;
+  axles[i + 3] = wheelHalfTrack;
+  g[i] = layout.length * 0.5;
   g[i + 1] = level;
   g[i + 2] = Math.tan(slope);
   g[i + 3] = Math.tan(bank);
 }
+const lightUniforms = `
+uniform int coachCount;
+uniform float tailPower[${limit}];
+uniform vec4 coachPose[${limit}],coachGrade[${limit}],coachLamps[${limit}];`;
 export const coachGLSL = `
+uniform vec4 coachShape[${limit}],coachAxles[${limit}];
 uniform float roadFilm;
 // Grain and wear are already filtered in world space. A broad water film
 // darkens the substrate. Local hollows become smoother and catch the sky
@@ -67,9 +91,7 @@ void damp(inout vec3 base, vec3 eye, inout vec2 slope, inout float gloss,
  base=mix(base*(1.-.29*wet),sky,(.025+.56*grazing*grazing)*skin);
  gloss=mix(gloss,1.,skin);
 }
-uniform int coachCount;
-uniform float tailPower[3];
-uniform vec4 coachPose[3],coachGrade[3];
+${lightUniforms}
 float squareFalloff(float x){return 1./(1.+x*x);}
 // View-dependent reflection of a pair of finite lenses. For a rough
 // surface the highlights stretch towards the observer at grazing angles.
@@ -91,7 +113,7 @@ float lampPair(vec3 q, vec3 eye, vec2 slope, float spacing, float polish){
 }
 vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
  vec3 p=cameraPosition-eye;
- for(int i=0;i<3;i++){
+ for(int i=0;i<${limit};i++){
    if(i>=coachCount)break;
    vec4 pose=coachPose[i],g=coachGrade[i];
    mat2 frame=mat2(pose.z,pose.w,-pose.w,pose.z);
@@ -99,9 +121,9 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    float halfBody=g.x;
    float x=abs(q.x),z=abs(q.y);
    if(x>7.||q.y>halfBody+8.||q.y< -halfBody-22.)continue;
-   bool tram=halfBody>10.;
+   vec4 shape=coachShape[i],lamps=coachLamps[i];
    float h=g.y-q.y*g.z+q.x*g.w-p.y;
-   float width=tram?1.18:1.266;
+   float width=shape.x;
    // Only the footprint plus the .92 m contact ramp can darken the
    // pavement. The tyre lobes sit inside it. Keep the much larger lamp
    // and sun footprints independent of this test.
@@ -110,8 +132,11 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
      vec2 d=vec2(x-width,z-halfBody);
      float clearance=length(max(d+vec2(.19,.28),vec2(0.)));
      float contact=1.-smoothstep(.0,.92,clearance);
-     float wheel=tram?abs(mod(q.y+halfBody,halfBody/1.5)-halfBody/3.)-(halfBody/3.-1.98):z-(halfBody-2.54);
-     float axleDistance=length(vec2((x-width+.055)*1.5,wheel));
+     vec4 axles=coachAxles[i];
+     float section=clamp(floor((q.y+halfBody)/shape.y),0.,round(2.*halfBody/shape.y)-1.);
+     float along=q.y+halfBody-(section+.5)*shape.y;
+     float wheel=abs(along)-axles[int(section)];
+     float axleDistance=length(vec2((x-axles.w)*1.5,wheel));
      float tire=z<halfBody?1.-smoothstep(.12,.57,axleDistance):0.;
      nearBody=max(contact*.77,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
    }
@@ -132,9 +157,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    // Light through the cabin bays falls across the platform lip.
    // Keep the cadence aligned with the glass panels on each segment.
    if(z<halfBody&&x>width&&x<width+3.4){
-     float segment=2.*halfBody/(tram?3.:1.);
-     float span=segment-(tram?.92:.46);
-     float unit=span/(tram?6.:9.);
+     float segment=shape.y,span=shape.z,unit=shape.w;
      float along=mod(q.y+halfBody,segment)-segment*.5;
      float windowU=(along+.5*span)/unit;
      float spill=smoothstep(.0,.57,x-width)*(1.-smoothstep(.64,3.4,x-width));
@@ -149,12 +172,12 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
    vec3 tint;
    float amount;
    if(front>-.25){
-     float height=tram?1.158:.832;
-     amount=lampPair(vec3(q.x,height+h,front),vec3(localView.x,eye.y,localView.y),normal,tram?.606:1.014,polish);
+     float height=lamps.y;
+     amount=lampPair(vec3(q.x,height+h,front),vec3(localView.x,eye.y,localView.y),normal,lamps.x,polish);
      amount*=smoothstep(-.25,.25,front)*(1.-smoothstep(14.,22.,front));
      tint=vec3(.309,.351,.405);
    }else{
-     amount=lampPair(vec3(q.x,.93+h,rear),vec3(localView.x,eye.y,-localView.y),vec2(normal.x,-normal.y),.99,polish);
+     amount=lampPair(vec3(q.x,lamps.w+h,rear),vec3(localView.x,eye.y,-localView.y),vec2(normal.x,-normal.y),lamps.z,polish);
      amount*=smoothstep(-.25,.12,rear)*(1.-smoothstep(.65,7.8,rear));
      tint=vec3(.125,.009,.004)*tailPower[i];
    }
@@ -167,12 +190,10 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
 // Illuminate vertical subjects with the same three coach transforms as the
 // pavement. Keep the low-beam cutoff relative to the road on hills.
 export const passingLightGLSL = `
-uniform int coachCount;
-uniform float tailPower[3];
-uniform vec4 coachPose[3],coachGrade[3];
+${lightUniforms}
 vec3 passingLight(vec3 p,vec3 n){
  vec3 lit=vec3(0.);
- for(int i=0;i<3;i++){
+ for(int i=0;i<${limit};i++){
    if(i>=coachCount)break;
    vec4 pose=coachPose[i],g=coachGrade[i];
    mat2 frame=mat2(pose.z,pose.w,-pose.w,pose.z);
@@ -188,9 +209,9 @@ vec3 passingLight(vec3 p,vec3 n){
      lit+=vec3(.39,.293,.177)*reach*facing*smoothstep(-.2,.95,h)*(1.-smoothstep(2.42,3.8,h));
    }else{
      bool front=q.y<0.;
-     bool tram=g.x>10.;
-     float height=front?(tram?1.158:.832):.93;
-     float off=side-(front&&tram?.606:1.014);
+     vec2 lamp=front?coachLamps[i].xy:coachLamps[i].zw;
+     float height=lamp.y;
+     float off=side-lamp.x;
      vec3 toLamp=vec3(-off*sign(q.x),height-h,-sign(q.y)*dz);
      float face=max(0.,dot(vec3(normal.x,n.y,normal.y),toLamp)/max(.1,length(toLamp)));
      float lobe=off/(.42+dz*.226);

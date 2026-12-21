@@ -3,7 +3,7 @@ import * as T from "three";
 // Local Z runs toward the rear. A transverse loft joins the belts of the
 // existing coach to a convex windscreen. The roof and sill share the same
 // cross sections as the pillars, including the returns beside the doors.
-export function vehicleFront({ bus, w, end, open, paint, accent, box, part }) {
+export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part }) {
   const black = "#0d131b",
     rubber = "#24282c",
     chrome = "#bbc6ca";
@@ -280,14 +280,17 @@ export function vehicleFront({ bus, w, end, open, paint, accent, box, part }) {
     part(g, v.x, v.y, end + v.z, colour, finish);
   }
   for (const s of [-1, 1]) {
-    const x = s * (bus ? 1.014 : 0.694);
+    const x = s * lamp.offset;
     if (bus) {
       lens(x, 0.709, 0.265, 0.133, black, 0, 0.148);
       lens(x, 0.709, 0.273, 0.114, "#edfaff", 2, 0.148);
       lens(x, 0.709, 0.281, 0.092, "#162331", 0, 0.148);
-      lens(x, 0.832, 0.288, 0.079, chrome);
-      lens(x, 0.832, 0.295, 0.064, "#344354");
-      lens(x, 0.832, 0.302, 0.048, "#e7f8ff", 2);
+      for (const offset of lamp.offsets) {
+        const cx = s * offset;
+        lens(cx, lamp.height, 0.288, 0.079, chrome);
+        lens(cx, lamp.height, 0.295, 0.064, "#344354");
+        lens(cx, lamp.height, 0.302, 0.048, "#e7f8ff", 2);
+      }
       lens(x, 0.594, 0.288, 0.061, "#576775");
       lens(x, 0.594, 0.294, 0.046, "#17212b");
       lens(x, 0.46, 0.297, 0.022, "#ff9b23", 2);
@@ -340,10 +343,11 @@ export function vehicleFront({ bus, w, end, open, paint, accent, box, part }) {
         0,
         xs,
       );
-      for (const cx of [x, x - s * 0.177]) {
-        lens(cx, 1.158, 0.479, 0.074, chrome);
-        lens(cx, 1.158, 0.49, 0.057, "#203043");
-        lens(cx, 1.158, 0.5, 0.041, "#e2f5ff", 2);
+      for (const offset of lamp.offsets) {
+        const cx = s * offset;
+        lens(cx, lamp.height, 0.479, 0.074, chrome);
+        lens(cx, lamp.height, 0.49, 0.057, "#203043");
+        lens(cx, lamp.height, 0.5, 0.041, "#e2f5ff", 2);
       }
       strip(
         [s * 0.8, 1.16, -0.374],

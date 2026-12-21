@@ -165,6 +165,19 @@ test("reject invalid physical and operator data before building meshes", () => {
     );
 });
 
+test("reject invalid lamp clusters and missing bogie contact dimensions", () => {
+  const design = coachDesigns.tram;
+  for (const headlights of [
+    { offsets: [], height: 1 },
+    { offsets: [design.width], height: 1 },
+    { offsets: [0.6], height: NaN },
+  ]) assert.throws(() => compileCoach({ ...design, headlights }), /lamps/);
+  const runningGear = { ...design.runningGear, wheelInset: undefined };
+  assert.throws(() => compileCoach({ ...design, runningGear }), /running gear/);
+  assert(coaches.bus.hasTyres);
+  assert(!coaches.tram.hasTyres);
+});
+
 test("named mounts follow changed operator and windscreen positions", () => {
   const layout = compileCoach({
     ...coachDesigns.bus,

@@ -322,7 +322,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             // A low skirt conceals most of the bogie on a low-floor tram.
             box(flank, 0.602, wheelZ, 0.075, 0.53, 1.96, paint, 0.036);
             box(flank + s * 0.042, 0.395, wheelZ, 0.028, 0.067, 1.95, ink);
-            tire(gear.radius, 0.078, -0.15, ink);
+            tire(gear.radius, 0.078, layout.wheelHalfTrack - side, ink);
             continue;
           }
           if (open && bus) {
@@ -351,10 +351,11 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
     for (const s of [-1, 1]) {
       const end = s * length * 0.5;
       if (!near) {
+        const lamp = s < 0 ? layout.lamps.front : layout.lamps.rear;
         for (const sign of [-1, 1])
           box(
-            sign * w * 0.36,
-            0.82,
+            sign * lamp.offset,
+            lamp.height,
             end + s * 0.046,
             0.42,
             0.18,
@@ -369,7 +370,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         part(rearShell(w, tram), 0, 0, end, paint, tram ? 6 : 7);
         continue;
       }
-      vehicleFront({ bus, w, end, open, paint, accent, box, part });
+      vehicleFront({ bus, lamp: layout.lamps.front, w, end, open, paint, accent, box, part });
     }
   } else throw new Error("Missing body builder for " + mode);
   const shell = assemble(pieces, mode);

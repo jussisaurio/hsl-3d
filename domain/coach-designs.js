@@ -7,6 +7,8 @@ export const coachDesigns = {
     // Radius and axle height in metres. Tread offsets are relative to the flank.
     runningGear: { radius: 0.533, height: 0.512, inner: -0.204, outer: 0.006 },
     operator: { control: "wheel", seed: 88, columnPitch: 0.83 },
+    headlights: { offsets: [1.014], height: 0.832 },
+    tailLights: { offset: 0.99, height: 0.93 },
     length: 12.8,
     width: 2.55,
     floor: 0.626,
@@ -26,8 +28,10 @@ export const coachDesigns = {
     seat: { fabric: "#25568a", shell: "#728597", pad: "#244e7a" },
   },
   tram: {
-    runningGear: { radius: 0.346, height: 0.346 },
+    runningGear: { radius: 0.346, height: 0.346, wheelInset: 0.15 },
     operator: { control: "lever", seed: 17 },
+    headlights: { offsets: [0.694, 0.517], height: 1.158 },
+    tailLights: { offset: 0.99, height: 0.93 },
     length: 28,
     width: 2.4,
     floor: 0.626,

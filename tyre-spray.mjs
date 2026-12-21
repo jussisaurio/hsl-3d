@@ -110,7 +110,7 @@ export function tyreSpray(compact, heightAt, roofAt, layouts = coaches) {
       const layout = transit ? layouts[actor.mode] : undefined;
       if (
         transit &&
-        (!layout?.tyreHalfTrack ||
+        (!layout?.hasTyres ||
           !visibleVehicle(actor.mode, actor.id, filter, pinned))
       )
         continue;
@@ -140,7 +140,7 @@ export function tyreSpray(compact, heightAt, roofAt, layouts = coaches) {
         Math.min(1, (range - distance) / 14) *
         (layout ? 1 : actor.alpha);
       if (!(power > 0.01)) continue;
-      const half = layout ? layout.tyreHalfTrack : carHalfTrack;
+      const half = layout ? layout.wheelHalfTrack : carHalfTrack;
       const phase = layout ? 1.25 : 0.1 + 0.8 * actor.paint;
       for (let side = -1; side <= 1; side += 2) {
         const px = ax - dz * side * half,

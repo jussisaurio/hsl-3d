@@ -37,6 +37,28 @@ export function compileCoach(design) {
   const { length, width, sections, bayCount, jointGap, endMargin, driverX } =
     design;
   const { runningGear, operator, floor, recess } = design;
+  const { headlights, tailLights } = design;
+  const offsets = headlights?.offsets;
+  if (
+    !Array.isArray(offsets) ||
+    !offsets.length ||
+    ![...offsets, tailLights?.offset].every(
+      (x) => Number.isFinite(x) && x > 0 && x < width / 2,
+    ) ||
+    ![headlights.height, tailLights?.height].every(
+      (y) => Number.isFinite(y) && y > 0,
+    )
+  )
+    throw Error("Invalid coach lamps");
+  // Collapse a multi-lens cluster to its centre for projected light and
+  // distant models. The close mesh retains the individual lenses.
+  const lamps = {
+    front: {
+      ...headlights,
+      offset: offsets.reduce((a, b) => a + b, 0) / offsets.length,
+    },
+    rear: tailLights,
+  };
   const columnPitch = operator?.columnPitch;
   const tread = runningGear?.inner != null || runningGear?.outer != null;
   if (
@@ -46,6 +68,8 @@ export function compileCoach(design) {
     ![runningGear.radius, runningGear.height].every(
       (n) => Number.isFinite(n) && n > 0,
     ) ||
+    (!tread &&
+      !(runningGear.wheelInset > 0 && runningGear.wheelInset < width / 2)) ||
     (operator.control === "wheel" &&
       (!Number.isFinite(columnPitch) || !tread)) ||
     (tread &&
@@ -213,6 +237,7 @@ export function compileCoach(design) {
   const tail = cars.at(-1);
   return {
     design,
+    lamps,
     runningGear,
     // The shell is built on -X and mirrored in the street. Distances
     // from the centreline are positive towards the pavement in simulation.
@@ -235,9 +260,10 @@ export function compileCoach(design) {
       length: depth - 0.18,
     },
     rearAxle: tail.centre + tail.axle,
-    tyreHalfTrack: tread
+    hasTyres: tread,
+    wheelHalfTrack: tread
       ? (width + runningGear.inner + runningGear.outer) / 2
-      : undefined,
+      : width / 2 - runningGear.wheelInset,
     rail: sections.length === 3 ? articulatedRail(length, segment) : undefined,
     length,
     width,

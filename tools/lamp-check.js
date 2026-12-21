@@ -60,6 +60,7 @@ try {
     };
   });
   const results = [];
+  const crop = { top: 100, bottom: 725 };
   for (const [name, url] of [
     ["bus", "ride=bus&light=night&view=front"],
     ["tram", "ride=tram&line=12&light=night&view=front"],
@@ -69,6 +70,11 @@ try {
     await page.goto(server.resolvedUrls.local[0] + "?" + url);
     await page.waitForTimeout(name === "tram" ? 8200 : 4400);
     assert.deepEqual(errors, []);
+    if (name === "junction") {
+      await page.evaluate(rect => { window.lampCrop = rect; }, crop);
+      await page.waitForFunction(() => window.lampSubjects >= 3);
+      console.log("Junction cars in crop", await page.evaluate(() => window.lampSubjects));
+    }
     await page.waitForFunction(() => window.energy > 0, null, {timeout: 10000});
     const energy = await page.evaluate(() => window.energy);
     assert(energy > 0, "No active city lamps in " + name);
@@ -93,7 +99,7 @@ try {
       const image = await loadImage(png);
       const c = createCanvas(image.width, image.height).getContext("2d");
       c.drawImage(image, 0, 0);
-      images.push(c.getImageData(0, 100, 1376, 625).data);
+      images.push(c.getImageData(0, crop.top, image.width, crop.bottom - crop.top).data);
     }
     const [off, on] = images;
     let warmer = 0,

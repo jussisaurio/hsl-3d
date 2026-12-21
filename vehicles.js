@@ -1366,7 +1366,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         shadeDeck(renderer, mesh.geometry, obj);
       const braking = slowing(v);
       if (nearby.includes(v))
-        projectCoach(v, yaw, level, slope, bank, fleetBodies[v.mode].length, braking);
+        projectCoach(v, yaw, level, slope, bank, coaches[v.mode], braking);
       else if (d < 850 && profile.surface !== "water" && effects.count < effects.instanceMatrix.count) {
         effects.geometry.attributes.footprint.setXY(effects.count,
           fleetBodies[v.mode].width / 2, rail ? 1 : 0);
