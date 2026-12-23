@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groundWalls, segmentWalls, wallFrames } from "../wall-frames.js";
-import { layoutWall, recordFloats, recordTexels, styles, unpack } from "../wall-layout.js";
+import { balconyColumns, layoutWall, recordFloats, recordTexels, styles, unpack } from "../wall-layout.js";
 
 // A closed box: two triangles per side, five floats per vertex, no photograph.
 function house(w, h, d) {
@@ -68,6 +68,22 @@ test("storeys start at the pavement and penthouses keep their height", () => {
   assert.equal(roof.records[2], 0);
   assert.equal(roof.records[21], 30);
   assert.equal(roof.records[12], 0, "no shops on a roof");
+});
+
+test("ribbon balconies cover the front without gaps", () => {
+  const r = new Float32Array(recordFloats);
+  let ribbons = 0;
+  for (let i = 0; i < 200; i++) {
+    r.set([0, 0, 0, (i * 0.61803) % 1, 1, 0, 40, 20, 1, 1, 1, styles.panel]);
+    layoutWall(r, 0);
+    if (Math.floor(r[23] / 16) % 16 !== 1) continue;
+    ribbons++;
+    const decks = [];
+    balconyColumns(r, 0, (x, y, z, code, nx, nz, wide) => decks.push([x - wide / 2, x + wide / 2]));
+    assert(decks.length < r[16] && decks[0][0] >= 0 && decks.at(-1)[1] <= 40);
+    for (let k = 1; k < decks.length; k++) assert(Math.abs(decks[k][0] - decks[k - 1][1]) < 0.1);
+  }
+  assert(ribbons > 20 && ribbons < 150);
 });
 
 test("every plan fits its wall", () => {

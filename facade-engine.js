@@ -57,7 +57,8 @@ float wallHash(vec3 p){
  p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yzx+33.33);
  return fract((p.x+p.y)*p.z);
 }
-float cover(float x,float radius,float w){return clamp((radius-abs(x))/max(w,.002)+.5,0.,1.);}
+// Share of a pixel under a line. One thinner than the pixel gets fainter.
+float cover(float x,float radius,float w){w=max(w,.002);return clamp((radius-abs(x))/w+.5,0.,1.)*min(1.,2.*radius/w);}
 Wall readWall(vec3 n,vec3 toEye){
  Wall w;
  vec3 t=vec3(wallA.x,0.,wallA.y),out3=normalize(vec3(n.x,0.,n.z));
@@ -82,6 +83,8 @@ Wall readWall(vec3 n,vec3 toEye){
  w.inv=1./w.slope;
  return w;
 }
+// Ribbons run the length of the front, so their bays overlap.
+float deckHalf(Wall w){return w.every<1.5?w.bay:min(w.bay*.5-.12,w.rail<1.5?1.25:1.55);}
 bool balcony(Wall w,vec2 cell){
  return w.rail>.5&&cell.y>.5&&cell.y<w.floors-.5-w.top&&cell.x>=w.first&&cell.x<w.bays&&mod(cell.x-w.first,w.every)<.5;
 }
@@ -269,7 +272,7 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
    vec2 cell=vec2(floor(q.x/w.bay),floor((q.y-w.street+.2)/w.floorH));
    if(balcony(w,cell)){
      vec2 d=p-vec2((cell.x+.5)*w.bay,w.street+cell.y*w.floorH);
-     float broad=min(w.bay*.5-.12,w.rail<1.5?1.25:1.55),keep=s.h;
+     float broad=deckHalf(w),keep=s.h;
      vec2 tilt=s.tilt;float trim=s.trim;
      #ifdef SNOW
      float lain=s.snow;
@@ -540,7 +543,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
  if(w.rail>.5&&panes>0.&&!street){
    vec2 cell=vec2(floor(p.x/w.bay),floor((p.y-w.street+.1)/w.floorH));
    if(balcony(w,cell)){
-     float y=p.y-w.street-cell.y*w.floorH,broad=min(w.bay*.5-.12,w.rail<1.5?1.25:1.55);
+     float y=p.y-w.street-cell.y*w.floorH,broad=deckHalf(w);
      float at=boxed(p.x-(cell.x+.5)*w.bay,broad,px.x)*panes;
      c=mix(c,railPaint(w)*light,at*boxed(y-.5,.5,px.y)*(w.rail<1.5?.30:w.rail>2.5?.6:1.));
      c*=1.-.45*at*boxed(y+.22,.16,px.y);
@@ -657,7 +660,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      albedo*=1.-.55*joint;
    }else if(stuff==4){
      float board=fract(p.y/.17);
-     albedo*=1.-.42*cover((board-.93)*.17,.012,foot)*min(1.,.024/foot)+.10*rain;
+     albedo*=1.-.42*cover((board-.93)*.17,.012,foot)+.10*rain;
      m.y-=fine*.12;
    }else if(stuff==5){
      float slat=fract(p.x/.12),n1=wallHash(vec3(floor(p.x/.12),floor(p.y/w.floorH),5.));
@@ -666,6 +669,11 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      m.x+=fine*(slat-.5)*.4;
    }else if(stuff==6)albedo*=1.+.06*mottled;
    else albedo*=1.+.10*grit*fine;
+   // Fresh air comes in through a small vent above some windows.
+   if(fine>0.&&o.kind==1&&stuff<3&&!street&&s.h<.05&&o.d.y>o.h.y+.1&&fract(o.id.x*.5)<.25){
+     vec2 v=o.d-vec2(o.h.x*.6,o.h.y+.26);
+     albedo*=1.-fine*.62*cover(v.x,.07,w.px.x)*cover(v.y,.07,w.px.y)*(.7+.3*step(.5,fract(v.y/.035)));
+   }
    albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*(street?.7:.85));
    // Mouldings finish the head and foot of a bay window.
    if(hem<.5){
@@ -741,14 +749,15 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    // the reveal where the ray meets the side of the opening first.
    float deep=polished?.06:o.kind==2?.30:o.kind==3?.36:.19;
    vec2 local=o.d-slip*deep,q=p-slip*deep,h=o.h;
-   vec3 glazed;
-   float clear=clearance(local,h,o.head);
-   if(clear<0.){
+   vec3 glazed=vec3(0.),jamb=vec3(0.);
+   float clear=clearance(local,h,o.head),shown=clamp(clear/foot+.5,0.,1.);
+   if(shown<1.){
      // Reveals take light from the open side only.
      vec2 side=abs(local)-h;
      float turned=side.x>side.y?-sign(local.x)*w.sun.x:-sign(local.y)*w.sun.y;
-     glazed=(street?granitePaint(w):trim)*(daylight?indirect*.62*ambient+vec3(.60,.50,.36)*max(0.,turned)*exposure*shade:vec3(.085,.10,.15)+warmth*.33);
-   }else{
+     jamb=(street?granitePaint(w):trim)*(daylight?indirect*.62*ambient+vec3(.60,.50,.36)*max(0.,turned)*exposure*shade:vec3(.085,.10,.15)+warmth*.33);
+   }
+   if(shown>0.){
      vec2 aa=max(w.px,vec2(.004));
      int sash=${part("sash")};
      float rim=o.kind==2?.07:o.kind==3?.09:.065,bar=0.;
@@ -818,7 +827,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        glazed=mix(board*(daylight?.62+.4*sunny:.35),daylight?vec3(.86,.83,.74):vec3(1.25,.98,.62),max(text,.6*edge));
      }
    }
-   c0=mix(c0,glazed,inside);
+   c0=mix(c0,mix(jamb,glazed,shown),inside);
  }
  #ifdef SNOW
  if(flank==0.)c0=snowLedge(c0,max(s.snow*fine,1.-smoothstep(.15-foot,.15+foot,w.size.y-p.y)),w.sun.z*exposure,world);
@@ -834,19 +843,23 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    float k=floor(q.x/unit),x=q.x-(k+.5)*unit,pick=wallHash(vec3(k,w.seed*17.,4.));
    float lowest=hang-fallOff*reachOut;
    float entry=floor(fract(w.seed*7.7)*min(w.bays*w.bay/unit,6.));
-   bool there=pick>.52&&k>=0.&&k<w.bays*w.bay/unit&&mod(k-entry,6.)>.5&&abs(x)<unit*.5-.25;
-   if(flap)there=there&&q.y<lowest+.01&&q.y>lowest-.20-.035*abs(sin(q.x*9.4));
-   if(there){
+   bool there=pick>.52&&k>=0.&&k<w.bays*w.bay/unit&&mod(k-entry,6.)>.5;
+   // Edges are filtered: the cloth is the strongest contrast in the street.
+   float cut=clamp((unit*.5-.25-abs(x))/w.px.x+.5,0.,1.),scallop=lowest-.20-.035*abs(sin(q.x*9.4));
+   if(flap){there=there&&q.y<lowest+.01;cut*=clamp((q.y-scallop)/w.px.y+.5,0.,1.);}
+   else cut*=clamp((hang-w.p.y)/w.px.y,0.,1.);
+   if(there&&cut>0.){
      vec3 cloth=pick<.62?vec3(.55,.14,.12):pick<.74?vec3(.12,.30,.24):pick<.86?vec3(.16,.23,.38):vec3(.80,.62,.30);
-     float stripe=mod(floor(q.x/.32),2.);
+     float stripe=clamp((.16-abs(fract(q.x/.64-.25)-.5)*.64)/w.px.x+.5,0.,1.);
      cloth=mix(cloth,vec3(.88,.85,.77),pick>.70?stripe:0.);
      float under=!flap&&slip.y<-fallOff?1.:0.;
      float sunny=w.lit?exposure*max(0.,flap?w.sun.z:(w.sun.y+fallOff*w.sun.z)*.85):0.;
      vec3 lamps=vec3(.90,.52,.24)*(under>.5?1.05:.30);
-     c0=cloth*(daylight?indirect*ambient*(under>.5?.62:1.)+vec3(.66,.55,.40)*sunny*(under>.5?.35:1.):vec3(.13,.17,.28)+lamps);
+     vec3 awning=cloth*(daylight?indirect*ambient*(under>.5?.62:1.)+vec3(.66,.55,.40)*sunny*(under>.5?.35:1.):vec3(.13,.17,.28)+lamps);
      #ifdef SNOW
-     c0=snowLedge(c0,flap||under>.5?0.:.85,sunny,world);
+     awning=snowLedge(awning,flap||under>.5?0.:.85,sunny,world);
      #endif
+     c0=mix(c0,awning,cut);
    }else if(w.lit&&street){
      // Its shadow on the shop below.
      vec2 s1=w.p+w.slope*.6;

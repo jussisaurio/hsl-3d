@@ -145,6 +145,8 @@ export function layoutWall(r, o, lift = 0, whole = true) {
     } else {
       step = rail === 2 && name === "funkis" ? 5 : 3 + Math.floor(choice * 2);
       first = Math.min(bays - 1, name === "funkis" ? 2 : Math.floor(at(83) * 2) + 1);
+      // Some blocks have decks along the whole front.
+      if (grand && !oriel && at(79) < (name === "funkis" ? .22 : .4)) step = 1, first = 0;
     }
     first = Math.min(15, first);
     // Bay windows and balconies need their own columns.
@@ -167,9 +169,11 @@ export function balconyColumns(r, o, visit) {
   const tx = r[o + 4], tz = r[o + 5], street = r[o + 12], floors = r[o + 13], floorH = r[o + 14], bays = r[o + 16], bay = r[o + 17];
   const margin = (r[o + 6] - bays * bay) / 2, count = floors - 1 - top;
   if (count < 1) return;
-  const wide = Math.min(bay - .24, rail === 1 ? 2.5 : 3.1);
-  for (let col = first; col < bays; col += step) {
-    const u = margin + (col + .5) * bay;
+  // A ribbon is one deck for each flat of about three bays.
+  const flats = Math.max(1, Math.round(bays / 3)), run = step === 1 ? bays / flats : 1;
+  const wide = step === 1 ? run * bay - .04 : Math.min(bay - .24, rail === 1 ? 2.5 : 3.1);
+  for (let col = first; col < bays - .01; col += step === 1 ? run : step) {
+    const u = margin + (col + run / 2) * bay;
     visit(r[o] + tx * u, r[o + 2] + street + floorH, r[o + 1] + tz * u, count * 16 + rail, tz, -tx, wide, floorH);
   }
 }
