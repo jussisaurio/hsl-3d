@@ -19,6 +19,7 @@ import * as museum from "./national-museum.js";
 import * as theatre from "./national-theatre.js";
 import * as ateneum from "./ateneum.js";
 import * as chapel from "./kamppi-chapel.js";
+import * as stockmann from "./stockmann.js";
 
 const models = {
   uspenski: [uspenski.uspenskiModel, uspenski.uspenskiLamps],
@@ -36,6 +37,7 @@ const models = {
   "national-theatre": [theatre.nationalTheatreModel, theatre.nationalTheatreLamps],
   ateneum: [ateneum.ateneumModel, ateneum.ateneumLamps],
   "kamppi-chapel": [chapel.kamppiChapelModel, chapel.kamppiChapelLamps],
+  stockmann: [stockmann.stockmannModel, stockmann.stockmannLamps],
   "stadium-tower": [stadium.stadiumTowerModel, stadium.stadiumTowerLamps],
 };
 // Every monument of a tile in one draw. All share the palette of the opening
