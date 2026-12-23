@@ -95,7 +95,8 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     );
     g.setIndex(indices);
     g.computeVertexNormals();
-    add(indexed ? g : g.toNonIndexed(), 0, 0, 0, kind);
+    add(indexed ? g : g.toNonIndexed(), 0, 0, 0, kind,
+      rows.flatMap((row, i) => row.map(() => i / (rows.length - 1))));
   }
   patch(parts.scalp, profile, true);
   function strip(kind, points, lift = 2) {
@@ -176,8 +177,11 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     ],
     3.3,
   );
-  // Swept hairline, sideburns and nape. Keep the fringe above the brows.
+  // Hairline: a high forehead with temples, sideburns ahead of the ears and
+  // a nape. The driver keeps the lower fringe that the windscreen bake has.
+  const line = [1734, 1735, 1737, 1738, 1736, 1728, 1712, 1690, 1652, 1648, 1612, 1590, 1584];
   const edge = angles.map((a) => {
+    if (indexed) return line[meridians.indexOf(Math.min(a, 360 - a))];
     const c = Math.cos((a * Math.PI) / 180);
     return (
       1594 +
@@ -199,7 +203,9 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
             ? 0.06
             : t === 0
               ? 1.013
-              : 1.101 + 0.035 * Math.sin(a * 0.12 + t);
+              : indexed
+                ? 1.012 + 0.058 * T.MathUtils.smoothstep(t, 0, 0.3) + 0.026 * t
+                : 1.101 + 0.035 * Math.sin(a * 0.12 + t);
         return [
           (last[0] + f * (next[0] - last[0])) * r,
           y,
@@ -252,28 +258,23 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
   // closes the ends of the locks at the nape for upward-looking cameras.
   if (indexed) {
     const locks = [];
-    for (const [y, w, d, z, flare] of [
-      [1478, 85, 111, 12, 1],
-      [1490, 96, 123, 10, 1],
-      [1513, 109, 128, 12, 0.98],
-      [1554, 104, 128, 9, 0.82],
-      [1633, 94, 114, 15, 0.53],
-      [1683, 92, 110, 18, 0.29],
-      [1722, 82, 100, 21, 0.06],
-      [1750, 63, 79, 21, 0],
+    for (const [y, w, back, flare] of [
+      [1466, 86, 119, 1],
+      [1503, 92, 119, 1],
+      [1552, 92, 109, 0.8],
+      [1610, 90, 102, 0.5],
+      [1668, 90, 98, 0.25],
+      [1722, 85, 91, 0.06],
+      [1752, 70, 74, 0],
     ]) {
       const row = [];
-      for (let i = 0; i <= 26; i++) {
-        const a =
-          1.01 +
-          (4.263 * i) / 26 +
-          0.057 * flare * Math.sin(y * 0.049 + i * 0.45);
-        const r =
-          1 + flare * (0.031 * Math.sin(i * 3.1) + 0.022 * Math.cos(i * 1.7));
+      for (let i = 0; i <= 20; i++) {
+        const a = 1.02 + (4.243 * i) / 20;
+        const r = 1 + flare * 0.05 * Math.sin(i * 2.4);
         row.push([
           r * w * Math.sin(a),
-          y + flare * (11 * Math.cos(i * 1.75) + 6 * Math.sin(i)),
-          z + r * d * Math.cos(a) - flare * 19,
+          y + flare * (9 * Math.cos(i * 1.75) + 5 * Math.sin(i)),
+          6 + r * (back + 6) * Math.cos(a),
         ]);
       }
       locks.push(row);
@@ -286,16 +287,36 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
       ),
     );
     patch(parts.locks, [locks[0].map(([x, y, z]) => [x * 0.89, y, z * 0.87]), locks[0]]);
-    for (const side of [0, 26]) {
+    for (const side of [0, 20]) {
       const edge = locks.map((row) => row[side]);
       const inner = edge.map(([x, y, z]) => [0.89 * x, y, 0.87 * z]);
       patch(parts.locks, side ? [inner, edge] : [edge, inner]);
     }
+    // A tied tail. The shader gathers it into a bun or a bobble on a hat.
+    patch(
+      parts.tail,
+      [
+        [1492, 1, -118],
+        [1503, 12, -118],
+        [1548, 25, -123],
+        [1606, 32, -129],
+        [1662, 33, -128],
+        [1706, 27, -116],
+        [1730, 19, -98],
+        [1738, 1, -88],
+      ].map(([y, r, z]) =>
+        Array.from({ length: 9 }, (_, i) => {
+          const a = (i * Math.PI * 2) / 9;
+          return [r * Math.sin(a), y + r * 0.2 * Math.cos(a), z + r * Math.cos(a)];
+        }),
+      ),
+      true,
+    );
     // Slim rounded frames just in front of the bridge and brows.
     for (const s of [-1, 1]) {
       const rim = [];
-      for (let i = 0; i < 24; i++) {
-        const angle = (2 * Math.PI * i) / 24;
+      for (let i = 0; i < 16; i++) {
+        const angle = (2 * Math.PI * i) / 16;
         const shape = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.74);
         const x = 0.036 + 0.026 * shape(Math.cos(angle));
         rim.push(
@@ -307,7 +328,7 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
         );
       }
       const curve = new T.CatmullRomCurve3(rim, true);
-      add(new T.TubeGeometry(curve, 24, 0.00167, 5, true), 0, 0, 0, parts.glasses);
+      add(new T.TubeGeometry(curve, 16, 0.0017, 3, true), 0, 0, 0, parts.glasses);
       add(
         new T.TubeGeometry(
           new T.CatmullRomCurve3([
@@ -316,9 +337,9 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
             new T.Vector3(0.084 * s, 1.677, 0.026),
             new T.Vector3(0.082 * s, 1.667, -0.01),
           ]),
-          7,
-          0.0019,
-          5,
+          4,
+          0.002,
+          3,
         ),
         0,
         0,
@@ -333,9 +354,9 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
           new T.Vector3(0, 1.674, 0.142),
           new T.Vector3(0.011, 1.67, 0.139),
         ]),
-        6,
-        0.0019,
-        5,
+        3,
+        0.002,
+        3,
       ),
       0,
       0,
@@ -356,89 +377,3 @@ export function head({ oval, add, indexed = false, comb = 0 }) {
     true,
   );
 }
-
-// Compile joint membership from the same parts that build the mesh.
-function joints(parts) {
-  return [...new Set(parts.map(part => part.joint))]
-    .map(joint => `kind==${joint}.`).join("||");
-}
-export const isHead = joints(Object.values(parts));
-export const headPaint = `
-   if(face){
-      if(kind==${parts.glasses.joint}.){
-        float frames=fract(gait.z*5.7+gait.w*3.91);
-        if(frames>.38){gl_Position=vec4(2.,2.,2.,1.);return;}
-        pigment=mix(vec3(.084,.062,.047),vec3(.295,.251,.18),style);
-      }
-      float y=position.y;
-      float shape=fract(13.45*gait.w+7.82*gait.z);
-      if(kind==${parts.scalp.joint}.&&y<1.564)p.x*=1.+.11*(1.-smoothstep(1.51,1.564,y));
-      float jaw=smoothstep(1.528,1.569,y)*(1.-smoothstep(1.58,1.657,y));
-      p.x*=1.+jaw*(shape-.5)*.175;
-      p.y+=smoothstep(1.52,1.68,y)*(shape-.5)*.021;
-      float cheek=abs(position.x);
-      float front=smoothstep(.04,.11,position.z);
-      float socket=(1.-smoothstep(.0,.022,abs(y-1.665)))*smoothstep(.009,.025,cheek)*(1.-smoothstep(.045,.065,cheek));
-      vec3 wool=mix(jacket*.68,vec3(.17,.18,.21),.55);
-      if(kind==${parts.scalp.joint}.){
-        // Tuck the scalp below the styled crown, including the swept side.
-        float scalp=haircut<.23?smoothstep(1.677,1.71,y):haircut>.71?smoothstep(1.697,1.732,y):smoothstep(1.719,1.754,y);
-        p.x*=1.-.21*scalp;
-        p.z=mix(p.z,.02,.21*scalp);
-        p.y-=.016*scalp;
-        pigment=skin*(.71+.29*smoothstep(1.53,1.599,y)-.25*socket*front);
-        float flush=(1.-smoothstep(.0,.026,abs(y-1.637)))*front;
-        pigment*=1.+flush*vec3(.044,-.068,-.041);
-        float beard=step(.51,fract(gait.w*3.1+gait.z*1.41))*(1.-smoothstep(1.576,1.637,y))*front;
-        pigment=mix(pigment,hair*.64,beard*.52*(1.-step(.71,haircut)));
-        pigment=mix(pigment,hair,scalp);
-      }
-      if(kind==${parts.shadow.joint}.)pigment=mix(vec3(.051,.041,.039),skin,y<1.64?.4:.0);
-      if(kind==${parts.brow.joint}.)pigment=hair*.65;
-      if(kind==${parts.lip.joint}.||kind==${parts.innerEar.joint}.)pigment=skin*vec3(.89,.625,.66);
-      if(kind==${parts.eye.joint}.)pigment=skin*.54+vec3(.224,.219,.205);
-      if(kind==${parts.locks.joint}.){
-        if(haircut<=.71){gl_Position=vec4(2.,2.,2.,1.);return;}
-        pigment=hair*(.67+.26*smoothstep(1.49,1.69,y));
-        float loosen=1.-smoothstep(1.49,1.68,y);
-        p.y+=loosen*(.029*style+.019*sin(51.*gait.w));
-        p.z+=loosen*.018;
-        p.x+=loosen*.013*sin(shoes.w*2.+7.*gait.w);
-        p.x*=1.-.097*loosen;
-      }
-      if(kind==${parts.cuff.joint}.){
-        pigment=wool*.82;
-        if(haircut>=.23)p=vec3(0.,1.7,0.);
-      }
-      if(kind==${parts.hair.joint}.){
-        float crown=smoothstep(1.654,1.795,y);
-        pigment=hair*(.63+.5*crown);
-        if(haircut<.23){
-          pigment=mix(hair*.71,wool,smoothstep(1.66,1.705,y));
-          p.y+=.022*crown*crown;
-          p.xz*=1.+.093*crown;
-          p.y-=.016*smoothstep(.04,.115,position.z)*(1.-smoothstep(1.712,1.761,y));
-        }else if(haircut>.71){
-          float lengthening=(1.-smoothstep(1.65,1.732,y))*(1.-smoothstep(.017,.106,position.z));
-          p.y-=.061*lengthening;
-          p.z-=.051*lengthening;
-          p.x*=1.+.22*lengthening;
-          p.y+=.011*smoothstep(.04,.105,position.z)*sin(position.x*38.+id);
-          p.z+=.006*smoothstep(.05,.1,position.z)*smoothstep(1.7,1.724,y);
-          p.x+=.011*crown*sin(id*9.52);
-        }else{
-          float frontEdge=smoothstep(.023,.105,position.z);
-          float recede=traits.z;
-          float roots=1.-smoothstep(1.703,1.78,y);
-          p.y+=frontEdge*roots*(recede+.006*sin(abs(position.x)*35.));
-          p.z-=frontEdge*roots*recede*.15;
-          p.xz*=1.-.052*crown*step(.01,recede);
-          p.y-=.009*crown*step(.01,recede);
-          p.x+=.011*crown*crown*sin(19.*gait.w);
-          p.y+=.009*crown*(.5+.5*position.x*11.);
-          p.y+=frontEdge*roots*.009*sin(id*3.74)*sin(position.x*39.);
-          p.x+=.006*sin(gait.z*43.)*frontEdge;
-        }
-      }
-   }
-`;

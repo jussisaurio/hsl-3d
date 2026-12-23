@@ -162,7 +162,7 @@ const drawRoute = onDemand(async () => {
 }, { needed: Boolean, ready: () => wake() });
 streetRegister.load();
 installStops(terrainLayer);
-const installWalkers = installCrowd(scene, true);
+const installWalkers = installCrowd(scene);
 function receiveCrowd({ near, far }) {
   warmup.crowd(installWalkers(near, far));
 }

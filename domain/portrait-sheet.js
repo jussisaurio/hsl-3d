@@ -51,6 +51,26 @@ export const commuterSheet = {
       recessed: true,
     },
   ],
+  // Measured cheek colour, woman, and age from 0 to 1. The figure below the
+  // face follows these, so build, hair and dress suit the portrait.
+  cast: [
+    ["#b18371", 1, 0.15],
+    ["#ab7f6c", 0, 0.3],
+    ["#ae846f", 0, 0.5],
+    ["#c19382", 1, 0.2],
+    ["#cb9e8f", 0, 0.2],
+    ["#cb9c88", 1, 0.5],
+    ["#cca397", 1, 0.2],
+    ["#cc9e8f", 0, 0.2],
+    ["#cd9f95", 1, 0.3],
+    ["#c8998d", 0, 0.4],
+    ["#d0a89e", 1, 0.15],
+    ["#c8968c", 0, 0.8],
+    ["#c49488", 0, 0.1],
+    ["#c6998a", 1, 0.85],
+    ["#d0a59f", 1, 0.1],
+    ["#c9988b", 0, 0.6],
+  ],
 };
 
 export const hairTone = { natural: 0, dark: 1, silver: 2, auburn: 3 };
@@ -121,4 +141,15 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
     },
   );
   return { landmarks, traits, count };
+}
+
+export function compileCast(cast) {
+  const values = new Float32Array(cast.length * 4);
+  cast.forEach(([skin, woman, age], i) => {
+    if (!/^#[0-9a-f]{6}$/.test(skin) || !(age >= 0 && age < 1))
+      throw Error("Invalid cast member " + i);
+    const rgb = [1, 3, 5].map((j) => parseInt(skin.slice(j, j + 2), 16) / 255);
+    values.set([...rgb, woman + age], i * 4);
+  });
+  return values;
 }
