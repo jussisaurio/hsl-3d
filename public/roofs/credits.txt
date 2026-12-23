@@ -5,4 +5,4 @@ https://creativecommons.org/licenses/by/4.0/
 See also /city/attribution.txt and /ortho/credits.txt.
 
 https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat
-Kaivokatu roof image © City of Helsinki, Urban Environment Division / City Survey Services. Orthophotographs of Helsinki 2025, retrieved 14 December 2026, CC BY 4.0. Original WMS JPEG projected onto the roof. The rooftop assembly is inferred from this image and City of Helsinki 3D geometry.
+The Kaivokatu rooftop assembly is inferred from the City of Helsinki orthophotographs of 2025, CC BY 4.0, and the city's 3D geometry.

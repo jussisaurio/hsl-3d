@@ -18,6 +18,4 @@ Run `node --test tests/roof-frames.test.js tests/roofs.test.js` to check the pla
 
 ## Kaivokatu
 
-The long copper roof opposite Helsinki Central uses a dedicated [City of Helsinki WMS image](https://kartta.hel.fi/ws/geoserver/avoindata/wms?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=Ortoilmakuva_2025_5cm&STYLES=&FORMAT=image/jpeg&SRS=EPSG:3857&BBOX=2776402.0633950136,8437690.448329149,2776595.167466471,8437738.724347014&WIDTH=1536&HEIGHT=384) from the 2025 orthophoto, retrieved on 14 December 2026. Save that image as `public/roofs/kaivokatu.jpg` to refresh it. The 1536 × 384 image covers 96 × 24 projected metres. It is sampled directly on the two roof slopes.
-
-The rooftop lattice, walkway and machinery in `kaivokatu.js` are visual estimates based on this image. One instanced draw adds 315 pieces while the camera is nearby. Tests check the centres of 104 upright supports and equipment bases against both municipal meshes.
+The long roof opposite Helsinki Central is always copper, whatever the exposure of its photograph. The rooftop lattice, walkway and machinery in `kaivokatu.js` are visual estimates based on the 2025 City of Helsinki orthophoto. One instanced draw adds 315 pieces while the camera is nearby. Tests check the centres of 104 upright supports and equipment bases against both municipal meshes.

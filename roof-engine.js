@@ -160,10 +160,10 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    float mended=roofHash(floor(q)+seed*83.);
    if(mended>.80){
      vec2 size=vec2(1.1+2.6*fract(mended*37.),.9+1.2*fract(mended*71.));
-     albedo*=1.+(fract(mended*13.)>.5?.22:-.20)*within(at.x,1.,1.+size.x,px.x)*within(at.y,1.,1.+size.y,px.y);
+     albedo*=1.+(fract(mended*13.)>.5?.12:-.12)*within(at.x,1.,1.+size.x,px.x)*within(at.y,1.,1.+size.y,px.y);
    }
-   float pond=smoothstep(.10,.16,blot+.15*grit);
-   albedo*=1.-.22*pond;
+   float pond=smoothstep(.05,.36,blot+.15*grit);
+   albedo*=1.-.13*pond;
    gloss=.05+.22*pond;power=14.;
  }
  // Folded metal along the edges.

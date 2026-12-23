@@ -139,9 +139,9 @@ void main(){
  // The coverings of the surveyed roofs, dealt out by building.
  col=mix(vec3(.15,.158,.17),vec3(.37,.38,.39),r);
  if(n.y>.999)col=mix(vec3(.17,.178,.195),vec3(.35,.352,.36),fract(r*7.));
- else if(r<.10)col=vec3(.36,.485,.435);
+ else if(r<.10)col=vec3(.31,.41,.365);
  else if(r<.19)col=vec3(.25,.335,.295);
- else if(r>.80)col=vec3(.40,.20,.17);
+ else if(r>.80)col=vec3(.325,.19,.165);
  // Filter narrow standing seams down to their average at distance.
  vec2 axis=normalize(vec2(cos(variant*15.),sin(variant*15.)));
  if(n.y>.5&&n.y<.999)axis=normalize(vec2(-n.z,n.x));
@@ -510,7 +510,7 @@ function assembleTile(entry, data, tex) {
   entry.heights = data.heights;
   entry.openings = data.openings;
   if (data.parts.length) {
-    if (!entry.city) mountMunicipal(entry, data.parts, map);
+    if (!entry.city) mountMunicipal(entry, data.parts, map, atlas);
     // Staging is optional. Complete the registry before publication,
     // including new landmarks without a dedicated upload slot.
     mountLandmarks(entry);
@@ -702,7 +702,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         groundMesh(entry, data, tex);
         const map = horizonMap(entry, data);
         if (data.parts.length) {
-          mountMunicipal(entry, data.parts, map);
+          mountMunicipal(entry, data.parts, map, atlas);
           mountLandmarks(entry);
         }
         prepareBuildings(entry, data, map);
@@ -762,7 +762,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     if (entry.bindings) {
       // Bind only sheets whose matching texture has reached the GPU.
       if (phase.start) {
-        mountMunicipal(entry, data.parts, horizonMap(entry, data));
+        mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
@@ -779,7 +779,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         plant(entry,data,link);
       }
     } else if (step === data.parts.length - 1 && data.horizon) {
-      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data));
+      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data), atlas);
       renderer.initTexture(entry.shadow);
       link(entry.city[0]);
     }

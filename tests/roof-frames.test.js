@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { readSheet } from "../survey-sheet.js";
 import { wallFrames } from "../wall-frames.js";
-import { segmentRoofs, roofFrames } from "../roof-frames.js";
+import { dressRoofs, segmentRoofs, roofFrames } from "../roof-frames.js";
 import { edges, kinds, kitRanges, parts, roofTexels } from "../roof-kinds.js";
 
 // A 20 by 10 m house, 6 m to the eaves and 9 m to the ridge, with a flat
@@ -86,4 +86,18 @@ test("survey sheets keep roofs, equipment and record numbers consistent", async 
     const known = new Set(Object.values(parts));
     for (let i = 3; i < kit.paint.length; i += 4) assert(known.has(kit.paint[i]));
   }
+});
+
+test("the long roof across Kaivokatu is copper in any photograph", async () => {
+  const found = [];
+  for (const name of ["9327-4742-0", "9327-4742-2"]) {
+    const bytes = await readFile("public/city/" + name + ".bin");
+    const sheet = readSheet(Uint8Array.from(bytes).buffer, "9327-4742", name), photo = image(90, 90, 90);
+    const framed = { ...sheet, ...wallFrames(sheet, photo) }, { planes } = segmentRoofs(framed);
+    dressRoofs(planes, framed, photo);
+    found.push(...planes.filter((p) => p.area > 100 && p.y0 > 33 && Math.abs(p.x + p.tx * p.width / 2 - 152) < 42 &&
+      Math.abs(p.z + p.tz * p.width / 2 - 463) < 5));
+  }
+  assert(found.length >= 3);
+  for (const plane of found) assert.equal(plane.kind, kinds.copper);
 });

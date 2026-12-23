@@ -94,7 +94,6 @@ try {
   for (const path of [
     "/ortho/",
     "/city/detail/",
-    "/roofs/kaivokatu.jpg",
     "/traffic.json",
     "/stops.json",
     "/harbor.json",

@@ -242,6 +242,7 @@ function cover(tone, flat, pitch, area, seed, sheltered, atrium) {
   if (flat) {
     if (sheltered && area > 9 && area < 90 && seed < 0.42) return { kind: kinds.deck, color: seed < 0.24 ? [0.46, 0.34, 0.24] : [0.55, 0.53, 0.50] };
     if (tone === "copper" && area > 60 && seed < 0.5) return { kind: kinds.sedum, color: [0.27, 0.305, 0.195] };
+    if (tone === "light" && area > 40 && seed < 0.6) return { kind: kinds.felt, color: [0.50, 0.51, 0.515] };
     if (known ? tone === "light" || (tone === "grey" && seed < 0.7) : seed > 0.62) return { kind: kinds.gravel, color: pick(stones) };
     return { kind: kinds.felt, color: tone === "red" ? felts[3] : pick(felts) };
   }
@@ -251,13 +252,16 @@ function cover(tone, flat, pitch, area, seed, sheltered, atrium) {
   return { kind: kinds.steel, color: pick(steels[tone]) };
 }
 
-// Listed copper, whatever the exposure of its photograph. Central Station
-// and the long roof across Kaivokatu.
-const verdigris = (x, z) => {
+// Listed copper, whatever the exposure of its photograph: the slopes of
+// Central Station and the long, almost flat roof across Kaivokatu.
+function verdigris({ x, z, tx, tz, width, flat, area }) {
+  x += (tx * width) / 2;
+  z += (tz * width) / 2;
+  const across = z - 459.96 + (x - 110) * 0.0476;
+  if (x > 109 && x < 195 && across > -1 && across < 11) return area > 100;
   const u = 0.9985 * (x - 140.5) - 0.054 * (z - 395.5), w = 0.054 * (x - 140.5) + 0.9985 * (z - 395.5);
-  return (Math.abs(u) < 64 && w < 8 && w > -66) ||
-    (x > 109 && x < 195 && z - 459.96 + (x - 110) * 0.0476 > -1 && z - 459.96 + (x - 110) * 0.0476 < 11);
-};
+  return !flat && Math.abs(u) < 64 && w < 8 && w > -66;
+}
 
 export function dressRoofs(planes, mesh, image) {
   const parent = planes.map((_, i) => i);
@@ -285,6 +289,7 @@ export function dressRoofs(planes, mesh, image) {
     if (!house) houses.set(id, (house = { votes: {}, area: 0, lead: plane }));
     house.area += plane.area;
     if (plane.area > house.lead.area) house.lead = plane;
+    house.listed ||= verdigris(plane);
     // A slope in the sun shows its paint. One in shade shows the sky.
     if (plane.tone) house.votes[plane.tone] = (house.votes[plane.tone] ?? 0) + plane.area * (0.15 + luma(plane.mean));
   }
@@ -295,8 +300,7 @@ export function dressRoofs(planes, mesh, image) {
       lead.edges.some((e) => e.type === edges.wall), enclosed(lead)));
     const tint = 0.93 + 0.14 * (seed * 13.7 % 1);
     house.color = house.color.map((c) => c * tint);
-    if (!lead.flat && verdigris(lead.x + lead.tx * lead.width / 2, lead.z + lead.tz * lead.width / 2))
-      Object.assign(house, { kind: kinds.copper, color: patina[1] });
+    if (house.listed) Object.assign(house, { kind: kinds.copper, color: patina[1] });
   }
   for (const plane of planes) {
     const { seed, kind, color } = houses.get(find(plane.id));

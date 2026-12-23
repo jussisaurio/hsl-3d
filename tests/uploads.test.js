@@ -142,7 +142,8 @@ const { Group } = await import("three");
     };
   });
   for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices);
-  mountMunicipal(entry, sheets, null);
+  const atlas = {};
+  mountMunicipal(entry, sheets, null, atlas);
   assert.equal(entry.city.length, 8);
   const { walls, roofs } = entry.tables;
   const { data } = roofs.image;
@@ -155,6 +156,7 @@ const { Group } = await import("three");
     const { uniforms } = entry.city[n].material;
     assert.equal(uniforms.wallRecords.value, walls);
     assert.equal(uniforms.roofRecords.value, roofs);
+    assert.equal(uniforms.facades.value, atlas, "shop windows reflect the street");
   }
   let releases = 0;
   for (const table of [walls, roofs]) table.addEventListener("dispose", () => releases++);

@@ -4,7 +4,6 @@ import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
 import { prepareAtlas } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
-import {streetPhoto} from "./street-photo.js";
 import { westOfficesGLSL } from "./presentation/station-hall.js";
 import { jettyGLSL } from "./jetty.js";
 import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
@@ -70,7 +69,6 @@ ${churchGLSL}
 ${jettyGLSL}
 #endif
 #ifdef WEST_OFFICES
-uniform sampler2D copperRoof;
 ${westOfficesGLSL}
 #endif
 void main(){
@@ -89,18 +87,6 @@ void main(){
  else if(wallId<-1.5)c=roofing(-2.-wallId,world,n,view,exposure,ambient);
  // Soffits and the undersides of bridges between houses.
  else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
- #ifdef WEST_OFFICES
- // The long copper roof across Kaivokatu keeps its own aerial survey.
- float across=world.z-459.96+(world.x-110.)*.0476;
- if(world.x>110.&&world.x<194.&&across>0.&&across<9.8&&world.y>33.6&&world.y<35.3&&n.y>.5){
-   vec2 atlas=(world.xz-vec2(104.,452.))/vec2(96.,24.);
-   vec4 measured=texture2D(copperRoof,atlas);
-   float edge=min(min(world.x-110.,194.-world.x),min(across,9.8-across));
-   float mask=measured.a*smoothstep(.03,.61,edge)*(1.-smoothstep(220.,470.,length(eye)));
-   measured.rgb*=daylight?vec3(.66,.74,.84)*ambient+vec3(.70,.585,.42)*facing*exposure:vec3(.22,.29,.45);
-   c=mix(c,measured.rgb,mask);
- }
- #endif
  float sun=facing*exposure;
  #ifdef SNOW
  c=snowOn(c,n,daylight?sun:0.,world.xz);
@@ -184,11 +170,8 @@ function wallTexture(records, rows) {
   return map;
 }
 
-export function mountMunicipal(entry, parts, map) {
+export function mountMunicipal(entry, parts, map, atlas) {
   const variant = surveyVariant(entry.key);
-  if (entry.key === stationTile) {
-    entry.copper = streetPhoto("/roofs/kaivokatu.jpg", false, null, 8);
-  }
   entry.city = [];
   entry.tables = mergeRecords(parts);
   entry.kits = parts.map((part) => part.kit);
@@ -220,8 +203,9 @@ export function mountMunicipal(entry, parts, map) {
           ...lampUniforms, ...sunUniforms,
           roofLimit: { value: max[1] },
           grain: entry.ground.material.uniforms.grain,
-          copperRoof: { value: entry.copper ?? null },
           horizon: { value: map },
+          // Reflected by the shop windows in front, not drawn here.
+          facades: { value: atlas },
           shopSigns: prepareSigns(),
           wallRecords: { value: entry.tables.walls },
           roofRecords: { value: entry.tables.roofs },
@@ -238,7 +222,6 @@ export function mountMunicipal(entry, parts, map) {
 export function disposeMunicipal(entry) {
   disposeLandmarks(entry);
   disposeFronts(entry);
-  entry.copper?.dispose();
   entry.tables?.walls.dispose();
   entry.tables?.roofs.dispose();
   entry.tables = entry.kits = null;
