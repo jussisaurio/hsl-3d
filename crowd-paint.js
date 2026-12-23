@@ -58,7 +58,9 @@ ${bookshopFrame}
     key+=.16*rim*rim*max(.0,n.y+.3)*shading.x;
   }
   if(!daylight){
-    key+=localLamp(wPos,n,eye/range,.12)+passingLight(wPos,n);
+    // Lamps stand overhead. Lit paving and walls send their light back up,
+    // so a figure is bright on the side of a lamp and never a silhouette.
+    key+=1.5*localLamp(wPos,normalize(n+vec3(0.,.3+.5*max(0.,-n.y),0.)),eye/range,.12)+passingLight(wPos,n);
     if(wPos.x>232.&&wPos.x<278.&&wPos.z>722.&&wPos.z<736.){
       float z=shopCoords(wPos.xz).y;
       float bounce=smoothstep(-3.,.0,z)*(1.-smoothstep(.0,7.,z));
@@ -90,11 +92,13 @@ ${bookshopFrame}
  }`,
 });
   const ground = new T.ShaderMaterial({
-  uniforms,
+  uniforms: { ...uniforms, chill },
   transparent: true,
   depthWrite: false,
   side: T.DoubleSide,
   vertexShader: `
+ uniform float chill,breathClock;
+ flat varying vec2 breath;
  attribute vec4 legs;
  attribute vec3 origin,axisScale;
  attribute vec4 pavement;
@@ -128,6 +132,19 @@ ${bookshopFrame}
    // What stands beside or ahead: a line on the ground, its radius and height.
    bulk=vec2(0.);
    load=vec4(9.);
+   breath=vec2(0.);
+   if(position.y>1.){
+     // A puff leaves the mouth every few seconds, drifts ahead and thins.
+     float seed=fract(pavement.w)*37.;
+     float age=2.4*fract(breathClock*.27+seed);
+     vec3 mouth=origin+vec3(forward.x,0.,forward.y)*(.17+.26*sqrt(age))+vec3(0.,size*(1.58+.07*age),0.);
+     breath=vec2(.5*smoothstep(.72,1.1,chill)*pow(max(0.,1.-age),1.5)*smoothstep(0.,.15,age)*
+       (1.-smoothstep(12.,20.,distance(cameraPosition,origin))),seed+floor(breathClock*.27+seed));
+     if(breath.x<.004||pavement.w>=9.){gl_Position=vec4(2.,2.,2.,1.);return;}
+     offset=position.xz;
+     gl_Position=projectionMatrix*(viewMatrix*vec4(mouth,1.)+vec4(position.xz*(.045+.13*age),0.,0.));
+     return;
+   }
    if(pavement.w>.5&&pavement.w<3.5){
      float moving=smoothstep(.02,.2,max(abs(legs.x-legs.z),max(abs(legs.y),abs(legs.w))));
      vec3 line=pavement.w<1.5?vec3(.27,mix(-.1,-.72,moving),mix(-.18,-.95,moving)):
@@ -142,6 +159,7 @@ ${bookshopFrame}
  }`,
   fragmentShader: `
  uniform bool daylight;
+ flat varying vec2 breath;
  varying vec2 offset;
  flat varying vec3 foot;
  flat varying vec4 knees,ankles,soles;
@@ -159,6 +177,14 @@ ${bookshopFrame}
    return 1.-smoothstep(radius*size-blur,radius*size+blur,length(offset-a-ab*t));
  }
  void main(){
+   if(breath.x>0.){
+     vec2 q=offset*3.+breath.y;
+     float wisp=.5+.25*sin(q.x+2.*sin(q.y*1.3))+.25*sin(q.y*1.7+1.5*sin(q.x*.9));
+     float r=dot(offset,offset);
+     gl_FragColor=vec4(daylight?vec3(.86,.89,.93):vec3(.5,.5,.53),
+       breath.x*(.45+.9*wisp)*exp(-3.*r)*(1.-smoothstep(.5,1.,r))*lensCoverage(foot));
+     return;
+   }
    // Keep the original depth interpolation at ground contact. Outside
    // the sole capsules and ambient disc, night shading is fully clear.
    if(!daylight){

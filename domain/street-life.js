@@ -10,6 +10,8 @@ export const props = Object.freeze({
   waiting: 5,
   // Seated in the open, without a shelter's light overhead.
   bench: 6,
+  // Stopped for a chat, with a hand that speaks.
+  talk: 7,
 });
 export const bringsLoad = (prop) => prop > 0 && prop < props.phone;
 

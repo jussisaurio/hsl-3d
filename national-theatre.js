@@ -3,7 +3,7 @@ import { massing, turned, bays } from "./massing.js";
 // Finnish National Theatre, 1902: a granite castle front on the square with
 // red tiles, a copper roofed auditorium and the hipped stage tower. Plan,
 // eaves and ridges follow the survey; the carving is simplified.
-const granite = [0xa9a49c, 2], rough = [0x928d86, 2], smooth = [0xbdb7ac], plaster = [0xe3ddcd], stucco = [0xd2cbb9], tile = [0x9a4a31, 14], copper = [0x7fa38f, 14], trim = [0x6f9684, 1],
+const granite = [0xa0a2a2, 2], rough = [0x898b8c, 2], smooth = [0xb6b6b1], plaster = [0xe3ddcd], stucco = [0xd2cbb9], tile = [0x9a4a31, 14], copper = [0x7fa38f, 14], trim = [0x6f9684, 1],
   glass = [0x4d565a, 3], oak = [0x3a2a1e], bar = [0xe4dfd2], gravel = [0x7f8481];
 const foot = 1, rect = (x0, z0, x1, z1) => turned([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
 const sash = [2, 3, bar, 0.08];

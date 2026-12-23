@@ -50,7 +50,9 @@ export function ateneumModel(kit) {
   roof(-45.8, -24.5, 31, -10.5, 26.4, false);
   roof(-45.8, -17, -35, 25, 24.3, true);
   roof(17, -17, 30.8, 25, 27.6, true);
-  roof(-18, -24, 2.6, 9, 30.4, true);
+  roof(-18, -23.4, 2.6, 9, 30.4, true);
+  face([[2.6, eave, -23.4], [-18, eave, -23.4], [-7.7, 30.4, -23.4]], plaster);
+  face([[-18, eave, 9], [2.6, eave, 9], [-7.7, 30.4, 9]], slate);
   roof(-45, 13, 31, 25, 25.6, false);
   // Glazed courts behind the wings, sunk below the slates.
   cap(plan, eave - 0.1, gravel);
@@ -102,7 +104,6 @@ export function ateneumModel(kit) {
     entablature(porch, eave - 1.8, 1.9, stone, { closed: false, out: 0.42 });
     box(0, eave - 0.9, f / 2 - 0.2, half * 2 - 0.2, 1.6, f + 1, stone);
     pediment(half + 0.3, eave + 0.1, 5.4, f + 0.4, 4, stone, slate, plaster);
-    box(0, (eave + 26) / 2 + 2, -2.2, 14, 5, 3, plaster);
     // A seated figure between two standing ones over the pediment.
     const figure = (u, y, h) => lathe(u, f - 0.4, [[h * 0.2, y], [h * 0.22, y + h * 0.12], [h * 0.15, y + h * 0.5], [h * 0.2, y + h * 0.7], [h * 0.08, y + h * 0.8], [h * 0.1, y + h * 0.9], [0.02, y + h]], stone, 10);
     figure(0, eave + 5.7, 3.2); figure(-half, eave + 0.4, 2.4); figure(half, eave + 0.4, 2.4);

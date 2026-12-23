@@ -94,6 +94,8 @@ export function pedestrianFrame() {
     ground: 0,
     time: 0,
     grip: null,
+    // Overrides what the person brings along.
+    prop: null,
   };
 }
 export function writePedestrian(batch, i, shadows, h, p, frame) {
@@ -104,9 +106,11 @@ export function writePedestrian(batch, i, shadows, h, p, frame) {
   place(shadow, h, position, c, s, p, frame.angles);
   const dx = ground ? footing[1] * ground : 0,
     dz = ground ? footing[2] * ground : 0;
+  const prop = frame.prop ?? p.prop;
   // The slope, then what the person brings along and where they look.
-  body.grade.setXYZW(i, dx, dz, p.prop, p.gaze);
-  shadow.pavement.setXYZW(h, dx, dz, frame.lift, p.prop);
+  body.grade.setXYZW(i, dx, dz, prop, p.gaze);
+  // The fraction tells one breath from another. Nobody seated shows any.
+  shadow.pavement.setXYZW(h, dx, dz, frame.lift, p.seated ? 9 : prop + 0.49 * p.hair);
   body.coatTint.setXYZ(i, p.coat[0], p.coat[1], p.coat[2]);
   body.gait.setXYZW(i, p.phase * Math.PI * 2, p.walk + p.run, p.skin, p.hair);
   body.shoes.setXYZW(

@@ -13,14 +13,17 @@ import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import { kaisaniemi } from "./station-cache.mjs";
 import { sunUniforms } from "./sunlight.js";
 
 // Keep the shadow and body on the same coverage ramp.
 const crowdExtent = { value: new T.Vector4() };
 // Distance to the near plane of the main view: a metre on the map, less on board.
 const lensNear = { value: 1 };
-const uniforms = { crowdExtent, lensNear, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
-// How warmly people dress: 0 in July, 1 in January or on snow.
+// Seconds for the breath of the crowd, kept small enough for a shader.
+const breathClock = { value: 0 };
+const uniforms = { crowdExtent, lensNear, daylight, breathClock, ...lampUniforms, ...roadUniforms, ...sunUniforms };
+// How warmly people dress: 0 in July, 1 in January or on snow, more in a frost.
 const chill = { value: 1 };
 // Share of people who would sit down outside.
 export const mildness = () => 1 - 0.85 * Math.min(1, Math.max(0, chill.value));
@@ -68,13 +71,21 @@ function requestMiddle() {
     })
     .catch(() => {}); // Full detail is already resident.
 }
+// A square on the ground, and a second one above it for the breath.
+function shadowAndBreath() {
+  const g = new T.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2).translate(-0.52, 0.012, -0.42);
+  const { array } = g.attributes.position, ids = [...g.index.array];
+  g.setAttribute("position", new T.BufferAttribute(Float32Array.of(...array, -1, 2, -1, 1, 2, -1, -1, 2, 1, 1, 2, 1), 3));
+  g.setIndex([...ids, 4, 5, 6, 6, 5, 7]);
+  g.deleteAttribute("normal");
+  g.deleteAttribute("uv");
+  return g;
+}
 function createCrowd(near, far) {
   closeWalker = new CrowdBatch(near, paint?.figure ?? unpainted, "near");
   walker = new CrowdBatch(far, paint?.figure ?? unpainted, "far");
   shadows = new CrowdBatch(
-    new T.PlaneGeometry(2.4, 2.4)
-      .rotateX(-Math.PI / 2)
-      .translate(-0.52, 0.012, -0.42),
+    shadowAndBreath(),
     paint?.ground ?? unpainted,
     "shadow",
   );
@@ -91,8 +102,13 @@ export function installCrowd(scene) {
     return [shadows, walker];
   };
 }
-// Helsinki is coldest around the end of January.
+let dressed = false;
+// By the thermometer at Kaisaniemi when it has been read for the city's own
+// time, and by the season otherwise. Helsinki is coldest at the end of January.
 function dressing(date = Date.now()) {
+  const now = Date.now();
+  const air = Math.abs(date - now) < 3600000 ? kaisaniemi.read(now)?.t2m : undefined;
+  if (Number.isFinite(air)) return Math.min(1.35, Math.max(0, (19 - air) / 23));
   const year = (date / 86400000 - 10983) / 365.2425;
   return 0.5 + 0.52 * Math.cos(2 * Math.PI * year);
 }
@@ -125,8 +141,13 @@ export function drawCrowd({x, z, range: dist, time, radius, actors},
   }
   if (!paint && !painting && typeof document !== "undefined" && performance.now() > repaintAt) paintCrowd();
   if (frustum?.planes) lensNear.value = -frustum.planes[5].distanceToPoint(eye);
+  breathClock.value = time % 3600;
   if (radius) {
-    chill.value = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
+    const wanted = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
+    // A new reading changes one person at a time, not the whole street.
+    const step = !dressed || Math.abs(wanted - chill.value) > 0.3 ? 2 : 0.0004;
+    chill.value += Math.max(-step, Math.min(step, wanted - chill.value));
+    dressed = true;
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
@@ -197,6 +218,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
       : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
+    frame.prop = p.face && !p.prop && p.walk < 0.05 ? props.talk : null;
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
       frontNear = near;
