@@ -558,6 +558,12 @@ const paintShader = new T.ShaderMaterial({
  }
  vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
  vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
+ #ifdef PREVIEW
+ // The card is a studio. It keeps one key light by day and by night.
+ sun=normalize(vec3(sign(cameraPosition.x)*.62,.72,-.52));
+ ambient=vec3(.62,.67,.76);
+ direct=vec3(.86,.81,.72);
+ #endif
  float ao=.48+.52*smoothstep(.19,1.3,h);
  #ifdef EMU
  if(h>3.97 && finish==0.){
