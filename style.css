@@ -1542,4 +1542,7 @@ body.open:is(.linked, .here) #overlay {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+  body.open * {
+    animation-delay: 0s !important;
+  }
 }
