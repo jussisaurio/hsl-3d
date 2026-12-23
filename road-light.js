@@ -78,18 +78,21 @@ uniform float roadFilm;
 // Grain and wear are already filtered in world space. A broad water film
 // darkens the substrate. Local hollows become smoother and catch the sky
 // and projected headlamps at shallow angles. No new texture taps or passes.
-void damp(inout vec3 base, vec3 eye, inout vec2 slope, inout float gloss,
+// Returns the share of the surface under water for the caller's mirror.
+float damp(inout vec3 base, vec3 eye, inout vec2 slope, inout float gloss,
           float pores, float pool, float exposure, float amount){
  float wet=roadFilm*amount*(1.-smoothstep(80.,160.,length(eye)));
- float water=smoothstep(.15,.43,pores+pool+wet*.23);
- float skin=wet*(.21+.79*water);
+ float water=smoothstep(.08,.44,pores+pool+wet*.23);
+ float skin=wet*(.42+.58*water);
  slope*=1.-.77*skin;
  float cosine=clamp(dot(normalize(eye),vec3(slope.x,1.,slope.y)),0.,1.);
  float grazing=1.-cosine;
  grazing*=grazing;
- vec3 sky=daylight?vec3(.62,.69,.76)*(.65+.35*exposure):vec3(.15,.20,.29);
- base=mix(base*(1.-.29*wet),sky,(.025+.56*grazing*grazing)*skin);
+ // At a shallow angle a street mirrors its own facades, not the sky.
+ vec3 sky=daylight?mix(vec3(.36,.37,.385),vec3(.66,.73,.80),smoothstep(.10,.42,cosine))*(.7+.3*exposure):vec3(.13,.17,.25);
+ base=mix(base*(1.-.42*wet),sky,(.035+.74*grazing*grazing)*skin);
  gloss=mix(gloss,1.,skin);
+ return skin;
 }
 ${lightUniforms}
 float squareFalloff(float x){return 1./(1.+x*x);}

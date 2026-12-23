@@ -33,6 +33,8 @@ export const fixture = Object.freeze({
   tramReady: 9,
   tramGo: 10,
   button: 11,
+  // Added to a lens code: the visor around that lens.
+  hood: 20,
 });
 export const heads = {
   motor: { height: 3.271, lenses: [fixture.red, fixture.amber, fixture.green] },

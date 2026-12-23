@@ -280,7 +280,7 @@ setInterval(()=>{
           await shot("boarding");
           await board.click();
           await page.waitForSelector("body.seated #line");
-          assert.match(await page.innerText("#line"), /Tram 2/);
+          assert.match(await page.innerText("#line"), /Tram\s+2/);
           await shot("aboard");
           const exit = page
             .locator("#alight")

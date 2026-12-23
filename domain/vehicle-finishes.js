@@ -23,6 +23,17 @@ export const coachFinish = Object.freeze({
   floor: 30,
   grip: 31,
   pad: 32,
+  // Fittings only drawn by the furnished cabin, see interior-finish.js.
+  pole: 50,
+  ceiling: 51,
+  strap: 52,
+  signal: 53,
+  poster: 54,
+  screen: 55,
+  gloss: 56,
+  key: 57,
+  dash: 58,
+  hide: 59,
 });
 
 // The bounds worker encloses the same vertices that rotate in the shader.

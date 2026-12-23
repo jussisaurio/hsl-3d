@@ -31,17 +31,23 @@ export function signalVertices(
   cylinder.deleteAttribute("uv");
   const pole = weld(cylinder.toNonIndexed());
   const box = new T.BoxGeometry();
+  // Cut-away visor: long over the lens, sloping back towards the bottom.
   const tube = new T.CylinderGeometry(
     0.119,
     0.119,
-    0.133,
+    0.235,
     10,
     1,
     true,
-    -Math.PI * 0.5,
-    Math.PI,
+    -Math.PI * 0.68,
+    Math.PI * 1.36,
   ).rotateX(-Math.PI / 2);
-  const lens = new T.CircleGeometry(0.098, 16);
+  const rim = tube.attributes.position;
+  for (let i = 0; i < rim.count; i++) {
+    const low = Math.max(0, 0.55 - rim.getY(i) / 0.119) / 1.55;
+    if (rim.getZ(i) > 0) rim.setZ(i, 0.1175 - 0.17 * low);
+  }
+  const lens = new T.CircleGeometry(0.104, 16);
   // Count with the same placement rules, then write directly into the two
   // transferable buffers. Keep each primitive's hard edges and triangle order.
   let count = 0,
@@ -87,7 +93,8 @@ export function signalVertices(
         vertices[dst++] = -sn * n.getX(i) + cs * n.getZ(i);
         vertices[dst++] = kind;
         vertices[dst++] = offset;
-        vertices[dst++] = p.getX(i) * 10;
+        // A visor needs its depth, for the light falling off along it.
+        vertices[dst++] = (kind > fixture.hood ? p.getZ(i) : p.getX(i)) * 10;
         vertices[dst++] = p.getY(i) * 10;
       }
     },
@@ -115,8 +122,11 @@ export function signalVertices(
         sn = Math.sin(r);
         cs = Math.cos(r);
         put(box, h, fixture.housing, u, 0.132, 0.291, 0.27 * n + 0.048, 0.19);
-        put(box, h, fixture.trim, u, 0.231, 0.326, 0.27 * n + 0.076, 0.023);
-        put(box, h, fixture.housing, u, 0.248, 0.3, 0.27 * n + 0.047, 0.018);
+        // A dark board with a pale border keeps the lenses readable against
+        // the sky. The lower pedestrian head goes without the wide one.
+        const board = lenses === heads.pedestrian.lenses ? 0 : 0.105;
+        put(box, h, fixture.trim, u, 0.231, 0.326 + board, 0.27 * n + 0.076 + board, 0.023);
+        put(box, h, fixture.housing, u, 0.248, 0.292 + board, 0.27 * n + 0.042 + board, 0.018);
         if (u)
           put(
             box,
@@ -130,13 +140,13 @@ export function signalVertices(
           );
         for (let j = 0; j < n; j++) {
           const a = h + 0.27 * ((n - 1) * 0.5 - j);
-          put(tube, a, fixture.housing, u, 0.321);
+          put(tube, a, fixture.hood + lenses[j], u, 0.372);
           put(lens, a, lenses[j], u, 0.261);
         }
       }
       head(motor, heads.motor);
       head(walk, heads.pedestrian);
-      head(tram, heads.tram, motor == null ? 0 : 0.379);
+      head(tram, heads.tram, motor == null ? 0 : 0.434);
       if (walk != null) {
         sn = Math.sin((walk * Math.PI) / 180);
         cs = Math.cos((walk * Math.PI) / 180);

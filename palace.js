@@ -188,6 +188,9 @@ export function palaceFacade() {
        tint*=.71+.29*smoothstep(-.02,.16+py,.89-abs(y));
        tint*=.85+.15*smoothstep(.0,.13+aa,.5-abs(x));
      }
+     #ifdef SNOW
+     tint=snowCap(tint,eye);
+     #endif
      gl_FragColor=vec4(airlight(eye,tint),1.);
    }`,
   });

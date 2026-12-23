@@ -163,24 +163,51 @@ function quay(batch, detail, path, index, landing) {
       batch.quad(Q, R, up(side(q, -0.95), -0.15), up(side(q, 0.18), -0.15), 0);
     l += d / n;
   }
-  for (let s = 7; s < d - 3; s += 20) {
+  for (let s = 7, i = 0; s < d - 3; s += 20, i++) {
     const p = lerp(a, b, s / d),
       h = top(p);
     detail.post(side(p, -0.42), h, [
-      [0.25, -0.11],
-      [0.25, 0.075, 4],
-      [0.155, 0.09, 4],
+      [0.25, -0.02],
+      [0.155, 0.07, 4],
       [0.155, 0.38, 4],
       [0.26, 0.41, 5],
       [0.26, 0.505, 5],
       [0, 0.505, 5],
     ]);
-    // Vertical rubber fender at the water's edge.
-    detail.post(side(p, 0.29), h, [
-      [0.19, -h - 0.06],
-      [0.19, -0.14, 4],
-      [0, -0.14, 4],
-    ]);
+    // Points on the wall: metres along it, clear of it, and above the sea.
+    const at = (u, out, y) => {
+      const q = side(p, 0.18 + out);
+      return [q[0] + ((b[0] - a[0]) * u) / d, y, q[1] + ((b[1] - a[1]) * u) / d];
+    };
+    tyre(detail, at, h - 0.62);
+    // Its rope runs over the coping from the bollard.
+    detail.quad(at(-0.03, -0.45, h + 0.12), at(0.03, -0.45, h + 0.12), at(0.03, 0.03, h + 0.03), at(-0.03, 0.03, h + 0.03), 9);
+    detail.quad(at(-0.03, 0.03, h + 0.03), at(0.03, 0.03, h + 0.03), at(0.03, 0.08, h - 0.36), at(-0.03, 0.08, h - 0.36), 9);
+    if (i % 3 === 1) ladder(detail, at, h);
+  }
+}
+
+// A worn car tyre hung flat against the granite as a fender.
+function tyre(detail, at, y) {
+  const n = 7, r = 0.36;
+  const ring = (i, s, out) => {
+    const t = (2 * Math.PI * i) / n;
+    return at(s * Math.cos(t), out, y + s * Math.sin(t));
+  };
+  for (let i = 0; i < n; i++) {
+    detail.quad(ring(i, r, 0), ring(i + 1, r, 0), ring(i + 1, r * 0.94, 0.19), ring(i, r * 0.94, 0.19), 4);
+    detail.quad(ring(i, r * 0.94, 0.19), ring(i + 1, r * 0.94, 0.19), ring(i + 1, r * 0.5, 0.15), ring(i, r * 0.5, 0.15), 4);
+  }
+}
+
+// Safety ladder down to the water, its first rung in yellow.
+function ladder(detail, at, h) {
+  const x = 3.2;
+  for (const u of [-0.22, 0.22])
+    detail.quad(at(x + u - 0.03, 0.09, h + 0.05), at(x + u + 0.03, 0.09, h + 0.05), at(x + u + 0.03, 0.09, -0.2), at(x + u - 0.03, 0.09, -0.2), 5);
+  for (let j = 0; j < 4; j++) {
+    const y = h - 0.12 - j * 0.3;
+    detail.quad(at(x - 0.2, 0.1, y + 0.025), at(x + 0.2, 0.1, y + 0.025), at(x + 0.2, 0.1, y - 0.025), at(x - 0.2, 0.1, y - 0.025), j ? 4 : 5);
   }
 }
 

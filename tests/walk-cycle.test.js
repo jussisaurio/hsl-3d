@@ -9,6 +9,7 @@ import { heightAt, loadTerrain } from "../terrain.js";
 import { locate, pose, steer } from "../simulation/walk-cycle.js";
 import { footways } from "../footways.js";
 import { installCrowd } from "../crowd.js";
+import { person } from "../pedestrian-model.js";
 
 // Reconstruct ankle positions from exactly the angles sent to the GPU.
 let maxError = 0,
@@ -79,7 +80,7 @@ assert.ok(heightAt(141, 405) > 1);
 let graded = 0;
 const scene = new T.Scene(),
   eye = new T.Vector3(111, 2, 408);
-installCrowd(scene);
+installCrowd(scene)(person(true), person());
 const [far, near, shadows] = scene.children;
 const tile = { x: 0, y: 0 };
 walkers(tile, footways(null, "9327-4742"));

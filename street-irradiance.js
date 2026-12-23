@@ -1,4 +1,5 @@
 import * as T from "three";
+import { kitBits, recordFloats } from "./wall-record.js";
 
 // Snap the field to a two-metre world lattice, preserving samples across
 // the 85 m camera moves that refresh the street furniture.
@@ -18,14 +19,13 @@ export const lampUniforms = {
 // level walls: x, height of the light and z in metres, then its strength.
 const fronts = new Map();
 export const shops = { stale: false };
-export function lightShops(key, records, texels) {
+export function lightShops(key, walls) {
   shops.stale = true;
-  if (!records) return fronts.delete(key);
+  if (!walls) return fronts.delete(key);
   const points = [];
-  for (let i = 0; i < records.length; i += texels * 4) {
-    const [x, z, y, seed, alongX, alongZ, width, height] = records.subarray(i, i + 8);
-    // The facade shader opens shops under the same condition.
-    if (!(height > 10.5) || records[i + 11] % 1 >= 0.015) continue;
+  for (let i = 0; i < walls.length; i += recordFloats) {
+    if (!(walls[i + 12] > 0) || !((walls[i + 22] >> kitBits.shops[0]) & 1)) continue;
+    const [x, z, y, seed, alongX, alongZ, width] = walls.subarray(i, i + 7);
     const n = Math.floor(width / 5);
     for (let k = 0; k < n; k++) {
       const at = ((k + 0.5) * width) / n;

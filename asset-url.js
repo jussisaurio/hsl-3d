@@ -1,10 +1,7 @@
-import { compactDevice } from "./device.js";
-import { compactIndex, detailIndex, isDetail, detailLoader } from "./detail-index.js";
+import { detailIndex, isDetail, detailLoader } from "./detail-index.js";
 import files from "./asset-index.js";
 
-const loadDetails = files?.[detailIndex] && detailLoader(files,
-  // Integrated graphics detection happens after module evaluation.
-  () => assetFetch(compactDevice() ? compactIndex : detailIndex));
+const loadDetails = files?.[detailIndex] && detailLoader(files, assetFetch);
 export function prepareDetailIndex() {
   loadDetails?.().catch(() => {}); // Retry on demand after a transient failure.
 }

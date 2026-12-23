@@ -65,7 +65,7 @@ indices.forEach((v, i) => {
 });
 assert.equal(
   createHash("sha256").update(expanded).digest("hex"),
-  "bfe8f7f365ae8830358679de44f963be6be4915351915f6ec81f05e7ecaa28ba",
+  "bd9b4fda0e03d5deddd7aa4e76b8dbecef8c4e2e46da92d2a7376f2fdde6bf75",
 );
 console.log("Signal mesh bytes", bytes, "vertices", data.length / stride);
 assert.equal(new Set(sites.map((p) => p[0])).size, 40);
@@ -161,27 +161,6 @@ assert.equal(crossingRails(paint).length, 0);
 console.log(
   "Verified mapped signals, braking, release, terrain and lane clearance",
 );
-
-import { carModel } from "../traffic.js";
-for (const close of [false, true]) {
-  const car = carModel(close);
-  const { position, normal, finish } = car.attributes;
-  assert(position.count <= 3 * (close ? 1800 : 380));
-  assert.equal(position.count, normal.count);
-  assert.equal(position.count, finish.count);
-  assert(position.array.every(Number.isFinite));
-  assert(normal.array.every(Number.isFinite));
-  car.computeBoundingBox();
-  assert(car.boundingBox.min.y >= 0 && car.boundingBox.min.y < 0.03);
-  assert(car.boundingBox.max.y > 1.45 && car.boundingBox.max.y < 1.53);
-  assert(car.boundingBox.min.z >= -2.25 && car.boundingBox.max.z < 2.25);
-  for (const side of [-1, 1]) {
-    const kind = side < 0 ? 4 : 3;
-    assert(
-      finish.array.some((k, i) => k === kind && side * position.getZ(i) > 2.1),
-    );
-  }
-}
 
 test("lights follow their survey tile, including zero bearings and a new generation", () => {
   const x = 2 * tileSize + 8,

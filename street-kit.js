@@ -1,0 +1,346 @@
+import * as T from "three";
+import { kit, unpackKit } from "./domain/street-kit.js";
+import { tileSize, localTile } from "./domain/grid.js";
+import { withinDetail } from "./domain/fleet-detail.js";
+import { kitModel, lampModels, surface } from "./presentation/street-kit-models.js";
+import { posterArtGLSL } from "./presentation/poster-art.js";
+import { assetFetch } from "./asset-url.js";
+import { compactDevice } from "./device.js";
+import { heightAt } from "./terrain.js";
+import { daylight } from "./lighting.js";
+import { atmosphereGLSL } from "./look.js";
+import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { lampGLSL, lampUniforms } from "./street-irradiance.js";
+
+// All furniture around the camera is one mesh and one draw. A new selection
+// copies ready-made templates into a fixed buffer, a millisecond or two of
+// work every few dozen metres, and nothing in between.
+const fineRange = 78, range = 230, tallRange = 340, step = 26;
+const capacity = 96000;
+const plates = 16, plateWidth = 256, plateHeight = 64, sheet = 512;
+
+function nameSheet() {
+  const canvas = document.createElement("canvas");
+  canvas.width = plateWidth;
+  canvas.height = plateHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const data = new Uint8Array(sheet * sheet);
+  const map = new T.DataTexture(data, sheet, sheet, T.RedFormat);
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 4;
+  const slots = new Array(plates).fill(-1);
+  function print(slot, name) {
+    const [fi, sv] = name.split("|");
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, plateWidth, plateHeight);
+    ctx.fillStyle = "#fff";
+    ctx.textBaseline = "middle";
+    const line = (text, y, size) => {
+      ctx.font = `600 ${size}px Arial`;
+      ctx.fillText(text, 13, y, plateWidth - 26);
+    };
+    if (sv) {
+      line(fi, 20, 29);
+      line(sv, 47, 23);
+    } else line(fi, 33, 34);
+    const pixels = ctx.getImageData(0, 0, plateWidth, plateHeight).data;
+    const left = (slot & 1) * plateWidth, top = (slot >> 1) * plateHeight;
+    for (let j = 0; j < plateHeight; j++)
+      for (let i = 0; i < plateWidth; i++)
+        data[(top + plateHeight - 1 - j) * sheet + left + i] = pixels[4 * (j * plateWidth + i)];
+  }
+  // Names stay in their cell while they remain close, so a step along the
+  // street prints one or two new ones.
+  return {
+    map,
+    show(ids, names) {
+      let changed = false;
+      for (const id of ids) {
+        if (slots.includes(id)) continue;
+        const slot = slots.findIndex((old) => !ids.includes(old));
+        slots[slot] = id;
+        print(slot, names[id]);
+        changed = true;
+      }
+      if (changed) map.needsUpdate = true;
+    },
+    slot: (id) => slots.indexOf(id),
+  };
+}
+
+const material = (names) => new T.ShaderMaterial({
+  uniforms: { daylight, ...sunUniforms, ...lampUniforms, names: { value: names } },
+  side: T.DoubleSide,
+  vertexShader: `
+  attribute vec4 facing,pigment;
+  varying vec3 world,n,tint;
+  varying vec2 st;
+  flat varying vec2 role;
+  void main(){
+    world=position;
+    n=facing.xyz;
+    tint=pigment.rgb;
+    st=uv;
+    role=vec2(floor(pigment.a*255.+.5),floor(facing.w*127.+.5));
+    gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+  }`,
+  fragmentShader: `
+  uniform bool daylight;
+  uniform sampler2D names;
+  varying vec3 world,n,tint;
+  varying vec2 st;
+  flat varying vec2 role;
+  ${atmosphereGLSL}
+  ${sunlightGLSL}
+  ${lampGLSL}
+  ${posterArtGLSL}
+  void main(){
+    vec3 eye=cameraPosition-world,view=normalize(eye);
+    vec3 N=normalize(n);
+    if(dot(N,view)<0.)N=-N;
+    float kind=role.x;
+    vec3 base=tint;
+    float gloss=.10,glow=0.;
+    float close=1.-smoothstep(9.,30.,length(eye));
+    if(kind==${surface.metal}.)gloss=.42;
+    if(kind==${surface.wood}.&&close>0.){
+      float grain=sin(world.x*61.+world.z*57.+4.*sin(world.y*190.+world.x*7.))*.5+.5;
+      base*=1.+close*(.15*grain-.10);
+    }
+    if(kind==${surface.stone}.&&close>0.){
+      float grit=fract(52.98*fract(dot(floor(world*160.),vec3(.0671,.0058,.0419))));
+      base*=1.+close*.22*(grit-.5);
+    }
+    if(kind==${surface.poster}.){
+      // Five bills around a column, one on a cabinet door.
+      vec2 uv=st;
+      float bill=0.;
+      if(role.y>=64.){
+        float turn=st.x*5.;
+        bill=floor(turn);
+        uv.x=fract(turn)*1.04-.02;
+        uv.y=st.y*1.05-.025;
+      }
+      float gap=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
+      base=gap<0.?vec3(.13,.15,.15):posterArt(uv,mod(role.y,64.)+bill*4.)*.93;
+      glow=role.y>=64.?.34*smoothstep(-.1,1.1,st.y):0.;
+      gloss=.16;
+    }
+    if(kind==${surface.name}.){
+      vec2 edge=min(st,1.-st)*vec2(1.12,.31);
+      base=mix(base,vec3(.93,.95,.95),1.-smoothstep(.008,.013,min(edge.x,edge.y)));
+      if(role.y>=0.){
+        vec2 cell=vec2(mod(role.y,2.),floor(role.y*.5));
+        base=mix(base,vec3(.95,.96,.95),texture2D(names,(cell*vec2(256.,64.)+clamp(st,.02,.98)*vec2(256.,64.))/512.).r);
+      }
+      gloss=.3;
+    }
+    float sun=max(0.,dot(N,sunVector));
+    // Thin leaves and canvas pass some of the light behind them.
+    float through=kind==${surface.leaf}.?.45:kind==${surface.cloth}.?.38:0.;
+    sun=max(sun,through*(.35+.65*abs(dot(N,sunVector))));
+    vec3 c;
+    if(daylight){
+      if(sun>0.)sun*=exposureAt(world,N,1.);
+      vec3 h=normalize(view+sunVector);
+      c=base*(vec3(.60,.66,.74)*(.80+.20*N.y)+vec3(.70,.58,.45)*sun)+gloss*sun*pow(max(0.,dot(N,h)),38.);
+      c+=gloss*.10*vec3(.62,.73,.86)*pow(1.-max(0.,dot(N,view)),4.);
+    }else{
+      vec3 lamps=localLamp(world,N,view,gloss*.8);
+      c=base*(vec3(.25,.29,.38)*(.75+.25*N.y)+vec3(.27,.165,.08)*(1.-.4*N.y)+1.3*lamps+glow*vec3(1.4,1.2,.95));
+      if(kind==${surface.cloth}.)c+=base*vec3(.62,.36,.15);
+    }
+    if(kind==${surface.light}.)c=daylight?tint*.8:tint*1.7;
+    #ifdef SNOW
+    if(kind!=${surface.light}.)c=snowOn(c,N,eye);
+    #endif
+    gl_FragColor=vec4(airlight(eye,c),1.);
+  }`,
+});
+
+// Both lamp families share one instanced mesh. Vertices of the other family
+// collapse outside the view.
+const lampMaterial = new T.ShaderMaterial({
+  uniforms: { daylight, ...sunUniforms },
+  side: T.DoubleSide,
+  vertexShader: `
+  attribute vec3 anchor,yaw;
+  attribute vec4 facing,pigment;
+  varying vec3 world,n,tint;
+  flat varying float role;
+  void main(){
+    mat2 turn=mat2(yaw.x,-yaw.y,yaw.y,yaw.x);
+    vec3 p=position;
+    p.xz=turn*p.xz;
+    world=anchor+p;
+    n=vec3(turn*facing.xz,facing.y).xzy;
+    tint=pigment.rgb;
+    role=floor(pigment.a*255.+.5);
+    // Each family stores its own height scale beside the normal.
+    gl_Position=abs(facing.w-yaw.z)<.05?projectionMatrix*viewMatrix*vec4(world,1.):vec4(2.,2.,2.,1.);
+  }`,
+  fragmentShader: `
+  uniform bool daylight;
+  varying vec3 world,n,tint;
+  flat varying float role;
+  ${atmosphereGLSL}
+  ${sunlightGLSL}
+  void main(){
+    vec3 eye=cameraPosition-world,view=normalize(eye),N=normalize(n);
+    if(dot(N,view)<0.)N=-N;
+    vec3 c;
+    if(role==${surface.light}.)c=tint*(daylight?.86:1.9);
+    else if(daylight){
+      float sun=max(0.,dot(N,sunVector));
+      if(sun>0.)sun*=exposureAt(world,N,1.);
+      c=tint*(vec3(.62,.68,.76)*(.8+.2*N.y)+vec3(.70,.58,.45)*sun)
+        +.34*sun*pow(max(0.,dot(N,normalize(view+sunVector))),30.);
+    }else c=tint*(vec3(.24,.29,.40)+vec3(.62,.42,.22)*(.6-.4*N.y));
+    gl_FragColor=vec4(airlight(eye,c),1.);
+  }`,
+});
+function lampGeometry(simple) {
+  const models = lampModels(), count = models[0].count + models[1].count;
+  const position = new Float32Array(3 * count), facing = new Int8Array(4 * count), pigment = new Uint8Array(4 * count);
+  const triangles = [];
+  let v = 0;
+  for (const [family, { points, corners }] of models.entries()) {
+    for (const i of corners) triangles.push(v + i);
+    for (let k = 0; k < points.length; k += 12, v++) {
+      position.set(points.subarray(k, k + 3), 3 * v);
+      for (let e = 0; e < 3; e++) {
+        facing[4 * v + e] = 126 * points[k + 3 + e];
+        pigment[4 * v + e] = Math.min(255, 255 * points[k + 6 + e]);
+      }
+      facing[4 * v + 3] = Math.round(127 * (family ? 0.77 : 1));
+      pigment[4 * v + 3] = points[k + 9];
+    }
+  }
+  const geometry = new T.InstancedBufferGeometry();
+  geometry.setIndex(triangles);
+  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+  geometry.setAttribute("facing", new T.BufferAttribute(facing, 4, true));
+  geometry.setAttribute("pigment", new T.BufferAttribute(pigment, 4, true));
+  for (const name of ["anchor", "yaw"]) geometry.setAttribute(name, simple.attributes[name]);
+  geometry.instanceCount = simple.instanceCount;
+  return geometry;
+}
+
+export async function streetKit(scene, resident, link) {
+  const response = await assetFetch("/street-kit.bin");
+  if (!response.ok) throw Error("Street kit HTTP " + response.status);
+  const { names, pieces } = unpackKit(await response.arrayBuffer());
+  const plate = nameSheet();
+  const geometry = new T.BufferGeometry();
+  const stream = (name, array, size) => {
+    const attribute = new T.BufferAttribute(array, size, name !== "position");
+    attribute.setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute(name, attribute);
+    return attribute;
+  };
+  const position = stream("position", new Float32Array(3 * capacity), 3),
+    facing = stream("facing", new Int8Array(4 * capacity), 4),
+    pigment = stream("pigment", new Uint8Array(4 * capacity), 4),
+    uv = stream("uv", new Uint16Array(2 * capacity), 2);
+  const index = new T.BufferAttribute(new Uint32Array(1.7 * capacity), 1);
+  index.setUsage(T.DynamicDrawUsage);
+  geometry.setIndex(index);
+  const mesh = new T.Mesh(geometry, material(plate.map));
+  mesh.name = "street-kit";
+  mesh.frustumCulled = false;
+  mesh.layers.enable(1);
+  mesh.visible = false;
+  link?.(mesh);
+  scene.add(mesh);
+
+  let vertices = 0, corners = 0;
+  function add({ points, corners: triangles, count }, x, y, z, yaw, tag) {
+    if (vertices + count > capacity || corners + triangles.length > index.array.length) return;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const p = position.array, n = facing.array, q = pigment.array, t = uv.array;
+    for (let i = 0, k = 0; i < count; i++, k += 12) {
+      const v = vertices + i, a = points[k], b = points[k + 2], nx = points[k + 3], nz = points[k + 5];
+      p[3 * v] = x + a * c - b * s;
+      p[3 * v + 1] = y + points[k + 1];
+      p[3 * v + 2] = z + a * s + b * c;
+      n[4 * v] = 126 * (nx * c - nz * s);
+      n[4 * v + 1] = 126 * points[k + 4];
+      n[4 * v + 2] = 126 * (nx * s + nz * c);
+      n[4 * v + 3] = tag;
+      q[4 * v] = Math.min(255, 255 * points[k + 6]);
+      q[4 * v + 1] = Math.min(255, 255 * points[k + 7]);
+      q[4 * v + 2] = Math.min(255, 255 * points[k + 8]);
+      q[4 * v + 3] = points[k + 9];
+      t[2 * v] = 65535 * points[k + 10];
+      t[2 * v + 1] = 65535 * points[k + 11];
+    }
+    for (let i = 0; i < triangles.length; i++) index.array[corners + i] = vertices + triangles[i];
+    vertices += count;
+    corners += triangles.length;
+  }
+
+  // A phone keeps the same street with a shorter reach.
+  const reach = compactDevice() ? 0.62 : 1;
+  let lastX = Infinity, lastZ = Infinity, seen = -1;
+  const near = [];
+  function select(x, z) {
+    near.length = 0;
+    for (const [key, rows] of pieces) {
+      const [col, row] = localTile(key), ox = col * tileSize, oz = row * tileSize;
+      if (x < ox - tallRange || z < oz - tallRange || x > ox + tileSize + tallRange || z > oz + tileSize + tallRange || !resident(key)) continue;
+      for (const piece of rows) {
+        const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
+        const tall = piece.kind === kit.column || piece.kind === kit.terrace;
+        if (d > (tall ? tallRange : range) * reach) continue;
+        piece.y ??= heightAt(piece.x + ox, piece.z + oz);
+        near.push({ piece, d, x: piece.x + ox, z: piece.z + oz });
+      }
+    }
+    // Closest first, so a full buffer only ever loses the far end.
+    near.sort((a, b) => a.d - b.d);
+    const ids = [];
+    for (const { piece } of near) {
+      if (piece.kind !== kit.nameplate || ids.length === plates) continue;
+      const id = piece.variant & 0x7fff;
+      if (!ids.includes(id)) ids.push(id);
+    }
+    plate.show(ids, names);
+    vertices = corners = 0;
+    for (const { piece, d, x, z } of near) {
+      const { kind, variant, y, yaw } = piece;
+      let look = variant, tag = variant;
+      if (kind === kit.nameplate) {
+        look = variant >> 15 ? 3 : 0;
+        tag = plate.slot(variant & 0x7fff);
+      } else if (kind === kit.column) tag = 64 + variant;
+      add(kitModel(kind, look, d < fineRange * reach), x, y, z, yaw, tag);
+    }
+    for (const attribute of [position, facing, pigment, uv, index]) {
+      const size = attribute === index ? corners : vertices * attribute.itemSize;
+      attribute.clearUpdateRanges();
+      if (!size) continue;
+      attribute.addUpdateRange(0, size);
+      attribute.needsUpdate = true;
+    }
+    geometry.setDrawRange(0, corners);
+  }
+  return {
+    mesh,
+    lampMaterial,
+    lamps: lampGeometry,
+    update(x, z, distance, revision) {
+      const visible = withinDetail(distance, 330, mesh.visible, 50);
+      if (visible && (seen !== revision || Math.hypot(x - lastX, z - lastZ) > step)) {
+        const fresh = seen !== revision || !mesh.visible;
+        lastX = x;
+        lastZ = z;
+        seen = revision;
+        select(x, z);
+        if (fresh) invalidateSun();
+      }
+      mesh.visible = visible && corners > 0;
+    },
+  };
+}

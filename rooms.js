@@ -119,7 +119,7 @@ const vertexShader = `
    gl_Position=projectionMatrix*viewMatrix*p;
  }`;
 const fragmentShader = `
- uniform sampler2D facades,horizon,prints;
+ uniform sampler2D horizon,prints;
  uniform vec2 origin;
  uniform bool daylight;
  varying vec2 uvLocal;
@@ -295,7 +295,10 @@ const fragmentShader = `
      float skyline=textureLod(horizon,(opposite.xz-origin)/${tileSize}.,0.).r*255.;
      float sky=smoothstep(-3.,4.,opposite.y-skyline);
      vec2 uv=vec2(dot(tangent,opposite),opposite.y)/vec2(23.,20.);
-     vec3 buildings=textureGrad(facades,fract(uv)*.328+vec2(.336,.669),dFdx(uv)*.328,dFdy(uv)*.328).rgb;
+     // The house across the street: four storeys of windows in pale render.
+     vec2 bays=abs(fract(uv*vec2(7.,6.))-.5),soft=.5*fwidth(uv)*vec2(7.,6.)+.02;
+     vec2 dark=1.-smoothstep(vec2(.21,.27)-soft,vec2(.21,.27)+soft,bays);
+     vec3 buildings=mix(vec3(.62,.56,.47),vec3(.16,.20,.24),dark.x*dark.y);
      vec3 reflection=mix(buildings*(daylight?.69:.18),horizonColor(reflected),sky);
      reflection=streetImage(reflection,pos,n,.013*(variation.xz-.5));
      float fresnel=pow(1.-ray.z,4.);
@@ -362,7 +365,6 @@ export function windows(data, uniforms, eye) {
       ...sunUniforms,
       ...glazingUniforms,
       prints: {value:null},
-      facades: uniforms.facades,
       horizon: uniforms.horizon,
       origin: uniforms.origin,
     },

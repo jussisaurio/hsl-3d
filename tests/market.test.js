@@ -165,8 +165,9 @@ assert.equal(map[sample(755, 754)], 0);
 console.log("Counter occlusion and canopy bounce verified");
 
 import { installCrowd } from "../crowd.js";
+import { person } from "../pedestrian-model.js";
 const crowdScene = new T.Scene();
-installCrowd(crowdScene);
+installCrowd(crowdScene)(person(true), person());
 const tile = { x: 0, y: 0, key: kauppatori.tile };
 walkers(tile, new Float32Array(0));
 const eye = new T.Vector3(825, 3, 750);

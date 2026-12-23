@@ -39,7 +39,7 @@ const near = poles.geometry,
 const transforms = near.attributes.anchor.data;
 assert.equal(
   transforms.array.byteLength + far.attributes.anchor.data.array.byteLength,
-  240000,
+  288000,
 );
 assert.equal(near.index.count, 180);
 assert.equal(far.index.count, 72);
@@ -73,7 +73,8 @@ for (const [part, [offset, y, w, h, d, night, day]] of [
   reference.rotation.y = -1.7;
   reference.scale.set(w, h, d);
   reference.updateMatrix();
-  const [x, base, z, c, s] = transforms.array;
+  const [x, base, z, c, s, height] = transforms.array;
+  assert.equal(height, 1);
   for (let i = 0; i < 24; i++) {
     vertex
       .fromBufferAttribute(box.attributes.position, i)
@@ -121,16 +122,16 @@ setLamps("east", 0, 0, new Float64Array([900, 50, 0, 30, 50, 0, 520, 50, 0]));
 updateStreet(-4, 50, 1370, 1, 900);
 assert.equal(near.instanceCount, 2);
 assert.equal(far.instanceCount, 1);
-assert.equal(transforms.updateRanges[0].count, 10);
-assert.equal(far.attributes.anchor.data.updateRanges[0].count, 5);
+assert.equal(transforms.updateRanges[0].count, 12);
+assert.equal(far.attributes.anchor.data.updateRanges[0].count, 6);
 assert.equal(glow.geometry.drawRange.count, 0);
 assert.equal(glow.geometry.attributes.position.version, bulbVersion);
-const dayMatrices = transforms.array.slice(0, 10);
+const dayMatrices = transforms.array.slice(0, 12);
 setFixedLight(false);
 updateStreet(-4, 50, 1370, 1, 900);
 assert.equal(glow.geometry.drawRange.count, 4);
 assert.equal(glow.geometry.attributes.position.version, bulbVersion + 1);
-assert.deepEqual(transforms.array.slice(0, 10), dayMatrices);
+assert.deepEqual(transforms.array.slice(0, 12), dayMatrices);
 
 // Exercise both extremes of the same capped selection. No partial poles
 // or stale instances when all visible lamps cross the detail threshold.
@@ -176,3 +177,18 @@ assert.equal(field.version, initial + 1);
 assert.equal(lampUniforms.lampCorner.value.x, 1e6);
 updateStreet(4, 80, 1370, 1, 900, { x: 4, z: 80 });
 assert.equal(field.version, initial + 2);
+
+// Old-town lanterns hang lower. Their light source must follow the fixture.
+{
+  setFixedLight(false);
+  setLamps("east");
+  setLamps("esplanadi", 0, 0, new Float64Array([420, 740, 0, 300, 740, 0]));
+  updateStreet(400, 740, 1370, 1, 900, { x: 400, z: 740 });
+  const bulbs = glow.geometry.attributes.position, lanes = near.attributes.anchor.data.array;
+  for (let i = 0; i < 2; i++) {
+    const height = lanes[6 * i + 5];
+    assert(Math.abs(height - (lanes[6 * i] === 420 ? 0.77 : 1)) < 1e-6);
+    assert(Math.abs(bulbs.getY(i) - lanes[6 * i + 1] - 7 * height + 0.02) < 1e-4);
+  }
+  setLamps("esplanadi");
+}

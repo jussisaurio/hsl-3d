@@ -53,13 +53,16 @@ export function compileShelter({ slab, roof, glass, bench }) {
   const halfLength = roof.length / 2,
     halfDepth = roof.depth / 2;
   const panes = [
-    { x: 0, z: glass.back, width: glass.backSpan, side: false, density: 0.83 },
+    { x: 0, z: glass.back, width: glass.backSpan, side: false, density: 0.83, poster: false },
     ...[-1, 1].map((sign) => ({
       x: sign * glass.end,
       z: 0,
       width: glass.endSpan,
       side: true,
       density: 0.76,
+      // A lit poster case closes the downstream end. Waiting passengers look
+      // for their vehicle through the glass at the other one.
+      poster: sign > 0,
     })),
   ];
   const slats = Array.from(

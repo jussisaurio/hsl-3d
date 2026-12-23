@@ -134,6 +134,9 @@ export function balconies(grain) {
   float traces=texture2D(grain,uv*vec2(.09,.004)).r-.5;
   vec3 light=daylight?vec3(.69,.78,.87)*ao+sun*vec3(.5,.42,.3):vec3(.276,.362,.531)*ao;
   vec3 c=tint*light*(1.+.085*grit+.043*traces);
+  #ifdef SNOW
+  c=snowCap(c,eye);
+  #endif
   gl_FragColor=vec4(airlight(eye,c),1.);
  }`,
   });

@@ -459,7 +459,7 @@ try {
       assert(marks["hsl-surround"], "Missing surrounding elevations");
       assert(marks["hsl-landmarks"], "Missing landmark meshes");
       const opening = resources.map(([u]) => paths.get(u.slice(url.length)));
-      for (const path of ["/facades.webp", "/replay.json", "/detail-index.pack", "/detail-compact.pack"])
+      for (const path of ["/replay.json", "/detail-index.pack", "/detail-compact.pack"])
         assert(
           !opening.includes(path),
           "Unexpected full-size download " + path,
@@ -534,7 +534,6 @@ try {
       "/region/1165-593.webp",
       "/region/1166-593.webp",
       "/replay.pack",
-      "/facades-small.webp",
       "/centre.bin",
       "/surround.bin",
       "/skyline.bin",

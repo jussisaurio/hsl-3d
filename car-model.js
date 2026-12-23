@@ -1,168 +1,254 @@
-import { roadCar, axleStations } from "./domain/road-car.js";
+import { carDesigns, roadCar, wheelTrack } from "./domain/road-car.js";
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Longitudinal sections form a chamfered sill, bonnet and sloping glazing.
-export function carModel(close = true) {
-  const parts = [];
-  function piece(g, kind, x = 0, y = 0, z = 0) {
-    if (g.index) g = g.toNonIndexed();
-    g.deleteAttribute("uv");
-    g.translate(x, y, z);
-    g.setAttribute(
-      "finish",
-      new T.BufferAttribute(
-        new Float32Array(g.attributes.position.count).fill(kind),
-        1,
-      ),
-    );
-    parts.push(g);
+export const carFinish = {
+  paint: 0, glass: 1, trim: 2, mirror: 3, sign: 4, rubber: 5, rim: 6, well: 7, screen: 8,
+};
+const f = carFinish;
+const levels = [
+  // Arch and wheel divisions, plan sections at each end, body columns.
+  { arch: 8, wheel: 24, ends: [0, 0.02, 0.09, 0.25, 0.55, 1] },
+  { arch: 5, wheel: 14, ends: [0, 0.03, 0.2, 0.6, 1] },
+  { wheel: 8, ends: [0, 0.1, 0.45] },
+  // Aerial views only. A wheel is a fraction of a pixel there.
+  { ends: [0.02, 0.4] },
+];
+const columns = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+  [0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 13],
+  [2, 5, 8, 9, 10, 13],
+  [2, 8, 10, 13],
+];
+const { min, max, abs, sqrt, hypot } = Math;
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp = (v) => max(0, min(1, v));
+const smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
+const noseDepth = 0.42, tailDepth = 0.34;
+
+function parabola([a, p], [b, q], [c, r], z) {
+  return p * (z - b) * (z - c) / ((a - b) * (a - c)) + q * (z - a) * (z - c) / ((b - a) * (b - c)) +
+    r * (z - a) * (z - b) / ((c - a) * (c - b));
+}
+function roofline(top, z) {
+  if (z >= top[5][0]) return parabola(top[5], top[6], top[7], z);
+  if (z > top[2][0] && z < top[4][0]) return parabola(top[2], top[3], top[4], z);
+  let i = 1;
+  while (i < 5 && z > top[i][0]) i++;
+  const [a, p] = top[i - 1], [b, q] = top[i];
+  // Rolled screens and lids bow out a little between their headers.
+  const t = clamp((z - a) / (b - a));
+  return mix(p, q, t) + 0.05 * t * (1 - t);
+}
+
+// One half of the shell at station z, from the inner wheel well over the
+// shoulder and pillar to the roof centre.
+function section(car, z, arches) {
+  const { width: w, radius, belt, top, roof, half } = car;
+  const roofTop = max(top[3][1], top[4][1]);
+  const line = roofline(top, z);
+  let sill = car.cladding ? 0.235 : 0.185;
+  sill += 0.05 * smooth(half - 0.7, half, abs(z));
+  let arch = 0, foot = sill;
+  if (arches) for (const hub of [car.front, car.rear]) {
+    const r = radius + 0.052, d = abs(z - hub);
+    if (d <= r) foot = radius + sqrt(r * r - d * d);
+    arch = max(arch, 1 - smooth(r, r + 0.2, d));
   }
-  function trim(kind, x, y, z, w, h, d) {
-    piece(new T.BoxGeometry(w, h, d), kind, x, y, z);
+  const waist = min(mix(belt[0], belt[1], clamp((z - top[1][0]) / (top[5][0] - top[1][0]))), line - 0.075);
+  const glass = max(waist, line - 0.105);
+  const inside = (y) => mix(w * 0.925, roof, clamp((y - waist) / (roofTop - waist)));
+  const rail = inside(line - 0.052);
+  const well = w - 0.33;
+  const y4 = max(foot + 0.09, waist - 0.33), y5 = max(foot + 0.13, waist - 0.17);
+  const rows = [
+    [well, min(foot, 0.13)],
+    [well, foot],
+    [w * (0.968 + 0.018 * arch), foot],
+    [w * (0.978 + 0.012 * arch), foot + 0.045],
+    [w * 0.985, mix(foot + 0.045, y4, 0.5)],
+    [w, y4],
+    [w * 0.992, y5],
+    [w * 0.965, max(foot + 0.16, waist - 0.035)],
+    [w * 0.925, waist],
+    [inside(glass), glass],
+    [rail, line - 0.052],
+    [rail * 0.8, line - 0.02],
+    [rail * 0.42, line - 0.005],
+    [0, line],
+  ];
+  // Superelliptic plan at both ends rolls the bumpers into the flanks.
+  const front = half - z, back = half + z;
+  const end = front < back ? front / noseDepth : back / tailDepth;
+  const plan = end >= 1 ? 1 : (1 - (1 - end) ** 3.5) ** (1 / 3.5);
+  const sign = front < back ? 1 : -1, near = 1 - smooth(0, 0.8, min(front, back));
+  // Screens and lids bow out towards the centre line.
+  const bow = z > top[3][0]
+    ? smooth(top[3][0], top[4][0], z) : car.cargo ? 0 : -smooth(-top[3][0], -top[2][0], -z);
+  return rows.map(([x, y], j) => {
+    const lean = min(y, car.cargo && sign < 0 ? 0.72 : 1.02) - 0.5;
+    const dz = -sign * near * lean * lean * (lean > 0 ? 0.42 : 0.7);
+    return [x * plan, y, z + dz - (j > 7 ? 0.17 * bow * (x / w) ** 2 * plan : 0)];
+  });
+}
+
+function shell(car, level, add) {
+  const { half, top, pillars: [b, c, end], cargo } = car;
+  const { arch, ends } = levels[level], picks = columns[level];
+  const stations = [];
+  for (const d of ends) stations.push(half - d * noseDepth, d * tailDepth - half);
+  if (arch) for (const hub of [car.front, car.rear]) {
+    const r = car.radius + 0.052;
+    stations.push(hub - r - 0.004, hub + r + 0.004);
+    for (let i = 0; i <= arch; i++) stations.push(hub + r * Math.cos((Math.PI * i) / arch));
   }
-  function shell(kind, sections) {
-    const pos = [],
-      indices = [];
-    const steps = close ? 3 : 1;
-    const stride = 4 * (steps + 1);
-    if (!close)
-      sections =
-        sections.length > 5
-          ? [sections[0], sections[2], sections[4], sections.at(-1)]
-          : [sections[0], sections.at(-1)];
-    for (const [i, [y, w, back, front, r]] of sections.entries()) {
-      // Four quarter arcs, plus a slightly crowned bonnet and roof.
-      for (let corner = 0; corner < 4; corner++) {
-        const sx = corner < 2 ? 1 : -1,
-          sz = corner === 0 || corner === 3 ? -1 : 1;
-        for (let k = 0; k <= steps; k++) {
-          const a = ((corner - 1 + k / steps) * Math.PI) / 2;
-          pos.push(
-            sx * (w - r) + r * Math.cos(a),
-            y,
-            (sz < 0 ? back : front) - sz * r + r * Math.sin(a),
-          );
+  for (let i = 1; i < 7; i++) stations.push(top[i][0]);
+  if (level < 2)
+    stations.push(b - 0.045, b + 0.045, c - 0.05, c + 0.05, end, (top[4][0] + top[5][0]) / 2, (top[2][0] + top[3][0]) / 2, (top[3][0] + top[4][0]) / 2);
+  else if (level < 3) stations.push(end);
+  stations.sort((p, q) => p - q);
+  const rows = stations.map((z) => section(car, z, arch));
+  for (let i = 1; i < stations.length; i++) {
+    const z = (stations[i] + stations[i - 1]) / 2;
+    const screen = z > top[4][0] && z < top[5][0];
+    const rear = !cargo && z > top[1][0] && z < top[2][0];
+    const side = z > end && z < top[5][0];
+    const pillar = level < 2 && (abs(z - b) < 0.045 || abs(z - c) < 0.05);
+    for (let k = 1; k < picks.length; k++) {
+      const u = picks[k - 1], v = picks[k];
+      let finish = f.paint;
+      if (v <= 2) finish = f.well;
+      else if (u === 8 && side) finish = pillar ? f.trim : f.glass;
+      else if (u >= 10 && (screen || rear)) finish = f.screen;
+      const p = rows[i - 1][u], q = rows[i - 1][v], r = rows[i][v], s = rows[i][u];
+      for (const m of [1, -1]) {
+        const at = ([x, y, z]) => [x * m, y, z];
+        const [a, b, c, d] = [p, q, r, s].map(at);
+        if (m > 0) add(finish, a, b, c, a, c, d);
+        else add(finish, a, c, b, a, d, c);
+      }
+    }
+  }
+}
+
+function wheels(car, level, add) {
+  const { wheel } = levels[level];
+  const R = car.radius, track = wheelTrack(car);
+  // Outward offset from the wheel plane and radius. The dish is recessed
+  // behind the rim edge and the shader cuts the spokes.
+  const lathe = [
+    [0.05, 0], [0.052, 0.2 * R], [0.034, 0.4 * R], [0.066, 0.67 * R], [0.084, 0.7 * R], [0.096, 0.78 * R],
+    [0.098, 0.9 * R], [0.078, 0.99 * R], [-0.085, R], [-0.1, 0.9 * R],
+  ];
+  const cut = level === 0 ? lathe : level === 1 ? [0, 4, 6, 8].map((i) => lathe[i])
+    : [[0.112, 0], [0.112, 0.7 * R], [0.112, R]];
+  for (const side of [1, -1])
+    for (const hub of [car.front, car.rear])
+      for (let i = 1; i < cut.length; i++) {
+        const [a, r] = cut[i - 1], [b, s] = cut[i];
+        const finish = s <= 0.71 * R ? f.rim : f.rubber;
+        for (let k = 0; k < wheel; k++) {
+          const at = (o, r, k) => {
+            const t = (2 * Math.PI * k) / wheel;
+            return [side * (track + o), R + roadCar.hubLift + r * Math.cos(t), hub + r * Math.sin(t)];
+          };
+          const p = at(a, r, k), q = at(b, s, k), u = at(b, s, k + 1), v = at(a, r, k + 1);
+          if (side > 0) add(finish, p, q, u, p, u, v);
+          else add(finish, p, u, q, p, v, u);
         }
       }
-      if (!i) continue;
-      for (let j = 0; j < stride; j++) {
-        const a = (i - 1) * stride + j,
-          b = (i - 1) * stride + ((j + 1) % stride);
-        indices.push(a, a + stride, b + stride, a, b + stride, b);
-      }
+}
+
+// A box whose corners are drawn in by `round`, so its shading rolls over.
+function block(add, finish, x, y, z, w, h, d, round = 0, sweep = 0) {
+  const n = round ? 2 : 1;
+  for (let axis = 0; axis < 3; axis++)
+    for (const side of [-1, 1])
+      for (let i = -n; i < n; i += 2)
+        for (let j = -n; j < n; j += 2) {
+          const at = (s, t) => {
+            const p = [0, 0, 0];
+            p[axis] = side; p[(axis + 1) % 3] = s / n; p[(axis + 2) % 3] = t / n;
+            const k = 1 - round * (p.reduce((a, v) => a + v * v, 0) - 1);
+            return [x + p[0] * k * w / 2, y + p[1] * k * h / 2, z + p[2] * k * d / 2 - sweep * abs(p[0] + 1) * Math.sign(x)];
+          };
+          const a = at(i, j), b = at(i + 2, j), c = at(i + 2, j + 2), e = at(i, j + 2);
+          if (side > 0) add(finish, a, b, c, a, c, e);
+          else add(finish, a, c, b, a, e, c);
+        }
+}
+function fittings(car, level, add) {
+  const { top, width: w, belt, cargo, rails } = car;
+  const zm = top[5][0] - (cargo ? 0.36 : 0.44), y = belt[1] + (cargo ? 0.13 : 0.075);
+  for (const m of [1, -1]) {
+    const tall = cargo ? 0.23 : 0.125;
+    if (level < 2) block(add, f.mirror, m * (w + 0.075), y, zm, 0.2, tall, 0.13, level ? 0 : 0.14);
+    if (level < 2) block(add, f.trim, m * (w - 0.035), y - tall * 0.42, zm + 0.01, 0.13, 0.03, 0.07);
+    if (level) continue;
+    // Every design carries the same parts. A plain roof keeps its rails
+    // folded away inside the shell.
+    const from = top[2][0] + 0.42, to = top[4][0] - 0.2;
+    for (let i = 0; i < 5; i++) {
+      const at = (k) => rails ? [m * (car.roof - 0.045), roofline(top, mix(from, to, k / 5)) - 0.028, mix(from, to, k / 5)] : [0, 0.7, 0];
+      const [x, y, z] = at(i), [, q, e] = at(i + 1), h = rails ? 0.032 : 0, w = rails ? 0.013 : 0;
+      const a = [x - w, y + h, z], b = [x + w, y + h, z], c = [x + w, q + h, e], d = [x - w, q + h, e];
+      const low = ([x, y, z]) => [x, y - 2 * h, z];
+      add(f.trim, a, d, c, a, c, b, a, low(a), low(d), a, low(d), d, b, c, low(c), b, low(c), low(b));
     }
-    const last = pos.length / 3 - stride;
-    const [, , back, front] = sections.at(-1);
-    const centre = pos.length / 3;
-    pos.push(0, sections.at(-1)[0] + 0.021, (front + back) * 0.5);
-    for (let i = 0; i < stride; i++)
-      indices.push(centre, last + ((i + 1) % stride), last + i);
-    const g = new T.BufferGeometry();
-    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-    g.setIndex(indices);
-    g.computeVertexNormals();
-    piece(g, kind);
   }
-  shell(0, [
-    [0.159, 0.787, -2.049, 2.067, 0.207],
-    [0.237, 0.856, -2.137, 2.173, 0.235],
-    [0.358, 0.878, -2.16, 2.207, 0.224],
-    [0.527, 0.887, -2.167, 2.194, 0.197],
-    [0.715, 0.904, -2.151, 2.164, 0.181],
-    [0.78, 0.899, -2.141, 2.13, 0.189],
-    [0.817, 0.887, -2.115, 2.066, 0.197],
-    [0.875, 0.855, -2.053, 1.82, 0.156],
-    [0.928, 0.832, -1.979, 1.24, 0.148],
-  ]);
-  shell(1, [
-    [0.898, 0.857, -1.989, 1.312, 0.157],
-    [1.01, 0.827, -1.863, 1.16, 0.155],
-    [1.304, 0.733, -1.471, 0.707, 0.16],
-    [1.385, 0.704, -1.323, 0.557, 0.163],
-  ]);
-  shell(0, [
-    [1.362, 0.719, -1.404, 0.602, 0.175],
-    [1.414, 0.687, -1.335, 0.51, 0.202],
-    [1.454, 0.62, -1.22, 0.373, 0.232],
-    [1.469, 0.532, -1.031, 0.22, 0.25],
-  ]);
-  if (close) {
-    trim(2, 0, 0.698, -2.16, 1.281, 0.083, 0.029);
-    trim(4, 0, 1.358, -1.425, 0.506, 0.023, 0.052);
-    trim(5, 0, 0.703, -2.185, 0.08, 0.063, 0.017);
-    trim(2, 0, 0.501, -2.173, 0.555, 0.166, 0.019);
-    trim(2, 0, 0.375, 2.19, 1.507, 0.128, 0.05);
-    trim(2, 0, 0.445, 2.207, 1.21, 0.19, 0.04);
-    trim(5, 0, 0.54, 2.235, 0.47, 0.108, 0.019);
-    trim(2, 0, 0.252, -2.14, 1.467, 0.121, 0.046);
-    trim(2, 0, 1.375, -1.426, 1.245, 0.025, 0.1);
-    trim(2, 0, 1.013, -1.869, 0.462, 0.02, 0.025);
-    trim(5, 0, 0.297, -2.167, 1.423, 0.014, 0.014);
-    trim(5, 0, 0.514, -2.187, 0.48, 0.115, 0.029);
+  block(add, f.sign, 0, top[3][1] + 0.075, 0.02, 0.5, 0.13, 0.17, level ? 0 : 0.06);
+  if (level < 2) block(add, f.trim, 0, roofline(top, top[2][0] + 0.2) + 0.01, top[2][0] + 0.2, 0.012, 0.07, 0.11, 0.08);
+}
+
+// Normals and the finish travel in one exact Float32 integer: ten bits for
+// each octahedral coordinate below four bits of finish.
+export function packCorner(x, y, z, finish) {
+  const s = abs(x) + abs(y) + abs(z) || 1;
+  let u = x / s, v = z / s;
+  if (y < 0) [u, v] = [(1 - abs(v)) * (u < 0 ? -1 : 1), (1 - abs(u)) * (v < 0 ? -1 : 1)];
+  const q = (t) => Math.round((t * 0.5 + 0.5) * 1023);
+  return finish * 1048576 + q(u) * 1024 + q(v);
+}
+
+export function carShape(car, level) {
+  const position = [], finish = [];
+  function add(kind, ...points) {
+    for (const p of points) {
+      position.push(...p);
+      finish.push(kind);
+    }
   }
-  for (const side of [-1, 1]) {
-    if (!close) {
-      trim(3, side * 0.61, 0.677, 2.179, 0.31, 0.099, 0.063);
-      trim(4, side * 0.602, 0.741, -2.16, 0.403, 0.094, 0.052);
-      trim(2, side * 0.788, 1.16, -0.28, 0.074, 0.53, 0.085);
-      for (const z of axleStations) {
-        piece(
-          new T.CylinderGeometry(roadCar.tyreRadius, roadCar.tyreRadius, roadCar.tyreWidth, 9).rotateZ(Math.PI / 2),
-          2,
-          roadCar.halfTrack * side,
-          roadCar.hubHeight,
-          z,
-        );
-        piece(
-          new T.CircleGeometry(0.21, 9).rotateY((side * Math.PI) / 2),
-          5,
-          0.948 * side,
-          roadCar.hubHeight,
-          z,
-        );
-      }
+  shell(car, level, add);
+  if (level < 3) {
+    wheels(car, level, add);
+    fittings(car, level, add);
+  }
+  let g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  g = toCreasedNormals(g, 0.88);
+  return { position: g.attributes.position.array, normal: g.attributes.normal.array, finish };
+}
+
+// Every design shares one topology. The vertex shader picks a silhouette per
+// instance, so a mixed street needs a single instanced draw at each level.
+export function carModel(level = 0) {
+  const g = new T.BufferGeometry();
+  for (const [i, car] of carDesigns.entries()) {
+    const { position, normal, finish } = carShape(car, level);
+    const n = finish.length, corner = (k) => packCorner(...normal.subarray(k * 3, k * 3 + 3), finish[k]);
+    if (!i) {
+      g.setAttribute("position", new T.BufferAttribute(new Float32Array(position), 3));
+      g.setAttribute("corner", new T.BufferAttribute(Float32Array.from({ length: n }, (_, k) => corner(k)), 1));
       continue;
     }
-    const pillar = new T.BoxGeometry(0.061, 0.55, 0.085).rotateZ(side * 0.289);
-    piece(pillar, 2, side * 0.788, 1.16, -0.28);
-    piece(
-      new T.BoxGeometry(0.055, 0.54, 0.097).rotateZ(side * 0.29),
-      0,
-      side * 0.788,
-      1.16,
-      -1.11,
-    );
-    trim(2, side * 0.857, 0.986, 0.836, 0.126, 0.069, 0.074);
-    trim(0, side * 0.936, 0.994, 0.83, 0.176, 0.111, 0.142);
-    trim(3, side * 0.61, 0.677, 2.179, 0.31, 0.099, 0.063);
-    trim(2, side * 0.602, 0.728, -2.15, 0.42, 0.154, 0.064);
-    trim(4, side * 0.602, 0.766, -2.171, 0.408, 0.048, 0.045);
-    trim(4, side * 0.693, 0.698, -2.171, 0.202, 0.036, 0.042);
-    trim(4, side * 0.78, 0.732, -2.17, 0.039, 0.096, 0.049);
-    trim(2, side * 0.833, 0.748, -1.99, 0.107, 0.144, 0.23);
-    trim(4, side * 0.85, 0.762, -2.004, 0.095, 0.044, 0.207);
-    trim(5, side * 0.915, 1.014, 0.747, 0.119, 0.074, 0.028);
-    trim(2, side * 0.562, 1.425, -0.405, 0.033, 0.051, 1.605);
-
-    trim(2, side * 0.87, 0.249, 0, 0.065, 0.114, 2.34);
-    for (const z of axleStations) {
-      piece(
-        new T.CylinderGeometry(roadCar.tyreRadius, roadCar.tyreRadius, roadCar.tyreWidth, 22).rotateZ(Math.PI / 2),
-        2,
-        roadCar.halfTrack * side,
-        roadCar.hubHeight,
-        z,
-      );
-      piece(
-        new T.CylinderGeometry(0.225, 0.225, 0.024, 20).rotateZ(Math.PI / 2),
-        5,
-        0.949 * side,
-        roadCar.hubHeight,
-        z,
-      );
-      trim(5, side * 0.9, 0.77, z * 0.55, 0.014, 0.032, 0.17);
+    const data = new Float32Array(n * 4);
+    for (let k = 0; k < n; k++) {
+      data.set(position.subarray(k * 3, k * 3 + 3), k * 4);
+      data[k * 4 + 3] = corner(k);
     }
+    g.setAttribute("design" + i, new T.BufferAttribute(data, 4));
   }
-  return mergeGeometries(parts);
+  return g;
 }
+
+export const carLevels = () => ({ near: carModel(0), mid: carModel(1), far: carModel(2), speck: carModel(3) });

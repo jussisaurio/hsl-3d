@@ -13,7 +13,7 @@ export function installRideControls({
 }) {
   const panel = new RidePanel(touchScreen);
   const info = $("#info");
-  let fold;
+  let fold, quiet;
   function paintPanel() {
     const { layout, canHide } = panel;
     const folded = layout === "strip";
@@ -80,6 +80,13 @@ export function installRideControls({
     $("#follow").title = enabled ? "Unlock camera · Esc to leave ride" : "";
     document.body.classList.toggle("seated", session.inside);
     document.body.classList.toggle("chasing", enabled);
+    // Pictures taken by automation always show every control.
+    if (enabled && !quiet && !navigator.webdriver) {
+      quiet = () => {};
+      import("./quiet.js").then(({ installQuiet }) => {
+        quiet = installQuiet(document, () => session.chasing);
+      }, () => {});
+    } else quiet?.();
     $("#seat-selector").hidden = !session.inside;
     if (panel.layout !== previous) changeLayout();
     else paintPanel();

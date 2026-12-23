@@ -1,6 +1,6 @@
 import { ShaderMaterial } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
-import { snowCover, snowing } from "./snow.js";
+import { snowCover, snowing, snowKit } from "./snow.js";
 
 // Every city material branches on `daylight`. A settled day or night keeps
 // that branch on a plain uniform. In twilight a second program runs the
@@ -18,7 +18,7 @@ const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
 uniform vec4 skyParams;
-uniform vec2 sunSide;
+uniform vec2 sunSide,weatherAir;
 uniform mat3 starFrame;
 // Direct light that reached the surface, and the amount its material added.
 float sunHit=.3,sunUsed=.3;
@@ -30,7 +30,9 @@ float selfLit=0.;
 // each off by itself turns every sunlit plaster to the same cream.
 vec3 shown(vec3 c){
  if(daylight){
-  c=max(vec3(.008),1.116*c-vec3(.066,.058,.046)*skyLight);
+  // Deepen the darks by their brightness. Taking a fixed amount from each
+  // channel would turn a grey shade navy.
+  c*=max(.42,1.116-.058*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
   float peak=max(c.r,max(c.g,c.b)),over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
   return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
  }
@@ -77,12 +79,12 @@ function outputs(source) {
   return result;
 }
 
-export function litSource(source, stage, dusk = false) {
+export function litSource(source, stage, dusk = false, extra = "") {
   if (!lit.test(source)) return source;
   const body = source
     .replace(/uniform\s+bool\s+daylight\s*;|const\s+bool\s+daylight\s*=\s*true\s*;/g, "")
     .replace(/uniform\s+bool\s+daylight\s*,/g, "uniform bool ");
-  const rig = declarations + facing[stage];
+  const rig = declarations + facing[stage] + extra;
   if (!dusk) return "uniform bool daylight;" + rig + body;
   const mains = source.match(entry);
   if (mains?.length !== 1) throw Error("Expected one shader entry point");
@@ -115,10 +117,10 @@ void main(){
 }
 
 const cache = new Map();
-function translate(source, stage, dusk) {
-  const key = stage + dusk + source;
+function translate(source, stage, dusk, extra) {
+  const key = stage + dusk + !!extra + source;
   let result = cache.get(key);
-  if (result === undefined) cache.set(key, (result = litSource(source, stage, dusk)));
+  if (result === undefined) cache.set(key, (result = litSource(source, stage, dusk, extra)));
   return result;
 }
 
@@ -130,13 +132,15 @@ const winter = "#define SNOW\nuniform float snowCover;\n";
 // Three calls this once for each material and program variant. Its source
 // text is part of the program key, so all users must share this function.
 export function litCompile(shader) {
+  const white = snow && snowy(shader);
   const vertex = translate(shader.vertexShader, "vertex", dusk);
-  const fragment = translate(shader.fragmentShader, "fragment", dusk);
+  const fragment = translate(shader.fragmentShader, "fragment", dusk,
+    white && snowKit && /\bsnow[A-Z]/.test(shader.fragmentShader) ? snowKit.snowLibrary : "");
   if (vertex === shader.vertexShader && fragment === shader.fragmentShader) return;
-  const prefix = snow && snowy(shader) ? winter : "";
+  const prefix = white ? winter : "";
   shader.vertexShader = prefix + vertex;
   shader.fragmentShader = prefix + fragment;
-  Object.assign(shader.uniforms, shared);
+  Object.assign(shader.uniforms, shared, white && snowKit?.snowUniforms);
 }
 
 // Materials with a program and whether they carry snow, so a change of light can reach the ones that
