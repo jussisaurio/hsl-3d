@@ -31,8 +31,8 @@ function requestBark() {
 
 const greens = {
   1: [.232, .305, .148], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.215, .262, .165],
-  7: [.2, .262, .13], 8: [.175, .25, .14], 11: [.232, .29, .168], 12: [.15, .2, .132],
-  13: [.262, .312, .195], 15: [.232, .305, .158], 17: [.13, .185, .148], 18: [.148, .205, .125],
+  7: [.2, .262, .13], 8: [.175, .25, .14], 11: [.232, .29, .168], 12: [.182, .236, .152],
+  13: [.262, .312, .195], 15: [.232, .305, .158], 17: [.155, .215, .17], 18: [.17, .232, .145],
 };
 
 // Green's integer part holds the lamp cell. Blue's holds the genus.
@@ -70,7 +70,7 @@ float leafShare(){
 vec3 leafColor(float seed){
  vec3 turned=genus==2.||genus==6.||genus==9.?vec3(.47,.19,.06):vec3(.45,.33,.07);
  bool stays=isPine||isSpruce&&!isLarch;
- return mix(fract(instanceColor),turned*(.8+.4*seed),stays?0.:season.y*smoothstep(-.2,.6,season.y-.6*seed));
+ return (.98+.22*seed)*mix(fract(instanceColor),turned*(.8+.3*seed),stays?0.:season.y*smoothstep(-.2,.6,season.y-.6*seed));
 }
 vec3 barkColor(float y){
  if(isPine)return mix(vec3(.27,.225,.195),vec3(.43,.295,.205),smoothstep(-.55,.05,y));
@@ -102,7 +102,9 @@ const prepareCrown = prepareOnce(() => {
 });
 const radius =
   compactDevice() ? 53 : 91;
-const fadeStart = radius - 18, branchRange = 293;
+const branchRange = 293;
+// Where detailed crowns end. A dense tile runs out of them sooner.
+const detail = { value: radius };
 // Detailed and medium trees share this material. Texture coordinates of the
 // medium mesh are offset by 64 along each branch.
 const treeMaterial = new T.ShaderMaterial({
@@ -111,12 +113,14 @@ const treeMaterial = new T.ShaderMaterial({
     ...sunUniforms,
     leaves: foliage,
     bark,
+    detail,
   },
   side: T.DoubleSide,
   alphaToCoverage: true,
   vertexShader: `
     attribute vec3 spruce,pine;
     attribute vec4 form0,form1,form2;
+    uniform float detail;
     ${speciesGLSL}
     varying vec3 st;
     varying vec4 shade,sunny;
@@ -127,12 +131,17 @@ const treeMaterial = new T.ShaderMaterial({
       bool wood=uv.x<0.,medium=uv.y>32.;
       float along=medium?uv.y-64.:uv.y;
       // Whole sprays come and go. A threshold that varied within one would
-      // tear it apart.
-      float id=wood?.4:fract(floor(uv.x)*.618),near=1.-smoothstep(${fadeStart}.,${radius}.,range);
-      float keep=near;
-      if(medium)keep=(instanceColor.r>1.?1.-near:1.)*(1.-smoothstep(${branchRange - 40}.,${branchRange}.,range));
+      // tear it apart. Each level arrives before the last one leaves, or the
+      // sky would show through both.
+      float id=wood?.4:fract(floor(uv.x)*.618),part=range/detail,keep=1.-smoothstep(.8,1.,part);
+      if(medium)keep=(instanceColor.r>1.?smoothstep(.66,.8,part):1.)*(1.-smoothstep(${branchRange - 25}.,${branchRange}.,range));
       st.z=clamp(keep*4.-3.*id,0.,1.);
-      if(st.z<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+      #ifdef CUTOUT
+      if(st.z<.4){
+      #else
+      if(st.z<.1){
+      #endif
+      gl_Position=vec4(2.,2.,2.,1.);return;}
       float seed=seedOf();
       bool birch=isBirch,conifer=isPine||isSpruce;
       vec3 p=isSpruce?spruce:isPine?pine:position;
@@ -157,12 +166,12 @@ const treeMaterial = new T.ShaderMaterial({
       vec3 q=(world.xyz-center)/size-vec3(0.,.1,0.),toSun=normalize(sunVector/size);
       float b=dot(q,toSun),chord=b*b+1.-dot(q,q);
       float depth=chord>0.?max(0.,sqrt(chord)-b-max(0.,-b-sqrt(chord))):0.;
-      float density=conifer?.6-.45*max(0.,p.y):mix(.22,1.15,leafShare());
+      float density=conifer?.5-.4*max(0.,p.y):mix(.22,.9,leafShare());
       float beam=daylight?exposureAt(world.xyz,vec3(0.,1.,0.),1.)*exp(-density*depth):0.;
       float ndl=dot(n,sunVector);
       vec3 eye=cameraPosition-world.xyz,albedo;
       if(leafy>.5){
-        albedo=leafColor(seed)*(.86+.28*id)*(.42+.62*form.w);
+        albedo=leafColor(seed)*(.89+.28*id)*(.56+.5*form.w);
         st.xy=vec2(fract(uv.x),along);
         float sheet=conifer?2.:birch||genus==11.?1.:0.;
         st.xy=vec2(.25*(st.x+mod(sheet,2.)),.5*(st.y+1.-floor(sheet*.5)));
@@ -180,6 +189,8 @@ const treeMaterial = new T.ShaderMaterial({
       albedo=mix(albedo,vec3(.70,.74,.79),load);
       #endif
       expose(albedo,eye,shade.rgb,sunny.rgb);
+      // The open sky fills shaded foliage from above.
+      if(daylight)shade.rgb*=1.16+.2*n.y;
       if(!daylight){
         shade.rgb+=streetLight(center,world.xyz,n)*(leafy>.5?vec3(.62,.52,.18)*(.4+.6*form.w):vec3(.39,.27,.16));
       }
@@ -211,19 +222,28 @@ const treeMaterial = new T.ShaderMaterial({
         vec3 d=m.rgb/max(.03,m.a);
         float wood,v=mix(.55,leafLight(d.b,wood),shade.a);
         float sun=sunny.a*(.45+.85*v+.6*(d.r-.5)*shade.a);
-        vec3 c=mix(shade.rgb,sunny.rgb,sun)*(.52+.82*v);
+        vec3 c=mix(shade.rgb,sunny.rgb,sun)*(.62+.71*v);
         #define twig dot(c,vec3(.3,.5,.2))*vec3(1.12,.98,.88)
-        c=mix(c+vec3(.20,.24,.06)*sunLight*(glow*v*(1.-wood)),twig,wood);
+        c=mix(c+vec3(.16,.19,.05)*sunLight*(glow*v*(1.-wood)),twig,wood);
         // A spray seen edge-on would smear into streaks. Let it go.
         vec2 dx=dFdx(st.xy)*vec2(2.,1.),dy=dFdy(st.xy)*vec2(2.,1.);
         float facing=abs(dx.x*dy.y-dx.y*dy.x)/(dot(dx,dx)+dot(dy,dy)+1e-9);
-        gl_FragColor=vec4(c,clamp(m.a*1.55-.12,0.,1.)*st.z*smoothstep(.05,.17,facing));
+        // Leaves against the lens would only be a blur. They go one by one.
+        float clear=isOrthographic?1.:clamp(5.*(1./gl_FragCoord.w-1.2-d.r),0.,1.);
+        gl_FragColor=vec4(c,clamp(m.a*1.55-.12,0.,1.)*st.z*clear*smoothstep(.05,.17,facing));
       }
       #ifdef CUTOUT
       if(gl_FragColor.a<.4)discard;
       #endif
     }`,
 });
+
+// Tiles share the material, and each may end its detail elsewhere.
+function within(range) {
+  if (detail.value === range) return;
+  detail.value = range;
+  treeMaterial.uniformsNeedUpdate = true;
+}
 
 // Compact the camera neighbourhood into a single draw. The same membership
 // flag suppresses the low-detail crown so rapid pans cannot open gaps.
@@ -240,7 +260,8 @@ function closeGrove(parent, source, x, z) {
   const extent = new Float32Array(limit);
   const drawn = new Uint32Array(limit);
   const bounds = new T.Box3(), clip = new T.Matrix4(), view = new T.Frustum();
-  let selectedCount = 0;
+  let selectedCount = 0, limitRange = radius;
+  details.onBeforeRender = () => within(limitRange);
   const reach = radius + 23, guard = 40;
   const anchor = new T.Vector3(Infinity, 0, 0);
   const candidates = new Uint32Array(source.count);
@@ -262,14 +283,15 @@ function closeGrove(parent, source, x, z) {
     if (!selectedCount || !camera.layers.test(details.layers)) return;
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let count = 0, changed = false;
+    // The shader has dropped every spray and limb a little before the end.
+    const end = limitRange * (treeMaterial.alphaToCoverage ? .982 : .962);
     for (let k = 0; k < selectedCount; k++) {
       const i = previous[k], p = i * 16;
       const cx = matrices[p+12] + x + halfTile;
       const cy = matrices[p+13];
       const cz = matrices[p+14] + z + halfTile;
-      // Beyond the end of the fade every branch is rejected.
       const far = (cx - camera.position.x) ** 2 + (cy - camera.position.y) ** 2 +
-        (cz - camera.position.z) ** 2 > radius * radius;
+        (cz - camera.position.z) ** 2 > end * end;
       if (far) continue;
       const r = extent[k];
       const h = 2 * matrices[p+5] + .1;
@@ -292,6 +314,7 @@ function closeGrove(parent, source, x, z) {
     }
   }
   function select(camera) {
+    limitRange = radius;
     dx = camera.position.x - x - halfTile;
     dy = camera.position.y;
     dz = camera.position.z - z - halfTile;
@@ -311,6 +334,8 @@ function closeGrove(parent, source, x, z) {
       }
       if (near.length > limit) {
         near.sort(nearest);
+        // Fade out before the cap, so that no crown is swapped in one frame.
+        limitRange = Math.min(radius, Math.sqrt(distance2(near[limit])));
         near.length = limit;
       }
     }
@@ -341,7 +366,7 @@ function closeGrove(parent, source, x, z) {
     colors.needsUpdate = true;
     if (selectedCount) requestBark();
   }
-  return { select, draw };
+  return { select, draw, get range() { return limitRange; } };
 }
 
 // A distant tree is one card turned to the eye, blended between two of the
@@ -365,7 +390,7 @@ const farMaterial = new T.ShaderMaterial({
       center.y${atlas.middle < 0 ? "-" : "+"}=${Math.abs(atlas.middle)}*h;
       vec3 eye=cameraPosition-center;
       float range=length(eye);
-      float keep=smoothstep(${branchRange - 40}.,${branchRange}.,range)*(1.-smoothstep(1240.,1600.,range));
+      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,range)*(1.-smoothstep(1240.,1600.,range));
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
       eye/=range;
       vec3 right=normalize(vec3(eye.z,0.,-eye.x)+vec3(.00001,0.,0.)),up=cross(eye,right);
@@ -377,15 +402,16 @@ const farMaterial = new T.ShaderMaterial({
       float bare=step(leafShare(),seed*.98+.01);
       float column=isPine?3.:isSpruce&&bare<.5?2.:(isBirch||genus==11.||isLarch?1.:0.)+4.*bare;
       st=vec4((${2 * atlas.spray}.+${atlas.tree[0]}.*(column+.5+.5*position.x*turn))/${atlas.width}.,
-        1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,fract(row),keep);
+        1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,smoothstep(.3,.7,fract(row)),keep);
       toSun=vec3(turn*dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
-      vec3 leaf=mix(leafColor(seed)*(.9+.2*seed),vec3(.30,.265,.24),bare),trunk=barkColor(-.5);
+      vec3 leaf=mix(leafColor(seed)*.88,vec3(.30,.265,.24),bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.3:.6*smoothstep(-.3,.5,position.y));
       leaf=mix(leaf,vec3(.70,.74,.79),load);
       #endif
       vec3 away=eye*range;
       expose(leaf,away,shade.rgb,sunny.rgb);
+      if(daylight)shade.rgb*=1.2;
       vec3 lit;
       expose(bare>.5?mix(trunk,leaf,.4):trunk,away,stem.rgb,lit);
       stem.rgb=mix(stem.rgb,lit,daylight?.35:0.);
@@ -406,10 +432,14 @@ const farMaterial = new T.ShaderMaterial({
       vec2 n=2.*d.rg-1.;
       float ndl=dot(vec3(n,sqrt(max(0.,1.-dot(n,n)))),toSun);
       float wood,v=mix(.6,leafLight(d.b,wood),shade.a);
-      float sun=sunny.a*smoothstep(-.3,.95,ndl)*(.45+.85*v);
+      float sun=sunny.a*mix(.2,.78,smoothstep(-.3,.95,ndl))*(.45+.85*v);
       vec3 c=mix(shade.rgb,sunny.rgb,sun);
-      c=mix(c,stem.rgb,wood*(1.-.75*stem.a))*(.42+.9*v);
-      gl_FragColor=vec4(c,clamp(m.a*1.55-.12,0.,1.)*st.w);
+      c=mix(c,stem.rgb,wood*(1.-.75*stem.a))*(.31+1.13*v);
+      // Dissolve in clumps. An even fade would show as a screen of dots.
+      float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);
+      // Two blended elevations leave a faint fringe, which would show as dots.
+      float edge=mix(clamp(2.6*m.a-.62,0.,1.),clamp(1.55*m.a-.12,0.,1.),stem.a);
+      gl_FragColor=vec4(c,edge*clamp(st.w*4.-3.*clump,0.,1.));
       #ifdef CUTOUT
       if(gl_FragColor.a<.4)discard;
       #endif
@@ -628,7 +658,7 @@ export function vegetation(
   far.boundingSphere = centres.getBoundingSphere(new T.Sphere());
   far.boundingSphere.radius += 32;
   near.boundingSphere = far.boundingSphere;
-  near.onBeforeRender = far.onBeforeRender = checkSamples;
+  far.onBeforeRender = checkSamples;
   prime?.(far);
   // Vertex rejection still costs every branch vertex on every tree. Use
   // the exact bounds of their anchors to reject entire batches before draw.
@@ -644,6 +674,10 @@ export function vegetation(
   lod.add(canopyView.partial);
   let primary;
   const close=closeGrove(planted, far, x, z);
+  near.onBeforeRender = (renderer) => {
+    checkSamples(renderer);
+    within(close.range);
+  };
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
     planted.visible = distance < branchRange + 1;

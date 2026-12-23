@@ -116,8 +116,8 @@ export function crownMesh(fine = true) {
       else if (i % 3 === 0) tube([[start, r * 1.3], [end, r * 0.5]], 3);
       const centre = V(0, habit === 2 ? 0.35 : 0.05, 0);
       for (let j = 0; j < 6; j++) {
-        // The coarse crown keeps two wider sprays out of six in each clump.
-        if (!fine && j % 3) continue;
+        // The coarse crown keeps every other spray of a clump.
+        if (!fine && j % 2) continue;
         const id = (i * 7 + j * 5) % 32;
         let root, tip, width, roll, arch, shade;
         if (habit === 1) {
@@ -153,7 +153,7 @@ export function crownMesh(fine = true) {
           };
         }
         if (!fine) {
-          width *= 1.5;
+          width *= 1.35;
           root.lerp(tip, -0.12);
           tip.lerp(root, -0.08);
         }
