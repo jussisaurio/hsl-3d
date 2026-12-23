@@ -13,6 +13,8 @@ import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import { kaisaniemi } from "./station-cache.mjs";
+import { helsinkiDate } from "./domain/helsinki-day.js";
 import { sunUniforms } from "./sunlight.js";
 
 // Keep the shadow and body on the same coverage ramp.
@@ -20,7 +22,7 @@ const crowdExtent = { value: new T.Vector4() };
 // Distance to the near plane of the main view: a metre on the map, less on board.
 const lensNear = { value: 1 };
 const uniforms = { crowdExtent, lensNear, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
-// How warmly people dress: 0 in July, 1 in January or on snow.
+// How warmly people dress: 0 in July, 1 in January or on snow, more in a frost.
 const chill = { value: 1 };
 // Share of people who would sit down outside.
 export const mildness = () => 1 - 0.85 * Math.min(1, Math.max(0, chill.value));
@@ -91,8 +93,13 @@ export function installCrowd(scene) {
     return [shadows, walker];
   };
 }
-// Helsinki is coldest around the end of January.
+let dressedFor, december = false;
+// By the thermometer at Kaisaniemi when it has been read for the city's own
+// time, and by the season otherwise. Helsinki is coldest at the end of January.
 function dressing(date = Date.now()) {
+  const now = Date.now();
+  const air = Math.abs(date - now) < 3600000 ? kaisaniemi.read(now)?.t2m : undefined;
+  if (Number.isFinite(air)) return Math.min(1.35, Math.max(0, (19 - air) / 23));
   const year = (date / 86400000 - 10983) / 365.2425;
   return 0.5 + 0.52 * Math.cos(2 * Math.PI * year);
 }
@@ -126,7 +133,15 @@ export function drawCrowd({x, z, range: dist, time, radius, actors},
   if (!paint && !painting && typeof document !== "undefined" && performance.now() > repaintAt) paintCrowd();
   if (frustum?.planes) lensNear.value = -frustum.planes[5].distanceToPoint(eye);
   if (radius) {
-    chill.value = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
+    const wanted = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
+    // A new reading changes one person at a time, not the whole street.
+    const step = dressedFor === undefined || Math.abs(wanted - chill.value) > 0.3 ? 2 : 0.0004;
+    chill.value += Math.max(-step, Math.min(step, wanted - chill.value));
+    const hour = Math.floor((date ?? Date.now()) / 3600000);
+    if (hour !== dressedFor) {
+      dressedFor = hour;
+      december = helsinkiDate(hour * 3600000).month === 11;
+    }
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
@@ -197,6 +212,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
       : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
+    frame.prop = p.prop === props.gifts && !december ? props.none : null;
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
       frontNear = near;

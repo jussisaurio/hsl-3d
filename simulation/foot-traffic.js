@@ -146,7 +146,7 @@ export function prepareWalkers(entry, lanes) {
           p.prop = props.pram;
           p.attendance = 0.4 + 0.6 * p.attendance;
           if (second) second.attendance = p.attendance;
-        }
+        } else if (other > 1 - life.gifts) p.prop = props.gifts;
       }
       while (p.party && people[i + 1]?.party === p.party) i++;
     }

@@ -23,7 +23,13 @@ export function wardrobe({ rings, add }) {
     );
     const geometry = new T.TubeGeometry(curve, segments, radius, 6);
     geometry.scale(width, 1, depth);
-    add(geometry, 0, 0, 0, kind);
+    // Straps and handles know their ring and angle, so that the shader can
+    // bend them into the legs and the tail of a dog.
+    const rows = kind === 20 || kind === 28
+      ? Array.from({ length: (segments + 1) * 7 }, (_, i) =>
+        (path[0][0] > 0 ? 16 : 0) + Math.floor(i / 7) + ((i % 7) % 6) / 8)
+      : 0;
+    add(geometry, 0, 0, 0, kind, rows);
   }
   function block(kind, x, y, z, width, height, depth, roll = 0) {
     const geometry = new T.BoxGeometry(width, height, depth).rotateZ(roll);

@@ -12,12 +12,13 @@ const mesh = person(true);
 const { position, normal, joint } = mesh.attributes;
 const source = mesh.index.array;
 const result = [];
-// Hair and collars store their row in the side slot. Each is one part.
-const rows = new Set([headParts.hair.joint, 10]);
+// Hair, collars and straps store their row in the side slot. Each is one part.
+const rows = new Set([headParts.hair.joint, 10, 20, 28]);
 const part = (i) => joint.getX(i) * 3 + (rows.has(joint.getX(i)) ? 0 : joint.getY(i));
-// The shader closes these two sleeve rings into the hem of a short sleeve.
+// The shader closes these two sleeve rings into the hem of a short sleeve,
+// and turns each strap into two legs of a dog.
 const hem = Uint8Array.from({ length: position.count }, (_, i) =>
-  joint.getX(i) === 7 && position.getY(i) > 1.19 && position.getY(i) < 1.29 ? 1 : 0);
+  joint.getX(i) === 20 || joint.getX(i) === 7 && position.getY(i) > 1.19 && position.getY(i) < 1.29 ? 1 : 0);
 for (let start = 0, end; start < source.length; start = end) {
   const id = part(source[start]);
   end = start + 1;
