@@ -58,7 +58,7 @@ import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
-import { showFallbacks, prepareSupplements } from "./landmarks.js";
+import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, sunCrossing } from "./lighting.js";
@@ -581,7 +581,7 @@ ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
 const signalLayer = new T.Group();
 export const trafficSignals = signals(signalLayer);
 const { active, publish, evict } = createTileResidency({
-  layer: terrainLayer, setLamps, walkers, tramTile, showFallbacks, dispose: disposeTile,
+  layer: terrainLayer, setLamps, walkers, tramTile, landmarkPhoto, dispose: disposeTile,
   signalTile: trafficSignals.register,
 });
 let scene;
@@ -764,7 +764,6 @@ function prepareTile(entry, data, tex, renderer, camera) {
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
-      if (phase.supplements) prepareSupplements(data.landmarks, link);
       if (phase.street && data.lamps?.length) prepareStreet(link);
       if (phase.buildings) {
         prepareBuildings(entry,data,entry.shadow);

@@ -1,6 +1,6 @@
 // Store exact Float32 tints and material selectors once per draw group.
-export function surfacePalette() {
-  const palette = new Float32Array(64 * 4);
+export function surfacePalette(size = 64) {
+  const palette = new Float32Array(size * 4);
   let used = 0;
   function lookup(r, g, b, kind = 0) {
     r = Math.fround(r);

@@ -19,6 +19,7 @@ import { retainZoom, uploadSlot } from "./uploads.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { facadeEngine } from "./facade-engine.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
+import { claimSurvey } from "./landmarks.js";
 import { prepareSigns } from "./shop-signs.js";
 import { recordTexels, styles } from "./wall-frames.js";
 import { heightAt } from "./terrain.js";
@@ -428,6 +429,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
         new T.Vector3(...max),
       );
       geo.boundingSphere = new T.Sphere(new T.Vector3(...center), radius);
+      claimSurvey(geo, entry.key);
       const mat = new T.ShaderMaterial({
         defines: variant ? { [variant]: 1 } : {},
         vertexShader,

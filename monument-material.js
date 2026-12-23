@@ -1,0 +1,246 @@
+import { snowGLSL } from "./snow.js";
+import { tileSize } from "./domain/grid.js";
+import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import * as T from "three";
+import { atmosphereGLSL } from "./look.js";
+import { daylight } from "./lighting.js";
+
+// Match the colour space and sun direction of the streamed city.
+export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
+  uniforms: {
+    daylight,
+    ...sunUniforms,
+    ...uniforms,
+  },
+  vertexShader: `
+    uniform highp sampler2D landmarkFinishes;
+    // Finish number, open sky and floodlight, traced in the worker.
+    attribute vec4 finish;
+    varying vec4 surface;
+    varying vec3 n, p, o, on;
+    varying vec2 dial, baked;
+    void main() {
+      surface=texelFetch(landmarkFinishes,ivec2(int(finish.x+.5),0),0);
+      p = (modelMatrix * vec4(position,1.)).xyz;
+      o = position; on = normal;
+      n = mat3(modelMatrix) * normal;
+      // Distant steps share an exact ramp with the shadow pass. Unfold
+      // the treads and risers only when their profile can be resolved.
+      if(surface.w>6.5 && surface.w<8.5){
+        float nearWeight=1.-smoothstep(42.,95.,length(cameraPosition-p));
+        p.y+=nearWeight*uv.x;
+        if(uv.y==0.)n=mix(mat3(modelMatrix)*vec3(0.,.935,.355),n,nearWeight);
+      }
+      dial = uv * 2. - 1.;
+      baked = finish.yz/255.;
+      gl_Position = projectionMatrix * viewMatrix * vec4(p,1.);
+    }`,
+  fragmentShader: `
+    uniform bool daylight;
+    uniform vec4 hands;
+    uniform sampler2D aerial,grain;
+    ${atmosphereGLSL}
+${snowGLSL}
+${sunlightGLSL}
+    varying vec4 surface;
+    varying vec3 n, p, o, on;
+    varying vec2 dial, baked;
+
+    float hand(vec2 dir, float len, float width, float aa) {
+      float d = length(dial - dir * clamp(dot(dial,dir),-.1,len));
+      return 1. - smoothstep(width-aa,width+aa,d);
+    }
+    float joint(float phase,float halfWidth,float footprint){
+      float w=max(.001,footprint);
+      float d=abs(fract(phase+.5)-.5);
+      float coverage=clamp((halfWidth+.5*w-d)/w,0.,min(1.,2.*halfWidth/w));
+      return mix(coverage,2.*halfWidth,smoothstep(.32,.85,w));
+    }
+    float blocks(vec2 coord,vec2 widths){
+      vec2 aa=fwidth(coord);
+      coord.x+=.5*mod(floor(coord.y),2.);
+      return max(joint(coord.x,widths.x,aa.x),joint(coord.y,widths.y,aa.y));
+    }
+    float cell(vec2 coord){
+      coord.x+=.5*mod(floor(coord.y),2.);
+      return textureLod(grain,(floor(coord)+.5)/256.,0.).r-.5;
+    }
+    void main(){
+      vec3 N=normalize(n),G=N,view=cameraPosition-p,V=normalize(view),L=sunVector,O=normalize(on);
+      float kind=surface.w,range=length(view),near=1.-smoothstep(35.,120.,range);
+      vec2 q=o.xz;
+      // Walls read along their own length, everything else from above.
+      vec2 plane=abs(O.y)>.72?q:vec2(abs(O.x)>.72?o.z:abs(O.z)>.72?o.x:o.x*O.z-o.z*O.x+3.*atan(O.x,O.z),o.y);
+      float grit=texture2D(grain,plane/1.7).r-.5;
+      float flecks=texture2D(grain,plane/11.).r-.5;
+      float wear=texture2D(grain,plane/83.).r-.5;
+      float runoff=texture2D(grain,plane*vec2(.31,.011)).r-.5;
+      vec3 stone=surface.rgb;
+      float relief=0.,gloss=0.,sheen=0.;
+      if(kind<.5){
+        stone*=1.+.05*grit*near+.05*flecks+.06*wear+.09*runoff*(1.-abs(O.y));
+      }else if(kind<1.5){
+        // Weathered copper alloy: pale run-off over darker metal.
+        stone*=1.+.24*flecks+.2*wear+.42*runoff*(1.-abs(O.y))+.1*grit*near;
+        stone=mix(stone,stone*vec3(.6,.55,.5),smoothstep(.12,.34,-flecks-wear));
+        gloss=.34; sheen=.16;
+      }else if(kind<2.5){
+        vec2 grid=plane*vec2(.78,1.62);
+        float seam=blocks(grid,vec2(.011,.02)),tone=cell(grid);
+        stone*=1.+.2*tone+.34*grit*near+.13*flecks+.12*wear+.12*runoff;
+        stone=mix(stone,stone*vec3(1.1,.93,.86),clamp(tone*2.,0.,1.));
+        stone*=1.-.5*seam;
+        // Margins are dressed smooth; the field keeps its point-chisel pits.
+        relief=near*(-.012*seam+.006*grit+.004*flecks);
+      }else if(kind>10.5&&kind<11.5){
+        // Dark facing brick in running bond with recessed lime mortar.
+        vec2 grid=plane*vec2(3.7,12.6);
+        float seam=blocks(grid,vec2(.03,.085)),tone=cell(grid);
+        float far=smoothstep(.3,1.,fwidth(grid.y));
+        stone*=1.+(.55*tone)*(1.-far)+.12*flecks+.16*wear+.1*runoff;
+        stone=mix(stone,vec3(.47,.42,.38),.55*seam);
+        relief=near*(-.007*seam+.002*grit);
+      }else if(kind>13.5&&kind<14.5){
+        // Standing seams run down the fall of each copper sheet.
+        vec2 axis=normalize(vec2(-O.z,O.x)+vec2(1e-4,0.));
+        float u=dot(q,axis)/.62,w=fwidth(u);
+        float seam=joint(u,.035,w),edge=joint(u-.06,.025,w);
+        float along=dot(q,vec2(axis.y,-axis.x));
+        float lap=joint(along/2.4+.37*floor(u),.008,fwidth(along)/2.4);
+        float sheet=textureLod(grain,vec2(floor(u)+.5,floor(along/2.4+.37*floor(u))+.5)/256.,0.).r-.5;
+        stone*=1.+.2*sheet+.18*flecks+.22*wear+.2*(texture2D(grain,vec2(u*.11,along*.009)).r-.5);
+        stone*=1.-.3*seam+.2*edge-.22*lap;
+        gloss=.3; sheen=.14;
+      }else if(kind>8.5&&kind<9.5){
+        vec2 sheets=(dial+1.)*vec2(24.,6.),aa=fwidth(sheets);
+        float seam=joint(sheets.x,.03,aa.x),edge=joint(sheets.x-.05,.02,aa.x);
+        float overlap=joint(sheets.y+.5*mod(floor(sheets.x),2.),.016,aa.y);
+        float streak=texture2D(grain,sheets*vec2(.041,.0023)).r-.5;
+        float sheet=textureLod(grain,(floor(sheets+vec2(0.,.5*mod(floor(sheets.x),2.)))+.5)/256.,0.).r-.5;
+        stone*=1.+streak*.34+wear*.22+.16*sheet-.34*seam-.25*overlap+.24*edge;
+        gloss=.36; sheen=.2;
+      }else if(kind>11.5&&kind<12.5){
+        stone*=1.+.14*flecks+.1*grit*near;
+        gloss=1.; sheen=.8;
+      }
+      if(relief!=0.){
+        // Tilt the normal by the height slope across the pixel.
+        vec3 dx=dFdx(p),dy=dFdy(p),r1=cross(dy,N),r2=cross(N,dx);
+        float det=dot(dx,r1);
+        vec3 slope=sign(det)*(dFdx(relief)*r1+dFdy(relief)*r2);
+        N=normalize(max(abs(det),1e-9)*N-slope);
+      }
+      float facing=max(0.,dot(N,L));
+      float sun=facing>0.?facing*exposureAt(p,G,1.):0.;
+      float open=baked.x;
+      vec3 ambient,light;
+      // Uplights stand below and in front of the wall they wash.
+      float graze=clamp(1.+1.4*(G.y-N.y),.4,1.7);
+      vec3 flood=vec3(1.62,1.27,.84)*baked.y*2.*graze;
+      if(daylight){
+        ambient=mix(vec3(.66,.62,.56),vec3(.6,.69,.84),.5+.5*N.y)*(.24+.76*open);
+        light=ambient+vec3(.66,.55,.39)*sun;
+      }else{
+        ambient=vec3(.17,.215,.32)*(.75+.35*N.y)*(.3+.7*open);
+        light=ambient+flood;
+      }
+      vec3 col=stone*light;
+      if(gloss>0.){
+        vec3 ray=reflect(-V,N),H=normalize(L+V);
+        float fresnel=pow(1.-max(0.,dot(V,N)),4.);
+        vec3 env=horizonColor(ray)*(.3+.7*open);
+        float spec=pow(max(0.,dot(N,H)),mix(18.,70.,sheen));
+        if(kind>11.5&&kind<12.5){
+          // Leaf gold takes its colour from what it reflects.
+          vec3 warm=daylight?env*vec3(1.15,.83,.36)+vec3(.2,.13,.03):vec3(.12,.1,.07)+flood*vec3(.95,.66,.25);
+          col=mix(stone*light,warm*1.25,.6)+vec3(1.3,.98,.5)*spec*sun*2.2;
+        }else{
+          col=mix(col,env*mix(vec3(1.),stone*1.6,.6),(sheen*.55+.5*fresnel*gloss)*(daylight?1.:.6));
+          col+=vec3(.62,.6,.5)*spec*sun*gloss*1.5;
+        }
+      }
+      if(kind>9.5&&kind<10.5){
+        float r=length(dial);
+        float aa=max(.001,.5*length(fwidth(dial)));
+        float a=atan(dial.y,dial.x);
+        vec2 ticks=vec2(sin(a*6.)*r/6.,r-.84);
+        float bead=length(vec2(sin(a*30.)*r/30.,r-.973));
+        float minute=1.-smoothstep(.013-aa,.013+aa,bead);
+        float outline=1.-smoothstep(.104-aa,.104+aa,length(ticks));
+        float ring=1.-smoothstep(.012-aa,.012+aa,abs(r-.714));
+        float fill=1.-smoothstep(.088-aa,.088+aa,length(ticks));
+        float tick=1.-smoothstep(.024-aa,.024+aa,abs(ticks.x));
+        vec3 black=vec3(.042,.062,.07);
+        vec3 enamel=daylight?vec3(.91,.952,.96):vec3(1.,.817,.485)*1.24;
+        col=mix(col,black,.65*max(ring,outline));
+        col=mix(col,mix(enamel,black,tick),fill);
+        col+=vec3(.98,.77,.398)*minute*(1.-smoothstep(.02,.096,aa));
+        float h=dot(dial,hands.xy);
+        float m=dot(dial,hands.zw);
+        float wh=.053+.031*smoothstep(.15,.43,h)-.046*smoothstep(.43,.69,h);
+        float wm=.034+.021*smoothstep(.18,.67,m)-.038*smoothstep(.67,.91,m);
+        float border=max(hand(hands.xy,.665,wh+.028,aa), hand(hands.zw,.9,wm+.024,aa));
+        float core=max(hand(hands.xy,.665,wh,aa),hand(hands.zw,.9,wm,aa));
+        col=mix(col,black,max(border,1.-smoothstep(.117-aa,.117+aa,r)));
+        col=mix(col,enamel,max(core,1.-smoothstep(.068-aa,.068+aa,r)));
+      }else if(kind>6.5&&kind<8.5){
+        bool upper=kind>7.5;
+        float phase=upper?(q.y-28.79)/.42:(q.y-40.)*(36./17.);
+        float aa=fwidth(phase);
+        float nose=joint(phase,.045,aa);
+        float line=joint(phase-.118,.057,aa);
+        float joins=joint(q.x*.64+.5*mod(floor(phase),2.),.006,fwidth(q.x)*.64);
+        float slab=textureLod(grain,vec2(floor(q.x*.64+.5*mod(floor(phase),2.))+.5,floor(phase)+.5)/256.,0.).r-.5;
+        col*=.94-.24*nose+.105*line-.16*joins*(1.-smoothstep(.25,.68,aa));
+        col*=1.+.14*wear+.13*grit*near+.14*slab*(1.-smoothstep(.2,.6,aa));
+        if(!upper)col*=.72+.28*smoothstep(.0,3.8,31.43-abs(q.x));
+      }else if(kind>4.5&&kind<6.5){
+        vec4 photo=texture2D(aerial,vec2(p.x,${tileSize}.-p.z)/${tileSize}.);
+        float luma=dot(photo.rgb,vec3(.27,.63,.1));
+        if(kind>5.5){
+          float gutter=blocks(q*vec2(.82,1.58),vec2(.006,.011));
+          col*=1.-.33*gutter+.11*wear+.13*grit*near;
+          // Use pavement variation away from roofs and surveyed traffic.
+          if(N.y>.9)col*=mix(1.,clamp(.65+.59*luma,.77,1.15),photo.a);
+        }else{
+          float jointMask=blocks(q*vec2(3.92,6.45),vec2(.029,.044));
+          vec2 grid=(q-vec2(0.,97.))/3.07;
+          vec2 w=fwidth(grid);
+          float stripe=max(joint(grid.x,.021,w.x),joint(grid.y,.021,w.y));
+          float r=length(q-vec2(0.,97.));
+          // Retain mineral colour from the survey while attenuating the
+          // shadows and statue baked into the original image.
+          vec3 slab=clamp(photo.rgb*1.04,vec3(.35),vec3(.85));
+          col=mix(col,light*slab,photo.a*.5*smoothstep(4.,8.,r));
+          col*=.97-.32*jointMask+.14*stripe+.12*wear+.16*grit*near;
+        }
+      }else if(kind>3.5&&kind<4.5){
+        // Enamel clock. Filter narrow minute marks as the tower recedes.
+        float aa = max(.001, .5*length(fwidth(dial)));
+        float r = length(dial);
+        float a = atan(dial.y,dial.x);
+        float marks = abs(sin(a * 6.)) * r / 6.;
+        float ink = (1.-smoothstep(.025-aa,.025+aa,marks))*smoothstep(.72-aa,.72+aa,r);
+        ink = max(ink,max(hand(hands.xy,.55,.047,aa), hand(hands.zw,.82,.029,aa)));
+        ink = max(ink,1.-smoothstep(.085-aa,.085+aa,r));
+        col = mix(daylight ? vec3(.93,.88,.77) : vec3(1.,.83,.47),vec3(.12,.13,.14),ink*(1.-smoothstep(.08,.33,aa)));
+      }else if(kind>2.5&&kind<3.5){
+        float angle=atan(N.x,N.z);
+        float rim=smoothstep(.7,1.,max(abs(dial.x),abs(dial.y)));
+        if(daylight){
+          vec3 reflection=reflect(-V,N);
+          float fresnel=pow(1.-abs(dot(N,V)),4.);
+          col=mix(vec3(.07,.1,.125),horizonColor(reflection),(.2+.55*fresnel)*(.35+.65*open));
+          col*=1.-.3*rim+.1*wear;
+        }else{
+          float bay=.62+.2*sin(7.*angle+floor(o.x*.24)*2.+floor(o.z*.24))+.12*cos(angle*3.+o.y);
+          float pool=smoothstep(-1.,.25,dial.y)*(1.-smoothstep(.4,.99,dial.y));
+          col=mix(vec3(.06,.09,.14),vec3(1.12,.66,.29),bay*(.5+.6*pool)*(1.-rim*.5));
+        }
+      }
+      #ifdef SNOW
+      if(kind<2.5||kind>4.5)col=snowOn(col,N,daylight?sun:0.,p.xz);
+      #endif
+      gl_FragColor=vec4(airlight(view,col),1.);
+    }`,
+});
