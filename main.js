@@ -60,6 +60,7 @@ import { planGlazing, renderGlazing } from "./glazing.js";
 import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
+import { isChristmas } from "./domain/christmas.js";
 import { onDemand } from "./application/on-demand.js";
 import { followVariants, variantNow } from "./lit-shader.js";
 import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
@@ -150,7 +151,7 @@ streetLights(terrainLayer);
 // Link new materials before they can appear, so no frame waits for a shader.
 async function linked(build) {
   const group = new T.Group();
-  const result = build(group);
+  const result = await build(group);
   await compileCity(renderer, group, camera, mapView.quality, scene);
   scene.add(group);
   return result;
@@ -178,6 +179,11 @@ let weatherTool, activeWeather;
 const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
   needed: () => daylight.value && camera.position.y < 320,
 });
+const linkedChristmas = new URLSearchParams(location.search).has("christmas");
+const updateChristmas = onDemand(async () => {
+  const { christmas } = await import("./christmas.js");
+  return linked((group) => christmas(group, linkedChristmas));
+}, { needed: (_, ms) => linkedChristmas || isChristmas(ms), ready: () => wake() });
 const switchLight = $("#lighting");
 let bazaar;
 let shownDay;
@@ -1268,6 +1274,7 @@ function frame(now, elapsed, targetRate, rate) {
     updateWakes(inRange, x, z);
     trips.water?.(now, vehicles);
     updateGulls(camera, now * 0.001);
+    updateChristmas(camera, skyClock.time, renderer);
     // @ride reflection
     updateReflection(
       renderer,
