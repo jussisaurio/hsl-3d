@@ -6,6 +6,7 @@ import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
 import { tileSize as size, stationTile, localTile } from "./domain/grid.js";
 import { groundWalls } from "./wall-frames.js";
+import { mappedPlaces, paintSigns, placeShops } from "./shop-places.js";
 import { packBuildings } from "./building-mesh.js";
 import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
@@ -293,6 +294,11 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       const [column, row] = localTile(key);
       for (const part of parts) groundWalls(part, (x, z) => localHeight(grid, x - column * size, z - row * size));
     }
+    const [column, row] = localTile(key), tables = parts.map((part) => [part.records, -column * size, -row * size]);
+    if (geometry.frames) tables.push([geometry.frames, 0, 0]);
+    const { cells: shops, signs: names } = geometry.heights
+      ? placeShops(mappedPlaces(layers.poi), tables, layers.transportation, geometry.heights) : { cells: new Float32Array(), signs: [] };
+    const signs = paintSigns(shops, names);
     const landmarks =
       city && key === stationTile
         ? landmarkCoverage(city.mask)
@@ -359,7 +365,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const terrain = prepareTerrain(grid,
       station && geometry.horizon && parts.length ? entrances : null, transfer);
     const cover = paintCover(layers);
-    transfer.push(lawn.buffer, cover.buffer, wet.buffer);
+    transfer.push(lawn.buffer, cover.buffer, wet.buffer, shops.buffer);
+    if (signs) transfer.push(signs.data.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
         part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer);
@@ -403,6 +410,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         bitmap,
         sun,
         parts,
+        shops, signs,
         landmarks,
       },
       transfer,

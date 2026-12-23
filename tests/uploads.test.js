@@ -111,7 +111,7 @@ const { Group } = await import("three");
     };
   });
   for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices);
-  mountMunicipal(entry, sheets, null);
+  mountMunicipal(entry, { parts: sheets, shops: new Float32Array() }, null);
   assert.equal(entry.city.length, 8);
   const { walls, roofs } = entry.tables;
   const { data } = roofs.image;

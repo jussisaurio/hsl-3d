@@ -11,12 +11,13 @@ import { westTerminalGLSL } from "./west-terminal.js";
 import {lampGLSL,lampUniforms,shops} from "./street-irradiance.js";
 import { uploadSlot } from "./uploads.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { candles, facadeEngine, wallVertex } from "./facade-engine.js";
+import { facadeEngine, rooms, wallVertex } from "./facade-engine.js";
 import { roofEngine } from "./roof-engine.js";
 import { roofRow, roofTexels } from "./roof-kinds.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { claimSurvey } from "./landmarks.js";
-import { clearWall, recordFloats, recordTexels } from "./wall-record.js";
+import { signSheet } from "./shop-signs.js";
+import { clearWall, recordFloats, recordTexels, withShops } from "./wall-record.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -121,7 +122,7 @@ export async function stageMunicipal(parts, renderer, wanted, prepare, opening) 
 
 // One table each for the walls and roofs of a tile. Offset every sheet's
 // numbers to its own rows.
-function mergeRecords(parts) {
+function mergeRecords({ parts, shops: cells }) {
   const total = (name) => parts.reduce((sum, part) => sum + part[name], 0);
   const wallRows = total("recordRows"), roofRows = total("roofRows");
   const walls = new Float32Array(wallRows * 256 * recordFloats);
@@ -152,20 +153,24 @@ function mergeRecords(parts) {
       clearWall(walls, o);
     }
   }
-  return { walls: wallTexture(walls), roofs: table };
+  return { walls: wallTexture(walls, cells), roofs: table };
 }
 
-export function wallTexture(records) {
+export function wallTexture(walls, cells) {
+  const records = withShops(walls, cells);
   const map = new T.DataTexture(records, 256 * recordTexels, records.length / (256 * recordFloats), T.RGBAFormat, T.FloatType);
   map.needsUpdate = true;
+  map.userData.walls = records.subarray(0, walls.length);
   return map;
 }
 
-export function mountMunicipal(entry, parts, map) {
+export function mountMunicipal(entry, data, map) {
+  const { parts } = data;
+  entry.signs ??= signSheet(data.signs);
   const variant = surveyVariant(entry.key);
   entry.city = [];
-  entry.tables = mergeRecords(parts);
-  if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.image.data);
+  entry.tables = mergeRecords(data);
+  if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.userData.walls);
   shops.stale = true;
   entry.kits = parts.map((part) => part.kit);
   for (const { vertices, indices, boxes, normals, min, max, center, radius, wall } of parts) {
@@ -198,7 +203,7 @@ export function mountMunicipal(entry, parts, map) {
           roofLimit: { value: max[1] },
           grain: entry.ground.material.uniforms.grain,
           horizon: { value: map },
-          candles,
+          shopSigns: { value: entry.signs }, rooms,
           wallRecords: { value: entry.tables.walls },
           roofRecords: { value: entry.tables.roofs },
           origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
