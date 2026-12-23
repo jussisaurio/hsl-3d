@@ -1,6 +1,11 @@
 import * as T from "three";
 import { doorway, train, windowBays } from "./domain/train.js";
-import { portal, railHeight, surfacePose, trackPoint, tracks, viaduct } from "./domain/metro-line.js";
+import {
+  bodyPose, locate, portal, railHeight, raised, trackPoint, tracks,
+} from "./domain/metro-line.js";
+import { advanceCall, stationCall } from "./simulation/station-call.js";
+import { warmup } from "./presentation/warmup-state.js";
+import { uploadSlot } from "./uploads.js";
 import { coachFinish, vehicleFinish } from "./domain/vehicle-finishes.js";
 import { bodyLift } from "./domain/vehicle-datum.js";
 import { indexVehicle } from "./fleet-buffers.js";
@@ -72,33 +77,32 @@ export function metroModel(near) {
 // Ballast, sleepers, conductor rail and running rails in one mesh, on an
 // embankment that becomes a concrete viaduct over the streets and the sea.
 const surface = { ballast: 0, concrete: 1, steel: 2, guard: 3, grass: 4 };
+// Offsets run left to right across the direction of travel.
+const at = (r, o, h) => [r.x - r.az * o, r.y + h, r.z + r.ax * o];
+function frame(track, s) {
+  const p = trackPoint(track, s, [0, 0]), q = trackPoint(track, s + 1, [0, 0]);
+  const dx = q[0] - p[0], dz = q[1] - p[1], d = Math.hypot(dx, dz) || 1;
+  return { x: p[0], z: p[1], ax: dx / d, az: dz / d, y: railHeight(p[0]), s };
+}
 export function trackGeometry() {
   const xyz = [], uv = [], kind = [];
-  const p = [0, 0], q = [0, 0];
   function quad(a, b, c, d, k, s, t, w0, w1) {
     xyz.push(...a, ...b, ...c, ...c, ...b, ...d);
     uv.push(s, w0, t, w0, s, w1, s, w1, t, w0, t, w1);
     for (let i = 0; i < 6; i++) kind.push(k);
   }
-  function block(x, y, z, ax, az, w, h, d) {
+  function block(x, y, z, ax, az, w, h, d, k = surface.concrete) {
     // Upright box with its length along (ax, az), open underneath.
-    const at = (i, j, k) => [x + (ax * d * k - az * w * i) / 2, y + h * j, z + (az * d * k + ax * w * i) / 2];
-    for (const [i, k] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const l = i ? [i, i] : [-k, k], m = i ? [i, -i] : [k, k];
-      quad(at(l[0], 0, l[1]), at(m[0], 0, m[1]), at(l[0], 1, l[1]), at(m[0], 1, m[1]), surface.concrete, 0, i ? d : w, 0, h);
+    const corner = (i, j, e) => [x + (ax * d * e - az * w * i) / 2, y + h * j, z + (az * d * e + ax * w * i) / 2];
+    for (const [i, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const l = i ? [i, i] : [-e, e], m = i ? [i, -i] : [e, e];
+      quad(corner(l[0], 0, l[1]), corner(m[0], 0, m[1]), corner(l[0], 1, l[1]), corner(m[0], 1, m[1]), k, 0, i ? d : w, 0, h);
     }
-    quad(at(1, 1, -1), at(1, 1, 1), at(-1, 1, -1), at(-1, 1, 1), surface.concrete, 0, d, 0, w);
+    quad(corner(1, 1, -1), corner(1, 1, 1), corner(-1, 1, -1), corner(-1, 1, 1), k, 0, d, 0, w);
   }
   for (const track of tracks) {
     const rows = [];
-    for (let s = 6; s < track.length - 6; s += 10) {
-      trackPoint(track, s, p);
-      trackPoint(track, s + 1, q);
-      const dx = q[0] - p[0], dz = q[1] - p[1], d = Math.hypot(dx, dz) || 1;
-      rows.push({ x: p[0], z: p[1], ax: dx / d, az: dz / d, y: railHeight(p[0]), s });
-    }
-    // Offsets run left to right across the direction of travel.
-    const at = (r, o, h) => [r.x - r.az * o, r.y + h, r.z + r.ax * o];
+    for (let s = 6; s < track.length - 6; s += 10) rows.push(frame(track, s));
     const foot = (r, o, raised) => {
       const point = at(r, o, 0);
       if (raised) return at(r, o, -1.5);
@@ -108,7 +112,7 @@ export function trackGeometry() {
     for (let i = 1; i < rows.length; i++) {
       const a = rows[i - 1], b = rows[i];
       if (Math.max(a.x, b.x) < portal) continue;
-      const high = Math.min(a.x, b.x) > viaduct[0] && Math.max(a.x, b.x) < viaduct[1];
+      const high = raised(a.x, b.x);
       const strip = (o, h, w, g, k, u0 = o, u1 = w) =>
         quad(at(a, o, h), at(b, o, h), at(a, w, g), at(b, w, g), k, a.s, b.s, u0, u1);
       strip(2.15, -0.2, -2.15, -0.2, surface.ballast);
@@ -127,7 +131,13 @@ export function trackGeometry() {
         if (o > 0) quad(A, B, l[0], l[1], high ? surface.concrete : surface.grass, a.s, b.s, 0, 1.4);
         else quad(l[0], l[1], A, B, high ? surface.concrete : surface.grass, a.s, b.s, 0, 1.4);
       }
-      if (!high) continue;
+      if (!high) {
+        // Close the embankment where it meets a bridge.
+        for (const [r, over] of [[a, rows[i - 2]], [b, rows[i + 1]]])
+          if (over && raised(over.x, r.x))
+            quad(foot(r, 4.515, false), foot(r, -4.515, false), at(r, 2.15, -0.2), at(r, -2.15, -0.2), surface.concrete, 0, 9, 0, 4);
+        continue;
+      }
       strip(-2.15, -1.5, 2.15, -1.5, surface.concrete);
       // Parapet on the outer edge only. The two decks meet in the middle.
       strip(2.15, -0.2, 2.15, 0.75, surface.concrete);
@@ -195,26 +205,59 @@ function trackMesh() {
 }
 
 const capacity = 24;
-export function metroLine(scene, paint) {
+// Building the meshes, linking the programs and uploading the buffers each
+// take a turn between frames. Nothing shows before it can draw at once.
+export async function metroLine({ scene, renderer, camera, paint, link }) {
   const track = trackMesh();
-  scene.add(track);
-  const meshes = [false, true].map((near) => {
+  const meshes = [];
+  for (const near of [false, true]) {
+    await uploadSlot();
     const mesh = new T.InstancedMesh(metroModel(near), paint, capacity);
     vehicleInstances(mesh, "train", near);
     mesh.frustumCulled = false;
-    mesh.count = 0;
-    scene.add(mesh);
-    return mesh;
-  });
+    mesh.setMatrixAt(0, new T.Matrix4());
+    mesh.count = 1;
+    meshes.push(mesh);
+  }
+  // Behind the title the first minute links and draws newcomers in turn.
+  if (!warmup.titled) {
+    const staging = new T.Group();
+    staging.add(track, ...meshes);
+    // The first draw can still compile if this one could not link.
+    await Promise.resolve(link(staging)).catch(() => {});
+    const target = new T.WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 0 });
+    track.frustumCulled = false;
+    for (const mesh of [track, ...meshes]) {
+      await uploadSlot();
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(mesh, camera);
+      renderer.setRenderTarget(previous);
+    }
+    target.dispose();
+    track.frustumCulled = true;
+  }
+  for (const mesh of meshes) mesh.count = 0;
+  scene.add(track, ...meshes);
   const obj = new T.Object3D();
   const pose = { x: 0, y: 0, z: 0, yaw: 0, offsets: [0, 0, 0, 0], grades: [0, 0, 0, 0] };
+  const calls = new Map();
   // Mark the services that have a body, so the map can drop their dots.
-  function draw(vehicles, eye, range, cast) {
+  function draw(vehicles, eye, range, time, cast) {
     for (const mesh of meshes) mesh.count = 0;
     for (const v of vehicles) {
       if (v.mode !== "metro") continue;
-      v.surfaced = range < 4000 && surfacePose(v, pose);
-      if (!v.surfaced) continue;
+      const spot = range < 4000 && locate(v);
+      v.surfaced = !!spot;
+      if (!spot) {
+        calls.delete(v.id);
+        continue;
+      }
+      let call = calls.get(v.id);
+      if (!call) calls.set(v.id, call = stationCall());
+      const { track: line } = spot;
+      const s = advanceCall(call, line, spot.s, v.speed, time);
+      bodyPose(line, Math.min(line.length - 40, Math.max(40, s)), pose);
       const mesh = meshes[+(Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y) < 330)];
       if (mesh.count === capacity) continue;
       obj.position.set(pose.x, pose.y + bodyLift, pose.z);
@@ -225,8 +268,8 @@ export function metroLine(scene, paint) {
       grades.setXYZW(mesh.count, ...pose.grades);
       routeCode(lineCode, mesh.count, v.line);
       mesh.setMatrixAt(mesh.count++, obj.matrix);
-      // On the viaduct a ground shadow would hang in the air beside it.
-      if (pose.x > viaduct[1]) cast(pose);
+      // On a bridge a ground shadow would hang in the air beside it.
+      if (!raised(pose.x)) cast(pose);
     }
     for (const mesh of meshes) {
       mesh.visible = mesh.count > 0;

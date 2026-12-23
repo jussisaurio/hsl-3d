@@ -8,7 +8,7 @@ import {
   stripType,
   stripWidth,
 } from "../domain/street-strips.js";
-import { paintStreets } from "../street-raster.js";
+import { paintDecks, paintStreets } from "../street-raster.js";
 import { markCrossings } from "../crossings.js";
 import { crossingRails } from "../station-paint.js";
 import { catenaryData } from "../catenary.worker.js";
@@ -83,4 +83,26 @@ test("day and night base maps preserve road widths and leave tunnels unpainted",
     assert.deepEqual(painted.get("rail"), day ? [3, 0.75] : [3, 1]);
     assert.deepEqual(painted.get("path"), [2]);
   }
+});
+
+test("mapped bridge decks are laid over water only, without the metro's own", () => {
+  const square = (x) => [[x, 0], [x + 9, 0], [x + 9, 9], [x, 9]].map(([x, y]) => ({ x, y }));
+  const filled = [];
+  let clipped;
+  const c = {
+    save() {}, restore() { clipped = null; }, beginPath() {}, lineTo() {},
+    clip(p) { clipped = p; },
+    moveTo(x) { filled.push([clipped, x]); },
+    fill() {},
+  };
+  const layers = {
+    water: [["sea", {}, [], 3]],
+    transportation: [
+      ["deck", { class: "bridge", brunnel: "bridge" }, [square(0), square(20)], 3],
+      ["rails", { class: "transit", subclass: "subway", brunnel: "bridge" }, [[{ x: 24, y: -20 }, { x: 24, y: 30 }]], 2],
+    ],
+  };
+  const paths = (name, draw) => { for (const row of layers[name]) draw(...row); };
+  paintDecks({ c, paths, day: true });
+  assert.deepEqual(filled, [["sea", 0]]);
 });

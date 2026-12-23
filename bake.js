@@ -1,4 +1,4 @@
-import { paintStreets } from "./street-raster.js";
+import { paintDecks, paintStreets } from "./street-raster.js";
 import { tileSize } from "./domain/grid.js";
 import { createCanvas, Path2D } from "@napi-rs/canvas";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -77,6 +77,7 @@ for (let file of fs.readdirSync("public/tiles")) {
     stroke(p, 1.15, "#1c2835");
     fill(p, "#081e38");
   });
+  paintDecks({ c, paths });
   paintStreets({
     c, paths, stroke, lamps, rand,
     highlight(u, v) {

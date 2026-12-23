@@ -1,8 +1,10 @@
 import { train } from "./train.js";
 
-// The metro surfaces east of the centre. Both tracks of the mapped stretch
-// from the Kalasatama portal to Herttoniemi, map metres (x, z), each in the
-// direction of traffic. OpenStreetMap contributors, bundled vector tiles.
+// The metro surfaces east of the centre. Both tracks from the Kalasatama
+// portal past Herttoniemi, map metres (x, z), each in the direction of
+// traffic. OpenStreetMap contributors, bundled vector tiles. East of x 4870
+// the points come from the published shape of route M1 (HSL), which agrees
+// with the map to about a metre where the two overlap.
 const pair = (list) => Array.from({ length: list.length / 2 }, (_, i) => list.slice(2 * i, 2 * i + 2));
 const east = pair([
   1406,-1653, 1445,-1657, 1482,-1654, 1529,-1644, 1606,-1629, 1698,-1605, 1717,-1599, 1741,-1592, 1765,-1584,
@@ -11,10 +13,14 @@ const east = pair([
   3085,-1320, 3138,-1328, 3189,-1341, 3252,-1362, 3311,-1388, 3364,-1416, 3394,-1435, 3497,-1504, 3539,-1527,
   3607,-1558, 3648,-1573, 3719,-1591, 3935,-1633, 4024,-1650, 4088,-1667, 4163,-1691, 4221,-1714, 4290,-1750,
   4312,-1764, 4368,-1803, 4431,-1854, 4483,-1899, 4522,-1939, 4562,-1975, 4596,-2002, 4639,-2030, 4686,-2056,
-  4743,-2081, 4778,-2093, 4850,-2116, 4883,-2129,
+  4743,-2081, 4778,-2093, 4850,-2116, 4874,-2126,
+  4894,-2134, 4911,-2143, 4931,-2153, 4954,-2167, 4972,-2178, 5014,-2210, 5058,-2253, 5084,-2275, 5096,-2289,
+  5156,-2347, 5187,-2381, 5203,-2405, 5218,-2428, 5231,-2450, 5291,-2556, 5393,-2733,
 ]);
 const west = pair([
-  4883,-2135, 4848,-2121, 4742,-2085, 4684,-2059, 4637,-2034, 4593,-2005, 4559,-1979, 4519,-1942, 4480,-1904,
+  5391,-2736, 5289,-2559, 5238,-2471, 5226,-2451, 5213,-2431, 5196,-2408, 5176,-2387, 5165,-2375, 5085,-2298,
+  5073,-2287, 5050,-2263, 5006,-2220, 4966,-2185, 4949,-2173, 4928,-2159, 4909,-2147, 4892,-2139, 4873,-2131,
+  4848,-2121, 4742,-2085, 4684,-2059, 4637,-2034, 4593,-2005, 4559,-1979, 4519,-1942, 4480,-1904,
   4447,-1873, 4401,-1834, 4366,-1806, 4309,-1768, 4255,-1737, 4202,-1712, 4161,-1697, 4087,-1673, 4022,-1659,
   3783,-1614, 3710,-1600, 3671,-1590, 3626,-1574, 3579,-1555, 3535,-1533, 3482,-1501, 3376,-1428, 3337,-1405,
   3280,-1378, 3220,-1355, 3139,-1333, 3094,-1325, 3041,-1318, 2972,-1312, 2927,-1309, 2853,-1308, 2805,-1312,
@@ -28,9 +34,15 @@ const profile = [
   [1390, 1], [1480, 6], [1540, 9.5], [1720, 9.2], [1960, 8.9], [2340, 8.9], [2440, 10.4], [2660, 9.2],
   [2780, 6.9], [2930, 5.4], [3040, 6.6], [3200, 5.7], [3360, 6.7], [3480, 7.9], [3560, 10.4], [3640, 12.4],
   [3980, 12.8], [4060, 11], [4120, 9.3], [4300, 7.2], [4370, 7.3], [4500, 10.3], [4620, 10.9], [4740, 11.5], [4890, 9.9],
+  [4935, 10.1], [5012, 12.3], [5170, 12.3], [5240, 10.8], [5300, 11], [5400, 12.4],
 ];
 export const portal = 1532;
-export const viaduct = [1752, 2722];
+// Where the rails cross streets and water on concrete spans.
+const spans = [[1752, 2722], [4304, 4378]];
+export const raised = (x, z = x) => spans.some(([a, b]) => Math.min(x, z) > a && Math.max(x, z) < b);
+// Where trains stop, by map x: Kalasatama, Kulosaari and Herttoniemi. The map
+// does not hold their platforms in enough detail to draw any.
+export const stations = [2114, 3849, 5093];
 export function railHeight(x) {
   let i = 1;
   while (i < profile.length - 1 && profile[i][0] < x) i++;
@@ -51,6 +63,14 @@ function compile(points) {
   return { legs, length };
 }
 export const tracks = [compile(east), compile(west)];
+for (const track of tracks) {
+  // Both tracks run steadily east or west, so x finds the place.
+  track.at = (x) => {
+    const leg = track.legs.find((l) => (x - l.x) * (x - l.x - l.dx * l.d) <= 0);
+    return leg.at + (x - leg.x) / leg.dx;
+  };
+  track.stops = stations.map((station) => track.at(station));
+}
 
 // Round the mapped corners by averaging a short stretch either side.
 export function trackPoint({ legs, length }, s, out) {
@@ -68,23 +88,27 @@ export function trackPoint({ legs, length }, s, out) {
 
 // Place a body on the surface track that a report belongs to. The report
 // itself is untouched. Underground, and off this stretch, there is none.
-const { anchors, stations } = train.rail;
+const { anchors, stations: joints } = train.rail;
 const spot = [0, 0], a = [0, 0], b = [0, 0];
-export function surfacePose(v, out) {
-  if (!(v.x > portal - 60 && v.x < 4900)) return false;
+const place = { track: null, s: 0 };
+export function locate(v) {
+  if (!(v.x > portal - 60 && v.x < 5400)) return;
   const h = (v.angle * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h);
-  let best = 30, track, s = 0;
-  for (const candidate of tracks)
-    for (const { x, z, dx, dz, d, at } of candidate.legs) {
+  let best = 30;
+  place.track = null;
+  for (const track of tracks)
+    for (const { x, z, dx, dz, d, at } of track.legs) {
       const along = Math.min(d, Math.max(0, (v.x - x) * dx + (v.z - z) * dz));
       const gap = Math.hypot(v.x - x - along * dx, v.z - z - along * dz) + (dx * fx + dz * fz < 0 ? 15 : 0);
       if (gap < best) {
         best = gap;
-        track = candidate;
-        s = at + along;
+        place.track = track;
+        place.s = at + along;
       }
     }
-  if (!track || s < anchors.tail || s > track.length - anchors.tail) return false;
+  if (place.track && place.s >= anchors.tail && place.s <= place.track.length - anchors.tail) return place;
+}
+export function bodyPose(track, s, out) {
   trackPoint(track, s, spot);
   trackPoint(track, s + anchors.tail / 2, a);
   trackPoint(track, s - anchors.tail / 2, b);
@@ -93,10 +117,14 @@ export function surfacePose(v, out) {
   out.z = spot[1];
   out.y = railHeight(out.x);
   out.yaw = yaw;
-  for (let i = 0; i < stations.length; i++) {
-    trackPoint(track, s - stations[i], a);
+  for (let i = 0; i < joints.length; i++) {
+    trackPoint(track, s - joints[i], a);
     out.offsets[i] = (a[0] - out.x) * c - (a[1] - out.z) * n;
     out.grades[i] = railHeight(a[0]) - out.y;
   }
-  return true;
+  return out;
+}
+export function surfacePose(v, out) {
+  const at = locate(v);
+  return !!at && !!bodyPose(at.track, at.s, out);
 }

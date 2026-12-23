@@ -1121,9 +1121,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const signs = nearbySigns();
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
   const camera = new T.OrthographicCamera();
+  const link = staging => linkCity(renderer, staging, camera, quality(), scene);
   const batches = fleetBatches({
-    scene, furnish: () => interior?.furnish,
-    link: staging => linkCity(renderer, staging, camera, quality(), scene),
+    scene, furnish: () => interior?.furnish, link,
     paint(mode, near) {
       if (surfaces.length) {
         for (const ensure of surfaces) ensure();
@@ -1370,10 +1370,11 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
     if (!metro && dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2)
-      metro = import("./metro.js").then((m) => { metro = m.metroLine(scene, batch("train", detail.distant).material); }, console.warn);
+      metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
+        .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
-      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro);
+      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, waveTime.value, castMetro);
       if (effects.count > before) trainEffects = effects.count;
     }
     interior?.instruments(instrumentVehicle, path, instrumentTime, priority, next);
