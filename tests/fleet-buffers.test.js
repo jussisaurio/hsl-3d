@@ -192,7 +192,7 @@ assert.deepEqual(snapshots, {
   "bus/opening": "05d6416aa63cfbae2559240b11a41a46f7bd583085cde5462c9c7669a199cb24",
   "bus/shell": "8c2f0bf43b19a7c18294fe0b822ac20e60b518ecf2ef54f2bf385ce76eba7482",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
-  "ferry/shell": "c5c8560b33eec594fc1916c86b7293ac77a4ed64ae3233aa925e25b79f61a319",
+  "ferry/shell": "98837e394fe9ba4d49a69a750c05d69ac7522b0ccafbf144cfdc1c9b19b0f1de",
   "train/cabin": "25783a462add6d2816b3802aa85b966865b0bd2dc9f99442f034e147ca12b690",
   "train/opening": "367eb85560b78cd6c28a58c75e33f622e50194ac24e5d9bf24948808aea786a1",
   "train/shell": "4af5ad78020337d79a818702ad6b4838c29aa03e1b8b4d31eee8ab14090d3669",
