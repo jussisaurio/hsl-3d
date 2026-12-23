@@ -427,7 +427,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
     for (let i = 0; i < uv.count; i++)
       uv.setXY(
         i,
-        1 - (831 - uv.getX(i) * 227) / 2048,
+        1 - (915 - uv.getX(i) * 227) / 2048,
         0.5 + (uv.getY(i) - 0.5) * 0.705,
       );
     part(g, 0, 0.751, end - 0.261, paint, coachFinish.badge);

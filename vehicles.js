@@ -125,11 +125,11 @@ const panel = surface(2048, 128, (g) => {
   g.lineWidth = 4;
   for (let i = 0; i < 3; i++) {
     g.beginPath();
-    g.ellipse(663, 61, 44, 19, (i * Math.PI) / 3, 0, Math.PI * 2);
+    g.ellipse(747, 61, 44, 19, (i * Math.PI) / 3, 0, Math.PI * 2);
     g.stroke();
   }
   g.font = "bold 51px Arial";
-  g.fillText("HSL", 720, 78);
+  g.fillText("HSL", 804, 78);
 });
 const condenser = surface(256, 512, (g) => {
   g.fillStyle = "#27343e";
@@ -471,12 +471,12 @@ const paintShader = new T.ShaderMaterial({
    vec2 a=abs(r.xz);
    vec2 hit=(p.zx+r.zx*13./max(vec2(.2),a))*.16;
    vec2 block=smoothstep(-.3,.3,sin(hit)),wing=smoothstep(-.3,.3,sin(hit*2.6+1.7));
-   vec2 roof=.31+.08*block+.05*wing;
+   vec2 roof=.09+.09*block+.05*wing;
    float turn=smoothstep(-.2,.2,a.x-a.y);
-   vec3 ground=vec3(.006,.007,.01),wall=vec3(.02,.016,.016)+vec3(.1,.052,.02)*exp(-13.*abs(r.y-.05)),sky=vec3(.032,.065,.114);
+   vec3 ground=vec3(.006,.007,.01),wall=vec3(.02,.016,.016)+vec3(.07,.036,.015)*exp(-26.*abs(r.y-.04)),sky=vec3(.032,.065,.114);
    if(daylight){
      vec2 lit=max(vec2(0.),-sign(r.xz)*sunRay.xz);
-     wall=mix(vec3(.2,.17,.14),vec3(.27,.22,.16),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.5*sunLight*mix(lit.y,lit.x,turn));
+     wall=mix(vec3(.17,.165,.165),vec3(.23,.215,.195),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.2*sunLight*mix(lit.y,lit.x,turn));
      ground=vec3(.11,.11,.105)*skyLight;
      sky=mix(vec3(.59,.72,.83)*skyLight,skyZenith,smoothstep(.0,.9,r.y));
    }
@@ -533,7 +533,12 @@ const paintShader = new T.ShaderMaterial({
      if(local.y<PANEL.z){
        gap=(1.-smoothstep(.005,.005+aa,near))*min(1.,.012/aa);
        aa=max(.002,.7*fwidth(local.y));
-       gap=max(gap,.8*(1.-smoothstep(.004,.004+aa,abs(local.y-.6*PANEL.z)))*min(1.,.008/aa));
+       #ifdef BUS_BODY
+       float rail=.43; // Clear of the lettering.
+       #else
+       float rail=.6*PANEL.z;
+       #endif
+       gap=max(gap,.8*(1.-smoothstep(.004,.004+aa,abs(local.y-rail)))*min(1.,.008/aa));
      }
      float lean=fract(sin(sheet*12.99+sign(local.x)*3.1)*437.5)-.5;
      vec2 bow=vec2(.022*lean+.004*sin(local.z*4.1+local.y*2.)+.2*(1.-smoothstep(.0,.022,near))*sign(fract(cell)-.5)*step(local.y,PANEL.z),
@@ -603,7 +608,7 @@ const paintShader = new T.ShaderMaterial({
    vec3 dimensions=vec3(BODY_LENGTH,AXLE_OFFSET,AXLE_HEIGHT);
    #endif
    vec2 panelUV=vec2(local.z/dimensions.x+.5,(h-.32)/.72);
-   if(local.x<0. && abs(panelUV.x-.365)<.065)panelUV.x=.73-panelUV.x;
+   if(local.x<0. && abs(panelUV.x-.393)<.065)panelUV.x=.786-panelUV.x;
    albedo=texture2D(panel,panelUV).rgb;
    albedo*=albedo;
    float wheel=distance(vec2(abs(local.z),h),dimensions.yz);
@@ -861,7 +866,7 @@ const paintShader = new T.ShaderMaterial({
    float dull=finish==${vehicleFinish.rubber}.||finish==${coachFinish.wheel}.?.12+metal:1.;
    float coat=(.04+.4*fres+.4*metal)*dull*(1.-.75*grime)*(1.-gap)*(n.y>.6&&h>3.?.35:1.);
    // The coat adds to the paint. Only a shallow glance hides pigment.
-   c=c*(1.-.7*coat)+surroundings(r,cameraPosition-V,.045+.3*metal)*coat*(daylight?1.25:3.);
+   c=c*(1.-.7*coat)+surroundings(r,cameraPosition-V,.045+.3*metal)*coat*(daylight?1.35:2.5);
    c+=vec3(1.,.95,.87)*(daylight?sunLight:vec3(.12))*pow(spec,900.)*3.*dull*(1.-grime);
  }
  #endif
