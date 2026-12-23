@@ -62,7 +62,7 @@ try {
   await page.fill("input", "21N");
   await page.locator('#results button[data-mode="bus"]').first().click();
   await page.waitForFunction(() =>
-    document.querySelector("p").textContent.includes("Estimated route"),
+    [...document.querySelectorAll("p")].some((p) => p.textContent.includes("Estimated route")),
   );
   assert.equal(count(files[routeIndex]), 1);
   assert.equal(count(deferred[key]), 1);
