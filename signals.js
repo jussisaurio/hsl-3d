@@ -57,16 +57,19 @@ export function signals(scene) {
   void main(){
     vec3 n=normalize(vNormal),eye=cameraPosition-world;
     float k=floor(lamp.x+.5),d=length(eye);
+    bool hood=k>=${part.hood}.;
+    if(hood)k-=${part.hood}.;
     float shade=daylight?exposureAt(world,n,1.):0.;
     float light=daylight?.59+.54*max(0.,dot(n,sunVector))*shade+.11*n.y:.24+.13*n.y;
     vec3 c=k==${part.metal}.?vec3(.49,.53,.55):k==${part.trim}.?vec3(.87,.86,.81):k==${part.button}.?vec3(.91,.594,.056):vec3(.093,.116,.135);
+    if(hood)c=vec3(.093,.116,.135);
     c*=light;
     if(k==${part.metal}.)c+=.21*shade*pow(max(0.,dot(normalize(eye),reflect(-sunVector,n))),26.);
     bool tram=k==${part.tramStop}.||k==${part.tramReady}.||k==${part.tramGo}.;
     bool pedestrian=k==${part.wait}.||k==${part.walk}.;
     bool motor=k==${part.red}.||k==${part.amber}.||k==${part.green}.;
     if(motor||tram||pedestrian){
-      if(!gl_FrontFacing)discard;
+      if(!hood&&!gl_FrontFacing)discard;
       const float period=float(${cycle.period});
       bool side=lamp.y<0.;
       float t=mod(junctionTime-abs(lamp.y)-(side?float(${cycle.sideStart}):0.),period);
@@ -76,7 +79,11 @@ export function signals(scene) {
       bool go=t>=stop+float(${cycle.pedestrianDelay})&&t<period-float(${cycle.pedestrianClearance});
       bool on=k==${part.red}.||k==${part.tramStop}.?red:k==${part.amber}.||k==${part.tramReady}.?amber:pedestrian?(k==${part.walk}.?go:!go):t<stop;
       vec3 tint=tram?vec3(1.,.959,.86):k==${part.red}.||k==${part.wait}.?vec3(1.,.061,.014):k==${part.amber}.?vec3(1.,.588,.013):vec3(.025,.96,.548);
-      vec2 p=lamp.zw;
+      if(hood){
+        // The burning lens colours the inside of its own visor.
+        if(on&&!gl_FrontFacing)c+=tint*(daylight?.20:.55)*exp(-1.35*(lamp.z+1.175));
+      }else{
+      vec2 p=lamp.zw/1.06;
       float near=1.-smoothstep(15.,52.,d);
       float icon=1.;
       if(pedestrian)icon=1.-smoothstep(-.063,.063,person(p,k==${part.walk}.?1.:0.));
@@ -87,8 +94,13 @@ export function signals(scene) {
         icon=1.-smoothstep(.07,.17,abs(length(q-vec2(0.,.306))-.297)+step(.105,q.x)*step(.32,q.y));
       }
       float grille=.89+.11*cos(54.*p.x)*cos(54.*p.y)*near;
-      c=vec3(.032,.039,.043)+.064*tint;
-      if(on)c+=tint*mix(1.,icon,near)*grille*(daylight?1.58:2.49);
+      // Domed glass: a hot centre when lit, a sky glint when not.
+      float bowl=dot(p,p);
+      c=vec3(.028,.034,.038)+.075*tint*(1.-.6*bowl);
+      vec2 g=p-vec2(-.30,.46);
+      c+=(daylight?vec3(.34,.40,.46):vec3(.05,.06,.08))*exp(-9.*dot(g,g))*near;
+      if(on)c+=tint*mix(1.,icon,near)*grille*(1.22-.42*bowl)*(daylight?1.62:2.7);
+      }
     }
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
