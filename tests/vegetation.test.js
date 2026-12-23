@@ -188,7 +188,7 @@ for (const samples of [4, 0]) {
       const m = far.instanceMatrix.array, p = i * 16;
       center.fromArray(m, p + 12).add(lod.position);
       const pine = [4,12,15,17,18].includes(Math.floor(far.instanceColor.getZ(i)));
-      const width = 2 * Math.fround((pine ? 2.5 : 1.65) * Math.hypot(m[p], m[p+2]) + .1);
+      const width = 2 * Math.fround((pine ? 2.5 : 1.91) * Math.hypot(m[p], m[p+2]) + .16 * m[p+5] + .1);
       box.setFromCenterAndSize(center, size.set(width, 4 * m[p+5] + .2, width));
       if (d > (reach - 23 + 1) ** 2 || !planes.intersectsBox(box)) {
         omitted++;

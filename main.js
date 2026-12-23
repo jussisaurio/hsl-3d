@@ -196,7 +196,8 @@ function dressCity() {
 const skyClock = createSkyClock({
   now: Date.now,
   fixed(day) {
-    setDaylight(day);
+    // Trees keep today's leaves. Image checks always see summer.
+    setDaylight(day, navigator.webdriver ? 0 : Date.now());
     dressCity();
   },
   place(ms) {

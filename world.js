@@ -1026,8 +1026,8 @@ function relight() {
   for (const s of active.values())
     if (s.ground) nightGround.lighting(s, daylight.value, inTwilight());
 }
-export function setDaylight(day) {
-  setFixedLight(day);
+export function setDaylight(day, ms) {
+  setFixedLight(day, ms);
   relight();
 }
 export function crossCity(day) {
