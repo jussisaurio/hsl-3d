@@ -209,7 +209,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
   // and pass material (including the sun's depth override).
   mesh.onAfterRender = function (renderer, scene, camera, geometry, material, group) {
     try {
-      if (used < 2) return;
+      if (used < 2 || renderer.missed) return;
       if (multi) {
         // onAfterRender runs with the first draw's VAO and program bound.
         // The extension takes byte offsets, including for the 32-bit sheets.

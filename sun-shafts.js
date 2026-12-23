@@ -53,12 +53,3 @@ export function aimShafts(view) {
   const glow = sky.skyGlow.value;
   shaftUniforms.sunTint.value.set(...glow).addScaledVector(forward.set(...light), 1 / peak).multiplyScalar(0.5);
 }
-
-// Link the pass for its own kind of target before a frame needs it.
-export async function link(renderer, screen, camera, target) {
-  const bound = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  const linked = renderer.compileAsync(screen, camera);
-  renderer.setRenderTarget(bound);
-  await linked;
-}

@@ -140,8 +140,8 @@ export function prepareStreet(link) {
 }
 // Benches, bins, racks and signs load on the first visit to street level.
 let layer, linkKit, kit, retryAt = 0, revision = 0;
-function furnish(x, z, dist, eye) {
-  if (dist < 420 && props.size && performance.now() >= retryAt) {
+export function loadFurniture() {
+  if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
     import("./street-kit.js")
       .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit))
@@ -157,6 +157,10 @@ function furnish(x, z, dist, eye) {
         retryAt = performance.now() + 30000;
       });
   }
+  return kit;
+}
+function furnish(x, z, dist, eye) {
+  if (dist < 420) loadFurniture();
   if (eye && dist < 140) ({ x, z } = eye);
   kit?.update(x, z, dist, revision);
 }

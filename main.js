@@ -48,7 +48,9 @@ import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
-import { terrainLayer } from "./aerial-cache.js";
+import { invalidateAerial, terrainLayer } from "./aerial-cache.js";
+import { drawWhenReady } from "./presentation/ready-draw.js";
+import { firstMinute } from "./presentation/first-minute.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -68,12 +70,12 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity, linkReady } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, benchVisible, cancelStopLabels } from "./stops.js";
-import { updateSun } from "./sunlight.js";
+import { invalidateSun, updateSun } from "./sunlight.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
 import { createMapFocus } from "./application/map-focus.js";
@@ -105,7 +107,7 @@ import {
   RotateCw,
   Map as MapIcon,
 } from "lucide";
-import { primeStreetField, streetLights, updateStreet } from "./streets.js";
+import { loadFurniture, primeStreetField, streetLights, updateStreet } from "./streets.js";
 import { landmarks } from "./landmarks.js";
 import { route } from "./path.js";
 import {
@@ -148,6 +150,15 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(mapLens.fov, 1, mapLens.near, 90000);
 scene.background = new T.Color("#314b70");
 
+const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
+drawWhenReady(renderer, {
+  hurry: covered,
+  views: [scene, terrainLayer],
+  missed(root) {
+    root.overrideMaterial ? invalidateSun() : invalidateAerial();
+    wake();
+  },
+});
 streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene));
 // Link new materials before they can appear, so no frame waits for a shader.
 async function linked(build) {
@@ -1390,10 +1401,17 @@ function startMap(restore) {
   landmarks(terrainLayer, models.openingLandmarks);
   import("./harbor.js").then(({ harbor }) => harbor(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
+  firstMinute({
+    renderer, scene, camera, covered, quality: () => mapView.quality,
+    arrived: () => [atCentralStation(), loadFurniture()].every(Boolean),
+    passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
+  });
   mapLoop.start(() => {
     prepareAssets();
     drawRoute.prepare();
-    setTimeout(() => prepareTwilight(false), 4000);
+    // Each of its programs holds up the graphics driver for 50 to 450 ms, so
+    // spare everyone whose sky stays as it is until they reach for the switch.
+    setTimeout(() => { if (skyClock.mode === "live") prepareTwilight(false); }, 4000);
     import("./market.js").then(async ({ market }) => {
       const stalls = market(terrainLayer);
       stalls.visible = false;
