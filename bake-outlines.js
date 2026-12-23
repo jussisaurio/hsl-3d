@@ -29,7 +29,7 @@ export function bakeOutlines(sites = outlined) {
     const packed = mesh.attributes.finish.array, ids = packed.filter((_, i) => i % 4 === 0);
     const near = mesh.index.slice(part.near[0], part.near[0] + part.coarse);
     // Coarser cells until the outline is light enough for its size.
-    const budget = Math.max(420 + part.radius * 6, site.id === "wooden-coaster" ? 1500 : 0);
+    const budget = 420 + part.radius * 6;
     let list = near, cell = 0.8;
     while (list.length / 3 > budget && cell < 4) { cell *= 1.15; list = farIndex(points, normals, ids, near, cell); }
     const seen = new Map(), c = Math.cos(site.survey.yaw), s = Math.sin(site.survey.yaw), start = index.length;

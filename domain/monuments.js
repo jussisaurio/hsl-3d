@@ -22,10 +22,6 @@ export const monuments = [
   site("national-theatre", 268, 232, 0.053, [[-19, 24, -79, 28]], [-19, 24, -79, 28]),
   site("ateneum", 290, 476, 0.048, [[-48, 33, -29, 27.5]], [-48, 33, -29, 30]),
   site("kamppi-chapel", -168, 541, 0.05, [[-13, 13, -9, 25]], [-13, 13, -9, 25]),
-  site("stockmann", 165, 670, 0.05, [[-46.5, 47, -51, 63]], [-46.5, 47, -51, 63]),
-  site("kallio-church", 577, -1112, 0.058, [[-29, 24, -32, 33]], [-29, 24, -32, 33]),
-  site("olympic-stadium", -651, -1413, 0.19, [[-83, 85, -124, 127]], [-83, 85, -124, 127]),
-  site("wooden-coaster", 144, -1606, -0.932, []),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 // These only dress a surveyed building; the rest have an outline of their own.
