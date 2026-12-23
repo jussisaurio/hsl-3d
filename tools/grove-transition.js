@@ -58,9 +58,7 @@ try {
         const [lod] = scene.children;
         const far = lod.children[1],
           fine = lod.children[0].children[2];
-        // Cross the whole fade between the two models, up to where the
-        // detailed one is dropped.
-        const start = compact ? 35 : 73;
+        const start = compact ? 23 : 61;
         camera.position.set(608, 5.1 * 1.143, 608 + start);
         camera.updateMatrixWorld();
         update(camera);
