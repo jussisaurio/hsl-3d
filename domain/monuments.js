@@ -20,6 +20,7 @@ export const monuments = [
   site("music-centre", -225, 60, 0.285, [[-42, 45, -52, 45]], [-46, 45, -52, 49]),
   site("national-museum", -400, -85, 0.478, [[-53, 18, -35, 50]], [-53, 18, -35, 50]),
   site("national-theatre", 268, 232, 0.053, [[-19, 24, -79, 28]], [-19, 24, -79, 28]),
+  site("ateneum", 290, 476, 0.048, [[-48, 33, -29, 27.5]], [-48, 33, -29, 30]),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);

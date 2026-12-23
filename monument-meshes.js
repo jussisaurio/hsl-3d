@@ -17,6 +17,7 @@ import * as finlandia from "./finlandia.js";
 import * as music from "./music-centre.js";
 import * as museum from "./national-museum.js";
 import * as theatre from "./national-theatre.js";
+import * as ateneum from "./ateneum.js";
 
 const models = {
   uspenski: [uspenski.uspenskiModel, uspenski.uspenskiLamps],
@@ -32,6 +33,7 @@ const models = {
   "music-centre": [music.musicCentreModel, music.musicCentreLamps],
   "national-museum": [museum.nationalMuseumModel, museum.nationalMuseumLamps],
   "national-theatre": [theatre.nationalTheatreModel, theatre.nationalTheatreLamps],
+  ateneum: [ateneum.ateneumModel, ateneum.ateneumLamps],
   "stadium-tower": [stadium.stadiumTowerModel, stadium.stadiumTowerLamps],
 };
 // Every monument of a tile in one draw. All share the palette of the opening
