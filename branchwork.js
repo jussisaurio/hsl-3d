@@ -24,9 +24,9 @@ function limb(habit, i) {
     size = 0.1 + 0.34 * reach;
   } else if (habit === 2) {
     y = 0.02 + 0.68 * t;
-    reach = 0.8 * inner * sqrt(max(0.02, 1 - ((t - 0.3) / 0.74) ** 2)) * (0.75 + 0.45 * hash(i, 2));
+    reach = 0.76 * inner * sqrt(max(0.02, 1 - ((t - 0.3) / 0.74) ** 2)) * (0.75 + 0.45 * hash(i, 2));
     rise = 0.16 + 0.22 * reach;
-    size = 0.38 + 0.1 * hash(i, 3);
+    size = 0.35 + 0.1 * hash(i, 3);
   } else {
     y = -0.33 + 1.02 * t + 0.07 * hash(i, 4);
     const h = (y + 0.02) / (y > 0 ? 0.76 : 0.55);
@@ -40,7 +40,7 @@ function limb(habit, i) {
 }
 const bole = (habit, y) => {
   const s = habit === 1 ? 0.15 : 1, top = max(0, y + 1.143);
-  return V(s * 0.05 * sin(2.6 * top), y, s * 0.045 * sin(3.1 * top + 0.7) - s * 0.029);
+  return V(s * 0.065 * sin(2.6 * top), y, s * 0.06 * (sin(3.1 * top + 0.7) - 0.644));
 };
 
 export function crownMesh(fine = true) {
@@ -102,9 +102,9 @@ export function crownMesh(fine = true) {
         }
       }
     }
-    const heights = fine ? [-1.23, -1.143, -1.07, -0.8, -0.5, -0.1, 0.4, 0.86] : [-1.16, -0.45, 0.6];
+    const heights = fine ? [-1.23, -1.143, -1.07, -0.8, -0.5, -0.1, 0.3, habit ? 0.86 : 0.62] : [-1.16, -0.45, habit ? 0.7 : 0.45];
     const thick = habit === 1 ? 0.034 : 0.047;
-    tube(heights.map((y) => [bole(habit, y), 0.003 + thick * max(0, (0.93 - y) / 2) ** 0.8 * 1.25]),
+    tube(heights.map((y) => [bole(habit, y), 0.003 + thick * 1.15 * max(0, (0.93 - y) / 2) ** 1.2]),
       fine ? 12 : 4, fine);
     for (let i = 0; i < limbs; i++) {
       const { t, out, end, size, foot, a } = limb(habit, i);

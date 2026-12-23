@@ -170,18 +170,18 @@ const treeMaterial = new T.ShaderMaterial({
         sunny.w=beam*(.42+.58*smoothstep(-.35,.8,ndl));
         glow=beam*pow(max(0.,dot(-normalize(eye),sunVector)),5.)*(conifer?.25:1.);
       }else{
-        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):vec3(.255,.215,.195);
+        albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):vec3(.30,.265,.24);
         sunny.w=beam*(wood?max(0.,ndl):.6+.4*ndl);
         st.xy=wood?vec2(uv.x,along*.16*size.y+seed):vec2(.25*(fract(uv.x)+1.),.5*along);
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):0.;
       }
       #ifdef SNOW
-      float load=snowCover*smoothstep(.05,.65,n.y)*(leafy>.5?.8:wood?.75:.45);
+      float load=snowCover*smoothstep(.05,.65,n.y)*(leafy>.5?.3+.6*step(.4,id):wood?.75:.45);
       albedo=mix(albedo,vec3(.70,.74,.79),load);
       #endif
       expose(albedo,eye,shade.rgb,sunny.rgb);
       if(!daylight){
-        shade.rgb+=streetLight(center,world.xyz,n)*(leafy>.5?vec3(.50,.43,.12)*(.4+.6*form.w):vec3(.39,.27,.16));
+        shade.rgb+=streetLight(center,world.xyz,n)*(leafy>.5?vec3(.62,.52,.18)*(.4+.6*form.w):vec3(.39,.27,.16));
       }
       // Leaf contrast sinks into the haze.
       shade.a=wood?(genus==3.?1.-smoothstep(-.3,.3,p.y):0.):exp2(-range*.0012);
@@ -379,7 +379,7 @@ const farMaterial = new T.ShaderMaterial({
       st=vec4((${2 * atlas.spray}.+${atlas.tree[0]}.*(column+.5+.5*position.x*turn))/${atlas.width}.,
         1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,fract(row),keep);
       toSun=vec3(turn*dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
-      vec3 leaf=mix(leafColor(seed)*(.9+.2*seed),vec3(.255,.215,.195),bare),trunk=barkColor(-.5);
+      vec3 leaf=mix(leafColor(seed)*(.9+.2*seed),vec3(.30,.265,.24),bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.3:.6*smoothstep(-.3,.5,position.y));
       leaf=mix(leaf,vec3(.70,.74,.79),load);
