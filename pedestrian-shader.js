@@ -118,13 +118,13 @@ const wardrobePaint = `
       pigment=kind==3.?canvas:kind==20.?mix(webbing,canvas,.35):kind==21.?webbing*.48:
         kind==27.?canvas*1.14:kind==28.?webbing*.61:
         kind==30.?mix(brass,vec3(.75,.73,.695),step(.51,dye)):brass;
-      if(kind==20.)p.xz*=padding;
+      if(kind==20.)p.xz*=puff(p.y,padding);
       if(position.z<-.1)p.z-=.02*(padding-1.)*10.+(hood?.026*smoothstep(1.17,1.41,p.y):0.);
     }
     if(kind==33.||kind==34.){
       visible=!carrying&&!seated&&dice2.x>(woman>.5?.5:.82);
       pigment=(dye<.5?vec3(.15,.085,.05):vec3(.075,.07,.074))*(kind==34.?.75:1.);
-      p.xz*=kind==34.?padding*1.02:1.;
+      p.xz*=kind==34.?puff(p.y,padding)*1.02:1.;
       if(kind==33.){p.x-=.04*(build.z-.9);p.z+=.03*cos(gait.x)*gait.y;}
     }
     if(kind==22.||kind==32.){
@@ -165,6 +165,10 @@ export const walkerVertex = `
    mat2 rot=mat2(c,s,-s,c);
    p.y-=y;p.yz=rot*p.yz;p.y+=y;
    n.yz=rot*n.yz;
+ }
+ // Padding of a garment. Thin shirts still hang from full shoulders.
+ float puff(float y,float padding){
+   return mix(padding,max(1.,padding),smoothstep(1.24,1.38,y));
  }
  // Shortest rotation from the hanging sleeve axis to a posed bone.
  vec3 aimDown(vec3 v,vec3 axis){
@@ -232,7 +236,7 @@ export const walkerVertex = `
      if(!seated&&(kind==0.||kind==22.||kind==32.))p.y-=drop*(1.-smoothstep(.87,1.19,p.y));
    }
    if(kind==0.){
-     p.xz*=padding;
+     p.xz*=puff(p.y,padding);
      shade=1.-.34*abs(n.x)*smoothstep(.98,1.1,p.y)*(1.-smoothstep(1.33,1.4,p.y));
      // Down jackets bulge between their seams.
      if(top<.5&&style<.27)p.xz*=1.+.022*cos(p.y*62.);
@@ -315,8 +319,8 @@ export const walkerVertex = `
      p.y+=position.x*.05*sin(gait.x)*gait.y*hipLine;
    }else{
      if(arm){
-       float thick=(kind==7.?padding*(style<.27&&top<.5?1.08:.98):1.)*(.93+.12*heft)*(1.-.08*woman);
-       float sx=side*.181*build.x,y=position.y;
+       float thick=(kind==7.?padding*(style<.27&&top<.5?1.08:top>.5?.95:.98):1.)*(.93+.12*heft)*(1.-.08*woman);
+       float sx=side*(top>.5?.172:.181)*build.x,y=position.y;
        if(top>1.5&&kind==7.)thick*=mix(mix(.58,.8,smoothstep(.9,1.06,y)),1.,smoothstep(1.2,1.26,y));
        p=vec3(sx+(p.x-side*.19)*thick,p.y,p.z*thick);
        vec3 src=p;
