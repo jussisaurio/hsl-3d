@@ -116,16 +116,18 @@ export function lawn(entry, mask, height = heightAt) {
    float phase=dot(root.xz,vec2(.34,.23))-waveTime*1.52;
    float lengthBlade=blade.x*size*(1.+.45*sin(root.x*.71+1.3*sin(root.z*.53)));
    vec2 axis=vec2(cos(blade.y),sin(blade.y));
-   vec2 across=position.y*blade.z*(1.+1.4*thin)*size*vec2(axis.y,-axis.x);
+   // Seen from above a wide upright tuft reads as a comb: narrow and splay it.
+   float steep=(cameraPosition.y-root.y)/(range*${reach}.);
+   vec2 across=position.y*blade.z*(1.+1.4*thin)*(1.-.62*steep)*size*vec2(axis.y,-axis.x);
    vec3 at=root;
-   at.xz+=across+tip*lengthBlade*(axis*.3+vec2(.21,.105)*sin(phase));
+   at.xz+=across+tip*lengthBlade*(axis*(.3+.75*steep)+vec2(.21,.105)*sin(phase));
    vec2 slope=(t.x+t.y<1.?h.yz-h.xx:h.ww-h.zy)*.5;
    at.y+=dot(slope,across)+tip*(lengthBlade+.005)-.005;
    vec3 soil=daylight?field:textureLod(base,st,0.).rgb;
    vec3 lift=daylight?photo.rgb*1.1+.026:photo.rgb*vec3(.21,.30,.43)+vec3(.011,.026,.057);
    color=mix(soil,lift,.85*photo.a)*mix(vec3(1.12,1.04,.72),vec3(.86,1.04,.80),fract(blade.w*7.3));
    color=mix(color,dot(color,vec3(.27,.62,.11))*vec3(1.17,1.03,.74),.6*(1.-season.x));
-   color*=mix(.74,1.42,tip);
+   color*=mix(.86,1.32,tip);
    if(daylight){
     float exposure=exposureAt(root,vec3(0.,1.,0.),1.);
     color*=mix(vec3(.64,.73,.855),vec3(1.),exposure);
