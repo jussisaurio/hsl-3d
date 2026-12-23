@@ -43,12 +43,10 @@ export function loadingLab() {
     enforce: "pre",
     transform(src, id) {
       if (id.endsWith("/municipal.js")) {
-        const upload = "renderer.initTexture(part.photo);";
-        const prepare = "prepare?.(step++);";
-        if (!src.includes(upload) || !src.includes(prepare)) throw Error("Missing staging probes");
+        const prepare = "prepare?.(step);";
+        if (!src.includes(prepare)) throw Error("Missing staging probe");
         return src
-          .replace(upload, '(window.loadTrace??=[]).push(["photo"+step,performance.now()]);' + upload)
-          .replace(prepare, 'window.loadTrace.push(["prepare"+step,performance.now()]);' + prepare +
+          .replace(prepare, '(window.loadTrace??=[]).push(["prepare"+step,performance.now()]);' + prepare +
             'window.loadTrace.push(["prepared",performance.now()]);');
       }
       const points = phases[id.split("/").pop()];

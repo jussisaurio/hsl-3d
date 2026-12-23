@@ -3,7 +3,7 @@ import { snowGLSL } from "./snow.js";
 import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
-import { kitRanges, parts } from "./roof-kinds.js";
+import { kitRanges, parts, rungReach } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 
 // Every piece of rooftop equipment is this open box, standing on its
@@ -29,7 +29,7 @@ const shader = {
     #ifndef FIXED
     // Fold away once the piece is thinner than a pixel.
     float longest=max(size.x,max(size.y,size.z)),middle=size.x+size.y+size.z-longest-min(size.x,min(size.y,size.z));
-    float reach=500.*sqrt(middle*min(longest,6.*middle));
+    float reach=abs(paint.a-${parts.rungs}.)<.5?${rungReach}.:500.*sqrt(middle*min(longest,6.*middle));
     at*=1.-smoothstep(.86*reach,reach,length(cameraPosition-foot));
     #endif
     p=foot+mat3(modelMatrix)*(m*at);
@@ -110,7 +110,7 @@ const shader = {
         glass=.55*(1.-frame);
       }else base=vec3(.45,.47,.49);
     }else if(${is("shrub")})base*=.65+.7*hashed(p.xz*1.7+p.y*2.3);
-    float occlusion=mix(.66,1.,smoothstep(0.,.55,p.y-foot.y))*(.86+.14*N.y);
+    float occlusion=(${is("gable")}?1.:mix(.66,1.,smoothstep(0.,.55,p.y-foot.y)))*(.86+.14*N.y);
     vec3 c=base*(daylight?vec3(.60,.685,.81)*occlusion+sun*vec3(.70,.585,.42):vec3(.235,.315,.50)*occlusion);
     if(glass>0.){
       float fresnel=.06+.94*pow(1.-clamp(dot(view,N),0.,1.),5.);

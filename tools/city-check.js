@@ -95,7 +95,6 @@ try {
     "/ortho/",
     "/city/detail/",
     "/roofs/kaivokatu.jpg",
-    "/roofs/" + stationTile + ".json",
     "/traffic.json",
     "/stops.json",
     "/harbor.json",

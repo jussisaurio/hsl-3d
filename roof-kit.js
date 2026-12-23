@@ -51,7 +51,7 @@ export function roofKit(planes, { vertices: v, indices }) {
     // An upright box centred on (u, w), or one lying on the slope.
     const add = (part, [x, y, z], w, h, d, color, lying = false, tilt = 0) => {
       const c = lying ? cos : Math.cos(tilt), f = lying ? sin : Math.sin(tilt);
-      items.push({ reach: reachOf(w, h, d), paint: [...color, part], matrix: [
+      items.push({ reach: reachOf(w, h, d, part), paint: [...color, part], matrix: [
         s * tx * w, 0, s * tz * w, 0, lying || tilt ? dx * f * h : 0, lying || tilt ? c * h : h, lying || tilt ? dz * f * h : 0, 0,
         dx * c * d, -f * d, dz * c * d, 0, x, y, z, 1] });
     };
@@ -148,14 +148,14 @@ export function roofKit(planes, { vertices: v, indices }) {
     if (width > 5 && drop > 2.7 && pitch > 0.28 && pitch < 1.15) {
       const attic = seed * 11.3 % 1, step = 2.7 + 2.2 * (seed * 23 % 1);
       const count = Math.floor((width - 2.4) / step), start = (width - (count - 1) * step) / 2;
-      const dormers = attic < 0.34 && pitch > 0.42 && kind !== kinds.glass;
+      const dormers = attic < 0.34 && pitch > 0.42 && drop > 2.9 && kind !== kinds.glass;
       if (dormers || attic < 0.72) for (let n = 0; n < count; n++) {
         const u = start + n * step, w = length * (dormers ? 0.66 : 0.5);
         if (!free(u, w, 0.95)) continue;
         busy.push([u, w, 1]);
         const p = at(u, w);
         if (dormers) {
-          const tall = Math.min(1.45, drop * 0.45), deep = tall / Math.tan(pitch), gable = seed * 7.7 % 1 > 0.5;
+          const gable = seed * 7.7 % 1 > 0.5, tall = Math.min(1.4, drop * 0.6 - (gable ? 0.55 : 0.1)), deep = tall / Math.tan(pitch);
           const mid = [p[0] - (dx * deep) / 2, p[1] - 0.12, p[2] - (dz * deep) / 2];
           const face = seed * 31 % 1 > 0.5 ? [0.83, 0.81, 0.75] : plane.color.map((c) => c * 0.85 + 0.12);
           add(parts.dormer, mid, 1.3, tall + 0.12, deep, face);
@@ -181,12 +181,12 @@ export function roofKit(planes, { vertices: v, indices }) {
     function terrace({ p, q, length: l }) {
       const a = at(p[0], p[1]), b = at(q[0], q[1]), x = (b[0] - a[0]) / l, z = (b[2] - a[2]) / l;
       // Rungs run along the third axis, so the railing lies on its side.
-      items.push({ reach: reachOf(1.05, 0.05, l), paint: [0.16, 0.17, 0.18, parts.rungs], matrix: [
+      items.push({ reach: reachOf(1.05, 0.05, l, parts.rungs), paint: [0.16, 0.17, 0.18, parts.rungs], matrix: [
         0, 1.05, 0, 0, -z * 0.05, 0, x * 0.05, 0, x * l, 0, z * l, 0, (a[0] + b[0]) / 2, a[1] + 0.5, (a[2] + b[2]) / 2, 1] });
     }
   }
-  items.sort((a, b) => b.reach - a.reach);
-  const matrix = new Float32Array(items.length * 16), paint = new Float32Array(items.length * 4);
-  for (const [i, item] of items.entries()) { matrix.set(item.matrix, i * 16); paint.set(item.paint, i * 4); }
-  return { matrix, paint, counts: kitRanges.map((range) => items.filter((item) => item.reach > range).length) };
+  const kept = items.filter(({ matrix }) => !excluded(matrix[12], matrix[14])).sort((a, b) => b.reach - a.reach);
+  const matrix = new Float32Array(kept.length * 16), paint = new Float32Array(kept.length * 4);
+  for (const [i, item] of kept.entries()) { matrix.set(item.matrix, i * 16); paint.set(item.paint, i * 4); }
+  return { matrix, paint, counts: kitRanges.map((range) => kept.filter((item) => item.reach > range).length) };
 }

@@ -40,12 +40,11 @@ export async function municipal(key, compact, progress) {
     // Keep the sheet order stable for detail-page triangle indices.
     async function readPart(i) {
       const path = key + "-" + i;
-      const small = compact && files?.["/city/compact/"+path+".webp"];
       const [sheet, blob] = await Promise.all([
         get(path + ".bin")
           .then(unpackBlock)
           .then((b) => readSheet(b, key, path)),
-        get((small ? "compact/" : "base/") + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
+        get((files ? "compact/" : "base/") + path + ".webp").then((r) => r.blob()),
       ]);
       progress?.();
       // The photograph only decides paint and building type. A thumbnail is
@@ -56,7 +55,7 @@ export async function municipal(key, compact, progress) {
       bitmap.close();
       const image = thumb.getImageData(0, 0, size, size);
       const framed = { ...sheet, ...wallFrames(sheet, image) };
-      parts[i] = { ...framed, ...roofFrames(framed, image), small: !!small };
+      parts[i] = { ...framed, ...roofFrames(framed, image), small: !!(compact && files) };
     }
     // Queue all eight small station sheets before the next tile can
     // saturate the link. Retain the decode cap for larger desktop photos.

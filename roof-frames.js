@@ -102,6 +102,7 @@ function outline(plane, { vertices: v, indices, wall }, owner, planes, { point, 
         (plane.next ??= new Set()).add(owner[t]);
         const bend = other.nx * plane.nx + other.ny * plane.ny + other.nz * plane.nz;
         const above = (v[far] - v[a]) * plane.nx + (v[far + 1] - v[a + 1]) * plane.ny + (v[far + 2] - v[a + 2]) * plane.nz;
+        if (bend > 0.975) (plane.bends ??= new Set()).add(owner[t]);
         type = bend > 0.975 ? -1 : above > 0 ? edges.valley : edges.ridge;
         if (type === edges.ridge && Math.abs(rise) < span * 0.1) {
           plane.ridges ??= new Map();
@@ -174,17 +175,17 @@ function frame(plane, v, indices, runs) {
 // Coverings seen on Helsinki roofs. The photographs only choose between
 // them: they are taken in hard sunlight and carry the shadows of that day.
 const steels = {
-  red: [[0.50, 0.19, 0.145], [0.56, 0.25, 0.18], [0.44, 0.20, 0.17]],
+  red: [[0.385, 0.18, 0.155], [0.43, 0.215, 0.18], [0.335, 0.18, 0.165]],
   black: [[0.165, 0.172, 0.185], [0.205, 0.212, 0.22], [0.145, 0.15, 0.158]],
-  grey: [[0.36, 0.38, 0.395], [0.44, 0.46, 0.475], [0.30, 0.325, 0.345]],
-  green: [[0.255, 0.365, 0.305], [0.33, 0.44, 0.375], [0.22, 0.315, 0.28]],
-  brown: [[0.31, 0.235, 0.195], [0.37, 0.29, 0.235]],
-  light: [[0.66, 0.68, 0.69], [0.72, 0.725, 0.715]],
+  grey: [[0.335, 0.35, 0.365], [0.40, 0.415, 0.43], [0.285, 0.305, 0.325]],
+  green: [[0.255, 0.345, 0.30], [0.31, 0.395, 0.35], [0.22, 0.295, 0.27]],
+  brown: [[0.30, 0.235, 0.20], [0.35, 0.285, 0.24]],
+  light: [[0.54, 0.555, 0.565], [0.60, 0.605, 0.60]],
 };
-const patina = [[0.40, 0.605, 0.525], [0.355, 0.545, 0.485], [0.46, 0.65, 0.555]];
-const clay = [[0.60, 0.29, 0.185], [0.66, 0.35, 0.225], [0.53, 0.25, 0.175]];
-const felts = [[0.265, 0.268, 0.28], [0.315, 0.31, 0.305], [0.225, 0.23, 0.245], [0.345, 0.325, 0.30]];
-const stones = [[0.53, 0.51, 0.475], [0.60, 0.585, 0.55], [0.47, 0.455, 0.435]];
+const patina = [[0.385, 0.515, 0.46], [0.345, 0.47, 0.43], [0.43, 0.555, 0.495]];
+const clay = [[0.51, 0.275, 0.20], [0.555, 0.325, 0.235], [0.455, 0.24, 0.185]];
+const felts = [[0.235, 0.24, 0.255], [0.275, 0.275, 0.28], [0.205, 0.21, 0.225], [0.31, 0.285, 0.27]];
+const stones = [[0.42, 0.42, 0.42], [0.475, 0.47, 0.46], [0.375, 0.375, 0.38]];
 const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 
 // Mean of the photographed covering, without the darkest shadows and
@@ -227,7 +228,7 @@ function cover(tone, flat, pitch, area, seed, sheltered) {
   const pick = (list) => list[(seed * 7.13 % 1) * list.length | 0], known = !!tone;
   if (flat) {
     if (sheltered && area > 9 && area < 90 && seed < 0.42) return { kind: kinds.deck, color: seed < 0.24 ? [0.46, 0.34, 0.24] : [0.55, 0.53, 0.50] };
-    if (tone === "copper" && area > 60 && seed < 0.5) return { kind: kinds.sedum, color: [0.34, 0.40, 0.21] };
+    if (tone === "copper" && area > 60 && seed < 0.5) return { kind: kinds.sedum, color: [0.30, 0.345, 0.20] };
     if (known ? tone === "light" || (tone === "grey" && seed < 0.7) : seed > 0.62) return { kind: kinds.gravel, color: pick(stones) };
     return { kind: kinds.felt, color: tone === "red" ? felts[3] : pick(felts) };
   }
@@ -258,7 +259,9 @@ export function dressRoofs(planes, mesh, image) {
   for (const plane of planes) for (const j of plane.next ?? []) {
     const other = planes[j];
     const ridge = plane.ridges?.get(j) ?? 0;
-    if (plane.flat === other.flat && (Math.min(plane.area, other.area) < 9 ||
+    // A vault is one roof, however its facets tilt.
+    if (plane.bends?.has(j)) parent[find(plane.id)] = find(j);
+    else if (plane.flat === other.flat && (Math.min(plane.area, other.area) < 9 ||
         ridge > 0.55 * Math.max(plane.width, other.width) ||
         (!plane.tone === !other.tone && family(plane) === family(other)))) parent[find(plane.id)] = find(j);
   }
