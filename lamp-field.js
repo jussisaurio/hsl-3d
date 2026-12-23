@@ -1,5 +1,6 @@
 import { lampUniforms, shops } from "./street-irradiance.js";
-import { kitBits, recordFloats } from "./wall-record.js";
+import { recordFloats, shopBays } from "./wall-layout.js";
+import { rooms } from "./facade-engine.js";
 
 // Snap the field to a two-metre world lattice, preserving samples across
 // the 85 m camera moves that refresh the street furniture.
@@ -9,19 +10,19 @@ const sums = new Float32Array(data.length);
 
 // Points along the lit shop fronts of a tile: x, height of the light and z
 // in metres, then its strength.
-const cache = new WeakMap();
+let cache = new WeakMap(), open;
 function shopPoints(walls) {
+  if (open !== rooms.value[3]) { open = rooms.value[3]; cache = new WeakMap(); }
   let points = cache.get(walls);
   if (points) return points;
   points = [];
   for (let i = 0; i < walls.length; i += recordFloats) {
-    if (!(walls[i + 12] > 0) || !((walls[i + 22] >> kitBits.shops[0]) & 1)) continue;
-    const [x, z, y, seed, alongX, alongZ, width] = walls.subarray(i, i + 7);
-    const n = Math.floor(width / 5);
-    for (let k = 0; k < n; k++) {
-      const at = ((k + 0.5) * width) / n;
-      points.push(x + alongX * at, y + 5, z + alongZ * at, 0.7 + 0.8 * ((seed * 37 + k * 0.618) % 1));
-    }
+    const bay = walls[i + 17], margin = (walls[i + 6] - walls[i + 16] * bay) / 2;
+    shopBays(walls, i, (col, kind) => {
+      if (!((rooms.value[3] >> kind) & 1)) return;
+      const at = margin + (col + 0.5) * bay;
+      points.push(walls[i] + walls[i + 4] * at, walls[i + 2] + 5, walls[i + 1] + walls[i + 5] * at, 0.7);
+    });
   }
   points = new Float32Array(points);
   cache.set(walls, points);

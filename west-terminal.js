@@ -39,7 +39,6 @@ export const terminalPavingGLSL = `
 `;
 
 export const westTerminalGLSL = `
-#ifdef WEST_TERMINAL
 float jointAt(float x,float halfWidth,float pixel){
  float p=max(.001,pixel);
  return (1.-smoothstep(halfWidth-.5*p,halfWidth+.5*p,abs(fract(x+.5)-.5)))*
@@ -109,5 +108,4 @@ vec3 westFinish(vec3 base,vec3 p,vec3 n,vec3 view,float sun,float sky){
  vec3 frame=mix(vec3(.12,.15,.17)*light,aluminium,post);
  return mix(glass,frame,max(post,max(fine,bar)));
 }
-#endif
 `;

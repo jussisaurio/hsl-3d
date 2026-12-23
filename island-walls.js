@@ -9,7 +9,6 @@ export const churchRotation = `mat2(${east},-${south},${south},${east})`;
 // The city provides the full dome in level 17 but constant UVs on all
 // church faces. Use local metre coordinates on both sets of triangles.
 export const churchGLSL = `
-#ifdef SUOMENLINNA
 float churchLine(float d,float w,float pixel){
  return 1.-smoothstep(w-.5*pixel,w+.5*pixel,abs(d));
 }
@@ -84,11 +83,9 @@ vec3 churchFinish(vec2 q,float y,vec3 n,vec3 view,float sun){
  }
  panel*=.4+.6*smoothstep(.04,.32,-d);
  return mix(wall,panel,1.-smoothstep(-.5*aa,.5*aa,d));
-}
-#endif`;
+}`;
 
 export const jettyGLSL = `
-#ifdef SUOMENLINNA
 vec3 jettyWall(vec3 base,vec3 p,vec3 n,vec3 view,float sun){
  vec2 q=mat2(${gate.east},-${gate.south},${gate.south},${gate.east})*(p.xz-vec2(${gate.x},${gate.z}));
  float x=q.x,z=q.y,y=p.y;
@@ -144,5 +141,4 @@ vec3 jettyWall(vec3 base,vec3 p,vec3 n,vec3 view,float sun){
  c=mix(c,glass,1.-smoothstep(-.5*w,.5*w,d));
  if(!daylight)c+=vec3(.155,.077,.037)*exp(-abs(y-4.)*.52)*(.5+.5*cos(along*.665));
  return c;
-}
-#endif`;
+}`;

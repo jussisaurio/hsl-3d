@@ -193,9 +193,9 @@ assert.deepEqual(snapshots, {
   "bus/shell": "8c2f0bf43b19a7c18294fe0b822ac20e60b518ecf2ef54f2bf385ce76eba7482",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
   "ferry/shell": "701d37bbe81a98ec883df35f0e2fe55a55c6bda05560f6eb3f57f097c4964ce7",
-  "train/cabin": "6d1fa7fce2ef6d9a6439acbb926b1866fc8b6f457e8a9d39f64542b6fd368758",
-  "train/opening": "367eb85560b78cd6c28a58c75e33f622e50194ac24e5d9bf24948808aea786a1",
-  "train/shell": "4af5ad78020337d79a818702ad6b4838c29aa03e1b8b4d31eee8ab14090d3669",
+  "train/cabin": "978c6608facaf5b9a47fbfb5a83685f83d149e91ebd59146bdca30bdab57e345",
+  "train/opening": "c07c82724ce53477e6b16f24a74c4db99564d5ae9436c84e2c37727487510ede",
+  "train/shell": "fd51cfce8003176b480ede097db0c2fb701d3a50d42393e10f5051b59fb0c304",
   "tram/cabin": "fe98d0ed7cb9ca5673e2932607fcce7bb6792967674eba55221d3f42f9f30dac",
   "tram/opening": "f79a1e7cd9742431df1a55bc4a6009ac07b4ee28a54c86877ab5f51886de1707",
   "tram/shell": "ab22e222901943ab6938a5d65bc885e4adf380d699d7b4b952a53fe60d26c727"

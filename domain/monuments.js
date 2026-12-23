@@ -16,8 +16,17 @@ export const monuments = [
   site("oodi", -51, 53, 0.05, [[-16.4, 17.6, -55, 93.5]], [-30, 18, -59, 93]),
   site("kiasma", -120, 262, 0.05, [[-41, 16.5, -74, 51]], [-39, 16, -73, 60]),
   site("rock-church", -766, 153, 0, [[-14.5, 28.5, -32, 15.5]], [-18, 28, -33, 24]),
+  site("finlandia", -300, -150, 0.287, [[-34, 36, -118, 85]], [-38, 37, -126, 88]),
+  site("music-centre", -225, 60, 0.285, [[-42, 45, -52, 45]], [-46, 45, -52, 49]),
+  site("national-museum", -400, -85, 0.478, [[-53, 18, -35, 50]], [-53, 18, -35, 50]),
+  site("national-theatre", 268, 232, 0.053, [[-19, 24, -79, 28]], [-19, 24, -79, 28]),
+  site("ateneum", 290, 476, 0.048, [[-48, 33, -29, 27.5]], [-48, 33, -29, 30]),
+  site("kamppi-chapel", -168, 541, 0.05, [[-13, 13, -9, 25]], [-13, 13, -9, 25]),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
+// These only dress a surveyed building; the rest have an outline of their own.
+const dressing = ["market-hall", "palace", "city-hall"];
+export const outlined = monuments.filter((m) => !dressing.includes(m.id));
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
 const within = ({ survey: { x, z, yaw }, parts }, px, pz) => {
   if (!parts) return false;

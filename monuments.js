@@ -4,12 +4,13 @@ import { raise, raze } from "./monument-draw.js";
 import { sampleTile } from "./surface.js";
 import { heightAt } from "./terrain.js";
 import { uploadSlot } from "./uploads.js";
+import { outlines } from "./monument-outlines.js";
 
 // Model the monuments of each tile once it is on the map, and drop them when
 // it goes. A worker builds one tile at a time and retires when none is left.
 export function gatherMonuments(scene, material, finishes) {
   const up = new Map(), queue = [];
-  let worker, keys = new Map();
+  let worker, keys = new Map(), ready = false;
   const done = () => { queue.shift(); next(); };
   function next() {
     while (queue.length && !keys.has(queue[0])) up.delete(queue.shift());
@@ -24,9 +25,7 @@ export function gatherMonuments(scene, material, finishes) {
   }
   async function receive({ data: { key, mesh, finishes: grown } }) {
     finishes = grown;
-    const { value } = material.uniforms.landmarkFinishes;
-    value.image.data.set(finishes.palette);
-    value.needsUpdate = true;
+    paint();
     // The job stays queued until it stands, or a tile arriving meanwhile
     // would find the queue idle and post it twice.
     await uploadSlot();
@@ -35,9 +34,21 @@ export function gatherMonuments(scene, material, finishes) {
     else up.delete(key);
     done();
   }
-  return (wanted) => {
+  const paint = () => {
+    const { value } = material.uniforms.landmarkFinishes;
+    value.image.data.set(finishes.palette);
+    value.needsUpdate = true;
+  };
+  // Light outlines first: they hold every landmark's place and skyline.
+  outlines(finishes).then((found) => {
+    finishes = found.finishes;
+    paint();
+    raise(scene, found.part, material, found.sites);
+  }).catch((error) => console.warn("Monument outlines unavailable", error)).finally(() => { ready = true; update(keys); });
+  function update(wanted) {
     keys = wanted;
     for (const [key, mesh] of up) if (mesh && !keys.has(key)) { raze(mesh, monumentsIn(key)); up.delete(key); }
+    if (!ready) return;
     const idle = !queue.length;
     for (const key of keys.keys()) {
       if (up.has(key) || !monumentsIn(key).length) continue;
@@ -45,5 +56,6 @@ export function gatherMonuments(scene, material, finishes) {
       queue.push(key);
     }
     if (idle && queue.length) next();
-  };
+  }
+  return update;
 }

@@ -205,9 +205,10 @@ export function assemblePerson(close) {
     ]);
 
   // Wheels or paws of whatever a figure brings along, otherwise unseen.
-  const drums = (rows, steps) => {
+  // The far figure numbers its own from four.
+  const drums = (rows, steps, first = 0) => {
     for (let i = 0; i < 4; i++)
-      loft(35, i, rows, steps, ([x, r], s, c) => [x, 1.1 + r * c, r * s]);
+      loft(35, first + i, rows, steps, ([x, r], s, c) => [x, 1.1 + r * c, r * s]);
   };
   if (close) {
     rings(0, 0, 0, 0, coat, 16, 0.86);
@@ -286,9 +287,9 @@ export function assemblePerson(close) {
     ([y, w, back], s, c) => [w * s, y, -0.012 + back * (c > 0 ? 0.3 * c : c)],
   );
   // The folded hood is the largest thing that would vanish at this range.
-  rings(26, 0, 0, -0.106, pick(hood, 1, 3, 6), 5);
+  rings(26, 1, 0, -0.106, pick(hood, 1, 3, 5), 5);
   neckline(pick(collar, 0, 2, 4), 6);
-  drums([[-0.02, 0.1], [0.02, 0.1]], 3);
+  drums([[-0.02, 0.1], [0.02, 0.1]], 3, 4);
   rings(3, 0, 0, -0.165, pick(backpack, 1, 3, 5), 6, 0.72);
   for (const side of [-1, 1]) {
     rings(4, side, side * 0.088, 0, pick(trouser, 1, 5, 8, 12), 5);

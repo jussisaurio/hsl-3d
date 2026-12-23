@@ -266,6 +266,7 @@ export function installLook(scene) {
   );
   sky.renderOrder = 100;
   sky.frustumCulled = false;
+  sky.userData.first = true;
   scene.add(sky);
   return weather;
 }

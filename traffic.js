@@ -2,6 +2,8 @@ import { workerJob } from "./infrastructure/worker-job.js";
 import { uploadSlot } from "./uploads.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
+import { compileCity } from "./optics.js";
+import { warmup } from "./presentation/warmup-state.js";
 import * as T from "three";
 import { streetTraffic } from "./application/street-traffic.js";
 import { trafficRange } from "./application/street-frame.js";
@@ -27,14 +29,15 @@ async function buildModels() {
   return Object.values(carLevels()).map(indexVehicle);
 }
 
-export function roadTraffic(scene, skyline, renderer, camera) {
+export function roadTraffic(scene, skyline, renderer, camera, quality) {
   let drive, fleet, sample, parked, deliver;
   const compact = compactDevice();
   const delivered = new Promise((resolve) => { deliver = resolve; });
   // Start the tiny sampler before survey downloads fill the request queue.
   const routes = fetch("/traffic.json").then((r) => r.json());
   const sampled = sampleRoutes(routes);
-  const prepared = Promise.all([import("./car-fleet.js"), routes]).then(async ([{ carFleet }]) => {
+  const prepared = Promise.all([import("./car-fleet.js"), routes]).then((parts) => warmup.follow(() => prepare(parts)));
+  async function prepare([{ carFleet }]) {
     const late = new Promise((resolve) => setTimeout(resolve, 6000)).then(() => null);
     const models = (await Promise.race([delivered, late])) ?? (await buildModels());
     // Compile while the worker samples the routes. Landmark geometry can
@@ -43,10 +46,10 @@ export function roadTraffic(scene, skyline, renderer, camera) {
     const group = new T.Group();
     const fleet = carFleet(group, models, compact);
     if (renderer.extensions.has("KHR_parallel_shader_compile"))
-      renderer.compile(group, camera, scene);
+      compileCity(renderer, group, camera, quality(), scene);
     renderer.initTexture(fleet.map);
     return { group, fleet };
-  });
+  }
   Promise.all([prepared, sampled, routes])
     .then(async ([{ group, fleet: ready }, cars, routes]) => {
       await uploadSlot(32);

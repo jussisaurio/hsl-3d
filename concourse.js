@@ -387,6 +387,7 @@ ${hallLighting}
       };
     }
     if (!translucent) {
+      mesh.userData.first = true;
       mesh.layers.enable(1);
       skipInWater(mesh);
       clipSurvey(mesh, section.boxes, before, true);

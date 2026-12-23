@@ -67,7 +67,7 @@ test("an upright screen starts from its own view", () => {
 });
 
 test("nothing holds the title past its limit", () => {
-  for (const [names, limit] of [[["first"], 7300], [["first", "again"], 3400]]) {
+  for (const [names, limit] of [[["first"], 7800], [["first", "again"], 7800]]) {
     const { page, opening } = open(...names);
     opening.report({ done: 1, total: 9, ready: false });
     opening.sample(limit, false);
@@ -116,4 +116,23 @@ test("a returning visitor has no title, only the status until the station is the
   opening.sample(32, true);
   opening.sample(48, true);
   assert.equal(log.ends, 1);
+});
+
+test("the camera holds still until the shaders for the way down are there", () => {
+  const { page, opening } = open("first");
+  opening.report({ done: 9, total: 9, ready: true, complete: false });
+  opening.sample(1400, true);
+  assert.equal(page.contains("open"), true);
+  assert.equal(opening.holding, true);
+  assert.deepEqual(opening.sample(4000, true), firstShot);
+  opening.report({ done: 9, total: 9, ready: true, complete: true });
+  opening.sample(4016, true);
+  assert.equal(opening.holding, false);
+  assert.notDeepEqual(opening.sample(6000, true), firstShot);
+  // It does not wait forever.
+  const slow = open("first").opening;
+  slow.report({ done: 9, total: 9, ready: true, complete: false });
+  slow.sample(1400, true);
+  slow.sample(8500, true);
+  assert.equal(slow.holding, false);
 });

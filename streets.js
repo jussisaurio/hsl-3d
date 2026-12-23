@@ -1,3 +1,4 @@
+import { skipInMirrors } from "./mirror-cull.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { heightAt } from "./terrain.js";
@@ -96,6 +97,7 @@ function fixtures(count) {
   const mesh = new T.Mesh(geometry, hardware);
   mesh.frustumCulled = false;
   mesh.visible = false;
+  skipInMirrors(mesh);
   return { mesh, transforms };
 }
 const near = fixtures(5),
@@ -126,12 +128,12 @@ const glow = new T.Points(
   }),
 );
 glow.frustumCulled = false;
+glow.userData.first = true;
 const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);
-let prepared = false, linkKit;
+let prepared = false;
 export function prepareStreet(link) {
-  linkKit = link;
   if (prepared) return;
   prepared = true;
   for (const { mesh } of [near, far]) {
@@ -140,15 +142,16 @@ export function prepareStreet(link) {
   }
 }
 // Benches, bins, racks and signs load on the first visit to street level.
-let layer, kit, retryAt = 0, revision = 0;
-function furnish(x, z, dist, eye) {
-  if (dist < 420 && props.size && performance.now() >= retryAt) {
+let layer, linkKit, kit, retryAt = 0, revision = 0;
+export function loadFurniture() {
+  if (props.size && performance.now() >= retryAt) {
     retryAt = Infinity;
     import("./street-kit.js")
-      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), linkKit))
+      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), near.mesh.geometry, linkKit))
       .then((ready) => {
-        near.mesh.geometry = ready.lamps(near.mesh.geometry);
-        near.mesh.material = ready.lampMaterial;
+        ready.lamps.geometry.instanceCount = near.mesh.geometry.instanceCount;
+        near.mesh.geometry = ready.lamps.geometry;
+        near.mesh.material = ready.lamps.material;
         kit = ready;
         prevX = Infinity;
       })
@@ -157,11 +160,16 @@ function furnish(x, z, dist, eye) {
         retryAt = performance.now() + 30000;
       });
   }
+  return kit;
+}
+function furnish(x, z, dist, eye) {
+  if (dist < 420) loadFurniture();
   if (eye && dist < 140) ({ x, z } = eye);
   kit?.update(x, z, dist, revision);
 }
-export function streetLights(scene) {
+export function streetLights(scene, link) {
   layer = scene;
+  linkKit = link;
   scene.add(near.mesh, glow, far.mesh);
 }
 export function setLamps(key, a, b, pts) {
