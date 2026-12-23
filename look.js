@@ -166,7 +166,7 @@ vec3 airlight(vec3 eye, vec3 color) {
    // Amber lamps over blue skylight sum to magenta in display colour.
    // Real eyes and film both read that mixture as neutral stone.
    float mauve=max(0.,.5*(color.r+color.b)-color.g);
-   color.g+=.62*min(mauve,.16*(color.r+color.g+color.b)*.6);
+   color.g+=.62*min(mauve,.096*(color.r+color.g+color.b));
    vec3 excess=max(color-.78,vec3(0.));
    color=min(color,vec3(.78))+excess/(1.+excess*4.4);
  }

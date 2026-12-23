@@ -60,24 +60,20 @@ float sunVisibility(vec3 p,vec3 normal,float outside){
  // The umbra needs no more than those two. Elsewhere look for a penumbra:
  // a cone of taps in which each wider ring only counts casters that are
  // proportionally further away, so an edge softens with the height it
- // fell from and a shadow stays crisp where it meets its object.
+ // fell from and a shadow stays crisp where it meets its object. The
+ // widest four come first; open ground needs no others.
  if(sun>0.&&sunSoft.x>0.){
   float far=0.;
-  vec2 r=vec2(.72,.21)*sunSoft.x;
-  far+=sunTap(q,r,sunSoft.y*.75)+sunTap(q,-r,sunSoft.y*.75);
-  r=vec2(-r.y,r.x);
-  far+=sunTap(q,r,sunSoft.y*.75)+sunTap(q,-r,sunSoft.y*.75);
-  if(far<4.){
-   vec2 at=vec2(.96,.28);
-   for(int i=0;i<8;i++){
-    float t=(float(i)+.5)/8.;
-    far+=sunTap(q,at*sqrt(t)*sunSoft.x,sunSoft.y*sqrt(t));
-    at=mat2(-.73737,.67549,-.67549,-.73737)*at;
-   }
-   // Half of the cone is blocked at the silhouette itself. Reach full
-   // shadow there, where the sharp taps take over.
-   sun=min(sun,smoothstep(0.,1.,far/6.-1.));
+  vec2 at=vec2(.96,.28);
+  for(int i=0;i<12;i++){
+   if(i==4&&far>3.99){far=12.;break;}
+   float t=sqrt(1.-float(i)/12.);
+   far+=sunTap(q,at*t*sunSoft.x,t*sunSoft.y);
+   at=mat2(-.73737,.67549,-.67549,-.73737)*at;
   }
+  // Half of the cone is blocked at the silhouette itself. Reach full
+  // shadow there, where the sharp taps take over.
+  sun=min(sun,smoothstep(0.,1.,far/6.-1.));
  }
  return mix(outside,sun,(1.-smoothstep(.35,.495,edge))*sunParams.z);
 }
