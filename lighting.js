@@ -1,4 +1,5 @@
 import { apparentElevation, celestialMatrix, moon, sunDirection } from "./domain/sun.js";
+import { seasonAt } from "./domain/season.js";
 import { dayShare, lampShare, skyPalette, starShare } from "./domain/sky-palette.js";
 
 // Which side of dusk dominates. Caches, crowds and scenery visibility read
@@ -35,6 +36,10 @@ export const celestial = {
   starFrame: vector([1, 0, 0, 0, 1, 0, 0, 0, 1]),
 };
 
+// Leaves on the trees and how far they have turned. A dated sky sets both.
+// The fixed rigs have no date, but their sun stands as high as in summer.
+export const season = vector([1, 0]);
+
 // Bumped when a cached image of the city would look out of date.
 let epoch = 0;
 const shown = { mix: 0, lamps: 1, elevation: 90, ray: [...referenceSun] };
@@ -70,6 +75,7 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
 
 // The two fixed rigs. Links, replays and the toggle keep using them.
 export function setFixedLight(day) {
+  season.value.set([1, 0]);
   celestial.moonRay.value.set([0, -1, 0]);
   return publish([...referenceSun], 90, day ? 1 : 0, day ? 0 : 1, 1, 0);
 }
@@ -97,6 +103,7 @@ export function sunCrossing(day) {
 
 // Place the sun, moon and stars where they are above Helsinki at `ms`.
 export function setSkyTime(ms) {
+  season.value.set(seasonAt(ms));
   const ray = sunDirection(ms);
   const elevation = apparentElevation(ray);
   celestial.moonRay.value.set(moon(ms).direction);
