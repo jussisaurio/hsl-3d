@@ -1,0 +1,8 @@
+Roof coverings and equipment are illustrative. Roof planes are measured from the City of Helsinki 3D Urban model, and its photographs only choose between typical coverings and colours.
+https://www.hel.fi/en/decision-making/information-on-helsinki/maps-and-geospatial-data/helsinki-3d
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+See also /city/attribution.txt and /ortho/credits.txt.
+
+https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat
+The Kaivokatu rooftop assembly is inferred from the City of Helsinki orthophotographs of 2025, CC BY 4.0, and the city's 3D geometry.
