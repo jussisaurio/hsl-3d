@@ -1,0 +1,46 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { monuments, monumentsIn } from "../domain/monuments.js";
+import { monumentMesh } from "../monument-meshes.js";
+import { sampleTile } from "../surface.js";
+
+const grid = sampleTile(0, 0, () => 5);
+let finishes;
+const built = monuments.map((site) => {
+  const result = monumentMesh(site.id, grid, finishes);
+  finishes = result.finishes;
+  return { site, ...result };
+});
+
+test("every monument is found through its own tile", () => {
+  for (const site of monuments) assert(monumentsIn(site.tile).includes(site));
+  assert.deepEqual(monumentsIn("0-0"), []);
+});
+
+for (const { site, mesh } of built) test(site.id + " is one valid mesh with a coarse range", () => {
+  const { position, normal, finish } = mesh.attributes, count = finish.array.length / 4;
+  assert(position.array.every(Number.isFinite));
+  assert.equal(position.array.length, count * 3);
+  assert(mesh.index.every((i) => i < count));
+  assert(mesh.coarse > 0 && mesh.coarse % 3 === 0 && mesh.coarse <= mesh.index.length);
+  assert(mesh.index.length / 3 < 50000, mesh.index.length / 3 + " triangles");
+  for (let i = 0; i < count; i++)
+    assert(Math.abs(Math.hypot(normal.array[i * 4], normal.array[i * 4 + 1], normal.array[i * 4 + 2]) - 127) < 2);
+});
+
+test("monuments share one palette", () => {
+  // The palette only grows, so the last snapshot serves every earlier mesh.
+  const { palette } = built.at(-1).finishes;
+  for (const { mesh, finishes: { palette: own } } of built) {
+    const ids = mesh.attributes.finish.array;
+    for (let i = 0; i < ids.length; i += 4) for (let k = 0; k < 4; k++)
+      assert.equal(palette[ids[i] * 4 + k], own[ids[i] * 4 + k]);
+  }
+});
+
+test("floodlights reach the walls and leave shade", () => {
+  for (const { site, mesh } of built) {
+    const flood = mesh.attributes.finish.array.filter((_, i) => i % 4 === 2);
+    assert(flood.some((v) => v > 90) && flood.some((v) => v < 10), site.id);
+  }
+});

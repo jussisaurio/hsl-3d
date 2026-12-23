@@ -9,7 +9,7 @@ import { uploadSlot } from "./uploads.js";
 // one at a time and retires when the queue is empty.
 export function gatherMonuments(scene, monumentMaterial, shared) {
   const known = new Set(), queue = [];
-  let worker, material;
+  let worker, material, finishes;
   function next() {
     if (!queue.length) { worker?.terminate(); worker = null; return; }
     const { site, key } = queue[0];
@@ -18,16 +18,18 @@ export function gatherMonuments(scene, monumentMaterial, shared) {
       worker.onerror = () => { console.warn("Monument unavailable", queue.shift()?.site.id); worker?.terminate(); worker = null; next(); };
       worker.onmessage = receive;
     }
-    worker.postMessage({ id: site.id, grid: sampleTile(...localTile(key), heightAt) });
+    worker.postMessage({ id: site.id, grid: sampleTile(...localTile(key), heightAt), finishes });
   }
-  async function receive({ data: { mesh, palette } }) {
+  async function receive({ data }) {
+    const { mesh } = data;
+    finishes = data.finishes;
     const { site } = queue.shift();
     await uploadSlot();
     if (material) {
       const { image } = material.uniforms.landmarkFinishes.value;
-      image.data.set(palette);
+      image.data.set(finishes.palette);
       material.uniforms.landmarkFinishes.value.needsUpdate = true;
-    } else material = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(palette) });
+    } else material = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette.slice()) });
     raise(scene, mesh, material, site);
     next();
   }

@@ -58,7 +58,7 @@ export function marketHallModel(kit) {
   function gable(half, eaves, peak, out, wide) {
     const holes = [{ u: 0, v: ground + 0.25, w: 3, h: 4.6, arch: 1.5, depth: 0.7, pane: green, bars: [4, 4, cream, 0.09] },
       ...(wide ? [-1, 1].map((s) => ({ u: s * half * 0.62, v: ground + 1.7, w: 1.7, h: 3.2, arch: 0.85, depth: 0.32, pane: glass, bars: sash })) : []),
-      ...(eaves > 10 ? [{ u: 0, v: 7.3, w: 2.8, h: 3, arch: 1.4, depth: 0.35, pane: glass, bars: [4, 4, cream, 0.09] }, [-1, 1].map((s) => ({ u: s * half * 0.62, v: 7.5, w: 1.5, h: 2.6, arch: 0.75, depth: 0.32, pane: glass, bars: sash }))] : [])];
+      ...(eaves > 10 ? [{ u: 0, v: 7.3, w: 2.8, h: 3, arch: 1.4, depth: 0.35, pane: glass, bars: [4, 4, cream, 0.09] }, ...[-1, 1].map((s) => ({ u: s * half * 0.62, v: 7.5, w: 1.5, h: 2.6, arch: 0.75, depth: 0.32, pane: glass, bars: sash }))] : [])];
     skin(-half, half, ground - 1, eaves, holes, red, { map: (u, y, d) => [u, y, out - d], reveal: yellow });
     stripes(-half, half, out, eaves, [...holes].sort((a, b) => a.u - b.u).map(({ u, v, w, h }) => [u - w / 2, u + w / 2, v, v + h]));
     prism([[-half, 0], [half, 0], [0, peak - eaves]], 0.4, red, 0, eaves, out);

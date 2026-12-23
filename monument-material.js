@@ -81,14 +81,14 @@ ${sunlightGLSL}
         stone*=1.+.05*grit*near+.05*flecks+.06*wear+.09*runoff*(1.-abs(O.y));
       }else if(kind<1.5){
         // Weathered copper alloy: pale run-off over darker metal.
-        stone*=1.+.24*flecks+.2*wear+.42*runoff*(1.-abs(O.y))+.1*grit*near;
-        stone=mix(stone,stone*vec3(.6,.55,.5),smoothstep(.12,.34,-flecks-wear));
+        stone*=1.+.12*flecks+.16*wear+.42*runoff*(1.-abs(O.y))+.1*grit*near;
+        stone=mix(stone,stone*vec3(.74,.68,.62),smoothstep(.12,.5,-flecks-wear));
         gloss=.34; sheen=.16;
       }else if(kind<2.5){
         vec2 grid=plane*vec2(.78,1.62);
         float seam=blocks(grid,vec2(.011,.02)),tone=cell(grid);
-        stone*=1.+.2*tone+.34*grit*near+.13*flecks+.12*wear+.12*runoff;
-        stone=mix(stone,stone*vec3(1.1,.93,.86),clamp(tone*2.,0.,1.));
+        stone*=1.+.15*tone+.34*grit*near+.13*flecks+.12*wear+.12*runoff;
+        stone=mix(stone,stone*vec3(1.05,.97,.93),clamp(tone*2.,0.,1.));
         stone*=1.-.5*seam;
         // Margins are dressed smooth; the field keeps its point-chisel pits.
         relief=near*(-.012*seam+.006*grit+.004*flecks);
@@ -136,7 +136,7 @@ ${sunlightGLSL}
       vec3 ambient,light;
       // Uplights stand below and in front of the wall they wash.
       float graze=clamp(1.+1.4*(G.y-N.y),.4,1.7);
-      vec3 flood=vec3(1.62,1.27,.84)*baked.y*2.*graze;
+      vec3 flood=vec3(1.62,1.2,.74)*baked.y*1.5*graze;
       if(daylight){
         ambient=mix(vec3(.66,.62,.56),vec3(.6,.69,.84),.5+.5*N.y)*(.24+.76*open);
         light=ambient+vec3(.66,.55,.39)*sun;

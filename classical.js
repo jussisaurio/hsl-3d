@@ -23,8 +23,9 @@ export function classical(kit) {
     add(g.rotateY(angle), x, y, z, mat);
   }
   function corinthian(x, z, y, r, h, mat, half = false) {
-    lathe(x, z, [[r * 1.07, y], [r * 1.12, y + h * 0.05], [r, y + h * 0.09], [r * 0.98, y + h * 0.5], [r * 1.22, y + h * 0.86]], mat, 14);
+    lathe(x, z, [[r, y], [r * 0.98, y + h * 0.5], [r * 1.22, y + h * 0.86]], mat, 10);
     detail(() => {
+      lathe(x, z, [[r * 1.07, y], [r * 1.12, y + h * 0.05], [r, y + h * 0.09]], mat, 14);
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4;
         if (half && Math.cos(a) < -0.1) continue;
@@ -34,7 +35,7 @@ export function classical(kit) {
       for (let i = 0; i < 4; i++) {
         const a = Math.PI / 4 + i * Math.PI / 2, s = Math.sin(a), c = Math.cos(a);
         if (half && c < 0) continue;
-        const g = new T.TorusGeometry(r * 0.19, r * 0.085, 4, 7);
+        const g = new T.TorusGeometry(r * 0.19, r * 0.085, 3, 5);
         add(g.rotateY(a + Math.PI / 2), x + s * r * 1.42, y + h * 0.77, z + c * r * 1.42, mat);
       }
     });
@@ -45,9 +46,9 @@ export function classical(kit) {
     const head = order === "corinthian" ? r * 2.25 : r * 0.9, foot = r;
     box(x, y0 + foot * 0.2, z, r * 2.75, foot * 0.4, r * 2.75, mat);
     const y = y0 + foot * 0.4, top = y1 - head, h = top - y0 - foot;
-    lathe(x, z, [[r * 1.34, y], [r * 1.38, y + r * 0.14], [r * 1.3, y + r * 0.27], [r * 1.1, y + r * 0.33], [r * 1.16, y + r * 0.45],
-      [r * 1.2, y + r * 0.52], [r * 1.02, y + r * 0.6], [r, y0 + foot + h * 0.02], [r * 0.99, y0 + foot + h * 0.33],
-      [r * 0.93, y0 + foot + h * 0.7], [r * 0.85, top]], mat, sides);
+    lathe(x, z, [[r * 1.02, y], [r * 0.99, y0 + foot + h * 0.33], [r * 0.93, y0 + foot + h * 0.7], [r * 0.85, top]], mat, sides);
+    detail(() => lathe(x, z, [[r * 1.34, y], [r * 1.38, y + r * 0.14], [r * 1.3, y + r * 0.27], [r * 1.1, y + r * 0.33],
+      [r * 1.2, y + r * 0.5], [r * 1.02, y + r * 0.6]], mat, sides));
     if (order === "corinthian") corinthian(x, z, top, r * 0.86, head, mat, half);
     else {
       lathe(x, z, [[r * 0.85, top], [r * 0.93, top + r * 0.06], [r * 0.85, top + r * 0.14], [r * 0.87, top + r * 0.3], [r * 1.22, top + r * 0.58], [r * 1.22, top + r * 0.62]], mat, sides);
@@ -56,9 +57,11 @@ export function classical(kit) {
   }
   function pilaster(x, z, y0, y1, w, mat, { proud = 0.22, capital = true } = {}) {
     const head = capital ? w * 1.05 : w * 0.35;
-    box(x, (y0 + y1 - head) / 2 + 0.3, z, w, y1 - y0 - head - 0.6, proud * 2, mat);
-    box(x, y0 + 0.3, z, w * 1.25, 0.6, proud * 2 + 0.24, mat);
-    box(x, y1 - head * 0.06, z, w * 1.36, head * 0.12, proud * 2 + 0.36, mat);
+    box(x, (y0 + y1 - head) / 2, z, w, y1 - y0 - head, proud * 2, mat);
+    detail(() => {
+      box(x, y0 + 0.3, z, w * 1.25, 0.6, proud * 2 + 0.24, mat);
+      box(x, y1 - head * 0.06, z, w * 1.36, head * 0.12, proud * 2 + 0.36, mat);
+    });
     box(x, y1 - head * 0.53, z, w * 1.02, head * 0.82, proud * 2 + 0.03, mat);
     if (capital) detail(() => {
       for (const i of [-1, 0, 1]) leaf(x + i * w * 0.33, z, y1 - head * 0.94, 0, proud, head * 0.45, w * 0.36, mat);
@@ -106,7 +109,7 @@ export function classical(kit) {
       for (let i = 0; i <= bays; i++) box(l * i / bays, h * 0.52, 0, 0.42, h * 1.04, 0.44, mat);
       detail(() => {
         const n = Math.floor(l / gap);
-        for (let i = 0; i < n; i++) lathe((i + 0.5) * l / n, 0, [[0.07, h * 0.16], [0.11, h * 0.34], [0.05, h * 0.62], [0.08, h * 0.86]], mat, 6);
+        for (let i = 0; i < n; i++) lathe((i + 0.5) * l / n, 0, [[0.07, h * 0.16], [0.11, h * 0.34], [0.05, h * 0.62], [0.08, h * 0.86]], mat, 5);
       });
     });
   }

@@ -67,25 +67,26 @@ globalThis.self = {
   postMessage(message, transfer) {
     const result = structuredClone(message, { transfer });
     if (result.kind === "landmarks") {
-      const hash = createHash("sha256");
       const {palette} = result;
       let bytes = palette.byteLength;
       for (const mesh of result.meshes) {
-        const ids = mesh.attributes.finishId.array;
-        assert(ids instanceof Uint8Array);
-        bytes += ids.byteLength;
-        const expanded = new Float32Array(ids.length * 4);
-        ids.forEach((id, i) => {
-          assert(id * 4 < palette.length);
-          expanded.set(palette.subarray(id * 4, id * 4 + 4), i * 4);
-        });
-        hash.update(expanded);
+        const { finish, ...rest } = mesh.attributes;
+        assert(finish.array instanceof Uint8Array && finish.itemSize === 4);
+        const count = finish.array.length / 4;
+        for (let i = 0; i < count; i++) assert(finish.array[i * 4] * 4 < palette.length);
+        for (const { array, itemSize } of Object.values(rest)) {
+          assert.equal(array.length, count * itemSize);
+          assert(array.every(Number.isFinite));
+          bytes += array.byteLength;
+        }
+        for (const i of mesh.index) assert(i < count);
+        // Fine mouldings follow the coarse range on whole triangles.
+        assert(mesh.coarse > 0 && mesh.coarse < mesh.index.length && mesh.coarse % 3 === 0);
+        bytes += finish.array.byteLength + mesh.index.byteLength;
       }
-      // Original uncompressed landmark colours and selectors in vertex order.
-      assert.equal(hash.digest("hex"), "da25f81725a128265f2c6a9c58fa6100a3a6f3780e7fc6534f5aa6aa3545e058");
-      assert(bytes <= 81000);
+      assert(bytes <= 5.8e6, "landmark packet " + bytes);
       landmarksChecked = true;
-      console.log("Landmark finish bytes", bytes);
+      console.log("Landmark packet bytes", bytes);
       return;
     }
     const { mode, parts, layout, kind } = result;

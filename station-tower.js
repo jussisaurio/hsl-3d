@@ -3,8 +3,8 @@ import { rectangle } from "./monument-kit.js";
 
 // The station's clock tower: four granite piers, a recessed shaft and an
 // octagonal copper lantern that carries the dials. Survey heights, N2000.
-const granite = [0xb98a75, 2], pale = [0xc39a86, 2], deep = [0x9b7060, 2], slit = [0x4d565a, 3],
-  patina = [0x6fa892, 1], fold = [0x4f8674, 1], trim = [0x86bba6, 1], dark = [0x24332f], dial = [0x5c9482, 10];
+const granite = [0xae8d7e, 2], pale = [0xbb9d8f, 2], deep = [0x927267, 2], slit = [0x4d565a, 3],
+  patina = [0x7da394, 1], fold = [0x5f8578, 1], trim = [0x93b8aa, 1], dark = [0x24332f], dial = [0x5c9482, 10];
 
 export function clockTowerModel(kit) {
   const { at, detail, box, lathe, sweep, add } = kit;

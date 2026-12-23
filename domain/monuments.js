@@ -15,3 +15,8 @@ export const monuments = [
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
+
+// Surveyed walls without house windows: the stadium's stands, the podium of
+// Parliament and the quarried ring round the Rock Church. [x, z, radius]
+const plain = [[-683, -1450, 135], [-317, 209, 78], [-766, 153, 40]];
+export const plainWall = (x, z) => plain.some(([u, w, r]) => Math.hypot(x - u, z - w) < r);

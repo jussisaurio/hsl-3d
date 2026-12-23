@@ -54,7 +54,7 @@ export function palaceModel(kit) {
   const plan = [[-19.6, 3.4], [mid - 8.2, 3.4], [mid - 8.2, 5.8], [mid + 8.2, 5.8], [mid + 8.2, 3.4], [12.4, 3.4]];
   entablature(plan, eaves, 1.75, white, { closed: false });
   box(mid, 15.9, 4.7, 16.2, 1, 2.2, white);
-  pediment(8.75, 17.15, 2.7, 5.9, 5, white, copper, cream);
+  at(mid, 0, 0, 0, () => pediment(8.75, 17.15, 2.7, 5.9, 5, white, copper, cream));
   detail(() => {
     // Arms, flagpole and a clock-round tympanum wreath.
     for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; box(mid + Math.sin(a) * 0.72, 18.35 + Math.cos(a) * 0.72, 5.98, 0.3, 0.3, 0.16, gold); }
@@ -97,7 +97,7 @@ function arch(r) {
 }
 
 export function cityHallModel(kit) {
-  const { box, detail, at, column, entablature, pediment, balustrade } = kit;
+  const { box, detail, column, entablature, balustrade } = kit;
   const blue = [0xaebfce], base = 1.9, first = 6.6, second = 12, eaves = 16.4, mid = 14.3;
   const z = 11.15;
   for (const [from, to] of [[-20.4, mid - 8.6], [mid + 8.6, 48.9]])
@@ -115,9 +115,11 @@ export function cityHallModel(kit) {
   detail(() => { for (let i = 0; i < 5; i++) balustrade(mid + (i - 2.5) * 3.44 + 0.65, z + 2.3, mid + (i - 1.5) * 3.44 - 0.65, z + 2.3, 6.68, 0.95, white, { gap: 0.3, pier: 9 }); });
   entablature([[-20.4, z], [mid - 8.9, z], [mid - 8.9, z + 2.25], [mid + 8.9, z + 2.25], [mid + 8.9, z], [48.9, z]], eaves, 1.8, white, { closed: false });
   box(mid, 16.9, z + 1, 17.4, 1, 2.2, white);
-  pediment(9.5, 18.2, 2.4, z + 2.3, 5, white, [0x8b8f8e, 14], blue);
+  // A plain attic with a balustrade closes the centre.
+  box(mid, 19, z + 0.2, 17.6, 1.7, 3.4, blue);
+  box(mid, 19.95, z + 0.2, 18.1, 0.24, 3.9, white);
+  detail(() => { for (const s of [-1, 1]) balustrade(mid + (s < 0 ? -21 : 9), z - 0.3, mid + (s < 0 ? -9 : 21), z - 0.3, 18.15, 1, white, { pier: 4 }); });
   for (const x of [-19, 47.4]) for (const s of [-0.9, 0.9]) kit.pilaster(x + s, z, first, eaves, 0.8, white, { proud: 0.14 });
-  for (const s of [-1, 1]) at(0, 0, 0, 0, () => box(mid + s * 21.6, 18.45, z - 0.2, 25, 0.5, 0.4, white));
 }
 const add = (kit, g, x, y, z) => kit.add(g, x, y, z, white);
 

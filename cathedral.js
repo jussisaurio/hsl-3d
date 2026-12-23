@@ -5,7 +5,7 @@ import { robed, sculpt, ball, limb, slab, melt } from "./sculpture.js";
 // Helsinki Cathedral and Senate Square. Plan and heights follow the city
 // survey: +z faces the square, heights are N2000 metres.
 const white = [0xf6f2e8], cream = [0xe9e3d5], ashlar = [0xb3aba0, 2], step = [0xa9a196, 2],
-  sheet = [0x4f7f70, 14], copper = [0x5b8c7c, 1], shell = [0x3f7463, 9], gold = [0xffc95e, 12],
+  sheet = [0x5f8478, 14], copper = [0x5b8c7c, 1], shell = [0x557d6f, 9], gold = [0xffc95e, 12],
   glass = [0x4d565a, 3], oak = [0x4a3527], bronze = [0x2d5a52, 1], zinc = [0x8f9a95, 1],
   enamel = [0xffffff, 4];
 const floor = 20, landing = 16.95, eaves = 32.5, attic = 35.3;
@@ -19,7 +19,7 @@ export function cathedralModel(kit, surface) {
   sweep(cross12, [[0.45, 8], [0.45, 18.9], [0.3, 19.05], [0.3, 19.9], [0.22, floor], [-5, floor]], ashlar);
   entablature(cross12, eaves, attic - eaves, white, { shade: cream });
 
-  const apostle = [robed({ turn: 0.2, raise: 0.8, cell: 0.07 }), robed({ turn: -0.25, raise: 0.1, beard: 1.4, cell: 0.07 }), robed({ raise: 1, book: false, beard: 0.6, cell: 0.07 })];
+  const apostle = [robed({ turn: 0.2, raise: 0.8, cell: 0.08 }), robed({ turn: -0.25, raise: 0.1, beard: 1.4, cell: 0.08 }), robed({ raise: 1, book: false, beard: 0.6, cell: 0.08 })];
   for (let side = 0; side < 4; side++) at(0, 0, 0, side * Math.PI / 2, () => {
     // Portico: six columns, an open porch and the wall behind it.
     for (const x of [-10.4, -6.3, -2.1, 2.1, 6.3, 10.4]) {
@@ -189,7 +189,7 @@ export function cathedralModel(kit, surface) {
 }
 
 // Terrace, great steps, guardhouse walls, paving and the monument.
-function square({ at, detail, box, lathe, add, sweep, balustrade }, surface) {
+function square({ at, detail, box, lathe, add, sweep, prism, balustrade }, surface) {
   const pavement = [0xb5a89d, 5], terrace = [0xada59a, 6];
   box(0, landing - 5, 28.15, 66, 10, 23.7, terrace);
   function stairs(width, start, depth, count, top, bottom, kind) {
@@ -232,7 +232,9 @@ function square({ at, detail, box, lathe, add, sweep, balustrade }, surface) {
   box(0, foot - 0.5, 56.81, 62.89, 1, 0.38, step);
   // The other three porticoes have shorter flights down to the yard.
   for (const side of [1, 2, 3]) at(0, 0, 0, side * Math.PI / 2, () => {
-    for (let i = 0; i < 16; i++) box(0, floor - 0.19 * (i + 1) - 1.2, 28.8 + i * 0.21, 23.4, 2.4, 0.42 * (i + 1), step);
+    const outline = [[28.6, floor - 5.4], [28.8 + 16 * 0.42, floor - 5.4]];
+    for (let i = 15; i >= 0; i--) outline.push([28.8 + (i + 1) * 0.42, floor - 0.19 * (i + 1)], [28.8 + i * 0.42, floor - 0.19 * (i + 1)]);
+    at(0, 0, 0, -Math.PI / 2, () => prism(outline, 23.4, step, 0, 0, 11.7));
   });
   for (const sign of [-1, 1]) {
     const x = sign * 43.62;
@@ -258,14 +260,14 @@ function monument({ at, detail, box, lathe, add, sweep }, y) {
   at(0, 0, 97, 0, () => {
     sweep(plan(2.5), [[0.2, y + 0.9], [0.2, y + 1.5], [0, y + 1.62], [0, y + 1.95], [-0.9, y + 2]], granite);
     sweep(plan(1.45), [[0.25, y + 1.95], [0.25, y + 2.25], [0.05, y + 2.45], [0, y + 2.6], [0, y + 5.35], [0.12, y + 5.45], [0.3, y + 5.65], [0.3, y + 5.85], [0.05, y + 5.95], [0.05, y + 6.15], [-1.4, y + 6.2]], dark);
-    const figure = robed({ raise: 0.5, beard: 0, cell: 0.06 });
-    const calm = robed({ raise: 0, turn: 0.3, beard: 0, cell: 0.06 });
+    const figure = robed({ raise: 0.5, beard: 0, cell: 0.08 });
+    const calm = robed({ raise: 0, turn: 0.3, beard: 0, cell: 0.08 });
     for (let i = 0; i < 4; i++) at(0, 0, 0, i * Math.PI / 2, () => {
       box(0, y + 4.2, 1.5, 2, 1.7, 0.14, granite);
       detail(() => add((i % 2 ? calm : figure).clone().scale(1.35, 1.35, 1.35), 0, y + 2, 1.95, metal));
     });
     detail(() => add(lion().rotateY(0.6), 1.15, y + 2, 1.95, metal));
-    add(emperor(), 0, y + 6.18, 0, metal);
+    detail(() => add(emperor(), 0, y + 6.18, 0, metal));
   });
 }
 function emperor() {
@@ -286,7 +288,7 @@ function emperor() {
     d = melt(d, ball(x, y, z, 0, 2.95, 0.03, 0.145, 0.19, 0.165), 0.04);
     d = melt(d, ball(x, y, z, 0, 2.9, 0.19, 0.028, 0.05, 0.04), 0.03);
     return melt(d, ball(x, y, z, 0, 2.82, 0.12, 0.13, 0.05, 0.07), 0.03);
-  }, [-1, -0.05, -0.5], [0.8, 3.25, 0.75], 0.06);
+  }, [-1, -0.05, -0.5], [0.8, 3.25, 0.75], 0.075);
 }
 export function lion() {
   return sculpt((x, y, z) => {
@@ -298,7 +300,7 @@ export function lion() {
     d = melt(d, ball(x, y, z, 0, 1.08, 0.66, 0.17, 0.2, 0.2), 0.05);
     d = melt(d, slab(x, y, z, 0, 0.99, 0.84, 0.09, 0.075, 0.12, 0.05), 0.05);
     return melt(d, limb(x, y, z, [0, 0.6, -0.85], [0.18, 0.2, -1.05], 0.05, 0.07), 0.05);
-  }, [-0.5, -0.02, -1.25], [0.5, 1.5, 1.1], 0.06);
+  }, [-0.5, -0.02, -1.25], [0.5, 1.5, 1.1], 0.075);
 }
 
 const lamp = (x, y, z, power, range) => [x, y, z, power, range];
@@ -319,6 +321,6 @@ export function cathedralLamps() {
     lamps.push(lamp(Math.sin(a) * 11, 46.9, Math.cos(a) * 11, 0.95, 9));
     if (i % 2) lamps.push(lamp(Math.sin(a) * 15.5, 55, Math.cos(a) * 15.5, 0.8, 12));
   }
-  for (const x of [-9, 9]) lamps.push(lamp(x, 9.5, 97 + 6, 1.1, 8));
+  for (const x of [-9, 9]) lamps.push(lamp(x, 12, 97 + 7, 0.7, 8));
   return lamps;
 }

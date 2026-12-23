@@ -90,20 +90,46 @@ for (const [x, side] of [
 }
 console.log("Central Station entrance checked", triangles, "triangles");
 
-// Test both elevated and horizontal lines of sight against the supplement
-// alone so baked survey artefacts cannot mask a gap in the new cladding.
+// Test both elevated and horizontal lines of sight against the model
+// alone so baked survey artefacts cannot mask a gap in the cladding.
 const scene = new T.Scene();
+const { claimSurvey } = await import("../landmarks.js");
+const { cathedral, clockTower } = await import("../domain/landmarks.js");
+const { x: sx, z: sz } = cathedral.survey;
+// A surveyed sheet with one wall inside the clearing and one well outside.
+function sheet() {
+  const points = [[0, 0], [2, 0], [0, 2], [60, 0], [62, 0], [60, 2]]
+    .flatMap(([x, y]) => [sx + x, 20 + y, sz, 0, 0]);
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.InterleavedBufferAttribute(new T.InterleavedBuffer(new Float32Array(points), 5), 3, 0));
+  g.setIndex([0, 1, 2, 3, 4, 5]);
+  g.boundingBox = new T.Box3(new T.Vector3(sx, 20, sz), new T.Vector3(sx + 62, 22, sz));
+  return g;
+}
+const cleared = (g) => [0, 3].map((i) => new Set(g.index.array.slice(i, i + 3)).size === 1);
+const early = sheet(), evicted = sheet();
+claimSurvey(early);
+claimSurvey(evicted);
+evicted.dispose();
+// The survey stays whole until its model stands.
+assert.deepEqual(cleared(early), [false, false]);
 const { landmarkMeshes } = await import("../landmark-meshes.js");
 // Mesh emission order need not match the survey manifest.
 await landmarks(scene, grid => { const result = landmarkMeshes(grid); result.meshes.reverse(); return result; });
-const tower = scene.children.find(
-  (m) => Math.abs(m.position.x - 190.34) < 0.01,
-);
+assert.deepEqual(cleared(early), [true, false]);
+assert.deepEqual(cleared(evicted), [false, false]);
+const late = sheet();
+claimSurvey(late);
+assert.deepEqual(cleared(late), [true, false]);
+
+assert.equal(scene.children.length, 2, "one draw per landmark");
+const find = ({ survey }) => scene.children.find((m) => Math.abs(m.position.x - survey.x) < 0.01);
+const tower = find(clockTower);
 tower.updateMatrixWorld();
-const ids = tower.geometry.attributes.finishId;
+const ids = tower.geometry.attributes.finish;
 const finishes = tower.material.uniforms.landmarkFinishes.value.image.data;
-for (const name of ["position", "uv", "normal", "finishId"])
-  assert.ok(tower.geometry.attributes[name].array.every(Number.isFinite));
+for (const mesh of [tower, find(cathedral)]) for (const name of ["position", "uv", "normal", "finish"])
+  assert.ok(mesh.geometry.attributes[name].array.every(Number.isFinite));
 for (let i = 0; i < 32; i++) {
   const a = (i * Math.PI) / 16 + 0.003;
   const dir = new T.Vector3(Math.sin(a), 0, Math.cos(a)).applyQuaternion(
@@ -116,27 +142,15 @@ for (let i = 0; i < 32; i++) {
       tower,
     )[0];
   };
-  if (i % 8 === 0) assert.equal(finishes[ids.getX(cast(39.1).face.a) * 4 + 3], 10);
+  if (i % 8 === 0) assert.equal(finishes[ids.getX(cast(45.05).face.a) * 4 + 3], 10);
   for (let y = 44.4; y < 52; y += 0.17)
     assert.ok(cast(y), `uncovered lantern at ${a},${y}`);
 }
-
-// Preparing the real geometry must not reveal it until the tile commits.
-const { prepareSupplements, showFallbacks } = await import("../landmarks.js");
-const staged = [];
-const { cathedral, clockTower } = await import("../domain/landmarks.js");
-const both = { [cathedral.id]: true, [clockTower.id]: true };
-prepareSupplements(both, mesh => staged.push(mesh));
-assert.equal(staged.length, 2);
-assert(staged.every(mesh => !mesh.parent));
-assert(staged.some(mesh => mesh.geometry === tower.geometry && mesh.material === tower.material));
-assert.equal(tower.visible, false);
-const dome = scene.children.find(m => m.position.x === cathedral.survey.x);
-showFallbacks({ [cathedral.id]: true });
-assert(dome.visible && !tower.visible);
-showFallbacks({ [clockTower.id]: true });
-assert(!dome.visible && tower.visible);
-showFallbacks(both);
-assert.equal(tower.visible, true);
-showFallbacks();
-assert.equal(tower.visible, false);
+// Mouldings leave the draw at a distance and return close up.
+const camera = new T.PerspectiveCamera();
+for (const [distance, whole] of [[60, true], [900, false]]) {
+  camera.position.copy(tower.position).add(new T.Vector3(distance, 0, 0));
+  camera.updateMatrixWorld();
+  tower.onBeforeRender(null, scene, camera);
+  assert.equal(tower.geometry.drawRange.count === tower.geometry.index.count, whole);
+}

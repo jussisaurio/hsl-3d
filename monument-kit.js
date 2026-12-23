@@ -52,7 +52,7 @@ export function monumentKit(lookup) {
     else for (let i = 0; i < p.count; i++) index.push(first + i);
   }
   // Large faces need interior vertices to carry occlusion and light.
-  const cuts = (size) => size > 4.5 ? Math.ceil(size / 2.6) : 1;
+  const cuts = (size) => size > 4.5 ? Math.ceil(size / 3.2) : 1;
   function box(x, y, z, w, h, d, mat, pitch = 0, roll = 0) {
     const g = new T.BoxGeometry(w, h, d, cuts(w), cuts(h), cuts(d));
     if (pitch) g.rotateX(pitch);
@@ -156,15 +156,19 @@ export function monumentKit(lookup) {
       }
       return [...result, hi];
     };
+    // Neighbouring cells of a flat wall share their corners.
+    const seen = new Map(), corner = (u, y) => {
+      const key = u * 4096 + y;
+      if (!seen.has(key)) seen.set(key, put(u, y, 0, facing(u, y), id));
+      return seen.get(key);
+    };
     const us = lines(u0, u1, holes.flatMap(({ u, w }) => [u - w / 2, u, u + w / 2]));
     const vs = lines(v0, v1, holes.flatMap(({ v: y, h, arch = 0 }) => [y, y + h - arch, y + h]));
     const inside = (u, y) => holes.find((o) => Math.abs(u - o.u) < o.w / 2 && y > o.v && y < o.v + o.h);
     for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < vs.length - 1; j++) {
       if (inside((us[i] + us[i + 1]) / 2, (vs[j] + vs[j + 1]) / 2)) continue;
-      const first = finish.length;
-      for (const y of [vs[j], vs[j + 1]]) for (const u of [us[i], us[i + 1]])
-        put(u, y, 0, facing(u, y), id);
-      index.push(first, first + 1, first + 2, first + 1, first + 3, first + 2);
+      const [a, b, c, d] = [corner(us[i], vs[j]), corner(us[i + 1], vs[j]), corner(us[i], vs[j + 1]), corner(us[i + 1], vs[j + 1])];
+      index.push(a, b, c, b, d, c);
     }
     for (const hole of holes) {
       const { u, v: y, w, h, arch = 0 } = hole;

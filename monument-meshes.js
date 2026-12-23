@@ -21,14 +21,14 @@ const models = {
   "stadium-tower": [stadium.stadiumTowerModel, stadium.stadiumTowerLamps],
 };
 // All monuments share one palette, so one texture and one material serve
-// every model. It only ever grows.
-const { palette, lookup } = surfacePalette(256);
-
-export function monumentMesh(id, grid) {
+// every model. The page passes back the palette so far, since the worker
+// retires between tiles.
+export function monumentMesh(id, grid, finishes) {
+  const colours = surfacePalette(256, finishes?.palette, finishes?.used);
   const site = monuments.find((m) => m.id === id), [model, lamps] = models[id];
   const { x, z, yaw } = site.survey, c = Math.cos(yaw), s = Math.sin(yaw);
   const west = Math.floor(x / span) * span, north = Math.floor(z / span) * span;
-  const kit = monumentKit(lookup);
+  const kit = monumentKit(colours.lookup);
   model(classical(kit), (u, w) => localHeight(grid, x + c * u + s * w - west, z + c * w - s * u - north));
-  return { mesh: kit.finish(site, lamps()), palette: palette.slice() };
+  return { mesh: kit.finish(site, lamps()), finishes: { palette: colours.palette, used: colours.used } };
 }
