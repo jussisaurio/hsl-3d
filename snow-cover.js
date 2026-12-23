@@ -58,7 +58,9 @@ float snowGlint(vec3 p,vec3 eye){
 // Colour of clean snow at full or no direct sun. \`below\` is the lit
 // surface underneath, which carries distant lamps at night.
 vec3 snowTone(vec3 below,float sun){
- return daylight?mix(vec3(.69,.785,.93),vec3(1.02,1.05,1.12),sun)
+ // Snow is already blue in shade. Take back half the tint that the low sky
+ // is about to add, or dusk turns it electric.
+ return daylight?mix(vec3(.69,.785,.93),vec3(1.02,1.05,1.12),sun)*mix(vec3(1.),dot(skyLight,vec3(.3333))/skyLight,.55)
    :vec3(.235,.285,.405)+dot(below,vec3(.3,.6,.1))*vec3(1.10,.84,.66);
 }
 vec3 snowLit(vec3 c,vec3 p,vec3 eye,float sun,float clean){
@@ -122,7 +124,7 @@ vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slo
  }
  vec3 s=snowLit(c,p,eye,1.,deep*(1.-dirt));
  vec2 key=daylight?sunVector.xz:vec2(.5,.3);
- s*=clamp(1.+dot(slope,key)*(daylight?.9:.5),.55,1.22);
+ s*=clamp(1.+dot(slope,key)*(daylight?.2+.7*min(1.,sunLight.r):.5),.55,1.22);
  // Grit, sand and salt turn trampled snow grey, then brown.
  s*=mix(vec3(1.),vec3(.60,.575,.55),clamp(dirt+.10*(1.-wide.x)*worn,0.,1.));
  if(near>0.&&worn>.1){

@@ -130,7 +130,7 @@ void main(){
  vec2 sideAxis=vec2(-axis.y,axis.x);
  float width=mix(0.0022+size*0.0018,0.0075+size*size*0.0165,snow)*pixels.y;
  float radius=clamp(width,mix(0.75,1.15,snow),mix(1.8,viewport.y*0.0125,snow));
- float halfLength=min(speed*mix(0.013,0.004,snow),mix(viewport.y*0.085,radius*0.8,snow));
+ float halfLength=min(speed*mix(0.013,0.004,snow),mix(viewport.y*0.085,radius*0.25,snow));
  vec2 local=position.xy*vec2(radius,halfLength+radius);
  vec2 offset=sideAxis*local.x+axis*local.y;
  clip.xy+=2.0*offset*clip.w/viewport;
@@ -153,7 +153,7 @@ void main(){
      color+=lamps*vec3(1.0,0.72,0.42)*min(1.6,cone*through);
    }
  }
- float opacity=mix(0.50,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
+ float opacity=mix(0.62,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
  tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
 `;

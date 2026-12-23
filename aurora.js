@@ -18,11 +18,12 @@ const vertexShader = `
 uniform float waveTime;
 varying vec2 at;
 void main(){
- // Bearing from north, with slow folds that double back on themselves.
+ // Bearing from north. The folds bunch up but never double back, which
+ // would add the light of both layers along a hard edge.
  float s=position.x,t=waveTime*.05;
- float bearing=s*1.25+.10*sin(s*7.+t)+.045*sin(s*17.-t*1.7)-.25;
- float base=.17+.07*cos(s*2.1)+.022*sin(s*9.+t*1.3);
- float reach=.30+.09*sin(s*5.-t*.8);
+ float bearing=s*1.25+.07*sin(s*7.+t)+.02*sin(s*17.-t*1.7)-.15;
+ float base=.10+.06*cos(s*2.1)+.022*sin(s*9.+t*1.3);
+ float reach=.36+.09*sin(s*5.-t*.8);
  vec3 ray=normalize(vec3(sin(bearing),base+reach*position.y,-cos(bearing)));
  at=vec2(s,position.y);
  gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*ray*100.,1.);
@@ -37,13 +38,13 @@ void main(){
  float x=at.x,y=at.y,t=waveTime;
  // Fine vertical rays inside broad patches that wake and fade.
  float rays=.45+.55*ripple(x*46.+t*.35)*(.6+.8*ripple(x*131.-t*.6));
- float patches=smoothstep(.22,.85,ripple(x*4.3+t*.045+3.));
- float foot=smoothstep(0.,.07+.05*ripple(x*23.),y);
+ float patches=smoothstep(.05,.9,ripple(x*3.4+t*.045+3.));
+ float foot=smoothstep(0.,.16+.10*ripple(x*13.),y);
  float fall=exp(-y*(2.3+2.4*ripple(x*31.+t*.2)))*(1.-smoothstep(.6,1.,y));
  float ends=1.-smoothstep(.62,1.,abs(x));
  vec3 color=mix(vec3(.16,.72,.42),vec3(.36,.24,.60),smoothstep(.12,.72,y));
  color+=vec3(.30,.06,.18)*exp(-pow((y-.04)*22.,2.))*patches;
- gl_FragColor=vec4(color*rays*patches*foot*fall*ends*strength,1.);
+ gl_FragColor=vec4(color*rays*patches*foot*fall*ends*strength*2.4,1.);
 }`;
 
 export function aurora(scene) {

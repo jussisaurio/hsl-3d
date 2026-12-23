@@ -214,7 +214,7 @@ vec3 photographedSky(vec3 ray,float lod){
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
     vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,at.y));
     float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
-    radiance=mix(clear,bounce*clamp(.86+.8*relief-.2*radiance.g,.45,1.35),overcast);
+    radiance=mix(clear,bounce*clamp(1.12+.9*relief-.3*radiance.g,.5,1.4),overcast);
     return mix(horizon,radiance,smoothstep(.002,.145,at.y));
   }
   if(skyParams.x<1.){
