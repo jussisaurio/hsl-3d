@@ -136,7 +136,11 @@ export function compileStopFurniture(layout = shelterLayout) {
     box(-1.28, 1.42, 0.445, 0.736, 1.073, 0.023, 0xe2e1cd, finish.light);
     panel(-1.28, 1.42, 0.427, 0.721, 1.06, finish.timetable);
     if (display) {
+      // Deep case with a visor and side cheeks around a recessed screen.
       box(1.11, 2.129, -0.581, 1.44, 0.392, 0.11, dark);
+      box(1.11, 2.335, -0.655, 1.48, 0.024, 0.2, steel);
+      box(1.11, 1.934, -0.64, 1.44, 0.02, 0.07, steel);
+      for (const x of [0.385, 1.835]) box(x, 2.13, -0.65, 0.02, 0.4, 0.09, steel);
       panel(1.11, 2.129, -0.644, 1.339, 0.348, finish.departure);
       box(1.11, 2.365, -0.581, 0.094, 0.291, 0.094, steel);
     }
