@@ -16,12 +16,13 @@ export const monuments = [
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
 
-// Surveyed walls without house windows, as [x, z, radius, paint]: the white
-// stands of the stadium, the granite podium of Parliament and the quarried
+// Surveyed walls without house windows, as [x, z, radius, paint, greatest
+// height]: the white stands of the stadium, the granite podium of Parliament and the quarried
 // ring round the Rock Church.
 const plain = [
   [-683, -1450, 175, [0.9, 0.89, 0.85]],
-  [-317, 209, 78, [0.74, 0.67, 0.62]],
+  [-317, 209, 78, [0.74, 0.67, 0.62], 10],
   [-766, 153, 40, [0.6, 0.56, 0.52]],
 ];
-export const plainWall = (x, z) => plain.find(([u, w, r]) => Math.hypot(x - u, z - w) < r)?.[3];
+export const plainWall = (x, z, height) =>
+  plain.find(([u, w, r, , top = 99]) => height < top && Math.hypot(x - u, z - w) < r)?.[3];

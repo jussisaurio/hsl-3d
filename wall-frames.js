@@ -183,7 +183,7 @@ export function wallFrames(mesh, image) {
   for (const [i, w] of walls.entries()) {
     const { color, style, seed } = dressed.get(home[i]);
     const width = w.u1 - w.u0, tall = w.y1 - w.y0;
-    const plain = plainWall(w.x, w.z);
+    const plain = plainWall(w.x, w.z, tall);
     const own = width < 2.1 || tall < 2.6 || plain ? styles.blank : style;
     const y = (i / 256) | 0;
     records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...(plain ?? color), own],

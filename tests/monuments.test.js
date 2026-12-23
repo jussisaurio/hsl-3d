@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { monuments, monumentsIn } from "../domain/monuments.js";
+import { monuments, monumentsIn, plainWall } from "../domain/monuments.js";
 import { monumentMesh } from "../monument-meshes.js";
 import { sampleTile } from "../surface.js";
 
@@ -43,4 +43,11 @@ test("floodlights reach the walls and leave shade", () => {
     const flood = mesh.attributes.finish.array.filter((_, i) => i % 4 === 2);
     assert(flood.some((v) => v > 90) && flood.some((v) => v < 10), site.id);
   }
+});
+
+test("plain walls cover landmark leftovers and spare the houses beside them", () => {
+  assert(plainWall(-683, -1450, 28));
+  assert(plainWall(-300, 240, 7));
+  assert.equal(plainWall(-300, 240, 18), undefined);
+  assert.equal(plainWall(731, 437, 10), undefined);
 });
