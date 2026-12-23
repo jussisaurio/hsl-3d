@@ -163,7 +163,7 @@ import { wallProps } from "../wall-props.js";
     assert.deepEqual([nx, nz], [0, -1]);
   }
   const entry = {
-    x: -1, y: 1, group: new T.Group(), frames: { image: { data: frames } },
+    x: -1, y: 1, group: new T.Group(), frames: { userData: { walls: frames } },
     ground: { material: { uniforms: { grain: { value: null } } } },
   };
   const props = wallProps(entry), cam = { position: new T.Vector3(-1190, 4, 1230) };

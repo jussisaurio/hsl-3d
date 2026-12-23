@@ -18,9 +18,11 @@ const crossings = JSON.parse(read("crossings.json"));
 const canopies = JSON.parse(read("canopies.json"));
 const counts = JSON.parse(read("trees/index.json"));
 const used = ["building", "landcover", "landuse", "transportation", "water"];
+// Only shops are kept from this one. See shop-places.test.js.
+const thinned = ["poi"];
 const worker = readFileSync("tile.worker.js", "utf8");
 for (const [, name] of worker.matchAll(/(?:paths\("|(?<!-)layers\.)(\w+)/g))
-  assert(used.includes(name), "Missing layer " + name);
+  assert([...used, ...thinned].includes(name), "Missing layer " + name);
 
 const grid = sampleTile(
   0,

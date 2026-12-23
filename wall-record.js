@@ -2,19 +2,31 @@
 // Six texels for each wall:
 //  0: start x, start z, base y, seed
 //  1: direction x, direction z, width, height
-//  2: colour, style
+//  2: colour, style and 16 * the first shop cell of the wall, plus one
 //  3: street level height, storeys, storey height, crown
 //  4: bays, bay width, half pane width, half pane height
 //  5: sill height, metres above the street, kit of parts, rails and bay window
 export const recordTexels = 6;
 export const recordFloats = recordTexels * 4;
+// Pixels of a row on the sheet of shop names.
+export const signRow = 24;
 // Fields of the kit: first bit and size. All 24 bits survive a float.
 export const kitBits = Object.freeze({
   material: [0, 8], sash: [3, 4], surround: [5, 4], head: [7, 4], cornice: [9, 4],
-  pilasters: [11, 2], quoins: [12, 2], rhythm: [13, 4], shops: [15, 2], arcade: [16, 2],
+  pilasters: [11, 2], quoins: [12, 2], rhythm: [13, 4], arcade: [16, 2],
   rough: [17, 2], plainBase: [18, 2], pipes: [19, 2], stagger: [20, 2], hoods: [21, 2],
   door: [22, 2], bands: [23, 2],
 });
+// Four floats a bay, after the last wall: kind, 16 * bay within the shop and
+// 256 * bays of the shop, then the place of its sign: left, row, width.
+export function withShops(records, cells) {
+  const width = 256 * recordFloats, rows = Math.ceil(cells.length / width);
+  const all = new Float32Array(records.length + rows * width);
+  all.set(records);
+  all.set(cells, records.length);
+  for (let o = 11; o < records.length; o += recordFloats) if (all[o] > 15) all[o] += records.length * 4;
+  return all;
+}
 // Repeats along a very long street front.
 export const railPeriod = 15, bayPeriod = 14;
 

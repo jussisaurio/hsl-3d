@@ -209,9 +209,9 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       (station?.shelter || openRoof(rings[0], canopies));
     const h = level + (open && (height === defaultBuildingHeight || station?.shelter) ? 3.3 : height),
       min = open ? h - 0.24 : level + bottom;
-    // Surveyed tiles bring a monument that draws these parts. They still
-    // hold their ground, so street furniture and trees keep clear.
-    if (mask && modelled(key, points)) {
+    // A monument draws these parts, first in outline. They still hold
+    // their ground, so street furniture and trees keep clear.
+    if (modelled(key, points)) {
       for (let j = 0; j < triangles.length; j += 3) raster(heights, ...triangles.slice(j, j + 3).map((i) => points[i]), h);
       continue;
     }

@@ -1,4 +1,5 @@
 import { buildingFootprints } from "./building-footprints.js";
+import { modelled } from "./domain/monuments.js";
 import { regionPixels } from "./domain/region-grid.js";
 import { tileKey, tileSize, bounds } from "./domain/grid.js";
 import { openingRegions, regionAxis } from "./opening-region.js";
@@ -76,6 +77,8 @@ export function cityStart() {
     for (const { feature, height, base, rings } of buildingFootprints(layer)) {
       if (base > 0 || feature.properties.render_height < 5) continue;
       const scale = tileSize / feature.extent;
+      // Modelled landmarks arrive with their own outline.
+      if (modelled(key, rings[0].map((p) => ({ x: p.x * scale, y: p.y * scale })))) continue;
       const points = [],
         holes = [];
       let level = 0,
