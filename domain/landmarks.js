@@ -30,8 +30,11 @@ export const clockTower = {
 };
 export const stationSites = [cathedral, clockTower];
 const replaced = new Set(stationSites.flatMap(site => site.buildings));
+// The roof over Kulosaari's metro platform is a solid block in the tiles.
+// The model of the line draws it open, with the trains inside.
+const metroRoof = { tile: "9330-4740", id: 9115112592 };
 export function replacesBuilding(key, id) {
-  return key === stationTile && replaced.has(id);
+  return key === stationTile ? replaced.has(id) : key === metroRoof.tile && id === metroRoof.id;
 }
 
 export function landmarkCoverage(mask) {
