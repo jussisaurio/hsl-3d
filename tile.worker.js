@@ -1,5 +1,6 @@
 import { paintStreets } from "./street-raster.js";
 import { paintShoals } from "./shoal.js";
+import { wetSide } from "./water-view.js";
 import { kauppatori } from "./domain/kauppatori.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
@@ -38,7 +39,7 @@ import { defaultBuildingHeight } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
-function paint(layers, n, grove, lamps, day = false, lawn) {
+function paint(layers, n, grove, lamps, day = false, lawn, wet) {
   const canvas = new OffscreenCanvas(n, n),
     c = canvas.getContext("2d");
   let seed = 123;
@@ -136,7 +137,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     fill(p, day ? "#479fa3" : "#081e38");
     water.push(p);
   });
-  if (day) paintShoals(c, water);
+  if (day) paintShoals(c, water, wet);
   paintStreets({ c, paths, stroke, day, lamps, rand });
   if (day) {
     // A one-bit coarse admission mask. The vertex shader checks exact
@@ -348,7 +349,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       lightCells.buffer,
     );
     const lawn = new Uint8Array((768 * 768) / 8);
-    const sun = await paint(layers, 768, grove, curb, true, lawn).then(images.keep);
+    const wet = new Uint8Array(wetSide * wetSide / 8);
+    const sun = await paint(layers, 768, grove, curb, true, lawn, wet).then(images.keep);
     const poles = signalVertices(key, (x,z)=>localHeight(grid,x,z), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
@@ -357,7 +359,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     const terrain = prepareTerrain(grid,
       station && geometry.horizon && parts.length ? entrances : null, transfer);
     const cover = paintCover(layers);
-    transfer.push(lawn.buffer, cover.buffer);
+    transfer.push(lawn.buffer, cover.buffer, wet.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
         part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer);
@@ -388,6 +390,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         lightCells,
         marketLight,
         lawn,
+        wet,
         cover,
         streetMask,
         lamps: lampPoints,

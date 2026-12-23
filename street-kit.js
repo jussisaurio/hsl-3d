@@ -1,3 +1,4 @@
+import { skipInWater } from "./mirror-cull.js";
 import * as T from "three";
 import { kit, unpackKit } from "./domain/street-kit.js";
 import { tileSize, localTile } from "./domain/grid.js";
@@ -261,6 +262,7 @@ export async function streetKit(scene, resident, link) {
   mesh.name = "street-kit";
   mesh.frustumCulled = false;
   mesh.layers.enable(1);
+  skipInWater(mesh);
   mesh.visible = false;
   link?.(mesh);
   scene.add(mesh);

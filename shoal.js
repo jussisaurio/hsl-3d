@@ -1,4 +1,5 @@
 import { tileSize as size } from "./domain/grid.js";
+import { wetSide } from "./water-view.js";
 
 // Distance from land, painted into the green channel of the day map's water.
 // The shader tints shallows and laps foam from it without another texture.
@@ -40,7 +41,8 @@ export function shoreDistance(pixels) {
 }
 
 // `c` draws in tile metres. `water` holds the paths of every wet polygon.
-export function paintShoals(c, water) {
+// Marks the open water in `wet`, a bit per cell, for water-view.js.
+export function paintShoals(c, water, wet) {
   if (!water.length) return;
   const canvas = new OffscreenCanvas(n, n);
   const ink = canvas.getContext("2d", { willReadFrequently: true });
@@ -55,6 +57,12 @@ export function paintShoals(c, water) {
     data[4 * i + 2] = 163;
     data[4 * i + 3] = 255;
   }
+  const every = (n - 2 * margin) / wetSide;
+  for (let j = 0; j < wetSide; j++)
+    for (let i = 0; i < wetSide; i++) {
+      const k = (margin + j * every + 1) * n + margin + i * every + 1;
+      if (far[k] > 0.3) wet[(j * wetSide + i) >> 3] |= 1 << (i & 7);
+    }
   ink.putImageData(image, 0, 0);
   c.save();
   const clip = new Path2D();
