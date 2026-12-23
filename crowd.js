@@ -10,7 +10,7 @@ import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import { loadPortraits, portraits } from "./portrait.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
-import { walkerVertex, walkerSurface } from "./pedestrian-shader.js";
+import { walkerVertex, walkerSurface, lensFade } from "./pedestrian-shader.js";
 import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
 import * as T from "three";
@@ -26,7 +26,9 @@ const crowdFade = `
  float pedestrianCoverage(vec2 pos){
    return crowdExtent.w*(1.-smoothstep(crowdExtent.z*.78,crowdExtent.z,length(pos-crowdExtent.xy)));
  }`;
-const uniforms = { crowdExtent, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
+// Distance to the near plane of the main view: a metre on the map, less on board.
+const lensNear = { value: 1 };
+const uniforms = { crowdExtent, lensNear, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
 // How warmly people dress: 0 in July, 1 in January or on snow.
 const chill = { value: 1 };
 const shader = new T.ShaderMaterial({
@@ -147,6 +149,7 @@ const shade = new T.ShaderMaterial({
  flat varying vec2 forward;
  flat varying float size;
  ${sunlightGLSL}
+ ${lensFade}
  ${crowdFade}
  float capsule(vec2 a,vec2 b,float radius,float blur){
    vec2 ab=b-a;
@@ -177,9 +180,7 @@ const shade = new T.ShaderMaterial({
      lower=max(lower,max(capsule(knees.xy,ankles.xy,.082,.041),capsule(knees.zw,ankles.zw,.082,.041)));
      shadow=.45*max(upper,lower)*light*min(1.,sunLight.r);
    }
-   vec3 toBody=cameraPosition-foot;
-   toBody.y-=clamp(toBody.y,0.,1.9);
-   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*smoothstep(.5,.8,length(toBody)));
+   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot));
  }`,
 });
 let closeWalker, middleWalker, walker, shadows, crowdScene, batches;
@@ -268,6 +269,7 @@ export function drawCrowd({x, z, range: dist, time, radius, actors},
     umbrellas?.finish();
     return;
   }
+  if (frustum?.planes) lensNear.value = -frustum.planes[5].distanceToPoint(eye);
   if (radius) {
     chill.value = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
@@ -339,7 +341,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       i = mid ? middle++ : close ? near++ : far++;
     frame.grip = p.bench
       ? null
-      : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye);
+      : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
       frontNear = near;

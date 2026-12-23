@@ -146,9 +146,19 @@ const wardrobePaint = `
   }
 `;
 
+// Opacity of a figure close to the lens. It is gone before the near plane
+// can cut into a sleeve or a backpack, and whole an arm's length further out.
+export const lensFade = `
+ uniform float lensNear;
+ float lensCoverage(vec3 foot){
+   vec3 look=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
+   float depth=dot(look,cameraPosition-foot);
+   return smoothstep(.42,.72,min(depth,depth-1.75*look.y)-lensNear);
+ }`;
 export const walkerVertex = `
  uniform bool faceReady,fabricReady;
  uniform float chill;
+ ${lensFade}
  uniform vec4 faceCast[${castCount}];
  ${portraitProfile}
  attribute vec3 origin,axisScale,coatTint;
@@ -178,9 +188,7 @@ export const walkerVertex = `
  void main(){
    // Nobody fades until the camera is about to enter them. Then the entire
    // figure goes at once, rather than slicing a face at the near plane.
-   vec3 toBody=cameraPosition-origin;
-   toBody.y-=clamp(toBody.y,0.,1.9);
-   eyeCoverage=smoothstep(.5,.8,length(toBody));
+   eyeCoverage=lensCoverage(origin);
    vec3 p=position,n=normal;
    float kind=joint.x;
    bool face=${joints(Object.values(parts))};
