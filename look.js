@@ -142,10 +142,10 @@ vec3 airlight(vec3 eye, vec3 color) {
    float lit=smoothstep(0.,.58,sunHit);
    vec2 p=(cameraPosition-eye).xz;
    float up=upward(eye);
-   vec3 shade=mix(vec3(.88,.81,.765),vec3(.69,.70,.74),up);
+   vec3 shade=mix(vec3(.80,.745,.72),vec3(.64,.655,.70),up);
    // The street throws its warm light a few storeys up.
    shade+=vec3(.21,.15,.07)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
-   color*=mix(mix(shade,vec3(1.085,1.045,.99),lit),vec3(1.),selfLit);
+   color*=mix(mix(shade,vec3(1.13,1.07,.98),lit),vec3(1.),selfLit);
    // Broken cloud cover projected in world coordinates across tile boundaries.
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
    color*=mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
