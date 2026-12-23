@@ -1,8 +1,22 @@
 import { lampUniforms } from "./street-irradiance.js";
-import { aurora, auroraNight } from "./aurora.js";
+import { aurora } from "./aurora.js";
 import { sky } from "./lighting.js";
 import { snowBanks } from "./snow-banks.js";
 import { strip, tracks } from "./domain/street-strips.js";
+import { survey } from "./domain/kauppatori.js";
+
+// Where feet have packed the snow of open squares: x, z to x, z, half width.
+// The market uses the walking lanes of its simulated crowd. The links
+// between them and the station forecourt are drawn by hand.
+export const snowRoutes = [
+  ...survey.lanes.map(([a, b, c, d, busy]) => [a, b, c, d, 0.7 + busy * 0.13]),
+  [735, 747, 754, 743, 1.6], [828, 748.6, 863, 746.9, 1.9], [826, 760.3, 861, 757.5, 1.8],
+  [780, 741.8, 822, 730.3, 1.3], [809.9, 751.5, 811, 761.4, 1.2], [847, 729.2, 872, 741.3, 1.2],
+  [899, 755.8, 938, 752, 1.6], [896, 745.4, 938, 752, 1.4], [728, 768, 753, 763.8, 1.6],
+];
+const f = (v) => v.toFixed(2);
+const bounds = [0, 1].map((k) => [Math.min, Math.max].map((pick) =>
+  pick(...snowRoutes.flatMap((r) => [r[k], r[k + 2]]))));
 
 // Everything a surface needs to carry snow. Loaded with the first snow and
 // spliced into fragment programs of the winter variant, so other days
@@ -26,22 +40,22 @@ vec3 snowDrift(vec2 p){
  float a=snowHash(i),b=snowHash(i+vec2(1.,0.)),c=snowHash(i+vec2(0.,1.)),e=snowHash(i+1.);
  return vec3(a+(b-a)*u.x+(c-a)*u.y+(a-b-c+e)*u.x*u.y,d*(vec2(b-a,c-a)+(a-b-c+e)*u.yx));
 }
-// Patches join up as the cover grows. \`at\` is in metres.
+// Patches join up as the cover grows. 'at' is in metres.
 float snowPatch(vec2 at){
  float drift=.5+.25*sin(dot(at,vec2(.41,.23))+1.3*sin(at.y*.17))+.25*sin(dot(at,vec2(-.19,.37))+1.7*sin(at.x*.11));
  return smoothstep(0.,.35,snowCover*1.35-drift);
 }
 // Lamp light falling on open snow. The field ends 96 m from the eye.
-vec3 snowLamp(vec3 p){
+float snowLamp(vec3 p){
  vec2 uv=(p.xz-snowLampCorner)/384.;
- if(any(lessThan(uv,vec2(.01)))||any(greaterThan(uv,vec2(.99))))return vec3(0.);
+ if(any(lessThan(uv,vec2(.01)))||any(greaterThan(uv,vec2(.99))))return 0.;
  vec4 s=textureLod(snowLamps,uv,0.);
- if(s.a<.014)return vec3(0.);
+ if(s.a<.014)return 0.;
  vec3 at=s.rgb/s.a;
  vec3 l=vec3((at.x-.5)*36.,at.z*128.-10.-p.y,(at.y-.5)*36.);
- if(l.y<.2)return vec3(0.);
+ if(l.y<.2)return 0.;
  float fall=s.a*max(0.,normalize(l).y)*(1.-smoothstep(56.,94.,length(p.xz-cameraPosition.xz)));
- return vec3(1.,.70,.40)*fall;
+ return fall;
 }
 // Single crystals that catch the light as the eye moves. A cell always
 // spans a few pixels.
@@ -55,20 +69,26 @@ float snowGlint(vec3 p,vec3 eye){
  float turn=fract(h*917.+dot(eye/range,vec3(13.,9.,11.)));
  return smoothstep(.86,1.,turn)*(1.-smoothstep(.2,.5,length(q-id-.5)))*(1.-smoothstep(40.,70.,range));
 }
-// Colour of clean snow at full or no direct sun. \`below\` is the lit
-// surface underneath, which carries distant lamps at night.
+// Colour of clean snow at full or no direct sun. 'below' is the lit
+// surface underneath, which carries distant lamps and shop light at night.
 vec3 snowTone(vec3 below,float sun){
  // Snow is already blue in shade. Take back half the tint that the low sky
  // is about to add, or dusk turns it electric.
- return daylight?mix(vec3(.69,.785,.93),vec3(1.02,1.05,1.12),sun)*mix(vec3(1.),dot(skyLight,vec3(.3333))/skyLight,.55)
-   :vec3(.235,.285,.405)+dot(below,vec3(.3,.6,.1))*vec3(1.10,.84,.66);
+ if(daylight)return mix(vec3(.69,.785,.93),vec3(1.02,1.05,1.12),sun)*mix(vec3(1.),dot(skyLight,vec3(.3333))/skyLight,.55);
+ // White ground under a lit city sky. Whatever warm light the paving shows,
+ // snow returns several times over.
+ float glow=max(0.,dot(below,vec3(.55,.40,.05))-.075);
+ return vec3(.340,.355,.445)+vec3(.060,.032,.016)*weatherAir.x+glow/(.30+glow)*vec3(.58,.375,.09);
 }
 vec3 snowLit(vec3 c,vec3 p,vec3 eye,float sun,float clean){
- // Within the lamp field the snow is lit directly.
- vec3 s=snowTone(daylight?c:c*mix(.42,1.,smoothstep(50.,94.,length(eye.xz))),sun);
- if(daylight)return s+snowGlint(p,eye)*clean*sun*vec3(.95,.90,.80);
- vec3 lamp=snowLamp(p);
- return s+lamp/(1.+.7*lamp)*(1.05+3.2*clean*snowGlint(p,eye));
+ vec3 s=snowTone(c,sun);
+ float glint=snowGlint(p,eye)*clean;
+ if(daylight)return s+glint*sun*vec3(.95,.90,.80);
+ // Within the lamp field the pools have their full shape.
+ // Compress the strength, not the channels, so the pools stay amber.
+ float lamp=snowLamp(p);
+ lamp/=.85+lamp;
+ return s+lamp*vec3(1.15,.76,.20)+glint*(vec3(.16,.17,.22)+lamp*vec3(4.2,3.4,2.4));
 }
 // Upward faces of anything standing outdoors.
 vec3 snowOn(vec3 c,vec3 n,vec3 eye){
@@ -91,40 +111,54 @@ vec3 snowCap(vec3 c,vec3 eye){
  vec3 n=normalize(cross(dFdx(eye),dFdy(eye)));
  return snowOn(c,n*sign(dot(n,eye)),eye);
 }
-// Boot prints along a path. Returns their dent and its slope.
-vec3 snowSteps(vec2 p,float busy){
+// Trails of boot prints. 'way' runs across and along the walking direction
+// in metres. Returns the dent and, in the same frame, the tilt of its walls.
+// Each column is one walker with their own size, stride phase and heading.
+vec3 snowSteps(vec2 way,float busy,float pixel){
  vec3 sum=vec3(0.);
- for(int k=0;k<2;k++){
-   p=mat2(.83,-.56,.56,.83)*p+7.3;
-   vec2 q=p/vec2(.44,.62),id=floor(q);
-   float h=snowHash(id+float(k)*31.);
+ float sharp=1.-smoothstep(.03,.11,pixel);
+ if(sharp<=0.)return sum;
+ for(int k=0;k<3;k++){
+   float turn=float(k)*.23-.19,co=cos(turn),si=sin(turn);
+   vec2 q=mat2(co,si,-si,co)*way+float(k)*3.7;
+   float column=floor(q.x/.56),part=floor(q.y/14.4);
+   float h=snowHash(vec2(column+40.*float(k),part));
    if(h>busy)continue;
-   float a=(fract(h*57.)-.5)*1.5,c=cos(a),s=sin(a);
-   vec2 d=(q-id-.5-.22*(vec2(fract(h*91.),fract(h*171.))-.5))*vec2(.44,.62);
-   d=mat2(c,-s,s,c)*d/vec2(.060,.150);
-   float r=dot(d,d);
-   if(r>=2.2)continue;
-   float dent=1.-smoothstep(.55,1.25,r);
-   float heel=1.-.35*smoothstep(.06,.0,abs(d.y+.28)*.150);
-   sum.x=max(sum.x,dent*heel);
-   sum.yz+=mat2(c,s,-s,c)*d*(smoothstep(.45,.95,r)-smoothstep(.95,2.1,r));
+   h=fract(h*173.);
+   float size=.74+.38*fract(h*13.),heading=fract(h*57.)<.5?1.:-1.;
+   float x=q.x-(column+.5)*.56-.12*(fract(h*31.)-.5)-.05*sin(q.y*.9+h*40.);
+   float y=q.y*heading/.72+fract(h*71.),n=floor(y),side=2.*mod(n,2.)-1.;
+   float j=snowHash(vec2(n,column+7.*float(k)));
+   vec2 d=vec2(x*heading-side*.085-.035*(j-.5),(y-n-.5)*.72+.11*(fract(j*7.)-.5));
+   d.x-=side*.17*d.y;
+   d/=size;
+   vec2 sole=(d-vec2(0.,.05))/vec2(.050,.100),heel=(d+vec2(0.,.105))/vec2(.037,.047);
+   float a=dot(sole,sole),b=dot(heel,heel),soft=.28+pixel*10.;
+   float fresh=.25+.75*fract(j*19.);
+   sum.x=max(sum.x,fresh*(1.-smoothstep(1.-soft,1.+soft,min(a,1.1*b))));
+   vec2 wall=a<b?sole*(smoothstep(.35,.9,a)-smoothstep(.95,1.5,a)):heel*(smoothstep(.35,.9,b)-smoothstep(.95,1.5,b));
+   sum.yz-=fresh*heading*(wall*mat2(co,si,-si,co));
  }
- return sum;
+ return sum*sharp;
 }
-// Open ground: \`deep\` is untouched snow, \`worn\` is walked or driven flat.
-vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slope){
- float range=length(eye),near=1.-smoothstep(18.,55.,range),mid=1.-smoothstep(120.,420.,range);
- vec3 wide=mid>0.?snowDrift(p.xz*.37):vec3(.5,0.,0.);
+// Open ground: 'deep' is untouched snow, 'worn' is walked or driven flat,
+// 'foot' the share of trails in use. 'dir' is the walking direction.
+vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slope,float foot,vec2 way,vec2 dir){
+ float range=length(eye),near=1.-smoothstep(18.,55.,range),mid=1.-smoothstep(140.,460.,range);
+ // Wind lays soft drifts across its path.
+ vec3 wide=mid>0.?snowDrift(mat2(.82,.57,-.57,.82)*p.xz*vec2(.085,.21)):vec3(.5,0.,0.);
  vec3 fine=near>0.?snowDrift(p.xz*3.1):vec3(.5,0.,0.);
- slope+=mid*.30*wide.yz*deep+near*(.22+.20*worn)*fine.yz;
- if(near>0.&&worn>.02){
-   vec3 steps=snowSteps(p.xz,.42+.5*worn);
-   slope+=near*steps.yz*.42*worn;
-   dirt+=near*steps.x*.10*worn;
+ slope+=mid*.13*(wide.yz*mat2(.82,.57,-.57,.82))*deep+near*(.10+.24*worn)*fine.yz;
+ float dent=0.;
+ if(foot>.01&&range<60.){
+   vec3 steps=snowSteps(way,foot,length(fwidth(way)));
+   slope+=.95*(steps.y*vec2(dir.y,-dir.x)+steps.z*dir);
+   dent=steps.x;
  }
- vec3 s=snowLit(c,p,eye,1.,deep*(1.-dirt));
+ vec3 s=snowLit(c,p,eye,1.,deep*(1.-dirt)*(1.-dent));
  vec2 key=daylight?sunVector.xz:vec2(.5,.3);
- s*=clamp(1.+dot(slope,key)*(daylight?.2+.7*min(1.,sunLight.r):.5),.55,1.22);
+ s*=clamp(1.+dot(slope,key)*(daylight?.2+.7*min(1.,sunLight.r):.4),.55,1.22);
+ s*=1.-dent*vec3(.23,.20,.15);
  // Grit, sand and salt turn trampled snow grey, then brown.
  s*=mix(vec3(1.),vec3(.60,.575,.55),clamp(dirt+.10*(1.-wide.x)*worn,0.,1.));
  if(near>0.&&worn>.1){
@@ -134,12 +168,49 @@ vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slo
  }
  return mix(c,s,clamp(1.-(1.-deep)*(1.-.92*worn),0.,1.));
 }
+const vec4 snowWays[${snowRoutes.length}]=vec4[](${snowRoutes.map((r) => `vec4(${r.slice(0, 4).map(f)})`)});
+const float snowWidths[${snowRoutes.length}]=float[](${snowRoutes.map((r) => f(r[4]))});
+// Parks, squares and yards. Paths are packed, the rest is left to drift.
+vec3 snowPlain(vec3 c,vec3 p,vec3 eye,float park,vec2 tilt,float water,float cleared){
+ // The map blurs the shore over some metres. Snow needs firm ground.
+ float dry=(1.-smoothstep(.0,.22,water))*smoothstep(.12,.45,p.y);
+ if(dry<=0.)return c;
+ vec2 at=p.xz;
+ // Without a planned route feet follow a winding line, found as the
+ // contour of slow noise and measured in metres through its slope.
+ vec3 bend=snowDrift(at/27.+5.);
+ float ragged=snowDrift(at*.8).x-.5;
+ float d=abs(bend.x-.5)*27./max(.35,length(bend.yz))+.5*ragged;
+ float trodden=(1.-smoothstep(.55,1.35,d))*mix(.95,.8,park);
+ float a=floor(atan(bend.y,-bend.z)*5.0930+.5)/5.0930;
+ vec2 dir=vec2(cos(a),sin(a));
+ if(all(greaterThan(at,vec2(${f(bounds[0][0] - 6)},${f(bounds[1][0] - 6)})))&&all(lessThan(at,vec2(${f(bounds[0][1] + 6)},${f(bounds[1][1] + 6)})))){
+   trodden=0.;
+   float best=1e3;
+   for(int i=0;i<${snowRoutes.length};i++){
+     vec2 o=snowWays[i].xy,l=snowWays[i].zw-o;
+     float gap=length(at-o-l*clamp(dot(at-o,l)/dot(l,l),0.,1.))/snowWidths[i];
+     if(gap<best){best=gap;dir=normalize(l);}
+   }
+   trodden=1.-smoothstep(.70,1.35,best+.45*ragged);
+ }
+ // The station forecourt is walked from wall to kerb.
+ vec2 hall=mat2(.9985,.054,-.054,.9985)*(at-vec2(140.5,395.5));
+ float plaza=1.-smoothstep(0.,7.,max(abs(hall.x+16.)-80.,abs(hall.y-6.)-14.)+4.*ragged);
+ if(plaza>0.){trodden=max(trodden,.80*plaza);dir=vec2(.9985,-.054);}
+ vec2 way=vec2(dot(at,vec2(dir.y,-dir.x)),dot(at,dir));
+ vec3 s=snowGround(c,p,eye,mix(.97,.10,trodden),.96*trodden,.13*trodden,tilt*(park>.3?1.4:.8),.04+.80*trodden,way,dir);
+ return mix(c,s,snowPatch(at*.6)*dry*mix(1.,.16,cleared));
+}
 // Streets, measured across (st.x) and along (st.y) in metres.
 vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float patches,float wear){
  float x=abs(st.x),edge=halfWidth-x,range=length(eye);
  float near=1.-smoothstep(16.,60.,range),far=smoothstep(120.,420.,range);
  float cover=snowPatch(p.xz*.6);
- vec2 along=normalize(dFdx(p.xz)*dFdy(st.y)-dFdy(p.xz)*dFdx(st.y)+1e-6);
+ // World direction of the strip, from the slope of its own coordinate.
+ vec2 u=dFdx(p.xz),v=dFdy(p.xz);
+ vec2 dir=normalize((dFdx(st.y)*vec2(v.y,-v.x)+dFdy(st.y)*vec2(-u.y,u.x))*sign(u.x*v.y-u.y*v.x)+1e-7);
+ float foot=0.;
  float deep,worn,dirt;
  vec2 slope=vec2(0.);
  if(kind==${strip.road}.){
@@ -163,8 +234,9 @@ vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float 
    slope=vec2(0.);
    worn*=mix(1.,.72,far);
  }else if(kind==${strip.pavement}.){
-   float u=x-halfWidth;
-   float path=smoothstep(.35,.85,u)*(1.-smoothstep(1.35,1.9,u));
+   float in_=x-halfWidth;
+   float path=smoothstep(.35,.85,in_)*(1.-smoothstep(1.35,1.9,in_));
+   foot=.06+.80*path;
    deep=.96*(1.-path)+.25*wear;
    worn=1.02*path;
    dirt=.20*path+.05+.10*wear*path;
@@ -183,18 +255,18 @@ vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float 
  }else{
    deep=0.;worn=.34+.5*wear;dirt=.6;
  }
- return snowGround(c,p,eye,deep*cover,worn*cover,dirt,slope);
+ return snowGround(c,p,eye,deep*cover,worn*cover,dirt,slope,foot,st,dir);
 }
-// A window ledge, cornice or balcony slab \`step_\` below this point of a
+// A window ledge, cornice or balcony slab 'step_' below this point of a
 // wall carries a rounded cushion.
 vec3 snowLedge(vec3 c,float on,float bright,vec3 p){
- return mix(c,snowLit(c,p,cameraPosition-p,bright,.6),clamp(on,0.,1.)*smoothstep(.15,.6,snowCover));
+ return mix(c,snowLit(c*.45,p,cameraPosition-p,bright,.6),clamp(on,0.,1.)*smoothstep(.15,.6,snowCover));
 }
 `;
 
 // Geometry that exists only in winter.
 let banks, lights, streets = 0, checked = 0;
-export function furnish(scene, eye, cover) {
+export function furnish(scene, eye, cover, clearNight) {
   if (!cover && !banks) return;
   banks ??= snowBanks(scene);
   const now = performance.now();
@@ -206,11 +278,7 @@ export function furnish(scene, eye, cover) {
     streets = count;
   }
   banks.update(eye, cover);
-  // Only the ?snow link shows northern lights. It carries the Simulated
-  // label, and measured weather never claims them.
-  if (lights === undefined) {
-    const query = new URLSearchParams(location.search);
-    lights = query.has("snow") && (query.has("aurora") || auroraNight(Date.now())) ? aurora(scene) : null;
-  }
-  lights?.(cover < 1 ? 0 : (1 - sky.dayMix.value) * sky.skyParams.value[3]);
+  // Northern lights belong to the simulated clear night of an ?aurora link.
+  lights ??= clearNight ? aurora(scene) : false;
+  if (lights) lights((1 - sky.dayMix.value) * sky.skyParams.value[3]);
 }

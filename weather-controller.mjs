@@ -69,7 +69,7 @@ export function createWeather(
     else wake();
   }
   function select(key) {
-    if (!["off", "rain", "snow", "live"].includes(key)) return;
+    if (!["off", "rain", "snow", "frost", "live"].includes(key)) return;
     if (mode !== key) {
       pause();
       if (mode === "off") doc.addEventListener("visibilitychange", visibility);
@@ -131,7 +131,7 @@ export function createWeather(
     strength = filmStrength(wet);
     // Live cover follows the depth measured at Kaisaniemi.
     if (mode !== "off")
-      snowfall?.(mode === "snow" ? 1 : mode === "live" ? coverFor(snapshot.station?.snow_aws) : 0);
+      snowfall?.(mode === "snow" || mode === "frost" ? 1 : mode === "live" ? coverFor(snapshot.station?.snow_aws) : 0);
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
   }

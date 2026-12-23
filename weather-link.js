@@ -16,7 +16,7 @@ export function weatherWithBadge(options) {
             ? "Weather error"
             : mode === "rain"
               ? "Rain preview"
-              : mode === "snow"
+              : mode === "snow" || mode === "frost"
                 ? "Snow preview"
                 : !online
                   ? "FMI paused"
