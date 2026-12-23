@@ -414,10 +414,13 @@ function groundMesh(entry, data, tex) {
    c=mix(c,paving,fade);
  }
  #endif
+ // Winter grass is less blue in shade than stone is. Snow is not.
+ float straw=min(1.,2.*park)*(1.-season.x);
  #ifdef SNOW
+ straw*=1.-snowPatch((cameraPosition-eyeVector).xz*.6);
  c=snowPlain(c,cameraPosition-eyeVector,eyeVector,park,terrainNormal.xz,water,cleared);
  #endif
- if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(1.07,1.,.86),min(1.,2.*park)*(1.-season.x)),vec3(1.),exposure);groundSun(exposure);}
+ if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  float gloss=.16;
  if(roadFilm>0.&&water<.01&&dist<160.){
