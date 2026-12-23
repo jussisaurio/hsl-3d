@@ -148,7 +148,7 @@ const treeMaterial = new T.ShaderMaterial({
       vec4 form=isSpruce?form1:isPine?form2:form0;
       float reach=min(1.,length(p.xz)*1.6);
       if(birch){
-        p.xz*=.86;
+        p.xz*=medium?.93:.86;
         if(!wood)p.y-=(.05+.2*along*along)*reach;
       }
       if(!isSpruce)p.xz*=1.+reach*.13*sin(seed*19.+4.*p.y+3.*p.x);
