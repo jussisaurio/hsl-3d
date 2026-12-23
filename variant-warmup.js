@@ -1,6 +1,7 @@
 import { WebGLRenderTarget } from "three";
 import { asVariant, litMaterials } from "./lit-shader.js";
 import { cityCompileTarget } from "./optics.js";
+import { programReady } from "./presentation/program-ready.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const idle = () => new Promise((resolve) =>
@@ -63,10 +64,12 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
       // A tile can leave while its programs link.
       const alive = () => renderer.info.programs.includes(program);
       while (alive() && !program.isReady()) await pause(16);
+      await programReady(renderer, program);
       // Drawing to the canvas would show. Compact devices build on demand.
       if (!target || !alive() || !object.material || !object.geometry) continue;
       await turn(quiet);
       submit(() => drawOnce(renderer, object, camera));
+      renderer.hold?.();
     }
   } finally {
     target?.dispose();

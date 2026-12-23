@@ -632,7 +632,7 @@ export function bindTile(renderer,camera,betweenFrames = false) {
   for (let remaining = bindings.length; remaining > 0; remaining--) {
     const mesh = bindings.shift();
     const program = renderer.properties.get(mesh.material).currentProgram;
-    if (program && !program.isReady()) {
+    if (program && !(program.isReady() && program.getUniforms())) {
       bindings.push(mesh);
       if (performance.now() - start > 2) break;
       continue;

@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+let clock = 0;
+performance.now = () => clock;
+globalThis.requestAnimationFrame = (run) => setImmediate(() => run((clock += 16)));
+const T = await import("three");
+const { firstMinute } = await import("../presentation/first-minute.js");
+const { warmup } = await import("../presentation/warmup-state.js");
+
+function setup({ latency = 1 } = {}) {
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(), props = new Map(), drawn = [];
+  let bound = null, busy = 0, asked = 0;
+  const renderer = {
+    sceneSamples: 4, autoClear: true, capabilities: { maxSamples: 4 }, info: { programs: [] },
+    extensions: { has: () => true }, properties: { get: (m) => props.get(m) ?? {}, has: (m) => props.has(m) },
+    getRenderTarget: () => bound, setRenderTarget: (t) => { bound = t; },
+    async compileAsync(objects) {
+      objects.traverse(({ material }) => {
+        const program = { id: material.name, left: latency, isReady: () => program.left-- <= 0,
+          getUniforms: () => { asked++; return {}; } };
+        renderer.info.programs.push(program);
+        props.set(material, { currentProgram: program });
+      });
+    },
+    adopt() {}, settled: () => --busy <= 0, hold() { busy = 2; },
+    render(object) {
+      const { drawRange, instanceCount } = object.geometry;
+      drawn.push({ name: object.name, count: drawRange.count, instanceCount, samples: bound?.samples, visible: object.visible });
+    },
+  };
+  const mesh = (name, program = name) => {
+    const object = new T.Mesh(new T.BoxGeometry(), new T.ShaderMaterial());
+    object.name = name;
+    object.material.name = program;
+    scene.add(object);
+    return object;
+  };
+  const states = [];
+  warmup.subscribe(({ done, total, ready }) => states.push({ done, total, ready }));
+  const run = (options = {}) => firstMinute({ renderer, scene, camera, quality: () => 1,
+    arrived: () => true, covered: () => true, passes: async () => {}, ...options });
+  return { mesh, drawn, states, run, renderer, scene };
+}
+
+test("hidden meshes are drawn once per kind, off screen, and left as they were", async () => {
+  const { mesh, drawn, states, run, renderer } = setup();
+  const ground = mesh("ground"), kit = mesh("kit");
+  mesh("ground too", "ground");
+  kit.visible = false;
+  kit.geometry.setDrawRange(0, 0);
+  await run();
+  assert.deepEqual(drawn.map(({ name }) => name).sort(), ["ground", "kit"]);
+  assert(drawn.every(({ count, samples, visible }) => count === 3 && samples === 4 && visible));
+  assert.equal(kit.visible, false);
+  assert.equal(kit.geometry.drawRange.count, 0);
+  assert(!Object.hasOwn(ground, "onBeforeRender") && renderer.autoClear);
+  assert.equal(renderer.getRenderTarget(), null);
+  const last = states.at(-1);
+  assert(last.ready && last.done === last.total);
+  assert(states.every(({ done, total }) => done <= total));
+});
+
+test("a mesh that arrives late is still waited for", async () => {
+  const { mesh, drawn, states, run } = setup();
+  mesh("ground");
+  let polls = 0;
+  await run({ arrived: () => ++polls > 20 || (polls === 12 && !mesh("tram")) });
+  assert(drawn.some(({ name }) => name === "tram"));
+  assert(states.at(-1).ready);
+});
+
+test("the work stops, and says so, once the title is gone", async () => {
+  const { mesh, drawn, states, run } = setup({ latency: 1e9 });
+  mesh("ground");
+  let frames = 0;
+  await run({ covered: () => ++frames < 5 });
+  assert.equal(drawn.length, 0);
+  assert(states.at(-1).ready);
+});

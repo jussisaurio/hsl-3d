@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { drawWhenReady } from "../presentation/ready-draw.js";
+
+// The part of Three's renderer that matters here: a draw asks its program
+// for the uniforms, and only the first question reaches the driver.
+function fake() {
+  let now = 0;
+  const log = [], driver = { busy: false };
+  const gl = {
+    SIGNALED: 1, isContextLost: () => false, flush() {}, deleteSync() {},
+    fenceSync: () => ({}), getSyncParameter: () => (driver.busy ? 0 : 1),
+  };
+  const renderer = {
+    info: { programs: [] }, getContext: () => gl,
+    render(root) {
+      for (const object of root.objects) this.renderBufferDirect(null, null, null, object.material, object, null);
+    },
+    renderBufferDirect(camera, scene, geometry, material, object) {
+      material.program.getUniforms();
+      log.push(object.name);
+    },
+  };
+  const missed = [], city = { objects: [] }, pass = { objects: [] };
+  drawWhenReady(renderer, { views: [city], missed: (root) => missed.push(root), clock: () => now });
+  const mesh = (name, ready = true) => {
+    const program = { ready, asked: 0, isReady: () => program.ready, getUniforms() {
+      if (!program.uniforms) program.asked++;
+      return (program.uniforms = {});
+    } };
+    renderer.info.programs.push(program);
+    return { name, program, userData: {}, material: { program } };
+  };
+  const draw = (root) => {
+    now += 16;
+    log.length = missed.length = 0;
+    renderer.render(root, null);
+    return log.join();
+  };
+  return { renderer, driver, city, pass, mesh, draw, missed };
+}
+
+test("an object waits outside the picture until its program has linked", () => {
+  const { city, mesh, draw, missed } = fake();
+  const tram = mesh("tram", false);
+  city.objects.push(tram);
+  assert.equal(draw(city), "");
+  assert.deepEqual(missed, [city]);
+  assert.equal(tram.program.asked, 0);
+  tram.program.ready = true;
+  assert.equal(draw(city), "tram");
+  assert.deepEqual(missed, []);
+});
+
+test("nobody asks a driver that still builds pipelines", () => {
+  const { renderer, driver, city, mesh, draw } = fake();
+  city.objects.push(mesh("ground"));
+  draw(city);
+  assert.equal(draw(city), "ground");
+  driver.busy = true;
+  renderer.hold();
+  const tram = mesh("tram");
+  city.objects.push(tram);
+  assert.equal(draw(city), "ground");
+  assert.equal(draw(city), "ground");
+  assert.equal(tram.program.asked, 0);
+  driver.busy = false;
+  assert.equal(draw(city), "ground,tram");
+});
+
+test("what is on screen never vanishes for a change of light", () => {
+  const { driver, renderer, city, mesh, draw } = fake();
+  const wall = mesh("wall"), dusk = mesh("dusk", false);
+  city.objects.push(wall);
+  assert.equal(draw(city) || draw(city), "wall");
+  driver.busy = true;
+  renderer.hold();
+  wall.material.program = dusk.program;
+  assert.equal(draw(city), "wall");
+});
+
+test("passes and vital objects draw at once", () => {
+  const { city, pass, mesh, draw } = fake();
+  pass.objects.push(mesh("finish", false));
+  assert.equal(draw(pass), "finish");
+  const stored = mesh("stored", false);
+  stored.userData.vital = true;
+  city.objects.push(stored);
+  assert.equal(draw(city), "stored");
+});
+
+test("only a few programs start in one frame", () => {
+  const { city, mesh, draw } = fake();
+  for (let i = 0; i < 7; i++) city.objects.push(mesh(String(i), false));
+  draw(city);
+  for (const { program } of city.objects) program.ready = true;
+  assert.equal(draw(city), "0,1,2");
+  assert.equal(draw(city), "0,1,2,3,4,5");
+  assert.equal(draw(city), "0,1,2,3,4,5,6");
+});
