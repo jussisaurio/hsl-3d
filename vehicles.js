@@ -704,6 +704,8 @@ const paintShader = new T.ShaderMaterial({
  #ifdef CABIN
  saloon=(finish==0. && coachNormal.x*local.x<-.5 && h>.6 && h<2.72)
    ||(finish>=${vehicleFinish.matte}. && finish<=${coachFinish.passenger}.)||finish>=${headFinish.skin}.;
+ #elif defined(CARRIAGE)
+ saloon=finish>=${railFinish.lining}. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.);
  #endif
  vec3 c=albedo*(ambient*(.87+.28*n.y)+direct*key)*ao;
  #if !defined(PREVIEW) && !defined(DECK) && !defined(GLAZING)
@@ -972,7 +974,7 @@ const paintShader = new T.ShaderMaterial({
     #endif
  }
  #ifdef CARRIAGE
- if(finish>=${railFinish.lining}. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.)){
+ if(saloon){
    if(finish==${headFinish.skin}. && faceReady){
      vec3 neutral=cheekColour(identity.x);
      albedo*=pow(clamp(complexion(restHead,neutral,identity)/neutral,vec3(.07),vec3(1.68)),vec3(1.87));
@@ -1000,9 +1002,9 @@ const paintShader = new T.ShaderMaterial({
  #ifdef SNOW
  #if !defined(PREVIEW) && !defined(DECK)
  #ifdef EMU
- if(h>3.9)
+ if(h>3.9&&!saloon)
  #else
- if(h>2.55)
+ if(h>2.55&&!saloon)
  #endif
  gl_FragColor.rgb=mix(gl_FragColor.rgb,snowOn(gl_FragColor.rgb,n,V),.86);
  #endif

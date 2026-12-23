@@ -106,7 +106,9 @@ const axes = `
  cabinZ=mat3(m)*vec3(joint[1].x,0.,joint[1].y);
  #endif
  #ifdef CABIN
- room=saloonField(position,normal);
+ // The middle ceiling panel spans both strips. Its corners sit right beside
+ // them, so read the light nearer to the centre of the panel.
+ room=saloonField(normal.y<-.9&&abs(position.x)<.6?vec3(.3*position.x,position.yz):position,normal);
  // The nearest street lamp, seen from this corner of the cabin.
  lampRay=vec4(0.);
  vec2 st=(wp.xz-lampCorner)/384.;
@@ -130,6 +132,21 @@ const shared = `
    float d=id<1.?abs(length(q)-.2):id<2.?abs(max(a.x,a.y)-.17):id<3.?max(a.x-.04,a.y-.22):max(a.y-.04,a.x-.22);
    float mark=1.-smoothstep(.035,.05+px,d);
    return c*(.75+.5*smoothstep(.5,.36,max(a.x,a.y)))+mark*(daylight?vec3(.4,.43,.42):vec3(.3,.37,.3));
+ }
+ // Newsprint: a masthead, a picture and columns of lines too small to read.
+ // All of it greys out before the lines alias.
+ float newsprint(){
+ vec2 q=vec2(mapUV.x,fract(mapUV.y*2.));
+ float fine=1.-smoothstep(.25,.7,fwidth(q.y*46.));
+ float column=step(abs(fract(q.x*4.)-.5),.455)*step(abs(q.x-.5),.46);
+ float line=step(.45,fract(q.y*46.))*step(.12,fract(sin(floor(q.y*46.)*12.9+floor(q.x*4.)*78.2)*437.5)*1.2+.5-fract(q.x*4.)*.6);
+ float ink=mix(.4,line,fine)*column*step(q.y,.8)*step(.05,q.y);
+ if(mapUV.y>.5){
+   vec2 photo=abs(q-vec2(.68,.55))-vec2(.25,.17);
+   if(max(photo.x,photo.y)<0.)ink=.45+.35*sin(q.x*19.+2.*sin(q.y*13.));
+   ink=max(ink,step(abs(q.y-.9),.045)*step(abs(q.x-.4),.32)*.95);
+ }
+   return ink;
  }
  vec3 toCabin(vec3 d){return vec3(dot(d,cabinX),d.y,dot(d,cabinZ));}
  vec3 hash3(vec2 p){
@@ -188,7 +205,8 @@ const saloon = `
  varying vec4 lampRay;
  vec3 saloonLight(vec3 p,vec3 n,float key){
    if(daylight){
-     vec3 light=vec3(.72,.82,.95)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y;
+     // A little under the street, as it is to eyes used to the daylight.
+     vec3 light=vec3(.63,.72,.835)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y;
      return key>.001?light+vec3(1.9,1.68,1.36)*sunLight*key*opening(p,toCabin(sunVector),.004):light;
    }
    vec3 light=vec3(1.,.83,.62)*(room.y*.3+room.z*.72);
@@ -365,19 +383,7 @@ const cabinFinish = `
      c*=smoothstep(.0,.03,frame)*fill;
      c+=.05*cabinMirror(local,rl,60.)*(.5+4.*fres);
    }else if(${is("paper")}){
-     // Newsprint: a masthead, a picture and columns of lines too small to
-     // read. All of it greys out before the lines alias.
-     vec2 q=vec2(mapUV.x,fract(mapUV.y*2.));
-     float fine=1.-smoothstep(.25,.7,fwidth(q.y*46.));
-     float column=step(.06,abs(fract(q.x*4.)-.5)*2.-.0)*step(abs(q.x-.5),.46);
-     float line=step(.45,fract(q.y*46.))*step(.12,fract(sin(floor(q.y*46.)*12.9+floor(q.x*4.)*78.2)*437.5)*1.2+.5-fract(q.x*4.)*.6);
-     float ink=mix(.4,line,fine)*column*step(q.y,.8)*step(.05,q.y);
-     if(mapUV.y>.5){
-       vec2 photo=abs(q-vec2(.68,.55))-vec2(.25,.17);
-       if(max(photo.x,photo.y)<0.)ink=.45+.35*sin(q.x*19.+2.*sin(q.y*13.));
-       ink=max(ink,step(abs(q.y-.9),.045)*step(abs(q.x-.4),.32)*.95);
-     }
-     c*=1.-.62*ink;
+     c*=1.-.62*newsprint();
    }else if(${is("screen")}){
      vec2 q=vec2(mapUV.x,(1.+mapUV.y)/3.);
      c=riding&&${sign.active}?pow(texture2D(instruments,q).rgb,vec3(2.))*(daylight?1.5:1.15):vec3(.004,.012,.018);
@@ -540,6 +546,7 @@ const carriageLight = `
      coat_=vec3(1.,.85,.66)*(.1*pow(lampLine,9.)+.2*pow(lampLine,60.))*(1.+.5*grain)+pane*.1*opening(p,rl,.15)*(.3+fres);
      coat_+=vec3(.039,.022,.018)*(1.-smoothstep(.0,.053,abs(h-2.059)));
    }
+   if(finish==${railFinish.paper}.)surface*=1.-.62*newsprint();
    if(finish==${railFinish.threshold}.){
      vec2 grid=p.xz*48.;
      float d=length(fract(grid)-.5);
@@ -754,9 +761,20 @@ const windowFinish = `
    if(frost>.02&&onboard&&!rear){
      // Warm breath on cold glass. It clings to the sill and the corners and
      // leaves the middle of the pane clear.
-     vec2 corner=min(mapUV,1.-mapUV);
-     float cling=.05*sin(pane.x*13.+2.*sin(pane.y*9.))+.03*sin(pane.x*41.);
-     float fog=frost*max(smoothstep(.27,-.02,corner.y+cling),.8*smoothstep(.13,-.02,corner.x+cling));
+     float cling=.05*sin(pane.x*13.+2.*sin(pane.y*9.))+.02*sin(pane.x*41.);
+     vec2 rim=vec2(min(mapUV.x,1.-mapUV.x)*1.3,h-1.4);
+     #if defined(HALF_WIDTH) && !defined(EMU)
+     // One long pane runs behind several posts.
+     #ifdef ARTICULATED
+     float along=local.z-CAR_PITCH*floor(local.z/CAR_PITCH+.5);
+     #else
+     float along=local.z;
+     #endif
+     if(side>.5)rim.x=min(rim.x,abs(fract(along/BAY_PITCH+BAY_PHASE)-.5)*BAY_PITCH);
+     #elif defined(EMU)
+     rim.y=h-1.66;
+     #endif
+     float fog=frost*max(smoothstep(.34,.02,rim.y+cling),.85*smoothstep(.24,.04,rim.x+cling-.12*smoothstep(1.2,.2,rim.y)));
      vec3 breath=daylight?vec3(.6,.66,.72)*skyLight:vec3(.13,.115,.1);
      coated=mix(coated,breath,.72*fog/(alpha+.72*fog+.001));
      alpha+=.72*fog*(1.-alpha);

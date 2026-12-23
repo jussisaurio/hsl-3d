@@ -24,6 +24,9 @@ const materials = {
   desk: { id: 46, moving: true },
   gauge: { id: 47, moving: true },
   toggle: { id: 48, moving: true },
+  // Left behind by riders. Light things that the bake should not shade.
+  paper: { id: 49, moving: true },
+  luggage: { id: 50, moving: true },
 };
 export const carriageFinish = Object.freeze(
   Object.fromEntries(
