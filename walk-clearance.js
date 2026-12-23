@@ -3,6 +3,7 @@ import { onLand } from "./domain/fleet-assets.js";
 import { fleetBodies } from "./domain/fleet.js";
 import { bodyGap, nearBody } from "./domain/vehicle-footprint.js";
 import { walkingProfile, carBlocks, roadClearance } from "./domain/street.js";
+import { anyFootprint, hasFootprints } from "./domain/footprints.js";
 import { pasilaPiers, supports, west, north, pierRadius } from "./pasila.js";
 
 const piers = [];
@@ -52,13 +53,15 @@ export function createWalkSweep() {
   const nearby = [],
     traffic = [];
   const shelters = [];
-  let count, shelterCount, startX, startZ;
+  let count, shelterCount, startX, startY, startZ;
   function occupied(x, z, fromX = startX, fromZ = startZ) {
     if (streetBlocked(x, z, traffic)) return true;
     for (let i = 0; i < shelterCount; i++)
       if (crossesShelter(shelters[i], x, z, fromX, fromZ)) return true;
     for (let i = 0; i < count; i++) if (inside(nearby[i], x, z)) return true;
-    return false;
+    // A walker in the concourse passes below whatever stands on the square.
+    return anyFootprint(x, z, (piece) =>
+      !(startY < piece.y) && crossesShelter(piece, x, z, fromX, fromZ));
   }
   return function walkObstacles(eye, end, vehicles, filter, cars, stops) {
     count = 0;
@@ -66,6 +69,7 @@ export function createWalkSweep() {
     const travel = Math.max(Math.abs(end.x - eye.x), Math.abs(end.z - eye.z));
     const padding = walkingProfile.radius;
     startX = eye.x;
+    startY = eye.y;
     startZ = eye.z;
     shelterCount = 0;
     const { halfLength, halfDepth } = shelterLayout.walker;
@@ -122,7 +126,8 @@ export function createWalkSweep() {
       Math.min(eye.x, end.x) <= right &&
       Math.max(eye.z, end.z) >= top &&
       Math.min(eye.z, end.z) <= bottom;
-    return count || traffic.length || shelterCount || station ? occupied : null;
+    return count || traffic.length || shelterCount || station || hasFootprints()
+      ? occupied : null;
   };
 }
 
