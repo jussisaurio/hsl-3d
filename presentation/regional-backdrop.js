@@ -11,27 +11,16 @@ import { uploadSlot } from "../uploads.js";
 
 const retryDelay = 15000;
 
-// The map ends at sea, ten kilometres off the harbour. Draw its outermost
-// strip on past the horizon, or the sheet ends in a straight edge.
+// The map ends at open sea ten kilometres off the harbour. Draw its southern
+// strip on past the horizon, or the sea stops in a straight edge.
 const beyond = 60000;
-const west = Math.min(...regionSheets().map((s) => s.dx)), east = Math.max(...regionSheets().map((s) => s.dx));
-const north = Math.min(...regionSheets().map((s) => s.dz)), south = Math.max(...regionSheets().map((s) => s.dz));
-export function reachOut(geo, { dx, dz }) {
-  const low = [dx === west, dz === north], high = [dx === east, dz === south];
-  if (![...low, ...high].includes(true)) return geo;
+const south = Math.max(...regionSheets().map((s) => s.dz));
+export function reachOut(geo, { dz }) {
+  if (dz !== south) return geo;
   const at = geo.getAttribute("position").array;
-  for (let i = 0; i < at.length; i++) {
-    const axis = i % 3 >> 1;
-    if (i % 3 === 1) continue;
-    if (low[axis] && at[i] === 0) at[i] = -beyond;
-    else if (high[axis] && at[i] === regionSpan) at[i] += beyond;
-  }
-  for (const { min, max } of geo.userData.rows ?? []) {
-    if (low[0]) min.x -= beyond;
-    if (high[0]) max.x += beyond;
-    if (low[1] && min.z < 1) min.z -= beyond;
-    if (high[1] && max.z > regionSpan - 1) max.z += beyond;
-  }
+  for (let i = 2; i < at.length; i += 3) if (at[i] === regionSpan) at[i] += beyond;
+  const { rows } = geo.userData;
+  if (rows) rows.at(-1).max.z += beyond;
   geo.computeBoundingSphere();
   return geo;
 }

@@ -1,4 +1,4 @@
-import { originX, originZ } from "./grid.js";
+import { originX, originZ, tileSize } from "./grid.js";
 import { regionalMap, rasterTiles } from "./map-frame.js";
 
 // The shipped backdrop uses XYZ zoom 11. The parent level also ships
@@ -8,6 +8,12 @@ export const regionPixels = 1024;
 export const regionGridBounds = rasterTiles(regionalMap, regionZoom);
 export const regionSpan = regionGridBounds.size;
 export const regionTiles = regionGridBounds.scale;
+// The same bounds in scene metres.
+export const regionEdge = {
+  west: (regionGridBounds.west * regionTiles - originX) * tileSize,
+  east: (regionGridBounds.east * regionTiles - originX) * tileSize,
+  north: (regionGridBounds.north * regionTiles - originZ) * tileSize,
+};
 const parent = rasterTiles(regionalMap, regionZoom - 1);
 
 export function bundledVector(level, x, y) {
