@@ -94,6 +94,7 @@ export function prepareWalkers(entry, lanes) {
         // About half of them stop for a chat on longer lanes.
         const rest = pause < 0.5 && length > 14 ? speed * (9 + 40 * pause) : 0;
         const stop = length * (0.3 + 0.4 * at);
+        const start = leader.start + 2;
         for (let k = 0; k < size; k++) {
           const p = people[i + k];
           const behind = k === 2 ? 0.72 : 0;
@@ -101,7 +102,7 @@ export function prepareWalkers(entry, lanes) {
           p.attendance = leader.attendance;
           p.speed = speed;
           p.offset = middle + (k === 2 ? 0 : (k ? 0.5 : -0.5) * beside);
-          p.start = leader.start + (k === 2 ? -behind : 0) + 2;
+          p.start = start - behind;
           p.rest = rest;
           p.stop = stop - behind;
           p.face = k === 2 ? 0 : k ? -1 : 1;

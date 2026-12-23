@@ -280,11 +280,11 @@ export function assemblePerson(close) {
     ([y, w, back], s, c) => [w * s, y, -0.012 + back * (c > 0 ? 0.3 * c : c)],
   );
   // The folded hood is the largest thing that would vanish at this range.
-  rings(26, 0, 0, -0.106, pick(hood, 1, 3, 6), 6);
+  rings(26, 0, 0, -0.106, pick(hood, 1, 3, 6), 5);
   neckline(pick(collar, 0, 2, 4), 7);
   rings(3, 0, 0, -0.165, pick(backpack, 1, 3, 5), 6, 0.72);
   for (const side of [-1, 1]) {
-    rings(4, side, side * 0.088, 0, pick(trouser, 1, 3, 5, 7, 9, 12), 5);
+    rings(4, side, side * 0.088, 0, pick(trouser, 1, 3, 5, 8, 12), 5);
     shoes(side, pick(shoe, 1, 3, 6, 9), 5);
     rings(7, side, side * 0.19, 0, pick(sleeve, 1, 3, 6, 8, 11), 5);
     rings(9, side, side * 0.19, 0, pick(hand, 0, 2, 5), 4);
