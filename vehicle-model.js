@@ -24,7 +24,7 @@ const steel = "#95a7b6",
   silver = "#dbe6f5";
 // Keep primitive indices until this final expansion. The train light atlas
 // depends on triangle order, including repeated corners between chart edges.
-function assemble(parts, mode) {
+export function assemble(parts, mode) {
   const mirrored = isCoach(mode);
   let count = 0;
   for (const { g } of parts) count += g.index?.count ?? g.attributes.position.count;

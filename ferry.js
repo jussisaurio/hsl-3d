@@ -172,6 +172,9 @@ export function ferry({ part, box, near, layout = ferryLayout }) {
   );
   box(0, sill + 3.14, 0, 0.16, 3.1, 0.16, white);
   box(0, sill + 3.21, 0, 3.4, 0.12, 0.17, white);
+  // Sidelights on the wheelhouse, red to port and green to starboard.
+  box(-bridgeSide - 0.3, sill + 1.74, 0, 0.16, 0.2, 0.3, "#ff2a1a", 0, 2);
+  box(bridgeSide + 0.3, sill + 1.74, 0, 0.16, 0.2, 0.3, "#17f06a", 0, 2);
   box(0, sill + 4.77, 0, 0.18, 0.21, 0.18, lamp, 0, 2);
   if (!near) return;
   promenade(part, layout.riders);
