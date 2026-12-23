@@ -33,7 +33,7 @@ vec3 shown(vec3 c){
  if(daylight){
   // Deepen the darks by their brightness. Taking a fixed amount from each
   // channel would turn a grey shade navy.
-  c*=max(.42,1.116-.058*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
+  c*=max(.66,1.116-.045*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
   float peak=max(c.r,max(c.g,c.b)),over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
   return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
  }

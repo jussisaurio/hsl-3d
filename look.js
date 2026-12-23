@@ -28,7 +28,9 @@ vec3 horizonColor(vec3 ray) {
 vec3 relight() {
  if(skyParams.z>=1.)return vec3(1.);
  const vec3 fill=vec3(.65,.73,.83), key=vec3(.55,.46,.35);
- return mix((fill*skyLight+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
+ // Lit walls and paving return part of the skylight without its blue.
+ vec3 around=mix(vec3(dot(skyLight,vec3(.333))),skyLight,.5);
+ return mix((fill*around+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
 }
 vec3 airlight(vec3 eye, vec3 color) {
  float rangeXZ=length(eye.xz);
@@ -49,12 +51,12 @@ vec3 airlight(vec3 eye, vec3 color) {
    float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
    vec2 p=(cameraPosition-eye).xz;
    float up=upward(eye);
-   vec3 shade=mix(vec3(1.32,1.28,1.24),vec3(.96,.905,.83),up);
+   vec3 shade=mix(vec3(1.32,1.28,1.24),vec3(1.12,1.065,.99),up);
    // Cloud spreads the light, so an overcast sky fills the shade.
    shade+=vec3(.16,.115,.035)*weatherAir.x;
    // The street throws its warm light a few storeys up.
    shade+=vec3(.42,.32,.19)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
-   color*=mix(mix(shade,vec3(1.16,1.095,1.),lit),vec3(1.),selfLit);
+   color*=mix(mix(shade,vec3(1.23,1.155,1.04),lit),vec3(1.),selfLit);
    // Broken cloud cover projected in world coordinates across tile boundaries.
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
    color*=mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
