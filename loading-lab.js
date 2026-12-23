@@ -32,7 +32,7 @@ const phases = {
   "tile-residency.js": [
     ["lamps", "setLamps(key, x, y, data.lamps);"],
     ["rails", "tramTile(entry, data.rails,"],
-    ["fallbacks", "showFallbacks(data.landmarks,"],
+    ["fallbacks", "landmarkPhoto(entry.ground"],
     ["mounted", "active.set(entry.key, entry);"],
   ],
 };

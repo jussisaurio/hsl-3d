@@ -3,7 +3,7 @@
 // Keep construction of the concourse separate from the street façades.
 const linked = [
   { start: true, bind: true },
-  { landmark: "grill", rails: true, supplements: true },
+  { landmark: "grill", rails: true },
   { landmark: "palace", buildings: true },
   { concourse: true },
   { landmark: "lattice", trees: true },

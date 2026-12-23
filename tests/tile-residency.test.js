@@ -4,7 +4,7 @@ import { createTileResidency } from "../infrastructure/tile-residency.js";
 
 const stages = ["lamps", "walkers", "rails", "signals", "landmarks", "scene"];
 const packet = { lamps: [], walks: [], rails: [], poles: {}, horizon: true, parts: [{}], landmarks: [] };
-const tile = () => ({ key: "block", group: {}, ground: { material: { uniforms: {} } } });
+const tile = () => ({ key: "block", group: {}, ground: { material: { uniforms: { aerial: {} } } } });
 
 function fixture(fail, failRemoval) {
   const pending = new Set(), released = [];
@@ -25,7 +25,7 @@ function fixture(fail, failRemoval) {
     walkers: (entry, data) => register("walkers", data),
     tramTile: (entry, data) => register("rails", data),
     signalTile: (entry, data) => register("signals", data),
-    showFallbacks: data => register("landmarks", data),
+    landmarkPhoto: aerial => register("landmarks", aerial),
     dispose: () => released.push("resources"),
   });
   return { ...registry, pending, released };
