@@ -95,7 +95,7 @@ export function pipe(points, radius, sides) {
 
 // A continuous L profile joins the cushion and shell. The top seam is
 // buried inside the head pad. The side cheeks close the two ends.
-function templates(facing) {
+function templates(facing, mate) {
   const profile = [
     [0.225, -0.1],
     [-0.235, -0.105],
@@ -137,20 +137,22 @@ function templates(facing) {
     triangle(out, [corner(-1, -1), corner(1, -1), corner(1, 1)]);
     triangle(out, [corner(-1, -1), corner(1, 1), corner(-1, 1)]);
   }
-  for (const side of [-1, 1])
+  // Paired seats hide the two cheeks that face each other.
+  for (const side of [-1, 1]) {
+    if (side === mate) continue;
     for (const cheek of [[0, 1, 4], [4, 5, 0], [1, 2, 3], [3, 4, 1]])
       triangle(shell, cheek.map((k) => {
         const [z, y] = profile[k];
         return { p: [side * half, y, z * facing], n: [side, 0, 0], st: [(z + 0.3) * 2, y] };
       }));
+  }
   const pad = pillow(
     [[-0.2175, -0.066], [0.2175, -0.066], [0.2175, 0.002], [0.202, 0.036],
      [0.166, 0.052], [-0.166, 0.052], [-0.202, 0.036], [-0.2175, 0.002]],
     0.112, { base: false },
   );
   const grip = pipe(
-    [[-0.137, 0.66, 0], [-0.137, 0.7, 0], [-0.112, 0.728, 0],
-     [0.112, 0.728, 0], [0.137, 0.7, 0], [0.137, 0.66, 0]],
+    [[-0.139, 0.66, 0], [-0.121, 0.726, 0], [0.121, 0.726, 0], [0.139, 0.66, 0]],
     0.0118, 3,
   );
   const make = ({ pos, norm, uv }) => surface(pos, norm, uv);
@@ -158,8 +160,9 @@ function templates(facing) {
 }
 const variants = new Map();
 export function addSeat(part, { x, y, z, facing }, style) {
-  if (!variants.has(facing)) variants.set(facing, templates(facing));
-  const { shell, panel, pad, grip } = variants.get(facing);
+  const mate = (Math.abs(x) > 0.5 ? -1 : 1) * Math.sign(x), key = facing + "/" + mate;
+  if (!variants.has(key)) variants.set(key, templates(facing, mate));
+  const { shell, panel, pad, grip } = variants.get(key);
   const back = z - 0.253 * facing;
   part(shell, x, y, z, style.shell, coachFinish.moulding);
   part(panel, x, y, z, style.fabric, coachFinish.upholstery);
