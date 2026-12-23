@@ -3,6 +3,7 @@
 export const vehicleFinish = Object.freeze({
   window: 1,
   lamp: 2,
+  rubber: 10,
   brakeLamp: 38,
   glazing: 13,
   matte: 15,

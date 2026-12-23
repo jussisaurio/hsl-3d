@@ -32,7 +32,6 @@ import { cabPaint } from "./sm5.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
-import { drawEnd } from "./vehicle-ends.js";
 import { linkCity, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
@@ -65,40 +64,22 @@ function gradient(g, h, ...stops) {
   stops.forEach((s, i) => ramp.addColorStop(i / (stops.length - 1), s));
   g.fillStyle = ramp;
 }
+// Seats, rails and the light strip seen through closed coaches across a street.
 const interior = surface(1024, 256, (g) => {
   gradient(g, 256, "#616268", "#a09e88", "#555c64", "#1b232f");
   g.fillRect(0, 0, 1024, 256);
-  for (let i = 0; i < 6; i++) {
-    const x = (i * 1024) / 6;
-    g.fillStyle = "#26323c";
-    g.fillRect(x + 4, 58, 162, 136);
-    gradient(g, 160, "#273c54", "#435d72", "#1f2636");
-    g.fillRect(x + 10, 65, 150, 120);
-    g.fillStyle = "#ead291";
-    g.fillRect(x + 18, 42, 6, 168);
-    g.fillStyle = "#fff6d6";
-    g.fillRect(x + 5, 9, 156, 12);
-    for (let j = 0; j < 2; j++) {
-      const a = x + 39 + j * 73;
-      if ([1, 4, 8].includes(i * 2 + j)) {
-        g.fillStyle = "#28252a";
-        g.beginPath();
-        g.ellipse(a + 25, 119, 21, 26, 0, 0, Math.PI * 2);
-        g.fill();
-        g.beginPath();
-        g.ellipse(a + 25, 183, 37, 48, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.fillStyle = "#101f33";
-      g.beginPath();
-      g.roundRect(a, 162, 59, 101, 12);
-      g.fill();
-      g.fillStyle = "#396a91";
-      g.beginPath();
-      g.roundRect(a + 4, 166, 51, 101, 9);
-      g.fill();
-      g.fillStyle = "#8ca1ab";
-      g.fillRect(a + 12, 161, 34, 6);
+  for (let i = 0; i < 12; i++) {
+    const x = i * 85.3 + 8;
+    for (const [colour, a, y, w, h] of [
+      ["#2c4258", 0, 62, 77, 124],
+      ["#ead291", 3, 42, 5, 168],
+      ["#fff6d6", 0, 9, 77, 12],
+      i % 3 && ["#4a3a3c", 20, 104, 40, 70],
+      ["#101f33", 13, 160, 59, 96],
+      ["#396a91", 17, 165, 51, 91],
+    ].filter(Boolean)) {
+      g.fillStyle = colour;
+      g.fillRect(x + a, y, w, h);
     }
   }
 });
@@ -121,38 +102,31 @@ export const skyline = {value: paintSurface(1024, 256, (g) => {
   }
 })};
 const panel = surface(2048, 128, (g) => {
-  gradient(g, 128, "#007dc5", "#0093df", "#0068b3", "#005396");
+  g.fillStyle = "#0074d0";
   g.fillRect(0, 0, 2048, 128);
-  g.fillStyle = "#eaf4fb";
-  g.beginPath();
-  g.moveTo(1320, 0);
-  g.bezierCurveTo(1470, 0, 1500, 130, 1650, 130);
-  g.lineTo(2048, 130);
-  g.lineTo(2048, 0);
-  g.fill();
-  g.fillStyle = "#0e2b4955";
-  for (let x = 14; x < 2048; x += 226) {
-    g.fillRect(x, 0, 3, 128);
-    g.fillRect(x + 175, 18, 28, 5);
+  // White tail with a pale echo of the sweep ahead of it.
+  for (const [x, colour] of [[-46, "#3b9be2"], [0, "#f1f6fa"]]) {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.moveTo(1320 + x, 0);
+    g.bezierCurveTo(1470 + x, 0, 1500 + x, 130, 1650 + x, 130);
+    g.lineTo(2048, 130);
+    g.lineTo(2048, 0);
+    g.fill();
   }
   for (let i = 0; i < 8; i++) {
-    g.fillStyle = "#254663";
-    g.fillRect(1840, 17 + i * 10, 158, 5);
+    g.fillStyle = "#22394d";
+    g.fillRect(1840, 17 + i * 10, 158, 6);
   }
-  g.strokeStyle = "#fff";
+  g.strokeStyle = g.fillStyle = "#fff";
   g.lineWidth = 4;
   for (let i = 0; i < 3; i++) {
     g.beginPath();
-    g.ellipse(663, 61, 44, 19, (i * Math.PI) / 3, 0, Math.PI * 2);
+    g.ellipse(747, 61, 44, 19, (i * Math.PI) / 3, 0, Math.PI * 2);
     g.stroke();
   }
-  g.fillStyle = "#fff";
   g.font = "bold 51px Arial";
-  g.fillText("HSL", 720, 78);
-  g.fillStyle = "#0c223d";
-  g.fillRect(0, 112, 2048, 16);
-  g.fillStyle = "#ffc03b";
-  for (let x = 85; x < 2048; x += 610) g.fillRect(x, 87, 28, 8);
+  g.fillText("HSL", 804, 78);
 });
 const condenser = surface(256, 512, (g) => {
   g.fillStyle = "#27343e";
@@ -186,8 +160,22 @@ const condenser = surface(256, 512, (g) => {
   }
 });
 
-const busBack = surface(768, 896, (g) => drawEnd(g, "bus"));
-const tramBack = surface(768, 896, (g) => drawEnd(g, "tram"));
+// Tail panels start as plain paint. Their artwork follows on demand, so
+// the opening map does not wait for something that is a few pixels wide.
+let artwork;
+function tail(mode, colour) {
+  const slot = surface(768, 896, (g) => {
+    g.fillStyle = colour;
+    g.fillRect(0, 0, 768, 896);
+    artwork ??= import("./vehicle-ends.js");
+    artwork.then(({ drawEnd }) => {
+      drawEnd(g, mode);
+      slot.value.needsUpdate = true;
+    }, (error) => console.warn("Tail artwork unavailable", error));
+  });
+  return slot;
+}
+const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a");
 const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
@@ -214,7 +202,6 @@ const paintShader = new T.ShaderMaterial({
     tramBack,
     digits,
     interior,
-    skyline,
     panel,
     condenser,
   },
@@ -402,7 +389,7 @@ const paintShader = new T.ShaderMaterial({
  uniform mat4 deckProjection;
  #endif
  uniform bool daylight;
- uniform sampler2D stern,interior,skyline,panel,condenser,trainCab,busBack,tramBack,digits;
+ uniform sampler2D stern,interior,panel,condenser,trainCab,busBack,tramBack,digits;
  #ifdef EMU
  uniform sampler2D trainDisplay;
  #ifdef CARRIAGE
@@ -476,8 +463,90 @@ const paintShader = new T.ShaderMaterial({
    return occlusion;
  }
  #endif
+ // Linear light arriving along a mirror ray r at world point p. A soft
+ // street: pavement, a row of frontages 13 m away in map axes, open sky.
+ // Being pinned to the map it slides along a moving body, and having no
+ // fine detail it neither shimmers nor smears around a curved pillar.
+ vec3 surroundings(vec3 r,vec3 p,float soft){
+   vec2 a=abs(r.xz);
+   vec2 hit=(p.zx+r.zx*13./max(vec2(.2),a))*.16;
+   vec2 block=smoothstep(-.3,.3,sin(hit)),wing=smoothstep(-.3,.3,sin(hit*2.6+1.7));
+   vec2 roof=.09+.09*block+.05*wing;
+   float turn=smoothstep(-.2,.2,a.x-a.y);
+   vec3 ground=vec3(.006,.007,.01),wall=vec3(.02,.016,.016)+vec3(.07,.036,.015)*exp(-26.*abs(r.y-.04)),sky=vec3(.032,.065,.114);
+   if(daylight){
+     vec2 lit=max(vec2(0.),-sign(r.xz)*sunRay.xz);
+     wall=mix(vec3(.17,.165,.165),vec3(.23,.215,.195),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.2*sunLight*mix(lit.y,lit.x,turn));
+     ground=vec3(.11,.11,.105)*skyLight;
+     sky=mix(vec3(.59,.72,.83)*skyLight,skyZenith,smoothstep(.0,.9,r.y));
+   }
+   vec3 env=mix(ground,wall,smoothstep(-soft,soft,r.y+.02));
+   env=mix(env,sky*sky,smoothstep(-soft,soft,r.y-mix(roof.y,roof.x,turn)));
+   #if defined(GLAZING) && !defined(PREVIEW)
+   // Within arm's reach of a pane, show the actual street from the probe.
+   vec3 delta=p-probeEye;
+   float weight=probeWeight*(1.-smoothstep(20.,50.,length(delta)))*(1.-smoothstep(3.,8.,distance(p,cameraPosition)));
+   if(weight>0.){
+     // Approximate parallax against the opposite street frontage.
+     vec3 d=normalize(r+delta*.033);
+     float edge=1.-smoothstep(.84,1.,abs(d.y)/max(.001,max(abs(d.x),abs(d.z))));
+     vec4 real=textureCube(streetscape,d);
+     vec3 street=mix(vec3(.24,.23,.21),sky,smoothstep(-.31,.04,d.y));
+     // The probe clears to transparent black. Bilinear samples at a
+     // skyline already contain coverage, so avoid multiplying it twice.
+     vec3 colour=street+edge*(real.rgb-real.a*street);
+     env=mix(env,colour*colour*(daylight?1.:3.4),weight);
+   }
+   #endif
+   return env;
+ }
  void main(){
  vec3 n=normalize(N),v=normalize(V);
+ #if defined(PANEL) && !defined(GLAZING)
+ // Pressed panels: every sheet leans and bows by a fraction of a degree,
+ // which is what makes a reflection break at the joints between them.
+ #ifdef EMU
+ bool lacquer=finish<15.;
+ #else
+ bool lacquer=finish<15.||finish==${coachFinish.badge}.||finish==${coachFinish.fleetNumber}.;
+ #endif
+ float gap=0.,grime=0.;
+ if(lacquer){
+   // Joints and ripples are narrower than a pixel beyond 140 m.
+   float side=BODY_SIDE-abs(local.x);
+   float along=mod(local.z+.5*CAR_LENGTH,CAR_LENGTH)-.5*CAR_LENGTH;
+   // Horizontal caps end at the cut too. On an edge sample their
+   // interpolated position can fall well outside the panel.
+   bool cap=abs(n.y)>.5&&finish!=${vehicleFinish.rubber}.;
+   #ifdef BUS_BODY
+   // Open the wheel housings through the paint and the liner behind it.
+   if(finish!=${coachFinish.wheel}.&&(cap?side<.3:side<.15&&side>-.06)&&distance(vec2(abs(local.z),local.y),vec2(AXLE_OFFSET,AXLE_HEIGHT))<.585)discard;
+   #elif defined(ARTICULATED)
+   vec2 well=abs(vec2(abs(along)-(abs(local.z)<.5*CAR_LENGTH?INNER_AXLE:AXLE_OFFSET),local.y-.25))-vec2(.42,.1);
+   if((cap?side<.3:side<.07&&side>-.06)&&length(max(well,0.))<.17)discard;
+   #endif
+   grime=smoothstep(1.35,.25,local.y)*(.6+.25*sin(local.z*2.9+2.*sin(local.z*.83+local.y*4.))+.07*sin(local.z*31.+3.*sin(local.z*7.)));
+   if(side<.03&&abs(n.y)<.5&&dot(V,V)<2.e4&&finish!=${vehicleFinish.rubber}.&&finish!=${coachFinish.wheel}.){
+     float cell=along/PANEL.x+PANEL.y;
+     float sheet=floor(cell),near=(.5-abs(fract(cell)-.5))*PANEL.x;
+     float aa=max(.002,.7*fwidth(local.z));
+     if(local.y<PANEL.z){
+       gap=(1.-smoothstep(.005,.005+aa,near))*min(1.,.012/aa);
+       aa=max(.002,.7*fwidth(local.y));
+       #ifdef BUS_BODY
+       float rail=.43; // Clear of the lettering.
+       #else
+       float rail=.6*PANEL.z;
+       #endif
+       gap=max(gap,.8*(1.-smoothstep(.004,.004+aa,abs(local.y-rail)))*min(1.,.008/aa));
+     }
+     float lean=fract(sin(sheet*12.99+sign(local.x)*3.1)*437.5)-.5;
+     vec2 bow=vec2(.022*lean+.004*sin(local.z*4.1+local.y*2.)+.2*(1.-smoothstep(.0,.022,near))*sign(fract(cell)-.5)*step(local.y,PANEL.z),
+                   .014*sin(sheet*5.+local.y*3.4)+.005*sin(local.z*2.3));
+     n=normalize(n+vec3(-n.z,0.,n.x)*bow.x+vec3(0.,bow.y,0.));
+   }
+ }
+ #endif
  vec3 sun=daylight?sunRay:normalize(vec3(-.6,.8,-.4));
  float beam=1.;
  #ifndef PREVIEW
@@ -539,7 +608,7 @@ const paintShader = new T.ShaderMaterial({
    vec3 dimensions=vec3(BODY_LENGTH,AXLE_OFFSET,AXLE_HEIGHT);
    #endif
    vec2 panelUV=vec2(local.z/dimensions.x+.5,(h-.32)/.72);
-   if(local.x<0. && abs(panelUV.x-.365)<.065)panelUV.x=.73-panelUV.x;
+   if(local.x<0. && abs(panelUV.x-.393)<.065)panelUV.x=.786-panelUV.x;
    albedo=texture2D(panel,panelUV).rgb;
    albedo*=albedo;
    float wheel=distance(vec2(abs(local.z),h),dimensions.yz);
@@ -556,9 +625,40 @@ const paintShader = new T.ShaderMaterial({
    albedo=texture2D(condenser,mapUV).rgb;
    albedo*=albedo;
  }
+ #if defined(PANEL) && !defined(GLAZING)
+ // Road film settles low and dulls the lacquer. Joints are open shadow.
+ if(lacquer){
+   if(n.y>.6&&h>3.)grime=.3+.2*sin(local.x*9.+3.*sin(local.z*1.7))*sin(local.z*5.+local.x*4.);
+   albedo=mix(albedo,vec3(.11,.1,.088),.42*grime)*(1.-.8*gap);
+ }
+ #endif
  vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
  vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
+ #ifdef PANEL
+ float ao=.6+.4*smoothstep(.15,1.,h);
+ #else
  float ao=.48+.52*smoothstep(.19,1.3,h);
+ #endif
+ #if defined(BUS_BODY) || defined(ARTICULATED)
+ if(finish==0.&&h>3.19&&h<3.72){
+   // Roof plant. Folded lids over louvred flanks on a dark walkway mat.
+   vec2 q=vec2(abs(n.x)>.5||n.y>.6?local.z:local.x,h);
+   vec2 aa=max(vec2(.002),fwidth(q));
+   if(n.y>.6){
+     float seam=abs(fract(q.x/.91)-.5)*.91;
+     albedo*=(1.-.6*(1.-smoothstep(.006,.006+aa.x,seam))*min(1.,.02/aa.x))*(h<3.235?.3:.94+.06*sin(floor(q.x/.91+.5)*7.));
+   }else{
+     float slat=fract((h-3.265)/.036);
+     float frame=smoothstep(.03,.03+aa.x,abs(fract(q.x/.65)-.5)*.65)*smoothstep(3.265,3.265+aa.y,h)*(1.-smoothstep(3.42,3.42+aa.y,h));
+     albedo*=mix(1.,mix(.5,.16+.75*slat,1.-smoothstep(.012,.03,aa.y)),frame);
+     ao*=.35+.65*smoothstep(3.2,3.36,h);
+   }
+ }
+ #endif
+ #ifdef ARTICULATED
+ // The skirt keeps daylight off the upper half of each wheel.
+ if(finish==${vehicleFinish.rubber}.&&h<.6)ao*=.3+.9*smoothstep(.5,.12,h);
+ #endif
  #ifdef EMU
  if(h>3.97 && finish==0.){
    // Folded roof seams, wash streaks and accumulated dirt. Filter each
@@ -606,44 +706,14 @@ const paintShader = new T.ShaderMaterial({
  #ifdef DECK
  if(finish==${vehicleFinish.matte}.)spec*=.1;
  #endif
- c+=vec3(.69,.75,.81)*(daylight?sunLight:vec3(1.))*pow(spec,58.)*.6;
- if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==10. || finish==5. || glassFraction>.001){
-   // Parallax between the glass, interior fittings and reflected skyline.
-   vec2 st=vec2(atan(r.x,r.z)*.63662,.48+r.y*.54+.12*(h-2.));
+ c+=vec3(.69,.75,.81)*(daylight?sunLight:vec3(.3))*pow(spec,58.)*.6;
+ if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==5. || glassFraction>.001){
    #ifdef GLAZING
    // Keep the synthetic fallback diffuse while the four horizontal
    // faces resolve, or when the adaptive quality floor suspends capture.
-   vec3 env=texture2D(skyline,st,3.8*(1.-smoothstep(4.,9.,length(V)))).rgb;
+   vec3 env=surroundings(r,cameraPosition-V,.07);
    #else
-   vec3 env=texture2D(skyline,st).rgb;
-   #endif
-   env*=env;
-   if(daylight)env*=skyLight*skyLight;
-   #ifndef PREVIEW
-   vec3 delta=cameraPosition-V-probeEye;
-   if(probeWeight>.0&&length(delta)<50.){
-     // Approximate parallax against the opposite street frontage.
-     vec3 direction=normalize(r+delta*.033);
-     float edge=1.-smoothstep(.84,1.,abs(direction.y)/max(.001,max(abs(direction.x),abs(direction.z))));
-     vec4 real=textureCube(streetscape,direction);
-     #ifdef GLAZING
-     // A laminated pane spreads reflected edges over a small solid angle.
-     // Sample in the tangent plane so the footprint crosses cube seams.
-     if(length(V)<7.){
-       vec3 u=normalize(vec3(direction.z,0.,-direction.x))*.0064;
-       vec3 t=cross(direction,u);
-       vec3 a=.87*u+.5*t,b=.87*t-.5*u;
-       real=real*.28+.18*(textureCube(streetscape,direction+a)+textureCube(streetscape,direction-a)
-                         +textureCube(streetscape,direction+b)+textureCube(streetscape,direction-b));
-     }
-     #endif
-     vec3 sky=daylight?vec3(.59,.72,.83)*skyLight:vec3(.032,.065,.114);
-     vec3 street=mix(vec3(.24,.23,.21),sky,smoothstep(-.31,.04,direction.y));
-     // The probe clears to transparent black. Bilinear samples at a
-     // skyline already contain coverage, so avoid multiplying it twice.
-     vec3 colour=street+edge*(real.rgb-real.a*street);
-     env=mix(env,colour*colour*(daylight?1.:3.4),probeWeight*(1.-smoothstep(20.,50.,length(delta))));
-   }
+   vec3 env=surroundings(r,cameraPosition-V,.07);
    #endif
    #ifdef GLAZING
    float incidence=abs(dot(v,n));
@@ -674,6 +744,18 @@ const paintShader = new T.ShaderMaterial({
    if(!gl_FrontFacing){alpha=.136+.24*edgeFade;shine*=.52;}
    else alpha=(daylight?.405:.257)+.38*edgeFade;
    #endif
+   if(!screen&&!rear){
+     // Bonded pane: ceramic border with rounded corners around clear glass.
+     vec2 du=dFdx(mapUV),dv=dFdy(mapUV);
+     vec3 dx=dFdx(local),dy=dFdy(local);
+     vec2 size=vec2(length(dx*dv.y-dy*du.y),length(dy*du.x-dx*dv.x))/max(abs(du.x*dv.y-du.y*dv.x),1.e-10);
+     vec2 q=abs(mapUV-.5)*size-size*.5+.115;
+     float rim=length(max(q,0.))+min(0.,max(q.x,q.y))-.075;
+     float aa=max(.001,fwidth(rim));
+     rim=smoothstep(-aa,aa,rim);
+     coated=mix(coated,vec3(.004,.006,.008)+shine*.3,rim);
+     alpha=mix(alpha,.96,rim);
+   }
    if(screen){
       alpha*=.83+.17*edgeFade;
       vec2 margin=min(mapUV,1.-mapUV)*vec2(2.,1.21);
@@ -701,8 +783,7 @@ const paintShader = new T.ShaderMaterial({
    return;
    #endif
    vec2 cabinUV=vec2((local.z-.74*lateralView/length(V))/8.9,(h-1.42)/1.31);
-   if(finish==10.) cabinUV=vec2((local.z+local.x)/8.9+.08*v.x,mapUV.y);
-   vec3 cabin=texture2D(interior,cabinUV).rgb;
+     vec3 cabin=texture2D(interior,cabinUV).rgb;
    cabin*=cabin;
    vec3 light=daylight?vec3(.42,.54,.64):vec3(1.,.73,.42);
    vec3 original=c;
@@ -716,10 +797,6 @@ const paintShader = new T.ShaderMaterial({
      env*=1.-.7*mullion;
    }
    #endif
-   if(finish==10.){
-     c=(.04+cabin)*(daylight?vec3(.16,.29,.34):vec3(1.55,1.03,.54));
-     env*=.48;
-   }
    if(rear){
      float paneX=(mapUV.x-.5)*2.;
      float cabinWidth=abs(paneX);
@@ -729,15 +806,41 @@ const paintShader = new T.ShaderMaterial({
      env*=.39+.32*depth;
    }
    c=mix(c,env*(daylight?.83:.25),.34+.56*fres);
-   c+=.013*vec3(.7,.95,1.)+.43*pow(spec,120.);
+   c+=.013*vec3(.7,.95,1.)+(daylight?.43:.06)*pow(spec,120.);
    if(rear)c=mix(original,c,glassFraction);
  }else if(finish==${vehicleFinish.lamp}. || finish==${vehicleFinish.brakeLamp}.){
-   c=tint*(daylight?.76:1.75);
+   // A bright filament behind the lens, falling off towards its rim.
+   c=tint*(daylight?.76:1.75)*(.72+.75*exp(-9.*dot(mapUV-.5,mapUV-.5)));
+   if(abs(mapUV.x-.5)>.6){
+     // Headlamp. Shift the reflector and projector by their depth behind
+     // the cover glass, using the screen derivatives of the lens UVs.
+     vec3 a=dFdx(V),b=dFdy(V),s=(v-n*dot(v,n))/max(.3,dot(v,n));
+     vec3 p=cross(b,n),q=cross(n,a);
+     vec2 disc=fract(mapUV)*2.-1.;
+     vec2 deep=disc+.09*(dFdx(mapUV)*dot(p,s)/dot(p,a)+dFdy(mapUV)*dot(q,s)/dot(q,b));
+     float at=length(deep),bulb=1.-smoothstep(.3,.42,at);
+     float bowl=smoothstep(.42,.6,at)*(.3+.5*smoothstep(-.6,.9,deep.y)+.25*cos(12.*atan(deep.y,deep.x)));
+     c=tint*(daylight?1.:2.4)*bulb+tint*(daylight?.42:.8)*bowl*(1.-bulb);
+     c*=1.-.85*smoothstep(.86,.97,length(disc));
+     c+=vec3(.5)*(daylight?1.:.25)*(1.-smoothstep(.1,.22,length((disc-vec2(-.4,.45))*vec2(.7,1.5))));
+   }
    #if defined(BUS_BODY) || defined(ARTICULATED)
    if(finish==${vehicleFinish.brakeLamp}. && ${sign.braking})
      c+=vec3(.92,.08,.026);
    #endif
  }
+ #if defined(PANEL) && !defined(GLAZING)
+ else if(lacquer){
+   // Two layers: pigment below, clear coat on top. Rubber and tyres keep
+   // only a trace of the upper layer.
+   float metal=finish==${coachFinish.wheel}.?smoothstep(.08,.3,tint.g):0.;
+   float dull=finish==${vehicleFinish.rubber}.||finish==${coachFinish.wheel}.?.12+metal:1.;
+   float coat=(.04+.4*fres+.4*metal)*dull*(1.-.75*grime)*(1.-gap)*(n.y>.6&&h>3.?.35:1.);
+   // The coat adds to the paint. Only a shallow glance hides pigment.
+   c=c*(1.-.7*coat)+surroundings(r,cameraPosition-V,.045+.3*metal)*coat*(daylight?1.35:2.5);
+   c+=vec3(1.,.95,.87)*(daylight?sunLight:vec3(.12))*pow(spec,900.)*3.*dull*(1.-grime);
+ }
+ #endif
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
  #ifdef CABIN
  // Bare structure facing inwards takes the light of the saloon.
@@ -998,7 +1101,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     ...paintShader.uniforms,
     trainDisplay: { value: null },
   };
-  trainPaint.defines = { EMU: 1, ROUTE_SIGN: 1 };
+  trainPaint.defines = {
+    EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
+  };
   const { uniforms: deckLight, shade: shadeDeck } = createDeckLight();
   const vesselPaint = paintShader.clone();
   vesselPaint.uniforms = { ...paintShader.uniforms, ...promenade, ...deckLight };

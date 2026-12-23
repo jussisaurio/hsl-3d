@@ -54,6 +54,9 @@ try {
       () => performance.getEntriesByName("hsl-skyline").length > 0,
     );
     await page.waitForTimeout(2250);
+    if (landmarks) await page.waitForFunction(
+      () => performance.getEntriesByName("hsl-landmarks").length > 0,
+    );
     if (harbor) await page.waitForFunction(
       () => performance.getEntriesByName("hsl-harbor")[0]?.detail === "worker",
     );
