@@ -38,7 +38,7 @@ vec3 posterArt(vec2 uv,float seed){
    float tier=.34-.12*s-.05*sin(floor(p.x/w+.31*s+.2)*4.);
    float y=p.y+.26+.1*s;
    float edge=abs(x)*w-.42*w*clamp((tier-y)/tier,0.,1.)*(.62+.38*fract((tier-y)*9.));
-   c=mix(c,mix(b,ground,.45-.22*s),inkEdge(y<0.?-.01:edge));
+   c=mix(c,mix(b,ground,.45-.22*s),inkEdge(max(y<0.?-.01:edge,y-tier)));
   }
  }else{ // Sails
   for(int i=0;i<4;i++){
@@ -51,7 +51,7 @@ vec3 posterArt(vec2 uv,float seed){
  }
  // A plain caption strip with a mark, an opening line and small print.
  float strip=inkEdge(uv.y-.135);
- vec3 foot=mix(vec3(.965,.955,.93),b,.0);
+ vec3 foot=vec3(.965,.955,.93);
  foot=mix(foot,b,inkEdge(length((uv-vec2(.12,.068))*vec2(1.,1.5))-.04));
  foot=mix(foot,b,inkEdge(max(abs(uv.x-.49)-.27,abs(uv.y-.086)-.013)));
  foot=mix(foot,b,.6*inkEdge(max(abs(uv.x-.42)-.20,abs(uv.y-.048)-.006)));

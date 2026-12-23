@@ -1,8 +1,6 @@
-import { compileStopFurniture } from "./presentation/stop-furniture.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { shelterPoster } from "./domain/shelter-poster.js";
-import { posterArtGLSL } from "./presentation/poster-art.js";
-import { finish, floorGLSL, posterPinGLSL } from "./presentation/stop-surfaces.js";
+import { finish } from "./presentation/stop-surfaces.js";
 import { departureSigns } from "./application/departure-signs.js";
 import { stopReference } from "./domain/stop-reference.js";
 import { stopLabelCache } from "./presentation/stop-label-cache.js";
@@ -44,13 +42,13 @@ let previousX = Infinity,
   group,
   atlas, words,
   ctx;
-const hardware = compileStopFurniture();
-let batches;
+// Models and print shaders arrive in their own chunk.
+let hardware, batches;
 const palette = new Map();
 
 
 // All nearby stops share five draw calls.
-function batch(name, geometry, count, transparent = false) {
+function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, count, transparent) {
   const kind = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
   geometry.setAttribute("kind", kind);
   const mat = new T.ShaderMaterial({
@@ -79,6 +77,8 @@ function batch(name, geometry, count, transparent = false) {
       st=uv;
       tint=instanceColor;
       surface=kind;
+      // Lift the spilled light off uneven paving.
+      if(kind.x==${finish.pool}.)p.xyz+=.4*normalize(cameraPosition-p.xyz);
       gl_Position=projectionMatrix*viewMatrix*p;
     }`,
     fragmentShader: `
@@ -224,8 +224,9 @@ export function createStopTexture(canvas) {
   return texture;
 }
 
-export function installStops(scene) {
+export async function installStops(scene) {
   group = new T.Group();
+  group.visible = false;
   scene.add(group);
   const canvas = document.createElement("canvas");
   canvas.width = stopCard.width;
@@ -233,8 +234,13 @@ export function installStops(scene) {
   ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   atlas = createStopTexture(document.getElementById?.("city"));
   words = new Uint32Array(atlas.image.data.buffer);
+  const models = await import("./presentation/stop-furniture.js").catch((error) => {
+    console.warn("Stop furniture unavailable", error);
+  });
+  if (!models) return;
+  hardware = models.compileStopFurniture();
   const allocate = (name, geometry, transparent = false) =>
-    batch("stop-" + name, geometry, maximum * hardware.capacity[name], transparent);
+    batch(models, "stop-" + name, geometry, maximum * hardware.capacity[name], transparent);
   batches = {
     frame: allocate("frame", new T.BoxGeometry()),
     poles: allocate("poles", new T.CylinderGeometry(0.5, 0.5, 1, 10)),
@@ -336,7 +342,7 @@ function preparePoster(dist) {
   });
 }
 export function primeStops(renderer, x, z, dist) {
-  if (!streetRegister.count || !group || group.visible) return false;
+  if (!streetRegister.count || !batches || group.visible) return false;
   warmRenderer = renderer;
   updateStops(x,z,dist,true);
   if (print.value) renderer.initTexture(print.value);
@@ -344,7 +350,7 @@ export function primeStops(renderer, x, z, dist) {
   return group;
 }
 export function updateStops(x, z, dist, warm=false) {
-  if (!group) return;
+  if (!batches) return;
   streetRegister.prepare(x,z);
   prepared.prepare(x,z,dist,warm);
   // @ride islands

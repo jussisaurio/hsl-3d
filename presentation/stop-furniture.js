@@ -1,5 +1,8 @@
 import { shelterLayout } from "../domain/shelter.js";
 import { finish } from "./stop-surfaces.js";
+// Loaded together, after the opening view.
+export { posterArtGLSL } from "./poster-art.js";
+export { floorGLSL, posterPinGLSL } from "./stop-surfaces.js";
 
 // Pole and shelter have separate terrain anchors. Compile their independent
 // options once so adding hardware also updates the instance budget.
@@ -43,12 +46,12 @@ export function compileStopFurniture(layout = shelterLayout) {
   function drawPole({ mode, bin }, { pole, box, panel }) {
     pole(0, 1.52, 0, 0.052, 3.54, 0x939fa1);
     pole(0, 0.29, 0, 0.076, 0.75, 0x596062);
-    pole(0, 3.31, 0, 0.071, 0.084, steel);
-    box(0, 2.95, 0, 0.092, 0.535, 0.72, steel);
-    box(0, 3.31, 0, 0.091, 0.171, 0.72, mode === "tram" ? 0x00985f : 0x007ac9);
+    // The sign case is deeper than the pole, so nothing crosses its print.
+    box(0, 2.95, 0, 0.124, 0.535, 0.72, steel);
+    box(0, 3.31, 0, 0.126, 0.171, 0.72, mode === "tram" ? 0x00985f : 0x007ac9);
     for (const sign of [-1, 1])
       panel(
-        sign * 0.049,
+        sign * 0.0645,
         2.95,
         0,
         0.685,
@@ -187,7 +190,7 @@ export function compileStopFurniture(layout = shelterLayout) {
       finish.contact,
     );
     // The ceiling light spills over the kerb and the pavement behind.
-    piece("contacts", 0, slab.top + 0.012, -0.1, 7.6, 1, 5.2, dark, finish.pool);
+    piece("contacts", 0, slab.top + 0.05, -0.1, 7.6, 1, 5.2, dark, finish.pool);
   }
 
   const capacity = {};

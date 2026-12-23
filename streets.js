@@ -140,10 +140,10 @@ export function prepareStreet(link) {
   }
 }
 // Benches, bins, racks and signs load on the first visit to street level.
-let layer, kit, kitAsked = false, revision = 0;
+let layer, kit, retryAt = 0, revision = 0;
 function furnish(x, z, dist, eye) {
-  if (!kitAsked && dist < 420 && props.size) {
-    kitAsked = true;
+  if (dist < 420 && props.size && performance.now() >= retryAt) {
+    retryAt = Infinity;
     import("./street-kit.js")
       .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), linkKit))
       .then((ready) => {
@@ -154,7 +154,7 @@ function furnish(x, z, dist, eye) {
       })
       .catch((error) => {
         console.warn("Street furniture unavailable", error);
-        setTimeout(() => { kitAsked = false; }, 30000);
+        retryAt = performance.now() + 30000;
       });
   }
   if (eye && dist < 140) ({ x, z } = eye);

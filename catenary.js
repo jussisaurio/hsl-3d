@@ -50,7 +50,7 @@ const material = new T.ShaderMaterial({
   if(category>.5){
    // Round section: a sunlit flank, a sky-lit edge and a dark core line.
    float glow=exp(-6.*(t+.27)*(t+.27)),rim=t*t*t*t;
-   vec3 steel=category>2.5?vec3(.27,.155,.095):category>1.5?vec3(.088,.103,.10):vec3(.125,.146,.143);
+   vec3 steel=category>2.5?vec3(.15,.098,.072):category>1.5?vec3(.088,.103,.10):vec3(.125,.146,.143);
    colour+=steel*(.80+glow*1.75+.55*rim)*(daylight?skyLight.g:.50);
    if(category>2.5)colour+=vec3(.34,.33,.30)*glow*glow*(daylight?1.:.4);
    if(!daylight)colour+=vec3(.045,.027,.012)*(.6+glow);

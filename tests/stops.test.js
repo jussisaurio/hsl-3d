@@ -112,7 +112,7 @@ assert.equal(boardUniforms.guideSlots.value.x, 0);
 assert.equal(boardUniforms.guideSheet.value.image.width, 1024);
 const scene = new Scene();
 await streetRegister.load();
-installStops(scene);
+await installStops(scene);
 await new Promise(setImmediate);
 const group = scene.children[0];
 for (const [x, z] of [
@@ -244,7 +244,7 @@ for (const [x, z] of [
       compare(
         group.getObjectByName("stop-signs"),
         (sign + 1) / 2,
-        sign * 0.049,
+        sign * 0.0645,
         2.95,
         (sign * Math.PI) / 2,
         [0.685, 0.48, 1],
