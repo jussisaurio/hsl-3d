@@ -137,7 +137,7 @@ Run `npm run test:trips` for the interactive Chrome checks. Run `node tools/excu
 
 ## Performance
 
-The Pages deploy script runs `npm run perf:gate` before publishing. You can run it separately on the reference Mac with Chrome. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node tools/surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.
+`npm run perf:gate` times the app against the live release on the reference Mac with Chrome. It does not block a deployment. Run it before merging changes to rendering, shaders or frame scheduling. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node tools/surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.
 
 Run `npm run build:pages` followed by `npm run profile:transfer` to measure the first ten seconds of cold and repeat visits with a simulated mobile connection and recorded vehicles. The HTTP/2 preview counts compressed response bodies including background requests from workers. It checks that the regional renderer and printed shelter diagram wait for navigation, then exercises both downloads.
 
@@ -157,7 +157,7 @@ Use `*.test.js`, `*.test.mjs` or `*.test.cjs` for deterministic Node checks. Sup
 
 Use Node 22.12+ and a browser with WebGL 2. Run `npm ci` and `npm run dev` for local development. Run `npm run build` and serve `dist/` at the site root for a static deployment. The runtime needs no API key. A live connection requires access to `wss://mqtt.hsl.fi/`.
 
-Source lives on `main`. GitHub Pages serves the root of `gh-pages`. Run `npm run deploy:pages` from a clean, pushed main branch to build and publish. Run `npm run build:pages` to create `dist-pages/` for the `/hsl-3d/` path. With Chrome installed, run `node tools/pages-check.js` locally or `node tools/pages-check.js --live` against the deployment.
+Source lives on `main`. GitHub Pages serves the root of `gh-pages`. Run `npm run deploy:pages` from a clean, pushed main branch to check, publish and verify the live site. It runs every step even if one fails, and lists steps that needed a second attempt. Use `npm run check:release` for the same checks without publishing. Run `npm run rollback:pages` to publish the previous release again. Run `npm run build:pages` to create `dist-pages/` for the `/hsl-3d/` path. With Chrome installed, run `node tools/pages-check.js` locally or `node tools/pages-check.js --live` against the deployment.
 
 The Pages build deduplicates files, minifies JSON and gzip-packs suitable binary data. Data filenames use the first 96 bits of SHA-256 over the served bytes. A shared lookup table resolves URLs in the main thread and workers. Vite fingerprints scripts, workers and styles. An HTTPS service worker caches these resources as they are requested and removes obsolete entries on activation. HTML and live updates bypass this cache. Browsers can evict locally stored assets. A cold visit downloads only the assets requested by the scene.
 

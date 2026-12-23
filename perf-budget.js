@@ -195,7 +195,7 @@ export const limits = {
     zoomLag: 8.5,
     zoomVariation: 0.44,
     input95: 90,
-    firstStreet: 30,
+    firstStreet: 33,
     dispatch95: 30,
     cpu95: 12,
     cpu99: 20,

@@ -11,6 +11,8 @@ import {
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { inventory } from "../tools/test-plan.js";
+import { build, checks, performance, prepare } from "../tools/release-steps.js";
+import { runSteps } from "../tools/run-steps.js";
 
 test("discover colocated tests without executing tools or walking generated output", (t) => {
   const root = mkdtempSync(join(tmpdir(), "hsl-test-plan-"));
@@ -68,10 +70,34 @@ test("development contracts are covered by release discovery and packed tests fo
       "Contract missing from offline release suite: " + path,
     );
   for (const path of plan.packed) assert(!plan.offline.includes(path));
-  const steps = scripts["test:mobile"].split(/\s*&&\s*/);
-  const build = steps.indexOf("npm run build:pages");
-  assert(build >= 0 && steps.indexOf("npm run test:packed") > build);
-  const release = readFileSync("deploy-pages.sh", "utf8").split("\n");
-  assert(release.includes("npm run test:offline"));
-  assert(release.includes("npm run test:mobile"));
+  const builds = build.flat(), later = checks.flat();
+  assert(builds.includes("npm run test:offline"));
+  assert(builds.includes("npm run build:pages"));
+  assert(later.includes("npm run test:packed"));
+  assert(!builds.includes("npm run test:packed"));
+  const release = readFileSync("deploy-pages.sh", "utf8");
+  assert(release.includes("check:release"));
+});
+
+test("a release runs each check once and leaves timing out", () => {
+  const steps = [prepare, build, checks].flat(2);
+  assert.equal(steps.length, new Set(steps).size);
+  const plan = inventory();
+  for (const step of steps)
+    for (const path of plan.offline) assert.notEqual(step, "node " + path, "already in the offline suite");
+  for (const step of steps) assert(!performance.flat().includes(step) || step.startsWith("npm run build"), step);
+});
+
+test("steps all finish, and a retry is reported", async () => {
+  const seen = [], lines = [];
+  const run = async (command) => {
+    seen.push(command);
+    const again = seen.filter((name) => name === command).length > 1;
+    return { ok: command === "good" || (command === "flaky" && again), output: "", seconds: 0 };
+  };
+  const { failed, flaky, results } = await runSteps([["bad", "good"], ["flaky"]], { run, log: (line) => lines.push(line) });
+  assert.deepEqual(failed.map((step) => step.command), ["bad"]);
+  assert.deepEqual(flaky.map((step) => step.command), ["flaky"]);
+  assert.equal(results.length, 3);
+  assert(lines.some((line) => line.startsWith("flaky")));
 });
