@@ -11,14 +11,14 @@ const levels = [
   { arch: 8, wheel: 24, ends: [0, 0.02, 0.09, 0.25, 0.55, 1] },
   { arch: 5, wheel: 14, ends: [0, 0.03, 0.2, 0.6, 1] },
   { wheel: 8, ends: [0, 0.1, 0.45] },
-  // Aerial views only. A wheel is a fraction of a pixel there.
-  { ends: [0.02, 0.4] },
+  // A car of twenty pixels and less: a folded box with the right outline.
+  { ends: [0.06], folded: true },
 ];
 const columns = [
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
   [0, 1, 2, 3, 5, 7, 8, 9, 10, 11, 13],
   [2, 5, 8, 9, 10, 13],
-  [2, 8, 10, 13],
+  [2, 8, 10],
 ];
 const { min, max, abs, sqrt, hypot } = Math;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -94,7 +94,7 @@ function section(car, z, arches) {
 
 function shell(car, level, add) {
   const { half, top, pillars: [b, c, end], cargo } = car;
-  const { arch, ends } = levels[level], picks = columns[level];
+  const { arch, ends, folded } = levels[level], picks = columns[level];
   const stations = [];
   for (const d of ends) stations.push(half - d * noseDepth, d * tailDepth - half);
   if (arch) for (const hub of [car.front, car.rear]) {
@@ -102,12 +102,25 @@ function shell(car, level, add) {
     stations.push(hub - r - 0.004, hub + r + 0.004);
     for (let i = 0; i <= arch; i++) stations.push(hub + r * Math.cos((Math.PI * i) / arch));
   }
-  for (let i = 1; i < 7; i++) stations.push(top[i][0]);
+  for (let i = folded ? 2 : 1; i < (folded ? 6 : 7); i++) if (!folded || i !== 3) stations.push(top[i][0]);
   if (level < 2)
     stations.push(b - 0.045, b + 0.045, c - 0.05, c + 0.05, end, (top[4][0] + top[5][0]) / 2, (top[2][0] + top[3][0]) / 2, (top[3][0] + top[4][0]) / 2);
   else if (level < 3) stations.push(end);
   stations.sort((p, q) => p - q);
   const rows = stations.map((z) => section(car, z, arch));
+  if (folded) {
+    // One sheet across the roof and one over each end.
+    const across = ([x, y, z], [u, v, w], finish) => {
+      add(finish, [x, y, z], [-u, v, w], [-x, y, z]);
+      add(finish, [x, y, z], [u, v, w], [-u, v, w]);
+    };
+    for (let i = 1; i < stations.length; i++) {
+      const z = (stations[i] + stations[i - 1]) / 2;
+      across(rows[i][10], rows[i - 1][10], z > top[4][0] && z < top[5][0] || !cargo && i === 1 ? f.screen : f.paint);
+    }
+    across(rows[0][10], rows[0][2], f.paint);
+    across(rows.at(-1)[2], rows.at(-1)[10], f.paint);
+  }
   for (let i = 1; i < stations.length; i++) {
     const z = (stations[i] + stations[i - 1]) / 2;
     const screen = z > top[4][0] && z < top[5][0];
@@ -184,12 +197,13 @@ function fittings(car, level, add) {
     const tall = cargo ? 0.23 : 0.125;
     if (level < 2) block(add, f.mirror, m * (w + 0.075), y, zm, 0.2, tall, 0.13, level ? 0 : 0.14);
     if (level < 2) block(add, f.trim, m * (w - 0.035), y - tall * 0.42, zm + 0.01, 0.13, 0.03, 0.07);
-    if (level) continue;
+    if (level > 1) continue;
+    const parts = level ? 2 : 5;
     // Every design carries the same parts. A plain roof keeps its rails
     // folded away inside the shell.
     const from = top[2][0] + 0.42, to = top[4][0] - 0.2;
-    for (let i = 0; i < 5; i++) {
-      const at = (k) => rails ? [m * (car.roof - 0.045), roofline(top, mix(from, to, k / 5)) - 0.028, mix(from, to, k / 5)] : [0, 0.7, 0];
+    for (let i = 0; i < parts; i++) {
+      const at = (k) => rails ? [m * (car.roof - 0.045), roofline(top, mix(from, to, k / parts)) - 0.028, mix(from, to, k / parts)] : [0, 0.7, 0];
       const [x, y, z] = at(i), [, q, e] = at(i + 1), h = rails ? 0.032 : 0, w = rails ? 0.013 : 0;
       const a = [x - w, y + h, z], b = [x + w, y + h, z], c = [x + w, q + h, e], d = [x - w, q + h, e];
       const low = ([x, y, z]) => [x, y - 2 * h, z];
@@ -222,6 +236,10 @@ export function carShape(car, level) {
   if (level < 3) {
     wheels(car, level, add);
     fittings(car, level, add);
+  } else {
+    // A taxi stays yellow on top.
+    const y = car.top[3][1] + 0.13;
+    add(f.sign, [-0.25, y, -0.07], [-0.25, y, 0.11], [0.25, y, 0.11], [-0.25, y, -0.07], [0.25, y, 0.11], [0.25, y, -0.07]);
   }
   let g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(position, 3));

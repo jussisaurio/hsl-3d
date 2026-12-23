@@ -14,9 +14,9 @@ Run `node bake-yard-trees.js /tmp/hsl-canopy` after baking building finishes and
 
 Helsingin seudun maanpeiteaineisto © HSY ja alueen kunnat 2024; tausta-aineistot: © Maanmittauslaitos 2024, © Väylävirasto, Digiroad 2024 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
-## Packaging
+## Ground
 
-Each build still splits the 56 WebP images into 896 pages of 304 metres square with a gutter of 12 or 16 source pixels. The Pages build hashes each encoded file and loads separate directories for the centre and Suomenlinna, the west and the east. No client requests the pages any more, so a later release can drop them.
+The renderer draws the ground [from the map](PAVING.md) and requests no aerial photographs. The full sheets and the previews stay in the repository as a source for tracing.
 
 ## Station road markings
 

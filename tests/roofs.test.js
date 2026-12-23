@@ -69,9 +69,14 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
   assert(casters.count > 0 && casters.count < total * 0.35, key + " " + casters.count + " of " + total);
   // Every piece that has not folded away is listed once, and few others.
   const camera = new T.PerspectiveCamera(), centre = box.getCenter(new T.Vector3());
-  for (const height of [0, 60, 300, 500, 800, 2500]) {
+  const clip = new T.Matrix4(), frustum = new T.Frustum(), turned = [];
+  for (const height of [0, 60, 300, 500, 800, 2500]) for (const yaw of [0, 0.1, 1.7, 3.6]) {
     camera.position.set(centre.x - 200, box.max.y + height, centre.z + 100);
+    camera.rotation.set(-Math.min(1.4, height / 500), yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     trimRoofs(entry, camera);
+    if (height === 0 && yaw !== 0.1) turned.push(mesh.geometry.instanceCount);
     const drawn = mesh.geometry.instanceCount, listed = new Set(slot.array.subarray(0, drawn));
     assert.equal(listed.size, drawn);
     assert.equal(mesh.visible, drawn > 0);
@@ -79,12 +84,13 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
     for (let i = 0; i < total; i++) {
       const part = read(i);
       if (at.distanceTo(camera.position) >= reachOf(size.x, size.y, size.z, part)) continue;
-      assert(listed.has(i), [key, height, i].join());
       seen++;
+      if (frustum.containsPoint(at)) assert(listed.has(i), [key, height, yaw, i].join());
     }
     assert(drawn < seen * 2.2 + 400, [key, height, drawn, seen].join());
     if (height === 2500) assert.equal(drawn, 0);
   }
+  assert(turned.some((n) => n < total * 0.6), [key, "looks away", total, ...turned].join());
   disposeRoofs(entry);
   assert.equal(entry.group.children.length, 0);
 }

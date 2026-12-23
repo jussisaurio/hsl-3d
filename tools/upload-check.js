@@ -31,7 +31,6 @@ try {
   const file = await download;
   await file.saveAs("/tmp/map-profile.csv");
   await page.screenshot({ path: "/tmp/perf-day.jpg", quality: 92 });
-  console.log(errors.slice(0, 3));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

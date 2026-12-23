@@ -101,7 +101,7 @@ try {
   await shot("roots");
   const peak = await page.evaluate(() => window.grassPeak);
   console.log("Lawn patches", peak);
-  assert(peak > 0 && peak <= (compact ? 113 : 253));
+  assert(peak > 0 && peak <= (compact ? 81 : 149));
   for (let i = 0; i < 2; i++) await page.click("#plus");
   await shot("grass");
   const frameStats = await page.evaluate(async () => {

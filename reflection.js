@@ -2,6 +2,7 @@ import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, skyEpoch } from "./lighting.js";
 import { heightAt } from "./terrain.js";
+import { drawWater } from "./mirror-cull.js";
 
 // Cache the harbour as seen from below sea level. Projecting each sample
 // through the last capture matrix keeps the shoreline stable between updates.
@@ -136,7 +137,7 @@ export function updateReflection(
     scene.background = null;
     renderer.setClearColor(0, 0);
     renderer.setRenderTarget(buffer);
-    renderer.render(scene, mirror);
+    drawWater(() => renderer.render(scene, mirror));
   } finally {
     renderer.setRenderTarget(prev);
     renderer.setClearColor(clear, alpha);

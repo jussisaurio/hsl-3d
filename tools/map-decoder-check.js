@@ -17,14 +17,9 @@ try {
       await page.goto(site.resolvedUrls.local[0] + "decoder-fixture");
       const result = await page.evaluate(async () => {
         const { decodeMap, createMapDecoder } = await import("/decode-map.js");
-        const key = "17-74615-37938";
-        async function read(ext) {
-          const response = await fetch("/city/detail/" + key + "." + ext);
-          if (!response.ok) throw Error(response.statusText);
-          return response.blob();
-        }
-        const [source, photo] = await Promise.all([read("bin"), read("webp")]);
-        const page = { key, source, flat: true };
+        const response = await fetch("/region/1163-590.webp");
+        if (!response.ok) throw Error(response.statusText);
+        const photo = await response.blob();
         const options = { resizeWidth: 256, resizeQuality: "high" };
         const replies = [];
         window.Worker = class extends Worker {
@@ -42,8 +37,8 @@ try {
           throw Error("unavailable");
         });
         const [remote, recovered] = await Promise.all([
-          decodeMap(photo, options, { page }),
-          local(photo, options, { page }),
+          decodeMap(photo, options),
+          local(photo, options),
         ]);
         const deadline = performance.now() + 3000;
         while (replies.length < 2 && performance.now() < deadline)
@@ -61,18 +56,15 @@ try {
         try {
           return {
             cancelled: await cancelled,
-            released: replies.some((r) => !r.mesh && r.image?.width === 0),
+            released: replies.some((r) => r.image?.width === 0),
             transferred: replies.some(
-              (r) => r.image === remote.image && r.mesh === remote.mesh,
+              (r) => r.image === remote,
             ),
-            pixels: same(pixels(remote.image), pixels(recovered.image)),
-            geometry: ["indices", "vertices", "normals", "boxes"].every((k) =>
-              same(remote.mesh[k], recovered.mesh[k]),
-            ),
+            pixels: same(pixels(remote), pixels(recovered)),
           };
         } finally {
-          remote.image.close();
-          recovered.image.close();
+          remote.close();
+          recovered.close();
         }
       });
       console.log(engine.name(), result);
@@ -81,7 +73,6 @@ try {
         released: true,
         transferred: true,
         pixels: true,
-        geometry: true,
       });
     } finally {
       await browser.close();

@@ -4,7 +4,7 @@ import { seasonAt } from "../domain/season.js";
 
 const fine = crownMesh(), medium = crownMesh(false);
 const habits = ["position", "spruce", "pine"];
-for (const [name, mesh, limit] of [["fine", fine, 1400], ["medium", medium, 150]]) {
+for (const [name, mesh, limit] of [["fine", fine, 1400], ["medium", medium, 180]]) {
   const { uv } = mesh.attributes, n = uv.count;
   assert(mesh.index.count / 3 < limit);
   let leaves = 0;

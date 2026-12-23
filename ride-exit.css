@@ -363,7 +363,7 @@ body.seated #info:has(#ride-stops[open]) {
   margin: 7px 6px 0 0;
   border: 3px solid var(--accent);
   border-radius: 12px;
-  background: linear-gradient(#f04436, #bb0c19 72%);
+  background: linear-gradient(#d62a20, #b00b18 72%);
   font: 900 12px var(--text);
   letter-spacing: 0.03em;
   color: var(--fg);

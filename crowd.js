@@ -55,7 +55,7 @@ ${bookshopFrame}
   float range=length(eye),gloss=0.;
   if(range<52.)gloss=dress(dye,n,eye/range,range);
   coverage*=opacity;
-  flesh=flesh||garment.x==1.||garment.x==19.5;
+  flesh=flesh||(garment.x==1.&&range>=34.)||garment.x==19.5;
   if(flesh)dye*=vec3(1.,.955,.89);
   float lit=exposureAt(wPos,n,1.);
   float slope=dot(n,sunVector);

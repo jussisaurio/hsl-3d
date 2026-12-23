@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { baysOf } from "../domain/parking.js";
+import { slideEye } from "../domain/camera.js";
+import { anyFootprint, clearFootprints, footprintBlocked, footprintGrid, publishFootprints, skirtFootprints } from "../domain/footprints.js";
+import { groundOf, parkedAt } from "../parked-cars.js";
+import { carDesigns } from "../domain/road-car.js";
+import { rack } from "../bicycles.js";
+import { createWalkSweep } from "../walk-clearance.js";
+import { locate, steer } from "../simulation/walk-cycle.js";
+import { pedestrian } from "../simulation/pedestrian-state.js";
+
+const rows = JSON.parse(await readFile(new URL("../public/parking.json", import.meta.url)));
+const parked = rows.slice(0, 900).flatMap((row) => [...baysOf(row)]).map(parkedAt).filter(Boolean);
+const grid = footprintGrid();
+for (const car of parked) grid.add(groundOf(car));
+const samples = [...parked.filter((c) => c.look).slice(0, 60), ...parked.filter((c) => c.bikes).slice(0, 10)];
+assert(samples.length === 70);
+
+test("nothing is solid before its owner has loaded", () => {
+  const { x, z } = parked[0];
+  assert.equal(footprintBlocked(x, z), false);
+  assert.equal(createWalkSweep()({ x, y: 1.7, z }, { x, z }, [], ""), null);
+  publishFootprints("parking", grid.near);
+  assert.equal(footprintBlocked(x, z), true);
+  publishFootprints("other", () => undefined);
+  assert.equal(footprintBlocked(x, z), true);
+  publishFootprints("other");
+});
+
+test("the player stops at a parked car from every side and slides along it", () => {
+  const sweep = createWalkSweep();
+  for (const car of samples) {
+    const { boxes: [{ halfLength, halfDepth }] } = groundOf(car);
+    for (const [along, aside] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      const reach = along ? halfLength + 1.2 : halfDepth + 1.2;
+      let eye = { x: car.x + (car.dx * along - car.dz * aside) * reach, y: 1.7, z: car.z + (car.dz * along + car.dx * aside) * reach };
+      if (footprintBlocked(eye.x, eye.z)) continue;
+      for (let i = 0; i < 40; i++) {
+        const to = { x: eye.x + (car.x - eye.x) * 0.1, z: eye.z + (car.z - eye.z) * 0.1 };
+        const next = slideEye(eye, to.x, to.z, () => 0, null, sweep(eye, to, [], "")) ?? to;
+        eye = { ...eye, x: next.x, z: next.z };
+        assert(!footprintBlocked(eye.x, eye.z, 0.3));
+      }
+    }
+  }
+  // Below the street the car above does not matter.
+  const car = samples[0];
+  const below = sweep({ x: car.x + 4, y: -6, z: car.z }, car, [], "");
+  assert(!below(car.x, car.z));
+});
+
+test("the crowd walks round parked cars without a jump", () => {
+  let crossed = 0, widest = 0, startled = 0;
+  for (const car of samples)
+    for (const offset of [-1.6, -0.7, 0.2, 0.9, 1.9])
+      for (const [dx, dz] of [[-car.dz, car.dx], [car.dx, car.dz]]) {
+        const length = 16;
+        const p = pedestrian({
+          x: car.x - dx * length / 2, z: car.z - dz * length / 2, dx, dz, yaw: Math.atan2(dx, dz),
+          length, raise: 0, start: 0.9, speed: 1.3, offset, size: 1, phase: 0,
+        });
+        let last, step = 0;
+        for (let t = 0; t < 10.5; t += 1 / 30) {
+          locate(p, t);
+          skirtFootprints(p);
+          steer([p]);
+          clearFootprints([p]);
+          assert(!footprintBlocked(p.px, p.pz, 0.05), `Inside a car at ${p.px}, ${p.pz}`);
+          if (last) step = Math.max(step, Math.hypot(p.px - last[0], p.pz - last[1]));
+          last = [p.px, p.pz];
+        }
+        crossed++;
+        startled += step > 0.25;
+        widest = Math.max(widest, step);
+      }
+  assert(crossed === 700);
+  // At 1.3 m/s a frame covers 4 cm. Lanes laid straight through several rows
+  // may be pushed out of a neighbour now and then, but never thrown.
+  assert(startled < crossed * 0.02, "Startled " + startled);
+  assert(widest < 0.55, "Largest step " + widest);
+});
+
+test("frames cover the drawn car and bicycles keep apart", () => {
+  for (const car of samples) {
+    const { boxes: [box] } = groundOf(car);
+    if (car.look) assert.equal(box.halfLength, carDesigns[car.look.kind].half);
+    assert(anyFootprint(car.x + car.dx * 2 , car.z + car.dz * 2, (f) => f.x === car.x));
+    if (car.bikes) assert(car.bikes >= 3 && car.bikes <= rack.stands);
+  }
+  const half = 0.89, bar = 0.3;
+  assert(rack.pitch * Math.cos(rack.slant) > 2 * bar + 0.05);
+  assert(half * Math.cos(rack.slant) + bar * Math.sin(rack.slant) < 0.95);
+  assert((rack.stands - 1) / 2 * rack.pitch + half * Math.sin(rack.slant) + bar * Math.cos(rack.slant) < 2.85);
+});

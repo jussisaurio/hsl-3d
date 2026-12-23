@@ -2,8 +2,8 @@ import * as T from "three";
 import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
+import { skipInWater, skipInWindows } from "./mirror-cull.js";
 import { compactDevice } from "./device.js";
-import { tileSize } from "./domain/grid.js";
 import { farthest, kitRanges, kitRow, kitTexels, parts, reachGLSL, reachOf } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 
@@ -170,18 +170,19 @@ const shader = {
 const fixed = new T.ShaderMaterial({ ...shader, defines: { FIXED: 1 } });
 export const kaivokatu = () => roofStructure(fixed);
 
-const cells = 8, cellSize = tileSize / cells, slack = 24;
+const cells = 8, slack = 24, sway = 0.12;
 const depthOnly = new T.MeshBasicMaterial({ colorWrite: false });
 
 // All pieces of a tile lie in one texture, ordered by the distance they are
-// seen from and then by cell. The draw lists only the slots near the camera.
+// seen from and then by cell. The draw lists only the slots near and ahead of the camera.
 export function mountRoofs(entry) {
   if (!entry.kits || entry.fittings) return;
   const kits = entry.kits, stride = kitTexels * 4, total = kits.reduce((sum, kit) => sum + kit.length, 0) / stride;
   entry.kits = null;
   if (!total) return;
   const bounds = entry.city.reduce((all, { geometry: g }) => all.union(g.boundingBox), new T.Box3());
-  const { min, max } = bounds, cell = (v) => Math.max(0, Math.min(cells - 1, Math.floor(v / cellSize)));
+  const { min, max } = bounds, across = (max.x - min.x) / cells, down = (max.z - min.z) / cells;
+  const cell = (v, size) => Math.max(0, Math.min(cells - 1, Math.floor(v / size)));
   const starts = new Uint32Array(kitRanges.length * cells * cells + 1), bins = new Uint16Array(total);
   let i = 0, solid = 0;
   for (const kit of kits) for (let o = 0; o < kit.length; o += stride, i++) {
@@ -189,7 +190,7 @@ export function mountRoofs(entry) {
     const d = Math.hypot(kit[o + 8], kit[o + 9], kit[o + 10]), reach = reachOf(w, h, d, kit[o + 15]);
     let k = kitRanges.length - 1;
     while (k && reach > kitRanges[k]) k--;
-    bins[i] = (k * cells + cell(kit[o + 14] - min.z)) * cells + cell(kit[o + 12] - min.x);
+    bins[i] = (k * cells + cell(kit[o + 14] - min.z, down)) * cells + cell(kit[o + 12] - min.x, across);
     starts[bins[i] + 1]++;
     if (Math.min(w, h, d) >= 0.5) solid++;
   }
@@ -227,24 +228,42 @@ export function mountRoofs(entry) {
   casters.boundingSphere = geometry.boundingSphere;
   casters.layers.set(1);
   casters.name = "roofs shadow";
-  entry.fittings = { mesh, casters, bounds, starts, slots, eye: new T.Vector3(Infinity, 0, 0), min, max };
+  // They leave no colour, so in a mirror they would cut holes.
+  skipInWater(casters);
+  skipInWindows(mesh);
+  entry.fittings = { mesh, casters, bounds, starts, slots, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, across, down };
   entry.group.add(mesh, casters);
   invalidateSun();
 }
 
+const ahead = new T.Vector3();
 export function trimRoofs(entry, camera) {
   const kit = entry.fittings;
   if (!kit || !camera) return;
-  const { x, y, z } = camera.position, { eye, mesh, min, max, starts, slots } = kit;
-  if ((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < slack * slack) return;
+  const { x, y, z } = camera.position, { eye, mesh, starts, slots, across, down } = kit, { min, max } = kit.bounds;
+  // The angle from the middle of the picture to its corner, with room for
+  // the border a night frame draws around it.
+  const p = camera.projectionMatrix.elements;
+  const wide = Math.atan(1.15 * Math.hypot((1 + Math.abs(p[8])) / p[0], (1 + Math.abs(p[9])) / p[5]));
+  camera.getWorldDirection(ahead);
+  if ((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < slack * slack &&
+    ahead.dot(kit.ahead) > Math.cos(sway) && Math.abs(wide - kit.wide) < 0.02) return;
   eye.copy(camera.position);
+  kit.ahead.copy(ahead);
+  kit.wide = wide;
   const { keen } = shader.uniforms, above = Math.max(0, y - max.y - 6), list = slots.array;
-  const beside = (v, from) => Math.max(0, from - 1 - v, v - from - cellSize - 1);
+  const beside = (v, from, size) => Math.max(0, from - 1 - v, v - from - size - 1);
+  const tall = (max.y + 7 - min.y) / 2, radius = Math.hypot(across / 2 + 1, tall, down / 2 + 1) + slack, dy = min.y + tall - y;
   let count = 0;
   for (let row = 0; row < cells; row++) {
-    const dz = beside(z, min.z + row * cellSize);
+    const north = min.z + row * down, dz = beside(z, north, down);
     for (let column = 0; column < cells; column++) {
-      const range = Math.hypot(beside(x, min.x + column * cellSize), above, dz) - slack;
+      const west = min.x + column * across;
+      const range = Math.hypot(beside(x, west, across), above, dz) - slack;
+      if (range > keen.value * farthest) continue;
+      const cx = west + across / 2 - x, cz = north + down / 2 - z, away = Math.hypot(cx, dy, cz);
+      if (away > radius && Math.acos((cx * ahead.x + dy * ahead.y + cz * ahead.z) / away) >
+        wide + sway + 0.03 + Math.asin(radius / away)) continue;
       for (let k = 0; k < kitRanges.length; k++) {
         if (range > keen.value * (k ? kitRanges[k - 1] : farthest)) break;
         const bin = (k * cells + row) * cells + column;

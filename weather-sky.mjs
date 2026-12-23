@@ -66,7 +66,7 @@ void main(){
  }else{
    // Street light, and snow that returns it, glow on the cloud base.
    float city=exp2(-3.2*up);
-   vec3 glow=mix(vec3(.105,.112,.165),vec3(.345,.262,.235),city)*(1.+.28*flakes);
+   vec3 glow=mix(vec3(.105,.112,.165),vec3(.345,.262,.235),city)*(1.+.28*flakes)+flakes*mix(vec3(.060,.034,.070),vec3(.170,.085,.060),city);
    back=glow*(.62+.20*sheet);
    body=glow*(.72+.62*mass+.16*relief);
    body+=vec3(.20,.22,.25)*pow(toward,40.)*(1.-edge)*step(0.,moonRay.y);

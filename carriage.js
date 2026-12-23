@@ -4,6 +4,8 @@ import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { trainCushion } from "./train-cushion.js";
 import { rider } from "./passengers.js";
+import { trainCab } from "./train-cab.js";
+import { train } from "./domain/train.js";
 
 // Approximate the three-plus-two bays in Kallerna's 2020 Sm5 photographs.
 // The outer shell, internal wall liners and glazing share the same openings.
@@ -28,17 +30,19 @@ export function carriage({ box, part, car }) {
     plum = "#792635";
   const slab = (x, y, z, w, h, d, c, k = material.lining, rx = 0, rz = 0) =>
     box(x, y, z, w, h, d, c, 0, k, rx, rz);
-  // Terminate both ends inside the headrest mount. Spend the same
-  // tessellation on the exposed arc on both sides of every aisle.
+  // Terminate both ends inside the headrest mount. Only the handles around
+  // the passenger's camera are ever large enough to need a fine tube.
   const handles = new Map();
   const arc = 1.4 * Math.PI;
+  const close = (z) => Math.abs(z - train.views.seat.eye.z) < 3;
   for (const side of [-1, 1])
-    handles.set(
-      side,
-      new T.TorusGeometry(0.081, 0.012, 5, 14, arc).rotateZ(
-        (side < 0 ? Math.PI : 0) - arc / 2,
-      ),
-    );
+    for (const fine of [true, false])
+      handles.set(
+        side * (fine ? 2 : 1),
+        new T.TorusGeometry(0.081, 0.012, fine ? 9 : 4, fine ? 24 : 10, arc).rotateZ(
+          (side < 0 ? Math.PI : 0) - arc / 2,
+        ),
+      );
   for (const handle of handles.values()) handle.name = "seat-handle";
   const pads = new Map();
   for (const facing of [-1, 1]) {
@@ -116,10 +120,15 @@ export function carriage({ box, part, car }) {
     }
     for (const { span, mid, posts } of windows) {
       pane(s, car.glassX, 2.193, mid, span, 1.117);
-      slab(s * 1.257, 2.677, mid, 0.506, 0.052, span, "#a6a4a1", material.rack);
+      // One layer of rods. The shader cuts the gaps and rounds each rod.
+      for (const face of [-1, 1])
+        part(
+          new T.PlaneGeometry(0.506, span).rotateX((-face * Math.PI) / 2),
+          s * 1.257, 2.677, mid, "#b4b3b0", material.rack,
+        );
       slab(s * 1.007, 2.679, mid, 0.046, 0.069, span, inox, material.metal);
       slab(s * 1.003, 2.712, mid, 0.035, 0.019, span, "#6b6964", material.metal);
-      slab(s * 1.471, 2.747, mid, 0.111, 0.051, span, "#44413e", material.metal);
+      slab(s * 1.471, 2.747, mid, 0.111, 0.051, span, "#8f8d89", material.metal);
       slab(s * 1.487, 1.591, mid, 0.11, 0.031, span, "#49484c", material.metal);
       for (const u of posts) {
         slab(s * 1.526, 2.17, u, 0.155, 1.184, 0.157, rubber, 0);
@@ -203,6 +212,7 @@ export function carriage({ box, part, car }) {
       }
     }
   }
+  if (cab < 0) trainCab(part);
   for (const end of [lo, hi]) {
     if (cab && Math.sign(end - center) === cab)
       slab(0, 1.932, end, 3.11, 2.16, 0.114, stone);
@@ -251,7 +261,7 @@ export function carriage({ box, part, car }) {
       slab(x, y + 0.685, z - 0.252 * f, 0.294, 0.166, 0.064, "#bab8b4");
       if (side)
         part(
-          handles.get(side),
+          handles.get(side * (close(z) ? 2 : 1)),
           x + side * 0.18,
           y + 0.64,
           z - 0.22 * f,

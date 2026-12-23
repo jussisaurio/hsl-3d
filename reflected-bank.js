@@ -49,7 +49,7 @@ const grove = new T.ShaderMaterial({
   vertexShader: `
     uniform bool daylight;
     uniform vec2 season;
-    varying vec2 crown;
+    varying vec3 crown;
     varying vec3 leaf;
     ${atmosphereGLSL}
     void main(){
@@ -58,19 +58,25 @@ const grove = new T.ShaderMaterial({
       vec4 v=viewMatrix*vec4(origin,1.);
       float radius=length(instanceMatrix[0].xz);
       v.xy+=position.xy*vec2(radius,instanceMatrix[1].y)*1.13;
-      crown=position.xy;
+      crown=vec3(position.xy,0.);
       vec3 tint=daylight?fract(instanceColor)*.86:vec3(.05,.095,.126);
-      // Bare crowns mirror as a thin brown haze. Pines and spruces stay.
+      // Bare crowns mirror as brown limbs. Pines and spruces stay full.
       float genus=floor(instanceColor.b);
-      if(genus!=4.&&genus!=12.&&genus<17.)tint=mix(daylight?vec3(.31,.30,.31):vec3(.07,.085,.12),tint,season.x);
+      if(genus!=4.&&genus!=12.&&genus<17.){
+        tint=mix(daylight?vec3(.31,.30,.31):vec3(.07,.085,.12),tint,season.x);
+        crown.z=1.-season.x;
+      }
       leaf=airlight(eye,tint);
       gl_Position=projectionMatrix*v;
     }`,
   fragmentShader: `
-    varying vec2 crown;
+    varying vec3 crown;
     varying vec3 leaf;
     void main(){
-      if(dot(crown,crown)>1. && (crown.y>0.||abs(crown.x)>.06))discard;
+      if(dot(crown.xy,crown.xy)>1. && (crown.y>0.||abs(crown.x)>.06))discard;
+      // Sky shows between limbs that fan out from the stem.
+      float limb=abs(fract(atan(crown.x,crown.y+.75)*4.+.35*sin(crown.y*7.+crown.x*3.))-.5);
+      if(crown.z>.5 && abs(crown.x)>.05 && limb>.15)discard;
       gl_FragColor=vec4(leaf*(.84+.16*crown.y),1.);
     }`,
 });

@@ -11,6 +11,7 @@ export const surface = Object.freeze({
   poster: 6,
   name: 7,
   stone: 8,
+  sheet: 9,
 });
 
 // Templates in local metres: +X follows the kerb, +Z points away from it.
@@ -96,6 +97,18 @@ function sketch() {
         }
       }
     },
+    // Flat strip in the YZ plane, for thin parts seen from afar.
+    ribbon(path, w) {
+      const base = points.length / 12;
+      path.forEach((p, j) => {
+        const a = path[Math.max(0, j - 1)], b = path[Math.min(path.length - 1, j + 1)];
+        const k = Math.hypot(b[1] - a[1], b[2] - a[2]) || 1, y = (w * (b[2] - a[2])) / k, z = (w * (a[1] - b[1])) / k;
+        m.vertex([p[0], p[1] + y, p[2] + z], [1, 0, 0]);
+        m.vertex([p[0], p[1] - y, p[2] - z], [1, 0, 0]);
+        const q = base + 2 * j;
+        if (j) corners.push(q - 2, q - 1, q, q, q - 1, q + 1);
+      });
+    },
     done() {
       return { points: new Float32Array(points), corners: new Uint16Array(corners), count: points.length / 12 };
     },
@@ -136,7 +149,7 @@ function bench(m, v, fine) {
 function bin(m, v, fine) {
   const body = v % 3 ? [0.135, 0.2, 0.175] : graphite;
   m.use(body);
-  if (!fine) return m.turn(0, 0, [[0.05, 0.19], [0.9, 0.24], [1, 0.12], [1, 0]], 6);
+  if (!fine) return m.turn(0, 0, [[0.05, 0.19], [0.92, 0.24], [1.02, 0]], 5);
   m.turn(0, 0, [[0, 0.17, 0.5], [0.05, 0.17, 0.6], [0.05, 0.205, 0.7], [0.74, 0.235], [0.76, 0.247], [0.79, 0.247], [0.8, 0.235]], 14);
   m.use([0.03, 0.033, 0.035]).turn(0, 0, [[0.8, 0.21], [0.9, 0.21]], 14);
   for (const a of [0.6, 2.1, 3.7, 5.3]) m.use(body).box(0.22 * Math.cos(a), 0.86, 0.22 * Math.sin(a), 0.035, 0.16, 0.035);
@@ -148,9 +161,12 @@ function bicycle(m, x, z, turn, tint, fine) {
   const at = (y, along, across = 0) => [x + across, y, z + turn * along];
   m.use([0.045, 0.045, 0.05]);
   for (const c of [-0.5, 0.52]) {
-    const count = fine ? 14 : 6;
-    m.bar(arc(count, (t) => at(wheel + wheel * Math.sin(t * 2 * Math.PI), c + wheel * Math.cos(t * 2 * Math.PI))), 0.02, 3);
-    if (!fine) continue;
+    const round = arc(fine ? 14 : 6, (t) => at(wheel + wheel * Math.sin(t * 2 * Math.PI), c + wheel * Math.cos(t * 2 * Math.PI)));
+    if (!fine) {
+      m.ribbon(round, 0.026);
+      continue;
+    }
+    m.bar(round, 0.02, 3);
     m.use([0.6, 0.62, 0.64], surface.metal);
     for (let i = 0; i < 3; i++) {
       const a = (i * Math.PI) / 3 + 0.3, s = 0.31 * Math.sin(a), k = 0.31 * Math.cos(a);
@@ -161,9 +177,12 @@ function bicycle(m, x, z, turn, tint, fine) {
   m.use(tint);
   const crank = at(0.29, -0.06), seat = at(0.76, -0.21), head = at(0.79, 0.33), rear = at(wheel, -0.5), front = at(wheel, 0.52);
   const tubes = [[crank, seat], [crank, at(0.7, 0.345)], [at(0.72, -0.19), at(0.77, 0.33)], [rear, crank], [rear, at(0.7, -0.19)], [front, head]];
-  for (const path of tubes) m.bar(path, 0.016, fine ? 5 : 3);
+  if (!fine) {
+    for (const path of tubes) m.ribbon(path, 0.022);
+    return m.ribbon([at(0.89, -0.4), at(0.89, -0.15)], 0.03);
+  }
+  for (const path of tubes) m.bar(path, 0.016, 5);
   m.use([0.06, 0.055, 0.05]).box(x, 0.9, z + turn * -0.27, 0.14, 0.05, 0.25);
-  if (!fine) return;
   m.bar([seat, at(0.89, -0.25)], 0.012, 3);
   m.use(steel, surface.metal).bar([head, at(0.99, 0.29)], 0.013, 3);
   m.bar([at(1, 0.16, -0.27), at(1.01, 0.28, -0.15), at(1.01, 0.28, 0.15), at(1, 0.16, 0.27)], 0.012, 3);
@@ -171,8 +190,9 @@ function bicycle(m, x, z, turn, tint, fine) {
 function rack(m, v, fine) {
   m.use(steel, surface.metal);
   for (const x of [-0.78, 0, 0.78])
-    m.bar([[x, 0, -0.38], [x, 0.62, -0.38], ...(fine ? [[x, 0.74, -0.33], [x, 0.79, -0.22]] : []), [x, 0.79, 0.22],
-      ...(fine ? [[x, 0.74, 0.33]] : []), [x, 0.62, 0.38], [x, 0, 0.38]], 0.024, fine ? 6 : 3);
+    if (!fine) m.ribbon([[x, 0, -0.38], [x, 0.76, -0.36], [x, 0.76, 0.36], [x, 0, 0.38]], 0.026);
+    else m.bar([[x, 0, -0.38], [x, 0.62, -0.38], [x, 0.74, -0.33], [x, 0.79, -0.22], [x, 0.79, 0.22],
+      [x, 0.74, 0.33], [x, 0.62, 0.38], [x, 0, 0.38]], 0.024, 6);
   const paints = [[0.62, 0.12, 0.09], [0.1, 0.22, 0.38], [0.09, 0.1, 0.11], [0.78, 0.79, 0.76], [0.16, 0.36, 0.27], [0.87, 0.62, 0.13]];
   [-0.86, -0.08, 0.7].forEach((x, i) => {
     if ((v * 5 + i * 3) % 7 < 4) bicycle(m, x, (v % 2 ? 0.04 : -0.05) * (i - 1), (v + i) % 2 ? 1 : -1, paints[(v + 2 * i) % 6], fine);
@@ -198,11 +218,11 @@ function planter(m, v, fine) {
   m.use([0.13, 0.09, 0.06]).box(0, 0.5, 0, 1.48, 0.06, 0.6, 0, 16);
   // Loose leaf blades instead of alpha cards keep the whole kit opaque.
   const blooms = [[0.86, 0.2, 0.2], [0.93, 0.72, 0.2], [0.72, 0.42, 0.72], [0.94, 0.92, 0.86]][(v >> 1) % 4];
-  const count = fine ? 96 : 20;
+  const count = fine ? 72 : 11;
   for (let i = 0; i < count; i++) {
     const x = (next() - 0.5) * 1.36, z = (next() - 0.5) * 0.46, a = next() * 6.283;
     const mound = 1 - 0.5 * Math.abs(x) / 0.7;
-    const h = (0.2 + 0.34 * next()) * mound * (fine ? 1 : 1.15), w = fine ? 0.035 + 0.04 * next() : 0.16;
+    const h = (0.2 + 0.34 * next()) * mound * (fine ? 1 : 1.2), w = fine ? 0.042 + 0.045 * next() : 0.21;
     const spread = 0.1 + 0.2 * next();
     const c = Math.cos(a), s = Math.sin(a);
     const green = 0.55 + 0.45 * next();
@@ -218,7 +238,12 @@ function planter(m, v, fine) {
     m.link(p, p + 1, p + 2, p, p + 2, p + 4, p + 4, p + 2, p + 3);
     if (i % 4) continue;
     m.use(blooms, surface.leaf);
-    const r = fine ? 0.032 + 0.02 * next() : 0.07;
+    if (!fine) {
+      const [u, h1, w1] = tip;
+      m.quad([u - 0.08, h1 - 0.03, w1], [u, h1 - 0.03, w1 + 0.08], [u + 0.08, h1 + 0.05, w1], [u, h1 + 0.05, w1 - 0.08], [0, 1, 0]);
+      continue;
+    }
+    const r = 0.032 + 0.02 * next();
     m.turn(tip[0], tip[2], [[tip[1] - 0.01, 0.2 * r, 0.6], [tip[1] + 0.6 * r, r], [tip[1] + 0.9 * r, 0]], 4);
   }
 }
@@ -330,6 +355,42 @@ makers[kit.column] = column;
 makers[kit.nameplate] = nameplate;
 makers[kit.cabinet] = cabinet;
 makers[kit.terrace] = terrace;
+// Timetable case: a lit header over printed sheets, on two posts.
+makers[kit.case] = (m, v, fine) => {
+  m.use(iron, surface.metal);
+  for (const x of [-0.56, 0.56]) m.box(x, 1.1, 0, 0.06, 2.2, 0.06, 0, 15);
+  m.box(0, 1.42, 0, 1.08, 1.24, 0.1);
+  for (const side of [-1, 1]) {
+    const face = (a, b, y0, y1, d) => m.quad([side * a, y0, side * d], [side * b, y0, side * d], [side * b, y1, side * d], [side * a, y1, side * d], [0, 0, side]);
+    m.use([0.88, 0.89, 0.86], surface.sheet);
+    face(-0.5, 0.5, 0.86, 1.84, 0.054);
+    m.use([0.03, 0.17, 0.42]);
+    face(-0.5, 0.5, 1.86, 2.0, 0.054);
+    if (!fine) continue;
+    // Printed columns, too small to read.
+    m.use([0.33, 0.37, 0.42]);
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 9; j++) face(-0.46 + i * 0.32, -0.46 + i * 0.32 + 0.2 + 0.07 * ((i * 5 + j * 3 + v) % 3) / 2, 1.74 - j * 0.095, 1.765 - j * 0.095, 0.056);
+    m.use([0.75, 0.14, 0.12]);
+    face(-0.46, -0.3, 1.9, 1.96, 0.056);
+  }
+  m.use([1, 0.93, 0.8], surface.light).box(0, 2.06, 0, 1.08, 0.03, 0.15);
+};
+// Wind screen: framed panes on both sides of a middle post, and a slim roof.
+makers[kit.screen] = (m, v, fine) => {
+  m.use(iron, surface.metal);
+  for (const x of [-1.24, 0, 1.24]) m.box(x, 1.12, 0, 0.055, 2.24, 0.055, 0, 15);
+  for (const y of [0.16, 2.1]) m.box(0, y, 0, 2.5, 0.045, 0.045);
+  m.box(0, 2.28, 0, 2.62, 0.07, 1.22);
+  if (fine) for (const x of [-1.24, 1.24]) m.bar([[x, 2.24, -0.5], [x, 2.02, 0], [x, 2.24, 0.5]], 0.016, 4);
+  // Frosted bands stand in for glass. The kit is drawn opaque.
+  m.use([0.74, 0.82, 0.83], surface.sheet);
+  for (let i = 0; i < (fine ? 7 : 3); i++) {
+    const y = 0.95 + i * (fine ? 0.09 : 0.27);
+    for (const x of [-0.62, 0.62]) m.quad([x - 0.59, y, 0], [x + 0.59, y, 0], [x + 0.59, y + 0.05, 0], [x - 0.59, y + 0.05, 0], [0, 0, 1]);
+  }
+  m.use([1, 0.9, 0.72], surface.light).box(0, 2.235, 0, 2.2, 0.02, 0.07, 0, 32);
+};
 
 const cache = new Map();
 export function kitModel(kind, variant, fine) {

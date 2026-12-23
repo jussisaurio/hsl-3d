@@ -19,6 +19,11 @@ export function pedestrian(p) {
     start: p.start ?? -0,
     speed: p.speed ?? -0,
     offset: p.offset ?? -0,
+    // Companions share a party. They may stop along the lane for a while.
+    party: p.party ?? 0,
+    stop: p.stop ?? -0,
+    rest: p.rest ?? -0,
+    face: p.face ?? -0,
     route: p.route,
     duration: p.duration ?? -0,
     seated: !!p.seated,
@@ -57,6 +62,7 @@ export function pedestrian(p) {
     dir: p.dir ?? -0,
     lean: -0,
     walk: -0,
+    shuffle: -0,
     phase: p.phase ?? -0,
   };
 }

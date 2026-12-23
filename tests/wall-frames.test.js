@@ -79,7 +79,8 @@ test("every plan fits its wall", () => {
     if (unpack(r[22], "material") === 7) continue;
     const [street, floors, floorH, crown, bays, bay, half, tall] = r.subarray(12, 20);
     assert(Math.abs(street + floors * floorH + crown - height) < 1e-3);
-    assert(bays * bay <= width + 1e-4 && half > 0 && half <= bay / 2, [style, width, height].join());
+    // Only a facet too slender for a window goes without one.
+    assert(bays * bay <= width + 1e-4 && (half > 0 || width < 1.25) && half <= bay / 2, [style, width, height].join());
     assert(tall > 0 && 2 * tall <= floorH);
     assert(Number.isInteger(r[22]) && r[22] < 2 ** 24 && Number.isInteger(r[23]));
   }
