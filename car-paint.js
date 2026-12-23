@@ -111,11 +111,13 @@ float slab(vec2 p,vec2 b,float r){vec2 d=abs(p)-b+r;return length(max(d,0.))+min
 // The street a car would mirror: paving below, a row of facades around the
 // horizon and the real sky above them.
 vec3 street(vec3 r,float hit,float range,bool sharp){
- vec3 road=daylight?vec3(.27,.265,.26)*(.62+.38*hit):vec3(.052,.045,.05);
- float az=atan(r.x,r.z)*2.6;
+ vec3 road=daylight?vec3(.27,.265,.26)*(.62+.38*hit):vec3(.17,.135,.125);
+ // Sixteen blocks close the circle, so the pattern has no seam behind.
+ float az=atan(r.x,r.z)*2.54648;
  float h=r.y;
- float block=floor(az+world.x*.021+world.z*.027),along=fract(az+world.x*.021+world.z*.027);
+ float block=mod(floor(az+world.x*.021+world.z*.027),16.),along=fract(az+world.x*.021+world.z*.027);
  float tone=fract(sin(block*12.99)*437.5);
+ if(!sharp)tone=mix(tone,fract(sin(mod(block+1.,16.)*12.99)*437.5),smoothstep(0.,1.,along));
  float roof=.20+.17*tone;
  vec3 above;
  if(range<75.)above=photographedSky(normalize(vec3(r.x,max(.015,h),r.z)),sharp?1.6:3.);
@@ -123,8 +125,6 @@ vec3 street(vec3 r,float hit,float range,bool sharp){
  vec3 wall=daylight?mix(vec3(.60,.52,.41),vec3(.70,.68,.64),tone)*(.62+.32*hit):mix(vec3(.115,.088,.078),vec3(.075,.075,.105),tone);
  vec2 cell=vec2(along*7.,h*26.);
  vec2 pane=abs(fract(cell)-.5);
-
- // Curved panels compress whole rows of windows. Filter them there.
  float glass=(1.-smoothstep(.20,.30,pane.x))*(1.-smoothstep(.27,.36,pane.y));
  // Curved panels compress whole rows of windows. Only flat glass is even
  // enough to show them one by one.
@@ -134,7 +134,7 @@ vec3 street(vec3 r,float hit,float range,bool sharp){
  vec3 env=mix(wall,above,smoothstep(roof-(sharp?.02:.09),roof+(sharp?.02:.09),h));
  if(!daylight){
    // Street lamps strung along both kerbs leave warm points on the paint.
-   vec2 bulb=vec2((fract(az*.9+world.x*.043+world.z*.051)-.5)*.42,h-.50);
+   vec2 bulb=vec2((fract(az*.875+world.x*.043+world.z*.051)-.5)*.42,h-.50);
    env+=vec3(1.5,1.02,.58)*exp(-dot(bulb,bulb)*(sharp?900.:260.));
  }
  vec3 delta=world-probeEye;
@@ -381,7 +381,7 @@ void main(){
    vec3 h=normalize(sunVector+view);
    float broad=pow(max(0.,dot(n,h)),14.)*sun;
    c=base*light*(1.-.22*flake)+base*flake*(daylight?broad*1.1+.30*env:.35*env);
-   c=mix(c,env,min(1.,coat*(fresnel*(daylight?1.:1.7)+(daylight?0.:.075))));
+   c=mix(c,env,min(1.,coat*(fresnel*(daylight?1.:1.7)+(daylight?0.:.16))));
    c+=base*coat*.10*env;
  }
  float glint=pow(max(0.,dot(r,sunVector)),sharp?900.:420.)*hit;
