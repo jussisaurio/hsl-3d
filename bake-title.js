@@ -136,7 +136,7 @@ function plan({ distance, elevation, yaw }, { wide, top, bottom, safe, clear, mo
   for (const { stops: places } of routes) for (const p of places) {
     const q = screen(p);
     const n = q && nearest(p, (n) => n.shown);
-    if (!n?.s || stops.some((s) => apart(s, n.s) < 16)) continue;
+    if (!n?.s || stops.some((s) => apart(s, n.s) < 26)) continue;
     stops.push([...n.s, time(n.cost)]);
   }
   const free = (q, gap) => Math.abs(q[0]) < safe && q[1] > -top + clear.top && q[1] < bottom - clear.bottom &&
@@ -158,7 +158,7 @@ function plan({ distance, elevation, yaw }, { wide, top, bottom, safe, clear, mo
     labels.map((l) => l[3]).join(" "), "| first at", root.s.map(Math.round));
   return [drawn.map(bend).join(","), flat(stops), flat(labels)];
 }
-function simplify(line, tolerance = 1.7) {
+function simplify(line, tolerance = 2.6) {
   if (line.length < 3) return line;
   const [a, b] = [line[0], line.at(-1)];
   const length = apart(a, b) || 1;

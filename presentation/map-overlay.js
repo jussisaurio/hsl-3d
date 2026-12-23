@@ -133,10 +133,12 @@ export function createMapOverlay({
           p.y >= -60 &&
           p.y < h + 60
         ) {
-          // The bars along the top cover what lies under them.
-          const top = regional ? 1 : MathUtils.smoothstep(p.y, 66, 96);
-          const opacity = top * rise(age - 700, Math.hypot(a - x, b - z));
-          if (opacity > 0.05) places.push({ ...p, name: n, w: nameWidth(n), opacity });
+          const width = nameWidth(n);
+          // Half a name says nothing, and the bars along the top cover others.
+          const side = Math.min(p.x, w - p.x) - width / 2;
+          const clear = regional ? 1 : MathUtils.smoothstep(side, -16, 12) * MathUtils.smoothstep(p.y, 66, 96);
+          const opacity = clear * rise(age - 700, Math.hypot(a - x, b - z));
+          if (opacity > 0.05) places.push({ ...p, name: n, w: width, opacity });
         }
       }
     }

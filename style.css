@@ -573,6 +573,7 @@ body:is(.on-trip, .chasing) #station-board,
   gap: 12px;
   background: var(--accent);
   color: var(--dark);
+  justify-content: start;
   text-align: left;
 }
 #shuffle:hover {
