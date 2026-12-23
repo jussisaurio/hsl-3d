@@ -55,7 +55,8 @@ export async function firstMinute({ renderer, scene, camera, quality, arrived, c
         if (alive && !(program.isReady() && program.getUniforms())) continue;
         queue.splice(i--, 1);
         done++;
-        if (!alive || !target) continue;
+        // A batch packs its own draws just before each pass. It cannot be cut short.
+        if (!alive || !target || object.isBatchedMesh) continue;
         const kind = kindOf(program, object.material, object.geometry);
         if (kinds.has(kind)) continue;
         kinds.add(kind);
