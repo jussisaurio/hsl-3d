@@ -141,7 +141,8 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       const side = w / 2;
       const coach = (y, width, height, depth, c, r = 0, finish = 0) =>
         box(0, y, z, width, height, depth, c, r, finish);
-      if (car.joint != null)
+      // The furnished tram opens this joint into a gangway.
+      if (car.joint != null && !open)
         box(0, 1.71, car.joint, w - 0.22, 2.58, 0.65, "#303742", 0.12);
       if (!near) {
         // Stack the visible bands so millimetre-scale trim never competes
