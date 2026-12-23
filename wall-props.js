@@ -103,7 +103,8 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
         color=finish.rgb*(1.+.22*rib);
       }
       if(!iron||kind.x==0.)color*=(.80+.20*smoothstep(0.,.9,local.z))*(1.+.42*min(0.,n.y));
-      color*=light;
+      // Pavement, not sky, lights the underside.
+      color*=n.y<-.5?(daylight?vec3(.44,.42,.38):vec3(.30,.20,.13)):light;
       if(glass&&kind.x>.5){
         vec3 view=normalize(eye);
         float angle=1.-max(0.,dot(view,n));
@@ -133,9 +134,9 @@ const poolMaterial = () => (pools ??= new T.ShaderMaterial({
     flat varying vec4 tint;
     void main(){
       vec3 n=vec3(span.x,0.,span.y),r=vec3(span.y,0.,-span.x);
-      vec3 p=anchor.xyz+r*position.x*(anchor.w+3.2)+n*position.y*4.6;
-      p.y+=.05+span.z*position.x*(anchor.w+3.2)+span.w*position.y*4.6;
-      at=vec3(position.x*(anchor.w+3.2),position.y*4.6,anchor.w*.5);
+      vec3 p=anchor.xyz+r*position.x*(anchor.w+6.4)+n*position.y*4.6;
+      p.y+=.05+span.z*position.x*(anchor.w+6.4)+span.w*position.y*4.6;
+      at=vec3(position.x*(anchor.w+6.4),position.y*4.6,anchor.w*.5);
       vec4 world=modelMatrix*vec4(p,1.);
       tint=paint*(1.-smoothstep(70.,${reach}.,length(cameraPosition-world.xyz)));
       gl_Position=projectionMatrix*viewMatrix*world;
@@ -147,8 +148,8 @@ const poolMaterial = () => (pools ??= new T.ShaderMaterial({
     void main(){
       // Light fans out from the glass and fades across the pavement.
       float fan=at.z+at.y*.36,edge=.22+at.y*.42;
-      float across=smoothstep(fan+edge,fan-edge,abs(at.x));
-      float along=exp(-at.y*.62)*(1.-smoothstep(3.4,4.6,at.y));
+      float across=1.-smoothstep(fan-edge,fan+edge,abs(at.x));
+      float along=smoothstep(-.3,.5,at.y)*exp(-at.y*.40)*(1.-smoothstep(2.6,4.6,at.y));
       gl_FragColor=vec4(daylight?vec3(0.):tint.rgb*across*along,1.);
     }`,
 }));
@@ -174,7 +175,7 @@ function shopLights(r, o, visit) {
   }
 }
 
-function layer(entry, geometry, material, name) {
+function layer(entry, geometry, material, name, order = 0) {
   let mesh, buffer;
   function grow(capacity) {
     const g = geometry(), next = new T.InstancedInterleavedBuffer(new Float32Array(capacity * 12), 12);
@@ -189,6 +190,7 @@ function layer(entry, geometry, material, name) {
       mesh = new T.Mesh(g, material);
       mesh.frustumCulled = false;
       mesh.name = name;
+      mesh.renderOrder = order;
       entry.group.add(mesh);
     }
     buffer = next;
@@ -224,8 +226,9 @@ const rug = () => {
 // come into view. All directions stay, so turning needs no rebuild.
 export function wallProps(entry) {
   const balconies = layer(entry, section, deckMaterial(entry.ground.material.uniforms.grain), "Balconies");
-  const lights = layer(entry, rug, poolMaterial(), "Shop light");
+  const lights = layer(entry, rug, poolMaterial(), "Shop light", 0.75);
   const sets = [];
+  // The ground blends in at 0.5, so its light has to follow.
   // Surveyed records hold scene coordinates, mapped ones their tile's.
   if (entry.walls) sets.push([entry.walls.image.data, 0, 0]);
   if (entry.frames) sets.push([entry.frames.image.data, entry.x * tileSize, entry.y * tileSize]);
@@ -254,7 +257,7 @@ export function wallProps(entry) {
           a += ox; b += oz;
           if ((x - a) ** 2 + (z - b) ** 2 > reach * reach) return;
           const h = heightAt(a, b), t = (heightAt(a + nz, b - nx) - h), out = heightAt(a + nx, b + nz) - h;
-          lights.push(a, h + 0.1, b, width, nx, nz, t, out, 0.42, 0.235 + warm * 0.06, 0.095 + warm * 0.07, 1);
+          lights.push(a, h + 0.1, b, width, nx, nz, t, out, 0.62, 0.36 + warm * 0.08, 0.15 + warm * 0.1, 1);
         });
       }
     balconies.finish();

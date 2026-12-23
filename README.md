@@ -37,7 +37,7 @@ Open **City pulse** for a network map. Filter by area and mode, colour reports b
 
 **Time machine** opens the closest [Helsinki City Museum photograph](history/HISTORY.md) to your in-app position. Tap to enlarge, browse 14 images or play a five-photo decade quiz. **Lost in time** challenges you to guess both the year and the location on a zoomable map. The five photos have distinct catalogue pins. **Then & now** lets you drag between four historic photographs and the 3D street from estimated matching viewpoints. Choose **Walk here** to step into the scene. **See this area today** switches from your current view to the neighbourhood of the museum pin.
 
-Try [Kumpula](https://jussisaurio.github.io/hsl-3d/?district=day&view=wood) or [Lauttasaari](https://jussisaurio.github.io/hsl-3d/?district=day&view=brick) for close views of illustrated façades. Nearby vector buildings share an optional 3072 × 3072 sheet on capable desktops. Recreate it with `npm run bake:facades -- --hd`. The real municipal photographs use a separate edge filter. It cannot restore text or architecture the survey missed.
+Try [Kumpula](https://jussisaurio.github.io/hsl-3d/?district=day&view=wood) or [Lauttasaari](https://jussisaurio.github.io/hsl-3d/?district=day&view=brick) for close views of illustrated façades. Mapped and surveyed walls share one procedural engine and load no façade images. The real municipal photographs use a separate edge filter. It cannot restore text or architecture the survey missed.
 
 Run `npm run test:city` for render checks and fixtures. After building, `node tools/weather-room-check.js --fmi` and `node tools/harbour-watch-check.js --ais` also exercise the upstream services.
 
@@ -205,7 +205,7 @@ Try [Limingantie in Kumpula](http://localhost:5173/?district=day&view=wood) by d
 
 We matched the [City of Helsinki building register](https://avoindata.suomi.fi/data/fi/dataset/helsingin-rakennukset) to polygons offline using the [city’s codebook](https://kartta.hel.fi/avoindata/dokumentit/2017-01-10_Rakennusaineisto_avoindata_koodistot.pdf). In the 16 December 2026 snapshot, 11,468 of 17,196 bundled vector polygons matched 8,257 distinct register records. Of those polygons 5,904 had a specific façade material. The rest draw on construction era, structure, use, height or area. A large building can cover multiple polygons. Survey walls use a separate boundary match. These are estimates, especially for extensions and terraces. Paint, windows, occupancy, roof profiles and balcony positions are illustrative.
 
-Run `npm run bake:finishes` to refresh the spatial join from the public WFS or append `-- /path/to/snapshot.geojson` for the same query saved locally. Rebuild after replacing vector or survey geometry because code order follows the source geometry. Only the derived codes are included in tile payloads. Run `npm run bake:facades` to draw the material atlas and `npm run test:fallback` for geometry, material and forced fallback views. Use `node tools/fallback-check.js normal --real` to retain survey coverage.
+Run `npm run bake:finishes` to refresh the spatial join from the public WFS or append `-- /path/to/snapshot.geojson` for the same query saved locally. Rebuild after replacing vector or survey geometry because code order follows the source geometry. Only the derived codes are included in tile payloads. Run `npm run test:fallback` for geometry, material and forced fallback views. Use `node tools/fallback-check.js normal --real` to retain survey coverage.
 
 ## South Harbour
 

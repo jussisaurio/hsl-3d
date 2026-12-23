@@ -36,7 +36,7 @@ const cuts = {
       const u = obj.material.uniforms, a = obj.geometry.attributes;
       const kind = a.gait ? 1 : a.coat || a.lineCode ? 2 :
         u?.bough || u?.leaves || u?.foliage ? 3 :
-        obj.renderOrder === .5 || a.lane ? 4 : u?.facades || a.surfaceId || a.finishId ? 5 : -1;
+        obj.renderOrder === .5 || a.lane ? 4 : u?.wallRecords || a.surfaceId || a.finishId ? 5 : -1;
       if (kind === cut) {
         hidden.push(obj, obj.layers.mask);
         obj.layers.disableAll();

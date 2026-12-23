@@ -1,4 +1,4 @@
-import { bayPeriod, kitBits, recordTexels } from "./wall-layout.js";
+import { bayPeriod, kitBits, recordTexels } from "./wall-record.js";
 import { signRows } from "./shop-signs.js";
 import { tileSize } from "./domain/grid.js";
 
@@ -94,11 +94,24 @@ vec4 bow(Wall w,vec2 p){
 }
 const float bowDeep=.72,balconyDeep=1.05;
 // Openings. Kinds: 1 window, 2 shop, 3 street door, 4 balcony door.
-struct Hole{vec2 d,h;vec3 id;float clear;int kind;};
+struct Hole{vec2 d,h;vec3 id;float clear;int kind,head;};
+// Distance from a point to the edge of an opening, below its kind of arch.
+float clearance(vec2 d,vec2 h,int head){
+ float c=min(h.x-abs(d.x),h.y-abs(d.y));
+ if(head==1||head==2){
+   float up=d.y-h.y+h.x;
+   if(up>0.)c=min(c,h.x-length(vec2(d.x,up)));
+ }else if(head==3)c=min(c,2.4*h.x-length(vec2(d.x,d.y-h.y+2.4*h.x)));
+ else if(head==4){
+   float up=d.y-h.y+h.x*.62;
+   if(up>0.)c=min(c,(1.-length(vec2(d.x/h.x,up/(h.x*.62))))*h.x*.62);
+ }
+ return c;
+}
 float streetUnit(Wall w){return w.bay*(${has("shops")}&&mod(w.bays,2.)<.5?2.:1.);}
 Hole holeAt(Wall w,vec2 p){
  Hole o;
- o.kind=1;o.clear=-1.;o.d=vec2(9.);o.h=w.pane;
+ o.kind=1;o.head=0;o.clear=-1.;o.d=vec2(9.);o.h=w.pane;
  bool street=p.y<w.street;
  float unit=street?streetUnit(w):w.bay,count=street?w.bays*w.bay/unit:w.bays;
  float col=clamp(floor(p.x/unit),0.,count-1.),row=street?-1.:floor((p.y-w.street)/w.floorH);
@@ -133,16 +146,8 @@ Hole holeAt(Wall w,vec2 p){
      if(balcony(w,vec2(col,row))){float up=mid+h.y;h.y=.5*(up-.14);mid=.14+h.y;o.kind=4;}
    }
  }
- o.d=vec2(x,y-mid);o.h=h;
- o.clear=min(h.x-abs(x),h.y-abs(o.d.y));
- if(head==1||head==2){
-   float up=o.d.y-h.y+h.x;
-   if(up>0.)o.clear=min(o.clear,h.x-length(vec2(x,up)));
- }else if(head==3)o.clear=min(o.clear,2.4*h.x-length(vec2(x,o.d.y-h.y+2.4*h.x)));
- else if(head==4){
-   float up=o.d.y-h.y+h.x*.62;
-   if(up>0.)o.clear=min(o.clear,(1.-length(vec2(x/h.x,up/(h.x*.62))))*h.x*.62);
- }
+ o.d=vec2(x,y-mid);o.h=h;o.head=head;
+ o.clear=clearance(o.d,h,head);
  return o;
 }
 struct Skin{float h;vec2 tilt;float trim,sun,sky;};
@@ -178,8 +183,8 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
      course(s,w,.12-top,.12,.62,1.);course(s,w,.32-top,.08,.32,1.);course(s,w,.80-top,.06,.07,1.);
      if(fine>0.&&top<.68&&top>.38)mould(s,w,vec2((fract(p.x/.34)-.5)*.34,.53-top),vec2(.095,.11),.26*fine,1.);
    }else{
-     course(s,w,.07-top,.07,.55,.4);
-     if(top<1.6)mould(s,w,vec2((fract(p.x/1.1)-.5)*1.1,.34-top),vec2(.075,.20),.42,.4);
+     course(s,w,.07-top,.07,.44,.7);
+     if(top<1.4&&fine>0.)mould(s,w,vec2((fract(p.x/.92)-.5)*.92,.30-top),vec2(.07,.16),.26*fine,.7);
    }
  }
  bool street=p.y<w.street;
@@ -333,7 +338,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
    vec2 at=q+drift*.75;
    float cell=cafe?1.7:.95,k=floor(at.x/cell),n=wallHash(vec3(k,h*33.,2.));
    vec2 e=vec2((fract(at.x/cell)-.5)*cell,at.y);
-   vec3 near=light*.0+(daylight?vec3(.40,.42,.44):lit*bulb*.72+vec3(.02));
+   vec3 near=daylight?vec3(.40,.42,.44):lit*bulb*.72+.02;
    if(cafe){
      float table=step(abs(e.y-.76),.022)*step(abs(e.x),.36)+step(abs(e.x),.022)*step(e.y,.76);
      vec3 prop=vec3(.10,.07,.05);
@@ -355,7 +360,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      c=mix(c,daylight?vec3(.07,.07,.08):bulb*vec3(.10,.07,.06),who*.94);
    }
    vec2 e=(q-lo)/(hi-lo);
-   float half_=o.h.x,x=abs(o.d.x-0.)/half_;
+   float half_=o.h.x,x=abs(o.d.x)/half_;
    vec3 lightIn=daylight?vec3(.36,.39,.43):lit*bulb*.62+vec3(.02,.026,.04);
    float kind=fract(h3*17.);
    if(kind<.58){
@@ -411,7 +416,7 @@ vec3 paneSky(vec3 world,vec3 n,vec3 toEye,vec3 id){
  float skyline=textureLod(horizon,(world.xz-origin+ray.xz*26.)/${tileSize}.,0.).r*255.;
  float open=smoothstep(-2.5,3.5,world.y+26.*ray.y-skyline);
  vec3 sky=mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
- vec3 street=daylight?vec3(.30,.285,.26)*skyLight:vec3(.075,.062,.055);
+ vec3 street=daylight?vec3(.38,.365,.335)*skyLight:vec3(.075,.062,.055);
  return mix(street,sky,open);
 }
 // Overlap of a pixel with an opening, as a share of the pixel.
@@ -559,7 +564,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    }
  }
  Hole o;
- if(blank){o.clear=-1.;o.d=vec2(9.);o.h=vec2(.1);o.kind=1;o.id=vec3(0.);}
+ if(blank){o.clear=-1.;o.d=vec2(9.);o.h=vec2(.1);o.kind=1;o.head=0;o.id=vec3(0.);}
  else o=holeAt(w,p);
  bool street=p.y<w.street;
  float fine=1.-smoothstep(.045,.10,foot);
@@ -615,13 +620,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      albedo*=1.-.45*fine*smoothstep(.38,.46,abs(slat-.5));
      m.x+=fine*(slat-.5)*.4;
    }else if(stuff==6)albedo*=1.+.06*mottled;
-   else{
-     albedo*=1.+.07*mottled+.10*grit*fine;
-     // Repaired render keeps a slightly different tone.
-     vec2 cell=floor(p/vec2(2.9,2.3)),mend=abs(fract(p/vec2(2.9,2.3))-.5);
-     float odd=wallHash(vec3(cell,w.seed*83.));
-     if(odd>.96)albedo*=1.-.04*step(mend.x,.18+.25*fract(odd*31.))*step(mend.y,.12+.3*fract(odd*57.));
-   }
+   else albedo*=1.+.07*mottled+.10*grit*fine;
    albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*(street?.7:.85));
    // Mouldings finish the head and foot of a bay window.
    if(hem<.5){
@@ -698,10 +697,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    float deep=polished?.06:o.kind==2?.30:o.kind==3?.36:.19;
    vec2 local=o.d-slip*deep,q=p-slip*deep,h=o.h;
    vec3 glazed;
-   // An arch narrows the opening towards its crown.
-   float clear=min(h.x-abs(local.x),h.y-abs(local.y));
-   float bend=min(h.x-abs(o.d.x),h.y-abs(o.d.y))-o.clear;
-   if(bend>.001&&local.y>0.)clear-=bend*smoothstep(0.,.3*h.y,local.y);
+   float clear=clearance(local,h,o.head);
    if(clear<0.){
      // Reveals take light from the open side only.
      vec2 side=abs(local)-h;
@@ -800,7 +796,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float sunny=w.lit?exposure*max(0.,flap?w.sun.z:(w.sun.y+fallOff*w.sun.z)*.85):0.;
      vec3 lamps=vec3(.90,.52,.24)*(under>.5?1.05:.30);
      c0=cloth*(daylight?indirect*ambient*(under>.5?.62:1.)+vec3(.66,.55,.40)*sunny*(under>.5?.35:1.):vec3(.13,.17,.28)+lamps);
-   }else if(w.lit&&street&&pick<=1.){
+   }else if(w.lit&&street){
      // Its shadow on the shop below.
      vec2 s1=w.p+w.slope*.6;
      float k1=floor(s1.x/unit);

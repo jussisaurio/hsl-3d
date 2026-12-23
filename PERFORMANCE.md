@@ -76,7 +76,7 @@ Use `--sample` for a separate diagnostic run. It aligns Chrome CPU samples to th
 
 The initial 13-burst trace requested 77.55 MB including 28.47 MB of repeat responses. A short hold on existing nearby photos and roof pages brought demand to 66.18 MB. Keeping all in-flight city builds inside the eviction radius reached 52.88 MB but raised retained backing storage from 171 to 208 MiB, so that variant was discarded. Deferring the start of distant tile builds during brief scale reversals brought demand to 47.26 MB including 1.03 MB of repeats and returned backing storage to 171 MiB. The hold expires after 2.8 seconds. Foreground builds continue and long gestures can still stream.
 
-The fleet transfer test re-expands indexed triangles and checks the original attributes bit for bit. All tiers together use 12.14 MB of geometry instead of 24.00 MB. The tree test counts submitted vertices at eight positions, from 988,384 to 253,654. Those are local resource reductions. Home panning remained at 60 FPS and GPU demand fluctuated across runs. Rebuild the 683 KB façade texture with `node bake-facades.js` from the 3.21 MB original. The window mask is extracted in a short-lived worker where supported.
+The fleet transfer test re-expands indexed triangles and checks the original attributes bit for bit. All tiers together use 12.14 MB of geometry instead of 24.00 MB. The tree test counts submitted vertices at eight positions, from 988,384 to 253,654. Those are local resource reductions. Home panning remained at 60 FPS and GPU demand fluctuated across runs.
 
 ## Street geometry
 
@@ -341,7 +341,7 @@ Run `node tools/travel-profile.js --long --inspect` after a production build for
 
 After `npm run build:pages`, run `node tools/travel-profile.js --pages --compact`. Opening station backing storage fell from 90.41 to 84.41 MiB and the last return from 117.30 to 111.30 MiB. The worker path releases 6,290,064 decoded bytes after upload and holds a 683,464-byte compressed Blob for recovery. The fallback loader keeps the pixels. These counters exclude GPU storage and do not establish peak or total process savings.
 
-`node tools/canvas-check.js` checks the compact preview upgrade, full upload and offline recovery after forced WebGL context loss on both renderer profiles. It compares all atlas bytes and rejects a second full download. This covers the texture in isolation.
+The façade atlas is gone. Walls are laid out in workers and drawn from six texels each, so the figures above describe earlier releases. `node tools/canvas-check.js` still checks stop sign uploads and offline recovery after forced WebGL context loss.
 
 ## First two ride frames
 

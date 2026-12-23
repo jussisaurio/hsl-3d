@@ -19,7 +19,7 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { facadeEngine, season, wallVertex } from "./facade-engine.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { prepareSigns } from "./shop-signs.js";
-import { clearWall, recordFloats, recordTexels } from "./wall-layout.js";
+import { clearWall, recordFloats, recordTexels } from "./wall-record.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
