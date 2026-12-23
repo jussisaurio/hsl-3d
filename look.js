@@ -11,6 +11,7 @@ export { skyUniforms, waveTime };
 
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.
+// Seen from above, the air below the horizon catches less of a low sun.
 export const atmosphereGLSL = `
 vec3 horizonColor(vec3 ray) {
  if(!daylight) {
@@ -20,7 +21,7 @@ vec3 horizonColor(vec3 ray) {
    return mix(mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe),vec3(.268,.222,.236),.75*weatherAir.x);
  }
  float facing = max(0.,dot(ray.xz,sunSide));
- float lobe = facing*facing;
+ float lobe = facing*facing*(1.-.75*(1.-skyParams.x)*smoothstep(.04,.45,-ray.y));
  // Low light spreads further around the horizon than a midday glow.
  return mix(skyAway,skyGlow,mix(lobe*lobe,lobe,skyParams.y));
 }
@@ -100,13 +101,23 @@ export function updateWakes(vehicles, x, z) {
   }
   wakeUniforms.boatCount.value = i;
 }
+// Shaders ship with their comments, so the notes on this one stay out here.
+//
+// Dome: the photograph turns with the sun, so its highlights stay aligned
+// with the directional shadow map, and slow cloud drift is held near the sun
+// for the same reason. `overcast` separates neutral cloud from blue air. A
+// low sun would amplify block edges in the photograph, so blur it there.
+// Night: cloud undersides pick up city light, the upper sky stays dark, and a
+// high moon pales the air and silvers the cloud around it.
+// Dusk: each colour band climbs from the horizon. The antisolar side turns
+// pink above the rising blue shadow of the Earth. `high` falls to nothing as
+// the sun sinks: the colour shrinks into a band with pale green, never mauve,
+// between orange and blue, and clouds stop burning from below and thin out
+// in front of it.
 export const domeGLSL = `
 uniform sampler2D cloudDome;
 uniform bool domeReady;
 vec3 photographedSky(vec3 ray,float lod){
-  // Turn the photographed dome with the sun so its highlights stay
-  // aligned with the directional shadow map. Constrain slow cloud drift
-  // near the sun for the same reason.
   vec2 azimuth=daylight?sunSide:vec2(.8,.6);
   vec3 photoSun=normalize(vec3(azimuth.x,1.11111,azimuth.y));
   vec2 wind=vec2(sin(waveTime*.018),cos(waveTime*.013))*.077;
@@ -115,42 +126,40 @@ vec3 photographedSky(vec3 ray,float lod){
   vec2 uv=vec2(.5+atan(axis.y,axis.x)*.15915494,asin(clamp(at.y,0.,1.))*.63661977);
   vec3 radiance=textureLod(cloudDome,uv,lod).rgb;
   vec3 horizon=horizonColor(at);
-  // Separate neutral cloud from blue air.
   float overcast=1.-smoothstep(.02,.31,radiance.b-radiance.r);
   if(daylight&&skyParams.x<1.){
-    // Grading a low sun would amplify block edges in the photograph.
     vec3 soft=textureLod(cloudDome,uv,max(lod,2.6)).rgb;
     radiance=mix(radiance,soft,.55*(1.-skyParams.x));
     overcast=mix(overcast,1.-smoothstep(.0,.36,soft.b-soft.r),1.-skyParams.x);
   }
   if(!daylight){
-    // At night the underside picks up city light while the upper sky
-    // remains dark.
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
-    vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,at.y));
+    vec3 bounce=mix(vec3(.265,.215,.215),vec3(.066,.080,.140),smoothstep(.0,.40,at.y));
     float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
+    float moon=max(0.,moonRay.y)*(.5-.5*dot(moonRay,sunRay));
+    float near=pow(max(0.,dot(ray,moonRay)),12.);
+    clear+=vec3(.020,.034,.060)*moon;
+    bounce+=vec3(.100,.118,.150)*moon*(.35+radiance.g+1.6*near);
     radiance=mix(clear,bounce*clamp(1.12+.9*relief-.3*radiance.g,.5,1.4),overcast);
     return mix(horizon,radiance,smoothstep(.002,.145,at.y));
   }
   if(skyParams.x<1.){
     float cosine=dot(ray,sunRay), glow=max(0.,cosine);
     float height=clamp(at.y,0.,1.);
-    // Each colour band climbs from the horizon. The antisolar side turns
-    // pink above the rising blue shadow of the Earth.
-    vec3 clear=mix(horizon,skyZenith,smoothstep(0.,.62,height));
-    // Rounding can pass -1, and pow() of a negative number is not a number.
+    float high=min(1.,2.*(skyParams.x+skyParams.y));
+    vec3 clear=mix(horizon,skyZenith,smoothstep(0.,mix(.34,.62,high),height));
     float facing=max(0.,.5+.5*dot(normalize(at.xz+.0001),azimuth));
     float band=exp(-pow((height-.17)*8.,2.));
     clear+=vec3(.15,.035,.05)*skyParams.y*band*(1.-facing);
+    clear+=vec3(-.02,.10,.055)*(1.-high)*band*facing*facing;
     clear+=(skyGlow-clear)*skyParams.y*.55*pow(facing,3.)*exp(-height*4.6);
     clear+=(vec3(.2,.13,.07)*pow(glow,20.)+vec3(.2,.17,.12)*pow(glow,240.))*(.25+.75*min(1.,sunLight.r));
-    // Sunlight grazes the cloud base from below as it nears the horizon.
     float bright=smoothstep(.35,.98,radiance.g);
     float under=pow(facing,1.5);
     vec3 shade=mix(skyZenith,skyAway,.62)*.82;
-    vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.82+.32*under);
-    vec3 cloud=mix(shade,fire,bright*(.4+.6*under));
-    clear=mix(clear,cloud,overcast*.86);
+    vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.70+.12*under+.32*smoothstep(.6,.97,radiance.g));
+    vec3 cloud=mix(shade,fire,bright*(.4+.6*under)*smoothstep(.02,.8,high));
+    clear=mix(clear,cloud,overcast*.86*mix(smoothstep(.04,.30,height),1.,high));
     clear+=skyGlow*pow(glow,9.)*overcast*(1.-overcast)*1.5*skyParams.y;
     radiance=mix(clear,radiance,skyParams.x);
     radiance=mix(horizon,radiance,smoothstep(.0,.05+.095*skyParams.x,at.y));

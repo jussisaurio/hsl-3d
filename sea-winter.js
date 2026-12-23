@@ -17,10 +17,10 @@ function publish() {
   value[1] = smoke;
   return changed;
 }
-// The fixed rigs have no date. Their sun stands as high as in summer.
+// Without a date, as in image checks, it is summer.
 export function dateSea(ms) {
-  ice = ms === undefined ? 0 : iceAt(ms);
-  winterSea.value[2] = ms === undefined ? 0 : 1 - seasonAt(ms)[0];
+  ice = ms ? iceAt(ms) : 0;
+  winterSea.value[2] = !ms ? 0 : 1 - seasonAt(ms)[0];
   publish();
 }
 // True when cached pictures of the sea have become stale.

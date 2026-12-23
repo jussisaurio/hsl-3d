@@ -92,12 +92,14 @@ export function litSource(source, stage, dusk = false, extra = "") {
   const fields = stage === "fragment"
     ? [{ type: "vec4", name: "gl_FragColor" }] : outputs(source);
   const sums = fields.map(({ type }, i) => `${type} sum${i}=${type}(0.);`).join("");
+  // Lanterns show against the dusk before the light they throw does.
   const add = stage === "fragment"
     ? `if(daylight)sum0=gl_FragColor;else{
    vec4 lamps=gl_FragColor;
    // Keep the lamp's own hue once it is brighter than the blue dusk.
-   float gain=dot(lampMix*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
-   vec3 dusk=mix(max(sum0.rgb,lampMix*lamps.rgb),lamps.rgb,lampMix*smoothstep(-.04,.10,gain));
+   float power=mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g)));
+   float gain=dot(power*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
+   vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : fields.map(({ name }, i) => `sum${i}+=share*${name};`).join("");

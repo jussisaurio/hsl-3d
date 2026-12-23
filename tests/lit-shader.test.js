@@ -125,6 +125,18 @@ test("palette and lamp weights are continuous and ordered through dusk", () => {
   }
 });
 
+test("June keeps the evening sky all night and December does not", () => {
+  const share = (text) => {
+    setSkyTime(parseHelsinki(text));
+    return [sky.dayMix.value, sky.lampMix.value];
+  };
+  assert(share("2026-06-22T01:20")[0] > 0.85);
+  assert.deepEqual(share("2026-12-24T20:00"), [0, 1]);
+  const lamps = ["15:15", "15:35", "15:55", "16:15"].map((t) => share("2026-12-24T" + t)[1]);
+  assert(lamps[0] < 0.1 && lamps[3] === 1);
+  assert(lamps[1] - lamps[0] > 0.1 && lamps[2] - lamps[1] > 0.1, "lamps take an hour to come on");
+});
+
 test("snow has its own variant, only for materials that carry it", async () => {
   const make = (body) => new ShaderMaterial({ vertexShader: "void main(){}",
     fragmentShader: "uniform bool daylight;void main(){" + body + "gl_FragColor=vec4(daylight);}" });
