@@ -227,12 +227,15 @@ function saveLight(mode) {
 let dial;
 // Prepare twilight before anything can lead there. Resolves early enough
 // for a tap, even if a slow driver is still linking.
-let twilight;
-function prepareTwilight() {
+let twilight, twilightSoon = false;
+const mapQuiet = () => twilightSoon || (!document.hidden && !session.follow && !navigating() &&
+  clockRate.rate(performance.now(), false, dist) <= idleRate);
+function prepareTwilight(soon = true) {
+  twilightSoon ||= soon;
   twilight ??= import("./twilight-warmup.js")
-    .then(({ warmTwilight }) => warmTwilight(renderer, scene, camera, mapView.quality))
+    .then(({ warmTwilight }) => warmTwilight(renderer, scene, camera, mapView.quality, mapQuiet))
     .catch(error => console.warn("Twilight warmup failed", error))
-    .finally(() => { twilight = undefined; });
+    .finally(() => { twilight = undefined; twilightSoon = false; });
   return Promise.race([twilight, new Promise(resolve => setTimeout(resolve, 1200))]);
 }
 const query = new URLSearchParams(location.search);
@@ -272,7 +275,7 @@ else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
-switchLight.addEventListener("pointerenter", prepareTwilight);
+switchLight.addEventListener("pointerenter", () => prepareTwilight());
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
   // Image checks and reduced motion switch at once.
@@ -1349,7 +1352,7 @@ function startMap(restore) {
   mapLoop.start(() => {
     prepareAssets();
     drawRoute.prepare();
-    setTimeout(prepareTwilight, 4000);
+    setTimeout(() => prepareTwilight(false), 4000);
     import("./market.js").then(async ({ market }) => {
       const stalls = market(terrainLayer);
       stalls.visible = false;

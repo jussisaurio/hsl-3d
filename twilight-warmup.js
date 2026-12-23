@@ -1,14 +1,15 @@
 import { WebGLRenderTarget } from "three";
 import { asTwilight, litMaterials } from "./lit-shader.js";
 import { cityCompileTarget } from "./optics.js";
-import { navigating } from "./uploads.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const idle = () => new Promise((resolve) =>
   (globalThis.requestIdleCallback ?? setTimeout)(resolve, { timeout: 100 }));
-async function turn() {
+// One heavy pipeline can hold up a frame for 80 ms. `quiet` tells when
+// nothing on screen would show it.
+async function turn(quiet) {
   await idle();
-  while (navigating()) await pause(80);
+  while (!quiet()) await pause(200);
 }
 
 // Prepare the twilight variants a few at a time, so crossing dusk only has
@@ -16,7 +17,7 @@ async function turn() {
 // building the GPU pipeline, to the first draw. Do that off screen as well.
 // Later calls only prepare materials that arrived since.
 const seen = new WeakSet(), drawn = new WeakSet();
-export async function warmTwilight(renderer, scene, camera, quality) {
+export async function warmTwilight(renderer, scene, camera, quality, quiet) {
   const queue = [], programs = new Map();
   scene.traverse((object) => {
     const material = object.material;
@@ -41,7 +42,7 @@ export async function warmTwilight(renderer, scene, camera, quality) {
   }
   try {
     while (queue.length) {
-      await turn();
+      await turn(quiet);
       const start = performance.now();
       submit(() => {
         while (queue.length && performance.now() - start < 4) {
@@ -59,7 +60,7 @@ export async function warmTwilight(renderer, scene, camera, quality) {
       while (!program.isReady()) await pause(16);
       // Drawing to the canvas would show. Compact devices build on demand.
       if (!target || !object.material || !object.geometry) continue;
-      await turn();
+      await turn(quiet);
       submit(() => drawOnce(renderer, object, camera));
     }
   } finally {
