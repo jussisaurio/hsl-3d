@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { monuments, monumentsIn, plainWall } from "../domain/monuments.js";
-import { monumentMesh } from "../monument-meshes.js";
+import { Scene } from "three";
+import { monuments, monumentsIn, modelled, plainWall, replaced } from "../domain/monuments.js";
+import { monumentTile } from "../monument-meshes.js";
 import { sampleTile } from "../surface.js";
 
 const grid = sampleTile(0, 0, () => 5);
 let finishes;
 const built = monuments.map((site) => {
-  const result = monumentMesh(site.id, grid, finishes);
+  const result = monumentTile([site], grid, finishes);
   finishes = result.finishes;
   return { site, ...result };
 });
@@ -22,8 +23,10 @@ for (const { site, mesh } of built) test(site.id + " is one valid mesh with a co
   assert(position.array.every(Number.isFinite));
   assert.equal(position.array.length, count * 3);
   assert(mesh.index.every((i) => i < count));
-  assert(mesh.coarse > 0 && mesh.coarse % 3 === 0 && mesh.coarse <= mesh.index.length);
-  assert(mesh.index.length / 3 < 50000, mesh.index.length / 3 + " triangles");
+  const [{ far, near, coarse }] = mesh.parts;
+  assert(coarse > 0 && coarse % 3 === 0 && coarse <= near[1]);
+  assert(near[1] / 3 < 50000, near[1] / 3 + " triangles");
+  assert(far[1] % 3 === 0 && far[1] / 3 < 15500 && far[1] < near[1] * 0.75, far[1] / 3 + " distant triangles");
   for (let i = 0; i < count; i++)
     assert(Math.abs(Math.hypot(normal.array[i * 4], normal.array[i * 4 + 1], normal.array[i * 4 + 2]) - 127) < 2);
 });
@@ -52,36 +55,65 @@ test("plain walls cover landmark leftovers and spare the houses beside them", ()
   assert.equal(plainWall(731, 437, 10), undefined);
 });
 
-test("a tile arriving while a model is placed posts no job twice", async () => {
+test("a tile joins its monuments without moving them", () => {
+  const sites = monuments.filter(({ tile }) => tile === monuments[0].tile), { mesh } = monumentTile(sites, grid);
+  assert.equal(mesh.parts.length, sites.length);
+  const point = (m, i) => {
+    const [x, y, z] = m.attributes.position.array.slice(m.index[i] * 3, m.index[i] * 3 + 3), c = Math.cos(m.yaw), s = Math.sin(m.yaw);
+    return [m.x + c * x + s * z, y, m.z + c * z - s * x];
+  };
+  for (const [k, { near, far }] of mesh.parts.entries()) {
+    const own = built.find(({ site }) => site.id === sites[k].id).mesh;
+    for (const [at, from] of [[near, own.parts[0].near], [far, own.parts[0].far]]) {
+      assert.equal(at[1], from[1]);
+      for (let i = 0; i < at[1]; i += 997) point(mesh, at[0] + i).forEach((v, d) =>
+        assert(Math.abs(v - point(own, from[0] + i)[d]) < 0.01));
+    }
+  }
+});
+
+test("map parts give way only where a model includes them", () => {
+  const { survey: { x, z }, tile } = monuments.find(({ id }) => id === "oodi");
+  const at = (u, w) => ({ x: x + u + 1216 * Math.ceil(-x / 1216), y: z + w });
+  assert(modelled(tile, [at(-20, 0), at(-10, 40)]));
+  assert(!modelled(tile, [at(-20, 0), at(60, 40)]));
+  assert(!modelled("0-0", [at(-20, 0)]));
+  // Nor do balconies, chimneys or skylights of ordinary houses join it.
+  assert(replaced(x, z) && plainWall(x - 14, z + 30, 15));
+  assert(!replaced(x + 40, z) && !plainWall(x + 40, z, 25));
+  assert(!replaced(1158.5, 643.9));
+});
+
+test("a tile arriving while a model is placed posts no job twice, and one that leaves is dropped", async () => {
   const { gatherMonuments } = await import("../monuments.js");
-  // The gap only opens once the queue has run dry: start on a tile with one.
-  const alone = monuments.find((site) => monumentsIn(site.tile).length === 1).tile;
-  const tiles = [alone, monuments.find((site) => site.tile !== alone).tile];
-  const sites = tiles.flatMap(monumentsIn), posted = [], raised = [];
+  const tiles = [...new Set(monuments.map(({ tile }) => tile))].slice(0, 2), posted = [], scene = new Scene();
   const real = { Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
   let worker;
   globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
   globalThis.Worker = class {
     constructor() { worker = this; }
-    postMessage({ id }) { posted.push(id); }
+    postMessage(job) { posted.push(job); }
     terminate() {}
   };
   const answer = () => {
-    const { mesh, finishes } = built.find(({ site }) => site.id === posted.at(-1));
-    return worker.onmessage({ data: { mesh, finishes } });
+    const { key, sites } = posted.at(-1);
+    return worker.onmessage({ data: { key, ...monumentTile(sites, grid) } });
   };
+  const on = (...keys) => new Map(keys.map((key) => [key, 1]));
+  const material = { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } };
   try {
-    const gather = gatherMonuments({ add: (mesh) => raised.push(mesh.name) },
-      ({ landmarkFinishes }) => ({ uniforms: { landmarkFinishes } }), {});
-    gather([tiles[0]]);
+    const gather = gatherMonuments(scene, material);
+    gather(on(tiles[0]));
     const first = answer();
-    gather([tiles[1]]);
+    gather(on(...tiles));
     await first;
-    while (raised.length < sites.length) await answer();
+    await answer();
+    assert.deepEqual(posted.map(({ key }) => key), tiles);
+    assert.equal(scene.children.length, 2);
+    const [, stays] = scene.children;
+    gather(on(tiles[1]));
+    assert(scene.children.length === 1 && scene.children[0] === stays);
   } finally {
     Object.assign(globalThis, real);
   }
-  const ids = sites.map((site) => site.id);
-  assert.deepEqual(posted, ids);
-  assert.deepEqual(raised, ids);
 });

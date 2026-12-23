@@ -3,34 +3,101 @@ import assert from "node:assert/strict";
 import { createOpening, firstShot } from "../application/opening-shot.js";
 import { homeView } from "../domain/home-view.js";
 
-const pose = ({ distance, elevation, yaw }) => ({ distance, elevation, yaw });
+const home = ({ distance, elevation, yaw }) => ({ distance, elevation, yaw });
+function open(...names) {
+  const set = new Set(names), drawn = [];
+  const page = { contains: (n) => set.has(n), add: (n) => set.add(n), remove: (n) => set.delete(n) };
+  const log = { ends: 0 };
+  const opening = createOpening(page, { draw: (p) => drawn.push(p), end: () => log.ends++, painted: 100 });
+  return { page, opening, drawn, log };
+}
+const ready = { done: 9, total: 9, ready: true };
 
-test("the opening waits for the station and settles exactly on the home view", () => {
-  let opens = 0;
-  const opening = createOpening(true, () => opens++);
-  assert.deepEqual(opening.sample(100, false), firstShot);
-  assert.equal(opens, 0);
-  opening.sample(900, true);
+test("the title waits for the station and the shaders, then settles on the home view", () => {
+  const { page, opening, log } = open("first");
+  opening.report({ done: 0, total: 9, ready: false });
+  assert.deepEqual(opening.sample(200, false), firstShot);
+  opening.sample(2000, true);
+  opening.report({ done: 9, total: 9, ready: false });
+  opening.sample(2100, true);
+  assert.equal(page.contains("open"), false);
+  assert.equal(opening.moving, false);
+  opening.report(ready);
+  opening.sample(2200, true);
+  assert.equal(page.contains("open"), true);
+  assert.equal(opening.moving, true);
   let last;
-  for (let now = 916; opening.playing; now += 16) last = opening.sample(now, true);
-  for (const key in last) assert(Math.abs(last[key] - pose(homeView)[key]) < 1e-9);
-  assert.equal(opens, 1);
-  assert.equal(opening.sample(20000, true), undefined);
+  for (let now = 2216; opening.playing; now += 16) last = opening.sample(now, true) ?? last;
+  for (const key in last) assert(Math.abs(last[key] - home(homeView)[key]) < 1e-9);
+  assert.equal(page.contains("first"), false);
+  assert.equal(log.ends, 1);
 });
 
-test("a slow connection and the first input both reveal the map once", () => {
-  let opens = 0;
-  const slow = createOpening(false, () => opens++);
-  assert.equal(slow.sample(0, false), undefined);
-  slow.sample(3000, false);
-  assert.equal(opens, 0);
-  slow.sample(3700, false);
-  assert.equal(opens, 1);
-  const touched = createOpening(true, () => opens++);
-  touched.sample(0, false);
-  touched.stop();
-  touched.stop();
-  assert.equal(touched.playing, false);
-  assert.equal(touched.sample(50, true), undefined);
-  assert.equal(opens, 2);
+test("the title stays long enough to be read", () => {
+  const { page, opening } = open("first");
+  opening.report(ready);
+  opening.sample(1200, true);
+  assert.equal(page.contains("open"), false);
+  opening.sample(1301, true);
+  assert.equal(page.contains("open"), true);
+});
+
+test("progress never takes a step back when more work turns up", () => {
+  const { opening, drawn } = open("first");
+  for (const [done, total] of [[0, 4], [3, 4], [3, 12], [8, 12], [12, 12]]) {
+    opening.report({ done, total, ready: false });
+    opening.sample(500, done > 2);
+  }
+  assert.deepEqual(drawn, [...drawn].sort((a, b) => a - b));
+  assert.equal(drawn.at(-1), 1);
+});
+
+test("nothing holds the title past its limit", () => {
+  for (const [names, limit] of [[["first"], 7800], [["first", "again"], 4000]]) {
+    const { page, opening } = open(...names);
+    opening.report({ done: 1, total: 9, ready: false });
+    opening.sample(limit, false);
+    assert.equal(page.contains("open"), false);
+    opening.sample(limit + 101, false);
+    assert.equal(page.contains("open"), true);
+  }
+  // If the first frame comes later still, the map comes up at home.
+  const late = open("first");
+  assert.equal(late.opening.sample(9000, true), undefined);
+  assert.equal(late.page.contains("first"), false);
+});
+
+test("any input leaves the camera where the last frame put it", () => {
+  const { page, opening, log } = open("first");
+  opening.report(ready);
+  opening.sample(1500, true);
+  opening.sample(4000, true);
+  page.remove("first");
+  // The press that ended it must not also pick something under the title.
+  assert.equal(opening.playing, true);
+  assert.equal(opening.sample(4016, true), undefined);
+  assert.equal(opening.playing, false);
+  assert.equal(log.ends, 1);
+});
+
+test("less motion and new shaders give a title without the camera move", () => {
+  for (const kind of ["still", "again"]) {
+    const { page, opening, log } = open("first", kind);
+    opening.report(ready);
+    assert.equal(opening.sample(500, true), undefined);
+    assert.equal(opening.playing, true);
+    opening.sample(1500, true);
+    assert.equal(opening.playing, false);
+    assert.equal(page.contains("first"), false);
+    assert.equal(log.ends, 1);
+  }
+});
+
+test("a returning visitor has no title, only the status until the station is there", () => {
+  const { opening, log } = open();
+  assert.equal(opening.sample(16, false), undefined);
+  assert.equal(log.ends, 0);
+  opening.sample(32, true);
+  opening.sample(48, true);
+  assert.equal(log.ends, 1);
 });

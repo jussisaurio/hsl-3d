@@ -11,6 +11,7 @@ import {
   surveyVariant,
 } from "../domain/survey-landmarks.js";
 import {
+  landmarkModels,
   mountLandmark,
   mountLandmarks,
   disposeLandmarks,
@@ -38,7 +39,8 @@ test("survey variants follow the apron and adjacent boarding galleries", () => {
     assert.ok(landmarksFor(keyAt(site.x, site.z)).includes(name));
 });
 
-test("station assembly survives short, extended and reordered upload schedules", () => {
+test("station assembly survives short, extended and reordered upload schedules", async () => {
+  await landmarkModels(stationTile);
   for (const count of [1, 6, 8, 10]) {
     const entry = tile(stationTile);
     const stages = compactStages(true, count).slice(0, count);
@@ -71,8 +73,9 @@ test("station assembly survives short, extended and reordered upload schedules",
   }
 });
 
-test("an interrupted child attachment is still owned and released", () => {
+test("an interrupted child attachment is still owned and released", async () => {
   const entry = tile(islandTile);
+  await landmarkModels(islandTile);
   let released = 0;
   entry.group.addEventListener("childadded", ({ child }) => {
     child.geometry.addEventListener("dispose", () => released++);
@@ -85,7 +88,8 @@ test("an interrupted child attachment is still owned and released", () => {
   assert.equal(entry.group.children.length, 0);
 });
 
-test("visibility and photo activation use the named site's own position", () => {
+test("visibility and photo activation use the named site's own position", async () => {
+  await landmarkModels(stationTile);
   const entry = tile(stationTile);
   mountLandmarks(entry);
   let requests = 0;
@@ -102,5 +106,16 @@ test("visibility and photo activation use the named site's own position", () => 
     updateLandmarks(entry, site.x, site.z, 0);
     assert.equal(mesh.visible, true);
   }
+  disposeLandmarks(entry);
+});
+
+test("a tile fetches its own models once", async () => {
+  assert.equal(landmarkModels("0-0"), undefined);
+  const entry = tile(islandTile);
+  await landmarkModels(islandTile);
+  assert.equal(landmarkModels(islandTile), undefined);
+  mountLandmarks(entry);
+  assert.deepEqual([...entry.surveyModels.keys()], landmarksFor(islandTile));
+  assert.equal(entry.group.children.length, landmarksFor(islandTile).length);
   disposeLandmarks(entry);
 });

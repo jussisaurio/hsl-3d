@@ -234,16 +234,16 @@ function streamHash(buffers) {
   for (const buffer of buffers) hash.update(new Uint8Array(buffer));
   return hash.digest("hex");
 }
-assert.equal(streamHash(transfers), "05175ce698be7f607166dccaa7a33f7fce6e233cc05d272823221bb475c21a83");
+assert.equal(streamHash(transfers), "dc508335fbddbd06e1c9e44cff22670aa1b675ebcac6a3cb978043d6d46233a5");
 const terrainTransfers = [];
 stationMeshes(tracks, sampleTile(0, 0, heightAt), terrainTransfers);
-assert.equal(streamHash(terrainTransfers), "6b82047a169b2a0acd9a8257d245e51ba7e51797964eaac9824dc16fc941d2b9");
+assert.equal(streamHash(terrainTransfers), "19cd5b92cae0f6b53e0a5ee88e209d8005080217fe4d9feb5101f8fb948dfeba");
 assert.equal(sections.length, 3);
 const restored = structuredClone(sections, { transfer: transfers });
 const roles = new Map([...restored].reverse().map(section => [section.role, section]));
 assert.equal(roles.get("structure").index.length, 151050);
 assert.equal(roles.get("glazing").index.length, 1152);
-assert.equal(roles.get("entrance").index.length, 124923);
+assert.equal(roles.get("entrance").index.length, 126255);
 for (const [role, section] of roles) {
   assert.equal(section.translucent, role === "glazing");
   assert.equal(Boolean(section.boxes), !section.translucent);
@@ -282,7 +282,7 @@ console.log(
   restored.map((s) => s.index.length / 3),
   sectionBytes, "bytes",
 );
-assert.equal(surfaces.digest("hex"), "d68eccb68516bf9ec2163f6d73eb4eb92f32c4c8fcd9b0e0be54a1da9da161f0");
+assert.equal(surfaces.digest("hex"), "ee6534f053e1cb90cf9490a78116be851f386db6cbba31e28a8196398b432795");
 assert(sectionBytes < 6550000, "Excessive station geometry");
 
 // Compare the new worker output to the original local constructors after

@@ -1,4 +1,5 @@
 import { compactDevice } from "./device.js";
+import { cut } from "./lit-shader.js";
 import * as T from "three";
 import { daylight, sky, skyEpoch, sunIsBaked } from "./lighting.js";
 
@@ -224,7 +225,7 @@ function redraw(renderer, scene, a, b, width, range) {
     params.y = (width / cache.width) * 1.35;
     // Penumbrae of a real sun are too narrow to read on a screen. From the
     // air they are smaller than a texel.
-    if (width > 448) sunUniforms.sunSoft.value.set(0, 0);
+    if (width > 448 || cut("soft")) sunUniforms.sunSoft.value.set(0, 0);
     else sunUniforms.sunSoft.value.set(0.42 / width, 16 / (light.far - light.near));
     sunUniforms.sunMatrix.value.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
     hasStrips = reuse;

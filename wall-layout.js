@@ -19,18 +19,18 @@ export const unpack = (kit, name) => Math.floor(kit / 2 ** kitBits[name][0]) % k
 const { plaster, rubble, brick, panel, boards, slats, metal, blank } = material;
 // unit, storey, street, crown, sill, half pane, pane height, then parts that every house of the style shares.
 const plans = {
-  classic: [2.95, 3.75, 4.7, 1.35, .82, .60, 2.15, { material: plaster, surround: 2, cornice: 2, shops: 1, pipes: 1 }],
+  classic: [2.95, 3.75, 4.7, 1.35, .82, .60, 2.15, { material: plaster, surround: 2, cornice: 2, pipes: 1 }],
   empire: [3.15, 4.0, 4.3, 1.45, .85, .60, 2.1, { material: plaster, surround: 2, cornice: 2, plainBase: 1, bands: 1 }],
-  jugend: [2.85, 3.55, 4.6, 1.0, .84, .66, 1.95, { material: plaster, sash: 1, surround: 1, cornice: 3, shops: 1, rough: 1, pipes: 1 }],
-  granite: [3.0, 3.7, 4.8, 1.0, .86, .62, 1.95, { material: rubble, sash: 1, surround: 3, cornice: 3, shops: 1, rough: 1, arcade: 1 }],
-  stucco: [2.8, 3.35, 4.3, .85, .84, .62, 1.7, { material: plaster, surround: 1, cornice: 1, shops: 1, pipes: 1 }],
-  funkis: [3.3, 3.05, 3.9, .55, .88, .98, 1.42, { material: plaster, sash: 2, shops: 1, pipes: 1 }],
-  brick: [2.9, 3.3, 4.2, .75, .85, .68, 1.7, { material: brick, cornice: 1, shops: 1, pipes: 1 }],
+  jugend: [2.85, 3.55, 4.6, 1.0, .84, .66, 1.95, { material: plaster, sash: 1, surround: 1, cornice: 3, rough: 1, pipes: 1 }],
+  granite: [3.0, 3.7, 4.8, 1.0, .86, .62, 1.95, { material: rubble, sash: 1, surround: 3, cornice: 3, rough: 1, arcade: 1 }],
+  stucco: [2.8, 3.35, 4.3, .85, .84, .62, 1.7, { material: plaster, surround: 1, cornice: 1, pipes: 1 }],
+  funkis: [3.3, 3.05, 3.9, .55, .88, .98, 1.42, { material: plaster, sash: 2, pipes: 1 }],
+  brick: [2.9, 3.3, 4.2, .75, .85, .68, 1.7, { material: brick, cornice: 1, pipes: 1 }],
   panel: [3.4, 2.9, 0, .45, .86, .98, 1.38, { material: panel, sash: 2, door: 1, bands: 1 }],
-  ribbon: [1.55, 3.4, 4.0, .7, .95, .73, 1.6, { material: panel, sash: 3, shops: 1 }],
-  glass: [1.5, 3.6, 4.2, .3, .42, .72, 9, { material: metal, sash: 3, shops: 1 }],
+  ribbon: [1.55, 3.4, 4.0, .7, .95, .73, 1.6, { material: panel, sash: 3 }],
+  glass: [1.5, 3.6, 4.2, .3, .42, .72, 9, { material: metal, sash: 3 }],
   timber: [2.75, 2.95, 0, .35, .85, .50, 1.35, { material: boards, surround: 1, cornice: 1, door: 1, pipes: 1 }],
-  modern: [3.2, 3.05, 3.8, .45, .42, .80, 2.05, { material: brick, sash: 2, stagger: 1, shops: 1 }],
+  modern: [3.2, 3.05, 3.8, .45, .42, .80, 2.05, { material: brick, sash: 2, stagger: 1 }],
   factory: [3.9, 4.1, 0, .8, 1.0, 1.3, 2.5, { material: brick, sash: 1, head: 3, cornice: 1, pilasters: 1, door: 1 }],
 };
 const names = Object.keys(styles);
@@ -42,7 +42,10 @@ export function layoutWall(r, o, lift = 0, whole = true) {
   const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11]];
   r[o + 21] = lift;
   const plan = plans[name];
-  if (!plan || width < 2.1 || height < 2.6) return clearWall(r, o);
+  if (!plan || height < 2.6) return clearWall(r, o);
+  // Canted corners and the cheeks of a bay stay part of their house. They
+  // carry its bands and stone, and a slender window where one fits.
+  const slim = width < 2.1;
   const at = (k) => frac(seed * k);
   let [unit, storey, street, crown, sill, half, tall, parts] = plan;
   const kit = { ...parts };
@@ -50,13 +53,13 @@ export function layoutWall(r, o, lift = 0, whole = true) {
   // Row houses and suburban blocks have flats on the ground floor.
   if (kit.door && lift > 3) kit.door = 0;
   const sheer = kit.sash === 3;
-  const margin = sheer ? 0 : name === "panel" || name === "modern" ? .3 : .6;
+  const margin = sheer || slim ? 0 : name === "panel" || name === "modern" ? .3 : .6;
   if (!sheer) unit *= .92 + .2 * at(7.3);
   if (name !== "ribbon" && !sheer) half *= .92 + .22 * at(3.7);
   crown = Math.min(crown, Math.max(.2, height - street - 2.4));
   const body = height - street - crown;
   const floors = Math.max(1, Math.round(body / storey)), floorH = body / floors;
-  const bays = Math.max(1, Math.round((width - 2 * margin) / unit)), bay = (width - 2 * margin) / bays;
+  const bays = slim ? 1 : Math.max(1, Math.round((width - 2 * margin) / unit)), bay = (width - 2 * margin) / bays;
   half = sheer ? bay * .5 - (name === "glass" ? .03 : .045) : Math.min(half, bay * .5 - .2);
   tall = name === "glass" ? floorH - .5 : Math.min(tall, floorH - (name === "modern" ? .75 : 1.25));
 
@@ -129,6 +132,10 @@ export function layoutWall(r, o, lift = 0, whole = true) {
     rail ||= 1;
   }
   if (oriel) oriel = 1 + Math.floor(at(37) * Math.min(bays - 3, 9)) + 32 * (at(53) > .45 && bay < 3.2 ? 2 : 1);
+  if (slim) {
+    if (!sheer) half = width < 1.25 ? 0 : Math.min(half, width / 2 - .4);
+    for (const part of ["shops", "arcade", "door", "quoins", "pilasters", "rhythm", "stagger"]) kit[part] = 0;
+  }
   if (!whole) crown = oriel = 0;
   if (whole && rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {
     const choice = at(71);

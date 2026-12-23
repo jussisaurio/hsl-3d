@@ -6,7 +6,6 @@ import { clipCarriage } from "../carriage-view.js";
 import { fleetCapacity, vehicleInstances } from "../fleet-instances.js";
 import { mirrorRadius } from "../fleet-envelope.js";
 import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
-import { model } from "../vehicle-model.js";
 
 // Keep empty batches available for one initial upload. Subsequent empty
 // draws hide the batch before Three sorts and binds materials.
@@ -49,7 +48,7 @@ function variant({ vertexShader, fragmentShader, uniforms, defines }, flag) {
 
 // Pending programs and partial meshes never appear in the render list.
 // A successful publication is also the only signal the camera needs.
-export function fleetBatches({ scene, paint, link, furnish }) {
+export function fleetBatches({ scene, paint, link, furnish, load = () => import("../vehicle-model.js") }) {
   const active = new Map(),
     pending = new Set(),
     shells = new Map();
@@ -60,6 +59,17 @@ export function fleetBatches({ scene, paint, link, furnish }) {
     const id = key(mode, tier);
     if (!active.has(id) && !shells.has(id)) shells.set(id, parts.body);
   }
+  // The worker normally delivers every shell. Without it, fetch the models
+  // and build them here. Until then a distant body stands in, or nothing.
+  let model, loading;
+  function standIn(mode) {
+    loading ??= load().then((module) => { model = module.model; }, (error) => {
+      console.warn("Vehicle models unavailable", error);
+      setTimeout(() => { loading = undefined; }, 15000);
+    });
+    return active.get(key(mode, detail.distant)) ??
+      (shells.has(key(mode, detail.distant)) ? batch(mode, detail.distant) : undefined);
+  }
   function batch(mode, tier) {
     const id = key(mode, tier);
     const resident = active.get(id);
@@ -68,6 +78,7 @@ export function fleetBatches({ scene, paint, link, furnish }) {
       throw Error("Cabin still unavailable: " + mode);
     const near = tier === detail.exterior;
     const packet = shells.get(id);
+    if (!packet && !model) return standIn(mode);
     const material = paint(mode, near);
     const geometry = packet
       ? unpackVehicle(packet)

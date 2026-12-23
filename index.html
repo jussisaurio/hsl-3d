@@ -8,15 +8,44 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
+    <p id="loading" role="status"></p>
     <script>
-      // Automation compares images. It gets the map without a title or motion.
-      if (navigator.webdriver) document.body.className = "open still";
-      else if (location.search) document.body.className = "linked";
+      // A first visit opens on the title while the city gets ready. Later
+      // ones only see a short title if a release brought new shaders. Any
+      // input ends it, even before the app has loaded.
+      (({ classList }) => {
+        const shaders = "__SHADERS__";
+        let seen;
+        try {
+          seen = localStorage["hsl3d-visited"];
+          localStorage["hsl3d-visited"] = shaders;
+        } catch {}
+        if (seen !== shaders && !navigator.webdriver) {
+          classList.add("first");
+          if (seen || location.search) classList.add("again");
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) classList.add("still");
+        }
+        for (const input of ["pointerdown", "touchstart", "wheel", "keydown"])
+          addEventListener(input, () => classList.remove("first"), { once: true, capture: true, passive: true });
+        // Without 3D graphics there is no map. The title stays and says so.
+        addEventListener("error", ({ message }) => {
+          if (!/creating WebGL/.test(message)) return;
+          document.body.className = "failed";
+          document.querySelector("#title small").textContent = loading.textContent =
+            "This map needs 3D graphics, and the browser could not start them. Turn on hardware acceleration, or try another browser.";
+        });
+        // Screen readers only announce what changes after the page exists.
+        setTimeout(() => (loading.textContent ||= "Loading Helsinki"), 100);
+      })(document.body);
     </script>
     <main id="viewport">
       <canvas id="city"></canvas>
       <div id="atlas" aria-hidden="true"></div>
       <canvas id="overlay"></canvas>
+      <div id="title" aria-hidden="true">
+        <!-- network --><s><s><svg viewBox="-960 -500 1920 1000" fill="none"><path d="M-214-248l-2 3l9 34l-7 7l-15 7l-149 58l-16 1l-42-3l-19 2l-71 24l-3 3l2 1l603 78l57-2l24 1l11 4l78 74l3 3l-7 9l-12 3l-71 7l-23 0l-312-48l-33-1l-191 9l-67 8l-97 28l-394 89"/><path d="M176 67l397-38l38 8l39 22l35 7l184-16l7-1l4-4l9-28l1-12l9-23l3-4l56 1"/><path d="M122-80l-44-40l-3-4l38-33l15-18l-40-34l31-22l-32-3"/></svg></s></s><s><s><svg viewBox="-960 -500 1920 1000" fill="none"><path d="M-200-252l87-13l29-1l181 1l257 15l-51 10l-12 19l162 77l4 2l-1 2l-361 19l-10 2l-4 4l6 7l14 10l49 45l14 19l43 40"/><path d="M203 64l52-8l3-4l-2-7l-169-159l3-5l9-1l39-2M407-136l446-25l-2-9l-6-4l-54-15l-86-17l-128-59l9-2l143 3"/><path d="M-626 76l44-9l24-1l155 30l32-1l13-6l67-42"/></svg></s></s><s><s><svg viewBox="-960 -500 1920 1000" fill="none"><path d="M707 538l-223-304l-18-21l-25-21l-65-37l-25-19l-55-54l-119-108M-474-105l-185-23l-2-2l1-2l34-12l-10-11l-10-19l-6-5l-7-11l-55 3l-7-22l-4-12l-3-1l-70-10l-159 2"/><path d="M946-23l-47-1l-5 4l-20 64l-15 5l-47 4M718 61l-30 2l-20-2l-24-10l-31-18l-19-5l-32-1l-38 4M-175 19l-59-6l-7-7l3-5l88-60l-8-5l-43-6M-482-106l-37-4l-33 4l-57 17l-351 120"/></svg></s></s><!-- /network -->
+        <div><b>Helsinki</b><small>Trams, buses, trains and ferries, in 3D</small><u></u></div>
+      </div>
       <header class="glass">
         <svg
           width="27"
@@ -200,10 +229,6 @@
           >
         </div>
       </footer>
-      <div id="title" aria-hidden="true">
-        <svg viewBox="-960 -500 1920 1000" fill="none"><!-- network --><path pathLength="1" d="M-214-248l-2 3l9 34l-7 7l-15 7l-149 58l-16 1l-42-3l-19 2l-71 24l-3 3l2 1l603 78l57-2l24 1l11 4l78 74l3 3l-7 9l-12 3l-71 7l-23 0l-312-48l-33-1l-191 9l-67 8l-97 28l-394 89"/><path pathLength="1" d="M-200-252l87-13l29-1l181 1l257 15l-51 10l-12 19l162 77l4 2l-1 2l-361 19l-10 2l-4 4l6 7l14 10l49 45l14 19l43 40"/><path pathLength="1" d="M707 538l-223-304l-18-21l-25-21l-65-37l-25-19l-55-54l-119-108M-474-105l-185-23l-2-2l1-2l34-12l-10-11l-10-19l-6-5l-7-11l-55 3l-7-22l-4-12l-3-1l-70-10l-159 2"/><path pathLength="1" d="M176 67l397-38l38 8l39 22l35 7l184-16l7-1l4-4l9-28l1-12l9-23l3-4l56 1"/><path pathLength="1" d="M203 64l52-8l3-4l-2-7l-169-159l3-5l9-1l39-2M407-136l446-25l-2-9l-6-4l-54-15l-86-17l-128-59l9-2l143 3"/><path pathLength="1" d="M946-23l-47-1l-5 4l-20 64l-15 5l-47 4M718 61l-30 2l-20-2l-24-10l-31-18l-19-5l-32-1l-38 4M-175 19l-59-6l-7-7l3-5l88-60l-8-5l-43-6M-482-106l-37-4l-33 4l-57 17l-351 120"/><path pathLength="1" d="M122-80l-44-40l-3-4l38-33l15-18l-40-34l31-22l-32-3"/><path pathLength="1" d="M-626 76l44-9l24-1l155 30l32-1l13-6l67-42"/><!-- /network --></svg>
-        <div><b>Helsinki</b><small>Trams, buses, trains and ferries, in 3D</small></div>
-      </div>
     </main>
     <script>
       // Sample browser cadence while the app downloads, before any city draws.

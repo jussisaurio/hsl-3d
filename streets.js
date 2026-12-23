@@ -1,5 +1,5 @@
 import { tileSize, halfTile } from "./domain/grid.js";
-import { lampUniforms, relight } from "./street-irradiance.js";
+import { lampUniforms, shops } from "./street-irradiance.js";
 import { heightAt } from "./terrain.js";
 import { daylight, lampsLit } from "./lighting.js";
 import * as T from "three";
@@ -190,12 +190,27 @@ export function setLamps(key, a, b, pts) {
   }
   props.set(key, { batch, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
+// Decorations light the ground like lamps but bring their own bulbs. Their
+// positions wait behind the lamps that are drawn.
+let festoon = [], extra = 0;
+export function addStreetLamps(points) {
+  festoon = points;
+  prevX = Infinity;
+}
 let prevX = Infinity,
   prevZ = Infinity,
   range = 0,
   previousDay = false,
   fieldPending = false;
+let solve, loading;
+export const prepareField = () => loading ??= import("./lamp-field.js")
+  .then((m) => { solve = m.relight; }, () => { loading = null; });
 function updateField(eye) {
+  if (!solve) {
+    fieldPending = true;
+    prepareField();
+    return;
+  }
   // The light texture extends 192 m either side of the snapped focus.
   // Its shader fades to zero 96 m from the eye. Allow another 96 m
   // for snapping and prewarm before any samples can contribute.
@@ -204,7 +219,7 @@ function updateField(eye) {
     fieldPending = true;
     return;
   }
-  relight(prevX, prevZ, bulbs.array, lights.drawRange.count);
+  solve(prevX, prevZ, bulbs.array, lights.drawRange.count + extra);
   fieldPending = false;
 }
 // On a settled overview, compute the pending night field once so a
@@ -221,7 +236,7 @@ export function primeStreetField(deadline) {
   )
     return;
   updateField();
-  fieldWarmed = true;
+  fieldWarmed = !fieldPending;
 }
 
 export function updateStreet(x, z, dist, quality, height, eye) {
@@ -236,7 +251,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     previousDay === !night
   ) {
     // A zoom or orbit can bring the camera back without moving focus.
-    if (fieldPending) updateField(eye);
+    if (fieldPending || (night && shops.stale)) updateField(eye);
     return;
   }
   previousDay = !night;
@@ -277,6 +292,9 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   }
   lights.setDrawRange(0, night ? m : 0);
   fieldPending = false;
+  extra = festoon.length / 3;
+  if (3 * m + festoon.length > bulbs.array.length) extra = 0;
+  else bulbs.array.set(festoon, 3 * m);
   if (night) {
     updateField(eye);
     updatePrefix(bulbs, m);

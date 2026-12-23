@@ -180,7 +180,8 @@ function draw(blink) {
     canvas.width = w;
     hud.style.width = small
       ? "54px"
-      : "min(" + w * 3 + "px, 85vw, " + w * 0.35 + "vh)";
+      : // Beside the camera rail, unless a phone is too narrow for that.
+        "min(" + w * 3 + "px, 85vw, " + w * 0.35 + "vh, max(100vw - 128px, 331px))";
   }
   if (!small) {
     panel(0, 55);

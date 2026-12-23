@@ -13,7 +13,6 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
 import { candles, facadeEngine, followCandles, wallVertex } from "./facade-engine.js";
-import { prepareSigns } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
@@ -31,7 +30,7 @@ import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import {spanWater} from "./island-spans.js";
-import {palacePaving} from "./palace.js";
+import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
 import { decodeTexture } from "./decode-map.js";
@@ -49,7 +48,7 @@ import {
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
-import { mountRoofs, disposeRoofs } from "./roofs.js";
+import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { displayMaterial, compileCity, cityCompileTarget } from "./optics.js";
 import { walkers } from "./street-population.js";
@@ -60,7 +59,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
-import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
+import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
 import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
@@ -73,6 +72,7 @@ import {
   wakeUniforms,
 } from "./look.js";
 import { seaGLSL, waterGLSL } from "./sea-shader.js";
+import { cut } from "./lit-shader.js";
 import * as T from "three";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
@@ -84,6 +84,12 @@ varying vec3 eyeVector;
 #define dist length(eyeVector)
 ${atmosphereGLSL}
 ${sunlightGLSL}
+${lampGLSL}
+// Lamps and shop windows on paving, over what the map tile already holds.
+vec3 lampSpill(vec3 c){
+ ${cut("spill") ? "return c;" : ""}
+ return daylight?c:c+(.7*c+.075)*localLamp(cameraPosition-eyeVector,vec3(0.,1.,0.),normalize(eyeVector),0.);
+}
 #ifdef STATION
 ${palacePaving}
 ${bookshopFrame}
@@ -121,7 +127,6 @@ uniform sampler2D grain,horizon;
 uniform vec2 origin;
 flat varying float skin;
 flat varying vec3 face;
-${lampGLSL}
 ${facadeEngine}
 void main(){
  if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
@@ -239,6 +244,7 @@ function groundMesh(entry, data, tex) {
         ...skyUniforms,
         ...reflectionUniforms,
         ...sunUniforms,
+        ...lampUniforms,
         ...market?.uniforms,
         ...orthoUniforms(),
         cover: coverSlot(),
@@ -424,6 +430,9 @@ function groundMesh(entry, data, tex) {
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif
+ #ifndef AERIAL_ATLAS
+ c=mix(lampSpill(c),c,water);
+ #endif
  gl_FragColor=atmosphere(c);
  }`,
     }),
@@ -495,7 +504,7 @@ function prepareBuildings(entry, data, map) {
   const material = buildings.clone();
   entry.frames = wallTexture(frames);
   Object.assign(material.uniforms, sunUniforms, lampUniforms, {
-    daylight, grain, candles, shopSigns: prepareSigns(), horizon: { value: map },
+    daylight, grain, candles, horizon: { value: map },
     wallRecords: { value: entry.frames },
     origin: { value: new T.Vector2(ground.position.x, ground.position.z) },
   });
@@ -774,6 +783,8 @@ function disposeTile(entry, packet) {
 export function build(root, renderer, camera) {
   scene = root;
   root.add(terrainLayer, signalLayer);
+  // The first tile waits for these models. Fetch them beside its data.
+  landmarkModels(stationTile);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
@@ -793,6 +804,7 @@ async function stageTile(entry, data, renderer, camera) {
     if (data.error) throw Error(data.error);
     tex = entry.tex = new T.Texture(data.bitmap);
     tex.needsUpdate = true;
+    await landmarkModels(entry.key);
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
     if (!stillWanted()) return;
     // A single-sheet tile has no other uploads to hide a cold shader
@@ -966,6 +978,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     }
     s.updateGrove?.(camera);
     s.updateLawn(camera);
+    trimRoofs(s, camera);
     // Continue streaming base tiles. Avoid decoding and throwing away
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {

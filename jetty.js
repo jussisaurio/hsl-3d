@@ -4,67 +4,6 @@ import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
 import { gate, gateOrigin, gateAngle } from "./domain/passage.js";
-export { gateOrigin, gateAngle };
-export const jettyGLSL = `
-#ifdef SUOMENLINNA
-vec3 jettyWall(vec3 base,vec3 p,vec3 n,vec3 view,float sun){
- vec2 q=mat2(${gate.east},-${gate.south},${gate.south},${gate.east})*(p.xz-vec2(${gate.x},${gate.z}));
- float x=q.x,z=q.y,y=p.y;
- if(abs(x)>60.62||z<-.14||z>19.38||y>13.61||y<1.6)return base;
- float radius=2.45;
- float arch=length(vec2(x,max(0.,y-6.04)))-radius;
- if((abs(z-6.8)<.06||abs(z-19.18)<.06)&&arch<0.)discard;
- float aa=max(.008,length(fwidth(p))*.58);
- float rough=textureLod(grain,vec2(x,y)*.117,clamp(log2(aa*29.),0.,6.)).r-.5;
- float trace=textureLod(grain,vec2(x*.08,y*.011),clamp(log2(aa*36.),0.,6.)).r-.5;
- vec3 light=daylight?vec3(.69,.754,.84)+vec3(.51,.42,.29)*sun:vec3(.23,.305,.46);
- if(n.y>.25){
-   float t=x/.62,w=max(.001,fwidth(t));
-   float seam=churchLine(fract(t+.5)-.5,.035,w)*(1.-smoothstep(.2,.8,w));
-   return vec3(.26,.291,.296)*(1.+.21*rough-.33*seam)*light;
- }
- if(abs(n.y)>.15)return base;
- bool front=abs(z)<.08;
- bool gate=abs(x)<3.83&&z<7.;
- bool rear=abs(z-19.18)<.06;
- float foot=1.-smoothstep(3.92,4.01,y);
- float cornice=churchLine(y-9.57,.14,aa);
- vec3 colour=vec3(.831,.532,.442)*(1.+.115*rough+.11*trace);
- colour=mix(colour,vec3(.423,.388,.369),foot);
- colour=mix(colour,vec3(.917,.822,.679),cornice);
- colour*=1.-.23*exp(-abs(y-9.27)*6.)-.3*exp(-abs(y-9.91)*9.);
- vec3 c=colour*light;
- if(gate)c*=.65+.35*smoothstep(0.,2.,abs(x)-2.);
- if(!(front||rear))return c;
- if(abs(x)<3.84)return c;
- float along=abs(x)-3.83, pitch=3.15;
- float u=mod(along,pitch)-.5*pitch;
- bool door=front&&(abs(floor(along/pitch)-3.)<.1||abs(floor(along/pitch)-14.)<.1);
- float bottom=door?2.54:4.65;
- float d=max(abs(u)-.79,max(bottom-y,y-7.45));
- float w=max(.005,fwidth(d));
- float trim=churchLine(d-.136,.126,w);
- float sill=churchLine(y-bottom,.093,aa)*step(abs(u),1.114);
- float cap=churchLine(y-7.8,.11,aa)*step(abs(u),1.124);
- float vent=max(abs(u)-.32,abs(y-8.73)-.203);
- c*=1.-.37*(1.-smoothstep(-aa,aa,vent));
- c=mix(c,vec3(.896,.827,.711)*light,max(trim,max(sill,cap)));
- c*=1.-.23*churchLine(d-.312,.052,w);
- float rail=max(churchLine(u,.045,aa),churchLine(y-6.51,.049,aa));
- float panes=churchLine(abs(u)-.385,.018,aa);
- vec3 glass=daylight?mix(vec3(.073,.111,.145),horizonColor(reflect(-view,n)),.25+.09*cos(floor(along/pitch)*7.52)):vec3(.92,.56,.27)*(.54+.32*sin(floor(along/pitch)*2.65+x*.015));
- if(door){
-  glass=vec3(.185,.174,.144)*light*(1.+.12*sin(u*44.));
-  rail=churchLine(u,.04,aa);
- }
- glass=mix(glass,vec3(.848,.794,.702)*light,max(rail,panes*.64));
- glass*=.5+.5*smoothstep(.04,.31,-d);
- c=mix(c,glass,1.-smoothstep(-.5*w,.5*w,d));
- if(!daylight)c+=vec3(.155,.077,.037)*exp(-abs(y-4.)*.52)*(.5+.5*cos(along*.665));
- return c;
-}
-#endif`;
-
 export function jettyArch() {
   const verts = [],
     colors = [];

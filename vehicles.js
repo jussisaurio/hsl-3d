@@ -28,7 +28,7 @@ import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
 import { waveTime } from "./look.js";
-import { cabPaint } from "./sm5.js";
+import { cabPaint } from "./train-nose.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
@@ -634,6 +634,12 @@ const paintShader = new T.ShaderMaterial({
  #endif
  vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
  vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
+ #ifdef PREVIEW
+ // The card is a studio. It keeps one key light by day and by night.
+ sun=normalize(vec3(sign(cameraPosition.x)*.62,.72,-.52));
+ ambient=vec3(.62,.67,.76);
+ direct=vec3(.86,.81,.72);
+ #endif
  #ifdef PANEL
  float ao=.6+.4*smoothstep(.15,1.,h);
  #else
@@ -698,20 +704,35 @@ const paintShader = new T.ShaderMaterial({
    ambient+=vec3(.82,.53,.23)*exp(-1.28*glow);
  }
  #endif
+ // Fittings take the light of the saloon further down. Nothing of the
+ // street light computed here would survive on them, or behind a pane.
+ bool saloon=false;
+ #ifdef CABIN
+ saloon=(finish==0. && coachNormal.x*local.x<-.5 && h>.6 && h<2.72)
+   ||(finish>=${vehicleFinish.matte}. && finish<=${coachFinish.passenger}.)||finish>=${headFinish.skin}.;
+ #endif
  vec3 c=albedo*(ambient*(.87+.28*n.y)+direct*key)*ao;
- #if !defined(PREVIEW) && !defined(DECK)
- if(!daylight)c+=localLamp(cameraPosition-V,n,v,.92)*(albedo*.87+.04)*ao;
+ #if !defined(PREVIEW) && !defined(DECK) && !defined(GLAZING)
+ if(!daylight&&!saloon)c+=localLamp(cameraPosition-V,n,v,.92)*(albedo*.87+.04)*ao;
  #endif
  float spec=max(0.,dot(r,sun))*beam;
  #ifdef DECK
  if(finish==${vehicleFinish.matte}.)spec*=.1;
  #endif
- c+=vec3(.69,.75,.81)*(daylight?sunLight:vec3(.3))*pow(spec,58.)*.6;
+ if(!saloon)c+=vec3(.69,.75,.81)*(daylight?sunLight:vec3(.3))*pow(spec,58.)*.6;
  if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==5. || glassFraction>.001){
    #ifdef GLAZING
    // Keep the synthetic fallback diffuse while the four horizontal
    // faces resolve, or when the adaptive quality floor suspends capture.
-   vec3 env=surroundings(r,cameraPosition-V,.07);
+   // Every pane of the vehicle around the camera is clean from within.
+   vec3 seat=local+vec3(dot(V,cabinX),V.y,dot(V,cabinZ));
+   bool onboard=${sign.active} && !gl_FrontFacing && abs(seat.x)<1.5 && abs(seat.y-1.9)<.95;
+   #ifdef BODY_LENGTH
+   onboard=onboard && abs(seat.z)<BODY_LENGTH*.5;
+   #endif
+   // From a seat the pane mirrors the cabin. A plain sky stands in for the
+   // street, which would add less than one display level.
+   vec3 env=onboard?(daylight?vec3(.34,.42,.5)*skyLight*smoothstep(-.3,.6,r.y)+.05:vec3(.02)):surroundings(r,cameraPosition-V,.07);
    #else
    vec3 env=surroundings(r,cameraPosition-V,.07);
    #endif
@@ -723,12 +744,6 @@ const paintShader = new T.ShaderMaterial({
    vec3 shine=env*(daylight?.72:.194);
    float alpha=(daylight?.46:.275)+.39*edgeFade;
    if(!gl_FrontFacing){alpha=.73;shine*=.29;}
-   // Every pane of the vehicle around the camera is clean from within.
-   vec3 seat=local+vec3(dot(V,cabinX),V.y,dot(V,cabinZ));
-   bool onboard=${sign.active} && !gl_FrontFacing && abs(seat.x)<1.5 && abs(seat.y-1.9)<.95;
-   #ifdef BODY_LENGTH
-   onboard=onboard && abs(seat.z)<BODY_LENGTH*.5;
-   #endif
    if(onboard){alpha=.085+.14*edgeFade;shine*=.24;}
    vec3 coated=tintGlass+shine*(.47+.53*edgeFade)+strip*.31*beam;
    WINDOW_FINISH;
@@ -843,9 +858,8 @@ const paintShader = new T.ShaderMaterial({
  #endif
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
  #ifdef CABIN
- // Bare structure facing inwards takes the light of the saloon.
- bool inward=finish==0. && coachNormal.x*local.x<-.5 && h>.6 && h<2.72;
- if(inward||(finish>=${vehicleFinish.matte}. && finish<=${coachFinish.passenger}.)||finish>=${headFinish.skin}.){
+ // Bare structure facing inwards counts as a fitting too.
+ if(saloon){
    if(faceReady&&finish==${headFinish.skin}.){
      // Preserve the base complexion through the transition at the jaw.
      // The neutral values approximate the cheeks on the portrait sheet.
@@ -995,6 +1009,7 @@ const paintShader = new T.ShaderMaterial({
  #endif
  #endif
  #ifndef PREVIEW
+ gl_FragColor.rgb=shown(gl_FragColor.rgb);
  if(daylight&&skyParams.y>0.){
    // Match the low-sun veil that airlight lays over the street.
    float facing=pow(max(0.,dot(-v,sun)),6.);
@@ -1154,7 +1169,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const syncDisplay = selectedSign(paintShader.uniforms.frontDisplay, trainPaint.uniforms.trainDisplay);
   const show = vehiclePortrait({
     renderer, card, paintShader,
-    geometry: mode => batch(mode, detail.exterior).geometry,
+    geometry: mode => batch(mode, detail.exterior)?.geometry,
   });
   const zero = trainLayout.rail.stations.map(() => 0), grades = zero.slice();
   function fit(mesh, offsets) {
@@ -1167,6 +1182,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       prepareOnce(() => {
         if (batches.has(mode, detail.distant)) return;
         const mesh = batch(mode, detail.distant);
+        if (!mesh) return;
         mesh.visible = false;
         mesh.userData.linking = true;
         compileCity(renderer, mesh, camera, quality(), scene).finally(() => {
@@ -1181,7 +1197,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     for (const mode of streetOpening)
       prepareOnce(() => {
         const mesh = batch(mode, detail.distant);
-        if (!renderer.properties.has(mesh.material))
+        if (mesh && !renderer.properties.has(mesh.material))
           renderer.compileAsync(mesh, camera, scene).then(() => {
             if (renderer.properties.has(mesh.material))
               renderer.properties.get(mesh.material).currentProgram?.getUniforms();
@@ -1192,7 +1208,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
   const forward = new T.Vector3();
-  function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview, path, instrumentTime, priority }) {
+  function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview, path, instrumentTime, priority, next }) {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1254,7 +1270,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const waiting = tier === detail.exterior && v !== selected && exteriors.waitingFor(v.mode);
       const mesh = batch(v.mode, waiting ? detail.distant : tier);
       // A body and its lighting share one admission decision.
-      if (mesh.count >= mesh.instanceMatrix.count) return;
+      if (!mesh || mesh.count >= mesh.instanceMatrix.count) return;
       if (open) {
         mesh.loadLight?.();
         if (v === selected && (rail || mount?.interior)) instrumentVehicle = v;
@@ -1341,7 +1357,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       }
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
-    interior?.instruments(instrumentVehicle, path, instrumentTime, priority);
+    interior?.instruments(instrumentVehicle, path, instrumentTime, priority, next);
     effects.visible = effects.count > 0 || !effects.userData.resident;
     uploadLights(effects, trainEffects);
     for (const mesh of batches.values()) {
@@ -1359,6 +1375,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     draw,
     mirror: view => mirrorFleet(batches, view),
     cabinLinked,
+    lean: (camera, now) => interior?.lean(camera, now),
     // Link signed exteriors alongside the skyline.
     prepareOpening() {
       for (const mode of streetOpening) batch(mode, detail.distant);

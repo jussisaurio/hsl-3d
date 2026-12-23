@@ -1,3 +1,4 @@
+import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
@@ -387,12 +388,14 @@ ${hallLighting}
     }
     if (!translucent) {
       mesh.layers.enable(1);
+      skipInWater(mesh);
       clipSurvey(mesh, section.boxes, before, true);
     }
     entry.group.add(mesh);
   }
   const ends=trackEnds(tracks,entry.ground.material.uniforms.grain,unpackSection(extras.ends));
   entry.concourse.push(ends);
+  skipInWater(ends);
   entry.group.add(ends);
   mountEntries(entry, heightAt, extras.entries, unpackSection);
 }
