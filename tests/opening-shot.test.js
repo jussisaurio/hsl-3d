@@ -53,7 +53,7 @@ test("progress never takes a step back when more work turns up", () => {
 });
 
 test("nothing holds the title past its limit", () => {
-  for (const [names, limit] of [[["first"], 7800], [["first", "again"], 4000]]) {
+  for (const [names, limit] of [[["first"], 7800], [["first", "again"], 7800]]) {
     const { page, opening } = open(...names);
     opening.report({ done: 1, total: 9, ready: false });
     opening.sample(limit, false);

@@ -13,7 +13,9 @@ export const firstShot = { distance: 930, elevation: 0.37, yaw: homeView.yaw - 0
 export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0 } = {}) {
   const brief = page.contains("again"),
     crane = !brief && !page.contains("still");
-  const limit = brief ? 4000 : 7800;
+  // With nothing new to build it leaves after a second. The first visit after
+  // a release takes longer, and leaving early would only freeze the city.
+  const limit = 7800;
   let opened, warm,
     progress = 0,
     ended = false,
