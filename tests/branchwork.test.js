@@ -36,9 +36,11 @@ for (const [name, mesh, limit] of [["fine", fine, 1400], ["medium", medium, 180]
       foot = Math.min(foot, y);
       top = Math.max(top, y);
       // Worst case of the shader's asymmetry, droop, sway and flutter.
-      // Fine trees are culled at 1.65 radii and two half-heights.
+      // Fine trees are culled at 1.91 radii and .16 half-heights around
+      // the stem, because a crown also grows up to 16% oval and leans.
       const lean = 0.0086 * (y + 1.143) ** 2 * 2;
-      assert(Math.hypot(x, z) * 1.13 + lean < (name === "fine" ? 1.65 : 2), name + " " + habit);
+      assert((Math.hypot(x, z) * 1.13 + lean) * 1.16 < (name === "fine" ? 1.91 : 2.2), name + " " + habit);
+      assert(0.055 * (y + 1.143) < 0.16);
       assert(Math.abs(y) + 0.25 + 0.011 < 2);
     }
     // Every trunk has to reach the pavement and every crown its height.
