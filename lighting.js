@@ -20,6 +20,8 @@ export const sky = {
   dayMix: { value: 0 },
   lampMix: { value: 1 },
   sunRay: vector(referenceSun),
+  // Unit direction towards the sun along the ground.
+  sunSide: vector([0.8, 0.6]),
   sunLight: vector(palette.sun),
   skyLight: vector(palette.ambient),
   skyAway: vector(palette.away),
@@ -45,6 +47,8 @@ export const sunIsBaked = () => sky.skyParams.value[2] === 1;
 function publish(ray, elevation, mix, lamps, baked, stars) {
   const colors = skyPalette(elevation);
   sky.sunRay.value.set(ray);
+  const level = Math.hypot(ray[0], ray[2]) || 1;
+  sky.sunSide.value.set([ray[0] / level, ray[2] / level]);
   sky.sunLight.value.set(colors.sun);
   sky.skyLight.value.set(colors.ambient);
   sky.skyAway.value.set(colors.away);

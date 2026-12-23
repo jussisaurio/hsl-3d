@@ -1,3 +1,4 @@
+import { ShaderMaterial } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
 
 // Every city material branches on `daylight`. A settled day or night keeps
@@ -9,6 +10,7 @@ const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
 uniform vec4 skyParams;
+uniform vec2 sunSide;
 uniform mat3 starFrame;
 // Direct light that reached the surface, and the amount its material added.
 float sunHit=.3,sunUsed=.3;
@@ -24,7 +26,7 @@ vec2 sunThrow(){
 `;
 const reset = "sunHit=sunUsed=.3;selfLit=0.;";
 const entry = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/g;
-const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|starFrame|moonRay|sunThrow)\b/;
+const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|sunSide|starFrame|moonRay|sunThrow)\b/;
 
 // Fragment colours dissolve directly. Vertex programs dissolve their
 // interpolated outputs; positions do not depend on the lighting rig.
@@ -100,8 +102,13 @@ const forget = ({ target }) => {
   target.removeEventListener("dispose", forget);
   known.delete(target);
 };
+const plain = new WeakSet();
 export function litKey() {
-  const affected = lit.test(this.fragmentShader) || lit.test(this.vertexShader);
+  let affected = known.has(this);
+  if (!affected && !plain.has(this)) {
+    affected = lit.test(this.fragmentShader) || lit.test(this.vertexShader);
+    if (!affected) plain.add(this);
+  }
   if (affected && !known.has(this)) {
     known.add(this);
     this.addEventListener("dispose", forget);
@@ -123,3 +130,8 @@ export function asTwilight(draw) {
   try { draw(); } finally { dusk = false; }
 }
 export const litMaterials = known;
+
+// Any module with lit shaders installs the hook, including in test pages
+// that bring their own renderer.
+ShaderMaterial.prototype.onBeforeCompile = litCompile;
+ShaderMaterial.prototype.customProgramCacheKey = litKey;

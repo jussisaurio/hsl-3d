@@ -7,6 +7,7 @@ import { assetURL, assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import "./lit-shader.js";
 import { skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
 
@@ -110,7 +111,7 @@ vec3 horizonColor(vec3 ray) {
    float lobe = facing*facing;
    return mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe);
  }
- float facing = max(0.,dot(ray.xz,normalize(sunRay.xz)));
+ float facing = max(0.,dot(ray.xz,sunSide));
  float lobe = facing*facing;
  // Low light spreads further around the horizon than a midday glow.
  return mix(skyAway,skyGlow,mix(lobe*lobe,lobe,skyParams.y));
@@ -186,7 +187,7 @@ vec3 photographedSky(vec3 ray,float lod){
   // Turn the photographed dome with the sun so its highlights stay
   // aligned with the directional shadow map. Constrain slow cloud drift
   // near the sun for the same reason.
-  vec2 azimuth=daylight?normalize(sunRay.xz):vec2(.8,.6);
+  vec2 azimuth=daylight?sunSide:vec2(.8,.6);
   vec3 photoSun=normalize(vec3(azimuth.x,1.11111,azimuth.y));
   vec2 wind=vec2(sin(waveTime*.018),cos(waveTime*.013))*.077;
   vec3 at=normalize(ray+vec3(wind.x,0.,wind.y)*ray.y*(1.-smoothstep(.82,.99,dot(ray,photoSun))));
