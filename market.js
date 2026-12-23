@@ -3,7 +3,7 @@ import * as T from "three";
 import { kauppatori } from "./domain/kauppatori.js";
 const { stalls } = kauppatori;
 import { heightAt } from "./terrain.js";
-import { daylight } from "./lighting.js";
+import { daylight, sky, lampsLit } from "./lighting.js";
 import { waveTime, atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
@@ -82,6 +82,18 @@ export function stand(close) {
       }
     }
     for (const x of [-1.4, 1.4]) box(x, 2.19, 0, 0.041, 0.045, 2.8, 2);
+    // A pendant over the counter and a string of bulbs along each valance.
+    const bulb = (x, y, z, r) => {
+      const tip = [[r, 0], [0, r], [-r, 0], [0, -r]];
+      for (let i = 0; i < 4; i++) {
+        const [a, b] = tip[i], [c, d] = tip[(i + 1) % 4];
+        quad([x + a, y, z + b], [x, y + r * 1.3, z], [x + c, y, z + d], [x, y - r * 1.3, z], 21);
+      }
+    };
+    bulb(0, 2.22, 0.55, 0.085);
+    box(0, 2.62, 0.55, 0.012, 0.68, 0.012, 12);
+    for (const z of [-1.56, 1.56]) for (let i = 0; i < 7; i++)
+      bulb((i - 3) * 0.46, 2.12 - 0.05 * Math.abs(Math.sin(i * Math.PI / 2)), z, 0.036);
     quad(
       [-1.38, 0.05, -1.395],
       [1.38, 0.05, -1.395],
@@ -169,7 +181,7 @@ export function market(scene) {
   const signs = { value: null },
     ready = { value: false };
   const mat = new T.ShaderMaterial({
-    uniforms: { waveTime, signs, ready, ...sunUniforms },
+    uniforms: { daylight, waveTime, signs, ready, ...sunUniforms },
     side: T.DoubleSide,
     vertexShader: `
   attribute float textiles;
@@ -201,7 +213,7 @@ export function market(scene) {
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }`,
     fragmentShader: `
-  const bool daylight=true;
+  uniform bool daylight;
   uniform sampler2D signs;
   uniform bool ready;
   uniform float waveTime;
@@ -211,9 +223,19 @@ export function market(scene) {
   flat varying float kind,seed,knit;
   ${atmosphereGLSL}
   ${sunlightGLSL}
+  // One warm lamp hangs in each stall after dark.
+  const vec3 lamp=vec3(1.5,.93,.47);
+  float reach(vec3 n){
+    vec3 to=vec3(0.,2.2,.55)-local;
+    return (.35+.65*abs(dot(n,normalize(to))))/(1.+.42*dot(to,to));
+  }
   float hash(vec2 p){return fract(sin(dot(p,vec2(57.21,3.98)))*4381.5);}
   void main(){
     vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+    if(kind>20.5){
+      gl_FragColor=vec4(airlight(cameraPosition-p,daylight?vec3(.86,.84,.76):vec3(1.5,1.2,.74)),1.);
+      return;
+    }
     float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
     vec3 c=cloth;
     vec3 eye=cameraPosition-p;
@@ -231,8 +253,16 @@ export function market(scene) {
       float pass=gl_FrontFacing?1.:.88;
       c*=pass*(.84+.3*sun+ripple*(kind==1.?2.:.62*d))*(1.-.19*seam*(1.-smoothstep(.01,.21,aa)));
       if(kind==1.)c*=.78+.14*uv0.y-.24*smoothstep(.88,1.,uv0.y);
-      float lit=.32+.68*abs(dot(n,sunVector));
-      c+=vec3(.136,.102,.049)*lit;
+      if(daylight){
+        float lit=.32+.68*abs(dot(n,sunVector));
+        c+=vec3(.136,.102,.049)*lit;
+      }else{
+        // The canvas glows where the lamp hangs close behind it.
+        vec2 off=local.xz-vec2(0.,.55);
+        float glow=.16+.95*exp(-dot(off,off)*.95);
+        if(kind==1.)glow=.2+.16*exp(-local.x*local.x*local.z*local.z*.3);
+        c=c*vec3(.15,.19,.28)+cloth*(.9+ripple)*lamp*glow*(gl_FrontFacing?.72:1.05)*(1.-.3*seam);
+      }
       c*=1.-.19*(1.-smoothstep(.0,.024+aa,abs(uv0.y-.924)))*step(.5,kind);
     }else{
       c=kind==2.?vec3(.72,.726,.69):kind==3.?cloth*.73:kind==4.?vec3(.694,.57,.424):vec3(.42,.302,.23);
@@ -285,10 +315,12 @@ export function market(scene) {
         c=vec3(.98,.913,.808);
         if(ready&&gl_FrontFacing)c=texture2D(signs,vec2(.002+.246*uv0.x,(7.-crop+uv0.y)*.125)).rgb;
       }
-      float shading=.62+.21*max(n.y,0.)+.32*sun;
-      if(kind==11.||kind>=14.)shading+=.25;
-      c*=shading*(.59+.41*smoothstep(.0,.4,local.y));
-      c+=cloth*max(0.,n.y)*.065;
+      if(daylight){
+        float shading=.62+.21*max(n.y,0.)+.32*sun;
+        if(kind==11.||kind>=14.)shading+=.25;
+        c*=shading*(.59+.41*smoothstep(.0,.4,local.y));
+        c+=cloth*max(0.,n.y)*.065;
+      }else c*=vec3(.16,.2,.3)+lamp*1.7*reach(n)*(kind==3.||kind==15.?.45:1.);
     }
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
@@ -324,7 +356,27 @@ export function market(scene) {
     lod.addLevel(batch, close ? 0 : 145, 0.1);
   }
   lod.addLevel(new T.Group(), 1480, 0.08);
-  lod.visible = daylight.value;
+  // Pools of lamplight multiply the paving under every stall at night.
+  const pools = new T.InstancedMesh(new T.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new T.ShaderMaterial({
+    uniforms: { lampMix: sky.lampMix },
+    vertexShader: `varying vec2 q;varying float far;
+    void main(){q=position.xz/4.5;vec4 p=viewMatrix*instanceMatrix*vec4(position,1.);far=smoothstep(900.,1400.,-p.z);gl_Position=projectionMatrix*p;}`,
+    fragmentShader: `uniform float lampMix;varying vec2 q;varying float far;
+    void main(){float r=dot(q,q);if(r>1.)discard;
+    gl_FragColor=vec4(vec3(1.25,.74,.36)*lampMix*(1.-far)*(1.-r)*(1.-r)*(.35+.65*smoothstep(.0,.14,r)),1.);}`,
+    blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.OneFactor,
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+  }), stalls.length);
+  pools.name = "Kauppatori lamplight";
+  pools.position.copy(centre).multiplyScalar(-1);
+  for (const [i, s] of stalls.entries())
+    pools.setMatrixAt(i, new T.Matrix4().makeTranslation(s.x, heightAt(s.x, s.z) + 0.03, s.z));
+  lod.add(pools);
+  const { update } = lod;
+  lod.update = (camera) => {
+    update.call(lod, camera);
+    pools.visible = lampsLit() && !lod.levels[2].object.visible;
+  };
   scene.add(lod);
   return lod;
 }
