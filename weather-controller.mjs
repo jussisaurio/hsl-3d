@@ -5,7 +5,8 @@ import { roadUniforms } from "./road-light.js";
 import { filmStrength, surfaceRain } from "./surface-rain.mjs";
 import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
-import { setWeatherAir } from "./lighting.js";
+import { bumpSky, setWeatherAir } from "./lighting.js";
+import { chillSea } from "./sea-winter.js";
 export function createWeather(
   {
     skyNoise,
@@ -103,6 +104,7 @@ export function createWeather(
     lastZ = pos.z;
     cell = cameraCell(lastX, lastZ);
     snapshot = sample(mode, feed.cache, pos, now, online);
+    if (chillSea((snapshot.demo || snapshot.station)?.t2m)) bumpSky();
     wet = null;
     if (snapshot.rate && precipitation) {
       wet = precipitation.conditions(

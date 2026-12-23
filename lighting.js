@@ -1,5 +1,6 @@
 import { apparentElevation, celestialMatrix, moon, sunDirection } from "./domain/sun.js";
 import { seasonAt } from "./domain/season.js";
+import { dateSea } from "./sea-winter.js";
 import { dayShare, lampShare, skyPalette, starShare } from "./domain/sky-palette.js";
 
 // Which side of dusk dominates. Caches, crowds and scenery visibility read
@@ -108,6 +109,7 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
 // The two fixed rigs. Links, replays and the toggle keep using them.
 export function setFixedLight(day, ms) {
   season.value.set(ms ? seasonAt(ms) : [1, 0]);
+  dateSea(ms);
   celestial.moonRay.value.set([0, -1, 0]);
   return publish([...referenceSun], 90, day ? 1 : 0, day ? 0 : 1, 1, 0);
 }
@@ -136,6 +138,7 @@ export function sunCrossing(day) {
 // Place the sun, moon and stars where they are above Helsinki at `ms`.
 export function setSkyTime(ms) {
   season.value.set(seasonAt(ms));
+  dateSea(ms);
   const ray = sunDirection(ms);
   const elevation = apparentElevation(ray);
   celestial.moonRay.value.set(moon(ms).direction);

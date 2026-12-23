@@ -103,24 +103,29 @@ function fixtures(count) {
 const near = fixtures(5),
   far = fixtures(2);
 const lights = new T.BufferGeometry();
+// Lamps do not strike together, but all burn before the dusk has passed.
 const glow = new T.Points(
   lights,
   new T.ShaderMaterial({
     uniforms: { scale: { value: 1 } },
     vertexShader: `
  uniform float scale;
+ varying float on;
  void main(){
+ float from=.7*fract(sin(dot(floor(position.xz),vec2(12.99,78.23)))*4375.5);
+ on=smoothstep(from,from+.3,lampMix);
  vec4 v=modelViewMatrix*vec4(position,1.);
  // Bring the halo in front of its own lantern.
  gl_Position=projectionMatrix*vec4(v.xyz*max(.2,1.-.5/length(v.xyz)),1.);
  gl_PointSize=clamp(scale/max(1.,-v.z),2.,104.);
  }`,
     fragmentShader: `
+ varying float on;
  void main(){
  float r=length(gl_PointCoord-.5)*2.;
  float fade=max(0.,1.-r);
  vec3 light=vec3(1.,.60,.27)*(.34*fade*fade*fade)+vec3(1.,.82,.56)*(fade*exp(-11.*r));
- gl_FragColor=vec4(light*lampMix,1.);
+ gl_FragColor=vec4(light*on,1.);
  }`,
     transparent: true,
     blending: T.AdditiveBlending,

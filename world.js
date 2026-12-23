@@ -13,6 +13,7 @@ import { signals } from "./signals.js";
 import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
+import { regionEdge } from "./domain/region-grid.js";
 import { walkingHeight } from "./walk-height.js";
 import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
 import { signSheet } from "./shop-signs.js";
@@ -115,7 +116,10 @@ vec3 shopLight(vec3 c,vec2 at,float grit){
 }
 #endif
 vec4 atmosphere(vec3 c){
- return vec4(airlight(eyeVector,c),1.);
+ // Inland the map fades into the haze before it ends.
+ vec2 at=(cameraPosition-eyeVector).xz;
+ float rim=max(max(${regionEdge.west}.-at.x,at.x-${regionEdge.east}.),${regionEdge.north}.-at.y);
+ return vec4(mix(airlight(eyeVector,c),horizonColor(-normalize(eyeVector)),smoothstep(-3200.,-100.,rim)),1.);
 }`;
 const buildings = new T.ShaderMaterial({
   vertexShader: tileVertex({

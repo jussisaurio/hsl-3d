@@ -11,7 +11,22 @@ import { uploadSlot } from "../uploads.js";
 
 const retryDelay = 15000;
 
-function relief({ dx, dz }, preview) {
+// The map ends at open sea ten kilometres off the harbour. Draw its southern
+// strip on past the horizon, or the sea stops in a straight edge.
+const beyond = 60000;
+const south = Math.max(...regionSheets().map((s) => s.dz));
+export function reachOut(geo, { dz }) {
+  if (dz !== south) return geo;
+  const at = geo.getAttribute("position").array;
+  for (let i = 2; i < at.length; i += 3) if (at[i] === regionSpan) at[i] += beyond;
+  const { rows } = geo.userData;
+  if (rows) rows.at(-1).max.z += beyond;
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function relief(sheet, preview) {
+  const { dx, dz } = sheet;
   const values = regionGrid(dx, dz);
   const geo = terrainMesh(regionSpan, regionSteps, true);
   try {
@@ -30,7 +45,8 @@ function relief({ dx, dz }, preview) {
       Math.hypot(regionSpan, regionSpan, max - min) / 2 + 0.001,
     );
     if (preview) mapRegion(geo, regionSteps, preview);
-    return { geo, trim: clipRelief(geo, values, regionSteps, regionSpan) };
+    const trim = clipRelief(geo, values, regionSteps, regionSpan);
+    return { geo: reachOut(geo, sheet), trim };
   } catch (error) {
     geo.dispose();
     throw error;
@@ -63,7 +79,7 @@ export function regionalBackdrop({
       loading = false,
       retryAt = 0;
     const { geo, trim } = flat
-      ? { geo: flatRegion(regionSpan) }
+      ? { geo: reachOut(flatRegion(regionSpan), sheet) }
       : relief(sheet);
     const map = new Texture();
     let ground, shader;

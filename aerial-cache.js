@@ -1,5 +1,5 @@
 import * as T from "three";
-import { daylight, sky, skyEpoch } from "./lighting.js";
+import { daylight, skyEpoch } from "./lighting.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // Terrain and fixed city scenery share the cache. Transit, traffic, HUD
@@ -62,16 +62,7 @@ export function lockTile(root) {
 }
 
 let cache;
-const cleared = new T.Color(), rim = new T.Color(), warm = new T.Color(), side = new T.Vector3();
-// horizonColor() of the atmosphere along the middle of the view.
-function haze(camera) {
-  if (!daylight.value) return rim.setRGB(0.13, 0.198, 0.318);
-  camera.getWorldDirection(side).setY(0).normalize();
-  const [x, z] = sky.sunSide.value;
-  const facing = Math.max(0, side.x * x + side.z * z), lobe = facing * facing;
-  const glow = lobe * lobe + (lobe - lobe * lobe) * sky.skyParams.value[1];
-  return rim.fromArray(sky.skyAway.value).lerp(warm.fromArray(sky.skyGlow.value), glow);
-}
+const cleared = new T.Color();
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -105,6 +96,9 @@ function createCache() {
     uniform float border;
     uniform bool cubic;
     uniform bool fresh;
+    // The rim of the map covers part of a pixel. Its alpha tells how much, so
+    // take the empty rest out again, or the horizon shows a dashed line.
+    vec4 whole(vec4 c){return c.a>0.?vec4(c.rgb/c.a,1.):vec4(0.);}
     vec4 resolveCity(vec2 uv) {
       // Five bilinear samples approximate a separable Catmull-Rom kernel.
       // Normalize the retained weights to preserve constant colours.
@@ -126,7 +120,7 @@ function createCache() {
       float depth=texelFetch(depths,px,0).r;
       if(fresh){
         gl_FragDepth=depth;
-        gl_FragColor=texelFetch(image,px,0);
+        gl_FragColor=whole(texelFetch(image,px,0));
         return;
       }
       // Guess the old UV using the previous depth at this pixel, project
@@ -140,7 +134,7 @@ function createCache() {
       z=textureLod(depths,uv,0.).r;
       back=toNew*vec4(uv*2.-1.,z*2.-1.,1.);
       gl_FragDepth=z==1.?1.:back.z/back.w*.5+.5;
-      gl_FragColor=cubic?resolveCity(uv):textureLod(image,uv,0.);
+      gl_FragColor=whole(cubic?resolveCity(uv):textureLod(image,uv,0.));
     }`,
       depthFunc: T.AlwaysDepth,
     }),
@@ -275,12 +269,11 @@ export function renderAerial(
     // just its resolved pair, avoiding a second multisample allocation.
     try {
       renderer.setRenderTarget(full || target);
-      // The rim of the map covers part of a pixel. Resolve the rest to haze
-      // instead of black, or the horizon shows a dashed line.
+      const alpha = renderer.getClearAlpha();
       renderer.getClearColor(cleared);
-      renderer.setClearColor(haze(lens), renderer.getClearAlpha());
+      renderer.setClearColor(0, 0);
       try { renderer.render(terrainLayer, lens); }
-      finally { renderer.setClearColor(cleared, renderer.getClearAlpha()); }
+      finally { renderer.setClearColor(cleared, alpha); }
       if (full && !borrowed) {
         renderer.setRenderTarget(target);
         uniforms.image.value = full.texture;

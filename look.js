@@ -1,3 +1,4 @@
+import { seaIce } from "./sea-winter.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
@@ -10,16 +11,16 @@ export { skyUniforms, waveTime };
 
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.
+// Seen from above, the air below the horizon catches less of a low sun.
 export const atmosphereGLSL = `
 vec3 horizonColor(vec3 ray) {
  if(!daylight) {
-   float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
-   float lobe = facing*facing;
-   // Low cloud and falling snow send the street light back down.
-   return mix(mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe),vec3(.268,.222,.236),.75*weatherAir.x);
+   // The built-up side lies north. Nothing lights the open sea.
+   float city = .5-.5*ray.z;
+   return mix(mix(vec3(.092,.142,.242),vec3(.170,.168,.206),city*city),vec3(.222,.200,.186),.75*weatherAir.x);
  }
  float facing = max(0.,dot(ray.xz,sunSide));
- float lobe = facing*facing;
+ float lobe = facing*facing*(1.-.85*smoothstep(0.,.30,-ray.y));
  // Low light spreads further around the horizon than a midday glow.
  return mix(skyAway,skyGlow,mix(lobe*lobe,lobe,skyParams.y));
 }
@@ -37,10 +38,10 @@ vec3 airlight(vec3 eye, vec3 color) {
  vec3 ray=-eye*inversesqrt(max(1.,dot(eye,eye)));
  // A shallow view traverses far more of the marine boundary layer than
  // an aerial view. Vertical zooming should never wash out the whole map.
- float haze=1.-exp2(-rangeXZ*(.000235+.00022*(1.-abs(ray.y))));
+ float haze=1.-exp2(-rangeXZ*(.00010+.00017*(1.-abs(ray.y))));
  float aerial=smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,cameraPosition.y);
  haze=mix(haze, haze*.28,aerial);
- haze=mix(haze,1.,smoothstep(3500.,9400.,rangeXZ)*(1.-aerial));
+ haze=mix(haze,1.,smoothstep(4200.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
    // From the street, set the far end of a block apart from its corner.
    haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
@@ -76,6 +77,7 @@ vec3 airlight(vec3 eye, vec3 color) {
 // Position and direction are shared across water tiles, including at the seam.
 export const wakeCapacity = 4;
 export const wakeUniforms = {
+  seaIce,
   waveField: { value: null },
   ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
   bends: { value:new Float32Array(wakeCapacity) },
@@ -98,57 +100,55 @@ export function updateWakes(vehicles, x, z) {
   }
   wakeUniforms.boatCount.value = i;
 }
+// Shaders ship with their comments, so the notes on this one stay out here.
+//
+// Dome: the photograph turns with the sun, so its highlights stay aligned
+// with the directional shadow map, and slow cloud drift is held near the sun
+// for the same reason. `overcast` separates neutral cloud from blue air. A
+// low sun would amplify block edges in the photograph, so blur it there.
+// Night: cloud undersides pick up city light, the upper sky stays dark, and a
+// high moon pales the air and silvers the cloud around it.
+// Dusk: each colour band climbs from the horizon. The antisolar side turns
+// pink above the rising blue shadow of the Earth. `high` falls to nothing as
+// the sun sinks: the colour shrinks into a band with pale green, never mauve,
+// between orange and blue, and clouds stop burning from below and thin out
+// in front of it.
 export const domeGLSL = `
 uniform sampler2D cloudDome;
 uniform bool domeReady;
 vec3 photographedSky(vec3 ray,float lod){
-  // Turn the photographed dome with the sun so its highlights stay
-  // aligned with the directional shadow map. Constrain slow cloud drift
-  // near the sun for the same reason.
   vec2 azimuth=daylight?sunSide:vec2(.8,.6);
   vec3 photoSun=normalize(vec3(azimuth.x,1.11111,azimuth.y));
   vec2 wind=vec2(sin(waveTime*.018),cos(waveTime*.013))*.077;
   vec3 at=normalize(ray+vec3(wind.x,0.,wind.y)*ray.y*(1.-smoothstep(.82,.99,dot(ray,photoSun))));
   vec2 axis=vec2(dot(at.xz,azimuth),dot(at.xz,vec2(-azimuth.y,azimuth.x)));
   vec2 uv=vec2(.5+atan(axis.y,axis.x)*.15915494,asin(clamp(at.y,0.,1.))*.63661977);
-  vec3 radiance=textureLod(cloudDome,uv,lod).rgb;
+  vec3 radiance=textureLod(cloudDome,uv,daylight?max(lod,2.4*(1.-skyParams.x)):lod).rgb;
   vec3 horizon=horizonColor(at);
-  // Separate neutral cloud from blue air.
-  float overcast=1.-smoothstep(.02,.31,radiance.b-radiance.r);
-  if(daylight&&skyParams.x<1.){
-    // Grading a low sun would amplify block edges in the photograph.
-    vec3 soft=textureLod(cloudDome,uv,max(lod,2.6)).rgb;
-    radiance=mix(radiance,soft,.55*(1.-skyParams.x));
-    overcast=mix(overcast,1.-smoothstep(.0,.36,soft.b-soft.r),1.-skyParams.x);
-  }
+  float overcast=1.-smoothstep(.01,.33,radiance.b-radiance.r);
   if(!daylight){
-    // At night the underside picks up city light while the upper sky
-    // remains dark.
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
-    vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,at.y));
+    vec3 bounce=mix(mix(vec3(.108,.132,.192),vec3(.205,.172,.158),.5-.5*at.z),vec3(.060,.076,.128),smoothstep(.0,.40,at.y));
     float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
+    float moon=max(0.,moonRay.y)*(.5-.5*dot(moonRay,sunRay));
+    float near=pow(max(0.,dot(ray,moonRay)),12.);
+    clear+=vec3(.020,.034,.060)*moon;
+    bounce+=vec3(.100,.118,.150)*moon*(.35+radiance.g+1.6*near);
     radiance=mix(clear,bounce*clamp(1.12+.9*relief-.3*radiance.g,.5,1.4),overcast);
     return mix(horizon,radiance,smoothstep(.002,.145,at.y));
   }
   if(skyParams.x<1.){
     float cosine=dot(ray,sunRay), glow=max(0.,cosine);
     float height=clamp(at.y,0.,1.);
-    // Each colour band climbs from the horizon. The antisolar side turns
-    // pink above the rising blue shadow of the Earth.
-    vec3 clear=mix(horizon,skyZenith,smoothstep(0.,.62,height));
-    // Rounding can pass -1, and pow() of a negative number is not a number.
-    float facing=max(0.,.5+.5*dot(normalize(at.xz+.0001),azimuth));
-    float band=exp(-pow((height-.17)*8.,2.));
-    clear+=vec3(.15,.035,.05)*skyParams.y*band*(1.-facing);
+    float high=min(1.,2.*(skyParams.x+skyParams.y));
+    vec3 clear=mix(horizon,skyZenith,smoothstep(0.,mix(.34,.62,high),height));
+    float facing=max(0.,.5+.5*dot(normalize(at.xz+.0001),azimuth)), band=exp(-pow((height-.17)*8.,2.));
+    clear+=band*mix(vec3(.15,.035,.05)*skyParams.y,vec3(-.02,.10,.055)*(1.-high),facing*facing);
     clear+=(skyGlow-clear)*skyParams.y*.55*pow(facing,3.)*exp(-height*4.6);
     clear+=(vec3(.2,.13,.07)*pow(glow,20.)+vec3(.2,.17,.12)*pow(glow,240.))*(.25+.75*min(1.,sunLight.r));
-    // Sunlight grazes the cloud base from below as it nears the horizon.
-    float bright=smoothstep(.35,.98,radiance.g);
-    float under=pow(facing,1.5);
     vec3 shade=mix(skyZenith,skyAway,.62)*.82;
-    vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.82+.32*under);
-    vec3 cloud=mix(shade,fire,bright*(.4+.6*under));
-    clear=mix(clear,cloud,overcast*.86);
+    vec3 fire=mix(skyAway,skyGlow,.35+.65*facing)*(.70+.12*facing+.32*radiance.g*radiance.g);
+    clear=mix(clear,mix(shade,fire,smoothstep(.35,.98,radiance.g)*(.4+.6*facing)*high),overcast*.86*mix(smoothstep(.04,.30,height),1.,high));
     clear+=skyGlow*pow(glow,9.)*overcast*(1.-overcast)*1.5*skyParams.y;
     radiance=mix(clear,radiance,skyParams.x);
     radiance=mix(horizon,radiance,smoothstep(.0,.05+.095*skyParams.x,at.y));
@@ -213,12 +213,12 @@ export function installLook(scene) {
       skyUniforms.cloudDome.value = texture;
       skyUniforms.domeReady.value = true;
     })
-    .catch(() => console.warn("Using procedural cloud cover"));
+    .catch(() => console.warn("Using a cloudless sky"));
   const sky = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
       depthWrite: false,
-      uniforms: { daylight, waveTime, ...skyUniforms, weather: { value: weather } },
+      uniforms: { daylight, waveTime, ...skyUniforms },
       vertexShader: `
       varying vec3 direction;
       void main(){
@@ -228,18 +228,7 @@ export function installLook(scene) {
       }`,
       fragmentShader: `
       uniform bool daylight;
-      uniform sampler2D weather;
       uniform float waveTime;
-      float clouds(vec2 uv){
-        mat2 r=mat2(1.71,1.19,-1.19,1.71);
-        float sum=0.,amp=.48;
-        for(int i=0;i<6;i++){
-          sum+=amp*texture2D(weather,uv).r;
-          uv=r*uv;
-          amp*=.535;
-        }
-        return sum;
-      }
       varying vec3 direction;
       ${atmosphereGLSL}
       ${domeGLSL}
@@ -254,12 +243,6 @@ export function installLook(scene) {
        vec3 zenith=daylight?skyZenith:vec3(.018,.035,.092);
        vec3 sky=mix(horizon,zenith,sqrt(clamp(ray.y*1.7,0.,1.)));
        if(daylight)sky+=vec3(.31,.22,.11)*sunLight*pow(max(0.,dot(ray,sunVector)),16.);
-       vec2 p=(cameraPosition.xz+ray.xz*1350./max(.045,ray.y+.035)+vec2(8.,3.)*waveTime)/184000.;
-       float layer=clouds(p);
-       float depth=smoothstep(.45,.7,layer)*smoothstep(.0,.11,ray.y);
-       float shade=clamp(.75+3.*(layer-clouds(p+.00062))-.63*(layer-.44),0.,1.);
-       vec3 vapor=daylight?mix(vec3(.58,.68,.78),vec3(1.,.992,.956),shade)*skyLight:mix(vec3(.19,.168,.197),vec3(.086,.112,.173),shade);
-       sky=mix(sky,vapor,depth*.94);
        gl_FragColor=vec4(sky,1.);
       }`,
     }),
