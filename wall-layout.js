@@ -42,7 +42,10 @@ export function layoutWall(r, o, lift = 0, whole = true) {
   const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11]];
   r[o + 21] = lift;
   const plan = plans[name];
-  if (!plan || width < 2.1 || height < 2.6) return clearWall(r, o);
+  if (!plan || height < 2.6) return clearWall(r, o);
+  // Canted corners and the cheeks of a bay stay part of their house. They
+  // carry its bands and stone, and a slender window where one fits.
+  const slim = width < 2.1;
   const at = (k) => frac(seed * k);
   let [unit, storey, street, crown, sill, half, tall, parts] = plan;
   const kit = { ...parts };
@@ -50,13 +53,13 @@ export function layoutWall(r, o, lift = 0, whole = true) {
   // Row houses and suburban blocks have flats on the ground floor.
   if (kit.door && lift > 3) kit.door = 0;
   const sheer = kit.sash === 3;
-  const margin = sheer ? 0 : name === "panel" || name === "modern" ? .3 : .6;
+  const margin = sheer || slim ? 0 : name === "panel" || name === "modern" ? .3 : .6;
   if (!sheer) unit *= .92 + .2 * at(7.3);
   if (name !== "ribbon" && !sheer) half *= .92 + .22 * at(3.7);
   crown = Math.min(crown, Math.max(.2, height - street - 2.4));
   const body = height - street - crown;
   const floors = Math.max(1, Math.round(body / storey)), floorH = body / floors;
-  const bays = Math.max(1, Math.round((width - 2 * margin) / unit)), bay = (width - 2 * margin) / bays;
+  const bays = slim ? 1 : Math.max(1, Math.round((width - 2 * margin) / unit)), bay = (width - 2 * margin) / bays;
   half = sheer ? bay * .5 - (name === "glass" ? .03 : .045) : Math.min(half, bay * .5 - .2);
   tall = name === "glass" ? floorH - .5 : Math.min(tall, floorH - (name === "modern" ? .75 : 1.25));
 
@@ -129,6 +132,10 @@ export function layoutWall(r, o, lift = 0, whole = true) {
     rail ||= 1;
   }
   if (oriel) oriel = 1 + Math.floor(at(37) * Math.min(bays - 3, 9)) + 32 * (at(53) > .45 && bay < 3.2 ? 2 : 1);
+  if (slim) {
+    if (!sheer) half = width < 1.25 ? 0 : Math.min(half, width / 2 - .4);
+    for (const part of ["shops", "arcade", "door", "quoins", "pilasters", "rhythm", "stagger"]) kit[part] = 0;
+  }
   if (!whole) crown = oriel = 0;
   if (whole && rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {
     const choice = at(71);

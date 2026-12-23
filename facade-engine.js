@@ -112,11 +112,11 @@ float streetUnit(Wall w){return w.bay*(${has("shops")}&&mod(w.bays,2.)<.5?2.:1.)
 Hole holeAt(Wall w,vec2 p){
  Hole o;
  o.kind=1;o.head=0;o.clear=-1.;o.d=vec2(9.);o.h=w.pane;
- bool street=p.y<w.street;
+ bool street=p.y<w.street&&w.street>0.;
  float unit=street?streetUnit(w):w.bay,count=street?w.bays*w.bay/unit:w.bays;
  float col=clamp(floor(p.x/unit),0.,count-1.),row=street?-1.:floor((p.y-w.street)/w.floorH);
  o.id=vec3(col,row,w.seed*211.);
- if(p.y<0.||row>=w.floors)return o;
+ if(p.y<0.||row>=w.floors||w.pane.x<=0.)return o;
  float x=p.x-(col+.5)*unit,y=p.y-(street?0.:w.street+row*w.floorH);
  float entry=floor(fract(w.seed*7.7)*min(count,6.));
  bool door=count>1.5&&mod(col-entry,6.)<.5;
@@ -189,8 +189,11 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
  float top=w.size.y-p.y,fine=1.-smoothstep(.045,.08,w.foot);
  int eaves=${part("cornice")},surround=${part("surround")};
  bool gable=w.crown<=0.,sashed=surround==1&&${part("sash")}==1;
+ // Mouldings act on the wall below them, as far as their shadow falls.
+ // Most of a wall is out of reach of all of them.
+ float drop=w.lit?max(0.,w.slope.y):0.,slack=.12+w.foot;
  // Eaves and cornices.
- if(!gable){
+ if(!gable&&top<1.+.62*drop+slack){
    if(eaves==0)course(s,w,.09-top,.09,.10,1.);
    else if(eaves==1){course(s,w,.10-top,.10,.38,1.);course(s,w,.30-top,.06,.12,1.);}
    else if(eaves==2){
@@ -201,19 +204,20 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
      if(top<1.4&&fine>0.)mould(s,w,vec2((fract(p.x/.92)-.5)*.92,.30-top),vec2(.07,.16),.26*fine,.7);
    }
  }
- bool street=p.y<w.street;
- if(w.street>0.)course(s,w,p.y-w.street,.13,.17,${has("plainBase")}?1.:0.);
+ bool street=p.y<w.street&&w.street>0.;
+ float ledge=p.y-w.street;
+ if(w.street>0.&&ledge<.13+slack&&ledge>-.4-.17*drop-slack)course(s,w,ledge,.13,.17,${has("plainBase")}?1.:0.);
  if(p.y<.6-w.lift)course(s,w,p.y-.02,.42,.06,0.);
  float side=min(p.x+w.margin,w.bays*w.bay+w.margin-p.x);
  if(!street){
    float y=p.y-w.street;
-   if(${has("bands")}&&${part("material")}==0&&w.floors>1.5)course(s,w,y-w.floorH+.05,.10,.09,1.);
+   if(${has("bands")}&&${part("material")}==0&&w.floors>1.5&&y<w.floorH+.05+slack&&y>w.floorH-.35-.09*drop-slack)course(s,w,y-w.floorH+.05,.10,.09,1.);
    if(${has("pilasters")}){
      float x=(fract(p.x/w.bay+.5)-.5)*w.bay,high=w.floors*w.floorH;
      float broad=min(.27,.5*w.bay-w.pane.x-.24);
      mould(s,w,vec2(x,y-.5*high),vec2(broad,.5*high),.13,.55);
-     mould(s,w,vec2(x,y-high+.16),vec2(broad+.09,.15),.19,1.);
-     mould(s,w,vec2(x,y-.14),vec2(broad+.07,.14),.17,1.);
+     if(y>high-.64-.19*drop-slack)mould(s,w,vec2(x,y-high+.16),vec2(broad+.09,.15),.19,1.);
+     if(y<.28+slack)mould(s,w,vec2(x,y-.14),vec2(broad+.07,.14),.17,1.);
    }
    // Boards cover the corners of a timber house.
    if(${part("material")}==4)mould(s,w,vec2(side,0.),vec2(.13,1e3),.045,1.);
@@ -236,13 +240,13 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
        }
      }
    }
-   if(o.kind==1)mould(s,w,d+vec2(0.,r.y+.06),vec2(r.x+(surround==2?.24:.12),surround==2?.075:.05),surround==2?.16:.11,1.);
+   if(o.kind==1&&d.y<slack-r.y)mould(s,w,d+vec2(0.,r.y+.06),vec2(r.x+(surround==2?.24:.12),surround==2?.075:.05),surround==2?.16:.11,1.);
    // Modelled panels below the sills of the ornamented styles.
-   if(sashed&&o.kind==1&&!street&&mod(o.id.x+o.id.y,2.)<.5)mould(s,w,d+vec2(0.,r.y+.36),vec2(r.x*.86,.14),.035,1.);
+   if(sashed&&o.kind==1&&!street&&d.y<slack-r.y&&mod(o.id.x+o.id.y,2.)<.5)mould(s,w,d+vec2(0.,r.y+.36),vec2(r.x*.86,.14),.035,1.);
    // A hood on the main storeys, with a pediment over the first.
    if(surround==2&&(o.kind==1||o.kind==4)&&o.id.y<1.5){
      float up=d.y-r.y-.26;
-     mould(s,w,vec2(d.x,up),vec2(r.x+.30,.085),.22,1.);
+     if(up>-.42-.22*drop-slack)mould(s,w,vec2(d.x,up),vec2(r.x+.30,.085),.22,1.);
      if(o.id.y<.5&&up>.08&&up<.62){
        float a=abs(d.x)/(r.x+.30),room=clamp(w.floorH-w.sill-2.*w.pane.y-.50,0.,.42);
        float roof=.085+room*(${has("hoods")}?1.-a:.86*sqrt(max(0.,1.-a*a)))-up;
@@ -429,15 +433,17 @@ vec3 distantRoom(vec3 id,bool shop){
  vec3 bulb=h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
  return paper*(step(shop?.12:.50,h)*bulb*(shop?1.3:.95)+vec3(.010,.014,.022));
 }
+vec3 paneHeaven(vec3 ray){
+ return mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
+}
 vec3 paneSky(vec3 world,vec3 n,vec3 toEye,vec3 id){
  // Old glass is never quite flat.
  vec3 m=normalize(n+vec3(wallHash(id+3.)-.5,.6*(wallHash(id+5.)-.5),wallHash(id+7.)-.5)*.035);
  vec3 ray=reflect(-toEye,m);
  float skyline=textureLod(horizon,(world.xz-origin+ray.xz*26.)/${tileSize}.,0.).r*255.;
  float open=smoothstep(-2.5,3.5,world.y+26.*ray.y-skyline);
- vec3 sky=mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
  vec3 street=daylight?vec3(.38,.365,.335)*skyLight:vec3(.075,.062,.055);
- return mix(street,sky,open);
+ return mix(street,paneHeaven(ray),open);
 }
 // Overlap of a pixel with an opening, as a share of the pixel.
 float boxed(float x,float half_,float px){return clamp((half_+.5*px-abs(x))/px,0.,min(1.,2.*half_/px));}
@@ -463,11 +469,17 @@ float footShade(Wall w,float y){return mix(.80,1.,smoothstep(0.,1.1,y+w.lift))*m
 vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  vec2 p=w.p,px=max(w.px,vec2(.05));
  float foot=w.foot;
- bool blank=${part("material")}==7,street=p.y<w.street;
+ bool blank=${part("material")}==7,street=p.y<w.street&&w.street>0.;
  int eaves=${part("cornice")};
  float top=w.size.y-p.y,slab=eaves==0?.18:eaves==2?.24:.20;
  if(w.crown<=0.)slab=0.;
  vec3 albedo=street||p.y<.35-w.lift?granitePaint(w):w.paint;
+ if(${part("material")}==1||street){
+   // Blocks still show while a few pixels cover each.
+   float shown=1.-smoothstep(.16,.34,foot),row=floor(p.y/.52);
+   if(shown>0.)albedo*=mix(.93,.82+.22*wallHash(vec3(floor(p.x/.86+.5*mod(row,2.)),row,w.seed*50.)),shown);
+   else albedo*=.93;
+ }
  if(!blank)albedo=mix(albedo,trimPaint(w),.5*clamp((slab+.2-top)/foot+.5,0.,1.));
  vec3 c,light;
  float height=p.y+w.lift,shade=footShade(w,p.y);
@@ -501,12 +513,21 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    float share=street?.5:p.y<w.street+w.floors*w.floorH&&p.y>0.?min(.8,4.*w.pane.x*w.pane.y/(w.bay*w.floorH)):0.;
    open=mix(share,open,panes);
  }
+ // Surrounds keep a pale edge round the panes.
+ if(panes>0.&&${part("surround")}>0&&!street&&w.pane.x>0.){
+   float rim=boxed(o.d.x,o.h.x+.15,px.x)*boxed(o.d.y,o.h.y+.15,px.y);
+   c=mix(c,trimPaint(w)*light,.8*panes*max(0.,rim-open)/max(.001,1.-open));
+ }
  if(open>0.){
    bool polished=sheer(w);
    vec3 glass=distantRoom(o.id,street);
    if(daylight){
      float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
-     glass=mix(glass,paneSky(world,n,toEye,vec3(1.)),min(1.,(polished?.62:.34)+.6*fresnel));
+     // Assume the houses opposite are about as tall as this one. A view
+     // along the street reflects the sky at its end.
+     vec3 ray=reflect(-toEye,n);
+     float clear=smoothstep(-2.5,3.5,p.y+26.*ray.y-.85*w.size.y*w.eye.z);
+     glass=mix(glass,mix(vec3(.38,.365,.335)*skyLight,paneHeaven(ray),clear),min(1.,(polished?.62:.34)+.6*fresnel));
    }else if(panes<1.){
      float warm=wallHash(vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.));
      glass=mix(vec3(.92,.56,.26)*(.10+.50*warm*warm),glass,panes);
@@ -548,7 +569,7 @@ vec4 coursed(vec2 p,vec2 block,float rough,float foot,float seed){
 }
 vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  Wall w=readWall(n,toEye);
- float foot=w.foot,near=1.-smoothstep(.13,.18,foot);
+ float foot=w.foot,near=1.-smoothstep(.11,.155,foot);
  vec3 distant=vec3(0.);
  if(near<1.){
    float hit=sunHit,used=sunUsed;
@@ -589,7 +610,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  Hole o;
  if(blank){o.clear=-1.;o.d=vec2(9.);o.h=vec2(.1);o.kind=1;o.head=0;o.id=vec3(0.);}
  else o=holeAt(w,p);
- bool street=p.y<w.street;
+ bool street=p.y<w.street&&w.street>0.;
  float fine=1.-smoothstep(.045,.10,foot);
  Skin s=bareSkin;
  if(!blank)s=wallSkin(w,p,o,polished);
@@ -602,7 +623,8 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  vec3 warmth=vec3(.62,.335,.140)*exp(-.17*max(0.,height-2.5));
  float inside=clamp(o.clear/foot+.5,0.,1.);
  if(inside<1.||flank!=0.){
-   float mottled=textureGrad(grain,p/31.,gx/31.,gy/31.).r-.5;
+   // Plaster shows its rain marks only. Stone and brick also vary in patches.
+   float mottled=fine>0.&&(stuff!=0||street)?fine*(textureGrad(grain,p/31.,gx/31.,gy/31.).r-.5):0.;
    float grit=fine>0.?textureGrad(grain,p/2.3,gx/2.3,gy/2.3).r-.5:0.;
    float rain=textureGrad(grain,p*vec2(.045,.005),gx*.045,gy*.005).r-.5;
    vec3 albedo=w.paint,m=vec3(s.tilt,1.);
@@ -643,7 +665,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      albedo*=1.-.45*fine*smoothstep(.38,.46,abs(slat-.5));
      m.x+=fine*(slat-.5)*.4;
    }else if(stuff==6)albedo*=1.+.06*mottled;
-   else albedo*=1.+.07*mottled+.10*grit*fine;
+   else albedo*=1.+.10*grit*fine;
    albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*(street?.7:.85));
    // Mouldings finish the head and foot of a bay window.
    if(hem<.5){
