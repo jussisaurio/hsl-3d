@@ -291,15 +291,16 @@ function groundMesh(entry, data, tex) {
  // One broad octave keeps lawns and paving from looking printed.
  const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
  float broad=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
+ // Carriageways are painted a shade bluer than other asphalt.
+ float lane=smoothstep(.02,.04,drawn.b-drawn.r)*(1.-smoothstep(.45,.50,drawn.g));
  #ifdef SNOW
- // Beyond the street geometry, cleared roads come from the map colours.
- float cleared=daylight?smoothstep(.02,.04,c.b-c.r)*(1.-smoothstep(.45,.50,c.g)):smoothstep(.03,.10,c.r-c.b);
- cleared*=smoothstep(170.,460.,dist);
+ // Beyond the street geometry the ploughed roads come from the map.
+ float cleared=lane*smoothstep(170.,460.,dist);
  #endif
  vec3 plain=groundTone(drawn.rgb,p,foot);
  float park=smoothstep(.027,.083,plain.g-plain.r);
  plain*=1.+.07*broad;
- c=mix(daylight?plain:groundNight(c,plain),c,water);
+ c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane));
  sunCoarse=foot>sunParams.y;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS

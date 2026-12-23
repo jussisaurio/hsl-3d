@@ -109,7 +109,8 @@ export function mountStreetSurface(entry, data, common) {
  // What the strip comes to once its details are smaller than a pixel. The
  // terrain draws the same colours, so the strips can end unnoticed.
  vec3 plain=pavement||tactile?${tone(cover.slabs)}:tram?${tone(cover.rows)}:railway?${tone(cover.ballast)}:${tone(cover.yard)};
- plain=daylight?plain*vec3(.91,.922,.932):groundNight(light,plain);
+ // Under the lamps a carriageway is as bright as the night map says.
+ plain=daylight?plain*vec3(.91,.922,.932):pavement||tactile||railway?groundNight(light,plain):light;
  if(!daylight&&(pavement||tactile||exposed))light=groundNight(light,vec3(.55));
  float x=abs(st.x),edge=halfWidth-x;
  float lum=dot(light,vec3(.3,.59,.11));
