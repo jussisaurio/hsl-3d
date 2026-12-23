@@ -10,19 +10,21 @@
 | `slabs` | sixteen 60 cm concrete slabs with bevelled joints |
 | `gravel` | stone dust with loose pieces, also track ballast |
 | `turf` | short grass |
-| `wear` | cracks and tar in luminance, leaves in red chroma, patched trenches in blue chroma |
+| `wear` | hairline cracks in luminance, leaves in red chroma, patched trenches in blue chroma |
 
 Each texel holds reflectance around its mean in luminance and the two slopes of the surface in chroma. The bake removes everything broader than about a dozen stones. The last mips are then flat, so no square shows as a repeat from the air and no joint shimmers in the distance. The maps are data and must be sampled without sRGB conversion.
 
 ## Where each material lies
 
-`ground-cover.js` runs in the tile worker and paints the classes from the vector map: parks and beds, pedestrian squares, footpaths, rail yards and a typical pavement beside every street. A class is three channels that are either full or empty, so one filtered lookup gives a crisp boundary and the distance to it. The terrain shader uses that distance for granite edging and for dirt. `showCover` uploads a tile's classes (1.1 MiB) only within 200 m of the camera.
+`ground-cover.js` runs in the tile worker and paints the classes from the vector map: parks and beds, pedestrian squares, footpaths, rail yards and a typical pavement beside every street. A class is three channels that are either full or empty, so one filtered lookup gives a crisp boundary and the distance to it. The terrain shader uses that distance for granite edging and for dirt. `showCover` uploads a tile's classes (1.1 MiB) only within 155 m of the camera.
 
-`presentation/ground-surface.js` shades the terrain within 190 m. The aerial photograph supplies brightness and the colour of greenery. It is never sampled finer than 1.4 m, because its own pixels would only blur the modelled stones. Beyond 190 m the terrain uses the map, the photograph and two noise lookups.
+`presentation/ground-surface.js` shades the terrain within 150 m. The aerial photograph supplies brightness and the colour of greenery. It is never sampled finer than 1.4 m, because its own pixels would only blur the modelled stones. Beyond 330 m the terrain reads only the map, the photograph and one shadow comparison.
+
+`detail` skips a material once a pixel spans its stones, at about 5 cm of ground for asphalt and 50 cm for slabs. `sunCoarse` replaces four shadow comparisons with one where a pixel spans a shadow texel. Most asphalt is sound. A location hash picks the few yards and street stretches that show cracks and patches.
 
 `presentation/street-surface.js` shades the road strips. The road is the reference plane and the pavement stands 12.5 cm above it. The shader follows the view ray to the kerb face or the flags, so the kerb has height and parallax without extra triangles. The vertical face fades out at 130 m. `road-strips.js` lays plain asphalt over the mouth of each side street, where a wider road would otherwise draw its kerb. `crossings.js` adds a lowered kerb and warning studs to zebra crossings.
 
-In rain the ground darkens and mirrors its surroundings. The night map already has a bright spot under every lamp. `wetLamps` looks that spot up where the reflected ray reaches lamp height.
+In rain the ground darkens and mirrors its surroundings. The night map already has a bright spot under every lamp. `wetLamps` looks that spot up where the reflected ray reaches lamp height. On dry nights `dryLamps` reads one blurred spot instead, for the glow that rough stone scatters towards the viewer.
 
 Street positions, parks, squares and crossings come from the map. Stone patterns, pavement widths, kerbs, utility covers, drains, patches, cracks and leaves are illustrative.
 

@@ -44,6 +44,8 @@ uniform vec2 sunScroll;
 uniform vec3 sunParams;
 uniform vec2 sunSoft;
 float sunTap(vec3 q,vec2 at,float lift){return texture(sunDepth,q+vec3(at,-lift));}
+// Set where a pixel spans a shadow texel. One comparison is then enough.
+bool sunCoarse=false;
 float sunVisibility(vec3 p,vec3 normal,float outside){
  // Precomputed shadows belong to one sun position.
  outside=mix(.8,outside,skyParams.z);
@@ -55,6 +57,8 @@ float sunVisibility(vec3 p,vec3 normal,float outside){
  // keeps all four bilinear depth comparisons continuous across its seam.
  q.xy+=sunScroll;
  q.z-=.00003;
+ float cover=(1.-smoothstep(.35,.495,edge))*sunParams.z;
+ if(sunCoarse)return mix(outside,texture(sunDepth,q),cover);
  vec2 d=vec2(.34,.17)*sunParams.x;
  float sun=.5*(sunTap(q,d,0.)+sunTap(q,-d,0.));
  // The umbra needs no more than those two. Elsewhere look for a penumbra:
@@ -75,7 +79,7 @@ float sunVisibility(vec3 p,vec3 normal,float outside){
   // shadow there, where the sharp taps take over.
   sun=min(sun,smoothstep(0.,1.,far/6.-1.));
  }
- return mix(outside,sun,(1.-smoothstep(.35,.495,edge))*sunParams.z);
+ return mix(outside,sun,cover);
 }
 float exposureAt(vec3 p,vec3 normal,float outside){
  // A surface that faces away takes no direct light, whatever shades it.

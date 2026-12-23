@@ -357,7 +357,6 @@ export function landmarkMeshes(grid) {
     }
 
   const graniteStep = [0xaaa19b],
-    pavement = [0xb5a89d, 5],
     terrace = [0xada59a, 6];
   const landing = 16.95;
   box(0, landing - 5, 28.15, 66, 10, 23.7, terrace);
@@ -462,16 +461,6 @@ export function landmarkMeshes(grid) {
       stone,
     );
   }
-  // Drape the plaza between the mapped perimeter streets and keep the
-  // paving just above the ground mesh on the fall towards the harbour.
-  const plaza = new T.PlaneGeometry(111, 55, 74, 37).rotateX(-Math.PI / 2);
-  const points = plaza.attributes.position;
-  for (let i = 0; i < points.count; i++) {
-    points.setY(i, surface(points.getX(i), points.getZ(i) + 96.5) + 0.165);
-  }
-  plaza.computeVertexNormals();
-  add(plaza, 0, 0, 96.5, pavement);
-
   // The plinth and bronze silhouette at the centre of Senate Square.
   const base = surface(0, 97),
     monument = [0x3e554c, 1],

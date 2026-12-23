@@ -74,6 +74,16 @@ vec3 material(float layer,vec2 uv,vec2 dx,vec2 dy){
  float luma=dot(texel,vec3(.299,.587,.114));
  return vec3(luma-.502,(texel.rb-luma)*2.7);
 }
+// The width of ground that one filtered lookup averages, in metres.
+float reachOf(vec2 dx,vec2 dy){
+ float a=length(dx),b=length(dy);
+ return max(min(a,b),max(a,b)*.125);
+}
+// The same lookup, skipped once a pixel spans the stones of \`unit\` metres.
+vec3 detail(float layer,float metres,float unit,vec2 p,vec2 dx,vec2 dy,float reach){
+ float w=1.-smoothstep(.6*unit,unit,reach);
+ return w>0.?material(layer,p/metres,dx/metres,dy/metres)*w:vec3(0.);
+}
 // Coverage of a line of half width w around d, over a pixel.
 float scoreLine(float d,float w,float pixel){
  float f=max(.0001,pixel);
@@ -107,6 +117,21 @@ vec3 wetLamps(sampler2D map,vec3 eye,vec2 slope){
    sum+=pool*max(0.,dot(pool,vec3(.3,.59,.11))-.40);
  }
  return sum*vec3(1.35,1.12,.80);
+}
+`;
+
+// Dry ground under the same lamps. Rough stone scatters light forwards, so
+// a pool stretches towards the viewer, and a few crystals catch it.
+export const dryLampGLSL = `
+vec3 dryLamps(sampler2D map,vec3 eye,vec3 stone){
+ vec3 view=normalize(eye);
+ float graze=1.-view.y;
+ vec2 q=(pos.xz-view.xz*(5.+30.*graze*graze))/${tileSize}.;
+ vec3 pool=textureLod(map,vec2(q.x,1.-q.y),2.8+1.6*graze).rgb;
+ float lamp=max(0.,dot(pool,vec3(.3,.59,.11))-.17);
+ float crystal=smoothstep(.09,.17,stone.x-.55*dot(stone.yz,view.xz));
+ return pool*vec3(1.1,1.,.84)*lamp*(.06+.85*graze*graze)*(1.+7.*crystal)
+   +vec3(.030,.037,.050)*graze*graze*graze+vec3(.10,.11,.13)*crystal*(.3+graze);
 }
 `;
 
