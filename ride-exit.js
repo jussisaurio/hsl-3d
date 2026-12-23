@@ -93,6 +93,9 @@ export function installExit({
     reset,
     exit,
     control: camera.control,
+    get call() {
+      return stops.call;
+    },
     get nextStop() {
       return stops.nextStop;
     },

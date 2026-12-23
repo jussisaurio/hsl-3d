@@ -1157,6 +1157,7 @@ function frame(now, elapsed, targetRate, rate) {
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
+  if (seated) models.lean(camera, now);
   transitControls.place(x, z, dist, !!session.selected || regional || mapFocus.playing);
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkSurvey, getOn, faceStop, history, feed);
@@ -1238,7 +1239,7 @@ function frame(now, elapsed, targetRate, rate) {
   );
   // @frame fleet
   models.draw({
-    path: activePath, instrumentTime: tick * 0.25, priority: priority?.label,
+    path: activePath, instrumentTime: tick * 0.25, priority: priority?.label, next: rideExit.active?.call,
     vehicles: inRange, selected: v, x, z, dist, mount, lens: camera, regional,
     hidePreview: session.chasing || rideControls.folded || h <= 650,
   });
