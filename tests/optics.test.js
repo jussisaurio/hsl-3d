@@ -79,7 +79,7 @@ console.log("Perspective contact samples", count, "worst error (m)", worst);
     }
   const p = [0, -1.6, -10];
   assert(fold(p, [0, -.6, -10.1], [0, -1.6, -9]) > .5, "wall behind paving");
-  assert(fold(p, [0, -2.6, -10.1], [0, -1.6, -9]) < 0, "edge of a platform");
+  assert(fold(p, [0, -1.6, -11], [0, -2.6, -10]) < 0, "edge of a platform");
 }
 
 // Shader warm-up must select the same colour space as the city pass and
