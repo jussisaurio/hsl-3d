@@ -36,14 +36,9 @@ try {
       )
         warnings.push(m.text());
     });
-    const city = new Set();
     const files = /\/(sky-\d+.webp|ferry-wood.jpg)$/;
     if (fallback) await page.route(files, (r) => r.abort());
-    if (fallback)
-      await page.route("**/city/detail/sections.bin", (r) => r.abort());
     page.on("response", (r) => {
-      if (r.ok() && r.url().includes("/city/detail/"))
-        city.add(r.url().split("/").at(-1));
       if (files.test(r.url()) && r.ok()) assets.push(new URL(r.url()).pathname);
     });
     await page.goto(server.resolvedUrls.local[0] + "?crossing=day&view=deck");
@@ -87,13 +82,6 @@ try {
       });
       await page.click("#lighting");
     }
-    console.log(
-      "Shoreline",
-      mode,
-      [...city].filter((name) => name.endsWith(".webp")),
-    );
-    assert.equal(city.has("sections.bin"), !fallback);
-    assert.equal(city.has("17-74621-37940.webp"), !fallback);
     if (mobile) await page.tap("#ride-open");
     await page.click("#alongside");
     assert.equal(await page.locator("#alongside").innerText(), "Deck");

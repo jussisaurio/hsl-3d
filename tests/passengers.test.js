@@ -82,3 +82,50 @@ for (const tram of [false, true]) {
     for (const digit of fingers) assert(palm.intersectsBox(digit));
   }
 }
+
+// Hair must cover the crown from every side: a coarse cap can let the scalp
+// through between its rings. Close riders also keep to their old budget.
+const centre = new T.Vector3(),
+  direction = new T.Vector3(),
+  weights = new T.Vector3();
+for (let n = 0; n < 24; n++) {
+  const meshes = [];
+  let skin,
+    tris = 0;
+  rider(
+    (g) => {
+      tris += (g.index?.count ?? g.attributes.position.count) / 3;
+      const mesh = new T.Mesh(g, new T.MeshBasicMaterial({ side: T.DoubleSide }));
+      meshes.push(mesh);
+      if (g.attributes.portrait) skin = mesh;
+    },
+    0,
+    0,
+    0,
+    1,
+    n,
+    { close: true },
+  );
+  assert(tris <= 456, "Rider triangles " + tris);
+  skin.geometry.computeBoundingBox();
+  skin.geometry.boundingBox.getCenter(centre).y += 0.03;
+  const { position, portrait } = skin.geometry.attributes;
+  const ray = new T.Raycaster();
+  for (let i = 0; i < 36; i++)
+    for (let j = 0; j < 10; j++) {
+      direction.setFromSphericalCoords(1, 0.07 + j * 0.15, (i * Math.PI) / 18);
+      ray.set(centre.clone().add(direction), direction.clone().negate());
+      const hit = ray.intersectObjects(meshes)[0];
+      if (hit?.object !== skin) continue;
+      const corners = [hit.face.a, hit.face.b, hit.face.c];
+      T.Triangle.getBarycoord(
+        hit.point,
+        ...corners.map((k) => new T.Vector3().fromBufferAttribute(position, k)),
+        weights,
+      );
+      const at = (axis) =>
+        corners.reduce((sum, k, q) => sum + weights.getComponent(q) * portrait.getComponent(k, axis), 0);
+      const y = at(1) - 0.884;
+      assert(y < 0.858 && (at(2) > -0.02 || y < 0.8), `Scalp of rider ${n} at ${y}`);
+    }
+}

@@ -6,9 +6,8 @@ const reach = 100,
 function separation(line, x, z, closest) {
   let nearest = Infinity;
   for (let i = 1; i < line.length; i++) {
-    const [a, b] = line[i - 1],
-      dx = line[i][0] - a,
-      dz = line[i][1] - b;
+    const from = line[i - 1], to = line[i];
+    const a = from[0], b = from[1], dx = to[0] - a, dz = to[1] - b;
     const t = Math.max(
       0,
       Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1)),

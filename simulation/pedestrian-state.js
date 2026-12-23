@@ -19,6 +19,26 @@ export function pedestrian(p) {
     start: p.start ?? -0,
     speed: p.speed ?? -0,
     offset: p.offset ?? -0,
+    // Companions share a party. They may stop along the lane for a while.
+    party: p.party ?? 0,
+    stop: p.stop ?? -0,
+    rest: p.rest ?? -0,
+    face: p.face ?? -0,
+    // What they bring along (domain/street-life.js), where they look and
+    // how far they have broken into a run.
+    prop: p.prop ?? 0,
+    gaze: -0,
+    run: -0,
+    haste: -0,
+    chase: undefined,
+    glance: -Infinity,
+    // The other half of a pair that holds hands.
+    mate: undefined,
+    seat: p.seat ?? -0,
+    watch: undefined,
+    crossing: undefined,
+    checked: -Infinity,
+    blocked: false,
     route: p.route,
     duration: p.duration ?? -0,
     seated: !!p.seated,
@@ -57,6 +77,7 @@ export function pedestrian(p) {
     dir: p.dir ?? -0,
     lean: -0,
     walk: -0,
+    shuffle: -0,
     phase: p.phase ?? -0,
   };
 }

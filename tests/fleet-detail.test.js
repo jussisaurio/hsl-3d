@@ -249,6 +249,33 @@ for (const failure of ["timeout", "publish", "compile"]) {
   });
 }
 
+test("a distant body stands in while the fallback models load", async () => {
+  const { model } = await import("../vehicle-model.js");
+  const arrived = Promise.withResolvers();
+  let loads = 0;
+  const scene = new Scene(), base = new ShaderMaterial();
+  const batches = fleetBatches({
+    scene, paint: () => base, link() {},
+    load() { loads++; return arrived.promise; },
+  });
+  assert.equal(batches.batch("bus", detail.distant), undefined);
+  assert.equal(scene.children.length, 0);
+  const position = { array: new Float32Array(9), itemSize: 3 };
+  batches.offerShell({ kind: "opening", mode: "bus", parts: { body: {
+    index: new Uint16Array([0, 1, 2]), bounds: [0, 0, 0, 1], attributes: { position },
+  } } });
+  const far = batches.batch("bus", detail.exterior);
+  assert.equal(far, batches.batch("bus", detail.distant));
+  assert.equal(batches.has("bus", detail.exterior), false);
+  assert.equal(loads, 1);
+  arrived.resolve({ model });
+  await arrived.promise;
+  const near = batches.batch("bus", detail.exterior);
+  assert.notEqual(near, far);
+  assert(near.geometry.index.count > 300);
+  assert.equal(batches.has("bus", detail.exterior), true);
+});
+
 test("required linking restores the render target before waiting and propagates failure", async () => {
   const prior = {},
     pending = Promise.withResolvers();

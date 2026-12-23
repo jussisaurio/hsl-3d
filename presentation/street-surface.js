@@ -392,7 +392,7 @@ export function mountStreetSurface(entry, data, common) {
  if(!daylight&&roadFilm<=0.&&dist<110.&&!railway)
    c+=(sunBase?dryLamps(base,eyeVector,mineral):dryLamps(duskBase,eyeVector,mineral))*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
  if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
- gl_FragColor=atmosphere(c);
+ gl_FragColor=atmosphere(lampSpill(c));
  }`,
   });
   const mesh = new T.Mesh(geometry, material);

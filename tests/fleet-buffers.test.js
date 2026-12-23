@@ -67,9 +67,9 @@ globalThis.self = {
   postMessage(message, transfer) {
     const result = structuredClone(message, { transfer });
     if (result.kind === "landmarks") {
-      const {palette} = result;
+      const { mesh, finishes: { palette } } = result;
       let bytes = palette.byteLength;
-      for (const mesh of result.meshes) {
+      {
         const { finish, ...rest } = mesh.attributes;
         assert(finish.array instanceof Uint8Array && finish.itemSize === 4);
         const count = finish.array.length / 4;
@@ -81,7 +81,8 @@ globalThis.self = {
         }
         for (const i of mesh.index) assert(i < count);
         // Fine mouldings follow the coarse range on whole triangles.
-        assert(mesh.coarse > 0 && mesh.coarse < mesh.index.length && mesh.coarse % 3 === 0);
+        for (const { far, near, coarse } of mesh.parts)
+          assert(far[1] > 0 && far[1] < coarse && coarse < near[1] && coarse % 3 === 0);
         bytes += finish.array.byteLength + mesh.index.byteLength;
       }
       assert(bytes <= 5.8e6, "landmark packet " + bytes);
@@ -187,15 +188,15 @@ cabin({ data: interiors });
 exterior({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
-  "bus/cabin": "a3964d4c67ee81cd1436807f76413727c6a952a830fd34d132d29fa4a1279def",
+  "bus/cabin": "95661afd81f0b09df5d2657350bab232be9aab52097c985cf6c3bcf46e425e3e",
   "bus/opening": "05d6416aa63cfbae2559240b11a41a46f7bd583085cde5462c9c7669a199cb24",
   "bus/shell": "8c2f0bf43b19a7c18294fe0b822ac20e60b518ecf2ef54f2bf385ce76eba7482",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
-  "ferry/shell": "8240b3cef198124522a5ddd1cf91908e197fee7b113c5959866ac9fbd88167b5",
-  "train/cabin": "beb8bc23115f8d9cee62cf6524e7df9b7b68385467b7c47fff857e89b43d912d",
+  "ferry/shell": "b8e926425fd359dcebf9240325b1e48873cba5fc2cede8a7a7e741e145dfe646",
+  "train/cabin": "ca6ed5de5846577bbc0082186e2272504850b581db3167ac4652d3c4bd93ca2b",
   "train/opening": "c07c82724ce53477e6b16f24a74c4db99564d5ae9436c84e2c37727487510ede",
   "train/shell": "fd51cfce8003176b480ede097db0c2fb701d3a50d42393e10f5051b59fb0c304",
-  "tram/cabin": "ec575328f72984647a093b5571b20020ed82f83975e931e3878568f366b2dfa5",
+  "tram/cabin": "cd2edf97cbbc8ed6c9142e0c0f8623f28af44b2fb5c544013a6075cb3af261ef",
   "tram/opening": "f79a1e7cd9742431df1a55bc4a6009ac07b4ee28a54c86877ab5f51886de1707",
   "tram/shell": "ab22e222901943ab6938a5d65bc885e4adf380d699d7b4b952a53fe60d26c727"
 });

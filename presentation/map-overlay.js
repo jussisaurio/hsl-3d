@@ -9,6 +9,7 @@ import {
   markerArt,
   placeOffset,
   markerOverlap,
+  nameWidth,
 } from "../markers.js";
 import { trace } from "./route-overlay.js";
 import { createMapTargets } from "./map-targets.js";
@@ -128,8 +129,7 @@ export function createMapOverlay({
           p.y >= -60 &&
           p.y < h + 60
         ) {
-          if (!regional) artwork.district(ctx, p.x, p.y, n);
-          places.push({ ...p, name: n });
+          places.push({ ...p, name: n, w: nameWidth(n) });
         }
       }
     }
@@ -168,10 +168,11 @@ export function createMapOverlay({
       if (dist < 220 && v.id !== selected && hasBody(v.mode) && obscured(v))
         continue;
       // Retain a readable badge when two services exchange depth order.
+      // On the regional map the few rail lines come before the many buses.
       marker.priority =
         v.id === selected || v.id === suggested
-          ? 2
-          : Number(previousLabels.has(v.id));
+          ? 4
+          : (regional && v.mode !== "bus" ? 2 : 0) + previousLabels.has(v.id);
       marker.opacity =
         regional || v.id === selected
           ? 1
@@ -204,11 +205,10 @@ export function createMapOverlay({
       if (ctx.globalAlpha >= 0.05) targets.dot(p.x, p.y, 6.5, v);
     }
     ctx.globalAlpha = 1;
-    if (regional) {
-      for (const place of places) {
-        place.y += placeOffset(place, dots);
-        artwork.city(ctx, place.x, place.y, place.name);
-      }
+    // Names lie over the vehicle dots and under the line plates.
+    for (const place of places) {
+      if (regional) place.y += placeOffset(place, dots);
+      artwork[regional ? "city" : "district"](ctx, place.x, place.y, place.name);
     }
     previousLabels.clear();
     orderMarkers(visible, markerPool, count);
@@ -231,8 +231,8 @@ export function createMapOverlay({
               )
             : 37),
         r = badgeRadius(v.line);
-      if (!active && markerOverlap(places, badges, x, y, r, dist > 5000))
-        continue;
+      const spread = !regional ? 1 : v.mode === "bus" ? 2.6 : 1.5;
+      if (!active && markerOverlap(places, badges, x, y, r, spread)) continue;
       if (
         y < 20 ||
         x < r ||

@@ -35,6 +35,7 @@ export const coachFinish = Object.freeze({
   key: 57,
   dash: 58,
   hide: 59,
+  paper: 60,
 });
 
 // The bounds worker encloses the same vertices that rotate in the shader.

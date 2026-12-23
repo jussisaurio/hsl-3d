@@ -6,7 +6,14 @@ import { snowCover, snowing, snowKit } from "./snow.js";
 // that branch on a plain uniform. In twilight a second program runs the
 // original entry point once per lighting rig and combines the results, so
 // a hundred branches need not learn about dusk.
-const shared = { daylight, ...sky, ...celestial, snowCover };
+
+// ?no-ao and the like leave out single parts of the light, to time them.
+export const cut = (part) => globalThis.location?.search.includes("no-" + part);
+// Moving views may draw fewer pixels than they show. Scale every footprint
+// by that share, so filters and level of detail follow the shown pixel and
+// a facade does not change when the view settles.
+export const detailScale = { value: 1 };
+const shared = { daylight, ...sky, ...celestial, snowCover, detailScale };
 const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
@@ -18,6 +25,25 @@ float sunHit=.3,sunUsed=.3;
 // Share of the colour that is already reflected or emitted light.
 float selfLit=0.;
 #define sunVector (daylight?sunRay:${sunGLSL})
+// The one tone for everything outdoors, from streets to vehicles. By day it
+// rolls the brightest channel off and carries the others with it. Rolling
+// each off by itself turns every sunlit plaster to the same cream.
+vec3 shown(vec3 c){
+ ${cut("tone") ? "return c;" : ""}
+ if(daylight){
+  // Deepen the darks by their brightness. Taking a fixed amount from each
+  // channel would turn a grey shade navy.
+  c*=max(.66,1.116-.045*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
+  float peak=max(c.r,max(c.g,c.b)),over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
+  return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
+ }
+ c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
+ // Amber lamps over blue skylight sum to magenta in display colour.
+ // Real eyes and film both read that mixture as neutral stone.
+ c.g+=.62*min(max(0.,.5*(c.r+c.b)-c.g),.096*(c.r+c.g+c.b));
+ vec3 over=max(c-.78,0.);
+ return c-over+over/(1.+over*4.4);
+}
 // Ground offset of a shadow for each metre of height. Contact shadow cards
 // leave room for this much; the depth map carries longer ones.
 vec2 sunThrow(){
@@ -32,7 +58,12 @@ const facing = {
   fragment: `float upward(vec3 eye){
  vec3 n=cross(dFdx(eye),dFdy(eye));
  return .5+.5*n.y*(dot(n,eye)<0.?-1.:1.)/max(1e-9,length(n));
-}`,
+}
+uniform float detailScale;
+#define dFdx(x) (detailScale*dFdx(x))
+#define dFdy(x) (detailScale*dFdy(x))
+#define fwidth(x) (detailScale*fwidth(x))
+`,
 };
 const reset = "sunHit=sunUsed=.3;selfLit=0.;";
 const entry = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/g;

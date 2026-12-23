@@ -70,6 +70,11 @@ export const commuterSheet = {
   ],
 };
 
+// Portrait picks for a child: the youngest of the cast, as the fraction the
+// figure shader turns back into an index.
+export const youngFaces = commuterSheet.cast.flatMap(([, , age], i, { length }) =>
+  age <= 0.15 ? [(i + 0.5) / length] : []);
+
 export const hairTone = { natural: 0, dark: 1, silver: 2, auburn: 3 };
 
 export function compilePortraits({ width, height, rows, columns, faces }) {

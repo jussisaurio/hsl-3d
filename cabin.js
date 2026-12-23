@@ -3,6 +3,7 @@ import * as T from "three";
 import { rider } from "./passengers.js";
 import { addSeat, pillow, pipe, rounded, surface } from "./coach-seat.js";
 import { driverCab } from "./driver-cab.js";
+import { backpack, coffee, newspaper } from "./cabin-clutter.js";
 
 // BoxGeometry groups are ordered +X, -X, +Y, -Y, +Z, -Z. A capital names
 // the positive face. Fittings usually sit against something solid, so the
@@ -126,6 +127,8 @@ export function cabin({ part, box, layout, car, bus }) {
   function seat(place) {
     addSeat(part, place, design.seat);
     const { slot: index, x, y, z: at, facing } = place;
+    if (index === layout.windowSeat.slot + 3) backpack(part, place);
+    else if (!place.occupied && index !== layout.windowSeat.slot && index % 20 === 13) newspaper(part, place);
     if (place.occupied)
       rider(
         (g, a, b, c, colour, finish) => {
@@ -203,6 +206,9 @@ export function cabin({ part, box, layout, car, bus }) {
     }
   }
   if (!car.cab) return;
+  // Someone's coffee on the ledge, just ahead of the rider's window seat.
+  const { eye } = layout.views.passenger;
+  coffee(part, Math.sign(eye.x) * (side - 0.066), 1.392, eye.z - 0.86);
   // Passenger side of the driver's bulkhead: next stops and a line map.
   const { x } = layout.driver, back = layout.driver.z - z + 0.421;
   const frame = pillow(rounded(0.62, 0.35, 0.03, 1), 0.05);

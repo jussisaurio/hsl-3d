@@ -51,6 +51,63 @@ test("instrument sheet replaces stop labels on branch changes and clears stale s
   }
 });
 
+test("the cabin names the coming stop from the route tracker and lights the stop sign only for braking or open doors", () => {
+  const text = [];
+  const context = { fillText: (value) => text.push(value), fillRect() {}, beginPath() {}, arc() {}, fill() {} };
+  const original = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  try {
+    const display = cabDisplay(), { halt } = display.uniforms;
+    // Closest is A, just behind. The tracker already knows that B is next.
+    const path = { id: vehicle.id, stops: [[1, 0, "A"], [400, 0, "B"], [800, 0, "C"]] };
+    const show = (extra, time, next = { index: 1, left: 399 }) => {
+      text.length = 0;
+      display.update({ ...vehicle, ...extra }, path, time, undefined, next);
+      return halt.value;
+    };
+    assert.equal(show({}, 1), 0);
+    assert(text.includes("SEURAAVA") && text.includes("B") && !text.includes("A") && !text.includes("LÄHIN"));
+    // Braking for a red light far from the stop is not a stop request.
+    assert.equal(show({ acceleration: -1 }, 2), 0);
+    assert.equal(show({ acceleration: -1 }, 3, { index: 1, left: 90 }), 1);
+    assert(text.includes("PYSÄHTYY"));
+    assert.equal(show({ speed: 0, doors: 1 }, 4, { index: 2, left: 400 }), 1);
+    assert.equal(show({ speed: 5 }, 5, { index: 2, left: 390 }), 0);
+    display.update({ ...vehicle }, path, 6);
+    assert(text.includes("LÄHIN"));
+    display.update(null);
+    assert.equal(halt.value, 0);
+  } finally {
+    if (original === undefined) delete globalThis.document;
+    else globalThis.document = original;
+  }
+});
+
+import { cabinSway } from "../simulation/cabin-sway.js";
+test("a seated rider leans outwards in a bend, back when pulling away, smoothly and within a few degrees", () => {
+  const sway = cabinSway(), { lean } = sway;
+  let x = 0, z = 0, angle = 0, speed = 0, now = 0, last = 0, step = 0, start, bend, stop;
+  for (let i = 0; i < 60 * 36; i++) {
+    const t = i / 60;
+    speed = Math.max(0, speed + (t < 9 ? 1.2 : t > 22 && t < 30 ? -1.3 : 0) / 60);
+    if (t > 13 && t < 17) angle += 14 / 60;
+    x += Math.sin(angle * Math.PI / 180) * speed / 60;
+    z -= Math.cos(angle * Math.PI / 180) * speed / 60;
+    sway.update({ id: "a", x, z, angle }, (now += 1000 / 60));
+    step = Math.max(step, Math.abs(lean.along - last));
+    last = lean.along;
+    if (t < 5) start = lean.along;
+    if (t < 16) bend = lean.side;
+    if (t < 27) stop = lean.along;
+  }
+  assert(start > 0.05 && stop < -0.05 && bend > 0.1);
+  assert(bend < 0.31 && step < 0.004);
+  assert(Math.abs(lean.along) < 1e-3 && Math.abs(lean.side) < 1e-3);
+  // A cut to another vehicle is not a manoeuvre.
+  sway.update({ id: "b", x: 900, z: 0, angle: 90 }, now + 16);
+  assert.equal(lean.side + lean.along + lean.shake, 0);
+});
+
 import { Session } from "../application/session.js";
 import {
   recorderRequest,

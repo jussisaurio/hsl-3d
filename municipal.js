@@ -1,22 +1,21 @@
+import { cut } from "./lit-shader.js";
 import { surveyVariant } from "./domain/survey-landmarks.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
 import { prepareAtlas } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { westOfficesGLSL } from "./presentation/station-hall.js";
-import { jettyGLSL } from "./jetty.js";
-import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
+import { jettyGLSL, churchGLSL, churchRotation } from "./island-walls.js";
+import { centre as churchCentre } from "./domain/island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";
-import {lampGLSL,lampUniforms} from "./street-irradiance.js";
+import {lampGLSL,lampUniforms,shops} from "./street-irradiance.js";
 import { uploadSlot } from "./uploads.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { candles, facadeEngine, wallVertex } from "./facade-engine.js";
 import { roofEngine } from "./roof-engine.js";
 import { roofRow, roofTexels } from "./roof-kinds.js";
-import { trimRoofs } from "./roofs.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { claimSurvey } from "./landmarks.js";
-import { prepareSigns } from "./shop-signs.js";
 import { clearWall, recordFloats, recordTexels } from "./wall-record.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -77,9 +76,9 @@ void main(){
  vec2 coord=(world.xz-origin+1.6*n.xz)/${tileSize}.;
  float blocker=textureLod(horizon,coord,0.).r*255.;
  float openSky=smoothstep(-1.5,2.,world.y+2.-blocker);
- // Back-facing surfaces cannot receive direct sun. Skip all four depth taps.
+ // A surface that faces away reads no depth, but must record that it is unlit.
  float facing=max(dot(n,sunVector),0.);
- float exposure=facing>0.?.04+.96*exposureAt(world,n,openSky):0.;
+ float exposure=(.04+.96*exposureAt(world,n,openSky))*step(1e-6,facing);
  float ambient=1.-.19*smoothstep(0.,18.,blocker-world.y);
  vec3 c;
  if(wallId>=0.)c=facade(world,n,view,facing/max(.02,facing)*exposure,ambient);
@@ -166,6 +165,8 @@ export function mountMunicipal(entry, parts, map) {
   const variant = surveyVariant(entry.key);
   entry.city = [];
   entry.tables = mergeRecords(parts);
+  if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.image.data);
+  shops.stale = true;
   entry.kits = parts.map((part) => part.kit);
   for (const { vertices, indices, boxes, normals, min, max, center, radius, wall } of parts) {
       openFronts(entry.key, { vertices, wall });
@@ -197,7 +198,7 @@ export function mountMunicipal(entry, parts, map) {
           roofLimit: { value: max[1] },
           grain: entry.ground.material.uniforms.grain,
           horizon: { value: map },
-          shopSigns: prepareSigns(), candles,
+          candles,
           wallRecords: { value: entry.tables.walls },
           roofRecords: { value: entry.tables.roofs },
           origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
@@ -216,6 +217,7 @@ export function disposeMunicipal(entry) {
   entry.tables?.walls.dispose();
   entry.tables?.roofs.dispose();
   entry.tables = entry.kits = null;
+  shops.walls.delete(entry.key);
   for (const mesh of entry.city || []) {
     mesh.geometry.dispose();
     mesh.material.dispose();
@@ -227,5 +229,4 @@ export function cityDetail(entry, x, z, distance, camera, renderer, baseReady) {
   prepareAtlas(entry, renderer, camera, baseReady);
   updateLandmarks(entry,x,z,distance);
   updateFronts(entry, camera?.position);
-  trimRoofs(entry, camera);
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { orderMarkers, markerArt, placeOffset, markerOverlap } from "../markers.js";
+import { orderMarkers, markerArt, placeOffset, markerOverlap, nameWidth } from "../markers.js";
 let state = 7;
 const random = () =>
   (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
@@ -20,20 +20,21 @@ for (let i = 0; i < 500; i++) {
     count(dy) < count(best) ? dy : best,
   );
   assert.equal(placeOffset({ x, y }, dots), expected);
-  for (const wide of [true, false]) {
+  for (const spread of [1, 1.5, 2.6]) {
     assert.equal(
-      markerOverlap(places, pins, x, y, w, wide),
+      markerOverlap(places, pins, x, y, w, spread),
       places.some(
-        (a) => Math.abs(a.x - x) < w + 80 && Math.abs(a.y - y) < 28,
+        (a) => Math.abs(a.x - x) < w + a.w && y - a.y < 24 && y - a.y > -45,
       ) ||
         pins.some(
           (a) =>
-            Math.abs(a.x - x) < w + a.w + (wide ? 62 : 30) &&
-            Math.abs(a.y - y) < (wide ? 85 : 58),
+            Math.abs(a.x - x) < w + a.w + 30 * spread &&
+            Math.abs(a.y - y) < 58 * spread,
         ),
     );
   }
 }
+assert(nameWidth("KAARTINKAUPUNKI") > 1.8 * nameWidth("KAMPPI"));
 
 const painted = [], drawn = [], stems = [];
 globalThis.document = {

@@ -95,36 +95,6 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Serial, low-priority reads stay in the worker until the camera needs them.
-let warming = Promise.resolve();
-async function warm(cache, url) {
-  if (await cache.match(url)) return;
-  let response;
-  try {
-    response = await fetch(url, {
-      priority: "low",
-      signal: AbortSignal.timeout(12000),
-    });
-  } catch {
-    return;
-  }
-  if (cacheable(response)) await cache.put(url, response);
-}
-
 self.addEventListener("message", (event) => {
-  if (event.data?.type === "retain-opening") {
-    event.waitUntil(withStore(retainOpening));
-    return;
-  }
-  if (event.data?.type !== "warm-photo" || typeof event.data.url !== "string")
-    return;
-  let url;
-  try {
-    url = new URL(event.data.url, scope).href;
-  } catch {
-    return;
-  }
-  if (!eligible.has(url) || !url.endsWith(".webp")) return;
-  warming = warming.then(() => withStore((cache) => warm(cache, url)));
-  event.waitUntil(warming);
+  if (event.data?.type === "retain-opening") event.waitUntil(withStore(retainOpening));
 });
