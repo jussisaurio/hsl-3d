@@ -53,10 +53,11 @@ export const shaftUniforms = {
 
 // Shafts need a low sun near the frame. Elsewhere the march exits at once.
 export function aimShafts(view) {
-  const [x, y, z] = sky.sunRay.value, spot = shaftUniforms.sunSpot.value;
+  const spot = shaftUniforms.sunSpot.value;
   spot.set(0, 0, 0, 1);
   const veil = sky.skyParams.value[1], day = sky.dayMix.value;
-  if (veil <= 0 || day <= 0 || y < -0.06) return;
+  if (veil <= 0 || day <= 0 || sky.sunRay.value[1] < -0.06) return;
+  const [x, y, z] = sky.sunRay.value;
   view.getWorldDirection(forward);
   if (forward.x * x + forward.y * y + forward.z * z < 0.15) return;
   clip.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
@@ -69,5 +70,5 @@ export function aimShafts(view) {
   spot.set(u, v, strength, aspect);
   const light = sky.sunLight.value, peak = Math.max(...light, 0.001);
   const glow = sky.skyGlow.value;
-  shaftUniforms.sunTint.value.set(...glow.map((g, i) => 0.5 * g + 0.5 * (light[i] / peak)));
+  shaftUniforms.sunTint.value.set(...glow).addScaledVector(forward.set(...light), 1 / peak).multiplyScalar(0.5);
 }

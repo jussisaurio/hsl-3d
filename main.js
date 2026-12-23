@@ -147,8 +147,18 @@ const scene = new T.Scene(),
 scene.background = new T.Color("#314b70");
 
 streetLights(terrainLayer);
-const drawRoute = onDemand(async () => (await import("./route-line.js")).installRoute(scene),
-  { needed: Boolean, ready: () => wake() });
+// Link new materials before they can appear, so no frame waits for a shader.
+async function linked(build) {
+  const group = new T.Group();
+  const result = build(group);
+  await compileCity(renderer, group, camera, mapView.quality, scene);
+  scene.add(group);
+  return result;
+}
+const drawRoute = onDemand(async () => {
+  const { installRoute } = await import("./route-line.js");
+  return linked(installRoute);
+}, { needed: Boolean, ready: () => wake() });
 streetRegister.load();
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene, true);
@@ -159,7 +169,10 @@ const traffic = roadTraffic(scene, skyline, renderer, camera);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 const skyNoise = installLook(scene);
-const updateStars = onDemand(async () => (await import("./stars.js")).installStars(scene),
+const updateStars = onDemand(async () => {
+  const { installStars } = await import("./stars.js");
+  return linked(installStars);
+},
   { needed: (share) => share > 0, ready: () => wake() });
 let weatherTool, activeWeather;
 const updateGulls = installGulls(scene);
@@ -1318,13 +1331,19 @@ function startMap(restore) {
   harbor(terrainLayer);
   mapLoop.start(() => {
     prepareAssets();
-    import("./market.js").then(({ market }) => {
-      bazaar = market(terrainLayer);
+    drawRoute.prepare();
+    import("./market.js").then(async ({ market }) => {
+      const stalls = market(terrainLayer);
+      stalls.visible = false;
+      await compileCity(renderer, stalls, camera, mapView.quality, scene);
+      bazaar = stalls;
       bazaar.visible = daylight.value;
       wake();
     }).catch(error => console.warn("Market unavailable", error));
-    import("./keisarinnankivi.js").then(({ memorial }) => {
-      terrainLayer.add(memorial());
+    import("./keisarinnankivi.js").then(async ({ memorial }) => {
+      const stone = memorial();
+      await compileCity(renderer, stone, camera, mapView.quality, scene);
+      terrainLayer.add(stone);
       wake();
     }).catch(error => console.warn("Memorial unavailable", error));
   });

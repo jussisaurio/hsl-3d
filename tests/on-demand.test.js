@@ -21,6 +21,16 @@ test("loads once when needed and runs with the latest arguments", async () => {
   assert.deepEqual(calls.at(-1), [null]);
 });
 
+test("can load ahead without drawing", async () => {
+  const calls = [];
+  const draw = onDemand(async () => (...args) => calls.push(args), { needed: Boolean });
+  draw.prepare();
+  await settle();
+  assert.deepEqual(calls, []);
+  draw("a");
+  assert.deepEqual(calls, [["a"]]);
+});
+
 test("a failed chunk is retried after a pause, not every frame", async (t) => {
   t.mock.method(console, "warn", () => {});
   let time = 0, loads = 0;

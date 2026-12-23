@@ -12,22 +12,25 @@ export const referenceSun = Object.freeze(sunAxis.map((v) => v / length));
 export const sunGLSL = "vec3(.53517,.743294,.401379)";
 
 // Uniforms shared by identity across all lit materials. See lit-shader.js.
+// Keep vector values in typed arrays. Plain arrays reach the same Three.js
+// helpers as matrix elements and make V8 box every matrix in the city.
 const palette = skyPalette(90);
+const vector = (values) => ({ value: new Float32Array(values) });
 export const sky = {
   dayMix: { value: 0 },
   lampMix: { value: 1 },
-  sunRay: { value: [...referenceSun] },
-  sunLight: { value: palette.sun },
-  skyLight: { value: palette.ambient },
-  skyAway: { value: palette.away },
-  skyGlow: { value: palette.glow },
-  skyZenith: { value: palette.zenith },
+  sunRay: vector(referenceSun),
+  sunLight: vector(palette.sun),
+  skyLight: vector(palette.ambient),
+  skyAway: vector(palette.away),
+  skyGlow: vector(palette.glow),
+  skyZenith: vector(palette.zenith),
   // Photographed sky share, low-sun haze, agreement with baked shadows, stars.
-  skyParams: { value: [1, 0, 1, 0] },
+  skyParams: vector([1, 0, 1, 0]),
 };
 export const celestial = {
-  moonRay: { value: [0, -1, 0] },
-  starFrame: { value: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+  moonRay: vector([0, -1, 0]),
+  starFrame: vector([1, 0, 0, 0, 1, 0, 0, 0, 1]),
 };
 
 // Bumped when a cached image of the city would look out of date.
@@ -41,13 +44,13 @@ export const sunIsBaked = () => sky.skyParams.value[2] === 1;
 
 function publish(ray, elevation, mix, lamps, baked, stars) {
   const colors = skyPalette(elevation);
-  sky.sunRay.value = ray;
-  sky.sunLight.value = colors.sun;
-  sky.skyLight.value = colors.ambient;
-  sky.skyAway.value = colors.away;
-  sky.skyGlow.value = colors.glow;
-  sky.skyZenith.value = colors.zenith;
-  sky.skyParams.value = [colors.photo, colors.veil, baked, stars];
+  sky.sunRay.value.set(ray);
+  sky.sunLight.value.set(colors.sun);
+  sky.skyLight.value.set(colors.ambient);
+  sky.skyAway.value.set(colors.away);
+  sky.skyGlow.value.set(colors.glow);
+  sky.skyZenith.value.set(colors.zenith);
+  sky.skyParams.value.set([colors.photo, colors.veil, baked, stars]);
   sky.dayMix.value = mix;
   sky.lampMix.value = lamps;
   daylight.value = mix > 0.5;
@@ -62,7 +65,7 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
 
 // The two fixed rigs. Links, replays and the toggle keep using them.
 export function setFixedLight(day) {
-  celestial.moonRay.value = [0, -1, 0];
+  celestial.moonRay.value.set([0, -1, 0]);
   return publish([...referenceSun], 90, day ? 1 : 0, day ? 0 : 1, 1, 0);
 }
 
@@ -77,7 +80,7 @@ export function sunCrossing(day) {
   const to = day ? high : -13;
   const end = day ? home : start + turn;
   const angle = day ? Math.atan2(Math.sin(end - start), Math.cos(end - start)) : end - start;
-  celestial.moonRay.value = [0, -1, 0];
+  celestial.moonRay.value.set([0, -1, 0]);
   return (t) => {
     const elevation = from + (to - from) * t, e = (elevation * Math.PI) / 180, a = start + angle * t;
     const ray = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
@@ -91,8 +94,8 @@ export function sunCrossing(day) {
 export function setSkyTime(ms) {
   const ray = sunDirection(ms);
   const elevation = apparentElevation(ray);
-  celestial.moonRay.value = moon(ms).direction;
-  celestial.starFrame.value = celestialMatrix(ms);
+  celestial.moonRay.value.set(moon(ms).direction);
+  celestial.starFrame.value.set(celestialMatrix(ms));
   const aligned = ray.reduce((sum, v, i) => sum + v * referenceSun[i], 0);
   // Shadows baked for the reference sun only hold within a few degrees.
   const baked = Math.min(0.99, Math.max(0, (aligned - 0.95) / 0.05));

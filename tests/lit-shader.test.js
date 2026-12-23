@@ -43,9 +43,9 @@ test("fixed rigs use one pass and keep the original calibration", () => {
   setFixedLight(true);
   assert.equal(inTwilight(), false);
   assert.equal(lampsLit(), false);
-  assert.deepEqual(sky.sunLight.value, [1, 1, 1]);
-  assert.deepEqual(sky.skyLight.value, [1, 1, 1]);
-  assert.deepEqual(sky.skyParams.value, [1, 0, 1, 0]);
+  assert.deepEqual([...sky.sunLight.value], [1, 1, 1]);
+  assert.deepEqual([...sky.skyLight.value], [1, 1, 1]);
+  assert.deepEqual([...sky.skyParams.value], [1, 0, 1, 0]);
   setFixedLight(false);
   assert.equal(daylight.value, false);
   assert.equal(inTwilight(), false);
@@ -55,8 +55,8 @@ test("a crossing meets both fixed rigs without a jump", () => {
   setFixedLight(true);
   const dusk = sunCrossing(false), ray = [...sky.sunRay.value];
   dusk(0);
-  sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-9));
-  assert.deepEqual(sky.sunLight.value, [1, 1, 1]);
+  sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-6));
+  assert.deepEqual([...sky.sunLight.value], [1, 1, 1]);
   assert.equal(sky.dayMix.value, 1);
   dusk(0.87);
   assert.equal(inTwilight(), true);
@@ -66,7 +66,13 @@ test("a crossing meets both fixed rigs without a jump", () => {
   const dawn = sunCrossing(true);
   dawn(1);
   setFixedLight(true);
-  sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-9));
+  sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-6));
+});
+
+test("published vectors stay typed", () => {
+  setSkyTime(parseHelsinki("2026-12-23T15:45"));
+  for (const [name, { value }] of Object.entries(sky))
+    assert(typeof value === "number" || value instanceof Float32Array, name);
 });
 
 test("cached scenery only expires when the sky visibly changes", () => {
