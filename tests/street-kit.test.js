@@ -11,10 +11,34 @@ import { forEachFootway } from "../domain/footway.js";
 import { tileSize, localTile } from "../domain/grid.js";
 import { roofCell } from "../domain/roof-grid.js";
 import { walkingProfile } from "../domain/street.js";
+import { extrude } from "../buildings.js";
+import { sampleTile } from "../surface.js";
+import { plantTrees } from "../tree-register.js";
+import { solids, passage } from "../domain/street-kit.js";
+import { publishPavement } from "../simulation/pavement.js";
+import { footprintBlocked, clearFootprints, hasFootprints } from "../domain/footprints.js";
+import { createFootTraffic } from "../simulation/foot-traffic.js";
 
 const bytes = readFileSync("public/street-kit.bin");
 const { names, pieces } = unpackKit(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
 const stops = JSON.parse(readFileSync("public/stops.json"));
+const canopies = JSON.parse(readFileSync("public/canopies.json"));
+const treeCounts = JSON.parse(readFileSync("public/trees/index.json"));
+// Roofs, walking lanes and trees as the tile worker builds them.
+const scenes = new Map();
+function scene(key) {
+  if (scenes.has(key)) return scenes.get(key);
+  const layers = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers;
+  const props = JSON.parse(readFileSync(`public/props/${key}.json`));
+  const mask = readFileSync(`public/city/${key}.mask`);
+  const { heights } = extrude(layers.building, key, sampleTile(0, 0, () => 0), mask, canopies[key], props.finishes, props.ridges);
+  const { occupied, curb } = roads(layers.transportation, props.lamps, key);
+  const register = treeCounts[key] && new DataView(new Uint8Array(readFileSync(`public/trees/${key}.bin`)).buffer);
+  const trees = plantTrees(register, props.grove, heights, undefined, occupied, props.yards);
+  const made = { layers, heights, occupied, curb, trees, lanes: footways(layers.transportation, key, heights) };
+  scenes.set(key, made);
+  return made;
+}
 const crossings = JSON.parse(readFileSync("public/crossings.json"));
 
 test("the kit file round trips", () => {
@@ -42,11 +66,10 @@ test("a second bake places the same pieces", () => {
 for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
   test("pieces keep off roads, tracks, crossings, stops, walls and lanes in " + key, () => {
     const [col, row] = localTile(key), ox = col * tileSize, oz = row * tileSize;
-    const layer = new VectorTile(new PbfReader(readFileSync(`public/tiles/${key}.pbf`))).layers.transportation;
-    const { occupied, curb } = roads(layer, JSON.parse(readFileSync(`public/props/${key}.json`)).lamps, key);
+    const { occupied, curb, lanes: walks } = scene(key);
     const mask = readFileSync(`public/city/${key}.mask`);
     const lanes = [];
-    forEachFootway(footways(layer, key, mask), (...lane) => lanes.push(lane));
+    forEachFootway(walks, (...lane) => lanes.push(lane));
     const rows = pieces.get(key);
     assert(rows.length > 200);
     for (const { x, z, yaw, kind, variant } of rows) {
@@ -74,4 +97,121 @@ for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
       }
       if (kind === kit.nameplate) assert(names[variant & 0x7fff], where);
     }
+  });
+
+// Half extents seen along another piece's own axes.
+const across = (p, q, c, s) => {
+  const [hx, hz] = footprints[q.kind], a = Math.cos(q.yaw), b = Math.sin(q.yaw);
+  const dx = q.x - p.x, dz = q.z - p.z;
+  return {
+    u: Math.abs(dx * c + dz * s) - hx * Math.abs(a * c + b * s) - hz * Math.abs(b * c - a * s),
+    v: Math.abs(dz * c - dx * s) - hx * Math.abs(b * c - a * s) - hz * Math.abs(a * c + b * s),
+  };
+};
+test("a piece that would narrow the pavement is not there", () => {
+  const key = "9327-4742", mask = readFileSync(`public/city/${key}.mask`);
+  const rows = pieces.get(key).filter(({ kind }) => kind !== kit.nameplate);
+  for (const p of rows) {
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw), hz = footprints[p.kind][1];
+    // From the kerb side, a wall may only stand beyond the passage.
+    for (let d = 0; d <= passage; d += 0.25)
+      assert(!mask[roofCell(p.x - (hz + d) * s, p.z + (hz + d) * c)], `${p.x} ${p.z} ${p.kind}`);
+    for (const q of rows) {
+      if (q === p || Math.abs(q.x - p.x) > 5 || Math.abs(q.z - p.z) > 5) continue;
+      const { u, v } = across(p, q, c, s);
+      // Members of one set stand in a row. Others leave a walkable gap.
+      const offset = (r) => Math.abs((q.z - p.z) * Math.cos(r.yaw) - (q.x - p.x) * Math.sin(r.yaw));
+      if (Math.min(offset(p), offset(q)) < 0.2) continue;
+      if (u < -0.1 && v > 0.2) assert(v > passage - 0.55, `${p.x} ${p.z} ${p.kind} ${q.kind} ${v}`);
+    }
+  }
+});
+
+test("furniture is solid once loaded and leaves every mapped lane free", () => {
+  const [col, row] = localTile("9327-4742"), ox = col * tileSize, oz = row * tileSize;
+  const rows = pieces.get("9327-4742");
+  publishPavement(new Map());
+  assert(!hasFootprints());
+  publishPavement(pieces);
+  for (const kind of [kit.bench, kit.bin, kit.rack, kit.planter, kit.column, kit.cabinet, kit.terrace, kit.nameplate]) {
+    const p = rows.find((p) => p.kind === kind), reach = solids[kind][1] + walkingProfile.radius;
+    const beside = (d) => footprintBlocked(ox + p.x - d * Math.sin(p.yaw), oz + p.z + d * Math.cos(p.yaw));
+    assert(beside(0) && beside(reach - 0.05) && beside(0.05 - reach), String(kind));
+    // The passage beside it is wide enough for the player.
+    assert(!beside(reach + 0.05) && !beside(footprints[kind][1] + passage / 2), String(kind));
+  }
+  for (const key of ["9327-4742", "9326-4742", "9327-4743"]) {
+    const [c, r] = localTile(key);
+    forEachFootway(scene(key).lanes, (x, z, u, v) => {
+      const n = Math.ceil(Math.hypot(u - x, v - z));
+      for (let i = 0; i <= n; i++) {
+        const a = x + ((u - x) * i) / n + c * tileSize, b = z + ((v - z) * i) / n + r * tileSize;
+        assert(!footprintBlocked(a, b), `${key} ${a} ${b}`);
+      }
+    });
+  }
+});
+
+test("the crowd keeps out of the furniture without teleporting", () => {
+  const key = "9327-4742", [x, y] = localTile(key);
+  publishPavement(pieces);
+  const crowd = createFootTraffic(), last = new Map();
+  crowd.walkers({ key, x, y }, scene(key).lanes);
+  let walkers = 0, jump = 0;
+  for (let i = 0; i < 240; i++) {
+    const actors = crowd.sample(300, 420, 260, 100 + i / 30, true, 1);
+    clearFootprints(actors);
+    for (const p of actors) {
+      if (p.locked || p.seated || p.raise > 0.6) continue;
+      const before = last.get(p);
+      if (before) jump = Math.max(jump, Math.hypot(p.px - before[0], p.pz - before[1]));
+      last.set(p, [p.px, p.pz]);
+      if (i % 40) continue;
+      walkers++;
+      assert(!footprintBlocked(p.px, p.pz, 0.2), `${p.px} ${p.pz}`);
+    }
+  }
+  assert(walkers > 500);
+  assert(jump < 0.4, String(jump));
+});
+
+const holds = (rings, x, z) => {
+  const [a, b, c, d] = rings.box ??= [0, 1].map((e) => Math.min(...rings.flat().map((p) => p[e]))).concat([0, 1].map((e) => Math.max(...rings.flat().map((p) => p[e]))));
+  if (x < a || z < b || x > c || z > d) return false;
+  let odd = false;
+  for (const ring of rings)
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
+      if (ring[i][1] > z !== ring[j][1] > z &&
+          x < ((ring[j][0] - ring[i][0]) * (z - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) odd = !odd;
+  return odd;
+};
+// Quay, square, park and street. No bench alone on open asphalt.
+for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
+  test("seats, bins and planters stand at an edge in " + key, () => {
+    const { layers, heights, occupied, trees, lanes } = scene(key);
+    const areas = (layer, accept = () => true) => Array.from({ length: layer?.length ?? 0 }, (_, i) => layer.feature(i))
+      .filter((f) => accept(f.properties))
+      .map((f) => f.loadGeometry().map((ring) => ring.map((p) => [(p.x * tileSize) / f.extent, (p.y * tileSize) / f.extent])));
+    const water = areas(layers.water), parks = areas(layers.landcover, (p) => p.subclass === "park"),
+      lawns = areas(layers.landcover, (p) => p.subclass !== "park");
+    const inside = (list, x, z) => list.some((rings) => holds(rings, x, z));
+    const paths = [];
+    forEachFootway(lanes, (...lane) => paths.push(lane));
+    const roof = (x, z) => x >= 0 && z >= 0 && x < tileSize && z < tileSize && heights[roofCell(x, z)] > 0;
+    const seated = new Set([kit.bench, kit.bin, kit.planter]);
+    const lost = pieces.get(key).filter(({ kind, x, z }) => {
+      if (!seated.has(kind)) return false;
+      const lawn = inside(lawns, x, z);
+      for (let d = 0.5; d <= 6.5; d += 0.5)
+        for (let i = 0; i < 24; i++) {
+          const u = x + d * Math.cos((i * Math.PI) / 12), v = z + d * Math.sin((i * Math.PI) / 12);
+          if (occupied(u, v) || roof(u, v) || inside(water, u, v) || inside(lawns, u, v) !== lawn) return false;
+        }
+      for (let i = 0; i < trees.length; i += 5) if (Math.hypot(trees[i] - x, trees[i + 1] - z) < 6.5) return false;
+      return !inside(parks, x, z) || !paths.some(([a, b, u, v]) => {
+        const d = Math.hypot(u - a, v - b), t = Math.max(0, Math.min(d, ((x - a) * (u - a) + (z - b) * (v - b)) / d));
+        return Math.hypot(a + (t * (u - a)) / d - x, b + (t * (v - b)) / d - z) < 6.5;
+      });
+    });
+    assert.deepEqual(lost.map(({ x, z, kind }) => [x, z, kind]), []);
   });

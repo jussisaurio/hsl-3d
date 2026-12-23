@@ -2,10 +2,14 @@ import * as T from "three";
 import { kit, unpackKit } from "./domain/street-kit.js";
 import { tileSize, localTile } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
+import { platformFurniture } from "./platform-furniture.js";
 import { kitModel, lampModels, surface } from "./presentation/street-kit-models.js";
 import { posterArtGLSL } from "./presentation/poster-art.js";
+import { boardUniforms, guideContext } from "./boards.js";
+import { uploadSlot } from "./uploads.js";
 import { assetFetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
+import { publishPavement } from "./simulation/pavement.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -16,26 +20,25 @@ import { snowGLSL } from "./snow.js";
 // All furniture around the camera is one mesh and one draw. A new selection
 // copies ready-made templates into a fixed buffer, a millisecond or two of
 // work every few dozen metres, and nothing in between.
-const fineRange = 78, range = 230, tallRange = 340, step = 26;
+const step = 26, tallRange = 340;
+// Metres to the plain model and to nothing, in kit order. Small, busy pieces
+// change first: a spoke or a leaf is below a pixel at forty metres.
+export const spans = [[58, 210], [46, 170], [46, 190], [58, 150], [44, 200], [90, tallRange], [78, 190], [58, 190], [62, tallRange], [60, 200], [70, 240]];
 const capacity = 96000;
-const plates = 16, plateWidth = 256, plateHeight = 64, sheet = 512;
 
+// Street names fill the spare strip beside each of the four stop guides, two
+// to a strip, turned upright. The kit adds no texture of its own.
+const plates = 8, plateWidth = 256, plateHeight = 64;
 function nameSheet() {
-  const canvas = document.createElement("canvas");
-  canvas.width = plateWidth;
-  canvas.height = plateHeight;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  const data = new Uint8Array(sheet * sheet);
-  const map = new T.DataTexture(data, sheet, sheet, T.RedFormat);
-  map.minFilter = T.LinearMipmapLinearFilter;
-  map.magFilter = T.LinearFilter;
-  map.generateMipmaps = true;
-  map.anisotropy = 4;
   const slots = new Array(plates).fill(-1);
-  function print(slot, name) {
+  let wanted = "";
+  function print(ctx, slot, name) {
     const [fi, sv] = name.split("|");
+    ctx.save();
+    ctx.translate(512 * ((slot >> 1) % 2) + 446, 512 * (slot >> 2) + 256 * (slot & 1) + 256);
+    ctx.rotate(-Math.PI / 2);
     ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, plateWidth, plateHeight);
+    ctx.fillRect(0, -1, plateWidth, plateHeight + 2);
     ctx.fillStyle = "#fff";
     ctx.textBaseline = "middle";
     const line = (text, y, size) => {
@@ -46,33 +49,33 @@ function nameSheet() {
       line(fi, 20, 29);
       line(sv, 47, 23);
     } else line(fi, 33, 34);
-    const pixels = ctx.getImageData(0, 0, plateWidth, plateHeight).data;
-    const left = (slot & 1) * plateWidth, top = (slot >> 1) * plateHeight;
-    for (let j = 0; j < plateHeight; j++)
-      for (let i = 0; i < plateWidth; i++)
-        data[(top + plateHeight - 1 - j) * sheet + left + i] = pixels[4 * (j * plateWidth + i)];
+    ctx.restore();
   }
   // Names stay in their cell while they remain close, so a step along the
   // street prints one or two new ones.
   return {
-    map,
     show(ids, names) {
-      let changed = false;
+      const fresh = [];
       for (const id of ids) {
         if (slots.includes(id)) continue;
         const slot = slots.findIndex((old) => !ids.includes(old));
         slots[slot] = id;
-        print(slot, names[id]);
-        changed = true;
+        fresh.push(slot);
       }
-      if (changed) map.needsUpdate = true;
+      if (!fresh.length) return;
+      const key = (wanted = slots.join());
+      uploadSlot().then(() => {
+        const ctx = guideContext();
+        for (const slot of fresh) print(ctx, slot, names[slots[slot]]);
+        if (key === wanted) boardUniforms.guideSheet.value.needsUpdate = true;
+      });
     },
     slot: (id) => slots.indexOf(id),
   };
 }
 
-const material = (names) => new T.ShaderMaterial({
-  uniforms: { daylight, ...sunUniforms, ...lampUniforms, names: { value: names } },
+const material = () => new T.ShaderMaterial({
+  uniforms: { daylight, ...sunUniforms, ...lampUniforms, guideSheet: boardUniforms.guideSheet },
   side: T.DoubleSide,
   vertexShader: `
   attribute vec4 facing,pigment;
@@ -89,7 +92,7 @@ const material = (names) => new T.ShaderMaterial({
   }`,
   fragmentShader: `
   uniform bool daylight;
-  uniform sampler2D names;
+  uniform sampler2D guideSheet;
   varying vec3 world,n,tint;
   varying vec2 st;
   flat varying vec2 role;
@@ -134,11 +137,16 @@ const material = (names) => new T.ShaderMaterial({
       vec2 edge=min(st,1.-st)*vec2(1.12,.31);
       base=mix(base,vec3(.93,.95,.95),1.-smoothstep(.008,.013,min(edge.x,edge.y)));
       if(role.y>=0.){
-        vec2 cell=vec2(mod(role.y,2.),floor(role.y*.5));
-        base=mix(base,vec3(.95,.96,.95),texture2D(names,(cell*vec2(256.,64.)+clamp(st,.02,.98)*vec2(256.,64.))/512.).r);
+        // Upright strips: along the name is up the sheet.
+        float strip=floor(role.y*.5),pair=role.y-2.*strip,column=mod(strip,2.);
+        vec2 at=clamp(st,.02,.98);
+        vec2 cell=vec2(512.*column+446.+64.*(1.-at.y),1024.-(512.*floor(strip*.5)+256.*pair+256.)+256.*at.x);
+        base=mix(base,vec3(.95,.96,.95),texture2D(guideSheet,cell/1024.).r);
       }
       gloss=.3;
     }
+    // Paper behind glass, with its own small light after dark.
+    if(kind==${surface.sheet}.){gloss=.35;glow=.30;}
     float sun=max(0.,dot(N,sunVector));
     // Thin leaves and canvas pass some of the light behind them.
     float through=kind==${surface.leaf}.?.45:kind==${surface.cloth}.?.38:0.;
@@ -234,6 +242,8 @@ export async function streetKit(scene, resident, link) {
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
   const { names, pieces } = unpackKit(await response.arrayBuffer());
+  for (const [key, rows] of platformFurniture()) pieces.set(key, [...(pieces.get(key) ?? []), ...rows]);
+  publishPavement(pieces, heightAt);
   const plate = nameSheet();
   const geometry = new T.BufferGeometry();
   const stream = (name, array, size) => {
@@ -249,7 +259,7 @@ export async function streetKit(scene, resident, link) {
   const index = new T.BufferAttribute(new Uint32Array(1.7 * capacity), 1);
   index.setUsage(T.DynamicDrawUsage);
   geometry.setIndex(index);
-  const mesh = new T.Mesh(geometry, material(plate.map));
+  const mesh = new T.Mesh(geometry, material());
   mesh.name = "street-kit";
   mesh.frustumCulled = false;
   mesh.layers.enable(1);
@@ -294,9 +304,8 @@ export async function streetKit(scene, resident, link) {
       if (x < ox - tallRange || z < oz - tallRange || x > ox + tileSize + tallRange || z > oz + tileSize + tallRange || !resident(key)) continue;
       for (const piece of rows) {
         const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
-        const tall = piece.kind === kit.column || piece.kind === kit.terrace;
-        if (d > (tall ? tallRange : range) * reach) continue;
-        piece.y ??= heightAt(piece.x + ox, piece.z + oz);
+        if (d > spans[piece.kind][1] * reach) continue;
+        piece.y ??= heightAt(piece.x + ox, piece.z + oz) + (piece.raise ?? 0);
         near.push({ piece, d, x: piece.x + ox, z: piece.z + oz });
       }
     }
@@ -317,7 +326,7 @@ export async function streetKit(scene, resident, link) {
         look = variant >> 15 ? 3 : 0;
         tag = plate.slot(variant & 0x7fff);
       } else if (kind === kit.column) tag = 64 + variant;
-      add(kitModel(kind, look, d < fineRange * reach), x, y, z, yaw, tag);
+      add(kitModel(kind, look, d < spans[kind][0] * reach), x, y, z, yaw, tag);
     }
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;

@@ -11,6 +11,9 @@ export const kit = Object.freeze({
   nameplate: 6,
   cabinet: 7,
   terrace: 8,
+  // Only on station platforms, never in the file.
+  case: 9,
+  screen: 10,
 });
 // Half extents of the occupied ground, in kit order.
 export const footprints = Object.freeze([
@@ -23,7 +26,15 @@ export const footprints = Object.freeze([
   [0.07, 0.07],
   [0.55, 0.24],
   [1.25, 1.25],
+  [0.62, 0.1],
+  [1.3, 0.62],
 ]);
+// What a walker cannot step through. People duck under the parasol and walk
+// between the legs of a sign, but not through the table and its chairs.
+export const solids = Object.freeze(footprints.map((half, kind) =>
+  kind === kit.terrace ? [0.92, 0.92] : half));
+// Free walking width in metres that every piece must leave beside it.
+export const passage = 1.5;
 // Tile-local position in 1/50 m, a full turn in 256 steps, the kind, and a
 // variant. Name plates use the variant as an index into the street names.
 // Fields are stored in planes, sorted by X, so the file compresses well.
