@@ -14,7 +14,6 @@ export const commuterSheet = {
       lip: 245,
       tone: "dark",
       cheek: "warm",
-      cut: "short",
     },
     {
       eyes: [786, 114],
@@ -22,27 +21,25 @@ export const commuterSheet = {
       lip: 244,
       tone: "dark",
       cheek: "warm",
-      cut: "short",
     },
     { eyes: [1099, 114], spacing: 124, lip: 242, tone: "dark" },
     { eyes: [162, 415], spacing: 124, lip: 553, tone: "dark" },
-    { eyes: [474, 418], spacing: 128, lip: 554, tone: "dark", cut: "long" },
+    { eyes: [474, 418], spacing: 128, lip: 554, tone: "dark" },
     { eyes: [786, 421], spacing: 117, lip: 563, tone: "dark" },
     { eyes: [1103, 414], spacing: 124, lip: 558, tone: "dark" },
-    { eyes: [163, 736], spacing: 125, lip: 872, cut: "long" },
-    { eyes: [475, 725], spacing: 128, lip: 860, cut: "short" },
-    { eyes: [787, 736], spacing: 124, lip: 875, cut: "long" },
+    { eyes: [163, 736], spacing: 125, lip: 872 },
+    { eyes: [475, 725], spacing: 128, lip: 860 },
+    { eyes: [787, 736], spacing: 124, lip: 875 },
     {
       eyes: [1105, 725],
       spacing: 127,
       lip: 858,
       tone: "silver",
-      cut: "short",
       recessed: true,
     },
     { eyes: [156, 1048], spacing: 125, lip: 1183, tone: "auburn" },
     { eyes: [473, 1050], spacing: 124, lip: 1187, tone: "silver" },
-    { eyes: [787, 1056], spacing: 123, lip: 1190, tone: "auburn", cut: "long" },
+    { eyes: [787, 1056], spacing: 123, lip: 1190, tone: "auburn" },
     {
       eyes: [1104, 1046],
       spacing: 125,
@@ -74,7 +71,6 @@ export const commuterSheet = {
 };
 
 export const hairTone = { natural: 0, dark: 1, silver: 2, auburn: 3 };
-export const hairCut = { natural: 0, short: 1, long: 2 };
 
 export function compilePortraits({ width, height, rows, columns, faces }) {
   if (
@@ -86,7 +82,7 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
     throw Error("Invalid portrait sheet dimensions or empty cast");
   const count = faces.length;
   const landmarks = new Float32Array(count * 4);
-  const traits = new Float32Array(count * 4);
+  const traits = new Float32Array(count * 3);
   const occupied = new Set();
   const w = width / columns,
     h = height / rows;
@@ -97,7 +93,6 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
         spacing,
         lip,
         tone = "natural",
-        cut = "natural",
         recessed = false,
         cheek = "neutral",
       },
@@ -122,7 +117,6 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
         throw Error("Invalid or duplicate portrait registration " + i);
       if (
         !Object.hasOwn(hairTone, tone) ||
-        !Object.hasOwn(hairCut, cut) ||
         typeof recessed !== "boolean" ||
         !["warm", "neutral"].includes(cheek)
       )
@@ -132,11 +126,10 @@ export function compilePortraits({ width, height, rows, columns, faces }) {
       traits.set(
         [
           hairTone[tone],
-          hairCut[cut],
           recessed ? 0.015 : 0.004,
           Number(cheek === "warm"),
         ],
-        i * 4,
+        i * 3,
       );
     },
   );

@@ -7,8 +7,9 @@ import * as T from "three";
 import { commuterSheet, compileCast, compilePortraits, hairTone } from "./domain/portrait-sheet.js";
 
 const { landmarks, traits, count } = compilePortraits(commuterSheet);
+export const castCount = count;
 export const portraitProfile = `
- uniform vec4 faceTraits[${count}];
+ uniform vec3 faceTraits[${count}];
  float faceIndex(float seed) {
    return clamp(floor(seed*${count}.),0.,${count-1}.);
  }
@@ -70,7 +71,7 @@ export const portraitVertex = `
   // Keep the eyes, mouth and skin in the head's rest coordinates, even
   // as the character looks around, bends, blinks or changes expression.
   float id=faceIndex(gait.z);
-  vec4 traits=faceTraits[int(id)];
+  vec3 traits=faceTraits[int(id)];
   float timer=shoes.w*(.51+.27*gait.z)+gait.w*21.31;
   float blink=1.-smoothstep(.007,.045,abs(fract(timer)-.5));
   identity=vec2(id,blink);
@@ -87,9 +88,9 @@ export const portraitFragment = `
  uniform sampler2D faceSheet;
  uniform bool faceReady;
  uniform vec4 landmarks[${count}];
- uniform vec4 faceTraits[${count}];
+ uniform vec3 faceTraits[${count}];
  vec3 cheekColour(float id){
-   return faceTraits[int(id)].w>.5?vec3(.663,.48,.408):vec3(.758,.582,.531);
+   return faceTraits[int(id)].z>.5?vec3(.663,.48,.408):vec3(.758,.582,.531);
  }
  vec3 complexion(vec3 coord,vec3 base,vec2 person){
    vec4 reg=landmarks[int(person.x)];

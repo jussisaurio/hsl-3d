@@ -1,4 +1,5 @@
 import { shelterLayout } from "./domain/shelter.js";
+import { shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
 import * as T from "three";
 
 // Local origin is the left hand. Tilt the shaft back toward the head.
@@ -113,12 +114,8 @@ export function umbrellas(compact, roofAt) {
       }
     // Same gait sway, torso twist, ground correction and yaw as the crowd shader.
     const phase = p.phase * 2 * Math.PI;
-    const turn =
-      -0.078 *
-      Math.cos(phase) *
-      p.walk *
-      T.MathUtils.smoothstep(grip[2], 0.97, 1.44);
-    const x = grip[1] + 0.018 * Math.sin(phase) * p.walk + turn * grip[3];
+    const turn = -shoulderTwist * Math.cos(phase) * p.walk;
+    const x = grip[1] + weightShift * Math.sin(phase) * p.walk + turn * grip[3];
     const z = grip[3] - turn * grip[1];
     const open =
       T.MathUtils.smoothstep(distance, 1.42, 2.24) *

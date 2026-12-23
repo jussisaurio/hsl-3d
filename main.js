@@ -1200,7 +1200,7 @@ function frame(now, elapsed, targetRate, rate) {
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
       fineRange: walkerDetailRange(renderer.domElement.height, camera.projectionMatrix.elements[5]),
-      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible,
+      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible, date: skyClock.time,
       umbrellas: activeWeather?.prepareCrowd(now, online),
     });
     traffic.draw(cars, street, camera.position, roadView, mirrorView);

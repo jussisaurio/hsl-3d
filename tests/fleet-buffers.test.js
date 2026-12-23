@@ -17,8 +17,8 @@ import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fl
 
 // Compare the posed mesh inputs independently of the worker packing path.
 // Retain all original triangles except those with two identical skinning inputs.
-{
-  const raw = assemblePerson(true).toNonIndexed(), mesh = person(true);
+for (const close of [true, false]) {
+  const raw = assemblePerson(close).toNonIndexed(), mesh = person(close);
   const expanded = mesh.toNonIndexed();
   const { position, joint } = raw.attributes;
   const keep = [];
@@ -36,8 +36,8 @@ import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fl
     assert.deepEqual(expanded.attributes[name].array, expected, name);
   }
   const bytes = Object.values(mesh.attributes).reduce((sum, a) => sum + a.array.byteLength, mesh.index.array.byteLength);
-  console.log("Close pedestrian bytes", bytes);
-  assert(bytes <= 178000);
+  console.log("Pedestrian bytes", close, bytes);
+  assert(bytes <= (close ? 178000 : 15000));
 }
 
 let original = 0, packed = 0;
@@ -105,9 +105,10 @@ globalThis.self = {
       assert.deepEqual(copy.index.array,near.index.array);
       for (const [name,attr] of Object.entries(near.attributes))
         assert.deepEqual(copy.getAttribute(name).array,attr.array);
-      const far = person(), decoded = unpackVehicle(parts.far).toNonIndexed();
+      const far = person(), distant = unpackVehicle(parts.far);
+      assert.deepEqual(distant.index.array,far.index.array);
       for (const [name,attr] of Object.entries(far.attributes))
-        assert.deepEqual(decoded.getAttribute(name).array,attr.array);
+        assert.deepEqual(distant.getAttribute(name).array,attr.array);
       return;
     }
     const expected = kind === "cabin" ? closeModel(mode) : {body:model(mode, kind === "shell")};

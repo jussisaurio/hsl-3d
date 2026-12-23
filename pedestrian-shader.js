@@ -1,6 +1,6 @@
 import { headParts as parts } from "./domain/head-parts.js";
-import { hipHeight, kneeHeight, ankleHeight } from "./domain/pedestrian-rig.js";
-import { portraitProfile, portraitVertex, portraitFragment } from "./portrait.js";
+import { hipHeight, kneeHeight, ankleHeight, shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
+import { castCount, portraitProfile, portraitVertex, portraitFragment } from "./portrait.js";
 
 // Compile joint membership from the same parts that build the mesh.
 const joints = (list) =>
@@ -8,11 +8,6 @@ const joints = (list) =>
     .map((joint) => `kind==${joint}.`).join("||");
 const is = (name) => `kind==${parts[name].joint}.`;
 const hide = "{gl_Position=vec4(2.,2.,2.,1.);return;}";
-
-// Counter-rotation of shoulders and pelvis, and sideways weight shift. The
-// umbrella follows the carrying hand with the same amounts.
-export const shoulderTwist = 0.105,
-  weightShift = 0.021;
 
 const headPaint = `
    if(face){
@@ -70,7 +65,7 @@ const headPaint = `
          if(cut<.28){p.xz*=.972;p.y-=.016*crown;sweep=0.;}
          p.x*=1.-.025*(1.-smoothstep(1.68,1.735,y));
          p.y+=crown*(.004+.021*sweep);
-         p.y+=front*root*(traits.z*.9+.004*sin(position.x*52.+cut*40.));
+         p.y+=front*root*(traits.y*.9+.004*sin(position.x*52.+cut*40.));
          p.z+=front*.014*sweep*smoothstep(1.735,1.77,y);
          p.x+=.014*crown*(cut-.5);
          p.y+=.012*crown*position.x*9.*(sweep-.4);
@@ -154,7 +149,7 @@ const wardrobePaint = `
 export const walkerVertex = `
  uniform bool faceReady,fabricReady;
  uniform float chill;
- uniform vec4 faceCast[16];
+ uniform vec4 faceCast[${castCount}];
  ${portraitProfile}
  attribute vec3 origin,axisScale,coatTint;
  attribute vec2 joint;
