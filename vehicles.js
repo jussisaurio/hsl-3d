@@ -128,45 +128,13 @@ const panel = surface(2048, 128, (g) => {
   g.font = "bold 51px Arial";
   g.fillText("HSL", 804, 78);
 });
-const condenser = surface(256, 512, (g) => {
-  g.fillStyle = "#27343e";
-  g.fillRect(0, 0, 256, 512);
-  for (let h of [128, 384]) {
-    g.save();
-    g.translate(128, h);
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = "#626f7b";
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.quadraticCurveTo(6, 76, 45, 95);
-      g.lineTo(0, 111);
-      g.fill();
-      g.rotate(Math.PI / 4);
-    }
-    for (let r = 22; r < 118; r += 9) {
-      g.beginPath();
-      g.arc(0, 0, r, 0, Math.PI * 2);
-      g.lineWidth = r > 103 ? 5 : 3;
-      g.strokeStyle = "#96a0ac";
-      g.stroke();
-    }
-    g.fillStyle = "#99a3ae";
-    g.fillRect(-2, -115, 4, 230);
-    g.fillRect(-115, -2, 230, 4);
-    g.beginPath();
-    g.arc(0, 0, 17, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-  }
-});
-
-// Tail panels and train cabs start as plain paint. Their artwork follows
+// Tail panels, train cabs and roof fans start as plain paint. Their artwork follows
 // on demand, so the opening map does not wait for a few pixels.
 let artwork;
-function tail(mode, colour, height = 896) {
-  const slot = surface(768, height, (g) => {
+function tail(mode, colour, height = 896, width = 768) {
+  const slot = surface(width, height, (g) => {
     g.fillStyle = colour;
-    g.fillRect(0, 0, 768, height);
+    g.fillRect(0, 0, width, height);
     artwork ??= import("./vehicle-ends.js");
     artwork.then(({ drawEnd }) => {
       drawEnd(g, mode);
@@ -175,7 +143,7 @@ function tail(mode, colour, height = 896) {
   });
   return slot;
 }
-const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a");
+const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);
 const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
@@ -861,6 +829,13 @@ const paintShader = new T.ShaderMaterial({
  }
  #endif
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
+ #if !defined(ROUTE_SIGN) && !defined(PREVIEW)
+ // The ferry's saloon is lit after dark. The wheelhouse stays dark.
+ if(!daylight&&finish==${vehicleFinish.rubber}.&&h<${ferryLayout.deck.height.toFixed(2)}){
+   vec3 saloon=texture2D(interior,vec2((abs(n.x)>.5?local.z:local.x)/8.9,(h-1.9)/2.3)).rgb;
+   c+=saloon*saloon*vec3(1.,.73,.42)*.75;
+ }
+ #endif
  #ifdef CABIN
  // Bare structure facing inwards takes the light of the saloon.
  bool inward=finish==0. && coachNormal.x*local.x<-.5 && h>.6 && h<2.72;
@@ -1383,7 +1358,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
     if (!metro && dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2)
-      metro = import("./metro.js").then((m) => { metro = m.metroLine(scene, batch("train", detail.distant).material); });
+      metro = import("./metro.js").then((m) => { metro = m.metroLine(scene, batch("train", detail.distant).material); }, console.warn);
     if (metro?.draw) {
       const before = effects.count;
       metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro);

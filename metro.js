@@ -48,7 +48,7 @@ function nose(part, box, half) {
     for (const s of [-1, 1]) box(s * 1.36, 1.42, sign * (half - 0.72), 0.05, 0.5, 0.05, "#c9ced2");
   };
 }
-function metroModel(near) {
+export function metroModel(near) {
   const parts = [];
   const cubes = new Map();
   const part = (g, x, y, z, c, finish = 0) => parts.push({ g, x, y, z, c, finish, sx: 1, sy: 1, sz: 1 });
@@ -72,7 +72,7 @@ function metroModel(near) {
 // Ballast, sleepers, conductor rail and running rails in one mesh, on an
 // embankment that becomes a concrete viaduct over the streets and the sea.
 const surface = { ballast: 0, concrete: 1, steel: 2, guard: 3, grass: 4 };
-function trackGeometry() {
+export function trackGeometry() {
   const xyz = [], uv = [], kind = [];
   const p = [0, 0], q = [0, 0];
   function quad(a, b, c, d, k, s, t, w0, w1) {
@@ -91,7 +91,7 @@ function trackGeometry() {
   }
   for (const track of tracks) {
     const rows = [];
-    for (let s = 6; s < track.length - 6; s += 6) {
+    for (let s = 6; s < track.length - 6; s += 10) {
       trackPoint(track, s, p);
       trackPoint(track, s + 1, q);
       const dx = q[0] - p[0], dz = q[1] - p[1], d = Math.hypot(dx, dz) || 1;
@@ -133,7 +133,7 @@ function trackGeometry() {
       strip(2.15, -0.2, 2.15, 0.75, surface.concrete);
       strip(2.15, 0.75, 1.95, 0.75, surface.concrete);
       strip(1.95, 0.75, 1.95, -0.2, surface.concrete);
-      if (i % 6 || track !== tracks[0]) continue;
+      if (i % 4 || track !== tracks[0]) continue;
       const [x, , z] = at(a, -2, 0), ground = Math.min(heightAt(x, z), 0.5) - 3;
       block(x, a.y - 2.3, z, a.ax, a.az, 7.4, 0.8, 1.8);
       block(x, ground, z, a.ax, a.az, 3.6, a.y - 2.3 - ground, 1.3);
@@ -179,8 +179,8 @@ function trackMesh() {
         c=vec3(.60,.595,.575)*(.9+.08*stain-.06*stones);
         c*=1.-.35*(1.-smoothstep(.01,.012+aa.x,abs(fract(at.x/12.)-.5)*12.))*fine;
       }else if(k==${surface.steel}.)c=n.y>.5?vec3(.68,.69,.7):vec3(.33,.22,.16);
-      else if(k==${surface.guard}.)c=vec3(.60,.50,.23)*(.85+.3*stones);
-      else if(k==${surface.grass}.)c=mix(vec3(.27,.30,.17),vec3(.40,.37,.27),stones*.6+.2*sin(at.x*.21));
+      else if(k==${surface.guard}.)c=vec3(.60,.50,.23);
+      else if(k==${surface.grass}.)c=mix(vec3(.27,.30,.17),vec3(.40,.37,.27),stones*.2+.25+.2*sin(at.x*.21))*(daylight?1.:1.5);
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
       vec3 light=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y);
       c*=light;

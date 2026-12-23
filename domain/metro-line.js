@@ -22,9 +22,10 @@ const west = pair([
   1608,-1637, 1530,-1654, 1478,-1666, 1434,-1671, 1392,-1668,
 ]);
 // Estimated height of the rails over sea level by map x: out of the rock,
-// over the streets and the strait on a viaduct, then with the terrain.
+// through the Kalasatama canopy at platform level, over the strait, then
+// with the terrain.
 const profile = [
-  [1390, 1], [1480, 6], [1540, 9.5], [1720, 9.5], [1820, 11], [2050, 11.8], [2430, 11.6], [2660, 9.4],
+  [1390, 1], [1480, 6], [1540, 9.5], [1720, 9.2], [1960, 8.9], [2340, 8.9], [2440, 10.4], [2660, 9.2],
   [2780, 6.9], [2930, 5.4], [3040, 6.6], [3200, 5.7], [3360, 6.7], [3480, 7.9], [3560, 10.4], [3640, 12.4],
   [3980, 12.8], [4060, 11], [4120, 9.3], [4300, 7.2], [4370, 7.3], [4500, 10.3], [4620, 10.9], [4740, 11.5], [4890, 9.9],
 ];
