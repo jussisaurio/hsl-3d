@@ -2,6 +2,7 @@ import { roofArea } from "./domain/roof-grid.js";
 import { stationTile } from "./domain/grid.js";
 import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
+import { wallFrames } from "./wall-frames.js";
 import { assetFetch as fetch } from "./asset-url.js";
 let manifest;
 async function get(path) {
@@ -50,7 +51,12 @@ export async function municipal(key, compact, progress) {
         resizeWidth: compact ? 512 : 1024,
         resizeQuality: "high",
       });
-      parts[i] = { ...sheet, bitmap, blob, small: !!small };
+      // The photograph only decides paint and building type, so a thumbnail
+      // is enough.
+      const thumb = new OffscreenCanvas(512, 512).getContext("2d", { willReadFrequently: true });
+      thumb.drawImage(bitmap, 0, 0, 512, 512);
+      const walls = wallFrames(sheet, thumb.getImageData(0, 0, 512, 512));
+      parts[i] = { ...sheet, ...walls, bitmap, blob, small: !!small };
     }
     // Queue all eight small station sheets before the next tile can
     // saturate the link. Retain the decode cap for larger desktop photos.

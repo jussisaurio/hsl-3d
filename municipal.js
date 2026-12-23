@@ -19,6 +19,9 @@ import { decodeMap } from "./decode-map.js";
 import { retainZoom, uploadSlot } from "./uploads.js";
 import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
+import { facadeEngine } from "./facade-engine.js";
+import { recordTexels } from "./wall-frames.js";
+import { heightAt } from "./terrain.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -26,6 +29,8 @@ import { atmosphereGLSL } from "./look.js";
 // Municipal meshes contain daylight photography. Use local contrast against
 // coarser mip levels to locate glazing, keeping actual mullions and openings.
 const vertexShader = `
+attribute float wall;
+flat varying float wallId;
 varying vec3 world;
 #ifdef DETAIL_FLAT
 flat varying vec3 faceNormal;
@@ -34,7 +39,7 @@ varying vec3 faceNormal;
 #endif
 varying vec2 st;
 void main(){
- world=position;faceNormal=normal;
+ world=position;faceNormal=normal;wallId=wall;
  st=uv;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
@@ -56,6 +61,8 @@ ${atmosphereGLSL}
 ${snowGLSL}
 ${sunlightGLSL}
 ${lampGLSL}
+${facadeEngine}
+flat varying float wallId;
 ${roofSurveyGLSL}
 ${westTerminalGLSL}
 ${churchGLSL}
@@ -84,6 +91,10 @@ void main(){
  float sun=max(dot(n,sunVector),0.);
  if(sun>0.)sun*=.04+.96*exposureAt(world,n,openSky);
  float ambient=1.-.19*smoothstep(0.,18.,blocker-world.y);
+ if(wallId>=0.){
+   gl_FragColor=vec4(airlight(eye,facade(wallId,world,n,view,sun>0.?sun/max(.02,dot(n,sunVector)):0.,ambient)),1.);
+   return;
+ }
  // Tiles without imagery use a single constant UV for every vertex.
  vec2 footprint=fwidth(st);
  bool fitted=st.x<-.5;
@@ -352,6 +363,23 @@ export async function stageMunicipal(parts, renderer, wanted, prepare, opening) 
   }
 }
 
+// Foundations reach below the street. Storeys start at the pavement.
+function wallTexture(records, rows) {
+  for (let i = 0; i < records.length; i += recordTexels * 4) {
+    const width = records[i + 6];
+    if (!width) continue;
+    const x = records[i] + records[i + 4] * width * 0.5, z = records[i + 1] + records[i + 5] * width * 0.5;
+    const rise = Math.min(records[i + 7] - 2.4, heightAt(x, z) - records[i + 2]);
+    if (rise > 0) {
+      records[i + 2] += rise;
+      records[i + 7] -= rise;
+    }
+  }
+  const map = new T.DataTexture(records, 256 * recordTexels, rows, T.RGBAFormat, T.FloatType);
+  map.needsUpdate = true;
+  return map;
+}
+
 export function mountMunicipal(entry, parts, map, atlas) {
   const variant = surveyVariant(entry.key);
   if (entry.key === stationTile) {
@@ -361,7 +389,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
   // Reserve texture identities here, leaving GPU allocation to stageMunicipal.
   for (const part of parts) part.photo ??= aerialTexture(part.bitmap);
   entry.city = [];
-  for (const [part, { vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo }] of parts.entries()) {
+  for (const [part, { vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo, wall, records, recordRows }] of parts.entries()) {
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
       geo.setDrawRange(0, indices.length);
@@ -372,6 +400,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
       );
       geo.setAttribute("uv", new T.InterleavedBufferAttribute(buffer, 2, 3));
       geo.setAttribute("normal", new T.BufferAttribute(normals, 4, true));
+      geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
       geo.boundingBox = new T.Box3(
         new T.Vector3(...min),
         new T.Vector3(...max),
@@ -395,6 +424,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
           pageTable: entry.ground.material.uniforms.pageTable,
           resident: entry.ground.material.uniforms.resident,
           horizon: { value: map },
+          wallRecords: { value: wallTexture(records, recordRows) },
           origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
         },
       });
@@ -421,6 +451,7 @@ export function disposeMunicipal(entry) {
     map.image.close();
     map.dispose();
     mesh.geometry.dispose();
+    mesh.material.uniforms.wallRecords.value.dispose();
     mesh.material.dispose();
   }
 }
@@ -431,9 +462,7 @@ let pending = 0;
 export function photoDetail(entry, x, z, distance, camera, frustum, renderer, baseReady) {
   if (!entry.city) return;
   prepareAtlas(entry, renderer, camera, baseReady);
-  updateNightWindows(entry);
   updateLandmarks(entry,x,z,distance);
-  updateCityDetail(entry, x, z, distance, camera, frustum, renderer);
   const full = entry.compact ? 1024 : 2048;
   for (const mesh of entry.city) {
     if (pending >= 2) return;

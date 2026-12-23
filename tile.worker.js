@@ -347,7 +347,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       station && geometry.horizon && parts.length ? entrances : null, transfer);
     transfer.push(lawn.buffer);
     for (const part of parts)
-      transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer, part.bitmap);
+      transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
+        part.wall.buffer, part.records.buffer, part.bitmap);
     // Transfer the lamp coordinates without cloning JS arrays. Camera
     // clearance only needs the footprints of upright posts.
     const lampPoints = new Float64Array(curb);
