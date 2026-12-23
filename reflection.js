@@ -44,7 +44,9 @@ function seesSea(camera, range) {
       const d = -camera.position.y / ray.y;
       if (d > range * 2.7 + 60) continue;
       ray.multiplyScalar(d).add(camera.position);
-      if (heightAt(ray.x, ray.z) < 0.22) return true;
+      // The terrain grid slopes into harbour basins, where the water
+      // still reads half a metre high. The quays stand above that.
+      if (heightAt(ray.x, ray.z) < 0.7) return true;
     }
   return false;
 }

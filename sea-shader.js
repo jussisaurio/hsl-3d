@@ -32,7 +32,7 @@ Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
  vec4 squall=textureGrad(waveField,(s.wind-drift*4.6)/patchSize,wx/patchSize,wy/patchSize)-.5;
  float streak=0.;
  // Windrows: slack lines a dozen metres apart along the wind.
- if(s.span>.35&&s.span<18.){
+ if(daylight&&s.span>.35&&s.span<18.){
    vec2 row=vec2(1730.,151.);
    vec4 lines=textureGrad(waveField,(s.wind-drift*1.4)/row,wx/row,wy/row)-.5;
    streak=(lines.z+.6*lines.w)*smoothstep(.35,.8,s.span)*(1.-smoothstep(7.,18.,s.span));
@@ -75,7 +75,7 @@ vec3 seaGlitter(Sea s,vec3 eye){
  if(glint<.002)return vec3(0.);
  // Break the unresolved path into sparks of neighbouring crests.
  float spark=clamp(.55+3.4*max(s.swell.w+s.chop.w,0.)+1.6*(s.swell.z+s.chop.z),.12,2.6);
- glint=min(1.2,glint*.21*mix(1.,spark,smoothstep(.05,.8,s.span)));
+ glint=.66*(1.-exp(-1.5*glint*.21*mix(1.,spark,smoothstep(.05,.8,s.span))));
  return glint*(daylight?vec3(1.,.95,.83)*sunLight:moonlit?vec3(.46,.47,.45)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)):vec3(.035,.048,.062));
 }
 vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky){
@@ -133,6 +133,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
      vec2 from=fract(cell)-.5-.22*sin(vec2(seed*91.+beat*2.4,seed*57.+beat*4.1));
      float r=length(from), front=r-age*.30;
      float ring=exp(-front*front*900.)*front*46.*(1.-age)*roadFilm*(1.-smoothstep(.02,.05,s.span));
+     ring*=step(.42,fract(seed*31.7+beat*.618));
      vec2 push=from/max(.02,r)*ring;
      pock=ring;
      s.slope+=push*.5;
@@ -153,23 +154,26 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    float rough=smoothstep(.3,8.,s.span);
    float lod=.35+rough*(1.3+1.31*smoothstep(8.,95.,s.span)+.58*s.gust);
    // Short waves chop lamplight into dashes; long ones would melt it.
-   vec2 offset=daylight?vec2(.059,.18)*s.slope:vec2(.03,.40)*mix(s.quick+.16*s.slope,s.slope*.7,rough);
+   vec2 offset=daylight?vec2(.059,.18)*s.slope:mix(vec2(.026,.24)*(s.quick+.35*s.slope),vec2(.03,.28)*s.slope,rough);
    vec4 reflected=textureLod(shoreImage,lookup+offset,lod);
    vec3 tint=daylight?vec3(.67,.756,.805):vec3(.91,.855,.769);
    // Transparent black clear gives premultiplied samples across silhouettes.
-   float strength=shoreStrength*falloff*min(.92,.30+1.1*s.fresnel)*(1.-.24*rough);
+   // Black water at your feet mirrors far less than the sheet further out.
+   float strength=shoreStrength*falloff*min(.92,(daylight?.30:mix(.16,.30,rough))+1.1*s.fresnel)*(1.-.24*rough);
    sea+=strength*(reflected.rgb*tint-reflected.a*sea);
    if(!daylight){
-     vec3 lamps=max(textureLod(shoreImage,lookup+offset*1.6,lod+.3+1.3*rough).rgb-.2,vec3(0.));
-     // Only lamps gain from this. Snowy roofs are bright too, but blue.
-     vec3 glow=(max(reflected.rgb-.27,vec3(0.))*.6+lamps*.75)*min(1.,.10+1.8*s.fresnel+rough);
+     vec3 lamps=max(textureLod(shoreImage,lookup+offset*1.6,lod+.3+1.3*rough).rgb-mix(.42,.2,rough),vec3(0.));
+     // Only lamps gain from this. Snowy roofs are bright too, but blue, and
+     // from the quay a floodlit wall must not pass for a lamp either.
+     vec3 glow=(max(reflected.rgb-mix(.45,.27,rough),vec3(0.))*.6+lamps*.75)*min(1.,.25+1.2*s.fresnel+rough);
      sea+=shoreStrength*falloff*vec3(1.,.86,.62)*glow*smoothstep(-.03,.05,reflected.r-reflected.b+lamps.r-lamps.b)*max(vec3(0.),1.-sea);
    }
  }
  #endif
  // Beyond the reflection capture, draw the lamps of the night map out into
  // streaks that run from the shore towards the camera.
- if(!daylight&&shoreStrength<1.){
+ float streaks=daylight?0.:(1.-shoreStrength)*smoothstep(.15,.7,s.span);
+ if(streaks>0.){
    float level=max(1.,length(eye.xz));
    vec2 look=vec2(-eye.x,eye.z)/level;
    // One coarse texel tells the open sea from water off a lit street.
@@ -189,7 +193,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
      }
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.03,.5-max(abs(st.x-.5),abs(st.y-.5)));
      float broken=clamp(.62+5.5*(s.swell.z+s.chop.z),.06,2.1);
-     sea+=(1.-shoreStrength)*lamps*broken*2.3;
+     sea+=streaks*lamps*broken*2.3;
    }
  }
  sea+=pock*(daylight?vec3(.30,.33,.34)*skyLight:vec3(.10,.12,.16));
@@ -197,10 +201,12 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
  // Whitecaps where a gust steepens the swell, and foam that laps the shore
  // in broken patches instead of drawing an outline around it.
  float froth=0.;
- if(s.span<7.&&(s.span>.06||offshore<9.)){
+ // Most crests never break, so only the steep ones pay for the noise.
+ float ridge=s.swell.z*.75+s.chop.z*.85+(s.gust-.70)*.6;
+ if(s.span<7.&&(offshore<9.||s.span>.06&&ridge>.16)){
    float fleck=textureGrad(noise,wind*.11,dx*.11,dy*.11).r;
    float torn=fleck+textureGrad(noise,wind*.027,dx*.027,dy*.027).r-1.;
-   froth=smoothstep(.36,.52,s.swell.z*.75+s.chop.z*.85+(s.gust-.70)*.6+torn*.3)*.5*smoothstep(.06,.3,s.span);
+   froth=smoothstep(.36,.52,ridge+torn*.3)*smoothstep(.16,.22,ridge)*.5*smoothstep(.06,.3,s.span);
    if(offshore<9.){
      float lace=clamp(1.+torn-fleck,0.,1.);
      float surge=sin(waveTime*.7+lace*9.);
