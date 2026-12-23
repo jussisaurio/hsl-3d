@@ -216,5 +216,7 @@ function splitVertices({ vertices, normals, indices }, owner) {
     v.set(vertices.subarray(at * 5, at * 5 + 5), (used + i) * 5);
     n.set(normals.subarray(at * stride, at * stride + stride), (used + i) * stride);
   }
-  return { vertices: v, normals: n, indices: next, wall: Float32Array.from(wall) };
+  // Most sheets fit 16-bit indices. 65535 is reserved for primitive restart.
+  const packed = wall.length <= 65535 ? Uint16Array.from(next) : next;
+  return { vertices: v, normals: n, indices: packed, wall: Float32Array.from(wall) };
 }
