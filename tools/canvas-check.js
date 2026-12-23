@@ -71,6 +71,13 @@ try {
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
         return data.filter((_, i) => i % 4 === 0);
       }
+      // The first frames of a page wait for the last pass to link.
+      renderer.setSize(64, 64);
+      for (const end = performance.now() + 5000; performance.now() < end;) {
+        renderCity(renderer, scene, camera, 0.7);
+        if (pixels(64, 64).some((c) => c)) break;
+        await new Promise(requestAnimationFrame);
+      }
       const sizes = [];
       for (const [w, h] of [
         [256, 128],
