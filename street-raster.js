@@ -14,7 +14,7 @@ export function paintStreets({
 }) {
   const roads = [];
   paths("transportation", (p, s, a) => {
-    if (s.class === "pier") stroke(p, 2.1, day ? "#897f70" : "#283143");
+    if (s.class === "pier") stroke(p, day ? 1.2 : 2.1, day ? "#6d655a" : "#283143");
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     const w = mapWidths[s.class];
     if (w) roads.push({ p, w, a, type: s.class });
