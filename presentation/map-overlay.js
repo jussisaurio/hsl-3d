@@ -133,7 +133,10 @@ export function createMapOverlay({
           p.y >= -60 &&
           p.y < h + 60
         ) {
-          places.push({ ...p, name: n, w: nameWidth(n), opacity: rise(age - 700, Math.hypot(a - x, b - z)) });
+          // The bars along the top cover what lies under them.
+          const top = regional ? 1 : MathUtils.smoothstep(p.y, 66, 96);
+          const opacity = top * rise(age - 700, Math.hypot(a - x, b - z));
+          if (opacity > 0.05) places.push({ ...p, name: n, w: nameWidth(n), opacity });
         }
       }
     }
