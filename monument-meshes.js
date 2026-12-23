@@ -18,6 +18,7 @@ import * as music from "./music-centre.js";
 import * as museum from "./national-museum.js";
 import * as theatre from "./national-theatre.js";
 import * as ateneum from "./ateneum.js";
+import * as chapel from "./kamppi-chapel.js";
 
 const models = {
   uspenski: [uspenski.uspenskiModel, uspenski.uspenskiLamps],
@@ -34,6 +35,7 @@ const models = {
   "national-museum": [museum.nationalMuseumModel, museum.nationalMuseumLamps],
   "national-theatre": [theatre.nationalTheatreModel, theatre.nationalTheatreLamps],
   ateneum: [ateneum.ateneumModel, ateneum.ateneumLamps],
+  "kamppi-chapel": [chapel.kamppiChapelModel, chapel.kamppiChapelLamps],
   "stadium-tower": [stadium.stadiumTowerModel, stadium.stadiumTowerLamps],
 };
 // Every monument of a tile in one draw. All share the palette of the opening
@@ -46,8 +48,9 @@ export function monumentTile(sites, grid, finishes) {
     const { x, z, yaw } = site.survey, c = Math.cos(yaw), s = Math.sin(yaw);
     const west = Math.floor(x / span) * span, north = Math.floor(z / span) * span;
     const kit = monumentKit(colours.lookup);
-    model(classical(kit), (u, w) => localHeight(grid, x + c * u + s * w - west, z + c * w - s * u - north));
-    return kit.finish(site, lamps());
+    const surface = (u, w) => localHeight(grid, x + c * u + s * w - west, z + c * w - s * u - north);
+    model(classical(kit), surface);
+    return kit.finish(site, lamps(surface));
   });
   return { mesh: joinSites(meshes), finishes: { palette: colours.palette, used: colours.used } };
 }
