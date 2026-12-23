@@ -28,6 +28,8 @@ The map is silent about courtyards and about the strip between a pavement and it
 
 `presentation/street-surface.js` shades the road strips. The road is the reference plane and the pavement stands 12.5 cm above it. The shader follows the view ray to the kerb face or the flags, so the kerb has height and parallax without extra triangles. The vertical face fades out at 130 m. Each strip settles on the colour of its class as its details become smaller than a pixel. Lane markings and crossings keep their average brightness until the strips end at 470 m. `road-strips.js` lays plain asphalt over the mouth of each side street, where a wider road would otherwise draw its kerb. `crossings.js` adds a lowered kerb and warning studs to zebra crossings.
 
+At night `groundNight` lights the same colours with the lamps of the night map. Only what is brighter than the map's own paint counts as light, so the paving between two lamps stays dark. One texture slot, `base`, holds that map from dusk to dawn.
+
 In rain the ground darkens and mirrors its surroundings. The night map already has a bright spot under every lamp. `wetLamps` looks that spot up where the reflected ray reaches lamp height. On dry nights `dryLamps` reads one blurred spot instead, for the glow that rough stone scatters towards the viewer.
 
 Street positions, parks, squares and crossings come from the map. Stone patterns, pavement widths, kerbs, utility covers, drains, patches, cracks and leaves are illustrative.
