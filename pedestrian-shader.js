@@ -221,7 +221,7 @@ const loadPaint = `
      }else{
        // From a terrier to a retriever.
        float size=.62+.5*fract(dye*7.3);
-       vec3 fur=dye<.3?vec3(.06,.052,.047):dye<.55?vec3(.42,.27,.14):dye<.78?vec3(.23,.14,.085):vec3(.52,.42,.3);
+       vec3 fur=dye<.3?vec3(.095,.082,.072):dye<.55?vec3(.42,.27,.14):dye<.78?vec3(.23,.14,.085):vec3(.52,.42,.3);
        pigment=fur;
        vec3 neck=vec3(0.,.47,.33);
        if(kind==23.){

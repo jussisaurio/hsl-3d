@@ -223,7 +223,7 @@ export function passenger(
     return edge[k] + (edge[k + 1] - edge[k]) * (u - k);
   };
   const cut = loft(
-      [0, 0.22, 0.7, 1],
+      [0, 0.66, 0.89, 1],
       round,
       (t, s, c, i) => {
         const from = at(i) + 0.006 * parting * s;

@@ -855,21 +855,15 @@ const paintShader = new T.ShaderMaterial({
    }
    CABIN_LIGHT;
    if(finish==${headFinish.hair}.) {
-     // Group fibres into locks that curl away from the crown. Attenuate
-     // each frequency separately as its period drops below two pixels.
-     #ifdef ARTICULATED
-     float sweep=-1.;
-     #else
-     float sweep=1.;
-     #endif
-     float t=local.y-2.067;
-     float u=local.x+sweep*(.49*t+2.7*t*t)+.002*sin(111.*local.y);
-     float phase=491.*u+1.8*sin(165.*u)+.67*sin(394.*u+local.y*92.);
-     float fine=1210.*u+2.*sin(phase);
-     float locks=sin(phase)*(1.-smoothstep(.95,3.8,fwidth(phase)));
-     float fibre=sin(fine)*(1.-smoothstep(.95,3.8,fwidth(fine)));
+     // Locks fall from the crown all round the head, whichever seat it is
+     // in. Each frequency fades as its period drops below two pixels.
+     vec3 q=normalize(coachNormal);
+     float a=atan(q.x,q.z),wide=length(fwidth(q.xz))/max(.04,length(q.xz));
+     float phase=31.*a+1.6*sin(7.*a+local.y*23.)+.8*sin(17.*a);
+     float locks=sin(phase)*(1.-smoothstep(.9,3.2,38.*wide));
+     float fibre=sin(173.*a+2.*sin(phase))*(1.-smoothstep(.9,3.2,190.*wide));
      float satin=pow(max(0.,dot(normalize(coachNormal),normalize(vec3(.24,.56,-1.)))),12.);
-     c*=.71+.135*locks+.215*fibre+.22*max(0.,n.y);
+     c*=.76+.1*locks+.13*fibre+.24*max(0.,n.y);
      c+=vec3(.018,.016,.014)*satin*(1.+.44*locks+.57*fibre);
    }
    if(finish==${headFinish.skin}. && faceReady){
@@ -971,9 +965,10 @@ const paintShader = new T.ShaderMaterial({
    }
    CARRIAGE_LIGHT;
    if(finish==${headFinish.hair}.){
-     float sweep=local.x+.18*local.y+.008*sin(19.*local.y);
-     float lock=sin(367.*sweep+sin(595.*sweep))*(1.-smoothstep(.003,.011,fwidth(sweep)));
-     c*=.53+.15*lock+.29*max(0.,n.y);
+     vec2 q=vec2(dot(n,cabinX),dot(n,cabinZ));
+     float a=atan(q.x,q.y),wide=length(fwidth(q))/max(.04,length(q));
+     float lock=sin(31.*a+1.6*sin(7.*a+local.y*23.))*(1.-smoothstep(.9,3.2,38.*wide));
+     c*=.56+.1*lock+.29*max(0.,n.y);
      c+=vec3(.034,.031,.028)*pow(max(0.,dot(n,normalize(vec3(.39,.75,.49)))),7.);
    }
    CARRIAGE_FINISH;
