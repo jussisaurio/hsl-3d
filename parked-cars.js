@@ -2,12 +2,12 @@ import { assetFetch as fetch } from "./asset-url.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { baysOf, rack, rackFrame } from "./domain/parking.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
-import { carDesigns, isTaxi, lorry } from "./domain/road-car.js";
+import { carDesigns, isTaxi } from "./domain/road-car.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
 import { carLook } from "./car-fleet.js";
 import { heightAt } from "./terrain.js";
 
-const cell = 80, vacancy = 0.17, cycling = 0.045, unloading = 0.24, deliveries = 0.1;
+const cell = 80, vacancy = 0.17, cycling = 0.045, unloading = 0.24;
 const taxiShapes = Array.from({ length: 400 }, (_, i) => (i + 0.5) / 400).filter(isTaxi);
 const key = (i, j) => i * 4096 + j;
 
@@ -30,7 +30,7 @@ export function parkedAt({ x, z, dx, dz }) {
   };
 }
 
-// Everybody at one stretch of kerb. A lorry on its round takes two spaces.
+// Everybody at one stretch of kerb.
 export function* atKerb(row) {
   const spaces = [...baysOf(row)], random = stream(laneSeed(row.slice(0, 3)));
   random();
@@ -43,23 +43,15 @@ export function* atKerb(row) {
     }
     return;
   }
-  const at = spaces.length > 3 && random() < deliveries ? 1 + Math.floor(random() * (spaces.length - 2)) : Infinity;
-  for (let i = 0; i < spaces.length; i++) {
-    const { x, z, dx, dz } = spaces[i];
-    if (i === at - 1) {
-      const next = spaces[i + 1];
-      yield { x: (x + next.x) / 2, z: (z + next.z) / 2, dx, dz, lorry: true, tone: random(), alpha: 1, matrix: null };
-      i++;
-      continue;
-    }
-    const car = parkedAt(spaces[i]);
+  for (const space of spaces) {
+    const car = parkedAt(space);
     if (car) yield car;
   }
 }
 // The ground a car or a full rack covers, in the frame format that shelters
 // and street furniture share.
-export function groundOf({ x, z, dx, dz, look, lorry: heavy }, y = 0) {
-  const { half: halfLength, width: halfDepth } = heavy ? lorry : look ? carDesigns[look.kind]
+export function groundOf({ x, z, dx, dz, look }, y = 0) {
+  const { half: halfLength, width: halfDepth } = look ? carDesigns[look.kind]
     : { half: rackFrame.halfLength, width: rackFrame.halfDepth };
   return { x, z, y, c: dx, s: dz, boxes: [{ x: 0, z: 0, halfLength, halfDepth }] };
 }
@@ -123,7 +115,6 @@ export async function kerbside(fleet, cycles) {
       const car = near[i], opacity = trafficOpacity(car, street, radius);
       if (opacity <= 0.01) continue;
       if (car.look) fleet.park(car, opacity);
-      else if (car.lorry) fleet.unload(car, opacity);
       else if (!fleet.hidden(car.x, car.z) && cycles.rack(car)) fleet.shade(car.matrix, 1, 0.42);
     }
     cycles.draw(eye);

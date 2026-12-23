@@ -477,6 +477,8 @@ void main(){
  lens=vec4(0.);viewer=vec3(0.);
  vec3 p=vec3(hand*(lamp.x*.62+min(lamp.y,body.y)*.38),.5*(lamp.z+lamp.w),front*(body.x-.02));
  p.y+=p.z*motion.z-p.x*motion.w;
+ // A bicycle carries its lamps inside its wheels, a scooter high and low.
+ if(body.y<.5)p.yz=front>0.?vec2(.9+.09*motion.x,.42):vec2(.69-.44*motion.x,-.75);
  vec4 w=instanceMatrix*vec4(p,1.);
  vec3 eye=cameraPosition-w.xyz;
  float range=length(eye);
@@ -548,7 +550,7 @@ void main(){
      float limit=11.5+2.*smoothstep(.0,2.5,-q.x);
      float throwLight=smoothstep(.1,1.7,ahead)*(1.-smoothstep(limit*.42,limit,ahead))/(1.+ahead*.085);
      float side=1.-smoothstep(body.y+1.5,body.y+2.4,a.x);
-     glow=vec3(.15,.158,.168)*pair*throwLight*side*(1.+.5*roadFilm);
+     glow=vec3(.19,.198,.208)*pair*throwLight*side*(1.+.5*roadFilm);
    }
    float behind=-q.y-body.x+.12;
    if(behind>0.){
@@ -573,7 +575,7 @@ void main(){
      glow+=lamp*streak*schlick*aim*lens.w*(.45+.75*grain)*1.5;
    }
  }
-  // Amber lamps tint the road around a stopped van and sweep it by a gritter.
+  // Amber lamps tint the road around a stopped van.
  if(state.z>=6.){
    float round=length(max(a-body.yx*.8,0.)),beat=step(.5,fract(waveTime*1.45));
    glow+=vec3(.30,.135,.016)*exp(-round*round*.9)*beat*(1.-smoothstep(body.y+1.6,body.y+2.4,a.x));

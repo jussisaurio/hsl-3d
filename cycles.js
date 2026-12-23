@@ -90,7 +90,7 @@ void main(){
  float hit=exposureAt(world,n,1.),sun=hit*max(0.,dot(n,sunVector));
  float shine=cloth?0.:pow(max(0.,dot(n,normalize(sunVector+view))),kind<1.5?50.:24.)*hit;
  vec3 light=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y)+vec3(.70,.60,.52)*sun
-   :mix(vec3(.20,.175,.175),vec3(.38,.385,.47),.5+.5*n.y)+1.35*localLamp(world,n,view,cloth?0.:.4)+passingLight(world,n);
+   :mix(vec3(.31,.275,.27),vec3(.60,.60,.70),.5+.5*n.y)+1.7*localLamp(world,n,view,cloth?0.:.4)+passingLight(world,n);
  vec3 c=pigment*light+(daylight?.5*shine:0.);
  if(cloth){float rim=1.-max(0.,dot(n,view));c+=pigment*light*.35*rim*rim;}
  #ifdef SNOW

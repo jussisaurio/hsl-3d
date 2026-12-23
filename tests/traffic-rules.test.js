@@ -4,7 +4,6 @@ import test from "node:test";
 import { laneRoom } from "../domain/lane-layout.js";
 import { parseRouteFile } from "../domain/route-assets.js";
 import { project } from "../domain/grid.js";
-import { envelopeOf, isLorry, lorry, roadCar } from "../domain/road-car.js";
 import { noticing, phase, stopLines } from "../simulation/signal-cycle.js";
 import { clearance, createTrafficSolver, pickUp, queueGap, startGap } from "../simulation/traffic-motion.js";
 import { makeCars, packPath } from "../simulation/traffic-routes.js";
@@ -170,7 +169,6 @@ test("simulated traffic keeps to its part of the real streets", async () => {
 
 test("the real streets run for minutes without a collision or a jam", async () => {
   const cars = makeCars(await read("traffic.json")), advance = createTrafficSolver();
-  assert(cars.some((c) => isLorry(c.shape) && c.half === lorry.half) && envelopeOf(0.5) === roadCar.halfEnvelope);
   let shown = [], still = 0, seen = 0, faded = 0;
   for (let i = 0; i < 15 * 180; i++) {
     shown = advance(cars, { x: 170, z: 430, radius: 700, dt: 1 / 15, vehicles: [], now: i / 15 }, shown);

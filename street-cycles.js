@@ -71,7 +71,7 @@ export async function streetCycles(fleet, arrive) {
       for (const r of riders) {
         if (fleet.hidden(r.px, r.pz)) continue;
         const matrix = batches.ride(r);
-        if (matrix) fleet.shade(matrix, footing.cycle, r.alpha, 0, 1 + Math.min(0.99, r.speed / 26));
+        if (matrix) fleet.shade(matrix, footing.cycle, r.alpha, 0, 1 + Math.min(0.99, r.speed / 26), +r.scooter);
       }
       for (const group of groups) {
         if ((group.x - eye.x) ** 2 + (group.z - eye.z) ** 2 > cycleReach.scooters ** 2 || fleet.hidden(group.x, group.z)) continue;

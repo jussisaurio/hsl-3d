@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { bicycle, bike, cycleBone, cycleFinish, scooter } from "../cycle-model.js";
-import { carDesigns, lorry } from "../domain/road-car.js";
 import { cycleStand, rack, rackFrame, rackRoom, scooterGroup } from "../domain/parking.js";
 import { shin, thigh } from "../domain/pedestrian-rig.js";
 import { atKerb, groundOf } from "../parked-cars.js";
@@ -25,7 +24,7 @@ function between(a, b) {
   );
 }
 
-test("bicycles, cars, vans and lorries at the kerb keep clear of each other", async () => {
+test("bicycles, cars and vans at the kerb keep clear of each other", async () => {
   // The frame of a rack holds the drawn bicycles, however they lean.
   const { position, part } = bicycle().attributes;
   let long = 0, wide = 0;
@@ -52,7 +51,7 @@ test("bicycles, cars, vans and lorries at the kerb keep clear of each other", as
       cells.has(k) ? cells.get(k).push(all.at(-1)) : cells.set(k, [all.at(-1)]);
     }
   const count = (test) => all.filter(({ car }) => test(car)).length;
-  assert(count((c) => c.bikes) > 500 && count((c) => c.lorry) > 100 && count((c) => c.hazard) > 100 && count((c) => c.waiting) > 100);
+  assert(count((c) => c.bikes) > 500 && count((c) => c.hazard) > 100 && count((c) => c.waiting) > 100);
   for (const a of all) {
     const i = Math.floor(a.car.x / 14), j = Math.floor(a.car.z / 14);
     for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++)
@@ -176,16 +175,14 @@ test("shared scooters stand in groups on the pavement", async () => {
     for (let i = 1; i < group.length; i++)
       assert(Math.hypot(group[i].x - group[i - 1].x, group[i].z - group[i - 1].z) > scooterGroup.pitch - 0.2);
   }
-  assert(lorry.half > Math.max(...carDesigns.map((c) => c.half)));
 });
 
 test("no shader input of the fleet hides a function of the shared light", async () => {
   const { InstancedMesh } = await import("three"), { litSource } = await import("../lit-shader.js");
-  const { cycles } = await import("../cycles.js"), { lorries } = await import("../lorries.js");
+  const { cycles } = await import("../cycles.js");
   const meshes = [], group = { add: (mesh) => meshes.push(mesh) };
   cycles(group);
-  lorries(group);
-  assert(meshes.every((mesh) => mesh instanceof InstancedMesh) && meshes.length === 4);
+  assert(meshes.every((mesh) => mesh instanceof InstancedMesh) && meshes.length === 3);
   for (const { material } of new Set(meshes)) for (const stage of ["vertex", "fragment"]) {
     const source = litSource(material[stage + "Shader"], stage);
     const functions = new Set([...source.matchAll(/^\s*(?:void|float|bool|vec[234])\s+(\w+)\s*\(/gm)].map((m) => m[1]));

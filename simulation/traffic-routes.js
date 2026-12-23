@@ -1,5 +1,5 @@
 import { laneSeed, stream } from "./street-random.js";
-import { envelopeOf } from "../domain/road-car.js";
+import { roadCar } from "../domain/road-car.js";
 import { laneCentre } from "./signal-cycle.js";
 
 // Uniform spacing in metres along the lane. The route worker transfers
@@ -123,7 +123,7 @@ export function makeCars(routes, retainPaths = false) {
         alpha: 0,
         waiting: 0,
         crossingRoom: Infinity,
-        half: envelopeOf(shape),
+        half: roadCar.halfEnvelope,
         // Establish one layout for active and distant cars. Start pose
         // fields as doubles before the first sub-metre interpolation.
         x: -0,
