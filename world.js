@@ -51,7 +51,7 @@ import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
 import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
-import { displayMaterial, compileCity, cityCompileTarget } from "./optics.js";
+import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
 import { walkers } from "./street-population.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { mountCatenary } from "./catenary.js";
@@ -471,8 +471,6 @@ function assembleTile(entry, data, tex) {
   if (grove.length && !entry.updateGrove) plant(entry,data);
   if (!entry.ground) groundMesh(entry,data,tex);
   const ground = entry.ground;
-  // Lighting can change during the staged uploads.
-  nightGround.lighting(entry, daylight.value, inTwilight());
   reflectBank(group,ground,entry.grid);
   entry.updateLawn ??= lawn(entry, data.lawn);
   if (!data.horizon) return;
@@ -797,6 +795,18 @@ export function build(root, renderer, camera) {
   });
 }
 
+// The tile replaces a simpler picture of the same streets, so it cannot leave
+// a gap for a program that is still linking. Markets, the port and late
+// landmarks have programs that no resident tile brought along.
+async function linkTile({ group, quality }, renderer, camera) {
+  const fresh = new Map();
+  group.traverse((object) => {
+    const { material } = object;
+    if (material?.isMaterial && !renderer.properties.has(material)) fresh.set(material, object);
+  });
+  await linkReady(renderer, [...fresh.values()], camera, quality, scene);
+}
+
 async function stageTile(entry, data, renderer, camera) {
   let tex;
   try {
@@ -819,6 +829,10 @@ async function stageTile(entry, data, renderer, camera) {
       await new Promise(requestAnimationFrame);
     if (!stillWanted()) return;
     assembleTile(entry, data, tex);
+    await linkTile(entry, renderer, camera);
+    if (!stillWanted()) return;
+    // Lighting can change during the staged uploads.
+    nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     publish(entry, data);
     if (entry.range < 1600) {
