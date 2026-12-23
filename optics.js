@@ -2,7 +2,7 @@ import {renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
-import { aimShafts, gradeGLSL, shaftGLSL, shaftUniforms } from "./sun-shafts.js";
+import { aimShafts, finishGLSL, glowGLSL, shaftGLSL, shaftUniforms } from "./sun-shafts.js";
 
 // The map uses display-referred materials everywhere, including when its
 // destination is an offscreen render target. Keep Three's basic props in
@@ -30,61 +30,58 @@ vec2 sourceUV(vec2 uv){
  return min(uv,vec2(1.)-.5*pixel)*sourceScale;
 }`;
 // Reconstruct view-space positions from the actual camera, including the
-// off-axis mobile composition. Use the smaller of the two depth gradients
-// to keep the horizon from contaminating normals on the edge of a building.
+// off-axis mobile composition. The half-size image keeps the plain colour
+// beside the occlusion, so the composite can take its glow and its local
+// contrast from the same four reads.
 const gather = `
 varying vec2 st;
 uniform sampler2D frame,depths;
 ${sourceUV}
 uniform vec2 rayScale,depthScale;
 uniform vec3 rayOrigin;
-uniform float dayShare;
 // The inverse perspective matrix is sparse, even with a shifted
-// principal point. Share its centre ray across all 17 depth reads.
-vec3 positionAt(vec2 uv,vec3 ray){
- float d=textureLod(depths,sourceUV(uv),0.).r;
+// principal point. Share its centre ray across all nine depth reads.
+float depthAt(vec2 uv){return textureLod(depths,sourceUV(uv),0.).r;}
+vec3 positionAt(float d,vec3 ray){
  return ray/(depthScale.x*(d*2.-1.)+depthScale.y);
-}
-vec3 gradient(vec3 p,vec2 origin,vec3 ray,vec2 stepUV){
- vec3 delta=vec3(2.*rayScale*stepUV,0.);
- vec3 l=p-positionAt(origin-stepUV,ray-delta);
- vec3 r=positionAt(origin+stepUV,ray+delta)-p;
- return abs(l.z)<abs(r.z)?l:r;
 }
 float contact(){
  vec2 uv=(floor(st/pixel)+.5)*pixel;
  vec3 ray=rayOrigin+vec3(rayScale*(uv*2.-1.),0.);
- vec3 p=positionAt(uv,ray);
+ float d=depthAt(uv);
+ if(d>=1.)return 0.;
+ vec3 p=positionAt(d,ray);
  if(p.z< -2300.)return 0.;
- vec3 tangent=gradient(p,uv,ray,vec2(pixel.x,0.));
- vec3 bitangent=gradient(p,uv,ray,vec2(0.,pixel.y));
- vec3 N=normalize(cross(tangent,bitangent));
  // At arm's length a metre-wide kernel projects hundreds of pixels,
  // leaving sharp, displaced silhouettes behind hands and headrests.
- float radius=min(10.,max(.085,-p.z*mix(.039,.019,smoothstep(8.,65.,-p.z))));
- float pixels=clamp(radius/(-p.z*pixel.y*.8284),3.,48.);
- // Interleave the sample spiral over adjacent half-resolution texels.
+ float radius=min(14.,max(.085,-p.z*mix(.075,.036,smoothstep(8.,65.,-p.z))));
+ float pixels=clamp(radius/(-p.z*pixel.y*.8284),3.,72.);
+ // Interleave angle and distance over adjacent half-resolution texels.
  // The composite gathers all phases and the sequence stays fixed in time.
  vec2 tile=mod(floor(gl_FragCoord.xy),4.);
- float phase=6.2831853*fract(dot(tile,vec2(.25,.5625)));
+ float phase=3.1415927*fract(dot(tile,vec2(.25,.5625)));
+ float jitter=.35+.65*fract(dot(tile,vec2(.5625,.25)));
  vec2 direction=vec2(cos(phase),sin(phase));
  float ao=0.;
- for(int i=0;i<12;i++){
-   float t=(float(i)+1.)/12.;
+ for(int i=0;i<4;i++){
+   float t=(float(i)+jitter)*.25;
    vec2 offset=round(direction*(1.+pixels*t*t))*pixel;
-   vec3 v=positionAt(uv+offset,ray+vec3(2.*rayScale*offset,0.))-p;
-   float d2=max(dot(v,v),.0001);
-   float weight=1.-smoothstep(.0,radius*radius,d2);
-   ao+=max(dot(N,v)*inversesqrt(d2)-.13,0.)*weight;
-   direction=mat2(-.73737,.67549,-.67549,-.73737)*direction;
+   vec3 delta=vec3(2.*rayScale*offset,0.);
+   // Two opposite points of any plane lie on one line through its centre,
+   // however steeply it is seen, and their directions cancel. What is left
+   // over measures how far the surface folds, without needing a normal.
+   vec3 a=positionAt(depthAt(uv+offset),ray+delta)-p;
+   vec3 b=positionAt(depthAt(uv-offset),ray-delta)-p;
+   vec2 reach=max(vec2(dot(a,a),dot(b,b)),1e-6);
+   vec3 fold=a*inversesqrt(reach.x)+b*inversesqrt(reach.y);
+   float weight=1.-smoothstep(0.,1.5*radius*radius,max(reach.x,reach.y));
+   if(dot(fold,p)<0.)ao+=max(length(fold)-.13,0.)*weight;
+   direction=vec2(direction.x-direction.y,direction.x+direction.y)*.7071;
  }
- return min(.62,ao*.249);
+ return min(.7,ao*.36);
 }
 void main(){
- vec3 c=texture2D(frame,sourceUV(st)).rgb;
- float peak=max(c.r,max(c.g,c.b));
- float energy=mix(smoothstep(.34,.91,peak),smoothstep(.72,.975,peak),dayShare);
- gl_FragColor=vec4(c*energy,contact());
+ gl_FragColor=vec4(texture2D(frame,sourceUV(st)).rgb,contact());
 }`;
 const blur = `
 varying vec2 st;
@@ -92,32 +89,24 @@ uniform vec2 tap;
 uniform sampler2D glow;
 void main(){
  vec4 sum=vec4(0.);
- for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)sum+=texture2D(glow,st+vec2(float(x),float(y))*tap);
+ for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)sum+=PICK(texture2D(glow,st+vec2(float(x),float(y))*tap));
  gl_FragColor=sum/9.;
 }`;
+const brightBlur = blur
+  .replace("void main(){", "uniform float dayShare;" + glowGLSL + "void main(){")
+  .replace("PICK", "bright");
 // The widest blur carries sun shafts in its otherwise unused alpha.
 const scatterBlur = blur
+  .replace("PICK", "")
   .replace("void main(){", shaftGLSL + "\nvoid main(){")
   .replace("gl_FragColor=sum/9.;", "gl_FragColor=vec4(sum.rgb/9.,shafts(st));");
 const finish = `
 uniform sampler2D frame,glow,wide;
-uniform float dayShare;
 ${sourceUV}
-${gradeGLSL}
+${finishGLSL}
 varying vec2 st;
 void main(){
- vec3 c=texture2D(frame,sourceUV(st)).rgb;
- vec2 dx=vec2(1.,1.)*pixel*1.35;
- vec2 dy=vec2(dx.x,-dx.y);
- vec4 filtered=.25*(texture2D(glow,st+dx)+texture2D(glow,st-dx)+texture2D(glow,st+dy)+texture2D(glow,st-dy));
- vec4 far=texture2D(wide,st);
- vec3 scatter=far.rgb;
- vec3 micro=.25*(texture2D(frame,sourceUV(st+dx)).rgb+texture2D(frame,sourceUV(st-dx)).rgb+texture2D(frame,sourceUV(st+dy)).rgb+texture2D(frame,sourceUV(st-dy)).rgb);
- c+=clamp((c-micro)*.15,-.026,.026);
- c*=vec3(1.)-filtered.a*mix(vec3(.65,.66,.69),vec3(.84,.80,.72),dayShare);
- vec3 spill=mix(.21*filtered.rgb+.68*scatter,.045*filtered.rgb+.117*scatter,dayShare);
- c+=spill*max(1.-c,0.);
- gl_FragColor=vec4(grade(c,far.a,dayShare),1.);
+ gl_FragColor=vec4(finish(texture2D(frame,sourceUV(st)).rgb,nearby(glow,st,pixel),texture2D(wide,st)),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -174,7 +163,7 @@ function createPipeline(samples, portrait = false) {
     resolve = pass(copy);
   const tap1 = { value: new T.Vector2() },
     tap2 = { value: new T.Vector2() };
-  const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
+  const blur1 = pass(brightBlur, { ...uniforms, tap: tap1 }),
     blur2 = pass(scatterBlur, { ...uniforms, glow: { value: halo.texture }, tap: tap2 });
   return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) => {
     // Keep storage stable across gestures. Direct draws occupy the

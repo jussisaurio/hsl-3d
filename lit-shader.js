@@ -25,6 +25,15 @@ vec2 sunThrow(){
  return d*min(1.,1.3/length(d));
 }
 `;
+// Share of the sky a surface faces, from its true geometric normal. A vertex
+// has no neighbours to measure, so it counts as a wall.
+const facing = {
+  vertex: "float upward(vec3 eye){return .5;}",
+  fragment: `float upward(vec3 eye){
+ vec3 n=cross(dFdx(eye),dFdy(eye));
+ return .5+.5*n.y*(dot(n,eye)<0.?-1.:1.)/max(1e-9,length(n));
+}`,
+};
 const reset = "sunHit=sunUsed=.3;selfLit=0.;";
 const entry = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/g;
 const lit = /\b(?:daylight|sunVector|dayMix|lampMix|sunRay|skyLight|sunLight|skyParams|sunSide|starFrame|moonRay|sunThrow)\b/;
@@ -45,7 +54,8 @@ export function litSource(source, stage, dusk = false) {
   const body = source
     .replace(/uniform\s+bool\s+daylight\s*;|const\s+bool\s+daylight\s*=\s*true\s*;/g, "")
     .replace(/uniform\s+bool\s+daylight\s*,/g, "uniform bool ");
-  if (!dusk) return "uniform bool daylight;" + declarations + body;
+  const rig = declarations + facing[stage];
+  if (!dusk) return "uniform bool daylight;" + rig + body;
   const mains = source.match(entry);
   if (mains?.length !== 1) throw Error("Expected one shader entry point");
   const fields = stage === "fragment"
@@ -61,7 +71,7 @@ export function litSource(source, stage, dusk = false) {
   }`
     : fields.map(({ name }, i) => `sum${i}+=share*${name};`).join("");
   const store = fields.map(({ name }, i) => `${name}=sum${i};`).join("");
-  return `bool daylight;${declarations}${body.replace(entry, "void litMain()")}
+  return `bool daylight;${rig}${body.replace(entry, "void litMain()")}
 void main(){
  ${sums}
  for(int rig=0;rig<2;rig++){

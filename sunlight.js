@@ -25,19 +25,25 @@ const depth = new T.MeshBasicMaterial({
   colorWrite: false,
   polygonOffset: true,
   polygonOffsetFactor: 1.6,
-  polygonOffsetUnits: 4,
+  // One unit is 4 cm of the 16-bit map.
+  polygonOffsetUnits: 1,
 });
 export const sunUniforms = {
   sunScroll: { value: new T.Vector2() },
   sunDepth: { value: null },
   sunMatrix: { value: new T.Matrix4() },
   sunParams: { value: new T.Vector3(0, 0, 0) },
+  // Radius of the widest penumbra in map units, and the depth at which a
+  // caster reaches it.
+  sunSoft: { value: new T.Vector2() },
 };
 export const sunlightGLSL = `
 uniform highp sampler2DShadow sunDepth;
 uniform mat4 sunMatrix;
 uniform vec2 sunScroll;
 uniform vec3 sunParams;
+uniform vec2 sunSoft;
+float sunTap(vec3 q,vec2 at,float lift){return texture(sunDepth,q+vec3(at,-lift));}
 float sunVisibility(vec3 p,vec3 normal,float outside){
  // Precomputed shadows belong to one sun position.
  outside=mix(.8,outside,skyParams.z);
@@ -48,16 +54,39 @@ float sunVisibility(vec3 p,vec3 normal,float outside){
  // Measure edge fade before addressing the storage ring. Repeat wrapping
  // keeps all four bilinear depth comparisons continuous across its seam.
  q.xy+=sunScroll;
- q.z-=.000023;
- vec2 d=vec2(.57,.24)*sunParams.x;
- vec2 r=vec2(-d.y,d.x);
- float sun=.25*(texture(sunDepth,q+vec3(d,0.))+texture(sunDepth,q-vec3(d,0.))+
- texture(sunDepth,q+vec3(r,0.))+texture(sunDepth,q-vec3(r,0.)));
+ q.z-=.00003;
+ vec2 d=vec2(.34,.17)*sunParams.x;
+ float sun=.5*(sunTap(q,d,0.)+sunTap(q,-d,0.));
+ // The umbra needs no more than those two. Elsewhere look for a penumbra:
+ // a cone of taps in which each wider ring only counts casters that are
+ // proportionally further away, so an edge softens with the height it
+ // fell from and a shadow stays crisp where it meets its object.
+ if(sun>0.&&sunSoft.x>0.){
+  float far=0.;
+  vec2 r=vec2(.72,.21)*sunSoft.x;
+  far+=sunTap(q,r,sunSoft.y*.75)+sunTap(q,-r,sunSoft.y*.75);
+  r=vec2(-r.y,r.x);
+  far+=sunTap(q,r,sunSoft.y*.75)+sunTap(q,-r,sunSoft.y*.75);
+  if(far<4.){
+   vec2 at=vec2(.96,.28);
+   for(int i=0;i<8;i++){
+    float t=(float(i)+.5)/8.;
+    far+=sunTap(q,at*sqrt(t)*sunSoft.x,sunSoft.y*sqrt(t));
+    at=mat2(-.73737,.67549,-.67549,-.73737)*at;
+   }
+   // Half of the cone is blocked at the silhouette itself. Reach full
+   // shadow there, where the sharp taps take over.
+   sun=min(sun,smoothstep(0.,1.,far/6.-1.));
+  }
+ }
  return mix(outside,sun,(1.-smoothstep(.35,.495,edge))*sunParams.z);
 }
 float exposureAt(vec3 p,vec3 normal,float outside){
+ // A surface that faces away takes no direct light, whatever shades it.
+ float facing=dot(normal,sunVector);
+ if(facing<=0.){sunHit=sunUsed=0.;return 0.;}
  float visible=sunVisibility(p,normal,outside);
- sunHit=sunUsed=visible*max(0.,dot(normal,sunVector));
+ sunHit=sunUsed=visible*facing;
  return visible;
 }
 // Ground colour already includes the midday sun at full exposure. Rough
@@ -118,7 +147,7 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
         ? 1024
         : 2048;
     if (size === 1024) scrollRange = 1300;
-    const depthTexture = new T.DepthTexture(size, size, T.UnsignedIntType);
+    const depthTexture = new T.DepthTexture(size, size, T.UnsignedShortType);
     depthTexture.wrapS = depthTexture.wrapT = T.RepeatWrapping;
     depthTexture.compareFunction = T.LessEqualCompare;
     depthTexture.magFilter = depthTexture.minFilter = T.LinearFilter;
@@ -193,6 +222,10 @@ function redraw(renderer, scene, a, b, width, range) {
     projection(0,0,8,8);
     sunUniforms.sunScroll.value.set(ox/8,oy/8);
     params.y = (width / cache.width) * 1.35;
+    // Penumbrae of a real sun are too narrow to read on a screen. From the
+    // air they are smaller than a texel.
+    if (width > 448) sunUniforms.sunSoft.value.set(0, 0);
+    else sunUniforms.sunSoft.value.set(0.42 / width, 16 / (light.far - light.near));
     sunUniforms.sunMatrix.value.multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse);
     hasStrips = reuse;
     lastX = a;

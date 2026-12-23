@@ -1,25 +1,22 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
-import { gradeGLSL, shaftUniforms } from "./sun-shafts.js";
+import { finishGLSL, shaftUniforms } from "./sun-shafts.js";
 
 // Keep one source-resolution sample before lighting and sharpening.
 // The next frame never feeds an earlier reconstruction back into itself.
 // History alpha carries log eye depth so distant buildings keep precision.
 const resolve = `
 uniform sampler2D currentImage,previousImage,glow,wide;
-uniform bool daylight;
 uniform highp sampler2D currentDepth;
 uniform mat4 previousClip;
 uniform vec2 size, linearize;
 uniform bool valid;
-uniform float dayShare;
-${gradeGLSL}
+${finishGLSL}
 varying vec2 uvScreen;
 void main(){
   vec2 p=uvScreen;
   // Five bilinear taps. Weight the outer neighbours along each axis
-  // by the sample phase so we sharpen less on aligned texels. Keep the
-  // glow offsets diagonal to match the native composition pass.
+  // by the sample phase so we sharpen less on aligned texels.
   vec2 pixel=p*size-.5;
   vec2 f=fract(pixel), origin=floor(pixel)+.5;
   vec2 phase=f*(1.-f);
@@ -30,7 +27,6 @@ void main(){
   vec3 b=texture2D(currentImage,vec2((origin.x+2.)/size.x,center.y)).rgb;
   vec3 d=texture2D(currentImage,vec2(center.x,(origin.y-1.)/size.y)).rgb;
   vec3 e=texture2D(currentImage,vec2(center.x,(origin.y+2.)/size.y)).rgb;
-  vec2 dx=vec2(1.35)/size,dy=vec2(dx.x,-dx.y);
   vec3 lo=min(c,min(min(a,b),min(d,e)));
   vec3 hi=max(c,max(max(a,b),max(d,e)));
   vec3 detail=(c-a)*l.x+(c-b)*r.x+(c-d)*l.y+(c-e)*r.y;
@@ -64,13 +60,7 @@ void main(){
       }
     }
   }
-  vec4 filtered=.25*(texture2D(glow,p+dx)+texture2D(glow,p-dx)+texture2D(glow,p+dy)+texture2D(glow,p-dy));
-  vec4 far=texture2D(wide,p);
-  vec3 scatter=far.rgb;
-  color*=vec3(1.)-filtered.a*(daylight?vec3(.84,.80,.72):vec3(.65,.66,.69));
-  vec3 spill=daylight?.045*filtered.rgb+.117*scatter:.21*filtered.rgb+.68*scatter;
-  color+=spill*max(1.-color,0.);
-  gl_FragColor=vec4(grade(color,far.a,dayShare),1.);
+  gl_FragColor=vec4(finish(color,nearby(glow,p,1./size),texture2D(wide,p)),1.);
 }`;
 const capture = `
 uniform sampler2D currentImage;
@@ -104,7 +94,6 @@ export function temporalCity(scale = 0.75) {
     canvas,
     hasImage = false;
   const u = {
-    daylight,
     dayShare: sky.dayMix,
     ...shaftUniforms,
     glow: { value: null },
