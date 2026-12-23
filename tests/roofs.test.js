@@ -22,30 +22,39 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
     geometry.boundingBox = new T.Box3().setFromArray(framed.vertices.filter((_, k) => k % 5 < 3));
     entry.city.push({ geometry });
   }
-  const total = entry.kits.reduce((sum, kit) => sum + kit.paint.length / 4, 0);
+  const total = entry.kits.reduce((sum, kit) => sum + kit.length / 16, 0);
   mountRoofs(entry);
-  assert.equal(entry.group.children.length, 1, "one draw per tile");
-  const [mesh] = entry.group.children;
+  assert.equal(entry.group.children.length, 2, "one draw for the view and one for the sun");
+  const [mesh, casters] = entry.group.children;
+  assert(!mesh.layers.isEnabled(1) && !casters.layers.isEnabled(0));
+  assert.equal(mesh.geometry.index.count, 18, "three faces to a box");
   fittings ??= mesh.material;
-  assert.equal(mesh.material, fittings);
-  assert.equal(mesh.count, total);
+  assert.equal(mesh.material.vertexShader, fittings.vertexShader);
+  assert.equal(mesh.material.uniforms.daylight, fittings.uniforms.daylight);
+  const { data } = mesh.material.uniforms.kit.value.image, { slot } = mesh.geometry.attributes;
   const matrix = new T.Matrix4(), at = new T.Vector3(), size = new T.Vector3(), turn = new T.Quaternion();
-  const { paint } = mesh.geometry.attributes, box = new T.Box3().makeEmpty();
+  const read = (i) => {
+    const o = i * 16, d = data;
+    matrix.set(d[o], d[o + 4], d[o + 8], d[o + 12], d[o + 1], d[o + 5], d[o + 9], d[o + 13],
+      d[o + 2], d[o + 6], d[o + 10], d[o + 14], 0, 0, 0, 1);
+    matrix.decompose(at, turn, size);
+    return d[o + 15];
+  };
+  const box = new T.Box3().makeEmpty();
   for (const { geometry } of entry.city) box.union(geometry.boundingBox);
   box.expandByVector(new T.Vector3(1, 9, 1));
   const ray = new T.Raycaster();
-  let checked = 0, stray = 0;
+  let checked = 0, stray = 0, solid = 0;
   for (let i = 0; i < total; i++) {
-    mesh.getMatrixAt(i, matrix);
+    const part = read(i);
     assert(matrix.determinant() > 0);
-    matrix.decompose(at, turn, size);
     assert(box.containsPoint(at), key + " " + at.toArray());
     // Central Station and the cathedral keep their own roofs.
     assert(!(at.x >= -95 && at.x <= 266 && at.z >= -560 && at.z <= 414));
     assert(!(at.x >= 640 && at.x <= 830 && at.z >= 310 && at.z <= 526));
     // Chimneys are sunk into the survey and cabinets stand on short legs. Caps and pots stand on
     // the piece below them.
-    if ([parts.brick, parts.plant].includes(paint.getW(i)) && i % 3 === 0) {
+    if ([parts.brick, parts.plant].includes(part) && solid++ % 3 === 0) {
       ray.set(new T.Vector3(at.x, 250, at.z), new T.Vector3(0, -1, 0));
       const roof = ray.intersectObjects(meshes)[0]?.point.y;
       if (!(roof > at.y - 0.7 && roof < at.y + size.y + 0.4)) stray++;
@@ -56,22 +65,32 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
   // The survey has a few roofs under other roofs.
   assert(stray <= checked * 0.03, key + " " + stray + " of " + checked);
   assert(checked > 10, key + " " + checked);
-  // Fewer pieces are drawn from further away, and none is dropped before
-  // it has folded away.
+  // The sun sees only what is wide enough for its map.
+  assert(casters.count > 0 && casters.count < total * 0.35, key + " " + casters.count + " of " + total);
+  // Every piece that has not folded away is listed once, and few others.
   const camera = new T.PerspectiveCamera(), centre = box.getCenter(new T.Vector3());
-  let last = Infinity;
-  for (const height of [0, 300, 500, 800, 1200, 2500]) {
-    camera.position.set(centre.x, box.max.y + height, centre.z);
+  const clip = new T.Matrix4(), frustum = new T.Frustum(), turned = [];
+  for (const height of [0, 60, 300, 500, 800, 2500]) for (const yaw of [0, 0.1, 1.7, 3.6]) {
+    camera.position.set(centre.x - 200, box.max.y + height, centre.z + 100);
+    camera.rotation.set(-Math.min(1.4, height / 500), yaw, 0, "YXZ");
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     trimRoofs(entry, camera);
-    assert(mesh.count <= last);
-    last = mesh.count;
-    for (let i = mesh.count; i < total; i += 97) {
-      mesh.getMatrixAt(i, matrix);
-      matrix.decompose(at, turn, size);
-      assert(reachOf(size.x, size.y, size.z, paint.getW(i)) <= height + 9 + 1e-3);
+    if (height === 0 && yaw !== 0.1) turned.push(mesh.geometry.instanceCount);
+    const drawn = mesh.geometry.instanceCount, listed = new Set(slot.array.subarray(0, drawn));
+    assert.equal(listed.size, drawn);
+    assert.equal(mesh.visible, drawn > 0);
+    let seen = 0;
+    for (let i = 0; i < total; i++) {
+      const part = read(i);
+      if (at.distanceTo(camera.position) >= reachOf(size.x, size.y, size.z, part)) continue;
+      seen++;
+      if (frustum.containsPoint(at)) assert(listed.has(i), [key, height, yaw, i].join());
     }
+    assert(drawn < seen * 2.2 + 400, [key, height, drawn, seen].join());
+    if (height === 2500) assert.equal(drawn, 0);
   }
-  assert.equal(last, 0);
+  assert(turned.some((n) => n < total * 0.6), [key, "looks away", total, ...turned].join());
   disposeRoofs(entry);
   assert.equal(entry.group.children.length, 0);
 }

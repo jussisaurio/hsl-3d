@@ -20,15 +20,12 @@ try {
   }
   const errors = [];
   const south = new Set();
-  const walls = new Set();
   page.on("response", (r) => {
     if (
       r.ok() &&
-      /\/(?:city|ortho)\/(?:detail\/|low\/)?932[5-9]-4744/.test(r.url())
+      /\/(?:city|ortho)\/(?:base\/|low\/)?932[5-9]-4744/.test(r.url())
     )
       south.add(new URL(r.url()).pathname);
-    if (r.url().includes("/city/walls/") && r.url().endsWith(".webp") && r.ok())
-      walls.add(r.url());
   });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -53,7 +50,6 @@ try {
       name,
     );
     south.clear();
-    walls.clear();
     await page.goto(
       root + "?district=day&view=" + name,
     );
@@ -88,12 +84,7 @@ try {
         max: +elapsed.at(-1).toFixed(1),
       };
     });
-    console.log(
-      name,
-      stats,
-      walls.size,
-      "wall groups",
-    );
+    console.log(name, stats);
     const island = ["church", "beacon", "landing", "berth", "gate"].includes(
       name,
     );
@@ -108,14 +99,8 @@ try {
         [...south].some((s) => s.includes("/ortho/") && s.includes(key)),
         name,
       );
-      if (ground || island)
-        assert(
-          [...south].some(
-            (s) =>
-              s.includes("/city/detail/" + key + "-") && s.endsWith(".bin"),
-          ),
-          name,
-        );
+      // The small photograph that picks the coverings.
+      assert([...south].some((s) => s.includes("/city/base/" + key + "-")), name);
     }
     assert.deepEqual(errors, []);
   }

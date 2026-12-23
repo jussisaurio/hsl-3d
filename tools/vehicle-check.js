@@ -239,10 +239,6 @@ try {
     cores: navigator.hardwareConcurrency,
     mem: navigator.deviceMemory,
     probeFaces: window.probeFaces,
-    pages: performance
-      .getEntriesByType("resource")
-      .filter((r) => r.name.includes("detail/") && r.name.endsWith(".webp"))
-      .map((r) => r.name.split("/").pop()),
   }));
   console.log(stats);
   if (compact) assert.equal(stats.probeFaces, 0);

@@ -48,9 +48,9 @@ import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
-import { windowTemplate } from "./rooms.js";
+import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
-import { createPhotoWarmup } from "./pages-client.js";
+import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
 import { compactDevice, touchScreen } from "./device.js";
@@ -68,7 +68,7 @@ import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
 import { renderCity, compileCity } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
-import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
+import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, benchVisible, cancelStopLabels } from "./stops.js";
 import { updateSun } from "./sunlight.js";
@@ -162,8 +162,10 @@ const drawRoute = onDemand(async () => {
 streetRegister.load();
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene);
-function receiveCrowd({ near, far }) {
-  warmup.crowd(installWalkers(near, far));
+async function receiveCrowd({ near, far }) {
+  const batches = installWalkers(near, far);
+  await paintCrowd();
+  warmup.crowd(batches);
 }
 const traffic = roadTraffic(scene, skyline, renderer, camera);
 build(scene, renderer, camera);
@@ -179,13 +181,11 @@ const updateGulls = onDemand(async () => (await import("./gulls.js")).installGul
   needed: () => daylight.value && camera.position.y < 320,
 });
 const switchLight = $("#lighting");
-let bazaar;
 let shownDay;
 function dressCity() {
   const day = daylight.value;
   if (day === shownDay) return;
   shownDay = day;
-  if (bazaar) bazaar.visible = day;
   document.body.classList.toggle("day", day);
   const label = document.createElement("span");
   label.textContent = day ? "Night" : "Day";
@@ -283,13 +283,14 @@ const linkedLight = rideId
   ? query.get("light") ?? "day"
   : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
 const linkedSky = query.has("sunset")
-  ? parseHelsinki("2026-06-21T21:50") : parseHelsinki(query.get("sky"), Date.now());
+  ? parseHelsinki("2026-06-21T21:50")
+  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
 if (linkedSky !== null) skyClock.set(linkedSky);
 else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
-const linkedSnow = query.has("snow");
+const linkedAurora = query.has("aurora"), linkedSnow = linkedAurora || query.has("snow");
 if (linkedSnow) { winter = 1; setSnow(1, true); loadSnow(); }
 switchLight.addEventListener("pointerenter", () => prepareTwilight());
 switchLight.onclick = () => {
@@ -380,7 +381,7 @@ const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
 const warmup = navigationWarmup({
   renderer, scene, camera, compact, atlas, signals: trafficSignals,
-  template: windowTemplate, field: primeStreetField, photos: createPhotoWarmup(), stops: primeStops,
+  template: windowTemplate, field: primeStreetField, stops: primeStops,
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
   allowed: () => !document.hidden && !regional && !navigating() &&
@@ -409,16 +410,7 @@ function home() {
   session.releaseFollow();
 }
 home();
-const page = document.body.classList;
-const opening = createOpening(
-  !location.search && !navigator.webdriver && !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  () => page.add("open"),
-);
-for (const input of ["pointerdown", "wheel", "keydown"])
-  addEventListener(input, () => {
-    opening.stop();
-    page.add("here");
-  }, { once: true, capture: true });
+const opening = createOpening(document.body.classList);
 function playTour() {
   leaveShip();
   cutCamera();
@@ -771,7 +763,7 @@ const gestures = installMapGestures(canvas, {
   actions: {
     ...cameraInput.gestures, tap: tapMap,
     captureTap(e) {
-      return mapSelection.capture(overlay.capture(
+      return opening.playing ? undefined : mapSelection.capture(overlay.capture(
         mapView.localX(e), mapView.localY(e), e.pointerType === "touch",
       ));
     },
@@ -1032,7 +1024,7 @@ const platform = createStreetPlatform({
   shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
 });
 if (linkedSnow || query.has("rain"))
-  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedSnow ? "snow" : "rain"));
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1054,7 +1046,7 @@ function frame(now, elapsed, targetRate, rate) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   skyClock.sample(now);
-  followSnow(now, scene, camera);
+  followSnow(now, scene, camera, linkedAurora);
   followVariants();
   dial?.render();
   const chip = (skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "") +
@@ -1165,6 +1157,7 @@ function frame(now, elapsed, targetRate, rate) {
   });
   ({ x, z, yaw } = view);
   const { range, cab, bearing } = view;
+  if (seated) models.lean(camera, now);
   transitControls.place(x, z, dist, !!session.selected || regional || mapFocus.playing);
   if (session.walking) {
     movement.hud?.update(now, x, z, yaw, walkSurvey, getOn, faceStop, history, feed);
@@ -1246,7 +1239,7 @@ function frame(now, elapsed, targetRate, rate) {
   );
   // @frame fleet
   models.draw({
-    path: activePath, instrumentTime: tick * 0.25, priority: priority?.label,
+    path: activePath, instrumentTime: tick * 0.25, priority: priority?.label, next: rideExit.active?.call,
     vehicles: inRange, selected: v, x, z, dist, mount, lens: camera, regional,
     hidePreview: session.chasing || rideControls.folded || h <= 650,
   });
@@ -1329,7 +1322,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
     $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
-    warmup.sample(now, rate, targetRate);
+    warmup.sample(now);
     search.refresh();
   }
 }
@@ -1384,8 +1377,7 @@ function startMap(restore) {
       const stalls = market(terrainLayer);
       stalls.visible = false;
       await compileCity(renderer, stalls, camera, mapView.quality, scene);
-      bazaar = stalls;
-      bazaar.visible = daylight.value;
+      stalls.visible = true;
       wake();
     }).catch(error => console.warn("Market unavailable", error));
     import("./keisarinnankivi.js").then(async ({ memorial }) => {

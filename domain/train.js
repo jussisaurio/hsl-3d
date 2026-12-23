@@ -329,7 +329,7 @@ export function compileTrain(design) {
     windowSeat,
     views: {
       driver: {
-        eye: { x: 0, y: 2.64, z: rail.anchors.nose - 0.18 },
+        eye: { x: 0, y: 2.64, z: rail.anchors.nose + 1.11 },
         aim: { x: 0, y: 1.3, z: rail.anchors.nose - 18 },
       },
       side: {

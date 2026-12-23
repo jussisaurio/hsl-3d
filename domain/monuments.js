@@ -1,10 +1,11 @@
-import { keyAt } from "./grid.js";
+import { keyAt, tileSize } from "./grid.js";
 
 // Monuments that join once the map is running. Position and yaw follow the
 // surveyed walls. Survey triangles that lie wholly inside a clearing
 // [west, east, north, south] give way to the model; a trailing true keeps
 // the surveyed roof.
-const site = (id, x, z, yaw, clearing) => ({ id, tile: keyAt(x, z), survey: { x, z, yaw }, clearing });
+// The optional last box holds the parts of the city map the model includes.
+const site = (id, x, z, yaw, clearing, parts) => ({ id, tile: keyAt(x, z), survey: { x, z, yaw }, clearing, parts });
 export const monuments = [
   site("uspenski", 1158.5, 643.9, 0.062, [[-19, 19, -15.5, 29.6]]),
   site("market-hall", 762, 895, 0.055, [[-7.8, 11.5, -31.5, 54.7, true]]),
@@ -12,9 +13,25 @@ export const monuments = [
   site("city-hall", 755, 690, 0.055, [[-20.8, 49.4, 9.8, 12.2, true], [4, 25, 9.8, 17]]),
   site("skywheel", 1085, 848, -0.6, []),
   site("parliament", -317, 209, 0.3, [[13.1, 18.4, -57, 21.4], [-40.6, 14.4, 19.8, 21.4], [-40.6, 14.4, -56.8, -55.6], [-40.6, -39.5, -57, 21.4]]),
+  site("oodi", -51, 53, 0.05, [[-16.4, 17.6, -55, 93.5]], [-30, 18, -59, 93]),
+  site("kiasma", -120, 262, 0.05, [[-41, 16.5, -74, 51]], [-39, 16, -73, 60]),
+  site("rock-church", -766, 153, 0, [[-14.5, 28.5, -32, 15.5]], [-18, 28, -33, 24]),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
+const within = ({ survey: { x, z, yaw }, parts }, px, pz) => {
+  if (!parts) return false;
+  const c = Math.cos(yaw), s = Math.sin(yaw), u = c * (px - x) - s * (pz - z), w = s * (px - x) + c * (pz - z);
+  return u > parts[0] && u < parts[1] && w > parts[2] && w < parts[3];
+};
+// A model stands in for the whole building here, so its surveyed walls and
+// roof wear no balconies, chimneys or skylights of ordinary houses.
+export const replaced = (x, z) => monuments.some((m) => within(m, x, z));
+// Outline points are metres from the corner of their tile.
+export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
+  const west = Math.floor(m.survey.x / tileSize) * tileSize, north = Math.floor(m.survey.z / tileSize) * tileSize;
+  return points.every((p) => within(m, p.x + west, p.y + north));
+});
 
 // Surveyed walls without house windows, as [x, z, radius, paint, greatest
 // height]: the white stands of the stadium, the granite podium of Parliament and the quarried
@@ -24,5 +41,5 @@ const plain = [
   [-317, 209, 78, [0.74, 0.67, 0.62], 10],
   [-766, 153, 40, [0.6, 0.56, 0.52]],
 ];
-export const plainWall = (x, z, height) =>
+export const plainWall = (x, z, height) => replaced(x, z) ? [0.6, 0.6, 0.58] :
   plain.find(([u, w, r, , top = 99]) => height < top && Math.hypot(x - u, z - w) < r)?.[3];

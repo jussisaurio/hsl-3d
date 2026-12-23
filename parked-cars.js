@@ -2,11 +2,13 @@ import { assetFetch as fetch } from "./asset-url.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { baysOf } from "./domain/parking.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
-import { bicycles } from "./bicycles.js";
+import { bicycles, rack } from "./bicycles.js";
+import { carDesigns } from "./domain/road-car.js";
+import { footprintGrid, publishFootprints } from "./domain/footprints.js";
 import { carLook } from "./car-fleet.js";
 import { heightAt } from "./terrain.js";
 
-const cell = 80, vacancy = 0.17, racks = 0.045;
+const cell = 80, vacancy = 0.17, cycling = 0.045;
 const key = (i, j) => i * 4096 + j;
 
 // The place alone decides who parks there, so a street looks the same on
@@ -16,7 +18,7 @@ export function parkedAt({ x, z, dx, dz }) {
   random();
   const use = random();
   if (use < vacancy) return;
-  if (use > 1 - racks) return { x, z, dx, dz, bikes: 3 + Math.floor(random() * 4), seed: random(), alpha: 1, matrix: null };
+  if (use > 1 - cycling) return { x, z, dx, dz, bikes: rack.stands - Math.floor(random() * 3), seed: random(), alpha: 1, matrix: null };
   const along = (random() - 0.5) * 0.5, aside = (random() - 0.5) * 0.12, twist = (random() - 0.5) * 0.03;
   const look = carLook({ shape: random(), paint: random() }, true);
   return {
@@ -24,6 +26,13 @@ export function parkedAt({ x, z, dx, dz }) {
     dx: dx - dz * twist, dz: dz + dx * twist,
     look, alpha: 1, level: 3, spin: random() * 6, steer: (random() - 0.5) * 0.3, matrix: null,
   };
+}
+
+// The ground a car or a full rack covers, in the frame format that shelters
+// and street furniture share.
+export function groundOf({ x, z, dx, dz, look }, y = 0) {
+  const { half: halfLength, width: halfDepth } = look ? carDesigns[look.kind] : { half: 2.45, width: 0.85 };
+  return { x, z, y, c: dx, s: dz, boxes: [{ x: 0, z: 0, halfLength, halfDepth }] };
 }
 
 export async function kerbside(fleet) {
@@ -36,13 +45,25 @@ export async function kerbside(fleet) {
   }
   // Expand a street the first time the camera comes near it.
   const cars = new Map();
+  const solid = footprintGrid(), settled = new Set();
+  // Walkers ask often, so look at the neighbouring blocks only once.
+  publishFootprints("parking", (x, z) => {
+    const i = Math.floor(x / cell), j = Math.floor(z / cell);
+    if (!settled.has(key(i, j))) {
+      settled.add(key(i, j));
+      for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) resident(key(u, v));
+    }
+    return solid.near(x, z);
+  });
   function resident(k) {
     if (cars.has(k)) return cars.get(k);
     const list = [];
     for (const row of cells.get(k) ?? [])
       for (const space of baysOf(row)) {
         const car = parkedAt(space);
-        if (car) list.push(car);
+        if (!car) continue;
+        list.push(car);
+        solid.add(groundOf(car, heightAt(car.x, car.z)));
       }
     cars.set(k, list);
     return list;
@@ -66,18 +87,18 @@ export async function kerbside(fleet) {
           }
     ground = level();
   }
-  const rack = bicycles(fleet.group);
+  const racks = bicycles(fleet.group);
   return function draw(street, eye) {
     const { x, z } = street, radius = trafficRadius(street.range);
-    rack.begin(eye);
+    racks.begin(eye);
     if (!((x - atX) ** 2 + (z - atZ) ** 2 < 60 ** 2) || Math.abs(radius - reach) > 40 || level() !== ground)
       gather(x, z, radius);
     for (let i = 0; i < near.length; i++) {
       const car = near[i], opacity = trafficOpacity(car, street, radius);
       if (opacity <= 0.01) continue;
       if (car.look) fleet.park(car, opacity);
-      else if (!fleet.hidden(car.x, car.z) && rack.add(car)) fleet.shade(car, 0.42);
+      else if (!fleet.hidden(car.x, car.z) && racks.add(car)) fleet.shade(car, 0.42);
     }
-    rack.finish();
+    racks.finish();
   };
 }

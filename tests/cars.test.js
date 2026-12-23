@@ -5,7 +5,7 @@ import { carFinish, carLevels, carModel, carShape, packCorner } from "../car-mod
 import { carDesigns, carKind, isTaxi, roadCar, wheelTrack } from "../domain/road-car.js";
 import { indexVehicle } from "../fleet-buffers.js";
 import { bay, baysOf, clearances } from "../domain/parking.js";
-import { carLook, curve } from "../car-fleet.js";
+import { carLook, curve, rolling } from "../car-fleet.js";
 import { parkedAt } from "../parked-cars.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 
@@ -26,7 +26,8 @@ test("every design fits the solver's envelope and stands on its wheels", () => {
         assert(Math.abs(x) < car.width + 0.2);
       }
       if (level < 3) assert(low >= 0 && low < 0.04, car.name + low);
-      assert(Math.abs(high - car.top[3][1]) < 0.12, car.name + high);
+      // The folded level leaves out the crown, under a pixel where it is used.
+      assert(Math.abs(high - car.top[3][1]) < (level < 3 ? 0.12 : 0.15), car.name + high);
       assert(reach <= car.half + 1e-6 && reach > car.half - 0.15);
       const glass = finish.filter((k) => k === carFinish.glass || k === carFinish.screen).length;
       assert(glass > 0, "Every silhouette keeps its windows");
@@ -37,7 +38,7 @@ test("every design fits the solver's envelope and stands on its wheels", () => {
 test("one topology serves every design at four falling budgets", () => {
   const models = Object.values(carLevels());
   let last = Infinity;
-  for (const [level, limit] of [4600, 2100, 400, 120].entries()) {
+  for (const [level, limit] of [4600, 2100, 400, 50].entries()) {
     const g = models[level], corners = g.attributes.position.count;
     assert(corners / 3 <= limit && corners < last);
     last = corners;
@@ -101,6 +102,45 @@ test("steering reads the bend of the lane", () => {
   const left = curve({ samples, t: 40, length: 78 }, -2, 2);
   assert(Math.abs(left / 4 - 1 / radius) < 1e-3);
   assert(curve({ samples, t: 77, length: 78 }, 2, 26) >= 0);
+});
+
+test("wheels roll without slipping and steer without steps", async () => {
+  const cars = makeCars(JSON.parse(await readFile(new URL("../public/traffic.json", import.meta.url))));
+  const design = carDesigns[0], stride = 0.1;
+  let slip = 0, middle = 0, jerk = 0, apart = 0, tight = 0;
+  for (const { samples, length } of cars.slice(0, 700)) {
+    let last, steer;
+    for (let t = 4; t < length - 4; t += stride) {
+      const i = Math.floor(t / 2) * 5, f = t / 2 - Math.floor(t / 2);
+      const at = (k) => samples[i + k] + (samples[i + 5 + k] - samples[i + k]) * f;
+      const car = { samples, length, t, x: at(0), z: at(1), dx: at(3), dz: at(4) };
+      const pose = rolling(car, design.rear, 1, {});
+      const x = pose.x + pose.dx * design.rear, z = pose.z + pose.dz * design.rear;
+      const bend = curve(car, design.rear - 1.5, design.rear + 1.5) / 3;
+      if (last) {
+        const u = x - last.x, v = z - last.z, d = Math.hypot(u, v);
+        // Sideways part of the rear axle's step, now and with the solver pose.
+        const now = Math.abs(u * pose.dz - v * pose.dx) / d;
+        slip = Math.max(slip, now);
+        const a = car.x + car.dx * design.rear - last.a, b = car.z + car.dz * design.rear - last.b;
+        middle = Math.max(middle, Math.abs(a * car.dz - b * car.dx) / Math.hypot(a, b));
+        jerk = Math.max(jerk, Math.abs(bend - steer) * 2.6);
+        if (Math.abs(bend) > 0.08) tight++;
+      }
+      apart = Math.max(apart, Math.hypot(pose.x - car.x, pose.z - car.z));
+      last = { x, z, a: car.x + car.dx * design.rear, b: car.z + car.dz * design.rear };
+      steer = bend;
+    }
+  }
+  assert(tight > 100, "The sample contains real corners");
+  assert(slip < middle * 0.6, `Rear slip ${slip}, before ${middle}`);
+  assert(jerk < 0.06, "Steering step " + jerk);
+  assert(apart < 0.35, "Distance from the solver's car " + apart);
+  // Far away the drawn car is the solver's.
+  const car = cars[0], i = 50;
+  const pose = { ...car, t: 20, x: car.samples[i], z: car.samples[i + 1], dx: car.samples[i + 3], dz: car.samples[i + 4] };
+  const still = rolling(pose, design.rear, 0, {});
+  assert(Math.hypot(still.x - pose.x, still.z - pose.z) < 0.05);
 });
 
 test("parked cars are fixed by their place and keep out of the way", async () => {

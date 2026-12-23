@@ -130,7 +130,16 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
         vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
         vec2 custom=surface.x==${finish.pole}.?${stopCard.plate.origin}+uv*${stopCard.plate.scale}:${stopCard.display.origin}+uv*${stopCard.display.scale};
         base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
-        if(surface.x==${finish.departure}.)base=vec3(.065,.067,.067)+base*vec3(1.43,.816,.09);
+        if(surface.x==${finish.departure}.){
+          // One diode per texel up close, an even amber line from afar.
+          vec2 dots=custom*${stopCard.width}.;
+          float seen=1.-smoothstep(.25,.6,fwidth(dots.y));
+          float diode=1.-smoothstep(.22,.52,length(fract(dots)-.5));
+          float lit=base.r*mix(1.,.35+1.25*diode,seen);
+          base=vec3(.022,.024,.026)+vec3(.045,.028,.008)*diode*seen
+            +vec3(1.55,.80,.09)*lit*(daylight?1.:1.35)
+            +(daylight?.05:.02)*horizonColor(reflect(-view,N));
+        }
         else if(!daylight)base*=.84;
       }
       if(surface.x==${finish.timetable}.||surface.x==${finish.header}.){

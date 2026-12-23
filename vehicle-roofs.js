@@ -3,12 +3,12 @@ import * as T from "three";
 
 // Materials use the vehicle paint shader's sRGB inputs. All fittings are
 // merged with their coach and use the same articulation and lighting.
-const casing = "#c5cdd1",
+const casing = "#a9b3b8",
   edge = "#8999a1",
-  cover = "#d9dfe1",
+  cover = "#c9d0d2",
   rubber = "#34434d",
   iron = "#4c5d69",
-  alloy = "#a9b5b9",
+  alloy = "#8f9ca2",
   cable = "#29343a",
   ceramic = "#6b4035",
   copper = "#c37a45";
@@ -70,10 +70,12 @@ export function roofEquipment({ box, part, layout, car }) {
   const { centre: z, roof } = car;
   // Offsets are coach-local, with negative longitudinal coordinates forward.
   function block(x, y, t, width, h, depth, tint) {
-    box(x, y, z + t, width, h, depth, tint);
+    // Undersides show only on the raised collector.
+    box(x, y, z + t, width, h, depth, tint, 0, 0, 0, 0, y < 3.7 ? "y" : "");
   }
   function hood(x, t, width, height, depth, tint = casing) {
-    block(x, 3.239, t, width - 0.05, 0.054, depth - 0.05, iron);
+    // A dark plinth stands in for the shadow under the overhanging sheet.
+    block(x, 3.237, t, width + 0.09, 0.036, depth + 0.09, "#14191d");
     part(enclosure(width, height, depth), x, 3.255, z + t, tint);
     return 3.255 + height;
   }
@@ -170,7 +172,15 @@ export function roofEquipment({ box, part, layout, car }) {
   // Current collector. The lower arm folds back from the base to the elbow.
   // The upper fork returns to the centreline so bends do not offset the shoe.
   for (const s of [-1, 1]) {
-    hood(0, s * 3.077, 1.46, 0.206, 1.58);
+    const lid = hood(0, s * 3.077, 1.46, 0.206, 1.58);
+    part(
+      new T.PlaneGeometry(0.62, 1.24).rotateX(-Math.PI / 2),
+      -0.33, lid + 0.006, z + s * 3.077, edge, 4,
+    );
+    block(0.37, lid + 0.012, s * 3.077, 0.5, 0.03, 1.2, iron);
+    // Braking resistor and line filter either side of the collector.
+    hood(-0.4 * s, s * 1.83, 0.62, 0.17, 0.74, s < 0 ? cover : iron);
+    block(0.52 * s, 3.262, s * 1.6, 0.09, 0.07, 1.3, rubber);
     for (const t of [-0.54, 0.54]) {
       const x = 0.52 * s;
       drum(x, 3.28, t, 0.093, 0.138, ceramic);

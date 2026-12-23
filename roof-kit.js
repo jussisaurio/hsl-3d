@@ -1,5 +1,6 @@
+import { replaced } from "./domain/monuments.js";
 import { hash } from "./wall-frames.js";
-import { edges, kinds, kitRanges, parts, reachOf } from "./roof-kinds.js";
+import { edges, kinds, kitTexels, parts } from "./roof-kinds.js";
 
 // Rooftop equipment placed by rule on the measured planes: chimneys along
 // ridges, dormers and skylights on attic slopes, plant on flat roofs. It is
@@ -22,7 +23,7 @@ export function roofKit(planes, { vertices: v, indices }) {
     const { width, length, cos, tx, tz, dx, dz, nx, ny, nz, seed, kind } = plane;
     if (plane.area < 14 || kind === kinds.glass || cos < 0.4 || plane.y0 < 4) continue;
     const centre = [plane.x + (width / 2) * tx + (length / 2) * cos * dx, plane.z + (width / 2) * tz + (length / 2) * cos * dz];
-    if (excluded(...centre)) continue;
+    if (excluded(...centre) || replaced(...centre)) continue;
     const o = indices[plane.members[0] * 3] * 5, sin = Math.sqrt(1 - cos * cos);
     const at = (u, w) => {
       const x = plane.x + u * tx + w * cos * dx, z = plane.z + u * tz + w * cos * dz;
@@ -51,9 +52,8 @@ export function roofKit(planes, { vertices: v, indices }) {
     // An upright box centred on (u, w), or one lying on the slope.
     const add = (part, [x, y, z], w, h, d, color, lying = false, tilt = 0) => {
       const c = lying ? cos : Math.cos(tilt), f = lying ? sin : Math.sin(tilt);
-      items.push({ reach: reachOf(w, h, d, part), paint: [...color, part], matrix: [
-        s * tx * w, 0, s * tz * w, 0, lying || tilt ? dx * f * h : 0, lying || tilt ? c * h : h, lying || tilt ? dz * f * h : 0, 0,
-        dx * c * d, -f * d, dz * c * d, 0, x, y, z, 1] });
+      items.push([s * tx * w, 0, s * tz * w, color[0], dx * f * h, c * h, dz * f * h, color[1],
+        dx * c * d, -f * d, dz * c * d, color[2], x, y, z, part]);
     };
     const roll = (n) => hash(centre[0] * 0.37 + n * 1.71, centre[1] * 0.53 + n * 2.93);
     const drop = length * sin, pitch = Math.acos(cos);
@@ -84,7 +84,7 @@ export function roofKit(planes, { vertices: v, indices }) {
             left--;
           }
       }
-      const count = Math.min(12, Math.ceil(area / 95));
+      const count = Math.min(30, Math.ceil(area / 95));
       for (let n = 0; n < count; n++) {
         const u = width * roll(n * 3 + 1), w = length * roll(n * 3 + 2), pick = roll(n * 3 + 3), p = at(u, w);
         const place = (r) => { if (!free(u, w, r)) return false; busy.push([u, w, r + 0.3]); return true; };
@@ -171,8 +171,7 @@ export function roofKit(planes, { vertices: v, indices }) {
     }
 
     function pipe([x, y, z], tall) {
-      add(parts.plain, [x, y - 0.12, z], 0.19, tall, 0.19, metal);
-      add(parts.plain, [x, y + tall - 0.1, z], 0.34, 0.12, 0.34, dark);
+      add(parts.pot, [x, y - 0.12, z], 0.24, tall + 0.1, 0.24, metal);
     }
     function antenna([x, , z], y) {
       add(parts.plain, [x, y, z], 0.05, 2.7, 0.05, metal);
@@ -181,12 +180,11 @@ export function roofKit(planes, { vertices: v, indices }) {
     function terrace({ p, q, length: l }) {
       const a = at(p[0], p[1]), b = at(q[0], q[1]), x = (b[0] - a[0]) / l, z = (b[2] - a[2]) / l;
       // Rungs run along the third axis, so the railing lies on its side.
-      items.push({ reach: reachOf(1.05, 0.05, l, parts.rungs), paint: [0.16, 0.17, 0.18, parts.rungs], matrix: [
-        0, 1.05, 0, 0, -z * 0.05, 0, x * 0.05, 0, x * l, 0, z * l, 0, (a[0] + b[0]) / 2, a[1] + 0.5, (a[2] + b[2]) / 2, 1] });
+      items.push([0, 1.05, 0, 0.16, -z * 0.05, 0, x * 0.05, 0.17, x * l, 0, z * l, 0.18,
+        (a[0] + b[0]) / 2, a[1] + 0.5, (a[2] + b[2]) / 2, parts.rungs]);
     }
   }
-  const kept = items.filter(({ matrix }) => !excluded(matrix[12], matrix[14])).sort((a, b) => b.reach - a.reach);
-  const matrix = new Float32Array(kept.length * 16), paint = new Float32Array(kept.length * 4);
-  for (const [i, item] of kept.entries()) { matrix.set(item.matrix, i * 16); paint.set(item.paint, i * 4); }
-  return { matrix, paint, counts: kitRanges.map((range) => kept.filter((item) => item.reach > range).length) };
+  const kept = items.filter((item) => !excluded(item[12], item[14])), kit = new Float32Array(kept.length * kitTexels * 4);
+  for (const [i, item] of kept.entries()) kit.set(item, i * kitTexels * 4);
+  return kit;
 }

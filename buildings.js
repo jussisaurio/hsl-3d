@@ -1,5 +1,6 @@
 import { buildingFootprints, defaultBuildingHeight } from "./building-footprints.js";
 import { replacesBuilding } from "./domain/landmarks.js";
+import { modelled } from "./domain/monuments.js";
 import { roofStep, roofCells as cells } from "./domain/roof-grid.js";
 import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
@@ -208,6 +209,12 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       (station?.shelter || openRoof(rings[0], canopies));
     const h = level + (open && (height === defaultBuildingHeight || station?.shelter) ? 3.3 : height),
       min = open ? h - 0.24 : level + bottom;
+    // Surveyed tiles bring a monument that draws these parts. They still
+    // hold their ground, so street furniture and trees keep clear.
+    if (mask && modelled(key, points)) {
+      for (let j = 0; j < triangles.length; j += 3) raster(heights, ...triangles.slice(j, j + 3).map((i) => points[i]), h);
+      continue;
+    }
     if (open) {
       // Inset columns along longer sides keep waiting areas and sight lines open.
       const ring = rings[0];

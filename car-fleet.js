@@ -41,9 +41,9 @@ export function carLook({ shape, paint: tone }, parked = false) {
 
 // Metres from the eye at which each mesh takes over, and instances it holds.
 const levels = (compact) => compact
-  ? [[17, 24], [58, 110], [210, 320], [Infinity, 700]]
-  : [[27, 48], [105, 220], [330, 640], [Infinity, 1800]];
-const step = 2.4, turn = Math.PI * 2;
+  ? [[15, 24], [44, 90], [120, 260], [Infinity, 700]]
+  : [[24, 48], [72, 180], [190, 420], [Infinity, 1800]];
+const turn = Math.PI * 2, horizon = 1600;
 
 export function carFleet(group, models, compact) {
   const map = registrationSheet();
@@ -125,7 +125,7 @@ export function carFleet(group, models, compact) {
   function moving(cars) {
     const levelOf = new Uint8Array(cars), looks = new Array(cars);
     const pace = new Float32Array(cars), dive = new Float32Array(cars), glow = new Float32Array(cars);
-    const seen = new Float64Array(cars);
+    const seen = new Float64Array(cars), pose = {};
     return function drive(actors, street) {
       const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0.001, now - last));
       last = now;
@@ -135,11 +135,14 @@ export function carFleet(group, models, compact) {
         if (hidden(x, z)) continue;
         const opacity = trafficOpacity(car, street, radius);
         if (opacity <= 0.01) continue;
-        const rise = settle(car, x, z);
-        if (unseen()) continue;
         const look = (looks[id] ??= carLook(car));
         const design = carDesigns[look.kind];
-        carMatrix(matrix, 0, position, car, rise, bank(car, x, z));
+        const away = Math.hypot(x - eye.x, z - eye.z);
+        const near = car.samples && away < 140;
+        const body = near ? rolling(car, design.rear, Math.min(1, (140 - away) / 30), pose) : car;
+        const rise = settle(body, body.x, body.z);
+        if (unseen()) continue;
+        carMatrix(matrix, 0, position, body, rise, bank(body, body.x, body.z));
         const distance = position.distanceTo(eye);
         const fresh = now - seen[id] > 0.5;
         seen[id] = now;
@@ -147,12 +150,13 @@ export function carFleet(group, models, compact) {
         const force = fresh ? 0 : Math.max(-5, Math.min(3, (car.speed - pace[id]) / dt));
         pace[id] = car.speed;
         dive[id] += (force - dive[id]) * settleRate;
-        glow[id] += (+car.braking - glow[id]) * (fresh ? 1 : 1 - Math.exp(-dt * 16));
+        // The solver taps the brake from frame to frame. A driver holds it.
+        glow[id] += (+car.braking - glow[id]) * (fresh ? 1 : 1 - Math.exp(-dt * (car.braking ? 18 : 2.6)));
         // Lane curvature in 1/m sets the steering, the lean and, further
         // ahead, the indicator.
         let bend = 0, signal = 0;
-        if (car.samples && distance < 140) {
-          bend = curve(car, -step, step) / (2 * step);
+        if (near) {
+          bend = curve(car, design.rear - 1.5, design.rear + 1.5) / 3;
           const ahead = curve(car, 2, 26);
           signal = ahead > 0.36 ? 2 : ahead < -0.36 ? 4 : 0;
         }
@@ -161,7 +165,7 @@ export function carFleet(group, models, compact) {
         style[2] = Math.min(0.99, glow[id]) + signal;
         style[3] = 1 + Math.min(0.99, car.speed / 26);
         motion[0] = (car.t / design.radius) % turn;
-        motion[1] = Math.max(-0.55, Math.min(0.55, Math.atan(bend * (design.front - design.rear)) * 1.5));
+        motion[1] = Math.max(-0.55, Math.min(0.55, Math.atan(bend * (design.front - design.rear))));
         motion[2] = Math.max(-0.028, Math.min(0.022, dive[id] * 0.0062));
         motion[3] = Math.max(-0.045, Math.min(0.045, -bend * car.speed * car.speed * 0.014));
         levelOf[id] = submit(distance, levelOf[id], look.rgb);
@@ -196,8 +200,10 @@ export function carFleet(group, models, compact) {
     const { x, z } = car;
     if (hidden(x, z)) return;
     position.set(x, car.matrix[13], z);
-    if (unseen()) return;
     const distance = position.distanceTo(eye);
+    // Under three pixels a standing car only costs time. Moving ones stay.
+    opacity *= Math.min(1, (horizon - distance) / 300);
+    if (opacity <= 0.01 || unseen()) return;
     for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
     style[0] = car.look.code;
     style[1] = opacity;
@@ -223,10 +229,36 @@ export function carFleet(group, models, compact) {
   return { map, moving, begin, park, place, shade, hidden, finish, group };
 }
 
+const stride = 5, spacing = 2;
+function onLane({ samples, t, length }, along, out) {
+  const u = Math.max(0, Math.min(length, t + along)) / spacing;
+  const i = Math.min(Math.floor(u), samples.length / stride - 2), f = u - i, a = i * stride, b = a + stride;
+  const dx = samples[a + 3] + (samples[b + 3] - samples[a + 3]) * f, dz = samples[a + 4] + (samples[b + 4] - samples[a + 4]) * f;
+  const n = 1 / Math.hypot(dx, dz);
+  out.x = samples[a] + (samples[b] - samples[a]) * f;
+  out.z = samples[a + 1] + (samples[b + 1] - samples[a + 1]) * f;
+  out.dx = dx * n;
+  out.dz = dz * n;
+  return out;
+}
+const from = {}, to = {};
 // Change of heading between two distances along the lane, positive when the
 // road turns towards the driver's left.
-export function curve({ samples, t, length }, from, to, stride = 5, spacing = 2) {
-  const at = (d) => Math.round(Math.max(0, Math.min(length, t + d)) / spacing) * stride + 3;
-  const a = at(from), b = at(to);
-  return samples[a + 1] * samples[b] - samples[a] * samples[b + 1];
+export function curve(car, near, far) {
+  const a = onLane(car, near, from), b = onLane(car, far, to);
+  return a.dz * b.dx - a.dx * b.dz;
+}
+// The solver moves the middle of a car along its lane. Its rear wheels have
+// to roll without slipping, so the drawn car hangs on its rear axle and the
+// nose swings out, by some 10 cm in the tightest bend.
+export function rolling(car, rear, share, out) {
+  onLane(car, rear, out);
+  out.x += (car.x - out.x + out.dx * rear) * (1 - share) - out.dx * rear;
+  out.z += (car.z - out.z + out.dz * rear) * (1 - share) - out.dz * rear;
+  out.dx += (car.dx - out.dx) * (1 - share);
+  out.dz += (car.dz - out.dz) * (1 - share);
+  const n = 1 / Math.hypot(out.dx, out.dz);
+  out.dx *= n;
+  out.dz *= n;
+  return out;
 }

@@ -5,9 +5,14 @@ import { attendance } from "../domain/attendance.js";
 import { kauppatori } from "../domain/kauppatori.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { locate, steer } from "./walk-cycle.js";
+import { props, streetLife } from "../domain/street-life.js";
+import { youngFaces } from "../domain/portrait-sheet.js";
 import { clearMarketStalls } from "./market.js";
+import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
 
 const maxOffset = 1.27;
+// Shoulder to shoulder with room for both, in metres.
+const beside = 0.76;
 const coat = [
   [0.11, 0.16, 0.22],
   [0.36, 0.34, 0.29],
@@ -48,6 +53,7 @@ export function prepareWalkers(entry, lanes) {
       if (entry.key !== kauppatori.tile || !kauppatori.crossesStalls({ ...lane, offset: 0 }))
         sidewalks.push(lane);
     }
+    const first = people.length;
     const n = Math.floor((length * density) / 24 + random());
     for (let j = 0; j < n; j++) {
       people.push(
@@ -74,6 +80,88 @@ export function prepareWalkers(entry, lanes) {
         }),
       );
     }
+    if (!market) {
+      befriend(first, length, density, seed);
+      bring(first, seed, streetLife((originX + u - x + originX) / 2, (originZ + v - z + originZ) / 2));
+    }
+  }
+  // Some walkers belong together. The head count stays the same: the next
+  // one or two take the pace and lane of the first and walk beside them.
+  function befriend(first, length, density, seed) {
+    const chance = stream(seed ^ 0x51ed270b);
+    const room = (density > 2 ? maxOffset : 0.425) - beside / 2;
+    for (let i = first; i + 1 < people.length; ) {
+      const leader = people[i];
+      const size = chance() > 0.27 ? 1 : i + 2 < people.length && chance() < 0.22 ? 3 : 2;
+      const pause = chance(), at = chance();
+      if (size > 1) {
+        const middle = Math.max(-room, Math.min(room, leader.offset));
+        const speed = Math.min(leader.speed, 1.3) * 0.94;
+        // About half of them stop for a chat on longer lanes.
+        const rest = pause < 0.5 && length > 14 ? speed * (9 + 40 * pause) : 0;
+        const stop = length * (0.3 + 0.4 * at);
+        const start = leader.start + 2;
+        for (let k = 0; k < size; k++) {
+          const p = people[i + k];
+          const behind = k === 2 ? 0.72 : 0;
+          p.party = 1 + (seed + i) % 0x3fffffff;
+          p.attendance = leader.attendance;
+          p.speed = speed;
+          p.offset = middle + (k === 2 ? 0 : (k ? 0.5 : -0.5) * beside);
+          p.start = start - behind;
+          p.rest = rest;
+          p.stop = stop - behind;
+          p.face = k === 2 ? 0 : k ? -1 : 1;
+        }
+      }
+      i += size;
+    }
+  }
+  // Who has a dog, a pram, a suitcase or a child along depends on the place.
+  function bring(first, seed, life) {
+    const chance = stream(seed ^ 0x2f6e2b1);
+    for (let i = first; i < people.length; i++) {
+      const p = people[i], roll = chance(), other = chance();
+      const second = p.party && people[i + 1]?.party === p.party ? people[i + 1] : undefined;
+      const pair = second && people[i + 2]?.party !== p.party;
+      if (pair && roll < life.child) {
+        // A child walks at the hand, and not late at night.
+        second.size = 0.6 + 0.13 * other;
+        second.skin = youngFaces[Math.floor(other * 97) % youngFaces.length];
+        p.attendance = second.attendance = 0.45 + 0.55 * p.attendance;
+        const middle = (p.offset + second.offset) / 2;
+        p.offset = middle - 0.3;
+        second.offset = middle + 0.3;
+        p.speed = second.speed = Math.min(p.speed, 1.02);
+        hold(p, second);
+      } else if (pair && roll < life.child + life.couple) {
+        const middle = (p.offset + second.offset) / 2;
+        p.offset = middle - 0.35;
+        second.offset = middle + 0.35;
+        hold(p, second);
+      } else if (!p.party || pair) {
+        if (other < life.luggage) p.prop = props.luggage;
+        else if (other < life.luggage + life.dog) p.prop = props.dog;
+        else if (other < life.luggage + life.dog + life.pram) {
+          p.prop = props.pram;
+          p.attendance = 0.4 + 0.6 * p.attendance;
+          if (second) second.attendance = p.attendance;
+        }
+      }
+      while (p.party && people[i + 1]?.party === p.party) i++;
+    }
+    let kept = first;
+    for (let i = first; i < people.length; i++) {
+      people[i].attendance /= 1 - life.elsewhere;
+      if (people[i].attendance < 1) people[kept++] = people[i];
+    }
+    people.length = kept;
+  }
+  function hold(a, b) {
+    a.mate = b;
+    b.mate = a;
+    a.grip = new Float32Array(4);
+    b.grip = new Float32Array(4);
   }
   // Steering resolves overlapping neighbours in actor order. Canonicalize
   // once at preparation, away from the frame loop.
@@ -177,7 +265,10 @@ function collectWalkers(
       p.avoidX = p.avoidZ = 0;
     } else {
       locate(p, time);
-      if (!p.market) shelters?.skirtShelter(p);
+      if (!p.market) {
+        skirtFootprints(p);
+        shelters?.skirtShelter(p);
+      }
     }
     const dx = p.ax - x,
       dz = p.az - z;
@@ -283,7 +374,9 @@ export function createFootTraffic(stations = new Map()) {
       platform,
       time,
     );
-    steer(actors);
+    platform?.company?.collect(actors, coat, x, z, radius, time, level, platform);
+    steer(actors, platform?.visitor);
+    clearFootprints(actors);
     clearMarketStalls(actors);
     return actors;
   }

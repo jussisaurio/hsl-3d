@@ -3,6 +3,7 @@
 export const vehicleFinish = Object.freeze({
   window: 1,
   lamp: 2,
+  rubber: 10,
   brakeLamp: 38,
   glazing: 13,
   matte: 15,
@@ -34,6 +35,7 @@ export const coachFinish = Object.freeze({
   key: 57,
   dash: 58,
   hide: 59,
+  paper: 60,
 });
 
 // The bounds worker encloses the same vertices that rotate in the shader.

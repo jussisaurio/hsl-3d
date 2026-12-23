@@ -1,6 +1,6 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
-import { finishGLSL, shaftUniforms } from "./sun-shafts.js";
+import { finishGLSL, shaftUniforms } from "./finish.js";
 
 // Keep one source-resolution sample before lighting and sharpening.
 // The next frame never feeds an earlier reconstruction back into itself.
@@ -33,7 +33,7 @@ void main(){
   vec3 lo=min(c,min(min(a,b),min(d,e)));
   vec3 hi=max(c,max(max(a,b),max(d,e)));
   vec3 detail=(c-a)*l.x+(c-b)*r.x+(c-d)*l.y+(c-e)*r.y;
-  vec3 color=c+clamp(detail+.19*(c-(a+b+d+e)*.25),-.075,.075);
+  vec3 color=c+clamp(detail+.23*(c-(a+b+d+e)*.25),-.08,.08);
   if(valid){
     ivec2 cell=clamp(ivec2(p*size),ivec2(0),ivec2(size)-1);
     float depth=texelFetch(currentDepth,cell,0).r;
@@ -205,7 +205,7 @@ void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
       renderer.setRenderTarget(null);
       const shown = renderer.compileAsync(combine, camera);
       renderer.setRenderTarget(history);
-      return Promise.all([shown, renderer.compileAsync(store, camera)]);
+      return Promise.all([shown, renderer.compileAsync(store, camera)]).then(() => render);
     } finally {
       renderer.setRenderTarget(bound);
     }

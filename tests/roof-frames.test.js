@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { readSheet } from "../survey-sheet.js";
 import { wallFrames } from "../wall-frames.js";
 import { dressRoofs, segmentRoofs, roofFrames } from "../roof-frames.js";
-import { edges, kinds, kitRanges, parts, roofTexels } from "../roof-kinds.js";
+import { edges, kinds, kitTexels, parts, roofTexels } from "../roof-kinds.js";
 
 // A 20 by 10 m house, 6 m to the eaves and 9 m to the ridge, with a flat
 // roofed annexe against one gable.
@@ -80,11 +80,10 @@ test("survey sheets keep roofs, equipment and record numbers consistent", async 
     assert.equal(wall.length, vertices.length / 5);
     assert(roofs.every(Number.isFinite));
     for (const id of wall) assert(id >= -1 || -2 - id < planes);
-    assert.equal(kit.counts.length, kitRanges.length);
-    assert(kit.counts.every((n, i) => n >= (kit.counts[i - 1] ?? 0)));
-    assert.equal(kit.counts.at(-1), kit.paint.length / 4);
+    assert.equal(kit.length % (kitTexels * 4), 0);
+    assert(kit.every(Number.isFinite));
     const known = new Set(Object.values(parts));
-    for (let i = 3; i < kit.paint.length; i += 4) assert(known.has(kit.paint[i]));
+    for (let i = 15; i < kit.length; i += kitTexels * 4) assert(known.has(kit[i]));
   }
 });
 

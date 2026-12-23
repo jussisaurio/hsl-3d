@@ -1,4 +1,6 @@
 import { isCoach } from "../domain/fleet-assets.js";
+import { footprintBlocked } from "../domain/footprints.js";
+import { bringsLoad } from "../domain/street-life.js";
 import { shelterLayout } from "../domain/shelter.js";
 import { insideShelter } from "../domain/street-stop.js";
 import { displayedReport } from "../domain/report-window.js";
@@ -10,6 +12,7 @@ import {
 import { coaches } from "../domain/coach.js";
 import { coachMount } from "../domain/coach-grade.js";
 import { pedestrian } from "./pedestrian-state.js";
+import { enterLane } from "./walk-cycle.js";
 
 const duration = 1.65;
 const maxPavementGap = 1.58;
@@ -106,6 +109,7 @@ function safe(p, v, path, list, world) {
     path(i / 8, 0, probe);
     const { px: x, pz: z } = probe;
     if (
+      footprintBlocked(x, z, 0.4) ||
       Number.isFinite(world.roof(x, z)) ||
       Number.isFinite(world.roof(x + 0.4, z)) ||
       Number.isFinite(world.roof(x - 0.4, z)) ||
@@ -175,6 +179,9 @@ export function candidate(v, list, world, used, released) {
       released?.includes(p) ||
       p.locked ||
       p.market ||
+      // Nobody lets go of a hand or lifts a pram in at the front door.
+      p.mate ||
+      bringsLoad(p.prop) ||
       p.route ||
       p.seated ||
       p.riding ||
@@ -323,8 +330,10 @@ function rejoin(q, lane, clock) {
   q.raise = lane.raise;
   q.dir = q.yaw = lane.yaw;
   q.speed = 1.16;
-  const period = 2 * q.length;
-  q.start = (lane.at - ((clock * q.speed) % period) + period) % period;
+  q.party = 0;
+  q.rest = q.face = q.haste = q.run = 0;
+  q.chase = undefined;
+  enterLane(q, lane.at, clock);
   // Anchor the landing to the sidewalk even if the buffered vehicle
   // drifts a few centimetres or a frame was skipped during the step.
   q.lastAx = q.ax = q.px = lane.x + lane.at * lane.dx;

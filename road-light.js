@@ -141,7 +141,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
      float wheel=abs(along)-axles[int(section)];
      float axleDistance=length(vec2((x-axles.w)*1.5,wheel));
      float tire=z<halfBody?1.-smoothstep(.12,.57,axleDistance):0.;
-     nearBody=max(contact*.77,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
+     nearBody=max(contact*.84,tire*.94)*(1.-smoothstep(.12,.78,abs(h)));
    }
    float shade=0.;
    if(daylight){
@@ -166,7 +166,7 @@ vec3 roadResponse(vec3 base,vec3 eye,vec2 slope,float polish,float sun){
      float spill=smoothstep(.0,.57,x-width)*(1.-smoothstep(.64,3.4,x-width));
      spill*=1.-smoothstep(.5*span-.31,.5*span+.22,abs(along));
      spill*=.68+.32*smoothstep(.0,.37,abs(fract(windowU+.5)-.5));
-     base+=vec3(.102,.079,.047)*spill;
+     base+=vec3(.102,.079,.047)*spill*(1.-nearBody);
    }
    if(max(front,rear)<-.25)continue;
    vec2 localView=frame*eye.xz;

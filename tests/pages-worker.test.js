@@ -203,14 +203,4 @@ test("only immutable whole GETs enter the cache and opening retention uses HTTP 
     w.requests.map((r) => [r.url, r.cache]),
     [[scope + opening, "only-if-cached"]],
   );
-  await w.message({
-    type: "warm-photo",
-    url: "https://elsewhere.test/photo.webp",
-  });
-  await w.message({ type: "warm-photo", url: old });
-  await Promise.all(
-    [1, 2].map(() => w.message({ type: "warm-photo", url: photo })),
-  );
-  assert.equal(w.requests.length, 2);
-  assert(w.entries.has(scope + photo));
 });

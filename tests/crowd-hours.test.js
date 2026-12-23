@@ -76,7 +76,7 @@ const middle = scene.getObjectByName("middle");
 // A single shared upload per batch, with no gaps or duplicate fields.
 for (const mesh of scene.children) {
   const { stream, geometry } = mesh;
-  const stride = mesh === shadows ? 13 : 27;
+  const stride = mesh === shadows ? 14 : 29;
   assert.equal(stream.stride, stride);
   assert(geometry.isInstancedBufferGeometry && stream.isInstancedInterleavedBuffer);
   let offset = 0;
