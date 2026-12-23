@@ -200,12 +200,13 @@ function lantern(emit) {
 }
 
 // Torso, arms and hair are one carved surface each, so muscles, sleeves
-// and locks flow together. UV.x carries the shade held in the hollows.
-function carving(field, min, max, cell, hidden) {
+// and locks flow together. UV.x carries the shade held in the hollows
+// and UV.y marks hair, whose grooves are cut in the shader.
+function carving(field, min, max, cell, locks, hidden) {
   const g = sculpt(field, min, max, cell), { position, normal } = g.attributes, shade = [], kept = [];
   for (let i = 0; i < position.count; i++) {
     const out = field(position.getX(i) + normal.getX(i) * 0.24, position.getY(i) + normal.getY(i) * 0.24, position.getZ(i) + normal.getZ(i) * 0.24);
-    shade.push(Math.min(0.6, Math.max(0, 0.9 - out / 0.24) * 0.8), 0);
+    shade.push(Math.min(0.6, Math.max(0, 0.9 - out / 0.24) * 0.8), locks);
   }
   // The back of the block disappears into the facade.
   const { array } = g.index;
@@ -244,8 +245,8 @@ const hair = (X, y, z) => {
 };
 
 export function lanterns(put) {
-  const body = carving(torso, [-1.5, 10.5, 4.2], [1.5, 13.5, 6.3], 0.21, (x, y) => y > 13.36 || y < 10.7);
-  const locks = carving(hair, [-0.8, 13.05, 4.2], [0.8, 14.8, 5.7], 0.128, (x, y, z) => x < 0.4 && y < 14.4 && z < 5.25);
+  const body = carving(torso, [-1.5, 10.5, 4.2], [1.5, 13.5, 6.3], 0.21, 0, (x, y) => y > 13.36 || y < 10.7);
+  const locks = carving(hair, [-0.8, 13.05, 4.2], [0.8, 14.8, 5.7], 0.136, 1, (x, y, z) => x < 0.36 && y < 14.4 && z < 5.25);
   for (const [x, side] of [
     [-16.35, 1],
     [-13.75, -1],

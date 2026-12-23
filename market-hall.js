@@ -97,6 +97,6 @@ export function marketHallModel(kit) {
 export function marketHallLamps() {
   const lamps = [];
   for (let z = -28; z < 54; z += 8.2) lamps.push([west - 5, 2, z, 0.85, 7], [east + 5, 2, z, 0.85, 7]);
-  lamps.push([1.7, 2, south + 7, 1.1, 8], [1.7, 2, north - 7, 1.1, 8], [18, 2, mid, 1.2, 10], [-14, 2, mid, 1.2, 10]);
+  lamps.push([-2.5, 2, south + 5, 1.2, 8], [6, 2, south + 5, 1.2, 8], [-2.5, 2, north - 5, 1.2, 8], [6, 2, north - 5, 1.2, 8], [18, 2, mid, 1.2, 10], [-14, 2, mid, 1.2, 10]);
   return lamps;
 }

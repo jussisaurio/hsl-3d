@@ -38,7 +38,7 @@ export function palaceModel(kit) {
   const { at, detail, box, sweep, skin, column, entablature, pediment, prism, lathe, add } = kit;
   const cream = [0xeadcae], base = 2.4, first = 6.7, second = 11.8, eaves = 15.4, mid = -3.6;
   // Central block with six columns standing on the arcaded ground floor.
-  for (const [from, to, pitch] of [[-19.6, mid - 7.9, 2.7], [mid + 7.9, 12.4, 2.7]])
+  for (const [from, to, pitch] of [[-27.6, mid - 7.9, 2.7], [mid + 7.9, 20.9, 2.7]])
     elevation(kit, { from, to, pitch, map: (u, y, d) => [u, y, 3.45 - d], out: 3.45, base, first, second, eaves, wall: cream });
   elevation(kit, { from: mid - 7.9, to: mid + 7.9, pitch: 3.16, map: (u, y, d) => [u, y, 4 - d], out: 4, base, first, second, eaves, wall: cream, door: [1, 2, 3] });
   for (const s of [-1, 1]) box(mid + s * 7.85, 9, 3.7, 0.12, 13, 0.7, cream);
@@ -51,7 +51,7 @@ export function palaceModel(kit) {
   box(mid, 6.6, 5.2, 17, 0.36, 2.3, white);
   for (let i = 0; i < 6; i++) column(mid + (i - 2.5) * 3.16, 5.35, 6.78, eaves, 0.46, white, { sides: 14 });
   detail(() => { for (let i = 0; i < 5; i++) kit.balustrade(mid + (i - 2.5) * 3.16 + 0.6, 5.9, mid + (i - 1.5) * 3.16 - 0.6, 5.9, 6.78, 0.95, white, { gap: 0.3, pier: 9 }); });
-  const plan = [[-19.6, 3.4], [mid - 8.2, 3.4], [mid - 8.2, 5.8], [mid + 8.2, 5.8], [mid + 8.2, 3.4], [12.4, 3.4]];
+  const plan = [[-27.6, 3.4], [mid - 8.2, 3.4], [mid - 8.2, 5.8], [mid + 8.2, 5.8], [mid + 8.2, 3.4], [20.9, 3.4]];
   entablature(plan, eaves, 1.75, white, { closed: false });
   box(mid, 15.9, 4.7, 16.2, 1, 2.2, white);
   at(mid, 0, 0, 0, () => pediment(8.75, 17.15, 2.7, 5.9, 5, white, copper, cream));

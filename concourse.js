@@ -256,6 +256,12 @@ ${hallLighting}
        float under=1.-smoothstep(-.75,.26,n.y);
        ao*=(.61+.39*smoothstep(4.38,4.99,local.y))*(1.-.29*under);
        if(P.y>10.45)ao*=1.-plate.x;
+       if(plate.y>.5){
+         float side=local.x<0.?local.x+15.05:local.x-14.5;
+         float strand=atan(abs(side-sign(side)*1.3),local.y-4.7)*5.2;
+         float lock=smoothstep(.0,.3,abs(fract(strand)-.5));
+         ao*=mix(.58+.42*lock,.86,smoothstep(.2,.7,fwidth(strand)));
+       }
        vec3 fromLamp=vec3(abs(abs(x)-15.05)-1.3,P.y-11.85,local.y-5.96);
        ao*=.52+.48*smoothstep(.64,1.14,length(fromLamp));
        c*=.93+.18*n.y;

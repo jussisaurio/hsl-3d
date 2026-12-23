@@ -97,7 +97,7 @@ ${sunlightGLSL}
         vec2 grid=plane*vec2(3.7,12.6);
         float seam=blocks(grid,vec2(.03,.085)),tone=cell(grid);
         float far=smoothstep(.3,1.,fwidth(grid.y));
-        stone*=1.+(.55*tone)*(1.-far)+.12*flecks+.16*wear+.1*runoff;
+        stone*=1.+(.32*tone)*(1.-far)+.12*flecks+.16*wear+.1*runoff;
         stone=mix(stone,vec3(.47,.42,.38),.55*seam);
         relief=near*(-.007*seam+.002*grit);
       }else if(kind>13.5&&kind<14.5){

@@ -2,7 +2,7 @@ import * as T from "three";
 
 // The harbour wheel at Katajanokka: 40 m tall with thirty cabins. One is
 // a sauna, so it is timber brown. +z faces the South Harbour.
-const white = [0xf1f4f5, 1], steel = [0xc6d0d4, 1], blue = [0x2c6da3], glass = [0x4d565a, 3], timber = [0x8a5a35],
+const white = [0xf4f6f6], steel = [0xd3dadd], blue = [0x2c6da3], glass = [0x4d565a, 3], timber = [0x8a5a35],
   bulb = [0xeaf4ff, 15], deck = [0x8c7a66], dark = [0x2b3338];
 const hub = 21.6, radius = 18, foot = 1.6;
 

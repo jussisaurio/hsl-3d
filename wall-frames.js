@@ -183,9 +183,10 @@ export function wallFrames(mesh, image) {
   for (const [i, w] of walls.entries()) {
     const { color, style, seed } = dressed.get(home[i]);
     const width = w.u1 - w.u0, tall = w.y1 - w.y0;
-    const own = width < 2.1 || tall < 2.6 || plainWall(w.x, w.z) ? styles.blank : style;
+    const plain = plainWall(w.x, w.z);
+    const own = width < 2.1 || tall < 2.6 || plain ? styles.blank : style;
     const y = (i / 256) | 0;
-    records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...color, own],
+    records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...(plain ?? color), own],
       (y * 256 * recordTexels + (i % 256) * recordTexels) * 4);
   }
   return { ...splitVertices(mesh, owner), records, recordRows: height };
