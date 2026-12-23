@@ -15,7 +15,7 @@ export const firstShots = {
 // enough to be read, and never past its limit once there is a map to show.
 // Times count from its first paint.
 export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0 } = {}) {
-  const crane = !page.contains("again") && !page.contains("still");
+  const crane = !page.contains("linked") && !page.contains("still");
   const firstShot = page.contains("tall") ? firstShots.tall : firstShots.wide;
   // With nothing new to build it leaves after a second. The first visit after
   // a release takes longer, and leaving early would only freeze the city.
@@ -38,6 +38,10 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
     get moving() {
       return playing && crane && opened !== undefined;
     },
+    // Time since the city appeared, for whatever arrives after it.
+    since(now) {
+      return playing && opened !== undefined ? now - opened : Infinity;
+    },
     // The city is in view but the camera does not move yet, so nobody notices
     // a frame that takes long.
     get holding() {
@@ -50,7 +54,7 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
       const age = now - painted;
       playing &&= page.contains("first");
       // The wait was the opening. The map comes up at home.
-      if (playing && ready === undefined && age > 8000) {
+      if (playing && opened === undefined && age > 8000) {
         page.remove("first");
         playing = false;
       }
@@ -63,15 +67,10 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
         // The total can still grow, so never take a step back.
         const linked = !warm || warm.ready;
         const share = linked ? 1 : Math.min(1, warm.done / (warm.total || 1));
-        if (ready === undefined && ((arrived && linked && age > 1000) || age > limit)) {
-          ready = now;
-          draw(1);
-        } else if (ready === undefined) {
-          const next = Math.max(progress, 0.15 + (arrived ? 0.2 : 0) + 0.6 * share);
-          if (next > progress) draw((progress = next));
-        }
-        // The last lines arrive together, and the city opens under them.
-        if (now - ready >= (crane ? 620 : 0)) {
+        const open = (arrived && linked && age > 1200) || age > limit;
+        const next = open ? 1 : Math.max(progress, 0.15 + (arrived ? 0.2 : 0) + 0.6 * share);
+        if (next > progress) draw((progress = next));
+        if (open) {
           opened = now;
           page.add("open");
           finish();

@@ -22,30 +22,28 @@ test("the title waits for the station and the shaders, then settles on the home 
   opening.sample(2100, true);
   assert.equal(page.contains("open"), false);
   assert.equal(opening.moving, false);
+  assert.equal(opening.since(2100), Infinity);
   opening.report(ready);
-  // The last lines get a moment to arrive before the city opens.
   opening.sample(2200, true);
-  opening.sample(2800, true);
+  // The last lines arrive while the city opens under them.
   assert.equal(drawn.at(-1), 1);
-  assert.equal(page.contains("open"), false);
-  opening.sample(2820, true);
   assert.equal(page.contains("open"), true);
   assert.equal(opening.moving, true);
+  assert.equal(opening.since(2500), 300);
   let last;
   for (let now = 2216; opening.playing; now += 16) last = opening.sample(now, true) ?? last;
   for (const key in last) assert(Math.abs(last[key] - home(homeView)[key]) < 1e-9);
   assert.equal(page.contains("first"), false);
+  assert.equal(opening.since(20000), Infinity);
   assert.equal(log.ends, 1);
 });
 
 test("the title stays long enough to be read", () => {
   const { page, opening } = open("first");
   opening.report(ready);
-  opening.sample(1100, true);
-  opening.sample(1720, true);
+  opening.sample(1300, true);
   assert.equal(page.contains("open"), false);
-  opening.sample(1800, true);
-  opening.sample(2420, true);
+  opening.sample(1320, true);
   assert.equal(page.contains("open"), true);
 });
 
@@ -56,7 +54,7 @@ test("progress never takes a step back when more work turns up", () => {
     opening.sample(500, done > 2);
   }
   opening.report(ready);
-  opening.sample(1200, true);
+  opening.sample(1400, true);
   assert.deepEqual(drawn, [...drawn].sort((a, b) => a - b));
   assert.equal(drawn.at(-1), 1);
 });
@@ -67,13 +65,13 @@ test("an upright screen starts from its own view", () => {
 });
 
 test("nothing holds the title past its limit", () => {
-  for (const [names, limit] of [[["first"], 7800], [["first", "again"], 7800]]) {
+  for (const names of [["first"], ["first", "again"]]) {
+    const limit = 7800;
     const { page, opening } = open(...names);
     opening.report({ done: 1, total: 9, ready: false });
     opening.sample(limit, false);
     assert.equal(page.contains("open"), false);
     opening.sample(limit + 101, false);
-    opening.sample(limit + 721, false);
     assert.equal(page.contains("open"), true);
   }
   // If the first frame comes later still, the map comes up at home.
@@ -86,7 +84,6 @@ test("any input leaves the camera where the last frame put it", () => {
   const { page, opening, log } = open("first");
   opening.report(ready);
   opening.sample(1500, true);
-  opening.sample(2200, true);
   opening.sample(4000, true);
   page.remove("first");
   // The press that ended it must not also pick something under the title.
@@ -124,11 +121,11 @@ test("the camera holds still until the shaders for the way down are there", () =
   opening.sample(1400, true);
   assert.equal(page.contains("open"), true);
   assert.equal(opening.holding, true);
-  assert.deepEqual(opening.sample(4000, true), firstShot);
+  assert.deepEqual(opening.sample(4000, true), firstShots.wide);
   opening.report({ done: 9, total: 9, ready: true, complete: true });
   opening.sample(4016, true);
   assert.equal(opening.holding, false);
-  assert.notDeepEqual(opening.sample(6000, true), firstShot);
+  assert.notDeepEqual(opening.sample(6000, true), firstShots.wide);
   // It does not wait forever.
   const slow = open("first").opening;
   slow.report({ done: 9, total: 9, ready: true, complete: false });

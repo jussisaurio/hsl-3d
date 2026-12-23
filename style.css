@@ -1474,8 +1474,8 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
 .first.open :is(header, #top, #camera-tools, nav, #trips, footer) {
   animation: arrive 1s 0.7s backwards;
 }
-.first.open :is(#overlay, #hop, #station-board, #info) {
-  animation: arrive 1s 1.7s backwards;
+.first.open :is(#hop, #station-board, #info) {
+  animation: arrive 1s 3s backwards;
 }
 #loading {
   position: absolute;
