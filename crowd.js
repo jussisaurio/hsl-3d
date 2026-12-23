@@ -32,6 +32,9 @@ const chill = { value: 1 };
 const shader = new T.ShaderMaterial({
   uniforms: { ...uniforms, ...portraits, chill },
   vertexShader: walkerVertex,
+  // Edges of hair and a figure's brief fade resolve in the samples of a
+  // pixel instead of a pattern of dots.
+  alphaToCoverage: true,
   fragmentShader: `
  uniform bool daylight;
  ${walkerSurface}
@@ -43,12 +46,13 @@ ${bookshopFrame}
  ${crowdFade}
  void main(){
   float coverage=pedestrianCoverage(wPos.xz)*eyeCoverage;
-  if(coverage<1. && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))>=coverage)discard;
+  if(coverage<=0.)discard;
   vec3 n=normalize(N);
   vec3 dye=pigment;
   vec3 eye=cameraPosition-wPos;
   float range=length(eye),gloss=0.;
   if(range<52.)gloss=dress(dye,n,eye/range,range);
+  coverage*=opacity;
   bool flesh=garment.x==1.||garment.x==19.5;
   float lit=exposureAt(wPos,n,1.);
   float slope=dot(n,sunVector);
@@ -92,7 +96,8 @@ ${bookshopFrame}
     key+=fill*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
   }
   if(garment.x==41.)key=vec3(1.);
-  gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),1.);
+  gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),
+   coverage<1.?coverage+.22*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5):1.);
  }`,
 });
 const shade = new T.ShaderMaterial({
@@ -114,7 +119,7 @@ const shade = new T.ShaderMaterial({
    forward=axisScale.yx;
    size=length(forward);
    vec2 sun=vec2(-.72,-.54)*size;
-   vec2 side=vec2(axisScale.x,-axisScale.y)*.091;
+   vec2 side=vec2(axisScale.x,-axisScale.y)*.078;
    vec2 hip=sun*(${hipHeight}+pavement.z);
    knees.xy=hip+side-${thigh}*(forward*sin(legs.x)+sun*cos(legs.x));
    knees.zw=hip-side-${thigh}*(forward*sin(legs.z)+sun*cos(legs.z));
@@ -173,7 +178,7 @@ const shade = new T.ShaderMaterial({
    }
    vec3 toBody=cameraPosition-foot;
    toBody.y-=clamp(toBody.y,0.,1.9);
-   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*smoothstep(1.42,2.24,length(toBody)));
+   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*smoothstep(.5,.8,length(toBody)));
  }`,
 });
 let closeWalker, middleWalker, walker, shadows, crowdScene, batches;

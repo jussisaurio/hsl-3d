@@ -98,7 +98,7 @@ export function umbrellas(compact, roofAt) {
       p.market ||
       (p.attendance * 73.37) % 1 >= probability ||
       mesh.count >= mesh.instanceMatrix.count ||
-      distance < 1.42
+      distance < 0.8
     )
       return;
     if (roofAt(p.px, p.pz, true) > base + 1.6) return;
@@ -118,7 +118,7 @@ export function umbrellas(compact, roofAt) {
     const x = grip[1] + weightShift * Math.sin(phase) * p.walk + turn * grip[3];
     const z = grip[3] - turn * grip[1];
     const open =
-      T.MathUtils.smoothstep(distance, 1.42, 2.24) *
+      T.MathUtils.smoothstep(distance, 0.8, 1.3) *
       (1 - T.MathUtils.smoothstep(distance, 85, 105));
     matrix.set(
       c * open,

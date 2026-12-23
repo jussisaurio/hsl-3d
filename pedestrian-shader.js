@@ -172,10 +172,11 @@ export const walkerVertex = `
    return v+cross(k,v)+cross(k,cross(k,v))/max(.001,1.-axis.y);
  }
  void main(){
-   // Fade the entire figure, rather than slicing a face at the near plane.
+   // Nobody fades until the camera is about to enter them. Then the entire
+   // figure goes at once, rather than slicing a face at the near plane.
    vec3 toBody=cameraPosition-origin;
    toBody.y-=clamp(toBody.y,0.,1.9);
-   eyeCoverage=smoothstep(1.42,2.24,length(toBody));
+   eyeCoverage=smoothstep(.5,.8,length(toBody));
    vec3 p=position,n=normal;
    float kind=joint.x;
    bool face=${joints(Object.values(parts))};
@@ -376,8 +377,8 @@ export const walkerVertex = `
      p.y+=p.x*mix(.05,-.03,high)*sin(gait.x)*gait.y*(face?0.:free);
      if(!face)bend(p,n,1.2,stoop*(arm?1.:smoothstep(1.06,1.4,position.y)));
      else p.z+=sin(stoop)*.33;
-     // Standing weight rests on one leg.
-     float weight=idle*(.03*sin(gait.z*61.+floor(shoes.w*.11+gait.w*9.)*2.4)+.005*breath);
+     // Standing weight rests on one leg, then the other.
+     float weight=idle*(.06*smoothstep(-.35,.35,sin(shoes.w*.24+gait.z*61.))-.03+.005*breath);
      p.y+=idle*.004*breath*smoothstep(1.,1.4,p.y)*free;
      p.x+=weight*smoothstep(.86,1.54,p.y)*free*(seated?.3:1.);
      bend(p,n,${hipHeight},(lean+.012*idle*breath)*free);
@@ -434,6 +435,8 @@ export const walkerSurface = `
    // A softer level leaves folds without the weave's noise.
    return texture2D(fabricSheet,uv,1.4).r-(cell==2.?.491:cell==3.?.437:.399);
  }
+ // Share of the pixel that the surface covers.
+ float opacity=1.;
  // Returns the specular strength of the surface.
  float dress(inout vec3 dye,inout vec3 n,vec3 v,float range){
    float kind=garment.x,h=cloth.y,x=abs(cloth.x),relief=0.,gloss=0.;
@@ -468,14 +471,14 @@ export const walkerSurface = `
      float locks=.5*sin(flow)+.35*sin(flow*2.7+.51)+.3*sin(4.5*flow+cos(flow*2.2));
      float fine=sin(flow*11.+4.*sin(flow*1.3))*(1.-smoothstep(.06,.3,fwidth(flow)));
      // Single hairs thin out toward the hairline and the tips.
-     if(kind==2.&&shading.y<.07+.05*sin(flow*3.1)+.06*sin(flow*7.7))discard;
+     if(kind==2.)opacity=smoothstep(-.02,.03,shading.y-.07-.05*sin(flow*3.1)-.06*sin(flow*7.7));
      dye*=1.+(.13*locks*blur+.12*fine);
      relief=.0012*locks*blur;
      // Two highlights shifted along the strands.
      vec3 t=normalize(vec3(0.,1.,0.)-n*n.y+vec3(.001));
      float s=dot(normalize(t+n*(.12+.12*locks)),normalize(sunVector+v));
      dye+=(dye+.03)*pow(max(0.,1.-s*s),18.)*.55;
-     if(kind==15.&&h<1.5&&sin(flow*2.7)+.6*sin(flow*7.)<-.9)discard;
+     if(kind==15.)opacity=1.-smoothstep(.0,.3,-.8-sin(flow*2.7)-.6*sin(flow*7.))*smoothstep(1.51,1.49,h);
    }else if(kind==4.){
      if(garment.w==2.&&h<.565){dye=bare;return .04;}
      float bunch=exp(-pow((h-.5)*9.,2.))+.9*exp(-pow((h-.13)*15.,2.))+.5*smoothstep(.68,.85,h);
