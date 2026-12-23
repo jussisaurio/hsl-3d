@@ -120,8 +120,9 @@ glow.frustumCulled = false;
 const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);
-let prepared = false;
+let prepared = false, linkKit;
 export function prepareStreet(link) {
+  linkKit = link;
   if (prepared) return;
   prepared = true;
   for (const { mesh } of [near, far]) {
@@ -129,7 +130,24 @@ export function prepareStreet(link) {
     link(mesh);
   }
 }
+// Benches, bins, racks and signs load on the first visit to street level.
+let layer, kit, kitAsked = false, revision = 0;
+function furnish(x, z, dist, eye) {
+  if (!kitAsked && dist < 420 && props.size) {
+    kitAsked = true;
+    import("./street-kit.js")
+      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), linkKit))
+      .then((ready) => { kit = ready; })
+      .catch((error) => {
+        console.warn("Street furniture unavailable", error);
+        setTimeout(() => { kitAsked = false; }, 30000);
+      });
+  }
+  const near = eye && dist < 140;
+  kit?.update(near ? eye.x : x, near ? eye.z : z, dist, revision);
+}
 export function streetLights(scene) {
+  layer = scene;
   scene.add(near.mesh, glow, far.mesh);
 }
 export function setLamps(key, a, b, pts) {
@@ -138,6 +156,7 @@ export function setLamps(key, a, b, pts) {
   const dx = Math.max(0, Math.abs(prevX - (old?.x ?? (a + 0.5) * tileSize)) - halfTile);
   const dz = Math.max(0, Math.abs(prevZ - (old?.z ?? (b + 0.5) * tileSize)) - halfTile);
   if (dx * dx + dz * dz <= (range + 100) ** 2) prevX = Infinity;
+  revision++;
   if (!pts) {
     props.delete(key);
     return;
@@ -191,6 +210,7 @@ export function primeStreetField(deadline) {
 }
 
 export function updateStreet(x, z, dist, quality, height, eye) {
+  furnish(x, z, dist, eye);
   const night = lampsLit();
   glow.visible = night;
   glow.material.uniforms.scale.value = height * 11;

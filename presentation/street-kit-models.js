@@ -1,0 +1,323 @@
+import { kit } from "../domain/street-kit.js";
+
+// Surface roles in the street kit shader.
+export const surface = Object.freeze({
+  paint: 0,
+  metal: 1,
+  wood: 2,
+  leaf: 3,
+  cloth: 4,
+  light: 5,
+  poster: 6,
+  name: 7,
+  stone: 8,
+});
+
+// Templates in local metres: +X follows the kerb, +Z points away from it.
+// Rows hold position, normal, colour, role and texture coordinates.
+function sketch() {
+  const points = [], corners = [];
+  const m = {
+    tint: [0.2, 0.2, 0.2],
+    role: surface.paint,
+    use(tint, role = surface.paint) {
+      m.tint = tint;
+      m.role = role;
+      return m;
+    },
+    vertex(p, n, u = 0, v = 0, shade = 1) {
+      const [r, g, b] = m.tint;
+      points.push(p[0], p[1], p[2], n[0], n[1], n[2], r * shade, g * shade, b * shade, m.role, u, v);
+      return points.length / 12 - 1;
+    },
+    quad(a, b, c, d, n, shade = 1) {
+      const i = m.vertex(a, n, 0, 0, shade);
+      m.vertex(b, n, 1, 0, shade);
+      m.vertex(c, n, 1, 1, shade);
+      m.vertex(d, n, 0, 1, shade);
+      corners.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    },
+    link(...list) {
+      corners.push(...list);
+    },
+    // Upright block, optionally leaning about X.
+    box(x, y, z, w, h, d, lean = 0, sides = 63) {
+      const c = Math.cos(lean), s = Math.sin(lean);
+      const at = (a, b, e) => [x + (a * w) / 2, y + (b * h * c - e * d * s) / 2, z + (b * h * s + e * d * c) / 2];
+      const dir = (a, b, e) => [a, b * c - e * s, b * s + e * c];
+      const face = (bit, n, ...p) => {
+        if (sides & bit) m.quad(...p.map((v) => at(...v)), dir(...n));
+      };
+      face(1, [0, 0, 1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]);
+      face(2, [0, 0, -1], [1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]);
+      face(4, [1, 0, 0], [1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]);
+      face(8, [-1, 0, 0], [-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]);
+      face(16, [0, 1, 0], [-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]);
+      face(32, [0, -1, 0], [-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]);
+    },
+    // Turned shape. Repeat a height to keep a hard edge.
+    turn(x, z, rows, count) {
+      const base = points.length / 12;
+      for (let j = 0; j < rows.length; j++) {
+        const [y, r, shade = 1] = rows[j];
+        const [y0, r0] = rows[Math.max(0, j - 1)], [y1, r1] = rows[Math.min(rows.length - 1, j + 1)];
+        let ny = r0 - r1, nr = y1 - y0;
+        const k = Math.hypot(ny, nr) || 1;
+        ny /= k;
+        nr /= k;
+        for (let i = 0; i <= count; i++) {
+          const a = (i * 2 * Math.PI) / count, c = Math.cos(a), s = Math.sin(a);
+          m.vertex([x + r * c, y, z + r * s], [c * nr, ny, s * nr], i / count, j / (rows.length - 1), shade);
+          if (j && i) {
+            const q = base + j * (count + 1) + i;
+            corners.push(q, q - 1, q - count - 2, q, q - count - 2, q - count - 1);
+          }
+        }
+      }
+    },
+    // Bent bar through a polyline.
+    bar(path, r, count = 5) {
+      const base = points.length / 12;
+      for (let j = 0; j < path.length; j++) {
+        const a = path[Math.max(0, j - 1)], b = path[Math.min(path.length - 1, j + 1)];
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const k = Math.hypot(...d) || 1;
+        d = d.map((v) => v / k);
+        const up = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+        const u = cross(d, up), v = cross(u, d);
+        for (let i = 0; i <= count; i++) {
+          const t = (i * 2 * Math.PI) / count, c = Math.cos(t), s = Math.sin(t);
+          const n = [0, 1, 2].map((e) => u[e] * c + v[e] * s);
+          m.vertex(path[j].map((p, e) => p + r * n[e]), n);
+          if (j && i) {
+            const q = base + j * (count + 1) + i;
+            corners.push(q, q - 1, q - count - 2, q, q - count - 2, q - count - 1);
+          }
+        }
+      }
+    },
+    done() {
+      return { points: new Float32Array(points), corners: new Uint16Array(corners), count: points.length / 12 };
+    },
+  };
+  return m;
+}
+function cross(a, b) {
+  const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const k = Math.hypot(...c) || 1;
+  return c.map((v) => v / k);
+}
+const arc = (n, make) => Array.from({ length: n + 1 }, (_, i) => make(i / n));
+const random = (seed) => {
+  let s = seed * 7919 + 17;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+};
+
+const iron = [0.105, 0.125, 0.125], graphite = [0.2, 0.215, 0.22], steel = [0.56, 0.59, 0.6];
+const oak = [0.56, 0.37, 0.21], granite = [0.5, 0.48, 0.455];
+
+function bench(m, v, fine) {
+  if (!fine) {
+    m.use(oak, surface.wood).box(0, 0.44, 0.03, 1.8, 0.05, 0.4);
+    m.box(0, 0.7, -0.24, 1.8, 0.28, 0.04, -0.2, 3);
+    m.use(iron).box(0, 0.21, -0.02, 1.4, 0.42, 0.05, 0, 3);
+    return;
+  }
+  m.use(oak, surface.wood);
+  for (let i = 0; i < 4; i++) m.box(0, 0.445 - 0.012 * Math.sin((i * Math.PI) / 3), 0.2 - i * 0.108, 1.82, 0.034, 0.09);
+  for (let i = 0; i < 3; i++) m.box(0, 0.57 + i * 0.118, -0.225 - i * 0.03, 1.82, 0.092, 0.03, -0.24);
+  m.use(iron, surface.metal);
+  for (const x of [-0.72, 0.72]) {
+    m.bar([[x, 0.02, 0.25], [x, 0.3, 0.19], [x, 0.42, 0.2], [x, 0.415, -0.17], [x, 0.6, -0.25], [x, 0.85, -0.315]], 0.021);
+    m.bar([[x, 0.02, -0.3], [x, 0.3, -0.12], [x, 0.41, -0.05]], 0.021);
+    m.bar([[x, 0.42, 0.2], [x, 0.61, 0.2], [x, 0.65, 0.12], [x, 0.64, -0.24]], 0.017);
+  }
+}
+function bin(m, v, fine) {
+  const body = v % 3 ? [0.135, 0.2, 0.175] : graphite;
+  m.use(body);
+  if (!fine) return m.turn(0, 0, [[0.05, 0.19], [0.9, 0.24], [1, 0.12], [1, 0]], 6);
+  m.turn(0, 0, [[0, 0.17, 0.5], [0.05, 0.17, 0.6], [0.05, 0.205, 0.7], [0.74, 0.235], [0.76, 0.247], [0.79, 0.247], [0.8, 0.235]], 14);
+  m.use([0.03, 0.033, 0.035]).turn(0, 0, [[0.8, 0.21], [0.9, 0.21]], 14);
+  for (const a of [0.6, 2.1, 3.7, 5.3]) m.use(body).box(0.22 * Math.cos(a), 0.86, 0.22 * Math.sin(a), 0.035, 0.16, 0.035);
+  m.use(steel, surface.metal).turn(0, 0, [[0.9, 0.245], [0.925, 0.25], [0.985, 0.2], [1.02, 0.1], [1.03, 0]], 14);
+  m.use([0.93, 0.8, 0.25]).turn(0, 0, [[0.62, 0.2325], [0.68, 0.2355]], 14);
+}
+function bicycle(m, x, z, turn, tint, fine) {
+  const wheel = 0.335;
+  const at = (y, along, across = 0) => [x + across, y, z + turn * along];
+  m.use([0.045, 0.045, 0.05]);
+  for (const c of [-0.5, 0.52]) {
+    const count = fine ? 14 : 8;
+    m.bar(arc(count, (t) => at(wheel + wheel * Math.sin(t * 2 * Math.PI), c + wheel * Math.cos(t * 2 * Math.PI))), 0.02, 3);
+    if (!fine) continue;
+    m.use([0.6, 0.62, 0.64], surface.metal);
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3 + 0.3, s = 0.31 * Math.sin(a), k = 0.31 * Math.cos(a);
+      m.bar([at(wheel - s, c - k), at(wheel + s, c + k)], 0.005, 3);
+    }
+    m.use([0.045, 0.045, 0.05]);
+  }
+  m.use(tint);
+  const crank = at(0.29, -0.06), seat = at(0.76, -0.21), head = at(0.79, 0.33), rear = at(wheel, -0.5), front = at(wheel, 0.52);
+  const tubes = [[crank, seat], [crank, at(0.7, 0.345)], [at(0.72, -0.19), at(0.77, 0.33)], [rear, crank], [rear, at(0.7, -0.19)], [front, head]];
+  for (const path of tubes) m.bar(path, 0.016, fine ? 5 : 3);
+  m.use([0.06, 0.055, 0.05]).box(x, 0.9, z + turn * -0.27, 0.14, 0.05, 0.25);
+  m.bar([seat, at(0.89, -0.25)], 0.012, 3);
+  m.use(steel, surface.metal).bar([head, at(0.99, 0.29)], 0.013, 3);
+  m.bar([at(1, 0.16, -0.27), at(1.01, 0.28, -0.15), at(1.01, 0.28, 0.15), at(1, 0.16, 0.27)], 0.012, 3);
+}
+function rack(m, v, fine) {
+  m.use(steel, surface.metal);
+  for (const x of [-0.78, 0, 0.78])
+    m.bar([[x, 0, -0.38], [x, 0.62, -0.38], ...(fine ? [[x, 0.74, -0.33], [x, 0.79, -0.22]] : []), [x, 0.79, 0.22],
+      ...(fine ? [[x, 0.74, 0.33]] : []), [x, 0.62, 0.38], [x, 0, 0.38]], 0.024, fine ? 6 : 3);
+  const paints = [[0.62, 0.12, 0.09], [0.1, 0.22, 0.38], [0.09, 0.1, 0.11], [0.78, 0.79, 0.76], [0.16, 0.36, 0.27], [0.87, 0.62, 0.13]];
+  [-0.86, -0.08, 0.7].forEach((x, i) => {
+    if ((v * 5 + i * 3) % 7 < 4) bicycle(m, x, (v % 2 ? 0.04 : -0.05) * (i - 1), (v + i) % 2 ? 1 : -1, paints[(v + 2 * i) % 6], fine);
+  });
+}
+function bollard(m, v, fine) {
+  m.use(iron, surface.metal);
+  if (!fine) return m.turn(0, 0, [[0, 0.07], [0.85, 0.055], [0.93, 0]], 5);
+  m.turn(0, 0, [[0, 0.095], [0.07, 0.092], [0.1, 0.066], [0.7, 0.054], [0.72, 0.07], [0.76, 0.07], [0.78, 0.054], [0.84, 0.058], [0.9, 0.045], [0.93, 0]], 12);
+  m.use([0.9, 0.9, 0.86]).turn(0, 0, [[0.6, 0.0575], [0.67, 0.0565]], 12);
+}
+function planter(m, v, fine) {
+  const next = random(v + 3);
+  const tub = [[0.44, 0.26, 0.17], [0.55, 0.54, 0.515], [0.23, 0.245, 0.25]][v % 3];
+  m.use(tub, v % 3 === 1 ? surface.stone : surface.paint).box(0, 0.3, 0, 1.5, 0.52, 0.62, 0, 15);
+  if (fine) {
+    m.box(0, 0.57, 0.3, 1.56, 0.06, 0.05, 0, 51);
+    m.box(0, 0.57, -0.3, 1.56, 0.06, 0.05, 0, 51);
+    m.box(0.755, 0.57, 0, 0.05, 0.06, 0.64);
+    m.box(-0.755, 0.57, 0, 0.05, 0.06, 0.64);
+    m.use([0.05, 0.05, 0.05]).box(0, 0.03, 0, 1.36, 0.06, 0.5, 0, 15);
+  }
+  m.use([0.13, 0.09, 0.06]).box(0, 0.5, 0, 1.48, 0.06, 0.6, 0, 16);
+  // Loose leaf blades instead of alpha cards keep the whole kit opaque.
+  const blooms = [[0.86, 0.2, 0.2], [0.93, 0.72, 0.2], [0.72, 0.42, 0.72], [0.94, 0.92, 0.86]][(v >> 1) % 4];
+  const count = fine ? 120 : 22;
+  for (let i = 0; i < count; i++) {
+    const x = (next() - 0.5) * 1.36, z = (next() - 0.5) * 0.46, a = next() * 6.283;
+    const mound = 1 - 0.5 * Math.abs(x) / 0.7;
+    const h = (0.2 + 0.34 * next()) * mound * (fine ? 1 : 1.15), w = fine ? 0.035 + 0.04 * next() : 0.16;
+    const spread = 0.1 + 0.2 * next();
+    const c = Math.cos(a), s = Math.sin(a);
+    const green = 0.55 + 0.45 * next();
+    m.use([0.22 * green + 0.04, 0.42 * green, 0.15 * green], surface.leaf);
+    const y = 0.51 + (fine ? 0.24 * next() * mound : 0);
+    const tip = [x + spread * c, y + h, z + spread * s];
+    const n = cross([-s, 0, c], [spread * c, h, spread * s]).map((q, e) => (e === 1 ? Math.abs(q) + 0.5 : q));
+    const p = m.vertex([x - s * w, y, z + c * w], n, 0, 0, 0.45);
+    m.vertex([x + s * w, y, z - c * w], n, 0, 0, 0.45);
+    m.vertex([x + spread * c * 0.62 + s * w * 1.1, y + h * 0.72, z + spread * s * 0.62 - c * w * 1.1], n);
+    m.vertex(tip, n, 0, 0, 1.2);
+    m.vertex([x + spread * c * 0.62 - s * w * 1.1, y + h * 0.72, z + spread * s * 0.62 + c * w * 1.1], n);
+    m.link(p, p + 1, p + 2, p, p + 2, p + 4, p + 4, p + 2, p + 3);
+    if (i % 3 || (!fine && i % 2)) continue;
+    m.use(blooms, surface.leaf);
+    const r = fine ? 0.032 + 0.02 * next() : 0.07;
+    m.turn(tip[0], tip[2], [[tip[1] - 0.01, 0.2 * r, 0.6], [tip[1] + 0.6 * r, r], [tip[1] + 0.9 * r, 0]], fine ? 5 : 4);
+  }
+}
+function column(m, v, fine) {
+  const n = fine ? 28 : 10;
+  m.use(granite, surface.stone).turn(0, 0, [[0, 0.68], [0.24, 0.68], [0.24, 0.66], [0.27, 0.62]], n);
+  m.use(iron, surface.metal).turn(0, 0, [[0.27, 0.625], [0.42, 0.625], [0.46, 0.605]], n);
+  m.use([1, 1, 1], surface.poster).turn(0, 0, [[0.46, 0.6], [2.74, 0.6]], n);
+  m.use(iron, surface.metal).turn(0, 0, [[2.74, 0.61], [2.8, 0.66], [2.88, 0.72], [2.93, 0.73], [2.97, 0.7], [3.13, 0.5], [3.27, 0.22], [3.33, 0.1], [3.42, 0.09], [3.5, 0.055], [3.56, 0]], n);
+  m.use([1, 0.87, 0.64], surface.light).turn(0, 0, [[2.735, 0.64], [2.745, 0.7]], n);
+}
+function nameplate(m, v, fine) {
+  if (v < 2) m.use(graphite, surface.metal).turn(0, 0, fine ? [[0, 0.045], [0.12, 0.045], [0.14, 0.034], [3.02, 0.03], [3.05, 0]] : [[0, 0.035], [3.02, 0.03]], fine ? 8 : 4);
+  const y = v % 2 ? 2.86 : 2.5;
+  m.use([0.86, 0.88, 0.88], surface.metal).box(0.6, y, 0, 1.12, 0.31, 0.022, 0, 60);
+  m.use([0.03, 0.17, 0.42], surface.name);
+  m.quad([0.04, y - 0.155, 0.012], [1.16, y - 0.155, 0.012], [1.16, y + 0.155, 0.012], [0.04, y + 0.155, 0.012], [0, 0, 1]);
+  m.quad([1.16, y - 0.155, -0.012], [0.04, y - 0.155, -0.012], [0.04, y + 0.155, -0.012], [1.16, y + 0.155, -0.012], [0, 0, -1]);
+}
+function cabinet(m, v, fine) {
+  const tint = [[0.45, 0.49, 0.46], [0.36, 0.38, 0.39], [0.25, 0.34, 0.3]][v % 3];
+  const wide = v % 2 ? 1.02 : 0.72;
+  m.use(granite, surface.stone).box(0, 0.06, 0, wide + 0.05, 0.13, 0.42, 0, 15);
+  m.use(tint).box(0, 0.72, 0, wide, 1.2, 0.37, 0, 15);
+  m.box(0, 1.35, 0, wide + 0.07, 0.07, 0.45, 0.05);
+  if (v % 4 === 1) {
+    m.use([1, 1, 1], surface.poster);
+    m.quad([-0.46, 0.2, 0.19], [0.46, 0.2, 0.19], [0.46, 1.27, 0.19], [-0.46, 1.27, 0.19], [0, 0, 1]);
+  } else if (fine) {
+    m.use(tint.map((q) => q * 0.45));
+    for (const x of v % 2 ? [0, -wide / 2 + 0.04, wide / 2 - 0.04] : [-wide / 2 + 0.04, wide / 2 - 0.04]) m.box(x, 0.72, 0.186, 0.012, 1.08, 0.004, 0, 1);
+    for (let i = 0; i < 6; i++) m.box(-wide / 4, 1.05 + i * 0.03, 0.187, 0.24, 0.011, 0.005, 0, 1);
+    m.use(steel, surface.metal).box(0.06, 0.78, 0.2, 0.025, 0.12, 0.03);
+    m.use([0.94, 0.78, 0.13]).box(wide / 4, 1.12, 0.188, 0.1, 0.09, 0.005, 0, 1);
+  }
+}
+function terrace(m, v, fine) {
+  const cloth = [[0.9, 0.86, 0.74], [0.62, 0.17, 0.14], [0.16, 0.31, 0.26], [0.86, 0.6, 0.22]][(v >> 2) % 4];
+  const n = 8, r = 1.42;
+  // Pitched panels with a hanging valance, and the lit underside.
+  m.use(cloth, surface.cloth);
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) * 2 * Math.PI) / n, b = ((i + 1.5) * 2 * Math.PI) / n, mid = (a + b) / 2;
+    const p = (t, q, y) => [q * Math.cos(t), y, q * Math.sin(t)];
+    const stripe = v % 3 && i % 2 ? 1.12 : 1;
+    const top = m.vertex([0, 2.78, 0], [0.42 * Math.cos(mid), 0.9, 0.42 * Math.sin(mid)], 0, 0, stripe);
+    m.vertex(p(a, r, 2.3), [0.42 * Math.cos(a), 0.9, 0.42 * Math.sin(a)], 0, 1, stripe * 0.94);
+    m.vertex(p(b, r, 2.3), [0.42 * Math.cos(b), 0.9, 0.42 * Math.sin(b)], 1, 1, stripe * 0.94);
+    m.link(top, top + 2, top + 1);
+    const out = [Math.cos(mid), 0, Math.sin(mid)];
+    m.quad(p(b, r, 2.15), p(a, r, 2.15), p(a, r, 2.3), p(b, r, 2.3), out, stripe * 0.9);
+  }
+  m.use([0.72, 0.68, 0.6], fine ? surface.wood : surface.paint).turn(0, 0, [[0.05, 0.026], [2.9, 0.024], [2.94, 0]], fine ? 8 : 4);
+  if (fine) m.use(granite, surface.stone).turn(0, 0, [[0, 0.27], [0.07, 0.27], [0.09, 0.25], [0.1, 0]], 12);
+  m.use([0.34, 0.24, 0.16], surface.wood).turn(0, 0, [[0.7, 0.36, 0.5], [0.735, 0.38], [0.74, 0.37], [0.742, 0]], fine ? 18 : 6);
+  if (fine) {
+    m.use([1, 0.78, 0.45], surface.light).turn(0.15, 0.13, [[0.742, 0.03], [0.82, 0.034], [0.84, 0]], 6);
+  }
+  const seats = v % 2 ? [0.5, 2.6, 4.7] : [0.2, 3.35];
+  for (const a of seats) {
+    const c = Math.cos(a), s = Math.sin(a);
+    const at = (along, y, across) => [c * along - s * across, y, s * along + c * across];
+    if (!fine) {
+      m.use(iron).box(0.78 * c, 0.24, 0.78 * s, 0.34, 0.48, 0.34);
+      continue;
+    }
+    m.use([0.16, 0.17, 0.17], surface.metal);
+    for (const w of [-0.18, 0.18]) {
+      m.bar([at(0.62, 0, w), at(0.64, 0.45, w)], 0.011, 4);
+      m.bar([at(0.99, 0, w), at(0.96, 0.45, w), at(1.02, 0.84, w * 0.9)], 0.011, 4);
+    }
+    m.use([0.46, 0.33, 0.21], surface.wood);
+    const slab = (l, r0, y0, y1, w, up) => {
+      m.quad(at(l, y0, -w), at(l, y0, w), at(r0, y1, w), at(r0, y1, -w), up);
+      m.quad(at(l, y0 - 0.02, w), at(l, y0 - 0.02, -w), at(r0, y1 - 0.02, -w), at(r0, y1 - 0.02, w), up.map((q) => -q), 0.6);
+    };
+    slab(0.61, 0.98, 0.46, 0.45, 0.2, [0, 1, 0]);
+    slab(0.995, 1.02, 0.63, 0.84, 0.19, [-c, 0.1, -s]);
+  }
+}
+
+const makers = [];
+makers[kit.bench] = bench;
+makers[kit.bin] = bin;
+makers[kit.rack] = rack;
+makers[kit.bollard] = bollard;
+makers[kit.planter] = planter;
+makers[kit.column] = column;
+makers[kit.nameplate] = nameplate;
+makers[kit.cabinet] = cabinet;
+makers[kit.terrace] = terrace;
+
+const cache = new Map();
+export function kitModel(kind, variant, fine) {
+  const key = kind + 16 * (variant + 16 * Number(fine));
+  let model = cache.get(key);
+  if (!model) {
+    const m = sketch();
+    makers[kind](m, variant, fine);
+    cache.set(key, (model = m.done()));
+  }
+  return model;
+}
