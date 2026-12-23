@@ -20,7 +20,6 @@ export function navigationWarmup({
   stops,
   signals,
   atlas,
-  photos,
 }) {
   const jobs = new Set();
   const materials = new Map();
@@ -187,18 +186,10 @@ export function navigationWarmup({
     if (!atlas.prepared) atlas.warm(saveData());
   }
 
-  function imagery(deadline) {
-    if (deadline.timeRemaining() < 4) return;
-    const { x, z, distance } = view();
-    if (distance < 1750) photos(x, z, distance, currentView());
-  }
-
-  function sample(now, rate, targetRate) {
+  function sample(now) {
     if (!allowed()) return cancel();
     if (now > 1500 && (!stopsReady || !atlas.prepared || !scanned))
       offer(overview);
-    if (!compact && now > 5000 && rate >= 11 && targetRate === 12)
-      offer(imagery);
   }
 
   return { cancel, sample, crowd, start: () => offer(cabins) };

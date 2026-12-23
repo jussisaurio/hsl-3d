@@ -31,48 +31,7 @@ try {
   const file = await download;
   await file.saveAs("/tmp/map-profile.csv");
   await page.screenshot({ path: "/tmp/perf-day.jpg", quality: 92 });
-  const result = await page.evaluate(async () => {
-    const T = await import("/node_modules/three/build/three.module.js");
-    const { uploadOrtho } = await import("/ortho.js");
-    const renderer = new T.WebGLRenderer();
-    const width = 2048,
-      height = 2048;
-    const data = new Uint8ClampedArray(width * height * 4);
-    for (let i = 0; i < width * height; i++) {
-      data[4 * i] = i % 251;
-      data[4 * i + 1] = (i >> 11) % 253;
-      data[4 * i + 2] = i % 223;
-      data[4 * i + 3] = 255;
-    }
-    const bitmap = await createImageBitmap(new ImageData(data, width, height), {
-      premultiplyAlpha: "none",
-    });
-    const tex = new T.Texture(bitmap);
-    tex.needsUpdate = true;
-    await uploadOrtho(renderer, tex, new AbortController().signal);
-    const gl = renderer.getContext();
-    const fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(
-      gl.FRAMEBUFFER,
-      gl.COLOR_ATTACHMENT0,
-      gl.TEXTURE_2D,
-      renderer.properties.get(tex).__webglTexture,
-      0,
-    );
-    const bytes = new Uint8Array(data.length);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
-    const mismatch = bytes.findIndex((v, i) => v !== data[i]);
-    const error = gl.getError();
-    gl.deleteFramebuffer(fb);
-    tex.dispose();
-    bitmap.close();
-    renderer.dispose();
-    return { mismatch, error };
-  });
-  console.log(result, errors.slice(0, 3));
-  assert.equal(result.mismatch, -1);
-  assert.equal(result.error, 0);
+  console.log(errors.slice(0, 3));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

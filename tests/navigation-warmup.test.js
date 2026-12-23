@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Scene, Mesh } from "three";
 import { navigationWarmup } from "../presentation/navigation-warmup.js";
-import { createPhotoWarmup } from "../pages-client.js";
 
 function fixture(options = {}) {
   const queue = new Map(),
@@ -52,7 +51,6 @@ function fixture(options = {}) {
     template: () => panes,
     cabins: () => calls.push("cabins"),
     field: () => calls.push("field"),
-    photos: () => calls.push("photo"),
     stops: () => false,
     signals: { warm() {} },
     atlas: { prepared: false, warm: () => calls.push("atlas") },
@@ -164,56 +162,4 @@ test("worker-delivered batches use separate idle turns and recover from synchron
   step();
   assert.deepEqual(seen, [a, b]);
   assert.equal(queue.size, 0);
-});
-
-test("photo preparation validates the view and connection across import and index loading", async () => {
-  const sent = [];
-  const client = {
-    onLine: true,
-    connection: {},
-    serviceWorker: { controller: { postMessage: (m) => sent.push(m) } },
-  };
-  const module = Promise.withResolvers(),
-    index = Promise.withResolvers();
-  let prepared = 0,
-    current = true,
-    indexed = false;
-  const prepareGround = async (x, z) => {
-    assert.deepEqual([x, z], [1, -1]);
-    prepared++;
-    await index.promise;
-    indexed = true;
-  };
-  const photos = createPhotoWarmup({
-    client,
-    base: "/map/",
-    load: () => module.promise,
-    resolve: (path) => (indexed ? "/map/data/" + path.slice(1) : path),
-  });
-  const run = () => photos(1300, -300, 1300, () => current);
-  await run();
-  const stale = run();
-  current = false;
-  module.resolve({ prepareGround });
-  await stale;
-  assert.equal(prepared, 0);
-  current = true;
-  const late = run();
-  await Promise.resolve();
-  assert.equal(prepared, 1);
-  client.connection.saveData = true;
-  index.resolve();
-  await late;
-  assert.deepEqual(sent, []);
-  client.connection.saveData = false;
-  await run();
-  await run();
-  await run();
-  assert.equal(sent.length, 2);
-  assert.notEqual(sent[0].url, sent[1].url);
-  assert(
-    sent.every(
-      (m) => m.type === "warm-photo" && m.url.startsWith("/map/data/"),
-    ),
-  );
 });

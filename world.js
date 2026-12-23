@@ -56,14 +56,12 @@ import { displayMaterial, compileCity, cityCompileTarget } from "./optics.js";
 import { walkers } from "./street-population.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { mountCatenary } from "./catenary.js";
-import { orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
-import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
@@ -241,7 +239,6 @@ function groundMesh(entry, data, tex) {
         ...reflectionUniforms,
         ...sunUniforms,
         ...market?.uniforms,
-        ...orthoUniforms(),
         cover: coverSlot(),
         dayMap: { value: entry.sun },
         base: { value: daylight.value ? entry.sun : tex },
@@ -289,7 +286,7 @@ function groundMesh(entry, data, tex) {
  float broad=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
  #ifdef SNOW
  // Beyond the street geometry, cleared roads come from the map colours.
- float cleared=daylight?smoothstep(-.005,.01,c.b-c.r)*(1.-smoothstep(.45,.50,c.g)):smoothstep(.03,.10,c.r-c.b);
+ float cleared=daylight?smoothstep(.02,.04,c.b-c.r)*(1.-smoothstep(.45,.50,c.g)):smoothstep(.03,.10,c.r-c.b);
  cleared*=smoothstep(170.,460.,dist);
  #endif
  vec3 plain=groundTone(drawn.rgb,p,foot);
@@ -545,7 +542,7 @@ ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
 const signalLayer = new T.Group();
 export const trafficSignals = signals(signalLayer);
 const { active, publish, evict } = createTileResidency({
-  layer: terrainLayer, setLamps, walkers, tramTile, landmarkPhoto, dispose: disposeTile,
+  layer: terrainLayer, setLamps, walkers, tramTile, dispose: disposeTile,
   signalTile: trafficSignals.register,
 });
 let scene;
@@ -754,7 +751,6 @@ function disposeTile(entry, packet) {
   disposeRoofs(entry);
   disposeMunicipal(entry);
   entry.retired = true;
-  if (entry.ground) disposeOrtho(entry);
   showCover(entry, false);
   entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
   entry.blades?.material.dispose();
@@ -969,12 +965,10 @@ export function detail(x, z, quality, dist, camera, renderer) {
     }
     s.updateGrove?.(camera);
     s.updateLawn(camera);
-    // Continue streaming base tiles. Avoid decoding and throwing away
-    // high-resolution replacements for intermediate pinch levels.
+    // Continue streaming base tiles through intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
       cityDetail(s, x, z, dist, camera, renderer, baseReady);
-      updateOrtho(s, x, z, dist, renderer);
     }
     s.updateConcourse?.(camera.position);
     // Tile centres and the camera target are both poor proxies for the

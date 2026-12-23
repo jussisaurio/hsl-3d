@@ -114,11 +114,8 @@ export function measure({ rows, assets, errors, heapStart, heapEnd }, csv, repor
     "Insufficient GPU timer coverage",
   );
   assert(active.length >= 1020 && gpu.length >= 600, "Incomplete trace");
-  const pages = Array.from(assets).filter(([url]) => url.startsWith("/ortho/pages/"));
-  assert(pages.length >= 4 && pages.every(([, [bytes, count]]) => bytes/count > 100000),
-    "Missing high detail map pages");
-  assert(!Array.from(assets.keys()).some(url => /^\/ortho\/\d/.test(url)),
-    "Full orthophoto requested during zoom");
+  assert(!Array.from(assets.keys()).some(url => url.startsWith("/ortho/")),
+    "Orthophoto requested although the ground is drawn");
   let bytes = 0,
     repeated = 0;
   for (const [, [length, count]] of assets) {

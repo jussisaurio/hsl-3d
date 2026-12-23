@@ -1,3 +1,5 @@
+import { cover, tones } from "./domain/paving-layers.js";
+import { groundNightGLSL } from "./presentation/ground-tone.js";
 import * as T from "three";
 import { span, surfaceHeight } from "./surface.js";
 import { heightAt } from "./terrain.js";
@@ -76,18 +78,18 @@ export function lawn(entry, mask, height = heightAt) {
       ...sunUniforms,
       turf: { value: tufts },
       dayMap: { value: entry.sun },
-      aerial: ground.material.uniforms.aerial,
       base: ground.material.uniforms.base,
     },
     side: T.DoubleSide,
     alphaToCoverage: true,
     vertexShader: `
-  uniform sampler2D dayMap,aerial,base;
+  uniform sampler2D dayMap,base;
   uniform bool daylight;
   uniform float waveTime;
   uniform vec2 season;
   ${sunlightGLSL}
   ${atmosphereGLSL}
+  ${groundNightGLSL}
   attribute vec4 blade;
   varying vec3 color; varying vec2 bladeUV;
   void main(){
@@ -108,9 +110,7 @@ export function lawn(entry, mask, height = heightAt) {
    vec2 st=vec2(point.x,${span}.-point.y)/${span}.;
    vec3 field=textureLod(dayMap,st,0.).rgb;
    float green=field.g/max(.02,max(field.r,field.b));
-   vec4 photo=textureLod(aerial,st,0.);
-   float lush=1.-smoothstep(.03,.14,max(photo.r,photo.b)-photo.g);
-   float size=(1.-smoothstep(.72,1.,range))*smoothstep(1.03,1.09,green)*mix(1.,lush,photo.a);
+   float size=(1.-smoothstep(.72,1.,range))*smoothstep(1.03,1.09,green);
    if(size<.05)return;
    bladeUV=uv; float tip=uv.y;
    float phase=dot(root.xz,vec2(.34,.23))-waveTime*1.52;
@@ -123,9 +123,9 @@ export function lawn(entry, mask, height = heightAt) {
    at.xz+=across+tip*lengthBlade*(axis*(.3+.75*steep)+vec2(.21,.105)*sin(phase));
    vec2 slope=(t.x+t.y<1.?h.yz-h.xx:h.ww-h.zy)*.5;
    at.y+=dot(slope,across)+tip*(lengthBlade+.005)-.005;
-   vec3 soil=daylight?field:textureLod(base,st,0.).rgb;
-   vec3 lift=daylight?photo.rgb*1.1+.026:photo.rgb*vec3(.21,.30,.43)+vec3(.011,.026,.057);
-   color=mix(soil,lift,.85*photo.a)*mix(vec3(1.12,1.04,.72),vec3(.86,1.04,.80),fract(blade.w*7.3));
+   // The picture also shows crowns. Below them the lawn keeps its colour.
+   const vec3 grass=vec3(${tones[cover.grass].map((v) => v.toFixed(3))});
+   color=(daylight?grass:groundNight(textureLod(base,st,0.).rgb,grass))*mix(vec3(1.12,1.04,.72),vec3(.86,1.04,.80),fract(blade.w*7.3));
    color=mix(color,dot(color,vec3(.27,.62,.11))*vec3(1.17,1.03,.74),.6*(1.-season.x));
    color*=mix(.86,1.32,tip);
    if(daylight){

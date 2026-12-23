@@ -2,7 +2,6 @@ import { uploadSlot } from "./uploads.js";
 import { localHour } from "./helsinki-time.js";
 import { invalidateSun } from "./sunlight.js";
 import { stationSites } from "./domain/landmarks.js";
-import { orthoSlot } from "./ortho.js";
 import { heightAt } from "./terrain.js";
 import * as T from "three";
 import { sampleTile, subdivisions } from "./surface.js";
@@ -78,12 +77,7 @@ export function claimSurvey(geometry, key) {
   if (key) wanted.add(key);
   gather?.(wanted);
 }
-// The square borrows its paving colours from the aerial survey.
-let aerialSlot, stationMaterial, gather;
-export function landmarkPhoto(aerial = orthoSlot()) {
-  aerialSlot = aerial;
-  if (stationMaterial) stationMaterial.uniforms.aerial = aerial;
-}
+let gather;
 const eye = new T.Vector3();
 export function raise(scene, part, material, site) {
   const geometry = new T.BufferGeometry();
@@ -122,8 +116,8 @@ export async function landmarks(scene, generate) {
     (await import("./landmark-meshes.js")).landmarkMeshes(grid);
   const { monumentMaterial } = await shader;
   await uploadSlot(32);
-  const shared = { aerial: aerialSlot ?? orthoSlot(), grain: minerals, hands: stationHands };
-  stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(palette) });
+  const shared = { grain: minerals, hands: stationHands };
+  const stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(palette) });
   for (const part of meshes) raise(scene, part, stationMaterial, stationSites.find(({ id }) => id === part.site));
   performance.mark("hsl-landmarks");
   // Other monuments follow their tiles once the opening has settled.

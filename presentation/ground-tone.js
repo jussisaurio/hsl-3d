@@ -3,11 +3,19 @@ import { tones } from "../domain/paving-layers.js";
 
 const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
 
+export const groundNightGLSL = `
+// The same ground under street lamps. The night map holds their pools.
+vec3 groundNight(vec3 lit,vec3 day){
+ vec3 cool=day*vec3(.214,.297,.435)+vec3(.011,.026,.057);
+ return mix(lit,cool+lit*smoothstep(.17,.53,lit.r)*.86,.74);
+}
+`;
+
 // The drawn ground between the rooftops and the pavement. Coverage of the
 // classes is sharpened to one pixel, so an edge is crisp at any height and
 // hands over to the painted picture where a pixel outgrows its texels.
 export const groundToneGLSL = `
-uniform sampler2D cover;
+${groundNightGLSL}uniform sampler2D cover;
 vec4 classes=vec4(0.);
 float edging=0.;
 vec3 groundTone(vec3 picture,vec2 p,float pixel){
@@ -36,10 +44,5 @@ vec3 groundTone(vec3 picture,vec2 p,float pixel){
    c=mix(c,vec3(.60,.595,.585),edging);
  }
  return mix(picture,c,crisp);
-}
-// The same ground under street lamps. The night map holds their pools.
-vec3 groundNight(vec3 lit,vec3 day){
- vec3 cool=day*vec3(.214,.297,.435)+vec3(.011,.026,.057);
- return mix(lit,cool+lit*smoothstep(.17,.53,lit.r)*.86,.74);
 }
 `;
