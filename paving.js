@@ -48,17 +48,23 @@ bare.needsUpdate = true;
 export const coverSlot = () => ({ value: bare });
 export function showCover(tile, near) {
   const slot = tile.ground?.material.uniforms.cover;
-  if (!slot || !tile.cover || near === (slot.value !== bare)) return;
+  if (!slot || !tile.cover || tile.coverPending || near === (slot.value !== bare)) return;
   if (!near) {
     slot.value.dispose();
     slot.value = bare;
     return;
   }
-  const side = Math.sqrt(tile.cover.length);
-  const map = new T.DataTexture(tile.cover, side, side, T.RGBAFormat, T.UnsignedShort5551Type);
-  map.magFilter = map.minFilter = T.LinearFilter;
-  map.needsUpdate = true;
-  slot.value = map;
+  // Several tiles come into range at once. Send them one at a time.
+  tile.coverPending = true;
+  uploadSlot().then(() => {
+    tile.coverPending = false;
+    if (tile.retired) return;
+    const side = Math.sqrt(tile.cover.length);
+    const map = new T.DataTexture(tile.cover, side, side, T.RGBAFormat, T.UnsignedShort5551Type);
+    map.magFilter = map.minFilter = T.LinearFilter;
+    map.needsUpdate = true;
+    slot.value = map;
+  });
 }
 
 const metres = (name) => layers[layer[name]].metres.toFixed(2);

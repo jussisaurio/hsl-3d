@@ -38,7 +38,7 @@ import { defaultBuildingHeight } from "./building-footprints.js";
 import { extrude } from "./buildings.js";
 export { size };
 
-function paint(layers, n, grove, lamps, day = false, lawn) {
+function paint(layers, n, grove, lamps, day, lawn) {
   const canvas = new OffscreenCanvas(n, n),
     c = canvas.getContext("2d");
   let seed = 123;
@@ -47,8 +47,11 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     return seed / 2147483647;
   }
   c.scale(n / size, n / size);
-  c.fillStyle = day ? "#a3a29d" : "#283146";
-  c.fillRect(0, 0, size, size);
+  if (day) c.putImageData(day, 0, 0);
+  else {
+    c.fillStyle = "#283146";
+    c.fillRect(0, 0, size, size);
+  }
   function paths(key, fn) {
     let l = layers[key];
     for (let i = 0; i < l?.length; i++) {
@@ -74,23 +77,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     c.fillStyle = color;
     c.fill(p, "evenodd");
   }
-  if (day)
-    paths("landuse", (p, s) => {
-      const color = {
-        industrial: "#9c9d9d",
-        residential: "#a8a69f",
-        commercial: "#a9a49c",
-        cemetery: "#95b374",
-        pitch: "#88ab6b",
-        retail: "#aba59c",
-      }[s.class];
-      if (color) fill(p, color);
-    });
-  paths("landcover", (p, s, rings) => {
-    if (day) {
-      fill(p, s.class === "grass" ? "#a5bd78" : "#729559");
-      return;
-    }
+  if (!day) paths("landcover", (p, s, rings) => {
     fill(p, s.class == "grass" ? "#193733" : "#112d2b");
     let x = size,
       y = size,
@@ -151,6 +138,14 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
         lawn[(j - 1) >> 3] |= 1 << ((j - 1) & 7);
       }
     }
+    // Crowns stand in for the trees where those have faded out.
+    c.fillStyle = "rgb(56,76,32)";
+    c.beginPath();
+    for (let i = 0; i < grove.length; i += 5) {
+      c.moveTo(grove[i] + grove[i + 2], grove[i + 1]);
+      c.arc(grove[i], grove[i + 1], grove[i + 2], 0, Math.PI * 2);
+    }
+    c.fill();
     // Project roof outlines along the same sun vector used by the wall shader.
     // Paint into a mask first so overlapping buildings cast a single shadow.
     const mask = new OffscreenCanvas(n, n),
@@ -214,12 +209,13 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
           ink.fill();
         }
       }
-      stroke(p, 3, "#252b3438");
     });
+    // Alpha carries these shadows to the views that no shadow map covers.
     c.resetTransform();
-    c.globalAlpha = 0.43;
+    c.globalAlpha = 0.6;
+    c.globalCompositeOperation = "destination-out";
     c.drawImage(mask, 0, 0);
-    return createImageBitmap(canvas, { imageOrientation: "flipY" });
+    return createImageBitmap(canvas, { imageOrientation: "flipY", premultiplyAlpha: "none" });
   }
   paths("building", (p, s) => {
     if (!s.render_min_height) {
@@ -348,7 +344,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       lightCells.buffer,
     );
     const lawn = new Uint8Array((768 * 768) / 8);
-    const sun = await paint(layers, 768, grove, curb, true, lawn).then(images.keep);
+    const { cover, picture } = paintCover(layers);
+    const sun = await paint(layers, 768, grove, curb, picture, lawn).then(images.keep);
     const poles = signalVertices(key, (x,z)=>localHeight(grid,x,z), transfer);
     const station = tracks && landmarks ? stationMeshes(tracks, grid, transfer) : null;
     const extras = station && stationExtras(tracks,grid,transfer);
@@ -356,7 +353,6 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     if (marketLight) transfer.push(marketLight.values.buffer);
     const terrain = prepareTerrain(grid,
       station && geometry.horizon && parts.length ? entrances : null, transfer);
-    const cover = paintCover(layers);
     transfer.push(lawn.buffer, cover.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,

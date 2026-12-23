@@ -56,8 +56,10 @@ test("surface and millimetre dimensions survive float vertex transport", () => {
   assert.throws(() => stripCode(99));
 });
 
-test("day and night base maps preserve road widths and leave tunnels unpainted", () => {
+test("base maps preserve road widths, by day for bridges, and leave tunnels unpainted", () => {
   for (const day of [true, false]) {
+    // The day picture holds paths and pavements already, save on bridges.
+    const brunnel = day ? "bridge" : undefined;
     const painted = new Map();
     paintStreets({
       c: { setLineDash() {} },
@@ -65,10 +67,11 @@ test("day and night base maps preserve road widths and leave tunnels unpainted",
       paths(layer, draw) {
         assert.equal(layer, "transportation");
         for (const type of Object.keys(roadWidths))
-          draw(type, { class: type }, []);
+          draw(type, { class: type, brunnel }, []);
         draw("tunnel", { class: "primary", brunnel: "tunnel" }, []);
-        draw("rail", { class: "rail" }, []);
-        draw("path", { class: "path" }, []);
+        draw("rail", { class: "rail", brunnel }, []);
+        draw("path", { class: "path", brunnel }, []);
+        if (day) draw("ashore", { class: "primary" }, []);
       },
       stroke(key, width) {
         if (!painted.has(key)) painted.set(key, []);
@@ -80,7 +83,8 @@ test("day and night base maps preserve road widths and leave tunnels unpainted",
       assert(clearedRoadWidth(type) > width);
     }
     assert.equal(painted.has("tunnel"), false);
-    assert.deepEqual(painted.get("rail"), day ? [3, 0.75] : [3, 1]);
+    assert.deepEqual(painted.get("ashore"), day ? [roadWidths.primary] : undefined);
+    assert.deepEqual(painted.get("rail"), day ? [3] : [3, 1]);
     assert.deepEqual(painted.get("path"), [2]);
   }
 });

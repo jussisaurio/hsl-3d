@@ -13,7 +13,8 @@ import { clipSurvey } from "../survey-view.js";
 import { spanWater } from "../island-spans.js";
 import { pavingGLSL, layerGLSL, metresGLSL, wetLampGLSL, dryLampGLSL } from "../paving.js";
 import { coachGLSL } from "../road-light.js";
-import { orthoGLSL } from "../ortho.js";
+import { groundToneGLSL } from "./ground-tone.js";
+import { cover, tones } from "../domain/paving-layers.js";
 import { tileVertex, unpackSphere } from "./tile-vertex.js";
 
 const streetVertex = tileVertex({
@@ -23,6 +24,8 @@ const streetVertex = tileVertex({
     kind=floor(lane.z/${typeUnit}.);
     halfWidth=(lane.z-kind*${typeUnit}.)/${metresToMm}.;`,
 });
+
+const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
 
 export function mountStreetSurface(entry, data, common) {
   const {
@@ -54,13 +57,13 @@ export function mountStreetSurface(entry, data, common) {
       common +
       `
  flat varying float kind, halfWidth;
- uniform sampler2D base,duskBase;
+ uniform sampler2D base,duskBase,dayMap;
  uniform sampler2D grain;
  ${pavingGLSL}
  ${wetLampGLSL}
  ${dryLampGLSL}
  ${coachGLSL}
- ${orthoGLSL}
+ ${groundToneGLSL}
  #ifdef STATION
  ${hallLighting}
  #endif
@@ -92,7 +95,7 @@ export function mountStreetSurface(entry, data, common) {
  ${spanWater(entry.key, true)}
  vec2 lightUV=vec2(pos.x,${size}.-pos.z)/${size}.;
  bool sunBase=daylight==(dayMix>.5);
- vec3 light=sunBase?texture2D(base,lightUV).rgb:texture2D(duskBase,lightUV).rgb;
+ vec3 light=daylight?vec3(.5):sunBase?texture2D(base,lightUV).rgb:texture2D(duskBase,lightUV).rgb;
  bool road=kind==${strip.road}.;
  bool mouth=kind==${strip.junction}.;
  bool tactile=kind==${strip.tactile}.;
@@ -103,7 +106,11 @@ export function mountStreetSurface(entry, data, common) {
  bool railway=terminal||kind==${strip.railway}.;
  bool marking=kind==${strip.zebra}.||kind==${strip.line}.||kind==${strip.hatch}.||
             kind==${strip.border}.||kind==${strip.speed30}.;
- if(pavement||tactile||exposed) light=survey(light,vec2(pos.x,${size}.-pos.z)/${size}.,1.);
+ // What the strip comes to once its details are smaller than a pixel. The
+ // terrain draws the same colours, so the strips can end unnoticed.
+ vec3 plain=pavement||tactile?${tone(cover.slabs)}:tram?${tone(cover.rows)}:railway?${tone(cover.ballast)}:${tone(cover.yard)};
+ plain=daylight?plain*vec3(.91,.922,.932):groundNight(light,plain);
+ if(!daylight&&(pavement||tactile||exposed))light=groundNight(light,vec3(.55));
  float x=abs(st.x),edge=halfWidth-x;
  float lum=dot(light,vec3(.3,.59,.11));
  vec2 aa=fwidth(st);
@@ -116,7 +123,9 @@ export function mountStreetSurface(entry, data, common) {
  float grit=wear;
  float micro=1.-smoothstep(60.,150.,dist);
  sunCoarse=foot>sunParams.y;
- float exposure=daylight?exposureAt(cameraPosition-eyeVector,vec3(0.,1.,0.),1.):0.;
+ float shade=daylight&&sunParams.z<1.?clamp((texture2D(dayMap,lightUV).a-.4)/.6,0.,1.):1.;
+ float exposure=daylight?exposureAt(cameraPosition-eyeVector,vec3(0.,1.,0.),shade):0.;
+ float settle=max(smoothstep(.12,.5,foot),smoothstep(300.,460.,dist));
  float raking=.25+.75*exposure;
  // World directions of the two lane axes.
  float det=laneDx.x*laneDy.y-laneDy.x*laneDx.y;
@@ -146,8 +155,10 @@ export function mountStreetSurface(entry, data, common) {
    shift*=min(1.,.62/max(rise*abs(shift.x),.0001));
    lift=v+rise*shift.x;
  }else lift=v;
- if(marking){
-   if(dist>158.)discard;
+ // Too far for any of it. Lane dashes are added below.
+ float dash=0.;
+ if(settle>=1.&&!marking)c=plain;
+ else if(marking){
    float coverage=band(fract(st.x+.5)-.5,.25,aa.x);
    bool yellow=false;
    #ifdef STATION
@@ -181,7 +192,8 @@ export function mountStreetSurface(entry, data, common) {
    float bead=daylight?(.5+.92*lum)*(1.+.12*lowSun):.24+.62*light.r;
    ripple=mineral.yz*.5;
    gloss=.6;
-   float fade=1.-smoothstep(80.,158.,dist);
+   float fade=1.-smoothstep(360.,470.,dist);
+   tar=mix(tar,plain,settle);
    c=mix(tar,binder*bead*(1.+.35*mineral.x),coverage*fade*(1.-lost));
  }else if(tactile){
    // Flush granite where the kerb drops, then studs at a six centimetre pitch.
@@ -229,7 +241,7 @@ export function mountStreetSurface(entry, data, common) {
      // Embedded grooved rail. An asymmetric flange channel faces the
      // centreline of each track. Preserve its coverage in distant views.
      // Keep the flange channel and polished rail head open through paint.
-     if(exposed && (abs(u+.013)>.105||dist>158.))discard;
+     if(exposed && (abs(u+.013)>.105||dist>330.))discard;
      // Setts between and beside the rails, courses across the track.
      vec3 stones=detail(${layerGLSL("rows")},${metresGLSL("rows")},.18,st,laneDx,laneDy,reach);
      vec3 granite=daylight?vec3(.47,.455,.44)*(.45+1.05*lum):vec3(.105,.112,.126)+light*vec3(.36,.32,.27);
@@ -359,20 +371,22 @@ export function mountStreetSurface(entry, data, common) {
          c=mix(c,(daylight?vec3(.25,.24,.23)*(.5+lum):tar*.75)*(1.+.35*frameLine)*(1.-.88*slot),drain*micro);
        }
      }
-     float stripe=band((fract(st.y/7.5)-.5)*7.5,1.55,aa.y)*band(x,.063,aa.x)*step(4.,halfWidth);
+     dash=band((fract(st.y/7.5)-.5)*7.5,1.55,aa.y)*band(x,.063,aa.x)*step(4.,halfWidth);
      float paint=1.-.75*smoothstep(.05,.13,mineral.x*.9+wear*.22+patches*.55-.05)*micro;
      #ifdef STATION
      if((pos.x>45.&&pos.x<318.&&abs(pos.z+.046*pos.x-438.)<19.)||
         (pos.x>236.&&pos.x<266.&&pos.z>396.&&pos.z<416.)||
         (pos.x>319.&&pos.x<345.&&pos.z>305.&&pos.z<391.))paint=0.;
      #endif
-     c=mix(c,vec3(.86,.86,.835)*(daylight?.5+.92*lum:.24+.62*light.r),stripe*paint*.92);
+     dash*=paint*.92;
      // Contact shade under the kerb.
      if(kerbs)c*=1.-.42*exp(-max(edge,0.)*13.);
      else c*=.7+.3*smoothstep(0.,.32,edge);
    }
  }
- c=mix(c,light,smoothstep(165.,460.,dist));
+ // Each part has faded to its average by now. Settle on the plain colour.
+ if(!marking)c=mix(c,plain,settle);
+ if(dash>0.)c=mix(c,vec3(.86,.86,.835)*(daylight?.5+.92*lum:.24+.62*light.r),dash);
  #ifdef SNOW
  c=snowStreet(c,kind,st,halfWidth,cameraPosition-eyeVector,eyeVector,patches,wear);
  #endif

@@ -1,6 +1,7 @@
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
 import { groundDeclarations } from "./presentation/ground-surface.js";
+import { groundToneGLSL } from "./presentation/ground-tone.js";
 import { marketGround, marketDeclarations, marketPaving } from "./presentation/market-ground.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
@@ -55,7 +56,7 @@ import { displayMaterial, compileCity, cityCompileTarget } from "./optics.js";
 import { walkers } from "./street-population.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { mountCatenary } from "./catenary.js";
-import { orthoGLSL, orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
+import { orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
@@ -242,15 +243,17 @@ function groundMesh(entry, data, tex) {
         ...market?.uniforms,
         ...orthoUniforms(),
         cover: coverSlot(),
+        dayMap: { value: entry.sun },
         base: { value: daylight.value ? entry.sun : tex },
         duskBase: { value: daylight.value ? entry.sun : tex },
       },
       fragmentShader:
         common +
         `
- uniform sampler2D base,duskBase;
+ uniform sampler2D base,duskBase,dayMap;
  uniform sampler2D grain;
  ${turfGLSL}
+ ${groundToneGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
  ${wetLampGLSL}
@@ -259,18 +262,20 @@ function groundMesh(entry, data, tex) {
  #endif
  ${coachGLSL}
  ${waterGLSL}
- ${orthoGLSL}
  ${marketDeclarations}
  varying vec3 terrainNormal;
  void main(){
  bool sunBase=daylight==(dayMix>.5);
- vec3 c=sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
+ // The painted day holds the colour of the ground and, in alpha, the
+ // shadows of the houses. The night map holds the lamps.
+ vec4 drawn=texture2D(dayMap,st);
+ vec3 c=daylight?drawn.rgb:sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
  vec3 chart=c;
  vec2 p=pos.xz;
  vec2 dx=dFdx(p),dy=dFdy(p);
  float foot=max(length(dx),length(dy)),soil=0.,field=0.;
  #ifndef AERIAL_ATLAS
- // Both octaves are for the street. Far away the survey varies enough.
+ // Both octaves are for the street.
  float street=1.-smoothstep(200.,330.,dist),grains=1.-smoothstep(.35,.8,foot);
  if(street>0.){
    field=(textureGrad(grain,p/608.,dx/608.,dy/608.).r-.5)*street;
@@ -279,22 +284,25 @@ function groundMesh(entry, data, tex) {
  #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
  ${spanWater(key)}
- // Land cover comes from the tile before the aerial survey is blended.
- // The aerial view supplies larger variations in grass and gravel.
- float park=smoothstep(.027,.083,c.g-c.r)*(1.-smoothstep(.0,.04,c.b-c.g));
+ // One broad octave keeps lawns and paving from looking printed.
+ const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
+ float broad=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
  #ifdef SNOW
  // Beyond the street geometry, cleared roads come from the map colours.
- float cleared=daylight?smoothstep(-.015,.01,c.b-c.r)*(1.-smoothstep(.56,.64,c.g)):smoothstep(.03,.10,c.r-c.b);
+ float cleared=daylight?smoothstep(-.005,.01,c.b-c.r)*(1.-smoothstep(.45,.50,c.g)):smoothstep(.03,.10,c.r-c.b);
  cleared*=smoothstep(170.,460.,dist);
  #endif
- c=survey(c,st,1.-water);
+ vec3 plain=groundTone(drawn.rgb,p,foot);
+ float park=smoothstep(.027,.083,plain.g-plain.r);
+ plain*=1.+.07*broad;
+ c=mix(daylight?plain:groundNight(c,plain),c,water);
  sunCoarse=foot>sunParams.y;
- float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
+ float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS
  vec2 bump=vec2(soil,field)*.045;
  float pores=.9*field;
  vec3 lamplight=vec3(0.);
- if(dist<150.&&water<.01){
+ if(dist<150.&&water<.01&&classes.a>.5){
    Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
    c=close.colour;
    bump=close.slope;
@@ -303,17 +311,10 @@ function groundMesh(entry, data, tex) {
      lamplight=(sunBase?dryLamps(base,eyeVector,close.stone):dryLamps(duskBase,eyeVector,close.stone))*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
  #endif
- // Past the close surface keep the grey of its stone, or a square would
- // turn to sand as the camera leaves.
- if(daylight&&dist>95.){
-   float sealed=(1.-water)*(1.-smoothstep(0.,.05,c.g-max(c.r,c.b)))*smoothstep(95.,150.,dist);
-   c=mix(c,vec3(.503,.508,.508)*(.44+1.02*dot(c,vec3(.3,.59,.11))),.85*sealed);
- }
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
- c+=(soil*.066+field*.035)*smoothstep(80.,150.,dist);
- c=turf(c,p,dx,dy,park*(1.-water),field);
+ c=turf(c,p,dx,dy,park*(1.-water),broad);
  c=harbor(eyeVector,grain,c,water,chart);
  ${terminalPavingGLSL}
  #ifdef STATION
@@ -991,7 +992,8 @@ export function detail(x, z, quality, dist, camera, renderer) {
       s.props.update?.(camera);
     } else s.props?.hide?.();
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
-    showCover(s, eyeRange < 155);
+    s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
+    showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
