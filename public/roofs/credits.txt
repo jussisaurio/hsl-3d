@@ -1,11 +1,8 @@
-Roof fittings are approximate. Positions and types are inferred from the City of Helsinki 3D Urban model and Orthophotographs of Helsinki (2025), accessed 13 December 2026.
-The fitting pipeline detects image contrast peaks, intersects them with roof planes, filters candidates and assigns estimated object types, dimensions and orientations.
+Roof coverings and equipment are illustrative. Roof planes are measured from the City of Helsinki 3D Urban model, and its photographs only choose between typical coverings and colours.
 https://www.hel.fi/en/decision-making/information-on-helsinki/maps-and-geospatial-data/helsinki-3d
-https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat
 Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 See also /city/attribution.txt and /ortho/credits.txt.
 
+https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat
 Kaivokatu roof image © City of Helsinki, Urban Environment Division / City Survey Services. Orthophotographs of Helsinki 2025, retrieved 14 December 2026, CC BY 4.0. Original WMS JPEG projected onto the roof. The rooftop assembly is inferred from this image and City of Helsinki 3D geometry.
-
-Survey roof pages © City of Helsinki, Urban Environment Division / City Survey Services. Orthophotographs of Helsinki 2025, retrieved 14 December 2026 via https://kartta.hel.fi/ws/geoserver/avoindata/wms (Ortoilmakuva_2025_5cm), CC BY 4.0. Resampled, locally aligned to municipal mesh edges, masked to roof interiors, tiled and colour adjusted.
