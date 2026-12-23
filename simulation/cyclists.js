@@ -1,0 +1,188 @@
+import { coachDesigns, roadModes } from "../domain/coach-designs.js";
+import { laneSeed, stream } from "./street-random.js";
+
+// Simulated cyclists on the mapped cycle tracks and on quiet streets. They
+// keep off the car lanes, so the two only meet where a track crosses a road.
+const spacing = 105; // metres of path per rider on a dry day
+const snowShare = 0.3, scooterShare = 0.13;
+const gravity = 9.81;
+export const cycling = Object.freeze({
+  crank: 0.17, // metres
+  development: 5.2, // metres travelled per turn of the pedals
+  wheel: 0.355, // tyre radius in metres
+  braking: 2.8,
+  pickUp: 1.1,
+});
+
+export function cyclePath(steps) {
+  const n = steps.length / 2, points = new Float32Array(n * 3);
+  let x = 0, z = 0, length = 0;
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const u = steps[i * 2] / 10, v = steps[i * 2 + 1] / 10;
+    x += u;
+    z += v;
+    if (i) length += Math.hypot(u, v);
+    points.set([x, z, length], i * 3);
+    minX = Math.min(minX, x), maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z), maxZ = Math.max(maxZ, z);
+  }
+  return { points, length, minX, minZ, maxX, maxZ, riders: [], near: false };
+}
+function at({ points, length }, t, out) {
+  t = Math.max(0, Math.min(length, t));
+  let a = 0, b = points.length / 3 - 1;
+  while (b - a > 1) {
+    const j = (a + b) >> 1;
+    if (points[j * 3 + 2] > t) b = j;
+    else a = j;
+  }
+  a *= 3;
+  b *= 3;
+  const f = (t - points[a + 2]) / (points[b + 2] - points[a + 2] || 1);
+  out.x = points[a] + (points[b] - points[a]) * f;
+  out.z = points[a + 1] + (points[b + 1] - points[a + 1]) * f;
+  return out;
+}
+const before = {}, middle = {}, after = {};
+// Round the corners of the surveyed line over a bicycle's length and a half.
+export function onPath(path, t, out) {
+  at(path, t - 1.6, before);
+  at(path, t, middle);
+  at(path, t + 1.6, after);
+  const x = after.x - before.x, z = after.z - before.z, n = 1 / (Math.hypot(x, z) || 1);
+  out.dx = x * n;
+  out.dz = z * n;
+  out.x = (before.x + 2 * middle.x + after.x) / 4;
+  out.z = (before.z + 2 * middle.z + after.z) / 4;
+  return out;
+}
+
+export function makeCyclists(paths) {
+  return paths.map((steps) => {
+    const path = cyclePath(steps), random = stream(laneSeed(steps));
+    random();
+    const count = Math.max(1, Math.round(path.length / spacing));
+    for (let i = 0; i < count; i++)
+      path.riders.push({
+        path, start: ((i + random() * 0.8) / count) * path.length,
+        pace: 4.1 + 2.3 * random(), hardy: random() < snowShare, scooter: random() < scooterShare, look: random(),
+        t: 0, speed: 0, phase: random(), spin: 0, effort: 1, shift: 0, lean: 0, steer: 0, alpha: 0, stuck: 0, live: false,
+        x: 0, z: 0, dx: 0, dz: 1, px: 0, pz: 0, vx: 0, vz: 0, raise: 0,
+      });
+    return path;
+  });
+}
+
+// Would a body stand where the rider arrives after `ahead` metres?
+function meets(r, ahead, b, half, width) {
+  const time = ahead / Math.max(2.2, r.speed);
+  const x = r.px + r.dx * ahead - b.x - b.dx * b.speed * time, z = r.pz + r.dz * ahead - b.z - b.dz * b.speed * time;
+  return Math.abs(x * b.dx + z * b.dz) < half && Math.abs(x * b.dz - z * b.dx) < width;
+}
+function brakeFor(r, b, half, width) {
+  const x = b.x - r.px, z = b.z - r.pz, far = half + 24;
+  if (Math.abs(x) > far || Math.abs(z) > far) return;
+  for (let ahead = 1; ahead < 9; ahead += 1.3)
+    if (meets(r, ahead, b, half, width)) {
+      r.desired = Math.min(r.desired, Math.sqrt(2 * 2.2 * Math.max(0, ahead - 1.6)));
+      return;
+    }
+}
+
+const ahead = {}, transit = {};
+export function createCyclists(paths) {
+  const near = [], shown = [];
+  let atX = Infinity, atZ = 0, reach = 0;
+  function gather(x, z, radius) {
+    atX = x;
+    atZ = z;
+    reach = radius;
+    near.length = 0;
+    const r = radius + 40;
+    for (const path of paths) {
+      const inside = path.minX < x + r && path.maxX > x - r && path.minZ < z + r && path.maxZ > z - r;
+      if (!inside) for (const rider of path.riders) rider.live = false;
+      else near.push(path);
+    }
+  }
+  return function step({ x, z, radius, dt, now, cars, vehicles, people, snow }) {
+    shown.length = 0;
+    if (!((x - atX) ** 2 + (z - atZ) ** 2 < 30 ** 2) || radius !== reach) gather(x, z, radius);
+    dt = Math.max(0, Math.min(0.1, dt));
+    for (const path of near)
+      for (const r of path.riders) {
+        // Few people cycle in snow, and nobody rents a scooter.
+        if (snow && (!r.hardy || r.scooter)) {
+          r.live = false;
+          continue;
+        }
+        if (!r.live) {
+          // The clock alone decides who is where when a street comes up.
+          r.live = true;
+          r.speed = r.pace;
+          r.t = (r.start + r.pace * now) % path.length;
+          r.shift = 0;
+        }
+        r.t += r.speed * dt;
+        if (r.t >= path.length) r.t %= path.length;
+        onPath(path, r.t, r);
+        const u = r.x - x, v = r.z - z;
+        r.px = r.x - r.dz * r.shift;
+        r.pz = r.z + r.dx * r.shift;
+        r.vx = r.dx * r.speed;
+        r.vz = r.dz * r.speed;
+        if (u * u + v * v > radius * radius) continue;
+        onPath(path, r.t + 5, ahead);
+        const bend = r.dz * ahead.dx - r.dx * ahead.dz, turn = bend / 5;
+        r.desired = r.pace * (snow ? 0.72 : 1) * Math.max(0.4, 1 - 1.1 * Math.abs(bend));
+        for (const o of path.riders) {
+          const gap = o.t - r.t;
+          if (o !== r && o.live && gap > 0 && gap < 7) r.desired = Math.min(r.desired, Math.max(0, o.speed + (gap - 3) * 0.6));
+        }
+        if (cars) for (const c of cars) if (c.alpha > 0.3) brakeFor(r, c, c.half + 0.6, 1.6);
+        if (vehicles) for (const o of vehicles) {
+          if (!roadModes.includes(o.mode)) continue;
+          const angle = (o.angle * Math.PI) / 180;
+          transit.x = o.x;
+          transit.z = o.z;
+          transit.dx = Math.sin(angle);
+          transit.dz = -Math.cos(angle);
+          transit.speed = o.speed || 0;
+          brakeFor(r, transit, coachDesigns[o.mode].length / 2 + 0.9, 2.1);
+        }
+        let aside = 0;
+        if (people) for (const p of people) {
+          const a = p.px - r.x, b = p.pz - r.z;
+          if (Math.abs(a) > 9 || Math.abs(b) > 9 || p.raise > 0.6) continue;
+          const front = a * r.dx + b * r.dz, side = b * r.dx - a * r.dz;
+          if (front < -0.6 || front > 9 || Math.abs(side) > 1.3) continue;
+          // Ring, slow down and pass on the wider side.
+          aside = side > 0 ? -0.85 : 0.85;
+          const beside = Math.abs(side - r.shift);
+          if (beside < 0.7) r.desired = Math.min(r.desired, Math.max(0, (front - 1.1) * 0.8));
+          else r.desired = Math.min(r.desired, 3.2);
+        }
+        r.shift += Math.max(-0.7 * dt, Math.min(0.7 * dt, aside - r.shift));
+        const change = Math.max(-cycling.braking * dt, Math.min(cycling.pickUp * dt, r.desired - r.speed));
+        r.speed = Math.max(0, r.speed + change);
+        // The feet rest while the rider brakes or rolls towards a stop.
+        const pushing = r.speed > 0.4 && change > -0.4 * dt ? 1 : 0;
+        r.effort += (pushing - r.effort) * (1 - Math.exp(-dt * 6));
+        r.phase = (r.phase + (r.speed * dt * r.effort) / cycling.development) % 1;
+        r.spin = (r.spin + (r.speed * dt) / cycling.wheel) % (2 * Math.PI);
+        const settle = 1 - Math.exp(-dt * 5);
+        r.lean += (Math.max(-0.32, Math.min(0.32, Math.atan((turn * r.speed * r.speed) / gravity))) - r.lean) * settle;
+        r.steer += (Math.max(-0.5, Math.min(0.5, turn * 1.06)) - r.steer) * settle;
+        // Two parties can each wait for the other. The rider leaves first.
+        r.stuck = r.speed < 0.3 ? r.stuck + dt : Math.max(0, r.stuck - 4 * dt);
+        if (r.stuck > 9) {
+          r.t = (r.t + 18) % path.length;
+          r.stuck = 0;
+        }
+        r.alpha = Math.min(1, (9 - r.stuck) / 1.5, r.t / 6, (path.length - r.t) / 6, (radius - Math.sqrt(u * u + v * v)) / 20);
+        if (r.alpha > 0.02) shown.push(r);
+      }
+    return shown;
+  };
+}

@@ -27,6 +27,9 @@ const materials = {
   // Running gear, couplers and seals never light the saloon.
   gear: { id: vehicleFinish.rubber, moving: true },
   wheel: { id: coachFinish.wheel, moving: true },
+  // Left behind by riders. Light things that the bake should not shade.
+  paper: { id: 49, moving: true },
+  luggage: { id: 50, moving: true },
 };
 export const carriageFinish = Object.freeze(
   Object.fromEntries(

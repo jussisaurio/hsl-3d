@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { laneRoom } from "../domain/lane-layout.js";
+import { parseRouteFile } from "../domain/route-assets.js";
+import { project } from "../domain/grid.js";
+import { noticing, phase, stopLines } from "../simulation/signal-cycle.js";
+import { clearance, createTrafficSolver, pickUp, queueGap, startGap } from "../simulation/traffic-motion.js";
+import { makeCars, packPath } from "../simulation/traffic-routes.js";
+
+const step = 1 / 30;
+const read = async (name) => JSON.parse(await readFile(new URL("../public/" + name, import.meta.url)));
+// A straight lane through a point, and a car some way along it.
+const lane = (x, z, dx, dz, length = 400, speed = 9) =>
+  packPath(Array.from({ length: length / 2 + 1 }, (_, i) => ({ x: x + dx * i * 2, z: z + dz * i * 2, dx, dz, speed })));
+const car = (samples, t, extra) => ({
+  id: 0, samples, length: (samples.length / 5 - 1) * 2, t, speed: 9, alpha: 1, half: 2.45,
+  waiting: 0, grade: 2, priority: 0.5, ...extra,
+});
+const world = { x: 0, z: 0, radius: 600, dt: step, vehicles: [] };
+
+function queue(n) {
+  const samples = lane(0, 0, 1, 0);
+  return Array.from({ length: n }, (_, i) => car(samples, 200 - i * 14, { id: i, priority: (i * 0.37 + 0.2) % 1 }));
+}
+
+test("a queue leaves uneven gaps and never touches", () => {
+  const advance = createTrafficSolver(), cars = queue(7);
+  // A bus that does not move stands in for whatever holds the lane.
+  const vehicles = [{ mode: "bus", x: 250, z: 0, angle: 90, speed: 0 }];
+  for (let i = 0; i < 30 * 18; i++) {
+    advance(cars, { ...world, now: 0, vehicles });
+    for (let k = 1; k < cars.length; k++) assert(cars[k - 1].t - cars[k].t > 4.9);
+  }
+  const gaps = cars.slice(1).map((c, k) => cars[k].t - c.t - 4.9);
+  assert(cars.every((c) => c.alpha > 0.95 && c.speed < 0.1), "Nobody loses patience with a bus at its stop");
+  assert(cars.slice(1).every((c, k) => gaps[k] > 0.9 && gaps[k] < 5), gaps.join());
+  assert(Math.max(...gaps) - Math.min(...gaps) > 0.4, "A ruler laid this queue: " + gaps);
+});
+
+test("a queue sets off softly, one car after another", () => {
+  const advance = createTrafficSolver(), cars = queue(6);
+  const [x, z, yaw] = stopLines[0], samples = lane(x - 150 * Math.cos(yaw), z - 150 * Math.sin(yaw), Math.cos(yaw), Math.sin(yaw), 400);
+  for (const [i, c] of cars.entries()) Object.assign(c, { samples, length: 400, t: 120 - i * 12 });
+  const at = { ...world, x, z }, from = 30;
+  let now = from;
+  for (; phase(now, 0) > 1; now += step) advance(cars, { ...at, now });
+  const front = cars[0].t;
+  assert(cars.every((c) => c.speed < 0.6 && c.alpha > 0.9), "All wait, nobody fades: " + cars.map((c) => c.speed.toFixed(2)));
+  assert(front + 2.45 < 150 && front + 2.45 > 146, "The first stops at the line " + front);
+  const started = [], top = [];
+  const green = Math.round(now / 48) * 48;
+  for (; now < green + 20; now += step) {
+    const before = cars.map((c) => c.speed);
+    advance(cars, { ...at, now });
+    for (const [i, c] of cars.entries()) {
+      if (c.speed > 1) started[i] ??= now - green;
+      top[i] = Math.max(top[i] ?? 0, (c.speed - before[i]) / step);
+    }
+  }
+  assert(started[0] > noticing(cars[0]), "Nobody leaves with the lamp");
+  for (let i = 1; i < 6; i++) assert(started[i] > started[i - 1] + 0.35, started.map((t) => t.toFixed(2)).join());
+  assert(started[5] < 16, "The green reaches the last car " + started[5]);
+  assert(top.every((a) => a <= 2.1 + 1e-6));
+  assert(pickUp(0) < pickUp(4) * 0.55);
+  for (const priority of [0, 0.3, 0.99]) assert(startGap({ priority }) > queueGap({ priority }) + 0.8);
+});
+
+test("a car lets a crossing tram pass and then goes", () => {
+  for (const speed of [4, 9, 14])
+    for (const early of [2, 3, 4, 6]) {
+      const advance = createTrafficSolver();
+      const c = car(lane(-100, 0, 1, 0), 60);
+      const tram = { mode: "tram", x: 0, z: -speed * early - 14, angle: 180, speed };
+      let least = Infinity;
+      for (let i = 0; i < 30 * 26; i++) {
+        tram.z += speed * step;
+        advance([c], { ...world, now: 0, vehicles: [tram] });
+        if (Math.abs(tram.z) < 40) least = Math.min(least, c.alpha);
+      }
+      assert(least > 0.95, `The car must not have to vanish: ${speed} m/s, ${early} s, ${least}`);
+      assert(c.x > 20, "It carries on afterwards " + c.x);
+    }
+});
+
+test("cars wait for a walker on a crossing, and for a cyclist", () => {
+  for (const pace of [1.3, 5]) {
+    const advance = createTrafficSolver(), c = car(lane(-100, 0, 1, 0), 66);
+    const walker = { px: 0, pz: -pace * 3.2, vx: 0, vz: pace };
+    for (let i = 0; i < 30 * 14; i++) {
+      walker.pz += pace * step;
+      advance([c], { ...world, now: 0, people: [walker] });
+      if (Math.abs(walker.pz) < 1.5) assert(Math.abs(c.x) - 2.45 > 0.6, `${pace} ${c.x}`);
+    }
+    assert(c.x > 10);
+  }
+});
+
+test("a car that turns minds people on the crossing round the corner", () => {
+  // East, then a quarter circle to the south and a crossing behind it. These
+  // walkers never look, so a few still reach the side of a car.
+  let met = 0, all = 0;
+  for (const radius of [5, 10]) for (const crossing of [8, 10, 12, 15]) {
+    const samples = packPath(Array.from({ length: 151 }, (_, i) => {
+      const t = i * 2, a = Math.max(0, Math.min(Math.PI / 2, (t - 100) / radius)), rest = Math.max(0, t - 100 - (radius * Math.PI) / 2);
+      return {
+        x: Math.min(t, 100) + radius * Math.sin(a), z: radius * (1 - Math.cos(a)) + rest,
+        dx: Math.cos(a), dz: Math.sin(a), speed: t > 90 && t < 100 + radius * 1.6 ? 4.7 : 9,
+      };
+    }));
+    for (const side of [-1, 1]) for (let start = 1; start < 14; start += 0.5) {
+      const advance = createTrafficSolver(), c = car(samples, 70);
+      const walker = { px: 100 + radius - side * 1.35 * start, pz: crossing, vx: side * 1.35, vz: 0 };
+      let least = 1;
+      for (let i = 0; i < 30 * 20; i++) {
+        walker.px += walker.vx * step;
+        advance([c], { ...world, x: 100, now: 0, people: [walker] });
+        least = Math.min(least, c.alpha);
+      }
+      all++;
+      met += least < 0.95;
+      assert(c.t > 130, "It drives on afterwards " + c.t);
+    }
+  }
+  assert(met / all < 0.045, `${met} of ${all}`);
+});
+
+test("simulated traffic keeps to its part of the real streets", async () => {
+  const cars = makeCars(await read("traffic.json"));
+  const lanes = [...new Set(cars.map((c) => c.samples))];
+  const cells = new Map(), key = (x, z) => Math.floor(x / 20) + "," + Math.floor(z / 20);
+  const { readdir } = await import("node:fs/promises");
+  for (const name of await readdir(new URL("../public/routes", import.meta.url))) {
+    if (parseRouteFile(name)?.mode !== "tram") continue;
+    for (const { line } of await read("routes/" + name)) {
+      const path = line.map(([a, b]) => project(a, b));
+      for (let i = 1; i < path.length; i++) {
+        const [x, z] = path[i - 1], [u, v] = path[i], d = Math.hypot(u - x, v - z);
+        for (let t = 0; t < d; t += 1) {
+          const p = [x + ((u - x) * t) / d, z + ((v - z) * t) / d, (u - x) / d, (v - z) / d], k = key(p[0], p[1]);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(p);
+        }
+      }
+    }
+  }
+  let all = 0, shared = 0;
+  for (const samples of lanes)
+    for (let i = 0; i < samples.length; i += 5) {
+      const x = samples[i], z = samples[i + 1], dx = samples[i + 3], dz = samples[i + 4];
+      all++;
+      let near = false;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+        for (const [u, v, ux, uz] of cells.get(key(x + a * 20, z + b * 20)) ?? [])
+          near ||= Math.abs(ux * dx + uz * dz) > 0.94 && Math.hypot(u - x, v - z) < laneRoom.tram - 0.4;
+      shared += near;
+    }
+  // It was 6 %. What is left are tapers where a street starts or ends its tracks.
+  assert(shared / all < 0.003, `${shared} of ${all}`);
+  // Some drivers turn off at a junction, on an arc a car can follow.
+  let corners = 0;
+  for (const samples of lanes)
+    for (let i = 0; i + 35 < samples.length; i += 5) {
+      const dot = samples[i + 3] * samples[i + 33] + samples[i + 4] * samples[i + 34];
+      if (dot < 0.4) { corners++; i += 40; }
+    }
+  assert(corners >= 40, "Turns " + corners);
+});
+
+test("the real streets run for minutes without a collision or a jam", async () => {
+  const cars = makeCars(await read("traffic.json")), advance = createTrafficSolver();
+  let shown = [], still = 0, seen = 0, faded = 0;
+  for (let i = 0; i < 15 * 180; i++) {
+    shown = advance(cars, { x: 170, z: 430, radius: 700, dt: 1 / 15, vehicles: [], now: i / 15 }, shown);
+    if (i < 300 || i % 5) continue;
+    for (const [k, a] of shown.entries()) {
+      seen++;
+      still += a.waiting > 3;
+      faded += a.alpha < 0.9 && a.t > 20 && a.length - a.t > 20;
+      for (let j = k + 1; j < shown.length; j++) {
+        const b = shown[j], x = b.x - a.x, z = b.z - a.z;
+        if (x * x + z * z < 64 && Math.min(a.alpha, b.alpha) > 0.5) assert(clearance(a, b, x, z) > 0, `${a.id} ${b.id}`);
+      }
+    }
+  }
+  assert(shown.length > 100, "Enough cars for a stream");
+  assert(still / seen < 0.01 && faded / seen < 0.01, `${still / seen} ${faded / seen}`);
+});

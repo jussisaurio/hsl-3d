@@ -1,10 +1,17 @@
-import { samplePose } from "./traffic-routes.js";
+import { laneAhead, samplePose } from "./traffic-routes.js";
 import { roadClearance } from "../domain/street.js";
 import { coachDesigns, roadModes } from "../domain/coach-designs.js";
 import { signalLimit } from "./signal-cycle.js";
 const brakingRate = 5; // metres per second squared
 const carHalfWidth = 1.04;
 const clearGap = 1.35; // full separation between padded envelopes
+// Everybody leaves a little more or less room in a queue, and lets the car
+// ahead draw away by a car's own measure before moving off again.
+export const queueGap = ({ priority = 0.5 }) => 1.55 + 1.3 * priority;
+export const startGap = (c) => queueGap(c) + 0.9 + 0.9 * (((c.priority ?? 0.5) * 7) % 1);
+// Soft starts: half of full acceleration at first, all of it at 2.5 m/s.
+export const pickUp = (speed) => 2.1 * Math.min(1, 0.5 + 0.2 * speed);
+const tramWarning = 4.5; // seconds before a tram reaches a car's lane
 
 // Separating axes for two oriented vehicles, expanded by a safety margin.
 export function clearance(a, b, x, z) {
@@ -31,6 +38,7 @@ function yieldTo(a, b) {
     Math.min(1.95, -(x * vx + z * vz) / (vx * vx + vz * vz + 0.01)),
   );
   const along = a.dx * b.dx + a.dz * b.dz;
+  if (b.hsl && Math.abs(along) < 0.8 && b.speed > 1) giveWay(a, b, x, z, along);
   if (
     !b.hsl &&
     along < 0.8 &&
@@ -42,10 +50,21 @@ function yieldTo(a, b) {
     return;
   const gap = clearance(a, b, x, z);
   if (gap < 1.6 || clearance(a, b, x + time * vx, z + time * vz) < 0.85) {
-    const limit =
-      along > 0.85
-        ? Math.max(0, (gap - 2) * 0.75 + 0.6 * b.speed)
-        : Math.max(0, (gap - 2) * 0.41);
+    const queue = along > 0.85;
+    let limit = queue
+      ? Math.max(0, (gap - queueGap(a)) * 0.75 + 0.6 * b.speed)
+      : Math.max(0, (gap - 2) * 0.41);
+    if (queue) {
+      // A car at rest sleeps until the one ahead has drawn away. That passes
+      // a green light down the queue one car after another.
+      if (a.speed < 0.2 && gap < startGap(a)) limit = 0;
+      // Behind a driver who has a reason to wait there is no jam to break.
+      // Behind a bus at its stop, or somebody stuck, it takes a while longer.
+      if (gap < 6 && b.speed < 1.1) {
+        if (b.hsl || b.waiting) a.patience = 0.2;
+        else a.queued = true;
+      }
+    }
     a.desired = Math.min(a.desired, limit);
     // Stop short of the crossing lane even when an actor first appears
     // inside normal braking distance. Project both bodies onto its normal.
@@ -60,6 +79,23 @@ function yieldTo(a, b) {
   }
 }
 
+// Trams and buses do not stop for a car. Wait short of their path if they
+// would reach it before the car has left it on the far side.
+function giveWay(a, b, x, z, along) {
+  const across = a.dx * b.dz - a.dz * b.dx;
+  const ahead = (x * b.dz - z * b.dx) / across; // to the crossing point
+  const theirs = (x * a.dz - z * a.dx) / across; // still to go for the tram
+  if (ahead <= 0 || theirs < -b.half) return;
+  const width = (1.57 + carHalfWidth * Math.abs(along) + clearGap + 0.15) / Math.abs(across);
+  const room = ahead - width - a.half;
+  if (room < 0) return; // already on the tracks, so clear them
+  const arrives = (theirs - b.half) / b.speed;
+  const leaves = (ahead + width + a.half) / Math.max(3, a.speed);
+  if (arrives > tramWarning || arrives > leaves + 0.8) return;
+  a.crossingRoom = Math.min(a.crossingRoom, room);
+  a.desired = Math.min(a.desired, Math.sqrt(6 * room));
+}
+
 // Both the 46 m lookahead and the 24 m overlap test fit inside
 // one cell in each direction. Wrap indices only, never coordinates.
 // Farther vehicles hashing to the same bucket fail the distance tests.
@@ -70,6 +106,27 @@ const cell = (value) => Math.floor(value / cellSize);
 const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
 const opacityForGap = (gap) => Math.max(0, gap / clearGap);
+// Before and in a corner the nose points past the crossing that the lane
+// leads to. Follow the lane instead, and meet people where they will be.
+const cornerSight = 18, cornerRoom = 2.2, ahead = {};
+const bending = (c) => {
+  laneAhead(c, 12, ahead);
+  return ahead.dx * c.dx + ahead.dz * c.dz < 0.94;
+};
+function yieldRound(c, p) {
+  const pace = Math.max(2.5, c.speed), vx = p.vx || 0, vz = p.vz || 0, v2 = vx * vx + vz * vz;
+  for (let far = c.half; far <= cornerSight; far += 2) {
+    laneAhead(c, far, ahead);
+    const x = p.px - ahead.x, z = p.pz - ahead.z;
+    // The closest they come while the car covers this part of the lane.
+    const from = Math.max(0, far - c.half - 1) / pace, until = (far + c.half + 1.5) / pace;
+    const time = v2 > 0.01 ? Math.max(from, Math.min(until, -(x * vx + z * vz) / v2)) : from;
+    if ((x + vx * time) ** 2 + (z + vz * time) ** 2 > cornerRoom ** 2 && x * x + z * z > cornerRoom ** 2) continue;
+    const gap = Math.max(0, far - c.half - 1.35);
+    c.desired = Math.min(c.desired, Math.sqrt(7 * gap), gap * 1.8);
+    return;
+  }
+}
 function nearTransit(v, x, z, radius) {
   return (
     roadModes.includes(v.mode) &&
@@ -186,6 +243,7 @@ export function createTrafficSolver() {
   function yieldToPeople(c, people) {
     const x = cell(c.x),
       z = cell(c.z);
+    const corner = bending(c);
     let nearest = Infinity;
     for (let j = z - 1; j <= z + 1; j++)
       for (let i = x - 1; i <= x + 1; i++)
@@ -193,6 +251,7 @@ export function createTrafficSolver() {
           const p = people[n],
             u = p.px - c.x,
             v = p.pz - c.z;
+          if (corner && u * u + v * v < (cornerSight + 8) ** 2) yieldRound(c, p);
           const forward = u * c.dx + v * c.dz;
           if (forward < -c.half - 1 || forward > 32) continue;
           const side = v * c.dx - u * c.dz;
@@ -201,7 +260,7 @@ export function createTrafficSolver() {
             nearest,
             Math.max(Math.abs(forward) - c.half - 0.32, Math.abs(side) - 1.29),
           );
-          if (forward < 0) continue;
+          if (corner || forward < 0) continue;
           const vx = p.vx || 0,
             vz = p.vz || 0;
           const lateral = vz * c.dx - vx * c.dz;
@@ -262,6 +321,8 @@ export function createTrafficSolver() {
         continue;
       }
       c.crossingRoom = Infinity;
+      c.queued = false;
+      c.patience = 1;
       insert(c);
       near[count++] = c;
     }
@@ -271,12 +332,13 @@ export function createTrafficSolver() {
       const clearance = people?.length ? yieldToPeople(c, people) : Infinity;
       const held =
         signalLimit(c, now) ||
+        c.queued ||
         c.crossingRoom < Infinity ||
         (c.desired < 1.1 && people?.length && clearance < 3);
       const braking = c.speed - c.desired > 1;
       c.speed += Math.max(
         -brakingRate * dt,
-        Math.min(2.1 * dt, c.desired - c.speed),
+        Math.min(pickUp(c.speed) * dt, c.desired - c.speed),
       );
       if (dt > 0 && c.crossingRoom < Infinity) {
         // Reserve the next integration step before braking to a standstill.
@@ -285,7 +347,9 @@ export function createTrafficSolver() {
           Math.sqrt(step * step + 2 * brakingRate * c.crossingRoom) - step;
         c.speed = Math.min(c.speed, safe);
       }
-      c.waiting = !held && c.speed < 1.1 ? c.waiting + dt : 0;
+      // A car that may drive but has not picked up speed is not stuck.
+      const stuck = c.speed < 1.1 && c.desired < 1.1;
+      c.waiting = !held && stuck ? c.waiting + dt * c.patience : 0;
       if (c.waiting > 5) c.speed = 5;
       c.braking = braking || c.speed < 1.2;
       // Hide only the simulated car if live GPS places transit inside its envelope.

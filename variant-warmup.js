@@ -78,8 +78,10 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
 
 function drawOnce(renderer, object, camera) {
   const { visible, frustumCulled, children, onBeforeRender, material } = object;
-  const mask = object.layers.mask;
+  const mask = object.layers.mask, { count } = object;
   try {
+    // Three skips an instanced mesh that is still empty.
+    if (count === 0) object.count = 1;
     object.visible = true;
     object.frustumCulled = false;
     object.children = [];
@@ -92,6 +94,7 @@ function drawOnce(renderer, object, camera) {
     Object.assign(object, { visible, frustumCulled, children });
     if (Object.hasOwn(object, "onBeforeRender")) object.onBeforeRender = onBeforeRender;
     object.layers.mask = mask;
+    if (count === 0) object.count = 0;
     material.needsUpdate = true;
   }
 }

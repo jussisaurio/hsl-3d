@@ -36,9 +36,9 @@ function build() {
   return { paper, cup, wrap, lid, bag, pocket, loop };
 }
 
-export function newspaper(part, { x, y, z, facing }) {
+export function newspaper(part, { x, y, z, facing }, material = finish.paper) {
   kit ??= build();
-  part(kit.paper.clone().rotateY(0.35 * facing), x, y, z - 0.01 * facing, "#ded9cb", finish.paper);
+  part(kit.paper.clone().rotateY(0.35 * facing), x, y, z - 0.01 * facing, "#ded9cb", material);
 }
 
 export function coffee(part, x, y, z) {
@@ -49,11 +49,11 @@ export function coffee(part, x, y, z) {
 }
 
 // Leaning against the backrest, with the pocket towards the knees.
-export function backpack(part, { x, y, z, facing }, colour = "#2f4a3f") {
+export function backpack(part, { x, y, z, facing }, material = finish.dash, colour = "#2f4a3f") {
   kit ??= build();
   const lean = -0.2 * facing, at = (g, up, out) => g.clone().translate(0, up, out * facing).rotateX(lean);
   const back = z - 0.1 * facing;
-  part(at(kit.bag, 0.2, 0), x, y + 0.018, back, colour, finish.dash);
-  part(at(kit.pocket, 0.115, 0.085), x, y + 0.018, back, "#263b33", finish.dash);
-  part(at(kit.loop, 0.4, -0.02), x, y + 0.018, back, "#1a1f1d", finish.dash);
+  part(at(kit.bag, 0.2, 0), x, y + 0.018, back, colour, material);
+  part(at(kit.pocket, 0.115, 0.085), x, y + 0.018, back, `#${new T.Color(colour).multiplyScalar(0.6).getHexString()}`, material);
+  part(at(kit.loop, 0.4, -0.02), x, y + 0.018, back, "#1a1f1d", material);
 }

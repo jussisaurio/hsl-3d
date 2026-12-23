@@ -30,7 +30,8 @@ async function buildModels() {
 }
 
 export function roadTraffic(scene, skyline, renderer, camera, quality) {
-  let drive, fleet, sample, parked, deliver;
+  let drive, fleet, sample, parked, cycles, deliver, actors;
+  const road = [];
   const compact = compactDevice();
   const delivered = new Promise((resolve) => { deliver = resolve; });
   // Start the tiny sampler before survey downloads fill the request queue.
@@ -50,8 +51,10 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
     renderer.initTexture(fleet.map);
     return { group, fleet };
   }
+  // All of it joins the scene inside one `follow`, so that the first minute
+  // links and draws every kind once while the camera still waits.
   Promise.all([prepared, sampled, routes])
-    .then(async ([{ group, fleet: ready }, cars, routes]) => {
+    .then(([{ group, fleet: ready }, cars, routes]) => warmup.follow(async () => {
       await uploadSlot(32);
       const loadPrediction = async (advance) => {
         if (navigator.connection?.saveData) return;
@@ -64,20 +67,36 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       scene.add(group);
       performance.mark("hsl-traffic", { detail: cars.length });
       const { kerbside } = await import("./parked-cars.js");
-      parked = await kerbside(fleet);
-    })
+      const { streetCycles } = await import("./street-cycles.js");
+      const bikes = await streetCycles(fleet, (part) => {
+        if (renderer.extensions.has("KHR_parallel_shader_compile"))
+          compileCity(renderer, part, camera, quality(), scene);
+        group.add(part);
+      });
+      parked = await kerbside(fleet, bikes);
+      cycles = bikes;
+    }))
     .catch((e) => console.warn("Simulated traffic unavailable", e));
   return {
     prepare(meshes) {
       deliver(Object.values(meshes));
     },
     sample(street, platform, people, period) {
-      return sample?.(street, platform, people, period);
+      if (!sample) return;
+      // Cyclists look at the cars of the last frame, then the cars at them.
+      const riders = cycles?.step(street, platform, actors, people);
+      if (riders?.length) {
+        road.length = 0;
+        if (people) for (const p of people) road.push(p);
+        for (const r of riders) road.push(r);
+        people = road;
+      }
+      return (actors = sample(street, platform, people, period));
     },
-    draw(actors, street, eye, frustum, mirror) {
+    draw(cars, street, eye, frustum, mirror) {
       if (!fleet) return;
       fleet.begin(eye, frustum, mirror);
-      if (actors) drive(actors, street);
+      if (cars) drive(cars, street);
       if (street.range < trafficRange) parked?.(street, eye);
       fleet.finish();
     },

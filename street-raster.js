@@ -1,6 +1,43 @@
 import { mapWidths } from "./domain/street-strips.js";
 import { tileSize } from "./domain/grid.js";
 
+// Bridges carry the outline of their whole deck in the map. Lay it over the
+// water before the streets, or the narrow ways beside a carriageway float
+// there as separate strips. The metro's own bridges are models.
+export function paintDecks({ c, paths, day = false }) {
+  const water = [], decks = [], metro = [];
+  paths("water", (p) => water.push(p));
+  if (!water.length) return;
+  paths("transportation", (p, s, rings, type) => {
+    if (s.brunnel !== "bridge") return;
+    if (type === 3 && s.class === "bridge") decks.push(...rings);
+    else if (s.subclass === "subway") metro.push(...rings);
+  });
+  const over = (ring) => metro.some((line) => line.some((a, i) => {
+    const b = line[i + 1];
+    return b && [0.25, 0.5, 0.75].some((t) => inside(ring, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+  }));
+  const shown = decks.filter((ring) => !over(ring));
+  if (!shown.length) return;
+  for (const p of water) {
+    c.save();
+    c.clip(p, "evenodd");
+    c.beginPath();
+    for (const ring of shown) for (const [i, v] of ring.entries()) c[i ? "lineTo" : "moveTo"](v.x, v.y);
+    c.fillStyle = day ? "#b1aea6" : "#434151";
+    c.fill();
+    c.restore();
+  }
+}
+function inside(ring, x, y) {
+  let odd = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) odd = !odd;
+  }
+  return odd;
+}
+
 // Shared between the offline canvas and the browser's worker canvas.
 // The bake adds small highlights using its own seeded random sequence.
 export function paintStreets({
@@ -16,6 +53,7 @@ export function paintStreets({
   paths("transportation", (p, s, a) => {
     if (s.class === "pier") stroke(p, day ? 1.2 : 2.1, day ? "#6d655a" : "#283143");
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
+    if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];
     if (w) roads.push({ p, w, a, type: s.class });
   });

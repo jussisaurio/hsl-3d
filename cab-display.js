@@ -12,7 +12,9 @@ export function cabDisplay() {
     halt = { value: 0 };
   let g,
     previous,
-    at = -Infinity;
+    at = -Infinity,
+    call = {},
+    pace = {};
   function text(s, x, y, size, color = "#e1eff9", limit = 470) {
     g.font = "600 " + size + "px Arial";
     g.fillStyle = color;
@@ -46,6 +48,22 @@ export function cabDisplay() {
       wide(stop[2], 370, 706, 38, "#e1eff9", 118);
     }
   }
+  // The tracker moves on a few metres short of a stop, still rolling. Inside,
+  // the sign keeps that name until the vehicle has left the stop behind.
+  function coming(v, stops, next) {
+    if (!next || !stops?.[next.index]) return void (call = {});
+    const same = call.stops === stops && call.id === v.id && call.to === v.to;
+    const waiting = same && next.index === call.index + 1 && (next.past < 14 || (next.past < 40 && v.speed < 2.5));
+    if (!waiting) call = { stops, id: v.id, to: v.to, index: next.index };
+    return { index: call.index, left: waiting ? 0 : next.left, waiting, requested: next.requested };
+  }
+  // Recordings hold no brake readings, so fall back on the change of speed.
+  function braking(v, time) {
+    if (Number.isFinite(v.acceleration)) return slowing(v);
+    if (pace.id !== v.id || !(time - pace.at < 5) || time < pace.at) pace = { id: v.id, at: time, speed: v.speed, rate: 0 };
+    else if (time - pace.at >= 1) pace = { id: v.id, at: time, speed: v.speed, rate: (v.speed - pace.speed) / (time - pace.at) };
+    return v.speed >= 0.7 && pace.rate <= -0.4;
+  }
   // `next` comes from the same tracker as the ride panel: the index of the
   // coming stop and the metres left to it. Without it the sheet can only name
   // the closest stop, and says so.
@@ -54,6 +72,7 @@ export function cabDisplay() {
     if (!v) {
       previous = undefined;
       halt.value = 0;
+      call = {};
       return;
     }
     if (!g) {
@@ -72,9 +91,11 @@ export function cabDisplay() {
     // A branch change can preserve both the destination and the index.
     // Throttle only movement within an otherwise unchanged reading.
     const stops = path?.id === v.id ? path.stops : undefined;
-    const known = !!next && !!stops?.[next.index];
-    // The feed reports doors and braking, but not who pressed the button.
-    const stopping = v.doors === 1 || (known && next.left < 180 && slowing(v)) || (halt.value === 1 && v.speed < 3);
+    next = coming(v, stops, next);
+    const known = !!next, brake = braking(v, time);
+    // The feed reports doors and braking, but not who pressed the button. The
+    // rider's own request lights the sign at once.
+    const stopping = v.doors === 1 || (known && (next.waiting || next.requested || (next.left < 180 && brake))) || (halt.value === 1 && v.speed < 3);
     halt.value = +stopping;
     const unchanged =
       previous &&

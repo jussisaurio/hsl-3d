@@ -1,4 +1,4 @@
-import { paintStreets } from "./street-raster.js";
+import { paintDecks, paintStreets } from "./street-raster.js";
 import { paintShoals } from "./shoal.js";
 import { wetSide } from "./water-view.js";
 import { kauppatori } from "./domain/kauppatori.js";
@@ -140,6 +140,7 @@ function paint(layers, n, grove, lamps, day = false, lawn, wet) {
     water.push(p);
   });
   if (day) paintShoals(c, water, wet);
+  paintDecks({ c, paths, day });
   paintStreets({ c, paths, stroke, day, lamps, rand });
   if (day) {
     // A one-bit coarse admission mask. The vertex shader checks exact

@@ -127,7 +127,8 @@ for (const [x, z, yaw, offset] of stopLines) {
   assert(gap > 0.6 && gap < 1.3, JSON.stringify({ x, z, gap }));
   assert(c.speed < 0.01 && c.braking);
   const stop = c.t;
-  for (let j = 0; j < 60; j++)
+  // A driver takes a moment to notice the green and then sets off softly.
+  for (let j = 0; j < 90; j++)
     advanceTraffic([c], {
       x,
       z,

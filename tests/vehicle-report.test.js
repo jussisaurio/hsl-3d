@@ -73,7 +73,19 @@ test("the cabin names the coming stop from the route tracker and lights the stop
     assert(text.includes("PYSÄHTYY"));
     assert.equal(show({ speed: 0, doors: 1 }, 4, { index: 2, left: 400 }), 1);
     assert.equal(show({ speed: 5 }, 5, { index: 2, left: 390 }), 0);
-    display.update({ ...vehicle }, path, 6);
+    // Without brake readings the falling speed tells. The tracker moves on just
+    // before the bus stands at B, the sign only once B is behind.
+    show({ speed: 9 }, 10, { index: 1, left: 60, past: 339 });
+    assert.equal(show({ speed: 9 }, 11, { index: 1, left: 50, past: 349 }), 0);
+    assert.equal(show({ speed: 7 }, 12, { index: 1, left: 40, past: 359 }), 1);
+    show({ speed: 3.6 }, 14, { index: 2, left: 404, past: -4 });
+    assert(text.includes("B") && text.includes("PYSÄHTYY"));
+    assert.equal(show({ speed: 0 }, 40, { index: 2, left: 401, past: -1 }), 1);
+    assert.equal(show({ speed: 6 }, 42, { index: 2, left: 380, past: 20 }), 0);
+    assert(text.includes("C") && !text.includes("B"));
+    // Ring the bell far from the stop.
+    assert.equal(show({ speed: 9 }, 43, { index: 2, left: 300, requested: true }), 1);
+    display.update({ ...vehicle }, path, 44);
     assert(text.includes("LÄHIN"));
     display.update(null);
     assert.equal(halt.value, 0);

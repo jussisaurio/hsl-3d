@@ -1,5 +1,6 @@
 import * as T from "three";
 import { carDesigns, carKind, isTaxi, roadCar } from "./domain/road-car.js";
+import { daylight } from "./lighting.js";
 import { carMatrix } from "./car-matrix.js";
 import { ground, paint, registrationSheet } from "./car-paint.js";
 import { uploadInstances } from "./fleet-buffers.js";
@@ -43,7 +44,8 @@ export function carLook({ shape, paint: tone }, parked = false) {
 const levels = (compact) => compact
   ? [[15, 24], [44, 90], [120, 260], [Infinity, 700]]
   : [[24, 48], [72, 180], [190, 420], [Infinity, 1800]];
-const turn = Math.PI * 2, horizon = 1600;
+const turn = Math.PI * 2, horizon = 1600, cardReach = 620, lampReach = 1150;
+const hazard = 6; // both indicators
 
 export function carFleet(group, models, compact) {
   const map = registrationSheet();
@@ -53,7 +55,7 @@ export function carFleet(group, models, compact) {
     mesh.setColorAt(0, new T.Color());
     return { mesh, range, capacity };
   });
-  const cards = tiers.reduce((sum, { capacity }) => sum + capacity, 0);
+  const cards = tiers.reduce((sum, { capacity }) => sum + capacity, 0) + 120;
   // A unit quad per layer: the road card, then two front and two rear halos.
   const card = new T.BufferGeometry();
   const corners = [], parts = [], index = [];
@@ -114,8 +116,9 @@ export function carFleet(group, models, compact) {
     const { mesh, capacity } = tiers[level];
     if (mesh.count >= capacity) return level;
     write(mesh, mesh.count++, rgb);
-    // Beyond a few blocks a contact shadow is smaller than a pixel.
-    if (distance < 620) write(base, base.count++);
+    // Beyond a few blocks a contact shadow is smaller than a pixel. Lamps in
+    // the dark carry further and draw the streets from the air.
+    if (distance < (style[3] > 0 && !daylight.value ? lampReach : cardReach)) write(base, base.count++);
     return level;
   }
 
@@ -157,8 +160,7 @@ export function carFleet(group, models, compact) {
         let bend = 0, signal = 0;
         if (near) {
           bend = curve(car, design.rear - 1.5, design.rear + 1.5) / 3;
-          const ahead = curve(car, 2, 26);
-          signal = ahead > 0.36 ? 2 : ahead < -0.36 ? 4 : 0;
+          signal = indicator(car);
         }
         style[0] = look.code;
         style[1] = opacity;
@@ -207,19 +209,23 @@ export function carFleet(group, models, compact) {
     for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
     style[0] = car.look.code;
     style[1] = opacity;
-    style[2] = style[3] = 0;
+    style[2] = car.hazard ? hazard : 0;
+    style[3] = 0;
     motion[0] = car.spin;
     motion[1] = car.steer;
     motion[2] = motion[3] = 0;
     car.level = submit(distance, car.level, car.look.rgb);
   }
-  // A contact shadow alone, for whatever else stands at the kerb.
-  function shade(car, opacity) {
+  // A road card alone, for whatever else stands or rides on the street.
+  function shade(from, kind, opacity, signals = 0, lamps = 0, scooter = 0) {
     if (base.count >= base.instanceMatrix.count) return;
-    for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
-    style[0] = 1;
+    for (let i = 0; i < 16; i++) matrix[i] = from[i];
+    style[0] = kind;
     style[1] = opacity;
-    style[2] = style[3] = 0;
+    style[2] = signals;
+    style[3] = lamps;
+    motion[0] = scooter;
+    motion[1] = motion[2] = motion[3] = 0;
     write(base, base.count++);
   }
   function place(car) {
@@ -248,9 +254,15 @@ export function curve(car, near, far) {
   const a = onLane(car, near, from), b = onLane(car, far, to);
   return a.dz * b.dx - a.dx * b.dz;
 }
+// Drivers signal from some 20 m before a corner until they are round it. A
+// street that merely bends does not count. 2 is left and 4 is right.
+export function indicator(car) {
+  const ahead = curve(car, -1, 24);
+  return ahead > 0.5 ? 2 : ahead < -0.5 ? 4 : 0;
+}
 // The solver moves the middle of a car along its lane. Its rear wheels have
 // to roll without slipping, so the drawn car hangs on its rear axle and the
-// nose swings out, by some 10 cm in the tightest bend.
+// nose swings out, by up to 40 cm on the corner of a side street.
 export function rolling(car, rear, share, out) {
   onLane(car, rear, out);
   out.x += (car.x - out.x + out.dx * rear) * (1 - share) - out.dx * rear;

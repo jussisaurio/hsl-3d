@@ -45,6 +45,10 @@ function laneRecords(routes) {
     });
 }
 
+// Metres of lane per car. Main streets carry enough of them to queue at a
+// light and to read as a stream from the air.
+const headway = (grade) => (grade > 3 ? 62 : grade === 3 ? 74 : grade === 2 ? 118 : 165);
+
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.
 export function makeCars(routes, retainPaths = false) {
@@ -98,10 +102,12 @@ export function makeCars(routes, retainPaths = false) {
         pace * Math.max(0.47, 1 - 1.6 * (1 - a.dx * b.dx - a.dz * b.dz));
     }
     const samples = packPath(path);
-    const count = Math.max(1, Math.floor(length / (grade >= 3 ? 128 : 172)));
+    const count = Math.max(1, Math.floor(length / headway(grade)));
     const gap = length / count,
       phase = motion();
     for (let i = 0; i < count; i++) {
+      const paint = appearance(),
+        shape = appearance();
       cars.push({
         id: cars.length,
         path: retainPaths ? path : null,
@@ -112,8 +118,8 @@ export function makeCars(routes, retainPaths = false) {
         speed: pace,
         priority: priority(),
         engine: engine(),
-        paint: appearance(),
-        shape: appearance(),
+        paint,
+        shape,
         alpha: 0,
         waiting: 0,
         crossingRoom: Infinity,
@@ -126,6 +132,8 @@ export function makeCars(routes, retainPaths = false) {
         dx: -0,
         dz: -0,
         next: null,
+        queued: false,
+        patience: 1,
         shown: false,
         braking: false,
       });
@@ -153,4 +161,14 @@ export function samplePose(c, x, z, r2) {
   c.dx = dx / d;
   c.dz = dz / d;
   return true;
+}
+
+// The lane some metres ahead of a car, to the nearest sample.
+export function laneAhead({ samples, t }, metres, out) {
+  const i = Math.min(samples.length / stride - 1, Math.round((t + metres) / spacing)) * stride;
+  out.x = samples[i + field.x];
+  out.z = samples[i + field.z];
+  out.dx = samples[i + field.dx];
+  out.dz = samples[i + field.dz];
+  return out;
 }
