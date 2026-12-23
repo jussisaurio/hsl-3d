@@ -94,9 +94,10 @@ export async function firstMinute({
       }
       const now = performance.now();
       if (!hidden) lifted ??= now;
-      // Hardly anything while the map moves, and the more once it rests.
+      // Hardly anything while the map moves, and the more once it rests. Over
+      // the held view two at a time stutter far less than five, and end as soon.
       if (navigating()) movedAt = now;
-      const moving = !held && now - movedAt < 500, room = moving ? 1 : held ? 5 : 3;
+      const moving = !held && now - movedAt < 500, room = moving ? 1 : held ? 2 : 3;
       if (warmup.titled && now - lifted > 900 && now - turned > (moving ? 700 : 0) && queue.length < room && spare.size) {
         turned = now;
         // Enough to keep the driver busy, few enough to come in one by one.
