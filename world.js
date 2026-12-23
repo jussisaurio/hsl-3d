@@ -116,7 +116,10 @@ vec3 shopLight(vec3 c,vec2 at,float grit){
 }
 #endif
 vec4 atmosphere(vec3 c){
- return vec4(airlight(eyeVector,c),1.);
+ // Inland the map fades into the haze before it ends.
+ vec2 at=(cameraPosition-eyeVector).xz;
+ float rim=max(max(${regionEdge.west}.-at.x,at.x-${regionEdge.east}.),${regionEdge.north}.-at.y);
+ return vec4(mix(airlight(eyeVector,c),horizonColor(-normalize(eyeVector)),smoothstep(-4500.,-100.,rim)),1.);
 }`;
 const buildings = new T.ShaderMaterial({
   vertexShader: tileVertex({
@@ -927,9 +930,6 @@ const backdrop = regionalBackdrop({
  groundSun(1.);
  selfLit=sea;
  gl_FragColor=atmosphere(mix(c,water,sea));
- // Inland the map fades into the haze before it ends.
- float rim=max(max(${regionEdge.west}.-world.x,world.x-${regionEdge.east}.),${regionEdge.north}.-world.z);
- gl_FragColor.rgb=mix(gl_FragColor.rgb,horizonColor(-normalize(eyeVector)),smoothstep(-4500.,-100.,rim));
  }
  `,
   }),

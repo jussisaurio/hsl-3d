@@ -32,7 +32,7 @@ try {
       )
         errors.push(m.text().slice(0, 1000));
       if (
-        /Using procedural cloud cover|Using plain ferry benches/.test(m.text())
+        /Using a cloudless sky|Using plain ferry benches/.test(m.text())
       )
         warnings.push(m.text());
     });

@@ -17,7 +17,7 @@ vec3 horizonColor(vec3 ray) {
  if(!daylight) {
    // The built-up side lies north. Nothing lights the open sea.
    float city = .5-.5*ray.z;
-   return mix(mix(vec3(.092,.142,.242),vec3(.170,.168,.206),city*city),vec3(.215,.196,.200),.75*weatherAir.x);
+   return mix(mix(vec3(.092,.142,.242),vec3(.170,.168,.206),city*city),vec3(.222,.200,.186),.75*weatherAir.x);
  }
  float facing = max(0.,dot(ray.xz,sunSide));
  float lobe = facing*facing*(1.-.85*smoothstep(0.,.30,-ray.y));
@@ -123,14 +123,9 @@ vec3 photographedSky(vec3 ray,float lod){
   vec3 at=normalize(ray+vec3(wind.x,0.,wind.y)*ray.y*(1.-smoothstep(.82,.99,dot(ray,photoSun))));
   vec2 axis=vec2(dot(at.xz,azimuth),dot(at.xz,vec2(-azimuth.y,azimuth.x)));
   vec2 uv=vec2(.5+atan(axis.y,axis.x)*.15915494,asin(clamp(at.y,0.,1.))*.63661977);
-  vec3 radiance=textureLod(cloudDome,uv,lod).rgb;
+  vec3 radiance=textureLod(cloudDome,uv,daylight?max(lod,2.4*(1.-skyParams.x)):lod).rgb;
   vec3 horizon=horizonColor(at);
-  float overcast=1.-smoothstep(.02,.31,radiance.b-radiance.r);
-  if(daylight&&skyParams.x<1.){
-    vec3 soft=textureLod(cloudDome,uv,max(lod,2.6)).rgb;
-    radiance=mix(radiance,soft,.55*(1.-skyParams.x));
-    overcast=mix(overcast,1.-smoothstep(.0,.36,soft.b-soft.r),1.-skyParams.x);
-  }
+  float overcast=1.-smoothstep(.01,.33,radiance.b-radiance.r);
   if(!daylight){
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
     vec3 bounce=mix(mix(vec3(.108,.132,.192),vec3(.205,.172,.158),.5-.5*at.z),vec3(.060,.076,.128),smoothstep(.0,.40,at.y));
@@ -147,18 +142,13 @@ vec3 photographedSky(vec3 ray,float lod){
     float height=clamp(at.y,0.,1.);
     float high=min(1.,2.*(skyParams.x+skyParams.y));
     vec3 clear=mix(horizon,skyZenith,smoothstep(0.,mix(.34,.62,high),height));
-    float facing=max(0.,.5+.5*dot(normalize(at.xz+.0001),azimuth));
-    float band=exp(-pow((height-.17)*8.,2.));
-    clear+=vec3(.15,.035,.05)*skyParams.y*band*(1.-facing);
-    clear+=vec3(-.02,.10,.055)*(1.-high)*band*facing*facing;
+    float facing=max(0.,.5+.5*dot(normalize(at.xz+.0001),azimuth)), band=exp(-pow((height-.17)*8.,2.));
+    clear+=band*mix(vec3(.15,.035,.05)*skyParams.y,vec3(-.02,.10,.055)*(1.-high),facing*facing);
     clear+=(skyGlow-clear)*skyParams.y*.55*pow(facing,3.)*exp(-height*4.6);
     clear+=(vec3(.2,.13,.07)*pow(glow,20.)+vec3(.2,.17,.12)*pow(glow,240.))*(.25+.75*min(1.,sunLight.r));
-    float bright=smoothstep(.35,.98,radiance.g);
-    float under=pow(facing,1.5);
     vec3 shade=mix(skyZenith,skyAway,.62)*.82;
-    vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.70+.12*under+.32*smoothstep(.6,.97,radiance.g));
-    vec3 cloud=mix(shade,fire,bright*(.4+.6*under)*smoothstep(.02,.8,high));
-    clear=mix(clear,cloud,overcast*.86*mix(smoothstep(.04,.30,height),1.,high));
+    vec3 fire=mix(skyAway,skyGlow,.35+.65*facing)*(.70+.12*facing+.32*radiance.g*radiance.g);
+    clear=mix(clear,mix(shade,fire,smoothstep(.35,.98,radiance.g)*(.4+.6*facing)*high),overcast*.86*mix(smoothstep(.04,.30,height),1.,high));
     clear+=skyGlow*pow(glow,9.)*overcast*(1.-overcast)*1.5*skyParams.y;
     radiance=mix(clear,radiance,skyParams.x);
     radiance=mix(horizon,radiance,smoothstep(.0,.05+.095*skyParams.x,at.y));
@@ -223,12 +213,12 @@ export function installLook(scene) {
       skyUniforms.cloudDome.value = texture;
       skyUniforms.domeReady.value = true;
     })
-    .catch(() => console.warn("Using procedural cloud cover"));
+    .catch(() => console.warn("Using a cloudless sky"));
   const sky = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
       depthWrite: false,
-      uniforms: { daylight, waveTime, ...skyUniforms, weather: { value: weather } },
+      uniforms: { daylight, waveTime, ...skyUniforms },
       vertexShader: `
       varying vec3 direction;
       void main(){
@@ -238,18 +228,7 @@ export function installLook(scene) {
       }`,
       fragmentShader: `
       uniform bool daylight;
-      uniform sampler2D weather;
       uniform float waveTime;
-      float clouds(vec2 uv){
-        mat2 r=mat2(1.71,1.19,-1.19,1.71);
-        float sum=0.,amp=.48;
-        for(int i=0;i<6;i++){
-          sum+=amp*texture2D(weather,uv).r;
-          uv=r*uv;
-          amp*=.535;
-        }
-        return sum;
-      }
       varying vec3 direction;
       ${atmosphereGLSL}
       ${domeGLSL}
@@ -264,12 +243,6 @@ export function installLook(scene) {
        vec3 zenith=daylight?skyZenith:vec3(.018,.035,.092);
        vec3 sky=mix(horizon,zenith,sqrt(clamp(ray.y*1.7,0.,1.)));
        if(daylight)sky+=vec3(.31,.22,.11)*sunLight*pow(max(0.,dot(ray,sunVector)),16.);
-       vec2 p=(cameraPosition.xz+ray.xz*1350./max(.045,ray.y+.035)+vec2(8.,3.)*waveTime)/184000.;
-       float layer=clouds(p);
-       float depth=smoothstep(.45,.7,layer)*smoothstep(.0,.11,ray.y);
-       float shade=clamp(.75+3.*(layer-clouds(p+.00062))-.63*(layer-.44),0.,1.);
-       vec3 vapor=daylight?mix(vec3(.58,.68,.78),vec3(1.,.992,.956),shade)*skyLight:mix(vec3(.19,.168,.197),vec3(.086,.112,.173),shade);
-       sky=mix(sky,vapor,depth*.94);
        gl_FragColor=vec4(sky,1.);
       }`,
     }),

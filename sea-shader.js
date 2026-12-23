@@ -166,17 +166,22 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    float strength=shoreStrength*falloff*min(.92,(daylight?.30:mix(.16,.30,rough))+1.1*s.fresnel)*(1.-.24*rough);
    sea+=strength*(reflected.rgb*tint-reflected.a*sea);
    if(!daylight){
-     vec3 lamps=max(textureLod(shoreImage,lookup+offset*1.6,lod+.3+1.3*rough).rgb-mix(.42,.2,rough),vec3(0.));
+     // Facets that lean this way carry a lamp far down the water.
+     vec3 lamps=vec3(0.);
+     for(int i=0;i<4;i++){
+       float t=float(i);
+       lamps+=exp2(-.55*t)*max(textureLod(shoreImage,lookup+offset*1.6-vec2(0.,(.016+.014*t)*t),lod+.3+1.3*rough+.3*t).rgb-mix(.36,.15,rough),vec3(0.));
+     }
      // Only lamps gain from this. Snowy roofs are bright too, but blue, and
      // from the quay a floodlit wall must not pass for a lamp either.
-     vec3 glow=(max(reflected.rgb-mix(.45,.27,rough),vec3(0.))*.6+lamps*.75)*min(1.,.25+1.2*s.fresnel+rough);
+     vec3 glow=(max(reflected.rgb-mix(.45,.27,rough),vec3(0.))*.6+lamps*1.3)*min(1.,.25+1.2*s.fresnel+rough);
      sea+=shoreStrength*falloff*vec3(1.,.86,.62)*glow*smoothstep(-.03,.05,reflected.r-reflected.b+lamps.r-lamps.b)*max(vec3(0.),1.-sea);
    }
  }
  #endif
- // Beyond the reflection capture, draw the lamps of the night map out into
- // streaks that run from the shore towards the camera.
- float streaks=daylight?0.:(1.-shoreStrength)*smoothstep(.15,.7,s.span);
+ // Draw the lamps of the night map out into streaks that run from the shore
+ // towards the camera. The reflection capture is too coarse for far lamps.
+ float streaks=daylight?0.:(1.-.5*shoreStrength)*smoothstep(.08,.45,s.span);
  if(streaks>0.){
    float level=max(1.,length(eye.xz));
    vec2 look=vec2(-eye.x,eye.z)/level;
@@ -193,11 +198,11 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
        vec2 at=st+look*d+across*d*wander;
        if(max(abs(at.x-.5),abs(at.y-.5))>.5)break;
        vec3 lit=textureGrad(duskBase,at,look*(.003+d*.30),across*.0032).rgb;
-       lamps+=exp(-.30*t)*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b);
+       lamps+=exp(-.20*t)*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b);
      }
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.03,.5-max(abs(st.x-.5),abs(st.y-.5)));
      float broken=clamp(.62+5.5*(s.swell.z+s.chop.z),.06,2.1);
-     sea+=streaks*lamps*broken*2.3;
+     sea+=streaks*lamps*broken*3.;
    }
  }
  sea+=pock*(daylight?vec3(.30,.33,.34)*skyLight:vec3(.10,.12,.16));
@@ -225,7 +230,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
  // Thin simulated ice once the snow has settled: first in the two bays
  // north of the centre, by late winter in all sheltered water. The blurred
  // map tells how enclosed a place is; a still field cuts the floes.
- float cold=max(smoothstep(.55,1.,seaIce),smoothstep(0.,.5,seaIce)*max(bay(p,-220.,-690.,480.),bay(p,520.,-450.,430.)));
+ float cold=max(smoothstep(.55,1.,seaIce),1.5*smoothstep(0.,.5,seaIce)*max(bay(p,-220.,-690.,480.),bay(p,520.,-450.,430.)));
  float shelter=daylight==(dayMix>.5)?1.-2.9*dot(textureLod(base,st,5.2).rgb,vec3(-1.,0.,1.)):1.-5.6*dot(textureLod(duskBase,st,4.2).rgb,vec3(-1.,0.,1.));
  vec2 floe=wind*seaTurn, fx=dx*seaTurn, fy=dy*seaTurn;
  float sheet=textureLod(waveField,floe/1500.,3.).z-.5;
