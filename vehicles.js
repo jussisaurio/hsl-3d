@@ -1094,7 +1094,6 @@ const paintShader = new T.ShaderMaterial({
  gl_FragColor=sRGBTransferOETF(gl_FragColor);
  #ifdef SNOW
  #if !defined(PREVIEW) && !defined(DECK)
- // Outside only. Heated bodies keep a thin cover on the roof.
  #ifdef EMU
  if(h>3.9)
  #else

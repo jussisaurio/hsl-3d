@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { asVariant, followVariants, litCompile, litKey, litSource } from "../lit-shader.js";
 import { ShaderMaterial } from "three";
-import { coverFor, followSnow, setSnow, snowCover, snowMoving } from "../snow.js";
-import { sunCrossing, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, skyEpoch, daylight } from "../lighting.js";
+import { overcast } from "../weather-sky.mjs";
+import { coverFor, followSnow, loadSnow, setSnow, snowing, snowCover, snowMoving } from "../snow.js";
+import { sunCrossing, inTwilight, lampsLit, setFixedLight, setSkyTime, setWeatherAir, sky, skyEpoch, daylight } from "../lighting.js";
 import { dayShare, lampShare, skyPalette } from "../domain/sky-palette.js";
 import { parseHelsinki } from "../domain/helsinki-day.js";
 
@@ -124,7 +125,7 @@ test("palette and lamp weights are continuous and ordered through dusk", () => {
   }
 });
 
-test("snow has its own variant, only for materials that carry it", () => {
+test("snow has its own variant, only for materials that carry it", async () => {
   const make = (body) => new ShaderMaterial({ vertexShader: "void main(){}",
     fragmentShader: "uniform bool daylight;void main(){" + body + "gl_FragColor=vec4(daylight);}" });
   setFixedLight(true);
@@ -133,6 +134,12 @@ test("snow has its own variant, only for materials that carry it", () => {
   const key = roof.customProgramCacheKey(), plain = tram.customProgramCacheKey();
   const before = tram.version;
   setSnow(1, true);
+  followVariants();
+  // The winter shader code is a separate download. Until it arrives every
+  // material keeps its clear-day program.
+  assert.equal(snowing(), false);
+  assert.equal(roof.customProgramCacheKey(), key);
+  await loadSnow();
   followVariants();
   assert.notEqual(roof.customProgramCacheKey(), key);
   assert.equal(tram.customProgramCacheKey(), plain);
@@ -163,4 +170,19 @@ test("snow follows measured depth, settles and melts completely", () => {
   for (let i = 0; i < 40; i++) followSnow((now += 100));
   assert.equal(snowCover.value, 0);
   assert.equal(snowMoving(), false);
+});
+
+test("an overcast deck takes the sun away and hands it back exactly", () => {
+  setFixedLight(true);
+  const clear = [...sky.sunLight.value], air = [...sky.skyAway.value];
+  setWeatherAir(1, 0.001, overcast);
+  assert(sky.sunLight.value[0] < 0.1 * clear[0]);
+  assert(sky.skyParams.value[2] < 1);
+  // A change of light keeps the cloud.
+  setFixedLight(true);
+  assert(sky.sunLight.value[0] < 0.1 * clear[0]);
+  setWeatherAir(0, 0);
+  assert.deepEqual([...sky.sunLight.value], clear);
+  assert.deepEqual([...sky.skyAway.value], air);
+  assert.equal(sky.skyParams.value[2], 1);
 });

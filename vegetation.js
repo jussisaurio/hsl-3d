@@ -494,7 +494,7 @@ const material = new T.ShaderMaterial({
         float crown=smoothstep(-.25,.75,growth.y);
         if(conifer)tint=mix(tint,daylight?vec3(.78,.83,.88):vec3(.17,.21,.31),snowCover*.72*crown);
         else{
-          tint=mix(tint,(daylight?vec3(.62,.66,.73):vec3(.15,.175,.25))*(1.+.42*crown),snowCover);
+          tint=mix(tint,(daylight?vec3(.40,.385,.385):vec3(.115,.125,.17))*(1.+.62*crown),snowCover);
           coverage*=1.-.30*snowCover;bare=snowCover;
         }
         #endif
@@ -528,10 +528,10 @@ const material = new T.ShaderMaterial({
       if(wood>.5){gl_FragColor=vec4(tint,step(.47,coverage));return;}
       vec4 leaf=texture2D(bough,offset.zw*.5+.5);
       #ifdef SNOW
-      // Bare crowns: frosted twigs fan out from the middle of the card.
+      // Frosted twigs fan out from the middle of the card.
       vec2 fan=vec2(atan(offset.w,offset.z)*9.,length(offset.zw)*7.);
-      float twig=abs(sin(fan.x+1.3*sin(fan.y*1.7)+growth.x*9.))*abs(sin(fan.x*2.3-fan.y+growth.z*7.));
-      leaf*=bare>.5?1.-smoothstep(.12,.40,twig)*(1.-smoothstep(.04,.30,fwidth(fan.x))):1.;
+      float twig=abs(sin(fan.x+sin(fan.y*2.)+growth.x*9.)*sin(fan.x*2.3-fan.y));
+      leaf*=bare>.5?mix(1.-smoothstep(.12,.40,twig),.42,smoothstep(.10,.60,fwidth(fan.x))):1.;
       #endif
       vec3 decoded=leaf.rgb/max(leaf.a,.01);
       float diffuse=decoded.b;

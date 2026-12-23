@@ -2,6 +2,20 @@ import * as T from "three";
 import { setWeatherAir } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
+// Cloud takes the sun out of the scene and spreads its light evenly.
+export function overcast(c, gloom) {
+  const grey = ([r, g, b], k) => {
+    const v = (0.3 * r + 0.6 * g + 0.1 * b) * k;
+    return [r + (v * 0.97 - r) * gloom, g + (v - g) * gloom, b + (v * 1.04 - b) * gloom];
+  };
+  c.away = grey(c.away, 0.97);
+  c.glow = grey(c.glow, 0.88);
+  c.zenith = grey(c.zenith, 1.25);
+  c.sun = c.sun.map((v) => v * (1 - 0.92 * gloom));
+  c.ambient = c.ambient.map((v, i) => v * (1 + [0.3, 0.2, 0.08][i] * gloom));
+  c.veil *= 1 - gloom;
+}
+
 // Display-referred, like look.js. Only the sky plane passes depth at z = w.
 const screen = `
 varying vec3 direction;
@@ -106,7 +120,7 @@ export function skyLayer(scene, noise) {
     const t = Math.max(0, Math.min(1, (seen.cover - 0.5) / 0.4));
     // Contrast falls to a twentieth at the measured visibility.
     const vis = 7500 - 7000 * seen.mist;
-    setWeatherAir(t * t * (3 - 2 * t), seen.mist ? (4.3 / vis - 4.3 / 7500) * (0.2 + 0.8 * Math.max(0, 1 - altitude / 700)) : 0);
+    setWeatherAir(t * t * (3 - 2 * t), seen.mist ? (4.3 / vis - 4.3 / 7500) * (0.2 + 0.8 * Math.max(0, 1 - altitude / 700)) : 0, overcast);
     if (uniforms.cover.value < 0.005 && uniforms.mist.value < 0.005) return;
     const d = uniforms.drift.value;
     d.x += dt * state.windX;

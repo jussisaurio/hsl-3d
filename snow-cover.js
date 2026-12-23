@@ -1,4 +1,6 @@
 import { lampUniforms } from "./street-irradiance.js";
+import { aurora, auroraNight } from "./aurora.js";
+import { sky } from "./lighting.js";
 import { snowBanks } from "./snow-banks.js";
 import { strip, tracks } from "./domain/street-strips.js";
 
@@ -126,7 +128,7 @@ vec3 snowGround(vec3 c,vec3 p,vec3 eye,float deep,float worn,float dirt,vec2 slo
  if(near>0.&&worn>.1){
    vec2 q=p.xz*61.,id=floor(q);
    float h=snowHash(id);
-   s*=1.-.38*near*near*worn*step(.94,h)*(1.-smoothstep(.10,.30+.2*fract(h*77.),length(q-id-.5-.3*fract(h*vec2(531.,877.))+.15)));
+   s*=1.-.24*near*near*worn*step(.94,h)*(1.-smoothstep(.10,.30+.2*fract(h*77.),length(q-id-.5-.3*fract(h*vec2(531.,877.))+.15)));
  }
  return mix(c,s,clamp(1.-(1.-deep)*(1.-.92*worn),0.,1.));
 }
@@ -162,8 +164,8 @@ vec3 snowStreet(vec3 c,float kind,vec2 st,float halfWidth,vec3 p,vec3 eye,float 
    float u=x-halfWidth;
    float path=smoothstep(.35,.85,u)*(1.-smoothstep(1.35,1.9,u));
    deep=.96*(1.-path)+.25*wear;
-   worn=.90*path+.25*wear*path;
-   dirt=.30*path+.10+.35*wear*path;
+   worn=1.02*path;
+   dirt=.20*path+.05+.10*wear*path;
  }else if(kind==${strip.tram}.||kind==${strip.exposedTram}.){
    float rail=1.-smoothstep(.06,.13,abs(x-${tracks.tram.gauge / 2}+.015));
    deep=0.;
@@ -189,7 +191,7 @@ vec3 snowLedge(vec3 c,float on,float bright,vec3 p){
 `;
 
 // Geometry that exists only in winter.
-let banks, streets = 0, checked = 0;
+let banks, lights, streets = 0, checked = 0;
 export function furnish(scene, eye, cover) {
   if (!cover && !banks) return;
   banks ??= snowBanks(scene);
@@ -202,4 +204,11 @@ export function furnish(scene, eye, cover) {
     streets = count;
   }
   banks.update(eye, cover);
+  // Only the ?snow link shows northern lights. It carries the Simulated
+  // label, and measured weather never claims them.
+  if (lights === undefined) {
+    const query = new URLSearchParams(location.search);
+    lights = query.has("snow") && (query.has("aurora") || auroraNight(Date.now())) ? aurora(scene) : null;
+  }
+  lights?.(cover < 1 ? 0 : (1 - sky.dayMix.value) * sky.skyParams.value[3]);
 }

@@ -2,6 +2,7 @@ import { fleetBodies } from "./domain/fleet.js";
 import { latitude, longitude } from "./domain/grid.js";
 import * as T from "three";
 import { rainCover } from "./rain-cover.mjs";
+import { rainSplash } from "./rain-splash.mjs";
 import { intensity } from "./fmi-weather.mjs";
 import { sky } from "./lighting.js";
 import { lampUniforms } from "./street-irradiance.js";
@@ -14,6 +15,7 @@ const side = 44;
 const maxAge = 30 * 60 * 1000;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const tau = 2 * Math.PI;
+const origin = { x: 0, y: 0, z: 0 };
 
 export function conditions(grid, station, latitude, longitude, now, preview) {
   const rate = preview
@@ -94,7 +96,11 @@ void main(){
    float phase=flurry*(1.0+floor(variant*3.0))+seed.x*6.2831853;
    delta.xz+=vec2(sin(phase),cos(phase+seed.z*6.2831853))*(0.16+0.22*size);
  }
- vec3 relative=mod(delta-cameraPosition+0.5*box,box)-0.5*box;
+ // Centre the cube ahead of the lens. Around the eye itself nine drops in
+ // ten would fall out of view.
+ vec3 ahead=-0.33*box*vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+ vec3 inside=mod(delta-cameraPosition-ahead+0.5*box,box)-0.5*box;
+ vec3 relative=inside+ahead;
  vec3 eye=mat3(viewMatrix)*relative;
  float r2=dot(relative,relative);
  float nearFalloff=smoothstep(exclusion*exclusion,(exclusion+0.75)*(exclusion+0.75),r2);
@@ -104,7 +110,7 @@ void main(){
    vec2 beyond=abs(localXZ)-cabinBox.zw;
    nearFalloff*=smoothstep(0.0,0.3,max(beyond.x,beyond.y));
  }
- float alpha=nearFalloff*(1.0-smoothstep(49.0,119.0,r2/(scale*scale)));
+ float alpha=nearFalloff*(1.0-smoothstep(49.0,119.0,dot(inside,inside)/(scale*scale)));
  vec3 world=relative+cameraPosition;
  vec2 coverUV=(world.xz-coverOrigin)/32.0;
  float roof=texture2D(coverMap,coverUV).r;
@@ -122,8 +128,8 @@ void main(){
  float speed=length(flow);
  vec2 axis=speed>0.001 ? flow/speed : vec2(0.0,-1.0);
  vec2 sideAxis=vec2(-axis.y,axis.x);
- float width=mix(0.0016+size*0.0016,0.0055+size*size*0.0125,snow)*pixels.y;
- float radius=clamp(width,mix(0.7,0.85,snow),mix(1.8,viewport.y*0.0125,snow));
+ float width=mix(0.0022+size*0.0018,0.0075+size*size*0.0165,snow)*pixels.y;
+ float radius=clamp(width,mix(0.75,1.15,snow),mix(1.8,viewport.y*0.0125,snow));
  float halfLength=min(speed*mix(0.013,0.004,snow),mix(viewport.y*0.085,radius*0.8,snow));
  vec2 local=position.xy*vec2(radius,halfLength+radius);
  vec2 offset=sideAxis*local.x+axis*local.y;
@@ -147,7 +153,7 @@ void main(){
      color+=lamps*vec3(1.0,0.72,0.42)*min(1.6,cone*through);
    }
  }
- float opacity=mix(0.40,0.92,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
+ float opacity=mix(0.50,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
  tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
 `;
@@ -215,6 +221,8 @@ export function precipitation({ compact = false } = {}) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.renderOrder = 899;
+  const splash = rainSplash(compact, cover, u.viewport);
+  mesh.add(splash.mesh);
   let last,
     source = null,
     disposed = false;
@@ -224,7 +232,7 @@ export function precipitation({ compact = false } = {}) {
     width,
     height,
     altitude,
-    { indoor = false, cabin = null, day = true } = {},
+    { indoor = false, cabin = null, day = true, eye = origin } = {},
   ) {
     const amount = density(weather?.rate);
     mesh.visible = false;
@@ -276,11 +284,12 @@ export function precipitation({ compact = false } = {}) {
     u.brightness.value = (day ? 1 : 0.8) * clamp((180 - altitude) / 75, 0, 1);
     // Skylight on the particles, by the current sun.
     const [r, g, b] = sky.skyLight.value, mix = sky.dayMix.value;
-    u.shade.value.set(0.36 + (Math.min(1, r) - 0.36) * mix, 0.42 + (Math.min(1, g) - 0.42) * mix,
-      0.55 + (Math.min(1, b) - 0.55) * mix);
+    u.shade.value.set(0.52 + (Math.min(1, r) - 0.52) * mix, 0.58 + (Math.min(1, g) - 0.58) * mix,
+      0.72 + (Math.min(1, b) - 0.72) * mix);
     u.densityAlpha.value = Math.min(1, amount / 0.09);
     // Slow flakes need more of them than rain for the same water.
-    geometry.instanceCount = Math.ceil(count * Math.min(1, Math.max(0.09, amount * (1 + 0.9 * weather.snow))));
+    geometry.instanceCount = Math.ceil(count * Math.min(1, Math.max(0.09, amount * (1 + 0.4 * weather.snow))));
+    splash.update(now, amount * (1 - weather.snow), u.brightness.value, altitude, eye);
     mesh.visible = true;
     return true;
   }
@@ -289,6 +298,8 @@ export function precipitation({ compact = false } = {}) {
     disposed = true;
     mesh.visible = false;
     mesh.removeFromParent();
+    splash.dispose();
+    cover.ground.dispose();
     cover.texture.dispose();
     geometry.dispose();
     material.dispose();

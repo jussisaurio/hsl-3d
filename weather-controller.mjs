@@ -204,8 +204,9 @@ export function createWeather(
     }
     opts.cabin = cabin;
     opts.day = daylight.value;
+    opts.eye = p;
     const { width, height } = renderer.domElement;
-    rain.cover.refresh(now, p, roofAt, shelters?.roofs);
+    rain.cover.refresh(now, p, roofAt, shelters?.roofs, heightAt);
     if (rain.update(now, wet, width, height, altitude, opts))
       audible = Math.min(1, Math.sqrt(wet.rate / 6)) * (1 - wet.snow) *
         Math.max(0, 1 - altitude / 70);

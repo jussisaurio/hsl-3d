@@ -47,9 +47,11 @@ export const lampsLit = () => sky.lampMix.value > 0;
 export const inTwilight = () => lampsLit() && sky.dayMix.value > 0;
 export const sunIsBaked = () => sky.skyParams.value[2] === 1;
 
-// Cloud takes the sun out of the scene and spreads its light evenly.
-let lastSky, drawnGloom = 0;
-export function setWeatherAir(gloom, fog) {
+// `grade` turns the colours of a clear sky into those under cloud. It comes
+// with the weather modules, which load on demand.
+let lastSky, overcast, drawnGloom = 0;
+export function setWeatherAir(gloom, fog, grade) {
+  overcast = grade;
   const air = sky.weatherAir.value;
   if (Math.abs(gloom - air[0]) < 0.004 && gloom && gloom !== 1 && fog === air[1]) return;
   const changed = gloom !== air[0];
@@ -59,24 +61,11 @@ export function setWeatherAir(gloom, fog) {
   publish(...lastSky);
   if (Math.abs(gloom - drawnGloom) > 0.05) { drawnGloom = gloom; epoch++; }
 }
-function overcast(c, gloom) {
-  const grey = ([r, g, b], k) => {
-    const v = (0.3 * r + 0.6 * g + 0.1 * b) * k;
-    return [r + (v * 0.97 - r) * gloom, g + (v - g) * gloom, b + (v * 1.04 - b) * gloom];
-  };
-  c.away = grey(c.away, 0.97);
-  c.glow = grey(c.glow, 0.88);
-  c.zenith = grey(c.zenith, 1.25);
-  c.sun = c.sun.map((v) => v * (1 - 0.92 * gloom));
-  c.ambient = c.ambient.map((v, i) => v * (1 + [0.3, 0.2, 0.08][i] * gloom));
-  c.veil *= 1 - gloom;
-}
-
 function publish(ray, elevation, mix, lamps, baked, stars) {
   lastSky = [ray, elevation, mix, lamps, baked, stars];
   const colors = skyPalette(elevation), gloom = sky.weatherAir.value[0];
   if (gloom) {
-    overcast(colors, gloom);
+    overcast?.(colors, gloom);
     // Only the neutral rig skips the relighting in look.js.
     baked = Math.min(0.99, baked);
     stars *= 1 - gloom;

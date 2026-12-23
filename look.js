@@ -213,7 +213,8 @@ vec3 photographedSky(vec3 ray,float lod){
     // remains dark.
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
     vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,at.y));
-    radiance=mix(clear,bounce*(1.34-.62*radiance.g),overcast);
+    float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
+    radiance=mix(clear,bounce*clamp(.86+.8*relief-.2*radiance.g,.45,1.35),overcast);
     return mix(horizon,radiance,smoothstep(.002,.145,at.y));
   }
   if(skyParams.x<1.){
@@ -234,6 +235,7 @@ vec3 photographedSky(vec3 ray,float lod){
     vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.82+.32*under);
     vec3 cloud=mix(shade,fire,bright*(.4+.6*under));
     clear=mix(clear,cloud,overcast*.86);
+    clear+=skyGlow*pow(glow,9.)*overcast*(1.-overcast)*1.5*skyParams.y;
     radiance=mix(clear,radiance,skyParams.x);
     radiance=mix(horizon,radiance,smoothstep(.0,.05+.095*skyParams.x,at.y));
     float disc=smoothstep(.99994,.99998,cosine)*min(1.,sunLight.r)*(1.-.8*overcast);
