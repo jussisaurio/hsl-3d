@@ -128,13 +128,13 @@ vec3 photographedSky(vec3 ray,float lod){
   float overcast=1.-smoothstep(.01,.33,radiance.b-radiance.r);
   if(!daylight){
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
-    vec3 bounce=mix(mix(vec3(.108,.132,.192),vec3(.205,.172,.158),.5-.5*at.z),vec3(.060,.076,.128),smoothstep(.0,.40,at.y));
+    vec3 bounce=mix(mix(vec3(.215,.215,.262),vec3(.350,.285,.255),.5-.5*at.z),vec3(.160,.168,.222),smoothstep(.0,.60,at.y));
     float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
     float moon=max(0.,moonRay.y)*(.5-.5*dot(moonRay,sunRay));
     float near=pow(max(0.,dot(ray,moonRay)),12.);
     clear+=vec3(.020,.034,.060)*moon;
     bounce+=vec3(.100,.118,.150)*moon*(.35+radiance.g+1.6*near);
-    radiance=mix(clear,bounce*clamp(1.12+.9*relief-.3*radiance.g,.5,1.4),overcast);
+    radiance=mix(clear,bounce*clamp(1.2+2.2*relief-.45*radiance.g,.55,1.6),overcast);
     return mix(horizon,radiance,smoothstep(.002,.145,at.y));
   }
   if(skyParams.x<1.){
