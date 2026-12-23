@@ -106,7 +106,7 @@ void main(){
  float sun=clamp(max(0.,dot(n,sunVector))/max(.35,sunVector.y),0.,1.25)*seen;
  sunUsed=seen*.743;
  sunHit=sunUsed*max(sqrt(max(0.,sunRay.y)/.743),max(0.,dot(n,sunVector))/.743);
- c=snowLit(vec3(.12),pos,eye,sun,.8);
+ c=snowLit(vec3(.20,.19,.18),pos,eye,sun,.8);
  c*=.86+.14*n.y;
  // Spray from passing wheels greys the foot, and sand gathers in it.
  float grime=(1.-smoothstep(.10,.62,high+.35*(lump.x-.5)))*.85+.22*(1.-clod.x)*near*(1.-high);

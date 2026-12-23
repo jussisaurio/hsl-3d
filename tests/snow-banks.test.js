@@ -4,7 +4,7 @@ import { BufferAttribute } from "three";
 import { bankHeight, kerbs } from "../snow-banks.js";
 import { strip, stripCode } from "../domain/street-strips.js";
 import { precipitation } from "../precipitation.mjs";
-import { auroraNight } from "../aurora.js";
+import { sample } from "../weather-state.mjs";
 
 // A straight road along x with a zebra on part of it.
 function street(half) {
@@ -62,10 +62,9 @@ test("rain hits the ground only while it rains near the street", () => {
   flakes.dispose();
 });
 
-test("northern lights are rare and last one whole night", () => {
-  const evening = Date.UTC(2026, 11, 24, 19);
-  assert.equal(auroraNight(evening), auroraNight(evening + 8 * 3600e3));
-  let nights = 0;
-  for (let i = 0; i < 365; i++) nights += auroraNight(evening + i * 86400e3);
-  assert(nights > 60 && nights < 150);
+test("northern lights need a clear sky and no snowfall", () => {
+  const cache = { station: null, grid: null }, eye = { x: 0, y: 2, z: 0 };
+  const frost = sample("frost", cache, eye, 0, false);
+  assert.equal(frost.cover + frost.mist + frost.rate, 0);
+  assert(sample("snow", cache, eye, 0, false).rate > 0);
 });

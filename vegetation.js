@@ -430,9 +430,6 @@ const material = new T.ShaderMaterial({
     varying vec3 growth;
     varying float wood,coverage;
     varying vec2 turn;
-    #ifdef SNOW
-    varying float bare;
-    #endif
     ${atmosphereGLSL}
     void main(){
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
@@ -467,9 +464,6 @@ const material = new T.ShaderMaterial({
       }
       vec4 camera=viewMatrix*world;
       wood=step(cluster.z,0.);
-      #ifdef SNOW
-      bare=0.;
-      #endif
       if(wood>.5){
         if(keep<.30){gl_Position=vec4(2.,2.,2.,1.);return;}
         vec3 n=mat3(instanceMatrix)*vec3(cluster.x,0.,cluster.y);
@@ -495,7 +489,7 @@ const material = new T.ShaderMaterial({
         if(conifer)tint=mix(tint,daylight?vec3(.78,.83,.88):vec3(.17,.21,.31),snowCover*.72*crown);
         else{
           tint=mix(tint,(daylight?vec3(.40,.385,.385):vec3(.115,.125,.17))*(1.+.62*crown),snowCover);
-          coverage*=1.-.30*snowCover;bare=snowCover;
+          coverage*=1.-.30*snowCover;
         }
         #endif
       }
@@ -519,20 +513,11 @@ const material = new T.ShaderMaterial({
     varying vec3 growth;
     varying float wood,coverage;
     varying vec2 turn;
-    #ifdef SNOW
-    varying float bare;
-    #endif
     void main(){
       // Both MSAA coverage and the blended fallback respect zero alpha.
       // Avoid discard here so dense foliage can still use early depth tests.
       if(wood>.5){gl_FragColor=vec4(tint,step(.47,coverage));return;}
       vec4 leaf=texture2D(bough,offset.zw*.5+.5);
-      #ifdef SNOW
-      // Frosted twigs fan out from the middle of the card.
-      vec2 fan=vec2(atan(offset.w,offset.z)*9.,length(offset.zw)*7.);
-      float twig=abs(sin(fan.x+sin(fan.y*2.)+growth.x*9.)*sin(fan.x*2.3-fan.y));
-      leaf*=bare>.5?mix(1.-smoothstep(.12,.40,twig),.42,smoothstep(.10,.60,fwidth(fan.x))):1.;
-      #endif
       vec3 decoded=leaf.rgb/max(leaf.a,.01);
       float diffuse=decoded.b;
       vec2 bump=mat2(turn.x,turn.y,-turn.y,turn.x)*(2.*decoded.rg-1.);

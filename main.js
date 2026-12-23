@@ -282,13 +282,14 @@ const linkedLight = rideId
   ? query.get("light") ?? "day"
   : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
 const linkedSky = query.has("sunset")
-  ? parseHelsinki("2026-06-21T21:50") : parseHelsinki(query.get("sky"), Date.now());
+  ? parseHelsinki("2026-06-21T21:50")
+  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
 if (linkedSky !== null) skyClock.set(linkedSky);
 else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
-const linkedSnow = query.has("snow");
+const linkedAurora = query.has("aurora"), linkedSnow = linkedAurora || query.has("snow");
 if (linkedSnow) { winter = 1; setSnow(1, true); loadSnow(); }
 switchLight.addEventListener("pointerenter", () => prepareTwilight());
 switchLight.onclick = () => {
@@ -1021,7 +1022,7 @@ const platform = createStreetPlatform({
   shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
 });
 if (linkedSnow || query.has("rain"))
-  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedSnow ? "snow" : "rain"));
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedAurora ? "frost" : linkedSnow ? "snow" : "rain"));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1043,7 +1044,7 @@ function frame(now, elapsed, targetRate, rate) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   skyClock.sample(now);
-  followSnow(now, scene, camera);
+  followSnow(now, scene, camera, linkedAurora);
   followVariants();
   dial?.render();
   const chip = (skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "") +

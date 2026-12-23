@@ -30,8 +30,8 @@ function publish(cover) {
   }
 }
 // Settle over eight seconds and melt in three.
-export function followSnow(now, scene, camera) {
-  if (snowKit && scene) snowKit.furnish(scene, camera.position, snowCover.value);
+export function followSnow(now, scene, camera, clear) {
+  if (snowKit && scene) snowKit.furnish(scene, camera.position, snowCover.value, clear);
   const dt = Math.min(100, Math.max(0, now - last)) / 1000;
   last = now;
   const gap = target - snowCover.value;

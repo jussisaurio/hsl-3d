@@ -449,9 +449,7 @@ function groundMesh(entry, data, tex) {
  }
  #endif
  #ifdef SNOW
- float trodden=smoothstep(-.12,.22,field+.6*soil)*(1.-park);
- float white=snowPatch(pos.xz*.6)*(1.-water)*mix(1.,.16,cleared);
- c=mix(c,snowGround(c,cameraPosition-eyeVector,eyeVector,mix(.97,.10,trodden),.96*trodden,.17*trodden,terrainNormal.xz*(park>.3?1.4:.8)),white);
+ c=snowPlain(c,cameraPosition-eyeVector,eyeVector,park,terrainNormal.xz,water,cleared);
  #endif
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}

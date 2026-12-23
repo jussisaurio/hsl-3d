@@ -6,6 +6,8 @@ const minute = 60000,
 const demos = {
   rain: { t2m: 8, ws_10min: 5, wd_10min: 242, rate: 6, vis: 3000, n_man: 8 },
   snow: { t2m: -5, ws_10min: 2, wd_10min: 55, rate: 2, vis: 3400, n_man: 6, cover: 0.64 },
+  // Lying snow under a clear sky, for the ?aurora link.
+  frost: { t2m: -14, ws_10min: 1, wd_10min: 20, rate: 0, vis: 30000, n_man: 0, cover: 0 },
 };
 const fresh = (item, age, now) =>
   item && item.time <= now && now - item.time <= age * minute ? item : null;
