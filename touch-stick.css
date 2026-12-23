@@ -20,7 +20,7 @@
   #walk-stick span {
     width: 34px;
     height: 34px;
-    background: #d8f0ffeb;
+    background: var(--fg);
     box-shadow: 0 2px 6px #05142366;
     border-radius: 50%;
   }

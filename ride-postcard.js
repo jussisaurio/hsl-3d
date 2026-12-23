@@ -18,7 +18,7 @@ function print(source, { mode, line, to, time, online }) {
   const navy = "#132c42",
     paper = "#fff9e9",
     ink = "#466172";
-  const { label, postcard: colour } = transitModes[mode];
+  const { label, plate: colour } = transitModes[mode];
   const type = label.toUpperCase();
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, card.width, card.height);

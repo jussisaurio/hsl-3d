@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createCanvas } from "@napi-rs/canvas";
 import { createMapTargets } from "../presentation/map-targets.js";
 import { createMapOverlay } from "../presentation/map-overlay.js";
-import { trace } from "../presentation/route-overlay.js";
+import { stopFont, trace } from "../presentation/route-overlay.js";
 
 const screen = (x, y, _height, out = {}) =>
   Object.assign(out, { x, y, visible: true });
@@ -59,7 +59,7 @@ test("stop label hit boxes use painted text, hidden labels have no hit box and g
     320,
     map.routeStop,
   );
-  ctx.font = "600 12px Arial";
+  ctx.font = stopFont;
   const edge = 210 + ctx.measureText(stops[0][2]).width / 2;
   assert.ok(edge - 210 > 69);
   const selected = map.at(edge, 162);

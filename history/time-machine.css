@@ -22,7 +22,7 @@
   font-weight: 650;
   letter-spacing: 1.4px;
   text-transform: uppercase;
-  color: #f8dca9;
+  color: var(--accent);
   margin: 0 2px 6px;
 }
 .chrono-top b {
@@ -31,7 +31,7 @@
     monospace;
 }
 .chrono-image {
-  background: #070e16;
+  background: var(--raise);
   display: grid;
   place-items: center;
   position: relative;
@@ -47,8 +47,8 @@
 .chrono-image span {
   position: absolute;
   font-size: 12px;
-  background: #0a1929;
-  color: white;
+  background: var(--solid);
+  color: var(--fg);
 }
 .chrono-nav {
   margin-top: 9px;
@@ -56,13 +56,13 @@
 .chrono-nav small {
   display: block;
   font-size: 12px;
-  color: #cbd9e6;
+  color: var(--fg-2);
   line-height: 1.35;
   margin-top: 3px;
 }
 #excursion.time-machine .trip-body button {
   border-radius: 11px;
-  background: #20364c;
+  background: var(--raise);
   justify-content: center;
   text-align: center;
   padding: 7px;
@@ -77,11 +77,11 @@
   margin-top: 8px;
 }
 #excursion.time-machine .primary {
-  background: #ffdf9c;
+  background: var(--accent);
   margin: 10px 0 6px;
 }
 #excursion.time-machine p {
-  color: #bfd2e4;
+  color: var(--fg-2);
   font-size: 11px;
   line-height: 1.35;
   margin: 8px 0 0;
@@ -119,11 +119,11 @@
   max-height: 65dvh;
 }
 #excursion.time-machine .trip-body button.primary {
-  background: #ffdf9c;
-  color: #172433;
+  background: var(--accent);
+  color: var(--dark);
 }
 #excursion.time-machine .chrono-score {
-  color: #f8dca9;
+  color: var(--accent);
   font-size: 13px;
   margin-top: 6px;
 }
@@ -177,7 +177,7 @@
   height: 100%;
 }
 .chrono-old {
-  background: #101721;
+  background: var(--raise);
   clip-path: inset(0 calc(100% - var(--cut)) 0 0);
   overflow: hidden;
 }
@@ -191,7 +191,7 @@
   position: absolute;
   left: var(--cut);
   height: 100%;
-  border-left: 2px solid #fff4d8;
+  border-left: 2px solid var(--accent);
   box-shadow: 0 0 8px #1129;
 }
 .chrono-divider::after {
@@ -200,12 +200,12 @@
   position: absolute;
   top: 44%;
   transform: translate(-50%, -50%);
-  background: #ffdf9c;
+  background: var(--accent);
   border-radius: 50%;
   width: 48px;
   line-height: 48px;
   text-align: center;
-  color: #11243b;
+  color: var(--dark);
   font-size: 22px;
   font-weight: bold;
 }
@@ -215,15 +215,15 @@
   touch-action: none;
 }
 .chrono-stage:has(:focus-visible) .chrono-divider::after {
-  outline: 3px solid #83ecee;
+  outline: 3px solid var(--accent);
 }
 .chrono-stage b,
 .chrono-dock {
   position: absolute;
-  background: #0b182bee;
+  background: var(--panel);
   border-radius: 14px;
   text-align: center;
-  color: #fff;
+  color: var(--fg);
   padding: 10px 14px;
   font-size: 14px;
 }
@@ -231,12 +231,12 @@
   pointer-events: none;
   top: max(12px, env(safe-area-inset-top));
   left: 14px;
-  color: #ffdf9c;
+  color: var(--accent);
 }
 .chrono-stage b:last-child {
   left: auto;
   right: 14px;
-  color: #a6f1e7;
+  color: var(--good);
 }
 .chrono-dock {
   bottom: max(10px, env(safe-area-inset-bottom));
@@ -254,8 +254,8 @@
   font-size: clamp(11px, 3.55cqw, 14px);
 }
 #excursion .chrono-dock button:last-child {
-  background: #ffdf9c;
-  color: #14263a;
+  background: var(--accent);
+  color: var(--dark);
 }
 @container (height < 440px) {
   .chrono-dock {
@@ -281,12 +281,12 @@
 }
 #excursion.time-machine [data-go="lostTime"] {
   margin: 8px 0 5px;
-  color: #ffdf9c;
+  color: var(--accent);
 }
 #excursion.time-machine .chrono-game #pin-map {
   width: min(100%, 340px);
   padding: 0;
-  background: #0a1e2d;
+  background: var(--raise);
 }
 #excursion.time-machine .chrono-game #pin-map:disabled {
   opacity: 1;
@@ -296,21 +296,21 @@
   background-repeat: no-repeat;
 }
 .chrono-map #pin-map .pin-world span {
-  font-size: 10px;
-  color: #d9ecf7;
+  font-size: 11px;
+  color: var(--fg-2);
 }
 .chrono-when {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #f8dca9;
+  color: var(--accent);
   margin: 6px 0;
 }
 .chrono-when input {
   flex: 1;
   min-width: 0;
   height: 34px;
-  accent-color: #ffda7c;
+  accent-color: var(--accent);
 }
 .chrono-when output {
   font:

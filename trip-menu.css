@@ -59,7 +59,7 @@
   gap: var(--tile-gap);
 }
 #excursion.trip-menu .trip-tile {
-  background: #192e46;
+  background: var(--raise);
   border-radius: 11px;
   justify-content: flex-start;
   min-width: 0;
@@ -88,7 +88,7 @@
 }
 #excursion.trip-menu .trip-tile:hover,
 #excursion.trip-menu .trip-tile:focus-visible {
-  background: #294762;
+  background: var(--raise-2);
 }
 #excursion.trip-menu .trip-recent {
   box-shadow: inset 3px 0 var(--accent);

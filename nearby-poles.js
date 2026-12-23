@@ -1,3 +1,4 @@
+import { stopSign } from "./presentation/stop-pin.js";
 import { stopReference } from "./domain/stop-reference.js";
 import { serviceLabel } from "./platform-search.js";
 // Only the nearest 48 poles can receive markers. Bound the scratch space
@@ -131,7 +132,6 @@ export function poleMap({ index, colors, goToPlace, open, clear, x, z, w, h }) {
     ctx.fillStyle = "#fff";
     ctx.fill();
 
-    ctx.font = "bold 12px Arial";
     for (const { s } of candidates) {
       screen(s.x, s.z, 3 + stopLift(s.x, s.z), pos);
       if (!pos.visible) continue;
@@ -147,15 +147,7 @@ export function poleMap({ index, colors, goToPlace, open, clear, x, z, w, h }) {
       ctx.fill();
     }
     for (const p of pins) {
-      ctx.beginPath();
-      ctx.roundRect(p.x - 33, p.y - 14, 66, 28, 8);
-      ctx.fillStyle = "#091728";
-      ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = colors[p.pole.mode];
-      ctx.stroke();
-      ctx.fillStyle = "white";
-      ctx.fillText(p.pole.code, p.x, p.y);
+      stopSign(ctx, p.x, p.y, p.pole.code, p.pole.mode);
     }
     ctx.restore();
   }

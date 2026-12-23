@@ -1,3 +1,4 @@
+import { stopSign } from "./stop-pin.js";
 import { stopReference } from "../domain/stop-reference.js";
 import { atCentralPlatform } from "../domain/rail-network.js";
 import { element } from "./finder-elements.js";
@@ -234,16 +235,7 @@ export function mountStopWatch({
     ctx.beginPath();
     ctx.arc(0, 0, 4, 0, 2 * Math.PI);
     ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(-31, -41, 62, 23, 7);
-    ctx.fillStyle = "#0a1424";
-    ctx.fill();
-    ctx.strokeStyle = colors[mode];
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    ctx.fillStyle = "white";
-    ctx.font = "bold 12px Arial";
-    ctx.fillText(code, 0, -29);
+    stopSign(ctx, 0, -30, code, mode);
     ctx.restore();
   }
 
