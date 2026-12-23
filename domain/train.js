@@ -33,7 +33,7 @@ export const sm5Design = {
 
 // Door leaves share the centre seam and keep fixed frame clearances as
 // the opening changes. Coordinates are longitudinal metres in train space.
-function doorway(z, width) {
+export function doorway(z, width) {
   const half = width / 2;
   const panel = half - 0.04;
   const glass = panel - 0.195;
@@ -62,7 +62,7 @@ function doorway(z, width) {
   };
 }
 
-function windowBays(lo, hi, doors, pitch) {
+export function windowBays(lo, hi, doors, pitch) {
   const windows = [];
   let start = lo;
   function spanTo(end) {
