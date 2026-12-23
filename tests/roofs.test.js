@@ -43,12 +43,12 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
     // Central Station and the cathedral keep their own roofs.
     assert(!(at.x >= -95 && at.x <= 266 && at.z >= -560 && at.z <= 414));
     assert(!(at.x >= 640 && at.x <= 830 && at.z >= 310 && at.z <= 526));
-    // Chimneys and cabinets stand on the survey. Caps and pots stand on
+    // Chimneys are sunk into the survey and cabinets stand on short legs. Caps and pots stand on
     // the piece below them.
     if ([parts.brick, parts.plant].includes(paint.getW(i)) && i % 3 === 0) {
       ray.set(new T.Vector3(at.x, 250, at.z), new T.Vector3(0, -1, 0));
       const roof = ray.intersectObjects(meshes)[0]?.point.y;
-      assert(roof > at.y - 0.4 && roof < at.y + size.y + 0.4, [key, i, ...at.toArray(), size.y, roof].join());
+      assert(roof > at.y - 0.7 && roof < at.y + size.y + 0.4, [key, i, ...at.toArray(), size.y, roof].join());
       checked++;
     }
     count++;
