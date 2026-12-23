@@ -4,7 +4,7 @@ import { isChristmas } from "./domain/christmas.js";
 import { carousel, huts, signs, solidFrames, spruce, stationSpruce, statue } from "./domain/christmas-square.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
 import {
-  addCarousel, addGarland, addHut, addLantern, addPresents, addSpruce, addTreeLights, addWreath, batch, role,
+  addCarousel, addGarland, addHut, addLantern, addPresents, addSpruce, addTreeLights, addWreath, batch, lightPools, role,
 } from "./presentation/christmas-models.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { marketFolk } from "./simulation/christmas-folk.js";
@@ -78,6 +78,7 @@ const solid = new T.ShaderMaterial({
     float range=length(eye),alpha=1.,glow=world.w,gloss=.08,through=0.;
     float close=1.-smoothstep(12.,45.,range);
     vec3 base=tint;
+    if(daylight&&kind==${role.needles}.)base*=1.9;
     if(kind==${role.metal}.)gloss=.55;
     if(kind==${role.planks}.){
       float at=st.x/.145,aa=fwidth(at),board=floor(at),edge=abs(fract(at)-.5);
@@ -88,8 +89,8 @@ const solid = new T.ShaderMaterial({
     if(kind==${role.wood}.&&close>0.)base*=1.-close*.13*(.5+.5*sin(p.x*61.+p.z*57.+4.*sin(p.y*90.+p.x*7.)));
     if(kind==${role.roof}.){
       // A dusting of snow, thinner where the boards run warm.
-      float lie=.62*dust(p.xz*1.7)+.38*dust(p.xz*6.1);
-      base=mix(vec3(.17,.10,.075),base*.93,smoothstep(.20,.42,lie));
+      float lie=.5*dust(p.xz*2.3)+.3*dust(p.xz*7.1)+.2*dust(p.xz*19.)*close+.1*(1.-close);
+      base=mix(vec3(.36,.30,.28),base*.93,smoothstep(.17,.36,lie));
       gloss=.04;
     }
     if(kind==${role.sign}.){
@@ -131,8 +132,10 @@ const solid = new T.ShaderMaterial({
       c=base*(vec3(.60,.66,.74)*(.80+.20*N.y)+vec3(.70,.58,.45)*sun+.42*glow*glow*vec3(1.,.72,.42));
       c+=gloss*sun*pow(max(0.,dot(N,normalize(view+sunVector))),38.);
     }else{
+      // The lamp hangs under the ridge, so the shelves are brighter on top.
+      if(kind==${role.planks}.)glow*=.55+.35*min(1.4,st.y);
       vec3 lamps=localLamp(p,N,view,gloss*.8);
-      c=base*(vec3(.23,.27,.37)*(.75+.25*N.y)+vec3(.20,.12,.06)*(1.-.4*N.y)+1.15*lamps+glow*vec3(1.75,1.12,.50));
+      c=base*(vec3(.23,.27,.37)*(.75+.25*N.y)+vec3(.20,.12,.06)*(1.-.4*N.y)+.72*lamps+glow*vec3(1.22,.79,.37));
       if(gloss>.3)c+=base*glow*.7*pow(max(0.,dot(reflect(-view,N),vec3(0.,.8,.6))),6.);
     }
     if(kind==${role.light}.)c=daylight?mix(tint,vec3(.9,.88,.8),.45)*.85:tint*1.6;
@@ -175,6 +178,13 @@ const glow = new T.ShaderMaterial({
     if(form.z>.5)breath=.86+.16*sin(t*7.)*sin(t*4.3+1.)+.08*sin(t*13.);
     sharp=across;
     lamp=vec4(glass.rgb*breath,pow(share,1.15)*exp(-range*.00055));
+    if(form.w>0.){
+      // The haze over a lit street, only seen from the air.
+      across=lens*form.w*25.5/range;
+      sharp=0.;
+      lamp=vec4(glass.rgb,.20*smoothstep(170.,420.,range)*min(1.,across/least));
+      if(daylight||range<170.)lamp.a=0.;
+    }
     gl_PointSize=clamp(across,least,72.);
     // Lift the light just off the twig it is tied to.
     gl_Position=projectionMatrix*vec4(v.xyz*(1.-min(.4,.05/range)),1.);
@@ -199,6 +209,51 @@ const glow = new T.ShaderMaterial({
     }
   }`,
 });
+
+// The ground carries baked lamp light, so new lamps need a layer of their own.
+// It follows the terrain and brightens what is under it. The first pass
+// doubles the paving with its texture, the second adds the warm light.
+const spill = (add) => new T.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -4,
+  blending: T.CustomBlending,
+  blendEquation: T.AddEquation,
+  blendSrc: add ? T.OneFactor : T.DstColorFactor,
+  blendDst: T.OneFactor,
+  vertexShader: `
+  attribute float light;
+  varying float level;
+  void main(){
+    float range=distance(position,cameraPosition);
+    // Seen from far away the street keeps its glow above a coarser terrain.
+    level=light*mix(1.,1.7,smoothstep(150.,600.,range));
+    gl_Position=projectionMatrix*viewMatrix*vec4(position+vec3(0.,.03+.0022*range,0.),1.);
+  }`,
+  fragmentShader: `
+  varying float level;
+  void main(){
+    float w=level*level*(3.-2.*min(1.,level));
+    gl_FragColor=vec4(${add ? "vec3(.30,.175,.062)*w" : "min(vec3(1.),vec3(1.,.74,.42)*w*1.3)"},0.);
+  }`,
+});
+function lightLayer(scene, pools) {
+  const { position, light, index } = lightPools(pools, heightAt);
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+  geometry.setAttribute("light", new T.BufferAttribute(light, 1));
+  geometry.setIndex(new T.BufferAttribute(index, 1));
+  geometry.addGroup(0, index.length, 0);
+  geometry.addGroup(0, index.length, 1);
+  const mesh = new T.Mesh(geometry, [spill(false), spill(true)]);
+  mesh.name = "christmas-ground";
+  // Before the bulbs and every other transparent thing.
+  mesh.renderOrder = -1;
+  scene.add(mesh);
+  return mesh;
+}
 
 function paintSigns() {
   const canvas = document.createElement("canvas"), rows = 8;
@@ -262,6 +317,8 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
 export async function christmas(scene, wanted) {
   await loadCentre();
   const sites = [], lamps = [], lamp = (x, z, height) => lamps.push(x, heightAt(x, z) + height, z);
+  // Pools of light on the ground: x, z, radius, strength.
+  const pools = [];
   const build = async (name, near, fill) => {
     // Building and uploading a site takes a few milliseconds. One at a time.
     await uploadSlot();
@@ -279,14 +336,21 @@ export async function christmas(scene, wanted) {
     addPresents(b, spruce.x, ground, spruce.z, spruce.radius - 0.5);
     addCarousel(b, carousel.x, heightAt(carousel.x, carousel.z), carousel.z);
   });
-  // Every third hut lights the paving in front of its counter.
-  huts.forEach(({ x, z, yaw }, i) => { if (i % 3 === 1) lamp(x - 2 * Math.sin(yaw), z + 2 * Math.cos(yaw), 3.1); });
+  // Some of the huts light people and walls, all of them their own paving.
+  huts.forEach(({ x, z, yaw }, i) => {
+    const u = x - 2 * Math.sin(yaw), v = z + 2 * Math.cos(yaw);
+    if (i % 6 === 1) lamp(u, v, 3.1);
+    pools.push([u, v, 5.2, 0.5]);
+  });
+  pools.push([spruce.x, spruce.z, 11, 0.95], [carousel.x, carousel.z, 10.5, 1]);
   lamp(spruce.x, spruce.z + 3, 5);
   lamp(carousel.x, carousel.z, 3.4);
   await build("streets", 260, (b) => plan.garlands.forEach((row, i) => {
     const [x, z, u, v, grand] = row, ground = heightAt((x + u) / 2, (z + v) / 2);
     addGarland(b, row, ground, i);
     for (const t of grand ? [0.2, 0.5, 0.8] : [0.5]) lamp(x + (u - x) * t, z + (v - z) * t, 7);
+    for (const t of grand ? [0.15, 0.5, 0.85] : [0.3, 0.7])
+      pools.push([x + (u - x) * t, z + (v - z) * t, grand ? 15 : 9, grand ? 0.62 : 0.4]);
   }));
   const dense = compactDevice() ? 2 : 1;
   await build("centre", 200, (b, detail) => {
@@ -294,15 +358,20 @@ export async function christmas(scene, wanted) {
       if (i % dense) return;
       addTreeLights(b, row, heightAt(row[0], row[1]));
       if (i % 3 === 0) lamp(row[0], row[1], 5.5);
+      pools.push([row[0], row[1], 6.5, 0.32]);
     });
     const { x, z, height, radius } = stationSpruce, ground = heightAt(x, z);
     detail(addSpruce(b, x, ground, z, height, 3.4, { bulbs: 950, baubles: 60, seed: 3 }));
     addPresents(b, x, ground, z, radius - 0.4);
     lamp(x + 2, z + 2, 4.5);
+    pools.push([x, z, 9.5, 0.9]);
     for (const row of plan.wreaths) addWreath(b, row, heightAt(row[0], row[1]));
     for (const [x, z, nx, nz] of plan.lanterns)
       for (const s of [-1.25, 1.25]) addLantern(b, x + nx * 0.42 - nz * s, heightAt(x, z), z + nz * 0.42 + nx * s);
   });
+  for (const [x, z, nx, nz] of plan.lanterns) pools.push([x + nx * 0.6, z + nz * 0.6, 2.6, 0.55]);
+  await uploadSlot();
+  const ground = lightLayer(scene, pools);
   const grid = footprintGrid();
   for (const frame of solidFrames()) grid.add({ ...frame, y: heightAt(frame.x, frame.z) });
   const entry = { key: "christmas", x: 0, y: 0 }, pixels = new T.Vector2();
@@ -323,5 +392,6 @@ export async function christmas(scene, wanted) {
     if (on && season.value[0]) season.value.set([0, 0]);
     lens.value = renderer.getDrawingBufferSize(pixels).y * 0.5 * camera.projectionMatrix.elements[5];
     for (const row of sites) row.show(camera.position, on);
+    ground.visible = on && lampsLit();
   };
 }

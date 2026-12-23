@@ -11,7 +11,7 @@ import { solids, unpackKit, kit } from "../domain/street-kit.js";
 import { clearFootprints, footprintBlocked, footprintGrid, publishFootprints } from "../domain/footprints.js";
 import { createFootTraffic, prepareWalkers } from "../simulation/foot-traffic.js";
 import { marketFolk } from "../simulation/christmas-folk.js";
-import { addGarland, addHut, addCarousel, addSpruce, addTreeLights, batch } from "../presentation/christmas-models.js";
+import { addGarland, addHut, addCarousel, addSpruce, addTreeLights, batch, lightPools } from "../presentation/christmas-models.js";
 
 const plan = JSON.parse(readFileSync("christmas-plan.json"));
 const key = "9327-4742";
@@ -107,4 +107,15 @@ test("models are finite and stay within their triangle budget", () => {
   const { position, bulbs, index, coarse } = b.done();
   for (const list of [position, bulbs]) assert(list.every(Number.isFinite));
   assert(coarse / 3 < 35000 && index.length / 3 < 85000);
+});
+
+test("light on the ground is brightest under its source and ends in darkness", () => {
+  const { position, light, index } = lightPools([[0, 0, 12, 0.9], [4, 0, 12, 0.9]], (x) => x);
+  assert(light.every((v) => v >= 0 && v <= 1) && index.every((i) => i < light.length));
+  for (let i = 0; i < light.length; i++) {
+    const x = position[3 * i], z = position[3 * i + 2];
+    assert.equal(position[3 * i + 1], x);
+    if (Math.hypot(x, z) > 16.1) assert.equal(light[i], 0);
+    if (Math.hypot(x, z) < 2) assert(light[i] > 0.9);
+  }
 });

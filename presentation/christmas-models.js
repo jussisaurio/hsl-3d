@@ -35,10 +35,10 @@ export function batch() {
       for (const i of corners) index.push(first + i);
     },
     // Position, diameter in metres, colour, and how it flickers.
-    bulb(x, y, z, size = 0.045, tint = warm, spin = 0, flame = 0) {
+    bulb(x, y, z, size = 0.045, tint = warm, spin = 0, flame = 0, haze = 0) {
       const seed = Math.abs(sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453) % 1;
       at.push(x, y, z);
-      glass.push(255 * tint[0], 255 * tint[1], 255 * tint[2], 255 * seed, min(255, size * 1000), 255 * spin, 255 * flame, 0);
+      glass.push(255 * tint[0], 255 * tint[1], 255 * tint[2], 255 * seed, min(255, size * 1000), 255 * spin, 255 * flame, haze * 10);
     },
     // Whatever is stamped after this is left out from a distance.
     detail() { fine = index.length; },
@@ -168,7 +168,7 @@ function counter(kind, seed) {
     if (kind === 0) {
       // Copper kettles of hot drinks and a row of mugs.
       for (const x of [-0.95, -0.35]) {
-        m.use([0.72, 0.34, 0.16], role.metal).turn(x, z - 0.1, [[top, 0.13], [top + 0.06, 0.2], [top + 0.24, 0.2], [top + 0.3, 0.17], [top + 0.36, 0.06], [top + 0.4, 0.03]], 10);
+        m.use([0.72, 0.34, 0.16], role.metal).turn(x, z - 0.1, [[top, 0.13], [top + 0.06, 0.2], [top + 0.24, 0.2], [top + 0.3, 0.17], [top + 0.36, 0.06], [top + 0.4, 0.03]], 16);
       }
       for (let i = 0; i < 8; i++) {
         const x = 0.15 + 0.17 * i, w = z + 0.08 * (i % 2);
@@ -197,14 +197,14 @@ function counter(kind, seed) {
       for (let i = 0; i < 13; i++) {
         const x = -1.2 + 0.2 * i, r = 0.055 + 0.025 * rnd(), w = z - 0.12 + 0.25 * rnd();
         m.use([gold, berry, [0.1, 0.32, 0.17], white][floor(rnd() * 4)], role.metal)
-          .turn(x, w, [[top, 0], [top + r * 0.35, r * 0.75], [top + r, r], [top + r * 1.65, r * 0.75], [top + 2 * r, 0]], 6);
+          .turn(x, w, [[top, 0], [top + r * 0.35, r * 0.75], [top + r, r], [top + r * 1.65, r * 0.75], [top + 2 * r, 0]], 8);
       }
       for (let i = 0; i < 5; i++)
         m.use([0.88, 0.83, 0.7]).turn(-1 + 0.5 * i, z + 0.16, [[top, 0.03], [top + 0.14 + 0.05 * (i % 2), 0.03], [top + 0.14 + 0.05 * (i % 2), 0]], 6);
     }
   });
 }
-const lampModel = model((m) => m.use([1, 0.86, 0.6], role.light).turn(0, 0, [[-0.09, 0], [-0.05, 0.075], [0.03, 0.075], [0.07, 0.02]], 7));
+const lampModel = model((m) => m.use([1, 0.86, 0.6], role.light).turn(0, 0, [[-0.09, 0], [-0.05, 0.075], [0.03, 0.075], [0.07, 0.02]], 10));
 const signModel = Array.from({ length: 16 }, (_, i) => model((m) => {
   const y = drop(front) + 0.3, z = front - 0.05, w = 1.02, h = 0.2;
   m.use([0.13, 0.075, 0.045], role.wood).box(0, y, z - 0.03, 2 * w + 0.08, 2 * h + 0.07, 0.05);
@@ -255,6 +255,7 @@ export function addHut(b, { x, z, yaw, sign }, ground, number) {
       const w = back + ((front - back) * i) / 9;
       b.bulb(...place(e, drop(w) + 0.03, w), 0.036);
     }
+  haze(b, ...place(0, 2, 1.6), 7);
   // Added later, behind the coarse part of the index.
   return () => {
     b.stamp(counter(kind, number), x, ground, z, { yaw, glow: 0.8 });
@@ -304,6 +305,7 @@ export function addSpruce(b, x, ground, z, height, reach, { bulbs = 1500, bauble
     }
   }), x, ground, z, { yaw: 0.05, glow: 1 });
   b.bulb(x, ground + height + 0.62, z, 0.24, honey);
+  haze(b, x, ground + height * 0.35, z, 20);
   return () => b.stamp(model((m) => {
     for (let i = 0; i < baubles; i++) {
       const t = 1 - Math.sqrt((i + 0.5) / baubles) * 0.99, a = i * golden, d = at(t) * 1.0, r = 0.085 + 0.055 * rnd();
@@ -353,7 +355,8 @@ const horse = [[0.8, 0.77, 0.7], [0.3, 0.16, 0.09], [0.62, 0.6, 0.58], [0.78, 0.
   loft(m, [[-0.03, -0.62, 0, 0.022], [-0.031, 1.95, 0, 0.022]], 6);
 }));
 export function addCarousel(b, x, ground, z) {
-  const R0 = 3.55, floorY = 0.34, brim = 3.0, turned = { spin: 1, glow: 0.5 };
+  const R0 = 3.55, floorY = 0.34, brim = 3.0, turned = { spin: 1, glow: 0.4 };
+  haze(b, x, ground + 3, z, 16);
   b.stamp(model((m) => {
     m.use(red, role.planks).turn(0, 0, [[0, R0 + 0.32], [0.16, R0 + 0.32]], 28);
     m.use(pine, role.wood).turn(0, 0, [[0.16, R0 + 0.32], [0.16, R0 - 0.1]], 28);
@@ -392,7 +395,7 @@ export function addCarousel(b, x, ground, z) {
   const seats = [...Array.from({ length: 8 }, (_, i) => [2.85, (i * tau) / 8, i]), ...Array.from({ length: 6 }, (_, i) => [1.75, ((i + 0.5) * tau) / 6, i + 9])];
   for (const [r, a, i] of seats)
     b.stamp(horse[(i * 3) % 5], x + r * cos(a), ground + 1.12, z + r * sin(a),
-      { yaw: a + PI / 2, spin: 1, bob: 0.08 + 0.9 * ((i * 0.37) % 1), glow: 0.62, scale: r > 2 ? 1 : 0.88 });
+      { yaw: a + PI / 2, spin: 1, bob: 0.08 + 0.9 * ((i * 0.37) % 1), glow: 0.48, scale: r > 2 ? 1 : 0.88 });
   const ring = (r, y, n, size, tint) => {
     for (let i = 0; i < n; i++) b.bulb(x + r * cos((i * tau) / n), ground + y, z + r * sin((i * tau) / n), size, tint, 1);
   };
@@ -424,6 +427,9 @@ function along(path, spacing, visit) {
     carry -= d;
   }
 }
+// A soft light over something bright, `across` metres wide.
+const haze = (b, x, y, z, across, tint = honey) => b.bulb(x, y, z, 0.05, tint, 0, 0, across);
+
 // A garland between two walls, [x, z, x, z, grand], over `ground`.
 export function addGarland(b, [ax, az, bx, bz, grand], ground, number) {
   const span = hypot(bx - ax, bz - az), ux = (bx - ax) / span, uz = (bz - az) / span, yaw = Math.atan2(uz, ux);
@@ -470,6 +476,7 @@ export function addGarland(b, [ax, az, bx, bz, grand], ground, number) {
     if (number % 2) figure("star", 0, main(0) - 0.62, 0.42, 0.1);
     return;
   }
+  for (const u of [-0.6, 0, 0.6]) haze(b, ...place(u * half, 8), 19);
   drops((u, y, l) => { for (let d = 0.14; d <= l; d += 0.125) b.bulb(...place(u, y - d), 0.036); });
   function figure(name, u, y, size, spacing) {
     const path = outline[name].map(([p, q]) => [u + p * size, y + q * size, 0]);
@@ -505,6 +512,7 @@ export function addTreeLights(b, [x, z, r, h, genus, turn], ground) {
     b.bulb(x + u * c + w * s, ground + (p.y + 1.143) * h, z - u * s + w * c, 0.045);
   };
   const thick = 0.054 * r;
+  haze(b, x, ground + h, z, 9);
   for (let i = 0; i < 40; i++) put(trunkAt(-0.98 + 0.012 * i), thick + 0.02, i * 0.85);
   for (const [i, path] of limbs.entries())
     for (let k = 0; k < 6; k++) {
@@ -542,4 +550,41 @@ const lantern = model((m) => {
 export function addLantern(b, x, ground, z) {
   b.stamp(lantern, x, ground, z, { yaw: x * 3.1, glow: 0.8 });
   b.bulb(x, ground + 0.205, z, 0.075, honey, 0, 1);
+}
+
+// The ground under the lights as a grid of lit cells that follows the terrain.
+export function lightPools(pools, heightAt, cell = 3.5) {
+  const lit = new Map(), key = (i, j) => (i + 4096) * 8192 + j + 4096;
+  for (const [x, z, r, strength] of pools)
+    for (let i = Math.ceil((x - r) / cell); i * cell < x + r; i++)
+      for (let j = Math.ceil((z - r) / cell); j * cell < z + r; j++) {
+        const d2 = ((i * cell - x) ** 2 + (j * cell - z) ** 2) / (r * r);
+        if (d2 >= 1) continue;
+        const k = key(i, j), old = lit.get(k);
+        const w = strength * (1 - d2) ** 2;
+        // Lights add up softly and never beyond full.
+        if (old) old[2] = 1 - (1 - old[2]) * (1 - w);
+        else lit.set(k, [i, j, w]);
+      }
+  const position = [], light = [], index = [], numbers = new Map();
+  const vertex = (i, j) => {
+    const k = key(i, j);
+    let n = numbers.get(k);
+    if (n === undefined) {
+      numbers.set(k, (n = light.length));
+      position.push(i * cell, heightAt(i * cell, j * cell), j * cell);
+      light.push(lit.get(k)?.[2] ?? 0);
+    }
+    return n;
+  };
+  const cells = new Set();
+  for (const [i, j] of lit.values())
+    for (const [u, v] of [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]]) {
+      const k = key(u, v);
+      if (cells.has(k)) continue;
+      cells.add(k);
+      const a = vertex(u, v), b = vertex(u + 1, v), c = vertex(u + 1, v + 1), d = vertex(u, v + 1);
+      index.push(a, d, c, a, c, b);
+    }
+  return { position: new Float32Array(position), light: new Float32Array(light), index: new Uint32Array(index) };
 }
