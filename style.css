@@ -1023,6 +1023,23 @@ body.seated #viewport:has(#ride-reminder:not([hidden]), #alight.requested) #hop 
   #shuffle kbd {
     display: none;
   }
+  /* A fingertip needs 44 px everywhere, in the panels loaded later too. */
+  #viewport :is(button, summary, select, .ride-direct):not(#help) {
+    min-width: 44px;
+    min-height: 44px;
+    align-content: center;
+  }
+  /* The small print stays small. Only what it answers to grows. */
+  #help { position: relative }
+  #help:after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+  footer a {
+    padding: 16px 2px;
+    margin: 0 -2px;
+  }
   /* Twisting turns the map. The two buttons wait beside the compass. */
   #camera-tools button,
   #camera-tools #north {
