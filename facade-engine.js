@@ -1,14 +1,29 @@
-import { bayPeriod, kitBits, recordTexels } from "./wall-record.js";
-import { signRows } from "./shop-signs.js";
+import { bayPeriod, kitBits, recordTexels, signRow } from "./wall-record.js";
+import { openKinds } from "./domain/shop-kinds.js";
+import { localHour } from "./helsinki-time.js";
 import { tileSize } from "./domain/grid.js";
 
-// Candle arches stand on Finnish window sills from Advent to St Knut's day.
-export const candles = { value: 0 };
-export function followCandles(ms) {
-  const day = new Date(ms), month = day.getMonth();
-  candles.value = month === 11 || (month === 0 && day.getDate() < 14) ? 1 : 0;
+// What the hour does to the windows: the season, the share of homes and of
+// offices with a light on, and a bit for each kind of shop that is open.
+// Homes fill up after work and go dark by midnight. Offices empty, but some
+// corridors stay lit.
+const hours = [
+  [0, .30, .16], [3, .05, .14], [5.5, .10, .18], [7.5, .45, .70], [10, .30, .85],
+  [16, .42, .80], [18, .64, .46], [21, .64, .24], [22.5, .50, .18], [24, .30, .16],
+];
+export const rooms = { value: new Float32Array(4) };
+export function followRooms(ms, hour = localHour(ms).h + ((ms / 3600000) % 1)) {
+  const date = new Date(ms), month = date.getMonth();
+  const i = Math.max(1, hours.findIndex(([h]) => h >= hour)), a = hours[i - 1], b = hours[i];
+  const t = (hour - a[0]) / (b[0] - a[0]);
+  // Candle arches stand on Finnish window sills from Advent to St Knut's
+  // day, 1. Cafes put their awnings out from May to September, 2.
+  rooms.value.set([
+    month === 11 || (month === 0 && date.getDate() < 14) ? 1 : month > 3 && month < 9 ? 2 : 0,
+    a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, openKinds(hour),
+  ]);
 }
-followCandles(Date.now());
+followRooms(Date.now(), 19);
 
 const part = (name) => `((w.kit>>${kitBits[name][0]})&${kitBits[name][1] - 1})`;
 const has = (name) => part(name) + "==1";
@@ -16,16 +31,18 @@ const has = (name) => part(name) + "==1";
 // The record of a wall is read once for each corner, never for each pixel.
 export const wallVertex = `
 uniform highp sampler2D wallRecords;
+flat varying float wallShops;
 flat varying vec4 wallA,wallB,wallC,wallD,wallE;
 varying vec2 wallPoint;
 void placeWall(float id,vec3 at){
- wallPoint=vec2(0.);wallA=wallB=wallC=wallD=wallE=vec4(0.);
+ wallShops=-1.;wallPoint=vec2(0.);wallA=wallB=wallC=wallD=wallE=vec4(0.);
  if(id<0.)return;
  int i=int(id+.5);
  ivec2 o=ivec2((i%256)*${recordTexels},i/256);
  vec4 a=texelFetch(wallRecords,o,0);
  wallA=texelFetch(wallRecords,o+ivec2(1,0),0);
- wallB=vec4(texelFetch(wallRecords,o+ivec2(2,0),0).rgb,a.w);
+ wallB=texelFetch(wallRecords,o+ivec2(2,0),0);
+ wallShops=floor(wallB.w/16.)-1.;wallB.w=a.w;
  wallC=texelFetch(wallRecords,o+ivec2(3,0),0);
  wallD=texelFetch(wallRecords,o+ivec2(4,0),0);
  wallE=texelFetch(wallRecords,o+ivec2(5,0),0);
@@ -38,7 +55,9 @@ void placeWall(float id,vec3 at){
 // pixel, so nothing has to march through a height field.
 export const facadeEngine = `
 uniform sampler2D shopSigns;
-uniform float candles;
+uniform highp sampler2D wallRecords;
+flat varying float wallShops;
+uniform vec4 rooms;
 flat varying vec4 wallA,wallB,wallC,wallD,wallE;
 varying vec2 wallPoint;
 struct Wall{
@@ -96,8 +115,23 @@ vec4 bow(Wall w,vec2 p){
  return vec4(p.x-(from+.5*w.wide)*w.bay,p.y-.5*(lo+hi),.5*w.wide*w.bay+.02,.5*(hi-lo));
 }
 const float bowDeep=.72,balconyDeep=1.05;
+// The shop in a bay of the street level: kind + 16 * bay within the shop +
+// 256 * bays of the shop, then the place of its name on the sheet of signs.
+vec4 shopAt(float col){
+ int i=int(wallShops+col+.5);
+ return wallShops<0.?vec4(0.):texelFetch(wallRecords,ivec2(i%${256 * recordTexels},i/${256 * recordTexels}),0);
+}
+// The awning over a point: its colour or -1, offset from its middle, half width.
+vec3 awning(Wall w,float x){
+ float col=floor(x/w.bay);
+ if(col<0.||col>=w.bays)return vec3(-1.,0.,0.);
+ int cell=int(shopAt(col).x),kind=cell&15;
+ float from=col-float((cell>>4)&15),pick=wallHash(vec3(from,w.seed*17.,4.));
+ return vec3(kind>0&&kind<3&&pick>.6?(pick-.6)*2.5:-1.,x-(from+.5*float(cell>>8))*w.bay,.5*float(cell>>8)*w.bay-.2);
+}
 // Openings. Kinds: 1 window, 2 shop, 3 street door, 4 balcony door.
-struct Hole{vec2 d,h;vec3 id;float clear;int kind,head;};
+// Behind a shop window, the kind of shop and whether it is open now.
+struct Hole{vec2 d,h;vec3 id;float clear;int kind,head,shop;bool open;};
 // Distance from a point to the edge of an opening, below its kind of arch.
 float clearance(vec2 d,vec2 h,int head){
  float c=min(h.x-abs(d.x),h.y-abs(d.y));
@@ -111,12 +145,11 @@ float clearance(vec2 d,vec2 h,int head){
  }
  return c;
 }
-float streetUnit(Wall w){return w.bay*(${has("shops")}&&mod(w.bays,2.)<.5?2.:1.);}
 Hole holeAt(Wall w,vec2 p){
  Hole o;
- o.kind=1;o.head=0;o.clear=-1.;o.d=vec2(9.);o.h=w.pane;
+ o.kind=1;o.head=0;o.shop=0;o.open=false;o.clear=-1.;o.d=vec2(9.);o.h=w.pane;
  bool street=p.y<w.street&&w.street>0.;
- float unit=street?streetUnit(w):w.bay,count=street?w.bays*w.bay/unit:w.bays;
+ float unit=w.bay,count=w.bays;
  float col=clamp(floor(p.x/unit),0.,count-1.),row=street?-1.:floor((p.y-w.street)/w.floorH);
  o.id=vec3(col,row,w.seed*211.);
  if(p.y<0.||row>=w.floors||w.pane.x<=0.)return o;
@@ -129,8 +162,19 @@ Hole holeAt(Wall w,vec2 p){
  if(street){
    bool arch=${has("arcade")};
    if(door){h=vec2(min(unit*.5-.45,.82),arch?1.55:1.42);mid=.2+h.y;o.kind=3;head=arch?2:0;}
-   else if(${has("shops")}){h=vec2(unit*.5-(arch?.62:.40),(w.street-1.32)*.5);mid=.42+h.y;o.kind=2;head=arch?4:0;}
-   else{h=vec2(w.pane.x,min(.95,w.street*.21));mid=w.street*.54;}
+   else{
+     int cell=int(shopAt(col).x);
+     o.shop=cell&15;
+     if(o.shop>0){
+       // The middle bay has the door, so its glass reaches the ground.
+       bool way=((cell>>4)&15)==(cell>>8)/2;
+       float low=way?.10:.55;
+       h=vec2(unit*.5-(arch?.55:.32),(w.street-.98-low)*.5);mid=low+h.y;o.kind=2;head=arch?4:0;
+       o.open=((int(rooms.w)>>o.shop)&1)==1;
+     }else if(${part("sash")}==3){h=vec2(unit*.5-.05,(w.street-1.1)*.5);mid=.35+h.y;}
+     else if(arch){h=vec2(min(unit*.5-.5,1.),(w.street-1.95)*.5);mid=1.+h.y;head=4;}
+     else{h=vec2(w.pane.x,min(.95,w.street*.21));mid=w.street*.54;}
+   }
  }else{
    if(row<.5&&w.street<=0.&&${has("door")}&&door){
      h=vec2(min(unit*.5-.3,.62),1.2);mid=1.32;o.kind=3;
@@ -293,8 +337,12 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
  return s;
 }
 // Trades follow the sign above the window.
-float tradeOf(vec3 id){return floor(wallHash(id+23.)*${signRows - 1}.);}
-bool isCafe(float trade){return trade<.5||trade==5.||trade==9.||trade==10.||trade==13.;}
+vec3 bulbOf(Hole o,float h2){
+ // Shops that sell or cut under white light.
+ if(o.shop>3)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
+ return h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
+}
+float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):step(h,rooms.y);}
 float person(vec2 p){
  float body=length(vec2(p.x/.235,(p.y-.62)/.78))-1.,head=length((p-vec2(0.,1.58))/vec2(.105,.135))-1.;
  return max(smoothstep(.06,-.06,body),smoothstep(.12,-.12,head));
@@ -307,8 +355,8 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  vec3 t=vec3((vec2(d.x>0.?hi.x:lo.x,d.y>0.?hi.y:lo.y)-q)/(d.xy+vec2(1e-5)),-deep/d.z);
  float hit=min(t.x,min(t.y,t.z));
  vec3 r=p+d*hit;
- float h=wallHash(id),h2=wallHash(id+17.),h3=wallHash(id+31.),trade=shop?tradeOf(id):-1.;
- bool cafe=shop&&isCafe(trade);
+ float h=wallHash(id),h2=wallHash(id+17.),h3=wallHash(id+31.);
+ bool cafe=o.shop>0&&o.shop<4;
  vec2 g=(r.xy-lo)/(hi-lo);
  float back=clamp(-r.z/deep,0.,1.);
  vec3 paper=mix(vec3(.74,.68,.58),mix(vec3(.47,.55,.55),vec3(.70,.48,.38),h2),step(.55,h3)*.8);
@@ -320,8 +368,8 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      vec2 s=vec2(r.x/(cafe?.16:.42),r.y/.46),k=floor(s*vec2(cafe?1.:2.,1.));
      float n=wallHash(vec3(k,h*9.));
      vec3 goods=mix(vec3(.75,.70,.62),mix(vec3(.55,.20,.14),vec3(.16,.34,.38),step(.5,n)),.25+.7*fract(n*7.));
-     if(trade==3.)goods=mix(vec3(.16,.34,.13),vec3(.86,.35,.42),step(.6,n));
-     if(trade==1.)goods=mix(vec3(.90,.92,.90),vec3(.35,.66,.52),step(.7,n));
+     if(o.shop==8)goods=mix(vec3(.16,.34,.13),vec3(.86,.35,.42),step(.6,n));
+     if(o.shop==5||o.shop==6)goods=mix(vec3(.90,.92,.90),vec3(.35,.66,.52),step(.7,n));
      vec2 f=fract(s*vec2(cafe?1.:2.,1.));
      float tall=.35+.5*fract(n*13.);
      bool rack=cafe?r.y>1.35&&r.y<2.6:r.y<2.55;
@@ -343,9 +391,8 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
    }
  }else if(hit==t.y)c=d.y>0.?vec3(.86,.84,.79):vec3(.37,.25,.16)*(.86+.2*step(.5,fract(r.x*4.)));
  else c=paper*.86;
- float lit=step(shop?.12:.50,h);
- vec3 bulb=mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
- if(h2>.93)bulb=vec3(.72,.84,1.);
+ float lit=litRoom(o,h);
+ vec3 bulb=bulbOf(o,h2);
  vec3 lamp=vec3(shop?(floor(r.x/1.3)+.5)*1.3:mix(lo.x,hi.x,.5),shop?hi.y-.95:hi.y-.45,-deep*(shop?.35:.5));
  vec3 gap=r-lamp;
  float fall=1.6/(1.+.55*dot(gap,gap));
@@ -375,10 +422,30 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      c=mix(c,prop*near*1.6,min(1.,table));
    }else{
      float tall=.35+.55*n;
-     vec3 prop=trade==3.?mix(vec3(.18,.38,.14),vec3(.92,.42,.36),step(.62,wallHash(vec3(floor(at*17.),4.)))):mix(vec3(.82,.76,.66),mix(vec3(.62,.24,.18),vec3(.20,.40,.46),step(.5,n)),step(.3,n));
-     float item=step(abs(e.x),.13+.12*fract(n*5.))*step(.42,at.y)*step(at.y,.42+tall);
-     c=mix(c,prop*near,item);
-     if(at.y<.42)c=vec3(.42,.37,.31)*near*(at.y>.38?1.3:.8);
+     vec3 cloth=mix(vec3(.82,.76,.66),mix(vec3(.42,.20,.18),vec3(.20,.30,.38),step(.5,n)),step(.3,n)),prop=cloth;
+     float item=0.,plinth=.42;
+     if(o.shop==4){
+       // Dressed figures on a low step.
+       plinth=.22;item=person(vec2(e.x,e.y-.10));
+       if(e.y>1.62)prop=vec3(.80,.76,.70);
+     }else if(o.shop==5){
+       // Crates and shelves of groceries.
+       vec2 s=vec2(at.x/.24,at.y/.30);
+       item=step(at.y,1.15)*step(.14,fract(s.y));
+       prop=mix(vec3(.30,.46,.20),mix(vec3(.80,.52,.18),vec3(.72,.22,.16),step(.66,wallHash(vec3(floor(s),6.)))),step(.35,wallHash(vec3(floor(s),5.))));
+     }else if(o.shop==6){
+       // Chairs in front of mirrors.
+       plinth=0.;item=step(abs(e.x),.24)*step(.45,e.y)*step(e.y,1.05)+step(abs(e.x),.04)*step(e.y,.45);prop=vec3(.12,.11,.11);
+       if(abs(e.x)<.27&&e.y>1.25&&e.y<2.1){item=1.;prop=vec3(.85,.90,.92);}
+     }else if(o.shop==9){
+       // Desks and screens.
+       plinth=0.;item=step(abs(e.y-.74),.025)+step(abs(e.x),.22)*step(abs(e.y-1.02),.15);prop=vec3(.20,.22,.24);
+     }else{
+       if(o.shop==8)prop=mix(vec3(.18,.38,.14),vec3(.92,.42,.36),step(.62,wallHash(vec3(floor(at*17.),4.))));
+       item=step(abs(e.x),.13+.12*fract(n*5.))*step(plinth,at.y)*step(at.y,plinth+tall);
+     }
+     c=mix(c,prop*near,min(1.,item));
+     if(at.y<plinth)c=vec3(.42,.37,.31)*near*(at.y>plinth-.04?1.3:.8);
    }
  }else{
    // Someone at home, now and then.
@@ -406,7 +473,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      c=mix(c,vec3(.88,.86,.82)*lightIn*(.86+.14*sin(q.x*60.)),.72);
    }
    float shelf=o.d.y+o.h.y-.06;
-   if(candles>.5&&fract(h2*29.)<.34){
+   if(rooms.x==1.&&fract(h2*29.)<.34){
      // Seven candles on a wooden arch.
      float u=o.d.x,arch=.13+.26*sqrt(max(0.,1.-u*u/.085));
      float k=clamp(floor(u/.085+.5),-3.,3.)*.085,high=.17+.26*sqrt(max(0.,1.-k*k/.085));
@@ -429,12 +496,12 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  return c;
 }
 // The same room from across the city, where its window spans a few pixels.
-vec3 distantRoom(vec3 id,bool shop){
- float h=wallHash(id),h2=wallHash(id+17.);
+vec3 distantRoom(Hole o){
+ bool shop=o.shop>0;
+ float h=wallHash(o.id),h2=wallHash(o.id+17.);
  vec3 paper=vec3(.66,.60,.52);
  if(daylight)return paper*vec3(.22,.25,.28);
- vec3 bulb=h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
- return paper*(step(shop?.12:.50,h)*bulb*(shop?1.3:.95)+vec3(.010,.014,.022));
+ return paper*(litRoom(o,h)*bulbOf(o,h2)*(shop?1.3:.95)+vec3(.010,.014,.022));
 }
 vec3 paneHeaven(vec3 ray){
  return mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));
@@ -507,7 +574,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
  #endif
  if(blank)return c;
  float panes=1.-smoothstep(.45,1.25,foot),open=0.;
- Hole o;
+ Hole o;o.shop=0;o.open=false;
  if(panes>0.){
    o=holeAt(w,p);
    open=boxed(o.d.x,o.h.x,px.x)*boxed(o.d.y,o.h.y,px.y);
@@ -523,7 +590,7 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
  }
  if(open>0.){
    bool polished=sheer(w);
-   vec3 glass=distantRoom(o.id,street);
+   vec3 glass=distantRoom(o);
    if(daylight){
      float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
      // Assume the houses opposite are about as tall as this one. A view
@@ -611,7 +678,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    }
  }
  Hole o;
- if(blank){o.clear=-1.;o.d=vec2(9.);o.h=vec2(.1);o.kind=1;o.head=0;o.id=vec3(0.);}
+ if(blank){o.shop=0;o.open=false;o.clear=-1.;o.d=vec2(9.);o.h=vec2(.1);o.kind=1;o.head=0;o.id=vec3(0.);}
  else o=holeAt(w,p);
  bool street=p.y<w.street&&w.street>0.;
  float fine=1.-smoothstep(.045,.10,foot);
@@ -723,23 +790,34 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      c0+=albedo*warmth*(.72+.28*m.z)*(.6+.4*s.sky);
      c0+=albedo*localLamp(world,normalize(n+vec3(0.,m.y*.5,0.)),toEye,.05);
      // Lit shopfronts and door lamps wash the stone around them.
-     if(o.kind==2&&wallHash(o.id)>.12)c0+=albedo*vec3(1.,.66,.34)*.34*exp(3.2*min(0.,o.clear));
+     if(o.open)c0+=albedo*vec3(1.,.66,.34)*.34*exp(3.2*min(0.,o.clear));
    }
    if(o.kind==3&&flank==0.){
-     // A globe lamp and an enamel number beside the door.
+     // A globe lamp beside the door.
      vec2 d=vec2(o.d.x-o.h.x-.34,o.d.y-o.h.y*.52);
      float r2=dot(d,d);
      if(!daylight)c0+=albedo*vec3(1.,.70,.38)*1.1/(1.+r2*5.)*step(-3.,o.clear);
      float globe=clamp((.10-sqrt(r2))/foot+.5,0.,1.),arm=max(cover(d.x,.016,foot)*cover(d.y-.15,.09,foot),cover(d.x,.06,foot)*cover(d.y-.25,.03,foot));
      c0=mix(c0,vec3(.05,.055,.06)*(daylight?1.:.6),arm);
      c0=mix(c0,daylight?vec3(.80,.78,.72)*(.75+2.5*d.y)*(indirect*ambient+.35*shade*exposure):vec3(1.5,1.22,.82),globe);
-     vec2 q=vec2(o.d.x+o.h.x+.32,o.d.y-o.h.y*.52)/vec2(.32,.22);
-     if(max(abs(q.x),abs(q.y))<.5){
-       // Two digits from the last row of the sign sheet.
-       float number=11.+2.*floor(wallHash(o.id+41.)*40.),left=.5-q.x,digit=left<.5?floor(number*.1):mod(number,10.);
-       vec2 uv=vec2((digit+.5+(fract(left*2.)-.5)*.72)/10.,(${signRows - 1}.+.5-q.y*.92)/${signRows}.);
-       float ink=textureGrad(shopSigns,uv,vec2(w.px.x/.32*.144,0.),vec2(0.,w.px.y/.22/${signRows}.)).r;
-       c0=mix(vec3(.09,.15,.34),vec3(.93),ink)*(daylight?indirect*ambient+vec3(.5,.42,.3)*exposure*shade:vec3(.75,.62,.44));
+   }
+   // The name of the shop in plain letters on the stone above its windows.
+   float rise=p.y-w.street+.55;
+   if(wallShops>=0.&&street&&flank==0.&&abs(rise)<.28&&foot<.10&&p.x>0.&&p.x<w.bays*w.bay){
+     float col=floor(p.x/w.bay);
+     vec4 shop=shopAt(col);
+     int cell=int(shop.x);
+     if(shop.w>0.){
+       float bays=float(cell>>8),tall=min(.54,(bays*w.bay-.5)*${signRow}./shop.w);
+       vec2 q=vec2((col-float((cell>>4)&15)+.5*bays)*w.bay-p.x,-rise)*${signRow}./tall,sheet=vec2(textureSize(shopSigns,0));
+       if(abs(q.x)<.5*shop.w&&abs(q.y)<${signRow / 2}.){
+         vec2 uv=(vec2(shop.y+.5*shop.w,(shop.z+.5)*${signRow}.)+q)/sheet;
+         float ink=textureGrad(shopSigns,uv,vec2(w.px.x*${signRow}./tall/sheet.x,0.),vec2(0.,w.px.y*${signRow}./tall/sheet.y)).r*(1.-smoothstep(.06,.10,foot));
+         bool pale=dot(granitePaint(w),vec3(.3,.6,.1))<.45;
+         vec3 letters=c0*(pale?2.4:.20);
+         if(pale&&!daylight&&((int(rooms.w)>>(cell&15))&1)==1)letters+=vec3(.42,.33,.20);
+         c0=mix(c0,letters,ink);
+       }
      }
    }
  }
@@ -799,7 +877,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float close=1.-smoothstep(.035,.055,foot);
      if(frame<1.){
        vec3 room=vec3(0.);
-       if(close<1.)room=distantRoom(o.id,o.kind==2);
+       if(close<1.)room=distantRoom(o);
        if(close>0.){
          vec2 centre=q-local;
          vec2 lo=street?vec2(centre.x-h.x-.2,.05):vec2(centre.x-w.bay*.5+.06,w.street+o.id.y*w.floorH+.12);
@@ -815,43 +893,33 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
      }else glass=joinery;
      glazed=mix(glass,joinery,frame);
-     // A name board above the shop window.
-     if(o.kind==2&&local.y>h.y*.56&&fract(w.seed*19.+o.id.x*.37)>.35){
-       float tint=wallHash(o.id+9.);
-       vec3 board=tint<.3?vec3(.10,.13,.15):tint<.5?vec3(.42,.12,.10):tint<.7?vec3(.10,.27,.24):tint<.85?vec3(.12,.18,.32):vec3(.62,.47,.22);
-       float tall=h.y*.40,across=min(2.*h.x-.24,tall*8.);
-       vec2 uv=vec2(.5-local.x/across,.5-(local.y-h.y*.78)/(across*.125));
-       float text=0.;
-       if(all(lessThan(abs(uv-.5),vec2(.49))))text=textureGrad(shopSigns,vec2(uv.x,(tradeOf(o.id)+uv.y)/${signRows}.),vec2(w.px.x/across,0.),vec2(0.,w.px.y/(across*.125*${signRows}.))).r;
-       float edge=cover(min(h.y-local.y,min(local.y-h.y*.56,h.x-abs(local.x)))-.05,.012,aa.y);
-       glazed=mix(board*(daylight?.62+.4*sunny:.35),daylight?vec3(.86,.83,.74):vec3(1.25,.98,.62),max(text,.6*edge));
-     }
    }
    c0=mix(c0,mix(jamb,glazed,shown),inside);
  }
  #ifdef SNOW
  if(flank==0.)c0=snowLedge(c0,max(s.snow*fine,1.-smoothstep(.15-foot,.15+foot,w.size.y-p.y)),w.sun.z*exposure,world);
  #endif
- // Awnings hang from the band above the shops. The canvas is a slope, so
+ // In summer some cafes and restaurants put an awning out. The canvas is a
+ // slope, so
  // solve for where the view ray meets it.
- if(w.street>0.&&w.p.y<w.street+1.4&&${has("shops")}&&!(${has("arcade")})&&!polished&&w.eye.z>.05){
+ if(w.street>0.&&w.p.y<w.street+1.4&&rooms.x==2.&&wallShops>=0.&&!(${has("arcade")})&&!polished&&w.eye.z>.05){
    const float reachOut=1.15,fallOff=.62;
-   float hang=w.street-.62,unit=streetUnit(w),t=(hang-w.p.y)/(slip.y+fallOff);
+   float hang=w.street-.84,t=(hang-w.p.y)/(slip.y+fallOff);
    vec2 q=w.p+slip*t;
    bool flap=!(t>0.&&t<reachOut);
    if(flap)q=w.p+slip*reachOut;
-   float k=floor(q.x/unit),x=q.x-(k+.5)*unit,pick=wallHash(vec3(k,w.seed*17.,4.));
+   vec3 cover2=awning(w,q.x);
+   float pick=cover2.x,x=cover2.y,wide=cover2.z;
    float lowest=hang-fallOff*reachOut;
-   float entry=floor(fract(w.seed*7.7)*min(w.bays*w.bay/unit,6.));
-   bool there=pick>.52&&k>=0.&&k<w.bays*w.bay/unit&&mod(k-entry,6.)>.5;
+   bool there=pick>=0.;
    // Edges are filtered: the cloth is the strongest contrast in the street.
-   float cut=clamp((unit*.5-.25-abs(x))/w.px.x+.5,0.,1.),scallop=lowest-.20-.035*abs(sin(q.x*9.4));
+   float cut=clamp((wide-abs(x))/w.px.x+.5,0.,1.),scallop=lowest-.20-.035*abs(sin(q.x*9.4));
    if(flap){there=there&&q.y<lowest+.01;cut*=clamp((q.y-scallop)/w.px.y+.5,0.,1.);}
    else cut*=clamp((hang-w.p.y)/w.px.y,0.,1.);
    if(there&&cut>0.){
-     vec3 cloth=pick<.62?vec3(.55,.14,.12):pick<.74?vec3(.12,.30,.24):pick<.86?vec3(.16,.23,.38):vec3(.80,.62,.30);
+     vec3 cloth=pick<.35?vec3(.46,.16,.14):pick<.7?vec3(.14,.27,.23):vec3(.74,.70,.62);
      float stripe=clamp((.16-abs(fract(q.x/.64-.25)-.5)*.64)/w.px.x+.5,0.,1.);
-     cloth=mix(cloth,vec3(.88,.85,.77),pick>.70?stripe:0.);
+     cloth=mix(cloth,vec3(.88,.85,.77),pick<.18?stripe:0.);
      float under=!flap&&slip.y<-fallOff?1.:0.;
      float sunny=w.lit?exposure*max(0.,flap?w.sun.z:(w.sun.y+fallOff*w.sun.z)*.85):0.;
      vec3 lamps=vec3(.90,.52,.24)*(under>.5?1.05:.30);
@@ -862,12 +930,10 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      c0=mix(c0,awning,cut);
    }else if(w.lit&&street){
      // Its shadow on the shop below.
-     vec2 s1=w.p+w.slope*.6;
-     float k1=floor(s1.x/unit);
-     if(wallHash(vec3(k1,w.seed*17.,4.))>.52&&mod(k1-entry,6.)>.5&&k1>=0.){
-       float depth=(hang-w.p.y)/max(.05,w.slope.y+fallOff);
-       float x1=w.p.x+w.slope.x*depth-(k1+.5)*unit;
-       if(depth>0.&&depth<reachOut&&abs(x1)<unit*.5-.25)c0*=mix(vec3(1.),vec3(.52,.58,.70),min(1.,exposure*w.sun.z*1.5));
+     float depth=(hang-w.p.y)/max(.05,w.slope.y+fallOff);
+     if(depth>0.&&depth<reachOut){
+       vec3 above=awning(w,w.p.x+w.slope.x*depth);
+       if(above.x>=0.&&abs(above.y)<above.z)c0*=mix(vec3(1.),vec3(.52,.58,.70),min(1.,exposure*w.sun.z*1.5));
      }
    }
  }

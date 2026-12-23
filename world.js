@@ -12,8 +12,8 @@ import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
-import { candles, facadeEngine, followCandles, wallVertex } from "./facade-engine.js";
-import { prepareSigns } from "./shop-signs.js";
+import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
+import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
@@ -480,7 +480,7 @@ function assembleTile(entry, data, tex) {
   entry.heights = data.heights;
   entry.openings = data.openings;
   if (data.parts.length) {
-    if (!entry.city) mountMunicipal(entry, data.parts, map);
+    if (!entry.city) mountMunicipal(entry, data, map);
     // Staging is optional. Complete the registry before publication,
     // including new landmarks without a dedicated upload slot.
     mountLandmarks(entry);
@@ -503,9 +503,10 @@ function prepareBuildings(entry, data, map) {
   geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
   geo.setAttribute("normal", new T.BufferAttribute(data.normals, 3, true));
   const material = buildings.clone();
-  entry.frames = wallTexture(frames);
+  entry.frames = wallTexture(frames, data.shops);
+  entry.signs ??= signSheet(data.signs);
   Object.assign(material.uniforms, sunUniforms, lampUniforms, {
-    daylight, grain, candles, shopSigns: prepareSigns(), horizon: { value: map },
+    daylight, grain, rooms, shopSigns: { value: entry.signs }, horizon: { value: map },
     wallRecords: { value: entry.frames },
     origin: { value: new T.Vector2(ground.position.x, ground.position.z) },
   });
@@ -671,7 +672,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         groundMesh(entry, data, tex);
         const map = horizonMap(entry, data);
         if (data.parts.length) {
-          mountMunicipal(entry, data.parts, map);
+          mountMunicipal(entry, data, map);
           mountLandmarks(entry);
         }
         prepareBuildings(entry, data, map);
@@ -731,7 +732,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     if (entry.bindings) {
       // Bind only sheets whose matching texture has reached the GPU.
       if (phase.start) {
-        mountMunicipal(entry, data.parts, horizonMap(entry, data));
+        mountMunicipal(entry, data, horizonMap(entry, data));
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
@@ -747,7 +748,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         plant(entry,data,link);
       }
     } else if (step === data.parts.length - 1 && data.horizon) {
-      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data));
+      mountMunicipal(entry, data, entry.shadow ?? horizonMap(entry, data));
       renderer.initTexture(entry.shadow);
       link(entry.city[0]);
     }
@@ -767,6 +768,7 @@ function disposeTile(entry, packet) {
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
+  entry.signs?.dispose();
   entry.wires?.geometry.dispose();
   for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
@@ -1025,6 +1027,7 @@ function relight() {
 }
 export function setDaylight(day) {
   setFixedLight(day);
+  followRooms(Date.now(), day ? 13 : 19);
   relight();
 }
 export function crossCity(day) {
@@ -1038,7 +1041,7 @@ export function crossCity(day) {
 // Returns whether anything cached from the previous sky is now stale.
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
-  followCandles(ms);
+  followRooms(ms);
   if (changed) relight();
   return changed;
 }

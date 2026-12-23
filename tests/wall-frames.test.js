@@ -101,3 +101,16 @@ test("every plan fits its wall", () => {
     assert(Number.isInteger(r[22]) && r[22] < 2 ** 24 && Number.isInteger(r[23]));
   }
 });
+
+test("no balcony grows through the glass of the Palace", () => {
+  for (const [x, rails] of [[743.07, 0], [763, 1]]) {
+    let seen = 0;
+    for (let i = 0; i < 40; i++) {
+      const r = new Float32Array(recordFloats);
+      r.set([x, 1044, 0, i / 40, 0, -1, 80, 24, 1, 1, 1, styles.stucco]);
+      groundWalls({ records: r, whole: [1] }, () => 0);
+      seen += r[23] % 2048 >= 512;
+    }
+    assert.equal(seen > 0, Boolean(rails));
+  }
+});

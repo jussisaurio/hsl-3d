@@ -190,6 +190,10 @@ export function wallFrames(mesh, image) {
   return { ...splitVertices(mesh, owner), records, recordRows: height, whole };
 }
 
+// The Palace hotel has its own ribbon glass in front of this wall. Balconies
+// of the wall would reach through it.
+const behindPalace = (x, z) => Math.abs(x - 743.07 - (z - 1004.25) * 0.06035) < 1.5 && z > 961 && z < 1046;
+
 // Foundations reach below the street. Storeys start at the pavement, and
 // penthouses keep their height above it.
 export function groundWalls({ records, whole }, heightAt) {
@@ -201,6 +205,7 @@ export function groundWalls({ records, whole }, heightAt) {
     records[o + 2] += rise;
     records[o + 7] -= rise;
     layoutWall(records, o, Math.max(0, -above), whole[i] === 1);
+    if (behindPalace(x, z)) records[o + 23] -= records[o + 23] % 2048;
   }
 }
 

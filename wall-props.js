@@ -1,6 +1,6 @@
 import * as T from "three";
-import { balconyColumns, recordFloats, unpack } from "./wall-layout.js";
-import { candles } from "./facade-engine.js";
+import { balconyColumns, recordFloats, shopBays } from "./wall-layout.js";
+import { rooms } from "./facade-engine.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
 import { daylight, lampsLit } from "./lighting.js";
@@ -45,7 +45,7 @@ function section() {
 let decks;
 const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
   transparent: true,
-  uniforms: { grain, daylight, candles, ...sunUniforms },
+  uniforms: { grain, daylight, rooms, ...sunUniforms },
   vertexShader: `
     attribute vec4 anchor,span,paint,face;
     varying vec3 pos,N,local;
@@ -68,7 +68,7 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform bool daylight;
-    uniform float candles;
+    uniform vec4 rooms;
     uniform sampler2D grain;
     varying vec3 pos,N,local;
     flat varying vec4 finish;
@@ -111,7 +111,7 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
         color+=horizonColor(reflect(-view,n))*(.10+.5*angle*angle*angle)*(daylight?1.:.5);
       }
       // Strings of lights along the rail in December.
-      if(candles>.5&&fract(finish.w*37.)>.62&&kind.x==1.){
+      if(rooms.x==1.&&fract(finish.w*37.)>.62&&kind.x==1.){
         float x=fract(u/.21)-.5,hang=.86-.09*abs(sin(u*2.6));
         float bulb=length(vec2(x*.21,local.y-hang));
         float glow=smoothstep(.02,.006,bulb)+(daylight?0.:.30*exp(-bulb*26.));
@@ -163,19 +163,14 @@ export function wallHash(x, y, z) {
   const d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33);
   return frac((x + y + 2 * d) * (z + d));
 }
-// Shop windows of one wall, as the engine divides them.
+// Shop windows of one wall that are lit at this hour.
 function shopLights(r, o, visit) {
-  const kit = r[o + 22], street = r[o + 12];
-  if (!street || !unpack(kit, "shops") || r[o + 21] > 1) return;
-  const bays = r[o + 16], bay = r[o + 17], unit = bay * (bays % 2 ? 1 : 2), count = Math.round((bays * bay) / unit);
-  const margin = (r[o + 6] - bays * bay) / 2, tx = r[o + 4], tz = r[o + 5], seed = r[o + 3];
-  const entry = Math.floor(frac(seed * 7.7) * Math.min(count, 6));
-  for (let col = 0; col < count; col++) {
-    if (wallHash(col, -1, seed * 211) < 0.12) continue;
-    const door = count > 1 && (((col - entry) % 6) + 6) % 6 === 0;
-    const u = margin + (col + 0.5) * unit, warm = wallHash(col + 17, 16, seed * 211 + 17);
-    visit(r[o] + tx * u, r[o + 1] + tz * u, tz, -tx, door ? 1.2 : unit - 1, warm);
-  }
+  const bay = r[o + 17], margin = (r[o + 6] - r[o + 16] * bay) / 2, tx = r[o + 4], tz = r[o + 5];
+  shopBays(r, o, (col, kind, part, parts) => {
+    if (part || !((rooms.value[3] >> kind) & 1)) return;
+    const u = margin + (col + parts / 2) * bay;
+    visit(r[o] + tx * u, r[o + 1] + tz * u, tz, -tx, parts * bay - 1, wallHash(col + 17, 16, r[o + 3] * 211 + 17));
+  });
 }
 
 function layer(entry, geometry, material, name, order = 0) {
@@ -233,8 +228,8 @@ export function wallProps(entry) {
   const sets = [];
   // The ground blends in at 0.5, so its light has to follow.
   // Surveyed records hold scene coordinates, mapped ones their tile's.
-  if (entry.tables) sets.push([entry.tables.walls.image.data, 0, 0]);
-  if (entry.frames) sets.push([entry.frames.image.data, entry.x * tileSize, entry.y * tileSize]);
+  if (entry.tables) sets.push([entry.tables.walls.userData.walls, 0, 0]);
+  if (entry.frames) sets.push([entry.frames.userData.walls, entry.x * tileSize, entry.y * tileSize]);
   let x = Infinity, y = Infinity, z = Infinity;
   function rebuild() {
     balconies.start();
