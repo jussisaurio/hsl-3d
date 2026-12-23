@@ -3,14 +3,29 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-function execute(command, env) {
+// Steps run outside the terminal's process group. Turn an interrupt into an
+// ordinary exit so their cleanup still runs.
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) process.once(signal, () => process.exit(code));
+
+// The slowest step takes about 70 seconds. A hung browser never ends.
+export function execute(command, env, limit = 240000) {
   return new Promise((resolve) => {
     const start = Date.now(), chunks = [];
-    const child = spawn("sh", ["-c", command], { env: { ...process.env, ...env } });
+    // Its own process group, so a stuck browser goes down with the step.
+    const child = spawn("sh", ["-c", command], { env: { ...process.env, ...env }, detached: true });
+    const stop = () => { try { process.kill(-child.pid, "SIGKILL"); } catch {} };
+    const timer = setTimeout(() => {
+      chunks.push(Buffer.from(`\nTimed out after ${limit / 1000} s\n`));
+      stop();
+    }, limit);
+    process.once("exit", stop);
     child.stdout.on("data", (data) => chunks.push(data));
     child.stderr.on("data", (data) => chunks.push(data));
-    child.on("close", (code) =>
-      resolve({ ok: code === 0, output: Buffer.concat(chunks).toString(), seconds: (Date.now() - start) / 1000 }));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      process.off("exit", stop);
+      resolve({ ok: code === 0, output: Buffer.concat(chunks).toString(), seconds: (Date.now() - start) / 1000 });
+    });
   });
 }
 
