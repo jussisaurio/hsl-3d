@@ -52,8 +52,6 @@ export function coachDoor({
       0.059,
       span,
       "#ffb128",
-      0,
-      vehicleFinish.lamp,
     );
     if (post) moving.box(x, 1.52, z, 0.05, 2.36, 0.053, ink);
   }
@@ -69,17 +67,15 @@ export function coachDoor({
       0.076,
       ink,
     );
-  const button = new T.CylinderGeometry(0.062, 0.062, 0.025, 12).rotateZ(
-    Math.PI / 2,
-  );
-  fixed.part(
-    button,
-    x - 0.049,
-    1.295,
-    z + pitch * 0.5 - 0.056,
-    "#62e492",
-    vehicleFinish.lamp,
-  );
+  // Black bezel around a small illuminated push.
+  for (const [r, depth, c, finish] of [
+    [0.052, 0.02, "#181c20", 0],
+    [0.029, 0.03, "#62e492", vehicleFinish.lamp],
+  ])
+    fixed.part(
+      new T.CylinderGeometry(r, r, depth, 12).rotateZ(Math.PI / 2),
+      x - 0.049, 1.295, z + pitch * 0.5 - 0.056, c, finish,
+    );
   // Fill the vestibule until the open cabin is available.
   if (!open)
     fixed.box(entrance.shellCut + 0.04, 1.6, z, 0.025, 2.02, pitch, ink);

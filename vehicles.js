@@ -476,8 +476,76 @@ const paintShader = new T.ShaderMaterial({
    return occlusion;
  }
  #endif
+ // Linear light arriving along a mirror ray from the street around p. The
+ // skyline is pinned to a square of frontages 13 m away in map axes, so
+ // it slides along a moving body. A live probe replaces it near the ride.
+ vec3 surroundings(vec3 r,vec3 p,float soft){
+   vec2 a=abs(r.xz);
+   vec2 hit=p.xz+r.xz*13./max(.04,max(a.x,a.y));
+   vec3 env=textureLod(skyline,vec2((a.x>a.y?hit.y:hit.x)/170.,.48+r.y*.54),soft).rgb;
+   env*=env;
+   if(daylight)env*=skyLight*skyLight;
+   vec3 sky=daylight?mix(vec3(.59,.72,.83)*skyLight,skyZenith,smoothstep(.0,.9,r.y)):vec3(.032,.065,.114);
+   env=mix(env,sky*sky,smoothstep(.24,.42,r.y));
+   #ifndef PREVIEW
+   vec3 delta=p-probeEye;
+   float weight=probeWeight*(1.-smoothstep(20.,50.,length(delta)));
+   if(weight>0.){
+     // Approximate parallax against the opposite street frontage.
+     vec3 d=normalize(r+delta*.033);
+     float edge=1.-smoothstep(.84,1.,abs(d.y)/max(.001,max(abs(d.x),abs(d.z))));
+     vec4 real=textureCube(streetscape,d);
+     #ifdef GLAZING
+     // A laminated pane spreads reflected edges over a small solid angle.
+     // Sample in the tangent plane so the footprint crosses cube seams.
+     if(length(V)<7.){
+       vec3 u=normalize(vec3(d.z,0.,-d.x))*.0064,t=cross(d,u);
+       real=real*.36+.32*(textureCube(streetscape,d+.87*u+.5*t)+textureCube(streetscape,d-.87*u-.5*t));
+     }
+     #endif
+     vec3 street=mix(vec3(.24,.23,.21),sky,smoothstep(-.31,.04,d.y));
+     // The probe clears to transparent black. Bilinear samples at a
+     // skyline already contain coverage, so avoid multiplying it twice.
+     vec3 colour=street+edge*(real.rgb-real.a*street);
+     env=mix(env,colour*colour*(daylight?1.:3.4),weight);
+   }
+   #endif
+   return env;
+ }
  void main(){
  vec3 n=normalize(N),v=normalize(V);
+ #if defined(PANEL) && !defined(GLAZING)
+ // Pressed panels: every sheet leans and bows by a fraction of a degree,
+ // which is what makes a reflection break at the joints between them.
+ bool lacquer=finish<15.&&finish!=${vehicleFinish.lamp}.&&finish!=${coachFinish.frontDisplay}.;
+ float gap=0.,grime=0.;
+ if(lacquer){
+   float side=HALF_WIDTH-abs(local.x);
+   float along=mod(local.z+.5*CAR_LENGTH,CAR_LENGTH)-.5*CAR_LENGTH;
+   #ifdef BUS_BODY
+   // Open the wheel housings through the paint and the liner behind it.
+   if(finish!=${coachFinish.wheel}.&&side<.15&&side>-.06&&distance(vec2(abs(local.z),local.y),vec2(AXLE_OFFSET,AXLE_HEIGHT))<.585)discard;
+   #elif defined(ARTICULATED)
+   vec2 well=abs(vec2(abs(along)-(abs(local.z)<.5*CAR_LENGTH?INNER_AXLE:AXLE_OFFSET),local.y-.25))-vec2(.42,.1);
+   if(side<.1&&side>-.06&&length(max(well,0.))<.17)discard;
+   #endif
+   grime=smoothstep(1.35,.25,local.y)*(.6+.25*sin(local.z*2.9+2.*sin(local.z*.83+local.y*4.))+.15*sin(local.z*31.+3.*sin(local.z*7.)));
+   if(side<.03&&abs(n.y)<.5&&finish!=${vehicleFinish.rubber}.&&finish!=${coachFinish.wheel}.){
+     float cell=along/PANEL.x+PANEL.y;
+     float sheet=floor(cell),near=(.5-abs(fract(cell)-.5))*PANEL.x;
+     float aa=max(.002,.7*fwidth(local.z));
+     if(local.y<PANEL.z){
+       gap=(1.-smoothstep(.005,.005+aa,near))*min(1.,.012/aa);
+       aa=max(.002,.7*fwidth(local.y));
+       gap=max(gap,.8*(1.-smoothstep(.004,.004+aa,abs(local.y-.6*PANEL.z)))*min(1.,.008/aa));
+     }
+     float lean=fract(sin(sheet*12.99+sign(local.x)*3.1)*437.5)-.5;
+     vec2 bow=vec2(.03*lean+.011*sin(local.z*4.1+local.y*2.)+.2*(1.-smoothstep(.0,.022,near))*sign(fract(cell)-.5)*step(local.y,PANEL.z),
+                   .024*sin(sheet*5.+local.y*3.4)+.008*sin(local.z*2.3));
+     n=normalize(n+vec3(-n.z,0.,n.x)*bow.x+vec3(0.,bow.y,0.));
+   }
+ }
+ #endif
  vec3 sun=daylight?sunRay:normalize(vec3(-.6,.8,-.4));
  float beam=1.;
  #ifndef PREVIEW
@@ -556,6 +624,12 @@ const paintShader = new T.ShaderMaterial({
    albedo=texture2D(condenser,mapUV).rgb;
    albedo*=albedo;
  }
+ #if defined(PANEL) && !defined(GLAZING)
+ // Road film settles low and dulls the lacquer. Joints are open shadow.
+ if(lacquer){
+   albedo=mix(albedo,vec3(.11,.1,.088),.42*grime)*(1.-.8*gap);
+ }
+ #endif
  vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
  vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
  float ao=.48+.52*smoothstep(.19,1.3,h);
@@ -607,43 +681,13 @@ const paintShader = new T.ShaderMaterial({
  if(finish==${vehicleFinish.matte}.)spec*=.1;
  #endif
  c+=vec3(.69,.75,.81)*(daylight?sunLight:vec3(1.))*pow(spec,58.)*.6;
- if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==10. || finish==5. || glassFraction>.001){
-   // Parallax between the glass, interior fittings and reflected skyline.
-   vec2 st=vec2(atan(r.x,r.z)*.63662,.48+r.y*.54+.12*(h-2.));
+ if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==5. || glassFraction>.001){
    #ifdef GLAZING
    // Keep the synthetic fallback diffuse while the four horizontal
    // faces resolve, or when the adaptive quality floor suspends capture.
-   vec3 env=texture2D(skyline,st,3.8*(1.-smoothstep(4.,9.,length(V)))).rgb;
+   vec3 env=surroundings(r,cameraPosition-V,3.8*(1.-smoothstep(4.,9.,length(V))));
    #else
-   vec3 env=texture2D(skyline,st).rgb;
-   #endif
-   env*=env;
-   if(daylight)env*=skyLight*skyLight;
-   #ifndef PREVIEW
-   vec3 delta=cameraPosition-V-probeEye;
-   if(probeWeight>.0&&length(delta)<50.){
-     // Approximate parallax against the opposite street frontage.
-     vec3 direction=normalize(r+delta*.033);
-     float edge=1.-smoothstep(.84,1.,abs(direction.y)/max(.001,max(abs(direction.x),abs(direction.z))));
-     vec4 real=textureCube(streetscape,direction);
-     #ifdef GLAZING
-     // A laminated pane spreads reflected edges over a small solid angle.
-     // Sample in the tangent plane so the footprint crosses cube seams.
-     if(length(V)<7.){
-       vec3 u=normalize(vec3(direction.z,0.,-direction.x))*.0064;
-       vec3 t=cross(direction,u);
-       vec3 a=.87*u+.5*t,b=.87*t-.5*u;
-       real=real*.28+.18*(textureCube(streetscape,direction+a)+textureCube(streetscape,direction-a)
-                         +textureCube(streetscape,direction+b)+textureCube(streetscape,direction-b));
-     }
-     #endif
-     vec3 sky=daylight?vec3(.59,.72,.83)*skyLight:vec3(.032,.065,.114);
-     vec3 street=mix(vec3(.24,.23,.21),sky,smoothstep(-.31,.04,direction.y));
-     // The probe clears to transparent black. Bilinear samples at a
-     // skyline already contain coverage, so avoid multiplying it twice.
-     vec3 colour=street+edge*(real.rgb-real.a*street);
-     env=mix(env,colour*colour*(daylight?1.:3.4),probeWeight*(1.-smoothstep(20.,50.,length(delta))));
-   }
+   vec3 env=surroundings(r,cameraPosition-V,length(V)*.01);
    #endif
    #ifdef GLAZING
    float incidence=abs(dot(v,n));
@@ -730,8 +774,7 @@ const paintShader = new T.ShaderMaterial({
    return;
    #endif
    vec2 cabinUV=vec2((local.z-.74*lateralView/length(V))/8.9,(h-1.42)/1.31);
-   if(finish==10.) cabinUV=vec2((local.z+local.x)/8.9+.08*v.x,mapUV.y);
-   vec3 cabin=texture2D(interior,cabinUV).rgb;
+     vec3 cabin=texture2D(interior,cabinUV).rgb;
    cabin*=cabin;
    vec3 light=daylight?vec3(.42,.54,.64):vec3(1.,.73,.42);
    vec3 original=c;
@@ -745,10 +788,6 @@ const paintShader = new T.ShaderMaterial({
      env*=1.-.7*mullion;
    }
    #endif
-   if(finish==10.){
-     c=(.04+cabin)*(daylight?vec3(.16,.29,.34):vec3(1.55,1.03,.54));
-     env*=.48;
-   }
    if(rear){
      float paneX=(mapUV.x-.5)*2.;
      float cabinWidth=abs(paneX);
@@ -767,6 +806,16 @@ const paintShader = new T.ShaderMaterial({
      c+=vec3(.92,.08,.026);
    #endif
  }
+ #if defined(PANEL) && !defined(GLAZING)
+ else if(lacquer){
+   // Two layers: pigment below, clear coat on top. Rubber and tyres keep
+   // only a trace of the upper layer.
+   float dull=finish==${vehicleFinish.rubber}.?.12:finish==${coachFinish.wheel}.?.1+.9*smoothstep(.1,.3,albedo.g):1.;
+   float coat=(.07+.93*fres)*dull*(1.-.75*grime)*(1.-gap)*smoothstep(-.1,.7,ao);
+   c=mix(c,surroundings(r,cameraPosition-V,1.+length(V)*.02)*(daylight?1.25:.8),coat);
+   c+=vec3(1.,.95,.87)*(daylight?sunLight:vec3(.12))*pow(spec,900.)*3.*dull*(1.-grime);
+ }
+ #endif
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
  #ifdef CABIN
  if((finish>=${vehicleFinish.matte}. && finish<=${coachFinish.passenger}.)||finish>=${headFinish.skin}.){
@@ -1193,7 +1242,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     ...paintShader.uniforms,
     trainDisplay: { value: null },
   };
-  trainPaint.defines = { EMU: 1, ROUTE_SIGN: 1 };
+  trainPaint.defines = {
+    EMU: 1, ROUTE_SIGN: 1, HALF_WIDTH: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
+  };
   const { uniforms: deckLight, shade: shadeDeck } = createDeckLight();
   const vesselPaint = paintShader.clone();
   vesselPaint.uniforms = { ...paintShader.uniforms, ...promenade, ...deckLight };
