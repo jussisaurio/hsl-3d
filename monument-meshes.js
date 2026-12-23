@@ -49,13 +49,13 @@ const models = {
 // Every monument of a tile in one draw. All share the palette of the opening
 // landmarks, so one texture and one material serve every model. The page
 // passes the palette so far, since the worker retires between tiles.
-export function monumentTile(sites, grid, finishes) {
+export function monumentTile(sites, grid, finishes, plain) {
   const colours = surfacePalette(256, finishes?.palette, finishes?.used);
   const meshes = sites.map((site) => {
     const [model, lamps] = models[site.id];
     const { x, z, yaw } = site.survey, c = Math.cos(yaw), s = Math.sin(yaw);
     const west = Math.floor(x / span) * span, north = Math.floor(z / span) * span;
-    const kit = monumentKit(colours.lookup);
+    const kit = monumentKit(colours.lookup, plain);
     const surface = (u, w) => localHeight(grid, x + c * u + s * w - west, z + c * w - s * u - north);
     model(classical(kit), surface);
     return kit.finish(site, lamps(surface));

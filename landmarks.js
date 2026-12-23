@@ -114,9 +114,10 @@ export async function landmarks(scene, generate) {
   stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette) });
   raise(scene, mesh, stationMaterial, stationSites);
   performance.mark("hsl-landmarks");
-  // Other monuments follow their tiles once the opening has settled.
-  if (typeof Worker === "function") setTimeout(() => import("./monuments.js").then((m) => {
+  // The other monuments show their outlines at once and follow in full
+  // with their tiles.
+  if (typeof Worker === "function") import("./monuments.js").then((m) => {
     gather = m.gatherMonuments(scene, stationMaterial, finishes);
     gather(wanted);
-  }).catch((error) => console.warn("Monuments unavailable", error)), 1200);
+  }).catch((error) => console.warn("Monuments unavailable", error));
 }

@@ -28,6 +28,9 @@ export const monuments = [
   site("wooden-coaster", 144, -1606, -0.932, []),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
+// These only dress a surveyed building; the rest have an outline of their own.
+const dressing = ["market-hall", "palace", "city-hall"];
+export const outlined = monuments.filter((m) => !dressing.includes(m.id));
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
 const within = ({ survey: { x, z, yaw }, parts }, px, pz) => {
   if (!parts) return false;
