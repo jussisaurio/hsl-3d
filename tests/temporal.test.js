@@ -57,7 +57,7 @@ function frame(expected, w = 1600, fail = false) {
     assert.equal(t, true);
     if (fail === true) throw Error("aborted");
     assert(projection.equals(v.projectionMatrix));
-    return { frame: {}, depths: {}, glow: {}, wide: {} };
+    return { frame: {}, depths: {}, glow: {}, wide: {}, sourceScale: { value: { x: 1, y: 1 } } };
   }
   history = null;
   saved = false;
