@@ -6,7 +6,7 @@ import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
 import { sampleTile } from "../surface.js";
-import { carModel } from "../car-model.js";
+import { carLevels } from "../car-model.js";
 import { assemblePerson, person } from "../pedestrian-model.js";
 import assert from "node:assert/strict";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
@@ -96,8 +96,8 @@ globalThis.self = {
       assert.deepEqual(sphere, geometry.boundingSphere);
     }
     if (mode === "cars") {
-      verify(carModel(true), unpackVehicle(parts.near));
-      verify(carModel(false), unpackVehicle(parts.far));
+      for (const [level, model] of Object.entries(carLevels()))
+        verify(model, unpackVehicle(parts[level]));
       return;
     }
     if (mode === "pedestrians") {

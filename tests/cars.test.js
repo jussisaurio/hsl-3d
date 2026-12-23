@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { carFinish, carLevels, carModel, carShape, packCorner } from "../car-model.js";
+import { carDesigns, carKind, isTaxi, roadCar, wheelTrack } from "../domain/road-car.js";
+import { indexVehicle } from "../fleet-buffers.js";
+import { bay, baysOf, clearances } from "../domain/parking.js";
+import { carLook, curve } from "../car-fleet.js";
+import { parkedAt } from "../parked-cars.js";
+import { makeCars } from "../simulation/traffic-routes.js";
+
+test("every design fits the solver's envelope and stands on its wheels", () => {
+  for (const car of carDesigns) {
+    assert(car.half <= roadCar.halfEnvelope, car.name);
+    assert(car.width <= 1.04, car.name);
+    assert(car.front - car.rear > 2.2 && car.front < car.half && -car.rear < car.half);
+    for (let level = 0; level < 4; level++) {
+      const { position, normal, finish } = carShape(car, level);
+      assert(position.every(Number.isFinite) && normal.every(Number.isFinite));
+      let low = Infinity, high = 0, reach = 0;
+      for (let i = 0; i < finish.length; i++) {
+        const [x, y, z] = position.subarray(i * 3, i * 3 + 3);
+        low = Math.min(low, y);
+        if (finish[i] !== carFinish.sign) high = Math.max(high, y);
+        reach = Math.max(reach, Math.abs(z));
+        assert(Math.abs(x) < car.width + 0.2);
+      }
+      if (level < 3) assert(low >= 0 && low < 0.04, car.name + low);
+      assert(Math.abs(high - car.top[3][1]) < 0.12, car.name + high);
+      assert(reach <= car.half + 1e-6 && reach > car.half - 0.15);
+      const glass = finish.filter((k) => k === carFinish.glass || k === carFinish.screen).length;
+      assert(glass > 0, "Every silhouette keeps its windows");
+    }
+  }
+});
+
+test("one topology serves every design at four falling budgets", () => {
+  const models = Object.values(carLevels());
+  let last = Infinity;
+  for (const [level, limit] of [4600, 2100, 400, 120].entries()) {
+    const g = models[level], corners = g.attributes.position.count;
+    assert(corners / 3 <= limit && corners < last);
+    last = corners;
+    // Attribute slots left over for the instance matrix, colour and state.
+    assert(Object.keys(g.attributes).length <= 9);
+    for (const { count, array } of Object.values(g.attributes)) {
+      assert.equal(count, corners);
+      assert(array.every(Number.isFinite));
+    }
+    // A triangle never mixes finishes in any design. The shader reads them flat.
+    for (const [name, { array, itemSize }] of Object.entries(g.attributes)) {
+      if (name === "position") continue;
+      const kind = (i) => Math.floor(array[i * itemSize + itemSize - 1] / 1048576);
+      for (let i = 0; i < corners; i += 3)
+        assert(kind(i) === kind(i + 1) && kind(i) === kind(i + 2));
+    }
+    indexVehicle(g);
+    assert(g.attributes.position.count < corners * 0.65);
+  }
+});
+
+test("packed corners survive Float32 with their finish and direction", () => {
+  for (const n of [[0, 1, 0], [0, -1, 0], [0.6, -0.64, 0.48], [-0.8, 0, 0.6], [0, 0, -1]])
+    for (const finish of [0, 8]) {
+      const code = packCorner(...n, finish);
+      assert.equal(Math.fround(code), code);
+      assert.equal(Math.floor(code / 1048576), finish);
+      const rest = code % 1048576;
+      const u = Math.floor(rest / 1024) / 511.5 - 1, v = (rest % 1024) / 511.5 - 1;
+      let [x, y, z] = [u, 1 - Math.abs(u) - Math.abs(v), v];
+      if (y < 0) [x, z] = [(1 - Math.abs(z)) * (x < 0 ? -1 : 1), (1 - Math.abs(x)) * (z < 0 ? -1 : 1)];
+      const length = Math.hypot(x, y, z);
+      assert((x * n[0] + y * n[1] + z * n[2]) / length > 0.9999);
+    }
+});
+
+test("looks follow the lane's own streams and cover the fleet", async () => {
+  const cars = makeCars(JSON.parse(await readFile(new URL("../public/traffic.json", import.meta.url))));
+  const kinds = new Set();
+  let taxis = 0;
+  for (const car of cars) {
+    const look = carLook(car);
+    assert.deepEqual(look, carLook({ shape: car.shape, paint: car.paint }));
+    assert.equal(look.code % 8, carKind(car.shape));
+    assert(look.rgb.every((v) => v >= 0 && v <= 1));
+    kinds.add(look.kind);
+    taxis += isTaxi(car.shape);
+  }
+  assert.equal(kinds.size, carDesigns.length);
+  assert(taxis > cars.length * 0.02 && taxis < cars.length * 0.2);
+  // Nobody parks a hired taxi with its sign lit.
+  assert.equal(Math.floor(carLook(cars.find((c) => isTaxi(c.shape)), true).code / 8) % 2, 0);
+});
+
+test("steering reads the bend of the lane", () => {
+  const radius = 40, samples = new Float64Array(5 * 40);
+  for (let i = 0; i < 40; i++) {
+    const a = (i * 2) / radius;
+    samples.set([0, 0, 5, Math.sin(a), Math.cos(a)], i * 5);
+  }
+  const left = curve({ samples, t: 40, length: 78 }, -2, 2);
+  assert(Math.abs(left / 4 - 1 / radius) < 1e-3);
+  assert(curve({ samples, t: 77, length: 78 }, 2, 26) >= 0);
+});
+
+test("parked cars are fixed by their place and keep out of the way", async () => {
+  const json = async (name) => JSON.parse(await readFile(new URL("../public/" + name, import.meta.url)));
+  const rows = await json("parking.json");
+  const spaces = rows.flatMap((row) => [...baysOf(row)]);
+  assert(spaces.length > 20000);
+  const cell = 40, cells = new Map();
+  const at = (x, z) => Math.floor(x / cell) + "," + Math.floor(z / cell);
+  for (const s of spaces) {
+    const k = at(s.x, s.z);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(s);
+  }
+  function* near(x, z) {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* cells.get(at(x + i * cell, z + j * cell)) ?? [];
+  }
+  const slack = 0.15;
+  // The nearest approach of a car's centre line to a point.
+  const gap = (s, x, z) => {
+    const u = x - s.x, v = z - s.z, along = u * s.dx + v * s.dz;
+    return Math.hypot(Math.max(0, Math.abs(along) - 2.5), v * s.dx - u * s.dz);
+  };
+  let nearest = Infinity;
+  for (const { samples } of new Set(makeCars(await json("traffic.json"))))
+    for (let i = 0; i < samples.length; i += 5)
+      for (const s of near(samples[i], samples[i + 1])) nearest = Math.min(nearest, gap(s, samples[i], samples[i + 1]));
+  assert(nearest > clearances.lane - slack, "Simulated lane " + nearest);
+  for (const [x, z] of await json("stops.json"))
+    for (const s of near(x, z)) assert(Math.hypot(s.x - x, s.z - z) > clearances.stop - slack);
+  for (const s of spaces.slice(0, 4000))
+    for (const o of near(s.x, s.z))
+      if (o !== s) {
+        const u = o.x - s.x, v = o.z - s.z;
+        assert(Math.abs(u * s.dx + v * s.dz) > bay.pitch - 0.7 || Math.abs(v * s.dx - u * s.dz) > 1.9, JSON.stringify([s, o]));
+      }
+  const taken = spaces.slice(0, 500).map(parkedAt);
+  assert.deepEqual(taken, spaces.slice(0, 500).map(parkedAt));
+  const share = taken.filter(Boolean).length / taken.length;
+  assert(share > 0.7 && share < 0.95);
+});

@@ -1229,7 +1229,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     receive(data) {
       const { mode, parts } = data;
       if (mode !== "cars" && mode !== "pedestrians") return batches.offerShell(data);
-      const models = { near: unpackVehicle(parts.near), far: unpackVehicle(parts.far) };
+      const models = Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, unpackVehicle(part)]));
       if (mode === "cars") receiveCars(models);
       else {
         receiveCrowd(models);
