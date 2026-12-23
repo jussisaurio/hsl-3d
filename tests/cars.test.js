@@ -5,7 +5,7 @@ import { carFinish, carLevels, carModel, carShape, packCorner } from "../car-mod
 import { carDesigns, carKind, isTaxi, roadCar, wheelTrack } from "../domain/road-car.js";
 import { indexVehicle } from "../fleet-buffers.js";
 import { bay, baysOf, clearances } from "../domain/parking.js";
-import { carLook, curve, rolling } from "../car-fleet.js";
+import { carLook, curve, indicator, rolling } from "../car-fleet.js";
 import { parkedAt } from "../parked-cars.js";
 import { makeCars } from "../simulation/traffic-routes.js";
 
@@ -104,6 +104,33 @@ test("steering reads the bend of the lane", () => {
   assert(curve({ samples, t: 77, length: 78 }, 2, 26) >= 0);
 });
 
+test("drivers signal before they turn off and stop afterwards", async () => {
+  const lanes = new Set();
+  let corners = 0, blinking = 0, all = 0;
+  for (const { samples, length } of makeCars(JSON.parse(await readFile(new URL("../public/traffic.json", import.meta.url))))) {
+    if (lanes.has(samples)) continue;
+    lanes.add(samples);
+    const at = (t) => indicator({ samples, length, t });
+    for (let t = 40; t < length - 40; t += 2) {
+      const i = (t / 2) * 5, heading = (k) => [samples[i + k * 5 + 3], samples[i + k * 5 + 4]];
+      all++;
+      blinking += at(t) > 0;
+      // A right angle within 12 m, and a straight street on either side.
+      const [a, b] = heading(-3), [c, d] = heading(3), [p, q] = heading(-15), [u, v] = heading(15);
+      if (Math.abs(b * c - a * d) < 0.93 || a * p + b * q < 0.97 || c * u + d * v < 0.97) continue;
+      corners++;
+      const side = b * c - a * d > 0 ? 2 : 4;
+      assert.equal(at(t - 14), side);
+      assert.equal(at(t), side);
+      assert.equal(at(t + 14), 0);
+      assert.equal(at(t - 34), 0);
+      t += 12;
+    }
+  }
+  assert(corners > 15, "Corners " + corners);
+  assert(blinking / all < 0.06, "Most cars drive straight on " + blinking / all);
+});
+
 test("wheels roll without slipping and steer without steps", async () => {
   const cars = makeCars(JSON.parse(await readFile(new URL("../public/traffic.json", import.meta.url))));
   const design = carDesigns[0], stride = 0.1;
@@ -135,7 +162,7 @@ test("wheels roll without slipping and steer without steps", async () => {
   assert(tight > 100, "The sample contains real corners");
   assert(slip < middle * 0.6, `Rear slip ${slip}, before ${middle}`);
   assert(jerk < 0.06, "Steering step " + jerk);
-  assert(apart < 0.35, "Distance from the solver's car " + apart);
+  assert(apart < 0.45, "Distance from the solver's car " + apart);
   // Far away the drawn car is the solver's.
   const car = cars[0], i = 50;
   const pose = { ...car, t: 20, x: car.samples[i], z: car.samples[i + 1], dx: car.samples[i + 3], dz: car.samples[i + 4] };

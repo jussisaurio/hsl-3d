@@ -1,5 +1,6 @@
 import * as T from "three";
-import { carDesigns, wheelTrack } from "./domain/road-car.js";
+import { carDesigns } from "./domain/road-car.js";
+import { footings } from "./domain/road-footings.js";
 import { carFinish as f } from "./car-model.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL, domeGLSL, skyUniforms, waveTime } from "./look.js";
@@ -9,23 +10,23 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 
 const number = (v) => Number(v).toFixed(3);
-const table = (name, row) =>
-  `const vec4 ${name}[${carDesigns.length}]=vec4[${carDesigns.length}](${carDesigns.map((car) => `vec4(${row(car).map(number)})`)});`;
+const table = (name, row, cars) =>
+  `const vec4 ${name}[${cars.length}]=vec4[${cars.length}](${cars.map((car) => `vec4(${row(car).map(number)})`)});`;
 // The designs in metres, shared by the mesh and everything the shader draws
 // on it. No texture, so lamps and seams stay sharp at any distance.
-const designs = [
-  table("BODY", (c) => [c.half, c.width, c.front, c.rear]),
-  table("CABIN", (c) => [c.radius, c.belt[0], c.belt[1], c.top[3][1]]),
-  table("HEAD", (c) => c.lamps.slice(0, 4)),
-  table("TAIL", (c) => c.lamps.slice(4)),
-  // Front door edge, central pillar, rear pillar and the window base.
-  table("DOOR", (c) => [c.top[5][0] - (c.cargo ? 0.3 : 0.16), c.pillars[0], c.pillars[1], c.top[1][0]]),
+const outlines = (cars) => [
+  table("BODY", (c) => [c.half, c.width, c.front, c.rear], cars),
+  table("CABIN", (c) => [c.radius, c.belt[0], c.belt[1], c.top[3][1]], cars),
+  table("HEAD", (c) => c.lamps.slice(0, 4), cars),
+  table("TAIL", (c) => c.lamps.slice(4), cars),
 ].join("\n");
+// Front door edge, central pillar, rear pillar and the window base.
+const doors = table("DOOR", (c) => [c.top[5][0] - (c.cargo ? 0.3 : 0.16), c.pillars[0], c.pillars[1], c.top[1][0]], carDesigns);
 
 const instance = `
-attribute vec4 style;   // packed design, opacity, brake and indicator, lamps and pace
+attribute vec4 style;   // packed design, opacity, brake and indicators, lamps and pace
 attribute vec4 motion;  // wheel turn, steering, pitch, roll
-${designs}`;
+`;
 
 const uniforms = {
   daylight, waveTime, registration: { value: null },
@@ -37,7 +38,8 @@ export const paint = new T.ShaderMaterial({
   vertexShader: `
 attribute float corner;
 attribute vec4 ${carDesigns.slice(1).map((_, i) => "design" + (i + 1))};
-${instance}
+${instance}${outlines(carDesigns)}
+${doors}
 varying vec3 world,norm,local,inward;
 flat varying vec3 pigment;
 flat varying float finish,plate;
@@ -304,7 +306,7 @@ void main(){
      float d=slab(q,size,min(size.x,size.y)*.6);
      lens=inside(d,px)*smoothstep(.12,.3,1.-abs(norm.y));
      float sides=sign(local.x);
-     float blink=signal>.5&&(signal>1.5?sides<0.:sides>0.)?step(.5,fract(waveTime*1.45)):0.;
+     float blink=signal>.5&&(signal>2.5||(signal>1.5?sides<0.:sides>0.))?step(.5,fract(waveTime*1.45)):0.;
      if(nose){
        // Grille, lower intake, skid plate and fog lamp recess.
        bool van=body.y>.95;
@@ -389,6 +391,8 @@ void main(){
    float broad=pow(max(0.,dot(n,h)),14.)*sun;
    c=base*light*(1.-.22*flake)+base*flake*(daylight?broad*1.1+.30*env:.35*env);
    c=mix(c,env,min(1.,coat*(fresnel*(daylight?1.:1.7)+(daylight?0.:.16))));
+   // The whole sky over a lit town reflects in a dark roof and shoulder.
+   if(!daylight)c+=vec3(.040,.043,.056)*min(1.,coat)*(.35+.65*max(0.,n.y))*(1.-smoothstep(.1,.45,dot(base,vec3(.333))));
    c+=base*coat*.10*env;
  }
  float glint=pow(max(0.,dot(r,sunVector)),sharp?900.:420.)*hit;
@@ -425,7 +429,7 @@ export const ground = new T.ShaderMaterial({
   blendDst: T.OneMinusSrcAlphaFactor,
   vertexShader: `
 attribute float part;
-${instance}
+${instance}${outlines([...carDesigns, ...footings])}
 uniform float roadFilm;
 varying vec3 at;
 flat varying float kind;
@@ -441,11 +445,11 @@ void main(){
  mat3 turn=mat3(instanceMatrix);
  if(part<.5){
    vec2 lean=(vec3(sunThrow(),0.).xzy*turn).xz;
-   throwing=lean;tint=vec3(roof,CABIN[k].y,0.);
+   throwing=lean;tint=vec3(roof,CABIN[k].y,smoothstep(110.,380.,length(cameraPosition-foot)));
    vec2 low=vec2(-body.y-.6,-body.x-.7),high=-low;
    // In twilight the card has to hold both the shadow and the beams.
    if(dayMix>0.){low+=min(vec2(0.),lean*roof);high+=max(vec2(0.),lean*roof);}
-   if(lampMix>0.&&lamps){low=min(low,vec2(-body.y-2.5,-body.x-2.3));high=max(high,vec2(body.y+2.5,body.x+14.));}
+   if(lampMix>0.&&(lamps||style.z>=6.)){low=min(low,vec2(-body.y-2.5,-body.x-2.3));high=max(high,vec2(body.y+2.5,body.x+14.));}
    // On a wet road the lamps at this end streak towards the eye. The mirror
    // point lies at the height ratio, and roughness draws it out from there.
    viewer=(cameraPosition-foot)*turn;
@@ -478,11 +482,16 @@ void main(){
  float range=length(eye);
  float aim=dot(eye/range,normalize(instanceMatrix[2].xyz)*front);
  float power=part<2.5?smoothstep(.10,.98,aim):.55*smoothstep(-.05,.6,aim)*(1.+1.3*min(1.,mod(style.z,2.)));
- power*=lampMix+(1.-lampMix)*(part<2.5?.16:.10*mod(style.z,2.));
+ // From the air the beams point elsewhere, yet every lens still scatters some
+ // light upwards. It keeps a street legible as two strings of lamps.
+ float aloft=smoothstep(110.,380.,range);
+ power=max(power,(part<2.5?1.15:.95)*aloft);
+ power*=lampMix+(1.-lampMix)*(part<2.5?.16:.10*min(1.,mod(style.z,2.)));
  if(!lamps||range<1.2)power=0.;
  tint=part<2.5?vec3(.86,.93,1.):vec3(1.,.07,.03);
  tint*=power*style.y;
- float size=(part<2.5?.34:.25)+range*.0052;
+ bool cycle=body.y<.5;
+ float size=((part<2.5?.34:.25)+range*.0052)*(cycle?.45:1.+.6*aloft);
  vec4 v=viewMatrix*vec4(w.xyz+eye/range*.22,1.);
  vec2 c=position.xz*2.-1.;
  v.xy+=c*size*(power>.004?1.:0.);
@@ -491,7 +500,7 @@ void main(){
 }`,
   fragmentShader: `
 uniform bool daylight;
-uniform float roadFilm;
+uniform float roadFilm,waveTime;
 varying vec3 at;
 flat varying float kind;
 flat varying vec4 body,state,lens;
@@ -535,7 +544,7 @@ void main(){
    if(ahead>0.){
      // Dipped beams: a bright foreground, a flat cutoff, a kerbside kick.
      float width=.42+ahead*.21;
-     float pair=exp(-pow((a.x-.62)/width,2.))+.35*exp(-pow(a.x/(1.1+ahead*.22),2.));
+     float pair=(body.y<.5?.3:1.)*exp(-pow((a.x-body.y*.68)/width,2.))+.35*exp(-pow(a.x/(1.1+ahead*.22),2.));
      float limit=11.5+2.*smoothstep(.0,2.5,-q.x);
      float throwLight=smoothstep(.1,1.7,ahead)*(1.-smoothstep(limit*.42,limit,ahead))/(1.+ahead*.085);
      float side=1.-smoothstep(body.y+1.5,body.y+2.4,a.x);
@@ -543,7 +552,7 @@ void main(){
    }
    float behind=-q.y-body.x+.12;
    if(behind>0.){
-     float pool=exp(-pow((a.x-.6)/.62,2.)-behind*1.15)*smoothstep(0.,.25,behind);
+     float pool=(body.y<.5?.25:1.)*exp(-pow((a.x-body.y*.66)/.62,2.)-behind*1.15)*smoothstep(0.,.25,behind);
      glow+=vec3(.31,.016,.008)*pool*(.55+1.5*min(1.,mod(state.z,2.)))*(1.+roadFilm);
    }
    if(lens.w>0.){
@@ -564,6 +573,13 @@ void main(){
      glow+=lamp*streak*schlick*aim*lens.w*(.45+.75*grain)*1.5;
    }
  }
+  // Amber lamps tint the road around a stopped van and sweep it by a gritter.
+ if(state.z>=6.){
+   float round=length(max(a-body.yx*.8,0.)),beat=step(.5,fract(waveTime*1.45));
+   glow+=vec3(.30,.135,.016)*exp(-round*round*.9)*beat*(1.-smoothstep(body.y+1.6,body.y+2.4,a.x));
+ }
+ // A street full of beams still shows as a pale ribbon from the air.
+ glow*=1.+2.2*tint.z;
  gl_FragColor=vec4(vec3(.010,.011,.020)*dark*state.y+glow*state.y*(1.-dark),dark*state.y*.92);
 }`,
 });

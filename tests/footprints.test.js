@@ -1,18 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { baysOf } from "../domain/parking.js";
+import { rack } from "../domain/parking.js";
 import { slideEye } from "../domain/camera.js";
 import { anyFootprint, clearFootprints, footprintBlocked, footprintGrid, publishFootprints, skirtFootprints } from "../domain/footprints.js";
-import { groundOf, parkedAt } from "../parked-cars.js";
+import { atKerb, groundOf } from "../parked-cars.js";
 import { carDesigns } from "../domain/road-car.js";
-import { rack } from "../bicycles.js";
 import { createWalkSweep } from "../walk-clearance.js";
 import { locate, steer } from "../simulation/walk-cycle.js";
 import { pedestrian } from "../simulation/pedestrian-state.js";
 
 const rows = JSON.parse(await readFile(new URL("../public/parking.json", import.meta.url)));
-const parked = rows.slice(0, 900).flatMap((row) => [...baysOf(row)]).map(parkedAt).filter(Boolean);
+const parked = rows.slice(0, 900).flatMap((row) => [...atKerb(row)]);
 const grid = footprintGrid();
 for (const car of parked) grid.add(groundOf(car));
 const samples = [...parked.filter((c) => c.look).slice(0, 60), ...parked.filter((c) => c.bikes).slice(0, 10)];
@@ -87,7 +86,7 @@ test("frames cover the drawn car and bicycles keep apart", () => {
     const { boxes: [box] } = groundOf(car);
     if (car.look) assert.equal(box.halfLength, carDesigns[car.look.kind].half);
     assert(anyFootprint(car.x + car.dx * 2 , car.z + car.dz * 2, (f) => f.x === car.x));
-    if (car.bikes) assert(car.bikes >= 3 && car.bikes <= rack.stands);
+    if (car.bikes) assert(car.bikes >= rack.stands - 2 && car.bikes <= rack.stands);
   }
   const half = 0.89, bar = 0.3;
   assert(rack.pitch * Math.cos(rack.slant) > 2 * bar + 0.05);

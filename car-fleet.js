@@ -1,5 +1,9 @@
 import * as T from "three";
-import { carDesigns, carKind, isTaxi, roadCar } from "./domain/road-car.js";
+import { carDesigns, carKind, isLorry, isTaxi, lorry, roadCar } from "./domain/road-car.js";
+import { footing } from "./domain/road-footings.js";
+import { lorries, lorryReach } from "./lorries.js";
+import { snowCover } from "./snow.js";
+import { daylight } from "./lighting.js";
 import { carMatrix } from "./car-matrix.js";
 import { ground, paint, registrationSheet } from "./car-paint.js";
 import { uploadInstances } from "./fleet-buffers.js";
@@ -30,6 +34,7 @@ function colourOf(paint, white) {
   let left = (white ? (paint - 0.62) / 0.38 : paint) * total;
   return colours.find(([, , share]) => (left -= share) < 0) ?? colours[0];
 }
+const municipal = [0.86, 0.42, 0.06];
 const taxiColours = [colours[3], colours[1], colours[4], colours[0]];
 // Everything about a car's looks follows from the two numbers of its lane.
 export function carLook({ shape, paint: tone }, parked = false) {
@@ -43,7 +48,9 @@ export function carLook({ shape, paint: tone }, parked = false) {
 const levels = (compact) => compact
   ? [[15, 24], [44, 90], [120, 260], [Infinity, 700]]
   : [[24, 48], [72, 180], [190, 420], [Infinity, 1800]];
-const turn = Math.PI * 2, horizon = 1600;
+const turn = Math.PI * 2, horizon = 1600, cardReach = 620, lampReach = 1150;
+const hazard = 6; // both indicators
+const boxVan = 4, white = [0.72, 0.73, 0.73];
 
 export function carFleet(group, models, compact) {
   const map = registrationSheet();
@@ -53,7 +60,7 @@ export function carFleet(group, models, compact) {
     mesh.setColorAt(0, new T.Color());
     return { mesh, range, capacity };
   });
-  const cards = tiers.reduce((sum, { capacity }) => sum + capacity, 0);
+  const cards = tiers.reduce((sum, { capacity }) => sum + capacity, 0) + 120;
   // A unit quad per layer: the road card, then two front and two rear halos.
   const card = new T.BufferGeometry();
   const corners = [], parts = [], index = [];
@@ -79,6 +86,7 @@ export function carFleet(group, models, compact) {
     }
     group.add(mesh);
   }
+  const heavy = lorries(group);
   const position = new T.Vector3(), bounds = new T.Sphere(position, 6);
   const longitudinal = roadCar.supportLength / 2, lateral = roadCar.supportWidth / 2;
   const matrix = new Float32Array(16), style = new Float32Array(4), motion = new Float32Array(4);
@@ -114,9 +122,27 @@ export function carFleet(group, models, compact) {
     const { mesh, capacity } = tiers[level];
     if (mesh.count >= capacity) return level;
     write(mesh, mesh.count++, rgb);
-    // Beyond a few blocks a contact shadow is smaller than a pixel.
-    if (distance < 620) write(base, base.count++);
+    // Beyond a few blocks a contact shadow is smaller than a pixel. Lamps in
+    // the dark carry further and draw the streets from the air.
+    if (distance < (style[3] > 0 && !daylight.value ? lampReach : cardReach)) write(base, base.count++);
     return level;
+  }
+
+  // Up close a lorry has a mesh of its own. Further away a stretched van will
+  // do, in the smallest level.
+  function haul(distance, tone, gritting) {
+    if (distance > lorryReach || !heavy.add(matrix, tone, gritting, style)) {
+      const { mesh, capacity } = tiers[3], stretch = lorry.half / carDesigns[boxVan].half;
+      if (mesh.count >= capacity) return;
+      for (let i = 4; i < 7; i++) matrix[i] *= 1.5;
+      for (let i = 8; i < 11; i++) matrix[i] *= stretch;
+      style[0] = boxVan;
+      write(mesh, mesh.count++, gritting ? municipal : white);
+      if (style[3] > 0 && !daylight.value && distance < lampReach) write(base, base.count++);
+      return;
+    }
+    style[0] = footing.lorry;
+    write(base, base.count++);
   }
 
   // Springs and brake lamps have a short memory. Everything else follows
@@ -129,6 +155,8 @@ export function carFleet(group, models, compact) {
     return function drive(actors, street) {
       const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0.001, now - last));
       last = now;
+      // The lorries on the road spread salt as long as there is snow.
+      const gritting = snowCover.value > 0;
       const radius = trafficRadius(street.range);
       for (const car of actors) {
         const { id, x, z } = car;
@@ -157,8 +185,7 @@ export function carFleet(group, models, compact) {
         let bend = 0, signal = 0;
         if (near) {
           bend = curve(car, design.rear - 1.5, design.rear + 1.5) / 3;
-          const ahead = curve(car, 2, 26);
-          signal = ahead > 0.36 ? 2 : ahead < -0.36 ? 4 : 0;
+          signal = indicator(car);
         }
         style[0] = look.code;
         style[1] = opacity;
@@ -168,13 +195,17 @@ export function carFleet(group, models, compact) {
         motion[1] = Math.max(-0.55, Math.min(0.55, Math.atan(bend * (design.front - design.rear))));
         motion[2] = Math.max(-0.028, Math.min(0.022, dive[id] * 0.0062));
         motion[3] = Math.max(-0.045, Math.min(0.045, -bend * car.speed * car.speed * 0.014));
-        levelOf[id] = submit(distance, levelOf[id], look.rgb);
+        if (isLorry(car.shape)) {
+          if (gritting && !signal) style[2] += hazard;
+          haul(distance, car.paint, gritting);
+        } else levelOf[id] = submit(distance, levelOf[id], look.rgb);
       }
     };
   }
   function finish() {
     for (const { mesh } of tiers) publish(mesh);
     publish(base);
+    heavy.finish();
   }
   function publish(mesh) {
     const n = mesh.count;
@@ -194,6 +225,7 @@ export function carFleet(group, models, compact) {
     for (const { mesh } of tiers) { mesh.count = 0; mesh.visible = false; }
     base.count = 0;
     base.visible = false;
+    heavy.begin();
   }
   // A parked car keeps its pose. Only its level and visibility change.
   function park(car, opacity) {
@@ -207,26 +239,41 @@ export function carFleet(group, models, compact) {
     for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
     style[0] = car.look.code;
     style[1] = opacity;
-    style[2] = style[3] = 0;
+    style[2] = car.hazard ? hazard : 0;
+    style[3] = 0;
     motion[0] = car.spin;
     motion[1] = car.steer;
     motion[2] = motion[3] = 0;
     car.level = submit(distance, car.level, car.look.rgb);
   }
-  // A contact shadow alone, for whatever else stands at the kerb.
-  function shade(car, opacity) {
-    if (base.count >= base.instanceMatrix.count) return;
+  // A lorry on its round, standing at the kerb with its hazard lights on.
+  function unload(car, opacity) {
+    if (hidden(car.x, car.z)) return;
+    position.set(car.x, car.matrix[13], car.z);
+    const distance = position.distanceTo(eye);
+    opacity *= Math.min(1, (horizon - distance) / 300);
+    if (opacity <= 0.01 || unseen()) return;
     for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
-    style[0] = 1;
     style[1] = opacity;
-    style[2] = style[3] = 0;
+    style[2] = hazard;
+    style[3] = motion[0] = motion[1] = motion[2] = motion[3] = 0;
+    haul(distance, car.tone, false);
+  }
+  // A road card alone, for whatever else stands or rides on the street.
+  function shade(from, kind, opacity, signals = 0, lamps = 0) {
+    if (base.count >= base.instanceMatrix.count) return;
+    for (let i = 0; i < 16; i++) matrix[i] = from[i];
+    style[0] = kind;
+    style[1] = opacity;
+    style[2] = signals;
+    style[3] = lamps;
     write(base, base.count++);
   }
   function place(car) {
     const rise = settle(car, car.x, car.z);
     carMatrix((car.matrix ??= new Float32Array(16)), 0, position, car, rise, bank(car, car.x, car.z));
   }
-  return { map, moving, begin, park, place, shade, hidden, finish, group };
+  return { map, moving, begin, park, unload, place, shade, hidden, finish, group };
 }
 
 const stride = 5, spacing = 2;
@@ -248,9 +295,15 @@ export function curve(car, near, far) {
   const a = onLane(car, near, from), b = onLane(car, far, to);
   return a.dz * b.dx - a.dx * b.dz;
 }
+// Drivers signal from some 20 m before a corner until they are round it. A
+// street that merely bends does not count. 2 is left and 4 is right.
+export function indicator(car) {
+  const ahead = curve(car, -1, 24);
+  return ahead > 0.5 ? 2 : ahead < -0.5 ? 4 : 0;
+}
 // The solver moves the middle of a car along its lane. Its rear wheels have
 // to roll without slipping, so the drawn car hangs on its rear axle and the
-// nose swings out, by some 10 cm in the tightest bend.
+// nose swings out, by up to 40 cm on the corner of a side street.
 export function rolling(car, rear, share, out) {
   onLane(car, rear, out);
   out.x += (car.x - out.x + out.dx * rear) * (1 - share) - out.dx * rear;

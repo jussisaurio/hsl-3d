@@ -47,7 +47,7 @@ function laneRecords(routes) {
 
 // Metres of lane per car. Main streets carry enough of them to queue at a
 // light and to read as a stream from the air.
-const headway = (grade) => (grade >= 3 ? 78 : grade === 2 ? 118 : 165);
+const headway = (grade) => (grade > 3 ? 62 : grade === 3 ? 74 : grade === 2 ? 118 : 165);
 
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.

@@ -9,7 +9,8 @@ import { localTile, project, tileSize } from "./domain/grid.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { parseRouteFile } from "./domain/route-assets.js";
 import { makeCars } from "./simulation/traffic-routes.js";
-import { bay, clearances } from "./domain/parking.js";
+import { bay, clearances, rackFrame, rackRoom } from "./domain/parking.js";
+import { carDesigns } from "./domain/road-car.js";
 
 const json = async (path) => JSON.parse(await readFile(path));
 const cellSize = 40;
@@ -44,7 +45,7 @@ function distance(s, x, z) {
   return Math.hypot(x - s.x - t * s.dx, z - s.z - t * s.dz);
 }
 const roads = cells(), tracks = cells(), lines = cells(), lanes = cells(), spots = cells(), houses = cells(), taken = cells();
-const ways = [];
+const ways = [], stands = [];
 for (const id of bundledKeys()) {
   const [tx, tz] = localTile(id), left = tx * tileSize, top = tz * tileSize;
   const { layers } = new VectorTile(new PbfReader(await readFile(`public/tiles/${id}.pbf`)));
@@ -62,6 +63,13 @@ for (const id of bundledKeys()) {
       if (rail || p.brunnel || p.layer || p.ramp || p.access || p.surface === "unpaved" || half < 3.5 || half > 5) continue;
       ways.push({ path, half, oneway: p.oneway ?? 0, left, top });
     }
+  }
+  // Mapped taxi stands, which taxis share out among the kerbs around them.
+  for (let i = 0; i < layers.poi?.length; i++) {
+    const f = layers.poi.feature(i);
+    if (f.properties.subclass !== "taxi") continue;
+    const [[[x, z]]] = read(f);
+    if (x >= left && z >= top && x < left + tileSize && z < top + tileSize) stands.push([x, z]);
   }
   for (let i = 0; i < layers.building?.length; i++)
     for (const ring of read(layers.building.feature(i))) {
@@ -105,9 +113,9 @@ function within(ring, x, z) {
 // Painted by hand around the station, with its own lane layout.
 const forecourt = (x, z) => x > -40 && x < 380 && z > 270 && z < 530;
 
-function open(car) {
+function open(car, rank = false) {
   const { x, z, dx, dz } = car;
-  if (forecourt(x, z)) return false;
+  if (!rank && forecourt(x, z)) return false;
   const points = [-2.5, 0, 2.5].map((t) => [x + dx * t, z + dz * t]);
   for (const { reach, ...p } of spots.near(x, z)) if (Math.hypot(p.x - x, p.z - z) < reach) return false;
   const clear = (index, reach) => {
@@ -127,15 +135,43 @@ function open(car) {
     frontage ||= ring.some(([a, b]) => Math.hypot(a - x, b - z) < 34);
   }
   // Leave roads through parks and yards empty.
-  if (!frontage) return false;
+  if (!frontage && !rank) return false;
   for (const o of taken.near(x, z)) {
     const u = o.x - x, v = o.z - z;
-    if (Math.abs(u * dx + v * dz) < 5.3 && Math.abs(v * dx - u * dz) < 2.2) return false;
+    if (Math.abs(u * dx + v * dz) < apart && Math.abs(v * dx - u * dz) < aside) return false;
   }
   return true;
 }
+// Neighbours in one row stand a bay apart. Where two rows meet, a rack of
+// bicycles may be the neighbour, and it needs clear road up to the bumper.
+const apart = Math.max(5.3, rackFrame.halfLength + rackRoom + 0.25 + Math.max(...carDesigns.map((c) => c.half)));
+const aside = rackFrame.halfDepth + rackRoom + 1.1;
 const rows = [];
-let cars = 0;
+let cars = 0, ranks = 0;
+// Up to six taxis wait nose to tail on the nearest free kerb of a stand.
+for (const [sx, sz] of stands.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+  let best;
+  for (const s of roads.near(sx, sz)) {
+    if (s.half < 2 || s.half > 6) continue;
+    for (const side of [1, -1]) for (let t = 0; t + bay.pitch * 2 < s.d; t += 1) {
+      const out = side * (s.half - bay.inset), run = [];
+      for (let u = t; u + 2.5 < s.d && run.length < 6; u += bay.pitch) {
+        // Right-hand traffic: the row faces along its own side.
+        const car = { x: s.x + s.dx * u - s.dz * out, z: s.z + s.dz * u + s.dx * out, dx: s.dx * side, dz: s.dz * side };
+        if (!open(car, true)) break;
+        run.push(car);
+      }
+      const away = run.length ? Math.hypot(run[0].x - sx, run[0].z - sz) : Infinity;
+      if (run.length > 1 && away < 38 && (!best || run.length * 6 - away > best.score)) best = { run, s, side, score: run.length * 6 - away };
+    }
+  }
+  if (!best) continue;
+  const { run, s, side } = best;
+  ranks++;
+  cars += run.length;
+  for (const car of run) taken.add(car, car.x, car.z, car.x, car.z);
+  rows.push([Math.round(run[0].x * 10), Math.round(run[0].z * 10), Math.round(Math.atan2(s.dz, s.dx) * 1000), run.length, side < 0 ? 1 : 0, 1]);
+}
 for (const { path, half, oneway, left, top } of ways) {
   const length = [0];
   for (let i = 1; i < path.length; i++)
@@ -180,6 +216,6 @@ for (const { path, half, oneway, left, top } of ways) {
   }
 }
 rows.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-const packed = rows.map(([x, z, angle, count, reverse]) => [x, z, angle, reverse ? -count : count]);
+const packed = rows.map(([x, z, angle, count, reverse, rank]) => [x, z, angle, reverse ? -count : count, ...(rank ? [1] : [])]);
 await writeFile("public/parking.json", JSON.stringify(packed));
-console.log("Bays", rows.length, "spaces", cars);
+console.log("Bays", rows.length, "spaces", cars, "taxi ranks", ranks, "of", stands.length);

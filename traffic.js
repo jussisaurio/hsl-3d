@@ -28,7 +28,8 @@ async function buildModels() {
 }
 
 export function roadTraffic(scene, skyline, renderer, camera) {
-  let drive, fleet, sample, parked, deliver;
+  let drive, fleet, sample, parked, cycles, deliver, actors;
+  const road = [];
   const compact = compactDevice();
   const delivered = new Promise((resolve) => { deliver = resolve; });
   // Start the tiny sampler before survey downloads fill the request queue.
@@ -61,7 +62,9 @@ export function roadTraffic(scene, skyline, renderer, camera) {
       scene.add(group);
       performance.mark("hsl-traffic", { detail: cars.length });
       const { kerbside } = await import("./parked-cars.js");
-      parked = await kerbside(fleet);
+      const { streetCycles } = await import("./street-cycles.js");
+      cycles = await streetCycles(fleet);
+      parked = await kerbside(fleet, cycles);
     })
     .catch((e) => console.warn("Simulated traffic unavailable", e));
   return {
@@ -69,12 +72,21 @@ export function roadTraffic(scene, skyline, renderer, camera) {
       deliver(Object.values(meshes));
     },
     sample(street, platform, people, period) {
-      return sample?.(street, platform, people, period);
+      if (!sample) return;
+      // Cyclists look at the cars of the last frame, then the cars at them.
+      const riders = cycles?.step(street, platform, actors, people);
+      if (riders?.length) {
+        road.length = 0;
+        if (people) for (const p of people) road.push(p);
+        for (const r of riders) road.push(r);
+        people = road;
+      }
+      return (actors = sample(street, platform, people, period));
     },
-    draw(actors, street, eye, frustum, mirror) {
+    draw(cars, street, eye, frustum, mirror) {
       if (!fleet) return;
       fleet.begin(eye, frustum, mirror);
-      if (actors) drive(actors, street);
+      if (cars) drive(cars, street);
       if (street.range < trafficRange) parked?.(street, eye);
       fleet.finish();
     },
