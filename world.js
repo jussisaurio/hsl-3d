@@ -1,3 +1,5 @@
+import { warmup } from "./presentation/warmup-state.js";
+import { kauppatori } from "./domain/kauppatori.js";
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
 import { groundDeclarations } from "./presentation/ground-surface.js";
@@ -62,7 +64,7 @@ import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
+import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
 import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -214,18 +216,8 @@ function mountStreets(entry, data) {
   }).catch((error) => console.warn("Street surface unavailable", error));
 }
 
-function groundMesh(entry, data, tex) {
-  const { key, x, y, group } = entry;
-  const market = data.marketLight && marketGround(data.marketLight);
-  entry.marketLight = market?.light;
-  entry.cover = data.cover;
-  entry.sun = new T.Texture(data.sun);
-  entry.sun.anisotropy = 4;
-  entry.sun.needsUpdate = true;
-  tex.anisotropy = 4;
-  const ground = new T.Mesh(
-    terrainGeometry(data.terrain),
-    new T.ShaderMaterial({
+function groundMaterial(key, market, tex, sun) {
+  return new T.ShaderMaterial({
       defines: {
         ...(key === stationTile && { STATION: 1 }),
         ...(key === portTile && { PORT_APRON: 1 }),
@@ -251,8 +243,8 @@ function groundMesh(entry, data, tex) {
         ...orthoUniforms(),
         ...spanUniforms(key),
         cover: coverSlot(),
-        base: { value: daylight.value ? entry.sun : tex },
-        duskBase: { value: daylight.value ? entry.sun : tex },
+        base: { value: daylight.value ? sun : tex },
+        duskBase: { value: daylight.value ? sun : tex },
       },
       fragmentShader:
         common +
@@ -442,8 +434,19 @@ function groundMesh(entry, data, tex) {
  #endif
  gl_FragColor=atmosphere(c);
  }`,
-    }),
-  );
+    });
+}
+
+function groundMesh(entry, data, tex) {
+  const { key, x, y, group } = entry;
+  const market = data.marketLight && marketGround(data.marketLight);
+  entry.marketLight = market?.light;
+  entry.cover = data.cover;
+  entry.sun = new T.Texture(data.sun);
+  entry.sun.anisotropy = 4;
+  entry.sun.needsUpdate = true;
+  tex.anisotropy = 4;
+  const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
   clipSurvey(ground, data.terrain.boxes);
   ground.position.set(x * size, 0, y * size);
   // Let opaque roofs and walls fill depth before the terrain shader
@@ -788,8 +791,26 @@ function disposeTile(entry, packet) {
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
 }
 
+// The driver has nothing to do until the first tile is here. Hand it the large
+// programs of that tile now, on stand-ins that are never drawn.
+function linkAhead(renderer, camera) {
+  if (compactDevice() || !renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length } };
+  // Three builds another program for a shape without normals.
+  const geometry = new T.BufferGeometry();
+  for (const name of ["position", "normal"]) geometry.setAttribute(name, new T.Float32BufferAttribute(9, 3));
+  const materials = [
+    surveyMaterial(), groundMaterial(stationTile, stationTile === kauppatori.tile && patches), groundMaterial(), buildings.clone(),
+  ];
+  const group = new T.Group();
+  for (const material of materials) group.add(new T.Mesh(geometry, material));
+  compileCity(renderer, group, camera, 1, scene);
+  warmup.follow(() => { for (const material of materials) material.dispose(); });
+}
+
 export function build(root, renderer, camera) {
   scene = root;
+  linkAhead(renderer, camera);
   root.add(terrainLayer, signalLayer);
   // The first tile waits for these models. Fetch them beside its data.
   landmarkModels(stationTile);

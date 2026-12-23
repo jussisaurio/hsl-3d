@@ -149,6 +149,10 @@ export function wallTexture(walls, cells) {
   return map;
 }
 
+export function surveyMaterial(uniforms = {}) {
+  return new T.ShaderMaterial({ vertexShader, fragmentShader, side: T.DoubleSide, uniforms });
+}
+
 export function mountMunicipal(entry, data, map) {
   const { parts } = data;
   entry.signs ??= signSheet(data.signs);
@@ -176,21 +180,16 @@ export function mountMunicipal(entry, data, map) {
       );
       geo.boundingSphere = new T.Sphere(new T.Vector3(...center), radius);
       claimSurvey(geo, entry.key);
-      const mat = new T.ShaderMaterial({
-        vertexShader,
-        fragmentShader,
-        side: T.DoubleSide,
-        uniforms: {
-          daylight,
-          ...lampUniforms, ...sunUniforms,
-          roofLimit: { value: max[1] },
-          grain: entry.ground.material.uniforms.grain,
-          horizon: { value: map },
-          shopSigns: { value: entry.signs }, rooms,
-          wallRecords: { value: entry.tables.walls },
-          roofRecords: { value: entry.tables.roofs },
-          origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
-        },
+      const mat = surveyMaterial({
+        daylight,
+        ...lampUniforms, ...sunUniforms,
+        roofLimit: { value: max[1] },
+        grain: entry.ground.material.uniforms.grain,
+        horizon: { value: map },
+        shopSigns: { value: entry.signs }, rooms,
+        wallRecords: { value: entry.tables.walls },
+        roofRecords: { value: entry.tables.roofs },
+        origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
       });
       const mesh = new T.Mesh(geo, mat);
       mesh.layers.enable(1);

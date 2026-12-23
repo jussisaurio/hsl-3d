@@ -6,6 +6,11 @@ const listeners = new Set();
 let open, pending = 0, finished = -Infinity;
 const opened = new Promise((resolve) => { open = resolve; });
 export const warmup = {
+  // Whether the title is up and still waits. `titled` marks such a visit.
+  titled: false,
+  get rushing() {
+    return this.titled && !state.ready;
+  },
   // For what nobody can make out in the first view: it waits until that is
   // there, and the camera waits for it in turn.
   async follow(work) {

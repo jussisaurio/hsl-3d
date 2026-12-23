@@ -153,6 +153,7 @@ scene.background = new T.Color("#314b70");
 // A tram is a few pixels long in the first view.
 const minor = ({ userData }) => userData.minor && !rideId;
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
+shaders.titled = covered();
 drawWhenReady(renderer, {
   hurry: covered,
   minor,
