@@ -37,6 +37,8 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
         captured.light === light)
     )
       return;
+    const body = geometry(v.mode);
+    if (!body) return;
     preview.clear();
     if (family === "rail") {
       if (!trainSign) {
@@ -51,7 +53,7 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
       preview.add(trainSign);
     }
     const road = family === "coach";
-    const subject = new T.Mesh(geometry(v.mode), previewPaint);
+    const subject = new T.Mesh(body, previewPaint);
     if (road) {
       const layout = coaches[v.mode];
       panel.set(layout.length, layout.cars[0].axle, layout.runningGear.height);
@@ -64,36 +66,35 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
     camera.position.set(road ? 29 : -29, centerY + 9, target - 22);
     camera.lookAt(0, centerY, target);
     const span = (l <= 34 ? l : 21) * 0.87 + w * 0.76 + 1;
-    const pw = Math.min(660, renderer.domElement.width),
-      ph = Math.floor(pw * 0.43),
+    // One picture pixel per screen pixel, drawn at twice that and reduced.
+    // Tiles keep the source inside a phone's small drawing buffer, and the
+    // desktop's multisampled target at the size of a single tile.
+    const { domElement: source } = renderer,
       ratio = renderer.getPixelRatio();
+    const width = T.MathUtils.clamp(card.clientWidth || 0, 340, 400);
+    const pw = Math.round(width * Math.min(2, globalThis.devicePixelRatio ?? 2)),
+      ph = Math.floor(pw * 0.43);
+    const tw = Math.min(720, source.width & ~1, 2 * pw),
+      th = Math.min(310, source.height & ~1, 2 * ph);
     camera.left = -span / 2;
     camera.right = span / 2;
     camera.top = span * 0.215;
     camera.bottom = -camera.top;
-    camera.updateProjectionMatrix();
     // Capture from the same GPU context once per selection, before drawing the city.
 
     renderer.getViewport(viewport);
     try {
-      renderer.setViewport(0, 0, pw / ratio, ph / ratio);
-      renderPortrait(renderer, preview, camera, pw, ph);
       card.width = pw;
       card.height = ph;
-      card
-        .getContext("2d")
-        .drawImage(
-          renderer.domElement,
-          0,
-          renderer.domElement.height - ph,
-          pw,
-          ph,
-          0,
-          0,
-          pw,
-          ph,
-        );
-
+      const picture = card.getContext("2d");
+      picture.imageSmoothingQuality = "high";
+      renderer.setViewport(0, 0, tw / ratio, th / ratio);
+      for (let y = 0; y < 2 * ph; y += th)
+        for (let x = 0; x < 2 * pw; x += tw) {
+          camera.setViewOffset(2 * pw, 2 * ph, x, y, tw, th);
+          renderPortrait(renderer, preview, camera, tw, th);
+          picture.drawImage(source, 0, source.height - th, tw, th, x / 2, y / 2, tw / 2, th / 2);
+        }
       captured = { id: v.id, mode: v.mode, line: v.line, to: v.to, light };
     } finally {
       renderer.setViewport(viewport);

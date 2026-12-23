@@ -9,6 +9,8 @@ import { cabLighting, cabLightingGLSL } from "./cab-light.js";
 import { carriageLighting } from "./carriage-light.js";
 import { cabinSway } from "./simulation/cabin-sway.js";
 import { roadUniforms } from "./road-light.js";
+import { snowCover } from "./snow.js";
+import { Quaternion, Vector3 } from "three";
 
 // Everything a passenger sees from their seat. The module arrives with the
 // first cabin, so none of it weighs on the opening map. `vehicles.js` keeps
@@ -22,9 +24,32 @@ const dashboard = cabDisplay();
 const sway = cabinSway();
 
 // One reading for the mounted vehicle: its instruments and its straps.
-export function instruments(v, path, time, priority) {
+export function instruments(v, path, time, priority, next) {
   sway.update(v, performance.now());
-  dashboard.update(v, path, time, priority);
+  dashboard.update(v, path, time, priority, next);
+}
+
+// A seated rider gives a little to every stop and curve. The head moves by a
+// few centimetres and tips by less than a degree. Nobody who asked the system
+// for less motion gets any.
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const ahead = new Vector3(), right = new Vector3(), tip = new Quaternion();
+export function lean(camera, now) {
+  const { side, along, shake, heading } = sway.lean;
+  if (still.matches || !(side || along || shake)) return;
+  // Rails and joints: a slow roll of the body with a fine tremor on top.
+  const roll = shake * (0.6 * Math.sin(now * 0.0043) + 0.4 * Math.sin(now * 0.0101 + 2));
+  const heave = shake * (Math.sin(now * 0.0127) + 0.5 * Math.sin(now * 0.0311 + 1));
+  // In the frame of the vehicle, so a look out of the side window feels a
+  // right-hand bend as a pull backwards and not as a tilt.
+  const s = Math.sin(heading), c = Math.cos(heading);
+  ahead.set(s, 0, -c);
+  right.set(c, 0, s);
+  camera.position.addScaledVector(right, -0.13 * side + 0.004 * roll).addScaledVector(ahead, -0.16 * along);
+  camera.position.y += 0.0011 * heave;
+  camera.quaternion.premultiply(tip.setFromAxisAngle(right, 0.045 * along + 0.0003 * heave))
+    .premultiply(tip.setFromAxisAngle(ahead, -0.06 * side + 0.0012 * roll));
+  camera.updateMatrixWorld();
 }
 
 // Glazing and lamps of a coach section, in the frame of the straight body.
@@ -43,7 +68,28 @@ function saloonDefines(layout) {
 // the sun, a street lamp or a mirrored ray into the frame of the cabin.
 const varyings = `
  varying vec3 cabinX,cabinZ;
- uniform vec2 sway;`;
+ uniform vec2 sway;
+ #ifdef CABIN
+ varying vec3 room;
+ varying vec4 lampRay;
+ uniform sampler2D lampField;
+ uniform vec2 lampCorner;
+ // Light from the window bands, from the ceiling strips and off the walls.
+ // It changes over a hand's width, so the corners of each part carry it.
+ vec3 saloonField(vec3 p,vec3 n){
+   vec2 a=vec2(-HALF_WIDTH-p.x,2.03-p.y),b=vec2(HALF_WIDTH-p.x,a.y);
+   float da=dot(a,a),db=dot(b,b);
+   float sky=max(0.,.34+.66*dot(n.xy,a)*inversesqrt(da+.01))/(.62+1.25*da)
+            +max(0.,.34+.66*dot(n.xy,b)*inversesqrt(db+.01))/(.62+1.25*db);
+   vec2 u=vec2(-CEILING_LIGHT.x-p.x,CEILING_LIGHT.y-p.y),w=vec2(CEILING_LIGHT.x-p.x,u.y);
+   float lu=inversesqrt(dot(u,u)+.012),lw=inversesqrt(dot(w,w)+.012);
+   float strip=max(0.,.2+.8*dot(n.xy,u)*lu)*lu+max(0.,.2+.8*dot(n.xy,w)*lw)*lw;
+   // Seats and riders shade the floor and the lower wall.
+   float low=smoothstep(.6,1.75,p.y);
+   float ao=(.36+.64*low)*(1.-.42*smoothstep(.36,.6,abs(p.x))*(1.-smoothstep(.72,1.12,p.y)));
+   return ao*vec3(sky,strip,.3-.1*n.y);
+ }
+ #endif`;
 const motion = `
  #ifdef CABIN
  if(coat.a==${coachFinish.strap}.){
@@ -58,11 +104,25 @@ const axes = `
  #if defined(ARTICULATED) && defined(USE_INSTANCING)
  cabinX=mat3(m)*vec3(joint[0].x,0.,joint[0].y);
  cabinZ=mat3(m)*vec3(joint[1].x,0.,joint[1].y);
+ #endif
+ #ifdef CABIN
+ room=saloonField(position,normal);
+ // The nearest street lamp, seen from this corner of the cabin.
+ lampRay=vec4(0.);
+ vec2 st=(wp.xz-lampCorner)/384.;
+ if(all(greaterThan(st,vec2(.01)))&&all(lessThan(st,vec2(.99)))){
+   vec4 field=textureLod(lampField,st,0.);
+   if(field.a>.014){
+     vec3 source=field.rgb/field.a;
+     vec3 l=vec3((source.x-.5)*36.,max(.4,source.z*128.-10.-wp.y),(source.y-.5)*36.);
+     lampRay=vec4(dot(l,cabinX),l.y,dot(l,cabinZ),field.a);
+   }
+ }
  #endif`;
 
 const shared = `
  varying vec3 cabinX,cabinZ;
- uniform float roadFilm;
+ uniform float roadFilm,halt,frost;
  // Backlit pictogram on a moulded cap. The whole part of U picks it.
  vec3 switchCap(vec3 c){
    vec2 q=vec2(fract(mapUV.x)-.5,mapUV.y-.5),a=abs(q);
@@ -124,31 +184,29 @@ const shared = `
 const saloon = `
  ${cabLightingGLSL}
  const float stripX=CEILING_LIGHT.x, stripY=CEILING_LIGHT.y;
- vec3 saloonLight(vec3 world,vec3 p,vec3 n,float key){
-   vec2 a=vec2(-HALF_WIDTH-p.x,2.03-p.y),b=vec2(HALF_WIDTH-p.x,a.y);
-   float da=dot(a,a),db=dot(b,b);
-   float sky=max(0.,.34+.66*dot(n.xy,a)*inversesqrt(da+.01))/(.62+1.25*da)
-            +max(0.,.34+.66*dot(n.xy,b)*inversesqrt(db+.01))/(.62+1.25*db);
-   vec2 u=vec2(-stripX-p.x,stripY-p.y),w=vec2(stripX-p.x,u.y);
-   float lu=inversesqrt(dot(u,u)+.012),lw=inversesqrt(dot(w,w)+.012);
-   float strip=max(0.,.2+.8*dot(n.xy,u)*lu)*lu+max(0.,.2+.8*dot(n.xy,w)*lw)*lw;
-   // Seats and riders shade the floor and the lower wall.
-   float low=smoothstep(.6,1.75,p.y);
-   float ao=(.36+.64*low)*(1.-.42*smoothstep(.36,.6,abs(p.x))*(1.-smoothstep(.72,1.12,p.y)));
-   float bounce=.3-.1*n.y;
+ varying vec3 room;
+ varying vec4 lampRay;
+ vec3 saloonLight(vec3 p,vec3 n,float key){
    if(daylight){
-     float sun=key>.001?key*opening(p,toCabin(sunVector),.004):0.;
-     return ao*(vec3(.72,.82,.95)*skyLight*(.78*sky+bounce)+vec3(1.,.9,.74)*strip*.09)
-       +vec3(1.9,1.68,1.36)*sunLight*sun;
+     vec3 light=vec3(.72,.82,.95)*skyLight*(.78*room.x+room.z)+vec3(.09,.081,.067)*room.y;
+     return key>.001?light+vec3(1.9,1.68,1.36)*sunLight*key*opening(p,toCabin(sunVector),.004):light;
    }
-   return ao*vec3(1.,.83,.62)*(strip*.3+bounce*.72)+2.3*lampSweep(world,p,n);
+   vec3 light=vec3(1.,.83,.62)*(room.y*.3+room.z*.72);
+   // Patches of lamplight sweep the seats with every pole outside.
+   if(lampRay.w>.014){
+     vec3 l=normalize(lampRay.xyz);
+     light+=lampRay.w*vec3(2.3,1.52,.78)*opening(p,l,.09)*(.22+max(0.,dot(n,l)));
+   }
+   return light;
  }
  // Long highlight of the two strips on anything glossy.
  float stripShine(vec3 p,vec3 r,float sharp){
-   vec2 u=normalize(vec2(-stripX-p.x,stripY-p.y)),w=normalize(vec2(stripX-p.x,stripY-p.y));
-   float reach=length(r.xy);
-   vec2 d=r.xy/max(.001,reach);
-   return (pow(max(0.,dot(d,u)),sharp)+pow(max(0.,dot(d,w)),sharp))*smoothstep(.1,.5,reach);
+   vec2 u=vec2(-stripX-p.x,stripY-p.y),w=vec2(stripX-p.x,u.y);
+   vec2 a=max(vec2(0.),vec2(dot(r.xy,u),dot(r.xy,w)));
+   float reach=dot(r.xy,r.xy);
+   // Squared cosines save the square roots. Halve the exponent to match.
+   a=pow(a*a/(max(1.e-5,reach)*vec2(dot(u,u),dot(w,w))+1.e-6),vec2(.5*sharp));
+   return (a.x+a.y)*smoothstep(.01,.25,reach);
  }
  // What a polished surface mirrors: bright panes, lamps or a dim cabin.
  vec3 cabinMirror(vec3 p,vec3 r,float sharp){
@@ -213,7 +271,7 @@ const cabinLight = `
      vec2 pore=local.xz*1700.+local.y*900.;
      albedo*=1.+.045*sin(pore.x)*sin(pore.y)*(1.-smoothstep(.7,2.4,length(fwidth(pore))));
    }
-   vec3 fill=saloonLight(cameraPosition-V,local,cn,key);
+   vec3 fill=saloonLight(local,cn,key);
    c=albedo*fill;
    if(finish==${headFinish.skin}.||finish==${headFinish.ear}.||finish==${coachFinish.hand}.)
      c*=vec3(1.1,1.05,1.);
@@ -274,7 +332,19 @@ const cabinFinish = `
      float x=abs(local.x);
      float rib=abs(fract(local.x*31.)-.5);
      c*=1.-.32*(1.-smoothstep(.3,.6,fwidth(local.x*31.)))*(1.-smoothstep(.07,.13,rib))*(1.-smoothstep(.3,.36,x));
-     float gloss=.05+.5*fres+roadFilm*(.05+.3*fres);
+     float gloss=.05+.5*fres;
+     float wet=max(roadFilm,.8*frost);
+     if(wet>.02){
+       // Trodden in from the street: a damp film along the aisle, puddles in
+       // the hollows and grey slush by the doors when there is snow.
+       float well=max(1.-smoothstep(.25,.5,x),smoothstep(.45,.7,-local.x)*.8);
+       float blot=sin(local.x*9.+2.1*sin(local.z*3.7))*sin(local.z*5.3+1.7*sin(local.x*6.1))+.35*sin(local.z*17.+3.*sin(local.x*13.));
+       float pool=smoothstep(.1,.35,blot)*well*wet;
+       c*=1.-.16*wet*well-.3*pool;
+       gloss+=wet*well*(.05+.3*fres)+pool*(.1+.35*fres);
+       float slush=frost*well*smoothstep(.75,.95,blot+.5*chip.z);
+       c=mix(c,fill*vec3(.5,.52,.55),.6*slush);
+     }
      c+=gloss*cabinMirror(local,normalize(rl+vec3(0.,0.,.02*(chip.x-.5))),20.);
    }else if(${is("poster")}){
      // Illustrative line map. Coloured routes, interchange dots, a header.
@@ -294,6 +364,20 @@ const cabinFinish = `
      float frame=min(min(mapUV.x,1.-mapUV.x)*1.5,min(mapUV.y,1.-mapUV.y));
      c*=smoothstep(.0,.03,frame)*fill;
      c+=.05*cabinMirror(local,rl,60.)*(.5+4.*fres);
+   }else if(${is("paper")}){
+     // Newsprint: a masthead, a picture and columns of lines too small to
+     // read. All of it greys out before the lines alias.
+     vec2 q=vec2(mapUV.x,fract(mapUV.y*2.));
+     float fine=1.-smoothstep(.25,.7,fwidth(q.y*46.));
+     float column=step(.06,abs(fract(q.x*4.)-.5)*2.-.0)*step(abs(q.x-.5),.46);
+     float line=step(.45,fract(q.y*46.))*step(.12,fract(sin(floor(q.y*46.)*12.9+floor(q.x*4.)*78.2)*437.5)*1.2+.5-fract(q.x*4.)*.6);
+     float ink=mix(.4,line,fine)*column*step(q.y,.8)*step(.05,q.y);
+     if(mapUV.y>.5){
+       vec2 photo=abs(q-vec2(.68,.55))-vec2(.25,.17);
+       if(max(photo.x,photo.y)<0.)ink=.45+.35*sin(q.x*19.+2.*sin(q.y*13.));
+       ink=max(ink,step(abs(q.y-.9),.045)*step(abs(q.x-.4),.32)*.95);
+     }
+     c*=1.-.62*ink;
    }else if(${is("screen")}){
      vec2 q=vec2(mapUV.x,(1.+mapUV.y)/3.);
      c=riding&&${sign.active}?pow(texture2D(instruments,q).rgb,vec3(2.))*(daylight?1.5:1.15):vec3(.004,.012,.018);
@@ -305,7 +389,10 @@ const cabinFinish = `
      float face=step(.5,abs(cn.z));
      vec3 cap=mix(vec3(.8,.52,.05),vec3(.25,.03,.02),smoothstep(.1+px,.1,max(abs(q.x)*.45,abs(q.y)*1.9)));
      c=mix(c,cap*fill,face*(1.-smoothstep(.3-px,.3,d)));
-     c+=face*(daylight?.2:.8)*vec3(1.,.13,.04)*(1.-smoothstep(.0,.04+px,abs(d-.36)));
+     // The whole cap lights once the vehicle brakes for its stop.
+     bool lit=${sign.active}&&halt>.5;
+     c+=face*(daylight?.2:.8)*(lit?2.6:1.)*vec3(1.,.13,.04)*(1.-smoothstep(.0,.04+px,abs(d-.36)));
+     if(lit)c+=face*vec3(.75,.16,.05)*(1.-smoothstep(.1,.42,d));
      c+=.05*stripShine(local,rl,20.);
    }else if(${is("strap")}){
      float web=sin(mapUV.y*1450.)*(1.-smoothstep(.001,.004,fwidth(mapUV.y)));
@@ -348,21 +435,29 @@ const cabinFinish = `
        c*=1.-.55*seam*min(1.,.003/aa);
      }
    }else if(${is("moulding")}){
-     // UV derivatives convert each face to metres without another
-     // attribute. Keep the 2 mm rolled edges stable at grazing angles.
-     vec2 du=dFdx(mapUV), dv=dFdy(mapUV);
-     float det=abs(du.x*dv.y-du.y*dv.x);
-     vec3 dx=dFdx(local), dy=dFdy(local);
-     vec2 size=vec2(length(dx*dv.y-dy*du.y),length(dy*du.x-dx*dv.x))/max(det,1.e-10);
-     vec2 edge=min(mapUV,1.-mapUV)*size;
-     float d=min(edge.x,edge.y);
-     float aa=max(.0006,.6*fwidth(d));
-     float bevel=min(1.,.0022/aa)*(1.-smoothstep(.0022-aa,.0022+aa,d));
-     c+=fill*(.05+.12*albedo)*bevel*((edge.y<edge.x ? mapUV.y : .39)-.15);
+     float px=length(fwidth(local));
+     // Rolled edges and grain are a millimetre or two. Skip each beyond the
+     // distance where a pixel covers it.
+     if(px<.011){
+       // UV derivatives convert each face to metres without another
+       // attribute. Keep the 2 mm rolled edges stable at grazing angles.
+       vec2 du=dFdx(mapUV), dv=dFdy(mapUV);
+       float det=abs(du.x*dv.y-du.y*dv.x);
+       vec3 dx=dFdx(local), dy=dFdy(local);
+       vec2 size=vec2(length(dx*dv.y-dy*du.y),length(dy*du.x-dx*dv.x))/max(det,1.e-10);
+       vec2 edge=min(mapUV,1.-mapUV)*size;
+       float d=min(edge.x,edge.y);
+       if(d<.012){
+         float aa=max(.0006,.6*px);
+         float bevel=min(1.,.0022/aa)*(1.-smoothstep(.0022-aa,.0022+aa,d))*smoothstep(.011,.007,px);
+         c+=fill*(.05+.12*albedo)*bevel*((edge.y<edge.x ? mapUV.y : .39)-.15);
+       }
+     }
      // Spark-eroded texture on moulded plastic, with a soft lamp sheen.
-     vec2 g=floor((abs(cn.y)>.6?local.xz:abs(cn.x)>.6?local.zy:local.xy)*720.);
-     float fine=1.-smoothstep(.35,1.,length(fwidth(local))*720.);
-     c*=1.+fine*.13*(fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453)-.5);
+     if(px<.00139){
+       vec2 g=floor((abs(cn.y)>.6?local.xz:abs(cn.x)>.6?local.zy:local.xy)*720.);
+       c*=1.+(1.-smoothstep(.35,1.,px*720.))*.13*(fract(sin(dot(g,vec2(12.9898,78.233)))*43758.5453)-.5);
+     }
      // The largest surface of all, so it mirrors the lamps without tracing panes.
      c+=(.02+.2*fres)*((daylight?.4*skyLight:vec3(.12))+(daylight?.5:1.25)*vec3(1.,.87,.66)*stripShine(local,rl,9.));
    }`;
@@ -656,6 +751,16 @@ const windowFinish = `
    #else
    float swept=0.;
    #endif
+   if(frost>.02&&onboard&&!rear){
+     // Warm breath on cold glass. It clings to the sill and the corners and
+     // leaves the middle of the pane clear.
+     vec2 corner=min(mapUV,1.-mapUV);
+     float cling=.05*sin(pane.x*13.+2.*sin(pane.y*9.))+.03*sin(pane.x*41.);
+     float fog=frost*max(smoothstep(.27,-.02,corner.y+cling),.8*smoothstep(.13,-.02,corner.x+cling));
+     vec3 breath=daylight?vec3(.6,.66,.72)*skyLight:vec3(.13,.115,.1);
+     coated=mix(coated,breath,.72*fog/(alpha+.72*fog+.001));
+     alpha+=.72*fog*(1.-alpha);
+   }
    // Uniform branch: a dry city never runs any of this.
    if(roadFilm>.02){
      float px=length(fwidth(pane));
@@ -712,7 +817,7 @@ export function furnish(mode, body, glass, layout) {
       material[key] = material[key].replace(slot, (_, name) => slots[name]);
     Object.assign(material.defines, { FURNISHED: 1 }, !rail && saloonDefines(coaches[mode]));
     material.uniforms = {
-      ...material.uniforms, roadFilm, sway: sway.uniform,
+      ...material.uniforms, roadFilm, frost: snowCover, halt: dashboard.uniforms.halt, sway: sway.uniform,
       ...(material === body && { ...lighting.uniforms, ...dashboard.uniforms }),
     };
   }

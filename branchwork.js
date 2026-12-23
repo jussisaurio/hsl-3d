@@ -43,6 +43,17 @@ const bole = (habit, y) => {
   return V(s * 0.065 * sin(2.6 * top), y, s * 0.06 * (sin(3.1 * top + 0.7) - 0.644));
 };
 
+// The wooden skeleton of a broadleaf crown, for lights wound around it.
+export function skeleton() {
+  return Array.from({ length: limbs }, (_, i) => {
+    const { out, end, foot } = limb(0, i), start = bole(0, foot);
+    const elbow = start.clone().lerp(end, 0.45).addScaledVector(V(-out.z, 0, out.x), 0.12 * (hash(i, 5) - 0.5));
+    elbow.y -= 0.06;
+    return [start, elbow, end];
+  });
+}
+export const trunkAt = (y) => bole(0, y);
+
 export function crownMesh(fine = true) {
   const shapes = [0, 1, 2].map(() => ({ xyz: [], normal: [] }));
   const uv = [], index = [], mark = fine ? 0 : 64;

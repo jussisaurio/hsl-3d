@@ -1,8 +1,8 @@
 import * as T from "three";
 import { angleCount, legs } from "../domain/pedestrian-rig.js";
 const common = { origin: 3, axisScale: 3, legs: 4 };
-const body = { ...common, grade: 2, coatTint: 3, gait: 4, shoes: 4, grip: 4 };
-const shadow = { ...common, pavement: 3 };
+const body = { ...common, grade: 4, coatTint: 3, gait: 4, shoes: 4, grip: 4 };
+const shadow = { ...common, pavement: 4 };
 export const closeLimit = 64,
   crowdLimit = 460;
 function layout(fields) {
@@ -104,10 +104,11 @@ export function writePedestrian(batch, i, shadows, h, p, frame) {
   place(shadow, h, position, c, s, p, frame.angles);
   const dx = ground ? footing[1] * ground : 0,
     dz = ground ? footing[2] * ground : 0;
-  body.grade.setXY(i, dx, dz);
-  shadow.pavement.setXYZ(h, dx, dz, frame.lift);
+  // The slope, then what the person brings along and where they look.
+  body.grade.setXYZW(i, dx, dz, p.prop, p.gaze);
+  shadow.pavement.setXYZW(h, dx, dz, frame.lift, p.prop);
   body.coatTint.setXYZ(i, p.coat[0], p.coat[1], p.coat[2]);
-  body.gait.setXYZW(i, p.phase * Math.PI * 2, p.walk, p.skin, p.hair);
+  body.gait.setXYZW(i, p.phase * Math.PI * 2, p.walk + p.run, p.skin, p.hair);
   body.shoes.setXYZW(
     i,
     frame.angles[positive.ankle],

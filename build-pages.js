@@ -1,5 +1,4 @@
 import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
-import { pagePath } from "./domain/ortho-pages.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
@@ -9,7 +8,6 @@ import {groundPack,coreGround} from "./ground-grid.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
-import {packPhotos} from "./ortho-pack.js";
 import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
@@ -18,7 +16,6 @@ import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
 import {openingRegions,openingPhotos} from "./opening-region.js";
 import { packTile } from "./pack-tile.js";
-import { compileDetail } from "./compile-detail.js";
 import { compileSheet } from "./compile-sheet.js";
 import {splitReplay} from "./replay-columns.js";
 import {centreTerrain, compactPhoto,cityStart,openingPhoto} from "./mobile-assets.js";
@@ -34,7 +31,6 @@ const out = "dist-pages";
 const hash = data => createHash("sha256").update(data).digest("hex").slice(0, 24);
 const files = {};
 const generated = new Map();
-let wallTiles;
 const payloads = new Set();
 let input = 0, output = 0;
 
@@ -58,11 +54,11 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     if (sheet[1]) add(path.replace("/base/","/compact/"),await compactPhoto(bytes));
     continue;
   }
-  if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) {
-    for(const [id,page] of await packPhotos(bytes))
-      add(pagePath(entry.name.slice(0,-5), id),page);
-    continue;
-  }
+  // Nothing draws the close survey photographs or the facade photographs any
+  // more. They remain a source for measuring walls and openings.
+  if (/^\/city\/(detail|walls)\//.test(path)) continue;
+  // The full aerial sheets are a source. The ground reads their previews.
+  if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) continue;
   if (path === "/trees/index.json") continue; // Packed with regional tree hashes below.
   if (path === "/stops.json") {
     const ids = JSON.parse(await readFile("public/stop-ids.json"));
@@ -72,10 +68,6 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   if(path.startsWith("/routes/")){
     if (!parseRouteFile(path.slice("/routes/".length))) throw Error("Invalid route asset " + path);
     add(path, gzipSync(packRoute(JSON.parse(bytes)), {level:9}), ".pack");
-    continue;
-  }
-  if (path === "/city/walls/blocks.json") {
-    wallTiles = Object.groupBy(Object.entries(JSON.parse(bytes)), ([key]) => key.slice(0, 9));
     continue;
   }
   const vector = path.startsWith("/vector/") && ext === ".pbf";
@@ -89,11 +81,6 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   if (harbor) bytes = packHarbor(bytes);
   else if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
   const survey = path.match(/^\/city\/(\d+-\d+)-\d+\.bin$/);
-  const detail = path.match(/^\/city\/detail\/([0-9-]+)\.bin$/);
-  if (detail) {
-    bytes = gzipSync(await compileDetail(bytes, detail[1]), {level:9});
-    ext = ".pack";
-  }
   if (survey) {
     bytes = gzipSync(compileSheet(bytes, survey[1], path.slice(6,-4)), {level:9});
     ext = ".pack";
@@ -114,7 +101,7 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     }
   }
   const key = "data/" + hash(bytes) + ext;
-  if (harbor || survey || detail || tile || vector) generated.set(key,bytes);
+  if (harbor || survey || tile || vector) generated.set(key,bytes);
   files[path] = key;
   if (!payloads.has(key)) {
     payloads.add(key);
@@ -148,29 +135,14 @@ const [centre,surround] = centreTerrain(await readFile("public/terrain.bin"));
 add("/centre.bin",centre);
 add("/surround.bin",surround);
 const detailFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isDetail(path)));
-// Resolve the image hashes alongside the tile that requests them. A new
-// district should add one directory entry to the shared client index.
-for (const [tile, rows] of Object.entries(wallTiles)) {
-  const photos = {};
-  for (const [, groups] of rows) for (const {key} of groups) {
-    const path = "/city/walls/" + key + ".webp";
-    if (!detailFiles[path]) throw Error("Missing district photo " + path);
-    photos[path] = detailFiles[path];
-    delete detailFiles[path];
-  }
-  const path = "/city/walls/" + tile + ".json";
-  const directory = {photos, groups: Object.fromEntries(rows)};
-  add(path, gzipSync(JSON.stringify(directory), {level: 9}), ".pack");
-  detailFiles[path] = files[path];
-}
 add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
 const ground = {}, regions = {};
 for (const [path, asset] of Object.entries(files)) {
-  const match=path.match(/^\/ortho\/(low|pages)\/(\d+)-(\d+)/);
+  const match=path.match(/^\/ortho\/low\/(\d+)-(\d+)/);
   if (!match) continue;
-  const pack=groundPack(match[2]-originX,match[3]-originZ);
+  const pack=groundPack(match[1]-originX,match[2]-originZ);
   if (!pack) throw Error("Unexpected ground sheet "+path);
-  if (pack===coreGround && match[1]==="low") continue;
+  if (pack===coreGround) continue;
   (regions[pack] ??= {})[path]=ground[path]=asset;
 }
 for (const [path, pages] of Object.entries(regions)) add(path,gzipSync(JSON.stringify(pages),{level:9}));
@@ -193,7 +165,6 @@ const lookup = () => ({
   resolveId(id) {
     // Use the same compiled format for the worker and its main-thread fallback.
     if (id === "./survey-sheet.js") return fileURLToPath(new URL("./compiled-sheet.js", import.meta.url));
-    if (id === "./detail-mesh.js") return fileURLToPath(new URL("./compiled-detail.js", import.meta.url));
     if (id === "./asset-index.js") return { id: base + index, external: "absolute" };
   },
 });

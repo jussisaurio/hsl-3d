@@ -1,13 +1,7 @@
-// Only asynchronous assetFetch callers use these paths. Keep the block
-// directories synchronous so their request can overlap the lookup.
+// Only asynchronous assetFetch callers use these paths.
 export const detailIndex = "/detail-index.pack";
 export function isDetail(path) {
-  return (
-    typeof path === "string" &&
-    (path.startsWith("/city/walls/") ||
-      path.startsWith("/city/openings/") ||
-      (path.startsWith("/city/detail/") && !path.endsWith(".json")))
-  );
+  return typeof path === "string" && path.startsWith("/city/openings/");
 }
 
 export function detailLoader(files, fetch, index=detailIndex) {

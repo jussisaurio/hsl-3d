@@ -174,11 +174,14 @@ test("failed portrait capture restores the viewport, releases its scene and can 
   assert.throws(() => show(v, "rail", display, true, false), /copy failed/);
   assert.deepEqual(viewport, original);
   assert.equal(scene.children.length, 0);
+  // The picture is copied in tiles. A second frame must not repeat them.
   show(v, "rail", display, true, false);
+  const tiles = copies - 1;
+  assert(tiles >= 1 && tiles <= 6);
   show(v, "rail", display, true, false);
-  assert.equal(copies, 2);
+  assert.equal(copies, tiles + 1);
   show(v, "rail", display, false, false);
-  assert.equal(copies, 3);
+  assert.equal(copies, 2 * tiles + 1);
   assert.deepEqual(viewport, original);
 });
 

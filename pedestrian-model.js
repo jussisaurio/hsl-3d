@@ -1,5 +1,5 @@
 import { indexVehicle } from "./fleet-buffers.js";
-import { wardrobe } from "./wardrobe.js";
+import { hood, wardrobe } from "./wardrobe.js";
 import { head } from "./pedestrian-head.js";
 import { headParts } from "./domain/head-parts.js";
 import * as T from "three";
@@ -60,11 +60,11 @@ const coat = [
   [1.512, 0.07, 0.064, -0.006],
 ];
 const sleeve = [
-  [1.456, 0, 0, -0.006, -0.03],
-  [1.45, 0.027, 0.034, -0.005, -0.022],
-  [1.424, 0.04, 0.049, -0.003, -0.013],
-  [1.385, 0.046, 0.058, 0, -0.005],
-  [1.335, 0.049, 0.061, 0, -0.001],
+  [1.45, 0, 0, -0.006, -0.045],
+  [1.443, 0.022, 0.03, -0.005, -0.036],
+  [1.418, 0.035, 0.046, -0.003, -0.021],
+  [1.38, 0.044, 0.056, 0, -0.011],
+  [1.33, 0.048, 0.061, 0, -0.004],
   [1.27, 0.05, 0.059, -0.002],
   [1.205, 0.05, 0.057, -0.006],
   [1.16, 0.05, 0.056, -0.008],
@@ -180,13 +180,22 @@ export function assemblePerson(close) {
     const swell = (v) => Math.sign(v) * Math.abs(v) ** square;
     // Garments run upward. Reverse a list that hangs from its first row.
     const ordered = rows[0][0] > rows.at(-1)[0] ? rows.toReversed() : rows;
-    loft(part, side, ordered, steps, ([y, w, d, forward = 0, out = 0], s, c, a) => [
+    loft(part, side, ordered, steps, ([y, w, d, forward = 0, out = 0], s, c) => [
       x + side * out + w * swell(s),
-      // The knit collar slumps unevenly around the neck.
-      y + (part === 10 ? 0.006 * Math.sin(a * 2 + y * 24) + 0.01 * s * s : 0),
+      y,
       z + forward + d * swell(c),
     ]);
   }
+  // A collar carries its row in the side slot. The shader turns the same
+  // rings into a stand collar, a scarf or the ribbed band of a shirt.
+  const neckline = (rows, steps) =>
+    loft(10, rows.flatMap((_, i) => Array(steps).fill(i / (rows.length - 1))), rows, steps,
+      ([y, w, d, forward], s, c, a) => [
+        w * s,
+        // The knit slumps unevenly around the neck.
+        y + 0.006 * Math.sin(a * 2 + y * 24) + 0.01 * s * s,
+        forward + d * c,
+      ]);
   const shoes = (side, rows, steps) =>
     loft(6, side, rows, steps, ([z, w, top], s, c) => [
       side * 0.088 - w * s,
@@ -195,6 +204,11 @@ export function assemblePerson(close) {
       z,
     ]);
 
+  // Wheels or paws of whatever a figure brings along, otherwise unseen.
+  const drums = (rows, steps) => {
+    for (let i = 0; i < 4; i++)
+      loft(35, i, rows, steps, ([x, r], s, c) => [x, 1.1 + r * c, r * s]);
+  };
   if (close) {
     rings(0, 0, 0, 0, coat, 16, 0.86);
     head({
@@ -205,18 +219,19 @@ export function assemblePerson(close) {
         add(new T.IcosahedronGeometry(1, 0).scale(w, h, d), x, y, z, part.joint),
     });
     wardrobe({ rings, add });
+    drums([[-0.02, 0], [-0.02, 0.1], [0.02, 0.1], [0.02, 0]], 8);
     // Case and inset display are posed with the right hand.
     for (const [part, w, h, d, y, z] of [
       [40, 0.074, 0.011, 0.147, 0.845, 0.083],
       [41, 0.063, 0.002, 0.131, 0.852, 0.088],
     ])
       add(new T.BoxGeometry(w, h, d).rotateX(0.84), 0.192, y, z, part, 1);
-    rings(10, 0, 0, 0, collar, 14);
+    neckline(collar, 14);
     rings(3, 0, 0, -0.165, backpack, 12, 0.72);
     for (const side of [-1, 1]) {
-      rings(4, side, side * 0.088, 0, trouser, 12);
+      rings(4, side, side * 0.088, 0, trouser, 11);
       shoes(side, shoe, 10);
-      rings(7, side, side * 0.19, 0, sleeve, 11);
+      rings(7, side, side * 0.19, 0, sleeve, 10);
       rings(9, side, side * 0.19, 0, hand, 9);
       rings(9, side, side * 0.19, 0, thumb, 5);
     }
@@ -262,19 +277,23 @@ export function assemblePerson(close) {
   loft(
     headParts.locks.joint,
     0,
-    [1.485, 1.6, 1.73],
+    [
+      [1.485, 0.088, 0.1],
+      [1.62, 0.091, 0.094],
+      [1.74, 0.066, 0.058],
+    ],
     6,
-    (y, s, c) => {
-      const w = y > 1.7 ? 0.08 : 0.095;
-      return [w * s, y, -0.02 + (y < 1.5 ? 0.075 : 0.092) * (c > 0 ? 0.4 * c : c)];
-    },
+    ([y, w, back], s, c) => [w * s, y, -0.012 + back * (c > 0 ? 0.3 * c : c)],
   );
-  rings(10, 0, 0, 0, pick(collar, 0, 2, 4), 7);
+  // The folded hood is the largest thing that would vanish at this range.
+  rings(26, 0, 0, -0.106, pick(hood, 1, 3, 6), 5);
+  neckline(pick(collar, 0, 2, 4), 6);
+  drums([[-0.02, 0.1], [0.02, 0.1]], 3);
   rings(3, 0, 0, -0.165, pick(backpack, 1, 3, 5), 6, 0.72);
   for (const side of [-1, 1]) {
-    rings(4, side, side * 0.088, 0, pick(trouser, 1, 3, 5, 7, 9, 12), 5);
-    shoes(side, pick(shoe, 1, 3, 6, 9), 5);
-    rings(7, side, side * 0.19, 0, pick(sleeve, 1, 3, 6, 8, 11), 5);
+    rings(4, side, side * 0.088, 0, pick(trouser, 1, 5, 8, 12), 5);
+    shoes(side, pick(shoe, 0, 2, 5, 8, 10), 4);
+    rings(7, side, side * 0.19, 0, pick(sleeve, 1, 3, 6, 8, 11), 4);
     rings(9, side, side * 0.19, 0, pick(hand, 0, 2, 5), 4);
   }
   return mergeGeometries(parts);

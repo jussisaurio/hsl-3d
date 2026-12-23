@@ -1,4 +1,5 @@
-import { lampUniforms, relight } from "../street-irradiance.js";
+import { lampUniforms } from "../street-irradiance.js";
+import { relight } from "../lamp-field.js";
 import assert from "node:assert/strict";
 function sample(x, z) {
   const { x: left, y: top } = lampUniforms.lampCorner.value;
@@ -28,7 +29,8 @@ console.log(
 
 // Exercise the aerial-to-street transition without moving the focus.
 // An old field must disappear when a distant tile replaces it.
-const { streetLights, setLamps, updateStreet } = await import("../streets.js");
+const { streetLights, setLamps, updateStreet, prepareField } = await import("../streets.js");
+await prepareField();
 const { setFixedLight } = await import("../lighting.js");
 const { Scene, BoxGeometry, Object3D, Vector3, Color } = await import("three");
 const scene = new Scene();

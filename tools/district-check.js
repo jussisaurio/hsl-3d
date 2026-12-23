@@ -69,20 +69,9 @@ try {
       };
     });
     console.log("arriving", name, timing);
-    if (!original) assert.ok(loaded.has("/city/" + tile + "-0.webp"), tile);
-    if (!original)
-      assert.ok(
-        [...loaded].some(
-          (p) =>
-            p.startsWith("/city/detail/" + tile + "-") && p.endsWith(".webp"),
-        ),
-        tile + " detail",
-      );
-    if (!original && name === "market")
-      assert.ok(
-        loaded.has("/city/detail/9326-4743-16-37306-18972.webp"),
-        "Hietalahti Market Hall detail",
-      );
+    if (!original) assert.ok(loaded.has("/city/" + tile + "-0.bin"), tile);
+    // The survey photographs only choose paint and coverings.
+    assert.ok(![...loaded].some((p) => p.startsWith("/city/detail/") || p.startsWith("/city/walls/")));
     for (const light of ["day", "night"]) {
       const id =
         (original ? "before-" : compact ? "compact-" : "district-") +

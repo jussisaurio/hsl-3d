@@ -1,11 +1,5 @@
 import { landmarksFor, surveyLandmarks } from "./domain/survey-landmarks.js";
-import { stationGrill } from "./grilli.js";
-import { frontage } from "./pohjoisesplanadi.js";
-import { palaceFacade } from "./palace.js";
 import { kaivokatu } from "./roofs.js";
-import { terminalFrame } from "./terminal-frame.js";
-import { jettyArch } from "./jetty.js";
-import { churchCrown } from "./island-church.js";
 
 function releaseMesh(mesh) {
   mesh.geometry.dispose();
@@ -13,9 +7,6 @@ function releaseMesh(mesh) {
 }
 
 const models = {
-  grill: { build: stationGrill, release: (mesh) => mesh.release() },
-  palace: { build: palaceFacade, release: releaseMesh },
-  frontage: { build: frontage, release: releaseMesh },
   lattice: {
     build: kaivokatu,
     release(mesh) {
@@ -24,19 +15,40 @@ const models = {
       mesh.dispose();
     },
   },
-  terminal: {
+};
+// The rest load with the tile they stand on, after the first picture.
+const outlying = {
+  grill: () => import("./grilli.js").then(({ stationGrill }) => ({ build: stationGrill, release: (mesh) => mesh.release() })),
+  palace: () => import("./palace.js").then(({ palaceFacade }) => ({ build: palaceFacade, release: releaseMesh })),
+  frontage: () => import("./pohjoisesplanadi.js").then(({ frontage }) => ({ build: frontage, release: releaseMesh })),
+  terminal: () => import("./terminal-frame.js").then(({ terminalFrame }) => ({
     build: () => terminalFrame(),
     release(mesh) {
       releaseMesh(mesh);
       mesh.dispose();
     },
-  },
-  jetty: { build: jettyArch, release: releaseMesh },
-  church: { build: churchCrown, release: (group) => group.release() },
+  })),
+  jetty: () => import("./jetty.js").then(({ jettyArch }) => ({ build: jettyArch, release: releaseMesh })),
+  church: () => import("./island-church.js").then(({ churchCrown }) => ({
+    build: churchCrown,
+    release: (group) => group.release(),
+  })),
 };
 
+// Await before staging a tile. A failed download leaves only the model out,
+// and the next visit asks again.
+export function landmarkModels(key) {
+  const missing = landmarksFor(key).filter((name) => !models[name]);
+  if (!missing.length) return;
+  return Promise.all(missing.map(async (name) => {
+    try { models[name] = await outlying[name](); } catch (error) {
+      console.warn("Landmark unavailable", name, error);
+    }
+  }));
+}
+
 export function mountLandmark(entry, name) {
-  if (!landmarksFor(entry.key).includes(name)) return;
+  if (!models[name] || !landmarksFor(entry.key).includes(name)) return;
   const owned = (entry.surveyModels ??= new Map());
   if (owned.has(name)) return;
   const { build, release } = models[name];

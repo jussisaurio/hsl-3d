@@ -5,6 +5,8 @@ import {
   prepareWalkers,
 } from "../simulation/foot-traffic.js";
 import { appendFootway } from "../domain/footway.js";
+import { pose } from "../simulation/walk-cycle.js";
+import { angleCount } from "../domain/pedestrian-rig.js";
 import { createStreetPlatform } from "../application/street-platform.js";
 import { decodeStop } from "../street-stop-codec.js";
 import { createCrowdDrawList } from "../crowd-draw.js";
@@ -178,4 +180,60 @@ test("the simulation owns bench passengers even when no stop furniture is drawn"
   platform.sample(feed, 12.2, Infinity);
   assert.equal(world.sample(0, 0, 50, 12.2, true, 1, platform).length, 0);
   assert.equal(platform.shelters.roofs.length, 0);
+});
+
+test("companions walk, turn and stop beside each other with everyone's usual clearance", () => {
+  const world = createFootTraffic();
+  const paths = [];
+  appendFootway(paths, 50, 100, 170, 100, 5, 0);
+  appendFootway(paths, 50, 130, 110, 130, 1, 0);
+  world.walkers(tile, new Float32Array(paths));
+  let stops = 0, trios = 0, closest = Infinity;
+  const out = { angles: new Float32Array(angleCount) };
+  const feet = new Map();
+  let slip = 0, planted = 0;
+  for (let f = 0; f < 60 * 120; f++) {
+    const people = world.sample(110 - tileSize, 115, 140, 500 + f / 60, true, 1);
+    const parties = new Map();
+    for (const p of people) {
+      if (p.party) parties.set(p.party, [...(parties.get(p.party) ?? []), p]);
+      pose(p, out);
+      for (let k = 0; k < 2; k++) {
+        const [hip, knee] = out.angles.subarray(3 * k, 3 * k + 2);
+        const z = -p.size * (0.441 * Math.sin(hip) + 0.411 * Math.sin(hip + knee));
+        const yaw = p.dir + p.lean, down = (p.phase + 0.5 * k) % 1 < 0.53;
+        const at = [p.px + Math.sin(yaw) * z, p.pz + Math.cos(yaw) * z, down];
+        const key = people.indexOf(p) * 2 + k, last = feet.get(key);
+        if (down && last?.[2]) {
+          slip += Math.hypot(at[0] - last[0], at[1] - last[1]) * 60;
+          planted++;
+        }
+        feet.set(key, at);
+      }
+    }
+    assert(parties.size > 0);
+    for (const party of parties.values()) {
+      assert(party.length === 2 || party.length === 3);
+      if (party.length === 3) trios++;
+      const [a, b] = party;
+      const gap = Math.hypot(a.px - b.px, a.pz - b.pz);
+      assert(gap < 2.6, "Companions parted by " + gap);
+      const along = (a.ax - a.x) * a.dx + (a.az - a.z) * a.dz;
+      if (a.walk < 0.01 && a.rest && Math.abs(along - a.stop) < 0.001) {
+        stops++;
+        // They face each other across the gap.
+        const apart = Math.hypot(b.ax - a.ax, b.az - a.az);
+        assert(apart > 0.55 && apart < 0.8, "Standing " + apart + " m apart");
+        const x = (b.ax - a.ax) / apart, z = (b.az - a.az) / apart;
+        assert(Math.sin(a.dir) * x + Math.cos(a.dir) * z > 0.9);
+        assert(Math.sin(b.dir) * x + Math.cos(b.dir) * z < -0.9);
+      }
+    }
+    for (let i = 0; i < people.length; i++)
+      for (let j = 0; j < i; j++)
+        closest = Math.min(closest, Math.hypot(people[i].px - people[j].px, people[i].pz - people[j].pz));
+  }
+  assert(stops > 100 && trios > 0, `stops ${stops} trios ${trios}`);
+  assert(closest > 0.5, "Minimum separation " + closest);
+  assert(slip / planted < 0.08, "Mean slip of a planted foot " + slip / planted);
 });

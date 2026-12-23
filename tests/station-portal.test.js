@@ -114,29 +114,27 @@ evicted.dispose();
 // The survey stays whole until its model stands.
 assert.deepEqual(cleared(early), [false, false]);
 const { landmarkMeshes } = await import("../landmark-meshes.js");
-// Mesh emission order need not match the survey manifest.
-await landmarks(scene, grid => { const result = landmarkMeshes(grid); result.meshes.reverse(); return result; });
+await landmarks(scene, landmarkMeshes);
 assert.deepEqual(cleared(early), [true, false]);
 assert.deepEqual(cleared(evicted), [false, false]);
 const late = sheet();
 claimSurvey(late);
 assert.deepEqual(cleared(late), [true, false]);
 
-assert.equal(scene.children.length, 2, "one draw per landmark");
-const find = ({ survey }) => scene.children.find((m) => Math.abs(m.position.x - survey.x) < 0.01);
-const tower = find(clockTower);
+assert.equal(scene.children.length, 1, "one draw for both landmarks");
+const [tower] = scene.children, { x: tx, z: tz } = clockTower.survey;
 tower.updateMatrixWorld();
 const ids = tower.geometry.attributes.finish;
 const finishes = tower.material.uniforms.landmarkFinishes.value.image.data;
-for (const mesh of [tower, find(cathedral)]) for (const name of ["position", "uv", "normal", "finish"])
-  assert.ok(mesh.geometry.attributes[name].array.every(Number.isFinite));
+for (const name of ["position", "uv", "normal", "finish"])
+  assert.ok(tower.geometry.attributes[name].array.every(Number.isFinite));
 for (let i = 0; i < 32; i++) {
   const a = (i * Math.PI) / 16 + 0.003;
   const dir = new T.Vector3(Math.sin(a), 0, Math.cos(a)).applyQuaternion(
     tower.quaternion,
   );
   const cast = (y) => {
-    const start = tower.position.clone().addScaledVector(dir, 14);
+    const start = new T.Vector3(tx, 0, tz).addScaledVector(dir, 14);
     start.y = y;
     return new T.Raycaster(start, dir.clone().negate()).intersectObject(
       tower,
@@ -146,11 +144,17 @@ for (let i = 0; i < 32; i++) {
   for (let y = 44.4; y < 52; y += 0.17)
     assert.ok(cast(y), `uncovered lantern at ${a},${y}`);
 }
-// Mouldings leave the draw at a distance and return close up.
-const camera = new T.PerspectiveCamera();
-for (const [distance, whole] of [[60, true], [900, false]]) {
-  camera.position.copy(tower.position).add(new T.Vector3(distance, 0, 0));
+// Close up everything is drawn. Mouldings leave beyond 260 m, a light copy
+// stands in beyond 420 m, and shadows come from the solid parts alone. The cathedral is out of view.
+const camera = new T.PerspectiveCamera(30, 1, 1, 5000);
+const range = (distance) => {
+  camera.position.set(tx, 60, tz + distance);
+  camera.lookAt(tx, 40, tz);
   camera.updateMatrixWorld();
   tower.onBeforeRender(null, scene, camera);
-  assert.equal(tower.geometry.drawRange.count === tower.geometry.index.count, whole);
-}
+  return tower.geometry.drawRange.count;
+};
+const close = range(90), middle = range(340), away = range(900);
+assert(away > 0 && away < middle && middle < close && away < close / 3, `${away} of ${close} indices`);
+camera.layers.set(1);
+assert(range(90) < close);

@@ -50,8 +50,7 @@ try {
 }
 console.log("Image request order, decode errors and worker fallback passed");
 
-// Exercise the actual decoder and its transfer list. Only Blob handles
-// cross to the worker before normals, bounds and corrected UVs are ready.
+// Exercise the actual decoder and its transfer list.
 const previousSelf = globalThis.self;
 let posted;
 globalThis.self = {
@@ -62,21 +61,9 @@ globalThis.self = {
 globalThis.createImageBitmap = async () => ({});
 try {
   await import("../decode-map.worker.js");
-  const source = new Blob([
-    new Float32Array([0, 0, 0, 0.3, 0.5, 5, 0, 0, 0.3, 0.5, 0, 8, 0, 0.3, 0.5]),
-  ]);
-  await self.onmessage({ data: { id: 8, page: { source } } });
-  const { mesh, image } = posted.data;
+  await self.onmessage({ data: { id: 8 } });
   assert.equal(posted.data.id, 8);
-  assert.deepEqual(posted.transfer, [
-    image,
-    mesh.vertices.buffer,
-    mesh.normals.buffer,
-    mesh.boxes.buffer,
-  ]);
-  assert.equal(mesh.boxes.length,6);
-  assert.deepEqual(mesh.center, [2.5, 4, 0]);
-  assert(mesh.vertices[3] < 0);
+  assert.deepEqual(posted.transfer, [posted.data.image]);
   let closed = 0;
   globalThis.createImageBitmap = async () => ({ close() { closed++; } });
   self.postMessage = data => {
@@ -86,7 +73,6 @@ try {
   await self.onmessage({ data: { id: 9 } });
   assert.equal(closed, 1);
   assert.match(posted.error, /transfer failed/);
-  assert.deepEqual(Array.from(mesh.normals), [0, 0, 1, 0, 0, 1, 0, 0, 1]);
 } finally {
   globalThis.self = previousSelf;
   globalThis.createImageBitmap = createImageBitmap;
