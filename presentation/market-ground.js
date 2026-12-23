@@ -51,6 +51,6 @@ export const marketPaving = `
      setts*=1.-shade.r;
      setts+=shade.g*vec3(.118,.038,-.014)*(1.-shade.r);
    }
-   c=mix(c,setts,1.-smoothstep(-4.3,0.,apron));
+   c=mix(c,setts,1.-smoothstep(-.8,0.,apron));
  }
 #endif`;

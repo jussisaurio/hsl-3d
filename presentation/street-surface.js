@@ -202,7 +202,6 @@ export function mountStreetSurface(entry, data, common) {
    float hand=sign(st.x);
    vec2 flip=vec2(hand,1.);
    c=pavementAt(q.x,q.y,laneDx*flip,laneDy*flip,aa,pavement?light:light*1.15,mat2(flip.x,0.,0.,flip.y)*frame,local);
-   if(q.x>1.95)c=mix(c,light,smoothstep(1.95,2.3,q.x));
    ripple=across*hand*local.x+along*local.y;
    float stain=smoothstep(.1,.42,patches+.5*wear);
    c*=1.+.20*patches-.10*stain;
@@ -219,7 +218,6 @@ export function mountStreetSurface(entry, data, common) {
    // Beyond the relief range the strip is flat.
    vec2 local;
    c=pavementAt(max(0.,v),st.y,laneDx,laneDy,aa,light,frame,local);
-   if(v>1.95)c=light;
  }else if(tram||railway){
    // Embedded tram rails and ballasted railway ties. Distances in metres.
    float gauge=tram?${tracks.tram.gauge / 2}:${tracks.railway.gauge / 2};
@@ -383,7 +381,8 @@ export function mountStreetSurface(entry, data, common) {
    // Feet and grit wear a path down the middle.
    float u=x-halfWidth;
    packed=mix(.88,.42,smoothstep(.3,.9,u)*(1.-smoothstep(1.4,2.2,u)))+.5*wear;
- }else if(marking||exposed||tactile)packed=.10;
+ }else if(tactile)packed=.6+.3*patches;
+ else if(marking||exposed)packed=.10;
  else if(tram)packed=.42*(1.-band(x-${tracks.tram.gauge / 2},.16,aa.x));
  else packed=.78*(1.-band(x-${tracks.railway.gauge / 2},.07,aa.x));
  packed*=mix(1.,road?.55:.8,smoothstep(120.,420.,dist));

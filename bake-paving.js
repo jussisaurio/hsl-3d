@@ -163,7 +163,7 @@ const surfaces = {
     const pore = fleck.id < 0.05 ? smooth(0.5, 0.2, fleck.f1) : 0;
     return {
       h: top * (0.006 + tilt + 0.0011 * fbm(u, v, 64, 3, 158) - 0.0012 * pore) - 0.003 * (1 - top),
-      a: top * (0.53 + 0.1 * (hash(id, 3, 159) - 0.5) + 0.2 * spot - 0.15 * pore + 0.15 * fbm(u, v, 14, 4, 160) +
+      a: top * (0.53 + 0.04 * (hash(id, 3, 159) - 0.5) + 0.2 * spot - 0.15 * pore + 0.15 * fbm(u, v, 14, 4, 160) +
         0.08 * fbm(u, v, 256, 1, 161)) + (1 - top) * 0.2,
     };
   },
@@ -235,7 +235,7 @@ function flatten(values, radius) {
   }
   let mean = 0;
   for (const v of values) mean += v / values.length;
-  return values.map((v, i) => v - source[i] * 0.85 - mean * 0.15);
+  return values.map((v, i) => v - source[i] * 0.95 - mean * 0.05);
 }
 
 const strip = createCanvas(layerSize, layerSize * layers.length);
@@ -251,7 +251,7 @@ for (const [index, { name, metres, relief }] of layers.entries()) {
       extra[0][k] = s.x ?? 0;
       extra[1][k] = s.y ?? 0;
     }
-  const tone = name === "wear" ? albedo.map((a) => a - 0.5) : flatten(albedo, Math.round(N / 9));
+  const tone = name === "wear" ? albedo.map((a) => a - 0.5) : flatten(albedo, Math.round(N / 11));
   const canvas = createCanvas(N, N), c = canvas.getContext("2d");
   const image = c.createImageData(N, N), d = image.data;
   for (let j = 0; j < N; j++)

@@ -65,7 +65,7 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
  // and gravel beds are held in by a strip of granite set on edge.
  float pixel=max(length(dx),length(dy));
  bool bed=rim.x<rim.y+.02&&rim.x<rim.z+.02;
- float dirt=(1.-smoothstep(.0,.62,border+soil*.5));
+ float dirt=(1.-smoothstep(.0,.42,border+soil*.4));
  g.colour*=1.-(lawn?.10:.20)*dirt;
  if(bed&&rim.x<.2){
    float strip=scoreLine(border,.075,pixel);
