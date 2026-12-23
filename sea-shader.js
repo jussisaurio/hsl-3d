@@ -136,7 +136,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    sea+=strength*(reflected.rgb*tint-reflected.a*sea);
    if(!daylight){
      vec3 lamps=max(textureLod(shoreImage,lookup+offset*1.9,lod+1.6).rgb-.2,vec3(0.));
-     sea+=shoreStrength*falloff*(max(reflected.rgb-.27,vec3(0.))*.6+lamps*.75);
+     sea+=shoreStrength*falloff*vec3(1.,.86,.62)*(max(reflected.rgb-.27,vec3(0.))*.6+lamps*.75);
    }
  }
  #endif
