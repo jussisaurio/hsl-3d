@@ -42,8 +42,7 @@ export function busWheel(part, side, flank, z, front, gear) {
     [0.611, 0.004, "#14171a"],
     [0.606, 0.032, "#22262a"],
     [0.593, 0.03, "#090b0d"],
-    [0.593, -0.31, "#060708"],
-    [0.2, -0.31],
+    [0.593, -0.31],
   ];
   for (let i = 0; i < sectors; i++) {
     const a = (tau * i) / sectors,
@@ -58,15 +57,20 @@ export function busWheel(part, side, flank, z, front, gear) {
       triangle(material, p, q, u);
       triangle(material, q, v, u);
     }
-    triangle(
-      "#13151a",
-      radial(nominalRadius, gear.inner, b),
-      radial(nominalRadius, gear.inner, a),
-      [gear.inner, 0, 0],
-    );
+    // A coarse disc closes the back, which only shows below the skirt.
+    if (i % 4 === 0)
+      triangle(
+        "#13151a",
+        radial(nominalRadius, gear.inner, (tau * (i + 4)) / sectors),
+        radial(nominalRadius, gear.inner, a),
+        [gear.inner, 0, 0],
+      );
     const [r, d, material] = section.at(-1);
     triangle(material, radial(r, d, a), radial(r, d, b), [d, 0, 0]);
     if (Math.abs(((i + 0.5) / sectors + 0.5) % 1 - 0.5) > 0.29) continue;
+    // The well ends in a coarse dark wall behind the tyre.
+    if (i % 2 === 0)
+      triangle("#060708", radial(0.606, -0.31, a), radial(0.606, -0.31, (tau * (i + 2)) / sectors), [-0.31, 0, 0], arch);
     for (let j = 1; j < housing.length; j++) {
       const [r, d, material] = housing[j - 1], [radius, depth] = housing[j];
       const q = radial(r, d, b), u = radial(radius, depth, a);
@@ -89,25 +93,24 @@ export function busWheel(part, side, flank, z, front, gear) {
         centre[2] + u * Math.sin(a) + v * Math.cos(a),
       ];
     };
-    for (let j = 0; j < 6; j++) {
-      const u = (tau * j) / 6,
-        v = (tau * (j + 1)) / 6;
+    for (let j = 0; j < 5; j++) {
+      const u = (tau * j) / 5,
+        v = (tau * (j + 1)) / 5;
       const p = ring(pin, 0.025, 0.025, 0, u),
         q = ring(pin, 0.025, 0.025, 0, v);
       const f = ring(pin, 0.018, 0.018, 0.024, u),
         g = ring(pin, 0.018, 0.018, 0.024, v);
       triangle("#535964", p, q, f);
       triangle("#535964", q, g, f);
-      if (j > 0 && j < 5) {
-        triangle(
-          "#222932",
-          ring(hole, 0.033, 0.044, 0, 0),
-          ring(hole, 0.033, 0.044, 0, u),
-          ring(hole, 0.033, 0.044, 0, v),
-        );
-        triangle("#d3d6d4", ring(pin, 0.018, 0.018, 0.024, 0), f, g);
-      }
+      if (j > 0 && j < 4) triangle("#d3d6d4", ring(pin, 0.018, 0.018, 0.024, 0), f, g);
     }
+    for (let j = 1; j < 5; j++)
+      triangle(
+        "#222932",
+        ring(hole, 0.033, 0.044, 0, 0),
+        ring(hole, 0.033, 0.044, 0, (tau * j) / 6),
+        ring(hole, 0.033, 0.044, 0, (tau * (j + 1)) / 6),
+      );
   }
   emit(rolling, coachFinish.wheel);
   emit(arch, vehicleFinish.rubber);

@@ -101,7 +101,21 @@ function gaiter(width) {
   return g;
 }
 
-let cube;
+// Leave out the buried faces named in omit (upper case faces +). Plain and
+// rounded boxes both store their six faces in this order.
+function trim(g, omit) {
+  const index = g.index ? [...g.index.array] : [...g.attributes.position.array.keys()].slice(0, g.attributes.position.count);
+  g.setIndex(index.filter((_, i) => !omit.includes("XxYyZz"[Math.floor((6 * i) / index.length)])));
+  return g;
+}
+const cubes = new Map();
+function cube(omit) {
+  let g = cubes.get(omit);
+  if (!g) {
+    cubes.set(omit, g = trim(new T.BoxGeometry(), omit));
+  }
+  return g;
+}
 export function model(mode, near) {
   return buildVehicle(mode, { near }).body;
 }
@@ -126,20 +140,20 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       if (finish === vehicleFinish.glazing) glazing.push(piece);
       else pieces.push(piece);
     }
-    function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) {
+    function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0, omit = "") {
       // A unit cube has exact half-size coordinates and axis normals.
       // Round dimensions before translating as in Three's BoxGeometry.
       if (!(near && r) && !rx && !rz && a > 0 && b > 0 && d > 0) {
-        cube ??= new T.BoxGeometry();
-        part(cube, x, y, z, c, finish, Math.fround(a), Math.fround(b), Math.fround(d));
+        part(cube(omit), x, y, z, c, finish, Math.fround(a), Math.fround(b), Math.fround(d));
         return;
       }
-      const key = a + "/" + b + "/" + d + "/" + r + "/" + rx + "/" + rz;
+      const key = a + "/" + b + "/" + d + "/" + r + "/" + rx + "/" + rz + "/" + omit;
       let g = boxes.get(key);
       if (!g) {
         g = near && r
           ? new RoundedBoxGeometry(a, b, d, 1, r)
           : new T.BoxGeometry(a, b, d);
+        if (omit) trim(g, omit);
         if (rx) g.rotateX(rx);
         if (rz) g.rotateZ(rz);
         boxes.set(key, g);
@@ -164,8 +178,8 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       // so no corner of a side panel pokes through the curve.
       const nose = near && car.cab ? (bus ? 0.2 : 0.42) : 0;
       const zc = z + nose / 2;
-      const coach = (y, width, height, depth, c, r = 0, finish = 0) =>
-        box(0, y, zc, width, height, depth - nose, c, r, finish);
+      const coach = (y, width, height, depth, c, r = 0, finish = 0, omit) =>
+        box(0, y, zc, width, height, depth - nose, c, r, finish, 0, 0, omit);
       // The furnished tram opens this joint into a gangway.
       if (car.joint != null && !open)
         box(0, 1.71, car.joint, w - 0.22, 2.58, 0.65, "#303742", 0.12);
@@ -211,22 +225,22 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           shell.dispose();
         }
         coach(2.825, w + 0.026, 0.301, d + 0.031, ink, 0.068);
-        coach(3.017, w, 0.206, d, bus ? paint : "#2c343a", 0.07);
+        coach(3.017, w, 0.206, d, bus ? paint : "#2c343a", 0.07, 0, "y");
         interior.cabin({ part, box, layout, car, bus });
       } else {
         coach(1.69, w, 2.85, d, paint, 0.23);
         coach(2.07, w + 0.026, 1.84, d + 0.035, ink, 0.21);
         coach(2.11, w + 0.048, 1.26, d - 0.44, glass, 0.11, near ? 5 : vehicleFinish.window);
       }
-      coach(3.05, w - 0.018, 0.25, d - 0.04, accent, 0.12);
+      coach(3.05, w - 0.018, 0.25, d - 0.04, accent, 0.12, 0, "y");
       if (open) {
         for (const s of [-1, 1])
           box(s * (side - 0.01), 1.1, zc, 0.066, 0.14, d - 0.12 - nose, accent);
       } else coach(1.1, w + 0.046, 0.14, d - 0.12, accent, 0.04);
       coach(0.38, w + 0.04, 0.105, d - 0.16, "#3b444c");
-      coach(3.17, w - 0.2, 0.096, d - 0.41, "#acb6be", 0.04);
+      coach(3.17, w - 0.2, 0.096, d - 0.41, "#acb6be", 0.04, 0, "y");
       for (const s of [-1, 1]) {
-        box(s * (side - 0.19), 3.236, z, 0.065, 0.044, d - 0.72, steel);
+        box(s * (side - 0.19), 3.236, z, 0.065, 0.044, d - 0.72, steel, 0, 0, 0, 0, "y");
         if (bus)
           part(
             new T.PlaneGeometry(d - 0.23, 0.72).rotateY((s * Math.PI) / 2),
@@ -274,8 +288,8 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             }
             // Bonded glazing. The structure sits behind one flush sheet of
             // glass and only the silicone joint reaches the surface.
-            box(flank - s * 0.022, 2.03, a - step / 2, 0.03, 1.4, 0.07, ink);
-            box(flank, 2.03, a - step / 2, 0.012, 1.34, 0.014, ink, 0, vehicleFinish.rubber);
+            box(flank - s * 0.022, 2.03, a - step / 2, 0.03, 1.4, 0.07, ink, 0, 0, 0, 0, "Yy");
+            box(flank, 2.03, a - step / 2, 0.012, 1.34, 0.014, ink, 0, vehicleFinish.rubber, 0, 0, s > 0 ? "xYy" : "XYy");
           } else {
             box(flank, 2.07, a - step / 2, 0.055, 1.69, 0.105, ink);
             box(

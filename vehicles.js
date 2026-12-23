@@ -513,7 +513,7 @@ const paintShader = new T.ShaderMaterial({
  float gap=0.,grime=0.;
  if(lacquer){
    // Joints and ripples are narrower than a pixel beyond 140 m.
-   float side=HALF_WIDTH-abs(local.x);
+   float side=BODY_SIDE-abs(local.x);
    float along=mod(local.z+.5*CAR_LENGTH,CAR_LENGTH)-.5*CAR_LENGTH;
    // Horizontal caps end at the cut too. On an edge sample their
    // interpolated position can fall well outside the panel.
@@ -1102,7 +1102,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     trainDisplay: { value: null },
   };
   trainPaint.defines = {
-    EMU: 1, ROUTE_SIGN: 1, HALF_WIDTH: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
+    EMU: 1, ROUTE_SIGN: 1, BODY_SIDE: "1.6", CAR_LENGTH: "1e4", PANEL: "vec3(1.94,0.,1.49)",
   };
   const { uniforms: deckLight, shade: shadeDeck } = createDeckLight();
   const vesselPaint = paintShader.clone();

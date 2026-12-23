@@ -36,7 +36,7 @@ export function coachDefines(layout) {
     AXLE_OFFSET: number(cars[0].axle),
     BODY_LENGTH: number(layout.length),
     CAR_LENGTH: number(segment),
-    HALF_WIDTH: number(layout.width / 2),
+    BODY_SIDE: number(layout.width / 2),
     // Panel pitch, phase of the joints and the top of the painted skirt.
     PANEL: vector(layout.pitch, cars[0].bays.length / 2, 1.03),
     CEILING_LIGHT: vector(

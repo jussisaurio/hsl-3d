@@ -70,7 +70,8 @@ export function roofEquipment({ box, part, layout, car }) {
   const { centre: z, roof } = car;
   // Offsets are coach-local, with negative longitudinal coordinates forward.
   function block(x, y, t, width, h, depth, tint) {
-    box(x, y, z + t, width, h, depth, tint);
+    // Undersides show only on the raised collector.
+    box(x, y, z + t, width, h, depth, tint, 0, 0, 0, 0, y < 3.7 ? "y" : "");
   }
   function hood(x, t, width, height, depth, tint = casing) {
     // A dark plinth stands in for the shadow under the overhanging sheet.

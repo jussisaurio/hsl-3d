@@ -332,7 +332,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         0.448,
         0.022,
         "#64869b",
-        0.01,
+        0,
         vehicleFinish.window,
       );
     } else {
