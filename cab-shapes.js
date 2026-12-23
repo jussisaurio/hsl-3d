@@ -43,11 +43,11 @@ export function cowl(width, height, depth) {
   };
   // Inset, depth: back edge, outer edge, crown of the lip, inner edge. The
   // screen housing fills the inside.
-  const layers = [[0.004, 0], [0, depth - 0.005], [0.005, depth], [0.012, depth - 0.006]];
+  const layers = [[0.004, 0], [0, depth - 0.005], [0.007, depth], [0.019, depth - 0.008]];
   const pos = [], uv = [], index = [], count = 8;
   layers.forEach(([inset, z], j) =>
     arch(inset).forEach(([x, y], i) => {
-      const lean = j ? 0.05 * (1 - Math.max(0, y) / height) ** 1.5 : 0;
+      const lean = j ? 0.028 * (1 - Math.max(0, y) / height) ** 1.5 : 0;
       pos.push(x, y, z - lean);
       uv.push(i / (count - 1), j / 3);
       if (!j || !i) return;

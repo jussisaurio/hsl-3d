@@ -34,7 +34,7 @@ function sweep(rows, axis, count, part = 0) {
 }
 
 // Girth along a digit: knuckle, slim shaft, middle joint, pad, round tip.
-const girth = [[0, 1.16], [0.2, 0.97], [0.43, 1.03], [0.7, 0.92], [0.9, 0.9], [0.97, 0.7], [1, 0.36]];
+const girth = [[0, 1.04], [0.2, 0.97], [0.43, 1.03], [0.7, 0.92], [0.9, 0.9], [0.97, 0.7], [1, 0.36]];
 function digit(joints, radius, taper, axis, count) {
   const curve = new T.CatmullRomCurve3(joints, false, "centripetal");
   return sweep(girth.map(([t, k]) => {
@@ -56,7 +56,7 @@ function pose(side, { control, columnPitch }) {
       finger(i) {
         const f = i - 1.5, d = [0.001, 0.006, 0.003, -0.007][i];
         const x = 0.251 + 0.0182 * f;
-        return [[0.249 + 0.0192 * f, 0.446, 0.311 + d], [x, 0.441, 0.356 + d],
+        return [[0.248 + 0.018 * f, 0.446, 0.311 + d], [x, 0.441, 0.356 + d],
           [x, 0.414, 0.379 + d], [x, 0.393, 0.369 + d / 2]];
       },
       thumb: [[0.214, 0.432, 0.26], [0.195, 0.426, 0.286], [0.183, 0.415, 0.312], [0.182, 0.403, 0.337]],
@@ -74,7 +74,7 @@ function pose(side, { control, columnPitch }) {
       const u = 0.0182 * (1.5 - i), d = [0, 0.003, 0.001, -0.004][i];
       return [[0.041, 0.001, u * 1.05], [0.012, -0.031 - d, u], [-0.02, -0.021 - d, u], [-0.027, 0.003, u]];
     },
-    thumb: [[0.014, 0.054, 0.02], [-0.001, 0.038, 0.036], [-0.006, 0.027, 0.054], [-0.005, 0.0255, 0.077]],
+    thumb: [[0.014, 0.05, 0.018], [-0.003, 0.034, 0.034], [-0.013, 0.0235, 0.053], [-0.015, 0.021, 0.074]],
   };
 }
 
@@ -83,7 +83,7 @@ function pose(side, { control, columnPitch }) {
 function handTone(skin) {
   const c = new T.Color(skin);
   const grey = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
-  return "#" + c.lerp(new T.Color(grey, grey, grey), 0.24).getHexString();
+  return "#" + c.lerp(new T.Color(grey, grey, grey), 0.36).getHexString();
 }
 
 export function driverHands(emit, { skin, coat, side, operator, elbow, wrist }) {
@@ -91,13 +91,17 @@ export function driverHands(emit, { skin, coat, side, operator, elbow, wrist }) 
   const { at, axis, palm, finger, thumb } = pose(side, operator);
   const tone = handTone(skin), count = lever ? 7 : 6;
   const hand = (g) => emit(g, tone, coachFinish.hand);
-  hand(sweep(palm.map(([a, b, c, across, thick]) => ({ p: at(a, b, c), across, thick })), axis, lever ? 10 : 8, 2));
+  // The heel of the palm leaves the cuff where the forearm ends.
+  const end = new T.Vector3(...wrist), slip = end.clone().sub(at(...palm[0].slice(0, 3)));
+  hand(sweep(palm.map(([a, b, c, across, thick], i) => ({
+    p: at(a, b, c).addScaledVector(slip, Math.max(0, 1 - i / 3)), across, thick,
+  })), axis, lever ? 10 : 8, 2));
   for (let i = 0; i < 4; i++)
     hand(digit(finger(i).map((p) => at(...p)), i === 3 ? 0.0079 : 0.009, 0.14, axis, count));
   hand(digit(thumb.map((p) => at(...p)), 0.0122, 0.2, axis, count));
 
   // A turned shirt cuff, then the hem of the jacket over it.
-  const end = new T.Vector3(...wrist), arm = end.clone().sub(new T.Vector3(...elbow)).normalize();
+  const arm = end.clone().sub(new T.Vector3(...elbow)).normalize();
   const flat = new T.Vector3(1, 0, 0);
   const band = (rows, colour, finish) =>
     emit(sweep(rows.map(([d, r]) => ({ p: end.clone().addScaledVector(arm, d), across: r * 1.06, thick: r * 0.9 })), flat, 7), colour, finish);

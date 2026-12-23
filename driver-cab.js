@@ -58,7 +58,7 @@ export function driverCab({ fixture, panel, add, part, layout, z, start, width: 
     place(new T.PlaneGeometry(width - 0.024, height - 0.024), a, b + 0.004, c + 0.022, "#46667b", coachFinish.diffuser, tilt);
     panel(a, b, c - 0.03, width * 0.58, height * 0.57, 0.034, "#30373d", "XxYyz");
     // A closed brow with rounded ends shades the screen.
-    place(pillow(rounded(width + 0.024, 0.017, 0.008), 0.062), a, b + height / 2 + 0.013, c + 0.002, graphite, coachFinish.dash, tilt);
+    place(pillow(rounded(width + 0.008, 0.017, 0.008), 0.052), a, b + height / 2 + 0.013, c - 0.002, graphite, coachFinish.dash, tilt);
     for (let j = 0; j < 5; j++)
       key(a + (j - 2) * 0.034, b - height / 2 - 0.009, c + 0.036, 0.026, 0.015, 0.012,
         j === 0 ? "#2b7d6c" : "#565f66", j);
@@ -67,7 +67,7 @@ export function driverCab({ fixture, panel, add, part, layout, z, start, width: 
     monitor(x - 0.333, 1.746, start + 0.411, 0.209, 0.183);
     place(new T.PlaneGeometry(0.3, 0.08), x, 1.584, start + 0.376, "#254559", coachFinish.diffuser, -0.24);
     place(pillow(rounded(0.35, 0.12, 0.03), 0.05), x, 1.578, start + 0.347, "#0e1114", coachFinish.gloss, -0.24);
-    place(cowl(0.4, 0.132, 0.15), x, 1.53, start + 0.25, graphite, coachFinish.dash);
+    place(cowl(0.385, 0.132, 0.14), x, 1.53, start + 0.25, graphite, coachFinish.dash);
     part(
       new T.TorusGeometry(0.193, 0.0165, 6, 27).rotateX(-layout.wheel.pitch),
       x,
@@ -124,7 +124,7 @@ export function driverCab({ fixture, panel, add, part, layout, z, start, width: 
     }
     place(new T.PlaneGeometry(0.378, 0.111), 0, 1.589, start + 0.3235, "#254559", coachFinish.diffuser, -0.155);
     place(pillow(rounded(0.42, 0.146, 0.026), 0.05), 0, 1.585, start + 0.294, "#0e1114", coachFinish.gloss, -0.155);
-    place(cowl(0.48, 0.166, 0.165), 0, 1.525, start + 0.185, graphite, coachFinish.dash);
+    place(cowl(0.446, 0.164, 0.15), 0, 1.525, start + 0.185, graphite, coachFinish.dash);
   }
   // Two rows of backlit switches within reach of each hand.
   const caps = ["#8f241b", "#59626a", "#59626a", "#59626a", "#a87b16"];
