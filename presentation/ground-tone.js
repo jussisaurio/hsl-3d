@@ -4,10 +4,11 @@ import { tones } from "../domain/paving-layers.js";
 const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
 
 export const groundNightGLSL = `
-// The same ground under street lamps. The night map holds their pools.
+// The same ground under street lamps. The night map holds their pools: only
+// what is brighter than its own paint counts as light. Between the pools the
+// stone keeps a trace of the sky, or it would pass for snow.
 vec3 groundNight(vec3 lit,vec3 day){
- vec3 cool=day*vec3(.214,.297,.435)+vec3(.011,.026,.057);
- return mix(lit,cool+lit*smoothstep(.17,.53,lit.r)*.86,.74);
+ return day*(vec3(.150,.188,.255)+lit*smoothstep(.20,.62,lit.r)*vec3(1.24,.98,.68));
 }
 `;
 

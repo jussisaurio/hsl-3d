@@ -177,7 +177,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    float level=max(1.,length(eye.xz));
    vec2 look=vec2(-eye.x,eye.z)/level;
    // One coarse texel tells the open sea from water off a lit street.
-   vec3 hint=textureLod(duskBase,st+look*.045,5.).rgb;
+   vec3 hint=textureLod(base,st+look*.045,5.).rgb;
    if(hint.r-hint.b>-.176){
      // A low view meets more facets tilted towards a far lamp.
      float slant=.6+.7*smoothstep(1.,4.,level/max(1.,eye.y));
@@ -188,7 +188,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
        float t=float(i), d=(.004+.005*t+.0040*t*t)*slant;
        vec2 at=st+look*d+across*d*wander;
        if(max(abs(at.x-.5),abs(at.y-.5))>.5)break;
-       vec3 lit=textureGrad(duskBase,at,look*(.003+d*.30),across*.0032).rgb;
+       vec3 lit=textureGrad(base,at,look*(.003+d*.30),across*.0032).rgb;
        lamps+=exp(-.30*t)*max(lit-vec3(.10,.095,.085),vec3(0.))*smoothstep(.0,.12,lit.r-lit.b);
      }
      lamps*=vec3(1.05,.77,.40)*smoothstep(0.,.03,.5-max(abs(st.x-.5),abs(st.y-.5)));
@@ -220,7 +220,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
  #ifdef SNOW
  // Thin simulated ice in sheltered water once the snow has settled. The
  // blurred map tells how enclosed a place is; a still field cuts the floes.
- float shelter=daylight==(dayMix>.5)?1.-2.9*dot(textureLod(base,st,5.2).rgb,vec3(-1.,0.,1.)):1.-5.6*dot(textureLod(duskBase,st,4.2).rgb,vec3(-1.,0.,1.));
+ float shelter=1.-2.9*dot((daylight?textureLod(dayMap,st,5.2):textureLod(base,st,5.2)).rgb,vec3(-1.,0.,1.));
  vec2 floe=wind*seaTurn, fx=dx*seaTurn, fy=dy*seaTurn;
  float sheet=textureLod(waveField,floe/1500.,3.).z-.5;
  float extent=shelter*1.5+sheet*2.1-.02-1.6*(1.-smoothstep(.45,.95,snowCover));

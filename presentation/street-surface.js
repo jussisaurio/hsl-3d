@@ -57,7 +57,7 @@ export function mountStreetSurface(entry, data, common) {
       common +
       `
  flat varying float kind, halfWidth;
- uniform sampler2D base,duskBase,dayMap;
+ uniform sampler2D base,dayMap;
  uniform sampler2D grain;
  ${spanDeclarations}
  ${pavingGLSL}
@@ -95,8 +95,7 @@ export function mountStreetSurface(entry, data, common) {
  if(dist>470.||min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  ${spanWater(true)}
  vec2 lightUV=vec2(pos.x,${size}.-pos.z)/${size}.;
- bool sunBase=daylight==(dayMix>.5);
- vec3 light=daylight?vec3(.5):sunBase?texture2D(base,lightUV).rgb:texture2D(duskBase,lightUV).rgb;
+ vec3 light=daylight?vec3(.5):texture2D(base,lightUV).rgb;
  bool road=kind==${strip.road}.;
  bool mouth=kind==${strip.junction}.;
  bool tactile=kind==${strip.tactile}.;
@@ -400,13 +399,10 @@ export function mountStreetSurface(entry, data, common) {
    float pool=road||mouth?.20*(1.-smoothstep(.15,.9,edge))+.12*gloss:.05;
    float amount=road||mouth?1.:marking?.6:.85;
    float skin=damp(c,eyeVector,ripple,gloss,pores,pool,exposure,amount);
-   if(!daylight&&skin>.01){
-     vec3 lamps=sunBase?wetLamps(base,eyeVector,ripple):wetLamps(duskBase,eyeVector,ripple);
-     c+=lamps*skin;
-   }
+   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,ripple)*skin;
  }
  if(!daylight&&roadFilm<=0.&&dist<110.&&!railway)
-   c+=(sunBase?dryLamps(base,eyeVector,mineral):dryLamps(duskBase,eyeVector,mineral))*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
+   c+=dryLamps(eyeVector,mineral)*(pavement?.3:1.)*(1.-smoothstep(70.,110.,dist));
  if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
  gl_FragColor=atmosphere(lampSpill(c));
  }`,

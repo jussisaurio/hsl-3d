@@ -243,12 +243,11 @@ function groundMaterial(key, market, tex, sun) {
         cover: coverSlot(),
         dayMap: { value: sun },
         base: { value: daylight.value ? sun : tex },
-        duskBase: { value: daylight.value ? sun : tex },
       },
       fragmentShader:
         common +
         `
- uniform sampler2D base,duskBase,dayMap;
+ uniform sampler2D base,dayMap;
  uniform sampler2D grain;
  ${spanDeclarations}
  ${turfGLSL}
@@ -264,11 +263,10 @@ function groundMaterial(key, market, tex, sun) {
  ${marketDeclarations}
  varying vec3 terrainNormal;
  void main(){
- bool sunBase=daylight==(dayMix>.5);
  // The painted day holds the colour of the ground and, in alpha, the
  // shadows of the houses. The night map holds the lamps.
  vec4 drawn=texture2D(dayMap,st);
- vec3 c=daylight?drawn.rgb:sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
+ vec3 c=daylight?drawn.rgb:texture2D(base,st).rgb;
  vec3 chart=c;
  vec2 p=pos.xz;
  vec2 dx=dFdx(p),dy=dFdy(p);
@@ -287,7 +285,8 @@ function groundMaterial(key, market, tex, sun) {
  const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
  float broad=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
  // Carriageways are painted a shade bluer than other asphalt.
- float lane=smoothstep(.02,.04,drawn.b-drawn.r)*(1.-smoothstep(.45,.50,drawn.g));
+ // Only carriageways are, not the shore.
+ float blue=drawn.b-drawn.r,lane=smoothstep(.02,.04,blue)*(1.-smoothstep(.09,.14,blue))*(1.-smoothstep(.45,.50,drawn.g));
  #ifdef SNOW
  // Beyond the street geometry the ploughed roads come from the map.
  float cleared=lane*smoothstep(170.,460.,dist);
@@ -308,7 +307,7 @@ function groundMaterial(key, market, tex, sun) {
    bump=close.slope;
    pores=close.pores;
    if(!daylight&&dist<110.&&roadFilm<=0.)
-     lamplight=(sunBase?dryLamps(base,eyeVector,close.stone):dryLamps(duskBase,eyeVector,close.stone))*close.gloss*(1.-smoothstep(70.,110.,dist));
+     lamplight=dryLamps(eyeVector,close.stone)*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
  #endif
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
@@ -420,10 +419,7 @@ function groundMaterial(key, market, tex, sun) {
  float gloss=.16;
  if(roadFilm>0.&&water<.01&&dist<160.){
    float skin=damp(c,eyeVector,bump,gloss,pores,.05,exposure,.85);
-   if(!daylight&&skin>.01){
-     vec3 lamps=sunBase?wetLamps(base,eyeVector,bump):wetLamps(duskBase,eyeVector,bump);
-     c+=lamps*skin;
-   }
+   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,bump)*skin;
  }
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);

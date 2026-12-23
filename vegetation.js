@@ -419,9 +419,9 @@ const farMaterial = new T.ShaderMaterial({
         // An ellipse thrown by the crown. Pull it along the view ray over
         // the kerbs and slopes that a flat triangle would sink into.
         vec2 away=1.14*sunThrow()*h;
-        float cast=length(away);
-        vec2 dir=cast>.01?away/cast:vec2(1.,0.);
-        vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*cast)+vec2(-dir.y,dir.x)*position.x*r*.95;
+        float reach=length(away);
+        vec2 dir=reach>.01?away/reach:vec2(1.,0.);
+        vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*reach)+vec2(-dir.y,dir.x)*position.x*r*.95;
         ground=vec3(position.xy,(.2+.55*sunny.a)*(1.-.5*bare)*keep);
         shade.rgb=airlight(eye*range,daylight?vec3(.085,.105,.125):vec3(.012,.016,.028));
         #ifdef SNOW
