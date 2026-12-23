@@ -62,7 +62,7 @@ import { market } from "./market.js";
 import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
-import { installRoute } from "./route-line.js";
+import { onDemand } from "./application/on-demand.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
@@ -79,7 +79,6 @@ import { createMapSelection } from "./application/map-selection.js";
 import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
 import { daylight, sky } from "./lighting.js";
-import { installStars } from "./stars.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
@@ -126,7 +125,6 @@ import {
   setCityTime,
 } from "./world.js";
 import { createSkyClock } from "./application/sky-clock.js";
-import { skyDial } from "./presentation/sky-dial.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
 import { timeText } from "./helsinki-time.js";
 import { recentRide } from "./domain/ride-candidates.js";
@@ -150,7 +148,8 @@ const scene = new T.Scene(),
 scene.background = new T.Color("#314b70");
 
 streetLights(terrainLayer);
-const drawRoute = installRoute(scene);
+const drawRoute = onDemand(async () => (await import("./route-line.js")).installRoute(scene),
+  { needed: Boolean, ready: () => wake() });
 streetRegister.load();
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene, true);
@@ -161,7 +160,8 @@ const traffic = roadTraffic(scene, skyline, renderer, camera);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 const skyNoise = installLook(scene);
-const updateStars = installStars(scene);
+const updateStars = onDemand(async () => (await import("./stars.js")).installStars(scene),
+  { needed: (share) => share > 0, ready: () => wake() });
 let weatherTool, activeWeather;
 const updateGulls = installGulls(scene);
 const switchLight = $("#lighting");
@@ -302,15 +302,18 @@ const atlas = createRegionalMap({
   report: error => console.warn("Regional map unavailable", error),
 });
 const skyChip = $("#clock .sky-chip");
-dial = skyDial({
-  root: $("#sky-dial"), trigger: $("#clock"), sky: skyClock, now: Date.now,
-  wake() {
-    // A chosen hour is a visit. Only "Now" becomes the saved preference.
-    if (skyClock.mode === "live") saveLight("live");
-    wake();
-  },
-});
-$("#clock").onclick = () => dial.toggle();
+const toggleDial = onDemand(async () => {
+  dial = (await import("./presentation/sky-dial.js")).skyDial({
+    root: $("#sky-dial"), trigger: $("#clock"), sky: skyClock, now: Date.now,
+    wake() {
+      // A chosen hour is a visit. Only "Now" becomes the saved preference.
+      if (skyClock.mode === "live") saveLight("live");
+      wake();
+    },
+  });
+  return dial.toggle;
+}, { needed: () => true, retry: 0 });
+$("#clock").onclick = () => toggleDial();
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
@@ -908,7 +911,7 @@ const trips = createSideTrips({
     board: surpriseRide,
     sky() {
       trips.close();
-      dial.toggle(true);
+      toggleDial(true);
     },
   }),
 });
@@ -981,7 +984,7 @@ function frame(now, elapsed, targetRate, rate) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   skyClock.sample(now);
-  dial.render();
+  dial?.render();
   const chip = skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "";
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
   updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);

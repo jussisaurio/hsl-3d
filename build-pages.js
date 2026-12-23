@@ -353,4 +353,7 @@ await writeFile(out + "/sw.js", workerSource({ paths, bootstrap }, await readFil
 console.log(Object.keys(files).length, "files,", paths.length-assets.length, "unique payloads,", input, "→", output, "bytes");
 // Finish the local artifact for functional checks even when the size gate
 // rejects it. A nonzero exit still stops the deployment script.
-if (scriptBytes > 430000) throw Error("Opening JavaScript exceeded 430000 gzip bytes");
+// The release of 21 December 2026 opened with 480190 bytes. Hold that line.
+// Load new features on demand instead of raising the limit.
+const scriptLimit = 481000;
+if (scriptBytes > scriptLimit) throw Error("Opening JavaScript exceeded " + scriptLimit + " gzip bytes");

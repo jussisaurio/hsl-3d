@@ -2,35 +2,6 @@ import * as T from "three";
 import { brightStars } from "./domain/bright-stars.js";
 import { skyUniforms, waveTime } from "./sky-uniforms.js";
 
-// The moon is about half a degree wide. Draw it 1.7 times larger, as it
-// reads to the eye in a wide lens, and light the sphere from the real sun.
-export const starsGLSL = `
-vec3 nightLights(vec3 ray,vec3 sky){
-  if(moonRay.y<-.03)return sky;
-  const float radius=.0078;
-  float c=dot(ray,moonRay);
-  if(c<.96)return sky;
-  float night=daylight?.0:skyParams.w;
-  float phase=.5-.5*dot(moonRay,sunRay);
-  sky+=vec3(.12,.135,.16)*night*phase*pow(max(0.,(c-.96)*25.),5.);
-  vec3 right=normalize(cross(vec3(0.,1.,0.),moonRay));
-  vec3 up=cross(moonRay,right);
-  vec2 p=vec2(dot(ray,right),dot(ray,up))/radius;
-  float r=length(p),aa=max(.02,fwidth(r));
-  if(r>1.+aa)return sky;
-  vec3 n=normalize(right*p.x+up*p.y-moonRay*sqrt(max(0.,1.-min(1.,r*r))));
-  float lit=smoothstep(-.03,.16,dot(n,sunRay));
-  float maria=.5+.25*sin(p.x*4.1+1.7*sin(p.y*3.2))+.25*sin(p.y*5.3+1.3*sin(p.x*4.7+.8));
-  vec3 disc=vec3(.98,.96,.90)*(.76+.24*maria);
-  float low=1.-smoothstep(.02,.32,moonRay.y);
-  disc*=mix(vec3(1.),vec3(1.,.77,.52),low);
-  // The unlit part stays behind the blue air in daylight.
-  float strength=daylight?.42*(1.-.55*skyParams.y):1.;
-  vec3 dark=daylight?sky:max(sky,sky*.8+vec3(.022,.026,.034)*night);
-  return mix(sky,mix(dark,disc,lit*strength),1.-smoothstep(1.-aa,1.+aa,r));
-}
-`;
-
 function random(seed) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 }

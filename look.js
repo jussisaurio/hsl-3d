@@ -7,8 +7,7 @@ import { assetURL, assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
-import { starsGLSL } from "./stars.js";
-import { skyUniforms, waveTime } from "./sky-uniforms.js";
+import { skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
 
 // Keep the light mask independent from albedo. A warm window surrounded by
