@@ -137,7 +137,7 @@ Run `npm run test:trips` for the interactive Chrome checks. Run `node tools/excu
 
 ## Buildings
 
-Building shapes come from the City of Helsinki LoD2 model. `wall-frames.js` groups its triangles into whole walls while a tile loads and measures each one. `facade-engine.js` lays out storeys, windows, mouldings, balconies and rooms from those measurements. The city's photographs only choose paint and building type. Window positions, ornament, interiors and shop names are illustrative. Landmarks and a few shopfronts are modelled separately.
+Building shapes come from the City of Helsinki LoD2 model. `wall-frames.js` groups its triangles into whole walls while a tile loads and measures each one. `facade-engine.js` lays out storeys, windows, mouldings, balconies and rooms from those measurements. The city's photographs only choose paint and building type. Shop windows and their names come from OpenStreetMap places at street level. Window positions, ornament, interiors and opening hours are illustrative. Landmarks and a few shopfronts are modelled separately.
 
 ## Performance
 

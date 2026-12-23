@@ -300,7 +300,8 @@ export function lion() {
   }, [-0.5, -0.02, -1.25], [0.5, 1.5, 1.1], 0.075);
 }
 
-const lamp = (x, y, z, power, range) => [x, y, z, power, range];
+// The cathedral stands in white light, unlike the warm towers around it.
+const lamp = (x, y, z, power, range) => [x, y, z, power, range, 1];
 export function cathedralLamps() {
   const lamps = [];
   const turned = (side, x, y, z, power, range) => {

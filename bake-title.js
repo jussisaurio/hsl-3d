@@ -1,6 +1,7 @@
 // Draw the tram network of the title card in index.html. The lines use the
 // projection of the first camera frame, in thousandths of the screen height
-// from the centre of the screen. Run after changing firstShot or the routes.
+// from the centre of the screen. Three sheets share the lines, so that each
+// can be uncovered from its own side. Run after changing firstShot or routes.
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { project } from "./domain/grid.js";
 import { homeView } from "./domain/home-view.js";
@@ -64,10 +65,12 @@ for (const file of files) {
     .map((p) => p.map(Math.round))
     .map((p, i, all) => (i ? "l" + (p[0] - all[i - 1][0]) + " " + (p[1] - all[i - 1][1]) : "M" + p.join(" ")))
     .join("").replaceAll(" -", "-")).join("");
-  if (d) paths.push(`<path pathLength="1" d="${d}"/>`);
+  if (d) paths.push(`<path d="${d}"/>`);
 }
+const sheets = [0, 1, 2].map((k) => '<s><s><svg viewBox="-960 -500 1920 1000" fill="none">' +
+  paths.filter((_, i) => i % 3 === k).join("") + "</svg></s></s>").join("");
 const page = readFileSync("index.html", "utf8");
 const marks = /(<!-- network -->)[^]*?(<!-- \/network -->)/;
 if (!marks.test(page)) throw Error("Missing network markers");
-writeFileSync("index.html", page.replace(marks, (_, a, b) => a + paths.join("") + b));
+writeFileSync("index.html", page.replace(marks, (_, a, b) => a + sheets + b));
 console.log(paths.length, "lines,", paths.join("").length, "characters");

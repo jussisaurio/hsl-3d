@@ -13,11 +13,13 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
   },
   vertexShader: `
     uniform highp sampler2D landmarkFinishes;
-    // Finish number, open sky and floodlight, traced in the worker.
+    // Finish number, open sky, floodlight and how white that light is,
+    // traced in the worker.
     attribute vec4 finish;
     varying vec4 surface;
     varying vec3 n, p, o, on;
-    varying vec2 dial, baked;
+    varying vec2 dial;
+    varying vec3 baked;
     void main() {
       surface=texelFetch(landmarkFinishes,ivec2(int(finish.x+.5),0),0);
       p = (modelMatrix * vec4(position,1.)).xyz;
@@ -31,7 +33,7 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
         if(uv.y==0.)n=mix(mat3(modelMatrix)*vec3(0.,.935,.355),n,nearWeight);
       }
       dial = uv * 2. - 1.;
-      baked = finish.yz/255.;
+      baked = finish.yzw/255.;
       gl_Position = projectionMatrix * viewMatrix * vec4(p,1.);
     }`,
   fragmentShader: `
@@ -42,7 +44,8 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
 ${sunlightGLSL}
     varying vec4 surface;
     varying vec3 n, p, o, on;
-    varying vec2 dial, baked;
+    varying vec2 dial;
+    varying vec3 baked;
 
     float hand(vec2 dir, float len, float width, float aa) {
       float d = length(dial - dir * clamp(dot(dial,dir),-.1,len));
@@ -106,7 +109,9 @@ ${sunlightGLSL}
         float along=dot(q,vec2(axis.y,-axis.x));
         float lap=joint(along/2.4+.37*floor(u),.008,fwidth(along)/2.4);
         float sheet=textureLod(grain,vec2(floor(u)+.5,floor(along/2.4+.37*floor(u))+.5)/256.,0.).r-.5;
-        stone*=1.+.2*sheet+.18*flecks+.22*wear+.2*(texture2D(grain,vec2(u*.11,along*.009)).r-.5);
+        // Pale zinc weathers far more evenly than green copper.
+        float aged=stone.r>.55?.3:1.;
+        stone*=1.+aged*(.2*sheet+.18*flecks+.22*wear+.2*(texture2D(grain,vec2(u*.11,along*.009)).r-.5));
         stone*=1.-.3*seam+.2*edge-.22*lap;
         gloss=.3; sheen=.14;
       }else if(kind>8.5&&kind<9.5){
@@ -117,6 +122,25 @@ ${sunlightGLSL}
         float sheet=textureLod(grain,(floor(sheets+vec2(0.,.5*mod(floor(sheets.x),2.)))+.5)/256.,0.).r-.5;
         stone*=1.+streak*.34+wear*.22+.16*sheet-.34*seam-.25*overlap+.24*edge;
         gloss=.36; sheen=.2;
+      }else if(kind>15.5&&kind<16.5){
+        // Spruce boards that run up and over the curve of the wall.
+        float along=(abs(on.z)>.8*length(on)?o.x:o.z)/.19,w=fwidth(along),board=floor(along);
+        float tone=textureLod(grain,vec2(board*1.37+.5,floor((o.y+board*1.7)*.21)+.5)/256.,0.).r-.5;
+        float fibre=texture2D(grain,vec2(along*.9,(o.y+o.x*.6)*.09)).r-.5;
+        stone*=1.+.3*tone*(1.-smoothstep(.4,1.4,w))+.16*fibre*near+.09*flecks+.13*wear;
+        stone*=1.-.62*joint(along,.045,w);
+        gloss=.12; sheen=.02;
+      }else if(kind>16.5){
+        // Blasted bedrock: broken faces, drill marks, moss where water sits.
+        vec3 face=abs(O);
+        vec2 r=face.y>max(face.x,face.z)?o.xz:face.x>face.z?o.zy:o.xy;
+        float big=texture2D(grain,r/29.).r-.5,mid=texture2D(grain,r.yx/7.3+.31).r-.5;
+        float crack=1.-smoothstep(.0,.035+fwidth(big),abs(big+.35*mid));
+        stone*=1.+.42*big+.26*mid+.3*grit*near+.12*flecks;
+        stone=mix(stone,stone*vec3(1.12,.95,.84),clamp(.5+2.*mid,0.,1.)*.5);
+        stone*=1.-.35*crack*near;
+        stone=mix(stone,vec3(.3,.35,.2),smoothstep(.55,.95,O.y)*smoothstep(.02,.22,mid+.5*big)*.6);
+        relief=near*(.03*big+.02*mid+.006*grit);
       }else if(kind>11.5&&kind<12.5){
         stone*=1.+.14*flecks+.1*grit*near;
         gloss=1.; sheen=.8;
@@ -134,7 +158,7 @@ ${sunlightGLSL}
       vec3 ambient,light;
       // Uplights stand below and in front of the wall they wash.
       float graze=clamp(1.+1.4*(G.y-N.y),.4,1.7);
-      vec3 flood=vec3(1.62,1.2,.74)*baked.y*1.5*graze;
+      vec3 flood=mix(vec3(1.62,1.2,.74),vec3(1.36,1.33,1.24),baked.z)*baked.y*1.5*graze;
       if(daylight){
         ambient=mix(vec3(.66,.62,.56),vec3(.6,.69,.84),.5+.5*N.y)*(.24+.76*open);
         light=ambient+vec3(.66,.55,.39)*sun;
@@ -213,9 +237,31 @@ ${sunlightGLSL}
         ink = max(ink,max(hand(hands.xy,.55,.047,aa), hand(hands.zw,.82,.029,aa)));
         ink = max(ink,1.-smoothstep(.085-aa,.085+aa,r));
         col = mix(daylight ? vec3(.93,.88,.77) : vec3(1.,.83,.47),vec3(.12,.13,.14),ink*(1.-smoothstep(.08,.33,aa)));
-      }else if(kind>14.5){
+      }else if(kind>14.5&&kind<15.5){
         // Strings of lamps.
         if(!daylight)col=stone*1.3;
+      }else if(kind>12.5&&kind<13.5){
+        // Storey-high glazing: a hall behind it, slim mullions in front.
+        // dial.y runs from the floor to the ceiling.
+        float wall=1.-smoothstep(.5,.8,abs(O.y)),t=dial.y*.5+.5,across=plane.x/1.62;
+        float mullion=wall*max(joint(across,.03,fwidth(across)),joint(plane.y/3.1,.011,fwidth(plane.y)/3.1));
+        // Slide the hall against the panes so it reads as depth.
+        float inside=plane.x-3.*dot(V,normalize(vec3(O.z,0.,-O.x)+1e-4))/max(.25,abs(dot(V,N)));
+        float shelf=step(t,.2+.08*(textureLod(grain,vec2(floor(inside/2.6)+.5,7.5)/256.,0.).r-.5));
+        float spots=textureLod(grain,vec2(floor(inside/1.3)+.5,floor(t*7.)+.5)/256.,0.).r;
+        if(daylight){
+          vec3 room=mix(vec3(.17,.17,.16),vec3(.42,.41,.38),t)*(.45+.55*open);
+          room=mix(room,vec3(.21,.15,.1)*(.7+.6*spots),shelf*wall);
+          float fresnel=pow(1.-abs(dot(N,V)),3.);
+          col=mix(room,horizonColor(reflect(-V,N))*vec3(.9,.97,1.),.3+.6*fresnel)+vec3(.5,.45,.35)*pow(max(0.,dot(reflect(-V,N),L)),90.)*sun;
+          // Printed white dots gather towards the ceiling.
+          col=mix(col,vec3(.8,.82,.82)*light,wall*.8*smoothstep(.45,1.,t+.05*sin(plane.x*.21)));
+          col=mix(col,vec3(.62,.64,.64)*light,.75*mullion);
+        }else{
+          vec3 room=vec3(1.02,.83,.58)*(.42+.5*t+.16*(spots-.5));
+          room=mix(room,vec3(.5,.29,.14)*(.55+.9*spots),shelf*wall);
+          col=mix(room,vec3(.1,.09,.08),.8*mullion);
+        }
       }else if(kind>2.5&&kind<3.5){
         float angle=atan(N.x,N.z);
         float rim=smoothstep(.7,1.,max(abs(dial.x),abs(dial.y)));
@@ -231,7 +277,7 @@ ${sunlightGLSL}
         }
       }
       #ifdef SNOW
-      if(kind<2.5||(kind>4.5&&kind<14.5))col=snowOn(col,N,view);
+      if(kind<2.5||(kind>4.5&&kind<12.5)||(kind>13.5&&kind<14.5)||kind>15.5)col=snowOn(col,N,view);
       #endif
       gl_FragColor=vec4(airlight(view,col),1.);
     }`,

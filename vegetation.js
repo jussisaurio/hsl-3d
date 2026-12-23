@@ -14,7 +14,7 @@ import { atmosphereGLSL, waveTime } from "./look.js";
 import { heightAt } from "./terrain.js";
 
 // Sprays and finished trees share one sheet. See bake-canopy.js.
-const foliage = { value: new T.TextureLoader().load("/foliage.webp") };
+export const foliage = { value: new T.TextureLoader().load("/foliage.webp") };
 foliage.value.premultiplyAlpha = true;
 foliage.value.anisotropy = 2;
 const bark = { value: null };

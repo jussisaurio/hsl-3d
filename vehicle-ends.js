@@ -1,6 +1,10 @@
+import { cabPaint } from "./train-nose.js";
+
 // 320 texels per metre, with the upper edge at 3.12 m. Alpha is material
 // metadata, not visual transparency. The route sign is rendered separately.
 export function drawEnd(g, mode) {
+  if (mode === "train") return cabPaint(g);
+  if (mode === "fan") return condenser(g);
   const tram = mode === "tram";
   const w = 768,
     h = 896;
@@ -269,4 +273,37 @@ export function drawEnd(g, mode) {
     for (const path of paths) g.fill(path);
   }
   g.restore();
+}
+
+// Two caged extractor fans.
+function condenser(g) {
+  g.fillStyle = "#27343e";
+  g.fillRect(0, 0, 256, 512);
+  for (let h of [128, 384]) {
+    g.save();
+    g.translate(128, h);
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = "#626f7b";
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.quadraticCurveTo(6, 76, 45, 95);
+      g.lineTo(0, 111);
+      g.fill();
+      g.rotate(Math.PI / 4);
+    }
+    for (let r = 22; r < 118; r += 9) {
+      g.beginPath();
+      g.arc(0, 0, r, 0, Math.PI * 2);
+      g.lineWidth = r > 103 ? 5 : 3;
+      g.strokeStyle = "#96a0ac";
+      g.stroke();
+    }
+    g.fillStyle = "#99a3ae";
+    g.fillRect(-2, -115, 4, 230);
+    g.fillRect(-115, -2, 230, 4);
+    g.beginPath();
+    g.arc(0, 0, 17, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
 }

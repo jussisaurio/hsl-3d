@@ -125,8 +125,10 @@ export function compileStopFurniture(layout = shelterLayout) {
     for (const x of [-1.87, -0.71, -0.58, 0.58, 0.71, 1.87])
       box(x, 0.937, glass.back, 0.084, 0.093, 0.043, 0xa9aba8);
     for (const z of [-0.36, 0.3]) box(0, 2.443, z, 3.74, 0.02, 0.085, 0xffecc9, finish.light);
-    box(0, 2.37, -0.742, 1.76, 0.309, 0.065, steel);
-    panel(0, 2.368, -0.779, 1.69, 0.27, finish.header);
+    // The name hangs beside the departure display, never in front of it.
+    const header = display ? -0.62 : 0;
+    box(header, 2.37, -0.742, 1.76, 0.309, 0.065, steel);
+    panel(header, 2.368, -0.779, 1.69, 0.27, finish.header);
     // Printed district diagram on the outer face of the timetable case.
     if (map) {
       panel(-1.28, 1.422, 0.573, 0.718, 1.077, finish.map, 0);

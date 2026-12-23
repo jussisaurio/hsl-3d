@@ -13,20 +13,23 @@ export function createStreetPlatform({ history, height, obstacles, roof, shelter
   const offscreen = [];
   let loading = false, retryAt = 0;
   const platform = {
-    history, height, obstacles, roof,
+    history, height, obstacles, roof, shelterHeight,
     wheels, doors, shelters, sample, resolve,
     transfers: null,
     cars: undefined,
+    // The first-person observer while on the pavement, as of the last frame.
+    visitor: undefined,
   };
 
   // The solver borrows this list for one step. Audio and rendering keep
   // the original crowd, which never contains the first-person observer.
   const crossings = [];
-  const player = { player: true, px: 0, pz: 0, vx: 0, vz: 0 };
+  const player = { player: true, px: 0, pz: 0, vx: 0, vz: 0, dx: 0, dz: 1, avoidX: 0, avoidZ: 0, size: 0.95, raise: 0, locked: true };
   let lastWalk = -Infinity;
   function resetWalk() {
     crossings.length = 0;
     lastWalk = -Infinity;
+    platform.visitor = undefined;
   }
   function trafficPeople(crowd, eye) {
     if (!eye || Math.abs(eye.y - height(eye.x, eye.z) - walkingProfile.eyeHeight) >= walkingProfile.streetTolerance) {
@@ -47,6 +50,7 @@ export function createStreetPlatform({ history, height, obstacles, roof, shelter
     crossings.length = crowd.length + 1;
     for (let i = 0; i < crowd.length; i++) crossings[i] = crowd[i];
     crossings[crowd.length] = player;
+    platform.visitor = player;
     return crossings;
   }
 

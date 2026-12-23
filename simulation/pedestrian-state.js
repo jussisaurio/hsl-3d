@@ -24,6 +24,21 @@ export function pedestrian(p) {
     stop: p.stop ?? -0,
     rest: p.rest ?? -0,
     face: p.face ?? -0,
+    // What they bring along (domain/street-life.js), where they look and
+    // how far they have broken into a run.
+    prop: p.prop ?? 0,
+    gaze: -0,
+    run: -0,
+    haste: -0,
+    chase: undefined,
+    glance: -Infinity,
+    // The other half of a pair that holds hands.
+    mate: undefined,
+    seat: p.seat ?? -0,
+    watch: undefined,
+    crossing: undefined,
+    checked: -Infinity,
+    blocked: false,
     route: p.route,
     duration: p.duration ?? -0,
     seated: !!p.seated,

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import * as T from "three";
 import { reflectBank, reflectGrove } from "../reflected-bank.js";
-import { updateReflection, reflectionUniforms } from "../reflection.js";
+import { invalidateReflection, updateReflection, reflectionUniforms } from "../reflection.js";
 import { daylight, setSkyTime } from "../lighting.js";
+import { floodTile, drainTile, lookForWater } from "../water-view.js";
+import { roofArea, roofCell } from "../domain/roof-grid.js";
+import { tileSize } from "../domain/grid.js";
 
 const scene = new T.Scene();
 const water = new T.Mesh(new T.PlaneGeometry(10, 10));
@@ -38,9 +41,36 @@ for (const mesh of [bank, grove]) {
 const camera = new T.PerspectiveCamera(45, 1.6, 0.5, 5000);
 camera.position.set(0, 12, 16);
 camera.lookAt(0, 0, -20);
+camera.updateMatrixWorld();
+// Dry ground beside the sea is as low as the sea. Only drawn water counts.
+const wet = new Uint8Array((128 * 128) / 8).fill(255), roofs = new Uint8Array(roofArea);
+const around = [[0, 0], [-1, 0], [0, -1], [-1, -1]];
+assert.equal(lookForWater(camera, 500).share, 0);
+for (const [a, b] of around) floodTile(a, b, wet, roofs);
+const { share, reach } = lookForWater(camera, 500);
+assert(share > 0.5 && reach > 60 && reach <= 500);
+// A row of houses in front of the camera hides the water behind it.
+const tall = new Uint8Array(roofArea);
+for (let x = 0; x < tileSize; x += 2)
+  for (let z = 1; z < 11; z += 2) tall[roofCell(x, z)] = 30;
+for (const [a, b] of around) floodTile(a, b, wet, b ? roofs : tall);
+assert(lookForWater(camera, 500).share < 0.1);
+for (const [a, b] of around) floodTile(a, b, wet, roofs);
+// A tile that leaves takes only its own water along.
+drainTile(0, 0, new Uint8Array(1));
+assert.equal(lookForWater(camera, 500).share, share);
 let target = null,
   draws = 0;
+let parallel = false, compiled;
 const renderer = {
+  extensions: { has: () => parallel },
+  properties: new Map([[bank.material, {}], [grove.material, {}]]),
+  compileAsync(set, c, s) {
+    compiled = [];
+    set.traverse((o) => compiled.push(o));
+    assert(target && s === scene && !c.layers.test(water.layers));
+    return link;
+  },
   getRenderTarget: () => target,
   setRenderTarget: (r) => (target = r),
   getClearAlpha: () => 1,
@@ -95,6 +125,29 @@ render(200);
 assert.equal(draws, 6, "a moving sun does not force a capture every frame");
 render(270);
 assert.equal(draws, 7, "a moving sun refreshes the water");
+// New mirror materials link first, and the old picture stays meanwhile.
+let done;
+const link = new Promise((resolve) => (done = resolve));
+globalThis.requestAnimationFrame = (f) => setTimeout(f);
+parallel = true;
+scene.add(bank, grove);
+invalidateReflection();
+render(400);
+assert.equal(draws, 7);
+assert.deepEqual(compiled, [bank, grove]);
+assert.equal(reflectionUniforms.shoreStrength.value, 1);
+done();
+await new Promise((resolve) => setTimeout(resolve, 40));
+render(410);
+assert.equal(draws, 8);
+// A puddle of sea in a corner of the picture is not worth a second view.
+const drop = new Uint8Array(wet.length);
+drop[(127 * 128) >> 3] = 1;
+for (const [a, b] of around) floodTile(a, b, b < 0 && a === 0 ? drop : undefined, roofs);
+camera.rotateY(0.3);
+render(500);
+assert.equal(reflectionUniforms.shoreStrength.value, 0);
+assert.equal(draws, 8);
 console.log(
   "Mirror terrain, shared tree transforms, mipmaps, stationary orbit and camera cuts passed",
 );

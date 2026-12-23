@@ -1,6 +1,7 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
 import { finishGLSL, shaftUniforms } from "./finish.js";
+import { linkPasses } from "./presentation/program-ready.js";
 
 // Keep one source-resolution sample before lighting and sharpening.
 // The next frame never feeds an earlier reconstruction back into itself.
@@ -199,16 +200,8 @@ void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
   }
   render.reset = reset;
   // Link both programs before the first moving frame needs them.
-  render.prepare = (renderer) => {
-    const bound = renderer.getRenderTarget();
-    try {
-      renderer.setRenderTarget(null);
-      const shown = renderer.compileAsync(combine, camera);
-      renderer.setRenderTarget(history);
-      return Promise.all([shown, renderer.compileAsync(store, camera)]).then(() => render);
-    } finally {
-      renderer.setRenderTarget(bound);
-    }
-  };
+  render.prepare = (renderer) =>
+    Promise.all([linkPasses(renderer, [combine], camera, null), linkPasses(renderer, [store], camera, history)])
+      .then(() => render);
   return render;
 }

@@ -16,7 +16,7 @@ export const surface = Object.freeze({
 
 // Templates in local metres: +X follows the kerb, +Z points away from it.
 // Rows hold position, normal, colour, role and texture coordinates.
-function sketch() {
+export function sketch() {
   const points = [], corners = [];
   const m = {
     tint: [0.2, 0.2, 0.2],
@@ -327,7 +327,7 @@ function terrace(m, v, fine) {
 
 // Street lamps. Both heads hang 0.92 m out along +X, over the light pools
 // painted on the ground and in the shared lamp field.
-export function lampModels() {
+function lampModels() {
   const modern = sketch(), classic = sketch();
   const zinc = [0.36, 0.39, 0.4], cast = [0.075, 0.105, 0.095];
   modern.use(zinc, surface.metal).turn(0, 0, [[0, 0.15, 0.55], [0.03, 0.15, 0.7], [0.05, 0.1, 0.8], [1.05, 0.098], [1.1, 0.082], [6.35, 0.052]], 10);
@@ -392,14 +392,41 @@ makers[kit.screen] = (m, v, fine) => {
   m.use([1, 0.9, 0.72], surface.light).box(0, 2.235, 0, 2.2, 0.02, 0.07, 0, 32);
 };
 
-const cache = new Map();
-export function kitModel(kind, variant, fine) {
-  const key = kind + 16 * (variant + 16 * Number(fine));
-  let model = cache.get(key);
-  if (!model) {
-    const m = sketch();
-    makers[kind](m, variant, fine);
-    cache.set(key, (model = m.done()));
+// Both blades of a name post share one plate. The variant holds its name.
+export const lookOf = (kind, variant) => kind === kit.nameplate ? (variant >> 15 ? 3 : 0) : variant;
+export const modelKey = (kind, look, fine) => kind + 16 * (look + 16 * Number(fine));
+// Every model that the pieces use, plain and fine.
+export function kitModels(tiles) {
+  const models = new Map();
+  for (const rows of tiles)
+    for (const { kind, variant } of rows) {
+      const look = lookOf(kind, variant);
+      if (models.has(modelKey(kind, look, true))) continue;
+      for (const fine of [false, true]) {
+        const m = sketch();
+        makers[kind](m, look, fine);
+        models.set(modelKey(kind, look, fine), m.done());
+      }
+    }
+  return models;
+}
+// Both lamp families in one set of buffers.
+export function lampSheet() {
+  const models = lampModels(), count = models[0].count + models[1].count;
+  const position = new Float32Array(3 * count), facing = new Int8Array(4 * count), pigment = new Uint8Array(4 * count);
+  const triangles = [];
+  let v = 0;
+  for (const [family, { points, corners }] of models.entries()) {
+    for (const i of corners) triangles.push(v + i);
+    for (let k = 0; k < points.length; k += 12, v++) {
+      position.set(points.subarray(k, k + 3), 3 * v);
+      for (let e = 0; e < 3; e++) {
+        facing[4 * v + e] = 126 * points[k + 3 + e];
+        pigment[4 * v + e] = Math.min(255, 255 * points[k + 6 + e]);
+      }
+      facing[4 * v + 3] = Math.round(127 * (family ? 0.77 : 1));
+      pigment[4 * v + 3] = points[k + 9];
+    }
   }
-  return model;
+  return { position, facing, pigment, index: new Uint16Array(triangles) };
 }

@@ -1,7 +1,7 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, skyEpoch } from "./lighting.js";
-import { heightAt } from "./terrain.js";
+import { lookForWater, waterSeen } from "./water-view.js";
 import { drawWater } from "./mirror-cull.js";
 
 // Cache the harbour as seen from below sea level. Projecting each sample
@@ -31,24 +31,42 @@ let buffer,
   refresh = 0;
 export function invalidateReflection() {
   refresh = 3;
+  checkLinks = true;
 }
-function seesSea(camera, range) {
-  if (camera.position.y > 820) return false;
-  for (let i = 0; i < 5; i++)
-    for (let j = 0; j < 5; j++) {
-      const ray = focus
-        .set((i - 2) * 0.44, (j - 2) * 0.44, 0)
-        .unproject(camera)
-        .sub(camera.position)
-        .normalize();
-      if (ray.y >= -0.01) continue;
-      const d = -camera.position.y / ray.y;
-      if (d > range * 2.7 + 60) continue;
-      ray.multiplyScalar(d).add(camera.position);
-      if (heightAt(ray.x, ray.z) < 0.22) return true;
+// Banks and mirrored trees have materials of their own that no other pass
+// compiles. Link them beside the frame loop, and capture only once every one
+// can be drawn without waiting for the driver.
+const linked = new WeakSet();
+let checkLinks = true, linking = false;
+function linkPending(renderer, scene) {
+  if (linking) return true;
+  if (!checkLinks) return false;
+  checkLinks = false;
+  if (!renderer.extensions.has("KHR_parallel_shader_compile")) return false;
+  const meshes = [];
+  scene.traverse((o) => {
+    if (!o.isMesh || o.layers.mask & 1 || !o.layers.test(mirror.layers) || linked.has(o.material)) return;
+    linked.add(o.material);
+    meshes.push(o);
+  });
+  if (!meshes.length) return false;
+  linking = true;
+  const previous = renderer.getRenderTarget();
+  renderer.setRenderTarget(buffer);
+  const link = renderer.compileAsync(
+    { traverse: (visit) => meshes.forEach(visit), traverseVisible() {} }, mirror, scene);
+  renderer.setRenderTarget(previous);
+  link.then(async () => {
+    // Asking for the uniforms still takes a few milliseconds a program.
+    for (const { material } of meshes) {
+      await new Promise(requestAnimationFrame);
+      renderer.properties.get(material).currentProgram?.getUniforms();
     }
-  return false;
+  }).catch(() => {}).finally(() => { linking = false; });
+  return true;
 }
+// Below this share of the picture nobody looks at the water.
+const least = 0.02, shoreRow = 170;
 export function updateReflection(
   renderer,
   scene,
@@ -79,7 +97,8 @@ export function updateReflection(
     sampledRotation.copy(camera.quaternion);
     lensX = e[0];
     lensY = e[5];
-    visible = seesSea(camera, range);
+    visible = camera.position.y < 820 &&
+      lookForWater(camera, Math.min(1500, 300 + 6 * range)).share >= least;
     checked = now;
   }
   if (!visible) {
@@ -93,13 +112,23 @@ export function updateReflection(
     !strength.value || lit !== daylight.value || resized || turned < 0.996 ||
     // Follow a moving sun closely enough to hide the steps.
     (sky !== skyEpoch() && now - stamp > 90);
+  buffer ??= new T.WebGLRenderTarget(compact ? 224 : 480, compact ? 160 : 288, {
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+    // As the city, or the driver builds every shader in view once more.
+    samples: renderer.sceneSamples || 0,
+  });
+  // An older capture stays in use while a new material links.
+  if (linkPending(renderer, scene)) return;
   strength.value = 1 - T.MathUtils.smoothstep(range, 640, 1000);
   if (compact && !changed && now - stamp < 180) return;
   if (
     !changed &&
-    !refresh &&
-    now - stamp < 550 &&
-    (now - stamp < 50 ||
+    // Three captures follow new scenery while its textures settle.
+    now - stamp < (refresh ? 80 : 550) &&
+    // The shader reprojects the last capture, so a slow camera needs a new
+    // one only every fifth frame and a fast one every third.
+    (now - stamp < (turned > 0.9999 && old.distanceToSquared(camera.position) < 0.0001 * range * range ? 80 : 48) ||
       (turned > 0.99996 && old.distanceToSquared(camera.position) < 0.02))
   )
     return;
@@ -109,10 +138,6 @@ export function updateReflection(
   sky = skyEpoch();
   old.copy(camera.position);
   lastRotation.copy(camera.quaternion);
-  buffer ??= new T.WebGLRenderTarget(compact ? 224 : 640, compact ? 160 : 384, {
-    generateMipmaps: true,
-    minFilter: T.LinearMipmapLinearFilter,
-  });
   mirror.position.copy(camera.position);
   mirror.position.y *= -1;
   mirror.up.copy(above.set(0, 1, 0).applyQuaternion(camera.quaternion));
@@ -123,6 +148,10 @@ export function updateReflection(
   mirror.projectionMatrix.copy(camera.projectionMatrix);
   mirror.projectionMatrix.elements[0] *= 0.9;
   mirror.projectionMatrix.elements[5] *= 0.9;
+  // The first row of buildings behind the furthest water hides the rest.
+  const near = camera.near, far = waterSeen.reach + shoreRow;
+  mirror.projectionMatrix.elements[10] = (far + near) / (near - far);
+  mirror.projectionMatrix.elements[14] = (2 * far * near) / (near - far);
   mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
   mirror.updateMatrixWorld();
   reflectionUniforms.shoreProject.value.multiplyMatrices(

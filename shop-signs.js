@@ -1,10 +1,14 @@
-// Rows of the sheet of shop names. The last one holds digits.
-export const signRows = 16;
-export const shopSigns = { value: null };
-let asked;
-// Signs read as blank boards until their painter has loaded.
-export function prepareSigns() {
-  if (!asked && typeof document !== "undefined")
-    asked = import("./sign-painter.js").then((m) => { shopSigns.value = m.paintSigns(); });
-  return shopSigns;
+import * as T from "three";
+
+// The names over the shops of one tile, painted by its worker.
+const blank = new T.DataTexture(new Uint8Array(4), 4, 1, T.RedFormat);
+blank.needsUpdate = true;
+export function signSheet(signs) {
+  if (!signs) return blank;
+  const map = new T.DataTexture(signs.data, signs.width, signs.height, T.RedFormat);
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = map.needsUpdate = true;
+  map.anisotropy = 8;
+  return map;
 }
