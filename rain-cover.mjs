@@ -15,8 +15,11 @@ export function rainCover() {
   const texture = new T.DataTexture(data, side, side, T.RedFormat, T.FloatType);
   const origin = new T.Vector2();
   const local = [];
+  // Terrain on the same 2 m lattice, for splashes.
+  const heights = new Float32Array(256);
+  const ground = new T.DataTexture(heights, 16, 16, T.RedFormat, T.FloatType);
   let last = -Infinity, previousRoofs;
-  function refresh(now, eye, roofAt, shelterRoofs = empty) {
+  function refresh(now, eye, roofAt, shelterRoofs = empty, heightAt) {
     if (
       previousRoofs === shelterRoofs &&
       now >= last &&
@@ -30,6 +33,10 @@ export function rainCover() {
     const x = 2 * Math.round(eye.x / 2) - 16;
     const z = 2 * Math.round(eye.z / 2) - 16;
     origin.set(x, z);
+    if (heightAt) {
+      for (let k = 0; k < 256; k++) heights[k] = heightAt(x + 2 * (k & 15) + 1, z + 2 * (k >> 4) + 1);
+      ground.needsUpdate = true;
+    }
     for (let j = 0; j < side; j += 8) {
       for (let i = 0; i < side; i += 8) {
         const h = roofAt(x + i / 4 + 1, z + j / 4 + 1, true);
@@ -81,5 +88,13 @@ export function rainCover() {
     field.patter[0] = 0.16 * strength * best;
     field.patter[1] = pan;
   }
-  return { texture, origin, refresh, sound };
+  function nearest(eye) {
+    let best = 900, found;
+    for (const q of local) {
+      const d = (q.x - eye.x) ** 2 + (q.z - eye.z) ** 2;
+      if (d < best) { best = d; found = q; }
+    }
+    return found;
+  }
+  return { texture, ground, origin, refresh, sound, nearest };
 }

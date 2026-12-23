@@ -6,7 +6,7 @@ import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
 import { sampleTile } from "../surface.js";
-import { carModel } from "../car-model.js";
+import { carLevels } from "../car-model.js";
 import { assemblePerson, person } from "../pedestrian-model.js";
 import assert from "node:assert/strict";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
@@ -17,8 +17,8 @@ import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fl
 
 // Compare the posed mesh inputs independently of the worker packing path.
 // Retain all original triangles except those with two identical skinning inputs.
-{
-  const raw = assemblePerson(true).toNonIndexed(), mesh = person(true);
+for (const close of [true, false]) {
+  const raw = assemblePerson(close).toNonIndexed(), mesh = person(close);
   const expanded = mesh.toNonIndexed();
   const { position, joint } = raw.attributes;
   const keep = [];
@@ -36,8 +36,8 @@ import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fl
     assert.deepEqual(expanded.attributes[name].array, expected, name);
   }
   const bytes = Object.values(mesh.attributes).reduce((sum, a) => sum + a.array.byteLength, mesh.index.array.byteLength);
-  console.log("Close pedestrian bytes", bytes);
-  assert(bytes <= 178000);
+  console.log("Pedestrian bytes", close, bytes);
+  assert(bytes <= (close ? 178000 : 15000));
 }
 
 let original = 0, packed = 0;
@@ -98,8 +98,8 @@ globalThis.self = {
       assert.deepEqual(sphere, geometry.boundingSphere);
     }
     if (mode === "cars") {
-      verify(carModel(true), unpackVehicle(parts.near));
-      verify(carModel(false), unpackVehicle(parts.far));
+      for (const [level, model] of Object.entries(carLevels()))
+        verify(model, unpackVehicle(parts[level]));
       return;
     }
     if (mode === "pedestrians") {
@@ -107,9 +107,10 @@ globalThis.self = {
       assert.deepEqual(copy.index.array,near.index.array);
       for (const [name,attr] of Object.entries(near.attributes))
         assert.deepEqual(copy.getAttribute(name).array,attr.array);
-      const far = person(), decoded = unpackVehicle(parts.far).toNonIndexed();
+      const far = person(), distant = unpackVehicle(parts.far);
+      assert.deepEqual(distant.index.array,far.index.array);
       for (const [name,attr] of Object.entries(far.attributes))
-        assert.deepEqual(decoded.getAttribute(name).array,attr.array);
+        assert.deepEqual(distant.getAttribute(name).array,attr.array);
       return;
     }
     const expected = kind === "cabin" ? closeModel(mode) : {body:model(mode, kind === "shell")};
@@ -187,17 +188,17 @@ cabin({ data: interiors });
 exterior({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
-  "bus/cabin": "3a950b515c697b040e4f3951b653f0934ab076cf22cbb7a9494218fce441e5a6",
-  "bus/opening": "511b1a6885bef8126a6982f85ac61a1d30f435467752c848f8b95d7be7d5a4df",
-  "bus/shell": "253501dba4db509b25b09c823c0b8f638cb5cd9a4d79ed2dc4a70b03df2279b9",
+  "bus/cabin": "42d70d29014024aa933727c3b39f57c45aec3dfe8cb26af0c75bb5a294e6ac03",
+  "bus/opening": "05d6416aa63cfbae2559240b11a41a46f7bd583085cde5462c9c7669a199cb24",
+  "bus/shell": "8c2f0bf43b19a7c18294fe0b822ac20e60b518ecf2ef54f2bf385ce76eba7482",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
-  "ferry/shell": "8240b3cef198124522a5ddd1cf91908e197fee7b113c5959866ac9fbd88167b5",
-  "train/cabin": "c3005bbe66c66226603fbc1eac4f131f7fd9a635c0af0b76687b045c586277f6",
+  "ferry/shell": "c5c8560b33eec594fc1916c86b7293ac77a4ed64ae3233aa925e25b79f61a319",
+  "train/cabin": "25783a462add6d2816b3802aa85b966865b0bd2dc9f99442f034e147ca12b690",
   "train/opening": "367eb85560b78cd6c28a58c75e33f622e50194ac24e5d9bf24948808aea786a1",
   "train/shell": "4af5ad78020337d79a818702ad6b4838c29aa03e1b8b4d31eee8ab14090d3669",
-  "tram/cabin": "9c323c82c6059e735878e01cd78d1c26411153d2b05b563d787149d0dcd87dd4",
-  "tram/opening": "662e49612997662e69a7a74df7b25c26608140b5e4f1aee6e49911d0ee4a0897",
-  "tram/shell": "59e84a0e81a9b4778cbdf8c93fb0a3f76bab6d3b937952f14a0f89498c3136a7"
+  "tram/cabin": "d5623a84b98778ca8471fc61f408d4cfae1a6826274ed4b208a6e53d4c993656",
+  "tram/opening": "f79a1e7cd9742431df1a55bc4a6009ac07b4ee28a54c86877ab5f51886de1707",
+  "tram/shell": "ab22e222901943ab6938a5d65bc885e4adf380d699d7b4b952a53fe60d26c727"
 });
 assert(landmarksChecked, "Missing landmark worker response");
 delete globalThis.self;

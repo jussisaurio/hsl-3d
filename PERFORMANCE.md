@@ -76,7 +76,7 @@ Use `--sample` for a separate diagnostic run. It aligns Chrome CPU samples to th
 
 The initial 13-burst trace requested 77.55 MB including 28.47 MB of repeat responses. A short hold on existing nearby photos and roof pages brought demand to 66.18 MB. Keeping all in-flight city builds inside the eviction radius reached 52.88 MB but raised retained backing storage from 171 to 208 MiB, so that variant was discarded. Deferring the start of distant tile builds during brief scale reversals brought demand to 47.26 MB including 1.03 MB of repeats and returned backing storage to 171 MiB. The hold expires after 2.8 seconds. Foreground builds continue and long gestures can still stream.
 
-The fleet transfer test re-expands indexed triangles and checks the original attributes bit for bit. All tiers together use 12.14 MB of geometry instead of 24.00 MB. The tree test counts submitted vertices at eight positions, from 988,384 to 253,654. Those are local resource reductions. Home panning remained at 60 FPS and GPU demand fluctuated across runs. Rebuild the 683 KB façade texture with `node bake-facades.js` from the 3.21 MB original. The window mask is extracted in a short-lived worker where supported.
+The fleet transfer test re-expands indexed triangles and checks the original attributes bit for bit. All tiers together use 12.14 MB of geometry instead of 24.00 MB. The tree test counts submitted vertices at eight positions, from 988,384 to 253,654. Those are local resource reductions. Home panning remained at 60 FPS and GPU demand fluctuated across runs.
 
 ## Street geometry
 
@@ -341,7 +341,7 @@ Run `node tools/travel-profile.js --long --inspect` after a production build for
 
 After `npm run build:pages`, run `node tools/travel-profile.js --pages --compact`. Opening station backing storage fell from 90.41 to 84.41 MiB and the last return from 117.30 to 111.30 MiB. The worker path releases 6,290,064 decoded bytes after upload and holds a 683,464-byte compressed Blob for recovery. The fallback loader keeps the pixels. These counters exclude GPU storage and do not establish peak or total process savings.
 
-`node tools/canvas-check.js` checks the compact preview upgrade, full upload and offline recovery after forced WebGL context loss on both renderer profiles. It compares all atlas bytes and rejects a second full download. This covers the texture in isolation.
+The façade atlas is gone. Walls are laid out in workers and drawn from six texels each, so the figures above describe earlier releases. `node tools/canvas-check.js` still checks stop sign uploads and offline recovery after forced WebGL context loss.
 
 ## First two ride frames
 
@@ -1864,24 +1864,6 @@ On the Apple GPU, mean whole-frame GPU milliseconds increased from
 2.635 to 2.757 for the return from the regional map. Nine of twelve
 ride means increased. The extra pass stays in the lab.
 
-### Compact roof streaming
-
-Run `npm run build:pages` and `node tools/roof-pages-check.js --images`.
-The release check validates both deferred indices, content hashes,
-desktop originals, identical non-roof mappings and request selection in
-two live Chrome views. Across all 224 photographs, compact file size
-fell from 52,813,814 to 24,567,658 bytes. Only visible pages stream.
-The compact Kaartinkaupunki rooftop view fetched three pages totalling
-633,564 bytes versus 1,387,456 for the same source pages. Desktop
-requested four originals. The extra compact set adds 24.57 MB to the
-hosted build. Opening JavaScript grew by 21 gzip bytes in this build.
-
-Chrome decoded both versions at 1024 pixels using the same high-quality
-resize as the texture worker. Across the set, mean absolute RGB error
-weighted by reference opacity was 2.314 levels and mean absolute alpha
-error was 0.037 on the 0–255 scale. This measures texture differences
-before lighting and compositing. No physical phone timing was taken.
-
 ### Diagnosing desktop GPU timing failures
 
 Run `node tools/release-profile.js desktop --compare` after building. Explicit
@@ -2873,7 +2855,7 @@ and instancing layout before ordinary allocation sampling. This hook
 requires the Vite development dependency layout. A parameter request
 can return an existing shader program without compiling anything.
 
-The Kaivokatu roof uses instance colors and ordinary roof fittings do
+The Kaivokatu roof used instance colors and ordinary roof fittings did
 not. Assigning each layout its own material with shared uniforms reduced
 the roof parameter requests from 443 per layout to zero. On the built
 app, desktop reclaimed bytes fell from 220.39 MB to 198.92 MB after that

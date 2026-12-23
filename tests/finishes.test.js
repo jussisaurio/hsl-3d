@@ -18,9 +18,7 @@ import {
   measuredRoof,
   offsets,
 } from "../pitched-roof.js";
-import { loadImage, createCanvas } from "@napi-rs/canvas";
-import { facadeMask } from "../facade-mask.js";
-import { compactPhoto } from "../mobile-assets.js";
+import { recordFloats, styles as kinds } from "../wall-layout.js";
 import { fitProfile } from "../roof-profile.js";
 import { extrude } from "../buildings.js";
 function style(material, use, year) {
@@ -241,44 +239,12 @@ const model = extrude(
   alphabet[4] + alphabet[2],
 );
 assert.deepEqual(
-  [...new Set(model.styles.filter((_, i) => !(i % 2)).map(Math.floor))],
-  [4, 2],
+  [...new Set([...model.wall].filter((id) => id >= 0).map((id) => model.frames[id * recordFloats + 11]))]
+    .filter((kind) => kind !== kinds.blank),
+  [kinds.timber, kinds.brick],
 );
 assert(model.normals.some((y, i) => i % 3 === 1 && y > 0 && y < 127));
 assert(model.xyz.every(Number.isFinite));
-const full = read("public/facades.webp");
-assert(full.length < 683464);
-for (const bytes of [full, await compactPhoto(full)]) {
-  const image = await loadImage(bytes);
-  const { data, width } = facadeMask(
-    createCanvas(image.width, image.height).getContext("2d"),
-    image,
-  );
-  const size = width / 3;
-  for (let j = 0; j < 9; j++) {
-    let panes = 0,
-      total = 0;
-    for (
-      let y = Math.ceil(Math.floor(j / 3) * size);
-      y < Math.floor((Math.floor(j / 3) + 1) * size);
-      y++
-    )
-      for (
-        let x = Math.ceil((j % 3) * size);
-        x < Math.floor(((j % 3) + 1) * size);
-        x++
-      ) {
-        panes += data[(y * width + x) * 4 + 3] / 255;
-        total++;
-      }
-    assert(
-      panes / total > 0.05 && panes / total < 0.65,
-      "Mask " + width + " cell " + j,
-    );
-  }
-  console.log(width, bytes.length, "bytes, nine glass masks");
-}
-
 // Zero is a measured flat roof. Missing entries retain the fallback.
 let shifted = 0,
   fitted = 0,

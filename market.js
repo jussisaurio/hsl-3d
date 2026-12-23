@@ -322,6 +322,9 @@ export function market(scene) {
         c+=cloth*max(0.,n.y)*.065;
       }else c*=vec3(.16,.2,.3)+lamp*1.7*reach(n)*(kind==3.||kind==15.?.45:1.);
     }
+    #ifdef SNOW
+    if(kind<1.5)c=snowCap(c,eye);
+    #endif
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
   });

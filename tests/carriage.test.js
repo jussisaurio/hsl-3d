@@ -288,7 +288,9 @@ for (const angle of [0, 70, 180, 341]) {
   const local = eye
     .clone()
     .applyAxisAngle(new T.Vector3(0, 1, 0), (angle * Math.PI) / 180);
-  assert(Math.abs(local.z + length / 2 + 0.18) < 1e-6);
-  assert(Math.abs(local.x - 3 - (2 * 0.18) / quarter) < 1e-6);
+  // The driver sits inside the nose, behind the desk.
+  const seat = 1.11;
+  assert(Math.abs(local.z + length / 2 - seat) < 1e-6);
+  assert(Math.abs(local.x - 3 + (2 * seat) / quarter) < 1e-6);
   assert(Math.abs(eye.y - eye.x * 0.01 - eye.z * 0.02 - 2.665) < 1e-6);
 }

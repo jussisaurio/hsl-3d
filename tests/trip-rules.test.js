@@ -20,7 +20,7 @@ import {
 import { stampLayout } from "../presentation/stamp-layout.js";
 
 import { modes, streetMode, transitMode } from "../domain/transit-modes.js";
-import { supportsRide, vehicleProfiles } from "../domain/fleet-assets.js";
+import { vehicleProfiles } from "../domain/fleet-assets.js";
 import { transitModes, colors, labels } from "../presentation/transit-modes.js";
 import { tripLink } from "../application/trip-link.js";
 import { Ship, TrainFrontTunnel } from "lucide";
@@ -146,9 +146,8 @@ test("mode labels, print artwork and filter icons resolve by feed ID", () => {
   assert.deepEqual(Object.keys(transitModes).sort(), [...modes].sort());
   for (const id of modes.toReversed()) {
     const style = transitModes[id];
-    assert.ok(style.icon && style.stamp && style.label && style.regional);
+    assert.ok(style.icon && style.stamp && style.label && style.plate);
     assert.match(style.pulse, /^#[0-9a-f]{6}$/i);
-    assert.equal(!!style.postcard, supportsRide(id));
     assert.equal(colors[id], style.color);
     assert.equal(labels[id], style.label);
   }

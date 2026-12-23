@@ -6,9 +6,12 @@ import { stationTile, tileSize as size } from "./domain/grid.js";
 import { pasilaTile, pasilaPart, pasilaPiers, pierRadius } from "./pasila.js";
 import { pitch, measuredRoof, slopes, gable, flue } from "./pitched-roof.js";
 import { localHeight } from "./surface.js";
-import { facade, facadeVariant, floorCount } from "./building-style.js";
+import { facadeVariant } from "./building-style.js";
+import { layoutWall, recordFloats } from "./wall-layout.js";
+import { registered } from "./wall-dress.js";
 import earcut from "earcut";
 export { cells };
+const chimney = -100;
 // A compact 2 m roof grid for camera collision. Rasterize the same triangles
 // that are drawn, so courtyards stay open and stacked parts use the highest roof.
 function raster(heights, a, b, c, h, visit) {
@@ -95,27 +98,37 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
   // the roof can be opened, regardless of polygon order or survey overlap.
   const shelters = [], supports = [];
   const xyz = [],
-    uv = [],
-    styles = [],
-    decks = [],
+    owners = [],
     vents = [];
   const edges = new Map(),
     heights = mask ? new Uint8Array(mask) : new Uint8Array(cells * cells),
     normals = [];
-  let variant,
-    top,
+  let frames = new Float32Array(256 * recordFloats), framed = 0;
+  // Which wall record a vertex reads. Roofs keep their tint below zero.
+  let owner,
     nx = 0,
     ny = 1,
     nz = 0;
-  function point(p, h, u = 0, v = -1) {
+  function point(p, h) {
     xyz.push(p.x, h, p.y);
-    uv.push(u, v);
-    styles.push(variant, top);
+    owners.push(owner);
     normals.push(
       Math.round(nx * 127),
       Math.round(ny * 127),
       Math.round(nz * 127),
     );
+  }
+  // Every edge of a footprint is one wall. Its plan is worked out here.
+  function frame({ a, b, d, min, h, dress, lift }, whole) {
+    if ((framed + 1) * recordFloats > frames.length) {
+      const next = new Float32Array(frames.length * 2);
+      next.set(frames);
+      frames = next;
+    }
+    const o = framed * recordFloats;
+    frames.set([a.x, a.y, min, dress.seed, (b.x - a.x) / d, (b.y - a.y) / d, d, h - min, ...dress.color, dress.style], o);
+    layoutWall(frames, o, lift, whole);
+    return framed++;
   }
   function column(x, y, radius, base, min, h) {
     const pillar = [
@@ -125,7 +138,6 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       { x: x - radius, y: y + radius },
     ];
     ny = 0;
-    top = h;
     for (let k = 0; k < 4; k++) {
       const l = pillar[k],
         r = pillar[(k + 1) % 4];
@@ -160,15 +172,15 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       }
     }
     if (station?.skip) continue;
-    // Surveyed tiles bring a monument that includes these parts.
-    if (mask && modelled(key, points)) continue;
     const bottom = station?.bottom ?? sourceBase,
       height = station?.height ?? sourceHeight;
     const seed =
       Math.abs(
         Math.sin(points[0].x * 7.31 + points[0].y * 17.79) * 15271.43,
       ) % 1;
-    variant = facadeVariant(finish, height, seed);
+    const variant = facadeVariant(finish, height, seed), family = Math.floor(variant);
+    const dress = { ...registered(family, variant - family, height), seed };
+    owner = -1 - variant;
     // The short station entrance overhangs are open copper canopies.
     if (
       mask &&
@@ -197,6 +209,12 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       (station?.shelter || openRoof(rings[0], canopies));
     const h = level + (open && (height === defaultBuildingHeight || station?.shelter) ? 3.3 : height),
       min = open ? h - 0.24 : level + bottom;
+    // Surveyed tiles bring a monument that draws these parts. They still
+    // hold their ground, so street furniture and trees keep clear.
+    if (mask && modelled(key, points)) {
+      for (let j = 0; j < triangles.length; j += 3) raster(heights, ...triangles.slice(j, j + 3).map((i) => points[i]), h);
+      continue;
+    }
     if (open) {
       // Inset columns along longer sides keep waiting areas and sight lines open.
       const ring = rings[0];
@@ -234,7 +252,6 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       (ridge === undefined
         ? pitch(points, height, finish?.family)
         : measuredRoof(points, height, ridge));
-    top = h;
     for (const ring of rings) {
       for (let j = 0; j < ring.length; j++) {
         let a = ring[j],
@@ -254,7 +271,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
           min,
           h: roof ? h - roof.rise : h,
           roof,
-          variant,
+          variant, dress, lift: bottom,
           open: open || station?.fascia,
           foundation:
             !open && !bottom && grid ? Math.min(min - 1.6, low - 1) : min,
@@ -303,23 +320,25 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         const steepest = Math.max(roof.slope, roof.negativeSlope || 0);
         const base = h - Math.max(0.36, 0.31 * steepest + 0.04);
         ny = 0;
+        owner = chimney;
         for (let j = 0; j < 4; j++) {
           const a = stack[j],
             b = stack[(j + 1) % 4],
             d = Math.hypot(a.x - b.x, a.y - b.y);
           nx = (b.y - a.y) / d;
           nz = (a.x - b.x) / d;
-          point(a, base, 0, -0.3);
-          point(a, h + 0.89, 0, -0.3);
-          point(b, h + 0.89, 0, -0.3);
-          point(b, h + 0.89, 0, -0.3);
-          point(b, base, 0, -0.3);
-          point(a, base, 0, -0.3);
+          point(a, base);
+          point(a, h + 0.89);
+          point(b, h + 0.89);
+          point(b, h + 0.89);
+          point(b, base);
+          point(a, base);
         }
         nx = nz = 0;
         ny = 1;
+        owner = chimney - 1;
         for (const j of [0, 2, 1, 0, 3, 2])
-          point(stack[j], h + 0.89, 0, -0.3);
+          point(stack[j], h + 0.89);
       }
     }
     if (!roof && height > 9 && bottom === 0) {
@@ -348,8 +367,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
       const wall = owners[0];
       if (!wall || owners.some((w) => w.forward !== wall.forward)) continue;
       const { a, b, d, h, min } = wall;
-      variant = wall.variant;
-      top = h;
+      owner = -1 - wall.variant;
       ny = 0;
       nx = (b.y - a.y) / d;
       nz = (a.x - b.x) / d;
@@ -362,53 +380,26 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         point(a, lo);
         continue;
       }
-      if (wall.roof && hi === h) {
-        top = h + wall.roof.rise + 1.5;
-        gable(a, b, wall.roof, (p, dy) =>
-          point(p, h + dy, 0.028, 1.45 + dy * 0.2),
-        );
-        top = h;
-      }
-      // Fit whole bays to each edge. Tiny returns and reveals stay blank.
-      const u = d < 1.65 ? 0 : Math.max(1, Math.round(d / 3.42)) / 4;
+      // The eaves turn upwards along the slope. No cornice crosses a gable.
+      const peak = [];
+      if (wall.roof && hi === h) gable(a, b, wall.roof, (p, dy) => peak.push([p, h + dy]));
+      owner = wall.frame ??= frame(wall, !peak.length);
+      for (const [p, y] of peak) point(p, y);
       if (lo === min && wall.foundation < lo) {
         const y = wall.foundation;
-        point(a, y, 0, -0.2);
-        point(a, lo, 0, -0.2);
-        point(b, lo, u, -0.2);
-        point(b, lo, u, -0.2);
-        point(b, y, u, -0.2);
-        point(a, y, 0, -0.2);
+        point(a, y);
+        point(a, lo);
+        point(b, lo);
+        point(b, lo);
+        point(b, y);
+        point(a, y);
       }
-      const floors = floorCount(h - min, Math.floor(variant));
-      const v0 = ((lo - min) * floors) / (h - min),
-        v1 = ((hi - min) * floors) / (h - min);
-      const start = u && u <= 0.5 && Math.floor(variant) === facade.timber ? 0.5 : 0;
-      point(a, lo, start, v0);
-      point(a, hi, start, v1);
-      point(b, hi, start + u, v1);
-      point(b, hi, start + u, v1);
-      point(b, lo, start + u, v0);
-      point(a, lo, start, v0);
-
-      // Match the balcony columns in bake-facades. Never span a party
-      // wall or a split storey. Keep only the owning tile at a seam.
-      const style = Math.floor(variant);
-      if (u && (style === 1 || style === 3 || style === 8)) {
-        const pitch = d / (4 * u), rise = (h - min) / floors;
-        if (pitch < 2.65 || rise < 2.5) continue;
-        for (let bay = style === 1 ? 3 : 1; bay < u * 4; bay += 4) {
-          const along = (bay + .5) * pitch;
-          const x = a.x - nz * along, z = a.y + nx * along;
-          if (x < 0 || z < 0 || x >= size || z >= size) continue;
-          const first = Math.max(1, Math.ceil(v0));
-          const count = Math.floor(v1) - first;
-          // One 32-byte column. Low four bits hold the style,
-          // high bits hold the number of repeated upper floors.
-          if (count > 0) decks.push(x, min + (first + .15) * rise, z,
-            count * 16 + style, nx, nz, pitch * .8125, rise);
-        }
-      }
+      point(a, lo);
+      point(a, hi);
+      point(b, hi);
+      point(b, hi);
+      point(b, lo);
+      point(a, lo);
     }
   }
   let openings;
@@ -476,12 +467,11 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
   return {
     horizon,
     openings,
-    decks: new Float32Array(decks),
     heights,
     normals: new Int8Array(normals),
     xyz: new Float32Array(xyz),
-    uv: new Float32Array(uv),
-    styles: new Float32Array(styles),
+    wall: new Float32Array(owners),
+    frames: frames.slice(0, Math.max(1, Math.ceil(framed / 256)) * 256 * recordFloats),
     vents,
   };
 }

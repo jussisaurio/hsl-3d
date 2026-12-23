@@ -1,6 +1,8 @@
 import { Matrix4, Vector3, Vector4 } from "three";
+import { shaftUniforms } from "./finish.js";
 import { sky } from "./lighting.js";
 
+// Loaded when the sun is first low enough to throw them.
 // March from each texel of the widest blur towards the sun and count open
 // sky. At a twelfth of the resolution this is about 1% of the frame's texels.
 export const shaftGLSL = `
@@ -29,29 +31,8 @@ float shafts(vec2 uv){
  return sunSpot.z*fade*open/total;
 }`;
 
-// One grade for the native and reconstructed composites. Deepen midtones,
-// lift muted colour more than strong colour, then break up 8-bit banding.
-export const gradeGLSL = `
-uniform vec3 sunTint;
-vec3 grade(vec3 c,float shaft,float dayShare){
- c+=sunTint*shaft*max(1.-c,0.);
- c=clamp(c,0.,1.);
- c=mix(c,c*c*(3.-2.*c),mix(.16,.30,dayShare));
- float light=dot(c,vec3(.3,.59,.11));
- float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
- c=mix(vec3(light),c,1.+mix(.10,.26,dayShare)*(1.-smoothstep(.0,.55,chroma)));
- c+=vec3(.012,.004,-.012)*dayShare*smoothstep(.25,.85,light)*(1.-light);
- float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
- return c+(noise-.5)/255.;
-}`;
-
 const clip = new Matrix4(), point = new Vector4(), forward = new Vector3();
-export const shaftUniforms = {
-  sunSpot: { value: new Vector4() },
-  sunTint: { value: new Vector3() },
-};
-
-// Shafts need a low sun near the frame. Elsewhere the march exits at once.
+// Shafts need a low sun near the frame. Elsewhere the plain blur is drawn.
 export function aimShafts(view) {
   const spot = shaftUniforms.sunSpot.value;
   spot.set(0, 0, 0, 1);
@@ -71,4 +52,13 @@ export function aimShafts(view) {
   const light = sky.sunLight.value, peak = Math.max(...light, 0.001);
   const glow = sky.skyGlow.value;
   shaftUniforms.sunTint.value.set(...glow).addScaledVector(forward.set(...light), 1 / peak).multiplyScalar(0.5);
+}
+
+// Link the pass for its own kind of target before a frame needs it.
+export async function link(renderer, screen, camera, target) {
+  const bound = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  const linked = renderer.compileAsync(screen, camera);
+  renderer.setRenderTarget(bound);
+  await linked;
 }

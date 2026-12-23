@@ -188,9 +188,10 @@ export function cathedralModel(kit, surface) {
   square(kit, surface);
 }
 
-// Terrace, great steps, guardhouse walls, paving and the monument.
+// Terrace, great steps, guardhouse walls and the monument. The ground
+// shader paves the square.
 function square({ at, detail, box, lathe, add, sweep, prism, balustrade }, surface) {
-  const pavement = [0xb5a89d, 5], terrace = [0xada59a, 6];
+  const terrace = [0xada59a, 6];
   box(0, landing - 5, 28.15, 66, 10, 23.7, terrace);
   function stairs(width, start, depth, count, top, bottom, kind) {
     const xyz = [], normals = [], uv = [], indices = [], rise = (top - bottom) / count;
@@ -245,10 +246,6 @@ function square({ at, detail, box, lathe, add, sweep, prism, balustrade }, surfa
     add(new T.BoxGeometry(0.75, 0.55, Math.hypot(17, landing - foot), 1, 1, 8).rotateX(Math.atan2(landing - foot, 17)),
       sign * 31.6, (landing + foot) / 2 + 0.24, 48.5, ashlar);
   }
-  const plaza = new T.PlaneGeometry(111, 55, 74, 37).rotateX(-Math.PI / 2), points = plaza.attributes.position;
-  for (let i = 0; i < points.count; i++) points.setY(i, surface(points.getX(i), points.getZ(i) + 96.5) + 0.165);
-  plaza.computeVertexNormals();
-  add(plaza, 0, 0, 96.5, pavement);
   monument({ at, detail, box, lathe, add, sweep }, surface(0, 97));
 }
 

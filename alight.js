@@ -1,6 +1,7 @@
 import { shelterLayout } from "./domain/shelter.js";
 import { hasBody } from "./domain/fleet-assets.js";
 import { streetBlocked } from "./walk-clearance.js";
+import { footprintBlocked } from "./domain/footprints.js";
 import { vehicleClearance, nearBody } from "./domain/vehicle-footprint.js";
 import { insideShelter } from "./domain/street-stop.js";
 import { ferryAccess, resolveConnection } from "./domain/landings.js";
@@ -36,6 +37,7 @@ export function landing(
       d >= score ||
       furniture(x, z, rows) ||
       streetBlocked(x, z, cars) ||
+      footprintBlocked(x, z) ||
       !clear(x, z)
     )
       return;

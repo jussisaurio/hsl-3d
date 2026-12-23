@@ -146,9 +146,10 @@ assert(
 import * as T from "three";
 import { footways } from "../footways.js";
 import { installCrowd } from "../crowd.js";
+import { person } from "../pedestrian-model.js";
 const scene = new T.Scene(),
   eye = new T.Vector3(110, 6, 400);
-installCrowd(scene);
+installCrowd(scene)(person(true), person());
 const far = scene.getObjectByName("far");
 const near = scene.getObjectByName("near");
 const shadows = scene.getObjectByName("shadow");

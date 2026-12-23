@@ -27,7 +27,7 @@ const server = await createServer({
           function fault({ child }) {
             if (child !== entry.group) return;
             terrainLayer.removeEventListener("childadded", fault);
-            const images = [data.bitmap, data.sun, ...data.parts.map(p => p.bitmap)].filter(Boolean);
+            const images = [data.bitmap, data.sun].filter(Boolean);
             const models = [...entry.surveyModels.values()].map(item => item.mesh);
             const {minX, minZ} = data.poles.bounds;
             trafficSignals.update(minX, minZ, 1, 0);
@@ -68,12 +68,11 @@ const server = await createServer({
         window.lightsVisible = () => signalLayer.children.length === 1 && signalLayer.children[0].visible;
         window.evictStation = () => {
           const entry = active.get(stationTile);
-          const images = entry.city.map(m => m.material.uniforms.photo.value.image);
           const [lights] = signalLayer.children;
           let released = 0;
           lights.geometry.addEventListener("dispose", () => released++);
           drop(entry);
-          return !lights.parent && released === 1 && !active.has(stationTile) && !entry.group.parent && images.every(image => !image.width);
+          return !lights.parent && released === 1 && !active.has(stationTile) && !entry.group.parent && !entry.tables;
         };`;
     },
   }],

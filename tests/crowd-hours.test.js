@@ -8,6 +8,7 @@ import fs from "node:fs";
 import { Scene, Vector3 } from "three";
 import { crowdLevel } from "../crowd-hours.js";
 import { installMiddle, installCrowd, drawCrowd, forwardCrowd } from "../crowd.js";
+import { person } from "../pedestrian-model.js";
 import { createShelterLife } from "../simulation/shelter-life.js";
 import { footways } from "../footways.js";
 import { daylight } from "../lighting.js";
@@ -34,7 +35,7 @@ for (const transition of [
 
 const scene = new Scene(),
   eye = new Vector3(110, 6, 400);
-installCrowd(scene);
+installCrowd(scene)(person(true), person());
 const far = scene.getObjectByName("far");
 const near = scene.getObjectByName("near");
 const shadows = scene.getObjectByName("shadow");

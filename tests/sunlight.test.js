@@ -140,3 +140,22 @@ move(2, 0, 1, 900);
 move(3, 0, 1 / 8);
 compact.invalidateSun();
 move(4, 0, 1);
+
+// Penumbrae belong to street level. Aerial windows, whose texels are wider
+// than any penumbra, must skip the extra taps.
+{
+  const soft = sunUniforms.sunSoft.value;
+  size = 2048;
+  drawSun = updateSun;
+  daylight.value = true;
+  invalidateSun();
+  move(0, 0, 1, 60);
+  assert(Math.abs(soft.x * 160 - 0.42) < 1e-9);
+  invalidateSun();
+  move(0, 0, 1, 200);
+  assert(Math.abs(soft.x * 448 - 0.42) < 1e-9);
+  assert(soft.y > 0 && soft.y < 0.01);
+  invalidateSun();
+  move(0, 0, 1, 700);
+  assert.equal(soft.x, 0);
+}

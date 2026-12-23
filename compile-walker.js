@@ -3,6 +3,7 @@ import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.j
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { person } from "./pedestrian-model.js";
+import { headParts } from "./domain/head-parts.js";
 
 // Keep the close mesh's exact vertex attributes. Collapse edges offline
 // within one articulated part at a time, never across animation boundaries.
@@ -11,7 +12,12 @@ const mesh = person(true);
 const { position, normal, joint } = mesh.attributes;
 const source = mesh.index.array;
 const result = [];
-const part = (i) => joint.getX(i) * 3 + joint.getY(i);
+// Hair and collars store their row in the side slot. Each is one part.
+const rows = new Set([headParts.hair.joint, 10]);
+const part = (i) => joint.getX(i) * 3 + (rows.has(joint.getX(i)) ? 0 : joint.getY(i));
+// The shader closes these two sleeve rings into the hem of a short sleeve.
+const hem = Uint8Array.from({ length: position.count }, (_, i) =>
+  joint.getX(i) === 7 && position.getY(i) > 1.19 && position.getY(i) < 1.29 ? 1 : 0);
 for (let start = 0, end; start < source.length; start = end) {
   const id = part(source[start]);
   end = start + 1;
@@ -24,7 +30,7 @@ for (let start = 0, end; start < source.length; start = end) {
     normal.array,
     3,
     [0.002, 0.002, 0.002],
-    null,
+    hem,
     Math.ceil((end - start) / 30) * 3,
     walkerMeshError,
     ["Sparse", "ErrorAbsolute"],

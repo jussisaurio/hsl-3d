@@ -15,8 +15,9 @@ const material = new T.ShaderMaterial({
  uniform vec2 viewport;
  attribute vec3 startPoint,endPoint;
  attribute vec2 gauge;
- varying float offset,radius,category,visibility;
+ varying float offset,radius,category,visibility,along;
  void main(){
+   along=position.x*distance(startPoint,endPoint);
    vec3 a=(modelViewMatrix*vec4(startPoint,1.)).xyz;
    vec3 b=(modelViewMatrix*vec4(endPoint,1.)).xyz;
    // Clip before dividing by w to prevent spikes behind the eye.
@@ -36,16 +37,24 @@ const material = new T.ShaderMaterial({
  }`,
   fragmentShader: `
  uniform bool daylight;
- varying float offset,radius,category,visibility;
+ varying float offset,radius,category,visibility,along;
  void main(){
   float aa=clamp(fwidth(offset),.88,1.42);
-  float cover=clamp((radius+.5*aa-abs(offset))/aa,0.,min(1.,2.*radius/aa));
-  float t=offset/max(.5,radius);
+  float girth=radius;
+  // Porcelain sheds, averaged once they fall below a pixel.
+  float shed=.5+.5*cos(along*92.);
+  if(category>2.5)girth*=mix(.8,.58+.42*shed,1.-smoothstep(.25,.6,fwidth(along)*15.));
+  float cover=clamp((girth+.5*aa-abs(offset))/aa,0.,min(1.,2.*girth/aa));
+  float t=offset/max(.5,girth);
   vec3 colour=daylight?vec3(.07,.085,.09)*skyLight:vec3(.031,.041,.058);
   if(category>.5){
-   float glow=exp(-6.*(t+.27)*(t+.27));
-   colour+=vec3(.135,.15,.152)*(.86+glow*1.52)*(daylight?skyLight.g:.46)*(category>1.5?.6:1.);
-  }
+   // Round section: a sunlit flank, a sky-lit edge and a dark core line.
+   float glow=exp(-6.*(t+.27)*(t+.27)),rim=t*t*t*t;
+   vec3 steel=category>2.5?vec3(.15,.098,.072):category>1.5?vec3(.088,.103,.10):vec3(.125,.146,.143);
+   colour+=steel*(.80+glow*1.75+.55*rim)*(daylight?skyLight.g:.50);
+   if(category>2.5)colour+=vec3(.34,.33,.30)*glow*glow*(daylight?1.:.4);
+   if(!daylight)colour+=vec3(.045,.027,.012)*(.6+glow);
+  }else if(daylight)colour+=vec3(.05,.036,.022)*skyLight*(1.-min(1.,t*t));
   gl_FragColor=vec4(colour,cover*visibility);
  }`,
 });

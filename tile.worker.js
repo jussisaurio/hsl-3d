@@ -1,8 +1,10 @@
 import { paintStreets } from "./street-raster.js";
+import { paintShoals } from "./shoal.js";
 import { kauppatori } from "./domain/kauppatori.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
-import { tileSize as size, stationTile } from "./domain/grid.js";
+import { tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { groundWalls } from "./wall-frames.js";
 import { packBuildings } from "./building-mesh.js";
 import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
@@ -23,6 +25,7 @@ import {
   lampCells,
 } from "./tree-register.js";
 import { footways } from "./footways.js";
+import { paintCover } from "./ground-cover.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
@@ -44,7 +47,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     return seed / 2147483647;
   }
   c.scale(n / size, n / size);
-  c.fillStyle = day ? "#bdbab1" : "#283146";
+  c.fillStyle = day ? "#a3a29d" : "#283146";
   c.fillRect(0, 0, size, size);
   function paths(key, fn) {
     let l = layers[key];
@@ -74,12 +77,12 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
   if (day)
     paths("landuse", (p, s) => {
       const color = {
-        industrial: "#adaead",
-        residential: "#c4c0b7",
-        commercial: "#c6bbb1",
+        industrial: "#9c9d9d",
+        residential: "#a8a69f",
+        commercial: "#a9a49c",
         cemetery: "#95b374",
         pitch: "#88ab6b",
-        retail: "#cbc2b6",
+        retail: "#aba59c",
       }[s.class];
       if (color) fill(p, color);
     });
@@ -125,10 +128,15 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
       c.fillRect(u - r, v - r, 2 * r, 2 * r);
     }
   });
+  const water = [];
   paths("water", (p) => {
-    stroke(p, 1.15, day ? "#7a786e" : "#1c2835");
-    fill(p, day ? "#4786a3" : "#081e38");
+    // Let the sea run under the quays and piers modelled in 3D. A drawn
+    // coastline showed as a pale outline around each of them.
+    stroke(p, day ? 3.2 : 1.15, day ? "#475da3" : "#1c2835");
+    fill(p, day ? "#479fa3" : "#081e38");
+    water.push(p);
   });
+  if (day) paintShoals(c, water);
   paintStreets({ c, paths, stroke, day, lamps, rand });
   if (day) {
     // A one-bit coarse admission mask. The vertex shader checks exact
@@ -261,7 +269,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         progress?.();
         return vector;
       }),
-      local ? municipal(key, compact, progress).then(images.survey) : null,
+      local ? municipal(key, compact, progress) : null,
       packed ? null : loadCanopies(),
       packed ? null : streetTrees(key),
       packed ? null : (crossingData ??= fetch("/crossings.json", {
@@ -280,6 +288,10 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges)
       : {};
     const parts = city?.parts || [];
+    if (parts.length) {
+      const [column, row] = localTile(key);
+      for (const part of parts) groundWalls(part, (x, z) => localHeight(grid, x - column * size, z - row * size));
+    }
     const landmarks =
       city && key === stationTile
         ? landmarkCoverage(city.mask)
@@ -301,9 +313,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.xyz.buffer,
           buildingBoxes.buffer,
           buildingIndex.buffer,
-          geometry.decks.buffer,
-          geometry.uv.buffer,
-          geometry.styles.buffer,
+          geometry.wall.buffer,
+          geometry.frames.buffer,
           geometry.heights.buffer,
           geometry.horizon.buffer,
           geometry.normals.buffer,
@@ -345,10 +356,11 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     if (marketLight) transfer.push(marketLight.values.buffer);
     const terrain = prepareTerrain(grid,
       station && geometry.horizon && parts.length ? entrances : null, transfer);
-    transfer.push(lawn.buffer);
+    const cover = paintCover(layers);
+    transfer.push(lawn.buffer, cover.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
-        part.wall.buffer, part.records.buffer, part.bitmap);
+        part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer);
     // Transfer the lamp coordinates without cloning JS arrays. Camera
     // clearance only needs the footprints of upright posts.
     const lampPoints = new Float64Array(curb);
@@ -376,6 +388,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         lightCells,
         marketLight,
         lawn,
+        cover,
         streetMask,
         lamps: lampPoints,
         posts: footprints,

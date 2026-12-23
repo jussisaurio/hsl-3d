@@ -59,7 +59,7 @@ try {
               throw Error(data.error || "Unexpected terrain response " + key);
             data.bitmap?.close();
             data.sun?.close();
-            for (const part of data.parts || []) part.bitmap.close();
+            for (const part of data.parts || []) part.bitmap?.close();
           }
           worker.terminate();
         },

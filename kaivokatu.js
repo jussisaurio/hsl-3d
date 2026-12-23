@@ -96,19 +96,13 @@ export function roofStructure(material) {
       beam(x, 36.21, z, w, 0.052, 0.044, steel);
     }
   }
-  const geo = new T.BoxGeometry();
-  geo.setAttribute(
-    "part",
-    new T.Uint8BufferAttribute(
-      new Uint8Array(geo.attributes.position.count).fill(6),
-      1,
-    ),
-  );
-  const mesh = new T.InstancedMesh(geo, material, parts.length);
+  const geo = new T.BoxGeometry(), mesh = new T.InstancedMesh(geo, material, parts.length);
+  const paint = new Float32Array(parts.length * 4);
   parts.forEach(([matrix, c], i) => {
     mesh.setMatrixAt(i, matrix);
-    mesh.setColorAt(i, c);
+    paint.set([c.r, c.g, c.b, 0], i * 4);
   });
+  geo.setAttribute("paint", new T.InstancedBufferAttribute(paint, 4));
   mesh.layers.enable(1);
   mesh.computeBoundingSphere();
   return mesh;

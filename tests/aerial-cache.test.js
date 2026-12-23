@@ -10,6 +10,9 @@ let draws = 0,
   output = null;
 const renderer = {
   domElement: { width: 1024, height: 600 },
+  getClearColor: color => color,
+  getClearAlpha: () => 1,
+  setClearColor() {},
   setRenderTarget(t) {
     output = t;
   },

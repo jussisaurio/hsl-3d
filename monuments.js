@@ -27,6 +27,8 @@ export function gatherMonuments(scene, material, finishes) {
     const { value } = material.uniforms.landmarkFinishes;
     value.image.data.set(finishes.palette);
     value.needsUpdate = true;
+    // The job stays queued until it stands, or a tile arriving meanwhile
+    // would find the queue idle and post it twice.
     await uploadSlot();
     // The tile may have gone while its monuments were being built.
     if (keys.has(key)) up.set(key, raise(scene, mesh, material, monumentsIn(key)));

@@ -25,7 +25,7 @@ export const coachDesigns = {
     sections: [
       { doors: [0, 5], accessible: [5], poles: [2, 4, 6, 8], axleInset: 2.54 },
     ],
-    seat: { fabric: "#25568a", shell: "#728597", pad: "#244e7a" },
+    seat: { fabric: "#1f4a80", shell: "#b9c0c4", pad: "#1c3f6e" },
   },
   tram: {
     runningGear: { radius: 0.346, height: 0.346, wheelInset: 0.15 },
@@ -68,7 +68,7 @@ export const coachDesigns = {
         axleInset: 1.75,
       },
     ],
-    seat: { fabric: "#187087", shell: "#6c8387", pad: "#8a4037" },
+    seat: { fabric: "#1c5547", shell: "#b8bebb", pad: "#17463b" },
   },
 };
 

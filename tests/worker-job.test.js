@@ -93,56 +93,6 @@ test("deferred input can resolve or fail while the worker starts", async () => {
   assert.equal(failed.terminations, 1);
 });
 
-test("an unreadable façade reply falls back to painting the atlas once", async (t) => {
-  const { facadeTexture } = await import("../look.js");
-  const { ImageLoader } = await import("three");
-  const worker = fixture();
-  const fallback = Promise.withResolvers();
-  const saved = new Map();
-  function install(key, value) {
-    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    globalThis[key] = value;
-  }
-  t.after(() => {
-    for (const [key, descriptor] of saved) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else delete globalThis[key];
-    }
-  });
-  install("OffscreenCanvas", class {});
-  install(
-    "Worker",
-    class {
-      constructor() {
-        return worker;
-      }
-    },
-  );
-  install("document", {
-    createElement: () => ({
-      getContext: () => ({
-        drawImage() {},
-        getImageData: () => ({
-          data: new Uint8ClampedArray([1, 2, 3, 128, 4, 5, 6, 255]),
-        }),
-      }),
-    }),
-  });
-  t.mock.method(globalThis, "fetch", async () => new Response("fixture"));
-  const loader = t.mock.method(ImageLoader.prototype, "load", (path, apply) => {
-    apply({ width: 2, height: 1 });
-    fallback.resolve(path);
-  });
-  worker.postMessage = () =>
-    queueMicrotask(() => worker.dispatchEvent(new Event("messageerror")));
-  const atlas = facadeTexture();
-  assert.equal(await fallback.promise, "/facades.webp");
-  assert.equal(loader.mock.callCount(), 1);
-  assert.equal(worker.terminations, 1);
-  assert.deepEqual([...atlas.image.data], [1, 2, 3, 0, 4, 5, 6, 255]);
-  atlas.dispose();
-});
-
 test("aborting a job retires its worker and ignores late inputs", async () => {
   const worker = fixture();
   const controller = new AbortController();

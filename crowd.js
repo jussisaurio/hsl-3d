@@ -1,5 +1,5 @@
 import { CrowdBatch, closeLimit, crowdLimit, pedestrianFrame, writePedestrian } from "./presentation/crowd-instances.js";
-import { hipHeight, kneeHeight, ankleHeight, thigh, shin } from "./domain/pedestrian-rig.js";
+import { hipHeight, thigh, shin } from "./domain/pedestrian-rig.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
 import { createCrowdDrawList } from "./crowd-draw.js";
@@ -8,17 +8,10 @@ import { outsideView, walkerWardrobeRange } from "./visibility.js";
 import {walkingSurface} from "./island-spans.js";
 import {passingLightGLSL,roadUniforms} from "./road-light.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
-import {
-  loadPortraits,
-  portraits,
-  portraitProfile,
-  portraitVertex,
-  portraitFragment,
-} from "./portrait.js";
+import { loadPortraits, portraits } from "./portrait.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
-import { person } from "./pedestrian-model.js";
-import { headPaint, isHead } from "./pedestrian-head.js";
-import { wardrobeGLSL, outerwearGLSL } from "./wardrobe.js";
+import { walkerVertex, walkerSurface, lensFade } from "./pedestrian-shader.js";
+import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
 import * as T from "three";
 
@@ -33,174 +26,20 @@ const crowdFade = `
  float pedestrianCoverage(vec2 pos){
    return crowdExtent.w*(1.-smoothstep(crowdExtent.z*.78,crowdExtent.z,length(pos-crowdExtent.xy)));
  }`;
-const uniforms = { crowdExtent, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
+// Distance to the near plane of the main view: a metre on the map, less on board.
+const lensNear = { value: 1 };
+const uniforms = { crowdExtent, lensNear, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
+// How warmly people dress: 0 in July, 1 in January or on snow.
+const chill = { value: 1 };
 const shader = new T.ShaderMaterial({
-  uniforms: { ...uniforms, ...portraits },
-  vertexShader: `
- uniform bool faceReady,fabricReady;
- ${portraitProfile}
- attribute vec3 origin,axisScale,coatTint;
- attribute vec2 joint;
- attribute vec4 gait,legs,shoes,grip;
- attribute vec2 grade;
- varying vec3 cloth;
- flat varying vec2 garment,identity; flat varying float waiting,eyeCoverage;
- varying vec3 pigment,wPos,N;
- void bend(inout vec3 p,inout vec3 n,float y,float a){
-   float c=cos(a),s=sin(a);
-   mat2 rot=mat2(c,s,-s,c);
-   p.y-=y;p.yz=rot*p.yz;p.y+=y;
-   n.yz=rot*n.yz;
- }
- // Shortest rotation from the hanging sleeve axis to a posed bone.
- vec3 aimDown(vec3 v,vec3 axis){
-   vec3 k=vec3(-axis.z,0.,axis.x);
-   return v+cross(k,v)+cross(k,cross(k,v))/max(.001,1.-axis.y);
- }
- void main(){
-   // Fade the entire figure, rather than slicing a face at the near plane.
-   vec3 toBody=cameraPosition-origin;
-   toBody.y-=clamp(toBody.y,0.,1.9);
-   eyeCoverage=smoothstep(1.42,2.24,length(toBody));
-   vec3 p=position,n=normal;
-   float kind=joint.x;
-   float stride=cos(gait.x-.22)*joint.y*gait.y;
-   cloth=position;
-   vec3 jacket=coatTint;
-   vec3 skin=mix(vec3(.39,.248,.18),vec3(.894,.691,.545),gait.z);
-   vec3 hair=mix(vec3(.123,.092,.057),vec3(.67,.512,.329),gait.w*gait.w);
-   float style=fract(gait.z*33.33+gait.w*3.1);
-   garment=vec2(kind,style);
-   bool seated=shoes.z<-.18;waiting=seated?1.:0.;
-   float attention=seated?grip.z:0.;
-   bool checking=fract(21.79*gait.z+8.78*gait.w)<(seated?.59:.195);
-   bool device=kind==40.||kind==41.;
-   float haircut=fract(4.79*gait.z+17.26*gait.w);
-   ${portraitVertex}
-   float bulk=.84+.217*fract(17.23*gait.w+7.61*gait.z);
-   bool face=${isHead};
-   p.x*=face?.98+.07*style:bulk;
-   pigment=jacket;
-   if(kind==0.){
-     if(!seated)p.y-=smoothstep(.59,.62,style)*.158*(1.-smoothstep(.87,1.19,p.y));
-     pigment*=.88+.12*smoothstep(.88,1.18,p.y);
-   }
-   if(kind==10.){
-     float wrap=fract(6.52*gait.z+gait.w*3.1);
-     pigment=mix(jacket*.55,vec3(.57,.48,.34),step(.74,gait.w));
-     if(wrap<.43){
-       p.y=1.489+(p.y-1.477)*.69;
-       p.xz*=.88;
-       pigment=mix(jacket,vec3(.156,.158,.18),.34);
-     }else{
-       pigment=mix(pigment,vec3(.418,.377,.342),.21);
-     }
-     p.y-=(wrap<.43?.012:.036)*fract(5.2*gait.w);
-   }
-   ${headPaint}
-   if(kind==9.)pigment=skin;
-   if(device){
-     if(!checking){gl_Position=vec4(2.,2.,2.,1.);return;}
-     // Seat the case in the palm as the forearm drops.
-     p.yz-=vec2(.031,.011);
-     pigment=kind==40.?vec3(.047,.06,.076):vec3(.54,.72,.84);
-   }
-   ${wardrobeGLSL}
-   // Carry the hem over the forward thigh without dragging the entire
-   // coat along with the leading leg. The welt pockets follow the cloth.
-   if(kind==0.||kind==22.||kind==32.){
-     float drape=1.-smoothstep(.72,1.04,p.y);
-     float reach=max(0.,.99-p.y);
-     float lead=mix(-legs.z,-legs.x,smoothstep(-.095,.095,p.x));
-     p.z+=reach*lead*.88;
-     p.z*=1.+.21*drape;
-     p.x*=1.+.12*drape;
-   }
-   if(kind>=4.&&kind<=6.){
-     pigment=mix(vec3(.09,.11,.146),vec3(.205,.27,.325),gait.w);
-     vec2 angles=joint.y>0.?legs.xy:legs.zw;
-     if(kind==4.){
-       float top=smoothstep(.57,.84,p.y);
-       p.z*=1.-.16*top;
-       p.x*=1.-.09*top;
-     }
-     if(kind==6.){
-        pigment=style<.35?vec3(.44,.45,.43):vec3(.103,.091,.084);
-        bend(p,n,${ankleHeight},joint.y>0.?shoes.x:shoes.y);
-     }
-     if(kind>4.)bend(p,n,${kneeHeight},angles.y);
-     bend(p,n,${hipHeight},angles.x);
-   }else{
-     if(checking&&joint.y>0.&&((kind>=7.&&kind<=9.)||device)){
-       float forearm=clamp((1.16-position.y)/.32,0.,1.);
-       p.x-=forearm*.111;
-       if(kind>7.)bend(p,n,1.16,-1.86+.018*stride+.62*attention);
-       bend(p,n,1.42,-.082+.041*stride);
-     }else if(kind>=7.&&kind<=9.){
-       if(seated)p.x-=joint.y*.138*clamp((1.36-position.y)/.5,0.,1.);
-       if(kind>7.)bend(p,n,1.16,seated?-.72:-.31+.12*stride);
-       bend(p,n,1.42,seated?-.29:.257*stride+.13);
-       if(!seated)p.x+=joint.y*.047*clamp((1.45-position.y)*2.5,0.,1.);
-     }
-     // Analytic two-link reach. Keep the elbow behind the hand, with a
-     // small outward bend so the sleeve clears the torso and backpack.
-     if(grip.x*joint.y>0. && kind>=7. && kind<=9. && !(checking&&joint.y>0.)){
-       vec3 shoulder=vec3(.209*bulk*joint.y,1.42,0.);
-       vec3 wrist=grip.yzw;
-       vec3 axis=normalize(wrist-shoulder);
-       float span=length(wrist-shoulder);
-       vec3 pole=vec3(joint.y*.22,0.,-1.);
-       vec3 outDir=normalize(pole-axis*dot(axis,pole));
-       float along=(span*span+.26*.26-.32*.32)/max(.01,2.*span);
-       vec3 elbow=shoulder+along*axis+sqrt(max(.0,.26*.26-along*along))*outDir;
-       vec3 bone=kind==7.?normalize(elbow-shoulder):normalize(wrist-elbow);
-       vec3 src=vec3(position.x*bulk,position.yz);
-       vec3 anchor=kind==7.?shoulder:vec3(joint.y*.213*bulk,1.16,0.);
-       vec3 posed=(kind==7.?shoulder:elbow)+aimDown(src-anchor,bone);
-       if(kind==9.)posed=wrist+aimDown(src-vec3(joint.y*.213*bulk,.84,.019),bone);
-       p=mix(p,posed,abs(grip.x));
-       n=mix(n,aimDown(normal,bone),abs(grip.x));
-     }
-     if(face){
-       float pitch=checking?.32:(.076+.067*sin(shoes.w*1.35+gait.w*54.))*(1.-gait.y);
-       bend(p,n,1.535,mix(pitch,-.13,attention));
-     }
-     float glance=checking?-.17:.195*sin(shoes.w+gait.w*21.);
-     if(face){
-       float jaw=smoothstep(1.5,1.58,position.y);
-       p.y-=.008*jaw;
-     }
-     float turn=face?glance : -.078*cos(gait.x)*gait.y;
-     if(seated)turn=mix(turn,grip.y*(face?1.:.22),attention);
-     turn*=smoothstep(.97,1.44,position.y);
-     mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
-     p.xz=rot*p.xz;n.xz=rot*n.xz;
-     float idle=1.-gait.y;
-     float breath=sin(shoes.w*2.15+gait.z*37.);
-     float weight=idle*(.032*sin(gait.z*61.)+.008*breath);
-     float free=1.-abs(grip.x)*step(.1,grip.x*joint.y);
-     p.y+=idle*.004*breath*smoothstep(1.,1.4,p.y)*free;
-     p.x+=weight*smoothstep(.86,1.54,p.y)*free;
-     bend(p,n,${hipHeight},(.044+.026*gait.w+.016*idle*breath+(seated?.095*grip.w:0.))*free);
-   }
-   p.y+=shoes.z;
-   p.x+=.018*sin(gait.x)*gait.y*smoothstep(.15,.83,position.y);
-   // The IK solver plants the bottom of the sole at 18 mm in model
-   // coordinates. Match the local pavement plane below the knee.
-   p.y-=.018;
-   mat3 basis=mat3(axisScale.x,0.,-axisScale.y,0.,axisScale.z,0.,axisScale.y,0.,axisScale.x);
-   wPos=basis*p+origin;
-   wPos.y+=dot(grade,wPos.xz-origin.xz)*(1.-smoothstep(.15,.83,p.y));
-   N=basis*n;
-   gl_Position=projectionMatrix*viewMatrix*vec4(wPos,1.);
- }`,
+  uniforms: { ...uniforms, ...portraits, chill },
+  vertexShader: walkerVertex,
+  // Edges of hair and a figure's brief fade resolve in the samples of a
+  // pixel instead of a pattern of dots.
+  alphaToCoverage: true,
   fragmentShader: `
- varying vec3 pigment,wPos,N;
- ${portraitFragment}
- ${outerwearGLSL}
- varying vec3 cloth;
- flat varying vec2 garment,identity; flat varying float waiting,eyeCoverage;
  uniform bool daylight;
+ ${walkerSurface}
  ${sunlightGLSL}
  ${lampGLSL}
 ${passingLightGLSL}
@@ -209,82 +48,31 @@ ${bookshopFrame}
  ${crowdFade}
  void main(){
   float coverage=pedestrianCoverage(wPos.xz)*eyeCoverage;
-  if(coverage<1. && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))>=coverage)discard;
+  if(coverage<=0.)discard;
   vec3 n=normalize(N);
-  float sun=exposureAt(wPos,n,1.)*max(dot(n,sunVector),0.);
-  vec3 key=daylight?vec3(.67,.752,.86)+sun*vec3(.71,.61,.43):vec3(.44,.397,.38)+n.y*.18;
   vec3 dye=pigment;
   vec3 eye=cameraPosition-wPos;
-  if(dot(eye,eye)<2704.){
-    float fabric=garment.x;
-    float h=cloth.y;
-    float x=abs(cloth.x);
-    float aa=max(.001,fwidth(cloth.x));
-    if(faceReady&&fabric==1.&&h>1.54&&cloth.z>.029){
-      dye=complexion(cloth,dye,identity);
-    }
-    if(fabricReady && (fabric==0.||fabric==7.||fabric==8.||fabric==26.||fabric==25.)){
-      dye=outerwear(cloth,dye,fabric,garment.y,n,normalize(eye),length(eye));
-    }
-    if(fabric==0.){
-      float opening=1.-smoothstep(.004,.006+aa,x);
-      dye*=1.-(fabricReady?.17:.67)*opening*step(.082,cloth.z);
-      float hem=abs(h-.90);
-      dye*=.83+.17*smoothstep(.002,.011+aa,hem);
-      float fold=sin(39.*h+cloth.x*13.+sin(24.*cloth.z));
-      dye*=1.+.065*fold*(1.-smoothstep(1.05,1.38,h));
-      dye*=.79+.21*smoothstep(.04,.165,1.498-h+abs(cloth.x)*.39);
-    }
-    if(!fabricReady&&garment.y<.27&&(fabric==0.||fabric==7.||fabric==8.)){
-      float rib=h*10.+cloth.x*cloth.x*1.93;
-      float quilt=abs(fract(rib)-.5);
-      float focus=1.-smoothstep(.15,.83,fwidth(rib));
-      float stitch=1.-smoothstep(.0,.056+fwidth(rib)*.35,quilt);
-      dye*=1.+focus*(.087*sin(6.283*quilt)-.31*stitch);
-    }
-    if(fabric==17.){
-      dye+=.275*pow(max(0.,dot(n,normalize(vec3(.46,.79,.43)+normalize(eye)))),21.);
-    }
-    if(fabric==2.||fabric==15.){
-      // Follow the fall of the hair around the head, curving into the part.
-      float angle=atan(cloth.x,cloth.z-.022);
-      float part=sin(identity.x*3.74)*.51;
-      float flow=angle+part*smoothstep(1.63,1.79,h)+.057*sin(13.*angle+h*23.);
-      flow+=.038*cos(angle*8.-h*77.+identity.x);
-      float stripe=flow*14.;
-      float aa=max(.001,fwidth(stripe));
-      float locks=.071*cos(stripe)+.065*sin(stripe*2.7+.51);
-      locks+=.048*sin(4.5*stripe+cos(stripe*2.2));
-      dye*=1.+locks*(1.-smoothstep(.42,1.8,aa));
-      dye*=1.+.117*sin(stripe*8.)*(1.-smoothstep(.06,.32,aa));
-      float sheen=pow(max(0.,dot(n,normalize(vec3(.33,.67,.2)+normalize(eye)))),14.);
-      dye+=vec3(.091,.081,.069)*sheen;
-    }
-    if(fabric==3.||fabric==20.||fabric==27.){
-      float a=atan(cloth.x,cloth.z-.05);
-      float weave=sin(h*534.+sin(71.*a))*cos(a*115.);
-      float focus=1.-smoothstep(.0012,.006,fwidth(h));
-      dye*=.94+focus*.13*weave+.035*sin(a*37.+h*31.);
-      dye+=vec3(.076,.079,.086)*pow(1.-clamp(dot(n,normalize(eye)),0.,1.),2.);
-    }
-    if(fabric==10.||fabric==16.){
-      float knit=atan(cloth.x,cloth.z)*14.+sin(49.*h)*.12;
-      float weft=sin(h*460.+sin(knit)*1.7);
-      dye*=.91+.11*sin(92.*h+cloth.x*39.)+.095*weft*(1.-smoothstep(.004,.012,fwidth(h)));
-      dye*=1.+.118*cos(knit*6.283)*(1.-smoothstep(.22,.96,fwidth(knit)));
-    }
-    if(fabric==4.||fabric==5.||fabric==8.){
-      float jointY=fabric==8.?1.14:.51;
-      float bunch=exp(-abs(jointY-h)*10.)+.65*exp(-abs(h-.17)*17.);
-      dye*=1.+.15*bunch*sin(h*96.+x*21.+cloth.z*28.)*(1.-smoothstep(.016,.052,fwidth(h)));
-    }
-    if(fabric==6.)dye=mix(vec3(.48,.45,.399),dye,smoothstep(.032,.047,h));
-    if(fabric==3.)dye*=.64+.36*smoothstep(.004,.079,abs(h-1.128));
-    float rim=1.-max(0.,dot(n,normalize(eye)));
-    key+=.134*rim*rim*max(.0,n.y+.3);
+  float range=length(eye),gloss=0.;
+  if(range<52.)gloss=dress(dye,n,eye/range,range);
+  coverage*=opacity;
+  flesh=flesh||(garment.x==1.&&range>=34.)||garment.x==19.5;
+  if(flesh)dye*=vec3(1.,.955,.89);
+  float lit=exposureAt(wPos,n,1.);
+  float slope=dot(n,sunVector);
+  // Light bleeds past the terminator on skin, and turns red there.
+  vec3 sun=lit*(flesh?smoothstep(vec3(-.2,-.1,-.07),vec3(1.1),vec3(slope))*.72:vec3(max(slope,0.)));
+  vec3 key=daylight?vec3(.56,.64,.745)*shading.x*(.86+.30*n.y)+vec3(.09,.075,.058)*max(0.,-n.y)+sun*vec3(1.02,.87,.61)*(.6+.4*shading.x):
+    (vec3(.44,.397,.38)+n.y*.18)*shading.x;
+  if(gloss>0.&&daylight){
+    float spec=max(0.,dot(n,normalize(sunVector+eye/range)));
+    dye+=gloss*lit*pow(spec,garment.x==17.?90.:22.)*vec3(1.,.93,.8);
+  }
+  if(range<52.){
+    float rim=1.-max(0.,dot(n,eye/range));
+    key+=.16*rim*rim*max(.0,n.y+.3)*shading.x;
   }
   if(!daylight){
-    key+=localLamp(wPos,n,normalize(eye),.12)+passingLight(wPos,n);
+    key+=localLamp(wPos,n,eye/range,.12)+passingLight(wPos,n);
     if(wPos.x>232.&&wPos.x<278.&&wPos.z>722.&&wPos.z<736.){
       float z=shopCoords(wPos.xz).y;
       float bounce=smoothstep(-3.,.0,z)*(1.-smoothstep(.0,7.,z));
@@ -292,7 +80,7 @@ ${bookshopFrame}
     }
     if(waiting>.5){
      key+=vec3(.47,.523,.547)*(.58+.42*n.y)*smoothstep(.24,1.71,cloth.y);
-     if(garment.x==1.)key+=vec3(.164,.209,.248)*max(0.,-n.y);
+     if(flesh)key+=vec3(.164,.209,.248)*max(0.,-n.y);
     }
     // Light spilling from the concourse onto people crossing the forecourt.
     vec2 local=mat2(.9985,.054,-.054,.9985)*(wPos.xz-vec2(140.5,395.5));
@@ -306,12 +94,13 @@ ${bookshopFrame}
     float lit=smoothstep(-3.,.5,d)*(1.-smoothstep(2.,3.45,abs(q.y-1.8)))*(1.-smoothstep(16.,21.,d));
     key=mix(key,vec3(1.06,.852,.647)*(.76+.26*n.y+.09*cos(d*5.37)),lit);
   }
-  if(garment.x==1.){
-    vec3 fill=daylight?vec3(.154,.122,.106):vec3(.162,.143,.126);
+  if(flesh){
+    vec3 fill=daylight?vec3(.2,.15,.115):vec3(.162,.143,.126);
     key+=fill*(1.-smoothstep(.68,1.33,key.g))*smoothstep(1.51,1.59,cloth.y);
   }
   if(garment.x==41.)key=vec3(1.);
-  gl_FragColor=vec4(airlight(eye,dye*key*(.91+.18*n.y)),1.);
+  gl_FragColor=vec4(airlight(eye,dye*key*(daylight?1.:.91+.18*n.y)),
+   coverage);
  }`,
 });
 const shade = new T.ShaderMaterial({
@@ -333,7 +122,7 @@ const shade = new T.ShaderMaterial({
    forward=axisScale.yx;
    size=length(forward);
    vec2 sun=vec2(-.72,-.54)*size;
-   vec2 side=vec2(axisScale.x,-axisScale.y)*.091;
+   vec2 side=vec2(axisScale.x,-axisScale.y)*.078;
    vec2 hip=sun*(${hipHeight}+pavement.z);
    knees.xy=hip+side-${thigh}*(forward*sin(legs.x)+sun*cos(legs.x));
    knees.zw=hip-side-${thigh}*(forward*sin(legs.z)+sun*cos(legs.z));
@@ -360,6 +149,7 @@ const shade = new T.ShaderMaterial({
  flat varying vec2 forward;
  flat varying float size;
  ${sunlightGLSL}
+ ${lensFade}
  ${crowdFade}
  float capsule(vec2 a,vec2 b,float radius,float blur){
    vec2 ab=b-a;
@@ -390,9 +180,7 @@ const shade = new T.ShaderMaterial({
      lower=max(lower,max(capsule(knees.xy,ankles.xy,.082,.041),capsule(knees.zw,ankles.zw,.082,.041)));
      shadow=.45*max(upper,lower)*light*min(1.,sunLight.r);
    }
-   vec3 toBody=cameraPosition-foot;
-   toBody.y-=clamp(toBody.y,0.,1.9);
-   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*smoothstep(1.42,2.24,length(toBody)));
+   gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot));
  }`,
 });
 let closeWalker, middleWalker, walker, shadows, crowdScene, batches;
@@ -441,13 +229,18 @@ function createCrowd(near, far) {
 }
 const frame = pedestrianFrame();
 const { position, footing } = frame;
-export function installCrowd(scene, background = false) {
+// The figures are built in a worker. Nobody is drawn before they arrive.
+export function installCrowd(scene) {
   crowdScene = scene;
-  if (!background) createCrowd(person(true), person());
   return (near, far) => {
     if (!walker) createCrowd(near, far);
     return [shadows, walker];
   };
+}
+// Helsinki is coldest around the end of January.
+function dressing(date = Date.now()) {
+  const year = (date / 86400000 - 10983) / 365.2425;
+  return 0.5 + 0.52 * Math.cos(2 * Math.PI * year);
 }
 const selectCrowd = createCrowdDrawList();
 const reflectedOnly = [];
@@ -467,19 +260,18 @@ export function forwardCrowd(){
 }
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors},
-  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, fineRange = 25}) {
+  {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, fineRange = 25}) {
   frontNear=frontMiddle=frontFar=0;
   reflectedOnly.length=0;
   if (radius) syncSteps(time);
   const visible = selectCrowd(actors, crowdLimit, filter, eye, pinned, benchVisible);
   if (!walker) {
-    if (!actors.length) {
-      umbrellas?.finish();
-      return;
-    }
-    createCrowd(person(true), person());
+    umbrellas?.finish();
+    return;
   }
+  if (frustum?.planes) lensNear.value = -frustum.planes[5].distanceToPoint(eye);
   if (radius) {
+    chill.value = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
@@ -549,7 +341,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       i = mid ? middle++ : close ? near++ : far++;
     frame.grip = p.bench
       ? null
-      : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye);
+      : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
       frontNear = near;

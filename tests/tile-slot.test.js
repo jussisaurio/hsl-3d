@@ -99,17 +99,16 @@ test("synchronous dispatch failure frees the slot", async () => {
   assert.deepEqual(events, ["release", "wake"]);
 });
 
-test("worker releases decoded images including survey sheets that finish after a failed fetch", async () => {
+test("worker releases decoded images, including one that finishes after a failed fetch", async () => {
   const images = tileImages();
   const closed = [];
   const bitmap = name => ({ close: () => closed.push(name) });
-  const late = Promise.resolve({ parts: [{ bitmap: bitmap("late") }] }).then(images.survey);
+  const late = Promise.resolve(bitmap("late")).then(images.keep);
   images.keep(bitmap("ground"));
-  images.survey({ parts: [{ bitmap: bitmap("sheet") }] });
   images.discard();
   images.discard();
   await late;
-  assert.deepEqual(closed, ["ground", "sheet", "late"]);
+  assert.deepEqual(closed, ["ground", "late"]);
 });
 
 test("only current progress extends a silent worker's lease", async t => {

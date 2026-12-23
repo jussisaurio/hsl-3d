@@ -54,6 +54,9 @@ try {
       () => performance.getEntriesByName("hsl-skyline").length > 0,
     );
     await page.waitForTimeout(2250);
+    if (landmarks) await page.waitForFunction(
+      () => performance.getEntriesByName("hsl-landmarks").length > 0,
+    );
     if (harbor) await page.waitForFunction(
       () => performance.getEntriesByName("hsl-harbor")[0]?.detail === "worker",
     );
@@ -69,6 +72,8 @@ try {
       const colorspace = r.outputColorSpace;
       const render = r.render;
       return new Promise((resolve, reject) => {
+        // An error inside the frame would otherwise leave this waiting.
+        addEventListener("error", (e) => reject(e.error ?? Error(e.message)));
         const timeout = setTimeout(() => reject(Error("No main scene")), 3500);
         r.render = function (s, c) {
           if (
@@ -115,6 +120,8 @@ try {
             }
             g.setAttribute(label, new ids.constructor(pigment, 4));
             if (!landmarks) g.setAttribute("uv", new ids.constructor(Float32Array.from(g.attributes.uv.array), 2));
+            // Meshes can share one material.
+            if (mat.vertexShader.includes(`attribute vec4 ${label};`)) return;
             mat.vertexShader = mat.vertexShader
               .replace(landmarks ? "attribute vec4 finish;" : `attribute float ${id};`,
                 landmarks ? `attribute vec4 finish; attribute vec4 ${label};` : `attribute vec4 ${label};`)
@@ -137,7 +144,7 @@ try {
               const attr = mesh.geometry?.attributes;
               return harbor
                 ? mesh.parent?.isLOD && attr?.finish && attr.uv?.array instanceof Uint8Array
-                : attr?.[id];
+                : attr?.[id] && (!landmarks || mesh.material.uniforms?.[table]);
             }
             const parts = [];
             s.traverse(mesh => {

@@ -2,10 +2,10 @@
 #ride-fold {
   display: none;
   flex: none;
-  min-width: 32px;
-  height: 32px;
+  min-width: var(--tap-2);
+  height: var(--tap-2);
   padding: 0 6px;
-  background: #ffffff0d;
+  background: var(--raise);
   border-radius: 8px;
   font-size: 12px;
 }
@@ -15,7 +15,7 @@ body.seated #ride-fold {
 }
 body.seated #ride-photo:hover,
 body.seated #ride-fold:hover {
-  background: #ffffff24;
+  background: var(--raise-2);
 }
 body.seated #info:not(.ride-mini) .ride-destination {
   margin-top: 11px;
@@ -73,8 +73,8 @@ body.seated #info.ride-mini #close {
   right: 2px;
 }
 body.seated #info.ride-mini #ride-fold {
-  background: #d8f4ff;
-  color: #092c49;
+  background: var(--fg);
+  color: var(--dark);
   gap: 3px;
 }
 body.seated #info.ride-mini :is(#alight, #ride-stops) {

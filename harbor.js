@@ -37,30 +37,53 @@ const surface = new T.ShaderMaterial({
       vec3 light=daylight?vec3(.62,.69,.79)+vec3(.62,.52,.41)*sun:
         vec3(.32,.43,.57)+vec3(.29,.145,.045)*max(0.,n.y);
       vec3 c=vec3(.23,.245,.253);
+      float aa=length(fwidth(p.xz))+.001;
+      float grit=(fract(sin(dot(floor(p.xz*70.+p.y*43.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.007,.022,aa));
+      float wear=sin(p.x*.61+p.z*.37)*sin(p.x*.23-p.z*.71+1.3);
       if(kind<.5){
+        // Coursed granite, each block with its own grey or red.
         float row=grain.y*2.35;
-        float u=grain.x*.76;
-        float a=joint(row,.028);
-        float b=mix(joint(u,.014),joint(u+.5,.014),mod(floor(row),2.));
-        c=vec3(.49,.456,.427)*(1.-.33*max(a,b));
-        c+=.038*cos(grain.x*5.+p.y*2.)*cos(grain.x*1.6);
+        float shift=.5*mod(floor(row),2.);
+        float u=grain.x*.76+shift;
+        float gap=max(joint(row,.028),joint(u,.014));
+        float block=fract(sin(dot(vec2(floor(u+.5),floor(row+.5)),vec2(41.7,17.3)))*953.7);
+        c=mix(vec3(.41,.405,.40),vec3(.435,.395,.372),step(.62,block))*(.82+.34*fract(block*7.3));
+        c*=1.-.45*gap+.24*grit+.07*wear;
       }else if(kind<1.5){
-        c=vec3(.64,.62,.57)*(1.-.28*joint(grain.x*.66,.011));
+        float u=grain.x*.42;
+        float slab=fract(sin(floor(u+.5)*91.7)*437.5);
+        c=vec3(.565,.548,.515)*(.90+.18*slab)*(1.-.45*joint(u,.008))*(1.+.20*grit+.09*wear);
       }else if(kind<2.5||kind>10.){
         if(!daylight&&kind>10.){
           float spacing=(kind-10.)*.1;
           vec2 off=vec2(mod(grain.x,spacing)-spacing*.5,grain.y-4.8);
           light=vec3(.21,.261,.37)+vec3(.91,.67,.435)*exp(-dot(off,off)*.053);
         }
-        c=vec3(.562,.487,.397)*(1.-.48*joint(grain.x*5.7,.045));
-        c+=.052*cos(grain.x*17.+grain.y*.12)*(1.-smoothstep(.04,.31,fwidth(grain.x)));
-      }else if(kind<3.5)c=vec3(.245,.224,.205);
-      else if(kind<4.5)c=vec3(.124,.139,.151);
-      else if(kind<5.5)c=vec3(.905,.59,.126);
+        // Salt and sun turn the planks grey, but never all of them alike.
+        float board=fract(sin(floor(grain.x*5.7+.5)*57.31)*913.7);
+        float seen=1.-smoothstep(.06,.30,fwidth(grain.x));
+        c=mix(vec3(.445,.43,.405),vec3(.47,.43,.375),.5+(board-.5)*seen)*(1.+(.36*board-.18)*seen);
+        c*=1.-.55*joint(grain.x*5.7,.05);
+        c*=1.+.10*wear+seen*(.10*sin(grain.y*23.+board*40.)*sin(grain.y*3.1+board*9.)+.12*grit);
+      }else if(kind<3.5){
+        // A fascia beam in the light; beneath it only the piles catch any.
+        float beam=smoothstep(.0,.03,p.y-.34);
+        float pile=1.-smoothstep(.10,.13,abs(fract(grain.x/2.9)-.5)*2.9);
+        c=mix(mix(vec3(.045,.05,.05),vec3(.20,.185,.165),pile),vec3(.30,.275,.245)*(1.+.2*grit),beam);
+      }
+      else if(kind<4.5)c=vec3(.105,.112,.118);
+      else if(kind<5.5)c=vec3(.80,.55,.13)*(1.+.12*grit);
       else if(kind<6.5)c=vec3(1.,.232,.057);
+      else if(kind>8.5&&kind<9.5)c=vec3(.62,.55,.42);
       else c=vec3(.93,.93,.84);
-      c*=light*mix(vec3(.32,.445,.419),vec3(1.),smoothstep(-.05,.48,p.y));
+      // Below the splash line the stone is dark, then green with weed.
+      float tide=p.y+.10*wear+.12*grit;
+      vec3 soaked=mix(vec3(.36,.50,.38),vec3(.52,.53,.52),smoothstep(.02,.30,tide));
+      c*=light*mix(soaked,vec3(1.),smoothstep(.26,.58,tide));
       if(kind>7.5&&kind<8.5&&!daylight)c=vec3(1.,.823,.53);
+      #ifdef SNOW
+      if(p.y>.4)c=snowCap(c,cameraPosition-p);
+      #endif
       gl_FragColor=vec4(airlight(cameraPosition-p,c),1.);
     }`,
 });

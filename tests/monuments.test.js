@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Scene } from "three";
 import { monuments, monumentsIn, modelled, plainWall } from "../domain/monuments.js";
 import { monumentTile } from "../monument-meshes.js";
 import { sampleTile } from "../surface.js";
@@ -77,4 +78,38 @@ test("map parts give way only where a model includes them", () => {
   assert(modelled(tile, [at(-20, 0), at(-10, 40)]));
   assert(!modelled(tile, [at(-20, 0), at(60, 40)]));
   assert(!modelled("0-0", [at(-20, 0)]));
+});
+
+test("a tile arriving while a model is placed posts no job twice, and one that leaves is dropped", async () => {
+  const { gatherMonuments } = await import("../monuments.js");
+  const tiles = [...new Set(monuments.map(({ tile }) => tile))].slice(0, 2), posted = [], scene = new Scene();
+  const real = { Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
+  let worker;
+  globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
+  globalThis.Worker = class {
+    constructor() { worker = this; }
+    postMessage(job) { posted.push(job); }
+    terminate() {}
+  };
+  const answer = () => {
+    const { key, sites } = posted.at(-1);
+    return worker.onmessage({ data: { key, ...monumentTile(sites, grid) } });
+  };
+  const on = (...keys) => new Map(keys.map((key) => [key, 1]));
+  const material = { uniforms: { landmarkFinishes: { value: { image: { data: new Uint8Array(1024) } } } } };
+  try {
+    const gather = gatherMonuments(scene, material);
+    gather(on(tiles[0]));
+    const first = answer();
+    gather(on(...tiles));
+    await first;
+    await answer();
+    assert.deepEqual(posted.map(({ key }) => key), tiles);
+    assert.equal(scene.children.length, 2);
+    const [, stays] = scene.children;
+    gather(on(tiles[1]));
+    assert(scene.children.length === 1 && scene.children[0] === stays);
+  } finally {
+    Object.assign(globalThis, real);
+  }
 });

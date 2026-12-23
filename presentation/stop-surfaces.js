@@ -16,6 +16,9 @@ export const finish = Object.freeze({
   benchFloor: 9,
   sideGlass: 10,
   floor: 11,
+  poster: 12,
+  pool: 13,
+  wood: 14,
 });
 
 const { slab, bench } = shelterLayout;
@@ -36,7 +39,7 @@ export const floorGLSL = `
             .join("")}
         }
         base*=1.-.23*fine-.37*cover-.27*exp(-9.*feet)+grit*.17*(1.-smoothstep(.003,.012,fwidth(q.x)));
-        if(!daylight)base+=vec3(.143,.157,.165)*(1.-.8*cover)*(.85+.15*cos(q.x*1.5));
+        if(!daylight)base+=vec3(.40,.345,.255)*(1.-.75*cover)*(.85+.15*cos(q.x*1.5));
       }`;
 
 // Convert the fragment's bottom-up UV to a displacement in print pixels.

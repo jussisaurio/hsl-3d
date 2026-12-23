@@ -247,6 +247,9 @@ export function frontage(grain = { value: null }) {
     c=mix(glass,vec3(.77,.756,.697)*light,max(max(bars.x,bars.y),smoothstep(.428,.464,rim)));
     c*=1.-.27*smoothstep(.38,.5,rim);
    }
+   #ifdef SNOW
+   c=snowCap(c,eye);
+   #endif
    gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
   });

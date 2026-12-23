@@ -1,6 +1,7 @@
 // Canonical metres. Scale to transmitted overall length and beam on the GPU.
-// Surface codes 1 = glazing, 2 = portholes, 3 = emissive, 4 = corrugated,
-// 5 = ship paint, 6 = cabin windows, 7 = teak, 8 = low cabin windows.
+// The bow points along -z and +x is starboard. Surface codes:
+// 1 glazing, 2 portholes, 3 lamp, 4 corrugated, 5 ship paint, 6 cabin windows,
+// 7 teak, 8 low cabin windows, 9 balconies, 10 hull plating, 11 rubber.
 const dimensions = {
   liner: [190, 32],
   cargo: [160, 25],
@@ -10,18 +11,67 @@ const dimensions = {
   sail: [26, 6],
   utility: [75, 16],
 };
+const depths = { liner: 10, cargo: 9, tanker: 9, tug: 2.45, launch: 1.75, sail: 1.45, utility: 5.8 };
 const ivory = 0xefece0,
   gray = 0xb3bfc0,
+  steel = 0x6f7a7c,
   deck = 0x747e7d,
+  green = 0x59706a,
   ink = 0x152430,
-  rust = 0x9a3e34,
+  rubber = 0x1b1d1f,
+  rust = 0x8c372c,
   orange = 0xeb7232,
-  glass = 0x213d52;
+  teak = 0x94836a,
+  glass = 0x213d52,
+  lamp = 0xffe6c2;
+// Longitudinal fraction, half-breadth, flare, and rise of the deck edge.
+const lines = {
+  ship: [
+    [-0.5, 0.002, 0.82, 0.3],
+    [-0.485, 0.17, 0.6, 0.27],
+    [-0.46, 0.38, 0.45, 0.22],
+    [-0.425, 0.62, 0.3, 0.15],
+    [-0.37, 0.84, 0.17, 0.07],
+    [-0.3, 0.96, 0.07, 0.02],
+    [-0.21, 1, 0.02, 0],
+    [0.26, 1, 0.02, 0],
+    [0.41, 0.97, 0.07, 0],
+    [0.474, 0.93, 0.16, 0],
+    [0.5, 0.86, 0.24, 0],
+  ],
+  // Full shoulders, a high stem for pushing and a low deck for the tow.
+  tug: [
+    [-0.5, 0.3, 0.55, 0.75],
+    [-0.485, 0.5, 0.45, 0.7],
+    [-0.45, 0.7, 0.34, 0.6],
+    [-0.39, 0.88, 0.2, 0.45],
+    [-0.3, 0.98, 0.1, 0.25],
+    [-0.18, 1, 0.05, 0.08],
+    [0, 1, 0.04, -0.08],
+    [0.25, 1, 0.05, -0.16],
+    [0.41, 0.94, 0.09, -0.14],
+    [0.474, 0.8, 0.15, -0.12],
+    [0.5, 0.58, 0.22, -0.1],
+  ],
+  yacht: [
+    [-0.5, 0.002, 0.9, 0.42],
+    [-0.47, 0.17, 0.62, 0.38],
+    [-0.42, 0.37, 0.46, 0.32],
+    [-0.34, 0.62, 0.32, 0.22],
+    [-0.24, 0.83, 0.22, 0.12],
+    [-0.12, 0.96, 0.14, 0.05],
+    [0, 1, 0.1, 0.01],
+    [0.2, 0.99, 0.1, 0],
+    [0.36, 0.92, 0.14, 0.03],
+    [0.46, 0.8, 0.2, 0.06],
+    [0.5, 0.7, 0.26, 0.08],
+  ],
+};
+const coarse = [0, 3, 5, 8, 10];
+
 export function hullGeometry(kind, near) {
-  const [length, beam] = dimensions[kind];
-  const xyz = [],
-    finish = [],
-    index = [];
+  const [length, beam] = dimensions[kind], height = depths[kind];
+  const xyz = [], finish = [], index = [];
   let airDraft = 0;
   function vertex([x, y, z], paint, k) {
     if (y > airDraft) airDraft = y;
@@ -30,441 +80,349 @@ export function hullGeometry(kind, near) {
   }
   function quad(a, b, c, d, paint, k = 0) {
     const i = xyz.length / 3;
-    vertex(a, paint, k);
-    vertex(b, paint, k);
-    vertex(c, paint, k);
-    vertex(d, paint, k);
+    for (const p of [a, b, c, d]) vertex(p, paint, k);
     index.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
-  function block(x, y, z, w, h, l, paint, k = 0, shift = 0, roof = paint) {
-    const row = (dy, dz) => [
-      [x - w / 2, y + dy, z + dz - l / 2],
-      [x + w / 2, y + dy, z + dz - l / 2],
-      [x + w / 2, y + dy, z + dz + l / 2],
-      [x - w / 2, y + dy, z + dz + l / 2],
-    ];
-    const a = row(0, 0),
-      b = row(h, shift);
+  function triangle(a, b, c, paint, k = 0) {
+    const i = xyz.length / 3;
+    for (const p of [a, b, c]) vertex(p, paint, k);
+    index.push(i, i + 1, i + 2);
+  }
+  // A deckhouse from y to top between fore and aft. The upper edge can lean
+  // back at either end and draw in at the sides.
+  function house(y, top, fore, aft, w, paint, k = 0, { x = 0, rake = 0, stern = 0, taper = 0, ends = k, roof = deck, flat = 0 } = {}) {
+    const row = (h, a, b, u) => [[x - u, h, a], [x + u, h, a], [x + u, h, b], [x - u, h, b]];
+    const a = row(y, fore, aft, w / 2), b = row(top, fore + rake, aft - stern, w / 2 - taper);
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4;
-      quad(a[i], a[j], b[j], b[i], paint, k);
+      quad(a[i], a[j], b[j], b[i], paint, i % 2 ? k : ends);
     }
-    quad(...b, roof);
-    if (near) quad(...a, paint);
+    quad(...b, roof, flat);
   }
-  // Double-sided strips for safety rails. At these widths a box per upright
-  // was spending most of the close ferry budget on sub-pixel back faces.
-  function rail(x, y, z, endX, endZ, h, spacing) {
-    const dx = endX - x,
-      dz = endZ - z;
-    const n = Math.ceil(Math.hypot(dx, dz) / spacing);
-    const p = (t, u) => [x + t * dx, y + u * h, z + t * dz];
-    for (const u of [0.52, 1])
-      quad(p(0, u - 0.075), p(1, u - 0.075), p(1, u), p(0, u), ivory);
-    const r = (0.05 * h) / Math.hypot(dx, dz);
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      quad(p(t - r, 0), p(t + r, 0), p(t + r, 1), p(t - r, 1), gray);
+  const box = (x, y, z, w, h, l, paint, k = 0) =>
+    house(y, y + h, z - l / 2, z + l / 2, w, paint, k, { x, roof: paint, flat: k === 3 ? 3 : 0 });
+  // Double-sided strips. At these widths boxes cost more than they show.
+  function strip(a, b, r, paint, k = 0) {
+    const flat = Math.abs(a[1] - b[1]) < 0.6 * Math.hypot(a[0] - b[0], a[2] - b[2]);
+    const o = flat ? [0, r, 0] : Math.abs(a[0] - b[0]) > Math.abs(a[2] - b[2]) ? [0, 0, r] : [r * 0.7, 0, r * 0.7];
+    const at = (p, s) => p.map((v, i) => v + s * o[i]);
+    quad(at(a, -1), at(b, -1), at(b, 1), at(a, 1), paint, k);
+  }
+  function rail(points, h, spacing) {
+    for (let j = 1; j < points.length; j++) {
+      const a = points[j - 1], b = points[j];
+      const n = Math.ceil(Math.hypot(a[0] - b[0], a[2] - b[2]) / spacing);
+      const p = (t, u) => a.map((v, i) => v + t * (b[i] - v) + (i === 1 ? u * h : 0));
+      for (const u of [0.5, 0.97]) strip(p(0, u), p(1, u), 0.033 * h, ivory);
+      for (let i = 0; i < n; i++) strip(p(i / n, 0), p(i / n, 1), 0.03 * h, gray);
     }
   }
-  function rescueBoat(side, z) {
-    // Narrow keel, full rub rail and tapered weather cover.
-    const ring = (w, y, l) => {
-      const pt = (a, b) => [side * 14.93 + w * a, y, z + l * b];
-      return [
-        pt(-0.45, -1),
-        pt(0.45, -1),
-        pt(1, -0.72),
-        pt(1, 0.72),
-        pt(0.45, 1),
-        pt(-0.45, 1),
-        pt(-1, 0.72),
-        pt(-1, -0.72),
-      ];
+  function drum(x, y, z, r, h, paint, top = r, k = 0, n = near ? 10 : 5) {
+    const at = (i, t, s) => {
+      const a = (2 * Math.PI * i) / n;
+      return [x + s * Math.cos(a), y + t * h, z + s * Math.sin(a)];
     };
-    const keel = ring(0.56, 18.65, 5.2),
-      rim = ring(1.05, 19.77, 6),
-      top = ring(0.68, 20.72, 4.7);
+    for (let i = 0; i < n; i++) {
+      if (top > 0) {
+        quad(at(i, 0, r), at(i + 1, 0, r), at(i + 1, 1, top), at(i, 1, top), paint, k);
+        triangle([x, y + h, z], at(i, 1, top), at(i + 1, 1, top), paint, k);
+      } else triangle(at(i, 0, r), at(i + 1, 0, r), [x, y + h, z], paint, k);
+    }
+  }
+  // Rings that lie against the side as tyres.
+  function tyre(side, x, y, z, r) {
+    const n = 10, at = (i, s, d) => {
+      const a = (2 * Math.PI * i) / n;
+      return [side * (x + d), y + s * Math.sin(a), z + s * Math.cos(a)];
+    };
+    for (let i = 0; i < n; i++) {
+      quad(at(i, r, 0), at(i + 1, r, 0), at(i + 1, r * 0.92, r * 0.42), at(i, r * 0.92, r * 0.42), rubber, 11);
+      quad(at(i, r * 0.92, r * 0.42), at(i + 1, r * 0.92, r * 0.42), at(i + 1, r * 0.5, r * 0.36), at(i, r * 0.5, r * 0.36), 0x2c2f31, 11);
+    }
+  }
+  function rescueBoat(side, x, y, z) {
+    // Narrow keel, full rub rail and tapered weather cover.
+    const ring = (w, h, l) => [[-0.45, -1], [0.45, -1], [1, -0.7], [1, 0.7], [0.45, 1], [-0.45, 1], [-1, 0.7], [-1, -0.7]]
+      .map(([a, b]) => [side * x + w * a, y + h, z + l * b]);
+    const keel = ring(0.55, 0, 4.4), rim = ring(1.15, 1.15, 5.2), top = ring(0.7, 2.25, 4);
     for (let i = 0; i < 8; i++) {
       const j = (i + 1) % 8;
-      quad(keel[i], keel[j], rim[j], rim[i], orange);
-      quad(rim[i], rim[j], top[j], top[i], 0xff9a47);
+      quad(keel[i], keel[j], rim[j], rim[i], ivory);
+      quad(rim[i], rim[j], top[j], top[i], orange);
     }
-    for (const row of [keel, top]) {
-      quad(row[0], row[1], row[2], row[7], ivory);
-      quad(row[7], row[2], row[3], row[6], ivory);
-      quad(row[6], row[3], row[4], row[5], ivory);
-    }
-    block(side * 15.88, 19.7, z, 0.17, 0.14, 8.6, ink);
-    block(side * 15.76, 20.07, z, 0.17, 0.25, 6.6, glass, 1);
+    quad(top[0], top[1], top[4], top[5], 0xff9a47);
+    quad(top[1], top[2], top[3], top[4], 0xff9a47);
+    quad(top[5], top[6], top[7], top[0], 0xff9a47);
+    for (const d of [-3.4, 3.4]) strip([side * (x - 1.4), y + 3.3, z + d], [side * (x + 0.2), y + 2.2, z + d], 0.16, gray);
   }
-  function stack(x, y, z, r, h, paint, top = r, k = 0) {
-    const n = near ? 10 : 5,
-      pt = (i, t) => [
-        x + (t ? top : r) * Math.cos((2 * Math.PI * i) / n),
-        y + t * h,
-        z + (t ? top : r) * Math.sin((2 * Math.PI * i) / n),
-      ];
-    for (let i = 0; i < n; i++) {
-      quad(pt(i, 0), pt(i + 1, 0), pt(i + 1, 1), pt(i, 1), paint, k);
-      if (top > 0) {
-        const j = xyz.length / 3;
-        vertex([x, y + h, z], paint, k);
-        vertex(pt(i, 1), paint, k);
-        vertex(pt(i + 1, 1), paint, k);
-        index.push(j, j + 1, j + 2);
-      }
-    }
-  }
-  function mast(z, y, h) {
-    block(0, y, z, 0.026 * h, h, 0.026 * h, ivory);
+  function mast(z, y, h, spread = 0.2) {
+    const r = 0.018 * h;
+    house(y, y + h, z - r * 1.6, z + r * 1.6, r * 3, ivory, 0, { taper: r * 0.8, rake: r, stern: r, roof: ivory });
+    box(0, y + h, z, 0.05 * h, 0.035 * h, 0.05 * h, lamp, 3);
     if (!near) return;
-    for (const u of [0.34, 0.61, 0.8])
-      block(
-        0,
-        y + u * h,
-        z,
-        Math.min(beam * 0.79, (1 - u) * h * 0.46),
-        0.022 * h,
-        0.05 * h,
-        ivory,
-      );
-    block(0, y + h, z, 0.05 * h, 0.045 * h, 0.05 * h, 0xffe6c2, 3);
+    for (const [u, w] of [[0.42, 1], [0.66, 0.7], [0.84, 0.4]])
+      box(0, y + u * h, z, spread * h * w * 2, 0.018 * h, 0.03 * h, ivory);
+    // Radar scanner on its pedestal, ahead of the mast.
+    box(0, y + 0.42 * h, z - 0.08 * h, 0.05 * h, 0.05 * h, 0.05 * h, gray);
+    box(0, y + 0.47 * h, z - 0.08 * h, 0.24 * h, 0.022 * h, 0.03 * h, 0xf6f6f2);
   }
-  const liner = kind === "liner",
-    cargo = kind === "cargo" || kind === "tanker",
-    tug = kind === "tug",
-    utility = kind === "utility",
-    sail = kind === "sail";
-  const height = liner ? 10 : cargo ? 9 : tug ? 2.45 : utility ? 5.8 : 1.75;
-  // Stations describe longitudinal fraction, half-breadth, flare and sheer.
-  const stations = near
-    ? [
-        [-0.5, 0.002, 0.82, 0.22],
-        [-0.485, 0.17, 0.55, 0.16],
-        [-0.46, 0.38, 0.38, 0.1],
-        [-0.425, 0.62, 0.22, 0.05],
-        [-0.37, 0.84, 0.12, 0.02],
-        [-0.3, 0.96, 0.04, 0],
-        [-0.21, 1, 0.02, 0],
-        [0.26, 1, 0.02, 0],
-        [0.41, 0.97, 0.07, 0],
-        [0.474, 0.9, 0.2, 0],
-        [0.5, 0.76, 0.35, 0],
-      ]
-    : [
-        [-0.5, 0.002, 0.65, 0.22],
-        [-0.43, 0.61, 0.22, 0.05],
-        [-0.3, 0.96, 0.04, 0],
-        [0.4, 0.97, 0.07, 0],
-        [0.5, 0.76, 0.35, 0],
-      ];
-  function point(i, s, t) {
-    const [z, w, flare, rise] = stations[i];
-    return [
-      s * w * beam * 0.5 * (1 - flare * (1 - t)),
-      height * t * (1 + rise),
-      length * (z - z * 0.064 * (1 - t) * flare),
-    ];
-  }
-  const bands = near
-    ? [
-        [-0.5, 0.06, rust, 0],
-        [0.06, 0.14, ink, 0],
-        [0.14, 0.72, liner || sail ? ivory : ink, liner || sail ? 0 : 5],
-        [0.72, 1, liner ? ivory : ink, liner ? 2 : 5],
-      ]
-    : [
-        [-0.5, 0.14, rust, 0],
-        [0.14, 1, liner || sail ? ivory : ink, liner || sail ? 0 : 5],
-      ];
-  if (liner) {
-    bands.splice(
-      near ? 2 : 1,
-      1,
-      [0.14, 0.43, ivory, 0],
-      [0.43, 0.63, ink, 5],
-      [0.63, near ? 0.72 : 1, ivory, 0],
-    );
-  }
-  for (let i = 1; i < stations.length; i++) {
-    for (const s of [-1, 1])
-      for (const [a, b, col, k] of bands)
-        quad(
-          point(i - 1, s, a),
-          point(i, s, a),
-          point(i, s, b),
-          point(i - 1, s, b),
-          col,
-          k,
-        );
-    quad(
-      point(i - 1, -1, 1),
-      point(i - 1, 1, 1),
-      point(i, 1, 1),
-      point(i, -1, 1),
-      deck,
-      7,
-    );
-  }
-  for (const i of [0, stations.length - 1])
-    for (const [a, b, col, k] of bands)
-      quad(
-        point(i, -1, a),
-        point(i, 1, a),
-        point(i, 1, b),
-        point(i, -1, b),
-        col,
-        k,
-      );
-  if (liner) {
-    // Cabin decks, recessed promenade, wing bridge and terraced sun deck.
-    block(0, 10, 9, 29, 9, 154, ivory, 6, 0, deck);
-    block(0, 19, 6, 27.8, 2.4, 144, glass, 1);
-    block(0, 21.4, 6, 29.3, 0.6, 145, ivory);
-    block(0, 22, 6, 27.8, 6, 141, ivory, 6, 0, deck);
-    block(0, 28, 2, 27, 2.4, 128, glass, 1);
-    block(0, 30.4, 2, 28, 0.55, 129, ivory, 0, 0, 0x9b9d92);
-    block(0, 28, -63, 31.7, 2.2, 9, glass, 1, -1.3);
-    block(0, 30.2, -64.3, 32, 0.5, 9.5, ivory);
-    block(0, 31, 34, 11, 7, 13, ink, 5, 3);
-    block(0, 38, 37, 11.3, 1.8, 13.3, ink);
-    mast(-53, 30.95, 9);
-    if (near) {
-      for (const side of [-1, 1]) {
-        for (let j = 0; j < 6; j++) {
-          const z = -36 + j * 16;
-          block(side * 14, 18.3, z, 0.5, 3.8, 14, gray);
-          rescueBoat(side, z);
-          for (const d of [-5, 5])
-            block(side * 14.9, 20.65, z + d, 0.17, 1.4, 0.32, gray);
-        }
-        rail(side * 13.8, 30.95, -61, side * 13.8, 66, 1.08, 2.7);
-        rail(side * 14.25, 19, 78, side * 14.25, 85.8, 1, 2);
-        rail(side * 13.6, 28, 66.1, side * 13.6, 76.4, 1, 2);
-        stack(side * 3, 39.8, 37, 1.75, 1.3, ink);
-        block(side * 6, 10.62, -78, 2, 1.35, 3, gray);
-        block(
-          side * 15.65,
-          29.5,
-          -68,
-          0.5,
-          0.5,
-          0.75,
-          side < 0 ? 0xff3820 : 0x42ff9b,
-          3,
-        );
-        stack(side * 8, 30.95, -30, 1.45, 1.75, ivory);
-        stack(side * 8, 32.7, -30, 1.45, 0.95, ivory, 0.48);
-        for (let i = 0; i < 3; i++)
-          block(side * 11, 31, 5 + i * 4, 2, 1.2, 3, gray);
-        for (let i = 0; i < 12; i++)
-          block(side * 5.55, 36.8, 31 + i, 0.15, 0.75, 0.47, ink);
-        for (const y of [13, 16, 25, 28])
-          block(
-            side * (y < 20 ? 14.52 : 13.92),
-            y,
-            6,
-            0.08,
-            0.23,
-            y < 20 ? 145 : 137,
-            gray,
-          );
+  const lights = (x, y, z, r) => {
+    for (const side of [-1, 1])
+      box(side * x, y, z, r, r, r * 1.6, side < 0 ? 0xff3820 : 0x42ff9b, 3);
+  };
+
+  const family = kind === "tug" ? "tug" : kind === "launch" || kind === "sail" ? "yacht" : "ship";
+  const profile = near ? lines[family] : coarse.map((i) => lines[family][i]);
+  const point = (i, s, t, out = 0) => {
+    const [z, w, flare, rise] = profile[i];
+    // The side tucks in towards the bilge, most of all below the flare.
+    const turn = 1 - flare * (1 - t) ** 1.4 - (t < 0 ? 0.09 * t * t * 4 : 0);
+    return [s * (w * beam * 0.5 * turn + out), height * t * (t > 0 ? 1 + rise * t : 1), length * (z - z * 0.064 * (1 - t) * flare)];
+  };
+  const pale = kind === "liner" || kind === "sail";
+  const main = pale ? ivory : ink, body = pale ? 10 : 5;
+  const bands = {
+    liner: [[-0.5, 0.07, rust, 10], [0.07, 0.13, ink, 0], [0.13, 0.34, ivory, 10], [0.34, 0.52, ink, 5], [0.52, 0.76, ivory, 10], [0.76, 1, ivory, 2]],
+    tug: [[-0.5, 0.1, rust, 10], [0.1, 0.2, ivory, 0], [0.2, 0.8, ink, 5], [0.8, 1, rubber, 11]],
+  }[kind] ?? [[-0.5, 0.08, rust, 10], [0.08, 0.17, pale ? 0x274a63 : ivory, 0], [0.17, 0.6, main, body], [0.6, 1, main, body]];
+  const rows = near ? bands : bands.slice(1).map((b, i) => (i ? b : [-0.5, b[1], rust, 0]));
+  const planks = kind === "launch" || kind === "sail" ? teak : kind === "liner" ? green : deck;
+  for (let i = 1; i < profile.length; i++) {
+    for (const s of [-1, 1]) {
+      for (const [a, b, paint, k] of rows)
+        quad(point(i - 1, s, a), point(i, s, a), point(i, s, b), point(i - 1, s, b), paint, k);
+      if (!near) continue;
+      // Rubbing strake just below the deck edge.
+      if (kind !== "liner") {
+        const q = [[0.82, 0], [0.86, 0.012 * beam], [0.93, 0.012 * beam], [0.97, 0]];
+        const cap = (j, [t, o]) => point(j, s, t, Math.min(o, 0.505 * beam - Math.abs(point(j, 1, t)[0])));
+        for (let r = 1; r < 4; r++)
+          quad(cap(i - 1, q[r - 1]), cap(i, q[r - 1]), cap(i, q[r]), cap(i - 1, q[r]), kind === "sail" ? teak : rubber, 11);
       }
-      rail(-14.25, 19, 85.8, 14.25, 85.8, 1, 2);
-      rail(-13.6, 28, 76.4, 13.6, 76.4, 1, 2);
-      rail(-13.8, 30.95, 66, 13.8, 66, 1.08, 2.7);
-      block(0, 30.95, 55, 14, 1.4, 13, ivory);
-      block(0, 32.35, 55, 13, 1.3, 12, glass, 1);
-      block(0, 33.65, 55, 14, 0.32, 13, ivory);
-      block(0, 31, -12, 7, 1.7, 26, ivory);
-      block(0, 32.7, -12, 6, 0.8, 25, glass, 1);
-      block(0, 10, 87, 19, 0.6, 5, gray);
-      mast(-86, 11.8, 6);
     }
-  } else if (cargo) {
-    block(0, 9, 51, 17, 11, 16, ivory, 6);
-    block(0, 20, 51, 24, 2.6, 13, glass, 1, -0.8);
-    block(0, 22.6, 50.2, 24.5, 0.5, 14, ivory);
-    block(-4, 9, 66, 6, 16, 7, ink, 5);
-    block(-4, 25, 66, 6, 1.5, 7, ink);
-    mast(48, 23.1, 8);
+    quad(point(i - 1, -1, 1), point(i - 1, 1, 1), point(i, 1, 1), point(i, -1, 1), planks, 7);
+  }
+  for (const i of [0, profile.length - 1])
+    for (const [a, b, paint, k] of rows)
+      quad(point(i, -1, a), point(i, 1, a), point(i, 1, b), point(i, -1, b), paint, k === 2 ? 0 : k);
+  // Follow the deck edge with a bulwark or a rail between two stations.
+  const edge = (s, from, to, inset = 0.97) => {
+    const path = [];
+    for (let i = 0; i < profile.length; i++)
+      if (profile[i][0] >= from && profile[i][0] <= to) {
+        const p = point(i, s, 1);
+        path.push([p[0] * inset, p[1], p[2]]);
+      }
+    return path;
+  };
+  function bulwark(to, h, paint, k) {
+    if (!near) return;
+    for (const s of [-1, 1]) {
+      const path = edge(s, -0.49, to, 1);
+      for (let j = 1; j < path.length; j++) {
+        const [a, b] = [path[j - 1], path[j]], lift = (p) => [p[0], p[1] + h, p[2]];
+        quad(a, b, lift(b), lift(a), paint, k);
+      }
+    }
+  }
+  const sides = [-1, 1];
+
+  if (kind === "liner") {
+    house(10, 16, -64, 85, 31, ivory, 6, { rake: 2.2, roof: green });
+    // Recessed promenade under the overhanging balcony decks.
+    house(16, 19, -58, 80, 26, glass, 1, { rake: 1.4 });
+    house(18.75, 19.05, -61, 84.5, 31.4, ivory, 0, { roof: green });
+    house(19.05, 28, -59, 72, 31, ivory, 9, { rake: 5.5, stern: 0, ends: 6, roof: green });
+    // The bridge spans the full beam and leans over the forward windows.
+    house(28, 28.5, -56, -40, 32.4, ivory);
+    house(28.5, 30.8, -54, -43, 32, glass, 1, { rake: -1.3 });
+    house(30.8, 31.4, -56, -42, 32.4, ivory);
+    house(28, 31, -40, 60, 26, glass, 1, { roof: green });
+    house(31, 31.45, -42, 63, 28, ivory, 0, { roof: 0x8d978f });
+    house(31.45, 34, -34, -8, 18, ivory, 1, { rake: 3, stern: 2, roof: ivory });
+    // Raked funnel, its fin and a dark crown.
+    house(31.45, 41, 28, 47, 10, ink, 5, { rake: 7, stern: -2, taper: 1, roof: ink });
+    house(41, 42.4, 35.2, 49.3, 8.2, 0x1a2127, 0, { rake: 0.9, stern: 0.3, roof: 0x14181b });
+    house(36.4, 37.6, 30.8, 49.4, 9.5, ivory, 0, { rake: 1, stern: -0.3 });
+    mast(-44, 31.4, 9.5, 0.25);
+    if (near) {
+      for (const s of sides) {
+        for (let j = 0; j < 6; j++) rescueBoat(s, 14.35, 16.35, -38 + j * 17);
+        for (let j = 0; j < 9; j++) strip([s * 15.3, 16, -52 + j * 16.5], [s * 15.3, 18.8, -52 + j * 16.5], 0.28, ivory);
+        rail([[s * 15.2, 16, -58], [s * 15.2, 16, 84]], 1.05, 3.2);
+        rail([[s * 14, 31.45, -8], [s * 14, 31.45, 62.5]], 1.1, 3);
+        rail([[s * 15.2, 28, 60], [s * 15.2, 28, 71.6]], 1.1, 2.4);
+        for (let i = 0; i < 2; i++) drum(s * 2.2, 42.3, 41 + i * 4, 0.95, 2 - 0.5 * i, 0x20262a);
+        drum(s * 7, 31.45, -39, 1.7, 1.2, ivory);
+        drum(s * 7, 32.65, -39, 1.7, 1.5, ivory, 0.8);
+        for (const z of [2, 10, 18]) house(31.45, 33, z, z + 4, 3, gray, 0, { x: s * 9 });
+        for (let j = 0; j < 14; j++) box(s * 15.1, 18.35, -52 + j * 10, 0.5, 0.22, 0.6, lamp, 3);
+        drum(s * 5, 13.1, -82, 1, 1.1, steel);
+        box(s * 2.7, 2.2, 95 - 0.3, 4.6, 5.6, 0.5, steel, 4);
+      }
+      lights(15.6, 29.4, -55, 0.5);
+      rail([[-15.2, 28, 71.6], [15.2, 28, 71.6]], 1.1, 2.4);
+      rail([[-15.2, 19.05, 84], [15.2, 19.05, 84]], 1.1, 2.4);
+      rail([[-14, 31.45, 62.5], [14, 31.45, 62.5]], 1.1, 3);
+      // A sheltered pool aft of the bar.
+      house(31.45, 32.1, 6, 22, 9, ivory, 0, { roof: 0x3f9db0 });
+      house(28, 28.5, 62, 69, 12, ivory, 0, { roof: teak, flat: 7 });
+      mast(-84, 13, 6);
+    } else for (const s of sides) box(s * 14.4, 16.6, 4, 2.2, 2, 88, orange);
+  } else if (kind === "cargo" || kind === "tanker") {
+    house(9, 10, 46, 62, 19, ivory);
+    house(10, 22, 47, 61, 17.5, ivory, 6, { roof: deck });
+    house(22, 24.6, 46, 58, 21, glass, 1, { rake: -0.7 });
+    house(24.6, 25.1, 44.8, 59, 24.4, ivory);
+    house(9, 25.5, 63.5, 71, 6.5, ink, 5, { rake: 0.5, stern: 0.5, x: -4 });
+    house(25.5, 27, 64, 70.4, 6, 0x1a2127, 0, { x: -4, roof: 0x14181b });
+    mast(50, 25.1, 8);
+    bulwark(-0.3, 1.3, ink, 5);
+    if (near) {
+      mast(-70, 11.4, 8, 0.12);
+      lights(11.7, 23.6, 47, 0.45);
+      for (const s of sides) {
+        rail(edge(s, -0.38, 0.5), 1.1, 3.4);
+        rail([[s * 8.7, 22, 47], [s * 8.7, 22, 61]], 1.1, 3);
+        drum(s * 4, 10.8, -66, 0.9, 1, steel);
+        for (let j = 0; j < 4; j++) box(s * 8.95, 12.8 + j * 3, 54, 0.5, 0.2, 13, gray);
+      }
+      // Free-fall lifeboat on its ramp over the stern.
+      house(12, 14.6, 71, 78, 2.6, orange, 0, { x: 5, rake: 1, stern: 1, taper: 0.5, roof: 0xff9a47 });
+      strip([5, 9, 78], [5, 12.4, 70], 0.8, gray);
+    }
     if (kind === "cargo") {
-      const colors = [
-        0x8e4434, 0x597379, 0x334a60, 0x226568, 0xb05f49, 0x9e9c85,
-      ];
+      const colors = [0x8e4434, 0x597379, 0x334a60, 0x226568, 0xb05f49, 0x9e9c85, 0x5d6b3f];
+      house(9, 10.4, -62, 44, 21, steel, 4, { roof: steel });
       for (let i = 0; i < 8; i++) {
-        const z = -49 + 12 * i,
-          h = 2.6 * (i === 0 ? 2 : i % 3 === 0 ? 4 : 3);
-        const n = near ? 8 : 1;
-        for (let j = 0; j < n; j++)
-          block(
-            (j - (n - 1) / 2) * 2.46,
-            9,
-            z,
-            near ? 2.41 : 19.6,
-            h,
-            11.8,
-            colors[(i * 5 + j * 3) % 6],
-            4,
-          );
+        const z = -55 + 12.6 * i;
+        // Neighbouring stacks differ by a tier, as after a port call.
+        const n = near ? 8 : 2, w = 20 / n;
+        for (let j = 0; j < n; j++) {
+          const tiers = 2 + ((i * 3 + (near ? j >> 1 : j * 2) * 5) % 3) - (i === 0 ? 1 : 0);
+          for (let t = 0; t < (near ? tiers : 1); t++)
+            box((j - (n - 1) / 2) * w, 10.4 + t * 2.6, z, w - 0.08, near ? 2.55 : tiers * 2.6, 12.05, colors[(i * 5 + j * 3 + t * 2) % 7], 4);
+        }
       }
     } else {
-      for (let i = 0; i < 7; i++) block(0, 9, -49 + 13 * i, 19, 0.55, 11, rust);
-      block(0, 9.5, -6, 2, 1.3, 110, gray);
-      if (near)
-        for (const s of [-1, 1])
-          for (let i = 0; i < 9; i++)
-            stack(6 * s, 9.55, -51 + i * 11, 1.1, 0.5, gray);
-    }
-  } else {
-    const h = utility ? 2.8 : tug ? 1.9 : 1.55,
-      z = tug ? -3 : utility ? -11 : 0;
-    block(0, height, z, 0.73 * beam, h, 0.46 * length, ivory, utility ? 6 : 8);
-    block(
-      0,
-      height + h,
-      z - length * 0.09,
-      0.82 * beam,
-      h,
-      0.23 * length,
-      glass,
-      1,
-      -h * 0.23,
-    );
-    block(
-      0,
-      height + h * 2,
-      z - length * 0.09 - h * 0.23,
-      0.87 * beam,
-      0.18 * h,
-      0.25 * length,
-      ivory,
-    );
-    mast(z - length * 0.1, height + h * 2.18, sail ? 23 : h * 2.7);
-    if (!sail) {
-      for (const s of [-1, 1]) {
-        block(
-          s * beam * 0.21,
-          height + h,
-          z + length * 0.16,
-          0.13 * beam,
-          1.6 * h,
-          0.11 * length,
-          ink,
-          5,
-          0.3,
-        );
-        if (near) {
-          const x = s * 0.46 * beam;
-          const hRail = h * 0.46;
-          rail(x, height, -0.26 * length, x, 0.36 * length, hRail, 1.75);
-          rail(
-            x,
-            height,
-            0.36 * length,
-            s * 0.37 * beam,
-            0.493 * length,
-            hRail,
-            1.75,
-          );
-          rail(
-            x,
-            height,
-            -0.26 * length,
-            s * 0.35 * beam,
-            -0.39 * length,
-            hRail,
-            1.75,
-          );
-          block(
-            s * beam * 0.21,
-            height + h * 2.6,
-            z + length * 0.16 + 0.3,
-            0.14 * beam,
-            0.14 * h,
-            0.115 * length,
-            ink,
-          );
-          stack(
-            s * beam * 0.25,
-            height,
-            length * 0.39,
-            0.17 * h,
-            0.48 * h,
-            ink,
-          );
-          block(
-            s * beam * 0.25,
-            height + 0.48 * h,
-            length * 0.39,
-            0.45 * h,
-            0.08 * h,
-            0.43 * h,
-            gray,
-          );
-          for (let j = 0; j < 8; j++)
-            block(
-              s * 0.49 * beam,
-              height * 0.55,
-              length * (-0.22 + j * 0.065),
-              0.22,
-              0.72,
-              0.44,
-              ink,
-            );
-          block(
-            s * beam * 0.41,
-            height + h * 1.7,
-            z - length * 0.1,
-            0.26,
-            0.24,
-            0.25,
-            s < 0 ? 0xff3527 : 0x4eff83,
-            3,
-          );
+      for (let i = 0; i < 7; i++) house(9, 9.55, -57 + 14 * i, -46 + 14 * i, 19, rust, 0, { roof: 0x7c3a30 });
+      for (const x of [-1.4, 0, 1.4]) box(x, 10, -6, 0.6, 0.6, 104, x ? gray : 0xb9874a);
+      house(12.2, 12.5, -58, 44, 1.4, steel);
+      if (near) {
+        for (const s of sides)
+          for (let i = 0; i < 9; i++) drum(6 * s, 9.55, -51 + i * 11, 1.1, 0.8, gray);
+        for (let i = 0; i < 12; i++) strip([0, 9, -56 + i * 9], [0, 12.2, -56 + i * 9], 0.35, steel);
+        box(0, 10.6, -4, 21, 0.6, 1, gray);
+        for (const x of [-6, 6]) {
+          drum(x, 9.5, 0, 0.6, 8, orange);
+          strip([x, 17.2, 0], [x * 0.7, 18.5, -13], 0.4, orange);
         }
       }
-      if (near) {
-        rail(
-          -0.37 * beam,
-          height,
-          0.493 * length,
-          0.37 * beam,
-          0.493 * length,
-          h * 0.46,
-          1.75,
-        );
-        block(
-          0,
-          height,
-          length * 0.32,
-          beam * 0.36,
-          h * 0.34,
-          length * 0.11,
-          gray,
-        );
-        block(
-          0,
-          height + h * 0.34,
-          length * 0.32,
-          beam * 0.37,
-          h * 0.08,
-          length * 0.115,
-          ink,
-        );
-        block(0, height + h * 2.18, z - 0.05 * length, 0.35, 0.55, 0.35, gray);
-        block(
-          0,
-          height + h * 2.18 + 0.55,
-          z - 0.05 * length,
-          beam * 0.38,
-          0.17,
-          0.23,
-          ivory,
-        );
+    }
+  } else if (kind === "tug") {
+    house(2.4, 5, -8.6, 4.4, 7.2, ivory, 12, { rake: 0.4, roof: deck });
+    house(5, 5.9, -7.2, -0.6, 5, ivory, 0);
+    // Tall panes on every side, leaning out over the working deck.
+    house(5.9, 7.7, -7.4, -0.8, 5, glass, 1, { rake: -0.6, stern: -0.5, taper: -0.4 });
+    house(7.7, 7.98, -8.6, 0.3, 6.6, ivory, 0, { roof: 0xc9cdc6 });
+    mast(-2.6, 7.98, 5.6, 0.17);
+    for (const s of sides) {
+      house(5, 8.8, 1.3, 3.3, 1.1, ink, 5, { x: s * 2.35, rake: 0.3, stern: 0.1, roof: ink });
+      house(8.8, 9.3, 1.6, 3.2, 1, 0x1a2127, 0, { x: s * 2.35, roof: 0x14181b });
+    }
+    bulwark(-0.18, 0.75, ink, 5);
+    if (near) {
+      for (const s of sides) {
+        for (let j = 0; j < 7; j++) tyre(s, 5.39, 1.5, -4.6 + j * 2.15, 0.5);
+        rail([[s * 3.4, 5, 0.4], [s * 3.4, 5, 4.2]], 0.95, 1.2);
+        rail(edge(s, 0, 0.42), 0.8, 1.5);
+        drum(s * 0.75, 2, 11.4, 0.2, 1.1, ink);
+        drum(s * 2.2, 3.7, -11.4, 0.22, 0.8, ink);
+        box(s * 2.7, 8.1, -7.6, 0.4, 0.4, 0.3, lamp, 3);
       }
-    } else if (near) block(0, height + 5, z + 4, 0.22, 0.25, 13, gray);
+      rail([[-3.4, 5, 4.2], [3.4, 5, 4.2]], 0.95, 1.2);
+      // Towing winch, its drum across the deck, and the gob bar.
+      box(0, 2.1, 6.8, 3.4, 0.5, 2, steel);
+      for (const x of [-1.5, 1.5]) box(x, 2.5, 6.8, 0.3, 1.4, 1.6, 0xd8a63c);
+      house(2.75, 3.7, 6.3, 7.3, 2.7, 0x54483a, 11, { taper: 0, rake: 0.2, stern: 0.2, roof: 0x54483a });
+      box(0, 2.55, 11.4, 2.6, 0.22, 0.24, ink);
+      lights(3.15, 6.7, -7.4, 0.24);
+      drum(-2.9, 5, 2.6, 0.34, 0.95, orange);
+    }
+  } else if (kind === "utility") {
+    house(5.8, 7, -24, 15, 13, ivory);
+    house(7, 10, -23.4, 14, 13, ivory, 6, { rake: 0.8, roof: deck });
+    house(10, 10.6, -22, 0, 10.5, ivory);
+    house(10.6, 12.9, -22.4, -9, 13.4, glass, 1, { rake: -0.9, taper: -0.3 });
+    house(12.9, 13.4, -24, -8, 15.4, ivory);
+    house(10, 16.4, 2, 9, 5, ink, 5, { rake: 1.4, taper: 0.4, roof: ink });
+    house(16.4, 17.2, 3.6, 8.8, 4, 0x1a2127, 0, { roof: 0x14181b });
+    mast(-13, 13.4, 9);
+    bulwark(-0.3, 1.1, ink, 5);
+    if (near) {
+      for (const s of sides) {
+        rail(edge(s, -0.3, 0.5), 1.05, 2.4);
+        rail([[s * 6.2, 10, 1], [s * 6.2, 10, 13.6]], 1.05, 2);
+        drum(s * 3.2, 6.2, -31, 0.4, 1.1, ink);
+      }
+      rail([[-6.2, 10, 13.6], [6.2, 10, 13.6]], 1.05, 2);
+      lights(7.2, 12, -22, 0.36);
+      // Deck crane folded over the stores hatch, and a workboat.
+      drum(0, 5.8, 19, 0.9, 4.4, 0xd8a63c);
+      strip([0, 10, 19], [0, 8.6, 32], 0.5, 0xd8a63c);
+      house(5.8, 6.5, 22, 31, 7, steel);
+      house(10.4, 11.7, 10, 13.4, 2, orange, 0, { x: 4, rake: 0.8, taper: 0.4, roof: 0xff9a47 });
+    }
+  } else if (kind === "launch") {
+    house(1.78, 3.35, -6.6, 7.6, 4.9, ivory, 8, { rake: 1.1, taper: 0.16, roof: 0xd9dad2 });
+    house(3.35, 4.75, -5.4, 0.6, 4.3, glass, 1, { rake: 1.25, stern: 0.1, taper: 0.22 });
+    house(4.75, 4.93, -4.7, 1.3, 4.5, ivory, 0, { rake: 0.3, taper: 0.1, roof: ivory });
+    // Arch for the aerials, swept aft.
+    for (const s of sides) strip([s * 1.75, 4.9, 0.6], [s * 1.35, 6.3, 1.7], 0.16, ivory);
+    box(0, 6.25, 1.8, 2.9, 0.16, 0.42, ivory);
+    mast(1.8, 6.4, 2.6);
+    if (near) {
+      for (const s of sides) {
+        rail(edge(s, -0.49, -0.2, 0.95), 0.75, 1.3);
+        rail(edge(s, 0, 0.5, 0.95), 0.75, 1.5);
+        for (let j = 0; j < 4; j++) {
+          drum(s * 3.43, 0.55, -2 + j * 3, 0.14, 0.85, j % 2 ? 0xf3f3ee : 0x29425c);
+          strip([s * 3.43, 1.35, -2 + j * 3], [s * 3.32, 1.85, -2 + j * 3], 0.03, ivory);
+        }
+        drum(s * 1, 2.05, -11, 0.1, 0.45, ink);
+        box(s * 1.6, 4.95, -4.2, 0.24, 0.2, 0.16, lamp, 3);
+      }
+      rail([[-2.3, 1.95, 13.7], [2.3, 1.95, 13.7]], 0.75, 1.2);
+      for (const x of [-0.8, 0.8]) house(1.8, 2.25, 9.4, 11.6, 1.1, teak, 7, { x, roof: 0x31506b });
+      drum(0, 3.35, 5, 0.42, 0.55, ivory);
+      drum(1.1, 6.4, 1.8, 0.3, 0.42, ivory, 0.12);
+      box(-0.9, 6.42, 1.7, 1.15, 0.12, 0.16, 0xf6f6f2);
+      lights(2.2, 4.1, -4.5, 0.17);
+    }
+  } else {
+    house(1.5, 2.25, -6.4, 3.6, 3.1, ivory, 1, { rake: 1.6, stern: 0.1, taper: 0.3, roof: ivory });
+    // Pole mast, boom under its folded sail, and standing rigging.
+    const step = -2.2, head = 24;
+    house(1.5, head, step - 0.13, step + 0.13, 0.2, 0xdfe3e2, 0, { taper: 0.03, rake: 0.04, stern: 0.04 });
+    house(3.35, 3.55, step, 6.6, 0.18, 0xdfe3e2);
+    house(3.55, 4.2, step + 0.2, 6.3, 0.46, 0xe9e4d2, 0, { taper: 0.17, rake: 0.1, stern: 1.6, roof: 0xe9e4d2 });
+    strip([0, 2.1, -12.6], [0, head - 1, step], 0.1, 0x3b5b76);
+    box(0, head, step, 0.14, 0.2, 0.14, lamp, 3);
+    if (near) {
+      for (const s of sides) {
+        strip([s * 2.8, 1.5, step + 0.5], [s * 1.05, 12.6, step], 0.018, gray);
+        strip([s * 1.05, 12.6, step], [0, head - 0.4, step], 0.018, gray);
+        strip([0, 12.6, step], [s * 1.05, 12.6, step], 0.05, 0xdfe3e2);
+        rail(edge(s, -0.49, 0.5, 0.95), 0.6, 2);
+        drum(s * 1.5, 1.55, 6.2, 0.12, 0.25, 0xcfd4d3);
+      }
+      strip([0, 1.6, 12.8], [0, head - 0.2, step], 0.018, gray);
+      house(1.52, 1.8, 4, 10.6, 2.9, teak, 7, { roof: 0x2b3438 });
+      house(1.7, 2.6, 8.6, 8.8, 0.3, ivory);
+      drum(0, 2.2, 8.4, 0.5, 0.05, 0xb9c1c0);
+      strip([0, 1.6, 12.8], [0, 3.4, 12.95], 0.04, ivory);
+      lights(0.5, 2.3, -12, 0.14);
+    }
   }
   return {
     length,

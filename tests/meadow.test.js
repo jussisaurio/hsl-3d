@@ -5,17 +5,14 @@ import { sampleTile, localHeight } from "../surface.js";
 
 const patch = bladePatch(),
   { position, uv, blade } = patch.attributes;
-assert(patch.index.count / 3 <= 1024);
+assert(patch.index.count / 3 <= 968);
 assert.equal(position.count, blade.count);
 assert.equal(position.count, uv.count);
 assert(patch.index.array.every((k) => k >= 0 && k < position.count));
 assert(uv.array.every((v) => v >= 0 && v <= 1));
 assert.deepEqual(bladePatch().attributes.position.array, position.array);
-const grid = sampleTile(
-  0,
-  0,
-  (x, z) => Math.sin(x * 0.15) * Math.cos(z * 0.13) * 2,
-);
+const relief = (x, z) => Math.sin(x * 0.15) * Math.cos(z * 0.13) * 2;
+const grid = sampleTile(0, 0, relief);
 const mask = new Uint8Array((768 * 768) / 8);
 globalThis.document = {
   createElement() {
@@ -35,14 +32,13 @@ try {
   for (const compact of [false, true]) {
     const entry = {
       compact,
-      grid,
       group: new T.Group(),
       ground: {
         position: new T.Vector3(),
         material: { uniforms: { aerial: {}, base: {} } },
       },
     };
-    const update = lawn(entry, mask);
+    const update = lawn(entry, mask, relief);
     const camera = { position: new T.Vector3(40, 3, 40) };
     update(camera);
     assert(!entry.blades.visible);

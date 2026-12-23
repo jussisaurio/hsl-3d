@@ -1,12 +1,14 @@
 import * as T from "three";
 import { daylight } from "./lighting.js";
-import { waveTime } from "./look.js";
+import { waveTime, wakeUniforms } from "./look.js";
 import { maxVessels } from "./ais-data.js";
 
-// One narrow instanced patch per moving ship. Sea-level depth testing
-// clips foam at raised quays. Suppress stale, drifting and astern wakes.
+// One narrow instanced patch per moving ship, from the stem to the end of
+// the wake. Sea-level depth testing clips foam at raised quays. Suppress
+// stale, drifting and astern wakes.
 export function shipWash() {
-  const geometry = new T.PlaneGeometry(1, 1);
+  // A strip that widens with the wake, in shares of its width and length.
+  const geometry = new T.PlaneGeometry(1, 1, 1, 4);
   geometry.rotateX(-Math.PI / 2);
   const material = new T.ShaderMaterial({
     transparent: true,
@@ -14,38 +16,56 @@ export function shipWash() {
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
-    uniforms: { waveTime, daylight },
+    uniforms: { waveTime, daylight, waveField: wakeUniforms.waveField },
     vertexShader: `
-    varying vec2 st;
-    varying float power;
+    varying vec2 sea,at;
+    flat varying vec4 ship;
     void main(){
-      st=position.xz+vec2(0.,.5);
-      power=instanceColor.r;
-      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      // Speed, half beam and length travel with the patch.
+      vec2 size=vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
+      float t=position.z+.5;
+      vec3 q=position;
+      q.x*=mix(.16+instanceColor.g/size.x*1.6,1.,t);
+      ship=vec4(instanceColor.rgb,size.y);
+      at=vec2(q.x*size.x,t*size.y-3.);
+      vec4 world=modelMatrix*instanceMatrix*vec4(q,1.);
+      sea=world.xz;
+      gl_Position=projectionMatrix*viewMatrix*world;
     }`,
     fragmentShader: `
     uniform bool daylight;
     uniform float waveTime;
-    varying float power;
-    varying vec2 st;
-    float hash(vec2 p){
-      vec3 a=fract(vec3(p.xyx)*.1031);
-      a+=dot(a,a.yzx+33.33);
-      return fract((a.x+a.y)*a.z);
-    }
-    float noise(vec2 p){
-      vec2 i=floor(p),f=fract(p);
-      f=f*f*(3.-2.*f);
-      return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
-    }
+    uniform sampler2D waveField;
+    varying vec2 sea,at;
+    flat varying vec4 ship;
     void main(){
-      vec2 p=st*vec2(32.,74.)-vec2(0.,waveTime*3.);
-      float spray=noise(p)+.5*noise(p*2.7);
-      float edge=abs(st.x)-st.y*.37-.075+(spray-.75)*.048;
-      float crest=exp(-abs(edge)*43.);
-      float churn=exp(-abs(abs(st.x)-.052)/(.045+.16*st.y))*(1.-st.y);
-      float foam=(.43*crest+churn)*spray*power*smoothstep(0.,.09,st.y)*(1.-smoothstep(.34,1.,st.y));
-      gl_FragColor=vec4(daylight?vec3(.8,.95,.94)*skyLight:vec3(.34,.48,.56),min(.82,foam));
+      float x=abs(at.x), y=at.y, power=ship.x, beam=ship.y, hull=ship.z;
+      float aft=max(0.,y-hull*.94), last=ship.w-hull;
+      // Foam stays where it was made: sample it in sea coordinates.
+      vec4 lace=texture2D(waveField,sea/7.3)-.5;
+      vec4 torn=texture2D(waveField,sea.yx/23.+vec2(.01,-.02)*waveTime)-.5;
+      float grain=clamp(.42+1.5*lace.w+1.1*lace.z+1.4*torn.z,0.,1.);
+      float side=beam*smoothstep(-1.,hull*.17,y)*(1.-.15*smoothstep(hull*.8,hull,y));
+      // Bow wave: thrown off the stem and leaning back at the Kelvin angle,
+      // broken into short feathered crests further out.
+      float arm=side*.92+max(0.,y-hull*.05)*.30+torn.z*(1.5+.03*y);
+      float feather=.55+.45*cos((y-x*1.41)*6.2832/(5.+3.5*power*3.)+torn.w*3.);
+      float crest=exp(-abs(x-arm)/(.35+.10*beam+.013*y))*mix(1.,feather,smoothstep(.25,1.,y/hull));
+      crest*=smoothstep(-2.,2.,y)*(1.-smoothstep(hull*.6,hull+last*.75,y));
+      float hem=exp(-max(0.,x-side)/(.22+.07*beam))*smoothstep(0.,3.,y)*(1.-smoothstep(hull*.92,hull*1.02,y));
+      // Propeller race: dense behind the transom, then two fading seams.
+      float width=beam*.62+aft*.05;
+      float race=exp(-pow(x/width,2.)*1.7)*exp(-aft/(9.+last*.13))*step(.01,aft);
+      float seams=exp(-abs(x-width)/(.5+.022*aft))*smoothstep(0.,beam*2.,aft)*(1.-smoothstep(last*.35,last,aft))*.6;
+      float foam=(crest*.95+hem*.6+race*1.5+seams)*(.25+1.15*grain);
+      foam=smoothstep(.16,.95,foam)*power;
+      // Aerated water stays pale green long after the bubbles have gone.
+      float milk=power*.34*exp(-pow(x/(width*1.25),2.))*(1.-smoothstep(last*.3,last,aft))*step(.01,aft);
+      float alpha=min(.9,foam+milk*(1.-foam));
+      if(alpha<.004)discard;
+      vec3 white=daylight?vec3(.86,.94,.93)*skyLight:vec3(.34,.44,.52);
+      vec3 green=daylight?vec3(.22,.45,.42)*skyLight:vec3(.06,.12,.16);
+      gl_FragColor=vec4(mix(green,white,foam/max(.004,alpha)),alpha);
     }`,
   });
   const mesh = new T.InstancedMesh(geometry, material, maxVessels);
@@ -68,15 +88,16 @@ export function shipWash() {
     )
       return;
     const yaw = (t.angle * Math.PI) / 180;
-    const len = Math.min(210, t.speed * 16 + t.width * 1.6),
-      offset = 0.47 * t.length + 0.5 * len;
+    const tail = Math.min(420, t.speed * 24 + t.width * 3),
+      len = t.length + 3 + tail,
+      offset = 0.5 * len - 0.5 * t.length - 3;
     m.position.set(
       t.x - Math.sin(yaw) * offset,
       0.03,
       t.z + Math.cos(yaw) * offset,
     );
     m.rotation.y = -yaw;
-    m.scale.set(t.width * 1.85 + len * 0.48, 1, len);
+    m.scale.set(t.width * 1.3 + len * 0.66, 1, len);
     m.updateMatrix();
     mesh.setMatrixAt(mesh.count, m.matrix);
     mesh.setColorAt(
@@ -84,8 +105,8 @@ export function shipWash() {
       tint.setRGB(
         Math.min(1, (t.speed - 0.7) * 0.23) *
           Math.max(0, Math.min(1, (2600 - dist) / 800)),
-        0,
-        0,
+        t.width / 2,
+        t.length,
       ),
     );
   }

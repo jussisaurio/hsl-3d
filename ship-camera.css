@@ -15,7 +15,7 @@
   width: max-content;
   max-width: min(390px, 92%);
   font-size: 14px;
-  color: white;
+  color: var(--fg);
 }
 .ship-camera strong {
   white-space: nowrap;
@@ -23,12 +23,12 @@
   text-overflow: ellipsis;
 }
 .ship-camera small {
-  color: #c7ddee;
+  color: var(--fg-2);
   font-size: 11px;
 }
 .ship-camera span {
   grid-area: 1 / 2 / 3;
-  color: #90efe7;
+  color: var(--good);
   font-size: 12px;
 }
 body.on-trip #viewport .ship-camera {

@@ -24,12 +24,12 @@ for (let i = 0; i < 500; i++) {
     assert.equal(
       markerOverlap(places, pins, x, y, w, wide),
       places.some(
-        (a) => Math.abs(a.x - x) < w + 52 && Math.abs(a.y - y) < 24,
+        (a) => Math.abs(a.x - x) < w + 80 && Math.abs(a.y - y) < 28,
       ) ||
         pins.some(
           (a) =>
-            Math.abs(a.x - x) < w + a.w + (wide ? 62 : 16) &&
-            Math.abs(a.y - y) < (wide ? 85 : 51),
+            Math.abs(a.x - x) < w + a.w + (wide ? 62 : 30) &&
+            Math.abs(a.y - y) < (wide ? 85 : 58),
         ),
     );
   }

@@ -1,4 +1,3 @@
-import { snowGLSL } from "./snow.js";
 import { tileSize } from "./domain/grid.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import * as T from "three";
@@ -40,7 +39,6 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
     uniform vec4 hands;
     uniform sampler2D aerial,grain;
     ${atmosphereGLSL}
-${snowGLSL}
 ${sunlightGLSL}
     varying vec4 surface;
     varying vec3 n, p, o, on;
@@ -285,7 +283,7 @@ ${sunlightGLSL}
         }
       }
       #ifdef SNOW
-      if(kind<2.5||(kind>4.5&&kind<12.5)||(kind>13.5&&kind<14.5)||kind>15.5)col=snowOn(col,N,daylight?sun:0.,p.xz);
+      if(kind<2.5||(kind>4.5&&kind<12.5)||(kind>13.5&&kind<14.5)||kind>15.5)col=snowOn(col,N,view);
       #endif
       gl_FragColor=vec4(airlight(view,col),1.);
     }`,

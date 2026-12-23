@@ -3,19 +3,18 @@ import assert from "node:assert/strict";
 import { readFileSync as read, readdirSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { packWindows, readWindows } from "../window-records.js";
-import { detailIndex, compactIndex } from "../detail-index.js";
+import { detailIndex } from "../detail-index.js";
 
 const pages = process.argv.includes("--pages");
 const root = "dist-pages/";
 const load = (key) =>
   key.endsWith(".pack") ? gunzipSync(read(root + key)) : read(root + key);
-let files, compact;
+let files;
 if (pages) {
   const index = readdirSync(root + "assets").find((s) =>
     /^data-.*\.js$/.test(s),
   );
   files = (await import("../dist-pages/assets/" + index)).default;
-  compact = JSON.parse(load(files[compactIndex]));
   Object.assign(files, JSON.parse(load(files[detailIndex])));
 }
 assert.throws(() => packWindows(new Uint8Array(31)));
@@ -43,7 +42,6 @@ for (const kind of ["openings", "night"]) {
     let size = Math.min(original, gzipSync(encoded, { level: 9 }).length);
     if (pages) {
       const key = files[path];
-      if (kind === "openings") assert.equal(compact[path], key);
       size = read(root + key).length;
       const records = readWindows(Uint8Array.from(load(key)).buffer);
       assert.deepEqual(Buffer.from(records.buffer), source, path);

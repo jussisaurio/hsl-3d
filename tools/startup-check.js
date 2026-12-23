@@ -1,4 +1,5 @@
 import { installCrowd } from "../crowd.js";
+import { person } from "../pedestrian-model.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -18,7 +19,7 @@ try {
     add(far, near) {
       indices = near.geometry.index.count;
     },
-  });
+  })(person(true), person());
   await page.addInitScript((count) => {
     window.frameTimes = [];
     window.late = [];

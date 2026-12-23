@@ -1,12 +1,9 @@
-// Split a surveyed building sheet into whole walls. Each wall gets one
-// record that the facade shader lays its architecture out on:
-//  0: start x, start z, base y, seed
-//  1: direction x, direction z, width, height
-//  2: colour, style
+import { layoutWall, recordFloats, recordTexels, styles } from "./wall-layout.js";
+import { paintsOf, quarterStyle } from "./wall-dress.js";
 import { plainWall } from "./domain/monuments.js";
 
-export const recordTexels = 3;
-export const styles = { classic: 0, stucco: 1, brick: 2, ribbon: 3, glass: 4, timber: 5, blank: 6 };
+// Split a surveyed building sheet into whole walls. Each wall gets one
+// record that the facade shader lays its architecture out on.
 const weld = 50;
 
 export function hash(x, z) {
@@ -84,16 +81,6 @@ export function segmentWalls(mesh) {
   return { owner, walls };
 }
 
-// Painted render in Helsinki. Photographs only choose among these, which
-// removes the blue afternoon shade and compression noise they contain.
-const paints = [
-  [0.86, 0.74, 0.50], [0.88, 0.80, 0.63], [0.83, 0.66, 0.47], [0.80, 0.60, 0.48],
-  [0.78, 0.71, 0.60], [0.86, 0.82, 0.74], [0.84, 0.82, 0.77], [0.79, 0.80, 0.72],
-  [0.76, 0.79, 0.81], [0.82, 0.53, 0.42], [0.92, 0.89, 0.82], [0.80, 0.68, 0.60],
-  [0.90, 0.77, 0.58], [0.84, 0.62, 0.40], [0.88, 0.72, 0.66], [0.93, 0.85, 0.68],
-];
-const bricks = [[0.56, 0.29, 0.22], [0.62, 0.36, 0.26], [0.50, 0.27, 0.22], [0.70, 0.52, 0.36]];
-
 function survey(wall, { vertices: v, indices }, image) {
   const samples = [];
   if (image) for (const i of wall.members) {
@@ -121,45 +108,56 @@ function survey(wall, { vertices: v, indices }, image) {
   return { mean, level, blue };
 }
 
+// Photographs only choose among the paints of a tradition, which removes
+// the blue afternoon shade and compression noise they contain.
 function dress(wall, look, seed) {
   const width = wall.u1 - wall.u0, height = wall.y1 - wall.y0;
   const mean = look?.mean, level = Math.max(0.05, look?.level ?? 0.5);
   const warmth = mean ? (mean[0] - mean[2]) / level : 0.3;
-  let style = height < 7.5 && width < 15 ? styles.timber : height > 12 && seed < 0.55 ? styles.classic : styles.stucco;
-  if (mean && warmth > 0.52 && level < 0.52) style = styles.brick;
-  else if (look?.blue > 0.13 && height > 9) style = width > 12 ? styles.glass : styles.ribbon;
-  else if (look?.blue > 0.075 && height > 9 && width > 16) style = styles.ribbon;
-  if (width < 2.1 || height < 2.6) style = styles.blank;
-  const set = style === styles.brick ? bricks : paints;
-  let color = set[(seed * set.length) | 0];
-  if (mean) {
-    // Nearest hue at equal brightness, with a little chance between ties.
-    // A wall photographed in shade says little about its paint. Lean on the
-    // seed there and on the photograph in sunlight.
-    const trust = mean[2] > mean[0] - 0.02 && !look.blue ? 0.12 : 1;
-    let best = Infinity;
-    for (const [i, paint] of set.entries()) {
-      const l = paint[0] * 0.26 + paint[1] * 0.65 + paint[2] * 0.09;
-      let d = 0.22 * trust * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.09 * hash(seed * 91, i);
-      for (let k = 0; k < 3; k++) d += Math.abs(paint[k] / l - mean[k] / level - [0.04, 0, -0.08][k]) * 0.3 * trust;
-      if (d < best) { best = d; color = paint; }
-    }
+  let style = quarterStyle(wall.x, wall.z, hash(seed * 57, 3));
+  const old = style <= styles.stucco;
+  // Sheds and pavilions carry no street architecture.
+  if (height < 7.5) style = width < 15 && !old ? styles.timber : styles.stucco;
+  else if (mean && warmth > 0.52 && level < 0.52) style = styles.brick;
+  // Shade photographs blue. Old quarters have little curtain wall to find.
+  else if (look?.blue > (old ? 0.21 : 0.13) && height > 9) style = width > 12 ? styles.glass : styles.ribbon;
+  else if (!old && look?.blue > 0.075 && height > 9 && width > 16) style = styles.ribbon;
+  else if (old && height > 32) style = styles.panel;
+  return { color: pickPaint(paintsOf(style), look, level, seed), style };
+}
+
+function pickPaint(set, look, level, seed) {
+  if (!look) return set[(seed * set.length) | 0];
+  // Nearest hue at equal brightness, with a little chance between ties.
+  // A wall photographed in shade says little about its paint. Lean on the
+  // seed there and on the photograph in sunlight.
+  const { mean, blue } = look, trust = mean[2] > mean[0] - 0.02 && !blue ? 0.12 : 1;
+  let best = Infinity, color;
+  for (const [i, paint] of set.entries()) {
+    const l = paint[0] * 0.26 + paint[1] * 0.65 + paint[2] * 0.09;
+    let d = 0.22 * trust * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.12 * hash(seed * 91, i);
+    for (let k = 0; k < 3; k++) d += Math.abs(paint[k] / l - mean[k] / level - [0.04, 0, -0.08][k]) * 0.3 * trust;
+    if (d < best) { best = d; color = paint; }
   }
-  if (style === styles.ribbon) color = color.map((c) => c * 0.35 + 0.55);
-  if (style === styles.glass) color = [0.42, 0.45, 0.47];
-  return { color, style };
+  return color;
 }
 
 // Corners join walls of one house. Give those a single paint and style.
-function households(walls) {
+// Compare the eaves where the walls meet, so a gable joins its long sides.
+function households(walls, { vertices: v, indices }) {
   const corners = new Map(), parent = walls.map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   for (const [i, w] of walls.entries()) {
-    const width = w.u1 - w.u0;
-    for (const [x, z] of [[w.x, w.z], [w.x + w.tx * width, w.z + w.tz * width]]) {
-      const key = Math.round(x * 2) + "," + Math.round(z * 2), list = corners.get(key) ?? [];
-      for (const j of list) if (Math.abs(walls[j].y1 - w.y1) < 1.2) parent[find(i)] = find(j);
-      list.push(i);
+    const ends = [-Infinity, -Infinity];
+    for (const m of w.members) for (let k = 0; k < 3; k++) {
+      const o = indices[m * 3 + k] * 5, u = v[o] * w.tx + v[o + 2] * w.tz;
+      if (u < w.u0 + 0.3) ends[0] = Math.max(ends[0], v[o + 1]);
+      if (u > w.u1 - 0.3) ends[1] = Math.max(ends[1], v[o + 1]);
+    }
+    for (const [end, u] of [0, w.u1 - w.u0].entries()) {
+      const key = Math.round((w.x + w.tx * u) * 2) + "," + Math.round((w.z + w.tz * u) * 2), list = corners.get(key) ?? [];
+      for (const [j, top] of list) if (Math.abs(top - ends[end]) < 1.2) parent[find(i)] = find(j);
+      list.push([i, ends[end]]);
       corners.set(key, list);
     }
   }
@@ -168,7 +166,7 @@ function households(walls) {
 
 export function wallFrames(mesh, image) {
   const { owner, walls } = segmentWalls(mesh);
-  const home = households(walls), leaders = new Map();
+  const home = households(walls, mesh), leaders = new Map();
   for (const [i, wall] of walls.entries()) {
     const best = leaders.get(home[i]);
     if (!best || wall.area > walls[best].area) leaders.set(home[i], i);
@@ -179,17 +177,31 @@ export function wallFrames(mesh, image) {
     dressed.set(house, { ...dress(w, survey(w, mesh, image), hash(w.x, w.z)), seed: hash(w.x, w.z) });
   }
   const height = Math.max(1, Math.ceil(walls.length / 256));
-  const records = new Float32Array(256 * recordTexels * height * 4);
+  const records = new Float32Array(256 * recordFloats * height);
   for (const [i, w] of walls.entries()) {
     const { color, style, seed } = dressed.get(home[i]);
     const width = w.u1 - w.u0, tall = w.y1 - w.y0;
     const plain = plainWall(w.x, w.z, tall);
     const own = width < 2.1 || tall < 2.6 || plain ? styles.blank : style;
-    const y = (i / 256) | 0;
     records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...(plain ?? color), own],
-      (y * 256 * recordTexels + (i % 256) * recordTexels) * 4);
+      i * recordFloats);
   }
-  return { ...splitVertices(mesh, owner), records, recordRows: height };
+  const whole = Uint8Array.from(walls, (w) => w.area > 0.93 * (w.u1 - w.u0) * (w.y1 - w.y0));
+  return { ...splitVertices(mesh, owner), records, recordRows: height, whole };
+}
+
+// Foundations reach below the street. Storeys start at the pavement, and
+// penthouses keep their height above it.
+export function groundWalls({ records, whole }, heightAt) {
+  for (let i = 0; i < whole.length; i++) {
+    const o = i * recordFloats, width = records[o + 6];
+    const x = records[o] + records[o + 4] * width * 0.5, z = records[o + 1] + records[o + 5] * width * 0.5;
+    const above = heightAt(x, z) - records[o + 2];
+    const rise = Math.max(0, Math.min(records[o + 7] - 2.4, above));
+    records[o + 2] += rise;
+    records[o + 7] -= rise;
+    layoutWall(records, o, Math.max(0, -above), whole[i] === 1);
+  }
 }
 
 // Vertices on a shared corner belong to one wall each.
@@ -219,5 +231,7 @@ function splitVertices({ vertices, normals, indices }, owner) {
     v.set(vertices.subarray(at * 5, at * 5 + 5), (used + i) * 5);
     n.set(normals.subarray(at * stride, at * stride + stride), (used + i) * stride);
   }
-  return { vertices: v, normals: n, indices: next, wall: Float32Array.from(wall) };
+  // Most sheets fit 16-bit indices. 65535 is reserved for primitive restart.
+  const packed = wall.length <= 65535 ? Uint16Array.from(next) : next;
+  return { vertices: v, normals: n, indices: packed, wall: Float32Array.from(wall) };
 }

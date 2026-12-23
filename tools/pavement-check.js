@@ -41,13 +41,10 @@ try {
   await page.waitForTimeout(3800);
   const suffix = await page.evaluate(() =>
     navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4
-      ? "-512"
+      ? "-256"
       : "",
   );
-  assert.deepEqual(maps.sort(), [
-    ["/paving/asphalt" + suffix + ".webp", 200],
-    ["/paving/slab" + suffix + ".webp", 200],
-  ]);
+  assert.deepEqual(maps, [["/paving/surfaces" + suffix + ".webp", 200]]);
   if ((await page.locator("#lighting").textContent()) === "Day")
     await page.click("#lighting");
   for (const light of ["day", "night"]) {
@@ -94,7 +91,7 @@ try {
     });
     if (light === "day") await page.click("#lighting");
   }
-  assert.equal(maps.length, 2);
+  assert.equal(maps.length, 1);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

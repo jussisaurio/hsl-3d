@@ -65,7 +65,7 @@ if (instrumented) {
                 for(let j=0;j<used;j++) row[2] += counts[j] * mesh.count / 3;
               }
               g.setDrawRange(used ?`);
-          if (id.endsWith("/street-irradiance.js")) {
+          if (id.endsWith("/lamp-field.js")) {
             return src
               .replace(
                 "  sums.fill(0);",

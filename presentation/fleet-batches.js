@@ -3,8 +3,6 @@ import * as T from "three";
 import { vehicleProfiles } from "../domain/fleet-assets.js";
 import { detail } from "../domain/fleet-detail.js";
 import { clipCarriage } from "../carriage-view.js";
-import { carriageLighting } from "../carriage-light.js";
-import { cabLighting } from "../cab-light.js";
 import { fleetCapacity, vehicleInstances } from "../fleet-instances.js";
 import { mirrorRadius } from "../fleet-envelope.js";
 import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
@@ -51,7 +49,7 @@ function variant({ vertexShader, fragmentShader, uniforms, defines }, flag) {
 
 // Pending programs and partial meshes never appear in the render list.
 // A successful publication is also the only signal the camera needs.
-export function fleetBatches({ scene, paint, link, dashboard }) {
+export function fleetBatches({ scene, paint, link, furnish }) {
   const active = new Map(),
     pending = new Set(),
     shells = new Map();
@@ -118,13 +116,7 @@ export function fleetBatches({ scene, paint, link, dashboard }) {
       glass.renderOrder = 3;
       glass.count = 0;
       mesh.glazing = glass;
-      const lighting = rail ? carriageLighting(layout) : cabLighting(mode);
-      material.uniforms = {
-        ...material.uniforms,
-        ...lighting.uniforms,
-        ...dashboard.uniforms,
-      };
-      mesh.loadLight = lighting.load;
+      mesh.loadLight = furnish?.()?.(mode, material, transparent, layout);
       configure(mesh, mode, true, parts.body, parts.glass);
       if (parts.body.boxes) clipCarriage(mesh, parts.body.boxes, coaches[mode]);
       staging.add(mesh, glass);

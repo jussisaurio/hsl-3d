@@ -1,6 +1,6 @@
 import { vehicleFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
-import { rider } from "./passengers.js";
+import { passenger } from "./seated-passenger.js";
 
 import { ferryLayout } from "./domain/ferry.js";
 
@@ -13,7 +13,7 @@ function promenade(part, riders) {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, seed, 0);
       part(g, px, py, pz, colour, vehicleFinish.matte);
     }
-    rider(seated, x, y, z, direction, seed);
+    passenger(seated, x, y, z, direction, seed);
     for (const side of [-1, 1]) {
       const leg = x + side * 0.094;
       seated(
