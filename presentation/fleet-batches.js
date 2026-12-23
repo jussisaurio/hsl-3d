@@ -112,6 +112,8 @@ export function fleetBatches({ scene, paint, link, furnish }) {
 
       const mesh = own(new T.InstancedMesh(body, material, fleetCapacity));
       const glass = own(new T.InstancedMesh(pane, transparent, 1));
+      // Seats and walls hide most of the street. Draw them before it.
+      mesh.renderOrder = -4;
       glass.frustumCulled = false;
       glass.renderOrder = 3;
       glass.count = 0;

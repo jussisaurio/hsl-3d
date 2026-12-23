@@ -357,9 +357,10 @@ const cabinFinish = `
        // the hollows and grey slush by the doors when there is snow.
        float well=max(1.-smoothstep(.25,.5,x),smoothstep(.45,.7,-local.x)*.8);
        float blot=sin(local.x*9.+2.1*sin(local.z*3.7))*sin(local.z*5.3+1.7*sin(local.x*6.1))+.35*sin(local.z*17.+3.*sin(local.x*13.));
-       float pool=smoothstep(.1,.35,blot)*well*wet;
-       c*=1.-.16*wet*well-.3*pool;
-       gloss+=wet*well*(.05+.3*fres)+pool*(.1+.35*fres);
+       // Broad soft edges. A wet floor changes in shine far more than in colour.
+       float pool=smoothstep(-.1,1.,blot)*well*wet;
+       c*=1.-.14*wet*well-.13*pool;
+       gloss+=wet*well*(.04+.3*fres)+pool*(.05+.4*fres);
        float slush=frost*well*smoothstep(.75,.95,blot+.5*chip.z);
        c=mix(c,fill*vec3(.5,.52,.55),.6*slush);
      }
