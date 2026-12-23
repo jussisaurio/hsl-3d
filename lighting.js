@@ -39,6 +39,7 @@ export const celestial = {
 let epoch = 0;
 const shown = { mix: 0, lamps: 1, elevation: 90, ray: [...referenceSun] };
 export const skyEpoch = () => epoch;
+export const bumpSky = () => { epoch++; };
 export const lampsLit = () => sky.lampMix.value > 0;
 // Both sets of materials contribute to the picture.
 export const inTwilight = () => lampsLit() && sky.dayMix.value > 0;

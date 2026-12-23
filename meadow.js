@@ -96,6 +96,9 @@ export function lawn(entry, mask) {
   attribute vec4 blade;
   varying vec3 color; varying vec2 bladeUV;
   void main(){
+   #ifdef SNOW
+   if(snowCover>.25){gl_Position=vec4(2.,2.,2.,1.);return;}
+   #endif
    vec2 cell=instanceMatrix[3].xz;
    vec2 t=fract(position.xz+instanceMatrix[1].xy);
    vec2 point=cell+2.*t;

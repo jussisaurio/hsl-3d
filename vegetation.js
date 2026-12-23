@@ -219,6 +219,17 @@ const fineMaterial = new T.ShaderMaterial({
         illumination=vec3(beam*max(ndl,0.),transmission,occlusion);
         tint=daylight?base*vec3(.64,.74,.72):base*vec3(.31,.38,.68);
       }
+      #ifdef SNOW
+      if(!wood&&!pine){
+        // Broadleaf crowns stand bare. The branch mesh stays.
+        detail*=1.-snowCover;
+        if(detail<.03){gl_Position=vec4(2.,2.,2.,1.);return;}
+      }else{
+        float load=snowCover*smoothstep(.1,.75,n.y)*(wood?.75:.85);
+        tint=mix(tint,daylight?vec3(.80,.85,.91)*(.72+.28*beam):vec3(.17,.21,.31),load);
+        if(!wood)illumination.xy*=1.-.8*load;
+      }
+      #endif
       if(!daylight){
         float pool=streetLight(center,world.xyz,n);
         tint+=pool*(wood?vec3(.39,.245,.14):vec3(.53,.44,.092));
@@ -473,6 +484,14 @@ const material = new T.ShaderMaterial({
         camera.xy+=offset.xy*radius*extent*spread;
         growth=mat3(instanceMatrix)*anchor/radius;
         tint=fract(instanceColor)*(daylight?vec3(1.):vec3(.39,.50,.84));
+        #ifdef SNOW
+        float crown=smoothstep(-.25,.75,growth.y);
+        if(conifer)tint=mix(tint,daylight?vec3(.78,.83,.88):vec3(.17,.21,.31),snowCover*.72*crown);
+        else{
+          tint=mix(tint,(daylight?vec3(.37,.335,.32):vec3(.10,.108,.145))*(1.+.55*crown),snowCover);
+          coverage*=1.-.62*snowCover;
+        }
+        #endif
       }
       if(daylight&&nearWeight>0.){
         float sky=exposureAt(world.xyz,vec3(0.,1.,0.),1.);

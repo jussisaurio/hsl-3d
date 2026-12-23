@@ -71,6 +71,7 @@ import {
   waveTime,
   wakeUniforms,
 } from "./look.js";
+import { snowGLSL } from "./snow.js";
 import * as T from "three";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
@@ -81,6 +82,7 @@ varying vec2 st;
 varying vec3 eyeVector;
 #define dist length(eyeVector)
 ${atmosphereGLSL}
+${snowGLSL}
 ${sunlightGLSL}
 #ifdef STATION
 ${palacePaving}
@@ -160,6 +162,9 @@ void main(){
  col*=vec3(.68,.754,.861);
  col+=vec3(.038,.054,.072)*pow(1.-abs(normalize(eyeVector).y),2.);
  }
+ #ifdef SNOW
+ col=snowOn(col,n,sunlight/max(.3,sunVector.y),pos.xz);
+ #endif
  if(n.y<0.)col*=.32;
  }else if(st.y<0.){
  float stone=.24+.021*sin(dot(pos,vec3(13.71,17.1,7.23)));
@@ -241,6 +246,9 @@ void main(){
  float rim=1.-smoothstep(.23-aa,.23+aa,depth);
  float shade=1.-smoothstep(.18-aa,.18+aa,abs(depth-.38));
  col=mix(col*(1.-.32*shade),daylight?vec3(.38,.39,.395)*(.76+sunlight):vec3(.14,.16,.21),rim*(1.-smoothstep(.32,1.2,aa)));
+ #ifdef SNOW
+ col=mix(col,snowTone(col,sunlight),rim*.8*snowCover*(1.-smoothstep(.32,1.2,aa)));
+ #endif
  }
  gl_FragColor=atmosphere(col);
 }`,
@@ -318,6 +326,11 @@ function groundMesh(entry, data, tex) {
  // Land cover comes from the tile before the aerial survey is blended.
  // The aerial view supplies larger variations in grass and gravel.
  float park=smoothstep(.027,.083,c.g-c.r)*(1.-smoothstep(.0,.04,c.b-c.g));
+ #ifdef SNOW
+ // Beyond the street geometry, cleared roads come from the map colours.
+ float cleared=daylight?smoothstep(-.015,.01,c.b-c.r)*(1.-smoothstep(.56,.64,c.g)):smoothstep(.03,.10,c.r-c.b);
+ cleared*=smoothstep(170.,460.,dist);
+ #endif
  c=survey(c,st,1.-water);
  vec2 p=pos.xz;
  vec2 dx=dFdx(p),dy=dFdy(p);
@@ -437,6 +450,13 @@ function groundMesh(entry, data, tex) {
    float fade=1.-smoothstep(0.,2.8,max(max(-q.x-96.,q.x-63.),max(q.y-19.,-q.y-19.)));
    c=mix(c,paving,fade);
  }
+ #endif
+ #ifdef SNOW
+ float trodden=1.-.55*smoothstep(-.1,.25,field+.6*soil)*(1.-park);
+ float white=snowPatch(pos.xz*.6)*(1.-water)*mix(1.,.16,cleared)*mix(.80*trodden,.96,park);
+ vec3 powder=daylight?vec3(.865,.885,.915):vec3(.115,.155,.245)+c*vec3(1.25,1.12,1.);
+ powder*=clamp(1.+relief*(daylight?.55:.3),.75,1.12)*(1.+.10*soil+.07*field);
+ c=mix(c,powder,white);
  #endif
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
@@ -589,11 +609,17 @@ async function firstBlocks(){
         vec3 wall=mix(vec3(.65,.55,.44),vec3(.85,.82,.75),paint);
         c=mix(wall,vec3(.25,.30,.34)+.11*paint,roof);
         c*=.64+.57*max(0.,dot(n,sunVector));
+        #ifdef SNOW
+        c=mix(c,snowTone(c,dot(n,sunVector)),roof*.9*snowCover);
+        #endif
       }else{
         c=mix(vec3(.091,.123,.19),vec3(.14,.18,.243)+paint*.046,roof);
         vec2 uv=vec2(dot(pos.xz,vec2(n.z,-n.x))*.29,pos.y*.28);
         vec2 cell=abs(fract(uv)-.5);
         float lit=step(.81,fract(dot(floor(uv),vec2(.391,.739))));
+        #ifdef SNOW
+        c=mix(c,snowTone(c,0.),roof*.9*snowCover);
+        #endif
         c+=vec3(.55,.35,.15)*lit*(1.-roof)*(1.-smoothstep(.17,.33,max(cell.x,cell.y)));
       }
       gl_FragColor=atmosphere(c);
@@ -878,6 +904,9 @@ const backdrop = regionalBackdrop({
    c=mix(c,vec3(.54,.515,.476),road);
    c*=clamp(.93+dot(n,sunVector)-sunVector.y,.60,1.24);
  }else c*=.77;
+ #ifdef SNOW
+ c=mix(c,snowTone(c,.9),.86*snowCover);
+ #endif
  groundSun(1.);
  selfLit=sea;
  gl_FragColor=atmosphere(mix(c,water,sea));

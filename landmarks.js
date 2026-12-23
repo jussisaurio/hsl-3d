@@ -1,3 +1,4 @@
+import { snowGLSL } from "./snow.js";
 import { tileSize } from "./domain/grid.js";
 import { uploadSlot } from "./uploads.js";
 import { localHour } from "./helsinki-time.js";
@@ -60,6 +61,7 @@ const material = new T.ShaderMaterial({
     uniform vec4 hands;
     uniform sampler2D aerial,grain;
     ${atmosphereGLSL}
+${snowGLSL}
 ${sunlightGLSL}
     varying vec4 surface;
     varying vec3 n, p;
@@ -209,6 +211,9 @@ ${sunlightGLSL}
         float edge = pow(1.-clamp(dot(N,normalize(view)),0.,1.),3.);
         col += vec3(.6,.81,1.)*(spec*.27+edge*.18)*(daylight?1.:.53);
       }
+      #ifdef SNOW
+      if(kind<3.5||kind>4.5)col=snowOn(col,N,daylight?sun:0.,p.xz);
+      #endif
       gl_FragColor=vec4(airlight(view,col),1.);
     }`,
 });

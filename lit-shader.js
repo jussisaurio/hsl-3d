@@ -1,11 +1,12 @@
 import { ShaderMaterial } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
+import { snowCover, snowing } from "./snow.js";
 
 // Every city material branches on `daylight`. A settled day or night keeps
 // that branch on a plain uniform. In twilight a second program runs the
 // original entry point once per lighting rig and combines the results, so
 // a hundred branches need not learn about dusk.
-const shared = { daylight, ...sky, ...celestial };
+const shared = { daylight, ...sky, ...celestial, snowCover };
 const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
@@ -83,21 +84,26 @@ function translate(source, stage, dusk) {
   return result;
 }
 
-let dusk = false;
+let dusk = false, snow = false;
+// Materials opt in to snow by name in their own source.
+const snowy = (material) =>
+  /\bSNOW\b/.test(material.fragmentShader) || /\bSNOW\b/.test(material.vertexShader);
+const winter = "#define SNOW\nuniform float snowCover;\n";
 // Three calls this once for each material and program variant. Its source
 // text is part of the program key, so all users must share this function.
 export function litCompile(shader) {
   const vertex = translate(shader.vertexShader, "vertex", dusk);
   const fragment = translate(shader.fragmentShader, "fragment", dusk);
   if (vertex === shader.vertexShader && fragment === shader.fragmentShader) return;
-  shader.vertexShader = vertex;
-  shader.fragmentShader = fragment;
+  const prefix = snow && snowy(shader) ? winter : "";
+  shader.vertexShader = prefix + vertex;
+  shader.fragmentShader = prefix + fragment;
   Object.assign(shader.uniforms, shared);
 }
 
-// Materials with a program, so a change of light can reach the ones that
+// Materials with a program and whether they carry snow, so a change of light can reach the ones that
 // are detached or swapped between frames as well.
-const known = new Set();
+const known = new Map();
 const forget = ({ target }) => {
   target.removeEventListener("dispose", forget);
   known.delete(target);
@@ -110,24 +116,27 @@ export function litKey() {
     if (!affected) plain.add(this);
   }
   if (affected && !known.has(this)) {
-    known.add(this);
+    known.set(this, snowy(this));
     this.addEventListener("dispose", forget);
   }
-  return this.onBeforeCompile.toString() + (affected && dusk ? "dusk" : "");
-}
-function select(next) {
-  dusk = next;
-  for (const material of known) material.needsUpdate = true;
+  return this.onBeforeCompile.toString() + (affected && dusk ? "dusk" : "") +
+    (snow && known.get(this) ? "snow" : "");
 }
 // Call before drawing. Three finds earlier variants without relinking.
-export function followTwilight() {
-  if (dusk !== inTwilight()) select(!dusk);
+export function followVariants() {
+  const nextDusk = inTwilight(), nextSnow = snowing();
+  if (dusk === nextDusk && snow === nextSnow) return;
+  for (const [material, carries] of known)
+    if (dusk !== nextDusk || carries) material.needsUpdate = true;
+  dusk = nextDusk;
+  snow = nextSnow;
 }
-// Submit twilight programs for `draw` without showing them.
-export function asTwilight(draw) {
-  if (dusk) return;
-  dusk = true;
-  try { draw(); } finally { dusk = false; }
+// Submit the programs of another variant for `draw` without showing them.
+export const variantNow = () => ({ dusk, snow });
+export function asVariant(next, draw) {
+  const previous = { dusk, snow };
+  ({ dusk, snow } = next);
+  try { draw(); } finally { ({ dusk, snow } = previous); }
 }
 export const litMaterials = known;
 

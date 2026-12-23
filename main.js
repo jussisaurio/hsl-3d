@@ -61,7 +61,8 @@ import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { onDemand } from "./application/on-demand.js";
-import { followTwilight } from "./lit-shader.js";
+import { followVariants, variantNow } from "./lit-shader.js";
+import { followSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
@@ -230,11 +231,24 @@ let dial;
 let twilight, twilightSoon = false;
 const mapQuiet = () => twilightSoon || (!document.hidden && !session.follow && !navigating() &&
   clockRate.rate(performance.now(), false, dist) <= idleRate);
+const warm = (quiet, variant) => import("./variant-warmup.js")
+  .then(({ warmVariant }) => warmVariant(renderer, scene, camera, mapView.quality, quiet, variant))
+  .catch(error => console.warn("Shader warmup failed", error));
+// Link the winter materials first, then let the snow settle.
+let winter = 0;
+function snowfall(cover) {
+  if (cover === winter) return;
+  winter = cover;
+  const ready = cover ? warm(() => true, { ...variantNow(), snow: true }) : Promise.resolve();
+  Promise.race([ready, new Promise(resolve => setTimeout(resolve, 3000))]).then(() => {
+    if (winter !== cover) return;
+    setSnow(cover);
+    wake();
+  });
+}
 function prepareTwilight(soon = true) {
   twilightSoon ||= soon;
-  twilight ??= import("./twilight-warmup.js")
-    .then(({ warmTwilight }) => warmTwilight(renderer, scene, camera, mapView.quality, mapQuiet))
-    .catch(error => console.warn("Twilight warmup failed", error))
+  twilight ??= warm(mapQuiet, { ...variantNow(), dusk: true })
     .finally(() => { twilight = undefined; twilightSoon = false; });
   return Promise.race([twilight, new Promise(resolve => setTimeout(resolve, 1200))]);
 }
@@ -275,6 +289,8 @@ else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
+const linkedSnow = query.has("snow");
+if (linkedSnow) { winter = 1; setSnow(1, true); }
 switchLight.addEventListener("pointerenter", () => prepareTwilight());
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
@@ -916,6 +932,7 @@ const trips = createSideTrips({
         shelters: platform.shelters,
         live: () => transit.current.online,
         attach: tool => { activeWeather = tool; },
+        snowfall,
       });
     },
     myLocation, history,
@@ -1013,7 +1030,7 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
@@ -1026,9 +1043,11 @@ function frame(now, elapsed, targetRate, rate) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   skyClock.sample(now);
-  followTwilight();
+  followSnow(now);
+  followVariants();
   dial?.render();
-  const chip = skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "";
+  const chip = (skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "") +
+    (linkedSnow && winter === 1 ? " ❄ Simulated" : "");
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
   updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);
   gestures.step(elapsed);

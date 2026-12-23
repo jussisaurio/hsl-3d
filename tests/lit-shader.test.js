@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asTwilight, followTwilight, litCompile, litKey, litSource } from "../lit-shader.js";
+import { asVariant, followVariants, litCompile, litKey, litSource } from "../lit-shader.js";
 import { ShaderMaterial } from "three";
+import { coverFor, followSnow, setSnow, snowCover, snowMoving } from "../snow.js";
 import { sunCrossing, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, skyEpoch, daylight } from "../lighting.js";
 import { dayShare, lampShare, skyPalette } from "../domain/sky-palette.js";
 import { parseHelsinki } from "../domain/helsinki-day.js";
@@ -75,23 +76,23 @@ test("a crossing meets both fixed rigs without a jump", () => {
 
 test("twilight selects a second program and settles back", () => {
   setFixedLight(true);
-  followTwilight();
+  followVariants();
   const material = new ShaderMaterial({ fragmentShader: "uniform bool daylight;void main(){gl_FragColor=vec4(daylight);}" });
   const plain = new ShaderMaterial();
   const day = litKey.call(material), other = litKey.call(plain), version = material.version;
   let warmed;
-  asTwilight(() => { warmed = litKey.call(material); });
+  asVariant({ dusk: true, snow: false }, () => { warmed = litKey.call(material); });
   assert.notEqual(warmed, day);
   assert.equal(litKey.call(material), day);
   setSkyTime(parseHelsinki("2026-12-23T15:45"));
-  followTwilight();
+  followVariants();
   assert.equal(material.version, version + 1);
   assert.equal(litKey.call(material), warmed);
   assert.equal(litKey.call(plain), other);
   assert.equal(plain.version, 0);
   material.dispose();
   setFixedLight(false);
-  followTwilight();
+  followVariants();
   assert.equal(material.version, version + 1, "a disposed material is left alone");
 });
 
@@ -121,4 +122,42 @@ test("palette and lamp weights are continuous and ordered through dusk", () => {
     assert(dayShare(e) + lampShare(e) >= 1, "the scene always has a light rig");
     last = next;
   }
+});
+
+test("snow has its own variant, only for materials that carry it", () => {
+  const make = (body) => new ShaderMaterial({ vertexShader: "void main(){}",
+    fragmentShader: "uniform bool daylight;void main(){" + body + "gl_FragColor=vec4(daylight);}" });
+  const roof = make("\n#ifdef SNOW\n#endif\n"), tram = make("");
+  const key = roof.customProgramCacheKey(), plain = tram.customProgramCacheKey();
+  const before = tram.version;
+  setSnow(1, true);
+  followVariants();
+  assert.notEqual(roof.customProgramCacheKey(), key);
+  assert.equal(tram.customProgramCacheKey(), plain);
+  assert.equal(tram.version, before);
+  const shader = { uniforms: {}, vertexShader: roof.vertexShader, fragmentShader: roof.fragmentShader };
+  litCompile(shader);
+  assert(shader.fragmentShader.startsWith("#define SNOW"));
+  assert.equal(shader.uniforms.snowCover, snowCover);
+  setSnow(0, true);
+  followVariants();
+  assert.equal(roof.customProgramCacheKey(), key);
+});
+
+test("snow follows measured depth, settles and melts completely", () => {
+  assert.equal(coverFor(null), 0);
+  assert.equal(coverFor(0), 0);
+  assert(coverFor(1) > 0.2 && coverFor(1) < 0.4);
+  assert.equal(coverFor(40), 1);
+  let now = 1000;
+  followSnow(now);
+  setSnow(1);
+  for (let i = 0; i < 40; i++) followSnow((now += 100));
+  assert(snowCover.value > 0.4 && snowCover.value < 0.6);
+  for (let i = 0; i < 60; i++) followSnow((now += 100));
+  assert.equal(snowCover.value, 1);
+  setSnow(0);
+  for (let i = 0; i < 40; i++) followSnow((now += 100));
+  assert.equal(snowCover.value, 0);
+  assert.equal(snowMoving(), false);
 });

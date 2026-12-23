@@ -1,5 +1,5 @@
 import { WebGLRenderTarget } from "three";
-import { asTwilight, litMaterials } from "./lit-shader.js";
+import { asVariant, litMaterials } from "./lit-shader.js";
 import { cityCompileTarget } from "./optics.js";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -12,12 +12,15 @@ async function turn(quiet) {
   while (!quiet()) await pause(200);
 }
 
-// Prepare the twilight variants a few at a time, so crossing dusk only has
-// to look them up. Browsers link on other threads but leave the last step,
+// Prepare a variant, twilight or snow, a few programs at a time, so that
+// switching only has to look them up. Browsers link on other threads but leave the last step,
 // building the GPU pipeline, to the first draw. Do that off screen as well.
 // Later calls only prepare materials that arrived since.
-const seen = new WeakSet(), drawn = new WeakSet();
-export async function warmTwilight(renderer, scene, camera, quality, quiet) {
+const visited = new Map(), drawn = new WeakSet();
+export async function warmVariant(renderer, scene, camera, quality, quiet, variant) {
+  const name = JSON.stringify(variant);
+  if (!visited.has(name)) visited.set(name, new WeakSet());
+  const seen = visited.get(name);
   const queue = [], programs = new Map();
   scene.traverse((object) => {
     const material = object.material;
@@ -34,7 +37,7 @@ export async function warmTwilight(renderer, scene, camera, quality, quiet) {
     try {
       if (target) renderer.setRenderTarget(target);
       renderer.autoClear = false;
-      asTwilight(draw);
+      asVariant(variant, draw);
     } finally {
       renderer.autoClear = clear;
       renderer.setRenderTarget(previous);

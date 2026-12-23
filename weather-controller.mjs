@@ -3,6 +3,7 @@ import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
 import { roadUniforms } from "./road-light.js";
 import { filmStrength, surfaceRain } from "./surface-rain.mjs";
+import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
 export function createWeather(
   {
@@ -18,6 +19,7 @@ export function createWeather(
     wake,
     attach,
     live,
+    snowfall,
   },
   options = {},
 ) {
@@ -82,6 +84,7 @@ export function createWeather(
         rain?.dispose();
         rain = null;
         sky = null;
+        snowfall?.(0);
       }
       attach(mode === "off" ? null : controller);
     }
@@ -124,6 +127,9 @@ export function createWeather(
         });
     }
     strength = filmStrength(wet);
+    // Live cover follows the depth measured at Kaisaniemi.
+    if (mode !== "off")
+      snowfall?.(mode === "snow" ? 1 : mode === "live" ? coverFor(snapshot.station?.snow_aws) : 0);
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
   }

@@ -1,3 +1,4 @@
+import { snowGLSL } from "./snow.js";
 import { surveyVariant } from "./domain/survey-landmarks.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -52,6 +53,7 @@ varying vec3 faceNormal;
 #endif
 varying vec2 st;
 ${atmosphereGLSL}
+${snowGLSL}
 ${sunlightGLSL}
 ${lampGLSL}
 ${roofSurveyGLSL}
@@ -310,6 +312,9 @@ void main(){
      }
    }
  }
+ #ifdef SNOW
+ c=snowOn(c,n,daylight?sun:0.,world.xz);
+ #endif
  #ifdef WEST_OFFICES
  c=westOffices(c,world,n,view);
  #endif
