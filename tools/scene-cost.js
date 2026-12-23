@@ -137,14 +137,15 @@ for (const name of chosen) {
   if (old?.[name] && !old[name].failed) console.log(line(["before", ...columns.map((c) => show(total(table(old[name]))[c]))]));
   console.log(`programs ${view.programs.count}, not drawn here ${view.programs.idle.length}; frame ${view.frame.toFixed(1)} ms`, ...view.errors);
   if (!detail) continue;
-  const top = (list, value, text) => list.filter(value).sort((a, b) => value(b) - value(a)).slice(0, 14).forEach((o) => console.log("   ", text(o)));
+  const top = (list, value, text) => list.filter(value).sort((a, b) => value(b) - value(a)).slice(0, 24).forEach((o) => console.log("   ", text(o)));
   const label = (o) => (o.files.slice(0, 2).join(" < ") || "?") + (o.name ? " “" + o.name + "”" : "");
   console.log("  most triangles"); top(view.objects, (o) => o.main + o.shadow, (o) => `${Math.round(o.main / 1e3)}k main ${Math.round(o.unseen / 1e3)}k unseen ${Math.round(o.shadow / 1e3)}k sun ${o.calls} calls ${label(o)}`);
   console.log("  unseen draws"); top(view.objects, (o) => o.unseen, (o) => `${Math.round(o.unseen / 1e3)}k ${label(o)}`);
+  console.log("  mirrors"); top(view.objects, (o) => o.mirror, (o) => `${Math.round(o.mirror / 1e3)}k ${o.mirrorCalls} calls ${label(o)}`);
   console.log("  memory"); top(view.memory, (m) => m.size, (m) => `${(m.size / 2 ** 20).toFixed(1)} MB ${m.kind} ${[...new Set(m.owners.map((i) => label(view.objects[i])))].slice(0, 3).join(" | ")}`);
   console.log("  uploads"); top(view.uploads, (u) => u.bytes, (u) => `${(u.bytes / 1024).toFixed(1)} KB, ${(u.same / 1024).toFixed(1)} unchanged, ${u.times.toFixed(1)}x ${u.label} ${u.owners.length ? label(view.objects[u.owners[0]]) : "?"}`);
   console.log("  script"); top(Object.entries(view.script), (e) => e[1], ([f, n]) => `${n.toFixed(2)} ms ${f}`);
-  console.log("  allocations"); view.hot.slice(0, 14).forEach(([f, n]) => console.log("   ", n.toFixed(1), "KB", f));
+  console.log("  allocations"); view.hot.slice(0, 24).forEach(([f, n]) => console.log("   ", n.toFixed(1), "KB", f));
   const odd = view.objects.filter((o) => systemOf(o.files, o.name) === "other");
   console.log("  no system", [...new Set(odd.map(label))].slice(0, 20).join(", "));
 }

@@ -1,3 +1,4 @@
+import { skipInMirrors } from "./mirror-cull.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { heightAt } from "./terrain.js";
@@ -96,6 +97,7 @@ function fixtures(count) {
   const mesh = new T.Mesh(geometry, hardware);
   mesh.frustumCulled = false;
   mesh.visible = false;
+  skipInMirrors(mesh);
   return { mesh, transforms };
 }
 const near = fixtures(5),

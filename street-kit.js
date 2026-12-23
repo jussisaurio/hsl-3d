@@ -1,4 +1,4 @@
-import { skipInWater } from "./mirror-cull.js";
+import { skipInMirrors } from "./mirror-cull.js";
 import * as T from "three";
 import { kit, openKit } from "./domain/street-kit.js";
 import { tileSize, localTile } from "./domain/grid.js";
@@ -258,7 +258,7 @@ export async function streetKit(scene, resident, simple, link) {
   mesh.name = "street-kit";
   mesh.frustumCulled = false;
   mesh.layers.enable(1);
-  skipInWater(mesh);
+  skipInMirrors(mesh);
   mesh.visible = false;
   const lampMesh = new T.Mesh(lampGeometry(lamps, simple), lampMaterial);
   await link?.([mesh, lampMesh]);
