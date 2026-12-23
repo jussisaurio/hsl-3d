@@ -1337,7 +1337,8 @@ body.chasing #info.ride-pocket #ride-leave {
   #top button { min-width: 44px }
 }
 @container (max-width: 355px) {
-  #trips { left: 6px; min-width: 40px; width: 40px }
+  #trips { left: 3px; min-width: 40px; width: 40px }
+  nav { left: auto; right: 3px; transform: none; gap: 0; padding-inline: 0 }
   nav button { min-width: 40px; padding: 0 6px }
 }
 
