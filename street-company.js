@@ -236,7 +236,7 @@ function sitters(bench, coats) {
 
 export function createCompany({ warmth = () => 1 } = {}) {
   const stops = new Map(), benches = new Map(), last = new Map();
-  let rows, crossing, listed = [], next = 0, seats = [], seatX = Infinity, seatZ = Infinity;
+  let rows, crossing, listed = [], next = 0, seats = [], seatX = Infinity, seatZ = Infinity, seatsUntil = -Infinity;
   // Furniture and roofs arrive after the street. Ask again now and then.
   function clear(p, platform, time) {
     if (!(time < p.checked && time > p.checked - 4)) {
@@ -275,7 +275,9 @@ export function createCompany({ warmth = () => 1 } = {}) {
       if (near(p, x, z, radius)) actors.push(p);
       else p.time = undefined;
     }
-    if ((x - seatX) ** 2 + (z - seatZ) ** 2 > 20 ** 2 || !seats.length) {
+    // Look again after a walk, or for furniture that has arrived since.
+    if ((x - seatX) ** 2 + (z - seatZ) ** 2 > 20 ** 2 || !(time < seatsUntil && time > seatsUntil - 6)) {
+      seatsUntil = time + 5;
       seatX = x;
       seatZ = z;
       seats = [];
