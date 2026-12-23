@@ -192,17 +192,17 @@ const surfaces = {
     const bend = (s) => 0.05 * fbm(u, v, 7, 5, s);
     const p = mod(u + bend(191), 1), q = mod(v + bend(193), 1);
     let crack = 0;
-    for (const [cells, seed, wide, gate] of [[4, 195, 0.0055, 0.055], [15, 199, 0.02, 0.2]]) {
+    for (const [cells, seed, wide, gate] of [[4, 195, 0.0042, 0.08]]) {
       const f = cell(p, q, cells, seed, c1);
       const line = (f.f2 - f.f1) * 0.5;
       const present = smooth(gate, gate + 0.07, fbm(u, v, 4, 3, seed + 3));
       crack = Math.max(crack, present * (1 - smooth(wide * 0.35, wide, line)));
     }
     let patch = 0, seam = 0;
-    for (const [x, y, w, h, tone] of [[0.17, 0.28, 0.07, 0.19, 1], [0.7, 0.14, 0.16, 0.055, -0.8], [0.52, 0.71, 0.05, 0.11, -1], [0.88, 0.62, 0.045, 0.045, 0.9]]) {
+    for (const [x, y, w, h, tone] of [[0.17, 0.28, 0.055, 0.23, 1], [0.58, 0.77, 0.03, 0.13, -0.8]]) {
       const dx = Math.abs(mod(u - x + 0.5, 1) - 0.5) - w, dy = Math.abs(mod(v - y + 0.5, 1) - 0.5) - h;
-      const d = (Math.max(dx, dy) + 0.0025 * fbm(u, v, 40, 2, 203)) * metres;
-      patch += tone * smooth(0.02, -0.02, d);
+      const d = (Math.max(dx, dy) + 0.016 * fbm(u, v, 9, 4, 203)) * metres;
+      patch += tone * smooth(0.03, -0.03, d);
       seam = Math.max(seam, 1 - smooth(0.012, 0.03, Math.abs(d)));
     }
     // Birch and lime leaves, sampled at a quarter of this scale.
@@ -212,7 +212,7 @@ const surfaces = {
     const blade = 0.62 * (1 - along * along) * (1.15 - 0.45 * along) - Math.abs(across);
     const litter = leaf.id > 0.45 - 0.9 * fbm(u, v, 5, 3, 211)
       ? smooth(0, 0.09, blade) * (1 - 0.45 * smooth(0.09, 0.02, Math.abs(across))) : 0;
-    return { h: 0, a: 0.5 - 0.42 * Math.max(0.8 * crack, 0.27 * seam) + 0.05 * fbm(u, v, 24, 3, 213), x: litter, y: patch };
+    return { h: 0, a: 0.5 - 0.42 * Math.max(0.8 * crack, 0.2 * seam) + 0.05 * fbm(u, v, 24, 3, 213), x: litter, y: patch };
   },
 };
 

@@ -7,7 +7,7 @@ import { layerGLSL, metresGLSL } from "../paving.js";
 // material fetch supplies everything smaller than a metre.
 export const groundDeclarations = `
 uniform sampler2D cover;
-struct Ground { vec3 colour; vec2 slope; float pores; float gloss; };
+struct Ground { vec3 colour; vec3 stone; vec2 slope; float pores; float gloss; };
 Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float sunny,float near){
  vec3 k=textureLod(cover,p/${tileSize}.,0.).rgb;
  vec3 on=step(.5,k),rim=abs(k-.5);
@@ -19,45 +19,51 @@ Ground groundSurface(vec3 c,vec2 p,vec2 dx,vec2 dy,float soil,float field,float 
  float green=smoothstep(.0,.05,c.g-max(c.r,c.b));
  vec2 q=mat2(.99854,.05397,-.05397,.99854)*p;
  vec2 qx=mat2(.99854,.05397,-.05397,.99854)*dx,qy=mat2(.99854,.05397,-.05397,.99854)*dy;
- float layer=${layerGLSL("asphalt")},metres=${metresGLSL("asphalt")},depth=1.;
+ float layer=${layerGLSL("asphalt")},metres=${metresGLSL("asphalt")},unit=.05,depth=1.;
  vec3 tint=vec3(.43,.437,.446);
- if(kind==${cover.slabs}){layer=${layerGLSL("slabs")};metres=2.4;tint=vec3(.55,.548,.538);}
- else if(kind==${cover.fan}){layer=${layerGLSL("fan")};metres=2.4;tint=vec3(.545,.53,.52);}
- else if(kind==${cover.rows}){layer=${layerGLSL("rows")};metres=2.4;tint=vec3(.55,.53,.518);}
- else if(kind==${cover.gravel}){layer=${layerGLSL("gravel")};metres=1.9;tint=vec3(.61,.555,.465);}
- else if(kind==${cover.ballast}){layer=${layerGLSL("gravel")};metres=3.4;tint=vec3(.41,.385,.36);depth=1.5;}
- else if(kind==${cover.rock}){metres=5.;tint=vec3(.52,.49,.47);}
- bool lawn=kind==${cover.grass}||(kind!=${cover.fan}&&kind!=${cover.rows}&&green>.62);
- vec3 m=material(lawn?${layerGLSL("turf")}:layer,q/metres,qx/metres,qy/metres);
+ if(kind==${cover.slabs}){layer=${layerGLSL("slabs")};metres=2.4;unit=.5;tint=vec3(.54,.545,.545);}
+ else if(kind==${cover.fan}){layer=${layerGLSL("fan")};metres=2.4;unit=.16;tint=vec3(.500,.508,.515);}
+ else if(kind==${cover.rows}){layer=${layerGLSL("rows")};metres=2.4;unit=.18;tint=vec3(.505,.51,.513);}
+ else if(kind==${cover.gravel}){layer=${layerGLSL("gravel")};metres=1.9;unit=.10;tint=vec3(.61,.555,.465);}
+ else if(kind==${cover.ballast}){layer=${layerGLSL("gravel")};metres=3.4;unit=.16;tint=vec3(.41,.385,.36);depth=1.5;}
+ else if(kind==${cover.rock}){metres=5.;unit=.16;tint=vec3(.52,.49,.47);}
+ bool lawn=kind==${cover.grass}||(kind==${cover.yard}&&green>.62);
+ float reach=reachOf(dx,dy);
+ vec3 m=detail(lawn?${layerGLSL("turf")}:layer,metres,lawn?.13:unit,q,qx,qy,reach);
  Ground g;
+ g.stone=lawn?vec3(0.):m;
  g.slope=m.yz*depth;
  g.pores=.1*soil+.9*field;
- g.gloss=.2;
+ g.gloss=kind==${cover.yard}?1.:.3;
  float rake=daylight?sunny*dot(g.slope,sunVector.xz):-.3*g.slope.y;
  if(lawn){
    // Turf keeps its photographed colour. Bare trodden soil shows through.
-   float tufts=textureGrad(grain,p/72.,dx/72.,dy/72.).r-.5;
+   float tufts=.7*soil+.6*field;
    float bare=smoothstep(.12,.34,tufts+.6*field)*(1.-green);
    vec3 turf=c*mix(vec3(.80,.92,.62),vec3(1.10,1.06,.88),.55+tufts+.5*m.x);
    g.colour=mix(turf,daylight?vec3(.46,.40,.31)*(.5+.95*lum):c*vec3(1.1,1.,.86),bare*.6);
    g.colour*=1.+1.7*m.x+.35*rake+.24*tufts;
    g.slope*=.4;
  }else{
-   float stain=.10*field+.05*soil;
-   vec3 stone=daylight?tint*(.44+1.02*lum):c*tint*2.;
+   float stain=.16*field+.06*soil;
+   vec3 stone=daylight?tint*(.44+1.02*lum):mix(vec3(lum)*vec3(.92,1.,1.12),c,.62)*tint*2./(1.+.5*lum);
+   // Among the grey granite some stones are red, as in the quarries nearby.
+   if(kind==${cover.fan}||kind==${cover.rows})stone*=1.+vec3(.055,-.01,-.035)*smoothstep(.03,.13,m.x);
    stone*=1.+(kind==${cover.yard}?1.15:1.35)*m.x+.8*rake+stain;
    if(kind==${cover.yard}){
-     // Yards are resurfaced in pieces, crack, and are cut for pipes.
-     // A paver leaves strips five and a half metres wide.
-     float pass=floor(q.x/5.5);
-     vec2 at=vec2(q.x,q.y+fract(sin(pass*12.99)*4375.85)*70.);
-     float day=floor(at.y/19.);
-     vec2 own=fract(sin(vec2(pass+day*7.,pass*3.+day)*12.9898)*4375.85);
-     vec3 slow=material(${layerGLSL("wear")},at/11.+own,qx/11.,qy/11.);
-     float wide=max(length(qx),length(qy));
-     float joint=max(scoreLine(abs(fract(q.x/5.5)-.5)*5.5-2.75,.016,wide),scoreLine(abs(fract(at.y/19.)-.5)*19.-9.5,.016,wide));
-     stone*=(.97+.06*own.x)*(1.-.10*slow.z)*(1.-clamp(-slow.x*2.-.03,0.,.7))*(1.-.33*joint);
-     g.pores+=.3*max(0.,-slow.x);
+     // A paver leaves strips five and a half metres wide, with a faint seam.
+     float pass=floor(q.x/5.5),wide=max(length(qx),length(qy));
+     stone*=.985+.03*fract(sin(pass*12.99)*4375.85);
+     stone*=1.-.13*scoreLine(abs(fract(q.x/5.5)-.5)*5.5-2.75+.05*soil,.012,wide);
+     // Most yards are sound. Here and there one has cracked or been dug up.
+     vec2 cell=floor(q/26.),own=fract(sin(cell*mat2(12.99,78.23,39.35,11.14))*4375.85);
+     float worn=step(.74,own.x)*(1.-smoothstep(5.,12.,length(q-cell*26.-13.+own.yx*3.)));
+     if(worn>0.&&reach<.07){
+       float turn=6.28*own.y;
+       mat2 lay=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
+       vec3 slow=material(${layerGLSL("wear")},lay*q/11.,lay*qx/11.,lay*qy/11.);
+       stone*=1.-worn*(.06*slow.z+clamp(-slow.x*1.3-.03,0.,.3));
+     }
    }
    g.colour=stone;
  }

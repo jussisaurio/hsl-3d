@@ -39,15 +39,16 @@ vec4 groundImage(vec2 uv,vec2 dx,vec2 dy){
  return textureGrad(aerial,uv,dx,dy);
 }
 `;
-export const orthoGLSL =
-  groundGLSL +
-  `
+export const orthoGLSL = `
+uniform sampler2D aerial;
 vec3 survey(vec3 base,vec2 coord,float weight){
  vec2 dx=dFdx(coord),dy=dFdy(coord);
+ if(weight<.004)return base;
  // The survey gives the colour of the place. Close up its own pixels would
  // only blur the modelled surface, so never sample finer than 1.4 metres.
+ // The preview resolves that. The streamed pages serve the roofs.
  float blur=max(1.,${(1.4 / tileSize).toFixed(6)}/max(max(length(dx),length(dy)),1e-8));
- vec4 image=groundImage(coord,dx*blur,dy*blur);
+ vec4 image=textureGrad(aerial,coord,dx*blur,dy*blur);
  float m=image.a*weight;
  vec3 photo=image.rgb;
  float lum=dot(photo,vec3(.27,.62,.11));

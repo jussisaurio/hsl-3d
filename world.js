@@ -46,6 +46,7 @@ import {
   forecourtGLSL,
   layerGLSL,
   wetLampGLSL,
+  dryLampGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
@@ -331,6 +332,7 @@ function groundMesh(entry, data, tex) {
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
  ${wetLampGLSL}
+ ${dryLampGLSL}
  ${groundDeclarations}
  #endif
  ${coachGLSL}
@@ -341,8 +343,17 @@ function groundMesh(entry, data, tex) {
  void main(){
  bool sunBase=daylight==(dayMix>.5);
  vec3 c=sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
- float soil=texture2D(grain,pos.xz/32.).r-.5;
- float field=texture2D(grain,pos.xz/608.).r-.5;
+ vec2 p=pos.xz;
+ vec2 dx=dFdx(p),dy=dFdy(p);
+ float foot=max(length(dx),length(dy)),soil=0.,field=0.;
+ #ifndef AERIAL_ATLAS
+ // Both octaves are for the street. Far away the survey varies enough.
+ float street=1.-smoothstep(200.,330.,dist),grains=1.-smoothstep(.35,.8,foot);
+ if(street>0.){
+   field=(textureGrad(grain,p/608.,dx/608.,dy/608.).r-.5)*street;
+   if(grains>0.)soil=(textureGrad(grain,p/32.,dx/32.,dy/32.).r-.5)*street*grains;
+ }
+ #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
  ${spanWater(key)}
  // Land cover comes from the tile before the aerial survey is blended.
@@ -354,23 +365,31 @@ function groundMesh(entry, data, tex) {
  cleared*=smoothstep(170.,460.,dist);
  #endif
  c=survey(c,st,1.-water);
- vec2 p=pos.xz;
- vec2 dx=dFdx(p),dy=dFdy(p);
+ sunCoarse=foot>sunParams.y;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  #ifndef AERIAL_ATLAS
  vec2 bump=vec2(soil,field)*.045;
  float pores=.9*field;
- if(dist<190.&&water<.01){
-   Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,190.,dist));
+ vec3 lamplight=vec3(0.);
+ if(dist<150.&&water<.01){
+   Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
    c=close.colour;
    bump=close.slope;
    pores=close.pores;
+   if(!daylight&&dist<110.&&roadFilm<=0.)
+     lamplight=(sunBase?dryLamps(base,eyeVector,close.stone):dryLamps(duskBase,eyeVector,close.stone))*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
  #endif
+ // Past the close surface keep the grey of its stone, or a square would
+ // turn to sand as the camera leaves.
+ if(daylight&&dist>95.){
+   float sealed=(1.-water)*(1.-smoothstep(0.,.05,c.g-max(c.r,c.b)))*smoothstep(95.,150.,dist);
+   c=mix(c,vec3(.503,.508,.508)*(.44+1.02*dot(c,vec3(.3,.59,.11))),.85*sealed);
+ }
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
- c+=(soil*.066+field*.035)*smoothstep(80.,190.,dist);
+ c+=(soil*.066+field*.035)*smoothstep(80.,150.,dist);
  c=harbor(eyeVector,grain,c,water);
  ${terminalPavingGLSL}
  #ifdef STATION
@@ -384,10 +403,10 @@ function groundMesh(entry, data, tex) {
  float edge=max(abs(square.x)-54.,abs(square.y)-67.);
  if(edge<0.&&dist<245.){
    mat2 lay=mat2(.9985,.054,-.054,.9985);
-   vec3 stone=material(${layerGLSL("fan")},square/2.4,lay*dx/2.4,lay*dy/2.4);
+   vec3 stone=detail(${layerGLSL("fan")},2.4,.16,square,lay*dx,lay*dy,reachOf(dx,dy));
    float setts=1.+1.3*stone.x+(daylight?.8*dot(stone.yz,sunVector.xz):0.);
    float lane=1.-smoothstep(.15,.24,abs(mod(square.x,10.)-5.));
-   vec3 tint=daylight?vec3(.515,.50,.48):vec3(.13,.144,.172);
+   vec3 tint=daylight?vec3(.503,.508,.508):vec3(.13,.144,.172);
    vec3 paving=mix(c,tint,daylight?.8:.35);
    paving*=setts+soil*.14+.095*lane;
    c=mix(c,paving,(1.-smoothstep(-.1,0.,edge))*(1.-smoothstep(86.,245.,dist)));
@@ -403,7 +422,7 @@ function groundMesh(entry, data, tex) {
    float gap=max(0.,walk.x-base);
    float stepEdge=length(max(abs(walk-vec2(.91,0.))-vec2(1.22,1.1),vec2(0.)));
    float contact=.29*exp(-gap*1.67)+.43*exp(-stepEdge*4.8);
-   vec3 tint=daylight?vec3(.554,.527,.495):vec3(.121,.142,.185);
+   vec3 tint=daylight?vec3(.522,.528,.529):vec3(.121,.142,.185);
    vec2 slope;
    mat2 tiles=eastFrame/.603;
    vec3 slab=flagstone(walk/.603,tiles*dx,tiles*dy,tint,sunVector.xz,slope);
@@ -432,7 +451,7 @@ function groundMesh(entry, data, tex) {
    float barrel=max(0.,length(booth-vec2(3.172,3.657))-.273);
    float shadow=.48*exp(-5.*gap)+.65*exp(-8.*min(foot,barrel));
    float spill=length(vec2(max(0.,abs(grill.x)-1.12),grill.y-1.6));
-   vec3 tint=daylight?vec3(.542,.524,.479):vec3(.137,.153,.18)+vec3(.511,.325,.174)*exp(-.51*spill);
+   vec3 tint=daylight?vec3(.520,.524,.522):vec3(.137,.153,.18)+vec3(.511,.325,.174)*exp(-.51*spill);
    vec2 slope;
    mat2 pavement=mat2(.99833,.05783,-.05783,.99833)/.59;
    vec3 slab=flagstone(booth/.59,pavement*dx,pavement*dy,tint,sunVector.xz,slope);
@@ -448,7 +467,7 @@ function groundMesh(entry, data, tex) {
  if(q.x> -99. && q.x<66. && q.y> -22. && q.y<22.){
    float pattern=smoothstep(.03,.16,abs(fract(q.x*.094)-.5));
    float spill=exp(-abs(q.y-2.)*.16)*(.4+.16*cos(q.x*.34))*(1.-smoothstep(41.,60.,abs(q.x)));
-   vec3 paving=daylight?vec3(.564,.538,.502):vec3(.115,.139,.184)+vec3(.49,.26,.097)*spill;
+   vec3 paving=daylight?vec3(.525,.531,.532):vec3(.115,.139,.184)+vec3(.49,.26,.097)*spill;
    paving*=.94+.06*pattern+.085*soil;
    vec2 canopy=vec2(min(abs(q.x)-10.5,abs(abs(q.x)-29.5)-5.),abs(q.y-1.8)-mix(2.41,3.28,step(15.,q.x)));
    paving*=.57+.43*smoothstep(-.4,1.3,max(canopy.x,canopy.y));
@@ -482,6 +501,7 @@ function groundMesh(entry, data, tex) {
      c+=lamps*skin;
    }
  }
+ c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif
  gl_FragColor=atmosphere(c);
@@ -1093,7 +1113,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
       else if (s.decks) s.decks.visible = false;
     }
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
-    showCover(s, eyeRange < 200);
+    showCover(s, eyeRange < 155);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);

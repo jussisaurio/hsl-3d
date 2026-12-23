@@ -38,6 +38,8 @@ uniform highp sampler2DShadow sunDepth;
 uniform mat4 sunMatrix;
 uniform vec2 sunScroll;
 uniform vec3 sunParams;
+// Set where a pixel spans a shadow texel. One comparison is then enough.
+bool sunCoarse=false;
 float sunVisibility(vec3 p,vec3 normal,float outside){
  // Precomputed shadows belong to one sun position.
  outside=mix(.8,outside,skyParams.z);
@@ -49,11 +51,13 @@ float sunVisibility(vec3 p,vec3 normal,float outside){
  // keeps all four bilinear depth comparisons continuous across its seam.
  q.xy+=sunScroll;
  q.z-=.000023;
+ float cover=(1.-smoothstep(.35,.495,edge))*sunParams.z;
+ if(sunCoarse)return mix(outside,texture(sunDepth,q),cover);
  vec2 d=vec2(.57,.24)*sunParams.x;
  vec2 r=vec2(-d.y,d.x);
  float sun=.25*(texture(sunDepth,q+vec3(d,0.))+texture(sunDepth,q-vec3(d,0.))+
  texture(sunDepth,q+vec3(r,0.))+texture(sunDepth,q-vec3(r,0.)));
- return mix(outside,sun,(1.-smoothstep(.35,.495,edge))*sunParams.z);
+ return mix(outside,sun,cover);
 }
 float exposureAt(vec3 p,vec3 normal,float outside){
  float visible=sunVisibility(p,normal,outside);
