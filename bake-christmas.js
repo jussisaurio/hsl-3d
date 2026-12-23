@@ -114,7 +114,7 @@ export function decorate() {
   // Lanterns stand on both sides of some shop doors, off the walking lanes.
   const lanterns = [];
   for (const [x, z, nx, nz] of doors) {
-    if (!along(x, z, 15) || lanterns.some((p) => Math.hypot(p[0] - x, p[1] - z) < 17)) continue;
+    if (!along(x, z, 15) || lanterns.some((p) => Math.hypot(p[0] - x, p[1] - z) < 26)) continue;
     const spots = [-1.25, 1.25].map((s) => [x + nx * 0.42 - nz * s, z + nz * 0.42 + nx * s]);
     if (spots.some(([u, v]) => lanes.some((lane) => toLane(u, v, lane) < 1))) continue;
     lanterns.push([round(x), round(z), round(nx * 1000) / 1000, round(nz * 1000) / 1000]);

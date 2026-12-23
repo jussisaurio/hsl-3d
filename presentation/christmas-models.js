@@ -429,7 +429,7 @@ export function addGarland(b, [ax, az, bx, bz, grand], ground, number) {
   const span = hypot(bx - ax, bz - az), ux = (bx - ax) / span, uz = (bz - az) / span, yaw = Math.atan2(uz, ux);
   // Metres across the street from its middle, height, and along the street.
   const place = (u, y, w = 0) => [(ax + bx) / 2 + ux * u - uz * w, ground + y, (az + bz) / 2 + uz * u + ux * w];
-  const half = span / 2, top = grand ? 10.7 : 7.9, sag = span * (grand ? 0.088 : 0.075);
+  const half = span / 2, top = grand ? 10.7 : 8.7, sag = span * (grand ? 0.088 : 0.075);
   const main = (u) => top - sag * (1 - (u / half) ** 2);
   const curve = (from, to, y, n) => Array.from({ length: n + 1 }, (_, i) => {
     const u = from + ((to - from) * i) / n;
