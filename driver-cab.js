@@ -112,12 +112,12 @@ export function driverCab({ fixture, panel, add, part, layout, z, start, width: 
   const tilt = -0.194;
   function monitor(a, b, c, width, height) {
     panel(a, b - 0.113, c, 0.046, 0.169, 0.054, graphite, "XxzZ");
-    place(pillow(rounded(width + 0.012, height + 0.012, 0.016), 0.04), a, b, c, "#0e1114", coachFinish.gloss, tilt);
+    place(pillow(rounded(width + 0.012, height + 0.044, 0.016), 0.04), a, b - 0.016, c - 0.003, "#0e1114", coachFinish.gloss, tilt);
     place(new T.PlaneGeometry(width - 0.024, height - 0.024), a, b + 0.004, c + 0.022, "#46667b", coachFinish.diffuser, tilt);
-    panel(a, b, c - 0.03, width * 0.58, height * 0.57, 0.034, trim, "XxYyz");
-    place(hood(width + 0.03, 0.026, 0.05), a, b + height / 2 - 0.006, c - 0.022, graphite, coachFinish.dash, 0.06);
+    panel(a, b, c - 0.03, width * 0.58, height * 0.57, 0.034, "#30373d", "XxYyz");
+    place(hood(width + 0.014, 0.02, 0.05), a, b + height / 2 - 0.006, c - 0.022, graphite, coachFinish.dash, 0.06);
     for (let j = 0; j < 5; j++)
-      key(a + (j - 2) * 0.034, b - height / 2 - 0.004, c + 0.045, 0.026, 0.014, 0.012,
+      key(a + (j - 2) * 0.034, b - height / 2 - 0.009, c + 0.036, 0.026, 0.015, 0.012,
         j === 0 ? "#2b7d6c" : "#565f66", j);
   }
   if (layout.wheel) {

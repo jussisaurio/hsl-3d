@@ -68,14 +68,16 @@ export const cabLightingGLSL = `
    }else{
      lighting+=ceiling*1.42+openLight*vec3(.192,.273,.466);
      float hand=length(vec3(abs(pos.x-seat)-.35,pos.y-1.69,depth-.37));
-     lighting+=vec3(.084,.282,.541)*exp(-hand*3.48)*(.65+.4*facing);
+     lighting+=vec3(.05,.15,.27)*exp(-hand*3.48)*(.65+.4*facing);
+     // Drivers dim the lamps above them to see the road.
+     lighting*=mix(.42,1.,smoothstep(.7,1.35,depth));
    }
    vec3 result=albedo*lighting;
    float mask=1.-smoothstep(1.38,${(end - 0.005).toFixed(5)},depth);
    float rim=pow(1.-clamp(dot(normal,v),0.,1.),3.);
    if(kind==${headFinish.skin}.||kind==${headFinish.ear}.||kind==${coachFinish.hand}.){
      // Soft bounce under the brow and the chin from the dash.
-     result*=daylight?vec3(1.04,.89,.79):vec3(1.29,1.24,1.21);
+     result*=daylight?vec3(1.04,.89,.79):vec3(1.08,1.,.95);
      result+=albedo*vec3(.094,.133,.188)*(.44+.56*facing)*(1.-openLight);
      result+=vec3(.036,.024,.021)*pow(facing,12.)*openLight;
    }else{

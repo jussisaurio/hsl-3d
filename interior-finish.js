@@ -286,8 +286,8 @@ const cabinFinish = `
      float grain=sin(g.x+1.7*sin(g.y*.7))*sin(g.y+1.3*sin(g.x*.6));
      c*=1.+.14*grain*(1.-smoothstep(.8,2.6,aa));
      float sheen=pow(1.-abs(dot(v,n)),3.);
-     c+=vec3(.05,.058,.066)*(daylight?skyLight:vec3(.5))*(.4*sheen+.5*smoothstep(.55,1.,cn.y))*(1.+.3*grain*(1.-smoothstep(.8,2.6,aa)));
-     c+=.045*stripShine(local,rl,8.);
+     c+=vec3(.05,.058,.066)*(daylight?skyLight:vec3(.1))*(.4*sheen+.5*smoothstep(.55,1.,cn.y))*(1.+.3*grain*(1.-smoothstep(.8,2.6,aa)));
+     c+=(daylight?.045:.02)*stripShine(local,rl,8.);
      if(finish==${coachFinish.hide}.){
        // Saddle stitch along the inside of the rim.
        float dash=smoothstep(.2,.35,abs(fract(mapUV.x*88.)-.5));
@@ -377,7 +377,7 @@ const carriageLight = `
      float across=(p.x+(p.x<.18?.29:-.755))/.47+.5;
      float centre=abs(fract(across)-.5);
      vec2 q=vec2(p.x,abs(cn.y)>.62?p.z:h);
-     vec2 g=vec2(q.x+q.y,q.x-q.y)*46.;
+     vec2 g=vec2(q.x+q.y,q.x-q.y)*74.;
      float aa=length(fwidth(g));
      vec2 f=abs(fract(g)-.5);
      vec3 seed=hash3(floor(g));
@@ -543,9 +543,9 @@ const windowFinish = `
      float led=(1.-smoothstep(.021,.055,abs(y-2.95)))*(1.-smoothstep(.43,.49,abs(fract(z/1.69)-.5)));
      float rack=1.-smoothstep(.018,.056,abs(h+2.6*slope-2.68));
      float high=h+slope*.75;
-     float seat=(1.-smoothstep(2.0,2.05,high))*step(abs(fract((local.z+rl.z/across*.75)/1.065)-.5),.2);
+     float seat=(1.-smoothstep(1.92,2.08,high))*(1.-smoothstep(.13,.27,abs(fract((local.z+rl.z/across*.75)/1.065)-.5)));
      film=vec3(1.,.823,.614)*(1.5*led+.3*rack+.3*exp(-abs(y-2.91)*3.)+.1*smoothstep(2.3,2.9,y));
-     film=mix(film,high>1.76?vec3(.3,.03,.05):vec3(.12,.12,.15),seat);
+     film=mix(film,mix(vec3(.05,.05,.065),vec3(.16,.025,.035),smoothstep(1.7,1.82,high)),seat);
    }
    #endif
    if(onboard){
