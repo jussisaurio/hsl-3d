@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { litCompile, litSource } from "../lit-shader.js";
+import { asTwilight, followTwilight, litCompile, litKey, litSource } from "../lit-shader.js";
+import { ShaderMaterial } from "three";
 import { sunCrossing, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, skyEpoch, daylight } from "../lighting.js";
 import { dayShare, lampShare, skyPalette } from "../domain/sky-palette.js";
 import { parseHelsinki } from "../domain/helsinki-day.js";
@@ -12,19 +13,22 @@ test("unlit shaders pass through untouched", () => {
 
 test("lit entry points are wrapped once and lose their uniform", () => {
   const source = "uniform bool daylight,ready;\nvoid main(){gl_FragColor=vec4(daylight?1.:0.);}";
-  const result = litSource(source, "fragment");
+  const settled = litSource(source, "fragment");
+  assert.equal(settled.match(/uniform\s+bool\s+daylight/g).length, 1);
+  assert(!settled.includes("litMain"), "a settled light pays for one pass");
+  const result = litSource(source, "fragment", true);
   assert.equal(result.match(/void main\(\)/g).length, 1);
   assert(result.includes("void litMain()"));
   assert(result.includes("uniform bool ready;"));
   assert(!/uniform\s+bool\s+daylight/.test(result));
-  assert.throws(() => litSource("bool a=daylight;", "fragment"), /entry point/);
+  assert.throws(() => litSource("bool a=daylight;", "fragment", true), /entry point/);
 });
 
 test("vertex programs dissolve smooth outputs but never flat ones", () => {
   const result = litSource(`uniform bool daylight;
     varying vec3 tint, glow; varying float wood;
     flat varying vec4 id;
-    void main(){tint=vec3(daylight);}`, "vertex");
+    void main(){tint=vec3(daylight);}`, "vertex", true);
   for (const name of ["tint", "glow", "wood"]) assert(result.includes("*" + name + ";"), name);
   assert(!result.includes("*id;"));
 });
@@ -67,6 +71,28 @@ test("a crossing meets both fixed rigs without a jump", () => {
   dawn(1);
   setFixedLight(true);
   sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-6));
+});
+
+test("twilight selects a second program and settles back", () => {
+  setFixedLight(true);
+  followTwilight();
+  const material = new ShaderMaterial({ fragmentShader: "uniform bool daylight;void main(){gl_FragColor=vec4(daylight);}" });
+  const plain = new ShaderMaterial();
+  const day = litKey.call(material), other = litKey.call(plain), version = material.version;
+  let warmed;
+  asTwilight(() => { warmed = litKey.call(material); });
+  assert.notEqual(warmed, day);
+  assert.equal(litKey.call(material), day);
+  setSkyTime(parseHelsinki("2026-12-23T15:45"));
+  followTwilight();
+  assert.equal(material.version, version + 1);
+  assert.equal(litKey.call(material), warmed);
+  assert.equal(litKey.call(plain), other);
+  assert.equal(plain.version, 0);
+  material.dispose();
+  setFixedLight(false);
+  followTwilight();
+  assert.equal(material.version, version + 1, "a disposed material is left alone");
 });
 
 test("published vectors stay typed", () => {

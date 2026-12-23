@@ -118,6 +118,7 @@ vec3 horizonColor(vec3 ray) {
 // Materials are calibrated for one midday sun. Recover the ratio between
 // that light and the current sun and sky at the same exposure and shadow.
 vec3 relight() {
+ if(skyParams.z>=1.)return vec3(1.);
  const vec3 fill=vec3(.65,.73,.83), key=vec3(.55,.46,.35);
  return mix((fill*skyLight+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
 }
@@ -138,9 +139,11 @@ vec3 airlight(vec3 eye, vec3 color) {
    color*=mix(vec3(1.02,1.,.959),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
    color=max(vec3(.008),1.116*color-vec3(.069,.058,.042)*skyLight);
    // Looking into a low sun, the lit air hides the far end of the street.
+   if(skyParams.y>0.){
    float forward=pow(max(0.,dot(ray,sunRay)),6.);
    float low=(1.-smoothstep(60.,420.,cameraPosition.y))*(1.-smoothstep(.2,.8,abs(ray.y)));
    haze=1.-(1.-haze)*exp2(-rangeXZ*skyParams.y*low*(.0006+.0036*forward));
+   }
  }else{
    color=max(vec3(.006),color*vec3(1.065,1.072,1.14)-vec3(.025,.022,.021));
  }

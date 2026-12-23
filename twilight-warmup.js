@@ -1,0 +1,88 @@
+import { WebGLRenderTarget } from "three";
+import { asTwilight, litMaterials } from "./lit-shader.js";
+import { cityCompileTarget } from "./optics.js";
+import { navigating } from "./uploads.js";
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const idle = () => new Promise((resolve) =>
+  (globalThis.requestIdleCallback ?? setTimeout)(resolve, { timeout: 100 }));
+async function turn() {
+  await idle();
+  while (navigating()) await pause(80);
+}
+
+// Prepare the twilight variants a few at a time, so crossing dusk only has
+// to look them up. Browsers link on other threads but leave the last step,
+// building the GPU pipeline, to the first draw. Do that off screen as well.
+// Later calls only prepare materials that arrived since.
+const seen = new WeakSet(), drawn = new WeakSet();
+export async function warmTwilight(renderer, scene, camera, quality) {
+  const queue = [], programs = new Map();
+  scene.traverse((object) => {
+    const material = object.material;
+    if (!material || Array.isArray(material) || seen.has(material) || !litMaterials.has(material)) return;
+    seen.add(material);
+    queue.push(object);
+  });
+  if (!queue.length) return;
+  // Pipelines depend on the attachments. Match the target the city uses.
+  const direct = !cityCompileTarget(renderer, quality);
+  const target = direct ? null : new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
+  function submit(draw) {
+    const previous = renderer.getRenderTarget(), clear = renderer.autoClear;
+    try {
+      if (target) renderer.setRenderTarget(target);
+      renderer.autoClear = false;
+      asTwilight(draw);
+    } finally {
+      renderer.autoClear = clear;
+      renderer.setRenderTarget(previous);
+    }
+  }
+  try {
+    while (queue.length) {
+      await turn();
+      const start = performance.now();
+      submit(() => {
+        while (queue.length && performance.now() - start < 4) {
+          const object = queue.pop(), material = object.material;
+          renderer.compile({ traverse: (visit) => visit(object), traverseVisible() {} }, camera, scene);
+          const program = renderer.properties.get(material).currentProgram;
+          if (!drawn.has(program)) programs.set(program, object);
+          drawn.add(program);
+          // Return to the current program before the next frame.
+          material.needsUpdate = true;
+        }
+      });
+    }
+    for (const [program, object] of programs) {
+      while (!program.isReady()) await pause(16);
+      // Drawing to the canvas would show. Compact devices build on demand.
+      if (!target || !object.material || !object.geometry) continue;
+      await turn();
+      submit(() => drawOnce(renderer, object, camera));
+    }
+  } finally {
+    target?.dispose();
+  }
+}
+
+function drawOnce(renderer, object, camera) {
+  const { visible, frustumCulled, children, onBeforeRender, material } = object;
+  const mask = object.layers.mask;
+  try {
+    object.visible = true;
+    object.frustumCulled = false;
+    object.children = [];
+    object.layers.mask = camera.layers.mask;
+    // Hooks prepare uploads for the visible frame. One stale draw is enough.
+    object.onBeforeRender = () => {};
+    material.needsUpdate = true;
+    renderer.render(object, camera);
+  } finally {
+    Object.assign(object, { visible, frustumCulled, children });
+    if (Object.hasOwn(object, "onBeforeRender")) object.onBeforeRender = onBeforeRender;
+    object.layers.mask = mask;
+    material.needsUpdate = true;
+  }
+}

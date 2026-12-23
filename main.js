@@ -61,6 +61,7 @@ import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { onDemand } from "./application/on-demand.js";
+import { followTwilight } from "./lit-shader.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
@@ -224,6 +225,16 @@ function saveLight(mode) {
   } catch {}
 }
 let dial;
+// Prepare twilight before anything can lead there. Resolves early enough
+// for a tap, even if a slow driver is still linking.
+let twilight;
+function prepareTwilight() {
+  twilight ??= import("./twilight-warmup.js")
+    .then(({ warmTwilight }) => warmTwilight(renderer, scene, camera, mapView.quality))
+    .catch(error => console.warn("Twilight warmup failed", error))
+    .finally(() => { twilight = undefined; });
+  return Promise.race([twilight, new Promise(resolve => setTimeout(resolve, 1200))]);
+}
 const query = new URLSearchParams(location.search);
 let monitor;
 if(query.has("perf"))
@@ -261,11 +272,15 @@ else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
+switchLight.addEventListener("pointerenter", prepareTwilight);
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
   // Image checks and reduced motion switch at once.
   if (navigator.webdriver || matchMedia("(prefers-reduced-motion: reduce)").matches) skyClock.fixed(day);
-  else skyClock.cross(day, performance.now());
+  else prepareTwilight().then(() => {
+    skyClock.cross(day, performance.now());
+    wake();
+  });
   wake();
   saveLight(day ? "day" : "night");
 };
@@ -326,6 +341,7 @@ const atlas = createRegionalMap({
 });
 const skyChip = $("#clock .sky-chip");
 const toggleDial = onDemand(async () => {
+  prepareTwilight();
   dial = (await import("./presentation/sky-dial.js")).skyDial({
     root: $("#sky-dial"), trigger: $("#clock"), sky: skyClock, now: Date.now,
     wake() {
@@ -1007,6 +1023,7 @@ function frame(now, elapsed, targetRate, rate) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   skyClock.sample(now);
+  followTwilight();
   dial?.render();
   const chip = skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "";
   if (skyChip.textContent !== chip) skyChip.textContent = chip;
@@ -1332,6 +1349,7 @@ function startMap(restore) {
   mapLoop.start(() => {
     prepareAssets();
     drawRoute.prepare();
+    setTimeout(prepareTwilight, 4000);
     import("./market.js").then(async ({ market }) => {
       const stalls = market(terrainLayer);
       stalls.visible = false;
