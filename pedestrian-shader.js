@@ -397,7 +397,6 @@ const loadPaint = `
          }
          p=p*size+vec3(.44,0.,.14);
        }
-       }
      }
    }
 `;
