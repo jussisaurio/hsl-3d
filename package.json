@@ -20,7 +20,6 @@
     "test:recorder": "node --test tests/recorder.test.js tests/vehicle-instruments.test.js tests/hfp-batch.test.js tests/hfp-stream.test.js tests/hfp-events.test.js && npm run build && node tools/recorder-check.js && node tools/instruments-check.js",
     "test:ride-stops": "node tests/ride-progress.test.js && node tools/ride-stops-check.js",
     "bake:finishes": "node bake-building-styles.js",
-    "bake:facades": "node bake-facades.js",
     "test:fallback": "node tests/finishes.test.js && node tests/buildings.test.js && node tests/building-mesh.test.js && node tests/tile-package.test.js && node tools/fallback-check.js",
     "test:touch-controls": "node tools/walk-pinch-check.js && node tools/touch-controls-check.js && npm run build && node tools/vehicle-strip-check.js",
     "test:album": "npm run build && node tools/album-check.js",

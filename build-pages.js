@@ -129,7 +129,6 @@ for(const key of Object.keys(openingRegions))
 for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.json")), JSON.parse(await readFile("public/stop-ids.json"))))
   add(path, gzipSync(JSON.stringify(rows), {level:9}));
 add("/skyline.bin",cityStart());
-add("/facades-small.webp",await compactPhoto(await readFile("public/facades.webp")));
 const replay=JSON.parse(await readFile("public/replay.json"));
 const directRoutes=directRoutePaths(replay);
 const deferredRoutes=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith("/routes/")&&!directRoutes.has(path)));

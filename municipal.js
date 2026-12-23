@@ -2,7 +2,6 @@ import { snowGLSL } from "./snow.js";
 import { surveyVariant } from "./domain/survey-landmarks.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
-import {facadeGLSL} from "./facade-shader.js";
 import { prepareAtlas } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { groundGLSL, stagePhoto } from "./ortho.js";
@@ -17,11 +16,10 @@ import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import { decodeMap } from "./decode-map.js";
 import { retainZoom, uploadSlot } from "./uploads.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-import { facadeEngine } from "./facade-engine.js";
+import { facadeEngine, season, wallVertex } from "./facade-engine.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { prepareSigns } from "./shop-signs.js";
-import { recordTexels, styles } from "./wall-frames.js";
-import { heightAt } from "./terrain.js";
+import { clearWall, recordFloats, recordTexels } from "./wall-layout.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -30,6 +28,7 @@ import { atmosphereGLSL } from "./look.js";
 // coarser mip levels to locate glazing, keeping actual mullions and openings.
 const vertexShader = `
 attribute float wall;
+${wallVertex}
 flat varying float wallId;
 varying vec3 world;
 #ifdef DETAIL_FLAT
@@ -39,14 +38,13 @@ varying vec3 faceNormal;
 #endif
 varying vec2 st;
 void main(){
- world=position;faceNormal=normal;wallId=wall;
+ world=position;faceNormal=normal;wallId=wall;placeWall(wall,position);
  st=uv;
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 const fragmentShader = `
 uniform float roofLimit;
-uniform sampler2D photo,horizon,facades,copperRoof,grain;
-${facadeGLSL}
+uniform sampler2D photo,horizon,copperRoof,grain;
 ${groundGLSL}
 uniform vec2 origin;
 uniform bool daylight;
@@ -89,7 +87,7 @@ void main(){
  if(sun>0.)sun*=.04+.96*exposureAt(world,n,openSky);
  float ambient=1.-.19*smoothstep(0.,18.,blocker-world.y);
  if(wallId>=0.){
-   gl_FragColor=vec4(airlight(eye,facade(wallId,world,n,view,sun>0.?sun/max(.02,dot(n,sunVector)):0.,ambient)),1.);
+   gl_FragColor=vec4(airlight(eye,facade(world,n,view,sun>0.?sun/max(.02,dot(n,sunVector)):0.,ambient)),1.);
    return;
  }
  vec3 albedo=texture2D(photo,st).rgb;
@@ -118,7 +116,8 @@ void main(){
  if(placeholder){
    float seed=mod(floor(finish),4.);
    vec4 face=vec4(0.);
-   if(vertical>0.)face=elevation(tile,finish,dx,dy);
+   // Only slivers without a wall record reach this branch.
+   if(vertical>0.)face=vec4(.66,.61,.53,0.);
    lamp=face.a*vertical;
    vec3 facade=face.rgb;
    vec3 roofing=mix(vec3(.37,.39,.395),vec3(.32,.425,.416),seed*.25);
@@ -368,39 +367,27 @@ export async function stageMunicipal(parts, renderer, wanted, prepare, opening) 
 // to its own rows.
 function mergeRecords(parts) {
   const rows = parts.reduce((sum, part) => sum + part.recordRows, 0);
-  const merged = new Float32Array(rows * 256 * recordTexels * 4);
+  const merged = new Float32Array(rows * 256 * recordFloats);
   let row = 0;
   for (const { wall, records, recordRows } of parts) {
-    merged.set(records, row * 256 * recordTexels * 4);
+    merged.set(records, row * 256 * recordFloats);
     if (row) for (let i = 0; i < wall.length; i++) if (wall[i] >= 0) wall[i] += row * 256;
     row += recordRows;
   }
-  return wallTexture(merged, rows);
-}
-
-// Foundations reach below the street. Storeys start at the pavement.
-function wallTexture(records, rows) {
-  for (let i = 0; i < records.length; i += recordTexels * 4) {
-    const width = records[i + 6];
-    if (!width) continue;
-    const x = records[i] + records[i + 4] * width * 0.5, z = records[i + 1] + records[i + 5] * width * 0.5;
-    const above = heightAt(x, z) - records[i + 2];
-    if (width > 5 && hasFront(x, z)) records[i + 11] = styles.blank;
-    const rise = Math.min(records[i + 7] - 2.4, above);
-    // Penthouses and setbacks start on a roof. Keep that height, up to
-    // 98 m, in the fraction of the style.
-    records[i + 11] += Math.min(0.49, Math.max(0, -above) / 200);
-    if (rise > 0) {
-      records[i + 2] += rise;
-      records[i + 7] -= rise;
-    }
+  // Modelled shopfronts bring their own architecture.
+  for (let o = 0; o < merged.length; o += recordFloats) {
+    const half = merged[o + 6] * 0.5;
+    if (half > 2.5 && hasFront(merged[o] + merged[o + 4] * half, merged[o + 1] + merged[o + 5] * half)) clearWall(merged, o);
   }
-  const map = new T.DataTexture(records, 256 * recordTexels, rows, T.RGBAFormat, T.FloatType);
+  return wallTexture(merged);
+}
+export function wallTexture(records) {
+  const map = new T.DataTexture(records, 256 * recordTexels, records.length / (256 * recordFloats), T.RGBAFormat, T.FloatType);
   map.needsUpdate = true;
   return map;
 }
 
-export function mountMunicipal(entry, parts, map, atlas) {
+export function mountMunicipal(entry, parts, map) {
   const variant = surveyVariant(entry.key);
   if (entry.key === stationTile) {
     entry.copper = streetPhoto("/roofs/kaivokatu.jpg", false, null, 8);
@@ -440,13 +427,12 @@ export function mountMunicipal(entry, parts, map, atlas) {
           photo: { value: photo },
           grain: entry.ground.material.uniforms.grain,
           copperRoof: { value: entry.copper ?? null },
-          facades: { value: atlas },
           aerial: entry.ground.material.uniforms.aerial,
           patches: entry.ground.material.uniforms.patches,
           pageTable: entry.ground.material.uniforms.pageTable,
           resident: entry.ground.material.uniforms.resident,
           horizon: { value: map },
-          shopSigns: prepareSigns(),
+          shopSigns: prepareSigns(), season,
           wallRecords: { value: entry.walls },
           origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
         },

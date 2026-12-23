@@ -2,7 +2,8 @@ import { paintStreets } from "./street-raster.js";
 import { kauppatori } from "./domain/kauppatori.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
-import { tileSize as size, stationTile } from "./domain/grid.js";
+import { tileSize as size, stationTile, localTile } from "./domain/grid.js";
+import { groundWalls } from "./wall-frames.js";
 import { packBuildings } from "./building-mesh.js";
 import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
@@ -280,6 +281,10 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       ? extrude(layers.building, key, grid, city?.mask, canopy, props?.finishes, props?.ridges)
       : {};
     const parts = city?.parts || [];
+    if (parts.length) {
+      const [column, row] = localTile(key);
+      for (const part of parts) groundWalls(part, (x, z) => localHeight(grid, x - column * size, z - row * size));
+    }
     const landmarks =
       city && key === stationTile
         ? landmarkCoverage(city.mask)
@@ -301,9 +306,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.xyz.buffer,
           buildingBoxes.buffer,
           buildingIndex.buffer,
-          geometry.decks.buffer,
-          geometry.uv.buffer,
-          geometry.styles.buffer,
+          geometry.wall.buffer,
+          geometry.frames.buffer,
           geometry.heights.buffer,
           geometry.horizon.buffer,
           geometry.normals.buffer,

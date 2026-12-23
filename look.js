@@ -2,105 +2,12 @@ import { ferryLayout } from "./domain/ferry.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
-import { facadeMask } from "./facade-mask.js";
-import { assetURL, assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import "./lit-shader.js";
 import { skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
-
-// Keep the light mask independent from albedo. A warm window surrounded by
-// cool stucco still contributes light at a distance after mip filtering.
-export function facadeTexture() {
-  const atlas = new T.DataTexture(new Uint8Array([107, 114, 132, 0]), 1, 1);
-  atlas.flipY = true;
-  atlas.anisotropy = 4;
-  atlas.generateMipmaps = true;
-  atlas.minFilter = T.LinearMipmapLinearFilter;
-  atlas.magFilter = T.LinearFilter;
-  atlas.needsUpdate = true;
-  const full = "/facades.webp";
-  const small = "/facades-small.webp";
-  let requested = false, retryAfter = 0;
-  let source;
-  const canvas = globalThis.document?.getElementById?.("city");
-  const placeholder = atlas.image;
-  function apply(image, blob) {
-    // A quick dive can complete the full atlas before the preview.
-    if (image.width <= atlas.image.width) return;
-    atlas.dispose();
-    source = blob;
-    atlas.image = image;
-    atlas.source.dataReady = true;
-    atlas.needsUpdate = true;
-  }
-  if (canvas && typeof createImageBitmap === "function") {
-    // The compressed Blob survives context loss. Only the worker path
-    // has this recovery source, so retain pixels on the ImageLoader path.
-    atlas.onUpdate = () => {
-      if (!source || atlas.image === placeholder) return;
-      atlas.image.data = null;
-      atlas.source.dataReady = false;
-    };
-    // Detach Three's old disposal callback before the renderer creates a
-    // fresh context. Deleting the previous context's handle there is invalid.
-    canvas.addEventListener("webglcontextlost", () => atlas.dispose());
-    canvas.addEventListener("webglcontextrestored", async () => {
-      if (atlas.image.data || !source) return;
-      const blob = source;
-      atlas.image = placeholder;
-      atlas.source.dataReady = true;
-      atlas.needsUpdate = true;
-      try {
-        const image = await createImageBitmap(blob);
-        try {
-          const surface = new OffscreenCanvas(image.width, image.height);
-          apply(facadeMask(surface.getContext("2d"), image), blob);
-        } finally {
-          image.close();
-        }
-      } catch {
-        if (source !== blob) return;
-        requested = false;
-        retryAfter = 0;
-        atlas.userData.upgrade();
-      }
-    });
-  }
-  function load(path) {
-    function failed() {
-      if (path === small) atlas.userData.upgrade();
-      else { requested = false; retryAfter = performance.now() + 30000; }
-    }
-    function fallback() {
-      new T.ImageLoader().load(assetURL(path), (image) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = image.width;
-        canvas.height = image.height;
-        apply(facadeMask(canvas.getContext("2d"), image));
-      }, undefined, failed);
-    }
-    if (typeof OffscreenCanvas === "undefined") return fallback();
-    fetch(path).then(r => r.blob()).then(async blob => {
-      const data = await workerJob(
-        () => new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" }),
-        blob,
-      );
-      if (data) apply(data, blob);
-      else fallback();
-    }).catch(fallback);
-  }
-  atlas.userData.upgrade = () => {
-    if (requested || performance.now() < retryAfter) return;
-    requested = true;
-    load(full);
-  };
-  if (files?.[small] && compactDevice()) load(small);
-  else atlas.userData.upgrade();
-  return atlas;
-}
 
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.

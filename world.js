@@ -12,9 +12,9 @@ import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
-import { facadeRelief } from "./facade-relief.js";
-import { balconyBays } from "./balcony-bays.js";
-import {facadeGLSL} from "./facade-shader.js";
+import { facadeEngine, followSeason, season, wallVertex } from "./facade-engine.js";
+import { prepareSigns } from "./shop-signs.js";
+import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
@@ -57,14 +57,13 @@ import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
+import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail, wallTexture } from "./municipal.js";
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, sunCrossing } from "./lighting.js";
 import {
   atmosphereGLSL,
-  facadeTexture,
   waterGLSL,
   skyUniforms,
   waveTime,
@@ -106,36 +105,37 @@ vec3 shopLight(vec3 c,vec2 at,float grit){
 vec4 atmosphere(vec3 c){
  return vec4(airlight(eyeVector,c),1.);
 }`;
-const atlas = facadeTexture();
 const buildings = new T.ShaderMaterial({
-  uniforms: { daylight, facades: { value: atlas }, horizon: { value: null } },
   vertexShader: tileVertex({
-    declarations: "attribute vec2 style; flat varying vec2 info;flat varying vec3 face;",
-    attributes: "info=style;face=normal;",
-    depth: "gl_Position.z-=fract(style.x*17.73)*0.000001*gl_Position.w;",
+    declarations: "attribute float wall;flat varying float skin;flat varying vec3 face;" + wallVertex,
+    attributes: "skin=wall;face=normal;placeWall(wall,position);",
+    uv: "vec2(0.)",
+    depth: "gl_Position.z-=fract(wall*.3719)*0.000001*gl_Position.w;",
   }),
   fragmentShader:
     common +
     `
-uniform sampler2D facades,grain;
-${facadeGLSL}
-${facadeRelief}
-uniform sampler2D horizon;
-flat varying vec2 info;
+uniform sampler2D grain,horizon;
+uniform vec2 origin;
+flat varying float skin;
 flat varying vec3 face;
+${lampGLSL}
+${facadeEngine}
 void main(){
  if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
- vec3 n=normalize(face);
+ vec3 n=normalize(face),world=cameraPosition-eyeVector;
  vec3 col;
- float variant=info.x;
  float sunlight=max(0.,dot(n,sunVector));
- if(daylight && sunlight>0.){
  // The horizon stores the highest projected shadow at each point.
- vec2 p=pos.xz+n.xz*1.35;
- float shadowHeight=textureLod(horizon,p/${size}.,0.).r*255.;
- sunlight*=.07+.93*exposureAt(cameraPosition-eyeVector,n,smoothstep(-1.5,1.5,pos.y+2.-shadowHeight));
+ float blocker=textureLod(horizon,(pos.xz+n.xz*1.35)/${size}.,0.).r*255.;
+ if(daylight&&sunlight>0.)sunlight*=.07+.93*exposureAt(world,n,smoothstep(-1.5,1.5,pos.y+2.-blocker));
+ if(skin>=0.){
+   float ambient=1.-.19*smoothstep(0.,18.,blocker-pos.y);
+   gl_FragColor=atmosphere(facade(world,n,normalize(eyeVector),sunlight>0.?sunlight/max(.02,dot(n,sunVector)):0.,ambient));
+   return;
  }
- if(st.y<-.5){
+ float variant=-1.-skin;
+ if(skin>-50.){
  float r=fract(variant*37.31);
  col=mix(vec3(.115,.145,.20),vec3(.35,.38,.43),r);
  if(r<.19)col=vec3(.115,.245,.238);
@@ -165,89 +165,9 @@ void main(){
  col=snowOn(col,n,sunlight/max(.3,sunVector.y),pos.xz);
  #endif
  if(n.y<0.)col*=.32;
- }else if(st.y<0.){
- float stone=.24+.021*sin(dot(pos,vec3(13.71,17.1,7.23)));
- if(st.y<-.25)stone=info.y-pos.y<-.79?.12:.35;
- col=vec3(stone)*(daylight?vec3(.69,.75,.82)+.48*sunlight:vec3(.34,.41,.58));
  }else{
- vec2 grad=st*vec2(1.,.25);
- vec4 a=elevation(st,variant,dFdx(grad),dFdy(grad));
- float groundFloor=1.-smoothstep(0.,.9,st.y);
- float ao=(1.-.32*groundFloor)*(.70+.30*smoothstep(0.,1.4,info.y-pos.y));
- vec2 room=floor(vec2(st.x*4.,st.y));
- float seed=fract(sin(dot(room,vec2(41.3,17.1))+variant*72.)*4375.);
- // At street scale let the same atlas serve as a distant reflected
- // street. Intersect a parallel plane so neighboring panes stay coherent.
- float closeWall=1.-smoothstep(42.,105.,dist);
- vec2 tangent=vec2(-n.z,n.x);
- vec2 wall=vec2(dot(tangent,pos.xz),pos.y);
- vec2 wx=dFdx(wall),wy=dFdy(wall);
- vec2 footprint=fwidth(grad)*508.;
- if(closeWall>0.){
-   if(max(footprint.x,footprint.y)<2.46)facadeDetail(a,st,int(variant),footprint);
-   float rough=textureGrad(grain,wall*.25,wx*.25,wy*.25).r-.5;
-   a.rgb*=1.+.14*rough*(1.-a.a)*closeWall;
-   float kind=floor(variant);
-   if(kind==1.||kind==3.||kind==8.){
-     float bay=abs(fract(st.x)-(kind==1.?.875:.375))*4.;
-     float contact=1.-smoothstep(.38,.57,bay);
-     float under=1.-smoothstep(.01,.24,mod(.15-st.y,1.));
-     ao*=1.-closeWall*contact*under*step(.91,st.y)*(.24+.23*sunlight);
-   }
- }
- if(daylight){
- vec3 light=vec3(.62,.71,.83)+sunlight*vec3(.55,.45,.32);
- if(a.a==0.){
-   col=a.rgb*light*ao;
- }else{
-   vec3 view=normalize(eyeVector);
-   float cosine=dot(view,n);
-   float fresnel=pow(1.-clamp(cosine,0.,1.),4.);
-   vec3 ray=reflect(-view,n);
-   vec3 skyColor=horizonColor(ray)*.73;
-   vec3 reflection=skyColor;
-   // Only the transition band needs both reflection models.
-   if(closeWall<1.||a.a<=.01){
-     float edge=textureLod(horizon,(pos.xz+ray.xz*32.)/${size}.,0.).r*255.;
-     float sky=smoothstep(-3.,8.,pos.y+32.*ray.y-edge);
-     reflection=mix(vec3(.13,.176,.21),skyColor,sky);
-   }
-   if(closeWall>0.&&a.a>.01){
-     // The reflected plane is parallel to this wall. Its UV gradients
-     // scale by the ratio of plane distances, constant across the face.
-     float scale=28./max(.4,dot(eyeVector,n));
-     vec2 mirror=wall-scale*vec2(dot(tangent,eyeVector.xz),eyeVector.y);
-     vec2 filterScale=.328*(1.+scale)/vec2(23.,20.);
-     float skyline=textureLod(horizon,(pos.xz+28.*ray.xz/max(.22,cosine))/${size}.,0.).r*255.;
-     float above=smoothstep(-1.,2.,mirror.y-skyline);
-     vec3 environment=skyColor;
-     if(above<1.){
-       vec2 uv=fract(mirror/vec2(23.,20.))*.328+vec2(.336,.669);
-       vec3 opposite=textureGrad(facades,uv,wx*filterScale,wy*filterScale).rgb;
-       environment=mix(opposite*vec3(.70,.78,.85),skyColor,above);
-     }
-     reflection=mix(reflection,environment,closeWall);
-     a.rgb*=1.-.26*closeWall*a.a;
-   }
-   col=mix(a.rgb*light,a.rgb*(.64+.24*seed)+reflection*(.31+.35*fresnel),a.a)*ao;
- }
- }else{
- float sky=.52+.26*dot(n,vec3(.65,0.,-.7))+.13*fract(variant*3.);
- col=a.rgb*vec3(.68,.81,1.1)*sky*ao;
- vec3 warmth=mix(vec3(1.,.55,.238),vec3(1.,.84,.63),fract(seed*7.6));
- float lit=smoothstep(.43,.58,seed);
- float far=smoothstep(100.,520.,dist);
- col+=warmth*a.a*mix(lit*(.31+a.r*1.52),.61,far);
- col+=vec3(.165,.092,.046)*groundFloor*(.5+.5*cos(st.x*6.28));
- }
- // A continuous cornice stays attached at convex and courtyard corners.
- float depth=info.y-pos.y,aa=max(.008,fwidth(depth));
- float rim=1.-smoothstep(.23-aa,.23+aa,depth);
- float shade=1.-smoothstep(.18-aa,.18+aa,abs(depth-.38));
- col=mix(col*(1.-.32*shade),daylight?vec3(.38,.39,.395)*(.76+sunlight):vec3(.14,.16,.21),rim*(1.-smoothstep(.32,1.2,aa)));
- #ifdef SNOW
- col=mix(col,snowTone(col,sunlight),rim*.8*snowCover*(1.-smoothstep(.32,1.2,aa)));
- #endif
+ // Chimneys: rendered stacks with a dark metal cap.
+ col=vec3(skin<-100.5?.12:.33+.021*sin(dot(pos,vec3(13.71,17.1,7.23))))*(daylight?vec3(.69,.75,.82)+.48*sunlight:vec3(.34,.41,.58));
  }
  gl_FragColor=atmosphere(col);
 }`,
@@ -508,7 +428,7 @@ function assembleTile(entry, data, tex) {
   entry.heights = data.heights;
   entry.openings = data.openings;
   if (data.parts.length) {
-    if (!entry.city) mountMunicipal(entry, data.parts, map, atlas);
+    if (!entry.city) mountMunicipal(entry, data.parts, map);
     // Staging is optional. Complete the registry before publication,
     // including new landmarks without a dedicated upload slot.
     mountLandmarks(entry);
@@ -521,22 +441,22 @@ function assembleTile(entry, data, tex) {
 }
 
 function prepareBuildings(entry, data, map) {
-  const { xyz, uv, styles, vents } = data;
+  const { xyz, wall, frames, vents } = data;
   const { group, ground } = entry;
   if (!xyz?.length) return;
   const geo = new T.BufferGeometry();
   geo.boundingSphere = unpackSphere(data.buildingBounds);
   geo.setIndex(new T.BufferAttribute(data.buildingIndex, 1));
   geo.setAttribute("position", new T.BufferAttribute(xyz, 3));
-  geo.setAttribute("uv", new T.BufferAttribute(uv, 2));
-  geo.setAttribute("style", new T.BufferAttribute(styles, 2));
+  geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
   geo.setAttribute("normal", new T.BufferAttribute(data.normals, 3, true));
   const material = buildings.clone();
-  Object.assign(material.uniforms, sunUniforms);
-  material.uniforms.daylight = daylight;
-  material.uniforms.facades.value = atlas;
-  material.uniforms.grain = grain;
-  material.uniforms.horizon.value = map;
+  entry.frames = wallTexture(frames);
+  Object.assign(material.uniforms, sunUniforms, lampUniforms, {
+    daylight, grain, season, shopSigns: prepareSigns(), horizon: { value: map },
+    wallRecords: { value: entry.frames },
+    origin: { value: new T.Vector2(ground.position.x, ground.position.z) },
+  });
   const mesh = new T.Mesh(geo, material);
   mesh.position.copy(ground.position);
   // Put surveyed walls and opaque vehicle interiors in the depth buffer
@@ -545,7 +465,6 @@ function prepareBuildings(entry, data, map) {
   group.add(mesh);
   clipSurvey(mesh, data.buildingBoxes, undefined, true);
   entry.buildings = mesh;
-  if (data.decks?.length) entry.updateDecks = balconyBays(entry, data.decks);
   mesh.layers.enable(1);
   if (vents.length) {
     const details = new T.InstancedMesh(
@@ -700,7 +619,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         groundMesh(entry, data, tex);
         const map = horizonMap(entry, data);
         if (data.parts.length) {
-          mountMunicipal(entry, data.parts, map, atlas);
+          mountMunicipal(entry, data.parts, map);
           mountLandmarks(entry);
         }
         prepareBuildings(entry, data, map);
@@ -760,7 +679,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     if (entry.bindings) {
       // Bind only sheets whose matching texture has reached the GPU.
       if (phase.start) {
-        mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+        mountMunicipal(entry, data.parts, horizonMap(entry, data));
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
@@ -777,7 +696,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         plant(entry,data,link);
       }
     } else if (step === data.parts.length - 1 && data.horizon) {
-      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data), atlas);
+      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data));
       renderer.initTexture(entry.shadow);
       link(entry.city[0]);
     }
@@ -793,7 +712,8 @@ function disposeTile(entry, packet) {
   if (entry.ground) disposeOrtho(entry);
   entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
   entry.blades?.material.dispose();
-  entry.decks?.geometry.dispose();
+  entry.props?.dispose?.();
+  entry.frames?.dispose();
   entry.wires?.geometry.dispose();
   for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
@@ -962,46 +882,12 @@ export function atCentralStation() {
   return active.has(stationTile);
 }
 let overviewSince;
-let closeSheet, closeRequest, retryClose = 0, lastClose = 0;
-function facadeRange(renderer, near) {
-  const now = performance.now();
-  if (near) {
-    lastClose = now;
-    if (closeRequest || now < retryClose) return;
-    const request = closeRequest = new AbortController();
-    import("./facade-close.js")
-      .then(m => m.closeSheet(renderer, request.signal))
-      .then(sheet => {
-        if (sheet && request.signal.aborted) {
-          sheet.dispose();
-          sheet.image.close();
-        } else if (sheet) closeSheet = sheet;
-      })
-      .catch(() => {
-        if (request === closeRequest) {
-          closeRequest = null;
-          retryClose = performance.now() + 60000;
-        }
-      });
-  } else if (closeRequest && now - lastClose > 12000) {
-    closeRequest.abort();
-    closeRequest = null;
-    if (closeSheet) {
-      for (const tile of active.values())
-        if (tile.buildings) tile.buildings.material.uniforms.facades.value = atlas;
-      closeSheet.dispose();
-      closeSheet.image.close();
-      closeSheet = null;
-    }
-  }
-}
 const streetGraceMs = () => compactDevice() ? 4000 : 8000;
 export function suspendStreet(renderer, now) {
   // A brief pinch across the 2D boundary used to destroy the whole scene.
   // Stop queueing new work immediately. Keep resident blocks for the return
   // gesture, then retire one per update to bound disposal stalls.
   const graceMs = streetGraceMs();
-  if (closeRequest) facadeRange(renderer, false);
   openingStream.release();
   if (overviewSince == null) {
     overviewSince = now;
@@ -1016,7 +902,6 @@ export function detail(x, z, quality, dist, camera, renderer) {
   overviewSince = undefined;
   const moving = deferDetail();
   if (!moving) updateRoofSurvey(camera,dist);
-  if (dist < 850) atlas.userData.upgrade();
   requestPaving(dist);
   backdrop(x, z, dist);
   const radius = streetRadius(quality);
@@ -1038,7 +923,6 @@ export function detail(x, z, quality, dist, camera, renderer) {
   // On compact GPUs, leave compilation capacity for the requested base
   // tiles. Optional survey programs can wait until all are on screen.
   const baseReady = !moving && (!compact || tiles.ready());
-  let nearBlocks = false;
   for (const s of active.values()) {
     const range = Math.hypot((s.x + 0.5) * size - x, (s.y + 0.5) * size - z);
     if (range > radius + retirementMargin) {
@@ -1059,21 +943,21 @@ export function detail(x, z, quality, dist, camera, renderer) {
     // foreground, especially looking down a road across a tile boundary.
     const edge = tileDistance(camera.position, s, size);
     const eyeRange = Math.hypot(edge, Math.max(0, camera.position.y - 35));
-    if (!s.city && s.buildings && eyeRange < 95 && dist < 120) {
-      nearBlocks = true;
-      if (closeSheet) s.buildings.material.uniforms.facades.value = closeSheet;
-    }
-    if (s.updateDecks) {
-      if (eyeRange < 150) s.updateDecks(camera);
-      else if (s.decks) s.decks.visible = false;
-    }
+    if (eyeRange < 130) {
+      // Balconies and window light load once a street comes near.
+      if (!s.props) {
+        s.props = {};
+        import("./wall-props.js").then(({ wallProps }) => {
+          if (active.get(s.key) === s) s.props = wallProps(s);
+        }).catch(() => { s.props = null; });
+      }
+      s.props.update?.(camera);
+    } else s.props?.hide?.();
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
   }
-  if (closeRequest || (nearBlocks && !moving && !compactDevice() && !navigator.connection?.saveData))
-    facadeRange(renderer, nearBlocks);
   tiles.pump();
 }
 
@@ -1104,6 +988,7 @@ export function crossCity(day) {
 // Returns whether anything cached from the previous sky is now stale.
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
+  followSeason(ms);
   if (changed) relight();
   return changed;
 }
