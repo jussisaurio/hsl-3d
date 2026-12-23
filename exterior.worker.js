@@ -13,14 +13,9 @@ function build(kind, mode) {
 
 self.onmessage = ({ data: { kind, modes, grid } }) => {
   if (kind === "landmarks") {
-    const { meshes, palette } = landmarkMeshes(grid);
-    const transfers = [palette.buffer];
-    for (const mesh of meshes) {
-      transfers.push(mesh.index.buffer);
-      for (const attr of Object.values(mesh.attributes))
-        transfers.push(attr.array.buffer);
-    }
-    self.postMessage({ kind, meshes, palette }, transfers);
+    const result = landmarkMeshes(grid), { mesh, finishes } = result;
+    self.postMessage({ kind, ...result }, [finishes.palette.buffer, mesh.index.buffer,
+      ...Object.values(mesh.attributes).map(({ array }) => array.buffer)]);
     return;
   }
   const request =

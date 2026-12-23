@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { monuments, monumentsIn, plainWall } from "../domain/monuments.js";
-import { monumentMesh } from "../monument-meshes.js";
+import { monumentTile } from "../monument-meshes.js";
 import { sampleTile } from "../surface.js";
 
 const grid = sampleTile(0, 0, () => 5);
 let finishes;
 const built = monuments.map((site) => {
-  const result = monumentMesh(site.id, grid, finishes);
+  const result = monumentTile([site], grid, finishes);
   finishes = result.finishes;
   return { site, ...result };
 });
@@ -22,8 +22,10 @@ for (const { site, mesh } of built) test(site.id + " is one valid mesh with a co
   assert(position.array.every(Number.isFinite));
   assert.equal(position.array.length, count * 3);
   assert(mesh.index.every((i) => i < count));
-  assert(mesh.coarse > 0 && mesh.coarse % 3 === 0 && mesh.coarse <= mesh.index.length);
-  assert(mesh.index.length / 3 < 50000, mesh.index.length / 3 + " triangles");
+  const [{ far, near, coarse }] = mesh.parts;
+  assert(coarse > 0 && coarse % 3 === 0 && coarse <= near[1]);
+  assert(near[1] / 3 < 50000, near[1] / 3 + " triangles");
+  assert(far[1] % 3 === 0 && far[1] / 3 < 15500 && far[1] < near[1] * 0.75, far[1] / 3 + " distant triangles");
   for (let i = 0; i < count; i++)
     assert(Math.abs(Math.hypot(normal.array[i * 4], normal.array[i * 4 + 1], normal.array[i * 4 + 2]) - 127) < 2);
 });
@@ -50,4 +52,21 @@ test("plain walls cover landmark leftovers and spare the houses beside them", ()
   assert(plainWall(-300, 240, 7));
   assert.equal(plainWall(-300, 240, 18), undefined);
   assert.equal(plainWall(731, 437, 10), undefined);
+});
+
+test("a tile joins its monuments without moving them", () => {
+  const sites = monuments.filter(({ tile }) => tile === monuments[0].tile), { mesh } = monumentTile(sites, grid);
+  assert.equal(mesh.parts.length, sites.length);
+  const point = (m, i) => {
+    const [x, y, z] = m.attributes.position.array.slice(m.index[i] * 3, m.index[i] * 3 + 3), c = Math.cos(m.yaw), s = Math.sin(m.yaw);
+    return [m.x + c * x + s * z, y, m.z + c * z - s * x];
+  };
+  for (const [k, { near, far }] of mesh.parts.entries()) {
+    const own = built.find(({ site }) => site.id === sites[k].id).mesh;
+    for (const [at, from] of [[near, own.parts[0].near], [far, own.parts[0].far]]) {
+      assert.equal(at[1], from[1]);
+      for (let i = 0; i < at[1]; i += 997) point(mesh, at[0] + i).forEach((v, d) =>
+        assert(Math.abs(v - point(own, from[0] + i)[d]) < 0.01));
+    }
+  }
 });

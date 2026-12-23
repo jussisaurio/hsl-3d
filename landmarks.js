@@ -43,7 +43,7 @@ export function updateClock() {
 
 // Surveyed walls give way to a model once it stands. Either can arrive
 // first, and a tile can be evicted and return during a ride.
-const standing = [], surveys = new Set(), wanted = new Set();
+const standing = new Set(), surveys = new Set(), wanted = new Map();
 function clear(geometry, { survey, clearing }) {
   const { min, max } = geometry.boundingBox, reach = 100;
   if (min.x > survey.x + reach || max.x < survey.x - reach || min.z > survey.z + reach || max.z < survey.z - reach) return;
@@ -73,9 +73,13 @@ function upright(p) {
 }
 export function claimSurvey(geometry, key) {
   surveys.add(geometry);
-  geometry.addEventListener("dispose", () => surveys.delete(geometry));
+  if (key) wanted.set(key, (wanted.get(key) ?? 0) + 1);
+  geometry.addEventListener("dispose", () => {
+    surveys.delete(geometry);
+    // Monuments leave with the last surveyed sheet of their tile.
+    if (key && !wanted.set(key, wanted.get(key) - 1).get(key)) { wanted.delete(key); gather?.(wanted); }
+  });
   for (const site of standing) clear(geometry, site);
-  if (key) wanted.add(key);
   gather?.(wanted);
 }
 // The square borrows its paving colours from the aerial survey.
@@ -84,31 +88,64 @@ export function landmarkPhoto(aerial = orthoSlot()) {
   aerialSlot = aerial;
   if (stationMaterial) stationMaterial.uniforms.aerial = aerial;
 }
-const eye = new T.Vector3();
-export function raise(scene, part, material, site) {
-  const geometry = new T.BufferGeometry();
-  for (const [name, { array, itemSize, normalized }] of Object.entries(part.attributes))
-    geometry.setAttribute(name, new T.BufferAttribute(array, itemSize, normalized));
+const ball = new T.Sphere(), frustum = new T.Frustum(), view = new T.Matrix4();
+let multi;
+export function raise(scene, part, material, sites) {
+  const geometry = new T.BufferGeometry(), { parts } = part;
+  for (const [name, { array, itemSize, normalized, half }] of Object.entries(part.attributes))
+    geometry.setAttribute(name, new (half ? T.Float16BufferAttribute : T.BufferAttribute)(array, itemSize, normalized));
   geometry.setIndex(new T.BufferAttribute(part.index, 1));
   geometry.boundingSphere = new T.Sphere(new T.Vector3(...part.center), part.radius);
   const mesh = new T.Mesh(geometry, material);
-  mesh.name = part.site;
+  mesh.name = parts.map(({ site }) => site).join();
   mesh.rotation.y = part.yaw;
   mesh.position.set(part.x, part.y, part.z);
   mesh.layers.enable(1);
+  // Each monument picks its own range: a light copy beyond 420 m, mouldings
+  // and figures up close, solid parts alone for shadows. Neighbouring
+  // ranges join, and whatever is left follows in a single multi-draw.
+  const starts = new Int32Array(parts.length), counts = new Int32Array(parts.length);
+  let runs = 0;
   mesh.onBeforeRender = (renderer, _, camera) => {
     if (part.clock) updateClock();
-    // Mouldings and figures only join the draw when they can be resolved.
-    const far = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(mesh.position) > 420;
-    geometry.setDrawRange(0, far ? part.coarse : part.index.length);
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+    // Shadow and reflection cameras see solid parts only.
+    const solid = camera.layers.mask === 2;
+    runs = 0;
+    for (const { centre, radius, far, near, coarse } of parts) {
+      ball.center.fromArray(centre).applyMatrix4(mesh.matrixWorld);
+      ball.radius = radius;
+      if (!frustum.intersectsSphere(ball)) continue;
+      const e = camera.matrixWorld.elements, c = ball.center;
+      const range = solid ? near : Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) > 420 ? far : near;
+      const size = solid ? coarse : range[1];
+      if (runs && starts[runs - 1] + counts[runs - 1] === range[0]) counts[runs - 1] += size;
+      else { starts[runs] = range[0]; counts[runs++] = size; }
+    }
+    geometry.setDrawRange(starts[0], runs ? counts[0] : 0);
+  };
+  mesh.onAfterRender = (renderer) => {
+    if (runs < 2) return;
+    const gl = renderer.getContext(), size = part.index.BYTES_PER_ELEMENT, type = size > 2 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    for (let i = 1; i < runs; i++) starts[i] *= size;
+    multi ??= gl.getExtension("WEBGL_multi_draw") ?? false;
+    if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
+    else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
   };
   scene.add(mesh);
-  standing.push(site);
-  for (const survey of surveys) clear(survey, site);
+  for (const site of sites) {
+    standing.add(site);
+    for (const survey of surveys) clear(survey, site);
+  }
   invalidateSun();
   return mesh;
 }
-export function finishTexture(data) {
+export function raze(mesh, sites) {
+  mesh.removeFromParent();
+  mesh.geometry.dispose();
+  for (const site of sites) standing.delete(site);
+}
+function finishTexture(data) {
   // The uniform-array variant changed clock tower shading on Apple GPUs.
   const finishes = new T.DataTexture(data, data.length / 4, 1, T.RGBAFormat, T.FloatType);
   finishes.needsUpdate = true;
@@ -118,17 +155,17 @@ export function finishTexture(data) {
 export async function landmarks(scene, generate) {
   const grid = sampleTile(0, 0, heightAt, new Float64Array((subdivisions + 1) ** 2));
   const shader = import("./monument-material.js");
-  const { meshes, palette } = (await generate?.(grid)) ??
+  const { mesh, finishes } = (await generate?.(grid)) ??
     (await import("./landmark-meshes.js")).landmarkMeshes(grid);
   const { monumentMaterial } = await shader;
   await uploadSlot(32);
   const shared = { aerial: aerialSlot ?? orthoSlot(), grain: minerals, hands: stationHands };
-  stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(palette) });
-  for (const part of meshes) raise(scene, part, stationMaterial, stationSites.find(({ id }) => id === part.site));
+  stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette) });
+  raise(scene, mesh, stationMaterial, stationSites);
   performance.mark("hsl-landmarks");
   // Other monuments follow their tiles once the opening has settled.
   if (typeof Worker === "function") setTimeout(() => import("./monuments.js").then((m) => {
-    gather = m.gatherMonuments(scene, monumentMaterial, shared);
+    gather = m.gatherMonuments(scene, stationMaterial, finishes);
     gather(wanted);
   }).catch((error) => console.warn("Monuments unavailable", error)), 1200);
 }

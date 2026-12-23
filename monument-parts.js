@@ -1,0 +1,64 @@
+import * as T from "three";
+
+// Runs in the worker: a light copy of each model for the distance, and one
+// draw for all monuments of a tile.
+
+// Collapse vertices that share a cell and a facing onto one of them. Every
+// cell keeps a common anchor, so neighbouring faces still meet at corners.
+export function farIndex(position, normal, finish, near, size = 1.2) {
+  const anchors = new Map(), kept = new Map(), swap = new Uint32Array(finish.length), side = (n) => Math.round(n * 1.4) + 1;
+  const list = [], seen = new Set();
+  const cellOf = (i) => Math.floor(position[i * 3] / size) * 73856093 ^ Math.floor(position[i * 3 + 1] / size) * 19349663 ^ Math.floor(position[i * 3 + 2] / size) * 83492791;
+  const used = new Uint8Array(finish.length);
+  for (const i of near) used[i] = 1;
+  const away = (i, a) => (position[i * 3] - position[a * 3]) ** 2 + (position[i * 3 + 1] - position[a * 3 + 1]) ** 2 + (position[i * 3 + 2] - position[a * 3 + 2]) ** 2;
+  const groups = [];
+  for (let i = 0; i < finish.length; i++) {
+    if (!used[i]) continue;
+    const cell = cellOf(i), a = anchors.get(cell) ?? i;
+    if (a === i) anchors.set(cell, i);
+    const key = cell + "," + (side(normal[i * 3]) * 16 + side(normal[i * 3 + 1]) * 4 + side(normal[i * 3 + 2])) + "," + finish[i];
+    // Hashed cells can collide; distant strangers stay apart.
+    const o = kept.get(key), far = away(i, a);
+    if (o === undefined || away(i, o.at) > 3 * size * size) { const g = { at: i, far }; kept.set(key, g); groups[i] = g; }
+    else { if (far < o.far) { o.at = i; o.far = far; } groups[i] = o; }
+  }
+  for (let i = 0; i < swap.length; i++) swap[i] = groups[i]?.at ?? i;
+  for (let i = 0; i < near.length; i += 3) {
+    const a = swap[near[i]], b = swap[near[i + 1]], c = swap[near[i + 2]];
+    if (a === b || b === c || c === a) continue;
+    const key = [a, b, c].sort((p, q) => p - q).join();
+    if (!seen.has(key)) { seen.add(key); list.push(a, b, c); }
+  }
+  return list;
+}
+
+// Join models in the frame of the first. Each keeps its own sphere and
+// ranges, so it is culled and simplified independently of the others.
+export function joinSites(meshes) {
+  const [first] = meshes, count = meshes.reduce((n, m) => n + m.attributes.finish.array.length / 4, 0);
+  const attributes = Object.fromEntries(Object.entries(first.attributes).map(([name, a]) =>
+    [name, { ...a, array: new a.array.constructor(count * a.itemSize) }]));
+  const index = new (count > 65535 ? Uint32Array : Uint16Array)(meshes.reduce((n, m) => n + m.index.length, 0));
+  const back = new T.Matrix4().makeRotationY(first.yaw).setPosition(first.x, first.y, first.z).invert(), v = new T.Vector3();
+  let base = 0, light = 0, full = meshes.reduce((n, m) => n + m.parts[0].far[1], 0);
+  const parts = [];
+  for (const mesh of meshes) {
+    const [part] = mesh.parts, n = mesh.attributes.finish.array.length / 4;
+    const move = back.clone().multiply(new T.Matrix4().makeRotationY(mesh.yaw).setPosition(mesh.x, mesh.y, mesh.z));
+    const spin = new T.Matrix3().setFromMatrix4(move);
+    for (const [name, { array, itemSize }] of Object.entries(mesh.attributes)) {
+      const out = attributes[name].array, o = base * itemSize;
+      out.set(array, o);
+      if (mesh !== first && name === "position") for (let i = 0; i < n; i++) v.fromArray(array, i * 3).applyMatrix4(move).toArray(out, o + i * 3);
+      if (mesh !== first && name === "normal") for (let i = 0; i < n; i++)
+        v.fromArray(array, i * 4).applyMatrix3(spin).normalize().multiplyScalar(127).round().toArray(out, o + i * 4);
+    }
+    const put = ([start, size], at) => { for (let i = 0; i < size; i++) index[at + i] = mesh.index[start + i] + base; return [at, size]; };
+    parts.push({ ...part, far: put(part.far, light), near: put(part.near, full), centre: v.fromArray(part.centre).applyMatrix4(move).toArray() });
+    light += part.far[1]; full += part.near[1]; base += n;
+  }
+  const whole = new T.Sphere().makeEmpty();
+  for (const { centre, radius } of parts) whole.union(new T.Sphere(new T.Vector3(...centre), radius));
+  return { ...first, index, attributes, parts, center: whole.center.toArray(), radius: whole.radius };
+}
