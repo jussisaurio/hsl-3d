@@ -381,7 +381,7 @@ void main(){
    vec3 h=normalize(sunVector+view);
    float broad=pow(max(0.,dot(n,h)),14.)*sun;
    c=base*light*(1.-.22*flake)+base*flake*(daylight?broad*1.1+.30*env:.35*env);
-   c=mix(c,env,min(1.,coat*fresnel*(daylight?1.:1.4)));
+   c=mix(c,env,min(1.,coat*(fresnel*(daylight?1.:1.7)+(daylight?0.:.075))));
    c+=base*coat*.10*env;
  }
  float glint=pow(max(0.,dot(r,sunVector)),sharp?900.:420.)*hit;
@@ -516,7 +516,7 @@ void main(){
    float behind=-q.y-body.x+.12;
    if(behind>0.){
      float pool=exp(-pow((a.x-.6)/.62,2.)-behind*1.15)*smoothstep(0.,.25,behind);
-     glow+=vec3(.42,.022,.010)*pool*(.55+1.5*min(1.,mod(state.z,2.)))*(1.+roadFilm);
+     glow+=vec3(.31,.016,.008)*pool*(.55+1.5*min(1.,mod(state.z,2.)))*(1.+roadFilm);
    }
  }
  gl_FragColor=vec4(vec3(.010,.011,.020)*dark*state.y+glow*state.y*(1.-dark),dark*state.y*.92);

@@ -8,7 +8,7 @@ import { snowGLSL } from "./snow.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
 const capacity = 240, reach = 95, pitch = 0.6;
-const frames = [[0.05, 0.055, 0.06], [0.12, 0.2, 0.3], [0.45, 0.07, 0.06], [0.72, 0.73, 0.72], [0.1, 0.26, 0.2], [0.55, 0.42, 0.12], [0.3, 0.31, 0.33]];
+const frames = [[0.05, 0.055, 0.06], [0.13, 0.19, 0.27], [0.34, 0.07, 0.06], [0.72, 0.73, 0.72], [0.1, 0.26, 0.2], [0.42, 0.34, 0.17], [0.3, 0.31, 0.33]];
 
 // A plain city bicycle, 1.75 m long along Z, standing on Y.
 export function bicycle() {
@@ -26,8 +26,8 @@ export function bicycle() {
     add(g.translate(...from.add(to).multiplyScalar(0.5)), finish);
   }
   for (const z of [-axle, axle]) {
-    add(new T.TorusGeometry(wheel, 0.021, 4, 18).rotateY(Math.PI / 2).translate(0, wheel + 0.02, z), 1);
-    add(new T.TorusGeometry(wheel - 0.027, 0.008, 3, 14).rotateY(Math.PI / 2).translate(0, wheel + 0.02, z), 2);
+    add(new T.TorusGeometry(wheel, 0.021, 5, 24).rotateY(Math.PI / 2).translate(0, wheel + 0.02, z), 1);
+    add(new T.TorusGeometry(wheel - 0.027, 0.008, 3, 20).rotateY(Math.PI / 2).translate(0, wheel + 0.02, z), 2);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 4 + 0.2, y = Math.cos(a) * 0.31, d = Math.sin(a) * 0.31;
       tube(2, 0.0035, [0.02, 0.355 - y, z - d], [-0.02, 0.355 + y, z + d]);

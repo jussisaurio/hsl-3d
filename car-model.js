@@ -88,7 +88,7 @@ function section(car, z, arches) {
   return rows.map(([x, y], j) => {
     const lean = min(y, car.cargo && sign < 0 ? 0.72 : 1.02) - 0.5;
     const dz = -sign * near * lean * lean * (lean > 0 ? 0.42 : 0.7);
-    return [x * plan, y, z + dz - (j > 9 ? 0.17 * bow * (x / w) ** 2 * plan : 0)];
+    return [x * plan, y, z + dz - (j > 7 ? 0.17 * bow * (x / w) ** 2 * plan : 0)];
   });
 }
 
