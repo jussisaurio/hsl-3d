@@ -3,7 +3,7 @@ import { hasBody } from "../domain/fleet-assets.js";
 import { fleetBodies } from "../domain/fleet.js";
 import { MathUtils } from "three";
 import { project } from "../domain/grid.js";
-import { colors, plates, signType, transitModes } from "./transit-modes.js";
+import { colors, plates, signType } from "./transit-modes.js";
 import {
   orderMarkers,
   markerArt,
@@ -181,7 +181,7 @@ export function createMapOverlay({
       count++;
       const c = colors[v.mode];
       if (regional) {
-        artwork.regional(ctx, p.x, p.y, transitModes[v.mode].regional);
+        artwork.regional(ctx, p.x, p.y, plates[v.mode]);
         targets.dot(p.x, p.y, 6.5, v);
         continue;
       }

@@ -1,6 +1,5 @@
 import { reportSeconds } from "../domain/report-window.js";
-import { labels, colors, plates } from "./transit-modes.js";
-import { telemetry } from "./vehicle-report.js";
+import { labels, colors } from "./transit-modes.js";
 import {
   recorderRequest,
   recorderStream,
@@ -52,8 +51,8 @@ export function installVehiclePanel(
   const mode = document.createElement("span"),
     plate = document.createElement("b");
   line.append(mode, plate);
-  // Loaded with the first selection. It hides itself without a route.
-  let nextStop;
+  // The readings are loaded with the first selection.
+  let nextStop, telemetry;
   function hide() {
     panel.hidden = true;
     selection = undefined;
@@ -76,9 +75,12 @@ export function installVehiclePanel(
       serviceLine = v.line;
       if (nextStop === undefined) {
         nextStop = null;
-        import("./next-stop.js").then(({ nextStopRow }) => {
-          nextStop = nextStopRow(panel);
-        }, () => {});
+        import("./next-stop.js").then((readings) => {
+          nextStop = readings.nextStopRow(panel);
+          telemetry = readings.telemetry;
+          // Paint them now, even over a held report.
+          selection = undefined;
+        }, () => setTimeout(() => (nextStop = undefined), 5000));
       }
       const name = labels[v.mode] + "  " + v.line;
       if (line.dataset.id !== v.id) line.dataset.id = v.id;
@@ -86,7 +88,7 @@ export function installVehiclePanel(
         mode.textContent = labels[v.mode] + "  ";
         plate.textContent = v.line;
         panel.style.setProperty("--color", colors[v.mode]);
-        line.style.setProperty("--plate", plates[v.mode]);
+        line.dataset.mode = v.mode;
       }
       if (heading.textContent !== v.to) heading.textContent = v.to;
       const speed =
@@ -110,6 +112,7 @@ export function installVehiclePanel(
       if (follow.textContent !== prompt) follow.textContent = prompt;
       if (panel.hidden) panel.hidden = false;
     }
+    if (!telemetry) return;
     if (
       changed ||
       (!held && (second !== feedSecond || sampleTime !== v.time))

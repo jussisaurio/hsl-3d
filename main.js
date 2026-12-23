@@ -409,14 +409,15 @@ function home() {
   session.releaseFollow();
 }
 home();
+const page = document.body.classList;
 const opening = createOpening(
   !location.search && !navigator.webdriver && !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  () => document.body.classList.add("open"),
+  () => page.add("open"),
 );
 for (const input of ["pointerdown", "wheel", "keydown"])
   addEventListener(input, () => {
     opening.stop();
-    document.body.classList.add("here");
+    page.add("here");
   }, { once: true, capture: true });
 function playTour() {
   leaveShip();

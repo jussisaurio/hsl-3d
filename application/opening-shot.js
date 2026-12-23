@@ -4,15 +4,6 @@ import { homeView } from "../domain/home-view.js";
 // crane up to the home view. bake-title.js projects the title card's tram
 // network through the same first frame, so the two line up on screen.
 export const firstShot = { distance: 930, elevation: 0.37, yaw: homeView.yaw - 0.34 };
-const duration = 7000;
-
-export function openingShot(t) {
-  const k = t * t * t * (t * (t * 6 - 15) + 10);
-  const pose = {};
-  for (const key in firstShot)
-    pose[key] = firstShot[key] + (homeView[key] - firstShot[key]) * k;
-  return pose;
-}
 
 // The title card covers the first draws. It opens when the station is
 // ready, on the first touch, or after a while on a slow connection.
@@ -34,9 +25,13 @@ export function createOpening(moving, open) {
         open();
       }
       if (!moving) return;
-      const t = opened === undefined ? 0 : (now - opened) / duration;
+      const t = Math.min(1, (now - (opened ?? now)) / 7000);
+      const k = t * t * t * (t * (t * 6 - 15) + 10);
       moving = t < 1;
-      return openingShot(Math.min(1, t));
+      const pose = {};
+      for (const key in firstShot)
+        pose[key] = firstShot[key] + (homeView[key] - firstShot[key]) * k;
+      return pose;
     },
   };
 }

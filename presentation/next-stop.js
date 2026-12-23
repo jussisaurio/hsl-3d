@@ -1,4 +1,5 @@
 import { progressTracker } from "../simulation/route-progress.js";
+export { telemetry } from "./vehicle-report.js";
 
 function metres(distance) {
   return distance >= 1000
