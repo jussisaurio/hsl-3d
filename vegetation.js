@@ -137,7 +137,7 @@ const treeMaterial = new T.ShaderMaterial({
       if(medium)keep=(instanceColor.r>1.?smoothstep(.66,.8,part):1.)*(1.-smoothstep(${branchRange - 25}.,${branchRange}.,range));
       st.z=clamp(keep*4.-3.*id,0.,1.);
       #ifdef CUTOUT
-      if(st.z<.4){
+      if(st.z<(wood?.1:.4)){
       #else
       if(st.z<.1){
       #endif
@@ -233,7 +233,8 @@ const treeMaterial = new T.ShaderMaterial({
         gl_FragColor=vec4(c,clamp(m.a*1.55-.12,0.,1.)*st.z*clear*smoothstep(.05,.17,facing));
       }
       #ifdef CUTOUT
-      if(gl_FragColor.a<.4)discard;
+      // Limbs share one fade. Peel them in strips, not all in one frame.
+      if(st.x<0.?st.z<fract(st.y*2.3+st.x*3.):gl_FragColor.a<.4)discard;
       #endif
     }`,
 });
