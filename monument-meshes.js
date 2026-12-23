@@ -15,6 +15,7 @@ import * as kiasma from "./kiasma.js";
 import * as church from "./rock-church.js";
 import * as finlandia from "./finlandia.js";
 import * as music from "./music-centre.js";
+import * as museum from "./national-museum.js";
 
 const models = {
   uspenski: [uspenski.uspenskiModel, uspenski.uspenskiLamps],
@@ -28,6 +29,7 @@ const models = {
   "rock-church": [church.rockChurchModel, church.rockChurchLamps],
   finlandia: [finlandia.finlandiaModel, finlandia.finlandiaLamps],
   "music-centre": [music.musicCentreModel, music.musicCentreLamps],
+  "national-museum": [museum.nationalMuseumModel, museum.nationalMuseumLamps],
   "stadium-tower": [stadium.stadiumTowerModel, stadium.stadiumTowerLamps],
 };
 // Every monument of a tile in one draw. All share the palette of the opening
