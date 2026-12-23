@@ -1,6 +1,7 @@
 import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { rider } from "./passengers.js";
+import { head as sculpt } from "./pedestrian-head.js";
 
 import { addSeat } from "./coach-seat.js";
 export function cabin({ part, box, layout, car, bus }) {
@@ -228,6 +229,7 @@ export function cabin({ part, box, layout, car, bus }) {
     rider(part, x, layout.driver.y, z + t, -1, layout.driver.seed, {
       operator: layout.driver,
       close: true,
+      sculpt,
     });
     // Display faces turn towards the operator. From the street the
     // monitor backs show their mount, edge trim and ventilation slots.
