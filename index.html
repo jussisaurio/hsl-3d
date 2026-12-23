@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>HSL 3D · Helsinki transit</title>
-    <script type="module" crossorigin src="/hsl-3d/assets/three-DyrxqdTD.js"></script>
-    <script type="module" crossorigin src="/hsl-3d/assets/index-B9x9lNtP.js"></script>
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-CVm3kkks.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-b44kti3V.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/surface-CTfowg72.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-DyrxqdTD.js">
-    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-BHFT2z7r.js">
+    <script type="module" crossorigin src="/hsl-3d/assets/three-2Fxn8Uml.js"></script>
+    <script type="module" crossorigin src="/hsl-3d/assets/index-B1F3-yNQ.js"></script>
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/core-BUJlJlbb.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/fleet-buffers-BlZl0uUR.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/surface-6ZDxenCH.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/three-2Fxn8Uml.js">
+    <link rel="modulepreload" crossorigin href="/hsl-3d/assets/carriage-materials-89tyif0Y.js">
     <link rel="stylesheet" crossorigin href="/hsl-3d/assets/index-BQthXB1R.css">
   <link rel="modulepreload" crossorigin href="/hsl-3d/assets/data-d52cd71bd946897896d005d0.js">
     <script>
@@ -31,7 +31,7 @@
       }).catch(()=>null)
     ]));
     try {
-      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-CNYnZ0zI.js",{type:"module"});
+      const worker=globalThis.__hslShell=new Worker("/hsl-3d/assets/exterior.worker-D6lISNVe.js",{type:"module"});
       worker.opening=[];
       worker.onmessage=event=>worker.opening.push(event.data);
       worker.onerror=()=>{worker.terminate();globalThis.__hslShell=null};
@@ -62,7 +62,7 @@
         <button id="back-live" hidden>Go live</button>
       </header>
       <div id="top">
-        <div class="glass" id="clock"><b>Helsinki</b><time></time></div>
+        <button class="glass" id="clock" title="Time of day and sky" aria-expanded="false" aria-controls="sky-dial"><b>Helsinki</b><time></time><span class="sky-chip"></span></button>
         <button
           id="flyover"
           class="glass"
@@ -95,6 +95,7 @@
           title="Find a stop, place, line or destination (/)" aria-keyshortcuts="/ Meta+k Control+k" aria-label="Search stops, lines and places or plan a journey"
         ><span>Search<em> &amp; plan</em></span><kbd>/</kbd></button>
       </div>
+      <section id="sky-dial" class="glass" aria-label="Sky and time of day" hidden></section>
       <button id="station-board" class="glass" hidden aria-haspopup="dialog"
         aria-label="Helsinki Central train departures">HKI · Departures</button>
       <section id="finder" class="glass" hidden>
