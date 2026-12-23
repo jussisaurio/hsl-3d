@@ -128,7 +128,7 @@ export function carriage({ box, part, car }) {
         );
       slab(s * 1.007, 2.679, mid, 0.046, 0.069, span, inox, material.metal);
       slab(s * 1.003, 2.712, mid, 0.035, 0.019, span, "#6b6964", material.metal);
-      slab(s * 1.471, 2.747, mid, 0.111, 0.051, span, "#44413e", material.metal);
+      slab(s * 1.471, 2.747, mid, 0.111, 0.051, span, "#8f8d89", material.metal);
       slab(s * 1.487, 1.591, mid, 0.11, 0.031, span, "#49484c", material.metal);
       for (const u of posts) {
         slab(s * 1.526, 2.17, u, 0.155, 1.184, 0.157, rubber, 0);

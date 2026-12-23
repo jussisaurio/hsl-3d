@@ -4,8 +4,8 @@ import { caption, cowl, dashboard } from "./cab-shapes.js";
 import { pillow, rounded } from "./coach-seat.js";
 import * as T from "three";
 
-// The driver's camera rides just ahead of the nose, so the desk stands there
-// too. The shader draws it for that camera only. It never shows from outside.
+// The desk stands inside the nose, ahead of the driver's seat. The shader
+// draws it for the driver's camera only. It never shows from outside.
 const reach = 1.05;
 const graphite = "#23282d", charcoal = "#2b3137", trim = "#6c767d";
 
@@ -31,7 +31,7 @@ export function trainCab(part) {
   // Speed in the middle, the line on the left, radio on the right.
   add(pillow(rounded(0.5, 0.18, 0.03, 2), 0.05), 0, 1.622, 0.262, "#0e1114", material.desk, -0.3);
   add(display(0.44, 0.145, 0.012, 0.32), 0, 1.63, 0.2895, "#ffffff", material.gauge, -0.3);
-  add(cowl(0.56, 0.2, 0.17), 0, 1.528, 0.12, graphite);
+  add(cowl(0.53, 0.205, 0.19), 0, 1.522, 0.1, graphite);
   add(pillow(rounded(0.31, 0.3, 0.02), 0.045), -0.5, 1.68, 0.24, "#0e1114", material.desk, -0.24);
   add(display(0.268, 0.258, 1 / 3, 1), -0.5, 1.686, 0.2635, "#ffffff", material.gauge, -0.24);
   add(pillow(rounded(0.3, 0.17, 0.02), 0.05), 0.5, 1.6, 0.25, graphite, material.desk, -0.42);

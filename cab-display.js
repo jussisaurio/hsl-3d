@@ -102,6 +102,7 @@ export function cabDisplay() {
       rect(0, 430, 512, 82, blue);
       text(nearest >= 0 ? "Lähin · arvio" : "HSL", 18, 484, 35, "white", 234);
       text(speed + " km/h", 301, 484, 39, "white", 196);
+      rect(0, 512, 512, 256, "#060d14");
       speedPanel(v, speed, "#c58bf0", priority, path?.stops[nearest]);
       sheet.value.needsUpdate = true;
       return;
