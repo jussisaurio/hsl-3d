@@ -13,7 +13,6 @@ import { streetRequests, streetRadius, retirementMargin } from "./domain/street-
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
 import { candles, facadeEngine, followCandles, wallVertex } from "./facade-engine.js";
-import { prepareSigns } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
@@ -505,7 +504,7 @@ function prepareBuildings(entry, data, map) {
   const material = buildings.clone();
   entry.frames = wallTexture(frames);
   Object.assign(material.uniforms, sunUniforms, lampUniforms, {
-    daylight, grain, candles, shopSigns: prepareSigns(), horizon: { value: map },
+    daylight, grain, candles, horizon: { value: map },
     wallRecords: { value: entry.frames },
     origin: { value: new T.Vector2(ground.position.x, ground.position.z) },
   });

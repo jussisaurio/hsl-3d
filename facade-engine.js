@@ -1,5 +1,4 @@
 import { bayPeriod, kitBits, recordTexels } from "./wall-record.js";
-import { signRows } from "./shop-signs.js";
 import { tileSize } from "./domain/grid.js";
 
 // Candle arches stand on Finnish window sills from Advent to St Knut's day.
@@ -37,7 +36,6 @@ void placeWall(float id,vec3 at){
 // hides from the wall below and the shadow it throws, all filtered over the
 // pixel, so nothing has to march through a height field.
 export const facadeEngine = `
-uniform sampler2D shopSigns;
 uniform float candles;
 flat varying vec4 wallA,wallB,wallC,wallD,wallE;
 varying vec2 wallPoint;
@@ -125,8 +123,10 @@ Hole holeAt(Wall w,vec2 p){
  float mid=w.sill+h.y;
  if(street){
    bool arch=${has("arcade")};
-   if(door){h=vec2(min(unit*.5-.45,.82),arch?1.55:1.42);mid=.2+h.y;o.kind=3;head=arch?2:0;}
+   if(door){h=vec2(min(unit*.5-(${part("sash")}==3?.08:.45),.82),arch?1.55:1.42);mid=.2+h.y;o.kind=3;head=arch?2:0;}
    else if(${has("shops")}){h=vec2(unit*.5-(arch?.62:.40),(w.street-1.32)*.5);mid=.42+h.y;o.kind=2;head=arch?4:0;}
+   // Lobbies are glazed from knee height, like the floors above them.
+   else if(${part("sash")}==3){h=vec2(w.pane.x,(w.street-1.1)*.5);mid=.45+h.y;}
    else{h=vec2(w.pane.x,min(.95,w.street*.21));mid=w.street*.54;}
  }else{
    if(row<.5&&w.street<=0.&&${has("door")}&&door){
@@ -289,8 +289,7 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
  }
  return s;
 }
-// Trades follow the sign above the window.
-float tradeOf(vec3 id){return floor(wallHash(id+23.)*${signRows - 1}.);}
+float tradeOf(vec3 id){return floor(wallHash(id+23.)*15.);}
 bool isCafe(float trade){return trade<.5||trade==5.||trade==9.||trade==10.||trade==13.;}
 float person(vec2 p){
  float body=length(vec2(p.x/.235,(p.y-.62)/.78))-1.,head=length((p-vec2(0.,1.58))/vec2(.105,.135))-1.;
@@ -718,21 +717,13 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      if(o.kind==2&&wallHash(o.id)>.12)c0+=albedo*vec3(1.,.66,.34)*.34*exp(3.2*min(0.,o.clear));
    }
    if(o.kind==3&&flank==0.){
-     // A globe lamp and an enamel number beside the door.
+     // A globe lamp beside the door.
      vec2 d=vec2(o.d.x-o.h.x-.34,o.d.y-o.h.y*.52);
      float r2=dot(d,d);
      if(!daylight)c0+=albedo*vec3(1.,.70,.38)*1.1/(1.+r2*5.)*step(-3.,o.clear);
      float globe=clamp((.10-sqrt(r2))/foot+.5,0.,1.),arm=max(cover(d.x,.016,foot)*cover(d.y-.15,.09,foot),cover(d.x,.06,foot)*cover(d.y-.25,.03,foot));
      c0=mix(c0,vec3(.05,.055,.06)*(daylight?1.:.6),arm);
      c0=mix(c0,daylight?vec3(.80,.78,.72)*(.75+2.5*d.y)*(indirect*ambient+.35*shade*exposure):vec3(1.5,1.22,.82),globe);
-     vec2 q=vec2(o.d.x+o.h.x+.32,o.d.y-o.h.y*.52)/vec2(.32,.22);
-     if(max(abs(q.x),abs(q.y))<.5){
-       // Two digits from the last row of the sign sheet.
-       float number=11.+2.*floor(wallHash(o.id+41.)*40.),left=.5-q.x,digit=left<.5?floor(number*.1):mod(number,10.);
-       vec2 uv=vec2((digit+.5+(fract(left*2.)-.5)*.72)/10.,(${signRows - 1}.+.5-q.y*.92)/${signRows}.);
-       float ink=textureGrad(shopSigns,uv,vec2(w.px.x/.32*.144,0.),vec2(0.,w.px.y/.22/${signRows}.)).r;
-       c0=mix(vec3(.09,.15,.34),vec3(.93),ink)*(daylight?indirect*ambient+vec3(.5,.42,.3)*exposure*shade:vec3(.75,.62,.44));
-     }
    }
  }
  if(blank)return mix(distant,c0,near);
@@ -806,58 +797,12 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
        if(daylight)glass+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(reflect(-toEye,n),sunVector)),420.)*3.*exposure;
      }else glass=joinery;
      glazed=mix(glass,joinery,frame);
-     // A name board above the shop window.
-     if(o.kind==2&&local.y>h.y*.56&&fract(w.seed*19.+o.id.x*.37)>.35){
-       float tint=wallHash(o.id+9.);
-       vec3 board=tint<.3?vec3(.10,.13,.15):tint<.5?vec3(.42,.12,.10):tint<.7?vec3(.10,.27,.24):tint<.85?vec3(.12,.18,.32):vec3(.62,.47,.22);
-       float tall=h.y*.40,across=min(2.*h.x-.24,tall*8.);
-       vec2 uv=vec2(.5-local.x/across,.5-(local.y-h.y*.78)/(across*.125));
-       float text=0.;
-       if(all(lessThan(abs(uv-.5),vec2(.49))))text=textureGrad(shopSigns,vec2(uv.x,(tradeOf(o.id)+uv.y)/${signRows}.),vec2(w.px.x/across,0.),vec2(0.,w.px.y/(across*.125*${signRows}.))).r;
-       float edge=cover(min(h.y-local.y,min(local.y-h.y*.56,h.x-abs(local.x)))-.05,.012,aa.y);
-       glazed=mix(board*(daylight?.62+.4*sunny:.35),daylight?vec3(.86,.83,.74):vec3(1.25,.98,.62),max(text,.6*edge));
-     }
    }
    c0=mix(c0,glazed,inside);
  }
  #ifdef SNOW
  if(flank==0.)c0=snowLedge(c0,max(s.snow*fine,1.-smoothstep(.15-foot,.15+foot,w.size.y-p.y)),w.sun.z*exposure,world);
  #endif
- // Awnings hang from the band above the shops. The canvas is a slope, so
- // solve for where the view ray meets it.
- if(w.street>0.&&w.p.y<w.street+1.4&&${has("shops")}&&!(${has("arcade")})&&!polished&&w.eye.z>.05){
-   const float reachOut=1.15,fallOff=.62;
-   float hang=w.street-.62,unit=streetUnit(w),t=(hang-w.p.y)/(slip.y+fallOff);
-   vec2 q=w.p+slip*t;
-   bool flap=!(t>0.&&t<reachOut);
-   if(flap)q=w.p+slip*reachOut;
-   float k=floor(q.x/unit),x=q.x-(k+.5)*unit,pick=wallHash(vec3(k,w.seed*17.,4.));
-   float lowest=hang-fallOff*reachOut;
-   float entry=floor(fract(w.seed*7.7)*min(w.bays*w.bay/unit,6.));
-   bool there=pick>.52&&k>=0.&&k<w.bays*w.bay/unit&&mod(k-entry,6.)>.5&&abs(x)<unit*.5-.25;
-   if(flap)there=there&&q.y<lowest+.01&&q.y>lowest-.20-.035*abs(sin(q.x*9.4));
-   if(there){
-     vec3 cloth=pick<.62?vec3(.55,.14,.12):pick<.74?vec3(.12,.30,.24):pick<.86?vec3(.16,.23,.38):vec3(.80,.62,.30);
-     float stripe=mod(floor(q.x/.32),2.);
-     cloth=mix(cloth,vec3(.88,.85,.77),pick>.70?stripe:0.);
-     float under=!flap&&slip.y<-fallOff?1.:0.;
-     float sunny=w.lit?exposure*max(0.,flap?w.sun.z:(w.sun.y+fallOff*w.sun.z)*.85):0.;
-     vec3 lamps=vec3(.90,.52,.24)*(under>.5?1.05:.30);
-     c0=cloth*(daylight?indirect*ambient*(under>.5?.62:1.)+vec3(.66,.55,.40)*sunny*(under>.5?.35:1.):vec3(.13,.17,.28)+lamps);
-     #ifdef SNOW
-     c0=snowLedge(c0,flap||under>.5?0.:.85,sunny,world);
-     #endif
-   }else if(w.lit&&street){
-     // Its shadow on the shop below.
-     vec2 s1=w.p+w.slope*.6;
-     float k1=floor(s1.x/unit);
-     if(wallHash(vec3(k1,w.seed*17.,4.))>.52&&mod(k1-entry,6.)>.5&&k1>=0.){
-       float depth=(hang-w.p.y)/max(.05,w.slope.y+fallOff);
-       float x1=w.p.x+w.slope.x*depth-(k1+.5)*unit;
-       if(depth>0.&&depth<reachOut&&abs(x1)<unit*.5-.25)c0*=mix(vec3(1.),vec3(.52,.58,.70),min(1.,exposure*w.sun.z*1.5));
-     }
-   }
- }
  return mix(distant,c0,near);
 }
 #endif
