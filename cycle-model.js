@@ -9,7 +9,7 @@ import { cycling } from "./simulation/cyclists.js";
 export const cycleFinish = Object.freeze({
   frame: 0, rubber: 1, steel: 2, stand: 3, headlamp: 4, tail: 5,
   // From here on it is the rider, hidden while nobody rides.
-  jacket: 6, trousers: 7, skin: 8, shoe: 9, helmet: 10, pack: 11,
+  jacket: 6, trousers: 7, skin: 8, shoe: 9, helmet: 10, pack: 11, face: 12, hair: 13,
 });
 export const cycleBone = Object.freeze({ fixed: 0, rear: 1, front: 2, crank: 3, pedal: 4, thigh: 5, shin: 6 });
 const f = cycleFinish, b = cycleBone;
@@ -35,8 +35,8 @@ function builder(sides, rings) {
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), along.normalize()));
     add(g.translate(...from.add(to).multiplyScalar(0.5)), finish, bone, weight);
   }
-  const ball = (finish, [x, y, z], [w, h, d], bone, weight, tilt = 0) =>
-    add(new T.SphereGeometry(1, rings, Math.max(3, Math.round(rings * 0.6))).scale(w, h, d).rotateX(tilt).translate(x, y, z), finish, bone, weight);
+  const ball = (finish, [x, y, z], [w, h, d], bone, weight, tilt = 0, n = rings) =>
+    add(new T.SphereGeometry(1, n, Math.max(3, Math.round(n * 0.6))).scale(w, h, d).rotateX(tilt).translate(x, y, z), finish, bone, weight);
   const box = (finish, [x, y, z], [w, h, d], bone, weight, tilt = 0) =>
     add(new T.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), finish, bone, weight);
   return { add, limb, ball, box, done: () => mergeGeometries(parts) };
@@ -55,23 +55,37 @@ function wheels({ add, limb }, { near, radius, axle, tyre, spokes }) {
 }
 
 // Somebody dressed for the season, sitting upright or standing on a deck.
-function rider({ limb, ball, box }, { near, hip, chest, grip, elbow, seated }) {
+function rider({ add, limb, ball, box }, { near, hip, chest, grip, elbow, seated }) {
   const [hy, hz] = hip, [sy, sz] = chest, n = near ? 9 : 5;
   const lean = Math.atan2(sz - hz, sy - hy);
   limb(f.jacket, 0.155, 0.185, [0, hy - 0.03, hz], [0, sy - 0.05, sz - 0.02], b.fixed, 0, n);
   ball(f.jacket, [0, sy - 0.05, sz - 0.015], [0.195, 0.1, 0.125]);
   if (near) ball(f.trousers, [0, hy, hz], [0.165, 0.12, 0.15]);
   limb(f.skin, 0.055, 0.05, [0, sy, sz], [0, sy + 0.1, sz + 0.03], b.fixed, 0, near ? 6 : 3);
-  ball(f.skin, [0, sy + 0.165, sz + 0.045], [0.079, 0.112, 0.097]);
-  ball(f.helmet, [0, sy + 0.212, sz + 0.03], [0.096, 0.088, 0.124], b.fixed, 0, 0.12);
+  // The shader draws the face by the normals of the head, which is a plain
+  // oval. Only the nose and ears stand out from it.
+  const hx = sz + 0.045;
+  add(new T.SphereGeometry(1, near ? 10 : 5, near ? 6 : 3).scale(0.077, 0.116, 0.098).translate(0, sy + 0.165, hx), f.face);
+  if (near) {
+    add(new T.ConeGeometry(0.014, 0.05, 4, 1, true).rotateY(Math.PI / 4).rotateX(-0.3).translate(0, sy + 0.158, hx + 0.1), f.skin);
+    for (const x of [-1, 1]) ball(f.skin, [x * 0.079, sy + 0.158, hx - 0.012], [0.01, 0.03, 0.019], b.fixed, 0, 0, 5);
+    // Hair down to the nape, open where the face is.
+    add(new T.SphereGeometry(1, 7, 4, Math.PI * 0.94, Math.PI * 1.12, 0.3, 1.5).scale(0.083, 0.12, 0.104).translate(0, sy + 0.168, hx - 0.004), f.hair);
+  }
+  // An open shell that sits on the forehead, with a rim turned under.
+  const shell = near ? [10, 4] : [5, 2];
+  add(new T.SphereGeometry(1, ...shell, 0, Math.PI * 2, 0, Math.PI * 0.53).scale(0.097, 0.096, 0.128).rotateX(-0.1).translate(0, sy + 0.206, hx - 0.012), f.helmet);
   // A small rucksack. The shader leaves it out for some.
   if (near) ball(f.pack, [0, (sy + hy) / 2 + 0.08, (sz + hz) / 2 - 0.2], [0.14, 0.21, 0.09], b.fixed, 0, lean);
   for (const x of [-1, 1]) {
     const shoulder = [x * 0.19, sy - 0.055, sz], hand = [x * grip[0], grip[1], grip[2]], bent = [x * elbow[0], elbow[1], elbow[2]];
     limb(f.jacket, 0.058, 0.048, shoulder, bent, b.fixed, 0, near ? 7 : 3);
     limb(f.jacket, 0.049, 0.036, bent, hand, b.fixed, (z) => (Math.abs(z - hand[2]) < Math.abs(z - bent[2]) ? 1 : 0), near ? 7 : 3);
-    if (near) ball(f.jacket, bent, [0.05, 0.05, 0.05]);
-    ball(f.shoe, [hand[0], hand[1] + 0.005, hand[2] + 0.01], [0.038, 0.032, 0.05], b.fixed, 1);
+    if (near) {
+      ball(f.jacket, bent, [0.05, 0.05, 0.05], b.fixed, 0, 0, 6);
+      ball(f.jacket, [x * 0.178, sy - 0.055, sz], [0.066, 0.066, 0.064], b.fixed, 0, 0, 6);
+    }
+    ball(f.shoe, [hand[0], hand[1] + 0.005, hand[2] + 0.01], [0.038, 0.032, 0.05], b.fixed, 1, 0, near ? 6 : 5);
     if (!seated) continue;
     // Bones of unit length on Y. The shader puts them between the joints.
     const side = x * bike.step;

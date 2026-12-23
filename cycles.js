@@ -23,7 +23,7 @@ attribute vec3 part;   // finish, bone, share of the steering
 attribute vec4 ride;   // turn of the pedals, turn of the wheels, lean, steering
 attribute vec4 state;  // 0 parked or 1 ridden, opacity, looks, 1 for a scooter
 flat varying float kind,solid,riding;
-varying vec3 world,norm,pigment;
+varying vec3 world,norm,pigment,brow;
 ${pedalling}
 vec3 pick(float t,vec3 a,vec3 b,vec3 c,vec3 d){return t<.25?a:t<.5?b:t<.75?c:d;}
 void main(){
@@ -64,20 +64,21 @@ void main(){
  if(gone)p=vec3(0.);
  world=(instanceMatrix*vec4(p,1.)).xyz;
  norm=mat3(instanceMatrix)*n;
- kind=finish;solid=state.y;riding=state.x;
+ kind=finish;solid=state.y;riding=state.x;brow=normal;
  // Winter coats are mostly dark. A few people wear something to be seen in.
  vec3 coat=e>.86?vec3(.62,.72,.10):e>.76?vec3(.58,.09,.07):pick(a,vec3(.13,.165,.235),vec3(.115,.12,.13),vec3(.30,.33,.27),vec3(.22,.30,.40));
  vec3 legs=pick(c,vec3(.10,.11,.14),vec3(.075,.077,.085),vec3(.17,.21,.28),vec3(.23,.21,.18));
  pigment=finish==${f.frame}.?instanceColor:finish==${f.rubber}.||finish==${f.shoe}.?vec3(.035):finish==${f.steel}.?vec3(.42,.43,.45):
    finish==${f.stand}.?vec3(.50,.52,.54):finish==${f.headlamp}.?vec3(.55):finish==${f.tail}.?vec3(.28,.02,.02):
-   finish==${f.jacket}.?coat:finish==${f.trousers}.?legs:finish==${f.skin}.?mix(vec3(.62,.43,.33),vec3(.35,.22,.16),step(.8,a)):
+   finish==${f.jacket}.?coat:finish==${f.trousers}.?legs:finish==${f.skin}.||finish==${f.face}.?mix(vec3(.62,.43,.33),vec3(.35,.22,.16),step(.8,a)):
+   finish==${f.hair}.?pick(e,vec3(.10,.07,.05),vec3(.27,.18,.10),vec3(.46,.34,.19),vec3(.05,.04,.035)):
    finish==${f.pack}.?vec3(.16,.18,.21)+.14*c:c>.5?vec3(.74,.75,.74):e>.5?vec3(.05,.055,.065):vec3(.13,.20,.30);
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`,
   fragmentShader: `
 uniform bool daylight;
 flat varying float kind,solid,riding;
-varying vec3 world,norm,pigment;
+varying vec3 world,norm,pigment,brow;
 ${sunlightGLSL}
 ${lampGLSL}
 ${passingLightGLSL}
@@ -91,7 +92,21 @@ void main(){
  float shine=cloth?0.:pow(max(0.,dot(n,normalize(sunVector+view))),kind<1.5?50.:24.)*hit;
  vec3 light=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y)+vec3(.70,.60,.52)*sun
    :mix(vec3(.31,.275,.27),vec3(.60,.60,.70),.5+.5*n.y)+1.7*localLamp(world,n,view,cloth?0.:.4)+passingLight(world,n);
- vec3 c=pigment*light+(daylight?.5*shine:0.);
+ vec3 dye=pigment;
+ if(kind==${f.face}.&&brow.z>0.){
+   // Eyes, brows, cheeks and mouth by direction from the middle of the head.
+   vec3 r=normalize(brow);
+   float x=abs(r.x),y=r.y,soft=.02+fwidth(r.x)+fwidth(r.y);
+   vec2 lid=vec2((x-.40)/.15,(y-.01)/.046),iris=vec2(x-.40,y-.018)/.056;
+   float ridge=y-.175+.8*(x-.38)*(x-.38);
+   dye*=1.-.30*exp(-dot(lid,lid)*.45);
+   dye=mix(dye,mix(pigment,vec3(.56,.55,.53),.7),1.-smoothstep(1.-6.*soft,1.+6.*soft,length(lid)));
+   dye=mix(dye,vec3(.07,.075,.08),1.-smoothstep(1.-8.*soft,1.+8.*soft,length(iris)));
+   dye=mix(dye,pigment*.42,(1.-smoothstep(.010,.022+soft,abs(ridge)))*smoothstep(.12,.2,x)*(1.-smoothstep(.56,.64,x)));
+   dye=mix(dye,pigment*vec3(.80,.55,.54),(1.-smoothstep(.018,.034+soft,abs(y+.46-.35*x*x)))*(1.-smoothstep(.24,.36,x)));
+   dye*=1.+vec3(.10,-.04,-.05)*exp(-20.*((x-.52)*(x-.52)+(y+.2)*(y+.2)));
+ }
+ vec3 c=dye*light+(daylight?.5*shine:0.);
  if(cloth){float rim=1.-max(0.,dot(n,view));c+=pigment*light*.35*rim*rim;}
  #ifdef SNOW
  if(!cloth)c=snowOn(c,n,eye);
