@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createOpening, firstShot } from "../application/opening-shot.js";
+import { createOpening, firstShots } from "../application/opening-shot.js";
 import { homeView } from "../domain/home-view.js";
 
 const home = ({ distance, elevation, yaw }) => ({ distance, elevation, yaw });
@@ -14,31 +14,36 @@ function open(...names) {
 const ready = { done: 9, total: 9, ready: true };
 
 test("the title waits for the station and the shaders, then settles on the home view", () => {
-  const { page, opening, log } = open("first");
+  const { page, opening, drawn, log } = open("first");
   opening.report({ done: 0, total: 9, ready: false });
-  assert.deepEqual(opening.sample(200, false), firstShot);
+  assert.deepEqual(opening.sample(200, false), firstShots.wide);
   opening.sample(2000, true);
   opening.report({ done: 9, total: 9, ready: false });
   opening.sample(2100, true);
   assert.equal(page.contains("open"), false);
   assert.equal(opening.moving, false);
+  assert.equal(opening.since(2100), Infinity);
   opening.report(ready);
   opening.sample(2200, true);
+  // The last lines arrive while the city opens under them.
+  assert.equal(drawn.at(-1), 1);
   assert.equal(page.contains("open"), true);
   assert.equal(opening.moving, true);
+  assert.equal(opening.since(2500), 300);
   let last;
   for (let now = 2216; opening.playing; now += 16) last = opening.sample(now, true) ?? last;
   for (const key in last) assert(Math.abs(last[key] - home(homeView)[key]) < 1e-9);
   assert.equal(page.contains("first"), false);
+  assert.equal(opening.since(20000), Infinity);
   assert.equal(log.ends, 1);
 });
 
 test("the title stays long enough to be read", () => {
   const { page, opening } = open("first");
   opening.report(ready);
-  opening.sample(1200, true);
+  opening.sample(1300, true);
   assert.equal(page.contains("open"), false);
-  opening.sample(1301, true);
+  opening.sample(1320, true);
   assert.equal(page.contains("open"), true);
 });
 
@@ -48,12 +53,20 @@ test("progress never takes a step back when more work turns up", () => {
     opening.report({ done, total, ready: false });
     opening.sample(500, done > 2);
   }
+  opening.report(ready);
+  opening.sample(1400, true);
   assert.deepEqual(drawn, [...drawn].sort((a, b) => a - b));
   assert.equal(drawn.at(-1), 1);
 });
 
+test("an upright screen starts from its own view", () => {
+  const { opening } = open("first", "tall");
+  assert.deepEqual(opening.sample(200, false), firstShots.tall);
+});
+
 test("nothing holds the title past its limit", () => {
-  for (const [names, limit] of [[["first"], 7800], [["first", "again"], 7800]]) {
+  for (const names of [["first"], ["first", "again"]]) {
+    const limit = 7800;
     const { page, opening } = open(...names);
     opening.report({ done: 1, total: 9, ready: false });
     opening.sample(limit, false);
@@ -80,8 +93,8 @@ test("any input leaves the camera where the last frame put it", () => {
   assert.equal(log.ends, 1);
 });
 
-test("less motion and new shaders give a title without the camera move", () => {
-  for (const kind of ["still", "again"]) {
+test("less motion and a shared view give a title without the camera move", () => {
+  for (const kind of ["still", "linked"]) {
     const { page, opening, log } = open("first", kind);
     opening.report(ready);
     assert.equal(opening.sample(500, true), undefined);
@@ -108,11 +121,11 @@ test("the camera holds still until the shaders for the way down are there", () =
   opening.sample(1400, true);
   assert.equal(page.contains("open"), true);
   assert.equal(opening.holding, true);
-  assert.deepEqual(opening.sample(4000, true), firstShot);
+  assert.deepEqual(opening.sample(4000, true), firstShots.wide);
   opening.report({ done: 9, total: 9, ready: true, complete: true });
   opening.sample(4016, true);
   assert.equal(opening.holding, false);
-  assert.notDeepEqual(opening.sample(6000, true), firstShot);
+  assert.notDeepEqual(opening.sample(6000, true), firstShots.wide);
   // It does not wait forever.
   const slow = open("first").opening;
   slow.report({ done: 9, total: 9, ready: true, complete: false });

@@ -144,7 +144,7 @@ test("map scale follows the active projection from street to regional range", ()
         const projected =
           (new Vector3(metres, 0, -range).project(camera).x * w) / 2;
         assert(Math.abs(pixels - projected) <= 0.5);
-        assert(pixels >= 45 && pixels <= 113);
+        assert(pixels >= 34 && pixels <= 86);
         close(rangeForScale(unit, h, fov), range);
       }
     }

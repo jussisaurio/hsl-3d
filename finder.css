@@ -19,10 +19,10 @@
 }
 #stop-watch {
   position: absolute;
-  bottom: 111px;
-  left: 22px;
-  width: min(312px, 78cqw);
-  max-height: calc(100cqh - 206px);
+  bottom: 100px;
+  left: 20px;
+  width: min(340px, 78cqw);
+  max-height: calc(100cqh - 184px);
   overflow: auto;
   padding: 13px 15px;
   font-size: 13px;
@@ -512,9 +512,14 @@
   height: 40px;
   color: var(--fg-2);
 }
+#stop-watch .next-departures .live span:last-child { color: var(--good) }
 #stop-watch strong {
   font-size: 23px;
 }
+/* One left edge for everything that has no box of its own. */
+#stop-watch > div:not([class]) { padding: 12px 4px 0 }
+#stop-watch .next-departures:not(:empty) { padding: 9px 8px 5px; margin: 6px 0 }
+#stop-watch .next-departures small { padding: 0 3px }
 :is(#stop-watch, #results) .service-row [data-mode] > b {
   background: var(--plate);
   color: #fff;

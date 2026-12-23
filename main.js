@@ -444,7 +444,7 @@ function home() {
 home();
 const say = text => { $("#loading").textContent = text; };
 const opening = createOpening(document.body.classList, {
-  draw: part => $("#title").style.setProperty("--p", part.toFixed(3)),
+  draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
 });
@@ -1344,7 +1344,7 @@ function frame(now, elapsed, targetRate, rate) {
     online, path: activePath, vehicle: v, inRange, ribbon, finder: search.finder,
     hidden: session.chasing || trips.quiet || mapFocus.playing || mapFocus.paused,
     selected: session.selected, incoming, suggested: incoming || hops.suggested,
-    regional, dist, x, z, w, h,
+    regional, dist, x, z, w, h, age: opening.since(now),
   });
   if (sprint) {
     if (!session.walking || session.selected || search.visible || notices.visible) sprint.close();

@@ -24,6 +24,9 @@ export const cities = [
   ["LEPPÄVAARA", 60.22, 24.81],
   ["AIRPORT", 60.317, 24.969],
 ].map(([n, a, b]) => [n, ...project(a, b)]);
+// After the title the services light up from the middle of the picture
+// outwards: first each vehicle, then the plate that rises from it.
+const rise = (age, metres) => MathUtils.smoothstep(age - 1100 - 0.8 * metres, 0, 450);
 const districts = [
   ["KAMPPI", 60.1679, 24.9304],
   ["KLUUVI", 60.1717, 24.9453],
@@ -96,6 +99,7 @@ export function createMapOverlay({
     suggested,
     ribbon,
     finder,
+    age = Infinity,
   }) {
     targets.clear();
     source = online;
@@ -129,7 +133,12 @@ export function createMapOverlay({
           p.y >= -60 &&
           p.y < h + 60
         ) {
-          places.push({ ...p, name: n, w: nameWidth(n) });
+          const width = nameWidth(n);
+          // Half a name says nothing, and the bars along the top cover others.
+          const side = Math.min(p.x, w - p.x) - width / 2;
+          const clear = regional ? 1 : MathUtils.smoothstep(side, -16, 12) * MathUtils.smoothstep(p.y, 66, 96);
+          const opacity = clear * rise(age - 700, Math.hypot(a - x, b - z));
+          if (opacity > 0.05) places.push({ ...p, name: n, w: width, opacity });
         }
       }
     }
@@ -177,6 +186,9 @@ export function createMapOverlay({
         regional || v.id === selected
           ? 1
           : 1 - MathUtils.smoothstep(gap2 / visibleRadius, 0.62, 1);
+      const metres = age < 9000 ? Math.sqrt(gap2) : 0;
+      marker.rise = rise(age - 350, metres);
+      marker.opacity *= rise(age, metres);
       if (marker.opacity < 0.05) continue;
       marker.v = v;
       count++;
@@ -208,12 +220,15 @@ export function createMapOverlay({
     // Names lie over the vehicle dots and under the line plates.
     for (const place of places) {
       if (regional) place.y += placeOffset(place, dots);
+      ctx.globalAlpha = place.opacity;
       artwork[regional ? "city" : "district"](ctx, place.x, place.y, place.name);
     }
+    ctx.globalAlpha = 1;
     previousLabels.clear();
     orderMarkers(visible, markerPool, count);
     ctx.font = markerFont;
-    for (let { v, p, opacity } of visible) {
+    for (let { v, p, opacity, rise } of visible) {
+      if (rise < 0.05) continue;
       const c =
           v.id === incoming
             ? "#63e6b0"
@@ -243,7 +258,8 @@ export function createMapOverlay({
             (x > w - 96 && Math.abs(y - h / 2) < 238)))
       )
         continue;
-      if (!regional) ctx.globalAlpha = opacity;
+      if (!regional) ctx.globalAlpha = opacity * rise;
+      y += 22 * (1 - rise);
       previousLabels.add(v.id);
       targets.badge(x, y, r, v);
       const mapOnly = !hasBody(v.mode);

@@ -20,7 +20,13 @@ export function shaderBuild() {
     transformIndexHtml(html) {
       const hash = createHash("sha256");
       for (const id of [...sources.keys()].sort()) hash.update(sources.get(id));
-      return html.replace("__SHADERS__", hash.digest("hex").slice(0, 8));
+      // Vite puts the style sheet in the head, where the first picture would
+      // wait for it. The title only needs what the page itself carries.
+      const sheet = html.match(/\n *<link rel="stylesheet"[^>]*>/)?.[0] ?? "";
+      return html.replace(sheet, "").replace("<!-- styles -->", () => sheet.trim())
+        .replace("__SHADERS__", hash.digest("hex").slice(0, 8))
+        // Nobody minifies what the page carries itself.
+        .replace(/ *\/\*[^]*?\*\/\n?|^ *\/\/ .*\n/gm, "");
     },
     transform(code, id) {
       if (

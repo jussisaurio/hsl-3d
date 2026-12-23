@@ -42,6 +42,14 @@ function mark(...codes) {
 assert.match(mark(sample), /^[0-9a-f]{8}$/);
 assert.equal(mark(sample), mark(sample.replace("const src", "// moved\nconst text")));
 assert.notEqual(mark(sample), mark(sample.replace("float x", "float y")));
+// The first picture is the title, which must not wait for the style sheet.
+assert.equal(shaderBuild().transformIndexHtml(
+  '<head>\n  <link rel="stylesheet" crossorigin href="/a.css">\n</head><div id="title"></div><!-- styles --><main>'),
+  '<head>\n</head><div id="title"></div><link rel="stylesheet" crossorigin href="/a.css"><main>');
+
+assert.equal(shaderBuild().transformIndexHtml(
+  '<style>\n  /* Two\n     lines */\n  p { color: red }\n</style>\n<script>\n  // Why.\n  open("https://a.b/c"); // stays\n</script>'),
+  '<style>\n  p { color: red }\n</style>\n<script>\n  open("https://a.b/c"); // stays\n</script>');
 
 // Build against the installed Three.js, including renderer-injected chunks.
 // A material referenced from a lazy module must keep its complete shaders.

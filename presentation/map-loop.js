@@ -1,4 +1,5 @@
 import { onSuspension } from "../suspension.js";
+import { freshInput } from "./fresh-input.js";
 
 // Browser timestamps stay absolute for service observations. Only visible,
 // presented frames advance camera and input deltas and the displayed FPS.
@@ -12,6 +13,7 @@ export function mountMapLoop({
   idle,
   pause,
   resume,
+  behind = freshInput({ host }),
 }) {
   let started = false,
     suspended = false,
@@ -35,6 +37,11 @@ export function mountMapLoop({
   function tick(now) {
     request = undefined;
     if (suspended || disposed) return;
+    // The next draw covers the time of this one, so nothing jumps.
+    if (behind(now)) {
+      budget.tick(now, true);
+      return schedule();
+    }
     const rate = targetRate(now);
     const ready = clock.ready(now, rate);
     budget.tick(now, !ready);

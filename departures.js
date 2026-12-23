@@ -123,7 +123,7 @@ export function watchBoard(stop, node, filter) {
       );
     if (shown.length && !watched)
       title.textContent =
-        "Tap a line · © Digitransit " + hhmm(entry.time) + " Helsinki";
+        "Departures · © Digitransit " + hhmm(entry.time);
     for (const row of shown) {
       const alternative = row === later;
       if (alternative) {
@@ -132,6 +132,7 @@ export function watchBoard(stop, node, filter) {
         node.append(label);
       }
       const line = document.createElement("button");
+      line.classList.toggle("live", !!row.live && !row.cancelled);
       line.disabled = !row.line || row.cancelled;
       if (!line.disabled) {
         line.dataset.watchLine = row.line;
