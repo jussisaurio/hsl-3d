@@ -205,7 +205,6 @@ const paintShader = new T.ShaderMaterial({
     tramBack,
     digits,
     interior,
-    skyline,
     panel,
     condenser,
   },
@@ -392,7 +391,7 @@ const paintShader = new T.ShaderMaterial({
  uniform mat4 deckProjection;
  #endif
  uniform bool daylight;
- uniform sampler2D stern,interior,skyline,panel,condenser,trainCab,busBack,tramBack,digits;
+ uniform sampler2D stern,interior,panel,condenser,trainCab,busBack,tramBack,digits;
  #ifdef EMU
  uniform sampler2D trainDisplay;
  #ifdef CARRIAGE
@@ -464,20 +463,29 @@ const paintShader = new T.ShaderMaterial({
    return occlusion;
  }
  #endif
- // Linear light arriving along a mirror ray from the street around p. The
- // skyline is pinned to a square of frontages 13 m away in map axes, so
- // it slides along a moving body. A live probe replaces it near the ride.
+ // Linear light arriving along a mirror ray r at world point p. A soft
+ // street: pavement, a row of frontages 13 m away in map axes, open sky.
+ // Being pinned to the map it slides along a moving body, and having no
+ // fine detail it neither shimmers nor smears around a curved pillar.
  vec3 surroundings(vec3 r,vec3 p,float soft){
    vec2 a=abs(r.xz);
-   vec2 hit=p.xz+r.xz*13./max(.04,max(a.x,a.y));
-   vec3 env=textureLod(skyline,vec2((a.x>a.y?hit.y:hit.x)/170.,.48+r.y*.54),soft).rgb;
-   env*=env;
-   if(daylight)env*=skyLight*skyLight;
-   vec3 sky=daylight?mix(vec3(.59,.72,.83)*skyLight,skyZenith,smoothstep(.0,.9,r.y)):vec3(.032,.065,.114);
-   env=mix(env,sky*sky,smoothstep(.24,.42,r.y));
-   #ifndef PREVIEW
+   vec2 hit=(p.zx+r.zx*13./max(vec2(.2),a))*.16;
+   vec2 block=smoothstep(-.3,.3,sin(hit)),wing=smoothstep(-.3,.3,sin(hit*2.6+1.7));
+   vec2 roof=.31+.08*block+.05*wing;
+   float turn=smoothstep(-.2,.2,a.x-a.y);
+   vec3 ground=vec3(.006,.007,.01),wall=vec3(.02,.016,.016)+vec3(.1,.052,.02)*exp(-13.*abs(r.y-.05)),sky=vec3(.032,.065,.114);
+   if(daylight){
+     vec2 lit=max(vec2(0.),-sign(r.xz)*sunRay.xz);
+     wall=mix(vec3(.2,.17,.14),vec3(.27,.22,.16),mix(block.y,block.x,turn))*(vec3(.5,.56,.64)*skyLight+1.5*sunLight*mix(lit.y,lit.x,turn));
+     ground=vec3(.11,.11,.105)*skyLight;
+     sky=mix(vec3(.59,.72,.83)*skyLight,skyZenith,smoothstep(.0,.9,r.y));
+   }
+   vec3 env=mix(ground,wall,smoothstep(-soft,soft,r.y+.02));
+   env=mix(env,sky*sky,smoothstep(-soft,soft,r.y-mix(roof.y,roof.x,turn)));
+   #if defined(GLAZING) && !defined(PREVIEW)
+   // Within arm's reach of a pane, show the actual street from the probe.
    vec3 delta=p-probeEye;
-   float weight=probeWeight*(1.-smoothstep(20.,50.,length(delta)));
+   float weight=probeWeight*(1.-smoothstep(20.,50.,length(delta)))*(1.-smoothstep(3.,8.,distance(p,cameraPosition)));
    if(weight>0.){
      // Approximate parallax against the opposite street frontage.
      vec3 d=normalize(r+delta*.033);
@@ -626,6 +634,26 @@ const paintShader = new T.ShaderMaterial({
  #else
  float ao=.48+.52*smoothstep(.19,1.3,h);
  #endif
+ #if defined(BUS_BODY) || defined(ARTICULATED)
+ if(finish==0.&&h>3.19&&h<3.72){
+   // Roof plant. Folded lids over louvred flanks on a dark walkway mat.
+   vec2 q=vec2(abs(n.x)>.5||n.y>.6?local.z:local.x,h);
+   vec2 aa=max(vec2(.002),fwidth(q));
+   if(n.y>.6){
+     float seam=abs(fract(q.x/.91)-.5)*.91;
+     albedo*=(1.-.6*(1.-smoothstep(.006,.006+aa.x,seam))*min(1.,.02/aa.x))*(h<3.235?.3:.94+.06*sin(floor(q.x/.91+.5)*7.));
+   }else{
+     float slat=fract((h-3.265)/.036);
+     float frame=smoothstep(.03,.03+aa.x,abs(fract(q.x/.65)-.5)*.65)*smoothstep(3.265,3.265+aa.y,h)*(1.-smoothstep(3.42,3.42+aa.y,h));
+     albedo*=mix(1.,mix(.5,.16+.75*slat,1.-smoothstep(.012,.03,aa.y)),frame);
+     ao*=.35+.65*smoothstep(3.2,3.36,h);
+   }
+ }
+ #endif
+ #ifdef ARTICULATED
+ // The skirt keeps daylight off the upper half of each wheel.
+ if(finish==${vehicleFinish.rubber}.&&h<.6)ao*=.3+.9*smoothstep(.5,.12,h);
+ #endif
  #ifdef EMU
  if(h>3.97 && finish==0.){
    // Folded roof seams, wash streaks and accumulated dirt. Filter each
@@ -678,9 +706,9 @@ const paintShader = new T.ShaderMaterial({
    #ifdef GLAZING
    // Keep the synthetic fallback diffuse while the four horizontal
    // faces resolve, or when the adaptive quality floor suspends capture.
-   vec3 env=surroundings(r,cameraPosition-V,3.8*(1.-smoothstep(4.,9.,length(V))));
+   vec3 env=surroundings(r,cameraPosition-V,.07);
    #else
-   vec3 env=surroundings(r,cameraPosition-V,length(V)*.01);
+   vec3 env=surroundings(r,cameraPosition-V,.07);
    #endif
    #ifdef GLAZING
    float incidence=abs(dot(v,n));
@@ -807,6 +835,19 @@ const paintShader = new T.ShaderMaterial({
  }else if(finish==${vehicleFinish.lamp}. || finish==${vehicleFinish.brakeLamp}.){
    // A bright filament behind the lens, falling off towards its rim.
    c=tint*(daylight?.76:1.75)*(.72+.75*exp(-9.*dot(mapUV-.5,mapUV-.5)));
+   if(abs(mapUV.x-.5)>.6){
+     // Headlamp. Shift the reflector and projector by their depth behind
+     // the cover glass, using the screen derivatives of the lens UVs.
+     vec3 a=dFdx(V),b=dFdy(V),s=(v-n*dot(v,n))/max(.3,dot(v,n));
+     vec3 p=cross(b,n),q=cross(n,a);
+     vec2 disc=fract(mapUV)*2.-1.;
+     vec2 deep=disc+.09*(dFdx(mapUV)*dot(p,s)/dot(p,a)+dFdy(mapUV)*dot(q,s)/dot(q,b));
+     float at=length(deep),bulb=1.-smoothstep(.3,.42,at);
+     float bowl=smoothstep(.42,.6,at)*(.3+.5*smoothstep(-.6,.9,deep.y)+.25*cos(12.*atan(deep.y,deep.x)));
+     c=tint*(daylight?1.:2.4)*bulb+tint*(daylight?.42:.8)*bowl*(1.-bulb);
+     c*=1.-.85*smoothstep(.86,.97,length(disc));
+     c+=vec3(.5)*(daylight?1.:.25)*(1.-smoothstep(.1,.22,length((disc-vec2(-.4,.45))*vec2(.7,1.5))));
+   }
    #if defined(BUS_BODY) || defined(ARTICULATED)
    if(finish==${vehicleFinish.brakeLamp}. && ${sign.braking})
      c+=vec3(.92,.08,.026);
@@ -818,9 +859,9 @@ const paintShader = new T.ShaderMaterial({
    // only a trace of the upper layer.
    float metal=finish==${coachFinish.wheel}.?smoothstep(.08,.3,tint.g):0.;
    float dull=finish==${vehicleFinish.rubber}.||finish==${coachFinish.wheel}.?.12+metal:1.;
-   float edge=1.-clamp(dot(v,n),0.,1.);
-   float coat=(.055+.945*fres*edge+.4*metal)*dull*(1.-.75*grime)*(1.-gap)*(n.y>.6&&h>3.?.35:1.);
-   c=mix(c,surroundings(r,cameraPosition-V,1.+4.*metal+length(V)*.02)*(daylight?1.25:.55),coat);
+   float coat=(.04+.4*fres+.4*metal)*dull*(1.-.75*grime)*(1.-gap)*(n.y>.6&&h>3.?.35:1.);
+   // The coat adds to the paint. Only a shallow glance hides pigment.
+   c=c*(1.-.7*coat)+surroundings(r,cameraPosition-V,.045+.3*metal)*coat*(daylight?1.25:3.);
    c+=vec3(1.,.95,.87)*(daylight?sunLight:vec3(.12))*pow(spec,900.)*3.*dull*(1.-grime);
  }
  #endif

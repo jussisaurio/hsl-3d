@@ -321,10 +321,18 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           if (tram) {
             // The skirt is cut away around each bogie in the paint shader.
             // Steel tyre, resilient web and hub, sprung frame and damper.
-            const track = layout.wheelHalfTrack - side;
-            tire(gear.radius, 0.078, track, "#646b71", vehicleFinish.rubber);
-            tire(gear.radius * 0.86, 0.1, track, "#1b1f23", vehicleFinish.rubber);
-            tire(gear.radius * 0.42, 0.13, track, "#4d555c", vehicleFinish.rubber);
+            // Profiles run inward from the tread as [radius, outset].
+            for (const [c, ...profile] of [
+              ["#7b8389", [1, -0.04], [1, 0.03], [0.96, 0.042], [0.83, 0.042]],
+              ["#1d2226", [0.83, 0.042], [0.78, 0.005], [0.4, -0.03]],
+              ["#6c767d", [0.4, -0.03], [0.36, 0.06], [0.27, 0.078], [0, 0.078]],
+            ])
+              part(
+                new T.LatheGeometry(
+                  profile.map(([r, x]) => new T.Vector2(r * gear.radius, x)), 18,
+                ).rotateZ((-s * Math.PI) / 2),
+                s * layout.wheelHalfTrack, gear.height, wheelZ, c, vehicleFinish.rubber,
+              );
             const frame = (y, t, h, depth, c) =>
               box(s * (side - 0.21), y, wheelZ + t, 0.03, h, depth, c, 0, vehicleFinish.rubber);
             frame(0.39, 0, 0.4, 1.4, "#0c0f12");

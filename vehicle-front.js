@@ -260,7 +260,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
     bus ? paint : "#bac4ca",
   );
   // Move lens rings and their glass together onto the curved headlamp band.
-  function lens(x, y, d, r, colour, finish = 0, stretch = 0) {
+  function lens(x, y, d, r, colour, finish = 0, stretch = 0, optic) {
     // Include the tangent points on both half circles so each side of
     // the running light is a continuous strip, even at grazing angles.
     const g = new T.CircleGeometry(r, stretch ? 18 : 16).rotateY(Math.PI);
@@ -277,6 +277,8 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
       p.setXYZ(i, u, y + v, -face(u / side, d));
     }
     g.computeVertexNormals();
+    // UVs outside the unit square ask the shader for a full headlamp.
+    if (optic) for (let i = 0, { uv } = g.attributes; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2);
     part(g, 0, 0, end, colour, finish);
   }
   function strip(a, b, colour, r = 0.012, finish = 0) {
@@ -301,8 +303,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
       for (const offset of lamp.offsets) {
         const cx = s * offset;
         lens(cx, lamp.height, 0.288, 0.079, chrome);
-        lens(cx, lamp.height, 0.295, 0.064, "#344354");
-        lens(cx, lamp.height, 0.302, 0.048, "#e7f8ff", vehicleFinish.lamp);
+        lens(cx, lamp.height, 0.296, 0.069, "#e7f8ff", vehicleFinish.lamp, 0, true);
       }
       lens(x, 0.594, 0.288, 0.061, "#576775");
       lens(x, 0.594, 0.294, 0.046, "#17212b");
@@ -359,8 +360,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
       for (const offset of lamp.offsets) {
         const cx = s * offset;
         lens(cx, lamp.height, 0.479, 0.074, chrome);
-        lens(cx, lamp.height, 0.49, 0.057, "#203043");
-        lens(cx, lamp.height, 0.5, 0.041, "#e2f5ff", vehicleFinish.lamp);
+        lens(cx, lamp.height, 0.49, 0.064, "#e2f5ff", vehicleFinish.lamp, 0, true);
       }
       strip(
         [s * 0.8, 1.16, -0.374],
