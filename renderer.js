@@ -7,19 +7,7 @@ import "./lit-shader.js";
 // Only geometry needs multisampling. The final canvas receives a single
 // full-screen triangle, including when adaptive quality skips the effects.
 const desktop = !compactDevice();
-// Without WebGL 2 there is no map. Say so on the title instead of failing
-// behind it.
-function graphics(options) {
-  try {
-    return new WebGLRenderer(options);
-  } catch (error) {
-    document.body.className = "failed";
-    document.querySelector("#title small").textContent = document.getElementById("loading").textContent =
-      "This map needs 3D graphics, and the browser could not start them. Turn on hardware acceleration, or try another browser.";
-    throw error;
-  }
-}
-export const renderer = graphics({
+export const renderer = new WebGLRenderer({
   canvas: document.getElementById("city"),
   antialias: false,
   // The desktop scene keeps its depth in the multisampled target.

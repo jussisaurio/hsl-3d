@@ -27,6 +27,13 @@
         }
         for (const input of ["pointerdown", "touchstart", "wheel", "keydown"])
           addEventListener(input, () => classList.remove("first"), { once: true, capture: true, passive: true });
+        // Without 3D graphics there is no map. The title stays and says so.
+        addEventListener("error", ({ message }) => {
+          if (!/creating WebGL/.test(message)) return;
+          document.body.className = "failed";
+          document.querySelector("#title small").textContent = loading.textContent =
+            "This map needs 3D graphics, and the browser could not start them. Turn on hardware acceleration, or try another browser.";
+        });
         // Screen readers only announce what changes after the page exists.
         setTimeout(() => (loading.textContent ||= "Loading Helsinki"), 100);
       })(document.body);
