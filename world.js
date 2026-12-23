@@ -322,21 +322,7 @@ function groundMaterial(key, market, tex, sun) {
  ${marketPaving}
  #ifdef STATION
  #ifndef AERIAL_ATLAS
- // Railway Square granite setts, with a larger perimeter paving course.
- vec2 square=mat2(.9985,.054,-.054,.9985)*(pos.xz-vec2(274.,350.));
- float edge=max(abs(square.x)-54.,abs(square.y)-67.);
- if(edge<0.&&dist<245.){
-   mat2 lay=mat2(.9985,.054,-.054,.9985);
-   vec3 stone=detail(${layerGLSL("fan")},2.4,.16,square,lay*dx,lay*dy,reachOf(dx,dy));
-   float setts=1.+1.3*stone.x+(daylight?.8*dot(stone.yz,sunVector.xz):0.);
-   float lane=1.-smoothstep(.15,.24,abs(mod(square.x,10.)-5.));
-   vec3 tint=daylight?vec3(.503,.508,.508):vec3(.13,.144,.172);
-   vec3 paving=mix(c,tint,daylight?.8:.35);
-   paving*=setts+soil*.14+.095*lane;
-   c=mix(c,paving,(1.-smoothstep(-.1,0.,edge))*(1.-smoothstep(86.,245.,dist)));
- }
  // Rautatientori pavement. The kerb turns inward below the bus bay.
- // Keep the shadows of photographed vehicles out of the simulated light.
  mat2 eastFrame=mat2(.99855,.05386,-.05386,.99855);
  vec2 walk=eastFrame*(p-vec2(194.27,361.61));
  float kerb=8.81-2.85*smoothstep(-9.,-5.,walk.y)-1.75*smoothstep(16.,19.,walk.y);

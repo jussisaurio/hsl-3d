@@ -8,7 +8,7 @@ export const groundNightGLSL = `
 // what is brighter than its own paint counts as light. Between the pools the
 // stone keeps a trace of the sky, or it would pass for snow.
 vec3 groundNight(vec3 lit,vec3 day){
- return day*(vec3(.150,.188,.255)+lit*smoothstep(.20,.62,lit.r)*vec3(1.24,.98,.68));
+ return day*(vec3(.180,.216,.278)+lit*smoothstep(.20,.62,lit.r)*vec3(1.24,.98,.68));
 }
 `;
 
