@@ -2,7 +2,7 @@
 // narrows from north to south, wrapped round a straight one, with a glazed
 // atrium where they part. +z is the entrance end. Every station below was
 // read from the survey: the high western edge and the low eastern one.
-const zinc = [0xaebbbd, 14], brushed = [0xaebbbd, 1], plaster = [0xd3d2cb], glass = [0x6d7a80, 13], frame = [0x6f7577], stone = [0xa9a49b, 2], dark = [0x3c4245], band = [0xc3c8c6, 1];
+const zinc = [0xaebbbd, 14], brushed = [0xaebbbd, 0], plaster = [0xd3d2cb], glass = [0x6d7a80, 13], frame = [0x6f7577], stone = [0xa9a49b, 2], dark = [0x3c4245], band = [0xc3c8c6, 1];
 const ground = 3.2, flat = 22.2;
 const high = [[-38, -48, 29], [-27, -37, 29.1], [-17, -26, 28.9], [-12.4, -17, 28.5], [-8, -9.5, 28.1], [-4, 0, 27.8], [0.8, 12, 27.6], [5, 27, 27.4], [9.3, 44.6, 27.3]];
 const low = [[-20, -68, 18.6], [-10, -53, 18.3], [-1, -40, 18], [5, -28, 18.1], [9, -14, 19.7], [11, 0, 21.8], [12.4, 13, 23.5], [13.3, 28, 24.7], [14.4, 44.2, 25.5]];

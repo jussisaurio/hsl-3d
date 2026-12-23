@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Scene } from "three";
-import { monuments, monumentsIn, modelled, plainWall } from "../domain/monuments.js";
+import { monuments, monumentsIn, modelled, plainWall, replaced } from "../domain/monuments.js";
 import { monumentTile } from "../monument-meshes.js";
 import { sampleTile } from "../surface.js";
 
@@ -78,6 +78,10 @@ test("map parts give way only where a model includes them", () => {
   assert(modelled(tile, [at(-20, 0), at(-10, 40)]));
   assert(!modelled(tile, [at(-20, 0), at(60, 40)]));
   assert(!modelled("0-0", [at(-20, 0)]));
+  // Nor do balconies, chimneys or skylights of ordinary houses join it.
+  assert(replaced(x, z) && plainWall(x - 14, z + 30, 15));
+  assert(!replaced(x + 40, z) && !plainWall(x + 40, z, 25));
+  assert(!replaced(1158.5, 643.9));
 });
 
 test("a tile arriving while a model is placed posts no job twice, and one that leaves is dropped", async () => {

@@ -19,14 +19,18 @@ export const monuments = [
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
-// Outline points are metres from the corner of their tile.
-export const modelled = (tile, points) => monumentsIn(tile).some(({ survey: { x, z, yaw }, parts }) => {
+const within = ({ survey: { x, z, yaw }, parts }, px, pz) => {
   if (!parts) return false;
-  const c = Math.cos(yaw), s = Math.sin(yaw), west = Math.floor(x / tileSize) * tileSize - x, north = Math.floor(z / tileSize) * tileSize - z;
-  return points.every((p) => {
-    const u = c * (p.x + west) - s * (p.y + north), w = s * (p.x + west) + c * (p.y + north);
-    return u > parts[0] && u < parts[1] && w > parts[2] && w < parts[3];
-  });
+  const c = Math.cos(yaw), s = Math.sin(yaw), u = c * (px - x) - s * (pz - z), w = s * (px - x) + c * (pz - z);
+  return u > parts[0] && u < parts[1] && w > parts[2] && w < parts[3];
+};
+// A model stands in for the whole building here, so its surveyed walls and
+// roof wear no balconies, chimneys or skylights of ordinary houses.
+export const replaced = (x, z) => monuments.some((m) => within(m, x, z));
+// Outline points are metres from the corner of their tile.
+export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
+  const west = Math.floor(m.survey.x / tileSize) * tileSize, north = Math.floor(m.survey.z / tileSize) * tileSize;
+  return points.every((p) => within(m, p.x + west, p.y + north));
 });
 
 // Surveyed walls without house windows, as [x, z, radius, paint, greatest
@@ -37,5 +41,5 @@ const plain = [
   [-317, 209, 78, [0.74, 0.67, 0.62], 10],
   [-766, 153, 40, [0.6, 0.56, 0.52]],
 ];
-export const plainWall = (x, z, height) =>
+export const plainWall = (x, z, height) => replaced(x, z) ? [0.6, 0.6, 0.58] :
   plain.find(([u, w, r, , top = 99]) => height < top && Math.hypot(x - u, z - w) < r)?.[3];
