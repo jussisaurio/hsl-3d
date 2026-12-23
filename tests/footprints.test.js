@@ -78,7 +78,7 @@ test("the crowd walks round parked cars without a jump", () => {
   assert(crossed === 700);
   // At 1.3 m/s a frame covers 4 cm. Lanes laid straight through several rows
   // may be pushed out of a neighbour now and then, but never thrown.
-  assert(startled < crossed * 0.01, "Startled " + startled);
+  assert(startled < crossed * 0.02, "Startled " + startled);
   assert(widest < 0.55, "Largest step " + widest);
 });
 

@@ -111,7 +111,7 @@ float slab(vec2 p,vec2 b,float r){vec2 d=abs(p)-b+r;return length(max(d,0.))+min
 // The street a car would mirror: paving below, a row of facades around the
 // horizon and the real sky above them.
 vec3 street(vec3 r,float hit,float range,bool sharp){
- vec3 road=daylight?vec3(.27,.265,.26)*(.62+.38*hit):vec3(.17,.135,.125);
+ vec3 road=daylight?vec3(.27,.265,.26)*(.62+.38*hit):vec3(.21,.17,.155);
  // Sixteen blocks close the circle, so the pattern has no seam behind.
  float az=atan(r.x,r.z)*2.54648;
  float h=r.y;
@@ -136,6 +136,11 @@ vec3 street(vec3 r,float hit,float range,bool sharp){
    // Street lamps strung along both kerbs leave warm points on the paint.
    vec2 bulb=vec2((fract(az*.875+world.x*.043+world.z*.051)-.5)*.42,h-.50);
    env+=vec3(1.5,1.02,.58)*exp(-dot(bulb,bulb)*(sharp?900.:260.));
+   // Lit shops run along the foot of most facades. They draw the shoulder,
+   // the bonnet edge and the lower glass as one bright, broken line.
+   float bay=abs(fract(along*3.)-.5);
+   float shops=smoothstep(.0,.025,h)*(1.-smoothstep(.075,sharp?.085:.15,h))*(1.-(sharp?1.:.4)*smoothstep(sharp?.36:.22,.47,bay));
+   env+=vec3(1.0,.70,.41)*shops*smoothstep(.22,.55,tone);
  }
  vec3 delta=world-probeEye;
  if(probeWeight>0.&&dot(delta,delta)<2304.){
@@ -190,9 +195,13 @@ void main(){
  bool lamps=state.w>0.;
  float brake=min(1.,mod(state.z,2.)),signal=floor(state.z*.5);
  vec3 key=daylight?vec3(.70,.60,.52)*sun:vec3(0.);
- vec3 fill=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y):mix(vec3(.20,.175,.175),vec3(.38,.385,.47),.5+.5*n.y);
+ vec3 fill=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y):mix(vec3(.12,.105,.11),vec3(.40,.405,.49),smoothstep(-.35,1.,n.y));
  vec3 lampLight=vec3(0.);
- if(!daylight)lampLight=1.35*localLamp(world,n,view,.0)+passingLight(world,n);
+ // The lamp field ends at 96 m, so cars further away do not read it at all.
+ if(!daylight){
+   if(range<96.)lampLight=1.9*localLamp(world,n,view,0.);
+   lampLight+=passingLight(world,n);
+ }
  // Light under the sills and arches is blocked by the car itself.
  float open=finish==${f.rubber}.||finish==${f.rim}.?.62:mix(.45,1.,smoothstep(.12,.62,y+max(0.,n.y)));
  vec3 light=(fill*open+key)+lampLight*open;
@@ -358,7 +367,7 @@ void main(){
  vec3 env=street(r,hit,range,sharp);
  vec3 c;
  if(sharp){
-   vec3 outside=daylight?vec3(.40,.44,.48)*(.5+.5*hit):vec3(.05,.052,.07)+.35*lampLight;
+   vec3 outside=daylight?vec3(.40,.44,.48)*(.5+.5*hit):vec3(.075,.07,.08)+.55*lampLight;
    c=detail>0.?mix(vec3(.05,.058,.068)*(daylight?1.:.3),interior(local,inward,outside,hit),detail):vec3(.05,.058,.068)*(daylight?1.:.3);
    c*=vec3(.80,.90,.88);
    if(finish==${f.screen}.){
@@ -386,7 +395,11 @@ void main(){
  }
  float glint=pow(max(0.,dot(r,sunVector)),sharp?900.:420.)*hit;
  if(daylight)c+=vec3(1.,.95,.86)*glint*2.2*min(1.,coat)*min(1.,sunLight.r+.0);
- else if(coat>.3)c+=localLamp(world,n,view,2.2*coat)*.16;
+ else if(range<40.&&coat>.3){
+   // Lacquer returns the lamp itself, whatever the colour under it. This
+   // second lookup is only worth it where a highlight is several pixels.
+   c+=localLamp(world,n,view,7.)*.15*coat;
+ }
  #ifdef SNOW
  if(finish!=${f.rubber}.&&finish!=${f.rim}.&&finish!=${f.well}.){
    vec3 up=vec3(n.x,n.y-(pose.z>.5?0.:.24),n.z);
@@ -415,10 +428,11 @@ export const ground = new T.ShaderMaterial({
   vertexShader: `
 attribute float part;
 ${instance}
+uniform float roadFilm;
 varying vec3 at;
 flat varying float kind;
-flat varying vec4 body,state;
-flat varying vec3 foot,tint;
+flat varying vec4 body,state,lens;
+flat varying vec3 foot,tint,viewer;
 flat varying vec2 throwing;
 void main(){
  int k=int(mod(style.x,8.));
@@ -434,6 +448,21 @@ void main(){
    // In twilight the card has to hold both the shadow and the beams.
    if(dayMix>0.){low+=min(vec2(0.),lean*roof);high+=max(vec2(0.),lean*roof);}
    if(lampMix>0.&&lamps){low=min(low,vec2(-body.y-2.5,-body.x-2.3));high=max(high,vec2(body.y+2.5,body.x+14.));}
+   // On a wet road the lamps at this end streak towards the eye. The mirror
+   // point lies at the height ratio, and roughness draws it out from there.
+   viewer=(cameraPosition-foot)*turn;
+   bool nose=viewer.z>0.;
+   vec4 lamp=nose?HEAD[k]:TAIL[k];
+   lens=vec4(lamp.x*.62+min(lamp.y,body.y)*.38,.5*(lamp.z+lamp.w),(nose?1.:-1.)*body.x,0.);
+   float away=length(viewer);
+   if(roadFilm>.02&&lampMix>0.&&lamps&&away<140.){
+     lens.w=roadFilm*(1.-smoothstep(90.,140.,away));
+     vec2 path=viewer.xz-vec2(0.,lens.z);
+     path*=min(.8,2.6*lens.y/(lens.y+max(.4,viewer.y)));
+     path*=min(1.,16./max(.1,length(path)));
+     vec2 end=vec2(0.,lens.z)+path;
+     low=min(low,end-vec2(body.y+.4,.4));high=max(high,end+vec2(body.y+.4,.4));
+   }
    vec2 q=mix(low,high,position.xz);
    at=vec3(q.x,0.,q.y);
    float lift=.045+.004*max(0.,q.y-3.);
@@ -442,8 +471,9 @@ void main(){
  }
  // Lens halos face the camera and fade as the beam turns away.
  float front=part<2.5?1.:-1.,hand=mod(part,2.)<.5?1.:-1.;
- vec4 lens=part<2.5?HEAD[k]:TAIL[k];
- vec3 p=vec3(hand*(lens.x*.62+min(lens.y,body.y)*.38),.5*(lens.z+lens.w),front*(body.x-.02));
+ vec4 lamp=part<2.5?HEAD[k]:TAIL[k];
+ lens=vec4(0.);viewer=vec3(0.);
+ vec3 p=vec3(hand*(lamp.x*.62+min(lamp.y,body.y)*.38),.5*(lamp.z+lamp.w),front*(body.x-.02));
  p.y+=p.z*motion.z-p.x*motion.w;
  vec4 w=instanceMatrix*vec4(p,1.);
  vec3 eye=cameraPosition-w.xyz;
@@ -466,8 +496,8 @@ uniform bool daylight;
 uniform float roadFilm;
 varying vec3 at;
 flat varying float kind;
-flat varying vec4 body,state;
-flat varying vec3 foot,tint;
+flat varying vec4 body,state,lens;
+flat varying vec3 foot,tint,viewer;
 flat varying vec2 throwing;
 ${sunlightGLSL}
 float sweep(vec2 q,vec2 size,vec2 reach,float soft){
@@ -517,6 +547,23 @@ void main(){
    if(behind>0.){
      float pool=exp(-pow((a.x-.6)/.62,2.)-behind*1.15)*smoothstep(0.,.25,behind);
      glow+=vec3(.31,.016,.008)*pool*(.55+1.5*min(1.,mod(state.z,2.)))*(1.+roadFilm);
+   }
+   if(lens.w>0.){
+     // The film scatters around the mirror direction. At a grazing view the
+     // same lobe becomes a long streak without any extra shape.
+     vec3 p=vec3(q.x,0.,q.y),toEye=normalize(viewer-p);
+     vec2 place=foot.xz+q;
+     float grain=.5+.25*(sin(place.x*7.3+place.y*3.1)+sin(place.y*9.7-place.x*4.3+2.*sin(place.x*1.9)));
+     float streak=0.;
+     for(int i=0;i<2;i++){
+       vec3 h=normalize(normalize(vec3(i==0?lens.x:-lens.x,lens.yz)-p)+toEye);
+       streak+=exp(-dot(h.xz,h.xz)/max(.0001,h.y*h.y)*(32.+46.*grain));
+     }
+     float schlick=.10+.90*pow(1.-max(0.,toEye.y),5.);
+     bool nose=lens.z>0.;
+     vec3 lamp=nose?vec3(1.05,1.08,1.12):vec3(1.,.055,.025)*(.62+.9*min(1.,mod(state.z,2.)));
+     float aim=smoothstep(.02,.55,abs(toEye.z))*smoothstep(-.4,.25,nose?q.y-body.x:-q.y-body.x);
+     glow+=lamp*streak*schlick*aim*lens.w*(.45+.75*grain)*1.5;
    }
  }
  gl_FragColor=vec4(vec3(.010,.011,.020)*dark*state.y+glow*state.y*(1.-dark),dark*state.y*.92);
