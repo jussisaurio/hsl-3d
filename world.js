@@ -34,7 +34,7 @@ import {spanWater} from "./island-spans.js";
 import {updateRoofSurvey} from "./roof-survey.js";
 import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
-import { lawn, turfGLSL } from "./meadow.js";
+import { lawn, turfGLSL } from "./turf.js";
 import { decodeTexture } from "./decode-map.js";
 import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {

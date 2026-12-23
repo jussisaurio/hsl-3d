@@ -150,7 +150,8 @@ function reduce(source, sw, k, x0, y0, w, h) {
     }
     const q = 4 * (x0 + x + W * (y0 + y));
     for (let c = 0; c < 3; c++) sheet[q + c] = sum[3] ? sum[c] / sum[3] : c < 2 ? 128 : 160;
-    sheet[q + 3] = sum[3] / k / k;
+    // The coverage plane is stored losslessly. Four bits per texel suffice.
+    sheet[q + 3] = 17 * Math.round(sum[3] / k / k / 17);
   }
 }
 sprays.forEach((data, i) => reduce(data, S, over, (i % 2) * cell, floor(i / 2) * cell, cell, cell));
@@ -229,7 +230,7 @@ views.forEach((view, column) => atlas.elevations.forEach((degrees, row) => {
 const out = createCanvas(W, H), pen = out.getContext("2d"), pixels = pen.createImageData(W, H);
 pixels.data.set(sheet);
 pen.putImageData(pixels, 0, 0);
-await writeFile("public/foliage.webp", await out.encode("webp", 92));
+await writeFile("public/foliage.webp", await out.encode("webp", 80));
 if (process.env.PREVIEW) {
   const show = createCanvas(W, H), c = show.getContext("2d");
   c.fillStyle = "#89a";

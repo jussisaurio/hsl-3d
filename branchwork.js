@@ -25,7 +25,7 @@ function limb(habit, i) {
   } else if (habit === 2) {
     y = 0.02 + 0.68 * t;
     reach = 0.76 * inner * sqrt(max(0.02, 1 - ((t - 0.3) / 0.74) ** 2)) * (0.75 + 0.45 * hash(i, 2));
-    rise = 0.16 + 0.22 * reach;
+    rise = 0.07 + 0.13 * reach;
     size = 0.35 + 0.1 * hash(i, 3);
   } else {
     y = -0.33 + 1.02 * t + 0.07 * hash(i, 4);

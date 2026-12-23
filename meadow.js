@@ -1,29 +1,9 @@
 import * as T from "three";
-import { localHeight, span } from "./surface.js";
+import { span, surfaceHeight } from "./surface.js";
+import { heightAt } from "./terrain.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
-
-// Lawns beyond the blades: mower bands while they are wider than a pixel,
-// then drier and lusher patches that never repeat within a view.
-export const turfGLSL = `
-uniform vec2 season;
-vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float field){
- float light=dot(c,vec3(.27,.62,.11));
- float cover=park*smoothstep(-.025,.03,c.g-max(c.r,c.b));
- if(cover<=0.)return c;
- // Neighbouring lawns are cut in different directions.
- vec2 way=sin(p.x/71.)+sin(p.y/59.+1.)>0.?vec2(.87,.49):vec2(-.34,.94);
- float pixel=(abs(dot(dx,way))+abs(dot(dy,way)))*.5;
- float band=smoothstep(-.4,.4,sin(dot(p,way)*2.9))-.5;
- band*=(1.-smoothstep(.18,.6,pixel))*smoothstep(.2,.36,light);
- const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
- float dry=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
- c*=mix(vec3(1.),mix(vec3(.93,1.03,.92),vec3(1.08,1.04,.90),smoothstep(-.3,.3,dry))+.1*band,cover);
- // Without snow, winter lawns fade towards straw.
- return mix(c,light*vec3(1.17,1.03,.74),cover*.6*(1.-season.x));
-}
-`;
 
 // Each two-metre square shares the terrain's triangle diagonal. Only
 // squares within a few metres of the lens are submitted for drawing.
@@ -82,8 +62,8 @@ function bladeTexture() {
   tex.premultiplyAlpha = true;
   return tex;
 }
-export function lawn(entry, mask) {
-  const { ground, grid } = entry;
+export function lawn(entry, mask, height = heightAt) {
+  const { ground } = entry;
   const compact = entry.compact;
   const reach = compact ? 8 : 14;
   const side = reach + 6;
@@ -173,7 +153,8 @@ export function lawn(entry, mask) {
   entry.group.add(mesh);
   entry.blades = mesh;
   let previousX, previousZ;
-  const h = (x, z) => localHeight(grid, x, z);
+  // The tile's own height grid goes back to the worker with the next tile.
+  const h = (x, z) => surfaceHeight(height, x + mesh.position.x, z + mesh.position.z);
   const matrix = new T.Matrix4();
   return (camera) => {
     const x = camera.position.x - mesh.position.x,

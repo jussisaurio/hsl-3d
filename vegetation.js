@@ -30,8 +30,8 @@ function requestBark() {
 }
 
 const greens = {
-  1: [.232, .305, .148], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.185, .238, .168],
-  7: [.2, .262, .13], 8: [.175, .25, .14], 11: [.232, .29, .168], 12: [.135, .188, .13],
+  1: [.232, .305, .148], 2: [.205, .282, .145], 3: [.252, .315, .165], 4: [.215, .262, .165],
+  7: [.2, .262, .13], 8: [.175, .25, .14], 11: [.232, .29, .168], 12: [.15, .2, .132],
   13: [.262, .312, .195], 15: [.232, .305, .158], 17: [.13, .185, .148], 18: [.148, .205, .125],
 };
 
@@ -131,7 +131,7 @@ const treeMaterial = new T.ShaderMaterial({
       float id=wood?.4:fract(floor(uv.x)*.618),near=1.-smoothstep(${fadeStart}.,${radius}.,range);
       float keep=near;
       if(medium)keep=(instanceColor.r>1.?1.-near:1.)*(1.-smoothstep(${branchRange - 40}.,${branchRange}.,range));
-      st.z=clamp(keep*2.-id,0.,1.);
+      st.z=clamp(keep*4.-3.*id,0.,1.);
       if(st.z<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
       float seed=seedOf();
       bool birch=isBirch,conifer=isPine||isSpruce;
@@ -157,7 +157,7 @@ const treeMaterial = new T.ShaderMaterial({
       vec3 q=(world.xyz-center)/size-vec3(0.,.1,0.),toSun=normalize(sunVector/size);
       float b=dot(q,toSun),chord=b*b+1.-dot(q,q);
       float depth=chord>0.?max(0.,sqrt(chord)-b-max(0.,-b-sqrt(chord))):0.;
-      float density=conifer?.75-.5*max(0.,p.y):mix(.22,1.15,leafShare());
+      float density=conifer?.6-.45*max(0.,p.y):mix(.22,1.15,leafShare());
       float beam=daylight?exposureAt(world.xyz,vec3(0.,1.,0.),1.)*exp(-density*depth):0.;
       float ndl=dot(n,sunVector);
       vec3 eye=cameraPosition-world.xyz,albedo;
@@ -176,7 +176,7 @@ const treeMaterial = new T.ShaderMaterial({
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):0.;
       }
       #ifdef SNOW
-      float load=snowCover*smoothstep(.05,.65,n.y)*(leafy>.5?.3+.6*step(.4,id):wood?.75:.45);
+      float load=snowCover*smoothstep(.05,.65,n.y)*(leafy>.5?.3+.6*fract(id*37.7):wood?.75:.45);
       albedo=mix(albedo,vec3(.70,.74,.79),load);
       #endif
       expose(albedo,eye,shade.rgb,sunny.rgb);
@@ -449,7 +449,9 @@ const rootShade = new T.ShaderMaterial({
   if(distance(cameraPosition,origin)>225.){
     gl_Position=vec4(2.,2.,2.,1.);return;
   }
-  delta=position.xz*vec2(crown.x*2.7+crown.y*.82,crown.x*2.5+crown.y*.62)-vec2(.41,.31)*crown.y;
+  // Cover the crown's shadow wherever this sun throws it.
+  vec2 away=1.14*sunThrow()*crown.y;
+  delta=position.xz*(abs(away)+2.65*crown.x)+.5*away;
   vec3 p=origin+vec3(delta.x,.049+dot(delta,instanceColor.xy),delta.y);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,
