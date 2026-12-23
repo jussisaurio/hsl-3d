@@ -1,5 +1,5 @@
 import { tileSize, halfTile } from "./domain/grid.js";
-import { lampUniforms, relight, shops } from "./street-irradiance.js";
+import { lampUniforms, shops } from "./street-irradiance.js";
 import { heightAt } from "./terrain.js";
 import { daylight, lampsLit } from "./lighting.js";
 import * as T from "three";
@@ -195,7 +195,15 @@ let prevX = Infinity,
   range = 0,
   previousDay = false,
   fieldPending = false;
+let solve, loading;
+export const prepareField = () => loading ??= import("./lamp-field.js")
+  .then((m) => { solve = m.relight; }, () => { loading = null; });
 function updateField(eye) {
+  if (!solve) {
+    fieldPending = true;
+    prepareField();
+    return;
+  }
   // The light texture extends 192 m either side of the snapped focus.
   // Its shader fades to zero 96 m from the eye. Allow another 96 m
   // for snapping and prewarm before any samples can contribute.
@@ -204,7 +212,7 @@ function updateField(eye) {
     fieldPending = true;
     return;
   }
-  relight(prevX, prevZ, bulbs.array, lights.drawRange.count);
+  solve(prevX, prevZ, bulbs.array, lights.drawRange.count);
   fieldPending = false;
 }
 // On a settled overview, compute the pending night field once so a
@@ -221,7 +229,7 @@ export function primeStreetField(deadline) {
   )
     return;
   updateField();
-  fieldWarmed = true;
+  fieldWarmed = !fieldPending;
 }
 
 export function updateStreet(x, z, dist, quality, height, eye) {

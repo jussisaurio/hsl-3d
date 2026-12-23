@@ -8,7 +8,7 @@ import { westOfficesGLSL } from "./presentation/station-hall.js";
 import { jettyGLSL } from "./jetty.js";
 import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";
-import {lampGLSL,lampUniforms,lightShops} from "./street-irradiance.js";
+import {lampGLSL,lampUniforms,shops} from "./street-irradiance.js";
 import { uploadSlot } from "./uploads.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { candles, facadeEngine, wallVertex } from "./facade-engine.js";
@@ -167,7 +167,8 @@ export function mountMunicipal(entry, parts, map) {
   const variant = surveyVariant(entry.key);
   entry.city = [];
   entry.tables = mergeRecords(parts);
-  if (!cut("shops")) lightShops(entry.key, entry.tables.walls.image.data);
+  if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.image.data);
+  shops.stale = true;
   entry.kits = parts.map((part) => part.kit);
   for (const { vertices, indices, boxes, normals, min, max, center, radius, wall } of parts) {
       openFronts(entry.key, { vertices, wall });
@@ -218,7 +219,7 @@ export function disposeMunicipal(entry) {
   entry.tables?.walls.dispose();
   entry.tables?.roofs.dispose();
   entry.tables = entry.kits = null;
-  lightShops(entry.key);
+  shops.walls.delete(entry.key);
   for (const mesh of entry.city || []) {
     mesh.geometry.dispose();
     mesh.material.dispose();

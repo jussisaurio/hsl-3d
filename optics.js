@@ -2,8 +2,8 @@ import {renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
-import { detailScale } from "./lit-shader.js";
-import { aimShafts, finishGLSL, glowGLSL, shaftGLSL, shaftUniforms } from "./sun-shafts.js";
+import { cut, detailScale } from "./lit-shader.js";
+import { finishGLSL, glowGLSL, shaftUniforms } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
 // destination is an offscreen render target. Keep Three's basic props in
@@ -47,6 +47,7 @@ vec3 positionAt(float d,vec3 ray){
  return ray/(depthScale.x*(d*2.-1.)+depthScale.y);
 }
 float contact(){
+ ${cut("ao") ? "return 0.;" : ""}
  vec2 uv=(floor(st/pixel)+.5)*pixel;
  vec3 ray=rayOrigin+vec3(rayScale*(uv*2.-1.),0.);
  float d=depthAt(uv);
@@ -97,10 +98,10 @@ const brightBlur = blur
   .replace("void main(){", "uniform float dayShare;" + glowGLSL + "void main(){")
   .replace("PICK", "bright");
 // The widest blur carries sun shafts in its otherwise unused alpha.
-const scatterBlur = blur
+const scatterBlur = (glsl = "", rays = "0.") => blur
   .replace("PICK", "")
-  .replace("void main(){", shaftGLSL + "\nvoid main(){")
-  .replace("gl_FragColor=sum/9.;", "gl_FragColor=vec4(sum.rgb/9.,shafts(st));");
+  .replace("void main(){", glsl + "\nvoid main(){")
+  .replace("gl_FragColor=sum/9.;", `gl_FragColor=vec4(sum.rgb/9.,${rays});`);
 const finish = `
 uniform sampler2D frame,glow,wide;
 ${sourceUV}
@@ -166,8 +167,10 @@ function createPipeline(samples, portrait = false) {
   const tap1 = { value: new T.Vector2() },
     tap2 = { value: new T.Vector2() };
   const bright = { value: null };
+  const scatter = { ...uniforms, glow: bright, tap: tap2 };
   const blur1 = pass(brightBlur, { ...uniforms, tap: tap1 }),
-    blur2 = pass(scatterBlur, { ...uniforms, glow: bright, tap: tap2 });
+    blur2 = pass(scatterBlur(), scatter);
+  let aim, rays;
   return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) => {
     // Keep storage stable across gestures. Direct draws occupy the
     // lower-left viewport. Only moving terrain consumes the guard band.
@@ -204,13 +207,21 @@ function createPipeline(samples, portrait = false) {
     uniforms.depthScale.value.set(m[11], m[15]);
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
-    aimShafts(view);
+    if (aim) aim(view);
+    else if (sky.skyParams.value[1] > 0 && !cut("rays")) {
+      aim = () => {};
+      import("./sun-shafts.js").then(async (m) => {
+        rays = pass(scatterBlur(m.shaftGLSL, "shafts(st)"), scatter);
+        await m.link(renderer, rays, camera, wide);
+        aim = m.aimShafts;
+      }).catch(console.warn);
+    }
     renderer.setRenderTarget(half);
     renderer.render(capture, camera);
     renderer.setRenderTarget(halo);
     renderer.render(blur1, camera);
     renderer.setRenderTarget(wide);
-    renderer.render(blur2, camera);
+    renderer.render(shaftUniforms.sunSpot.value.z ? rays : blur2, camera);
     if (reconstruct) return uniforms;
     renderer.setRenderTarget(null);
     renderer.render(compose, camera);
@@ -219,18 +230,15 @@ function createPipeline(samples, portrait = false) {
 let pipeline, portraitPipeline, temporal;
 const lastEye = new T.Vector3();
 const lastRotation = new T.Quaternion();
-const nativePan = new URLSearchParams(globalThis.location?.search).has("nativePan");
+const nativePan = cut("pan");
 // Moving views draw three quarters of the pixels each way. A view that
 // holds still is native, where the terrain cache makes it cheap.
 let held = 0;
-let reducing = new URLSearchParams(globalThis.location?.search).get("temporal") !== "0";
+let reducing = !cut("upscale");
 function prepareUpscale(renderer) {
   reducing = false;
-  import("./temporal.js").then(async m => {
-    const next = m.temporalCity();
-    await next.prepare(renderer);
-    temporal = next;
-  }).catch(console.warn);
+  import("./temporal.js").then(m => m.temporalCity().prepare(renderer))
+    .then(render => { temporal = render; }).catch(console.warn);
 }
 export function renderPortrait(renderer, scene, camera, w, h) {
   if (!renderer.sceneSamples) return renderer.render(scene, camera);

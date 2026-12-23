@@ -6,12 +6,12 @@ import { snowCover, snowing, snowKit } from "./snow.js";
 // that branch on a plain uniform. In twilight a second program runs the
 // original entry point once per lighting rig and combines the results, so
 // a hundred branches need not learn about dusk.
+
+// ?no-ao and the like leave out single parts of the light, to time them.
+export const cut = (part) => globalThis.location?.search.includes("no-" + part);
 // Moving views may draw fewer pixels than they show. Scale every footprint
 // by that share, so filters and level of detail follow the shown pixel and
 // a facade does not change when the view settles.
-// ?off=tone,shops,... leaves out single parts of the light, to time them.
-const off = new URLSearchParams(globalThis.location?.search).get("off")?.split(",");
-export const cut = (part) => !!off?.includes(part);
 export const detailScale = { value: 1 };
 const shared = { daylight, ...sky, ...celestial, snowCover, detailScale };
 const declarations = `
@@ -29,6 +29,7 @@ float selfLit=0.;
 // rolls the brightest channel off and carries the others with it. Rolling
 // each off by itself turns every sunlit plaster to the same cream.
 vec3 shown(vec3 c){
+ ${cut("tone") ? "return c;" : ""}
  if(daylight){
   // Deepen the darks by their brightness. Taking a fixed amount from each
   // channel would turn a grey shade navy.
