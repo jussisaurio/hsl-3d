@@ -81,7 +81,7 @@ export function signals(scene) {
       vec3 tint=tram?vec3(1.,.959,.86):k==${part.red}.||k==${part.wait}.?vec3(1.,.061,.014):k==${part.amber}.?vec3(1.,.588,.013):vec3(.025,.96,.548);
       if(hood){
         // The burning lens colours the inside of its own visor.
-        if(on&&!gl_FrontFacing)c+=tint*(daylight?.16:.62);
+        if(on&&!gl_FrontFacing)c+=tint*(daylight?.20:.55)*exp(-1.35*(lamp.z+1.175));
       }else{
       vec2 p=lamp.zw/1.06;
       float near=1.-smoothstep(15.,52.,d);

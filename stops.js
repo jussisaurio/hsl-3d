@@ -23,6 +23,7 @@ import { heightAt, loadCentre } from "./terrain.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
+import { snowGLSL } from "./snow.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 
 const { glass } = shelterLayout;
@@ -77,9 +78,15 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
       st=uv;
       tint=instanceColor;
       surface=kind;
-      // Lift the spilled light off uneven paving.
-      if(kind.x==${finish.pool}.)p.xyz+=.4*normalize(cameraPosition-p.xyz);
       gl_Position=projectionMatrix*viewMatrix*p;
+      // Sloping paving must not cut through the floor or its spilled light.
+      // Only their depth moves toward the eye, so nothing shifts on screen.
+      float pull=kind.x==${finish.pool}.?.4:kind.x==${finish.floor}.||kind.x==${finish.benchFloor}.?.16:kind.x==${finish.contact}.?.18:0.;
+      if(pull>0.){
+        p.xyz+=pull*normalize(cameraPosition-p.xyz);
+        vec4 raised=projectionMatrix*viewMatrix*p;
+        gl_Position.z=raised.z/raised.w*gl_Position.w;
+      }
     }`,
     fragmentShader: `
     uniform bool daylight;
@@ -94,6 +101,7 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
     ${sunlightGLSL}
     ${glazingGLSL}
     ${posterArtGLSL}
+    ${snowGLSL}
     void main(){
       vec3 eye=cameraPosition-world;
       vec3 view=normalize(eye);
@@ -194,6 +202,9 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
         if(alpha<.004)discard;
         base=vec3(1.,.80,.52);
       }
+      #ifdef SNOW
+      if(surface.x==${finish.frame}.)base=snowOn(base,N,sun,world.xz);
+      #endif
       gl_FragColor=vec4(airlight(eye,base),alpha);
     }`,
   });

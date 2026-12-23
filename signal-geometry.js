@@ -93,7 +93,8 @@ export function signalVertices(
         vertices[dst++] = -sn * n.getX(i) + cs * n.getZ(i);
         vertices[dst++] = kind;
         vertices[dst++] = offset;
-        vertices[dst++] = p.getX(i) * 10;
+        // A visor needs its depth, for the light falling off along it.
+        vertices[dst++] = (kind > fixture.hood ? p.getZ(i) : p.getX(i)) * 10;
         vertices[dst++] = p.getY(i) * 10;
       }
     },

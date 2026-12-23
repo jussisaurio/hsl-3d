@@ -5,6 +5,7 @@ import { withinDetail } from "./domain/fleet-detail.js";
 import { kitModel, lampModels, surface } from "./presentation/street-kit-models.js";
 import { posterArtGLSL } from "./presentation/poster-art.js";
 import { assetFetch } from "./asset-url.js";
+import { compactDevice } from "./device.js";
 import { heightAt } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
@@ -282,6 +283,8 @@ export async function streetKit(scene, resident, link) {
     corners += triangles.length;
   }
 
+  // A phone keeps the same street with a shorter reach.
+  const reach = compactDevice() ? 0.62 : 1;
   let lastX = Infinity, lastZ = Infinity, seen = -1;
   const near = [];
   function select(x, z) {
@@ -292,7 +295,7 @@ export async function streetKit(scene, resident, link) {
       for (const piece of rows) {
         const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
         const tall = piece.kind === kit.column || piece.kind === kit.terrace;
-        if (d > (tall ? tallRange : range)) continue;
+        if (d > (tall ? tallRange : range) * reach) continue;
         piece.y ??= heightAt(piece.x + ox, piece.z + oz);
         near.push({ piece, d, x: piece.x + ox, z: piece.z + oz });
       }
@@ -314,7 +317,7 @@ export async function streetKit(scene, resident, link) {
         look = variant >> 15 ? 3 : 0;
         tag = plate.slot(variant & 0x7fff);
       } else if (kind === kit.column) tag = 64 + variant;
-      add(kitModel(kind, look, d < fineRange), x, y, z, yaw, tag);
+      add(kitModel(kind, look, d < fineRange * reach), x, y, z, yaw, tag);
     }
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;
