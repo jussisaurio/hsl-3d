@@ -186,7 +186,10 @@ const linkedChristmas = new URLSearchParams(location.search).has("christmas");
 const updateChristmas = onDemand(async () => {
   const { christmas } = await import("./christmas.js");
   return linked((group) => christmas(group, linkedChristmas));
-}, { needed: (_, ms) => linkedChristmas || isChristmas(ms), ready: () => wake() });
+}, {
+  needed: ({ position: p }, ms) => Math.hypot(p.x - 450, p.z - 550) < 6000 && (linkedChristmas || isChristmas(ms)),
+  ready: () => wake(),
+});
 const switchLight = $("#lighting");
 let shownDay;
 function dressCity() {
