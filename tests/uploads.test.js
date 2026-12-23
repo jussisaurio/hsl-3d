@@ -140,6 +140,9 @@ for (const limit of [3, 8]) {
     vertices: new Float32Array(15),
     indices: new Uint16Array([0, 1, 2]),
     normals: new Int8Array(12),
+    wall: new Float32Array(3).fill(-1),
+    records: new Float32Array(256 * 3 * 4),
+    recordRows: 1,
     min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
   }));
   for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices);

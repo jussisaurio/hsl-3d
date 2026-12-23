@@ -13,11 +13,9 @@ import { jettyGLSL } from "./jetty.js";
 import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";
 import {roofSurveyGLSL,roofSurveyUniforms} from "./roof-survey.js";
-import { updateNightWindows, disposeNightWindows } from "./night-windows.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import { decodeMap } from "./decode-map.js";
 import { retainZoom, uploadSlot } from "./uploads.js";
-import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { facadeEngine } from "./facade-engine.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
@@ -448,10 +446,8 @@ export function mountMunicipal(entry, parts, map, atlas) {
   }
 }
 export function disposeMunicipal(entry) {
-  disposeNightWindows(entry);
   disposeLandmarks(entry);
   disposeFronts(entry);
-  disposeCityDetail(entry);
   entry.copper?.dispose();
   for (const mesh of entry.city || []) {
     mesh.userData.fetch?.abort();

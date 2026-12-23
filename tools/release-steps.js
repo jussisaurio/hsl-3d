@@ -12,7 +12,7 @@ const browser = (name) => "node tools/" + name;
 export const checks = [
   [
     "npm run test:packed",
-    ...["opening-budget", "native-walls", "window-records", "regional-pack", "fleet-buffers", "harbor"]
+    ...["opening-budget", "window-records", "regional-pack", "fleet-buffers", "harbor"]
       .map((name) => `node tests/${name}.test.js --pages`),
     browser("crowd-profile.js --check"),
     browser("display-check.js"),
@@ -20,7 +20,7 @@ export const checks = [
   // Port 4198
   [browser("ortho-check.js"), browser("route-pages-check.js"), browser("roof-pages-check.js --images"), browser("replay-pages-check.js")],
   // Port 4196
-  [browser("detail-pages-check.js"), browser("grove-transition.js"), browser("tile-grid-check.js")],
+  [browser("grove-transition.js"), browser("tile-grid-check.js")],
   // Port 4197
   [...["station", "landmarks", "signals", "harbor"].map((name) => browser("color-check.js --" + name)), browser("terrain-stream-check.js")],
   [browser("survey-batch-check.js"), browser("canvas-check.js"), browser("overview-ride-check.js"), browser("pages-check.js")],

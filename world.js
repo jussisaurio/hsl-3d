@@ -15,7 +15,6 @@ import { walkingHeight } from "./walk-height.js";
 import { facadeRelief } from "./facade-relief.js";
 import { balconyBays } from "./balcony-bays.js";
 import {facadeGLSL} from "./facade-shader.js";
-import { updateCityDetail } from "./city-detail.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
@@ -1012,7 +1011,7 @@ export function suspendStreet(renderer, now) {
     drop(active.values().next().value);
 }
 
-export function detail(x, z, quality, dist, camera, renderer, fastFly) {
+export function detail(x, z, quality, dist, camera, renderer) {
   const graceMs = streetGraceMs();
   overviewSince = undefined;
   const moving = deferDetail();
@@ -1054,7 +1053,7 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
       photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
-    } else if (fastFly) updateCityDetail(s, x, z, dist, camera, frustum, renderer);
+    }
     s.updateConcourse?.(camera.position);
     // Tile centres and the camera target are both poor proxies for the
     // foreground, especially looking down a road across a tile boundary.

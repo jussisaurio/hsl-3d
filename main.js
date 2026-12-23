@@ -49,7 +49,6 @@ import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
-import { beginPrediction, finishPrediction } from "./city-detail.js";
 import { createPhotoWarmup } from "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
@@ -1142,7 +1141,6 @@ function frame(now, elapsed, targetRate, rate) {
       z = landing.z;
     }
   }
-  const flyingFree = session.view === "fly";
   const view = rig.place({
     session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
     travelling: mapFocus.tracking || mapFocus.playing,
@@ -1166,14 +1164,7 @@ function frame(now, elapsed, targetRate, rate) {
   // @ride scheduled
   if (work.tiles) {
     if (regional) suspendStreet(renderer, now);
-    else {
-      const fastFly = beginPrediction(
-        now, x, z, dist, session.follow ? v : null, activePath, flyingFree ? camera : null,
-        session.follow && cab && v && !session.held ? history(v.id, online) : null, feedTime,
-      );
-      detail(x, z, quality, dist, camera, renderer, fastFly);
-      finishPrediction(now);
-    }
+    else detail(x, z, quality, dist, camera, renderer);
   }
   monitor?.mark('tiles');
   // @frame hud
