@@ -136,7 +136,9 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    sea+=strength*(reflected.rgb*tint-reflected.a*sea);
    if(!daylight){
      vec3 lamps=max(textureLod(shoreImage,lookup+offset*1.9,lod+1.6).rgb-.2,vec3(0.));
-     sea+=shoreStrength*falloff*vec3(1.,.86,.62)*(max(reflected.rgb-.27,vec3(0.))*.6+lamps*.75);
+     // Only lamps gain from this. Snowy roofs are bright too, but blue.
+     vec3 glow=max(reflected.rgb-.27,vec3(0.))*.6+lamps*.75;
+     sea+=shoreStrength*falloff*vec3(1.,.86,.62)*glow*smoothstep(-.03,.05,reflected.r-reflected.b+lamps.r-lamps.b);
    }
  }
  #endif
@@ -150,11 +152,11 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
      float t=float(i);
      vec2 at=st+away*(.005+.0075*t+.0022*t*t)*reach;
      if(max(abs(at.x-.5),abs(at.y-.5))>.5)break;
-     lamps+=(1.-.2*t)*max(textureLod(duskBase,at,1.9+.4*t).rgb-vec3(.125,.115,.10),vec3(0.));
+     lamps+=(1.-.15*t)*max(textureLod(duskBase,at,1.9+.4*t).rgb-vec3(.10,.095,.085),vec3(0.));
    }
    lamps*=vec3(1.05,.72,.34)*smoothstep(-.01,.03,lamps.r-lamps.b);
    float broken=clamp(.75+4.*(s.swell.z+s.chop.z),.1,1.9);
-   sea+=(1.-shoreStrength)*lamps*broken*1.9;
+   sea+=(1.-shoreStrength)*lamps*broken*3.1;
  }
  sea+=seaGlitter(s,eye);
  // Whitecaps where a gust steepens the swell, and foam that laps the shore

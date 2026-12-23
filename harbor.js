@@ -40,7 +40,7 @@ const surface = new T.ShaderMaterial({
         vec3(.32,.43,.57)+vec3(.29,.145,.045)*max(0.,n.y);
       vec3 c=vec3(.23,.245,.253);
       float aa=length(fwidth(p.xz))+.001;
-      float grit=(fract(sin(dot(floor(p.xz*17.+p.y*11.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.03,.09,aa));
+      float grit=(fract(sin(dot(floor(p.xz*70.+p.y*43.),vec2(12.9898,78.233)))*43758.5453)-.5)*(1.-smoothstep(.007,.022,aa));
       float wear=sin(p.x*.61+p.z*.37)*sin(p.x*.23-p.z*.71+1.3);
       if(kind<.5){
         // Coursed granite, each block with its own grey or red.
@@ -49,7 +49,7 @@ const surface = new T.ShaderMaterial({
         float u=grain.x*.76+shift;
         float gap=max(joint(row,.028),joint(u,.014));
         float block=fract(sin(dot(vec2(floor(u+.5),floor(row+.5)),vec2(41.7,17.3)))*953.7);
-        c=mix(vec3(.41,.405,.40),vec3(.47,.385,.345),step(.62,block))*(.82+.34*fract(block*7.3));
+        c=mix(vec3(.41,.405,.40),vec3(.435,.395,.372),step(.62,block))*(.82+.34*fract(block*7.3));
         c*=1.-.45*gap+.24*grit+.07*wear;
       }else if(kind<1.5){
         float u=grain.x*.42;
@@ -64,7 +64,7 @@ const surface = new T.ShaderMaterial({
         // Salt and sun turn the planks grey, but never all of them alike.
         float board=fract(sin(floor(grain.x*5.7+.5)*57.31)*913.7);
         float seen=1.-smoothstep(.06,.30,fwidth(grain.x));
-        c=mix(vec3(.405,.375,.335),vec3(.455,.385,.30),.5+(board-.5)*seen)*(1.+(.36*board-.18)*seen);
+        c=mix(vec3(.445,.43,.405),vec3(.47,.43,.375),.5+(board-.5)*seen)*(1.+(.36*board-.18)*seen);
         c*=1.-.55*joint(grain.x*5.7,.05);
         c*=1.+.10*wear+seen*(.10*sin(grain.y*23.+board*40.)*sin(grain.y*3.1+board*9.)+.12*grit);
       }else if(kind<3.5){
