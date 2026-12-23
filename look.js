@@ -138,7 +138,8 @@ vec3 photographedSky(vec3 ray,float lod){
     // Each colour band climbs from the horizon. The antisolar side turns
     // pink above the rising blue shadow of the Earth.
     vec3 clear=mix(horizon,skyZenith,smoothstep(0.,.62,height));
-    float facing=.5+.5*dot(normalize(at.xz+.0001),azimuth);
+    // Rounding can pass -1, and pow() of a negative number is not a number.
+    float facing=max(0.,.5+.5*dot(normalize(at.xz+.0001),azimuth));
     float band=exp(-pow((height-.17)*8.,2.));
     clear+=vec3(.15,.035,.05)*skyParams.y*band*(1.-facing);
     clear+=(skyGlow-clear)*skyParams.y*.55*pow(facing,3.)*exp(-height*4.6);
@@ -267,6 +268,7 @@ export function installLook(scene) {
   );
   sky.renderOrder = 100;
   sky.frustumCulled = false;
+  sky.userData.first = true;
   scene.add(sky);
   return weather;
 }

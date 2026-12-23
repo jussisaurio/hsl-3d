@@ -1,3 +1,4 @@
+import { reportWarmup } from "../presentation/warmup-state.js";
 import { PerspectiveCamera, Vector4 } from "three";
 import assert from "node:assert/strict";
 import { setFixedLight } from "../lighting.js";
@@ -127,6 +128,7 @@ const { prepareAtlas, prepareTerrainShader } = await import("../aerial-atlas.js"
 const { ShaderMaterial, Box3, Vector3, BufferGeometry } = await import("three");
 const idle = [];
 globalThis.requestIdleCallback = fn => idle.push(fn);
+reportWarmup(1, 1, true);
 for (const scenario of ["compact", "compact-ready", "no-extension", "early", "late", "ready", "failed"]) {
   const view = new PerspectiveCamera();
   view.position.y = 710;
@@ -167,6 +169,11 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
   }
   assert.equal(idle.length, 1);
   if (scenario === "ready") {
+    reportWarmup(0, 1, false);
+    idle.shift()();
+    assert(!finish, "the first view goes first");
+    reportWarmup(1, 1, true);
+    prepareAtlas(entry, renderer, view, true);
     const external = {};
     bound = external;
     idle.shift()();

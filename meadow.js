@@ -127,11 +127,11 @@ export function lawn(entry, mask, height = heightAt) {
    vec3 soil=daylight?field:textureLod(base,st,0.).rgb;
    vec3 lift=daylight?photo.rgb*1.1+.026:photo.rgb*vec3(.21,.30,.43)+vec3(.011,.026,.057)+soil*.86*smoothstep(.17,.53,soil.r);
    color=mix(soil,lift,(daylight?.85:.74)*photo.a)*mix(vec3(1.,.95,.69),vec3(.89,.93,.67),fract(blade.w*7.3));
-   color=mix(color,dot(color,vec3(.27,.62,.11))*vec3(1.22,1.04,.68),.7*(1.-season.x));
+   color=mix(color,dot(color,vec3(.27,.62,.11))*vec3(1.1,1.03,.76),.6*(1.-season.x));
    color*=mix(.9,1.3,tip);
    if(daylight){
     float exposure=exposureAt(root,vec3(0.,1.,0.),1.);
-    color*=mix(mix(vec3(1.07,1.,.86),vec3(.64,.73,.855),season.x),vec3(1.),exposure);
+    color*=mix(mix(vec3(.87,.86,.83),vec3(.64,.73,.855),season.x),vec3(1.),exposure);
     groundSun(exposure);
    }
    color=airlight(cameraPosition-at,color);

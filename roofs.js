@@ -2,7 +2,7 @@ import * as T from "three";
 import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
-import { skipInWater, skipInWindows } from "./mirror-cull.js";
+import { skipInWater } from "./mirror-cull.js";
 import { compactDevice } from "./device.js";
 import { farthest, kitRanges, kitRow, kitTexels, parts, reachGLSL, reachOf } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -174,7 +174,8 @@ const cells = 8, slack = 24, sway = 0.12;
 const depthOnly = new T.MeshBasicMaterial({ colorWrite: false });
 
 // All pieces of a tile lie in one texture, ordered by the distance they are
-// seen from and then by cell. The draw lists only the slots near and ahead of the camera.
+// seen from and then by cell. The draw lists only the slots near the camera, first those
+// ahead of it. The rest can still show in a shop window.
 export function mountRoofs(entry) {
   if (!entry.kits || entry.fittings) return;
   const kits = entry.kits, stride = kitTexels * 4, total = kits.reduce((sum, kit) => sum + kit.length, 0) / stride;
@@ -224,14 +225,16 @@ export function mountRoofs(entry) {
   const mesh = new T.Mesh(geometry, material);
   mesh.name = "roofs";
   mesh.visible = false;
+  mesh.onBeforeRender = (renderer, scene, camera) => {
+    geometry.instanceCount = camera.isGlazingCamera ? entry.fittings.listed : entry.fittings.seen;
+  };
   // Only stacks, dormers and cabinets are wide enough for the shadow map.
   casters.boundingSphere = geometry.boundingSphere;
   casters.layers.set(1);
   casters.name = "roofs shadow";
   // They leave no colour, so in a mirror they would cut holes.
   skipInWater(casters);
-  skipInWindows(mesh);
-  entry.fittings = { mesh, casters, bounds, starts, slots, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, across, down };
+  entry.fittings = { mesh, casters, bounds, starts, slots, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, seen: 0, listed: 0, across, down };
   entry.group.add(mesh, casters);
   invalidateSun();
 }
@@ -255,23 +258,28 @@ export function trimRoofs(entry, camera) {
   const beside = (v, from, size) => Math.max(0, from - 1 - v, v - from - size - 1);
   const tall = (max.y + 7 - min.y) / 2, radius = Math.hypot(across / 2 + 1, tall, down / 2 + 1) + slack, dy = min.y + tall - y;
   let count = 0;
-  for (let row = 0; row < cells; row++) {
-    const north = min.z + row * down, dz = beside(z, north, down);
-    for (let column = 0; column < cells; column++) {
-      const west = min.x + column * across;
-      const range = Math.hypot(beside(x, west, across), above, dz) - slack;
-      if (range > keen.value * farthest) continue;
-      const cx = west + across / 2 - x, cz = north + down / 2 - z, away = Math.hypot(cx, dy, cz);
-      if (away > radius && Math.acos((cx * ahead.x + dy * ahead.y + cz * ahead.z) / away) >
-        wide + sway + 0.03 + Math.asin(radius / away)) continue;
-      for (let k = 0; k < kitRanges.length; k++) {
-        if (range > keen.value * (k ? kitRanges[k - 1] : farthest)) break;
-        const bin = (k * cells + row) * cells + column;
-        for (let slot = starts[bin]; slot < starts[bin + 1]; slot++) list[count++] = slot;
+  for (const behind of [false, true]) {
+    if (behind) kit.seen = count;
+    for (let row = 0; row < cells; row++) {
+      const north = min.z + row * down, dz = beside(z, north, down);
+      for (let column = 0; column < cells; column++) {
+        const west = min.x + column * across;
+        const range = Math.hypot(beside(x, west, across), above, dz) - slack;
+        if (range > keen.value * farthest) continue;
+        const cx = west + across / 2 - x, cz = north + down / 2 - z, away = Math.hypot(cx, dy, cz);
+        const hidden = away > radius && Math.acos((cx * ahead.x + dy * ahead.y + cz * ahead.z) / away) >
+          wide + sway + 0.03 + Math.asin(radius / away);
+        if (hidden !== behind) continue;
+        for (let k = 0; k < kitRanges.length; k++) {
+          if (range > keen.value * (k ? kitRanges[k - 1] : farthest)) break;
+          const bin = (k * cells + row) * cells + column;
+          for (let slot = starts[bin]; slot < starts[bin + 1]; slot++) list[count++] = slot;
+        }
       }
     }
   }
-  mesh.geometry.instanceCount = count;
+  kit.listed = count;
+  mesh.geometry.instanceCount = kit.seen;
   mesh.visible = count > 0;
   // A stack is narrower than a texel of the wide shadow map.
   kit.casters.visible = kit.bounds.distanceToPoint(eye) < 600;

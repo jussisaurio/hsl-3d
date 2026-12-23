@@ -153,7 +153,7 @@ export function clipCarriage(mesh, boxes, layout) {
     group,
   ) {
     try {
-      if (used < 2) return;
+      if (used < 2 || renderer.missed) return;
       if (multi) {
         const gl = renderer.getContext();
         multi.multiDrawElementsInstancedWEBGL(

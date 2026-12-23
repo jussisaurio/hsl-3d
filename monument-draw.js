@@ -3,6 +3,8 @@ import { stand, leave, updateClock } from "./landmarks.js";
 export { monumentMaterial } from "./monument-material.js";
 
 const ball = new T.Sphere(), frustum = new T.Frustum(), view = new T.Matrix4();
+// Sites whose full model stands, and those with a resident outline.
+const modelledSites = new Set(), outlined = new Set();
 let multi;
 export function raise(scene, part, material, sites) {
   const geometry = new T.BufferGeometry(), { parts } = part;
@@ -26,7 +28,8 @@ export function raise(scene, part, material, sites) {
     // Shadow and reflection cameras see solid parts only.
     const solid = camera.layers.mask === 2;
     runs = 0;
-    for (const { centre, radius, far, near, coarse } of parts) {
+    for (const { site, centre, radius, far, near, coarse } of parts) {
+      if (part.outline && modelledSites.has(site)) continue;
       ball.center.fromArray(centre).applyMatrix4(mesh.matrixWorld);
       ball.radius = radius;
       if (!frustum.intersectsSphere(ball)) continue;
@@ -39,13 +42,16 @@ export function raise(scene, part, material, sites) {
     geometry.setDrawRange(starts[0], runs ? counts[0] : 0);
   };
   mesh.onAfterRender = (renderer) => {
-    if (runs < 2) return;
+    if (runs < 2 || renderer.missed) return;
     const gl = renderer.getContext(), size = part.index.BYTES_PER_ELEMENT, type = size > 2 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     for (let i = 1; i < runs; i++) starts[i] *= size;
-    multi ??= gl.getExtension("WEBGL_multi_draw") ?? false;
+    // Asking the context itself would wait for the driver.
+    multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
     if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
     else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
   };
+  for (const { id } of sites) (part.outline ? outlined : modelledSites).add(id);
+  mesh.userData.first = true;
   scene.add(mesh);
   stand(sites);
   return mesh;
@@ -53,5 +59,7 @@ export function raise(scene, part, material, sites) {
 export function raze(mesh, sites) {
   mesh.removeFromParent();
   mesh.geometry.dispose();
-  leave(sites);
+  for (const { id } of sites) modelledSites.delete(id);
+  // An outline still stands there, so surveyed walls stay away.
+  leave(sites.filter(({ id }) => !outlined.has(id)));
 }

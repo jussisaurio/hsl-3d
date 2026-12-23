@@ -1,6 +1,7 @@
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader, PbfWriter } from "pbf";
 import { layerFields } from "./tile-layers.js";
+import { mapped } from "./domain/shop-kinds.js";
 
 // Discard unused source tags and identifiers offline. Order matters for
 // overlapping paint, building variants, lane joins and station platforms.
@@ -8,14 +9,19 @@ export function compileLayers(source) {
   const { layers } = new VectorTile(new PbfReader(source));
   const out = new PbfWriter();
   for (const [name, fields] of Object.entries(layerFields)) {
-    const layer = layers[name];
-    out.writeVarint(layer?.length ?? 0);
-    if (!layer?.length) continue;
+    const layer = layers[name], kept = [];
+    for (let i = 0; i < (layer?.length ?? 0); i++) {
+      const f = layer.feature(i);
+      const shop = name === "poi" && mapped(f);
+      if (shop) Object.assign(f.properties, shop);
+      if (name !== "poi" || shop) kept.push(f);
+    }
+    out.writeVarint(kept.length);
+    if (!kept.length) continue;
     out.writeVarint(layer.extent);
     const styles = new Map();
     const records = new PbfWriter();
-    for (let i = 0; i < layer.length; i++) {
-      const f = layer.feature(i);
+    for (const f of kept) {
       const props = {};
       for (const field of fields)
         if (f.properties[field] !== undefined)

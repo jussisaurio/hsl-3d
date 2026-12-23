@@ -1,8 +1,10 @@
-import {renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
+import {prepareAerial, renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
 import { cut, detailScale } from "./lit-shader.js";
+import { warmup } from "./presentation/warmup-state.js";
+import { linkPasses, programReady } from "./presentation/program-ready.js";
 import { finishGLSL, glowGLSL, shaftUniforms } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -171,7 +173,16 @@ function createPipeline(samples, portrait = false) {
   const blur1 = pass(brightBlur, { ...uniforms, tap: tap1 }),
     blur2 = pass(scatterBlur(), scatter);
   let aim, rays;
-  return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) => {
+  draw.link = async (renderer, effects) => {
+    const target = flat();
+    await Promise.all([
+      linkPasses(renderer, effects ? [compose] : [resolve], camera, null),
+      effects && linkPasses(renderer, [capture, blur1, blur2], camera, target),
+    ]);
+    target.dispose();
+  };
+  return draw;
+  function draw(renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) {
     // Keep storage stable across gestures. Direct draws occupy the
     // lower-left viewport. Only moving terrain consumes the guard band.
     const extra = portrait ? 0 : 2 * desktopPad();
@@ -212,7 +223,7 @@ function createPipeline(samples, portrait = false) {
       aim = () => {};
       import("./sun-shafts.js").then(async (m) => {
         rays = pass(scatterBlur(m.shaftGLSL, "shafts(st)"), scatter);
-        await m.link(renderer, rays, camera, wide);
+        await linkPasses(renderer, [rays], camera, wide);
         aim = m.aimShafts;
       }).catch(console.warn);
     }
@@ -225,9 +236,9 @@ function createPipeline(samples, portrait = false) {
     if (reconstruct) return uniforms;
     renderer.setRenderTarget(null);
     renderer.render(compose, camera);
-  };
+  }
 }
-let pipeline, portraitPipeline, temporal;
+let pipeline, portraitPipeline, temporal, linking = false;
 const lastEye = new T.Vector3();
 const lastRotation = new T.Quaternion();
 const nativePan = cut("pan");
@@ -237,8 +248,15 @@ let held = 0;
 let reducing = !cut("upscale");
 function prepareUpscale(renderer) {
   reducing = false;
-  import("./temporal.js").then(m => m.temporalCity().prepare(renderer))
+  return import("./temporal.js").then(m => m.temporalCity().prepare(renderer))
     .then(render => { temporal = render; }).catch(console.warn);
+}
+// The passes of a moving and of a resting map.
+export function prepareMotion(renderer, scene, camera, quality) {
+  if (!usesPipeline(renderer, quality)) return Promise.resolve();
+  const full = new T.WebGLRenderTarget(1, 1, { samples: renderer.sceneSamples || 4 });
+  return Promise.all([reducing && prepareUpscale(renderer), prepareAerial(renderer, scene, camera, full)])
+    .finally(() => full.dispose());
 }
 export function renderPortrait(renderer, scene, camera, w, h) {
   if (!renderer.sceneSamples) return renderer.render(scene, camera);
@@ -260,18 +278,29 @@ export function cityCompileTarget(renderer, quality) {
 export function compileCity(...args) {
   return linkCity(...args).catch(() => {});
 }
+const inTurn = (object) => ({
+  traverse: (visit) => object.traverse((part) => { if (warmup.may(part)) visit(part); }),
+  traverseVisible: (visit) => object.traverseVisible?.(visit),
+});
 export function linkCity(renderer, object, camera, quality, scene) {
   const target = cityCompileTarget(renderer, quality);
   const previous = renderer.getRenderTarget();
   try {
     if (target) renderer.setRenderTarget(target);
-    return renderer.compileAsync(object, camera, scene);
+    return renderer.compileAsync(warmup.titled ? inTurn(object) : object, camera, scene);
   } finally {
     if (target) {
       renderer.setRenderTarget(previous);
       target.dispose();
     }
   }
+}
+// Resolves once the meshes can be drawn without waiting for a program.
+export async function linkReady(renderer, meshes, camera, quality, scene) {
+  if (!meshes.length || !renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  compileCity(renderer, { traverse: (visit) => meshes.forEach(visit), traverseVisible() {} }, camera, quality, scene);
+  const programs = new Set(meshes.map(({ material }) => renderer.properties.get(material).currentProgram));
+  await Promise.all([...programs].map((program) => program && programReady(renderer, program)));
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
@@ -299,7 +328,15 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
     else renderer.render(scene, camera);
     return;
   }
-  pipeline ??= createPipeline(renderer.sceneSamples || 4);
+  if (!pipeline) {
+    pipeline = createPipeline(renderer.sceneSamples || 4);
+    if (renderer.extensions?.has("KHR_parallel_shader_compile")) {
+      linking = true;
+      pipeline.link(renderer, effects).finally(() => { linking = false; });
+    }
+  }
+  // Nothing is on screen yet, so a frame without its last pass can wait.
+  if (linking) return;
   const { width, height } = renderer.domElement;
   const moving = pan && !nativePan && camera.position.y >= 500 &&
     !camera.view?.enabled && delta > 0 &&

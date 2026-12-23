@@ -1,3 +1,4 @@
+import { warmup } from "./presentation/warmup-state.js";
 import { Mesh, ShaderMaterial, Vector3 } from "three";
 import { lampsLit } from "./lighting.js";
 import { linkCity } from "./optics.js";
@@ -65,7 +66,7 @@ function warmProgram(entry, renderer, camera, source, terrain) {
     if (disposed) return;
     // The view can change between tile staging and the browser's idle turn.
     // Leave the tile eligible for a later request if no link was submitted.
-    if (renderer.getRenderTarget() || globalThis.document?.hidden || navigating() ||
+    if (!warmup.complete || renderer.getRenderTarget() || globalThis.document?.hidden || navigating() ||
         (terrain ? !highGround(camera, source) :
           camera.position.y < 627 && !hasDistantSheet(entry.city, camera))) {
       release();

@@ -225,3 +225,21 @@ for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
     });
     assert.deepEqual(lost.map(({ x, z, kind }) => [x, z, kind]), []);
   });
+
+test("the worker models every look that a tile can ask for", async () => {
+  const { kitModels, lampSheet, lookOf, modelKey } = await import("../presentation/street-kit-models.js");
+  const { platformFurniture } = await import("../platform-furniture.js");
+  const tiles = [...pieces.values(), ...platformFurniture().values()];
+  const models = kitModels(tiles);
+  for (const rows of tiles)
+    for (const { kind, variant } of rows)
+      for (const fine of [false, true]) {
+        const { points, corners, count } = models.get(modelKey(kind, lookOf(kind, variant), fine));
+        assert(count > 0 && points.length === 12 * count);
+        assert(corners.every((i) => i < count));
+      }
+  const { position, facing, pigment, index } = lampSheet();
+  assert.equal(facing.length, pigment.length);
+  assert.equal(3 * facing.length, 4 * position.length);
+  assert(index.length % 3 === 0 && index.every((i) => 3 * i < position.length));
+});

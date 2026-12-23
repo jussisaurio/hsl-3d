@@ -13,7 +13,7 @@ export function createStreetPlatform({ history, height, obstacles, roof, shelter
   const offscreen = [];
   let loading = false, retryAt = 0;
   const platform = {
-    history, height, obstacles, roof,
+    history, height, obstacles, roof, shelterHeight,
     wheels, doors, shelters, sample, resolve,
     transfers: null,
     cars: undefined,

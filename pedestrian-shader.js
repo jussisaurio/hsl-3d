@@ -177,18 +177,20 @@ const loadPaint = `
      vec3 q=(position-vec3(0.,1.21,-.165))/vec3(.147,.215,.092);
      vec3 pocket=(position-vec3(0.,1.14,-.234))/vec3(.134,.093,.054);
      vec3 drum=(position-vec3(0.,1.1,0.))/vec3(.02,.1,.1);
-     float loop=(position.y-1.396)/.06,across=mod(wheel,2.)*2.-1.,rear=step(1.5,wheel);
+     float loop=(position.y-1.396)/.06,across=mod(wheel,2.)*2.-1.,rear=step(1.5,mod(wheel,4.));
      bool bar=kind==28.&&position.y>1.39;
      if(prop==1.){
        // A trolley case, upright at rest and tipped towards the hand in motion.
        float tilt=mix(.04,.64,pace),reach=mix(.93,1.12,pace);
-       if(kind==21.||kind==23.||kind==24.||(kind==35.&&rear>.5))${hide}
+       if(kind==21.||kind==23.||kind==24.||(kind==35.&&rear>.5&&joint.y<3.5))${hide}
        p=vec3(q.x*.19,.325+q.y*.27,q.z*.115);
        pigment=dye<.3?vec3(.07,.075,.085):dye<.5?vec3(.09,.14,.22):dye<.68?vec3(.33,.09,.1):dye<.85?vec3(.1,.24,.24):vec3(.45,.39,.29);
        if(kind==27.)pigment*=.86;
        if(kind==28.)pigment=vec3(.36,.37,.39);
        if(bar)p=vec3(position.x*1.7,mix(.56,reach,loop),.03+position.z+.17);
        if(kind==35.){p=vec3(across*.14+drum.x*.016,.045+drum.y*.045,.05+drum.z*.045);pigment=vec3(.04);}
+       // Afar the spare pair draws the handle.
+       if(kind==35.&&rear>.5){p=vec3(across*.07+drum.y*.012,mix(.56,reach,.5+.5*drum.x),drum.z*.012);pigment=vec3(.36);}
        mat2 tip=mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt));
        p.yz=tip*p.yz;n.yz=tip*n.yz;
        p+=vec3(.27,0.,mix(-.1,-.25,pace)-reach*sin(tilt));
@@ -204,6 +206,11 @@ const loadPaint = `
        }else if(bar){
          p=vec3(position.x*3.9,mix(.8,1.03,loop),mix(.46,.34,loop)+position.z+.17);
          pigment=vec3(.05);
+       }else if(kind==35.&&joint.y>3.5){
+         // Afar one tapering strut stands for a wheel and its share of the frame.
+         float up=.5+.5*drum.x;
+         p=vec3(across*mix(.25,.15,up)+drum.y*mix(.05,.02,up),.74*up,mix(mix(.5,1.1,rear),.8,up)+drum.z*mix(.09,.02,up));
+         pigment=mix(vec3(.05),vec3(.36),smoothstep(.1,.35,up));
        }else if(kind==35.){
          float size=rear>.5?.09:.12;
          p=vec3(across*.25+drum.x*.02,size+drum.y*size,mix(.5,1.1,rear)+drum.z*size);
@@ -221,7 +228,7 @@ const loadPaint = `
      }else{
        // From a terrier to a retriever.
        float size=.62+.5*fract(dye*7.3);
-       vec3 fur=dye<.3?vec3(.06,.052,.047):dye<.55?vec3(.42,.27,.14):dye<.78?vec3(.23,.14,.085):vec3(.6,.57,.52);
+       vec3 fur=dye<.3?vec3(.095,.082,.072):dye<.55?vec3(.42,.27,.14):dye<.78?vec3(.23,.14,.085):vec3(.52,.42,.3);
        pigment=fur;
        vec3 neck=vec3(0.,.47,.33);
        if(kind==23.){
@@ -236,9 +243,16 @@ const loadPaint = `
          if(kind==3.){
            p=vec3(q.x*.105*(1.-.12*q.y),.375+q.z*(.115-.022*q.y)+.012*q.y,-q.y*.29);
            n=vec3(n.x,n.z,-n.y);
+           // A darker saddle over the back.
+           pigment=mix(fur,fur*.58,smoothstep(.1,.75,n.y));
+         }else if(kind==26.&&side>0.){
+           // Afar the hood is the whole head: nape, brow and muzzle.
+           float t=clamp((position.y-1.28)/.215,0.,1.),lift=min(1.,t*2.65);
+           vec2 ring=vec2(position.x,position.z+.106)*mix(.62,mix(.62,.3,smoothstep(.4,1.,t)),lift);
+           p=vec3(ring.x,mix(.38,.62,lift)-.03*max(0.,t-.4)-ring.y*lift,mix(.2,.36,lift)+max(0.,t-.38)*.33+ring.y*(1.-lift));
          }else if(kind==26.){
            float t=(position.y-1.239)/.287,z=position.z+.106;
-           p=vec3(position.x*(.60-.12*t),.36+t*.25+z*.5,.17+t*.17+z*.85);
+           p=vec3(position.x*(.8-.26*t),.35+t*.25+z*.6,.15+t*.19+z*1.15);
          }else if(kind==27.){
            // The muzzle narrows and dips ahead of the brow.
            float nose=max(0.,-pocket.y);
@@ -247,16 +261,14 @@ const loadPaint = `
            pigment=mix(fur,fur*.45,smoothstep(.75,1.,nose));
          }else if(kind==21.){
            vec3 d=position-vec3(sign(position.x)*.121,1.298,.138);
-           
-           // Soft ears that fold forward from the crown.
+           // Soft ears hang from the crown beside the cheeks.
            float tip=step(0.,-d.y);
-           p=vec3(sign(position.x)*(.052+.028*tip)+d.x*.3,.655+d.y*4.,.36+d.z*(3.4-1.6*tip)+.02*tip);
-           pigment=fur*.75;
+           p=vec3(sign(position.x)*(.05+.022*tip)+d.x*.22,.615+d.y*3.3,.375+d.z*(1.5+.9*tip)+.012*tip);
+           pigment=fur*.6;
          }else if(bar){
            p=vec3(position.x*.13+.045*loop*sin(shoes.w*11.),.42+.14*loop*(1.4-loop*.4),-.26-.15*loop+(position.z+.17)*1.1);
          }else if(kind==28.){
-           p=neck+vec3(position.x*.62,(position.y-1.2)*.4+.03,(position.z+.27)*2.6);
-           pigment=vec3(.3,.05,.05);
+           ${hide}
          }else{
            // Diagonal pairs swing together.
            float stretch=.5-.5*drum.x;
@@ -431,9 +443,17 @@ export const walkerVertex = `
      float reach=max(0.,.99-p.y);
      float lead=mix(-legs.z,-legs.x,smoothstep(-.095,.095,p.x));
      // Seated, the skirt of the coat lies on the lap.
-     p.z+=reach*lead*(seated?.5:.88);
-     p.z*=1.+(top>.5?.25:.17)*drape;
+     p.z*=1.+(top>.5?.25:.17+.45*max(0.,drop)+.1*run)*drape;
      p.x*=1.+(skirt?.2:.09)*drape;
+     if(seated)p.z+=reach*lead*.5;
+     else{
+       // The panel ahead of a rising knee is pushed out and up by it, and
+       // the one behind by the trailing thigh. The other hangs.
+       float front=smoothstep(-.05,.07,position.z);
+       float push=max(0.,lead)*front+min(0.,lead)*(1.-front);
+       p.z+=reach*(lead*(.88-.26*run)+push*(.12+.3*run)+(.42+.9*run)*push*push*push);
+       p.y+=reach*run*.55*push*push*front;
+     }
    }
    if(kind>=4.&&kind<=6.){
      float y=position.y;
@@ -492,12 +512,12 @@ export const walkerVertex = `
        float fore=kind==7.?1.-smoothstep(1.08,1.24,y):1.;
        shade=1.-.4*max(0.,-n.x*side)*(1.-.5*fore);
        // Loose swing. The elbow folds as the arm comes forward.
-       float swing=.27+.17*dice2.y+.42*run;
+       float swing=.27+.17*dice2.y+.16*run;
        float back=.05*idle+.5*stride+.5;
        float raise=swing*(stride-.12)+.03*idle-stoop-lean;
        p.x+=side*clamp((1.42-y)*2.,0.,1.)*(.022+.035*(padding-.9)+.05*max(0.,build.z-.92));
        p.x-=side*.018*fore*clamp((1.16-y)*3.,0.,1.);
-       bend(p,n,1.16,(-.2-.42*(1.-back)*pace-.06*idle-1.1*run)*fore);
+       bend(p,n,1.16,(-.2-.42*(1.-back)*pace-.06*idle-.95*run)*fore);
        bend(p,n,1.42,raise);
        // Hands with something to do reach a point in front of the body.
        vec4 hold=vec4(0.);
@@ -558,7 +578,9 @@ export const walkerVertex = `
      float weight=idle*(.06*smoothstep(-.35,.35,sin(shoes.w*.24+gait.z*61.))-.03+.005*breath);
      p.y+=idle*.004*breath*smoothstep(1.,1.4,p.y)*free;
      p.x+=weight*smoothstep(.86,1.54,p.y)*free*(seated?.3:1.);
-     bend(p,n,${hipHeight},(lean+.012*idle*breath)*free);
+     // The body leans from the hip. What hangs below it stays upright.
+     float hang=kind==0.||kind==22.||kind==32.?smoothstep(.7,1.,p.y):1.;
+     bend(p,n,${hipHeight},(lean+.012*idle*breath)*free*hang);
    }
    p.y+=shoes.z;
    p.x+=${weightShift}*sin(gait.x)*pace*smoothstep(.15,.83,position.y);

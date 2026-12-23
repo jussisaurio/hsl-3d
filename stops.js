@@ -1,4 +1,4 @@
-import { skipInWater } from "./mirror-cull.js";
+import { skipInMirrors } from "./mirror-cull.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { shelterPoster } from "./domain/shelter-poster.js";
 import { finish } from "./presentation/stop-surfaces.js";
@@ -224,7 +224,7 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
   mesh.count = 0;
   mesh.visible = false;
   if (!transparent) mesh.layers.enable(1);
-  skipInWater(mesh);
+  skipInMirrors(mesh);
   mesh.frustumCulled = false;
   group.add(mesh);
   return mesh;

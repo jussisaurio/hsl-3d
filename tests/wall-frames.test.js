@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groundWalls, segmentWalls, wallFrames } from "../wall-frames.js";
-import { layoutWall, recordFloats, recordTexels, styles, unpack } from "../wall-layout.js";
+import { balconyColumns, layoutWall, recordFloats, recordTexels, shopBays, styles, unpack } from "../wall-layout.js";
 
 // A closed box: two triangles per side, five floats per vertex, no photograph.
 function house(w, h, d) {
@@ -70,6 +70,33 @@ test("storeys start at the pavement and penthouses keep their height", () => {
   assert.equal(roof.records[12], 0, "no shops on a roof");
 });
 
+test("ribbon balconies cover the front without gaps", () => {
+  const r = new Float32Array(recordFloats);
+  let ribbons = 0;
+  for (let i = 0; i < 200; i++) {
+    r.set([0, 0, 0, (i * 0.61803) % 1, 1, 0, 40, 20, 1, 1, 1, styles.panel]);
+    layoutWall(r, 0);
+    if (Math.floor(r[23] / 16) % 16 !== 1) continue;
+    ribbons++;
+    const decks = [];
+    balconyColumns(r, 0, (x, y, z, code, nx, nz, wide) => decks.push([x - wide / 2, x + wide / 2]));
+    assert(decks.length < r[16] && decks[0][0] >= 0 && decks.at(-1)[1] <= 40);
+    for (let k = 1; k < decks.length; k++) assert(Math.abs(decks[k][0] - decks[k - 1][1]) < 0.1);
+  }
+  assert(ribbons > 20 && ribbons < 150);
+});
+
+test("no house invents a shop", () => {
+  // Only a place on the map may turn a ground floor into a shopfront.
+  const r = new Float32Array(recordFloats);
+  for (const style of Object.values(styles)) for (let i = 0; i < 200; i++) {
+    r.set([0, 0, 0, (i * 0.61803) % 1, 1, 0, 3 + (i % 45), 12 + (i % 20), 1, 1, 1, style]);
+    layoutWall(r, 0);
+    shopBays(r, 0, () => assert.fail("a shop without a place"));
+    assert.equal(r[11], r[11] & 15);
+  }
+});
+
 test("every plan fits its wall", () => {
   const r = new Float32Array(recordFloats);
   for (const style of Object.values(styles)) for (let i = 0; i < 400; i++) {
@@ -83,5 +110,18 @@ test("every plan fits its wall", () => {
     assert(bays * bay <= width + 1e-4 && (half > 0 || width < 1.25) && half <= bay / 2, [style, width, height].join());
     assert(tall > 0 && 2 * tall <= floorH);
     assert(Number.isInteger(r[22]) && r[22] < 2 ** 24 && Number.isInteger(r[23]));
+  }
+});
+
+test("no balcony grows through the glass of the Palace", () => {
+  for (const [x, rails] of [[743.07, 0], [763, 1]]) {
+    let seen = 0;
+    for (let i = 0; i < 40; i++) {
+      const r = new Float32Array(recordFloats);
+      r.set([x, 1044, 0, i / 40, 0, -1, 80, 24, 1, 1, 1, styles.stucco]);
+      groundWalls({ records: r, whole: [1] }, () => 0);
+      seen += r[23] % 2048 >= 512;
+    }
+    assert.equal(seen > 0, Boolean(rails));
   }
 });

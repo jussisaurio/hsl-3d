@@ -1,0 +1,50 @@
+// How far the programs for the first minute have come. The title waits for
+// this. `total` can still grow while the city arrives. `complete` follows once
+// the kinds outside the first view are done as well.
+const state = { done: 0, total: 0, ready: false, complete: false };
+const listeners = new Set();
+const chosen = new WeakSet();
+let open, pending = 0, finished = -Infinity;
+const opened = new Promise((resolve) => { open = resolve; });
+export const warmup = {
+  // On a visit with a title, objects marked `first` make up the picture it
+  // opens on. The others neither ask for a program nor get drawn until their
+  // turn comes, so they cannot hold it up or stop the picture afterwards.
+  titled: false,
+  may({ userData, material }) {
+    return !this.titled || !!userData?.first || chosen.has(material);
+  },
+  choose({ material }) {
+    chosen.add(material);
+  },
+  // For what nobody can make out in the first view: it waits until that is
+  // there, and the camera waits for it in turn.
+  async follow(work) {
+    pending++;
+    try {
+      await opened;
+      return await work();
+    } finally {
+      pending--;
+      finished = performance.now();
+    }
+  },
+  get following() {
+    return pending > 0 || performance.now() - finished < 250;
+  },
+  // Work for later views waits for this: the driver builds one after another.
+  get complete() {
+    return state.complete || performance.now() > 20000;
+  },
+  subscribe(callback) {
+    listeners.add(callback);
+    callback(state);
+    return () => listeners.delete(callback);
+  },
+};
+export function reportWarmup(done, total, ready, complete = ready) {
+  Object.assign(state, { done, total, ready, complete });
+  // Leave the title a second to fade.
+  if (ready) warmup.titled ? setTimeout(open, 1000) : open();
+  for (const listener of listeners) listener(state);
+}

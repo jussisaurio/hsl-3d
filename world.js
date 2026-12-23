@@ -1,3 +1,5 @@
+import { warmup } from "./presentation/warmup-state.js";
+import { kauppatori } from "./domain/kauppatori.js";
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
 import { groundDeclarations } from "./presentation/ground-surface.js";
@@ -12,8 +14,8 @@ import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
-import { candles, facadeEngine, followCandles, wallVertex } from "./facade-engine.js";
-import { prepareSigns } from "./shop-signs.js";
+import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js";
+import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
@@ -30,7 +32,7 @@ import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
-import {spanWater} from "./island-spans.js";
+import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
 import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
@@ -52,7 +54,7 @@ import { tramTile, prepareRails } from "./tram.js";
 import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
-import { displayMaterial, compileCity, cityCompileTarget } from "./optics.js";
+import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
 import { walkers } from "./street-population.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { mountCatenary } from "./catenary.js";
@@ -62,7 +64,7 @@ import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
+import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
 import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -214,18 +216,8 @@ function mountStreets(entry, data) {
   }).catch((error) => console.warn("Street surface unavailable", error));
 }
 
-function groundMesh(entry, data, tex) {
-  const { key, x, y, group } = entry;
-  const market = data.marketLight && marketGround(data.marketLight);
-  entry.marketLight = market?.light;
-  entry.cover = data.cover;
-  entry.sun = new T.Texture(data.sun);
-  entry.sun.anisotropy = 4;
-  entry.sun.needsUpdate = true;
-  tex.anisotropy = 4;
-  const ground = new T.Mesh(
-    terrainGeometry(data.terrain),
-    new T.ShaderMaterial({
+function groundMaterial(key, market, tex, sun) {
+  return new T.ShaderMaterial({
       defines: {
         ...(key === stationTile && { STATION: 1 }),
         ...(key === portTile && { PORT_APRON: 1 }),
@@ -249,15 +241,17 @@ function groundMesh(entry, data, tex) {
         ...lampUniforms,
         ...market?.uniforms,
         ...orthoUniforms(),
+        ...spanUniforms(key),
         cover: coverSlot(),
-        base: { value: daylight.value ? entry.sun : tex },
-        duskBase: { value: daylight.value ? entry.sun : tex },
+        base: { value: daylight.value ? sun : tex },
+        duskBase: { value: daylight.value ? sun : tex },
       },
       fragmentShader:
         common +
         `
  uniform sampler2D base,duskBase;
  uniform sampler2D grain;
+ ${spanDeclarations}
  ${turfGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
@@ -286,7 +280,7 @@ function groundMesh(entry, data, tex) {
  }
  #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
- ${spanWater(key)}
+ ${spanWater()}
  // Land cover comes from the tile before the aerial survey is blended.
  // The aerial view supplies larger variations in grass and gravel.
  float park=smoothstep(.027,.083,c.g-c.r)*(1.-smoothstep(.0,.04,c.b-c.g));
@@ -416,10 +410,13 @@ function groundMesh(entry, data, tex) {
    c=mix(c,paving,fade);
  }
  #endif
+ // Winter grass is less blue in shade than stone is. Snow is not.
+ float straw=min(1.,2.*park)*(1.-season.x);
  #ifdef SNOW
+ straw*=1.-snowPatch((cameraPosition-eyeVector).xz*.6);
  c=snowPlain(c,cameraPosition-eyeVector,eyeVector,park,terrainNormal.xz,water,cleared);
  #endif
- if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(1.07,1.,.86),min(1.,2.*park)*(1.-season.x)),vec3(1.),exposure);groundSun(exposure);}
+ if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(.87,.86,.83),straw),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  float gloss=.16;
  if(roadFilm>0.&&water<.01&&dist<160.){
@@ -437,13 +434,25 @@ function groundMesh(entry, data, tex) {
  #endif
  gl_FragColor=atmosphere(c);
  }`,
-    }),
-  );
+    });
+}
+
+function groundMesh(entry, data, tex) {
+  const { key, x, y, group } = entry;
+  const market = data.marketLight && marketGround(data.marketLight);
+  entry.marketLight = market?.light;
+  entry.cover = data.cover;
+  entry.sun = new T.Texture(data.sun);
+  entry.sun.anisotropy = 4;
+  entry.sun.needsUpdate = true;
+  tex.anisotropy = 4;
+  const ground = new T.Mesh(terrainGeometry(data.terrain), groundMaterial(key, market, tex, entry.sun));
   clipSurvey(ground, data.terrain.boxes);
   ground.position.set(x * size, 0, y * size);
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving, orthophotos and water. Road decals still follow at 1.
   ground.renderOrder = 0.5;
+  ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
@@ -472,8 +481,6 @@ function assembleTile(entry, data, tex) {
   if (grove.length && !entry.updateGrove) plant(entry,data);
   if (!entry.ground) groundMesh(entry,data,tex);
   const ground = entry.ground;
-  // Lighting can change during the staged uploads.
-  nightGround.lighting(entry, daylight.value, inTwilight());
   reflectBank(group,ground,entry.grid);
   entry.updateLawn ??= lawn(entry, data.lawn);
   if (!data.horizon) return;
@@ -481,7 +488,7 @@ function assembleTile(entry, data, tex) {
   entry.heights = data.heights;
   entry.openings = data.openings;
   if (data.parts.length) {
-    if (!entry.city) mountMunicipal(entry, data.parts, map);
+    if (!entry.city) mountMunicipal(entry, data, map);
     // Staging is optional. Complete the registry before publication,
     // including new landmarks without a dedicated upload slot.
     mountLandmarks(entry);
@@ -504,9 +511,10 @@ function prepareBuildings(entry, data, map) {
   geo.setAttribute("wall", new T.BufferAttribute(wall, 1));
   geo.setAttribute("normal", new T.BufferAttribute(data.normals, 3, true));
   const material = buildings.clone();
-  entry.frames = wallTexture(frames);
+  entry.frames = wallTexture(frames, data.shops);
+  entry.signs ??= signSheet(data.signs);
   Object.assign(material.uniforms, sunUniforms, lampUniforms, {
-    daylight, grain, candles, shopSigns: prepareSigns(), horizon: { value: map },
+    daylight, grain, rooms, shopSigns: { value: entry.signs }, horizon: { value: map },
     wallRecords: { value: entry.frames },
     origin: { value: new T.Vector2(ground.position.x, ground.position.z) },
   });
@@ -630,7 +638,7 @@ export function bindTile(renderer,camera,betweenFrames = false) {
   for (let remaining = bindings.length; remaining > 0; remaining--) {
     const mesh = bindings.shift();
     const program = renderer.properties.get(mesh.material).currentProgram;
-    if (program && !program.isReady()) {
+    if (program && !(program.isReady() && program.getUniforms())) {
       bindings.push(mesh);
       if (performance.now() - start > 2) break;
       continue;
@@ -672,7 +680,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         groundMesh(entry, data, tex);
         const map = horizonMap(entry, data);
         if (data.parts.length) {
-          mountMunicipal(entry, data.parts, map);
+          mountMunicipal(entry, data, map);
           mountLandmarks(entry);
         }
         prepareBuildings(entry, data, map);
@@ -732,7 +740,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     if (entry.bindings) {
       // Bind only sheets whose matching texture has reached the GPU.
       if (phase.start) {
-        mountMunicipal(entry, data.parts, horizonMap(entry, data));
+        mountMunicipal(entry, data, horizonMap(entry, data));
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
@@ -748,7 +756,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         plant(entry,data,link);
       }
     } else if (step === data.parts.length - 1 && data.horizon) {
-      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data));
+      mountMunicipal(entry, data, entry.shadow ?? horizonMap(entry, data));
       renderer.initTexture(entry.shadow);
       link(entry.city[0]);
     }
@@ -769,6 +777,7 @@ function disposeTile(entry, packet) {
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
   entry.frames?.dispose();
+  entry.signs?.dispose();
   entry.wires?.geometry.dispose();
   for (const mesh of [entry.ground, entry.street, entry.buildings, ...(entry.concourse || [])]) {
     mesh?.geometry.dispose();
@@ -783,8 +792,27 @@ function disposeTile(entry, packet) {
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
 }
 
+// The driver has nothing to do until the first tile is here. Hand it the large
+// programs of that tile now, on stand-ins that are never drawn.
+function linkAhead(renderer, camera) {
+  if (compactDevice() || !renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  const patches = { defines: { MARKET_PATCHES: kauppatori.apron.patches.length } };
+  // Three builds another program for a shape without normals.
+  const geometry = new T.BufferGeometry();
+  for (const name of ["position", "normal"]) geometry.setAttribute(name, new T.Float32BufferAttribute(9, 3));
+  const materials = [
+    surveyMaterial(), groundMaterial(stationTile, stationTile === kauppatori.tile && patches), groundMaterial(),
+  ];
+  const group = new T.Group();
+  for (const material of materials) group.add(new T.Mesh(geometry, material));
+  for (const { userData } of group.children) userData.first = true;
+  compileCity(renderer, group, camera, 1, scene);
+  warmup.follow(() => { for (const material of materials) material.dispose(); });
+}
+
 export function build(root, renderer, camera) {
   scene = root;
+  linkAhead(renderer, camera);
   root.add(terrainLayer, signalLayer);
   // The first tile waits for these models. Fetch them beside its data.
   landmarkModels(stationTile);
@@ -797,6 +825,19 @@ export function build(root, renderer, camera) {
     sample: (entry, grid) => sampleTile(entry.x, entry.y, heightAt, grid),
     consume: (entry, data) => stageTile(entry, data, renderer, camera),
   });
+}
+
+// The tile replaces a simpler picture of the same streets, so it cannot leave
+// a gap for a program that is still linking. Markets, the port and late
+// landmarks have programs that no resident tile brought along.
+async function linkTile({ group, quality, signs }, renderer, camera) {
+  const fresh = new Map();
+  group.traverse((object) => {
+    const { material } = object;
+    if (material?.isMaterial && !renderer.properties.has(material)) fresh.set(material, object);
+  });
+  await linkReady(renderer, [...fresh.values()], camera, quality, scene);
+  if (signs) renderer.initTexture(signs);
 }
 
 async function stageTile(entry, data, renderer, camera) {
@@ -821,6 +862,10 @@ async function stageTile(entry, data, renderer, camera) {
       await new Promise(requestAnimationFrame);
     if (!stillWanted()) return;
     assembleTile(entry, data, tex);
+    await linkTile(entry, renderer, camera);
+    if (!stillWanted()) return;
+    // Lighting can change during the staged uploads.
+    nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     publish(entry, data);
     floodTile(entry.x, entry.y, entry.wet = data.wet, data.heights);
@@ -930,6 +975,7 @@ export function streetPending(x, z) {
   const key = keyAt(x, z);
   return tiles.pending(key);
 }
+export const tilesReady = () => tiles.ready();
 export function atCentralStation() {
   return active.has(stationTile);
 }
@@ -999,8 +1045,12 @@ export function detail(x, z, quality, dist, camera, renderer) {
       // Balconies and window light load once a street comes near.
       if (!s.props) {
         s.props = {};
-        import("./wall-props.js").then(({ wallProps }) => {
-          if (active.get(s.key) === s) s.props = wallProps(s);
+        import("./wall-props.js").then(async ({ wallProps }) => {
+          if (active.get(s.key) !== s) return;
+          const props = wallProps(s);
+          await linkTile(s, renderer, camera);
+          if (active.get(s.key) === s) s.props = props;
+          else props.dispose();
         }).catch(() => { s.props = null; });
       }
       s.props.update?.(camera);
@@ -1026,8 +1076,9 @@ function relight() {
   for (const s of active.values())
     if (s.ground) nightGround.lighting(s, daylight.value, inTwilight());
 }
-export function setDaylight(day) {
-  setFixedLight(day);
+export function setDaylight(day, ms) {
+  setFixedLight(day, ms);
+  followRooms(Date.now(), day ? 13 : 19);
   relight();
 }
 export function crossCity(day) {
@@ -1041,7 +1092,7 @@ export function crossCity(day) {
 // Returns whether anything cached from the previous sky is now stale.
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
-  followCandles(ms);
+  followRooms(ms);
   if (changed) relight();
   return changed;
 }

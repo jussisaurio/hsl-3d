@@ -1,5 +1,6 @@
 import * as T from "three";
 import { daylight, sky, skyEpoch } from "./lighting.js";
+import { linkPasses } from "./presentation/program-ready.js";
 
 // Terrain and fixed city scenery share the cache. Transit, traffic, HUD
 // and sky are rendered normally and tested against the saved depth.
@@ -147,6 +148,7 @@ function createCache() {
   copy.renderOrder = -Infinity;
   copy.frustumCulled = false;
   copy.visible = false;
+  copy.userData.vital = true;
   return {
     copy,
     target,
@@ -160,6 +162,15 @@ function createCache() {
     current: new T.Matrix4(),
     remaining: 0,
   };
+}
+// Pan and rest both start with this pass. Link it before either.
+export async function prepareAerial(renderer, scene, camera, full) {
+  if (!cache) {
+    cache = createCache();
+    scene.add(cache.copy);
+  }
+  await linkPasses(renderer, [cache.copy], camera, cache.target);
+  if (full) await linkPasses(renderer, [cache.copy], camera, full);
 }
 // During desktop motion the multisample target retains the scenery.
 // Any other use of that target invalidates the borrowed capture.

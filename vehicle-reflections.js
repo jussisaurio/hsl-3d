@@ -14,11 +14,19 @@ const faces = [0, 4, 1, 5];
 const clear = new T.Color();
 let probe,
   buffer,
+  sheet,
   next = 0,
   last = -Infinity,
   lastDay,
   lastSky,
   faceTime = -Infinity;
+function copyTo(renderer, face) {
+  const gl = renderer.getContext(), { state, properties } = renderer, { width } = buffer;
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, properties.get(sheet).__webglFramebuffer);
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, properties.get(buffer).__webglFramebuffer[face]);
+  gl.blitFramebuffer(0, 0, width, width, 0, 0, width, width, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+}
 export function updateVehicleEnvironment(
   renderer,
   scene,
@@ -71,6 +79,13 @@ export function updateVehicleEnvironment(
     probe.coordinateSystem = renderer.coordinateSystem;
     probe.updateCoordinateSystem();
     streetscape.value = buffer.texture;
+    // A cube cannot have the samples of the city, and without them the driver
+    // builds every shader in view once more. Draw on a sheet that has them.
+    if (renderer.sceneSamples) {
+      const { width } = buffer;
+      sheet = new T.WebGLRenderTarget(width, width, { samples: renderer.sceneSamples });
+      renderer.initRenderTarget(buffer);
+    }
   }
   if (next === 0) {
     lastDay = daylight.value;
@@ -89,8 +104,10 @@ export function updateVehicleEnvironment(
   try {
     scene.background = null;
     renderer.setClearColor(0, 0);
-    renderer.setRenderTarget(buffer, face);
+    if (sheet) renderer.setRenderTarget(sheet);
+    else renderer.setRenderTarget(buffer, face);
     renderer.render(scene, probe.children[face]);
+    if (sheet) copyTo(renderer, face);
   } finally {
     renderer.setRenderTarget(old);
     renderer.setClearColor(clear, alpha);

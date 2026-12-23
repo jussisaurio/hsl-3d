@@ -19,27 +19,38 @@ export const unpack = (kit, name) => Math.floor(kit / 2 ** kitBits[name][0]) % k
 const { plaster, rubble, brick, panel, boards, slats, metal, blank } = material;
 // unit, storey, street, crown, sill, half pane, pane height, then parts that every house of the style shares.
 const plans = {
-  classic: [2.95, 3.75, 4.7, 1.35, .82, .60, 2.15, { material: plaster, surround: 2, cornice: 2, shops: 1, pipes: 1 }],
+  classic: [2.95, 3.75, 4.7, 1.35, .82, .60, 2.15, { material: plaster, surround: 2, cornice: 2, pipes: 1 }],
   empire: [3.15, 4.0, 4.3, 1.45, .85, .60, 2.1, { material: plaster, surround: 2, cornice: 2, plainBase: 1, bands: 1 }],
-  jugend: [2.85, 3.55, 4.6, 1.0, .84, .66, 1.95, { material: plaster, sash: 1, surround: 1, cornice: 3, shops: 1, rough: 1, pipes: 1 }],
-  granite: [3.0, 3.7, 4.8, 1.0, .86, .62, 1.95, { material: rubble, sash: 1, surround: 3, cornice: 3, shops: 1, rough: 1, arcade: 1 }],
-  stucco: [2.8, 3.35, 4.3, .85, .84, .62, 1.7, { material: plaster, surround: 1, cornice: 1, shops: 1, pipes: 1 }],
-  funkis: [3.3, 3.05, 3.9, .55, .88, .98, 1.42, { material: plaster, sash: 2, shops: 1, pipes: 1 }],
-  brick: [2.9, 3.3, 4.2, .75, .85, .68, 1.7, { material: brick, cornice: 1, shops: 1, pipes: 1 }],
+  jugend: [2.85, 3.55, 4.6, 1.0, .84, .66, 1.95, { material: plaster, sash: 1, surround: 1, cornice: 3, rough: 1, pipes: 1 }],
+  granite: [3.0, 3.7, 4.8, 1.0, .86, .62, 1.95, { material: rubble, sash: 1, surround: 3, cornice: 3, rough: 1, arcade: 1 }],
+  stucco: [2.8, 3.35, 4.3, .85, .84, .62, 1.7, { material: plaster, surround: 1, cornice: 1, pipes: 1 }],
+  funkis: [3.3, 3.05, 3.9, .55, .88, .98, 1.42, { material: plaster, sash: 2, pipes: 1 }],
+  brick: [2.9, 3.3, 4.2, .75, .85, .68, 1.7, { material: brick, cornice: 1, pipes: 1 }],
   panel: [3.4, 2.9, 0, .45, .86, .98, 1.38, { material: panel, sash: 2, door: 1, bands: 1 }],
-  ribbon: [1.55, 3.4, 4.0, .7, .95, .73, 1.6, { material: panel, sash: 3, shops: 1 }],
-  glass: [1.5, 3.6, 4.2, .3, .42, .72, 9, { material: metal, sash: 3, shops: 1 }],
+  ribbon: [1.55, 3.4, 4.0, .7, .95, .73, 1.6, { material: panel, sash: 3 }],
+  glass: [1.5, 3.6, 4.2, .3, .42, .72, 9, { material: metal, sash: 3 }],
   timber: [2.75, 2.95, 0, .35, .85, .50, 1.35, { material: boards, surround: 1, cornice: 1, door: 1, pipes: 1 }],
-  modern: [3.2, 3.05, 3.8, .45, .42, .80, 2.05, { material: brick, sash: 2, stagger: 1, shops: 1 }],
+  modern: [3.2, 3.05, 3.8, .45, .42, .80, 2.05, { material: brick, sash: 2, stagger: 1 }],
   factory: [3.9, 4.1, 0, .8, 1.0, 1.3, 2.5, { material: brick, sash: 1, head: 3, cornice: 1, pilasters: 1, door: 1 }],
 };
 const names = Object.keys(styles);
+// Bays of a wall that belong to a shop: column, kind, bay within the shop and
+// how many it has. Cells follow the walls in the same buffer, see withShops.
+export function shopBays(r, o, visit) {
+  const first = Math.floor(r[o + 11] / 16) - 1;
+  if (first < 0) return;
+  const all = new Float32Array(r.buffer);
+  for (let col = 0; col < r[o + 16]; col++) {
+    const cell = all[(first + col) * 4];
+    if (cell) visit(col, cell & 15, (cell >> 4) & 15, cell >> 8);
+  }
+}
 const frac = (x) => x - Math.floor(x);
 
 // `lift` is the height of the foot of the wall above the pavement. Gables and
 // walls cut by a roof are not `whole`: nothing may project from them.
 export function layoutWall(r, o, lift = 0, whole = true) {
-  const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11]];
+  const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11] & 15];
   r[o + 21] = lift;
   const plan = plans[name];
   if (!plan || height < 2.6) return clearWall(r, o);
@@ -134,7 +145,7 @@ export function layoutWall(r, o, lift = 0, whole = true) {
   if (oriel) oriel = 1 + Math.floor(at(37) * Math.min(bays - 3, 9)) + 32 * (at(53) > .45 && bay < 3.2 ? 2 : 1);
   if (slim) {
     if (!sheer) half = width < 1.25 ? 0 : Math.min(half, width / 2 - .4);
-    for (const part of ["shops", "arcade", "door", "quoins", "pilasters", "rhythm", "stagger"]) kit[part] = 0;
+    for (const part of ["arcade", "door", "quoins", "pilasters", "rhythm", "stagger"]) kit[part] = 0;
   }
   if (!whole) crown = oriel = 0;
   if (whole && rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {
@@ -145,6 +156,8 @@ export function layoutWall(r, o, lift = 0, whole = true) {
     } else {
       step = rail === 2 && name === "funkis" ? 5 : 3 + Math.floor(choice * 2);
       first = Math.min(bays - 1, name === "funkis" ? 2 : Math.floor(at(83) * 2) + 1);
+      // Some blocks have decks along the whole front.
+      if (grand && !oriel && at(79) < (name === "funkis" ? .22 : .4)) step = 1, first = 0;
     }
     first = Math.min(15, first);
     // Bay windows and balconies need their own columns.
@@ -167,9 +180,11 @@ export function balconyColumns(r, o, visit) {
   const tx = r[o + 4], tz = r[o + 5], street = r[o + 12], floors = r[o + 13], floorH = r[o + 14], bays = r[o + 16], bay = r[o + 17];
   const margin = (r[o + 6] - bays * bay) / 2, count = floors - 1 - top;
   if (count < 1) return;
-  const wide = Math.min(bay - .24, rail === 1 ? 2.5 : 3.1);
-  for (let col = first; col < bays; col += step) {
-    const u = margin + (col + .5) * bay;
+  // A ribbon is one deck for each flat of about three bays.
+  const flats = Math.max(1, Math.round(bays / 3)), run = step === 1 ? bays / flats : 1;
+  const wide = step === 1 ? run * bay - .04 : Math.min(bay - .24, rail === 1 ? 2.5 : 3.1);
+  for (let col = first; col < bays - .01; col += step === 1 ? run : step) {
+    const u = margin + (col + run / 2) * bay;
     visit(r[o] + tx * u, r[o + 2] + street + floorH, r[o + 1] + tz * u, count * 16 + rail, tz, -tx, wide, floorH);
   }
 }

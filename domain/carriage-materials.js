@@ -1,4 +1,4 @@
-import { vehicleFinish } from "./vehicle-finishes.js";
+import { coachFinish, vehicleFinish } from "./vehicle-finishes.js";
 import { headFinish } from "./head-parts.js";
 
 // Stable Sm5 mesh tags. The coach shader has its own material namespace.
@@ -24,6 +24,9 @@ const materials = {
   desk: { id: 46, moving: true },
   gauge: { id: 47, moving: true },
   toggle: { id: 48, moving: true },
+  // Running gear, couplers and seals never light the saloon.
+  gear: { id: vehicleFinish.rubber, moving: true },
+  wheel: { id: coachFinish.wheel, moving: true },
 };
 export const carriageFinish = Object.freeze(
   Object.fromEntries(

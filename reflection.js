@@ -115,6 +115,8 @@ export function updateReflection(
   buffer ??= new T.WebGLRenderTarget(compact ? 224 : 480, compact ? 160 : 288, {
     generateMipmaps: true,
     minFilter: T.LinearMipmapLinearFilter,
+    // As the city, or the driver builds every shader in view once more.
+    samples: renderer.sceneSamples || 0,
   });
   // An older capture stays in use while a new material links.
   if (linkPending(renderer, scene)) return;

@@ -1,0 +1,368 @@
+import { chromium } from "playwright";
+import { build } from "vite";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { blame, summarise } from "./frame-blame.js";
+
+// List every frame that arrived late during one ordinary visit, each with
+// what held it up. About a minute a run:
+//   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow] [--root=another/checkout]
+//     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
+// --exact waits for the driver around every new kind of draw. That slows the
+// visit down, but shows which draw cost what.
+// --cold changes every shader slightly, so the graphics driver has to compile
+// it as on a first visit. macOS otherwise keeps programs between runs.
+const flags = process.argv.slice(2);
+const has = name => flags.includes("--" + name);
+const value = (name, fallback) =>
+  flags.find(s => s.startsWith("--" + name + "="))?.slice(name.length + 3) ?? fallback;
+const root = resolve(value("root", "."));
+const limit = Number(value("limit", 25));
+const runs = Number(value("runs", 1));
+const phone = has("phone"), night = has("night");
+const scenes = value("scenes", "open,zoom,pan,walk,ride,snow").split(",");
+const types = {
+  ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".webp": "image/webp", ".jpg": "image/jpeg", ".png": "image/png", ".svg": "image/svg+xml",
+  ".wasm": "application/wasm", ".woff2": "font/woff2",
+};
+
+// Only the code is built. The city itself comes from public/ (or an existing
+// dist/), which saves 700 MB and most of a minute. Names stay readable.
+async function bundle(outDir) {
+  const { default: config } = await import(pathToFileURL(join(root, "vite.config.js")));
+  await build({
+    ...config, root, configFile: false, logLevel: "error",
+    plugins: config.plugins.filter(p => !["packed-city", "local-journey-planner"].includes(p.name)),
+    build: { ...config.build, outDir, emptyOutDir: true, copyPublicDir: false, minify: false },
+  });
+}
+
+async function serve(outDir) {
+  const { cityPack } = await import(pathToFileURL(join(root, "city-pack.js")));
+  const pack = cityPack();
+  pack.configResolved({ publicDir: join(root, "public") });
+  const routes = [];
+  pack.configureServer({ middlewares: { use: (path, run) => routes.push([path, run]) } });
+  const kept = new Map();
+  const packed = resolve(value("data", join(root, "dist")));
+  const server = createServer(async (req, res) => {
+    const path = decodeURIComponent(req.url.split("?")[0]);
+    const send = (type, bytes) => {
+      res.setHeader("Content-Type", type);
+      res.setHeader("Content-Length", bytes.length);
+      res.setHeader("Cache-Control", "no-store");
+      res.end(bytes);
+    };
+    if (kept.has(path)) return send(...kept.get(path));
+    const file = path === "/" ? "/index.html" : path;
+    const heavy = /^\/(city|ortho|vector)\//.test(file);
+    for (const dir of heavy ? [packed] : [outDir, join(root, "public")]) {
+      const full = join(dir, file);
+      if (!full.startsWith(dir) || !existsSync(full)) continue;
+      try {
+        const row = [types[extname(file)] ?? "application/octet-stream", await readFile(full)];
+        kept.set(path, row);
+        return send(...row);
+      } catch { /* A directory. */ }
+    }
+    for (const [prefix, run] of routes) {
+      if (!path.startsWith(prefix)) continue;
+      const end = res.end;
+      res.end = bytes => {
+        kept.set(path, [res.getHeader("Content-Type"), bytes]);
+        return end.call(res, bytes);
+      };
+      req.url = path.slice(prefix.replace(/\/$/, "").length);
+      return run(req, res, () => { res.end = end; res.statusCode = 404; res.end(); });
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  return server;
+}
+
+// Runs in the page. Notes late frames and what was asked of the driver.
+function watch({ cold, night, exact }) {
+  globalThis.__HSL_REPLAY__ = true;
+  localStorage.setItem("hsl3d-light", night ? "night" : "day");
+  const log = window.frameLog = { calls: [], gaps: [] };
+  let last;
+  requestAnimationFrame(function beat(now) {
+    if (last !== undefined) log.gaps.push([last, now]);
+    last = now;
+    requestAnimationFrame(beat);
+  });
+  const note = (name, start, detail) => log.calls.push([name, start, performance.now() - start, detail]);
+  const parse = JSON.parse;
+  JSON.parse = function (text) {
+    const start = performance.now(), result = parse.apply(this, arguments);
+    if (performance.now() - start > 1) note("JSON.parse", start, (text.length >> 10) + " KB");
+    return result;
+  };
+  const gl = WebGL2RenderingContext.prototype;
+  const sources = new WeakMap(), names = new WeakMap(), seen = new WeakMap();
+  const wrap = (name, run) => {
+    const original = gl[name];
+    gl[name] = function (...args) { return run.call(this, (...a) => original.apply(this, a.length ? a : args), args); };
+  };
+  const vertexShaders = new WeakSet();
+  wrap("createShader", function (run, [type]) {
+    const shader = run();
+    if (type === this.VERTEX_SHADER) vertexShaders.add(shader);
+    return shader;
+  });
+  wrap("shaderSource", function (run, [shader, text]) {
+    sources.set(shader, text);
+    if (!cold) return run();
+    const vertex = vertexShaders.has(shader);
+    const at = text.lastIndexOf("void main");
+    const open = text.indexOf("{", at) + 1;
+    run(shader, at < 0 ? text : text.slice(0, open) +
+      (vertex ? `if(gl_VertexID==-${cold})return;` : `if(gl_FragCoord.x<-${cold}.)return;`) + text.slice(open));
+  });
+  wrap("attachShader", function (run, [program, shader]) {
+    const text = sources.get(shader) ?? "";
+    const label = text.match(/#define SHADER_NAME (\S+)/)?.[1];
+    const main = text.slice(text.lastIndexOf("void main")).replace(/^[^{]*\{/, "").replace(/\s+/g, " ").trim();
+    const old = names.get(program);
+    names.set(program, [old, label && label !== "ShaderMaterial" && label !== old ? label : null,
+      /#version[^]*gl_Position\s*=/.test(text) ? null : main.slice(0, 60)].filter(Boolean).join(" "));
+    run();
+  });
+  // Metal builds another pipeline for every mix of blending, coverage and
+  // colour mask as well.
+  let program, target = null, mask = "", state = new Set();
+  const kinds = new Map([[gl.BLEND, "blended"], [gl.SAMPLE_ALPHA_TO_COVERAGE, "coverage"]]);
+  wrap("enable", function (run, [kind]) { if (kinds.has(kind)) state.add(kinds.get(kind)); run(); });
+  wrap("disable", function (run, [kind]) { state.delete(kinds.get(kind)); run(); });
+  wrap("colorMask", function (run, [r]) { mask = r ? "" : "no colour"; run(); });
+  wrap("useProgram", function (run, [p]) { program = p; run(); });
+  wrap("bindFramebuffer", function (run, [, f]) { target = f; run(); });
+  wrap("linkProgram", function (run, [p]) {
+    const start = performance.now(); run(); note("link", start, names.get(p));
+  });
+  const places = new WeakMap(), canvas = {};
+  let count = 0;
+  for (const name of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"])
+    wrap(name, function (run) {
+      if (!program) return run();
+      let used = seen.get(program);
+      if (!used) seen.set(program, used = new Set());
+      const place = target ?? canvas;
+      if (!places.has(place)) {
+        places.set(place, count++);
+        if (exact) note("target", performance.now(), `[${count - 1}] ${this.getParameter(this.VIEWPORT).slice(2).join("x")}` +
+          ["RED", "ALPHA", "DEPTH", "STENCIL"].map(k => " " + k.toLowerCase() + this.getParameter(this[k + "_BITS"])).join("") +
+          ` samples${this.getParameter(this.SAMPLES)}`);
+      }
+      const mix = [...state].sort().join(" ") + mask, key = places.get(place) + mix;
+      if (used.has(key)) return run();
+      const first = !used.size;
+      used.add(key);
+      // Any answer from the driver means it has finished all before it.
+      if (exact) this.getError();
+      const start = performance.now();
+      run();
+      if (exact) this.getError();
+      note(first ? "first draw" : "new state", start, `${names.get(program)} [${places.get(place)}${mix && " " + mix}]`);
+    });
+  const bytes = args => {
+    for (const a of args) {
+      if (ArrayBuffer.isView(a) || a instanceof ArrayBuffer) return a.byteLength;
+      if (a && typeof a === "object" && a.width) return a.width * a.height * 4;
+    }
+    return 0;
+  };
+  for (const name of ["texImage2D", "texSubImage2D", "texSubImage3D", "texImage3D", "compressedTexSubImage2D",
+    "bufferData", "bufferSubData", "texStorage2D", "texStorage3D", "renderbufferStorageMultisample", "generateMipmap"])
+    if (gl[name]) wrap(name, function (run, args) {
+      const start = performance.now();
+      run();
+      const size = /Storage/.test(name) ? args.filter(n => typeof n === "number").slice(-2).join("x") : bytes(args);
+      if (typeof size === "string" || size > 65536 || performance.now() - start > .5)
+        note(name, start, size);
+    });
+  for (const name of ["getProgramParameter", "getProgramInfoLog", "getUniformLocation", "getActiveUniform", "readPixels",
+    "finish", "getError", "checkFramebufferStatus", "clientWaitSync", "getQueryParameter", "getBufferSubData"])
+    wrap(name, function (run, args) {
+      const start = performance.now(), result = run();
+      if (performance.now() - start > 1) note("wait " + name, start, names.get(args[0]));
+      return result;
+    });
+}
+
+const steps = {
+  async open(page, url) {
+    await page.goto(url);
+    await page.waitForFunction(() => document.querySelector("#city")?.width > 300);
+    await page.waitForTimeout(11000);
+  },
+  // Look at the city without touching it: the time for work ahead.
+  async rest(page) {
+    await page.waitForTimeout(15000);
+  },
+  async zoom(page, _, size) {
+    await page.click("#home").catch(() => {});
+    await page.waitForTimeout(600);
+    await page.mouse.move(size.width * .5, size.height * .55);
+    for (const [dir, count] of [[1, 45], [-1, 90], [1, 60], [-1, 60]]) {
+      for (let i = 0; i < count; i++) {
+        await page.mouse.wheel(0, dir * 45);
+        await page.waitForTimeout(10);
+      }
+      await page.waitForTimeout(700);
+    }
+  },
+  async pan(page, _, size) {
+    for (let k = 0; k < 6; k++) {
+      const x = size.width * (k % 2 ? .3 : .7), y = size.height * .6;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let i = 0; i <= 24; i++) {
+        await page.mouse.move(x + (k % 2 ? 1 : -1) * size.width * .4 * i / 24, y + (k > 2 ? 6 : -4) * i);
+        await page.waitForTimeout(12);
+      }
+      await page.mouse.up();
+      await page.waitForTimeout(250);
+    }
+    await page.waitForTimeout(800);
+  },
+  async walk(page) {
+    await page.click("#mode-walk");
+    await page.waitForTimeout(1200);
+    await page.keyboard.down("Shift");
+    for (const turn of ["d", "a", "a"]) {
+      await page.keyboard.down("w");
+      await page.waitForTimeout(1700);
+      await page.keyboard.down(turn);
+      await page.waitForTimeout(700);
+      await page.keyboard.up(turn);
+    }
+    await page.waitForTimeout(800);
+    await page.keyboard.up("w");
+    await page.keyboard.up("Shift");
+    await page.keyboard.press("Escape");
+  },
+  async ride(page) {
+    for (const seed of [.48, 0, .95]) {
+      await page.evaluate(seed => {
+        // Seed only the synchronous choice of mode and vehicle.
+        window.addEventListener("keydown", () => {
+          const random = Math.random;
+          let left = 2;
+          Math.random = () => { if (!--left) Math.random = random; return seed; };
+          setTimeout(() => { Math.random = random; }, 0);
+        }, { capture: true, once: true });
+      }, seed);
+      await page.keyboard.press("r");
+      await page.waitForTimeout(2800);
+    }
+  },
+  async snow(page) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    await page.keyboard.press("g");
+    await page.click('#excursion [data-go="weather"]');
+    await page.waitForSelector("#excursion.wx");
+    await page.click('#excursion [data-go="snow"]');
+    await page.waitForTimeout(5000);
+  },
+};
+
+async function traced(session, page, run) {
+  const events = [];
+  const collect = ({ value }) => { for (const e of value) events.push(e); };
+  session.on("Tracing.dataCollected", collect);
+  await session.send("Tracing.start", { transferMode: "ReportEvents", traceConfig: {
+    recordMode: "recordAsMuchAsPossible",
+    includedCategories: ["toplevel", "devtools.timeline", "v8", "gpu", "gpu.angle", "blink.user_timing",
+      "disabled-by-default-v8.cpu_profiler", "disabled-by-default-gpu.angle"],
+  } });
+  // Drop what happened between two scenes, and the start of the profiler.
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { if (window.frameLog) window.frameLog.gaps.length = window.frameLog.calls.length = 0; });
+  let failure;
+  try { await run(); } catch (error) { failure = error; }
+  const end = await page.evaluate(() => {
+    performance.mark("frame-clock:" + performance.now());
+    const { calls, gaps } = window.frameLog;
+    return { calls: calls.splice(0), gaps: gaps.splice(0) };
+  });
+  const done = new Promise(resolve => session.once("Tracing.tracingComplete", resolve));
+  await session.send("Tracing.end");
+  await done;
+  session.off("Tracing.dataCollected", collect);
+  if (failure) throw failure;
+  return { events, ...end };
+}
+
+const outDir = await mkdtemp(join(tmpdir(), "hsl-frames-"));
+let server, browser;
+try {
+  await bundle(outDir);
+  server = await serve(outDir);
+  const url = `http://127.0.0.1:${server.address().port}/?` + value("query", "");
+  const size = phone ? { width: 390, height: 844 } : { width: 1512, height: 945 };
+  const report = [], faults = new Set();
+  for (let k = 0; k < runs; k++) {
+    // A new process per run also empties Chrome's own store of programs.
+    browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist",
+      // The opening shot stays away from automated browsers.
+      "--disable-blink-features=AutomationControlled"] });
+    const page = await browser.newPage({ viewport: size, deviceScaleFactor: phone ? 3 : 2 });
+    page.setDefaultTimeout(15000);
+    await page.route(/digitraffic\.fi/, route => route.abort());
+    await page.routeWebSocket(/digitraffic\.fi/, socket => socket.close());
+    page.on("pageerror", error => faults.add(error.message));
+    page.on("console", message => {
+      if (/Shader Error|VALIDATE_STATUS|WebGL: INVALID|GL_INVALID/.test(message.text())) faults.add(message.text().slice(0, 300));
+    });
+    const session = await page.context().newCDPSession(page);
+    if (phone || has("slow")) {
+      await session.send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: 4 });
+      await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    }
+    await page.addInitScript(() => {
+      new MutationObserver((_, seen) => {
+        const c = document.body?.classList;
+        if (!c?.contains("open")) return;
+        window.titleLeft = performance.now();
+        seen.disconnect();
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    });
+    await page.addInitScript(watch, { cold: has("cold") ? 1000 + Math.floor(Math.random() * 1e6) : 0, night, exact: has("exact") });
+    for (const scene of scenes) {
+      assert(steps[scene], "Unknown scene " + scene);
+      const trace = await traced(session, page, () => steps[scene](page, url, size));
+      if (value("trace")) await writeFile(`${value("trace")}-${scene}-${k}.json`, JSON.stringify(trace));
+      const frames = blame(trace, limit);
+      report.push({ run: k, scene, ...frames });
+      console.log(summarise(scene, frames));
+      if (has("exact")) for (const [name, start, , detail] of trace.calls) if (name === "target") console.log(`TARGET ${start.toFixed(0)} ms ${detail}`);
+      const gaps = frames.late.map(f => f.gap);
+      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms` +
+        (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
+    }
+    await browser.close();
+    browser = undefined;
+  }
+  if (value("json")) await writeFile(value("json"), JSON.stringify(report));
+  const worst = Math.max(0, ...report.flatMap(r => r.late.map(f => f.gap)));
+  const total = report.reduce((sum, r) => sum + r.late.length, 0);
+  console.log(`${total} late frames in ${runs} run${runs > 1 ? "s" : ""}, longest ${worst.toFixed(0)} ms`);
+  assert.deepEqual([...faults], []);
+  if (value("gate")) assert(worst <= Number(value("gate")), "A frame took " + worst.toFixed(0) + " ms");
+} finally {
+  await browser?.close();
+  server?.close();
+  server?.closeAllConnections();
+  await rm(outDir, { recursive: true });
+}
