@@ -81,8 +81,9 @@ globalThis.self = {
         });
         hash.update(expanded);
       }
-      // Original uncompressed landmark colours and selectors in vertex order.
-      assert.equal(hash.digest("hex"), "da25f81725a128265f2c6a9c58fa6100a3a6f3780e7fc6534f5aa6aa3545e058");
+      // Original uncompressed landmark colours and selectors in vertex order,
+      // without the Senate Square plaza that the ground shader now paves.
+      assert.equal(hash.digest("hex"), "b84cc9ec419788fa59bf2af0cf980aa7753cc550926240fc80d7dbaa633b058f");
       assert(bytes <= 81000);
       landmarksChecked = true;
       console.log("Landmark finish bytes", bytes);
