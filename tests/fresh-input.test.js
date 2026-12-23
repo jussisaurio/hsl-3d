@@ -30,17 +30,19 @@ test("ordinary scrolling never loses a frame", () => {
 test("scrolls that arrive a refresh late cost one frame, once", () => {
   const f = fixture();
   run(f, 20, () => 22);
-  assert.equal(run(f, 12, (i) => 33 + (i % 3) * 5), 1);
+  assert.equal(run(f, 39, (i) => 33 + (i % 3) * 5), 0);
+  assert.equal(run(f, 1, () => 33), 1);
   assert.equal(run(f, 300, () => 22), 0);
   // The next long frame is dealt with again.
-  assert.equal(run(f, 12, () => 38), 1);
+  assert.equal(run(f, 45, () => 38), 1);
 });
 
 test("it steps in as soon as the map rests, where nobody sees it", () => {
   const f = fixture();
-  assert.equal(run(f, 5, () => 38), 0);
+  assert.equal(run(f, 8, () => 38), 0);
+  assert.equal(run(f, 2), 0);
   assert.equal(f.step(), true);
-  assert.equal(run(f, 30), 0);
+  assert.equal(run(f, 60), 0);
 });
 
 test("a wait it cannot shorten does not cost a frame every second", () => {
@@ -51,7 +53,7 @@ test("a wait it cannot shorten does not cost a frame every second", () => {
 test("the limit follows the refresh rate of the screen", () => {
   const f = fixture();
   run(f, 20, () => 9, 1000 / 120);
-  assert.equal(run(f, 20, () => 19, 1000 / 120), 1);
+  assert.equal(run(f, 45, () => 19, 1000 / 120), 1);
   const slow = fixture();
   assert.equal(run(slow, 200, () => 45, 1000 / 30), 0);
 });
