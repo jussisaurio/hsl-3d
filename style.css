@@ -5,7 +5,7 @@
   --sign: "DIN Alternate", Bahnschrift, "Roboto Condensed", "Arial Narrow", sans-serif;
   --text: "Avenir Next", "Segoe UI Variable Text", system-ui, sans-serif;
   --solid: #0c121b;
-  --panel: #0c121bf0;
+  --panel: #0c121bf7;
   --raise: #ffffff12;
   --raise-2: #ffffff24;
   --line: #ffffff1f;
@@ -1449,11 +1449,21 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   inset: 0;
   z-index: 9;
   overflow: hidden;
-  background: radial-gradient(120% 90% at 50% 55%, #14304a, #0a121d 62%, #070c14);
   pointer-events: none;
   /* Never strand the map behind the card if the app cannot start. */
   animation: lift 1s 12s forwards;
-  transition: opacity 1.5s 0.15s cubic-bezier(0.5, 0, 0.3, 1), visibility 0s 1.7s;
+  transition: visibility 0s 2.6s;
+}
+#title:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 55%, #14304a, #0a121d 62%, #070c14);
+  transition: opacity 1.3s;
+}
+/* The night lifts first, so for a moment the lines lie on their streets. */
+#title > :is(svg, div) {
+  transition: opacity 1.1s 1.3s;
 }
 #title svg {
   position: absolute;
@@ -1491,8 +1501,14 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   font-size: clamp(15px, 1.5cqw, 20px);
 }
 body.open #title {
-  opacity: 0;
   visibility: hidden;
+}
+body.open #title:before,
+body.open #title > * {
+  opacity: 0;
+}
+body.here #title * {
+  transition-delay: 0s;
 }
 /* A shared link opens somewhere else, so the network would not line up. */
 body.linked #title svg,
@@ -1503,14 +1519,14 @@ body:not(.open) :is(header, #top, #camera-tools, nav, #trips, footer, #overlay, 
   animation: appear 1s 12s backwards;
 }
 body.open:not(.still) :is(header, #top, #camera-tools, nav, #trips, footer) {
-  animation: arrive 0.9s 1.1s backwards;
+  animation: arrive 0.9s 1.9s backwards;
 }
 body.open:not(.still, .here) #hop {
-  animation: arrive 0.9s 1.4s backwards;
+  animation: arrive 0.9s 2.2s backwards;
 }
 /* Services light up while the camera settles, or at once if you take over. */
 body.open:not(.still) #overlay {
-  animation: arrive 1.4s 4.6s backwards;
+  animation: arrive 1.4s 5.4s backwards;
 }
 body.open:is(.linked, .here) #overlay {
   animation-delay: 0.9s;

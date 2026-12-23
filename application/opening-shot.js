@@ -25,7 +25,8 @@ export function createOpening(moving, open) {
         open();
       }
       if (!moving) return;
-      const t = Math.min(1, (now - (opened ?? now)) / 7000);
+      // Hold still while the drawn lines dissolve into their streets.
+      const t = Math.min(1, Math.max(0, now - (opened ?? now) - 900) / 7000);
       const k = t * t * t * (t * (t * 6 - 15) + 10);
       moving = t < 1;
       const pose = {};
