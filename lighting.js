@@ -97,8 +97,8 @@ function publish(ray, elevation, mix, lamps, baked, stars) {
 }
 
 // The two fixed rigs. Links, replays and the toggle keep using them.
-export function setFixedLight(day) {
-  season.value.set([1, 0]);
+export function setFixedLight(day, ms) {
+  season.value.set(ms ? seasonAt(ms) : [1, 0]);
   celestial.moonRay.value.set([0, -1, 0]);
   return publish([...referenceSun], 90, day ? 1 : 0, day ? 0 : 1, 1, 0);
 }
