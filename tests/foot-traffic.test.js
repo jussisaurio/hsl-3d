@@ -222,7 +222,9 @@ test("companions walk, turn and stop beside each other with everyone's usual cle
       if (a.walk < 0.01 && a.rest && Math.abs(along - a.stop) < 0.001) {
         stops++;
         // They face each other across the gap.
-        const x = (b.ax - a.ax) / 0.76, z = (b.az - a.az) / 0.76;
+        const apart = Math.hypot(b.ax - a.ax, b.az - a.az);
+        assert(apart > 0.55 && apart < 0.8, "Standing " + apart + " m apart");
+        const x = (b.ax - a.ax) / apart, z = (b.az - a.az) / apart;
         assert(Math.sin(a.dir) * x + Math.cos(a.dir) * z > 0.9);
         assert(Math.sin(b.dir) * x + Math.cos(b.dir) * z < -0.9);
       }

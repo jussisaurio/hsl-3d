@@ -68,7 +68,7 @@ import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
 import { renderCity, compileCity } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
-import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
+import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, benchVisible, cancelStopLabels } from "./stops.js";
 import { updateSun } from "./sunlight.js";
@@ -162,8 +162,10 @@ const drawRoute = onDemand(async () => {
 streetRegister.load();
 installStops(terrainLayer);
 const installWalkers = installCrowd(scene);
-function receiveCrowd({ near, far }) {
-  warmup.crowd(installWalkers(near, far));
+async function receiveCrowd({ near, far }) {
+  const batches = installWalkers(near, far);
+  await paintCrowd();
+  warmup.crowd(batches);
 }
 const traffic = roadTraffic(scene, skyline, renderer, camera);
 build(scene, renderer, camera);
