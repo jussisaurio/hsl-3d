@@ -16,7 +16,7 @@
   margin: 6px 0;
 }
 .reach-status {
-  color: #c1e5ef;
+  color: var(--fg-2);
   font-variant-numeric: tabular-nums;
 }
 .reach-row {
@@ -26,7 +26,7 @@
   margin: 6px 0;
 }
 #excursion.reach .trip-body button {
-  background: #243c56;
+  background: var(--raise);
   border-radius: 9px;
   font-size: 12px;
   min-height: 44px;
@@ -38,7 +38,7 @@
   gap: 4px;
 }
 #excursion.reach .trip-body button[aria-pressed="true"] {
-  background: #49627f;
+  background: var(--raise);
   box-shadow: inset 0 0 0 1px #bde8ff;
 }
 .reach-row i {
@@ -75,7 +75,7 @@
 #excursion.reach .reach-chart button {
   width: 44px;
   font-size: 14px;
-  background: #1a3047ed;
+  background: var(--panel);
 }
 #excursion.reach .reach-picker button {
   flex: 0 0 44px;
@@ -90,7 +90,7 @@
 .reach-route {
   font-size: 12px;
   line-height: 1.55;
-  color: #dbe9f5;
+  color: var(--fg-2);
 }
 .reach-route div {
   padding: 3px 0;
@@ -98,22 +98,22 @@
 #excursion.reach .reach-route strong {
   font-size: 13px;
   display: inline-block;
-  background: #97e6dc;
-  color: #0a2e3a;
+  background: var(--good);
+  color: var(--ink);
   padding: 0 6px;
   border-radius: 5px;
   margin-right: 5px;
 }
 #excursion.reach .reach-actions [data-go="live"] {
-  background: #97e6dc;
-  color: #0a2e3a;
+  background: var(--good);
+  color: var(--ink);
 }
 #excursion.reach [hidden] {
   display: none;
 }
 #excursion.reach p {
   margin: 8px 0 0;
-  color: #b5cfe3;
+  color: var(--fg-2);
   font-size: 11px;
 }
 #excursion.reach a {
@@ -166,17 +166,17 @@
   height: 40px;
   padding: 0 12px;
   background: #102337;
-  color: #fff;
-  border: 1px solid #456280;
+  color: var(--fg);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  font: 16px system-ui;
+  font: 16px var(--text);
 }
 .reach-search {
   margin: 6px 0;
   min-width: 0;
 }
 .reach-search input::placeholder {
-  color: #b4cde4;
+  color: var(--fg-2);
 }
 .reach-hits {
   font-size: 13px;
@@ -191,11 +191,11 @@
   white-space: normal;
 }
 .reach-hits b {
-  color: #9df2dd;
+  color: var(--good);
   white-space: nowrap;
 }
 .reach-gap {
-  color: #ffda8b;
+  color: var(--accent);
 }
 @container (min-width:660px) and (max-height:555px) {
   .reach-chart {
@@ -205,7 +205,7 @@
 .reach-options {
   text-align: center;
   font-size: 12px;
-  color: #b5cfe3;
+  color: var(--fg-2);
 }
 #excursion.reach .reach-options button {
   flex-direction: column;
@@ -214,7 +214,7 @@
   padding: 4px 1px;
 }
 .reach-options b {
-  color: #9df2dd;
+  color: var(--good);
 }
 .reach-options button:disabled {
   opacity: 0.68;
@@ -233,35 +233,35 @@
 #excursion.reach .reach-intro button {
   width: auto;
   flex: none;
-  color: #99e7df;
+  color: var(--good);
   padding-inline: 10px;
 }
 .reach-meeting {
-  color: #c1e5ef;
-  font: 12px/1.35 system-ui;
+  color: var(--fg-2);
+  font: 12px/1.35 var(--text);
   padding: 6px 0;
 }
 .reach-meeting b,
 .reach-wait {
   display: block;
-  color: #ffdd92;
+  color: var(--accent);
   margin: 3px 0;
 }
 .reach-from {
   margin-top: 8px;
-  border-top: 1px solid #ffffff25;
+  border-top: 1px solid var(--line);
   font-weight: 700;
   font-size: 13px;
 }
 .reach-from.a {
-  color: #81dfff;
+  color: var(--fg-2);
 }
 .reach-from.b {
   color: #ffb5ce;
 }
 #excursion.reach .reach-actions [data-go="liveB"] {
   background: #ffb5ce;
-  color: #0a2e3a;
+  color: var(--ink);
 }
 #excursion.reach .reach-actions {
   flex-wrap: wrap;
@@ -285,21 +285,21 @@
   flex-wrap: wrap;
 }
 .reach-by label {
-  color: #bde8ff;
+  color: var(--fg-2);
   font-size: 13px;
 }
 .reach-by input {
-  background: #142c45;
-  color: white;
+  background: var(--raise);
+  color: var(--fg);
   color-scheme: dark;
-  font: 16px system-ui;
-  border: 1px solid #4773ae;
+  font: 16px var(--text);
+  border: 1px solid var(--line);
   border-radius: 8px;
   max-width: 110px;
   min-height: 42px;
 }
 .reach-hint {
   grid-column: 2;
-  font: 12px/1.35 system-ui;
-  color: #c1e5ef;
+  font: 12px/1.35 var(--text);
+  color: var(--fg-2);
 }

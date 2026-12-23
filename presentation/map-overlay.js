@@ -3,7 +3,7 @@ import { hasBody } from "../domain/fleet-assets.js";
 import { fleetBodies } from "../domain/fleet.js";
 import { MathUtils } from "three";
 import { project } from "../domain/grid.js";
-import { colors, transitModes } from "./transit-modes.js";
+import { colors, plates, signType, transitModes } from "./transit-modes.js";
 import {
   orderMarkers,
   markerArt,
@@ -13,6 +13,7 @@ import {
 import { trace } from "./route-overlay.js";
 import { createMapTargets } from "./map-targets.js";
 
+const markerFont = "bold 15px " + signType;
 export const cities = [
   ["HELSINKI", 60.17, 24.94],
   ["ESPOO", 60.205, 24.656],
@@ -71,7 +72,7 @@ export function createMapOverlay({
   function badgeRadius(line) {
     let r = lineWidth.get(line);
     if (r === undefined) {
-      r = Math.max(18, ctx.measureText(line).width / 2 + 10);
+      r = Math.max(17, ctx.measureText(line).width / 2 + 10);
       if (lineWidth.size >= 1024) lineWidth.clear();
       lineWidth.set(line, r);
     }
@@ -211,14 +212,14 @@ export function createMapOverlay({
     }
     previousLabels.clear();
     orderMarkers(visible, markerPool, count);
-    ctx.font = "bold 14px Arial";
+    ctx.font = markerFont;
     for (let { v, p, opacity } of visible) {
       const c =
           v.id === incoming
-            ? "#77f4d0"
+            ? "#63e6b0"
             : v.id === suggested
-              ? "#ffdc76"
-              : colors[v.mode],
+              ? "#ffc64f"
+              : plates[v.mode],
         active = v.id === selected;
       let x = p.x,
         y =
@@ -247,9 +248,9 @@ export function createMapOverlay({
       targets.badge(x, y, r, v);
       const mapOnly = !hasBody(v.mode);
       if (!regional || active) {
-        ctx.fillStyle = c;
+        ctx.fillStyle = colors[v.mode];
         const end = mapOnly ? p.y - 6 : MathUtils.lerp(y + 22, p.y, dotOpacity);
-        ctx.fillRect(x - 0.8, y, 1.6, end - y);
+        ctx.fillRect(x - 0.7, y, 1.4, end - y);
       }
       artwork.badge(
         ctx,
@@ -257,7 +258,7 @@ export function createMapOverlay({
         y,
         r,
         c,
-        active || v.id === suggested,
+        active || ((v.id === suggested || v.id === incoming) && "go"),
         regional,
         v.line,
         mapOnly,

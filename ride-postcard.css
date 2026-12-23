@@ -1,6 +1,6 @@
 #ride-print {
-  background: #102335;
-  color: white;
+  background: var(--panel);
+  color: var(--fg);
   border: none;
   padding: 12px;
   max-width: 96vw;
@@ -35,8 +35,8 @@
   font-weight: 600;
 }
 #ride-print a {
-  background: #ffda7c;
-  color: #152637;
+  background: var(--accent);
+  color: var(--ink);
   text-decoration: none;
   display: flex;
   align-items: center;
@@ -47,12 +47,12 @@
 #ride-print small {
   display: block;
   text-align: center;
-  color: #bed5e8;
+  color: var(--fg-2);
   margin: 5px auto 0;
 }
 #keep-card {
-  background: #164a45;
-  color: #afffe5;
+  background: var(--raise);
+  color: var(--good);
 }
 @media (max-width: 480px) {
   #ride-print img {

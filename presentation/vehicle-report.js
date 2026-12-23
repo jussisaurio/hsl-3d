@@ -55,6 +55,8 @@ export function telemetry(session, second, history) {
         : age < 0
           ? "Awaiting data"
           : offsetText(v.delay),
+    // Half a minute either way is on time for a passenger.
+    late: age > 9 || !Number.isFinite(v.delay) ? "" : v.delay < -30,
     detail: age > 9 ? age + " s behind" : doorLabel(v.doors) || "vs schedule",
   };
 }

@@ -2,18 +2,18 @@
   padding: 16px;
   background: linear-gradient(115deg, #15454a, #0d3439);
   border-radius: 14px;
-  color: #c5f3ee;
+  color: var(--good);
   border-bottom: 3px dashed #79b9af;
 }
 #excursion .beat-ticket h3 {
   margin: 8px 0;
-  color: #ffdf91;
+  color: var(--accent);
 }
 .beat-street {
   font-size: 13px;
 }
 #excursion.beat-panel b {
-  color: #ffdc81;
+  color: var(--accent);
 }
 #beat-hud {
   position: absolute;
@@ -23,8 +23,8 @@
   width: min(330px, calc(100% - 36px));
   padding: 10px 12px;
   transform: translateX(-50%);
-  background: #091d30f2;
-  color: #fff;
+  background: var(--panel);
+  color: var(--fg);
   text-align: center;
   pointer-events: none;
   line-height: 1.28;
@@ -54,7 +54,7 @@ body.sprinting #boarding {
 }
 #beat-hud strong {
   display: block;
-  color: #ffdc81;
+  color: var(--accent);
   font-size: 23px;
   font-variant-numeric: tabular-nums;
   margin: 3px 0;
@@ -67,17 +67,17 @@ body.sprinting #boarding {
   font-variant-numeric: tabular-nums;
 }
 .beat-score span:last-child {
-  color: #90eacf;
+  color: var(--good);
 }
 .beat-note {
   font-size: 12px;
-  color: #c6d6ed;
+  color: var(--fg-2);
   margin-top: 3px;
 }
 #beat-hud .beat-again {
   margin: 8px auto 0;
-  background: #ffe19a;
-  color: #102334;
+  background: var(--accent);
+  color: var(--ink);
   height: 38px;
   font-size: 14px;
 }
@@ -93,7 +93,7 @@ body.sprinting #boarding {
 }
 .beat-bars {
   border-right: 2px solid #fff;
-  background: #ffffff1a;
+  background: var(--raise);
   margin: 5px 8px;
   display: grid;
   gap: 3px;
@@ -101,15 +101,15 @@ body.sprinting #boarding {
 .beat-bars i {
   height: 3px;
   display: block;
-  background: #ffdc81;
+  background: var(--accent);
   transform-origin: left;
   transform: scaleX(0);
 }
 .beat-bars i:last-child {
-  background: #90eacf;
+  background: var(--good);
 }
 #excursion .beat-replay a {
-  color: #90eacf;
+  color: var(--good);
   text-decoration: underline;
 }
 #excursion .beat-replay[hidden] {

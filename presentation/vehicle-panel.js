@@ -1,5 +1,5 @@
 import { reportSeconds } from "../domain/report-window.js";
-import { labels, colors } from "./transit-modes.js";
+import { labels, colors, plates } from "./transit-modes.js";
 import { telemetry } from "./vehicle-report.js";
 import {
   recorderRequest,
@@ -49,6 +49,11 @@ export function installVehiclePanel(
       },
     );
   };
+  const mode = document.createElement("span"),
+    plate = document.createElement("b");
+  line.append(mode, plate);
+  // Loaded with the first selection. It hides itself without a route.
+  let nextStop;
   function hide() {
     panel.hidden = true;
     selection = undefined;
@@ -69,11 +74,19 @@ export function installVehiclePanel(
       tick = frameTick;
       destination = v.to;
       serviceLine = v.line;
+      if (nextStop === undefined) {
+        nextStop = null;
+        import("./next-stop.js").then(({ nextStopRow }) => {
+          nextStop = nextStopRow(panel);
+        }, () => {});
+      }
       const name = labels[v.mode] + "  " + v.line;
       if (line.dataset.id !== v.id) line.dataset.id = v.id;
       if (line.textContent !== name) {
-        line.textContent = name;
-        line.style.color = colors[v.mode];
+        mode.textContent = labels[v.mode] + "  ";
+        plate.textContent = v.line;
+        panel.style.setProperty("--color", colors[v.mode]);
+        line.style.setProperty("--plate", plates[v.mode]);
       }
       if (heading.textContent !== v.to) heading.textContent = v.to;
       const speed =
@@ -93,6 +106,7 @@ export function installVehiclePanel(
         : session.follow
           ? "Stop following"
           : "Follow vehicle";
+      nextStop?.(session.observed, feedSecond, activePath);
       if (follow.textContent !== prompt) follow.textContent = prompt;
       if (panel.hidden) panel.hidden = false;
     }
@@ -112,6 +126,7 @@ export function installVehiclePanel(
         "translate(2 23) scale(1 " + -20 / reading.scale + ")",
       );
       label.textContent = reading.label;
+      label.dataset.late = reading.late;
       timing.textContent = reading.detail;
     }
   }

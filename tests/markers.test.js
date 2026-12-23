@@ -28,8 +28,8 @@ for (let i = 0; i < 500; i++) {
       ) ||
         pins.some(
           (a) =>
-            Math.abs(a.x - x) < w + a.w + (wide ? 62 : 16) &&
-            Math.abs(a.y - y) < (wide ? 85 : 51),
+            Math.abs(a.x - x) < w + a.w + (wide ? 62 : 30) &&
+            Math.abs(a.y - y) < (wide ? 85 : 58),
         ),
     );
   }

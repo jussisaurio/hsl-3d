@@ -32,6 +32,7 @@ import { createRideEntry } from "./application/ride-entry.js";
 import { activeMount } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
+import { createOpening } from "./application/opening-shot.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
@@ -408,6 +409,15 @@ function home() {
   session.releaseFollow();
 }
 home();
+const opening = createOpening(
+  !location.search && !navigator.webdriver && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+  () => document.body.classList.add("open"),
+);
+for (const input of ["pointerdown", "wheel", "keydown"])
+  addEventListener(input, () => {
+    opening.stop();
+    document.body.classList.add("here");
+  }, { once: true, capture: true });
 function playTour() {
   leaveShip();
   cutCamera();
@@ -1029,7 +1039,7 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.playing || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
@@ -1057,7 +1067,11 @@ function frame(now, elapsed, targetRate, rate) {
     travel.step(elapsed, travelControls);
   }
 
-  if (mapFocus.playing) {
+  const shot = opening.sample(now, x === homeView.x ? atCentralStation() : !streetPending(x, z));
+  if (shot) {
+    ({ distance: dist, elevation: el, yaw } = shot);
+    targetDist = dist;
+  } else if (mapFocus.playing) {
     ({ x, z, distance: dist, elevation: el, yaw } =
       mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h));
     targetDist = dist;
@@ -1143,7 +1157,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
   const view = rig.place({
     session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
-    travelling: mapFocus.tracking || mapFocus.playing,
+    travelling: mapFocus.tracking || mapFocus.playing || opening.playing,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
     width: w, height: h, time: waveTime.value, elapsed: elapsed * .001,
   });
@@ -1269,7 +1283,7 @@ function frame(now, elapsed, targetRate, rate) {
     bindTile(renderer, camera);
     const { parked, panning, settling, settleAge } = cityCache({
       now, distance: dist, targetRate, samples: renderer.sceneSamples,
-      tracking: session.follow || mapFocus.playing,
+      tracking: session.follow || mapFocus.playing || opening.playing,
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active,
     });

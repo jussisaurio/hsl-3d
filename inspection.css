@@ -10,24 +10,24 @@
   aspect-ratio: 1;
   border: 1px dashed #7d93aa;
   border-radius: 50%;
-  color: #adc3d6;
+  color: var(--fg-2);
   font: 600 12px monospace;
 }
 .inspection i.hit {
-  background: #80ebc5;
+  background: var(--good);
   border-color: #80ebc5;
-  color: #092f27;
+  color: var(--ink);
 }
 .inspection i.miss {
   background: #ffad98;
   border-color: #ffad98;
-  color: #50190d;
+  color: var(--ink);
 }
 .sign-form {
   background:
     repeating-linear-gradient(115deg, #18303606 0 1px, transparent 1px 5px),
     #f7edcf;
-  color: #152e3a;
+  color: var(--ink);
   padding: 13px 15px 11px;
   border-radius: 6px;
   box-shadow: 0 3px 0 #af9f7d;
@@ -41,7 +41,7 @@
 }
 .sign-form > div b {
   background: #143d50;
-  color: #fff4d5;
+  color: var(--accent);
   padding: 3px 5px;
   border-radius: 3px;
 }
@@ -49,7 +49,7 @@
   float: right;
 }
 .sign-form p {
-  color: #152e3a;
+  color: var(--ink);
   display: flex;
   gap: 8px;
   align-items: baseline;
@@ -61,7 +61,7 @@
   line-height: 1.24;
 }
 #excursion .sign-form small {
-  color: #35616e;
+  color: var(--ink);
   font: bold 12px monospace;
 }
 .inspection .sign-form + .quip {
@@ -75,12 +75,12 @@
   min-height: 48px;
 }
 #excursion .approve {
-  background: #92e7c6;
-  color: #073a2a;
+  background: var(--good);
+  color: var(--ink);
 }
 #excursion .reject {
   background: #ffb19b;
-  color: #522010;
+  color: var(--ink);
 }
 #excursion .approve:hover,
 #excursion .reject:hover {
@@ -102,10 +102,10 @@
   font: bold 20px monospace;
 }
 .ink-verdict.pass {
-  color: #92e7c6;
+  color: var(--good);
 }
 .ink-verdict.fail {
-  color: #ffb19b;
+  color: var(--bad);
 }
 @media (prefers-reduced-motion: no-preference) {
   .ink-verdict {
@@ -123,10 +123,10 @@
 }
 .sign-pair {
   padding: 9px 0;
-  border-top: 1px dashed #ffffff33;
+  border-top: 1px dashed var(--line);
   overflow-wrap: anywhere;
-  color: #c5ddec;
+  color: var(--fg-2);
 }
 .sign-pair b {
-  color: #fff;
+  color: var(--fg);
 }

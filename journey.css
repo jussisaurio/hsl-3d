@@ -3,11 +3,11 @@
   max-height: 90dvh;
   box-sizing: border-box;
   padding: 18px;
-  border: 1px solid #ffffff25;
+  border: 1px solid var(--line);
   border-radius: 20px;
-  background: #102234;
-  color: #f5fbff;
-  font: 15px system-ui;
+  background: var(--panel);
+  color: var(--fg);
+  font: 15px var(--text);
   overscroll-behavior: contain;
 }
 #journey::backdrop {
@@ -26,9 +26,9 @@
 }
 #journey button,
 #journey input {
-  background: #243d53;
-  color: white;
-  font: 600 14px system-ui;
+  background: var(--raise);
+  color: var(--fg);
+  font: 600 14px var(--text);
   border: none;
   border-radius: 10px;
   padding: 10px;
@@ -38,11 +38,11 @@
   width: 0;
   flex: 1;
   font-size: 16px;
-  background: #091724;
+  background: var(--raise);
 }
 #journey label {
   font-size: 12px;
-  color: #acc7df;
+  color: var(--fg-2);
   margin: 6px 48px 6px 0;
 }
 #journey form {
@@ -65,20 +65,20 @@
   margin-top: 4px;
 }
 #journey button[type="submit"] {
-  background: #69ddc9;
-  color: #092335;
+  background: var(--good);
+  color: var(--ink);
 }
 #journey button:disabled {
   opacity: 0.5;
 }
 #journey small,
 #journey span {
-  color: #c3d6e5;
+  color: var(--fg-2);
   display: block;
   margin: 9px 0;
 }
 #journey details {
-  background: #1b3449;
+  background: var(--raise);
   border-radius: 12px;
   margin-top: 8px;
   padding: 0 12px;
@@ -87,10 +87,10 @@
   cursor: pointer;
   padding: 14px 0;
   font-weight: 700;
-  color: #9beadd;
+  color: var(--good);
 }
 #journey details > div {
-  border-top: 1px solid #ffffff20;
+  border-top: 1px solid var(--line);
   padding: 10px 0 10px 15px;
   position: relative;
   font-size: 14px;
@@ -104,12 +104,12 @@
   gap: 6px;
 }
 #journey details strong {
-  font: 650 16px system-ui;
+  font: 650 16px var(--text);
 }
 #stop-watch .resume-journey,
 #results .resume-journey {
-  background: #75e4ca;
-  color: #0b2933;
+  background: var(--good);
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -128,23 +128,23 @@
   white-space: nowrap;
 }
 #journey .locate {
-  color: #a6f1e7;
+  color: var(--good);
 }
 #journey .matches button:focus-visible {
   outline: 2px solid #69ddc9;
   outline-offset: -2px;
-  background: #185362;
+  background: var(--raise);
 }
 #journey .journey-elapsed:not([hidden]),
 #journey .journey-margin {
   display: block;
   color: #ffcb86;
-  font: 650 13px system-ui;
+  font: 650 13px var(--text);
   margin-top: 4px;
 }
 #journey .journey-margin {
   margin: 0 0 7px;
-  color: #9beadd;
+  color: var(--good);
 }
 #journey .journey-margin.tight {
   color: #ffcb86;
@@ -157,7 +157,7 @@
   bottom: 12px;
   width: 4px;
   border-radius: 4px;
-  background: #69ddc9;
+  background: var(--good);
 }
 #journey details > .journey-walk::before {
   background: radial-gradient(circle, #acc7df 1.8px, transparent 2px) center
@@ -167,9 +167,9 @@
   display: block;
   margin-top: 8px;
   padding: 9px 10px;
-  background: #102637;
-  color: #9beadd;
-  font: 600 13px/1.5 system-ui;
+  background: var(--raise);
+  color: var(--good);
+  font: 600 13px/1.5 var(--text);
   border-radius: 8px;
   white-space: pre-line;
 }
@@ -183,7 +183,7 @@
   position: sticky;
   top: -18px;
   z-index: 2;
-  background: #102234;
+  background: var(--raise);
   padding: 8px 0;
   margin: -8px 0 4px;
 }
@@ -192,7 +192,7 @@
 }
 #journey .journey-check + button:not([hidden]) {
   margin-top: 6px;
-  color: #102234;
+  color: var(--ink);
   background: #ffcb86;
   scroll-margin-bottom: 12px;
 }
