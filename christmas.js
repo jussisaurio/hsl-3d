@@ -365,7 +365,7 @@ export async function christmas(scene, wanted) {
       await breathe();
       const [x, z, u, v, grand] = row, ground = heightAt((x + u) / 2, (z + v) / 2);
       addGarland(b, row, ground, i);
-      for (const t of grand ? [0.2, 0.5, 0.8] : [0.5]) lamp(x + (u - x) * t, z + (v - z) * t, 7);
+      lamp((x + u) / 2, (z + v) / 2, 7);
       for (const t of grand ? [0.15, 0.5, 0.85] : [0.3, 0.7])
         pools.push([x + (u - x) * t, z + (v - z) * t, grand ? 15 : 9, grand ? 0.46 : 0.34]);
     }
