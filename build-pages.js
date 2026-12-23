@@ -1,5 +1,4 @@
 import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
-import { pagePath } from "./domain/ortho-pages.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
@@ -9,7 +8,6 @@ import {groundPack,coreGround} from "./ground-grid.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
-import {packPhotos} from "./ortho-pack.js";
 import { packHarbor } from "./pack-harbor.js";
 import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
@@ -58,11 +56,8 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
     if (sheet[1]) add(path.replace("/base/","/compact/"),await compactPhoto(bytes));
     continue;
   }
-  if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) {
-    for(const [id,page] of await packPhotos(bytes))
-      add(pagePath(entry.name.slice(0,-5), id),page);
-    continue;
-  }
+  // The full aerial sheets are a source. The ground reads their previews.
+  if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) continue;
   if (path === "/trees/index.json") continue; // Packed with regional tree hashes below.
   if (path === "/stops.json") {
     const ids = JSON.parse(await readFile("public/stop-ids.json"));
@@ -166,11 +161,11 @@ for (const [tile, rows] of Object.entries(wallTiles)) {
 add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
 const ground = {}, regions = {};
 for (const [path, asset] of Object.entries(files)) {
-  const match=path.match(/^\/ortho\/(low|pages)\/(\d+)-(\d+)/);
+  const match=path.match(/^\/ortho\/low\/(\d+)-(\d+)/);
   if (!match) continue;
-  const pack=groundPack(match[2]-originX,match[3]-originZ);
+  const pack=groundPack(match[1]-originX,match[2]-originZ);
   if (!pack) throw Error("Unexpected ground sheet "+path);
-  if (pack===coreGround && match[1]==="low") continue;
+  if (pack===coreGround) continue;
   (regions[pack] ??= {})[path]=ground[path]=asset;
 }
 for (const [path, pages] of Object.entries(regions)) add(path,gzipSync(JSON.stringify(pages),{level:9}));

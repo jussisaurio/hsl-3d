@@ -50,7 +50,7 @@ import { prepareAssets } from "./prepare.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { windowTemplate } from "./rooms.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
-import { createPhotoWarmup } from "./pages-client.js";
+import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange } from "./visibility.js";
 import { compactDevice, touchScreen } from "./device.js";
@@ -380,7 +380,7 @@ const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
 const warmup = navigationWarmup({
   renderer, scene, camera, compact, atlas, signals: trafficSignals,
-  template: windowTemplate, field: primeStreetField, photos: createPhotoWarmup(), stops: primeStops,
+  template: windowTemplate, field: primeStreetField, stops: primeStops,
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
   allowed: () => !document.hidden && !regional && !navigating() &&
@@ -1329,7 +1329,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
     $("#fps").textContent = rate + " FPS" + (targetRate <= 15 ? " · idle" : "");
-    warmup.sample(now, rate, targetRate);
+    warmup.sample(now);
     search.refresh();
   }
 }
