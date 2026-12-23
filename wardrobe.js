@@ -1,5 +1,17 @@
 import * as T from "three";
 
+// Folded hood at the back of the neck: height, half-width, half-depth, forward.
+export const hood = [
+  [1.239, 0, 0],
+  [1.28, 0.101, 0.079, -0.027],
+  [1.36, 0.147, 0.093, -0.035],
+  [1.433, 0.16, 0.105, -0.018],
+  [1.461, 0.149, 0.097, -0.015],
+  [1.495, 0.136, 0.091],
+  [1.526, 0.109, 0.071, 0.016],
+  [1.51, 0.072, 0.036, 0.034],
+  [1.464, 0, 0, 0.026],
+];
 // Garment accessories share the jacket's rest coordinates, with +Z forward.
 // Unused pieces collapse inside the torso, keeping all outfits in one batch.
 export function wardrobe({ rings, add }) {
@@ -68,16 +80,16 @@ export function wardrobe({ rings, add }) {
     piping(
       25,
       [
-        [0.086 * s, 1.479, 0.064],
-        [0.092 * s, 1.431, 0.122],
-        [0.071 * s, 1.355, 0.159],
-        [0.038 * s, 1.282, 0.157],
+        [0.082 * s, 1.482, 0.058],
+        [0.09 * s, 1.431, 0.107],
+        [0.071 * s, 1.355, 0.142],
+        [0.038 * s, 1.282, 0.149],
         [0.012 * s, 1.196, 0.13],
       ],
       5,
       0.011,
       3,
-      0.7,
+      0.4,
     );
   }
   // Folded hood at the back of the neck.
@@ -86,17 +98,7 @@ export function wardrobe({ rings, add }) {
     0,
     0,
     -0.106,
-    [
-      [1.239, 0, 0],
-      [1.28, 0.101, 0.079, -0.027],
-      [1.36, 0.147, 0.093, -0.035],
-      [1.433, 0.16, 0.105, -0.018],
-      [1.461, 0.149, 0.097, -0.015],
-      [1.495, 0.136, 0.091],
-      [1.526, 0.109, 0.071, 0.016],
-      [1.51, 0.072, 0.036, 0.034],
-      [1.464, 0, 0, 0.026],
-    ],
+    hood,
     12,
   );
   // A separate front compartment, zip tape, grab handle and leather patch
@@ -176,7 +178,7 @@ export function wardrobe({ rings, add }) {
     2,
   );
   // Jacket hardware.
-  block(31, 0.003, 1.382, 0.138, 0.012, 0.037, 0.016, 0.16);
+  block(31, 0.003, 1.39, 0.139, 0.006, 0.022, 0.008, 0.16);
   for (const y of [1.174, 1.076, 0.978, 0.88])
     block(32, 0.034, y, y > 1 ? 0.133 : 0.142, 0.016, 0.016, 0.015);
 }

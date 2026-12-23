@@ -52,30 +52,66 @@ export function pose(p, out) {
   }
 }
 
+// Progress is counted in metres at full speed. Speeding up or slowing down
+// takes ramp of them over half that distance, and turning round on the
+// spot takes pivot, so nobody darts to a halt or slides through a turn.
+const ramp = 1.3,
+  pivot = 1.3;
+const lead = (ramp + pivot) / 2;
+const eased = (u) => (u <= 0 ? 0 : u < ramp ? (u * u) / (2 * ramp) : u - ramp / 2);
+const lap = (p) => 2 * (p.length + 2 * lead) + (p.rest ? p.rest + ramp : 0);
+
+// Start a walker so that they pass a point of the lane at a given time.
+export function enterLane(p, at, time) {
+  const period = lap(p);
+  p.start = (((at + lead - time * p.speed) % period) + period) % period;
+}
+
 // The lane is the long-term route. Local offsets let walkers pass without
 // moving the corridor, accumulating drift or depending on the camera yaw.
+// Members of a party share a lap, so a companion stays beside the leader.
 export function locate(p, time) {
-  const t = (p.start + time * p.speed) % (p.length * 2);
-  const sign = t < p.length ? 1 : -1;
-  const raw = Math.min(t, p.length * 2 - t);
-  const turn = Math.min(raw, p.length - raw);
-  const d =
-    raw +
-    (raw < p.length * 0.5 ? -1 : 1) * turn * (1 - clamp(turn / 0.66)) ** 2;
+  const way = p.length + 2 * lead;
+  let u = (p.start + time * p.speed) % lap(p);
+  let gait = 1,
+    halt = 0,
+    d;
+  if (p.rest) {
+    const middle = p.stop + lead + (p.rest + ramp) / 2;
+    const away = Math.abs(u - middle) - p.rest / 2;
+    if (away < ramp) {
+      d = p.stop + (u < middle ? -1 : 1) * eased(away);
+      gait = clamp(away / ramp);
+      halt = 1 - smooth(away / 0.7);
+    }
+    if (u >= middle) u -= p.rest + ramp;
+  }
+  const sign = d !== undefined || u < way ? 1 : -1;
+  if (d === undefined) {
+    const s = sign > 0 ? u : u - way;
+    const near = Math.min(s, way - s) - pivot / 2;
+    const edge = eased(near);
+    d = (s < way / 2) === sign > 0 ? edge : p.length - edge;
+    gait = clamp(near / ramp);
+  }
+  const end = Math.min(u, Math.abs(u - way), 2 * way - u);
+  const turning = halt ? 0 : 1 - smooth(end / (pivot / 2 + 0.3));
   const dt = time - p.time;
   p.dt = dt > 0 && dt < 0.2 ? dt : 0;
   p.time = time;
   p.dir =
     p.yaw +
     (sign < 0 ? Math.PI : 0) +
-    sign *
-      (d > p.length * 0.5 ? 1 : -1) *
-      (1 - smooth(turn / 0.83)) *
-      Math.PI *
-      0.5;
-  p.walk = smooth(turn / 0.68);
-  p.vx = sign * p.dx * p.speed;
-  p.vz = sign * p.dz * p.speed;
+    sign * (d > p.length * 0.5 ? 1 : -1) * turning * Math.PI * 0.5 +
+    // A pair stops to face each other.
+    p.face * halt * 1.25;
+  // Shorter steps at lower speed. The feet still cover the same ground.
+  p.walk = Math.sqrt(gait * Math.min(1, p.speed / 1.3));
+  // Small steps carry a turn on the spot.
+  p.shuffle = Math.min(1, 4 * Math.max(turning * (1 - turning), halt * (1 - halt)));
+  p.walk = Math.max(p.walk, 0.26 * p.shuffle);
+  p.vx = sign * p.dx * p.speed * gait;
+  p.vz = sign * p.dz * p.speed * gait;
   p.ax = p.x + p.dx * d + p.dz * p.offset;
   p.az = p.z + p.dz * d - p.dx * p.offset;
   if (!p.dt) {
@@ -96,6 +132,8 @@ const cell = (x, z) => (x & 255) | ((z & 255) << 8);
 function pair(a, b, x, z) {
   const u = a.vx - b.vx,
     v = a.vz - b.vz;
+  // Companions already keep their distance beside each other.
+  if (a.party && a.party === b.party && u * u + v * v < 0.05) return;
   const approach = -(x * u + z * v) / (u * u + v * v + 0.001);
   const t = Math.max(0, Math.min(1.02, approach));
   const dx = x + t * u,
@@ -201,7 +239,8 @@ export function steer(people) {
         z = p.pz - p.lastZ;
       const length = Math.sqrt(x * x + z * z);
       if (!p.route)
-        p.phase = (p.phase + Math.min(length, 2 * p.dt) / (cycle * p.size)) % 1;
+        p.phase = (p.phase + Math.min(length, 2 * p.dt) / (cycle * p.size * Math.max(0.3, p.walk)) +
+          0.9 * p.dt * p.shuffle) % 1;
       const angle = Math.atan2(x, z) - p.dir;
       const correction = Math.max(
         -0.56,

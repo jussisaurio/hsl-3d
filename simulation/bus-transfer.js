@@ -11,6 +11,7 @@ import {
 import { coaches } from "../domain/coach.js";
 import { coachMount } from "../domain/coach-grade.js";
 import { pedestrian } from "./pedestrian-state.js";
+import { enterLane } from "./walk-cycle.js";
 
 const duration = 1.65;
 const maxPavementGap = 1.58;
@@ -325,8 +326,9 @@ function rejoin(q, lane, clock) {
   q.raise = lane.raise;
   q.dir = q.yaw = lane.yaw;
   q.speed = 1.16;
-  const period = 2 * q.length;
-  q.start = (lane.at - ((clock * q.speed) % period) + period) % period;
+  q.party = 0;
+  q.rest = q.face = 0;
+  enterLane(q, lane.at, clock);
   // Anchor the landing to the sidewalk even if the buffered vehicle
   // drifts a few centimetres or a frame was skipped during the step.
   q.lastAx = q.ax = q.px = lane.x + lane.at * lane.dx;
