@@ -53,7 +53,7 @@ function section(car, z, arches) {
   if (arches) for (const hub of [car.front, car.rear]) {
     const r = radius + 0.052, d = abs(z - hub);
     if (d <= r) foot = radius + sqrt(r * r - d * d);
-    arch = max(arch, 1 - smooth(r, r + 0.1, d));
+    arch = max(arch, 1 - smooth(r, r + 0.2, d));
   }
   const waist = min(mix(belt[0], belt[1], clamp((z - top[1][0]) / (top[5][0] - top[1][0]))), line - 0.075);
   const glass = max(waist, line - 0.105);
@@ -64,8 +64,8 @@ function section(car, z, arches) {
   const rows = [
     [well, min(foot, 0.13)],
     [well, foot],
-    [w * (0.968 + 0.022 * arch), foot],
-    [w * (0.978 + 0.016 * arch), foot + 0.045],
+    [w * (0.968 + 0.018 * arch), foot],
+    [w * (0.978 + 0.012 * arch), foot + 0.045],
     [w * 0.985, mix(foot + 0.045, y4, 0.5)],
     [w, y4],
     [w * 0.992, y5],
@@ -187,9 +187,9 @@ function fittings(car, level, add) {
     if (level) continue;
     // Every design carries the same parts. A plain roof keeps its rails
     // folded away inside the shell.
-    const from = top[2][0] + 0.16, to = top[4][0] - 0.12;
+    const from = top[2][0] + 0.42, to = top[4][0] - 0.2;
     for (let i = 0; i < 5; i++) {
-      const at = (k) => rails ? [m * (car.roof - 0.045), roofline(top, mix(from, to, k / 5)) - 0.012, mix(from, to, k / 5)] : [0, 0.7, 0];
+      const at = (k) => rails ? [m * (car.roof - 0.045), roofline(top, mix(from, to, k / 5)) - 0.028, mix(from, to, k / 5)] : [0, 0.7, 0];
       const [x, y, z] = at(i), [, q, e] = at(i + 1), h = rails ? 0.032 : 0, w = rails ? 0.013 : 0;
       const a = [x - w, y + h, z], b = [x + w, y + h, z], c = [x + w, q + h, e], d = [x - w, q + h, e];
       const low = ([x, y, z]) => [x, y - 2 * h, z];
@@ -197,7 +197,7 @@ function fittings(car, level, add) {
     }
   }
   block(add, f.sign, 0, top[3][1] + 0.075, 0.02, 0.5, 0.13, 0.17, level ? 0 : 0.06);
-  if (level < 2) block(add, f.trim, 0, top[3][1] - 0.01, top[2][0] + 0.24, 0.02, 0.09, 0.13);
+  if (level < 2) block(add, f.trim, 0, roofline(top, top[2][0] + 0.2) + 0.01, top[2][0] + 0.2, 0.012, 0.07, 0.11, 0.08);
 }
 
 // Normals and the finish travel in one exact Float32 integer: ten bits for
@@ -225,7 +225,7 @@ export function carShape(car, level) {
   }
   let g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
-  g = toCreasedNormals(g, level > 1 ? 0.9 : 0.62);
+  g = toCreasedNormals(g, 0.88);
   return { position: g.attributes.position.array, normal: g.attributes.normal.array, finish };
 }
 

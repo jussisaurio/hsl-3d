@@ -75,7 +75,7 @@ export function roadTraffic(scene, skyline, renderer, camera) {
       if (!fleet) return;
       fleet.begin(eye, frustum, mirror);
       if (actors) drive(actors, street);
-      if (street.range < trafficRange) parked?.(street);
+      if (street.range < trafficRange) parked?.(street, eye);
       fleet.finish();
     },
   };

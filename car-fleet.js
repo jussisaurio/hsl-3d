@@ -207,11 +207,20 @@ export function carFleet(group, models, compact) {
     motion[2] = motion[3] = 0;
     car.level = submit(distance, car.level, car.look.rgb);
   }
+  // A contact shadow alone, for whatever else stands at the kerb.
+  function shade(car, opacity) {
+    if (base.count >= base.instanceMatrix.count) return;
+    for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
+    style[0] = 1;
+    style[1] = opacity;
+    style[2] = style[3] = 0;
+    write(base, base.count++);
+  }
   function place(car) {
     const rise = settle(car, car.x, car.z);
     carMatrix((car.matrix ??= new Float32Array(16)), 0, position, car, rise, bank(car, car.x, car.z));
   }
-  return { map, moving, begin, park, place, finish };
+  return { map, moving, begin, park, place, shade, hidden, finish, group };
 }
 
 // Change of heading between two distances along the lane, positive when the

@@ -139,6 +139,7 @@ test("parked cars are fixed by their place and keep out of the way", async () =>
       }
   const taken = spaces.slice(0, 500).map(parkedAt);
   assert.deepEqual(taken, spaces.slice(0, 500).map(parkedAt));
+  assert(taken.some((car) => car?.bikes), "Some spaces hold bicycles");
   const share = taken.filter(Boolean).length / taken.length;
   assert(share > 0.7 && share < 0.95);
 });

@@ -125,11 +125,13 @@ vec3 street(vec3 r,float hit,float range,bool sharp){
  vec2 pane=abs(fract(cell)-.5);
 
  // Curved panels compress whole rows of windows. Filter them there.
- float glass=(1.-smoothstep(.20,.30,pane.x))*(1.-smoothstep(.27,.36,pane.y))*(sharp?1.:.30);
- glass=mix(.22,glass,1.-smoothstep(.22,.75,fwidth(r.y)*26.));
- float lit=step(.70,fract(sin(dot(floor(cell),vec2(3.1,7.7))+block)*91.7));
+ float glass=(1.-smoothstep(.20,.30,pane.x))*(1.-smoothstep(.27,.36,pane.y));
+ // Curved panels compress whole rows of windows. Only flat glass is even
+ // enough to show them one by one.
+ glass=mix(.26,glass,sharp?1.-smoothstep(.22,.75,fwidth(r.y)*26.):0.);
+ float lit=!sharp?.24:step(.70,fract(sin(dot(floor(cell),vec2(3.1,7.7))+block)*91.7));
  wall=mix(wall,daylight?vec3(.12,.15,.19):mix(vec3(.02,.025,.04),vec3(1.05,.68,.32),lit),glass);
- vec3 env=mix(wall,above,smoothstep(roof-.02,roof+.02,h));
+ vec3 env=mix(wall,above,smoothstep(roof-(sharp?.02:.09),roof+(sharp?.02:.09),h));
  if(!daylight){
    // Street lamps strung along both kerbs leave warm points on the paint.
    vec2 bulb=vec2((fract(az*.9+world.x*.043+world.z*.051)-.5)*.42,h-.50);
@@ -188,7 +190,7 @@ void main(){
  bool lamps=state.w>0.;
  float brake=min(1.,mod(state.z,2.)),signal=floor(state.z*.5);
  vec3 key=daylight?vec3(.70,.60,.52)*sun:vec3(0.);
- vec3 fill=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y):mix(vec3(.19,.165,.165),vec3(.33,.335,.41),.5+.5*n.y);
+ vec3 fill=daylight?mix(vec3(.39,.385,.375),vec3(.76,.83,.92),.5+.5*n.y):mix(vec3(.20,.175,.175),vec3(.38,.385,.47),.5+.5*n.y);
  vec3 lampLight=vec3(0.);
  if(!daylight)lampLight=1.35*localLamp(world,n,view,.0)+passingLight(world,n);
  // Light under the sills and arches is blocked by the car itself.
@@ -293,7 +295,7 @@ void main(){
      vec2 q=vec2(s,y)-mid;
      if(nose)q.y-=q.x*.10;
      float d=slab(q,size,min(size.x,size.y)*.6);
-     lens=inside(d,px);
+     lens=inside(d,px)*smoothstep(.12,.3,1.-abs(norm.y));
      float sides=sign(local.x);
      float blink=signal>.5&&(signal>1.5?sides<0.:sides>0.)?step(.5,fract(waveTime*1.45)):0.;
      if(nose){
@@ -307,7 +309,9 @@ void main(){
        float slats=smoothstep(.25,.5,abs(fract(y*42.)-.5))*detail;
        base=mix(base,vec3(.012)+.05*slats,dark);
        flake*=1.-dark;coat*=1.-.75*dark;
+       // The bumper meets the wings below the lamps.
        gap=max(gap,line(y-mid.y+size.y+.075,.0035,px)*step(at.x,s)*.7);
+       base*=1.-.16*(1.-smoothstep(0.,.02,abs(y-.50)))*step(s,.62);
        vec3 bowl=vec3(.16,.17,.19);
        float strip=line(abs(q.y+q.x*.0)-size.y*.62,.011,px)*step(q.y,0.)+line(q.x+size.x*.86,.012,px);
        float eye1=length(vec2(q.x*1.+size.x*.18,q.y-.008))-size.y*.52,eye2=length(vec2(q.x-size.x*.38,q.y-.008))-size.y*.46;
@@ -507,7 +511,7 @@ void main(){
      float limit=11.5+2.*smoothstep(.0,2.5,-q.x);
      float throwLight=smoothstep(.1,1.7,ahead)*(1.-smoothstep(limit*.42,limit,ahead))/(1.+ahead*.085);
      float side=1.-smoothstep(body.y+1.5,body.y+2.4,a.x);
-     glow=vec3(.115,.122,.13)*pair*throwLight*side*(1.+.5*roadFilm);
+     glow=vec3(.15,.158,.168)*pair*throwLight*side*(1.+.5*roadFilm);
    }
    float behind=-q.y-body.x+.12;
    if(behind>0.){
