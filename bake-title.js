@@ -139,15 +139,16 @@ function plan({ distance, elevation, yaw }, { wide, top, bottom, safe, clear, mo
     if (!n?.s || stops.some((s) => apart(s, n.s) < 16)) continue;
     stops.push([...n.s, time(n.cost)]);
   }
-  const free = (q) => Math.abs(q[0]) < safe && q[1] > -top + clear.top && q[1] < bottom - clear.bottom &&
-    !((wide > 500 ? q[0] > clear.text[0] : q[0] < clear.text[0]) && q[1] > clear.text[1]) && labels.every((l) => Math.abs(l[0] - q[0]) > 62 || Math.abs(l[1] - q[1]) > 48);
+  const free = (q, gap) => Math.abs(q[0]) < safe && q[1] > -top + clear.top && q[1] < bottom - clear.bottom &&
+    !((wide > 500 ? q[0] > clear.text[0] : q[0] < clear.text[0]) && q[1] > clear.text[1]) && labels.every((l) => Math.abs(l[0] - q[0]) > gap || Math.abs(l[1] - q[1]) > gap * 0.8);
   // Each line gets its number as far out as there is room for it, and if it
   // leaves the picture on both sides, a second one well away from the first.
   const seen = routes.map(({ line, track }) => ({ line, way: track.filter((n) => n.s && n.shown).sort((a, b) => b.cost - a.cost) }));
   for (const again of [false, true]) for (const { line, way } of seen) {
     const first = labels.find((l) => l[3] === line);
     if (labels.length >= most || (again && !first)) continue;
-    const n = way.find((n) => free(n.s) && !(again && (apart(n.s, first) < 420 || n.cost < farthest * 0.25)));
+    const far = (n) => !again || (apart(n.s, first) > 420 && n.cost > farthest * 0.25);
+    const n = way.find((n) => free(n.s, 125) && far(n)) ?? way.find((n) => free(n.s, 60) && far(n));
     if (n) labels.push([...n.s, time(n.cost), line]);
   }
   const bend = (r) => r.map((p) => p.map(Math.round))
@@ -171,8 +172,8 @@ function simplify(line, tolerance = 1.7) {
 }
 
 const plans = {
-  wide: plan(firstShots.wide, { wide: 1000, top: 480, bottom: 520, safe: 800, clear: { top: 60, bottom: 90, text: [80, 180] }, most: 16 }),
-  tall: plan(firstShots.tall, { wide: 270, top: 480, bottom: 520, safe: 190, clear: { top: 60, bottom: 60, text: [100, 130] }, most: 11 }),
+  wide: plan(firstShots.wide, { wide: 1000, top: 530, bottom: 530, safe: 800, clear: { top: 95, bottom: 95, text: [80, 150] }, most: 16 }),
+  tall: plan(firstShots.tall, { wide: 270, top: 530, bottom: 530, safe: 190, clear: { top: 95, bottom: 80, text: [100, 130] }, most: 11 }),
 };
 if (process.env.TRY) {
   console.log(JSON.stringify(plans));
