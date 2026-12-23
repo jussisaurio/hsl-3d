@@ -34,7 +34,7 @@ import {spanWater} from "./island-spans.js";
 import {updateRoofSurvey} from "./roof-survey.js";
 import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
-import { lawn } from "./meadow.js";
+import { lawn, turfGLSL } from "./turf.js";
 import { decodeTexture } from "./decode-map.js";
 import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {
@@ -65,7 +65,7 @@ import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from ".
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
-import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, sunCrossing } from "./lighting.js";
+import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
 import {
   atmosphereGLSL,
   facadeTexture,
@@ -309,6 +309,7 @@ function groundMesh(entry, data, tex) {
       }),
       uniforms: {
         daylight,
+        season,
         grain,
         ...pavingUniforms,
         ...roadUniforms,
@@ -328,6 +329,7 @@ function groundMesh(entry, data, tex) {
         `
  uniform sampler2D base,duskBase;
  uniform sampler2D grain;
+ ${turfGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
  ${wetLampGLSL}
@@ -371,6 +373,7 @@ function groundMesh(entry, data, tex) {
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
  c+=(soil*.066+field*.035)*smoothstep(80.,190.,dist);
+ c=turf(c,p,dx,dy,park*(1.-water),field);
  c=harbor(eyeVector,grain,c,water);
  ${terminalPavingGLSL}
  #ifdef STATION
