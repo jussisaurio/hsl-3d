@@ -1,6 +1,6 @@
-import { WebGLRenderTarget } from "three";
+import { Frustum, Matrix4, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
-import { reportWarmup } from "./warmup-state.js";
+import { reportWarmup, warmup } from "./warmup-state.js";
 
 const frame = () => new Promise(requestAnimationFrame);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -22,64 +22,86 @@ function layoutOf(geometry) {
   return layout;
 }
 
-// Behind the title, link everything the city holds, seen or not, at once and
-// draw one triangle of each kind off screen. Later frames find it all ready.
+// Whether the opening camera sees any of it.
+const frustum = new Frustum(), view = new Matrix4();
+function inView(object, camera) {
+  if (!object.layers.test(camera.layers)) return false;
+  for (let o = object; o; o = o.parent) if (!o.visible) return false;
+  return !object.frustumCulled || frustum.intersectsObject(object);
+}
+
+// Behind the title, link what the first view shows and draw one triangle of
+// each kind off screen. The title can go then. The rest of the city follows
+// while the camera holds still over it (`holding`), where a long frame does
+// not show, or else one by one whenever `quiet` tells that nothing moves.
 // `arrived` tells when the city is complete enough to judge, and `covered`
-// whether anything still hides the work. What `later` picks
-// is not worth a longer title. That and anything the title had no time for
-// follow one by one whenever `quiet` tells that nothing moves.
-export async function firstMinute({ renderer, scene, camera, quality, arrived, covered, passes, later = () => false, quiet }) {
+// whether anything still hides the work. `minor` things are too small to be
+// missed in the first view. What `later` picks comes last of all.
+export async function firstMinute({
+  renderer, scene, camera, quality, arrived, covered, passes, later = () => false, minor = () => false, holding = () => false, quiet,
+}) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer, quality()) &&
     new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
-  const seen = new WeakMap(), kinds = new Set(), queue = [], rest = [];
+  // Objects by material and vertex layout. One material can serve several.
+  const seen = new WeakMap(), spare = new Set(), last = [], kinds = new Set(), queue = [];
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
-  let batch = 1, drawnAt = -Infinity;
+  let batch = 1, drawnAt = -Infinity, ready = false, complete = false;
   let done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
   const link = (objects) => {
+    if (!objects.length) return;
     compileCity(renderer, { traverse: (visit) => objects.forEach(visit), traverseVisible() {} }, camera, quality(), scene);
     queue.push(...objects);
   };
-  let shown = false;
+  function scan() {
+    const fresh = [];
+    spare.clear();
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    scene.traverse((object) => {
+      const { material } = object;
+      if (!material?.isMaterial || !object.geometry?.attributes.position) return;
+      const layout = layoutOf(object.geometry);
+      if (!seen.has(material)) seen.set(material, new Set());
+      if (seen.get(material).has(layout)) return;
+      if (later(material)) last.push(object);
+      // The driver builds about two at a time, so the first view goes first.
+      else if (!ready && (minor(object) || !inView(object, camera))) return void spare.add(object);
+      else {
+        total++;
+        fresh.push(object);
+      }
+      seen.get(material).add(layout);
+    });
+    link(fresh);
+  }
   try {
-    for (let scanned = -Infinity; ; await (shown ? pause(150) : frame())) {
-      if (!shown && !covered()) {
-        if (!quiet) return;
-        shown = true;
-        reportWarmup(total, total, true);
+    for (let scanned = -Infinity, still = true; ; await (still ? frame() : pause(150))) {
+      const hidden = covered(), held = !hidden && holding();
+      if (!hidden && !quiet && !held) return;
+      if (!hidden) ready = true;
+      still = hidden || held || quiet();
+      if (!still) {
+        reportWarmup(total, total, true, complete);
+        continue;
       }
-      if (shown && !queue.length && !rest.length) return;
-      if (shown && !quiet()) continue;
       const now = performance.now();
-      if (!shown && now - scanned > 100) {
+      if (!complete && now - scanned > 100) {
         scanned = now;
-        const fresh = [];
-        scene.traverse((object) => {
-          const { material } = object;
-          if (!material?.isMaterial || !object.geometry?.attributes.position) return;
-          // One material can serve meshes of several layouts.
-          const layout = layoutOf(object.geometry);
-          if (!seen.has(material)) seen.set(material, new Set());
-          if (seen.get(material).has(layout)) return;
-          seen.get(material).add(layout);
-          if (later(material)) return rest.push(object);
-          total++;
-          fresh.push(object);
-        });
-        if (fresh.length) link(fresh);
+        scan();
       }
-      if (shown && rest.length && !queue.length) link(rest.splice(0, 1));
+      if (complete && !queue.length && !hidden && !held) link(last.splice(0, 1));
       renderer.adopt();
       let left = 0;
       if (renderer.settled()) {
-        left = batch = shown || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(16, 2 * batch) : 1;
+        left = batch = complete || drawnAt === -Infinity ? 1 : now - drawnAt < 34 ? Math.min(16, 2 * batch) : 1;
       }
       for (let i = 0; left && i < queue.length; i++) {
         const object = queue[i], program = renderer.properties.get(object.material).currentProgram;
         const alive = program && object.parent && renderer.info.programs.includes(program);
         if (alive && !(program.isReady() && program.getUniforms())) continue;
         queue.splice(i--, 1);
-        done++;
+        if (!ready) done++;
         if (!alive || !target) continue;
         const kind = kindOf(program, object.material, object.geometry);
         if (kinds.has(kind)) continue;
@@ -89,10 +111,11 @@ export async function firstMinute({ renderer, scene, camera, quality, arrived, c
         left--;
       }
       if (drawnAt === now) renderer.hold();
-      const ready = arrived() && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
-      if (shown) continue;
-      reportWarmup(done, total, ready);
-      if (ready && !rest.length) return;
+      const idle = arrived() && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
+      complete ||= ready && idle && !spare.size && !warmup.following;
+      ready ||= idle;
+      reportWarmup(ready ? total : done, total, ready, complete);
+      if (complete && !last.length && !queue.length) return;
     }
   } finally {
     target?.dispose();

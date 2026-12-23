@@ -150,9 +150,12 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(mapLens.fov, 1, mapLens.near, 90000);
 scene.background = new T.Color("#314b70");
 
+// A tram is a few pixels long in the first view.
+const minor = ({ userData }) => userData.minor && !rideId;
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
 drawWhenReady(renderer, {
   hurry: covered,
+  minor,
   views: [scene, terrainLayer],
   missed(root) {
     root.overrideMaterial ? invalidateSun() : invalidateAerial();
@@ -164,7 +167,7 @@ streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapVi
 async function linked(build) {
   const group = new T.Group();
   const result = await build(group);
-  await compileCity(renderer, group, camera, mapView.quality, scene);
+  await shaders.follow(() => compileCity(renderer, group, camera, mapView.quality, scene));
   scene.add(group);
   return result;
 }
@@ -180,7 +183,7 @@ async function receiveCrowd({ near, far }) {
   await paintCrowd();
   warmup.crowd(batches);
 }
-const traffic = roadTraffic(scene, skyline, renderer, camera);
+const traffic = roadTraffic(scene, skyline, renderer, camera, () => mapView.quality);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 const skyNoise = installLook(scene);
@@ -413,7 +416,7 @@ const warmup = navigationWarmup({
   template: windowTemplate, field: primeStreetField, stops: primeStops,
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
-  allowed: () => !document.hidden && !regional && !navigating() &&
+  allowed: () => shaders.complete && !document.hidden && !regional && !navigating() &&
     !mapFocus.playing && !session.follow && !boarding.pending,
   view: () => ({ x, z, distance: dist, now: performance.now(), quality: mapView.quality }),
 });
@@ -1412,6 +1415,8 @@ function startMap(restore) {
     arrived: () => [atCentralStation(), loadFurniture()].every(Boolean),
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
+    minor,
+    holding: () => opening.holding,
     quiet: mapQuiet,
     passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
   });
@@ -1429,13 +1434,13 @@ function startMap(restore) {
     import("./market.js").then(async ({ market }) => {
       const stalls = market(terrainLayer);
       stalls.visible = false;
-      await compileCity(renderer, stalls, camera, mapView.quality, scene);
+      await shaders.follow(() => compileCity(renderer, stalls, camera, mapView.quality, scene));
       stalls.visible = true;
       wake();
     }).catch(error => console.warn("Market unavailable", error));
     import("./keisarinnankivi.js").then(async ({ memorial }) => {
       const stone = memorial();
-      await compileCity(renderer, stone, camera, mapView.quality, scene);
+      await shaders.follow(() => compileCity(renderer, stone, camera, mapView.quality, scene));
       terrainLayer.add(stone);
       wake();
     }).catch(error => console.warn("Memorial unavailable", error));

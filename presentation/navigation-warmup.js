@@ -75,7 +75,7 @@ export function navigationWarmup({
         offer(() => {
           if (attached(mesh)) draw();
         });
-    });
+    }, view().quality);
   }
 
   function attached(object) {

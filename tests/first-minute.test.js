@@ -102,3 +102,21 @@ test("one material on two vertex layouts is drawn with both", async () => {
   await run();
   assert.deepEqual(drawn.map(({ name }) => name).sort(), ["exact", "packed"]);
 });
+
+test("the title only waits for what the first view shows", async () => {
+  const { mesh, drawn, states, run, scene } = setup();
+  mesh("ground");
+  mesh("stop").visible = false;
+  mesh("behind").position.z = 500;
+  scene.updateMatrixWorld();
+  let open = false, atOpen;
+  await run({
+    covered: () => {
+      if (!open && states.slice(1).some(({ ready }) => ready)) { open = true; atOpen = drawn.map(({ name }) => name); }
+      return !open;
+    },
+    holding: () => true,
+  });
+  assert.deepEqual(atOpen, ["ground"]);
+  assert.deepEqual(drawn.map(({ name }) => name).sort(), ["behind", "ground", "stop"]);
+});

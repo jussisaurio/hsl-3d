@@ -16,7 +16,9 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
   // With nothing new to build it leaves after a second. The first visit after
   // a release takes longer, and leaving early would only freeze the city.
   const limit = 7800;
-  let opened, warm,
+  // Lift off once every shader is there, or a frame could stall on the way.
+  const patience = 5000;
+  let opened, left, warm,
     progress = 0,
     ended = false,
     playing = page.contains("first");
@@ -31,6 +33,11 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
     },
     get moving() {
       return playing && crane && opened !== undefined;
+    },
+    // The city is in view but the camera does not move yet, so nobody notices
+    // a frame that takes long.
+    get holding() {
+      return playing && crane && opened !== undefined && left === undefined;
     },
     report(state) {
       warm = state;
@@ -66,7 +73,9 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
       }
       if (!crane) return;
       // Hold still while the drawn lines dissolve into their streets.
-      const t = Math.min(1, Math.max(0, now - (opened ?? now) - 900) / 7000);
+      if (opened !== undefined && left === undefined &&
+          (now - opened > patience || (now - opened >= 900 && (!warm || (warm.complete ?? warm.ready))))) left = now;
+      const t = Math.min(1, (now - (left ?? now)) / 7000);
       const k = t * t * t * (t * (t * 6 - 15) + 10);
       if (t === 1) page.remove("first");
       const pose = {};

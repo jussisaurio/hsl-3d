@@ -10,8 +10,8 @@ const share = { time: 4, count: 8, quick: 34 };
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
 // since shadow maps and the like would keep the gap. `hurry` tells that nobody
-// is watching.
-export function drawWhenReady(renderer, { views, missed, hurry = () => false, clock = () => performance.now() }) {
+// is watching. What is `minor` then does not even ask for its program.
+export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, clock = () => performance.now() }) {
   const gl = renderer.getContext();
   const shown = new WeakSet(), waiting = new Set();
   let programs, material, vital, fence = null, depth = 0, patient = false, skipped = 0, fresh = false;
@@ -90,6 +90,10 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, cl
     vital = object.userData.vital;
     // Meshes that finish their own draw afterwards look at this first.
     renderer.missed = false;
+    if (minor(object) && hurry()) {
+      renderer.missed = true;
+      return;
+    }
     try {
       renderBufferDirect.call(renderer, camera, scene, geometry, next, object, group);
       if (shown.has(next)) return;

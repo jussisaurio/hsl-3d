@@ -203,7 +203,7 @@ const steps = {
   async open(page, url) {
     await page.goto(url);
     await page.waitForFunction(() => document.querySelector("#city")?.width > 300);
-    await page.waitForTimeout(8000);
+    await page.waitForTimeout(11000);
   },
   // Look at the city without touching it: the time for work ahead.
   async rest(page) {

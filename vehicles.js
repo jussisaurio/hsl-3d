@@ -1,3 +1,4 @@
+import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
 import { faceDepthOrigin, headFinish } from "./domain/head-parts.js";
@@ -1179,7 +1180,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         if (!mesh) return;
         mesh.visible = false;
         mesh.userData.linking = true;
-        compileCity(renderer, mesh, camera, quality(), scene).finally(() => {
+        warmup.follow(() => compileCity(renderer, mesh, camera, quality(), scene)).finally(() => {
           mesh.userData.linking = false;
         });
       });
