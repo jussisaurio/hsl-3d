@@ -19,10 +19,10 @@ function kindOf(program, { transparent, blending, alphaToCoverage, colorWrite },
 // Behind the title, link everything the city holds, seen or not, at once and
 // draw one triangle of each kind off screen. Later frames find it all ready.
 // `arrived` tells when the city is complete enough to judge, and `covered`
-// whether anything still hides the work. What `last` picks waits for the rest.
-// Kinds the title had no time for follow one by one whenever `quiet` tells
-// that nothing moves.
-export async function firstMinute({ renderer, scene, camera, quality, arrived, covered, passes, last = () => false, quiet }) {
+// whether anything still hides the work. What `later` picks
+// is not worth a longer title. That and anything the title had no time for
+// follow one by one whenever `quiet` tells that nothing moves.
+export async function firstMinute({ renderer, scene, camera, quality, arrived, covered, passes, later = () => false, quiet }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer, quality()) &&
     new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
@@ -52,13 +52,13 @@ export async function firstMinute({ renderer, scene, camera, quality, arrived, c
           const { material } = object;
           if (!material?.isMaterial || seen.has(material) || !object.geometry?.attributes.position) return;
           seen.add(material);
+          if (later(material)) return rest.push(object);
           total++;
-          (last(material) ? rest : fresh).push(object);
+          fresh.push(object);
         });
         if (fresh.length) link(fresh);
       }
-      // By now the driver has threads to spare.
-      if (rest.length && queue.length < 6 && (shown || arrived())) link(rest.splice(0));
+      if (shown && rest.length && !queue.length) link(rest.splice(0, 1));
       renderer.adopt();
       let left = 0;
       if (renderer.settled()) {
@@ -79,10 +79,10 @@ export async function firstMinute({ renderer, scene, camera, quality, arrived, c
         left--;
       }
       if (drawnAt === now) renderer.hold();
-      const ready = arrived() && renderer.settled() && !queue.length && !rest.length && !waiting && now - scanned < 100;
+      const ready = arrived() && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
       if (shown) continue;
       reportWarmup(done, total, ready);
-      if (ready) return;
+      if (ready && !rest.length) return;
     }
   } finally {
     target?.dispose();

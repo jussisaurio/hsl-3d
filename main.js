@@ -1410,7 +1410,8 @@ function startMap(restore) {
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
     arrived: () => [atCentralStation(), loadFurniture()].every(Boolean),
-    last: ({ defines }) => defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
+    // Nobody sees the inside of a vehicle from the air.
+    later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
     quiet: mapQuiet,
     passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
   });

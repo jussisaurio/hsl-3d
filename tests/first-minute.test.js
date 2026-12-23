@@ -79,14 +79,16 @@ test("the work stops, and says so, once the title is gone", async () => {
   assert(states.at(-1).ready);
 });
 
-test("interiors come last, and whatever the title missed waits for a still view", async () => {
+test("interiors do not hold the title, and what it missed waits for a still view", async () => {
   const { mesh, drawn, states, run } = setup();
   mesh("cabin");
   mesh("ground");
   mesh("wall");
   let still = 0, frames = 0;
-  await run({ last: ({ name }) => name === "cabin", covered: () => ++frames < 3, quiet: () => ++still > 2 });
+  await run({ later: ({ name }) => name === "cabin", covered: () => ++frames < 40, quiet: () => ++still > 2 });
   assert.equal(drawn.at(-1).name, "cabin");
   assert.deepEqual(drawn.map(({ name }) => name).sort(), ["cabin", "ground", "wall"]);
+  const first = states.slice(1).find(({ ready }) => ready);
+  assert.equal(first.total, 3);
   assert(states.at(-1).ready);
 });
