@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Group, MeshBasicMaterial } from "three";
-import { regionalBackdrop } from "../presentation/regional-backdrop.js";
+import { reachOut, regionalBackdrop } from "../presentation/regional-backdrop.js";
 import { regionSheets, regionSpan } from "../domain/region-grid.js";
 import { tileSize } from "../domain/grid.js";
-import { openingRegions } from "../opening-region.js";
+import { flatRegion, openingRegions } from "../opening-region.js";
 import { regionSteps } from "../terrain-grid.js";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -198,4 +198,18 @@ test("failed assembly and scene insertion roll back before retrying", async () =
   assert.equal(ground.material.map.image, full);
   map.leave();
   assert.equal(full.closed, 1);
+});
+
+test("the open sea runs on past the last sheet and stays in view there", () => {
+  const span = regionSpan, sheets = regionSheets();
+  const last = Math.max(...sheets.map((s) => s.dz));
+  const reach = (dz) => {
+    const geo = reachOut(flatRegion(span), { dz });
+    geo.computeBoundingBox();
+    return { far: geo.boundingBox.max.z, geo };
+  };
+  assert.equal(reach(last - 8).far, span);
+  const { far, geo } = reach(last);
+  assert(far > span + 50000);
+  assert(geo.boundingSphere.radius > 25000);
 });

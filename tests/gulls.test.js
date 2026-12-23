@@ -13,18 +13,17 @@ function aim(x, z, y, target) {
 }
 aim(824, 752, 240, 0);
 update(camera, 0);
-// The flock exists from the start, so its shader links before it is seen.
-const mesh = scene.children[0];
-assert.equal(mesh.visible, false);
+assert.equal(scene.children.length, 0);
 daylight.value = true;
 aim(824, 752, 600, 0);
 update(camera, 0);
 aim(824, 752, 240, 310);
 update(camera, 0);
-assert.equal(mesh.visible, false);
+assert.equal(scene.children.length, 0);
 aim(824, 752, 240, 0);
 update(camera, 0);
-assert.ok(mesh.visible && mesh.isInstancedMesh);
+const mesh = scene.children[0];
+assert.ok(mesh.isInstancedMesh);
 assert.ok(mesh.material.forceSinglePass);
 assert.ok(mesh.geometry.index.count <= 900);
 mesh.geometry.computeBoundingBox();

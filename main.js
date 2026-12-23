@@ -192,7 +192,7 @@ const updateStars = onDemand(async () => {
 },
   { needed: (share) => share > 0, ready: () => wake() });
 let weatherTool, activeWeather;
-const updateGulls = onDemand(async () => linked((await import("./gulls.js")).installGulls), {
+const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
   needed: () => daylight.value && camera.position.y < 320,
 });
 const linkedChristmas = new URLSearchParams(location.search).has("christmas");
@@ -309,7 +309,7 @@ const linkedLight = rideId
   : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
 const linkedSky = query.has("sunset")
   ? parseHelsinki("2026-06-21T21:50")
-  : parseHelsinki(query.get("sky") ?? query.get("time") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
+  : parseHelsinki(query.get("sky") ?? (query.has("aurora") ? "2026-12-24T22:30" : null), Date.now());
 if (linkedSky !== null) skyClock.set(linkedSky);
 else if (query.get("sky") === "live") skyClock.live();
 else if (linkedLight) skyClock.fixed(linkedLight !== "night");

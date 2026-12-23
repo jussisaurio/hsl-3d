@@ -119,7 +119,7 @@ vec4 atmosphere(vec3 c){
  // Inland the map fades into the haze before it ends.
  vec2 at=(cameraPosition-eyeVector).xz;
  float rim=max(max(${regionEdge.west}.-at.x,at.x-${regionEdge.east}.),${regionEdge.north}.-at.y);
- return vec4(mix(airlight(eyeVector,c),horizonColor(-normalize(eyeVector)),smoothstep(-4500.,-100.,rim)),1.);
+ return vec4(mix(airlight(eyeVector,c),horizonColor(-normalize(eyeVector)),smoothstep(-3200.,-100.,rim)),1.);
 }`;
 const buildings = new T.ShaderMaterial({
   vertexShader: tileVertex({
