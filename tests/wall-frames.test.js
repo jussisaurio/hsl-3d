@@ -70,6 +70,16 @@ test("storeys start at the pavement and penthouses keep their height", () => {
   assert.equal(roof.records[12], 0, "no shops on a roof");
 });
 
+test("no house invents a shop", () => {
+  // Only a place on the map may turn a ground floor into a shopfront.
+  const r = new Float32Array(recordFloats);
+  for (const style of Object.values(styles)) for (let i = 0; i < 200; i++) {
+    r.set([0, 0, 0, (i * 0.61803) % 1, 1, 0, 3 + (i % 45), 12 + (i % 20), 1, 1, 1, style]);
+    layoutWall(r, 0);
+    assert.equal(unpack(r[22], "shops"), 0);
+  }
+});
+
 test("every plan fits its wall", () => {
   const r = new Float32Array(recordFloats);
   for (const style of Object.values(styles)) for (let i = 0; i < 400; i++) {

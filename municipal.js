@@ -16,7 +16,6 @@ import { roofEngine } from "./roof-engine.js";
 import { roofRow, roofTexels } from "./roof-kinds.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { claimSurvey } from "./landmarks.js";
-import { prepareSigns } from "./shop-signs.js";
 import { clearWall, recordFloats, recordTexels } from "./wall-record.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -199,7 +198,7 @@ export function mountMunicipal(entry, parts, map) {
           roofLimit: { value: max[1] },
           grain: entry.ground.material.uniforms.grain,
           horizon: { value: map },
-          shopSigns: prepareSigns(), candles,
+          candles,
           wallRecords: { value: entry.tables.walls },
           roofRecords: { value: entry.tables.roofs },
           origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
