@@ -177,7 +177,7 @@ const updateStars = onDemand(async () => {
 },
   { needed: (share) => share > 0, ready: () => wake() });
 let weatherTool, activeWeather;
-const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
+const updateGulls = onDemand(async () => linked((await import("./gulls.js")).installGulls), {
   needed: () => daylight.value && camera.position.y < 320,
 });
 const switchLight = $("#lighting");

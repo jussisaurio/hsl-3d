@@ -7,6 +7,7 @@ import { domeGLSL } from "./look.js";
 export const seaGLSL = `
 uniform sampler2D waveField;
 uniform float waveTime;
+uniform vec3 winterSea; // ice in the bays, sea smoke, slack grey water
 // One pixel of sea. The sun glitter, the Fresnel term and the wave normals
 // split one slope variance between waves wider than a pixel and the rest.
 struct Sea { vec2 wind,dx,dy,slope,quick; vec4 swell,chop,fine; vec3 normal,ray; float gust,fresnel,span,variance; };
@@ -14,7 +15,7 @@ const mat2 seaTurn=mat2(.8,-.6,.6,.8);
 // Water turns green, then dark, as the bottom drops away. The depth is a
 // guess from the distance to the shore, never a sounding.
 vec3 seaBody(float depth,float floorTone){
- vec3 deep=daylight?vec3(.036,.176,.202)*skyLight:vec3(.032,.070,.110);
+ vec3 deep=daylight?mix(vec3(.036,.176,.202),vec3(.060,.118,.138),winterSea.z)*skyLight:vec3(.032,.070,.110);
  if(depth>9.)return deep;
  vec3 rock=(daylight?vec3(.41,.41,.29)*skyLight:vec3(.05,.075,.105))*floorTone;
  return mix(deep,rock,exp(-depth*vec3(.80,.52,.78)));
@@ -37,7 +38,7 @@ Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
    vec4 lines=textureGrad(waveField,(s.wind-drift*1.4)/row,wx/row,wy/row)-.5;
    streak=(lines.z+.6*lines.w)*smoothstep(.35,.8,s.span)*(1.-smoothstep(7.,18.,s.span));
  }
- s.gust=clamp(.47+squall.z*1.25+band*.105+streak*.62,0.,1.);
+ s.gust=clamp(.47+squall.z*1.25+band*.105+streak*.62,0.,1.)*(1.-.36*winterSea.z);
  s.swell=s.chop=s.fine=vec4(0.);
  // Skip each band once its waves are smaller than a pixel.
  float force=.55+.9*s.gust;
@@ -78,10 +79,22 @@ vec3 seaGlitter(Sea s,vec3 eye){
  glint=.66*(1.-exp(-1.5*glint*.21*mix(1.,spark,smoothstep(.05,.8,s.span))));
  return glint*(daylight?vec3(1.,.95,.83)*sunLight:moonlit?vec3(.46,.47,.45)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)):vec3(.035,.048,.062));
 }
+// Enclosed bays that freeze long before the open sea, as capsules in world
+// metres: Töölönlahti, Eläintarhanlahti, Kaisaniemenlahti with the sound east
+// of it, Vanhankaupunginselkä and Laajalahti.
+float seaBay(vec2 p){
+ vec4 line[5]=vec4[5](vec4(-300.,-1130.,160.,880.),vec4(306.,-634.,60.,60.),vec4(583.,-433.,581.,189.),vec4(2824.,-3417.,200.,300.),vec4(-4093.,-2081.,300.,300.));
+ float size[5]=float[5](380.,380.,270.,1000.,1500.), bay=0.;
+ for(int i=0;i<5;i++){
+   vec2 d=p-line[i].xy,l=line[i].zw;
+   bay=max(bay,1.-smoothstep(.72,1.,length(d-l*clamp(dot(d,l)/dot(l,l),0.,1.))/size[i]));
+ }
+ return bay;
+}
 vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky){
  vec3 c=seaBody(depth,floorTone);
  // Light entering a wave leaves its near side green.
- float crest=.55*s.swell.z+.62*s.chop.z+.2*s.fine.z;
+ float crest=(.55*s.swell.z+.62*s.chop.z+.2*s.fine.z)*(1.-.55*winterSea.z);
  c+=(daylight?vec3(.035,.17,.145)*skyLight*(.65+.35*sunLight.g):vec3(.02,.04,.055))*crest;
  c*=(daylight?1.13:1.28)-(daylight?.27:.56)*s.gust;
  // Steep facets and spray add a little sky to every view, so the open sea
@@ -217,28 +230,36 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
  }
  vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight:vec3(.20,.26,.34);
  sea=mix(sea,foamTone,min(.8,froth));
+ // Thin simulated ice. New ice creeps out from the shores of enclosed bays
+ // with the date; settled snow brings it to all sheltered water.
+ float ice=0., lying=0.;
  #ifdef SNOW
- // Thin simulated ice in sheltered water once the snow has settled. The
- // blurred map tells how enclosed a place is; a still field cuts the floes.
- float shelter=daylight==(dayMix>.5)?1.-2.9*dot(textureLod(base,st,5.2).rgb,vec3(-1.,0.,1.)):1.-5.6*dot(textureLod(duskBase,st,4.2).rgb,vec3(-1.,0.,1.));
- vec2 floe=wind*seaTurn, fx=dx*seaTurn, fy=dy*seaTurn;
- float sheet=textureLod(waveField,floe/1500.,3.).z-.5;
- float extent=shelter*1.5+sheet*2.1-.02-1.6*(1.-smoothstep(.45,.95,snowCover));
- if(extent>-.12){
-   vec4 plate=textureGrad(waveField,floe/173.,fx/173.,fy/173.)-.5;
-   extent+=plate.z*.30;
-   float ice=smoothstep(0.,.02+.004*s.span,extent);
-   // Refrozen cracks run between plates; near the edge they stand open.
-   float crack=1.-smoothstep(.006,.016+.011*s.span,abs(plate.z+.35*plate.w));
-   float open=smoothstep(.30,.04,extent)*(1.-smoothstep(3.,10.,s.span));
-   float dusted=smoothstep(.10,.75,extent+plate.w*.8);
-   vec3 glaze=daylight?vec3(.255,.335,.365)*skyLight:vec3(.055,.085,.13);
-   vec3 drift=daylight?vec3(.60,.655,.70)*skyLight+vec3(.12,.09,.04)*sunLight:vec3(.12,.16,.24);
-   vec3 top=mix(mix(glaze,drift,dusted),sky,.45*s.fresnel);
-   top*=1.-crack*mix(.16,.62,open);
-   sea=mix(sea,top,ice*(1.-.75*crack*open));
- }
+ lying=smoothstep(.45,.95,snowCover);
  #endif
+ if(winterSea.x>0.||lying>0.){
+   // The blurred map tells how enclosed a place is; a still field cuts the floes.
+   float shelter=daylight==(dayMix>.5)?1.-2.9*dot(textureLod(base,st,5.2).rgb,vec3(-1.,0.,1.)):1.-5.6*dot(textureLod(duskBase,st,4.2).rgb,vec3(-1.,0.,1.));
+   vec2 floe=wind*seaTurn, fx=dx*seaTurn, fy=dy*seaTurn;
+   float sheet=textureLod(waveField,floe/1500.,3.).z-.5;
+   float extent=lying>0.?shelter*1.5+sheet*2.1-1.62+1.6*lying:-1.;
+   if(winterSea.x>0.)extent=max(extent,shelter*1.3+sheet*1.3-1.12+1.35*winterSea.x-1.6*(1.-seaBay(p)));
+   if(extent>-.12){
+     vec4 plate=textureGrad(waveField,floe/173.,fx/173.,fy/173.)-.5;
+     extent+=plate.z*.30;
+     ice=smoothstep(0.,.02+.004*s.span,extent);
+     // Refrozen cracks run between plates; near the edge they stand open.
+     float crack=1.-smoothstep(.006,.016+.011*s.span,abs(plate.z+.35*plate.w));
+     float open=smoothstep(.30,.04,extent)*(1.-smoothstep(3.,10.,s.span));
+     // Without snow the new ice is bare, dark and smooth, with a little rime.
+     float dusted=smoothstep(.10,.75,extent+plate.w*.8)*mix(.16,1.,lying);
+     vec3 glaze=daylight?vec3(.255,.335,.365)*skyLight:vec3(.055,.085,.13);
+     vec3 drift=daylight?vec3(.60,.655,.70)*skyLight+vec3(.12,.09,.04)*sunLight:vec3(.12,.16,.24);
+     vec3 top=mix(mix(glaze,drift,dusted),sky,mix(.10+.7*s.fresnel,.45*s.fresnel,lying));
+     top*=1.-crack*mix(.16,.62,open);
+     ice*=(1.-.75*crack*open)*mix(.78,1.,max(lying,smoothstep(0.,.5,extent)));
+     sea=mix(sea,top,ice);
+   }
+ }
  selfLit=max(selfLit,weight);
  for(int i=0;i<boatCount;i++){
    vec2 delta=p-ferries[i].xy;
@@ -270,6 +291,16 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
    float run=power*smoothstep(.0,3.,t)*(1.-smoothstep(26.,lengthM,t));
    sea+=vec3(.045,.21,.185)*(daylight?1.:.32)*churn*run;
    sea=mix(sea,daylight?vec3(.93,.985,.99)*skyLight:vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*lace,0.,.98));
+ }
+ // Sea smoke: the open water steams into very cold air. The layer is a few
+ // metres deep, so it hides the sea at a flat angle and thins out from above.
+ if(winterSea.y>0.&&ice<1.){
+   vec2 blow=s.wind-vec2(2.1,.3)*waveTime;
+   float plume=textureGrad(waveField,blow/vec2(140.,58.),dx/vec2(140.,58.),dy/vec2(140.,58.)).z
+     +textureGrad(waveField,(blow*seaTurn)/410.,(dx*seaTurn)/410.,(dy*seaTurn)/410.).z;
+   float veil=winterSea.y*(1.-ice)*(1.-exp(-.34*smoothstep(.62,1.5,plume)/max(.02,normalize(eye).y)));
+   vec3 steam=horizonColor(normalize(vec3(-eye.x,.05,-eye.z)));
+   sea=mix(sea,daylight?mix(steam,vec3(.80,.83,.86)*skyLight,.35):steam*1.25+vec3(.03,.032,.04),.86*veil);
  }
  // Rock and granite at the waterline are dark with weed, and the swell
  // climbs over them and falls back.

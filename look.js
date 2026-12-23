@@ -1,3 +1,4 @@
+import { winterSea } from "./sea-winter.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
@@ -76,6 +77,7 @@ vec3 airlight(vec3 eye, vec3 color) {
 // Position and direction are shared across water tiles, including at the seam.
 export const wakeCapacity = 4;
 export const wakeUniforms = {
+  winterSea,
   waveField: { value: null },
   ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
   bends: { value:new Float32Array(wakeCapacity) },

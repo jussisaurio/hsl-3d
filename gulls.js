@@ -1,5 +1,6 @@
 import * as T from "three";
 import { daylight } from "./lighting.js";
+import { heightAt } from "./terrain.js";
 
 // Simulated herring gulls. Local metres over the market, South Harbour and
 // the Suomenlinna ferry approaches. Keep the low sweeps away from the obelisk
@@ -19,6 +20,17 @@ const patrols = [
   [2491, 2733, 19, 50, 41, -11.9, 3.2],
   [2509, 2732, 15, 48, 36, -10.5, 0.3],
 ];
+
+// Gulls at rest on the coping of the market quay, folded into the wind.
+// [east, south, heading]. The last three stand on the paving behind it.
+const rests = [
+  [809, 764, 2.5], [812.6, 763.9, 2.9], [829.2, 763, 2.2], [857.4, 808.9, 2.7],
+  [861, 808.7, 2.4], [868.5, 808.3, 3.1], [884.2, 807.3, 2.6], [899.4, 806.6, 2.2],
+  [921, 805.5, 2.8], [866, 803.8, 1.2], [873.5, 802.6, 3.6], [890.4, 801.9, 2.3],
+];
+// The coping stands a little above the ground behind it, as the quays do.
+const perch = (x, z, i) => i > 8 ? heightAt(x, z) :
+  Math.max(0.88, heightAt(x, z) + 0.21, heightAt(x, z - 0.95) + 0.12);
 
 // Body points along local -Z. A tapered breast, grey saddle, flared tail,
 // yellow bill and black-tipped primaries give a readable 1.42 m silhouette.
@@ -102,7 +114,7 @@ function flock() {
   geo.setAttribute(
     "bend",
     new T.InstancedBufferAttribute(
-      new Float32Array(patrols.length * 4),
+      new Float32Array((patrols.length + rests.length) * 4),
       4,
     ).setUsage(T.DynamicDrawUsage),
   );
@@ -162,7 +174,7 @@ function flock() {
         gl_FragColor = vec4(c, smoothstep(.8,2.4,d)*(1.-smoothstep(185.,285.,d)));
       }`,
   });
-  const mesh = new T.InstancedMesh(geo, material, patrols.length);
+  const mesh = new T.InstancedMesh(geo, material, patrols.length + rests.length);
   mesh.name = "Harbour gulls";
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.frustumCulled = false;
@@ -172,12 +184,15 @@ function flock() {
 export function installGulls(scene) {
   const bird = new T.Object3D(),
     sphere = new T.Sphere(bird.position, 0.8);
+  const quayside = new T.Sphere(new T.Vector3(865, 1, 788), 63);
   const clip = new T.Matrix4(),
     frustum = new T.Frustum();
-  let mesh;
+  const mesh = flock();
+  mesh.visible = false;
+  scene.add(mesh);
   return (camera, t) => {
     const eye = camera.position;
-    if (mesh) mesh.visible = false;
+    mesh.visible = false;
     if (
       !daylight.value ||
       eye.y > 320 ||
@@ -187,8 +202,10 @@ export function installGulls(scene) {
       eye.z > 3100
     )
       return;
-    let count = 0,
-      prepared = false;
+    let count = 0;
+    frustum.setFromProjectionMatrix(
+      clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
     for (let i = 0; i < patrols.length; i++) {
       const path = patrols[i];
       if ((eye.x - path[0]) ** 2 + (eye.z - path[1]) ** 2 > 390 ** 2) continue;
@@ -200,20 +217,7 @@ export function installGulls(scene) {
         s = Math.sin(angle);
       bird.position.set(x + a * c, height + 1.25 * Math.sin(drift), z + b * s);
       if (bird.position.distanceToSquared(eye) > 286 ** 2) continue;
-      if (!prepared) {
-        frustum.setFromProjectionMatrix(
-          clip.multiplyMatrices(
-            camera.projectionMatrix,
-            camera.matrixWorldInverse,
-          ),
-        );
-        prepared = true;
-      }
       if (!frustum.intersectsSphere(sphere)) continue;
-      if (!mesh) {
-        mesh = flock();
-        scene.add(mesh);
-      }
       // Bank with centripetal acceleration. The wing tips lag behind
       // the shoulders during brief bursts of flapping between glides.
       const vx = -a * omega * s,
@@ -239,6 +243,18 @@ export function installGulls(scene) {
         Math.sin(wrist),
       );
     }
+    if (quayside.center.distanceToSquared(eye) < 170 ** 2 && frustum.intersectsSphere(quayside))
+      for (let i = 0; i < rests.length; i++) {
+        const [x, z, heading] = rests[i];
+        // Now and then one shuffles round, bends down or shakes its wings.
+        const mood = Math.sin(t * 0.23 + i * 2.4), stoop = T.MathUtils.smoothstep(Math.sin(t * 0.9 + i * 1.9), 0.9, 0.99);
+        const shake = T.MathUtils.smoothstep(Math.sin(t * 0.31 + i * 3.3), 0.985, 0.999);
+        bird.position.set(x, perch(x, z, i) + 0.085, z);
+        bird.rotation.set(0.16 - 0.75 * stoop, heading + 0.35 * mood, 0, "YXZ");
+        bird.updateMatrix();
+        mesh.setMatrixAt(count, bird.matrix);
+        mesh.geometry.attributes.bend.setXYZW(count++, 0.10 + 0.5 * shake, 0.06 + 0.4 * shake, 0.02 + 0.4 * shake, -0.12 + 0.3 * shake * Math.sin(t * 19));
+      }
     if (count) {
       mesh.visible = true;
       mesh.count = count;
