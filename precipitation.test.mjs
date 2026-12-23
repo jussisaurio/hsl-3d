@@ -99,6 +99,8 @@ test("compact geometry capped and reused", () => {
 
 test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed capacity", async () => {
   const { tyreSpray } = await import("./tyre-spray.mjs");
+  const { carDesigns, carKind, wheelTrack } = await import("./domain/road-car.js");
+  const design = carDesigns[carKind(0.5)];
   const eye = { x: 0, y: 2, z: 0 },
     view = { intersectsSphere: (s) => s.center.z > -10 };
   const wet = { windX: 3, windZ: -1 };
@@ -127,11 +129,11 @@ test("Rear tyre spray respects motion, terrain, occlusion, distance and fixed ca
     assert.equal(geometry.instanceCount, 4);
     assert.equal(p.getX(0), -p.getX(1));
     assert.ok(Math.abs(Math.abs(p.getX(0)) - 1.176) < 1e-5);
-    assert.ok(Math.abs(Math.abs(p.getZ(2)) - 0.835 * 0.98) < 1e-5);
+    assert.ok(Math.abs(Math.abs(p.getZ(2)) - wheelTrack(design)) < 1e-5);
     assert.ok(Math.abs(p.getZ(0) - 3.86) < 1e-5);
     assert.ok(Math.abs(p.getY(0) - 3.925) < 1e-5);
     assert.equal(d.getY(0), -1);
-    assert.ok(p.getX(2) < -1.3);
+    assert.ok(Math.abs(p.getX(2) - design.rear) < 1e-5);
     assert.equal(d.getX(2), 1);
     assert.ok(d.getW(2) < d.getW(0));
     run(

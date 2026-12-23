@@ -1,8 +1,7 @@
 import * as T from "three";
-import { roadCar, lengthScale } from "./domain/road-car.js";
+import { carDesigns, carKind, wheelTrack } from "./domain/road-car.js";
 import { coaches } from "./domain/coach.js";
 import { visibleVehicle } from "./domain/fleet-assets.js";
-const carHalfTrack = roadCar.halfTrack * roadCar.widthScale;
 
 // One instance per rear contact patch. The quads share fixed random seeds.
 // A droplet keeps some forward velocity, so the axle pulls away as it falls.
@@ -122,9 +121,8 @@ export function tyreSpray(compact, heightAt, roofAt, layouts = coaches) {
       const dx = layout ? Math.sin(angle) : actor.dx,
         dz = layout ? -Math.cos(angle) : actor.dz;
       if (!Number.isFinite(dx + dz)) continue;
-      const rear = layout
-        ? layout.rearAxle
-        : -roadCar.rear * lengthScale(actor.shape);
+      const design = layout ? null : carDesigns[carKind(actor.shape)];
+      const rear = layout ? layout.rearAxle : -design.rear;
       const ax = x - rear * dx,
         az = z - rear * dz;
       const ground = heightAt(ax, az);
@@ -140,7 +138,7 @@ export function tyreSpray(compact, heightAt, roofAt, layouts = coaches) {
         Math.min(1, (range - distance) / 14) *
         (layout ? 1 : actor.alpha);
       if (!(power > 0.01)) continue;
-      const half = layout ? layout.wheelHalfTrack : carHalfTrack;
+      const half = layout ? layout.wheelHalfTrack : wheelTrack(design);
       const phase = layout ? 1.25 : 0.1 + 0.8 * actor.paint;
       for (let side = -1; side <= 1; side += 2) {
         const px = ax - dz * side * half,

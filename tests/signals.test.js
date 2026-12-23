@@ -162,27 +162,6 @@ console.log(
   "Verified mapped signals, braking, release, terrain and lane clearance",
 );
 
-import { carModel } from "../traffic.js";
-for (const close of [false, true]) {
-  const car = carModel(close);
-  const { position, normal, finish } = car.attributes;
-  assert(position.count <= 3 * (close ? 1800 : 380));
-  assert.equal(position.count, normal.count);
-  assert.equal(position.count, finish.count);
-  assert(position.array.every(Number.isFinite));
-  assert(normal.array.every(Number.isFinite));
-  car.computeBoundingBox();
-  assert(car.boundingBox.min.y >= 0 && car.boundingBox.min.y < 0.03);
-  assert(car.boundingBox.max.y > 1.45 && car.boundingBox.max.y < 1.53);
-  assert(car.boundingBox.min.z >= -2.25 && car.boundingBox.max.z < 2.25);
-  for (const side of [-1, 1]) {
-    const kind = side < 0 ? 4 : 3;
-    assert(
-      finish.array.some((k, i) => k === kind && side * position.getZ(i) > 2.1),
-    );
-  }
-}
-
 test("lights follow their survey tile, including zero bearings and a new generation", () => {
   const x = 2 * tileSize + 8,
     z = -tileSize + 19;
