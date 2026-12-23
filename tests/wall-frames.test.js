@@ -125,3 +125,16 @@ test("no balcony grows through the glass of the Palace", () => {
     assert.equal(seen > 0, Boolean(rails));
   }
 });
+
+test("a front cut in the middle of an edge stays one wall, neighbours stay two", () => {
+  // Below a slanted cut the front is one triangle, above it two that meet
+  // halfway along the cut.
+  const at = [[0, 0], [20, 0], [0, 16], [20, 6], [20, 16], [10, 11]];
+  const vertices = new Float32Array(at.flatMap(([x, y]) => [x, y, 0, 0, 0]));
+  const cut = { vertices, indices: Uint16Array.from([0, 1, 3, 0, 3, 2, 2, 5, 4, 5, 3, 4]) };
+  assert.equal(segmentWalls(cut).walls.length, 1);
+  assert.deepEqual([...new Set(segmentWalls(cut).owner)], [0]);
+  const beside = new Float32Array([0, 20].flatMap((x) => [[x, 0], [x + 20, 0], [x + 20, 15], [x, 15]].flatMap(([u, y]) => [u, y, 0, 0, 0])));
+  for (let i = 4; i < 8; i++) beside[i * 5 + 1] += 0.5;
+  assert.equal(segmentWalls({ vertices: beside, indices: Uint16Array.from([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]) }).walls.length, 2);
+});

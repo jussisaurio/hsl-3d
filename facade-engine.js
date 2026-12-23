@@ -56,6 +56,14 @@ void placeWall(float id,vec3 at){
 export const facadeEngine = `
 uniform sampler2D shopSigns;
 uniform highp sampler2D wallRecords;
+// Lamplight at the foot of this wall, from the map of the tile.
+float lampWash;
+vec3 lampSpill(float height,vec3 world){
+ float up=max(0.,height-4.);
+ // Close by, the lamp field adds each lamp by itself.
+ float away=mix(.42,1.,smoothstep(45.,96.,length(world.xz-cameraPosition.xz)));
+ return vec3(1.12,.64,.29)*lampWash*away/(1.+.022*up*up)+vec3(.05,.03,.016);
+}
 flat varying float wallShops;
 uniform vec4 rooms;
 flat varying vec4 wallA,wallB,wallC,wallD,wallE;
@@ -565,8 +573,10 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    light=vec3(.57,.644,.754)*ambient*shade+vec3(.150,.122,.085)*exp(-height*.11)+vec3(.68,.57,.41)*sunny;
    c=albedo*light;
  }else{
-   light=vec3(.129,.172,.288)*ambient;
-   c=(albedo+.03)*light+albedo*vec3(.62,.335,.140)*exp(-.17*max(0.,height-2.5));
+   light=vec3(.092,.125,.215)*ambient;
+   vec3 spill=lampSpill(height,world);
+   c=(albedo+.03)*light+albedo*spill;
+   light+=spill;
    vec2 away=world.xz-cameraPosition.xz;
    if(dot(away,away)<9216.)c+=albedo*localLamp(world,n,toEye,.05);
  }
@@ -598,10 +608,18 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
      // along the street reflects the sky at its end.
      vec3 ray=reflect(-toEye,n);
      float clear=smoothstep(-2.5,3.5,p.y+26.*ray.y-.85*w.size.y*w.eye.z);
-     glass=mix(glass,mix(vec3(.38,.365,.335)*skyLight,paneHeaven(ray),clear),min(1.,(polished?.62:.34)+.6*fresnel));
+     // Panes hang at slightly different angles, and some have a blind down.
+     float each=wallHash(o.id+29.),blind=polished?0.:step(.86,each)*panes;
+     vec3 opposite=mix(vec3(.17,.185,.205),vec3(.33,.325,.31),each*each)*skyLight;
+     glass=mix(glass*mix(.42,1.9,blind),mix(opposite,paneHeaven(ray),clear*(.55+.45*each)),min(1.,(polished?.62:.40-.22*blind)+.6*fresnel));
    }else if(panes<1.){
-     float warm=wallHash(vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.));
-     glass=mix(vec3(.92,.56,.26)*(.10+.50*warm*warm),glass,panes);
+     // One light stands for a group of rooms at least a pixel wide. A few
+     // bright ones carry a front across the city, where a mean would be mud.
+     vec2 cell=vec2(max(w.bay,2.),w.floorH);
+     cell*=exp2(max(vec2(0.),ceil(log2(1.4*px/cell))));
+     vec3 id=vec3(floor(p/cell),w.seed*77.);
+     float bright=wallHash(id);
+     glass=mix(mix(vec3(1.,.60,.27),vec3(1.,.83,.60),wallHash(id+17.))*(.06+3.*pow(bright,7.)*(.4+rooms.y)),glass,panes);
    }
    // Sashes cover about a fifth of an older window.
    if(!polished)glass=mix(glass,joineryPaint(w,1)*(daylight?vec3(.5,.55,.62)*ambient:vec3(.16,.19,.27)),.20);
@@ -691,7 +709,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  vec2 gx=vec2(w.px.x,0.),gy=vec2(0.,w.px.y);
  float height=p.y+w.lift;
  vec3 indirect=vec3(.62,.70,.82),c0=vec3(0.);
- vec3 warmth=vec3(.62,.335,.140)*exp(-.17*max(0.,height-2.5));
+ vec3 warmth=lampSpill(height,world);
  float inside=clamp(o.clear/foot+.5,0.,1.);
  if(inside<1.||flank!=0.){
    // Plaster shows its rain marks only. Stone and brick also vary in patches.

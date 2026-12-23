@@ -227,7 +227,7 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  sunHit*=shade;sunUsed*=shade;
  float facing=max(0.,dot(m,s));
  if(!daylight){
-   vec3 night=(albedo+.045)*vec3(.215,.290,.465)*(.80+.24*n.y)*ambient*occlusion;
+   vec3 night=(albedo+.04)*vec3(.150,.205,.345)*(.80+.24*n.y)*ambient*occlusion;
    return night+gloss*.10*vec3(.35,.46,.66)*pow(1.-clamp(eye.z,0.,1.),3.);
  }
  vec3 col=albedo*(vec3(.60,.685,.81)*(.90+.14*n.y)*ambient*occlusion+vec3(.70,.585,.42)*facing*exposure*shade);

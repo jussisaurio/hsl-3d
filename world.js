@@ -138,7 +138,9 @@ void main(){
  vec3 col;
  float sunlight=max(0.,dot(n,sunVector));
  // The horizon stores the highest projected shadow at each point.
- float blocker=textureLod(horizon,(pos.xz+n.xz*1.35)/${size}.,0.).r*255.;
+ vec2 field=textureLod(horizon,(pos.xz+n.xz*1.35)/${size}.,0.).rg;
+ float blocker=field.r*255.;
+ lampWash=field.g;
  if(daylight&&sunlight>0.)sunlight*=.07+.93*exposureAt(world,n,smoothstep(-1.5,1.5,pos.y+2.-blocker));
  if(skin>=0.){
    float ambient=1.-.19*smoothstep(0.,18.,blocker-pos.y);
@@ -460,7 +462,7 @@ function groundMesh(entry, data, tex) {
 }
 
 function horizonMap(entry, data) {
-  const map = new T.DataTexture(data.horizon, roofCells, roofCells, T.RedFormat);
+  const map = new T.DataTexture(data.horizon, roofCells, roofCells, T.RGFormat);
   map.minFilter = map.magFilter = T.LinearFilter;
   map.needsUpdate = true;
   entry.shadow = map;

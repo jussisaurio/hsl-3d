@@ -68,7 +68,9 @@ void main(){
  vec3 n=normalize(faceNormal)*(gl_FrontFacing?1.:-1.);
  vec3 view=normalize(eye);
  vec2 coord=(world.xz-origin+1.6*n.xz)/${tileSize}.;
- float blocker=textureLod(horizon,coord,0.).r*255.;
+ vec2 field=textureLod(horizon,coord,0.).rg;
+ float blocker=field.r*255.;
+ lampWash=field.g;
  float openSky=smoothstep(-1.5,2.,world.y+2.-blocker);
  // A surface that faces away reads no depth, but must record that it is unlit.
  float facing=max(dot(n,sunVector),0.);

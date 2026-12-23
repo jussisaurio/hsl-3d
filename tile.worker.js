@@ -3,6 +3,7 @@ import { paintShoals } from "./shoal.js";
 import { wetSide } from "./water-view.js";
 import { kauppatori } from "./domain/kauppatori.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
+import { streetGlow } from "./domain/street-glow.js";
 import { tileImages } from "./infrastructure/tile-images.js";
 import { tileSize as size, stationTile, localTile } from "./domain/grid.js";
 import { groundWalls } from "./wall-frames.js";
@@ -323,7 +324,6 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
           geometry.wall.buffer,
           geometry.frames.buffer,
           geometry.heights.buffer,
-          geometry.horizon.buffer,
           geometry.normals.buffer,
         ]
       : [];
@@ -341,6 +341,10 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
       grid,
       catenaryData(raw, grid, geometry.heights, curb),
     );
+    if (geometry.horizon) {
+      geometry.horizon = streetGlow(geometry.horizon, geometry.heights, curb);
+      transfer.push(geometry.horizon.buffer);
+    }
     transfer.push(railway.buffer, rails.buffer, walks.buffer, wires.buffer);
     const marked = markedStrips(raw, key, points);
     const {road, index: roadIndex, bounds: roadBounds, boxes: roadBoxes} = roadMesh(marked, grid);

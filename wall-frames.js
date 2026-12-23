@@ -13,7 +13,7 @@ export function hash(x, z) {
 
 function triangles({ vertices: v, indices }) {
   const count = indices.length / 3;
-  const normal = new Float32Array(count * 3), area = new Float32Array(count);
+  const normal = new Float32Array(count * 3), area = new Float32Array(count), sliver = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
     const a = indices[i * 3] * 5, b = indices[i * 3 + 1] * 5, c = indices[i * 3 + 2] * 5;
     const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
@@ -23,15 +23,24 @@ function triangles({ vertices: v, indices }) {
     area[i] = l / 2;
     if (l > 1e-7) normal.set([x / l, y / l, z / l], i * 3);
     else normal[i * 3 + 1] = 1;
+    // A tall, thin triangle that leans fills a crack between two fronts. Its
+    // own lean says nothing. It follows the wall it touches.
+    const rise = Math.max(v[a + 1], v[b + 1], v[c + 1]) - Math.min(v[a + 1], v[b + 1], v[c + 1]);
+    const longest = Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), Math.hypot(ux - wx, uy - wy, uz - wz));
+    const tilt = Math.abs(y) / l, level = Math.hypot(x, z);
+    if (tilt >= 0.15 && tilt < 0.5 && rise > 5 && l < 3 * longest) {
+      sliver[i] = 1;
+      normal.set([x / level, 0, z / level], i * 3);
+    }
   }
-  return { count, normal, area };
+  return { count, normal, area, sliver };
 }
 
 // Flood fill across shared edges, always comparing with the first normal,
 // so a curved front becomes facets instead of one distorted plane.
 export function segmentWalls(mesh) {
   const { vertices: v, indices } = mesh;
-  const { count, normal, area } = triangles(mesh);
+  const { count, normal, area, sliver } = triangles(mesh);
   const points = new Map(), point = new Int32Array(indices.length);
   for (let i = 0; i < indices.length; i++) {
     const o = indices[i] * 5;
@@ -50,7 +59,7 @@ export function segmentWalls(mesh) {
     if (list) list.push(i); else edges.set(key, [i]);
   }
   const owner = new Int32Array(count).fill(-1), walls = [];
-  const order = Array.from({ length: count }, (_, i) => i).filter(upright).sort((a, b) => area[b] - area[a]);
+  const order = Array.from({ length: count }, (_, i) => i).filter((i) => upright(i) && !sliver[i]).sort((a, b) => area[b] - area[a]);
   for (const first of order) {
     if (owner[first] >= 0) continue;
     const id = walls.length, members = [first];
@@ -78,7 +87,41 @@ export function segmentWalls(mesh) {
     wall.z = wall.u0 * tz + (w * nz) / l;
     walls.push(wall);
   }
-  return { owner, walls };
+  return joinFronts(owner, walls);
+}
+
+// The survey also cuts fronts where a corner of one triangle meets the middle
+// of an edge, which the fill above cannot cross. Join walls that share a plane
+// and stand on or in one another. Houses side by side only touch, and stay two.
+function joinFronts(owner, walls) {
+  const planes = new Map(), parent = walls.map((_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const depth = (w) => w.x * w.tz - w.z * w.tx;
+  for (const [i, w] of walls.entries()) {
+    const d = depth(w), slot = Math.round(d * 2);
+    for (let k = slot - 1; k <= slot + 1; k++)
+      for (const j of planes.get(k) ?? []) {
+        const o = walls[find(j)];
+        if (o.tx * w.tx + o.tz * w.tz < 0.9995 || Math.abs((w.x - o.x) * w.tz - (w.z - o.z) * w.tx) > 0.2) continue;
+        const from = w.x * o.tx + w.z * o.tz, to = from + w.u1 - w.u0;
+        const wide = Math.min(to, o.u1) - Math.max(from, o.u0);
+        const tall = Math.min(w.y1, o.y1) - Math.max(w.y0, o.y0);
+        if (wide < 1 || tall < -0.05 || find(i) === find(j)) continue;
+        // The larger wall came first and keeps its plane.
+        parent[i] = find(j);
+        const shift = o.u0;
+        o.u0 = Math.min(o.u0, from); o.u1 = Math.max(o.u1, to);
+        o.y0 = Math.min(o.y0, w.y0); o.y1 = Math.max(o.y1, w.y1);
+        o.x += (o.u0 - shift) * o.tx; o.z += (o.u0 - shift) * o.tz;
+        o.area += w.area;
+        for (const m of w.members) o.members.push(m);
+        break;
+      }
+    if (parent[i] === i) planes.set(slot, [...(planes.get(slot) ?? []), i]);
+  }
+  const place = new Map(), kept = walls.filter((_, i) => parent[i] === i && place.set(i, place.size));
+  for (let t = 0; t < owner.length; t++) if (owner[t] >= 0) owner[t] = place.get(find(owner[t]));
+  return { owner, walls: kept };
 }
 
 function survey(wall, { vertices: v, indices }, image) {
