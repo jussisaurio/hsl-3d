@@ -221,7 +221,7 @@ const loadPaint = `
      }else{
        // From a terrier to a retriever.
        float size=.62+.5*fract(dye*7.3);
-       vec3 fur=dye<.3?vec3(.06,.052,.047):dye<.55?vec3(.42,.27,.14):dye<.78?vec3(.23,.14,.085):vec3(.6,.57,.52);
+       vec3 fur=dye<.3?vec3(.095,.082,.072):dye<.55?vec3(.42,.27,.14):dye<.78?vec3(.23,.14,.085):vec3(.52,.42,.3);
        pigment=fur;
        vec3 neck=vec3(0.,.47,.33);
        if(kind==23.){
@@ -236,9 +236,11 @@ const loadPaint = `
          if(kind==3.){
            p=vec3(q.x*.105*(1.-.12*q.y),.375+q.z*(.115-.022*q.y)+.012*q.y,-q.y*.29);
            n=vec3(n.x,n.z,-n.y);
+           // A darker saddle over the back.
+           pigment=mix(fur,fur*.58,smoothstep(.1,.75,n.y));
          }else if(kind==26.){
            float t=(position.y-1.239)/.287,z=position.z+.106;
-           p=vec3(position.x*(.60-.12*t),.36+t*.25+z*.5,.17+t*.17+z*.85);
+           p=vec3(position.x*(.8-.26*t),.35+t*.25+z*.6,.15+t*.19+z*1.15);
          }else if(kind==27.){
            // The muzzle narrows and dips ahead of the brow.
            float nose=max(0.,-pocket.y);
@@ -247,16 +249,14 @@ const loadPaint = `
            pigment=mix(fur,fur*.45,smoothstep(.75,1.,nose));
          }else if(kind==21.){
            vec3 d=position-vec3(sign(position.x)*.121,1.298,.138);
-           
-           // Soft ears that fold forward from the crown.
+           // Soft ears hang from the crown beside the cheeks.
            float tip=step(0.,-d.y);
-           p=vec3(sign(position.x)*(.052+.028*tip)+d.x*.3,.655+d.y*4.,.36+d.z*(3.4-1.6*tip)+.02*tip);
-           pigment=fur*.75;
+           p=vec3(sign(position.x)*(.05+.022*tip)+d.x*.22,.615+d.y*3.3,.375+d.z*(1.5+.9*tip)+.012*tip);
+           pigment=fur*.6;
          }else if(bar){
            p=vec3(position.x*.13+.045*loop*sin(shoes.w*11.),.42+.14*loop*(1.4-loop*.4),-.26-.15*loop+(position.z+.17)*1.1);
          }else if(kind==28.){
-           p=neck+vec3(position.x*.62,(position.y-1.2)*.4+.03,(position.z+.27)*2.6);
-           pigment=vec3(.3,.05,.05);
+           ${hide}
          }else{
            // Diagonal pairs swing together.
            float stretch=.5-.5*drum.x;
@@ -492,12 +492,12 @@ export const walkerVertex = `
        float fore=kind==7.?1.-smoothstep(1.08,1.24,y):1.;
        shade=1.-.4*max(0.,-n.x*side)*(1.-.5*fore);
        // Loose swing. The elbow folds as the arm comes forward.
-       float swing=.27+.17*dice2.y+.42*run;
+       float swing=.27+.17*dice2.y+.16*run;
        float back=.05*idle+.5*stride+.5;
        float raise=swing*(stride-.12)+.03*idle-stoop-lean;
        p.x+=side*clamp((1.42-y)*2.,0.,1.)*(.022+.035*(padding-.9)+.05*max(0.,build.z-.92));
        p.x-=side*.018*fore*clamp((1.16-y)*3.,0.,1.);
-       bend(p,n,1.16,(-.2-.42*(1.-back)*pace-.06*idle-1.1*run)*fore);
+       bend(p,n,1.16,(-.2-.42*(1.-back)*pace-.06*idle-.95*run)*fore);
        bend(p,n,1.42,raise);
        // Hands with something to do reach a point in front of the body.
        vec4 hold=vec4(0.);

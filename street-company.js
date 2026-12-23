@@ -129,52 +129,69 @@ export const mayWalk = (time, offset) => {
   const t = phase(time, offset), [from, to] = walkWindow(offset);
   return t >= from && t < to;
 };
-function crossers(crossing, coats, blocked) {
+// Where someone leaves the kerb for the pavement: onto the nearest lane that
+// lies beyond it, and along that lane for as far as it is free.
+function pavement([x, z], outX, outZ, lanes, blocked, random) {
+  let best, least = 7;
+  for (const lane of lanes(x, z, 12)) {
+    if (lane.raise > 0.3 || lane.length < 9) continue;
+    const t = Math.max(0, Math.min(lane.length, (x - lane.x) * lane.dx + (z - lane.z) * lane.dz));
+    const u = lane.x + t * lane.dx - x, v = lane.z + t * lane.dz - z, d = Math.hypot(u, v);
+    if (d >= least || u * outX + v * outZ < 0) continue;
+    least = d;
+    best = { lane, t };
+  }
+  if (!best) return null;
+  const { lane, t } = best;
+  const at = (k) => [lane.x + k * lane.dx, lane.z + k * lane.dz];
+  for (const way of random() < 0.5 ? [-1, 1] : [1, -1])
+    for (const length of [16, 11, 7]) {
+      const end = t + way * length;
+      let free = end >= 0 && end <= lane.length;
+      for (let k = 0; k <= length && free; k++) free = !blocked(...at(t + way * k));
+      if (free) return [at(t), at(end)];
+    }
+  return null;
+}
+function crossers(crossing, coats, lanes, blocked) {
   const { a, b, d, dx, dz } = crossing;
   const seed = laneSeed([a.x, a.z, b.x, b.z].map((n) => Math.round(n * 1000)));
   const random = stream(seed);
   const people = [];
-  const [open, shut] = walkWindow(a.offset);
+  const [open, shut] = walkWindow(a.offset), { period } = signalPlan;
   for (let i = 0; i < 3; i++) {
     const speed = 1.25 + 0.3 * random(), side = (i - 1) * 0.85 + 0.2 * random() + 1.5 * (random() < 0.5 ? -1 : 1);
     const late = 0.5 + 0.9 * random();
-    // The route keeps its lateral offset. Beyond each kerb it turns along
-    // the pavement as far as that is free.
-    const at = (t, k) => [a.x + dx * t + dz * side - dz * k, a.z + dz * t - dx * side + dx * k];
-    const kerb = 0.7;
-    const path = [at(-kerb, 0), at(d + kerb, 0)];
-    const tail = (end) => {
-      for (const way of random() < 0.5 ? [-1, 1] : [1, -1])
-        for (const length of [16, 11, 7]) {
-          let free = true;
-          for (let k = 1; k <= length && free; k++) free = !blocked(...at(end, way * k));
-          if (free) return at(end, way * length);
-        }
-      return null;
+    const at = (t) => [a.x + dx * t + dz * side, a.z + dz * t - dx * side];
+    const kerb = 0.7, near = at(-kerb), far = at(d + kerb);
+    const from = pavement(near, -dx, -dz, lanes, blocked, random), to = pavement(far, dx, dz, lanes, blocked, random);
+    if (!from || !to) continue;
+    const took = (p, q) => {
+      const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return length < 0.4 ? 0 : (length + ramp) / speed;
     };
-    const first = tail(-kerb - 0.6), last = tail(d + kerb + 0.6);
-    if (!first || !last) continue;
-    const span = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
-    const route = [first, ...path, last];
-    const legs = [0, 1, 2].map((k) => span(route[k], route[k + 1]));
-    const times = legs.map((l) => (l + ramp) / speed);
-    if (times[1] > shut - open - late) continue;
-    const { period } = signalPlan;
+    if (took(near, far) > shut - open - late) continue;
     // Leave the first kerb at zero. The way back starts on a later green.
-    const back = Math.ceil((times[1] + 2 * times[2] + 5) / period) * period;
-    const lap = back + Math.ceil((times[1] + 2 * times[0] + 5) / period) * period;
-    const p = person(random, coats, { attendance: attendance(seed + i), prop: random() < 0.25 ? props.phone : props.none, speed });
-    p.crossing = {
-      offset: a.offset, green: open + late, shift: Math.floor((random() * lap) / period) * period, lap,
-      steps: [
-        [0, route[1], route[2], times[1]],
-        [times[1], route[2], route[3], times[2]],
-        [times[1] + times[2] + 2, route[3], route[2], times[2]],
-        [back, route[2], route[1], times[1]],
-        [back + times[1], route[1], route[0], times[0]],
-        [back + times[1] + times[0] + 2, route[0], route[1], times[0]],
-      ],
+    const steps = [];
+    let t = 0;
+    const walk = (...route) => {
+      for (let k = 1; k < route.length; k++) {
+        const time = took(route[k - 1], route[k]);
+        if (!time) continue;
+        steps.push([t, route[k - 1], route[k], time]);
+        t += time;
+      }
     };
+    walk(near, far, ...to);
+    t += 2;
+    walk(to[1], to[0], far);
+    t = Math.ceil((t + 1) / period) * period;
+    walk(far, near, ...from);
+    t += 2;
+    walk(from[1], from[0], near);
+    const lap = Math.ceil((t + 1) / period) * period;
+    const p = person(random, coats, { attendance: attendance(seed + i), prop: random() < 0.25 ? props.phone : props.none, speed });
+    p.crossing = { offset: a.offset, green: open + late, shift: Math.floor((random() * lap) / period) * period, lap, steps };
     people.push(p);
   }
   return people;
@@ -235,17 +252,21 @@ function sitters(bench, coats) {
 }
 
 export function createCompany({ warmth = () => 1 } = {}) {
-  const stops = new Map(), benches = new Map(), last = new Map();
-  let rows, crossing, listed = [], next = 0, seats = [], seatX = Infinity, seatZ = Infinity, seatsUntil = -Infinity;
+  const stops = new Map(), benches = new Map(), last = new Map(), crossing = new Map(), pedestrians = [];
+  let lanesAt = -Infinity, rows, listed = [], next = 0, seats = [], seatX = Infinity, seatZ = Infinity, seatsUntil = -Infinity;
   // Furniture and roofs arrive after the street. Ask again now and then.
   function clear(p, platform, time) {
     if (!(time < p.checked && time > p.checked - 4)) {
       p.checked = time + 1.5 + p.phase;
       p.blocked = footprintBlocked(p.ax, p.az, 0.24) || Number.isFinite(platform.roof?.(p.ax, p.az));
+      // A platform between the tracks stands above the terrain.
+      const floor = platform.height(p.ax, p.az), lift = (platform.shelterHeight?.(p.ax, p.az) ?? floor) - floor;
+      p.ground = lift > 0.001 ? 0 : 1;
+      p.y = floor + lift + shelterLayout.slab.top;
     }
     return !p.blocked;
   }
-  function collect(actors, coats, x, z, radius, time, level, platform) {
+  function collect(actors, coats, x, z, radius, time, level, platform, lanes = () => []) {
     if (rows !== platform.stops) {
       rows = platform.stops;
       const current = new Set();
@@ -267,9 +288,19 @@ export function createCompany({ warmth = () => 1 } = {}) {
       actors.push(p);
     }
     // The lights of Kaivokatu are the only ones with surveyed lamps.
-    crossing ??= platform.height ? crossings.flatMap((c) => crossers(c, coats, (u, v) =>
-      Number.isFinite(platform.roof?.(u, v)) || footprintBlocked(u, v, 0.3))) : undefined;
-    for (const p of crossing ?? []) {
+    // They wait until the pavement on both sides is there to walk on.
+    if (crossing.size < crossings.length && !(time < lanesAt && time > lanesAt - 4)) {
+      lanesAt = time + 3;
+      for (const c of crossings) {
+        if (crossing.has(c) || (c.a.x - x) ** 2 + (c.a.z - z) ** 2 > radius * radius) continue;
+        const people = crossers(c, coats, lanes, (u, v) => Number.isFinite(platform.roof?.(u, v)) || footprintBlocked(u, v, 0.3));
+        if (people.length) {
+          crossing.set(c, people);
+          pedestrians.push(...people);
+        }
+      }
+    }
+    for (const p of pedestrians) {
       if (p.attendance >= level) continue;
       followCrossing(p, time);
       if (near(p, x, z, radius)) actors.push(p);
