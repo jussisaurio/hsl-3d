@@ -1,3 +1,4 @@
+import { skipInWater } from "./mirror-cull.js";
 import {
   fixture as part,
   signalPlan as cycle,
@@ -131,6 +132,7 @@ export function signals(scene) {
     if (!batch.mesh) {
       const mesh = new T.Mesh(signalGeometry(batch.packet), material);
       mesh.layers.enable(1);
+      skipInWater(mesh);
       mesh.visible = false;
       batch.mesh = mesh;
       scene.add(mesh);

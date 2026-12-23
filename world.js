@@ -50,6 +50,7 @@ import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
 import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
+import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./optics.js";
 import { walkers } from "./street-population.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
@@ -757,6 +758,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
 // A worker packet owns its bitmaps until the corresponding texture
 // takes over. Staged and resident tiles share one teardown.
 function disposeTile(entry, packet) {
+  drainTile(entry.x, entry.y, entry.wet);
   nightGround.release(entry);
   disposeRoofs(entry);
   disposeMunicipal(entry);
@@ -837,6 +839,7 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     publish(entry, data);
+    floodTile(entry.x, entry.y, entry.wet = data.wet, data.heights);
     if (entry.range < 1600) {
       invalidateSun();
       invalidateReflection();
