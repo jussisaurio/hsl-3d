@@ -14,7 +14,6 @@ import { poseWalker } from "./simulation/walk-cycle.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { kaisaniemi } from "./station-cache.mjs";
-import { helsinkiDate } from "./domain/helsinki-day.js";
 import { sunUniforms } from "./sunlight.js";
 
 // Keep the shadow and body on the same coverage ramp.
@@ -103,7 +102,7 @@ export function installCrowd(scene) {
     return [shadows, walker];
   };
 }
-let dressedFor, december = false;
+let dressed = false;
 // By the thermometer at Kaisaniemi when it has been read for the city's own
 // time, and by the season otherwise. Helsinki is coldest at the end of January.
 function dressing(date = Date.now()) {
@@ -146,13 +145,9 @@ export function drawCrowd({x, z, range: dist, time, radius, actors},
   if (radius) {
     const wanted = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
     // A new reading changes one person at a time, not the whole street.
-    const step = dressedFor === undefined || Math.abs(wanted - chill.value) > 0.3 ? 2 : 0.0004;
+    const step = !dressed || Math.abs(wanted - chill.value) > 0.3 ? 2 : 0.0004;
     chill.value += Math.max(-step, Math.min(step, wanted - chill.value));
-    const hour = Math.floor((date ?? Date.now()) / 3600000);
-    if (hour !== dressedFor) {
-      dressedFor = hour;
-      december = helsinkiDate(hour * 3600000).month === 11;
-    }
+    dressed = true;
     crowdExtent.value.set(x,z,radius,1 - T.MathUtils.smoothstep(dist,420,crowdRange));
     // The head and clothing sheets only contribute to the 52 m batch.
     // Prefetch on approach, skipping aerial views above every pedestrian.
@@ -223,8 +218,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
       : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
-    frame.prop = p.prop === props.gifts && !december ? props.none
-      : p.face && !p.prop && p.walk < 0.05 ? props.talk : null;
+    frame.prop = p.face && !p.prop && p.walk < 0.05 ? props.talk : null;
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
       frontNear = near;

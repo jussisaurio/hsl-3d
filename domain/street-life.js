@@ -10,10 +10,8 @@ export const props = Object.freeze({
   waiting: 5,
   // Seated in the open, without a shelter's light overhead.
   bench: 6,
-  // A paper carrier bag, before Christmas only.
-  gifts: 7,
   // Stopped for a chat, with a hand that speaks.
-  talk: 8,
+  talk: 7,
 });
 export const bringsLoad = (prop) => prop > 0 && prop < props.phone;
 
@@ -27,8 +25,6 @@ const parks = [
 ];
 const squares = [[255, 330, 90], [805, 752, 95]];
 const station = [140, 395, 330];
-// The Christmas market on Senate Square and the market by the harbour.
-const markets = [[735, 530, 300], [805, 752, 220]];
 const within = ([u, v, r], x, z) => Math.max(0, 1 - Math.hypot(x - u, z - v) / r);
 export const inPark = (x, z) => parks.some((p) => within(p, x, z) > 0);
 
@@ -41,7 +37,6 @@ export function streetLife(x, z) {
     luggage: 0.012 + (park ? 0 : 0.17 * travel),
     dog: park ? 0.12 : travel > 0.5 ? 0.008 : 0.032,
     pram: park ? 0.06 : 0.018,
-    gifts: 0.17 * Math.min(1, 1.8 * Math.max(...markets.map((p) => within(p, x, z)))),
     child: park ? 0.3 : square ? 0.24 : 0.13,
     couple: park || square ? 0.42 : 0.28,
     // Those who sit, wait or stand at the lights are missing from the lanes.

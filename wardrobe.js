@@ -56,7 +56,7 @@ export function wardrobe({ rings, add }) {
       2.6,
     );
     block(21, 0.121 * s, 1.298, 0.138, 0.049, 0.022, 0.014, -s * 0.09);
-    // Hood cords and metal tips.
+    // Hood cords.
     piping(
       23,
       [
@@ -68,7 +68,6 @@ export function wardrobe({ rings, add }) {
       4,
       0.0038,
     );
-    block(24, 0.051 * s, 1.323 + 0.022 * s, 0.163, 0.008, 0.021, 0.008);
     // A stitched fold rolls over the front of a long wool coat.
     piping(
       25,

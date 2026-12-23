@@ -127,7 +127,7 @@ const headPaint = `
 // Unused pieces are clipped, keeping all outfits in one batch.
 const wardrobePaint = `
   if(kind==3.||(kind>=20.&&kind<=34.)){
-    vec3 webbing=vec3(.113,.121,.136),brass=vec3(.594,.526,.381);
+    vec3 webbing=vec3(.113,.121,.136);
     float dye=fract(gait.z*41.7+gait.w*21.3);
     vec3 canvas=dye<.33?vec3(.24,.155,.091):
       dye<.67?vec3(.103,.146,.175):vec3(.157,.17,.138);
@@ -140,14 +140,14 @@ const wardrobePaint = `
       if(position.z<-.1)p.z-=.02*(padding-1.)*10.+(hood?.026*smoothstep(1.17,1.41,p.y):0.);
     }
     if(kind==33.||kind==34.){
-      visible=!carrying&&!seated&&!gift&&dice2.x>(woman>.5?.5:.82);
+      visible=!carrying&&!seated&&dice2.x>(woman>.5?.5:.82);
       pigment=(dye<.5?vec3(.15,.085,.05):vec3(.075,.07,.074))*(kind==34.?.75:1.);
       p.xz*=kind==34.?puff(p.y,padding)*1.02:1.;
       if(kind==33.){p.x-=.04*(build.z-.9);p.z+=.03*cos(gait.x)*gait.y;}
     }
-    if(kind==23.||kind==24.||kind==26.){
+    if(kind==23.||kind==26.){
       visible=hood;
-      pigment=kind==26.?jacket*.93:kind==24.?brass:mix(jacket,webbing,.67);
+      pigment=kind==26.?jacket*.93:mix(jacket,webbing,.67);
       if(kind==26.)shade=.6+.4*smoothstep(1.29,1.5,p.y);
       if(kind==26.&&carrying){
         p.y+=.078*(1.-smoothstep(1.32,1.51,p.y));
@@ -182,27 +182,7 @@ const dogBreeds = `
 // the four small drums, wheels or paws, belong to these alone.
 const loadPaint = `
    if(kind==35.&&!load)${hide}
-   if(gift&&(kind==3.||kind==28.)){
-     // A paper carrier bag in the right hand.
-     ground=true;garment.x=36.;
-     float dye=fract(gait.z*41.7+gait.w*21.3);
-     vec3 paper=dye<.45?vec3(.44,.32,.21):dye<.6?vec3(.36,.06,.06):dye<.75?vec3(.06,.17,.12):vec3(.56,.54,.49);
-     vec3 centre=vec3(.27,.5,.03+.03*cos(gait.x)*pace);
-     if(kind==28.){
-       if(position.y<1.39)${hide}
-       float t=floor(joint.y)/3.-1.,a=fract(joint.y)*8.*1.0472;
-       p=centre+vec3(.006*cos(a),.27-.1*t*t*t*t+.006*sin(a),t*.055);
-       pigment=paper*.5;
-     }else{
-       // Square off the rounded rings.
-       vec3 q=(position-vec3(0.,1.21,-.165))/vec3(.147,.215,.092);
-       q=clamp(q.zyx*vec3(1.5,1.12,1.5),-1.,1.);
-       p=centre+q*vec3(.055,.17,.15);
-       n=abs(q.y)>.99?vec3(0.,sign(q.y),0.):normalize(vec3(q.x*step(.9,abs(q.x)),0.,q.z*step(.9,abs(q.z)))+1e-4);
-       pigment=paper;shade=q.y>.9?.45:.82+.18*q.y;
-     }
-   }
-   if(load&&(kind==3.||kind==21.||kind==23.||kind==24.||kind==27.||kind==28.||kind==35.||(kind==26.&&prop>1.5)||(kind==20.&&prop==3.))){
+   if(load&&(kind==3.||kind==21.||kind==23.||kind==27.||kind==28.||kind==35.||(kind==26.&&prop>1.5)||(kind==20.&&prop==3.))){
      ground=true;garment.x=36.;
      float dye=fract(gait.z*41.7+gait.w*21.3),wheel=joint.y;
      vec3 q=(position-vec3(0.,1.21,-.165))/vec3(.147,.215,.092);
@@ -213,7 +193,7 @@ const loadPaint = `
      if(prop==1.){
        // A trolley case, upright at rest and tipped towards the hand in motion.
        float tilt=mix(.04,.64,pace),reach=mix(.93,1.12,pace);
-       if(kind==21.||kind==23.||kind==24.||(kind==35.&&rear>.5&&joint.y<3.5))${hide}
+       if(kind==21.||kind==23.||(kind==35.&&rear>.5&&joint.y<3.5))${hide}
        p=vec3(q.x*.19,.325+q.y*.27,q.z*.115);
        pigment=dye<.3?vec3(.07,.075,.085):dye<.5?vec3(.09,.14,.22):dye<.68?vec3(.33,.09,.1):dye<.85?vec3(.1,.24,.24):vec3(.45,.39,.29);
        if(kind==27.)pigment*=.86;
@@ -226,7 +206,7 @@ const loadPaint = `
        p.yz=tip*p.yz;n.yz=tip*n.yz;
        p+=vec3(.27,0.,mix(-.1,-.25,pace)-reach*sin(tilt));
      }else if(prop==2.){
-       if(kind==23.||kind==24.)${hide}
+       if(kind==23.)${hide}
        vec3 lining=dye<.35?vec3(.16,.17,.19):dye<.6?vec3(.21,.27,.23):dye<.8?vec3(.42,.37,.31):vec3(.15,.2,.32);
        pigment=lining;
        if(kind==26.){
@@ -277,7 +257,7 @@ const loadPaint = `
          p.y+=position.z*.1-.012-.09*sin(3.14*t);
          pigment=vec3(.3,.05,.05);garment.x=36.;
        }else{
-         if(kind==24.||(kind==35.&&joint.y<3.5)||(kind==28.&&!bar))${hide}
+         if((kind==35.&&joint.y<3.5)||(kind==28.&&!bar))${hide}
          if(kind==3.){
            // Deep in the chest, tucked up at the loin.
            float t=-q.y;
@@ -323,9 +303,8 @@ const loadPaint = `
            vec2 line,along;float bulge=sin(3.1416*min(1.,t*1.04+.02));
            if(trim.w>.5){
              // Curled over the back.
-             float turn=mix(3.9,-.5,t);
-             line=vec2(cos(turn),sin(turn))*.078+vec2(.062,.058);
-             along=vec2(sin(turn),-cos(turn));
+             along=vec2(sin(3.9-4.4*t),-cos(3.9-4.4*t));
+             line=vec2(-along.y,along.x)*.078+vec2(.062,.058);
            }else{
              line=vec2(-.27*t,-.16*t+.17*t*t);
              along=normalize(vec2(-.27,-.16+.34*t));
@@ -359,12 +338,12 @@ const loadPaint = `
            float girth=hind>.5?mix(.066,.021,smoothstep(.0,.62,t)):mix(.05,.021,smoothstep(.0,.6,t));
            girth*=mix(1.,form.w,.5)*(1.+.3*trim.x*(1.-t))*mix(.55,1.,min(1.,t*4.));
            if(u>.75){girth=.03;p.z+=.012;}
+           // One strap makes two legs. Its band from paw to paw stays underground.
            if(u>.95){girth=0.;p.y-=.02;}
            p.xz+=round*girth*vec2(1.,1.+.35*(1.-t));
-           if(u>.75&&u<.95)p.y+=round.y*-.006;
            n=normalize(vec3(round.x,u>.75?-.3:.12,round.y));
            garment.w=6.;cloth=vec3(round.x*.03,1.-t,round.y*.03);
-           shade=mix(.62,1.,smoothstep(.0,.3,t))*(1.-.25*max(0.,-round.x*s));
+           shade=mix(.62,1.,smoothstep(.0,.3,t));
          }
          p=p*size+vec3(.44,0.,.14);
        }
@@ -423,7 +402,7 @@ export const walkerVertex = `
    // Above one the walk becomes a run.
    float pace=min(1.,gait.y),run=max(0.,gait.y-1.);
    float prop=grade.z,gaze=grade.w;
-   bool load=prop>.5&&prop<3.5,gift=prop==7.,ground=false,kid=axisScale.z<.8;
+   bool load=prop>.5&&prop<3.5,ground=false,kid=axisScale.z<.8;
    // Occlusion, and the distance of hair from its roots.
    float shade=1.;
    // One portrait decides the build, age, hair and dress of the whole figure.
@@ -452,7 +431,7 @@ export const walkerVertex = `
    float drop=overcoat?.13+.17*dice2.z:skirt&&top>.5?.27:style<.27&&top<.5&&dice2.z>.6?.1:-.012;
    float padding=top>1.5?.9:top>.5?.94:style<.27?1.07:1.;
    bool seated=shoes.z<-.18;waiting=seated&&prop<5.5?1.:0.;
-   bool carrying=gait.w>=.62&&!seated&&!load&&!gift;
+   bool carrying=gait.w>=.62&&!seated&&!load;
    bool hat=haircut<mix(-.1,.36,cold);
    float cut=fract(haircut*7.31);
    bool bald=!hat&&woman<.5&&age>.45&&cut<.45;
@@ -623,16 +602,15 @@ export const walkerVertex = `
        else if(prop==1.){if(side>0.)hold=vec4(1.,.27,mix(.93,.9,pace),mix(-.1,-.25,pace));}
        else if(prop==2.)hold=vec4(1.,side*.16,1.03,.34);
        else if(prop==3.){if(side>0.)hold=vec4(1.,.28,.93,.16);}
-       else if(gift&&side>0.)hold=vec4(1.,.27,.86,.03+.03*cos(gait.x)*pace);
        else if(run>.1);
        else if(checking&&side>0.)hold=vec4(1.,.055,mix(1.2,1.06,attention)+.012*stride,.285);
        else if(seated)hold=vec4(1.,side*.1,1.02,.27);
        // One hand speaks for whoever stops to talk. The others go in the
        // pockets, on the move or at least at rest.
-       else if(prop==8.&&side*(dice2.z-.4)>0.)hold=vec4(idle,side*.13,1.12+.05*talk,.25);
+       else if(prop==7.&&side*(dice2.z-.4)>0.)hold=vec4(idle,side*.13,1.12+.05*talk,.25);
        else if(cold>.45&&top<.5&&dice2.w>.16)hold=vec4(dice2.w>.55?1.:idle,side*.15*build.z,.925,.075);
        if(hold.x>0.){
-         bool pocket=!load&&!(gift&&side>0.)&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
+         bool pocket=!load&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
          if(pocket&&kind==9.)${hide}
          // Analytic two-link reach. Keep the elbow behind the hand, with a
          // small outward bend so the sleeve clears the torso and backpack.
@@ -892,9 +870,6 @@ export const walkerSurface = `
      dye*=1.-.4*clamp(gap,0.,1.)*focus;
      return .03;
    }else if(kind==3.||kind==20.||kind==27.||kind==33.){
-     float a=atan(cloth.x,cloth.z-.05);
-     relief=.0006*sin(h*534.+sin(71.*a))*cos(a*115.)*.4*(1.-smoothstep(.0012,.006,fwidth(h)));
-     dye*=1.+.05*sin(a*37.+h*31.);
      if(kind==3.)dye*=.64+.36*smoothstep(.004,.03,abs(h-1.128));
      if(kind==33.){dye*=.6+.4*smoothstep(.0,.006,abs(h-.93-.02*cos(cloth.z*20.)));gloss=.12;}
    }else if(kind==10.||kind==16.){
