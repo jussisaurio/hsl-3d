@@ -442,7 +442,8 @@ const farMaterial = new T.ShaderMaterial({
       st=vec4((${2 * atlas.spray}.+${atlas.tree[0]}.*(column+.5+.5*position.x*turn))/${atlas.width}.,
         1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,smoothstep(.3,.7,fract(row)),keep);
       toSun=vec3(turn*dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
-      vec3 leaf=mix(leafColor(seed)*.88,vec3(.30,.265,.24),bare),trunk=barkColor(-.5);
+      // Bare twigs shade one another, which a card cannot show.
+      vec3 leaf=mix(leafColor(seed)*.88,vec3(.175,.150,.130),bare),trunk=barkColor(-.5);
       #ifdef SNOW
       float load=snowCover*(bare>.5?.5:.85*smoothstep(-.7,.4,position.y));
       leaf=mix(leaf,vec3(.70,.74,.79),load);

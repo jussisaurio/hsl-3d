@@ -82,6 +82,6 @@ export function createTileScheduler({
     wants: (key) => wanted.has(key),
     // A failed street is still missing, but there is no upload to wait for.
     pending: (key) => wanted.has(key) && !active.has(key) && !retries.has(key),
-    ready: () => requests.every((entry) => active.has(entry.key)),
+    ready: (within = Infinity) => requests.every(({ key, range }) => range > within || active.has(key)),
   };
 }

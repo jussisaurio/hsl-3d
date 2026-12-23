@@ -962,7 +962,7 @@ export function streetPending(x, z) {
   const key = keyAt(x, z);
   return tiles.pending(key);
 }
-export const tilesReady = () => tiles.ready();
+export const tilesReady = (within) => tiles.ready(within);
 export function atCentralStation() {
   return active.has(stationTile);
 }

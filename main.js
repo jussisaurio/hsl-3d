@@ -1402,7 +1402,7 @@ let stationAt;
 function cityStands() {
   if (!atCentralStation()) return false;
   const now = performance.now();
-  return tilesReady() || now - (stationAt ??= now) > 1500;
+  return tilesReady(1300) || now - (stationAt ??= now) > 1500;
 }
 function startMap(restore) {
   shaders.titled = covered() && !rideId;
