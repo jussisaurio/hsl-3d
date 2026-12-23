@@ -12,6 +12,7 @@ struct Wall{
  vec2 p,size,px;     // position, extent and pixel footprint in metres
  vec3 paint,sun,eye; // sun and view in wall space: along, up, out
  float seed,style,base,floorH,bay,floors,bays,crown;
+ float lift;         // metres from the street to the foot of the wall
  vec2 pane;          // half width and height of an upper window
  float sill;
 };
@@ -28,7 +29,7 @@ Wall readWall(float id,vec3 world,vec3 n,vec3 toEye){
  Wall w;
  vec3 t=vec3(b.x,0.,b.y);
  w.p=vec2(dot(world.xz-a.xy,b.xy),world.y-a.z);
- w.size=b.zw;w.seed=a.w;w.paint=c.rgb;w.style=c.a;
+ w.size=b.zw;w.seed=a.w;w.paint=c.rgb;w.style=floor(c.a+.001);w.lift=fract(c.a+.001)*200.;
  vec3 out3=normalize(vec3(n.x,0.,n.z));
  w.sun=vec3(dot(sunVector,t),sunVector.y,dot(sunVector,out3));
  w.eye=vec3(dot(toEye,t),toEye.y,dot(toEye,out3));
@@ -36,7 +37,7 @@ Wall readWall(float id,vec3 world,vec3 n,vec3 toEye){
  w.px=vec2(length(vec2(dot(dx,t),dot(dy,t))),length(vec2(dx.y,dy.y)));
  bool low=styled(w.style,${styles.timber}),ribbon=styled(w.style,${styles.ribbon}),curtain=styled(w.style,${styles.glass}),classic=styled(w.style,${styles.classic});
  float H=w.size.y;
- w.base=H>10.5?(classic?4.7:4.2):0.;
+ w.base=H>10.5&&w.lift<3.?(classic?4.7:4.2):0.;
  w.crown=low?.35:curtain?.3:ribbon?.7:classic?1.35:.8;
  float body=max(2.4,H-w.base-w.crown);
  w.floors=max(1.,floor(body/(low?2.95:curtain?3.6:classic?3.75:3.25)+.5));
@@ -275,7 +276,7 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
  if(!blank&&fine>0.){
    h=relief(w,p);
    float e=max(.012,foot*.75);
-   m=normalize(vec3(-(relief(w,p+vec2(e,0.))-relief(w,p-vec2(e,0.)))/(2.*e),-(relief(w,p+vec2(0.,e))-relief(w,p-vec2(0.,e)))/(2.*e),1.6));
+   m=normalize(vec3(h-relief(w,p+vec2(e,0.)),h-relief(w,p+vec2(0.,e)),1.6*e));
    m=normalize(mix(vec3(0.,0.,1.),m,fine));
  }
  // Sunlight past the ledges above. The march follows the sun outwards.
@@ -294,6 +295,7 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
      shade*=1.-.9*at;
    }
  }
+ sunHit*=shade;sunUsed*=shade;
  if(street){
    vec3 granite=ribbon||curtain?vec3(.50,.51,.52):mix(vec3(.62,.58,.53),mix(w.paint,vec3(.58,.50,.46),.5),step(.5,fract(w.seed*11.)));
    albedo=granite*(1.+.28*grit*fine+.12*mottled);
@@ -315,16 +317,18 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
  // Rain runs off ledges and leaves the foot of the wall darker.
  float runs=textureGrad(grain,p*vec2(.055,.009),vec2(w.px.x*.055,0.),vec2(0.,w.px.y*.009)).r-.5;
  albedo*=1.+.05*runs*step(open,0.);
- albedo*=mix(.80,1.,smoothstep(0.,1.1,p.y));
- float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y));
+ albedo*=mix(.80,1.,smoothstep(0.,1.1,p.y+w.lift));
+ float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y+w.lift*.5));
  if(!blank)occlusion*=1.-.22*(1.-smoothstep(.0,.9,w.size.y-p.y-(classic?.42:.2)))*step(classic?.42:.2,w.size.y-p.y);
  float facing=max(0.,dot(m,w.sun));
  vec3 indirect=vec3(.62,.70,.82)*(.92+.16*m.y);
  vec3 c0;
- if(daylight)c0=albedo*(indirect*ambient*occlusion+vec3(.68,.57,.41)*facing*exposure*shade);
+ // Sunny paving throws warm light up the lower storeys.
+ vec3 bounce=vec3(.150,.122,.085)*exp(-(p.y+w.lift)*.11)*(1.-.45*m.y);
+ if(daylight)c0=albedo*(indirect*ambient*occlusion+bounce+vec3(.68,.57,.41)*facing*exposure*shade);
  else{
    c0=(albedo+.03)*vec3(.150,.200,.335)*(.86+.3*m.y)*ambient;
-   float pool=exp(-.17*max(0.,p.y-2.5));
+   float pool=exp(-.17*max(0.,p.y+w.lift-2.5));
    c0+=albedo*vec3(.62,.335,.140)*pool*(.72+.28*m.z);
    c0+=albedo*localLamp(world,normalize(n+vec3(0.,m.y*.5,0.)),toEye,.05);
  }
@@ -358,7 +362,7 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
      // Reveals take light from the open side only.
      vec2 side=abs(local)-halfSize;
      float turned=side.x>side.y?-sign(local.x)*w.sun.x:-sign(local.y)*w.sun.y;
-     glazed=trim*(daylight?indirect*.62*ambient+vec3(.60,.50,.36)*max(0.,turned)*exposure:vec3(.085,.10,.15)+vec3(.20,.115,.05)*exp(-.17*p.y));
+     glazed=trim*(daylight?indirect*.62*ambient+vec3(.60,.50,.36)*max(0.,turned)*exposure:vec3(.085,.10,.15)+vec3(.20,.115,.05)*exp(-.17*(p.y+w.lift)));
    }else{
      vec2 aa=max(w.px,vec2(.004));
      // Casements: a transom above two leaves, or a fixed frame.
@@ -381,7 +385,7 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
        vec2 back=local+w.sun.xy/w.sun.z*deep;
        sunny=smoothstep(-.02,.02,min(halfSize.x-abs(back.x),halfSize.y-abs(back.y)))*exposure*shade*w.sun.z;
      }
-     vec3 joinery=paintwork*(daylight?indirect*.80*ambient+vec3(.68,.57,.41)*sunny:vec3(.16,.19,.27)+vec3(.30,.17,.07)*exp(-.17*p.y));
+     vec3 joinery=paintwork*(daylight?indirect*.80*ambient+vec3(.68,.57,.41)*sunny:vec3(.16,.19,.27)+vec3(.30,.17,.07)*exp(-.17*(p.y+w.lift)));
      vec2 centre=q-local;
      vec2 lo=street?vec2(centre.x-halfSize.x-.2,.05):vec2(centre.x-w.bay*.5+.06,w.base+c.w*w.floorH+.12);
      vec2 hi=street?vec2(centre.x+halfSize.x+.2,w.base-.2):vec2(centre.x+w.bay*.5-.06,w.base+(c.w+1.)*w.floorH-.16);

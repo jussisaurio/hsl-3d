@@ -135,6 +135,10 @@ Press **G** or tap the yellow ticket. The games work with live reports or the la
 
 Run `npm run test:trips` for the interactive Chrome checks. Run `node tools/excursions-check.js --live` after deployment to check the published site and feed.
 
+## Buildings
+
+Building shapes come from the City of Helsinki LoD2 model. `wall-frames.js` groups its triangles into whole walls while a tile loads and measures each one. `facade-engine.js` lays out storeys, windows, mouldings, balconies and rooms from those measurements. The city's photographs only choose paint and building type. Window positions, ornament, interiors and shop names are illustrative. Landmarks and a few shopfronts are modelled separately.
+
 ## Performance
 
 `npm run perf:gate` times the app against the live release on the reference Mac with Chrome. It does not block a deployment. Run it before merging changes to rendering, shaders or frame scheduling. See [the reference workload and limits](PERFORMANCE.md) for profiling, timing and memory checks. Run `node tools/surprise-check.js` after a build for boarding, camera and telemetry checks at three screen sizes.

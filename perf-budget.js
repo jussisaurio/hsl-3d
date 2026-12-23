@@ -180,7 +180,8 @@ export const limits = {
     gpu50: 4.5,
     gpu95: 6.5,
     minWidth: 1766,
-    textures: 157,
+    // Includes one small table of wall measurements per building sheet.
+    textures: 175,
     geometries: 180,
     heap: 50,
     heapGrowth: 11,

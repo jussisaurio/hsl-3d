@@ -127,6 +127,8 @@ test("palette and lamp weights are continuous and ordered through dusk", () => {
 test("snow has its own variant, only for materials that carry it", () => {
   const make = (body) => new ShaderMaterial({ vertexShader: "void main(){}",
     fragmentShader: "uniform bool daylight;void main(){" + body + "gl_FragColor=vec4(daylight);}" });
+  setFixedLight(true);
+  followVariants();
   const roof = make("\n#ifdef SNOW\n#endif\n"), tram = make("");
   const key = roof.customProgramCacheKey(), plain = tram.customProgramCacheKey();
   const before = tram.version;
@@ -145,6 +147,7 @@ test("snow has its own variant, only for materials that carry it", () => {
 });
 
 test("snow follows measured depth, settles and melts completely", () => {
+  setSnow(0, true);
   assert.equal(coverFor(null), 0);
   assert.equal(coverFor(0), 0);
   assert(coverFor(1) > 0.2 && coverFor(1) < 0.4);

@@ -448,6 +448,16 @@ export function disposeWindows(mesh) {
   }
   delete mesh.userData.windowJob;
 }
+// Records are eight floats with the position at offset one.
+function keepWindows(records, keep) {
+  let next = 0;
+  for (let i = 0; i < records.length; i += 8) {
+    if (!keep(records[i + 1], records[i + 3])) continue;
+    if (i !== next) records.copyWithin(next, i, i + 8);
+    next += 8;
+  }
+  return records.subarray(0, next);
+}
 export function updateWindows(mesh, distance, eye) {
   if (distance > 131) {
     disposeWindows(mesh);
@@ -484,6 +494,8 @@ export function updateWindows(mesh, distance, eye) {
       job.data = readWindows(bytes);
       const front = frontageFor(mesh.name);
       if (mesh.name === westHall.page) job.data = excludeOfficeWindows(job.data, 1);
+      // A page can cover several houses. A modelled front keeps its own wall.
+      if (mesh.userData.keep) job.data = keepWindows(job.data, mesh.userData.keep);
       job.panes = windows(job.data, uniforms, eye);
       mesh.add(job.panes);
       if (uniforms.grain && needsHardware(job.data, front)) {

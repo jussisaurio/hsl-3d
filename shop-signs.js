@@ -9,7 +9,7 @@ export const signRows = words.length;
 
 export const shopSigns = { value: null };
 export function prepareSigns() {
-  if (shopSigns.value) return shopSigns;
+  if (shopSigns.value || typeof document === "undefined") return shopSigns;
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 64 * signRows;

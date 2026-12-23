@@ -134,6 +134,9 @@ vec3 airlight(vec3 eye, vec3 color) {
  haze=mix(haze,1.,smoothstep(3500.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
    color*=relight();
+   // Separate warm sun from cool shade. Surfaces without their own sun
+   // term keep the default exposure, where this is neutral.
+   color*=mix(mix(vec3(.80,.855,.955),vec3(1.145,1.075,.965),smoothstep(0.,.58,sunHit)),vec3(1.),selfLit);
    // Broken cloud cover projected in world coordinates across tile boundaries.
    vec2 p=(cameraPosition-eye).xz;
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));

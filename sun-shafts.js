@@ -36,7 +36,7 @@ uniform vec3 sunTint;
 vec3 grade(vec3 c,float shaft,float dayShare){
  c+=sunTint*shaft*max(1.-c,0.);
  c=clamp(c,0.,1.);
- c=mix(c,c*c*(3.-2.*c),mix(.10,.20,dayShare));
+ c=mix(c,c*c*(3.-2.*c),mix(.16,.30,dayShare));
  float light=dot(c,vec3(.3,.59,.11));
  float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
  c=mix(vec3(light),c,1.+mix(.10,.26,dayShare)*(1.-smoothstep(.0,.55,chroma)));

@@ -113,8 +113,10 @@ function survey(wall, { vertices: v, indices }, image) {
   // The brighter half is wall. Glass and shade are the darker end.
   const upper = samples.slice(samples.length * 0.55 | 0, Math.max(1, samples.length * 0.92 | 0) + 1);
   const mean = [0, 1, 2].map((k) => upper.reduce((s, c) => s + c[k], 0) / upper.length);
-  const blue = samples.filter((c) => c[2] > c[0] + 0.03 && luma(c) < 0.45).length / samples.length;
-  return { mean, level: luma(mean), contrast: luma(at(0.85)) - luma(at(0.2)), blue };
+  const level = luma(mean);
+  // Shaded walls photograph blue. Only a bright blue one is glass.
+  const blue = level > 0.34 ? (mean[2] - mean[0]) / level : 0;
+  return { mean, level, blue };
 }
 
 function dress(wall, look, seed) {
@@ -123,18 +125,21 @@ function dress(wall, look, seed) {
   const warmth = mean ? (mean[0] - mean[2]) / level : 0.3;
   let style = height < 7.5 && width < 15 ? styles.timber : height > 12 && seed < 0.55 ? styles.classic : styles.stucco;
   if (mean && warmth > 0.52 && level < 0.52) style = styles.brick;
-  else if (look && look.blue > 0.55 && height > 9) style = width > 14 ? styles.glass : styles.ribbon;
-  else if (look && look.blue > 0.34 && height > 9 && width > 18) style = styles.ribbon;
+  else if (look?.blue > 0.13 && height > 9) style = width > 12 ? styles.glass : styles.ribbon;
+  else if (look?.blue > 0.075 && height > 9 && width > 16) style = styles.ribbon;
   if (width < 2.1 || height < 2.6) style = styles.blank;
   const set = style === styles.brick ? bricks : paints;
   let color = set[(seed * set.length) | 0];
   if (mean) {
     // Nearest hue at equal brightness, with a little chance between ties.
+    // A wall photographed in shade says little about its paint. Lean on the
+    // seed there and on the photograph in sunlight.
+    const trust = mean[2] > mean[0] - 0.02 && !look.blue ? 0.12 : 1;
     let best = Infinity;
     for (const [i, paint] of set.entries()) {
       const l = paint[0] * 0.26 + paint[1] * 0.65 + paint[2] * 0.09;
-      let d = 0.22 * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.09 * hash(seed * 91, i);
-      for (let k = 0; k < 3; k++) d += Math.abs(paint[k] / l - mean[k] / level - [0.04, 0, -0.08][k]) * 0.3;
+      let d = 0.22 * trust * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.09 * hash(seed * 91, i);
+      for (let k = 0; k < 3; k++) d += Math.abs(paint[k] / l - mean[k] / level - [0.04, 0, -0.08][k]) * 0.3 * trust;
       if (d < best) { best = d; color = paint; }
     }
   }

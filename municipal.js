@@ -20,8 +20,9 @@ import { retainZoom, uploadSlot } from "./uploads.js";
 import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { facadeEngine } from "./facade-engine.js";
+import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { prepareSigns } from "./shop-signs.js";
-import { recordTexels } from "./wall-frames.js";
+import { recordTexels, styles } from "./wall-frames.js";
 import { heightAt } from "./terrain.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
@@ -370,7 +371,12 @@ function wallTexture(records, rows) {
     const width = records[i + 6];
     if (!width) continue;
     const x = records[i] + records[i + 4] * width * 0.5, z = records[i + 1] + records[i + 5] * width * 0.5;
-    const rise = Math.min(records[i + 7] - 2.4, heightAt(x, z) - records[i + 2]);
+    const above = heightAt(x, z) - records[i + 2];
+    if (width > 5 && hasFront(x, z)) records[i + 11] = styles.blank;
+    const rise = Math.min(records[i + 7] - 2.4, above);
+    // Penthouses and setbacks start on a roof. Keep that height, up to
+    // 98 m, in the fraction of the style.
+    records[i + 11] += Math.min(0.49, Math.max(0, -above) / 200);
     if (rise > 0) {
       records[i + 2] += rise;
       records[i + 7] -= rise;
@@ -391,6 +397,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
   for (const part of parts) part.photo ??= aerialTexture(part.bitmap);
   entry.city = [];
   for (const [part, { vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo, wall, records, recordRows }] of parts.entries()) {
+      openFronts(entry.key, { vertices, wall });
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
       geo.setDrawRange(0, indices.length);
@@ -443,6 +450,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
 export function disposeMunicipal(entry) {
   disposeNightWindows(entry);
   disposeLandmarks(entry);
+  disposeFronts(entry);
   disposeCityDetail(entry);
   entry.copper?.dispose();
   for (const mesh of entry.city || []) {
@@ -465,6 +473,7 @@ export function photoDetail(entry, x, z, distance, camera, frustum, renderer, ba
   if (!entry.city) return;
   prepareAtlas(entry, renderer, camera, baseReady);
   updateLandmarks(entry,x,z,distance);
+  updateFronts(entry, camera?.position);
   const full = entry.compact ? 1024 : 2048;
   for (const mesh of entry.city) {
     if (pending >= 2) return;

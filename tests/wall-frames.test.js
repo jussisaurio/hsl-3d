@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { recordTexels, segmentWalls, styles, wallFrames } from "../wall-frames.js";
+
+// A closed box: two triangles per side, five floats per vertex, no photograph.
+function house(w, h, d) {
+  const quads = [
+    [[0, 0, 0], [0, h, 0], [w, h, 0], [w, 0, 0]], [[w, 0, 0], [w, h, 0], [w, h, d], [w, 0, d]],
+    [[w, 0, d], [w, h, d], [0, h, d], [0, 0, d]], [[0, 0, d], [0, h, d], [0, h, 0], [0, 0, 0]],
+    [[0, h, 0], [0, h, d], [w, h, d], [w, h, 0]],
+  ];
+  // Corners are shared between walls, as in an indexed sheet.
+  const vertices = [], ids = new Map(), indices = [];
+  const at = (p) => {
+    const key = p.join();
+    if (!ids.has(key)) { ids.set(key, ids.size); vertices.push(...p, -1, 0); }
+    return ids.get(key);
+  };
+  for (const [a, b, c, e] of quads) for (const p of [a, b, c, a, c, e]) indices.push(at(p));
+  return { vertices: new Float32Array(vertices), indices: new Uint16Array(indices),
+    normals: new Int8Array((vertices.length / 5) * 4) };
+}
+
+test("triangles join into whole walls and roofs stay out", () => {
+  const { owner, walls } = segmentWalls(house(20, 15, 12));
+  assert.equal(walls.length, 4);
+  assert.deepEqual(walls.map((w) => Math.round(w.u1 - w.u0)).sort((a, b) => a - b), [12, 12, 20, 20]);
+  assert(walls.every((w) => w.y0 === 0 && w.y1 === 15 && w.members.length === 2));
+  assert.deepEqual([...owner.slice(8)], [-1, -1]);
+});
+
+test("each vertex belongs to one wall and keeps its position", () => {
+  const mesh = house(20, 15, 12), result = wallFrames(mesh);
+  for (let i = 0; i < mesh.indices.length; i++)
+    for (let k = 0; k < 3; k++)
+      assert.equal(result.vertices[result.indices[i] * 5 + k], mesh.vertices[mesh.indices[i] * 5 + k]);
+  for (let i = 0; i < result.indices.length; i += 3) {
+    const ids = [0, 1, 2].map((k) => result.wall[result.indices[i + k]]);
+    assert.equal(new Set(ids).size, 1);
+  }
+});
+
+test("records place a wall in metres and one house shares its dress", () => {
+  const { records } = wallFrames(house(20, 15, 12));
+  const rows = [0, 1, 2, 3].map((i) => [...records.slice(i * recordTexels * 4, (i + 1) * recordTexels * 4)]);
+  for (const r of rows) {
+    assert(Math.abs(Math.hypot(r[4], r[5]) - 1) < 1e-6);
+    // Both ends of the wall land on the footprint.
+    for (const u of [0, r[6]]) {
+      const x = r[0] + r[4] * u, z = r[1] + r[5] * u;
+      assert([0, 20].some((v) => Math.abs(x - v) < 1e-3) && [0, 12].some((v) => Math.abs(z - v) < 1e-3));
+    }
+    assert.equal(r[7], 15);
+    assert.deepEqual(r.slice(8), rows[0].slice(8));
+    assert.notEqual(r[11], styles.blank);
+  }
+});
