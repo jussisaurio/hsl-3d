@@ -390,7 +390,7 @@ void main(){
    vec3 h=normalize(sunVector+view);
    float broad=pow(max(0.,dot(n,h)),14.)*sun;
    c=base*light*(1.-.22*flake)+base*flake*(daylight?broad*1.1+.30*env:.35*env);
-   c=mix(c,env,min(1.,coat*(fresnel*(daylight?1.:1.7)+(daylight?0.:.16))));
+   c=mix(c,env,min(1.,coat*(fresnel*(daylight?1.15:1.7)+(daylight?.08:.16))));
    // The whole sky over a lit town reflects in a dark roof and shoulder.
    if(!daylight)c+=vec3(.040,.043,.056)*min(1.,coat)*(.35+.65*max(0.,n.y))*(1.-smoothstep(.1,.45,dot(base,vec3(.333))));
    c+=base*coat*.10*env;

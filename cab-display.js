@@ -48,12 +48,12 @@ export function cabDisplay() {
       wide(stop[2], 370, 706, 38, "#e1eff9", 118);
     }
   }
-  // The tracker moves on as soon as the vehicle stands at a stop. Inside, the
-  // sign keeps that name until the wheels turn again.
+  // The tracker moves on a few metres short of a stop, still rolling. Inside,
+  // the sign keeps that name until the vehicle has left the stop behind.
   function coming(v, stops, next) {
     if (!next || !stops?.[next.index]) return void (call = {});
     const same = call.stops === stops && call.id === v.id && call.to === v.to;
-    const waiting = same && next.index === call.index + 1 && v.speed < 2.5;
+    const waiting = same && next.index === call.index + 1 && (next.past < 14 || (next.past < 40 && v.speed < 2.5));
     if (!waiting) call = { stops, id: v.id, to: v.to, index: next.index };
     return { index: call.index, left: waiting ? 0 : next.left, waiting, requested: next.requested };
   }
