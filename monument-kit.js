@@ -319,8 +319,8 @@ export function monumentKit(lookup) {
         }
         open += cos * clear;
       }
-      let glow = 0;
-      for (const [lx, ly, lz, power, range] of lamps) {
+      let glow = 0, cool = 0;
+      for (const [lx, ly, lz, power, range, white = 0] of lamps) {
         const dx = lx - x, dy = ly - y, dz = lz - z, far = Math.hypot(dx, dy, dz);
         if (far > range * 3) continue;
         const cos = (dx * nx + dy * ny + dz * nz) / far;
@@ -332,8 +332,9 @@ export function monumentKit(lookup) {
           if (at >= 0 && solid[at]) { light *= 0.07; break; }
         }
         glow += light;
+        cool += light * white;
       }
-      out.set([finish[i], Math.round(255 * Math.min(1, open / weight)), Math.round(255 * Math.min(1, glow * 0.3)), 0], i * 4);
+      out.set([finish[i], Math.round(255 * Math.min(1, open / weight)), Math.round(255 * Math.min(1, glow * 0.3)), Math.round(255 * cool / (glow || 1))], i * 4);
     }
     return out;
   }

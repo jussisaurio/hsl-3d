@@ -13,11 +13,13 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
   },
   vertexShader: `
     uniform highp sampler2D landmarkFinishes;
-    // Finish number, open sky and floodlight, traced in the worker.
+    // Finish number, open sky, floodlight and how white that light is,
+    // traced in the worker.
     attribute vec4 finish;
     varying vec4 surface;
     varying vec3 n, p, o, on;
-    varying vec2 dial, baked;
+    varying vec2 dial;
+    varying vec3 baked;
     void main() {
       surface=texelFetch(landmarkFinishes,ivec2(int(finish.x+.5),0),0);
       p = (modelMatrix * vec4(position,1.)).xyz;
@@ -31,7 +33,7 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
         if(uv.y==0.)n=mix(mat3(modelMatrix)*vec3(0.,.935,.355),n,nearWeight);
       }
       dial = uv * 2. - 1.;
-      baked = finish.yz/255.;
+      baked = finish.yzw/255.;
       gl_Position = projectionMatrix * viewMatrix * vec4(p,1.);
     }`,
   fragmentShader: `
@@ -42,7 +44,8 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
 ${sunlightGLSL}
     varying vec4 surface;
     varying vec3 n, p, o, on;
-    varying vec2 dial, baked;
+    varying vec2 dial;
+    varying vec3 baked;
 
     float hand(vec2 dir, float len, float width, float aa) {
       float d = length(dial - dir * clamp(dot(dial,dir),-.1,len));
@@ -155,7 +158,7 @@ ${sunlightGLSL}
       vec3 ambient,light;
       // Uplights stand below and in front of the wall they wash.
       float graze=clamp(1.+1.4*(G.y-N.y),.4,1.7);
-      vec3 flood=vec3(1.62,1.2,.74)*baked.y*1.5*graze;
+      vec3 flood=mix(vec3(1.62,1.2,.74),vec3(1.36,1.33,1.24),baked.z)*baked.y*1.5*graze;
       if(daylight){
         ambient=mix(vec3(.66,.62,.56),vec3(.6,.69,.84),.5+.5*N.y)*(.24+.76*open);
         light=ambient+vec3(.66,.55,.39)*sun;
