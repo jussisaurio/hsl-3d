@@ -17,6 +17,7 @@ export const monuments = [
   site("kiasma", -120, 262, 0.05, [[-41, 16.5, -74, 51]], [-39, 16, -73, 60]),
   site("rock-church", -766, 153, 0, [[-14.5, 28.5, -32, 15.5]], [-18, 28, -33, 24]),
   site("finlandia", -300, -150, 0.287, [[-34, 36, -118, 85]], [-38, 37, -126, 88]),
+  site("music-centre", -225, 60, 0.285, [[-42, 45, -52, 45]], [-46, 45, -52, 49]),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
