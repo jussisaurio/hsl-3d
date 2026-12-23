@@ -86,8 +86,9 @@ export function segmentWalls(mesh) {
 // removes the blue afternoon shade and compression noise they contain.
 const paints = [
   [0.86, 0.74, 0.50], [0.88, 0.80, 0.63], [0.83, 0.66, 0.47], [0.80, 0.60, 0.48],
-  [0.78, 0.71, 0.60], [0.86, 0.82, 0.74], [0.72, 0.73, 0.68], [0.68, 0.72, 0.62],
-  [0.73, 0.76, 0.78], [0.79, 0.52, 0.42], [0.90, 0.87, 0.80], [0.76, 0.66, 0.58],
+  [0.78, 0.71, 0.60], [0.86, 0.82, 0.74], [0.84, 0.82, 0.77], [0.79, 0.80, 0.72],
+  [0.76, 0.79, 0.81], [0.82, 0.53, 0.42], [0.92, 0.89, 0.82], [0.80, 0.68, 0.60],
+  [0.90, 0.77, 0.58], [0.84, 0.62, 0.40], [0.88, 0.72, 0.66], [0.93, 0.85, 0.68],
 ];
 const bricks = [[0.56, 0.29, 0.22], [0.62, 0.36, 0.26], [0.50, 0.27, 0.22], [0.70, 0.52, 0.36]];
 
@@ -120,7 +121,7 @@ function dress(wall, look, seed) {
   const width = wall.u1 - wall.u0, height = wall.y1 - wall.y0;
   const mean = look?.mean, level = Math.max(0.05, look?.level ?? 0.5);
   const warmth = mean ? (mean[0] - mean[2]) / level : 0.3;
-  let style = height < 8.5 ? styles.timber : seed < 0.45 ? styles.classic : styles.stucco;
+  let style = height < 7.5 && width < 15 ? styles.timber : height > 12 && seed < 0.55 ? styles.classic : styles.stucco;
   if (mean && warmth > 0.52 && level < 0.52) style = styles.brick;
   else if (look && look.blue > 0.55 && height > 9) style = width > 14 ? styles.glass : styles.ribbon;
   else if (look && look.blue > 0.34 && height > 9 && width > 18) style = styles.ribbon;
@@ -132,7 +133,7 @@ function dress(wall, look, seed) {
     let best = Infinity;
     for (const [i, paint] of set.entries()) {
       const l = paint[0] * 0.26 + paint[1] * 0.65 + paint[2] * 0.09;
-      let d = 0.22 * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.035 * hash(seed * 91, i);
+      let d = 0.22 * Math.abs(l - Math.min(0.82, level * 1.25)) + 0.09 * hash(seed * 91, i);
       for (let k = 0; k < 3; k++) d += Math.abs(paint[k] / l - mean[k] / level - [0.04, 0, -0.08][k]) * 0.3;
       if (d < best) { best = d; color = paint; }
     }

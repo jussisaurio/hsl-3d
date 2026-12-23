@@ -20,6 +20,7 @@ import { retainZoom, uploadSlot } from "./uploads.js";
 import { updateCityDetail, disposeCityDetail } from "./city-detail.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { facadeEngine } from "./facade-engine.js";
+import { prepareSigns } from "./shop-signs.js";
 import { recordTexels } from "./wall-frames.js";
 import { heightAt } from "./terrain.js";
 import * as T from "three";
@@ -424,6 +425,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
           pageTable: entry.ground.material.uniforms.pageTable,
           resident: entry.ground.material.uniforms.resident,
           horizon: { value: map },
+          shopSigns: prepareSigns(),
           wallRecords: { value: wallTexture(records, recordRows) },
           origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
         },

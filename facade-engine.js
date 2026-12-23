@@ -1,4 +1,5 @@
 import { recordTexels, styles } from "./wall-frames.js";
+import { signRows } from "./shop-signs.js";
 import { tileSize } from "./domain/grid.js";
 
 // Architecture for one measured wall, laid out in metres from its own
@@ -6,6 +7,7 @@ import { tileSize } from "./domain/grid.js";
 // mouldings and a short march through it casts their shadows.
 export const facadeEngine = `
 uniform highp sampler2D wallRecords;
+uniform sampler2D shopSigns;
 struct Wall{
  vec2 p,size,px;     // position, extent and pixel footprint in metres
  vec3 paint,sun,eye; // sun and view in wall space: along, up, out
@@ -55,15 +57,56 @@ vec4 upperCell(Wall w,vec2 p){
  return vec4(p.x-(cell.x+.5)*w.bay,p.y-w.base-cell.y*w.floorH-w.sill-w.pane.y,cell);
 }
 // Street level openings take two bays when the wall has room.
+float streetUnit(Wall w){return w.bay*(mod(w.bays,2.)<.5?2.:1.);}
 vec4 streetCell(Wall w,vec2 p){
- float pair=mod(w.bays,2.)<.5?2.:1.,b=w.bay*pair;
+ float b=streetUnit(w);
  float k=floor(p.x/b);
  vec2 h=vec2(b*.5-(styled(w.style,${styles.classic})?.62:.42),(w.base-1.35)*.5);
  return vec4(p.x-(k+.5)*b,p.y-.42-h.y,h);
 }
+// Bays keep a symmetrical rhythm: wider windows mark the middle and the
+// second bay from each end.
+float paneHalf(Wall w,float col){
+ if(!(styled(w.style,${styles.classic})||styled(w.style,${styles.stucco})||styled(w.style,${styles.brick}))||w.bays<4.)return w.pane.x;
+ float k=min(col,w.bays-1.-col),middle=step(abs(col-.5*(w.bays-1.)),.6);
+ float accent=max(middle,fract(w.seed*23.)>.5?step(abs(k-1.),.1):0.);
+ return min(w.bay*.5-.30,w.pane.x*(1.+.62*accent));
+}
+bool arched(Wall w,float row){return styled(w.style,${styles.classic})&&fract(w.seed*5.7)>.52&&row>w.floors-1.5&&w.floors>2.;}
 float upperOpen(Wall w,vec4 c){
  if(c.w<0.||c.w>=w.floors||c.z<0.||c.z>=w.bays)return -1.;
- return min(w.pane.x-abs(c.x),w.pane.y-abs(c.y));
+ float half_=paneHalf(w,c.z);
+ float d=min(half_-abs(c.x),w.pane.y-abs(c.y));
+ if(arched(w,c.w)){
+   float spring=w.pane.y-half_;
+   if(c.y>spring)d=min(d,half_-length(vec2(c.x,c.y-spring)));
+ }
+ return d;
+}
+// Wrought iron balconies on some bays of the living floors.
+bool balcony(Wall w,float col,float row){
+ if(!(styled(w.style,${styles.classic})||styled(w.style,${styles.stucco}))||w.bays<3.||row<.5||row>w.floors-.5)return false;
+ float k=min(col,w.bays-1.-col),plan=fract(w.seed*31.);
+ if(col<0.||col>=w.bays)return false;
+ if(styled(w.style,${styles.classic})&&row>w.floors-1.5)return false;
+ return plan<.30?abs(col-.5*(w.bays-1.))<.6:plan<.55?abs(k-1.)<.1:plan<.68?mod(col,3.)==1.:false;
+}
+const float balconyDeep=.85;
+// Coverage of ironwork seen or lit through at a point on the balcony front.
+vec2 ironwork(Wall w,vec2 p,float foot){
+ vec2 cell=vec2(floor(p.x/w.bay),floor((p.y-w.base+.18)/w.floorH));
+ if(!balcony(w,cell.x,cell.y))return vec2(0.);
+ float x=p.x-(cell.x+.5)*w.bay,y=p.y-w.base-cell.y*w.floorH;
+ float wide=min(w.bay*.5-.12,1.35);
+ if(abs(x)>wide)return vec2(0.);
+ float slab=cover(y+.05,.09,foot);
+ float rail=max(cover(y-1.02,.028,foot),cover(y-.14,.018,foot));
+ float bars=cover(abs(fract(x/.115)-.5)*.115,.0085,foot)*step(.04,y)*step(y,1.02);
+ vec2 scroll=vec2((fract(x/.46)-.5)*.46,y-.56);
+ bars=max(bars,cover(length(scroll)-.15,.011,foot));
+ bars=mix(bars,.24*step(.04,y)*step(y,1.02),smoothstep(.02,.06,foot));
+ bars=max(bars,cover(abs(x)-wide+.02,.02,foot)*step(0.,y)*step(y,1.02));
+ return vec2(max(slab,max(rail,bars)),slab);
 }
 float streetOpen(Wall w,vec2 p,out vec4 c){
  c=streetCell(w,p);
@@ -110,16 +153,19 @@ float relief(Wall w,vec2 p){
  }
  bool inside=c.w>=0.&&c.w<w.floors&&c.z>=0.&&c.z<w.bays;
  if(inside){
-   vec2 a=abs(c.xy)-w.pane;
+   float wide=paneHalf(w,c.z);
+   vec2 a=abs(c.xy)-vec2(wide,w.pane.y);
+   bool arch=arched(w,c.w);
    if(classic){
-     if(max(a.x,a.y)<.17)h=.055;
+     if(arch?open>-.17:max(a.x,a.y)<.17)h=.055;
      // Sill on brackets, and a hood over the main storeys.
      if(a.x<.24&&c.y<-w.pane.y&&c.y>-w.pane.y-.15)h=.15;
      float up=c.y-w.pane.y;
      bool noble=c.w<1.5||(c.w<2.5&&w.floors>4.);
      if(noble&&a.x<.30&&up>.17&&up<.34)h=.21;
      if(c.w<.5&&up>.34&&w.seed<.72){
-       float slope=.36*(1.-abs(c.x)/(w.pane.x+.30));
+       float slope=.36*(1.-abs(c.x)/(wide+.30));
+       if(fract(w.seed*41.)>.5)slope=.34*sqrt(max(0.,1.-pow(c.x/(wide+.30),2.)));
        if(up-.34<slope)h=slope-(up-.34)<.10?.19:.08;
      }
    }else if(stucco){
@@ -188,7 +234,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,vec3 id,bool shop){
  // Curtains hang just behind the glass.
  if(!shop){
    vec2 e=(q-lo)/(hi-lo);
-   float width=.5*w.pane.x/(.5*(hi.x-lo.x));
+   float width=paneHalf(w,id.x)/(hi.x-lo.x);
    float x=abs(e.x-.5)/width;
    float drawn=h3>.86?0.:.62+.33*h2;
    if(x>drawn){
@@ -219,8 +265,8 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
  bool blank=styled(w.style,${styles.blank});
  float mottled=textureGrad(grain,p/31.,vec2(w.px.x,0.)/31.,vec2(0.,w.px.y)/31.).r-.5;
  float grit=textureGrad(grain,p/2.3,vec2(w.px.x,0.)/2.3,vec2(0.,w.px.y)/2.3).r-.5;
- vec3 albedo=w.paint*(1.+.10*mottled+.10*grit*fine);
- vec3 trim=mix(w.paint,vec3(.93,.91,.86),.55);
+ vec3 albedo=w.paint*(1.+.045*mottled+.09*grit*fine);
+ vec3 trim=mix(w.paint,vec3(.95,.93,.88),.62);
  bool street=w.base>0.&&p.y<w.base&&!blank;
  vec4 sc=vec4(0.),c=upperCell(w,p);
  float open=blank?-1.:street?streetOpen(w,p,sc):upperOpen(w,c);
@@ -238,9 +284,15 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
    float from=max(h,-.19);
    for(int i=1;i<=5;i++){
      float s=float(i)*float(i)*.032;
-     shade=min(shade,1.-smoothstep(.0,.05,relief(w,p+dir*s)-(from+s)));
+     shade=min(shade,1.-smoothstep(-.4*foot,.04+foot,relief(w,p+dir*s)-(from+s)));
    }
    shade=mix(shade,1.,smoothstep(.14,.34,foot));
+   if(w.base>0.)shade*=1.-.92*ironwork(w,p+dir*balconyDeep,max(foot,.012)).x;
+   // The slab shades a band as deep as it projects.
+   if(w.base>0.){
+     float at=ironwork(w,p+dir*balconyDeep*.5,foot).y;
+     shade*=1.-.9*at;
+   }
  }
  if(street){
    vec3 granite=ribbon||curtain?vec3(.50,.51,.52):mix(vec3(.62,.58,.53),mix(w.paint,vec3(.58,.50,.46),.5),step(.5,fract(w.seed*11.)));
@@ -261,8 +313,8 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
  }
  if(!blank&&!brick&&!timber&&h>.04&&!street)albedo=mix(albedo,trim,classic?.75:.5);
  // Rain runs off ledges and leaves the foot of the wall darker.
- float runs=textureGrad(grain,p*vec2(.35,.021),vec2(w.px.x*.35,0.),vec2(0.,w.px.y*.021)).r-.5;
- albedo*=1.+.16*runs*step(open,0.);
+ float runs=textureGrad(grain,p*vec2(.055,.009),vec2(w.px.x*.055,0.),vec2(0.,w.px.y*.009)).r-.5;
+ albedo*=1.+.05*runs*step(open,0.);
  albedo*=mix(.80,1.,smoothstep(0.,1.1,p.y));
  float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y));
  if(!blank)occlusion*=1.-.22*(1.-smoothstep(.0,.9,w.size.y-p.y-(classic?.42:.2)))*step(classic?.42:.2,w.size.y-p.y);
@@ -277,7 +329,7 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
    c0+=albedo*localLamp(world,normalize(n+vec3(0.,m.y*.5,0.)),toEye,.05);
  }
  if(blank)return c0;
- vec3 id=vec3(street?floor(p.x/max(.1,2.*sc.z+.8)):c.z,street?-1.:c.w,w.seed*211.);
+ vec3 id=vec3(street?floor(p.x/streetUnit(w)):c.z,street?-1.:c.w,w.seed*211.);
  // Average glass for walls whose windows are smaller than a pixel.
  float share=curtain?.80:ribbon?.44:clamp(4.*w.pane.x*w.pane.y/(w.bay*w.floorH),0.,.5);
  float warm=wallHash(vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.));
@@ -294,12 +346,12 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
    vec2 local,halfSize;
    if(street){
      clear=streetOpen(w,q,s2);
-     if(floor(q.x/(w.bay*2.))!=floor(p.x/(w.bay*2.))&&clear>0.&&abs(s2.x-sc.x-slip.x)>.01)clear=-1.;
+     if(floor(q.x/streetUnit(w))!=floor(p.x/streetUnit(w))){clear=-1.;s2.xy=sc.xy+slip;}
      local=s2.xy;halfSize=s2.zw;
    }else{
      c2.xy=c.xy+slip;
-     clear=min(w.pane.x-abs(c2.x),w.pane.y-abs(c2.y));
-     local=c2.xy;halfSize=w.pane;
+     clear=upperOpen(w,c2);
+     local=c2.xy;halfSize=vec2(paneHalf(w,c.z),w.pane.y);
    }
    vec3 glazed;
    if(clear<0.){
@@ -314,7 +366,8 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
      if(!street&&!curtain&&!ribbon){
        float transom=classic||brick||timber?halfSize.y*.36:99.;
        bar=cover(local.y-transom,.030,aa.y);
-       if(halfSize.x>.40)bar=max(bar,cover(local.x,.028,aa.x)*step(local.y,transom+.02));
+       float leaves=max(1.,floor(halfSize.x/.33+.5)),leaf=2.*halfSize.x/leaves;
+       if(leaves>1.)bar=max(bar,cover(mod(local.x+halfSize.x+leaf*.5,leaf)-leaf*.5,.028,aa.x)*step(local.y,transom+.02));
      }else if(street){
        float leaf=2.*halfSize.x/max(1.,floor(halfSize.x/.72+.5));
        bar=max(cover(fract(local.x/leaf+.5*step(.5,fract(floor(halfSize.x/.72+.5)*.5))-.5)*leaf-leaf*.5,.032,aa.x),cover(local.y-halfSize.y*.52,.035,aa.y));
@@ -345,12 +398,22 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
      // A name board above the shop window.
      if(street&&local.y>halfSize.y*.56&&fract(w.seed*19.+id.x*.37)>.45){
        vec3 board=mix(vec3(.10,.13,.15),mix(vec3(.42,.12,.10),vec3(.10,.27,.24),wallHash(id+9.)),.8);
-       float text=step(.42,wallHash(vec3(floor(local.x*9.),floor(local.y*10.),id.x+w.seed*31.)))*cover(local.y-halfSize.y*.78,.11,aa.y)*cover(local.x,halfSize.x*.55,aa.x);
-       glazed=mix(board*(daylight?.62+.4*sunny:.35),daylight?vec3(.86,.83,.74):vec3(1.25,.98,.62),text*(1.-smoothstep(.03,.09,foot)));
+       float tall=halfSize.y*.40,across=min(2.*halfSize.x-.24,tall*8.);
+       vec2 uv=vec2(.5-local.x/across,.5-(local.y-halfSize.y*.78)/(across*.125));
+       float word=floor(wallHash(id+23.)*${signRows}.),text=0.;
+       if(all(lessThan(abs(uv-.5),vec2(.49))))text=textureGrad(shopSigns,vec2(uv.x,(word+uv.y)/${signRows}.),vec2(w.px.x/across,0.),vec2(0.,w.px.y/(across*.125*${signRows}.))).r;
+       glazed=mix(board*(daylight?.62+.4*sunny:.35),daylight?vec3(.86,.83,.74):vec3(1.25,.98,.62),text);
      }
    }
    float inside=smoothstep(-.5,.5,open/max(foot,.003));
    c0=mix(c0,glazed,inside);
+ }
+ // Balconies stand in front of everything drawn so far.
+ if(w.base>0.&&w.eye.z>.06){
+   vec2 q=p+w.eye.xy/w.eye.z*balconyDeep;
+   vec2 iron=ironwork(w,q,foot);
+   vec3 paintwork=daylight?mix(vec3(.045,.05,.055)*(1.+1.6*w.sun.z*exposure),trim*(indirect*ambient+vec3(.6,.5,.36)*w.sun.z*exposure)*.86,iron.y):mix(vec3(.018,.021,.03),trim*vec3(.12,.14,.22),iron.y);
+   c0=mix(c0,paintwork,iron.x*panes);
  }
  return mix(mix(c0,far,p.y>w.base&&w.size.y-p.y>w.crown?share:0.),c0,panes);
 }
