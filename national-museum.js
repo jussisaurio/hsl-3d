@@ -4,7 +4,7 @@ import { massing, turned, bays } from "./massing.js";
 // slate, with the tall tower beside the entrance. Wings, eaves and ridges
 // follow the survey. Carved ornament is
 // simplified.
-const granite = [0xa59f97, 2], smooth = [0xb9b2a8], pale = [0xc4bcae, 2], brick = [0x8d5f4e, 11], slate = [0x4d5355, 14], copper = [0x6d8f80, 14],
+const granite = [0x979a9c, 2], smooth = [0xadafae], pale = [0xb9b8b2, 2], brick = [0x8d5f4e, 11], slate = [0x4d5355, 14], copper = [0x6d8f80, 14],
   glass = [0x4d565a, 3], oak = [0x33261d], bar = [0xd9d3c6];
 const foot = 8.5;
 const sash = [2, 3, bar, 0.09];

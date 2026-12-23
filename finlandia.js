@@ -4,7 +4,7 @@ import { massing, turned, bays } from "./massing.js";
 // auditorium roof above it and the congress wing with its hollowed west
 // side. Outlines and heights follow the survey and the city map. The bands
 // of windows are drawn from general knowledge of the building.
-const marble = [0xf1f0ea, 2], plain = [0xeceae3], black = [0x34383a, 2], glass = [0x4a565c, 13], dark = [0x39424a, 3],
+const marble = [0xeef2f5], plain = [0xe6ebee], black = [0x34383a, 2], glass = [0x4a565c, 13], dark = [0x39424a, 3],
   copper = [0x5d6a65, 14], gravel = [0x8b8d89], bronze = [0x3e3a34];
 const foot = 0.4;
 

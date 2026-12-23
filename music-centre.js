@@ -2,7 +2,7 @@ import { massing, turned, bays } from "./massing.js";
 
 // Helsinki Music Centre, 2011: a block clad in pre-patinated copper over a
 // glazed foyer towards the bay. Outlines and heights from the survey.
-const patina = [0x9cbdac, 14], deep = [0x6d8f80, 14], glass = [0x7f9c94, 13], clear = [0x6d7a80, 13], frame = [0x4c5a57],
+const patina = [0x9aaba1, 14], deep = [0x6f8179, 14], glass = [0x7f9c94, 13], clear = [0x6d7a80, 13], frame = [0x4c5a57],
   roof = [0x7e8a83], pale = [0xb3aca3], panel = [0x262c38, 1], stone = [0x8d9088, 2];
 const base = 1.5, low = 16.6, top = 24.4;
 const upper = turned([[26.3, 28.8], [-21.7, 29.5], [-35.8, 0.6], [-37.6, -7.5], [-39.9, -16], [-38.7, -17.9], [26.3, -49.9]]);
