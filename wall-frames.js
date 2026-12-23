@@ -118,8 +118,9 @@ function dress(wall, look, seed) {
   // Sheds and pavilions carry no street architecture.
   if (height < 7.5) style = width < 15 && !old ? styles.timber : styles.stucco;
   else if (mean && warmth > 0.52 && level < 0.52) style = styles.brick;
-  else if (look?.blue > 0.13 && height > 9) style = width > 12 ? styles.glass : styles.ribbon;
-  else if (look?.blue > 0.075 && height > 9 && width > 16) style = styles.ribbon;
+  // Shade photographs blue. Old quarters have little curtain wall to find.
+  else if (look?.blue > (old ? 0.21 : 0.13) && height > 9) style = width > 12 ? styles.glass : styles.ribbon;
+  else if (!old && look?.blue > 0.075 && height > 9 && width > 16) style = styles.ribbon;
   else if (old && height > 32) style = styles.panel;
   return { color: pickPaint(paintsOf(style), look, level, seed), style };
 }
@@ -141,15 +142,21 @@ function pickPaint(set, look, level, seed) {
 }
 
 // Corners join walls of one house. Give those a single paint and style.
-function households(walls) {
+// Compare the eaves where the walls meet, so a gable joins its long sides.
+function households(walls, { vertices: v, indices }) {
   const corners = new Map(), parent = walls.map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
   for (const [i, w] of walls.entries()) {
-    const width = w.u1 - w.u0;
-    for (const [x, z] of [[w.x, w.z], [w.x + w.tx * width, w.z + w.tz * width]]) {
-      const key = Math.round(x * 2) + "," + Math.round(z * 2), list = corners.get(key) ?? [];
-      for (const j of list) if (Math.abs(walls[j].y1 - w.y1) < 1.2) parent[find(i)] = find(j);
-      list.push(i);
+    const ends = [-Infinity, -Infinity];
+    for (const m of w.members) for (let k = 0; k < 3; k++) {
+      const o = indices[m * 3 + k] * 5, u = v[o] * w.tx + v[o + 2] * w.tz;
+      if (u < w.u0 + 0.3) ends[0] = Math.max(ends[0], v[o + 1]);
+      if (u > w.u1 - 0.3) ends[1] = Math.max(ends[1], v[o + 1]);
+    }
+    for (const [end, u] of [0, w.u1 - w.u0].entries()) {
+      const key = Math.round((w.x + w.tx * u) * 2) + "," + Math.round((w.z + w.tz * u) * 2), list = corners.get(key) ?? [];
+      for (const [j, top] of list) if (Math.abs(top - ends[end]) < 1.2) parent[find(i)] = find(j);
+      list.push([i, ends[end]]);
       corners.set(key, list);
     }
   }
@@ -158,7 +165,7 @@ function households(walls) {
 
 export function wallFrames(mesh, image) {
   const { owner, walls } = segmentWalls(mesh);
-  const home = households(walls), leaders = new Map();
+  const home = households(walls, mesh), leaders = new Map();
   for (const [i, wall] of walls.entries()) {
     const best = leaders.get(home[i]);
     if (!best || wall.area > walls[best].area) leaders.set(home[i], i);
@@ -177,20 +184,21 @@ export function wallFrames(mesh, image) {
     records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...color, own],
       i * recordFloats);
   }
-  return { ...splitVertices(mesh, owner), records, recordRows: height, walls: walls.length };
+  const whole = Uint8Array.from(walls, (w) => w.area > 0.93 * (w.u1 - w.u0) * (w.y1 - w.y0));
+  return { ...splitVertices(mesh, owner), records, recordRows: height, whole };
 }
 
 // Foundations reach below the street. Storeys start at the pavement, and
 // penthouses keep their height above it.
-export function groundWalls({ records, walls }, heightAt) {
-  for (let i = 0; i < walls; i++) {
+export function groundWalls({ records, whole }, heightAt) {
+  for (let i = 0; i < whole.length; i++) {
     const o = i * recordFloats, width = records[o + 6];
     const x = records[o] + records[o + 4] * width * 0.5, z = records[o + 1] + records[o + 5] * width * 0.5;
     const above = heightAt(x, z) - records[o + 2];
     const rise = Math.max(0, Math.min(records[o + 7] - 2.4, above));
     records[o + 2] += rise;
     records[o + 7] -= rise;
-    layoutWall(records, o, Math.max(0, -above));
+    layoutWall(records, o, Math.max(0, -above), whole[i] === 1);
   }
 }
 

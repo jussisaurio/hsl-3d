@@ -67,7 +67,8 @@ const shelter = extrude(
   [[10.1, 20, 20, 30]],
 );
 assert.ok(shelter.normals.includes(-127));
-assert.ok(shelter.uv.every((v, i) => i % 2 === 0 || v === -1));
+// An open shelter has no walls to dress.
+assert.ok(shelter.wall.every((id) => id < 0));
 assert.ok(shelter.xyz.length > build(box(10, 4)).xyz.length);
 const chase = { angle: 0.19, lift: 0 };
 const slope = clearView(
@@ -127,66 +128,61 @@ for (let i = 0; i < measured.xyz.length; i += 3) {
 }
 assert(planes >= 6);
 
-// Upper floors repeat a single balcony column per four-bay atlas repeat.
+// Every exterior edge owns one wall record in tile coordinates.
 import * as T from "three";
-import { balconyBays } from "../balcony-bays.js";
-function columns(styles) {
-  return extrude(
-    { length: styles.length, feature: (i) => box(10 + i * 10, 13) },
-    "test",
-    null,
-    null,
-    null,
-    styles,
-  ).decks;
+import { balconyColumns, recordFloats, styles } from "../wall-layout.js";
+{
+  const { frames, wall, xyz, normals } = extrude(
+    { length: 2, feature: (i) => box(10 + i * 10, 13) }, "test", null, null, null, "DI");
+  const ids = new Set(wall.filter((id) => id >= 0));
+  assert.equal(ids.size, 6); // the shared wall is omitted in both directions
+  for (let i = 0; i < wall.length; i++) {
+    if (wall[i] < 0) continue;
+    const r = frames.subarray(wall[i] * recordFloats);
+    assert.equal(r[6], 10);
+    assert.equal(r[7], 13);
+    // The outward normal and the direction along the wall share one handedness.
+    assert(Math.abs(r[5] * 127 - normals[i * 3]) < 1 && Math.abs(-r[4] * 127 - normals[i * 3 + 2]) < 1);
+    const u = (xyz[i * 3] - r[0]) * r[4] + (xyz[i * 3 + 2] - r[1]) * r[5];
+    assert(u > -0.01 && u < 10.01);
+  }
 }
-assert.equal(columns("F").length, 0);
-assert.equal(columns("B").length, 0); // fourth bay absent on this short wall
-const stack = columns("DI");
-assert.equal(stack.length, 6 * 8); // shared wall omitted in both directions
-for (let i = 0; i < stack.length; i += 8) {
-  const [x, y, z, code, nx, nz, w, h] = stack.subarray(i, i + 8);
-  assert.equal(code >> 4, 3);
-  assert.equal(code & 15, x < 20 ? 3 : 8);
-  assert.equal(h, 3.25);
-  assert(Math.abs(y - 1.15 * h) < 1e-5);
-  assert(Math.abs(w - ((10 / 3) * 104) / 128) < 1e-5);
-  assert.equal(Math.hypot(nx, nz), 1);
-  assert.equal(Math.hypot(x - (x < 20 ? 15 : 25), z - 25), 5);
-  assert((x - (x < 20 ? 15 : 25)) * nx + (z - 25) * nz > 0);
+// Balconies near the camera leave with it and return without a new buffer.
+import { wallProps } from "../wall-props.js";
+{
+  const frames = new Float32Array(256 * recordFloats);
+  frames.set([10, 20, 0, 0.4, 1, 0, 30, 16, 0.8, 0.8, 0.8, styles.panel], 0);
+  let seed = 0;
+  const { layoutWall } = await import("../wall-layout.js");
+  const stacks = () => { const list = []; balconyColumns(frames, 0, (...v) => list.push(v)); return list; };
+  while (!stacks().length && seed < 1) { frames[3] = seed += 0.01; layoutWall(frames, 0); }
+  const expected = stacks().reduce((n, v) => n + (v[3] >> 4), 0);
+  assert(expected > 3);
+  for (const [x, , z, , nx, nz] of stacks()) {
+    assert(x > 10 && x < 40 && z === 20);
+    assert.deepEqual([nx, nz], [0, -1]);
+  }
+  const entry = {
+    x: -1, y: 1, group: new T.Group(), frames: { image: { data: frames } },
+    ground: { material: { uniforms: { grain: { value: null } } } },
+  };
+  const props = wallProps(entry), cam = { position: new T.Vector3(-1190, 4, 1230) };
+  props.update(cam);
+  const mesh = entry.group.children.find((m) => m.name === "Balconies"), attr = mesh.geometry.getAttribute("anchor");
+  assert.equal(mesh.geometry.instanceCount, expected);
+  const revision = attr.data.version;
+  cam.position.x += 10;
+  props.update(cam);
+  assert.equal(attr.data.version, revision);
+  cam.position.x += 400;
+  props.update(cam);
+  assert.equal(mesh.visible, false);
+  cam.position.x -= 410;
+  props.update(cam);
+  assert.equal(mesh.visible, true);
+  props.hide();
+  assert.equal(mesh.visible, false);
 }
-const entry = {
-  ground: {
-    position: new T.Vector3(-1216, 0, 1216),
-    material: { uniforms: { grain: { value: null } } },
-  },
-  group: new T.Group(),
-};
-const update = balconyBays(entry, stack);
-const cam = { position: new T.Vector3() };
-update(cam);
-assert(!entry.decks);
-cam.position.set(-1196, 4, 1241);
-update(cam);
-const decks = entry.decks.geometry,
-  attr = decks.getAttribute("anchor");
-assert.equal(decks.instanceCount, 18);
-const revision = attr.data.version;
-for (let i = 0; i < 18; i++) {
-  assert.equal(attr.getW(i), stack[Math.floor(i / 3) * 8 + 3] & 15);
-  assert(Math.abs(attr.getY(i) - (1.15 + (i % 3)) * 3.25) < 1e-5);
-}
-cam.position.x += 10;
-update(cam);
-assert.equal(attr.data.version, revision);
-cam.position.x += 300;
-update(cam);
-assert.equal(entry.decks.visible, false);
-cam.position.x -= 310;
-update(cam);
-assert.equal(entry.decks.visible, true);
-assert.equal(entry.group.children.length, 1);
-assert.equal(decks.instanceCount, 18);
 
 // A roof is still solid for flights and shadows when the street beneath
 // is open. Ground clearance must not erase a separate overlapping wall.

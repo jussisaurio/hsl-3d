@@ -96,7 +96,7 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
       }else if(kind.x==2.)color=glass?vec3(.42,.44,.46):vec3(.22,.24,.25);
       else if(glass){
         color=vec3(.34,.44,.48);
-        alpha=.62+.3*cover((fract(u/.9)-.5)*.9,.018,aa);
+        alpha=.5+.4*cover((fract(u/.9)-.5)*.9,.018,aa);
       }else{
         // Ribbed or flat fronts in the colour of the house.
         float rib=finish.w>.5?(fract(u*9.)-.5)*(1.-smoothstep(.03,.09,aa)):0.;
@@ -107,7 +107,7 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
       if(glass&&kind.x>.5){
         vec3 view=normalize(eye);
         float angle=1.-max(0.,dot(view,n));
-        color+=horizonColor(reflect(-view,n))*(.14+.5*angle*angle*angle)*(daylight?1.:.5);
+        color+=horizonColor(reflect(-view,n))*(.10+.5*angle*angle*angle)*(daylight?1.:.5);
       }
       // Strings of lights along the rail in December.
       if(season>.5&&fract(finish.w*37.)>.62&&kind.x==1.){
@@ -124,8 +124,8 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
 
 let pools;
 const poolMaterial = () => (pools ??= new T.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-  polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -24,
+  transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+  polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -3000,
   uniforms: { daylight },
   vertexShader: `
     attribute vec4 anchor,span,paint;
@@ -254,7 +254,7 @@ export function wallProps(entry) {
           a += ox; b += oz;
           if ((x - a) ** 2 + (z - b) ** 2 > reach * reach) return;
           const h = heightAt(a, b), t = (heightAt(a + nz, b - nx) - h), out = heightAt(a + nx, b + nz) - h;
-          lights.push(a, h + 0.1, b, width, nx, nz, t, out, 0.34, 0.185 + warm * 0.05, 0.075 + warm * 0.06, 1);
+          lights.push(a, h + 0.1, b, width, nx, nz, t, out, 0.42, 0.235 + warm * 0.06, 0.095 + warm * 0.07, 1);
         });
       }
     balconies.finish();

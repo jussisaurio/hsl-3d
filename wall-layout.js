@@ -55,8 +55,9 @@ export function clearWall(r, o) {
   r.set([0, 1, r[o + 7], 0, 1, r[o + 6], 0, 0, 0, r[o + 21], pack({ material: blank }), 0], o + 12);
 }
 
-// `lift` is the height of the foot of the wall above the pavement.
-export function layoutWall(r, o, lift = 0) {
+// `lift` is the height of the foot of the wall above the pavement. Gables and
+// walls cut by a roof are not `whole`: nothing may project from them.
+export function layoutWall(r, o, lift = 0, whole = true) {
   const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11]];
   r[o + 21] = lift;
   const plan = plans[name];
@@ -71,7 +72,8 @@ export function layoutWall(r, o, lift = 0) {
   const margin = sheer ? 0 : name === "panel" || name === "modern" ? .3 : .6;
   if (!sheer) unit *= .92 + .2 * at(7.3);
   if (name !== "ribbon" && !sheer) half *= .92 + .22 * at(3.7);
-  const body = Math.max(2.4, height - street - crown);
+  crown = Math.min(crown, Math.max(.2, height - street - 2.4));
+  const body = height - street - crown;
   const floors = Math.max(1, Math.round(body / storey)), floorH = body / floors;
   const bays = Math.max(1, Math.round((width - 2 * margin) / unit)), bay = (width - 2 * margin) / bays;
   half = sheer ? bay * .5 - (name === "glass" ? .03 : .045) : Math.min(half, bay * .5 - .2);
@@ -141,7 +143,8 @@ export function layoutWall(r, o, lift = 0) {
       break;
   }
   if (oriel) oriel = 1 + Math.floor(at(37) * Math.min(bays - 3, 9)) + 32 * (at(53) > .45 && bay < 3.2 ? 2 : 1);
-  if (rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {
+  if (!whole) crown = oriel = 0;
+  if (whole && rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {
     const choice = at(71);
     if (rail === 1) {
       first = choice < .4 ? Math.floor(bays / 2) : choice < .75 ? 1 : Math.floor(choice * bays * .99);

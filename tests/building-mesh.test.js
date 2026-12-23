@@ -6,7 +6,7 @@ import { extrude } from "../buildings.js";
 import { packBuildings } from "../building-mesh.js";
 import { surveyBounds } from "../survey-view.js";
 
-const fields = { xyz: 3, normals: 3, uv: 2, styles: 2 };
+const fields = { xyz: 3, normals: 3, wall: 1 };
 function bytes(mesh) {
   return Object.keys(fields).reduce((n, k) => n + mesh[k].byteLength, 0);
 }

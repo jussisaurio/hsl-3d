@@ -64,7 +64,7 @@ Wall readWall(vec3 n,vec3 toEye){
  w.size=wallA.zw;w.paint=wallB.rgb;w.seed=wallB.w;
  w.street=wallC.x;w.floors=wallC.y;w.floorH=wallC.z;w.crown=wallC.w;
  w.bays=wallD.x;w.bay=wallD.y;w.pane=wallD.zw;
- w.sill=wallE.x;w.lift=wallE.y;w.kit=int(wallE.z+.5);
+ w.sill=wallE.x;w.lift=wallE.y;w.kit=int(wallE.z);
  float rails=mod(wallE.w,2048.),bow=floor(wallE.w/2048.);
  w.first=mod(rails,16.);w.every=mod(floor(rails/16.),16.);w.top=mod(floor(rails/256.),2.);w.rail=floor(rails/512.);
  w.oriel=mod(bow,32.);w.wide=floor(bow/32.);
@@ -169,7 +169,7 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
  Skin s=Skin(0.,vec2(0.),0.,1.,1.);
  float top=w.size.y-p.y,fine=1.-smoothstep(.045,.08,w.foot);
  int eaves=${part("cornice")},surround=${part("surround")};
- bool gable=w.crown<=0.;
+ bool gable=w.crown<=0.,sashed=surround==1&&${part("sash")}==1;
  // Eaves and cornices.
  if(!gable){
    if(eaves==0)course(s,w,.09-top,.09,.10,1.);
@@ -196,6 +196,8 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
      mould(s,w,vec2(x,y-high+.16),vec2(broad+.09,.15),.19,1.);
      mould(s,w,vec2(x,y-.14),vec2(broad+.07,.14),.17,1.);
    }
+   // Boards cover the corners of a timber house.
+   if(${part("material")}==4)mould(s,w,vec2(side,0.),vec2(.13,1e3),.045,1.);
    if(${has("quoins")}&&side<1.2){
      float k=fract(p.y/.92);
      mould(s,w,vec2(side,(fract(p.y/.46)-.5)*.46),vec2(k<.5?.40:.62,.212),.055,1.);
@@ -216,13 +218,15 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
      }
    }
    if(o.kind==1)mould(s,w,d+vec2(0.,r.y+.06),vec2(r.x+(surround==2?.24:.12),surround==2?.075:.05),surround==2?.16:.11,1.);
+   // Modelled panels below the sills of the ornamented styles.
+   if(sashed&&o.kind==1&&!street&&mod(o.id.x+o.id.y,2.)<.5)mould(s,w,d+vec2(0.,r.y+.36),vec2(r.x*.86,.14),.035,1.);
    // A hood on the main storeys, with a pediment over the first.
    if(surround==2&&(o.kind==1||o.kind==4)&&o.id.y<1.5){
      float up=d.y-r.y-.26;
      mould(s,w,vec2(d.x,up),vec2(r.x+.30,.085),.22,1.);
      if(o.id.y<.5&&up>.08&&up<.62){
-       float a=abs(d.x)/(r.x+.30);
-       float roof=.085+(${has("hoods")}?.42*(1.-a):.36*sqrt(max(0.,1.-a*a)))-up;
+       float a=abs(d.x)/(r.x+.30),room=clamp(w.floorH-w.sill-2.*w.pane.y-.50,0.,.42);
+       float roof=.085+room*(${has("hoods")}?1.-a:.86*sqrt(max(0.,1.-a*a)))-up;
        float on=clamp(roof/w.foot+.5,0.,1.),rim=clamp((.10-roof)/w.foot+.5,0.,1.);
        s.h=mix(s.h,mix(.07,.2,rim),on);s.trim=max(s.trim,on);
        s.sky*=1.-.35*on*(1.-rim)*clamp(1.-(roof-.1)/.16,0.,1.);
@@ -276,7 +280,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  vec2 g=(r.xy-lo)/(hi-lo);
  float back=clamp(-r.z/deep,0.,1.);
  vec3 paper=mix(vec3(.74,.68,.58),mix(vec3(.47,.55,.55),vec3(.70,.48,.38),h2),step(.55,h3)*.8);
- if(shop)paper=cafe?mix(vec3(.44,.22,.15),vec3(.20,.28,.25),step(.5,h2)):mix(vec3(.82,.79,.72),vec3(.55,.60,.58),h2);
+ if(shop)paper=cafe?mix(vec3(.50,.35,.27),vec3(.34,.40,.36),step(.5,h2)):mix(vec3(.82,.79,.72),vec3(.55,.60,.58),h2);
  vec3 c=paper;
  if(hit==t.z){
    if(shop){
@@ -382,9 +386,12 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
    }else if(fract(h2*29.)>.70&&o.h.y<1.2){
      // Pot plants.
      float u=o.d.x-(h-.5)*o.h.x;
-     if(abs(u)<.085-.1*(.16-shelf)&&shelf<.16)c=vec3(.52,.25,.15)*lightIn;
-     float leaf=length(vec2(u,(shelf-.32)*.8))+.05*sin(atan(shelf-.2,u)*9.+h*20.);
-     if(leaf<.15&&shelf>.13)c=vec3(.13,.27,.10)*(lightIn+.10)*(1.+.6*(shelf-.3));
+     float tall=.12+.12*fract(h*13.);
+     if(abs(u)<.075-.12*(.13-shelf)&&shelf<.13)c=(h>.5?vec3(.52,.25,.15):vec3(.80,.78,.72))*lightIn;
+     vec2 leaf=floor(vec2(u,shelf)/.028);
+     float ragged=wallHash(vec3(leaf,h*50.));
+     if(length(vec2(u/.12,(shelf-.12-tall)/tall))<.72+.38*ragged&&shelf>.11)
+       c=mix(vec3(.12,.25,.09),h>.6?vec3(.75,.16,.14):vec3(.22,.36,.14),step(.62,ragged))*(lightIn+.08)*(.75+.6*ragged);
    }
  }
  return c;
@@ -507,8 +514,8 @@ vec4 coursed(vec2 p,vec2 block,float rough,float foot,float seed){
  vec2 e=min(f,1.-f)*block;
  float wide=.010+.012*rough;
  float joint=clamp((wide-min(e.x,e.y))/foot+.5,0.,1.)*min(1.,2.*wide/foot);
- vec2 roll=(1.-smoothstep(vec2(0.),vec2(.035+.05*rough),e))*vec2(f.x<.5?-1.:1.,f.y<.5?-1.:1.)*(.25+.45*rough);
- roll+=rough*.34*(vec2(tone,fract(tone*17.))-.5);
+ vec2 roll=(1.-smoothstep(vec2(0.),vec2(.035+.05*rough),e))*vec2(f.x<.5?-1.:1.,f.y<.5?-1.:1.)*(.25+.25*rough);
+ roll+=rough*.24*(vec2(tone,fract(tone*17.))-.5);
  return vec4(joint,roll*(1.-smoothstep(.03,.09,foot)),tone);
 }
 vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
@@ -527,12 +534,12 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  w.lit=daylight&&w.sun.z>.02&&exposure>0.;
  // A bay window stands in front of the wall. Step out to its face, or stop
  // on its flank.
- float flank=0.,proud=0.,shadeBow=1.;
+ float flank=0.,proud=0.,shadeBow=1.,hem=1.;
  if(w.wide>.5){
    vec4 b=bow(w,p);
    vec2 q=b.xy+slip*bowDeep;
    vec2 in2=b.zw-abs(q);
-   if(min(in2.x,in2.y)>0.){p+=slip*bowDeep;proud=1.;}
+   if(min(in2.x,in2.y)>0.){p+=slip*bowDeep;proud=1.;hem=min(in2.x+.10,in2.y);}
    else{
      // Where the view ray enters the box from the side.
      bool within=abs(b.x)<b.z&&abs(b.y)<b.w;
@@ -569,7 +576,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  if(inside<1.||flank!=0.){
    float mottled=textureGrad(grain,p/31.,gx/31.,gy/31.).r-.5;
    float grit=fine>0.?textureGrad(grain,p/2.3,gx/2.3,gy/2.3).r-.5:0.;
-   float rain=textureGrad(grain,p*vec2(.11,.012),gx*.11,gy*.012).r-.5;
+   float rain=textureGrad(grain,p*vec2(.045,.005),gx*.045,gy*.005).r-.5;
    vec3 albedo=w.paint,m=vec3(s.tilt,1.);
    float plinth=clamp((.42-p.y-w.lift)/foot+.5,0.,1.);
    if(street||plinth>=1.||stuff==1){
@@ -578,7 +585,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec4 joint=polished?coursed(p,vec2(1.2,.9),0.,foot,w.seed):coursed(p,rough?vec2(.86,.52):vec2(1.24,.46),rough?1.:0.,foot,w.seed*50.);
      if(s.h<.05||street){
        m.xy+=joint.yz;
-       if(rough)m.xy+=fine*vec2(grit,mottled)*.9;
+       if(rough)m.xy+=fine*vec2(grit,mottled)*.6;
        albedo*=(.90+.20*joint.w)*(1.-.45*joint.x);
      }
      albedo*=1.+.30*grit*fine+.12*mottled;
@@ -587,11 +594,11 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float row=floor(b.y),bricks=1.-smoothstep(.012,.05,foot);b.x+=.5*mod(row,2.);
      vec2 j=abs(fract(b)-.5);
      float mortar=max(smoothstep(.44,.48,j.x),smoothstep(.37,.45,j.y));
-     albedo*=1.+.42*bricks*(wallHash(vec3(floor(b.x),row,w.seed*9.))-.5)+.18*mottled;
-     albedo=mix(albedo,vec3(.62,.57,.51),mortar*bricks*.75);
+     albedo*=1.+(${has("stagger")}?.20:.36)*bricks*(wallHash(vec3(floor(b.x),row,w.seed*9.))-.5)+.18*mottled;
+     albedo=mix(albedo,mix(vec3(.62,.57,.51),albedo*.8,${has("stagger")}?.7:0.),mortar*bricks*.7);
      // Soldier courses over the openings.
      float arch=-o.clear;
-     if(o.kind==1&&arch<.25&&arch>0.&&o.d.y>0.)albedo*=.86;
+     if(arch<.25&&arch>0.&&o.d.y>o.h.y-.05&&abs(o.d.x)<o.h.x+.1)albedo*=.88-.10*fine*step(.42,abs(fract(o.d.x/.09)-.5));
    }else if(stuff==3){
      // Cast panels, one for each room, with sealed joints.
      vec2 cell=vec2(p.x/w.bay,(p.y-w.street)/w.floorH),f=fract(cell),e=min(f,1.-f)*vec2(w.bay,w.floorH);
@@ -600,7 +607,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      albedo*=1.-.55*joint;
    }else if(stuff==4){
      float board=fract(p.y/.17);
-     albedo*=1.-.30*fine*smoothstep(.86,1.,board)+.10*rain;
+     albedo*=1.-.42*cover((board-.93)*.17,.012,foot)*min(1.,.024/foot)+.10*rain;
      m.y-=fine*.12;
    }else if(stuff==5){
      float slat=fract(p.x/.12),n1=wallHash(vec3(floor(p.x/.12),floor(p.y/w.floorH),5.));
@@ -609,11 +616,19 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      m.x+=fine*(slat-.5)*.4;
    }else if(stuff==6)albedo*=1.+.06*mottled;
    else{
-     albedo*=1.+.05*mottled+.10*grit*fine;
+     albedo*=1.+.07*mottled+.10*grit*fine;
      // Repaired render keeps a slightly different tone.
-     albedo*=1.-.055*smoothstep(.075,.095,mottled);
+     vec2 cell=floor(p/vec2(2.9,2.3)),mend=abs(fract(p/vec2(2.9,2.3))-.5);
+     float odd=wallHash(vec3(cell,w.seed*83.));
+     if(odd>.96)albedo*=1.-.04*step(mend.x,.18+.25*fract(odd*31.))*step(mend.y,.12+.3*fract(odd*57.));
    }
    albedo=mix(albedo,trim*(1.+.08*grit*fine),s.trim*(street?.7:.85));
+   // Mouldings finish the head and foot of a bay window.
+   if(hem<.5){
+     float line=clamp((.20-hem)/foot+.5,0.,1.);
+     albedo=mix(albedo,trim,line);
+     albedo*=1.-.30*cover(hem-.23,.03,foot);m.y+=.35*cover(hem-.18,.03,foot);
+   }
    if(plinth>0.&&plinth<1.)albedo=mix(albedo,granitePaint(w),plinth);
    if(polished&&!street&&stuff==6)albedo=vec3(.20,.22,.24);
    // Rain runs off sills and ledges, and the foot of the wall stays damp.
@@ -621,7 +636,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float below=-o.d.y-o.h.y;
      albedo*=1.-(.05+.22*max(0.,rain+.25))*exp(-below*1.5)*smoothstep(.45,.06,abs(abs(o.d.x)-o.h.x+.04));
    }
-   albedo*=1.+.13*rain;
+   albedo*=1.+.07*rain;
    albedo*=mix(.80,1.,smoothstep(0.,1.1,height));
    m=normalize(m);
    float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y+w.lift*.5))*s.sky;
@@ -663,8 +678,9 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec2 d=vec2(o.d.x-o.h.x-.34,o.d.y-o.h.y*.52);
      float r2=dot(d,d);
      if(!daylight)c0+=albedo*vec3(1.,.70,.38)*1.1/(1.+r2*5.)*step(-3.,o.clear);
-     float globe=clamp((.115-sqrt(r2))/foot+.5,0.,1.);
-     c0=mix(c0,daylight?vec3(.86,.85,.80)*(indirect*ambient+.35*shade*exposure):vec3(1.5,1.22,.82),globe);
+     float globe=clamp((.10-sqrt(r2))/foot+.5,0.,1.),arm=max(cover(d.x,.016,foot)*cover(d.y-.15,.09,foot),cover(d.x,.06,foot)*cover(d.y-.25,.03,foot));
+     c0=mix(c0,vec3(.05,.055,.06)*(daylight?1.:.6),arm);
+     c0=mix(c0,daylight?vec3(.80,.78,.72)*(.75+2.5*d.y)*(indirect*ambient+.35*shade*exposure):vec3(1.5,1.22,.82),globe);
      vec2 q=vec2(o.d.x+o.h.x+.32,o.d.y-o.h.y*.52)/vec2(.32,.22);
      if(max(abs(q.x),abs(q.y))<.5){
        // Two digits from the last row of the sign sheet.

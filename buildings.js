@@ -118,7 +118,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     );
   }
   // Every edge of a footprint is one wall. Its plan is worked out here.
-  function frame({ a, b, d, min, h, dress, lift }) {
+  function frame({ a, b, d, min, h, dress, lift }, whole) {
     if ((framed + 1) * recordFloats > frames.length) {
       const next = new Float32Array(frames.length * 2);
       next.set(frames);
@@ -126,7 +126,7 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
     }
     const o = framed * recordFloats;
     frames.set([a.x, a.y, min, dress.seed, (b.x - a.x) / d, (b.y - a.y) / d, d, h - min, ...dress.color, dress.style], o);
-    layoutWall(frames, o, lift);
+    layoutWall(frames, o, lift, whole);
     return framed++;
   }
   function column(x, y, radius, base, min, h) {
@@ -373,13 +373,11 @@ export function extrude(l, key, grid, mask, canopies, finishes, ridges) {
         point(a, lo);
         continue;
       }
-      owner = wall.frame ??= frame(wall);
-      if (wall.roof && hi === h) {
-        const before = xyz.length;
-        gable(a, b, wall.roof, (p, dy) => point(p, h + dy));
-        // The eaves turn upwards along the slope. No cornice crosses a gable.
-        if (xyz.length > before) frames[owner * recordFloats + 15] = 0;
-      }
+      // The eaves turn upwards along the slope. No cornice crosses a gable.
+      const peak = [];
+      if (wall.roof && hi === h) gable(a, b, wall.roof, (p, dy) => peak.push([p, h + dy]));
+      owner = wall.frame ??= frame(wall, !peak.length);
+      for (const [p, y] of peak) point(p, y);
       if (lo === min && wall.foundation < lo) {
         const y = wall.foundation;
         point(a, y);
