@@ -26,18 +26,23 @@ export function markerArt() {
       const image = sprite("district/" + name, 220, 32, (c) => {
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.font = "600 11px " + textType;
-        c.letterSpacing = "4.4px";
-        // The dark halo carries the name over sunlit roofs.
-        c.lineWidth = 3;
+        c.font = "700 13px " + textType;
+        c.letterSpacing = "3px";
+        // A soft shade darkens pale roofs around the name, then a firm
+        // edge keeps every letter apart from them. It needs no box.
         c.lineJoin = "round";
-        c.strokeStyle = "#0a1a2ab0";
-        c.shadowColor = "#04101f";
-        c.shadowBlur = 8;
-        c.strokeText(name, 2, 0);
+        c.shadowColor = c.strokeStyle = "#0b1c2d";
+        c.shadowBlur = 16;
+        c.lineWidth = 6;
+        c.globalAlpha = 0.55;
+        c.strokeText(name, 1.5, 0);
         c.shadowBlur = 0;
+        c.lineWidth = 3.5;
+        c.globalAlpha = 0.9;
+        c.strokeText(name, 1.5, 0);
+        c.globalAlpha = 1;
         c.fillStyle = "white";
-        c.fillText(name, 2, 0);
+        c.fillText(name, 1.5, 0);
       });
       ctx.drawImage(image, x - 110, y - 16, 220, 32);
     },
@@ -151,11 +156,16 @@ export function placeOffset(place, dots) {
   return offsets[best];
 }
 
-export function markerOverlap(places, pins, x, y, r, wide) {
+// Half the painted width of a district or city name.
+export const nameWidth = (name) => name.length * 6.4 + 6;
+
+// A plate hangs 37 px over its vehicle, so its stem can cross a name that
+// the plate itself clears. "spread" thins out the far regional map.
+export function markerOverlap(places, pins, x, y, r, spread = 1) {
   for (const p of places)
-    if (Math.abs(p.x - x) < r + 80 && Math.abs(p.y - y) < 28) return true;
-  const dx = r + (wide ? 62 : 30),
-    dy = wide ? 85 : 58;
+    if (Math.abs(p.x - x) < r + p.w && y < p.y + 24 && y > p.y - 45) return true;
+  const dx = r + 30 * spread,
+    dy = 58 * spread;
   for (const a of pins)
     if (Math.abs(a.y - y) < dy && Math.abs(a.x - x) < dx + a.w) return true;
   return false;

@@ -634,6 +634,12 @@ const paintShader = new T.ShaderMaterial({
  #endif
  vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
  vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
+ #ifdef PREVIEW
+ // The card is a studio. It keeps one key light by day and by night.
+ sun=normalize(vec3(sign(cameraPosition.x)*.62,.72,-.52));
+ ambient=vec3(.62,.67,.76);
+ direct=vec3(.86,.81,.72);
+ #endif
  #ifdef PANEL
  float ao=.6+.4*smoothstep(.15,1.,h);
  #else

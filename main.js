@@ -410,16 +410,7 @@ function home() {
   session.releaseFollow();
 }
 home();
-const page = document.body.classList;
-const opening = createOpening(
-  !location.search && !navigator.webdriver && !matchMedia("(prefers-reduced-motion: reduce)").matches,
-  () => page.add("open"),
-);
-for (const input of ["pointerdown", "wheel", "keydown"])
-  addEventListener(input, () => {
-    opening.stop();
-    page.add("here");
-  }, { once: true, capture: true });
+const opening = createOpening(document.body.classList);
 function playTour() {
   leaveShip();
   cutCamera();
@@ -772,7 +763,7 @@ const gestures = installMapGestures(canvas, {
   actions: {
     ...cameraInput.gestures, tap: tapMap,
     captureTap(e) {
-      return mapSelection.capture(overlay.capture(
+      return opening.playing ? undefined : mapSelection.capture(overlay.capture(
         mapView.localX(e), mapView.localY(e), e.pointerType === "touch",
       ));
     },
