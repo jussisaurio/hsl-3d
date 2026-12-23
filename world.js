@@ -31,7 +31,6 @@ import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import {spanWater} from "./island-spans.js";
-import {updateRoofSurvey} from "./roof-survey.js";
 import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
@@ -62,7 +61,7 @@ import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
+import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail } from "./municipal.js";
 import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -140,9 +139,12 @@ void main(){
  }
  if(st.y<-.5){
  float r=fract(variant*37.31);
- col=mix(vec3(.115,.145,.20),vec3(.35,.38,.43),r);
- if(r<.19)col=vec3(.115,.245,.238);
- if(r>.93)col=vec3(.32,.175,.15);
+ // The coverings of the surveyed roofs, dealt out by building.
+ col=mix(vec3(.15,.158,.17),vec3(.37,.38,.39),r);
+ if(n.y>.999)col=mix(vec3(.17,.178,.195),vec3(.35,.352,.36),fract(r*7.));
+ else if(r<.10)col=vec3(.31,.41,.365);
+ else if(r<.19)col=vec3(.25,.335,.295);
+ else if(r>.80)col=vec3(.325,.19,.165);
  // Filter narrow standing seams down to their average at distance.
  vec2 axis=normalize(vec2(cos(variant*15.),sin(variant*15.)));
  if(n.y>.5&&n.y<.999)axis=normalize(vec2(-n.z,n.x));
@@ -156,7 +158,7 @@ void main(){
  if(daylight){
  vec3 skyFill=vec3(.64,.72,.83);
  vec3 direct=vec3(1.04,.897,.746)*sunlight;
- col=col*(skyFill+direct)+vec3(.068,.095,.123);
+ col=col*(skyFill+direct)+vec3(.028,.038,.05);
  vec3 halfway=normalize(normalize(eyeVector)+sunVector);
  float specular=max(0.,dot(n,halfway));
  col+=vec3(.365,.305,.237)*sunlight*pow(specular,17.+45.*r);
@@ -825,8 +827,8 @@ function prepareTile(entry, data, tex, renderer, camera) {
   };
 }
 
-// A worker packet owns its bitmaps until the corresponding texture or
-// survey mesh takes over. Staged and resident tiles share one teardown.
+// A worker packet owns its bitmaps until the corresponding texture
+// takes over. Staged and resident tiles share one teardown.
 function disposeTile(entry, packet) {
   nightGround.release(entry);
   disposeRoofs(entry);
@@ -849,13 +851,6 @@ function disposeTile(entry, packet) {
   entry.tex?.dispose();
   (entry.sun?.image ?? packet?.sun)?.close();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
-  // Municipal meshes take ownership in packet order, including when a
-  // later sheet fails during construction.
-  const parts = packet?.parts;
-  if (parts) for (let i = entry.city?.length ?? 0; i < parts.length; i++) {
-    parts[i].photo?.dispose();
-    parts[i].bitmap.close();
-  }
 }
 
 export function build(root, renderer, camera) {
@@ -1058,7 +1053,6 @@ export function detail(x, z, quality, dist, camera, renderer) {
   const graceMs = streetGraceMs();
   overviewSince = undefined;
   const moving = deferDetail();
-  if (!moving) updateRoofSurvey(camera,dist);
   if (dist < 850) atlas.userData.upgrade();
   requestPaving(dist);
   backdrop(x, z, dist);
@@ -1094,7 +1088,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
-      photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
+      cityDetail(s, x, z, dist, camera, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
     }
     s.updateConcourse?.(camera.position);

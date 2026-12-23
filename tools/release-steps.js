@@ -18,7 +18,7 @@ export const checks = [
     browser("display-check.js"),
   ],
   // Port 4198
-  [browser("ortho-check.js"), browser("route-pages-check.js"), browser("roof-pages-check.js --images"), browser("replay-pages-check.js")],
+  [browser("ortho-check.js"), browser("route-pages-check.js"), browser("replay-pages-check.js")],
   // Port 4196
   [browser("grove-transition.js"), browser("tile-grid-check.js")],
   // Port 4197

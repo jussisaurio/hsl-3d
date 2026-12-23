@@ -11,7 +11,7 @@ import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
 import {packPhotos} from "./ortho-pack.js";
 import { packHarbor } from "./pack-harbor.js";
-import {compactIndex, detailIndex, isDetail} from "./detail-index.js";
+import {detailIndex, isDetail} from "./detail-index.js";
 import {packReplay} from "./replay-codec.js";
 import { regionalPack } from "./regional-pack.js";
 import {stopPages} from "./stop-grid.js";
@@ -51,6 +51,13 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   let bytes = await readFile(name);
   input += bytes.length;
   if (path.startsWith("/props/") || path === "/replay.json" || path === "/stop-ids.json") continue;
+  // The survey photographs only choose paint and coverings. Every client
+  // reads the small copy, so the full sheets stay out of the release.
+  const sheet = path.match(/^\/city\/(base\/)?\d+-\d+-\d+\.webp$/);
+  if (sheet) {
+    if (sheet[1]) add(path.replace("/base/","/compact/"),await compactPhoto(bytes));
+    continue;
+  }
   if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) {
     for(const [id,page] of await packPhotos(bytes))
       add(pagePath(entry.name.slice(0,-5), id),page);
@@ -141,8 +148,6 @@ add("/replay.pack",gzipSync(packReplay(remaining),{level:9}));
 const [centre,surround] = centreTerrain(await readFile("public/terrain.bin"));
 add("/centre.bin",centre);
 add("/surround.bin",surround);
-for(const path of Object.keys(files)) if(path.startsWith("/city/base/"))
-  add(path.replace("/base/","/compact/"),await compactPhoto(await readFile("public"+path)));
 const detailFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isDetail(path)));
 // Resolve the image hashes alongside the tile that requests them. A new
 // district should add one directory entry to the shared client index.
@@ -160,20 +165,6 @@ for (const [tile, rows] of Object.entries(wallTiles)) {
   detailFiles[path] = files[path];
 }
 add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
-// Both manifests use the same logical paths. Only one is fetched and
-// installed per client. Desktop and compact share every non-roof payload.
-const compactDetails = { ...detailFiles };
-for (const path of Object.keys(detailFiles)) {
-  if (!path.startsWith("/roofs/survey/")) continue;
-  const small = path.replace("/survey/", "/survey/compact/");
-  const original = await readFile("public" + path);
-  const reduced = await compactPhoto(original, 1024, 92);
-  if (reduced.length < original.length) {
-    add(small, reduced);
-    compactDetails[path] = files[small];
-  }
-}
-add(compactIndex, gzipSync(JSON.stringify(compactDetails), {level:9}));
 const ground = {}, regions = {};
 for (const [path, asset] of Object.entries(files)) {
   const match=path.match(/^\/ortho\/(low|pages)\/(\d+)-(\d+)/);

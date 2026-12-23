@@ -3,6 +3,7 @@ import { stationTile } from "./domain/grid.js";
 import { readSheet } from "./survey-sheet.js";
 import files from "./asset-index.js";
 import { wallFrames } from "./wall-frames.js";
+import { roofFrames } from "./roof-frames.js";
 import { assetFetch as fetch } from "./asset-url.js";
 let manifest;
 async function get(path) {
@@ -39,24 +40,22 @@ export async function municipal(key, compact, progress) {
     // Keep the sheet order stable for detail-page triangle indices.
     async function readPart(i) {
       const path = key + "-" + i;
-      const small = compact && files?.["/city/compact/"+path+".webp"];
       const [sheet, blob] = await Promise.all([
         get(path + ".bin")
           .then(unpackBlock)
           .then((b) => readSheet(b, key, path)),
-        get((small ? "compact/" : "base/") + path + ".webp").catch(() => get(path + ".webp")).then((r) => r.blob()),
+        get((files ? "compact/" : "base/") + path + ".webp").then((r) => r.blob()),
       ]);
       progress?.();
-      const bitmap = await createImageBitmap(blob, {
-        resizeWidth: compact ? 512 : 1024,
-        resizeQuality: "high",
-      });
-      // The photograph only decides paint and building type, so a thumbnail
-      // is enough.
-      const thumb = new OffscreenCanvas(512, 512).getContext("2d", { willReadFrequently: true });
-      thumb.drawImage(bitmap, 0, 0, 512, 512);
-      const walls = wallFrames(sheet, thumb.getImageData(0, 0, 512, 512));
-      parts[i] = { ...sheet, ...walls, bitmap, blob, small: !!small };
+      // The photograph only decides paint and building type. A thumbnail is
+      // enough, and it never leaves this worker.
+      const size = 512, bitmap = await createImageBitmap(blob, { resizeWidth: size, resizeHeight: size, resizeQuality: "medium" });
+      const thumb = new OffscreenCanvas(size, size).getContext("2d", { willReadFrequently: true });
+      thumb.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const image = thumb.getImageData(0, 0, size, size);
+      const framed = { ...sheet, ...wallFrames(sheet, image) };
+      parts[i] = { ...framed, ...roofFrames(framed, image), small: !!(compact && files) };
     }
     // Queue all eight small station sheets before the next tile can
     // saturate the link. Retain the decode cap for larger desktop photos.
@@ -69,7 +68,6 @@ export async function municipal(key, compact, progress) {
     }
     return { mask, parts };
   } catch (error) {
-    for (const part of parts) part?.bitmap.close();
     console.warn("Using mapped footprint fallback", key, error);
   }
 }
