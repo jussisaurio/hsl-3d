@@ -2,6 +2,7 @@ import {renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
+import { detailScale } from "./lit-shader.js";
 import { aimShafts, finishGLSL, glowGLSL, shaftGLSL, shaftUniforms } from "./sun-shafts.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -177,8 +178,10 @@ function createPipeline(samples, portrait = false) {
     renderer.setRenderTarget(full);
     if (!moving) releaseAerial(full);
     let source = full;
+    detailScale.value = reconstruct ? w / room.width : 1;
     if (idle) source = renderAerial(renderer, scene, view, idle, full, moving, maxAge);
     else renderer.render(scene, view);
+    detailScale.value = 1;
     uniforms.frame.value = source.texture;
     uniforms.depths.value = source.depthTexture;
     if (!effects) {

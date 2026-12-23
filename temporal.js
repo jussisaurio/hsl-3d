@@ -33,7 +33,7 @@ void main(){
   vec3 lo=min(c,min(min(a,b),min(d,e)));
   vec3 hi=max(c,max(max(a,b),max(d,e)));
   vec3 detail=(c-a)*l.x+(c-b)*r.x+(c-d)*l.y+(c-e)*r.y;
-  vec3 color=c+clamp(detail+.19*(c-(a+b+d+e)*.25),-.075,.075);
+  vec3 color=c+clamp(detail+.23*(c-(a+b+d+e)*.25),-.08,.08);
   if(valid){
     ivec2 cell=clamp(ivec2(p*size),ivec2(0),ivec2(size)-1);
     float depth=texelFetch(currentDepth,cell,0).r;

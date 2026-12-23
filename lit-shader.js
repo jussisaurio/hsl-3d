@@ -6,7 +6,11 @@ import { snowCover, snowing } from "./snow.js";
 // that branch on a plain uniform. In twilight a second program runs the
 // original entry point once per lighting rig and combines the results, so
 // a hundred branches need not learn about dusk.
-const shared = { daylight, ...sky, ...celestial, snowCover };
+// Moving views may draw fewer pixels than they show. Scale every footprint
+// by that share, so filters and level of detail follow the shown pixel and
+// a facade does not change when the view settles.
+export const detailScale = { value: 1 };
+const shared = { daylight, ...sky, ...celestial, snowCover, detailScale };
 const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
@@ -32,7 +36,12 @@ const facing = {
   fragment: `float upward(vec3 eye){
  vec3 n=cross(dFdx(eye),dFdy(eye));
  return .5+.5*n.y*(dot(n,eye)<0.?-1.:1.)/max(1e-9,length(n));
-}`,
+}
+uniform float detailScale;
+#define dFdx(x) (detailScale*dFdx(x))
+#define dFdy(x) (detailScale*dFdy(x))
+#define fwidth(x) (detailScale*fwidth(x))
+`,
 };
 const reset = "sunHit=sunUsed=.3;selfLit=0.;";
 const entry = /\bvoid\s+main\s*\(\s*(?:void)?\s*\)/g;
