@@ -1340,6 +1340,10 @@ body.chasing #info.ride-pocket #ride-leave {
   body.seated #flyover span { display: none }
 }
 @media (pointer: fine) {
+  @container (max-width: 430px) and (max-height: 640px) {
+    /* Above the walking dashboard. */
+    #camera-tools { margin-top: 92px }
+  }
   @container (min-width: 431px) and (max-height: 640px) {
     #camera-tools {
       grid-template-columns: repeat(2, 40px);
