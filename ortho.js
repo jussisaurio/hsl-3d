@@ -43,11 +43,18 @@ export const orthoGLSL =
   groundGLSL +
   `
 vec3 survey(vec3 base,vec2 coord,float weight){
- vec4 image=groundImage(coord,dFdx(coord),dFdy(coord));
+ vec2 dx=dFdx(coord),dy=dFdy(coord);
+ // The survey gives the colour of the place. Close up its own pixels would
+ // only blur the modelled surface, so never sample finer than 1.4 metres.
+ float blur=max(1.,${(1.4 / tileSize).toFixed(6)}/max(max(length(dx),length(dy)),1e-8));
+ vec4 image=groundImage(coord,dx*blur,dy*blur);
  float m=image.a*weight;
  vec3 photo=image.rgb;
  float lum=dot(photo,vec3(.27,.62,.11));
- vec3 lifted=mix(photo,vec3(lum),.08)*vec3(1.11,1.1,1.07)+.026;
+ // The film cast turns every sealed surface to sand. Keep it in greenery.
+ float leaf=smoothstep(-.01,.05,photo.g-max(photo.r,photo.b));
+ vec3 stone=mix(photo,vec3(lum)*vec3(1.025,1.,.965),.62);
+ vec3 lifted=mix(stone,photo,leaf)*vec3(1.05,1.04,1.02)+.012;
  if(daylight){
    // Retain indirect shading in parks and the shadow from street furniture.
    float shade=smoothstep(.22,.6,base.r);

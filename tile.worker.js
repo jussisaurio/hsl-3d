@@ -23,6 +23,7 @@ import {
   lampCells,
 } from "./tree-register.js";
 import { footways } from "./footways.js";
+import { paintCover } from "./ground-cover.js";
 import { catenaryData } from "./catenary.worker.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
@@ -44,7 +45,7 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
     return seed / 2147483647;
   }
   c.scale(n / size, n / size);
-  c.fillStyle = day ? "#bdbab1" : "#283146";
+  c.fillStyle = day ? "#a3a29d" : "#283146";
   c.fillRect(0, 0, size, size);
   function paths(key, fn) {
     let l = layers[key];
@@ -74,12 +75,12 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
   if (day)
     paths("landuse", (p, s) => {
       const color = {
-        industrial: "#adaead",
-        residential: "#c4c0b7",
-        commercial: "#c6bbb1",
+        industrial: "#9c9d9d",
+        residential: "#a8a69f",
+        commercial: "#a9a49c",
         cemetery: "#95b374",
         pitch: "#88ab6b",
-        retail: "#cbc2b6",
+        retail: "#aba59c",
       }[s.class];
       if (color) fill(p, color);
     });
@@ -345,7 +346,8 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     if (marketLight) transfer.push(marketLight.values.buffer);
     const terrain = prepareTerrain(grid,
       station && geometry.horizon && parts.length ? entrances : null, transfer);
-    transfer.push(lawn.buffer);
+    const cover = paintCover(layers);
+    transfer.push(lawn.buffer, cover.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
         part.wall.buffer, part.records.buffer, part.bitmap);
@@ -376,6 +378,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         lightCells,
         marketLight,
         lawn,
+        cover,
         streetMask,
         lamps: lampPoints,
         posts: footprints,

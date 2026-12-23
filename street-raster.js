@@ -21,7 +21,7 @@ export function paintStreets({
   });
   c.lineJoin = c.lineCap = "round";
   if (day) {
-    for (const { p, w } of roads) if (w > 5) stroke(p, w + 5, "#dbd7ca");
+    for (const { p, w } of roads) if (w > 5) stroke(p, w + 5, "#b1aea6");
     for (const { p, w, type } of roads) {
       stroke(
         p,
@@ -29,10 +29,10 @@ export function paintStreets({
         type === "rail"
           ? "#726960"
           : type === "path" || type === "transit"
-            ? "#dfd4bd"
+            ? "#b3aa9a"
             : type === "service"
-              ? "#aaa69e"
-              : "#808486",
+              ? "#8b8a87"
+              : "#74787b",
       );
       if (type === "rail") stroke(p, 0.75, "#d4cfc5");
       if (w > 7) {

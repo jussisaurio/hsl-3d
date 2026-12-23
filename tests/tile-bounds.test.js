@@ -1,4 +1,4 @@
-import { strip, stripType, stripWidth } from "../domain/street-strips.js";
+import { strip, stripStride, stripType, stripWidth } from "../domain/street-strips.js";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { VectorTile } from "@mapbox/vector-tile";
@@ -62,6 +62,7 @@ function referenceLane(word) {
   const width = stripWidth(word);
   switch (stripType(word)) {
     case strip.road:
+    case strip.junction: // the station's own carriageway, once drawn as a road
     case strip.tram:
     case strip.railway: return width;
     case strip.pavement: return -width;
@@ -74,6 +75,14 @@ function referenceLane(word) {
     default: throw Error("Unexpected road material");
   }
 }
+// Junction mouths and lowered kerbs came later. They must only ever add
+// to the reference geometry.
+function without(raw, kind) {
+  const kept = [];
+  for (let i = 0; i < raw.length; i += stripStride)
+    if (stripType(raw[i + 5]) !== kind) kept.push(...raw.subarray(i, i + stripStride));
+  return new Float32Array(kept);
+}
 const terrain = sampleTile(0, 0, (x, z) => ((x * 3 + z * 7) % 211) / 8);
 const crossings = JSON.parse(readFileSync("public/crossings.json"));
 const hash = createHash("sha256");
@@ -82,8 +91,8 @@ for (const name of readdirSync("public/tiles").sort()) {
   if (!name.endsWith(".pbf")) continue;
   const key = name.slice(0, -4);
   const tile = new VectorTile(new PbfReader(readFileSync("public/tiles/" + name)));
-  const raw = roads(tile.layers.transportation, []).road;
-  const strips = markedStrips(raw, key, crossings[key]);
+  const raw = without(roads(tile.layers.transportation, []).road, strip.junction);
+  const strips = without(markedStrips(raw, key, crossings[key]), strip.tactile);
   const { road, index } = roadMesh(strips, terrain);
   const expanded = new Float32Array(index.length * 6);
   for (let i = 0; i < index.length; i++) {
