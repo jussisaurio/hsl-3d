@@ -726,11 +726,6 @@ export const walkerSurface = `
    // A softer level leaves folds without the weave's noise.
    return texture2D(fabricSheet,uv,2.).r-(cell==2.?.491:cell==3.?.437:.399);
  }
- float lattice(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- float tuft(vec2 p){
-   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-   return mix(mix(lattice(i),lattice(i+vec2(1.,0.)),f.x),mix(lattice(i+vec2(0.,1.)),lattice(i+vec2(1.,1.)),f.x),f.y)-.5;
- }
  // Share of the pixel that the surface covers.
  float opacity=1.;
  // The coat of a dog in locks that run back and down, its patches, eyes and nose.
@@ -741,8 +736,8 @@ export const walkerSurface = `
      part==6.?1.-smoothstep(.38,.62,h):0.);
    vec2 lie=part>5.5?vec2(cloth.x+z,h*.3):part>4.5?vec2(cloth.x*3.,z):
      vec2(mix(h*.9-z*.45,cloth.x*1.1,abs(n.y)),z+h*.5);
-   lie*=vec2(95.,16.);
-   float fur=tuft(lie)*(1.-smoothstep(.4,1.4,fwidth(lie.x)+fwidth(lie.y)));
+   lie*=vec2(240.,38.);
+   float fur=.5*sin(lie.x+2.3*sin(lie.y+.7*sin(lie.x*.31)))*(1.-smoothstep(.8,2.6,fwidth(lie.x)));
    dye*=1.+(.2+.35*garment.y)*fur;
    relief=(.001+.003*garment.y)*fur;
    if(part!=3.)return .05;

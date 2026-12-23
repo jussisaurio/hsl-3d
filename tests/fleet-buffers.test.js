@@ -188,15 +188,15 @@ cabin({ data: interiors });
 exterior({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
-  "bus/cabin": "63bfdf75940febbb61ddae69add48ac2b7af9d0a567f16d023256477c399c3b9",
+  "bus/cabin": "70885227bb192e79c7e1b89a1a7f085e1885134d4973cd42f6fbacd183b88836",
   "bus/opening": "05d6416aa63cfbae2559240b11a41a46f7bd583085cde5462c9c7669a199cb24",
   "bus/shell": "8c2f0bf43b19a7c18294fe0b822ac20e60b518ecf2ef54f2bf385ce76eba7482",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
-  "ferry/shell": "701d37bbe81a98ec883df35f0e2fe55a55c6bda05560f6eb3f57f097c4964ce7",
-  "train/cabin": "978c6608facaf5b9a47fbfb5a83685f83d149e91ebd59146bdca30bdab57e345",
+  "ferry/shell": "60e3edf7e8d5c1694362d4d50f3dece09419e27d7601dc8eea4676d0fe5e9d16",
+  "train/cabin": "6333b0f77da832ddf919408c8234720c2a50b35f0549670ddbcabe495d309a7a",
   "train/opening": "c07c82724ce53477e6b16f24a74c4db99564d5ae9436c84e2c37727487510ede",
   "train/shell": "fd51cfce8003176b480ede097db0c2fb701d3a50d42393e10f5051b59fb0c304",
-  "tram/cabin": "fe98d0ed7cb9ca5673e2932607fcce7bb6792967674eba55221d3f42f9f30dac",
+  "tram/cabin": "a1adb9a6c13b4f09d9afabc0d8c35a1c98fb572d42130581f2444d431575ee51",
   "tram/opening": "f79a1e7cd9742431df1a55bc4a6009ac07b4ee28a54c86877ab5f51886de1707",
   "tram/shell": "ab22e222901943ab6938a5d65bc885e4adf380d699d7b4b952a53fe60d26c727"
 });
