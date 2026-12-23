@@ -5,30 +5,64 @@ import { homeView } from "../domain/home-view.js";
 // network through the same first frame, so the two line up on screen.
 export const firstShot = { distance: 930, elevation: 0.37, yaw: homeView.yaw - 0.34 };
 
-// Only a first visit has an opening. index.html marks it with a class and
-// removes the class on any input, so the title ends even while the app is
-// still loading, and the camera simply stays where the last frame put it.
-// The title waits for the station, but never past the fourth second. If the
-// app itself takes twice that, its map is already late: show it as it is.
-export function createOpening(page) {
-  let opened,
+// The title covers the city while it loads and links its shaders. index.html
+// marks a visit that needs one, and drops the mark on any input: then the
+// camera simply stays where the last frame put it. The title is up for long
+// enough to be read, and never past its limit once there is a map to show.
+// Times count from its first paint.
+export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0 } = {}) {
+  const brief = page.contains("again"),
+    crane = !brief && !page.contains("still");
+  const limit = brief ? 4000 : 7800;
+  let opened, warm,
+    progress = 0,
+    ended = false,
     playing = page.contains("first");
+  function finish() {
+    if (!ended) end();
+    ended = true;
+  }
   return {
     // As of the last frame, so the press that ends the opening still sees it.
     get playing() {
       return playing;
     },
+    get moving() {
+      return playing && crane && opened !== undefined;
+    },
+    report(state) {
+      warm = state;
+    },
     sample(now, ready) {
+      const age = now - painted;
       playing &&= page.contains("first");
-      if (playing && opened === undefined && now > 8000) {
+      // The wait was the opening. The map comes up at home.
+      if (playing && opened === undefined && age > 8000) {
         page.remove("first");
         playing = false;
       }
-      if (!playing) return;
-      if (opened === undefined && (ready || now > 4000)) {
-        opened = now;
-        page.add("open");
+      if (!playing) {
+        if (ready) finish();
+        return;
       }
+      if (opened === undefined) {
+        // The code is here, then the station, then the shaders one by one.
+        // The total can still grow, so never take a step back.
+        const linked = !warm || warm.ready;
+        const share = linked ? 1 : warm.done / (warm.total || 1);
+        const next = Math.max(progress, 0.15 + (ready ? 0.2 : 0) + 0.65 * Math.min(1, share));
+        if (next > progress) draw((progress = next));
+        if ((ready && linked && age > 1200) || age > limit) {
+          opened = now;
+          page.add("open");
+          finish();
+          if (!crane) {
+            page.remove("first");
+            playing = false;
+          }
+        }
+      }
+      if (!crane) return;
       // Hold still while the drawn lines dissolve into their streets.
       const t = Math.min(1, Math.max(0, now - (opened ?? now) - 900) / 7000);
       const k = t * t * t * (t * (t * 6 - 15) + 10);

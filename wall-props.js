@@ -193,17 +193,19 @@ function layer(entry, geometry, material, name, order = 0) {
     }
     buffer = next;
   }
+  // The mesh exists from the start, so that its program links before use.
+  grow(96);
+  mesh.visible = false;
   let count = 0;
   return {
     get mesh() { return mesh; },
     start() { count = 0; },
     push(...values) {
-      if (!buffer || count === buffer.array.length) grow(count ? count / 6 : 96);
+      if (count === buffer.array.length) grow(count / 6);
       buffer.array.set(values, count);
       count += 12;
     },
     finish() {
-      if (!mesh) return;
       mesh.visible = count > 0;
       mesh.geometry.instanceCount = count / 12;
       if (!count) return;
@@ -275,7 +277,7 @@ export function wallProps(entry) {
     if (pool) pool.visible = on && lampsLit() && pool.geometry.instanceCount > 0;
   }
   return { update, hide: () => show(false), dispose() {
-    balconies.mesh?.geometry.dispose();
-    lights.mesh?.geometry.dispose();
+    balconies.mesh.geometry.dispose();
+    lights.mesh.geometry.dispose();
   } };
 }

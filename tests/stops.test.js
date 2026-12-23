@@ -37,6 +37,10 @@ function checkVariants(model) {
               parts.some((p) => p.kind === finish.benchFloor),
               bench,
             );
+            // The name sign hangs beside the departure display, not over it.
+            const [name] = parts.filter((p) => p.kind === finish.header);
+            for (const led of parts.filter((p) => p.kind === finish.departure))
+              assert.ok(Math.abs(name.x - led.x) > (name.w + led.w) / 2);
             shelters.push(parts);
           }
       for (const shelter of shelters) {

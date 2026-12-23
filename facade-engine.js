@@ -161,7 +161,7 @@ Hole holeAt(Wall w,vec2 p){
  float mid=w.sill+h.y;
  if(street){
    bool arch=${has("arcade")};
-   if(door){h=vec2(min(unit*.5-.45,.82),arch?1.55:1.42);mid=.2+h.y;o.kind=3;head=arch?2:0;}
+   if(door){h=vec2(min(unit*.5-(${part("sash")}==3?.08:.45),.82),arch?1.55:1.42);mid=.2+h.y;o.kind=3;head=arch?2:0;}
    else{
      int cell=int(shopAt(col).x);
      o.shop=cell&15;
@@ -171,7 +171,9 @@ Hole holeAt(Wall w,vec2 p){
        float low=way?.10:.55;
        h=vec2(unit*.5-(arch?.55:.32),(w.street-.98-low)*.5);mid=low+h.y;o.kind=2;head=arch?4:0;
        o.open=((int(rooms.w)>>o.shop)&1)==1;
-     }else if(${part("sash")}==3){h=vec2(unit*.5-.05,(w.street-1.1)*.5);mid=.35+h.y;}
+     }
+     // Lobbies are glazed from knee height, like the floors above them.
+     else if(${part("sash")}==3){h=vec2(w.pane.x,(w.street-1.1)*.5);mid=.45+h.y;}
      else if(arch){h=vec2(min(unit*.5-.5,1.),(w.street-1.95)*.5);mid=1.+h.y;head=4;}
      else{h=vec2(w.pane.x,min(.95,w.street*.21));mid=w.street*.54;}
    }
@@ -336,7 +338,6 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
  }
  return s;
 }
-// Trades follow the sign above the window.
 vec3 bulbOf(Hole o,float h2){
  // Shops that sell or cut under white light.
  if(o.shop>3)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
@@ -900,8 +901,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  if(flank==0.)c0=snowLedge(c0,max(s.snow*fine,1.-smoothstep(.15-foot,.15+foot,w.size.y-p.y)),w.sun.z*exposure,world);
  #endif
  // In summer some cafes and restaurants put an awning out. The canvas is a
- // slope, so
- // solve for where the view ray meets it.
+ // slope, so solve for where the view ray meets it.
  if(w.street>0.&&w.p.y<w.street+1.4&&rooms.x==2.&&wallShops>=0.&&!(${has("arcade")})&&!polished&&w.eye.z>.05){
    const float reachOut=1.15,fallOff=.62;
    float hang=w.street-.84,t=(hang-w.p.y)/(slip.y+fallOff);

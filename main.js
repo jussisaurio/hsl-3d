@@ -33,6 +33,7 @@ import { activeMount } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
 import { createOpening } from "./application/opening-shot.js";
+import { warmup as shaders } from "./presentation/warmup-state.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
@@ -60,13 +61,14 @@ import { planGlazing, renderGlazing } from "./glazing.js";
 import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
+import { isChristmas } from "./domain/christmas.js";
 import { onDemand } from "./application/on-demand.js";
 import { followVariants, variantNow } from "./lit-shader.js";
 import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity } from "./optics.js";
+import { renderCity, compileCity, linkReady } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
@@ -146,11 +148,11 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(mapLens.fov, 1, mapLens.near, 90000);
 scene.background = new T.Color("#314b70");
 
-streetLights(terrainLayer);
+streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene));
 // Link new materials before they can appear, so no frame waits for a shader.
 async function linked(build) {
   const group = new T.Group();
-  const result = build(group);
+  const result = await build(group);
   await compileCity(renderer, group, camera, mapView.quality, scene);
   scene.add(group);
   return result;
@@ -180,6 +182,11 @@ let weatherTool, activeWeather;
 const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
   needed: () => daylight.value && camera.position.y < 320,
 });
+const linkedChristmas = new URLSearchParams(location.search).has("christmas");
+const updateChristmas = onDemand(async () => {
+  const { christmas } = await import("./christmas.js");
+  return linked((group) => christmas(group, linkedChristmas));
+}, { needed: (_, ms) => linkedChristmas || isChristmas(ms), ready: () => wake() });
 const switchLight = $("#lighting");
 let shownDay;
 function dressCity() {
@@ -344,7 +351,13 @@ const boarding = createBoarding({
   prepare(v) {
     models.warmCabins();
     search.hide();
-    return notices.boarding("Boarding " + names[v.mode] + " " + v.line + "…");
+    const name = names[v.mode] + " " + v.line;
+    say(name + " is on its way");
+    const done = hops.waiting(v, name) ?? notices.boarding("Boarding " + name + "…");
+    return () => {
+      say("");
+      done();
+    };
   },
   enter: enterRide,
 });
@@ -410,7 +423,13 @@ function home() {
   session.releaseFollow();
 }
 home();
-const opening = createOpening(document.body.classList);
+const say = text => { $("#loading").textContent = text; };
+const opening = createOpening(document.body.classList, {
+  draw: part => $("#title").style.setProperty("--p", part.toFixed(3)),
+  end: () => say(""),
+  painted: performance.getEntriesByType("paint")[0]?.startTime,
+});
+shaders.subscribe(opening.report);
 function playTour() {
   leaveShip();
   cutCamera();
@@ -1033,7 +1052,7 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.playing || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
@@ -1139,6 +1158,7 @@ function frame(now, elapsed, targetRate, rate) {
   // Compose above the vehicle panel without moving the tracked ground point.
   const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
   const seated = !!mount?.interior;
+  document.body.classList.toggle("coming", !seated && session.inside);
   if (session.walking) {
     const landing = walkLanding(x, z, walkRoof, freeCameraGround);
     if (landing === false) {
@@ -1260,6 +1280,7 @@ function frame(now, elapsed, targetRate, rate) {
     updateWakes(inRange, x, z);
     trips.water?.(now, vehicles);
     updateGulls(camera, now * 0.001);
+    updateChristmas(camera, skyClock.time, renderer);
     // @ride reflection
     updateReflection(
       renderer,

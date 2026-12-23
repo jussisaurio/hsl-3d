@@ -1,9 +1,9 @@
 import * as T from "three";
-import { kit, unpackKit } from "./domain/street-kit.js";
+import { kit, openKit } from "./domain/street-kit.js";
 import { tileSize, localTile } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
-import { platformFurniture } from "./platform-furniture.js";
-import { kitModel, lampModels, surface } from "./presentation/street-kit-models.js";
+import { workerJob } from "./infrastructure/worker-job.js";
+import { lookOf, modelKey, surface } from "./presentation/street-kit-models.js";
 import { posterArtGLSL } from "./presentation/poster-art.js";
 import { boardUniforms, guideContext } from "./boards.js";
 import { uploadSlot } from "./uploads.js";
@@ -209,25 +209,9 @@ const lampMaterial = new T.ShaderMaterial({
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
 });
-function lampGeometry(simple) {
-  const models = lampModels(), count = models[0].count + models[1].count;
-  const position = new Float32Array(3 * count), facing = new Int8Array(4 * count), pigment = new Uint8Array(4 * count);
-  const triangles = [];
-  let v = 0;
-  for (const [family, { points, corners }] of models.entries()) {
-    for (const i of corners) triangles.push(v + i);
-    for (let k = 0; k < points.length; k += 12, v++) {
-      position.set(points.subarray(k, k + 3), 3 * v);
-      for (let e = 0; e < 3; e++) {
-        facing[4 * v + e] = 126 * points[k + 3 + e];
-        pigment[4 * v + e] = Math.min(255, 255 * points[k + 6 + e]);
-      }
-      facing[4 * v + 3] = Math.round(127 * (family ? 0.77 : 1));
-      pigment[4 * v + 3] = points[k + 9];
-    }
-  }
+function lampGeometry({ position, facing, pigment, index }, simple) {
   const geometry = new T.InstancedBufferGeometry();
-  geometry.setIndex(triangles);
+  geometry.setIndex(new T.BufferAttribute(index, 1));
   geometry.setAttribute("position", new T.BufferAttribute(position, 3));
   geometry.setAttribute("facing", new T.BufferAttribute(facing, 4, true));
   geometry.setAttribute("pigment", new T.BufferAttribute(pigment, 4, true));
@@ -236,12 +220,24 @@ function lampGeometry(simple) {
   return geometry;
 }
 
-export async function streetKit(scene, resident, link) {
+// `link` resolves once the programs of some meshes can draw without waiting.
+export async function streetKit(scene, resident, simple, link) {
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
-  const { names, pieces } = unpackKit(await response.arrayBuffer());
-  for (const [key, rows] of platformFurniture()) pieces.set(key, [...(pieces.get(key) ?? []), ...rows]);
-  publishPavement(pieces, heightAt);
+  const bytes = await response.arrayBuffer();
+  const { buffer, platforms, models, lamps } = await workerJob(
+    () => new Worker(new URL("./street-kit.worker.js", import.meta.url), { type: "module" }), bytes, [bytes]);
+  const { names, keys, rows } = openKit(buffer);
+  const kitKeys = new Set([...keys(), ...platforms.keys()]);
+  const joined = new Map();
+  const pieces = {
+    size: kitKeys.size,
+    get(key) {
+      if (!platforms.has(key)) return rows(key);
+      if (!joined.has(key)) joined.set(key, [...(rows(key) ?? []), ...platforms.get(key)]);
+      return joined.get(key);
+    },
+  };
   const plate = nameSheet();
   const geometry = new T.BufferGeometry();
   const stream = (name, array, size) => {
@@ -262,7 +258,10 @@ export async function streetKit(scene, resident, link) {
   mesh.frustumCulled = false;
   mesh.layers.enable(1);
   mesh.visible = false;
-  link?.(mesh);
+  const lampMesh = new T.Mesh(lampGeometry(lamps, simple), lampMaterial);
+  await link?.([mesh, lampMesh]);
+  // Solid from the moment it can be seen.
+  publishPavement(pieces, heightAt);
   scene.add(mesh);
 
   let vertices = 0, corners = 0;
@@ -294,13 +293,16 @@ export async function streetKit(scene, resident, link) {
   // A phone keeps the same street with a shorter reach.
   const reach = compactDevice() ? 0.62 : 1;
   let lastX = Infinity, lastZ = Infinity, seen = -1;
+  // Live minutes for the departure display closest to the eye.
+  const here = { x: 0, z: 0 };
+  let eye = null, looked = 0, boards;
   const near = [];
   function select(x, z) {
     near.length = 0;
-    for (const [key, rows] of pieces) {
+    for (const key of kitKeys) {
       const [col, row] = localTile(key), ox = col * tileSize, oz = row * tileSize;
       if (x < ox - tallRange || z < oz - tallRange || x > ox + tileSize + tallRange || z > oz + tileSize + tallRange || !resident(key)) continue;
-      for (const piece of rows) {
+      for (const piece of pieces.get(key)) {
         const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
         if (d > spans[piece.kind][1] * reach) continue;
         piece.y ??= heightAt(piece.x + ox, piece.z + oz) + (piece.raise ?? 0);
@@ -319,12 +321,10 @@ export async function streetKit(scene, resident, link) {
     vertices = corners = 0;
     for (const { piece, d, x, z } of near) {
       const { kind, variant, y, yaw } = piece;
-      let look = variant, tag = variant;
-      if (kind === kit.nameplate) {
-        look = variant >> 15 ? 3 : 0;
-        tag = plate.slot(variant & 0x7fff);
-      } else if (kind === kit.column) tag = 64 + variant;
-      add(kitModel(kind, look, d < spans[kind][0] * reach), x, y, z, yaw, tag);
+      let tag = variant;
+      if (kind === kit.nameplate) tag = plate.slot(variant & 0x7fff);
+      else if (kind === kit.column) tag = 64 + variant;
+      add(models.get(modelKey(kind, lookOf(kind, variant), d < spans[kind][0] * reach)), x, y, z, yaw, tag);
     }
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;
@@ -337,10 +337,13 @@ export async function streetKit(scene, resident, link) {
   }
   return {
     mesh,
-    lampMaterial,
-    lamps: lampGeometry,
+    lamps: lampMesh,
     update(x, z, distance, revision) {
       const visible = withinDetail(distance, 330, mesh.visible, 50);
+      eye = visible && distance < 60 ? Object.assign(here, { x, z }) : null;
+      looked = performance.now();
+      if (eye) boards ??= import("./departures.js").then(({ cameraBoards }) => cameraBoards(() => (performance.now() - looked < 5000 ? eye : null)))
+        .catch((error) => console.warn("Live displays unavailable", error));
       if (visible && (seen !== revision || Math.hypot(x - lastX, z - lastZ) > step)) {
         const fresh = seen !== revision || !mesh.visible;
         lastX = x;

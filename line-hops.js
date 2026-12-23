@@ -34,6 +34,19 @@ export function lineHops(button, names, board, canReplay, touch = false) {
   bindOffer(button, () => offer, (pressed) => {
     if (sameChoice(pressed, offer)) board(offer);
   });
+  // The pressed button follows its own request while the cabin is prepared.
+  let coming = false;
+  function waiting(v, name) {
+    if (button.hidden || offer?.service?.id !== v.id) return;
+    show(v, name + " is on its way", v.to || "Helsinki", true);
+    button.setAttribute("aria-busy", "true");
+    coming = true;
+    return () => {
+      coming = false;
+      button.removeAttribute("aria-busy");
+      tick = undefined;
+    };
+  }
   let walked, looked;
   function continuing(id, online) {
     return rider != null && id === rider && source === online;
@@ -60,6 +73,7 @@ export function lineHops(button, names, board, canReplay, touch = false) {
     blocked,
     walkingFrom,
   ) {
+    if (coming) return;
     if (!aboard && continuing(walkingFrom, online)) return hide();
     if (rider != null && (aboard?.id !== rider || source !== online)) {
       lines.clear();
@@ -158,6 +172,7 @@ export function lineHops(button, names, board, canReplay, touch = false) {
   }
   return {
     update,
+    waiting,
     continuing,
     lookedAround() {
       if (!looked && lines.size === 1 && button.disabled) {

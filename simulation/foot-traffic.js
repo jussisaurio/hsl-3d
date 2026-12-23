@@ -374,7 +374,7 @@ export function createFootTraffic(stations = new Map()) {
       platform,
       time,
     );
-    platform?.company?.collect(actors, coat, x, z, radius, time, level, platform);
+    platform?.company?.collect(actors, coat, x, z, radius, time, level, platform, nearbySidewalks);
     steer(actors, platform?.visitor);
     clearFootprints(actors);
     clearMarketStalls(actors);
