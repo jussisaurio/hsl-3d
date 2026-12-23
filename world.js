@@ -452,6 +452,7 @@ function groundMesh(entry, data, tex) {
   // Let opaque roofs and walls fill depth before the terrain shader
   // samples paving, orthophotos and water. Road decals still follow at 1.
   ground.renderOrder = 0.5;
+  ground.userData.first = true;
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
@@ -800,10 +801,11 @@ function linkAhead(renderer, camera) {
   const geometry = new T.BufferGeometry();
   for (const name of ["position", "normal"]) geometry.setAttribute(name, new T.Float32BufferAttribute(9, 3));
   const materials = [
-    surveyMaterial(), groundMaterial(stationTile, stationTile === kauppatori.tile && patches), groundMaterial(), buildings.clone(),
+    surveyMaterial(), groundMaterial(stationTile, stationTile === kauppatori.tile && patches), groundMaterial(),
   ];
   const group = new T.Group();
   for (const material of materials) group.add(new T.Mesh(geometry, material));
+  for (const { userData } of group.children) userData.first = true;
   compileCity(renderer, group, camera, 1, scene);
   warmup.follow(() => { for (const material of materials) material.dispose(); });
 }
@@ -973,6 +975,7 @@ export function streetPending(x, z) {
   const key = keyAt(x, z);
   return tiles.pending(key);
 }
+export const tilesReady = () => tiles.ready();
 export function atCentralStation() {
   return active.has(stationTile);
 }

@@ -4,7 +4,7 @@ import { drawWhenReady } from "../presentation/ready-draw.js";
 
 // The part of Three's renderer that matters here: a draw asks its program
 // for the uniforms, and only the first question reaches the driver.
-function fake({ hurry } = {}) {
+function fake({ hurry, minor } = {}) {
   let now = 0;
   const log = [], driver = { busy: false };
   const gl = {
@@ -22,7 +22,7 @@ function fake({ hurry } = {}) {
     },
   };
   const missed = [], city = { objects: [] }, pass = { objects: [] };
-  drawWhenReady(renderer, { views: [city], missed: (root) => missed.push(root), clock: () => now, hurry });
+  drawWhenReady(renderer, { views: [city], missed: (root) => missed.push(root), clock: () => now, hurry, minor });
   const mesh = (name, ready = true) => {
     const program = { ready, asked: 0, isReady: () => program.ready, getUniforms() {
       if (!program.uniforms) program.asked++;
@@ -117,4 +117,18 @@ test("behind the title even a pass leaves out what has not linked", () => {
   // In view the shadow map cannot do without it.
   hidden = false;
   assert.equal(draw(pass), "depth");
+});
+
+test("what waits for its turn is left out of the city, but never out of a pass", () => {
+  let early = true;
+  const { city, pass, mesh, draw } = fake({ minor: ({ name }) => early && name === "tram" });
+  city.objects.push(mesh("house"), mesh("tram"));
+  pass.objects.push(mesh("tram"));
+  draw(city);
+  assert.equal(draw(city), "house");
+  assert.equal(city.objects[1].program.asked, 0);
+  assert.equal(draw(pass), "tram");
+  early = false;
+  draw(city);
+  assert.equal(draw(city), "house,tram");
 });

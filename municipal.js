@@ -192,6 +192,7 @@ export function mountMunicipal(entry, data, map) {
         origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
       });
       const mesh = new T.Mesh(geo, mat);
+      mesh.userData.first = true;
       mesh.layers.enable(1);
       clipSurvey(mesh, boxes, undefined, true);
       entry.city.push(mesh);

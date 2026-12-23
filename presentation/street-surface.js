@@ -397,8 +397,6 @@ export function mountStreetSurface(entry, data, common) {
  }`,
   });
   const mesh = new T.Mesh(geometry, material);
-  // From far up it only repeats the ground below.
-  mesh.userData.minor = true;
   mesh.renderOrder = 1;
   mesh.position.copy(entry.ground.position);
   entry.group.add(mesh);

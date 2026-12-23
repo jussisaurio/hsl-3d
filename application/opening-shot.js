@@ -17,7 +17,7 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
   // a release takes longer, and leaving early would only freeze the city.
   const limit = 7800;
   // Lift off once every shader is there, or a frame could stall on the way.
-  const patience = 5000;
+  const patience = 7000;
   let opened, left, warm,
     progress = 0,
     ended = false,

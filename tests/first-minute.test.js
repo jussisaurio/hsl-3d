@@ -120,3 +120,28 @@ test("the title only waits for what the first view shows", async () => {
   assert.deepEqual(atOpen, ["ground"]);
   assert.deepEqual(drawn.map(({ name }) => name).sort(), ["behind", "ground", "stop"]);
 });
+
+test("on a titled visit the rest takes turns once the title has faded, vehicles first", async () => {
+  const { mesh, drawn, states, run, scene } = setup();
+  mesh("ground").userData.first = true;
+  for (let i = 0; i < 6; i++) mesh("prop " + i);
+  mesh("tram").userData.next = true;
+  scene.updateMatrixWorld();
+  let openedAt, firstAt;
+  warmup.titled = true;
+  assert.equal(warmup.may(scene.children[1]), false);
+  await run({
+    covered: () => {
+      if (openedAt === undefined && states.slice(1).some(({ ready }) => ready)) {
+        openedAt = clock;
+        assert.deepEqual(drawn.map(({ name }) => name), ["ground"]);
+      }
+      return openedAt === undefined;
+    },
+    holding: () => { if (drawn.length > 1) firstAt ??= clock; return true; },
+  });
+  assert(firstAt - openedAt >= 900);
+  assert(drawn.slice(1, 6).some(({ name }) => name === "tram"));
+  assert.equal(drawn.length, 8);
+  assert.equal(warmup.titled, false);
+});

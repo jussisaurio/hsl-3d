@@ -278,9 +278,8 @@ export function cityCompileTarget(renderer, quality) {
 export function compileCity(...args) {
   return linkCity(...args).catch(() => {});
 }
-// What nobody can make out in the first view would hold it up here.
-const majorOnly = (object) => ({
-  traverse: (visit) => object.traverse((part) => { if (!part.userData?.minor) visit(part); }),
+const inTurn = (object) => ({
+  traverse: (visit) => object.traverse((part) => { if (warmup.may(part)) visit(part); }),
   traverseVisible: (visit) => object.traverseVisible?.(visit),
 });
 export function linkCity(renderer, object, camera, quality, scene) {
@@ -288,7 +287,7 @@ export function linkCity(renderer, object, camera, quality, scene) {
   const previous = renderer.getRenderTarget();
   try {
     if (target) renderer.setRenderTarget(target);
-    return renderer.compileAsync(warmup.rushing ? majorOnly(object) : object, camera, scene);
+    return renderer.compileAsync(warmup.titled ? inTurn(object) : object, camera, scene);
   } finally {
     if (target) {
       renderer.setRenderTarget(previous);

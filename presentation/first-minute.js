@@ -1,6 +1,7 @@
 import { Frustum, Matrix4, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
 import { reportWarmup, warmup } from "./warmup-state.js";
+import { navigating } from "../uploads.js";
 
 const frame = () => new Promise(requestAnimationFrame);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,10 +36,12 @@ function inView(object, camera) {
 // while the camera holds still over it (`holding`), where a long frame does
 // not show, or else one by one whenever `quiet` tells that nothing moves.
 // `arrived` tells when the city is complete enough to judge, and `covered`
-// whether anything still hides the work. `minor` things are too small to be
-// missed in the first view. What `later` picks comes last of all.
+// whether anything still hides the work. The
+// title does not wait until the streets are `furnished`.
+// What `later` picks comes last of all.
 export async function firstMinute({
-  renderer, scene, camera, quality, arrived, covered, passes, later = () => false, minor = () => false, holding = () => false, quiet,
+  renderer, scene, camera, quality, arrived, furnished = () => true, covered, passes,
+  later = () => false, holding = () => false, urgent = () => false, quiet,
 }) {
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer, quality()) &&
@@ -46,13 +49,14 @@ export async function firstMinute({
   // Objects by material and vertex layout. One material can serve several.
   const seen = new WeakMap(), spare = new Set(), last = [], kinds = new Set(), queue = [];
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
-  let batch = 1, drawnAt = -Infinity, ready = false, complete = false;
+  let batch = 1, drawnAt = -Infinity, lifted, arrivedAt, turned = -Infinity, movedAt = -Infinity, ready = false, complete = false;
   let done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
   const link = (objects) => {
     if (!objects.length) return;
     compileCity(renderer, { traverse: (visit) => objects.forEach(visit), traverseVisible() {} }, camera, quality(), scene);
     queue.push(...objects);
   };
+  const rank = (object) => 2 * !!object.userData.next + inView(object, camera);
   function scan() {
     const fresh = [];
     spare.clear();
@@ -66,7 +70,7 @@ export async function firstMinute({
       if (seen.get(material).has(layout)) return;
       if (later(material)) last.push(object);
       // The driver builds about two at a time, so the first view goes first.
-      else if (!ready && (minor(object) || !inView(object, camera))) return void spare.add(object);
+      else if (!warmup.may(object) || (!ready && !inView(object, camera))) return void spare.add(object);
       else {
         total++;
         fresh.push(object);
@@ -80,12 +84,30 @@ export async function firstMinute({
       const hidden = covered(), held = !hidden && holding();
       if (!hidden && !quiet && !held) return;
       if (!hidden) ready = true;
-      still = hidden || held || quiet();
+      // A rider needs the cabin now. Whoever else takes the camera early gets
+      // the rest bit by bit, since building it at once would stop the map.
+      if (!hidden && urgent()) warmup.titled = false;
+      still = hidden || held || warmup.titled || quiet();
       if (!still) {
         reportWarmup(total, total, true, complete);
         continue;
       }
       const now = performance.now();
+      if (!hidden) lifted ??= now;
+      // Hardly anything while the map moves, and the more once it rests.
+      if (navigating()) movedAt = now;
+      const moving = !held && now - movedAt < 500, room = moving ? 1 : held ? 5 : 3;
+      if (warmup.titled && now - lifted > 900 && now - turned > (moving ? 700 : 0) && queue.length < room && spare.size) {
+        turned = now;
+        // Enough to keep the driver busy, few enough to come in one by one.
+        const turn = [...spare].sort((a, b) => rank(b) - rank(a));
+        for (const object of turn.slice(0, room)) warmup.choose(object);
+        scanned = -Infinity;
+      }
+      if (arrivedAt === undefined && arrived()) {
+        arrivedAt = now;
+        scanned = -Infinity;
+      }
       if (!complete && now - scanned > 100) {
         scanned = now;
         scan();
@@ -111,14 +133,17 @@ export async function firstMinute({
         left--;
       }
       if (drawnAt === now) renderer.hold();
-      const idle = arrived() && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
-      complete ||= ready && idle && !spare.size && !warmup.following;
+      const standing = furnished();
+      const idle = arrivedAt !== undefined && renderer.settled() && !queue.length && !waiting && now - scanned < 100;
+      complete ||= ready && idle && !spare.size && standing && !warmup.following;
       ready ||= idle;
       reportWarmup(ready ? total : done, total, ready, complete);
+      if (complete) warmup.titled = false;
       if (complete && !last.length && !queue.length) return;
     }
   } finally {
     target?.dispose();
+    warmup.titled = false;
     reportWarmup(total, total, true);
   }
 }

@@ -117,6 +117,6 @@ test("the camera holds still until the shaders for the way down are there", () =
   const slow = open("first").opening;
   slow.report({ done: 9, total: 9, ready: true, complete: false });
   slow.sample(1400, true);
-  slow.sample(6500, true);
+  slow.sample(8500, true);
   assert.equal(slow.holding, false);
 });

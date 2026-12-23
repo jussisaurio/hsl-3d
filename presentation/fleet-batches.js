@@ -86,7 +86,8 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
     const mesh = new T.InstancedMesh(geometry, material, fleetCapacity);
     try {
       configure(mesh, mode, near, packet);
-      mesh.userData.minor = true;
+      // Whoever sees the city from above misses these first.
+      mesh.userData.next = true;
       scene.add(mesh);
       active.set(id, mesh);
       shells.delete(id);

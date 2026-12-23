@@ -51,6 +51,7 @@ export function raise(scene, part, material, sites) {
     else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
   };
   for (const { id } of sites) (part.outline ? outlined : modelledSites).add(id);
+  mesh.userData.first = true;
   scene.add(mesh);
   stand(sites);
   return mesh;

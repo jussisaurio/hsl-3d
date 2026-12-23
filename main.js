@@ -114,6 +114,7 @@ import {
   build,
   bindTile,
   atCentralStation,
+  tilesReady,
   streetPending,
   trafficSignals,
   detail,
@@ -150,13 +151,10 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(mapLens.fov, 1, mapLens.near, 90000);
 scene.background = new T.Color("#314b70");
 
-// A tram is a few pixels long in the first view.
-const minor = ({ userData }) => userData.minor && !rideId;
 const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
-shaders.titled = covered();
 drawWhenReady(renderer, {
   hurry: covered,
-  minor,
+  minor: (object) => !shaders.may(object),
   views: [scene, terrainLayer],
   missed(root) {
     root.overrideMaterial ? invalidateSun() : invalidateAerial();
@@ -337,6 +335,7 @@ const canvas = $("#overlay"),
 const compact = compactDevice();
 const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
+let nextQuality = budget.ceiling;
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -1078,6 +1077,8 @@ function requestedRate(now) {
 }
 // @ride setup
 function frame(now, elapsed, targetRate, rate) {
+  // A new size empties the canvas, so it has to come before the drawing.
+  if (nextQuality !== mapView.quality && !navigating()) mapView.setQuality(nextQuality);
   const { width: w, height: h, quality } = mapView;
   // @frame begin
   monitor?.begin(now, targetRate);
@@ -1355,10 +1356,8 @@ function frame(now, elapsed, targetRate, rate) {
   monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
   if (now > 2700 && !regional) {
-    const next = budget.sample(now, targetRate < 60);
-    if (next !== quality && !navigating()) {
-      mapView.setQuality(next);
-    }
+    // Frames that wait for new shaders say nothing about the graphics card.
+    nextQuality = budget.sample(now, targetRate < 60 || !shaders.complete);
   }
   if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
@@ -1398,7 +1397,15 @@ function restoreLink(update) {
     failed,
   );
 }
+// The blocks around the station follow it closely. Do not wait for a lost one.
+let stationAt;
+function cityStands() {
+  if (!atCentralStation()) return false;
+  const now = performance.now();
+  return tilesReady() || now - (stationAt ??= now) > 1500;
+}
 function startMap(restore) {
+  shaders.titled = covered() && !rideId;
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
@@ -1413,11 +1420,11 @@ function startMap(restore) {
     .catch(error => console.warn("Harbour unavailable", error));
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
-    arrived: () => [atCentralStation(), loadFurniture()].every(Boolean),
+    arrived: cityStands, furnished: loadFurniture,
     // Nobody sees the inside of a vehicle from the air.
     later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
-    minor,
     holding: () => opening.holding,
+    urgent: () => !!session.follow,
     quiet: mapQuiet,
     passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
   });

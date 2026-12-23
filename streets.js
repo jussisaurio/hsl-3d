@@ -128,6 +128,7 @@ const glow = new T.Points(
   }),
 );
 glow.frustumCulled = false;
+glow.userData.first = true;
 const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);

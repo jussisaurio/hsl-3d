@@ -10,11 +10,11 @@ const share = { time: 4, count: 8, quick: 34 };
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
 // since shadow maps and the like would keep the gap. `hurry` tells that nobody
-// is watching. What is `minor` then does not even ask for its program.
+// is watching. What is `minor` does not even ask for its program.
 export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, clock = () => performance.now() }) {
   const gl = renderer.getContext();
   const shown = new WeakSet(), waiting = new Set();
-  let programs, material, vital, fence = null, depth = 0, patient = false, skipped = 0, fresh = false;
+  let programs, material, vital, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = false;
 
   function guard(program) {
     const uniforms = program.getUniforms;
@@ -90,7 +90,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
     vital = object.userData.vital;
     // Meshes that finish their own draw afterwards look at this first.
     renderer.missed = false;
-    if (minor(object) && hurry()) {
+    if (city && !vital && minor(object)) {
       renderer.missed = true;
       return;
     }
@@ -108,7 +108,8 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
   renderer.render = function (root, camera) {
     if (programs !== renderer.info.programs) follow();
     if (!depth) take();
-    const outer = patient, before = skipped;
+    const outer = patient, before = skipped, inner = city;
+    city = views.includes(root);
     depth++;
     // Behind the title no pass is worth stopping the driver for: it builds the
     // others meanwhile, and nobody misses a shadow.
@@ -117,6 +118,7 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, mi
       render.call(renderer, root, camera);
     } finally {
       patient = outer;
+      city = inner;
       depth--;
     }
     if (fresh) {
