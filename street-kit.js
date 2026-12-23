@@ -2,7 +2,7 @@ import * as T from "three";
 import { kit, unpackKit } from "./domain/street-kit.js";
 import { tileSize, localTile } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
-import { kitModel, surface } from "./presentation/street-kit-models.js";
+import { kitModel, lampModels, surface } from "./presentation/street-kit-models.js";
 import { posterArtGLSL } from "./presentation/poster-art.js";
 import { assetFetch } from "./asset-url.js";
 import { heightAt } from "./terrain.js";
@@ -150,8 +150,8 @@ const material = (names) => new T.ShaderMaterial({
       c+=gloss*.10*vec3(.62,.73,.86)*pow(1.-max(0.,dot(N,view)),4.);
     }else{
       vec3 lamps=localLamp(world,N,view,gloss*.8);
-      c=base*(vec3(.17,.215,.32)*(.75+.25*N.y)+1.15*lamps+glow*vec3(1.4,1.2,.95));
-      if(through>0.)c+=base*through*.25*lamps;
+      c=base*(vec3(.25,.29,.38)*(.75+.25*N.y)+vec3(.27,.165,.08)*(1.-.4*N.y)+1.3*lamps+glow*vec3(1.4,1.2,.95));
+      if(kind==${surface.cloth}.)c+=base*vec3(.62,.36,.15);
     }
     if(kind==${surface.light}.)c=daylight?tint*.8:tint*1.7;
     #ifdef SNOW
@@ -160,6 +160,74 @@ const material = (names) => new T.ShaderMaterial({
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
 });
+
+// Both lamp families share one instanced mesh. Vertices of the other family
+// collapse outside the view.
+const lampMaterial = new T.ShaderMaterial({
+  uniforms: { daylight, ...sunUniforms },
+  side: T.DoubleSide,
+  vertexShader: `
+  attribute vec3 anchor,yaw;
+  attribute vec4 facing,pigment;
+  varying vec3 world,n,tint;
+  flat varying float role;
+  void main(){
+    mat2 turn=mat2(yaw.x,-yaw.y,yaw.y,yaw.x);
+    vec3 p=position;
+    p.xz=turn*p.xz;
+    world=anchor+p;
+    n=vec3(turn*facing.xz,facing.y).xzy;
+    tint=pigment.rgb;
+    role=floor(pigment.a*255.+.5);
+    // Each family stores its own height scale beside the normal.
+    gl_Position=abs(facing.w-yaw.z)<.05?projectionMatrix*viewMatrix*vec4(world,1.):vec4(2.,2.,2.,1.);
+  }`,
+  fragmentShader: `
+  uniform bool daylight;
+  varying vec3 world,n,tint;
+  flat varying float role;
+  ${atmosphereGLSL}
+  ${sunlightGLSL}
+  void main(){
+    vec3 eye=cameraPosition-world,view=normalize(eye),N=normalize(n);
+    if(dot(N,view)<0.)N=-N;
+    vec3 c;
+    if(role==${surface.light}.)c=tint*(daylight?.86:1.9);
+    else if(daylight){
+      float sun=max(0.,dot(N,sunVector));
+      if(sun>0.)sun*=exposureAt(world,N,1.);
+      c=tint*(vec3(.62,.68,.76)*(.8+.2*N.y)+vec3(.70,.58,.45)*sun)
+        +.34*sun*pow(max(0.,dot(N,normalize(view+sunVector))),30.);
+    }else c=tint*(vec3(.24,.29,.40)+vec3(.62,.42,.22)*(.6-.4*N.y));
+    gl_FragColor=vec4(airlight(eye,c),1.);
+  }`,
+});
+function lampGeometry(simple) {
+  const models = lampModels(), count = models[0].count + models[1].count;
+  const position = new Float32Array(3 * count), facing = new Int8Array(4 * count), pigment = new Uint8Array(4 * count);
+  const triangles = [];
+  let v = 0;
+  for (const [family, { points, corners }] of models.entries()) {
+    for (const i of corners) triangles.push(v + i);
+    for (let k = 0; k < points.length; k += 12, v++) {
+      position.set(points.subarray(k, k + 3), 3 * v);
+      for (let e = 0; e < 3; e++) {
+        facing[4 * v + e] = 126 * points[k + 3 + e];
+        pigment[4 * v + e] = Math.min(255, 255 * points[k + 6 + e]);
+      }
+      facing[4 * v + 3] = Math.round(127 * (family ? 0.77 : 1));
+      pigment[4 * v + 3] = points[k + 9];
+    }
+  }
+  const geometry = new T.InstancedBufferGeometry();
+  geometry.setIndex(triangles);
+  geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+  geometry.setAttribute("facing", new T.BufferAttribute(facing, 4, true));
+  geometry.setAttribute("pigment", new T.BufferAttribute(pigment, 4, true));
+  for (const name of ["anchor", "yaw"]) geometry.setAttribute(name, simple.attributes[name]);
+  geometry.instanceCount = simple.instanceCount;
+  return geometry;
+}
 
 export async function streetKit(scene, resident, link) {
   const response = await assetFetch("/street-kit.bin");
@@ -259,6 +327,8 @@ export async function streetKit(scene, resident, link) {
   }
   return {
     mesh,
+    lampMaterial,
+    lamps: lampGeometry,
     update(x, z, distance, revision) {
       const visible = withinDetail(distance, 330, mesh.visible, 50);
       if (visible && (seen !== revision || Math.hypot(x - lastX, z - lastZ) > step)) {
@@ -270,13 +340,6 @@ export async function streetKit(scene, resident, link) {
         if (fresh) invalidateSun();
       }
       mesh.visible = visible && corners > 0;
-    },
-    // Upright pieces a walker or a camera should not pass through.
-    obstacles(x, z, reach, out) {
-      if (!mesh.visible) return;
-      for (const { piece, x: u, z: v } of near)
-        if (Math.abs(u - x) < reach && Math.abs(v - z) < reach && piece.kind !== kit.nameplate)
-          out.push(u - x, v - z, piece.kind === kit.column ? 0.62 : 0.2);
     },
   };
 }

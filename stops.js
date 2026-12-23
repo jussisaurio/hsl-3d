@@ -1,6 +1,7 @@
 import { compileStopFurniture } from "./presentation/stop-furniture.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { shelterPoster } from "./domain/shelter-poster.js";
+import { posterArtGLSL } from "./presentation/poster-art.js";
 import { finish, floorGLSL, posterPinGLSL } from "./presentation/stop-surfaces.js";
 import { departureSigns } from "./application/departure-signs.js";
 import { stopReference } from "./domain/stop-reference.js";
@@ -92,6 +93,7 @@ function batch(name, geometry, count, transparent = false) {
     ${atmosphereGLSL}
     ${sunlightGLSL}
     ${glazingGLSL}
+    ${posterArtGLSL}
     void main(){
       vec3 eye=cameraPosition-world;
       vec3 view=normalize(eye);
@@ -100,10 +102,24 @@ function batch(name, geometry, count, transparent = false) {
       if(daylight && sun>0.)sun*=exposureAt(world,N,1.);
       vec3 halfVector=normalize(view+sunVector);
       float glint=pow(max(0.,dot(N,halfVector)),29.);
-      vec3 light=daylight ? vec3(.638,.705,.79)+vec3(.69,.57,.45)*sun : vec3(.38,.47,.61)+max(0.,-N.y)*vec3(.28,.164,.085);
+      vec3 light=daylight ? vec3(.638,.705,.79)+vec3(.69,.57,.45)*sun : vec3(.38,.44,.54)+max(0.,-N.y)*vec3(.30,.20,.11)+max(0.,N.y)*vec3(.44,.35,.22);
       vec3 base=tint*light+.16*glint;
       float alpha=1.;
-      if(surface.x==${finish.light}.)base=tint*(daylight?.93:1.55);
+      if(surface.x==${finish.light}.)base=tint*(daylight?.93:1.75);
+      if(surface.x==${finish.wood}.){
+        float grain=sin(st.x*39.+5.*sin(st.y*7.+st.x*3.))*sin(st.y*41.);
+        base*=.95+.07*grain*(1.-smoothstep(.2,1.,fwidth(st.y*41.)));
+      }
+      if(surface.x==${finish.poster}.){
+        vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
+        // Even backlight, a little dimmer in the corners of the case.
+        vec2 q=uv-.5;
+        float lit=1.-.55*dot(q,q);
+        vec3 room=reflect(-view,N);
+        base=posterArt(uv,surface.y)*lit*(daylight?vec3(.90,.92,.94)+.10*sun:vec3(1.26,1.20,1.08));
+        base+=daylight?.10*horizonColor(room)*pow(1.-abs(dot(N,view)),2.):vec3(0.);
+        base+=.10*glint;
+      }
       if(surface.x==${finish.pole}.||surface.x==${finish.departure}.){
         vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
         vec2 custom=surface.x==${finish.pole}.?${stopCard.plate.origin}+uv*${stopCard.plate.scale}:${stopCard.display.origin}+uv*${stopCard.display.scale};
@@ -170,6 +186,13 @@ function batch(name, geometry, count, transparent = false) {
         vec2 q=abs(st*2.-1.);
         alpha=(1.-smoothstep(.52,1.,max(q.x,q.y)))*.5;
         base=vec3(.01,.022,.035);
+      }
+      if(surface.x==${finish.pool}.){
+        vec2 q=(st*2.-1.)*vec2(1.,1.04);
+        float reach=1.-smoothstep(.1,1.,length(q));
+        alpha=daylight?0.:.30*reach*reach;
+        if(alpha<.004)discard;
+        base=vec3(1.,.80,.52);
       }
       gl_FragColor=vec4(airlight(eye,base),alpha);
     }`,
@@ -255,19 +278,25 @@ function label(i,row) {
   atlas.addLayerUpdate(i);
 }
 
-function furniture(row, slot) {
+// Far stops drop their brackets and trims. The refresh distance keeps this
+// well outside the range where one would be missed.
+const fineRange = 165;
+function furniture(row, slot, near) {
   const { angle, shelter } = row;
   const c = Math.cos(angle), s = Math.sin(angle);
-  place(hardware.pole(row), row, slot, angle, c, s);
+  place(hardware.pole(row), row, slot, angle, c, s, near);
   if (!shelter) return;
   const map = shelterPoster.covers(shelter.x, shelter.z);
   if (map) mapNearby = true;
-  place(hardware.shelter(shelter, map), shelter, slot, angle, c, s);
+  place(hardware.shelter(shelter, map), shelter, slot, angle, c, s, near);
 }
 
-function place(parts, { x: ox, z: oz }, slot, a, c, s) {
+function place(parts, { x: ox, z: oz }, slot, a, c, s, near) {
   const ground = heightAt(ox, oz) + stopLift(ox, oz);
-  for (const { batch, x, y, z, w, h, d, hex, kind, turn } of parts) {
+  // Prints follow the place, so a returning visitor meets the same poster.
+  const print = Math.abs(Math.round(ox * 7 + oz * 13)) % 15;
+  for (const { batch, x, y, z, w, h, d, hex, kind, turn, fine } of parts) {
+    if (fine && !near) continue;
     const mesh = batches[batch];
     const n = mesh.count++;
     // Furniture is upright. All the frame pieces share one heading.
@@ -290,7 +319,7 @@ function place(parts, { x: ox, z: oz }, slot, a, c, s) {
       palette.set(hex, color);
     }
     mesh.setColorAt(n, color);
-    mesh.geometry.attributes.kind.setXY(n, kind, slot);
+    mesh.geometry.attributes.kind.setXY(n, kind, kind === finish.poster ? print : slot);
   }
 }
 
@@ -361,7 +390,7 @@ export function updateStops(x, z, dist, warm=false) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const ground = heightAt(sx, sz) + stopLift(sx, sz);
     for (const dir of [-1, 1])
-      for (const pane of glass.panes)
+      for (const pane of glass.panes) if (!pane.poster)
         mirrors.push(facade(
           sx + pane.x*c - pane.z*s,
           sz + pane.x*s + pane.z*c,
@@ -376,7 +405,7 @@ export function updateStops(x, z, dist, warm=false) {
   mapNearby = false;
   // @ride furniture
   for (const row of nearby) {
-    furniture(row, labels.indexOf(row));
+    furniture(row, labels.indexOf(row), Math.hypot(row.x - x, row.z - z) < fineRange);
     if (row.shelter?.bench) furnished.add(row.code);
   }
   preparePoster(dist);

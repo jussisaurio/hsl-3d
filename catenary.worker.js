@@ -93,9 +93,25 @@ export function catenaryData(raw, grid, heights, curb = []) {
     if (p.wall) return;
     anchors.push(p);
     const base = floor(x, z);
-    emit([x, base - 0.12, z], [x, y + 0.22, z], 0.145, 1);
-    emit([x, base - 0.12, z], [x, base + 0.69, z], 0.255, 2);
-    emit([x, y - 0.15, z], [x, y + 0.04, z], 0.23, 2);
+    // Stepped steel mast on a flange, with a clamp ring and a cap.
+    emit([x, base - 0.12, z], [x, y + 0.34, z], 0.138, 1);
+    emit([x, base - 0.12, z], [x, base + 1.7, z], 0.19, 2);
+    emit([x, base - 0.12, z], [x, base + 0.09, z], 0.37, 2);
+    emit([x, y - 0.09, z], [x, y + 0.05, z], 0.215, 2);
+    emit([x, y + 0.3, z], [x, y + 0.37, z], 0.18, 2);
+  }
+  // A mast on one side only carries a braced arm over the track.
+  function cantilever(p, x, z, y) {
+    pole(p, y);
+    const reach = Math.hypot(x - p.x, z - p.z);
+    const ux = (x - p.x) / reach, uz = (z - p.z) / reach;
+    const at = (d, h) => [p.x + d * ux, h, p.z + d * uz];
+    const arm = y - 0.42;
+    emit(at(0, arm), at(reach + 0.35, arm + 0.1), 0.062, 2);
+    emit(at(0, y + 0.16), at(reach * 0.72, arm + 0.09), 0.026);
+    emit(at(0, arm - 0.75), at(0.95, arm), 0.04, 2);
+    emit(at(reach, arm + 0.08), at(reach, arm - 0.2), 0.092, 3);
+    emit(at(reach, arm - 0.2), contact(x, z), 0.024);
   }
   function support(s, d) {
     const x = s.x + s.dx * d,
@@ -115,7 +131,13 @@ export function catenaryData(raw, grid, heights, curb = []) {
     const y = floor(x, z) + 6.65;
     const a = anchor(x, z, s.dz, -s.dx, y);
     const b = anchor(x, z, -s.dz, s.dx, y);
-    if (!a || !b) return;
+    if (!a || !b) {
+      const p = a ?? b;
+      if (!p || p.wall || Math.hypot(p.x - x, p.z - z) > 8.5) return;
+      supports.push({ x, z });
+      cantilever(p, x, z, y);
+      return;
+    }
     supports.push({ x, z });
     pole(a, y);
     pole(b, y);
@@ -124,9 +146,14 @@ export function catenaryData(raw, grid, heights, curb = []) {
       const end = [p.x, y, p.z];
       emit(end, mid, 0.023);
       const insulator = (t) => end.map((v, i) => v + (mid[i] - v) * t);
-      emit(insulator(0.17), insulator(0.21), 0.085, 2);
+      // Two porcelain links near the mast, and one beside the track.
+      emit(insulator(0.14), insulator(0.14 + 0.3 / Math.hypot(p.x - x, p.z - z)), 0.098, 3);
+      emit(insulator(0.88), insulator(0.88 + 0.26 / Math.hypot(p.x - x, p.z - z)), 0.082, 3);
     }
     emit(mid, contact(x, z), 0.024);
+    // The clamp that holds the grooved contact wire.
+    const [cx, cy, cz] = contact(x, z);
+    emit([cx - 0.16 * s.dx, cy + 0.03, cz - 0.16 * s.dz], [cx + 0.16 * s.dx, cy + 0.03, cz + 0.16 * s.dz], 0.055, 2);
     // Suspend the second trolley wire from the same span, exactly where the
     // cross-span intersects its mapped track.
     for (const q of streets) {

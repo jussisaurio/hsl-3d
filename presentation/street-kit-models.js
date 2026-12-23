@@ -56,7 +56,7 @@ function sketch() {
       face(32, [0, -1, 0], [-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]);
     },
     // Turned shape. Repeat a height to keep a hard edge.
-    turn(x, z, rows, count) {
+    turn(x, z, rows, count, sx = 1, sz = 1) {
       const base = points.length / 12;
       for (let j = 0; j < rows.length; j++) {
         const [y, r, shade = 1] = rows[j];
@@ -67,7 +67,7 @@ function sketch() {
         nr /= k;
         for (let i = 0; i <= count; i++) {
           const a = (i * 2 * Math.PI) / count, c = Math.cos(a), s = Math.sin(a);
-          m.vertex([x + r * c, y, z + r * s], [c * nr, ny, s * nr], i / count, j / (rows.length - 1), shade);
+          m.vertex([x + r * c * sx, y, z + r * s * sz], [c * nr, ny, s * nr], i / count, j / (rows.length - 1), shade);
           if (j && i) {
             const q = base + j * (count + 1) + i;
             corners.push(q, q - 1, q - count - 2, q, q - count - 2, q - count - 1);
@@ -148,7 +148,7 @@ function bicycle(m, x, z, turn, tint, fine) {
   const at = (y, along, across = 0) => [x + across, y, z + turn * along];
   m.use([0.045, 0.045, 0.05]);
   for (const c of [-0.5, 0.52]) {
-    const count = fine ? 14 : 8;
+    const count = fine ? 14 : 6;
     m.bar(arc(count, (t) => at(wheel + wheel * Math.sin(t * 2 * Math.PI), c + wheel * Math.cos(t * 2 * Math.PI))), 0.02, 3);
     if (!fine) continue;
     m.use([0.6, 0.62, 0.64], surface.metal);
@@ -163,6 +163,7 @@ function bicycle(m, x, z, turn, tint, fine) {
   const tubes = [[crank, seat], [crank, at(0.7, 0.345)], [at(0.72, -0.19), at(0.77, 0.33)], [rear, crank], [rear, at(0.7, -0.19)], [front, head]];
   for (const path of tubes) m.bar(path, 0.016, fine ? 5 : 3);
   m.use([0.06, 0.055, 0.05]).box(x, 0.9, z + turn * -0.27, 0.14, 0.05, 0.25);
+  if (!fine) return;
   m.bar([seat, at(0.89, -0.25)], 0.012, 3);
   m.use(steel, surface.metal).bar([head, at(0.99, 0.29)], 0.013, 3);
   m.bar([at(1, 0.16, -0.27), at(1.01, 0.28, -0.15), at(1.01, 0.28, 0.15), at(1, 0.16, 0.27)], 0.012, 3);
@@ -197,7 +198,7 @@ function planter(m, v, fine) {
   m.use([0.13, 0.09, 0.06]).box(0, 0.5, 0, 1.48, 0.06, 0.6, 0, 16);
   // Loose leaf blades instead of alpha cards keep the whole kit opaque.
   const blooms = [[0.86, 0.2, 0.2], [0.93, 0.72, 0.2], [0.72, 0.42, 0.72], [0.94, 0.92, 0.86]][(v >> 1) % 4];
-  const count = fine ? 120 : 22;
+  const count = fine ? 96 : 20;
   for (let i = 0; i < count; i++) {
     const x = (next() - 0.5) * 1.36, z = (next() - 0.5) * 0.46, a = next() * 6.283;
     const mound = 1 - 0.5 * Math.abs(x) / 0.7;
@@ -215,10 +216,10 @@ function planter(m, v, fine) {
     m.vertex(tip, n, 0, 0, 1.2);
     m.vertex([x + spread * c * 0.62 - s * w * 1.1, y + h * 0.72, z + spread * s * 0.62 + c * w * 1.1], n);
     m.link(p, p + 1, p + 2, p, p + 2, p + 4, p + 4, p + 2, p + 3);
-    if (i % 3 || (!fine && i % 2)) continue;
+    if (i % 4) continue;
     m.use(blooms, surface.leaf);
     const r = fine ? 0.032 + 0.02 * next() : 0.07;
-    m.turn(tip[0], tip[2], [[tip[1] - 0.01, 0.2 * r, 0.6], [tip[1] + 0.6 * r, r], [tip[1] + 0.9 * r, 0]], fine ? 5 : 4);
+    m.turn(tip[0], tip[2], [[tip[1] - 0.01, 0.2 * r, 0.6], [tip[1] + 0.6 * r, r], [tip[1] + 0.9 * r, 0]], 4);
   }
 }
 function column(m, v, fine) {
@@ -297,6 +298,26 @@ function terrace(m, v, fine) {
     slab(0.61, 0.98, 0.46, 0.45, 0.2, [0, 1, 0]);
     slab(0.995, 1.02, 0.63, 0.84, 0.19, [-c, 0.1, -s]);
   }
+}
+
+// Street lamps. Both heads hang 0.92 m out along +X, over the light pools
+// painted on the ground and in the shared lamp field.
+export function lampModels() {
+  const modern = sketch(), classic = sketch();
+  const zinc = [0.36, 0.39, 0.4], cast = [0.075, 0.105, 0.095];
+  modern.use(zinc, surface.metal).turn(0, 0, [[0, 0.15, 0.55], [0.03, 0.15, 0.7], [0.05, 0.1, 0.8], [1.05, 0.098], [1.1, 0.082], [6.35, 0.052]], 10);
+  modern.use([0.17, 0.185, 0.19]).box(0, 0.62, 0.094, 0.085, 0.42, 0.014);
+  modern.use(zinc, surface.metal).bar([[0, 6.35, 0], [0.012, 6.7, 0], [0.085, 6.93, 0], [0.24, 7.05, 0], [0.56, 7.085, 0]], 0.046, 8);
+  modern.use([0.19, 0.205, 0.21], surface.metal).turn(0.92, 0, [[7.03, 0.98], [7.05, 1.02], [7.085, 0.99], [7.115, 0.8], [7.13, 0.4], [7.133, 0]], 18, 0.41, 0.165);
+  modern.use([1, 0.9, 0.73], surface.light).turn(0.95, 0, [[7.03, 0.86], [7.018, 0.8], [7.012, 0]], 14, 0.38, 0.145);
+
+  classic.use(cast, surface.metal).turn(0, 0, [[0, 0.215, 0.6], [0.1, 0.215], [0.13, 0.17], [0.52, 0.135], [0.56, 0.16], [0.6, 0.16], [0.64, 0.105], [0.92, 0.074], [0.96, 0.098], [1, 0.098], [1.04, 0.062], [4.72, 0.045], [4.76, 0.075], [4.81, 0.075], [4.85, 0.044], [5.56, 0.036], [5.6, 0.06], [5.66, 0.05], [5.74, 0.018], [5.86, 0]], 10);
+  classic.bar([[0.03, 4.86, 0], [0.2, 4.98, 0], [0.33, 5.2, 0], [0.45, 5.47, 0], [0.64, 5.62, 0], [0.82, 5.62, 0], [0.92, 5.54, 0]], 0.022, 6);
+  classic.bar(arc(10, (t) => [0.17 + (0.13 - 0.07 * t) * Math.cos(1.2 + 7 * t), 5.3 + (0.13 - 0.07 * t) * Math.sin(1.2 + 7 * t), 0]), 0.012, 4);
+  classic.bar([[0.03, 5.42, 0], [0.42, 5.42, 0]], 0.013, 5);
+  classic.turn(0.92, 0, [[5.55, 0.03], [5.5, 0.045], [5.47, 0.13], [5.41, 0.235], [5.375, 0.26], [5.355, 0.255]], 16);
+  classic.use([1, 0.84, 0.58], surface.light).turn(0.92, 0, [[5.37, 0.2], [5.3, 0.225], [5.2, 0.215], [5.1, 0.155], [5.05, 0.07], [5.04, 0]], 16);
+  return [modern.done(), classic.done()];
 }
 
 const makers = [];

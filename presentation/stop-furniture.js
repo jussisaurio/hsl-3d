@@ -5,8 +5,9 @@ import { finish } from "./stop-surfaces.js";
 // options once so adding hardware also updates the instance budget.
 export function compileStopFurniture(layout = shelterLayout) {
   const { slab, roof, glass, bench } = layout;
-  const steel = 0x205249,
-    trim = 0x668781,
+  const steel = 0x24302f,
+    trim = 0x59686a,
+    timber = [0xa8774a, 0xb58252],
     enamel = 0xe6e5d7,
     dark = 0x18272a;
 
@@ -24,7 +25,10 @@ export function compileStopFurniture(layout = shelterLayout) {
       kind = finish.frame,
       turn = 0,
     ) {
-      parts.push({ batch, x, y, z, w, h, d, hex, kind, turn });
+      // Brackets and trims under a hand's width vanish first with distance.
+      const [, middle, largest] = [w, h, d].sort((a, b) => a - b);
+      const fine = kind === finish.frame && middle < 0.1 && largest < 1.4;
+      parts.push({ batch, x, y, z, w, h, d, hex, kind, turn, fine });
     }
     const box = (x, y, z, w, h, d, colour, kind = finish.frame) =>
       piece("frame", x, y, z, w, h, d, colour, kind);
@@ -74,26 +78,33 @@ export function compileStopFurniture(layout = shelterLayout) {
       0x89857e,
       seated ? finish.benchFloor : finish.floor,
     );
-    box(0, roof.y, 0, roof.length, roof.thickness, roof.depth, steel);
-    box(0, 2.461, 0, 4.087, 0.026, 1.367, 0xb5b7aa);
-    for (const z of [-0.69, 0.69]) box(0, 2.567, z, 4.21, 0.021, 0.058, trim);
-    box(0, 2.619, 0, 3.96, 0.053, 1.21, trim);
-    box(0, 2.515, -0.722, 4.19, 0.046, 0.026, trim);
+    // A thin roof on four blades, with a lit ceiling between its edge beams.
+    box(0, roof.y + 0.012, 0, roof.length, roof.thickness * 0.62, roof.depth, steel);
+    box(0, roof.y + 0.05, 0, roof.length - 0.3, roof.thickness * 0.55, roof.depth - 0.3, trim);
+    box(0, 2.461, 0, 4.087, 0.026, 1.367, 0xdcdcd2);
+    for (const z of [-0.692, 0.692]) box(0, 2.5, z, roof.length, 0.125, 0.036, steel);
     for (const x of [-1.935, -0.645, 0.645, 1.935]) {
-      box(x, 1.276, glass.back, 0.068, 2.404, 0.076, steel);
-      box(x, 0.183, glass.back, 0.093, 0.142, 0.093, trim);
-      box(x, 2.421, 0, 0.069, 0.083, 1.35, steel);
+      box(x, 1.276, glass.back, 0.05, 2.404, 0.07, steel);
+      box(x, 0.1, glass.back, 0.13, 0.05, 0.12, trim);
+      box(x, 2.421, 0, 0.05, 0.07, 1.35, steel);
     }
     for (const sign of [-1, 1]) {
       const x = sign * glass.end;
-      box(x, 1.3, -0.596, 0.061, 2.41, 0.063, steel);
+      box(x, 1.3, -0.596, 0.05, 2.41, 0.07, steel);
+      if (sign > 0) continue;
       for (const z of [-0.529, 0.519])
-        for (const y of [0.309, 0.937, 2.239]) {
+        for (const y of [0.309, 2.239]) {
           box(x, y, z, 0.041, 0.092, 0.081, 0x939fa1);
           box(x, y, z, 0.052, 0.026, 0.026, 0x445252);
         }
     }
-    for (const pane of glass.panes)
+    // The poster case, lit from inside on both faces.
+    box(glass.end, 1.29, 0, 0.13, 1.96, 1.16, steel);
+    box(glass.end, 0.19, 0, 0.09, 0.26, 0.9, trim);
+    for (const sign of [-1, 1])
+      panel(glass.end + sign * 0.068, 1.31, 0, 1.06, 1.8, finish.poster, (sign * Math.PI) / 2);
+    for (const pane of glass.panes) {
+      if (pane.poster) continue;
       piece(
         "glass",
         pane.x,
@@ -106,10 +117,11 @@ export function compileStopFurniture(layout = shelterLayout) {
         pane.side ? finish.sideGlass : finish.rearGlass,
         pane.side ? Math.PI / 2 : 0,
       );
+    }
     box(0, 0.248, 0.585, 3.9, 0.05, 0.058, steel);
     for (const x of [-1.87, -0.71, -0.58, 0.58, 0.71, 1.87])
       box(x, 0.937, glass.back, 0.084, 0.093, 0.043, 0xa9aba8);
-    box(0, 2.441, -0.28, 3.34, 0.033, 0.104, 0xffebc3, finish.light);
+    for (const z of [-0.36, 0.3]) box(0, 2.443, z, 3.74, 0.02, 0.085, 0xffecc9, finish.light);
     box(0, 2.37, -0.742, 1.76, 0.309, 0.065, steel);
     panel(0, 2.368, -0.779, 1.69, 0.27, finish.header);
     // Printed district diagram on the outer face of the timetable case.
@@ -146,7 +158,8 @@ export function compileStopFurniture(layout = shelterLayout) {
           bench.length,
           bench.thickness,
           bench.slatDepth,
-          i % 2 ? 0x227260 : 0x276b5b,
+          timber[i % 2],
+          finish.wood,
         );
       for (let i = 0; i < 3; i++)
         box(
@@ -156,8 +169,10 @@ export function compileStopFurniture(layout = shelterLayout) {
           bench.length,
           0.068,
           0.054,
-          0x266555,
+          timber[0],
+          finish.wood,
         );
+      for (const x of bench.supports) box(x, 0.7, 0.2, 0.032, 0.032, 0.36, trim);
       box(bench.x, 0.64, 0.233, 0.038, 0.22, 0.33, steel);
     }
     piece(
@@ -171,6 +186,8 @@ export function compileStopFurniture(layout = shelterLayout) {
       dark,
       finish.contact,
     );
+    // The ceiling light spills over the kerb and the pavement behind.
+    piece("contacts", 0, slab.top + 0.012, -0.1, 7.6, 1, 5.2, dark, finish.pool);
   }
 
   const capacity = {};

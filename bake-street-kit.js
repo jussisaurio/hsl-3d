@@ -233,7 +233,7 @@ export function furnish(key) {
         const pick = (dice * 97.3) % 1;
         const [x, z] = at(0);
         const plan = (rows, clear) => group(x, z, c, sn, rows, clear);
-        if (built && room > 6.4 && centre < 1900 && pick < 0.42 &&
+        if (built && room > 6.4 && centre < 1900 && pick < 0.5 &&
             plan([[kit.terrace, 0, 3.1, 0, look], [kit.terrace, 2.95, 3.1, 0, look], [kit.planter, -2.35, 3.1, Math.PI / 2, look]], 2.2)) continue;
         if (room > 4.6 && pick > 0.92 && plan([[kit.column, 0, 1.35, 0, look]])) continue;
         if (room > 3.3 && pick < 0.3 + 0.25 * taste &&
@@ -261,6 +261,9 @@ export function furnish(key) {
       const c = -nz, sn = nx, look = Math.floor(hash(s.x + t, s.z, 3) * 16);
       const x = s.x + t * s.dx + d * nx, z = s.z + t * s.dz + d * nz;
       if (zebra.some(([u, v]) => Math.hypot(u - x, v - z) < 9)) continue;
+      // Pavement cafes on the pedestrian streets and the Esplanadi.
+      if (wide && Math.hypot(x + ox - 420, z + oz - 740) < 1300 && hash(x, z, 6) < 0.4 &&
+          group(s.x + t * s.dx + 3.1 * nx, s.z + t * s.dz + 3.1 * nz, c, sn, [[kit.terrace, -1.5, 0, 0, look], [kit.terrace, 1.5, 0, 0, look]], 0.6)) continue;
       if (hash(x, z, 1) < (Math.hypot(x + ox - 420, z + oz - 640) < 1900 ? 0.6 : 0.17))
         group(x, z, c, sn, [[kit.bench, 0, 0, 0, look], ...(look % 3 ? [[kit.bin, 1.5, -0.05, 0, look]] : [])], 0.5);
     }

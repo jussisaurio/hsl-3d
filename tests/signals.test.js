@@ -65,7 +65,7 @@ indices.forEach((v, i) => {
 });
 assert.equal(
   createHash("sha256").update(expanded).digest("hex"),
-  "bfe8f7f365ae8830358679de44f963be6be4915351915f6ec81f05e7ecaa28ba",
+  "160e79c430e8396575ecbe1848a788963ba8c15ce792cd3e16ba4e7bbabb068e",
 );
 console.log("Signal mesh bytes", bytes, "vertices", data.length / stride);
 assert.equal(new Set(sites.map((p) => p[0])).size, 40);

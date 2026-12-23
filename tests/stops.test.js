@@ -176,7 +176,8 @@ for (const [x, z] of [
       assert.equal(tag.getX(i) === finish.benchFloor, row.shelter.bench);
       faces.set(tag.getY(i), {
         row,
-        panes: new Set(shelterLayout.glass.panes),
+        // The lit poster case replaces the glass at one end.
+        panes: new Set(shelterLayout.glass.panes.filter((p) => !p.poster)),
       });
     }
     assert(faces.size > 0);
