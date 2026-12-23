@@ -286,7 +286,7 @@ export function planGlazing(camera, range, quality, now) {
   if (f !== current) transitionStart = now - (current ? 0 : 136);
   const change = f !== current || lit !== daylight.value;
   const motion = lastEye.distanceToSquared(eye);
-  const interval = motion < 0.0004 ? (compact ? 82 : 32) : compact ? 32 : 12;
+  const interval = motion < 0.0004 ? 100 : compact ? 32 : 12;
   if (change || now - stamp >= interval) {
     current = f;
     lit = daylight.value;
