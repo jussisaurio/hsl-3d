@@ -37,6 +37,8 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
         captured.light === light)
     )
       return;
+    const body = geometry(v.mode);
+    if (!body) return;
     preview.clear();
     if (family === "rail") {
       if (!trainSign) {
@@ -51,7 +53,7 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
       preview.add(trainSign);
     }
     const road = family === "coach";
-    const subject = new T.Mesh(geometry(v.mode), previewPaint);
+    const subject = new T.Mesh(body, previewPaint);
     if (road) {
       const layout = coaches[v.mode];
       panel.set(layout.length, layout.cars[0].axle, layout.runningGear.height);

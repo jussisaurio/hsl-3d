@@ -28,7 +28,7 @@ import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
 import { waveTime } from "./look.js";
-import { cabPaint } from "./sm5.js";
+import { cabPaint } from "./train-nose.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
@@ -1166,7 +1166,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const syncDisplay = selectedSign(paintShader.uniforms.frontDisplay, trainPaint.uniforms.trainDisplay);
   const show = vehiclePortrait({
     renderer, card, paintShader,
-    geometry: mode => batch(mode, detail.exterior).geometry,
+    geometry: mode => batch(mode, detail.exterior)?.geometry,
   });
   const zero = trainLayout.rail.stations.map(() => 0), grades = zero.slice();
   function fit(mesh, offsets) {
@@ -1179,6 +1179,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       prepareOnce(() => {
         if (batches.has(mode, detail.distant)) return;
         const mesh = batch(mode, detail.distant);
+        if (!mesh) return;
         mesh.visible = false;
         mesh.userData.linking = true;
         compileCity(renderer, mesh, camera, quality(), scene).finally(() => {
@@ -1193,7 +1194,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     for (const mode of streetOpening)
       prepareOnce(() => {
         const mesh = batch(mode, detail.distant);
-        if (!renderer.properties.has(mesh.material))
+        if (mesh && !renderer.properties.has(mesh.material))
           renderer.compileAsync(mesh, camera, scene).then(() => {
             if (renderer.properties.has(mesh.material))
               renderer.properties.get(mesh.material).currentProgram?.getUniforms();
@@ -1266,7 +1267,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       const waiting = tier === detail.exterior && v !== selected && exteriors.waitingFor(v.mode);
       const mesh = batch(v.mode, waiting ? detail.distant : tier);
       // A body and its lighting share one admission decision.
-      if (mesh.count >= mesh.instanceMatrix.count) return;
+      if (!mesh || mesh.count >= mesh.instanceMatrix.count) return;
       if (open) {
         mesh.loadLight?.();
         if (v === selected && (rail || mount?.interior)) instrumentVehicle = v;
