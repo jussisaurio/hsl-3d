@@ -23,6 +23,10 @@ export function phase(time, offset) {
   return t < 0 ? t + signalPlan.period : t;
 }
 
+// Whoever stands at the line needs a moment to see the green.
+const asleep = 0.2;
+export const noticing = ({ priority = 0.5 }) => 0.35 + 0.95 * priority;
+
 // Only the generated traffic follows these phases. Radio observations
 // retain priority even when a bus arrives against a simulated red light.
 export function compileStopLines(rows) {
@@ -52,7 +56,8 @@ export function compileStopLines(rows) {
       const dx = x - c.x,
         dz = z - c.z;
       if (Math.abs(dx) > approach || Math.abs(dz) > approach) continue;
-      if (phase(now, offset) < green) continue;
+      const t = phase(now, offset);
+      if (t < green && !(c.speed < asleep && t < noticing(c))) continue;
       if (u * c.dx + v * c.dz < 0.86 || Math.abs(v * dx - u * dz) > 4.4)
         continue;
       const remaining = dx * u + dz * v - c.half - 0.95;

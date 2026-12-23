@@ -48,3 +48,9 @@ export function isTaxi(shape) {
   const { name } = carDesigns[carKind(shape)];
   return (name === "saloon" || name === "estate") && (shape * 1117) % 1 < (name === "saloon" ? 0.42 : 0.1);
 }
+
+// One driver in thirty is at work in a lorry: a delivery on most days, a
+// gritter when there is snow. Longer than a car, so the solver has to know.
+export const lorry = Object.freeze({ half: 3.75, width: 1.04, share: 0.033, wheel: 0.44, front: 2.3, rear: -2.05 });
+export const isLorry = (shape) => (shape * 577) % 1 < lorry.share;
+export const envelopeOf = (shape) => (isLorry(shape) ? lorry.half : roadCar.halfEnvelope);

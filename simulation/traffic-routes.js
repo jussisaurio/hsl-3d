@@ -1,5 +1,5 @@
 import { laneSeed, stream } from "./street-random.js";
-import { roadCar } from "../domain/road-car.js";
+import { envelopeOf } from "../domain/road-car.js";
 import { laneCentre } from "./signal-cycle.js";
 
 // Uniform spacing in metres along the lane. The route worker transfers
@@ -44,6 +44,10 @@ function laneRecords(routes) {
       return 0;
     });
 }
+
+// Metres of lane per car. Main streets carry enough of them to queue at a
+// light and to read as a stream from the air.
+const headway = (grade) => (grade >= 3 ? 78 : grade === 2 ? 118 : 165);
 
 // Sparse simulated road users. Transit always has priority, including when
 // the radio feed jumps or a tram is stopped across a road junction.
@@ -98,10 +102,12 @@ export function makeCars(routes, retainPaths = false) {
         pace * Math.max(0.47, 1 - 1.6 * (1 - a.dx * b.dx - a.dz * b.dz));
     }
     const samples = packPath(path);
-    const count = Math.max(1, Math.floor(length / (grade >= 3 ? 128 : 172)));
+    const count = Math.max(1, Math.floor(length / headway(grade)));
     const gap = length / count,
       phase = motion();
     for (let i = 0; i < count; i++) {
+      const paint = appearance(),
+        shape = appearance();
       cars.push({
         id: cars.length,
         path: retainPaths ? path : null,
@@ -112,12 +118,12 @@ export function makeCars(routes, retainPaths = false) {
         speed: pace,
         priority: priority(),
         engine: engine(),
-        paint: appearance(),
-        shape: appearance(),
+        paint,
+        shape,
         alpha: 0,
         waiting: 0,
         crossingRoom: Infinity,
-        half: roadCar.halfEnvelope,
+        half: envelopeOf(shape),
         // Establish one layout for active and distant cars. Start pose
         // fields as doubles before the first sub-metre interpolation.
         x: -0,
@@ -126,6 +132,8 @@ export function makeCars(routes, retainPaths = false) {
         dx: -0,
         dz: -0,
         next: null,
+        queued: false,
+        patience: 1,
         shown: false,
         braking: false,
       });

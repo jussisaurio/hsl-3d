@@ -448,7 +448,8 @@ test("anti-gridlock restart cannot drive through a long occupied crossing", () =
     assert(waiting.alpha > 0.99);
     assert(waiting.x < -waiting.half);
   }
-  for (let i = 100; i < 150; i++)
+  // Two soft starts, one after the other.
+  for (let i = 100; i < 165; i++)
     advance([waiting, blocking], {
       x: 0,
       z: 0,
