@@ -316,6 +316,14 @@ try {
       await session.send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: 4 });
       await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
     }
+    await page.addInitScript(() => {
+      new MutationObserver((_, seen) => {
+        const c = document.body?.classList;
+        if (!c?.contains("open")) return;
+        window.titleLeft = performance.now();
+        seen.disconnect();
+      }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    });
     await page.addInitScript(watch, { cold: has("cold") ? 1000 + Math.floor(Math.random() * 1e6) : 0, night });
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);
@@ -324,6 +332,9 @@ try {
       const frames = blame(trace, limit);
       report.push({ run: k, scene, ...frames });
       console.log(summarise(scene, frames));
+      const gaps = frames.late.map(f => f.gap);
+      console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms` +
+        (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
     }
     await browser.close();
     browser = undefined;

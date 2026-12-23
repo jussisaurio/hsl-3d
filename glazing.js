@@ -321,11 +321,6 @@ export function planGlazing(camera, range, quality, now, period = 16.7) {
     reflectCamera(mirror, eye, f, captured);
     mirrorView.setFromProjectionMatrix(pv.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse));
     redraw = true;
-    buffer ??= new T.WebGLRenderTarget(
-      compact ? 320 : 640,
-      compact ? 192 : 384,
-      { minFilter: T.LinearFilter },
-    );
   }
   // The first capture of this window or light is still to come.
   if (f !== current || lit !== daylight.value) return;
@@ -346,7 +341,13 @@ export function renderGlazing(renderer, scene, fleet) {
   if (redraw) {
     redraw = false;
     panePlane.value.w = 0;
-    const previous = renderer.getRenderTarget();
+    const previous = renderer.getRenderTarget(), compact = compactDevice();
+    // Match the samples of the city. The driver would otherwise build every
+    // shader in view a second time when the first window appears.
+    buffer ??= new T.WebGLRenderTarget(compact ? 320 : 640, compact ? 192 : 384, {
+      minFilter: T.LinearFilter,
+      samples: renderer.sceneSamples || 0,
+    });
     paneImage.value = null;
     try {
       fleet?.(mirrorView);
