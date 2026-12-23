@@ -124,7 +124,7 @@ try {
   const materials = await page.evaluate(() =>
     performance
       .getEntriesByType("resource")
-      .filter((e) => /bough.png|bark.webp/.test(e.name))
+      .filter((e) => /foliage.webp|bark.webp/.test(e.name))
       .map((e) => e.decodedBodySize),
   );
   console.log("Tree materials", materials);

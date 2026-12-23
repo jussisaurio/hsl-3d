@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { recordTexels, segmentWalls, styles, wallFrames } from "../wall-frames.js";
+import { groundWalls, segmentWalls, wallFrames } from "../wall-frames.js";
+import { layoutWall, recordFloats, recordTexels, styles, unpack } from "../wall-layout.js";
 
 // A closed box: two triangles per side, five floats per vertex, no photograph.
 function house(w, h, d) {
@@ -31,6 +32,7 @@ test("triangles join into whole walls and roofs stay out", () => {
 
 test("each vertex belongs to one wall and keeps its position", () => {
   const mesh = house(20, 15, 12), result = wallFrames(mesh);
+  assert(result.indices instanceof Uint16Array);
   for (let i = 0; i < mesh.indices.length; i++)
     for (let k = 0; k < 3; k++)
       assert.equal(result.vertices[result.indices[i] * 5 + k], mesh.vertices[mesh.indices[i] * 5 + k]);
@@ -53,5 +55,32 @@ test("records place a wall in metres and one house shares its dress", () => {
     assert.equal(r[7], 15);
     assert.deepEqual(r.slice(8), rows[0].slice(8));
     assert.notEqual(r[11], styles.blank);
+  }
+});
+
+test("storeys start at the pavement and penthouses keep their height", () => {
+  const street = wallFrames(house(20, 15, 12)), roof = wallFrames(house(20, 15, 12));
+  groundWalls(street, () => 1);
+  groundWalls(roof, () => -30);
+  assert.equal(street.records[2], 1);
+  assert.equal(street.records[7], 14);
+  assert.equal(street.records[21], 0);
+  assert.equal(roof.records[2], 0);
+  assert.equal(roof.records[21], 30);
+  assert.equal(roof.records[12], 0, "no shops on a roof");
+});
+
+test("every plan fits its wall", () => {
+  const r = new Float32Array(recordFloats);
+  for (const style of Object.values(styles)) for (let i = 0; i < 400; i++) {
+    const width = 1 + (i % 47), height = 2 + (i * 7) % 41;
+    r.set([0, 0, 0, (i * 0.61803) % 1, 1, 0, width, height, 1, 1, 1, style]);
+    layoutWall(r, 0, i % 5 ? 0 : 9);
+    if (unpack(r[22], "material") === 7) continue;
+    const [street, floors, floorH, crown, bays, bay, half, tall] = r.subarray(12, 20);
+    assert(Math.abs(street + floors * floorH + crown - height) < 1e-3);
+    assert(bays * bay <= width + 1e-4 && half > 0 && half <= bay / 2, [style, width, height].join());
+    assert(tall > 0 && 2 * tall <= floorH);
+    assert(Number.isInteger(r[22]) && r[22] < 2 ** 24 && Number.isInteger(r[23]));
   }
 });

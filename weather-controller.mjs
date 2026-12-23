@@ -5,6 +5,7 @@ import { roadUniforms } from "./road-light.js";
 import { filmStrength, surfaceRain } from "./surface-rain.mjs";
 import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
+import { setWeatherAir } from "./lighting.js";
 export function createWeather(
   {
     skyNoise,
@@ -60,6 +61,7 @@ export function createWeather(
     audible = 0;
     feed.pause();
     last = -Infinity;
+    setWeatherAir(0, 0);
     hide();
   }
   function visibility() {
@@ -67,7 +69,7 @@ export function createWeather(
     else wake();
   }
   function select(key) {
-    if (!["off", "rain", "snow", "live"].includes(key)) return;
+    if (!["off", "rain", "snow", "frost", "live"].includes(key)) return;
     if (mode !== key) {
       pause();
       if (mode === "off") doc.addEventListener("visibilitychange", visibility);
@@ -129,7 +131,7 @@ export function createWeather(
     strength = filmStrength(wet);
     // Live cover follows the depth measured at Kaisaniemi.
     if (mode !== "off")
-      snowfall?.(mode === "snow" ? 1 : mode === "live" ? coverFor(snapshot.station?.snow_aws) : 0);
+      snowfall?.(mode === "snow" || mode === "frost" ? 1 : mode === "live" ? coverFor(snapshot.station?.snow_aws) : 0);
     options.status?.(snapshot, feed.pending.size, error);
     listener?.(snapshot, feed.pending.size, error);
   }
@@ -176,7 +178,7 @@ export function createWeather(
     const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
       roofAt(p.x, p.z, true, true) > p.y + 0.1;
     if (snapshot.cover || snapshot.mist) sky ??= skyLayer(scene, skyNoise);
-    if (sky) sky.update(now, snapshot, daylight.value, altitude, indoor);
+    if (sky) sky.update(now, snapshot, altitude);
     if (!indoor && altitude < 180) {
       const current = film(now, strength, p);
       if (snapshot.demo || snapshot.grid) roadUniforms.roadFilm.value = current;
@@ -202,8 +204,9 @@ export function createWeather(
     }
     opts.cabin = cabin;
     opts.day = daylight.value;
+    opts.eye = p;
     const { width, height } = renderer.domElement;
-    rain.cover.refresh(now, p, roofAt, shelters?.roofs);
+    rain.cover.refresh(now, p, roofAt, shelters?.roofs, heightAt);
     if (rain.update(now, wet, width, height, altitude, opts))
       audible = Math.min(1, Math.sqrt(wet.rate / 6)) * (1 - wet.snow) *
         Math.max(0, 1 - altitude / 70);

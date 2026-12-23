@@ -7,14 +7,10 @@ export function tileImages() {
     else image.close();
     return image;
   }
-  function survey(city) {
-    if (city) for (const part of city.parts) keep(part.bitmap);
-    return city;
-  }
   function discard() {
     const images = owned;
     owned = null;
     for (const image of images ?? []) image.close();
   }
-  return { keep, survey, discard };
+  return { keep, discard };
 }

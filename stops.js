@@ -1,7 +1,6 @@
-import { compileStopFurniture } from "./presentation/stop-furniture.js";
 import { shelterLayout } from "./domain/shelter.js";
 import { shelterPoster } from "./domain/shelter-poster.js";
-import { finish, floorGLSL, posterPinGLSL } from "./presentation/stop-surfaces.js";
+import { finish } from "./presentation/stop-surfaces.js";
 import { departureSigns } from "./application/departure-signs.js";
 import { stopReference } from "./domain/stop-reference.js";
 import { stopLabelCache } from "./presentation/stop-label-cache.js";
@@ -43,13 +42,13 @@ let previousX = Infinity,
   group,
   atlas, words,
   ctx;
-const hardware = compileStopFurniture();
-let batches;
+// Models and print shaders arrive in their own chunk.
+let hardware, batches;
 const palette = new Map();
 
 
 // All nearby stops share five draw calls.
-function batch(name, geometry, count, transparent = false) {
+function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, count, transparent) {
   const kind = new T.InstancedBufferAttribute(new Float32Array(count * 2), 2);
   geometry.setAttribute("kind", kind);
   const mat = new T.ShaderMaterial({
@@ -79,6 +78,14 @@ function batch(name, geometry, count, transparent = false) {
       tint=instanceColor;
       surface=kind;
       gl_Position=projectionMatrix*viewMatrix*p;
+      // Sloping paving must not cut through the floor or its spilled light.
+      // Only their depth moves toward the eye, so nothing shifts on screen.
+      float pull=kind.x==${finish.pool}.?.4:kind.x==${finish.floor}.||kind.x==${finish.benchFloor}.?.16:kind.x==${finish.contact}.?.18:0.;
+      if(pull>0.){
+        p.xyz+=pull*normalize(cameraPosition-p.xyz);
+        vec4 raised=projectionMatrix*viewMatrix*p;
+        gl_Position.z=raised.z/raised.w*gl_Position.w;
+      }
     }`,
     fragmentShader: `
     uniform bool daylight;
@@ -92,6 +99,7 @@ function batch(name, geometry, count, transparent = false) {
     ${atmosphereGLSL}
     ${sunlightGLSL}
     ${glazingGLSL}
+    ${posterArtGLSL}
     void main(){
       vec3 eye=cameraPosition-world;
       vec3 view=normalize(eye);
@@ -100,15 +108,38 @@ function batch(name, geometry, count, transparent = false) {
       if(daylight && sun>0.)sun*=exposureAt(world,N,1.);
       vec3 halfVector=normalize(view+sunVector);
       float glint=pow(max(0.,dot(N,halfVector)),29.);
-      vec3 light=daylight ? vec3(.638,.705,.79)+vec3(.69,.57,.45)*sun : vec3(.38,.47,.61)+max(0.,-N.y)*vec3(.28,.164,.085);
+      vec3 light=daylight ? vec3(.638,.705,.79)+vec3(.69,.57,.45)*sun : vec3(.38,.44,.54)+max(0.,-N.y)*vec3(.30,.20,.11)+max(0.,N.y)*vec3(.44,.35,.22);
       vec3 base=tint*light+.16*glint;
       float alpha=1.;
-      if(surface.x==${finish.light}.)base=tint*(daylight?.93:1.55);
+      if(surface.x==${finish.light}.)base=tint*(daylight?.93:1.75);
+      if(surface.x==${finish.wood}.){
+        float grain=sin(st.x*39.+5.*sin(st.y*7.+st.x*3.))*sin(st.y*41.);
+        base*=.95+.07*grain*(1.-smoothstep(.2,1.,fwidth(st.y*41.)));
+      }
+      if(surface.x==${finish.poster}.){
+        vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
+        // Even backlight, a little dimmer in the corners of the case.
+        vec2 q=uv-.5;
+        float lit=1.-.55*dot(q,q);
+        vec3 room=reflect(-view,N);
+        base=posterArt(uv,surface.y)*lit*(daylight?vec3(.90,.92,.94)+.10*sun:vec3(1.26,1.20,1.08));
+        base+=daylight?.10*horizonColor(room)*pow(1.-abs(dot(N,view)),2.):vec3(0.);
+        base+=.10*glint;
+      }
       if(surface.x==${finish.pole}.||surface.x==${finish.departure}.){
         vec2 uv=vec2(gl_FrontFacing?st.x:1.-st.x,st.y);
         vec2 custom=surface.x==${finish.pole}.?${stopCard.plate.origin}+uv*${stopCard.plate.scale}:${stopCard.display.origin}+uv*${stopCard.display.scale};
         base=texture(labels,vec3(custom.x,1.-custom.y,surface.y)).rgb;
-        if(surface.x==${finish.departure}.)base=vec3(.065,.067,.067)+base*vec3(1.43,.816,.09);
+        if(surface.x==${finish.departure}.){
+          // One diode per texel up close, an even amber line from afar.
+          vec2 dots=custom*${stopCard.width}.;
+          float seen=1.-smoothstep(.25,.6,fwidth(dots.y));
+          float diode=1.-smoothstep(.22,.52,length(fract(dots)-.5));
+          float lit=base.r*mix(1.,.35+1.25*diode,seen);
+          base=vec3(.022,.024,.026)+vec3(.045,.028,.008)*diode*seen
+            +vec3(1.55,.80,.09)*lit*(daylight?1.:1.35)
+            +(daylight?.05:.02)*horizonColor(reflect(-view,N));
+        }
         else if(!daylight)base*=.84;
       }
       if(surface.x==${finish.timetable}.||surface.x==${finish.header}.){
@@ -171,6 +202,16 @@ function batch(name, geometry, count, transparent = false) {
         alpha=(1.-smoothstep(.52,1.,max(q.x,q.y)))*.5;
         base=vec3(.01,.022,.035);
       }
+      if(surface.x==${finish.pool}.){
+        vec2 q=(st*2.-1.)*vec2(1.,1.04);
+        float reach=1.-smoothstep(.1,1.,length(q));
+        alpha=daylight?0.:.30*reach*reach;
+        if(alpha<.004)discard;
+        base=vec3(1.,.80,.52);
+      }
+      #ifdef SNOW
+      if(alpha==1.&&surface.x==${finish.frame}.)base=snowCap(base,eye);
+      #endif
       gl_FragColor=vec4(airlight(eye,base),alpha);
     }`,
   });
@@ -201,8 +242,9 @@ export function createStopTexture(canvas) {
   return texture;
 }
 
-export function installStops(scene) {
+export async function installStops(scene) {
   group = new T.Group();
+  group.visible = false;
   scene.add(group);
   const canvas = document.createElement("canvas");
   canvas.width = stopCard.width;
@@ -210,8 +252,13 @@ export function installStops(scene) {
   ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   atlas = createStopTexture(document.getElementById?.("city"));
   words = new Uint32Array(atlas.image.data.buffer);
+  const models = await import("./presentation/stop-furniture.js").catch((error) => {
+    console.warn("Stop furniture unavailable", error);
+  });
+  if (!models) return;
+  hardware = models.compileStopFurniture();
   const allocate = (name, geometry, transparent = false) =>
-    batch("stop-" + name, geometry, maximum * hardware.capacity[name], transparent);
+    batch(models, "stop-" + name, geometry, maximum * hardware.capacity[name], transparent);
   batches = {
     frame: allocate("frame", new T.BoxGeometry()),
     poles: allocate("poles", new T.CylinderGeometry(0.5, 0.5, 1, 10)),
@@ -255,19 +302,25 @@ function label(i,row) {
   atlas.addLayerUpdate(i);
 }
 
-function furniture(row, slot) {
+// Far stops drop their brackets and trims. The refresh distance keeps this
+// well outside the range where one would be missed.
+const fineRange = 165;
+function furniture(row, slot, near) {
   const { angle, shelter } = row;
   const c = Math.cos(angle), s = Math.sin(angle);
-  place(hardware.pole(row), row, slot, angle, c, s);
+  place(hardware.pole(row), row, slot, angle, c, s, near);
   if (!shelter) return;
   const map = shelterPoster.covers(shelter.x, shelter.z);
   if (map) mapNearby = true;
-  place(hardware.shelter(shelter, map), shelter, slot, angle, c, s);
+  place(hardware.shelter(shelter, map), shelter, slot, angle, c, s, near);
 }
 
-function place(parts, { x: ox, z: oz }, slot, a, c, s) {
+function place(parts, { x: ox, z: oz }, slot, a, c, s, near) {
   const ground = heightAt(ox, oz) + stopLift(ox, oz);
-  for (const { batch, x, y, z, w, h, d, hex, kind, turn } of parts) {
+  // Prints follow the place, so a returning visitor meets the same poster.
+  const print = Math.abs(Math.round(ox * 7 + oz * 13)) % 15;
+  for (const { batch, x, y, z, w, h, d, hex, kind, turn, fine } of parts) {
+    if (fine && !near) continue;
     const mesh = batches[batch];
     const n = mesh.count++;
     // Furniture is upright. All the frame pieces share one heading.
@@ -290,7 +343,7 @@ function place(parts, { x: ox, z: oz }, slot, a, c, s) {
       palette.set(hex, color);
     }
     mesh.setColorAt(n, color);
-    mesh.geometry.attributes.kind.setXY(n, kind, slot);
+    mesh.geometry.attributes.kind.setXY(n, kind, kind === finish.poster ? print : slot);
   }
 }
 
@@ -307,7 +360,7 @@ function preparePoster(dist) {
   });
 }
 export function primeStops(renderer, x, z, dist) {
-  if (!streetRegister.count || !group || group.visible) return false;
+  if (!streetRegister.count || !batches || group.visible) return false;
   warmRenderer = renderer;
   updateStops(x,z,dist,true);
   if (print.value) renderer.initTexture(print.value);
@@ -315,7 +368,7 @@ export function primeStops(renderer, x, z, dist) {
   return group;
 }
 export function updateStops(x, z, dist, warm=false) {
-  if (!group) return;
+  if (!batches) return;
   streetRegister.prepare(x,z);
   prepared.prepare(x,z,dist,warm);
   // @ride islands
@@ -361,7 +414,7 @@ export function updateStops(x, z, dist, warm=false) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const ground = heightAt(sx, sz) + stopLift(sx, sz);
     for (const dir of [-1, 1])
-      for (const pane of glass.panes)
+      for (const pane of glass.panes) if (!pane.poster)
         mirrors.push(facade(
           sx + pane.x*c - pane.z*s,
           sz + pane.x*s + pane.z*c,
@@ -376,7 +429,7 @@ export function updateStops(x, z, dist, warm=false) {
   mapNearby = false;
   // @ride furniture
   for (const row of nearby) {
-    furniture(row, labels.indexOf(row));
+    furniture(row, labels.indexOf(row), Math.hypot(row.x - x, row.z - z) < fineRange);
     if (row.shelter?.bench) furnished.add(row.code);
   }
   preparePoster(dist);

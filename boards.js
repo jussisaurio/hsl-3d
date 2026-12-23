@@ -30,7 +30,8 @@ export function printGuide(c, slot, row, { lines, sequence }) {
     c.fillStyle = color;
     c.fillText(t, x, y, w);
   }
-  rect(0, 0, 512, 512, "#f7f8f4");
+  // The last 68 columns of a square belong to the street names.
+  rect(0, 0, 444, 512, "#f7f8f4");
   rect(0, 0, 344, 60, accent);
   text("HSL", 13, 41, 33, "white", 124, true);
   text(code, 220, 40, 28, "white", 109, true);
@@ -81,6 +82,18 @@ export function printGuide(c, slot, row, { lines, sequence }) {
   text(routes, 140, 71, 26, accent, 352, true);
   c.restore();
 }
+// One sheet for everything printed at street level.
+export function guideContext() {
+  if (!context) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1024;
+    context = canvas.getContext("2d", { alpha: false });
+    const texture = new T.CanvasTexture(canvas);
+    texture.anisotropy = 4;
+    boardUniforms.guideSheet.value = texture;
+  }
+  return context;
+}
 export function updateGuides(rows, x, z, dist, cells = rows) {
   if (dist > 83 || !rows.length) {
     if (lastKey) {
@@ -127,14 +140,7 @@ export function updateGuides(rows, x, z, dist, cells = rows) {
     if (key !== lastKey) return;
     // Never allocate or upload a blank guide while the first paint waits
     // for a slot. The ordinary stop label remains visible until then.
-    if (!context) {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1024;
-      context = canvas.getContext("2d", { alpha: false });
-      const texture = new T.CanvasTexture(canvas);
-      texture.anisotropy = 4;
-      boardUniforms.guideSheet.value = texture;
-    }
+    const context = guideContext();
     for (const [slot, i] of ids.entries()) {
       const row = rows[i];
       printGuide(context, slot, row, stopGuide(row, data));

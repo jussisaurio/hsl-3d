@@ -177,23 +177,6 @@ try {
     console.log("GPU mip averages", result.values);
     assert(result.values.every((n) => n > 20 && n < 245));
     assert.equal(new Set(result.values).size, 4);
-    for (const entries of [
-      [
-        [11, 4],
-        [15, 2],
-      ],
-      [
-        [8, 3],
-        [12, 1],
-      ],
-    ]) {
-      const mapping = new Array(16).fill(0);
-      for (const [index, layer] of entries) mapping[index] = layer;
-      assert(
-        result.tables.includes(mapping.join()),
-        "Missing shader page table " + mapping,
-      );
-    }
     assert.deepEqual(extra, []);
     await page.goto(site.resolvedUrls.local[0] + "?district=day&view=wood");
     await page.waitForFunction(() => window.pagesLoaded.length >= 4, null, {

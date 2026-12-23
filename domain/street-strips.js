@@ -33,7 +33,11 @@ export const strip = Object.freeze({
   speed30: 8,
   exposedTram: 9,
   terminal: 10, // longitudinal coordinate is signed distance from the registered buffer
+  junction: 11, // plain asphalt over the kerbs and markings of a crossing road
+  tactile: 12, // lowered kerb and warning studs, transverse from the road axis
 });
+// Streets of this half width have a kerb and pavement on both sides.
+export const kerbed = (half) => half >= 3.5 && half <= 6;
 export const tracks = Object.freeze({
   tram: { halfWidth: 0.83, gauge: 1 },
   railway: { halfWidth: 1.55, gauge: 1.524 },

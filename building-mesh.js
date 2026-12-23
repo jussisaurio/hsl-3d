@@ -8,19 +8,16 @@ function spread(sum) {
 }
 
 export function packBuildings(data) {
-  const { xyz, normals, uv, styles } = data;
+  const { xyz, normals, wall } = data;
   const length = xyz.length / 3;
   const order = new Uint32Array(length);
   const keys = new Uint16Array(length / 3);
   const offsets = new Uint32Array(1024);
   let count = 0;
   // Compact in place. A wall is emitted as ABC CDA. Test every
-  // attribute before sharing corners so roof ridges and UV seams survive.
+  // attribute before sharing corners so roof ridges and wall ends survive.
   function same(i, k) {
-    const a = i * 3,
-      b = k * 3,
-      c = i * 2,
-      d = k * 2;
+    const a = i * 3, b = k * 3;
     return (
       xyz[a] === xyz[b] &&
       xyz[a + 1] === xyz[b + 1] &&
@@ -28,10 +25,7 @@ export function packBuildings(data) {
       normals[a] === normals[b] &&
       normals[a + 1] === normals[b + 1] &&
       normals[a + 2] === normals[b + 2] &&
-      uv[c] === uv[d] &&
-      uv[c + 1] === uv[d + 1] &&
-      styles[c] === styles[d] &&
-      styles[c + 1] === styles[d + 1]
+      wall[i] === wall[k]
     );
   }
   for (let i = 0; i < length; i += 3) {
@@ -56,10 +50,7 @@ export function packBuildings(data) {
           xyz[count * 3 + t] = xyz[k * 3 + t];
           normals[count * 3 + t] = normals[k * 3 + t];
         }
-        for (let t = 0; t < 2; t++) {
-          uv[count * 2 + t] = uv[k * 2 + t];
-          styles[count * 2 + t] = styles[k * 2 + t];
-        }
+        wall[count] = wall[k];
       }
       count++;
     }
@@ -75,7 +66,6 @@ export function packBuildings(data) {
   }
   data.xyz = xyz.slice(0, count * 3);
   data.normals = normals.slice(0, count * 3);
-  data.uv = uv.slice(0, count * 2);
-  data.styles = styles.slice(0, count * 2);
+  data.wall = wall.slice(0, count);
   return index;
 }

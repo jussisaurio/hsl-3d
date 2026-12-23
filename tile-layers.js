@@ -5,7 +5,7 @@ export const layerFields = {
   building: ["render_height", "render_min_height", "hide_3d"],
   landcover: ["class"],
   landuse: ["class"],
-  transportation: ["class", "subclass", "brunnel"],
+  transportation: ["class", "subclass", "brunnel", "surface"],
   water: [],
 };
 

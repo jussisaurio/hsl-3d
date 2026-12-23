@@ -68,12 +68,24 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         [0.282, -0.04, 0.93],
         [0.305, 0.146, 0.973],
         [0.345, 0.221, 0.995],
+        [0.37, 0.236, 0.998],
+      ],
+      "#1a2027",
+      vehicleFinish.rubber,
+    );
+    skin(
+      [
+        [0.37, 0.236, 0.998],
         [0.405, 0.248],
         [0.97, 0.25],
         [1.108, 0.239],
       ],
       paint,
     );
+    // Recessed cooling intake with a bright lower blade.
+    const grille = cols.filter((u) => Math.abs(u) <= 0.56);
+    skin([[0.385, 0.253], [0.43, 0.259]], "#0a0d11", vehicleFinish.rubber, grille);
+    skin([[0.602, 0.254], [0.61, 0.262], [0.634, 0.262], [0.642, 0.254]], "#0a0d11", 0, grille);
     skin(
       [
         [1.108, 0.239],
@@ -129,7 +141,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         [0.813, 0.498],
       ],
       rubber,
-      0,
+      vehicleFinish.rubber,
       bumper,
     );
     skin(
@@ -248,7 +260,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
     bus ? paint : "#bac4ca",
   );
   // Move lens rings and their glass together onto the curved headlamp band.
-  function lens(x, y, d, r, colour, finish = 0, stretch = 0) {
+  function lens(x, y, d, r, colour, finish = 0, stretch = 0, optic) {
     // Include the tangent points on both half circles so each side of
     // the running light is a continuous strip, even at grazing angles.
     const g = new T.CircleGeometry(r, stretch ? 18 : 16).rotateY(Math.PI);
@@ -265,6 +277,8 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
       p.setXYZ(i, u, y + v, -face(u / side, d));
     }
     g.computeVertexNormals();
+    // UVs outside the unit square ask the shader for a full headlamp.
+    if (optic) for (let i = 0, { uv } = g.attributes; i < uv.count; i++) uv.setX(i, uv.getX(i) + 2);
     part(g, 0, 0, end, colour, finish);
   }
   function strip(a, b, colour, r = 0.012, finish = 0) {
@@ -289,8 +303,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
       for (const offset of lamp.offsets) {
         const cx = s * offset;
         lens(cx, lamp.height, 0.288, 0.079, chrome);
-        lens(cx, lamp.height, 0.295, 0.064, "#344354");
-        lens(cx, lamp.height, 0.302, 0.048, "#e7f8ff", vehicleFinish.lamp);
+        lens(cx, lamp.height, 0.296, 0.069, "#e7f8ff", vehicleFinish.lamp, 0, true);
       }
       lens(x, 0.594, 0.288, 0.061, "#576775");
       lens(x, 0.594, 0.294, 0.046, "#17212b");
@@ -319,7 +332,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         0.448,
         0.022,
         "#64869b",
-        0.01,
+        0,
         vehicleFinish.window,
       );
     } else {
@@ -347,8 +360,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
       for (const offset of lamp.offsets) {
         const cx = s * offset;
         lens(cx, lamp.height, 0.479, 0.074, chrome);
-        lens(cx, lamp.height, 0.49, 0.057, "#203043");
-        lens(cx, lamp.height, 0.5, 0.041, "#e2f5ff", vehicleFinish.lamp);
+        lens(cx, lamp.height, 0.49, 0.064, "#e2f5ff", vehicleFinish.lamp, 0, true);
       }
       strip(
         [s * 0.8, 1.16, -0.374],
@@ -368,9 +380,9 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         y = 1.288 + t * (bus ? 0.548 : 1.027);
       return [u, y, -face(u / side, depth(y)) - 0.061];
     };
-    strip(at(0), at(0.49), rubber, 0.018);
-    strip(at(0.35), at(0.69), black, 0.013);
-    strip(at(0.69), at(1), black, 0.013);
+    strip(at(0), at(0.49), rubber, 0.018, vehicleFinish.rubber);
+    strip(at(0.35), at(0.69), black, 0.013, vehicleFinish.rubber);
+    strip(at(0.69), at(1), black, 0.013, vehicleFinish.rubber);
     lens(root, 1.287, depth(1.287) + 0.058, 0.031, black);
   }
   if (open) {
@@ -415,7 +427,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
     for (let i = 0; i < uv.count; i++)
       uv.setXY(
         i,
-        (604 + uv.getX(i) * 227) / 2048,
+        1 - (915 - uv.getX(i) * 227) / 2048,
         0.5 + (uv.getY(i) - 0.5) * 0.705,
       );
     part(g, 0, 0.751, end - 0.261, paint, coachFinish.badge);

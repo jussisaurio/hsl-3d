@@ -93,9 +93,7 @@ try {
   assert.deepEqual(errors, []);
   for (const path of [
     "/ortho/",
-    "/city/detail/",
-    "/roofs/kaivokatu.jpg",
-    "/roofs/" + stationTile + ".json",
+    "/city/base/",
     "/traffic.json",
     "/stops.json",
     "/harbor.json",

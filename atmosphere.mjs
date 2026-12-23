@@ -1,7 +1,7 @@
 import { radar, palette } from "./radar-map.mjs";
 import { roadReader } from "./road-station.mjs";
 import { strongest } from "./weather-state.mjs";
-import { createWeather } from "./weather-controller.mjs";
+import { weatherWithBadge } from "./weather-link.js";
 import "./atmosphere.css";
 const clock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/Helsinki",
@@ -11,34 +11,6 @@ const clock = new Intl.DateTimeFormat("en-GB", {
 });
 const metric = (x, s = "", d = 0) =>
   Number.isFinite(x) ? x.toFixed(d) + s : "—";
-function weatherWithBadge(options) {
-  const badge = document.createElement("small");
-  badge.className = "wx-badge";
-  document.querySelector("#trips").append(badge);
-  return createWeather(options, {
-    status({ mode, online, station, grid }, pending, error) {
-      const text =
-        mode === "off"
-          ? ""
-          : error
-            ? "Weather error"
-            : mode === "rain"
-              ? "Rain preview"
-              : mode === "snow"
-                ? "Snow preview"
-                : !online
-                  ? "FMI paused"
-                  : station && grid
-                    ? "FMI live"
-                    : pending
-                      ? "FMI…"
-                      : station || grid
-                        ? "FMI partial"
-                        : "FMI offline";
-      if (badge.textContent !== text) badge.textContent = text;
-    },
-  });
-}
 const readRoad = roadReader();
 export function atmosphere(api, { page, button, close }) {
   const controller = api.weather(weatherWithBadge),

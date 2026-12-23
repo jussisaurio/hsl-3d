@@ -80,7 +80,42 @@ function assemble(parts, mode) {
   return geometry;
 }
 
-let cube;
+// Pleated rubber gaiter around a gangway, open underneath. Each fold is a
+// flat pair of faces, so the ridges stay crisp while the joint bends.
+function gaiter(width) {
+  const xyz = [];
+  const ring = (k) => {
+    const inset = (k % 2) * 0.055;
+    const x = width / 2 - inset, y = 3.075 - inset, z = (k / 18 - 0.5) * 0.52;
+    return [[-x, 0.36, z], [-x, y - 0.2, z], [-x + 0.17, y, z], [x - 0.17, y, z], [x, y - 0.2, z], [x, 0.36, z]];
+  };
+  for (let k = 0; k < 18; k++) {
+    const a = ring(k), b = ring(k + 1);
+    for (let i = 0; i < 5; i++)
+      xyz.push(...a[i], ...b[i], ...a[i + 1], ...a[i + 1], ...b[i], ...b[i + 1]);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+  g.setAttribute("uv", new T.BufferAttribute(new Float32Array((xyz.length / 3) * 2), 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Leave out the buried faces named in omit (upper case faces +). Plain and
+// rounded boxes both store their six faces in this order.
+function trim(g, omit) {
+  const index = g.index ? [...g.index.array] : [...g.attributes.position.array.keys()].slice(0, g.attributes.position.count);
+  g.setIndex(index.filter((_, i) => !omit.includes("XxYyZz"[Math.floor((6 * i) / index.length)])));
+  return g;
+}
+const cubes = new Map();
+function cube(omit) {
+  let g = cubes.get(omit);
+  if (!g) {
+    cubes.set(omit, g = trim(new T.BoxGeometry(), omit));
+  }
+  return g;
+}
 export function model(mode, near) {
   return buildVehicle(mode, { near }).body;
 }
@@ -105,20 +140,20 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       if (finish === vehicleFinish.glazing) glazing.push(piece);
       else pieces.push(piece);
     }
-    function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0) {
+    function box(x, y, z, a, b, d, c, r = 0, finish = 0, rx = 0, rz = 0, omit = "") {
       // A unit cube has exact half-size coordinates and axis normals.
       // Round dimensions before translating as in Three's BoxGeometry.
       if (!(near && r) && !rx && !rz && a > 0 && b > 0 && d > 0) {
-        cube ??= new T.BoxGeometry();
-        part(cube, x, y, z, c, finish, Math.fround(a), Math.fround(b), Math.fround(d));
+        part(cube(omit), x, y, z, c, finish, Math.fround(a), Math.fround(b), Math.fround(d));
         return;
       }
-      const key = a + "/" + b + "/" + d + "/" + r + "/" + rx + "/" + rz;
+      const key = a + "/" + b + "/" + d + "/" + r + "/" + rx + "/" + rz + "/" + omit;
       let g = boxes.get(key);
       if (!g) {
         g = near && r
           ? new RoundedBoxGeometry(a, b, d, 1, r)
           : new T.BoxGeometry(a, b, d);
+        if (omit) trim(g, omit);
         if (rx) g.rotateX(rx);
         if (rz) g.rotateZ(rz);
         boxes.set(key, g);
@@ -139,9 +174,14 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       const { runningGear: gear, depth: d, pitch: step } = layout;
       const z = car.centre;
       const side = w / 2;
-      const coach = (y, width, height, depth, c, r = 0, finish = 0) =>
-        box(0, y, z, width, height, depth, c, r, finish);
-      if (car.joint != null)
+      // The moulded nose wraps the first pillar. Start the shell behind it
+      // so no corner of a side panel pokes through the curve.
+      const nose = near && car.cab ? (bus ? 0.2 : 0.42) : 0;
+      const zc = z + nose / 2;
+      const coach = (y, width, height, depth, c, r = 0, finish = 0, omit) =>
+        box(0, y, zc, width, height, depth - nose, c, r, finish, 0, 0, omit);
+      // The furnished tram opens this joint into a gangway.
+      if (car.joint != null && !open)
         box(0, 1.71, car.joint, w - 0.22, 2.58, 0.65, "#303742", 0.12);
       if (!near) {
         // Stack the visible bands so millimetre-scale trim never competes
@@ -152,7 +192,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
         for (const sign of [-1,1]) {
           const radius = gear.radius;
           const tyre = new T.CylinderGeometry(radius,radius,w+.015,8).rotateZ(Math.PI/2);
-          part(tyre, 0, gear.height, z + sign * car.axle, "#1c2026");
+          part(tyre, 0, gear.height, z + sign * car.axle, "#1c2026", coachFinish.wheel);
         }
         coach(0.65, w, 0.84, d, paint);
         coach(1.165, w, 0.19, d, accent);
@@ -162,7 +202,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           box(0, 3.32, z + sign * d * 0.21, 1.53, 0.32, 2.4, "#8997a7");
         continue;
       }
-      if (open) coach(0.418, w - 0.12, 0.296, d - 0.13, ink);
+      if (open) coach(0.418, w - 0.12, 0.296, d - 0.13, ink, 0, vehicleFinish.rubber);
       else coach(0.59, w - 0.24, 0.64, d - 0.3, ink, 0.18);
       if (open) {
         // Open the lower body all the way to the aisle. Preserve the
@@ -172,7 +212,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           [0.749, w, 0.89, d, paint, 0.105],
           [1.268, w + 0.026, 0.251, d + 0.031, ink, 0.065],
         ]) {
-          const shell = new RoundedBoxGeometry(width, h, depth, 1, r);
+          const shell = new RoundedBoxGeometry(width, h, depth - nose, 1, r);
           const n = shell.attributes.normal,
             keep = [];
           for (let i = 0; i < n.count; i += 3) {
@@ -181,29 +221,29 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             if (!cap || (y < 1 && n.getY(i) < 0)) keep.push(i, i + 1, i + 2);
           }
           shell.setIndex(keep);
-          part(shell, 0, y, z, c);
+          part(shell, 0, y, zc, c);
           shell.dispose();
         }
         coach(2.825, w + 0.026, 0.301, d + 0.031, ink, 0.068);
-        coach(3.017, w, 0.206, d, paint, 0.07);
+        coach(3.017, w, 0.206, d, bus ? paint : "#2c343a", 0.07, 0, "y");
         interior.cabin({ part, box, layout, car, bus });
       } else {
         coach(1.69, w, 2.85, d, paint, 0.23);
         coach(2.07, w + 0.026, 1.84, d + 0.035, ink, 0.21);
         coach(2.11, w + 0.048, 1.26, d - 0.44, glass, 0.11, near ? 5 : vehicleFinish.window);
       }
-      coach(3.05, w - 0.018, 0.25, d - 0.04, accent, 0.12);
+      coach(3.05, w - 0.018, 0.25, d - 0.04, accent, 0.12, 0, "y");
       if (open) {
         for (const s of [-1, 1])
-          box(s * (side - 0.01), 1.1, z, 0.066, 0.14, d - 0.12, accent);
+          box(s * (side - 0.01), 1.1, zc, 0.066, 0.14, d - 0.12 - nose, accent);
       } else coach(1.1, w + 0.046, 0.14, d - 0.12, accent, 0.04);
-      coach(0.38, w + 0.04, 0.105, d - 0.16, steel);
-      coach(3.17, w - 0.2, 0.096, d - 0.41, "#acb6be", 0.04);
+      coach(0.38, w + 0.04, 0.105, d - 0.16, "#3b444c");
+      coach(3.17, w - 0.2, 0.096, d - 0.41, "#acb6be", 0.04, 0, "y");
       for (const s of [-1, 1]) {
-        box(s * (side - 0.19), 3.236, z, 0.065, 0.044, d - 0.72, steel);
+        box(s * (side - 0.19), 3.236, z, 0.065, 0.044, d - 0.72, steel, 0, 0, 0, 0, "y");
         if (bus)
           part(
-            new T.PlaneGeometry(d - 0.38, 0.72).rotateY((s * Math.PI) / 2),
+            new T.PlaneGeometry(d - 0.23, 0.72).rotateY((s * Math.PI) / 2),
             s * (side + 0.016),
             0.68,
             z,
@@ -214,9 +254,11 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
       if (!bus) {
         if (open)
           for (const s of [-1, 1])
-            box(s * (side - 0.01), 0.78, z, 0.055, 0.035, d - 0.12, accent);
+            box(s * (side - 0.01), 0.78, zc, 0.055, 0.035, d - 0.12 - nose, accent);
         else coach(0.78, w + 0.035, 0.035, d - 0.12, accent);
       }
+      if (car.joint != null)
+        part(gaiter(w - 0.05), 0, 0, car.joint, "#454b51", vehicleFinish.rubber);
       roofEquipment({ box, part, layout, car });
       for (let s of [-1, 1]) {
         const flank = s * (side + 0.04);
@@ -244,9 +286,10 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
                 coachFinish.sideDisplay,
               );
             }
-            box(flank, 2.04, a - step / 2, 0.055, 1.51, 0.086, ink);
-            box(flank, 1.372, a, 0.064, 0.061, step, ink);
-            box(flank, 2.677, a, 0.063, 0.071, step, ink);
+            // Bonded glazing. The structure sits behind one flush sheet of
+            // glass and only the silicone joint reaches the surface.
+            box(flank - s * 0.022, 2.03, a - step / 2, 0.03, 1.4, 0.07, ink, 0, 0, 0, 0, "Yy");
+            box(flank, 2.03, a - step / 2, 0.012, 1.34, 0.014, ink, 0, vehicleFinish.rubber, 0, 0, s > 0 ? "xYy" : "XYy");
           } else {
             box(flank, 2.07, a - step / 2, 0.055, 1.69, 0.105, ink);
             box(
@@ -265,57 +308,64 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           }
         }
         if (open && tram) {
-          box(flank, 3.073, z, 0.053, 0.195, d - 0.27, "#455058");
+          box(flank, 3.073, zc, 0.053, 0.195, d - 0.27 - nose, "#2c343a", 0, vehicleFinish.rubber);
           for (let k = 0; k < 4; k++)
             box(
               flank + s * 0.031,
               3.016 + 0.039 * k,
-              z,
+              zc,
               0.015,
               0.018,
-              d - 0.31,
-              ink,
+              d - 0.31 - nose,
+              "#6d7a82",
             );
-          box(flank, 2.869, z, 0.05, 0.192, d - 0.12, accent);
-          if (car.joint != null)
-            for (let k = 0; k < 8; k++)
-              box(
-                s * (side - 0.072),
-                1.68,
-                car.joint + (k - 3.5) * 0.051,
-                0.109,
-                2.63,
-                0.036,
-                "#93979b",
-              );
+          box(flank, 2.869, zc, 0.05, 0.192, d - 0.12 - nose, accent);
         }
         for (const sign of [-1, 1]) {
           // Keep the middle bogies out of the low-floor door wells.
           const wheelZ = z + sign * car.axle;
-          const tire = (r, depth, offset, c) =>
+          const tire = (r, depth, offset, c, finish = coachFinish.wheel) =>
             part(
               new T.CylinderGeometry(r, r, depth, 24).rotateZ(Math.PI / 2),
               s * (side + offset),
               gear.height,
               wheelZ,
               c,
+              finish,
             );
           if (tram) {
-            // A low skirt conceals most of the bogie on a low-floor tram.
-            box(flank, 0.602, wheelZ, 0.075, 0.53, 1.96, paint, 0.036);
-            box(flank + s * 0.042, 0.395, wheelZ, 0.028, 0.067, 1.95, ink);
-            tire(gear.radius, 0.078, layout.wheelHalfTrack - side, ink);
+            // The skirt is cut away around each bogie in the paint shader.
+            // Steel tyre, resilient web and hub, sprung frame and damper.
+            // Profiles run inward from the tread as [radius, outset].
+            for (const [c, ...profile] of [
+              ["#7b8389", [1, -0.04], [1, 0.03], [0.96, 0.042], [0.83, 0.042]],
+              ["#1d2226", [0.83, 0.042], [0.78, 0.005], [0.4, -0.03]],
+              ["#6c767d", [0.4, -0.03], [0.36, 0.06], [0.27, 0.078], [0, 0.078]],
+            ])
+              part(
+                new T.LatheGeometry(
+                  profile.map(([r, x]) => new T.Vector2(r * gear.radius, x)), 18,
+                ).rotateZ((-s * Math.PI) / 2),
+                s * layout.wheelHalfTrack, gear.height, wheelZ, c, vehicleFinish.rubber,
+              );
+            const frame = (y, t, h, depth, c) =>
+              box(s * (side - 0.21), y, wheelZ + t, 0.03, h, depth, c, 0, vehicleFinish.rubber);
+            frame(0.39, 0, 0.4, 1.4, "#0c0f12");
+            for (const end of [-1, 1]) {
+              box(s * (side - 0.155), 0.33, wheelZ + end * 0.46, 0.1, 0.13, 0.2, "#39424a", 0, vehicleFinish.rubber);
+              box(s * (side - 0.15), 0.46, wheelZ + end * 0.44, 0.07, 0.13, 0.08, "#8a6a2c", 0, vehicleFinish.rubber);
+            }
             continue;
           }
           if (open && bus) {
             interior.busWheel(part, s, side, wheelZ, sign < 0, gear);
             continue;
           }
-          tire(gear.radius, 0.11, 0.01, "#09101a");
-          tire(gear.radius * 0.957, 0.19, 0.012, "#171a22");
-          tire(gear.radius * 0.582, 0.22, 0.015, steel);
-          tire(gear.radius * 0.413, 0.235, 0.018, "#445166");
-          tire(gear.radius * 0.225, 0.25, 0.02, silver);
+          tire(gear.radius * 1.12, 0.02, -0.25, "#07090c");
+          tire(gear.radius, 0.26, -0.112, "#15171b");
+          tire(gear.radius * 0.59, 0.266, -0.112, steel);
+          tire(gear.radius * 0.45, 0.27, -0.112, "#343c45");
+          tire(gear.radius * 0.225, 0.29, -0.112, silver);
           box(
             flank,
             0.62,

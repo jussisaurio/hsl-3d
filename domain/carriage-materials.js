@@ -20,6 +20,10 @@ const materials = {
   monitor: { id: 43 },
   threshold: { id: 44, density: 32 },
   partition: { id: 45, density: 32 },
+  // The driver's desk only exists for the driver's camera. Bake without it.
+  desk: { id: 46, moving: true },
+  gauge: { id: 47, moving: true },
+  toggle: { id: 48, moving: true },
 };
 export const carriageFinish = Object.freeze(
   Object.fromEntries(
@@ -31,8 +35,8 @@ const heads = new Set(Object.values(headFinish));
 const exterior = {};
 export const rackSlots = Object.freeze({
   edge: 1.46,
-  frequency: 10,
-  halfGap: 0.303,
+  frequency: 22,
+  halfGap: 0.33,
 });
 export const chartFinishes = Object.freeze(
   Object.values(materials)

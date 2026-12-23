@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import { coaches } from "../domain/coach.js";
 import { rider } from "../passengers.js";
+import { driverHands } from "../driver-hands.js";
 
 function inspect(index, facing, driver) {
   const bounds = new T.Box3();
@@ -74,7 +75,7 @@ for (const tram of [false, true]) {
     0,
     -1,
     operator.seed,
-    { operator, close: true },
+    { operator, close: true, hands: driverHands },
   );
   for (const [palm, ...fingers] of hands) {
     assert.equal(fingers.length, 5);

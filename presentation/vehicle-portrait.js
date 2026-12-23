@@ -13,10 +13,8 @@ export function vehiclePortrait({ renderer, card, paintShader, geometry }) {
   previewPaint.defines = { PREVIEW: 1 };
   const preview = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  preview.background = new T.Color("#0d192b");
-  // The unlit clear colour follows the renderer transfer function.
-  if (renderer.outputColorSpace === T.LinearSRGBColorSpace)
-    preview.background.convertLinearToSRGB();
+  // Black disappears where the card screens the picture over its panel.
+  preview.background = new T.Color(0);
 
   const viewport = new T.Vector4();
   let trainSign, captured;

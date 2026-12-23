@@ -94,7 +94,7 @@ for (const component of components)
 // The page can construct fallback shells. Only the cabin worker builds
 // interiors, and only the exterior worker builds the other street actors.
 for (const [root, forbidden] of [
-  [page, ["cabin-model.js"]],
+  [page, ["cabin-model.js", "monument-kit.js"]],
   ["exterior.worker.js", ["cabin-model.js", "carriage-atlas.js"]],
   ["cabin.worker.js", ["landmark-meshes.js", "car-model.js", "pedestrian-model.js"]],
 ]) {

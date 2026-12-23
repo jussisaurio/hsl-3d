@@ -271,7 +271,7 @@ export function performanceFrame(
         const kind = object.renderOrder === .5 ? "terrain" :
           (material.uniforms?.foliage || material.uniforms?.bough || material.uniforms?.leaves) ? "trees" :
           object.isInstancedMesh ? "instances" :
-          material.uniforms?.facades ? "walls" : "rest";
+          material.uniforms?.wallRecords ? "walls" : "rest";
         if (window.cut === kind) return;
         counts.draws++;
         const instances=object.isInstancedMesh ? object.count : geo.isInstancedBufferGeometry ? geo.instanceCount : 1;

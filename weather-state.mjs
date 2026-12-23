@@ -5,7 +5,9 @@ const minute = 60000,
   cap = (x) => Math.max(0, Math.min(1, x));
 const demos = {
   rain: { t2m: 8, ws_10min: 5, wd_10min: 242, rate: 6, vis: 3000, n_man: 8 },
-  snow: { t2m: -5, ws_10min: 2, wd_10min: 55, rate: 2, vis: 1600, n_man: 8 },
+  snow: { t2m: -5, ws_10min: 2, wd_10min: 55, rate: 2, vis: 3400, n_man: 6, cover: 0.64 },
+  // Lying snow under a clear sky, for the ?aurora link.
+  frost: { t2m: -14, ws_10min: 1, wd_10min: 20, rate: 0, vis: 30000, n_man: 0, cover: 0 },
 };
 const fresh = (item, age, now) =>
   item && item.time <= now && now - item.time <= age * minute ? item : null;
@@ -21,7 +23,7 @@ export function sample(mode, cache, pos, now, online) {
     cloud = reading?.n_man;
   const mist = Number.isFinite(vis) ? cap((7500 - vis) / 7000) : 0;
   const overcast = cloud === 9 ? 1 : cap((cloud ?? 0) / 8);
-  const cover = Math.max(
+  const cover = demo?.cover ?? Math.max(
     overcast * overcast * 0.87,
     mist * 0.74,
     rate ? Math.min(0.99, 0.48 + Math.sqrt(rate) * 0.24) : 0,

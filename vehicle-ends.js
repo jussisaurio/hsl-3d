@@ -153,26 +153,6 @@ export function drawEnd(g, mode) {
       4,
     );
     glass.push(pane);
-    g.save();
-    g.clip(pane);
-    // Faint interior silhouettes behind the tinted back window.
-    for (const x of [86, 171, 500, 585]) {
-      rect(x, 421, 91, 157, 24, "#162837", "#25394a", 5);
-      rect(x + 7, 435, 77, 126, 17, "#192e42");
-    }
-    for (const x of [151, 602]) {
-      rect(
-        x,
-        197,
-        10,
-        247,
-        4,
-        vertical(197, 247, "#3d515a", "#676647", "#384553"),
-      );
-      rect(x - 8, 207, 27, 13, 4, "#15232b");
-    }
-    for (let i = 0; i < 15; i++) rect(67, 238 + i * 19, 634, 1, 0, "#67706c55");
-    g.restore();
     camera(176);
     markers(286, 595, 196, 10);
     // Artic end lamps in recessed housings with separate reflectors.
@@ -225,15 +205,6 @@ export function drawEnd(g, mode) {
       3,
     );
     glass.push(pane);
-    g.save();
-    g.clip(pane);
-    for (const x of [100, 221, 342, 463, 584]) {
-      rect(x, 390, 93, 131, 18, "#0e1f31", "#364354", 5);
-      rect(x + 7, 396, 80, 121, 15, "#243a50");
-    }
-    for (const x of [180, 577]) rect(x, 202, 9, 180, 4, "#465059");
-    for (let y = 230; y < 470; y += 18) rect(83, y, 602, 1, 0, "#7f706355");
-    g.restore();
     camera(173);
     markers(269, 509, 230, 12);
     // Louvred heat exchanger, painted seam and recessed rear service door.
@@ -259,10 +230,6 @@ export function drawEnd(g, mode) {
       rect(x - 5, 711, 10, 24, 2, "#bec8cd");
     }
     hsl(328, 683, 1.34, "#007fc5");
-    // Electric drivetrain motif, with a charging lead and two pins.
-    outline("M463 705H492Q508 705 508 689V685", null, "#1488be", 6);
-    rect(494, 661, 28, 25, 8, "#1488be");
-    for (const x of [500, 511]) rect(x, 649, 5, 16, 2, "#1488be");
     for (const x of [62, 706]) {
       rect(x - 35, 584, 70, 222, 31, "#151c25", "#384a53", 3);
       rect(x - 29, 591, 58, 207, 27, "#35111a");
@@ -286,10 +253,7 @@ export function drawEnd(g, mode) {
     rect(287, 742, 194, 61, 7, "#182631");
     rect(295, 748, 178, 42, 4, "#e7e8e1", "#949fa8", 1.5);
     rect(295, 748, 18, 42, 1, "#164f9a");
-    text("FIN", 304, 782, 9, "#fff");
-    for (const x of [323, 339, 355, 393, 409, 425])
-      rect(x, 758, 11, 22, 2, "#5c6872");
-    rect(375, 768, 11, 4, 1, "#49555f");
+    rect(323, 760, 116, 18, 2, "#5c6872");
     rect(253, 820, 262, 14, 5, steel);
     for (const x of [143, 229, 539, 625]) bolt(x, 841);
   }

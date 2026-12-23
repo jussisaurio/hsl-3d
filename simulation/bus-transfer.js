@@ -1,4 +1,5 @@
 import { isCoach } from "../domain/fleet-assets.js";
+import { footprintBlocked } from "../domain/footprints.js";
 import { shelterLayout } from "../domain/shelter.js";
 import { insideShelter } from "../domain/street-stop.js";
 import { displayedReport } from "../domain/report-window.js";
@@ -107,6 +108,7 @@ function safe(p, v, path, list, world) {
     path(i / 8, 0, probe);
     const { px: x, pz: z } = probe;
     if (
+      footprintBlocked(x, z, 0.4) ||
       Number.isFinite(world.roof(x, z)) ||
       Number.isFinite(world.roof(x + 0.4, z)) ||
       Number.isFinite(world.roof(x - 0.4, z)) ||

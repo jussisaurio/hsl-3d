@@ -10,6 +10,8 @@ const desktop = !compactDevice();
 export const renderer = new WebGLRenderer({
   canvas: document.getElementById("city"),
   antialias: false,
+  // The desktop scene keeps its depth in the multisampled target.
+  depth: !desktop,
   powerPreference: "default",
 });
 renderer.sceneSamples = desktop ? Math.min(4, renderer.capabilities.maxSamples) : 0;

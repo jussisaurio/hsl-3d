@@ -1,4 +1,5 @@
 import {
+  kerbed,
   strip,
   stripCode,
   stripAxis,
@@ -73,6 +74,20 @@ export function markCrossings(raw, points) {
     vertex(-1, 1);
     vertex(-1, -1);
     vertex(1, -1);
+    // A lowered kerb and a field of warning studs at either end.
+    if (kerbed(half)) for (const side of [-1, 1]) {
+      const ramp = stripCode(strip.tactile, half);
+      const edge = (reach, long) => {
+        const s = side * (half + reach), l = width * long;
+        out.push(cx - dz * s + dx * l, 0, cz + dx * s + dz * l, s, l, ramp);
+      };
+      edge(-0.28, -1);
+      edge(-0.28, 1);
+      edge(1.02, 1);
+      edge(1.02, 1);
+      edge(1.02, -1);
+      edge(-0.28, -1);
+    }
   }
   const result = new Float32Array(raw.length + out.length);
   result.set(raw);

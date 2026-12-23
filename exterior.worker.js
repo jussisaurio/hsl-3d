@@ -1,4 +1,4 @@
-import { carModel } from "./car-model.js";
+import { carLevels } from "./car-model.js";
 import { person } from "./pedestrian-model.js";
 import { landmarkMeshes } from "./landmark-meshes.js";
 import { buildVehicle } from "./vehicle-model.js";
@@ -6,7 +6,7 @@ import { sendFleetParts } from "./fleet-packet.js";
 import { openingRequest, shellRequest } from "./domain/fleet-assets.js";
 
 function build(kind, mode) {
-  if (mode === "cars") return { near: carModel(true), far: carModel(false) };
+  if (mode === "cars") return carLevels();
   if (mode === "pedestrians") return { near: person(true), far: person() };
   return buildVehicle(mode, { near: kind === "shell" });
 }

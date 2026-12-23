@@ -4,7 +4,7 @@
   transform: translateY(50%);
   width: min(600px, 100cqw - 24px);
   max-height: calc(100cqh - 28px);
-  background: #08192bf9;
+  background: var(--panel);
 }
 .city-pulse .trip-body {
   padding: 14px 18px;
@@ -23,15 +23,15 @@
 .pulse-meta {
   justify-content: space-between;
   font-size: 12px;
-  color: #a6c5dc;
+  color: var(--fg-2);
 }
 .pulse-meta b {
   font-size: 11px;
   letter-spacing: 1.55px;
-  color: #ffda7c;
+  color: var(--accent);
 }
 .pulse-meta b[data-live="true"] {
-  color: #71e6cc;
+  color: var(--good);
 }
 .pulse-meta b::before {
   content: "";
@@ -49,8 +49,8 @@
 .pulse-kpis div {
   flex: 1;
   font-size: 12px;
-  color: #a6c5dc;
-  border-left: 1px solid #ffffff23;
+  color: var(--fg-2);
+  border-left: 1px solid var(--line);
   padding-left: 13px;
 }
 .pulse-kpis div:first-child {
@@ -59,20 +59,20 @@
 }
 .pulse-kpis b {
   display: block;
-  color: white;
+  color: var(--fg);
   font-size: clamp(18px, 4cqw, 25px);
   letter-spacing: -0.7px;
   line-height: 1.22;
 }
 .pulse-kpis div:last-child b {
-  color: #ffa293;
+  color: var(--bad);
 }
 .pulse-frame {
   position: relative;
   overflow: hidden;
   border-radius: 13px;
   aspect-ratio: 3/2;
-  background: #091b2b;
+  background: var(--raise);
 }
 .pulse-frame::after {
   content: "";
@@ -97,27 +97,27 @@
   padding: 7px 4px;
   justify-content: center;
   text-align: center;
-  background: #23384d;
+  background: var(--raise);
   min-height: 38px;
   border-radius: 9px;
   font-size: 13px;
   gap: 5px;
-  color: #e3effb;
+  color: var(--fg-2);
 }
 #excursion.city-pulse button[aria-pressed="true"] {
-  background: #cfebff;
-  color: #092539;
+  background: var(--fg);
+  color: var(--dark);
   font-weight: 650;
 }
 #excursion.city-pulse .pulse-nav button:last-child {
   margin-left: 5px;
   border: 1px solid #cb756e;
   background: transparent;
-  color: #ffac9e;
+  color: var(--bad);
 }
 #excursion.city-pulse .pulse-nav button:last-child[aria-pressed="true"] {
   background: #ff9b88;
-  color: #23171f;
+  color: var(--dark);
 }
 .pulse-filter {
   gap: 2px;
@@ -131,14 +131,14 @@
   width: auto;
 }
 #excursion.city-pulse .pulse-filter button[aria-pressed="true"] {
-  background: #29445a;
-  color: white;
+  background: var(--raise-2);
+  color: var(--fg);
 }
 .pulse-key {
   justify-content: space-between;
   flex-wrap: wrap;
   font-size: 11px;
-  color: #b9daef;
+  color: var(--fg-2);
   padding: 2px 3px 8px;
 }
 .pulse-key[hidden],
@@ -158,7 +158,7 @@
   margin-right: 5px;
 }
 .pulse-pick {
-  background: #112940;
+  background: var(--raise);
   padding: 8px;
   border-radius: 12px;
   gap: 9px;
@@ -171,8 +171,8 @@
 #excursion.city-pulse .pulse-pick button:last-child {
   width: auto;
   padding-inline: 14px;
-  background: #ffe08c;
-  color: #162739;
+  background: var(--accent);
+  color: var(--dark);
   font-size: 14px;
   font-weight: 700;
 }
@@ -189,7 +189,7 @@
 .pulse-pick span {
   font-size: 12px;
   margin-top: 3px;
-  color: #c5dded;
+  color: var(--fg-2);
 }
 .pulse-gap {
   margin-block: 10px;
@@ -199,11 +199,11 @@
   width: 124px;
   flex: none;
   font-size: 12px;
-  color: #90e8de;
+  color: var(--good);
 }
 .pulse-gap output,
 .city-pulse details {
-  color: #a7c7da;
+  color: var(--fg-2);
   font-size: 12px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -213,7 +213,7 @@
 }
 #excursion.city-pulse details p {
   position: static;
-  color: #b9d1e8;
+  color: var(--fg-2);
   margin: 8px 0;
   font-size: 12px;
 }
@@ -299,11 +299,11 @@
 }
 #excursion.city-pulse .pulse-elsewhere button {
   flex-direction: column;
-  background: #113649;
-  color: #90f4dd;
+  background: var(--raise);
+  color: var(--good);
 }
 .pulse-elsewhere small {
-  color: #d5e5f6;
+  color: var(--fg-2);
   font-size: 11px;
 }
 @container (max-height:500px) {
@@ -313,7 +313,7 @@
 }
 .pulse-current {
   margin: 8px 0 2px;
-  color: #aecbe2;
+  color: var(--fg-2);
   font-size: 11px;
   grid-column: 2;
 }
@@ -330,19 +330,19 @@
 #excursion.city-pulse .pulse-meta button {
   width: auto;
   padding-inline: 9px;
-  color: #ffce63;
+  color: var(--accent);
 }
 .city-pulse .notice-counts {
   display: flex;
   justify-content: space-between;
-  color: #ffcc62;
+  color: var(--accent);
   font-size: 13px;
   margin-block: 9px;
 }
-.notice-health {color: #ff826e;}
+.notice-health {color: var(--bad);}
 .notice-body {font-size: 13px; overflow-wrap: anywhere;}
 .notice-body p {margin-block: 6px;}
-.notice-body p:last-child {font-size: 11px; color: #acc9dc;}
+.notice-body p:last-child {font-size: 11px; color: var(--fg-2);}
 .notice-pick {
   margin-top: 8px;
   display: grid;
@@ -370,17 +370,17 @@
   min-width:0;
   flex-direction:column;
   font-size:12px;
-  color:#e3effb;
-  background:#132c42;
+  color:var(--fg-2);
+  background:var(--raise);
   gap:1px;
 }
 .pulse-signals b {font-size:20px; font-variant-numeric:tabular-nums}
 #excursion.city-pulse .pulse-scrub button {
   width:62px;
-  color:#91f5da;
+  color:var(--good);
 }
-.pulse-scrub input {min-width:0; flex:1; height:32px; accent-color:#64ddcf}
-.pulse-scrub output {color:#b4d7f0; font-size:12px; min-width:36px}
+.pulse-scrub input {min-width:0; flex:1; height:32px; accent-color:var(--good)}
+.pulse-scrub output {color:var(--fg-2); font-size:12px; min-width:36px}
 #excursion.city-pulse .pulse-nav [data-go="activity"] {flex:1.24}
 #excursion.city-pulse .pulse-nav button {flex:1}
 @container(max-width:400px) {
@@ -393,18 +393,18 @@
   grid-column:2;
   margin-top:6px;
   border-radius:9px;
-  background:#102c40;
+  background:var(--raise);
   padding:8px;
   display:grid;
   grid-template-columns:1fr 1fr;
   align-items:center;
   gap:4px;
-  color:#e4f7ff;
+  color:var(--fg);
   font-variant-numeric:tabular-nums;
 }
 .pulse-pair canvas {position:static;pointer-events:none;width:100%;min-width:0;height:40px}
 .pulse-pair strong {font-size:15px}
-.pulse-pair small,.pulse-pair output {display:block;color:#b9d1e5;font-size:12px}
+.pulse-pair small,.pulse-pair output {display:block;color:var(--fg-2);font-size:12px}
 .pulse-pair output,.pair-buttons {grid-column:1/-1}
 .pair-buttons {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 #excursion.city-pulse .pair-buttons button {font-size:12px;min-width:0;padding:2px}

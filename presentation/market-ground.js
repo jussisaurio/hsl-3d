@@ -1,3 +1,4 @@
+import { layerGLSL } from "../paving.js";
 import * as T from "three";
 
 export function marketGround({ values, width, height, frame, apron, skew }) {
@@ -36,25 +37,20 @@ export const marketPaving = `
    apron=min(apron,max(delta.x,delta.y));
  }
  if(apron<0. && water<.01){
-   vec2 st=mp*vec2(4.5,6.6);
-   vec2 fw=max(fwidth(st),vec2(.001));
-   st.x+=mod(floor(st.y),2.)*.5;
-   vec2 line=smoothstep(.467-fw*.5,.467+fw*.5,abs(fract(st)-.5));
-   float stoneColor=textureLod(grain,(floor(st)+.5)/256.,0.).r-.5;
-   float fade=1.-smoothstep(.21,.98,max(fw.x,fw.y));
-   vec3 setts=daylight?vec3(.612,.58,.539):vec3(.164,.177,.212);
+   vec3 stone=material(${layerGLSL("fan")},mp/2.4,dx/2.4,dy/2.4);
+   vec3 setts=daylight?vec3(.545,.525,.495):vec3(.164,.177,.212);
    if(!daylight){
      float wash=exp(-abs(mp.y+18.)*.108)*(.68+.32*cos(mp.x*.32));
      float lamp=exp(-.094*length(mp-vec2(-34.,28.)))+exp(-.131*length(mp-vec2(31.,-8.)));
      setts+=vec3(.417,.258,.115)*(wash+.72*lamp);
    }
-   setts*=1.+soil*.33+field*.18+(textureGrad(grain,p/6.,dx/6.,dy/6.).r-.5)*.17+fade*(stoneColor*.28-.31*max(line.x,line.y));
+   setts*=1.+soil*.33+field*.18+1.3*stone.x+(daylight?.8*dot(stone.yz,sunVector.xz):0.);
    if(daylight){
      vec2 size=marketFrame.zw;
      vec2 shade=textureGrad(marketLight,(p-marketFrame.xy)/size,dx/size,dy/size).rg;
      setts*=1.-shade.r;
      setts+=shade.g*vec3(.118,.038,-.014)*(1.-shade.r);
    }
-   c=mix(c,setts,1.-smoothstep(-4.3,0.,apron));
+   c=mix(c,setts,1.-smoothstep(-.8,0.,apron));
  }
 #endif`;

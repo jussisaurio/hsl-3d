@@ -1,7 +1,7 @@
 #postcards {
-  background: #102436;
-  color: #f8fbff;
-  border: 1px solid #42627c;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--line);
   padding: 0;
   width: min(680px, 95vw);
   max-width: 95vw;
@@ -14,7 +14,7 @@
   flex-direction: column;
 }
 #postcards::backdrop {
-  background: #031322d9;
+  background: var(--panel);
 }
 .album-head,
 .album-actions {
@@ -29,18 +29,18 @@
   font-size: 23px;
 }
 .album-head small {
-  color: #8edbcf;
+  color: var(--good);
   letter-spacing: 1.6px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: bold;
 }
 .album-head button {
   font-size: 24px;
-  background: #ffffff0d;
+  background: var(--raise);
 }
 #postcards [role="status"] {
   padding: 0 16px 13px;
-  color: #c5d6e5;
+  color: var(--fg-2);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -51,7 +51,7 @@
   padding: 14px;
   overflow: auto;
   overscroll-behavior: contain;
-  background: #081827;
+  background: var(--raise);
 }
 .album-photos > div:not(.empty-album) {
   display: flex;
@@ -88,11 +88,11 @@
   min-width: 42px;
   font-size: 22px;
   border-radius: 50%;
-  background: #213b52;
+  background: var(--solid);
 }
 .album-photos button[aria-pressed="true"] {
-  background: #ffda7c;
-  color: #152637;
+  background: var(--accent);
+  color: var(--dark);
   font-size: 17px;
 }
 .album-photos button:disabled,
@@ -101,7 +101,7 @@
 }
 .album-actions button,
 .album-actions a {
-  background: #ffffff12;
+  background: var(--raise);
   font-size: 14px;
   padding: 0 12px;
 }
@@ -109,15 +109,15 @@
 .album-actions button:last-child {
   display: flex;
   align-items: center;
-  background: #ffda7c;
-  color: #152637;
+  background: var(--accent);
+  color: var(--dark);
   font-weight: bold;
   border-radius: 12px;
   text-decoration: none;
   height: 46px;
 }
 .album-actions strong {
-  color: #ffda7c;
+  color: var(--accent);
   white-space: nowrap;
 }
 .album-view {
@@ -136,7 +136,7 @@
 }
 .empty-album b {
   font-size: 19px;
-  color: #ffda7c;
+  color: var(--accent);
 }
 @media (max-width: 415px) {
   .album-actions {

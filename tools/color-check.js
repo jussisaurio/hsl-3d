@@ -54,6 +54,9 @@ try {
       () => performance.getEntriesByName("hsl-skyline").length > 0,
     );
     await page.waitForTimeout(2250);
+    if (landmarks) await page.waitForFunction(
+      () => performance.getEntriesByName("hsl-landmarks").length > 0,
+    );
     if (harbor) await page.waitForFunction(
       () => performance.getEntriesByName("hsl-harbor")[0]?.detail === "worker",
     );
@@ -69,6 +72,8 @@ try {
       const colorspace = r.outputColorSpace;
       const render = r.render;
       return new Promise((resolve, reject) => {
+        // An error inside the frame would otherwise leave this waiting.
+        addEventListener("error", (e) => reject(e.error ?? Error(e.message)));
         const timeout = setTimeout(() => reject(Error("No main scene")), 3500);
         r.render = function (s, c) {
           if (
@@ -110,16 +115,19 @@ try {
             const data = landmarks ? value.image.data : value;
             const pigment = new Float32Array(ids.count * 4);
             for (let i = 0; i < ids.count; i++) {
-              const k = ids.array[i] * 4;
+              const k = ids.array[i * ids.itemSize] * 4;
               pigment.set(data.subarray(k, k + 4), i * 4);
             }
             g.setAttribute(label, new ids.constructor(pigment, 4));
             if (!landmarks) g.setAttribute("uv", new ids.constructor(Float32Array.from(g.attributes.uv.array), 2));
+            // Meshes can share one material.
+            if (mat.vertexShader.includes(`attribute vec4 ${label};`)) return;
             mat.vertexShader = mat.vertexShader
-              .replace(`attribute float ${id};`, `attribute vec4 ${label};`)
+              .replace(landmarks ? "attribute vec4 finish;" : `attribute float ${id};`,
+                landmarks ? `attribute vec4 finish; attribute vec4 ${label};` : `attribute vec4 ${label};`)
               .replace(landmarks
-                ? "vec4 finish=texelFetch(landmarkFinishes,ivec2(int(finishId),0),0);"
-                : "vec4 pigment=finishes[int(surfaceId)];", "");
+                ? "surface=texelFetch(landmarkFinishes,ivec2(int(finish.x+.5),0),0);"
+                : "vec4 pigment=finishes[int(surfaceId)];", landmarks ? `surface=${label};` : "");
             if (!mat.vertexShader.includes(`attribute vec4 ${label};`))
               throw Error("Reference shader did not expand material IDs");
             mat.needsUpdate = true;
@@ -130,13 +138,13 @@ try {
           let draws = 0, visible = 0;
           if (station || harbor) {
             const [id, label, table] = signals ? ["fixture"] : landmarks
-              ? ["finishId", "finish", "landmarkFinishes"]
+              ? ["finish", "pigment", "landmarkFinishes"]
               : ["surfaceId", "pigment", "finishes"];
             function matches(mesh) {
               const attr = mesh.geometry?.attributes;
               return harbor
                 ? mesh.parent?.isLOD && attr?.finish && attr.uv?.array instanceof Uint8Array
-                : attr?.[id];
+                : attr?.[id] && (!landmarks || mesh.material.uniforms?.[table]);
             }
             const parts = [];
             s.traverse(mesh => {

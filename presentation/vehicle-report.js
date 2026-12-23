@@ -55,6 +55,8 @@ export function telemetry(session, second, history) {
         : age < 0
           ? "Awaiting data"
           : offsetText(v.delay),
+    // Colour only what a passenger would act on.
+    late: age > 9 || !Number.isFinite(v.delay) ? "" : Math.abs(v.delay) > 60 || (v.delay ? "" : false),
     detail: age > 9 ? age + " s behind" : doorLabel(v.doors) || "vs schedule",
   };
 }

@@ -197,6 +197,9 @@ export function terminalFrame(sign = wayfinding()) {
       float sunlight=max(dot(n,sunVector),0.)*exposureAt(p,n,1.);
       vec3 c=pigment*(daylight?vec3(.62,.72,.84)+vec3(.57,.48,.36)*sunlight:vec3(.26,.32,.44));
       if(strip>0.)c=strip>1.?texture2D(signMap,panelUV).rgb*(daylight?1.:1.15):vec3(1.,.79,.57)*(daylight?1.:1.65);
+      #ifdef SNOW
+      c=snowCap(c,cameraPosition-p);
+      #endif
       gl_FragColor=vec4(airlight(cameraPosition-p,c),1.);
     }`,
   });

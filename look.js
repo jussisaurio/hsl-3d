@@ -1,106 +1,12 @@
-import { ferryLayout } from "./domain/ferry.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import files from "./asset-index.js";
 import { decodeTexture } from "./decode-map.js";
-import { facadeMask } from "./facade-mask.js";
-import { assetURL, assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import "./lit-shader.js";
 import { skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
-
-// Keep the light mask independent from albedo. A warm window surrounded by
-// cool stucco still contributes light at a distance after mip filtering.
-export function facadeTexture() {
-  const atlas = new T.DataTexture(new Uint8Array([107, 114, 132, 0]), 1, 1);
-  atlas.flipY = true;
-  atlas.anisotropy = 4;
-  atlas.generateMipmaps = true;
-  atlas.minFilter = T.LinearMipmapLinearFilter;
-  atlas.magFilter = T.LinearFilter;
-  atlas.needsUpdate = true;
-  const full = "/facades.webp";
-  const small = "/facades-small.webp";
-  let requested = false, retryAfter = 0;
-  let source;
-  const canvas = globalThis.document?.getElementById?.("city");
-  const placeholder = atlas.image;
-  function apply(image, blob) {
-    // A quick dive can complete the full atlas before the preview.
-    if (image.width <= atlas.image.width) return;
-    atlas.dispose();
-    source = blob;
-    atlas.image = image;
-    atlas.source.dataReady = true;
-    atlas.needsUpdate = true;
-  }
-  if (canvas && typeof createImageBitmap === "function") {
-    // The compressed Blob survives context loss. Only the worker path
-    // has this recovery source, so retain pixels on the ImageLoader path.
-    atlas.onUpdate = () => {
-      if (!source || atlas.image === placeholder) return;
-      atlas.image.data = null;
-      atlas.source.dataReady = false;
-    };
-    // Detach Three's old disposal callback before the renderer creates a
-    // fresh context. Deleting the previous context's handle there is invalid.
-    canvas.addEventListener("webglcontextlost", () => atlas.dispose());
-    canvas.addEventListener("webglcontextrestored", async () => {
-      if (atlas.image.data || !source) return;
-      const blob = source;
-      atlas.image = placeholder;
-      atlas.source.dataReady = true;
-      atlas.needsUpdate = true;
-      try {
-        const image = await createImageBitmap(blob);
-        try {
-          const surface = new OffscreenCanvas(image.width, image.height);
-          apply(facadeMask(surface.getContext("2d"), image), blob);
-        } finally {
-          image.close();
-        }
-      } catch {
-        if (source !== blob) return;
-        requested = false;
-        retryAfter = 0;
-        atlas.userData.upgrade();
-      }
-    });
-  }
-  function load(path) {
-    function failed() {
-      if (path === small) atlas.userData.upgrade();
-      else { requested = false; retryAfter = performance.now() + 30000; }
-    }
-    function fallback() {
-      new T.ImageLoader().load(assetURL(path), (image) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = image.width;
-        canvas.height = image.height;
-        apply(facadeMask(canvas.getContext("2d"), image));
-      }, undefined, failed);
-    }
-    if (typeof OffscreenCanvas === "undefined") return fallback();
-    fetch(path).then(r => r.blob()).then(async blob => {
-      const data = await workerJob(
-        () => new Worker(new URL("./facade.worker.js", import.meta.url), { type: "module" }),
-        blob,
-      );
-      if (data) apply(data, blob);
-      else fallback();
-    }).catch(fallback);
-  }
-  atlas.userData.upgrade = () => {
-    if (requested || performance.now() < retryAfter) return;
-    requested = true;
-    load(full);
-  };
-  if (files?.[small] && compactDevice()) load(small);
-  else atlas.userData.upgrade();
-  return atlas;
-}
 
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.
@@ -109,7 +15,8 @@ vec3 horizonColor(vec3 ray) {
  if(!daylight) {
    float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
    float lobe = facing*facing;
-   return mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe);
+   // Low cloud and falling snow send the street light back down.
+   return mix(mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe),vec3(.268,.222,.236),.75*weatherAir.x);
  }
  float facing = max(0.,dot(ray.xz,sunSide));
  float lobe = facing*facing;
@@ -133,33 +40,52 @@ vec3 airlight(vec3 eye, vec3 color) {
  haze=mix(haze, haze*.28,aerial);
  haze=mix(haze,1.,smoothstep(3500.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
+   // From the street, set the far end of a block apart from its corner.
+   haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
    color*=relight();
-   // Separate warm sun from cool shade. Surfaces without their own sun
-   // term keep the default exposure, where this is neutral.
-   color*=mix(mix(vec3(.80,.855,.955),vec3(1.145,1.075,.965),smoothstep(0.,.58,sunHit)),vec3(1.),selfLit);
-   // Broken cloud cover projected in world coordinates across tile boundaries.
+   // Shade is lit by what it faces: roofs and streets by blue sky, walls
+   // half by warm paving, soffits by nothing else. Surfaces without their
+   // own sun term keep the default exposure in between.
+   float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
    vec2 p=(cameraPosition-eye).xz;
+   float up=upward(eye);
+   vec3 shade=mix(vec3(.80,.745,.72),vec3(.64,.655,.70),up);
+   // Cloud spreads the light, so an overcast sky fills the shade.
+   shade+=vec3(.16,.115,.035)*weatherAir.x;
+   // The street throws its warm light a few storeys up.
+   shade+=vec3(.21,.15,.07)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
+   color*=mix(mix(shade,vec3(1.13,1.07,.98),lit),vec3(1.),selfLit);
+   // Broken cloud cover projected in world coordinates across tile boundaries.
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
-   color*=mix(vec3(1.02,1.,.959),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
-   color=max(vec3(.008),1.116*color-vec3(.069,.058,.042)*skyLight);
+   color*=mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
+   color=max(vec3(.008),1.116*color-vec3(.066,.058,.046)*skyLight);
    // Looking into a low sun, the lit air hides the far end of the street.
    if(skyParams.y>0.){
    float forward=pow(max(0.,dot(ray,sunRay)),6.);
    float low=(1.-smoothstep(60.,420.,cameraPosition.y))*(1.-smoothstep(.2,.8,abs(ray.y)));
    haze=1.-(1.-haze)*exp2(-rangeXZ*skyParams.y*low*(.0006+.0036*forward));
    }
+   // Roll the brightest channel off and carry the others with it. Rolling
+   // each one off by itself turns every sunlit plaster to the same cream.
+   float peak=max(color.r,max(color.g,color.b)),over=max(peak-.7,0.);
+   float top=peak-over+over/(1.+over*2.5);
+   color=mix(color*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
  }else{
    color=max(vec3(.006),color*vec3(1.065,1.072,1.14)-vec3(.025,.022,.021));
+   // Amber lamps over blue skylight sum to magenta in display colour.
+   // Real eyes and film both read that mixture as neutral stone.
+   float mauve=max(0.,.5*(color.r+color.b)-color.g);
+   color.g+=.62*min(mauve,.096*(color.r+color.g+color.b));
+   vec3 excess=max(color-.78,vec3(0.));
+   color=min(color,vec3(.78))+excess/(1.+excess*4.4);
  }
- // Soft highlight shoulder keeps warm lamps and sun glints coloured.
- vec3 excess=max(color-.78,vec3(0.));
- color=min(color,vec3(.78))+excess/(1.+excess*4.4);
+ haze=1.-(1.-haze)*exp2(-rangeXZ*weatherAir.y*(1.-aerial));
  return mix(color,horizonColor(ray),haze);
 }
 `;
 
 // Position and direction are shared across water tiles, including at the seam.
-const wakeCapacity = 4;
+export const wakeCapacity = 4;
 export const wakeUniforms = {
   waveField: { value: null },
   ferries: { value: Array.from({ length: wakeCapacity }, () => new T.Vector4()) },
@@ -211,7 +137,8 @@ vec3 photographedSky(vec3 ray,float lod){
     // remains dark.
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
     vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,at.y));
-    radiance=mix(clear,bounce*(1.34-.62*radiance.g),overcast);
+    float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
+    radiance=mix(clear,bounce*clamp(1.12+.9*relief-.3*radiance.g,.5,1.4),overcast);
     return mix(horizon,radiance,smoothstep(.002,.145,at.y));
   }
   if(skyParams.x<1.){
@@ -232,6 +159,7 @@ vec3 photographedSky(vec3 ray,float lod){
     vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.82+.32*under);
     vec3 cloud=mix(shade,fire,bright*(.4+.6*under));
     clear=mix(clear,cloud,overcast*.86);
+    clear+=skyGlow*pow(glow,9.)*overcast*(1.-overcast)*1.5*skyParams.y;
     radiance=mix(clear,radiance,skyParams.x);
     radiance=mix(horizon,radiance,smoothstep(.0,.05+.095*skyParams.x,at.y));
     float disc=smoothstep(.99994,.99998,cosine)*min(1.,sunLight.r)*(1.-.8*overcast);
@@ -240,106 +168,6 @@ vec3 photographedSky(vec3 ray,float lod){
   return mix(horizon,radiance,smoothstep(.002,.145,at.y));
 }
 `;
-export const waterGLSL = `
-uniform int boatCount;
-uniform vec4 ferries[${wakeCapacity}];
-uniform float speeds[${wakeCapacity}],bends[${wakeCapacity}];
-uniform float waveTime,shoreStrength;
-uniform sampler2D shoreImage,waveField;
-uniform mat4 shoreProject;
-${domeGLSL}
-vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
- // Periodic world-space wind waves and capillary ripples. The mip chain
- // filters wave normals rather than sampling unresolved glints at distance.
- vec2 p=(cameraPosition-eye).xz;
- vec2 wind=vec2(dot(p,vec2(.8,.6)),dot(p,vec2(-.6,.8)));
- // Compute gradients before branching at the shoreline.
- vec2 dx=dFdx(wind),dy=dFdy(wind);
- if(weight<=.001)return base;
- // Three bands travel at different phase velocities. Preserve the derivative
- // direction when rotating the short chop back into wind coordinates.
- vec2 drift=vec2(1.,.12)*waveTime;
- vec4 longWave=textureGrad(waveField,(wind-drift*2.7)/86.,dx/86.,dy/86.)-.5;
- vec4 chop=textureGrad(waveField,(wind-drift*1.1)/24.,dx/24.,dy/24.)-.5;
- mat2 skew=mat2(.8,-.6,.6,.8);
- vec4 fine=textureGrad(waveField,(skew*wind-drift*.53)/6.,skew*dx/6.,skew*dy/6.)-.5;
- vec2 slope=.21*longWave.xy+.32*chop.xy+.31*(fine.xy*skew);
- vec3 normal=normalize(vec3(dot(slope,vec2(-.8,.6)),1.,dot(slope,vec2(-.6,-.8))));
- vec3 view=normalize(eye);
- vec3 reflection=reflect(-view,normal);
- // Unresolved facets at grazing angles still scatter skylight. A slower
- // wind field makes long streaks visible across otherwise flat open water.
- vec2 band=vec2(840.,362.);
- vec4 gust=textureGrad(waveField,(wind-drift*4.6)/band,dx/band,dy/band)-.5;
- float breeze=clamp(.5+gust.z*1.52,0.,1.);
- float footprint=max(length(dx),length(dy));
- float rough=smoothstep(.3,8.,footprint);
- float fresnel=pow(1.-clamp(dot(view,normal),0.,1.),4.);
- fresnel*=1.-rough*(.094+.19*breeze);
- // On a dated night the moon takes over the glitter path, by its phase.
- bool moonlit=!daylight&&moonRay.y>-.99;
- float facing=max(0.,dot(reflection,moonlit?moonRay:sunVector));
- float glint=pow(facing,35.)*.16+pow(facing,310.)*1.65;
- vec3 sky=mix(horizonColor(reflection),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(.0,.77,reflection.y));
- if(domeReady&&fresnel>.01) sky=mix(sky,photographedSky(reflection,3.8),smoothstep(.01,.08,fresnel));
- float windStreaks=.28*longWave.z+.41*chop.z+.13*fine.w;
- vec3 sea=daylight ? vec3(.047,.227,.268)*skyLight : vec3(.032,.077,.124);
- sea+=windStreaks*(daylight?.21*skyLight.g:.067);
- sea=mix(sea,sky,.106+.79*fresnel);
- #ifndef AERIAL_ATLAS
- if(shoreStrength>0.){
-   vec4 projection=shoreProject*vec4(p.x,0.,p.y,1.);
-   vec2 lookup=.5+.5*projection.xy/max(.01,projection.w);
-   float falloff=smoothstep(.04,.11,min(min(lookup.x,lookup.y),min(1.-lookup.x,1.-lookup.y)));
-   // The mipmapped normal converges to vertical at grazing angles.
-   // Preserve the unresolved roughness by broadening the reflected image
-   // over the wave footprint instead of reverting to a perfect mirror.
-   float lod=rough*(1.24+1.31*smoothstep(8.,95.,footprint)+.58*breeze);
-   vec2 offset=vec2(.059,.174)*slope+rough*vec2(.006,.019)*gust.xy;
-   vec4 shore=textureLod(shoreImage,lookup+offset,lod);
-   vec4 smear=textureLod(shoreImage,lookup+offset*.72,lod+.58);
-   vec4 reflected=mix(shore,smear,.36);
-   vec3 tint=daylight?vec3(.67,.756,.805):vec3(.91,.855,.769);
-   // Transparent black clear gives premultiplied samples across silhouettes.
-   float strength=shoreStrength*falloff*(.46+.47*fresnel)*(1.-.24*rough);
-   sea+=strength*(reflected.rgb*tint-reflected.a*sea);
-   if(!daylight)sea+=shoreStrength*falloff*max(reflected.rgb-.27,vec3(0.))*.44;
- }
- #endif
- sea+=glint*(daylight?vec3(1.,.968,.852)*sunLight:!moonlit?vec3(.081,.109,.137):vec3(.46,.47,.45)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)));
- selfLit=max(selfLit,weight);
- for(int i=0;i<boatCount;i++){
-   vec2 delta=p-ferries[i].xy;
-   vec2 aft=ferries[i].zw;
-   float along=dot(delta,aft);
-   const float halfLength=${ferryLayout.lower.halfLength.toFixed(6)};
-   const float halfBeam=${ferryLayout.lower.halfWidth.toFixed(6)};
-   float track=max(0.,along-(halfLength-1.9));
-   float across=abs(dot(delta,vec2(aft.y,-aft.x))-bends[i]*track*track);
-   float s=speeds[i];
-   float t=along+halfLength-.9;
-   float lengthM=54.+112.*s;
-   if(t< -9.||t>lengthM||across>62.)continue;
-   float gap=length(vec2(across,max(0.,abs(along)-(halfLength-halfBeam-.65))))-halfBeam;
-   sea*=1.-.56*exp(-max(0.,gap)*.57);
-   if(s==0.||t<0.)continue;
-   vec2 local=vec2(dot(delta,vec2(aft.y,-aft.x)),along-waveTime*2.4);
-   float foam=textureGrad(noise,local*.048,dx*.048,dy*.048).r;
-   float bubbles=textureGrad(noise,local*.016,dx*.016,dy*.016).r;
-   float rough=chop.z+.54*longWave.z+.5*fine.w;
-   float crest=across-min(halfBeam-1.05,t*1.25)-t*.30+(.87+.033*t)*rough;
-   float wash=exp(-abs(crest)/(.64+.023*t))*(.67+.33*cos(crest*3.1));
-   float trail=across-(halfBeam-2.57)+rough*(1.2+.034*track);
-   float churn=exp(-abs(trail)/(1.46+.085*track))*smoothstep(halfLength-2.9,halfLength+.1,along);
-   float froth=clamp(foam+bubbles*.63+rough*.5-.24,.0,1.3);
-   float run=s*smoothstep(.0,3.,t)*(1.-smoothstep(26.,lengthM,t));
-   sea+=vec3(.045,.21,.185)*(daylight?1.:.32)*churn*run;
-   sea=mix(sea,daylight?vec3(.93,.985,.99)*skyLight:vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*froth,0.,.98));
- }
- return mix(base,sea,weight);
-}
-`;
-
 // Keep the baked version as a fallback for blocked module workers.
 async function waterTexture() {
   try {
