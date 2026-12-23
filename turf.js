@@ -43,6 +43,6 @@ vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float field){
  float dry=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
  c*=mix(vec3(1.),mix(vec3(.93,1.03,.92),vec3(1.08,1.04,.90),smoothstep(-.3,.3,dry))+.08*band,cover);
  // Without snow, winter lawns fade towards straw.
- return mix(c,light*vec3(1.22,1.04,.68),cover*.82*(1.-season.x));
+ return mix(c,light*vec3(1.1,1.03,.76),cover*.7*(1.-season.x));
 }
 `;
