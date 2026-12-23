@@ -18,7 +18,7 @@ export function requestBoarding(service, online, origin, now, station) {
     ...serviceOffer(service, online),
     station: action.onFoot ? station : undefined,
     ...action,
-    deadline: now + 2000,
+    deadline: now + 5000,
   };
 }
 
