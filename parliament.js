@@ -2,7 +2,7 @@ import { rectangle } from "./monument-kit.js";
 
 // Parliament House: fourteen granite columns above a wide flight of steps.
 // The front faces +x in survey axes; `front` turns it to face +z.
-const granite = [0xbfa595, 2], smooth = [0xc9b2a4], deep = [0xa98f81, 2], glass = [0x4d565a, 3], bronze = [0x4b3f33, 1],
+const granite = [0xbcaa9f, 2], smooth = [0xc8b7ac], deep = [0xa6968b, 2], glass = [0x4d565a, 3], bronze = [0x4b3f33, 1],
   steel = [0x3f3a34], step = [0xd2c8bc, 2];
 const terrace = 20, top = 44.4;
 

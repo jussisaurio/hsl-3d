@@ -207,7 +207,8 @@ ${hallLighting}
      c*=1.+grain*.18+stain*.14+wash*.38;
      if(local.y>6.16&&P.y<8.3)c*=.65+.74*runoff+.42*smoothstep(8.05,8.29,P.y);
      c+=vec3(.33,.32,.27)*shine;
-     if(!daylight)c+=vec3(.09,.084,.061)*uplight;
+     // Verdigris stays green under the warm street light.
+     if(!daylight)c=c*vec3(1.05,.86,.62)+tint.rgb*vec3(.62,.5,.3)*uplight;
    }else if(tint.a>8.5){
      vec2 projected=vec2(x,P.y)-vec2(view.x-.054*view.z,view.y)*6./max(.28,dot(view,N));
      float hall=smoothstep(.047,.12,abs(fract(projected.x*.286)-.5));
@@ -254,7 +255,7 @@ ${hallLighting}
          variation*=1.-.33*(1.-smoothstep(.006,.013+w,abs(fract(course+.5)-.5)))*(1.-smoothstep(.09,.3,w));
        float under=1.-smoothstep(-.75,.26,n.y);
        ao*=(.61+.39*smoothstep(4.38,4.99,local.y))*(1.-.29*under);
-       if(P.y>12.98)ao*=1.-plate.x;
+       if(P.y>10.45)ao*=1.-plate.x;
        vec3 fromLamp=vec3(abs(abs(x)-15.05)-1.3,P.y-11.85,local.y-5.96);
        ao*=.52+.48*smoothstep(.64,1.14,length(fromLamp));
        c*=.93+.18*n.y;

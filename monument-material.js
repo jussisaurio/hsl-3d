@@ -224,6 +224,9 @@ ${sunlightGLSL}
         ink = max(ink,max(hand(hands.xy,.55,.047,aa), hand(hands.zw,.82,.029,aa)));
         ink = max(ink,1.-smoothstep(.085-aa,.085+aa,r));
         col = mix(daylight ? vec3(.93,.88,.77) : vec3(1.,.83,.47),vec3(.12,.13,.14),ink*(1.-smoothstep(.08,.33,aa)));
+      }else if(kind>14.5){
+        // Strings of lamps.
+        if(!daylight)col=stone*1.3;
       }else if(kind>2.5&&kind<3.5){
         float angle=atan(N.x,N.z);
         float rim=smoothstep(.7,1.,max(abs(dial.x),abs(dial.y)));
@@ -239,7 +242,7 @@ ${sunlightGLSL}
         }
       }
       #ifdef SNOW
-      if(kind<2.5||kind>4.5)col=snowOn(col,N,daylight?sun:0.,p.xz);
+      if(kind<2.5||(kind>4.5&&kind<14.5))col=snowOn(col,N,daylight?sun:0.,p.xz);
       #endif
       gl_FragColor=vec4(airlight(view,col),1.);
     }`,

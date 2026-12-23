@@ -10,7 +10,7 @@ export const monuments = [
   site("market-hall", 762, 895, 0.055, [[-7.8, 11.5, -31.5, 54.7, true]]),
   site("palace", 965, 665, 0.05, [[-20.2, 13, 2.4, 6.5], [-28, -19.2, 2.9, 25.6, true], [12, 21.3, 2.9, 25.6, true]]),
   site("city-hall", 755, 690, 0.055, [[-20.8, 49.4, 9.8, 12.2, true], [4, 25, 9.8, 17]]),
-  site("skywheel", 1195, 745, -0.35, []),
+  site("skywheel", 1085, 848, -0.6, []),
   site("parliament", -317, 209, 0.3, [[13.1, 18.4, -57, 21.4], [-40.6, 14.4, 19.8, 21.4], [-40.6, 14.4, -56.8, -55.6], [-40.6, -39.5, -57, 21.4]]),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
@@ -18,5 +18,5 @@ export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
 
 // Surveyed walls without house windows: the stadium's stands, the podium of
 // Parliament and the quarried ring round the Rock Church. [x, z, radius]
-const plain = [[-683, -1450, 135], [-317, 209, 78], [-766, 153, 40]];
+const plain = [[-683, -1450, 175], [-317, 209, 78], [-766, 153, 40]];
 export const plainWall = (x, z) => plain.some(([u, w, r]) => Math.hypot(x - u, z - w) < r);

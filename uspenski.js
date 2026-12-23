@@ -3,7 +3,7 @@ import { rectangle } from "./monument-kit.js";
 
 // Uspenski Cathedral on Katajanokka: a brick cross under thirteen gilded
 // cupolas. +x is the apse end; heights are N2000 metres from the survey.
-const brick = [0x84473a, 11], dark = [0x67352b, 11], stone = [0x9c948b, 2], pale = [0xc9b8a2],
+const brick = [0x89503f, 11], dark = [0x6b3d31, 11], stone = [0x9c948b, 2], pale = [0xc9b8a2],
   copper = [0x5e8d7c, 14], trim = [0x6f9e8c, 1], gold = [0xffc24f, 12], glass = [0x4d565a, 3], oak = [0x3a281d];
 const ground = 14.2, eaves = 31.3, shoulder = 33.3, ridge = 39.5;
 const sash = [3, 6, pale, 0.09];

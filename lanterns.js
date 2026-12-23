@@ -1,4 +1,5 @@
 import * as T from "three";
+import { sculpt, ball, limb, slab, melt, carve } from "./sculpture.js";
 
 // Low relief reconstruction of Wikström's Lyhdynkantajat. All lengths are
 // in the station facade frame. +Z points into the square, Y is absolute.
@@ -198,7 +199,53 @@ function lantern(emit) {
   );
 }
 
+// Torso, arms and hair are one carved surface each, so muscles, sleeves
+// and locks flow together. UV.x carries the shade held in the hollows.
+function carving(field, min, max, cell, hidden) {
+  const g = sculpt(field, min, max, cell), { position, normal } = g.attributes, shade = [], kept = [];
+  for (let i = 0; i < position.count; i++) {
+    const out = field(position.getX(i) + normal.getX(i) * 0.24, position.getY(i) + normal.getY(i) * 0.24, position.getZ(i) + normal.getZ(i) * 0.24);
+    shade.push(Math.min(0.6, Math.max(0, 0.9 - out / 0.24) * 0.8), 0);
+  }
+  // The back of the block disappears into the facade.
+  const { array } = g.index;
+  for (let i = 0; i < array.length; i += 3)
+    if (![0, 1, 2].every((k) => {
+      const p = array[i + k], z = position.getZ(p);
+      return z < 4.42 || hidden(Math.abs(position.getX(p)), position.getY(p), z);
+    })) kept.push(array[i], array[i + 1], array[i + 2]);
+  g.setAttribute("uv", new T.Float32BufferAttribute(shade, 2));
+  g.setIndex(kept);
+  return g;
+}
+const torso = (X, y, z) => {
+  const x = Math.abs(X);
+  let d = slab(x, y, z, 0, 11.5, 4.68, 0.72, 1.1, 0.5, 0.3);
+  d = melt(d, limb(x, y, z, [0, 12.36, 4.74], [0.72, 12.28, 4.82], 0.36, 0.34), 0.2);
+  // Trapezius, breast plates and the hollow between them.
+  d = melt(d, limb(x, y, z, [0.62, 12.5, 4.78], [0.12, 13, 4.8], 0.2, 0.3), 0.25);
+  d = melt(d, limb(x, y, z, [0, 12.6, 4.8], [0, 13.4, 4.86], 0.4, 0.37), 0.12);
+  d = melt(d, ball(x, y, z, 0.38, 12.16, 5.1, 0.42, 0.3, 0.25), 0.1);
+  d = melt(d, ball(x, y, z, 0.2, 11.6, 5.1, 0.2, 0.24, 0.12), 0.08);
+  d = melt(d, limb(x, y, z, [0.93, 12.22, 4.88], [0.98, 11.3, 5.02], 0.33, 0.27), 0.07);
+  d = melt(d, limb(x, y, z, [0.97, 11.25, 5.04], [0.62, 11.16, 5.86], 0.28, 0.18), 0.1);
+  d = melt(d, limb(x, y, z, [0.62, 11.16, 5.84], [0.72, 11.5, 5.98], 0.17, 0.1), 0.08);
+  return carve(d, ball(x, y, z, 0, 11.85, 5.96, 0.765), 0.04);
+};
+const hair = (X, y, z) => {
+  const x = Math.abs(X), angle = Math.atan2(x, z - 4.7);
+  // Heavy locks: combed forward from a centre parting, cut square below.
+  const lock = 0.03 * Math.sin(angle * 15 + 0.6) * Math.min(1, Math.max(0, 14.75 - y) * 3);
+  let d = slab(x, y, z, 0, 13.92, 4.86, 0.63 - 0.05 * (y - 13.4), 0.74, 0.62, 0.3) + lock;
+  d = Math.max(d, 13.2 - y - 0.08 * Math.cos(angle * 15));
+  d += 0.05 * Math.exp(-((x / 0.05) ** 2)) * Math.max(0, y - 14.2);
+  const brow = 14.42 - 0.5 * x * x + 0.02 * Math.sin(x * 34);
+  return carve(d, Math.max(x - 0.455, y - brow, 5.02 - z), 0.05);
+};
+
 export function lanterns(put) {
+  const body = carving(torso, [-1.5, 10.5, 4.2], [1.5, 13.5, 6.3], 0.21, (x, y) => y > 13.36 || y < 10.7);
+  const locks = carving(hair, [-0.8, 13.05, 4.2], [0.8, 14.8, 5.7], 0.128, (x, y, z) => x < 0.4 && y < 14.4 && z < 5.25);
   for (const [x, side] of [
     [-16.35, 1],
     [-13.75, -1],
@@ -223,71 +270,13 @@ export function lanterns(put) {
         [10.78, 0.775, 0.58, 4.71],
         [11.52, 0.779, 0.558, 4.7],
       ],
-      54,
+      39,
       stone,
       0.83,
       0.095,
     );
-    form(
-      [
-        [10.74, 0.711, 0.556, 4.697],
-        [11.36, 0.78, 0.545, 4.744],
-        [11.88, 0.831, 0.61, 4.806],
-        [12.15, 0.924, 0.627, 4.812],
-        [12.42, 1.021, 0.61, 4.783],
-        [12.59, 0.943, 0.553, 4.744],
-        [12.83, 0.636, 0.476, 4.742],
-        [13.06, 0.431, 0.41, 4.784],
-        [13.46, 0.372, 0.393, 4.82],
-      ],
-      14,
-    );
+    emit(body, 0, 0, 0);
     for (const s of [-1, 1]) {
-      // Broad breast plane, deltoid and upper arm.
-      form(
-        [
-          [11.89, 0.279, 0.145, 5.2, 0.382 * s],
-          [12.08, 0.424, 0.17, 5.24, 0.438 * s],
-          [12.39, 0.445, 0.158, 5.255, 0.45 * s],
-          [12.58, 0.381, 0.137, 5.172, 0.457 * s],
-          [12.73, 0.251, 0.129, 5.1, 0.453 * s],
-        ],
-        8,
-      );
-      form(
-        [
-          [11.03, 0.236, 0.21, 5.087, s * 0.891],
-          [11.22, 0.325, 0.31, 5.037, s * 0.885],
-          [11.65, 0.298, 0.34, 4.943, s * 0.9],
-          [12.09, 0.301, 0.411, 4.915, s * 0.902],
-          [12.391, 0.304, 0.398, 4.868, s * 0.898],
-          [12.564, 0.198, 0.257, 4.861, s * 0.841],
-          [12.634, 0.09, 0.199, 4.837, s * 0.791],
-        ],
-        9,
-      );
-      // The arms extend from the facade. Rotate the profile so the local
-      // vertical becomes the longitudinal axis of a bent forearm.
-      const forearm = relief(
-        [
-          [4.88, 0.198, 0.216, 0.012, 0.942 * s],
-          [5.16, 0.313, 0.318, 0.04, 0.875 * s],
-          [5.41, 0.295, 0.317, 0.011, 0.819 * s],
-          [5.827, 0.201, 0.231, -0.022, 0.628 * s],
-          [6.003, 0.166, 0.196, -0.072, 0.53 * s],
-        ],
-        9,
-      ).rotateX(Math.PI / 2);
-      emit(forearm, 0, 11.264, 0);
-      form(
-        [
-          [11.095, 0.148, 0.182, 5.89, 0.491 * s],
-          [11.244, 0.213, 0.232, 5.985, 0.514 * s],
-          [11.518, 0.14, 0.196, 5.964, 0.628 * s],
-          [11.677, 0.063, 0.071, 5.961, 0.659 * s],
-        ],
-        8,
-      );
       for (let d = 0; d < 4; d++) {
         // Sweep across the lower hemisphere from the palm to the
         // fingertip. Rotate the cross-section with each knuckle.
@@ -319,49 +308,9 @@ export function lanterns(put) {
         emit(finger, 0.045 * side, 11.85, 5.96, stone);
       }
     }
-    // Rectangular bob and grooved side locks framing a severe granite face.
-    form(
-      [
-        [13.19, 0.48, 0.393, 4.797],
-        [13.318, 0.592, 0.438, 4.814],
-        [14.278, 0.536, 0.527, 4.891],
-        [14.536, 0.437, 0.441, 4.91],
-        [14.653, 0.257, 0.293, 4.909],
-      ],
-      12,
-      shadow,
-      0.57,
-    );
+    // Bobbed locks frame a severe granite face.
+    emit(locks, 0, 0, 0);
     emit(portrait(), 0, 0, 0, stone);
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        const d = 5.213 - 0.154 * i;
-        form(
-          [
-            [13.206 + 0.03 * i, 0.042, 0.063, d, side * (0.525 + i * 0.04)],
-            [13.26, 0.072, 0.089, d, side * (0.523 + i * 0.04)],
-            [13.91, 0.068, 0.093, d + 0.014, side * (0.491 + i * 0.045)],
-            [14.303, 0.086, 0.117, d, side * (0.454 + i * 0.05)],
-            [14.49, 0.058, 0.081, d - 0.1, side * (0.34 + i * 0.046)],
-          ],
-          6,
-          stone,
-          0.54,
-        );
-      }
-      form(
-        [
-          [14.22, 0.184, 0.078, 5.37, 0.246 * side],
-          [14.278, 0.234, 0.114, 5.366, 0.247 * side],
-          [14.41, 0.223, 0.126, 5.34, 0.235 * side],
-          [14.554, 0.169, 0.105, 5.21, 0.179 * side],
-          [14.618, 0.123, 0.092, 5.088, 0.129 * side],
-        ],
-        10,
-        stone,
-        0.61,
-      );
-    }
     // The pair of lamps draws slightly inward in each group.
     lantern((g, u, y, z, c) => emit(g, u + 0.045 * side, y, z, c));
   }

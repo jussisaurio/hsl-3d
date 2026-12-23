@@ -95,7 +95,12 @@ export function monumentKit(lookup) {
   }
   // Sweep [projection, height] rows along a plan outline with mitred
   // corners. Points run anticlockwise seen from above, outside on the right.
-  function sweep(points, rows, mat, closed = true) {
+  function sweep(points, profile, mat, closed = true) {
+    // Tall shafts need rows between their ends to carry light and shade.
+    const rows = profile.flatMap(([o, y], i) => {
+      const [p, q] = profile[i - 1] ?? [o, y], n = Math.ceil(Math.hypot(o - p, y - q) / 6);
+      return i && n > 1 ? Array.from({ length: n }, (_, k) => [p + (o - p) * (k + 1) / n, q + (y - q) * (k + 1) / n]) : [[o, y]];
+    });
     const id = paint(mat), count = points.length;
     const line = (i) => {
       const [ax, az] = points[(i + count) % count], [bx, bz] = points[(i + 1) % count];
