@@ -18,14 +18,14 @@ export function createMapDecoder(spawn, local = mapPixels) {
     for (const task of pending.values()) task.retry();
   }
 
-  function receive({ data: { id, image, mesh, error } }) {
+  function receive({ data: { id, image, error } }) {
     const task = pending.get(id);
     if (!task) return image?.close();
     if (error) task.fail(new Error(error));
-    else task.accept({ image, mesh });
+    else task.accept({ image });
   }
 
-  return function decode(source, options = {}, { page, signal } = {}) {
+  return function decode(source, options = {}, { signal } = {}) {
     return new Promise((resolve, reject) => {
       signal?.throwIfAborted();
       const id = ++serial;
@@ -42,18 +42,18 @@ export function createMapDecoder(spawn, local = mapPixels) {
       function cancel() {
         fail(signal.reason);
       }
-      function accept({ image, mesh }) {
+      function accept({ image }) {
         release();
         if (signal?.aborted) return image.close();
-        resolve(mesh ? { image, mesh } : image);
+        resolve(image);
       }
       // Blobs are cloned, never transferred. Retain the abort listener
       // during local recovery so a late bitmap still has an owner.
-      const request = { id, source, options, page };
+      const request = { id, source, options };
       function retry() {
         pending.delete(id);
         clearTimeout(timer);
-        local(request, signal).then(accept, fail);
+        local(request).then(accept, fail);
       }
       signal?.addEventListener("abort", cancel, { once: true });
       if (disabled) return retry();

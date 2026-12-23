@@ -1,5 +1,7 @@
 # Performance checks
 
+The client no longer draws survey photographs. The WebGPU experiment and the detail page decoder below were removed with them. Check out commit b89aaf68 to repeat those measurements. `node tools/scene-cost.js` prints what each system costs today.
+
 Run `npm run perf:gate` with desktop Chrome on the reference Mac, hardware acceleration enabled, a quiet machine and a 60 Hz browser animation clock. Allow a few minutes. Deployments do not run it. Run it before merging changes to rendering, shaders or frame scheduling. This builds the production app, checks the budget assertions themselves, drives two off-centre trackpad runs and measures wake-up, idle and sustained panning. A separate 180-frame regional pan checks the dense transit overlay with MapLibre active. A nonzero exit means the run failed. A missing GPU timer, browser error, incomplete trace, frozen pinch or lower resolution fails the run. The script does not reset thresholds automatically. Diagnose the trace before changing a limit.
 
 Use the same display and power settings for comparisons. The throttled preset reports four hardware threads and slows JavaScript 4× on the same GPU. It does not emulate another GPU or measure heat or fan noise. Each browser context starts cold. The tests block the live HSL socket and use the bundled recording. They exercise the regional map, which can still contact OpenFreeMap. The city lighting is fixed during the gestures. Crowd density varies with Helsinki time.
