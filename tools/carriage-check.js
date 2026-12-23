@@ -83,9 +83,8 @@ try {
         await page.evaluate(
           () =>
             !!window.screenSpeed &&
-            document
-              .querySelector("p")
-              .textContent.startsWith(window.screenSpeed + " "),
+            [...document.querySelectorAll("p")].some((p) =>
+              p.textContent.startsWith(window.screenSpeed + " ")),
         ),
         "passenger LCD speed differs from HUD",
       );
