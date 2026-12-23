@@ -77,6 +77,12 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
  if(level&&kind<1.5){
    vec2 bay=p/vec2(11.7,8.3)+.37,edge=abs(fract(bay)-.5)*vec2(11.7,8.3)-vec2(5.85,4.15);
    field=.93+.14*roofHash(floor(bay)+seed*47.);
+   // Wide roofs were laid in stages, and part of one may be planted.
+   if(b.x*b.y>700.){
+     float stage=roofHash(floor(bay/vec2(3.,2.))+seed*19.);
+     field*=.80+.42*fract(stage*7.);
+     if(b.x*b.y>1600.&&stage>.91)albedo=vec3(.255,.275,.20)/field;
+   }
    field*=1.-.30*max(within(edge.x,-.07,.07,px.x),within(edge.y,-.07,.07,px.y));
  }
  if(steel||copper){

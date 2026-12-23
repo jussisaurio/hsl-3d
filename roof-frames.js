@@ -184,8 +184,13 @@ const steels = {
 };
 const patina = [[0.385, 0.515, 0.46], [0.345, 0.47, 0.43], [0.43, 0.555, 0.495]];
 const clay = [[0.44, 0.25, 0.19], [0.48, 0.295, 0.225], [0.395, 0.22, 0.175]];
-const felts = [[0.18, 0.19, 0.21], [0.225, 0.23, 0.245], [0.15, 0.16, 0.18], [0.245, 0.225, 0.22]];
-const stones = [[0.335, 0.34, 0.35], [0.385, 0.385, 0.39], [0.29, 0.30, 0.315]];
+const felts = {
+  dark: [[0.18, 0.19, 0.21], [0.225, 0.23, 0.245], [0.235, 0.22, 0.22]],
+  mid: [[0.29, 0.30, 0.315], [0.335, 0.34, 0.35], [0.315, 0.305, 0.30]],
+  pale: [[0.41, 0.42, 0.43], [0.46, 0.465, 0.47], [0.50, 0.51, 0.515]],
+};
+const stones = [[0.375, 0.38, 0.39], [0.42, 0.42, 0.425], [0.33, 0.34, 0.355]];
+const moss = [0.255, 0.275, 0.20];
 const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 
 // Mean of the photographed covering, without the darkest shadows and
@@ -236,15 +241,22 @@ function enclosed({ edges: sides, area }) {
   return walled > 0.62 * total;
 }
 
+const flatOdds = {
+  copper: [0.62, 0.80, 0.85, 0.97], green: [0.62, 0.80, 0.85, 0.97],
+  light: [0, 0.45, 0.95, 1], grey: [0.04, 0.50, 0.68, 0.93], black: [0.05, 0.20, 0.25, 0.60],
+  red: [0, 0.10, 0.15, 0.75], brown: [0.05, 0.30, 0.35, 0.85], unknown: [0.09, 0.45, 0.65, 0.88],
+};
 function cover(tone, flat, pitch, area, seed, sheltered, atrium) {
-  const pick = (list) => list[(seed * 7.13 % 1) * list.length | 0], known = !!tone;
+  const pick = (list) => list[(seed * 7.13 % 1) * list.length | 0];
   if (atrium && seed * 5.3 % 1 < 0.6) return { kind: kinds.glass, color: [0.30, 0.34, 0.35] };
   if (flat) {
     if (sheltered && area > 9 && area < 90 && seed < 0.42) return { kind: kinds.deck, color: seed < 0.24 ? [0.46, 0.34, 0.24] : [0.55, 0.53, 0.50] };
-    if (tone === "copper" && area > 60 && seed < 0.5) return { kind: kinds.sedum, color: [0.27, 0.305, 0.195] };
-    if (tone === "light" && area > 40 && seed < 0.6) return { kind: kinds.felt, color: [0.50, 0.51, 0.515] };
-    if (known ? tone === "light" || (tone === "grey" && seed < 0.7) : seed > 0.62) return { kind: kinds.gravel, color: pick(stones) };
-    return { kind: kinds.felt, color: tone === "red" ? felts[3] : pick(felts) };
+    // Odds of moss, gravel, pale and middling felt for each photographed
+    // tone. The rest is dark felt, which no large roof wears.
+    const odds = flatOdds[tone] ?? flatOdds.unknown, deal = (seed * 3.17 % 1) * (area > 700 ? odds[3] : 1);
+    if (deal < odds[0] && area > 60 && area < 5000) return { kind: kinds.sedum, color: moss };
+    if (deal < odds[1]) return { kind: kinds.gravel, color: pick(stones) };
+    return { kind: kinds.felt, color: pick(deal < odds[2] ? felts.pale : deal < odds[3] ? felts.mid : felts.dark) };
   }
   tone ??= seed < 0.30 ? "black" : seed < 0.52 ? "red" : seed < 0.65 ? "green" : seed < 0.72 ? "copper" : seed < 0.94 ? "grey" : "brown";
   if (tone === "copper") return { kind: kinds.copper, color: pick(patina) };

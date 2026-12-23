@@ -138,7 +138,7 @@ const { Group } = await import("three");
       wall: new Float32Array([-1, 0, -2]),
       records: new Float32Array(256 * recordFloats), recordRows: 1,
       roofs, roofRows: 1, planes: 1,
-      kit: { matrix: new Float32Array(0), paint: new Float32Array(0), counts: [0, 0, 0, 0, 0] },
+      kit: new Float32Array(0),
       min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
     };
   });
