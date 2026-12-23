@@ -137,3 +137,27 @@ test("a pointer press cannot change service or switch between replay and live", 
     assert.equal(choices[0].service.line, line);
   }
 });
+
+test("the pressed button says that its ride is on the way until it is settled", () => {
+  const parts = { b: {}, strong: {}, small: {} }, marks = {};
+  const button = {
+    querySelector: (s) => parts[s],
+    setAttribute: (name, value) => (marks[name] = value),
+    removeAttribute: (name) => delete marks[name],
+  };
+  const hops = lineHops(button, { tram: "Tram" }, () => {});
+  hops.update([tram], 100, true, 0, 0, "");
+  // A ride started elsewhere does not borrow the button.
+  assert.equal(hops.waiting(bus, "Bus 67"), undefined);
+  const settle = hops.waiting(tram, "Tram 3");
+  assert.equal(parts.strong.textContent, "Tram 3 is on its way");
+  assert.equal(marks["aria-busy"], "true");
+  hops.update([tram], 101, true, 0, 0, "", undefined, true);
+  assert.equal(button.hidden, false);
+  assert.equal(button.disabled, true);
+  settle();
+  assert.deepEqual(marks, {});
+  hops.update([tram], 102, true, 0, 0, "");
+  assert.equal(parts.strong.textContent, "Ride this tram");
+  assert.equal(button.disabled, false);
+});

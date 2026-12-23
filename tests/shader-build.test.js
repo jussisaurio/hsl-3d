@@ -32,6 +32,17 @@ for (const src of [
 ])
   assert.equal(build(src), src);
 
+// The page's shader mark changes with the shaders and with nothing else.
+function mark(...codes) {
+  const plugin = shaderBuild();
+  codes.forEach((code, i) =>
+    plugin.transform.call({ parse: parseAst }, code, resolve(`part${i}.js`)));
+  return plugin.transformIndexHtml("__SHADERS__");
+}
+assert.match(mark(sample), /^[0-9a-f]{8}$/);
+assert.equal(mark(sample), mark(sample.replace("const src", "// moved\nconst text")));
+assert.notEqual(mark(sample), mark(sample.replace("float x", "float y")));
+
 // Build against the installed Three.js, including renderer-injected chunks.
 // A material referenced from a lazy module must keep its complete shaders.
 const renderer = fileURLToPath(import.meta.resolve("three"));
