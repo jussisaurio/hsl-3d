@@ -55,7 +55,7 @@ float contact(){
  // At arm's length a metre-wide kernel projects hundreds of pixels,
  // leaving sharp, displaced silhouettes behind hands and headrests.
  float radius=min(14.,max(.085,-p.z*mix(.075,.036,smoothstep(8.,65.,-p.z))));
- float pixels=clamp(radius/(-p.z*pixel.y*.8284),3.,72.);
+ float pixels=clamp(radius/(-p.z*pixel.y*.8284),3.,46.);
  // Interleave angle and distance over adjacent half-resolution texels.
  // The composite gathers all phases and the sequence stays fixed in time.
  vec2 tile=mod(floor(gl_FragCoord.xy),4.);

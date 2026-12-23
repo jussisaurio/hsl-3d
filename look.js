@@ -128,11 +128,13 @@ vec3 airlight(vec3 eye, vec3 color) {
  vec3 ray=-eye*inversesqrt(max(1.,dot(eye,eye)));
  // A shallow view traverses far more of the marine boundary layer than
  // an aerial view. Vertical zooming should never wash out the whole map.
- float haze=1.-exp2(-rangeXZ*(daylight?.00031+.00042*(1.-abs(ray.y)):.000235+.00022*(1.-abs(ray.y))));
+ float haze=1.-exp2(-rangeXZ*(.000235+.00022*(1.-abs(ray.y))));
  float aerial=smoothstep(.45,.94,-ray.y)*smoothstep(600.,2600.,cameraPosition.y);
  haze=mix(haze, haze*.28,aerial);
  haze=mix(haze,1.,smoothstep(3500.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
+   // From the street, set the far end of a block apart from its corner.
+   haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
    color*=relight();
    // Shade is lit by what it faces: roofs and streets by blue sky, walls
    // half by warm paving, soffits by nothing else. Surfaces without their
@@ -140,7 +142,7 @@ vec3 airlight(vec3 eye, vec3 color) {
    float lit=smoothstep(0.,.58,sunHit);
    vec2 p=(cameraPosition-eye).xz;
    float up=upward(eye);
-   vec3 shade=mix(vec3(.83,.765,.72),vec3(.62,.68,.785),up);
+   vec3 shade=mix(vec3(.88,.81,.765),vec3(.69,.70,.74),up);
    // The street throws its warm light a few storeys up.
    shade+=vec3(.21,.15,.07)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
    color*=mix(mix(shade,vec3(1.085,1.045,.99),lit),vec3(1.),selfLit);
