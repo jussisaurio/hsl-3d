@@ -261,7 +261,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
         progress?.();
         return vector;
       }),
-      local ? municipal(key, compact, progress).then(images.survey) : null,
+      local ? municipal(key, compact, progress) : null,
       packed ? null : loadCanopies(),
       packed ? null : streetTrees(key),
       packed ? null : (crossingData ??= fetch("/crossings.json", {
@@ -348,7 +348,7 @@ self.onmessage = async ({ data: { key, local, url, grid, compact, opening, gener
     transfer.push(lawn.buffer);
     for (const part of parts)
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
-        part.wall.buffer, part.records.buffer, part.bitmap);
+        part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.matrix.buffer, part.kit.paint.buffer);
     // Transfer the lamp coordinates without cloning JS arrays. Camera
     // clearance only needs the footprints of upright posts.
     const lampPoints = new Float64Array(curb);

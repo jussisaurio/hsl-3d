@@ -1,185 +1,184 @@
-import { snowGLSL } from "./snow.js";
-import { assetFetch as fetch } from "./asset-url.js";
-import { roofStructure } from "./kaivokatu.js";
 import * as T from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { snowGLSL } from "./snow.js";
+import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
+import { kitRanges, parts } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 
-function box(kind, w, bottom, top, d) {
-  const g = new T.BoxGeometry(w, top - bottom, d).translate(
-    0,
-    (top + bottom) / 2,
-    0,
-  );
-  g.setAttribute(
-    "part",
-    new T.Uint8BufferAttribute(
-      new Uint8Array(g.attributes.position.count).fill(kind),
-      1,
-    ),
-  );
-  return g;
-}
-// The flashing overlaps the receiving roof plane. Keep chimney caps level,
-// with a deeper skirt to accommodate the steepest accepted roof pitch.
-const shapes = [
-  mergeGeometries([
-    box(0, 1.42, -0.07, 0.06, 0.92),
-    box(1, 1.32, 0.06, 0.21, 0.82),
-  ]),
-  mergeGeometries([
-    box(0, 2.1, -0.08, 0.14, 1.28),
-    box(2, 1.96, 0.14, 1.02, 1.16),
-    box(3, 2, 1.02, 1.09, 1.19),
-  ]),
-  mergeGeometries([
-    box(4, 0.64, -0.42, 0.84, 0.56),
-    box(5, 0.78, 0.84, 0.94, 0.72),
-  ]),
-];
-const roofShader = {
+// Every piece of rooftop equipment is this open box, standing on its
+// anchor. Its kind chooses what is drawn on the faces.
+const box = new T.BoxGeometry().translate(0, 0.5, 0);
+box.setIndex([...box.index.array].filter((_, i) => i < 18 || i > 23));
+const is = (kind) => `abs(kind-${parts[kind]}.)<.5`;
+const shader = {
   uniforms: { daylight, ...sunUniforms },
   vertexShader: `
-   flat varying vec3 pigment;
-   attribute float part;
-   flat varying float kind;
-   varying vec3 p;
-   varying vec2 st;
+   attribute vec4 paint;
+   flat varying vec4 look;
+   flat varying vec3 size,face,foot;
+   varying vec3 p,q;
    void main(){
-    #ifdef USE_INSTANCING_COLOR
-    pigment=instanceColor;
-    #else
-    pigment=vec3(.225,.247,.251);
+    look=paint;face=normal;q=position;
+    mat3 m=mat3(instanceMatrix);
+    size=vec3(length(m[0]),length(m[1]),length(m[2]));
+    foot=(modelMatrix*instanceMatrix[3]).xyz;
+    vec3 at=position;
+    // Dormer roofs meet in a ridge.
+    if(abs(paint.a-${parts.gable}.)<.5&&at.y>.5)at.x=0.;
+    #ifndef FIXED
+    // Fold away once the piece is thinner than a pixel.
+    float longest=max(size.x,max(size.y,size.z)),middle=size.x+size.y+size.z-longest-min(size.x,min(size.y,size.z));
+    float reach=500.*sqrt(middle*min(longest,6.*middle));
+    at*=1.-smoothstep(.86*reach,reach,length(cameraPosition-foot));
     #endif
-    kind=part; st=uv;
-    vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
-    vec3 anchor=(modelMatrix*instanceMatrix[3]).xyz;
-    // Sink below the receiving plane as hardware becomes subpixel.
-    world.y-=1.65*smoothstep(430.,750.,length(cameraPosition-anchor));
-    p=world.xyz;
-    gl_Position=projectionMatrix*viewMatrix*world;
+    p=foot+mat3(modelMatrix)*(m*at);
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
    }`,
   fragmentShader: `
    uniform bool daylight;
-   flat varying vec3 pigment;
-   flat varying float kind;
-   varying vec3 p;
-   varying vec2 st;
+   flat varying vec4 look;
+   flat varying vec3 size,face,foot;
+   varying vec3 p,q;
    ${atmosphereGLSL}
    ${snowGLSL}
    ${sunlightGLSL}
+   float hashed(vec2 v){return fract(sin(dot(floor(v*7.),vec2(12.9898,78.233)))*43758.5453);}
+   // Lines of a given half width, faded out below a pixel.
    float line(float d,float w){
     float aa=max(.0001,fwidth(d));
-    return (1.-smoothstep(w-.5*aa,w+.5*aa,abs(d)))*(1.-smoothstep(.05,.2,aa));
+    return (1.-smoothstep(w-.5*aa,w+.5*aa,abs(d)))*(1.-smoothstep(2.*w,8.*w,aa));
+   }
+   float comb(float x,float period,float w){return line((fract(x/period)-.5)*period,w);}
+   vec3 mirror(vec3 N,vec3 view){
+    vec3 ray=reflect(-view,N);
+    vec3 sky=mix(horizonColor(ray),daylight?vec3(.36,.53,.75)*skyLight:vec3(.05,.075,.14),clamp(ray.y,0.,1.));
+    if(daylight)sky+=vec3(1.,.86,.62)*sunLight*pow(max(0.,dot(ray,sunVector)),220.)*2.;
+    return sky;
    }
    void main(){
+    float kind=look.a;
     vec3 N=normalize(cross(dFdx(p),dFdy(p)));
-    vec3 eye=cameraPosition-p;
-    float sun=max(0.,dot(N,sunVector))*exposureAt(p,N,1.);
-    vec3 base=pigment;
-    float spec=0.;
-    vec2 uv=st-.5;
-    if(kind==1. && N.y>.8){
-      float frame=max(max(abs(uv.x),abs(uv.y))>.432?1.:0.,line(uv.x,.023));
-      float fresnel=pow(1.-clamp(dot(N,normalize(eye)),0.,1.),4.);
-      base=mix(vec3(.188,.283,.354)+vec3(.33,.352,.368)*fresnel,vec3(.484,.49,.48),frame);
-      spec=(1.-frame)*.48;
-    }else if(kind==2.){
-      float louver=.5+.5*cos(st.y*56.55);
-      base=vec3(.582,.585,.569);
-      if(max(abs(uv.x),abs(uv.y))<.39)base*=.63+.22*louver*(1.-smoothstep(.03,.13,fwidth(st.y)));
-    }else if(kind==3.){
-      base=vec3(.651,.659,.653);
-      if(N.y>.7){
-        vec2 q=vec2((abs(uv.x)-.24)*1.68,uv.y);
-        float r=length(q);
-        float fan=1.-smoothstep(.328,.368,r);
-        float grille=cos(76.*r)*(1.-smoothstep(.021,.11,fwidth(r)));
-        base=mix(base,vec3(.215,.23,.241)+.09*grille,fan);
+    vec3 eye=cameraPosition-p,view=normalize(eye);
+    float facing=max(0.,dot(N,sunVector)),sun=facing>0.?facing*exposureAt(p,N,1.):0.;
+    bool top=face.y>.5;
+    vec2 uv=top?q.xz*size.xz:vec2(abs(face.x)>.5?q.z*size.z:q.x*size.x,q.y*size.y);
+    vec2 rim=.5*(top?size.xz:vec2(abs(face.x)>.5?size.z:size.x,size.y))-abs(top?uv:uv-vec2(0.,.5*size.y));
+    float border=min(rim.x,rim.y),glow=0.,glass=0.,seed=hashed(foot.xz);
+    vec3 base=look.rgb;
+    if(${is("brick")}){
+      vec2 b=vec2(uv.x/.27,uv.y/.085);b.x+=.5*mod(floor(b.y),2.);
+      if(!top&&base.r>base.b*1.8)base=mix(base*(.86+.28*hashed(floor(b)/7.+seed)),vec3(.60,.55,.49),.7*max(comb(uv.y,.085,.006),line((fract(b.x)-.5)*.27-.13,.006)));
+      base*=1.-.45*smoothstep(size.y-.5,size.y,p.y-foot.y);
+    }else if(${is("glass")}){
+      glass=top?1.-smoothstep(.045,.06,border):0.;
+      glass=top?1.-glass:0.;
+      base=mix(base,vec3(.30,.31,.32),.6);
+      glow=glass*step(.62,seed);
+    }else if(${is("plant")}){
+      if(top){
+        float pitch=max(1.15,size.z*.8),n=max(1.,floor(size.x/pitch));
+        vec2 f=vec2((fract(q.x*n+.5*mod(n,2.))-.5)*size.x/n,uv.y);
+        float r=length(f),wide=min(.44*size.z,.42*size.x/n);
+        float fan=1.-smoothstep(wide-.02,wide+.02,r);
+        base=mix(base,vec3(.13,.14,.15)+.16*max(comb(r,.075,.008),line(f.x,.02)),fan);
+        base=mix(base,vec3(.42),line(r-wide,.03));
+      }else{
+        float grille=step(.12,border)*step(.06,abs(fract(uv.x/1.2)-.5)*1.2-.02);
+        base*=1.-grille*(.42+.30*(comb(uv.y,.095,.022)-.4));
       }
-    }else if(kind==4.){
-      base=mix(vec3(.34,.315,.29),vec3(.565,.497,.428),.5+.45*sin(dot(floor(p.xz),vec2(.52,.38))));
-      base*=.62+.38*st.y;
-    }else if(kind==5. && N.y>.7){
-      base=max(abs(uv.x),abs(uv.y))<.29?vec3(.078,.08,.08):vec3(.40,.389,.362);
+    }else if(${is("dormer")}){
+      if(face.z>.5){
+        vec2 w=vec2(uv.x,uv.y-size.y*.55),h=vec2(.43,size.y*.31),e=h-abs(w);
+        float inside=smoothstep(-.005,.005,min(e.x,e.y));
+        float bars=max(1.-smoothstep(.05,.06,min(e.x,e.y)),max(line(w.x,.022),line(w.y-h.y*.3,.018)));
+        base=mix(base,vec3(.90,.89,.85),max(inside*bars,step(-.07,min(e.x,e.y))*(1.-inside)));
+        glass=inside*(1.-bars);
+        glow=glass*step(.55,seed);
+      }else base*=1.-.3*comb(uv.x,.55,.012);
+    }else if(${is("gable")}){
+      if(face.z>.5)base=mix(base,vec3(.85,.83,.77),.75);
+      else base*=1.-.35*comb(q.z*size.z,.55,.012);
+    }else if(${is("rungs")}){
+      float along=q.z*size.z,gap=size.x>.6?.12:.31;
+      float bar=(abs(fract(along/gap)-.5)*gap);
+      if(abs(q.x)*size.x<.5*size.x-.045&&bar>.016&&abs(fract(along/1.6)-.5)*1.6>.025)discard;
+    }else if(${is("solar")}){
+      if(top){
+        float frame=max(1.-smoothstep(.02,.03,rim.y),comb(uv.x+.5,1.,.018));
+        base=mix(base*(1.+.8*comb(uv.x,.167,.004)+.8*comb(uv.y,.175,.004)),vec3(.55,.57,.59),frame);
+        glass=.55*(1.-frame);
+      }else base=vec3(.45,.47,.49);
+    }else if(${is("shrub")})base*=.65+.7*hashed(p.xz*1.7+p.y*2.3);
+    float occlusion=mix(.66,1.,smoothstep(0.,.55,p.y-foot.y))*(.86+.14*N.y);
+    vec3 c=base*(daylight?vec3(.60,.685,.81)*occlusion+sun*vec3(.70,.585,.42):vec3(.235,.315,.50)*occlusion);
+    if(glass>0.){
+      float fresnel=.06+.94*pow(1.-clamp(dot(view,N),0.,1.),5.);
+      vec3 room=daylight?vec3(.055,.065,.075)*skyLight:vec3(.02,.026,.04);
+      if(!daylight&&glow>0.)room=vec3(1.05,.70,.35)*(.75+.4*fract(seed*91.));
+      c=mix(c,mix(room,mirror(N,view),daylight?.30+.7*fresnel:fresnel),glass);
     }
-    vec3 c=base*(daylight?vec3(.63,.704,.783)+sun*vec3(.52,.44,.37):vec3(.36,.43,.57));
-    if(daylight)c+=spec*sun*pow(max(0.,dot(N,normalize(normalize(eye)+sunVector))),28.);
     #ifdef SNOW
-    c=snowOn(c,N,daylight?sun:0.,p.xz);
+    if(glow<=0.)c=snowOn(c,N,daylight?sun:0.,p.xz);
     #endif
     gl_FragColor=vec4(airlight(eye,c),1.);
    }`,
 };
-// Only the landmark supplies instanceColor. Three caches the active
-// instancing layout per material, so keep both variants hot across passes.
-const material = new T.ShaderMaterial(roofShader);
-const copper = new T.ShaderMaterial(roofShader);
+const material = new T.ShaderMaterial(shader);
+// The lattice over Kaivokatu has its own range.
+const fixed = new T.ShaderMaterial({ ...shader, defines: { FIXED: 1 } });
+export const kaivokatu = () => roofStructure(fixed);
 
-export function kaivokatu() {
-  return roofStructure(copper);
-}
-function batch(records, kind) {
-  const mesh = new T.InstancedMesh(shapes[kind], material, records.length);
-  const matrix = new T.Matrix4();
-  for (let i = 0; i < records.length; i++) {
-    const [x, y, z, angle, sx, sz, , scale] = records[i];
-    const c = Math.cos(angle) * scale,
-      s = Math.sin(angle) * scale;
-    const ux = kind === 2 ? 0 : sx * c + sz * s;
-    const uz = kind === 2 ? 0 : sz * c - sx * s;
-    matrix.set(c, 0, -s, x, ux, scale, uz, y, s, 0, c, z, 0, 0, 0, 1);
-    mesh.setMatrixAt(i, matrix);
-  }
-  mesh.layers.enable(1);
-  mesh.computeBoundingSphere();
-  const { center, radius } = mesh.boundingSphere;
-  const lod = new T.LOD();
-  lod.position.copy(center);
-  mesh.position.copy(center).multiplyScalar(-1);
-  lod.addLevel(mesh, 0);
-  lod.addLevel(new T.Group(), radius + 780, 0.03);
-  return lod;
-}
-
-export async function mountRoofs(entry) {
-  if (!/^(?:932[5-8]-474[0-4]|9329-474[45])$/.test(entry.key) || entry.fittings) return;
-  const controller = new AbortController();
-  const state = (entry.fittings = { controller, groups: [] });
-  try {
-    const response = await fetch("/roofs/" + entry.key + ".json", {
-      signal: controller.signal,
-    });
-    if (!response.ok) throw Error(response.status);
-    const records = await response.json();
-    if (controller.signal.aborted) return;
-    for (let kind = 0; kind < shapes.length; kind++) {
-      const selected = records.filter(
-        ([x, , z, , , , type]) =>
-          type === kind &&
-          !(entry.copper && x > 175 && x < 180 && z > 457 && z < 463),
-      );
-      if (!selected.length) continue;
-      const lod = batch(selected, kind);
-      entry.group.add(lod);
-      state.groups.push(lod);
+// The worker sorts the pieces of every sheet by reach. Join the sheets
+// class by class, so the draw can stop at the smallest one still visible.
+export function mountRoofs(entry) {
+  if (!entry.kits || entry.fittings) return;
+  const kits = entry.kits, total = kits.reduce((sum, kit) => sum + kit.paint.length / 4, 0);
+  entry.kits = null;
+  if (!total) return;
+  const matrix = new Float32Array(total * 16), paint = new Float32Array(total * 4), counts = [];
+  let at = 0;
+  for (let k = 0; k < kitRanges.length; k++) {
+    for (const kit of kits) {
+      const from = k ? kit.counts[k - 1] : 0, to = kit.counts[k];
+      matrix.set(kit.matrix.subarray(from * 16, to * 16), at * 16);
+      paint.set(kit.paint.subarray(from * 4, to * 4), at * 4);
+      at += to - from;
     }
-    invalidateSun();
-  } catch (err) {
-    if (!controller.signal.aborted)
-      console.warn("Roof details unavailable", err);
+    counts.push(at);
   }
+  const geometry = new T.BufferGeometry().copy(box);
+  geometry.setAttribute("paint", new T.InstancedBufferAttribute(paint, 4));
+  const mesh = new T.InstancedMesh(geometry, material, 0);
+  mesh.instanceMatrix = new T.InstancedBufferAttribute(matrix, 16);
+  mesh.count = total;
+  const bounds = entry.city.reduce((all, { geometry: g }) => all.union(g.boundingBox), new T.Box3());
+  mesh.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
+  mesh.layers.enable(1);
+  mesh.name = "roofs";
+  entry.fittings = { mesh, bounds, counts, drawn: total };
+  entry.group.add(mesh);
+  invalidateSun();
 }
+
+export function trimRoofs(entry, camera) {
+  const kit = entry.fittings;
+  if (!kit || !camera) return;
+  const range = kit.bounds.distanceToPoint(camera.position);
+  let count = 0;
+  for (let k = 0; k < kitRanges.length; k++) if (k === 0 || range < kitRanges[k - 1]) count = kit.counts[k];
+  if (range > 1700) count = 0;
+  if (count === kit.drawn) return;
+  kit.drawn = kit.mesh.count = count;
+  kit.mesh.visible = count > 0;
+}
+
 export function disposeRoofs(entry) {
-  const state = entry.fittings;
-  if (!state) return;
-  state.controller.abort();
-  for (const lod of state.groups) {
-    lod.removeFromParent();
-    lod.children[0].dispose();
-  }
+  const kit = entry.fittings;
+  if (!kit) return;
+  kit.mesh.removeFromParent();
+  kit.mesh.geometry.dispose();
+  kit.mesh.dispose();
   entry.fittings = null;
   invalidateSun();
 }

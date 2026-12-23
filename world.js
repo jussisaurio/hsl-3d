@@ -31,7 +31,6 @@ import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import {spanWater} from "./island-spans.js";
-import {updateRoofSurvey} from "./roof-survey.js";
 import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn } from "./meadow.js";
@@ -57,7 +56,7 @@ import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from "./municipal.js";
+import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail } from "./municipal.js";
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
@@ -508,7 +507,7 @@ function assembleTile(entry, data, tex) {
   entry.heights = data.heights;
   entry.openings = data.openings;
   if (data.parts.length) {
-    if (!entry.city) mountMunicipal(entry, data.parts, map, atlas);
+    if (!entry.city) mountMunicipal(entry, data.parts, map);
     // Staging is optional. Complete the registry before publication,
     // including new landmarks without a dedicated upload slot.
     mountLandmarks(entry);
@@ -700,7 +699,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
         groundMesh(entry, data, tex);
         const map = horizonMap(entry, data);
         if (data.parts.length) {
-          mountMunicipal(entry, data.parts, map, atlas);
+          mountMunicipal(entry, data.parts, map);
           mountLandmarks(entry);
         }
         prepareBuildings(entry, data, map);
@@ -760,7 +759,7 @@ function prepareTile(entry, data, tex, renderer, camera) {
     if (entry.bindings) {
       // Bind only sheets whose matching texture has reached the GPU.
       if (phase.start) {
-        mountMunicipal(entry, data.parts, horizonMap(entry, data), atlas);
+        mountMunicipal(entry, data.parts, horizonMap(entry, data));
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
@@ -777,15 +776,15 @@ function prepareTile(entry, data, tex, renderer, camera) {
         plant(entry,data,link);
       }
     } else if (step === data.parts.length - 1 && data.horizon) {
-      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data), atlas);
+      mountMunicipal(entry, data.parts, entry.shadow ?? horizonMap(entry, data));
       renderer.initTexture(entry.shadow);
       link(entry.city[0]);
     }
   };
 }
 
-// A worker packet owns its bitmaps until the corresponding texture or
-// survey mesh takes over. Staged and resident tiles share one teardown.
+// A worker packet owns its bitmaps until the corresponding texture
+// takes over. Staged and resident tiles share one teardown.
 function disposeTile(entry, packet) {
   nightGround.release(entry);
   disposeRoofs(entry);
@@ -806,13 +805,6 @@ function disposeTile(entry, packet) {
   entry.tex?.dispose();
   (entry.sun?.image ?? packet?.sun)?.close();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
-  // Municipal meshes take ownership in packet order, including when a
-  // later sheet fails during construction.
-  const parts = packet?.parts;
-  if (parts) for (let i = entry.city?.length ?? 0; i < parts.length; i++) {
-    parts[i].photo?.dispose();
-    parts[i].bitmap.close();
-  }
 }
 
 export function build(root, renderer, camera) {
@@ -1015,7 +1007,6 @@ export function detail(x, z, quality, dist, camera, renderer) {
   const graceMs = streetGraceMs();
   overviewSince = undefined;
   const moving = deferDetail();
-  if (!moving) updateRoofSurvey(camera,dist);
   if (dist < 850) atlas.userData.upgrade();
   requestPaving(dist);
   backdrop(x, z, dist);
@@ -1051,7 +1042,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
-      photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
+      cityDetail(s, x, z, dist, camera, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
     }
     s.updateConcourse?.(camera.position);
