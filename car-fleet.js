@@ -43,7 +43,7 @@ export function carLook({ shape, paint: tone }, parked = false) {
 const levels = (compact) => compact
   ? [[15, 24], [44, 90], [120, 260], [Infinity, 700]]
   : [[24, 48], [72, 180], [190, 420], [Infinity, 1800]];
-const turn = Math.PI * 2;
+const turn = Math.PI * 2, horizon = 1600;
 
 export function carFleet(group, models, compact) {
   const map = registrationSheet();
@@ -200,8 +200,10 @@ export function carFleet(group, models, compact) {
     const { x, z } = car;
     if (hidden(x, z)) return;
     position.set(x, car.matrix[13], z);
-    if (unseen()) return;
     const distance = position.distanceTo(eye);
+    // Under three pixels a standing car only costs time. Moving ones stay.
+    opacity *= Math.min(1, (horizon - distance) / 300);
+    if (opacity <= 0.01 || unseen()) return;
     for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
     style[0] = car.look.code;
     style[1] = opacity;
