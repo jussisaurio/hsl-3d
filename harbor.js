@@ -71,9 +71,9 @@ const surface = new T.ShaderMaterial({
         // A fascia beam in the light; beneath it only the piles catch any.
         float beam=smoothstep(.0,.03,p.y-.34);
         float pile=1.-smoothstep(.10,.13,abs(fract(grain.x/2.9)-.5)*2.9);
-        c=mix(mix(vec3(.045,.05,.05),vec3(.20,.185,.165),pile),vec3(.30,.275,.245)*(1.+.2*grit),beam);
+        c=mix(mix(vec3(.10,.105,.10),vec3(.30,.28,.25),pile),vec3(.43,.40,.355)*(1.+.2*grit)*(1.-.4*joint(grain.x*.31,.006)),beam);
       }
-      else if(kind<4.5)c=vec3(.105,.112,.118);
+      else if(kind<4.5)c=vec3(.135,.14,.145)*(1.+.3*grit);
       else if(kind<5.5)c=vec3(.80,.55,.13)*(1.+.12*grit);
       else if(kind<6.5)c=vec3(1.,.232,.057);
       else if(kind>8.5&&kind<9.5)c=vec3(.62,.55,.42);

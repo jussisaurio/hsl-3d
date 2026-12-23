@@ -109,6 +109,9 @@ class Batch {
   }
 }
 
+// The drawn shoreline runs up to a metre outside the surveyed one. The wall
+// stands clear of it, so no strip of dry ground shows at its foot.
+const face = 1.3;
 function quay(batch, detail, path, index, landing) {
   const a = path[index - 1],
     b = path[index];
@@ -120,7 +123,7 @@ function quay(batch, detail, path, index, landing) {
     if (p === b) return rail(path, index, s);
     return [p[0] - ((b[1] - a[1]) * s) / d, p[1] + ((b[0] - a[0]) * s) / d];
   };
-  const n = Math.ceil(d / 4);
+  const n = Math.ceil(d / 6);
   let l = 0;
   const top = (p) =>
     Math.max(
@@ -133,13 +136,13 @@ function quay(batch, detail, path, index, landing) {
       q = i === n - 1 ? b : lerp(a, b, (i + 1) / n);
     const h = top(p),
       g = top(q);
-    const P = up(side(p, 0.18), h),
-      Q = up(side(q, 0.18), g);
+    const P = up(side(p, face), h),
+      Q = up(side(q, face), g);
     const L = up(side(p, -0.95), h),
       R = up(side(q, -0.95), g);
     batch.quad(
-      up(side(p, 0.18), -0.16),
-      up(side(q, 0.18), -0.16),
+      up(side(p, face), -0.16),
+      up(side(q, face), -0.16),
       Q,
       P,
       0,
@@ -158,9 +161,9 @@ function quay(batch, detail, path, index, landing) {
       l + d / n,
     );
     if (i === 0 && index === 1)
-      batch.quad(P, L, up(side(p, -0.95), -0.15), up(side(p, 0.18), -0.15), 0);
+      batch.quad(P, L, up(side(p, -0.95), -0.15), up(side(p, face), -0.15), 0);
     if (i === n - 1 && index === path.length - 1)
-      batch.quad(Q, R, up(side(q, -0.95), -0.15), up(side(q, 0.18), -0.15), 0);
+      batch.quad(Q, R, up(side(q, -0.95), -0.15), up(side(q, face), -0.15), 0);
     l += d / n;
   }
   for (let s = 7, i = 0; s < d - 3; s += 20, i++) {
@@ -176,20 +179,20 @@ function quay(batch, detail, path, index, landing) {
     ]);
     // Points on the wall: metres along it, clear of it, and above the sea.
     const at = (u, out, y) => {
-      const q = side(p, 0.18 + out);
+      const q = side(p, face + out);
       return [q[0] + ((b[0] - a[0]) * u) / d, y, q[1] + ((b[1] - a[1]) * u) / d];
     };
-    tyre(detail, at, h - 0.62);
+    for (const u of [-0.6, 0.6]) tyre(detail, (x, out, y) => at(x + u, out, y), h - 0.44);
     // Its rope runs over the coping from the bollard.
-    detail.quad(at(-0.03, -0.45, h + 0.12), at(0.03, -0.45, h + 0.12), at(0.03, 0.03, h + 0.03), at(-0.03, 0.03, h + 0.03), 9);
-    detail.quad(at(-0.03, 0.03, h + 0.03), at(0.03, 0.03, h + 0.03), at(0.03, 0.08, h - 0.36), at(-0.03, 0.08, h - 0.36), 9);
+    detail.quad(at(-0.05, -1.55, h + 0.12), at(0.05, -1.55, h + 0.12), at(0.05, 0.03, h + 0.03), at(-0.05, 0.03, h + 0.03), 9);
+    detail.quad(at(-0.05, 0.03, h + 0.03), at(0.05, 0.03, h + 0.03), at(0.6, 0.09, h - 0.12), at(0.5, 0.09, h - 0.12), 9);
     if (i % 3 === 1) ladder(detail, at, h);
   }
 }
 
 // A worn car tyre hung flat against the granite as a fender.
 function tyre(detail, at, y) {
-  const n = 7, r = 0.36;
+  const n = 6, r = 0.4;
   const ring = (i, s, out) => {
     const t = (2 * Math.PI * i) / n;
     return at(s * Math.cos(t), out, y + s * Math.sin(t));
@@ -205,8 +208,8 @@ function ladder(detail, at, h) {
   const x = 3.2;
   for (const u of [-0.22, 0.22])
     detail.quad(at(x + u - 0.03, 0.09, h + 0.05), at(x + u + 0.03, 0.09, h + 0.05), at(x + u + 0.03, 0.09, -0.2), at(x + u - 0.03, 0.09, -0.2), 5);
-  for (let j = 0; j < 4; j++) {
-    const y = h - 0.12 - j * 0.3;
+  for (let j = 0; j < 3; j++) {
+    const y = h - 0.1 - j * 0.24;
     detail.quad(at(x - 0.2, 0.1, y + 0.025), at(x + 0.2, 0.1, y + 0.025), at(x + 0.2, 0.1, y - 0.025), at(x - 0.2, 0.1, y - 0.025), j ? 4 : 5);
   }
 }

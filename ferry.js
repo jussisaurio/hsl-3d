@@ -347,7 +347,7 @@ export function ferry({ part, box, near, layout = ferryLayout }) {
       );
       // Lifebuoys on the railings.
       part(
-        new T.TorusGeometry(0.298, 0.077, 6, 24),
+        new T.TorusGeometry(0.298, 0.077, 5, 16),
         q * ring.x,
         ring.y,
         s * ring.z,
@@ -452,6 +452,30 @@ export function ferry({ part, box, near, layout = ferryLayout }) {
       box(q * 1.49, height + 1.56, s * towerEnd, 0.13, 1.24, 0.11, shade);
     }
     box(0, 4.27, s * (saloon.end + 0.24), 1.37, 0.11, 0.08, lamp, 0, 2);
+    // Stair door out to the promenade, a lamp over it, and lockers for the
+    // lifejackets on both sides where nobody needs to walk.
+    const wall = s * towerEnd;
+    box(0, height + 1.06, wall + s * 0.02, 1.08, 2.12, 0.07, seal);
+    box(0, height + 1.05, wall + s * 0.05, 0.94, 2.02, 0.07, white);
+    box(0, height + 1.5, wall + s * 0.07, 0.5, 0.62, 0.07, glass, 0, 10);
+    box(0.36, height + 1.02, wall + s * 0.12, 0.045, 0.26, 0.07, rail);
+    box(0, height + 2.2, wall + s * 0.09, 0.62, 0.08, 0.13, lamp, 0, 2);
+    for (const q of sides) {
+      box(q * 1.6, height + 0.27, wall + s * 0.3, 1.2, 0.52, 0.46, white);
+      box(q * 1.6, height + 0.56, wall + s * 0.3, 1.26, 0.07, 0.52, orange);
+    }
+    box(s * 0.82, height + 1.12, wall + s * 0.1, 0.17, 0.5, 0.16, "#c2241c");
+    // Boarding plate at the end gate, with yellow edges underfoot.
+    box(0, floor + 0.03, s * (end - 1.35), 2.2, 0.05, 1.3, shade);
+    for (const dz of [-0.58, 0.58])
+      box(0, floor + 0.062, s * (end - 1.35) + dz, 2.2, 0.02, 0.12, "#eab144");
+    // Wipers parked across the wheelhouse glass and a pair of floodlights.
+    for (const x of [-1.3, 0, 1.3])
+      box(x, sill + 0.36, s * (glazingEnd - 0.12), 0.72, 0.035, 0.05, seal, 0, 0, 0, 0.3);
+    part(
+      new T.CylinderGeometry(0.15, 0.11, 0.2, 8).rotateX((s * Math.PI) / 2),
+      s * 1.2, sill + 1.8, s * (glazingEnd - 0.2), lamp, 2,
+    );
     // Ventilation louvres, exhaust pipes and mast aerials.
     box(s * 2.26, sill + 2.06, 0, 1.18, 0.92, 1.97, white, 0.09);
     for (let j = 0; j < 5; j++)
