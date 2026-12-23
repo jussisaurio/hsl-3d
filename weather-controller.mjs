@@ -5,6 +5,7 @@ import { roadUniforms } from "./road-light.js";
 import { filmStrength, surfaceRain } from "./surface-rain.mjs";
 import { coverFor } from "./snow.js";
 import { skyLayer } from "./weather-sky.mjs";
+import { setWeatherAir } from "./lighting.js";
 export function createWeather(
   {
     skyNoise,
@@ -60,6 +61,7 @@ export function createWeather(
     audible = 0;
     feed.pause();
     last = -Infinity;
+    setWeatherAir(0, 0);
     hide();
   }
   function visibility() {
@@ -176,7 +178,7 @@ export function createWeather(
     const indoor = altitude < 125 && roofAt(p.x, p.z, true) > p.y + 0.1 &&
       roofAt(p.x, p.z, true, true) > p.y + 0.1;
     if (snapshot.cover || snapshot.mist) sky ??= skyLayer(scene, skyNoise);
-    if (sky) sky.update(now, snapshot, daylight.value, altitude, indoor);
+    if (sky) sky.update(now, snapshot, altitude);
     if (!indoor && altitude < 180) {
       const current = film(now, strength, p);
       if (snapshot.demo || snapshot.grid) roadUniforms.roadFilm.value = current;

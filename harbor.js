@@ -61,6 +61,9 @@ const surface = new T.ShaderMaterial({
       else c=vec3(.93,.93,.84);
       c*=light*mix(vec3(.32,.445,.419),vec3(1.),smoothstep(-.05,.48,p.y));
       if(kind>7.5&&kind<8.5&&!daylight)c=vec3(1.,.823,.53);
+      #ifdef SNOW
+      c=snowCap(c,cameraPosition-p);
+      #endif
       gl_FragColor=vec4(airlight(cameraPosition-p,c),1.);
     }`,
 });

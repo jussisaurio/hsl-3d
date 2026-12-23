@@ -171,6 +171,9 @@ function batch(name, geometry, count, transparent = false) {
         alpha=(1.-smoothstep(.52,1.,max(q.x,q.y)))*.5;
         base=vec3(.01,.022,.035);
       }
+      #ifdef SNOW
+      if(alpha==1.&&surface.x==${finish.frame}.)base=snowCap(base,eye);
+      #endif
       gl_FragColor=vec4(airlight(eye,base),alpha);
     }`,
   });

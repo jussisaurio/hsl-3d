@@ -109,7 +109,8 @@ vec3 horizonColor(vec3 ray) {
  if(!daylight) {
    float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
    float lobe = facing*facing;
-   return mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe);
+   // Low cloud and falling snow send the street light back down.
+   return mix(mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe),vec3(.268,.222,.236),.75*weatherAir.x);
  }
  float facing = max(0.,dot(ray.xz,sunSide));
  float lobe = facing*facing;
@@ -136,7 +137,7 @@ vec3 airlight(vec3 eye, vec3 color) {
    color*=relight();
    // Separate warm sun from cool shade. Surfaces without their own sun
    // term keep the default exposure, where this is neutral.
-   color*=mix(mix(vec3(.80,.855,.955),vec3(1.145,1.075,.965),smoothstep(0.,.58,sunHit)),vec3(1.),selfLit);
+   color*=mix(mix(vec3(.80,.855,.955)+vec3(.16,.115,.035)*weatherAir.x,vec3(1.145,1.075,.965),smoothstep(0.,.58,sunHit*(1.-weatherAir.x))),vec3(1.),selfLit);
    // Broken cloud cover projected in world coordinates across tile boundaries.
    vec2 p=(cameraPosition-eye).xz;
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
@@ -151,6 +152,7 @@ vec3 airlight(vec3 eye, vec3 color) {
  }else{
    color=max(vec3(.006),color*vec3(1.065,1.072,1.14)-vec3(.025,.022,.021));
  }
+ haze=1.-(1.-haze)*exp2(-rangeXZ*weatherAir.y*(1.-aerial));
  // Soft highlight shoulder keeps warm lamps and sun glints coloured.
  vec3 excess=max(color-.78,vec3(0.));
  color=min(color,vec3(.78))+excess/(1.+excess*4.4);

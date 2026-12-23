@@ -61,7 +61,7 @@ import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { onDemand } from "./application/on-demand.js";
 import { followVariants, variantNow } from "./lit-shader.js";
-import { followSnow, setSnow, snowMoving } from "./snow.js";
+import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
@@ -238,7 +238,7 @@ let winter = 0;
 function snowfall(cover) {
   if (cover === winter) return;
   winter = cover;
-  const ready = cover ? warm(() => true, { ...variantNow(), snow: true }) : Promise.resolve();
+  const ready = cover ? loadSnow().then(() => warm(() => true, { ...variantNow(), snow: true })) : Promise.resolve();
   Promise.race([ready, new Promise(resolve => setTimeout(resolve, 3000))]).then(() => {
     if (winter !== cover) return;
     setSnow(cover);
@@ -289,7 +289,7 @@ else if (linkedLight) skyClock.fixed(linkedLight !== "night");
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
 const linkedSnow = query.has("snow");
-if (linkedSnow) { winter = 1; setSnow(1, true); }
+if (linkedSnow) { winter = 1; setSnow(1, true); loadSnow(); }
 switchLight.addEventListener("pointerenter", () => prepareTwilight());
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
@@ -909,6 +909,13 @@ function enterRide(v, options) {
 }
 shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
+const weather = create => weatherTool ??= create({
+  skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
+  shelters: platform.shelters,
+  live: () => transit.current.online,
+  attach: tool => { activeWeather = tool; },
+  snowfall,
+});
 const trips = createSideTrips({
   navigation, boarding, search, session, transit, trigger: tripsButton,
   load: () => import("./excursions.js"),
@@ -925,15 +932,7 @@ const trips = createSideTrips({
   },
   adapters: () => ({
     weatherBounds: limits,
-    weather(create) {
-      return weatherTool ??= create({
-        skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
-        shelters: platform.shelters,
-        live: () => transit.current.online,
-        attach: tool => { activeWeather = tool; },
-        snowfall,
-      });
-    },
+    weather,
     myLocation, history,
     sprint(run) {
       sprint = run;
@@ -1021,6 +1020,8 @@ const platform = createStreetPlatform({
   history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt,
   shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
 });
+if (linkedSnow || query.has("rain"))
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedSnow ? "snow" : "rain"));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1042,7 +1043,7 @@ function frame(now, elapsed, targetRate, rate) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   skyClock.sample(now);
-  followSnow(now);
+  followSnow(now, scene, camera);
   followVariants();
   dial?.render();
   const chip = (skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "") +

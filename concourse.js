@@ -357,6 +357,9 @@ ${hallLighting}
    }
  }
  ${translucent ? "c+=horizonColor(normalize(eye))*.24+pow(max(0.,dot(N,normalize(normalize(eye)+sunVector))),42.)*.52;" : ""}
+ #ifdef SNOW
+ if(P.y>6.5)c=snowCap(c,eye);
+ #endif
  gl_FragColor=vec4(airlight(eye,c),${translucent ? ".43" : "1."});}`,
     });
     const mesh = new T.Mesh(geometry, mat);

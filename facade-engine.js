@@ -294,6 +294,9 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    vec2 away=world.xz-cameraPosition.xz;
    if(dot(away,away)<9216.)c+=albedo*localLamp(world,n,toEye,.05);
  }
+ #ifdef SNOW
+ c=snowLedge(c,1.-smoothstep(.16-foot,.16+foot,top),w.sun.z*exposure,world);
+ #endif
  if(blank)return c;
  vec4 cell=street?streetCell(w,p):upperCell(w,p);
  vec2 halfSize=street?cell.zw:vec2(paneHalf(w,cell.z),w.pane.y);
@@ -486,12 +489,22 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
    float inside=smoothstep(-.5,.5,open/max(foot,.003));
    c0=mix(c0,glazed,inside);
  }
+ #ifdef SNOW
+ // Snow drapes over the lip of each ledge and stands on top of it.
+ float pile=.055+.035*sin(p.x*3.1+w.seed*40.)*sin(p.x*1.3);
+ float lay=smoothstep(.02,.055,max(h-relief(w,p+vec2(0.,pile*.55)),relief(w,p-vec2(0.,pile))-h))*fine;
+ lay=max(lay,1.-smoothstep(pile*2.6-foot,pile*2.6+foot,w.size.y-p.y));
+ c0=snowLedge(c0,lay,w.sun.z*exposure,world);
+ #endif
  // Balconies stand in front of everything drawn so far.
  if(w.base>0.&&w.eye.z>.06){
    vec2 q=p+w.eye.xy/w.eye.z*balconyDeep;
    vec2 iron=ironwork(w,q,foot);
    vec3 paintwork=daylight?mix(vec3(.045,.05,.055)*(1.+1.6*w.sun.z*exposure),trim*(indirect*ambient+vec3(.6,.5,.36)*w.sun.z*exposure)*.86,iron.y):mix(vec3(.018,.021,.03),trim*vec3(.12,.14,.22),iron.y);
    c0=mix(c0,paintwork,iron.x);
+   #ifdef SNOW
+   c0=snowLedge(c0,ironwork(w,q-vec2(0.,.075),foot).y,w.sun.z*exposure,world);
+   #endif
  }
  return mix(distant,c0,near);
 }

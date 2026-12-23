@@ -1,6 +1,6 @@
 import { ShaderMaterial } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
-import { snowCover, snowing } from "./snow.js";
+import { snowCover, snowing, snowKit } from "./snow.js";
 
 // Every city material branches on `daylight`. A settled day or night keeps
 // that branch on a plain uniform. In twilight a second program runs the
@@ -11,7 +11,7 @@ const declarations = `
 uniform float dayMix,lampMix;
 uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
 uniform vec4 skyParams;
-uniform vec2 sunSide;
+uniform vec2 sunSide,weatherAir;
 uniform mat3 starFrame;
 // Direct light that reached the surface, and the amount its material added.
 float sunHit=.3,sunUsed=.3;
@@ -40,12 +40,12 @@ function outputs(source) {
   return result;
 }
 
-export function litSource(source, stage, dusk = false) {
+export function litSource(source, stage, dusk = false, extra = "") {
   if (!lit.test(source)) return source;
   const body = source
     .replace(/uniform\s+bool\s+daylight\s*;|const\s+bool\s+daylight\s*=\s*true\s*;/g, "")
     .replace(/uniform\s+bool\s+daylight\s*,/g, "uniform bool ");
-  if (!dusk) return "uniform bool daylight;" + declarations + body;
+  if (!dusk) return "uniform bool daylight;" + declarations + extra + body;
   const mains = source.match(entry);
   if (mains?.length !== 1) throw Error("Expected one shader entry point");
   const fields = stage === "fragment"
@@ -61,7 +61,7 @@ export function litSource(source, stage, dusk = false) {
   }`
     : fields.map(({ name }, i) => `sum${i}+=share*${name};`).join("");
   const store = fields.map(({ name }, i) => `${name}=sum${i};`).join("");
-  return `bool daylight;${declarations}${body.replace(entry, "void litMain()")}
+  return `bool daylight;${declarations}${extra}${body.replace(entry, "void litMain()")}
 void main(){
  ${sums}
  for(int rig=0;rig<2;rig++){
@@ -77,10 +77,10 @@ void main(){
 }
 
 const cache = new Map();
-function translate(source, stage, dusk) {
-  const key = stage + dusk + source;
+function translate(source, stage, dusk, extra) {
+  const key = stage + dusk + !!extra + source;
   let result = cache.get(key);
-  if (result === undefined) cache.set(key, (result = litSource(source, stage, dusk)));
+  if (result === undefined) cache.set(key, (result = litSource(source, stage, dusk, extra)));
   return result;
 }
 
@@ -92,13 +92,15 @@ const winter = "#define SNOW\nuniform float snowCover;\n";
 // Three calls this once for each material and program variant. Its source
 // text is part of the program key, so all users must share this function.
 export function litCompile(shader) {
+  const white = snow && snowy(shader);
   const vertex = translate(shader.vertexShader, "vertex", dusk);
-  const fragment = translate(shader.fragmentShader, "fragment", dusk);
+  const fragment = translate(shader.fragmentShader, "fragment", dusk,
+    white && snowKit && /\bsnow[A-Z]/.test(shader.fragmentShader) ? snowKit.snowLibrary : "");
   if (vertex === shader.vertexShader && fragment === shader.fragmentShader) return;
-  const prefix = snow && snowy(shader) ? winter : "";
+  const prefix = white ? winter : "";
   shader.vertexShader = prefix + vertex;
   shader.fragmentShader = prefix + fragment;
-  Object.assign(shader.uniforms, shared);
+  Object.assign(shader.uniforms, shared, white && snowKit?.snowUniforms);
 }
 
 // Materials with a program and whether they carry snow, so a change of light can reach the ones that

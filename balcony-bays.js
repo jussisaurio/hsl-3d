@@ -114,6 +114,9 @@ function finish(grain) {
         float angle=1.-max(0.,dot(normalize(eye),N));
         color+=horizonColor(ray)*(.042+.22*angle*angle+.085*smoothstep(-.2,.37,ray.y));
       }
+      #ifdef SNOW
+      color=snowCap(color,eye);
+      #endif
       gl_FragColor=vec4(airlight(eye,color),1.);
     }`,
   }));
