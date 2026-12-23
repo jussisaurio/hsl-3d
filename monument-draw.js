@@ -42,7 +42,7 @@ export function raise(scene, part, material, sites) {
     geometry.setDrawRange(starts[0], runs ? counts[0] : 0);
   };
   mesh.onAfterRender = (renderer) => {
-    if (runs < 2) return;
+    if (runs < 2 || renderer.missed) return;
     const gl = renderer.getContext(), size = part.index.BYTES_PER_ELEMENT, type = size > 2 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     for (let i = 1; i < runs; i++) starts[i] *= size;
     multi ??= gl.getExtension("WEBGL_multi_draw") ?? false;

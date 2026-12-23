@@ -30,7 +30,7 @@ import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
-import {spanWater} from "./island-spans.js";
+import { spanDeclarations, spanUniforms, spanWater } from "./island-spans.js";
 import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
@@ -249,6 +249,7 @@ function groundMesh(entry, data, tex) {
         ...lampUniforms,
         ...market?.uniforms,
         ...orthoUniforms(),
+        ...spanUniforms(key),
         cover: coverSlot(),
         base: { value: daylight.value ? entry.sun : tex },
         duskBase: { value: daylight.value ? entry.sun : tex },
@@ -258,6 +259,7 @@ function groundMesh(entry, data, tex) {
         `
  uniform sampler2D base,duskBase;
  uniform sampler2D grain;
+ ${spanDeclarations}
  ${turfGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
@@ -286,7 +288,7 @@ function groundMesh(entry, data, tex) {
  }
  #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
- ${spanWater(key)}
+ ${spanWater()}
  // Land cover comes from the tile before the aerial survey is blended.
  // The aerial view supplies larger variations in grass and gravel.
  float park=smoothstep(.027,.083,c.g-c.r)*(1.-smoothstep(.0,.04,c.b-c.g));

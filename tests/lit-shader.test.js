@@ -4,7 +4,7 @@ import { asVariant, followVariants, litCompile, litKey, litSource } from "../lit
 import { ShaderMaterial } from "three";
 import { overcast } from "../weather-sky.mjs";
 import { coverFor, followSnow, loadSnow, setSnow, snowing, snowCover, snowMoving } from "../snow.js";
-import { sunCrossing, inTwilight, lampsLit, setFixedLight, setSkyTime, setWeatherAir, sky, skyEpoch, daylight } from "../lighting.js";
+import { sunCrossing, inTwilight, twilightTurns, lampsLit, setFixedLight, setSkyTime, setWeatherAir, sky, skyEpoch, daylight } from "../lighting.js";
 import { dayShare, lampShare, skyPalette } from "../domain/sky-palette.js";
 import { parseHelsinki } from "../domain/helsinki-day.js";
 
@@ -185,4 +185,14 @@ test("an overcast deck takes the sun away and hands it back exactly", () => {
   assert.deepEqual([...sky.sunLight.value], clear);
   assert.deepEqual([...sky.skyAway.value], air);
   assert.equal(sky.skyParams.value[2], 1);
+});
+
+test("a live sky asks for its other programs only shortly before it needs them", () => {
+  const soon = (at) => { const ms = parseHelsinki(at); setSkyTime(ms); return twilightTurns(ms, ms + 15 * 60000); };
+  assert.equal(soon("2026-12-23T12:00"), false);
+  assert.equal(soon("2026-12-23T20:00"), false);
+  const turns = [];
+  for (let h = 13; h < 18; h++) for (const m of ["00", "10", "20", "30", "40", "50"]) if (soon(`2026-12-23T${h}:${m}`)) turns.push(h + ":" + m);
+  // Once into twilight and once out of it.
+  assert(turns.length >= 2 && turns.length <= 4, turns.join());
 });

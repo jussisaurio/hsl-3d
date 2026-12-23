@@ -1,5 +1,4 @@
 import { cut } from "./lit-shader.js";
-import { surveyVariant } from "./domain/survey-landmarks.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
 import { prepareAtlas } from "./aerial-atlas.js";
@@ -35,14 +34,10 @@ flat varying vec3 faceNormal;
 #else
 varying vec3 faceNormal;
 #endif
-#ifdef LANDMARK
 varying vec2 st;
-#endif
 void main(){
  world=position;faceNormal=normal;wallId=wall;placeWall(wall,position);
- #ifdef LANDMARK
  st=uv;
- #endif
  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`;
 const fragmentShader = `
@@ -61,15 +56,13 @@ ${lampGLSL}
 ${facadeEngine}
 ${roofEngine}
 flat varying float wallId;
-#ifdef LANDMARK
 varying vec2 st;
+// Few surfaces in the city need these. Each looks at the place first, so that
+// all tiles share one program instead of building a copy apiece.
 ${westTerminalGLSL}
 ${churchGLSL}
 ${jettyGLSL}
-#endif
-#ifdef WEST_OFFICES
 ${westOfficesGLSL}
-#endif
 void main(){
  vec3 eye=cameraPosition-world;
  vec3 n=normalize(faceNormal)*(gl_FrontFacing?1.:-1.);
@@ -87,22 +80,14 @@ void main(){
  // Soffits and the undersides of bridges between houses.
  else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
  float sun=facing*exposure;
- #ifdef WEST_OFFICES
  c=westOffices(c,world,n,view);
- #endif
- #ifdef LANDMARK
  vec2 footprint=fwidth(st);
  bool placeholder=st.x<-.5||max(footprint.x,footprint.y)<.0000005;
- #endif
- #ifdef SUOMENLINNA
  c=jettyWall(c,world,n,view,sun);
  vec2 parish=${churchRotation}*(world.xz-vec2(${churchCentre.join(",")}));
  if(placeholder&&dot(parish,parish)<24.*24.&&world.y>11.8)
    c=churchFinish(parish,world.y,n,view,sun);
- #endif
- #ifdef WEST_TERMINAL
  if(placeholder)c=westFinish(c,world,n,view,sun,openSky);
- #endif
  #ifdef SNOW
  c=snowOn(c,n,eye);
  #endif
@@ -167,7 +152,6 @@ export function wallTexture(walls, cells) {
 export function mountMunicipal(entry, data, map) {
   const { parts } = data;
   entry.signs ??= signSheet(data.signs);
-  const variant = surveyVariant(entry.key);
   entry.city = [];
   entry.tables = mergeRecords(data);
   if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.userData.walls);
@@ -193,7 +177,6 @@ export function mountMunicipal(entry, data, map) {
       geo.boundingSphere = new T.Sphere(new T.Vector3(...center), radius);
       claimSurvey(geo, entry.key);
       const mat = new T.ShaderMaterial({
-        defines: variant ? { [variant]: 1, LANDMARK: 1 } : {},
         vertexShader,
         fragmentShader,
         side: T.DoubleSide,

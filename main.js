@@ -80,7 +80,7 @@ import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
 import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
-import { daylight, sky } from "./lighting.js";
+import { daylight, inTwilight, sky, twilightTurns } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
@@ -268,9 +268,10 @@ function snowfall(cover) {
     wake();
   });
 }
-function prepareTwilight(soon = true) {
+const prepareTwilight = () => prepareTurn(true);
+function prepareTurn(soon, dusk = soon || !inTwilight()) {
   twilightSoon ||= soon;
-  twilight ??= warm(mapQuiet, { ...variantNow(), dusk: true })
+  twilight ??= warm(mapQuiet, { ...variantNow(), dusk })
     .finally(() => { twilight = undefined; twilightSoon = false; });
   return Promise.race([twilight, new Promise(resolve => setTimeout(resolve, 1200))]);
 }
@@ -1398,8 +1399,9 @@ function startMap(restore) {
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
   if (hasReports()) models.prepareOpening();
-  // Submit static shader variants before generating meshes on the CPU.
-  if (renderer.extensions.has("KHR_parallel_shader_compile"))
+  // Submit static shader variants before generating meshes on the CPU. Behind
+  // the title firstMinute does so, in a better order.
+  if (renderer.extensions.has("KHR_parallel_shader_compile") && !covered())
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, models.openingLandmarks);
@@ -1408,14 +1410,21 @@ function startMap(restore) {
   firstMinute({
     renderer, scene, camera, covered, quality: () => mapView.quality,
     arrived: () => [atCentralStation(), loadFurniture()].every(Boolean),
+    last: ({ defines }) => defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
+    quiet: mapQuiet,
     passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
   });
   mapLoop.start(() => {
     prepareAssets();
     drawRoute.prepare();
-    // Each of its programs holds up the graphics driver for 50 to 450 ms, so
-    // spare everyone whose sky stays as it is until they reach for the switch.
-    setTimeout(() => { if (skyClock.mode === "live") prepareTwilight(false); }, 4000);
+    // A second set of programs takes the driver several seconds. Only build it
+    // ahead when the live sky is about to need it, or on reaching for the switch.
+    const watchSky = () => {
+      const now = Date.now();
+      if (skyClock.mode === "live" && twilightTurns(now, now + 15 * 60000)) prepareTurn(false);
+    };
+    setTimeout(watchSky, 12000);
+    setInterval(watchSky, 5 * 60000);
     import("./market.js").then(async ({ market }) => {
       const stalls = market(terrainLayer);
       stalls.visible = false;

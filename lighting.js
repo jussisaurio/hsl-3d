@@ -50,6 +50,15 @@ export const bumpSky = () => { epoch++; };
 export const lampsLit = () => sky.lampMix.value > 0;
 // Both sets of materials contribute to the picture.
 export const inTwilight = () => lampsLit() && sky.dayMix.value > 0;
+// Whether the sky will need the other set of programs, twilight or settled,
+// between two times of the same day.
+export function twilightTurns(from, to, now = inTwilight()) {
+  for (let ms = from; ; ms = Math.min(to, ms + 120000)) {
+    const elevation = apparentElevation(sunDirection(ms));
+    if ((lampShare(elevation) > 0 && dayShare(elevation) > 0) !== now) return true;
+    if (ms >= to) return false;
+  }
+}
 export const sunIsBaked = () => sky.skyParams.value[2] === 1;
 
 // `grade` turns the colours of a clear sky into those under cloud. It comes
