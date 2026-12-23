@@ -294,7 +294,8 @@ function groundMaterial(key, market, tex, sun) {
  vec3 plain=groundTone(drawn.rgb,p,foot);
  float park=smoothstep(.027,.083,plain.g-plain.r);
  plain*=1.+.07*broad;
- c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane));
+ // Where the modelled streets end, the lamp map takes over with its amber roads.
+ c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane*smoothstep(300.,460.,dist)));
  sunCoarse=foot>sunParams.y;
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS

@@ -106,6 +106,8 @@ export function mountStreetSurface(entry, data, common) {
  bool railway=terminal||kind==${strip.railway}.;
  bool marking=kind==${strip.zebra}.||kind==${strip.line}.||kind==${strip.hatch}.||
             kind==${strip.border}.||kind==${strip.speed30}.;
+ // The night map paints even an unlit lane pale, to be found from the air.
+ if(!daylight&&(road||mouth||marking))light=mix(vec3(.07,.085,.11),light,max(smoothstep(.20,.42,light.r),smoothstep(300.,460.,dist)));
  // What the strip comes to once its details are smaller than a pixel. The
  // terrain draws the same colours, so the strips can end unnoticed.
  vec3 plain=pavement||tactile?${tone(cover.slabs)}:tram?${tone(cover.rows)}:railway?${tone(cover.ballast)}:${tone(cover.yard)};
