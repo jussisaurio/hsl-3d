@@ -81,7 +81,7 @@
   border-radius: 10px;
 }
 #excursion .radar-modes button[aria-pressed="true"] {
-  background: var(--raise);
+  background: var(--raise-2);
   box-shadow: inset 0 0 0 1px currentColor;
 }
 .radar-modes svg {

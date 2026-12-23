@@ -77,7 +77,7 @@ export function installMapNotices({
         helpText("counts"),
       ]
         .filter(Boolean)
-        .join(" "),
+        .join("\n\n"),
       help,
     );
     if (!chasing) {

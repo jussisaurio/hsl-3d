@@ -18,10 +18,11 @@
   --bad: #ff9d88;
   --warn: #ffc64f24;
   --tap: 40px;
+  --tap-2: 36px;
   --lift: 0 8px 30px #02060f59, inset 0 1px #ffffff26, inset 0 0 0 1px #ffffff14;
 }
 @media (pointer: coarse) {
-  :root { --tap: 44px }
+  :root { --tap: 44px; --tap-2: 44px }
 }
 /* Dark enough for white numerals. presentation/transit-modes.js has the same. */
 [data-mode="bus"] { --plate: #006bb6 }
@@ -490,7 +491,8 @@ section,
 }
 #source {
   left: 20px;
-  line-height: 1.55;
+  line-height: 1.5;
+  white-space: pre-line;
   max-height: 65dvh;
   overflow-y: auto;
 }
@@ -672,8 +674,8 @@ body:is(.on-trip, .chasing) #station-board,
 #punch {
   flex: none;
   padding: 0;
-  min-width: calc(var(--tap) - 4px);
-  height: calc(var(--tap) - 4px);
+  min-width: var(--tap-2);
+  height: var(--tap-2);
   color: var(--fg-3);
 }
 #punch:hover {
@@ -794,7 +796,7 @@ body.chasing #portrait {
 }
 #seat-selector button {
   flex: 1;
-  height: calc(var(--tap) - 4px);
+  height: var(--tap-2);
   border-radius: 8px;
   font-size: 13px;
   padding: 0 6px;
@@ -1012,6 +1014,8 @@ body.seated #viewport:has(#ride-reminder:not([hidden]), #alight.requested) #hop 
   }
   @container (min-width: 661px) {
     body.chasing #info { top: 84px; }
+  }
+  @container (min-width: 661px) and (min-height: 461px) {
     footer { --mode-offset: 150px; }
   }
   #hop kbd,
@@ -1309,15 +1313,15 @@ body.chasing #info.ride-pocket #ride-leave {
   #top #search { gap: 3px; padding: 0 7px }
 }
 @container (max-width: 365px) {
-  #search span { display: none }
+  #search span,
+  header strong { display: none }
+  header { padding: 0 6px }
+  #top #search { padding: 0 }
+  #top button { min-width: 44px }
 }
 @container (max-width: 355px) {
   #trips { left: 6px; min-width: 40px; width: 40px }
   nav button { min-width: 40px; padding: 0 6px }
-}
-@container (max-width: 350px) {
-  header strong { font-size: 14px }
-  #top button { min-width: 38px }
 }
 
 @container (min-width: 1320px) {
@@ -1500,6 +1504,9 @@ body:not(.open) :is(header, #top, #camera-tools, nav, #trips, footer, #overlay, 
 }
 body.open:not(.still) :is(header, #top, #camera-tools, nav, #trips, footer) {
   animation: arrive 0.9s 1.1s backwards;
+}
+body.open:not(.still, .here) #hop {
+  animation: arrive 0.9s 1.4s backwards;
 }
 /* Services light up while the camera settles, or at once if you take over. */
 body.open:not(.still) #overlay {

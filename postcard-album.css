@@ -88,7 +88,7 @@
   min-width: 42px;
   font-size: 22px;
   border-radius: 50%;
-  background: var(--raise);
+  background: var(--solid);
 }
 .album-photos button[aria-pressed="true"] {
   background: var(--accent);

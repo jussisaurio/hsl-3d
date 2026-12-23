@@ -47,7 +47,7 @@
 .chrono-image span {
   position: absolute;
   font-size: 12px;
-  background: var(--raise);
+  background: var(--solid);
   color: var(--fg);
 }
 .chrono-nav {

@@ -130,7 +130,7 @@ body.seated #info:has(#ride-stops[open]) {
 }
 @container (max-height:500px) {
   body.seated #info:has(#ride-stops:not([hidden])) {
-    max-height: calc(100cqh - 130px);
+    max-height: calc(100cqh - 175px);
     overflow-y: auto;
   }
 }

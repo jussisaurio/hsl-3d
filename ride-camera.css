@@ -2,8 +2,8 @@
 #ride-fold {
   display: none;
   flex: none;
-  min-width: calc(var(--tap) - 4px);
-  height: calc(var(--tap) - 4px);
+  min-width: var(--tap-2);
+  height: var(--tap-2);
   padding: 0 6px;
   background: var(--raise);
   border-radius: 8px;

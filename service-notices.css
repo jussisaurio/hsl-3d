@@ -1,7 +1,7 @@
 #hsl-notices {
   width: min(440px, 94vw);
   max-height: 88dvh;
-  background: var(--raise);
+  background: var(--panel);
   color: var(--fg);
   border: 1px solid var(--line);
   border-radius: 20px;

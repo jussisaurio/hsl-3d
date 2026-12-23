@@ -37,7 +37,7 @@
 .rb-head {
   gap: 10px;
   padding: 12px 10px 12px 18px;
-  background: var(--raise);
+  background: #1c232d;
 }
 .rb-head h2 {
   margin: 0 0 2px;
@@ -50,9 +50,7 @@
 }
 .rb-time {
   margin-left: auto;
-  font:
-    600 19px ui-monospace,
-    monospace;
+  font: 700 24px var(--sign);
 }
 #rail-board .rb-head button {
   width: 42px;

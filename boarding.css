@@ -167,10 +167,10 @@
   @container (max-height:450px) {
     #walk-sign,
     #viewport:has(#station-board:not([hidden])) #walk-sign {
-      top: 70px;
+      top: 78px;
       left: auto;
-      right: 74px;
-      width: min(270px, calc(100% - 272px));
+      right: 118px;
+      width: min(270px, calc(100% - 316px));
     }
   }
 }
