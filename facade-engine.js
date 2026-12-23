@@ -246,6 +246,14 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,vec3 id,bool shop){
  }
  return c;
 }
+// The same room from across the city, where its window spans a few pixels.
+vec3 distantRoom(vec3 id,bool shop){
+ float h=wallHash(id),h2=wallHash(id+17.);
+ vec3 paper=vec3(.66,.60,.52);
+ if(daylight)return paper*vec3(.22,.25,.28);
+ vec3 bulb=h2>.90?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
+ return paper*(step(shop?.22:.50,h)*bulb*(shop?1.3:.95)+vec3(.010,.014,.022));
+}
 vec3 paneSky(Wall w,vec3 world,vec3 n,vec3 toEye,vec3 id){
  // Old glass is never quite flat.
  vec3 m=normalize(n+vec3(wallHash(id+3.)-.5,.6*(wallHash(id+5.)-.5),wallHash(id+7.)-.5)*.035);
@@ -256,16 +264,81 @@ vec3 paneSky(Wall w,vec3 world,vec3 n,vec3 toEye,vec3 id){
  vec3 street=daylight?vec3(.30,.285,.26)*skyLight:vec3(.075,.062,.055);
  return mix(street,sky,open);
 }
+// Overlap of a pixel with an opening, as a share of the pixel.
+float boxed(float x,float half_,float px){return clamp((half_+.5*px-abs(x))/px,0.,min(1.,2.*half_/px));}
+vec3 granitePaint(Wall w,bool sheer){return sheer?vec3(.50,.51,.52):mix(vec3(.62,.58,.53),mix(w.paint,vec3(.58,.50,.46),.5),step(.5,fract(w.seed*11.)));}
+float footShade(Wall w,float y){return mix(.80,1.,smoothstep(0.,1.1,y+w.lift))*mix(.74,1.,smoothstep(0.,4.5,y+w.lift*.5));}
+// The same wall once a pixel covers more than its mouldings: paint, box
+// filtered windows and the shadow of the cornice.
+vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient,float foot){
+ vec2 p=w.p,px=max(w.px,vec2(.05));
+ bool classic=styled(w.style,${styles.classic}),curtain=styled(w.style,${styles.glass}),ribbon=styled(w.style,${styles.ribbon});
+ bool blank=styled(w.style,${styles.blank}),street=w.base>0.&&p.y<w.base&&!blank;
+ float top=w.size.y-p.y,slab=classic?.24:.20;
+ vec3 trim=mix(w.paint,vec3(.95,.93,.88),.62);
+ vec3 albedo=street?granitePaint(w,ribbon||curtain):w.paint;
+ if(!blank)albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
+ vec3 c;
+ float height=p.y+w.lift,shade=footShade(w,p.y);
+ if(daylight){
+   float sunny=0.;
+   if(w.sun.z>0.&&exposure>0.){
+     float reach=slab+(classic?.62:curtain||ribbon?.10:.38)*max(0.,w.sun.y)/max(.02,w.sun.z);
+     sunny=blank?1.:mix(1.-step(slab,top)*(1.-smoothstep(reach-foot,reach+foot,top)),1.,smoothstep(.3,.6,foot));
+     sunHit*=sunny;sunUsed*=sunny;
+     sunny*=w.sun.z*exposure;
+   }
+   c=albedo*(vec3(.57,.644,.754)*ambient*shade+vec3(.150,.122,.085)*exp(-height*.11)+vec3(.68,.57,.41)*sunny);
+ }else{
+   c=(albedo+.03)*vec3(.129,.172,.288)*ambient+albedo*vec3(.62,.335,.140)*exp(-.17*max(0.,height-2.5));
+   vec2 away=world.xz-cameraPosition.xz;
+   if(dot(away,away)<9216.)c+=albedo*localLamp(world,n,toEye,.05);
+ }
+ if(blank)return c;
+ vec4 cell=street?streetCell(w,p):upperCell(w,p);
+ vec2 halfSize=street?cell.zw:vec2(paneHalf(w,cell.z),w.pane.y);
+ bool inside=street?p.x>0.&&p.x<w.bay*w.bays:cell.w>=0.&&cell.w<w.floors&&cell.z>=0.&&cell.z<w.bays;
+ float share=!inside?0.:street?.5:curtain?.80:ribbon?.44:clamp(4.*w.pane.x*w.pane.y/(w.bay*w.floorH),0.,.5);
+ float panes=1.-smoothstep(.45,1.25,foot);
+ float open=inside?mix(share,boxed(cell.x,halfSize.x,px.x)*boxed(cell.y,halfSize.y,px.y),panes):0.;
+ if(open<=0.)return c;
+ vec3 id=vec3(street?floor(p.x/streetUnit(w)):cell.z,street?-1.:cell.w,w.seed*211.);
+ vec3 glass=distantRoom(id,street);
+ if(daylight){
+   float fresnel=.045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);
+   glass=mix(glass,paneSky(w,world,n,toEye,vec3(1.)),min(1.,(curtain||ribbon?.62:.34)+.6*fresnel));
+ }else if(panes<1.){
+   float warm=wallHash(vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.));
+   glass=mix(vec3(.92,.56,.26)*(.10+.50*warm*warm),glass,panes);
+ }
+ // Sashes cover about a fifth of an older window.
+ if(!ribbon&&!curtain)glass=mix(glass,(fract(w.seed*13.)>.62?vec3(.33,.22,.14):vec3(.87,.86,.81))*(daylight?vec3(.5,.55,.62)*ambient:vec3(.16,.19,.27)),.20);
+ return mix(c,glass,open);
+}
+#ifdef AERIAL_ATLAS
+// Sheets drawn by this program are at least 600 m away.
+vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
+ Wall w=readWall(wallIndex,world,n,toEye);
+ return distantFacade(w,world,n,toEye,exposure,ambient,max(w.px.x,w.px.y));
+}
+#else
 vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  Wall w=readWall(wallIndex,world,n,toEye);
  vec2 p=w.p;
  bool classic=styled(w.style,${styles.classic}),brick=styled(w.style,${styles.brick}),timber=styled(w.style,${styles.timber}),curtain=styled(w.style,${styles.glass}),ribbon=styled(w.style,${styles.ribbon});
  float foot=max(w.px.x,w.px.y);
- float fine=1.-smoothstep(.05,.13,foot);      // mouldings
- float panes=1.-smoothstep(.45,1.25,foot);    // individual windows
+ float fine=1.-smoothstep(.045,.10,foot);      // mouldings
+ float near=1.-smoothstep(.15,.22,foot);
+ vec3 distant=vec3(0.);
+ if(near<1.){
+   float hit=sunHit,used=sunUsed;
+   distant=distantFacade(w,world,n,toEye,exposure,ambient,foot);
+   if(near<=0.)return distant;
+   sunHit=hit;sunUsed=used;
+ }
  bool blank=styled(w.style,${styles.blank});
  float mottled=textureGrad(grain,p/31.,vec2(w.px.x,0.)/31.,vec2(0.,w.px.y)/31.).r-.5;
- float grit=textureGrad(grain,p/2.3,vec2(w.px.x,0.)/2.3,vec2(0.,w.px.y)/2.3).r-.5;
+ float grit=fine>0.?textureGrad(grain,p/2.3,vec2(w.px.x,0.)/2.3,vec2(0.,w.px.y)/2.3).r-.5:0.;
  vec3 albedo=w.paint*(1.+.045*mottled+.09*grit*fine);
  vec3 trim=mix(w.paint,vec3(.95,.93,.88),.62);
  bool street=w.base>0.&&p.y<w.base&&!blank;
@@ -280,25 +353,32 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
    m=normalize(mix(vec3(0.,0.,1.),m,fine));
  }
  // Sunlight past the ledges above. The march follows the sun outwards.
- if(!blank&&daylight&&w.sun.z>.02&&exposure>0.&&foot<.34){
+ if(!blank&&daylight&&w.sun.z>.02&&exposure>0.){
    vec2 dir=w.sun.xy/w.sun.z;
-   float from=max(h,-.19);
-   for(int i=1;i<=5;i++){
-     float s=float(i)*float(i)*.032;
-     shade=min(shade,1.-smoothstep(-.4*foot,.04+foot,relief(w,p+dir*s)-(from+s)));
+   // From further away only the cornice throws a shadow wider than a pixel.
+   float top=w.size.y-p.y,slab=classic?.24:.20;
+   float reach=slab+(classic?.62:curtain||ribbon?.10:.38)*max(0.,dir.y);
+   float coarse=smoothstep(.07,.13,foot),broad=1.-step(slab,top)*(1.-smoothstep(reach-foot,reach+foot,top));
+   if(coarse<1.){
+     float from=max(h,-.19);
+     for(int i=1;i<=5;i++){
+       float s=float(i)*float(i)*.032;
+       // Nothing projects further than the cornice.
+       if(from+s>.62)break;
+       shade=min(shade,1.-smoothstep(-.4*foot,.04+foot,relief(w,p+dir*s)-(from+s)));
+     }
    }
-   shade=mix(shade,1.,smoothstep(.14,.34,foot));
-   if(w.base>0.)shade*=1.-.92*ironwork(w,p+dir*balconyDeep,max(foot,.012)).x;
-   // The slab shades a band as deep as it projects.
+   shade=mix(shade,broad,coarse);
+   // Balcony rails, then their slab, which shades a band as deep as it projects.
    if(w.base>0.){
+     shade*=1.-.92*ironwork(w,p+dir*balconyDeep,max(foot,.012)).x;
      float at=ironwork(w,p+dir*balconyDeep*.5,foot).y;
      shade*=1.-.9*at;
    }
  }
  sunHit*=shade;sunUsed*=shade;
  if(street){
-   vec3 granite=ribbon||curtain?vec3(.50,.51,.52):mix(vec3(.62,.58,.53),mix(w.paint,vec3(.58,.50,.46),.5),step(.5,fract(w.seed*11.)));
-   albedo=granite*(1.+.28*grit*fine+.12*mottled);
+   albedo=granitePaint(w,ribbon||curtain)*(1.+.28*grit*fine+.12*mottled);
    vec2 stone=floor(vec2(p.x/1.24+.5*mod(floor(p.y/.46),2.),p.y/.46));
    albedo*=.93+.14*mix(.5,wallHash(vec3(stone,w.seed*50.)),fine);
  }else if(brick){
@@ -315,8 +395,7 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
  }
  if(!blank&&!brick&&!timber&&h>.04&&!street)albedo=mix(albedo,trim,classic?.75:.5);
  // Rain runs off ledges and leaves the foot of the wall darker.
- float runs=textureGrad(grain,p*vec2(.055,.009),vec2(w.px.x*.055,0.),vec2(0.,w.px.y*.009)).r-.5;
- albedo*=1.+.05*runs*step(open,0.);
+ if(open<=0.)albedo*=1.+.05*(textureGrad(grain,p*vec2(.055,.009),vec2(w.px.x*.055,0.),vec2(0.,w.px.y*.009)).r-.5);
  albedo*=mix(.80,1.,smoothstep(0.,1.1,p.y+w.lift));
  float occlusion=mix(.74,1.,smoothstep(0.,4.5,p.y+w.lift*.5));
  if(!blank)occlusion*=1.-.22*(1.-smoothstep(.0,.9,w.size.y-p.y-(classic?.42:.2)))*step(classic?.42:.2,w.size.y-p.y);
@@ -332,13 +411,8 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
    c0+=albedo*vec3(.62,.335,.140)*pool*(.72+.28*m.z);
    c0+=albedo*localLamp(world,normalize(n+vec3(0.,m.y*.5,0.)),toEye,.05);
  }
- if(blank)return c0;
+ if(blank)return mix(distant,c0,near);
  vec3 id=vec3(street?floor(p.x/streetUnit(w)):c.z,street?-1.:c.w,w.seed*211.);
- // Average glass for walls whose windows are smaller than a pixel.
- float share=curtain?.80:ribbon?.44:clamp(4.*w.pane.x*w.pane.y/(w.bay*w.floorH),0.,.5);
- float warm=wallHash(vec3(floor(p/vec2(5.,w.floorH)),w.seed*77.));
- vec3 far=daylight?mix(vec3(.13,.17,.21),paneSky(w,world,n,toEye,vec3(1.)),.42):vec3(.92,.56,.26)*(.10+.50*warm*warm);
- if(panes<=0.)return mix(c0,far,p.y>w.base&&w.size.y-p.y>w.crown?share:0.);
  if(open>-max(w.px.x,w.px.y)){
    // Glass sits behind the wall. Move the view ray to its plane, and show
    // the reveal where the ray meets the side of the opening first.
@@ -417,8 +491,9 @@ vec3 facade(float wallIndex,vec3 world,vec3 n,vec3 toEye,float exposure,float am
    vec2 q=p+w.eye.xy/w.eye.z*balconyDeep;
    vec2 iron=ironwork(w,q,foot);
    vec3 paintwork=daylight?mix(vec3(.045,.05,.055)*(1.+1.6*w.sun.z*exposure),trim*(indirect*ambient+vec3(.6,.5,.36)*w.sun.z*exposure)*.86,iron.y):mix(vec3(.018,.021,.03),trim*vec3(.12,.14,.22),iron.y);
-   c0=mix(c0,paintwork,iron.x*panes);
+   c0=mix(c0,paintwork,iron.x);
  }
- return mix(mix(c0,far,p.y>w.base&&w.size.y-p.y>w.crown?share:0.),c0,panes);
+ return mix(distant,c0,near);
 }
+#endif
 `;

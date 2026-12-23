@@ -81,9 +81,6 @@ void main(){
  #else
  bool farAtlas=cameraPosition.y>roofLimit+626.;
  #endif
- vec3 albedo=texture2D(photo,st).rgb;
- float luma=dot(albedo,vec3(.26,.65,.09));
- float vertical=1.-smoothstep(.15,.55,abs(n.y));
  vec2 coord=(world.xz-origin+1.6*n.xz)/${tileSize}.;
  float blocker=textureLod(horizon,coord,0.).r*255.;
  float openSky=smoothstep(-1.5,2.,world.y+2.-blocker);
@@ -95,6 +92,9 @@ void main(){
    gl_FragColor=vec4(airlight(eye,facade(wallId,world,n,view,sun>0.?sun/max(.02,dot(n,sunVector)):0.,ambient)),1.);
    return;
  }
+ vec3 albedo=texture2D(photo,st).rgb;
+ float luma=dot(albedo,vec3(.26,.65,.09));
+ float vertical=1.-smoothstep(.15,.55,abs(n.y));
  // Tiles without imagery use a single constant UV for every vertex.
  vec2 footprint=fwidth(st);
  bool fitted=st.x<-.5;
@@ -144,7 +144,8 @@ void main(){
    if(!daylight)mean=dot(texture2D(photo,st,1.5).rgb,vec3(.26,.65,.09));
  }else{
  vec3 filtered=texture2D(photo,st,1.5).rgb;
- vec3 block=textureLod(photo,st,3.8).rgb;
+ // Only walls correct the exposure of their photograph.
+ vec3 block=vertical>0.?textureLod(photo,st,3.8).rgb:filtered;
  mean=dot(filtered,vec3(.26,.65,.09));
  float baseLum=dot(block,vec3(.26,.65,.09));
  float inShade=1.-smoothstep(.162,.44,baseLum);
@@ -363,6 +364,20 @@ export async function stageMunicipal(parts, renderer, wanted, prepare, opening) 
   }
 }
 
+// One table serves every sheet of a tile. Offset each sheet's wall numbers
+// to its own rows.
+function mergeRecords(parts) {
+  const rows = parts.reduce((sum, part) => sum + part.recordRows, 0);
+  const merged = new Float32Array(rows * 256 * recordTexels * 4);
+  let row = 0;
+  for (const { wall, records, recordRows } of parts) {
+    merged.set(records, row * 256 * recordTexels * 4);
+    if (row) for (let i = 0; i < wall.length; i++) if (wall[i] >= 0) wall[i] += row * 256;
+    row += recordRows;
+  }
+  return wallTexture(merged, rows);
+}
+
 // Foundations reach below the street. Storeys start at the pavement.
 function wallTexture(records, rows) {
   for (let i = 0; i < records.length; i += recordTexels * 4) {
@@ -394,7 +409,8 @@ export function mountMunicipal(entry, parts, map, atlas) {
   // Reserve texture identities here, leaving GPU allocation to stageMunicipal.
   for (const part of parts) part.photo ??= aerialTexture(part.bitmap);
   entry.city = [];
-  for (const [part, { vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo, wall, records, recordRows }] of parts.entries()) {
+  entry.walls = mergeRecords(parts);
+  for (const [part, { vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo, wall }] of parts.entries()) {
       openFronts(entry.key, { vertices, wall });
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
@@ -431,7 +447,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
           resident: entry.ground.material.uniforms.resident,
           horizon: { value: map },
           shopSigns: prepareSigns(),
-          wallRecords: { value: wallTexture(records, recordRows) },
+          wallRecords: { value: entry.walls },
           origin: { value: new T.Vector2(entry.x * tileSize, entry.y * tileSize) },
         },
       });
@@ -449,6 +465,8 @@ export function disposeMunicipal(entry) {
   disposeLandmarks(entry);
   disposeFronts(entry);
   entry.copper?.dispose();
+  entry.walls?.dispose();
+  entry.walls = null;
   for (const mesh of entry.city || []) {
     mesh.userData.fetch?.abort();
     mesh.userData.source = null;
@@ -457,7 +475,6 @@ export function disposeMunicipal(entry) {
     map.image.close();
     map.dispose();
     mesh.geometry.dispose();
-    mesh.material.uniforms.wallRecords.value.dispose();
     mesh.material.dispose();
   }
 }
