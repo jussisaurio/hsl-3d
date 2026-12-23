@@ -28,7 +28,7 @@ export function scootersAt([x, z, angle, count]) {
 }
 
 const riding = 520; // metres from the street to the camera
-export async function streetCycles(fleet, primed) {
+export async function streetCycles(fleet, arrive) {
   const { paths, scooters } = await fetch("/cycling.json").then((r) => r.json());
   // Nothing here is urgent, so no frame gets more than a small part of it.
   const tracks = [];
@@ -38,8 +38,7 @@ export async function streetCycles(fleet, primed) {
   }
   await uploadSlot(32);
   const group = new Group(), batches = cycles(group);
-  await primed(group);
-  fleet.group.add(group);
+  arrive(group);
   const step = createCyclists(tracks);
   const groups = scooters.map((row) => ({ x: row[0] / 10, z: row[1] / 10, row, parked: null, level: NaN }));
   const solid = footprintGrid();

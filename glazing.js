@@ -1,7 +1,7 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
-import { drawWindow } from "./mirror-cull.js";
+import { drawPanes } from "./mirror-cull.js";
 
 // One shared planar capture. Coordinates on a window are (u, y), where
 // u increases toward a viewer's right when looking at the facade.
@@ -192,6 +192,23 @@ export function coverage(f, eye) {
     (1 - T.MathUtils.smoothstep(d, 65, 104))
   );
 }
+// Slide a capture along the glass as the eye moves. Most of what it shows
+// stands about this far out, so a few captures a second look continuous.
+const street = 40;
+export function slideCapture(rect, from, to, f, out) {
+  const { nx, nz, offset } = f;
+  const d0 = Math.max(0.05, nx * from.x + nz * from.z - offset), d = Math.max(0.05, nx * to.x + nz * to.z - offset);
+  const near = d0 / (d0 + street), far = (d + street) / d;
+  const slide = (was, is) => was + (is * (1 - far) - was) * near;
+  const scale = far * near;
+  return out.set(
+    (rect.x - slide(from.x * nz - from.z * nx, to.x * nz - to.z * nx)) / scale,
+    (rect.y - slide(from.y, to.y)) / scale,
+    rect.z * scale, rect.w * scale,
+  );
+}
+// Farther streets hide behind the first blocks.
+const reach = 320;
 // Camera looks straight out of the building. Its near plane lies just
 // beyond the glazing, excluding the whole interior without an oblique clip.
 export function reflectCamera(camera, eye, f, rect) {
@@ -200,15 +217,16 @@ export function reflectCamera(camera, eye, f, rect) {
   const u = eye.x * nz - eye.z * nx;
   camera.position.set(eye.x - 2 * d * nx, eye.y, eye.z - 2 * d * nz);
   camera.rotation.set(0, Math.atan2(-nx, -nz), 0);
-  const padX = 0.11 + 0.06 * (f.hi - f.lo),
-    padY = 0.11 + 0.06 * (f.max - f.min);
-  const l = f.lo - padX,
-    r = f.hi + padX,
-    t = f.max + padY,
-    b = f.min - padY;
+  // Leave room to turn before the next capture, but not beyond the pane.
+  const padX = 0.3 + 0.16 * (f.hi - f.lo),
+    padY = 0.3 + 0.16 * (f.max - f.min);
+  const l = Math.max(f.lo - padX, f.left - 0.3),
+    r = Math.min(f.hi + padX, f.right + 0.3),
+    t = Math.min(f.max + padY, f.top + 0.3),
+    b = Math.max(f.min - padY, f.bottom - 0.3);
   rect.set(l, b, 1 / (r - l), 1 / (t - b));
   camera.near = d + 0.21;
-  camera.far = d + 480;
+  camera.far = d + reach;
   const scale = camera.near / d;
   camera.projectionMatrix.makePerspective(
     (u - r) * scale,
@@ -222,7 +240,7 @@ export function reflectCamera(camera, eye, f, rect) {
   camera.updateMatrixWorld();
 }
 const mirror = new T.PerspectiveCamera(),
-  lastEye = new T.Vector3();
+  captureEye = new T.Vector3();
 mirror.isGlazingCamera = true;
 let buffer,
   current,
@@ -230,22 +248,23 @@ let buffer,
   stamp = -Infinity,
   transitionStart = -Infinity,
   lastUpdate = -Infinity;
+const ceiling = 40, captured = new T.Vector4();
 // Decide which actors the mirror needs before packing instance buffers.
 // Keep the previous pane uniforms untouched for the intervening probes.
-const plannedPlane = new T.Vector4(), plannedRect = new T.Vector4();
+const plannedPlane = new T.Vector4();
 const mirrorView = new T.Frustum();
 let redraw = false;
-export function planGlazing(camera, range, quality, now) {
+export function planGlazing(camera, range, quality, now, period = 16.7) {
   redraw = false;
   const { panePlane } = glazingUniforms;
   const eye = camera.position;
   const compact =
     compactDevice();
-  const elapsed = Math.min(60, now - lastUpdate);
+  const gap = now - lastUpdate, elapsed = Math.min(60, gap);
   lastUpdate = now;
   const previousWeight = panePlane.value.w;
   plannedPlane.copy(panePlane.value).w = 0;
-  if (range > 155 || eye.y > 94 || quality < 0.69) {
+  if (range > 155 || eye.y > ceiling || quality < 0.69) {
     current = null;
     return;
   }
@@ -281,49 +300,59 @@ export function planGlazing(camera, range, quality, now) {
     previousWeight > 0.03
   ) {
     plannedPlane.w = Math.max(0, previousWeight - elapsed / 92);
+    slideCapture(captured, captureEye, eye, current, glazingUniforms.paneRect.value);
     return;
   }
   const f = chosen;
-  if (f !== current) transitionStart = now - (current ? 0 : 136);
   const change = f !== current || lit !== daylight.value;
-  const motion = lastEye.distanceToSquared(eye);
-  const interval = motion < 0.0004 ? (compact ? 82 : 32) : compact ? 32 : 12;
-  if (change || now - stamp >= interval) {
+  // A capture is never urgent. Let a late frame catch up first, but do not
+  // starve the pane on a machine where every frame is late.
+  const wait = now - stamp, step = captureEye.distanceToSquared(eye);
+  const moved = step > 0.0004 || f.lo < captured.x || f.hi > captured.x + 1 / captured.z ||
+    f.min < captured.y || f.max > captured.y + 1 / captured.w;
+  // A switch of lights would show in the wrong picture. That one cannot wait.
+  const urgent = current && lit !== daylight.value;
+  if (urgent || wait >= (change || step > 9 ? 60 : compact ? 240 : moved ? 100 : 200) && (gap < period * 1.6 || wait > 600)) {
+    if (f !== current) transitionStart = now - (current ? 0 : 136);
     current = f;
     lit = daylight.value;
     stamp = now;
-    lastEye.copy(eye);
-    reflectCamera(mirror, eye, f, plannedRect);
+    captureEye.copy(eye);
+    reflectCamera(mirror, eye, f, captured);
     mirrorView.setFromProjectionMatrix(pv.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse));
     redraw = true;
-    buffer ??= new T.WebGLRenderTarget(
-      compact ? 320 : 640,
-      compact ? 192 : 384,
-      { minFilter: T.LinearFilter },
-    );
   }
+  // The first capture of this window or light is still to come.
+  if (f !== current || lit !== daylight.value) return;
+  slideCapture(captured, captureEye, eye, f, glazingUniforms.paneRect.value);
   plannedPlane.set(
     f.nx,
     f.nz,
     f.offset,
     T.MathUtils.smoothstep(best, threshold, threshold * 2.7) *
-      T.MathUtils.smoothstep(now - transitionStart, 0, 136),
+      T.MathUtils.smoothstep(now - transitionStart, 0, 136) *
+      (1 - T.MathUtils.smoothstep(eye.y, ceiling - 8, ceiling)),
   );
   return redraw ? mirrorView : null;
 }
 
 export function renderGlazing(renderer, scene, fleet) {
-  const { paneImage, panePlane, paneRect } = glazingUniforms;
+  const { paneImage, panePlane } = glazingUniforms;
   if (redraw) {
     redraw = false;
     panePlane.value.w = 0;
-    paneRect.value.copy(plannedRect);
-    const previous = renderer.getRenderTarget();
+    const previous = renderer.getRenderTarget(), compact = compactDevice();
+    // Match the samples of the city. The driver would otherwise build every
+    // shader in view a second time when the first window appears.
+    buffer ??= new T.WebGLRenderTarget(compact ? 320 : 640, compact ? 192 : 384, {
+      minFilter: T.LinearFilter,
+      samples: renderer.sceneSamples || 0,
+    });
     paneImage.value = null;
     try {
       fleet?.(mirrorView);
       renderer.setRenderTarget(buffer);
-      drawWindow(() => renderer.render(scene, mirror));
+      drawPanes(() => renderer.render(scene, mirror));
     } finally {
       fleet?.();
       renderer.setRenderTarget(previous);

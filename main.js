@@ -33,6 +33,7 @@ import { activeMount } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
 import { createOpening } from "./application/opening-shot.js";
+import { warmup as shaders } from "./presentation/warmup-state.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
@@ -47,7 +48,9 @@ import { underPasila } from "./pasila.js";
 import { used, sampleCounts, countsControl } from "./metrics.js";
 import { renderer } from "./renderer.js";
 import { prepareAssets } from "./prepare.js";
-import { terrainLayer } from "./aerial-cache.js";
+import { invalidateAerial, terrainLayer } from "./aerial-cache.js";
+import { drawWhenReady } from "./presentation/ready-draw.js";
+import { firstMinute } from "./presentation/first-minute.js";
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
@@ -67,17 +70,17 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity } from "./optics.js";
+import { renderCity, compileCity, linkReady, prepareMotion } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
 import { installStops, updateStops, primeStops, benchVisible, cancelStopLabels } from "./stops.js";
-import { updateSun } from "./sunlight.js";
+import { invalidateSun, updateSun } from "./sunlight.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
 import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
-import { daylight, sky } from "./lighting.js";
+import { daylight, inTwilight, sky, twilightTurns } from "./lighting.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
@@ -104,13 +107,14 @@ import {
   RotateCw,
   Map as MapIcon,
 } from "lucide";
-import { primeStreetField, streetLights, updateStreet } from "./streets.js";
+import { loadFurniture, primeStreetField, streetLights, updateStreet } from "./streets.js";
 import { landmarks } from "./landmarks.js";
 import { route } from "./path.js";
 import {
   build,
   bindTile,
   atCentralStation,
+  tilesReady,
   streetPending,
   trafficSignals,
   detail,
@@ -147,12 +151,22 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(mapLens.fov, 1, mapLens.near, 90000);
 scene.background = new T.Color("#314b70");
 
-streetLights(terrainLayer);
+const covered = () => document.body.classList.contains("first") && !document.body.classList.contains("open");
+drawWhenReady(renderer, {
+  hurry: covered,
+  minor: (object) => !shaders.may(object),
+  views: [scene, terrainLayer],
+  missed(root) {
+    root.overrideMaterial ? invalidateSun() : invalidateAerial();
+    wake();
+  },
+});
+streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene));
 // Link new materials before they can appear, so no frame waits for a shader.
 async function linked(build) {
   const group = new T.Group();
   const result = await build(group);
-  await compileCity(renderer, group, camera, mapView.quality, scene);
+  await shaders.follow(() => compileCity(renderer, group, camera, mapView.quality, scene));
   scene.add(group);
   return result;
 }
@@ -168,13 +182,7 @@ async function receiveCrowd({ near, far }) {
   await paintCrowd();
   warmup.crowd(batches);
 }
-// Link, then draw once off screen, before the object joins the scene.
-async function primed(object) {
-  await compileCity(renderer, object, camera, mapView.quality, scene);
-  const { warmVariant } = await import("./variant-warmup.js");
-  await warmVariant(renderer, object, camera, mapView.quality, () => true, variantNow());
-}
-const traffic = roadTraffic(scene, renderer, primed);
+const traffic = roadTraffic(scene, skyline, renderer, camera, () => mapView.quality);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 const skyNoise = installLook(scene);
@@ -191,7 +199,10 @@ const linkedChristmas = new URLSearchParams(location.search).has("christmas");
 const updateChristmas = onDemand(async () => {
   const { christmas } = await import("./christmas.js");
   return linked((group) => christmas(group, linkedChristmas));
-}, { needed: (_, ms) => linkedChristmas || isChristmas(ms), ready: () => wake() });
+}, {
+  needed: ({ position: p }, ms) => Math.hypot(p.x - 450, p.z - 550) < 6000 && (linkedChristmas || isChristmas(ms)),
+  ready: () => wake(),
+});
 const switchLight = $("#lighting");
 let shownDay;
 function dressCity() {
@@ -208,7 +219,8 @@ function dressCity() {
 const skyClock = createSkyClock({
   now: Date.now,
   fixed(day) {
-    setDaylight(day);
+    // Trees keep today's leaves. Image checks always see summer.
+    setDaylight(day, navigator.webdriver ? 0 : Date.now());
     dressCity();
   },
   place(ms) {
@@ -258,9 +270,10 @@ function snowfall(cover) {
     wake();
   });
 }
-function prepareTwilight(soon = true) {
+const prepareTwilight = () => prepareTurn(true);
+function prepareTurn(soon, dusk = soon || !inTwilight()) {
   twilightSoon ||= soon;
-  twilight ??= warm(mapQuiet, { ...variantNow(), dusk: true })
+  twilight ??= warm(mapQuiet, { ...variantNow(), dusk })
     .finally(() => { twilight = undefined; twilightSoon = false; });
   return Promise.race([twilight, new Promise(resolve => setTimeout(resolve, 1200))]);
 }
@@ -322,6 +335,7 @@ const canvas = $("#overlay"),
 const compact = compactDevice();
 const roadView = new T.Frustum(), roadMatrix = new T.Matrix4();
 const budget = pacing(compact, window.__hslTicks);
+let nextQuality = budget.ceiling;
 delete window.__hslTicks;
 const clockRate = cadence(compact);
 const wake = () => clockRate.wake(performance.now());
@@ -356,7 +370,13 @@ const boarding = createBoarding({
   prepare(v) {
     models.warmCabins();
     search.hide();
-    return notices.boarding("Boarding " + names[v.mode] + " " + v.line + "…");
+    const name = names[v.mode] + " " + v.line;
+    say(name + " is on its way");
+    const done = hops.waiting(v, name) ?? notices.boarding("Boarding " + name + "…");
+    return () => {
+      say("");
+      done();
+    };
   },
   enter: enterRide,
 });
@@ -396,7 +416,7 @@ const warmup = navigationWarmup({
   template: windowTemplate, field: primeStreetField, stops: primeStops,
   stationReady: atCentralStation, saveData: () => navigator.connection?.saveData,
   cabins: () => models.warmCabins(),
-  allowed: () => !document.hidden && !regional && !navigating() &&
+  allowed: () => shaders.complete && !document.hidden && !regional && !navigating() &&
     !mapFocus.playing && !session.follow && !boarding.pending,
   view: () => ({ x, z, distance: dist, now: performance.now(), quality: mapView.quality }),
 });
@@ -422,7 +442,13 @@ function home() {
   session.releaseFollow();
 }
 home();
-const opening = createOpening(document.body.classList);
+const say = text => { $("#loading").textContent = text; };
+const opening = createOpening(document.body.classList, {
+  draw: part => $("#title").style.setProperty("--p", part.toFixed(3)),
+  end: () => say(""),
+  painted: performance.getEntriesByType("paint")[0]?.startTime,
+});
+shaders.subscribe(opening.report);
 function playTour() {
   leaveShip();
   cutCamera();
@@ -1045,12 +1071,14 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.playing || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.moving || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
 // @ride setup
 function frame(now, elapsed, targetRate, rate) {
+  // A new size empties the canvas, so it has to come before the drawing.
+  if (nextQuality !== mapView.quality && !navigating()) mapView.setQuality(nextQuality);
   const { width: w, height: h, quality } = mapView;
   // @frame begin
   monitor?.begin(now, targetRate);
@@ -1151,6 +1179,7 @@ function frame(now, elapsed, targetRate, rate) {
   // Compose above the vehicle panel without moving the tracked ground point.
   const mount = activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
   const seated = !!mount?.interior;
+  document.body.classList.toggle("coming", !seated && session.inside);
   if (session.walking) {
     const landing = walkLanding(x, z, walkRoof, freeCameraGround);
     if (landing === false) {
@@ -1327,10 +1356,8 @@ function frame(now, elapsed, targetRate, rate) {
   monitor?.finish(regional, dist, x, z, work.rideFrame);
   // @frame end
   if (now > 2700 && !regional) {
-    const next = budget.sample(now, targetRate < 60);
-    if (next !== quality && !navigating()) {
-      mapView.setQuality(next);
-    }
+    // Frames that wait for new shaders say nothing about the graphics card.
+    nextQuality = budget.sample(now, targetRate < 60 || !shaders.complete);
   }
   if (rate !== undefined) {
     if (targetRate >= 60) sampleCounts(rate,online);
@@ -1370,32 +1397,58 @@ function restoreLink(update) {
     failed,
   );
 }
+// The blocks around the station follow it closely. Do not wait for a lost one.
+let stationAt;
+function cityStands() {
+  if (!atCentralStation()) return false;
+  const now = performance.now();
+  return tilesReady() || now - (stationAt ??= now) > 1500;
+}
 function startMap(restore) {
+  shaders.titled = covered() && !rideId;
   // A passenger can restore the planner on top of a ride. Let the camera
   // commit first, since selecting a vehicle invalidates pending requests.
   if (restore && !entry.pending) restoreLink(updateToken);
   if (hasReports()) models.prepareOpening();
-  // Submit static shader variants before generating meshes on the CPU.
-  if (renderer.extensions.has("KHR_parallel_shader_compile"))
+  // Submit static shader variants before generating meshes on the CPU. Behind
+  // the title firstMinute does so, in a better order.
+  if (renderer.extensions.has("KHR_parallel_shader_compile") && !covered())
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, models.openingLandmarks);
   import("./harbor.js").then(({ harbor }) => harbor(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
+  firstMinute({
+    renderer, scene, camera, covered, quality: () => mapView.quality,
+    arrived: cityStands, furnished: loadFurniture,
+    // Nobody sees the inside of a vehicle from the air.
+    later: ({ defines }) => !rideId && defines && ("CABIN" in defines || "CARRIAGE" in defines || "GLAZING" in defines),
+    holding: () => opening.holding,
+    urgent: () => !!session.follow,
+    quiet: mapQuiet,
+    passes: () => prepareMotion(renderer, scene, camera, mapView.quality),
+  });
   mapLoop.start(() => {
     prepareAssets();
     drawRoute.prepare();
-    setTimeout(() => prepareTwilight(false), 4000);
+    // A second set of programs takes the driver several seconds. Only build it
+    // ahead when the live sky is about to need it, or on reaching for the switch.
+    const watchSky = () => {
+      const now = Date.now();
+      if (skyClock.mode === "live" && twilightTurns(now, now + 15 * 60000)) prepareTurn(false);
+    };
+    setTimeout(watchSky, 12000);
+    setInterval(watchSky, 5 * 60000);
     import("./market.js").then(async ({ market }) => {
       const stalls = market(terrainLayer);
       stalls.visible = false;
-      await compileCity(renderer, stalls, camera, mapView.quality, scene);
+      await shaders.follow(() => compileCity(renderer, stalls, camera, mapView.quality, scene));
       stalls.visible = true;
       wake();
     }).catch(error => console.warn("Market unavailable", error));
     import("./keisarinnankivi.js").then(async ({ memorial }) => {
       const stone = memorial();
-      await compileCity(renderer, stone, camera, mapView.quality, scene);
+      await shaders.follow(() => compileCity(renderer, stone, camera, mapView.quality, scene));
       terrainLayer.add(stone);
       wake();
     }).catch(error => console.warn("Memorial unavailable", error));

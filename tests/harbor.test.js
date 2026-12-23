@@ -150,10 +150,12 @@ for (const [x, z] of [
   assert(Math.abs(levelAt(x, z) - 2.13) < 0.001);
 }
 assert(levelAt(2489, 2789) < levelAt(2495, 2789));
-import { spans, walkingHeight, spanWater } from "../island-spans.js";
+import { spans, walkingHeight, spanUniforms } from "../island-spans.js";
 for (const { x, z, d, u, v, h } of spans) {
   const key = 9327 + Math.floor(x / 1216) + "-" + (4742 + Math.floor(z / 1216));
-  assert(spanWater(key).includes(String(x)));
+  const { spanLine, spanLength } = spanUniforms(key);
+  const slot = spanLine.value.findIndex((line) => line.z === x && line.w === z);
+  assert.equal(spanLength.value[slot], d);
   for (const f of [0.15, 0.37, 0.5, 0.77]) {
     const a = x + d * f * u,
       b = z + d * f * v;
@@ -161,4 +163,4 @@ for (const { x, z, d, u, v, h } of spans) {
     assert(Math.abs(levelAt(a, b) - (h - 0.42 * Math.abs(2 * f - 1))) < 0.002);
   }
 }
-assert.equal(spanWater("9327-4742"), "");
+assert.deepEqual(spanUniforms("9327-4742").spanLength.value, [0, 0]);

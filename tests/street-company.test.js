@@ -42,6 +42,10 @@ test("waiters stand at the stop, clear of the shelter, and look up the street", 
   assert(actors.length > 15 && actors.length < 80, actors.length + " waiters");
   const crowd = stops.map((s) => actors.filter((p) => p.watch.row === s));
   assert(crowd.some((c) => !c.length) && crowd.every((c) => c.length < 5));
+  // A raised platform carries its people.
+  const raised = world({ stops: stops.slice(0, 20), shelterHeight: (x, z) => heightAt(x, z) + 0.2 }), up = [];
+  createCompany().collect(up, coats, 6200, 5000, 2000, 10, 1, raised);
+  assert(up.length && up.every((p) => p.ground === 0 && p.y > heightAt(p.px, p.pz) + 0.2));
   for (const p of actors) {
     const { row } = p.watch, dx = p.px - row.x, dz = p.pz - row.z;
     const c = Math.cos(row.angle), s = Math.sin(row.angle);
@@ -51,17 +55,17 @@ test("waiters stand at the stop, clear of the shelter, and look up the street", 
     assert(!insideShelter(row, p.px, p.pz, shelterLayout.transfer));
     assert(p.prop === props.phone || p.prop === props.waiting);
   }
-  let up = 0, down = 0;
+  let left = 0, down = 0;
   for (let t = 10; t < 130; t += 0.1) {
     actors.length = 0;
     company.collect(actors, coats, 6200, 5000, 2000, t, 1, platform);
     for (const p of actors) {
       assert(Math.abs(p.gaze) < 1.7);
-      if (p.gaze < -0.7) up++;
+      if (p.gaze < -0.7) left++;
       else down++;
     }
   }
-  assert(up > 0.05 * down && up < down, `up ${up} down ${down}`);
+  assert(left > 0.05 * down && left < down, `left ${left} down ${down}`);
   actors.length = 0;
   company.collect(actors, coats, 6200, 5000, 2000, 131, 0, platform);
   assert.equal(actors.length, 0);
@@ -114,15 +118,25 @@ test("a walker runs for a tram, keeps the feet planted and slows down at the sto
 
 test("people wait for green at the lights of Kaivokatu and never cross on red", () => {
   assert.equal(crossings.length, 5);
+  // A pavement three metres beyond both kerbs of every crossing.
+  const lanes = crossings.flatMap(({ a, b, dx, dz }) => [[a, -3], [b, 3]].map(([p, k]) => (
+    { x: p.x + k * dx - 20 * dz, z: p.z + k * dz + 20 * dx, dx: dz, dz: -dx, length: 40, raise: 0 })));
+  const nearby = () => lanes;
   const company = createCompany(), platform = world({ stops: [] });
+  const none = [];
+  company.collect(none, coats, 260, 405, 200, 990, 1, platform);
+  assert.equal(none.length, 0, "no pavement, no pedestrians");
   const crossed = new Set(), waited = new Set();
   let far = 0;
   const seen = new Set();
   for (let f = 0; f < 60 * 400; f++) {
     const time = 1000 + f / 60, actors = [];
-    company.collect(actors, coats, 260, 405, 200, time, 1, platform);
+    company.collect(actors, coats, 260, 405, 200, time, 1, platform, nearby);
     for (const p of actors) {
       assert(p.crossing);
+      // On the crossing or on a pavement, never along the road.
+      assert(lanes.some((l) => Math.abs((p.ax - l.x) * l.dz - (p.az - l.z) * l.dx) < 0.1) ||
+        crossings.some((c) => Math.abs((p.ax - c.a.x) * c.dz - (p.az - c.a.z) * c.dx) < 3), `astray at ${p.ax},${p.az}`);
       if (p.dt) far = Math.max(far, seen.has(p) ? Math.hypot(p.ax - p.wasX, p.az - p.wasZ) * 60 : 0);
       seen.add(p);
       p.wasX = p.ax;

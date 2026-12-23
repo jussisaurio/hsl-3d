@@ -7,6 +7,8 @@ export const layerFields = {
   landuse: ["class"],
   transportation: ["class", "subclass", "brunnel", "surface"],
   water: [],
+  // Shops at street level only, with the name as it goes on the sign.
+  poi: ["kind", "sign"],
 };
 
 function feature(i) {

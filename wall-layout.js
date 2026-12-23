@@ -34,12 +34,23 @@ const plans = {
   factory: [3.9, 4.1, 0, .8, 1.0, 1.3, 2.5, { material: brick, sash: 1, head: 3, cornice: 1, pilasters: 1, door: 1 }],
 };
 const names = Object.keys(styles);
+// Bays of a wall that belong to a shop: column, kind, bay within the shop and
+// how many it has. Cells follow the walls in the same buffer, see withShops.
+export function shopBays(r, o, visit) {
+  const first = Math.floor(r[o + 11] / 16) - 1;
+  if (first < 0) return;
+  const all = new Float32Array(r.buffer);
+  for (let col = 0; col < r[o + 16]; col++) {
+    const cell = all[(first + col) * 4];
+    if (cell) visit(col, cell & 15, (cell >> 4) & 15, cell >> 8);
+  }
+}
 const frac = (x) => x - Math.floor(x);
 
 // `lift` is the height of the foot of the wall above the pavement. Gables and
 // walls cut by a roof are not `whole`: nothing may project from them.
 export function layoutWall(r, o, lift = 0, whole = true) {
-  const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11]];
+  const seed = r[o + 3], width = r[o + 6], height = r[o + 7], name = names[r[o + 11] & 15];
   r[o + 21] = lift;
   const plan = plans[name];
   if (!plan || height < 2.6) return clearWall(r, o);
@@ -134,7 +145,7 @@ export function layoutWall(r, o, lift = 0, whole = true) {
   if (oriel) oriel = 1 + Math.floor(at(37) * Math.min(bays - 3, 9)) + 32 * (at(53) > .45 && bay < 3.2 ? 2 : 1);
   if (slim) {
     if (!sheer) half = width < 1.25 ? 0 : Math.min(half, width / 2 - .4);
-    for (const part of ["shops", "arcade", "door", "quoins", "pilasters", "rhythm", "stagger"]) kit[part] = 0;
+    for (const part of ["arcade", "door", "quoins", "pilasters", "rhythm", "stagger"]) kit[part] = 0;
   }
   if (!whole) crown = oriel = 0;
   if (whole && rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {
@@ -145,6 +156,8 @@ export function layoutWall(r, o, lift = 0, whole = true) {
     } else {
       step = rail === 2 && name === "funkis" ? 5 : 3 + Math.floor(choice * 2);
       first = Math.min(bays - 1, name === "funkis" ? 2 : Math.floor(at(83) * 2) + 1);
+      // Some blocks have decks along the whole front.
+      if (grand && !oriel && at(79) < (name === "funkis" ? .22 : .4)) step = 1, first = 0;
     }
     first = Math.min(15, first);
     // Bay windows and balconies need their own columns.
@@ -167,9 +180,11 @@ export function balconyColumns(r, o, visit) {
   const tx = r[o + 4], tz = r[o + 5], street = r[o + 12], floors = r[o + 13], floorH = r[o + 14], bays = r[o + 16], bay = r[o + 17];
   const margin = (r[o + 6] - bays * bay) / 2, count = floors - 1 - top;
   if (count < 1) return;
-  const wide = Math.min(bay - .24, rail === 1 ? 2.5 : 3.1);
-  for (let col = first; col < bays; col += step) {
-    const u = margin + (col + .5) * bay;
+  // A ribbon is one deck for each flat of about three bays.
+  const flats = Math.max(1, Math.round(bays / 3)), run = step === 1 ? bays / flats : 1;
+  const wide = step === 1 ? run * bay - .04 : Math.min(bay - .24, rail === 1 ? 2.5 : 3.1);
+  for (let col = first; col < bays - .01; col += step === 1 ? run : step) {
+    const u = margin + (col + run / 2) * bay;
     visit(r[o] + tx * u, r[o + 2] + street + floorH, r[o + 1] + tz * u, count * 16 + rail, tz, -tx, wide, floorH);
   }
 }

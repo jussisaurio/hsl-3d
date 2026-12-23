@@ -25,7 +25,7 @@ const plugin = {
     if (id.endsWith("/main.js"))
       return src
         .replace("clockRate.rate(now, moving, dist)", "60")
-        .replace("if (next !== quality && !navigating())", "if (false)");
+        .replace("if (nextQuality !== mapView.quality && !navigating())", "if (false)");
     if (id.endsWith("/frame-monitor.js"))
       return exposeFrameLab(src);
     if (id.endsWith("/temporal.js")) {

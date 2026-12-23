@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Scene } from "three";
 import { monuments, monumentsIn, modelled, plainWall, replaced } from "../domain/monuments.js";
 import { monumentTile } from "../monument-meshes.js";
@@ -87,9 +88,10 @@ test("map parts give way only where a model includes them", () => {
 test("a tile arriving while a model is placed posts no job twice, and one that leaves is dropped", async () => {
   const { gatherMonuments } = await import("../monuments.js");
   const tiles = [...new Set(monuments.map(({ tile }) => tile))].slice(0, 2), posted = [], scene = new Scene();
-  const real = { Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
+  const real = { fetch: globalThis.fetch, Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
   let worker;
   globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
+  globalThis.fetch = async () => new Response(readFileSync("public/monuments.bin"));
   globalThis.Worker = class {
     constructor() { worker = this; }
     postMessage(job) { posted.push(job); }
@@ -104,15 +106,19 @@ test("a tile arriving while a model is placed posts no job twice, and one that l
   try {
     const gather = gatherMonuments(scene, material);
     gather(on(tiles[0]));
+    // Outlines come first and stay.
+    while (!posted.length) await new Promise((done) => setTimeout(done, 1));
+    const [outline] = scene.children;
+    assert.equal(scene.children.length, 1);
     const first = answer();
     gather(on(...tiles));
     await first;
     await answer();
     assert.deepEqual(posted.map(({ key }) => key), tiles);
-    assert.equal(scene.children.length, 2);
-    const [, stays] = scene.children;
+    assert.equal(scene.children.length, 3);
+    const [, , stays] = scene.children;
     gather(on(tiles[1]));
-    assert(scene.children.length === 1 && scene.children[0] === stays);
+    assert.deepEqual(scene.children, [outline, stays]);
   } finally {
     Object.assign(globalThis, real);
   }

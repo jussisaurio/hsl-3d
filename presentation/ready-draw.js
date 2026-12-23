@@ -1,0 +1,130 @@
+// The browser links programs on other threads, but any question about one
+// waits for everything the graphics driver still has to do. On a first visit
+// that is seconds of building pipelines. So nobody asks before the program is
+// linked and the driver is idle, and until then its objects stay out of the
+// picture. Drawing hands the next pipelines to the driver, one at a time
+// while it needs long for them and more once it proves quick.
+const later = Symbol("not ready");
+const share = { time: 4, count: 8, quick: 34 };
+
+// `views` are the roots of the city. Any other render is a pass that cannot
+// go without its program. `missed` runs after a render that left objects out,
+// since shadow maps and the like would keep the gap. `hurry` tells that nobody
+// is watching. What is `minor` does not even ask for its program.
+export function drawWhenReady(renderer, { views, missed, hurry = () => false, minor = () => false, clock = () => performance.now() }) {
+  const gl = renderer.getContext();
+  const shown = new WeakSet(), waiting = new Set();
+  let programs, material, vital, fence = null, depth = 0, patient = false, city = false, skipped = 0, fresh = false;
+
+  function guard(program) {
+    const uniforms = program.getUniforms;
+    program.getUniforms = function () {
+      // A change of light swaps the programs of objects in view. Wait for
+      // those, or the street would vanish for a moment.
+      if (depth && !(patient && !vital && !shown.has(material)))
+        return (program.getUniforms = uniforms).call(program);
+      waiting.add(program);
+      if (depth) throw later;
+      return null;
+    };
+  }
+  // The list is a new one after a lost context.
+  function follow() {
+    programs = renderer.info.programs;
+    waiting.clear();
+    fence = null;
+    programs.forEach(guard);
+    const push = programs.push;
+    programs.push = function (program) {
+      guard(program);
+      return push.call(this, program);
+    };
+  }
+  function idle() {
+    if (!fence) return true;
+    if (!gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return false;
+    gl.deleteSync(fence);
+    fence = null;
+    return true;
+  }
+  // Call after handing the driver work for new programs.
+  renderer.hold = () => {
+    if (fence) gl.deleteSync(fence);
+    fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+  };
+  let last = -Infinity, handed = -Infinity, batch = 1;
+  function take() {
+    const start = clock();
+    if (!waiting.size || start - last < 8 || !idle()) return;
+    batch = start - handed < share.quick ? Math.min(share.count, 2 * batch) : 1;
+    last = start;
+    const rush = hurry(), outer = patient;
+    let count = 0;
+    depth++;
+    patient = false;
+    try {
+      for (const program of waiting) {
+        if (!programs.includes(program)) waiting.delete(program);
+        else if (program.isReady()) {
+          waiting.delete(program);
+          program.getUniforms();
+          count++;
+          if (!rush && (count === batch || clock() - start > share.time)) break;
+        }
+      }
+    } finally {
+      depth--;
+      patient = outer;
+    }
+    if (count) handed = start;
+  }
+  renderer.adopt = take;
+  renderer.settled = idle;
+  follow();
+
+  const { render, renderBufferDirect } = renderer;
+  renderer.renderBufferDirect = function (camera, scene, geometry, next, object, group) {
+    material = next;
+    // The stored city, for one, stands in for everything else.
+    vital = object.userData.vital;
+    // Meshes that finish their own draw afterwards look at this first.
+    renderer.missed = false;
+    if (city && !vital && minor(object)) {
+      renderer.missed = true;
+      return;
+    }
+    try {
+      renderBufferDirect.call(renderer, camera, scene, geometry, next, object, group);
+      if (shown.has(next)) return;
+      shown.add(next);
+      fresh = true;
+    } catch (reason) {
+      if (reason !== later) throw reason;
+      skipped++;
+      renderer.missed = true;
+    }
+  };
+  renderer.render = function (root, camera) {
+    if (programs !== renderer.info.programs) follow();
+    if (!depth) take();
+    const outer = patient, before = skipped, inner = city;
+    city = views.includes(root);
+    depth++;
+    // Behind the title no pass is worth stopping the driver for: it builds the
+    // others meanwhile, and nobody misses a shadow.
+    patient = hurry() || views.includes(root);
+    try {
+      render.call(renderer, root, camera);
+    } finally {
+      patient = outer;
+      city = inner;
+      depth--;
+    }
+    if (fresh) {
+      fresh = false;
+      renderer.hold();
+    }
+    if (skipped !== before) missed(root);
+  };
+}

@@ -78,22 +78,37 @@ export function packKit(names, tiles) {
   }
   return bytes;
 }
-export function unpackKit(buffer) {
+// Tiles are decoded on request. A visit needs a few of several hundred.
+export function openKit(buffer) {
   const size = new DataView(buffer).getUint32(0, true);
   const { names, tiles } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size)));
   const count = tiles.reduce((n, [, length]) => n + length, 0);
   if (4 + size + 6 * count + 2 * pad(count) !== buffer.byteLength) throw Error("Invalid street kit");
   const [x, z, variant, yaw, kind] = fields(count).map((plane) => plane(buffer, 4 + size));
-  const pieces = new Map();
-  let i = 0;
+  const spans = new Map(), read = new Map();
+  let first = 0;
   for (const [key, length] of tiles) {
-    const rows = [];
-    let u = 0;
-    for (let j = 0; j < length; j++, i++) {
-      u += x[i];
-      rows.push({ x: u / unit, z: z[i] / unit, yaw: (yaw[i] * 2 * Math.PI) / turn, kind: kind[i], variant: variant[i] });
-    }
-    pieces.set(key, rows);
+    spans.set(key, [first, length]);
+    first += length;
   }
-  return { names, pieces };
+  return {
+    names,
+    keys: () => spans.keys(),
+    rows(key) {
+      let rows = read.get(key);
+      if (rows || !spans.has(key)) return rows;
+      const [start, length] = spans.get(key);
+      rows = [];
+      for (let i = start, u = 0; i < start + length; i++) {
+        u += x[i];
+        rows.push({ x: u / unit, z: z[i] / unit, yaw: (yaw[i] * 2 * Math.PI) / turn, kind: kind[i], variant: variant[i] });
+      }
+      read.set(key, rows);
+      return rows;
+    },
+  };
+}
+export function unpackKit(buffer) {
+  const { names, keys, rows } = openKit(buffer);
+  return { names, pieces: new Map(Array.from(keys(), (key) => [key, rows(key)])) };
 }

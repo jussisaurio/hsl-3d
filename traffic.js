@@ -2,6 +2,8 @@ import { workerJob } from "./infrastructure/worker-job.js";
 import { uploadSlot } from "./uploads.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
+import { compileCity } from "./optics.js";
+import { warmup } from "./presentation/warmup-state.js";
 import * as T from "three";
 import { streetTraffic } from "./application/street-traffic.js";
 import { trafficRange } from "./application/street-frame.js";
@@ -27,8 +29,7 @@ async function buildModels() {
   return Object.values(carLevels()).map(indexVehicle);
 }
 
-// `primed` links the programs of an object and draws it once off screen.
-export function roadTraffic(scene, renderer, primed) {
+export function roadTraffic(scene, skyline, renderer, camera, quality) {
   let drive, fleet, sample, parked, cycles, deliver, actors;
   const road = [];
   const compact = compactDevice();
@@ -36,7 +37,8 @@ export function roadTraffic(scene, renderer, primed) {
   // Start the tiny sampler before survey downloads fill the request queue.
   const routes = fetch("/traffic.json").then((r) => r.json());
   const sampled = sampleRoutes(routes);
-  const prepared = Promise.all([import("./car-fleet.js"), routes]).then(async ([{ carFleet }]) => {
+  const prepared = Promise.all([import("./car-fleet.js"), routes]).then((parts) => warmup.follow(() => prepare(parts)));
+  async function prepare([{ carFleet }]) {
     const late = new Promise((resolve) => setTimeout(resolve, 6000)).then(() => null);
     const models = (await Promise.race([delivered, late])) ?? (await buildModels());
     // Compile while the worker samples the routes. Landmark geometry can
@@ -44,12 +46,15 @@ export function roadTraffic(scene, renderer, primed) {
     await uploadSlot(32);
     const group = new T.Group();
     const fleet = carFleet(group, models, compact);
+    if (renderer.extensions.has("KHR_parallel_shader_compile"))
+      compileCity(renderer, group, camera, quality(), scene);
     renderer.initTexture(fleet.map);
-    await primed(group);
     return { group, fleet };
-  });
+  }
+  // All of it joins the scene inside one `follow`, so that the first minute
+  // links and draws every kind once while the camera still waits.
   Promise.all([prepared, sampled, routes])
-    .then(async ([{ group, fleet: ready }, cars, routes]) => {
+    .then(([{ group, fleet: ready }, cars, routes]) => warmup.follow(async () => {
       await uploadSlot(32);
       const loadPrediction = async (advance) => {
         if (navigator.connection?.saveData) return;
@@ -63,9 +68,14 @@ export function roadTraffic(scene, renderer, primed) {
       performance.mark("hsl-traffic", { detail: cars.length });
       const { kerbside } = await import("./parked-cars.js");
       const { streetCycles } = await import("./street-cycles.js");
-      cycles = await streetCycles(fleet, primed);
-      parked = await kerbside(fleet, cycles);
-    })
+      const bikes = await streetCycles(fleet, (part) => {
+        if (renderer.extensions.has("KHR_parallel_shader_compile"))
+          compileCity(renderer, part, camera, quality(), scene);
+        group.add(part);
+      });
+      parked = await kerbside(fleet, bikes);
+      cycles = bikes;
+    }))
     .catch((e) => console.warn("Simulated traffic unavailable", e));
   return {
     prepare(meshes) {

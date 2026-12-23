@@ -31,8 +31,8 @@ export function rideRenderTransform({ fine, old, images, main }) {
       return old + "\nexport {renderCity as controlCity};";
     if (!id.endsWith("/main.js")) return;
     if (images) {
-      assert(src.includes("if (next !== quality && !navigating())"));
-      src = src.replace("if (next !== quality && !navigating())", "if(false)");
+      assert(src.includes("if (nextQuality !== mapView.quality && !navigating())"));
+      src = src.replace("if (nextQuality !== mapView.quality && !navigating())", "if(false)");
     }
     const body = cityDraw(src);
     const reference = fine ? "window.oldStride=true;\n" + body : control;
