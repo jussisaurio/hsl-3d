@@ -16,12 +16,12 @@ const ivory = 0xefece0,
   gray = 0xb3bfc0,
   steel = 0x6f7a7c,
   deck = 0x747e7d,
-  green = 0x4f7567,
+  green = 0x59706a,
   ink = 0x152430,
   rubber = 0x1b1d1f,
   rust = 0x8c372c,
   orange = 0xeb7232,
-  teak = 0xa58458,
+  teak = 0x94836a,
   glass = 0x213d52,
   lamp = 0xffe6c2;
 // Longitudinal fraction, half-breadth, flare, and rise of the deck edge.
@@ -333,7 +333,7 @@ export function hullGeometry(kind, near) {
     bulwark(-0.18, 0.75, ink, 5);
     if (near) {
       for (const s of sides) {
-        for (let j = 0; j < 7; j++) tyre(s, 5.02, 1.42, -4.6 + j * 2.15, 0.5);
+        for (let j = 0; j < 7; j++) tyre(s, 5.39, 1.5, -4.6 + j * 2.15, 0.5);
         rail([[s * 3.4, 5, 0.4], [s * 3.4, 5, 4.2]], 0.95, 1.2);
         rail(edge(s, 0, 0.42), 0.8, 1.5);
         drum(s * 0.75, 2, 11.4, 0.2, 1.1, ink);

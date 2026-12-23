@@ -41,7 +41,9 @@ function shipMaterial() {
       vec3 fill=daylight?vec3(.54,.61,.69)+.15*n.y+vec3(.03,.06,.06)*max(0.,-n.y):vec3(.155,.215,.33)+.07*n.y;
       vec3 light=fill+vec3(.62,.54,.42)*sun;
       vec3 c=paint;
-      float u=abs(n.x)>abs(n.z)?local.z:local.x;
+      // Pick the wall's own axis in ship space, whatever the heading.
+      vec3 wall=abs(cross(dFdx(local),dFdy(local)));
+      float u=wall.x>wall.z?local.z:local.x;
       float a=fwidth(u)+.0001, b=fwidth(local.y)+.0001;
       float gloss=.0;
       if(kind==3.){
@@ -71,7 +73,9 @@ function shipMaterial() {
         vec2 st=vec2(u/bay,(local.y-row.y)/row.x);
         vec2 at=fract(st), cell=abs(at-.5);
         vec2 blur=min(vec2(.49),.5*vec2(a/bay,b/row.x)+.001);
-        float rnd=fract(52.982*fract(dot(floor(st),vec2(.06711,.005837))));
+        // A glazed storey is one row of panes, wherever its sill sits.
+        vec2 room=vec2(floor(st.x),kind==1.?floor(local.y/9.):floor(st.y));
+        float rnd=fract(52.982*fract(dot(room,vec2(.06711,.005837))+.37));
         float home=fract(rnd*7.31);
         vec3 mirror=reflect(-ray,n);
         float fresnel=.06+.94*pow(1.-max(0.,dot(ray,n)),5.);
@@ -83,14 +87,14 @@ function shipMaterial() {
         if(wide){
           // Loggias: slab edge, party walls, a glass front and a dark recess.
           float slab=1.-smoothstep(.075-blur.y,.075+blur.y,at.y);
-          float wall=smoothstep(.455-blur.x,.455+blur.x,cell.x);
+          float party=smoothstep(.455-blur.x,.455+blur.x,cell.x);
           float front=1.-smoothstep(.40-blur.y,.40+blur.y,at.y);
           float rim=(1.-smoothstep(.012,.012+2.*blur.y,abs(at.y-.41)))*(1.-smoothstep(.05,.3,blur.y));
           float shade=mix(.34,.62,smoothstep(.95,.3,at.y));
           vec3 inside=mix(c*shade*light,pane,(1.-smoothstep(.30-blur.x,.30+blur.x,abs(at.x-.44)))*(1.-smoothstep(.78-blur.y,.78+blur.y,at.y)));
           vec3 balustrade=mix(inside,sky*vec3(.72,.86,.88)+vec3(.02,.05,.05),daylight?.42:.12);
           vec3 cabin=mix(inside,balustrade,front);
-          cabin=mix(cabin,c*light,max(rim*.8,max(slab,wall)));
+          cabin=mix(cabin,c*light,max(rim*.8,max(slab,party)));
           c=cabin;
         }else{
           float mask=kind==1.?1.-smoothstep(.465-blur.x,.465+blur.x,cell.x):
