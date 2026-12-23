@@ -28,7 +28,9 @@ const layers = {
     [2, { class: "secondary" }, road(304)],
     [2, { class: "motorway" }, road(1000)],
     [3, { class: "path", subclass: "pedestrian" }, box(600, 500, 60, 60)],
-    [2, { class: "service" }, [{ x: 560, y: 530 }, { x: 700, y: 530 }]]),
+    [2, { class: "service" }, [{ x: 560, y: 530 }, { x: 700, y: 530 }]],
+    [2, { class: "path", subclass: "footway" }, [{ x: 600, y: 230 }, { x: 700, y: 230 }]],
+    [2, { class: "path", subclass: "footway" }, [{ x: 317, y: 200 }, { x: 317, y: 400 }]]),
 };
 const { cover: map, picture } = paintCover(layers);
 const index = (x, y) => Math.floor((y * coverSide) / tileSize) * coverSide + Math.floor((x * coverSide) / tileSize);
@@ -42,6 +44,7 @@ test("streets, squares and lawns get their mapped surfaces", () => {
   assert.equal(at(304, 330), cover.yard);
   assert.equal(at(311, 330), cover.slabs);
   assert.equal(at(650, 250), cover.grass);
+  assert.equal(at(650, 230), cover.yard, "a footway crosses the lawn");
   assert.equal(at(1010, 600), cover.yard, "no pavement beside a motorway");
   assert.equal(at(630, 540), cover.fan);
   assert.equal(at(630, 530), cover.fan, "a drive does not cut through a square");

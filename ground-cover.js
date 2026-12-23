@@ -67,20 +67,23 @@ function fillGaps(plan) {
     else if (plan[i] & built) seen[i] = 1;
   for (let i = 0; i < seen.length; i++) {
     if (seen[i]) continue;
-    let top = 0, size = 0, open = false, walls = 0;
+    let top = 0, size = 0, open = false, walls = 0, edge = 0;
     stack[top++] = i;
-    seen[i] = 1;
+    seen[i] = 2;
     while (top) {
       const k = stack[--top], x = k % n;
       region[size++] = k;
       if (!x || x === n - 1 || k < n || k >= n * (n - 1)) { open = true; continue; }
       for (const j of [k - 1, k + 1, k - n, k + n])
-        if (!seen[j]) seen[j] = 1, stack[top++] = j;
-        else if (plan[j] & built) walls++;
+        if (!seen[j]) seen[j] = 2, stack[top++] = j;
+        else if (seen[j] === 1) {
+          edge++;
+          if (plan[j] & built) walls++;
+        }
     }
     const metres2 = size / metre ** 2;
-    // Slivers between two pavements belong to them.
-    if (metres2 < 700 && walls < 1.2 * Math.sqrt(size)) {
+    // Slivers and strips along a pavement belong to it.
+    if (walls < 0.5 * edge && (metres2 < 700 || size < 4.5 * edge)) {
       for (let j = 0; j < size; j++) kinds[region[j]] = cover.slabs;
       continue;
     }
@@ -133,20 +136,31 @@ export function paintCover(layers) {
   each("building", (path, p) => { if (!p.hide_3d) fill(path, 0, "#f00"); });
   each("water", (path) => fill(path, 0));
   function paint() {
+    const planted = new Path2D();
     each("landuse", (path, p) => {
-      if (land[p.class]) fill(path, land[p.class]);
+      if (!land[p.class]) return;
+      fill(path, land[p.class]);
+      planted.addPath(path);
     });
     each("landcover", (path, p) => {
       const kind = p.class === "rock" ? cover.rock : p.class === "sand" ? cover.gravel : cover.grass;
       fill(path, kind);
       // Neighbouring beds were digitised with slivers between them.
       stroke(path, kind, 1);
+      planted.addPath(path);
     });
     const walk = (p) => p.class === "path" && !p.brunnel && p.subclass !== "steps";
+    // A plain footway shows among planting. On paving it has no surface of
+    // its own, and the plan leaves it to the ground around it.
     for (const { path, p } of roads)
-      if (walk(p))
-        stroke(path, p.surface === "unpaved" ? cover.gravel : p.subclass === "pedestrian" ? cover.slabs : cover.yard,
-          p.subclass === "pedestrian" ? 4.5 : 2.8);
+      if (walk(p) && p.subclass === "pedestrian") stroke(path, p.surface === "unpaved" ? cover.gravel : cover.slabs, 4.5);
+    if (!planning) {
+      c.save();
+      c.clip(planted);
+      for (const { path, p } of roads)
+        if (walk(p) && p.subclass !== "pedestrian") stroke(path, p.surface === "unpaved" ? cover.gravel : cover.yard, 2.8);
+      c.restore();
+    }
     for (const { path, p, width } of roads) {
       if (p.class === "rail") stroke(path, cover.ballast, 4.6);
       if (width > 5 && width < 13) stroke(path, cover.slabs, width + 9, "#00f");
