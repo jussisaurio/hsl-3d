@@ -2,8 +2,9 @@ import { thigh, shin, hipHeight, setLeg } from "../domain/pedestrian-rig.js";
 import { sit, clearShelter } from "./shelter-life.js";
 // Feet travel backwards at ground speed during stance. Solve the knee
 // and hip in the sagittal plane, then rotate the shoe around its ankle.
-const stance = 0.53,
-  cycle = 1.27;
+// A runner spends less of a longer stride on the ground.
+const cycle = 1.27;
+export const stride = cycle;
 const tau = Math.PI * 2;
 const clamp = (t) => Math.max(0, Math.min(1, t));
 function smooth(t) {
@@ -12,9 +13,12 @@ function smooth(t) {
 }
 export function pose(p, out) {
   const phase = p.phase % 1,
-    amount = p.walk;
+    amount = p.walk,
+    run = p.run || 0,
+    stance = 0.53 - 0.17 * run,
+    cycle = stride + 0.95 * run;
   const dip = 0.5 + 0.5 * Math.cos(tau * 2 * (phase - 0.022));
-  const lift = -0.008 - 0.046 * dip * amount;
+  const lift = -0.008 - (0.046 + 0.03 * run) * dip * amount;
   out.lift = lift;
   for (let side = 0; side < 2; side++) {
     const t = (phase + 0.5 * side) % 1;
@@ -29,7 +33,7 @@ export function pose(p, out) {
       // Hermite return, matching the heel's incoming and outgoing velocity.
       z = cycle * (smooth(u) - u * (1 - stance) - stance / 2);
       angle = 0.43 + 0.29 * Math.sin(Math.PI * u) - 0.605 * smooth(u / 0.86);
-      y = 0.075 * Math.sin(Math.PI * u) ** 2;
+      y = (0.075 + 0.2 * run * (1 - u)) * Math.sin(Math.PI * u) ** 2;
     }
     z *= amount;
     angle *= amount;
@@ -55,10 +59,10 @@ export function pose(p, out) {
 // Progress is counted in metres at full speed. Speeding up or slowing down
 // takes ramp of them over half that distance, and turning round on the
 // spot takes pivot, so nobody darts to a halt or slides through a turn.
-const ramp = 1.3,
-  pivot = 1.3;
+export const ramp = 1.3;
+const pivot = 1.3;
 const lead = (ramp + pivot) / 2;
-const eased = (u) => (u <= 0 ? 0 : u < ramp ? (u * u) / (2 * ramp) : u - ramp / 2);
+export const eased = (u) => (u <= 0 ? 0 : u < ramp ? (u * u) / (2 * ramp) : u - ramp / 2);
 const lap = (p) => 2 * (p.length + 2 * lead) + (p.rest ? p.rest + ramp : 0);
 
 // Start a walker so that they pass a point of the lane at a given time.
@@ -67,10 +71,23 @@ export function enterLane(p, at, time) {
   p.start = (((at + lead - time * p.speed) % period) + period) % period;
 }
 
+// A runner gains on the clock for a while and keeps the lead afterwards.
+function hasten(p) {
+  const goal = p.chase ? Math.max(0, 2.9 / p.speed - 1) : 0;
+  p.haste += (goal - p.haste) * (1 - Math.exp(-2 * p.dt));
+  if (!p.chase && p.haste < 0.004) p.haste = 0;
+  p.start += p.haste * p.speed * p.dt;
+}
+
 // The lane is the long-term route. Local offsets let walkers pass without
 // moving the corridor, accumulating drift or depending on the camera yaw.
 // Members of a party share a lap, so a companion stays beside the leader.
 export function locate(p, time) {
+  const dt = time - p.time;
+  p.dt = dt > 0 && dt < 0.2 ? dt : 0;
+  p.time = time;
+  if (p.chase || p.haste) hasten(p);
+  const speed = p.haste ? p.speed * (1 + p.haste) : p.speed;
   const way = p.length + 2 * lead;
   let u = (p.start + time * p.speed) % lap(p);
   let gait = 1,
@@ -96,9 +113,6 @@ export function locate(p, time) {
   }
   const end = Math.min(u, Math.abs(u - way), 2 * way - u);
   const turning = halt ? 0 : 1 - smooth(end / (pivot / 2 + 0.3));
-  const dt = time - p.time;
-  p.dt = dt > 0 && dt < 0.2 ? dt : 0;
-  p.time = time;
   p.dir =
     p.yaw +
     (sign < 0 ? Math.PI : 0) +
@@ -106,12 +120,13 @@ export function locate(p, time) {
     // A pair stops to face each other.
     p.face * halt * 1.25;
   // Shorter steps at lower speed. The feet still cover the same ground.
-  p.walk = Math.sqrt(gait * Math.min(1, p.speed / 1.3));
+  p.walk = Math.sqrt(gait * Math.min(1, speed / 1.3));
+  p.run = gait * smooth((speed - 1.9) / 0.8);
   // Small steps carry a turn on the spot.
   p.shuffle = Math.min(1, 4 * Math.max(turning * (1 - turning), halt * (1 - halt)));
   p.walk = Math.max(p.walk, 0.26 * p.shuffle);
-  p.vx = sign * p.dx * p.speed * gait;
-  p.vz = sign * p.dz * p.speed * gait;
+  p.vx = sign * p.dx * speed * gait;
+  p.vz = sign * p.dz * speed * gait;
   p.ax = p.x + p.dx * d + p.dz * p.offset;
   p.az = p.z + p.dz * d - p.dx * p.offset;
   if (!p.dt) {
@@ -165,7 +180,8 @@ function pair(a, b, x, z) {
 function separate(a, b) {
   const dx = a.px - b.px,
     dz = a.pz - b.pz;
-  const min = 0.337 * (a.size + b.size);
+  // A child gets the room of an adult, except from the hand it holds.
+  const min = 0.337 * (a.mate === b ? a.size + b.size : Math.max(0.872, a.size) + Math.max(0.872, b.size));
   const d2 = dx * dx + dz * dz;
   if (d2 >= min * min || Math.abs(a.raise - b.raise) > 0.38) return;
   const d = Math.sqrt(d2);
@@ -190,7 +206,38 @@ export function poseWalker(p, out) {
   else pose(p, out);
 }
 
-export function steer(people) {
+// Walkers make room for the player and glance up as they come near. The
+// player takes part as someone who gives way to nobody.
+const sees = 4.2;
+function regard(p, visitor) {
+  const dx = visitor.px - p.px, dz = visitor.pz - p.pz, d2 = dx * dx + dz * dz;
+  if (d2 > sees * sees) {
+    if (d2 > 7 * 7) p.glance = -Infinity;
+    return false;
+  }
+  if (p.glance === -Infinity) p.glance = p.time ?? 0;
+  return true;
+}
+// Radians to turn the head, in the direction the figure shader counts them.
+function glanceAt(p, visitor) {
+  const angle = p.dir + p.lean - Math.atan2(visitor.px - p.px, visitor.pz - p.pz);
+  const turn = Math.atan2(Math.sin(angle), Math.cos(angle));
+  return Math.abs(turn) < 1.7 ? Math.max(-1.1, Math.min(1.1, turn)) : 0;
+}
+// Join the inner hands of a pair, whichever way they face.
+function joinHands(p) {
+  const q = p.mate, yaw = p.dir + p.lean, c = Math.cos(yaw), s = Math.sin(yaw);
+  const dx = q.px - p.px, dz = q.pz - p.pz;
+  const x = dx * c - dz * s, z = dx * s + dz * c;
+  const gap = Math.sqrt(dx * dx + dz * dz);
+  const hold = q.time === p.time ? smooth((1.02 - gap) / 0.16) * smooth((0.42 - Math.abs(z)) / 0.2) : 0;
+  p.grip[0] = Math.sign(x) * hold;
+  p.grip[1] = (0.5 * x) / p.size;
+  p.grip[2] = (p.size < 0.8 || q.size < 0.8 ? 0.77 : 0.83) / p.size;
+  p.grip[3] = (0.5 * z) / p.size + 0.03;
+}
+
+export function steer(people, visitor) {
   let used = 0, pairs = 0;
   for (const p of people) {
     const x = Math.floor(p.ax / 4), z = Math.floor(p.az / 4);
@@ -213,6 +260,22 @@ export function steer(people) {
     cells[key] = p;
   }
   for (let i = 0; i < used; i++) cells[touched[i]] = null;
+  if (visitor) {
+    visitor.avoidX = visitor.avoidZ = 0;
+    for (const p of people) {
+      if (p.seated || p.riding || p.route || Math.abs(p.raise) > 0.7) continue;
+      const seen = regard(p, visitor);
+      if (seen && !p.locked) {
+        pair(p, visitor, p.ax - visitor.px, p.az - visitor.pz);
+        left[pairs] = p;
+        right[pairs++] = visitor;
+      }
+      if (p.watch) continue;
+      // A look of a second or two, not a stare.
+      const goal = seen && p.time - p.glance < 1.3 + 1.2 * p.hair ? glanceAt(p, visitor) : 0;
+      p.gaze += (goal - p.gaze) * (1 - Math.exp(-p.dt * 5));
+    }
+  }
   for (const p of people) {
     const w = p.dt ? 1 - Math.exp(-p.dt * 6.4) : 1;
     const offset2 = p.avoidX * p.avoidX + p.avoidZ * p.avoidZ;
@@ -239,7 +302,7 @@ export function steer(people) {
         z = p.pz - p.lastZ;
       const length = Math.sqrt(x * x + z * z);
       if (!p.route)
-        p.phase = (p.phase + Math.min(length, 2 * p.dt) / (cycle * p.size * Math.max(0.3, p.walk)) +
+        p.phase = (p.phase + Math.min(length, (2 + 2 * p.run) * p.dt) / ((cycle + 0.95 * p.run) * p.size * Math.max(0.3, p.walk)) +
           0.9 * p.dt * p.shuffle) % 1;
       const angle = Math.atan2(x, z) - p.dir;
       const correction = Math.max(
@@ -249,4 +312,5 @@ export function steer(people) {
       p.lean += (correction * p.walk - p.lean) * (1 - Math.exp(-p.dt * 7));
     } else p.lean = 0;
   }
+  for (const p of people) if (p.mate) joinHands(p);
 }

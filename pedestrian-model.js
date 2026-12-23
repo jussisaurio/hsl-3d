@@ -204,6 +204,11 @@ export function assemblePerson(close) {
       z,
     ]);
 
+  // Wheels or paws of whatever a figure brings along, otherwise unseen.
+  const drums = (rows, steps) => {
+    for (let i = 0; i < 4; i++)
+      loft(35, i, rows, steps, ([x, r], s, c) => [x, 1.1 + r * c, r * s]);
+  };
   if (close) {
     rings(0, 0, 0, 0, coat, 16, 0.86);
     head({
@@ -214,6 +219,7 @@ export function assemblePerson(close) {
         add(new T.IcosahedronGeometry(1, 0).scale(w, h, d), x, y, z, part.joint),
     });
     wardrobe({ rings, add });
+    drums([[-0.02, 0], [-0.02, 0.1], [0.02, 0.1], [0.02, 0]], 8);
     // Case and inset display are posed with the right hand.
     for (const [part, w, h, d, y, z] of [
       [40, 0.074, 0.011, 0.147, 0.845, 0.083],
@@ -223,9 +229,9 @@ export function assemblePerson(close) {
     neckline(collar, 14);
     rings(3, 0, 0, -0.165, backpack, 12, 0.72);
     for (const side of [-1, 1]) {
-      rings(4, side, side * 0.088, 0, trouser, 12);
+      rings(4, side, side * 0.088, 0, trouser, 11);
       shoes(side, shoe, 10);
-      rings(7, side, side * 0.19, 0, sleeve, 11);
+      rings(7, side, side * 0.19, 0, sleeve, 10);
       rings(9, side, side * 0.19, 0, hand, 9);
       rings(9, side, side * 0.19, 0, thumb, 5);
     }
@@ -281,12 +287,13 @@ export function assemblePerson(close) {
   );
   // The folded hood is the largest thing that would vanish at this range.
   rings(26, 0, 0, -0.106, pick(hood, 1, 3, 6), 5);
-  neckline(pick(collar, 0, 2, 4), 7);
+  neckline(pick(collar, 0, 2, 4), 6);
+  drums([[-0.02, 0.1], [0.02, 0.1]], 3);
   rings(3, 0, 0, -0.165, pick(backpack, 1, 3, 5), 6, 0.72);
   for (const side of [-1, 1]) {
-    rings(4, side, side * 0.088, 0, pick(trouser, 1, 3, 5, 8, 12), 5);
-    shoes(side, pick(shoe, 1, 3, 6, 9), 5);
-    rings(7, side, side * 0.19, 0, pick(sleeve, 1, 3, 6, 8, 11), 5);
+    rings(4, side, side * 0.088, 0, pick(trouser, 1, 5, 8, 12), 5);
+    shoes(side, pick(shoe, 0, 2, 5, 8, 10), 4);
+    rings(7, side, side * 0.19, 0, pick(sleeve, 1, 3, 6, 8, 11), 4);
     rings(9, side, side * 0.19, 0, pick(hand, 0, 2, 5), 4);
   }
   return mergeGeometries(parts);

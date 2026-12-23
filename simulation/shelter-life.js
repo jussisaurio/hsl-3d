@@ -159,7 +159,7 @@ export function createShelterLife() {
 export function sit(p, out) {
   // Bench top 57 cm, floor 7.4 cm. Fix pelvis height independently
   // of stature and solve hip flexion for two different ankle positions.
-  const pelvis = (bench.top - slab.top) / p.size + 0.099;
+  const pelvis = (p.seat || bench.top - slab.top) / p.size + 0.099;
   out.lift = pelvis - 0.93;
   for (let leg = 0; leg < 2; leg++) {
     const shin = leg ? -0.268 : 0.096;

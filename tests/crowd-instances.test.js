@@ -34,6 +34,9 @@ for (const role of ["near", "middle", "far"]) {
         coat: [1, 0, 0.5],
         phase: 0,
         walk: 1,
+        run: 0.5,
+        prop: 3,
+        gaze: -0.75,
         skin: 0.25,
         hair: 0.5,
       };
@@ -60,14 +63,16 @@ for (const role of ["near", "middle", "far"]) {
         assert.deepEqual(values(mesh, "origin", i - 1), [0, 0, 0]);
       }
       assert.deepEqual(values(body, "shoes", 2), [3, 6, -0.25, 19]);
-      assert.deepEqual(values(body, "grade", 2), [0.25, -0.125]);
-      assert.deepEqual(values(shadow, "pavement", 7), [0.25, -0.125, -0.25]);
+      assert.deepEqual(values(body, "grade", 2), [0.25, -0.125, 3, -0.75]);
+      // Above one, the figure runs.
+      assert.equal(values(body, "gait", 2)[1], 1.5);
+      assert.deepEqual(values(shadow, "pavement", 7), [0.25, -0.125, -0.25, 3]);
       assert.deepEqual(values(body, "grip", 2), frame.grip);
       p.bench = { pose: { turn: -0.5, focus: 1, open: 0.25 } };
       frame.ground = 0;
       draw();
       assert.deepEqual(values(body, "grip", 2), [0, -0.5, 1, 0.25]);
-      assert.deepEqual(values(shadow, "pavement", 7), [0, 0, -0.25]);
+      assert.deepEqual(values(shadow, "pavement", 7), [0, 0, -0.25, 3]);
       p.bench = undefined;
       frame.grip = null;
       draw();

@@ -2,6 +2,7 @@ import { CrowdBatch, closeLimit, crowdLimit, pedestrianFrame, writePedestrian } 
 import { hipHeight, thigh, shin } from "./domain/pedestrian-rig.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { crowdRange } from "./domain/street.js";
+import { bringsLoad, props } from "./domain/street-life.js";
 import { createCrowdDrawList } from "./crowd-draw.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { outsideView, walkerWardrobeRange } from "./visibility.js";
@@ -31,6 +32,8 @@ const lensNear = { value: 1 };
 const uniforms = { crowdExtent, lensNear, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
 // How warmly people dress: 0 in July, 1 in January or on snow.
 const chill = { value: 1 };
+// Share of people who would sit down outside.
+export const mildness = () => 1 - 0.85 * Math.min(1, Math.max(0, chill.value));
 const shader = new T.ShaderMaterial({
   uniforms: { ...uniforms, ...portraits, chill },
   vertexShader: walkerVertex,
@@ -110,13 +113,16 @@ const shade = new T.ShaderMaterial({
   side: T.DoubleSide,
   vertexShader: `
  attribute vec4 legs;
- attribute vec3 origin,axisScale,pavement;
+ attribute vec3 origin,axisScale;
+ attribute vec4 pavement;
  varying vec2 offset;
  flat varying vec3 foot;
  flat varying vec4 knees,ankles,soles;
  flat varying vec2 weight;
  flat varying vec2 forward;
  flat varying float size;
+ flat varying vec4 load;
+ flat varying vec2 bulk;
  void main(){
    foot=origin;
    forward=axisScale.yx;
@@ -136,8 +142,19 @@ const shade = new T.ShaderMaterial({
    soles=ankles-vec4(sun*elevation.x,sun*elevation.y);
    weight=1.-smoothstep(vec2(.104),vec2(.174),elevation);
    offset=position.xz;
-   vec3 surface=foot+position;
-   surface.y+=dot(offset,pavement.xy);
+   // What stands beside or ahead: a line on the ground, its radius and height.
+   bulk=vec2(0.);
+   load=vec4(9.);
+   if(pavement.w>.5&&pavement.w<3.5){
+     float moving=smoothstep(.02,.2,max(abs(legs.x-legs.z),max(abs(legs.y),abs(legs.w))));
+     vec3 line=pavement.w<1.5?vec3(.27,mix(-.1,-.72,moving),mix(-.18,-.95,moving)):
+               pavement.w<2.5?vec3(0.,.5,1.1):vec3(.44,-.08,.36);
+     bulk=pavement.w<1.5?vec2(.13,.35):pavement.w<2.5?vec2(.27,.65):vec2(.1,.3);
+     vec2 across=vec2(axisScale.x,-axisScale.y)*line.x;
+     load=vec4(across+forward*line.y,across+forward*line.z);
+     offset=(offset-vec2(-.52,-.42))*1.4+vec2(-.52,-.42)*.7+.5*(load.xy+load.zw);
+   }
+   vec3 surface=foot+vec3(offset.x,position.y+dot(offset,pavement.xy),offset.y);
    gl_Position=projectionMatrix*viewMatrix*vec4(surface,1.);
  }`,
   fragmentShader: `
@@ -148,6 +165,8 @@ const shade = new T.ShaderMaterial({
  flat varying vec2 weight;
  flat varying vec2 forward;
  flat varying float size;
+ flat varying vec4 load;
+ flat varying vec2 bulk;
  ${sunlightGLSL}
  ${lensFade}
  ${crowdFade}
@@ -163,6 +182,7 @@ const shade = new T.ShaderMaterial({
      float reach=.235*size+.057;
      vec2 lo=min(vec2(-.541),min(soles.xy,soles.zw)-reach);
      vec2 hi=max(vec2(.541),max(soles.xy,soles.zw)+reach);
+     if(bulk.x>0.){lo=min(lo,min(load.xy,load.zw)-.6);hi=max(hi,max(load.xy,load.zw)+.6);}
      if(any(lessThan(offset,lo))||any(greaterThan(offset,hi))){
        gl_FragColor=vec4(0.);
        return;
@@ -172,12 +192,14 @@ const shade = new T.ShaderMaterial({
    float ao=.28*(1.-smoothstep(.0,.54,length(offset)));
    float contact=max(weight.x*capsule(soles.xy-.062*forward,soles.xy+.146*forward,.089,.056),
                      weight.y*capsule(soles.zw-.062*forward,soles.zw+.146*forward,.089,.056));
+   if(bulk.x>0.)ao=max(ao,.4*capsule(load.xy,load.zw,bulk.x,.12));
    float shadow=0.;
    if(daylight){
      float light=exposureAt(foot+vec3(0.,1.,0.),vec3(0.,1.,0.),1.);
      float upper=max(capsule(.85*d,1.39*d,.239,.088),capsule(1.47*d,1.68*d,.128,.083));
      float lower=max(capsule(.93*d,knees.xy,.116,.06),capsule(.93*d,knees.zw,.116,.06));
      lower=max(lower,max(capsule(knees.xy,ankles.xy,.082,.041),capsule(knees.zw,ankles.zw,.082,.041)));
+     if(bulk.x>0.)upper=max(upper,capsule(load.xy+bulk.y*d,load.zw+bulk.y*d,bulk.x,.07));
      shadow=.45*max(upper,lower)*light*min(1.,sunLight.r);
    }
    gl_FragColor=vec4(.023,.037,.058,max(ao+.63*contact,shadow)*pedestrianCoverage(foot.xz)*lensCoverage(foot));
@@ -339,7 +361,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     const mid = close && middleWalker && !record.fine;
     const batch = mid ? middleWalker : close ? closeWalker : walker,
       i = mid ? middle++ : close ? near++ : far++;
-    frame.grip = p.bench
+    frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
       : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
     writePedestrian(batch, i, shadows, n, p, frame);
