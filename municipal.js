@@ -88,9 +88,6 @@ void main(){
  // Soffits and the undersides of bridges between houses.
  else c=vec3(.36,.355,.35)*(daylight?vec3(.62,.70,.82)*ambient+vec3(.68,.57,.41)*facing*exposure:vec3(.15,.20,.335));
  float sun=facing*exposure;
- #ifdef SNOW
- c=snowOn(c,n,daylight?sun:0.,world.xz);
- #endif
  #ifdef WEST_OFFICES
  c=westOffices(c,world,n,view);
  #endif
@@ -106,6 +103,9 @@ void main(){
  #endif
  #ifdef WEST_TERMINAL
  if(placeholder)c=westFinish(c,world,n,view,sun,openSky);
+ #endif
+ #ifdef SNOW
+ c=snowOn(c,n,daylight?sun:0.,world.xz);
  #endif
  gl_FragColor=vec4(airlight(eye,c),1.);
 }`;

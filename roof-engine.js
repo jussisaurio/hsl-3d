@@ -127,7 +127,7 @@ vec3 roofing(float id,vec3 world,vec3 n,vec3 toEye,float exposure,float ambient)
    }
  }else if(${is("sedum")}){
    float patchy=.5*textureGrad(grain,p/210.,gx/210.,gy/210.).r-.25;
-   albedo=mix(albedo,vec3(.36,.24,.16),clamp(.12+1.5*patchy,0.,.4));
+   albedo=mix(albedo,vec3(.36,.24,.16),clamp(.08+1.1*patchy,0.,.28));
    albedo=mix(albedo,vec3(.40,.42,.23),clamp(.7*blot-.5*patchy,0.,.35))*(1.+1.3*grit);
    albedo=mix(albedo,vec3(.52,.50,.47)*(1.+grit),within(verge,.3,.85,foot));
  }else if(${is("deck")}){

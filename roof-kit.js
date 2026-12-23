@@ -134,7 +134,7 @@ export function roofKit(planes, { vertices: v, indices }) {
         busy.push([u, w, wide / 2 + 0.4]);
         const p = at(u, w), high = line[1] + 0.75 + 0.5 * roll(n + 64), base = p[1] - 0.75;
         const clad = seed * 17 % 1;
-        const stack = clad < 0.45 ? [0.47, 0.25, 0.19] : clad < 0.7 ? [0.68, 0.62, 0.53] : plane.color.map((c) => c * 0.9 + 0.03);
+        const stack = clad < 0.45 ? [0.47, 0.25, 0.19] : clad < 0.7 ? [0.68, 0.62, 0.53] : plane.color.map((c) => c * 0.72 + 0.02);
         add(clad < 0.7 ? parts.brick : parts.plain, [p[0], base, p[2]], wide, high - base, 0.62, stack);
         add(parts.plain, [p[0], high - 0.02, p[2]], wide - 0.16, 0.2, 0.46, [0.07, 0.07, 0.075]);
         add(parts.plain, [p[0], high + 0.17, p[2]], wide + 0.16, 0.07, 0.8, dark);
