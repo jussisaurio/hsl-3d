@@ -27,8 +27,8 @@ import { selectCoaches, projectCoach } from "./road-light.js";
 import { createDeckLight } from "./deck-light.js";
 import { cabinRange, detail, detailedTrains, vehicleTier, visitFleet } from "./domain/fleet-detail.js";
 import { outsideView } from "./visibility.js";
+import { bodyLean } from "./simulation/body-lean.js";
 import { waveTime } from "./look.js";
-import { cabPaint } from "./train-nose.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { vehiclePortrait } from "./presentation/vehicle-portrait.js";
@@ -128,45 +128,13 @@ const panel = surface(2048, 128, (g) => {
   g.font = "bold 51px Arial";
   g.fillText("HSL", 804, 78);
 });
-const condenser = surface(256, 512, (g) => {
-  g.fillStyle = "#27343e";
-  g.fillRect(0, 0, 256, 512);
-  for (let h of [128, 384]) {
-    g.save();
-    g.translate(128, h);
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = "#626f7b";
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.quadraticCurveTo(6, 76, 45, 95);
-      g.lineTo(0, 111);
-      g.fill();
-      g.rotate(Math.PI / 4);
-    }
-    for (let r = 22; r < 118; r += 9) {
-      g.beginPath();
-      g.arc(0, 0, r, 0, Math.PI * 2);
-      g.lineWidth = r > 103 ? 5 : 3;
-      g.strokeStyle = "#96a0ac";
-      g.stroke();
-    }
-    g.fillStyle = "#99a3ae";
-    g.fillRect(-2, -115, 4, 230);
-    g.fillRect(-115, -2, 230, 4);
-    g.beginPath();
-    g.arc(0, 0, 17, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-  }
-});
-
-// Tail panels start as plain paint. Their artwork follows on demand, so
-// the opening map does not wait for something that is a few pixels wide.
+// Tail panels, train cabs and roof fans start as plain paint. Their artwork follows
+// on demand, so the opening map does not wait for a few pixels.
 let artwork;
-function tail(mode, colour) {
-  const slot = surface(768, 896, (g) => {
+function tail(mode, colour, height = 896, width = 768) {
+  const slot = surface(width, height, (g) => {
     g.fillStyle = colour;
-    g.fillRect(0, 0, 768, 896);
+    g.fillRect(0, 0, width, height);
     artwork ??= import("./vehicle-ends.js");
     artwork.then(({ drawEnd }) => {
       drawEnd(g, mode);
@@ -175,7 +143,7 @@ function tail(mode, colour) {
   });
   return slot;
 }
-const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a");
+const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);
 const digits = digitSurface(surface);
 const sign = signShader();
 const railFit = railShader(trainLayout.rail);
@@ -197,7 +165,7 @@ const paintShader = new T.ShaderMaterial({
       g.fillText("HELSINKI  •  HELSINGFORS", 384, 117);
     }),
     frontDisplay: { value: null },
-    trainCab: surface(768, 922, cabPaint),
+    trainCab: tail("train", "#eaf0f8", 922),
     busBack,
     tramBack,
     digits,
@@ -510,7 +478,7 @@ const paintShader = new T.ShaderMaterial({
  #else
  bool lacquer=finish<15.||finish==${coachFinish.badge}.||finish==${coachFinish.fleetNumber}.;
  #endif
- float gap=0.,grime=0.;
+ float gap=0.,grime=0.,tread=1.;
  if(lacquer){
    // Joints and ripples are narrower than a pixel beyond 140 m.
    float side=BODY_SIDE-abs(local.x);
@@ -524,6 +492,20 @@ const paintShader = new T.ShaderMaterial({
    #elif defined(ARTICULATED)
    vec2 well=abs(vec2(abs(along)-(abs(local.z)<.5*CAR_LENGTH?INNER_AXLE:AXLE_OFFSET),local.y-.25))-vec2(.42,.1);
    if((cap?side<.3:side<.07&&side>-.06)&&length(max(well,0.))<.17)discard;
+   #elif defined(EMU)
+   // Bogies sit under the three joints and behind each cab.
+   float axle=min(abs(mod(local.z+${(trainLayout.segment/2).toFixed(2)},${trainLayout.segment.toFixed(2)})-${(trainLayout.segment/2).toFixed(2)}),abs(abs(local.z)-${trainLayout.bogies.at(-1).toFixed(2)}));
+   vec2 well=abs(vec2(axle,local.y-.2))-vec2(1.78,.36);
+   if((finish==0.&&side<.18||finish==8.&&side<.33)&&length(max(well,0.))<.16)discard;
+   if(finish==${coachFinish.wheel}.){
+     // Turned steel on a flat quad: bevelled tyre, dished web, raised hub.
+     vec2 w=mapUV*2.-1.;
+     float q=length(w);
+     if(q>1.)discard;
+     tread=smoothstep(.74,.8,q)+.6*(1.-smoothstep(.34,.4,q));
+     float slope=1.1*smoothstep(.91,.98,q)-.9*(smoothstep(.7,.76,q)-smoothstep(.8,.85,q))+.9*(smoothstep(.27,.33,q)-smoothstep(.37,.43,q));
+     n=normalize(n+slope*(cross(vec3(0.,1.,0.),n)*w.x+vec3(0.,w.y,0.)));
+   }
    #endif
    grime=smoothstep(1.35,.25,local.y)*(.6+.25*sin(local.z*2.9+2.*sin(local.z*.83+local.y*4.))+.07*sin(local.z*31.+3.*sin(local.z*7.)));
    if(side<.03&&abs(n.y)<.5&&dot(V,V)<2.e4&&finish!=${vehicleFinish.rubber}.&&finish!=${coachFinish.wheel}.){
@@ -566,6 +548,11 @@ const paintShader = new T.ShaderMaterial({
  float fres=pow(1.-clamp(dot(v,n),0.,1.),4.);
  float h=local.y;
  vec3 albedo=tint;
+ #if defined(EMU) && !defined(GLAZING)
+ if(finish==${coachFinish.wheel}.)albedo*=.1+.9*tread;
+ // The edge of the floor slab shows below the painted panels.
+ if(finish==${railFinish.floor}.&&abs(local.x)>1.57)albedo=vec3(.008);
+ #endif
  if(cameraPosition.y<0. && V.y>cameraPosition.y)discard;
  if(finish==9.){
    #ifndef ROUTE_SIGN
@@ -848,7 +835,7 @@ const paintShader = new T.ShaderMaterial({
  else if(lacquer){
    // Two layers: pigment below, clear coat on top. Rubber and tyres keep
    // only a trace of the upper layer.
-   float metal=finish==${coachFinish.wheel}.?smoothstep(.08,.3,tint.g):0.;
+   float metal=finish==${coachFinish.wheel}.?smoothstep(.08,.3,tint.g)*tread:0.;
    float dull=finish==${vehicleFinish.rubber}.||finish==${coachFinish.wheel}.?.12+metal:1.;
    float coat=(.04+.4*fres+.4*metal)*dull*(1.-.75*grime)*(1.-gap)*(n.y>.6&&h>3.?.35:1.);
    // The coat adds to the paint. Only a shallow glance hides pigment.
@@ -857,6 +844,13 @@ const paintShader = new T.ShaderMaterial({
  }
  #endif
  else c+=vec3(.6,.79,1.)*(.018+.12*fres)*smoothstep(-.28,.56,r.y);
+ #if !defined(ROUTE_SIGN) && !defined(PREVIEW)
+ // The ferry's saloon is lit after dark. The wheelhouse stays dark.
+ if(!daylight&&finish==${vehicleFinish.rubber}.&&h<${ferryLayout.deck.height.toFixed(2)}){
+   vec3 lit=texture2D(interior,vec2((abs(n.x)>.5?local.z:local.x)/8.9,(h-1.9)/2.3)).rgb;
+   c+=lit*lit*vec3(1.,.73,.42)*.75;
+ }
+ #endif
  #ifdef CABIN
  // Bare structure facing inwards counts as a fitting too.
  if(saloon){
@@ -869,21 +863,15 @@ const paintShader = new T.ShaderMaterial({
    }
    CABIN_LIGHT;
    if(finish==${headFinish.hair}.) {
-     // Group fibres into locks that curl away from the crown. Attenuate
-     // each frequency separately as its period drops below two pixels.
-     #ifdef ARTICULATED
-     float sweep=-1.;
-     #else
-     float sweep=1.;
-     #endif
-     float t=local.y-2.067;
-     float u=local.x+sweep*(.49*t+2.7*t*t)+.002*sin(111.*local.y);
-     float phase=491.*u+1.8*sin(165.*u)+.67*sin(394.*u+local.y*92.);
-     float fine=1210.*u+2.*sin(phase);
-     float locks=sin(phase)*(1.-smoothstep(.95,3.8,fwidth(phase)));
-     float fibre=sin(fine)*(1.-smoothstep(.95,3.8,fwidth(fine)));
+     // Locks fall from the crown all round the head, whichever seat it is
+     // in. Each frequency fades as its period drops below two pixels.
+     vec3 q=normalize(coachNormal);
+     float a=atan(q.x,q.z),wide=length(fwidth(q.xz))/max(.04,length(q.xz));
+     float phase=31.*a+1.6*sin(7.*a+local.y*23.)+.8*sin(17.*a);
+     float locks=sin(phase)*(1.-smoothstep(.9,3.2,38.*wide));
+     float fibre=sin(173.*a+2.*sin(phase))*(1.-smoothstep(.9,3.2,190.*wide));
      float satin=pow(max(0.,dot(normalize(coachNormal),normalize(vec3(.24,.56,-1.)))),12.);
-     c*=.71+.135*locks+.215*fibre+.22*max(0.,n.y);
+     c*=.76+.1*locks+.13*fibre+.24*max(0.,n.y);
      c+=vec3(.018,.016,.014)*satin*(1.+.44*locks+.57*fibre);
    }
    if(finish==${headFinish.skin}. && faceReady){
@@ -985,9 +973,10 @@ const paintShader = new T.ShaderMaterial({
    }
    CARRIAGE_LIGHT;
    if(finish==${headFinish.hair}.){
-     float sweep=local.x+.18*local.y+.008*sin(19.*local.y);
-     float lock=sin(367.*sweep+sin(595.*sweep))*(1.-smoothstep(.003,.011,fwidth(sweep)));
-     c*=.53+.15*lock+.29*max(0.,n.y);
+     vec2 q=vec2(dot(n,cabinX),dot(n,cabinZ));
+     float a=atan(q.x,q.y),wide=length(fwidth(q))/max(.04,length(q));
+     float lock=sin(31.*a+1.6*sin(7.*a+local.y*23.))*(1.-smoothstep(.9,3.2,38.*wide));
+     c*=.56+.1*lock+.29*max(0.,n.y);
      c+=vec3(.034,.031,.028)*pow(max(0.,dot(n,normalize(vec3(.39,.75,.49)))),7.);
    }
    CARRIAGE_FINISH;
@@ -1071,7 +1060,7 @@ function roadLight(scene) {
    float width=contactProfile.x-rail*.26*smoothstep(halfLength-2.,halfLength,abs(z));
    float ao=1.-smoothstep(.0,1.05,length(max(vec2(x-width+.17,abs(z)-halfLength+.25),vec2(0.))));
    float f=-z-halfLength;
-   float beam=smoothstep(-.05,.5,f)*(1.-smoothstep(1.,11.,f))*(1.-smoothstep(.0,.85+max(f,0.)*.36,abs(x-.89)));
+   float beam=smoothstep(.55*rail-.05,.5+3.*rail,f)*(1.-smoothstep(1.,11.,f))*(1.-smoothstep(.0,.85+max(f,0.)*.36,abs(x-.89)));
    // Elevated rear markers cast only a faint spill beyond the coupler.
    float tail=exp(-length(vec2(x-.95,z-halfLength-.55*rail)*vec2(1.8,1.1)))
               *mix(1.,.24*smoothstep(-.35,.72,z-halfLength),rail);
@@ -1209,6 +1198,24 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           }).catch(() => {});
       });
   }
+  // Rails, viaduct and trains of the metro's surface stretch in the east.
+  let metro;
+  function castMetro({ x, y, z, yaw, offsets, grades: rise }) {
+    if (effects.count >= effects.instanceMatrix.count) return;
+    rise.forEach((h, i) => { grades[i] = h; });
+    obj.rotation.set(0, yaw, 0);
+    cast("train", x, y, z, offsets);
+  }
+  function cast(mode, x, y, z, offsets) {
+    const { width, length } = fleetBodies[mode];
+    effects.geometry.attributes.footprint.setXY(effects.count, width / 2, offsets ? 1 : 0);
+    lightTransform.position.set(x, y + 0.12, z);
+    lightTransform.rotation.copy(obj.rotation);
+    lightTransform.scale.set(12, 1, 24 + length);
+    lightTransform.updateMatrix();
+    if (offsets) fit(effects, offsets);
+    effects.setMatrixAt(effects.count++, lightTransform.matrix);
+  }
   const grade = { slope: -0, bank: -0, level: -0 };
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
@@ -1299,6 +1306,14 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
           grade,
         ));
       }
+      if (d < 300 && !profile.deck) {
+        const lean = bodyLean(v, yaw, waveTime.value);
+        // Aboard, the straps already show it. The horizon must hold still.
+        if (!(v === selected && mount?.interior)) {
+          bank += lean.roll;
+          if (!rail) slope += lean.pitch * Math.min(1, 12 / length);
+        }
+      }
       obj.rotation.set(slope, yaw, bank, "YXZ");
       obj.position.set(v.x, level + bodyLift, v.z);
       obj.updateMatrix();
@@ -1313,17 +1328,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       if (nearby.includes(v))
         projectCoach(v, yaw, level, slope, bank, coaches[v.mode], braking);
       else if (d < 850 && profile.surface !== "water" && effects.count < effects.instanceMatrix.count) {
-        effects.geometry.attributes.footprint.setXY(effects.count,
-          fleetBodies[v.mode].width / 2, rail ? 1 : 0);
-        lightTransform.position.set(v.x, level + 0.12, v.z);
-        lightTransform.rotation.copy(obj.rotation);
-        lightTransform.scale.set(12, 1, 24 + fleetBodies[v.mode].length);
-        lightTransform.updateMatrix();
-        if (rail) {
-          fit(effects, offsets);
-          trainEffects = effects.count + 1;
-        }
-        effects.setMatrixAt(effects.count++, lightTransform.matrix);
+        cast(v.mode, v.x, level, v.z, rail && offsets);
+        if (rail) trainEffects = effects.count;
       }
       const slide=mesh.geometry.attributes.doorSlide;
       if (slide) {
@@ -1362,6 +1368,13 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       }
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
+    if (!metro && dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2)
+      metro = import("./metro.js").then((m) => { metro = m.metroLine(scene, batch("train", detail.distant).material); }, console.warn);
+    if (metro?.draw) {
+      const before = effects.count;
+      metro.draw(vehicles, eye ?? { x, y: dist, z }, dist, castMetro);
+      if (effects.count > before) trainEffects = effects.count;
+    }
     interior?.instruments(instrumentVehicle, path, instrumentTime, priority, next);
     effects.visible = effects.count > 0 || !effects.userData.resident;
     uploadLights(effects, trainEffects);

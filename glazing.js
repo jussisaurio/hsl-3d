@@ -1,7 +1,6 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
-import { drawWindow } from "./mirror-cull.js";
 
 // One shared planar capture. Coordinates on a window are (u, y), where
 // u increases toward a viewer's right when looking at the facade.
@@ -323,7 +322,7 @@ export function renderGlazing(renderer, scene, fleet) {
     try {
       fleet?.(mirrorView);
       renderer.setRenderTarget(buffer);
-      drawWindow(() => renderer.render(scene, mirror));
+      renderer.render(scene, mirror);
     } finally {
       fleet?.();
       renderer.setRenderTarget(previous);

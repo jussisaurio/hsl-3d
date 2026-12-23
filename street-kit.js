@@ -293,6 +293,9 @@ export async function streetKit(scene, resident, simple, link) {
   // A phone keeps the same street with a shorter reach.
   const reach = compactDevice() ? 0.62 : 1;
   let lastX = Infinity, lastZ = Infinity, seen = -1;
+  // Live minutes for the departure display closest to the eye.
+  const here = { x: 0, z: 0 };
+  let eye = null, looked = 0, boards;
   const near = [];
   function select(x, z) {
     near.length = 0;
@@ -337,6 +340,10 @@ export async function streetKit(scene, resident, simple, link) {
     lamps: lampMesh,
     update(x, z, distance, revision) {
       const visible = withinDetail(distance, 330, mesh.visible, 50);
+      eye = visible && distance < 60 ? Object.assign(here, { x, z }) : null;
+      looked = performance.now();
+      if (eye) boards ??= import("./departures.js").then(({ cameraBoards }) => cameraBoards(() => (performance.now() - looked < 5000 ? eye : null)))
+        .catch((error) => console.warn("Live displays unavailable", error));
       if (visible && (seen !== revision || Math.hypot(x - lastX, z - lastZ) > step)) {
         const fresh = seen !== revision || !mesh.visible;
         lastX = x;

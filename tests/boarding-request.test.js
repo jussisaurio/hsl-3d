@@ -30,7 +30,7 @@ test("a recycled pose cannot redirect a pending board, even on timeout", () => {
         resolveBoarding(
           request,
           { online: true, vehicles: [current] },
-          2200,
+          5200,
           assert.fail,
         ).state,
         "cancel",
@@ -59,7 +59,7 @@ test("commit the current sample once ready or the detail wait expires", () => {
     resolveBoarding(
       request,
       sample,
-      2499,
+      5499,
       () => false,
       () => pole,
     ).state,
@@ -73,7 +73,7 @@ test("commit the current sample once ready or the detail wait expires", () => {
       (v) => v.x === 5,
       () => pole,
     ),
-    resolveBoarding(request, sample, 2500, assert.fail, () => pole),
+    resolveBoarding(request, sample, 5500, assert.fail, () => pole),
   ]) {
     assert.equal(result.state, "commit");
     assert.equal(result.vehicle, vehicle);
@@ -202,7 +202,7 @@ test("a reachable vehicle at a different pole cannot take over a pending street 
   for (const origin of ["walk", "transfer"]) {
     const request = requestBoarding(pose, true, origin, 0, "pole:H2041");
     const access = () => ({ station: "pole:H2042" });
-    for (const time of [1, 3000]) {
+    for (const time of [1, 6000]) {
       assert.equal(resolveBoarding(request, live(), time, () => true, access).state, "cancel");
     }
   }
@@ -225,7 +225,7 @@ test("failed replacement commands preserve the pending ride and foreground work"
   assert.equal(boarding.surprise(feed, null, 2), false);
   assert.equal(boarding.surprise(live({ speed: 10, z: 1 }, { connected: false }), null, 3), false);
   assert.deepEqual(events, ["prepare 6-1082"]);
-  boarding.sample(feed, 2001);
+  boarding.sample(feed, 5001);
   assert.equal(events.at(-1).onFoot, true);
 });
 

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { farIndex } from "./monument-parts.js";
 
 // Building blocks for the modelled monuments. Everything runs in a worker:
 // parts are written straight into shared vertex lists, then occlusion and
@@ -250,6 +251,25 @@ export function monumentKit(lookup) {
     add(g, mid.x, mid.y, mid.z, mat);
   }
 
+  // A curved face from point(s, t), both running from 0 to 1. It looks
+  // towards ds x dt.
+  function sheet(point, columns, rows, mat) {
+    const id = paint(mat), first = finish.length, e = 1e-3, a = new T.Vector3(), b = new T.Vector3();
+    const slope = (out, s, t, ds, dt) => {
+      const p = point(Math.min(1, s + ds), Math.min(1, t + dt)), q = point(Math.max(0, s - ds), Math.max(0, t - dt));
+      return out.set(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    };
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
+      const s = i / columns, t = j / rows;
+      slope(a, s, t, e, 0).cross(slope(b, s, t, 0, e)).normalize();
+      vertex(...point(s, t), a.x, a.y, a.z, s, t, id);
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
+      const o = first + j * (columns + 1) + i, up = o + columns + 1;
+      index.push(o, o + 1, up, up, o + 1, up + 1);
+    }
+  }
+
   // Copy the finished solid into half-metre voxels and trace from each
   // vertex: sky occlusion in every direction, and the floodlights that
   // reach it. Columns then darken their portico and cast light and shade
@@ -326,22 +346,27 @@ export function monumentKit(lookup) {
     for (let i = 0; i < finish.length; i++)
       for (let k = 0; k < 3; k++) normals[i * 4 + k] = Math.round(normal[i * 3 + k] * 127);
     const Index = finish.length > 65535 ? Uint32Array : Uint16Array;
-    const list = new Index(coarse.length + fine.length);
-    list.set(coarse);
-    list.set(fine, coarse.length);
+    const light = farIndex(position, normal, finish, coarse);
+    const list = new Index(light.length + coarse.length + fine.length);
+    list.set(light);
+    list.set(coarse, light.length);
+    list.set(fine, light.length + coarse.length);
+    const centre = sphere.center.toArray();
     return {
-      site: site.id, x: at.x, y: 0, z: at.z, yaw: at.yaw,
-      index: list, coarse: coarse.length,
+      x: at.x, y: 0, z: at.z, yaw: at.yaw, index: list,
+      // Ranges are [start, count]. Only the first `coarse` indices of the
+      // near range throw shadows.
+      parts: [{ site: site.id, centre, radius: sphere.radius, far: [0, light.length], near: [light.length, coarse.length + fine.length], coarse: coarse.length }],
       attributes: {
         position: { array: points, itemSize: 3 },
         normal: { array: normals, itemSize: 4, normalized: true },
-        uv: { array: new Float32Array(uv), itemSize: 2 },
+        uv: { array: Uint16Array.from(uv, T.DataUtils.toHalfFloat), itemSize: 2, half: true },
         finish: { array: packed, itemSize: 4 },
       },
-      center: sphere.center.toArray(), radius: sphere.radius, ...extra,
+      center: centre, radius: sphere.radius, ...extra,
     };
   }
-  return { at, detail, add, box, lathe, sweep, skin, prism, rod, finish: finishMesh, get size() { return (coarse.length + fine.length) / 3; } };
+  return { at, detail, add, box, lathe, sweep, skin, prism, rod, sheet, finish: finishMesh, get size() { return (coarse.length + fine.length) / 3; } };
 }
 
 // Four sides of a rectangle, anticlockwise from above for sweep().

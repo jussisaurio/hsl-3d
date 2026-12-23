@@ -16,7 +16,7 @@ export const surface = Object.freeze({
 
 // Templates in local metres: +X follows the kerb, +Z points away from it.
 // Rows hold position, normal, colour, role and texture coordinates.
-function sketch() {
+export function sketch() {
   const points = [], corners = [];
   const m = {
     tint: [0.2, 0.2, 0.2],

@@ -107,21 +107,6 @@ function fitSheet(mesh, boxes, groups) {
   return local;
 }
 
-// Each detail page replaces specific triangle ranges from the base atlases.
-// Keep the sheet immutable and subtract these holes at draw submission.
-export function setSurveyCuts(city, active, dirty) {
-  for (let i = 0; i < city.length; i++) {
-    if (dirty && !dirty.has(i)) continue;
-    const hidden = city[i].geometry.userData.hidden ??= [];
-    hidden.length = 0;
-    for (const page of active.keys()) {
-      for (const range of page.ranges)
-        if (range[0] === i) hidden.push(range);
-    }
-    hidden.sort((a, b) => a[1] - b[1]);
-  }
-}
-
 export function clipSurvey(mesh, boxes, before, batch = false) {
   const g = mesh.geometry;
   const groups = groupBounds(boxes);

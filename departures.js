@@ -201,6 +201,16 @@ const reader = walkDepartures({
   watch: (stop, draw) =>
     feed.watch(stop, (frame) => draw(frame.rows, frame.message)),
 });
+// A camera near a display reads it like a walker does. Both use one feed, so
+// a stop is never asked for twice.
+export function cameraBoards(position) {
+  if (!endpoint) return;
+  walkDepartures({
+    nearby: (x, z) => streetRegister.nearest(x, z),
+    loadStops,
+    watch: (stop, draw) => feed.watch(stop, (frame) => draw(frame.rows, frame.message)),
+  }).start(position);
+}
 export const readWalkTimes = reader.select;
 export function walkBoards(position) {
   return endpoint ? reader.start(position) : () => {};
