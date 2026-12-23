@@ -35,6 +35,10 @@ export function coachDefines(layout) {
     AXLE_HEIGHT: number(runningGear.height),
     AXLE_OFFSET: number(cars[0].axle),
     BODY_LENGTH: number(layout.length),
+    CAR_LENGTH: number(segment),
+    HALF_WIDTH: number(layout.width / 2),
+    // Panel pitch, phase of the joints and the top of the painted skirt.
+    PANEL: vector(layout.pitch, cars[0].bays.length / 2, 1.03),
     CEILING_LIGHT: vector(
       diffuser.offset,
       diffuser.height - diffuser.thickness / 2,
@@ -51,7 +55,7 @@ export function coachDefines(layout) {
     defines.ARTICULATED = 1;
     defines.HINGE_PIVOT = number(rail.anchors.rearJoint);
     defines.HINGE_BLEND = number(layout.design.jointGap / 2);
-    defines.CAR_LENGTH = number(segment);
+    defines.INNER_AXLE = number(cars[1].axle);
   } else defines.BUS_BODY = 1;
   if (wheel) {
     defines.STEERING_HUB = vector(wheel.x, wheel.y, wheel.z);
