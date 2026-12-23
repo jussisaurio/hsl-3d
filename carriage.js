@@ -5,6 +5,7 @@ import * as T from "three";
 import { trainCushion } from "./train-cushion.js";
 import { rider } from "./passengers.js";
 import { trainCab } from "./train-cab.js";
+import { backpack, newspaper } from "./cabin-clutter.js";
 import { train } from "./domain/train.js";
 
 // Approximate the three-plus-two bays in Kallerna's 2020 Sm5 photographs.
@@ -234,6 +235,13 @@ export function carriage({ box, part, car }) {
     slab(0, 0.57, u, 1.23, 0.58, 0.458, grey);
     slab(0, 3.232, u, 1.21, 0.86, 0.46, grey);
   }
+  // Two free seats across from the rider.
+  const { eye } = train.views.seat;
+  const left = (x) => rows.flatMap((row) => row.facing > 0 && row.z < eye.z && eye.z - row.z < 2.6
+    ? row.places.filter((p) => !p.occupied && Math.abs(p.x - x) < 0.1).map((p) => ({ x: p.x, y: row.y, z: row.z, facing: 1 })) : [])[0];
+  const read = left(-0.29), packed = left(1.23);
+  if (read) newspaper(part, read, material.paper);
+  if (packed) backpack(part, packed, material.luggage, "#31465e");
   // Facing pairs of benches leave the door pockets and the gangways clear.
   for (const { z, y, facing: f, places } of rows) {
     for (const { x, w } of banks) {

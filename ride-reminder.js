@@ -86,7 +86,9 @@ export function reminderPanel(panel, refresh) {
     }
     upcoming = offer;
     if (bell.hidden === !!offer) bell.hidden = !offer;
-    if (!panel.open || !choices) return;
+    // The stop the rider rang for, until the vehicle gets there.
+    const rung = target?.requested && !arrived ? target.index : undefined;
+    if (!panel.open || !choices) return rung;
     const { stops, next } = choices;
     if (available !== choices) {
       available = choices;
@@ -97,5 +99,6 @@ export function reminderPanel(panel, refresh) {
     }
     const value = target && target.index >= next ? String(target.index) : "";
     if (select.value !== value) select.value = value;
+    return rung;
   };
 }

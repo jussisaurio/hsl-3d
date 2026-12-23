@@ -58,7 +58,8 @@ export function installRideStops(container, refresh, state) {
     const pos = progress(v, time, path, point, true);
     update.nextStop = pos?.stops[pos.next]?.[2];
     update.call = update.nextStop && { index: pos.next, left: pos.marks[pos.next] - pos.distance };
-    remind(ride, passenger, time, pos, point);
+    const requested = remind(ride, passenger, time, pos, point);
+    if (update.call) update.call.requested = requested === pos.next;
     if (!pos || pos.next === pos.stops.length) {
       if (!panel.hidden) reset();
       return;

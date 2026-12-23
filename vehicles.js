@@ -555,15 +555,22 @@ const paintShader = new T.ShaderMaterial({
  if(finish==${railFinish.floor}.&&abs(local.x)>1.57)albedo=vec3(.008);
  #endif
  if(cameraPosition.y<0. && V.y>cameraPosition.y)discard;
+ // The glass layer holds panes and the two end windows. Everything else is
+ // left out of its program, which halves the work of linking it.
+ #ifndef GLAZING
  if(finish==9.){
    #ifndef ROUTE_SIGN
    albedo=texture2D(stern,mapUV).rgb;
    albedo*=albedo;
    #endif
- }else if(finish==11.){
+ }
+ #ifndef ROUTE_SIGN
+ else if(finish==11.){
    vec2 bars=abs(mapUV*vec2(18.,11.)-vec2(6.5,5.5));
    albedo=mix(vec3(.004,.04,.22),vec3(.92),smoothstep(1.42,1.56,min(bars.x,bars.y)));
  }
+ #endif
+ #endif
  bool cab=finish==8.;bool rear=finish==6.||finish==7.||cab;
  float glassFraction=0.,emission=0.;
  if(rear){
@@ -588,6 +595,7 @@ const paintShader = new T.ShaderMaterial({
  #ifdef GLAZING
  if(rear&&(glassFraction<=.48||mapUV.y<=.32||mapUV.y>=.815))discard;
  #endif
+ #ifndef GLAZING
  #if defined(PREVIEW) || defined(BUS_BODY) || defined(ARTICULATED)
  if(finish==3.) {
    #ifdef PREVIEW
@@ -698,6 +706,8 @@ const paintShader = new T.ShaderMaterial({
  #ifdef CABIN
  saloon=(finish==0. && coachNormal.x*local.x<-.5 && h>.6 && h<2.72)
    ||(finish>=${vehicleFinish.matte}. && finish<=${coachFinish.passenger}.)||finish>=${headFinish.skin}.;
+ #elif defined(CARRIAGE)
+ saloon=finish>=${railFinish.lining}. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.);
  #endif
  vec3 c=albedo*(ambient*(.87+.28*n.y)+direct*key)*ao;
  #if !defined(PREVIEW) && !defined(DECK) && !defined(GLAZING)
@@ -709,82 +719,7 @@ const paintShader = new T.ShaderMaterial({
  #endif
  if(!saloon)c+=vec3(.69,.75,.81)*(daylight?sunLight:vec3(.3))*pow(spec,58.)*.6;
  if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==5. || glassFraction>.001){
-   #ifdef GLAZING
-   // Keep the synthetic fallback diffuse while the four horizontal
-   // faces resolve, or when the adaptive quality floor suspends capture.
-   // Every pane of the vehicle around the camera is clean from within.
-   vec3 seat=local+vec3(dot(V,cabinX),V.y,dot(V,cabinZ));
-   bool onboard=${sign.active} && !gl_FrontFacing && abs(seat.x)<1.5 && abs(seat.y-1.9)<.95;
-   #ifdef BODY_LENGTH
-   onboard=onboard && abs(seat.z)<BODY_LENGTH*.5;
-   #endif
-   // From a seat the pane mirrors the cabin. A plain sky stands in for the
-   // street, which would add less than one display level.
-   vec3 env=onboard?(daylight?vec3(.34,.42,.5)*skyLight*smoothstep(-.3,.6,r.y)+.05:vec3(.02)):surroundings(r,cameraPosition-V,.07);
-   #else
    vec3 env=surroundings(r,cameraPosition-V,.07);
-   #endif
-   #ifdef GLAZING
-   float incidence=abs(dot(v,n));
-   float edgeFade=pow(1.-clamp(incidence,0.,1.),3.);
-   float strip=pow(max(0.,dot(r,sun)),98.);
-   vec3 tintGlass=daylight?vec3(.015,.044,.061):vec3(.006,.014,.026);
-   vec3 shine=env*(daylight?.72:.194);
-   float alpha=(daylight?.46:.275)+.39*edgeFade;
-   if(!gl_FrontFacing){alpha=.73;shine*=.29;}
-   if(onboard){alpha=.085+.14*edgeFade;shine*=.24;}
-   vec3 coated=tintGlass+shine*(.47+.53*edgeFade)+strip*.31*beam;
-   WINDOW_FINISH;
-   if(rear)coated+=albedo*.25;
-   // Windscreen frit and a graduated tint under the destination hood.
-   #ifdef ARTICULATED
-   bool screen=local.z < -14.;
-   #else
-   bool screen=local.z < -6.4;
-   #endif
-   #ifdef EMU
-   screen=false;
-   if(!gl_FrontFacing){alpha=.136+.24*edgeFade;shine*=.52;}
-   else alpha=(daylight?.405:.257)+.38*edgeFade;
-   #endif
-   if(!screen&&!rear){
-     // Bonded pane: ceramic border with rounded corners around clear glass.
-     vec2 du=dFdx(mapUV),dv=dFdy(mapUV);
-     vec3 dx=dFdx(local),dy=dFdy(local);
-     vec2 size=vec2(length(dx*dv.y-dy*du.y),length(dy*du.x-dx*dv.x))/max(abs(du.x*dv.y-du.y*dv.x),1.e-10);
-     vec2 q=abs(mapUV-.5)*size-size*.5+.115;
-     float rim=length(max(q,0.))+min(0.,max(q.x,q.y))-.075;
-     float aa=max(.001,fwidth(rim));
-     rim=smoothstep(-aa,aa,rim);
-     coated=mix(coated,vec3(.004,.006,.008)+shine*.3,rim);
-     alpha=mix(alpha,.96,rim);
-   }
-   if(screen){
-      alpha*=.83+.17*edgeFade;
-      vec2 margin=min(mapUV,1.-mapUV)*vec2(2.,1.21);
-      float rim=1.-smoothstep(.017,.043,min(margin.x,margin.y));
-      float shade=smoothstep(.71,.99,mapUV.y);
-      coated=mix(coated,vec3(.003,.011,.016)+shine*.12,max(rim,.52*shade));
-      alpha=mix(alpha,.96,max(rim,.33*shade));
-   }
-   if(onboard&&screen){
-     // The wiped sector has a cleaner film. Keep the fine scattering
-     // pattern on the glass as the reflected street moves behind it.
-     vec2 glass=vec2(local.x,h-1.29);
-     float radius=length(glass);
-     float smear=smoothstep(.98,1.12,radius);
-     float arcs=.5+.5*cos(radius*345.+.42*sin(radius*131.));
-     vec2 dotUV=glass*98.;
-     vec2 cell=floor(dotUV);
-     float seed=fract(sin(dot(cell,vec2(16.197,75.61)))*4371.53);
-     float dust=step(.956,seed)*(1.-smoothstep(.017,.169,length(fract(dotUV)-vec2(seed*.56,fract(seed*49.)))));
-     alpha+=.037*smear+.013*arcs+.19*dust;
-     coated+=vec3(.195,.183,.16)*dust+.038*smear;
-   }
-   gl_FragColor=vec4(coated,alpha);
-   gl_FragColor=sRGBTransferOETF(gl_FragColor);
-   return;
-   #endif
    vec2 cabinUV=vec2((local.z-.74*lateralView/length(V))/8.9,(h-1.42)/1.31);
      vec3 cabin=texture2D(interior,cabinUV).rgb;
    cabin*=cabin;
@@ -967,7 +902,7 @@ const paintShader = new T.ShaderMaterial({
     #endif
  }
  #ifdef CARRIAGE
- if(finish>=${railFinish.lining}. || (finish>=${headFinish.skin}.&&finish<=${headFinish.ear}.)){
+ if(saloon){
    if(finish==${headFinish.skin}. && faceReady){
      vec3 neutral=cheekColour(identity.x);
      albedo*=pow(clamp(complexion(restHead,neutral,identity)/neutral,vec3(.07),vec3(1.68)),vec3(1.87));
@@ -996,9 +931,9 @@ const paintShader = new T.ShaderMaterial({
  #ifdef SNOW
  #if !defined(PREVIEW) && !defined(DECK)
  #ifdef EMU
- if(h>3.9)
+ if(h>3.9&&!saloon)
  #else
- if(h>2.55)
+ if(h>2.55&&!saloon)
  #endif
  gl_FragColor.rgb=mix(gl_FragColor.rgb,snowOn(gl_FragColor.rgb,n,V),.86);
  #endif
@@ -1013,6 +948,77 @@ const paintShader = new T.ShaderMaterial({
    float toward=max(0.,dot(normalize(-v.xz),normalize(sunRay.xz)));
    gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(skyAway,skyGlow,toward*toward),veil);
  }
+ #endif
+ #else
+   // Keep the synthetic fallback diffuse while the four horizontal
+   // faces resolve, or when the adaptive quality floor suspends capture.
+   // Every pane of the vehicle around the camera is clean from within.
+   vec3 seat=local+vec3(dot(V,cabinX),V.y,dot(V,cabinZ));
+   bool onboard=${sign.active} && !gl_FrontFacing && abs(seat.x)<1.5 && abs(seat.y-1.9)<.95;
+   #ifdef BODY_LENGTH
+   onboard=onboard && abs(seat.z)<BODY_LENGTH*.5;
+   #endif
+   // From a seat the pane mirrors the cabin. A plain sky stands in for the
+   // street, which would add less than one display level.
+   vec3 env=onboard?(daylight?vec3(.34,.42,.5)*skyLight*smoothstep(-.3,.6,r.y)+.05:vec3(.02)):surroundings(r,cameraPosition-V,.07);
+   float incidence=abs(dot(v,n));
+   float edgeFade=pow(1.-clamp(incidence,0.,1.),3.);
+   float strip=pow(max(0.,dot(r,sun)),98.);
+   vec3 tintGlass=daylight?vec3(.015,.044,.061):vec3(.006,.014,.026);
+   vec3 shine=env*(daylight?.72:.194);
+   float alpha=(daylight?.46:.275)+.39*edgeFade;
+   if(!gl_FrontFacing){alpha=.73;shine*=.29;}
+   if(onboard){alpha=.085+.14*edgeFade;shine*=.24;}
+   vec3 coated=tintGlass+shine*(.47+.53*edgeFade)+strip*.31*beam;
+   WINDOW_FINISH;
+   if(rear)coated+=albedo*.25;
+   // Windscreen frit and a graduated tint under the destination hood.
+   #ifdef ARTICULATED
+   bool screen=local.z < -14.;
+   #else
+   bool screen=local.z < -6.4;
+   #endif
+   #ifdef EMU
+   screen=false;
+   if(!gl_FrontFacing){alpha=.136+.24*edgeFade;shine*=.52;}
+   else alpha=(daylight?.405:.257)+.38*edgeFade;
+   #endif
+   if(!screen&&!rear){
+     // Bonded pane: ceramic border with rounded corners around clear glass.
+     vec2 du=dFdx(mapUV),dv=dFdy(mapUV);
+     vec3 dx=dFdx(local),dy=dFdy(local);
+     vec2 size=vec2(length(dx*dv.y-dy*du.y),length(dy*du.x-dx*dv.x))/max(abs(du.x*dv.y-du.y*dv.x),1.e-10);
+     vec2 q=abs(mapUV-.5)*size-size*.5+.115;
+     float rim=length(max(q,0.))+min(0.,max(q.x,q.y))-.075;
+     float aa=max(.001,fwidth(rim));
+     rim=smoothstep(-aa,aa,rim);
+     coated=mix(coated,vec3(.004,.006,.008)+shine*.3,rim);
+     alpha=mix(alpha,.96,rim);
+   }
+   if(screen){
+      alpha*=.83+.17*edgeFade;
+      vec2 margin=min(mapUV,1.-mapUV)*vec2(2.,1.21);
+      float rim=1.-smoothstep(.017,.043,min(margin.x,margin.y));
+      float shade=smoothstep(.71,.99,mapUV.y);
+      coated=mix(coated,vec3(.003,.011,.016)+shine*.12,max(rim,.52*shade));
+      alpha=mix(alpha,.96,max(rim,.33*shade));
+   }
+   if(onboard&&screen){
+     // The wiped sector has a cleaner film. Keep the fine scattering
+     // pattern on the glass as the reflected street moves behind it.
+     vec2 glass=vec2(local.x,h-1.29);
+     float radius=length(glass);
+     float smear=smoothstep(.98,1.12,radius);
+     float arcs=.5+.5*cos(radius*345.+.42*sin(radius*131.));
+     vec2 dotUV=glass*98.;
+     vec2 cell=floor(dotUV);
+     float seed=fract(sin(dot(cell,vec2(16.197,75.61)))*4371.53);
+     float dust=step(.956,seed)*(1.-smoothstep(.017,.169,length(fract(dotUV)-vec2(seed*.56,fract(seed*49.)))));
+     alpha+=.037*smear+.013*arcs+.19*dust;
+     coated+=vec3(.195,.183,.16)*dust+.038*smear;
+   }
+   gl_FragColor=vec4(coated,alpha);
+   gl_FragColor=sRGBTransferOETF(gl_FragColor);
  #endif
  }`,
 });
