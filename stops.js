@@ -23,7 +23,6 @@ import { heightAt, loadCentre } from "./terrain.js";
 import * as T from "three";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
-import { snowGLSL } from "./snow.js";
 import { invalidateSun, sunUniforms, sunlightGLSL } from "./sunlight.js";
 
 const { glass } = shelterLayout;
@@ -101,7 +100,6 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
     ${sunlightGLSL}
     ${glazingGLSL}
     ${posterArtGLSL}
-    ${snowGLSL}
     void main(){
       vec3 eye=cameraPosition-world;
       vec3 view=normalize(eye);
@@ -203,7 +201,7 @@ function batch({ posterArtGLSL, floorGLSL, posterPinGLSL }, name, geometry, coun
         base=vec3(1.,.80,.52);
       }
       #ifdef SNOW
-      if(surface.x==${finish.frame}.)base=snowOn(base,N,sun,world.xz);
+      if(alpha==1.&&surface.x==${finish.frame}.)base=snowCap(base,eye);
       #endif
       gl_FragColor=vec4(airlight(eye,base),alpha);
     }`,

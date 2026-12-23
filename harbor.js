@@ -5,7 +5,6 @@ import { heightAt, loadCentre, centreSnapshot } from "./terrain.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
-import { snowGLSL } from "./snow.js";
 
 const surface = new T.ShaderMaterial({
   uniforms: { daylight, ...sunUniforms },
@@ -25,7 +24,6 @@ const surface = new T.ShaderMaterial({
     uniform bool daylight;
     ${atmosphereGLSL}
     ${sunlightGLSL}
-    ${snowGLSL}
     flat varying float kind;
     varying vec3 p;
     varying vec2 grain;
@@ -84,7 +82,7 @@ const surface = new T.ShaderMaterial({
       c*=light*mix(soaked,vec3(1.),smoothstep(.26,.58,tide));
       if(kind>7.5&&kind<8.5&&!daylight)c=vec3(1.,.823,.53);
       #ifdef SNOW
-      if(p.y>.4)c=snowOn(c,n,sun,p.xz);
+      if(p.y>.4)c=snowCap(c,cameraPosition-p);
       #endif
       gl_FragColor=vec4(airlight(cameraPosition-p,c),1.);
     }`,

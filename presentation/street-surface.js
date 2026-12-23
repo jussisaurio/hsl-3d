@@ -371,23 +371,7 @@ export function mountStreetSurface(entry, data, common) {
  }
  c=mix(c,light,smoothstep(165.,460.,dist));
  #ifdef SNOW
- float packed;
- if(road||mouth){
-   // Traffic keeps two tracks clear in each lane and ploughs leave a bank.
-   float wheel=mouth?.8:1.-smoothstep(.16,.52,abs(abs(x-halfWidth*.5)-.78)+wear*.16);
-   float bank=1.-smoothstep(.15,.95,edge+wear*.5);
-   packed=max(.34*(1.-wheel)*(.75+.8*patches),.92*bank);
- }else if(pavement){
-   // Feet and grit wear a path down the middle.
-   float u=x-halfWidth;
-   packed=mix(.88,.42,smoothstep(.3,.9,u)*(1.-smoothstep(1.4,2.2,u)))+.5*wear;
- }else if(tactile)packed=.6+.3*patches;
- else if(marking||exposed)packed=.10;
- else if(tram)packed=.42*(1.-band(x-${tracks.tram.gauge / 2},.16,aa.x));
- else packed=.78*(1.-band(x-${tracks.railway.gauge / 2},.07,aa.x));
- packed*=mix(1.,road?.55:.8,smoothstep(120.,420.,dist));
- vec3 slush=daylight?vec3(.80,.82,.85)*(1.+.3*wear+.2*patches):vec3(.105,.14,.215)+c*1.18;
- c=mix(c,slush,clamp(packed,0.,1.)*snowPatch(pos.xz*.6));
+ c=snowStreet(c,kind,st,halfWidth,cameraPosition-eyeVector,eyeVector,patches,wear);
  #endif
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,grit),pos.xz,grit);

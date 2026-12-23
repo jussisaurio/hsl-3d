@@ -108,7 +108,8 @@ vec3 horizonColor(vec3 ray) {
  if(!daylight) {
    float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
    float lobe = facing*facing;
-   return mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe);
+   // Low cloud and falling snow send the street light back down.
+   return mix(mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe),vec3(.268,.222,.236),.75*weatherAir.x);
  }
  float facing = max(0.,dot(ray.xz,sunSide));
  float lobe = facing*facing;
@@ -138,10 +139,12 @@ vec3 airlight(vec3 eye, vec3 color) {
    // Shade is lit by what it faces: roofs and streets by blue sky, walls
    // half by warm paving, soffits by nothing else. Surfaces without their
    // own sun term keep the default exposure in between.
-   float lit=smoothstep(0.,.58,sunHit);
+   float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
    vec2 p=(cameraPosition-eye).xz;
    float up=upward(eye);
    vec3 shade=mix(vec3(.80,.745,.72),vec3(.64,.655,.70),up);
+   // Cloud spreads the light, so an overcast sky fills the shade.
+   shade+=vec3(.16,.115,.035)*weatherAir.x;
    // The street throws its warm light a few storeys up.
    shade+=vec3(.21,.15,.07)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
    color*=mix(mix(shade,vec3(1.13,1.07,.98),lit),vec3(1.),selfLit);
@@ -169,6 +172,7 @@ vec3 airlight(vec3 eye, vec3 color) {
    vec3 excess=max(color-.78,vec3(0.));
    color=min(color,vec3(.78))+excess/(1.+excess*4.4);
  }
+ haze=1.-(1.-haze)*exp2(-rangeXZ*weatherAir.y*(1.-aerial));
  return mix(color,horizonColor(ray),haze);
 }
 `;
@@ -226,7 +230,8 @@ vec3 photographedSky(vec3 ray,float lod){
     // remains dark.
     vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
     vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,at.y));
-    radiance=mix(clear,bounce*(1.34-.62*radiance.g),overcast);
+    float relief=textureLod(cloudDome,uv,lod+4.).g-radiance.g;
+    radiance=mix(clear,bounce*clamp(1.12+.9*relief-.3*radiance.g,.5,1.4),overcast);
     return mix(horizon,radiance,smoothstep(.002,.145,at.y));
   }
   if(skyParams.x<1.){
@@ -247,6 +252,7 @@ vec3 photographedSky(vec3 ray,float lod){
     vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.82+.32*under);
     vec3 cloud=mix(shade,fire,bright*(.4+.6*under));
     clear=mix(clear,cloud,overcast*.86);
+    clear+=skyGlow*pow(glow,9.)*overcast*(1.-overcast)*1.5*skyParams.y;
     radiance=mix(clear,radiance,skyParams.x);
     radiance=mix(horizon,radiance,smoothstep(.0,.05+.095*skyParams.x,at.y));
     float disc=smoothstep(.99994,.99998,cosine)*min(1.,sunLight.r)*(1.-.8*overcast);

@@ -73,7 +73,6 @@ import {
   waveTime,
   wakeUniforms,
 } from "./look.js";
-import { snowGLSL } from "./snow.js";
 import { seaGLSL, waterGLSL } from "./sea-shader.js";
 import * as T from "three";
 import { setLamps, prepareStreet } from "./streets.js";
@@ -85,7 +84,6 @@ varying vec2 st;
 varying vec3 eyeVector;
 #define dist length(eyeVector)
 ${atmosphereGLSL}
-${snowGLSL}
 ${sunlightGLSL}
 #ifdef STATION
 ${palacePaving}
@@ -166,7 +164,7 @@ void main(){
  col+=vec3(.038,.054,.072)*pow(1.-abs(normalize(eyeVector).y),2.);
  }
  #ifdef SNOW
- col=snowOn(col,n,sunlight/max(.3,sunVector.y),pos.xz);
+ col=snowOn(col,n,eyeVector);
  #endif
  if(n.y<0.)col*=.32;
  }else if(st.y<0.){
@@ -470,11 +468,9 @@ function groundMesh(entry, data, tex) {
  }
  #endif
  #ifdef SNOW
- float trodden=1.-.55*smoothstep(-.1,.25,field+.6*soil)*(1.-park);
- float white=snowPatch(pos.xz*.6)*(1.-water)*mix(1.,.16,cleared)*mix(.80*trodden,.96,park);
- vec3 powder=daylight?vec3(.865,.885,.915):vec3(.115,.155,.245)+c*vec3(1.25,1.12,1.);
- powder*=clamp(1.+relief*(daylight?.55:.3),.75,1.12)*(1.+.10*soil+.07*field);
- c=mix(c,powder,white);
+ float trodden=smoothstep(-.12,.22,field+.6*soil)*(1.-park);
+ float white=snowPatch(pos.xz*.6)*(1.-water)*mix(1.,.16,cleared);
+ c=mix(c,snowGround(c,cameraPosition-eyeVector,eyeVector,mix(.97,.10,trodden),.96*trodden,.17*trodden,terrainNormal.xz*(park>.3?1.4:.8)),white);
  #endif
  if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS

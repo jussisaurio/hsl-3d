@@ -144,6 +144,9 @@ void main(){
    }
  }
  if(!daylight && kind<2.5)c+=(localLamp(world,n,view,1.3)+passingLight(world,n))*(base*.52+.12);
+ #ifdef SNOW
+ if(kind<.5)c=snowCap(c,eye);
+ #endif
  gl_FragColor=vec4(airlight(eye,c),1.);
 }`,
 });

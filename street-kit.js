@@ -11,7 +11,6 @@ import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
-import { snowGLSL } from "./snow.js";
 
 // All furniture around the camera is one mesh and one draw. A new selection
 // copies ready-made templates into a fixed buffer, a millisecond or two of
@@ -96,7 +95,6 @@ const material = (names) => new T.ShaderMaterial({
   ${atmosphereGLSL}
   ${sunlightGLSL}
   ${lampGLSL}
-  ${snowGLSL}
   ${posterArtGLSL}
   void main(){
     vec3 eye=cameraPosition-world,view=normalize(eye);
@@ -156,7 +154,7 @@ const material = (names) => new T.ShaderMaterial({
     }
     if(kind==${surface.light}.)c=daylight?tint*.8:tint*1.7;
     #ifdef SNOW
-    if(kind!=${surface.light}.)c=snowOn(c,N,sun,world.xz);
+    if(kind!=${surface.light}.)c=snowOn(c,N,eye);
     #endif
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,

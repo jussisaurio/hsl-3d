@@ -880,11 +880,22 @@ const paintShader = new T.ShaderMaterial({
  // Blend distant silhouettes into the same marine haze as the streets.
  float airDistance=length(V.xz);
  float mist=(1.-exp2(-.00042*airDistance))*smoothstep(165.,550.,airDistance);
+ mist=1.-(1.-mist)*exp2(-airDistance*weatherAir.y);
  vec3 horizon=daylight?skyAway*mix(vec3(1.),skyAway,skyParams.y):vec3(.122,.196,.321);
  c=mix(c,horizon,mist*(1.-.72*smoothstep(.45,.94,v.y)));
  #endif
  gl_FragColor=vec4(c,1.);
  gl_FragColor=sRGBTransferOETF(gl_FragColor);
+ #ifdef SNOW
+ #if !defined(PREVIEW) && !defined(DECK)
+ #ifdef EMU
+ if(h>3.9)
+ #else
+ if(h>2.55)
+ #endif
+ gl_FragColor.rgb=mix(gl_FragColor.rgb,snowOn(gl_FragColor.rgb,n,V),.86);
+ #endif
+ #endif
  #ifndef PREVIEW
  if(daylight&&skyParams.y>0.){
    // Match the low-sun veil that airlight lays over the street.

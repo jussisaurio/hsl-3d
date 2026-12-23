@@ -2,15 +2,20 @@ import { fleetBodies } from "./domain/fleet.js";
 import { latitude, longitude } from "./domain/grid.js";
 import * as T from "three";
 import { rainCover } from "./rain-cover.mjs";
+import { rainSplash } from "./rain-splash.mjs";
 import { intensity } from "./fmi-weather.mjs";
+import { sky } from "./lighting.js";
+import { lampUniforms } from "./street-irradiance.js";
 
-// A fixed world-space cube of 22 m, repeated at the camera's nearest
-// periodic image. Fade before crossing its edge. Latitude/longitude are
-// the actual eye's ground coordinates, never the tracked target.
-const side = 22;
+// Fixed world-space cubes of 11, 22 and 44 m, repeated at the camera's
+// nearest periodic image. Fade before crossing an edge. Drift wraps at the
+// largest. Latitude/longitude are the actual eye's ground coordinates,
+// never the tracked target.
+const side = 44;
 const maxAge = 30 * 60 * 1000;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const tau = 2 * Math.PI;
+const origin = { x: 0, y: 0, z: 0 };
 
 export function conditions(grid, station, latitude, longitude, now, preview) {
   const rate = preview
@@ -55,8 +60,8 @@ export function density(rate) {
 
 const vertexShader = `
 attribute vec4 seed;
-uniform sampler2D coverMap;
-uniform vec2 coverOrigin;
+uniform sampler2D coverMap,lampField;
+uniform vec2 coverOrigin,lampCorner;
 uniform vec2 wind;
 uniform vec2 drift;
 uniform vec2 viewport;
@@ -66,25 +71,36 @@ uniform float mixSnow;
 uniform float brightness;
 uniform float densityAlpha;
 uniform float exclusion;
-uniform float shade;
+uniform vec3 shade;
+uniform float lamps;
 uniform vec4 cabinBox;
 uniform vec2 forwardDir;
-varying vec3 particle;
+varying vec4 particle;
 varying vec4 tint;
 
 void main(){
  float snow=1.0-step(mixSnow,seed.w);
  float variant=fract(seed.w*93.71);
  float size=fract(seed.w*19.07);
+ // Three nested cubes. Few flakes fall close by and many further out, and
+ // each cube moves across the view at its own pace.
+ float pick=fract(seed.w*41.3);
+ float box=22.0*(pick<mix(0.0,0.22,snow)?0.5:pick>mix(0.62,0.60,snow)?2.0:1.0);
+ float scale=box/22.0;
  // Integer cycle counts make a 44 second phase reset continuous. The
- // resulting speeds are 5–9 m/s for drops and 0.5–1.5 m/s for flakes.
- float cycles=mix(10.0+floor(variant*9.0),1.0+floor(variant*3.0),snow);
- vec3 delta=seed.xyz*22.0+vec3(drift.x,-22.0*fract(cycle*cycles),drift.y);
+ // resulting speeds are 7–9 m/s for drops and 0.7–1.6 m/s for flakes.
+ float cycles=snow>0.5?floor(mix(1.4,3.2,variant)/scale+0.5):floor((14.0+variant*5.0)/scale+0.5);
+ cycles=max(1.0,cycles);
+ vec3 delta=seed.xyz*box+vec3(drift.x,-box*fract(cycle*cycles),drift.y);
  if(snow>0.5){
    float phase=flurry*(1.0+floor(variant*3.0))+seed.x*6.2831853;
-   delta.xz+=vec2(sin(phase),cos(phase+seed.z*6.2831853))*0.22;
+   delta.xz+=vec2(sin(phase),cos(phase+seed.z*6.2831853))*(0.16+0.22*size);
  }
- vec3 relative=mod(delta-cameraPosition+11.0,22.0)-11.0;
+ // Centre the cube ahead of the lens. Around the eye itself nine drops in
+ // ten would fall out of view.
+ vec3 ahead=-0.33*box*vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+ vec3 inside=mod(delta-cameraPosition-ahead+0.5*box,box)-0.5*box;
+ vec3 relative=inside+ahead;
  vec3 eye=mat3(viewMatrix)*relative;
  float r2=dot(relative,relative);
  float nearFalloff=smoothstep(exclusion*exclusion,(exclusion+0.75)*(exclusion+0.75),r2);
@@ -94,41 +110,61 @@ void main(){
    vec2 beyond=abs(localXZ)-cabinBox.zw;
    nearFalloff*=smoothstep(0.0,0.3,max(beyond.x,beyond.y));
  }
- float alpha=nearFalloff*(1.0-smoothstep(49.0,119.0,r2));
+ float alpha=nearFalloff*(1.0-smoothstep(49.0,119.0,dot(inside,inside)/(scale*scale)));
  vec3 world=relative+cameraPosition;
- float roof=texture2D(coverMap,(world.xz-coverOrigin)/32.0).r;
+ vec2 coverUV=(world.xz-coverOrigin)/32.0;
+ float roof=texture2D(coverMap,coverUV).r;
+ if(max(abs(coverUV.x-0.5),abs(coverUV.y-0.5))>0.5)roof=-1000.0;
  if(eye.z> -0.22 || alpha<=0.0 || world.y<roof+0.07) {
    gl_Position=vec4(2.0,2.0,2.0,1.0);
-   particle=vec3(0.0);tint=vec4(0.0);return;
+   particle=vec4(0.0);tint=vec4(0.0);return;
  }
  vec4 clip=projectionMatrix*vec4(eye,1.0);
  // Project velocity into the image plane, including foreshortening
  // along the viewing direction. Preserve off-centre camera projections.
- vec3 velocity=mat3(viewMatrix)*vec3(wind.x,-cycles*0.5,wind.y);
+ vec3 velocity=mat3(viewMatrix)*vec3(wind.x,-cycles*0.5*scale,wind.y);
  vec2 pixels=0.5*viewport*vec2(projectionMatrix[0][0],projectionMatrix[1][1])/(-eye.z);
  vec2 flow=(velocity.xy-velocity.z*eye.xy/eye.z)*pixels;
  float speed=length(flow);
  vec2 axis=speed>0.001 ? flow/speed : vec2(0.0,-1.0);
  vec2 sideAxis=vec2(-axis.y,axis.x);
- float width=mix(0.0015+size*0.0015,0.004+size*0.007,snow)*pixels.y;
- float radius=clamp(width,0.75,mix(1.7,4.0,snow));
- float halfLength=min(speed*mix(0.008,0.002,snow),mix(36.0,3.0,snow));
+ float width=mix(0.0022+size*0.0018,0.0075+size*size*0.0165,snow)*pixels.y;
+ float radius=clamp(width,mix(0.75,1.15,snow),mix(1.8,viewport.y*0.0125,snow));
+ float halfLength=min(speed*mix(0.013,0.004,snow),mix(viewport.y*0.085,radius*0.25,snow));
  vec2 local=position.xy*vec2(radius,halfLength+radius);
  vec2 offset=sideAxis*local.x+axis*local.y;
  clip.xy+=2.0*offset*clip.w/viewport;
  gl_Position=clip;
- particle=vec3(local/radius,halfLength/radius);
- vec3 color=mix(vec3(0.71,0.84,0.94),vec3(0.98,0.985,1.0),snow);
- float opacity=mix(0.48,0.88,snow)*min(1.0,width/radius);
- tint=vec4(color*shade,opacity*alpha*brightness*densityAlpha);
+ // Large flakes are close and out of focus.
+ float blur=snow*smoothstep(3.0,9.0,radius);
+ particle=vec4(local/radius,halfLength/radius,blur);
+ vec3 ray=normalize(relative);
+ // Against the sky a flake is a grey speck, against a wall it is white.
+ vec3 color=mix(vec3(0.71,0.84,0.94),vec3(0.98,0.985,1.0)*(1.0-0.22*smoothstep(0.02,0.35,ray.y)*(1.0-lamps)),snow)*shade;
+ if(lamps>0.0){
+   vec2 uv=(world.xz-lampCorner)/384.0;
+   vec4 s=max(abs(uv.x-0.5),abs(uv.y-0.5))<0.49?texture2D(lampField,uv):vec4(0.0);
+   if(s.a>0.014){
+     vec3 at=s.rgb/s.a;
+     vec3 toLamp=vec3((at.x-0.5)*36.0,at.z*128.0-10.0-world.y,(at.y-0.5)*36.0);
+     // The cone under each lamp head, strongest when it is behind.
+     float cone=s.a*smoothstep(-0.3,0.9,toLamp.y/max(0.3,length(toLamp)))/(0.45+0.018*dot(toLamp,toLamp));
+     float through=0.55+0.9*pow(max(0.0,dot(ray,normalize(toLamp))),3.0);
+     color+=lamps*vec3(1.0,0.72,0.42)*min(1.6,cone*through);
+   }
+ }
+ float opacity=mix(0.62,0.95,snow)*min(1.0,width/radius)*(1.0-0.62*blur);
+ tint=vec4(color,opacity*alpha*brightness*densityAlpha);
 }
 `;
 const fragmentShader = `
-varying vec3 particle;
+varying vec4 particle;
 varying vec4 tint;
 void main(){
+ float blur=particle.w;
  vec2 d=vec2(particle.x,max(0.0,abs(particle.y)-particle.z));
- float edge=1.0-smoothstep(0.04,1.0,dot(d,d));
+ float r2=dot(d,d);
+ float edge=(1.0-smoothstep(mix(0.10,0.55,blur),1.0,r2))*(1.0+0.35*blur*smoothstep(0.35,0.8,r2));
  gl_FragColor=vec4(tint.rgb,tint.a*edge);
 }
 `;
@@ -149,7 +185,12 @@ export function precipitation({ compact = false } = {}) {
   }
   geometry.setAttribute("seed", new T.InstancedBufferAttribute(seeds, 4));
   const cover = rainCover();
-  const u = { coverMap: {value:cover.texture}, coverOrigin: {value:cover.origin} };
+  const u = {
+    coverMap: { value: cover.texture },
+    coverOrigin: { value: cover.origin },
+    lamps: sky.lampMix,
+    ...lampUniforms,
+  };
   for (const k of [
     "cycle",
     "flurry",
@@ -157,11 +198,11 @@ export function precipitation({ compact = false } = {}) {
     "brightness",
     "densityAlpha",
     "exclusion",
-    "shade",
   ])
     u[k] = { value: 0 };
   for (const k of ["wind", "drift", "viewport"])
     u[k] = { value: new T.Vector2() };
+  u.shade = { value: new T.Vector3() };
   u.cabinBox = { value: new T.Vector4(0, 0, 0, 0) };
   u.forwardDir = { value: new T.Vector2() };
   const material = new T.ShaderMaterial({
@@ -180,6 +221,8 @@ export function precipitation({ compact = false } = {}) {
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.renderOrder = 899;
+  const splash = rainSplash(compact, cover, u.viewport);
+  mesh.add(splash.mesh);
   let last,
     source = null,
     disposed = false;
@@ -189,7 +232,7 @@ export function precipitation({ compact = false } = {}) {
     width,
     height,
     altitude,
-    { indoor = false, cabin = null, day = true } = {},
+    { indoor = false, cabin = null, day = true, eye = origin } = {},
   ) {
     const amount = density(weather?.rate);
     mesh.visible = false;
@@ -238,10 +281,15 @@ export function precipitation({ compact = false } = {}) {
       );
     } else u.cabinBox.value.z = 0;
     u.exclusion.value = cabin ? 1.15 : 0.65;
-    u.brightness.value = (day ? 1 : 0.62) * clamp((180 - altitude) / 75, 0, 1);
-    u.shade.value = day ? 1 : 0.69;
+    u.brightness.value = (day ? 1 : 0.8) * clamp((180 - altitude) / 75, 0, 1);
+    // Skylight on the particles, by the current sun.
+    const [r, g, b] = sky.skyLight.value, mix = sky.dayMix.value;
+    u.shade.value.set(0.52 + (Math.min(1, r) - 0.52) * mix, 0.58 + (Math.min(1, g) - 0.58) * mix,
+      0.72 + (Math.min(1, b) - 0.72) * mix);
     u.densityAlpha.value = Math.min(1, amount / 0.09);
-    geometry.instanceCount = Math.ceil(count * Math.max(0.09, amount));
+    // Slow flakes need more of them than rain for the same water.
+    geometry.instanceCount = Math.ceil(count * Math.min(1, Math.max(0.09, amount * (1 + 0.4 * weather.snow))));
+    splash.update(now, amount * (1 - weather.snow), u.brightness.value, altitude, eye);
     mesh.visible = true;
     return true;
   }
@@ -250,6 +298,8 @@ export function precipitation({ compact = false } = {}) {
     disposed = true;
     mesh.visible = false;
     mesh.removeFromParent();
+    splash.dispose();
+    cover.ground.dispose();
     cover.texture.dispose();
     geometry.dispose();
     material.dispose();

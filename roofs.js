@@ -1,4 +1,3 @@
-import { snowGLSL } from "./snow.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { roofStructure } from "./kaivokatu.js";
 import * as T from "three";
@@ -68,7 +67,6 @@ const roofShader = {
    varying vec3 p;
    varying vec2 st;
    ${atmosphereGLSL}
-   ${snowGLSL}
    ${sunlightGLSL}
    float line(float d,float w){
     float aa=max(.0001,fwidth(d));
@@ -108,7 +106,7 @@ const roofShader = {
     vec3 c=base*(daylight?vec3(.63,.704,.783)+sun*vec3(.52,.44,.37):vec3(.36,.43,.57));
     if(daylight)c+=spec*sun*pow(max(0.,dot(N,normalize(normalize(eye)+sunVector))),28.);
     #ifdef SNOW
-    c=snowOn(c,N,daylight?sun:0.,p.xz);
+    c=snowOn(c,N,eye);
     #endif
     gl_FragColor=vec4(airlight(eye,c),1.);
    }`,

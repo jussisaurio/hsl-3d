@@ -102,6 +102,9 @@ export function signals(scene) {
       if(on)c+=tint*mix(1.,icon,near)*grille*(1.22-.42*bowl)*(daylight?1.62:2.7);
       }
     }
+    #ifdef SNOW
+    c=snowCap(c,eye);
+    #endif
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,
   });
