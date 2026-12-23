@@ -183,9 +183,9 @@ const steels = {
   light: [[0.54, 0.555, 0.565], [0.60, 0.605, 0.60]],
 };
 const patina = [[0.385, 0.515, 0.46], [0.345, 0.47, 0.43], [0.43, 0.555, 0.495]];
-const clay = [[0.51, 0.275, 0.20], [0.555, 0.325, 0.235], [0.455, 0.24, 0.185]];
-const felts = [[0.235, 0.24, 0.255], [0.275, 0.275, 0.28], [0.205, 0.21, 0.225], [0.31, 0.285, 0.27]];
-const stones = [[0.42, 0.42, 0.42], [0.475, 0.47, 0.46], [0.375, 0.375, 0.38]];
+const clay = [[0.44, 0.25, 0.19], [0.48, 0.295, 0.225], [0.395, 0.22, 0.175]];
+const felts = [[0.18, 0.19, 0.21], [0.225, 0.23, 0.245], [0.15, 0.16, 0.18], [0.245, 0.225, 0.22]];
+const stones = [[0.335, 0.34, 0.35], [0.385, 0.385, 0.39], [0.29, 0.30, 0.315]];
 const luma = (c) => c[0] * 0.26 + c[1] * 0.65 + c[2] * 0.09;
 
 // Mean of the photographed covering, without the darkest shadows and
@@ -224,11 +224,24 @@ function toneOf(mean) {
   return level > 0.27 ? "grey" : "black";
 }
 
-function cover(tone, flat, pitch, area, seed, sheltered) {
+// Low roofs closed in by the walls of their own block. Many of them are
+// glazed courtyards.
+function enclosed({ edges: sides, area }) {
+  if (area < 70 || area > 1100) return false;
+  let walled = 0, total = 0;
+  for (const { type, length } of sides) {
+    total += length;
+    if (type === edges.wall) walled += length;
+  }
+  return walled > 0.62 * total;
+}
+
+function cover(tone, flat, pitch, area, seed, sheltered, atrium) {
   const pick = (list) => list[(seed * 7.13 % 1) * list.length | 0], known = !!tone;
+  if (atrium && seed * 5.3 % 1 < 0.6) return { kind: kinds.glass, color: [0.30, 0.34, 0.35] };
   if (flat) {
     if (sheltered && area > 9 && area < 90 && seed < 0.42) return { kind: kinds.deck, color: seed < 0.24 ? [0.46, 0.34, 0.24] : [0.55, 0.53, 0.50] };
-    if (tone === "copper" && area > 60 && seed < 0.5) return { kind: kinds.sedum, color: [0.30, 0.345, 0.20] };
+    if (tone === "copper" && area > 60 && seed < 0.5) return { kind: kinds.sedum, color: [0.27, 0.305, 0.195] };
     if (known ? tone === "light" || (tone === "grey" && seed < 0.7) : seed > 0.62) return { kind: kinds.gravel, color: pick(stones) };
     return { kind: kinds.felt, color: tone === "red" ? felts[3] : pick(felts) };
   }
@@ -279,7 +292,7 @@ export function dressRoofs(planes, mesh, image) {
     const { lead, votes, area } = house, seed = house.seed = hash(lead.x, lead.z);
     const tone = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0];
     Object.assign(house, cover(tone, lead.flat, Math.acos(Math.min(1, lead.ny)), area, seed,
-      lead.edges.some((e) => e.type === edges.wall)));
+      lead.edges.some((e) => e.type === edges.wall), enclosed(lead)));
     const tint = 0.93 + 0.14 * (seed * 13.7 % 1);
     house.color = house.color.map((c) => c * tint);
     if (!lead.flat && verdigris(lead.x + lead.tx * lead.width / 2, lead.z + lead.tz * lead.width / 2))

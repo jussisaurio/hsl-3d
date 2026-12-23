@@ -6,10 +6,9 @@ import { atmosphereGLSL } from "./look.js";
 import { kitRanges, parts, rungReach } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 
-// Every piece of rooftop equipment is this open box, standing on its
+// Every piece of rooftop equipment is this box, standing on its
 // anchor. Its kind chooses what is drawn on the faces.
 const box = new T.BoxGeometry().translate(0, 0.5, 0);
-box.setIndex([...box.index.array].filter((_, i) => i < 18 || i > 23));
 const is = (kind) => `abs(kind-${parts[kind]}.)<.5`;
 const shader = {
   uniforms: { daylight, ...sunUniforms },

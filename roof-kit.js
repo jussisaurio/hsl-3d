@@ -20,7 +20,7 @@ export function roofKit(planes, { vertices: v, indices }) {
   const metal = [0.52, 0.54, 0.55], dark = [0.20, 0.21, 0.225], pale = [0.69, 0.70, 0.69];
   for (const plane of planes) {
     const { width, length, cos, tx, tz, dx, dz, nx, ny, nz, seed, kind } = plane;
-    if (plane.area < 14 || cos < 0.4 || plane.y0 < 4) continue;
+    if (plane.area < 14 || kind === kinds.glass || cos < 0.4 || plane.y0 < 4) continue;
     const centre = [plane.x + (width / 2) * tx + (length / 2) * cos * dx, plane.z + (width / 2) * tz + (length / 2) * cos * dz];
     if (excluded(...centre)) continue;
     const o = indices[plane.members[0] * 3] * 5, sin = Math.sqrt(1 - cos * cos);
@@ -148,7 +148,7 @@ export function roofKit(planes, { vertices: v, indices }) {
     if (width > 5 && drop > 2.7 && pitch > 0.28 && pitch < 1.15) {
       const attic = seed * 11.3 % 1, step = 2.7 + 2.2 * (seed * 23 % 1);
       const count = Math.floor((width - 2.4) / step), start = (width - (count - 1) * step) / 2;
-      const dormers = attic < 0.34 && pitch > 0.42 && drop > 2.9 && kind !== kinds.glass;
+      const dormers = attic < 0.34 && pitch > 0.42 && drop > 2.9;
       if (dormers || attic < 0.72) for (let n = 0; n < count; n++) {
         const u = start + n * step, w = length * (dormers ? 0.66 : 0.5);
         if (!free(u, w, 0.95)) continue;

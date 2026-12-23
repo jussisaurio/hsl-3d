@@ -136,9 +136,12 @@ void main(){
  }
  if(st.y<-.5){
  float r=fract(variant*37.31);
- col=mix(vec3(.115,.145,.20),vec3(.35,.38,.43),r);
- if(r<.19)col=vec3(.115,.245,.238);
- if(r>.93)col=vec3(.32,.175,.15);
+ // The coverings of the surveyed roofs, dealt out by building.
+ col=mix(vec3(.15,.158,.17),vec3(.37,.38,.39),r);
+ if(n.y>.999)col=mix(vec3(.17,.178,.195),vec3(.35,.352,.36),fract(r*7.));
+ else if(r<.10)col=vec3(.36,.485,.435);
+ else if(r<.19)col=vec3(.25,.335,.295);
+ else if(r>.80)col=vec3(.40,.20,.17);
  // Filter narrow standing seams down to their average at distance.
  vec2 axis=normalize(vec2(cos(variant*15.),sin(variant*15.)));
  if(n.y>.5&&n.y<.999)axis=normalize(vec2(-n.z,n.x));
@@ -152,7 +155,7 @@ void main(){
  if(daylight){
  vec3 skyFill=vec3(.64,.72,.83);
  vec3 direct=vec3(1.04,.897,.746)*sunlight;
- col=col*(skyFill+direct)+vec3(.068,.095,.123);
+ col=col*(skyFill+direct)+vec3(.028,.038,.05);
  vec3 halfway=normalize(normalize(eyeVector)+sunVector);
  float specular=max(0.,dot(n,halfway));
  col+=vec3(.365,.305,.237)*sunlight*pow(specular,17.+45.*r);
