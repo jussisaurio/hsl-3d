@@ -9,10 +9,13 @@ const resolve = `
 uniform sampler2D currentImage,previousImage,glow,wide;
 uniform highp sampler2D currentDepth;
 uniform mat4 previousClip;
-uniform vec2 size, linearize;
+uniform vec2 size, linearize, sourceScale;
 uniform bool valid;
 ${finishGLSL}
 varying vec2 uvScreen;
+// The scene occupies the lower-left corner of a target that keeps the
+// native size. Stay half a texel inside it.
+vec3 scene(vec2 uv){return texture2D(currentImage,min(uv,1.-.5/size)*sourceScale).rgb;}
 void main(){
   vec2 p=uvScreen;
   // Five bilinear taps. Weight the outer neighbours along each axis
@@ -22,11 +25,11 @@ void main(){
   vec2 phase=f*(1.-f);
   vec2 l=.5*phase*(1.-f),r=.5*phase*f;
   vec2 center=p+.45*phase*(2.*f-1.)/size;
-  vec3 c=texture2D(currentImage,center).rgb;
-  vec3 a=texture2D(currentImage,vec2((origin.x-1.)/size.x,center.y)).rgb;
-  vec3 b=texture2D(currentImage,vec2((origin.x+2.)/size.x,center.y)).rgb;
-  vec3 d=texture2D(currentImage,vec2(center.x,(origin.y-1.)/size.y)).rgb;
-  vec3 e=texture2D(currentImage,vec2(center.x,(origin.y+2.)/size.y)).rgb;
+  vec3 c=scene(center);
+  vec3 a=scene(vec2((origin.x-1.)/size.x,center.y));
+  vec3 b=scene(vec2((origin.x+2.)/size.x,center.y));
+  vec3 d=scene(vec2(center.x,(origin.y-1.)/size.y));
+  vec3 e=scene(vec2(center.x,(origin.y+2.)/size.y));
   vec3 lo=min(c,min(min(a,b),min(d,e)));
   vec3 hi=max(c,max(max(a,b),max(d,e)));
   vec3 detail=(c-a)*l.x+(c-b)*r.x+(c-d)*l.y+(c-e)*r.y;
@@ -103,6 +106,7 @@ export function temporalCity(scale = 0.75) {
     previousImage: { value: null },
     linearize: { value: new T.Vector2() },
     size: { value: new T.Vector2() },
+    sourceScale: { value: new T.Vector2(1, 1) },
     previousClip: { value: new T.Matrix4() },
     valid: { value: false },
   };
@@ -173,6 +177,7 @@ void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
       u.currentImage.value = inputs.frame.value;
       u.currentDepth.value = inputs.depths.value;
       u.glow.value = inputs.glow.value;
+      u.sourceScale.value.copy(inputs.sourceScale.value);
       u.wide.value = inputs.wide.value;
       u.previousImage.value = history.texture;
       renderer.setRenderTarget(null);
@@ -193,5 +198,17 @@ void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
     stamp = now;
   }
   render.reset = reset;
+  // Link both programs before the first moving frame needs them.
+  render.prepare = (renderer) => {
+    const bound = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(null);
+      const shown = renderer.compileAsync(combine, camera);
+      renderer.setRenderTarget(history);
+      return Promise.all([shown, renderer.compileAsync(store, camera)]);
+    } finally {
+      renderer.setRenderTarget(bound);
+    }
+  };
   return render;
 }

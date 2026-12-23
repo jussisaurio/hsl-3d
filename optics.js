@@ -122,9 +122,10 @@ function createPipeline(samples, portrait = false) {
     resolveDepthBuffer: !portrait,
     samples,
   });
-  const half = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  const halo = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
-  const wide = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const flat = () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  // A gesture alternates between the native and the reduced image. Give
+  // each its own small targets, so neither switch reallocates.
+  const native = [flat(), flat(), flat()], reduced = [flat(), flat(), flat()];
   const tri = new T.BufferGeometry();
   tri.setAttribute(
     "position",
@@ -139,8 +140,8 @@ function createPipeline(samples, portrait = false) {
     rayScale: { value: new T.Vector2() },
     rayOrigin: { value: new T.Vector3() },
     depthScale: { value: new T.Vector2() },
-    glow: { value: half.texture },
-    wide: { value: wide.texture },
+    glow: { value: null },
+    wide: { value: null },
     ...shaftUniforms,
   };
   const camera = new T.Camera();
@@ -163,13 +164,15 @@ function createPipeline(samples, portrait = false) {
     resolve = pass(copy);
   const tap1 = { value: new T.Vector2() },
     tap2 = { value: new T.Vector2() };
+  const bright = { value: null };
   const blur1 = pass(brightBlur, { ...uniforms, tap: tap1 }),
-    blur2 = pass(scatterBlur, { ...uniforms, glow: { value: halo.texture }, tap: tap2 });
+    blur2 = pass(scatterBlur, { ...uniforms, glow: bright, tap: tap2 });
   return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) => {
     // Keep storage stable across gestures. Direct draws occupy the
     // lower-left viewport. Only moving terrain consumes the guard band.
-    const extra = portrait || reconstruct ? 0 : 2 * desktopPad();
-    full.setSize(w + extra, h + extra);
+    const extra = portrait ? 0 : 2 * desktopPad();
+    const room = reconstruct ? renderer.domElement : { width: w, height: h };
+    full.setSize(room.width + extra, room.height + extra);
     full.viewport.set(0, 0, moving ? full.width : w, moving ? full.height : h);
     renderer.setRenderTarget(full);
     if (!moving) releaseAerial(full);
@@ -183,6 +186,10 @@ function createPipeline(samples, portrait = false) {
       renderer.render(resolve, camera);
       return;
     }
+    const [half, halo, wide] = reconstruct ? reduced : native;
+    uniforms.glow.value = half.texture;
+    bright.value = halo.texture;
+    uniforms.wide.value = wide.texture;
     half.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     halo.setSize(Math.ceil(w / 6), Math.ceil(h / 6));
     wide.setSize(Math.ceil(w / 12), Math.ceil(h / 12));
@@ -210,8 +217,18 @@ let pipeline, portraitPipeline, temporal;
 const lastEye = new T.Vector3();
 const lastRotation = new T.Quaternion();
 const nativePan = new URLSearchParams(globalThis.location?.search).has("nativePan");
-if (new URLSearchParams(globalThis.location?.search).has("temporal") && !compactDevice())
-  import("./temporal.js").then(m => { temporal = m.temporalCity(); }).catch(console.warn);
+// Moving views draw three quarters of the pixels each way. A view that
+// holds still is native, where the terrain cache makes it cheap.
+let held = 0;
+let reducing = new URLSearchParams(globalThis.location?.search).get("temporal") !== "0";
+function prepareUpscale(renderer) {
+  reducing = false;
+  import("./temporal.js").then(async m => {
+    const next = m.temporalCity();
+    await next.prepare(renderer);
+    temporal = next;
+  }).catch(console.warn);
+}
 export function renderPortrait(renderer, scene, camera, w, h) {
   if (!renderer.sceneSamples) return renderer.render(scene, camera);
   portraitPipeline ??= createPipeline(renderer.sceneSamples, true);
@@ -251,7 +268,9 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.
-  const still = settling && lastEye.equals(camera.position) && lastRotation.equals(camera.quaternion);
+  const fixed = lastEye.equals(camera.position) && lastRotation.equals(camera.quaternion);
+  const still = settling && fixed;
+  held = fixed ? held + 1 : 0;
   const delta = pan ? lastEye.distanceTo(camera.position) : 0;
   lastEye.copy(camera.position);
   lastRotation.copy(camera.quaternion);
@@ -271,12 +290,13 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   }
   pipeline ??= createPipeline(renderer.sceneSamples || 4);
   const { width, height } = renderer.domElement;
-  if (temporal && effects && !idle)
-    return temporal(pipeline, renderer, scene, camera, width, height);
-  temporal?.reset();
   const moving = pan && !nativePan && camera.position.y >= 500 &&
     !camera.view?.enabled && delta > 0 &&
     delta * height * camera.projectionMatrix.elements[5] < 32 * (camera.position.y - 150);
+  if (reducing && effects) prepareUpscale(renderer);
+  if (temporal && effects && !idle && !still && !moving && held < 6)
+    return temporal(pipeline, renderer, scene, camera, width, height);
+  temporal?.reset();
   if (moving) return pipeline(renderer, scene, camera, pan, effects, width, height, false, 37, true);
   pipeline(renderer, scene, camera, still ? settling : idle, effects, width, height, false, still ? settleAge : undefined);
 }
