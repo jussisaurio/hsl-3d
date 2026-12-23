@@ -7,7 +7,10 @@ import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { snowGLSL } from "./snow.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 
-const capacity = 240, reach = 95, pitch = 0.6;
+const capacity = 240, reach = 95;
+// Stands along the kerb in metres. The slant leaves every bicycle 0.7 m of
+// its own, wider than a handlebar, and keeps it inside the parking lane.
+export const rack = Object.freeze({ stands: 5, pitch: 0.88, slant: 0.66 });
 const frames = [[0.05, 0.055, 0.06], [0.13, 0.19, 0.27], [0.34, 0.07, 0.06], [0.72, 0.73, 0.72], [0.1, 0.26, 0.2], [0.42, 0.34, 0.17], [0.3, 0.31, 0.33]];
 
 // A plain city bicycle, 1.75 m long along Z, standing on Y.
@@ -51,6 +54,14 @@ export function bicycle() {
   add(new T.BoxGeometry(0.13, 0.015, 0.34).translate(0, 0.74, -axle - 0.02), 2);
   add(new T.SphereGeometry(0.5, 7, 4).scale(0.17, 0.08, 0.27).translate(0, 0.965, -0.23), 1);
   add(new T.CylinderGeometry(0.085, 0.085, 0.012, 10).rotateZ(Math.PI / 2).translate(0.035, 0.3, -0.06), 2);
+  // Its stand, a bent steel tube on two plates, to the right of the frame.
+  const side = -0.17;
+  for (const z of [-0.3, 0.42]) {
+    tube(3, 0.024, [side, 0, z], [side, 0.68, z]);
+    add(new T.BoxGeometry(0.14, 0.012, 0.14).translate(side, 0.006, z), 3);
+    tube(3, 0.024, [side, 0.68, z], [side, 0.76, z < 0 ? z + 0.08 : z - 0.08]);
+  }
+  tube(3, 0.024, [side, 0.76, -0.22], [side, 0.76, 0.34]);
   return mergeGeometries(parts);
 }
 
@@ -63,10 +74,21 @@ attribute float finish;
 varying vec3 world,norm,pigment;
 varying float kind;
 void main(){
- world=(instanceMatrix*vec4(position,1.)).xyz;
- norm=mat3(instanceMatrix)*normal;
+ vec3 p=position,n=normal;
+ if(finish<2.5){
+   // An empty stand has no colour. Bicycles never stand quite alike.
+   if(instanceColor.r<0.)p=vec3(0.);
+   float vary=fract(sin(dot(instanceMatrix[3].xz,vec2(12.99,78.23)))*4375.5);
+   float a=(vary-.5)*.10,lean=.045+.03*vary;
+   p.x-=p.y*lean;
+   p.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*p.xz;
+   p.z+=(vary-.5)*.22;
+   n.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*n.xz;
+ }
+ world=(instanceMatrix*vec4(p,1.)).xyz;
+ norm=mat3(instanceMatrix)*n;
  kind=finish;
- pigment=finish<.5?instanceColor:finish<1.5?vec3(.035):vec3(.42,.43,.45);
+ pigment=finish<.5?instanceColor:finish<1.5?vec3(.035):finish<2.5?vec3(.42,.43,.45):vec3(.50,.52,.54);
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`,
     fragmentShader: `
@@ -96,27 +118,28 @@ void main(){
   mesh.count = 0;
   mesh.visible = mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  const colour = new T.Color();
-  mesh.setColorAt(0, colour);
+  mesh.setColorAt(0, new T.Color());
   group.add(mesh);
-  const local = new T.Matrix4(), slot = new T.Matrix4(), turn = new T.Euler();
+  const local = new T.Matrix4(), slot = new T.Matrix4();
   let eye;
   return {
     begin(from) {
       eye = from;
       mesh.count = 0;
     },
-    // A rack takes the place of one car. Wheels point at the kerb.
+    // A rack takes the place of one car, with some of its stands empty.
     add({ x, z, bikes, seed, matrix }) {
-      if ((x - eye.x) ** 2 + (matrix[13] - eye.y) ** 2 + (z - eye.z) ** 2 > reach * reach || mesh.count + bikes > capacity) return false;
+      const { stands, pitch, slant } = rack;
+      if ((x - eye.x) ** 2 + (matrix[13] - eye.y) ** 2 + (z - eye.z) ** 2 > reach * reach || mesh.count + stands > capacity) return false;
       slot.fromArray(matrix);
-      for (let i = 0; i < bikes; i++) {
-        const vary = (seed * (i + 3) * 37.7) % 1;
-        local.makeRotationFromEuler(turn.set(0, Math.PI / 2 + (vary - 0.5) * 0.16 + (vary > 0.6 ? Math.PI : 0), 0.05 + vary * 0.09));
-        local.setPosition((vary - 0.5) * 0.12, 0, (i - (bikes - 1) / 2) * pitch);
-        const n = mesh.count++;
+      const { array } = mesh.instanceColor;
+      for (let i = 0, free = stands - bikes; i < stands; i++) {
+        const vary = (seed * (i + 3) * 37.7) % 1, empty = free > 0 && vary * (stands - i) < free;
+        if (empty) free--;
+        local.makeRotationY(Math.PI / 2 + slant).setPosition(0, 0, (i - (stands - 1) / 2) * pitch);
+        const n = mesh.count++, rgb = frames[Math.floor(vary * 97) % frames.length];
         mesh.setMatrixAt(n, local.premultiply(slot));
-        mesh.setColorAt(n, colour.setRGB(...frames[Math.floor(vary * 97) % frames.length]));
+        for (let k = 0; k < 3; k++) array[n * 3 + k] = empty ? -1 : rgb[k];
       }
       return true;
     },

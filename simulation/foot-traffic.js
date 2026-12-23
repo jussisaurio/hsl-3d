@@ -6,6 +6,7 @@ import { kauppatori } from "../domain/kauppatori.js";
 import { pedestrian } from "./pedestrian-state.js";
 import { locate, steer } from "./walk-cycle.js";
 import { clearMarketStalls } from "./market.js";
+import { clearFootprints, skirtFootprints } from "../domain/footprints.js";
 
 const maxOffset = 1.27;
 const coat = [
@@ -177,7 +178,10 @@ function collectWalkers(
       p.avoidX = p.avoidZ = 0;
     } else {
       locate(p, time);
-      if (!p.market) shelters?.skirtShelter(p);
+      if (!p.market) {
+        skirtFootprints(p);
+        shelters?.skirtShelter(p);
+      }
     }
     const dx = p.ax - x,
       dz = p.az - z;
@@ -284,6 +288,7 @@ export function createFootTraffic(stations = new Map()) {
       time,
     );
     steer(actors);
+    clearFootprints(actors);
     clearMarketStalls(actors);
     return actors;
   }
