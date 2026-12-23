@@ -16,7 +16,7 @@ export function raise(scene, part, material, sites) {
   mesh.position.set(part.x, part.y, part.z);
   mesh.layers.enable(1);
   // Each monument picks its own range: a light copy beyond 420 m, mouldings
-  // and figures up close, solid parts alone for shadows. Neighbouring
+  // and figures within 260 m, solid parts alone between and for shadows. Neighbouring
   // ranges join, and whatever is left follows in a single multi-draw.
   const starts = new Int32Array(parts.length), counts = new Int32Array(parts.length);
   let runs = 0;
@@ -31,8 +31,8 @@ export function raise(scene, part, material, sites) {
       ball.radius = radius;
       if (!frustum.intersectsSphere(ball)) continue;
       const e = camera.matrixWorld.elements, c = ball.center;
-      const range = solid ? near : Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) > 420 ? far : near;
-      const size = solid ? coarse : range[1];
+      const away = solid ? 0 : Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z);
+      const range = away > 420 ? far : near, size = away > 420 ? far[1] : solid || away > 260 ? coarse : near[1];
       if (runs && starts[runs - 1] + counts[runs - 1] === range[0]) counts[runs - 1] += size;
       else { starts[runs] = range[0]; counts[runs++] = size; }
     }

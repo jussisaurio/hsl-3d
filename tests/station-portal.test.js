@@ -144,8 +144,8 @@ for (let i = 0; i < 32; i++) {
   for (let y = 44.4; y < 52; y += 0.17)
     assert.ok(cast(y), `uncovered lantern at ${a},${y}`);
 }
-// Beyond 420 m a light copy stands in, close up everything is drawn, and
-// shadows come from the solid parts alone. The cathedral is out of view.
+// Close up everything is drawn. Mouldings leave beyond 260 m, a light copy
+// stands in beyond 420 m, and shadows come from the solid parts alone. The cathedral is out of view.
 const camera = new T.PerspectiveCamera(30, 1, 1, 5000);
 const range = (distance) => {
   camera.position.set(tx, 60, tz + distance);
@@ -154,7 +154,7 @@ const range = (distance) => {
   tower.onBeforeRender(null, scene, camera);
   return tower.geometry.drawRange.count;
 };
-const close = range(90), away = range(900);
-assert(close > 0 && away > 0 && away < close / 3, `${away} of ${close} indices`);
+const close = range(90), middle = range(340), away = range(900);
+assert(away > 0 && away < middle && middle < close && away < close / 3, `${away} of ${close} indices`);
 camera.layers.set(1);
 assert(range(90) < close);
