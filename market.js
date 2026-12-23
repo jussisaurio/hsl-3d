@@ -361,7 +361,7 @@ export function market(scene) {
     uniforms: { lampMix: sky.lampMix },
     vertexShader: `varying vec2 q;varying float far;
     void main(){q=position.xz/4.5;vec4 p=viewMatrix*instanceMatrix*vec4(position,1.);far=smoothstep(900.,1400.,-p.z);gl_Position=projectionMatrix*p;}`,
-    fragmentShader: `uniform float lampMix;varying vec2 q;varying float far;
+    fragmentShader: `varying vec2 q;varying float far;
     void main(){float r=dot(q,q);if(r>1.)discard;
     gl_FragColor=vec4(vec3(1.25,.74,.36)*lampMix*(1.-far)*(1.-r)*(1.-r)*(.35+.65*smoothstep(.0,.14,r)),1.);}`,
     blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.OneFactor,

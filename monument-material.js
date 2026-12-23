@@ -108,7 +108,9 @@ ${sunlightGLSL}
         float along=dot(q,vec2(axis.y,-axis.x));
         float lap=joint(along/2.4+.37*floor(u),.008,fwidth(along)/2.4);
         float sheet=textureLod(grain,vec2(floor(u)+.5,floor(along/2.4+.37*floor(u))+.5)/256.,0.).r-.5;
-        stone*=1.+.2*sheet+.18*flecks+.22*wear+.2*(texture2D(grain,vec2(u*.11,along*.009)).r-.5);
+        // Pale zinc weathers far more evenly than green copper.
+        float aged=stone.r>.55?.3:1.;
+        stone*=1.+aged*(.2*sheet+.18*flecks+.22*wear+.2*(texture2D(grain,vec2(u*.11,along*.009)).r-.5));
         stone*=1.-.3*seam+.2*edge-.22*lap;
         gloss=.3; sheen=.14;
       }else if(kind>8.5&&kind<9.5){

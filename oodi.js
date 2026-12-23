@@ -50,12 +50,18 @@ function outline(inset, radius) {
 }
 // The top floor sags: low above the entrance, climbing towards both ends.
 const sag = (z) => smooth(-54, 24, z) * (1 - smooth(36, 90, z));
-const lip = (z) => 18.6 - 4.7 * sag(z), floor = (z) => lip(z) - 1;
+const lip = (z) => 18.4 - 3.9 * sag(z), floor = (z) => lip(z) - 1;
 // How far the boards lift: high over the entrance, a low slot by the tracks.
 const lift = (nx, z) => smooth(0.75, 1, -nx) * smooth(-48, -4, z) * (1 - smooth(38, 86, z));
 const slot = (nx, z) => smooth(0.75, 1, nx) * smooth(-50, -40, z) * (1 - smooth(56, 68, z));
-const jut = (nx, z) => 2.8 * lift(nx, z);
-const recess = (nx, z) => 9.4 * lift(nx, z) + 1.3 * slot(nx, z);
+// The balcony grows from nothing at the ends to a prow fourteen metres out,
+// and the ground floor withdraws below it. Both follow the city map.
+const prow = (z) => {
+  const a = (z + 58) / 91, b = (92 - z) / 56, h = Math.max(0, 0.22 - Math.abs(a - b)) / 0.22;
+  return Math.max(0, Math.min(a, b) - h * h * 0.055);
+};
+const jut = (nx, z) => 14.4 * smooth(0.75, 1, -nx) * prow(z);
+const recess = (nx, z) => 6.9 * smooth(0.75, 1, -nx) * smooth(-44, 8, z) * (1 - smooth(48, 90, z)) + 1.3 * slot(nx, z);
 const underside = (nx, z) => ground - 0.4 + 6 * lift(nx, z) + 4.3 * slot(nx, z);
 
 export function oodiModel({ detail, box, lathe, sheet, rod }) {
@@ -63,7 +69,7 @@ export function oodiModel({ detail, box, lathe, sheet, rod }) {
   // The boarded belly, one curve from the parapet to the underside.
   sheet((s, t) => {
     const [x, z, nx, nz] = body(1 - s), up = lift(nx, z), y = underside(nx, z), a = (1 - t) ** 2, b = 2 * t * (1 - t), c = t * t;
-    const out = a * jut(nx, z) + b * 2.6 * up - c * recess(nx, z);
+    const out = a * jut(nx, z) + b * (0.78 * jut(nx, z) + up) - c * recess(nx, z);
     return [x + nx * out, a * lip(z) + b * ((lip(z) + y) / 2 * (1 - up) + (y + 0.4) * up) + c * y, z + nz * out];
   }, 132, 9, spruce);
   const inner = outline((nx, z) => 0.4 - jut(nx, z), 3), edge = outline((nx, z) => -jut(nx, z), 3.4);
@@ -72,7 +78,7 @@ export function oodiModel({ detail, box, lathe, sheet, rod }) {
   // Ground floor glazing stands behind the lifted edge.
   const shop = outline((nx, z) => recess(nx, z) + 0.25, 3.4);
   sheet((s, t) => { const [x, z, nx] = shop(s); return [x, ground - 0.6 + (Math.max(underside(nx, z), ground - 0.5) + 0.7 - ground) * t, z]; }, 110, 2, glass);
-  sheet((s, t) => { const z = north + 0.5 + (south(0) - north) * s, x = west + 0.5 - jut(-1, z); return [x + 8 * t, floor(z), z]; }, 40, 2, deck);
+  sheet((s, t) => { const z = north + 0.5 + (south(west) - 4.5 - north) * s, x = west + 0.5 - jut(-1, z); return [x + (jut(-1, z) + 5) * t, floor(z), z]; }, 40, 3, deck);
   // The reading hall under the roof.
   const hall = outline(balcony, 2.4);
   sheet((s, t) => { const [x, z] = hall(s); return [x, floor(z) + (roofHeight(x, z) - 0.75 - floor(z)) * t, z]; }, 120, 3, glass);
@@ -103,7 +109,7 @@ export function oodiModel({ detail, box, lathe, sheet, rod }) {
     box(x, y, north - 0.02, w + 0.3, h + 0.3, 0.2, frame);
     sheet((s, t) => [x + w / 2 - w * s, y - h / 2 + h * t, north - 0.14], 3, 1, glass);
   }
-  box(-0.5, ground - 0.35, 10, 25, 0.5, 118, paving);
+  box(-2, ground - 0.35, 10, 27, 0.5, 118, paving);
   detail(() => {
     // Rail on the balcony, seats on the deck and posts in the hall.
     const rim = outline((nx, z) => 0.2 - jut(nx, z), 3.2);
@@ -113,13 +119,13 @@ export function oodiModel({ detail, box, lathe, sheet, rod }) {
       rod([x, lip(z) + 0.4, z], [u, lip(w) + 0.4, w], 0.035, steel, 5);
       rod([x, lip(z), z], [x, lip(z) + 0.4, z], 0.03, steel, 5);
     }
-    for (let z = -38; z < 80; z += 9) box(-14, floor(z) + 0.25, z, 0.9, 0.5, 3.6, spruce);
+    for (let z = -38; z < 80; z += 9) box(west + 1.6 - 0.8 * jut(-1, z), floor(z) + 0.25, z, 0.9, 0.5, 3.6, spruce);
   });
 }
 
 export function oodiLamps() {
   const lamps = [];
-  for (let z = -26; z < 72; z += 8) lamps.push([-10.5, 3.6, z, 1.15, 8], [-24, 4, z, 0.8, 13]);
+  for (let z = -26; z < 72; z += 8) lamps.push([-12, 3.6, z, 0.75, 8], [-20 - 5 * prow(z), 3.6, z, 0.55, 10]);
   for (let z = -44; z < 78; z += 12) lamps.push([-14, lip(z) + 1.2, z, 0.5, 5], [19.5, 3.4, z * 0.9, 0.75, 8]);
   for (const x of [-8, 2, 11]) lamps.push([x, 3.4, north - 3, 0.75, 8], [x, 3.4, south(x) + 3, 0.75, 8]);
   return lamps;

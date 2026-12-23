@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { monuments, monumentsIn, plainWall } from "../domain/monuments.js";
+import { monuments, monumentsIn, modelled, plainWall } from "../domain/monuments.js";
 import { monumentTile } from "../monument-meshes.js";
 import { sampleTile } from "../surface.js";
 
@@ -69,4 +69,12 @@ test("a tile joins its monuments without moving them", () => {
         assert(Math.abs(v - point(own, from[0] + i)[d]) < 0.01));
     }
   }
+});
+
+test("map parts give way only where a model includes them", () => {
+  const { survey: { x, z }, tile } = monuments.find(({ id }) => id === "oodi");
+  const at = (u, w) => ({ x: x + u + 1216 * Math.ceil(-x / 1216), y: z + w });
+  assert(modelled(tile, [at(-20, 0), at(-10, 40)]));
+  assert(!modelled(tile, [at(-20, 0), at(60, 40)]));
+  assert(!modelled("0-0", [at(-20, 0)]));
 });

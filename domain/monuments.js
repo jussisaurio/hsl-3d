@@ -1,10 +1,11 @@
-import { keyAt } from "./grid.js";
+import { keyAt, tileSize } from "./grid.js";
 
 // Monuments that join once the map is running. Position and yaw follow the
 // surveyed walls. Survey triangles that lie wholly inside a clearing
 // [west, east, north, south] give way to the model; a trailing true keeps
 // the surveyed roof.
-const site = (id, x, z, yaw, clearing) => ({ id, tile: keyAt(x, z), survey: { x, z, yaw }, clearing });
+// The optional last box holds the parts of the city map the model includes.
+const site = (id, x, z, yaw, clearing, parts) => ({ id, tile: keyAt(x, z), survey: { x, z, yaw }, clearing, parts });
 export const monuments = [
   site("uspenski", 1158.5, 643.9, 0.062, [[-19, 19, -15.5, 29.6]]),
   site("market-hall", 762, 895, 0.055, [[-7.8, 11.5, -31.5, 54.7, true]]),
@@ -12,12 +13,21 @@ export const monuments = [
   site("city-hall", 755, 690, 0.055, [[-20.8, 49.4, 9.8, 12.2, true], [4, 25, 9.8, 17]]),
   site("skywheel", 1085, 848, -0.6, []),
   site("parliament", -317, 209, 0.3, [[13.1, 18.4, -57, 21.4], [-40.6, 14.4, 19.8, 21.4], [-40.6, 14.4, -56.8, -55.6], [-40.6, -39.5, -57, 21.4]]),
-  site("oodi", -51, 53, 0.05, [[-16.4, 17.6, -55, 93.5]]),
-  site("kiasma", -120, 262, 0.05, [[-39.5, 15.4, -69, 50.4]]),
-  site("rock-church", -766, 153, 0, [[-14.5, 28.5, -32, 15.5]]),
+  site("oodi", -51, 53, 0.05, [[-16.4, 17.6, -55, 93.5]], [-30, 18, -59, 93]),
+  site("kiasma", -120, 262, 0.05, [[-39.5, 15.4, -69, 50.4]], [-39, 16, -73, 60]),
+  site("rock-church", -766, 153, 0, [[-14.5, 28.5, -32, 15.5]], [-18, 28, -33, 24]),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
+// Outline points are metres from the corner of their tile.
+export const modelled = (tile, points) => monumentsIn(tile).some(({ survey: { x, z, yaw }, parts }) => {
+  if (!parts) return false;
+  const c = Math.cos(yaw), s = Math.sin(yaw), west = Math.floor(x / tileSize) * tileSize - x, north = Math.floor(z / tileSize) * tileSize - z;
+  return points.every((p) => {
+    const u = c * (p.x + west) - s * (p.y + north), w = s * (p.x + west) + c * (p.y + north);
+    return u > parts[0] && u < parts[1] && w > parts[2] && w < parts[3];
+  });
+});
 
 // Surveyed walls without house windows, as [x, z, radius, paint, greatest
 // height]: the white stands of the stadium, the granite podium of Parliament and the quarried
