@@ -1,5 +1,6 @@
 import { layoutWall, recordFloats, recordTexels, styles } from "./wall-layout.js";
 import { paintsOf, quarterStyle } from "./wall-dress.js";
+import { plainWall } from "./domain/monuments.js";
 
 // Split a surveyed building sheet into whole walls. Each wall gets one
 // record that the facade shader lays its architecture out on.
@@ -180,8 +181,9 @@ export function wallFrames(mesh, image) {
   for (const [i, w] of walls.entries()) {
     const { color, style, seed } = dressed.get(home[i]);
     const width = w.u1 - w.u0, tall = w.y1 - w.y0;
-    const own = width < 2.1 || tall < 2.6 ? styles.blank : style;
-    records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...color, own],
+    const plain = plainWall(w.x, w.z, tall);
+    const own = width < 2.1 || tall < 2.6 || plain ? styles.blank : style;
+    records.set([w.x, w.z, w.y0, seed, w.tx, w.tz, width, tall, ...(plain ?? color), own],
       i * recordFloats);
   }
   const whole = Uint8Array.from(walls, (w) => w.area > 0.93 * (w.u1 - w.u0) * (w.y1 - w.y0));
@@ -229,5 +231,7 @@ function splitVertices({ vertices, normals, indices }, owner) {
     v.set(vertices.subarray(at * 5, at * 5 + 5), (used + i) * 5);
     n.set(normals.subarray(at * stride, at * stride + stride), (used + i) * stride);
   }
-  return { vertices: v, normals: n, indices: next, wall: Float32Array.from(wall) };
+  // Most sheets fit 16-bit indices. 65535 is reserved for primitive restart.
+  const packed = wall.length <= 65535 ? Uint16Array.from(next) : next;
+  return { vertices: v, normals: n, indices: packed, wall: Float32Array.from(wall) };
 }

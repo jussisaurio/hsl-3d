@@ -1,6 +1,6 @@
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
-import { mountStreetSurface } from "./presentation/street-surface.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
+import { groundDeclarations } from "./presentation/ground-surface.js";
 import { marketGround, marketDeclarations, marketPaving } from "./presentation/market-ground.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
@@ -12,7 +12,7 @@ import { createTileResidency } from "./infrastructure/tile-residency.js";
 import { streetRequests, streetRadius, retirementMargin } from "./domain/street-coverage.js";
 import { tileSize as size, tileKey, keyAt, stationTile } from "./domain/grid.js";
 import { walkingHeight } from "./walk-height.js";
-import { facadeEngine, followSeason, season, wallVertex } from "./facade-engine.js";
+import { candles, facadeEngine, followCandles, wallVertex } from "./facade-engine.js";
 import { prepareSigns } from "./shop-signs.js";
 import { lampGLSL, lampUniforms } from "./street-irradiance.js";
 import { prepareTerrainShader } from "./aerial-atlas.js";
@@ -31,17 +31,21 @@ import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import {spanWater} from "./island-spans.js";
-import {updateRoofSurvey} from "./roof-survey.js";
 import {palacePaving} from "./palace.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
-import { lawn } from "./meadow.js";
+import { lawn, turfGLSL } from "./turf.js";
 import { decodeTexture } from "./decode-map.js";
 import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {
+  coverSlot,
   requestPaving,
+  showCover,
   pavingUniforms,
   pavingGLSL,
   forecourtGLSL,
+  layerGLSL,
+  wetLampGLSL,
+  dryLampGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
@@ -57,19 +61,18 @@ import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail, wallTexture } from "./municipal.js";
-import { showFallbacks, prepareSupplements } from "./landmarks.js";
+import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
+import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
-import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, sunCrossing } from "./lighting.js";
+import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
 import {
   atmosphereGLSL,
-  waterGLSL,
   skyUniforms,
   waveTime,
   wakeUniforms,
 } from "./look.js";
-import { snowGLSL } from "./snow.js";
+import { seaGLSL, waterGLSL } from "./sea-shader.js";
 import * as T from "three";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
@@ -80,7 +83,6 @@ varying vec2 st;
 varying vec3 eyeVector;
 #define dist length(eyeVector)
 ${atmosphereGLSL}
-${snowGLSL}
 ${sunlightGLSL}
 #ifdef STATION
 ${palacePaving}
@@ -137,9 +139,12 @@ void main(){
  float variant=-1.-skin;
  if(skin>-50.){
  float r=fract(variant*37.31);
- col=mix(vec3(.115,.145,.20),vec3(.35,.38,.43),r);
- if(r<.19)col=vec3(.115,.245,.238);
- if(r>.93)col=vec3(.32,.175,.15);
+ // The coverings of the surveyed roofs, dealt out by building.
+ col=mix(vec3(.15,.158,.17),vec3(.37,.38,.39),r);
+ if(n.y>.999)col=mix(vec3(.17,.178,.195),vec3(.35,.352,.36),fract(r*7.));
+ else if(r<.10)col=vec3(.31,.41,.365);
+ else if(r<.19)col=vec3(.25,.335,.295);
+ else if(r>.80)col=vec3(.325,.19,.165);
  // Filter narrow standing seams down to their average at distance.
  vec2 axis=normalize(vec2(cos(variant*15.),sin(variant*15.)));
  if(n.y>.5&&n.y<.999)axis=normalize(vec2(-n.z,n.x));
@@ -153,7 +158,7 @@ void main(){
  if(daylight){
  vec3 skyFill=vec3(.64,.72,.83);
  vec3 direct=vec3(1.04,.897,.746)*sunlight;
- col=col*(skyFill+direct)+vec3(.068,.095,.123);
+ col=col*(skyFill+direct)+vec3(.028,.038,.05);
  vec3 halfway=normalize(normalize(eyeVector)+sunVector);
  float specular=max(0.,dot(n,halfway));
  col+=vec3(.365,.305,.237)*sunlight*pow(specular,17.+45.*r);
@@ -162,7 +167,7 @@ void main(){
  col+=vec3(.038,.054,.072)*pow(1.-abs(normalize(eyeVector).y),2.);
  }
  #ifdef SNOW
- col=snowOn(col,n,sunlight/max(.3,sunVector.y),pos.xz);
+ col=snowOn(col,n,eyeVector);
  #endif
  if(n.y<0.)col*=.32;
  }else{
@@ -190,10 +195,23 @@ const grain = (() => {
   return { value: map };
 })();
 
+// Road strips are only drawn near the street. Their shader travels beside
+// the first tile instead of ahead of it, and normally wins that race.
+let mountStreetSurface;
+const loadStreets = () => import("./presentation/street-surface.js")
+  .then((module) => { ({ mountStreetSurface } = module); });
+function mountStreets(entry, data) {
+  if (mountStreetSurface) return mountStreetSurface(entry, data, common);
+  loadStreets().then(() => {
+    if (!entry.retired) mountStreetSurface(entry, data, common);
+  }).catch((error) => console.warn("Street surface unavailable", error));
+}
+
 function groundMesh(entry, data, tex) {
   const { key, x, y, group } = entry;
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
+  entry.cover = data.cover;
   entry.sun = new T.Texture(data.sun);
   entry.sun.anisotropy = 4;
   entry.sun.needsUpdate = true;
@@ -212,6 +230,7 @@ function groundMesh(entry, data, tex) {
       }),
       uniforms: {
         daylight,
+        season,
         grain,
         ...pavingUniforms,
         ...roadUniforms,
@@ -222,6 +241,7 @@ function groundMesh(entry, data, tex) {
         ...sunUniforms,
         ...market?.uniforms,
         ...orthoUniforms(),
+        cover: coverSlot(),
         base: { value: daylight.value ? entry.sun : tex },
         duskBase: { value: daylight.value ? entry.sun : tex },
       },
@@ -230,16 +250,33 @@ function groundMesh(entry, data, tex) {
         `
  uniform sampler2D base,duskBase;
  uniform sampler2D grain;
+ ${turfGLSL}
  ${pavingGLSL}
+ #ifndef AERIAL_ATLAS
+ ${wetLampGLSL}
+ ${dryLampGLSL}
+ ${groundDeclarations}
+ #endif
  ${coachGLSL}
  ${waterGLSL}
  ${orthoGLSL}
  ${marketDeclarations}
  varying vec3 terrainNormal;
  void main(){
- vec3 c=daylight==(dayMix>.5)?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
- float soil=texture2D(grain,pos.xz/32.).r-.5;
- float field=texture2D(grain,pos.xz/608.).r-.5;
+ bool sunBase=daylight==(dayMix>.5);
+ vec3 c=sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
+ vec3 chart=c;
+ vec2 p=pos.xz;
+ vec2 dx=dFdx(p),dy=dFdy(p);
+ float foot=max(length(dx),length(dy)),soil=0.,field=0.;
+ #ifndef AERIAL_ATLAS
+ // Both octaves are for the street. Far away the survey varies enough.
+ float street=1.-smoothstep(200.,330.,dist),grains=1.-smoothstep(.35,.8,foot);
+ if(street>0.){
+   field=(textureGrad(grain,p/608.,dx/608.,dy/608.).r-.5)*street;
+   if(grains>0.)soil=(textureGrad(grain,p/32.,dx/32.,dy/32.).r-.5)*street*grains;
+ }
+ #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
  ${spanWater(key)}
  // Land cover comes from the tile before the aerial survey is blended.
@@ -251,27 +288,33 @@ function groundMesh(entry, data, tex) {
  cleared*=smoothstep(170.,460.,dist);
  #endif
  c=survey(c,st,1.-water);
- vec2 p=pos.xz;
- vec2 dx=dFdx(p),dy=dFdy(p);
+ sunCoarse=foot>sunParams.y;
+ float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  #ifndef AERIAL_ATLAS
+ vec2 bump=vec2(soil,field)*.045;
+ float pores=.9*field;
+ vec3 lamplight=vec3(0.);
  if(dist<150.&&water<.01){
-   float green=max(park,smoothstep(.012,.065,c.g-max(c.r,c.b)));
-   float grit=textureGrad(grain,p/6.,dx/6.,dy/6.).r-.5;
-   vec2 cut=vec2(12.,4.);
-   float blades=textureGrad(grain,p/cut,dx/cut,dy/cut).r-.5;
-   float tufts=textureGrad(grain,p/72.,dx/72.,dy/72.).r-.5;
-   float edge=1.-smoothstep(50.,150.,dist);
-   float cover=smoothstep(.0,.88,green+.35*soil+.15*tufts);
-   vec3 moss=mix(vec3(.76,.87,.61),vec3(1.11,1.05,.95),.58+tufts);
-   c*=mix(vec3(1.),moss,cover*edge);
-   c*=1.+edge*(grit*.27+cover*(.18*soil+.39*blades+.12*tufts));
+   Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
+   c=close.colour;
+   bump=close.slope;
+   pores=close.pores;
+   if(!daylight&&dist<110.&&roadFilm<=0.)
+     lamplight=(sunBase?dryLamps(base,eyeVector,close.stone):dryLamps(duskBase,eyeVector,close.stone))*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
  #endif
+ // Past the close surface keep the grey of its stone, or a square would
+ // turn to sand as the camera leaves.
+ if(daylight&&dist>95.){
+   float sealed=(1.-water)*(1.-smoothstep(0.,.05,c.g-max(c.r,c.b)))*smoothstep(95.,150.,dist);
+   c=mix(c,vec3(.503,.508,.508)*(.44+1.02*dot(c,vec3(.3,.59,.11))),.85*sealed);
+ }
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
- c+=soil*.066+field*.035;
- c=harbor(eyeVector,grain,c,water);
+ c+=(soil*.066+field*.035)*smoothstep(80.,150.,dist);
+ c=turf(c,p,dx,dy,park*(1.-water),field);
+ c=harbor(eyeVector,grain,c,water,chart);
  ${terminalPavingGLSL}
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,soil),pos.xz,soil);
@@ -283,19 +326,14 @@ function groundMesh(entry, data, tex) {
  vec2 square=mat2(.9985,.054,-.054,.9985)*(pos.xz-vec2(274.,350.));
  float edge=max(abs(square.x)-54.,abs(square.y)-67.);
  if(edge<0.&&dist<245.){
-   vec2 stone=square*vec2(3.84,5.86);
-   vec2 fw=max(fwidth(stone),vec2(.002));
-   stone.x+=mod(floor(stone.y),2.)*.5;
-   vec2 border=abs(fract(stone)-.5);
-   vec2 joint=smoothstep(.475-fw*.5,.475+fw*.5,border);
-   float shade=textureLod(grain,(floor(stone)+.5)/256.,0.).r-.5;
-   float focus=1.-smoothstep(.16,.88,max(fw.x,fw.y));
-   float setts=(1.-.26*max(joint.x,joint.y)+shade*.25);
+   mat2 lay=mat2(.9985,.054,-.054,.9985);
+   vec3 stone=detail(${layerGLSL("fan")},2.4,.16,square,lay*dx,lay*dy,reachOf(dx,dy));
+   float setts=1.+1.3*stone.x+(daylight?.8*dot(stone.yz,sunVector.xz):0.);
    float lane=1.-smoothstep(.15,.24,abs(mod(square.x,10.)-5.));
-   vec3 tint=daylight?vec3(.555,.537,.501):vec3(.13,.144,.172);
-   vec3 paving=mix(c,tint,daylight?.53:.23);
-   paving*=mix(1.,setts,focus)+soil*.19+.095*lane;
-   c=mix(c,paving,(1.-smoothstep(-6.,0.,edge))*(1.-smoothstep(86.,245.,dist)));
+   vec3 tint=daylight?vec3(.503,.508,.508):vec3(.13,.144,.172);
+   vec3 paving=mix(c,tint,daylight?.8:.35);
+   paving*=setts+soil*.14+.095*lane;
+   c=mix(c,paving,(1.-smoothstep(-.1,0.,edge))*(1.-smoothstep(86.,245.,dist)));
  }
  // Rautatientori pavement. The kerb turns inward below the bus bay.
  // Keep the shadows of photographed vehicles out of the simulated light.
@@ -308,7 +346,7 @@ function groundMesh(entry, data, tex) {
    float gap=max(0.,walk.x-base);
    float stepEdge=length(max(abs(walk-vec2(.91,0.))-vec2(1.22,1.1),vec2(0.)));
    float contact=.29*exp(-gap*1.67)+.43*exp(-stepEdge*4.8);
-   vec3 tint=daylight?vec3(.554,.527,.495):vec3(.121,.142,.185);
+   vec3 tint=daylight?vec3(.522,.528,.529):vec3(.121,.142,.185);
    vec2 slope;
    mat2 tiles=eastFrame/.603;
    vec3 slab=flagstone(walk/.603,tiles*dx,tiles*dy,tint,sunVector.xz,slope);
@@ -324,7 +362,7 @@ function groundMesh(entry, data, tex) {
      float light=exp(-.25*length(toHall.xz))*(.26+.43*pow(max(0.,dot(n,normalize(ray+normalize(toHall)))),32.));
      slab+=vec3(.91,.527,.236)*(door+light);
    }
-   c=mix(c,slab*(1.-contact),(1.-smoothstep(-.4,.95,limit))*(1.-smoothstep(102.,210.,dist)));
+   c=mix(c,slab*(1.-contact),(1.-smoothstep(.25,.3,limit))*(1.-smoothstep(102.,210.,dist)));
  }
  // Paving under the former flower stand. The diagonal hot counter
  // casts light past the roof, with contact at each measured support.
@@ -337,14 +375,14 @@ function groundMesh(entry, data, tex) {
    float barrel=max(0.,length(booth-vec2(3.172,3.657))-.273);
    float shadow=.48*exp(-5.*gap)+.65*exp(-8.*min(foot,barrel));
    float spill=length(vec2(max(0.,abs(grill.x)-1.12),grill.y-1.6));
-   vec3 tint=daylight?vec3(.542,.524,.479):vec3(.137,.153,.18)+vec3(.511,.325,.174)*exp(-.51*spill);
+   vec3 tint=daylight?vec3(.520,.524,.522):vec3(.137,.153,.18)+vec3(.511,.325,.174)*exp(-.51*spill);
    vec2 slope;
    mat2 pavement=mat2(.99833,.05783,-.05783,.99833)/.59;
    vec3 slab=flagstone(booth/.59,pavement*dx,pavement*dy,tint,sunVector.xz,slope);
    vec2 drain=abs(abs(booth)-vec2(3.85,3.85));
    float grate=step(min(drain.x,drain.y),.075)*step(canopyEdge,3.85);
    slab*=1.-grate*.56;
-   c=mix(c,slab*(1.-shadow),(1.-smoothstep(4.05,6.6,canopyEdge))*(1.-smoothstep(114.,180.,dist)));
+   c=mix(c,slab*(1.-shadow),(1.-smoothstep(5.2,5.25,canopyEdge))*(1.-smoothstep(114.,180.,dist)));
  }
  #endif
  vec2 q=pos.xz-vec2(140.5,395.5);
@@ -353,7 +391,7 @@ function groundMesh(entry, data, tex) {
  if(q.x> -99. && q.x<66. && q.y> -22. && q.y<22.){
    float pattern=smoothstep(.03,.16,abs(fract(q.x*.094)-.5));
    float spill=exp(-abs(q.y-2.)*.16)*(.4+.16*cos(q.x*.34))*(1.-smoothstep(41.,60.,abs(q.x)));
-   vec3 paving=daylight?vec3(.564,.538,.502):vec3(.115,.139,.184)+vec3(.49,.26,.097)*spill;
+   vec3 paving=daylight?vec3(.525,.531,.532):vec3(.115,.139,.184)+vec3(.49,.26,.097)*spill;
    paving*=.94+.06*pattern+.085*soil;
    vec2 canopy=vec2(min(abs(q.x)-10.5,abs(abs(q.x)-29.5)-5.),abs(q.y-1.8)-mix(2.41,3.28,step(15.,q.x)));
    paving*=.57+.43*smoothstep(-.4,1.3,max(canopy.x,canopy.y));
@@ -366,21 +404,27 @@ function groundMesh(entry, data, tex) {
  #ifndef AERIAL_ATLAS
    ${forecourtGLSL}
  #endif
-   float fade=1.-smoothstep(0.,2.8,max(max(-q.x-96.,q.x-63.),max(q.y-19.,-q.y-19.)));
+   float fade=1.-smoothstep(1.35,1.4,max(max(-q.x-96.,q.x-63.),max(q.y-19.,-q.y-19.)));
    c=mix(c,paving,fade);
  }
  #endif
  #ifdef SNOW
- float trodden=1.-.55*smoothstep(-.1,.25,field+.6*soil)*(1.-park);
- float white=snowPatch(pos.xz*.6)*(1.-water)*mix(1.,.16,cleared)*mix(.80*trodden,.96,park);
- vec3 powder=daylight?vec3(.865,.885,.915):vec3(.115,.155,.245)+c*vec3(1.25,1.12,1.);
- powder*=clamp(1.+relief*(daylight?.55:.3),.75,1.12)*(1.+.10*soil+.07*field);
- c=mix(c,powder,white);
+ float trodden=smoothstep(-.12,.22,field+.6*soil)*(1.-park);
+ float white=snowPatch(pos.xz*.6)*(1.-water)*mix(1.,.16,cleared);
+ c=mix(c,snowGround(c,cameraPosition-eyeVector,eyeVector,mix(.97,.10,trodden),.96*trodden,.17*trodden,terrainNormal.xz*(park>.3?1.4:.8)),white);
  #endif
- float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
- if(coachCount>0)c=roadResponse(c,eyeVector,vec2(soil,field)*.045,.14,exposure);
+ float gloss=.16;
+ if(roadFilm>0.&&water<.01&&dist<160.){
+   float skin=damp(c,eyeVector,bump,gloss,pores,.05,exposure,.85);
+   if(!daylight&&skin>.01){
+     vec3 lamps=sunBase?wetLamps(base,eyeVector,bump):wetLamps(duskBase,eyeVector,bump);
+     c+=lamps*skin;
+   }
+ }
+ c+=lamplight;
+ if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif
  gl_FragColor=atmosphere(c);
  }`,
@@ -394,7 +438,7 @@ function groundMesh(entry, data, tex) {
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
-  if (data.road.length) mountStreetSurface(entry, data, common);
+  if (data.road.length) mountStreets(entry, data);
 }
 
 function horizonMap(entry, data) {
@@ -453,7 +497,7 @@ function prepareBuildings(entry, data, map) {
   const material = buildings.clone();
   entry.frames = wallTexture(frames);
   Object.assign(material.uniforms, sunUniforms, lampUniforms, {
-    daylight, grain, season, shopSigns: prepareSigns(), horizon: { value: map },
+    daylight, grain, candles, shopSigns: prepareSigns(), horizon: { value: map },
     wallRecords: { value: entry.frames },
     origin: { value: new T.Vector2(ground.position.x, ground.position.z) },
   });
@@ -500,7 +544,7 @@ ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
 const signalLayer = new T.Group();
 export const trafficSignals = signals(signalLayer);
 const { active, publish, evict } = createTileResidency({
-  layer: terrainLayer, setLamps, walkers, tramTile, showFallbacks, dispose: disposeTile,
+  layer: terrainLayer, setLamps, walkers, tramTile, landmarkPhoto, dispose: disposeTile,
   signalTile: trafficSignals.register,
 });
 let scene;
@@ -683,7 +727,6 @@ function prepareTile(entry, data, tex, renderer, camera) {
         renderer.initTexture(entry.shadow);
       }
       link(entry.city[step]);
-      if (phase.supplements) prepareSupplements(data.landmarks, link);
       if (phase.street && data.lamps?.length) prepareStreet(link);
       if (phase.buildings) {
         prepareBuildings(entry,data,entry.shadow);
@@ -703,13 +746,15 @@ function prepareTile(entry, data, tex, renderer, camera) {
   };
 }
 
-// A worker packet owns its bitmaps until the corresponding texture or
-// survey mesh takes over. Staged and resident tiles share one teardown.
+// A worker packet owns its bitmaps until the corresponding texture
+// takes over. Staged and resident tiles share one teardown.
 function disposeTile(entry, packet) {
   nightGround.release(entry);
   disposeRoofs(entry);
   disposeMunicipal(entry);
+  entry.retired = true;
   if (entry.ground) disposeOrtho(entry);
+  showCover(entry, false);
   entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
   entry.blades?.material.dispose();
   entry.props?.dispose?.();
@@ -726,13 +771,6 @@ function disposeTile(entry, packet) {
   entry.tex?.dispose();
   (entry.sun?.image ?? packet?.sun)?.close();
   (entry.tex?.image ?? packet?.bitmap)?.close?.();
-  // Municipal meshes take ownership in packet order, including when a
-  // later sheet fails during construction.
-  const parts = packet?.parts;
-  if (parts) for (let i = entry.city?.length ?? 0; i < parts.length; i++) {
-    parts[i].photo?.dispose();
-    parts[i].bitmap.close();
-  }
 }
 
 export function build(root, renderer, camera) {
@@ -740,6 +778,7 @@ export function build(root, renderer, camera) {
   root.add(terrainLayer, signalLayer);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
+  loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
   tiles.start(concurrency, {
     spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
@@ -801,21 +840,20 @@ const backdrop = regionalBackdrop({
     fragmentShader:
       common +
       `
- uniform sampler2D base,waveField;
- uniform float waveTime;
+ uniform sampler2D base;
+ ${seaGLSL}
  void main(){
  vec3 c=texture2D(base,st).rgb;
  float sea=smoothstep(.115,.173,c.b-c.r)*(1.-smoothstep(.067,.10,c.r));
  vec3 world=cameraPosition-eyeVector;
  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
- vec3 ray=-normalize(eyeVector);
+ vec3 water=c;
  vec2 wind=vec2(dot(world.xz,vec2(.8,.6)),dot(world.xz,vec2(-.6,.8)));
- float gust=texture2D(waveField,(wind-vec2(4.6,.552)*waveTime)/vec2(840.,362.)).b-.5;
- float breeze=clamp(.5+gust*1.52,0.,1.);
- vec3 sky=mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(.0,.77,-ray.y));
- vec3 water=daylight?vec3(.047,.227,.268)*skyLight:vec3(.032,.077,.124);
- float fresnel=pow(1.-clamp(-ray.y,0.,1.),4.)*(.906-.19*breeze);
- water=mix(water,sky,.106+.79*fresnel);
+ vec2 dx=dFdx(wind),dy=dFdy(wind);
+ if(sea>.001){
+   Sea s=seaState(world.xz,dx,dy,eyeVector);
+   water=seaSurface(s,eyeVector,20.,1.,seaSky(s.ray))+seaGlitter(s,eyeVector);
+ }
  if(daylight){
    float trees=smoothstep(.0,.065,c.g-c.b+.022);
    float road=smoothstep(.22,.54,c.r);
@@ -901,7 +939,6 @@ export function detail(x, z, quality, dist, camera, renderer) {
   const graceMs = streetGraceMs();
   overviewSince = undefined;
   const moving = deferDetail();
-  if (!moving) updateRoofSurvey(camera,dist);
   requestPaving(dist);
   backdrop(x, z, dist);
   const radius = streetRadius(quality);
@@ -935,7 +972,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
-      photoDetail(s, x, z, dist, camera, frustum, renderer, baseReady);
+      cityDetail(s, x, z, dist, camera, renderer, baseReady);
       updateOrtho(s, x, z, dist, renderer);
     }
     s.updateConcourse?.(camera.position);
@@ -954,6 +991,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
       s.props.update?.(camera);
     } else s.props?.hide?.();
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
+    showCover(s, eyeRange < 155);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
@@ -988,7 +1026,7 @@ export function crossCity(day) {
 // Returns whether anything cached from the previous sky is now stale.
 export function setCityTime(ms) {
   const changed = setSkyTime(ms);
-  followSeason(ms);
+  followCandles(ms);
   if (changed) relight();
   return changed;
 }

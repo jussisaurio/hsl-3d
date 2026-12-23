@@ -2,13 +2,14 @@ import { stationTile } from "./grid.js";
 import { roofCell } from "./roof-grid.js";
 
 // Source IDs refer to the building layer in public/tiles/9327-4742.pbf.
-// The fallback uses terrain-relative heights. Survey details are placed in
-// N2000 at the measured centre of each tower, in station tile coordinates.
+// Models stand in N2000 at the measured centre of each tower, in station
+// tile coordinates. Survey walls inside the clearing ([west, east, north,
+// south]) give way to them.
 // Clearance bands approximate the silhouette for the moving camera.
 export const cathedral = {
   id: "helsinki-cathedral",
-  fallback: { x: 731, z: 437, yaw: 0.055 },
   survey: { x: 730.96, z: 437.06, yaw: 0.05274 },
+  clearing: [[-29.6, 29.6, -29.6, 29.6]],
   minimumHeight: 25,
   clearance: [[9, 60], [18, 37], [30, 26]],
   buildings: [
@@ -21,8 +22,8 @@ export const cathedral = {
 };
 export const clockTower = {
   id: "central-station-clock",
-  fallback: { x: 190, z: 362, yaw: 0.055 },
   survey: { x: 190.34, z: 361.61, yaw: 0.057 },
+  clearing: [[-4.4, 4.4, -4.7, 4.7]],
   minimumHeight: 25,
   clearance: [[6, 53]],
   buildings: [3963733702],
@@ -43,7 +44,7 @@ export function landmarkCoverage(mask) {
 export function landmarkHeight(x, z) {
   let height = 0;
   for (const site of stationSites) {
-    const radius = Math.max(Math.abs(x - site.fallback.x), Math.abs(z - site.fallback.z));
+    const radius = Math.max(Math.abs(x - site.survey.x), Math.abs(z - site.survey.z));
     for (const band of site.clearance) {
       if (radius < band[0]) {
         height = Math.max(height, band[1]);

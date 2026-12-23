@@ -42,7 +42,7 @@ Both the vertex shader and pedestrian solver use a common tread phase. The centr
 
 The faces in `public/commuters.webp` are generated fictional portraits. The four fabric samples in `public/outerwear.webp` were generated for this scene. The two sheets together use 610,988 bytes. They load on demand and decode at 640 pixels wide on devices reporting at most four logical cores or at most 4 GB of memory. Either sheet can independently fall back to procedural shading.
 
-Each portrait has measured eye and mouth landmarks in `portrait.js`. The shader maps them onto an animated head and simulates blinking. Glasses and hair are geometry. Fabric follows the torso and sleeves in their rest coordinates. Detailed pedestrians share one indexed instanced draw with a limit of 64 people. Distant figures use simpler geometry.
+Each portrait has measured eye and mouth landmarks in `portrait.js`. The shader maps them onto an animated head and simulates blinking. Glasses, hair, hats, scarves and bags are geometry that each figure shows or hides. Coats and mittens give way to sweaters in spring and to shirts and shorts in July. Fabric follows the torso and sleeves in their rest coordinates. Detailed pedestrians share one indexed instanced draw with a limit of 64 people. Distant figures use simpler geometry.
 
 Run `npm run test:portraits` to capture matching daylight and night poses in Chrome. This review uses a tighter 13° lens and a fixed animation phase in the test browser. Run `node tools/portrait-check.js fallback --fallback` to simulate both requests failing. Use `npm run test:crowd` for moving views through the normal camera. The compact test throttles the CPU on the host GPU, so it only approximates performance on a phone.
 

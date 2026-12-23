@@ -50,7 +50,7 @@ export function stationPaint() {
         [e, f, -half, next],
         [g, h, half, next],
         [c, d, half, length],
-        stripCode(strip.road, half),
+        stripCode(strip.junction, half),
       );
       length = next;
     }

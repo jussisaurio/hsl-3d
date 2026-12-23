@@ -31,7 +31,7 @@ export function eastWing(box, part) {
       panel(0, 3.04, 0.061, width + 0.08, 2.1, 0.19, dark);
       panel(0, 4.145, 0.096, width + 0.1, 0.11, 0.21, lip);
     }
-    if (top < 30) panel(0, top, 0.09, width + 0.12, 0.21, 0.23, copper);
+    if (top > 6) panel(0, top, 0.09, width + 0.12, 0.21, 0.23, copper);
     return panel;
   }
   function bay(p, x, y, w, h, rows, cols = 3, rail = bronze) {
@@ -60,18 +60,8 @@ export function eastWing(box, part) {
   upper(0, 17.74, 0.139, 15.54, 0.18, 0.32, lip);
   for (const u of [-6.65, 6.65]) upper(u, 10.88, 0.18, 0.19, 13.37, 0.31, dark);
 
-  const tower = wall(194.03, 357.16, 194.51, 366.06, 34.45);
-  for (const dir of [-1, 1]) {
-    tower(dir * 3.04, 19.36, 0.129, 2.82, 30.52, 0.244, rose);
-    for (const u of [1.49, 1.655, 4.37])
-      tower(dir * u, 19.38, 0.233, 0.124, 30.51, 0.239, lip);
-    tower(dir * 0.39, 18.8, 0.14, 0.133, 23.54, 0.248, dark);
-  }
-  tower(0, 18.92, 0.109, 0.56, 22.68, 0.083, shadow);
-  for (let i = 0; i < 10; i++)
-    tower(0, 8.82 + i * 2.15, 0.161, 0.37, 2.052, 0.045, [0.167, 0.215, 0.239]);
-  for (let i = -2; i <= 2; i++)
-    tower(i * 0.392, 33.64, 0.143, 0.123, 1.55, 0.14, shadow);
+  // The modelled clock tower stands behind this plinth and doorway.
+  const tower = wall(194.03, 357.16, 194.51, 366.06, 4.9);
   // One common projection across the relief, jambs and canopy. The lower
   // part of the oak leaf is hidden by a parapet in the original photograph.
   const photo = [1, 1, 1, 16];

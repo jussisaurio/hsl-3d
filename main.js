@@ -32,6 +32,7 @@ import { createRideEntry } from "./application/ride-entry.js";
 import { activeMount } from "./application/ride-view.js";
 import { Session } from "./application/session.js";
 import { homeView } from "./domain/home-view.js";
+import { createOpening } from "./application/opening-shot.js";
 import { rideFor } from "./domain/replay.js";
 import { createStreetPlatform } from "./application/street-platform.js";
 import { createNavigation } from "./application/navigation.js";
@@ -61,12 +62,10 @@ import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
 import { onDemand } from "./application/on-demand.js";
 import { followVariants, variantNow } from "./lit-shader.js";
-import { followSnow, setSnow, snowMoving } from "./snow.js";
+import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { installGulls } from "./gulls.js";
-import { harbor } from "./harbor.js";
 import { renderCity, compileCity } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
@@ -162,7 +161,7 @@ const drawRoute = onDemand(async () => {
 }, { needed: Boolean, ready: () => wake() });
 streetRegister.load();
 installStops(terrainLayer);
-const installWalkers = installCrowd(scene, true);
+const installWalkers = installCrowd(scene);
 function receiveCrowd({ near, far }) {
   warmup.crowd(installWalkers(near, far));
 }
@@ -176,7 +175,9 @@ const updateStars = onDemand(async () => {
 },
   { needed: (share) => share > 0, ready: () => wake() });
 let weatherTool, activeWeather;
-const updateGulls = installGulls(scene);
+const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
+  needed: () => daylight.value && camera.position.y < 320,
+});
 const switchLight = $("#lighting");
 let bazaar;
 let shownDay;
@@ -238,7 +239,7 @@ let winter = 0;
 function snowfall(cover) {
   if (cover === winter) return;
   winter = cover;
-  const ready = cover ? warm(() => true, { ...variantNow(), snow: true }) : Promise.resolve();
+  const ready = cover ? loadSnow().then(() => warm(() => true, { ...variantNow(), snow: true })) : Promise.resolve();
   Promise.race([ready, new Promise(resolve => setTimeout(resolve, 3000))]).then(() => {
     if (winter !== cover) return;
     setSnow(cover);
@@ -289,7 +290,7 @@ else if (linkedLight) skyClock.fixed(linkedLight !== "night");
 else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
 const linkedSnow = query.has("snow");
-if (linkedSnow) { winter = 1; setSnow(1, true); }
+if (linkedSnow) { winter = 1; setSnow(1, true); loadSnow(); }
 switchLight.addEventListener("pointerenter", () => prepareTwilight());
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
@@ -408,6 +409,16 @@ function home() {
   session.releaseFollow();
 }
 home();
+const page = document.body.classList;
+const opening = createOpening(
+  !location.search && !navigator.webdriver && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+  () => page.add("open"),
+);
+for (const input of ["pointerdown", "wheel", "keydown"])
+  addEventListener(input, () => {
+    opening.stop();
+    page.add("here");
+  }, { once: true, capture: true });
 function playTour() {
   leaveShip();
   cutCamera();
@@ -909,6 +920,13 @@ function enterRide(v, options) {
 }
 shuffle.onclick = surpriseRide;
 const tripsButton = $("#trips");
+const weather = create => weatherTool ??= create({
+  skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
+  shelters: platform.shelters,
+  live: () => transit.current.online,
+  attach: tool => { activeWeather = tool; },
+  snowfall,
+});
 const trips = createSideTrips({
   navigation, boarding, search, session, transit, trigger: tripsButton,
   load: () => import("./excursions.js"),
@@ -925,15 +943,7 @@ const trips = createSideTrips({
   },
   adapters: () => ({
     weatherBounds: limits,
-    weather(create) {
-      return weatherTool ??= create({
-        skyNoise, scene, camera, renderer, heightAt, roofAt, daylight, compact, wake,
-        shelters: platform.shelters,
-        live: () => transit.current.online,
-        attach: tool => { activeWeather = tool; },
-        snowfall,
-      });
-    },
+    weather,
     myLocation, history,
     sprint(run) {
       sprint = run;
@@ -1021,6 +1031,8 @@ const platform = createStreetPlatform({
   history, height: heightAt, obstacles: nearbyObstacles, roof: roofAt,
   shelterHeight: (x, z) => heightAt(x, z) + stopLift(x, z),
 });
+if (linkedSnow || query.has("rain"))
+  import("./weather-link.js").then(m => weather(m.weatherWithBadge).select(linkedSnow ? "snow" : "rain"));
 const models = fleet({
   scene, renderer, card: $("#portrait"),
   receiveCrowd, receiveCars: traffic.prepare,
@@ -1029,7 +1041,7 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
+  const moving = snowMoving() || skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || opening.playing || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
@@ -1042,7 +1054,7 @@ function frame(now, elapsed, targetRate, rate) {
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
   skyClock.sample(now);
-  followSnow(now);
+  followSnow(now, scene, camera);
   followVariants();
   dial?.render();
   const chip = (skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "") +
@@ -1057,7 +1069,11 @@ function frame(now, elapsed, targetRate, rate) {
     travel.step(elapsed, travelControls);
   }
 
-  if (mapFocus.playing) {
+  const shot = opening.sample(now, x === homeView.x ? atCentralStation() : !streetPending(x, z));
+  if (shot) {
+    ({ distance: dist, elevation: el, yaw } = shot);
+    targetDist = dist;
+  } else if (mapFocus.playing) {
     ({ x, z, distance: dist, elevation: el, yaw } =
       mapFocus.sampleTour(now, atCentralStation(), document.hidden, w, h));
     targetDist = dist;
@@ -1143,7 +1159,7 @@ function frame(now, elapsed, targetRate, rate) {
   }
   const view = rig.place({
     session, targets, mount, vehicle: v, subject: mapFocus.subject, regional,
-    travelling: mapFocus.tracking || mapFocus.playing,
+    travelling: mapFocus.tracking || mapFocus.playing || opening.playing,
     x, z, yaw, distance: dist, targetDistance: targetDist, elevation: el, pitch: mapPitch(el, dist),
     width: w, height: h, time: waveTime.value, elapsed: elapsed * .001,
   });
@@ -1200,7 +1216,7 @@ function frame(now, elapsed, targetRate, rate) {
     pedestrians = crowd.actors;
     drawCrowd(crowd, {
       fineRange: walkerDetailRange(renderer.domElement.height, camera.projectionMatrix.elements[5]),
-      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible,
+      eye: camera.position, frustum: roadView, mirrorView, filter, pinned: v, benchVisible, date: skyClock.time,
       umbrellas: activeWeather?.prepareCrowd(now, online),
     });
     traffic.draw(cars, street, camera.position, roadView, mirrorView);
@@ -1269,7 +1285,7 @@ function frame(now, elapsed, targetRate, rate) {
     bindTile(renderer, camera);
     const { parked, panning, settling, settleAge } = cityCache({
       now, distance: dist, targetRate, samples: renderer.sceneSamples,
-      tracking: session.follow || mapFocus.playing,
+      tracking: session.follow || mapFocus.playing || opening.playing,
       pan: cameraInput.panning(now, travel.active),
       travelling: travel.active, gesturing: gestures.active,
     });
@@ -1358,7 +1374,8 @@ function startMap(restore) {
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, models.openingLandmarks);
-  harbor(terrainLayer);
+  import("./harbor.js").then(({ harbor }) => harbor(terrainLayer))
+    .catch(error => console.warn("Harbour unavailable", error));
   mapLoop.start(() => {
     prepareAssets();
     drawRoute.prepare();

@@ -1,6 +1,6 @@
 // Keep the partially assembled group private until every spatial index is
 // ready. Register undo before each write because a hook can mutate then throw.
-export function createTileResidency({ layer, setLamps, walkers, tramTile, signalTile, showFallbacks, dispose }) {
+export function createTileResidency({ layer, setLamps, walkers, tramTile, signalTile, landmarkPhoto, dispose }) {
   const active = new Map();
   const removals = new WeakMap();
 
@@ -20,7 +20,7 @@ export function createTileResidency({ layer, setLamps, walkers, tramTile, signal
   const removeWalkers = entry => walkers(entry);
   const removeRails = entry => tramTile(entry);
   const removeSignals = entry => signalTile(entry);
-  const resetLandmarks = () => showFallbacks();
+  const resetLandmarks = () => landmarkPhoto();
   const removeGroup = entry => layer.remove(entry.group);
 
   function publish(entry, data) {
@@ -41,7 +41,7 @@ export function createTileResidency({ layer, setLamps, walkers, tramTile, signal
       }
       if (data.horizon && data.parts.length && data.landmarks) {
         actions.push(resetLandmarks);
-        showFallbacks(data.landmarks, entry.ground.material.uniforms.aerial);
+        landmarkPhoto(entry.ground.material.uniforms.aerial);
       }
       actions.push(removeGroup);
       layer.add(entry.group);

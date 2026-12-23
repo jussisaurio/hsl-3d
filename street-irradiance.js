@@ -89,10 +89,13 @@ vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
  vec2 delta=(source.xy-.5)*36.;
  float dy=source.z*128.-10.-p.y;
  float weight=sampleLight.a*smoothstep(-1.5,2.,dy)*(1.-smoothstep(8.,13.,dy));
+ // The field stores the horizontal falloff. Add the vertical part, so a wall
+ // is brightest beside the lamp and its light dies before the next one.
+ weight*=1.75/(1.+.03*dy*dy);
  weight*=1.-smoothstep(59.,96.,length(p.xz-cameraPosition.xz));
  vec3 l=normalize(vec3(delta.x,max(.2,dy),delta.y));
  float diffuse=max(0.,dot(n,l));
  float shine=max(0.,dot(reflect(-viewDir,n),l));
- return weight*vec3(1.,.726,.438)*(.22+1.06*diffuse+gloss*pow(shine,29.));
+ return weight*vec3(1.,.726,.438)*(.13+1.15*diffuse+gloss*pow(shine,29.));
 }
 `;

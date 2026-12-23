@@ -1,4 +1,5 @@
 import { installCrowd } from "../crowd.js";
+import { person } from "../pedestrian-model.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import assert from "node:assert/strict";
@@ -24,7 +25,7 @@ try {
       indices = near.geometry.index.count;
       assert(near.geometry.attributes.position.count < indices * 0.42);
     },
-  });
+  })(person(true), person());
   await page.addInitScript((count) => {
     window.closePedestrians = 0;
     window.crowdFrames = [];

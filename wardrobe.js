@@ -22,22 +22,22 @@ export function wardrobe({ rings, add }) {
     piping(
       20,
       [
-        [0.109 * s, 1.355, -0.174],
-        [0.116 * s, 1.437, -0.104],
-        [0.123 * s, 1.498, -0.031],
-        [0.128 * s, 1.485, 0.048],
-        [0.127 * s, 1.405, 0.128],
-        [0.132 * s, 1.306, 0.127],
-        [0.145 * s, 1.217, 0.1],
-        [0.166 * s, 1.147, 0.052],
-        [0.176 * s, 1.112, -0.013],
-        [0.12 * s, 1.084, -0.151],
+        [0.1 * s, 1.355, -0.166],
+        [0.104 * s, 1.437, -0.104],
+        [0.11 * s, 1.489, -0.034],
+        [0.114 * s, 1.476, 0.04],
+        [0.115 * s, 1.41, 0.107],
+        [0.12 * s, 1.306, 0.125],
+        [0.135 * s, 1.217, 0.103],
+        [0.158 * s, 1.147, 0.05],
+        [0.164 * s, 1.112, -0.013],
+        [0.11 * s, 1.084, -0.145],
       ],
       11,
-      0.014,
-      2.1,
+      0.01,
+      2.6,
     );
-    block(21, 0.133 * s, 1.298, 0.136, 0.049, 0.022, 0.014, -s * 0.09);
+    block(21, 0.121 * s, 1.298, 0.138, 0.049, 0.022, 0.014, -s * 0.09);
     // Welt pockets slant toward the flanks below the rib cage.
     piping(
       22,
@@ -48,8 +48,8 @@ export function wardrobe({ rings, add }) {
         [0.156 * s, 0.97, 0.076],
       ],
       4,
-      0.009,
-      1.5,
+      0.006,
+      1.6,
     );
     // Hood cords and metal tips.
     piping(
@@ -75,9 +75,9 @@ export function wardrobe({ rings, add }) {
         [0.012 * s, 1.196, 0.13],
       ],
       5,
-      0.014,
-      2.15,
-      0.84,
+      0.011,
+      3,
+      0.7,
     );
   }
   // Folded hood at the back of the neck.
@@ -141,97 +141,42 @@ export function wardrobe({ rings, add }) {
   );
   block(29, -0.081, 1.188, -0.279, 0.012, 0.043, 0.012, -0.15);
   block(30, 0, 1.314, -0.259, 0.062, 0.032, 0.012);
+  // Cross-body bag on the left hip. The strap runs over the far shoulder.
+  rings(
+    33,
+    0,
+    -0.196,
+    -0.03,
+    [
+      [0.815, 0, 0],
+      [0.822, 0.036, 0.1],
+      [0.88, 0.044, 0.118],
+      [1.0, 0.038, 0.112],
+      [1.022, 0.026, 0.1],
+      [1.026, 0, 0],
+    ],
+    10,
+    0.6,
+  );
+  piping(
+    34,
+    [
+      [-0.19, 1.0, 0.07],
+      [-0.135, 1.12, 0.115],
+      [-0.03, 1.29, 0.153],
+      [0.07, 1.42, 0.107],
+      [0.112, 1.487, 0.0],
+      [0.075, 1.42, -0.115],
+      [-0.03, 1.28, -0.127],
+      [-0.135, 1.11, -0.113],
+      [-0.19, 1.0, -0.11],
+    ],
+    16,
+    0.009,
+    2,
+  );
   // Jacket hardware.
-  block(31, 0.003, 1.382, 0.157, 0.012, 0.037, 0.016, 0.16);
+  block(31, 0.003, 1.382, 0.138, 0.012, 0.037, 0.016, 0.16);
   for (const y of [1.174, 1.076, 0.978, 0.88])
-    block(32, 0.034, y, y > 1 ? 0.134 : 0.149, 0.016, 0.016, 0.015);
+    block(32, 0.034, y, y > 1 ? 0.133 : 0.142, 0.016, 0.016, 0.015);
 }
-
-export const wardrobeGLSL = `
-  if(kind==3. || (kind>=20. && kind<=32.)){
-    bool carrying=gait.w>=.55;
-    bool shell=style<.48;
-    bool overcoat=style>.61;
-    vec3 webbing=vec3(.113,.121,.136);
-    vec3 brass=vec3(.594,.526,.381);
-    float dye=fract(gait.z*41.7+gait.w*21.3);
-    vec3 canvas=dye<.33 ? vec3(.24,.155,.091) :
-      dye<.67 ? vec3(.103,.146,.175) : vec3(.157,.17,.138);
-    bool visible=true;
-    if(kind==3. || kind==20. || kind==21. || (kind>=27. && kind<=30.)){
-      visible=carrying;
-      if(kind==3.)pigment=canvas;
-      if(kind==20.)pigment=mix(webbing,canvas,.35);
-      if(kind==21.)pigment=webbing*.48;
-      if(kind==27.)pigment=canvas*1.14;
-      if(kind==28.)pigment=webbing*.61;
-      if(kind==29.)pigment=brass;
-      if(kind==30.)pigment=mix(brass,vec3(.75,.73,.695),step(.51,dye));
-      if(carrying&&shell&&position.z<-.1)p.z-=.026*smoothstep(1.17,1.41,p.y);
-    }
-    if(kind==22. || kind==32.){
-      p.y-=smoothstep(.59,.62,style)*.158*(1.-smoothstep(.87,1.19,p.y));
-      pigment=jacket*.54;
-      if(kind==32.){
-        visible=overcoat&&!fabricReady;
-        pigment=mix(webbing,brass,.21);
-      }
-    }
-    if(kind==23. || kind==24. || kind==26.){
-      visible=shell;
-      pigment=kind==26. ? jacket*(.73+.24*smoothstep(1.29,1.5,p.y)) :
-        kind==24. ? brass : mix(jacket,webbing,.67);
-      if(kind==26. && carrying){
-        p.y+=.078*(1.-smoothstep(1.32,1.51,p.y));
-        p.z*=.78;
-      }
-    }
-    if(kind==25.){
-      visible=overcoat;
-      pigment=jacket*1.11;
-    }
-    if(kind==31.){
-      visible=!overcoat;
-      pigment=brass;
-    }
-    if(!visible)p=vec3(0.,1.24,0.);
-  }
-`;
-
-// Grey material references in a 2x2 sheet. Project from the undeformed
-// garment so folds are carried by the arm when it reaches for the rail.
-export const outerwearGLSL = `
- uniform sampler2D fabricSheet;
- uniform bool fabricReady;
- vec3 outerwear(vec3 rest, vec3 base, float part,float style,vec3 n,vec3 v,float range){
-   float cell=style<.27?0.:style<.48?1.:style<.61?2.:3.;
-   vec2 panel=vec2(mod(cell,2.),floor(cell*.5));
-   bool sleeve=part==7.||part==8.;
-   float h=rest.y;
-   float x=rest.x;
-   float u=.5+x*2.16;
-   float t=(1.495-h)*1.53;
-   if(sleeve){
-      float a=atan(abs(x)-.21,rest.z);
-      u=.244+.167*sin(a+.84);
-      t=(1.475-h)*1.62;
-   }else if(part==26.||part==25.){
-      u=.242+x*1.07;
-      t=(1.58-h)*2.65;
-   }else{
-      float rear=1.-smoothstep(-.09,.035,rest.z);
-      u=mix(u,.24+.83*x,rear);
-      t+=.028*sin(19.*x+style*7.)*(1.-smoothstep(.92,1.24,h));
-   }
-   vec2 uv=.5*(panel+clamp(vec2(u,t),.019,.981));
-   float sampleValue=texture2D(fabricSheet,uv).r;
-   float weave=sampleValue-(cell==2.?.491:cell==3.?.437:.399);
-   float focus=1.-smoothstep(18.,49.,range);
-   float fresnel=pow(1.-clamp(dot(n,v),0.,1.),3.);
-   float sheen=cell<2.?.115:.065;
-   float fold=weave*focus*(cell==3.?.65:1.);
-   vec3 tint=base*max(.35,1.+fold*1.64);
-   tint+=vec3(.94,.97,1.)*sheen*(.22+fresnel+max(0.,fold)*1.4);
-   return tint;
- }
-`;

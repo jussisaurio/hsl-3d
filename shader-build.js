@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
+const folders = [root, root + "/presentation"];
 const shader =
   /\b(?:(?:vec[234]|float)\s*(?:\(|\s+\w+\s*[;=,(])|uniform\s+\w+\s+\w+|gl_Position\s*=|gl_FragColor\s*=)/;
 
@@ -14,7 +15,7 @@ export function shaderBuild() {
     apply: "build",
     transform(code, id) {
       if (
-        dirname(id) !== root ||
+        !folders.includes(dirname(id)) ||
         !id.endsWith(".js") ||
         !code.includes("`") ||
         !shader.test(code)

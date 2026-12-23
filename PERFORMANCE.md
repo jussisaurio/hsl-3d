@@ -1864,24 +1864,6 @@ On the Apple GPU, mean whole-frame GPU milliseconds increased from
 2.635 to 2.757 for the return from the regional map. Nine of twelve
 ride means increased. The extra pass stays in the lab.
 
-### Compact roof streaming
-
-Run `npm run build:pages` and `node tools/roof-pages-check.js --images`.
-The release check validates both deferred indices, content hashes,
-desktop originals, identical non-roof mappings and request selection in
-two live Chrome views. Across all 224 photographs, compact file size
-fell from 52,813,814 to 24,567,658 bytes. Only visible pages stream.
-The compact Kaartinkaupunki rooftop view fetched three pages totalling
-633,564 bytes versus 1,387,456 for the same source pages. Desktop
-requested four originals. The extra compact set adds 24.57 MB to the
-hosted build. Opening JavaScript grew by 21 gzip bytes in this build.
-
-Chrome decoded both versions at 1024 pixels using the same high-quality
-resize as the texture worker. Across the set, mean absolute RGB error
-weighted by reference opacity was 2.314 levels and mean absolute alpha
-error was 0.037 on the 0–255 scale. This measures texture differences
-before lighting and compositing. No physical phone timing was taken.
-
 ### Diagnosing desktop GPU timing failures
 
 Run `node tools/release-profile.js desktop --compare` after building. Explicit
@@ -2873,7 +2855,7 @@ and instancing layout before ordinary allocation sampling. This hook
 requires the Vite development dependency layout. A parameter request
 can return an existing shader program without compiling anything.
 
-The Kaivokatu roof uses instance colors and ordinary roof fittings do
+The Kaivokatu roof used instance colors and ordinary roof fittings did
 not. Assigning each layout its own material with shared uniforms reduced
 the roof parameter requests from 443 per layout to zero. On the built
 app, desktop reclaimed bytes fell from 220.39 MB to 198.92 MB after that

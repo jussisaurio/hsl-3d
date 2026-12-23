@@ -139,7 +139,8 @@ test("Opening costs no requests or scene additions. Preview, hidden, replay and 
   assert.equal(fetches, 0);
   await import("./precipitation.mjs");
   weather.update(600, { online: false, regional: false });
-  assert.equal(scene.children.length, 3);
+  // One sky pass and one precipitation layer.
+  assert.equal(scene.children.length, 2);
   assert.ok(scene.children.every((m) => m.visible));
   weather.hide();
   assert.ok(scene.children.every((m) => !m.visible));
@@ -236,7 +237,7 @@ test("Tab hide terminates live worker, resume respects cooldown, dry sample neve
   weather.select("live");
   weather.update(600, { online: true, regional: false });
   assert.equal(loads, 0);
-  assert.equal(scene.children.length, 2);
+  assert.equal(scene.children.length, 1);
   doc.hidden = true;
   doc.dispatchEvent(new Event("visibilitychange"));
   assert.ok(workers[0].stopped);

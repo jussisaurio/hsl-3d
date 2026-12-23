@@ -1,60 +1,137 @@
-import {streetPhoto} from "./street-photo.js";
+import { tileSize } from "./domain/grid.js";
+import { layer, layers } from "./domain/paving-layers.js";
+import { assetFetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
+import { decodeMap } from "./decode-map.js";
+import { uploadSlot } from "./uploads.js";
 import * as T from "three";
 
-// Keep the ground and all road strips on the same pair of shared maps.
+// Terrain, road strips and tram islands share one stack of materials.
 // Neutral slopes and mid-grey reflectance until the first close-up.
-const neutral = new T.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+const neutral = new T.DataArrayTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1);
 neutral.needsUpdate = true;
-export const pavingUniforms = {
-  slabMap: { value: neutral },
-  asphaltMap: { value: neutral },
-};
+export const pavingUniforms = { surfaceMap: { value: neutral } };
 let requested = false;
 export function requestPaving(dist) {
   if (requested || dist > 540) return;
   requested = true;
+  load().catch((error) => console.warn("Street materials unavailable", error));
+}
+async function load() {
   const compact = compactDevice();
-  for (const [name, slot] of Object.entries(pavingUniforms)) {
-    const url = "/paving/" + name.replace("Map", compact ? "-512" : "") + ".webp";
-    streetPhoto(url,true,map=>{
-      map.wrapS = map.wrapT = T.RepeatWrapping;
-      slot.value=map;
-    },compact?2:8);
+  const response = await assetFetch(`/paving/surfaces${compact ? "-256" : ""}.webp`);
+  if (!response.ok) throw Error(response.status);
+  const image = await decodeMap(await response.blob(), { premultiplyAlpha: "none" });
+  const side = image.width, texels = 4 * side * side;
+  const data = new Uint8Array(texels * layers.length);
+  const c = new OffscreenCanvas(side, side).getContext("2d", { willReadFrequently: true });
+  for (let i = 0; i < layers.length; i++) {
+    await uploadSlot();
+    c.drawImage(image, 0, -i * side);
+    data.set(c.getImageData(0, 0, side, side).data, i * texels);
   }
+  image.close();
+  const map = new T.DataArrayTexture(data, side, side, layers.length);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = compact ? 2 : 8;
+  map.needsUpdate = true;
+  pavingUniforms.surfaceMap.value = map;
 }
+
+// Surface classes of one tile, painted in the worker. Only tiles around
+// the camera hold the texture.
+const bare = new T.DataTexture(new Uint8Array(4), 1, 1);
+bare.needsUpdate = true;
+export const coverSlot = () => ({ value: bare });
+export function showCover(tile, near) {
+  const slot = tile.ground?.material.uniforms.cover;
+  if (!slot || !tile.cover || near === (slot.value !== bare)) return;
+  if (!near) {
+    slot.value.dispose();
+    slot.value = bare;
+    return;
+  }
+  const side = Math.sqrt(tile.cover.length);
+  const map = new T.DataTexture(tile.cover, side, side, T.RGBAFormat, T.UnsignedShort5551Type);
+  map.magFilter = map.minFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  slot.value = map;
+}
+
+const metres = (name) => layers[layer[name]].metres.toFixed(2);
+export const layerGLSL = (name) => layer[name] + ".";
+export const metresGLSL = metres;
 export const pavingGLSL = `
-uniform sampler2D slabMap,asphaltMap;
-// Decode a calibrated deviation from the mean and two signed tangential slopes.
-// UV increases towards south, i.e. opposite the vertical axis of the GL map.
-vec3 aggregate(sampler2D source,vec2 uv,vec2 dx,vec2 dy) {
- vec3 packRGB=textureGrad(source,uv,dx,dy).rgb;
- float luma=dot(packRGB,vec3(.299,.587,.114));
- return vec3(luma-.502,(packRGB.rb-luma)*vec2(1.34,-1.34));
+uniform highp sampler2DArray surfaceMap;
+// Reflectance around its mean, then the two components of the surface
+// normal along +x and +z. All detail lives in the mip chain, so it leaves
+// by itself where it would be smaller than a pixel.
+vec3 material(float layer,vec2 uv,vec2 dx,vec2 dy){
+ vec3 texel=textureGrad(surfaceMap,vec3(uv,layer),dx,dy).rgb;
+ float luma=dot(texel,vec3(.299,.587,.114));
+ return vec3(luma-.502,(texel.rb-luma)*2.7);
 }
-// Approximate integrated coverage of a narrow line, even at grazing angles.
-float scoreLine(float d,float w,float pixel) {
+// The width of ground that one filtered lookup averages, in metres.
+float reachOf(vec2 dx,vec2 dy){
+ float a=length(dx),b=length(dy);
+ return max(min(a,b),max(a,b)*.125);
+}
+// The same lookup, skipped once a pixel spans the stones of \`unit\` metres.
+vec3 detail(float layer,float metres,float unit,vec2 p,vec2 dx,vec2 dy,float reach){
+ float w=1.-smoothstep(.6*unit,unit,reach);
+ return w>0.?material(layer,p/metres,dx/metres,dy/metres)*w:vec3(0.);
+}
+// Coverage of a line of half width w around d, over a pixel.
+float scoreLine(float d,float w,float pixel){
  float f=max(.0001,pixel);
  return clamp((w+.5*f-abs(d))/f,0.,min(1.,2.*w/f));
 }
+// Slabs with \`uv\` counted in stones. The joints and bevels are in the map;
+// a tone for each stone keeps its four by four layout from repeating.
 vec3 flagstone(vec2 uv,vec2 dx,vec2 dy,vec3 base,vec2 sunXZ,out vec2 slope){
- // Pick one of the 36 captured faces per slab. The shuffle is discrete,
- // so only use derivatives of the continuous, unshuffled coordinate.
- float sampleID=floor(textureLod(grain,(floor(uv)+.5)/256.,0.).r*35.999);
- vec2 slab=vec2(mod(sampleID,6.),floor(sampleID/6.));
- vec3 scan=aggregate(slabMap,(slab+fract(uv))/6.,dx/6.,dy/6.);
- vec2 footprint=max(abs(dx)+abs(dy),vec2(.0001));
- vec2 joint=fract(uv+.5)-.5;
- float near=1.-smoothstep(.15,.83,max(footprint.x,footprint.y));
- float grout=max(scoreLine(joint.x,.006,footprint.x),scoreLine(joint.y,.006,footprint.y));
- vec2 bevel=vec2(scoreLine(abs(joint.x)-.011,.005,footprint.x),scoreLine(abs(joint.y)-.011,.005,footprint.y));
- float block=sampleID/35.-.5;
- slope=scan.yz-.38*sign(joint)*bevel*near;
+ vec3 scan=material(${layerGLSL("slabs")},uv*.25,dx*.25,dy*.25);
+ float footprint=max(length(dx),length(dy));
+ float near=1.-smoothstep(.3,1.1,footprint);
+ float tone=near>0.?textureLod(grain,(floor(uv)+.5)/256.,0.).r-.5:0.;
+ slope=scan.yz;
  float rake=daylight?dot(slope,sunXZ):-.36*slope.y;
- float shade=1.+scan.x*(.34+.53*near)+.67*rake+near*(.065*block-.39*grout);
- vec3 colour=base*shade;
- colour+=vec3(.028,.009,-.014)*block*near;
- return colour;
+ vec3 colour=base*(1.+1.15*scan.x+.85*rake+.13*tone*near);
+ return colour+vec3(.022,.006,-.012)*tone*near;
+}
+`;
+
+// Street lamps mirrored in standing water. The night map already holds a
+// bright spot below every lamp, so look it up where the reflected ray
+// reaches lamp height. Three heights draw the streak towards the viewer.
+export const wetLampGLSL = `
+vec3 wetLamps(sampler2D map,vec3 eye,vec2 slope){
+ vec3 ray=reflect(-normalize(eye),normalize(vec3(slope.x*.45,1.,slope.y*.45)));
+ vec2 step=ray.xz/max(ray.y,.09),at=pos.xz;
+ vec3 sum=vec3(0.);
+ for(int i=0;i<3;i++){
+   vec2 q=(at+step*(4.6+2.4*float(i)))/${tileSize}.;
+   vec3 pool=textureLod(map,vec2(q.x,1.-q.y),0.).rgb;
+   sum+=pool*max(0.,dot(pool,vec3(.3,.59,.11))-.40);
+ }
+ return sum*vec3(1.35,1.12,.80);
+}
+`;
+
+// Dry ground under the same lamps. Rough stone scatters light forwards, so
+// a pool stretches towards the viewer, and a few crystals catch it.
+export const dryLampGLSL = `
+vec3 dryLamps(sampler2D map,vec3 eye,vec3 stone){
+ vec3 view=normalize(eye);
+ float graze=1.-view.y;
+ vec2 q=(pos.xz-view.xz*(5.+30.*graze*graze))/${tileSize}.;
+ vec3 pool=textureLod(map,vec2(q.x,1.-q.y),2.8+1.6*graze).rgb;
+ float lamp=max(0.,dot(pool,vec3(.3,.59,.11))-.17);
+ float crystal=smoothstep(.09,.17,stone.x-.55*dot(stone.yz,view.xz));
+ return pool*vec3(1.1,1.,.84)*lamp*(.06+.85*graze*graze)*(1.+7.*crystal)
+   +vec3(.030,.037,.050)*graze*graze*graze+vec3(.10,.11,.13)*crystal*(.3+graze);
 }
 `;
 
@@ -64,11 +141,11 @@ export const forecourtGLSL = `
  vec2 stationView=mat2(.99854,.05397,-.05397,.99854)*eyeVector.xz;
  vec3 viewer=normalize(vec3(stationView.x,eyeVector.y,stationView.y));
  vec2 tileSize=vec2(.665,.559);
- vec2 slope;
- vec3 stone=flagstone(q/tileSize,qdx/tileSize,qdy/tileSize,paving,vec2(.513,.43),slope);
+ vec2 slabSlope;
+ vec3 stone=flagstone(q/tileSize,qdx/tileSize,qdy/tileSize,paving,sunVector.xz,slabSlope);
  float fadeScan=1.-smoothstep(42.,130.,dist);
  paving=mix(paving,stone,fadeScan);
- vec3 face=normalize(vec3(slope.x,1.,slope.y));
+ vec3 face=normalize(vec3(slabSlope.x,1.,slabSlope.y));
  if(!daylight && abs(q.x)<36.){
    float emitter=clamp(q.x-stationView.x*3.48/max(.45,eyeVector.y),-10.5,10.5);
    vec3 path=vec3(emitter-q.x,3.48,6.35-q.y);

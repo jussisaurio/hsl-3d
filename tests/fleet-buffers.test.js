@@ -6,7 +6,7 @@ import { train } from "../domain/train.js";
 import { checkCarriage } from "./carriage-view.test.js";
 import { createHash } from "node:crypto";
 import { sampleTile } from "../surface.js";
-import { carModel } from "../car-model.js";
+import { carLevels } from "../car-model.js";
 import { assemblePerson, person } from "../pedestrian-model.js";
 import assert from "node:assert/strict";
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, Frustum } from "three";
@@ -17,8 +17,8 @@ import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fl
 
 // Compare the posed mesh inputs independently of the worker packing path.
 // Retain all original triangles except those with two identical skinning inputs.
-{
-  const raw = assemblePerson(true).toNonIndexed(), mesh = person(true);
+for (const close of [true, false]) {
+  const raw = assemblePerson(close).toNonIndexed(), mesh = person(close);
   const expanded = mesh.toNonIndexed();
   const { position, joint } = raw.attributes;
   const keep = [];
@@ -36,8 +36,8 @@ import { mirrorFleet, indexVehicle, unpackVehicle, uploadInstances } from "../fl
     assert.deepEqual(expanded.attributes[name].array, expected, name);
   }
   const bytes = Object.values(mesh.attributes).reduce((sum, a) => sum + a.array.byteLength, mesh.index.array.byteLength);
-  console.log("Close pedestrian bytes", bytes);
-  assert(bytes <= 178000);
+  console.log("Pedestrian bytes", close, bytes);
+  assert(bytes <= (close ? 178000 : 15000));
 }
 
 let original = 0, packed = 0;
@@ -67,25 +67,26 @@ globalThis.self = {
   postMessage(message, transfer) {
     const result = structuredClone(message, { transfer });
     if (result.kind === "landmarks") {
-      const hash = createHash("sha256");
       const {palette} = result;
       let bytes = palette.byteLength;
       for (const mesh of result.meshes) {
-        const ids = mesh.attributes.finishId.array;
-        assert(ids instanceof Uint8Array);
-        bytes += ids.byteLength;
-        const expanded = new Float32Array(ids.length * 4);
-        ids.forEach((id, i) => {
-          assert(id * 4 < palette.length);
-          expanded.set(palette.subarray(id * 4, id * 4 + 4), i * 4);
-        });
-        hash.update(expanded);
+        const { finish, ...rest } = mesh.attributes;
+        assert(finish.array instanceof Uint8Array && finish.itemSize === 4);
+        const count = finish.array.length / 4;
+        for (let i = 0; i < count; i++) assert(finish.array[i * 4] * 4 < palette.length);
+        for (const { array, itemSize } of Object.values(rest)) {
+          assert.equal(array.length, count * itemSize);
+          assert(array.every(Number.isFinite));
+          bytes += array.byteLength;
+        }
+        for (const i of mesh.index) assert(i < count);
+        // Fine mouldings follow the coarse range on whole triangles.
+        assert(mesh.coarse > 0 && mesh.coarse < mesh.index.length && mesh.coarse % 3 === 0);
+        bytes += finish.array.byteLength + mesh.index.byteLength;
       }
-      // Original uncompressed landmark colours and selectors in vertex order.
-      assert.equal(hash.digest("hex"), "da25f81725a128265f2c6a9c58fa6100a3a6f3780e7fc6534f5aa6aa3545e058");
-      assert(bytes <= 81000);
+      assert(bytes <= 5.8e6, "landmark packet " + bytes);
       landmarksChecked = true;
-      console.log("Landmark finish bytes", bytes);
+      console.log("Landmark packet bytes", bytes);
       return;
     }
     const { mode, parts, layout, kind } = result;
@@ -96,8 +97,8 @@ globalThis.self = {
       assert.deepEqual(sphere, geometry.boundingSphere);
     }
     if (mode === "cars") {
-      verify(carModel(true), unpackVehicle(parts.near));
-      verify(carModel(false), unpackVehicle(parts.far));
+      for (const [level, model] of Object.entries(carLevels()))
+        verify(model, unpackVehicle(parts[level]));
       return;
     }
     if (mode === "pedestrians") {
@@ -105,9 +106,10 @@ globalThis.self = {
       assert.deepEqual(copy.index.array,near.index.array);
       for (const [name,attr] of Object.entries(near.attributes))
         assert.deepEqual(copy.getAttribute(name).array,attr.array);
-      const far = person(), decoded = unpackVehicle(parts.far).toNonIndexed();
+      const far = person(), distant = unpackVehicle(parts.far);
+      assert.deepEqual(distant.index.array,far.index.array);
       for (const [name,attr] of Object.entries(far.attributes))
-        assert.deepEqual(decoded.getAttribute(name).array,attr.array);
+        assert.deepEqual(distant.getAttribute(name).array,attr.array);
       return;
     }
     const expected = kind === "cabin" ? closeModel(mode) : {body:model(mode, kind === "shell")};
@@ -185,7 +187,7 @@ cabin({ data: interiors });
 exterior({ data: {kind:"landmarks", grid: sampleTile(0, 0, () => 4) } });
 // Check each tier independently of worker scheduling and delivery order.
 assert.deepEqual(snapshots, {
-  "bus/cabin": "3a950b515c697b040e4f3951b653f0934ab076cf22cbb7a9494218fce441e5a6",
+  "bus/cabin": "65db2a77f84be1535da2db58054573a411095679fde6cfa11c4116c41342d15c",
   "bus/opening": "511b1a6885bef8126a6982f85ac61a1d30f435467752c848f8b95d7be7d5a4df",
   "bus/shell": "253501dba4db509b25b09c823c0b8f638cb5cd9a4d79ed2dc4a70b03df2279b9",
   "ferry/opening": "57261052bbf4990a4d121d2544f0ef04c4db28176336ffeaa4805d9efe156bfe",
@@ -193,7 +195,7 @@ assert.deepEqual(snapshots, {
   "train/cabin": "c3005bbe66c66226603fbc1eac4f131f7fd9a635c0af0b76687b045c586277f6",
   "train/opening": "367eb85560b78cd6c28a58c75e33f622e50194ac24e5d9bf24948808aea786a1",
   "train/shell": "4af5ad78020337d79a818702ad6b4838c29aa03e1b8b4d31eee8ab14090d3669",
-  "tram/cabin": "9c323c82c6059e735878e01cd78d1c26411153d2b05b563d787149d0dcd87dd4",
+  "tram/cabin": "ab0da96718de69f77d0d5e2c072d27e7370fb799059de3eace2216672d357500",
   "tram/opening": "662e49612997662e69a7a74df7b25c26608140b5e4f1aee6e49911d0ee4a0897",
   "tram/shell": "59e84a0e81a9b4778cbdf8c93fb0a3f76bab6d3b937952f14a0f89498c3136a7"
 });

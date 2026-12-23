@@ -4,7 +4,7 @@ export function observeBadges(page, line) {
     const canvas = CanvasRenderingContext2D.prototype;
     const { fillText, drawImage, clearRect } = canvas;
     canvas.fillText = function (line, ...args) {
-      if (this.canvas.height === 128 && this.font.includes("14px"))
+      if (this.canvas.height === 128)
         labels.set(this.canvas, String(line));
       return fillText.call(this, line, ...args);
     };

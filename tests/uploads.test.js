@@ -22,38 +22,32 @@ try {
 }
 console.log("Scene uploads spaced one per frame");
 
-// A multi-atlas tile must not turn its single admission into a burst of
-// eight texture uploads. Abandon pending uploads on a camera change.
+// A tile of many sheets must not turn its single admission into a burst of
+// uploads. Abandon the rest on a camera change.
 const { stageMunicipal } = await import("../municipal.js");
 global.requestAnimationFrame = (f) => frames.push(f);
 try {
-  const textures = [];
-  const renderer = { initTexture: (tex) => textures.push(tex) };
-  const parts = Array.from({ length: 8 }, (_, id) => ({ bitmap: { id } }));
+  const steps = [], parts = Array.from({ length: 8 }, () => ({}));
   let wanted = true;
-  const pending = stageMunicipal(parts, renderer, () => wanted);
+  const pending = stageMunicipal(parts, {}, () => wanted, (step) => steps.push(step));
   for (let i = 0; i < 8; i++) {
     assert.equal(frames.length, 1);
     frames.shift()();
     await Promise.resolve();
-    assert.equal(textures.length, i + 1);
-    assert.equal(parts[i].photo, textures[i]);
-    assert.equal(textures[i].image, parts[i].bitmap);
-    assert.equal(textures[i].flipY, false);
+    assert.equal(steps.length, i + 1);
   }
   await pending;
-  const aborted = stageMunicipal([{ bitmap: {} }], renderer, () => wanted);
+  assert.deepEqual(steps, [0, 1, 2, 3, 4, 5, 6, 7]);
+  const aborted = stageMunicipal([{}], {}, () => wanted, (step) => steps.push(step));
   wanted = false;
   frames.shift()();
   await aborted;
-  assert.equal(textures.length, 8);
+  assert.equal(steps.length, 8);
   assert.equal(frames.length, 0);
 } finally {
   delete global.requestAnimationFrame;
 }
-console.log(
-  "Central tile warmed in eight separate frames, stale upload skipped",
-);
+console.log("Central tile warmed in eight separate frames, stale upload skipped");
 
 global.requestAnimationFrame = (f) => frames.push(f);
 try {
@@ -124,44 +118,50 @@ for (const mode of ["complete", "evict", "abort", "error"]) {
   assert.equal(releases, closes);
 }
 
-// A cancelled survey owns all its bitmaps, including sheets that have not
-// yet reached the GPU. Later uploads must use the texture held by the mesh.
+// The sheets of a tile share one wall table and one roof table. Numbers
+// are moved to each sheet's own rows, and both tables leave with the tile.
 const { mountMunicipal, disposeMunicipal } = await import("../municipal.js");
+const { roofRow, roofTexels } = await import("../roof-kinds.js");
+const { recordFloats } = await import("../wall-record.js");
 const { Group } = await import("three");
-for (const limit of [3, 8]) {
-  const entry = {
-    key: "test",
-    group: new Group(),
-    ground: { material: { uniforms: {} } },
-    x: 0, y: 0,
-  };
-  const sheets = Array.from({ length: 8 }, () => ({
-    bitmap: { closes: 0, close() { this.closes++; } },
-    vertices: new Float32Array(15),
-    indices: new Uint16Array([0, 1, 2]),
-    normals: new Int8Array(12),
-    wall: new Float32Array(3).fill(-1),
-    records: new Float32Array(256 * 3 * 4),
-    recordRows: 1,
-    min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
-  }));
-  for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices);
-  const uploaded = [];
-  let releases = 0;
-  await stageMunicipal(sheets, {
-    initTexture(t) { uploaded.push(t); },
-  }, () => uploaded.length < limit, (step) => {
-    if (!step) {
-      mountMunicipal(entry, sheets, null, null);
-      for (const sheet of sheets)
-        sheet.photo.addEventListener("dispose", () => releases++);
-    }
-    assert.equal(uploaded[step], entry.city[step].material.uniforms.photo.value);
+{
+  const entry = { key: "test", group: new Group(), ground: { material: { uniforms: {} } }, x: 0, y: 0 };
+  const sheets = Array.from({ length: 8 }, (_, n) => {
+    const roofs = new Float32Array(roofRow * 4);
+    roofs[0] = 100 + n;
+    roofs[2 * 4 + 3] = roofTexels * 32 + 1;
+    roofs[roofTexels * 4] = 200 + n;
+    return {
+      vertices: new Float32Array(15),
+      indices: new Uint16Array([0, 1, 2]),
+      normals: new Int8Array(12),
+      wall: new Float32Array([-1, 0, -2]),
+      records: new Float32Array(256 * recordFloats), recordRows: 1,
+      roofs, roofRows: 1, planes: 1,
+      kit: { matrix: new Float32Array(0), paint: new Float32Array(0), counts: [0, 0, 0, 0, 0] },
+      min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
+    };
   });
-  assert.equal(uploaded.length, limit);
+  for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices);
+  mountMunicipal(entry, sheets, null);
+  assert.equal(entry.city.length, 8);
+  const { walls, roofs } = entry.tables;
+  const { data } = roofs.image;
+  assert.equal(walls.image.height, 8, "each sheet keeps its own row of walls");
+  for (const [n, sheet] of sheets.entries()) {
+    assert.equal(sheet.wall[0], -1);
+    assert.equal(sheet.wall[1], n * 256);
+    const at = (-2 - sheet.wall[2]) * roofTexels * 4;
+    assert.equal(data[at], 100 + n);
+    assert.equal(data[Math.floor(data[at + 11] / 32) * 4], 200 + n);
+    const { uniforms } = entry.city[n].material;
+    assert.equal(uniforms.wallRecords.value, walls);
+    assert.equal(uniforms.roofRecords.value, roofs);
+  }
+  let releases = 0;
+  for (const table of [walls, roofs]) table.addEventListener("dispose", () => releases++);
   disposeMunicipal(entry);
-  assert.equal(releases, 8);
-  assert(sheets.every((sheet) => sheet.bitmap.closes === 1));
+  assert.equal(releases, 2);
 }
 
 // A skipped idle draw must not transfer two newly assigned aerial previews
@@ -209,10 +209,10 @@ try {
   const order = [];
   const background = uploadSlot().then(() => order.push("background"));
   const opening = stageMunicipal(
-    [{ bitmap: { id: 1 } }, { bitmap: { id: 2 } }],
-    { initTexture: (tex) => order.push(tex.image.id) },
+    [{}, {}],
+    {},
     () => true,
-    undefined,
+    (step) => order.push(step + 1),
     true,
   );
   for (const t of [12000, 12016, 12032, 12048, 12064, 12130]) {

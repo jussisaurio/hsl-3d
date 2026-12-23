@@ -66,12 +66,12 @@ try {
           let i = 0;
           i < 200 &&
           (!far.material.uniforms.bough.value.image ||
-            !fine.material.uniforms.hasBark.value);
+            !fine.material.uniforms.bark.value);
           i++
         )
           await new Promise((resolve) => setTimeout(resolve, 10));
         if (!far.material.uniforms.bough.value.image)
-          throw Error("Missing bough texture");
+          throw Error("Missing foliage texture");
         // Warm the fallback material before measuring. Resolve and unbind
         // the MSAA target before reading it on each subsequent frame.
         renderer.render(scene, camera);

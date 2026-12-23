@@ -27,7 +27,7 @@ function plumage() {
     colors = [],
     indices = [];
   const white = [0.98, 0.985, 0.99],
-    grey = [0.7, 0.76, 0.81];
+    grey = [0.5, 0.57, 0.64];
   const tip = [0.11, 0.13, 0.15],
     bill = [1, 0.72, 0.17];
   let row = 0;
@@ -41,8 +41,9 @@ function plumage() {
     [-0.06, 0, 0.066, 0.068],
     [0.06, 0, 0.063, 0.057],
     [0.19, 0.017, 0.032, 0.022],
-    [0.285, 0.032, 0.093, 0.004],
-    [0.296, 0.032, 0.001, 0.001],
+    [0.272, 0.032, 0.083, 0.005],
+    [0.302, 0.032, 0.071, 0.003],
+    [0.314, 0.032, 0.002, 0.001],
   ]) {
     for (let i = 0; i < 10; i++) {
       const a = (i * Math.PI) / 5,
@@ -62,21 +63,23 @@ function plumage() {
   }
   for (const side of [-1, 1]) {
     for (const [span, front, back, shade] of [
-      [0.035, -0.084, 0.105, grey],
-      [0.2, -0.068, 0.129, grey],
-      [0.34, -0.109, 0.096, grey],
-      [0.51, -0.053, 0.099, grey],
-      [0.579, -0.01, 0.114, tip],
-      [0.673, 0.082, 0.146, tip],
-      [0.691, 0.104, 0.151, white],
-      [0.71, 0.151, 0.154, tip],
+      [0.035, -0.07, 0.105, grey],
+      [0.12, -0.078, 0.118, grey],
+      [0.22, -0.094, 0.116, grey],
+      [0.34, -0.116, 0.09, grey],
+      [0.43, -0.1, 0.086, grey],
+      [0.52, -0.06, 0.094, grey],
+      [0.585, -0.013, 0.112, tip],
+      [0.65, 0.045, 0.134, tip],
+      [0.688, 0.096, 0.15, white],
+      [0.712, 0.15, 0.158, tip],
     ]) {
       const n = vertices.length / 3;
       for (let i = 0; i < 3; i++) {
         vertices.push(
           side * span,
-          [0.019, 0.032, 0.009][i],
-          [front, front * 0.64 + back * 0.36, back][i],
+          [0.019, 0.029, 0.011][i],
+          [front, front * 0.32 + back * 0.68, back][i],
         );
         colors.push(...(i === 2 && shade === grey ? white : shade), 1);
         if (span > 0.035 && i) {
@@ -112,6 +115,7 @@ function flock() {
       attribute vec4 bend;
       varying vec3 p, tint, smoothN;
       varying vec4 local;
+      varying vec3 back;
       void main() {
         vec3 q = position;
         if(feather.w > .5) {
@@ -122,6 +126,7 @@ function flock() {
         local = vec4(position,feather.w);
         smoothN = mat3(instanceMatrix)*normal;
         tint = feather.rgb;
+        back = instanceMatrix[1].xyz;
         vec4 world = instanceMatrix*vec4(q,1.);
         p = world.xyz-cameraPosition;
         gl_Position = projectionMatrix*viewMatrix*world;
@@ -129,6 +134,7 @@ function flock() {
     fragmentShader: `
       varying vec3 p, tint, smoothN;
       varying vec4 local;
+      varying vec3 back;
       void main(){
         vec3 n = normalize(cross(dFdx(p),dFdy(p)));
         vec3 base = tint;
@@ -139,6 +145,11 @@ function flock() {
           float pupil = 1.-smoothstep(.004-aa*.5,.004+aa*.5,eye);
           base = mix(base,vec3(.06,.046,.025),pupil*step(.02,abs(local.x)));
         }else{
+          // The slate mantle only covers the back. Below, the wing is white
+          // and daylight glows through the thin trailing feathers.
+          float under = step(dot(n,back),0.);
+          float dark = 1.-smoothstep(.2,.42,tint.r);
+          base = mix(base,mix(vec3(.90,.92,.94),vec3(.30,.33,.36),dark),under);
           // Overlapping primary feathers, fading below pixel resolution.
           float vane = abs(local.x)*32.-max(0.,abs(local.x)-.35)*local.z*34.;
           float lines = .5+.5*cos(vane*6.283);

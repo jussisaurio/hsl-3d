@@ -1,5 +1,5 @@
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, season } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 
 // The mirror views the scene from *below* the sea. Only slopes facing
@@ -45,9 +45,10 @@ export function reflectBank(group, ground, grid) {
 // capture needs silhouettes, not the full leaf, bark and shadow shaders.
 const card = new T.PlaneGeometry(2, 2);
 const grove = new T.ShaderMaterial({
-  uniforms: { daylight },
+  uniforms: { daylight, season },
   vertexShader: `
     uniform bool daylight;
+    uniform vec2 season;
     varying vec2 crown;
     varying vec3 leaf;
     ${atmosphereGLSL}
@@ -59,6 +60,9 @@ const grove = new T.ShaderMaterial({
       v.xy+=position.xy*vec2(radius,instanceMatrix[1].y)*1.13;
       crown=position.xy;
       vec3 tint=daylight?fract(instanceColor)*.86:vec3(.05,.095,.126);
+      // Bare crowns mirror as a thin brown haze. Pines and spruces stay.
+      float genus=floor(instanceColor.b);
+      if(genus!=4.&&genus!=12.&&genus<17.)tint=mix(daylight?vec3(.31,.30,.31):vec3(.07,.085,.12),tint,season.x);
       leaf=airlight(eye,tint);
       gl_Position=projectionMatrix*v;
     }`,

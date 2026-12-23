@@ -30,7 +30,6 @@ export function createServiceRows({
     offers.set(followButton, offer);
     followButton.dataset.mode = mode;
     followButton.dataset.vehicle = id;
-    number.style.color = colors[mode];
     followButton.append(number, label);
     const description =
       mode + " " + line + " to " + (to || mode) + " · Vehicle " + id;

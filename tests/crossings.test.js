@@ -29,15 +29,24 @@ const marked = markCrossings(raw, [
   [40, 14],
   [63, 16.3],
 ]);
-assert.equal(marked.length, raw.length + 72);
+// Two crossings, each with a lowered kerb at both ends of its stripes.
+assert.equal(marked.length, raw.length + 2 * 3 * 36);
 assert.deepEqual(marked.slice(0, raw.length), raw);
 const grid = sampleTile(
   0,
   0,
   (x, z) => Math.sin(x * 0.15) + Math.sin(z * 0.03),
 );
-const strip = drape(marked.subarray(raw.length), grid);
-assert.ok(strip.length > 72);
+const kerbs = [];
+for (let i = raw.length; i < marked.length; i += 6)
+  if (stripType(marked[i + 5]) === kind.tactile) kerbs.push(marked.subarray(i, i + 6));
+assert.equal(kerbs.length, 24);
+for (const [, , z, side] of kerbs) {
+  assert.ok(Math.abs(side) > 3.7 && Math.abs(side) < 5.1);
+  assert.ok(Math.abs(z - 16 - side) < 1e-5);
+}
+const strip = drape(marked.subarray(raw.length, raw.length + 36), grid);
+assert.ok(strip.length > 36);
 for (let i = 0; i < strip.length; i += 6) {
   assert.equal(stripType(strip[i + 5]), kind.zebra);
   assert.equal(stripWidth(strip[i + 5]), 4);

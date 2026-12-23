@@ -6,7 +6,7 @@ import {
   commuterSheet,
   compilePortraits,
   hairTone,
-  hairCut,
+  compileCast,
 } from "../domain/portrait-sheet.js";
 import { portraits, loadPortraits } from "../portrait.js";
 
@@ -30,7 +30,8 @@ assert(bytes <= 640 * 1024);
 const { width, height, rows, columns, faces } = commuterSheet;
 const features = portraits.landmarks.value;
 assert.equal(features.length, faces.length * 4);
-assert.equal(portraits.faceTraits.value.length, features.length);
+assert.equal(portraits.faceTraits.value.length, faces.length * 3);
+assert.equal(commuterSheet.cast.length, faces.length);
 for (const [i, face] of faces.entries()) {
   const [x, y, spacing, lip] = features.slice(i * 4, i * 4 + 4);
   assert.deepEqual(
@@ -49,7 +50,6 @@ const silver = {
   spacing: 42,
   lip: 83,
   tone: "silver",
-  cut: "short",
   recessed: true,
 };
 const warm = {
@@ -66,11 +66,9 @@ assert.deepEqual(
   cast.traits,
   new Float32Array([
     hairTone.silver,
-    hairCut.short,
     0.015,
     0,
     hairTone.dark,
-    hairCut.natural,
     0.004,
     1,
   ]),
@@ -80,13 +78,18 @@ assert.deepEqual(
   cast.traits,
 );
 assert.deepEqual(
-  compile(warm, silver).traits.slice(4),
-  cast.traits.slice(0, 4),
+  compile(warm, silver).traits.slice(3),
+  cast.traits.slice(0, 3),
 );
 assert.throws(() => compile(silver, silver), /registration/);
 assert.throws(() => compile({ ...warm, lip: 121 }), /registration/);
 assert.throws(() => compile({ ...silver, spacing: 105 }), /registration/);
 assert.throws(() => compile({ ...silver, tone: "unknown" }), /styling/);
+// A figure takes its skin, build and age from the face it wears.
+const older = compileCast([["#8040c0", 1, 0.75]]);
+assert.deepEqual([...older].map((v) => Math.round(v * 255)), [128, 64, 192, 446]);
+assert.throws(() => compileCast([["#8040c0", 0, 1]]), /cast/);
+assert.throws(() => compileCast([["purple", 0, 0.5]]), /cast/);
 function meshes(indexed) {
   const shapes = [];
   head({
@@ -120,7 +123,7 @@ for (const part of Object.values(headParts))
 assert.equal(headParts.innerEar.finish, headFinish.ear);
 const detailed = meshes(true);
 assert.deepEqual(
-  detailed.filter(([k]) => k !== 15 && k !== 17).map(([k, n]) => [k, n]),
+  detailed.filter(([k]) => ![15, 17, 19].includes(k)).map(([k, n]) => [k, n]),
   meshes(false).map(([k, n]) => [k, n]),
 );
 assert(detailed.some(([kind]) => kind === 17));

@@ -4,12 +4,18 @@ import { heightAt } from "./terrain.js";
 import { daylight, lampsLit } from "./lighting.js";
 import * as T from "three";
 const props = new Map();
+const lanes = 6;
 const palettes = [
   ["#596175", "#947758", "#404758", "#ffe6b2"],
   ["#939ca0", "#555e62", "#687173", "#c5ced4"],
 ].map((row) => row.map((hex) => new T.Color(hex)));
-// The five pieces of a fixture share one upright transform. Bake the
-// existing face tones and dimensions into two small, indexed templates.
+// Two lamp families. Cast iron lanterns light the old centre and the sea
+// fortress, taller LED masts the rest. The last lane is the height scale.
+const classic = 0.77;
+const family = (x, z) =>
+  (x > 330 && z > 230 && z < 1750) || (x > 1800 && z > 2300) ? classic : 1;
+// The simple fixture: every lamp until the models arrive, distant ones after.
+// Bake its face tones and dimensions into two small, indexed templates.
 const parts = [
   // horizontal offset, height, width, vertical span, depth, palette
   [0, 3.56, 0.118, 7.12, 0.118, 0],
@@ -23,11 +29,12 @@ const hardware = new T.ShaderMaterial({
   vertexShader: `
     uniform bool daylight;
     attribute vec3 anchor, dayTint, nightTint;
-    attribute vec2 yaw;
+    attribute vec3 yaw;
     varying vec3 tint;
     void main() {
       tint = daylight ? dayTint : nightTint;
       vec3 p = position;
+      p.y *= yaw.z;
       p.xz = mat2(yaw.x,-yaw.y,yaw.y,yaw.x) * p.xz;
       gl_Position = projectionMatrix * (modelViewMatrix * vec4(anchor + p, 1.));
     }`,
@@ -73,8 +80,8 @@ function fixtures(count) {
   );
   geometry.setAttribute("dayTint", new T.Float32BufferAttribute(colours[1], 3));
   const transforms = new T.InstancedInterleavedBuffer(
-    new Float32Array(6000 * 5),
-    5,
+    new Float32Array(6000 * lanes),
+    lanes,
   );
   transforms.setUsage(T.DynamicDrawUsage);
   geometry.setAttribute(
@@ -83,7 +90,7 @@ function fixtures(count) {
   );
   geometry.setAttribute(
     "yaw",
-    new T.InterleavedBufferAttribute(transforms, 2, 3),
+    new T.InterleavedBufferAttribute(transforms, 3, 3),
   );
   geometry.instanceCount = 0;
   const mesh = new T.Mesh(geometry, hardware);
@@ -102,14 +109,16 @@ const glow = new T.Points(
  uniform float scale;
  void main(){
  vec4 v=modelViewMatrix*vec4(position,1.);
- gl_Position=projectionMatrix*v;
- gl_PointSize=clamp(scale/max(1.,-v.z),2.,48.);
+ // Bring the halo in front of its own lantern.
+ gl_Position=projectionMatrix*vec4(v.xyz*max(.2,1.-.5/length(v.xyz)),1.);
+ gl_PointSize=clamp(scale/max(1.,-v.z),2.,104.);
  }`,
     fragmentShader: `
  void main(){
  float r=length(gl_PointCoord-.5)*2.;
- float strength=.13*pow(max(0.,1.-r),2.)+.82*exp(-20.*r);
- gl_FragColor=vec4(vec3(1.,.61,.23)*strength*lampMix,1.);
+ float fade=max(0.,1.-r);
+ vec3 light=vec3(1.,.60,.27)*(.34*fade*fade*fade)+vec3(1.,.82,.56)*(fade*exp(-11.*r));
+ gl_FragColor=vec4(light*lampMix,1.);
  }`,
     transparent: true,
     blending: T.AdditiveBlending,
@@ -120,8 +129,9 @@ glow.frustumCulled = false;
 const bulbs = new T.BufferAttribute(new Float32Array(18000), 3);
 lights.setAttribute("position", bulbs);
 lights.setDrawRange(0, 0);
-let prepared = false;
+let prepared = false, linkKit;
 export function prepareStreet(link) {
+  linkKit = link;
   if (prepared) return;
   prepared = true;
   for (const { mesh } of [near, far]) {
@@ -129,7 +139,29 @@ export function prepareStreet(link) {
     link(mesh);
   }
 }
+// Benches, bins, racks and signs load on the first visit to street level.
+let layer, kit, retryAt = 0, revision = 0;
+function furnish(x, z, dist, eye) {
+  if (dist < 420 && props.size && performance.now() >= retryAt) {
+    retryAt = Infinity;
+    import("./street-kit.js")
+      .then(({ streetKit }) => streetKit(layer, (key) => props.has(key), linkKit))
+      .then((ready) => {
+        near.mesh.geometry = ready.lamps(near.mesh.geometry);
+        near.mesh.material = ready.lampMaterial;
+        kit = ready;
+        prevX = Infinity;
+      })
+      .catch((error) => {
+        console.warn("Street furniture unavailable", error);
+        retryAt = performance.now() + 30000;
+      });
+  }
+  if (eye && dist < 140) ({ x, z } = eye);
+  kit?.update(x, z, dist, revision);
+}
 export function streetLights(scene) {
+  layer = scene;
   scene.add(near.mesh, glow, far.mesh);
 }
 export function setLamps(key, a, b, pts) {
@@ -138,14 +170,15 @@ export function setLamps(key, a, b, pts) {
   const dx = Math.max(0, Math.abs(prevX - (old?.x ?? (a + 0.5) * tileSize)) - halfTile);
   const dz = Math.max(0, Math.abs(prevZ - (old?.z ?? (b + 0.5) * tileSize)) - halfTile);
   if (dx * dx + dz * dz <= (range + 100) ** 2) prevX = Infinity;
+  revision++;
   if (!pts) {
     props.delete(key);
     return;
   }
   // Terrain is resident before tile publication. Resolve each fixed
-  // transform once, using the same five lanes as the fixture buffer.
-  const batch = new Float64Array((pts.length / 3) * 5);
-  for (let i = 0, j = 0; i < pts.length; i += 3, j += 5) {
+  // transform once, using the same lanes as the fixture buffer.
+  const batch = new Float64Array((pts.length / 3) * lanes);
+  for (let i = 0, j = 0; i < pts.length; i += 3, j += lanes) {
     const x = a * tileSize + pts[i], z = b * tileSize + pts[i + 1];
     const yaw = pts[i + 2] / 100;
     batch[j] = x;
@@ -153,6 +186,7 @@ export function setLamps(key, a, b, pts) {
     batch[j + 2] = z;
     batch[j + 3] = Math.cos(yaw);
     batch[j + 4] = Math.sin(yaw);
+    batch[j + 5] = family(x, z);
   }
   props.set(key, { batch, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
@@ -191,6 +225,7 @@ export function primeStreetField(deadline) {
 }
 
 export function updateStreet(x, z, dist, quality, height, eye) {
+  furnish(x, z, dist, eye);
   const night = lampsLit();
   glow.visible = night;
   glow.material.uniforms.scale.value = height * 11;
@@ -217,7 +252,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     )
       continue;
     const batch = tile.batch;
-    for (let i = 0; i < batch.length; i += 5) {
+    for (let i = 0; i < batch.length; i += lanes) {
       const a = batch[i], b = batch[i + 2];
       const d = (a - x) ** 2 + (b - z) ** 2;
       if (d > radius * radius || m >= 6000) continue;
@@ -227,16 +262,17 @@ export function updateStreet(x, z, dist, quality, height, eye) {
       if (!night && d > 660 ** 2) continue;
       const base = batch[i + 1], cos = batch[i + 3], sin = batch[i + 4];
       if (night)
-        bulbs.setXYZ(m - 1, a + cos * 0.92, base + 6.99, b - sin * 0.92);
+        bulbs.setXYZ(m - 1, a + cos * 0.92, base + 7 * batch[i + 5] - 0.02, b - sin * 0.92);
       if (d > 660 ** 2) continue;
-      const fixture = d < 375 ** 2 ? near : far;
-      const offset = fixture.mesh.geometry.instanceCount++ * 5;
+      const fixture = d < (kit ? 190 : 375) ** 2 ? near : far;
+      const offset = fixture.mesh.geometry.instanceCount++ * lanes;
       const data = fixture.transforms.array;
       data[offset] = a;
       data[offset + 1] = base;
       data[offset + 2] = b;
       data[offset + 3] = cos;
       data[offset + 4] = sin;
+      data[offset + 5] = batch[i + 5];
     }
   }
   lights.setDrawRange(0, night ? m : 0);
@@ -252,7 +288,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
 function finish({ mesh, transforms }) {
   const count = mesh.geometry.instanceCount;
   mesh.visible = count > 0;
-  updatePrefix(transforms, count, 5);
+  updatePrefix(transforms, count, lanes);
 }
 
 function updatePrefix(attribute, count, width = attribute.itemSize) {

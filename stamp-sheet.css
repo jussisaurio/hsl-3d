@@ -24,7 +24,7 @@
   outline-offset: 0;
 }
 #excursion .stamp-note {
-  font: 14px/1.35 system-ui;
+  font: 14px/1.35 var(--text);
   text-align: center;
   margin-top: 12px;
 }

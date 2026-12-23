@@ -1,12 +1,15 @@
+import { textType } from "./transit-modes.js";
+
+export const stopFont = "600 12px " + textType;
 function strokeRoute(ctx) {
   // A translucent casing keeps the route visible over busy aerial tiles
   // without filtering a full-screen shadow for every camera movement.
   const alpha = ctx.globalAlpha;
-  ctx.globalAlpha = alpha * 0.16;
-  ctx.lineWidth = 11;
+  ctx.globalAlpha = alpha * 0.2;
+  ctx.lineWidth = 12;
   ctx.stroke();
   ctx.globalAlpha = alpha;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 4;
   ctx.stroke();
 }
 const projected = {};
@@ -42,7 +45,7 @@ export function trace(
   ctx.lineWidth = 2;
   ctx.fillStyle = "white";
   const labels = [];
-  ctx.font = "600 12px Arial";
+  ctx.font = stopFont;
   const textStroke = 4;
   const labelOffset = 17;
   for (const stop of path.stops) {

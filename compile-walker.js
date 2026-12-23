@@ -3,6 +3,7 @@ import { MeshoptSimplifier } from "three/addons/libs/meshopt_simplifier.module.j
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { person } from "./pedestrian-model.js";
+import { headParts } from "./domain/head-parts.js";
 
 // Keep the close mesh's exact vertex attributes. Collapse edges offline
 // within one articulated part at a time, never across animation boundaries.
@@ -11,7 +12,8 @@ const mesh = person(true);
 const { position, normal, joint } = mesh.attributes;
 const source = mesh.index.array;
 const result = [];
-const part = (i) => joint.getX(i) * 3 + joint.getY(i);
+// Hair stores its row in the side slot. It is still one part.
+const part = (i) => joint.getX(i) * 3 + (joint.getX(i) === headParts.hair.joint ? 0 : joint.getY(i));
 for (let start = 0, end; start < source.length; start = end) {
   const id = part(source[start]);
   end = start + 1;

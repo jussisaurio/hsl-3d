@@ -32,6 +32,7 @@ test("triangles join into whole walls and roofs stay out", () => {
 
 test("each vertex belongs to one wall and keeps its position", () => {
   const mesh = house(20, 15, 12), result = wallFrames(mesh);
+  assert(result.indices instanceof Uint16Array);
   for (let i = 0; i < mesh.indices.length; i++)
     for (let k = 0; k < 3; k++)
       assert.equal(result.vertices[result.indices[i] * 5 + k], mesh.vertices[mesh.indices[i] * 5 + k]);

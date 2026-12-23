@@ -8,7 +8,7 @@ const hud = document.createElement("button");
 hud.id = "walk-hud";
 hud.title = "Fold or expand the walking dashboard";
 hud.style.cssText =
-  "position:absolute;height:auto;z-index:2;background:#171420;bottom:110px;left:50%;transform:translateX(-50%);padding:0;box-shadow:0 4px 12px #0009;border-radius:0";
+  "position:absolute;height:auto;z-index:2;background:#171420;bottom:110px;left:50%;transform:translateX(-50%);padding:0;box-shadow:0 8px 30px #02060f59;border-radius:8px;overflow:hidden";
 const canvas = document.createElement("canvas");
 canvas.height = 40;
 canvas.style.cssText =

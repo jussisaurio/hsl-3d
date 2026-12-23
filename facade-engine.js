@@ -3,12 +3,12 @@ import { signRows } from "./shop-signs.js";
 import { tileSize } from "./domain/grid.js";
 
 // Candle arches stand on Finnish window sills from Advent to St Knut's day.
-export const season = { value: 0 };
-export function followSeason(ms) {
+export const candles = { value: 0 };
+export function followCandles(ms) {
   const day = new Date(ms), month = day.getMonth();
-  season.value = month === 11 || (month === 0 && day.getDate() < 14) ? 1 : 0;
+  candles.value = month === 11 || (month === 0 && day.getDate() < 14) ? 1 : 0;
 }
-followSeason(Date.now());
+followCandles(Date.now());
 
 const part = (name) => `((w.kit>>${kitBits[name][0]})&${kitBits[name][1] - 1})`;
 const has = (name) => part(name) + "==1";
@@ -38,7 +38,7 @@ void placeWall(float id,vec3 at){
 // pixel, so nothing has to march through a height field.
 export const facadeEngine = `
 uniform sampler2D shopSigns;
-uniform float season;
+uniform float candles;
 flat varying vec4 wallA,wallB,wallC,wallD,wallE;
 varying vec2 wallPoint;
 struct Wall{
@@ -150,7 +150,16 @@ Hole holeAt(Wall w,vec2 p){
  o.clear=clearance(o.d,h,head);
  return o;
 }
-struct Skin{float h;vec2 tilt;float trim,sun,sky;};
+struct Skin{float h;vec2 tilt;float trim,sun,sky;
+#ifdef SNOW
+float snow;
+#endif
+};
+#ifdef SNOW
+#define bareSkin Skin(0.,vec2(0.),0.,1.,1.,0.)
+#else
+#define bareSkin Skin(0.,vec2(0.),0.,1.,1.)
+#endif
 void mould(inout Skin s,Wall w,vec2 d,vec2 r,float deep,float trim){
  vec2 in2=r-abs(d);
  float on=clamp(min(in2.x,in2.y)/w.foot+.5,0.,1.);
@@ -159,6 +168,11 @@ void mould(inout Skin s,Wall w,vec2 d,vec2 r,float deep,float trim){
    vec2 bevel=(1.-clamp(in2/e,0.,1.))*vec2(d.x<0.?-1.:1.,d.y<0.?-1.:1.)*min(.9,.024/e);
    s.h=mix(s.h,deep,on);s.tilt=mix(s.tilt,bevel,on);s.trim=mix(s.trim,trim,on);
  }
+ #ifdef SNOW
+ // A cushion stands on each ledge and drapes over its lip.
+ float pile=.055+.035*sin(w.p.x*3.1+w.seed*40.)*sin(w.p.x*1.3);
+ s.snow=max(s.snow,smoothstep(.045,.09,deep)*clamp(in2.x/w.foot+.5,0.,1.)*cover(d.y-r.y-pile*.2,pile*.8,w.foot));
+ #endif
  if(on>=1.)return;
  float below=-r.y-d.y;
  s.sky*=1.-.42*(1.-on)*clamp(1.-below/(1.5*deep+.02),0.,1.)*clamp(below/w.foot+.5,0.,1.)*clamp(in2.x/max(.06,w.foot)+.5,0.,1.);
@@ -171,7 +185,7 @@ void mould(inout Skin s,Wall w,vec2 d,vec2 r,float deep,float trim){
 // A course that runs the whole length of the wall, at a height.
 void course(inout Skin s,Wall w,float y,float half_,float deep,float trim){mould(s,w,vec2(0.,y),vec2(1e3,half_),deep,trim);}
 Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
- Skin s=Skin(0.,vec2(0.),0.,1.,1.);
+ Skin s=bareSkin;
  float top=w.size.y-p.y,fine=1.-smoothstep(.045,.08,w.foot);
  int eaves=${part("cornice")},surround=${part("surround")};
  bool gable=w.crown<=0.,sashed=surround==1&&${part("sash")}==1;
@@ -253,8 +267,14 @@ Skin wallSkin(Wall w,vec2 p,Hole o,bool flush){
      vec2 d=p-vec2((cell.x+.5)*w.bay,w.street+cell.y*w.floorH);
      float broad=min(w.bay*.5-.12,w.rail<1.5?1.25:1.55),keep=s.h;
      vec2 tilt=s.tilt;float trim=s.trim;
+     #ifdef SNOW
+     float lain=s.snow;
+     #endif
      mould(s,w,d+vec2(0.,.04),vec2(broad,.06),balconyDeep,0.);
      s.h=keep;s.tilt=tilt;s.trim=trim;
+     #ifdef SNOW
+     s.snow=lain;
+     #endif
      if(w.lit){
        vec2 at=d+w.slope*balconyDeep;
        float rail=clamp((broad-abs(at.x))/w.foot+.5,0.,1.)*clamp((.5-abs(at.y-.5))/w.foot+.5,0.,1.);
@@ -379,7 +399,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      c=mix(c,vec3(.88,.86,.82)*lightIn*(.86+.14*sin(q.x*60.)),.72);
    }
    float shelf=o.d.y+o.h.y-.06;
-   if(season>.5&&fract(h2*29.)<.34){
+   if(candles>.5&&fract(h2*29.)<.34){
      // Seven candles on a wooden arch.
      float u=o.d.x,arch=.13+.26*sqrt(max(0.,1.-u*u/.085));
      float k=clamp(floor(u/.085+.5),-3.,3.)*.085,high=.17+.26*sqrt(max(0.,1.-k*k/.085));
@@ -467,6 +487,9 @@ vec3 distantFacade(Wall w,vec3 world,vec3 n,vec3 toEye,float exposure,float ambi
    vec2 away=world.xz-cameraPosition.xz;
    if(dot(away,away)<9216.)c+=albedo*localLamp(world,n,toEye,.05);
  }
+ #ifdef SNOW
+ c=snowLedge(c,1.-smoothstep(.16-foot,.16+foot,top),w.sun.z*exposure,world);
+ #endif
  if(blank)return c;
  float panes=1.-smoothstep(.45,1.25,foot),open=0.;
  Hole o;
@@ -555,7 +578,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      vec2 e=abs(b.xy+ray*t);
      if(t>0.&&t<bowDeep&&(beside2?e.y<=b.w:e.x<=b.z))flank=beside2?side.x:side.y*2.;
      else{
-       Skin s2=Skin(0.,vec2(0.),0.,1.,1.);
+       Skin s2=bareSkin;
        mould(s2,w,b.xy,b.zw,bowDeep,0.);
        shadeBow=min(s2.sun,1.);ambient*=.55+.45*s2.sky;
        float beside=max(0.,abs(b.x)-b.z);
@@ -568,7 +591,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
  else o=holeAt(w,p);
  bool street=p.y<w.street;
  float fine=1.-smoothstep(.045,.10,foot);
- Skin s=Skin(0.,vec2(0.),0.,1.,1.);
+ Skin s=bareSkin;
  if(!blank)s=wallSkin(w,p,o,polished);
  float shade=s.sun*shadeBow;
  sunHit*=shade;sunUsed*=shade;
@@ -775,6 +798,9 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
    }
    c0=mix(c0,glazed,inside);
  }
+ #ifdef SNOW
+ if(flank==0.)c0=snowLedge(c0,max(s.snow*fine,1.-smoothstep(.15-foot,.15+foot,w.size.y-p.y)),w.sun.z*exposure,world);
+ #endif
  // Awnings hang from the band above the shops. The canvas is a slope, so
  // solve for where the view ray meets it.
  if(w.street>0.&&w.p.y<w.street+1.4&&${has("shops")}&&!(${has("arcade")})&&!polished&&w.eye.z>.05){
@@ -796,6 +822,9 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      float sunny=w.lit?exposure*max(0.,flap?w.sun.z:(w.sun.y+fallOff*w.sun.z)*.85):0.;
      vec3 lamps=vec3(.90,.52,.24)*(under>.5?1.05:.30);
      c0=cloth*(daylight?indirect*ambient*(under>.5?.62:1.)+vec3(.66,.55,.40)*sunny*(under>.5?.35:1.):vec3(.13,.17,.28)+lamps);
+     #ifdef SNOW
+     c0=snowLedge(c0,flap||under>.5?0.:.85,sunny,world);
+     #endif
    }else if(w.lit&&street){
      // Its shadow on the shop below.
      vec2 s1=w.p+w.slope*.6;

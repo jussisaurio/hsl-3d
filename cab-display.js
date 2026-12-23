@@ -118,14 +118,28 @@ export function cabDisplay() {
         );
       }
     } else text(v.to || "—", 24, 419, 41);
-    // A wide, inset speed readout behind the wheel.
+    // The panel behind the wheel is much wider than its share of the sheet.
+    // Narrow glyphs and an upright ellipse come out in true proportion.
+    const wide = (s, x, y, size, color, limit = 150) =>
+      text(s, x, y, size, color, Math.min(limit, 0.33 * size * String(s).length));
     rect(12, 524, 488, 232, "#060d14");
-    text(speed, 39, 686, 121, "#e7fcff", 212);
-    text("km/h", 257, 679, 41, "#a6bdc5");
-    if (priority) text(priority, 38, 590, 44, "#ffd991", 315);
-    text(v.line, 363, 597, 49, accent, 114);
-    for (let i = 0; i < 48; i++)
-      rect(37 + i * 9, 711, 6, 17, i * 1.6667 < speed ? accent : "#253c4a");
+    for (let i = 0; i <= 32; i++) {
+      const a = (0.75 + (1.5 * i) / 32) * Math.PI, major = i % 4 === 0;
+      const lit = i * 2.5 <= speed;
+      rect(256 + 63 * Math.cos(a) - 3, 646 + 104 * Math.sin(a) - (major ? 8 : 4), 6, major ? 16 : 8,
+        lit ? accent : major ? "#6d8593" : "#294451");
+    }
+    const digits = String(speed).length;
+    wide(speed, 256 - digits * 15.5, 676, 94, "#e7fcff");
+    wide("km/h", 238, 728, 28, "#a6bdc5");
+    wide(v.line, 36, 624, 88, accent);
+    wide(v.to || "—", 36, 692, 38, "#c6d4de", 140);
+    rect(352, 560, 2, 160, "#253c4a");
+    if (priority) wide(priority, 370, 624, 44, "#ffd991", 118);
+    if (nearest >= 0) {
+      wide("LÄHIN", 370, 664, 26, "#a6bdc5");
+      wide(path.stops[nearest][2], 370, 706, 38, "#e1eff9", 118);
+    }
     sheet.value.needsUpdate = true;
   }
   return { uniforms: { instruments: sheet, riding: active }, update };

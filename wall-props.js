@@ -1,6 +1,6 @@
 import * as T from "three";
 import { balconyColumns, recordFloats, unpack } from "./wall-layout.js";
-import { season } from "./facade-engine.js";
+import { candles } from "./facade-engine.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL } from "./look.js";
 import { daylight, lampsLit } from "./lighting.js";
@@ -45,7 +45,7 @@ function section() {
 let decks;
 const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
   transparent: true,
-  uniforms: { grain, daylight, season, ...sunUniforms },
+  uniforms: { grain, daylight, candles, ...sunUniforms },
   vertexShader: `
     attribute vec4 anchor,span,paint,face;
     varying vec3 pos,N,local;
@@ -68,7 +68,7 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
     }`,
   fragmentShader: `
     uniform bool daylight;
-    uniform float season;
+    uniform float candles;
     uniform sampler2D grain;
     varying vec3 pos,N,local;
     flat varying vec4 finish;
@@ -111,13 +111,16 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
         color+=horizonColor(reflect(-view,n))*(.10+.5*angle*angle*angle)*(daylight?1.:.5);
       }
       // Strings of lights along the rail in December.
-      if(season>.5&&fract(finish.w*37.)>.62&&kind.x==1.){
+      if(candles>.5&&fract(finish.w*37.)>.62&&kind.x==1.){
         float x=fract(u/.21)-.5,hang=.86-.09*abs(sin(u*2.6));
         float bulb=length(vec2(x*.21,local.y-hang));
         float glow=smoothstep(.02,.006,bulb)+(daylight?0.:.30*exp(-bulb*26.));
         color+=vec3(1.,.70,.32)*glow*(daylight?.4:1.6);
         alpha=max(alpha,min(1.,glow));
       }
+      #ifdef SNOW
+      if(!iron||kind.x!=1.)color=snowCap(color,eye);
+      #endif
       if(alpha<.02)discard;
       gl_FragColor=vec4(airlight(eye,color),alpha);
     }`,
@@ -230,7 +233,7 @@ export function wallProps(entry) {
   const sets = [];
   // The ground blends in at 0.5, so its light has to follow.
   // Surveyed records hold scene coordinates, mapped ones their tile's.
-  if (entry.walls) sets.push([entry.walls.image.data, 0, 0]);
+  if (entry.tables) sets.push([entry.tables.walls.image.data, 0, 0]);
   if (entry.frames) sets.push([entry.frames.image.data, entry.x * tileSize, entry.y * tileSize]);
   let x = Infinity, y = Infinity, z = Infinity;
   function rebuild() {

@@ -3,9 +3,9 @@
   left: 0;
   bottom: calc(100% + 5px);
   padding: 4px 7px;
-  color: #d3faff;
-  background: #0c243cee;
-  font: 600 11px system-ui;
+  color: var(--fg-2);
+  background: var(--panel);
+  font: 600 11px var(--text);
   border-radius: 6px;
   white-space: nowrap;
   pointer-events: none;
@@ -32,12 +32,12 @@
   min-height: 36px;
   font-size: 13px;
   border-radius: 10px;
-  background: #23384d;
+  background: var(--raise);
   padding: 7px;
 }
 #excursion.wx .wx-line button[aria-pressed="true"] {
-  color: #102235;
-  background: #98e9dd;
+  color: var(--dark);
+  background: var(--good);
 }
 .wx-card {
   margin: 10px 0;
@@ -51,7 +51,7 @@
 }
 .wx-card strong {
   display: block;
-  font: 640 35px/1.4 system-ui;
+  font: 640 35px/1.4 var(--text);
   letter-spacing: -1.4px;
 }
 .wx-card[data-mode="rain"] {
@@ -85,14 +85,14 @@
   touch-action: pan-y;
 }
 .wx-scale {
-  font-size: 10px;
-  color: #c9dbe5;
+  font-size: 11px;
+  color: var(--fg-2);
 }
 #excursion.wx p {
   margin: 9px 0 0;
   font-size: 11px;
   line-height: 1.38;
-  color: #b9d1e4;
+  color: var(--fg-2);
 }
 #excursion.wx a {
   color: inherit;
@@ -100,8 +100,8 @@
 }
 .wx-map { margin: 10px 0; }
 #excursion.wx .wx-map canvas { cursor: crosshair; pointer-events: auto; }
-.wx-map canvas:focus-visible { outline: 2px solid #ffe189; }
-.wx-pick { color: #ffe189; margin-bottom: 6px; }
+.wx-map canvas:focus-visible { outline: 2px solid var(--accent); }
+.wx-pick { color: var(--accent); margin-bottom: 6px; }
 .wx-selection {
   display: flex;
   gap: 8px;
