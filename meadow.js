@@ -14,12 +14,13 @@ export function bladePatch() {
     shape = [];
   let seed = 893;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const across = 18;
+  const across = 22;
   for (let j = 0; j < across; j++)
     for (let i = 0; i < across; i++) {
       const x = (i + rand()) / across, z = (j + rand()) / across;
-      const length = 0.055 + 0.075 * rand() ** 2, angle = rand() * 6.283,
-        width = 0.1 + 0.06 * rand(), rank = rand();
+      // Town lawns are mown: three to six centimetres.
+      const length = 0.033 + 0.027 * rand(), angle = rand() * 6.283,
+        width = 0.06 + 0.035 * rand(), rank = rand();
       const b = pos.length / 3, strip = Math.floor(rand() * 4);
       for (const [side, tip] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) {
         uv.push((strip + 0.5 + 0.48 * side) * 0.25, tip);
@@ -39,23 +40,23 @@ let shared, tufts;
 function bladeTexture() {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = 96;
+  canvas.height = 64;
   const ctx = canvas.getContext("2d");
   let seed = 217;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (let k = 0; k < 4; k++)
-    for (let i = 0; i < 36; i++) {
-      const x = 128 * k + 20 + 88 * rand(),
-        slope = rand() * 2 - 1;
-      const tip =
-        128 * k + Math.min(119, Math.max(9, x - 128 * k + slope * 24));
-      const y = 5 + 51 * rand(),
-        w = 1 + rand() * 2;
-      ctx.fillStyle = "rgb(" + Math.round(98 + rand() * 157) + ",0,0)";
+    for (let i = 0; i < 30; i++) {
+      // Slivers start at different heights and taper both ways, so a tuft
+      // has no edge along the ground.
+      const x = 18 + 92 * rand(), slope = rand() * 2 - 1;
+      const tip = Math.min(122, Math.max(6, x + slope * 34));
+      const y = 3 + 30 * rand() ** 1.5, foot = 63 - 20 * rand(),
+        w = 1.2 + rand() * 1.3, bend = x + slope * 9, middle = 0.55 * foot + 0.45 * y;
+      ctx.fillStyle = "rgb(" + Math.round(120 + rand() * 135) + ",0,0)";
       ctx.beginPath();
-      ctx.moveTo(x - w, 96);
-      ctx.quadraticCurveTo(x - w + slope * 8, y + 18, tip, y);
-      ctx.quadraticCurveTo(x + w + slope * 8, y + 18, x + w, 96);
+      ctx.moveTo(128 * k + x, foot);
+      ctx.quadraticCurveTo(128 * k + bend - 2 * w, middle, 128 * k + tip, y);
+      ctx.quadraticCurveTo(128 * k + bend + 2 * w, middle, 128 * k + x, foot);
       ctx.fill();
     }
   const tex = new T.CanvasTexture(canvas);
@@ -65,7 +66,7 @@ function bladeTexture() {
 export function lawn(entry, mask, height = heightAt) {
   const { ground } = entry;
   const compact = entry.compact;
-  const reach = compact ? 8 : 14;
+  const reach = compact ? 6 : 10;
   const side = reach + 6;
   tufts ??= bladeTexture();
   const material = new T.ShaderMaterial({
@@ -103,7 +104,7 @@ export function lawn(entry, mask, height = heightAt) {
    vec3 root=(modelMatrix*vec4(point.x,y,point.y,1.)).xyz;
    float range=length(cameraPosition-root)/${reach}.;
    // Fewer, wider tufts further out keep the cover even.
-   float thin=smoothstep(.12,.9,range)*.8;
+   float thin=smoothstep(.2,.95,range)*.8;
    if(range>1.||blade.w<thin)return;
    vec2 st=vec2(point.x,${span}.-point.y)/${span}.;
    vec3 field=textureLod(dayMap,st,0.).rgb;
@@ -114,23 +115,23 @@ export function lawn(entry, mask, height = heightAt) {
    if(size<.05)return;
    bladeUV=uv; float tip=uv.y;
    float phase=dot(root.xz,vec2(.34,.23))-waveTime*1.52;
-   float lengthBlade=blade.x*size*(1.+.45*sin(root.x*.71+1.3*sin(root.z*.53)));
+   float lengthBlade=blade.x*size*(1.+.2*sin(root.x*.71+1.3*sin(root.z*.53)));
    vec2 axis=vec2(cos(blade.y),sin(blade.y));
-   // Seen from above a wide upright tuft reads as a comb: narrow and splay it.
+   // Seen from above an upright tuft is only an edge. Lay it open.
    float steep=(cameraPosition.y-root.y)/(range*${reach}.);
-   vec2 across=position.y*blade.z*(1.+1.4*thin)*(1.-.62*steep)*size*vec2(axis.y,-axis.x);
+   vec2 across=position.y*blade.z*(1.+1.2*thin)*size*vec2(axis.y,-axis.x);
    vec3 at=root;
-   at.xz+=across+tip*lengthBlade*(axis*(.3+.75*steep)+vec2(.21,.105)*sin(phase));
+   at.xz+=across+tip*lengthBlade*(axis*(.35+(.6+.9*fract(blade.w*13.7))*steep)+vec2(.16,.08)*sin(phase));
    vec2 slope=(t.x+t.y<1.?h.yz-h.xx:h.ww-h.zy)*.5;
-   at.y+=dot(slope,across)+tip*(lengthBlade+.005)-.005;
+   at.y+=dot(slope,across)+tip*(lengthBlade+.004)-.004;
    vec3 soil=daylight?field:textureLod(base,st,0.).rgb;
-   vec3 lift=daylight?photo.rgb*1.1+.026:photo.rgb*vec3(.21,.30,.43)+vec3(.011,.026,.057);
-   color=mix(soil,lift,.85*photo.a)*mix(vec3(1.12,1.04,.72),vec3(.86,1.04,.80),fract(blade.w*7.3));
-   color=mix(color,dot(color,vec3(.27,.62,.11))*vec3(1.17,1.03,.74),.6*(1.-season.x));
-   color*=mix(.86,1.32,tip);
+   vec3 lift=daylight?photo.rgb*1.1+.026:photo.rgb*vec3(.21,.30,.43)+vec3(.011,.026,.057)+soil*.86*smoothstep(.17,.53,soil.r);
+   color=mix(soil,lift,(daylight?.85:.74)*photo.a)*mix(vec3(1.,.95,.69),vec3(.89,.93,.67),fract(blade.w*7.3));
+   color=mix(color,dot(color,vec3(.27,.62,.11))*vec3(1.22,1.04,.68),.7*(1.-season.x));
+   color*=mix(.9,1.3,tip);
    if(daylight){
     float exposure=exposureAt(root,vec3(0.,1.,0.),1.);
-    color*=mix(vec3(.64,.73,.855),vec3(1.),exposure);
+    color*=mix(mix(vec3(1.07,1.,.86),vec3(.64,.73,.855),season.x),vec3(1.),exposure);
     groundSun(exposure);
    }
    color=airlight(cameraPosition-at,color);
@@ -141,8 +142,11 @@ export function lawn(entry, mask, height = heightAt) {
    uniform sampler2D turf;
    void main(){
      vec4 m=texture2D(turf,bladeUV);
+     #ifdef CUTOUT
+     if(m.a<.5)discard;
+     #endif
      if(m.a<.14)discard;
-     gl_FragColor=vec4(color*(.66+.62*m.r/m.a),smoothstep(.12,.79,m.a));
+     gl_FragColor=vec4(color*(.7+.44*m.r/m.a),smoothstep(.12,.79,m.a));
    }
   `,
   });
@@ -150,6 +154,13 @@ export function lawn(entry, mask, height = heightAt) {
   const mesh = new T.InstancedMesh(shared, material, side * side);
   mesh.position.copy(ground.position);
   mesh.frustumCulled = false;
+  // Without MSAA every faint edge would turn solid. See vegetation.js.
+  mesh.onBeforeRender = (renderer) => {
+    if (!material.alphaToCoverage || renderer.sceneSamples || renderer.getContext().getContextAttributes()?.antialias) return;
+    material.alphaToCoverage = false;
+    material.defines = { CUTOUT: 1 };
+    material.needsUpdate = true;
+  };
   mesh.visible = false;
   mesh.count = 0;
   entry.group.add(mesh);

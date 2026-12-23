@@ -461,7 +461,7 @@ function groundMesh(entry, data, tex) {
  c=mix(c,powder,white);
  #endif
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
- if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
+ if(daylight){c*=mix(mix(vec3(.64,.73,.855),vec3(1.07,1.,.86),min(1.,2.*park)*(1.-season.x)),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  if(coachCount>0)c=roadResponse(c,eyeVector,vec2(soil,field)*.045,.14,exposure);
  #endif
