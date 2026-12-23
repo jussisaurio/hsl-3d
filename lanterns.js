@@ -277,8 +277,8 @@ const hair = (X, y, z) => {
 };
 
 export function lanterns(put) {
-  const body = carving(torso, [-1.5, 10.5, 4.2], [1.5, 13.5, 6.3], 0.216, 0, (x, y) => y > 13.36 || y < 10.7);
-  const locks = carving(hair, [-0.8, 13.05, 4.2], [0.8, 14.8, 5.7], 0.147, 1, (x, y, z) => x < 0.36 && y < 14.4 && z < 5.25);
+  const body = carving(torso, [-1.5, 10.5, 4.2], [1.5, 13.5, 6.3], 0.21, 0, (x, y) => y > 13.36 || y < 10.7);
+  const locks = carving(hair, [-0.8, 13.05, 4.2], [0.8, 14.8, 5.7], 0.152, 1, (x, y, z) => x < 0.36 && y < 14.4 && z < 5.25);
   for (const [x, side] of [
     [-16.35, 1],
     [-13.75, -1],

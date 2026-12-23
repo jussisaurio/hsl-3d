@@ -2,7 +2,7 @@
 // narrows from north to south, wrapped round a straight one, with a glazed
 // atrium where they part. +z is the entrance end. Every station below was
 // read from the survey: the high western edge and the low eastern one.
-const zinc = [0xaebbbd, 14], plaster = [0xd3d2cb], glass = [0x6d7a80, 13], frame = [0x6f7577], stone = [0xa9a49b, 2], dark = [0x3c4245], band = [0xc3c8c6, 1];
+const zinc = [0xaebbbd, 14], brushed = [0xaebbbd, 1], plaster = [0xd3d2cb], glass = [0x6d7a80, 13], frame = [0x6f7577], stone = [0xa9a49b, 2], dark = [0x3c4245], band = [0xc3c8c6, 1];
 const ground = 3.2, flat = 22.2;
 const high = [[-38, -48, 29], [-27, -37, 29.1], [-17, -26, 28.9], [-12.4, -17, 28.5], [-8, -9.5, 28.1], [-4, 0, 27.8], [0.8, 12, 27.6], [5, 27, 27.4], [9.3, 44.6, 27.3]];
 const low = [[-20, -68, 18.6], [-10, -53, 18.3], [-1, -40, 18], [5, -28, 18.1], [9, -14, 19.7], [11, 0, 21.8], [12.4, 13, 23.5], [13.3, 28, 24.7], [14.4, 44.2, 25.5]];
@@ -24,7 +24,7 @@ export function kiasmaModel({ at, detail, box, skin, sheet, rod }, surface) {
   const base = Math.min(ground, surface(0, 30), surface(-20, -40), surface(10, -10)) - 0.6;
   // A straight face from one plan point to the next, walked anticlockwise.
   const wall = (ax, az, bx, bz, draw) => at(ax, 0, az, Math.atan2(az - bz, bx - ax), () => draw(Math.hypot(bx - ax, bz - az)));
-  sheet((s, t) => hull(1 - s, t), 72, 12, zinc);
+  sheet((s, t) => hull(1 - s, t), 72, 12, brushed);
   sheet((s, t) => { const [x, z, h] = curve(low, 1 - s); return [x, base + (h - base) * t, z]; }, 72, 5, zinc);
   sheet((s, t) => { const [x, z, h] = curve(high, s); return [x, base + (h - base) * t, z]; }, 72, 6, zinc);
   for (const end of [0, 1]) sheet((s, t) => {
