@@ -4,7 +4,7 @@ import { drawWhenReady } from "../presentation/ready-draw.js";
 
 // The part of Three's renderer that matters here: a draw asks its program
 // for the uniforms, and only the first question reaches the driver.
-function fake() {
+function fake({ hurry } = {}) {
   let now = 0;
   const log = [], driver = { busy: false };
   const gl = {
@@ -22,7 +22,7 @@ function fake() {
     },
   };
   const missed = [], city = { objects: [] }, pass = { objects: [] };
-  drawWhenReady(renderer, { views: [city], missed: (root) => missed.push(root), clock: () => now });
+  drawWhenReady(renderer, { views: [city], missed: (root) => missed.push(root), clock: () => now, hurry });
   const mesh = (name, ready = true) => {
     const program = { ready, asked: 0, isReady: () => program.ready, getUniforms() {
       if (!program.uniforms) program.asked++;
@@ -97,4 +97,17 @@ test("only a few programs start in one frame", () => {
   assert.equal(draw(city), "0,1,2");
   assert.equal(draw(city), "0,1,2,3,4,5");
   assert.equal(draw(city), "0,1,2,3,4,5,6");
+});
+
+test("behind the title even a pass leaves out what has not linked", () => {
+  let hidden = true;
+  const { pass, mesh, draw, missed } = fake({ hurry: () => hidden });
+  const depth = mesh("depth", false);
+  pass.objects.push(depth);
+  assert.equal(draw(pass), "");
+  assert.equal(depth.program.asked, 0);
+  assert.deepEqual(missed, [pass]);
+  // In view the shadow map cannot do without it.
+  hidden = false;
+  assert.equal(draw(pass), "depth");
 });

@@ -8,8 +8,8 @@ const share = { time: 4, count: 3 };
 
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
-// since shadow maps and the like would keep the gap. `hurry` lifts the limit
-// while nobody is watching.
+// since shadow maps and the like would keep the gap. `hurry` tells that nobody
+// is watching.
 export function drawWhenReady(renderer, { views, missed, hurry = () => false, clock = () => performance.now() }) {
   const gl = renderer.getContext();
   const shown = new WeakSet(), waiting = new Set();
@@ -103,7 +103,9 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, cl
     if (!depth) take();
     const outer = patient, before = skipped;
     depth++;
-    patient = views.includes(root);
+    // Behind the title no pass is worth stopping the driver for: it builds the
+    // others meanwhile, and nobody misses a shadow.
+    patient = hurry() || views.includes(root);
     try {
       render.call(renderer, root, camera);
     } finally {

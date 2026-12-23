@@ -45,7 +45,8 @@ export function raise(scene, part, material, sites) {
     if (runs < 2 || renderer.missed) return;
     const gl = renderer.getContext(), size = part.index.BYTES_PER_ELEMENT, type = size > 2 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     for (let i = 1; i < runs; i++) starts[i] *= size;
-    multi ??= gl.getExtension("WEBGL_multi_draw") ?? false;
+    // Asking the context itself would wait for the driver.
+    multi ??= renderer.extensions.has("WEBGL_multi_draw") && renderer.extensions.get("WEBGL_multi_draw");
     if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
     else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
   };
