@@ -78,11 +78,11 @@ const toSegment = (x, z, { x: a, z: b, dx, dz, d }) => {
   const t = Math.max(0, Math.min(d, (x - a) * dx + (z - b) * dz));
   return Math.hypot(x - a - t * dx, z - b - t * dz);
 };
-function lines(layer, accept) {
+function lines(layer, accept, buried = false) {
   const out = [];
   for (let i = 0; i < (layer?.length ?? 0); i++) {
     const f = layer.feature(i), p = f.properties;
-    if (f.type !== 2 || p.brunnel || !accept(p)) continue;
+    if (f.type !== 2 || (p.brunnel && !buried) || !accept(p)) continue;
     const k = size / f.extent;
     for (const ring of f.loadGeometry())
       for (let j = 1; j < ring.length; j++) {
@@ -118,6 +118,7 @@ export function furnish(key) {
   const trees = plantTrees(register, props.grove, heights, undefined, occupied, props.yards);
   const wires = catenaryData(road, flat, heights, curb);
   const streets = lines(layers.transportation, (p) => roadWidths[p.class]);
+  const service = lines(layers.transportation, (p) => p.class === "service", true);
 
   // Everything already standing, with the room it needs around it.
   const standing = buckets(), quiet = buckets(), zebra = crossings[key] ?? [];
@@ -174,7 +175,9 @@ export function furnish(key) {
   // path through a park. A walking line over open asphalt is not an edge.
   // Returns the direction a sitter there would look.
   function edge(x, z, reach = 3.6) {
-    const lawn = within(lawns, x, z), away = (a, b) => occupied(a, b, 0.1) || roof(a, b);
+    const lawn = within(lawns, x, z), away = (a, b) => roof(a, b) ||
+      // A service lane over a yard or quay has no kerb.
+      (occupied(a, b, 0.1) && !service.some((s) => toSegment(a, b, s) < s.half + 0.4));
     const toward = (a, b) => wet(a, b) || within(lawns, a, b) !== lawn;
     // Average the directions that hit, so the seat lines up with the edge.
     const scan = (d, test) => {
@@ -206,7 +209,12 @@ export function furnish(key) {
       if (d < 14) row.push([d, trees[i], trees[i + 1]]);
     }
     row.sort((a, b) => a[0] - b[0]);
-    if (row.length > 1 && row[0][0] < reach + 0.4) return [(x - row[0][1]) / row[0][0], (z - row[0][2]) / row[0][0]];
+    if (row.length > 1 && row[0][0] < reach + 0.4) {
+      // Parallel to the row, looking away from it.
+      const [[, a, b], [, u, v]] = row, d = Math.hypot(u - a, v - b) || 1;
+      const nx = (v - b) / d, nz = (a - u) / d, side = Math.sign((x - a) * nx + (z - b) * nz) || 1;
+      return [side * nx, side * nz];
+    }
     if (!within(parks, x, z)) return null;
     for (const lane of lanes) {
       if (toSegment(x, z, lane) > reach) continue;
@@ -435,5 +443,5 @@ if (process.argv[1]?.endsWith("bake-street-kit.js")) {
   const bytes = packKit(names, tiles);
   writeFileSync("public/street-kit.bin", bytes);
   console.log("Street kit", tiles.length, "tiles", bytes.length, "bytes", names.length, "names",
-    Object.fromEntries(Object.entries(kit).map(([k, i]) => [k, total[i]])));
+    Object.fromEntries(Object.entries(kit).filter(([, i]) => total[i]).map(([k, i]) => [k, total[i]])));
 }

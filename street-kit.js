@@ -256,7 +256,7 @@ export async function streetKit(scene, resident, link) {
     facing = stream("facing", new Int8Array(4 * capacity), 4),
     pigment = stream("pigment", new Uint8Array(4 * capacity), 4),
     uv = stream("uv", new Uint16Array(2 * capacity), 2);
-  const index = new T.BufferAttribute(new Uint32Array(1.7 * capacity), 1);
+  const index = new T.BufferAttribute(new Uint32Array(2.4 * capacity), 1);
   index.setUsage(T.DynamicDrawUsage);
   geometry.setIndex(index);
   const mesh = new T.Mesh(geometry, material());

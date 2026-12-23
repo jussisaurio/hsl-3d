@@ -195,8 +195,21 @@ for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
     const water = areas(layers.water), parks = areas(layers.landcover, (p) => p.subclass === "park"),
       lawns = areas(layers.landcover, (p) => p.subclass !== "park");
     const inside = (list, x, z) => list.some((rings) => holds(rings, x, z));
-    const paths = [];
+    const paths = [], service = [];
     forEachFootway(lanes, (...lane) => paths.push(lane));
+    for (let i = 0; i < layers.transportation.length; i++) {
+      const f = layers.transportation.feature(i);
+      if (f.type !== 2 || f.properties.class !== "service") continue;
+      for (const line of f.loadGeometry())
+        for (let j = 1; j < line.length; j++)
+          service.push([line[j - 1].x, line[j - 1].y, line[j].x, line[j].y].map((v) => (v * tileSize) / f.extent));
+    }
+    const span = ([a, b, u, v], x, z) => {
+      const d = Math.hypot(u - a, v - b) || 1, t = Math.max(0, Math.min(d, ((x - a) * (u - a) + (z - b) * (v - b)) / d));
+      return Math.hypot(a + (t * (u - a)) / d - x, b + (t * (v - b)) / d - z);
+    };
+    // Service lanes cross yards and quays without a kerb.
+    const kerb = (x, z) => occupied(x, z) && !service.some((line) => span(line, x, z) < 2.2);
     const roof = (x, z) => x >= 0 && z >= 0 && x < tileSize && z < tileSize && heights[roofCell(x, z)] > 0;
     const seated = new Set([kit.bench, kit.bin, kit.planter]);
     const lost = pieces.get(key).filter(({ kind, x, z }) => {
@@ -205,13 +218,10 @@ for (const key of ["9327-4742", "9326-4742", "9327-4743", "9326-4740"])
       for (let d = 0.5; d <= 6.5; d += 0.5)
         for (let i = 0; i < 24; i++) {
           const u = x + d * Math.cos((i * Math.PI) / 12), v = z + d * Math.sin((i * Math.PI) / 12);
-          if (occupied(u, v) || roof(u, v) || inside(water, u, v) || inside(lawns, u, v) !== lawn) return false;
+          if (kerb(u, v) || roof(u, v) || inside(water, u, v) || inside(lawns, u, v) !== lawn) return false;
         }
       for (let i = 0; i < trees.length; i += 5) if (Math.hypot(trees[i] - x, trees[i + 1] - z) < 6.5) return false;
-      return !inside(parks, x, z) || !paths.some(([a, b, u, v]) => {
-        const d = Math.hypot(u - a, v - b), t = Math.max(0, Math.min(d, ((x - a) * (u - a) + (z - b) * (v - b)) / d));
-        return Math.hypot(a + (t * (u - a)) / d - x, b + (t * (v - b)) / d - z) < 6.5;
-      });
+      return !inside(parks, x, z) || !paths.some((path) => span(path, x, z) < 6.5);
     });
     assert.deepEqual(lost.map(({ x, z, kind }) => [x, z, kind]), []);
   });
