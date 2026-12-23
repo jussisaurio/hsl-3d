@@ -44,7 +44,7 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
   for (const { geometry } of entry.city) box.union(geometry.boundingBox);
   box.expandByVector(new T.Vector3(1, 9, 1));
   const ray = new T.Raycaster();
-  let checked = 0, stray = 0;
+  let checked = 0, stray = 0, solid = 0;
   for (let i = 0; i < total; i++) {
     const part = read(i);
     assert(matrix.determinant() > 0);
@@ -54,7 +54,7 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
     assert(!(at.x >= 640 && at.x <= 830 && at.z >= 310 && at.z <= 526));
     // Chimneys are sunk into the survey and cabinets stand on short legs. Caps and pots stand on
     // the piece below them.
-    if ([parts.brick, parts.plant].includes(part) && i % 3 === 0) {
+    if ([parts.brick, parts.plant].includes(part) && solid++ % 3 === 0) {
       ray.set(new T.Vector3(at.x, 250, at.z), new T.Vector3(0, -1, 0));
       const roof = ray.intersectObjects(meshes)[0]?.point.y;
       if (!(roof > at.y - 0.7 && roof < at.y + size.y + 0.4)) stray++;
