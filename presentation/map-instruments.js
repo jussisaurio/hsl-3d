@@ -1,8 +1,9 @@
 import { metresPerPixel } from "../domain/projection.js";
 
-// Pick the first 1/2/5 division spanning more than 45 CSS pixels.
+// Pick the first 1/2/5 division spanning more than 34 CSS pixels, so that
+// the longest one leaves a phone room for the credits.
 function scaleDivision(unit) {
-  const minimum = 45 * unit;
+  const minimum = 34 * unit;
   const decade = 10 ** Math.floor(Math.log10(minimum));
   if (minimum < 2 * decade) return 2 * decade;
   if (minimum < 5 * decade) return 5 * decade;

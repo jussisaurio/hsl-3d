@@ -24,7 +24,9 @@ export function shaderBuild() {
       // wait for it. The title only needs what the page itself carries.
       const sheet = html.match(/\n *<link rel="stylesheet"[^>]*>/)?.[0] ?? "";
       return html.replace(sheet, "").replace("<!-- styles -->", () => sheet.trim())
-        .replace("__SHADERS__", hash.digest("hex").slice(0, 8));
+        .replace("__SHADERS__", hash.digest("hex").slice(0, 8))
+        // Nobody minifies what the page carries itself.
+        .replace(/ *\/\*[^]*?\*\/\n?|^ *\/\/ .*\n/gm, "");
     },
     transform(code, id) {
       if (

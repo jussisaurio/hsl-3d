@@ -47,6 +47,10 @@ assert.equal(shaderBuild().transformIndexHtml(
   '<head>\n  <link rel="stylesheet" crossorigin href="/a.css">\n</head><div id="title"></div><!-- styles --><main>'),
   '<head>\n</head><div id="title"></div><link rel="stylesheet" crossorigin href="/a.css"><main>');
 
+assert.equal(shaderBuild().transformIndexHtml(
+  '<style>\n  /* Two\n     lines */\n  p { color: red }\n</style>\n<script>\n  // Why.\n  open("https://a.b/c"); // stays\n</script>'),
+  '<style>\n  p { color: red }\n</style>\n<script>\n  open("https://a.b/c"); // stays\n</script>');
+
 // Build against the installed Three.js, including renderer-injected chunks.
 // A material referenced from a lazy module must keep its complete shaders.
 const renderer = fileURLToPath(import.meta.resolve("three"));
