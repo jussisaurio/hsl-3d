@@ -89,13 +89,20 @@ test("passes and vital objects draw at once", () => {
   assert.equal(draw(city), "stored");
 });
 
-test("only a few programs start in one frame", () => {
-  const { city, mesh, draw } = fake();
+test("programs start one at a time until the driver proves quick", () => {
+  const { driver, renderer, city, mesh, draw } = fake();
   for (let i = 0; i < 7; i++) city.objects.push(mesh(String(i), false));
   draw(city);
   for (const { program } of city.objects) program.ready = true;
-  assert.equal(draw(city), "0,1,2");
-  assert.equal(draw(city), "0,1,2,3,4,5");
+  assert.equal(draw(city), "0");
+  // The first one holds the driver up for a few frames.
+  driver.busy = true;
+  renderer.hold();
+  assert.equal(draw(city), "0");
+  assert.equal(draw(city), "0");
+  driver.busy = false;
+  assert.equal(draw(city), "0,1");
+  assert.equal(draw(city), "0,1,2,3");
   assert.equal(draw(city), "0,1,2,3,4,5,6");
 });
 

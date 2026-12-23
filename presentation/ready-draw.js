@@ -2,9 +2,10 @@
 // waits for everything the graphics driver still has to do. On a first visit
 // that is seconds of building pipelines. So nobody asks before the program is
 // linked and the driver is idle, and until then its objects stay out of the
-// picture. Drawing hands the next pipelines to the driver, a few at a time.
+// picture. Drawing hands the next pipelines to the driver, one at a time
+// while it needs long for them and more once it proves quick.
 const later = Symbol("not ready");
-const share = { time: 4, count: 3 };
+const share = { time: 4, count: 8, quick: 34 };
 
 // `views` are the roots of the city. Any other render is a pass that cannot
 // go without its program. `missed` runs after a render that left objects out,
@@ -52,10 +53,11 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, cl
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
   };
-  let last = -Infinity;
+  let last = -Infinity, handed = -Infinity, batch = 1;
   function take() {
     const start = clock();
     if (!waiting.size || start - last < 8 || !idle()) return;
+    batch = start - handed < share.quick ? Math.min(share.count, 2 * batch) : 1;
     last = start;
     const rush = hurry(), outer = patient;
     let count = 0;
@@ -68,13 +70,14 @@ export function drawWhenReady(renderer, { views, missed, hurry = () => false, cl
           waiting.delete(program);
           program.getUniforms();
           count++;
-          if (!rush && (count === share.count || clock() - start > share.time)) break;
+          if (!rush && (count === batch || clock() - start > share.time)) break;
         }
       }
     } finally {
       depth--;
       patient = outer;
     }
+    if (count) handed = start;
   }
   renderer.adopt = take;
   renderer.settled = idle;

@@ -92,3 +92,13 @@ test("interiors do not hold the title, and what it missed waits for a still view
   assert.equal(first.total, 3);
   assert(states.at(-1).ready);
 });
+
+test("one material on two vertex layouts is drawn with both", async () => {
+  const { mesh, drawn, run } = setup();
+  const exact = mesh("exact"), packed = mesh("packed");
+  packed.material = exact.material;
+  const { position } = packed.geometry.attributes;
+  packed.geometry.setAttribute("position", new T.BufferAttribute(new Int16Array(position.array.length), 3, true));
+  await run();
+  assert.deepEqual(drawn.map(({ name }) => name).sort(), ["exact", "packed"]);
+});

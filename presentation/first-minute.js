@@ -7,13 +7,19 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Metal builds one pipeline for every program, vertex layout and way of
 // blending. The first draw does so and holds up the driver meanwhile.
-function kindOf(program, { transparent, blending, alphaToCoverage, colorWrite }, { attributes }) {
-  let kind = [program.id, transparent, blending, alphaToCoverage, colorWrite].join();
-  for (const name in attributes) {
-    const a = attributes[name], buffer = a.isInterleavedBufferAttribute ? a.data : a;
-    kind += `;${name},${a.itemSize},${a.normalized},${buffer.array.BYTES_PER_ELEMENT},${buffer.stride ?? 0},${a.offset ?? 0}`;
+const kindOf = (program, { transparent, blending, alphaToCoverage, colorWrite }, geometry) =>
+  [program.id, transparent, blending, alphaToCoverage, colorWrite, layoutOf(geometry)].join();
+const layouts = new WeakMap();
+function layoutOf(geometry) {
+  let layout = layouts.get(geometry);
+  if (layout !== undefined) return layout;
+  layout = "";
+  for (const name in geometry.attributes) {
+    const a = geometry.attributes[name], buffer = a.isInterleavedBufferAttribute ? a.data : a;
+    layout += `;${name},${a.itemSize},${a.normalized},${buffer.array?.BYTES_PER_ELEMENT},${buffer.stride ?? 0},${a.offset ?? 0}`;
   }
-  return kind;
+  layouts.set(geometry, layout);
+  return layout;
 }
 
 // Behind the title, link everything the city holds, seen or not, at once and
@@ -26,7 +32,7 @@ export async function firstMinute({ renderer, scene, camera, quality, arrived, c
   if (!renderer.extensions.has("KHR_parallel_shader_compile")) return reportWarmup(0, 0, true);
   const target = cityCompileTarget(renderer, quality()) &&
     new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples || 4 });
-  const seen = new WeakSet(), kinds = new Set(), queue = [], rest = [];
+  const seen = new WeakMap(), kinds = new Set(), queue = [], rest = [];
   // A cold driver takes a tenth of a second for each kind, a warm one nothing.
   let batch = 1, drawnAt = -Infinity;
   let done = 0, total = 1, waiting = passes().catch(() => {}).then(() => { done++; waiting = null; });
@@ -50,8 +56,12 @@ export async function firstMinute({ renderer, scene, camera, quality, arrived, c
         const fresh = [];
         scene.traverse((object) => {
           const { material } = object;
-          if (!material?.isMaterial || seen.has(material) || !object.geometry?.attributes.position) return;
-          seen.add(material);
+          if (!material?.isMaterial || !object.geometry?.attributes.position) return;
+          // One material can serve meshes of several layouts.
+          const layout = layoutOf(object.geometry);
+          if (!seen.has(material)) seen.set(material, new Set());
+          if (seen.get(material).has(layout)) return;
+          seen.get(material).add(layout);
           if (later(material)) return rest.push(object);
           total++;
           fresh.push(object);

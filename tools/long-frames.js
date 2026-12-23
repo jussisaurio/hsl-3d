@@ -12,8 +12,10 @@ import { blame, summarise } from "./frame-blame.js";
 // List every frame that arrived late during one ordinary visit, each with
 // what held it up. About a minute a run:
 //   node tools/long-frames.js [--night] [--phone] [--cold] [--runs=2]
-//     [--scenes=open,zoom,pan,walk,ride,snow] [--root=another/checkout]
+//     [--scenes=open,rest,zoom,pan,walk,ride,snow] [--root=another/checkout]
 //     [--query=no-soft] [--limit=25] [--json=file] [--gate=50]
+// --exact waits for the driver around every new kind of draw. That slows the
+// visit down, but shows which draw cost what.
 // --cold changes every shader slightly, so the graphics driver has to compile
 // it as on a first visit. macOS otherwise keeps programs between runs.
 const flags = process.argv.slice(2);
@@ -88,7 +90,7 @@ async function serve(outDir) {
 }
 
 // Runs in the page. Notes late frames and what was asked of the driver.
-function watch({ cold, night }) {
+function watch({ cold, night, exact }) {
   globalThis.__HSL_REPLAY__ = true;
   localStorage.setItem("hsl3d-light", night ? "night" : "day");
   const log = window.frameLog = { calls: [], gaps: [] };
@@ -155,13 +157,21 @@ function watch({ cold, night }) {
       let used = seen.get(program);
       if (!used) seen.set(program, used = new Set());
       const place = target ?? canvas;
-      if (!places.has(place)) places.set(place, count++);
+      if (!places.has(place)) {
+        places.set(place, count++);
+        if (exact) note("target", performance.now(), `[${count - 1}] ${this.getParameter(this.VIEWPORT).slice(2).join("x")}` +
+          ["RED", "ALPHA", "DEPTH", "STENCIL"].map(k => " " + k.toLowerCase() + this.getParameter(this[k + "_BITS"])).join("") +
+          ` samples${this.getParameter(this.SAMPLES)}`);
+      }
       const mix = [...state].sort().join(" ") + mask, key = places.get(place) + mix;
       if (used.has(key)) return run();
       const first = !used.size;
       used.add(key);
+      // Any answer from the driver means it has finished all before it.
+      if (exact) this.getError();
       const start = performance.now();
       run();
+      if (exact) this.getError();
       note(first ? "first draw" : "new state", start, `${names.get(program)} [${places.get(place)}${mix && " " + mix}]`);
     });
   const bytes = args => {
@@ -194,6 +204,10 @@ const steps = {
     await page.goto(url);
     await page.waitForFunction(() => document.querySelector("#city")?.width > 300);
     await page.waitForTimeout(8000);
+  },
+  // Look at the city without touching it: the time for work ahead.
+  async rest(page) {
+    await page.waitForTimeout(15000);
   },
   async zoom(page, _, size) {
     await page.click("#home").catch(() => {});
@@ -324,7 +338,7 @@ try {
         seen.disconnect();
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     });
-    await page.addInitScript(watch, { cold: has("cold") ? 1000 + Math.floor(Math.random() * 1e6) : 0, night });
+    await page.addInitScript(watch, { cold: has("cold") ? 1000 + Math.floor(Math.random() * 1e6) : 0, night, exact: has("exact") });
     for (const scene of scenes) {
       assert(steps[scene], "Unknown scene " + scene);
       const trace = await traced(session, page, () => steps[scene](page, url, size));
@@ -332,6 +346,7 @@ try {
       const frames = blame(trace, limit);
       report.push({ run: k, scene, ...frames });
       console.log(summarise(scene, frames));
+      if (has("exact")) for (const [name, start, , detail] of trace.calls) if (name === "target") console.log(`TARGET ${start.toFixed(0)} ms ${detail}`);
       const gaps = frames.late.map(f => f.gap);
       console.log(`== ${scene}: worst ${Math.max(0, ...gaps).toFixed(0)} ms, late time ${gaps.reduce((a, b) => a + b, 0).toFixed(0)} ms` +
         (scene === "open" ? `, title left at ${(await page.evaluate(() => window.titleLeft))?.toFixed(0)} ms` : ""));
