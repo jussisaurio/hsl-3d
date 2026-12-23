@@ -25,6 +25,7 @@ export const monuments = [
   site("stockmann", 165, 670, 0.05, [[-46.5, 47, -51, 63]], [-46.5, 47, -51, 63]),
   site("kallio-church", 577, -1112, 0.058, [[-29, 24, -32, 33]], [-29, 24, -32, 33]),
   site("olympic-stadium", -651, -1413, 0.19, [[-83, 85, -124, 127]], [-83, 85, -124, 127]),
+  site("wooden-coaster", 144, -1606, -0.932, []),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);

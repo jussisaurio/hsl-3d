@@ -22,6 +22,7 @@ import * as chapel from "./kamppi-chapel.js";
 import * as stockmann from "./stockmann.js";
 import * as kallio from "./kallio-church.js";
 import * as bowl from "./olympic-stadium.js";
+import * as coaster from "./wooden-coaster.js";
 
 const models = {
   uspenski: [uspenski.uspenskiModel, uspenski.uspenskiLamps],
@@ -42,6 +43,7 @@ const models = {
   stockmann: [stockmann.stockmannModel, stockmann.stockmannLamps],
   "kallio-church": [kallio.kallioChurchModel, kallio.kallioChurchLamps],
   "olympic-stadium": [bowl.olympicStadiumModel, bowl.olympicStadiumLamps],
+  "wooden-coaster": [coaster.woodenCoasterModel, coaster.woodenCoasterLamps],
   "stadium-tower": [stadium.stadiumTowerModel, stadium.stadiumTowerLamps],
 };
 // Every monument of a tile in one draw. All share the palette of the opening
