@@ -88,63 +88,14 @@ export function landmarkPhoto(aerial = orthoSlot()) {
   aerialSlot = aerial;
   if (stationMaterial) stationMaterial.uniforms.aerial = aerial;
 }
-const ball = new T.Sphere(), frustum = new T.Frustum(), view = new T.Matrix4();
-let multi;
-export function raise(scene, part, material, sites) {
-  const geometry = new T.BufferGeometry(), { parts } = part;
-  for (const [name, { array, itemSize, normalized, half }] of Object.entries(part.attributes))
-    geometry.setAttribute(name, new (half ? T.Float16BufferAttribute : T.BufferAttribute)(array, itemSize, normalized));
-  geometry.setIndex(new T.BufferAttribute(part.index, 1));
-  geometry.boundingSphere = new T.Sphere(new T.Vector3(...part.center), part.radius);
-  const mesh = new T.Mesh(geometry, material);
-  mesh.name = parts.map(({ site }) => site).join();
-  mesh.rotation.y = part.yaw;
-  mesh.position.set(part.x, part.y, part.z);
-  mesh.layers.enable(1);
-  // Each monument picks its own range: a light copy beyond 420 m, mouldings
-  // and figures up close, solid parts alone for shadows. Neighbouring
-  // ranges join, and whatever is left follows in a single multi-draw.
-  const starts = new Int32Array(parts.length), counts = new Int32Array(parts.length);
-  let runs = 0;
-  mesh.onBeforeRender = (renderer, _, camera) => {
-    if (part.clock) updateClock();
-    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    // Shadow and reflection cameras see solid parts only.
-    const solid = camera.layers.mask === 2;
-    runs = 0;
-    for (const { centre, radius, far, near, coarse } of parts) {
-      ball.center.fromArray(centre).applyMatrix4(mesh.matrixWorld);
-      ball.radius = radius;
-      if (!frustum.intersectsSphere(ball)) continue;
-      const e = camera.matrixWorld.elements, c = ball.center;
-      const range = solid ? near : Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) > 420 ? far : near;
-      const size = solid ? coarse : range[1];
-      if (runs && starts[runs - 1] + counts[runs - 1] === range[0]) counts[runs - 1] += size;
-      else { starts[runs] = range[0]; counts[runs++] = size; }
-    }
-    geometry.setDrawRange(starts[0], runs ? counts[0] : 0);
-  };
-  mesh.onAfterRender = (renderer) => {
-    if (runs < 2) return;
-    const gl = renderer.getContext(), size = part.index.BYTES_PER_ELEMENT, type = size > 2 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-    for (let i = 1; i < runs; i++) starts[i] *= size;
-    multi ??= gl.getExtension("WEBGL_multi_draw") ?? false;
-    if (multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES, counts, 1, type, starts, 1, runs - 1);
-    else for (let i = 1; i < runs; i++) gl.drawElements(gl.TRIANGLES, counts[i], type, starts[i]);
-  };
-  scene.add(mesh);
+export function stand(sites) {
   for (const site of sites) {
     standing.add(site);
     for (const survey of surveys) clear(survey, site);
   }
   invalidateSun();
-  return mesh;
 }
-export function raze(mesh, sites) {
-  mesh.removeFromParent();
-  mesh.geometry.dispose();
-  for (const site of sites) standing.delete(site);
-}
+export const leave = (sites) => sites.forEach((site) => standing.delete(site));
 function finishTexture(data) {
   // The uniform-array variant changed clock tower shading on Apple GPUs.
   const finishes = new T.DataTexture(data, data.length / 4, 1, T.RGBAFormat, T.FloatType);
@@ -154,10 +105,10 @@ function finishTexture(data) {
 
 export async function landmarks(scene, generate) {
   const grid = sampleTile(0, 0, heightAt, new Float64Array((subdivisions + 1) ** 2));
-  const shader = import("./monument-material.js");
+  const drawing = import("./monument-draw.js");
   const { mesh, finishes } = (await generate?.(grid)) ??
     (await import("./landmark-meshes.js")).landmarkMeshes(grid);
-  const { monumentMaterial } = await shader;
+  const { monumentMaterial, raise } = await drawing;
   await uploadSlot(32);
   const shared = { aerial: aerialSlot ?? orthoSlot(), grain: minerals, hands: stationHands };
   stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette) });

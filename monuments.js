@@ -1,6 +1,6 @@
 import { monumentsIn } from "./domain/monuments.js";
 import { localTile } from "./domain/grid.js";
-import { raise, raze } from "./landmarks.js";
+import { raise, raze } from "./monument-draw.js";
 import { sampleTile } from "./surface.js";
 import { heightAt } from "./terrain.js";
 import { uploadSlot } from "./uploads.js";
