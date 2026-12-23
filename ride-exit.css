@@ -1,8 +1,8 @@
 #alight {
   margin-top: 8px;
-  height: 36px;
+  height: var(--tap);
   width: 100%;
-  color: var(--ink);
+  color: var(--dark);
   background: var(--accent);
   font-size: 13px;
   white-space: nowrap;
@@ -119,7 +119,7 @@
   overflow-wrap: anywhere;
 }
 #ride-stops div {
-  font-size: 10px;
+  font-size: 11px;
   padding: 8px 10px;
   color: var(--fg-2);
 }
@@ -183,7 +183,7 @@ body.seated #info:has(#ride-stops[open]) {
 }
 #ride-reminder.urgent:not([hidden]) {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--dark);
 }
 #ride-reminder div {
   min-width: 0;
@@ -193,7 +193,7 @@ body.seated #info:has(#ride-stops[open]) {
   display: block;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 #ride-reminder b {
@@ -357,8 +357,8 @@ body.seated #info:has(#ride-stops[open]) {
   float: left;
   position: relative;
   z-index: 1;
-  width: 47px;
-  height: 38px;
+  width: 48px;
+  height: var(--tap);
   padding: 0;
   margin: 7px 6px 0 0;
   border: 3px solid var(--accent);
@@ -457,7 +457,7 @@ body.seated #info #ride-notices p {
   margin-top: 5px;
   min-height: 40px;
   background: var(--good);
-  color: var(--ink);
+  color: var(--dark);
   font: 700 13px var(--text);
 }
 

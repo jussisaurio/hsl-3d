@@ -30,7 +30,7 @@ function simplify(line, tolerance = 1.6) {
   if (far < tolerance) return [a, b];
   return [...simplify(line.slice(0, at + 1)), ...simplify(line.slice(at)).slice(1)];
 }
-const drawn = [], paths = [], reach = 9;
+const drawn = [], paths = [], reach = 16;
 const taken = (p) => drawn.some((q) => Math.hypot(p[0] - q[0], (p[1] - q[1]) * 1.6) < 5);
 const files = readdirSync("public/routes").filter((f) => /^tram\d+\.json$/.test(f))
   .sort((a, b) => parseInt(a.slice(4)) - parseInt(b.slice(4)));
@@ -60,7 +60,7 @@ for (const file of files) {
     run.push(p);
   });
   drawn.push(...samples.filter((p, i) => fresh[i]));
-  const d = runs.filter((r) => r.length > 2 * reach + 6).map((r) => simplify(r)
+  const d = runs.filter((r) => r.length > 2 * reach + 4).map((r) => simplify(r)
     .map((p) => p.map(Math.round))
     .map((p, i, all) => (i ? "l" + (p[0] - all[i - 1][0]) + " " + (p[1] - all[i - 1][1]) : "M" + p.join(" ")))
     .join("").replaceAll(" -", "-")).join("");

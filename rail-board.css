@@ -82,7 +82,7 @@
 #rail-board button[aria-pressed="true"],
 .rb-train button {
   background: var(--fg);
-  color: var(--ink);
+  color: var(--dark);
 }
 .rb-stamp,
 .rb-foot {

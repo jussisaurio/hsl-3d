@@ -120,7 +120,7 @@
 }
 #excursion.time-machine .trip-body button.primary {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--dark);
 }
 #excursion.time-machine .chrono-score {
   color: var(--accent);
@@ -205,7 +205,7 @@
   width: 48px;
   line-height: 48px;
   text-align: center;
-  color: var(--ink);
+  color: var(--dark);
   font-size: 22px;
   font-weight: bold;
 }
@@ -255,7 +255,7 @@
 }
 #excursion .chrono-dock button:last-child {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--dark);
 }
 @container (height < 440px) {
   .chrono-dock {
@@ -296,7 +296,7 @@
   background-repeat: no-repeat;
 }
 .chrono-map #pin-map .pin-world span {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--fg-2);
 }
 .chrono-when {

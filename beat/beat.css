@@ -77,7 +77,7 @@ body.sprinting #boarding {
 #beat-hud .beat-again {
   margin: 8px auto 0;
   background: var(--accent);
-  color: var(--ink);
+  color: var(--dark);
   height: 38px;
   font-size: 14px;
 }

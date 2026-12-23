@@ -36,7 +36,7 @@
   padding: 7px;
 }
 #excursion.wx .wx-line button[aria-pressed="true"] {
-  color: var(--ink);
+  color: var(--dark);
   background: var(--good);
 }
 .wx-card {
@@ -85,7 +85,7 @@
   touch-action: pan-y;
 }
 .wx-scale {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--fg-2);
 }
 #excursion.wx p {

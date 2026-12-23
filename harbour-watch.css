@@ -198,7 +198,7 @@
   min-width: 0;
 }
 #excursion .ais-chart .quay-tabs [aria-pressed="true"] {
-  color: var(--ink);
+  color: var(--dark);
   background: #ffadc5;
 }
 .quay-card {

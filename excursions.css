@@ -83,7 +83,7 @@ body.on-trip #info {
 }
 #excursion .primary {
   background: var(--gold);
-  color: var(--ink);
+  color: var(--dark);
 }
 #excursion .primary:hover {
   background: var(--accent);
@@ -267,7 +267,7 @@ body.on-trip #info {
   height: 29px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--ink);
+  color: var(--dark);
 }
 .racer strong {
   font-size: 16px;
@@ -297,7 +297,7 @@ body.on-trip #info {
   left: 0;
   top: 0;
   background: var(--ink);
-  color: var(--ink);
+  color: var(--dark);
   padding: 6px 9px;
   font-weight: 800;
   border-radius: 9px;

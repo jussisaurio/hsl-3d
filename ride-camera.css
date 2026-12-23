@@ -2,8 +2,8 @@
 #ride-fold {
   display: none;
   flex: none;
-  min-width: 32px;
-  height: 32px;
+  min-width: calc(var(--tap) - 4px);
+  height: calc(var(--tap) - 4px);
   padding: 0 6px;
   background: var(--raise);
   border-radius: 8px;
@@ -74,7 +74,7 @@ body.seated #info.ride-mini #close {
 }
 body.seated #info.ride-mini #ride-fold {
   background: var(--fg);
-  color: var(--ink);
+  color: var(--dark);
   gap: 3px;
 }
 body.seated #info.ride-mini :is(#alight, #ride-stops) {

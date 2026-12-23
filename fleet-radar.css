@@ -28,7 +28,7 @@
   border-radius: 10px;
 }
 #excursion .radar-ranges button[aria-pressed="true"] {
-  color: var(--ink);
+  color: var(--dark);
   background: var(--good);
 }
 .radar-picker {

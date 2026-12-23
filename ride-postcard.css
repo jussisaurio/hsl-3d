@@ -36,7 +36,7 @@
 }
 #ride-print a {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--dark);
   text-decoration: none;
   display: flex;
   align-items: center;

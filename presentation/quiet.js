@@ -13,8 +13,8 @@ export function installQuiet(page, aboard) {
   }
   function rest() {
     if (!aboard()) return;
-    // Never fade a control in use or an open sheet.
-    if (page.querySelector("#camera-tools:hover, #top :hover, nav:hover, #finder:not([hidden]), #excursion:not([hidden]), #sky-dial:not([hidden]), dialog[open]"))
+    // Never fade a control in use, an open sheet or the keyboard focus.
+    if (page.querySelector("#camera-tools:hover, #top :hover, nav:hover, #finder:not([hidden]), #excursion:not([hidden]), #sky-dial:not([hidden]), dialog[open], :focus-visible"))
       return stir();
     classList.add("quiet");
   }

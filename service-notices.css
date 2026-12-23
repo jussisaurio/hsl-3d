@@ -38,7 +38,7 @@
 }
 #hsl-notices button[aria-pressed="true"] {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--dark);
 }
 #hsl-notices > h6 {
   margin-bottom: 10px;

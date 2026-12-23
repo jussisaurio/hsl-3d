@@ -28,9 +28,15 @@ export function markerArt() {
         c.textBaseline = "middle";
         c.font = "600 11px " + textType;
         c.letterSpacing = "4.4px";
-        c.fillStyle = "#ffffffd9";
-        c.shadowColor = "#04101fd0";
-        c.shadowBlur = 9;
+        // The dark halo carries the name over sunlit roofs.
+        c.lineWidth = 3;
+        c.lineJoin = "round";
+        c.strokeStyle = "#0a1a2ab0";
+        c.shadowColor = "#04101f";
+        c.shadowBlur = 8;
+        c.strokeText(name, 2, 0);
+        c.shadowBlur = 0;
+        c.fillStyle = "white";
         c.fillText(name, 2, 0);
       });
       ctx.drawImage(image, x - 110, y - 16, 220, 32);
@@ -147,7 +153,7 @@ export function placeOffset(place, dots) {
 
 export function markerOverlap(places, pins, x, y, r, wide) {
   for (const p of places)
-    if (Math.abs(p.x - x) < r + 52 && Math.abs(p.y - y) < 24) return true;
+    if (Math.abs(p.x - x) < r + 80 && Math.abs(p.y - y) < 28) return true;
   const dx = r + (wide ? 62 : 30),
     dy = wide ? 85 : 58;
   for (const a of pins)

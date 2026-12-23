@@ -99,14 +99,14 @@
   font-size: 13px;
   display: inline-block;
   background: var(--good);
-  color: var(--ink);
+  color: var(--dark);
   padding: 0 6px;
   border-radius: 5px;
   margin-right: 5px;
 }
 #excursion.reach .reach-actions [data-go="live"] {
   background: var(--good);
-  color: var(--ink);
+  color: var(--dark);
 }
 #excursion.reach [hidden] {
   display: none;
@@ -261,7 +261,7 @@
 }
 #excursion.reach .reach-actions [data-go="liveB"] {
   background: #ffb5ce;
-  color: var(--ink);
+  color: var(--dark);
 }
 #excursion.reach .reach-actions {
   flex-wrap: wrap;

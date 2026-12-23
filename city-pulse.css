@@ -106,7 +106,7 @@
 }
 #excursion.city-pulse button[aria-pressed="true"] {
   background: var(--fg);
-  color: var(--ink);
+  color: var(--dark);
   font-weight: 650;
 }
 #excursion.city-pulse .pulse-nav button:last-child {
@@ -117,7 +117,7 @@
 }
 #excursion.city-pulse .pulse-nav button:last-child[aria-pressed="true"] {
   background: #ff9b88;
-  color: var(--ink);
+  color: var(--dark);
 }
 .pulse-filter {
   gap: 2px;
@@ -172,7 +172,7 @@
   width: auto;
   padding-inline: 14px;
   background: var(--accent);
-  color: var(--ink);
+  color: var(--dark);
   font-size: 14px;
   font-weight: 700;
 }

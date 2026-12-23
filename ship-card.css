@@ -54,7 +54,7 @@
   height: 40px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--dark);
 }
 #viewport:has(#walk-hud:not([hidden])) .ship-card {
   bottom: 175px;
