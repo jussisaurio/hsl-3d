@@ -1,4 +1,4 @@
-import { samplePose } from "./traffic-routes.js";
+import { laneAhead, samplePose } from "./traffic-routes.js";
 import { roadClearance } from "../domain/street.js";
 import { coachDesigns, roadModes } from "../domain/coach-designs.js";
 import { signalLimit } from "./signal-cycle.js";
@@ -106,6 +106,27 @@ const cell = (value) => Math.floor(value / cellSize);
 const wrap = (index) => index & (gridSide - 1);
 const visibleAlpha = 0.01;
 const opacityForGap = (gap) => Math.max(0, gap / clearGap);
+// Before and in a corner the nose points past the crossing that the lane
+// leads to. Follow the lane instead, and meet people where they will be.
+const cornerSight = 18, cornerRoom = 2.2, ahead = {};
+const bending = (c) => {
+  laneAhead(c, 12, ahead);
+  return ahead.dx * c.dx + ahead.dz * c.dz < 0.94;
+};
+function yieldRound(c, p) {
+  const pace = Math.max(2.5, c.speed), vx = p.vx || 0, vz = p.vz || 0, v2 = vx * vx + vz * vz;
+  for (let far = c.half; far <= cornerSight; far += 2) {
+    laneAhead(c, far, ahead);
+    const x = p.px - ahead.x, z = p.pz - ahead.z;
+    // The closest they come while the car covers this part of the lane.
+    const from = Math.max(0, far - c.half - 1) / pace, until = (far + c.half + 1.5) / pace;
+    const time = v2 > 0.01 ? Math.max(from, Math.min(until, -(x * vx + z * vz) / v2)) : from;
+    if ((x + vx * time) ** 2 + (z + vz * time) ** 2 > cornerRoom ** 2 && x * x + z * z > cornerRoom ** 2) continue;
+    const gap = Math.max(0, far - c.half - 1.35);
+    c.desired = Math.min(c.desired, Math.sqrt(7 * gap), gap * 1.8);
+    return;
+  }
+}
 function nearTransit(v, x, z, radius) {
   return (
     roadModes.includes(v.mode) &&
@@ -222,6 +243,7 @@ export function createTrafficSolver() {
   function yieldToPeople(c, people) {
     const x = cell(c.x),
       z = cell(c.z);
+    const corner = bending(c);
     let nearest = Infinity;
     for (let j = z - 1; j <= z + 1; j++)
       for (let i = x - 1; i <= x + 1; i++)
@@ -229,6 +251,7 @@ export function createTrafficSolver() {
           const p = people[n],
             u = p.px - c.x,
             v = p.pz - c.z;
+          if (corner && u * u + v * v < (cornerSight + 8) ** 2) yieldRound(c, p);
           const forward = u * c.dx + v * c.dz;
           if (forward < -c.half - 1 || forward > 32) continue;
           const side = v * c.dx - u * c.dz;
@@ -237,7 +260,7 @@ export function createTrafficSolver() {
             nearest,
             Math.max(Math.abs(forward) - c.half - 0.32, Math.abs(side) - 1.29),
           );
-          if (forward < 0) continue;
+          if (corner || forward < 0) continue;
           const vx = p.vx || 0,
             vz = p.vz || 0;
           const lateral = vz * c.dx - vx * c.dz;

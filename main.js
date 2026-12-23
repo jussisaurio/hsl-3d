@@ -168,7 +168,13 @@ async function receiveCrowd({ near, far }) {
   await paintCrowd();
   warmup.crowd(batches);
 }
-const traffic = roadTraffic(scene, skyline, renderer, camera);
+// Link, then draw once off screen, before the object joins the scene.
+async function primed(object) {
+  await compileCity(renderer, object, camera, mapView.quality, scene);
+  const { warmVariant } = await import("./variant-warmup.js");
+  await warmVariant(renderer, object, camera, mapView.quality, () => true, variantNow());
+}
+const traffic = roadTraffic(scene, renderer, primed);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 const skyNoise = installLook(scene);

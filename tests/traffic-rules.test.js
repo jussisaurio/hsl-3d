@@ -97,6 +97,35 @@ test("cars wait for a walker on a crossing, and for a cyclist", () => {
   }
 });
 
+test("a car that turns minds people on the crossing round the corner", () => {
+  // East, then a quarter circle to the south and a crossing behind it. These
+  // walkers never look, so a few still reach the side of a car.
+  let met = 0, all = 0;
+  for (const radius of [5, 10]) for (const crossing of [8, 10, 12, 15]) {
+    const samples = packPath(Array.from({ length: 151 }, (_, i) => {
+      const t = i * 2, a = Math.max(0, Math.min(Math.PI / 2, (t - 100) / radius)), rest = Math.max(0, t - 100 - (radius * Math.PI) / 2);
+      return {
+        x: Math.min(t, 100) + radius * Math.sin(a), z: radius * (1 - Math.cos(a)) + rest,
+        dx: Math.cos(a), dz: Math.sin(a), speed: t > 90 && t < 100 + radius * 1.6 ? 4.7 : 9,
+      };
+    }));
+    for (const side of [-1, 1]) for (let start = 1; start < 14; start += 0.5) {
+      const advance = createTrafficSolver(), c = car(samples, 70);
+      const walker = { px: 100 + radius - side * 1.35 * start, pz: crossing, vx: side * 1.35, vz: 0 };
+      let least = 1;
+      for (let i = 0; i < 30 * 20; i++) {
+        walker.px += walker.vx * step;
+        advance([c], { ...world, x: 100, now: 0, people: [walker] });
+        least = Math.min(least, c.alpha);
+      }
+      all++;
+      met += least < 0.95;
+      assert(c.t > 130, "It drives on afterwards " + c.t);
+    }
+  }
+  assert(met / all < 0.045, `${met} of ${all}`);
+});
+
 test("simulated traffic keeps to its part of the real streets", async () => {
   const cars = makeCars(await read("traffic.json"));
   const lanes = [...new Set(cars.map((c) => c.samples))];

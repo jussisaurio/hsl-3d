@@ -1,4 +1,6 @@
+import { Group } from "three";
 import { assetFetch as fetch } from "./asset-url.js";
+import { uploadSlot } from "./uploads.js";
 import { footing } from "./domain/road-footings.js";
 import { scooterGroup } from "./domain/parking.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
@@ -26,9 +28,19 @@ export function scootersAt([x, z, angle, count]) {
 }
 
 const riding = 520; // metres from the street to the camera
-export async function streetCycles(fleet) {
-  const batches = cycles(fleet.group), { paths, scooters } = await fetch("/cycling.json").then((r) => r.json());
-  const step = createCyclists(makeCyclists(paths));
+export async function streetCycles(fleet, primed) {
+  const { paths, scooters } = await fetch("/cycling.json").then((r) => r.json());
+  // Nothing here is urgent, so no frame gets more than a small part of it.
+  const tracks = [];
+  for (let i = 0; i < paths.length; i += 60) {
+    await uploadSlot(32);
+    tracks.push(...makeCyclists(paths.slice(i, i + 60)));
+  }
+  await uploadSlot(32);
+  const group = new Group(), batches = cycles(group);
+  await primed(group);
+  fleet.group.add(group);
+  const step = createCyclists(tracks);
   const groups = scooters.map((row) => ({ x: row[0] / 10, z: row[1] / 10, row, parked: null, level: NaN }));
   const solid = footprintGrid();
   for (const { x, z, row } of groups) {

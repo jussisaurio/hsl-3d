@@ -162,3 +162,13 @@ export function samplePose(c, x, z, r2) {
   c.dz = dz / d;
   return true;
 }
+
+// The lane some metres ahead of a car, to the nearest sample.
+export function laneAhead({ samples, t }, metres, out) {
+  const i = Math.min(samples.length / stride - 1, Math.round((t + metres) / spacing)) * stride;
+  out.x = samples[i + field.x];
+  out.z = samples[i + field.z];
+  out.dx = samples[i + field.dx];
+  out.dz = samples[i + field.dz];
+  return out;
+}

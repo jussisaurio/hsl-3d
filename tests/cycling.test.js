@@ -178,3 +178,47 @@ test("shared scooters stand in groups on the pavement", async () => {
   }
   assert(lorry.half > Math.max(...carDesigns.map((c) => c.half)));
 });
+
+test("no shader input of the fleet hides a function of the shared light", async () => {
+  const { InstancedMesh } = await import("three"), { litSource } = await import("../lit-shader.js");
+  const { cycles } = await import("../cycles.js"), { lorries } = await import("../lorries.js");
+  const meshes = [], group = { add: (mesh) => meshes.push(mesh) };
+  cycles(group);
+  lorries(group);
+  assert(meshes.every((mesh) => mesh instanceof InstancedMesh) && meshes.length === 4);
+  for (const { material } of new Set(meshes)) for (const stage of ["vertex", "fragment"]) {
+    const source = litSource(material[stage + "Shader"], stage);
+    const functions = new Set([...source.matchAll(/^\s*(?:void|float|bool|vec[234])\s+(\w+)\s*\(/gm)].map((m) => m[1]));
+    const inputs = [...source.matchAll(/\b(?:varying|uniform|attribute)\s+\w+\s+([^;]+);/g)]
+      .flatMap((m) => m[1].split(",")).map((name) => name.trim().replace(/\[.*/, ""));
+    assert(functions.size && inputs.length);
+    assert.deepEqual(inputs.filter((name) => functions.has(name)), []);
+  }
+});
+
+test("scooters stand clear of benches, planters and bicycle racks", async () => {
+  const { footprints, unpackKit } = await import("../domain/street-kit.js"), { localTile, tileSize } = await import("../domain/grid.js");
+  const bytes = await readFile(new URL("../public/street-kit.bin", import.meta.url));
+  const cells = new Map(), key = (x, z) => Math.floor(x / 20) + "," + Math.floor(z / 20);
+  for (const [name, rows] of unpackKit(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)).pieces) {
+    const [i, j] = localTile(name);
+    for (const { x, z, yaw, kind } of rows) {
+      const [halfLength, halfDepth] = footprints[kind];
+      const piece = { x: i * tileSize + x, z: j * tileSize + z, c: Math.cos(yaw), s: Math.sin(yaw), boxes: [{ halfLength, halfDepth }] };
+      const k = key(piece.x, piece.z);
+      if (cells.has(k)) cells.get(k).push(piece);
+      else cells.set(k, [piece]);
+    }
+  }
+  let checked = 0;
+  for (const row of (await read("cycling.json")).scooters)
+    for (const { x, z, dx, dz } of scootersAt(row)) {
+      const body = { x, z, c: dx, s: dz, boxes: [{ halfLength: scooterGroup.halfLength, halfDepth: 0.22 }] };
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+        for (const piece of cells.get(key(x + a * 20, z + b * 20)) ?? []) {
+          checked++;
+          assert(between(body, piece) > 0, `${x} ${z}`);
+        }
+    }
+  assert(checked > 500);
+});

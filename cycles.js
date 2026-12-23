@@ -22,7 +22,7 @@ const material = new T.ShaderMaterial({
 attribute vec3 part;   // finish, bone, share of the steering
 attribute vec4 ride;   // turn of the pedals, turn of the wheels, lean, steering
 attribute vec4 state;  // 0 parked or 1 ridden, opacity, looks, 1 for a scooter
-flat varying float kind,shown,riding;
+flat varying float kind,solid,riding;
 varying vec3 world,norm,pigment;
 ${pedalling}
 vec3 pick(float t,vec3 a,vec3 b,vec3 c,vec3 d){return t<.25?a:t<.5?b:t<.75?c:d;}
@@ -64,7 +64,7 @@ void main(){
  if(gone)p=vec3(0.);
  world=(instanceMatrix*vec4(p,1.)).xyz;
  norm=mat3(instanceMatrix)*n;
- kind=finish;shown=state.y;riding=state.x;
+ kind=finish;solid=state.y;riding=state.x;
  // Winter coats are mostly dark. A few people wear something to be seen in.
  vec3 coat=e>.86?vec3(.62,.72,.10):e>.76?vec3(.58,.09,.07):pick(a,vec3(.13,.165,.235),vec3(.115,.12,.13),vec3(.30,.33,.27),vec3(.22,.30,.40));
  vec3 legs=pick(c,vec3(.10,.11,.14),vec3(.075,.077,.085),vec3(.17,.21,.28),vec3(.23,.21,.18));
@@ -76,14 +76,14 @@ void main(){
 }`,
   fragmentShader: `
 uniform bool daylight;
-flat varying float kind,shown,riding;
+flat varying float kind,solid,riding;
 varying vec3 world,norm,pigment;
 ${sunlightGLSL}
 ${lampGLSL}
 ${passingLightGLSL}
 ${atmosphereGLSL}
 void main(){
- if(shown<.99&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))>shown)discard;
+ if(solid<.99&&fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))>solid)discard;
  vec3 eye=cameraPosition-world,n=normalize(norm),view=normalize(eye);
  if(!gl_FrontFacing)n=-n;
  bool cloth=kind>=${f.jacket}.&&kind<${f.helmet}.||kind==${f.pack}.;

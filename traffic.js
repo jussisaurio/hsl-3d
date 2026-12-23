@@ -27,7 +27,8 @@ async function buildModels() {
   return Object.values(carLevels()).map(indexVehicle);
 }
 
-export function roadTraffic(scene, skyline, renderer, camera) {
+// `primed` links the programs of an object and draws it once off screen.
+export function roadTraffic(scene, renderer, primed) {
   let drive, fleet, sample, parked, cycles, deliver, actors;
   const road = [];
   const compact = compactDevice();
@@ -43,9 +44,8 @@ export function roadTraffic(scene, skyline, renderer, camera) {
     await uploadSlot(32);
     const group = new T.Group();
     const fleet = carFleet(group, models, compact);
-    if (renderer.extensions.has("KHR_parallel_shader_compile"))
-      renderer.compile(group, camera, scene);
     renderer.initTexture(fleet.map);
+    await primed(group);
     return { group, fleet };
   });
   Promise.all([prepared, sampled, routes])
@@ -63,7 +63,7 @@ export function roadTraffic(scene, skyline, renderer, camera) {
       performance.mark("hsl-traffic", { detail: cars.length });
       const { kerbside } = await import("./parked-cars.js");
       const { streetCycles } = await import("./street-cycles.js");
-      cycles = await streetCycles(fleet);
+      cycles = await streetCycles(fleet, primed);
       parked = await kerbside(fleet, cycles);
     })
     .catch((e) => console.warn("Simulated traffic unavailable", e));
