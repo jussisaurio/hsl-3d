@@ -67,8 +67,8 @@ for (const file of files) {
     .join("").replaceAll(" -", "-")).join("");
   if (d) paths.push(`<path d="${d}"/>`);
 }
-const sheets = [0, 1, 2].map((k) => '<i><i><svg viewBox="-960 -500 1920 1000" fill="none">' +
-  paths.filter((_, i) => i % 3 === k).join("") + "</svg></i></i>").join("");
+const sheets = [0, 1, 2].map((k) => '<s><s><svg viewBox="-960 -500 1920 1000" fill="none">' +
+  paths.filter((_, i) => i % 3 === k).join("") + "</svg></s></s>").join("");
 const page = readFileSync("index.html", "utf8");
 const marks = /(<!-- network -->)[^]*?(<!-- \/network -->)/;
 if (!marks.test(page)) throw Error("Missing network markers");

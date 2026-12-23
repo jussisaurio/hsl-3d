@@ -8,8 +8,8 @@ export const firstShot = { distance: 930, elevation: 0.37, yaw: homeView.yaw - 0
 // The title covers the city while it loads and links its shaders. index.html
 // marks a visit that needs one, and drops the mark on any input: then the
 // camera simply stays where the last frame put it. The title is up for long
-// enough to be read and never past its limit. Times count from its first
-// paint, as its own fallback in style.css does.
+// enough to be read, and never past its limit once there is a map to show.
+// Times count from its first paint.
 export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0 } = {}) {
   const brief = page.contains("again"),
     crane = !brief && !page.contains("still");

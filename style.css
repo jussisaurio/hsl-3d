@@ -1485,10 +1485,6 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   visibility: visible;
   transition: none;
 }
-/* Never strand the map behind the card if the app cannot start. */
-.first:not(.open) #title {
-  animation: lift 1s 8s forwards;
-}
 #title:before {
   content: "";
   position: absolute;
@@ -1503,41 +1499,40 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
 /* A sheet of lines slides in while its content slides back by as much. The
    lines stand still and their edge travels. The first sheet is the overture
    and keeps its own time. The others follow what is ready. */
-#title i {
+#title s {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  color: #2fdc95;
 }
-#title i i {
+#title s s {
   overflow: visible;
 }
-.first #title i {
+.first #title s {
   transform: translate(calc(var(--x) * var(--s)), calc(var(--y, 0%) * var(--s)));
   transition: transform 0.9s cubic-bezier(0.3, 0.5, 0.3, 1), opacity 1.1s 1.3s;
 }
-.first #title i i {
+.first #title s s {
   --s: calc(-1 * var(--hidden));
 }
-#title > i:nth-of-type(1) { --x: -100% }
-#title > i:nth-of-type(2) {
+#title > s:nth-of-type(1) { --x: -100%; color: #2fdc95 }
+#title > s:nth-of-type(2) {
   --x: 100%;
   --hidden: clamp(0, 1.4 - var(--p) * 2, 1);
   color: #8df3c9;
 }
-#title > i:nth-of-type(3) {
+#title > s:nth-of-type(3) {
   --x: 0%;
   --y: 100%;
   --hidden: clamp(0, 2 - var(--p) * 2, 1);
   color: #12a56c;
 }
-#title > i { --s: var(--hidden) }
-.first #title > i:first-of-type,
-.first #title > i:first-of-type > i {
+#title > s { --s: var(--hidden) }
+.first #title > s:first-of-type,
+.first #title > s:first-of-type > s {
   transform: none;
   animation: uncover 2.6s cubic-bezier(0.45, 0.05, 0.2, 1) backwards;
 }
-.first #title > i:first-of-type > i {
+.first #title > s:first-of-type > s {
   animation-name: counter;
 }
 #title svg {
@@ -1557,6 +1552,8 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   position: absolute;
   left: clamp(24px, 6cqw, 96px);
   bottom: clamp(96px, 15cqh, 150px);
+  /* Clear of the camera rail on the narrowest phones. */
+  max-width: calc(100cqw - 100px);
   animation: rise 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 #title b {
@@ -1592,7 +1589,7 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   opacity: 0;
 }
 /* These open on another view, where the lines would lie on no street. */
-.first:is(.again, .still) #title i {
+.first:is(.again, .still) #title s {
   display: none;
 }
 /* The controls lie over the title and work from the start. */
@@ -1600,8 +1597,8 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   animation: arrive 0.8s 0.5s backwards;
 }
 /* These need the map. */
-.first:not(.open) :is(#overlay, #hop, #station-board) {
-  animation: appear 1s 8s backwards;
+.first:not(.open) :is(#overlay, #hop, #station-board, #info) {
+  visibility: hidden;
 }
 .first.open :is(#overlay, #hop, #station-board) {
   animation: arrive 0.9s 1.9s backwards;
@@ -1611,7 +1608,7 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   opacity: 1;
   visibility: visible;
 }
-.failed #title :is(i, u),
+.failed #title :is(s, u),
 .failed #viewport > :not(#title) {
   display: none;
 }
@@ -1640,14 +1637,11 @@ body.quiet #info :is(#seat, #cab, #close, #punch, #ride-photo, #ride-fold, #tele
   background: currentColor;
   animation: approach 1.4s infinite;
 }
-/* Two names: an animation that keeps its name would not start again. */
-@keyframes appear { from { opacity: 0 } }
 @keyframes arrive { from { opacity: 0 } }
 @keyframes uncover { from { transform: translateX(-100%) } }
 @keyframes counter { from { transform: translateX(100%) } }
 @keyframes approach { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
 @keyframes rise { from { opacity: 0; transform: translateY(18px) } }
-@keyframes lift { to { opacity: 0 } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 1ms !important;
