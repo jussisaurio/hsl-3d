@@ -1,5 +1,5 @@
 import { indexVehicle } from "./fleet-buffers.js";
-import { wardrobe } from "./wardrobe.js";
+import { hood, wardrobe } from "./wardrobe.js";
 import { head } from "./pedestrian-head.js";
 import { headParts } from "./domain/head-parts.js";
 import * as T from "three";
@@ -271,13 +271,16 @@ export function assemblePerson(close) {
   loft(
     headParts.locks.joint,
     0,
-    [1.485, 1.6, 1.73],
+    [
+      [1.485, 0.088, 0.1],
+      [1.62, 0.091, 0.094],
+      [1.74, 0.066, 0.058],
+    ],
     6,
-    (y, s, c) => {
-      const w = y > 1.7 ? 0.08 : 0.095;
-      return [w * s, y, -0.02 + (y < 1.5 ? 0.075 : 0.092) * (c > 0 ? 0.4 * c : c)];
-    },
+    ([y, w, back], s, c) => [w * s, y, -0.012 + back * (c > 0 ? 0.3 * c : c)],
   );
+  // The folded hood is the largest thing that would vanish at this range.
+  rings(26, 0, 0, -0.106, pick(hood, 1, 3, 6), 6);
   neckline(pick(collar, 0, 2, 4), 7);
   rings(3, 0, 0, -0.165, pick(backpack, 1, 3, 5), 6, 0.72);
   for (const side of [-1, 1]) {

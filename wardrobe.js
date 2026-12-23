@@ -1,5 +1,17 @@
 import * as T from "three";
 
+// Folded hood at the back of the neck: height, half-width, half-depth, forward.
+export const hood = [
+  [1.239, 0, 0],
+  [1.28, 0.101, 0.079, -0.027],
+  [1.36, 0.147, 0.093, -0.035],
+  [1.433, 0.16, 0.105, -0.018],
+  [1.461, 0.149, 0.097, -0.015],
+  [1.495, 0.136, 0.091],
+  [1.526, 0.109, 0.071, 0.016],
+  [1.51, 0.072, 0.036, 0.034],
+  [1.464, 0, 0, 0.026],
+];
 // Garment accessories share the jacket's rest coordinates, with +Z forward.
 // Unused pieces collapse inside the torso, keeping all outfits in one batch.
 export function wardrobe({ rings, add }) {
@@ -86,17 +98,7 @@ export function wardrobe({ rings, add }) {
     0,
     0,
     -0.106,
-    [
-      [1.239, 0, 0],
-      [1.28, 0.101, 0.079, -0.027],
-      [1.36, 0.147, 0.093, -0.035],
-      [1.433, 0.16, 0.105, -0.018],
-      [1.461, 0.149, 0.097, -0.015],
-      [1.495, 0.136, 0.091],
-      [1.526, 0.109, 0.071, 0.016],
-      [1.51, 0.072, 0.036, 0.034],
-      [1.464, 0, 0, 0.026],
-    ],
+    hood,
     12,
   );
   // A separate front compartment, zip tape, grab handle and leather patch
