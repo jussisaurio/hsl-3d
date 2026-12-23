@@ -21,7 +21,9 @@ import { sunUniforms } from "./sunlight.js";
 const crowdExtent = { value: new T.Vector4() };
 // Distance to the near plane of the main view: a metre on the map, less on board.
 const lensNear = { value: 1 };
-const uniforms = { crowdExtent, lensNear, daylight, ...lampUniforms, ...roadUniforms, ...sunUniforms };
+// Seconds for the breath of the crowd, kept small enough for a shader.
+const breathClock = { value: 0 };
+const uniforms = { crowdExtent, lensNear, daylight, breathClock, ...lampUniforms, ...roadUniforms, ...sunUniforms };
 // How warmly people dress: 0 in July, 1 in January or on snow, more in a frost.
 const chill = { value: 1 };
 // Share of people who would sit down outside.
@@ -70,13 +72,21 @@ function requestMiddle() {
     })
     .catch(() => {}); // Full detail is already resident.
 }
+// A square on the ground, and a second one above it for the breath.
+function shadowAndBreath() {
+  const g = new T.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2).translate(-0.52, 0.012, -0.42);
+  const { array } = g.attributes.position, ids = [...g.index.array];
+  g.setAttribute("position", new T.BufferAttribute(Float32Array.of(...array, -1, 2, -1, 1, 2, -1, -1, 2, 1, 1, 2, 1), 3));
+  g.setIndex([...ids, 4, 5, 6, 6, 5, 7]);
+  g.deleteAttribute("normal");
+  g.deleteAttribute("uv");
+  return g;
+}
 function createCrowd(near, far) {
   closeWalker = new CrowdBatch(near, paint?.figure ?? unpainted, "near");
   walker = new CrowdBatch(far, paint?.figure ?? unpainted, "far");
   shadows = new CrowdBatch(
-    new T.PlaneGeometry(2.4, 2.4)
-      .rotateX(-Math.PI / 2)
-      .translate(-0.52, 0.012, -0.42),
+    shadowAndBreath(),
     paint?.ground ?? unpainted,
     "shadow",
   );
@@ -132,6 +142,7 @@ export function drawCrowd({x, z, range: dist, time, radius, actors},
   }
   if (!paint && !painting && typeof document !== "undefined" && performance.now() > repaintAt) paintCrowd();
   if (frustum?.planes) lensNear.value = -frustum.planes[5].distanceToPoint(eye);
+  breathClock.value = time % 3600;
   if (radius) {
     const wanted = Math.max(dressing(date), snowCover.value > 0 ? 1 : 0);
     // A new reading changes one person at a time, not the whole street.
@@ -212,7 +223,8 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
       : p.grip ?? umbrellas?.carry(p, position.y, frame.c, frame.s, eye, lensNear.value);
-    frame.prop = p.prop === props.gifts && !december ? props.none : null;
+    frame.prop = p.prop === props.gifts && !december ? props.none
+      : p.face && !p.prop && p.walk < 0.05 ? props.talk : null;
     writePedestrian(batch, i, shadows, n, p, frame);
     if (front) {
       frontNear = near;

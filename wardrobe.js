@@ -56,19 +56,6 @@ export function wardrobe({ rings, add }) {
       2.6,
     );
     block(21, 0.121 * s, 1.298, 0.138, 0.049, 0.022, 0.014, -s * 0.09);
-    // Welt pockets slant toward the flanks below the rib cage.
-    piping(
-      22,
-      [
-        [0.077 * s, 1.132, 0.101],
-        [0.092 * s, 1.11, 0.117],
-        [0.134 * s, 1.014, 0.115],
-        [0.156 * s, 0.97, 0.076],
-      ],
-      4,
-      0.006,
-      1.6,
-    );
     // Hood cords and metal tips.
     piping(
       23,
@@ -107,7 +94,7 @@ export function wardrobe({ rings, add }) {
     hood,
     12,
   );
-  // A separate front compartment, zip tape, grab handle and leather patch
+  // A separate front compartment and grab handle
   // make the pack legible from a following camera.
   rings(
     27,
@@ -147,8 +134,6 @@ export function wardrobe({ rings, add }) {
     6,
     0.009,
   );
-  block(29, -0.081, 1.188, -0.279, 0.012, 0.043, 0.012, -0.15);
-  block(30, 0, 1.314, -0.259, 0.062, 0.032, 0.012);
   // Cross-body bag on the left hip. The strap runs over the far shoulder.
   rings(
     33,
@@ -183,8 +168,4 @@ export function wardrobe({ rings, add }) {
     0.009,
     2,
   );
-  // Jacket hardware.
-  block(31, 0.003, 1.39, 0.139, 0.006, 0.022, 0.008, 0.16);
-  for (const y of [1.174, 1.076, 0.978, 0.88])
-    block(32, 0.034, y, y > 1 ? 0.133 : 0.142, 0.016, 0.016, 0.015);
 }

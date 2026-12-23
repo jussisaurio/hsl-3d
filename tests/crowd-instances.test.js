@@ -66,13 +66,17 @@ for (const role of ["near", "middle", "far"]) {
       assert.deepEqual(values(body, "grade", 2), [0.25, -0.125, 3, -0.75]);
       // Above one, the figure runs.
       assert.equal(values(body, "gait", 2)[1], 1.5);
-      assert.deepEqual(values(shadow, "pavement", 7), [0.25, -0.125, -0.25, 3]);
+      // The fraction gives everyone a breath of their own.
+      assert.deepEqual(values(shadow, "pavement", 7), [0.25, -0.125, -0.25, Math.fround(3 + 0.49 * 0.5)]);
       assert.deepEqual(values(body, "grip", 2), frame.grip);
       p.bench = { pose: { turn: -0.5, focus: 1, open: 0.25 } };
       frame.ground = 0;
       draw();
       assert.deepEqual(values(body, "grip", 2), [0, -0.5, 1, 0.25]);
-      assert.deepEqual(values(shadow, "pavement", 7), [0, 0, -0.25, 3]);
+      p.seated = true;
+      draw();
+      assert.deepEqual(values(shadow, "pavement", 7), [0, 0, -0.25, 9]);
+      p.seated = false;
       p.bench = undefined;
       frame.grip = null;
       draw();

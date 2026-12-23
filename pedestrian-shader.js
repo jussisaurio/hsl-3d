@@ -30,7 +30,7 @@ const headPaint = `
        mane=hat?wool*.5:hair*.9;
        pigment=mix(skin,mane,top);
        // Height of the haircut's edge, for a hairline drawn per pixel.
-       garment.y=hat?.01:woman>.5?(cut>.7?-.019:.004):cut<.28?traits.y-.012:traits.y+.013*fract(cut*5.3);
+       garment.y=hat?.01:woman>.5?(cut>.7?-.034:.004):cut<.28?traits.y-.012:traits.y+.013*fract(cut*5.3);
        garment.z=bald?1.:0.;
        // The eyes rest ahead, then flick to something else. Most people look
        // content, a few smile. A child has larger eyes for the face.
@@ -132,23 +132,18 @@ const wardrobePaint = `
     vec3 canvas=dye<.33?vec3(.24,.155,.091):
       dye<.67?vec3(.103,.146,.175):vec3(.157,.17,.138);
     bool visible=true;
-    if(kind==3.||kind==20.||kind==21.||(kind>=27.&&kind<=30.)){
+    if(kind==3.||kind==20.||kind==21.||kind==27.||kind==28.){
       visible=carrying;
       pigment=kind==3.?canvas:kind==20.?mix(webbing,canvas,.35):kind==21.?webbing*.48:
-        kind==27.?canvas*1.14:kind==28.?webbing*.61:
-        kind==30.?mix(brass,vec3(.75,.73,.695),step(.51,dye)):brass;
+        kind==27.?canvas*1.14:webbing*.61;
       if(kind==20.)p.xz*=puff(p.y,padding);
       if(position.z<-.1)p.z-=.02*(padding-1.)*10.+(hood?.026*smoothstep(1.17,1.41,p.y):0.);
     }
     if(kind==33.||kind==34.){
-      visible=!carrying&&!seated&&prop<6.5&&dice2.x>(woman>.5?.5:.82);
+      visible=!carrying&&!seated&&!gift&&dice2.x>(woman>.5?.5:.82);
       pigment=(dye<.5?vec3(.15,.085,.05):vec3(.075,.07,.074))*(kind==34.?.75:1.);
       p.xz*=kind==34.?puff(p.y,padding)*1.02:1.;
       if(kind==33.){p.x-=.04*(build.z-.9);p.z+=.03*cos(gait.x)*gait.y;}
-    }
-    if(kind==22.||kind==32.){
-      visible=kind==22.?top<.5:(overcoat&&!fabricReady)||steam>0.;
-      pigment=kind==32.?mix(webbing,brass,.21):jacket*.72;
     }
     if(kind==23.||kind==24.||kind==26.){
       visible=hood;
@@ -160,7 +155,6 @@ const wardrobePaint = `
       }
     }
     if(kind==25.){visible=overcoat;pigment=jacket*1.06;}
-    if(kind==31.){visible=top<.5&&!overcoat;pigment=brass;}
     if(!visible)${hide}
   }
 `;
@@ -174,59 +168,38 @@ export const lensFade = `
    float depth=dot(look,cameraPosition-foot);
    return smoothstep(.42,.72,min(depth,depth-1.75*look.y)-lensNear);
  }`;
-// Lapphund, dachshund, golden retriever, Finnish spitz and poodle.
+// Finnish spitz, dachshund and golden retriever: size, length of leg, length
+// of body and girth; then fluff, muzzle, pricked ears and a curled tail.
+// Two coats of each with their paler patches.
 const dogBreeds = `
- // Size, length of leg, length of body and girth.
- const vec4 dogForm[5]=vec4[5](vec4(.86,.92,.98,1.22),vec4(.7,.42,1.38,.92),vec4(1.12,1.,1.06,1.05),vec4(.8,1.,.88,1.),vec4(.72,1.02,.84,1.08));
- // Fluff, muzzle, pricked ears, and a tail that hangs or curls.
- const vec4 dogTrim[5]=vec4[5](vec4(1.,.8,1.,1.),vec4(.0,1.25,0.,.4),vec4(.62,1.05,0.,.5),vec4(.62,.86,1.,1.),vec4(.8,.95,0.,.2));
-`;
-// Coats and their patches, two of each, and strides per stride of the owner
-// with the share of each that a paw stays down.
-const dogColours = `
- const vec3 dogCoat[10]=vec3[10](vec3(.055,.05,.048),vec3(.3,.125,.055),vec3(.56,.38,.2),vec3(.56,.26,.1),vec3(.3,.29,.29),
-   vec3(.23,.14,.085),vec3(.05,.042,.038),vec3(.68,.55,.38),vec3(.62,.32,.13),vec3(.5,.3,.17));
- const vec3 dogPatch[10]=vec3[10](vec3(.42,.27,.15),vec3(.38,.18,.085),vec3(.7,.56,.38),vec3(.72,.5,.3),vec3(.36,.35,.34),
-   vec3(.5,.36,.23),vec3(.4,.2,.08),vec3(.78,.69,.54),vec3(.76,.56,.36),vec3(.56,.37,.23));
- const vec2 dogGait[5]=vec2[5](vec2(3.,.5),vec2(4.,.5),vec2(2.,.62),vec2(3.,.5),vec2(3.,.5));
+ const vec4 dogForm[3]=vec4[3](vec4(.8,1.,.9,1.02),vec4(.7,.45,1.34,.94),vec4(1.08,1.,1.06,1.05));
+ const vec4 dogTrim[3]=vec4[3](vec4(.6,.7,1.,1.),vec4(.0,1.2,0.,.0),vec4(.5,1.05,0.,.0));
+ const vec3 dogCoat[6]=vec3[6](vec3(.5,.25,.11),vec3(.22,.1,.05),vec3(.55,.4,.24),vec3(.09,.078,.07),vec3(.05,.042,.038),vec3(.66,.55,.4));
+ const vec3 dogPatch[6]=vec3[6](vec3(.68,.5,.33),vec3(.3,.15,.075),vec3(.67,.55,.39),vec3(.42,.36,.3),vec3(.36,.19,.085),vec3(.75,.67,.54));
 `;
 // A figure with luggage, a pram or a dog brings no triangles of its own: its
 // backpack, hood and straps take another shape on the ground beside it. Only
 // the four small drums, wheels or paws, belong to these alone.
 const loadPaint = `
    if(kind==35.&&!load)${hide}
-   if(prop>6.5&&(kind==3.||kind==27.||kind==28.||kind==33.)){
-     // A carrier bag in the right hand with a present on top, and for some
-     // another present under the left arm.
-     ground=true;
-     float dye=fract(gait.z*41.7+gait.w*21.3),sway=.03*cos(gait.x)*pace;
-     vec3 paper=dye<.25?vec3(.44,.31,.19):dye<.45?vec3(.45,.06,.06):dye<.65?vec3(.05,.2,.12):dye<.8?vec3(.07,.12,.26):vec3(.6,.57,.5);
-     vec3 wrap=dye<.3?vec3(.06,.24,.15):dye<.6?vec3(.55,.07,.08):dye<.8?vec3(.62,.56,.44):vec3(.1,.17,.34);
-     bare=dye<.3?vec3(.62,.1,.09):dye<.6?vec3(.66,.52,.24):dye<.8?vec3(.5,.06,.07):vec3(.7,.7,.72);
-     garment=vec4(43.,fract(dye*17.),1.,0.);
-     vec3 centre=vec3(.27,.5,.03+sway),extent=vec3(.055,.17,.15);
-     pigment=wrap;
+   if(gift&&(kind==3.||kind==28.)){
+     // A paper carrier bag in the right hand.
+     ground=true;garment.x=36.;
+     float dye=fract(gait.z*41.7+gait.w*21.3);
+     vec3 paper=dye<.45?vec3(.44,.32,.21):dye<.6?vec3(.36,.06,.06):dye<.75?vec3(.06,.17,.12):vec3(.56,.54,.49);
+     vec3 centre=vec3(.27,.5,.03+.03*cos(gait.x)*pace);
      if(kind==28.){
        if(position.y<1.39)${hide}
-       float t=floor(joint.y)/6.*2.-1.,a=fract(joint.y)*6.2832*8./6.;
-       p=centre+vec3(.006*cos(a),.17+.1*(1.-t*t*t*t)+.006*sin(a),t*.055);
-       garment.x=36.;pigment=paper*.5;
+       float t=floor(joint.y)/3.-1.,a=fract(joint.y)*8.*1.0472;
+       p=centre+vec3(.006*cos(a),.27-.1*t*t*t*t+.006*sin(a),t*.055);
+       pigment=paper*.5;
      }else{
-       vec3 q=kind==3.?(position-vec3(0.,1.21,-.165))/vec3(.147,.215,.092):
-         kind==27.?(position-vec3(0.,1.14,-.234))/vec3(.134,.093,.054):
-         ((position-vec3(-.196,.92,-.03))/vec3(.044,.106,.118)).zyx;
        // Square off the rounded rings.
-       cloth=vec3(clamp(q.z*1.5,-1.,1.),clamp(q.y*1.12,-1.,1.),clamp(q.x*1.5,-1.,1.));
-       if(kind==3.){pigment=paper;garment.z=0.;}
-       else if(kind==27.){centre.y+=.18;centre.z+=.02;extent=vec3(.036,.075,.085);}
-       else{
-         if(dye<.45||grip.x<0.)${hide}
-         centre=vec3(-.235*build.z,.985,.1);extent=vec3(.065,.1,.15);
-         pigment=wrap.gbr;
-       }
-       p=centre+cloth*extent;
-       vec3 outer=abs(cloth);
-       n=outer.y>.99?vec3(0.,sign(cloth.y),0.):normalize(vec3(cloth.x*step(.9,outer.x),0.,cloth.z*step(.9,outer.z))+1e-4);
+       vec3 q=(position-vec3(0.,1.21,-.165))/vec3(.147,.215,.092);
+       q=clamp(q.zyx*vec3(1.5,1.12,1.5),-1.,1.);
+       p=centre+q*vec3(.055,.17,.15);
+       n=abs(q.y)>.99?vec3(0.,sign(q.y),0.):normalize(vec3(q.x*step(.9,abs(q.x)),0.,q.z*step(.9,abs(q.z)))+1e-4);
+       pigment=paper;shade=q.y>.9?.45:.82+.18*q.y;
      }
    }
    if(load&&(kind==3.||kind==21.||kind==23.||kind==24.||kind==27.||kind==28.||kind==35.||(kind==26.&&prop>1.5)||(kind==20.&&prop==3.))){
@@ -284,18 +257,18 @@ const loadPaint = `
          if(kind==27.)pigment=vec3(.1);
        }
      }else{
-       // One of five breeds. The straps of the backpack are its legs and the
+       // One of three breeds. The straps of the backpack are its legs and the
        // handle is its tail; lengths are in metres of a dog of size one.
-       int breed=int(fract(dye*7.3)*5.);
+       int breed=int(fract(dye*7.3)*3.);
        vec4 form=dogForm[breed],trim=dogTrim[breed];
        float size=form.x*(.95+.1*fract(dye*53.)),other=step(.5,fract(dye*29.));
        float mid=.375*form.y+.052*(1.-form.y),lower=mid-.375,ahead=.29*(form.z-1.);
-       float beat=dogGait[breed].x*gait.x;
+       float rhythm=float(int[3](3,4,2)[breed]),beat=rhythm*gait.x;
        vec3 neck=vec3(0.,.47+lower,.33+ahead);
        vec3 brow=vec3(0.,.61+lower+.01*pace*sin(beat),.42+ahead);
-       garment=vec4(37.,trim.x,float(breed),1.);
-       pigment=mix(dogCoat[breed],dogCoat[breed+5],other);
-       bare=mix(dogPatch[breed],dogPatch[breed+5],other);
+       garment=vec4(37.,trim.x,.05+.085*trim.y,1.);
+       pigment=mix(dogCoat[breed],dogCoat[breed+3],other);
+       bare=mix(dogPatch[breed],dogPatch[breed+3],other);
        if(kind==23.){
          if(position.x<0.)${hide}
          float t=clamp((position.y-1.349)/.119,0.,1.);
@@ -323,7 +296,8 @@ const loadPaint = `
          }else if(kind==26.){
            // Neck and chest, with a ruff on a long coat.
            float t=(position.y-1.239)/.287,z=position.z+.106,ruff=1.+.3*trim.x*sin(3.1*clamp(t,0.,1.));
-           p=vec3(position.x*(.78-.3*t)*mix(1.,form.w,1.-t)*ruff,.35+t*.25+z*.6,.15+t*.19+z*1.1*mix(1.,ruff,.6));
+           p=vec3(position.x*(.74-.3*t)*mix(1.,form.w,1.-t)*ruff,.36+t*.24-z*.62*ruff,.13+t*.2+z*.8*ruff);
+           n=vec3(n.x,.8*n.y-.6*n.z,.6*n.y+.8*n.z);
            p+=vec3(0.,lower,ahead);
            garment.w=2.;cloth=p-vec3(0.,mid,0.);
          }else if(kind==27.){
@@ -337,7 +311,7 @@ const loadPaint = `
            vec3 d=position-vec3(sign(position.x)*.121,1.298,.138);
            float s=sign(position.x),high=step(0.,d.y);
            // Pricked ears end in a point; the others hang beside the cheeks.
-           vec3 prick=vec3(s*(.036+.014*high)+d.x*1.15*(1.-.9*high),.048+.085*high,-.028+d.z*2.);
+           vec3 prick=vec3(s*(.04+.012*high)+d.x*1.2*(1.-.9*high),.044+.068*high,-.026+d.z*3.*(1.-.85*high));
            vec3 flop=vec3(s*mix(.084,.05,high)+d.x*.24,mix(-.052,.042,high),-.022+d.z*mix(5.,2.6,high));
            p=mix(flop,prick,trim.z);
            if(trim.z<.5)n=normalize(vec3(s,.15,d.z*30.));
@@ -353,13 +327,12 @@ const loadPaint = `
              line=vec2(cos(turn),sin(turn))*.078+vec2(.062,.058);
              along=vec2(sin(turn),-cos(turn));
            }else{
-             line=vec2(-.27*t,-.16*t+.17*t*t)*trim.w*2.;
+             line=vec2(-.27*t,-.16*t+.17*t*t);
              along=normalize(vec2(-.27,-.16+.34*t));
            }
            float thick=(.012+(.009+.036*trim.x)*bulge)*step(t,.99);
            vec2 up=vec2(-along.y,along.x);
-           float fringe=trim.w<.5&&sin(a)*up.y<0.?1.5:1.;
-           p=root+vec3(cos(a)*thick,(line.yx+up.yx*sin(a)*thick*fringe));
+           p=root+vec3(cos(a)*thick,(line.yx+up.yx*sin(a)*thick));
            n=vec3(cos(a),up.yx*sin(a));
            p.x+=.09*t*(trim.w>.5?.3:1.)*sin(shoes.w*9.+gait.z*50.)*(.45+.55*idle);
            garment.w=5.;cloth=vec3(a*.02,sin(a)*up.y,t*.25);
@@ -371,14 +344,12 @@ const loadPaint = `
            float u=afar?.8*(.5-.5*drum.x):(hind>.5?11.-ring:ring)/5.;
            float a=fract(joint.y)*8.*1.0472;
            vec2 round=afar?drum.yz:vec2(cos(a),sin(a));
-           // A large dog walks, one leg after the other. The others trot.
-           vec2 rhythm=dogGait[breed];
-           float order=rhythm.y>.55?.5*step(0.,s)+.25*(1.-hind):.5*abs(step(0.,s)-hind);
-           float f=fract(rhythm.x*gait.x/6.2832+order),swing=max(0.,(f-rhythm.y)/(1.-rhythm.y));
-           float reach=1.27*rhythm.y/(rhythm.x*size);
-           float step=reach*(f<rhythm.y?.5-f/rhythm.y:swing*swing*(3.-2.*swing)-.5)*pace;
+           // All of them trot, one diagonal pair after the other.
+           float f=fract(beat/6.2832+.5*abs(step(0.,s)-hind)),swing=max(0.,2.*f-1.);
+           float reach=.635/(rhythm*size);
+           float step=reach*(f<.5?.5-2.*f:swing*swing*(3.-2.*swing)-.5)*pace;
            float lift=.085*form.y*sin(3.1416*swing)*pace;
-           vec3 top=vec3(s*.062*form.w,mid+.01,mix(.2,-.2,hind)*form.z);
+           vec3 top=vec3(s*.058*form.w,mid+.01,mix(.2,-.19,hind)*form.z);
            vec3 foot=vec3(s*.05,.022+lift,top.z+step+mix(.0,-.03,hind));
            float t=min(1.,u/.8);
            p=mix(top,foot,t);
@@ -386,7 +357,7 @@ const loadPaint = `
            float fold=1.+1.6*sin(3.1416*swing)*pace;
            p.z+=form.y*fold*(hind>.5?.035*sin(6.2832*t)-.018*sin(3.1416*t):-.016*sin(6.2832*t)+.012*sin(3.1416*t));
            float girth=hind>.5?mix(.066,.021,smoothstep(.0,.62,t)):mix(.05,.021,smoothstep(.0,.6,t));
-           girth*=mix(1.,form.w,.5)*(1.+.3*trim.x*(1.-t));
+           girth*=mix(1.,form.w,.5)*(1.+.3*trim.x*(1.-t))*mix(.55,1.,min(1.,t*4.));
            if(u>.75){girth=.03;p.z+=.012;}
            if(u>.95){girth=0.;p.y-=.02;}
            p.xz+=round*girth*vec2(1.,1.+.35*(1.-t));
@@ -408,7 +379,6 @@ export const walkerVertex = `
  uniform vec4 faceCast[${castCount}];
  ${portraitProfile}
  ${dogBreeds}
- ${dogColours}
  attribute vec3 origin,axisScale,coatTint;
  attribute vec2 joint;
  attribute vec4 gait,legs,shoes,grip;
@@ -453,7 +423,7 @@ export const walkerVertex = `
    // Above one the walk becomes a run.
    float pace=min(1.,gait.y),run=max(0.,gait.y-1.);
    float prop=grade.z,gaze=grade.w;
-   bool load=prop>.5&&prop<3.5,ground=false,kid=axisScale.z<.8;
+   bool load=prop>.5&&prop<3.5,gift=prop==7.,ground=false,kid=axisScale.z<.8;
    // Occlusion, and the distance of hair from its roots.
    float shade=1.;
    // One portrait decides the build, age, hair and dress of the whole figure.
@@ -482,7 +452,7 @@ export const walkerVertex = `
    float drop=overcoat?.13+.17*dice2.z:skirt&&top>.5?.27:style<.27&&top<.5&&dice2.z>.6?.1:-.012;
    float padding=top>1.5?.9:top>.5?.94:style<.27?1.07:1.;
    bool seated=shoes.z<-.18;waiting=seated&&prop<5.5?1.:0.;
-   bool carrying=gait.w>=.62&&!seated&&!load&&prop<6.5;
+   bool carrying=gait.w>=.62&&!seated&&!load&&!gift;
    bool hat=haircut<mix(-.1,.36,cold);
    float cut=fract(haircut*7.31);
    bool bald=!hat&&woman<.5&&age>.45&&cut<.45;
@@ -494,8 +464,6 @@ export const walkerVertex = `
      mix(.92,.97,woman)+.11*heft,(.012+.05*heft)*age);
    float attention=seated?grip.z:0.;
    bool checking=prop==4.?abs(gaze)<.2:dice.z<(seated?.59:.17)&&!load&&prop!=5.&&prop<6.5&&run<.1&&!kid;
-   // Breath shows from just above freezing.
-   float steam=fabricReady&&!seated?smoothstep(.76,1.12,chill):0.,facing=0.;
    bool device=kind==40.||kind==41.,arm=kind==7.||kind==9.||device;
    float idle=1.-pace;
    float stride=cos(gait.x-.22)*side*pace;
@@ -508,7 +476,7 @@ export const walkerVertex = `
      p.x*=mix(mix(build.z,build.y,smoothstep(.93,1.12,p.y)),build.x,smoothstep(1.14,1.38,p.y));
      float chest=smoothstep(-.02,.1,p.z);
      p.z+=chest*(build.w*exp(-pow((p.y-1.1)*7.,2.))+.017*woman*exp(-pow((p.y-1.3)*13.,2.)));
-     if(!seated&&(kind==0.||kind==22.||kind==32.))p.y-=drop*(1.-smoothstep(.87,1.19,p.y));
+     if(!seated&&kind==0.)p.y-=drop*(1.-smoothstep(.87,1.19,p.y));
    }
    if(kind==0.){
      p.xz*=puff(p.y,padding);
@@ -548,8 +516,8 @@ export const walkerVertex = `
    // A child's head is larger for the body.
    if(face&&kid){p.xz*=1.2;p.y=1.51+(p.y-1.51)*1.2;}
    if(kind==9.){
-     bool glove=cold>.72&&dice2.z>.45;
-     pigment=glove?mix(vec3(.09,.085,.09),jacket*.6,step(.8,dice2.z)):limb;
+     bool glove=cold>.72&&dice2.z>.2;
+     pigment=glove?mix(vec3(.09,.085,.09),jacket*.6,step(.75,dice2.z)):limb;
      p.xz=vec2(side*.19,0.)+(p.xz-vec2(side*.19,0.))*(glove?1.1:.93);
      if(!glove)garment.x=19.5;
    }
@@ -563,8 +531,8 @@ export const walkerVertex = `
    if(!ground){
    ${wardrobePaint}
    // Carry the hem over the forward thigh without dragging the entire
-   // coat along with the leading leg. The welt pockets follow the cloth.
-   if(kind==0.||kind==22.||kind==32.){
+   // coat along with the leading leg. 
+   if(kind==0.){
      float drape=1.-smoothstep(.72,1.04,p.y);
      float reach=max(0.,.99-p.y);
      float lead=mix(-legs.z,-legs.x,smoothstep(-.095,.095,p.x));
@@ -591,8 +559,11 @@ export const walkerVertex = `
      // Shorts and bare legs in summer, tights under a skirt in winter.
      bool shorts=cold<.22&&dice.w<.45;
      if(skirt||shorts)garment.w=cold<.4?2.:3.;
-     if(garment.w==3.)pigment=vec3(.085,.08,.09);
-     float slim=garment.w>=2.?(1.-smoothstep(.55,.62,y))*.24+(skirt?.16:0.):.06*woman+.1*step(.5,dice2.y);
+     vec3 leather=cold>.5?(dice.y<.55?vec3(.062,.058,.06):dice.y<.8?vec3(.16,.1,.065):vec3(.2,.19,.18)):
+       dice.y<.35?vec3(.5,.5,.485):dice.y<.7?vec3(.06,.058,.06):vec3(.19,.115,.07);
+     // Tights under a skirt, and boots over them.
+     if(garment.w==3.){pigment=vec3(.085,.08,.09);bare=leather;}
+     float slim=garment.w>=2.?(1.-smoothstep(.55,.62,y))*(garment.w>2.5?.05+.1*smoothstep(.27,.36,y):.24)+(skirt?.12:0.):.05*woman+.07*step(.5,dice2.y);
      vec2 angles=side>0.?legs.xy:legs.zw;
      float hem=.852-max(0.,drop);
      if(kind==4.){
@@ -603,7 +574,7 @@ export const walkerVertex = `
        p.x*=mix(1.,build.z,smoothstep(.5,.85,y));
        shade=mix(.42,1.,smoothstep(-.02,.2,hem-y))*(1.-.4*max(0.,-n.x*side)*smoothstep(.3,.75,y));
      }else{
-       pigment=dice.y<.35?vec3(.5,.5,.485):dice.y<.7?vec3(.06,.058,.06):vec3(.19,.115,.07);
+       pigment=leather;
        // Toes point slightly outward.
        p.x+=side*.15*position.z;
        if(woman>.5)p.x=side*.088+(p.x-side*.088)*.9;
@@ -652,16 +623,16 @@ export const walkerVertex = `
        else if(prop==1.){if(side>0.)hold=vec4(1.,.27,mix(.93,.9,pace),mix(-.1,-.25,pace));}
        else if(prop==2.)hold=vec4(1.,side*.16,1.03,.34);
        else if(prop==3.){if(side>0.)hold=vec4(1.,.28,.93,.16);}
-       else if(prop>6.5&&(side>0.||fract(gait.z*41.7+gait.w*21.3)>=.45))hold=side>0.?vec4(1.,.27,.86,.03+.03*cos(gait.x)*pace):vec4(1.,-.26*build.z,.93,.1);
+       else if(gift&&side>0.)hold=vec4(1.,.27,.86,.03+.03*cos(gait.x)*pace);
        else if(run>.1);
        else if(checking&&side>0.)hold=vec4(1.,.055,mix(1.2,1.06,attention)+.012*stride,.285);
        else if(seated)hold=vec4(1.,side*.1,1.02,.27);
-       else if(checking)hold=vec4(idle,-.09,1.12,.2);
-       else if(cold>.45&&top<.5&&dice2.w>.62)hold=vec4(1.,side*.15*build.z,.925,.075);
-       else if(dice2.w<.3)hold=vec4(idle,-side*.075,1.17-side*.018,.2+side*.02);
-       else if(dice2.w<.48)hold=vec4(idle*step(0.,side*(dice2.z-.4)),side*.11,1.13+.05*talk,.27);
+       // One hand speaks for whoever stops to talk. The others go in the
+       // pockets, on the move or at least at rest.
+       else if(prop==8.&&side*(dice2.z-.4)>0.)hold=vec4(idle,side*.13,1.12+.05*talk,.25);
+       else if(cold>.45&&top<.5&&dice2.w>.16)hold=vec4(dice2.w>.55?1.:idle,side*.15*build.z,.925,.075);
        if(hold.x>0.){
-         bool pocket=!load&&prop<6.5&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
+         bool pocket=!load&&!(gift&&side>0.)&&cold>.45&&!seated&&hold.z<1.&&hold.x>.9&&free>.9;
          if(pocket&&kind==9.)${hide}
          // Analytic two-link reach. Keep the elbow behind the hand, with a
          // small outward bend so the sleeve clears the torso and backpack.
@@ -695,7 +666,6 @@ export const walkerVertex = `
      float turn=face?(checking?-.12:look):mix(.09,-${shoulderTwist},high)*cos(gait.x)*pace;
      if(seated)turn=mix(turn,grip.y*(face?1.:.22),attention);
      mat2 rot=mat2(cos(turn),sin(turn),-sin(turn),cos(turn));
-     facing=checking?-.12:look;
      p.xz=rot*p.xz;n.xz=rot*n.xz;
      float breath=sin(shoes.w*2.15+gait.z*37.);
      // Hips drop on the swinging side and the shoulders level them out.
@@ -707,7 +677,7 @@ export const walkerVertex = `
      p.y+=idle*.004*breath*smoothstep(1.,1.4,p.y)*free;
      p.x+=weight*smoothstep(.86,1.54,p.y)*free*(seated?.3:1.);
      // The body leans from the hip. What hangs below it stays upright.
-     float hang=kind==0.||kind==22.||kind==32.?smoothstep(.7,1.,p.y):1.;
+     float hang=kind==0.?smoothstep(.7,1.,p.y):1.;
      bend(p,n,${hipHeight},(lean+.012*idle*breath)*free*hang);
    }
    p.y+=shoes.z;
@@ -720,18 +690,6 @@ export const walkerVertex = `
    wPos=basis*p+origin;
    wPos.y+=dot(grade.xy,wPos.xz-origin.xz)*(1.-smoothstep(.15,.83,p.y));
    N=basis*n;
-   if(kind==32.&&steam>0.){
-     // Buttons are drawn on the cloth by now. Their front faces carry the breath.
-     float puffs=floor((1.24-position.y)/.098),row=1.174-.098*puffs;
-     float age=fract(shoes.w*.37+gait.z*17.-.07*puffs)/.55;
-     if(normal.z<.9||age>1.||kid||distance(cameraPosition,origin)>22.)${hide}
-     vec2 corner=sign(position.xy-vec2(.034,row));
-     float radius=.03+.1*age,far=.15+(.3-.12*pace)*sqrt(age);
-     wPos=origin+basis*vec3(-sin(facing)*far+.02*(puffs-1.5)*age,1.585-1.8*stoop*.1+(.05+.03*puffs)*age,cos(facing)*far+sin(stoop)*.4+lean*.65);
-     wPos+=radius*(corner.x*vec3(viewMatrix[0].x,viewMatrix[1].x,viewMatrix[2].x)+corner.y*vec3(viewMatrix[0].y,viewMatrix[1].y,viewMatrix[2].y));
-     garment=vec4(42.,.34*steam*pow(1.-age,1.4)*smoothstep(0.,.12,age),puffs,0.);
-     cloth=vec3(corner,age);pigment=vec3(.8,.82,.85);shade=1.;
-   }
    shading=vec2(shade,kind==1.?tint.y:joint.y);
    gl_Position=projectionMatrix*viewMatrix*vec4(wPos,1.);
  }`;
@@ -790,7 +748,6 @@ export const walkerSurface = `
    // A softer level leaves folds without the weave's noise.
    return texture2D(fabricSheet,uv,2.).r-(cell==2.?.491:cell==3.?.437:.399);
  }
- ${dogBreeds}
  float lattice(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float tuft(vec2 p){
    vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -799,41 +756,24 @@ export const walkerSurface = `
  // Share of the pixel that the surface covers.
  float opacity=1.;
  // The coat of a dog in locks that run back and down, its patches, eyes and nose.
- float pelt(inout vec3 dye,vec3 n,vec3 v,float range,out float relief){
-   int breed=int(garment.z);
-   float part=garment.w,fluff=garment.y,x=abs(cloth.x),h=cloth.y,z=cloth.z;
-   float marking=0.;
-   if(part==1.)marking=smoothstep(.1,-.6,n.y);
-   else if(part==2.)marking=smoothstep(.15,-.45,n.y+x*3.);
-   else if(part==3.)marking=max(smoothstep(.045,.07,z)*smoothstep(.0,-.02,h),1.-smoothstep(.006,.011,length(vec2(x-.022,h-.046))));
-   else if(part==5.)marking=smoothstep(.1,-.5,h)*.8;
-   else if(part==6.)marking=1.-smoothstep(.38,.62,h);
-   dye=mix(dye,bare,marking);
+ float pelt(inout vec3 dye,vec3 n,out float relief){
+   float part=garment.w,x=abs(cloth.x),h=cloth.y,z=cloth.z;
+   dye=mix(dye,bare,part==1.?smoothstep(.1,-.6,n.y):part==2.?smoothstep(.15,-.45,n.y+x*3.):
+     part==3.?smoothstep(.045,.07,z)*smoothstep(.0,-.02,h):part==5.?smoothstep(.1,-.5,h)*.8:
+     part==6.?1.-smoothstep(.38,.62,h):0.);
    vec2 lie=part>5.5?vec2(cloth.x+z,h*.3):part>4.5?vec2(cloth.x*3.,z):
      vec2(mix(h*.9-z*.45,cloth.x*1.1,abs(n.y)),z+h*.5);
-   bool curls=breed==4;
-   vec2 coarse=curls?vec2(z,h+cloth.x)*62.:lie*vec2(75.,13.),fine=curls?coarse*2.3+7.:lie*vec2(210.,30.);
-   float locks=tuft(coarse)*(1.-smoothstep(.4,1.4,fwidth(coarse.x)+fwidth(coarse.y))),
-     hairs=tuft(fine)*(1.-smoothstep(.4,1.4,fwidth(fine.x)+fwidth(fine.y)));
-   float fur=locks+.6*hairs;
-   dye*=1.+(.25+.55*fluff)*fur;
-   relief=(.0012+.005*fluff)*fur;
-   // The outline of a long coat breaks up into its tips.
-   float edge=max(0.,dot(n,v)),shag=part==3.||part==4.?.3*fluff:fluff;
-   if(range<26.)opacity=mix(1.,smoothstep(.0,.05+.2*shag,edge+.45*shag*(fur+.1)),step(.01,shag));
-   if(part==3.){
-     float tip=.05+.085*dogTrim[breed].y;
-     float eye=1.-smoothstep(.0085,.0115,length(vec2(x-.034,(h-.017)*1.15)));
-     eye*=step(-.01,z)*step(z,.062);
-     dye=mix(dye,vec3(.016,.011,.009),eye);
-     dye+=eye*(1.-smoothstep(.0016,.0032,length(vec2(cloth.x-sign(cloth.x)*.034+.003,h-.0205))))*.75;
-     float leather=smoothstep(tip-.017,tip-.012,z)*smoothstep(-.03,-.024,h);
-     dye=mix(dye,vec3(.018,.016,.016),leather);
-     dye*=1.-.6*smoothstep(.0035,.001,abs(h+.036))*smoothstep(.05,.07,z);
-     relief*=1.-max(eye,leather);
-     return .04+.3*max(eye,leather);
-   }
-   return .05;
+   lie*=vec2(95.,16.);
+   float fur=tuft(lie)*(1.-smoothstep(.4,1.4,fwidth(lie.x)+fwidth(lie.y)));
+   dye*=1.+(.2+.35*garment.y)*fur;
+   relief=(.001+.003*garment.y)*fur;
+   if(part!=3.)return .05;
+   float eye=(1.-smoothstep(.0085,.0115,length(vec2(x-.034,(h-.017)*1.15))))*step(-.01,z)*step(z,.062);
+   float leather=max(eye,smoothstep(garment.z-.017,garment.z-.012,z)*smoothstep(-.03,-.024,h));
+   dye=mix(dye,vec3(.017,.013,.012),leather);
+   dye*=1.-.6*smoothstep(.0035,.001,abs(h+.036))*smoothstep(.05,.07,z);
+   relief*=1.-leather;
+   return .04+.4*leather;
  }
  bool flesh=false;
  // The portrait with an expression of its own: it is sampled through small
@@ -868,34 +808,8 @@ export const walkerSurface = `
    float kind=garment.x,h=cloth.y,x=abs(cloth.x),relief=0.,gloss=0.;
    float focus=1.-smoothstep(14.,40.,range);
    float fres=pow(1.-clamp(dot(n,v),0.,1.),3.);
-   if(kind==42.){
-     // Breath in the cold, thin and ragged at the edge.
-     float drift=length(cloth.xy)+.5*tuft(cloth.xy*1.7+garment.z*9.+cloth.z*2.)+.25*tuft(cloth.xy*4.-cloth.z*3.);
-     opacity=garment.y*(1.-smoothstep(.1,.95,drift));
-     n=vec3(0.,1.,0.);
-     return 0.;
-   }
-   if(kind==43.){
-     // Plain paper: a carrier bag, or a present with its ribbon.
-     vec3 a=abs(cloth);
-     if(garment.z>.5){
-       float dots=garment.y<.4?smoothstep(.5,.42,length(fract(cloth.zy*vec2(4.,3.)+.25*cloth.x)-.5)):
-         garment.y<.7?step(.5,fract(cloth.y*3.+cloth.z*3.)):0.;
-       dye=mix(dye,mix(dye,vec3(.62,.56,.42),.55),dots*focus);
-       float ribbon=max(step(a.z,.13),step(a.y,.16)*step(a.y,.9));
-       dye=mix(dye,bare,ribbon);
-       gloss=.1+.25*ribbon;
-     }else{
-       dye*=1.-.25*smoothstep(.02,.0,abs(a.z-.62))*focus;
-       dye*=.86+.2*smoothstep(-1.,1.,cloth.y);
-       dye*=1.-.4*smoothstep(.86,.98,cloth.y);
-       relief=.004*sin(cloth.y*9.+cloth.z*7.+3.*sin(cloth.z*4.));
-     }
-     n=emboss(n,relief*focus);
-     return gloss;
-   }
    if(kind==37.){
-     float sheen=pelt(dye,n,v,range,relief);
+     float sheen=pelt(dye,n,relief);
      n=emboss(n,relief*focus);
      return sheen;
    }
@@ -962,6 +876,7 @@ export const walkerSurface = `
      if(kind==15.)opacity=smoothstep(1.485,1.503+.005*sin(flow*2.7)+.003*sin(flow*7.),h+fwidth(h)*.5);
    }else if(kind==4.){
      if(garment.w==2.&&h<.565){dye=bare;flesh=true;return .04;}
+     if(garment.w==3.&&h<.31)dye=bare*(.8+.2*smoothstep(.0,.006,.31-h));
      float bunch=exp(-pow((h-.5)*9.,2.))+.9*exp(-pow((h-.13)*15.,2.))+.5*smoothstep(.68,.85,h);
      relief=.003*bunch*sin(h*64.+cloth.z*(h>.3?38.:9.)+2.*sin(cloth.x*31.+h*17.))*step(garment.w,1.5);
      relief+=.0016*sin(cloth.z*22.+h*5.)*step(garment.w,1.5);
