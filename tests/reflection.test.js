@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import { reflectBank, reflectGrove } from "../reflected-bank.js";
 import { updateReflection, reflectionUniforms } from "../reflection.js";
-import { daylight } from "../lighting.js";
+import { daylight, setSkyTime } from "../lighting.js";
 
 const scene = new T.Scene();
 const water = new T.Mesh(new T.PlaneGeometry(10, 10));
@@ -90,6 +90,11 @@ assert.equal(draws, 5);
 camera.lookAt(0, 0, -20);
 render(175);
 assert.equal(draws, 6);
+setSkyTime(Date.parse("2026-06-21T18:30Z"));
+render(200);
+assert.equal(draws, 6, "a moving sun does not force a capture every frame");
+render(270);
+assert.equal(draws, 7, "a moving sun refreshes the water");
 console.log(
   "Mirror terrain, shared tree transforms, mipmaps, stationary orbit and camera cuts passed",
 );

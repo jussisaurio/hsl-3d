@@ -1,5 +1,6 @@
 import * as T from "three";
-import { daylight, skyEpoch } from "./lighting.js";
+import { daylight, sky, skyEpoch } from "./lighting.js";
+import { gradeGLSL, shaftUniforms } from "./sun-shafts.js";
 
 // Keep one source-resolution sample before lighting and sharpening.
 // The next frame never feeds an earlier reconstruction back into itself.
@@ -11,6 +12,8 @@ uniform highp sampler2D currentDepth;
 uniform mat4 previousClip;
 uniform vec2 size, linearize;
 uniform bool valid;
+uniform float dayShare;
+${gradeGLSL}
 varying vec2 uvScreen;
 void main(){
   vec2 p=uvScreen;
@@ -62,11 +65,12 @@ void main(){
     }
   }
   vec4 filtered=.25*(texture2D(glow,p+dx)+texture2D(glow,p-dx)+texture2D(glow,p+dy)+texture2D(glow,p-dy));
-  vec3 scatter=texture2D(wide,p).rgb;
+  vec4 far=texture2D(wide,p);
+  vec3 scatter=far.rgb;
   color*=vec3(1.)-filtered.a*(daylight?vec3(.84,.80,.72):vec3(.65,.66,.69));
   vec3 spill=daylight?.045*filtered.rgb+.117*scatter:.21*filtered.rgb+.68*scatter;
   color+=spill*max(1.-color,0.);
-  gl_FragColor=vec4(color,1.);
+  gl_FragColor=vec4(grade(color,far.a,dayShare),1.);
 }`;
 const capture = `
 uniform sampler2D currentImage;
@@ -101,6 +105,8 @@ export function temporalCity(scale = 0.75) {
     hasImage = false;
   const u = {
     daylight,
+    dayShare: sky.dayMix,
+    ...shaftUniforms,
     glow: { value: null },
     wide: { value: null },
     currentImage: { value: null },

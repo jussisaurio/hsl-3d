@@ -49,7 +49,7 @@ try {
       ];
       if (versions[0] === versions[1]) throw Error("Identical modules");
       const T = await import("/node_modules/.vite/deps/three.js");
-      (await import("/lighting.js")).daylight.value = true;
+      (await import("/lighting.js")).setFixedLight(true);
       const renderer = new T.WebGLRenderer({ antialias: false });
       renderer.sceneSamples = compact ? 0 : 4;
       const gl = renderer.getContext(),

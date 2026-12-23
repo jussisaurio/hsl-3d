@@ -325,7 +325,7 @@ const plugin = {
           "float contact(){",
           "uniform bool skipContact; float contact(){ if(skipContact)return 0.;",
         )
-        .replace("    daylight,", "    daylight,skipContact:{value:false},")
+        .replace("    dayShare: sky.dayMix,", "    dayShare: sky.dayMix,skipContact:{value:false},")
         .replace(
           "    full.setSize",
           '    uniforms.skipContact.value=window.cut==="ao"; full.setSize',

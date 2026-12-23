@@ -14,6 +14,22 @@ function fixture() {
   return { sky, calls, pass: (ms) => (time += ms) };
 }
 
+test("the toggle crosses twilight before the fixed rig takes over", () => {
+  const steps = [];
+  const fixed = [];
+  const sky = createSkyClock({ now: () => noon, fixed: (day) => fixed.push(day), place() {},
+    cross: () => (t) => { steps.push(t); return true; } });
+  sky.cross(false, 0);
+  assert.equal(sky.mode, "night");
+  assert(sky.moving);
+  sky.sample(1100);
+  assert.equal(steps[0], 0.5);
+  assert.deepEqual(fixed, []);
+  sky.sample(2200);
+  assert.deepEqual(fixed, [false]);
+  assert.equal(sky.moving, false);
+});
+
 test("live follows the wall clock at a bounded rate and fixed light ignores it", () => {
   const { sky, calls, pass } = fixture();
   sky.live();

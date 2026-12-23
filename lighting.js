@@ -66,6 +66,27 @@ export function setFixedLight(day) {
   return publish([...referenceSun], 90, day ? 1 : 0, day ? 0 : 1, 1, 0);
 }
 
+// Lower or raise the sun between the current sky and a fixed rig. Both ends
+// meet the rig's own light, so the last step into it is not visible.
+export function sunCrossing(day) {
+  const [x, y, z] = sky.sunRay.value, turn = 0.7;
+  const degrees = (v) => (v * 180) / Math.PI;
+  const home = Math.atan2(referenceSun[2], referenceSun[0]), high = degrees(Math.asin(referenceSun[1]));
+  const from = sky.dayMix.value ? degrees(Math.asin(y)) : -13;
+  const start = sky.dayMix.value ? Math.atan2(z, x) : home - turn;
+  const to = day ? high : -13;
+  const end = day ? home : start + turn;
+  const angle = day ? Math.atan2(Math.sin(end - start), Math.cos(end - start)) : end - start;
+  celestial.moonRay.value = [0, -1, 0];
+  return (t) => {
+    const elevation = from + (to - from) * t, e = (elevation * Math.PI) / 180, a = start + angle * t;
+    const ray = [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
+    const aligned = ray.reduce((sum, v, i) => sum + v * referenceSun[i], 0);
+    return publish(ray, elevation, dayShare(elevation), lampShare(elevation),
+      Math.min(0.99, Math.max(0, (aligned - 0.95) / 0.05)), 0);
+  };
+}
+
 // Place the sun, moon and stars where they are above Helsinki at `ms`.
 export function setSkyTime(ms) {
   const ray = sunDirection(ms);

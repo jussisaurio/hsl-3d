@@ -62,7 +62,7 @@ import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from ".
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
-import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, sky } from "./lighting.js";
+import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, sunCrossing } from "./lighting.js";
 import {
   atmosphereGLSL,
   facadeTexture,
@@ -1064,6 +1064,14 @@ function relight() {
 export function setDaylight(day) {
   setFixedLight(day);
   relight();
+}
+export function crossCity(day) {
+  const step = sunCrossing(day);
+  return (t) => {
+    const changed = step(t);
+    if (changed) relight();
+    return changed;
+  };
 }
 // Returns whether anything cached from the previous sky is now stale.
 export function setCityTime(ms) {

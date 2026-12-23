@@ -27,9 +27,9 @@ try {
         value: compact ? 4 : 8,
       });
       const { vegetation } = await import("/vegetation.js");
-      const { daylight } = await import("/lighting.js");
+      const { setFixedLight } = await import("/lighting.js");
       const T = await import("/node_modules/.vite/deps/three.js");
-      daylight.value = true;
+      setFixedLight(true);
       const renderer = new T.WebGLRenderer({ antialias: false });
       renderer.sceneSamples = compact ? 0 : 4;
       renderer.setClearColor(0xa6c8ed);

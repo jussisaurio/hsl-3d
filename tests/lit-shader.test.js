@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { litCompile, litSource } from "../lit-shader.js";
-import { inTwilight, lampsLit, setFixedLight, setSkyTime, sky, skyEpoch, daylight } from "../lighting.js";
+import { sunCrossing, inTwilight, lampsLit, setFixedLight, setSkyTime, sky, skyEpoch, daylight } from "../lighting.js";
 import { dayShare, lampShare, skyPalette } from "../domain/sky-palette.js";
 import { parseHelsinki } from "../domain/helsinki-day.js";
 
@@ -49,6 +49,24 @@ test("fixed rigs use one pass and keep the original calibration", () => {
   setFixedLight(false);
   assert.equal(daylight.value, false);
   assert.equal(inTwilight(), false);
+});
+
+test("a crossing meets both fixed rigs without a jump", () => {
+  setFixedLight(true);
+  const dusk = sunCrossing(false), ray = [...sky.sunRay.value];
+  dusk(0);
+  sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-9));
+  assert.deepEqual(sky.sunLight.value, [1, 1, 1]);
+  assert.equal(sky.dayMix.value, 1);
+  dusk(0.87);
+  assert.equal(inTwilight(), true);
+  dusk(1);
+  assert.equal(sky.dayMix.value, 0);
+  setFixedLight(false);
+  const dawn = sunCrossing(true);
+  dawn(1);
+  setFixedLight(true);
+  sky.sunRay.value.forEach((v, i) => assert(Math.abs(v - ray[i]) < 1e-9));
 });
 
 test("cached scenery only expires when the sky visibly changes", () => {

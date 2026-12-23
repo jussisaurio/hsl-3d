@@ -1,6 +1,6 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, skyEpoch } from "./lighting.js";
 import { heightAt } from "./terrain.js";
 
 // Cache the harbour as seen from below sea level. Projecting each sample
@@ -25,6 +25,7 @@ let buffer,
   stamp = -Infinity,
   checked = -Infinity,
   lit,
+  sky,
   visible = false,
   refresh = 0;
 export function invalidateReflection() {
@@ -88,7 +89,9 @@ export function updateReflection(
   // Capture immediately after a cut. Small rotations can reuse the 10%
   // overscan until the next moving-frame update, even at a fixed eye point.
   const changed =
-    !strength.value || lit !== daylight.value || resized || turned < 0.996;
+    !strength.value || lit !== daylight.value || resized || turned < 0.996 ||
+    // Follow a moving sun closely enough to hide the steps.
+    (sky !== skyEpoch() && now - stamp > 90);
   strength.value = 1 - T.MathUtils.smoothstep(range, 640, 1000);
   if (compact && !changed && now - stamp < 180) return;
   if (
@@ -102,6 +105,7 @@ export function updateReflection(
   if (refresh) refresh = compact ? 0 : refresh - 1;
   stamp = now;
   lit = daylight.value;
+  sky = skyEpoch();
   old.copy(camera.position);
   lastRotation.copy(camera.quaternion);
   buffer ??= new T.WebGLRenderTarget(compact ? 224 : 640, compact ? 160 : 384, {

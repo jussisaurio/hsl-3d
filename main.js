@@ -57,8 +57,6 @@ import { compactDevice, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
 import { planGlazing, renderGlazing } from "./glazing.js";
-import { memorial } from "./keisarinnankivi.js";
-import { market } from "./market.js";
 import { cameraRig, sightline } from "./presentation/camera-rig.js";
 import { rideCut, rideBearing, rideAnchor } from "./ride-framing.js";
 import { updateVehicleEnvironment } from "./vehicle-reflections.js";
@@ -123,6 +121,7 @@ import {
   nearbyObstacles,
   setDaylight,
   setCityTime,
+  crossCity,
 } from "./world.js";
 import { createSkyClock } from "./application/sky-clock.js";
 import { parseHelsinki } from "./domain/helsinki-day.js";
@@ -190,6 +189,14 @@ const skyClock = createSkyClock({
     dressCity();
     return changed;
   },
+  cross(day) {
+    const step = crossCity(day);
+    return (t) => {
+      const changed = step(t);
+      dressCity();
+      return changed;
+    };
+  },
   changed: () => dial?.render(),
 });
 // Browser automation compares images. Keep its light independent of the
@@ -243,7 +250,10 @@ else if (savedLight === "live") skyClock.live();
 else skyClock.fixed(savedLight === "day");
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
-  skyClock.fixed(day);
+  // Image checks and reduced motion switch at once.
+  if (navigator.webdriver || matchMedia("(prefers-reduced-motion: reduce)").matches) skyClock.fixed(day);
+  else skyClock.cross(day, performance.now());
+  wake();
   saveLight(day ? "day" : "night");
 };
 const recordingReady = connect(replayCrossing, ridePlan, query.get("from"));
@@ -1308,7 +1318,14 @@ function startMap(restore) {
   harbor(terrainLayer);
   mapLoop.start(() => {
     prepareAssets();
-    setTimeout(() => { bazaar = market(terrainLayer); }, 0);
-    setTimeout(() => { terrainLayer.add(memorial()); }, 0);
+    import("./market.js").then(({ market }) => {
+      bazaar = market(terrainLayer);
+      bazaar.visible = daylight.value;
+      wake();
+    }).catch(error => console.warn("Market unavailable", error));
+    import("./keisarinnankivi.js").then(({ memorial }) => {
+      terrainLayer.add(memorial());
+      wake();
+    }).catch(error => console.warn("Memorial unavailable", error));
   });
 }

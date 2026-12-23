@@ -355,5 +355,5 @@ console.log(Object.keys(files).length, "files,", paths.length-assets.length, "un
 // rejects it. A nonzero exit still stops the deployment script.
 // The release of 21 December 2026 opened with 480190 bytes. Hold that line.
 // Load new features on demand instead of raising the limit.
-const scriptLimit = 481000;
+const scriptLimit = 480190;
 if (scriptBytes > scriptLimit) throw Error("Opening JavaScript exceeded " + scriptLimit + " gzip bytes");

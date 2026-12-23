@@ -173,7 +173,7 @@ Visit [the Academic Bookstore](http://localhost:5173/?esplanadi=day&view=kirjata
 
 ## Sky
 
-The scene opens with the current light over Helsinki. The sun, moon and bright stars follow their computed positions, so shadows move and the lamps come on at dusk. Select the clock to open the sky dial. On a phone, open **Side trips**, **Weather room**, then **Sun, moon & time of day**. Drag through the day, pick a season or play 24 hours in one sweep. The dial changes only the light. Vehicles stay live. The Day and Night button still selects the two fixed looks.
+The scene opens with the current light over Helsinki. The sun, moon and bright stars follow their computed positions, so shadows move and the lamps come on at dusk. Select the clock to open the sky dial. On a phone, open **Side trips**, **Weather room**, then **Sun, moon & time of day**. Drag through the day, pick a season or play 24 hours in one sweep. The dial changes only the light. Vehicles stay live. The Day and Night button sets or raises the sun, then holds one of the two fixed looks. On desktop, a low sun casts shafts past buildings and the final image gets a light colour grade.
 
 Link to a moment with `?sky=`: [today at 16:00](http://localhost:5173/?sky=16:00), [midsummer sunset over the harbour](http://localhost:5173/?harbor=day&view=waterline&sky=2026-06-21T22:35) or `?sky=live`. Times are Helsinki time.
 

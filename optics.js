@@ -2,6 +2,7 @@ import {renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
+import { aimShafts, gradeGLSL, shaftGLSL, shaftUniforms } from "./sun-shafts.js";
 
 // The map uses display-referred materials everywhere, including when its
 // destination is an offscreen render target. Keep Three's basic props in
@@ -94,23 +95,29 @@ void main(){
  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)sum+=texture2D(glow,st+vec2(float(x),float(y))*tap);
  gl_FragColor=sum/9.;
 }`;
+// The widest blur carries sun shafts in its otherwise unused alpha.
+const scatterBlur = blur
+  .replace("void main(){", shaftGLSL + "\nvoid main(){")
+  .replace("gl_FragColor=sum/9.;", "gl_FragColor=vec4(sum.rgb/9.,shafts(st));");
 const finish = `
 uniform sampler2D frame,glow,wide;
 uniform float dayShare;
 ${sourceUV}
+${gradeGLSL}
 varying vec2 st;
 void main(){
  vec3 c=texture2D(frame,sourceUV(st)).rgb;
  vec2 dx=vec2(1.,1.)*pixel*1.35;
  vec2 dy=vec2(dx.x,-dx.y);
  vec4 filtered=.25*(texture2D(glow,st+dx)+texture2D(glow,st-dx)+texture2D(glow,st+dy)+texture2D(glow,st-dy));
- vec3 scatter=texture2D(wide,st).rgb;
+ vec4 far=texture2D(wide,st);
+ vec3 scatter=far.rgb;
  vec3 micro=.25*(texture2D(frame,sourceUV(st+dx)).rgb+texture2D(frame,sourceUV(st-dx)).rgb+texture2D(frame,sourceUV(st+dy)).rgb+texture2D(frame,sourceUV(st-dy)).rgb);
  c+=clamp((c-micro)*.15,-.026,.026);
  c*=vec3(1.)-filtered.a*mix(vec3(.65,.66,.69),vec3(.84,.80,.72),dayShare);
  vec3 spill=mix(.21*filtered.rgb+.68*scatter,.045*filtered.rgb+.117*scatter,dayShare);
  c+=spill*max(1.-c,0.);
- gl_FragColor=vec4(c,1.);
+ gl_FragColor=vec4(grade(c,far.a,dayShare),1.);
 }`;
 // Exact texel copy for the portrait viewport and the adaptive fallback.
 // The input texture is already display-referred.
@@ -145,6 +152,7 @@ function createPipeline(samples, portrait = false) {
     depthScale: { value: new T.Vector2() },
     glow: { value: half.texture },
     wide: { value: wide.texture },
+    ...shaftUniforms,
   };
   const camera = new T.Camera();
   function pass(fragmentShader, params = uniforms) {
@@ -167,7 +175,7 @@ function createPipeline(samples, portrait = false) {
   const tap1 = { value: new T.Vector2() },
     tap2 = { value: new T.Vector2() };
   const blur1 = pass(blur, { glow: uniforms.glow, tap: tap1 }),
-    blur2 = pass(blur, { glow: { value: halo.texture }, tap: tap2 });
+    blur2 = pass(scatterBlur, { ...uniforms, glow: { value: halo.texture }, tap: tap2 });
   return (renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) => {
     // Keep storage stable across gestures. Direct draws occupy the
     // lower-left viewport. Only moving terrain consumes the guard band.
@@ -197,6 +205,7 @@ function createPipeline(samples, portrait = false) {
     uniforms.depthScale.value.set(m[11], m[15]);
     tap1.value.set(2 / w, 2 / h);
     tap2.value.set(8 / w, 8 / h);
+    aimShafts(view);
     renderer.setRenderTarget(half);
     renderer.render(capture, camera);
     renderer.setRenderTarget(halo);
