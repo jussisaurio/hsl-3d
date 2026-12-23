@@ -1092,6 +1092,7 @@ const paintShader = new T.ShaderMaterial({
  gl_FragColor=vec4(c,1.);
  gl_FragColor=sRGBTransferOETF(gl_FragColor);
  #ifndef PREVIEW
+ gl_FragColor.rgb=shown(gl_FragColor.rgb);
  if(daylight&&skyParams.y>0.){
    // Match the low-sun veil that airlight lays over the street.
    float facing=pow(max(0.,dot(-v,sun)),6.);

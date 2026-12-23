@@ -9,6 +9,9 @@ import { snowCover, snowing } from "./snow.js";
 // Moving views may draw fewer pixels than they show. Scale every footprint
 // by that share, so filters and level of detail follow the shown pixel and
 // a facade does not change when the view settles.
+// ?off=tone,shops,... leaves out single parts of the light, to time them.
+const off = new URLSearchParams(globalThis.location?.search).get("off")?.split(",");
+export const cut = (part) => !!off?.includes(part);
 export const detailScale = { value: 1 };
 const shared = { daylight, ...sky, ...celestial, snowCover, detailScale };
 const declarations = `
@@ -22,6 +25,22 @@ float sunHit=.3,sunUsed=.3;
 // Share of the colour that is already reflected or emitted light.
 float selfLit=0.;
 #define sunVector (daylight?sunRay:${sunGLSL})
+// The one tone for everything outdoors, from streets to vehicles. By day it
+// rolls the brightest channel off and carries the others with it. Rolling
+// each off by itself turns every sunlit plaster to the same cream.
+vec3 shown(vec3 c){
+ if(daylight){
+  c=max(vec3(.008),1.116*c-vec3(.066,.058,.046)*skyLight);
+  float peak=max(c.r,max(c.g,c.b)),over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
+  return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
+ }
+ c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
+ // Amber lamps over blue skylight sum to magenta in display colour.
+ // Real eyes and film both read that mixture as neutral stone.
+ c.g+=.62*min(max(0.,.5*(c.r+c.b)-c.g),.096*(c.r+c.g+c.b));
+ vec3 over=max(c-.78,0.);
+ return c-over+over/(1.+over*4.4);
+}
 // Ground offset of a shadow for each metre of height. Contact shadow cards
 // leave room for this much; the depth map carries longer ones.
 vec2 sunThrow(){

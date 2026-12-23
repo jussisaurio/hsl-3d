@@ -3,8 +3,7 @@ import * as T from "three";
 // Snap the field to a two-metre world lattice, preserving samples across
 // the 85 m camera moves that refresh the street furniture.
 const size = 192,
-  step = 2,
-  reach = 18;
+  step = 2;
 const data = new Uint8Array(size * size * 4),
   sums = new Float32Array(data.length);
 const map = new T.DataTexture(data, size, size, T.RGBAFormat);
@@ -14,6 +13,27 @@ export const lampUniforms = {
   lampField: { value: map },
   lampCorner: { value: new T.Vector2(1e6, 1e6) },
 };
+
+// Lit shop fronts share the field. Each tile lists points along its street
+// level walls: x, height of the light and z in metres, then its strength.
+const fronts = new Map();
+export const shops = { stale: false };
+export function lightShops(key, records, texels) {
+  shops.stale = true;
+  if (!records) return fronts.delete(key);
+  const points = [];
+  for (let i = 0; i < records.length; i += texels * 4) {
+    const [x, z, y, seed, alongX, alongZ, width, height] = records.subarray(i, i + 8);
+    // The facade shader opens shops under the same condition.
+    if (!(height > 10.5) || records[i + 11] % 1 >= 0.015) continue;
+    const n = Math.floor(width / 5);
+    for (let k = 0; k < n; k++) {
+      const at = ((k + 0.5) * width) / n;
+      points.push(x + alongX * at, y + 5, z + alongZ * at, 0.7 + 0.8 * ((seed * 37 + k * 0.618) % 1));
+    }
+  }
+  fronts.set(key, new Float32Array(points));
+}
 
 export function relight(x, z, points, count) {
   const left = Math.floor(x / step) * step - size,
@@ -25,14 +45,21 @@ export function relight(x, z, points, count) {
       v = points[i + 2] - top,
       h = points[i + 1];
     if (
-      u < -reach ||
-      v < -reach ||
-      u > 2 * size + reach ||
-      v > 2 * size + reach
+      u < -18 ||
+      v < -18 ||
+      u > 2 * size + 18 ||
+      v > 2 * size + 18
     )
       continue;
     addLamp(u, v, h);
   }
+  shops.stale = false;
+  for (const points of fronts.values())
+    for (let i = 0; i < points.length; i += 4) {
+      const u = points[i] - left, v = points[i + 2] - top;
+      if (u > 0 && v > 0 && u < 2 * size && v < 2 * size)
+        addLamp(u, v, points[i + 1], 8, 20, points[i + 3]);
+    }
   data.fill(0);
   for (let start = 0; start < data.length; start += size * 4)
     packRow(start, start + size * 4);
@@ -42,7 +69,7 @@ export function relight(x, z, points, count) {
 
 // Keep the hot loops small. A camera cut can be the first call with
 // a full field of lights, after an empty or sparsely lit overview.
-function addLamp(u, v, h) {
+function addLamp(u, v, h, reach = 18, spread = 55, power = 1) {
   const endX = Math.min(size - 1, Math.floor((u + reach) / step)),
     endZ = Math.min(size - 1, Math.floor((v + reach) / step));
   for (let b = Math.max(0, Math.floor((v - reach) / step)); b <= endZ; b++)
@@ -52,7 +79,7 @@ function addLamp(u, v, h) {
         d2 = dx * dx + dz * dz;
       if (d2 >= reach * reach) continue;
       const fade = 1 - d2 / (reach * reach),
-        w = (fade * fade) / (1 + d2 / 55);
+        w = (power * fade * fade) / (1 + d2 / spread);
       const k = 4 * (b * size + a);
       sums[k] += dx * w;
       sums[k + 1] += dz * w;
@@ -81,6 +108,8 @@ export const lampGLSL = `
 uniform sampler2D lampField;
 uniform vec2 lampCorner;
 vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
+ float away=length(p.xz-cameraPosition.xz);
+ if(away>96.)return vec3(0.);
  vec2 uv=(p.xz-lampCorner)/384.;
  if(any(lessThan(uv,vec2(.01)))||any(greaterThan(uv,vec2(.99))))return vec3(0.);
  vec4 sampleLight=textureLod(lampField,uv,0.);
@@ -92,7 +121,7 @@ vec3 localLamp(vec3 p,vec3 n,vec3 viewDir,float gloss){
  // The field stores the horizontal falloff. Add the vertical part, so a wall
  // is brightest beside the lamp and its light dies before the next one.
  weight*=1.75/(1.+.03*dy*dy);
- weight*=1.-smoothstep(59.,96.,length(p.xz-cameraPosition.xz));
+ weight*=1.-smoothstep(59.,96.,away);
  vec3 l=normalize(vec3(delta.x,max(.2,dy),delta.y));
  float diffuse=max(0.,dot(n,l));
  float shine=max(0.,dot(reflect(-viewDir,n),l));

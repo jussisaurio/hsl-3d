@@ -1,4 +1,5 @@
 import { snowGLSL } from "./snow.js";
+import { cut } from "./lit-shader.js";
 import { surveyVariant } from "./domain/survey-landmarks.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -13,7 +14,7 @@ import { jettyGLSL } from "./jetty.js";
 import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";
 import {roofSurveyGLSL,roofSurveyUniforms} from "./roof-survey.js";
-import {lampGLSL,lampUniforms} from "./street-irradiance.js";
+import {lampGLSL,lampUniforms,lightShops} from "./street-irradiance.js";
 import { decodeMap } from "./decode-map.js";
 import { retainZoom, uploadSlot } from "./uploads.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -84,9 +85,9 @@ void main(){
  vec2 coord=(world.xz-origin+1.6*n.xz)/${tileSize}.;
  float blocker=textureLod(horizon,coord,0.).r*255.;
  float openSky=smoothstep(-1.5,2.,world.y+2.-blocker);
- // Back-facing surfaces cannot receive direct sun. Skip all four depth taps.
+ // A surface that faces away reads no depth, but must record that it is unlit.
  float sun=max(dot(n,sunVector),0.);
- if(sun>0.)sun*=.04+.96*exposureAt(world,n,openSky);
+ sun*=.04+.96*exposureAt(world,n,openSky);
  float ambient=1.-.19*smoothstep(0.,18.,blocker-world.y);
  if(wallId>=0.){
    gl_FragColor=vec4(airlight(eye,facade(wallId,world,n,view,sun>0.?sun/max(.02,dot(n,sunVector)):0.,ambient)),1.);
@@ -410,6 +411,7 @@ export function mountMunicipal(entry, parts, map, atlas) {
   for (const part of parts) part.photo ??= aerialTexture(part.bitmap);
   entry.city = [];
   entry.walls = mergeRecords(parts);
+  if (!cut("shops")) lightShops(entry.key, entry.walls.image.data, recordTexels);
   for (const [part, { vertices, indices, boxes, blob, small, normals, min, max, center, radius, photo, wall }] of parts.entries()) {
       openFronts(entry.key, { vertices, wall });
       const geo = new T.BufferGeometry();
@@ -467,6 +469,7 @@ export function disposeMunicipal(entry) {
   entry.copper?.dispose();
   entry.walls?.dispose();
   entry.walls = null;
+  lightShops(entry.key);
   for (const mesh of entry.city || []) {
     mesh.userData.fetch?.abort();
     mesh.userData.source = null;

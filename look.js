@@ -136,40 +136,27 @@ vec3 airlight(vec3 eye, vec3 color) {
    // From the street, set the far end of a block apart from its corner.
    haze=1.-(1.-haze)*exp2(-rangeXZ*.00042*(1.-smoothstep(40.,320.,cameraPosition.y)));
    color*=relight();
-   // Shade is lit by what it faces: roofs and streets by blue sky, walls
-   // half by warm paving, soffits by nothing else. Surfaces without their
-   // own sun term keep the default exposure in between.
+   // Shade is lit by what it faces: ground by blue sky, walls also by the
+   // bright street and the sunlit side opposite. Materials already tint
+   // their fill blue. Surfaces without a sun term get a middle exposure.
    float lit=smoothstep(0.,.58,sunHit);
    vec2 p=(cameraPosition-eye).xz;
    float up=upward(eye);
-   vec3 shade=mix(vec3(.80,.745,.72),vec3(.64,.655,.70),up);
+   vec3 shade=mix(vec3(1.32,1.28,1.24),vec3(.75,.79,.875),up);
    // The street throws its warm light a few storeys up.
-   shade+=vec3(.21,.15,.07)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
-   color*=mix(mix(shade,vec3(1.13,1.07,.98),lit),vec3(1.),selfLit);
+   shade+=vec3(.42,.32,.19)*(1.-up)*exp2(-.13*max(0.,cameraPosition.y-eye.y));
+   color*=mix(mix(shade,vec3(1.16,1.095,1.),lit),vec3(1.),selfLit);
    // Broken cloud cover projected in world coordinates across tile boundaries.
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
    color*=mix(vec3(1.02,1.,.968),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
-   color=max(vec3(.008),1.116*color-vec3(.066,.058,.046)*skyLight);
+   color=shown(color);
    // Looking into a low sun, the lit air hides the far end of the street.
    if(skyParams.y>0.){
    float forward=pow(max(0.,dot(ray,sunRay)),6.);
    float low=(1.-smoothstep(60.,420.,cameraPosition.y))*(1.-smoothstep(.2,.8,abs(ray.y)));
    haze=1.-(1.-haze)*exp2(-rangeXZ*skyParams.y*low*(.0006+.0036*forward));
    }
-   // Roll the brightest channel off and carry the others with it. Rolling
-   // each one off by itself turns every sunlit plaster to the same cream.
-   float peak=max(color.r,max(color.g,color.b)),over=max(peak-.7,0.);
-   float top=peak-over+over/(1.+over*2.5);
-   color=mix(color*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
- }else{
-   color=max(vec3(.006),color*vec3(1.065,1.072,1.14)-vec3(.025,.022,.021));
-   // Amber lamps over blue skylight sum to magenta in display colour.
-   // Real eyes and film both read that mixture as neutral stone.
-   float mauve=max(0.,.5*(color.r+color.b)-color.g);
-   color.g+=.62*min(mauve,.096*(color.r+color.g+color.b));
-   vec3 excess=max(color-.78,vec3(0.));
-   color=min(color,vec3(.78))+excess/(1.+excess*4.4);
- }
+ }else color=shown(color);
  return mix(color,horizonColor(ray),haze);
 }
 `;

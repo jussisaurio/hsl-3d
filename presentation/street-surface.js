@@ -303,7 +303,7 @@ export function mountStreetSurface(entry, data, common) {
    damp(c,eyeVector,ripple,gloss,wear+.48*patches+.21*grit,pool,exposure,amount);
  }
  if(coachCount>0)c=roadResponse(c,eyeVector,ripple,gloss,exposure);
- gl_FragColor=atmosphere(c);
+ gl_FragColor=atmosphere(lampSpill(c));
  }`,
   });
   const mesh = new T.Mesh(geometry, material);

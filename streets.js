@@ -1,5 +1,5 @@
 import { tileSize, halfTile } from "./domain/grid.js";
-import { lampUniforms, relight } from "./street-irradiance.js";
+import { lampUniforms, relight, shops } from "./street-irradiance.js";
 import { heightAt } from "./terrain.js";
 import { daylight, lampsLit } from "./lighting.js";
 import * as T from "three";
@@ -201,7 +201,7 @@ export function updateStreet(x, z, dist, quality, height, eye) {
     previousDay === !night
   ) {
     // A zoom or orbit can bring the camera back without moving focus.
-    if (fieldPending) updateField(eye);
+    if (fieldPending || (night && shops.stale)) updateField(eye);
     return;
   }
   previousDay = !night;
