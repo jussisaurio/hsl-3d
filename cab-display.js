@@ -1,13 +1,15 @@
 import { vehicleProfiles } from "./domain/fleet-assets.js";
 import { serviceIdentity, sameService } from "./domain/service.js";
 import { nearestStop } from "./domain/route-stops.js";
+import { slowing } from "./domain/vehicle-instruments.js";
 import * as T from "three";
 
 // A single shared display sheet for the vehicle being ridden. Redraw
 // only after a change in the displayed telemetry or route segment.
 export function cabDisplay() {
   const sheet = { value: null },
-    active = { value: false };
+    active = { value: false },
+    halt = { value: 0 };
   let g,
     previous,
     at = -Infinity;
@@ -20,7 +22,7 @@ export function cabDisplay() {
     g.fillStyle = c;
     g.fillRect(x, y, w, h);
   }
-  function speedPanel(v, speed, accent, priority, stop) {
+  function speedPanel(v, speed, accent, priority, stop, known) {
     // The panel behind the wheel is much wider than its share of the sheet.
     // Narrow glyphs and an upright ellipse come out in true proportion.
     const wide = (s, x, y, size, color, limit = 150) =>
@@ -40,14 +42,18 @@ export function cabDisplay() {
     rect(352, 560, 2, 160, "#253c4a");
     if (priority) wide(priority, 370, 624, 44, "#ffd991", 118);
     if (stop) {
-      wide("LÄHIN", 370, 664, 26, "#a6bdc5");
+      wide(known ? "SEURAAVA" : "LÄHIN", 370, 664, 26, "#a6bdc5", 118);
       wide(stop[2], 370, 706, 38, "#e1eff9", 118);
     }
   }
-  function update(v, path, time, priority) {
+  // `next` comes from the same tracker as the ride panel: the index of the
+  // coming stop and the metres left to it. Without it the sheet can only name
+  // the closest stop, and says so.
+  function update(v, path, time, priority, next) {
     active.value = !!v;
     if (!v) {
       previous = undefined;
+      halt.value = 0;
       return;
     }
     if (!g) {
@@ -66,17 +72,23 @@ export function cabDisplay() {
     // A branch change can preserve both the destination and the index.
     // Throttle only movement within an otherwise unchanged reading.
     const stops = path?.id === v.id ? path.stops : undefined;
+    const known = !!next && !!stops?.[next.index];
+    // The feed reports doors and braking, but not who pressed the button.
+    const stopping = v.doors === 1 || (known && next.left < 180 && slowing(v)) || (halt.value === 1 && v.speed < 3);
+    halt.value = +stopping;
     const unchanged =
       previous &&
+      previous.stopping === stopping &&
+      previous.known === known &&
       sameService(previous.service, v) &&
       previous.stops === stops &&
       previous.speed === speed &&
       previous.priority === priority;
     if (unchanged && time >= at && time - at < 0.25) return;
     at = time;
-    const nearest = nearestStop(v, path);
+    const nearest = known ? next.index : nearestStop(v, path);
     if (unchanged && previous.nearest === nearest) return;
-    previous = { service: serviceIdentity(v), stops, speed, nearest, priority };
+    previous = { service: serviceIdentity(v), stops, speed, nearest, priority, stopping, known };
     if (rail) {
       // A square inset on the same display sheet used by the road cabs.
       rect(0, 0, 512, 768, "#edf1ee");
@@ -100,10 +112,10 @@ export function cabDisplay() {
         }
       } else text(v.to || v.line, 35, 288, 54, ink, 436);
       rect(0, 430, 512, 82, blue);
-      text(nearest >= 0 ? "Lähin · arvio" : "HSL", 18, 484, 35, "white", 234);
+      text(stopping ? "Pysähtyy" : nearest >= 0 ? (known ? "Seuraava" : "Lähin · arvio") : "HSL", 18, 484, 35, "white", 234);
       text(speed + " km/h", 301, 484, 39, "white", 196);
       rect(0, 512, 512, 256, "#060d14");
-      speedPanel(v, speed, "#c58bf0", priority, path?.stops[nearest]);
+      speedPanel(v, speed, "#c58bf0", priority, path?.stops[nearest], known);
       sheet.value.needsUpdate = true;
       return;
     }
@@ -121,10 +133,13 @@ export function cabDisplay() {
     for (let i = 0; i < 32; i++)
       rect(209 + i * 9, 193, 6, 26, i * 2.5 < speed ? accent : "#294451");
     rect(8, 264, 496, 45, "#253d4d");
-    text("PYSÄKIT", 20, 295, 23);
-    text("ARVIO", 399, 294, 19, accent);
+    text(known ? "SEURAAVA · NÄSTA" : "PYSÄKIT", 20, 295, 23);
+    if (stopping) {
+      rect(330, 268, 162, 37, "#c3271b");
+      text("PYSÄHTYY", 341, 295, 24, "#fff", 140);
+    } else text("ARVIO", 399, 294, 19, accent);
     if (nearest >= 0) {
-      const start = Math.max(0, nearest - 1);
+      const start = known ? nearest : Math.max(0, nearest - 1);
       const count = Math.min(3, path.stops.length - start);
       rect(35, 345, 5, (count - 1) * 60, accent);
       for (let i = 0; i < count; i++) {
@@ -144,8 +159,8 @@ export function cabDisplay() {
         );
       }
     } else text(v.to || "—", 24, 419, 41);
-    speedPanel(v, speed, accent, priority, path?.stops[nearest]);
+    speedPanel(v, speed, accent, priority, path?.stops[nearest], known);
     sheet.value.needsUpdate = true;
   }
-  return { uniforms: { instruments: sheet, riding: active }, update };
+  return { uniforms: { instruments: sheet, riding: active, halt }, update };
 }
