@@ -422,8 +422,9 @@ const farMaterial = new T.ShaderMaterial({
         float reach=length(away);
         vec2 dir=reach>.01?away/reach:vec2(1.,0.);
         vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*reach)+vec2(-dir.y,dir.x)*position.x*r*.95;
-        ground=vec3(position.xy,(.2+.55*sunny.a)*(1.-.5*bare)*keep);
-        shade.rgb=airlight(eye*range,daylight?vec3(.085,.105,.125):vec3(.012,.016,.028));
+        // Quarters cover whole samples, where other shares would show as dots.
+        ground=vec3(position.xy,mix(.25,bare>.5?.5:.75,sunny.a)*keep);
+        shade.rgb=airlight(eye*range,daylight?vec3(.125,.145,.160):vec3(.012,.016,.028));
         #ifdef SNOW
         shade.rgb=mix(shade.rgb,airlight(eye*range,vec3(.36,.43,.54)*(daylight?1.:.12)),snowCover);
         #endif
@@ -464,7 +465,8 @@ const farMaterial = new T.ShaderMaterial({
     ${leafGLSL}
     void main(){
       if(ground.z>0.){
-        gl_FragColor=vec4(shade.rgb,ground.z*(1.-smoothstep(.45,1.,length(ground.xy))));
+        float rim=length(ground.xy)+.07*sin(ground.x*11.)*sin(ground.y*9.);
+        gl_FragColor=vec4(shade.rgb,ground.z*clamp((.86-rim)/max(.06,fwidth(rim))+.5,0.,1.));
         return;
       }
       vec4 m=mix(texture2D(bough,st.xy),texture2D(bough,st.xy-vec2(0.,${atlas.tree[1] / atlas.height})),st.z);
