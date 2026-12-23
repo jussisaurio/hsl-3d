@@ -1,6 +1,7 @@
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
 import { mountStreetSurface } from "./presentation/street-surface.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
+import { groundDeclarations } from "./presentation/ground-surface.js";
 import { marketGround, marketDeclarations, marketPaving } from "./presentation/market-ground.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
@@ -38,10 +39,14 @@ import { lawn } from "./meadow.js";
 import { decodeTexture } from "./decode-map.js";
 import { entryAt, entryLift } from "./domain/station-entrances.js";
 import {
+  coverSlot,
   requestPaving,
+  showCover,
   pavingUniforms,
   pavingGLSL,
   forecourtGLSL,
+  layerGLSL,
+  wetLampGLSL,
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
@@ -274,6 +279,7 @@ function groundMesh(entry, data, tex) {
   const { key, x, y, group } = entry;
   const market = data.marketLight && marketGround(data.marketLight);
   entry.marketLight = market?.light;
+  entry.cover = data.cover;
   entry.sun = new T.Texture(data.sun);
   entry.sun.anisotropy = 4;
   entry.sun.needsUpdate = true;
@@ -302,6 +308,7 @@ function groundMesh(entry, data, tex) {
         ...sunUniforms,
         ...market?.uniforms,
         ...orthoUniforms(),
+        cover: coverSlot(),
         base: { value: daylight.value ? entry.sun : tex },
         duskBase: { value: daylight.value ? entry.sun : tex },
       },
@@ -311,13 +318,18 @@ function groundMesh(entry, data, tex) {
  uniform sampler2D base,duskBase;
  uniform sampler2D grain;
  ${pavingGLSL}
+ #ifndef AERIAL_ATLAS
+ ${wetLampGLSL}
+ ${groundDeclarations}
+ #endif
  ${coachGLSL}
  ${waterGLSL}
  ${orthoGLSL}
  ${marketDeclarations}
  varying vec3 terrainNormal;
  void main(){
- vec3 c=daylight==(dayMix>.5)?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
+ bool sunBase=daylight==(dayMix>.5);
+ vec3 c=sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
  float soil=texture2D(grain,pos.xz/32.).r-.5;
  float field=texture2D(grain,pos.xz/608.).r-.5;
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
@@ -333,24 +345,21 @@ function groundMesh(entry, data, tex) {
  c=survey(c,st,1.-water);
  vec2 p=pos.xz;
  vec2 dx=dFdx(p),dy=dFdy(p);
+ float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  #ifndef AERIAL_ATLAS
- if(dist<150.&&water<.01){
-   float green=max(park,smoothstep(.012,.065,c.g-max(c.r,c.b)));
-   float grit=textureGrad(grain,p/6.,dx/6.,dy/6.).r-.5;
-   vec2 cut=vec2(12.,4.);
-   float blades=textureGrad(grain,p/cut,dx/cut,dy/cut).r-.5;
-   float tufts=textureGrad(grain,p/72.,dx/72.,dy/72.).r-.5;
-   float edge=1.-smoothstep(50.,150.,dist);
-   float cover=smoothstep(.0,.88,green+.35*soil+.15*tufts);
-   vec3 moss=mix(vec3(.76,.87,.61),vec3(1.11,1.05,.95),.58+tufts);
-   c*=mix(vec3(1.),moss,cover*edge);
-   c*=1.+edge*(grit*.27+cover*(.18*soil+.39*blades+.12*tufts));
+ vec2 bump=vec2(soil,field)*.045;
+ float pores=.9*field;
+ if(dist<190.&&water<.01){
+   Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,190.,dist));
+   c=close.colour;
+   bump=close.slope;
+   pores=close.pores;
  }
  #endif
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
- c+=soil*.066+field*.035;
+ c+=(soil*.066+field*.035)*smoothstep(80.,190.,dist);
  c=harbor(eyeVector,grain,c,water);
  ${terminalPavingGLSL}
  #ifdef STATION
@@ -363,18 +372,13 @@ function groundMesh(entry, data, tex) {
  vec2 square=mat2(.9985,.054,-.054,.9985)*(pos.xz-vec2(274.,350.));
  float edge=max(abs(square.x)-54.,abs(square.y)-67.);
  if(edge<0.&&dist<245.){
-   vec2 stone=square*vec2(3.84,5.86);
-   vec2 fw=max(fwidth(stone),vec2(.002));
-   stone.x+=mod(floor(stone.y),2.)*.5;
-   vec2 border=abs(fract(stone)-.5);
-   vec2 joint=smoothstep(.475-fw*.5,.475+fw*.5,border);
-   float shade=textureLod(grain,(floor(stone)+.5)/256.,0.).r-.5;
-   float focus=1.-smoothstep(.16,.88,max(fw.x,fw.y));
-   float setts=(1.-.26*max(joint.x,joint.y)+shade*.25);
+   mat2 lay=mat2(.9985,.054,-.054,.9985);
+   vec3 stone=material(${layerGLSL("fan")},square/2.4,lay*dx/2.4,lay*dy/2.4);
+   float setts=1.+1.3*stone.x+(daylight?.8*dot(stone.yz,sunVector.xz):0.);
    float lane=1.-smoothstep(.15,.24,abs(mod(square.x,10.)-5.));
-   vec3 tint=daylight?vec3(.555,.537,.501):vec3(.13,.144,.172);
-   vec3 paving=mix(c,tint,daylight?.53:.23);
-   paving*=mix(1.,setts,focus)+soil*.19+.095*lane;
+   vec3 tint=daylight?vec3(.515,.50,.48):vec3(.13,.144,.172);
+   vec3 paving=mix(c,tint,daylight?.8:.35);
+   paving*=setts+soil*.14+.095*lane;
    c=mix(c,paving,(1.-smoothstep(-6.,0.,edge))*(1.-smoothstep(86.,245.,dist)));
  }
  // Rautatientori pavement. The kerb turns inward below the bus bay.
@@ -457,10 +461,17 @@ function groundMesh(entry, data, tex) {
  powder*=clamp(1.+relief*(daylight?.55:.3),.75,1.12)*(1.+.10*soil+.07*field);
  c=mix(c,powder,white);
  #endif
- float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
  if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
- if(coachCount>0)c=roadResponse(c,eyeVector,vec2(soil,field)*.045,.14,exposure);
+ float gloss=.16;
+ if(roadFilm>0.&&water<.01&&dist<160.){
+   float skin=damp(c,eyeVector,bump,gloss,pores,.05,exposure,.85);
+   if(!daylight&&skin>.01){
+     vec3 lamps=sunBase?wetLamps(base,eyeVector,bump):wetLamps(duskBase,eyeVector,bump);
+     c+=lamps*skin;
+   }
+ }
+ if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
  #endif
  gl_FragColor=atmosphere(c);
  }`,
@@ -791,6 +802,7 @@ function disposeTile(entry, packet) {
   disposeRoofs(entry);
   disposeMunicipal(entry);
   if (entry.ground) disposeOrtho(entry);
+  showCover(entry, false);
   entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
   entry.blades?.material.dispose();
   entry.decks?.geometry.dispose();
@@ -1068,6 +1080,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
       else if (s.decks) s.decks.visible = false;
     }
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
+    showCover(s, eyeRange < 200);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
