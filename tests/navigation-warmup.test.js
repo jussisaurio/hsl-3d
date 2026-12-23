@@ -65,6 +65,19 @@ function fixture(options = {}) {
   return { warm, queue, step, state, renderer, calls, scene, panes };
 }
 
+test("the scan waits until the window program has arrived", () => {
+  let panes;
+  const { warm, queue, step, calls, state } = fixture({ template: () => panes });
+  const settle = () => { for (let i = 0; i < 40 && queue.size; i++) step(); };
+  warm.sample(state.now);
+  settle();
+  assert(!calls.some((call) => call?.isMesh));
+  panes = new Mesh();
+  warm.sample(state.now);
+  settle();
+  assert.equal(calls.filter((call) => call === panes).length, 1);
+});
+
 test("duplicate offers coalesce and cancelled callbacks cannot consume a new view's work", () => {
   const { warm, queue, step, calls, state } = fixture();
   warm.start();

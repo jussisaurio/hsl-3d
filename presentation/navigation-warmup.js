@@ -132,6 +132,8 @@ export function navigationWarmup({
       return;
     }
     const panes = template();
+    // Its module may still be on the way. The next overview asks again.
+    if (!panes) return;
     materials.set(panes.material, panes);
     const shaders = new Set();
     function enqueue(object) {

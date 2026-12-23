@@ -8,8 +8,11 @@ export function trafficRadius(range) {
 // Fade the edge of the local population only when submitting to the GPU.
 // The solver must see the same drivable gap as the camera moves past it.
 export function trafficOpacity(car, street, radius) {
-  const edge = (radius - Math.hypot(street.x - car.x, street.z - car.z)) / 64;
-  const zoom = (trafficRange - street.range) / 350;
+  const dx = street.x - car.x, dz = street.z - car.z;
+  const away = dx * dx + dz * dz, zoom = (trafficRange - street.range) / 350;
+  // A whole number needs no storage. Most cars end here, many every frame.
+  if (car.alpha === 1 && zoom >= 1 && away < (radius - 64) ** 2) return 1;
+  const edge = (radius - Math.sqrt(away)) / 64;
   return Math.max(0, Math.min(car.alpha, edge) * Math.min(1, zoom));
 }
 

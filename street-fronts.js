@@ -2,8 +2,17 @@ import * as T from "three";
 import { stationTile } from "./domain/grid.js";
 import { shopPage } from "./domain/survey-sites.js";
 import * as shop from "./domain/bookshop.js";
-import { updateWindows } from "./rooms.js";
 import { invalidateSun } from "./sunlight.js";
+
+// The rooms behind the panes are only drawn close by.
+let rooms, asked, panes;
+const loadRooms = () => (asked ??= import("./rooms.js").then((module) => { rooms = module; })
+  .catch((error) => console.warn("Window rooms unavailable", error)));
+// The program is prepared in idle moments. Empty until the module arrives.
+export function windowTemplate() {
+  if (!rooms) loadRooms();
+  return (panes ??= rooms?.windowTemplate());
+}
 
 // Modelled shopfronts replace the generated elevation on their own wall.
 // Origin and outward normal of each wall, in metres.
@@ -48,6 +57,7 @@ export function updateFronts(entry, eye) {
       front.userData.keep = hasFront;
       entry.group.add(front);
       fronts.set(site, front);
+      if (site === market) loadRooms();
       if (site === bookshop)
         import("./kirjatalo.js").then(({ installBookshop }) => {
           if (fronts.get(site) !== front) return;
@@ -56,7 +66,7 @@ export function updateFronts(entry, eye) {
         }).catch((error) => console.warn("Bookshop unavailable", error));
     }
     if (!front) continue;
-    if (site === market) updateWindows(front, Math.max(0, range), eye);
+    if (site === market) rooms?.updateWindows(front, Math.max(0, range), eye);
     if (range > 300) release(fronts, site);
   }
 }
@@ -64,7 +74,7 @@ function release(fronts, site) {
   const front = fronts.get(site);
   if (!front) return;
   fronts.delete(site);
-  if (site === market) updateWindows(front, Infinity);
+  if (site === market) rooms?.updateWindows(front, Infinity);
   front.userData.release?.();
   front.removeFromParent();
   invalidateSun();

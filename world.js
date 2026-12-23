@@ -31,7 +31,7 @@ import { tileDistance } from "./visibility.js";
 import { compactDevice } from "./device.js";
 import {reflectBank} from "./reflected-bank.js";
 import {spanWater} from "./island-spans.js";
-import {palacePaving} from "./palace.js";
+import {palacePaving} from "./palace-paving.js";
 import { coachGLSL, roadUniforms } from "./road-light.js";
 import { lawn, turfGLSL } from "./turf.js";
 import { decodeTexture } from "./decode-map.js";
@@ -49,7 +49,7 @@ import {
 } from "./paving.js";
 import { deferDetail, uploadSlot, settlingZoom } from "./uploads.js";
 import { tramTile, prepareRails } from "./tram.js";
-import { mountRoofs, disposeRoofs } from "./roofs.js";
+import { mountRoofs, trimRoofs, disposeRoofs } from "./roofs.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { displayMaterial, compileCity, cityCompileTarget } from "./optics.js";
 import { walkers } from "./street-population.js";
@@ -60,7 +60,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
-import { mountLandmark, mountLandmarks } from "./survey-landmarks.js";
+import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
 import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
@@ -776,6 +776,8 @@ function disposeTile(entry, packet) {
 export function build(root, renderer, camera) {
   scene = root;
   root.add(terrainLayer, signalLayer);
+  // The first tile waits for these models. Fetch them beside its data.
+  landmarkModels(stationTile);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
   loadStreets().catch(() => {});
@@ -795,6 +797,7 @@ async function stageTile(entry, data, renderer, camera) {
     if (data.error) throw Error(data.error);
     tex = entry.tex = new T.Texture(data.bitmap);
     tex.needsUpdate = true;
+    await landmarkModels(entry.key);
     await stageMunicipal(data.parts, renderer, stillWanted, prepareTile(entry,data,tex,renderer,camera), entry.first);
     if (!stillWanted()) return;
     // A single-sheet tile has no other uploads to hide a cold shader
@@ -968,6 +971,7 @@ export function detail(x, z, quality, dist, camera, renderer) {
     }
     s.updateGrove?.(camera);
     s.updateLawn(camera);
+    trimRoofs(s, camera);
     // Continue streaming base tiles. Avoid decoding and throwing away
     // high-resolution replacements for intermediate pinch levels.
     if (!moving) {

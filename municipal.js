@@ -4,8 +4,8 @@ import { tileSize, stationTile } from "./domain/grid.js";
 import { prepareAtlas } from "./aerial-atlas.js";
 import { clipSurvey } from "./survey-view.js";
 import { westOfficesGLSL } from "./presentation/station-hall.js";
-import { jettyGLSL } from "./jetty.js";
-import { churchGLSL, churchRotation, centre as churchCentre } from "./island-church.js";
+import { jettyGLSL, churchGLSL, churchRotation } from "./island-walls.js";
+import { centre as churchCentre } from "./domain/island-church.js";
 import { westTerminalGLSL } from "./west-terminal.js";
 import {lampGLSL,lampUniforms} from "./street-irradiance.js";
 import { uploadSlot } from "./uploads.js";
@@ -13,7 +13,6 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { candles, facadeEngine, wallVertex } from "./facade-engine.js";
 import { roofEngine } from "./roof-engine.js";
 import { roofRow, roofTexels } from "./roof-kinds.js";
-import { trimRoofs } from "./roofs.js";
 import { disposeFronts, hasFront, openFronts, updateFronts } from "./street-fronts.js";
 import { claimSurvey } from "./landmarks.js";
 import { prepareSigns } from "./shop-signs.js";
@@ -227,5 +226,4 @@ export function cityDetail(entry, x, z, distance, camera, renderer, baseReady) {
   prepareAtlas(entry, renderer, camera, baseReady);
   updateLandmarks(entry,x,z,distance);
   updateFronts(entry, camera?.position);
-  trimRoofs(entry, camera);
 }
