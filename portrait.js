@@ -101,22 +101,29 @@ export const portraitFragment = `
    float y=coord.y;
    float dx=abs(x);
    float lift=y-1.665;
-   float skinMask=smoothstep(.045,.085,coord.z)*smoothstep(1.548,1.58,y)*(1.-smoothstep(1.703,1.724,y));
+   float skinMask=smoothstep(.045,.085,coord.z)*smoothstep(1.548,1.58,y)*(1.-smoothstep(1.692,1.718,y));
    // Leave out the sheet's own jaw line and the hair at its temples.
-   skinMask*=1.-smoothstep(.0,.021,dx-mix(.036,.057,smoothstep(1.575,1.625,y))
-     +.021*smoothstep(1.684,1.7,y));
+   skinMask*=1.-smoothstep(.0,.018,dx-mix(.036,.052,smoothstep(1.575,1.625,y))
+     +.026*smoothstep(1.672,1.703,y));
    // Compress the chin projection to preserve the lower lip and crease.
-   float vertical=lift+.44*max(0.,1.60-y);
+   float vertical=lift+.4*max(0.,1.587-y);
    float eye=1.-smoothstep(.010,.021,abs(dx-.032));
    float lid=person.y*eye*(1.-smoothstep(.004,.012,abs(lift)));
    vertical-=.14*eye*lift*(1.-smoothstep(.005,.016,abs(lift)));
    vertical+=.008*lid;
+   // Rest the face: ease the inner brows and the corners of the mouth.
+   vec2 brow=vec2((dx-.013)*70.,(y-1.685)*95.),smile=vec2((dx-.025)*85.,(y-1.604)*85.);
+   vertical-=.0024*exp(-dot(brow,brow))+.002*exp(-dot(smile,smile));
    vec2 source=reg.xy+vec2(x*reg.z/.064,-vertical*(reg.w-reg.y)/.061);
    vec2 uv=clamp(source/pixels,(centre-.474)/grid,(centre+.474)/grid);
    vec3 texel=texture2D(faceSheet,uv).rgb;
    float crease=(1.-smoothstep(.0007,.002+fwidth(y),abs(lift+.0025)))*lid;
    texel*=1.-crease*.63;
    texel=mix(vec3(dot(texel,vec3(.25,.60,.15))),texel,.89);
+   // Lift the photograph's own shade out of the sockets and off the chin.
+   float dim=dot(texel,vec3(.3,.59,.11));
+   vec2 socket=vec2((dx-.026)*40.,(lift-.011)*95.),chin=vec2(x*26.,(y-1.578)*60.);
+   texel*=1.+.2*(exp(-dot(socket,socket))+.6*exp(-dot(chin,chin)))*smoothstep(.18,.4,dim);
    texel*=1.-.087*smoothstep(1.686,1.718,y);
    texel+=eye*(1.-person.y)*exp(-abs(lift)*178.)*vec3(.043,.045,.047);
    return mix(base,texel,skinMask);

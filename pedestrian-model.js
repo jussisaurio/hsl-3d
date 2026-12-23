@@ -60,11 +60,11 @@ const coat = [
   [1.512, 0.07, 0.064, -0.006],
 ];
 const sleeve = [
-  [1.456, 0, 0, -0.006, -0.03],
-  [1.45, 0.027, 0.034, -0.005, -0.022],
-  [1.424, 0.04, 0.049, -0.003, -0.013],
-  [1.385, 0.046, 0.058, 0, -0.005],
-  [1.335, 0.049, 0.061, 0, -0.001],
+  [1.45, 0, 0, -0.006, -0.045],
+  [1.443, 0.022, 0.03, -0.005, -0.036],
+  [1.418, 0.035, 0.046, -0.003, -0.021],
+  [1.38, 0.044, 0.056, 0, -0.011],
+  [1.33, 0.048, 0.061, 0, -0.004],
   [1.27, 0.05, 0.059, -0.002],
   [1.205, 0.05, 0.057, -0.006],
   [1.16, 0.05, 0.056, -0.008],
@@ -180,13 +180,22 @@ export function assemblePerson(close) {
     const swell = (v) => Math.sign(v) * Math.abs(v) ** square;
     // Garments run upward. Reverse a list that hangs from its first row.
     const ordered = rows[0][0] > rows.at(-1)[0] ? rows.toReversed() : rows;
-    loft(part, side, ordered, steps, ([y, w, d, forward = 0, out = 0], s, c, a) => [
+    loft(part, side, ordered, steps, ([y, w, d, forward = 0, out = 0], s, c) => [
       x + side * out + w * swell(s),
-      // The knit collar slumps unevenly around the neck.
-      y + (part === 10 ? 0.006 * Math.sin(a * 2 + y * 24) + 0.01 * s * s : 0),
+      y,
       z + forward + d * swell(c),
     ]);
   }
+  // A collar carries its row in the side slot. The shader turns the same
+  // rings into a stand collar, a scarf or the ribbed band of a shirt.
+  const neckline = (rows, steps) =>
+    loft(10, rows.flatMap((_, i) => Array(steps).fill(i / (rows.length - 1))), rows, steps,
+      ([y, w, d, forward], s, c, a) => [
+        w * s,
+        // The knit slumps unevenly around the neck.
+        y + 0.006 * Math.sin(a * 2 + y * 24) + 0.01 * s * s,
+        forward + d * c,
+      ]);
   const shoes = (side, rows, steps) =>
     loft(6, side, rows, steps, ([z, w, top], s, c) => [
       side * 0.088 - w * s,
@@ -211,7 +220,7 @@ export function assemblePerson(close) {
       [41, 0.063, 0.002, 0.131, 0.852, 0.088],
     ])
       add(new T.BoxGeometry(w, h, d).rotateX(0.84), 0.192, y, z, part, 1);
-    rings(10, 0, 0, 0, collar, 14);
+    neckline(collar, 14);
     rings(3, 0, 0, -0.165, backpack, 12, 0.72);
     for (const side of [-1, 1]) {
       rings(4, side, side * 0.088, 0, trouser, 12);
@@ -269,7 +278,7 @@ export function assemblePerson(close) {
       return [w * s, y, -0.02 + (y < 1.5 ? 0.075 : 0.092) * (c > 0 ? 0.4 * c : c)];
     },
   );
-  rings(10, 0, 0, 0, pick(collar, 0, 2, 4), 7);
+  neckline(pick(collar, 0, 2, 4), 7);
   rings(3, 0, 0, -0.165, pick(backpack, 1, 3, 5), 6, 0.72);
   for (const side of [-1, 1]) {
     rings(4, side, side * 0.088, 0, pick(trouser, 1, 3, 5, 7, 9, 12), 5);
