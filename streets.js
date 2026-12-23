@@ -190,6 +190,13 @@ export function setLamps(key, a, b, pts) {
   }
   props.set(key, { batch, x: (a + 0.5) * tileSize, z: (b + 0.5) * tileSize });
 }
+// Decorations light the ground like lamps but bring their own bulbs. Their
+// positions wait behind the lamps that are drawn.
+let festoon = [], extra = 0;
+export function addStreetLamps(points) {
+  festoon = points;
+  prevX = Infinity;
+}
 let prevX = Infinity,
   prevZ = Infinity,
   range = 0,
@@ -212,7 +219,7 @@ function updateField(eye) {
     fieldPending = true;
     return;
   }
-  solve(prevX, prevZ, bulbs.array, lights.drawRange.count);
+  solve(prevX, prevZ, bulbs.array, lights.drawRange.count + extra);
   fieldPending = false;
 }
 // On a settled overview, compute the pending night field once so a
@@ -285,6 +292,9 @@ export function updateStreet(x, z, dist, quality, height, eye) {
   }
   lights.setDrawRange(0, night ? m : 0);
   fieldPending = false;
+  extra = festoon.length / 3;
+  if (3 * m + festoon.length > bulbs.array.length) extra = 0;
+  else bulbs.array.set(festoon, 3 * m);
   if (night) {
     updateField(eye);
     updatePrefix(bulbs, m);
