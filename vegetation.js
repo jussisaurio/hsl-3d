@@ -67,6 +67,9 @@ float leafShare(){
  #endif
  return share;
 }
+// No two trees stand quite straight or grow evenly round. Every level of
+// detail bends alike, or the crowns would jump as one replaces another.
+vec3 habit(float seed){return vec3(cos(seed*41.),sin(seed*41.),.24*fract(seed*57.)-.08);}
 vec3 leafColor(float seed){
  vec3 turned=genus==2.||genus==6.||genus==9.?vec3(.47,.19,.06):vec3(.45,.33,.07);
  bool stays=isPine||isSpruce&&!isLarch;
@@ -158,6 +161,8 @@ const treeMaterial = new T.ShaderMaterial({
       p.xz+=vec2(.0075,.004)*sway*(1.+sin(gust+seed*2.));
       if(!wood)p.y+=reach*.011*sin(gust*2.3+id*6.3);
       vec4 world=modelMatrix*instanceMatrix*vec4(p,1.);
+      vec3 grown=habit(seed);
+      world.xz+=grown.xy*(grown.z*dot(world.xz-center.xz,grown.xy)+.055*(world.y-center.y+1.143*instanceMatrix[1].y));
       if(!wood)world.xyz+=along*vec3(.022,.03,.016)*sin(waveTime*vec3(5.1,6.3,4.7)+id*40.+world.x);
       vec3 n=normalize(mat3(instanceMatrix)*form.xyz);
       float leafy=wood?0.:step(id+.01,leafShare());
@@ -176,7 +181,7 @@ const treeMaterial = new T.ShaderMaterial({
         float sheet=conifer?2.:birch||genus==11.?1.:0.;
         st.xy=vec2(.25*(st.x+mod(sheet,2.)),.5*(st.y+1.-floor(sheet*.5)));
         // Leaves scatter, so light wraps well past the terminator.
-        sunny.w=beam*(.42+.58*smoothstep(-.35,.8,ndl));
+        sunny.w=beam*(.3+.74*smoothstep(-.35,.8,ndl));
         glow=beam*pow(max(0.,dot(-normalize(eye),sunVector)),5.)*(conifer?.25:1.);
       }else{
         albedo=wood?barkColor(p.y)*(.55+.45*smoothstep(-1.16,-1.02,p.y)):vec3(.30,.265,.24);
@@ -185,7 +190,8 @@ const treeMaterial = new T.ShaderMaterial({
         glow=wood?beam*dot(sunVector,normalize(vec3(n.z,0.,-n.x)+.0001)):0.;
       }
       #ifdef SNOW
-      float load=snowCover*smoothstep(.05,.65,n.y)*(leafy>.5?.3+.6*fract(id*37.7):wood?.75:.45);
+      // Conifers carry snow on every tier. Rime whitens the outer twigs.
+      float load=snowCover*(leafy>.5?smoothstep(-.1,.5,n.y)*(.6+.4*fract(id*37.7)):wood?.8*smoothstep(.05,.65,n.y):.3+.45*along);
       albedo=mix(albedo,vec3(.70,.74,.79),load);
       #endif
       expose(albedo,eye,shade.rgb,sunny.rgb);
@@ -358,7 +364,7 @@ function closeGrove(parent, source, x, z) {
       const i = near[k];
       // Bound the vertex shader's spread, droop and wind.
       // See tests/branchwork.test.js for the envelope of the actual crown.
-      extent[k] = 1.65 * Math.hypot(matrices[i*16], matrices[i*16+2]) + .1;
+      extent[k] = 1.91 * Math.hypot(matrices[i*16], matrices[i*16+2]) + .16 * matrices[i*16+5] + .1;
       selectedColors[3*k] = colors.getX(i);
       selectedColors[3*k+1] = colors.getY(i);
       selectedColors[3*k+2] = colors.getZ(i);
@@ -372,7 +378,14 @@ function closeGrove(parent, source, x, z) {
 
 // A distant tree is one card turned to the eye, blended between two of the
 // baked elevations. It costs a single layer where a crown of cards took four.
+// The last triangle lies on the ground and holds the shadow. It spares the
+// distance a second draw.
 const card = new T.PlaneGeometry(1.94, 1.94);
+card.setAttribute("position", new T.Float32BufferAttribute(
+  [...card.attributes.position.array, 0, 2, 1, -1.74, -1, 1, 1.74, -1, 1], 3));
+card.setIndex([...card.index.array, 4, 5, 6]);
+card.deleteAttribute("uv");
+card.deleteAttribute("normal");
 const farMaterial = new T.ShaderMaterial({
   uniforms: {
     daylight, waveTime, season,
@@ -384,57 +397,86 @@ const farMaterial = new T.ShaderMaterial({
     ${speciesGLSL}
     varying vec4 st;
     varying vec4 shade,sunny,stem;
-    varying vec3 toSun;
+    varying vec3 toSun,ground;
     void main(){
       vec3 center=(modelMatrix*instanceMatrix)[3].xyz;
       float r=length(instanceMatrix[0].xyz),h=instanceMatrix[1].y;
+      vec3 foot=center-vec3(0.,1.143*h,0.);
       center.y${atlas.middle < 0 ? "-" : "+"}=${Math.abs(atlas.middle)}*h;
       vec3 eye=cameraPosition-center;
       float range=length(eye);
       float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,range)*(1.-smoothstep(1240.,1600.,range));
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
       eye/=range;
+      float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
+      vec3 grown=habit(seed);
+      sunny.a=daylight?exposureAt(center+vec3(0.,.4*h,0.),vec3(0.,1.,0.),1.):0.;
+      ground=vec3(0.);
+      if(position.z>.5){
+        #ifdef CUTOUT
+        gl_Position=vec4(2.,2.,2.,1.);return;
+        #endif
+        // An ellipse thrown by the crown. Pull it along the view ray over
+        // the kerbs and slopes that a flat triangle would sink into.
+        vec2 away=1.14*sunThrow()*h;
+        float reach=length(away);
+        vec2 dir=reach>.01?away/reach:vec2(1.,0.);
+        vec2 at=foot.xz+.85*away+dir*position.y*(r*.9+.6*reach)+vec2(-dir.y,dir.x)*position.x*r*.95;
+        // Quarters cover whole samples, where other shares would show as dots.
+        ground=vec3(position.xy,mix(.25,bare>.5?.5:.75,sunny.a)*keep);
+        shade.rgb=airlight(eye*range,daylight?vec3(.125,.145,.160):vec3(.012,.016,.028));
+        #ifdef SNOW
+        shade.rgb=mix(shade.rgb,airlight(eye*range,vec3(.36,.43,.54)*(daylight?1.:.12)),snowCover);
+        #endif
+        gl_Position=projectionMatrix*viewMatrix*vec4(vec3(at.x,foot.y+.1,at.y)+eye*min(4.,range*.005),1.);
+        return;
+      }
       vec3 right=normalize(vec3(eye.z,0.,-eye.x)+vec3(.00001,0.,0.)),up=cross(eye,right);
+      center.xz+=grown.xy*.063*h;
       float level=length(eye.xz),angle=degrees(asin(clamp(eye.y,0.,1.)));
       float row=angle<${atlas.elevations[1]}.?(angle-${atlas.elevations[0]}.)/${atlas.elevations[1] - atlas.elevations[0]}.:1.+(angle-${atlas.elevations[1]}.)/${atlas.elevations[2] - atlas.elevations[1]}.;
       row=clamp(row,0.,1.999);
-      vec3 world=center+right*position.x*${atlas.wide}*r+up*position.y*(${atlas.high}*h*level+${atlas.wide}*r*max(0.,eye.y));
-      float seed=seedOf(),turn=seed<.5?-1.:1.;
-      float bare=step(leafShare(),seed*.98+.01);
+      vec3 world=center+right*position.x*${atlas.wide}*r*(1.+grown.z*dot(right.xz,grown.xy)*dot(right.xz,grown.xy))+up*position.y*(${atlas.high}*h*level+${atlas.wide}*r*max(0.,eye.y));
+      float turn=seed<.5?-1.:1.;
       float column=isPine?3.:isSpruce&&bare<.5?2.:(isBirch||genus==11.||isLarch?1.:0.)+4.*bare;
       st=vec4((${2 * atlas.spray}.+${atlas.tree[0]}.*(column+.5+.5*position.x*turn))/${atlas.width}.,
         1.-${atlas.tree[1]}.*(floor(row)+.5-.5*position.y)/${atlas.height}.,smoothstep(.3,.7,fract(row)),keep);
       toSun=vec3(turn*dot(right,sunVector),dot(up,sunVector),dot(eye,sunVector));
       vec3 leaf=mix(leafColor(seed)*.88,vec3(.30,.265,.24),bare),trunk=barkColor(-.5);
       #ifdef SNOW
-      float load=snowCover*(bare>.5?.3:.6*smoothstep(-.3,.5,position.y));
+      float load=snowCover*(bare>.5?.5:.85*smoothstep(-.7,.4,position.y));
       leaf=mix(leaf,vec3(.70,.74,.79),load);
       #endif
       vec3 away=eye*range;
       expose(leaf,away,shade.rgb,sunny.rgb);
-      if(daylight)shade.rgb*=1.2;
       vec3 lit;
       expose(bare>.5?mix(trunk,leaf,.4):trunk,away,stem.rgb,lit);
       stem.rgb=mix(stem.rgb,lit,daylight?.35:0.);
       stem.a=bare;
       shade.a=exp2(-range*.0012);
-      sunny.a=daylight?exposureAt(center+vec3(0.,.4*h,0.),vec3(0.,1.,0.),1.):0.;
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`,
   fragmentShader: `
     uniform sampler2D bough;
     varying vec4 st;
     varying vec4 shade,sunny,stem;
-    varying vec3 toSun;
+    varying vec3 toSun,ground;
+    uniform bool daylight;
     ${leafGLSL}
     void main(){
+      if(ground.z>0.){
+        float rim=length(ground.xy)+.07*sin(ground.x*11.)*sin(ground.y*9.);
+        gl_FragColor=vec4(shade.rgb,ground.z*clamp((.86-rim)/max(.06,fwidth(rim))+.5,0.,1.));
+        return;
+      }
       vec4 m=mix(texture2D(bough,st.xy),texture2D(bough,st.xy-vec2(0.,${atlas.tree[1] / atlas.height})),st.z);
       vec3 d=m.rgb/max(.03,m.a);
       vec2 n=2.*d.rg-1.;
       float ndl=dot(vec3(n,sqrt(max(0.,1.-dot(n,n)))),toSun);
       float wood,v=mix(.6,leafLight(d.b,wood),shade.a);
-      float sun=sunny.a*mix(.2,.78,smoothstep(-.3,.95,ndl))*(.45+.85*v);
-      vec3 c=mix(shade.rgb,sunny.rgb,sun);
+      // A lit side and a dark side give the crown its body from the air.
+      float sun=sunny.a*mix(.03,.97,smoothstep(-.25,.9,ndl))*(.45+.85*v);
+      vec3 c=mix(shade.rgb*(daylight?1.1+.28*n.y:1.),sunny.rgb,sun);
       c=mix(c,stem.rgb,wood*(1.-.75*stem.a))*(.31+1.13*v);
       // Dissolve in clumps. An even fade would show as a screen of dots.
       float clump=.5+.25*(sin(st.x*310.)+sin(st.y*170.+st.x*90.))*(1.-wood);

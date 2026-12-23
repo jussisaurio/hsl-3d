@@ -1,5 +1,8 @@
 import { mapWidths } from "./domain/street-strips.js";
 import { tileSize } from "./domain/grid.js";
+import { cover, tones } from "./domain/paving-layers.js";
+
+const ink = (kind) => "rgb(" + tones[kind].map((v) => Math.round(v * 255)) + ")";
 
 // Bridges carry the outline of their whole deck in the map. Lay it over the
 // water before the streets, or the narrow ways beside a carriageway float
@@ -55,30 +58,17 @@ export function paintStreets({
     if (s.brunnel === "tunnel" || s.class === "ferry") return;
     if (s.brunnel === "bridge" && s.subclass === "subway") return;
     const w = mapWidths[s.class];
-    if (w) roads.push({ p, w, a, type: s.class });
+    if (w) roads.push({ p, w, a, type: s.class, bridge: s.brunnel === "bridge" });
   });
   c.lineJoin = c.lineCap = "round";
+  // By day the picture already holds the streets. Bridges cross the water
+  // that was painted over it. A shade of blue tells carriageways from other
+  // asphalt, so that snow can lie on one and not on the other.
   if (day) {
-    for (const { p, w } of roads) if (w > 5) stroke(p, w + 5, "#b1aea6");
-    for (const { p, w, type } of roads) {
-      stroke(
-        p,
-        w,
-        type === "rail"
-          ? "#726960"
-          : type === "path" || type === "transit"
-            ? "#b3aa9a"
-            : type === "service"
-              ? "#8b8a87"
-              : "#74787b",
-      );
-      if (type === "rail") stroke(p, 0.75, "#d4cfc5");
-      if (w > 7) {
-        c.setLineDash([4, 5]);
-        stroke(p, 0.45, "#faf5dc");
-        c.setLineDash([]);
-      }
-    }
+    for (const { p, w, bridge } of roads) if (bridge && w > 5) stroke(p, w + 5, ink(cover.slabs));
+    for (const { p, w, type, bridge } of roads)
+      if (w > 5) stroke(p, w, "#666b72");
+      else if (bridge) stroke(p, w, ink(type === "rail" ? cover.ballast : type === "path" ? cover.slabs : cover.yard));
     return;
   }
   for (const { p, w } of roads)

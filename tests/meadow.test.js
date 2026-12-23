@@ -35,7 +35,7 @@ try {
       group: new T.Group(),
       ground: {
         position: new T.Vector3(),
-        material: { uniforms: { aerial: {}, base: {} } },
+        material: { uniforms: { base: {} } },
       },
     };
     const update = lawn(entry, mask, relief);

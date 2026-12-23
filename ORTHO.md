@@ -2,11 +2,11 @@
 
 [Orthophotographs of Helsinki](https://hri.fi/data/en_GB/dataset/helsingin-ortoilmakuvat) from the City of Helsinki, Urban Environment Division / City Survey Services, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [public credits](public/ortho/credits.txt) include the photographic and map sources.
 
-The 56 tiles cover approximately 9.73 × 8.51 km in columns 9323–9330 and rows 4739–4745 at zoom 14. The City of Helsinki WMS renders the 2025 layer `Ortoilmakuva_2025_5cm` into EPSG:3857 bounds matching the map exactly. The four central textures are 4096 pixels square (about 30 cm per pixel on the ground). The other 52 are 3072 pixels square (about 40 cm). A 1024-pixel preview of each tile lives under `public/ortho/low/`.
+The 56 tiles cover approximately 9.73 × 8.51 km in columns 9323–9330 and rows 4739–4745 at zoom 14. The City of Helsinki WMS renders the 2025 layer `Ortoilmakuva_2025_5cm` into EPSG:3857 bounds matching the map exactly. The four central textures are 4096 pixels square (about 30 cm per pixel on the ground). The other 52 are 3072 pixels square (about 40 cm). A 1024-pixel preview of each tile lives under `public/ortho/low/`. The offline tools read these photos for roofs, trees and road markings. The renderer draws the ground from the map instead and requests none of them.
 
-The WebP alpha channel tells the renderer how much photographic detail to retain. A soft mask based on the project's [OpenStreetMap](https://www.openstreetmap.org/copyright) geometry excludes roads, track centres, mapped bus stations, parking areas and water. A gradual fade around the outer 76 metres blends into adjacent terrain. Photos can still show vehicles where the data is incomplete or a vehicle is outside the covered area. The imagery also contains daylight shadows, roof displacement and features that may have changed since 2025.
+The WebP alpha channel records how far each pixel can be trusted. A soft mask based on the project's [OpenStreetMap](https://www.openstreetmap.org/copyright) geometry excludes roads, track centres, mapped bus stations, parking areas and water. A gradual fade around the outer 76 metres blends into adjacent terrain. Photos can still show vehicles where the data is incomplete or a vehicle is outside the covered area. The imagery also contains daylight shadows, roof displacement and features that may have changed since 2025.
 
-Run `node bake-ortho.js /tmp/hsl-ortho` after installing the project's dependencies. The script caches source JPEGs in the supplied directory. To regenerate only the central station tile use `node bake-ortho.js /tmp/hsl-ortho 9327-4742`. The client reads prebuilt WebP files and needs no WMS credentials.
+Run `node bake-ortho.js /tmp/hsl-ortho` after installing the project's dependencies. The script caches source JPEGs in the supplied directory. To regenerate only the central station tile use `node bake-ortho.js /tmp/hsl-ortho 9327-4742`.
 
 ## Residential trees
 
@@ -14,11 +14,9 @@ Run `node bake-yard-trees.js /tmp/hsl-canopy` after baking building finishes and
 
 Helsingin seudun maanpeiteaineisto © HSY ja alueen kunnat 2024; tausta-aineistot: © Maanmittauslaitos 2024, © Väylävirasto, Digiroad 2024 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
-## Ground texture
+## Ground
 
-The ground samples only the 1024-pixel previews, at 1.4 metres per pixel or coarser, because the modelled paving supplies everything finer. The hosted site leaves out the full sheets. They stay in the repository as a source for tracing.
-
-Run `node tests/ortho.test.js` to check preview sizes, cancellation and disposal.
+The renderer draws the ground [from the map](PAVING.md) and requests no aerial photographs. The full sheets and the previews stay in the repository as a source for tracing.
 
 ## Station road markings
 

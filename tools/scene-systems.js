@@ -17,7 +17,7 @@ const rules = [
   ["vehicles", /^(vehicle|fleet|tram|train|presentation\/(vehicle|fleet|coach)|coach|sm5|ferry|simulation\/|rail-|route-line|markers|feed|hfp|infrastructure\/(vehicle|fleet))/],
   ["water", /^(ais|sea|marine|reflected-bank|gulls|harbour|shoal|ship)/],
   ["sky", /^(look|lighting|sky|stars|aurora|application\/sky)/],
-  ["ground", /^(world|street|streets|ortho|terrain|paving|ground|surface|presentation\/(street-surface|ground|tile-vertex|regional-backdrop)|footways|road|tile|aerial-atlas|infrastructure\/tile|application\/street)/],
+  ["ground", /^(world|street|streets|terrain|paving|ground|surface|presentation\/(street-surface|ground|tile-vertex|regional-backdrop)|footways|road|tile|aerial-atlas|infrastructure\/tile|application\/street)/],
   ["interface", /^(main|presentation|application|movement|overview|finder|walk|ambience|frame-|trip|excursions|line-hops|domain\/projection|domain\/map)/],
 ];
 export const systems = [...new Set(rules.map(([name]) => name))];

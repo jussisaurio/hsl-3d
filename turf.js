@@ -23,7 +23,7 @@ float strands(vec2 q){
  return .85*max(texture2D(grain,vec2(dot(q,vec2(.8,.6))*.31,dot(q,vec2(-.6,.8))*1.9),-.7).r,
   texture2D(grain,vec2(dot(q,vec2(.34,-.94))*.37,dot(q,vec2(.94,.34))*1.7),-.7).r)-.55;
 }
-vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float field){
+vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float dry){
  float light=dot(c,vec3(.27,.62,.11));
  float cover=park*smoothstep(-.025,.03,c.g-max(c.r,c.b));
  if(cover<=0.)return c;
@@ -39,9 +39,7 @@ vec3 turf(vec3 c,vec2 p,vec2 dx,vec2 dy,float park,float field){
  }
  float band=smoothstep(-.4,.4,sin(dot(p,way)*2.9))-.5;
  band*=(1.-smoothstep(.18,.6,pixel))*smoothstep(.2,.36,light);
- const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
- float dry=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
- c*=mix(vec3(1.),mix(vec3(.93,1.03,.92),vec3(1.08,1.04,.90),smoothstep(-.3,.3,dry))+.08*band,cover);
+ c*=mix(vec3(1.),mix(vec3(.93,1.03,.92),vec3(1.08,1.04,.90),smoothstep(-.3,.3,dry))+.05*band,cover);
  // Without snow, winter lawns fade towards straw.
  return mix(c,light*vec3(1.1,1.03,.76),cover*.7*(1.-season.x));
 }

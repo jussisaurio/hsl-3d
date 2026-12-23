@@ -16,13 +16,19 @@ Each texel holds reflectance around its mean in luminance and the two slopes of 
 
 ## Where each material lies
 
-`ground-cover.js` runs in the tile worker and paints the classes from the vector map: parks and beds, pedestrian squares, footpaths, rail yards and a typical pavement beside every street. A class is three channels that are either full or empty, so one filtered lookup gives a crisp boundary and the distance to it. The terrain shader uses that distance for granite edging and for dirt. `showCover` uploads a tile's classes (1.1 MiB) only within 155 m of the camera.
+`ground-cover.js` runs in the tile worker and paints the classes from the vector map: parks and beds, pedestrian squares, footpaths, rail yards and a typical pavement beside every street. A class is three channels that are either full or empty, so one filtered lookup gives a crisp boundary and the distance to it. The terrain shader uses that distance for granite edging and for dirt. `showCover` uploads a tile's classes (1.1 MiB) within 1250 m of the camera, one tile at a time.
 
-`presentation/ground-surface.js` shades the terrain within 150 m. The aerial photograph supplies brightness and the colour of greenery. It is never sampled finer than 1.4 m, because its own pixels would only blur the modelled stones. Beyond 330 m the terrain reads only the map, the photograph and one shadow comparison.
+The map is silent about courtyards and about the strip between a pavement and its houses. `fillGaps` runs pavements up to the walls and gives an enclosed yard one of the usual surfaces, with a lawn in the larger ones. Slivers between two pavements join them. Larger open land stays plain asphalt. These surfaces are plausible, not surveyed.
+
+`tones` in `domain/paving-layers.js` holds one daylight colour per class. The painter turns the classes into the day map of the tile with them, 1.6 m to a pixel, and adds water, bridges and tree crowns. Its alpha channel holds the shadows of houses and trees, which count only where no shadow map reaches. `presentation/ground-tone.js` mixes the same colours from the classes with every edge sharpened to one pixel, and hands over to the day map where a pixel grows from 0.9 to 1.7 m.
+
+`presentation/ground-surface.js` shades the terrain within 150 m. It adds stones, joints, dirt and wear to the same colours, so nothing changes on the way down. Beyond 330 m the terrain reads only the day map, the classes, one broad noise and one shadow comparison. No aerial photograph is involved at any height.
 
 `detail` skips a material once a pixel spans its stones, at about 5 cm of ground for asphalt and 50 cm for slabs. `sunCoarse` replaces four shadow comparisons with one where a pixel spans a shadow texel. Most asphalt is sound. A location hash picks the few yards and street stretches that show cracks and patches.
 
-`presentation/street-surface.js` shades the road strips. The road is the reference plane and the pavement stands 12.5 cm above it. The shader follows the view ray to the kerb face or the flags, so the kerb has height and parallax without extra triangles. The vertical face fades out at 130 m. `road-strips.js` lays plain asphalt over the mouth of each side street, where a wider road would otherwise draw its kerb. `crossings.js` adds a lowered kerb and warning studs to zebra crossings.
+`presentation/street-surface.js` shades the road strips. The road is the reference plane and the pavement stands 12.5 cm above it. The shader follows the view ray to the kerb face or the flags, so the kerb has height and parallax without extra triangles. The vertical face fades out at 130 m. Each strip settles on the colour of its class as its details become smaller than a pixel. Lane markings and crossings keep their average brightness until the strips end at 470 m. `road-strips.js` lays plain asphalt over the mouth of each side street, where a wider road would otherwise draw its kerb. `crossings.js` adds a lowered kerb and warning studs to zebra crossings.
+
+At night `groundNight` lights the same colours with the lamps of the night map. Only what is brighter than the map's own paint counts as light, so the paving between two lamps stays dark. One texture slot, `base`, holds that map from dusk to dawn.
 
 In rain the ground darkens and mirrors its surroundings. The night map already has a bright spot under every lamp. `wetLamps` looks that spot up where the reflected ray reaches lamp height. On dry nights `dryLamps` reads one blurred spot instead, for the glow that rough stone scatters towards the viewer.
 

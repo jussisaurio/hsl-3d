@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createTileResidency } from "../infrastructure/tile-residency.js";
 
-const stages = ["lamps", "walkers", "rails", "signals", "landmarks", "scene"];
-const packet = { lamps: [], walks: [], rails: [], poles: {}, horizon: true, parts: [{}], landmarks: [] };
-const tile = () => ({ key: "block", group: {}, ground: { material: { uniforms: { aerial: {} } } } });
+const stages = ["lamps", "walkers", "rails", "signals", "scene"];
+const packet = { lamps: [], walks: [], rails: [], poles: {}, horizon: true, parts: [{}] };
+const tile = () => ({ key: "block", group: {}, ground: {} });
 
 function fixture(fail, failRemoval) {
   const pending = new Set(), released = [];
@@ -25,7 +25,6 @@ function fixture(fail, failRemoval) {
     walkers: (entry, data) => register("walkers", data),
     tramTile: (entry, data) => register("rails", data),
     signalTile: (entry, data) => register("signals", data),
-    landmarkPhoto: aerial => register("landmarks", aerial),
     dispose: () => released.push("resources"),
   });
   return { ...registry, pending, released };
@@ -44,7 +43,7 @@ test("eviction is idempotent and a stale eviction cannot remove a new generation
   r.publish(old, packet);
   assert.throws(() => r.publish(next, packet), /Duplicate/);
   r.evict(old);
-  r.publish(next, { ...packet, landmarks: null, poles: null });
+  r.publish(next, { ...packet, poles: null });
   r.evict(old);
   assert.equal(r.active.get(next.key), next);
   assert.deepEqual(r.released, [...stages.toReversed(), "resources"]);

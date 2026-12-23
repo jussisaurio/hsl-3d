@@ -48,17 +48,23 @@ bare.needsUpdate = true;
 export const coverSlot = () => ({ value: bare });
 export function showCover(tile, near) {
   const slot = tile.ground?.material.uniforms.cover;
-  if (!slot || !tile.cover || near === (slot.value !== bare)) return;
+  if (!slot || !tile.cover || tile.coverPending || near === (slot.value !== bare)) return;
   if (!near) {
     slot.value.dispose();
     slot.value = bare;
     return;
   }
-  const side = Math.sqrt(tile.cover.length);
-  const map = new T.DataTexture(tile.cover, side, side, T.RGBAFormat, T.UnsignedShort5551Type);
-  map.magFilter = map.minFilter = T.LinearFilter;
-  map.needsUpdate = true;
-  slot.value = map;
+  // Several tiles come into range at once. Send them one at a time.
+  tile.coverPending = true;
+  uploadSlot().then(() => {
+    tile.coverPending = false;
+    if (tile.retired) return;
+    const side = Math.sqrt(tile.cover.length);
+    const map = new T.DataTexture(tile.cover, side, side, T.RGBAFormat, T.UnsignedShort5551Type);
+    map.magFilter = map.minFilter = T.LinearFilter;
+    map.needsUpdate = true;
+    slot.value = map;
+  });
 }
 
 const metres = (name) => layers[layer[name]].metres.toFixed(2);
@@ -107,13 +113,13 @@ vec3 flagstone(vec2 uv,vec2 dx,vec2 dy,vec3 base,vec2 sunXZ,out vec2 slope){
 // bright spot below every lamp, so look it up where the reflected ray
 // reaches lamp height. Three heights draw the streak towards the viewer.
 export const wetLampGLSL = `
-vec3 wetLamps(sampler2D map,vec3 eye,vec2 slope){
+vec3 wetLamps(vec3 eye,vec2 slope){
  vec3 ray=reflect(-normalize(eye),normalize(vec3(slope.x*.45,1.,slope.y*.45)));
  vec2 step=ray.xz/max(ray.y,.09),at=pos.xz;
  vec3 sum=vec3(0.);
  for(int i=0;i<3;i++){
    vec2 q=(at+step*(4.6+2.4*float(i)))/${tileSize}.;
-   vec3 pool=textureLod(map,vec2(q.x,1.-q.y),0.).rgb;
+   vec3 pool=textureLod(base,vec2(q.x,1.-q.y),0.).rgb;
    sum+=pool*max(0.,dot(pool,vec3(.3,.59,.11))-.40);
  }
  return sum*vec3(1.35,1.12,.80);
@@ -123,11 +129,11 @@ vec3 wetLamps(sampler2D map,vec3 eye,vec2 slope){
 // Dry ground under the same lamps. Rough stone scatters light forwards, so
 // a pool stretches towards the viewer, and a few crystals catch it.
 export const dryLampGLSL = `
-vec3 dryLamps(sampler2D map,vec3 eye,vec3 stone){
+vec3 dryLamps(vec3 eye,vec3 stone){
  vec3 view=normalize(eye);
  float graze=1.-view.y;
  vec2 q=(pos.xz-view.xz*(5.+30.*graze*graze))/${tileSize}.;
- vec3 pool=textureLod(map,vec2(q.x,1.-q.y),2.8+1.6*graze).rgb;
+ vec3 pool=textureLod(base,vec2(q.x,1.-q.y),2.8+1.6*graze).rgb;
  float lamp=max(0.,dot(pool,vec3(.3,.59,.11))-.17);
  float crystal=smoothstep(.09,.17,stone.x-.55*dot(stone.yz,view.xz));
  return pool*vec3(1.1,1.,.84)*lamp*(.06+.85*graze*graze)*(1.+7.*crystal)

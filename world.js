@@ -3,6 +3,7 @@ import { kauppatori } from "./domain/kauppatori.js";
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
 import { groundDeclarations } from "./presentation/ground-surface.js";
+import { groundToneGLSL } from "./presentation/ground-tone.js";
 import { marketGround, marketDeclarations, marketPaving } from "./presentation/market-ground.js";
 import { bookshopFrame } from "./presentation/bookshop-frame.js";
 import { lighthouseHeight } from "./domain/island-church.js";
@@ -59,14 +60,12 @@ import { displayMaterial, compileCity, linkReady, cityCompileTarget } from "./op
 import { walkers } from "./street-population.js";
 import { prepareWalkers } from "./simulation/foot-traffic.js";
 import { mountCatenary } from "./catenary.js";
-import { orthoGLSL, orthoUniforms, updateOrtho, disposeOrtho } from "./ortho.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { concourse } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
 import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
-import { landmarkPhoto } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
@@ -246,19 +245,19 @@ function groundMaterial(key, market, tex, sun) {
         ...sunUniforms,
         ...lampUniforms,
         ...market?.uniforms,
-        ...orthoUniforms(),
         ...spanUniforms(key),
         cover: coverSlot(),
+        dayMap: { value: sun },
         base: { value: daylight.value ? sun : tex },
-        duskBase: { value: daylight.value ? sun : tex },
       },
       fragmentShader:
         common +
         `
- uniform sampler2D base,duskBase;
+ uniform sampler2D base,dayMap;
  uniform sampler2D grain;
  ${spanDeclarations}
  ${turfGLSL}
+ ${groundToneGLSL}
  ${pavingGLSL}
  #ifndef AERIAL_ATLAS
  ${wetLampGLSL}
@@ -267,18 +266,19 @@ function groundMaterial(key, market, tex, sun) {
  #endif
  ${coachGLSL}
  ${waterGLSL}
- ${orthoGLSL}
  ${marketDeclarations}
  varying vec3 terrainNormal;
  void main(){
- bool sunBase=daylight==(dayMix>.5);
- vec3 c=sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
+ // The painted day holds the colour of the ground and, in alpha, the
+ // shadows of the houses. The night map holds the lamps.
+ vec4 drawn=texture2D(dayMap,st);
+ vec3 c=daylight?drawn.rgb:texture2D(base,st).rgb;
  vec3 chart=c;
  vec2 p=pos.xz;
  vec2 dx=dFdx(p),dy=dFdy(p);
  float foot=max(length(dx),length(dy)),soil=0.,field=0.;
  #ifndef AERIAL_ATLAS
- // Both octaves are for the street. Far away the survey varies enough.
+ // Both octaves are for the street.
  float street=1.-smoothstep(200.,330.,dist),grains=1.-smoothstep(.35,.8,foot);
  if(street>0.){
    field=(textureGrad(grain,p/608.,dx/608.,dy/608.).r-.5)*street;
@@ -287,41 +287,40 @@ function groundMaterial(key, market, tex, sun) {
  #endif
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
  ${spanWater()}
- // Land cover comes from the tile before the aerial survey is blended.
- // The aerial view supplies larger variations in grass and gravel.
- float park=smoothstep(.027,.083,c.g-c.r)*(1.-smoothstep(.0,.04,c.b-c.g));
+ // One broad octave keeps lawns and paving from looking printed.
+ const mat2 turn=mat2(.8,.6,-.6,.8)/1700.;
+ float broad=textureGrad(grain,turn*p,turn*dx,turn*dy).r-.5+.25*field;
+ // Carriageways are painted a shade bluer than other asphalt.
+ // Only carriageways are, not the shore.
+ float blue=drawn.b-drawn.r,lane=smoothstep(.02,.04,blue)*(1.-smoothstep(.09,.14,blue))*(1.-smoothstep(.45,.50,drawn.g));
  #ifdef SNOW
- // Beyond the street geometry, cleared roads come from the map colours.
- float cleared=daylight?smoothstep(-.015,.01,c.b-c.r)*(1.-smoothstep(.56,.64,c.g)):smoothstep(.03,.10,c.r-c.b);
- cleared*=smoothstep(170.,460.,dist);
+ // Beyond the street geometry the ploughed roads come from the map.
+ float cleared=lane*smoothstep(170.,460.,dist);
  #endif
- c=survey(c,st,1.-water);
+ vec3 plain=groundTone(drawn.rgb,p,foot);
+ float park=smoothstep(.027,.083,plain.g-plain.r);
+ plain*=1.+.07*broad;
+ // Where the modelled streets end, the lamp map takes over with its amber roads.
+ c=mix(daylight?plain:groundNight(c,plain),c,daylight?water:max(water,lane*smoothstep(300.,460.,dist)));
  sunCoarse=foot>sunParams.y;
- float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
+ float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,clamp((drawn.a-.4)/.6,0.,1.)):0.;
  #ifndef AERIAL_ATLAS
  vec2 bump=vec2(soil,field)*.045;
  float pores=.9*field;
  vec3 lamplight=vec3(0.);
- if(dist<150.&&water<.01){
+ if(dist<150.&&water<.01&&classes.a>.5){
    Ground close=groundSurface(c,p,dx,dy,soil,field,.25+.75*exposure,1.-smoothstep(95.,150.,dist));
    c=close.colour;
    bump=close.slope;
    pores=close.pores;
    if(!daylight&&dist<110.&&roadFilm<=0.)
-     lamplight=(sunBase?dryLamps(base,eyeVector,close.stone):dryLamps(duskBase,eyeVector,close.stone))*close.gloss*(1.-smoothstep(70.,110.,dist));
+     lamplight=dryLamps(eyeVector,close.stone)*close.gloss*(1.-smoothstep(70.,110.,dist));
  }
  #endif
- // Past the close surface keep the grey of its stone, or a square would
- // turn to sand as the camera leaves.
- if(daylight&&dist>95.){
-   float sealed=(1.-water)*(1.-smoothstep(0.,.05,c.g-max(c.r,c.b)))*smoothstep(95.,150.,dist);
-   c=mix(c,vec3(.503,.508,.508)*(.44+1.02*dot(c,vec3(.3,.59,.11))),.85*sealed);
- }
  float relief=dot(normalize(terrainNormal),sunVector)-sunVector.y;
  if(daylight)c*=vec3(.91,.922,.932)*clamp(1.+relief*1.14,.58,1.26);
  else c*=clamp(1.+relief*.46,.74,1.16);
- c+=(soil*.066+field*.035)*smoothstep(80.,150.,dist);
- c=turf(c,p,dx,dy,park*(1.-water),field);
+ c=turf(c,p,dx,dy,park*(1.-water),broad);
  c=harbor(eyeVector,grain,c,water,chart);
  ${terminalPavingGLSL}
  #ifdef STATION
@@ -330,21 +329,7 @@ function groundMaterial(key, market, tex, sun) {
  ${marketPaving}
  #ifdef STATION
  #ifndef AERIAL_ATLAS
- // Railway Square granite setts, with a larger perimeter paving course.
- vec2 square=mat2(.9985,.054,-.054,.9985)*(pos.xz-vec2(274.,350.));
- float edge=max(abs(square.x)-54.,abs(square.y)-67.);
- if(edge<0.&&dist<245.){
-   mat2 lay=mat2(.9985,.054,-.054,.9985);
-   vec3 stone=detail(${layerGLSL("fan")},2.4,.16,square,lay*dx,lay*dy,reachOf(dx,dy));
-   float setts=1.+1.3*stone.x+(daylight?.8*dot(stone.yz,sunVector.xz):0.);
-   float lane=1.-smoothstep(.15,.24,abs(mod(square.x,10.)-5.));
-   vec3 tint=daylight?vec3(.503,.508,.508):vec3(.13,.144,.172);
-   vec3 paving=mix(c,tint,daylight?.8:.35);
-   paving*=setts+soil*.14+.095*lane;
-   c=mix(c,paving,(1.-smoothstep(-.1,0.,edge))*(1.-smoothstep(86.,245.,dist)));
- }
  // Rautatientori pavement. The kerb turns inward below the bus bay.
- // Keep the shadows of photographed vehicles out of the simulated light.
  mat2 eastFrame=mat2(.99855,.05386,-.05386,.99855);
  vec2 walk=eastFrame*(p-vec2(194.27,361.61));
  float kerb=8.81-2.85*smoothstep(-9.,-5.,walk.y)-1.75*smoothstep(16.,19.,walk.y);
@@ -427,10 +412,7 @@ function groundMaterial(key, market, tex, sun) {
  float gloss=.16;
  if(roadFilm>0.&&water<.01&&dist<160.){
    float skin=damp(c,eyeVector,bump,gloss,pores,.05,exposure,.85);
-   if(!daylight&&skin>.01){
-     vec3 lamps=sunBase?wetLamps(base,eyeVector,bump):wetLamps(duskBase,eyeVector,bump);
-     c+=lamps*skin;
-   }
+   if(!daylight&&skin>.01)c+=wetLamps(eyeVector,bump)*skin;
  }
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
@@ -456,7 +438,7 @@ function groundMesh(entry, data, tex) {
   clipSurvey(ground, data.terrain.boxes);
   ground.position.set(x * size, 0, y * size);
   // Let opaque roofs and walls fill depth before the terrain shader
-  // samples paving, orthophotos and water. Road decals still follow at 1.
+  // samples paving and water. Road decals still follow at 1.
   ground.renderOrder = 0.5;
   ground.userData.first = true;
   ground.userData.high = data.terrain.high;
@@ -567,7 +549,7 @@ ventGeometry.setAttribute("color", new T.Float32BufferAttribute(values, 3));
 const signalLayer = new T.Group();
 export const trafficSignals = signals(signalLayer);
 const { active, publish, evict } = createTileResidency({
-  layer: terrainLayer, setLamps, walkers, tramTile, landmarkPhoto, dispose: disposeTile,
+  layer: terrainLayer, setLamps, walkers, tramTile, dispose: disposeTile,
   signalTile: trafficSignals.register,
 });
 let scene;
@@ -777,7 +759,6 @@ function disposeTile(entry, packet) {
   disposeRoofs(entry);
   disposeMunicipal(entry);
   entry.retired = true;
-  if (entry.ground) disposeOrtho(entry);
   showCover(entry, false);
   entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
   entry.blades?.material.dispose();
@@ -1035,12 +1016,10 @@ export function detail(x, z, quality, dist, camera, renderer) {
     s.updateGrove?.(camera);
     s.updateLawn(camera);
     trimRoofs(s, camera);
-    // Continue streaming base tiles. Avoid decoding and throwing away
-    // high-resolution replacements for intermediate pinch levels.
+    // Continue streaming base tiles through intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);
       cityDetail(s, x, z, dist, camera, renderer, baseReady);
-      updateOrtho(s, x, z, dist, renderer);
     }
     s.updateConcourse?.(camera.position);
     // Tile centres and the camera target are both poor proxies for the
@@ -1062,7 +1041,8 @@ export function detail(x, z, quality, dist, camera, renderer) {
       s.props.update?.(camera);
     } else s.props?.hide?.();
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
-    showCover(s, eyeRange < 155);
+    s.surveyed = withinDetail(eyeRange, 1250, s.surveyed, 150);
+    showCover(s, s.surveyed);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);

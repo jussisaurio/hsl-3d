@@ -2,9 +2,7 @@ import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { searchRows } from "./street-stop-codec.js";
 import { workerSource } from "./infrastructure/pages-manifest.js";
-import { originX, originZ } from "./domain/grid.js";
 import { packWindows } from "./window-records.js";
-import {groundPack,coreGround} from "./ground-grid.js";
 import { packRoute,routeIndex } from "./route-codec.js";
 import { rendererShaders } from "./renderer-shaders.js";
 import { shaderBuild } from "./shader-build.js";
@@ -57,8 +55,8 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   // Nothing draws the close survey photographs or the facade photographs any
   // more. They remain a source for measuring walls and openings.
   if (/^\/city\/(detail|walls)\//.test(path)) continue;
-  // The full aerial sheets are a source. The ground reads their previews.
-  if (/^\/ortho\/\d+-\d+\.webp$/.test(path)) continue;
+  // The aerial sheets are a source for tracing. The ground is drawn.
+  if (/^\/ortho\/(low\/)?\d+-\d+\.webp$/.test(path)) continue;
   if (path === "/trees/index.json") continue; // Packed with regional tree hashes below.
   if (path === "/stops.json") {
     const ids = JSON.parse(await readFile("public/stop-ids.json"));
@@ -136,16 +134,6 @@ add("/centre.bin",centre);
 add("/surround.bin",surround);
 const detailFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isDetail(path)));
 add(detailIndex, gzipSync(JSON.stringify(detailFiles), {level:9}));
-const ground = {}, regions = {};
-for (const [path, asset] of Object.entries(files)) {
-  const match=path.match(/^\/ortho\/low\/(\d+)-(\d+)/);
-  if (!match) continue;
-  const pack=groundPack(match[1]-originX,match[2]-originZ);
-  if (!pack) throw Error("Unexpected ground sheet "+path);
-  if (pack===coreGround) continue;
-  (regions[pack] ??= {})[path]=ground[path]=asset;
-}
-for (const [path, pages] of Object.entries(regions)) add(path,gzipSync(JSON.stringify(pages),{level:9}));
 // The 56 local tiles already contain their tree records. Outside those
 // tiles the worker reads the register before any individual tree page.
 const trees = Object.fromEntries(Object.entries(files).filter(([path]) =>
@@ -154,7 +142,7 @@ const counts = JSON.parse(await readFile("public/trees/index.json"));
 for (const key of Object.keys(counts))
   if (!trees["/trees/" + key + ".bin"]) throw Error("Missing registered tree page " + key);
 add("/trees/index.json", gzipSync(JSON.stringify({counts, trees}), {level: 9}), ".pack");
-const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !ground[path] && !deferredRoutes[path] && !trees[path]));
+const startup = Object.fromEntries(Object.entries(files).filter(([path]) => !isDetail(path) && !deferredRoutes[path] && !trees[path]));
 const table = "export default " + JSON.stringify(startup) + ";";
 console.log("Startup asset table", Object.keys(startup).length, gzipSync(table).length, "gzip bytes, deferred", Object.keys(detailFiles).length, generated.get(files[detailIndex]).length);
 const index = "assets/data-" + hash(table) + ".js";

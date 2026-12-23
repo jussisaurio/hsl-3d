@@ -29,3 +29,15 @@ export const cover = Object.freeze({
   ballast: 7,
 });
 export const coverSide = 768;
+// Their colours in daylight, in the order above. The distant picture, the
+// view from the roofs and the pavement underfoot all start from these.
+export const tones = Object.freeze([
+  [0.415, 0.422, 0.432],
+  [0.368, 0.446, 0.250],
+  [0.550, 0.555, 0.555],
+  [0.610, 0.562, 0.480],
+  [0.522, 0.527, 0.530],
+  [0.530, 0.502, 0.482],
+  [0.518, 0.526, 0.533],
+  [0.420, 0.396, 0.370],
+]);

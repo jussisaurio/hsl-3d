@@ -132,42 +132,37 @@ const { Group } = await import("three");
   assert.equal(releases, 2);
 }
 
-// A skipped idle draw must not transfer two newly assigned aerial previews
-// on the first input frame. Compiling a material alone does not bind the tile’s base texture.
-const {updateOrtho,orthoUniforms,disposeOrtho}=await import("../ortho.js");
-const {surveyVariant}=await import("../domain/survey-landmarks.js");
+const { surveyVariant } = await import("../domain/survey-landmarks.js");
 assert.equal(surveyVariant("9327-4742"), "WEST_OFFICES");
 assert.equal(surveyVariant("9329-4744"), "SUOMENLINNA");
 assert.equal(surveyVariant("9326-4743"), "WEST_TERMINAL");
 assert.equal(surveyVariant("9327-4743"), "");
-const origFetch=global.fetch, origBitmap=global.createImageBitmap;
-global.fetch=async()=>new Response("preview");
-global.createImageBitmap=async()=>({close(){}});
-global.requestAnimationFrame=f=>frames.push(f);
-try {
-  const tiles=[-1,0,1].map(x=>({x,y:0,key:(9327+x)+"-4742",ground:{material:{uniforms:{...orthoUniforms(),base:{value:{}}}}}}));
-  const known=new Set(tiles.map(s=>s.ground.material));
-  for(const s of tiles.slice(0,2))known.add(s.ground.material.uniforms.base.value);
-  const bound=[];
-  const renderer={properties:known,initTexture:tex=>bound.push(tex)};
-  for(const s of tiles)updateOrtho(s,600,600,1200,renderer);
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(bound.length,0);
-  for(const [i,s] of tiles.entries()){
-    assert.equal(frames.length,1);
-    frames.shift()(10000+i*17);
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(bound.length,Math.min(i+1,2));
-    assert.equal(s.photoSize,1024);
-    if(i<2)assert.equal(bound[i],s.ground.material.uniforms.aerial.value);
-    disposeOrtho(s);
+
+// Ground classes of several tiles come into range together. They must not
+// all transfer in one frame, and a tile retired meanwhile gets none.
+const { showCover, coverSlot } = await import("../paving.js");
+global.requestAnimationFrame = (f) => frames.push(f);
+{
+  const tiles = [0, 1, 2].map(() => ({
+    cover: new Uint16Array(16), ground: { material: { uniforms: { cover: coverSlot() } } },
+  }));
+  const slot = (s) => s.ground.material.uniforms.cover;
+  const bare = slot(tiles[0]).value;
+  for (const s of tiles) { showCover(s, true); showCover(s, true); }
+  tiles[1].retired = true;
+  for (const [i, s] of tiles.entries()) {
+    assert.equal(slot(s).value, bare);
+    assert.equal(frames.length, 1);
+    frames.shift()(10000 + i * 17);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(slot(s).value === bare, i === 1);
   }
-  assert.equal(frames.length,0);
-} finally {
-  global.fetch=origFetch;
-  if(origBitmap)global.createImageBitmap=origBitmap;
-  else delete global.createImageBitmap;
-  delete global.requestAnimationFrame;
+  assert.equal(frames.length, 0);
+  let released = 0;
+  slot(tiles[0]).value.addEventListener("dispose", () => released++);
+  showCover(tiles[0], false);
+  assert.equal(released, 1);
+  assert.equal(slot(tiles[0]).value, bare);
 }
 
 // A pinch can start with ordinary work already waiting. Only the opening

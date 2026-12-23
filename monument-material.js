@@ -39,7 +39,7 @@ export const monumentMaterial = (uniforms) => new T.ShaderMaterial({
   fragmentShader: `
     uniform bool daylight;
     uniform vec4 hands;
-    uniform sampler2D aerial,grain;
+    uniform sampler2D grain;
     ${atmosphereGLSL}
 ${sunlightGLSL}
     varying vec4 surface;
@@ -217,23 +217,14 @@ ${sunlightGLSL}
         col*=1.+.14*wear+.13*grit*near+.14*slab*(1.-smoothstep(.2,.6,aa));
         if(!upper)col*=.72+.28*smoothstep(.0,3.8,31.43-abs(q.x));
       }else if(kind>4.5&&kind<6.5){
-        vec4 photo=texture2D(aerial,vec2(p.x,${tileSize}.-p.z)/${tileSize}.);
-        float luma=dot(photo.rgb,vec3(.27,.63,.1));
         if(kind>5.5){
           float gutter=blocks(q*vec2(.82,1.58),vec2(.006,.011));
           col*=1.-.33*gutter+.11*wear+.13*grit*near;
-          // Use pavement variation away from roofs and surveyed traffic.
-          if(N.y>.9)col*=mix(1.,clamp(.65+.59*luma,.77,1.15),photo.a);
         }else{
           float jointMask=blocks(q*vec2(3.92,6.45),vec2(.029,.044));
           vec2 grid=(q-vec2(0.,97.))/3.07;
           vec2 w=fwidth(grid);
           float stripe=max(joint(grid.x,.021,w.x),joint(grid.y,.021,w.y));
-          float r=length(q-vec2(0.,97.));
-          // Retain mineral colour from the survey while attenuating the
-          // shadows and statue baked into the original image.
-          vec3 slab=clamp(photo.rgb*1.04,vec3(.35),vec3(.85));
-          col=mix(col,light*slab,photo.a*.5*smoothstep(4.,8.,r));
           col*=.97-.32*jointMask+.14*stripe+.12*wear+.16*grit*near;
         }
       }else if(kind>3.5&&kind<4.5){
