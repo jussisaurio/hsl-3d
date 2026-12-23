@@ -60,6 +60,28 @@ for (const [w, h] of [
 assert(worst < 1e-8);
 console.log("Perspective contact samples", count, "worst error (m)", worst);
 
+// Contact shade measures how far opposite samples fold towards the eye.
+// Any plane must read as flat, however it is seen; an inside corner must
+// not, and an outside corner must bend away.
+{
+  const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const hit = (ray, n, d) => ray.map(x => x * d / dot(ray, n));
+  const fold = (p, a, b) => {
+    const u = unit(a.map((x, i) => x - p[i])), v = unit(b.map((x, i) => x - p[i]));
+    const sum = u.map((x, i) => x + v[i]);
+    return dot(sum, p) < 0 ? Math.hypot(...sum) : -Math.hypot(...sum);
+  };
+  for (const n of [[0, 1, 0], [.3, .2, .9], [.01, 1, .02]])
+    for (const [x, y] of [[.03, 0], [.002, .02], [-.01, .015]]) {
+      const at = (s) => hit([.1 + s * x, -.2 + s * y, -1], n, -1.6);
+      assert(Math.abs(fold(at(0), at(1), at(-1))) < 1e-9);
+    }
+  const p = [0, -1.6, -10];
+  assert(fold(p, [0, -.6, -10.1], [0, -1.6, -9]) > .5, "wall behind paving");
+  assert(fold(p, [0, -2.6, -10.1], [0, -1.6, -9]) < 0, "edge of a platform");
+}
+
 // Shader warm-up must select the same colour space as the city pass and
 // leave no staging target bound, including on synchronous compiler errors.
 const { compileCity } = await import("../optics.js");
