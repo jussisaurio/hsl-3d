@@ -68,7 +68,7 @@ import { followSnow, loadSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { renderCity, compileCity } from "./optics.js";
+import { renderCity, compileCity, linkReady } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd, paintCrowd } from "./crowd.js";
 import { stopLift } from "./islands.js";
@@ -148,7 +148,7 @@ const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(mapLens.fov, 1, mapLens.near, 90000);
 scene.background = new T.Color("#314b70");
 
-streetLights(terrainLayer);
+streetLights(terrainLayer, (meshes) => linkReady(renderer, meshes, camera, mapView.quality, scene));
 // Link new materials before they can appear, so no frame waits for a shader.
 async function linked(build) {
   const group = new T.Group();

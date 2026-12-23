@@ -60,9 +60,11 @@ export async function warmVariant(renderer, scene, camera, quality, quiet, varia
       });
     }
     for (const [program, object] of programs) {
-      while (!program.isReady()) await pause(16);
+      // A tile can leave while its programs link.
+      const alive = () => renderer.info.programs.includes(program);
+      while (alive() && !program.isReady()) await pause(16);
       // Drawing to the canvas would show. Compact devices build on demand.
-      if (!target || !object.material || !object.geometry) continue;
+      if (!target || !alive() || !object.material || !object.geometry) continue;
       await turn(quiet);
       submit(() => drawOnce(renderer, object, camera));
     }

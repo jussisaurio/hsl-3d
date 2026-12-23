@@ -3,6 +3,7 @@ import { compactDevice } from "./device.js";
 import * as T from "three";
 import { daylight, sky } from "./lighting.js";
 import { cut, detailScale } from "./lit-shader.js";
+import { programReady } from "./presentation/program-ready.js";
 import { finishGLSL, glowGLSL, shaftUniforms } from "./finish.js";
 
 // The map uses display-referred materials everywhere, including when its
@@ -272,6 +273,14 @@ export function linkCity(renderer, object, camera, quality, scene) {
       target.dispose();
     }
   }
+}
+
+// Resolves once the meshes can be drawn without waiting for a program.
+export async function linkReady(renderer, meshes, camera, quality, scene) {
+  if (!meshes.length || !renderer.extensions.has("KHR_parallel_shader_compile")) return;
+  compileCity(renderer, { traverse: (visit) => meshes.forEach(visit), traverseVisible() {} }, camera, quality, scene);
+  const programs = new Set(meshes.map(({ material }) => renderer.properties.get(material).currentProgram));
+  await Promise.all([...programs].map((program) => program && programReady(renderer, program)));
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
