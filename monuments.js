@@ -23,7 +23,9 @@ export function gatherMonuments(scene, monumentMaterial, shared) {
   async function receive({ data }) {
     const { mesh } = data;
     finishes = data.finishes;
-    const { site } = queue.shift();
+    // Keep the job queued until it stands, or a tile arriving meanwhile
+    // would find the queue idle and post it twice.
+    const { site } = queue[0];
     await uploadSlot();
     if (material) {
       const { image } = material.uniforms.landmarkFinishes.value;
@@ -31,6 +33,7 @@ export function gatherMonuments(scene, monumentMaterial, shared) {
       material.uniforms.landmarkFinishes.value.needsUpdate = true;
     } else material = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette.slice()) });
     raise(scene, mesh, material, site);
+    queue.shift();
     next();
   }
   return (keys) => {

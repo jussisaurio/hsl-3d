@@ -51,3 +51,37 @@ test("plain walls cover landmark leftovers and spare the houses beside them", ()
   assert.equal(plainWall(-300, 240, 18), undefined);
   assert.equal(plainWall(731, 437, 10), undefined);
 });
+
+test("a tile arriving while a model is placed posts no job twice", async () => {
+  const { gatherMonuments } = await import("../monuments.js");
+  // The gap only opens once the queue has run dry: start on a tile with one.
+  const alone = monuments.find((site) => monumentsIn(site.tile).length === 1).tile;
+  const tiles = [alone, monuments.find((site) => site.tile !== alone).tile];
+  const sites = tiles.flatMap(monumentsIn), posted = [], raised = [];
+  const real = { Worker: globalThis.Worker, requestAnimationFrame: globalThis.requestAnimationFrame };
+  let worker;
+  globalThis.requestAnimationFrame = (frame) => setTimeout(() => frame(performance.now()), 0);
+  globalThis.Worker = class {
+    constructor() { worker = this; }
+    postMessage({ id }) { posted.push(id); }
+    terminate() {}
+  };
+  const answer = () => {
+    const { mesh, finishes } = built.find(({ site }) => site.id === posted.at(-1));
+    return worker.onmessage({ data: { mesh, finishes } });
+  };
+  try {
+    const gather = gatherMonuments({ add: (mesh) => raised.push(mesh.name) },
+      ({ landmarkFinishes }) => ({ uniforms: { landmarkFinishes } }), {});
+    gather([tiles[0]]);
+    const first = answer();
+    gather([tiles[1]]);
+    await first;
+    while (raised.length < sites.length) await answer();
+  } finally {
+    Object.assign(globalThis, real);
+  }
+  const ids = sites.map((site) => site.id);
+  assert.deepEqual(posted, ids);
+  assert.deepEqual(raised, ids);
+});
