@@ -79,15 +79,22 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
     if (height === 0 && yaw !== 0.1) turned.push(mesh.geometry.instanceCount);
     const drawn = mesh.geometry.instanceCount, listed = new Set(slot.array.subarray(0, drawn));
     assert.equal(listed.size, drawn);
-    assert.equal(mesh.visible, drawn > 0);
+    // A shop window looks back at what is behind the camera.
+    mesh.onBeforeRender(null, null, { isGlazingCamera: true });
+    const mirrored = new Set(slot.array.subarray(0, mesh.geometry.instanceCount));
+    assert.equal(mirrored.size, mesh.geometry.instanceCount);
+    mesh.onBeforeRender(null, null, camera);
+    assert.equal(mesh.geometry.instanceCount, drawn);
     let seen = 0;
     for (let i = 0; i < total; i++) {
       const part = read(i);
       if (at.distanceTo(camera.position) >= reachOf(size.x, size.y, size.z, part)) continue;
       seen++;
+      assert(mirrored.has(i), [key, height, yaw, i, "mirror"].join());
       if (frustum.containsPoint(at)) assert(listed.has(i), [key, height, yaw, i].join());
     }
-    assert(drawn < seen * 2.2 + 400, [key, height, drawn, seen].join());
+    assert.equal(mesh.visible, mirrored.size > 0);
+    assert(mirrored.size < seen * 2.2 + 400, [key, height, drawn, seen].join());
     if (height === 2500) assert.equal(drawn, 0);
   }
   assert(turned.some((n) => n < total * 0.6), [key, "looks away", total, ...turned].join());
