@@ -73,6 +73,7 @@ import {
   wakeUniforms,
 } from "./look.js";
 import { seaGLSL, waterGLSL } from "./sea-shader.js";
+import { cut } from "./lit-shader.js";
 import * as T from "three";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
@@ -84,6 +85,12 @@ varying vec3 eyeVector;
 #define dist length(eyeVector)
 ${atmosphereGLSL}
 ${sunlightGLSL}
+${lampGLSL}
+// Lamps and shop windows on paving, over what the map tile already holds.
+vec3 lampSpill(vec3 c){
+ ${cut("spill") ? "return c;" : ""}
+ return daylight?c:c+(.7*c+.075)*localLamp(cameraPosition-eyeVector,vec3(0.,1.,0.),normalize(eyeVector),0.);
+}
 #ifdef STATION
 ${palacePaving}
 ${bookshopFrame}
@@ -121,7 +128,6 @@ uniform sampler2D grain,horizon;
 uniform vec2 origin;
 flat varying float skin;
 flat varying vec3 face;
-${lampGLSL}
 ${facadeEngine}
 void main(){
  if(min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
@@ -239,6 +245,7 @@ function groundMesh(entry, data, tex) {
         ...skyUniforms,
         ...reflectionUniforms,
         ...sunUniforms,
+        ...lampUniforms,
         ...market?.uniforms,
         ...orthoUniforms(),
         cover: coverSlot(),
@@ -423,6 +430,9 @@ function groundMesh(entry, data, tex) {
  }
  c+=lamplight;
  if(coachCount>0)c=roadResponse(c,eyeVector,bump,gloss,exposure);
+ #endif
+ #ifndef AERIAL_ATLAS
+ c=mix(lampSpill(c),c,water);
  #endif
  gl_FragColor=atmosphere(c);
  }`,
