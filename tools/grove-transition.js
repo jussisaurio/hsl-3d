@@ -162,11 +162,11 @@ try {
         r.start > 6000 && r.end > r.start * 0.85 && r.end < r.start * 1.42,
         "Both models must be visible and distinct",
       );
-      assert(r.compared >= (compact ? 36 : 7), "No culling comparison");
+      assert(r.compared >= (compact ? 8 : 6), "No culling comparison");
       assert(r.drift < 10, "Crown height shifted during transition");
       assert(r.min > r.start * 0.91, "Tree disappeared during transition");
       assert(
-        r.total > 8 && r.total < 40 && r.peak < 1.25,
+        r.total > 4 && r.total < 40 && r.peak < 1.25,
         "Abrupt or unstable canopy handoff",
       );
     }

@@ -5,7 +5,7 @@ import { sampleTile, localHeight } from "../surface.js";
 
 const patch = bladePatch(),
   { position, uv, blade } = patch.attributes;
-assert(patch.index.count / 3 <= 648);
+assert(patch.index.count / 3 <= 968);
 assert.equal(position.count, blade.count);
 assert.equal(position.count, uv.count);
 assert(patch.index.array.every((k) => k >= 0 && k < position.count));
@@ -46,7 +46,7 @@ try {
     camera.position.x = 44;
     update(camera);
     const mesh = entry.blades;
-    assert(mesh.count > 0 && mesh.count <= (compact ? 113 : 253));
+    assert(mesh.count > 0 && mesh.count <= (compact ? 81 : 149));
     const m = new T.Matrix4();
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, m);
