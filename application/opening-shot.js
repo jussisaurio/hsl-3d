@@ -1,9 +1,13 @@
 import { homeView } from "../domain/home-view.js";
 
-// Start low over the station roofs with the sea on the horizon, then
-// crane up to the home view. bake-title.js projects the title card's tram
-// network through the same first frame, so the two line up on screen.
-export const firstShot = { distance: 930, elevation: 0.37, yaw: homeView.yaw - 0.34 };
+// Start high enough to see the tram network, then descend to the home view.
+// bake-title.js projects the lines of the title through these frames, so
+// that they lie on their streets. An upright screen looks down more steeply,
+// because its picture is mostly depth.
+export const firstShots = {
+  wide: { distance: 2000, elevation: 0.85, yaw: homeView.yaw - 0.15 },
+  tall: { distance: 2300, elevation: 1.1, yaw: homeView.yaw - 0.35 },
+};
 
 // The title covers the city while it loads and links its shaders. index.html
 // marks a visit that needs one, and drops the mark on any input: then the
@@ -11,10 +15,10 @@ export const firstShot = { distance: 930, elevation: 0.37, yaw: homeView.yaw - 0
 // enough to be read, and never past its limit once there is a map to show.
 // Times count from its first paint.
 export function createOpening(page, { draw = () => {}, end = () => {}, painted = 0 } = {}) {
-  const brief = page.contains("again"),
-    crane = !brief && !page.contains("still");
-  const limit = brief ? 4000 : 7800;
-  let opened, warm,
+  const crane = !page.contains("linked") && !page.contains("still");
+  const firstShot = page.contains("tall") ? firstShots.tall : firstShots.wide;
+  const limit = page.contains("again") ? 3400 : 7300;
+  let opened, warm, ready,
     progress = 0,
     ended = false,
     playing = page.contains("first");
@@ -33,26 +37,32 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
     report(state) {
       warm = state;
     },
-    sample(now, ready) {
+    sample(now, arrived) {
       const age = now - painted;
       playing &&= page.contains("first");
       // The wait was the opening. The map comes up at home.
-      if (playing && opened === undefined && age > 8000) {
+      if (playing && ready === undefined && age > 8000) {
         page.remove("first");
         playing = false;
       }
       if (!playing) {
-        if (ready) finish();
+        if (arrived) finish();
         return;
       }
       if (opened === undefined) {
         // The code is here, then the station, then the shaders one by one.
         // The total can still grow, so never take a step back.
         const linked = !warm || warm.ready;
-        const share = linked ? 1 : warm.done / (warm.total || 1);
-        const next = Math.max(progress, 0.15 + (ready ? 0.2 : 0) + 0.65 * Math.min(1, share));
-        if (next > progress) draw((progress = next));
-        if ((ready && linked && age > 1200) || age > limit) {
+        const share = linked ? 1 : Math.min(1, warm.done / (warm.total || 1));
+        if (ready === undefined && ((arrived && linked && age > 1000) || age > limit)) {
+          ready = now;
+          draw(1);
+        } else if (ready === undefined) {
+          const next = Math.max(progress, 0.15 + (arrived ? 0.2 : 0) + 0.6 * share);
+          if (next > progress) draw((progress = next));
+        }
+        // The last lines arrive together, and the city opens under them.
+        if (now - ready >= (crane ? 620 : 0)) {
           opened = now;
           page.add("open");
           finish();

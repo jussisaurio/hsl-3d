@@ -425,7 +425,7 @@ function home() {
 home();
 const say = text => { $("#loading").textContent = text; };
 const opening = createOpening(document.body.classList, {
-  draw: part => $("#title").style.setProperty("--p", part.toFixed(3)),
+  draw: part => globalThis.hslTitle?.(part),
   end: () => say(""),
   painted: performance.getEntriesByType("paint")[0]?.startTime,
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createOpening, firstShot } from "../application/opening-shot.js";
+import { createOpening, firstShots } from "../application/opening-shot.js";
 import { homeView } from "../domain/home-view.js";
 
 const home = ({ distance, elevation, yaw }) => ({ distance, elevation, yaw });
@@ -14,16 +14,21 @@ function open(...names) {
 const ready = { done: 9, total: 9, ready: true };
 
 test("the title waits for the station and the shaders, then settles on the home view", () => {
-  const { page, opening, log } = open("first");
+  const { page, opening, drawn, log } = open("first");
   opening.report({ done: 0, total: 9, ready: false });
-  assert.deepEqual(opening.sample(200, false), firstShot);
+  assert.deepEqual(opening.sample(200, false), firstShots.wide);
   opening.sample(2000, true);
   opening.report({ done: 9, total: 9, ready: false });
   opening.sample(2100, true);
   assert.equal(page.contains("open"), false);
   assert.equal(opening.moving, false);
   opening.report(ready);
+  // The last lines get a moment to arrive before the city opens.
   opening.sample(2200, true);
+  opening.sample(2800, true);
+  assert.equal(drawn.at(-1), 1);
+  assert.equal(page.contains("open"), false);
+  opening.sample(2820, true);
   assert.equal(page.contains("open"), true);
   assert.equal(opening.moving, true);
   let last;
@@ -36,9 +41,11 @@ test("the title waits for the station and the shaders, then settles on the home 
 test("the title stays long enough to be read", () => {
   const { page, opening } = open("first");
   opening.report(ready);
-  opening.sample(1200, true);
+  opening.sample(1100, true);
+  opening.sample(1720, true);
   assert.equal(page.contains("open"), false);
-  opening.sample(1301, true);
+  opening.sample(1800, true);
+  opening.sample(2420, true);
   assert.equal(page.contains("open"), true);
 });
 
@@ -48,17 +55,25 @@ test("progress never takes a step back when more work turns up", () => {
     opening.report({ done, total, ready: false });
     opening.sample(500, done > 2);
   }
+  opening.report(ready);
+  opening.sample(1200, true);
   assert.deepEqual(drawn, [...drawn].sort((a, b) => a - b));
   assert.equal(drawn.at(-1), 1);
 });
 
+test("an upright screen starts from its own view", () => {
+  const { opening } = open("first", "tall");
+  assert.deepEqual(opening.sample(200, false), firstShots.tall);
+});
+
 test("nothing holds the title past its limit", () => {
-  for (const [names, limit] of [[["first"], 7800], [["first", "again"], 4000]]) {
+  for (const [names, limit] of [[["first"], 7300], [["first", "again"], 3400]]) {
     const { page, opening } = open(...names);
     opening.report({ done: 1, total: 9, ready: false });
     opening.sample(limit, false);
     assert.equal(page.contains("open"), false);
     opening.sample(limit + 101, false);
+    opening.sample(limit + 721, false);
     assert.equal(page.contains("open"), true);
   }
   // If the first frame comes later still, the map comes up at home.
@@ -71,6 +86,7 @@ test("any input leaves the camera where the last frame put it", () => {
   const { page, opening, log } = open("first");
   opening.report(ready);
   opening.sample(1500, true);
+  opening.sample(2200, true);
   opening.sample(4000, true);
   page.remove("first");
   // The press that ended it must not also pick something under the title.
@@ -80,8 +96,8 @@ test("any input leaves the camera where the last frame put it", () => {
   assert.equal(log.ends, 1);
 });
 
-test("less motion and new shaders give a title without the camera move", () => {
-  for (const kind of ["still", "again"]) {
+test("less motion and a shared view give a title without the camera move", () => {
+  for (const kind of ["still", "linked"]) {
     const { page, opening, log } = open("first", kind);
     opening.report(ready);
     assert.equal(opening.sample(500, true), undefined);
