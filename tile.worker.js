@@ -1,4 +1,5 @@
 import { paintStreets } from "./street-raster.js";
+import { paintShoals } from "./shoal.js";
 import { kauppatori } from "./domain/kauppatori.js";
 import { landmarkCoverage } from "./domain/landmarks.js";
 import { tileImages } from "./infrastructure/tile-images.js";
@@ -126,10 +127,15 @@ function paint(layers, n, grove, lamps, day = false, lawn) {
       c.fillRect(u - r, v - r, 2 * r, 2 * r);
     }
   });
+  const water = [];
   paths("water", (p) => {
-    stroke(p, 1.15, day ? "#7a786e" : "#1c2835");
-    fill(p, day ? "#4786a3" : "#081e38");
+    // Let the sea run under the quays and piers modelled in 3D. A drawn
+    // coastline showed as a pale outline around each of them.
+    stroke(p, day ? 3.2 : 1.15, day ? "#475da3" : "#1c2835");
+    fill(p, day ? "#479fa3" : "#081e38");
+    water.push(p);
   });
+  if (day) paintShoals(c, water);
   paintStreets({ c, paths, stroke, day, lamps, rand });
   if (day) {
     // A one-bit coarse admission mask. The vertex shader checks exact

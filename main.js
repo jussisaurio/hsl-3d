@@ -65,8 +65,6 @@ import { followSnow, setSnow, snowMoving } from "./snow.js";
 import { navigationWarmup } from "./presentation/navigation-warmup.js";
 import { roadTraffic } from "./traffic.js";
 import { updateReflection } from "./reflection.js";
-import { installGulls } from "./gulls.js";
-import { harbor } from "./harbor.js";
 import { renderCity, compileCity } from "./optics.js";
 import { sampleCrowd } from "./street-population.js";
 import { installCrowd, drawCrowd, forwardCrowd } from "./crowd.js";
@@ -176,7 +174,9 @@ const updateStars = onDemand(async () => {
 },
   { needed: (share) => share > 0, ready: () => wake() });
 let weatherTool, activeWeather;
-const updateGulls = installGulls(scene);
+const updateGulls = onDemand(async () => (await import("./gulls.js")).installGulls(scene), {
+  needed: () => daylight.value && camera.position.y < 320,
+});
 const switchLight = $("#lighting");
 let bazaar;
 let shownDay;
@@ -1358,7 +1358,8 @@ function startMap(restore) {
     compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, models.openingLandmarks);
-  harbor(terrainLayer);
+  import("./harbor.js").then(({ harbor }) => harbor(terrainLayer))
+    .catch(error => console.warn("Harbour unavailable", error));
   mapLoop.start(() => {
     prepareAssets();
     drawRoute.prepare();

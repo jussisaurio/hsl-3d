@@ -69,12 +69,12 @@ import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky,
 import {
   atmosphereGLSL,
   facadeTexture,
-  waterGLSL,
   skyUniforms,
   waveTime,
   wakeUniforms,
 } from "./look.js";
 import { snowGLSL } from "./snow.js";
+import { seaGLSL, waterGLSL } from "./sea-shader.js";
 import * as T from "three";
 import { setLamps, prepareStreet } from "./streets.js";
 const vertexShader = tileVertex();
@@ -343,6 +343,7 @@ function groundMesh(entry, data, tex) {
  void main(){
  bool sunBase=daylight==(dayMix>.5);
  vec3 c=sunBase?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
+ vec3 chart=c;
  float soil=texture2D(grain,pos.xz/32.).r-.5;
  float field=texture2D(grain,pos.xz/608.).r-.5;
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
@@ -374,7 +375,7 @@ function groundMesh(entry, data, tex) {
  else c*=clamp(1.+relief*.46,.74,1.16);
  c+=(soil*.066+field*.035)*smoothstep(80.,190.,dist);
  c=turf(c,p,dx,dy,park*(1.-water),field);
- c=harbor(eyeVector,grain,c,water);
+ c=harbor(eyeVector,grain,c,water,chart);
  ${terminalPavingGLSL}
  #ifdef STATION
  c=shopLight(arcadeLight(c,pos.xz,soil),pos.xz,soil);
@@ -909,21 +910,20 @@ const backdrop = regionalBackdrop({
     fragmentShader:
       common +
       `
- uniform sampler2D base,waveField;
- uniform float waveTime;
+ uniform sampler2D base;
+ ${seaGLSL}
  void main(){
  vec3 c=texture2D(base,st).rgb;
  float sea=smoothstep(.115,.173,c.b-c.r)*(1.-smoothstep(.067,.10,c.r));
  vec3 world=cameraPosition-eyeVector;
  vec3 n=normalize(cross(dFdx(world),dFdy(world)));
- vec3 ray=-normalize(eyeVector);
+ vec3 water=c;
  vec2 wind=vec2(dot(world.xz,vec2(.8,.6)),dot(world.xz,vec2(-.6,.8)));
- float gust=texture2D(waveField,(wind-vec2(4.6,.552)*waveTime)/vec2(840.,362.)).b-.5;
- float breeze=clamp(.5+gust*1.52,0.,1.);
- vec3 sky=mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(.0,.77,-ray.y));
- vec3 water=daylight?vec3(.047,.227,.268)*skyLight:vec3(.032,.077,.124);
- float fresnel=pow(1.-clamp(-ray.y,0.,1.),4.)*(.906-.19*breeze);
- water=mix(water,sky,.106+.79*fresnel);
+ vec2 dx=dFdx(wind),dy=dFdy(wind);
+ if(sea>.001){
+   Sea s=seaState(world.xz,dx,dy,eyeVector);
+   water=seaSurface(s,eyeVector,20.,1.,seaSky(s.ray))+seaGlitter(s,eyeVector);
+ }
  if(daylight){
    float trees=smoothstep(.0,.065,c.g-c.b+.022);
    float road=smoothstep(.22,.54,c.r);

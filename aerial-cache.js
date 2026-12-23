@@ -1,5 +1,5 @@
 import * as T from "three";
-import { daylight, skyEpoch } from "./lighting.js";
+import { daylight, sky, skyEpoch } from "./lighting.js";
 
 // Terrain and fixed city scenery share the cache. Transit, traffic, HUD
 // and sky are rendered normally and tested against the saved depth.
@@ -61,6 +61,16 @@ export function lockTile(root) {
 }
 
 let cache;
+const cleared = new T.Color(), rim = new T.Color(), warm = new T.Color(), side = new T.Vector3();
+// horizonColor() of the atmosphere along the middle of the view.
+function haze(camera) {
+  if (!daylight.value) return rim.setRGB(0.13, 0.198, 0.318);
+  camera.getWorldDirection(side).setY(0).normalize();
+  const [x, z] = sky.sunSide.value;
+  const facing = Math.max(0, side.x * x + side.z * z), lobe = facing * facing;
+  const glow = lobe * lobe + (lobe - lobe * lobe) * sky.skyParams.value[1];
+  return rim.fromArray(sky.skyAway.value).lerp(warm.fromArray(sky.skyGlow.value), glow);
+}
 function createCache() {
   const target = new T.WebGLRenderTarget(1, 1, {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -254,7 +264,12 @@ export function renderAerial(
     // just its resolved pair, avoiding a second multisample allocation.
     try {
       renderer.setRenderTarget(full || target);
-      renderer.render(terrainLayer, lens);
+      // The rim of the map covers part of a pixel. Resolve the rest to haze
+      // instead of black, or the horizon shows a dashed line.
+      renderer.getClearColor(cleared);
+      renderer.setClearColor(haze(lens), renderer.getClearAlpha());
+      try { renderer.render(terrainLayer, lens); }
+      finally { renderer.setClearColor(cleared, renderer.getClearAlpha()); }
       if (full && !borrowed) {
         renderer.setRenderTarget(target);
         uniforms.image.value = full.texture;

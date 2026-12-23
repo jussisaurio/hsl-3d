@@ -1,0 +1,237 @@
+import { ferryLayout } from "./domain/ferry.js";
+import { wakeCapacity } from "./look.js";
+import { domeGLSL } from "./look.js";
+
+// Open water shared by the street tiles and the regional backdrop. Both
+// evaluate the same world-space fields, so their edge never shows at sea.
+export const seaGLSL = `
+uniform sampler2D waveField;
+uniform float waveTime;
+// One pixel of sea. The sun glitter, the Fresnel term and the wave normals
+// split one slope variance between waves wider than a pixel and the rest.
+struct Sea { vec2 wind,dx,dy,slope; vec4 swell,chop,fine; vec3 normal,ray; float gust,fresnel,span,variance; };
+const mat2 seaTurn=mat2(.8,-.6,.6,.8);
+// Water turns green, then dark, as the bottom drops away. The depth is a
+// guess from the distance to the shore, never a sounding.
+vec3 seaBody(float depth,float floorTone){
+ vec3 deep=daylight?vec3(.034,.166,.176)*skyLight:vec3(.032,.070,.110);
+ if(depth>9.)return deep;
+ vec3 rock=(daylight?vec3(.41,.41,.29)*skyLight:vec3(.05,.075,.105))*floorTone;
+ return mix(deep,rock,exp(-depth*vec3(.80,.52,.78)));
+}
+Sea seaState(vec2 p,vec2 wx,vec2 wy,vec3 eye){
+ Sea s;
+ s.wind=vec2(dot(p,vec2(.8,.6)),dot(p,vec2(-.6,.8)));
+ s.dx=wx;s.dy=wy;
+ s.span=max(length(wx),length(wy));
+ vec2 drift=vec2(1.,.12)*waveTime;
+ // Squalls some hundred metres wide ride on kilometre-long bands. Three
+ // unrelated sines keep the bands from repeating with the texture.
+ float band=sin(dot(p,vec2(.00113,.00087))+1.4*sin(p.y*.00071))+.7*sin(dot(p,vec2(-.0021,.0016))+2.1);
+ vec2 patchSize=vec2(2310.,870.);
+ vec4 squall=textureGrad(waveField,(s.wind-drift*4.6)/patchSize,wx/patchSize,wy/patchSize)-.5;
+ float streak=0.;
+ // Windrows: slack lines a dozen metres apart along the wind.
+ if(s.span<18.){
+   vec2 row=vec2(1730.,151.);
+   vec4 lines=textureGrad(waveField,(s.wind-drift*1.4)/row,wx/row,wy/row)-.5;
+   streak=(lines.z+.6*lines.w)*(1.-smoothstep(7.,18.,s.span));
+ }
+ s.gust=clamp(.47+squall.z*1.25+band*.105+streak*.62,0.,1.);
+ s.swell=s.chop=s.fine=vec4(0.);
+ // Skip each band once its waves are smaller than a pixel.
+ float force=.55+.9*s.gust;
+ if(s.span<16.)s.swell=(textureGrad(waveField,(s.wind-drift*2.7)/93.,wx/93.,wy/93.)-.5)*(1.-smoothstep(9.,16.,s.span));
+ if(s.span<5.)s.chop=(textureGrad(waveField,(seaTurn*s.wind-drift*1.1)/25.,seaTurn*wx/25.,seaTurn*wy/25.)-.5)*(1.-smoothstep(2.6,5.,s.span));
+ if(s.span<1.2)s.fine=(textureGrad(waveField,(s.wind*seaTurn-drift*.53)/6.1,wx*seaTurn/6.1,wy*seaTurn/6.1)-.5)*(1.-smoothstep(.6,1.2,s.span));
+ s.slope=force*(.23*s.swell.xy+.31*(s.chop.xy*seaTurn)+.30*(seaTurn*s.fine.xy));
+ s.normal=normalize(vec3(dot(s.slope,vec2(-.8,.6)),1.,dot(s.slope,vec2(-.6,-.8))));
+ vec3 view=normalize(eye);
+ s.variance=mix(.010,.052,s.gust)*mix(.10,1.,smoothstep(.02,5.,s.span));
+ float sigma=sqrt(s.variance), facing=clamp(dot(view,s.normal),0.,1.);
+ s.fresnel=.02+.98*pow(1.-facing,5.*exp(-2.69*sigma))/(1.+22.7*s.variance/sqrt(sigma));
+ s.ray=reflect(-view,s.normal);
+ // Facets below pixel size face the viewer and return light from higher up.
+ s.ray.y=abs(s.ray.y)+.55*sigma;
+ s.ray=normalize(s.ray);
+ return s;
+}
+vec3 seaSky(vec3 ray){
+ return mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(0.,.77,ray.y));
+}
+// Cox and Munk's Gaussian slopes give a round patch under a high sun and a
+// long path under a low one from the same expression.
+vec3 seaGlitter(Sea s,vec3 eye){
+ bool moonlit=!daylight&&moonRay.y>-.99;
+ vec3 lamp=moonlit?moonRay:sunVector, view=normalize(eye), h=normalize(view+lamp);
+ float c=max(.05,dot(h,s.normal)), c2=c*c;
+ float lobe=exp((c2-1.)/(c2*s.variance))/(s.variance*c2*c2);
+ float f=.02+.98*pow(1.-clamp(dot(h,view),0.,1.),5.);
+ float glint=lobe*f/max(.10,view.y);
+ if(glint<.002)return vec3(0.);
+ // Break the unresolved path into sparks of neighbouring crests.
+ float spark=clamp(.55+3.4*max(s.swell.w+s.chop.w,0.)+1.6*(s.swell.z+s.chop.z),.12,2.6);
+ glint=min(1.2,glint*.21*mix(1.,spark,smoothstep(.05,.8,s.span)));
+ return glint*(daylight?vec3(1.,.95,.83)*sunLight:moonlit?vec3(.46,.47,.45)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)):vec3(.035,.048,.062));
+}
+vec3 seaSurface(Sea s,vec3 eye,float depth,float floorTone,vec3 sky){
+ vec3 c=seaBody(depth,floorTone);
+ // Light entering a wave leaves its near side green.
+ float crest=.55*s.swell.z+.62*s.chop.z+.2*s.fine.z;
+ c+=(daylight?vec3(.035,.17,.145)*skyLight*(.65+.35*sunLight.g):vec3(.02,.04,.055))*crest;
+ c*=(daylight?1.13:1.28)-(daylight?.27:.56)*s.gust;
+ return mix(c,sky,min(.97,s.fresnel));
+}
+`;
+
+const { halfLength, halfWidth } = ferryLayout.lower;
+export const waterGLSL = `
+uniform int boatCount;
+uniform vec4 ferries[${wakeCapacity}];
+uniform float speeds[${wakeCapacity}],bends[${wakeCapacity}];
+uniform float shoreStrength;
+uniform sampler2D shoreImage;
+uniform mat4 shoreProject;
+${seaGLSL}
+${domeGLSL}
+// The day map stores distance from land in the green of its water. See
+// shoal.js, which paints it. A texel on the coast also holds some land.
+vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart){
+ vec2 p=(cameraPosition-eye).xz;
+ vec2 wind=vec2(dot(p,vec2(.8,.6)),dot(p,vec2(-.6,.8)));
+ // Compute gradients before branching at the shoreline.
+ vec2 dx=dFdx(wind),dy=dFdy(wind);
+ if(weight<=.001)return land;
+ Sea s=seaState(p,dx,dy,eye);
+ float near=0.;
+ if(daylight){
+   float wet=clamp((chart.b-chart.r-.02)*2.95,.3,1.);
+   near=clamp((.62-(chart.g-.72*(1.-wet))/wet)*3.9,0.,1.);
+ }
+ float offshore=-15.*log(max(.02,near));
+ float depth=20., bed=1.;
+ if(near>.02){
+   // Still water over a still bottom, so this lookup has no drift.
+   vec4 shelf=textureGrad(waveField,(wind*seaTurn)/690.,(dx*seaTurn)/690.,(dy*seaTurn)/690.)-.5;
+   bed=1.+1.1*shelf.w;
+   depth=max(.05,offshore*max(.07,.18+.42*shelf.z)-.8*shelf.w);
+ }
+ vec3 sky=seaSky(s.ray);
+ if(domeReady&&s.fresnel>.05)sky=mix(sky,photographedSky(s.ray,3.8),smoothstep(.05,.14,s.fresnel));
+ vec3 sea=seaSurface(s,eye,depth,bed,sky);
+ #ifndef AERIAL_ATLAS
+ if(shoreStrength>0.){
+   vec4 projection=shoreProject*vec4(p.x,0.,p.y,1.);
+   vec2 lookup=.5+.5*projection.xy/max(.01,projection.w);
+   float falloff=smoothstep(.04,.11,min(min(lookup.x,lookup.y),min(1.-lookup.x,1.-lookup.y)));
+   // Broaden the image over unresolved waves. Lamps smear further than
+   // walls, because each facet that finds one is far brighter than the sea.
+   float rough=smoothstep(.3,8.,s.span);
+   float lod=.35+rough*(1.3+1.31*smoothstep(8.,95.,s.span)+.58*s.gust);
+   vec2 offset=vec2(.059,daylight?.18:.31)*s.slope;
+   vec4 reflected=textureLod(shoreImage,lookup+offset,lod);
+   vec3 tint=daylight?vec3(.67,.756,.805):vec3(.91,.855,.769);
+   // Transparent black clear gives premultiplied samples across silhouettes.
+   float strength=shoreStrength*falloff*min(.92,.30+1.1*s.fresnel)*(1.-.24*rough);
+   sea+=strength*(reflected.rgb*tint-reflected.a*sea);
+   if(!daylight){
+     vec3 lamps=max(textureLod(shoreImage,lookup+offset*1.9,lod+1.6).rgb-.2,vec3(0.));
+     // Only lamps gain from this. Snowy roofs are bright too, but blue.
+     vec3 glow=max(reflected.rgb-.27,vec3(0.))*.6+lamps*.75;
+     sea+=shoreStrength*falloff*vec3(1.,.86,.62)*glow*smoothstep(-.03,.05,reflected.r-reflected.b+lamps.r-lamps.b);
+   }
+ }
+ #endif
+ // Beyond the reflection capture, stretch the lamp glow of the night map
+ // away from the shore and let the swell break it.
+ if(!daylight&&shoreStrength<1.){
+   vec2 away=vec2(-eye.x,eye.z)*(min(6.,length(eye.xz)/max(1.,eye.y))/max(1.,length(eye.xz)));
+   float reach=1.+2.*s.swell.z+1.5*s.chop.z;
+   vec3 lamps=vec3(0.);
+   for(int i=0;i<4;i++){
+     float t=float(i);
+     vec2 at=st+away*(.005+.0075*t+.0022*t*t)*reach;
+     if(max(abs(at.x-.5),abs(at.y-.5))>.5)break;
+     lamps+=(1.-.15*t)*max(textureLod(duskBase,at,1.9+.4*t).rgb-vec3(.10,.095,.085),vec3(0.));
+   }
+   lamps*=vec3(1.05,.72,.34)*smoothstep(-.01,.03,lamps.r-lamps.b);
+   float broken=clamp(.75+4.*(s.swell.z+s.chop.z),.1,1.9);
+   sea+=(1.-shoreStrength)*lamps*broken*3.1;
+ }
+ sea+=seaGlitter(s,eye);
+ // Whitecaps where a gust steepens the swell, and foam that laps the shore
+ // in broken patches instead of drawing an outline around it.
+ float froth=0.;
+ if(s.span<7.){
+   float fleck=textureGrad(noise,wind*.11,dx*.11,dy*.11).r;
+   float torn=fleck+textureGrad(noise,wind*.027,dx*.027,dy*.027).r-1.;
+   froth=smoothstep(.36,.52,s.swell.z*.75+s.chop.z*.85+(s.gust-.70)*.6+torn*.3)*.5*smoothstep(.06,.3,s.span);
+   if(offshore<9.){
+     float lace=clamp(1.+torn-fleck,0.,1.);
+     float surge=sin(waveTime*.7+lace*9.);
+     float line=1.-smoothstep(0.,.5+1.1*lace,abs(offshore-1.-.5*surge-1.4*(fleck-.5)));
+     froth+=line*smoothstep(.46,.74,lace)*(.2+.7*fleck);
+   }
+   froth*=1.-smoothstep(3.,7.,s.span);
+ }
+ vec3 foamTone=daylight?vec3(.86,.92,.91)*skyLight:vec3(.20,.26,.34);
+ sea=mix(sea,foamTone,min(.8,froth));
+ #ifdef SNOW
+ // Thin simulated ice in sheltered water once the snow has settled. The
+ // blurred map tells how enclosed a place is; a still field cuts the floes.
+ float shelter=daylight==(dayMix>.5)?1.-2.9*dot(textureLod(base,st,5.2).rgb,vec3(-1.,0.,1.)):1.-5.6*dot(textureLod(duskBase,st,4.2).rgb,vec3(-1.,0.,1.));
+ vec2 floe=wind*seaTurn, fx=dx*seaTurn, fy=dy*seaTurn;
+ float sheet=textureLod(waveField,floe/1500.,3.).z-.5;
+ float extent=shelter*1.5+sheet*2.1-.02-1.6*(1.-smoothstep(.45,.95,snowCover));
+ if(extent>-.12){
+   vec4 plate=textureGrad(waveField,floe/173.,fx/173.,fy/173.)-.5;
+   extent+=plate.z*.30;
+   float ice=smoothstep(0.,.02+.004*s.span,extent);
+   // Refrozen cracks run between plates; near the edge they stand open.
+   float crack=1.-smoothstep(.006,.016+.011*s.span,abs(plate.z+.35*plate.w));
+   float open=smoothstep(.30,.04,extent)*(1.-smoothstep(3.,10.,s.span));
+   float dusted=smoothstep(.10,.75,extent+plate.w*.8);
+   vec3 glaze=daylight?vec3(.255,.335,.365)*skyLight:vec3(.055,.085,.13);
+   vec3 drift=daylight?vec3(.60,.655,.70)*skyLight+vec3(.12,.09,.04)*sunLight:vec3(.12,.16,.24);
+   vec3 top=mix(mix(glaze,drift,dusted),sky,.45*s.fresnel);
+   top*=1.-crack*mix(.16,.62,open);
+   sea=mix(sea,top,ice*(1.-.75*crack*open));
+ }
+ #endif
+ selfLit=max(selfLit,weight);
+ for(int i=0;i<boatCount;i++){
+   vec2 delta=p-ferries[i].xy;
+   vec2 aft=ferries[i].zw;
+   float along=dot(delta,aft);
+   const float halfLength=${halfLength.toFixed(6)};
+   const float halfBeam=${halfWidth.toFixed(6)};
+   float track=max(0.,along-(halfLength-1.9));
+   float side=dot(delta,vec2(aft.y,-aft.x))-bends[i]*track*track;
+   float across=abs(side);
+   float power=speeds[i];
+   float t=along+halfLength-.9;
+   float lengthM=54.+190.*power;
+   if(t< -9.||t>lengthM||across>9.+.42*max(0.,t))continue;
+   float gap=length(vec2(across,max(0.,abs(along)-(halfLength-halfBeam-.65))))-halfBeam;
+   sea*=1.-.56*exp(-max(0.,gap)*.57);
+   if(power==0.||t<0.)continue;
+   vec2 local=vec2(side,along-waveTime*2.4);
+   float foam=textureGrad(noise,local*.048,dx*.048,dy*.048).r;
+   float bubbles=textureGrad(noise,local*.016,dx*.016,dy*.016).r;
+   float chop=s.chop.z+.54*s.swell.z+.5*s.fine.w;
+   // Bow wave peeling off the stem, with feathered crests behind it.
+   float crest=across-min(halfBeam-1.05,t*1.25)-t*.30+(.87+.033*t)*chop;
+   float feather=.62+.38*cos((along-across*1.5)*.62-waveTime*.6);
+   float wash=exp(-abs(crest)/(.64+.023*t))*(.67+.33*cos(crest*3.1))*mix(1.,feather,smoothstep(12.,40.,t));
+   float trail=across-(halfBeam-2.57)+chop*(1.2+.034*track);
+   float churn=exp(-abs(trail)/(1.46+.085*track))*smoothstep(halfLength-2.9,halfLength+.1,along);
+   float lace=clamp(foam+bubbles*.63+chop*.5-.24,.0,1.3);
+   float run=power*smoothstep(.0,3.,t)*(1.-smoothstep(26.,lengthM,t));
+   sea+=vec3(.045,.21,.185)*(daylight?1.:.32)*churn*run;
+   sea=mix(sea,daylight?vec3(.93,.985,.99)*skyLight:vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*lace,0.,.98));
+ }
+ // Wet rock and granite darken before the first water covers them.
+ float wet=smoothstep(0.,.12,weight);
+ return mix(mix(land,dot(land,vec3(.333))*vec3(.52,.50,.46),wet),sea,smoothstep(.02,.45,weight));
+}
+`;
