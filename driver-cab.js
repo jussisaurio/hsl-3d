@@ -1,6 +1,7 @@
 import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { rider } from "./passengers.js";
+import { head as sculpt } from "./pedestrian-head.js";
 import { pillow, rounded } from "./coach-seat.js";
 
 const graphite = "#23282d", charcoal = "#2e353b", trim = "#66727b";
@@ -106,6 +107,7 @@ export function driverCab({ fixture, panel, add, part, layout, z, start, width: 
   rider(part, x, layout.driver.y, z + t, -1, layout.driver.seed, {
     operator: layout.driver,
     close: true,
+    sculpt,
   });
   // Display faces turn towards the operator. From the street the
   // monitor backs show their mount and edge trim.

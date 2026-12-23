@@ -1,7 +1,6 @@
 import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { driverSlot } from "./domain/coach.js";
-import { head as sculptedHead } from "./pedestrian-head.js";
 import * as T from "three";
 
 const coats = [
@@ -203,7 +202,7 @@ export function rider(
   z,
   facing,
   index,
-  { operator, close = false } = {},
+  { operator, close = false, sculpt } = {},
 ) {
   const driver = !!operator;
   const tram = operator?.control === "lever";
@@ -312,7 +311,8 @@ export function rider(
     function oval(x, y, z, a, b, c, k) {
       add(new T.SphereGeometry(1, 6, 4).scale(a, b, c), x, y, z, k);
     }
-    sculptedHead({ add, oval, comb: tram ? -1 : 1 });
+    // Only the cabin worker brings the detailed head.
+    sculpt?.({ add, oval, comb: tram ? -1 : 1 });
     // Taper the shirt, folded lapels and tie over the curved chest.
     function panel(rows, color) {
       const vertices = [],

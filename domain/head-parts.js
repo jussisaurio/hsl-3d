@@ -17,4 +17,5 @@ export const headParts = {
   locks: { joint: 15 },
   cuff: { joint: 16 },
   glasses: { joint: 17 },
+  tail: { joint: 19 },
 };

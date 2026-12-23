@@ -12,6 +12,7 @@ import * as T from "three";
 import { footways } from "../footways.js";
 import { heightAt, loadTerrain } from "../terrain.js";
 import { installCrowd, forwardCrowd } from "../crowd.js";
+import { person } from "../pedestrian-model.js";
 
 const fetch = globalThis.fetch;
 try {
@@ -23,7 +24,7 @@ try {
 }
 assert(heightAt(141, 405) > 1);
 const scene = new T.Scene();
-installCrowd(scene);
+installCrowd(scene)(person(true), person());
 walkers(
   { x: 0, y: 0, concourse: [], key: stationTile },
   footways(null, stationTile),

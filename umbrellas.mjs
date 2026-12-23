@@ -1,4 +1,6 @@
 import { shelterLayout } from "./domain/shelter.js";
+import { mapLens } from "./domain/projection.js";
+import { shoulderTwist, weightShift } from "./domain/pedestrian-rig.js";
 import * as T from "three";
 
 // Local origin is the left hand. Tilt the shaft back toward the head.
@@ -81,7 +83,7 @@ export function umbrellas(compact, roofAt) {
     mesh.count = 0;
     mesh.visible = false;
   }
-  function carry(p, base, c, s, eye) {
+  function carry(p, base, c, s, eye, near = mapLens.near) {
     const distance = Math.sqrt(
       (p.px - eye.x) ** 2 +
         (p.pz - eye.z) ** 2 +
@@ -97,7 +99,7 @@ export function umbrellas(compact, roofAt) {
       p.market ||
       (p.attendance * 73.37) % 1 >= probability ||
       mesh.count >= mesh.instanceMatrix.count ||
-      distance < 1.42
+      distance < near + 0.6
     )
       return;
     if (roofAt(p.px, p.pz, true) > base + 1.6) return;
@@ -113,15 +115,11 @@ export function umbrellas(compact, roofAt) {
       }
     // Same gait sway, torso twist, ground correction and yaw as the crowd shader.
     const phase = p.phase * 2 * Math.PI;
-    const turn =
-      -0.078 *
-      Math.cos(phase) *
-      p.walk *
-      T.MathUtils.smoothstep(grip[2], 0.97, 1.44);
-    const x = grip[1] + 0.018 * Math.sin(phase) * p.walk + turn * grip[3];
+    const turn = -shoulderTwist * Math.cos(phase) * p.walk;
+    const x = grip[1] + weightShift * Math.sin(phase) * p.walk + turn * grip[3];
     const z = grip[3] - turn * grip[1];
     const open =
-      T.MathUtils.smoothstep(distance, 1.42, 2.24) *
+      T.MathUtils.smoothstep(distance, near + 0.6, near + 1.1) *
       (1 - T.MathUtils.smoothstep(distance, 85, 105));
     matrix.set(
       c * open,
