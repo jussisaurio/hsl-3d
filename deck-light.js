@@ -1,5 +1,5 @@
 import { compactDevice } from "./device.js";
-import { sunAxis } from "./lighting.js";
+import { sky, skyEpoch } from "./lighting.js";
 import * as T from "three";
 
 // Bake in ship coordinates. Travel, wave motion and camera movement do not
@@ -51,7 +51,7 @@ export function createDeckLight() {
     }
     heading = undefined;
     camera.position
-      .set(...sunAxis)
+      .set(...sky.sunRay.value)
       .applyAxisAngle(camera.up, -yaw)
       .normalize()
       .multiplyScalar(camera.right * 2)

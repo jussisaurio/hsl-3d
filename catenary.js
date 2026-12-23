@@ -41,10 +41,10 @@ const material = new T.ShaderMaterial({
   float aa=clamp(fwidth(offset),.88,1.42);
   float cover=clamp((radius+.5*aa-abs(offset))/aa,0.,min(1.,2.*radius/aa));
   float t=offset/max(.5,radius);
-  vec3 colour=daylight?vec3(.07,.085,.09):vec3(.031,.041,.058);
+  vec3 colour=daylight?vec3(.07,.085,.09)*skyLight:vec3(.031,.041,.058);
   if(category>.5){
    float glow=exp(-6.*(t+.27)*(t+.27));
-   colour+=vec3(.135,.15,.152)*(.86+glow*1.52)*(daylight?1.:.46)*(category>1.5?.6:1.);
+   colour+=vec3(.135,.15,.152)*(.86+glow*1.52)*(daylight?skyLight.g:.46)*(category>1.5?.6:1.);
   }
   gl_FragColor=vec4(colour,cover*visibility);
  }`,

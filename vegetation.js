@@ -7,7 +7,7 @@ import { compactDevice } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
 import { crownMesh, leafySpray } from "./branchwork.js";
 import * as T from "three";
-import { daylight, sunGLSL } from "./lighting.js";
+import { daylight } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { heightAt } from "./terrain.js";
@@ -266,8 +266,8 @@ const fineMaterial = new T.ShaderMaterial({
       float sky=illumination.z;
       float variation=.49+.79*data.r;
       vec3 surface=tint*(.94+.28*(data.g-.5))*variation;
-      surface+=vec3(.263,.339,.124)*(direct+.18*direct*data.g)*variation;
-      surface+=vec3(.28,.29,.04)*illumination.y*data.r;
+      surface+=vec3(.263,.339,.124)*sunLight*(direct+.18*direct*data.g)*variation;
+      surface+=vec3(.28,.29,.04)*sunLight*illumination.y*data.r;
       gl_FragColor=vec4(mix(tint*.55,surface,data.b)*sky,coverage);
     }`,
 });
@@ -504,7 +504,7 @@ const material = new T.ShaderMaterial({
       vec2 bump=mat2(turn.x,turn.y,-turn.y,turn.x)*(2.*decoded.rg-1.);
       vec3 lobe=vec3(offset.xy,sqrt(max(.01,1.-dot(offset.xy,offset.xy))))*mat3(viewMatrix);
       vec3 n=normalize(growth+.42*lobe+.89*vec3(bump,0.)*mat3(viewMatrix));
-      float light=max(0.,dot(n,${sunGLSL}));
+      float light=max(0.,dot(n,sunVector));
       float occlusion=clamp(.86+.28*growth.y,.57,1.);
       vec3 lit=tint*((.74+light*.65)*occlusion)*(.32+diffuse*1.21);
       if(daylight)lit+=vec3(.047,.031,.003)*light*diffuse*occlusion;
@@ -567,15 +567,17 @@ const rootShade = new T.ShaderMaterial({
  float d=length(delta);
  float shade=.68*(1.-smoothstep(.11,.66,d))+.15*exp(-d*.8);
  if(daylight){
-   vec2 q=delta+vec2(.82,.616)*crown.y;
-   float t=clamp(dot(delta,vec2(-.8,-.6)),0.,crown.y);
-   float trunk=1.-smoothstep(.05,.17,length(delta+t*vec2(.8,.6)));
+   vec2 away=1.14*sunThrow();
+   vec2 q=delta-away*crown.y;
+   vec2 fall=normalize(away);
+   float t=clamp(dot(delta,fall),0.,crown.y*length(away));
+   float trunk=1.-smoothstep(.05,.17,length(delta-t*fall));
    q+=vec2(.036,.024)*sin(dot(origin.xz,vec2(.34,.23))-waveTime*1.52);
    vec2 st=q/crown.x;
    float mottling=texture2D(foliage,st*.44+.5).a;
    mottling+=texture2D(foliage,mat2(.31,-.27,.27,.31)*st+.5).a;
    float leaves=(.38+.53*mottling)*(1.-smoothstep(.47,1.21,length(st)+.07*sin(q.x*5.)*sin(q.y*4.)));
-   shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(0.,1.,0.),vec3(0.,1.,0.),1.));
+   shade=max(shade,(.29*leaves+.33*trunk)*exposureAt(origin+vec3(0.,1.,0.),vec3(0.,1.,0.),1.)*min(1.,sunLight.r));
  }
  // Street register entries get a ventilated iron collar. Filter the
  // concentric slots by pixel footprint at shallow viewing angles.

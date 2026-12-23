@@ -1,7 +1,7 @@
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, relight } from "./street-irradiance.js";
 import { heightAt } from "./terrain.js";
-import { daylight } from "./lighting.js";
+import { daylight, lampsLit } from "./lighting.js";
 import * as T from "three";
 const props = new Map();
 const palettes = [
@@ -109,7 +109,7 @@ const glow = new T.Points(
  void main(){
  float r=length(gl_PointCoord-.5)*2.;
  float strength=.13*pow(max(0.,1.-r),2.)+.82*exp(-20.*r);
- gl_FragColor=vec4(vec3(1.,.61,.23)*strength,1.);
+ gl_FragColor=vec4(vec3(1.,.61,.23)*strength*lampMix,1.);
  }`,
     transparent: true,
     blending: T.AdditiveBlending,
@@ -180,7 +180,7 @@ export function primeStreetField(deadline) {
   if (
     fieldWarmed ||
     !fieldPending ||
-    daylight.value ||
+    !lampsLit() ||
     !Number.isFinite(prevX) ||
     !lights.drawRange.count ||
     deadline.timeRemaining() < 6
@@ -191,20 +191,20 @@ export function primeStreetField(deadline) {
 }
 
 export function updateStreet(x, z, dist, quality, height, eye) {
-  const night = !daylight.value;
+  const night = lampsLit();
   glow.visible = night;
   glow.material.uniforms.scale.value = height * 11;
   const radius = quality < 0.78 ? 470 : dist < 820 ? 870 : 1480;
   if (
     Math.hypot(x - prevX, z - prevZ) < 85 &&
     radius === range &&
-    previousDay === daylight.value
+    previousDay === !night
   ) {
     // A zoom or orbit can bring the camera back without moving focus.
     if (fieldPending) updateField(eye);
     return;
   }
-  previousDay = daylight.value;
+  previousDay = !night;
   prevX = x;
   prevZ = z;
   range = radius;

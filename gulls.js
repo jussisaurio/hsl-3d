@@ -1,5 +1,5 @@
 import * as T from "three";
-import { daylight, sunGLSL } from "./lighting.js";
+import { daylight } from "./lighting.js";
 
 // Simulated herring gulls. Local metres over the market, South Harbour and
 // the Suomenlinna ferry approaches. Keep the low sweeps away from the obelisk
@@ -145,8 +145,8 @@ function flock() {
           base *= 1.-.13*lines*lines*smoothstep(-.02,.105,local.z)
                   *(1.-smoothstep(5.,22.,length(p)));
         }
-        float sun = max(0.,dot(n,${sunGLSL}));
-        vec3 c = base*(vec3(.62,.68,.77)+sun*vec3(.47,.40,.31));
+        float sun = max(0.,dot(n,sunVector));
+        vec3 c = base*(vec3(.62,.68,.77)*skyLight+sun*vec3(.47,.40,.31)*sunLight);
         float d = length(p);
         gl_FragColor = vec4(c, smoothstep(.8,2.4,d)*(1.-smoothstep(185.,285.,d)));
       }`,

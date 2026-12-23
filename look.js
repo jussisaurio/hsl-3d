@@ -6,7 +6,10 @@ import { facadeMask } from "./facade-mask.js";
 import { assetURL, assetFetch as fetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight, sunset, sunGLSL, sunsetAirGLSL } from "./lighting.js";
+import { daylight } from "./lighting.js";
+import { starsGLSL } from "./stars.js";
+import { skyUniforms, waveTime } from "./sky-uniforms.js";
+export { skyUniforms, waveTime };
 
 // Keep the light mask independent from albedo. A warm window surrounded by
 // cool stucco still contributes light at a distance after mip filtering.
@@ -102,16 +105,22 @@ export function facadeTexture() {
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.
 export const atmosphereGLSL = `
-${sunsetAirGLSL}
-const vec3 sunVector = ${sunGLSL};
 vec3 horizonColor(vec3 ray) {
- ${sunset ? `if(daylight){
-   return sunsetTint(clamp(dot(ray,sunVector),0.,1.));
- }` : ""}
- float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
+ if(!daylight) {
+   float facing = max(0.,dot(ray.xz,vec2(.8,.6)));
+   float lobe = facing*facing;
+   return mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe);
+ }
+ float facing = max(0.,dot(ray.xz,normalize(sunRay.xz)));
  float lobe = facing*facing;
- if(daylight) return mix(vec3(.64,.77,.87),vec3(.99,.88,.716),lobe*lobe);
- return mix(vec3(.122,.196,.321),vec3(.335,.232,.262),lobe*lobe);
+ // Low light spreads further around the horizon than a midday glow.
+ return mix(skyAway,skyGlow,mix(lobe*lobe,lobe,skyParams.y));
+}
+// Materials are calibrated for one midday sun. Recover the ratio between
+// that light and the current sun and sky at the same exposure and shadow.
+vec3 relight() {
+ const vec3 fill=vec3(.65,.73,.83), key=vec3(.55,.46,.35);
+ return mix((fill*skyLight+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
 }
 vec3 airlight(vec3 eye, vec3 color) {
  float rangeXZ=length(eye.xz);
@@ -123,16 +132,16 @@ vec3 airlight(vec3 eye, vec3 color) {
  haze=mix(haze, haze*.28,aerial);
  haze=mix(haze,1.,smoothstep(3500.,9400.,rangeXZ)*(1.-aerial));
  if(daylight) {
+   color*=relight();
    // Broken cloud cover projected in world coordinates across tile boundaries.
    vec2 p=(cameraPosition-eye).xz;
    float shadow=sin(dot(p,vec2(.0031,-.002)))+.57*sin(dot(p,vec2(.0028,.0067)));
-   color*=mix(vec3(1.02,1.,.959),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow));
-   color=max(vec3(.008),1.116*color-vec3(.069,.058,.042));
-   ${sunset ? `
-   float forward=max(0.,dot(ray,sunVector));
-   haze=1.-(1.-haze)*sunsetTransmission(forward,ray.y,rangeXZ);
-   color=sunsetGrade(color);
-   ` : ""}
+   color*=mix(vec3(1.02,1.,.959),vec3(.76,.802,.866),smoothstep(.38,1.52,shadow)*(1.-skyParams.y));
+   color=max(vec3(.008),1.116*color-vec3(.069,.058,.042)*skyLight);
+   // Looking into a low sun, the lit air hides the far end of the street.
+   float forward=pow(max(0.,dot(ray,sunRay)),6.);
+   float low=(1.-smoothstep(60.,420.,cameraPosition.y))*(1.-smoothstep(.2,.8,abs(ray.y)));
+   haze=1.-(1.-haze)*exp2(-rangeXZ*skyParams.y*low*(.0006+.0036*forward));
  }else{
    color=max(vec3(.006),color*vec3(1.065,1.072,1.14)-vec3(.025,.022,.021));
  }
@@ -143,7 +152,6 @@ vec3 airlight(vec3 eye, vec3 color) {
 }
 `;
 
-export const waveTime = { value: 0 };
 // Position and direction are shared across water tiles, including at the seam.
 const wakeCapacity = 4;
 export const wakeUniforms = {
@@ -169,40 +177,61 @@ export function updateWakes(vehicles, x, z) {
   }
   wakeUniforms.boatCount.value = i;
 }
-export const skyUniforms = {
-  cloudDome: { value: null },
-  domeReady: { value: false },
-};
 export const domeGLSL = `
 uniform sampler2D cloudDome;
 uniform bool domeReady;
 vec3 photographedSky(vec3 ray,float lod){
-  // Solar azimuth is +X towards +Z. Constrain slow cloud drift near the
-  // sun so the highlights stay aligned with the directional shadow map.
-  float cosine=dot(ray,sunVector);
+  // Turn the photographed dome with the sun so its highlights stay
+  // aligned with the directional shadow map. Constrain slow cloud drift
+  // near the sun for the same reason.
+  vec2 azimuth=daylight?normalize(sunRay.xz):vec2(.8,.6);
+  vec3 photoSun=normalize(vec3(azimuth.x,1.11111,azimuth.y));
   vec2 wind=vec2(sin(waveTime*.018),cos(waveTime*.013))*.077;
-  ray=normalize(ray+vec3(wind.x,0.,wind.y)*ray.y*(1.-smoothstep(.82,.99,cosine)));
-  vec2 axis=vec2(dot(ray.xz,vec2(.8,.6)),dot(ray.xz,vec2(-.6,.8)));
-  vec2 uv=vec2(.5+atan(axis.y,axis.x)*.15915494,asin(clamp(ray.y,0.,1.))*.63661977);
+  vec3 at=normalize(ray+vec3(wind.x,0.,wind.y)*ray.y*(1.-smoothstep(.82,.99,dot(ray,photoSun))));
+  vec2 axis=vec2(dot(at.xz,azimuth),dot(at.xz,vec2(-azimuth.y,azimuth.x)));
+  vec2 uv=vec2(.5+atan(axis.y,axis.x)*.15915494,asin(clamp(at.y,0.,1.))*.63661977);
   vec3 radiance=textureLod(cloudDome,uv,lod).rgb;
-  vec3 horizon=horizonColor(ray);
-  ${sunset ? `if(daylight){
-    float glow=max(0.,cosine);
-    float clear=smoothstep(.03,.54,ray.y);
-    vec3 clouds=mix(vec3(1.,.724,.53),vec3(.77,.787,.963),clear)*radiance;
-    vec3 sky=mix(horizon,clouds,smoothstep(.012,.31,ray.y));
-    sky+=vec3(.22,.152,.11)*pow(glow,24.)+vec3(.18,.18,.16)*pow(glow,330.);
-    return mix(sky,vec3(1.,1.,.957),smoothstep(.99994,.99998,cosine));
-  }` : ""}
-  if(!daylight){
-    // Separate neutral cloud from blue air. At night the underside
-    // picks up city light while the upper sky remains dark.
-    float overcast=1.-smoothstep(.02,.31,radiance.b-radiance.r);
-    vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,ray.y));
-    vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,ray.y));
-    radiance=mix(clear,bounce*(1.34-.62*radiance.g),overcast);
+  vec3 horizon=horizonColor(at);
+  // Separate neutral cloud from blue air.
+  float overcast=1.-smoothstep(.02,.31,radiance.b-radiance.r);
+  if(daylight&&skyParams.x<1.){
+    // Grading a low sun would amplify block edges in the photograph.
+    vec3 soft=textureLod(cloudDome,uv,max(lod,2.6)).rgb;
+    radiance=mix(radiance,soft,.55*(1.-skyParams.x));
+    overcast=mix(overcast,1.-smoothstep(.0,.36,soft.b-soft.r),1.-skyParams.x);
   }
-  return mix(horizon,radiance,smoothstep(.002,.145,ray.y));
+  if(!daylight){
+    // At night the underside picks up city light while the upper sky
+    // remains dark.
+    vec3 clear=mix(vec3(.066,.099,.19),vec3(.013,.026,.072),smoothstep(.0,.63,at.y));
+    vec3 bounce=mix(vec3(.28,.211,.195),vec3(.085,.096,.156),smoothstep(.0,.47,at.y));
+    radiance=mix(clear,bounce*(1.34-.62*radiance.g),overcast);
+    return mix(horizon,radiance,smoothstep(.002,.145,at.y));
+  }
+  if(skyParams.x<1.){
+    float cosine=dot(ray,sunRay), glow=max(0.,cosine);
+    float height=clamp(at.y,0.,1.);
+    // Each colour band climbs from the horizon. The antisolar side turns
+    // pink above the rising blue shadow of the Earth.
+    vec3 clear=mix(horizon,skyZenith,smoothstep(0.,.62,height));
+    float facing=.5+.5*dot(normalize(at.xz+.0001),azimuth);
+    float band=exp(-pow((height-.17)*8.,2.));
+    clear+=vec3(.15,.035,.05)*skyParams.y*band*(1.-facing);
+    clear+=(skyGlow-clear)*skyParams.y*.55*pow(facing,3.)*exp(-height*4.6);
+    clear+=(vec3(.2,.13,.07)*pow(glow,20.)+vec3(.2,.17,.12)*pow(glow,240.))*(.25+.75*min(1.,sunLight.r));
+    // Sunlight grazes the cloud base from below as it nears the horizon.
+    float bright=smoothstep(.35,.98,radiance.g);
+    float under=pow(facing,1.5);
+    vec3 shade=mix(skyZenith,skyAway,.62)*.82;
+    vec3 fire=mix(skyAway,skyGlow,.35+.65*under)*(.82+.32*under);
+    vec3 cloud=mix(shade,fire,bright*(.4+.6*under));
+    clear=mix(clear,cloud,overcast*.86);
+    radiance=mix(clear,radiance,skyParams.x);
+    radiance=mix(horizon,radiance,smoothstep(.0,.05+.095*skyParams.x,at.y));
+    float disc=smoothstep(.99994,.99998,cosine)*min(1.,sunLight.r)*(1.-.8*overcast);
+    return mix(radiance,vec3(1.,.97,.86),disc);
+  }
+  return mix(horizon,radiance,smoothstep(.002,.145,at.y));
 }
 `;
 export const waterGLSL = `
@@ -241,13 +270,15 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
  float rough=smoothstep(.3,8.,footprint);
  float fresnel=pow(1.-clamp(dot(view,normal),0.,1.),4.);
  fresnel*=1.-rough*(.094+.19*breeze);
- float facing=max(0.,dot(reflection,sunVector));
+ // On a dated night the moon takes over the glitter path, by its phase.
+ bool moonlit=!daylight&&moonRay.y>-.99;
+ float facing=max(0.,dot(reflection,moonlit?moonRay:sunVector));
  float glint=pow(facing,35.)*.16+pow(facing,310.)*1.65;
- vec3 sky=mix(horizonColor(reflection),daylight?vec3(.29,.50,.75):vec3(.045,.065,.132),smoothstep(.0,.77,reflection.y));
+ vec3 sky=mix(horizonColor(reflection),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(.0,.77,reflection.y));
  if(domeReady&&fresnel>.01) sky=mix(sky,photographedSky(reflection,3.8),smoothstep(.01,.08,fresnel));
  float windStreaks=.28*longWave.z+.41*chop.z+.13*fine.w;
- vec3 sea=daylight ? vec3(.047,.227,.268) : vec3(.032,.077,.124);
- sea+=windStreaks*(daylight?.21:.067);
+ vec3 sea=daylight ? vec3(.047,.227,.268)*skyLight : vec3(.032,.077,.124);
+ sea+=windStreaks*(daylight?.21*skyLight.g:.067);
  sea=mix(sea,sky,.106+.79*fresnel);
  #ifndef AERIAL_ATLAS
  if(shoreStrength>0.){
@@ -269,7 +300,8 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
    if(!daylight)sea+=shoreStrength*falloff*max(reflected.rgb-.27,vec3(0.))*.44;
  }
  #endif
- sea+=glint*(daylight?vec3(1.,.968,.852):vec3(.081,.109,.137));
+ sea+=glint*(daylight?vec3(1.,.968,.852)*sunLight:!moonlit?vec3(.081,.109,.137):vec3(.46,.47,.45)*smoothstep(-.02,.05,moonRay.y)*(.5-.5*dot(moonRay,sunRay)));
+ selfLit=max(selfLit,weight);
  for(int i=0;i<boatCount;i++){
    vec2 delta=p-ferries[i].xy;
    vec2 aft=ferries[i].zw;
@@ -296,7 +328,7 @@ vec3 harbor(vec3 eye, sampler2D noise, vec3 base, float weight) {
    float froth=clamp(foam+bubbles*.63+rough*.5-.24,.0,1.3);
    float run=s*smoothstep(.0,3.,t)*(1.-smoothstep(26.,lengthM,t));
    sea+=vec3(.045,.21,.185)*(daylight?1.:.32)*churn*run;
-   sea=mix(sea,daylight?vec3(.93,.985,.99):vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*froth,0.,.98));
+   sea=mix(sea,daylight?vec3(.93,.985,.99)*skyLight:vec3(.36,.44,.53),clamp((wash+1.6*churn)*run*froth,0.,.98));
  }
  return mix(base,sea,weight);
 }
@@ -387,21 +419,22 @@ export function installLook(scene) {
       varying vec3 direction;
       ${atmosphereGLSL}
       ${domeGLSL}
+      ${starsGLSL}
       void main(){
        vec3 ray=normalize(direction);
        if(domeReady){
-         gl_FragColor=vec4(photographedSky(ray,0.),1.);
+         gl_FragColor=vec4(nightLights(ray,photographedSky(ray,0.)),1.);
          return;
        }
        vec3 horizon=horizonColor(ray);
-       vec3 zenith=daylight?vec3(.176,.451,.722):vec3(.018,.035,.092);
+       vec3 zenith=daylight?skyZenith:vec3(.018,.035,.092);
        vec3 sky=mix(horizon,zenith,sqrt(clamp(ray.y*1.7,0.,1.)));
-       if(daylight)sky+=vec3(.31,.22,.11)*pow(max(0.,dot(ray,sunVector)),16.);
+       if(daylight)sky+=vec3(.31,.22,.11)*sunLight*pow(max(0.,dot(ray,sunVector)),16.);
        vec2 p=(cameraPosition.xz+ray.xz*1350./max(.045,ray.y+.035)+vec2(8.,3.)*waveTime)/184000.;
        float layer=clouds(p);
        float depth=smoothstep(.45,.7,layer)*smoothstep(.0,.11,ray.y);
        float shade=clamp(.75+3.*(layer-clouds(p+.00062))-.63*(layer-.44),0.,1.);
-       vec3 vapor=daylight?mix(vec3(.58,.68,.78),vec3(1.,.992,.956),shade):mix(vec3(.19,.168,.197),vec3(.086,.112,.173),shade);
+       vec3 vapor=daylight?mix(vec3(.58,.68,.78),vec3(1.,.992,.956),shade)*skyLight:mix(vec3(.19,.168,.197),vec3(.086,.112,.173),shade);
        sky=mix(sky,vapor,depth*.94);
        gl_FragColor=vec4(sky,1.);
       }`,

@@ -1,10 +1,13 @@
 import { Mesh, ShaderMaterial, Vector3 } from "three";
+import { lampsLit } from "./lighting.js";
 import { linkCity } from "./optics.js";
+import { litCompile } from "./lit-shader.js";
 import { navigating } from "./uploads.js";
 
 // Keep the general material's source and defines intact. Close-up photo
 // pages inherit both. Three includes the compile hook in its program key.
 function aerial(shader) {
+  litCompile(shader);
   shader.fragmentShader = "#define AERIAL_ATLAS\n" + shader.fragmentShader;
 }
 
@@ -33,7 +36,7 @@ export function prepareAtlas(entry, renderer, camera, baseReady) {
 // the distance to every fragment, including across station openings.
 function highGround(view, source) {
   const u = source.material.uniforms;
-  return u.daylight.value && view.matrixWorld.elements[13] > source.userData.high + 247 &&
+  return u.daylight.value && !lampsLit() && view.matrixWorld.elements[13] > source.userData.high + 247 &&
     !u.coachCount.value && !u.shoreStrength.value;
 }
 

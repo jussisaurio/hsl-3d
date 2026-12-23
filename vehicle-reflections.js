@@ -1,6 +1,6 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, skyEpoch } from "./lighting.js";
 import { heightAt } from "./terrain.js";
 
 // One neighbourhood probe serves the near fleet. Draw just one horizontal
@@ -17,6 +17,7 @@ let probe,
   next = 0,
   last = -Infinity,
   lastDay,
+  lastSky,
   faceTime = -Infinity;
 export function updateVehicleEnvironment(
   renderer,
@@ -55,6 +56,7 @@ export function updateVehicleEnvironment(
     probeWeight.value > 0 &&
     // Layer 1 excludes moving traffic. While parked, keep the same nearby
     // buildings and refresh once a second for streamed detail and signals.
+    lastSky === skyEpoch() &&
     now - last < (travel < 0.25 ? 1000 : 420) &&
     travel < 1.5
   )
@@ -72,6 +74,7 @@ export function updateVehicleEnvironment(
   }
   if (next === 0) {
     lastDay = daylight.value;
+    lastSky = skyEpoch();
     last = now;
     eye.set(x, heightAt(x, z) + 2.35, z);
     probe.position.copy(eye);

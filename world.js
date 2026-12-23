@@ -62,7 +62,7 @@ import { stageMunicipal, mountMunicipal, disposeMunicipal, photoDetail } from ".
 import { showFallbacks, prepareSupplements } from "./landmarks.js";
 import { heightAt, terrainReady } from "./terrain.js";
 import { sampleTile } from "./surface.js";
-import { daylight } from "./lighting.js";
+import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, sky } from "./lighting.js";
 import {
   atmosphereGLSL,
   facadeTexture,
@@ -296,11 +296,12 @@ function groundMesh(entry, data, tex) {
         ...market?.uniforms,
         ...orthoUniforms(),
         base: { value: daylight.value ? entry.sun : tex },
+        duskBase: { value: daylight.value ? entry.sun : tex },
       },
       fragmentShader:
         common +
         `
- uniform sampler2D base;
+ uniform sampler2D base,duskBase;
  uniform sampler2D grain;
  ${pavingGLSL}
  ${coachGLSL}
@@ -309,7 +310,7 @@ function groundMesh(entry, data, tex) {
  ${marketDeclarations}
  varying vec3 terrainNormal;
  void main(){
- vec3 c=texture2D(base,st).rgb;
+ vec3 c=daylight==(dayMix>.5)?texture2D(base,st).rgb:texture2D(duskBase,st).rgb;
  float soil=texture2D(grain,pos.xz/32.).r-.5;
  float field=texture2D(grain,pos.xz/608.).r-.5;
  float water=daylight?smoothstep(.14,.31,c.b-c.r):smoothstep(.112,.182,c.b-c.r)*(1.-smoothstep(.054,.112,c.r));
@@ -438,7 +439,7 @@ function groundMesh(entry, data, tex) {
  }
  #endif
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,terrainNormal,1.):0.;
- if(daylight)c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);
+ if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
  #ifndef AERIAL_ATLAS
  if(coachCount>0)c=roadResponse(c,eyeVector,vec2(soil,field)*.045,.14,exposure);
  #endif
@@ -480,7 +481,7 @@ function assembleTile(entry, data, tex) {
   if (!entry.ground) groundMesh(entry,data,tex);
   const ground = entry.ground;
   // Lighting can change during the staged uploads.
-  ground.material.uniforms.base.value = daylight.value ? entry.sun : tex;
+  nightGround.lighting(entry, daylight.value, inTwilight());
   reflectBank(group,ground,entry.grid);
   entry.updateLawn ??= lawn(entry, data.lawn);
   if (!data.horizon) return;
@@ -866,8 +867,8 @@ const backdrop = regionalBackdrop({
  vec2 wind=vec2(dot(world.xz,vec2(.8,.6)),dot(world.xz,vec2(-.6,.8)));
  float gust=texture2D(waveField,(wind-vec2(4.6,.552)*waveTime)/vec2(840.,362.)).b-.5;
  float breeze=clamp(.5+gust*1.52,0.,1.);
- vec3 sky=mix(horizonColor(ray),daylight?vec3(.29,.50,.75):vec3(.045,.065,.132),smoothstep(.0,.77,-ray.y));
- vec3 water=daylight?vec3(.047,.227,.268):vec3(.032,.077,.124);
+ vec3 sky=mix(horizonColor(ray),daylight?mix(skyZenith,skyZenith*.7+vec3(.167,.184,.245),skyParams.x):vec3(.045,.065,.132),smoothstep(.0,.77,-ray.y));
+ vec3 water=daylight?vec3(.047,.227,.268)*skyLight:vec3(.032,.077,.124);
  float fresnel=pow(1.-clamp(-ray.y,0.,1.),4.)*(.906-.19*breeze);
  water=mix(water,sky,.106+.79*fresnel);
  if(daylight){
@@ -877,6 +878,8 @@ const backdrop = regionalBackdrop({
    c=mix(c,vec3(.54,.515,.476),road);
    c*=clamp(.93+dot(n,sunVector)-sunVector.y,.60,1.24);
  }else c*=.77;
+ groundSun(1.);
+ selfLit=sea;
  gl_FragColor=atmosphere(mix(c,water,sea));
  }
  `,
@@ -1039,19 +1042,34 @@ export function detail(x, z, quality, dist, camera, renderer, fastFly) {
     if (s.wires) s.wires.visible = withinDetail(eyeRange, 340, s.wires.visible, 70);
     if (s.street) s.street.visible = withinDetail(eyeRange, 520, s.street.visible, 90);
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
-    if (s.local) nightGround.update(s, range, quality, daylight.value, renderer);
+    if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer);
   }
   if (closeRequest || (nearBlocks && !moving && !compactDevice() && !navigator.connection?.saveData))
     facadeRange(renderer, nearBlocks);
   tiles.pump();
 }
 
-export function setDaylight(day) {
-  daylight.value = day;
-  scene.background.set(day ? "#c2daea" : "#314b70");
-  ventMaterial.color.setScalar(day ? 2.45 : 1);
+const nightBackground = new T.Color("#314b70");
+let phase;
+function relight() {
+  const mix = sky.dayMix.value;
+  scene.background.setRGB(...sky.skyAway.value, T.SRGBColorSpace).lerp(nightBackground, 1 - mix);
+  ventMaterial.color.setScalar(1 + 1.45 * mix * sky.skyLight.value[1]);
+  const next = daylight.value + "," + inTwilight();
+  if (next === phase) return;
+  phase = next;
   for (const s of active.values())
-    nightGround.lighting(s, day);
+    if (s.ground) nightGround.lighting(s, daylight.value, inTwilight());
+}
+export function setDaylight(day) {
+  setFixedLight(day);
+  relight();
+}
+// Returns whether anything cached from the previous sky is now stale.
+export function setCityTime(ms) {
+  const changed = setSkyTime(ms);
+  if (changed) relight();
+  return changed;
 }
 
 const obstacles = [];

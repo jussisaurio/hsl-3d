@@ -12,6 +12,11 @@ export function createNightGround({
   const retentionMetres = 1850;
   let pending = 0;
 
+  function nightSlot(tile) {
+    const { base, duskBase } = tile.ground.material.uniforms;
+    return tile.duskNight ? duskBase : base;
+  }
+
   async function load(tile, state, renderer) {
     const controller = (state.request = new AbortController());
     const { signal } = controller;
@@ -25,10 +30,11 @@ export function createNightGround({
       texture = new Texture(image);
       texture.anisotropy = 4;
       texture.needsUpdate = true;
-      const base = tile.ground.material.uniforms.base;
+      const base = nightSlot(tile);
       if (renderer.properties.has(base.value)) renderer.initTexture(texture);
       if (signal.aborted) return;
-      base.value = state.texture = texture;
+      // Dusk can hand the night texture to the other slot during the upload.
+      nightSlot(tile).value = state.texture = texture;
     } catch (error) {
       if (!signal.aborted) {
         state.retryAt = now() + 30000;
@@ -44,12 +50,17 @@ export function createNightGround({
     }
   }
 
-  function lighting(tile, day) {
+  // The base slot holds the dominant lighting. Through dusk and dawn the
+  // second slot holds the other side of the dissolve. Outside twilight
+  // both share one texture, so nothing extra is uploaded.
+  function lighting(tile, day, twilight = false) {
     const state = tiles.get(tile);
-    if (day) state?.request?.abort();
-    tile.ground.material.uniforms.base.value = day
-      ? tile.sun
-      : (state?.texture ?? tile.tex);
+    const { base, duskBase } = tile.ground.material.uniforms;
+    tile.duskNight = twilight && day;
+    if (day && !twilight) state?.request?.abort();
+    const night = state?.texture ?? tile.tex;
+    base.value = day ? tile.sun : night;
+    if (duskBase) duskBase.value = !twilight ? base.value : day ? night : tile.sun;
   }
 
   function release(tile) {
@@ -58,8 +69,9 @@ export function createNightGround({
     tiles.delete(tile);
     state.request?.abort();
     if (state.texture) {
-      const base = tile.ground.material.uniforms.base;
-      if (base.value === state.texture) base.value = tile.tex;
+      const { base, duskBase } = tile.ground.material.uniforms;
+      for (const slot of [base, duskBase])
+        if (slot?.value === state.texture) slot.value = tile.tex;
       state.texture.dispose();
       state.texture.image.close();
     }

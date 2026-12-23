@@ -44,6 +44,7 @@ export function atmosphere(api, { page, button, close }) {
   const controller = api.weather(weatherWithBadge),
     modes = ["off", "live", "rain", "snow"],
     actions = {};
+  actions.sky = () => api.sky();
   let peak,
     prior = false;
   actions.chase = () => {
@@ -92,6 +93,7 @@ export function atmosphere(api, { page, button, close }) {
     `
  <div class="wx-line">${button("off", "Off")}${button("live", "FMI live")}</div>
  <div class="wx-line">${button("rain", "Preview rain")}${button("snow", "Preview snow")}</div>
+ <div class="wx-line">${button("sky", "Sun, moon & time of day")}</div>
  <div class="wx-card">
    <div class="wx-source"></div><strong></strong><div class="wx-summary"></div>
  </div>

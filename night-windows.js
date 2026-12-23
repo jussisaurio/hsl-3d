@@ -3,7 +3,7 @@ import { readWindows } from "./window-records.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import {excludeOfficeWindows} from "./west-hall.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { lampsLit } from "./lighting.js";
 
 // Expand each aperture by a projected pixel. Filter its rectangle in
 // metres so a distant lamp contributes even between pixel centres.
@@ -24,13 +24,12 @@ export function nightWindows(records) {
   geo.boundingSphere = box.expandByScalar(16).getBoundingSphere(new T.Sphere());
   const height = { value: 1 };
   const material = new T.ShaderMaterial({
-    uniforms: { height, daylight },
+    uniforms: { height },
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
     vertexShader: `
     attribute vec4 aperture,radiance;
-    uniform bool daylight;
     uniform float height;
     varying vec2 offset,halfPane;
     varying vec3 emission;
@@ -39,7 +38,7 @@ export function nightWindows(records) {
       float d=length(eye);
       vec3 n=vec3(sin(aperture.w),0.,cos(aperture.w));
       float facing=dot(n,eye)/max(1.,d);
-      if(daylight||facing<.085||d<68.||d>3900.){
+      if(lampMix<=0.||facing<.085||d<68.||d>3900.){
         gl_Position=vec4(0.,0.,2.,1.);return;
       }
       vec3 centre=aperture.xyz+n*.135;
@@ -51,7 +50,7 @@ export function nightWindows(records) {
       gl_Position=projectionMatrix*modelViewMatrix*vec4(world,1.);
       float fade=smoothstep(68.,110.,d)*smoothstep(.085,.29,facing)*(1.-smoothstep(2900.,3900.,d));
       vec3 colour=mix(vec3(1.,.559,.216),vec3(.959,.846,.625),radiance.w);
-      emission=colour*radiance.z*fade*exp2(-.00029*d)*mix(.88,2.4,smoothstep(170.,1350.,d));
+      emission=colour*radiance.z*fade*exp2(-.00029*d)*mix(.88,2.4,smoothstep(170.,1350.,d))*lampMix;
     }`,
     fragmentShader: `
     varying vec2 offset,halfPane;
@@ -82,8 +81,8 @@ export function nightWindows(records) {
   return mesh;
 }
 export function updateNightWindows(entry) {
-  if (entry.nightWindows) entry.nightWindows.visible = !daylight.value;
-  if (daylight.value || entry.nightJob) return;
+  if (entry.nightWindows) entry.nightWindows.visible = lampsLit();
+  if (!lampsLit() || entry.nightJob) return;
   const job = (entry.nightJob = new AbortController());
   fetch("/city/night/" + entry.key + ".bin", { signal: job.signal })
     .then((r) => {
@@ -96,7 +95,7 @@ export function updateNightWindows(entry) {
       if(entry.key === westHall.tile)records=excludeOfficeWindows(records,0);
       if(!records.length)return;
       const mesh=nightWindows(records);
-      mesh.visible = !daylight.value;
+      mesh.visible = lampsLit();
       entry.nightWindows = mesh;
       entry.group.add(mesh);
     })

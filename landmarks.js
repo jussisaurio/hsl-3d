@@ -7,7 +7,7 @@ import { heightAt } from "./terrain.js";
 import * as T from "three";
 import { atmosphereGLSL } from "./look.js";
 import { subdivisions, step } from "./surface.js";
-import { daylight, directSunGLSL } from "./lighting.js";
+import { daylight } from "./lighting.js";
 
 // A mipmapped grain field supplies stone aggregate, weather stains and
 // brushed metal variation without introducing subpixel noise.
@@ -83,7 +83,7 @@ ${sunlightGLSL}
     void main(){
       vec3 N = normalize(n);
       vec3 view = cameraPosition - p;
-      vec3 L = ${directSunGLSL};
+      vec3 L = sunVector;
       float sun = max(0.,dot(N,L))*exposureAt(p,N,1.);
       float ao = .67 + .33 * smoothstep(0.,6.,p.y);
       vec3 light = daylight ? vec3(.64,.7,.8) + vec3(.56,.49,.37)*sun :

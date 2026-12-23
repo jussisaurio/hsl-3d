@@ -378,7 +378,7 @@ const shade = new T.ShaderMaterial({
        return;
      }
    }
-   vec2 d=vec2(-.72,-.54)*size;
+   vec2 d=sunThrow()*size;
    float ao=.28*(1.-smoothstep(.0,.54,length(offset)));
    float contact=max(weight.x*capsule(soles.xy-.062*forward,soles.xy+.146*forward,.089,.056),
                      weight.y*capsule(soles.zw-.062*forward,soles.zw+.146*forward,.089,.056));
@@ -388,7 +388,7 @@ const shade = new T.ShaderMaterial({
      float upper=max(capsule(.85*d,1.39*d,.239,.088),capsule(1.47*d,1.68*d,.128,.083));
      float lower=max(capsule(.93*d,knees.xy,.116,.06),capsule(.93*d,knees.zw,.116,.06));
      lower=max(lower,max(capsule(knees.xy,ankles.xy,.082,.041),capsule(knees.zw,ankles.zw,.082,.041)));
-     shadow=.45*max(upper,lower)*light;
+     shadow=.45*max(upper,lower)*light*min(1.,sunLight.r);
    }
    vec3 toBody=cameraPosition-foot;
    toBody.y-=clamp(toBody.y,0.,1.9);

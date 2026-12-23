@@ -54,7 +54,7 @@ export function mountStreetSurface(entry, data, common) {
       common +
       `
  flat varying float kind, halfWidth;
- uniform sampler2D base;
+ uniform sampler2D base,duskBase;
  uniform sampler2D grain;
  ${pavingGLSL}
  ${coachGLSL}
@@ -69,7 +69,8 @@ export function mountStreetSurface(entry, data, common) {
  void main(){
  if(dist>470.||min(pos.x,pos.z)<0.||max(pos.x,pos.z)>${size}.)discard;
  ${spanWater(entry.key, true)}
- vec3 light=texture2D(base,vec2(pos.x,${size}.-pos.z)/${size}.).rgb;
+ vec2 lightUV=vec2(pos.x,${size}.-pos.z)/${size}.;
+ vec3 light=daylight==(dayMix>.5)?texture2D(base,lightUV).rgb:texture2D(duskBase,lightUV).rgb;
  bool road=kind==${strip.road}.;
  bool pavement=kind==${strip.pavement}.;
  bool exposed=kind==${strip.exposedTram}.;
@@ -277,7 +278,7 @@ export function mountStreetSurface(entry, data, common) {
  c=shopLight(arcadeLight(c,pos.xz,grit),pos.xz,grit);
  #endif
  float exposure=daylight?exposureAt(cameraPosition-eyeVector,vec3(0.,1.,0.),1.):0.;
- if(daylight)c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);
+ if(daylight){c*=mix(vec3(.64,.73,.855),vec3(1.),exposure);groundSun(exposure);}
  if(roadFilm>0. && dist<160. && !railway){
    float pool=road?.16*(1.-smoothstep(.15,.74,edge))+.12*gloss:0.;
    float amount=road?1.:((marking||exposed)?.45:.64);

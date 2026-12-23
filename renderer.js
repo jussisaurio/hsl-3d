@@ -1,5 +1,8 @@
-import { WebGLRenderer, LinearSRGBColorSpace } from "three";
+import { WebGLRenderer, ShaderMaterial, LinearSRGBColorSpace } from "three";
 import { compactDevice, checkGraphics } from "./device.js";
+import { litCompile } from "./lit-shader.js";
+
+ShaderMaterial.prototype.onBeforeCompile = litCompile;
 
 // Pages evaluates this module as soon as Three loads, in parallel with
 // downloading the larger application module. ES modules run only once.

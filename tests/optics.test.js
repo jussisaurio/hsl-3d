@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector4 } from "three";
 import assert from "node:assert/strict";
+import { setFixedLight } from "../lighting.js";
 import { readFileSync } from "node:fs";
 const source = readFileSync("optics.js", "utf8");
 assert(source.includes("rayScale.value.set(m[0], m[5])"));
@@ -196,6 +197,7 @@ for (const scenario of ["compact", "compact-ready", "no-extension", "early", "la
 // Do not lose headlight spill or projected shore reflections on a
 // camera cut, even while the terrain-only program is already resident.
 {
+  setFixedLight(true);
   const view = new PerspectiveCamera();
   const uniforms = { daylight: { value: true }, coachCount: { value: 0 }, shoreStrength: { value: 0 } };
   const material = new ShaderMaterial({ uniforms });

@@ -1,7 +1,7 @@
 import {renderAerial, releaseAerial, desktopPad} from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, sky } from "./lighting.js";
 
 // The map uses display-referred materials everywhere, including when its
 // destination is an offscreen render target. Keep Three's basic props in
@@ -37,7 +37,7 @@ uniform sampler2D frame,depths;
 ${sourceUV}
 uniform vec2 rayScale,depthScale;
 uniform vec3 rayOrigin;
-uniform bool daylight;
+uniform float dayShare;
 // The inverse perspective matrix is sparse, even with a shifted
 // principal point. Share its centre ray across all 17 depth reads.
 vec3 positionAt(vec2 uv,vec3 ray){
@@ -82,7 +82,7 @@ float contact(){
 void main(){
  vec3 c=texture2D(frame,sourceUV(st)).rgb;
  float peak=max(c.r,max(c.g,c.b));
- float energy=daylight?smoothstep(.72,.975,peak):smoothstep(.34,.91,peak);
+ float energy=mix(smoothstep(.34,.91,peak),smoothstep(.72,.975,peak),dayShare);
  gl_FragColor=vec4(c*energy,contact());
 }`;
 const blur = `
@@ -96,7 +96,7 @@ void main(){
 }`;
 const finish = `
 uniform sampler2D frame,glow,wide;
-uniform bool daylight;
+uniform float dayShare;
 ${sourceUV}
 varying vec2 st;
 void main(){
@@ -107,8 +107,8 @@ void main(){
  vec3 scatter=texture2D(wide,st).rgb;
  vec3 micro=.25*(texture2D(frame,sourceUV(st+dx)).rgb+texture2D(frame,sourceUV(st-dx)).rgb+texture2D(frame,sourceUV(st+dy)).rgb+texture2D(frame,sourceUV(st-dy)).rgb);
  c+=clamp((c-micro)*.15,-.026,.026);
- c*=vec3(1.)-filtered.a*(daylight?vec3(.84,.80,.72):vec3(.65,.66,.69));
- vec3 spill=daylight?.045*filtered.rgb+.117*scatter:.21*filtered.rgb+.68*scatter;
+ c*=vec3(1.)-filtered.a*mix(vec3(.65,.66,.69),vec3(.84,.80,.72),dayShare);
+ vec3 spill=mix(.21*filtered.rgb+.68*scatter,.045*filtered.rgb+.117*scatter,dayShare);
  c+=spill*max(1.-c,0.);
  gl_FragColor=vec4(c,1.);
 }`;
@@ -135,7 +135,7 @@ function createPipeline(samples, portrait = false) {
     new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3),
   );
   const uniforms = {
-    daylight,
+    dayShare: sky.dayMix,
     frame: { value: full.texture },
     depths: { value: depth },
     pixel: { value: new T.Vector2() },

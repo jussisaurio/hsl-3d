@@ -38,7 +38,7 @@ import { drawEnd } from "./vehicle-ends.js";
 import { linkCity, compileCity } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt } from "./terrain.js";
-import { daylight, sunset, directSunGLSL, sunsetAirGLSL } from "./lighting.js";
+import { daylight, skyEpoch } from "./lighting.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
 import { unpackVehicle, mirrorFleet } from "./fleet-buffers.js";
@@ -476,10 +476,9 @@ const paintShader = new T.ShaderMaterial({
    return occlusion;
  }
  #endif
- ${sunsetAirGLSL}
  void main(){
  vec3 n=normalize(N),v=normalize(V);
- vec3 sun=daylight?${directSunGLSL}:normalize(vec3(-.6,.8,-.4));
+ vec3 sun=daylight?sunRay:normalize(vec3(-.6,.8,-.4));
  float beam=1.;
  #ifndef PREVIEW
  if(daylight)beam=exposureAt(cameraPosition-V,n,1.);
@@ -557,8 +556,8 @@ const paintShader = new T.ShaderMaterial({
    albedo=texture2D(condenser,mapUV).rgb;
    albedo*=albedo;
  }
- vec3 ambient=daylight?vec3(.44,.55,.69):vec3(.19,.28,.46);
- vec3 direct=daylight?vec3(.71,.64,.53):vec3(.43,.36,.25);
+ vec3 ambient=daylight?vec3(.44,.55,.69)*skyLight*skyLight:vec3(.19,.28,.46);
+ vec3 direct=daylight?vec3(.71,.64,.53)*sunLight:vec3(.43,.36,.25);
  float ao=.48+.52*smoothstep(.19,1.3,h);
  #ifdef EMU
  if(h>3.97 && finish==0.){
@@ -607,7 +606,7 @@ const paintShader = new T.ShaderMaterial({
  #ifdef DECK
  if(finish==${vehicleFinish.matte}.)spec*=.1;
  #endif
- c+=vec3(.69,.75,.81)*pow(spec,58.)*.6;
+ c+=vec3(.69,.75,.81)*(daylight?sunLight:vec3(1.))*pow(spec,58.)*.6;
  if(finish==${vehicleFinish.glazing}. || finish==${vehicleFinish.window}. || finish==10. || finish==5. || glassFraction>.001){
    // Parallax between the glass, interior fittings and reflected skyline.
    vec2 st=vec2(atan(r.x,r.z)*.63662,.48+r.y*.54+.12*(h-2.));
@@ -619,6 +618,7 @@ const paintShader = new T.ShaderMaterial({
    vec3 env=texture2D(skyline,st).rgb;
    #endif
    env*=env;
+   if(daylight)env*=skyLight*skyLight;
    #ifndef PREVIEW
    vec3 delta=cameraPosition-V-probeEye;
    if(probeWeight>.0&&length(delta)<50.){
@@ -637,7 +637,7 @@ const paintShader = new T.ShaderMaterial({
                          +textureCube(streetscape,direction+b)+textureCube(streetscape,direction-b));
      }
      #endif
-     vec3 sky=daylight?vec3(.59,.72,.83):vec3(.032,.065,.114);
+     vec3 sky=daylight?vec3(.59,.72,.83)*skyLight:vec3(.032,.065,.114);
      vec3 street=mix(vec3(.24,.23,.21),sky,smoothstep(-.31,.04,direction.y));
      // The probe clears to transparent black. Bilinear samples at a
      // skyline already contain coverage, so avoid multiplying it twice.
@@ -777,7 +777,7 @@ const paintShader = new T.ShaderMaterial({
      vec3 detail=complexion(restHead,neutral,identity)/neutral;
      albedo*=pow(clamp(detail,vec3(.07),vec3(1.68)),vec3(1.87));
    }
-   vec3 fill=daylight?vec3(.68,.76,.82):vec3(1.,.844,.63);
+   vec3 fill=daylight?vec3(.68,.76,.82)*skyLight:vec3(1.,.844,.63);
    float lightBar=1.-smoothstep(.0,.83,abs(abs(local.x)-.59));
    float falloff=smoothstep(.88,2.5,h);
    float diffuse=.57+.32*n.y+.24*falloff+.19*lightBar;
@@ -1086,19 +1086,21 @@ const paintShader = new T.ShaderMaterial({
  // Blend distant silhouettes into the same marine haze as the streets.
  float airDistance=length(V.xz);
  float mist=(1.-exp2(-.00042*airDistance))*smoothstep(165.,550.,airDistance);
- vec3 horizon=daylight?vec3(.64,.77,.87):vec3(.122,.196,.321);
+ vec3 horizon=daylight?skyAway*mix(vec3(1.),skyAway,skyParams.y):vec3(.122,.196,.321);
  c=mix(c,horizon,mist*(1.-.72*smoothstep(.45,.94,v.y)));
  #endif
  gl_FragColor=vec4(c,1.);
  gl_FragColor=sRGBTransferOETF(gl_FragColor);
- ${sunset ? `
  #ifndef PREVIEW
- if(daylight){
-   float facing=max(0.,dot(-v,sun));
-   float fog=1.-sunsetTransmission(facing,v.y,airDistance);
-   gl_FragColor.rgb=mix(sunsetGrade(gl_FragColor.rgb),sunsetTint(facing),fog);
+ if(daylight&&skyParams.y>0.){
+   // Match the low-sun veil that airlight lays over the street.
+   float facing=pow(max(0.,dot(-v,sun)),6.);
+   float level=1.-smoothstep(.2,.8,abs(v.y));
+   float veil=1.-exp2(-airDistance*skyParams.y*level*(.0006+.0036*facing));
+   float toward=max(0.,dot(normalize(-v.xz),normalize(sunRay.xz)));
+   gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(skyAway,skyGlow,toward*toward),veil);
  }
- #endif` : ""}
+ #endif
  }`,
 });
 // One transparent draw for contact shadows, dipped beams and rear light spill.
@@ -1120,7 +1122,8 @@ function roadLight(scene) {
    float depth=length(instanceMatrix[2].xyz);
    halfLength=depth*.5-12.;
    lightWeight=1.-smoothstep(575.,845.,distance(cameraPosition,instanceMatrix[3].xyz));
-   vec3 shadow=vec3(-.72,0.,-.54)*3.27;
+   vec2 fall=sunThrow()*3.27;
+   vec3 shadow=vec3(fall.x,0.,fall.y);
    sunCast=vec2(dot(shadow,instanceMatrix[0].xyz)/12.,dot(shadow,instanceMatrix[2].xyz)/depth);
    vec3 p=position;
    contactProfile=footprint;
@@ -1154,10 +1157,10 @@ function roadLight(scene) {
      vec2 halfBody=vec2(width,halfLength);
      vec2 q=offset-sunCast*.5;
      vec2 boxDist=abs(q)-halfBody-abs(sunCast)*.5;
-     vec2 axis=vec2(-sunCast.y,sunCast.x)/2.943;
+     vec2 axis=vec2(-sunCast.y,sunCast.x)/max(.001,length(sunCast));
      float diagonal=abs(dot(q,axis))-dot(abs(axis),halfBody);
      float edge=max(diagonal,max(boxDist.x,boxDist.y));
-     float shadeCoverage=1.-smoothstep(-.19,.25,edge);
+     float shadeCoverage=(1.-smoothstep(-.19,.25,edge))*min(1.,sunLight.r);
      gl_FragColor=vec4(.055,.105,.17,lightWeight*(.48*shadeCoverage+ao*(.76-.38*shadeCoverage)));
      return;
    }

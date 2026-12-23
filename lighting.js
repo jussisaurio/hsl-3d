@@ -1,25 +1,79 @@
-// Shared by city and vehicle materials so a switch does not recompile shaders.
-export const daylight = { value: false };
-// A fixed lighting rig for the low-sun camera preview. Keep the shadow
-// projection and every material on the same axis throughout the session.
-export const sunset = new URLSearchParams(globalThis.location?.search).has(
-  "sunset",
-);
-export const sunAxis = sunset ? [-0.68, 0.145, -0.733] : [0.72, 1, 0.54];
-export const directSunGLSL = `normalize(vec3(${sunAxis.map((n) => n.toFixed(3)).join(",")}))`;
-export const sunGLSL = sunset ? directSunGLSL : "vec3(.53517,.743294,.401379)";
+import { apparentElevation, celestialMatrix, moon, sunDirection } from "./domain/sun.js";
+import { dayShare, lampShare, skyPalette, starShare } from "./domain/sky-palette.js";
 
-export const sunsetAirGLSL = sunset
-  ? `
-vec3 sunsetTint(float facing){
-  return mix(vec3(.74,.665,.68),vec3(1.,.817,.557),facing*facing);
+// Which side of dusk dominates. Caches, crowds and scenery visibility read
+// this flag. Materials cross-dissolve with sky.dayMix instead.
+export const daylight = { value: false };
+
+// The daylight calibration of every material assumes this fixed key light.
+export const sunAxis = [0.72, 1, 0.54];
+const length = Math.hypot(...sunAxis);
+export const referenceSun = Object.freeze(sunAxis.map((v) => v / length));
+export const sunGLSL = "vec3(.53517,.743294,.401379)";
+
+// Uniforms shared by identity across all lit materials. See lit-shader.js.
+const palette = skyPalette(90);
+export const sky = {
+  dayMix: { value: 0 },
+  lampMix: { value: 1 },
+  sunRay: { value: [...referenceSun] },
+  sunLight: { value: palette.sun },
+  skyLight: { value: palette.ambient },
+  skyAway: { value: palette.away },
+  skyGlow: { value: palette.glow },
+  skyZenith: { value: palette.zenith },
+  // Photographed sky share, low-sun haze, agreement with baked shadows, stars.
+  skyParams: { value: [1, 0, 1, 0] },
+};
+export const celestial = {
+  moonRay: { value: [0, -1, 0] },
+  starFrame: { value: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
+};
+
+// Bumped when a cached image of the city would look out of date.
+let epoch = 0;
+const shown = { mix: 0, lamps: 1, elevation: 90, ray: [...referenceSun] };
+export const skyEpoch = () => epoch;
+export const lampsLit = () => sky.lampMix.value > 0;
+// Both sets of materials contribute to the picture.
+export const inTwilight = () => lampsLit() && sky.dayMix.value > 0;
+export const sunIsBaked = () => sky.skyParams.value[2] === 1;
+
+function publish(ray, elevation, mix, lamps, baked, stars) {
+  const colors = skyPalette(elevation);
+  sky.sunRay.value = ray;
+  sky.sunLight.value = colors.sun;
+  sky.skyLight.value = colors.ambient;
+  sky.skyAway.value = colors.away;
+  sky.skyGlow.value = colors.glow;
+  sky.skyZenith.value = colors.zenith;
+  sky.skyParams.value = [colors.photo, colors.veil, baked, stars];
+  sky.dayMix.value = mix;
+  sky.lampMix.value = lamps;
+  daylight.value = mix > 0.5;
+  const aligned = ray.reduce((sum, v, i) => sum + v * shown.ray[i], 0);
+  if (Math.abs(mix - shown.mix) < 0.012 && Math.abs(elevation - shown.elevation) < 0.12 &&
+      aligned > 0.999995 && (mix === 0) === (shown.mix === 0) && (lamps === 0) === (shown.lamps === 0))
+    return false;
+  Object.assign(shown, { mix, lamps, elevation, ray });
+  epoch++;
+  return true;
 }
-float sunsetTransmission(float facing,float vertical,float distanceXZ){
-  float veil=(1.-smoothstep(80.,660.,cameraPosition.y))*(1.-smoothstep(.2,.8,abs(vertical)));
-  return exp2(-distanceXZ*veil*(.0017+.004*pow(facing,6.)));
+
+// The two fixed rigs. Links, replays and the toggle keep using them.
+export function setFixedLight(day) {
+  celestial.moonRay.value = [0, -1, 0];
+  return publish([...referenceSun], 90, day ? 1 : 0, day ? 0 : 1, 1, 0);
 }
-vec3 sunsetGrade(vec3 color){
-  return color*vec3(1.025,.902,.814)+vec3(.029,.024,.048);
+
+// Place the sun, moon and stars where they are above Helsinki at `ms`.
+export function setSkyTime(ms) {
+  const ray = sunDirection(ms);
+  const elevation = apparentElevation(ray);
+  celestial.moonRay.value = moon(ms).direction;
+  celestial.starFrame.value = celestialMatrix(ms);
+  const aligned = ray.reduce((sum, v, i) => sum + v * referenceSun[i], 0);
+  // Shadows baked for the reference sun only hold within a few degrees.
+  const baked = Math.min(0.99, Math.max(0, (aligned - 0.95) / 0.05));
+  return publish(ray, elevation, dayShare(elevation), lampShare(elevation), baked, starShare(elevation));
 }
-`
-  : "";

@@ -2,7 +2,7 @@ import { readFileSync as read } from "node:fs";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { nightRoom } from "../night-room.js";
-import { daylight } from "../lighting.js";
+import { setFixedLight } from "../lighting.js";
 import {
   nightWindows,
   updateNightWindows,
@@ -48,10 +48,10 @@ const settle = () => new Promise(setImmediate);
 try {
   // Exercise runtime dispatch after assetFetch's module evaluation turn.
   await Promise.resolve();
-  daylight.value = true;
+  setFixedLight(true);
   updateNightWindows(entry);
   assert.equal(loads, 0);
-  daylight.value = false;
+  setFixedLight(false);
   updateNightWindows(entry);
   updateNightWindows(entry);
   assert.equal(loads, 1);
@@ -62,10 +62,10 @@ try {
   await settle();
   assert.equal(entry.group.children.length, 1);
   assert(entry.nightWindows.visible);
-  daylight.value = true;
+  setFixedLight(true);
   updateNightWindows(entry);
   assert(!entry.nightWindows.visible);
-  daylight.value = false;
+  setFixedLight(false);
   updateNightWindows(entry);
   assert(entry.nightWindows.visible);
   assert.equal(loads, 2);

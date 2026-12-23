@@ -29,7 +29,7 @@
         <button id="back-live" hidden>Go live</button>
       </header>
       <div id="top">
-        <div class="glass" id="clock"><b>Helsinki</b><time></time></div>
+        <button class="glass" id="clock" title="Time of day and sky" aria-expanded="false" aria-controls="sky-dial"><b>Helsinki</b><time></time><span class="sky-chip"></span></button>
         <button
           id="flyover"
           class="glass"
@@ -62,6 +62,7 @@
           title="Find a stop, place, line or destination (/)" aria-keyshortcuts="/ Meta+k Control+k" aria-label="Search stops, lines and places or plan a journey"
         ><span>Search<em> &amp; plan</em></span><kbd>/</kbd></button>
       </div>
+      <section id="sky-dial" class="glass" aria-label="Sky and time of day" hidden></section>
       <button id="station-board" class="glass" hidden aria-haspopup="dialog"
         aria-label="Helsinki Central train departures">HKI · Departures</button>
       <section id="finder" class="glass" hidden>

@@ -1,14 +1,25 @@
 import { compactDevice } from "./device.js";
 import * as T from "three";
-import { daylight, sunAxis } from "./lighting.js";
+import { daylight, sky, skyEpoch, sunIsBaked } from "./lighting.js";
 
 // The static city only needs a new depth pass as tiles arrive or the focus
 // crosses a light-space grid boundary. Reserve layer 1 for solid casters.
 const light = new T.OrthographicCamera(-1, 1, 1, -1, 0.5, 2400);
-const direction = new T.Vector3(...sunAxis).normalize();
-light.position.copy(direction);
-light.lookAt(0, 0, 0);
+const direction = new T.Vector3();
+const inverse = new T.Quaternion();
 light.layers.set(1);
+let aimed;
+function aim() {
+  if (aimed === skyEpoch()) return;
+  aimed = skyEpoch();
+  // Below three degrees shadows leave the depth range before they land.
+  const [x, y, z] = sky.sunRay.value;
+  direction.set(x, Math.max(y, 0.05), z).normalize();
+  light.position.copy(direction);
+  light.lookAt(0, 0, 0);
+  inverse.copy(light.quaternion).invert();
+  dirty = true;
+}
 const depth = new T.MeshBasicMaterial({
   side: T.DoubleSide,
   colorWrite: false,
@@ -27,7 +38,9 @@ uniform highp sampler2DShadow sunDepth;
 uniform mat4 sunMatrix;
 uniform vec2 sunScroll;
 uniform vec3 sunParams;
-float exposureAt(vec3 p,vec3 normal,float outside){
+float sunVisibility(vec3 p,vec3 normal,float outside){
+ // Precomputed shadows belong to one sun position.
+ outside=mix(.8,outside,skyParams.z);
  if(sunParams.z<=0.)return outside;
  vec3 q=(sunMatrix*vec4(p+normal*sunParams.y,1.)).xyz*.5+.5;
  float edge=max(abs(q.x-.5),abs(q.y-.5));
@@ -41,6 +54,17 @@ float exposureAt(vec3 p,vec3 normal,float outside){
  float sun=.25*(texture(sunDepth,q+vec3(d,0.))+texture(sunDepth,q-vec3(d,0.))+
  texture(sunDepth,q+vec3(r,0.))+texture(sunDepth,q-vec3(r,0.)));
  return mix(outside,sun,(1.-smoothstep(.35,.495,edge))*sunParams.z);
+}
+float exposureAt(vec3 p,vec3 normal,float outside){
+ float visible=sunVisibility(p,normal,outside);
+ sunHit=sunUsed=visible*max(0.,dot(normal,sunVector));
+ return visible;
+}
+// Ground colour already includes the midday sun at full exposure. Rough
+// paving returns more of a grazing sun than a smooth diffuse plane.
+void groundSun(float exposure){
+ sunUsed=exposure*.743;
+ sunHit=sunUsed*pow(max(0.,sunRay.y)/.743,.5);
 }
 `;
 // Move a square window through an 8x8 ring of shadow cells. Each
@@ -74,18 +98,20 @@ let cache,
   lastY,
   lastWidth;
 const center = new T.Vector3();
-const inverse = light.quaternion.clone().invert();
 export function invalidateSun() {
   dirty = true;
 }
 export function updateSun(renderer, scene, x, z, range, moving = false) {
   const params = sunUniforms.sunParams.value;
-  params.z = daylight.value ? 1 - T.MathUtils.smoothstep(range, 850, 1550) : 0;
+  const baked = sunIsBaked();
+  const lit = daylight.value && sky.sunLight.value[0] > 0;
+  params.z = lit ? 1 - T.MathUtils.smoothstep(range, baked ? 850 : 1900, baked ? 1550 : 3000) : 0;
   if (!params.z) return;
+  aim();
   // A snapped world-space depth map remains valid through a zoom. The
   // shader fades to baked shadows outside its coverage.
   const leaving = hasStrips && range < scrollRange;
-  if (moving && cache && lastWidth && !leaving) return;
+  if (moving && cache && lastWidth && !leaving && !dirty) return;
   if (!cache) {
     const size =
       compactDevice()
@@ -106,7 +132,9 @@ export function updateSun(renderer, scene, x, z, range, moving = false) {
   // small zoom gestures from continually rebuilding the shadow map.
   const close = range < 86 || (lastWidth === 160 && range < 116);
   const wide = range > 440 || (lastWidth === 1024 && range >= 300);
-  const width = close ? 160 : wide ? 1024 : 448;
+  // Without baked shadows to fall back on, cover the whole aerial view.
+  const vast = !baked && cache.width >= 2048 && range > (lastWidth === 2048 ? 620 : 760);
+  const width = close ? 160 : vast ? 2048 : wide ? 1024 : 448;
   const snap = width / 8;
   center.set(x, 18, z).applyQuaternion(inverse);
   const a = Math.round(center.x / snap) * snap,
@@ -122,7 +150,7 @@ function redraw(renderer, scene, a, b, width, range) {
   const dx = (a-lastX)/snap, dy = (b-lastY)/snap;
   // Only reuse a static wide view. Keep the same depth origin for all
   // its cells, with ample headroom for steep rays and high roofs.
-  const reuse = !dirty && width === lastWidth && width === 1024 &&
+  const reuse = !dirty && width === lastWidth && width >= 1024 &&
     Math.abs(a-anchorX) <= width && Math.abs(b-anchorY) <= width &&
     range >= scrollRange && Math.abs(center.z-anchorZ) < 400 &&
     Math.abs(dx) + Math.abs(dy) === 1;
@@ -130,8 +158,9 @@ function redraw(renderer, scene, a, b, width, range) {
     anchorX = a;
     anchorY = b;
     anchorZ = center.z;
+    light.far = width > 1024 ? 6400 : 2400;
     center.set(a, b, center.z).applyQuaternion(light.quaternion);
-    light.position.copy(center).addScaledVector(direction, 1200);
+    light.position.copy(center).addScaledVector(direction, light.far / 2);
     light.updateMatrixWorld();
   }
   const ox = ((a-anchorX)/snap)&7, oy = ((b-anchorY)/snap)&7;

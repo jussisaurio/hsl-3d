@@ -45,7 +45,7 @@ export function shipWash() {
       float crest=exp(-abs(edge)*43.);
       float churn=exp(-abs(abs(st.x)-.052)/(.045+.16*st.y))*(1.-st.y);
       float foam=(.43*crest+churn)*spray*power*smoothstep(0.,.09,st.y)*(1.-smoothstep(.34,1.,st.y));
-      gl_FragColor=vec4(daylight?vec3(.8,.95,.94):vec3(.34,.48,.56),min(.82,foam));
+      gl_FragColor=vec4(daylight?vec3(.8,.95,.94)*skyLight:vec3(.34,.48,.56),min(.82,foam));
     }`,
   });
   const mesh = new T.InstancedMesh(geometry, material, maxVessels);

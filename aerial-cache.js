@@ -1,5 +1,5 @@
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, skyEpoch } from "./lighting.js";
 
 // Terrain and fixed city scenery share the cache. Transit, traffic, HUD
 // and sky are rendered normally and tested against the saved depth.
@@ -184,6 +184,7 @@ export function renderAerial(
   const valid =
     cache.full === full &&
     cache.day === daylight.value &&
+    cache.sky === skyEpoch() &&
     cache.version === version &&
     cache.border === border && target.width === tw &&
     target.height === th &&
@@ -244,6 +245,7 @@ export function renderAerial(
     );
     cache.full = full;
     cache.day = daylight.value;
+    cache.sky = skyEpoch();
     cache.stamp = now;
     cache.version = version;
     projection.copy(camera.projectionMatrix);

@@ -78,7 +78,8 @@ import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
 import { createMapFocus } from "./application/map-focus.js";
 import { tourButton } from "./presentation/tour-button.js";
-import { daylight } from "./lighting.js";
+import { daylight, sky } from "./lighting.js";
+import { installStars } from "./stars.js";
 import { installLook, updateWakes, waveTime } from "./look.js";
 import { loadTerrain, heightAt } from "./terrain.js";
 import {
@@ -122,7 +123,12 @@ import {
   entranceFloor,
   nearbyObstacles,
   setDaylight,
+  setCityTime,
 } from "./world.js";
+import { createSkyClock } from "./application/sky-clock.js";
+import { skyDial } from "./presentation/sky-dial.js";
+import { parseHelsinki } from "./domain/helsinki-day.js";
+import { timeText } from "./helsinki-time.js";
 import { recentRide } from "./domain/ride-candidates.js";
 import { installVehiclePanel } from "./presentation/vehicle-panel.js";
 import { connect, read, canReplayIntro, replayIntro, history, hasReports } from "./feed.js";
@@ -155,13 +161,17 @@ const traffic = roadTraffic(scene, skyline, renderer, camera);
 build(scene, renderer, camera);
 const updateAmbience = installAmbience();
 const skyNoise = installLook(scene);
+const updateStars = installStars(scene);
 let weatherTool, activeWeather;
 const updateGulls = installGulls(scene);
 const switchLight = $("#lighting");
 let bazaar;
-function lighting(day) {
+let shownDay;
+function dressCity() {
+  const day = daylight.value;
+  if (day === shownDay) return;
+  shownDay = day;
   if (bazaar) bazaar.visible = day;
-  setDaylight(day);
   document.body.classList.toggle("day", day);
   const label = document.createElement("span");
   label.textContent = day ? "Night" : "Day";
@@ -169,10 +179,31 @@ function lighting(day) {
   switchLight.title = day ? "Switch to night" : "Switch to daylight";
   switchLight.setAttribute("aria-label", switchLight.title);
 }
-let savedDay = false;
+const skyClock = createSkyClock({
+  now: Date.now,
+  fixed(day) {
+    setDaylight(day);
+    dressCity();
+  },
+  place(ms) {
+    const changed = setCityTime(ms);
+    dressCity();
+    return changed;
+  },
+  changed: () => dial?.render(),
+});
+// Browser automation compares images. Keep its light independent of the
+// hour unless the link asks for a sky.
+let savedLight = navigator.webdriver ? "night" : "live";
 try {
-  savedDay = localStorage.getItem("hsl3d-light") === "day";
+  savedLight = localStorage.getItem("hsl3d-light") ?? savedLight;
 } catch {}
+function saveLight(mode) {
+  try {
+    localStorage.setItem("hsl3d-light", mode);
+  } catch {}
+}
+let dial;
 const query = new URLSearchParams(location.search);
 let monitor;
 if(query.has("perf"))
@@ -200,23 +231,20 @@ const launch = replayCrossing || rideId
   ? { update: updateToken, crossing: replayCrossing, view: query.get("view") }
   : null;
 const startTour = !launch && (tourLight === "day" || tourLight === "night");
-lighting(
-  rideId
-    ? query.get("light") !== "night"
-    : replayCrossing
-      ? crossing === "day"
-      : startTour
-        ? tourLight === "day"
-        : linkedPlace?.light === "night"
-          ? false
-          : linkedPlace?.light === "day" || query.has("sunset") || savedDay,
-);
+const linkedLight = rideId
+  ? query.get("light") ?? "day"
+  : replayCrossing ? crossing : startTour ? tourLight : linkedPlace?.light;
+const linkedSky = query.has("sunset")
+  ? parseHelsinki("2026-06-21T21:50") : parseHelsinki(query.get("sky"), Date.now());
+if (linkedSky !== null) skyClock.set(linkedSky);
+else if (query.get("sky") === "live") skyClock.live();
+else if (linkedLight) skyClock.fixed(linkedLight !== "night");
+else if (savedLight === "live") skyClock.live();
+else skyClock.fixed(savedLight === "day");
 switchLight.onclick = () => {
   const day = !document.body.classList.contains("day");
-  lighting(day);
-  try {
-    localStorage.setItem("hsl3d-light", day ? "day" : "night");
-  } catch {}
+  skyClock.fixed(day);
+  saveLight(day ? "day" : "night");
 };
 const recordingReady = connect(replayCrossing, ridePlan, query.get("from"));
 const canvas = $("#overlay"),
@@ -273,6 +301,16 @@ const atlas = createRegionalMap({
   load: async (needed, idle) => (await import("./overview.js")).loadOverview($("#atlas"), needed, idle),
   report: error => console.warn("Regional map unavailable", error),
 });
+const skyChip = $("#clock .sky-chip");
+dial = skyDial({
+  root: $("#sky-dial"), trigger: $("#clock"), sky: skyClock, now: Date.now,
+  wake() {
+    // A chosen hour is a visit. Only "Now" becomes the saved preference.
+    if (skyClock.mode === "live") saveLight("live");
+    wake();
+  },
+});
+$("#clock").onclick = () => dial.toggle();
 const clamp = (a, b, c) => Math.min(c, Math.max(a, b));
 const surfaces = {
   terrain: heightAt, ground: freeCameraGround, roof: roofAt, entrance: entranceFloor,
@@ -868,6 +906,10 @@ const trips = createSideTrips({
       wake();
     },
     board: surpriseRide,
+    sky() {
+      trips.close();
+      dial.toggle(true);
+    },
   }),
 });
 tripsButton.onclick = () => trips.open();
@@ -926,7 +968,7 @@ const models = fleet({
 const street = {};
 function requestedRate(now) {
   if (travel.active && (mapFocus.playing || trips.active)) travel.clear();
-  const moving = (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
+  const moving = skyClock.moving || (session.walking && movement.hud?.holdingGuide) || mapFocus.sailing || sprint?.running || travel.active || movement.stick?.active || mapFocus.playing || session.follow || gestures.active ||
     Math.abs(dist-targetDist) > .001 * dist || navigating(now);
   return clockRate.rate(now, moving, dist);
 }
@@ -938,6 +980,11 @@ function frame(now, elapsed, targetRate, rate) {
   // One animation instant for the ferry camera, vehicle poses,
   // reflections, terrain and sky, regardless of pass order.
   waveTime.value = now * 0.001;
+  skyClock.sample(now);
+  dial.render();
+  const chip = skyClock.mode === "set" ? "☀ " + timeText(skyClock.time).slice(0, 5) : "";
+  if (skyChip.textContent !== chip) skyChip.textContent = chip;
+  updateStars(regional ? 0 : sky.skyParams.value[3], renderer.domElement.height);
   gestures.step(elapsed);
   if (session.walking && movement.hud?.heldPointer != null) movement.hud.followGuide(now, elapsed, moveGround,
     movement.stick?.active || travel.active || gestures.active || sprint || trips.active || session.selected || search.visible || notices.visible);

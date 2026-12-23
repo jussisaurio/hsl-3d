@@ -29,7 +29,7 @@ console.log(
 // Exercise the aerial-to-street transition without moving the focus.
 // An old field must disappear when a distant tile replaces it.
 const { streetLights, setLamps, updateStreet } = await import("../streets.js");
-const { daylight } = await import("../lighting.js");
+const { setFixedLight } = await import("../lighting.js");
 const { Scene, BoxGeometry, Object3D, Vector3, Color } = await import("three");
 const scene = new Scene();
 streetLights(scene);
@@ -45,7 +45,7 @@ assert.equal(near.index.count, 180);
 assert.equal(far.index.count, 72);
 const field = lampUniforms.lampField.value;
 const version = field.version;
-daylight.value = false;
+setFixedLight(false);
 setLamps("west", -1, 0, new Float64Array([1212, 50, -170]));
 updateStreet(-4, 50, 1370, 1, 900, { x: 800, z: 50 });
 assert.equal(field.version, version);
@@ -110,7 +110,7 @@ assert.equal(lampUniforms.lampCorner.value.x, 1e6);
 updateStreet(-4, 50, 1370, 1, 900, { x: -4, z: 50 });
 assert.equal(near.instanceCount, 0);
 assert.deepEqual(sample(-4, 50), [0, 0, 0, 0]);
-daylight.value = true;
+setFixedLight(true);
 setLamps("west", -1, 0, new Float64Array([1212, 50, -170]));
 updateStreet(-4, 50, 1370, 1, 900, { x: -4, z: 50 });
 assert.equal(poles.material.uniforms.daylight.value, true);
@@ -126,7 +126,7 @@ assert.equal(far.attributes.anchor.data.updateRanges[0].count, 5);
 assert.equal(glow.geometry.drawRange.count, 0);
 assert.equal(glow.geometry.attributes.position.version, bulbVersion);
 const dayMatrices = transforms.array.slice(0, 10);
-daylight.value = false;
+setFixedLight(false);
 updateStreet(-4, 50, 1370, 1, 900);
 assert.equal(glow.geometry.drawRange.count, 4);
 assert.equal(glow.geometry.attributes.position.version, bulbVersion + 1);
@@ -136,7 +136,7 @@ assert.deepEqual(transforms.array.slice(0, 10), dayMatrices);
 // or stale instances when all visible lamps cross the detail threshold.
 setLamps("west");
 const dense = new Float64Array(6001 * 3);
-daylight.value = true;
+setFixedLight(true);
 for (const [offset, close] of [
   [0, true],
   [375, false],
@@ -159,7 +159,7 @@ console.log(
 // A hidden overview can prime one pending field when idle time is ample.
 // The next approach must reuse the solved field and later flights stay lazy.
 const { primeStreetField } = await import("../streets.js");
-daylight.value = false;
+setFixedLight(false);
 setLamps("east", 0, 0, new Float64Array([104, 80, 0]));
 updateStreet(104, 80, 1370, 1, 900, { x: 900, z: 80 });
 const initial = field.version;

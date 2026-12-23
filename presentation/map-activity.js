@@ -21,7 +21,7 @@ export function installMapActivity(
     interrupt(event);
   }
   function interrupt(event) {
-    if (event.target.closest?.("#flyover,#lighting")) return;
+    if (event.target.closest?.("#flyover,#lighting,#clock,#sky-dial")) return;
     cancelBoarding();
     interruptTour();
   }

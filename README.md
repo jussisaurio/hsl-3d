@@ -171,6 +171,14 @@ The Vite and Pages builds specialize Three.js for the materials referenced by th
 
 Visit [the Academic Bookstore](http://localhost:5173/?esplanadi=day&view=kirjatalo), [look through the display](http://localhost:5173/?esplanadi=day&view=books) or [see the covered entrance at night](http://localhost:5173/?esplanadi=night&view=arcade). The reconstructed frontage follows the photographed building. The books, shop fittings and lighting are illustrative. See [the reconstruction notes](CITY-DETAIL.md).
 
+## Sky
+
+The scene opens with the current light over Helsinki. The sun, moon and bright stars follow their computed positions, so shadows move and the lamps come on at dusk. Select the clock to open the sky dial. On a phone, open **Side trips**, **Weather room**, then **Sun, moon & time of day**. Drag through the day, pick a season or play 24 hours in one sweep. The dial changes only the light. Vehicles stay live. The Day and Night button still selects the two fixed looks.
+
+Link to a moment with `?sky=`: [today at 16:00](http://localhost:5173/?sky=16:00), [midsummer sunset over the harbour](http://localhost:5173/?harbor=day&view=waterline&sky=2026-06-21T22:35) or `?sky=live`. Times are Helsinki time.
+
+Clouds, foliage and sky colours are artistic and do not follow the observed weather or the season. Bright star positions are approximate, the faint stars are invented and the moon is drawn 1.7 times its true size.
+
 ## Street lighting
 
 Watch the [tram on line 12](http://localhost:5173/?ride=tram&line=12&light=night&view=front) and [bus on line 67](http://localhost:5173/?ride=bus&light=night&view=front) under the lamps. The lighting follows the lamp heads placed by the simulation. The poles and their light levels are illustrative. A 192 × 192 texture covers a 384 m square on a fixed world grid. It encodes average source direction, elevation and combined intensity. The shader fades out over 59 to 96 m and uses surface orientation to light passing vehicles, walls and people. The approximation blends neighbouring sources and does not resolve shadows from individual lamps.

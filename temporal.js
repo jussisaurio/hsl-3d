@@ -1,5 +1,5 @@
 import * as T from "three";
-import { daylight } from "./lighting.js";
+import { daylight, skyEpoch } from "./lighting.js";
 
 // Keep one source-resolution sample before lighting and sharpening.
 // The next frame never feeds an earlier reconstruction back into itself.
@@ -96,6 +96,7 @@ export function temporalCity(scale = 0.75) {
     displayWidth,
     displayHeight,
     day,
+    lastSky,
     canvas,
     hasImage = false;
   const u = {
@@ -141,7 +142,7 @@ void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
       now - stamp < 150 &&
       displayWidth === w &&
       displayHeight === h &&
-      day === daylight.value &&
+      day === daylight.value && lastSky === skyEpoch() &&
       lastEye.distanceToSquared(view.position) < 2500 &&
       Math.abs(lastRotation.dot(view.quaternion)) > 0.985;
     displayWidth = w;
@@ -193,6 +194,7 @@ void main(){uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.);}`,
     lastRotation.copy(view.quaternion);
     previous.copy(current);
     day = daylight.value;
+    lastSky = skyEpoch();
     stamp = now;
   }
   render.reset = reset;
