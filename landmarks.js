@@ -45,12 +45,15 @@ export function updateClock() {
 // first, and a tile can be evicted and return during a ride.
 const standing = new Set(), surveys = new Set(), wanted = new Map();
 function clear(geometry, { survey, clearing }) {
-  const { min, max } = geometry.boundingBox, reach = 100;
+  // The farthest corner of any clearing, so most triangles leave early.
+  const { min, max } = geometry.boundingBox, reach = Math.max(0, ...clearing.map(([a, b, c, d]) => Math.hypot(Math.max(-a, b), Math.max(-c, d))));
   if (min.x > survey.x + reach || max.x < survey.x - reach || min.z > survey.z + reach || max.z < survey.z - reach) return;
   const { array } = geometry.index, points = geometry.attributes.position.data.array;
   const c = Math.cos(survey.yaw), s = Math.sin(survey.yaw), p = new Float64Array(9);
   let cut = false;
   for (let i = 0; i < array.length; i += 3) {
+    const first = array[i] * 5;
+    if (Math.hypot(points[first] - survey.x, points[first + 2] - survey.z) > reach) continue;
     for (let k = 0; k < 3; k++) {
       const o = array[i + k] * 5, x = points[o] - survey.x, z = points[o + 2] - survey.z;
       p[k * 3] = c * x - s * z;
@@ -114,9 +117,10 @@ export async function landmarks(scene, generate) {
   stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette) });
   raise(scene, mesh, stationMaterial, stationSites);
   performance.mark("hsl-landmarks");
-  // Other monuments follow their tiles once the opening has settled.
-  if (typeof Worker === "function") setTimeout(() => import("./monuments.js").then((m) => {
+  // The other monuments show their outlines at once and follow in full
+  // with their tiles.
+  if (typeof Worker === "function") import("./monuments.js").then((m) => {
     gather = m.gatherMonuments(scene, stationMaterial, finishes);
     gather(wanted);
-  }).catch((error) => console.warn("Monuments unavailable", error)), 1200);
+  }).catch((error) => console.warn("Monuments unavailable", error));
 }
