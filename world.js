@@ -1,5 +1,4 @@
 import { tileVertex, unpackSphere } from "./presentation/tile-vertex.js";
-import { mountStreetSurface } from "./presentation/street-surface.js";
 import { terminalPavingGLSL } from "./west-terminal.js";
 import { groundDeclarations } from "./presentation/ground-surface.js";
 import { marketGround, marketDeclarations, marketPaving } from "./presentation/market-ground.js";
@@ -275,6 +274,18 @@ const grain = (() => {
   return { value: map };
 })();
 
+// Road strips are only drawn near the street. Their shader travels beside
+// the first tile instead of ahead of it, and normally wins that race.
+let mountStreetSurface;
+const loadStreets = () => import("./presentation/street-surface.js")
+  .then((module) => { ({ mountStreetSurface } = module); });
+function mountStreets(entry, data) {
+  if (mountStreetSurface) return mountStreetSurface(entry, data, common);
+  loadStreets().then(() => {
+    if (!entry.retired) mountStreetSurface(entry, data, common);
+  }).catch((error) => console.warn("Street surface unavailable", error));
+}
+
 function groundMesh(entry, data, tex) {
   const { key, x, y, group } = entry;
   const market = data.marketLight && marketGround(data.marketLight);
@@ -379,7 +390,7 @@ function groundMesh(entry, data, tex) {
    vec3 tint=daylight?vec3(.515,.50,.48):vec3(.13,.144,.172);
    vec3 paving=mix(c,tint,daylight?.8:.35);
    paving*=setts+soil*.14+.095*lane;
-   c=mix(c,paving,(1.-smoothstep(-6.,0.,edge))*(1.-smoothstep(86.,245.,dist)));
+   c=mix(c,paving,(1.-smoothstep(-.1,0.,edge))*(1.-smoothstep(86.,245.,dist)));
  }
  // Rautatientori pavement. The kerb turns inward below the bus bay.
  // Keep the shadows of photographed vehicles out of the simulated light.
@@ -408,7 +419,7 @@ function groundMesh(entry, data, tex) {
      float light=exp(-.25*length(toHall.xz))*(.26+.43*pow(max(0.,dot(n,normalize(ray+normalize(toHall)))),32.));
      slab+=vec3(.91,.527,.236)*(door+light);
    }
-   c=mix(c,slab*(1.-contact),(1.-smoothstep(-.4,.95,limit))*(1.-smoothstep(102.,210.,dist)));
+   c=mix(c,slab*(1.-contact),(1.-smoothstep(.25,.3,limit))*(1.-smoothstep(102.,210.,dist)));
  }
  // Paving under the former flower stand. The diagonal hot counter
  // casts light past the roof, with contact at each measured support.
@@ -428,7 +439,7 @@ function groundMesh(entry, data, tex) {
    vec2 drain=abs(abs(booth)-vec2(3.85,3.85));
    float grate=step(min(drain.x,drain.y),.075)*step(canopyEdge,3.85);
    slab*=1.-grate*.56;
-   c=mix(c,slab*(1.-shadow),(1.-smoothstep(4.05,6.6,canopyEdge))*(1.-smoothstep(114.,180.,dist)));
+   c=mix(c,slab*(1.-shadow),(1.-smoothstep(5.2,5.25,canopyEdge))*(1.-smoothstep(114.,180.,dist)));
  }
  #endif
  vec2 q=pos.xz-vec2(140.5,395.5);
@@ -450,7 +461,7 @@ function groundMesh(entry, data, tex) {
  #ifndef AERIAL_ATLAS
    ${forecourtGLSL}
  #endif
-   float fade=1.-smoothstep(0.,2.8,max(max(-q.x-96.,q.x-63.),max(q.y-19.,-q.y-19.)));
+   float fade=1.-smoothstep(1.35,1.4,max(max(-q.x-96.,q.x-63.),max(q.y-19.,-q.y-19.)));
    c=mix(c,paving,fade);
  }
  #endif
@@ -485,7 +496,7 @@ function groundMesh(entry, data, tex) {
   ground.userData.high = data.terrain.high;
   entry.ground = ground;
   group.add(ground);
-  if (data.road.length) mountStreetSurface(entry, data, common);
+  if (data.road.length) mountStreets(entry, data);
 }
 
 function horizonMap(entry, data) {
@@ -801,6 +812,7 @@ function disposeTile(entry, packet) {
   nightGround.release(entry);
   disposeRoofs(entry);
   disposeMunicipal(entry);
+  entry.retired = true;
   if (entry.ground) disposeOrtho(entry);
   showCover(entry, false);
   entry.group?.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
@@ -832,6 +844,7 @@ export function build(root, renderer, camera) {
   root.add(terrainLayer, signalLayer);
   firstBlocks().catch(e=>console.warn("Opening skyline unavailable",e));
   const concurrency = compactDevice() ? 2 : 3;
+  loadStreets().catch(() => {});
   openingStream.begin(compactDevice() && files && !location.search);
   tiles.start(concurrency, {
     spawn: () => new Worker(new URL("./tile.worker.js", import.meta.url), { type: "module" }),
