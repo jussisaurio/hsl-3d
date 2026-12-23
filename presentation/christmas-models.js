@@ -180,7 +180,7 @@ function counter(kind, seed) {
         m.use(pine, role.wood).box(x, top + 0.02, z, 0.6, 0.035, 0.36, 0, 31);
         for (let j = 0; j < 6; j++)
           m.use(i % 2 ? [0.42, 0.2, 0.085] : [0.76, 0.5, 0.22]).turn(x - 0.18 + 0.18 * (j % 3), z - 0.08 + 0.16 * floor(j / 3),
-            [[top + 0.035, 0.055], [top + 0.075, 0.062], [top + 0.085, 0]], 6);
+            [[top + 0.035, 0.055], [top + 0.075, 0.062], [top + 0.085, 0]], 5);
       }
     } else if (kind === 2) {
       const wool = [berry, white, [0.12, 0.25, 0.4], [0.18, 0.34, 0.2], [0.55, 0.52, 0.48]];
@@ -197,7 +197,7 @@ function counter(kind, seed) {
       for (let i = 0; i < 13; i++) {
         const x = -1.2 + 0.2 * i, r = 0.055 + 0.025 * rnd(), w = z - 0.12 + 0.25 * rnd();
         m.use([gold, berry, [0.1, 0.32, 0.17], white][floor(rnd() * 4)], role.metal)
-          .turn(x, w, [[top, 0], [top + r * 0.35, r * 0.75], [top + r, r], [top + r * 1.65, r * 0.75], [top + 2 * r, 0]], 8);
+          .turn(x, w, [[top, 0], [top + r * 0.35, r * 0.75], [top + r, r], [top + r * 1.65, r * 0.75], [top + 2 * r, 0]], 7);
       }
       for (let i = 0; i < 5; i++)
         m.use([0.88, 0.83, 0.7]).turn(-1 + 0.5 * i, z + 0.16, [[top, 0.03], [top + 0.14 + 0.05 * (i % 2), 0.03], [top + 0.14 + 0.05 * (i % 2), 0]], 6);
@@ -237,7 +237,7 @@ export function rope(m, path, spacing, length, seed) {
 const eave = model((m) => {
   const y = drop(front) + 0.02, z = front + 0.03;
   m.use(fir, role.needles);
-  rope(m, Array.from({ length: 9 }, (_, i) => [-W - 0.2 + (i * (2 * W + 0.4)) / 8, y - 0.09 * (i % 2 ? 1 : 0), z]), 0.13, 0.3, 5);
+  rope(m, Array.from({ length: 9 }, (_, i) => [-W - 0.2 + (i * (2 * W + 0.4)) / 8, y - 0.09 * (i % 2 ? 1 : 0), z]), 0.15, 0.32, 5);
 });
 
 export function addHut(b, { x, z, yaw, sign }, ground, number) {
@@ -258,7 +258,7 @@ export function addHut(b, { x, z, yaw, sign }, ground, number) {
   haze(b, ...place(0, 2, 1.6), 7);
   // Added later, behind the coarse part of the index.
   return () => {
-    b.stamp(counter(kind, number), x, ground, z, { yaw, glow: 0.8 });
+    b.stamp(counter(kind, number), x, ground, z, { yaw, glow: 0.5 });
     b.stamp(signModel[sign], x, ground, z, { yaw, glow: 0.42 });
     b.stamp(eave, x, ground, z, { yaw, glow: 0.2 });
     for (const u of [-0.75, 0.75]) b.stamp(lampModel, ...place(u, 1.87, 0.35), { glow: 1 });

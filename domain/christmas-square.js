@@ -22,7 +22,6 @@ export const carousel = { ...fromDome(-16.5, 104), radius: 4.1 };
 export const aisles = Object.freeze([
   { path: [719, 503, 687, 559], from: 19.5, to: 55.5, sides: [-1, 1] },
   { path: [768, 507, 732, 557], from: 13, to: 52, sides: [-1, 1] },
-  { path: [681, 555, 789, 554], from: 14, to: 37, sides: [-1] },
   { path: [681, 555, 789, 554], from: 66, to: 100, sides: [-1, 1] },
 ]);
 const clear = (p, q, gap) => Math.hypot(p.x - q.x, p.z - q.z) > gap;
