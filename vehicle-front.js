@@ -68,12 +68,24 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         [0.282, -0.04, 0.93],
         [0.305, 0.146, 0.973],
         [0.345, 0.221, 0.995],
+        [0.37, 0.236, 0.998],
+      ],
+      "#1a2027",
+      vehicleFinish.rubber,
+    );
+    skin(
+      [
+        [0.37, 0.236, 0.998],
         [0.405, 0.248],
         [0.97, 0.25],
         [1.108, 0.239],
       ],
       paint,
     );
+    // Recessed cooling intake with a bright lower blade.
+    const grille = cols.filter((u) => Math.abs(u) <= 0.56);
+    skin([[0.385, 0.253], [0.43, 0.259]], "#0a0d11", vehicleFinish.rubber, grille);
+    skin([[0.602, 0.254], [0.61, 0.262], [0.634, 0.262], [0.642, 0.254]], "#0a0d11", 0, grille);
     skin(
       [
         [1.108, 0.239],
@@ -129,7 +141,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         [0.813, 0.498],
       ],
       rubber,
-      0,
+      vehicleFinish.rubber,
       bumper,
     );
     skin(
@@ -368,9 +380,9 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
         y = 1.288 + t * (bus ? 0.548 : 1.027);
       return [u, y, -face(u / side, depth(y)) - 0.061];
     };
-    strip(at(0), at(0.49), rubber, 0.018);
-    strip(at(0.35), at(0.69), black, 0.013);
-    strip(at(0.69), at(1), black, 0.013);
+    strip(at(0), at(0.49), rubber, 0.018, vehicleFinish.rubber);
+    strip(at(0.35), at(0.69), black, 0.013, vehicleFinish.rubber);
+    strip(at(0.69), at(1), black, 0.013, vehicleFinish.rubber);
     lens(root, 1.287, depth(1.287) + 0.058, 0.031, black);
   }
   if (open) {
@@ -415,7 +427,7 @@ export function vehicleFront({ bus, lamp, w, end, open, paint, accent, box, part
     for (let i = 0; i < uv.count; i++)
       uv.setXY(
         i,
-        (604 + uv.getX(i) * 227) / 2048,
+        1 - (831 - uv.getX(i) * 227) / 2048,
         0.5 + (uv.getY(i) - 0.5) * 0.705,
       );
     part(g, 0, 0.751, end - 0.261, paint, coachFinish.badge);

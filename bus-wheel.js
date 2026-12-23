@@ -66,7 +66,7 @@ export function busWheel(part, side, flank, z, front, gear) {
     );
     const [r, d, material] = section.at(-1);
     triangle(material, radial(r, d, a), radial(r, d, b), [d, 0, 0]);
-    if (Math.abs(((i + 0.5) / sectors + 0.5) % 1 - 0.5) > 0.32) continue;
+    if (Math.abs(((i + 0.5) / sectors + 0.5) % 1 - 0.5) > 0.29) continue;
     for (let j = 1; j < housing.length; j++) {
       const [r, d, material] = housing[j - 1], [radius, depth] = housing[j];
       const q = radial(r, d, b), u = radial(radius, depth, a);

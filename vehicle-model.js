@@ -210,7 +210,7 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
           shell.dispose();
         }
         coach(2.825, w + 0.026, 0.301, d + 0.031, ink, 0.068);
-        coach(3.017, w, 0.206, d, paint, 0.07);
+        coach(3.017, w, 0.206, d, bus ? paint : "#2c343a", 0.07);
         interior.cabin({ part, box, layout, car, bus });
       } else {
         coach(1.69, w, 2.85, d, paint, 0.23);
@@ -322,9 +322,9 @@ export function buildVehicle(mode, { near, layout = coaches[mode], interior }) {
             // The skirt is cut away around each bogie in the paint shader.
             // Steel tyre, resilient web and hub, sprung frame and damper.
             const track = layout.wheelHalfTrack - side;
-            tire(gear.radius, 0.078, track, "#8b9197", 0);
-            tire(gear.radius * 0.84, 0.084, track, "#262b30", vehicleFinish.rubber);
-            tire(gear.radius * 0.4, 0.104, track, "#5d666e", 0);
+            tire(gear.radius, 0.078, track, "#646b71", vehicleFinish.rubber);
+            tire(gear.radius * 0.86, 0.1, track, "#1b1f23", vehicleFinish.rubber);
+            tire(gear.radius * 0.42, 0.13, track, "#4d555c", vehicleFinish.rubber);
             const frame = (y, t, h, depth, c) =>
               box(s * (side - 0.21), y, wheelZ + t, 0.03, h, depth, c, 0, vehicleFinish.rubber);
             frame(0.39, 0, 0.4, 1.4, "#0c0f12");
