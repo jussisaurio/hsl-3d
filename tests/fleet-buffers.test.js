@@ -67,9 +67,9 @@ globalThis.self = {
   postMessage(message, transfer) {
     const result = structuredClone(message, { transfer });
     if (result.kind === "landmarks") {
-      const {palette} = result;
+      const { mesh, finishes: { palette } } = result;
       let bytes = palette.byteLength;
-      for (const mesh of result.meshes) {
+      {
         const { finish, ...rest } = mesh.attributes;
         assert(finish.array instanceof Uint8Array && finish.itemSize === 4);
         const count = finish.array.length / 4;
@@ -81,7 +81,8 @@ globalThis.self = {
         }
         for (const i of mesh.index) assert(i < count);
         // Fine mouldings follow the coarse range on whole triangles.
-        assert(mesh.coarse > 0 && mesh.coarse < mesh.index.length && mesh.coarse % 3 === 0);
+        for (const { far, near, coarse } of mesh.parts)
+          assert(far[1] > 0 && far[1] < coarse && coarse < near[1] && coarse % 3 === 0);
         bytes += finish.array.byteLength + mesh.index.byteLength;
       }
       assert(bytes <= 5.8e6, "landmark packet " + bytes);

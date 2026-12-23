@@ -179,13 +179,11 @@ const updateGulls = onDemand(async () => (await import("./gulls.js")).installGul
   needed: () => daylight.value && camera.position.y < 320,
 });
 const switchLight = $("#lighting");
-let bazaar;
 let shownDay;
 function dressCity() {
   const day = daylight.value;
   if (day === shownDay) return;
   shownDay = day;
-  if (bazaar) bazaar.visible = day;
   document.body.classList.toggle("day", day);
   const label = document.createElement("span");
   label.textContent = day ? "Night" : "Day";
@@ -1377,8 +1375,7 @@ function startMap(restore) {
       const stalls = market(terrainLayer);
       stalls.visible = false;
       await compileCity(renderer, stalls, camera, mapView.quality, scene);
-      bazaar = stalls;
-      bazaar.visible = daylight.value;
+      stalls.visible = true;
       wake();
     }).catch(error => console.warn("Market unavailable", error));
     import("./keisarinnankivi.js").then(async ({ memorial }) => {

@@ -43,7 +43,7 @@ export function updateClock() {
 
 // Surveyed walls give way to a model once it stands. Either can arrive
 // first, and a tile can be evicted and return during a ride.
-const standing = [], surveys = new Set(), wanted = new Set();
+const standing = new Set(), surveys = new Set(), wanted = new Map();
 function clear(geometry, { survey, clearing }) {
   const { min, max } = geometry.boundingBox, reach = 100;
   if (min.x > survey.x + reach || max.x < survey.x - reach || min.z > survey.z + reach || max.z < survey.z - reach) return;
@@ -73,9 +73,13 @@ function upright(p) {
 }
 export function claimSurvey(geometry, key) {
   surveys.add(geometry);
-  geometry.addEventListener("dispose", () => surveys.delete(geometry));
+  if (key) wanted.set(key, (wanted.get(key) ?? 0) + 1);
+  geometry.addEventListener("dispose", () => {
+    surveys.delete(geometry);
+    // Monuments leave with the last surveyed sheet of their tile.
+    if (key && !wanted.set(key, wanted.get(key) - 1).get(key)) { wanted.delete(key); gather?.(wanted); }
+  });
   for (const site of standing) clear(geometry, site);
-  if (key) wanted.add(key);
   gather?.(wanted);
 }
 // The square borrows its paving colours from the aerial survey.
@@ -84,31 +88,15 @@ export function landmarkPhoto(aerial = orthoSlot()) {
   aerialSlot = aerial;
   if (stationMaterial) stationMaterial.uniforms.aerial = aerial;
 }
-const eye = new T.Vector3();
-export function raise(scene, part, material, site) {
-  const geometry = new T.BufferGeometry();
-  for (const [name, { array, itemSize, normalized }] of Object.entries(part.attributes))
-    geometry.setAttribute(name, new T.BufferAttribute(array, itemSize, normalized));
-  geometry.setIndex(new T.BufferAttribute(part.index, 1));
-  geometry.boundingSphere = new T.Sphere(new T.Vector3(...part.center), part.radius);
-  const mesh = new T.Mesh(geometry, material);
-  mesh.name = part.site;
-  mesh.rotation.y = part.yaw;
-  mesh.position.set(part.x, part.y, part.z);
-  mesh.layers.enable(1);
-  mesh.onBeforeRender = (renderer, _, camera) => {
-    if (part.clock) updateClock();
-    // Mouldings and figures only join the draw when they can be resolved.
-    const far = eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(mesh.position) > 420;
-    geometry.setDrawRange(0, far ? part.coarse : part.index.length);
-  };
-  scene.add(mesh);
-  standing.push(site);
-  for (const survey of surveys) clear(survey, site);
+export function stand(sites) {
+  for (const site of sites) {
+    standing.add(site);
+    for (const survey of surveys) clear(survey, site);
+  }
   invalidateSun();
-  return mesh;
 }
-export function finishTexture(data) {
+export const leave = (sites) => sites.forEach((site) => standing.delete(site));
+function finishTexture(data) {
   // The uniform-array variant changed clock tower shading on Apple GPUs.
   const finishes = new T.DataTexture(data, data.length / 4, 1, T.RGBAFormat, T.FloatType);
   finishes.needsUpdate = true;
@@ -117,18 +105,18 @@ export function finishTexture(data) {
 
 export async function landmarks(scene, generate) {
   const grid = sampleTile(0, 0, heightAt, new Float64Array((subdivisions + 1) ** 2));
-  const shader = import("./monument-material.js");
-  const { meshes, palette } = (await generate?.(grid)) ??
+  const drawing = import("./monument-draw.js");
+  const { mesh, finishes } = (await generate?.(grid)) ??
     (await import("./landmark-meshes.js")).landmarkMeshes(grid);
-  const { monumentMaterial } = await shader;
+  const { monumentMaterial, raise } = await drawing;
   await uploadSlot(32);
   const shared = { aerial: aerialSlot ?? orthoSlot(), grain: minerals, hands: stationHands };
-  stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(palette) });
-  for (const part of meshes) raise(scene, part, stationMaterial, stationSites.find(({ id }) => id === part.site));
+  stationMaterial = monumentMaterial({ ...shared, landmarkFinishes: finishTexture(finishes.palette) });
+  raise(scene, mesh, stationMaterial, stationSites);
   performance.mark("hsl-landmarks");
   // Other monuments follow their tiles once the opening has settled.
   if (typeof Worker === "function") setTimeout(() => import("./monuments.js").then((m) => {
-    gather = m.gatherMonuments(scene, monumentMaterial, shared);
+    gather = m.gatherMonuments(scene, stationMaterial, finishes);
     gather(wanted);
   }).catch((error) => console.warn("Monuments unavailable", error)), 1200);
 }

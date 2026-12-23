@@ -64,7 +64,7 @@ function relief(rows, count, power = 0.72, flute = 0) {
 }
 
 // Cross-sections in the facade frame. A single surface folds under the
-// brow, over the lids and back under the nose. Pack shadow into unused U.
+// brow, over the closed oval of each eye and back under the nose. Pack shadow into unused U.
 function portrait() {
   const pos = [],
     uv = [],
@@ -84,19 +84,21 @@ function portrait() {
     [13.517, 0.45, 5.456, 0.085, 0, 0, 0.043],
     [13.565, 0.46, 5.461, 0.203, 0, 0, 0.055],
     [13.63, 0.469, 5.462, 0.197, 0, 0, 0.059],
-    [13.72, 0.475, 5.443, 0.181, -0.012, 0, 0.057],
-    [13.764, 0.476, 5.426, 0.179, -0.023, 0, 0.028],
-    [13.801, 0.477, 5.425, 0.166, 0.012, 0, 0.012],
-    [13.829, 0.477, 5.417, 0.162, -0.035],
-    [13.857, 0.477, 5.423, 0.143, -0.052],
-    [13.897, 0.478, 5.511, 0.057, 0.036],
-    [13.967, 0.474, 5.524, 0.022, 0.021],
+    [13.715, 0.475, 5.446, 0.181, -0.006, 0, 0.055],
+    [13.768, 0.476, 5.436, 0.177, -0.004, 0, 0.026],
+    [13.792, 0.477, 5.433, 0.168, 0.004, 0, 0.012],
+    [13.812, 0.477, 5.426, 0.162, 0.002],
+    [13.84, 0.477, 5.422, 0.15, 0.032],
+    [13.868, 0.477, 5.424, 0.13, 0.027],
+    [13.893, 0.478, 5.452, 0.1, -0.034],
+    [13.935, 0.477, 5.508, 0.062, 0.02],
+    [13.985, 0.474, 5.522, 0.024, 0.018],
     [14.06, 0.464, 5.49],
     [14.215, 0.442, 5.455],
     [14.35, 0.405, 5.405],
     [14.423, 0.311, 5.326],
   ];
-  const half = [0, 0.09, 0.16, 0.235, 0.31, 0.405, 0.53, 0.69, 0.84, 0.96, 1];
+  const half = [0, 0.095, 0.19, 0.27, 0.36, 0.49, 0.62, 0.73, 0.85, 0.96, 1];
   const cols = [
       ...half
         .slice(1)
@@ -128,8 +130,12 @@ function portrait() {
         cheek * bell(a - 0.266, 0.139) -
         0.019 * corner -
         0.022 * nostril;
+      // The lids meet in a point at either corner of the eye, and the
+      // blank eyeball swells between them.
+      const almond = Math.max(0, 1 - ((a - 0.235) / 0.128) ** 2);
+      const lids = (y - 13.84) * (almond - 1) * bell(y - 13.84, 0.05) * bell(a - 0.235, 0.2) * 0.8;
       const arch =
-        bell(y - 13.846, 0.155) * (0.036 * eye + 0.024 * Math.abs(t));
+        lids + bell(y - 13.9, 0.13) * (0.03 * eye + 0.022 * Math.abs(t));
       const bow =
         bell(y - 13.38, 0.074) *
         (0.011 * bell(a - 0.06, 0.04) - 0.019 * bell(a - 0.192, 0.051));
@@ -138,8 +144,10 @@ function portrait() {
         0.43 * mouth +
           0.23 * corner +
           0.35 * nostril +
-          0.33 * eye * bell(y - 13.845, 0.045) +
-          0.21 * eye * bell(y - 13.771, 0.04),
+          // Shade under the upper lid and a breath of it below the lower.
+          0.3 * almond * bell(y - 13.893, 0.012) +
+          0.1 * almond * bell(y - 13.812, 0.01) +
+          0.12 * eye * bell(y - 13.893, 0.03),
         0,
       );
       const k = j * count + i;
@@ -174,6 +182,30 @@ function portrait() {
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// One finger lies along the globe from the palm to a rounded tip. The
+// normals run smoothly over it, like stone rubbed down after carving.
+function digit(side, angle, length) {
+  const rings = [[0, 0.06, 0.05], [0.36, 0.064, 0.06], [0.6, 0.058, 0.054], [0.84, 0.05, 0.047], [0.97, 0.03, 0.03]], sides = 6;
+  const pos = [], idx = [];
+  for (const [t, wide, thick] of rings) for (let k = 0; k < sides; k++) {
+    const a = k * 2 * Math.PI / sides, bend = 0.046 + t * length / 0.758;
+    const across = angle - side * wide * Math.sin(a) / 0.77, radius = 0.704 + thick * (1 - Math.cos(a)), r = radius * Math.cos(bend);
+    pos.push(side * r * Math.cos(across), -r * Math.sin(across), radius * Math.sin(bend));
+  }
+  const last = (rings.length - 1) * sides;
+  for (let i = 0; i < last; i += sides) for (let k = 0; k < sides; k++) {
+    const a = i + k, b = i + (k + 1) % sides;
+    idx.push(a, a + sides, b, b, a + sides, b + sides);
+  }
+  for (let k = 1; k < sides - 1; k++) idx.push(last, last + k + 1, last + k);
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -246,7 +278,7 @@ const hair = (X, y, z) => {
 
 export function lanterns(put) {
   const body = carving(torso, [-1.5, 10.5, 4.2], [1.5, 13.5, 6.3], 0.21, 0, (x, y) => y > 13.36 || y < 10.7);
-  const locks = carving(hair, [-0.8, 13.05, 4.2], [0.8, 14.8, 5.7], 0.136, 1, (x, y, z) => x < 0.36 && y < 14.4 && z < 5.25);
+  const locks = carving(hair, [-0.8, 13.05, 4.2], [0.8, 14.8, 5.7], 0.152, 1, (x, y, z) => x < 0.36 && y < 14.4 && z < 5.25);
   for (const [x, side] of [
     [-16.35, 1],
     [-13.75, -1],
@@ -279,33 +311,7 @@ export function lanterns(put) {
     emit(body, 0, 0, 0);
     for (const s of [-1, 1]) {
       for (let d = 0; d < 4; d++) {
-        // Sweep across the lower hemisphere from the palm to the
-        // fingertip. Rotate the cross-section with each knuckle.
-        const finger = relief(
-          [
-            [0, 0.061, 0.07, 0],
-            [0.17, 0.064, 0.082, 0.009],
-            [0.331 - d * 0.016, 0.055, 0.067, 0.002],
-            [0.408 - d * 0.019, 0.041, 0.045, -0.012],
-          ],
-          5,
-          0.81,
-        );
-        const pos = finger.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          const length = pos.getY(i);
-          const angle = 0.414 + 0.146 * d - (s * pos.getX(i)) / 0.77;
-          const bend = 0.046 + length / 0.758;
-          const radius = 0.765 + pos.getZ(i);
-          const r = radius * Math.cos(bend);
-          pos.setXYZ(
-            i,
-            s * r * Math.cos(angle),
-            -r * Math.sin(angle),
-            radius * Math.sin(bend),
-          );
-        }
-        finger.computeVertexNormals();
+        const finger = digit(s, 0.414 + 0.146 * d, 0.425 - 0.019 * d);
         emit(finger, 0.045 * side, 11.85, 5.96, stone);
       }
     }
