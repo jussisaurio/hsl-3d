@@ -58,7 +58,9 @@ ${bookshopFrame}
     key+=.16*rim*rim*max(.0,n.y+.3)*shading.x;
   }
   if(!daylight){
-    key+=localLamp(wPos,n,eye/range,.12)+passingLight(wPos,n);
+    // Lamps stand overhead. Lit paving and walls send their light back up,
+    // so a figure is bright on the side of a lamp and never a silhouette.
+    key+=1.5*localLamp(wPos,normalize(n+vec3(0.,.3+.5*max(0.,-n.y),0.)),eye/range,.12)+passingLight(wPos,n);
     if(wPos.x>232.&&wPos.x<278.&&wPos.z>722.&&wPos.z<736.){
       float z=shopCoords(wPos.xz).y;
       float bounce=smoothstep(-3.,.0,z)*(1.-smoothstep(.0,7.,z));

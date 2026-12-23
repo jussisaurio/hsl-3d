@@ -111,6 +111,8 @@ export function passenger(
     hair = pick(haircuts),
     collar = operator ? "#a5c1d9" : random() < 0.5 ? coat : pick(scarves);
   const wrapped = collar !== coat;
+  // A knitted cap on every third rider, whatever else the dice give them.
+  const capped = !operator && (Math.imul(index + 1, 0x85ebca6b) >>> 24) < 90;
   const phone = !operator && random() < 0.34;
   const bag = !operator && !phone && random() < 0.45;
   const long = !operator && random() < 0.4;
@@ -214,7 +216,7 @@ export function passenger(
   // the temples and the ears, or down to the collar.
   const edge = long
     ? [0.842, 0.812, 0.665, 0.598, 0.588]
-    : [0.848, 0.836, 0.77, 0.744, 0.716];
+    : [0.848, 0.836, 0.76, 0.715, 0.672];
   const parting = random() < 0.5 ? 1 : -1;
   const crest = 0.905 + random() * 0.014;
   const round = 10;
@@ -222,24 +224,26 @@ export function passenger(
     const u = (Math.min(i, round - i) * 8) / round, k = Math.min(3, Math.floor(u));
     return edge[k] + (edge[k + 1] - edge[k]) * (u - k);
   };
-  const cut = loft(
-      [0, 0.66, 0.89, 1],
+  const dome = (rows, brim, swell, options) => loft(
+      rows,
       round,
       (t, s, c, i) => {
-        const from = at(i) + 0.006 * parting * s;
-        const y = from + (crest - from) * t;
+        // A cap sits high on the forehead and low on the nape, over the hair.
+        const from = brim ? brim + 0.018 * c : at(i) + 0.006 * parting * s;
+        const y = from + (crest + swell * 0.2 - from) * t;
         // Hug the skin at the edge, swell above it, then close as a dome.
-        const dome = Math.sqrt(Math.max(0.06, 1 - (Math.max(0, y - 0.815) / 0.093) ** 2));
+        const vault = Math.sqrt(Math.max(0.06, 1 - (Math.max(0, y - 0.815) / 0.093) ** 2));
         const fall = long ? 0.07 * Math.min(1, Math.max(0, 0.76 - y) / 0.12) : 0;
-        const k = (t ? 1.085 + fall : 1.015) * dome;
+        const k = (t ? 1.085 + fall : 1.015) * vault + swell;
         return [
           s * 0.081 * k + parting * 0.006 * t,
           y,
           0.014 + k * (c > 0 ? 0.112 * Math.sqrt(c) : c * 0.106),
         ];
       },
-      { base: false },
+      options,
   );
+  const cut = dome(capped ? [0, 0.7] : [0, 0.66, 0.89, 1], 0, 0, { base: false, top: !capped });
   // Shade the crown as the dome it stands for, whatever the facets do.
   const curl = cut.attributes.normal, lock = new T.Vector3(), smooth = new T.Vector3();
   for (let i = 0; i < curl.count; i++) {
@@ -250,6 +254,7 @@ export function passenger(
     curl.setXYZ(i, lock.x, lock.y, lock.z);
   }
   head(cut, hair, headFinish.hair);
+  if (capped) head(dome([0, 0.66, 0.97], 0.812, 0.09, { base: false }), wrapped ? collar : pick(scarves), vehicleFinish.matte);
   // Small eye sockets stop the lit face reading as a featureless sphere.
   // They lie on the facets beside the nose, never past the cheek.
   for (const side of [-1, 1])
