@@ -377,7 +377,11 @@ function mergeRecords(parts) {
   // Modelled shopfronts bring their own architecture.
   for (let o = 0; o < merged.length; o += recordFloats) {
     const half = merged[o + 6] * 0.5;
-    if (half > 2.5 && hasFront(merged[o] + merged[o + 4] * half, merged[o + 1] + merged[o + 5] * half)) clearWall(merged, o);
+    if (half > 2.5 && hasFront(merged[o] + merged[o + 4] * half, merged[o + 1] + merged[o + 5] * half)) {
+      // High above any plinth.
+      merged[o + 21] = 9;
+      clearWall(merged, o);
+    }
   }
   return wallTexture(merged);
 }

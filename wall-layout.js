@@ -123,6 +123,11 @@ export function layoutWall(r, o, lift = 0, whole = true) {
       kit.sash = at(47) > .6 ? 1 : 0;
       break;
   }
+  // A long front needs something to break its rhythm.
+  if (bays > 7 && !kit.rhythm && kit.material === plaster && name !== "empire") {
+    kit.rhythm = 1;
+    rail ||= 1;
+  }
   if (oriel) oriel = 1 + Math.floor(at(37) * Math.min(bays - 3, 9)) + 32 * (at(53) > .45 && bay < 3.2 ? 2 : 1);
   if (!whole) crown = oriel = 0;
   if (whole && rail && bays > 2 && floors > 1 && 2 * half < bay - .3) {

@@ -608,7 +608,7 @@ vec3 facade(vec3 world,vec3 n,vec3 toEye,float exposure,float ambient){
      // Cast panels, one for each room, with sealed joints.
      vec2 cell=vec2(p.x/w.bay,(p.y-w.street)/w.floorH),f=fract(cell),e=min(f,1.-f)*vec2(w.bay,w.floorH);
      float joint=max(clamp((.012-e.x)/foot+.5,0.,1.),clamp((.012-e.y)/foot+.5,0.,1.))*min(1.,.024/foot);
-     albedo*=(.95+.10*wallHash(vec3(floor(cell),w.seed*31.)))*(1.+.22*grit*fine+.16*rain);
+     albedo*=(.95+.10*wallHash(vec3(floor(cell),w.seed*31.)))*(1.+.22*grit*fine+.06*rain);
      albedo*=1.-.55*joint;
    }else if(stuff==4){
      float board=fract(p.y/.17);
